@@ -132,10 +132,12 @@ export NEMACS_WIN32_DUMP_OUT="$(zpath "$dist/bin/nemacs-win32.dump")"
 (
   cd "$root"
   ulimit -v 8388608
-  timeout 1800 "$wine" "$dist/bin/nelisp.exe" --load \
+  timeout 1800 xvfb-run -a "$wine" "$dist/bin/nelisp.exe" --load \
     "$(zpath "$dist/scripts/nemacs-win32-image.el")"
 ) >>"$log" 2>&1 || fail "stock GUI image bake (see $log)"
 test -s "$dist/bin/nemacs-win32.dump" || fail "missing stock runtime image"
+WINEPREFIX="$WINEPREFIX" wineserver -k 2>/dev/null || :
+WINEPREFIX="$WINEPREFIX" wineserver -w
 rm -f "$WINEPREFIX/dosdevices/z:"
 
 # Launch the shipped command file unchanged under a visible virtual display.
@@ -162,6 +164,11 @@ export NEMACS_RUN_CMD="C:\\run.cmd"
     for _ in $(seq 1 1000); do
       window=$(xdotool search --onlyvisible --name "^NeLisp \\(Win32\\)$" 2>/dev/null | head -1 || true)
       if [[ -n "$window" ]] && grep -Fq "WIN32-GUI-READY|backend=win32|shared-loop=t" "$1"; then break; fi
+      if ! kill -0 "$pid" 2>/dev/null; then
+        wait "$pid" || true
+        echo "GUI launcher exited before window readiness" >>"$1"
+        exit 11
+      fi
       sleep .2
     done
     if [[ -z "$window" ]] || ! grep -Fq "WIN32-GUI-READY|backend=win32|shared-loop=t" "$1"; then
