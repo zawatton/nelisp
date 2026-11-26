@@ -22177,6 +22177,48 @@ from searching the table text again.  Cleared when it grows past 4096.")
         (puthash (copy-sequence key) code cache)
         code))))
 
+(defvar nelisp--ucs-gnu-functions nil
+  "The original vendor `ucs-names' and `char-from-name' function cells.")
+
+(defun nelisp--ucs-record-gnu-functions (&optional file)
+  "Record GNU Unicode function identities after vendor FILE has loaded."
+  (when (and (null nelisp--ucs-gnu-functions)
+             (fboundp 'ucs-names) (fboundp 'char-from-name)
+             (let ((source (or file (symbol-file 'ucs-names 'defun))))
+               (and source
+                    (string-match-p "\\(?:\\`\\|/\\)mule-cmds\\.elc?\\'" source)
+                    (string-match-p "vendor" source)))
+             (eq (symbol-file 'ucs-names 'defun)
+                 (symbol-file 'char-from-name 'defun)))
+    (setq nelisp--ucs-gnu-functions
+          (cons (symbol-function 'ucs-names)
+                (symbol-function 'char-from-name)))))
+
+(nelisp--ucs-record-gnu-functions)
+
+(defun nelisp--ucs-prime-gnu-names ()
+  "Populate GNU's `ucs-names' from the shipped table on first use.
+Only accelerate the vendor GNU functions; dynamic tables and callable
+replacements retain their normal dispatch and semantics."
+  (when (and (boundp 'ucs-names) (null ucs-names)
+             nelisp--ucs-gnu-functions
+             (eq (symbol-function 'ucs-names) (car nelisp--ucs-gnu-functions))
+             (eq (symbol-function 'char-from-name) (cdr nelisp--ucs-gnu-functions))
+             (locate-file "nelisp-ucs-names.txt" load-path))
+    (let* ((text (nelisp--ucs-names-text))
+           (end (or (nelisp--ucs-names-ranges-pos text) (length text)))
+           (pos 1)
+           (names (make-hash-table :size 65536 :test 'equal)))
+      (while (< pos end)
+        (let* ((eol (or (string-search "\n" text pos) end))
+               (tab (string-search "\t" text pos)))
+          (when (and tab (< tab eol))
+            (let ((code (nelisp--ucs-hex-value text (1+ tab) eol)))
+              (when code
+                (puthash (substring text pos tab) code names))))
+          (setq pos (1+ eol))))
+      (setq ucs-names names))))
+
 (defun nelisp--ucs-algorithmic-name (code)
   "Return the algorithmic Unicode name of CODE (PREFIX-HEX), or nil.
 Covers what GNU's `name' property computes and `ucs-names' leaves out: the
@@ -22282,7 +22324,9 @@ past #x10FFFF are rejected.  Return (CODE . NEXT-POS)."
     (let* ((name (apply #'string (nreverse chars)))
            (code (if (and (>= length 2) (= (aref name 0) 85) (= (aref name 1) 43))
                      (nelisp--ucs-hex-value name 2 length)
-                   (char-from-name name t))))
+                   (progn
+                     (nelisp--ucs-prime-gnu-names)
+                     (char-from-name name t)))))
       (unless (and (integerp code) (>= code 0) (<= code #x10FFFF)
                    (not (and (>= code #xD800) (<= code #xDFFF))))
         (signal 'invalid-read-syntax (list (format "\\N{%s}" name))))

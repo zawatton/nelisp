@@ -1638,26 +1638,32 @@ that threshold is disabled."
 reader's source of truth, lread.c `character_name_to_code'); runs of
 whitespace in NAME count as one space, and an unknown name or a surrogate is
 a reader error.  Only a runtime without `char-from-name' falls back to the
-host Python Unicode database, which knows different names."
-    (or (gethash name emacs-load--unicode-name-cache)
-        (let ((code
-               (if (fboundp 'char-from-name)
-                   (let ((c (char-from-name
-                             (replace-regexp-in-string "[ \t\n\v\f\r]+" " " name) t)))
-                     (unless (and (integerp c) (not (and (>= c #xD800) (<= c #xDFFF))))
-                       (signal 'invalid-read-syntax (list (format "\\N{%s}" name))))
-                     c)
-               (with-temp-buffer
-                 (unless (equal
-                          (call-process
-                           "python3" nil t nil "-c"
-                           "import sys,unicodedata; c=unicodedata.lookup(sys.argv[1]); assert len(c)==1; print(ord(c))"
-                           name)
-                          0)
-                   (signal 'invalid-read-syntax '("Unknown character name")))
-                 (string-to-number (buffer-string))))))
-          (puthash name code emacs-load--unicode-name-cache)
-          code)))
+host Python Unicode database, which knows different names.  Do not cache
+answers from GNU's callable function: its `ucs-names' table can be dynamically
+bound or its function cell replaced between loads."
+    (if (fboundp 'char-from-name)
+        (progn
+          (when (fboundp 'nelisp--ucs-prime-gnu-names)
+            (nelisp--ucs-prime-gnu-names))
+          (let ((c (char-from-name
+                    (replace-regexp-in-string "[ \t\n\v\f\r]+" " " name) t)))
+            (unless (and (integerp c)
+                         (not (and (>= c #xD800) (<= c #xDFFF))))
+              (signal 'invalid-read-syntax (list (format "\\N{%s}" name))))
+            c))
+      (or (gethash name emacs-load--unicode-name-cache)
+          (let ((code
+                 (with-temp-buffer
+                   (unless (equal
+                            (call-process
+                             "python3" nil t nil "-c"
+                             "import sys,unicodedata; c=unicodedata.lookup(sys.argv[1]); assert len(c)==1; print(ord(c))"
+                             name)
+                            0)
+                     (signal 'invalid-read-syntax '("Unknown character name")))
+                   (string-to-number (buffer-string)))))
+            (puthash name code emacs-load--unicode-name-cache)
+            code))))
 
   (defun emacs-load--rewrite-named-unicode-escapes (source)
     "Lower named Unicode escapes in character and string literals.

@@ -310,6 +310,10 @@ bootstrap, ahead of the bundled mode definitions that create abbrev tables."
     (nemacs-runtime-image-preload--retry-stale-fx))
   (when (fboundp 'nelisp--aot-refresh-expander-rows)
     (nelisp--aot-refresh-expander-rows))
+  ;; The incremental image bake reaches this exact completion boundary after
+  ;; GNU mule-cmds loads and before the dump or any user init is written/run.
+  (when (fboundp 'nelisp--ucs-record-gnu-functions)
+    (nelisp--ucs-record-gnu-functions (symbol-file 'ucs-names 'defun)))
   t)
 
 (defun nemacs-runtime-image-preload--retry-stale-fx-pass ()
