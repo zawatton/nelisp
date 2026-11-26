@@ -24,6 +24,9 @@
 #define NELISP_WIN32_DELETE 0x200007
 #define NELISP_WIN32_PAGEUP 0x200008
 #define NELISP_WIN32_PAGEDOWN 0x200009
+#define NELISP_WIN32_MOD_META 0x08000000
+#define NELISP_WIN32_MOD_SHIFT 0x02000000
+#define NELISP_WIN32_MOD_CONTROL 0x04000000
 
 #define NELISP_WIN32_EXPORT __declspec(dllexport)
 #define NELISP_WIN32_CALL __cdecl
@@ -40,6 +43,7 @@ typedef struct nelisp_win32_state {
   unsigned int event_head;
   unsigned int event_count;
   WCHAR pending_high_surrogate;
+  BOOL pending_high_surrogate_meta;
   BOOL class_live;
   BOOL repaint_pending;
   BOOL rendering;
@@ -87,18 +91,23 @@ static int32_t nelisp_win32_pop_event(nelisp_win32_state *state) {
 static void nelisp_win32_flush_pending_surrogate(nelisp_win32_state *state) {
   if (state->pending_high_surrogate != 0) {
     state->pending_high_surrogate = 0;
+    if (state->pending_high_surrogate_meta) {
+      nelisp_win32_push_event(state, 27);
+      state->pending_high_surrogate_meta = FALSE;
+    }
     nelisp_win32_push_event(state, 0xfffd);
   }
 }
 
 static void nelisp_win32_accept_code_unit(nelisp_win32_state *state,
-                                           WCHAR code_unit) {
+                                           WCHAR code_unit, BOOL meta) {
   if (code_unit == 0) {
     return;
   }
   if (code_unit >= 0xd800 && code_unit <= 0xdbff) {
     nelisp_win32_flush_pending_surrogate(state);
     state->pending_high_surrogate = code_unit;
+    state->pending_high_surrogate_meta = meta;
     return;
   }
   if (code_unit >= 0xdc00 && code_unit <= 0xdfff) {
@@ -106,14 +115,25 @@ static void nelisp_win32_accept_code_unit(nelisp_win32_state *state,
       uint32_t scalar = 0x10000u +
                         (((uint32_t)state->pending_high_surrogate - 0xd800u) << 10) +
                         ((uint32_t)code_unit - 0xdc00u);
+      BOOL pending_meta = state->pending_high_surrogate_meta;
       state->pending_high_surrogate = 0;
+      state->pending_high_surrogate_meta = FALSE;
+      if (pending_meta) {
+        nelisp_win32_push_event(state, 27);
+      }
       nelisp_win32_push_event(state, (int32_t)scalar);
     } else {
+      if (meta) {
+        nelisp_win32_push_event(state, 27);
+      }
       nelisp_win32_push_event(state, 0xfffd);
     }
     return;
   }
   nelisp_win32_flush_pending_surrogate(state);
+  if (meta) {
+    nelisp_win32_push_event(state, 27);
+  }
   nelisp_win32_push_event(state, (int32_t)code_unit);
 }
 
@@ -152,6 +172,31 @@ static int32_t nelisp_win32_key_event(WPARAM key) {
   default:
     return 0;
   }
+}
+
+static BOOL nelisp_win32_altgr_active(void) {
+  return (GetAsyncKeyState(VK_RMENU) & 0x8000) != 0 &&
+         (GetAsyncKeyState(VK_CONTROL) & 0x8000) != 0;
+}
+
+static BOOL nelisp_win32_character_key(WPARAM key) {
+  return (key >= '0' && key <= '9') || (key >= 'A' && key <= 'Z') ||
+         (key >= VK_NUMPAD0 && key <= VK_NUMPAD9) ||
+         (key >= VK_OEM_1 && key <= VK_OEM_102);
+}
+
+static int32_t nelisp_win32_keyboard_modifiers(BOOL include_meta, BOOL altgr) {
+  int32_t modifiers = 0;
+  if ((GetKeyState(VK_SHIFT) & 0x8000) != 0) {
+    modifiers |= NELISP_WIN32_MOD_SHIFT;
+  }
+  if (!altgr && (GetKeyState(VK_CONTROL) & 0x8000) != 0) {
+    modifiers |= NELISP_WIN32_MOD_CONTROL;
+  }
+  if (include_meta && (GetKeyState(VK_MENU) & 0x8000) != 0) {
+    modifiers |= NELISP_WIN32_MOD_META;
+  }
+  return modifiers;
 }
 
 static HFONT nelisp_win32_create_font(HWND window) {
@@ -442,15 +487,31 @@ static LRESULT CALLBACK nelisp_win32_window_proc(HWND window, UINT message,
   case WM_KEYDOWN:
   case WM_SYSKEYDOWN: {
     int32_t event = nelisp_win32_key_event(wparam);
+    BOOL altgr = nelisp_win32_altgr_active();
     if (event != 0) {
-      nelisp_win32_push_event(state, event);
+      nelisp_win32_push_event(
+          state, event | nelisp_win32_keyboard_modifiers(
+                              message == WM_SYSKEYDOWN && !altgr, altgr));
+      return 0;
+    }
+    if (message == WM_SYSKEYDOWN &&
+        (GetKeyState(VK_MENU) & 0x8000) != 0 &&
+        nelisp_win32_character_key(wparam)) {
+      /* Let TranslateMessage produce WM_SYSCHAR, but keep DefWindowProc
+         from consuming ordinary Alt+character as a menu mnemonic. */
       return 0;
     }
     break;
   }
   case WM_CHAR:
+    nelisp_win32_accept_code_unit(state, (WCHAR)wparam, FALSE);
+    return 0;
   case WM_SYSCHAR:
-    nelisp_win32_accept_code_unit(state, (WCHAR)wparam);
+    if (wparam == VK_SPACE) {
+      break;
+    }
+    nelisp_win32_accept_code_unit(state, (WCHAR)wparam,
+                                  !nelisp_win32_altgr_active());
     return 0;
   case WM_UNICHAR:
     if (wparam == UNICODE_NOCHAR) {

@@ -34,6 +34,7 @@
 (declare-function emacs-command-loop-read-event "emacs-command-loop")
 (declare-function emacs-command-loop-pending-p "emacs-command-loop")
 (declare-function emacs-command-loop-wait "emacs-command-loop")
+(declare-function event-convert-list "emacs-subr-extras")
 (declare-function emacs-keymap-menu-binding "emacs-keymap")
 (declare-function emacs-keymap-keymapp "emacs-keymap")
 (declare-function emacs-keymap-keymap-parent "emacs-keymap")
@@ -154,14 +155,22 @@
 
 (defun nelisp-gui-win32--event (code)
   "Convert one Win32 bridge CODE to a canonical Emacs event."
-  (let ((special (cdr (assq code
-                            '((2097153 . left) (2097154 . right)
-                              (2097155 . up) (2097156 . down)
-                              (2097157 . home) (2097158 . end)
-                              (2097159 . delete) (2097160 . prior)
-                              (2097161 . next))))))
+  (let* ((base (logand code #x3fffff))
+         (special (cdr (assq base
+                             '((2097153 . left) (2097154 . right)
+                               (2097155 . up) (2097156 . down)
+                               (2097157 . home) (2097158 . end)
+                               (2097159 . delete) (2097160 . prior)
+                               (2097161 . next)))))
+         (modifiers
+          (delq nil
+                (list (and (/= 0 (logand code #x02000000)) 'shift)
+                      (and (/= 0 (logand code #x04000000)) 'control)
+                      (and (/= 0 (logand code #x08000000)) 'meta)))))
     (cond
-     (special special)
+     (special (if modifiers
+                  (event-convert-list (append modifiers (list special)))
+                special))
      ((= code 8) 127)
      ((and (>= code 1) (<= code #x10ffff)
            (or (not (fboundp 'char-valid-p)) (char-valid-p code)))
