@@ -4,9 +4,12 @@
 (require 'emacs-redisplay)
 (require 'emacs-window)
 (require 'emacs-frame-pixels)
+(require 'emacs-cc-fontset-1)
 
 (declare-function ptr-read-u64 "ext:nelisp-runtime")
 (declare-function ptr-write-u8 "ext:nelisp-runtime")
+(declare-function ptr-write-u32 "ext:nelisp-runtime")
+(declare-function ptr-write-u64 "ext:nelisp-runtime")
 (defvar nelisp-gui-pango-cell-width 12)
 (defvar nelisp-gui-pango-line-height 28)
 (defvar nelisp-gui-pango-font-size 20.0)
@@ -64,6 +67,68 @@ Clear the owned cache on capacity pressure; plain typing reuses its layouts.")
         (ptr-write-u8 p n 0)
         (nelisp-gui-xcb-call "pango_layout_set_text" [:void :pointer :pointer :sint32] layout p n)))))
 
+(defun nelisp-gui-pango--font-family-runs (text)
+  "Return TEXT's configured font families as UTF-8 byte ranges."
+  (let ((rules (emacs-cc-fontset-1--frame-rules (selected-frame))))
+    (when rules
+      (let ((i 0) (byte 0) runs)
+        (while (< i (length text))
+          (let* ((character (aref text i))
+                 (family (emacs-cc-fontset-1--family-for-char-in-rules
+                          character rules))
+                 (end (+ byte (length (encode-coding-string
+                                       (char-to-string character) 'utf-8)))))
+            (when family
+              (let ((last (car runs)))
+                (if (and last (equal (aref last 0) family) (= (aref last 2) byte))
+                    (aset last 2 end)
+                  (push (vector family byte end) runs))))
+            (setq byte end i (1+ i))))
+        (nreverse runs)))))
+
+(defun nelisp-gui-pango--set-font-family-runs (layout runs)
+  "Install owned Pango font-family attributes for LAYOUT from RUNS."
+  (let ((attrs (and runs
+                    (nelisp-gui-xcb-call "pango_attr_list_new" [:pointer]))))
+    (unwind-protect
+        (progn
+          (dolist (run runs)
+            (let* ((family (aref run 0))
+                   (owner (nl-ffi-memory-cstring family))
+                   (attr nil) (inserted nil))
+              (unwind-protect
+                  (progn
+                    (setq attr
+                          (nelisp-gui-xcb-call
+                           "pango_attr_family_new" [:pointer :pointer]
+                           (nl-ffi-memory-address owner)))
+                    ;; PangoAttribute begins with a class pointer followed by
+                    ;; guint start_index/end_index fields (C ABI alignment).
+                    (let ((offset (if (> most-positive-fixnum 4294967295) 8 4)))
+                      (ptr-write-u32 attr offset (aref run 1))
+                      (ptr-write-u32 attr (+ offset 4) (aref run 2)))
+                    (nelisp-gui-xcb-call "pango_attr_list_insert"
+                                         [:void :pointer :pointer] attrs attr)
+                    (setq inserted t))
+                (nl-ffi-memory-release owner)
+                (when (and attr (not inserted))
+                  (nelisp-gui-xcb-call "pango_attribute_destroy"
+                                       [:void :pointer] attr)))))
+          ;; The layout retains the attribute list; unref our local owner.
+          (nelisp-gui-xcb-call "pango_layout_set_attributes"
+                               [:void :pointer :pointer] layout (or attrs 0)))
+      (when attrs
+        (nelisp-gui-xcb-call "pango_attr_list_unref" [:void :pointer] attrs)))))
+
+(defun nelisp-gui-pango-fontset-changed (frame)
+  "Request a repaint after FRAME's fontset changes."
+  (when (and (or (not (fboundp 'selected-frame))
+                 (eq frame (selected-frame)))
+             (boundp 'nelisp-gui-pango-force-paint))
+    (setq nelisp-gui-pango-force-paint t)
+    (when (boundp 'nelisp-gui-frontend--paint-needed)
+      (setq nelisp-gui-frontend--paint-needed t))))
+
 (defun nelisp-gui-pango--size (layout &optional renderer)
   "Read LAYOUT size into reusable renderer storage, or a transient owner."
   (let ((o (or (and renderer (aref renderer 13)) (nl-ffi-memory-allocate 8))))
@@ -74,6 +139,41 @@ Clear the owned cache on capacity pressure; plain typing reuses its layouts.")
                                layout p (+ p 4))
           (cons (nl-ffi-libffi-u32 p 0) (nl-ffi-libffi-u32 p 4)))
       (unless renderer (nl-ffi-memory-release o)))))
+
+(defun nelisp-gui-pango-font-family-list ()
+  "Return installed font family names from Pango's default Cairo font map.
+This uses no display connection.  The map and its families are borrowed;
+only the returned family pointer array and the local output storage are owned."
+  (ffi:library "libpangocairo-1.0.so.0")
+  (ffi:library "libglib-2.0.so.0")
+  (let* ((map (nelisp-gui-xcb-call "pango_cairo_font_map_get_default" [:pointer]))
+         (out (nl-ffi-memory-allocate 16))
+         (p (nl-ffi-memory-address out))
+         (families 0)
+         (count 0)
+         (result nil))
+    (unwind-protect
+        (progn
+          (ptr-write-u64 p 0 0)
+          (ptr-write-u32 p 8 0)
+          (when (> map 0)
+            (nelisp-gui-xcb-call "pango_font_map_list_families"
+                                 [:void :pointer :pointer :pointer] map p (+ p 8))
+            (setq families (ptr-read-u64 p 0)
+                  count (nl-ffi-libffi-u32 p 8))
+            (let ((i 0))
+              (while (< i count)
+                (let* ((family (ptr-read-u64 families (* i 8)))
+                       (name (and (> family 0)
+                                  (nelisp-gui-xcb-call "pango_font_family_get_name"
+                                                       [:pointer :pointer] family))))
+                  (when (and name (> name 0))
+                    (push (nl-ffi-get-string name) result)))
+                (setq i (1+ i))))
+          (nreverse result)))
+      (when (> families 0)
+        (nelisp-gui-xcb-call "g_free" [:void :pointer] families))
+      (nl-ffi-memory-release out))))
 
 (defun nelisp-gui-pango-configure (dpi)
   "Realize a fresh Pango context at resource DPI before creating the window."
@@ -233,8 +333,10 @@ argument mappings and encoding four doubles for every row/cursor rectangle."
 (defun nelisp-gui-pango--layout (r text face x row)
   "Keep one owned layout per run origin; reset text without recreating its context."
   (let* ((origin (cons row x))
+         (family-runs (nelisp-gui-pango--font-family-runs text))
          (key (list text (and (cdr (assq :bold face)) t) (and (cdr (assq :italic face)) t)
-                    nelisp-gui-pango-font nelisp-gui-pango-font-size nelisp-gui-pango-dpi))
+                    nelisp-gui-pango-font nelisp-gui-pango-font-size nelisp-gui-pango-dpi
+                    family-runs))
          (cell (assoc origin (aref r 10))) (old (cdr cell)))
     (when (and (not cell) (>= (length (aref r 10)) nelisp-gui-pango-maximum-layouts))
       (unless (> nelisp-gui-pango-maximum-layouts 0)
@@ -250,6 +352,7 @@ argument mappings and encoding four doubles for every row/cursor rectangle."
                 (nelisp-gui-xcb-call "pango_layout_set_font_description" [:void :pointer :pointer]
                                      layout (nelisp-gui-pango--font r face)))
               (nelisp-gui-pango--text layout text r)
+              (nelisp-gui-pango--set-font-family-runs layout family-runs)
               (unless (= 0 (nelisp-gui-xcb-call "pango_layout_get_unknown_glyphs_count" [:sint32 :pointer] layout))
                 (error "Pango: missing glyphs"))
               ;; DejaVu Sans Mono covers printable ASCII. Custom fonts may

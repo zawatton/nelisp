@@ -4,6 +4,7 @@
 
 (require 'ert)
 (load "fontset" nil t)
+(require 'emacs-cc-fontset-1)
 
 (ert-deftest fontset-test/feature-and-data-load ()
   (should (featurep 'fontset))
@@ -37,6 +38,19 @@
     (set-font-encoding "test-encoding" 'other-charset)
     (should (eq (cdr (assoc "test-encoding" font-encoding-alist))
                 'other-charset))))
+
+(ert-deftest fontset-test/frame-font-family-selects-japanese-charset-only ()
+  (let* ((frame (selected-frame))
+         (parameter emacs-cc-fontset-1--frame-parameter)
+         (old (frame-parameter frame parameter)))
+    (unwind-protect
+        (progn
+          (set-frame-parameter frame parameter
+                               '((japanese-jisx0208 . "IPAMincho")))
+          (should (equal (emacs-cc-fontset-1-family-for-char ?日 frame)
+                         "IPAMincho"))
+          (should-not (emacs-cc-fontset-1-family-for-char ?A frame)))
+      (set-frame-parameter frame parameter old))))
 
 (provide 'fontset-test)
 

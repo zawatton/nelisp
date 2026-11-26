@@ -63,7 +63,17 @@
   (defun font-family-list (&optional frame)
     "List available font families on the current frame."
     (when (and frame (not (and (fboundp 'frame-live-p) (frame-live-p frame))))
-      (signal 'wrong-type-argument (list 'frame-live-p frame)))))
+      (signal 'wrong-type-argument (list 'frame-live-p frame)))
+    (let ((target
+           (or frame
+               (and (not noninteractive)
+                    (boundp 'window-system) (eq window-system 'x)
+                    (fboundp 'selected-frame) (selected-frame)))))
+      (when (and target
+                 (fboundp 'framep)
+                 (eq (framep target) 'x)
+                 (fboundp 'nelisp-gui-pango-font-family-list))
+        (nelisp-gui-pango-font-family-list)))))
 
 (unless (fboundp 'font-get)
   (defun font-get (font key)
