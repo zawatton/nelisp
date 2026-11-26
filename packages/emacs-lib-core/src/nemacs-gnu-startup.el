@@ -7,6 +7,7 @@
 (emacs-fnh-install-quoting)
 
 (defvar frame-initial-frame nil)
+(defvar inhibit-frame-set-background-mode)
 (defvar face-font-rescale-alist nil)
 (defvar face-ignored-fonts nil)
 (defvar scalable-fonts-allowed nil)
@@ -84,12 +85,25 @@
 
 (defun nemacs-gnu-startup--prepare-frame ()
   "Expose the initial editor frame before processing user init."
-  (when (eq nemacs-gnu-startup--frontend 'xcb)
+  (when (and initial-window-system
+             (eq nemacs-gnu-startup--frontend 'xcb))
     (setq frame-initial-frame (selected-frame)
           emacs-display-system 'x)
     (modify-frame-parameters
      frame-initial-frame
      (list '(window-system . x) (cons 'display (getenv "DISPLAY"))))))
+
+(defun nemacs-gnu-startup--publish-frame-kind ()
+  "Publish X on the Lisp-facing frame before the regular user init."
+  (when (and initial-window-system
+             (eq nemacs-gnu-startup--frontend 'xcb))
+    (setq window-system 'x)
+    ;; The Lisp-facing frame registry is separate from the shared frame
+    ;; backend.  Only update frames represented by the known alist provider.
+    (when (and (fboundp 'emacs-frame--runtime-frame-object-p)
+               (emacs-frame--runtime-frame-object-p frame-initial-frame)
+               (fboundp 'emacs-frame--runtime-set))
+      (emacs-frame--runtime-set frame-initial-frame 'backend 'x))))
 
 (defun nemacs-gnu-startup--apply-frame-settings ()
   "Apply user frame parameters to NeLisp's initial GUI frame."
@@ -149,13 +163,39 @@ BATCH-P is the noninteractive bit normally set by emacs.c."
         #'nemacs-gnu-startup--apply-frame-settings))
     (defalias 'startup--setup-quote-display #'ignore)
     (defalias 'display-startup-screen #'nemacs-gnu-startup--display-splash)
-    (if noninteractive
-        (condition-case-unless-debug err
-            (normal-top-level)
-          (error
-           (message "%s" (error-message-string err))
-           (kill-emacs 255)))
-      (normal-top-level))))
+    ;; XCB attaches after GNU startup returns.  Defer only its pre-attach
+    ;; background-mode probe; keep the caller's setting for every other
+    ;; frontend and restore it before the GUI frontend starts.
+    (let* ((xcb-startup (and initial-window-system (eq frontend 'xcb)))
+           (original-init-loader
+            (and xcb-startup
+                 (fboundp 'startup--load-user-init-file)
+                 (symbol-function 'startup--load-user-init-file)))
+           (inhibit-frame-set-background-mode
+            (or (and (boundp 'inhibit-frame-set-background-mode)
+                     inhibit-frame-set-background-mode)
+                xcb-startup)))
+      (unwind-protect
+          (progn
+            ;; GNU calls this once for early-init (LOAD-DEFAULTS nil), then
+            ;; for regular init/default.el (LOAD-DEFAULTS non-nil).  Keep
+            ;; early-init's terminal view, publishing X only at the latter.
+            (when original-init-loader
+              (fset 'startup--load-user-init-file
+                    (lambda (filename-function &optional alternate-filename-function load-defaults)
+                      (when load-defaults
+                        (nemacs-gnu-startup--publish-frame-kind))
+                      (funcall original-init-loader filename-function
+                               alternate-filename-function load-defaults))))
+            (if noninteractive
+                (condition-case-unless-debug err
+                    (normal-top-level)
+                  (error
+                   (message "%s" (error-message-string err))
+                   (kill-emacs 255)))
+              (normal-top-level)))
+        (when original-init-loader
+          (fset 'startup--load-user-init-file original-init-loader))))))
 
 (provide 'nemacs-gnu-startup)
 ;;; nemacs-gnu-startup.el ends here
