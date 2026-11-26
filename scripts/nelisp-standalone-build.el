@@ -64912,9 +64912,17 @@ signalled abort it builds err_out=(TAG . VAL) from the M6 arena stash so
           ;; whose trapped_write is NOWRITE, and a keyword unless VALUE is the keyword
           ;; itself.  GNU interns a keyword as declared_special (lread.c intern_sym).
           ;; Answers 0 for a failure, with the signal stashed.
+          (push '(defun nl_let_binding_symbol (x)
+                   (if (and (= (nl_val_tag x) 19)
+                            (= (nl_positioned_flag 0) 1))
+                       (nl_let_binding_symbol (nl_word_payload x))
+                     x)) out)
           (push '(defun nl_let_symbolp (x)
                    (let* ((tag (nl_val_tag x)))
-                     (if (< tag 2) 1 (if (= tag 4) 1 (if (= tag 16) 1 0))))) out)
+                     (if (< tag 2) 1
+                       (if (= tag 4) 1
+                         (if (= tag 16) 1
+                           (if (and (= tag 19) (= (nl_positioned_flag 0) 1)) 1 0)))))) out)
           (push '(defun nl_let_nowrite_p (env var)
                    (if (= (logand var 7) 6)
                        (if (= (logand (sar (ptr-read-u64 (- var 6) 0) 10) 3) 1) 1 0)
@@ -65014,7 +65022,9 @@ signalled abort it builds err_out=(TAG . VAL) from the M6 arena stash so
                      (seq
                       (while (if (= rc 0) (= (nl_val_tag cur) 7) 0)
                         (let* ((elt (nl_cons_car_word cur))
-                               (var (if (= (nl_let_symbolp elt) 1) elt (nl_cons_car_word elt))))
+                               (var (nl_let_binding_symbol
+                                     (if (= (nl_let_symbolp elt) 1) elt
+                                       (nl_cons_car_word elt)))))
                           (seq (if (= (nl_let_bind_one env var (ptr-read-u64 (+ base (* i 8)) 0)) 0)
                                    (setq rc 1) 0)
                                (setq cur (nl_cons_cdr_word cur))
@@ -65044,7 +65054,8 @@ signalled abort it builds err_out=(TAG . VAL) from the M6 arena stash so
                    (if (= (nl_val_tag cur) 7)
                        (let* ((elt (nl_cons_car_word cur))
                               (isym (nl_let_symbolp elt))
-                              (var (if (= isym 1) elt (nl_let_fcar_w elt))))
+                              (var (nl_let_binding_symbol
+                                    (if (= isym 1) elt (nl_let_fcar_w elt)))))
                          (if (= var 0) (seq (nl_env_pop_frame env) 1)
                            (let* ((w (if (= isym 1) 3 (nl_let_value_w elt env))))
                              (if (= w 0) (seq (nl_env_pop_frame env) 1)
@@ -71637,10 +71648,16 @@ reached through its function cell would then skip its argument count silently."
         ;; asked for its name first, it is the symbol's own value.  A Cell gives
         ;; its value; any other object is its own value.
         (let* ((k (logand (ptr-read-u64 (- form 6) 0) 63)))
-          (if (if (= k 4) 1 (= k 16))
-              (nl_ei_var_kw_w (extern-call nl_env_lookup_val_w form env 0) form env 0)
-            (if (= k 11) (extern-call nl_cell_get_value_w form 0) form))))
+          (if (= k 19)
+              (if (= (nl_positioned_flag 0) 1)
+                  (nl_eval_inner_w (nl_word_payload form) env 0 0)
+                form)
+            (if (if (= k 4) 1 (= k 16))
+                (nl_ei_var_kw_w (extern-call nl_env_lookup_val_w form env 0) form env 0)
+              (if (= k 11) (extern-call nl_cell_get_value_w form 0) form)))))
        ((= (nl_kw_is_keyword form) 1) form)
+       ((and (= (sexp-tag form) 19) (= (nl_positioned_flag 0) 1))
+        (nl_eval_inner_w (nl_word_payload form) env 0 0))
        ((or (= (sexp-tag form) 4) (= (sexp-tag form) 16))
         (nl_ei_var_w (extern-call nl_env_lookup_val_w form env 0) form env 0))
        ((= (sexp-tag form) 11)
