@@ -57,3 +57,5 @@
                  (mapcar step '(next last))))
     (terpri))
   (par-fx-live-capture--arity-row))
+
+(par-fx-live-capture-run)

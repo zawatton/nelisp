@@ -44,3 +44,6 @@
                     (error (car err)))))))
   (terpri))
 
+(par-apply-bytecode-run)
+(par-apply-bytecode-redefinition)
+

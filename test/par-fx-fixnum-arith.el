@@ -15,7 +15,9 @@
                         (list hi lo) (list lo hi) (list (1+ hi) lo)))
       (prin1 (apply #'par-fx-fixnum-arith--step args))
       (terpri))
-    (prin1 (condition-case err
-               (par-fx-fixnum-arith--step 'bad 1)
-             (wrong-type-argument (car err))))
+    (prin1 (list (condition-case err
+                     (par-fx-fixnum-arith--step 'bad 1)
+                   (wrong-type-argument (car err)))))
     (terpri)))
+
+(par-fx-fixnum-arith-run)
