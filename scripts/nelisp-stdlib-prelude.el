@@ -22203,21 +22203,23 @@ replacements retain their normal dispatch and semantics."
   (when (and (boundp 'ucs-names) (null ucs-names)
              nelisp--ucs-gnu-functions
              (eq (symbol-function 'ucs-names) (car nelisp--ucs-gnu-functions))
-             (eq (symbol-function 'char-from-name) (cdr nelisp--ucs-gnu-functions))
-             (locate-file "nelisp-ucs-names.txt" load-path))
-    (let* ((text (nelisp--ucs-names-text))
-           (end (or (nelisp--ucs-names-ranges-pos text) (length text)))
-           (pos 1)
-           (names (make-hash-table :size 65536 :test 'equal)))
-      (while (< pos end)
-        (let* ((eol (or (string-search "\n" text pos) end))
-               (tab (string-search "\t" text pos)))
-          (when (and tab (< tab eol))
-            (let ((code (nelisp--ucs-hex-value text (1+ tab) eol)))
-              (when code
-                (puthash (substring text pos tab) code names))))
-          (setq pos (1+ eol))))
-      (setq ucs-names names))))
+             (eq (symbol-function 'char-from-name) (cdr nelisp--ucs-gnu-functions)))
+    (let ((text (condition-case nil
+                    (nelisp--ucs-names-text)
+                  (error nil))))
+      (when (stringp text)
+        (let* ((end (or (nelisp--ucs-names-ranges-pos text) (length text)))
+               (pos 1)
+               (names (make-hash-table :size 65536 :test 'equal)))
+          (while (< pos end)
+            (let* ((eol (or (string-search "\n" text pos) end))
+                   (tab (string-search "\t" text pos)))
+              (when (and tab (< tab eol))
+                (let ((code (nelisp--ucs-hex-value text (1+ tab) eol)))
+                  (when code
+                    (puthash (substring text pos tab) code names))))
+              (setq pos (1+ eol))))
+          (setq ucs-names names))))))
 
 (defun nelisp--ucs-algorithmic-name (code)
   "Return the algorithmic Unicode name of CODE (PREFIX-HEX), or nil.
