@@ -682,51 +682,57 @@ to its legacy spelling.  This handoff is idempotent."
       (vconcat prefix (vector (if (consp event) (cons (car event) (cdr event))
                                 event))))))
 
+(defun emacs-keymap-builtins--where-is-visit (event raw state)
+  "Record a reverse lookup match and queue any unseen prefix map."
+  (let* ((binding (if (consp raw)
+                      (emacs-keymap-builtins--key-definition raw)
+                    raw))
+         (candidate (if (aref state 4) raw binding))
+         (index (aref state 6))
+         (prefix (aref state 0)))
+    (if index
+        (when candidate
+          (puthash candidate
+                   (cons (emacs-keymap-builtins--where-is-append prefix event)
+                         (gethash candidate index))
+                   index))
+      (let ((definition (aref state 3)))
+        (when (or (eq candidate definition)
+                  (and (consp definition) (equal candidate definition)))
+          (aset state 7 (cons (emacs-keymap-builtins--where-is-append prefix event)
+                             (aref state 7))))))
+    (let ((seen (aref state 2)))
+      (unless (gethash event seen)
+        (puthash event t seen)
+        ;; Only conses and function symbols can name prefix maps.
+        (when (and binding (or (consp binding) (symbolp binding)))
+          (let ((map (emacs-keymap--get-keymap binding))
+                (ancestors (aref state 1)))
+            (when (and map (not (memq map ancestors))
+                       (not (and (aref state 5) (= (length prefix) 0)
+                                 (emacs-keymap-builtins--where-is-menu-event-p event))))
+              (aset state 8
+                    (cons (list (emacs-keymap-builtins--where-is-append prefix event)
+                                map (cons map ancestors))
+                          (aref state 8))))))))))
+
 (defun emacs-keymap-builtins--where-is-scan (definition maps noindirect nomenus &optional index)
   "Gather keys for DEFINITION in MAPS, in prefix breadth-first order.
 NOINDIRECT keeps raw menu definitions.  NOMENUS skips menu and mouse prefixes.
 When INDEX is given, collect all candidates in that reverse binding index."
-  (let (results)
+  ;; Prefix, ancestors, seen, lookup arguments, results, next level.
+  (let ((state (vector nil nil nil definition noindirect nomenus index nil nil)))
     (dolist (root maps)
       (let ((level (list (list [] root (list root)))))
         (while level
-          (let (next)
-            (dolist (node level)
-              (let ((prefix (car node))
-                    (ancestors (nth 2 node))
-                    (seen (make-hash-table :test 'equal)))
-                (emacs-keymap-builtins--where-is-map
-                 (lambda (event raw)
-                   (let* ((binding (if (consp raw)
-                                       (emacs-keymap-builtins--key-definition raw)
-                                     raw))
-                          (candidate (if noindirect raw binding)))
-                     (cond
-                      (index
-                       (when candidate
-                         (puthash candidate
-                                  (cons (emacs-keymap-builtins--where-is-append prefix event)
-                                        (gethash candidate index))
-                                  index)))
-                      ((or (eq candidate definition)
-                           (and (consp definition) (equal candidate definition)))
-                       (push (emacs-keymap-builtins--where-is-append prefix event)
-                             results)))
-                     (unless (gethash event seen)
-                       (puthash event t seen)
-                       ;; Only conses and function symbols can name prefix maps.
-                       (when (and binding
-                                  (or (consp binding) (symbolp binding)))
-                         (let ((map (emacs-keymap--get-keymap binding)))
-                           (when (and map (not (memq map ancestors))
-                                      (not (and nomenus (= (length prefix) 0)
-                                                (emacs-keymap-builtins--where-is-menu-event-p event))))
-                             (push (list (emacs-keymap-builtins--where-is-append prefix event)
-                                         map (cons map ancestors))
-                                   next)))))))
-                 (cadr node))))
-            (setq level (nreverse next))))))
-    (nreverse results)))
+          (aset state 8 nil)
+          (dolist (node level)
+            (aset state 0 (car node))
+            (aset state 1 (nth 2 node))
+            (aset state 2 (make-hash-table :test 'equal))
+            (emacs-keymap-builtins--where-is-map state (cadr node)))
+          (setq level (nreverse (aref state 8))))))
+    (nreverse (aref state 7))))
 
 (defun emacs-keymap-builtins--where-is-candidates (definition maps noindirect nomenus)
   "Return DEFINITION's candidate sequences before checking shadowing."
@@ -739,31 +745,31 @@ When INDEX is given, collect all candidates in that reverse binding index."
         (reverse (gethash definition index)))
     (emacs-keymap-builtins--where-is-scan definition maps noindirect nomenus)))
 
-(defun emacs-keymap-builtins--where-is-map (function keymap)
-  "Call FUNCTION on the bindings in KEYMAP, including inherited entries.
+(defun emacs-keymap-builtins--where-is-map (state keymap)
+  "Visit the bindings in KEYMAP, including inherited entries.
 Character table entries are visited in character order, as in keymap.c."
   (dolist (entry (cdr keymap))
     (cond
      ((consp entry)
       (cond
        ((eq (car entry) :emacs-keymap-parent)
-        (emacs-keymap-builtins--where-is-map function (cdr entry)))
+        (emacs-keymap-builtins--where-is-map state (cdr entry)))
        ((eq (car entry) t)
         (let ((table (cdr entry)))
           (dotimes (i (length table))
             (let ((binding (aref table i)))
-              (when binding (funcall function i binding))))))
+              (when binding (emacs-keymap-builtins--where-is-visit i binding state))))))
        ((eq (car entry) 'keymap)
-        (emacs-keymap-builtins--where-is-map function entry))
-       (t (funcall function (car entry) (cdr entry)))))
+        (emacs-keymap-builtins--where-is-map state entry))
+       (t (emacs-keymap-builtins--where-is-visit (car entry) (cdr entry) state))))
      ((emacs-char-table-p entry)
-      (emacs-keymap-builtins--where-is-char-table function entry))
+      (emacs-keymap-builtins--where-is-char-table state entry))
      ((vectorp entry)
       (dotimes (i (length entry))
         (let ((binding (aref entry i)))
-          (when binding (funcall function i binding))))))))
+          (when binding (emacs-keymap-builtins--where-is-visit i binding state))))))))
 
-(defun emacs-keymap-builtins--where-is-char-table (function table)
+(defun emacs-keymap-builtins--where-is-char-table (state table)
   "Visit the character runs of TABLE.
 Boot keymaps can have expanded native char-tables spanning all Unicode.
 Keep their compressed runs across lookups, as GNU caches reverse searches."
@@ -782,8 +788,11 @@ Keep their compressed runs across lookups, as GNU caches reverse searches."
             (setq entries (nreverse collected))
             (puthash table entries emacs-keymap--native-runs)))
         (dolist (entry entries)
-          (funcall function (car entry) (cdr entry))))
-    (map-char-table function table)))
+          (emacs-keymap-builtins--where-is-visit (car entry) (cdr entry) state)))
+    (map-char-table
+     (lambda (key binding)
+       (emacs-keymap-builtins--where-is-visit key binding state))
+     table)))
 
 (defun emacs-keymap-builtins--where-is-preference (keys preferred)
   "Return 2 for KEYS with PREFERRED, 1 for plain keys, or 0 otherwise."

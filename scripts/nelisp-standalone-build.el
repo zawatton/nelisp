@@ -53504,7 +53504,9 @@ resolved fine.  Same feature, different answer per entry point."
    (nelisp-vendor-source-forms
     "vendor/staged-emacs-lisp/subr.el"
     '(load-history-regexp load-history-filename-element eval-after-load
-      with-eval-after-load after-load-functions do-after-load-evaluation))
+      with-eval-after-load after-load-functions))
+   (nelisp-standalone--vendor-function-source
+    "vendor/staged-emacs-lisp/subr.el" 'do-after-load-evaluation)
    ;; Feature keys are dispatched by `provide', while file keys are
    ;; dispatched by the GNU do-after-load-evaluation function above.
 ;; GNU lread.c load-history: `defalias'/`defmacro' (via nl-afset or the
@@ -53629,7 +53631,7 @@ caller at once and broke the JIT ledger's S1.3/S3.5/S5.8/S6.16-21/S7.6."
 (defconst nelisp-standalone--vendor-bytecode-defuns
   '(("vendor/staged-emacs-lisp/subr.el"
      function-get assoc-default assoc-delete-all assq-delete-all
-     add-to-list define-symbol-prop locate-library))
+     add-to-list define-symbol-prop locate-library do-after-load-evaluation))
   "Embedded genuine vendor definitions compiled with host GNU byte code.
 Each entry is (RELATIVE-FILE NAME...).  A listed definition goes through the
 same `nelisp-prelude-bytecode-transform' gates as a prelude defun (opcode

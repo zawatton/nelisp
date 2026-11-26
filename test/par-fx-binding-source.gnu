@@ -1,0 +1,6 @@
+(lexical (7 8 6))
+(escape (10 20 11))
+(late-special (inside outside inside outside 2))
+(errors (wrong-type-argument wrong-type-argument setting-constant setting-constant error error wrong-type-argument wrong-type-argument arith-error arith-error))
+(positioned (wrong-type-argument wrong-type-argument))
+(rebound (29 29))

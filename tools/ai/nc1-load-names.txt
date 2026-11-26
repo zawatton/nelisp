@@ -13,3 +13,5 @@ emacs-keymap-builtins--single-event
 emacs-keymap-builtins--store-binding
 emacs-keymap-builtins--require-keymap
 require
+emacs-keymap-builtins--where-is-visit
+nelisp--fx-loopy-p
