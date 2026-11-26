@@ -93,6 +93,22 @@
      frame-initial-frame
      (list '(window-system . x) (cons 'display (getenv "DISPLAY"))))))
 
+(defun nemacs-gnu-startup--set-xcb-fringe-defaults (frame)
+  "Give FRAME the XCB backend's zero-width fringe defaults.
+Resolve FRAME's numeric fringe widths after early-init and before regular init.
+Existing frame values win, then INITIAL-FRAME-ALIST, DEFAULT-FRAME-ALIST,
+and finally the XCB backend's zero-width default."
+  (dolist (parameter '(left-fringe right-fringe))
+    (unless (numberp (frame-parameter frame parameter))
+      (let* ((initial (and (boundp 'initial-frame-alist)
+                           (cdr (assq parameter initial-frame-alist))))
+             (default (and (boundp 'default-frame-alist)
+                           (cdr (assq parameter default-frame-alist))))
+             (width (cond ((numberp initial) initial)
+                          ((numberp default) default)
+                          (t 0))))
+        (modify-frame-parameters frame (list (cons parameter width)))))))
+
 (defun nemacs-gnu-startup--publish-frame-kind ()
   "Publish X on the Lisp-facing frame before the regular user init."
   (when (and initial-window-system
@@ -184,7 +200,10 @@ BATCH-P is the noninteractive bit normally set by emacs.c."
               (fset 'startup--load-user-init-file
                     (lambda (filename-function &optional alternate-filename-function load-defaults)
                       (when load-defaults
-                        (nemacs-gnu-startup--publish-frame-kind))
+                        (nemacs-gnu-startup--publish-frame-kind)
+                        (when xcb-startup
+                          (nemacs-gnu-startup--set-xcb-fringe-defaults
+                           frame-initial-frame)))
                       (funcall original-init-loader filename-function
                                alternate-filename-function load-defaults))))
             (if noninteractive

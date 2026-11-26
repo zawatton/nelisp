@@ -28,11 +28,19 @@
 (unless (fboundp 'xw-display-color-p)
   (defun xw-display-color-p (&optional terminal)
     "Internal function called by `display-color-p'."
-    (if terminal
-        (progn
-          (emacs-cc-pgtkfns-4--check-frame terminal)
-          (signal 'error (list "Window system frame should be used")))
-      (signal 'error (list "Frames are not in use or not initialized")))))
+    (when terminal (emacs-cc-pgtkfns-4--check-frame terminal))
+    (let ((frame (or terminal
+                     (and (fboundp 'selected-frame) (selected-frame)))))
+      (if (and frame
+               (fboundp 'frame-live-p) (frame-live-p frame)
+               (fboundp 'window-system) (eq (window-system frame) 'x))
+          (let ((cells (and (fboundp 'x-display-color-cells)
+                            (x-display-color-cells frame))))
+            (and (numberp cells) (> cells 2)))
+        (signal 'error
+                (list (if terminal
+                          "Window system frame should be used"
+                        "Frames are not in use or not initialized")))))))
 
 (provide 'emacs-cc-pgtkfns-4)
 
