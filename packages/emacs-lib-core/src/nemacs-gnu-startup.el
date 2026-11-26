@@ -86,12 +86,14 @@
 (defun nemacs-gnu-startup--prepare-frame ()
   "Expose the initial editor frame before processing user init."
   (when (and initial-window-system
-             (eq nemacs-gnu-startup--frontend 'xcb))
+             (memq nemacs-gnu-startup--frontend '(xcb win32)))
     (setq frame-initial-frame (selected-frame)
-          emacs-display-system 'x)
+          emacs-display-system initial-window-system)
     (modify-frame-parameters
      frame-initial-frame
-     (list '(window-system . x) (cons 'display (getenv "DISPLAY"))))))
+     (if (eq nemacs-gnu-startup--frontend 'xcb)
+         (list '(window-system . x) (cons 'display (getenv "DISPLAY")))
+       (list (cons 'window-system initial-window-system))))))
 
 (defun nemacs-gnu-startup--set-xcb-fringe-defaults (frame)
   "Give FRAME the XCB backend's zero-width fringe defaults.
@@ -110,16 +112,17 @@ and finally the XCB backend's zero-width default."
         (modify-frame-parameters frame (list (cons parameter width)))))))
 
 (defun nemacs-gnu-startup--publish-frame-kind ()
-  "Publish X on the Lisp-facing frame before the regular user init."
+  "Publish the selected GUI kind on the frame before the regular user init."
   (when (and initial-window-system
-             (eq nemacs-gnu-startup--frontend 'xcb))
-    (setq window-system 'x)
+             (memq nemacs-gnu-startup--frontend '(xcb win32)))
+    (setq window-system initial-window-system)
     ;; The Lisp-facing frame registry is separate from the shared frame
     ;; backend.  Only update frames represented by the known alist provider.
     (when (and (fboundp 'emacs-frame--runtime-frame-object-p)
                (emacs-frame--runtime-frame-object-p frame-initial-frame)
                (fboundp 'emacs-frame--runtime-set))
-      (emacs-frame--runtime-set frame-initial-frame 'backend 'x))))
+      (emacs-frame--runtime-set frame-initial-frame 'backend
+                                initial-window-system))))
 
 (defun nemacs-gnu-startup--apply-frame-settings ()
   "Apply user frame parameters to NeLisp's initial GUI frame."
@@ -133,12 +136,23 @@ BATCH-P is the noninteractive bit normally set by emacs.c."
   (let* ((override (getenv "NEMACS_USER_EMACS_DIRECTORY"))
          (default-path (delete-dups (copy-sequence load-path)))
          (search-path (getenv "EMACSLOADPATH"))
+         (windows-p (eq system-type 'windows-nt))
+         (windows-login (or (getenv "USERNAME") (getenv "LOGNAME")
+                            (getenv "USER") "unknown"))
          (nemacs-gnu-startup--frontend frontend))
-    (setq user-real-login-name (or (user-login-name (user-real-uid)) "unknown")
-          user-login-name (or (getenv "LOGNAME") (getenv "USER")
-                              (user-login-name (user-uid)) "unknown")
+    (setq user-real-login-name
+          (if windows-p windows-login
+            (or (user-login-name (user-real-uid)) "unknown"))
+          user-login-name
+          (if windows-p windows-login
+            (or (getenv "LOGNAME") (getenv "USER")
+                (user-login-name (user-uid)) "unknown"))
           noninteractive batch-p
-          initial-window-system (and (not batch-p) (eq frontend 'xcb) 'x)
+          initial-window-system
+          (and (not batch-p)
+               (pcase frontend
+                 ('xcb 'x)
+                 ('win32 'w32)))
           command-line-args
           (append (list (or invocation-name "nemacs"))
                   (when (and override (not (equal override "")))
@@ -168,38 +182,51 @@ BATCH-P is the noninteractive bit normally set by emacs.c."
     (defalias 'daemonp #'nemacs-gnu-startup-daemon-p)
     ;; GNU applies these operations to the frame it creates.  NeLisp's
     ;; platform frontend owns the corresponding terminal and display work.
-    (when initial-window-system
+    (when (and initial-window-system (eq frontend 'xcb))
       (load "term/common-win" nil t)
       (cl-defmethod handle-args-function (args &context (window-system x))
         (x-handle-args args))
       (provide 'x-win))
+    ;; The Win32 frontend owns its native display setup.  Satisfy GNU startup's
+    ;; window-system contract without loading w32-win.el, whose native GUI
+    ;; dependencies are not part of the headless PE image.
+    (when (and initial-window-system (eq frontend 'win32))
+      (cl-defmethod handle-args-function (args &context (window-system w32))
+        args)
+      (cl-defmethod window-system-initialization
+          (&context (window-system w32) &optional _display)
+        nil)
+      (provide 'w32-win))
     (defalias 'frame-initialize #'nemacs-gnu-startup--prepare-frame)
     (when initial-window-system
       (defalias 'frame-notice-user-settings
         #'nemacs-gnu-startup--apply-frame-settings))
     (defalias 'startup--setup-quote-display #'ignore)
     (defalias 'display-startup-screen #'nemacs-gnu-startup--display-splash)
-    ;; XCB attaches after GNU startup returns.  Defer only its pre-attach
-    ;; background-mode probe; keep the caller's setting for every other
-    ;; frontend and restore it before the GUI frontend starts.
+    ;; GUI frontends attach after GNU startup returns.  Defer their pre-attach
+    ;; background-mode probe; keep the caller's setting for other frontends
+    ;; and restore it before the GUI frontend starts.
     (let* ((xcb-startup (and initial-window-system (eq frontend 'xcb)))
+           (gui-startup (and initial-window-system
+                             (memq frontend '(xcb win32))))
            (original-init-loader
-            (and xcb-startup
+            (and gui-startup
                  (fboundp 'startup--load-user-init-file)
                  (symbol-function 'startup--load-user-init-file)))
            (original-rescale-predicate
-            (and xcb-startup
+            (and gui-startup
                  (fboundp 'startup--rescale-elt-match-p)
                  (symbol-function 'startup--rescale-elt-match-p)))
            (inhibit-frame-set-background-mode
             (or (and (boundp 'inhibit-frame-set-background-mode)
                      inhibit-frame-set-background-mode)
-                xcb-startup)))
+                gui-startup)))
       (unwind-protect
           (progn
             ;; GNU calls this once for early-init (LOAD-DEFAULTS nil), then
             ;; for regular init/default.el (LOAD-DEFAULTS non-nil).  Keep
-            ;; early-init's terminal view, publishing X only at the latter.
+            ;; early-init's terminal view, publishing the GUI kind only at
+            ;; the latter.
             (when original-init-loader
               (fset 'startup--load-user-init-file
                     (lambda (filename-function &optional alternate-filename-function load-defaults)
@@ -210,7 +237,7 @@ BATCH-P is the noninteractive bit normally set by emacs.c."
                            frame-initial-frame)))
                       (funcall original-init-loader filename-function
                                alternate-filename-function load-defaults))))
-            ;; Before the XCB frontend attaches, the default face can still
+            ;; Before a GUI frontend attaches, the default face can still
             ;; have no realized font object.  GNU's predicate only needs to
             ;; rescale an existing font; let all real font objects use its
             ;; genuine matching behavior.

@@ -38,6 +38,21 @@
 
 (defun nemacs-runtime-image-setup-paths (repo-root)
   "Install REPO-ROOT's package/app scaffold and vendor paths for a bake."
+  ;; The Win64 PE is compiled for Windows, but the bootstrap's early OS probe
+  ;; can publish Linux before this preloader runs.  Preserve the compiled
+  ;; configuration as the explicit identity so path operations below and the
+  ;; later bundle use Windows drive semantics.
+  (let ((compiled-configuration
+         (and (boundp 'system-configuration) system-configuration)))
+    (when (or (eq (and (boundp 'system-type) system-type) 'windows-nt)
+              (and (stringp compiled-configuration)
+                   (string-match-p
+                    "\\`x86_64-.*-windows-\\(msvc\\|gnu\\)\\'"
+                    compiled-configuration)))
+      (setq emacs-os-explicit-system-type 'windows-nt
+            emacs-os-explicit-system-configuration compiled-configuration
+            system-type 'windows-nt
+            default-directory (file-name-as-directory repo-root))))
   (unless (boundp 'load-path)
     (defvar load-path nil))
   (setq nelisp-emacs-vendor-root (concat repo-root "/vendor"))
@@ -286,6 +301,21 @@ bootstrap, ahead of the bundled mode definitions that create abbrev tables."
   (load (concat repo-root "/scripts/nemacs-runtime-frame-tab-preload.el")
         nil 'no-message t t)
   (nemacs-runtime-image-preload--install-daily-driver-core)
+  ;; The GUI image later loads GNU's Windows-specific standard filename
+  ;; converter while expanding `files.el'. Load the genuine stock libraries
+  ;; now, after the NeLisp base exists and before GNU consumers are loaded.
+  (when (eq system-type 'windows-nt)
+    (unless (featurep 'nelisp-native-windows)
+      (nemacs-runtime-image-preload--load-source-file
+       (concat repo-root "/lisp/nelisp-native-windows.el")))
+    (unless (featurep 'w32-vars)
+      (nemacs-runtime-image-preload--load-source-file
+       (concat repo-root "/vendor/emacs-lisp/w32-vars.el")))
+    ;; w32-fns.el does not provide its own feature; its standard filename
+    ;; converter is the reliable marker that the source has already loaded.
+    (unless (fboundp 'w32-convert-standard-filename)
+      (nemacs-runtime-image-preload--load-source-file
+       (concat repo-root "/vendor/emacs-lisp/w32-fns.el"))))
   ;; GNU's loadup queues Custom declarations whose setters may call modes
   ;; defined later in the same file. Finish that queue once all libraries
   ;; are defined, before this batch image starts accepting user calls.

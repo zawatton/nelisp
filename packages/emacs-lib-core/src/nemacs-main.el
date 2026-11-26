@@ -85,7 +85,7 @@ this file.  Recognised keys:
   :no-banner   t to suppress the ready banner
   :driver      symbol describing the driver (= host or nelisp);
                purely informational, used by `nemacs-status-banner'.
-  :frontend    xcb selects the shared-loop XCB/Cairo/Pango consumer.")
+  :frontend    xcb or win32 selects a graphical frontend consumer.")
 
 (defun nemacs-main-option (key &optional default)
   "Return the value of KEY in `nemacs-main-options', or DEFAULT."
@@ -1092,7 +1092,7 @@ Blocks the event loop while reading — no other commands fire.
 This is intentionally a minimal `read-from-minibuffer'-replacement
 (= the full minibuffer machinery is too heavy for the boot path).
 Used by `nemacs-main-find-file-interactive'."
-  (if (eq (nemacs-main-option :frontend) 'xcb)
+  (if (memq (nemacs-main-option :frontend) '(xcb win32))
       (emacs-minibuffer-read-string prompt initial)
     (if (and (eq (or (nemacs-main-option :driver) 'host) 'host)
            (boundp 'noninteractive)
@@ -1974,7 +1974,7 @@ takes over and dispatches TUI events directly."
    ((nemacs-main-option :daemon)
     (nemacs-main--startup)
     (while t (accept-process-output nil 0 200)))
-   ((eq (nemacs-main-option :frontend) 'xcb)
+   ((memq (nemacs-main-option :frontend) '(xcb win32))
     (nemacs-main--startup)
     (emacs-init-load-command-features)
     (nemacs-main--init-keymap)
@@ -1985,8 +1985,14 @@ takes over and dispatches TUI events directly."
     (let ((directory (nemacs-main-option :frontend-directory)))
       (when (and directory (file-directory-p directory))
         (add-to-list 'load-path directory)))
-    (require nemacs-main-gui-frontend-feature)
-    (funcall nemacs-main-gui-frontend-function))
+    (let ((feature (if (eq (nemacs-main-option :frontend) 'win32)
+                       'nelisp-gui-win32
+                     nemacs-main-gui-frontend-feature))
+          (runner (if (eq (nemacs-main-option :frontend) 'win32)
+                      'nelisp-gui-win32-run
+                    nemacs-main-gui-frontend-function)))
+      (require feature)
+      (funcall runner)))
    (t
     (nemacs-main--startup)
     (nemacs-main--init-keymap)

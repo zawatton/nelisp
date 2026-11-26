@@ -5,6 +5,7 @@
 (require 'cl-lib)
 
 (declare-function nl-ffi-call nil (name &rest args))
+(declare-function ptr-call "ext:nelisp-runtime" (address a b c d e f))
 (declare-function nelisp-native-pe-symbols-imports
                   "nelisp-native-pe-symbols" (read-window sections))
 (declare-function nelisp-native-pe-symbols-u
@@ -74,6 +75,42 @@
           (unless (< 0 count 32768) (error "Running PE module path truncated"))
           (nelisp-native-windows-decode-wide buffer count))
       (nelisp-native-windows-free buffer))))
+
+(defun w32-long-file-name (filename)
+  "Return FILENAME's existing long Windows path, or nil when unavailable.
+Resolve `GetLongPathNameW' from kernel32 and call it through the Win64
+pointer-call ABI.  Normalize the returned separators for Emacs paths."
+  (when (and (eq system-type 'windows-nt) (stringp filename))
+    (let (input output module export-name library-name)
+      (unwind-protect
+          (condition-case nil
+              (progn
+                (setq input (nelisp-native-windows-wide filename)
+                      output (nelisp-native-windows-buffer 65536)
+                      export-name (nelisp-native-windows-buffer 32)
+                      library-name (nelisp-native-windows-wide "kernel32.dll"))
+                (let ((index 0))
+                  (dolist (character (string-to-list "GetLongPathNameW"))
+                    (ptr-write-u8 export-name index character)
+                    (setq index (1+ index)))
+                  (ptr-write-u8 export-name index 0))
+                (setq module
+                      (nelisp-native-windows-call
+                       "GetModuleHandleW" library-name))
+                (unless (> module 0) (error "kernel32 unavailable"))
+                (let ((function (nelisp-native-windows-call
+                                 "GetProcAddress" module export-name)))
+                  (when (> function 0)
+                    (let ((count (ptr-call function input output 32768 0 0 0)))
+                      (when (and (integerp count) (< 0 count 32768))
+                        (subst-char-in-string
+                         ?\\ ?/
+                         (nelisp-native-windows-decode-wide output count)))))))
+            (error nil))
+        (when export-name (nelisp-native-windows-free export-name))
+        (when output (nelisp-native-windows-free output))
+        (when library-name (nelisp-native-windows-free library-name))
+        (when input (nelisp-native-windows-free input))))))
 
 (defun nelisp-native-windows-close (handle)
   (unless (= 1 (nelisp-native-windows-call "CloseHandle" handle))
