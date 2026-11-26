@@ -18,6 +18,8 @@
 (declare-function gui-daily-state-snapshot "ext:nelisp-runtime")
 (defvar nemacs-main--quit-flag)
 (defvar nemacs-main--global-keymap)
+(defvar nemacs-main--single-key-cache nil)
+(defvar nemacs-main--single-key-cache-map nil)
 (defvar nelisp-gui-frontend--paint-needed t)
 (defvar nelisp-gui-frontend--logged-echo nil
   "Echo-area text last reported on the GUI diagnostic stream.")
@@ -418,6 +420,17 @@ Command lookup, execution, hooks, buffer editing and point stay in libraries."
                     (lambda (prompt)
                       (nelisp-gui-frontend--paint)
                       (emacs-command-loop-read-event prompt t)))
+              ;; Keep NeLisp's owned editing and C-x bindings first, with
+              ;; GNU's global map as the fallback for the rest of the GUI.
+              ;; The single-character cache contains only the owned map's
+              ;; direct slots, so invalidate it after changing inheritance.
+              (let ((parent (emacs-keymap-current-global-map)))
+                (when (and (emacs-keymap-keymapp nemacs-main--global-keymap)
+                           (emacs-keymap-keymapp parent)
+                           (not (eq parent nemacs-main--global-keymap)))
+                  (emacs-keymap-set-keymap-parent nemacs-main--global-keymap parent)))
+              (setq nemacs-main--single-key-cache nil
+                    nemacs-main--single-key-cache-map nil)
               (emacs-keymap-use-global-map nemacs-main--global-keymap)
               (setf (emacs-frame-backend frame) 'xcb)
               (emacs-frame-set-frame-parameter frame 'display-depth

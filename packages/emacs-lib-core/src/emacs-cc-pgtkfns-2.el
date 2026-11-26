@@ -76,9 +76,17 @@ If omitted or nil, that stands for the selected frame's display.
 (On MS Windows, this function does not accept terminal objects.)
 
 (fn &optional TERMINAL)"
-    (if terminal
-        (emacs-cc-pgtkfns-2--check-terminal terminal)
-      (emacs-cc-pgtkfns-2--frames-unavailable))))
+    (let ((frame (if terminal
+                     (emacs-cc-pgtkfns-2--check-terminal terminal)
+                   (and (fboundp 'selected-frame) (selected-frame)))))
+      (if (and frame
+               (frame-live-p frame)
+               (eq (window-system frame) 'x)
+               (fboundp 'emacs-frame-display-color-cells))
+          (emacs-frame-display-color-cells frame)
+        (if terminal
+            frame
+          (emacs-cc-pgtkfns-2--frames-unavailable))))))
 
 (unless (fboundp 'x-display-grayscale-p)
   (defun x-display-grayscale-p (&optional terminal)

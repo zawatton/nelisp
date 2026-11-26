@@ -296,6 +296,34 @@
             (should-not (memq proc (emacs-process-process-list))))
         (kill-buffer buffer)))))
 
+(ert-deftest emacs-process-builtins-test/native-pid-bypasses-wrapper-accessor ()
+  "Native process vectors carry their own PID, independent of wrappers."
+  (let ((native (vector 'native-process 4242 -1 0 0 -1))
+        (wrapper 'host-process-wrapper))
+    (cl-letf (((symbol-function 'nelisp-process-object-p)
+               (lambda (object) (memq object (list native wrapper))))
+              ((symbol-function 'nelisp-process-pid)
+               (lambda (process)
+                 (if (eq process wrapper) 5151
+                   (error "wrapper PID accessor received a native vector")))))
+      (should (= (emacs-process-process-id native) 4242))
+      (should (= (emacs-process-process-id wrapper) 5151)))))
+
+(ert-deftest emacs-process-builtins-test/native-posix-signal-uses-vector-pid ()
+  "POSIX process operations do not pass native vectors to wrapper accessors."
+  (require 'emacs-process-posix-signals)
+  (let ((native (vector 'native-process 4242 -1 0 0 -1))
+        syscall-args)
+    (cl-letf (((symbol-function 'nelisp-process-object-p)
+               (lambda (object) (eq object native)))
+              ((symbol-function 'nelisp-process-pid)
+               (lambda (_process)
+                 (error "wrapper PID accessor received a native vector")))
+              ((symbol-function 'emacs-process-posix--syscall)
+               (lambda (&rest args) (setq syscall-args args) 0)))
+      (should (= (emacs-process-posix--signal native 'TERM) 0))
+      (should (= (nth 2 syscall-args) 4242)))))
+
 (ert-deftest emacs-process-builtins-test/make-process-uses-native-nelisp-object ()
   "Standalone native process builtins should be preferred over fallback."
   (let ((emacs-standalone-force-mode t)

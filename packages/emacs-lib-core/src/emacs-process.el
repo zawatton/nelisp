@@ -191,6 +191,15 @@ re-load after a wrapper leak keeps the original subr capture.")
            (and (vectorp object) (= (length object) 6)
                 (eq (aref object 0) #x70726f63)))))
 
+(defun emacs-process--native-pid (process)
+  "Return native PROCESS's PID without confusing its vector with a wrapper."
+  (when (emacs-process--native-process-p process)
+    (if (and (vectorp process) (= (length process) 6)
+             (integerp (aref process 1)))
+        (aref process 1)
+      (and (fboundp 'nelisp-process-pid)
+           (nelisp-process-pid process)))))
+
 (defconst emacs-process--network-tag 'network-process
   "Head symbol of a `nelisp-process-adapter' network-process vector.")
 
@@ -594,7 +603,7 @@ explicit deletion, retaining NUL bytes and the requested buffer boundary."
              (emacs-process-posix--available-p)
              (= (aref process 3) 0))
     ;; SIGTERM can remain pending forever in a stopped child, or be caught.
-    (let* ((pid (nelisp-process-pid process))
+    (let* ((pid (emacs-process--native-pid process))
            (group (emacs-process-posix--syscall 121 #x2000097 pid 0 0)))
       (emacs-process-posix--signal (if (= group pid) (- group) pid) 'KILL)))
   (when (fboundp 'nelisp-process-close-stdin)
@@ -1352,8 +1361,7 @@ matches the `files.el' convention of dispatching `start-file-process' on
   (cond
    ((emacs-process--fallback-process-p process) (aref process 9))
    ((emacs-process--native-process-p process)
-    (and (fboundp 'nelisp-process-pid)
-         (nelisp-process-pid process)))
+    (emacs-process--native-pid process))
    (t (emacs-process--delegate 'process-id (list process)))))
 
 (defun emacs-process-process-mark (process)
