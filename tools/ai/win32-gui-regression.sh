@@ -64,7 +64,7 @@ names = subprocess.check_output(
 for name in filter(None, names):
     src = root / name
     if src.is_file() and src.suffix not in {".elc", ".dll"}:
-        target = dest / pathlib.Path(name).relative_to(root / "vendor")
+        target = dest / pathlib.Path(name).relative_to("vendor")
         target.parent.mkdir(parents=True, exist_ok=True)
         target.write_bytes(src.read_bytes())
 PY
@@ -135,6 +135,7 @@ export NEMACS_WIN32_DUMP_OUT="$(winpath "$dist/bin/nemacs-win32.dump")"
   timeout 1800 "$wine" "$dist/bin/nelisp.exe" --load scripts/nemacs-win32-image.el
 ) >>"$log" 2>&1 || fail "stock GUI image bake (see $log)"
 test -s "$dist/bin/nemacs-win32.dump" || fail "missing stock runtime image"
+test ! -e "$WINEPREFIX/dosdevices/z:" || fail "Wine restored the host Z: mapping"
 
 # Launch the shipped command file unchanged under a visible virtual display.
 unset NEMACS_NELISP NEMACS_RUNTIME_IMAGE NELISP_HOME NELISP_WIN32_GUI_DLL \
@@ -152,6 +153,7 @@ exit /b %ERRORLEVEL%
 EOF
 export NEMACS_RUN_CMD="C:\\run.cmd"
 (
+  cd "$WINEPREFIX/drive_c"
   ulimit -v 8388608
   timeout 180 xvfb-run -a bash -euo pipefail -c '
     "$WINE" cmd /c "$NEMACS_RUN_CMD" >"$1" 2>&1 &
