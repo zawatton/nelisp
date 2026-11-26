@@ -10574,14 +10574,15 @@ the flag as t or nil."
     "Write START..END of the current buffer, or STRING, to FILENAME
 (Emacs 31.1 probe).  START nil = whole buffer; START a string = write
 it verbatim; both ignore END.  Else START/END are positions (integer
-or marker, either order); `wrong-type-argument' if only one is.  APPEND
-t = read FILENAME first and rewrite the concatenation; a numeric
+or marker, either order); `wrong-type-argument' if only one is.  A
+non-numeric non-nil APPEND reads FILENAME first and rewrites the
+concatenation; a numeric
 APPEND (seek) is not supported below `wrf' (whole-file create/truncate
 only) and says so.  VISIT t/string marks the buffer not-modified.
 MUSTBENEW non-nil errors if FILENAME exists, `excl' or not -- this
 headless runtime cannot answer Emacs's own confirmation prompt."
     (nelisp--check-string filename)
-    (when (and append (not (eq append t)))
+    (when (numberp append)
       (signal 'error
               (list "write-region: a numeric APPEND (seek offset) is not supported by this runtime's file layer"
                     append)))
@@ -10598,7 +10599,7 @@ headless runtime cannot answer Emacs's own confirmation prompt."
              (t
               (let* ((s (funcall pos start)) (e (funcall pos end)))
                 (nelisp-buffer-substring (min s e) (max s e) nelisp--current-buffer)))))
-           (existing (and (eq append t) (or (nelisp--syscall-read-file filename) "")))
+           (existing (and append (or (nelisp--syscall-read-file filename) "")))
            (bytes (if existing (concat existing region-bytes) region-bytes))
            (rc (wrf filename bytes))
            ;; `wrf' reports bytes written; `length' counts characters.  The

@@ -187,6 +187,10 @@ BATCH-P is the noninteractive bit normally set by emacs.c."
             (and xcb-startup
                  (fboundp 'startup--load-user-init-file)
                  (symbol-function 'startup--load-user-init-file)))
+           (original-rescale-predicate
+            (and xcb-startup
+                 (fboundp 'startup--rescale-elt-match-p)
+                 (symbol-function 'startup--rescale-elt-match-p)))
            (inhibit-frame-set-background-mode
             (or (and (boundp 'inhibit-frame-set-background-mode)
                      inhibit-frame-set-background-mode)
@@ -206,6 +210,18 @@ BATCH-P is the noninteractive bit normally set by emacs.c."
                            frame-initial-frame)))
                       (funcall original-init-loader filename-function
                                alternate-filename-function load-defaults))))
+            ;; Before the XCB frontend attaches, the default face can still
+            ;; have no realized font object.  GNU's predicate only needs to
+            ;; rescale an existing font; let all real font objects use its
+            ;; genuine matching behavior.
+            (when original-rescale-predicate
+              (fset 'startup--rescale-elt-match-p
+                    (lambda (font-pattern font-object)
+                      (if (or (null font-object)
+                              (eq font-object 'unspecified))
+                          nil
+                        (funcall original-rescale-predicate
+                                 font-pattern font-object)))))
             (if noninteractive
                 (condition-case-unless-debug err
                     (normal-top-level)
@@ -214,7 +230,10 @@ BATCH-P is the noninteractive bit normally set by emacs.c."
                    (kill-emacs 255)))
               (normal-top-level)))
         (when original-init-loader
-          (fset 'startup--load-user-init-file original-init-loader))))))
+          (fset 'startup--load-user-init-file original-init-loader))
+        (when original-rescale-predicate
+          (fset 'startup--rescale-elt-match-p
+                original-rescale-predicate))))))
 
 (provide 'nemacs-gnu-startup)
 ;;; nemacs-gnu-startup.el ends here

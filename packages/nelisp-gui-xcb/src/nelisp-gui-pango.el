@@ -175,6 +175,28 @@ only the returned family pointer array and the local output storage are owned."
         (nelisp-gui-xcb-call "g_free" [:void :pointer] families))
       (nl-ffi-memory-release out))))
 
+(defun nelisp-gui-pango-color-values (name)
+  "Return NAME's Pango RGB values, or nil when Pango does not know NAME."
+  (unless (stringp name)
+    (signal 'wrong-type-argument (list 'stringp name)))
+  (unless (string-match-p "\0" name)
+    (ffi:library "libpangocairo-1.0.so.0")
+    (let ((name-owner (nl-ffi-memory-cstring (encode-coding-string name 'utf-8))))
+      (unwind-protect
+          (let ((color-owner (nl-ffi-memory-allocate 8)))
+            (unwind-protect
+                (let* ((name-address (nl-ffi-memory-address name-owner))
+                       (color-address (nl-ffi-memory-address color-owner))
+                       (parsed (nelisp-gui-xcb-call "pango_color_parse"
+                                                    [:sint32 :pointer :pointer]
+                                                    color-address name-address)))
+                  (when (> parsed 0)
+                    (list (nl-ffi-libffi-u16 color-address 0)
+                          (nl-ffi-libffi-u16 color-address 2)
+                          (nl-ffi-libffi-u16 color-address 4))))
+              (nl-ffi-memory-release color-owner)))
+        (nl-ffi-memory-release name-owner)))))
+
 (defun nelisp-gui-pango-configure (dpi)
   "Realize a fresh Pango context at resource DPI before creating the window."
   (dolist (lib '("libpangocairo-1.0.so.0" "libgobject-2.0.so.0")) (ffi:library lib))
