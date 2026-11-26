@@ -27,7 +27,6 @@ mkdir -p "$WINEPREFIX" "$WINEPREFIX/drive_c/NeLisp/bin" \
 dist="$WINEPREFIX/drive_c/NeLisp"
 tools="$WINEPREFIX/drive_c/smoke-tools"
 xvfb-run -a wineboot -u >/dev/null 2>&1
-rm -f "$WINEPREFIX/dosdevices/z:"
 log="$out/build.log"
 fail() { echo "WIN32-GUI FAIL: $*" | tee -a "$out/result.log" >&2; exit 1; }
 cleanup() {
@@ -126,16 +125,18 @@ if [[ -n ${NELISP_TEST_SQLITE_DLL:-} ]]; then
 fi
 
 winpath() { "$winepath" -w "$1" | tr -d '\r'; }
-export NELISP_HOME="$(winpath "$dist")"
-export NEMACS_WIN32_BOOTSTRAP="$(winpath "$dist/nemacs-bootstrap.el")"
-export NEMACS_WIN32_DUMP_OUT="$(winpath "$dist/bin/nemacs-win32.dump")"
+zpath() { printf 'Z:%s\n' "$1" | sed 's,/,\\,g'; }
+export NELISP_HOME="$(zpath "$dist")"
+export NEMACS_WIN32_BOOTSTRAP="$(zpath "$dist/nemacs-bootstrap.el")"
+export NEMACS_WIN32_DUMP_OUT="$(zpath "$dist/bin/nemacs-win32.dump")"
 (
-  cd "$dist"
+  cd "$root"
   ulimit -v 8388608
-  timeout 1800 "$wine" "$dist/bin/nelisp.exe" --load scripts/nemacs-win32-image.el
+  timeout 1800 "$wine" "$dist/bin/nelisp.exe" --load \
+    "$(zpath "$dist/scripts/nemacs-win32-image.el")"
 ) >>"$log" 2>&1 || fail "stock GUI image bake (see $log)"
 test -s "$dist/bin/nemacs-win32.dump" || fail "missing stock runtime image"
-test ! -e "$WINEPREFIX/dosdevices/z:" || fail "Wine restored the host Z: mapping"
+rm -f "$WINEPREFIX/dosdevices/z:"
 
 # Launch the shipped command file unchanged under a visible virtual display.
 unset NEMACS_NELISP NEMACS_RUNTIME_IMAGE NELISP_HOME NELISP_WIN32_GUI_DLL \
@@ -184,6 +185,7 @@ export NEMACS_RUN_CMD="C:\\run.cmd"
   ' _ "$out/gui.log"
 ) || fail "visible GUI open/edit/save/quit workflow (see $out/gui.log)"
 test -f "$testfile" || fail "GUI did not save the opened file"
+test ! -e "$WINEPREFIX/dosdevices/z:" || fail "Wine restored the host Z: mapping during GUI regression"
 "$python" - "$testfile" <<'PY' || fail "saved bytes differ"
 import pathlib, sys
 actual = pathlib.Path(sys.argv[1]).read_bytes()
