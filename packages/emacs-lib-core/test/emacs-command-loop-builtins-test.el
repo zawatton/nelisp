@@ -1122,6 +1122,34 @@
     (should (eq 'forward-char (lookup-key m (vector ?\C-f))))
     (should (eq 'backward-char (lookup-key m (vector 'left))))))
 
+(ert-deftest emacs-command-loop-builtins-test/full-char-table-keymap-bindings ()
+  "Slot-vector construction must preserve owned char-table lookup semantics."
+  (let* ((define-key-calls 0)
+         (define-key-fn
+          (lambda (keymap key command)
+            (setq define-key-calls (1+ define-key-calls))
+            (emacs-keymap-define-key-fast
+             keymap key command (emacs-keymap-direct-slot-vector keymap))))
+         (map
+          (emacs-command-loop-build-standard-keymap
+           :make-full-keymap #'emacs-keymap-make-keymap
+           :slot-vector #'emacs-keymap-direct-slot-vector
+           :define-key define-key-fn
+           :command-bound-p (lambda (_command) t)
+           :help-command-bound-p (lambda (_command) t)
+           :quit-command 'gui-test-quit
+           :c-x-command-alist '((save-buffer . gui-test-save)))))
+    (should (eq 'self-insert-command
+                (emacs-keymap-lookup-key map [?a])))
+    (should (eq 'end-of-line
+                (emacs-keymap-lookup-key map (kbd "C-e"))))
+    (should (eq 'gui-test-save
+                (emacs-keymap-lookup-key map (kbd "C-x C-s"))))
+    (should (eq 'gui-test-quit
+                (emacs-keymap-lookup-key map (kbd "C-x C-c"))))
+    ;; Full-slot fast writes still go through the supplied ownership adapter.
+    (should (> define-key-calls 0))))
+
 (ert-deftest emacs-command-loop-builtins-test/install-c-x-prefix-key-bindings ()
   (let ((m (make-sparse-keymap)))
     (emacs-command-loop-install-c-x-prefix-key-bindings

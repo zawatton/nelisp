@@ -1287,23 +1287,30 @@ and `:message', the echo/status text."
 
 (defun emacs-command-loop--bind-key
     (keymap key def &optional define-key-fn slot-vector)
-  "Bind KEY to DEF in KEYMAP using SLOT-VECTOR when possible."
+  "Bind KEY to DEF in KEYMAP using the full-keymap fast path when possible.
+When a custom DEFINE-KEY-FN is supplied, honor it even when SLOT-VECTOR is
+available."
   (if (and slot-vector
            (vectorp key)
            (= (length key) 1)
            (integerp (aref key 0))
            (>= (aref key 0) 0)
            (< (aref key 0) (length slot-vector)))
-      (progn
+      (cond
+       (define-key-fn
+        (funcall define-key-fn keymap key def))
+       ((fboundp 'emacs-keymap-define-key-fast)
+        (emacs-keymap-define-key-fast keymap key def slot-vector))
+       (t
         (aset slot-vector (aref key 0) def)
-        def)
+        def))
     (emacs-command-loop--define-key keymap key def define-key-fn)))
 
 (defun emacs-command-loop-install-basic-edit-key-bindings (keymap &rest plist)
   "Install basic frontend edit bindings into KEYMAP.
 PLIST accepts `:define-key', `:slot-vector', `:command-bound-p',
 `:include-printable', and `:bindings'.  `:slot-vector' enables direct
-integer-key writes for full-keymap frontends while preserving the same
+integer-key fast paths for full-keymap frontends while preserving the same
 binding spec."
   (let ((define-key-fn (plist-get plist :define-key))
         (slot-vector (plist-get plist :slot-vector))
@@ -1321,22 +1328,15 @@ binding spec."
                (funcall command-bound-p 'self-insert-command))
       (let ((c 32))
         (while (<= c 126)
-          (if (and slot-vector (< c (length slot-vector)))
-              (aset slot-vector c 'self-insert-command)
-            (emacs-command-loop--define-key
-             keymap (vector c) 'self-insert-command define-key-fn))
+          (emacs-command-loop--bind-key
+           keymap (vector c) 'self-insert-command define-key-fn slot-vector)
           (setq c (1+ c)))))
     (dolist (binding bindings)
       (let ((key (car binding))
             (command (cdr binding)))
         (when (funcall command-bound-p command)
-          (if (and slot-vector
-                   (integerp key)
-                   (>= key 0)
-                   (< key (length slot-vector)))
-              (aset slot-vector key command)
-            (emacs-command-loop--define-key
-             keymap (vector key) command define-key-fn)))))
+          (emacs-command-loop--bind-key
+           keymap (vector key) command define-key-fn slot-vector))))
     keymap))
 
 ;;;###autoload
@@ -1500,13 +1500,8 @@ PLIST accepts `:define-key', `:slot-vector', `:command-bound-p', and
              (slot (cdr binding))
              (command (cdr (assq slot command-alist))))
         (when (and command (funcall command-bound-p command))
-          (if (and slot-vector
-                   (integerp key)
-                   (>= key 0)
-                   (< key (length slot-vector)))
-              (aset slot-vector key command)
-            (emacs-command-loop--define-key
-             keymap (vector key) command define-key-fn)))))
+          (emacs-command-loop--bind-key
+           keymap (vector key) command define-key-fn slot-vector))))
     keymap))
 
 (defconst emacs-command-loop-help-prefix-key-bindings
@@ -1539,13 +1534,8 @@ PLIST accepts `:define-key', `:slot-vector', `:command-bound-p', and
              (slot (cdr binding))
              (command (cdr (assq slot command-alist))))
         (when (and command (funcall command-bound-p command))
-          (if (and slot-vector
-                   (integerp key)
-                   (>= key 0)
-                   (< key (length slot-vector)))
-              (aset slot-vector key command)
-            (emacs-command-loop--define-key
-             keymap (vector key) command define-key-fn)))))
+          (emacs-command-loop--bind-key
+           keymap (vector key) command define-key-fn slot-vector))))
     keymap))
 
 (defun emacs-command-loop-key-dispatch-read-only-blocked-p

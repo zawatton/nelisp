@@ -46,6 +46,23 @@ must not starve screen updates indefinitely.")
 (defvar nelisp-gui-frontend--soak-keys 0)
 (defvar nelisp-gui-frontend--soak-next nil)
 
+(defun nelisp-gui-frontend--ensure-full-redisplay ()
+  "Ensure the XCB frontend uses the full redisplay implementation.
+
+The bootstrap may load `emacs-redisplay' and then replace its public
+functions with the lightweight TUI core.  XCB needs the full record
+accessors used by Pango; reload the full module only when it is not active."
+  (let ((owner (symbol-file 'emacs-redisplay-init 'defun)))
+    (unless (and (stringp owner)
+                 (equal (file-name-sans-extension (file-name-nondirectory owner))
+                        "emacs-redisplay"))
+      (load "emacs-redisplay" nil t)
+      (setq owner (symbol-file 'emacs-redisplay-init 'defun)))
+    (unless (and (stringp owner)
+                 (equal (file-name-sans-extension (file-name-nondirectory owner))
+                        "emacs-redisplay"))
+      (error "XCB frontend requires full redisplay; active owner is %S" owner))))
+
 (defun nelisp-gui-frontend--soak-collect ()
   "Opt-in collection census after a completed, drained soak batch.
 The ordinary latency/production run never enables this diagnostic: explicit
@@ -352,6 +369,7 @@ The native reader's unprefixed editing commands target its separate scratch
 (defun nelisp-gui-frontend-run ()
   "Run XCB input/painting around the existing shared GUI command dispatcher.
 Command lookup, execution, hooks, buffer editing and point stay in libraries."
+  (nelisp-gui-frontend--ensure-full-redisplay)
   (let* ((frame (emacs-frame-selected-frame))
          (cols (emacs-frame-width frame)) (lines (emacs-frame-height frame))
          (old-poll emacs-command-loop-input-poll-function)
