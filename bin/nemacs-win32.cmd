@@ -32,8 +32,8 @@ if not defined NEMACS_USER_EMACS_DIRECTORY if not defined LOCALAPPDATA (
   exit /b 2
 )
 if not defined NEMACS_USER_EMACS_DIRECTORY set "NEMACS_USER_EMACS_DIRECTORY=%LOCALAPPDATA%\NeLisp"
-if not exist "%NEMACS_USER_EMACS_DIRECTORY%\NUL" mkdir "%NEMACS_USER_EMACS_DIRECTORY%" >nul 2>&1
-if not exist "%NEMACS_USER_EMACS_DIRECTORY%\NUL" (
+if not exist "%NEMACS_USER_EMACS_DIRECTORY%\." mkdir "%NEMACS_USER_EMACS_DIRECTORY%" >nul 2>&1
+if not exist "%NEMACS_USER_EMACS_DIRECTORY%\." (
   echo nemacs-win32: cannot create -Q directory: "%NEMACS_USER_EMACS_DIRECTORY%" 1>&2
   exit /b 2
 )

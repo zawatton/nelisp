@@ -2,7 +2,7 @@
 # Build and exercise the stock Win64 GUI distribution in a private Wine prefix.
 # Run through Notes/bin/heavy-run.sh. Usage: SCRIPT [OUTPUT_BASE]
 # Dependencies: GNU Emacs 31.1, MinGW-w64 GCC, Wine, Xvfb, xdotool, Python 3.
-# Override executable names with EMACS, MINGW_CC, WINE, WINEPATH_BIN, PYTHON.
+# Override executable names with EMACS, MINGW_CC, WINE, PYTHON.
 # NELISP_TEST_SQLITE_DLL optionally supplies Wine's private test-only DLL.
 set -euo pipefail
 ulimit -v 8388608
@@ -15,9 +15,8 @@ out=$(mktemp -d "$base/run.XXXXXXXX")
 emacs=${EMACS:-emacs}
 cc=${MINGW_CC:-x86_64-w64-mingw32-gcc}
 wine=${WINE:-wine}
-winepath=${WINEPATH_BIN:-winepath}
 python=${PYTHON:-python3}
-for tool in "$emacs" "$cc" "$wine" "$winepath" xvfb-run xdotool "$python" wineserver; do
+for tool in "$emacs" "$cc" "$wine" xvfb-run xdotool "$python" wineserver; do
   command -v "$tool" >/dev/null || { echo "missing dependency: $tool" >&2; exit 2; }
 done
 export WINEPREFIX="$out/wine-prefix"
@@ -124,7 +123,6 @@ if [[ -n ${NELISP_TEST_SQLITE_DLL:-} ]]; then
   cp "$NELISP_TEST_SQLITE_DLL" "$WINEPREFIX/drive_c/windows/system32/winsqlite3.dll"
 fi
 
-winpath() { "$winepath" -w "$1" | tr -d '\r'; }
 zpath() { printf 'Z:%s\n' "$1" | sed 's,/,\\,g'; }
 export NELISP_HOME="$(zpath "$dist")"
 export NEMACS_WIN32_BOOTSTRAP="$(zpath "$dist/nemacs-bootstrap.el")"
@@ -146,8 +144,8 @@ unset NEMACS_NELISP NEMACS_RUNTIME_IMAGE NELISP_HOME NELISP_WIN32_GUI_DLL \
 testfile="$WINEPREFIX/drive_c/gui-regression.txt"
 printf 'seed\n' >"$testfile"
 rm -f "$out/gui.log" "$out/result.log"
-export NEMACS_TEST_FILE_WIN="$(winpath "$testfile")"
-export NEMACS_INPUT_HELPER="$(winpath "$tools/win32-gui-input.exe")"
+export NEMACS_TEST_FILE_WIN='C:/gui-regression.txt'
+export NEMACS_INPUT_HELPER='C:\smoke-tools\win32-gui-input.exe'
 run_cmd="$WINEPREFIX/drive_c/run.cmd"
 cat >"$run_cmd" <<EOF
 @echo off
