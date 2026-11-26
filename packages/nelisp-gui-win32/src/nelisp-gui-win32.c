@@ -181,6 +181,62 @@ static void nelisp_win32_draw_line(HDC dc, const RECT *client, int margin,
   }
 }
 
+static int nelisp_win32_cursor_y(HDC dc, const WCHAR *text, int text_units,
+                                  int32_t target_index, int content_width,
+                                  int margin, int line_height,
+                                  int average_char_width) {
+  int i = 0;
+  int y = margin;
+  int line_units = 0;
+  int line_width = 0;
+  int32_t scalar_index = 0;
+  BOOL previous_was_cr = FALSE;
+
+  while (i < text_units) {
+    int units = 1;
+    int width = 0;
+    SIZE extent;
+    WCHAR current = text[i];
+    if (current >= 0xd800 && current <= 0xdbff && i + 1 < text_units &&
+        text[i + 1] >= 0xdc00 && text[i + 1] <= 0xdfff) {
+      units = 2;
+    }
+    if (current == L'\r' || current == L'\n') {
+      if (scalar_index == target_index) {
+        return y;
+      }
+      if (current == L'\r' || !previous_was_cr) {
+        y += line_height;
+        line_units = 0;
+        line_width = 0;
+      }
+      previous_was_cr = current == L'\r';
+      scalar_index++;
+      i += units;
+      continue;
+    }
+    previous_was_cr = FALSE;
+    if (GetTextExtentPoint32W(dc, text + i, units, &extent)) {
+      width = extent.cx;
+    } else {
+      width = average_char_width;
+    }
+    if (line_units > 0 && line_width + width > content_width) {
+      y += line_height;
+      line_units = 0;
+      line_width = 0;
+    }
+    if (scalar_index == target_index) {
+      return y;
+    }
+    line_units += units;
+    line_width += width;
+    scalar_index++;
+    i += units;
+  }
+  return y;
+}
+
 static void nelisp_win32_paint(nelisp_win32_state *state, HDC dc) {
   RECT client;
   HGDIOBJ previous_font = NULL;
@@ -191,7 +247,10 @@ static void nelisp_win32_paint(nelisp_win32_state *state, HDC dc) {
   int line_units = 0;
   int line_width = 0;
   int content_width;
-  int y = margin;
+  int y;
+  int scroll_y = 0;
+  int average_char_width = 8;
+  int cursor_bottom;
   int i = 0;
   int32_t scalar_index = 0;
   int32_t target_index = state->point_char_index < 0 ? 0 : state->point_char_index;
@@ -204,6 +263,7 @@ static void nelisp_win32_paint(nelisp_win32_state *state, HDC dc) {
   if (!GetClientRect(state->window, &client)) {
     return;
   }
+  ZeroMemory(&metrics, sizeof(metrics));
   FillRect(dc, &client, background);
   SetBkMode(dc, TRANSPARENT);
   SetTextColor(dc, RGB(24, 24, 24));
@@ -212,11 +272,26 @@ static void nelisp_win32_paint(nelisp_win32_state *state, HDC dc) {
   }
   if (GetTextMetricsW(dc, &metrics)) {
     line_height = metrics.tmHeight + max(2, metrics.tmExternalLeading);
+    if (metrics.tmAveCharWidth > 0) {
+      average_char_width = metrics.tmAveCharWidth;
+    }
   }
   content_width = client.right - client.left - 2 * margin;
   if (content_width < 1) {
     content_width = 1;
   }
+  caret_y = nelisp_win32_cursor_y(dc, state->text, state->text_units,
+                                  target_index, content_width, margin,
+                                  line_height, average_char_width);
+  cursor_bottom = client.bottom - margin;
+  if (cursor_bottom < margin + line_height) {
+    cursor_bottom = margin + line_height;
+  }
+  if (caret_y + line_height > cursor_bottom) {
+    int overflow = caret_y + line_height - cursor_bottom;
+    scroll_y = ((overflow + line_height - 1) / line_height) * line_height;
+  }
+  y = margin - scroll_y;
 
   while (i < state->text_units) {
     int units = 1;
@@ -254,7 +329,7 @@ static void nelisp_win32_paint(nelisp_win32_state *state, HDC dc) {
     if (GetTextExtentPoint32W(dc, state->text + i, units, &extent)) {
       width = extent.cx;
     } else {
-      width = metrics.tmAveCharWidth > 0 ? metrics.tmAveCharWidth : 8;
+      width = average_char_width;
     }
     if (line_units > 0 && line_width + width > content_width) {
       nelisp_win32_draw_line(dc, &client, margin, line_height, y,
