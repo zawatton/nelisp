@@ -38,7 +38,7 @@
 ;;     3 PARENT    = parent char-table, or nil
 ;;     4 ASCII-VEC = 256 nil-sentinel slots, fast path for char < 256
 ;;     5 RANGES    = list of ((FROM . TO) . VAL), newest first, char >= 256
-;;     6 EXTRA     = (make-vector N nil), with N fixed at construction
+;;     6 EXTRA     = (make-vector N INIT), with N fixed at construction
 ;;
 ;; Length is 7 so `(> (length x) 6)' holds, distinguishing a char-table
 ;; from incidental short vectors.
@@ -57,10 +57,6 @@
 
 (defconst emacs-char-table--ascii-size 256
   "Number of fast direct-indexed slots (characters 0..255).")
-
-(defconst emacs-char-table--extra-slots 10
-  "Legacy extra-slot capacity.
-New tables allocate the count specified by their subtype property.")
 
 ;; Count of Lisp-path char-table writes; owned by the prelude.  Every writer below
 ;; bumps it so a cache keyed on it sees a raw write.  Declaration plus a
@@ -128,19 +124,10 @@ New tables allocate the count specified by their subtype property.")
 (defun emacs-char-table--topology-set-char (root char value)
   "Set VALUE at CHAR in raw topology ROOT, expanding its missing path.
 This updates only ROOT and does not publish any table cache or mirror."
-  (let* ((root-index
-          (ash char (- (+ emacs-char-table--topology-level-1-bits
-                          emacs-char-table--topology-level-2-bits
-                          emacs-char-table--topology-level-3-bits))))
-         (level-1-index
-          (logand (ash char (- (+ emacs-char-table--topology-level-2-bits
-                                 emacs-char-table--topology-level-3-bits)))
-                  (1- emacs-char-table--topology-level-1-size)))
-         (level-2-index
-          (logand (ash char (- emacs-char-table--topology-level-3-bits))
-                  (1- emacs-char-table--topology-level-2-size)))
-         (leaf-index
-          (logand char (1- emacs-char-table--topology-level-3-size)))
+  (let* ((root-index (ash char -16))
+         (level-1-index (logand (ash char -12) 15))
+         (level-2-index (logand (ash char -7) 31))
+         (leaf-index (logand char 127))
          (root-link (aref root root-index))
          (level-1-node
           (if (emacs-char-table--topology-node-p root-link)
@@ -152,7 +139,7 @@ This updates only ROOT and does not publish any table cache or mirror."
               (aset root root-index node)
               node)))
          (level-1-contents
-          (emacs-char-table--topology-node-contents level-1-node))
+          (aref level-1-node 1))
          (level-1-link (aref level-1-contents level-1-index))
          (level-2-node
           (if (emacs-char-table--topology-node-p level-1-link)
@@ -164,7 +151,7 @@ This updates only ROOT and does not publish any table cache or mirror."
               (aset level-1-contents level-1-index node)
               node)))
          (level-2-contents
-          (emacs-char-table--topology-node-contents level-2-node))
+          (aref level-2-node 1))
          (level-2-link (aref level-2-contents level-2-index))
          (level-3-node
           (if (emacs-char-table--topology-node-p level-2-link)
@@ -176,25 +163,16 @@ This updates only ROOT and does not publish any table cache or mirror."
               (aset level-2-contents level-2-index node)
               node)))
          (level-3-contents
-          (emacs-char-table--topology-node-contents level-3-node)))
+          (aref level-3-node 1)))
     (aset level-3-contents leaf-index value)
     value))
 
 (defun emacs-char-table--topology-ref (root char)
   "Return raw topology ROOT's value at CHAR, without default or parent lookup."
-  (let* ((root-index
-          (ash char (- (+ emacs-char-table--topology-level-1-bits
-                          emacs-char-table--topology-level-2-bits
-                          emacs-char-table--topology-level-3-bits))))
-         (level-1-index
-          (logand (ash char (- (+ emacs-char-table--topology-level-2-bits
-                                 emacs-char-table--topology-level-3-bits)))
-                  (1- emacs-char-table--topology-level-1-size)))
-         (level-2-index
-          (logand (ash char (- emacs-char-table--topology-level-3-bits))
-                  (1- emacs-char-table--topology-level-2-size)))
-         (leaf-index
-          (logand char (1- emacs-char-table--topology-level-3-size)))
+  (let* ((root-index (ash char -16))
+         (level-1-index (logand (ash char -12) 15))
+         (level-2-index (logand (ash char -7) 31))
+         (leaf-index (logand char 127))
          (root-link (aref root root-index)))
     (if (not (emacs-char-table--topology-node-p root-link))
         root-link
@@ -286,44 +264,24 @@ This updates only ROOT and does not publish any table cache or mirror."
 (defun emacs-char-table--topology--set-range-contents
     (contents base depth from to value)
   "Update intersecting CONTENTS blocks in raw inclusive range FROM..TO."
-  (let* ((block-size (cond ((= depth 0)
-                            (ash 1 (+ emacs-char-table--topology-level-1-bits
-                                      emacs-char-table--topology-level-2-bits
-                                      emacs-char-table--topology-level-3-bits)))
-                           ((= depth 1)
-                            (ash 1 (+ emacs-char-table--topology-level-2-bits
-                                      emacs-char-table--topology-level-3-bits)))
-                           ((= depth 2)
-                            (ash 1 emacs-char-table--topology-level-3-bits))
-                           (t 1)))
-         (index (max 0 (/ (max 0 (- from base)) block-size)))
-         (length (length contents)))
-    (while (and (< index length)
-                (<= (+ base (* index block-size)) to))
-      (let* ((block-start (+ base (* index block-size)))
-             (block-end (+ block-start block-size -1)))
-        (if (and (<= from block-start) (<= block-end to))
+  (let* ((block-size (aref [65536 4096 128 1] depth))
+         (index (/ (max 0 (- from base)) block-size))
+         (block-start (+ base (* index block-size)))
+         (count (length contents)))
+    (while (and (< index count) (<= block-start to))
+      (let ((next (+ block-start block-size)))
+        (if (and (<= from block-start) (<= (1- next) to))
             (aset contents index value)
-          (let* ((old-entry (aref contents index))
-                 (node
-                  (if (emacs-char-table--topology-node-p old-entry)
-                      old-entry
-                    (let* ((child-size
-                            (cond ((= depth 0)
-                                   emacs-char-table--topology-level-1-size)
-                                  ((= depth 1)
-                                   emacs-char-table--topology-level-2-size)
-                                  (t emacs-char-table--topology-level-3-size)))
-                           (child
-                            (emacs-char-table--topology-node-create
-                             (make-vector child-size old-entry))))
-                      (aset contents index child)
-                      child)))
-                 (child-contents
-                  (emacs-char-table--topology-node-contents node)))
+          (let ((entry (aref contents index)))
+            (unless (emacs-char-table--topology-node-p entry)
+              (setq entry
+                    (emacs-char-table--topology-node-create
+                     (make-vector (aref [16 32 128] depth) entry)))
+              (aset contents index entry))
             (emacs-char-table--topology--set-range-contents
-             child-contents block-start (1+ depth) from to value))))
-      (setq index (1+ index)))))
+             (aref entry 1) block-start (1+ depth) from to value)))
+        (setq block-start next
+              index (1+ index))))))
 
 (defun emacs-char-table--topology-set-range (root from to value)
   "Set raw ROOT's inclusive character range FROM..TO to VALUE.
@@ -617,14 +575,21 @@ Mutations and compatibility views follow GNU's recursive slot order."
   (setq nelisp--chartab-lisp-epoch (1+ nelisp--chartab-lisp-epoch))
   (when (and (>= char 128) (emacs-char-table--unicode-property-p table))
     (emacs-cc-chartab-1--uncompress-at table char))
-  (let ((cache (emacs-char-table--owner-cache table)))
-    (if (and (< char 128) (emacs-char-table--topology-node-p cache))
-        (aset (emacs-char-table--topology-node-contents cache) char value)
-      (emacs-char-table--topology-set-char
-       (emacs-char-table--owner-root table) char value)
-      (when (< char 128)
+  (let* ((state (emacs-char-table--owner-current-state table))
+         (ascii (< char 128))
+         (cache (and ascii (aref state 2))))
+    (if (emacs-char-table--topology-node-p cache)
+        (aset (aref cache 1) char value)
+      (emacs-char-table--topology-set-char (aref state 1) char value)
+      (when ascii
         (emacs-char-table--owner-refresh-ascii-cache table)))
-    (emacs-char-table--owner-publish-span table char char))
+    (if (< char emacs-char-table--ascii-size)
+        (emacs-char-table--raw-set
+         (emacs-char-table--raw-ref table emacs-char-table--i-ascii) char value)
+      (unless (eq (emacs-char-table--raw-ref table emacs-char-table--i-ranges)
+                  emacs-char-table--stale-ranges)
+        (emacs-char-table--raw-set table emacs-char-table--i-ranges
+                                   emacs-char-table--stale-ranges))))
   value)
 
 (defun emacs-char-table--owner-set-range (table from to value)
@@ -833,22 +798,8 @@ The subtype's `char-table-extra-slots' property determines its extra
 slot count, which remains fixed for the lifetime of the table."
   (unless (symbolp subtype)
     (signal 'wrong-type-argument (list 'symbolp subtype)))
-  (let* ((properties (symbol-plist subtype))
-         (declared-p (plist-member properties 'char-table-extra-slots))
-         (declared (get subtype 'char-table-extra-slots))
-         (slots (cond
-                 (declared-p (if (null declared) 0 declared))
-                 ;; A removed display-table declaration means zero slots;
-                 ;; the six-slot default is installed only at bootstrap.
-                 ((eq subtype 'display-table) 0)
-                 ;; The standalone does not preload these symbol properties.
-                 ((assq subtype '((case-table . 3) (category-table . 2)))
-                  (cdr (assq subtype '((case-table . 3)
-                                       (category-table . 2)))))
-                 ;; Subtypes without a declared count keep the legacy
-                 ;; fixed capacity that existing callers rely on.
-                 (t emacs-char-table--extra-slots))))
-    (unless (and (integerp slots) (>= slots 0))
+  (let ((slots (or (get subtype 'char-table-extra-slots) 0)))
+    (unless (and (fixnump slots) (>= slots 0))
       (signal 'wrong-type-argument (list 'wholenump slots)))
     (let ((ct (make-vector 8 nil))
           (ascii (make-vector emacs-char-table--ascii-size init)))
@@ -861,7 +812,7 @@ slot count, which remains fixed for the lifetime of the table."
       (emacs-char-table--raw-set
        ct emacs-char-table--i-ranges emacs-char-table--stale-ranges)
       (emacs-char-table--raw-set ct emacs-char-table--i-extra
-                                 (make-vector slots nil))
+                                 (make-vector slots init))
       (emacs-char-table--raw-set
        ct emacs-char-table--i-owner-state
        (emacs-char-table--owner-state-create
@@ -970,11 +921,12 @@ that does not apply, leaving CT to the general path."
 
 (defun emacs-char-table-ref (ct char)
   "Return CT's value for character CHAR (with default / parent fallback).
-An owned table's ASCII entry goes through the native `aref' bridge, which
+An owned table can go through the native `aref' bridge, which
 declines to `emacs-char-table-aref' and then `emacs-char-table-ref-slow'
 (never back to this function), so there is no recursion."
   (if (and emacs-char-table--fast-aref-p
-           (vectorp ct) (integerp char) (>= char 0) (< char 128)
+           (vectorp ct) (integerp char)
+           (<= 0 char emacs-char-table--max-char)
            (= (length ct) 8)
            (eq (nelisp--raw-aref ct 0) emacs-char-table--tag))
       (aref ct char)
@@ -1083,7 +1035,9 @@ Answers nil for every other representation, so the caller keeps its per-char
        ct 0 emacs-char-table--max-char)))
    ((and (integerp range) (<= 0 range)
          (<= range emacs-char-table--max-char))
-    (emacs-char-table-set ct range value))
+    (if (and emacs-char-table--fast-aref-p (= (length ct) 8))
+        (aset ct range value)
+      (emacs-char-table--owner-set-char ct range value)))
    ((consp range)
     (let ((from (car range))
           (to (cdr range)))
@@ -1160,7 +1114,17 @@ rather than materialised."
     (dolist (c (list (car range) (cdr range)))
       (unless (and (integerp c) (<= 0 c) (<= c emacs-char-table--max-char))
         (signal 'wrong-type-argument (list 'characterp c))))
-    (emacs-char-table-ref ct (car range)))
+    (cond
+     ((emacs-char-table--owned-p ct)
+      (let* ((char (car range))
+             (value (emacs-char-table--topology-ref
+                     (emacs-char-table--owner-root ct) char)))
+        (when (and (stringp value) (emacs-char-table--unicode-property-p ct))
+          (setq value (emacs-cc-chartab-1--uncompress ct char value)))
+        (or value (emacs-char-table--raw-ref ct emacs-char-table--i-default))))
+     ((emacs-char-table--native-p ct)
+      (nelisp--chartab-char-table-range ct range))
+     (t (emacs-char-table-ref ct (car range)))))
    (t (error "Invalid RANGE argument to ‘char-table-range’"))))
 
 ;;;; --- parent / subtype / extra slots ---------------------------------
@@ -1224,18 +1188,16 @@ rather than materialised."
 (defun emacs-char-table-extra-slot (ct n)
   "Return CT's extra slot N."
   (emacs-char-table--check-table ct)
-  (unless (integerp n)
+  (unless (fixnump n)
     (signal 'wrong-type-argument (list 'fixnump n)))
   (if (emacs-char-table--native-p ct)
       (if emacs-char-table--native-extra-slot-fn
           (funcall emacs-char-table--native-extra-slot-fn ct n)
         (signal 'args-out-of-range (list ct n)))
-    (let ((slots (length (emacs-char-table--raw-ref
-                          ct emacs-char-table--i-extra))))
-      (unless (and (<= 0 n) (< n slots))
-        (signal 'args-out-of-range (list ct n))))
-    (emacs-char-table--raw-ref
-     (emacs-char-table--raw-ref ct emacs-char-table--i-extra) n)))
+    (let ((slots (emacs-char-table--raw-ref ct emacs-char-table--i-extra)))
+      (unless (and (<= 0 n) (< n (length slots)))
+        (signal 'args-out-of-range (list ct n)))
+      (emacs-char-table--raw-ref slots n))))
 
 (defun emacs-char-table-extra-slot-count (ct)
   "Return CT's exact allocated extra-slot count, or nil if unavailable.
@@ -1249,7 +1211,7 @@ from the mutable subtype property."
 (defun emacs-char-table-set-extra-slot (ct n value)
   "Set CT's extra slot N to VALUE."
   (emacs-char-table--check-table ct)
-  (unless (integerp n)
+  (unless (fixnump n)
     (signal 'wrong-type-argument (list 'fixnump n)))
   (if (emacs-char-table--native-p ct)
       ;; Mirror `emacs-char-table-extra-slot': the runtime owns a native
@@ -1259,9 +1221,8 @@ from the mutable subtype property."
         (signal 'args-out-of-range (list ct n)))
     (let ((slots (emacs-char-table--raw-ref ct emacs-char-table--i-extra)))
       (unless (and (<= 0 n) (< n (length slots)))
-        (signal 'args-out-of-range (list ct n))))
-    (emacs-char-table--raw-set
-     (emacs-char-table--raw-ref ct emacs-char-table--i-extra) n value)))
+        (signal 'args-out-of-range (list ct n)))
+      (emacs-char-table--raw-set slots n value))))
 
 ;;;; --- iteration ------------------------------------------------------
 
@@ -1315,6 +1276,90 @@ If UNICODE-VALUES is non-nil, decode VALUE before passing it to FUNCTION."
       (setcdr key to)
       (when value (funcall function key decoded)))))
 
+(defun emacs-char-table--map-owned-parent (function parent range)
+  "Continue the pending RANGE in PARENT, as chartab.c does for a nil run."
+  (if (emacs-char-table--owned-p parent)
+      (let* ((root (emacs-char-table--owner-root parent))
+             (char (car range))
+             (raw (if (< char 128)
+                      (emacs-char-table--owner-cache-ref parent char)
+                    (emacs-char-table--topology-ref root char)))
+             (value (or raw (emacs-char-table--raw-ref
+                             parent emacs-char-table--i-default))))
+        (emacs-char-table--map-owned-slots function parent root 0 65536
+                                         range value))
+    ;; Retained native tables use the prelude's traversal.
+    (let* ((saved (emacs-char-table-parent parent))
+           (value (unwind-protect
+                      (progn (emacs-char-table-set-parent parent nil)
+                             (emacs-char-table-ref parent (car range)))
+                    (emacs-char-table-set-parent parent saved))))
+      (nelisp--map-sub-char-table function parent value range parent))))
+
+(defun emacs-char-table--map-owned-slots
+    (function table slots base width range value)
+  "Walk owned SLOTS at BASE, with WIDTH characters per slot.
+RANGE holds the start of the pending run and the end of the traversal.
+Read each slot when reached so a callback can change later entries."
+  (let* ((from (car range))
+         (to (cdr range))
+         (index (max 0 (/ (- from base) width)))
+         (char (+ base (* width index)))
+         (end (min to (1- (+ base (* width (length slots)))))))
+    (while (<= char end)
+      (let ((entry (aref slots index))
+            (next (+ char width)))
+        (cond
+         ((and (> width 1) (emacs-char-table--topology-node-p entry))
+          (let ((children (aref entry 1)))
+            (when (>= to next)
+              (setcdr range (1- next)))
+            (setq value (emacs-char-table--map-owned-slots
+                         function table children char (/ width (length children))
+                         range value)))
+          (setcdr range to))
+         (t
+          (unless entry
+            (setq entry (emacs-char-table--raw-ref
+                         table emacs-char-table--i-default)))
+          (unless (eq value entry)
+            (let ((parent (and (null value)
+                               (emacs-char-table--raw-ref
+                                table emacs-char-table--i-parent))))
+              (when parent
+                (setcdr range (1- char))
+                (setq value (emacs-char-table--map-owned-parent
+                             function parent range)))
+              (when (and value (or (null parent) (not (eq value entry))))
+                (setcdr range (1- char))
+                (funcall function (if (= (car range) (cdr range))
+                                      (car range)
+                                    range)
+                         value)))
+            (setq value entry)
+            (setcar range char)
+            (setcdr range to))))
+        (setq index (1+ index)
+              char next)))
+    value))
+
+(defun emacs-char-table--map-owned (function table)
+  "Walk an owned ordinary TABLE, using its live topology."
+  (let* ((range (cons 0 emacs-char-table--max-char))
+         (value (emacs-char-table--map-owned-slots
+                 function table (emacs-char-table--owner-root table)
+                 0 65536 range (emacs-char-table--owner-cache-ref table 0)))
+         parent)
+    (while (and (null value)
+                (setq parent (emacs-char-table--raw-ref
+                              table emacs-char-table--i-parent)))
+      (setq value (emacs-char-table--map-owned-parent function parent range)
+            table parent))
+    (when value
+      (funcall function (if (= (car range) (cdr range)) (car range) range)
+               value)))
+  nil)
+
 (defun emacs-char-table-map (function ct)
   "Call FUNCTION with (KEY VALUE) for each non-nil effective run of CT.
 Adjacent characters with `eq' values form a range, including values
@@ -1322,37 +1367,43 @@ inherited from defaults and parents.  Return nil.
 A retained native char-table (one the native image built, such as GNU
 `global-map's) is mapped by the core's chartab.c port."
   (emacs-char-table--check-table ct)
-  (if (and (emacs-char-table--native-p ct)
-           (fboundp 'nelisp--chartab-map-char-table))
-      (nelisp--chartab-map-char-table function ct)
-  (let ((unicode-values (when (emacs-char-table--unicode-property-p ct)
-                          (emacs-cc-chartab-1--prepare-map ct)))
-        (boundaries (emacs-char-table--map-boundaries ct))
-        (key (cons nil nil))
-        (from 0)
-        ;; GNU seeds the pending run from the first stored slot or parent,
-        ;; before traversal applies the local default to nil slots.
-        (value (let ((first (emacs-char-table--raw-ref
-                             (emacs-char-table--raw-ref
-                              ct emacs-char-table--i-ascii) 0))
-                     (parent (emacs-char-table--raw-ref
-                              ct emacs-char-table--i-parent)))
-                 (or first
-                     (if parent
-                         (emacs-char-table-ref parent 0)
-                       (emacs-char-table--raw-ref
-                        ct emacs-char-table--i-default))))))
-    (while boundaries
-      (let ((next (car boundaries)))
-        (when (and (>= next from) (<= next emacs-char-table--max-char))
-          (let ((next-value (emacs-char-table-ref ct next)))
-            (unless (eq value next-value)
-              (emacs-char-table--map-run function key from (1- next) value
-                                        unicode-values)
-              (setq from next value next-value)))))
-      (setq boundaries (cdr boundaries)))
-    (emacs-char-table--map-run function key from emacs-char-table--max-char value
-                              unicode-values)))
+  (cond
+   ((and (emacs-char-table--owned-p ct)
+         (not (emacs-char-table--unicode-property-p ct))
+         (null (emacs-char-table--raw-ref ct emacs-char-table--i-parent)))
+    (emacs-char-table--map-owned function ct))
+   ((and (emacs-char-table--native-p ct)
+         (fboundp 'nelisp--chartab-map-char-table))
+    (nelisp--chartab-map-char-table function ct))
+   (t
+     (let ((unicode-values (when (emacs-char-table--unicode-property-p ct)
+                             (emacs-cc-chartab-1--prepare-map ct)))
+           (boundaries (emacs-char-table--map-boundaries ct))
+           (key (cons nil nil))
+           (from 0)
+           ;; GNU seeds the pending run from the first stored slot or parent,
+           ;; before traversal applies the local default to nil slots.
+           (value (let ((first (emacs-char-table--raw-ref
+                                (emacs-char-table--raw-ref
+                                 ct emacs-char-table--i-ascii) 0))
+                        (parent (emacs-char-table--raw-ref
+                                 ct emacs-char-table--i-parent)))
+                    (or first
+                        (if parent
+                            (emacs-char-table-ref parent 0)
+                          (emacs-char-table--raw-ref
+                           ct emacs-char-table--i-default))))))
+       (while boundaries
+         (let ((next (car boundaries)))
+           (when (and (>= next from) (<= next emacs-char-table--max-char))
+             (let ((next-value (emacs-char-table-ref ct next)))
+               (unless (eq value next-value)
+                 (emacs-char-table--map-run function key from (1- next) value
+                                           unicode-values)
+                 (setq from next value next-value)))))
+         (setq boundaries (cdr boundaries)))
+       (emacs-char-table--map-run function key from emacs-char-table--max-char value
+                                 unicode-values))))
   nil)
 
 (defun emacs-char-table-copy (ct &optional valfn)
@@ -1488,10 +1539,9 @@ When VALFN is non-nil it transforms each non-nil value (used by
 
 (defun emacs-char-table--tagged-equal (a b)
   "GNU fns.c internal_equal for two tagged char-tables A and B.
-Every slot is compared: subtype, default, parent, extra slots and the
-contents tree element by element (an owned table's topology has GNU's
-sub-char-table layout).  The derived ASCII cache and ranges view are not
-compared; they are functions of the contents."
+Compare subtype, default, parent, extra slots and the contents tree.
+An owned table also has GNU's ASCII slot, which can hold a value or a
+sub-table independently of the tree.  Compatibility mirrors are derived."
   (and (eq (emacs-char-table--raw-ref a emacs-char-table--i-subtype)
            (emacs-char-table--raw-ref b emacs-char-table--i-subtype))
        (equal (emacs-char-table--raw-ref a emacs-char-table--i-default)
@@ -1504,8 +1554,10 @@ compared; they are functions of the contents."
              (owned-b (emacs-char-table--owned-p b)))
          (cond
           ((and owned-a owned-b)
-           (equal (emacs-char-table--owner-root a)
-                  (emacs-char-table--owner-root b)))
+           (and (equal (emacs-char-table--owner-cache a)
+                       (emacs-char-table--owner-cache b))
+                (equal (emacs-char-table--owner-root a)
+                       (emacs-char-table--owner-root b))))
           ((or owned-a owned-b)
            ;; One sparse and one owned table: compare what they store.
            (and (equal (emacs-char-table-ascii-vector a)

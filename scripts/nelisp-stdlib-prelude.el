@@ -22732,7 +22732,8 @@ placeholder left in the argument could not be reached after the copy."
       object)
      ((or (and (vectorp object)
                (not (and (fboundp 'char-table-p) (char-table-p object))))
-          (nelisp--rd-chartab-subtable-p object))
+          (and (nelisp--rd-chartab-subtable-p object)
+               (not (and (= (length object) 3) (aref object 2)))))
       (unless (memq object seen)
         (let ((i 0) (next-seen (cons object seen)))
           (while (< i (length object))
@@ -22805,8 +22806,8 @@ placeholder left in the argument could not be reached after the copy."
   (and (recordp object)
        (eq (type-of object) nelisp--rd-chartab-subtable-tag)))
 
-(defun nelisp--rd-chartab-make-subtable (slots)
-  "Validate the raw depth, minimum character and contents in SLOTS."
+(defun nelisp--rd-chartab-make-subtable (slots &optional native)
+  "Validate SLOTS.  NATIVE means the payload contained no reader dispatch."
   (let ((depth (and (>= (length slots) 2) (aref slots 0))))
     (unless (and (integerp depth) (<= 1 depth 3))
       (signal 'invalid-read-syntax '("Invalid depth in sub-char-table")))
@@ -22814,7 +22815,7 @@ placeholder left in the argument could not be reached after the copy."
       (signal 'invalid-read-syntax '("Invalid size in sub-char-table")))
     (unless (and (integerp (aref slots 1)) (<= 0 (aref slots 1) #x3fffff))
       (signal 'invalid-read-syntax '("Invalid minimum character in sub-char-table")))
-    (record nelisp--rd-chartab-subtable-tag slots)))
+    (record nelisp--rd-chartab-subtable-tag slots (and native t))))
 
 (defun nelisp--rd-chartab-flush (ct run)
   (when (aref run 2)
@@ -22846,21 +22847,71 @@ Ignore characters below MINIMUM and coalesce adjacent non-nil leaves in RUN."
             (aset run 2 entry)))))
       (setq i (1+ i)))))
 
+(defun nelisp--rd-chartab-convert-slots (slots depth base nodes)
+  "Convert sub-tables in the fresh SLOTS at DEPTH and BASE."
+  (let ((span (aref nelisp--rd-chartab-chars depth))
+        (index 0)
+        (count (length slots)))
+    (while (< index count)
+      (let ((item (aref slots index)))
+        (when (and (recordp item)
+                   (nelisp--rd-chartab-subtable-p item))
+          (aset slots index
+                (nelisp--rd-chartab-convert-node
+                 item (1+ depth) (+ base (* index span)) nodes))))
+      (setq index (1+ index))))
+  slots)
+
+(defun nelisp--rd-chartab-convert-node (node depth base nodes)
+  "Convert a serialized sub-table NODE at DEPTH and BASE, sharing its slots."
+  (let ((raw (aref node 1)))
+    (unless (and (= (aref raw 0) depth) (= (aref raw 1) base))
+      (throw 'nelisp--rd-chartab-noncanonical nil))
+    (or (gethash node nodes)
+        (let ((slots (substring raw 2)))
+          ;; The native payload contains neither sub-tables nor labels.
+          (unless (and (= (length node) 3) (aref node 2))
+            (nelisp--rd-chartab-convert-slots slots depth base nodes))
+          (let ((converted (emacs-char-table--topology-node-create slots)))
+            (puthash node converted nodes)
+            converted)))))
+
+(defun nelisp--rd-chartab-install-topology (ct raw)
+  "Install the topology of a canonical GNU char-table literal RAW in CT."
+  (catch 'nelisp--rd-chartab-noncanonical
+    (let* ((nodes (make-hash-table :test 'eq))
+           (root (nelisp--rd-chartab-convert-slots (substring raw 4 68) 0 0 nodes))
+           (ascii (aref raw 3))
+           (cache (if (nelisp--rd-chartab-subtable-p ascii)
+                      (nelisp--rd-chartab-convert-node ascii 3 0 nodes)
+                    ascii)))
+      (emacs-char-table--raw-set
+       ct emacs-char-table--i-owner-state
+       (emacs-char-table--owner-state-create root cache))
+      (emacs-char-table--raw-set
+       ct emacs-char-table--i-ascii
+       (vconcat (if (emacs-char-table--topology-node-p cache)
+                    (aref cache 1)
+                  (make-vector 128 cache))
+                (emacs-char-table--topology-copy-leaf-span root 128)))
+      t)))
+
 (defun nelisp--rd-chartab-from-raw (raw)
   "Build a char-table from GNU's default, parent, purpose, ASCII and slots."
   (unless (>= (length raw) 68)
     (signal 'invalid-read-syntax '("Invalid size char-table")))
   (let* ((ct (make-char-table (aref raw 2)))
-         (ascii (aref raw 3))
-         (extra (substring raw 68))
-         (run (vector 0 0 nil)))
+         (extra (substring raw 68)))
     (emacs-char-table--raw-set ct emacs-char-table--i-extra extra)
-    ;; GNU reads ASCII directly from slot 3, independently of the tree.
-    (if (nelisp--rd-chartab-subtable-p ascii)
-        (nelisp--rd-chartab-fill ct (aref ascii 1) 2 128 3 0 0 run)
-      (when ascii (set-char-table-range ct '(0 . 127) ascii)))
-    (nelisp--rd-chartab-fill ct raw 4 64 0 0 128 run)
-    (nelisp--rd-chartab-flush ct run)
+    (unless (and (emacs-char-table--owned-p ct)
+                 (nelisp--rd-chartab-install-topology ct raw))
+      (let ((ascii (aref raw 3))
+            (run (vector 0 0 nil)))
+        (if (nelisp--rd-chartab-subtable-p ascii)
+            (nelisp--rd-chartab-fill ct (aref ascii 1) 2 128 3 0 0 run)
+          (when ascii (set-char-table-range ct '(0 . 127) ascii)))
+        (nelisp--rd-chartab-fill ct raw 4 64 0 0 128 run)
+        (nelisp--rd-chartab-flush ct run)))
     (set-char-table-range ct nil (aref raw 0))
     (when (aref raw 1) (set-char-table-parent ct (aref raw 1)))
     ct))
@@ -23144,9 +23195,11 @@ from the top-level empty read that callers turn into `end-of-file' or nil."
                                  (nelisp--read-all-from-string-native s start limit)))
                     (r (or native (nelisp--rd-one s start n))))
                (cons (if sub
-                         (nelisp--rd-chartab-make-subtable (car r))
+                         (nelisp--rd-chartab-make-subtable (car r) native)
                        (nelisp--rd-chartab-from-raw
-                        (nelisp--rd-resolve-completed-labels-deep (car r) nil)))
+                        (if nelisp--rd-label-proxies
+                            (nelisp--rd-resolve-completed-labels-deep (car r) nil)
+                          (car r))))
                      (cdr r)))))
           ;; `#&LENGTH"BYTES"' bool-vector literal (GNU Emacs lread.c):
           ;; each byte holds 8 bits low-bit-first, trailing bits of the
@@ -33472,6 +33525,8 @@ boot starts with the prelude already on the VM."
     emacs-cc-xdisp-1--long-line-clip emacs-cc-xdisp-1--long-line-found-p
     emacs-cc-xdisp-1--update-long-line-state emacs-char-table-aref
     emacs-char-table-ascii-vector emacs-char-table--fill-ascii
+    emacs-char-table--map-owned emacs-char-table--map-owned-slots
+    emacs-char-table--topology-node-p emacs-char-table-map
     emacs-command-loop-kill-emacs emacs-edit-install-native-command-shims
     emacs-edit-overwrite-mode-active-p emacs-edit--pure-buffer-p
     emacs-edit-self-insert-direct emacs-fnh-file-remote-p

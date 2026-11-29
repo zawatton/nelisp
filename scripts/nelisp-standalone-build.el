@@ -38164,12 +38164,11 @@ bytes are written into a fresh 8-byte buffer instead."
                                         ranges 0))
                  1)))))
     ;; Owned (eight-slot) library char-tables keep an owner-state record in
-    ;; slot 7: #s(owner-state ROOT CACHE VERSION).  For ASCII characters CACHE
-    ;; is either a scalar or a topology-node record #s(node CONTENTS) whose
-    ;; CONTENTS is a 128-slot vector; that vector is the whole ASCII view
+    ;; slot 7: #s(owner-state ROOT CACHE VERSION).  CACHE is a scalar or the
+    ;; depth-three node for ASCII.  ROOT indexes the other characters
     ;; (clause 1, char-table slot access: same reads and writes as
     ;; emacs-char-table-ref/-set, which stay the fallback for every case this
-    ;; declines).  The CONTENTS vector of a current-version state, or 0.
+    ;; declines).
     (defun nl_lct_state_typed_p (state)
       (let ((view (alloc-bytes 32 8)))
         (seq (nl_sexp_clone_into (nl_record_type_word state) view)
@@ -38207,70 +38206,104 @@ bytes are written into a fresh 8-byte buffer instead."
                   (if (= tw (nl_lct_brand_lookup env)) 1 0))
               0)
           0)))
-    (defun nl_lct_owner_cache (ct)
+    (defun nl_lct_owner_state (ct)
       (let* ((state (nl_vector_slot_word ct 7)))
         (if (= (nl_val_tag state) 12)
             (if (if (= (record-slot-count state) 3) (nl_lct_state_typed_p state) 0)
                 (let* ((ver (nl_record_slot_word state 2)))
                   (if (= (nl_val_tag ver) 2)
-                      (if (>= (nl_word_payload ver) 2)
-                          (nl_record_slot_word state 1)
-                        0)
+                      (if (>= (nl_word_payload ver) 2) state 0)
                     0))
               0)
           0)))
-    ;; The 128-slot node CONTENTS when the cache is a node, 0 otherwise.
+    (defun nl_lct_node_contents (node size env)
+      (if (= (nl_val_tag node) 12)
+          (if (if (= (record-slot-count node) 1) (nl_lct_node_typed_p node env) 0)
+              (let* ((cont (nl_record_slot_word node 0)))
+                (if (= (nl_val_tag cont) 8)
+                    (if (= (vector-len cont) size) cont 0)
+                  0))
+            0)
+        0))
+    ;; The forward-word leaf also needs the ASCII node's raw contents.
     (defun nl_lct_owner_contents (ct env)
-      (let* ((cache (nl_lct_owner_cache ct)))
-        (if (= cache 0) 0
-          (if (= (nl_val_tag cache) 12)
-              (if (if (= (record-slot-count cache) 1) (nl_lct_node_typed_p cache env) 0)
-                  (let* ((cont (nl_record_slot_word cache 0)))
-                    (if (= (nl_val_tag cont) 8)
-                        (if (= (vector-len cont) 128) cont 0)
-                      0))
-                0)
-            0))))
-    ;; The ASCII value of C, or 0 to leave the call to the library.  An
-    ;; unset entry follows emacs-char-table--fallback: own default, then the
-    ;; parent (owned library table, legacy library table or native table).
+      (let* ((state (nl_lct_owner_state ct)))
+        (if (= state 0) 0
+          (nl_lct_node_contents (nl_record_slot_word state 1) 128 env))))
+    ;; Store into an existing depth-three slot, or return a covering scalar
+    ;; on reads.  Missing sub-tables deliberately leave allocation to Lisp.
+    (defun nl_lct_owner_slot (state c val write env)
+      (let* ((root (nl_record_slot_word state 0)))
+        (if (if (< c 128) 1
+              (if (= (nl_val_tag root) 8) (= (vector-len root) 64) 0))
+            (let* ((entry (if (< c 128) (nl_record_slot_word state 1)
+                            (nl_vector_slot_word root (shr c 16))))
+                   (cont (nl_lct_node_contents entry (if (< c 128) 128 16) env)))
+              (seq
+               (if (>= c 128)
+                   (if (/= cont 0)
+                       (seq (setq entry (nl_vector_slot_word cont (logand (shr c 12) 15)))
+                            (setq cont (nl_lct_node_contents entry 32 env))
+                            (if (/= cont 0)
+                                (seq (setq entry (nl_vector_slot_word cont (logand (shr c 7) 31)))
+                                     (setq cont (nl_lct_node_contents entry 128 env)))
+                              0))
+                     0)
+                 0)
+               (if (= write 0)
+                   (if (= cont 0) entry (nl_vector_slot_word cont (logand c 127)))
+                 (if (= cont 0) 0
+                   (seq (wf_dirty)
+                        (nl_cte_bump)
+                        (vector-slot-set cont (logand c 127) val)
+                        1)))))
+          0)))
+    (defun nl_lct_uniprop_p (ct)
+      (let* ((subtype (vector-ref-ptr ct 1)))
+        (if (= (sexp-tag subtype) 4)
+            (sexp-name-eq subtype "char-code-property-table")
+          0)))
+    ;; A zero WORD asks the bridge to use the Lisp path for legacy states,
+    ;; compressed Unicode data, and parents in another representation.
     (defun nl_lct_owner_ref_depth (ct c depth env)
-      (if (< c 128)
-          (if (> depth 64) 0
-            (let* ((cache (nl_lct_owner_cache ct)))
-              (if (= cache 0) 0
-                (let* ((cont (nl_lct_owner_contents ct env))
-                       (v (if (/= cont 0) (nl_vector_slot_word cont c)
-                            (if (= (nl_val_tag cache) 12) 0 cache))))
-                  (if (= v 0) 0
-                  (if (/= (nl_val_tag v) 0) v
-                    (let* ((dflt (nl_vector_slot_word ct 2)))
-                      (if (/= (nl_val_tag dflt) 0) dflt
-                        (let* ((parent (nl_vector_slot_word ct 3)))
-                          (if (= (nl_val_tag parent) 0) 3
-                            (if (= (nl_val_tag parent) 8)
-                                (if (= (bf_nemacs_char_table_owned_vector_p parent) 1)
-                                    (nl_lct_owner_ref_depth parent c (+ depth 1) env)
-                                  0)
-                              0)))))))))))
-        0))
+      (if (> depth 64) 0
+        (let* ((state (nl_lct_owner_state ct)))
+          (if (= state 0) 0
+            (let* ((v (nl_lct_owner_slot state c 0 0 env))
+                   (tag (if (= v 0) -1 (nl_val_tag v))))
+              (if (if (= tag -1) 1
+                    (if (>= c 128)
+                      (if (or (= tag 5) (= tag 6) (= tag 14) (= tag 15))
+                          (nl_lct_uniprop_p ct) 0)
+                      0))
+                  0
+                (if (/= tag 0) v
+                  (let* ((dflt (nl_vector_slot_word ct 2)))
+                    (if (/= (nl_val_tag dflt) 0) dflt
+                      (let* ((parent (nl_vector_slot_word ct 3)))
+                        (if (= (nl_val_tag parent) 0) 3
+                          (if (= (bf_nemacs_char_table_owned_vector_p parent) 1)
+                              (nl_lct_owner_ref_depth parent c (+ depth 1) env)
+                            0))))))))))))
     (defun nl_lct_owner_ref (ct c env) (nl_lct_owner_ref_depth ct c 0 env))
-    ;; Single ASCII store: the node slot and the compatibility ASCII vector
-    ;; (slot 4), exactly what emacs-char-table--owner-set-char publishes.
     (defun nl_lct_owner_set_try (ct c val env)
-      (if (if (= (nl_ct_char_ok c) 1) (< c 128) 0)
-          (let* ((cont (nl_lct_owner_contents ct env)))
-            (if (= cont 0) 0
-              (let* ((ascii (nl_vector_slot_word ct 4)))
-                (if (= (nl_val_tag ascii) 8)
-                    (if (> (vector-len ascii) c)
-                        (seq (wf_dirty) (nl_cte_bump)
-                             (vector-slot-set cont c val)
-                             (vector-slot-set ascii c val)
-                             1)
-                      0)
-                  0))))
-        0))
+      (if (= (nl_ct_char_ok c) 0) 0
+        (let* ((state (nl_lct_owner_state ct)))
+          (if (= state 0) 0
+            (let* ((ascii (nl_vector_slot_word ct 4)))
+              (if (if (< c 256)
+                      (if (= (nl_val_tag ascii) 8) (> (vector-len ascii) c) 0)
+                    ;; Only the lazy mirror can be left untouched.  Older
+                    ;; states with a materialized mirror take the Lisp path.
+                    (let* ((ranges (vector-ref-ptr ct 5)))
+                      (if (= (sexp-tag ranges) 4)
+                          (sexp-name-eq ranges "emacs-char-table--stale-ranges")
+                        0)))
+                  (if (if (< c 128) 0 (nl_lct_uniprop_p ct)) 0
+                    (if (= (nl_lct_owner_slot state c val 1 env) 0) 0
+                      (seq (if (< c 256) (vector-slot-set ascii c val) 0)
+                           1)))
+                0))))))
     (defun bf_nemacs_char_table_call_w (args env _pad final-word)
       (let* ((name-buf (alloc-bytes 24 1)) (symbol-slot (alloc-bytes 32 8)))
         (seq (ptr-write-u64 name-buf 0 7521905776250678629) (ptr-write-u64 (+ name-buf 8) 0 7308324466015957601) (ptr-write-u64 (+ name-buf 16) 0 final-word) (nl_alloc_symbol name-buf 21 symbol-slot)
