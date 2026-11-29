@@ -7,10 +7,36 @@
 (require 'emacs-edit-builtins)
 (require 'emacs-mouse)
 (require 'nelisp-gui-menu)
+(require 'nelisp-gui-toolbar)
+(require 'nelisp-gui-scrollbar)
 (require 'nelisp-gui-selection)
+(require 'tool-bar)
 (declare-function ptr-read-u8 "ext:nelisp-runtime")
+(defvar emacs-help-gui-backend)
+(declare-function emacs-help-gui-register-backend
+  "emacs-help-gui" (&rest backend))
 (defvar nelisp-gui-frontend--xcb nil)
 (defvar nelisp-gui-frontend--renderer nil)
+(defvar nelisp-gui-frontend--native-modify-frame-parameters nil)
+(defvar nelisp-gui-frontend--saved-default-frame-scroll-bars nil)
+(defvar nelisp-gui-frontend--changed-default-frame-scroll-bars nil)
+
+(defun nelisp-gui-frontend--install-scroll-bar-default ()
+  "Publish GTK's right-side default for an explicit later toggle-on."
+  (when (and (boundp 'default-frame-scroll-bars)
+             (null default-frame-scroll-bars))
+    (setq nelisp-gui-frontend--saved-default-frame-scroll-bars
+          default-frame-scroll-bars
+          nelisp-gui-frontend--changed-default-frame-scroll-bars t
+          default-frame-scroll-bars 'right)))
+
+(defun nelisp-gui-frontend--restore-scroll-bar-default ()
+  "Restore a backend default changed by this XCB frontend."
+  (when (and nelisp-gui-frontend--changed-default-frame-scroll-bars
+             (eq default-frame-scroll-bars 'right))
+    (setq default-frame-scroll-bars
+          nelisp-gui-frontend--saved-default-frame-scroll-bars))
+  (setq nelisp-gui-frontend--changed-default-frame-scroll-bars nil))
 (defvar nelisp-gui-frontend--redisplay nil)
 (declare-function nelisp-gui-selections-fixture "nelisp-gui-selections-fixture" ())
 (declare-function nelisp--arena-stats "ext:nelisp-runtime")
@@ -18,9 +44,11 @@
 (declare-function gui-daily-state-snapshot "ext:nelisp-runtime")
 (defvar nemacs-main--quit-flag)
 (defvar nemacs-main--global-keymap)
+(defvar emacs-minibuffer-use-gnu-completion)
 (defvar nemacs-main--single-key-cache nil)
 (defvar nemacs-main--single-key-cache-map nil)
 (defvar nelisp-gui-frontend--paint-needed t)
+(defvar nelisp-gui-frontend--tool-bar-cache-dirty nil)
 (defvar nelisp-gui-frontend--logged-echo nil
   "Echo-area text last reported on the GUI diagnostic stream.")
 (defvar nelisp-gui-frontend--paint-deadline nil)
@@ -47,6 +75,144 @@ must not starve screen updates indefinitely.")
 (defvar nelisp-gui-frontend--soak-interval nil)
 (defvar nelisp-gui-frontend--soak-keys 0)
 (defvar nelisp-gui-frontend--soak-next nil)
+
+(defun nelisp-gui-frontend--sync-menu-bar-layout (&optional frame)
+  "Reserve active XCB top chrome and repaint after mode or size changes."
+  (let* ((frame (or frame (emacs-frame-selected-frame)))
+         (enabled (emacs-frame-frame-parameter frame 'menu-bar-lines))
+         (menu (if (numberp enabled) (max 0 enabled) (if enabled 1 0)))
+         (toolbar-enabled (emacs-frame-frame-parameter frame 'tool-bar-lines))
+         (toolbar-lines (if (numberp toolbar-enabled) (max 0 toolbar-enabled)
+                          (if toolbar-enabled 1 0)))
+         (toolbar (if (and (> toolbar-lines 0)
+                            (eq (emacs-frame-backend frame) 'xcb))
+                      (nelisp-gui-toolbar-pixel-height) 0))
+         (menu-height (and (> menu 0) (eq (emacs-frame-backend frame) 'xcb)
+                           (nelisp-gui-menu-bar-pixel-height)))
+         (old-top (emacs-frame-pixels-top-chrome-height frame)))
+    (setf (emacs-frame-menu-bar-lines frame) menu
+          (emacs-frame-tool-bar-lines frame) toolbar-lines
+          (emacs-frame-tool-bar-pixel-height frame) toolbar)
+    ;; A GTK menu bar is a toolkit widget, not a text line: use its GTK
+    ;; preferred height; without GTK fall back to GNU PGTK's default-font
+    ;; measurement, 9 pixels taller than one line (27 for 18).
+    (emacs-frame-set-frame-parameter
+     frame 'menu-bar-pixel-height
+     (and (> menu 0) (eq (emacs-frame-backend frame) 'xcb)
+          (if (numberp menu-height) menu-height
+            (+ (emacs-frame-frame-char-height frame) 9))))
+    (when (and (eq (emacs-frame-backend frame) 'xcb)
+               (emacs-keymap-keymapp nemacs-main--global-keymap))
+      ;; Route physical toolbar events through the active GNU item map while
+      ;; keeping native image parsing out of the generic keymap resolver.
+      (emacs-keymap-define-key
+       nemacs-main--global-keymap [tool-bar]
+       (and (> toolbar-lines 0) (nelisp-gui-toolbar-keymap))))
+    (when (eq (emacs-frame-backend frame) 'xcb)
+      (when (and nelisp-gui-frontend--xcb nelisp-gui-frontend--renderer
+                 (/= old-top (emacs-frame-pixels-top-chrome-height frame)))
+        (let* ((height (+ (emacs-frame-frame-pixel-height frame)
+                          (- (emacs-frame-pixels-top-chrome-height frame) old-top)))
+               (height (max 1 height)))
+          (nelisp-gui-xcb-resize-height nelisp-gui-frontend--xcb height)
+          (nelisp-gui-xcb-call "cairo_xcb_surface_set_size" [:void :pointer :sint32 :sint32]
+                               (aref nelisp-gui-frontend--renderer 0)
+                               (emacs-frame-frame-pixel-width frame) height)
+          (setf (emacs-frame-pixel-height frame) height)))
+      (emacs-frame-pixels-resize frame (emacs-frame-frame-pixel-width frame)
+                                 (emacs-frame-frame-pixel-height frame))
+      (setq nelisp-gui-frontend--paint-needed t
+            nelisp-gui-pango-force-paint t)
+      (princ (format "GUI-MENU-LAYOUT|lines=%d|window-top=%d|labels=%S|\n"
+                     menu (nth 1 (emacs-window-window-edges
+                                  (emacs-window-selected-window)))
+                     (mapcar #'car (nelisp-gui-menu--top-level-items))))
+      (princ (format "GUI-CHROME-LAYOUT|menu-px=%d|toolbar-lines=%d|toolbar-px=%d|body-lines=%d|\n"
+                     (emacs-frame-pixels-menu-bar-height frame)
+                     (emacs-frame-tool-bar-lines frame) toolbar
+                     (emacs-window-total-lines (emacs-window-selected-window)))))))
+
+(defun nelisp-gui-frontend--sync-scrollbar-layout (&optional frame)
+  "Resize the XCB surface when FRAME's native scrollbar mode changes."
+  (let* ((frame (or frame (emacs-frame-selected-frame)))
+         (old-extra (or (emacs-frame-frame-parameter frame 'pixel-extra-width) 0))
+         (extra (nelisp-gui-scrollbar-extra-width frame nelisp-gui-pango-fringe))
+         (delta (- extra old-extra)))
+    (emacs-frame-set-frame-parameter frame 'pixel-extra-width extra)
+    (when (and (/= delta 0) (eq (emacs-frame-backend frame) 'xcb)
+               nelisp-gui-frontend--xcb nelisp-gui-frontend--renderer)
+      (let* ((width (+ (emacs-frame-frame-pixel-width frame) delta))
+             (height (emacs-frame-frame-pixel-height frame)))
+        (emacs-frame-pixels-resize frame width height)
+        (nelisp-gui-xcb-resize-width nelisp-gui-frontend--xcb width)
+        (nelisp-gui-xcb-call "cairo_xcb_surface_set_size" [:void :pointer :sint32 :sint32]
+                             (aref nelisp-gui-frontend--renderer 0) width height)))
+    (setq nelisp-gui-frontend--paint-needed t
+          nelisp-gui-pango-force-paint t)
+    (princ (format "GUI-SCROLLBAR-MODE|side=%S|native-width=%d|extra-width=%d|frame-width=%d|cols=%d|\n"
+                   (emacs-frame-frame-parameter frame 'vertical-scroll-bars)
+                   (nelisp-gui-scrollbar-width) extra
+                   (emacs-frame-frame-pixel-width frame)
+                   (emacs-frame-width frame)))))
+
+(defun nelisp-gui-frontend--frame-parameter-changed (frame parameter &rest _)
+  "Reflow an XCB frame when GNU changes its menu-bar-lines parameter."
+  (when (memq parameter '(menu-bar-lines tool-bar-lines))
+    (nelisp-gui-frontend--sync-menu-bar-layout frame))
+  (when (memq parameter '(vertical-scroll-bars scroll-bar-width))
+    (nelisp-gui-frontend--sync-scrollbar-layout frame)))
+
+(defun nelisp-gui-frontend--frame-parameters-changed (frame parameters &rest _)
+  "Sync native scrollbar geometry after bulk GNU frame parameter changes."
+  (setq frame (cond ((null frame) (emacs-frame-selected-frame))
+                    ((emacs-frame-p frame) frame)
+                    ((and (eq frame (selected-frame))
+                          (eq (emacs-frame-backend
+                               (emacs-frame-selected-frame)) 'xcb))
+                     (emacs-frame-selected-frame))))
+  (when (and frame
+             (or (assq 'vertical-scroll-bars parameters)
+                 (assq 'scroll-bar-width parameters)))
+    (nelisp-gui-frontend--sync-scrollbar-layout frame)))
+
+(defun nelisp-gui-frontend--modify-frame-parameters (frame parameters)
+  "Apply bulk PARAMETERS to shared FRAME, mapping GNU's native frame handle.
+The XCB bridge has one live shared frame; GNU commands may pass the native
+frame handle returned by `selected-frame', which is a separate record."
+  (let ((shared (cond ((null frame) (emacs-frame-selected-frame))
+                      ((emacs-frame-p frame) frame)
+                      ((and (eq frame (selected-frame))
+                            (eq (emacs-frame-backend
+                                 (emacs-frame-selected-frame)) 'xcb))
+                       (emacs-frame-selected-frame))
+                      (t frame))))
+    (emacs-frame-builtins--modify-frame-parameters shared parameters)))
+
+(defun nelisp-gui-frontend--scroll-bar-command-changed (&rest _)
+  "Sync XCB dimensions after GNU's vertical scrollbar mode commands."
+  (nelisp-gui-frontend--sync-scrollbar-layout (emacs-frame-selected-frame)))
+
+(defun nelisp-gui-frontend--menu-bar-mode-changed (&rest _)
+  "Reflow the selected XCB frame after GNU's global mode command."
+  (let ((frame (emacs-frame-selected-frame)))
+    ;; `menu-bar-mode' can see an empty native frame list in the shared
+    ;; standalone bridge.  Its global mode value is authoritative for the
+    ;; active XCB frame, so mirror it into the public frame record here.
+    (emacs-frame-set-frame-parameter
+     frame 'menu-bar-lines (if (and (boundp 'menu-bar-mode) menu-bar-mode) 1 0))
+    (nelisp-gui-frontend--sync-menu-bar-layout frame)))
+
+(defun nelisp-gui-frontend--tool-bar-mode-changed (&rest _)
+  "Reflow XCB chrome after GNU's global tool-bar mode command."
+  (let ((frame (emacs-frame-selected-frame)))
+    (emacs-frame-set-frame-parameter
+     frame 'tool-bar-lines (if (and (boundp 'tool-bar-mode) tool-bar-mode) 1 0))
+    (nelisp-gui-frontend--sync-menu-bar-layout frame)))
+
+(defun nelisp-gui-frontend--tool-bar-cache-flushed (&rest _)
+  "Record GNU toolbar cache changes without reentering its setup path."
+  (setq nelisp-gui-frontend--tool-bar-cache-dirty t
+        nelisp-gui-frontend--paint-needed t))
 
 (defun nelisp-gui-frontend--ensure-full-redisplay ()
   "Ensure the XCB frontend uses the full redisplay implementation.
@@ -166,11 +332,25 @@ Only adaptation is done here; bounds, motion and edits stay in libraries.")
          ((null event)
           (nelisp-gui-selection-expire)
           (setq go nil))
-         ((plist-get event :key) (emacs-command-loop-feed-events (plist-get event :key)))
+         ((plist-get event :key)
+          ;; An open menu grabs the keyboard, as GTK menus do in GNU.
+          (unless (and (fboundp 'nelisp-gui-menu-key)
+                       (nelisp-gui-menu-key (plist-get event :key)))
+            (emacs-command-loop-feed-events (plist-get event :key))))
          ((plist-get event :focus) (emacs-command-loop-feed-events (plist-get event :focus)))
          ((plist-get event :pointer)
           (let* ((raw (plist-get event :pointer))
-                 (ev (unless (nelisp-gui-menu-pointer raw)
+                 ;; An open menu popup overlays the toolbar strip in the
+                 ;; shared surface; give its hit map precedence in that area.
+                 (handled (if (and (boundp 'nelisp-gui-menu--popup)
+                                   nelisp-gui-menu--popup)
+                              (or (nelisp-gui-menu-pointer raw)
+                                  (nelisp-gui-toolbar-pointer raw)
+                                  (nelisp-gui-scrollbar-pointer raw))
+                            (or (nelisp-gui-toolbar-pointer raw)
+                                (nelisp-gui-menu-pointer raw)
+                                (nelisp-gui-scrollbar-pointer raw))))
+                 (ev (unless handled
                        (apply #'emacs-mouse-transport-event
                               (append (list (cdr (assq (car raw) '((4 . press) (5 . release) (6 . motion)))))
                                       (cdr raw))))))
@@ -191,6 +371,14 @@ Only adaptation is done here; bounds, motion and edits stay in libraries.")
          ((plist-get event :expose)
           (setq nelisp-gui-frontend--paint-needed t nelisp-gui-pango-force-paint t))))
       (setq n (1+ n)))
+    ;; Coalesce thumb motion received in this bounded input batch into one
+    ;; absolute window-start update, matching GNU's drag position mapping.
+    (when (nelisp-gui-scrollbar-flush-drag)
+      (setq nelisp-gui-frontend--paint-needed t
+            nelisp-gui-pango-force-paint t)
+      (unless nelisp-gui-frontend--paint-deadline
+        (setq nelisp-gui-frontend--paint-deadline
+              (+ (float-time) nelisp-gui-frontend-maximum-frame-delay))))
     ;; XCB can already hold unread events even when the socket is quiet.
     ;; A truncated batch must return here again before entering poll(2).
     (setq nelisp-gui-frontend--transport-pending go)
@@ -219,11 +407,11 @@ Only adaptation is done here; bounds, motion and edits stay in libraries.")
                              (min (nelisp-gui-frontend--wait-ms)
                                   (* 1000 (max 0 (- deadline (float-time)))))))
       (nelisp-gui-frontend--pump))
-    ;; The shared reader rechecks the queue only before calling its provider.
-    ;; read-event here drains that queue using the shared reader, not transport.
-    (when (emacs-command-loop-pending-p)
-      (let ((emacs-command-loop-input-poll-function nil))
-        (emacs-command-loop-read-event)))))
+    ;; Pumping transport already queued events in their original order.  Do
+    ;; not pop one here: the shared wait observes pending input after this
+    ;; provider returns, while returning a popped event would append it to
+    ;; the queue tail and rotate a multi-event batch.
+    nil))
 
 (defun nelisp-gui-frontend--service ()
   "Service shared callbacks between bounded OS waits, without dispatching keys."
@@ -326,8 +514,12 @@ Only adaptation is done here; bounds, motion and edits stay in libraries.")
   (emacs-command-loop-key-dispatch-direct-funcall
    (cdr (assq command nelisp-gui-frontend--motion-adapters))))
 (defun nelisp-gui-frontend--command-error (command condition)
-  "Keep the original shared-command condition visible in diagnostics."
-  (princ (format "GUI-COMMAND-ERROR|command=%S|error=%S\n" command condition)))
+  "Show CONDITION in the echo area as GNU does; keep the diagnostic line."
+  (princ (format "GUI-COMMAND-ERROR|command=%S|error=%S\n" command condition))
+  (when (fboundp 'message)
+    (message "%s" (if (fboundp 'error-message-string)
+                      (error-message-string condition)
+                    (format "%S" condition)))))
 (defconst nelisp-gui-frontend--dispatch-adapters
   '(:set-prefix nelisp-gui-frontend--set-prefix
     :set-last-command-event nelisp-gui-frontend--set-command-event
@@ -351,184 +543,425 @@ The native reader's unprefixed editing commands target its separate scratch
           (apply #'emacs-command-loop-key-dispatch-run-plan
            plan
            :source-event event nelisp-gui-frontend--dispatch-adapters)))
-    (unless (memq (plist-get result :status) '(prefix self-insert command))
+    ;; error/direct-error: the command loop already reported the error in
+    ;; the echo area, as GNU's cmd_error does; the session continues.
+    (unless (memq (plist-get result :status)
+                  '(prefix self-insert command error direct-error))
       (error "Shared GUI dispatch failed: %S" result))
     (princ (format "GUI-COMMAND|command=%S|status=%S|point=%d|mark=%S|start=%d|focus=%S|text=%S\n"
                    (plist-get plan :binding) (plist-get result :status)
                    (nelisp-gui-frontend--point) (emacs-mouse-mark) (emacs-window-window-start) (and (emacs-frame-frame-focus) t)
                    (if nelisp-gui-frontend--trace-text (nelisp-gui-frontend--text) "")))))
 
-
 (defun nelisp-gui-frontend--dispatch ()
   "Use the ordinary shared loop for native buffer consumers such as ddskk."
   (if (nelisp-gui-frontend--pure-buffer-p)
       (nelisp-gui-frontend--dispatch-pure)
     (emacs-command-loop-step)
+    ;; GNU's stock toggle mutates the native frame parameter through a
+    ;; primitive path that bypasses the shared frame setter advice.
+    (when (memq emacs-command-loop--last-command
+                '(toggle-scroll-bar scroll-bar-mode))
+      (nelisp-gui-frontend--sync-scrollbar-layout))
     (princ (format "GUI-COMMAND|command=%S|status=command|point=%d|mark=%S|start=%d|focus=%S|text=%S\n"
                    emacs-command-loop--last-command (point) (mark t) (emacs-window-window-start)
                    (and (emacs-frame-frame-focus) t) (if nelisp-gui-frontend--trace-text (buffer-string) "")))))
 
+(defun nelisp-gui-frontend--initial-text-size ()
+  "Return (COLUMNS . LINES) for the initial XCB frame, as in GNU.
+LINES includes the shared frame's menu-bar line when the menu bar is on."
+  (let* ((lookup (lambda (key)
+                   (cdr (or (assq key initial-frame-alist)
+                            (assq key default-frame-alist)))))
+         (width (funcall lookup 'width))
+         (height (funcall lookup 'height))
+         (menu (let ((cell (or (assq 'menu-bar-lines initial-frame-alist)
+                               (assq 'menu-bar-lines default-frame-alist))))
+                 (if cell (if (numberp (cdr cell)) (max 0 (cdr cell))
+                            (if (cdr cell) 1 0))
+                   1))))
+    (cons (if (and (integerp width) (> width 0)) width 80)
+          (+ (if (and (integerp height) (> height 0)) height 36) menu))))
+
+(defvar nelisp-gui-frontend--state nil
+  "Plist recorded by `nelisp-gui-frontend-open' while the XCB frame is open.
+It holds the providers to restore when `nelisp-gui-frontend-run' returns,
+and :failure when opening signaled.")
+
+(defun nelisp-gui-frontend-open ()
+  "Create the XCB frame and install the GUI providers.
+This is NeLisp's counterpart of GNU `frame-initialize': startup calls it
+after early-init and before the user init file, so init code runs with the
+window-system frame it will be displayed in (prompts, fonts, frame size).
+`nelisp-gui-frontend-run' calls it when startup did not.  Idempotent.
+Return non-nil when the frame is open."
+  (unless nelisp-gui-frontend--state
+    (nelisp-gui-frontend--ensure-full-redisplay)
+    (let* ((frame (emacs-frame-selected-frame))
+           (cols (emacs-frame-width frame)) (lines (emacs-frame-height frame))
+           (old-help-backend-bound (boundp 'emacs-help-gui-backend))
+           (help-reader-installed nil))
+      (setq nelisp-gui-frontend--state
+            (list :old-poll emacs-command-loop-input-poll-function
+                  :old-pending emacs-command-loop-input-pending-function
+                  :old-fd emacs-command-loop-input-file-descriptor
+                  :old-mini-paint emacs-minibuffer-redisplay-function
+                  :old-mini-key emacs-minibuffer--key-fn
+                  :old-help-backend-bound old-help-backend-bound
+                  :old-help-backend (and old-help-backend-bound
+                                         emacs-help-gui-backend)
+                  :help-reader-installed nil
+                  :failure nil))
+      (condition-case err
+          (progn
+            (setq nelisp-gui-frontend--timing (equal (getenv "NELISP_GUI_TIMING") "1")
+                  nelisp-gui-frontend--profile (equal (getenv "NELISP_GUI_PROFILE") "1")
+                  nelisp-gui-xcb-trace-events (equal (getenv "NELISP_GUI_XEVENTS") "1")
+                  nelisp-gui-frontend--timing-gc-start (and (boundp 'gc-elapsed) gc-elapsed)
+                  nelisp-gui-frontend--latency-check (equal (getenv "NELISP_GUI_LATENCY_CHECK") "1")
+                  nelisp-gui-frontend--trace-text
+                  (or (getenv "NELISP_GUI_FIXTURE") (equal (getenv "NELISP_GUI_TRACE_TEXT") "1")))
+            (setq nelisp-gui-frontend--soak-interval
+                  (and (getenv "NELISP_GUI_SOAK_GC")
+                       (string-to-number (getenv "NELISP_GUI_SOAK_GC")))
+                  nelisp-gui-frontend--soak-keys 0
+                  nelisp-gui-frontend--soak-next nelisp-gui-frontend--soak-interval)
+            (when (and nelisp-gui-frontend--soak-interval
+                       (<= nelisp-gui-frontend--soak-interval 0))
+              (error "GUI soak collection interval must be positive"))
+            (let ((dpi (getenv "NELISP_GUI_DPI")))
+              (nelisp-gui-pango-configure
+               (and dpi (string-to-number dpi)))
+              (nelisp-gui-pango-install-font-queries)
+              (nelisp-gui-scrollbar--configure-fringes
+               frame (and dpi nelisp-gui-pango-dpi)))
+            (when nelisp-gui-frontend--profile (nelisp-gui-frontend--profile-install))
+            (setq nelisp-gui-pango-force-paint t)
+            ;; GNU `gui_figure_window_size': a window-system frame without
+            ;; a requested size has 80 columns and 36 text lines, menu and
+            ;; tool bars excluded.  This shared frame counts the menu-bar
+            ;; line in its height, so add it here.
+            (let ((size (nelisp-gui-frontend--initial-text-size)))
+              (setf (emacs-frame-width frame) (car size)
+                    (emacs-frame-height frame) (cdr size))
+              (setq cols (car size) lines (cdr size)))
+            (setq nelisp-gui-frontend--xcb
+                  (nelisp-gui-xcb-open "NeLisp XCB" (* cols nelisp-gui-pango-cell-width)
+                                       (* lines nelisp-gui-pango-line-height)))
+            (nelisp-gui-frontend--install-scroll-bar-default)
+            (nelisp-gui-scrollbar-open frame nelisp-gui-pango-fringe)
+            ;; GNU startup may have restored its native public query cells
+            ;; after the standalone frame bridge loaded.  Reinstall the
+            ;; shared-record dispatch now, before publishing XCB display
+            ;; properties used by GNU face-spec selection.
+            (when (fboundp 'emacs-frame-builtins-install-public-frame-queries)
+              (emacs-frame-builtins-install-public-frame-queries))
+            ;; Use GNU's normal minibuffer reader for Help prompts while
+            ;; preserving any unrelated GUI Help backend operations.
+            (when (and old-help-backend-bound
+                       (fboundp 'emacs-help-gui-register-backend)
+                       (fboundp 'read-from-minibuffer)
+                       (not (plist-get emacs-help-gui-backend
+                                       :read-symbol-name)))
+              (apply #'emacs-help-gui-register-backend
+                     (plist-put (copy-sequence emacs-help-gui-backend)
+                                :read-symbol-name
+                                #'read-from-minibuffer))
+              (setq help-reader-installed t))
+            (setf (emacs-frame-backend frame) 'xcb)
+            ;; GNU's public frame object for this session is the native
+            ;; selected frame; tie it to the shared record explicitly.
+            (let ((native (selected-frame)))
+              (unless (emacs-frame-p native)
+                (emacs-frame-register-native-twin frame native)))
+            ;; GNU face specs select on these display characteristics.
+            ;; Publish them as soon as the X connection reveals its depth,
+            ;; before face resolution or the first redisplay matrix build.
+            (let* ((depth (ptr-read-u8 (aref nelisp-gui-frontend--xcb 3) 38))
+                   (background (or (emacs-frame-frame-parameter
+                                    frame 'background-color)
+                                   nelisp-gui-pango-background))
+                   (background-rgb
+                    (or (and (listp background) background)
+                        (and (stringp background)
+                             (condition-case nil
+                                 (nelisp-gui-pango-color-values background)
+                               (error nil)))))
+                   (rgb-scale (if (and background-rgb
+                                       (cl-some (lambda (v) (> v 255))
+                                                background-rgb))
+                                  256 1))
+                   (background-mode
+                    (or (emacs-frame-frame-parameter frame 'background-mode)
+                        (if (and background-rgb
+                                 (> (+ (* 299 (/ (nth 0 background-rgb) rgb-scale))
+                                       (* 587 (/ (nth 1 background-rgb) rgb-scale))
+                                       (* 114 (/ (nth 2 background-rgb) rgb-scale)))
+                                    (* 1000 128)))
+                            'light 'dark))))
+              (emacs-frame-set-frame-parameter frame 'display-depth depth)
+              (emacs-frame-set-frame-parameter frame 'display-color-cells
+                                               (ash 1 depth))
+              (emacs-frame-set-frame-parameter frame 'display-type
+                                               (or (emacs-frame-frame-parameter
+                                                    frame 'display-type)
+                                                   'color))
+              (emacs-frame-set-frame-parameter frame 'background-mode
+                                               background-mode))
+            ;; Match GNU PGTK startup: install the upstream default fontset
+            ;; only after this XCB frame and its display capabilities exist.
+            (require 'fontset)
+            (when (fboundp 'create-default-fontset)
+              (create-default-fontset))
+            (nelisp-gui-selection-open nelisp-gui-frontend--xcb)
+            (when (getenv "NELISP_GUI_SELECTION_FIXTURE") (nelisp-gui-selections-fixture))
+            (setq nelisp-gui-frontend--renderer (nelisp-gui-pango-open nelisp-gui-frontend--xcb cols lines)
+                  nelisp-gui-frontend--redisplay (emacs-redisplay-init)
+                  emacs-command-loop-input-poll-function #'nelisp-gui-frontend--input
+                  emacs-command-loop-input-pending-function #'nelisp-gui-frontend--pending
+                  emacs-command-loop-input-file-descriptor
+                  (nelisp-gui-xcb-file-descriptor nelisp-gui-frontend--xcb)
+                  nelisp-gui-frontend--paint-needed t
+                  emacs-minibuffer-redisplay-function #'nelisp-gui-frontend--paint
+                  emacs-minibuffer--key-fn
+                  (lambda (prompt)
+                    (nelisp-gui-frontend--paint)
+                    (emacs-command-loop-read-event prompt t)))
+            ;; Keep NeLisp's owned editing and C-x bindings first, with
+            ;; GNU's global map as the fallback for the rest of the GUI.
+            ;; The single-character cache contains only the owned map's
+            ;; direct slots, so invalidate it after changing inheritance.
+            (let ((parent (emacs-keymap-current-global-map)))
+              (when (and (emacs-keymap-keymapp nemacs-main--global-keymap)
+                         (emacs-keymap-keymapp parent)
+                         (not (eq parent nemacs-main--global-keymap)))
+                (when (fboundp 'nemacs-main--defer-to-gnu-bindings)
+                  (nemacs-main--defer-to-gnu-bindings
+                   nemacs-main--global-keymap parent)
+                  ;; GNU's commands read through minibuffer.el completion.
+                  (setq emacs-minibuffer-use-gnu-completion t))
+                (emacs-keymap-set-keymap-parent nemacs-main--global-keymap parent)))
+            (setq nemacs-main--single-key-cache nil
+                  nemacs-main--single-key-cache-map nil)
+            (when (and (boundp 'global-map)
+                       (eq global-map (emacs-keymap-keymap-parent
+                                       nemacs-main--global-keymap)))
+              ;; As in GNU, `global-map' names the current global map.
+              (setq global-map nemacs-main--global-keymap))
+            (emacs-keymap-use-global-map nemacs-main--global-keymap)
+            (emacs-frame-pixels-install frame nelisp-gui-pango-cell-width nelisp-gui-pango-line-height
+                                        #'nelisp-gui-pango-provider)
+            ;; The host primitive mutates a separate frame cell. Route the
+            ;; public bulk setter through the shared record so native GNU
+            ;; commands and direct Lisp parameter writes share one state.
+            (when (and (fboundp 'emacs-frame-builtins--modify-frame-parameters)
+                       (not (eq (and (fboundp 'modify-frame-parameters)
+                                     (symbol-function 'modify-frame-parameters))
+                                #'nelisp-gui-frontend--modify-frame-parameters)))
+              (setq nelisp-gui-frontend--native-modify-frame-parameters
+                    (symbol-function 'modify-frame-parameters))
+              (defalias 'modify-frame-parameters
+                #'nelisp-gui-frontend--modify-frame-parameters))
+            ;; The logical cell grid omits GTK's measured outer insets.
+            (nelisp-gui-xcb-resize-width
+             nelisp-gui-frontend--xcb (emacs-frame-frame-pixel-width frame))
+            (advice-add 'emacs-frame-set-frame-parameter :after
+                        #'nelisp-gui-frontend--frame-parameter-changed)
+            (advice-add 'emacs-frame-modify-frame-parameters :after
+                        #'nelisp-gui-frontend--frame-parameters-changed)
+            (advice-add 'modify-frame-parameters :after
+                        #'nelisp-gui-frontend--frame-parameters-changed)
+            (advice-add 'scroll-bar-mode :after
+                        #'nelisp-gui-frontend--scroll-bar-command-changed)
+            (advice-add 'toggle-scroll-bar :after
+                        #'nelisp-gui-frontend--scroll-bar-command-changed)
+            (advice-add 'menu-bar-mode :after
+                        #'nelisp-gui-frontend--menu-bar-mode-changed)
+            (advice-add 'tool-bar-mode :after
+                        #'nelisp-gui-frontend--tool-bar-mode-changed)
+            (advice-add 'tool-bar--flush-cache :after
+                        #'nelisp-gui-frontend--tool-bar-cache-flushed)
+            ;; GNU's public menu-bar-mode owns the menu keymaps and frame
+            ;; parameter.  Mirror that parameter into the shared frame
+            ;; geometry before the first paint, then follow later toggles.
+            (unless (assq 'menu-bar-lines (emacs-frame-frame-parameters frame))
+              (let* ((initial (assq 'menu-bar-lines initial-frame-alist))
+                     (default (assq 'menu-bar-lines default-frame-alist))
+                     (configured (or initial default))
+                     (lines (if configured (cdr configured) 1)))
+                (unless configured (setq menu-bar-mode t))
+                (emacs-frame-set-frame-parameter frame 'menu-bar-lines lines)))
+            (when (and (boundp 'tool-bar-map)
+                       (= 1 (length (default-value 'tool-bar-map)))
+                       (fboundp 'tool-bar-setup))
+              (tool-bar-setup))
+            (let* ((initial (assq 'tool-bar-lines initial-frame-alist))
+                   (default (assq 'tool-bar-lines default-frame-alist))
+                   (configured (or initial default)))
+              (unless configured
+                ;; In this shared runtime XCB creates its public frame
+                ;; before frame alists are applied, so an existing zero
+                ;; slot does not mean the user disabled GNU's default.
+                (unless (and (boundp 'tool-bar-mode) tool-bar-mode)
+                  (tool-bar-mode 1)))
+              (emacs-frame-set-frame-parameter
+               frame 'tool-bar-lines
+               (if configured (cdr configured) 1)))
+            (nelisp-gui-frontend--sync-menu-bar-layout)
+            ;; GNU's GTK build answers `x-file-dialog' with a GTK file chooser.
+            (require 'nelisp-gui-dialog)
+            (nelisp-gui-dialog-install)
+            (emacs-frame-pixels-install-builtins)
+            (emacs-mouse-install-bindings nemacs-main--global-keymap)
+            (emacs-keymap-define-key nemacs-main--global-keymap [focus-in] 'emacs-frame-input-focus-in)
+            (emacs-keymap-define-key nemacs-main--global-keymap [focus-out] 'emacs-frame-input-focus-out)
+            ;; Test-only lifecycle hook. Real C-x C-c still uses production quit.
+            (when (getenv "NELISP_GUI_TEST_EXIT_GROUP")
+              (emacs-keymap-define-key nemacs-main--global-keymap [f12]
+                                       'nelisp-gui-frontend-request-close))
+            (when (equal (getenv "NELISP_GUI_FAULT") "bad-window")
+              (nelisp-gui-xcb-bad-window nelisp-gui-frontend--xcb)))
+        (error
+         (setq nelisp-gui-frontend--state
+               (plist-put nelisp-gui-frontend--state :failure err))
+         (princ (format "GUI-ERROR|%S\n" err))))
+      (setq nelisp-gui-frontend--state
+            (plist-put nelisp-gui-frontend--state
+                       :help-reader-installed help-reader-installed))))
+  (not (plist-get nelisp-gui-frontend--state :failure)))
+
 (defun nelisp-gui-frontend-run ()
   "Run XCB input/painting around the existing shared GUI command dispatcher.
-Command lookup, execution, hooks, buffer editing and point stay in libraries."
-  (nelisp-gui-frontend--ensure-full-redisplay)
-  (let* ((frame (emacs-frame-selected-frame))
-         (cols (emacs-frame-width frame)) (lines (emacs-frame-height frame))
-         (old-poll emacs-command-loop-input-poll-function)
-         (old-pending emacs-command-loop-input-pending-function)
-         (old-fd emacs-command-loop-input-file-descriptor)
-         (old-mini-paint emacs-minibuffer-redisplay-function)
-         (old-mini-key emacs-minibuffer--key-fn)
-         (failure nil))
+Command lookup, execution, hooks, buffer editing and point stay in libraries.
+Open the frame first unless startup already did (`nelisp-gui-frontend-open')."
+  (let ((failure nil))
     (unwind-protect
         (condition-case err
             (progn
-              (setq nelisp-gui-frontend--timing (equal (getenv "NELISP_GUI_TIMING") "1")
-                    nelisp-gui-frontend--profile (equal (getenv "NELISP_GUI_PROFILE") "1")
-                    nelisp-gui-xcb-trace-events (equal (getenv "NELISP_GUI_XEVENTS") "1")
-                    nelisp-gui-frontend--timing-gc-start (and (boundp 'gc-elapsed) gc-elapsed)
-                    nelisp-gui-frontend--latency-check (equal (getenv "NELISP_GUI_LATENCY_CHECK") "1")
-                    nelisp-gui-frontend--trace-text
-                    (or (getenv "NELISP_GUI_FIXTURE") (equal (getenv "NELISP_GUI_TRACE_TEXT") "1")))
-              (setq nelisp-gui-frontend--soak-interval
-                    (and (getenv "NELISP_GUI_SOAK_GC")
-                         (string-to-number (getenv "NELISP_GUI_SOAK_GC")))
-                    nelisp-gui-frontend--soak-keys 0
-                    nelisp-gui-frontend--soak-next nelisp-gui-frontend--soak-interval)
-              (when (and nelisp-gui-frontend--soak-interval
-                         (<= nelisp-gui-frontend--soak-interval 0))
-                (error "GUI soak collection interval must be positive"))
-              (when (getenv "NELISP_GUI_DPI")
-                (nelisp-gui-pango-configure (string-to-number (getenv "NELISP_GUI_DPI")))
-                (setq nelisp-gui-pango-fringe (round (* 8 (/ nelisp-gui-pango-dpi 96.0)))))
-              (when nelisp-gui-frontend--profile (nelisp-gui-frontend--profile-install))
-              (setq nelisp-gui-pango-force-paint t)
-              (setq nelisp-gui-frontend--xcb
-                    (nelisp-gui-xcb-open "NeLisp XCB" (* cols nelisp-gui-pango-cell-width)
-                                         (* lines nelisp-gui-pango-line-height)))
-              (nelisp-gui-selection-open nelisp-gui-frontend--xcb)
-              (when (getenv "NELISP_GUI_SELECTION_FIXTURE") (nelisp-gui-selections-fixture))
-              (setq nelisp-gui-frontend--renderer (nelisp-gui-pango-open nelisp-gui-frontend--xcb cols lines)
-                    nelisp-gui-frontend--redisplay (emacs-redisplay-init)
-                    emacs-command-loop-input-poll-function #'nelisp-gui-frontend--input
-                    emacs-command-loop-input-pending-function #'nelisp-gui-frontend--pending
-                    emacs-command-loop-input-file-descriptor
-                    (nelisp-gui-xcb-file-descriptor nelisp-gui-frontend--xcb)
-                    nelisp-gui-frontend--paint-needed t
-                    emacs-minibuffer-redisplay-function #'nelisp-gui-frontend--paint
-                    emacs-minibuffer--key-fn
-                    (lambda (prompt)
-                      (nelisp-gui-frontend--paint)
-                      (emacs-command-loop-read-event prompt t)))
-              ;; Keep NeLisp's owned editing and C-x bindings first, with
-              ;; GNU's global map as the fallback for the rest of the GUI.
-              ;; The single-character cache contains only the owned map's
-              ;; direct slots, so invalidate it after changing inheritance.
-              (let ((parent (emacs-keymap-current-global-map)))
-                (when (and (emacs-keymap-keymapp nemacs-main--global-keymap)
-                           (emacs-keymap-keymapp parent)
-                           (not (eq parent nemacs-main--global-keymap)))
-                  (emacs-keymap-set-keymap-parent nemacs-main--global-keymap parent)))
-              (setq nemacs-main--single-key-cache nil
-                    nemacs-main--single-key-cache-map nil)
-              (emacs-keymap-use-global-map nemacs-main--global-keymap)
-              (setf (emacs-frame-backend frame) 'xcb)
-              (emacs-frame-set-frame-parameter frame 'display-depth
-                                               (ptr-read-u8 (aref nelisp-gui-frontend--xcb 3) 38))
-              (emacs-frame-pixels-install frame nelisp-gui-pango-cell-width nelisp-gui-pango-line-height
-                                          #'nelisp-gui-pango-provider)
-              (emacs-frame-pixels-install-builtins)
-              (emacs-mouse-install-bindings nemacs-main--global-keymap)
-              (emacs-keymap-define-key nemacs-main--global-keymap [focus-in] 'emacs-frame-input-focus-in)
-              (emacs-keymap-define-key nemacs-main--global-keymap [focus-out] 'emacs-frame-input-focus-out)
-              ;; Test-only lifecycle hook. Real C-x C-c still uses production quit.
-              (when (getenv "NELISP_GUI_TEST_EXIT_GROUP")
-                (emacs-keymap-define-key nemacs-main--global-keymap [f12]
-                                         'nelisp-gui-frontend-request-close))
-              (when (equal (getenv "NELISP_GUI_FAULT") "bad-window")
-                (nelisp-gui-xcb-bad-window nelisp-gui-frontend--xcb))
-              ;; Mapping has already generated Expose/Focus events. Consume
-              ;; those before the first complete paint, so READY does not
-              ;; announce a frame with an obsolete full repaint queued.
-              ;; Startup notifications are a finite setup batch, not paced
-              ;; keyboard input. Let map/expose/focus reach the first paint.
-              (let ((nelisp-gui-frontend-maximum-pump-time 1.0))
-                (nelisp-gui-frontend--pump))
-              (while (emacs-command-loop-pending-p) (nelisp-gui-frontend--timing-dispatch))
-              (nelisp-gui-frontend--paint)
-              (let ((buffer (emacs-window-window-buffer (emacs-window-selected-window))))
-                (princ (format "GUI-STARTUP|buffer=%S|major=%S|mode=%S|\n"
-                               (if (nelisp-ec-buffer-p buffer) (nelisp-ec-buffer-name buffer)
-                                 (buffer-name buffer))
-                               major-mode mode-name)))
-              ;; Exercise external pointer lifetimes while fonts/layouts are
-              ;; active.  This is a test probe (the S3.2 gate asks for it):
-              ;; a full collection here cost ~9 s on every daily launch, and
-              ;; GNU does not collect before its first command loop.
-              (let ((collect (equal (getenv "NELISP_GUI_STARTUP_GC") "1")))
-                (when collect
-                  (let ((start (and nelisp-gui-frontend--timing (float-time))))
-                    (garbage-collect)
-                    (when start
-                      (princ (format "GUI-GC-TIME|explicit=%.6f|\n" (- (float-time) start))))))
+              (nelisp-gui-frontend-open)
+              (setq failure (plist-get nelisp-gui-frontend--state :failure))
+              (unless failure
+                ;; Mapping has already generated Expose/Focus events. Consume
+                ;; those before the first complete paint, so READY does not
+                ;; announce a frame with an obsolete full repaint queued.
+                ;; Startup notifications are a finite setup batch, not paced
+                ;; keyboard input. Let map/expose/focus reach the first paint.
+                (let ((nelisp-gui-frontend-maximum-pump-time 1.0))
+                  (nelisp-gui-frontend--pump))
+                (while (emacs-command-loop-pending-p) (nelisp-gui-frontend--timing-dispatch))
                 (nelisp-gui-frontend--paint)
-                (princ (format "GUI-READY|backend=xcb|shared-loop=%S|gc=%d\n"
-                               (if (nelisp-gui-frontend--pure-buffer-p)
-                                   'emacs-command-loop-key-dispatch-run-plan
-                                 'emacs-command-loop-step)
-                               (if collect 1 0))))
-              (while (not (symbol-value 'nemacs-main--quit-flag))
-                (when (and nelisp-gui-frontend--paint-needed
-                           (not nelisp-gui-frontend--paint-deadline))
-                  (setq nelisp-gui-frontend--paint-deadline
-                        (+ (float-time) nelisp-gui-frontend-maximum-frame-delay)))
-                (nelisp-gui-frontend--pump)
-                ;; Coalesce queued commands, but bound frame starvation at
-                ;; human typing pace. A burst keeps its normal command/hook
-                ;; order and continuous input still gets completed frames.
-                (while (and (emacs-command-loop-pending-p)
-                            (or (not nelisp-gui-frontend--paint-deadline)
-                                (< (float-time) nelisp-gui-frontend--paint-deadline))
-                            (not (symbol-value 'nemacs-main--quit-flag)))
-                  (let ((start (float-time)))
-                    (when (fboundp 'emacs-timer-reset-idle) (emacs-timer-reset-idle))
-                    (nelisp-gui-frontend--timing-dispatch)
-                    (unless (memq last-input-event '(focus-in focus-out))
-                      (unless nelisp-gui-frontend--paint-needed
-                        (setq nelisp-gui-frontend--paint-deadline
-                              (+ start nelisp-gui-frontend-maximum-frame-delay)))
-                      (setq nelisp-gui-frontend--paint-needed t))))
-                (nelisp-gui-frontend--pump)
-                (when (and nelisp-gui-frontend--paint-needed
-                           (or (not (emacs-command-loop-pending-p))
-                               (and nelisp-gui-frontend--paint-deadline
-                                    (>= (float-time) nelisp-gui-frontend--paint-deadline)))
-                           (not (symbol-value 'nemacs-main--quit-flag)))
-                  (nelisp-gui-frontend--paint))
-                (nelisp-gui-frontend--service)
-                (when (and nelisp-gui-frontend--soak-interval
-                           (not (symbol-value 'nemacs-main--quit-flag)))
-                  (nelisp-gui-frontend--soak-collect))
-                (unless (or (emacs-command-loop-pending-p)
-                            (nelisp-gui-selection-input-pending-p)
-                            nelisp-gui-frontend--transport-pending
-                            nelisp-gui-frontend--paint-needed
-                            (symbol-value 'nemacs-main--quit-flag))
-                  (nelisp-gui-xcb-wait nelisp-gui-frontend--xcb
-                                       (nelisp-gui-frontend--wait-ms)))))
+                (let ((buffer (emacs-window-window-buffer (emacs-window-selected-window))))
+                  (princ (format "GUI-STARTUP|buffer=%S|major=%S|mode=%S|\n"
+                                 (if (nelisp-ec-buffer-p buffer) (nelisp-ec-buffer-name buffer)
+                                   (buffer-name buffer))
+                                 major-mode mode-name)))
+                ;; Exercise external pointer lifetimes while fonts/layouts are
+                ;; active.  This is a test probe (the S3.2 gate asks for it):
+                ;; a full collection here cost ~9 s on every daily launch, and
+                ;; GNU does not collect before its first command loop.
+                (let ((collect (equal (getenv "NELISP_GUI_STARTUP_GC") "1")))
+                  (when collect
+                    (let ((start (and nelisp-gui-frontend--timing (float-time))))
+                      (garbage-collect)
+                      (when start
+                        (princ (format "GUI-GC-TIME|explicit=%.6f|\n" (- (float-time) start))))))
+                  (nelisp-gui-frontend--paint)
+                  (princ (format "GUI-READY|backend=xcb|shared-loop=%S|gc=%d\n"
+                                 (if (nelisp-gui-frontend--pure-buffer-p)
+                                     'emacs-command-loop-key-dispatch-run-plan
+                                   'emacs-command-loop-step)
+                                 (if collect 1 0))))
+                (while (not (symbol-value 'nemacs-main--quit-flag))
+                  (when (and nelisp-gui-frontend--paint-needed
+                             (not nelisp-gui-frontend--paint-deadline))
+                    (setq nelisp-gui-frontend--paint-deadline
+                          (+ (float-time) nelisp-gui-frontend-maximum-frame-delay)))
+                  (nelisp-gui-frontend--pump)
+                  ;; Coalesce queued commands, but bound frame starvation at
+                  ;; human typing pace. A burst keeps its normal command/hook
+                  ;; order and continuous input still gets completed frames.
+                  (while (and (emacs-command-loop-pending-p)
+                              (or (not nelisp-gui-frontend--paint-deadline)
+                                  (< (float-time) nelisp-gui-frontend--paint-deadline))
+                              (not (symbol-value 'nemacs-main--quit-flag)))
+                    (let ((start (float-time)))
+                      (when (fboundp 'emacs-timer-reset-idle) (emacs-timer-reset-idle))
+                      (nelisp-gui-frontend--timing-dispatch)
+                      (unless (memq last-input-event '(focus-in focus-out))
+                        (unless nelisp-gui-frontend--paint-needed
+                          (setq nelisp-gui-frontend--paint-deadline
+                                (+ start nelisp-gui-frontend-maximum-frame-delay)))
+                        (setq nelisp-gui-frontend--paint-needed t))))
+                  (nelisp-gui-frontend--pump)
+                  (when (and nelisp-gui-frontend--paint-needed
+                             (or (not (emacs-command-loop-pending-p))
+                                 (and nelisp-gui-frontend--paint-deadline
+                                      (>= (float-time) nelisp-gui-frontend--paint-deadline)))
+                             (not (symbol-value 'nemacs-main--quit-flag)))
+                    (nelisp-gui-frontend--paint))
+                  (nelisp-gui-frontend--service)
+                  (when (and nelisp-gui-frontend--soak-interval
+                             (not (symbol-value 'nemacs-main--quit-flag)))
+                    (nelisp-gui-frontend--soak-collect))
+                  (unless (or (emacs-command-loop-pending-p)
+                              (nelisp-gui-selection-input-pending-p)
+                              nelisp-gui-frontend--transport-pending
+                              nelisp-gui-frontend--paint-needed
+                              (symbol-value 'nemacs-main--quit-flag))
+                    (nelisp-gui-xcb-wait nelisp-gui-frontend--xcb
+                                         (nelisp-gui-frontend--wait-ms))))))
           (error (setq failure err) (princ (format "GUI-ERROR|%S\n" err))))
-      (setq emacs-minibuffer-redisplay-function old-mini-paint
-            emacs-minibuffer--key-fn old-mini-key
-            emacs-command-loop-input-poll-function old-poll
-            emacs-command-loop-input-pending-function old-pending
-            emacs-command-loop-input-file-descriptor old-fd)
-      (dolist (entry nelisp-gui-frontend--profile-saved) (fset (car entry) (cdr entry)))
-      (setq nelisp-gui-frontend--profile-saved nil)
-      (when nelisp-gui-frontend--renderer (nelisp-gui-pango-close nelisp-gui-frontend--renderer))
-      (when (nelisp-gui-selection-active-p) (nelisp-gui-selection-close))
-      (when nelisp-gui-frontend--xcb (nelisp-gui-xcb-close nelisp-gui-frontend--xcb))
-      (nl-ffi-libffi-release)
-      (setq nelisp-gui-frontend--xcb nil nelisp-gui-frontend--renderer nil))
+      (let* ((state nelisp-gui-frontend--state)
+             (old-poll (plist-get state :old-poll))
+             (old-pending (plist-get state :old-pending))
+             (old-fd (plist-get state :old-fd))
+             (old-mini-paint (plist-get state :old-mini-paint))
+             (old-mini-key (plist-get state :old-mini-key))
+             (old-help-backend-bound (plist-get state :old-help-backend-bound))
+             (old-help-backend (plist-get state :old-help-backend))
+             (help-reader-installed (plist-get state :help-reader-installed)))
+        (setq emacs-minibuffer-redisplay-function old-mini-paint
+              emacs-minibuffer--key-fn old-mini-key
+              emacs-command-loop-input-poll-function old-poll
+              emacs-command-loop-input-pending-function old-pending
+              emacs-command-loop-input-file-descriptor old-fd)
+        (when (and help-reader-installed old-help-backend-bound
+                   (boundp 'emacs-help-gui-backend))
+          (setq emacs-help-gui-backend old-help-backend))
+        (advice-remove 'emacs-frame-set-frame-parameter
+                       #'nelisp-gui-frontend--frame-parameter-changed)
+        (advice-remove 'emacs-frame-modify-frame-parameters
+                       #'nelisp-gui-frontend--frame-parameters-changed)
+        (advice-remove 'modify-frame-parameters
+                       #'nelisp-gui-frontend--frame-parameters-changed)
+        (advice-remove 'scroll-bar-mode
+                       #'nelisp-gui-frontend--scroll-bar-command-changed)
+        (advice-remove 'toggle-scroll-bar
+                       #'nelisp-gui-frontend--scroll-bar-command-changed)
+        (advice-remove 'menu-bar-mode
+                       #'nelisp-gui-frontend--menu-bar-mode-changed)
+        (advice-remove 'tool-bar-mode
+                       #'nelisp-gui-frontend--tool-bar-mode-changed)
+        (advice-remove 'tool-bar--flush-cache
+                       #'nelisp-gui-frontend--tool-bar-cache-flushed)
+        (when (and nelisp-gui-frontend--native-modify-frame-parameters
+                   (eq (symbol-function 'modify-frame-parameters)
+                       #'nelisp-gui-frontend--modify-frame-parameters))
+          (fset 'modify-frame-parameters
+                nelisp-gui-frontend--native-modify-frame-parameters)
+          (setq nelisp-gui-frontend--native-modify-frame-parameters nil))
+        (nelisp-gui-frontend--restore-scroll-bar-default)
+        (dolist (entry nelisp-gui-frontend--profile-saved) (fset (car entry) (cdr entry)))
+        (setq nelisp-gui-frontend--profile-saved nil)
+        (when nelisp-gui-frontend--renderer (nelisp-gui-pango-close nelisp-gui-frontend--renderer))
+        (nelisp-gui-scrollbar-close)
+        (nelisp-gui-menu-bar-close)
+        (nelisp-gui-toolbar-close)
+        (when (nelisp-gui-selection-active-p) (nelisp-gui-selection-close))
+        (when nelisp-gui-frontend--xcb (nelisp-gui-xcb-close nelisp-gui-frontend--xcb))
+        (nl-ffi-libffi-release)
+        (setq nelisp-gui-frontend--xcb nil nelisp-gui-frontend--renderer nil))
+      (setq nelisp-gui-frontend--state nil))
     (princ (format "GUI-CLOSED|error=%S\n" failure))
     (when failure (kill-emacs 1))
     'ok))

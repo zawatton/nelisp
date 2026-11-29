@@ -48,9 +48,10 @@
                                (cl-remove-if (lambda (entry) (eq (car entry) buffer))
                                              (window-prev-buffers window))))
     (when (fboundp 'window-next-buffers)
+      ;; window.c: next buffers are plain buffers, so delq them.
       (set-window-next-buffers window
-                               (cl-remove-if (lambda (entry) (eq (car entry) buffer))
-                                             (window-next-buffers window))))
+                               (delq buffer (copy-sequence
+                                             (window-next-buffers window)))))
     (when all
       (dolist (parameter '(quit-restore quit-restore-prev))
         (when (eq (car-safe (window-parameter window parameter)) buffer)
@@ -79,13 +80,12 @@
 (unless (fboundp 'window-left-column)
   (defun window-left-column (&optional window)
     "Return left column of window WINDOW."
-    (let* ((win (or window (selected-window)))
-           edges)
+    ;; window.el's `window-edges' is built on this primitive, so read the
+    ;; window record directly; calling `window-edges' here recursed until
+    ;; the stack overflowed (`memory-full').
+    (let ((win (or window (selected-window))))
       (emacs-cc-window-3--check-window win nil)
-      (setq edges (if (fboundp 'window-edges)
-                      (window-edges win)
-                    (emacs-window-window-edges win)))
-      (car edges))))
+      (car (emacs-window-window-edges win)))))
 
 (unless (fboundp 'window-line-height)
   (defun window-line-height (&optional line window)

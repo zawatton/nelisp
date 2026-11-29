@@ -908,12 +908,42 @@ property intervals and no pending insert hooks."
     (emacs-buffer-builtins--public-change
      (point-min) (point-max) 0 (lambda () (funcall orig)))))
 
+(defun emacs-buffer-builtins--insert-char-properties (buffer start length)
+  "Mirror one successful native insert-char chunk into BUFFER's sidecar."
+  (let ((ext (emacs-buffer--native-property-state buffer)))
+    (when (and ext (emacs-buffer--ext-text-props ext))
+      (let* ((mapping
+              (emacs-buffer--tp-after-insert
+               (emacs-buffer--ext-text-props ext) start length))
+             (properties
+              (emacs-buffer-builtins--native-text-properties-at start buffer)))
+        (setq mapping
+              (if properties
+                  (emacs-buffer--tp-merge mapping start (+ start length) properties)
+                (emacs-buffer--tp-clip mapping start (+ start length))))
+        (emacs-buffer--native-property-text-commit
+         buffer (nelisp-buffer-size buffer) mapping)
+        (when (emacs-buffer-builtins--indirect-family buffer)
+          (emacs-buffer-builtins--share-text buffer))))))
+
+(defun emacs-buffer-builtins--insert-char-recording (orig char count inherit)
+  "Call ORIG (`insert-char') and record the insertion for undo, as GNU does."
+  (let ((beg (point))
+        (unmodified (not (buffer-modified-p))))
+    (prog1 (funcall orig char count inherit)
+      (when (and (fboundp 'files--record-insert)
+                 (boundp 'buffer-undo-list)
+                 (not (eq buffer-undo-list t))
+                 (> (point) beg))
+        (files--record-insert beg (point) unmodified)))))
+
 (defun emacs-buffer-builtins--public-insert-char (orig char &optional count inherit)
   "Run ORIG (`insert-char') with change hooks."
   (cond ((not (and (characterp char) (or (null count) (integerp count))))
          (funcall orig char count inherit))
         ((or (emacs-buffer-builtins--public-quiet-p) (<= (or count 1) 0))
-         (let ((inhibit-modification-hooks t)) (funcall orig char count inherit)))
+         (let ((inhibit-modification-hooks t))
+           (emacs-buffer-builtins--insert-char-recording orig char count inherit)))
         (t
          ;; GNU inserts from a 4000-byte buffer, notifying once per chunk.
          (let* ((len (if enable-multibyte-characters
@@ -927,7 +957,12 @@ property intervals and no pending insert hooks."
            (while (> n 0)
              (let ((k (min n chunk)) (pt (point)))
                (emacs-buffer-builtins--public-change
-                pt pt k (lambda () (funcall orig char k inherit)))
+                pt pt k
+                (lambda ()
+                  (prog1 (emacs-buffer-builtins--insert-char-recording
+                          orig char k inherit)
+                    (emacs-buffer-builtins--insert-char-properties
+                     (current-buffer) pt k))))
                (setq n (- n k))))
            nil))))
 

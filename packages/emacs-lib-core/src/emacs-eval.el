@@ -70,7 +70,13 @@ effect."
     (defmacro with-local-quit (&rest body)
       "Standalone polyfill: evaluate BODY with quits locally enabled."
       (declare (indent 0) (debug (body)))
-      (cons 'let (cons '((inhibit-quit nil)) body)))
+      `(condition-case nil
+         (let ((inhibit-quit nil))
+           ,@body)
+       ;; GNU subr.el: request another quit; it is taken at once unless
+       ;; quitting is inhibited (the `quit-flag' watcher signals it).
+       (quit (setq quit-flag t)
+             (eval '(ignore nil) t))))
     (put 'with-local-quit 'emacs-stub-bulk nil)))
 
 (when (fboundp 'nl-ffi-call)

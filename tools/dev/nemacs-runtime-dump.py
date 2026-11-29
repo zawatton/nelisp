@@ -267,6 +267,8 @@ def main():
     parser.add_argument("--input", type=Path, action="append", default=[],
                         help="additional ambient input file or directory (repeatable)")
     parser.add_argument("--force-full", action="store_true")
+    parser.add_argument("--terminal", action="store_true",
+                        help="load redisplay providers without initializing terminal state")
     args = parser.parse_args()
     args.root = args.root.resolve()
 
@@ -298,11 +300,25 @@ def main():
 
     root, bundle = lisp_string(args.root), lisp_string(args.bundle)
     preload = [load(path) for path in args.preload]
+    terminal_postload = []
+    if args.terminal:
+        terminal_postload = [
+            '(load "emacs-redisplay" nil t)',
+            ("(unless (and (equal (file-name-nondirectory (symbol-file 'nemacs-main 'defun)) "
+             "\"nemacs-main.el\") "
+             "(equal (file-name-nondirectory (symbol-file 'emacs-tui-event-init 'defun)) "
+             "\"emacs-tui-event.el\") "
+             "(equal (file-name-nondirectory (symbol-file 'emacs-redisplay--log 'defun)) "
+             "\"emacs-redisplay.el\")) "
+             '(error "terminal runtime source edition missing"))'),
+            '(when (or nemacs-main--tty-raw-active nemacs-main--event-handle) '
+             '(error "terminal state must not be baked"))',
+        ]
     stages = [
         preload + [f"(nemacs-runtime-image-setup-paths {root})"],
         [f"(nemacs-runtime-image-load-bootstrap {root} {bundle})"],
         [f"(nemacs-runtime-image-finish-batch-preload {root})"],
-        [load(args.reinit)],
+        [load(args.reinit), *terminal_postload],
     ]
     start = time.monotonic()
     args.output.parent.mkdir(parents=True, exist_ok=True)
@@ -312,7 +328,7 @@ def main():
                 image = Path(work) / "image"
                 write_dump(args, env, preload + [
                     f"(nemacs-runtime-image-preload-batch {root} {bundle})",
-                    load(args.reinit)], image)
+                    load(args.reinit), *terminal_postload], image)
                 os.replace(image, args.output)
         else:
             bake_incremental(args, env, stages)

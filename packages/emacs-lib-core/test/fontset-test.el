@@ -52,6 +52,48 @@
           (should-not (emacs-cc-fontset-1-family-for-char ?A frame)))
       (set-frame-parameter frame parameter old))))
 
+(ert-deftest fontset-test/named-fontset-retains-upstream-rule-order ()
+  (let ((emacs-cc-fontset-1--named-fontsets nil)
+        (script-representative-chars '((hebrew #x05d0))))
+    (emacs-cc-fontset-1--put-fontset "fontset-default" nil)
+    (emacs-cc-fontset-1--store-named-rule
+     "fontset-default" 'hebrew '("First" . "iso10646-1") 'append)
+    (emacs-cc-fontset-1--store-named-rule
+     "fontset-default" 'hebrew '("Second" . "iso10646-1") 'append)
+    (emacs-cc-fontset-1--store-named-rule
+     "fontset-default" nil '("Fallback" . "iso10646-1") 'prepend)
+    (should (equal (emacs-cc-fontset-1--rule-candidates
+                    (cdr (emacs-cc-fontset-1--fontset-entry t)) #x05d0)
+                   '(("Fallback" . "iso10646-1")
+                     ("First" . "iso10646-1")
+                     ("Second" . "iso10646-1"))))))
+
+(ert-deftest fontset-test/new-fontset-name-matches-xlfd-contract ()
+  (let ((fontset-alias-alist nil))
+    (should
+     (equal
+      (emacs-cc-fontset-1--validate-new-fontset-name
+       "-misc-fixed-medium-r-normal--13-120-75-75-c-70-fontset-test")
+      "-misc-fixed-medium-r-normal--13-120-75-75-c-70-fontset-test"))
+    (should-error
+     (emacs-cc-fontset-1--validate-new-fontset-name "fontset-test")
+     :type 'error)
+    (should-error
+     (emacs-cc-fontset-1--validate-new-fontset-name nil)
+     :type 'wrong-type-argument)))
+
+(ert-deftest fontset-test/font-result-normalizes-family-and-registry ()
+  (should (equal (emacs-cc-fontset-1--font-result
+                  '("mutt-clearlyu" . "GB18030"))
+                 '("clearlyu" . "gb18030*-*")))
+  (should (equal (emacs-cc-fontset-1--font-result
+                  '("Example Family" . "ISO8859-8"))
+                 '("Example Family" . "iso8859-8")))
+  (should (emacs-cc-fontset-1--font-repertory-matches-p
+           '(nil . "ISO8859-8") #x05d0))
+  (should-not (emacs-cc-fontset-1--font-repertory-matches-p
+               '(nil . "GB2312.1980-0") ?A)))
+
 (provide 'fontset-test)
 
 ;;; fontset-test.el ends here

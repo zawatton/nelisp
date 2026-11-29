@@ -538,6 +538,39 @@ points, since the unprefixed names are host-guarded since T100."
         ;; in {8} since 24 is divisible.
         (should (cl-every (lambda (h) (= h 8)) heights))))))
 
+(ert-deftest emacs-window-frame-resize-preserves-normal-allocation ()
+  "Repeated frame changes recover normal sizes and preserve explicit splits."
+  (emacs-window-test--with-fresh-world
+    (let* ((left (emacs-window-selected-window))
+           (right (emacs-window-split-window nil 27 'right))
+           (initial-left (emacs-window-total-cols left))
+           (initial-right (emacs-window-total-cols right)))
+      (dolist (cols '(80 85 88 91 96 91 88 85 80))
+        (emacs-window-layout-frame cols 24 0))
+      (should (= initial-left (emacs-window-total-cols left)))
+      (should (= initial-right (emacs-window-total-cols right)))
+      ;; A nested split on the orthogonal axis remains independently stable.
+      (let* ((bottom (emacs-window-split-window left 9 'below))
+             (top-lines (emacs-window-total-lines left))
+             (bottom-lines (emacs-window-total-lines bottom)))
+        (dolist (cols '(80 85 88 91 96 91 88 85 80))
+          (emacs-window-layout-frame cols 24 0))
+        (should (= initial-left (emacs-window-total-cols left)))
+        (should (= initial-right (emacs-window-total-cols right)))
+        (should (= top-lines (emacs-window-total-lines left)))
+        (should (= bottom-lines (emacs-window-total-lines bottom)))))))
+
+(ert-deftest emacs-window-frame-resize-conserves-minimum-pane-sizes ()
+  (emacs-window-test--with-fresh-world
+    (let* ((left (emacs-window-selected-window))
+           (right (emacs-window-split-window nil nil 'right)))
+      (emacs-window-layout-frame 3 24 0)
+      (should (= 3 (emacs-window-total-cols emacs-window--root)))
+      (should (= 3 (+ (emacs-window-total-cols left)
+                      (emacs-window-total-cols right))))
+      (should (>= (emacs-window-total-cols left) 1))
+      (should (>= (emacs-window-total-cols right) 1)))))
+
 (ert-deftest emacs-window-delete-collapses-singleton-parent ()
   ;; After:  vsplit -> hsplit on lower half -> delete one of the hsplit
   ;; children.  The parent hsplit has only one child and must be spliced

@@ -16,6 +16,7 @@
 (require 'emacs-window)
 (require 'emacs-buffer)
 (require 'emacs-cc-xdisp-1)
+(require 'emacs-cc-menu-1)
 (require 'emacs-tui-backend)
 
 (declare-function emacs-redisplay-mode-line-spans "emacs-redisplay" (window width end))
@@ -604,6 +605,8 @@ Return non-nil when the hint was applied without reading buffer text."
                     (emacs-redisplay-core--paint-text backend frame (+ top r) left
                      (emacs-redisplay-core--pad-row (aref rows r) width) nil))
                   (aset dirty r nil) (setq count (1+ count))))))))
+      (when (fboundp 'emacs-cc-menu-1--paint-menu-bar)
+        (emacs-cc-menu-1--paint-menu-bar))
       (when (boundp 'emacs-special-buffers-echo-message)
         (emacs-redisplay-core--paint-text backend frame
          (1- (emacs-tui-backend-frame-height frame)) 0
@@ -612,6 +615,9 @@ Return non-nil when the hint was applied without reading buffer text."
       (unless (fboundp 'emacs-tui-backend--emit)
         (emacs-tui-backend-canvas-flush backend frame)))
     count))
+
+(defalias 'emacs-redisplay-core-flush-frame
+  (symbol-function 'emacs-redisplay-flush-frame))
 
 (defun emacs-redisplay-set-cursor (handle frame &optional window)
   "Show the cursor for WINDOW on FRAME."

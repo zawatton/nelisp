@@ -98,6 +98,41 @@ type semantics for the START and END endpoints respectively."
   "Name → `nelisp-buffer' map.  Name collisions are disambiguated
 by `nelisp-generate-new-buffer'.")
 
+(defvar nelisp-buffer--order nil
+  "Live buffers in GNU `buffer-list' order, most recently selected first.
+New buffers are appended until selected; killed buffers are removed.")
+(defvar nelisp-buffer--order-initialized nil
+  "Non-nil after `nelisp-buffer--order' has been seeded from the registry.")
+
+(defun nelisp-buffer--ensure-order ()
+  "Initialize buffer order from the existing registry when needed."
+  (unless nelisp-buffer--order-initialized
+    ;; A warm dump can load this code after buffers already exist.  Seed their
+    ;; creation order once, preserving the live objects and all side caches.
+    (let (buffers)
+      (maphash (lambda (_ buffer) (push buffer buffers)) nelisp-buffer--registry)
+      (setq nelisp-buffer--order (nreverse buffers)
+            nelisp-buffer--order-initialized t)))
+  nelisp-buffer--order)
+
+(defun nelisp-buffer--ec-cell (buffer)
+  "Return BUFFER's registry cell when it is a live compatibility buffer."
+  (when (and (boundp 'nelisp-ec--buffers)
+             (fboundp 'nelisp-ec-buffer-p)
+             (nelisp-ec-buffer-p buffer))
+    (let ((cell (assoc (nelisp-ec-buffer-name buffer) nelisp-ec--buffers)))
+      (and (eq (cdr cell) buffer) cell))))
+
+(defun nelisp-buffer--run-list-update-hook (buffer)
+  "Run `buffer-list-update-hook' unless BUFFER inhibits buffer hooks."
+  (unless (or (and (boundp 'nelisp-buffer--inhibited-hooks)
+                   (gethash buffer nelisp-buffer--inhibited-hooks))
+              (and (fboundp 'bufferp) (bufferp buffer)
+                   (fboundp 'buffer-local-boundp)
+                   (buffer-local-boundp 'buffer-list-update-hook buffer)
+                   (null (buffer-local-value 'buffer-list-update-hook buffer))))
+    (run-hooks 'buffer-list-update-hook)))
+
 (defvar nelisp-buffer--current nil
   "The currently selected NeLisp buffer, or nil.
 `nelisp-with-buffer' binds this dynamically; most operations
@@ -209,6 +244,8 @@ gap actually at point."
 (defun nelisp-buffer--reset-registry ()
   "Clear the NeLisp buffer registry.  Test hygiene only."
   (clrhash nelisp-buffer--registry)
+  (setq nelisp-buffer--order nil)
+  (setq nelisp-buffer--order-initialized t)
   (clrhash nelisp-buffer--text-cache)
   (clrhash nelisp-buffer--tick)
   (clrhash nelisp-buffer--pending-point)
@@ -226,16 +263,16 @@ gap actually at point."
     (while (gethash final nelisp-buffer--registry)
       (setq count (1+ count))
       (setq final (format "%s<%d>" base count)))
+    (nelisp-buffer--ensure-order)
     (let ((buf (nelisp-buffer--make :name final)))
       (puthash final buf nelisp-buffer--registry)
+      (setq nelisp-buffer--order (append nelisp-buffer--order (list buf)))
       buf)))
 
 (defun nelisp-get-buffer-create (name)
   "Return the buffer named NAME, creating it if absent."
   (or (gethash name nelisp-buffer--registry)
-      (let ((buf (nelisp-buffer--make :name name)))
-        (puthash name buf nelisp-buffer--registry)
-        buf)))
+      (nelisp-generate-new-buffer name)))
 
 (defun nelisp-get-buffer (name)
   "Return the buffer named NAME, or nil if absent."
@@ -243,9 +280,11 @@ gap actually at point."
 
 (defun nelisp-kill-buffer (buf)
   "Remove BUF from the registry.  Returns t on success."
+  (nelisp-buffer--ensure-order)
   (let ((name (nelisp-buffer-name buf)))
     (when (eq (gethash name nelisp-buffer--registry) buf)
       (remhash name nelisp-buffer--registry)
+      (setq nelisp-buffer--order (delq buf nelisp-buffer--order))
       ;; Drop BUF's search-cache entries too, or a killed buffer's cached
       ;; text (see `nelisp-buffer-string') lingers in both hash tables
       ;; forever, keyed `eq' on an object nothing else can reach.
@@ -264,12 +303,42 @@ gap actually at point."
       t)))
 
 (defun nelisp-buffer-list ()
-  "Return a list of live NeLisp buffers, oldest first, as GNU's buffer
-list holds them.  An Emacs hash table walks in insertion order."
-  (let (result)
-    (maphash (lambda (_ buf) (push buf result))
-             nelisp-buffer--registry)
-    (nreverse result)))
+  "Return the live NeLisp buffers in GNU `buffer-list' order."
+  (copy-sequence (nelisp-buffer--ensure-order)))
+
+(defun nelisp-buffer-record-buffer (buffer)
+  "Record live BUFFER as the most recently selected buffer.
+Return BUFFER.  This is called when selecting a window, not by `set-buffer'."
+  (nelisp-buffer--ensure-order)
+  (cond
+   ((and (nelisp-buffer-p buffer)
+         (eq (gethash (nelisp-buffer-name buffer) nelisp-buffer--registry)
+             buffer))
+    (setq nelisp-buffer--order
+          (cons buffer (delq buffer nelisp-buffer--order))))
+   ((nelisp-buffer--ec-cell buffer)
+    (let ((cell (nelisp-buffer--ec-cell buffer)))
+      (setq nelisp-ec--buffers (cons cell (delq cell nelisp-ec--buffers)))))
+   (t nil))
+  buffer)
+
+(defun nelisp-buffer-bury-buffer (buffer)
+  "Move live BUFFER to the end of the buffer order, returning nil."
+  (nelisp-buffer--ensure-order)
+  (cond
+   ((and (nelisp-buffer-p buffer)
+         (eq (gethash (nelisp-buffer-name buffer) nelisp-buffer--registry)
+             buffer))
+    (setq nelisp-buffer--order
+          (append (delq buffer nelisp-buffer--order) (list buffer))))
+   ((nelisp-buffer--ec-cell buffer)
+    (let ((cell (nelisp-buffer--ec-cell buffer)))
+      (setq nelisp-ec--buffers
+            (append (delq cell nelisp-ec--buffers) (list cell)))))
+   (t
+    (signal 'wrong-type-argument (list 'bufferp buffer))))
+  (nelisp-buffer--run-list-update-hook buffer)
+  nil)
 
 ;;; Current buffer dispatch -------------------------------------------
 

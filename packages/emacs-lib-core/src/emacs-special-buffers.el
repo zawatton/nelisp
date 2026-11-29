@@ -57,8 +57,20 @@ Supported keys:
 
 (defun emacs-special-buffers--backend-call (key &rest args)
   "Call backend function KEY with ARGS when installed."
-  (let ((fn (plist-get emacs-special-buffers-backend key)))
-    (and fn (apply fn args))))
+  (let* ((name (car args))
+         (standard-name
+          (member name (list emacs-special-buffers-scratch-name
+                             emacs-special-buffers-messages-name
+                             emacs-special-buffers-warnings-name)))
+         (fn (plist-get emacs-special-buffers-backend key)))
+    ;; The GUI file bridge serializes its three standard buffers by using
+    ;; their names as path components.  A customized `messages-buffer-name'
+    ;; is an ordinary Emacs buffer name and may contain path separators, so
+    ;; keep it in the regular buffer substrate instead of passing it through
+    ;; that transport.
+    (and fn
+         (or standard-name (not (equal name messages-buffer-name)))
+         (apply fn args))))
 
 (defun emacs-special-buffers--core-buffer-substrate-p ()
   "Return non-nil when special buffers should use NeLisp core buffers."
@@ -99,7 +111,9 @@ after a successful file write).  See the same per-buffer type check
          (use-nelisp-ec
           (if existing
               (and (fboundp 'nelisp-ec-buffer-p) (nelisp-ec-buffer-p existing))
-            (emacs-special-buffers--core-buffer-substrate-p))))
+            (and (emacs-special-buffers--core-buffer-substrate-p)
+                 (or (not (equal name messages-buffer-name))
+                     (equal name emacs-special-buffers-messages-name))))))
   (if use-nelisp-ec
       (let ((buf (or existing
                      (nelisp-ec-generate-new-buffer name))))
@@ -275,8 +289,14 @@ The result contains `:status', `:buffer', `:buffer-name',
 (defvar emacs-special-buffers-echo-message nil
   "Current interactive echo-area text; nil means the area is clear.")
 
+(defvar emacs-cc-print-1--echo-printed)
+
 (defun emacs-special-buffers--set-echo-message (text)
   "Publish TEXT to known echo-area state holders."
+  ;; Any echo change other than printing to t ends GNU's print sequence
+  ;; (message_buf_print); the printer sets its own state after calling us.
+  (when (boundp 'emacs-cc-print-1--echo-printed)
+    (setq emacs-cc-print-1--echo-printed nil))
   (setq emacs-special-buffers-echo-message
         (and text (> (length text) 0) text))
   (when (boundp 'nemacs-next-session-echo-message)

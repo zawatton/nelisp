@@ -7,11 +7,14 @@
   (unless (window-live-p window)
     (signal 'wrong-type-argument (list 'window-live-p window))))
 
-(unless (fboundp 'set-buffer-redisplay)
+(when (or (not (fboundp 'set-buffer-redisplay))
+          (fboundp 'nelisp--repr))
   (defun set-buffer-redisplay (symbol newval op where)
     "Mark the current buffer for redisplay.
 This function may be passed to `add-variable-watcher'."
     (ignore symbol newval op where)
+    (when (fboundp 'emacs-redisplay-mark-current-buffer-windows-dirty)
+      (emacs-redisplay-mark-current-buffer-windows-dirty))
     nil))
 
 (unless (fboundp 'tab-bar-height)

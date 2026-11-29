@@ -365,7 +365,8 @@ through `emacs-tui-event--decode-control-byte'."
    ((= byte ?\C-i) 'tab)
    ((= byte ?\C-m) 'return)
    ((= byte ?\C-j) 'linefeed)
-   ((= byte ?\C-h) 'backspace)
+   ;; ^H stays C-h (GNU's help prefix on a terminal); only DEL is the
+   ;; terminal's backspace key.
    ((= byte 127)   'backspace)            ;; DEL is treated as backspace
    ((= byte 0)     'nul)
    (t nil)))
@@ -868,6 +869,47 @@ size so `nemacs-main' can query it through `terminal-current-winsize'."
     (let ((pending emacs-tui-event--terminal-sigcont-p))
       (setq emacs-tui-event--terminal-sigcont-p nil)
       pending)))
+
+(defun emacs-tui-event-publish-nelisp-terminal-bridges ()
+  "Publish this provider's Lisp terminal bridges over NeLisp stubs.
+GNU host Emacs owns native terminal functions and keeps them unchanged.
+NeLisp's bootstrap marks unsupported terminal subrs as stubs; replace that
+set with the implementations backed by this provider's pending state."
+  (when (fboundp 'nelisp--arena-dump-image-stream)
+    (dolist (name '(install-winsize-handler install-jobctrl-handlers
+                    terminal-current-winsize terminal-take-winsize-changed
+                    terminal-take-sigcont))
+      ;; emacs-fns.el's raw terminal layer answers the real TIOCGWINSZ
+      ;; size and polls for resizes; keep those over this provider's
+      ;; frame-size answer.
+      (unless (get name 'emacs-terminal-real)
+      (fset name
+            (pcase name
+              ('install-winsize-handler
+               (lambda ()
+                 (setq emacs-tui-event--terminal-winsize-handler-installed-p t)
+                 (unless emacs-tui-event--terminal-current-winsize
+                   (setq emacs-tui-event--terminal-current-winsize
+                         (emacs-tui-event--host-window-size)))
+                 t))
+              ('install-jobctrl-handlers
+               (lambda ()
+                 (setq emacs-tui-event--terminal-jobctrl-handlers-installed-p t)
+                 t))
+              ('terminal-current-winsize
+               (lambda ()
+                 (or emacs-tui-event--terminal-current-winsize
+                     (setq emacs-tui-event--terminal-current-winsize
+                           (emacs-tui-event--host-window-size)))))
+              ('terminal-take-winsize-changed
+               (lambda ()
+                 (prog1 emacs-tui-event--terminal-winsize-changed-p
+                   (setq emacs-tui-event--terminal-winsize-changed-p nil))))
+              ('terminal-take-sigcont
+               (lambda ()
+                 (prog1 emacs-tui-event--terminal-sigcont-p
+                   (setq emacs-tui-event--terminal-sigcont-p nil)))))))))
+  t)
 
 (defun emacs-tui-event-dispatch-resize (handle width height)
   "Update HANDLE's stored window size and fire its resize callback.

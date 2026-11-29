@@ -8,6 +8,7 @@
 ;;; Code:
 
 (require 'ert)
+(require 'cl-lib)
 (require 'emacs-redisplay)
 
 (ert-deftest emacs-redisplay-mode-line-test/shared-defaults-and-local-nil ()
@@ -20,6 +21,23 @@
                          "Shared default"))
           (emacs-buffer-set-buffer-local-value sym buffer nil)
           (should (equal (emacs-redisplay--mode-line-format-to-string sym buffer) "")))
+      (nelisp-ec-kill-buffer buffer))))
+
+(ert-deftest emacs-redisplay-mode-line-test/coding-spec-follows-frame-kind ()
+  "Only a terminal frame adds keyboard and terminal coding to %z, as in GNU."
+  (let ((buffer (nelisp-ec-generate-new-buffer "*ml-coding*")))
+    (unwind-protect
+        (cl-letf (((symbol-function 'keyboard-coding-system) (lambda (&rest _) 'utf-8-unix))
+                  ((symbol-function 'terminal-coding-system) (lambda (&rest _) 'utf-8-unix)))
+          (emacs-buffer-set-buffer-local-value
+           'buffer-file-coding-system buffer 'undecided-unix)
+          (let ((emacs-redisplay--mode-line-window nil))
+            (let ((emacs-redisplay--xcb-window-p t))
+              (should (equal (emacs-redisplay--ml-escape ?z buffer 0) "-"))
+              (should (equal (emacs-redisplay--ml-escape ?Z buffer 0) "-:")))
+            (cl-letf (((symbol-function 'display-graphic-p) #'ignore))
+              (let ((emacs-redisplay--xcb-window-p nil))
+                (should (equal (emacs-redisplay--ml-escape ?z buffer 0) "UU-"))))))
       (nelisp-ec-kill-buffer buffer))))
 
 (ert-deftest emacs-redisplay-mode-line-test/newline-boundary-cursor ()

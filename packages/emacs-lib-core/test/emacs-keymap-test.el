@@ -539,6 +539,18 @@ being nil for a top-level keymap, feeding straight into a further
 `lookup-key'-adjacent check without a nil guard."
   (should (null (emacs-keymap-lookup-key nil "a"))))
 
+(ert-deftest emacs-keymap-transient-composed-map-resolves-component-bindings ()
+  ;; GNU `set-transient-map' can prepend a component map by storing it as
+  ;; a direct element in the composed keymap tail.
+  (let* ((digits (emacs-keymap-make-sparse-keymap))
+         (transient (list 'keymap digits 'add-keymap-witness)))
+    (emacs-keymap-define-key digits "3" 'digit-argument)
+    (should (eq 'digit-argument
+                (emacs-keymap-lookup-key transient [?3])))
+    (let ((emacs-keymap-overriding-terminal-local-map transient))
+      (should (eq 'digit-argument
+                  (emacs-keymap-key-binding [?3]))))))
+
 (ert-deftest emacs-keymap-lookup-key-non-keymap-non-nil-still-signals ()
   "The nil leniency above is a narrow, specific carve-out — GNU still
 signals for any other non-keymap KEYMAP (a plain symbol, a string, an
@@ -956,6 +968,46 @@ menu item that holds it."
           (should-error (emacs-keymap-set-keymap-parent map 'car)
                         :type 'emacs-keymap-not-keymap))
       (fmakunbound 'nemacs-s2-batch6-test-prefix))))
+
+(ert-deftest emacs-keymap-lookup-composes-parent-prefix-maps ()
+  "A prefix bound in both child and parent composes, as keymap.c does.
+GNU 31.1: with C-c a in the child and C-c b in the parent,
+(lookup-key child (kbd \"C-c b\")) returns the parent's command."
+  (let ((parent (emacs-keymap-make-sparse-keymap))
+        (child (emacs-keymap-make-sparse-keymap)))
+    (emacs-keymap-define-key parent [3 ?b] 'parent-command)
+    (emacs-keymap-define-key parent [24 ?=] 'what-cursor-position)
+    (emacs-keymap-define-key child [3 ?a] 'child-command)
+    (emacs-keymap-define-key child [24 ?f] 'child-find)
+    (emacs-keymap-set-keymap-parent child parent)
+    (should (eq 'child-command (emacs-keymap-lookup-key child [3 ?a])))
+    (should (eq 'parent-command (emacs-keymap-lookup-key child [3 ?b])))
+    (should (eq 'what-cursor-position (emacs-keymap-lookup-key child [24 ?=])))
+    (should (eq 'child-find (emacs-keymap-lookup-key child [24 ?f])))
+    ;; Defining through the child still writes into the child's own map.
+    (emacs-keymap-define-key child [3 ?c] 'child-c)
+    (should (eq 'child-c (emacs-keymap-lookup-key child [3 ?c])))
+    (should-not (emacs-keymap-lookup-key parent [3 ?c]))
+    ;; keymap.c store_in_keymap: defining into the composed prefix that
+    ;; a lookup returned stores into the child's own submap.
+    (let ((sub (emacs-keymap-lookup-key child [3])))
+      (emacs-keymap-define-key sub [?d] 'via-composed)
+      (should (eq 'via-composed (emacs-keymap-lookup-key child [3 ?d])))
+      (should-not (emacs-keymap-lookup-key parent [3 ?d]))
+      ;; map_keymap descends into the embedded maps: both sides visible.
+      (let (seen)
+        (emacs-keymap-map-keymap (lambda (k b) (push (cons k b) seen)) sub)
+        (should (equal (cdr (assq ?a seen)) 'child-command))
+        (should (equal (cdr (assq ?b seen)) 'parent-command))))))
+
+(ert-deftest emacs-keymap-lookup-follows-prefix-command-symbols ()
+  "A prefix bound to a symbol whose function is a keymap is descended."
+  (let ((map (emacs-keymap-make-sparse-keymap))
+        (help (emacs-keymap-make-sparse-keymap)))
+    (emacs-keymap-define-key help [?f] 'describe-function)
+    (cl-letf (((symbol-function 'emacs-keymap-test--help-prefix) help))
+      (emacs-keymap-define-key map [8] 'emacs-keymap-test--help-prefix)
+      (should (eq 'describe-function (emacs-keymap-lookup-key map [8 ?f]))))))
 
 (provide 'emacs-keymap-test)
 ;;; emacs-keymap-test.el ends here

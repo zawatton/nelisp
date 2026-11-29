@@ -30,43 +30,95 @@ newline, even when the stdout text already ended in a newline.")
 ;; 5 us a call.  Each native is captured once, so loading this file again
 ;; does not wrap the wrapper.  Arguments past the native arity signal the
 ;; error GNU gives a direct call.
+(defvar emacs-cc-print-1--echo-printed nil
+  "(COMMAND-SERIAL . TEXT) last printed to the echo area through t.")
+
+(defun emacs-cc-print-1--echo-stream-p (stream)
+  "Return non-nil when printing to STREAM goes to the echo area.
+GNU print.c sends output for the stream t to the echo area unless Emacs
+is noninteractive; only batch sessions write it to stdout.  Only an
+explicit t is redirected here: the standalone frontends emit their own
+protocol lines with `princ' through the default `standard-output'."
+  (and (eq stream t)
+       (not (and (boundp 'noninteractive) noninteractive))
+       (fboundp 'emacs-special-buffers--set-echo-message)))
+
+(defun emacs-cc-print-1--echo-append (text)
+  "Append TEXT to the echo area, as consecutive GNU prints to t do.
+A `message' in between, or a new command, starts a new echo text."
+  (let* ((serial (and (boundp 'emacs-command-loop-command-serial)
+                      emacs-command-loop-command-serial))
+         (current (and (boundp 'emacs-special-buffers-echo-message)
+                       emacs-special-buffers-echo-message))
+         (new (concat (if (and emacs-cc-print-1--echo-printed
+                               (eql serial (car emacs-cc-print-1--echo-printed))
+                               (equal current (cdr emacs-cc-print-1--echo-printed)))
+                          current
+                        "")
+                      text)))
+    ;; Publishing resets the print sequence, so record ours afterwards.
+    (emacs-special-buffers--set-echo-message new)
+    (setq emacs-cc-print-1--echo-printed (cons serial new))))
+
 (defun emacs-cc-print-1--princ (object &optional printcharfun &rest more)
   "Native `princ' that notes batch printing to stdout."
   (when more
     (signal 'wrong-number-of-arguments (list 'princ (+ 2 (length more)))))
-  (prog1 (emacs-cc-print-1--native-princ object printcharfun)
-    (emacs-cc-print-1--note-stdout printcharfun)))
+  (if (emacs-cc-print-1--echo-stream-p printcharfun)
+      (progn (emacs-cc-print-1--echo-append
+              (if (stringp object) object (prin1-to-string object t)))
+             object)
+    (prog1 (emacs-cc-print-1--native-princ object printcharfun)
+      (emacs-cc-print-1--note-stdout printcharfun))))
 
 (defun emacs-cc-print-1--prin1-stdout
     (object &optional printcharfun overrides &rest more)
   "Native `prin1' that notes batch printing to stdout."
   (when more
     (signal 'wrong-number-of-arguments (list 'prin1 (+ 3 (length more)))))
-  (prog1 (emacs-cc-print-1--native-prin1 object printcharfun overrides)
-    (emacs-cc-print-1--note-stdout printcharfun)))
+  (if (emacs-cc-print-1--echo-stream-p printcharfun)
+      (progn (emacs-cc-print-1--echo-append
+              (if overrides (prin1-to-string object nil overrides)
+                (prin1-to-string object)))
+             object)
+    (prog1 (emacs-cc-print-1--native-prin1 object printcharfun overrides)
+      (emacs-cc-print-1--note-stdout printcharfun))))
 
 (defun emacs-cc-print-1--print (object &optional printcharfun &rest more)
   "Native `print' that notes batch printing to stdout."
   (when more
     (signal 'wrong-number-of-arguments (list 'print (+ 2 (length more)))))
   (let ((dest (or printcharfun standard-output)))
-    (if (bufferp dest)
+    (cond
+     ((emacs-cc-print-1--echo-stream-p printcharfun)
+      (emacs-cc-print-1--echo-append (concat "\n" (prin1-to-string object) "\n"))
+      object)
+     ((bufferp dest)
         ;; GNU prints into a buffer through one PRINTPREPARE/PRINTFINISH
         ;; pair: the newline, the object and the newline are one insertion
         ;; at that buffer's point (one change notification, not three).
         (progn
           (let ((text (concat "\n" (prin1-to-string object) "\n")))
             (with-current-buffer dest (insert text)))
-          object)
+          object))
+     (t
       (prog1 (emacs-cc-print-1--native-print object printcharfun)
-        (emacs-cc-print-1--note-stdout printcharfun)))))
+        (emacs-cc-print-1--note-stdout printcharfun))))))
 
 (defun emacs-cc-print-1--terpri (&optional printcharfun ensure &rest more)
   "Native `terpri' that notes batch printing to stdout."
   (when more
     (signal 'wrong-number-of-arguments (list 'terpri (+ 2 (length more)))))
-  (prog1 (emacs-cc-print-1--native-terpri printcharfun ensure)
-    (emacs-cc-print-1--note-stdout printcharfun)))
+  (if (emacs-cc-print-1--echo-stream-p printcharfun)
+      (let ((current (or (and (boundp 'emacs-special-buffers-echo-message)
+                              emacs-special-buffers-echo-message)
+                         "")))
+        (if (and ensure (or (equal current "") (string-suffix-p "\n" current)))
+            nil
+          (emacs-cc-print-1--echo-append "\n")
+          t))
+    (prog1 (emacs-cc-print-1--native-terpri printcharfun ensure)
+      (emacs-cc-print-1--note-stdout printcharfun))))
 
 (when (and (boundp 'noninteractive) noninteractive
            (fboundp 'nelisp--write-stdout-bytes))

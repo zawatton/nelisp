@@ -24,11 +24,13 @@
   (when (file-directory-p etc)
     (setq data-directory (file-name-as-directory etc)))
   (require 'nemacs-main)
+  (setq initial-window-system 'w32)
   (setq nemacs-main-options
         (list :frontend 'win32
               :driver 'nelisp
               :frontend-directory
               (expand-file-name "packages/nelisp-gui-win32/src/" root)
+              :home root
               :command-line
               (append
                (when (equal (getenv "NEMACS_WIN32_NO_INIT") "1")

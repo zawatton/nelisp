@@ -17,6 +17,10 @@ It exists to answer four questions at any point in time:
 
 This file is intentionally operational.  Update it as work lands.
 
+Use the [[file:42-gnu-emacs-gui-acceptance.org][GUI acceptance inventory]] and its [[file:43-gnu-emacs-terminal-acceptance.org][terminal profile]] for GNU 31.1
+foreground workflows. The profiles share editor fixtures and keep
+display and platform evidence per entry point.
+
 * 1. Status vocabulary
 
 Use only these status values:

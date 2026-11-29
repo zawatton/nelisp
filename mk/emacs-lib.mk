@@ -33,6 +33,7 @@ NEMACS_IMAGE ?= $(BUILD_DIR)/nemacs-loadup.nli
 NEMACS_RUNTIME_IMAGE ?= $(BUILD_DIR)/nemacs-runtime.nlri
 # Saved application image (heap dump) of the replayed bootstrap; see bake-runtime-dump.
 NEMACS_RUNTIME_DUMP ?= $(BUILD_DIR)/nemacs-runtime.dump
+NEMACS_TERMINAL_RUNTIME_DUMP ?= $(BUILD_DIR)/nemacs-terminal-runtime.dump
 NEMACS_RUNTIME_DUMP_CACHE ?= $(BUILD_DIR)/runtime-dump-cache
 NEMACS_RUNTIME_DUMP_CACHE_BYTES ?= 2147483648
 NEMACS_RUNTIME_DUMP_FORCE_FULL ?= 0
@@ -2190,6 +2191,18 @@ $(NEMACS_RUNTIME_IMAGE): $(NEMACS_RUNTIME_IMAGE).key
 # newest usable checkpoint. Force the continuous bake for a reference image.
 .PHONY: bake-runtime-dump
 bake-runtime-dump: $(NEMACS_RUNTIME_DUMP)
+
+.PHONY: bake-terminal-runtime-dump
+bake-terminal-runtime-dump: $(NEMACS_TERMINAL_RUNTIME_DUMP)
+
+$(NEMACS_TERMINAL_RUNTIME_DUMP): nemacs-bake-key-force | $(NEMACS_BOOTSTRAP_BUNDLE) $(NEMACS_RUNTIME_PRELOAD) $(NEMACS_RUNTIME_PROCESS_PRELOAD) $(NEMACS_RUNTIME_FRAME_TAB_PRELOAD) $(NEMACS_RUNTIME_DUMP_REINIT) packages/emacs-lib-core/src/emacs-redisplay.el packages/emacs-lib-core/src/emacs-tui-event.el packages/emacs-lib-core/src/nemacs-main.el
+	ulimit -s "$(NELISP_STACK_LIMIT)" 2>/dev/null || true; \
+	python3 tools/dev/nemacs-runtime-dump.py --home "$(abspath $(NELISP_ROOT))" \
+		--binary "$(NELISP_BIN)" --bundle "$(NEMACS_BOOTSTRAP_BUNDLE)" --output "$@" \
+		--preload "$(NEMACS_RUNTIME_PROCESS_PRELOAD)" "$(NEMACS_RUNTIME_FRAME_TAB_PRELOAD)" "$(NEMACS_RUNTIME_PRELOAD)" \
+		--reinit "$(NEMACS_RUNTIME_DUMP_REINIT)" --cache "$(NEMACS_RUNTIME_DUMP_CACHE)-terminal" \
+		--cache-bytes "$(NEMACS_RUNTIME_DUMP_CACHE_BYTES)" --timeout "$(NEMACS_RUNTIME_BAKE_TIMEOUT)" \
+		--terminal
 
 $(NEMACS_RUNTIME_DUMP): nemacs-bake-key-force | $(NEMACS_BOOTSTRAP_BUNDLE) $(NEMACS_RUNTIME_PRELOAD) $(NEMACS_RUNTIME_PROCESS_PRELOAD) $(NEMACS_RUNTIME_FRAME_TAB_PRELOAD) $(NEMACS_RUNTIME_DUMP_REINIT)
 	ulimit -s "$(NELISP_STACK_LIMIT)" 2>/dev/null || true; \

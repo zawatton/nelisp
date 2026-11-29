@@ -779,7 +779,10 @@ preserves the boot budget without changing their source or feature code.")
     "vendor/emacs-lisp/jka-cmpr-hook.el" ; Early GNU byte code calls aref on funcall.
     "vendor/emacs-lisp/international/mule-cmds.el" ; Initializes the characters prologue.
     "vendor/emacs-lisp/international/characters.el" ; Saves mode definers for composite.
-    "vendor/emacs-lisp/composite.el") ; Restores those mode definers before after-load.
+    "vendor/emacs-lisp/composite.el" ; Restores those mode definers before after-load.
+    ;; Hot at startup (custom-declare-variable runs thousands of times);
+    ;; NeLisp runs it faster from source than as GNU byte code.
+    "vendor/emacs-lisp/custom.el")
   "GNU bundle members that need their source bootstrap boundary.
 The full CL byte-code libraries are loaded after Custom is available.")
 

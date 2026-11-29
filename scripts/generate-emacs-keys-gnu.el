@@ -36,7 +36,36 @@ char-table, which makes every multibyte character self-insert."
        (memq (nth 1 form) gen-keys--maps)
        (let ((def (nth 3 form)))
          (or (null def) (stringp def) (vectorp def)
-             (memq (car-safe def) '(quote function)))))))
+             (memq (car-safe def) '(quote function)))))
+  ;; loaddefs.el `global-set-key' with a command name (kmacro's C-x (,
+  ;; C-x ), C-x e, <f3>, <f4>, C-x C-k).
+  (gen-keys--global-set-key-p form)
+  ;; A prefix map named by a loaddefs.el variable (C-x p ->
+  ;; `project-prefix-map').
+  (gen-keys--variable-def-p form)))
+
+(defun gen-keys--global-set-key-p (form)
+  "Non-nil when FORM is `global-set-key' of a literal key to a command name."
+  (and (eq (car-safe form) 'global-set-key)
+       (or (stringp (nth 1 form)) (vectorp (nth 1 form)))
+       (memq (car-safe (nth 2 form)) '(quote function))))
+
+(defun gen-keys--variable-def-p (form)
+  "Non-nil when FORM binds a key in a global map to a variable's keymap."
+  (and (memq (car-safe form) '(define-key keymap-set))
+       (memq (nth 1 form) gen-keys--maps)
+       (symbolp (nth 3 form)) (nth 3 form)))
+
+(defun gen-keys--emit (form text)
+  "Return the source to copy for FORM, whose verbatim source is TEXT."
+  (cond
+   ((gen-keys--global-set-key-p form)
+    ;; At load time `current-global-map' is `global-map'.
+    (let ((print-escape-control-characters t))
+      (format "(define-key global-map %S %S)" (nth 1 form) (nth 2 form))))
+   ((gen-keys--variable-def-p form)
+    (format "(when (boundp '%S) %s)" (nth 3 form) text))
+   (t text)))
 
 (let* ((root (file-name-directory
               (directory-file-name
@@ -54,7 +83,10 @@ char-table, which makes every multibyte character self-insert."
             (forward-comment (point-max))
             (let* ((beg (point)) (form (read (current-buffer))))
               (when (gen-keys--copy-p form)
-                (push (concat (string-trim (buffer-substring beg (point))) "\n") chunks))))
+                (push (concat (gen-keys--emit
+                               form (string-trim (buffer-substring beg (point))))
+                              "\n")
+                      chunks))))
         (end-of-file nil))))
   (with-temp-file out
     (insert ";;; emacs-keys-gnu.el --- GNU global key bindings  -*- lexical-binding: t; -*-\n\n"

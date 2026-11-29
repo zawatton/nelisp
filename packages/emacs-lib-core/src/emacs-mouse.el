@@ -8,6 +8,20 @@
 (defvar emacs-mouse--last-posn nil)
 (defvar emacs-mouse--motion-starts (make-hash-table :test 'eq))
 (defvar emacs-mouse--marks (make-hash-table :test 'eq))
+(defvar emacs-mouse--last-pixel nil
+  "Frame-relative (X . Y) of the most recent transport pointer event.")
+
+(unless (fboundp 'x-mouse-absolute-pixel-position)
+  (defun x-mouse-absolute-pixel-position ()
+    "Return the last known pointer position as (X . Y) pixels.
+GNU's xfns.c queries the X server for root coordinates; callers such
+as `mouse-drag-line' only compare successive values, so the frame
+origin is added when the frame layer knows it."
+    (let ((pixel (or emacs-mouse--last-pixel '(0 . 0)))
+          (origin (and (fboundp 'frame-position)
+                       (ignore-errors (frame-position)))))
+      (cons (+ (car pixel) (if (consp origin) (or (car origin) 0) 0))
+            (+ (cdr pixel) (if (consp origin) (or (cdr origin) 0) 0))))))
 
 (defun emacs-mouse-mark (&optional buffer)
   "Return BUFFER's shared mouse mark for either supported buffer owner."
@@ -21,9 +35,14 @@
   "Convert raw press/release/motion to standard events using realized pixels.
 TYPE is press, release or motion.  The reusable editor owns click/drag
 classification and position construction; frontends supply transport only."
+  (when (and (integerp x) (integerp y))
+    (setq emacs-mouse--last-pixel (cons x y)))
   (let ((posn (emacs-frame-pixels-hit x y timestamp)))
     (setq emacs-mouse--last-posn posn)
     (cond
+     ((eq type 'cancel)
+      (setq emacs-mouse--down nil emacs-mouse--dragging nil)
+      nil)
      ((null posn) nil)
      ((and (eq type 'press) (memq button '(4 5)))
       (list (if (= button 4) 'wheel-up 'wheel-down) posn))

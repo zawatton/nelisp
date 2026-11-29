@@ -83,6 +83,34 @@ HANDLE.  After this call, the unprefixed trigger functions
   "Return the currently-bound redisplay handle, or nil."
   emacs-redisplay--current-handle)
 
+(defun emacs-redisplay-mark-current-buffer-windows-dirty ()
+  "Invalidate cached matrices for windows showing the current buffer.
+Return nil, like GNU's `set-buffer-redisplay'.  Do not select windows or
+run redisplay; the next ordinary paint rebuilds each affected matrix."
+  (let* ((handle (or (emacs-redisplay-current-handle)
+                     ;; The XCB frontend owns a distinct live handle from
+                     ;; the standalone TUI current-handle slot.
+                     (and (boundp 'nelisp-gui-frontend--redisplay)
+                          nelisp-gui-frontend--redisplay)))
+         (buffer (cond
+                  ((and (fboundp 'nelisp-ec-current-buffer)
+                        (nelisp-ec-current-buffer)))
+                  ((fboundp 'current-buffer) (current-buffer)))))
+    (when (and handle buffer
+               (fboundp 'emacs-redisplay-handlep)
+               (emacs-redisplay-handlep handle)
+               (fboundp 'emacs-redisplay-handle-alive-p)
+               (emacs-redisplay-handle-alive-p handle)
+               (fboundp 'emacs-window-window-list)
+               (fboundp 'emacs-window-buffer)
+               (fboundp 'emacs-window-p)
+               (fboundp 'emacs-redisplay-mark-window-dirty))
+      (dolist (window (emacs-window-window-list))
+        (when (and (emacs-window-p window)
+                   (eq buffer (emacs-window-buffer window)))
+          (emacs-redisplay-mark-window-dirty handle window))))
+    nil))
+
 ;;;; --- trigger handlers ----------------------------------------------
 
 ;; Polymorphic dispatch: `emacs-redisplay.el' (= main HEAD) defines

@@ -107,10 +107,54 @@ primitive to distinguish standalone execution from host Emacs."
              (setq patterns (cdr patterns)))
            accepted))))
 
+(defvar emacs-minibuffer-builtins--atom-index nil
+  "Cache (SYMBOL-COUNT . TABLE): global obarray symbols by first character.
+TABLE maps a downcased first character to its symbols in obarray order.
+It is rebuilt whenever the number of interned symbols changes.")
+
+(defun emacs-minibuffer-builtins--atom-bucket (string collection)
+  "Return (t . SYMBOLS): global obarray symbols that may complete STRING.
+Return nil (use a full scan) for other obarrays, an empty STRING, or a
+runtime without the native symbol table."
+  (when (and (> (length string) 0)
+             (eq collection obarray)
+             (fboundp 'nelisp--intern-table-symbols))
+    (let* ((symbols (nelisp--intern-table-symbols))
+           (count (length symbols)))
+      (unless (eql count (car emacs-minibuffer-builtins--atom-index))
+        (let ((table (make-hash-table :test 'eql)))
+          (dolist (symbol symbols)
+            (let ((name (symbol-name symbol)))
+              (when (> (length name) 0)
+                (let ((key (downcase (aref name 0))))
+                  (puthash key (cons symbol (gethash key table)) table)))))
+          (maphash (lambda (key value) (puthash key (nreverse value) table))
+                   table)
+          (setq emacs-minibuffer-builtins--atom-index (cons count table))))
+      (cons t (gethash (downcase (aref string 0))
+                       (cdr emacs-minibuffer-builtins--atom-index))))))
+
 (defun emacs-minibuffer-builtins--completion-candidates (string collection predicate)
   "Collect matching names, passing original entries to PREDICATE."
   (let (matches)
     (cond
+     ;; Fast path (regexp-opt and friends): a plain list with no case
+     ;; folding and no `completion-regexp-list' needs only a prefix test.
+     ((and (listp collection)
+           (not (and (boundp 'completion-ignore-case) completion-ignore-case))
+           (not (and (boundp 'completion-regexp-list) completion-regexp-list)))
+      (let ((n (length string)))
+        (while (consp collection)
+          (let* ((item (car collection))
+                 (key (if (consp item) (car item) item))
+                 (name (cond ((stringp key) key)
+                             ((symbolp key) (symbol-name key)))))
+            (when (and name
+                       (>= (length name) n)
+                       (eq t (compare-strings string 0 nil name 0 n))
+                       (or (null predicate) (funcall predicate item)))
+              (setq matches (cons name matches))))
+          (setq collection (cdr collection)))))
      ((hash-table-p collection)
       (maphash
        (lambda (key value)
@@ -121,6 +165,17 @@ primitive to distinguish standalone execution from host Emacs."
                       (or (null predicate) (funcall predicate key value)))
              (setq matches (cons name matches)))))
        collection))
+     ((and (obarrayp collection)
+           (emacs-minibuffer-builtins--atom-bucket string collection))
+      ;; Only symbols whose name starts with STRING's first character can
+      ;; match; visiting just that bucket keeps M-x completion over the
+      ;; whole obarray interactive.
+      (dolist (symbol (cdr (emacs-minibuffer-builtins--atom-bucket
+                            string collection)))
+        (let ((name (symbol-name symbol)))
+          (when (and (emacs-minibuffer-builtins--completion-match-p string name)
+                     (or (null predicate) (funcall predicate symbol)))
+            (setq matches (cons name matches))))))
      ((obarrayp collection)
       (mapatoms
        (lambda (symbol)

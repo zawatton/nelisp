@@ -153,6 +153,8 @@ Slots:
   (backend-obj  nil)
   (dead-p       nil)
   (menu-bar-lines 0)
+  (tool-bar-lines 0)
+  (tool-bar-pixel-height 0)
   (terminal-size-pending nil)
   (terminal-size-ready nil))
 
@@ -241,9 +243,34 @@ Test-only convenience; not part of the public Emacs API surface."
     (signal 'emacs-frame-dead (list frame)))
   frame)
 
+(defvar emacs-frame--native-twins nil
+  "Alist of (SHARED . NATIVE) frames registered by a GUI frontend.
+A GUI session keeps GNU's native frame object as the public frame while the
+shared record SHARED owns its windows and state.")
+
+(defun emacs-frame-register-native-twin (shared native)
+  "Record that public NATIVE frame and shared record SHARED are one frame."
+  (setq emacs-frame--native-twins
+        (cons (cons shared native)
+              (cl-remove-if (lambda (entry) (or (eq (car entry) shared)
+                                              (eq (cdr entry) native)))
+                          emacs-frame--native-twins)))
+  shared)
+
+(defun emacs-frame-native-twin (shared)
+  "Return the public native frame registered for SHARED, or nil."
+  (cdr (assq shared emacs-frame--native-twins)))
+
+(defun emacs-frame-shared-twin (native)
+  "Return the shared record registered for public NATIVE frame, or nil."
+  (car (rassq native emacs-frame--native-twins)))
+
 (defun emacs-frame--get (frame)
   "Return FRAME or the selected frame if nil; signal if non-frame."
   (let ((f (or frame (emacs-frame-selected-frame))))
+    ;; A registered native frame stands for its shared record.
+    (let ((shared (and (consp f) (emacs-frame-shared-twin f))))
+      (when shared (setq f shared)))
     (emacs-frame--check-live f)
     f))
 
@@ -311,7 +338,14 @@ Auto-creates the implicit first frame if none exist yet."
 (defun emacs-frame-frame-list ()
   "Return a list of all live frames in creation order."
   (emacs-frame--ensure-initial)
-  (cl-remove-if #'emacs-frame-dead-p emacs-frame--registry))
+  ;; A plain loop: `cl-remove-if' costs ~90 us per call here, and face
+  ;; code calls this for every attribute set.  Always a fresh list, as
+  ;; GNU's Fframe_list returns.
+  (let (live)
+    (dolist (frame emacs-frame--registry)
+      (unless (emacs-frame-dead-p frame)
+        (push frame live)))
+    (nreverse live)))
 
 (defun emacs-frame-window-frame (&optional window)
   "Return the frame containing WINDOW.
@@ -350,6 +384,8 @@ Resolution order:
       (pcase k
         ('width        (when (integerp v) (setf (emacs-frame-width  frame) v)))
         ('height       (when (integerp v) (setf (emacs-frame-height frame) v)))
+        ('menu-bar-lines (when (integerp v) (setf (emacs-frame-menu-bar-lines frame) (max 0 v))))
+        ('tool-bar-lines (when (integerp v) (setf (emacs-frame-tool-bar-lines frame) (max 0 v))))
         ('left         (when (integerp v) (setf (emacs-frame-left   frame) v)))
         ('top          (when (integerp v) (setf (emacs-frame-top    frame) v)))
         ('name         (when (stringp v)  (setf (emacs-frame-name   frame) v)))
@@ -365,8 +401,9 @@ Resolution order:
           (* (emacs-frame-width frame) emacs-frame--char-width)))
   (when (assq 'height params)
     (setf (emacs-frame-pixel-height frame)
-          (* (+ (emacs-frame-height frame) (emacs-frame-menu-bar-lines frame))
-             emacs-frame--char-height)))
+          (+ (* (+ (emacs-frame-height frame) (emacs-frame-menu-bar-lines frame))
+                emacs-frame--char-height)
+             (emacs-frame-tool-bar-pixel-height frame))))
   frame)
 
 (defun emacs-frame-make-frame (&optional params)
@@ -506,7 +543,8 @@ core derived values: `width', `height', `pixel-width',
                       (cons 'left (emacs-frame-left f))
                       (cons 'top (emacs-frame-top f))
                       (cons 'name (emacs-frame-name f))
-                      (cons 'visibility (emacs-frame-visible f))))
+                      (cons 'visibility (emacs-frame-visible f))
+                      (cons 'tab-bar-lines 0)))
       (unless (assq (car kv) user) (push kv user)))
     user))
 

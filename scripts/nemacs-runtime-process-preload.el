@@ -66,7 +66,7 @@
 (setq emacs-process--bidi-read-chunk 4096)
 
 (fset 'emacs-process--fallback-process-p
-      '(lambda (object)
+      #'(lambda (object)
          (if (vectorp object)
              (if (<= 10 (length object))
                  (eq (aref object 0) emacs-process--fallback-tag)
@@ -74,13 +74,13 @@
            nil)))
 
 (fset 'emacs-process--native-process-p
-      '(lambda (object)
+      #'(lambda (object)
          (if (fboundp 'nelisp-process-object-p)
              (nelisp-process-object-p object)
            nil)))
 
 (fset 'emacs-process--process-object-p
-      '(lambda (object)
+      #'(lambda (object)
          (if (emacs-process--bidi-process-p object)
              t
            (if (emacs-process--fallback-process-p object)
@@ -88,13 +88,13 @@
              (emacs-process--native-process-p object)))))
 
 (fset 'emacs-process--native-start-available-p
-      '(lambda ()
+      #'(lambda ()
          (if (fboundp 'nelisp-process-start-process)
              t
            (fboundp 'nelisp-process-start))))
 
 (fset 'emacs-process--fallback-plist-get
-      '(lambda (plist prop)
+      #'(lambda (plist prop)
          (let ((value nil)
                (found nil))
            (while (if plist (not found) nil)
@@ -106,7 +106,7 @@
            value)))
 
 (fset 'emacs-process--native-metadata-cell
-      '(lambda (process)
+      #'(lambda (process)
          (let ((items emacs-process--native-process-metadata)
                (cell nil))
            (while (if items (not cell) nil)
@@ -116,14 +116,14 @@
            cell)))
 
 (fset 'emacs-process--native-metadata
-      '(lambda (process key)
+      #'(lambda (process key)
          (let ((cell (emacs-process--native-metadata-cell process)))
            (if cell
                (emacs-process--fallback-plist-get (cdr cell) key)
              nil))))
 
 (fset 'emacs-process--native-put-metadata
-      '(lambda (process plist)
+      #'(lambda (process plist)
          (let ((cell (emacs-process--native-metadata-cell process)))
            (if cell
                (setcdr cell plist)
@@ -133,7 +133,7 @@
            process)))
 
 (fset 'emacs-process--native-plist-put
-      '(lambda (plist key value)
+      #'(lambda (plist key value)
          (let ((head plist)
                (items plist)
                (done nil))
@@ -148,7 +148,7 @@
              (cons key (cons value head))))))
 
 (fset 'emacs-process--native-set-metadata
-      '(lambda (process key value)
+      #'(lambda (process key value)
          (let ((cell (emacs-process--native-metadata-cell process)))
            (if cell
                (setcdr cell
@@ -159,19 +159,19 @@
            value)))
 
 (fset 'emacs-process--fallback-buffer
-      '(lambda (buffer)
+      #'(lambda (buffer)
          (if (if (stringp buffer) (fboundp 'get-buffer-create) nil)
              (get-buffer-create buffer)
            buffer)))
 
 (fset 'emacs-process--native-status-code
-      '(lambda (process)
+      #'(lambda (process)
          (if (fboundp 'nelisp-process-status)
              (nelisp-process-status process)
            3)))
 
 (fset 'emacs-process--native-status-symbol
-      '(lambda (process)
+      #'(lambda (process)
          (let ((code (emacs-process--native-status-code process)))
            (if (= code 0)
                'run
@@ -182,13 +182,13 @@
                  'closed))))))
 
 (fset 'emacs-process--native-exit-status
-      '(lambda (process)
+      #'(lambda (process)
          (if (fboundp 'nelisp-process-exit-status)
              (nelisp-process-exit-status process)
            0)))
 
 (fset 'emacs-process--native-start
-      '(lambda (name buffer command filter sentinel)
+      #'(lambda (name buffer command filter sentinel)
          (let ((process nil))
            (if (fboundp 'nelisp-process-start-process)
                (setq process (apply 'nelisp-process-start-process command))
@@ -209,7 +209,7 @@
            process)))
 
 (fset 'emacs-process--native-drain-output
-      '(lambda (process)
+      #'(lambda (process)
          (let ((observed nil)
                (chunk t)
                (buffer (emacs-process--native-metadata process :buffer))
@@ -231,7 +231,7 @@
            observed)))
 
 (fset 'emacs-process--native-maybe-fire-sentinel
-      '(lambda (process)
+      #'(lambda (process)
          (let ((status (emacs-process--native-status-symbol process)))
            (if (if (eq status 'run)
                    t
@@ -253,7 +253,7 @@
                t)))))
 
 (fset 'emacs-process--native-live-processes
-      '(lambda ()
+      #'(lambda ()
          (let ((items emacs-process--native-process-metadata)
                (result nil))
            (while items
@@ -264,7 +264,7 @@
            result)))
 
 (fset 'emacs-process--native-accept
-      '(lambda (processes)
+      #'(lambda (processes)
          (let ((observed nil)
                (items processes))
            (while items
@@ -281,7 +281,7 @@
            observed)))
 
 (fset 'emacs-process--native-delete
-      '(lambda (process)
+      #'(lambda (process)
          (if (fboundp 'nelisp-process-delete)
              (nelisp-process-delete process)
            nil)
@@ -297,7 +297,7 @@
 ;; anvil-wl-imap.el passes.  Accept symbols, `(closure ...)' and
 ;; `(lambda ...)' forms.
 (fset 'emacs-process--callable-p
-      '(lambda (object)
+      #'(lambda (object)
          (cond
           ((null object) nil)
           ((functionp object) t)
@@ -309,7 +309,7 @@
           (t nil))))
 
 (fset 'emacs-process--bidi-available-p
-      '(lambda ()
+      #'(lambda ()
          (if (fboundp 'syscall-direct)
              (if (fboundp 'alloc-bytes)
                  (if (fboundp 'ptr-read-u32)
@@ -323,7 +323,7 @@
            nil)))
 
 (fset 'emacs-process--bidi-process-p
-      '(lambda (object)
+      #'(lambda (object)
          (if (vectorp object)
              (if (<= 13 (length object))
                  (eq (aref object 0) emacs-process--bidi-tag)
@@ -332,7 +332,7 @@
 
 ;; Build a NUL-terminated C string buffer for S; return its pointer.
 (fset 'emacs-process--bidi-cstr
-      '(lambda (s)
+      #'(lambda (s)
          (let ((n (length s))
                (buf nil)
                (i 0))
@@ -345,7 +345,7 @@
 
 ;; Build a NULL-terminated array of C-string pointers for STRS; return ptr.
 (fset 'emacs-process--bidi-cstr-array
-      '(lambda (strs)
+      #'(lambda (strs)
          (let ((n (length strs))
                (arr nil)
                (i 0)
@@ -360,7 +360,7 @@
 
 ;; pipe(2) -> cons (READ-FD . WRITE-FD), or nil on failure.
 (fset 'emacs-process--bidi-pipe
-      '(lambda ()
+      #'(lambda ()
          (let ((buf (alloc-bytes 8 4))
                (rc 0))
            (setq rc (syscall-direct emacs-process--bidi-NR-pipe buf 0 0 0 0 0))
@@ -369,7 +369,7 @@
              (cons (heap-read-u32 buf 0) (heap-read-u32 buf 4))))))
 
 (fset 'emacs-process--bidi-close
-      '(lambda (fd)
+      #'(lambda (fd)
          (if (>= fd 0)
              (syscall-direct emacs-process--bidi-NR-close fd 0 0 0 0 0)
            0)))
@@ -378,7 +378,7 @@
 ;; PROGRAM is used verbatim as the execve path (callers pass an absolute
 ;; path or a PATH-resolved one; the smoke + IMAP engine pass absolutes).
 (fset 'emacs-process--bidi-spawn
-      '(lambda (command)
+      #'(lambda (command)
          (let ((program (car command))
                (in-pipe (emacs-process--bidi-pipe))
                (out-pipe nil)
@@ -436,7 +436,7 @@
 ;; nil when the pipe returned EOF / unrecoverable error.  EAGAIN (no data
 ;; pending) is reported as "" so callers keep polling.
 (fset 'emacs-process--bidi-read
-      '(lambda (fd nbytes)
+      #'(lambda (fd nbytes)
          (let ((buf (alloc-bytes nbytes 1))
                (n 0)
                (s "")
@@ -454,7 +454,7 @@
 
 ;; nanosleep for MS milliseconds (best-effort yield so the child can run).
 (fset 'emacs-process--bidi-sleep-ms
-      '(lambda (ms)
+      #'(lambda (ms)
          (if (> ms 0)
              (let ((ts (alloc-bytes 16 8)))
                (ptr-write-u64 ts 0 (/ ms 1000))
@@ -465,7 +465,7 @@
 ;; reap: wait4(pid, &status, WNOHANG).  Returns t when the child exited
 ;; (status mirrored into the vector), nil while still running.
 (fset 'emacs-process--bidi-reap
-      '(lambda (process)
+      #'(lambda (process)
          (if (eq (aref process 4) 'run)
              (let ((statusp (alloc-bytes 8 8))
                    (rc 0)
@@ -506,7 +506,7 @@
 ;; reply line is lost (e.g. the IMAP tagged completion that arrives just as
 ;; the tunnel dies).
 (fset 'emacs-process--bidi-drain
-      '(lambda (process)
+      #'(lambda (process)
          (let ((observed nil)
                (out-fd (aref process 11))
                (buffer (aref process 2))
@@ -589,7 +589,7 @@
            observed)))
 
 (fset 'emacs-process--bidi-make-process
-      '(lambda (&rest plist)
+      #'(lambda (&rest plist)
          (let ((name (or (emacs-process--fallback-plist-get plist :name)
                          "process"))
                (buffer (emacs-process--fallback-buffer
@@ -616,7 +616,7 @@
                process)))))
 
 (fset 'emacs-process--bidi-live-processes
-      '(lambda ()
+      #'(lambda ()
          (let ((items emacs-process--bidi-processes)
                (result nil))
            (while items
@@ -627,7 +627,7 @@
            result)))
 
 (fset 'emacs-process--bidi-accept
-      '(lambda (processes)
+      #'(lambda (processes)
          (let ((observed nil)
                (items processes))
            (while items
@@ -640,7 +640,7 @@
            observed)))
 
 (fset 'emacs-process--fallback-sentinel-event
-      '(lambda (status)
+      #'(lambda (status)
          (if (if (integerp status) (= status 0) nil)
              "finished\n"
            (concat "exited abnormally with code "
@@ -648,7 +648,7 @@
                    "\n"))))
 
 (fset 'emacs-process--fallback-make-process
-      '(lambda (&rest plist)
+      #'(lambda (&rest plist)
          (let ((name (or (emacs-process--fallback-plist-get plist :name)
                          "process"))
                (buffer (emacs-process--fallback-buffer
@@ -688,7 +688,7 @@
 ;; Only local absolute directories are handled; exit 127 mirrors the
 ;; shell's own cannot-execute convention for a missing directory.
 (fset 'emacs-process--call-process-cwd
-      '(lambda ()
+      #'(lambda ()
          (if (boundp 'default-directory)
              (if (stringp default-directory)
                  (if (> (length default-directory) 0)
@@ -700,7 +700,7 @@
            nil)))
 
 (fset 'emacs-process--call-process-stderr-destination
-      '(lambda (destination)
+      #'(lambda (destination)
          (if (consp destination)
              (if (eq (car destination) :file)
                  nil
@@ -713,7 +713,7 @@
 (if (fboundp 'emacs-process-call-process)
     nil
   (fset 'emacs-process-call-process
-        '(lambda (program &optional infile destination display &rest args)
+        #'(lambda (program &optional infile destination display &rest args)
            (let ((cwd (emacs-process--call-process-cwd)))
              (if cwd
                  (progn
@@ -745,13 +745,13 @@
                  1))))))
 
 (fset 'call-process
-      '(lambda (&rest args)
+      #'(lambda (&rest args)
          (apply 'emacs-process-call-process args)))
 
 (if (fboundp 'emacs-process-call-process-region)
     nil
   (fset 'emacs-process-call-process-region
-        '(lambda (start end program &optional delete destination display &rest args)
+        #'(lambda (start end program &optional delete destination display &rest args)
            (if (fboundp 'nelisp-process-call-process-region)
                (apply 'nelisp-process-call-process-region
                       start end program delete destination display args)
@@ -777,7 +777,7 @@
                  1))))))
 
 (fset 'call-process-region
-      '(lambda (&rest args)
+      #'(lambda (&rest args)
          (apply 'emacs-process-call-process-region args)))
 
 ;; Doc 37 (task #16, M4): `process-file' with file-name-handler dispatch
@@ -787,7 +787,7 @@
 ;; (no `src/*.el' loaded, as in the standalone-reader bidi smoke) still
 ;; gets Tramp-ready dispatch once `find-file-name-handler' is available.
 (fset 'emacs-process--process-file-handler-filename
-      '(lambda (program infile destination)
+      #'(lambda (program infile destination)
          (if (if (stringp program)
                  (if (fboundp 'find-file-name-handler)
                      (find-file-name-handler program 'process-file)
@@ -812,7 +812,7 @@
                nil)))))
 
 (fset 'emacs-process-process-file
-      '(lambda (program &optional infile destination display &rest args)
+      #'(lambda (program &optional infile destination display &rest args)
          (let* ((handler-file (emacs-process--process-file-handler-filename
                                program infile destination))
                 (handler (if (if handler-file (fboundp 'find-file-name-handler) nil)
@@ -823,11 +823,11 @@
              (apply 'call-process program infile destination display args)))))
 
 (fset 'process-file
-      '(lambda (&rest args)
+      #'(lambda (&rest args)
          (apply 'emacs-process-process-file args)))
 
 (fset 'emacs-process-start-process
-      '(lambda (name buffer program &rest program-args)
+      #'(lambda (name buffer program &rest program-args)
          (if (emacs-process--native-start-available-p)
              (or (emacs-process--native-start
                   name buffer (cons program program-args) nil nil)
@@ -841,7 +841,7 @@
             :command (cons program program-args)))))
 
 (fset 'start-process
-      '(lambda (&rest args)
+      #'(lambda (&rest args)
          (apply 'emacs-process-start-process args)))
 
 ;; Doc 37 (task #16, M2): `start-file-process' with file-name-handler
@@ -849,7 +849,7 @@
 ;; `process-file', the handler check is on the *directory*, not on
 ;; PROGRAM/INFILE/DESTINATION).
 (fset 'emacs-process-start-file-process
-      '(lambda (name buffer program &rest program-args)
+      #'(lambda (name buffer program &rest program-args)
          (let ((handler (if (if (boundp 'default-directory)
                                 (if (stringp default-directory)
                                     (fboundp 'find-file-name-handler)
@@ -864,11 +864,11 @@
              (apply 'start-process name buffer program program-args)))))
 
 (fset 'start-file-process
-      '(lambda (&rest args)
+      #'(lambda (&rest args)
          (apply 'emacs-process-start-file-process args)))
 
 (fset 'emacs-process-make-process
-      '(lambda (&rest plist)
+      #'(lambda (&rest plist)
          ;; Prefer the pure-elisp bidirectional layer: it is the only path
          ;; that supports `process-send-string' to a live child (the
          ;; interactive IMAP pattern).  Fall back to the output-only native
@@ -888,19 +888,19 @@
              (apply 'emacs-process--fallback-make-process plist))))
 
 (fset 'make-process
-      '(lambda (&rest plist)
+      #'(lambda (&rest plist)
          (apply 'emacs-process-make-process plist)))
 
 (fset 'emacs-process-processp
-      '(lambda (object)
+      #'(lambda (object)
          (emacs-process--process-object-p object)))
 
 (fset 'processp
-      '(lambda (object)
+      #'(lambda (object)
          (emacs-process-processp object)))
 
 (fset 'emacs-process-process-list
-      '(lambda ()
+      #'(lambda ()
          (let ((items emacs-process--fallback-processes)
                (result (append (emacs-process--bidi-live-processes)
                                (emacs-process--native-live-processes))))
@@ -912,11 +912,11 @@
            result)))
 
 (fset 'process-list
-      '(lambda ()
+      #'(lambda ()
          (emacs-process-process-list)))
 
 (fset 'emacs-process-process-status
-      '(lambda (process)
+      #'(lambda (process)
          (if (emacs-process--bidi-process-p process)
              (if (aref process 8)
                  'closed              ; deleted
@@ -932,11 +932,11 @@
                nil)))))
 
 (fset 'process-status
-      '(lambda (process)
+      #'(lambda (process)
          (emacs-process-process-status process)))
 
 (fset 'emacs-process-process-exit-status
-      '(lambda (process)
+      #'(lambda (process)
          (if (emacs-process--bidi-process-p process)
              (progn
                (emacs-process--bidi-reap process)
@@ -948,11 +948,11 @@
                0)))))
 
 (fset 'process-exit-status
-      '(lambda (process)
+      #'(lambda (process)
          (emacs-process-process-exit-status process)))
 
 (fset 'emacs-process-process-buffer
-      '(lambda (process)
+      #'(lambda (process)
          (if (emacs-process--bidi-process-p process)
              (aref process 2)
            (if (emacs-process--fallback-process-p process)
@@ -962,11 +962,11 @@
                nil)))))
 
 (fset 'process-buffer
-      '(lambda (process)
+      #'(lambda (process)
          (emacs-process-process-buffer process)))
 
 (fset 'emacs-process-process-name
-      '(lambda (process)
+      #'(lambda (process)
          (if (emacs-process--bidi-process-p process)
              (aref process 1)
            (if (emacs-process--fallback-process-p process)
@@ -976,11 +976,11 @@
                "")))))
 
 (fset 'process-name
-      '(lambda (process)
+      #'(lambda (process)
          (emacs-process-process-name process)))
 
 (fset 'emacs-process-process-command
-      '(lambda (process)
+      #'(lambda (process)
          (if (emacs-process--bidi-process-p process)
              (aref process 3)
            (if (emacs-process--fallback-process-p process)
@@ -990,11 +990,11 @@
                nil)))))
 
 (fset 'process-command
-      '(lambda (process)
+      #'(lambda (process)
          (emacs-process-process-command process)))
 
 (fset 'emacs-process-process-id
-      '(lambda (process)
+      #'(lambda (process)
          (if (emacs-process--bidi-process-p process)
              (aref process 9)
            (if (emacs-process--fallback-process-p process)
@@ -1006,7 +1006,7 @@
                nil)))))
 
 (fset 'process-id
-      '(lambda (process)
+      #'(lambda (process)
          (emacs-process-process-id process)))
 
 ;; Doc 37 (task #16): a real marker instead of the fixed-nil stub.
@@ -1020,7 +1020,7 @@
 ;; not available in this image (e.g. the bare bidi-smoke harness, which
 ;; loads only this preload script with no buffer-marker polyfill).
 (fset 'emacs-process-process-mark
-      '(lambda (process)
+      #'(lambda (process)
          (if (emacs-process--bidi-process-p process)
              (if (fboundp 'make-marker)
                  (let ((marker (aref process 13)))
@@ -1038,11 +1038,11 @@
            nil)))
 
 (fset 'process-mark
-      '(lambda (process)
+      #'(lambda (process)
          (emacs-process-process-mark process)))
 
 (fset 'emacs-process-set-process-filter
-      '(lambda (process filter)
+      #'(lambda (process filter)
          (if (emacs-process--bidi-process-p process)
              (progn
                (aset process 6 filter)
@@ -1056,11 +1056,11 @@
                nil)))))
 
 (fset 'set-process-filter
-      '(lambda (process filter)
+      #'(lambda (process filter)
          (emacs-process-set-process-filter process filter)))
 
 (fset 'emacs-process-set-process-sentinel
-      '(lambda (process sentinel)
+      #'(lambda (process sentinel)
          (if (emacs-process--bidi-process-p process)
              (progn
                (aset process 7 sentinel)
@@ -1075,11 +1075,11 @@
                nil)))))
 
 (fset 'set-process-sentinel
-      '(lambda (process sentinel)
+      #'(lambda (process sentinel)
          (emacs-process-set-process-sentinel process sentinel)))
 
 (fset 'emacs-process-accept-process-output
-      '(lambda (&optional process seconds millisec just-this-one)
+      #'(lambda (&optional process seconds millisec just-this-one)
          ;; Bidirectional layer: drain pending stdout into the filter,
          ;; sleeping in short slices up to SECONDS+MILLISEC so a live child
          ;; has time to answer between pumps (the IMAP --pump contract).
@@ -1120,12 +1120,12 @@
              nil))))
 
 (fset 'accept-process-output
-      '(lambda (&optional process seconds millisec just-this-one)
+      #'(lambda (&optional process seconds millisec just-this-one)
          (emacs-process-accept-process-output
           process seconds millisec just-this-one)))
 
 (fset 'emacs-process--bidi-signal-number
-      '(lambda (signum)
+      #'(lambda (signum)
          (cond
           ((integerp signum) signum)
           ((eq signum 'TERM) emacs-process--bidi-SIGTERM)
@@ -1133,7 +1133,7 @@
           (t emacs-process--bidi-SIGTERM))))
 
 (fset 'emacs-process-signal-process
-      '(lambda (process-or-pid signum)
+      #'(lambda (process-or-pid signum)
          (if (emacs-process--bidi-process-p process-or-pid)
              (progn
                (syscall-direct emacs-process--bidi-NR-kill
@@ -1151,19 +1151,19 @@
                nil)))))
 
 (fset 'signal-process
-      '(lambda (process-or-pid signum)
+      #'(lambda (process-or-pid signum)
          (emacs-process-signal-process process-or-pid signum)))
 
 (fset 'emacs-process-kill-process
-      '(lambda (process)
+      #'(lambda (process)
          (signal-process process 'KILL)))
 
 (fset 'kill-process
-      '(lambda (process)
+      #'(lambda (process)
          (emacs-process-kill-process process)))
 
 (fset 'emacs-process-process-send-string
-      '(lambda (process string)
+      #'(lambda (process string)
          (if (emacs-process--bidi-process-p process)
              ;; Write STRING to the child's stdin fd via raw write(2).
              ;; Loop so a short write (partial pipe buffer) still delivers
@@ -1187,11 +1187,11 @@
            nil)))
 
 (fset 'process-send-string
-      '(lambda (process string)
+      #'(lambda (process string)
          (emacs-process-process-send-string process string)))
 
 (fset 'emacs-process-process-send-eof
-      '(lambda (&optional process)
+      #'(lambda (&optional process)
          (if (emacs-process--bidi-process-p process)
              ;; Close the stdin write fd so the child sees EOF on stdin.
              (let ((fd (aref process 10)))
@@ -1204,11 +1204,11 @@
            nil)))
 
 (fset 'process-send-eof
-      '(lambda (&optional process)
+      #'(lambda (&optional process)
          (emacs-process-process-send-eof process)))
 
 (fset 'emacs-process-delete-process
-      '(lambda (process)
+      #'(lambda (process)
          (if (emacs-process--bidi-process-p process)
              (progn
                ;; SIGTERM the child if still running, close fds, reap, mark.
@@ -1237,11 +1237,11 @@
                nil)))))
 
 (fset 'delete-process
-      '(lambda (process)
+      #'(lambda (process)
          (emacs-process-delete-process process)))
 
 (fset 'emacs-process-shell-command
-      '(lambda (command &optional output-buffer error-buffer)
+      #'(lambda (command &optional output-buffer error-buffer)
          (call-process emacs-process-shell-file-name
                        nil
                        (if output-buffer output-buffer t)
@@ -1250,11 +1250,11 @@
                        command)))
 
 (fset 'shell-command
-      '(lambda (command &optional output-buffer error-buffer)
+      #'(lambda (command &optional output-buffer error-buffer)
          (emacs-process-shell-command command output-buffer error-buffer)))
 
 (fset 'emacs-process-shell-command-on-region
-      '(lambda (start end command &optional output-buffer replace-flag
+      #'(lambda (start end command &optional output-buffer replace-flag
                       error-buffer display-error-buffer region-noncontiguous-p)
          (let ((destination
                 (if replace-flag
@@ -1281,14 +1281,14 @@
            status)))
 
 (fset 'shell-command-on-region
-      '(lambda (start end command &optional output-buffer replace-flag
+      #'(lambda (start end command &optional output-buffer replace-flag
                       error-buffer display-error-buffer region-noncontiguous-p)
          (emacs-process-shell-command-on-region
           start end command output-buffer replace-flag error-buffer
           display-error-buffer region-noncontiguous-p)))
 
 (fset 'emacs-process-async-shell-command
-      '(lambda (command &optional output-buffer error-buffer)
+      #'(lambda (command &optional output-buffer error-buffer)
          (make-process
           :name (concat "async-shell-command<" command ">")
           :buffer (or output-buffer "*Async Shell Command*")
@@ -1297,12 +1297,12 @@
                          command))))
 
 (fset 'async-shell-command
-      '(lambda (command &optional output-buffer error-buffer)
+      #'(lambda (command &optional output-buffer error-buffer)
          (emacs-process-async-shell-command
           command output-buffer error-buffer)))
 
 (fset 'emacs-process-shell-command-to-string
-      '(lambda (command)
+      #'(lambda (command)
          (if (fboundp 'with-temp-buffer)
              (with-temp-buffer
                (call-process emacs-process-shell-file-name
@@ -1313,7 +1313,7 @@
            "")))
 
 (fset 'shell-command-to-string
-      '(lambda (command)
+      #'(lambda (command)
          (emacs-process-shell-command-to-string command)))
 
 (provide 'emacs-process)

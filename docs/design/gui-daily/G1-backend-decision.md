@@ -5,6 +5,10 @@ Target Linux/GNOME through XWayland, with Xvfb CI. Add no Rust, C shim, native f
 This chooses an implementation direction; S3.2–S5.3 remain pending. Live X11 operation could not be tested in this sandbox.
 The smaller native ABI gaps are now demonstrated bridgeable without new native code; full XCB cookie interoperability remains a gate.
 
+The [GNU Emacs 31.1 GUI parity design](../nemacs/41-gnu-emacs-gui-parity.org)
+defines the current XCB and Win64 implementation sequence and acceptance
+criteria. The observations below record the original backend selection.
+
 ## Scope and authority
 
 Investigation date: 2026-10-05. Only this lane was written; LIB/RT were read-only. No network, native builds, or git writes.

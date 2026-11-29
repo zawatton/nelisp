@@ -475,7 +475,8 @@ NEWNAME must be a nonempty string."
 ;;;###autoload
 (defun kill-buffer (&optional buffer-or-name)
   "Kill BUFFER-OR-NAME, defaulting to the current buffer."
-  (interactive)
+  ;; buffer.c: Fkill_buffer's spec reads an existing buffer.
+  (interactive "bKill buffer: ")
   (let ((target (if (null buffer-or-name)
                     (current-buffer)
                   (emacs-fileio--buffer-object buffer-or-name))))

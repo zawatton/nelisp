@@ -8,6 +8,10 @@
 (declare-function ptr-write-u32 "ext:nelisp-runtime")
 (declare-function ptr-write-u64 "ext:nelisp-runtime")
 (defconst nelisp-gui-xcb-cookie-type '(:struct :uint32))
+(defconst nelisp-gui-xcb-config-window-height-mask 8
+  "XCB_CONFIG_WINDOW_HEIGHT bit from xproto.h.")
+(defconst nelisp-gui-xcb-config-window-width-mask 4
+  "XCB_CONFIG_WINDOW_WIDTH bit from xproto.h.")
 ;; State: connection, window, visual, screen, xkb context/keymap/state, alive,
 ;; negotiated XKB event base, input fd, owned pollfd storage, selected device,
 ;; serialized effective keyboard group, prefetched owned native event.
@@ -68,12 +72,14 @@ Reuse owned argument storage; a key snapshot preserves the ordered XKB group."
                eligible))
     (let ((library
            (cond ((string-prefix-p "ffi_" name) "libffi.so.8")
+                 ((string-prefix-p "gtk_" name) "libgtk-3.so.0")
                  ((string-prefix-p "xcb_xkb_" name) "libxcb-xkb.so.1")
                  ((string-prefix-p "xcb_" name) "libxcb.so.1")
                  ((string-prefix-p "xkb_x11_" name) "libxkbcommon-x11.so.0")
                  ((string-prefix-p "xkb_" name) "libxkbcommon.so.0")
                  ((string-prefix-p "cairo_" name) "libcairo.so.2")
                  ((string-prefix-p "pango_" name) "libpangocairo-1.0.so.0")
+                 ((string-prefix-p "g_settings_" name) "libgio-2.0.so.0")
                  ((string-prefix-p "g_" name) "libgobject-2.0.so.0")
                  (t "libc.so.6"))))
       (aref (nl-ffi-libffi-prepare library name (aref signature 0)
@@ -182,6 +188,34 @@ and unsupported scalar signatures continue through the original provider."
          (err (nelisp-gui-xcb-request-check state seq)))
     (when err (signal 'nelisp-gui-xcb-error (list name err))) seq))
 
+(defun nelisp-gui-xcb-resize-height (state height)
+  "Resize STATE's client window to physical HEIGHT pixels and flush it."
+  (unless (and (integerp height) (> height 0))
+    (signal 'wrong-type-argument (list 'positive-integer-p height)))
+  (let ((owner (nl-ffi-memory-allocate 4)))
+    (unwind-protect
+        (let ((p (nl-ffi-memory-address owner)))
+          (ptr-write-u32 p 0 height)
+          (nelisp-gui-xcb-checked state "xcb_configure_window_checked"
+                                  '(:uint32 :uint16 :pointer) (aref state 1)
+                                  nelisp-gui-xcb-config-window-height-mask p)
+          (nelisp-gui-xcb-call "xcb_flush" [:sint32 :pointer] (aref state 0)))
+      (nl-ffi-memory-release owner))))
+
+(defun nelisp-gui-xcb-resize-width (state width)
+  "Resize STATE's client window to physical WIDTH pixels and flush it."
+  (unless (and (integerp width) (> width 0))
+    (signal 'wrong-type-argument (list 'positive-integer-p width)))
+  (let ((owner (nl-ffi-memory-allocate 4)))
+    (unwind-protect
+        (let ((p (nl-ffi-memory-address owner)))
+          (ptr-write-u32 p 0 width)
+          (nelisp-gui-xcb-checked state "xcb_configure_window_checked"
+                                  '(:uint32 :uint16 :pointer) (aref state 1)
+                                  nelisp-gui-xcb-config-window-width-mask p)
+          (nelisp-gui-xcb-call "xcb_flush" [:sint32 :pointer] (aref state 0)))
+      (nl-ffi-memory-release owner))))
+
 (defun nelisp-gui-xcb--screen (connection screen-number)
   "Parse setup only inside its advertised byte bounds; select matching visual."
   (let* ((setup (nelisp-gui-xcb-call "xcb_get_setup" [:pointer :pointer] connection))
@@ -211,6 +245,59 @@ and unsupported scalar signatures continue through the original provider."
           (setq screen depth index (1+ index)))))
     (unless visual (error "XCB: root visual not found"))
     (list screen visual)))
+
+(defun nelisp-gui-xcb-display-properties ()
+  "Return XCB display depth and visual class without creating a window."
+  (dolist (lib '("libxcb.so.1" "libc.so.6")) (ffi:library lib))
+  ;; Match the environment synchronization used by `nelisp-gui-xcb-open';
+  ;; the reader process environment may differ from libc's startup copy.
+  (dolist (name '("DISPLAY" "XAUTHORITY" "HOME"))
+    (let* ((value (or (and (equal name "DISPLAY")
+                          (condition-case nil (frame-parameter nil 'display)
+                            (error nil)))
+                      (getenv name)))
+           (key (nl-ffi-memory-cstring name)))
+      (unwind-protect
+          (if value
+              (let ((native-value (nl-ffi-memory-cstring value)))
+                (unwind-protect
+                    (nelisp-gui-xcb-call "setenv" [:sint32 :pointer :pointer :sint32]
+                                         (nl-ffi-memory-address key)
+                                         (nl-ffi-memory-address native-value) 1)
+                  (nl-ffi-memory-release native-value)))
+            (nelisp-gui-xcb-call "unsetenv" [:sint32 :pointer]
+                                 (nl-ffi-memory-address key)))
+        (nl-ffi-memory-release key))))
+  (let ((screen-number (nl-ffi-memory-allocate 4)) (connection nil))
+    (unwind-protect
+        (progn
+          (setq connection
+                (nelisp-gui-xcb-call "xcb_connect" [:pointer :pointer :pointer]
+                                     0 (nl-ffi-memory-address screen-number)))
+          (unless (> connection 0)
+            (signal 'nelisp-gui-xcb-error '("display connection failed")))
+          (let ((error-code
+                 (nelisp-gui-xcb-call "xcb_connection_has_error" [:sint32 :pointer]
+                                      connection)))
+            (unless (= error-code 0)
+              (signal 'nelisp-gui-xcb-error
+                      (list (format "display connection error %d" error-code)))))
+          (let* ((screen-and-visual
+                  (nelisp-gui-xcb--screen
+                   connection
+                   (nl-ffi-libffi-u32 (nl-ffi-memory-address screen-number) 0)))
+                 (screen (car screen-and-visual))
+                 (visual (cadr screen-and-visual))
+                 (depth (ptr-read-u8 screen 38))
+                 (visual-class (ptr-read-u8 visual 4)))
+            (list :display-depth depth
+                  :display-color-cells (ash 1 depth)
+                  :display-type (if (memq visual-class '(0 1))
+                                    (if (> depth 1) 'grayscale 'mono)
+                                  'color))))
+      (when (and connection (> connection 0))
+        (nelisp-gui-xcb-call "xcb_disconnect" [:void :pointer] connection))
+      (nl-ffi-memory-release screen-number))))
 
 (defun nelisp-gui-xcb-open (title width height)
   "Create an authenticated, checked, mapped XCB window with server XKB state."
@@ -253,7 +340,8 @@ and unsupported scalar signatures continue through the original provider."
              state "xcb_create_window_checked"
              '(:uint8 :uint32 :uint32 :sint16 :sint16 :uint16 :uint16 :uint16 :uint16 :uint32 :uint32 :pointer)
              (ptr-read-u8 screen 38) wid (nl-ffi-libffi-u32 screen 0)
-             32 32 width height 0 1 (nl-ffi-libffi-u32 screen 32) (+ 2 2048) p)
+             ;; GNU places a frame without a requested position at 0,0.
+             0 0 width height 0 1 (nl-ffi-libffi-u32 screen 32) (+ 2 2048) p)
             (let ((text (nl-ffi-memory-cstring title)))
               (unwind-protect
                   (nelisp-gui-xcb-checked state "xcb_change_property_checked"

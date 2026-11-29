@@ -5,6 +5,168 @@
 (require 'nelisp-gui-pango)
 (defvar nelisp-gui-frontend--renderer)
 
+(ert-deftest gui-incremental/echo-resize-nil-truncates-and-combining-marks-wrap-with-base ()
+  (let ((nelisp-gui-pango-cell-width 8))
+    (should (equal '("abcd")
+                   (nelisp-gui-pango--echo-display-rows
+                    "abcdefgh" 4 1 nil)))
+    (should (equal '("abcd" "efgh")
+                   (nelisp-gui-pango--echo-display-rows
+                    "abcdefgh" 4 2 t)))
+    (should (equal '("á" "b")
+                   (nelisp-gui-pango--echo-display-rows
+                    "áb" 1 2 t)))))
+
+(ert-deftest gui-incremental/tall-minibuffer-wrap-disables-pango-truncation ()
+  (let ((window (emacs-window--make-leaf nil 80 2))
+        (nelisp-gui-frontend--xcb t)
+        (resize-mini-windows 'grow-only)
+        (emacs-redisplay-truncate-lines t))
+    (emacs-window-set-window-parameter window 'minibuffer t)
+    (should-not (nelisp-gui-pango--window-truncate-lines-p window nil))
+    (let ((resize-mini-windows nil))
+      (should (nelisp-gui-pango--window-truncate-lines-p window nil)))))
+
+(ert-deftest gui-incremental/mini-preflight-reserves-hidden-fringe-continuation ()
+  (let ((nelisp-gui-pango-right-fringe 0)
+        (emacs-redisplay--pixel-cell-width 8)
+        (max-mini-window-height 10))
+    (cl-letf (((symbol-function 'nelisp-gui-pango--special-glyph-pixel-width)
+               (lambda (_) 4)))
+      (let ((capacity
+             (nelisp-gui-pango--pixel-row-capacity 80 nil nil)))
+        (should (= 72 capacity))
+        (cl-letf (((symbol-function 'emacs-redisplay--measure-pixel-font)
+                   (lambda (&rest _) (cons 8 'default))))
+          (should (= 2
+                     (emacs-redisplay-mini-required-lines
+                      (make-string 10 ?a) 10 20 capacity)))
+          (should (= 3
+                     (emacs-redisplay-mini-required-lines
+                      (make-string 19 ?a) 10 20 capacity)))))
+      (should (= 80 (nelisp-gui-pango--pixel-row-capacity 80 t nil)))
+      (should (= 80 (nelisp-gui-pango--pixel-row-capacity 80 nil t)))
+      (should (= 80
+                 (nelisp-gui-pango--mini-preflight-pixel-width
+                  80 nil t nil))))))
+
+(ert-deftest gui-incremental/pango-right-curly-continuation-bitmap-and-boundary ()
+  (let ((b (generate-new-buffer " *continuation-bitmap*")) rects fills)
+    (unwind-protect
+        (progn
+          (with-current-buffer b (insert "abc\ndef"))
+          (let ((row (emacs-redisplay--make-glyph-row :start-pos 1 :end-pos 4))
+                (continued (emacs-redisplay--make-glyph-row :start-pos 4 :end-pos 7
+                                                            :continuation-p t))
+                (after-newline (emacs-redisplay--make-glyph-row :start-pos 1 :end-pos 5)))
+            (should (nelisp-gui-pango--continuation-row-p b row continued))
+            (should-not (nelisp-gui-pango--continuation-row-p 'not-a-buffer row continued))
+            (should-not (nelisp-gui-pango--continuation-row-p b after-newline continued)))
+          (should (equal nelisp-gui-pango--right-curly-bitmap
+                         [#x3c #x3e #x03 #x27 #x3f #x3e #x3c #x3e]))
+          (cl-letf (((symbol-function 'nelisp-gui-pango--face-color)
+                     (lambda (&rest _) '(0 0 0)))
+                    ((symbol-function 'nelisp-gui-pango--source) (lambda (&rest _) nil))
+                    ((symbol-function 'nelisp-gui-pango--rect)
+                     (lambda (_r x y w h) (push (list x y w h) rects)))
+                    ((symbol-function 'nelisp-gui-xcb-call)
+                     (lambda (name &rest _)
+                       (when (equal name "cairo_fill") (setq fills (1+ (or fills 0)))) 0)))
+            (nelisp-gui-pango--paint-right-curly [0 42] 10 20 8 8 nil)
+            (should (= (length rects) 35))
+            (should (= fills 1))
+            (dotimes (row 8)
+              (dotimes (column 8)
+                (when (/= 0 (logand (aref nelisp-gui-pango--right-curly-bitmap row)
+                                    (lsh 1 (- 7 column))))
+                  (should (member (list (+ 10 column) (+ 20 row) 1 1) rects)))))
+            (setq rects nil)
+            (nelisp-gui-pango--paint-right-curly [0 42] 10 20 4 5 nil)
+            (should rects)
+            (dolist (rect rects)
+              (should (and (<= 10 (nth 0 rect)) (< (nth 0 rect) 14)
+                           (<= 20 (nth 1 rect)) (< (nth 1 rect) 25))))))
+      (kill-buffer b))))
+
+(ert-deftest gui-incremental/pango-left-curly-continuation-bitmap ()
+  (let (rects fills)
+    (should (equal nelisp-gui-pango--left-curly-bitmap
+                   [#x3c #x7c #xc0 #xe4 #xfc #x7c #x3c #x7c]))
+    (cl-letf (((symbol-function 'nelisp-gui-pango--face-color)
+               (lambda (&rest _) '(0 0 0)))
+              ((symbol-function 'nelisp-gui-pango--source) (lambda (&rest _) nil))
+              ((symbol-function 'nelisp-gui-pango--rect)
+               (lambda (_r x y w h) (push (list x y w h) rects)))
+              ((symbol-function 'nelisp-gui-xcb-call)
+               (lambda (name &rest _)
+                 (when (equal name "cairo_fill") (setq fills (1+ (or fills 0)))) 0)))
+      (nelisp-gui-pango--paint-left-curly [0 42] 10 20 8 8 nil)
+      (should (= (length rects) 35))
+      (should (= fills 1))
+      (dotimes (row 8)
+        (dotimes (column 8)
+          (when (/= 0 (logand (aref nelisp-gui-pango--left-curly-bitmap row)
+                              (lsh 1 (- 7 column))))
+            (should (member (list (+ 10 column) (+ 20 row) 1 1) rects))))))))
+
+(ert-deftest gui-incremental/pango-native-truncation-bitmaps ()
+  "The native truncation painters use GNU's centered, clipped 8 by 8 marks."
+  (let (rects fills)
+    (should (equal nelisp-gui-pango--right-truncation-bitmap
+                   [#x18 #x0c #x06 #x3f #x3f #x06 #x0c #x18]))
+    (should (equal nelisp-gui-pango--left-truncation-bitmap
+                   [#x18 #x30 #x60 #xfc #xfc #x60 #x30 #x18]))
+    (cl-letf (((symbol-function 'nelisp-gui-pango--face-color)
+               (lambda (&rest _) '(0 0 0)))
+              ((symbol-function 'nelisp-gui-pango--source) (lambda (&rest _) nil))
+              ((symbol-function 'nelisp-gui-pango--rect)
+               (lambda (_r x y w h) (push (list x y w h) rects)))
+              ((symbol-function 'nelisp-gui-xcb-call)
+               (lambda (name &rest _)
+                 (when (equal name "cairo_fill") (setq fills (1+ (or fills 0)))) 0)))
+      (nelisp-gui-pango--paint-right-truncation [0 42] 10 20 8 8 nil)
+    (should (= (length rects) 24))
+      (should (= fills 1))
+      (setq rects nil)
+      (nelisp-gui-pango--paint-left-truncation [0 42] 10 20 5 6 nil)
+      (should rects)
+      (dolist (rect rects)
+        (should (and (<= 10 (nth 0 rect)) (< (nth 0 rect) 15)
+                     (<= 20 (nth 1 rect)) (< (nth 1 rect) 26)))))))
+
+(ert-deftest gui-incremental/pango-truncation-side-respects-buffer-map ()
+  "Logical flags use the matching fringe side and the buffer's map entry."
+  (let ((left-row (emacs-redisplay--make-glyph-row :left-truncated-p t))
+        (right-row (emacs-redisplay--make-glyph-row :right-truncated-p t))
+        (both-row (emacs-redisplay--make-glyph-row
+                   :left-truncated-p t :right-truncated-p t))
+        (rtl-end-row (emacs-redisplay--make-glyph-row
+                      :direction 'right-to-left :right-truncated-p t))
+        (mapping '((truncation left-arrow right-arrow))))
+    (should (equal '(left) (nelisp-gui-pango--truncation-indicator-side
+                            left-row mapping 8 8)))
+    (should (equal '(right) (nelisp-gui-pango--truncation-indicator-side
+                             right-row mapping 8 8)))
+    (should (equal '(left right)
+                   (nelisp-gui-pango--truncation-indicator-side both-row mapping 8 8)))
+    (should (equal '(left) (nelisp-gui-pango--truncation-indicator-side
+                            rtl-end-row mapping 8 8)))
+    (should-not (nelisp-gui-pango--truncation-indicator-side
+                 rtl-end-row mapping 0 8))
+    ;; A buffer-local nil suppresses only its own logical side.
+    (should-not (nelisp-gui-pango--truncation-indicator-side
+                 left-row '((truncation nil right-arrow)) 8 0))
+    (should-not (nelisp-gui-pango--truncation-indicator-side
+                 rtl-end-row '((truncation nil right-arrow)) 8 0))
+    (should (equal '(right) (nelisp-gui-pango--truncation-indicator-side
+                             right-row '((truncation nil right-arrow)) 0 8)))
+    (should (equal '(right)
+                   (nelisp-gui-pango--truncation-indicator-side
+                    both-row '((truncation nil right-arrow)) 8 8)))
+    (should (equal '(left)
+                   (nelisp-gui-pango--truncation-indicator-side
+                    both-row '((truncation left-arrow nil)) 8 8)))))
+
 (defmacro gui-incremental--world (&rest body)
   `(let ((nelisp-ec--buffers nil) (nelisp-ec--current-buffer nil)
          (emacs-window--id-counter 0) (emacs-window--root nil) (emacs-window--selected nil)

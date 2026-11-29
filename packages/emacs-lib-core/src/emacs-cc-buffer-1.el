@@ -43,7 +43,7 @@ If the text under POSITION (which defaults to point) has the
 (unless (fboundp 'bury-buffer-internal)
   (defun bury-buffer-internal (buffer)
     "Move BUFFER to the end of the buffer list."
-    (bury-buffer (emacs-cc-buffer-1--buffer buffer))))
+    (nelisp-buffer-bury-buffer (emacs-cc-buffer-1--buffer buffer))))
 
 (unless (fboundp 'delete-all-overlays)
   (defun delete-all-overlays (&optional buffer)

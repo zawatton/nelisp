@@ -657,6 +657,13 @@ positioned at the run start (1-based)."
       (should (string-match-p "\\\\?\\[?1049l"
                               emacs-tui-backend-test--captured)))))
 
+(ert-deftest emacs-tui-backend-test/sgr-from-face-ignores-face-names ()
+  "A face name such as a continuation glyph's `escape-glyph' paints plain.
+Segments may carry an unrealized face symbol; it must not abort the
+flush of the whole frame."
+  (should (equal "" (emacs-tui-backend--sgr-from-face 'escape-glyph)))
+  (should (equal "" (emacs-tui-backend--sgr-from-face nil))))
+
 (provide 'emacs-tui-backend-test)
 
 ;;; emacs-tui-backend-test.el ends here

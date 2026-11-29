@@ -31,6 +31,8 @@
 (require 'emacs-window)
 (require 'emacs-tui-backend)
 (require 'emacs-redisplay)
+(require 'emacs-frame-pixels)
+
 
 ;; Optional NeLisp upstream APIs — guarded require so the test file
 ;; loads in either environment.  When upstream isn't available we
@@ -155,6 +157,21 @@
         (should (eq ?d (emacs-redisplay-glyph-char (aref g 3))))
         (should (eq 4  (emacs-redisplay-glyph-buf-pos (aref g 3))))))))
 
+(ert-deftest emacs-redisplay-test-font-lock-face-is-face-fallback ()
+  "Glyph conversion uses `font-lock-face' only when `face' is nil."
+  (emacs-redisplay-test--with-fresh-world
+    (emacs-redisplay-test--with-buffer b "abc"
+      (emacs-buffer-put-text-property 1 2 'font-lock-face 'font-lock-keyword-face b)
+      (emacs-buffer-put-text-property 2 3 'face 'font-lock-string-face b)
+      (emacs-buffer-put-text-property 2 3 'font-lock-face 'font-lock-comment-face b)
+      (let* ((h (emacs-redisplay-init))
+             (g (emacs-redisplay-text-to-glyphs h b)))
+        (should (eq 'font-lock-keyword-face
+                    (emacs-redisplay-glyph-face (aref g 0))))
+        (should (eq 'font-lock-string-face
+                    (emacs-redisplay-glyph-face (aref g 1))))
+        (should-not (emacs-redisplay-glyph-face (aref g 2)))))))
+
 (ert-deftest emacs-redisplay-test-text-to-glyphs-range ()
   "text-to-glyphs with START / END returns the slice only."
   (emacs-redisplay-test--with-fresh-world
@@ -166,6 +183,24 @@
         (should (eq ?d (emacs-redisplay-glyph-char (aref g 2))))))))
 
 ;;; C. matrix building (8 tests)
+
+(ert-deftest emacs-redisplay-test-xcb-line-and-wrap-prefix-layout ()
+  "XCB prefixes affect row width; text properties override local values."
+  (with-temp-buffer
+    (insert "abcdefgh")
+    (setq-local line-prefix ".." wrap-prefix ">")
+    (put-text-property 1 9 'line-prefix "!")
+    (let* ((emacs-redisplay--xcb-window-p t)
+           (emacs-redisplay-truncate-lines nil)
+           (tokens (emacs-redisplay--display-tokens (buffer-string) 1 (current-buffer) nil))
+           (rows (emacs-redisplay--token-rows tokens 1 9 6 (current-buffer)))
+           (row-text (lambda (entry)
+                       (mapconcat (lambda (glyph)
+                                    (string (emacs-redisplay-glyph-char glyph)))
+                                  (delq nil (append (car entry) nil)) ""))))
+      (should (= 2 (length rows)))
+      (should (equal "!abcde" (funcall row-text (car rows))))
+      (should (equal ">fgh" (funcall row-text (cadr rows)))))))
 
 (ert-deftest emacs-redisplay-test-redisplay-empty-buffer-clears-canvas ()
   "An empty buffer yields a single empty row + height-1 padding rows."
@@ -195,6 +230,120 @@
           (should (string= "hello"
                            (emacs-redisplay-glyph-row-text row)))
           (should (= 5 (emacs-redisplay-glyph-row-used row))))))))
+
+(ert-deftest emacs-redisplay-test-glyph-row-text-preserves-multibyte ()
+  "A glyph row can contain Greek, Hebrew, and Japanese characters."
+  (let* ((text "αאב日")
+         (glyphs (vconcat (mapcar (lambda (char)
+                                   (emacs-redisplay--make-glyph :char char :width 1))
+                                 (string-to-list text))))
+         (row (emacs-redisplay--make-glyph-row
+               :glyphs glyphs :used (length glyphs)))
+         (ascii-row (emacs-redisplay--make-glyph-row
+                     :glyphs (vector (emacs-redisplay--make-glyph :char ?A :width 1))
+                     :used 1))
+         (byte-row (emacs-redisplay--make-glyph-row
+                    :glyphs (vector (emacs-redisplay--make-glyph :char #xe9 :width 1))
+                    :used 1))
+         (hole-row (emacs-redisplay--make-glyph-row
+                    :glyphs (vector (emacs-redisplay--make-glyph :char ?α :width 1)
+                                    nil
+                                    (emacs-redisplay--make-glyph :char ?日 :width 1))
+                    :used 3)))
+    (should (equal text (emacs-redisplay-glyph-row-text row)))
+    (should (equal "A" (emacs-redisplay-glyph-row-text ascii-row)))
+    (should-not (multibyte-string-p (emacs-redisplay-glyph-row-text ascii-row)))
+    (should (equal "\xe9" (emacs-redisplay-glyph-row-text byte-row)))
+    (should (= #xe9 (aref (emacs-redisplay-glyph-row-text byte-row) 0)))
+    (should-not (multibyte-string-p (emacs-redisplay-glyph-row-text byte-row)))
+    (should (equal "α 日" (emacs-redisplay-glyph-row-text hole-row)))))
+
+(ert-deftest emacs-redisplay-test-row-text-segments-wide-stride-preserves-blanks ()
+  "TTY segments skip wide glyph continuation cells and retain real blanks."
+  (let* ((wide (emacs-redisplay--make-glyph :char ?日 :width 2 :face 'first))
+         (blank (emacs-redisplay--make-glyph :char ?\s :width 1 :face 'first))
+         (narrow (emacs-redisplay--make-glyph :char ?x :width 1 :face 'second))
+         (row (emacs-redisplay--make-glyph-row
+               :glyphs (vector wide nil blank narrow) :used 4)))
+    (should (equal '((0 "日 " first) (3 "x" second))
+                   (emacs-redisplay--row-text-segments row 4)))))
+
+(ert-deftest emacs-redisplay-test-frame-cell-posn-publishes-buffer-point ()
+  "A painted cell exposes its buffer position to `posn-point'."
+  (let* ((window (selected-window))
+         (cell (list window 43 24 56 8 16 2 1 "x" 3)))
+    (cl-letf (((symbol-function 'emacs-window-window-edges)
+               (lambda (_window) '(2 3 80 24)))
+              ((symbol-function 'emacs-frame-frame-char-width)
+               (lambda (&optional _frame) 8))
+              ((symbol-function 'emacs-frame-frame-char-height)
+               (lambda (&optional _frame) 16)))
+      (let ((posn (emacs-frame-pixels-cell-posn cell)))
+        (should (equal (posn-point posn) 43))
+        ;; Mouse dispatch still consumes this shared object slot.
+        (should (equal (nth 1 posn) 43))
+        ;; Existing column/row payload and realized geometry are unchanged.
+        (should (equal (nth 6 posn) '(3 . 1)))
+        (should (equal (posn-x-y posn) '(8 . 8)))
+        (should (equal (posn-object-width-height posn) '(8 . 16)))))))
+
+(ert-deftest emacs-redisplay-test-line-posn-keeps-formatted-string-object ()
+  "A mode-line hit stores the formatted string and clicked character index."
+  (let* ((window (selected-window))
+         (buffer (current-buffer))
+         (map (make-sparse-keymap))
+         (string (propertize "Abc" 'local-map map 'help-echo "line help"))
+         (geometry '(:left 0 :right 640 :box-left 0 :box-right 640
+                     :top 0 :bottom 48 :text-left 0 :text-right 640)))
+    (cl-letf (((symbol-function 'emacs-frame-pixels-query) (lambda (&rest _) nil))
+              ((symbol-function 'emacs-frame-frame-char-height)
+               (lambda (&optional _frame) 16))
+              ((symbol-function 'emacs-frame-frame-char-width)
+               (lambda (&optional _frame) 8))
+              ((symbol-function 'emacs-window-window-buffer)
+               (lambda (&optional _window) buffer))
+              ((symbol-function 'emacs-window-window-frame)
+               (lambda (&optional _window) nil))
+              ((symbol-function 'emacs-frame-pixels--line-format)
+               (lambda (_window _area) 'test-mode-line-format))
+              ((symbol-function 'format-mode-line)
+               (lambda (&rest _) string)))
+      (let* ((position (emacs-frame-pixels--posn-for-window
+                        window geometry 16 40 9))
+             (object (nth 4 position)))
+        (should (equal (nth 1 position) 'mode-line))
+        (should (stringp (car object)))
+        (should (equal (substring-no-properties (car object)) "Abc"))
+        (should (= (cdr object) 2))
+        (should (eq (get-text-property (cdr object) 'local-map (car object)) map))
+        (should (equal (get-text-property (cdr object) 'help-echo (car object))
+                       "line help"))))))
+
+(ert-deftest emacs-redisplay-test-format-mode-line-preserves-string-properties ()
+  "Mode-line expansion retains local-map and help-echo from its format string."
+  (let* ((buffer (generate-new-buffer " *redisplay-props*"))
+         (window (selected-window))
+         (map (make-sparse-keymap))
+         (source (propertize "%12b" 'local-map map 'help-echo "buffer help"
+                             'mouse-face 'mode-line-highlight))
+         (noninteractive nil))
+    (unwind-protect
+        (cl-letf (((symbol-function 'emacs-window-selected-window)
+                   (lambda () window))
+                  ((symbol-function 'emacs-window-window-buffer)
+                   (lambda (&optional _window) buffer))
+                  ((symbol-function 'emacs-window-window-frame)
+                   (lambda (&optional _window) nil)))
+          (let ((formatted (emacs-redisplay-format-mode-line
+                            (list source) nil window buffer)))
+            (should (> (length formatted) 0))
+            (should (eq map (get-text-property 0 'local-map formatted)))
+            (should (equal "buffer help"
+                           (get-text-property 0 'help-echo formatted)))
+            (should (eq 'mode-line-highlight
+                        (get-text-property 0 'mouse-face formatted)))
+            (should (get-text-property 0 'mode-line-elt-no formatted))))
+      (kill-buffer buffer))))
 
 (ert-deftest emacs-redisplay-test-redisplay-multi-line-buffer ()
   "Multi-line buffer fills consecutive rows."
@@ -230,6 +379,223 @@
           (should (string-match-p "^x+\\$\\'"
                                   (emacs-redisplay-glyph-row-text row))))))))
 
+(ert-deftest emacs-redisplay-test-xcb-wrap-uses-full-window-width ()
+  "XCB wraps at the text edge while terminal rows reserve a marker cell."
+  (let ((emacs-redisplay-truncate-lines nil)
+        (tokens (emacs-redisplay--plain-ascii-tokens "abcdefghij" 1))
+        terminal xcb)
+    (setq terminal (emacs-redisplay--token-rows tokens 1 11 5)
+          xcb (let ((emacs-redisplay--xcb-window-p t))
+                (emacs-redisplay--token-rows tokens 1 11 5)))
+    (should (= (length terminal) 3))
+    (should (= (length xcb) 2))
+    (should (equal (emacs-redisplay-glyph-row-text
+                    (emacs-redisplay--make-glyph-row
+                     :glyphs (car (car terminal)) :used (length (car (car terminal)))))
+                   "abcd\\"))
+    (should (equal (emacs-redisplay-glyph-row-text
+                    (emacs-redisplay--make-glyph-row
+                     :glyphs (car (car xcb)) :used (length (car (car xcb)))))
+                   "abcde"))))
+
+(ert-deftest emacs-redisplay-test-xcb-native-truncation-row-flags ()
+  "Pixel-clipped rows carry logical edge flags; short and exact rows do not."
+  (let ((emacs-redisplay--pixel-cell-width 10)
+        (emacs-redisplay--pixel-row-capacity 35)
+        (emacs-redisplay--pixel-truncation-glyph t)
+        (emacs-redisplay--pixel-truncation-width 8)
+        (emacs-redisplay--pixel-left-fringe-hidden nil)
+        (emacs-redisplay--pixel-right-fringe-hidden nil)
+        (emacs-redisplay--xcb-window-p t)
+        (emacs-redisplay-truncate-lines t))
+    (cl-letf (((symbol-function 'emacs-redisplay--measure-pixel-font)
+               (lambda (char &optional _face)
+                 (cons (if (= char ?W) 15 10) "test"))))
+      (cl-labels ((row-for (text direction)
+                  (let* ((emacs-redisplay--pixel-paragraph-direction direction)
+                         (rows (emacs-redisplay--token-rows
+                                (emacs-redisplay--plain-ascii-tokens text 1)
+                                1 (1+ (length text)) 80)))
+                    (car (last rows)))))
+      (let ((ltr (row-for "abcdefgh" 'left-to-right))
+            (rtl (row-for "abcdefgh" 'right-to-left))
+            (short (row-for "ab" 'left-to-right))
+            (exact (row-for "abW" 'left-to-right))
+            (over (row-for "abWz" 'left-to-right)))
+        (should-not (nth 7 ltr))
+        (should (nth 8 ltr))
+        (should-not (nth 7 rtl))
+        (should (nth 8 rtl))
+        (should-not (nth 7 short))
+        (should-not (nth 8 short))
+        (should-not (nth 7 exact))
+        (should-not (nth 8 exact))
+        ;; The extra source glyph is off-screen: visible glyphs and their
+        ;; legacy row hash stay the same while the logical end flag changes.
+        (should (equal (car exact) (car over)))
+        (should (= (emacs-redisplay--row-hash (car exact) 3)
+                   (emacs-redisplay--row-hash (car over) 3)))
+        (should-not (nth 8 exact))
+        (should (nth 8 over)))))))
+
+(ert-deftest emacs-redisplay-test-xcb-plain-source-retains-truncation-flags ()
+  "Plain-source rows retain exact and clipped logical edge flags in the matrix."
+  (emacs-redisplay-test--with-fresh-world
+    (let* ((emacs-redisplay--pixel-cell-width 10)
+           (emacs-redisplay--pixel-row-capacity 35)
+           (emacs-redisplay--pixel-truncation-glyph ?$)
+           (emacs-redisplay--pixel-truncation-width 8)
+           (emacs-redisplay--pixel-left-fringe-hidden nil)
+           (emacs-redisplay--pixel-right-fringe-hidden nil)
+           (handle (emacs-redisplay-init))
+           (window (emacs-window-selected-window)))
+      (cl-letf (((symbol-function 'emacs-redisplay--window-xcb-p)
+                 (lambda (_) t))
+                ((symbol-function 'emacs-redisplay--measure-pixel-font)
+                 (lambda (_char &optional _face) (cons 10 "test"))))
+        (cl-labels
+            ((matrix-row (text direction)
+               (let ((buffer (generate-new-buffer " *xcb-plain-truncation*")))
+                 (unwind-protect
+                     (progn
+                       (with-current-buffer buffer
+                         (insert text)
+                         (setq-local truncate-lines t)
+                         (setq-local bidi-paragraph-direction direction))
+                       (should (emacs-redisplay--plain-source-p
+                                buffer 1 (1+ (length text)) nil))
+                       (emacs-window-set-window-buffer window buffer)
+                       (let* ((matrix (emacs-redisplay-redisplay-window
+                                       handle window))
+                              (row (emacs-redisplay-glyph-row matrix 0)))
+                         (list (emacs-redisplay-glyph-row-direction row)
+                               (emacs-redisplay-glyph-row-left-truncated-p row)
+                               (emacs-redisplay-glyph-row-right-truncated-p row))))
+                   (when (buffer-live-p buffer) (kill-buffer buffer))))))
+          ;; Three 10px glyphs fit in 35px; the fourth crosses the threshold.
+          (let* ((exact (matrix-row "abc" 'left-to-right))
+                 (clipped (matrix-row "abcd" 'left-to-right))
+                 (rtl (matrix-row (string #x05D0 #x05D1 #x05D2 #x05D3)
+                                  'right-to-left)))
+            (should (eq (car exact) 'left-to-right))
+            (should-not (nth 2 exact))
+            (should (eq (car clipped) 'left-to-right))
+            (should-not (nth 1 clipped))
+            (should (nth 2 clipped))
+            ;; The source-end flag stays logical-right in an RTL paragraph;
+            ;; the XCB painter maps it to the visual left fringe.
+            (should (eq (car rtl) 'right-to-left))
+            (should-not (nth 1 rtl))
+            (should (nth 2 rtl))))))))
+
+(ert-deftest emacs-redisplay-test-xcb-hscroll-fixed-cell-ascii-row ()
+  "Horizontal scroll slices plain LTR fixed-cell rows and keeps source metadata."
+  (emacs-redisplay-test--with-fresh-world
+    (let* ((emacs-redisplay--pixel-cell-width 10)
+           (emacs-redisplay--pixel-row-capacity 50)
+           (emacs-redisplay--pixel-truncation-glyph ?$)
+           (emacs-redisplay--pixel-truncation-width 8)
+           (handle (emacs-redisplay-init))
+           (window (emacs-window-selected-window))
+           (metric-calls 0)
+           (buffer (generate-new-buffer " *xcb-hscroll*")))
+      (unwind-protect
+          (cl-letf (((symbol-function 'emacs-redisplay--window-xcb-p)
+                     (lambda (_) t))
+                    ((symbol-function 'window-hscroll)
+                     (lambda (&optional target)
+                       (or (emacs-window-window-parameter target 'ccore-hscroll) 0)))
+                    ((symbol-function 'set-window-hscroll)
+                     (lambda (target columns)
+                       (emacs-window-set-window-parameter
+                        target 'ccore-hscroll columns)))
+                    ((symbol-function 'emacs-redisplay--measure-pixel-font)
+                     (lambda (_char &optional _face)
+                       (setq metric-calls (1+ metric-calls))
+                       (cons 10 "test"))))
+            (with-current-buffer buffer
+              (insert "abcdefghijklmnop")
+              (setq-local truncate-lines t)
+              (setq-local bidi-paragraph-direction 'left-to-right))
+            (emacs-window-set-window-buffer window buffer)
+            (let* ((before (emacs-redisplay-redisplay-window handle window))
+                   (before-row (emacs-redisplay-glyph-row before 0)))
+              (should (equal (substring (emacs-redisplay-glyph-row-text before-row) 0 5)
+                             "abcde"))
+              (setq metric-calls 0)
+              (set-window-hscroll window 3)
+              (let* ((after (emacs-redisplay-redisplay-window handle window))
+                     (row (emacs-redisplay-glyph-row after 0))
+                     (glyphs (emacs-redisplay-glyph-row-glyphs row)))
+                (should (equal (substring (emacs-redisplay-glyph-row-text row) 0 5)
+                               "defgh"))
+                (should (emacs-redisplay-glyph-row-left-truncated-p row))
+                (should (emacs-redisplay-glyph-row-right-truncated-p row))
+                ;; One measurement per distinct glyph proves the hscroll
+                ;; predicate and row builder share their metric evidence.
+                (should (= metric-calls 16))
+                (should (= (emacs-redisplay--effective-buf-pos row (aref glyphs 0)) 4))
+                (should (= (emacs-redisplay--effective-buf-pos row (aref glyphs 4)) 8)))))
+        (when (buffer-live-p buffer) (kill-buffer buffer))))))
+
+(ert-deftest emacs-redisplay-test-xcb-hscroll-overscroll-short-row-keeps-start-flag ()
+  "A nonempty row wholly before hscroll keeps its logical start indicator."
+  (emacs-redisplay-test--with-fresh-world
+    (let* ((emacs-redisplay--pixel-cell-width 10)
+           (emacs-redisplay--pixel-row-capacity 50)
+           (emacs-redisplay--pixel-truncation-glyph ?$)
+           (emacs-redisplay--pixel-truncation-width 8)
+           (handle (emacs-redisplay-init))
+           (window (emacs-window-selected-window))
+           (buffer (generate-new-buffer " *xcb-hscroll-short*"))
+           (empty-buffer (generate-new-buffer "xcb-hscroll-empty")))
+      (unwind-protect
+          (cl-letf (((symbol-function 'emacs-redisplay--window-xcb-p)
+                     (lambda (_) t))
+                    ((symbol-function 'window-hscroll)
+                     (lambda (&optional target)
+                       (or (emacs-window-window-parameter target 'ccore-hscroll) 0)))
+                    ((symbol-function 'set-window-hscroll)
+                     (lambda (target columns)
+                       (emacs-window-set-window-parameter
+                        target 'ccore-hscroll columns)))
+                    ((symbol-function 'emacs-redisplay--measure-pixel-font)
+                     (lambda (_char &optional _face) (cons 10 "test"))))
+            (with-current-buffer buffer
+              (insert "abcdefghijkl")
+              (setq-local truncate-lines t)
+              (setq-local bidi-paragraph-direction 'left-to-right))
+            (emacs-window-set-window-buffer window buffer)
+            (set-window-hscroll window 16)
+            (let* ((matrix (emacs-redisplay-redisplay-window handle window))
+                   (row (emacs-redisplay-glyph-row matrix 0)))
+              (should (= (emacs-redisplay-glyph-row-used row) 0))
+              (should (emacs-redisplay-glyph-row-left-truncated-p row))
+              (should-not (emacs-redisplay-glyph-row-right-truncated-p row)))
+            (emacs-window-set-window-buffer window empty-buffer)
+            (let* ((matrix (emacs-redisplay-redisplay-window handle window))
+                   (row (emacs-redisplay-glyph-row matrix 0)))
+              (should-not (emacs-redisplay-glyph-row-left-truncated-p row))))
+        (when (buffer-live-p buffer) (kill-buffer buffer))
+        (when (buffer-live-p empty-buffer) (kill-buffer empty-buffer))))))
+
+(ert-deftest emacs-redisplay-test-xcb-hscroll-metrics-measure-distinct-glyphs-once ()
+  "The fixed-cell proof measures each distinct source glyph only once."
+  (emacs-redisplay-test--with-fresh-world
+    (let ((emacs-redisplay--xcb-window-p t)
+          (emacs-redisplay-truncate-lines t)
+          (emacs-redisplay--pixel-cell-width 10)
+          (calls 0)
+          (window (emacs-window-selected-window)))
+      (cl-letf (((symbol-function 'window-hscroll) (lambda (&optional _) 2))
+                ((symbol-function 'emacs-redisplay--measure-pixel-font)
+                 (lambda (_char &optional _face)
+                   (setq calls (1+ calls))
+                   (cons 10 "test"))))
+        (should (= 2 (emacs-redisplay--plain-hscroll-offset
+                      window "aabbaa" nil 1 (make-hash-table :test 'eql))))
+        (should (= calls 2))))))
+
 (ert-deftest emacs-redisplay-test-redisplay-tab-expands ()
   "TAB is expanded to spaces up to the next tab stop."
   (emacs-redisplay-test--with-fresh-world
@@ -261,6 +627,31 @@
           ;; "abcdef" clipped to a 4-cell window: 3 chars + `$' marker.
           (should (string= "abc$"
                            (emacs-redisplay-glyph-row-text row))))))))
+
+(ert-deftest emacs-redisplay-test-native-scrollbar-reserves-body-only ()
+  "A native scrollbar reservation rebuilds body rows, not mode-line width."
+  (emacs-redisplay-test--with-fresh-world
+    (emacs-redisplay-test--with-buffer b "abcdefghijklmnopqrst"
+      (let* ((h (emacs-redisplay-init))
+             (w (emacs-window-selected-window)))
+        (setf (emacs-window-total-cols w) 10
+              (emacs-window-total-lines w) 3)
+        (emacs-window-set-window-buffer w b)
+        (let* ((before (emacs-redisplay-redisplay-window h w))
+               (before-fp (emacs-redisplay-glyph-matrix-fingerprint before)))
+          (emacs-window-set-window-parameter
+           w 'emacs-redisplay-native-body-columns-reserved 2)
+          (should (= 2 (emacs-window-window-parameter
+                        w 'emacs-redisplay-native-body-columns-reserved)))
+          (let* ((after (emacs-redisplay-redisplay-window h w))
+                 (body (emacs-redisplay-glyph-row after 0))
+                 (mode (emacs-redisplay-glyph-row after 2)))
+            (should (= 10 (emacs-redisplay-glyph-matrix-width after)))
+            (should-not (equal before-fp
+                               (emacs-redisplay-glyph-matrix-fingerprint after)))
+            (should (string= "abcdefg$"
+                             (emacs-redisplay-glyph-row-text body)))
+            (should (= 10 (length (emacs-redisplay-glyph-row-text mode))))))))))
 
 (ert-deftest emacs-redisplay-test-redisplay-window-start-offsets-display ()
   "Setting window-start past line 1 starts display from later position."
@@ -321,6 +712,61 @@
           (should (string= "beta"
                            (emacs-redisplay-glyph-row-text
                             (emacs-redisplay-glyph-row m 1)))))))))
+
+(ert-deftest emacs-redisplay-test-backward-point-scrolls-selected-window-only ()
+  "A point moved above the viewport is revealed without moving peer windows."
+  (emacs-redisplay-test--with-fresh-world
+    (let ((content (mapconcat (lambda (n) (format "%02d row\n" n))
+                              (number-sequence 1 75) "")))
+      (emacs-redisplay-test--with-buffer b content
+        (let* ((h (emacs-redisplay-init))
+               (w (emacs-window-selected-window))
+               (end-point (1+ (length content)))
+               (middle-start (1+ (string-match "43 row\n" content)))
+               (middle-point (+ middle-start 4)))
+          (setf (emacs-window-total-cols w) 60
+                (emacs-window-total-lines w) 8)
+          (emacs-window-set-window-buffer w b)
+          (emacs-window-set-window-point w 1)
+          (let ((m (emacs-redisplay-redisplay-window h w)))
+            (should (= 1 (emacs-window-start w)))
+            (should (string-prefix-p
+                     "01 row"
+                     (emacs-redisplay-glyph-row-text
+                      (emacs-redisplay-glyph-row m 0)))))
+          (emacs-window-set-window-point w end-point)
+          (let ((m (emacs-redisplay-redisplay-window h w)))
+            (should (> (emacs-window-start w) 1))
+            (should (consp (emacs-redisplay-glyph-matrix-cursor m))))
+          (emacs-window-set-window-point w middle-point)
+          (let ((m (emacs-redisplay-redisplay-window h w)))
+            (should (= middle-start (emacs-window-start w)))
+            (should (string-prefix-p
+                     "43 row"
+                     (emacs-redisplay-glyph-row-text
+                      (emacs-redisplay-glyph-row m 0))))
+            (should (equal '(0 . 4)
+                           (emacs-redisplay-glyph-matrix-cursor m))))
+          (emacs-window-set-window-point w 1)
+          (let ((m (emacs-redisplay-redisplay-window h w)))
+            (should (= 1 (emacs-window-start w)))
+            (should (string-prefix-p
+                     "01 row"
+                     (emacs-redisplay-glyph-row-text
+                      (emacs-redisplay-glyph-row m 0)))))
+          (let ((peer (emacs-window-split-window w)))
+            (setf (emacs-window-total-lines peer) 6)
+            (emacs-window-set-window-point peer end-point)
+            (emacs-window-set-window-start peer end-point)
+            (nelisp-ec-with-current-buffer b
+              (nelisp-ec-goto-char end-point))
+            (emacs-redisplay-redisplay-window h peer)
+            (let ((peer-start (emacs-window-start peer)))
+              (should (> peer-start 1))
+              (nelisp-ec-with-current-buffer b
+                (nelisp-ec-goto-char 1))
+              (emacs-redisplay-redisplay-window h peer)
+              (should (= peer-start (emacs-window-start peer))))))))))
 
 (ert-deftest emacs-redisplay-test-scroll-after-redisplay-marks-rows-dirty ()
   "Scroll mutates window-start so the fingerprint changes and rows dirty."
@@ -912,6 +1358,89 @@ merge is exercised without the upstream `nelisp-ovly' storage layer."
           (should (= 6 (emacs-redisplay-glyph-width (aref vec 2))))
           (should (eq ?\s (emacs-redisplay-glyph-char (aref vec 2)))))))))
 
+(ert-deftest emacs-redisplay-test-display-space-pixel-metrics ()
+  "GUI stretches keep their requested pixel advance and pixel alignment."
+  (should (equal '(2 . 17)
+                 (emacs-redisplay--space-display-width
+                  '((space :width (17))) 1 nil 10)))
+  (should (equal '(2 . 20)
+                 (emacs-redisplay--space-display-width
+                  '((space :width 2)) 1 nil 10)))
+  (should (equal '(2 . 15)
+                 (emacs-redisplay--space-display-width
+                  '((space :width 1.5)) 1 nil 10)))
+  (should (equal '(2 . 19)
+                 (emacs-redisplay--space-display-width
+                  '((space :align-to (29))) 1 10 10)))
+  (should (equal '(2 . 20)
+                 (emacs-redisplay--space-display-width
+                  '((space :align-to 3)) 1 10 10)))
+  (should (equal '(1 . 0)
+                 (emacs-redisplay--space-display-width
+                  '((space :align-to (5))) 1 10 10)))
+  (should (equal '(1 . 0)
+                 (emacs-redisplay--space-display-width
+                  '((space :align-to (10))) 1 10 10)))
+  (should (equal '(1 . 0)
+                 (emacs-redisplay--space-display-width
+                  '((space :width (0))) 1 10 10)))
+  (cl-letf (((symbol-function 'emacs-redisplay--measure-pixel-font)
+             (lambda (_char _face) '(10 . "Test Sans"))))
+    (should (equal '(2 . 20)
+                   (emacs-redisplay--space-display-width
+                    '((space :relative-width 2)) 1 nil 10 ?X 'default))))
+  (cl-letf (((symbol-function 'emacs-redisplay--measure-pixel-font)
+             (lambda (_char _face) nil)))
+    (should (equal '(2 . 20)
+                   (emacs-redisplay--space-display-width
+                    '((space :relative-width 2)) 1 nil 10 ?X 'default))))
+  ;; Without a GUI cell metric, retain the established terminal cell rules.
+  (should (= 17 (emacs-redisplay--space-display-width
+                 '((space :width 17)) 1))))
+
+(ert-deftest emacs-redisplay-test-pixel-tab-advance-after-stretch ()
+  "GUI tabs use rendered x and skip a stop with less than one font space."
+  (emacs-redisplay-test--with-fresh-world
+    (emacs-redisplay-test--with-buffer b "x"
+      (let ((emacs-redisplay--pixel-cell-width 10)
+            (emacs-redisplay-default-tab-width 3)
+            (emacs-redisplay--token-pixel-x 10))
+        (let ((laid (emacs-redisplay--string-tokens "\t" 1 nil nil b nil 1)))
+          ;; At x=10 the next 30px stop is two spaces away.
+          (should (= 3 (cdr laid)))
+          (should (= 30 emacs-redisplay--token-pixel-x)))
+        (let ((emacs-redisplay--token-pixel-x 21))
+          (emacs-redisplay--string-tokens "\t" 1 nil nil b nil 1)
+          ;; Nine pixels remain to the next stop, so GNU skips that stop.
+          (should (= 60 emacs-redisplay--token-pixel-x)))))))
+
+(ert-deftest emacs-redisplay-test-space-stretch-pixel-fallback ()
+  "A GUI stretch without font metrics falls back to nominal cell pixels."
+  (emacs-redisplay-test--with-fresh-world
+    (emacs-redisplay-test--with-buffer b "x"
+      (emacs-buffer-put-text-property 1 2 'display '(space) b)
+      (let ((emacs-redisplay--pixel-cell-width 10))
+        (cl-letf (((symbol-function 'emacs-redisplay--measure-pixel-font)
+                   (lambda (&rest _) nil)))
+          (let* ((tokens (emacs-redisplay--display-tokens "x" 1 b nil))
+                 (glyph (car tokens)))
+            (should (= 1 (emacs-redisplay-glyph-width glyph)))
+            (should (= 10 (emacs-redisplay-glyph-pixel-advance glyph)))))))))
+
+(ert-deftest emacs-redisplay-test-plain-long-line-does-not-scan-pixel-prefix ()
+  "Ordinary GUI text does not rescan prior glyphs for stretch alignment."
+  (emacs-redisplay-test--with-fresh-world
+    (emacs-redisplay-test--with-buffer b "plain"
+      (let ((emacs-redisplay--pixel-cell-width 10))
+        (cl-letf (((symbol-function
+                    'emacs-redisplay--reversed-token-pixel-width)
+                   (lambda (&rest _)
+                     (ert-fail "Plain text triggered a pixel-prefix scan"))))
+          (should
+           (= 512
+              (length (emacs-redisplay--display-tokens
+                       (make-string 512 ?x) 1 b nil)))))))))
+
 (ert-deftest emacs-redisplay-test-display-non-space-keeps-char ()
   "A non-`(space ...)' display spec is stored but does not change layout.
 Image/slice specs need backend glyph support (later increment); the
@@ -1045,6 +1574,79 @@ char width and codepoint must stay intact so they do not regress."
           (should (eq 'right-to-left
                       (emacs-redisplay-glyph-row-direction row))))))))
 
+(ert-deftest emacs-redisplay-test-bidi-explicit-direction-decorated-row-key ()
+  "Decorated rows carry explicit direction outside the row cache key slot."
+  (emacs-redisplay-test--with-fresh-world
+    (let* ((window (emacs-window-selected-window))
+           (buffer (generate-new-buffer " *redisplay-bidi-decorated*"))
+           (tokens (list (emacs-redisplay--make-glyph :char ?a :width 1 :buf-pos 1)
+                         (emacs-redisplay--make-glyph :char ?b :width 1 :buf-pos 2)
+                         (emacs-redisplay--make-glyph :char ?c :width 1 :buf-pos 3)))
+           (emacs-redisplay--pixel-paragraph-direction nil)
+           (emacs-redisplay--pixel-cell-width nil)
+           (emacs-redisplay--xcb-window-p nil))
+      (unwind-protect
+          (progn
+            (with-current-buffer buffer
+              (insert "abc")
+              (setq bidi-paragraph-direction 'right-to-left))
+            (let* ((rtl (car (emacs-redisplay--source-entries
+                              window "abc" 1 4 20 buffer nil)))
+                   (rtl-key (nth 4 rtl)))
+              (should (eq 'right-to-left (nth 6 rtl)))
+              (with-current-buffer buffer
+                (setq bidi-paragraph-direction 'left-to-right))
+              (let ((ltr (car (emacs-redisplay--source-entries
+                               window "abc" 1 4 20 buffer nil))))
+                (should (eq 'left-to-right (nth 6 ltr)))
+                (should-not (equal rtl-key (nth 4 ltr)))))
+            (with-current-buffer buffer
+              (setq bidi-paragraph-direction 'right-to-left))
+            (cl-letf (((symbol-function 'emacs-redisplay--selective-tokens)
+                       (lambda (&rest _) tokens)))
+              (let* ((rtl (car (emacs-redisplay--source-entries
+                                window "abc" 1 4 20 buffer '(decorated))))
+                     (rtl-key (nth 4 rtl)))
+                (should (eq :bidi (car rtl-key)))
+                (should (null (nth 5 rtl)))
+                (should (eq 'right-to-left (nth 6 rtl)))
+                (with-current-buffer buffer
+                  (setq bidi-paragraph-direction 'left-to-right))
+                (let ((ltr (car (emacs-redisplay--source-entries
+                                 window "abc" 1 4 20 buffer '(decorated)))))
+                  (should (eq :bidi (car (nth 4 ltr))))
+                  (should (eq 'left-to-right (nth 6 ltr)))
+                  (should-not (equal rtl-key (nth 4 ltr))))))
+            (with-current-buffer buffer
+              (setq bidi-paragraph-direction 'right-to-left)
+              (setq bidi-display-reordering nil))
+            (should-not (emacs-redisplay--buffer-bidi-reordering-enabled-p buffer))
+            (should (eq 'left-to-right
+                        (emacs-redisplay--explicit-buffer-paragraph-direction buffer))))
+        (when (buffer-live-p buffer) (kill-buffer buffer))))))
+
+(ert-deftest emacs-redisplay-test-bidi-disabled-keeps-logical-row-order ()
+  "Disabling bidi reordering preserves source order for Hebrew glyphs."
+  (emacs-redisplay-test--with-fresh-world
+    (let* ((handle (emacs-redisplay-init))
+           (window (emacs-window-selected-window))
+           (buffer (generate-new-buffer " *redisplay-bidi-disabled*")))
+      (unwind-protect
+          (progn
+            (with-current-buffer buffer
+              (insert (string #x05D0 #x05D1 #x05D2))
+              (setq-local bidi-display-reordering nil)
+              (goto-char (point-min)))
+            (emacs-window-set-window-buffer window buffer)
+            (let* ((matrix (emacs-redisplay-redisplay-window handle window))
+                   (row (emacs-redisplay-glyph-row matrix 0))
+                   (glyphs (emacs-redisplay-glyph-row-glyphs row)))
+              (should (eq 'left-to-right
+                          (emacs-redisplay-glyph-row-direction row)))
+              (should (= #x05D0 (emacs-redisplay-glyph-char (aref glyphs 0))))
+              (should (= #x05D2 (emacs-redisplay-glyph-char (aref glyphs 2)))))
+        (when (buffer-live-p buffer) (kill-buffer buffer)))))))
+
 ;;; H''''''. bidi RTL reordering (C1 v2 increment — Doc 15)
 
 (ert-deftest emacs-redisplay-test-bidi-rtl-row-reversed ()
@@ -1066,6 +1668,47 @@ char width and codepoint must stay intact so they do not regress."
           ;; right edge (W-1) = logical-first char (alef, pos 1)
           (should (= #x05D0 (emacs-redisplay-glyph-char (aref v (- W 1)))))
           (should (= 1 (emacs-redisplay-glyph-buf-pos (aref v (- W 1))))))))))
+
+(ert-deftest emacs-redisplay-test-composition-interior-caret-uses-following-glyph ()
+  "An interior composition position maps to the following visual glyph."
+  (let* ((glyphs (vector
+                  (emacs-redisplay--make-glyph :char ?a :buf-pos 1
+                                                :composition '(769))
+                  (emacs-redisplay--make-glyph :char ?b :buf-pos 3)
+                  (emacs-redisplay--make-glyph :char #x05D1 :buf-pos 5)
+                  (emacs-redisplay--make-glyph :char #x05D0 :buf-pos 4)
+                  (emacs-redisplay--make-glyph :char ?c :buf-pos 6)))
+         (row (emacs-redisplay--make-glyph-row
+               :glyphs glyphs :used (length glyphs) :start-pos 1 :end-pos 8))
+         (matrix (emacs-redisplay--make-glyph-matrix
+                  :rows (vector row) :height 1 :width 5)))
+    (should (equal '(0 . 0)
+                   (emacs-redisplay--visual-cursor-for-point matrix 1)))
+    ;; Position 2 is the combining mark inside the composed glyph.  GNU
+    ;; locates its cursor on the following source glyph before scanning.
+    (should (equal '(0 . 1)
+                   (emacs-redisplay--visual-cursor-for-point matrix 2)))
+    (should (equal '(0 . 1)
+                   (emacs-redisplay--visual-cursor-for-point matrix 3)))))
+
+(ert-deftest emacs-redisplay-test-rtl-row-boundaries-use-source-newline-caret ()
+  "RTL row transitions use the source newline, including trailing EOB."
+  (with-temp-buffer
+    (insert "abcdef\nxy\n")
+    (let ((first (emacs-redisplay--make-glyph-row :start-pos 1 :end-pos 8))
+          (second (emacs-redisplay--make-glyph-row :start-pos 8 :end-pos 11))
+          (eob (emacs-redisplay--make-glyph-row :start-pos 11 :end-pos 11)))
+      (should (= 7 (emacs-redisplay--visual-row-newline-caret
+                    first second 6 (current-buffer))))
+      (should (= 7 (emacs-redisplay--visual-row-newline-caret
+                    second first 8 (current-buffer))))
+      (should (= 11 (emacs-redisplay--visual-row-newline-caret
+                     second eob 10 (current-buffer))))
+      (should-not (emacs-redisplay--visual-row-newline-caret
+                   eob second 11 (current-buffer)))
+      (setf (emacs-redisplay-glyph-row-continuation-p second) t)
+      (should-not (emacs-redisplay--visual-row-newline-caret
+                   first second 6 (current-buffer))))))
 
 (ert-deftest emacs-redisplay-test-bidi-ltr-row-not-reversed ()
   "An LTR paragraph row keeps logical order (no reordering)."
@@ -1426,8 +2069,37 @@ content and surrounding context (N1 alone could split the pair)."
   "Reset the local face registry + cache before BODY."
   (declare (indent 0) (debug (body)))
   `(let ((emacs-redisplay--face-registry (make-hash-table :test 'eq))
+         (emacs-redisplay--default-mode-line-faces (make-hash-table :test 'eq))
          (emacs-redisplay--face-cache (make-hash-table :test 'equal)))
      ,@body))
+
+(ert-deftest emacs-redisplay-test-gui-mode-line-defaults-use-gnu-specs-unless-explicit ()
+  "Color GUI mode lines use GNU active/inactive specs, but keep explicit faces."
+  (let ((emacs-redisplay--face-registry (make-hash-table :test 'eq))
+        (emacs-redisplay--default-mode-line-faces (make-hash-table :test 'eq))
+        (emacs-redisplay--face-cache (make-hash-table :test 'equal))
+        (emacs-redisplay--face-frame 'test-color-frame))
+    (puthash 'mode-line '(:inverse-video t) emacs-redisplay--face-registry)
+    (puthash 'mode-line t emacs-redisplay--default-mode-line-faces)
+    (puthash 'mode-line-inactive '(:inherit mode-line) emacs-redisplay--face-registry)
+    (puthash 'mode-line-inactive t emacs-redisplay--default-mode-line-faces)
+    (cl-letf (((symbol-function 'nelisp-face-attributes) (lambda (_face) nil))
+              ((symbol-function 'emacs-redisplay--gnu-color-frame-p)
+               (lambda (frame) (eq frame 'test-color-frame)))
+              ((symbol-function 'emacs-redisplay--gnu-face-attributes)
+               (lambda (face)
+                 (pcase face
+                   ('mode-line '(:foreground "black" :background "grey75"))
+                   ('mode-line-inactive
+                    '(:foreground "grey20" :background "grey90"))
+                   (_ nil)))))
+      (should (equal '(:foreground "black" :background "grey75")
+                     (emacs-redisplay--face-attributes-from-registry 'mode-line)))
+      (should (equal '(:foreground "grey20" :background "grey90")
+                     (emacs-redisplay--face-attributes-from-registry 'mode-line-inactive)))
+      (emacs-redisplay-defface 'mode-line '(:foreground "pink"))
+      (should (equal '(:foreground "pink")
+                     (emacs-redisplay--face-attributes-from-registry 'mode-line))))))
 
 (ert-deftest emacs-redisplay-test-realize-face-nil-returns-nil ()
   "Realizing nil yields nil (= default face, no SGR emitted)."
@@ -1965,6 +2637,47 @@ buffer char at the overlay's start position."
               ;; The cell at column 1 (= "e") carries SOME face information.
               (should (eq ?e (car cell-1)))
               (should (cdr cell-1)))))))))
+
+(ert-deftest emacs-redisplay-test-pixel-warm-ascii-append-matches-cold-wrap ()
+  "A cached ASCII prefix must not bypass the realized pixel row capacity."
+  (let ((emacs-redisplay--pixel-cell-width 14)
+        (emacs-redisplay--xcb-window-p t)
+        (emacs-redisplay-truncate-lines nil))
+    (cl-labels
+        ((warm-value (prefix text advance)
+           (let* ((glyph (emacs-redisplay--make-glyph
+                          :char (aref prefix 0) :width 1
+                          :pixel-advance advance :pixel-family "probe"))
+                  (old-key (list prefix 2 nil nil 8 nil nil nil t (list 14)))
+                  (key (cons text (cdr old-key)))
+                  (row (list (vector glyph) 1 (1+ (length prefix)) nil))
+                  (old (list (cons old-key (cons 1 (list row))))))
+             (cons glyph
+                   (emacs-redisplay--source-value key 1 (+ 1 (length text)) old nil))))
+         (cold-rows (text)
+           (emacs-redisplay--token-rows
+            (cl-letf (((symbol-function 'emacs-redisplay--measure-pixel-font)
+                       (lambda (char &optional _face)
+                         (cons (if (= char ?W) 16 4) "probe"))))
+              (emacs-redisplay--plain-ascii-tokens text 1))
+            1 (+ 1 (length text)) 2)))
+      (cl-letf (((symbol-function 'emacs-redisplay--measure-pixel-font)
+                 (lambda (char &optional _face)
+                   (cons (if (= char ?W) 16 4) "probe"))))
+        (let* ((positive (warm-value "i" "ii" 4))
+               (positive-rows (cddr positive))
+               (positive-cold (cold-rows "ii"))
+               (negative (warm-value "W" "WW" 16))
+               (negative-rows (cddr negative))
+               (negative-cold (cold-rows "WW")))
+          ;; The fitting prefix keeps its original glyph object on the fast path.
+          (should (= (length positive-rows) (length positive-cold)))
+          (should (eq (car positive) (aref (caar positive-rows) 0)))
+          ;; Two 16px glyphs exceed the 28px row; warm and cold both wrap.
+          (should (= (length negative-rows) 2))
+          (should (= (length negative-rows) (length negative-cold)))
+          (should-not (eq (car negative) (aref (caar negative-rows) 0))))))))
+
 
 (provide 'emacs-redisplay-test)
 

@@ -90,15 +90,35 @@
       (nelisp--load-vendor-bytecode file)
     (load file nil 'no-message t t)))
 
+(defvar nemacs-runtime-image-preload--bytecode-libraries
+  '("emacs-lisp/register.el" "staged-emacs-lisp/window.el")
+  "GNU libraries the runtime image keeps as GNU byte code.
+Every other preloaded GNU library is loaded from source (see
+`nemacs-runtime-image-preload--gnu-file').  register.el and window.el
+stay byte code because their byte-code identity is part of tested GNU
+behaviour (test/par-bytecode-image*.el: `symbol-file' names the .elc and
+`byte-code-function-p' holds).")
+
 (defun nemacs-runtime-image-preload--gnu-file (repo-root library)
-  "Resolve LIBRARY in REPO-ROOT, preferring the genuine GNU bytecode."
+  "Resolve LIBRARY in REPO-ROOT: its GNU source, or its GNU byte code for
+the staged files and `nemacs-runtime-image-preload--bytecode-libraries'."
   (let* ((source (concat repo-root "/vendor/" library))
          (compiled
           (cond
-           ((member library '("staged-emacs-lisp/window.el"
-                              "staged-emacs-lisp/faces.el"))
+           ((member library '("staged-emacs-lisp/window.el"))
             (concat repo-root "/vendor/emacs-lisp/"
                     (file-name-nondirectory library) "c"))
+           ;; Run hot GNU libraries from source: NeLisp executes GNU byte
+           ;; code several times slower than its own closures (key-parse
+           ;; 863 us as byte code vs 280 us from source, GNU 5.5 us), and
+           ;; init.el calls these thousands of times (keymap-set,
+           ;; key-parse, key-valid-p, define-keymap).  Same GNU source,
+           ;; same behaviour; measured 2026-11-29 (owner init replay,
+           ;; two bakes): 15.7 -> 14.9 s harness, 16.7 -> 15.8-15.9 s
+           ;; with the journal directory present.
+           ((not (member library
+                         nemacs-runtime-image-preload--bytecode-libraries))
+            nil)
            ((string-suffix-p ".el" library) (concat source "c")))))
     (if (and compiled (file-readable-p compiled)) compiled source)))
 
@@ -211,6 +231,18 @@ bootstrap, ahead of the bundled mode definitions that create abbrev tables."
                      "emacs-lisp/bindings.el"
                      "emacs-lisp/files.el"
                      "emacs-lisp/menu-bar.el"
+                     ;; VC consults every handled backend on the first
+                     ;; visit and save; loading them there cost 0.4 s per
+                     ;; session.  GNU loads them lazily from fast bytecode.
+                     "emacs-lisp/vc/diff-mode.el"
+                     "emacs-lisp/vc/vc-rcs.el"
+                     "emacs-lisp/vc/vc-cvs.el"
+                     "emacs-lisp/vc/vc-svn.el"
+                     "emacs-lisp/vc/vc-sccs.el"
+                     "emacs-lisp/vc/vc-src.el"
+                     "emacs-lisp/vc/vc-bzr.el"
+                     "emacs-lisp/vc/vc-git.el"
+                     "emacs-lisp/vc/vc-hg.el"
                      "emacs-lisp/international/ja-dic-utl.el"
                      "emacs-lisp/eshell/eshell.el"
                      "emacs-lisp/eshell/em-basic.el"
@@ -226,6 +258,14 @@ bootstrap, ahead of the bundled mode definitions that create abbrev tables."
       ;; the complete menus with defvar, which requires unbound variables.
       (makunbound 'menu-bar-edit-menu)
       (makunbound 'menu-bar-options-menu))
+    (when (and (equal library "emacs-lisp/bindings.el")
+               (boundp 'emacs-redisplay--mode-line-placeholders))
+      ;; Redisplay's standalone placeholders are terminal-shaped constants.
+      ;; GNU's mode-line constructs are `defvar's, so unbind the placeholders
+      ;; that are still in place and let bindings.el install the real ones.
+      (dolist (symbol emacs-redisplay--mode-line-placeholders)
+        (makunbound symbol))
+      (setq emacs-redisplay--mode-line-placeholders nil))
     ;; Keep the reader's environment store and the byte-compiled GNU
     ;; accessors.  Interpreting the accessors changes the error datum when
     ;; an attribute list has an improper tail.
@@ -250,12 +290,30 @@ bootstrap, ahead of the bundled mode definitions that create abbrev tables."
                   (dolist (feature (cdr (assoc library
                                               nemacs-runtime-image-preload--compiled-prerequisites)))
                     (require feature)))
-                (nemacs-runtime-image-preload--load-source-file file))
+                (let ((earlier-minor-modes
+                       (and (equal library "emacs-lisp/bindings.el")
+                            (boundp 'minor-mode-alist)
+                            (copy-sequence minor-mode-alist))))
+                  (nemacs-runtime-image-preload--load-source-file file)
+                  ;; bindings.el `setq's minor-mode-alist; GNU loads it
+                  ;; before the minor modes registered here (eldoc), so
+                  ;; keep their lighters.
+                  (dolist (entry (reverse earlier-minor-modes))
+                    (unless (assq (car-safe entry) minor-mode-alist)
+                      (push entry minor-mode-alist)))))
             (error
              (message "Error preloading GNU library %s" library)
              (signal (car err) (cdr err))))
         (dolist (entry saved)
-          (fset (car entry) (cdr entry)))))))
+          (fset (car entry) (cdr entry))))))
+  ;; GNU's Snarf-documentation indexes etc/DOC at dump time.  Build the
+  ;; primitive docstring table here so the first `documentation' call
+  ;; (C-h f, eldoc) does not scan the 1 MB file (3 s in a session).
+  (when (fboundp 'emacs-cc-doc-1--subr-docs)
+    (emacs-cc-doc-1--subr-docs))
+  ;; Snarf-documentation also records C variables' DOC offsets.
+  (when (fboundp 'emacs-cc-doc-1-install-variable-offsets)
+    (emacs-cc-doc-1-install-variable-offsets)))
 
 (defun tab-bar-current-tab (&optional frame)
   "Return the selected tab's parameters on FRAME."
@@ -280,6 +338,10 @@ bootstrap, ahead of the bundled mode definitions that create abbrev tables."
         (owner (symbol-file 'cl-pushnew 'defun)))
     (unless (equal owner provider)
       (nemacs-runtime-image-preload--load-source-file provider)))
+  ;; regexp-opt is otherwise autoloaded from its .elc; its functions run
+  ;; on every `regexp-opt' call during startup, faster from source.
+  (load (concat repo-root "/vendor/emacs-lisp/emacs-lisp/regexp-opt.el")
+        nil 'no-message t t)
   ;; These .elc files use the full loader installed by the bundle.
   (let ((cl-macs (concat repo-root "/vendor/emacs-lisp/emacs-lisp/cl-macs.elc"))
         (subr-x (concat repo-root "/vendor/emacs-lisp/emacs-lisp/subr-x.elc")))
@@ -631,7 +693,7 @@ The former wrappers pointed `ielm' and `ielm-send-input' at the
       (fset 'minibuffer-complete '(lambda () nil)))
     (unless (fboundp 'minibuffer-complete-and-exit)
       (fset 'minibuffer-complete-and-exit
-            '(lambda ()
+            #'(lambda ()
                (require 'emacs-minibuffer-builtins)
                (exit-minibuffer))))
     (provide 'minibuffer))
@@ -747,7 +809,7 @@ image startup."
     (defvar emacs-process--fallback-next-pid 10000))
   (unless (fboundp 'emacs-process--fallback-process-p)
     (fset 'emacs-process--fallback-process-p
-          '(lambda (object)
+          #'(lambda (object)
              (if (vectorp object)
                  (if (<= 10 (length object))
                      (eq (aref object 0) emacs-process--fallback-tag)
@@ -755,7 +817,7 @@ image startup."
                nil))))
   (unless (fboundp 'emacs-process--fallback-plist-get)
     (fset 'emacs-process--fallback-plist-get
-          '(lambda (plist prop)
+          #'(lambda (plist prop)
              (let ((value nil)
                    (found nil))
                (while (if plist (not found) nil)
@@ -767,13 +829,13 @@ image startup."
                value))))
   (unless (fboundp 'emacs-process--fallback-buffer)
     (fset 'emacs-process--fallback-buffer
-          '(lambda (buffer)
+          #'(lambda (buffer)
              (if (if (stringp buffer) (fboundp 'get-buffer-create) nil)
                  (get-buffer-create buffer)
                buffer))))
   (unless (fboundp 'emacs-process--fallback-sentinel-event)
     (fset 'emacs-process--fallback-sentinel-event
-          '(lambda (status)
+          #'(lambda (status)
              (if (if (integerp status) (= status 0) nil)
                  "finished\n"
                (concat "exited abnormally with code "
@@ -781,7 +843,7 @@ image startup."
                        "\n")))))
   (unless (fboundp 'emacs-process--fallback-make-process)
     (fset 'emacs-process--fallback-make-process
-          '(lambda (&rest plist)
+          #'(lambda (&rest plist)
              (let ((name (or (emacs-process--fallback-plist-get plist :name)
                              "process"))
                    (buffer (emacs-process--fallback-buffer
@@ -818,7 +880,7 @@ image startup."
   ;; directories (exit 127 = shell cannot-execute convention).
   (unless (fboundp 'emacs-process--call-process-cwd)
     (fset 'emacs-process--call-process-cwd
-          '(lambda ()
+          #'(lambda ()
              (if (boundp 'default-directory)
                  (if (stringp default-directory)
                      (if (> (length default-directory) 0)
@@ -830,7 +892,7 @@ image startup."
                nil))))
   (unless (fboundp 'emacs-process-call-process)
     (fset 'emacs-process-call-process
-          '(lambda (program &optional infile destination display &rest args)
+          #'(lambda (program &optional infile destination display &rest args)
              (let ((cwd (emacs-process--call-process-cwd)))
                (if cwd
                    (progn
@@ -851,11 +913,11 @@ image startup."
                 (t 1))))))
   (unless (fboundp 'call-process)
     (fset 'call-process
-          '(lambda (&rest args)
+          #'(lambda (&rest args)
              (apply 'emacs-process-call-process args))))
   (unless (fboundp 'emacs-process-call-process-region)
     (fset 'emacs-process-call-process-region
-          '(lambda (start end program &optional delete destination display
+          #'(lambda (start end program &optional delete destination display
                           &rest args)
              (cond
               ((fboundp 'nelisp-process-call-process-region)
@@ -880,38 +942,38 @@ image startup."
               (t 1)))))
   (unless (fboundp 'call-process-region)
     (fset 'call-process-region
-          '(lambda (&rest args)
+          #'(lambda (&rest args)
              (apply 'emacs-process-call-process-region args))))
   (unless (fboundp 'emacs-process-start-process)
     (fset 'emacs-process-start-process
-          '(lambda (name buffer program &rest program-args)
+          #'(lambda (name buffer program &rest program-args)
              (emacs-process--fallback-make-process
               :name name
               :buffer buffer
               :command (cons program program-args)))))
   (unless (fboundp 'start-process)
     (fset 'start-process
-          '(lambda (&rest args)
+          #'(lambda (&rest args)
              (apply 'emacs-process-start-process args))))
   (unless (fboundp 'emacs-process-make-process)
     (fset 'emacs-process-make-process
-          '(lambda (&rest plist)
+          #'(lambda (&rest plist)
              (apply 'emacs-process--fallback-make-process plist))))
   (unless (fboundp 'make-process)
     (fset 'make-process
-          '(lambda (&rest plist)
+          #'(lambda (&rest plist)
              (apply 'emacs-process-make-process plist))))
   (unless (fboundp 'emacs-process-processp)
     (fset 'emacs-process-processp
-          '(lambda (object)
+          #'(lambda (object)
              (emacs-process--fallback-process-p object))))
   (unless (fboundp 'processp)
     (fset 'processp
-          '(lambda (object)
+          #'(lambda (object)
              (emacs-process-processp object))))
   (unless (fboundp 'emacs-process-process-list)
     (fset 'emacs-process-process-list
-          '(lambda ()
+          #'(lambda ()
              (let ((items emacs-process--fallback-processes)
                    (result nil))
                (while items
@@ -922,79 +984,79 @@ image startup."
                result))))
   (unless (fboundp 'process-list)
     (fset 'process-list
-          '(lambda ()
+          #'(lambda ()
              (emacs-process-process-list))))
   (unless (fboundp 'emacs-process-process-status)
     (fset 'emacs-process-process-status
-          '(lambda (process)
+          #'(lambda (process)
              (if (emacs-process--fallback-process-p process)
                  (aref process 4)
                nil))))
   (unless (fboundp 'process-status)
     (fset 'process-status
-          '(lambda (process)
+          #'(lambda (process)
              (emacs-process-process-status process))))
   (unless (fboundp 'emacs-process-process-exit-status)
     (fset 'emacs-process-process-exit-status
-          '(lambda (process)
+          #'(lambda (process)
              (if (emacs-process--fallback-process-p process)
                  (or (aref process 5) 0)
                0))))
   (unless (fboundp 'process-exit-status)
     (fset 'process-exit-status
-          '(lambda (process)
+          #'(lambda (process)
              (emacs-process-process-exit-status process))))
   (unless (fboundp 'emacs-process-process-buffer)
     (fset 'emacs-process-process-buffer
-          '(lambda (process)
+          #'(lambda (process)
              (if (emacs-process--fallback-process-p process)
                  (aref process 2)
                nil))))
   (unless (fboundp 'process-buffer)
     (fset 'process-buffer
-          '(lambda (process)
+          #'(lambda (process)
              (emacs-process-process-buffer process))))
   (unless (fboundp 'emacs-process-process-name)
     (fset 'emacs-process-process-name
-          '(lambda (process)
+          #'(lambda (process)
              (if (emacs-process--fallback-process-p process)
                  (aref process 1)
                ""))))
   (unless (fboundp 'process-name)
     (fset 'process-name
-          '(lambda (process)
+          #'(lambda (process)
              (emacs-process-process-name process))))
   (unless (fboundp 'emacs-process-process-command)
     (fset 'emacs-process-process-command
-          '(lambda (process)
+          #'(lambda (process)
              (if (emacs-process--fallback-process-p process)
                  (aref process 3)
                nil))))
   (unless (fboundp 'process-command)
     (fset 'process-command
-          '(lambda (process)
+          #'(lambda (process)
              (emacs-process-process-command process))))
   (unless (fboundp 'emacs-process-process-id)
     (fset 'emacs-process-process-id
-          '(lambda (process)
+          #'(lambda (process)
              (if (emacs-process--fallback-process-p process)
                  (aref process 9)
                nil))))
   (unless (fboundp 'process-id)
     (fset 'process-id
-          '(lambda (process)
+          #'(lambda (process)
              (emacs-process-process-id process))))
   (unless (fboundp 'emacs-process-process-mark)
     (fset 'emacs-process-process-mark
-          '(lambda (process)
+          #'(lambda (process)
              nil)))
   (unless (fboundp 'process-mark)
     (fset 'process-mark
-          '(lambda (process)
+          #'(lambda (process)
              (emacs-process-process-mark process))))
   (unless (fboundp 'emacs-process-set-process-filter)
     (fset 'emacs-process-set-process-filter
-          '(lambda (process filter)
+          #'(lambda (process filter)
              (if (emacs-process--fallback-process-p process)
                  (progn
                    (aset process 6 filter)
@@ -1002,11 +1064,11 @@ image startup."
                nil))))
   (unless (fboundp 'set-process-filter)
     (fset 'set-process-filter
-          '(lambda (process filter)
+          #'(lambda (process filter)
              (emacs-process-set-process-filter process filter))))
   (unless (fboundp 'emacs-process-set-process-sentinel)
     (fset 'emacs-process-set-process-sentinel
-          '(lambda (process sentinel)
+          #'(lambda (process sentinel)
              (if (emacs-process--fallback-process-p process)
                  (progn
                    (aset process 7 sentinel)
@@ -1014,20 +1076,20 @@ image startup."
                nil))))
   (unless (fboundp 'set-process-sentinel)
     (fset 'set-process-sentinel
-          '(lambda (process sentinel)
+          #'(lambda (process sentinel)
              (emacs-process-set-process-sentinel process sentinel))))
   (unless (fboundp 'emacs-process-accept-process-output)
     (fset 'emacs-process-accept-process-output
-          '(lambda (&optional process seconds millisec just-this-one)
+          #'(lambda (&optional process seconds millisec just-this-one)
              nil)))
   (unless (fboundp 'accept-process-output)
     (fset 'accept-process-output
-          '(lambda (&optional process seconds millisec just-this-one)
+          #'(lambda (&optional process seconds millisec just-this-one)
              (emacs-process-accept-process-output
               process seconds millisec just-this-one))))
   (unless (fboundp 'emacs-process-signal-process)
     (fset 'emacs-process-signal-process
-          '(lambda (process-or-pid signum)
+          #'(lambda (process-or-pid signum)
              (if (emacs-process--fallback-process-p process-or-pid)
                  (progn
                    (aset process-or-pid 4 'signal)
@@ -1036,35 +1098,35 @@ image startup."
                nil))))
   (unless (fboundp 'signal-process)
     (fset 'signal-process
-          '(lambda (process-or-pid signum)
+          #'(lambda (process-or-pid signum)
              (emacs-process-signal-process process-or-pid signum))))
   (unless (fboundp 'emacs-process-kill-process)
     (fset 'emacs-process-kill-process
-          '(lambda (process)
+          #'(lambda (process)
              (signal-process process 'KILL))))
   (unless (fboundp 'kill-process)
     (fset 'kill-process
-          '(lambda (process)
+          #'(lambda (process)
              (emacs-process-kill-process process))))
   (unless (fboundp 'emacs-process-process-send-string)
     (fset 'emacs-process-process-send-string
-          '(lambda (process string)
+          #'(lambda (process string)
              nil)))
   (unless (fboundp 'process-send-string)
     (fset 'process-send-string
-          '(lambda (process string)
+          #'(lambda (process string)
              (emacs-process-process-send-string process string))))
   (unless (fboundp 'emacs-process-process-send-eof)
     (fset 'emacs-process-process-send-eof
-          '(lambda (&optional process)
+          #'(lambda (&optional process)
              nil)))
   (unless (fboundp 'process-send-eof)
     (fset 'process-send-eof
-          '(lambda (&optional process)
+          #'(lambda (&optional process)
              (emacs-process-process-send-eof process))))
   (unless (fboundp 'emacs-process-delete-process)
     (fset 'emacs-process-delete-process
-          '(lambda (process)
+          #'(lambda (process)
              (if (emacs-process--fallback-process-p process)
                  (progn
                    (aset process 8 t)
@@ -1072,11 +1134,11 @@ image startup."
                nil))))
   (unless (fboundp 'delete-process)
     (fset 'delete-process
-          '(lambda (process)
+          #'(lambda (process)
              (emacs-process-delete-process process))))
   (unless (fboundp 'emacs-process-shell-command)
     (fset 'emacs-process-shell-command
-          '(lambda (command &optional output-buffer error-buffer)
+          #'(lambda (command &optional output-buffer error-buffer)
              (call-process emacs-process-shell-file-name
                            nil
                            (if output-buffer output-buffer t)
@@ -1085,12 +1147,12 @@ image startup."
                            command))))
   (unless (fboundp 'shell-command)
     (fset 'shell-command
-          '(lambda (command &optional output-buffer error-buffer)
+          #'(lambda (command &optional output-buffer error-buffer)
              (emacs-process-shell-command
               command output-buffer error-buffer))))
   (unless (fboundp 'emacs-process-shell-command-on-region)
     (fset 'emacs-process-shell-command-on-region
-          '(lambda (start end command &optional output-buffer replace-flag
+          #'(lambda (start end command &optional output-buffer replace-flag
                           error-buffer display-error-buffer
                           region-noncontiguous-p)
              (let ((destination
@@ -1116,7 +1178,7 @@ image startup."
                status))))
   (unless (fboundp 'shell-command-on-region)
     (fset 'shell-command-on-region
-          '(lambda (start end command &optional output-buffer replace-flag
+          #'(lambda (start end command &optional output-buffer replace-flag
                           error-buffer display-error-buffer
                           region-noncontiguous-p)
              (emacs-process-shell-command-on-region
@@ -1124,7 +1186,7 @@ image startup."
               display-error-buffer region-noncontiguous-p))))
   (unless (fboundp 'emacs-process-async-shell-command)
     (fset 'emacs-process-async-shell-command
-          '(lambda (command &optional output-buffer error-buffer)
+          #'(lambda (command &optional output-buffer error-buffer)
              (make-process
               :name (concat "async-shell-command<" command ">")
               :buffer (or output-buffer "*Async Shell Command*")
@@ -1133,12 +1195,12 @@ image startup."
                              command)))))
   (unless (fboundp 'async-shell-command)
     (fset 'async-shell-command
-          '(lambda (command &optional output-buffer error-buffer)
+          #'(lambda (command &optional output-buffer error-buffer)
              (emacs-process-async-shell-command
               command output-buffer error-buffer))))
   (unless (fboundp 'emacs-process-shell-command-to-string)
     (fset 'emacs-process-shell-command-to-string
-          '(lambda (command)
+          #'(lambda (command)
              (if (fboundp 'with-temp-buffer)
                  (with-temp-buffer
                    (call-process emacs-process-shell-file-name
@@ -1149,7 +1211,7 @@ image startup."
                ""))))
   (unless (fboundp 'shell-command-to-string)
     (fset 'shell-command-to-string
-          '(lambda (command)
+          #'(lambda (command)
              (emacs-process-shell-command-to-string command))))
   (provide 'emacs-process)
   (provide 'emacs-process-builtins)
@@ -1165,15 +1227,15 @@ image startup."
     (defvar emacs-frame--runtime-selected-frame nil))
   (unless (fboundp 'emacs-frame--runtime-cell)
     (fset 'emacs-frame--runtime-cell
-          '(lambda (frame key)
+          #'(lambda (frame key)
              (assq key frame))))
   (unless (fboundp 'emacs-frame--runtime-ref)
     (fset 'emacs-frame--runtime-ref
-          '(lambda (frame key)
+          #'(lambda (frame key)
              (cdr (emacs-frame--runtime-cell frame key)))))
   (unless (fboundp 'emacs-frame--runtime-set)
     (fset 'emacs-frame--runtime-set
-          '(lambda (frame key value)
+          #'(lambda (frame key value)
              (let ((cell (emacs-frame--runtime-cell frame key)))
                (if cell
                    (setcdr cell value)
@@ -1181,17 +1243,17 @@ image startup."
                value))))
   (unless (fboundp 'emacs-frame--runtime-frame-object-p)
     (fset 'emacs-frame--runtime-frame-object-p
-          '(lambda (object)
+          #'(lambda (object)
              (and (consp object)
                   (assq 'nemacs-frame object)))))
   (unless (fboundp 'emacs-frame--runtime-live-p)
     (fset 'emacs-frame--runtime-live-p
-          '(lambda (object)
+          #'(lambda (object)
              (and (emacs-frame--runtime-frame-object-p object)
                   (not (emacs-frame--runtime-ref object 'dead))))))
   (unless (fboundp 'emacs-frame--runtime-make-frame-object)
     (fset 'emacs-frame--runtime-make-frame-object
-          '(lambda (&optional parameters)
+          #'(lambda (&optional parameters)
              (setq emacs-frame--runtime-id-counter
                    (+ emacs-frame--runtime-id-counter 1))
              (let* ((id emacs-frame--runtime-id-counter)
@@ -1213,7 +1275,7 @@ image startup."
                frame))))
   (unless (fboundp 'emacs-frame--runtime-ensure-initial)
     (fset 'emacs-frame--runtime-ensure-initial
-          '(lambda ()
+          #'(lambda ()
              (unless (emacs-frame--runtime-live-p
                       emacs-frame--runtime-selected-frame)
                (let ((frame (emacs-frame--runtime-make-frame-object nil)))
@@ -1222,7 +1284,7 @@ image startup."
              emacs-frame--runtime-selected-frame)))
   (unless (fboundp 'emacs-frame--runtime-get)
     (fset 'emacs-frame--runtime-get
-          '(lambda (&optional frame)
+          #'(lambda (&optional frame)
              (let ((target (if frame
                                frame
                              (emacs-frame--runtime-ensure-initial))))
@@ -1231,7 +1293,7 @@ image startup."
                  (emacs-frame--runtime-ensure-initial))))))
   (unless (fboundp 'emacs-frame--runtime-put-parameter)
     (fset 'emacs-frame--runtime-put-parameter
-          '(lambda (frame key value)
+          #'(lambda (frame key value)
              (let* ((pcell (emacs-frame--runtime-cell frame 'parameters))
                     (plist (cdr pcell))
                     (existing (assq key plist)))
@@ -1241,7 +1303,7 @@ image startup."
                value))))
   (unless (fboundp 'emacs-frame--runtime-apply-parameters)
     (fset 'emacs-frame--runtime-apply-parameters
-          '(lambda (frame parameters)
+          #'(lambda (frame parameters)
              (dolist (pair parameters)
                (let ((key (car pair))
                      (value (cdr pair)))
@@ -1264,28 +1326,28 @@ image startup."
              frame)))
   (unless (fboundp 'emacs-frame-reset)
     (fset 'emacs-frame-reset
-          '(lambda ()
+          #'(lambda ()
              (setq emacs-frame--runtime-id-counter 0)
              (setq emacs-frame--runtime-registry nil)
              (setq emacs-frame--runtime-selected-frame nil)
              nil)))
   (unless (fboundp 'framep)
     (fset 'framep
-          '(lambda (object)
+          #'(lambda (object)
              (and (emacs-frame--runtime-frame-object-p object)
                   (emacs-frame--runtime-ref object 'backend)))))
   (unless (fboundp 'frame-live-p)
     (fset 'frame-live-p
-          '(lambda (object)
+          #'(lambda (object)
              (and (emacs-frame--runtime-live-p object)
                   (emacs-frame--runtime-ref object 'backend)))))
   (unless (fboundp 'selected-frame)
     (fset 'selected-frame
-          '(lambda ()
+          #'(lambda ()
              (emacs-frame--runtime-ensure-initial))))
   (unless (fboundp 'frame-list)
     (fset 'frame-list
-          '(lambda ()
+          #'(lambda ()
              (emacs-frame--runtime-ensure-initial)
              (let ((live nil))
                (dolist (frame emacs-frame--runtime-registry)
@@ -1294,7 +1356,7 @@ image startup."
                live))))
   (unless (fboundp 'make-frame)
     (fset 'make-frame
-          '(lambda (&optional parameters)
+          #'(lambda (&optional parameters)
              (emacs-frame--runtime-ensure-initial)
              (let ((frame
                     (emacs-frame--runtime-make-frame-object parameters)))
@@ -1303,7 +1365,7 @@ image startup."
                frame))))
   (unless (fboundp 'delete-frame)
     (fset 'delete-frame
-          '(lambda (&optional frame force)
+          #'(lambda (&optional frame force)
              (let ((target (emacs-frame--runtime-get frame)))
                (if (<= (length (frame-list)) 1)
                    nil
@@ -1314,7 +1376,7 @@ image startup."
                  nil)))))
   (unless (fboundp 'delete-other-frames)
     (fset 'delete-other-frames
-          '(lambda (&optional frame)
+          #'(lambda (&optional frame)
              (let ((keep (emacs-frame--runtime-get frame)))
                (dolist (candidate (frame-list))
                  (unless (eq candidate keep)
@@ -1322,18 +1384,18 @@ image startup."
                nil))))
   (unless (fboundp 'window-frame)
     (fset 'window-frame
-          '(lambda (&optional window)
+          #'(lambda (&optional window)
              (if (framep window)
                  window
                (selected-frame)))))
   (unless (fboundp 'frame-width)
     (fset 'frame-width
-          '(lambda (&optional frame)
+          #'(lambda (&optional frame)
              (emacs-frame--runtime-ref
               (emacs-frame--runtime-get frame) 'width))))
   (unless (fboundp 'frame-height)
     (fset 'frame-height
-          '(lambda (&optional frame)
+          #'(lambda (&optional frame)
              (emacs-frame--runtime-ref
               (emacs-frame--runtime-get frame) 'height))))
   (unless (fboundp 'frame-char-width)
@@ -1342,17 +1404,17 @@ image startup."
     (fset 'frame-char-height '(lambda (&optional frame) 16)))
   (unless (fboundp 'frame-pixel-width)
     (fset 'frame-pixel-width
-          '(lambda (&optional frame)
+          #'(lambda (&optional frame)
              (emacs-frame--runtime-ref
               (emacs-frame--runtime-get frame) 'pixel-width))))
   (unless (fboundp 'frame-pixel-height)
     (fset 'frame-pixel-height
-          '(lambda (&optional frame)
+          #'(lambda (&optional frame)
              (emacs-frame--runtime-ref
               (emacs-frame--runtime-get frame) 'pixel-height))))
   (unless (fboundp 'set-frame-size)
     (fset 'set-frame-size
-          '(lambda (frame cols lines &optional pixelwise)
+          #'(lambda (frame cols lines &optional pixelwise)
              (let ((target (emacs-frame--runtime-get frame)))
                (emacs-frame--runtime-set target 'width cols)
                (emacs-frame--runtime-set target 'height lines)
@@ -1361,14 +1423,14 @@ image startup."
                nil))))
   (unless (fboundp 'set-frame-position)
     (fset 'set-frame-position
-          '(lambda (frame x y)
+          #'(lambda (frame x y)
              (let ((target (emacs-frame--runtime-get frame)))
                (emacs-frame--runtime-set target 'left x)
                (emacs-frame--runtime-set target 'top y)
                nil))))
   (unless (fboundp 'frame-parameters)
     (fset 'frame-parameters
-          '(lambda (&optional frame)
+          #'(lambda (&optional frame)
              (let ((target (emacs-frame--runtime-get frame)))
                (append
                 (list (cons 'width (emacs-frame--runtime-ref target 'width))
@@ -1385,55 +1447,55 @@ image startup."
                 (emacs-frame--runtime-ref target 'parameters))))))
   (unless (fboundp 'frame-parameter)
     (fset 'frame-parameter
-          '(lambda (frame parameter)
+          #'(lambda (frame parameter)
              (cdr (assq parameter (frame-parameters frame))))))
   (unless (fboundp 'set-frame-parameter)
     (fset 'set-frame-parameter
-          '(lambda (frame parameter value)
+          #'(lambda (frame parameter value)
              (emacs-frame--runtime-apply-parameters
               (emacs-frame--runtime-get frame)
               (list (cons parameter value)))
              value)))
   (unless (fboundp 'modify-frame-parameters)
     (fset 'modify-frame-parameters
-          '(lambda (frame alist)
+          #'(lambda (frame alist)
              (emacs-frame--runtime-apply-parameters
               (emacs-frame--runtime-get frame) alist)
              nil)))
   (unless (fboundp 'frame-visible-p)
     (fset 'frame-visible-p
-          '(lambda (&optional frame)
+          #'(lambda (&optional frame)
              (emacs-frame--runtime-ref
               (emacs-frame--runtime-get frame) 'visible))))
   (unless (fboundp 'make-frame-visible)
     (fset 'make-frame-visible
-          '(lambda (&optional frame)
+          #'(lambda (&optional frame)
              (let ((target (emacs-frame--runtime-get frame)))
                (emacs-frame--runtime-set target 'visible t)
                target))))
   (unless (fboundp 'make-frame-invisible)
     (fset 'make-frame-invisible
-          '(lambda (&optional frame force)
+          #'(lambda (&optional frame force)
              (let ((target (emacs-frame--runtime-get frame)))
                (emacs-frame--runtime-set target 'visible nil)
                target))))
   (unless (fboundp 'raise-frame)
     (fset 'raise-frame
-          '(lambda (&optional frame)
+          #'(lambda (&optional frame)
              (emacs-frame--runtime-get frame))))
   (unless (fboundp 'lower-frame)
     (fset 'lower-frame
-          '(lambda (&optional frame)
+          #'(lambda (&optional frame)
              (emacs-frame--runtime-get frame))))
   (unless (fboundp 'select-frame)
     (fset 'select-frame
-          '(lambda (frame &optional norecord)
+          #'(lambda (frame &optional norecord)
              (when (emacs-frame--runtime-live-p frame)
                (setq emacs-frame--runtime-selected-frame frame))
              emacs-frame--runtime-selected-frame)))
   (unless (fboundp 'frame-focus)
     (fset 'frame-focus
-          '(lambda (&optional frame)
+          #'(lambda (&optional frame)
              (if frame
                  (and (eq frame emacs-frame--runtime-selected-frame) frame)
                emacs-frame--runtime-selected-frame))))
@@ -1451,7 +1513,7 @@ image startup."
   "Install the tab-bar height primitive."
   (unless (fboundp 'tab-bar-height)
     (fset 'tab-bar-height
-          '(lambda (&optional frame)
+          #'(lambda (&optional frame)
              (if (bound-and-true-p tab-bar-mode) 1 0))))
   t)
 

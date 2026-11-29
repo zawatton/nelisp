@@ -1,5 +1,9 @@
 ;;; emacs-cc-xfaces-1.el --- xfaces C primitive replacements -*- lexical-binding: t; -*-
 
+
+(defvar emacs-cc-xfaces-1-change-tick 0
+  "Incremented whenever a Lisp face attribute changes (xfaces.c face_change).")
+
 (defvar emacs-cc-xfaces-1--alternative-font-family-alist nil)
 (defvar emacs-cc-xfaces-1--alternative-font-registry-alist nil)
 (defvar emacs-cc-xfaces-1--font-selection-order '(:width :height :weight :slant))
@@ -252,6 +256,9 @@
     (unless (symbolp attr)
       (signal 'wrong-type-argument (list 'symbolp attr)))
     (setq face (nelisp--resolve-face-name face t))
+    ;; Like xfaces.c's face_change, tell caches keyed on faces that a
+    ;; face attribute changed.
+    (setq emacs-cc-xfaces-1-change-tick (1+ emacs-cc-xfaces-1-change-tick))
     (if (eq frame 0)
         (progn
           (internal-set-lisp-face-attribute face attr value t)
@@ -270,6 +277,7 @@
 
   (defun internal-copy-lisp-face (from to frame new-frame)
     "Copy FROM on FRAME into TO on NEW-FRAME, preserving independent stores."
+    (setq emacs-cc-xfaces-1-change-tick (1+ emacs-cc-xfaces-1-change-tick))
     (unless (symbolp from)
       (signal 'wrong-type-argument (list 'symbolp from)))
     (unless (symbolp to)

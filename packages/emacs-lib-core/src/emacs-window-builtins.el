@@ -111,13 +111,37 @@ fix already applied to `emacs-font-lock-builtins.el' /
               (list (if any-window 'windowp 'window-live-p) w)))
     w))
 
+(defun emacs-window-builtins--frame-live-p (frame)
+  "Return non-nil when FRAME is a live shared or public frame.
+Batch sessions keep GNU's native public `frame-live-p', which does not
+know the shared frame records this bridge resolves frames to."
+  (or (and (emacs-frame-p frame) (not (emacs-frame-dead-p frame)))
+      (frame-live-p frame)))
+
 (defun emacs-window-builtins--frame (frame &optional allow-window)
   "Validate FRAME, optionally accepting a valid window."
   (unless (or (null frame)
               (and allow-window (window-valid-p frame))
-              (frame-live-p frame))
+              ;; A shared frame may reach this bridge before the public
+              ;; `frame-live-p' dispatcher has been installed by GUI startup.
+              (emacs-window-builtins--frame-live-p frame))
     (signal 'wrong-type-argument (list 'frame-live-p frame)))
-  (or frame (selected-frame)))
+  (let ((selected (and (fboundp 'emacs-frame-selected-frame)
+                       (condition-case nil
+                           (emacs-frame-selected-frame)
+                         (error nil)))))
+    ;; A GUI frontend registers GNU's native frame as the public identity of
+    ;; a shared record; resolve a registered frame through that registry.
+    ;; Otherwise the XCB bootstrap's legacy selected-frame value stands for
+    ;; the selected record; explicit foreign frames keep their identity.
+    (let* ((public (or frame (selected-frame)))
+           (twin (and (fboundp 'emacs-frame-shared-twin)
+                      (emacs-frame-shared-twin public))))
+      (cond (twin twin)
+            ((and (emacs-frame-p selected)
+                  (or (null frame) (eq frame (selected-frame))))
+             selected)
+            (t public)))))
 
 (defun emacs-window-builtins--position (position)
   "Decode an integer or marker POSITION."
@@ -129,13 +153,14 @@ fix already applied to `emacs-font-lock-builtins.el' /
   "Return FRAME's leaves, including its minibuffer as MINIBUF requests."
   (let* ((root (and (emacs-frame-p frame) (emacs-frame-root-window frame)))
          (windows (if root (emacs-window--leaves-of root)
-                    (and (eq frame (selected-frame))
+                    (and (eq frame (emacs-window-builtins--frame nil))
                          (emacs-window--all-leaves))))
          (include-mini (or (eq minibuf t)
                            (and (null minibuf) (active-minibuffer-window))))
          (mini (minibuffer-window frame)))
     ;; Allocate only when requested, just as the cyclic window bridge does.
-    (when (and include-mini (null mini) (eq frame (selected-frame)))
+    (when (and include-mini (null mini)
+               (eq frame (emacs-window-builtins--frame nil)))
       (setq mini (emacs-window--make
                   :id (emacs-window--next-id)
                   :buffer (get-buffer-create " *Minibuf-0*")
@@ -299,11 +324,13 @@ fix already applied to `emacs-font-lock-builtins.el' /
 (when (emacs-window-builtins--install-function-p 'window-list)
   (defun window-list (&optional frame minibuf window)
     "Return FRAME's live windows in cyclic order starting with WINDOW."
-    (let* ((frame (or frame (selected-frame)))
+    (let* ((frame (emacs-window-builtins--frame frame))
            (w (emacs-window-builtins--window
-               (or window (and (frame-live-p frame)
+               (or window (and (emacs-window-builtins--frame-live-p frame)
                                (frame-selected-window frame))) t)))
-      (unless (eq frame (window-frame w))
+      ;; `window-frame' answers with the public frame object; compare the
+      ;; same canonical owner this bridge resolved FRAME to.
+      (unless (eq frame (emacs-window-builtins--frame (window-frame w)))
         (error "Window is on a different frame"))
       (emacs-window-builtins--window w)
       (emacs-window-builtins--rotate
@@ -313,15 +340,18 @@ fix already applied to `emacs-font-lock-builtins.el' /
   (defun window-list-1 (&optional window minibuf all-frames)
     "Return live windows selected by ALL-FRAMES, starting with WINDOW."
     (let* ((w (emacs-window-builtins--window window))
-           (frame (window-frame w))
+           (frame (emacs-window-builtins--frame (window-frame w)))
            (frames (cond ((or (eq all-frames t)
                               (eq all-frames 'visible)
-                              (eq all-frames 0)) (frame-list))
-                         ((framep all-frames) (list all-frames))
+                              (eq all-frames 0))
+                          (mapcar #'emacs-window-builtins--frame
+                                  (frame-list)))
+                         ((framep all-frames)
+                          (list (emacs-window-builtins--frame all-frames)))
                          (t (list frame))))
            windows minibuffers)
       (dolist (f frames)
-        (when (and (frame-live-p f)
+        (when (and (emacs-window-builtins--frame-live-p f)
                    (or (not (memq all-frames '(visible 0)))
                        (if (eq all-frames 'visible)
                            (eq (frame-visible-p f) t)
@@ -819,7 +849,15 @@ simplification.)"
                   (let ((frame (emacs-window-builtins--frame frame-or-window)))
                     (or (and (emacs-frame-p frame)
                              (emacs-frame-root-window frame))
-                        (and (eq frame (selected-frame)) (emacs-window-selected-window)))))))
+                          (and (or (eq frame (selected-frame))
+                                   ;; The runtime frame/tab preload keeps a
+                                   ;; legacy selected-frame alist beside the
+                                   ;; shared XCB frame record.  Use the shared
+                                   ;; owner identity for its implicit root.
+                                   (and (emacs-frame-p frame)
+                                        (fboundp 'emacs-frame-selected-frame)
+                                        (eq frame (emacs-frame-selected-frame))))
+                               (emacs-window-selected-window)))))))
       (while (emacs-window-parent root) (setq root (emacs-window-parent root)))
       root)))
 

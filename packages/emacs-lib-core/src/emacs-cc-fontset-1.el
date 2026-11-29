@@ -8,6 +8,37 @@
 
 (defconst emacs-cc-fontset-1--frame-parameter 'nelisp-fontset-font-rules)
 
+(defvar emacs-cc-fontset-1--named-fontsets nil
+  "Named fontsets retained from GNU `new-fontset' and `set-fontset-font'.")
+
+(defun emacs-cc-fontset-1--fontset-name (name)
+  (cond ((eq name t) "fontset-default")
+        ((null name) "fontset-default")
+        ((assoc name fontset-alias-alist)
+         (cdr (assoc name fontset-alias-alist)))
+        (t name)))
+
+(defun emacs-cc-fontset-1--fontset-entry (name)
+  (assoc (emacs-cc-fontset-1--fontset-name name)
+         emacs-cc-fontset-1--named-fontsets))
+
+(defun emacs-cc-fontset-1--remove-selector (selector rules)
+  (let (result)
+    (dolist (rule rules)
+      (unless (equal selector (car rule)) (push rule result)))
+    (nreverse result)))
+
+(defun emacs-cc-fontset-1--put-fontset (name rules)
+  (let ((entry (emacs-cc-fontset-1--fontset-entry name)))
+    (if entry
+        (setcdr entry rules)
+      (push (cons (emacs-cc-fontset-1--fontset-name name) rules)
+            emacs-cc-fontset-1--named-fontsets))))
+
+(defun emacs-cc-fontset-1--selector-script-p (selector)
+  (and (boundp 'script-representative-chars)
+       (assq selector script-representative-chars)))
+
 (defun emacs-cc-fontset-1--gui-frame-p (frame)
   "Return non-nil only for a realized XCB GUI frame."
   (and (fboundp 'framep)
@@ -20,15 +51,20 @@
   (or (characterp selector)
       (and (consp selector) (characterp (car selector))
            (characterp (cdr selector)) (<= (car selector) (cdr selector)))
-      (and (symbolp selector) (fboundp 'charsetp) (charsetp selector)
-           (eq selector 'japanese-jisx0208))))
+      (and (symbolp selector)
+           (or (emacs-cc-fontset-1--selector-script-p selector)
+               (and (fboundp 'charsetp) (charsetp selector))))))
 
 (defun emacs-cc-fontset-1--selector-matches-p (selector character)
   (cond ((characterp selector) (= selector character))
         ((consp selector) (<= (car selector) character (cdr selector)))
-        ((eq selector 'japanese-jisx0208)
-         (and (fboundp 'encode-char)
-              (encode-char character selector)))
+        ((null selector) t)
+        ((emacs-cc-fontset-1--selector-script-p selector)
+         (and (boundp 'char-script-table)
+              (eq (char-table-range char-script-table character) selector)))
+        ((and (symbolp selector) (fboundp 'charsetp) (charsetp selector))
+         (and (not (eq selector 'ascii))
+              (fboundp 'encode-char) (encode-char character selector)))
         (t nil)))
 
 (defun emacs-cc-fontset-1--frame-rules (&optional frame)
@@ -91,26 +127,150 @@
          (error "Invalid script or charset name: %s" characters))
         (t (signal 'wrong-type-argument (list 'characterp characters)))))
 
+(defun emacs-cc-fontset-1--rule-candidates (rules character)
+  (let (candidates)
+    (dolist (rule rules)
+      (when (emacs-cc-fontset-1--selector-matches-p (car rule) character)
+        (let ((value (cdr rule)))
+          (cond
+           ((null value) (setq candidates (append candidates (list nil))))
+           ((and (listp value)
+                   (not (and (fboundp 'emacs-cc-font-2--font-spec-p)
+                             (emacs-cc-font-2--font-spec-p value)))
+                   (not (and (consp value) (stringp (cdr value)))))
+            (setq candidates (append candidates value)))
+           (t (setq candidates (append candidates (list value))))))))
+    candidates))
+
+(defun emacs-cc-fontset-1--fontset-candidates (name character)
+  "Return raw retained font specifications for CHARACTER in NAME.
+This internal view is used by font selection code before platform
+normalization; it is not the public `fontset-font' result."
+  (let ((entry (emacs-cc-fontset-1--fontset-entry name)))
+    (emacs-cc-fontset-1--rule-candidates (cdr entry) character)))
+
+(defun emacs-cc-fontset-1--font-property (spec property)
+  (cond
+   ((and (fboundp 'emacs-cc-font-2--font-spec-p)
+         (emacs-cc-font-2--font-spec-p spec))
+    (plist-get (cddr spec) property))
+   ((and (vectorp spec) (> (length spec) 4))
+    (aref spec (pcase property (:family 2) (:registry 4) (_ -1))))
+   ((and (consp spec) (or (stringp (cdr spec)) (null (cdr spec))))
+    (pcase property (:family (car spec)) (:registry (cdr spec))))
+   ((and (stringp spec) (fboundp 'x-decompose-font-name))
+    (let ((fields (x-decompose-font-name spec)))
+      (when fields
+        (aref fields (pcase property
+                       (:family xlfd-regexp-family-subnum)
+                       (:registry xlfd-regexp-registry-subnum)
+                       (_ -1))))))))
+
+(defun emacs-cc-fontset-1--font-result (spec)
+  (let* ((pair-spec (and (consp spec) (stringp (cdr spec))))
+         (family (emacs-cc-fontset-1--font-property spec :family))
+         (registry (emacs-cc-fontset-1--font-property spec :registry)))
+    (when (and pair-spec (stringp family)
+               (string-match "\\`[^-]+-\\(.+\\)\\'" family))
+      (setq family (match-string 1 family)))
+    (when (and pair-spec (stringp registry) (not (string-match-p "-" registry)))
+      (setq registry
+            (concat registry (if (string-suffix-p "*" registry) "-*" "*-*"))))
+    (cons (cond ((symbolp family) (and family (symbol-name family)))
+                ((stringp family) family)
+                (t nil))
+          (cond ((symbolp registry) (and registry (downcase (symbol-name registry))))
+                ((stringp registry) (downcase registry))
+                (t nil)))))
+
+(defun emacs-cc-fontset-1--font-repertory-matches-p (spec character)
+  (let* ((family (emacs-cc-fontset-1--font-property spec :family))
+         (registry (emacs-cc-fontset-1--font-property spec :registry))
+         (name (concat (if (stringp family) family
+                         (if (symbolp family) (symbol-name family) ""))
+                       "-"
+                       (if (stringp registry) registry
+                         (if (symbolp registry) (symbol-name registry) ""))))
+         (case-fold-search t)
+         (mapping
+          (catch 'mapping
+            (dolist (entry font-encoding-alist)
+              (when (and (consp entry) (stringp (car entry))
+                         (string-match-p (car entry) name))
+                (throw 'mapping (cdr entry))))))
+         (repertory (cond ((null mapping) 'ascii)
+                          ((symbolp mapping) mapping)
+                          ((consp mapping) (cdr mapping))
+                          (t nil))))
+    (cond ((null repertory) t)
+          ((and (fboundp 'charsetp) (charsetp repertory))
+           (and (fboundp 'encode-char) (encode-char character repertory)))
+          ((char-table-p repertory) (char-table-range repertory character))
+          (t t))))
+
+(defun emacs-cc-fontset-1--query-candidates (rules character)
+  (let (specific fallback)
+    (dolist (rule rules)
+      (when (emacs-cc-fontset-1--selector-matches-p (car rule) character)
+        (if (null (car rule))
+            (setq fallback
+                  (append fallback
+                          (emacs-cc-fontset-1--rule-candidates (list rule) character)))
+          (setq specific
+                (append specific
+                        (emacs-cc-fontset-1--rule-candidates (list rule) character))))))
+    (append specific fallback)))
+
+(defun emacs-cc-fontset-1--validate-new-fontset-name (name)
+  "Validate and normalize a name accepted by GNU `new-fontset'."
+  (unless (stringp name)
+    (signal 'wrong-type-argument (list 'stringp name)))
+  (setq name (downcase name))
+  (unless (or (rassoc name fontset-alias-alist)
+              (assoc name fontset-alias-alist))
+    (let* ((fields (and (fboundp 'x-decompose-font-name)
+                        (x-decompose-font-name name)))
+           (registry (and fields
+                          (aref fields xlfd-regexp-registry-subnum))))
+      (unless fields
+        (error "Fontset name must be in XLFD format"))
+      (unless (and (stringp registry)
+                   (string-prefix-p "fontset-" registry)
+                   (>= (length registry) 9))
+        (error "Registry field of fontset name must be \"fontset-*\""))))
+  name)
+
 (unless (fboundp 'fontset-font)
   (defun fontset-font (name ch &optional all)
     "Return a font name pattern for character CH in fontset NAME.
-If NAME is t, find a pattern in the default fontset.
-If NAME is nil, find a pattern in the fontset of the selected frame.
-
-The value has the form (FAMILY . REGISTRY), where FAMILY is a font
-family name and REGISTRY is a font registry name.  This is actually
-the first font name pattern for CH in the fontset or in the default
-fontset.
-
-If the 2nd optional arg ALL is non-nil, return a list of all font name
-patterns."
-    (ignore all)
-    (unless (characterp ch)
-      (signal 'wrong-type-argument (list 'characterp ch)))
-    (cond ((and (stringp name) (not (equal name "-*-*-*-*-*-*-*-*-*-*-*-*-fontset-default")))
-           (error "Fontset ‘%s’ does not exist" name))
-          ((null name) (error "Can’t use fontsets in non-GUI frames"))
-          (t nil))))
+Return GNU-style (FAMILY . REGISTRY) values from the stored fontset rules."
+    (let* ((fontset-name (emacs-cc-fontset-1--fontset-name name))
+           (entry (emacs-cc-fontset-1--fontset-entry fontset-name)))
+      (when (and (stringp name) (null entry)
+                 (not (equal name "-*-*-*-*-*-*-*-*-*-*-*-*-fontset-default")))
+        (error "Fontset ‘%s’ does not exist" name))
+      (when (and (null name) (not (emacs-cc-fontset-1--gui-frame-p
+                                  (and (fboundp 'selected-frame) (selected-frame)))))
+        (error "Can’t use fontsets in non-GUI frames"))
+      (unless (characterp ch)
+        (signal 'wrong-type-argument (list 'characterp ch)))
+      (let* ((candidates (emacs-cc-fontset-1--query-candidates (cdr entry) ch))
+             (all-candidates
+              (if (equal fontset-name "fontset-default")
+                  candidates
+                (append candidates
+                        (emacs-cc-fontset-1--query-candidates
+                         (cdr (emacs-cc-fontset-1--fontset-entry t)) ch))))
+             (results nil))
+        (catch 'done
+          (dolist (spec all-candidates)
+            (when (null spec) (throw 'done nil))
+            (when (emacs-cc-fontset-1--font-repertory-matches-p spec ch)
+              (let ((result (emacs-cc-fontset-1--font-result spec)))
+                (if all
+                    (push result results)
+                  (throw 'done result)))))
+          (when all (nreverse results)))))))
 
 (unless (fboundp 'fontset-info)
   (defun fontset-info (fontset &optional frame)
@@ -129,10 +289,18 @@ for the default fontset.  FRAME nil means the selected frame."
 (unless (fboundp 'new-fontset)
   (defun new-fontset (name fontlist)
     "Create a new fontset NAME from font information in FONTLIST."
-    (unless (stringp name)
-      (signal 'wrong-type-argument (list 'stringp name)))
-    (ignore fontlist)
-    (error "Fontset name must be in XLFD format")))
+    (setq name (emacs-cc-fontset-1--validate-new-fontset-name name))
+    (unless (listp fontlist)
+      (signal 'wrong-type-argument (list 'listp fontlist)))
+    (let ((rules nil))
+      (dolist (entry fontlist)
+        (unless (consp entry)
+          (signal 'wrong-type-argument (list 'consp entry)))
+        (setq rules (append rules
+                            (mapcar (lambda (font) (cons (car entry) font))
+                                    (cdr entry)))))
+      (emacs-cc-fontset-1--put-fontset name rules))
+    name))
 
 (unless (fboundp 'query-fontset)
   (defun query-fontset (pattern &optional regexpp)
@@ -144,28 +312,52 @@ If REGEXPP is non-nil, PATTERN is a regular expression."
     (ignore pattern regexpp)
     (error "Window system is not in use or not initialized")))
 
+(defun emacs-cc-fontset-1--store-named-rule (name selector font-spec add)
+  (let* ((entry (emacs-cc-fontset-1--fontset-entry name))
+         (rules (copy-sequence (cdr entry)))
+         (rule (cons selector font-spec)))
+    (unless entry
+      (error "Fontset ‘%s’ does not exist" name))
+    (unless (memq add '(nil append prepend))
+      (signal 'wrong-type-argument (list '(member nil append prepend) add)))
+    (setq rules
+          (cond ((eq add 'append) (append rules (list rule)))
+                ((eq add 'prepend) (cons rule rules))
+                (t (cons rule (emacs-cc-fontset-1--remove-selector selector rules)))))
+    (emacs-cc-fontset-1--put-fontset name rules)
+    font-spec))
+
 (unless (fboundp 'set-fontset-font)
   (defun set-fontset-font (fontset characters font-spec &optional frame add)
-    "Set FONTSET's font family for supported CHARACTERS on FRAME."
-    (let ((target (or frame (selected-frame))))
-      (if (or fontset (not (emacs-cc-fontset-1--gui-frame-p target)))
-          (emacs-cc-fontset-1--legacy-set-fontset-font
-           fontset characters font-spec frame add)
-        (cond (add (error "Appending fontset font preferences is unsupported"))
-              ((null characters) nil)
-              ((not (emacs-cc-fontset-1--selector-p characters))
-               (if (and (symbolp characters) (fboundp 'charsetp)
-                        (charsetp characters))
-                   (error "Unsupported charset name: %s" characters)
-                 (if (symbolp characters)
-                     (error "Invalid script or charset name: %s" characters)
-                   (signal 'wrong-type-argument (list 'characterp characters)))))
-              ((and (characterp characters) (< characters 128))
-               (error "Can’t set a font for partial ASCII range"))
-              ((and (consp characters) (<= (car characters) 127))
-               (error "Can’t set a font for partial ASCII range"))
-              (t (emacs-cc-fontset-1--set-frame-rules
-                  target characters
-                  (emacs-cc-fontset-1--font-family font-spec))))))))
+    "Set FONTSET's font for CHARACTERS, or FRAME's character rule."
+    (let ((name (and fontset (emacs-cc-fontset-1--fontset-name fontset)))
+          (target (or frame (and (fboundp 'selected-frame) (selected-frame)))))
+      (unless (or (null font-spec)
+                  (stringp font-spec)
+                  (and (consp font-spec)
+                       (or (stringp (cdr font-spec))
+                           (and (fboundp 'emacs-cc-font-2--font-spec-p)
+                                (emacs-cc-font-2--font-spec-p font-spec)))))
+        (signal 'wrong-type-argument (list 'font-spec font-spec)))
+      (unless (or (null characters)
+                  (emacs-cc-fontset-1--selector-p characters))
+        (if (symbolp characters)
+            (error "Invalid script or charset name: %s" characters)
+          (signal 'wrong-type-argument (list 'characterp characters))))
+      (cond
+       ((and name (emacs-cc-fontset-1--fontset-entry name))
+        (emacs-cc-fontset-1--store-named-rule name characters font-spec add))
+       ((or name (not (emacs-cc-fontset-1--gui-frame-p target)))
+        (emacs-cc-fontset-1--legacy-set-fontset-font
+         fontset characters font-spec frame add))
+       ((and (characterp characters) (< characters 128))
+        (error "Can’t set a font for partial ASCII range"))
+       ((and (consp characters) (<= (car characters) 127))
+        (error "Can’t set a font for partial ASCII range"))
+       ((not (null add))
+        (error "Appending fontset font preferences is unsupported"))
+       ((null characters) nil)
+       (t (emacs-cc-fontset-1--set-frame-rules
+           target characters (emacs-cc-fontset-1--font-family font-spec)))))))
 
 (provide 'emacs-cc-fontset-1)

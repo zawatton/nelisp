@@ -14,6 +14,8 @@
 (require 'emacs-keymap-builtins)
 (require 'cl-lib)
 
+(defvar emacs-keymap-builtins-test-click-mode nil)
+
 ;;;; A. Load cleanly
 
 (ert-deftest emacs-keymap-builtins-test/require-loads-cleanly ()
@@ -243,6 +245,28 @@ The standalone stub binds this variable to nil.  `evil-surround' copies it
     (emacs-keymap-define-key map "\C-y" 'yank)
     (should (listp (emacs-keymap-where-is-internal 'yank map)))))
 
+(ert-deftest emacs-keymap-builtins-test/where-is-bridge-walks-native-char-tables ()
+  "The guarded bridge must visit GNU char-table entries on a host map."
+  (let ((original (symbol-function 'where-is-internal))
+        (file (locate-library "emacs-keymap-builtins")))
+    (unwind-protect
+        (progn
+          ;; Exercise the production guard and bridge body, even though GNU's
+          ;; native `where-is-internal' normally keeps the host name installed.
+          (cl-letf (((symbol-function 'emacs-keymap-builtins--install-function-p)
+                     (lambda (symbol) (eq symbol 'where-is-internal))))
+            (load file nil nil t))
+          (dolist (entry '((find-file . "C-x C-f")
+                           (project-find-file . "C-x p f")
+                           (undo . "C-x u")
+                           (undo-redo . "C-M-_")
+                           (kill-region . "C-w")
+                           (kill-ring-save . "M-w")))
+            (let ((keys (where-is-internal (car entry) nil t nil nil)))
+              (should keys)
+              (should (equal (key-description keys) (cdr entry))))))
+      (fset 'where-is-internal original))))
+
 ;;;; G2. Substrate-direct: kbd-style keymap API
 
 (ert-deftest emacs-keymap-builtins-test/keymap-set-lookup-unset-via-prefixed ()
@@ -466,6 +490,86 @@ pre-existing keymap is left untouched rather than replaced."
             (should (eq preexisting (symbol-value (car syms))))))
       (dolist (entry saved)
         (set (car entry) (cdr entry))))))
+
+(ert-deftest emacs-keymap-builtins-test/current-active-maps-uses-clicked-string-maps ()
+  (require 'emacs-window)
+  (let* ((global (emacs-keymap-make-sparse-keymap))
+         (buffer-local (emacs-keymap-make-sparse-keymap))
+         (minor (emacs-keymap-make-sparse-keymap))
+         (string-local (emacs-keymap-make-sparse-keymap))
+         (string-keymap (emacs-keymap-make-sparse-keymap))
+         (buffer (generate-new-buffer " *keymap-click-position*"))
+         (window (emacs-window--make :id 1001 :buffer buffer))
+         (string (propertize "name" 'local-map string-local 'keymap string-keymap))
+         (position (list window 'mode-line '(0 . 0) 0 (cons string 0) nil nil nil))
+         (emacs-keymap-global-map global)
+         (emacs-keymap-minor-mode-map-alist
+          (list (cons 'emacs-keymap-builtins-test-click-mode minor))))
+    (emacs-keymap-define-key global [mode-line mouse-1] 'global-command)
+    (emacs-keymap-define-key buffer-local [mode-line mouse-1] 'buffer-local-command)
+    (emacs-keymap-define-key minor [mode-line mouse-1] 'clicked-buffer-minor-command)
+    (emacs-keymap-define-key string-local [mode-line mouse-1] 'string-local-command)
+    (emacs-keymap-define-key string-keymap [mode-line mouse-1] 'string-keymap-command)
+    (with-current-buffer buffer
+      (setq emacs-keymap-local-map buffer-local
+            emacs-keymap-builtins-test-click-mode t))
+    (unwind-protect
+        (progn
+          ;; The host C builtin remains active in batch tests.  Exercise
+          ;; the standalone bridge body that backs `current-active-maps'.
+          (let ((maps (emacs-keymap-builtins--current-active-maps t position)))
+            (should (eq (car maps) string-keymap))
+            (should (eq (cadr maps) minor))
+            (should (eq (nth 2 maps) string-local))
+            (should-not (memq buffer-local maps))
+            (should (eq (car (last maps)) global))
+            (should (eq 'string-keymap-command
+                        (emacs-keymap-key-binding
+                         [mode-line mouse-1] nil nil position))))
+          (let* ((buffer-position
+                  (list window 'mode-line '(0 . 0) 0
+                        (cons (propertize "name" 'keymap string-keymap) 0)
+                        nil nil nil))
+                 (buffer-maps
+                  (emacs-keymap-builtins--current-active-maps t buffer-position)))
+            (should (eq (car buffer-maps) string-keymap))
+            (should (memq buffer-local buffer-maps))))
+      (kill-buffer buffer))))
+
+(ert-deftest emacs-keymap-builtins-test/lookup-composes-map-lists ()
+  "A list of keymaps, or a composed keymap, composes prefix maps (GNU 31.1)."
+  (let ((a (make-sparse-keymap)) (b (make-sparse-keymap)))
+    (define-key a [menu-bar x] '(menu-item "X" ignore))
+    (define-key b [menu-bar y] '(menu-item "Y" ignore))
+    (define-key a [f1] 'a-f1)
+    (define-key b [f1] 'b-f1)
+    (define-key b [f2] 'b-f2)
+    (should (equal (lookup-key (list a b) [menu-bar])
+                   '(keymap (keymap (x menu-item "X" ignore))
+                            (keymap (y menu-item "Y" ignore)))))
+    (should (eq (lookup-key (list a b) [f1]) 'a-f1))
+    (should (equal (lookup-key (list 'keymap a b) [menu-bar])
+                   '(keymap (keymap (x menu-item "X" ignore))
+                            (keymap (y menu-item "Y" ignore)))))
+    (should (eq (lookup-key (make-composed-keymap (list a b)) [f2]) 'b-f2))))
+
+(ert-deftest emacs-keymap-builtins-test/lookup-composes-child-and-parent-prefixes ()
+  "A prefix bound in a child and its parent composes (keymap.c), and a
+prefix command named by a symbol is followed."
+  (let ((parent (emacs-keymap-make-sparse-keymap))
+        (child (emacs-keymap-make-sparse-keymap))
+        (help (emacs-keymap-make-sparse-keymap)))
+    (emacs-keymap-define-key parent [3 ?p] 'user-p)
+    (emacs-keymap-define-key child [3 17] 'child-cq)
+    (emacs-keymap-define-key help [?f] 'describe-function)
+    (cl-letf (((symbol-function 'emacs-keymap-builtins-test--help) help))
+      (emacs-keymap-define-key parent [8] 'emacs-keymap-builtins-test--help)
+      (emacs-keymap-set-keymap-parent child parent)
+      (should (eq 'user-p (emacs-keymap-builtins--lookup-key child [3 ?p])))
+      (should (eq 'child-cq (emacs-keymap-builtins--lookup-key child [3 17])))
+      (should (eq 'describe-function
+                  (emacs-keymap-builtins--lookup-key child [8 ?f])))
+      (should-not (emacs-keymap-builtins--lookup-key child [3 ?z])))))
 
 (provide 'emacs-keymap-builtins-test)
 

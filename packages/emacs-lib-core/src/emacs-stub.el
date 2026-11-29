@@ -3024,7 +3024,11 @@ Returns FILENAME unchanged when no extension is present."
     (unless (stringp s)
       (signal 'wrong-type-argument (list 'stringp s)))
     (unless terminal
-      (princ s t))
+      ;; The terminal byte stream, not the echo area an interactive
+      ;; `princ' to t now reaches.
+      (if (fboundp 'emacs-cc-print-1--native-princ)
+          (emacs-cc-print-1--native-princ s t)
+        (princ s t)))
     nil))
 (unless (fboundp 'discard-input) (defun discard-input () nil))
 (unless (fboundp 'open-termscript)

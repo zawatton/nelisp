@@ -1,6 +1,10 @@
 #!/usr/bin/env bash
 # Usage: tools/soak-run.sh [seconds [scenario ...]]
-# Defaults: 1800 s, all smoke scenarios, 60 s samples, 600 s RSS baseline.
+# Defaults: 1800 s, all smoke scenarios, 60 s samples, 600 s warmup.
+# Verdict: RSS swings with the GC sawtooth, so a single sample is no
+# baseline.  After warmup the run is split in thirds; the lowest RSS of the
+# last third (the trough after collections) must stay within 20% of the
+# lowest RSS of the first third.  Peak growth over that trough is reported.
 # Optional environment overrides for short harness checks:
 # SOAK_SAMPLE_SECONDS, SOAK_WARMUP_SECONDS, SOAK_STALL_SECONDS.
 set -euo pipefail
@@ -55,6 +59,8 @@ read -r pid < "$smoke_run/pid"
 start=$SECONDS
 baseline=0
 peak=0
+first_min=0
+last_min=0
 growth_failed=0
 next=0
 while :; do
@@ -73,7 +79,12 @@ while :; do
         if ((elapsed >= warmup)); then
             if ((baseline == 0)); then baseline=$rss; fi
             if ((rss > peak)); then peak=$rss; fi
-            if ((rss * 5 > baseline * 6)); then growth_failed=1; fi
+            third=$(((duration - warmup) / 3))
+            if ((elapsed <= warmup + third)); then
+                if ((first_min == 0 || rss < first_min)); then first_min=$rss; fi
+            elif ((elapsed >= duration - third)); then
+                if ((last_min == 0 || rss < last_min)); then last_min=$rss; fi
+            fi
         fi
         if ((elapsed >= next)); then
             next=$((next + sample_interval))
@@ -105,9 +116,16 @@ if ((baseline == 0)); then
         "$duration" "$cases" "$errors" "$edits" "$forced" "$warmup" | tee "$smoke_run/verdict"
     exit 0
 fi
-growth=$(awk -v peak="$peak" -v baseline="$baseline" 'BEGIN {printf "%.2f%%", 100*(peak-baseline)/baseline}')
+if ((first_min == 0 || last_min == 0)); then
+    printf 'COMPLETE: %s s, %s cases, %s case errors, %s edits, %s explicit GCs; trough comparison needs samples in the first and last thirds after %s s\n' \
+        "$duration" "$cases" "$errors" "$edits" "$forced" "$warmup" | tee "$smoke_run/verdict"
+    exit 0
+fi
+if ((last_min * 5 > first_min * 6)); then growth_failed=1; fi
+drift=$(awk -v a="$last_min" -v b="$first_min" 'BEGIN {printf "%.2f%%", 100*(a-b)/b}')
+growth=$(awk -v peak="$peak" -v base="$first_min" 'BEGIN {printf "%.2f%%", 100*(peak-base)/base}')
 verdict=PASS
 if ((growth_failed)); then verdict=FAIL; fi
-printf '%s: %s s, baseline %s KiB, peak %s KiB (+%s), %s cases, %s case errors, %s edits, %s explicit GCs\n' \
-    "$verdict" "$duration" "$baseline" "$peak" "$growth" "$cases" "$errors" "$edits" "$forced" | tee "$smoke_run/verdict"
+printf '%s: %s s, trough %s -> %s KiB (%s, limit 20%%), peak %s KiB (+%s over first trough), %s cases, %s case errors, %s edits, %s explicit GCs\n' \
+    "$verdict" "$duration" "$first_min" "$last_min" "$drift" "$peak" "$growth" "$cases" "$errors" "$edits" "$forced" | tee "$smoke_run/verdict"
 exit "$growth_failed"

@@ -7,9 +7,61 @@
         ((and (vectorp object) (eq (aref object 0) 'font-object)) 'font-object)))
 
 (defvar emacs-cc-font-1--cache-generation 0)
+(defvar emacs-cc-font-1--realized-font-cache nil
+  "Realized GUI font objects owned by the font cache.")
+
+(defun emacs-cc-font-1--font-object-for-char (character)
+  "Realize CHARACTER through the active XCB font provider, or return nil."
+  (when (and (not noninteractive)
+             (fboundp 'selected-frame) (fboundp 'display-graphic-p)
+             (display-graphic-p (selected-frame))
+             (boundp 'nelisp-gui-pango-font)
+             (stringp nelisp-gui-pango-font)
+             (boundp 'nelisp-gui-pango-font-size)
+             (numberp nelisp-gui-pango-font-size)
+             (require 'emacs-font-ffi nil t)
+             (fboundp 'emacs-font-ffi-fontconfig-match))
+    (let* ((size (max 1 (round nelisp-gui-pango-font-size)))
+           (base (emacs-font-ffi-fontconfig-match
+                  nelisp-gui-pango-font nil ?a))
+           (foundry (plist-get base :foundry))
+           (match (emacs-font-ffi-fontconfig-match
+                   nelisp-gui-pango-font foundry character))
+           (key (and match (list (plist-get match :file)
+                                 (plist-get match :index) size character)))
+           (cached (and key (assoc key emacs-cc-font-1--realized-font-cache))))
+      (or (cdr cached)
+          (when match
+            (let* ((acquired (emacs-font-ffi-acquire
+                              (plist-get match :file) size (plist-get match :index)))
+                   (native (cdr acquired))
+                   (metrics (and native
+                                 (emacs-font-ffi-char-metrics native character))))
+              (if (and native metrics)
+                  (let* ((data (append match metrics
+                                       (list :charcode character :pixel-size size
+                                             :advance (plist-get metrics :advance)
+                                             :native-key (car acquired)
+                                             :native native)))
+                         (object (vector 'font-object data)))
+                    (push (cons key object) emacs-cc-font-1--realized-font-cache)
+                    object)
+                (when acquired
+                  (emacs-font-ffi-release (car acquired)))
+                nil)))))))
 
 (unless (fboundp 'clear-font-cache)
   (defun clear-font-cache () "Clear font cache of each frame."
+    (when (fboundp 'emacs-font-ffi-release)
+      (dolist (entry emacs-cc-font-1--realized-font-cache)
+        (let ((data (aref (cdr entry) 1)))
+          (let ((key (plist-get data :native-key)))
+            (when key
+              (plist-put data :closed t)
+              (plist-put data :native-key nil)
+              (plist-put data :native nil)
+              (emacs-font-ffi-release key)))))
+      (setq emacs-cc-font-1--realized-font-cache nil))
     (setq emacs-cc-font-1--cache-generation
           (1+ emacs-cc-font-1--cache-generation))
     nil))
@@ -19,7 +71,19 @@
     (ignore frame)
     (unless (eq (emacs-cc-font-1--font-kind font-object) 'font-object)
       (signal 'wrong-type-argument (list 'font-object font-object)))
-    nil))
+    (let* ((data (and (= (length font-object) 2) (aref font-object 1)))
+           (native-key (and (listp data) (plist-get data :native-key)))
+           (closed (and (listp data) (plist-get data :closed))))
+      (when (and native-key (not closed) (fboundp 'emacs-font-ffi-release))
+        (let (remaining)
+          (dolist (entry emacs-cc-font-1--realized-font-cache)
+            (unless (eq (cdr entry) font-object)
+              (push entry remaining)))
+          (setq emacs-cc-font-1--realized-font-cache (nreverse remaining))
+          (plist-put data :closed t)
+          (plist-put data :native nil)
+          (plist-put data :native-key nil)
+          (emacs-font-ffi-release native-key))))))
 
 (unless (fboundp 'find-font)
   (defun find-font (font-spec &optional frame)
@@ -38,9 +102,22 @@
     (when (and (not string)
                (let ((b (current-buffer)))
                  (and (bufferp b)
-                      (or (< position (point-min)) (> position (point-max))))))
+                      (or (< (if (markerp position) (marker-position position) position)
+                             (point-min))
+                          (> (if (markerp position) (marker-position position) position)
+                             (point-max))))))
       (signal 'args-out-of-range (list position (point-min) (point-max))))
-    nil))
+    (let* ((pos (if (markerp position) (marker-position position) position))
+           (character
+            (cond
+             ((stringp string)
+              (if (and (>= pos 0) (< pos (length string)))
+                  (aref string pos)
+                (signal 'args-out-of-range (list pos 0 (length string)))))
+             (string (signal 'wrong-type-argument (list 'stringp string)))
+             ((bufferp (current-buffer)) (char-after pos))
+             (t nil))))
+      (and character (emacs-cc-font-1--font-object-for-char character)))))
 
 (unless (fboundp 'font-face-attributes)
   (defun font-face-attributes (font &optional frame)
@@ -72,7 +149,11 @@
       (when (and target
                  (fboundp 'framep)
                  (eq (framep target) 'x)
-                 (fboundp 'nelisp-gui-pango-font-family-list))
+                 ;; GNU answers from the window system as soon as the X
+                 ;; frame exists, including during init files, which run
+                 ;; before the XCB frontend loads its Pango library.
+                 (or (fboundp 'nelisp-gui-pango-font-family-list)
+                     (require 'nelisp-gui-pango nil t)))
         (nelisp-gui-pango-font-family-list)))))
 
 (unless (fboundp 'font-get)
@@ -80,9 +161,12 @@
     "Return the value of FONT's property KEY."
     (unless (emacs-cc-font-1--font-kind font)
       (signal 'wrong-type-argument (list 'font font)))
-    (if (and (consp font) (eq (car font) 'font-spec))
-        (plist-get (cdr font) key)
-      nil)))
+    (cond ((and (consp font) (eq (car font) 'font-spec))
+           (plist-get (cdr font) key))
+          ((and (eq (emacs-cc-font-1--font-kind font) 'font-object)
+                (= (length font) 2) (listp (aref font 1)))
+           (plist-get (aref font 1) key))
+          (t nil))))
 
 (unless (fboundp 'font-get-glyphs)
   (defun font-get-glyphs (font-object from to &optional object)

@@ -152,7 +152,11 @@ owns transport-specific state changes.")
   (when (boundp 'emacs-command-loop--prefix-arg)
     (setq emacs-command-loop--prefix-arg nil))
   (when (boundp 'emacs-command-loop--current-prefix-arg)
-    (setq emacs-command-loop--current-prefix-arg nil)))
+    (setq emacs-command-loop--current-prefix-arg nil))
+  (when (boundp 'prefix-arg) (set 'prefix-arg nil))
+  (when (boundp 'current-prefix-arg) (set 'current-prefix-arg nil))
+  (when (boundp 'last-prefix-arg) (set 'last-prefix-arg nil))
+  (when (boundp 'real-last-command) (set 'real-last-command nil)))
 
 ;;;; --- GUI bridge helpers --------------------------------------------
 
@@ -753,6 +757,8 @@ minibuffer keymap when `emacs-minibuffer' provides the runtime helper."
       (emacs-command-loop-gui--backend-call :maybe-start-minibuffer)))))
 
 ;;;###autoload
+(defvar emacs-command-loop-command-serial)
+
 (defun emacs-command-loop-gui-call-interactively (&optional command)
   "Call COMMAND in the GUI bridge context.
 When COMMAND is nil, use `emacs-command-loop-gui-command'."
@@ -760,6 +766,8 @@ When COMMAND is nil, use `emacs-command-loop-gui-command'."
     (when resolved-command
       (emacs-command-loop-gui--set-command resolved-command)
       (emacs-command-loop-set-this-command resolved-command)
+      (setq emacs-command-loop-command-serial
+            (1+ emacs-command-loop-command-serial))
       (let ((result (emacs-command-loop-gui--call-command resolved-command)))
         ;; Source-v1 bridge images currently route
         ;; `emacs-command-loop-clear-this-command-keys' through transport
@@ -1700,6 +1708,42 @@ APPLY-FN receives the edit-result plist.  The return value is the
           plist)
    :apply-result))
 
+(defvar emacs-command-loop-command-serial 0
+  "Number of commands the shared command loop has started.
+Printing to the echo area appends only within one command, as GNU does.")
+
+(defun emacs-command-loop-safe-run-hooks (hook)
+  "Run HOOK's functions as keyboard.c safe_run_hooks does.
+An error in one function is reported as \"Error in HOOK (FUN): ERR\",
+that function is removed from the hook (buffer-local part first, then
+the default value), and the remaining functions still run.  A broken
+`pre-command-hook' function must never end the editor."
+  (when (and (boundp hook) (symbol-value hook))
+    (let ((run (lambda (fun)
+                 (condition-case err
+                     (funcall fun)
+                   (error
+                    (when (fboundp 'message)
+                      (message "Error in %s (%S): %S" hook fun err))
+                    (let ((local (symbol-value hook)))
+                      (if (and (listp local) (memq fun local))
+                          (set hook (remq fun local))
+                        (when (default-boundp hook)
+                          (let ((global (default-value hook)))
+                            (when (and (listp global) (memq fun global))
+                              (set-default hook (remq fun global)))))))))
+                 nil)))
+      (if (fboundp 'run-hook-wrapped)
+          (run-hook-wrapped hook run)
+        (let ((value (symbol-value hook)))
+          (dolist (fun (if (functionp value) (list value) value))
+            (if (eq fun t)
+                (when (default-boundp hook)
+                  (let ((global (default-value hook)))
+                    (dolist (g (if (functionp global) (list global) global))
+                      (funcall run g))))
+              (funcall run fun))))))))
+
 (defun emacs-command-loop-key-dispatch-run-plan (plan &rest plist)
   "Run a key dispatch PLAN produced by `emacs-command-loop-key-dispatch-plan'.
 PLIST accepts frontend callbacks:
@@ -1748,9 +1792,18 @@ Return a plist describing the dispatch status."
          (direct-command-p (plist-get plist :direct-command-p))
          (source-event (plist-get plist :source-event)))
     (when (memq kind '(self-insert command))
+      (setq emacs-command-loop-command-serial
+            (1+ emacs-command-loop-command-serial))
       (emacs-command-loop-set-this-command binding)
+      ;; keyboard.c: `this-command-keys' holds the sequence that invoked
+      ;; the command while its hooks and body run (isearch's
+      ;; pre-command hook reads it).
+      (let ((sequence (plist-get plan :sequence)))
+        (when (and (vectorp sequence) (> (length sequence) 0))
+          (emacs-command-loop-clear-this-command-keys)
+          (mapc #'emacs-command-loop-record-key sequence)))
       (when (fboundp 'message) (message nil))
-      (when (boundp 'pre-command-hook) (run-hooks 'pre-command-hook))
+      (emacs-command-loop-safe-run-hooks 'pre-command-hook)
       (when (and (not (eq binding 'self-insert-command))
                  (fboundp 'undo-boundary))
         (undo-boundary)))
@@ -1866,7 +1919,7 @@ Return a plist describing the dispatch status."
       (when (memq kind '(self-insert command))
         (setq emacs-command-loop--last-command binding)
         (when (boundp 'last-command) (setq last-command binding))
-        (when (boundp 'post-command-hook) (run-hooks 'post-command-hook))))))
+        (emacs-command-loop-safe-run-hooks 'post-command-hook)))))
 
 (defun emacs-command-loop-menu-action-command (action command-alist)
   "Return the command symbol mapped from menu ACTION.
@@ -2138,7 +2191,12 @@ SEQUENCE and PREFIX-EMPTY-P are accepted for custom predicate parity."
   (and (eq binding 'self-insert-command)
        (integerp key)
        (>= key 32)
-       (<= key 126)
+       (or (< key #x7f) (> key #x9f))
+       ;; TTY key events are Unicode scalar values after the event
+       ;; producer decodes UTF-8.  Restricting this fast dispatch helper
+       ;; to ASCII silently discarded every non-ASCII printable key.
+       (<= key #x10ffff)
+       (not (and (>= key #xd800) (<= key #xdfff)))
        (fboundp 'self-insert-command)))
 
 ;;;###autoload
@@ -2521,6 +2579,10 @@ appended as their `format'-printed representation (= MVP)."
             ((characterp event) (string event))
             ((stringp event)  event)
             ((symbolp event)  (symbol-name event))
+            ;; A mouse event's position holds the window object, whose
+            ;; printed form can be hundreds of KB; record only its head.
+            ((and (consp event) (symbolp (car event)))
+             (symbol-name (car event)))
             (t (format "%s" event)))))
     (setq emacs-command-loop--this-command-keys
           (concat emacs-command-loop--this-command-keys s))
@@ -2563,16 +2625,37 @@ the current command key accumulator in the same vector shape."
 (defun emacs-command-loop-mark-command-finished ()
   "Promote `this-command' → `last-command' and clear the key buffer.
 Called by `command-loop-1' (B.4) at the end of each iteration."
-  (setq emacs-command-loop--last-command
-        (if (boundp 'this-command) (symbol-value 'this-command)
-          emacs-command-loop--this-command)
-        emacs-command-loop--this-command nil
-        emacs-command-loop--real-this-command nil)
-  (when (boundp 'last-command)
-    (set 'last-command emacs-command-loop--last-command))
-  (emacs-command-loop-clear-this-command-keys))
+  (let ((real-command (or (and (boundp 'real-this-command)
+                               (symbol-value 'real-this-command))
+                          emacs-command-loop--real-this-command)))
+    (setq emacs-command-loop--last-command
+          (if (boundp 'this-command) (symbol-value 'this-command)
+            emacs-command-loop--this-command)
+          emacs-command-loop--this-command nil
+          emacs-command-loop--real-this-command nil)
+    (when (boundp 'last-command)
+      (set 'last-command emacs-command-loop--last-command))
+    (when (boundp 'real-last-command)
+      (set 'real-last-command real-command))
+    (emacs-command-loop-clear-this-command-keys)))
 
 ;;;; --- read-key-sequence (Phase B.2) ---------------------------------
+
+(defvar emacs-command-loop--last-read-position nil
+  "Mouse position used for the most recently read key sequence.")
+
+(defun emacs-command-loop--mouse-area-position (event)
+  "Return (AREA . POSN) for a mouse EVENT on a symbolic window area."
+  (let* ((type (car-safe event))
+         (name (and (symbolp type) (symbol-name type)))
+         (position (and (consp event) (cadr event)))
+         (area (and (consp position) (nth 1 position))))
+    (when (and name area (symbolp area)
+               (or (string-match-p
+                    "\\`\\(?:[CMSAHs]-\\)*\\(?:down-\\|drag-\\)?mouse-[0-9]"
+                    name)
+                   (string-match-p "\\`\\(?:[CMSAHs]-\\)*wheel-" name)))
+      (cons area position))))
 
 (defun emacs-command-loop--keys-stringable-p (vec)
   "Return non-nil when VEC can be represented as a GNU key string."
@@ -2606,7 +2689,7 @@ No-op for entries that already hold a keymap (= host C builtins)."
                    (keymapp (symbol-value sym)))
         (set sym (make-sparse-keymap))))))
 
-(defun emacs-command-loop--translate-keys (vec)
+(defun emacs-command-loop--translate-keys (vec &optional position)
   "Apply input-decode / function-key / key-translation maps to VEC (Doc 06 A3).
 `key-translation-map' translates unconditionally; `input-decode-map' /
 `function-key-map' translate only a sequence that is not already command-bound.
@@ -2624,7 +2707,7 @@ nil/unset maps are skipped.  Returns the (possibly translated) key vector."
       (let ((tr (funcall lk 'key-translation-map)))
         (when tr (setq v tr)))
       (let ((bound (and (fboundp 'emacs-keymap-key-binding)
-                        (let ((b (emacs-keymap-key-binding v)))
+                        (let ((b (emacs-keymap-key-binding v nil nil position)))
                           (and b (not (and (fboundp 'emacs-keymap-keymapp)
                                            (emacs-keymap-keymapp b))))))))
         (unless bound
@@ -2641,49 +2724,65 @@ prefix and we keep reading; on a non-keymap binding (function /
 symbol / lambda / cons / nil) we stop and return the accumulated
 vector."
   (let ((vec [])
-        (done nil))
+        (done nil)
+        (position nil))
+    (setq emacs-command-loop--last-read-position nil)
     (while (not done)
       (let* ((ev (emacs-command-loop-read-event prompt))
-             (next (vconcat vec (vector ev)))
-             (binding (cond
-                       ((fboundp 'emacs-keymap-key-binding)
-                        (emacs-keymap-key-binding next))
-                       ((fboundp 'key-binding) (key-binding next))
-                       (t nil))))
+             (area-position (and (= (length vec) 0)
+                                 (emacs-command-loop--mouse-area-position ev)))
+             (next (if area-position
+                       (vconcat (vector (car area-position)) vec (vector ev))
+                     (vconcat vec (vector ev)))))
+        (when area-position
+          (setq position (cdr area-position)
+                emacs-command-loop--last-read-position position))
         (setq vec next)
         (emacs-command-loop-record-key ev)
-        (cond
-         ;; Prefix: a keymap binding means more events expected.
-         ((and binding
-               (or (and (fboundp 'emacs-keymap-keymapp)
-                        (emacs-keymap-keymapp binding))
-                   (and (fboundp 'keymapp) (keymapp binding))))
-          nil)
-         (t
-          (setq done t)))))
+        (let ((binding
+               (cond
+                ((fboundp 'emacs-keymap-key-binding)
+                 (emacs-keymap-key-binding vec nil nil position))
+                ((fboundp 'key-binding) (key-binding vec))
+                (t nil))))
+          (cond
+           ;; Prefix: a keymap binding means more events expected.
+           ((and binding
+                 (or (and (fboundp 'emacs-keymap-keymapp)
+                          (emacs-keymap-keymapp binding))
+                     (and (fboundp 'keymapp) (keymapp binding))))
+            nil)
+           (t
+            (setq done t))))))
     vec))
 
-(defun emacs-command-loop-read-key-sequence (&optional prompt _continue
+(defun emacs-command-loop-read-key-sequence (&optional prompt continue
                                                        _dont-downcase
                                                        _can-return-switch
                                                        _cmd-loop)
   "Read one complete key sequence; return a string or a vector.
 Returns a string when every event in the sequence is an unmodified
-ASCII char, else a vector.  PROMPT and the four optional arguments
-are accepted for API parity but ignored in the MVP."
+ASCII char, else a vector.  Unless CONTINUE is non-nil the sequence
+starts a fresh `this-command-keys', as GNU's read_key_sequence does;
+`read-key' relies on that to detect its first key."
+  (unless continue (emacs-command-loop-clear-this-command-keys))
   (let ((vec (emacs-command-loop--translate-keys
-              (emacs-command-loop--read-keys-vec prompt))))
+              (emacs-command-loop--read-keys-vec prompt)
+              emacs-command-loop--last-read-position)))
     (if (emacs-command-loop--keys-stringable-p vec)
         (emacs-command-loop--vec->string vec)
       vec)))
 
 (defun emacs-command-loop-read-key-sequence-vector (&optional prompt
-                                                              _continue
+                                                              continue
                                                               _dont-downcase
                                                               _can-return-switch
                                                               _cmd-loop)
   "Like `emacs-command-loop-read-key-sequence' but always vector."
-  (emacs-command-loop--translate-keys (emacs-command-loop--read-keys-vec prompt)))
+  (unless continue (emacs-command-loop-clear-this-command-keys))
+  (emacs-command-loop--translate-keys
+   (emacs-command-loop--read-keys-vec prompt)
+   emacs-command-loop--last-read-position))
 
 ;;;; --- prefix-arg state (Phase B.3 placeholder, B.5 driver) ----------
 
@@ -2694,6 +2793,13 @@ Set by `universal-argument' / `digit-argument' (= B.5).")
 (defvar emacs-command-loop--current-prefix-arg nil
   "The prefix arg in effect for the command currently being executed.
 Bound by `call-interactively' from `prefix-arg' before it dispatches.")
+
+(defun emacs-command-loop--set-prefix-arg (arg)
+  "Publish ARG as both the substrate and GNU pending prefix state."
+  (setq emacs-command-loop--prefix-arg arg)
+  (when (boundp 'prefix-arg)
+    (set 'prefix-arg arg))
+  arg)
 
 ;;;; --- call-interactively (Phase B.3) --------------------------------
 
@@ -2757,7 +2863,30 @@ SPEC is the body of `(interactive ...)':
               (push (if (fboundp 'read-number) (read-number prompt 0) 0) args))
              ((memq code '(?s ?M)) (push (funcall rs prompt) args))
              ((eq code ?S) (push (intern (funcall rs prompt)) args))
+             ;; callint.c: these codes read with completion and defaults.
+             ((and (eq code ?C) (fboundp 'read-command))
+              (push (read-command prompt) args))
+             ((and (eq code ?v) (fboundp 'read-variable))
+              (push (read-variable prompt) args))
+             ((and (eq code ?a) (fboundp 'completing-read))
+              (push (intern (completing-read prompt obarray #'fboundp t))
+                    args))
              ((memq code '(?C ?v)) (push (intern (funcall rs prompt)) args))
+             ((and (eq code ?b) (fboundp 'read-buffer))
+              (push (read-buffer prompt (current-buffer) t) args))
+             ((and (eq code ?B) (fboundp 'read-buffer))
+              (push (read-buffer prompt
+                                 (and (fboundp 'other-buffer)
+                                      (other-buffer (current-buffer)))
+                                 nil)
+                    args))
+             ((and (eq code ?f) (fboundp 'read-file-name))
+              (push (read-file-name prompt nil nil 'lambda) args))
+             ((and (eq code ?F) (fboundp 'read-file-name))
+              (push (read-file-name prompt) args))
+             ((and (eq code ?D) (fboundp 'read-directory-name))
+              (push (read-directory-name prompt nil default-directory 'lambda)
+                    args))
              ((memq code '(?b ?B ?f ?F ?D)) (push (funcall rs prompt) args))
              ((eq code ?x) (push (car (read-from-string (funcall rs prompt))) args))
              ((eq code ?X)
@@ -2851,22 +2980,39 @@ the call, then promotes `this-command' to `last-command'."
   (ignore record-flag keys)
   (unless (emacs-command-loop--commandp function)
     (signal 'wrong-type-argument (list 'commandp function)))
-  (let* ((emacs-command-loop--undo-point (or emacs-command-loop--undo-point
+  (let* ((prefix (or emacs-command-loop--prefix-arg
+                     (and (boundp 'prefix-arg) prefix-arg)))
+         (emacs-command-loop--undo-point (or emacs-command-loop--undo-point
                                            (cons (current-buffer) (point))))
          (form (emacs-command-loop--interactive-form function))
          (spec (and (consp form) (cadr form)))
-         (emacs-command-loop--current-prefix-arg
-          emacs-command-loop--prefix-arg)
+         (emacs-command-loop--current-prefix-arg prefix)
          (current-prefix-arg emacs-command-loop--current-prefix-arg)
          (args (emacs-command-loop--build-args spec)))
+    ;; GNU keyboard.c snapshots current-prefix-arg before dispatch and
+    ;; clears the pending prefix slot before the command runs.
+    (when (boundp 'prefix-arg) (set 'prefix-arg nil))
     (setq emacs-command-loop--prefix-arg nil)
     (unless emacs-command-loop--dispatching-p
       (emacs-command-loop-set-this-command function))
-    (prog1
-        (let ((emacs-command-loop--called-interactively t))
-          (apply function args))
+    (let ((result
+           (let ((emacs-command-loop--called-interactively t))
+             (apply function args))))
+      ;; keyboard.c publishes last-prefix-arg after command-execute and
+      ;; before post-command-hook.  Prefix commands rely on the previous
+      ;; command's value while they run.
+      (when (boundp 'last-prefix-arg)
+        (set 'last-prefix-arg current-prefix-arg))
+      ;; A prefix command can be a GNU Lisp implementation (which writes
+      ;; public `prefix-arg') or the local bridge (which writes the
+      ;; substrate slot).  Reconcile both through the public command-loop
+      ;; state before the next key is read.
+      (emacs-command-loop--set-prefix-arg
+       (or (and (boundp 'prefix-arg) prefix-arg)
+           emacs-command-loop--prefix-arg))
       (unless emacs-command-loop--dispatching-p
-        (emacs-command-loop-mark-command-finished)))))
+        (emacs-command-loop-mark-command-finished))
+      result)))
 
 (defun emacs-command-loop-funcall-interactively (function &rest args)
   "Like `funcall' but mark the call interactive for `called-interactively-p'
@@ -2914,11 +3060,13 @@ the pre slot.")
 `emacs-command-loop-step' encounters a sequence with no binding.
 nil = silently skip and continue.")
 
-(defun emacs-command-loop--lookup-command (key-seq)
-  "Look up KEY-SEQ in the active keymap chain, return the binding."
+(defun emacs-command-loop--lookup-command (key-seq &optional position)
+  "Look up KEY-SEQ in the active keymap chain, return the binding.
+POSITION is the mouse position of a symbolic-area click, so the
+clicked string's `keymap' and `local-map' properties apply."
   (cond
    ((fboundp 'emacs-keymap-key-binding)
-    (emacs-keymap-key-binding key-seq))
+    (emacs-keymap-key-binding key-seq nil nil position))
    ((fboundp 'key-binding) (key-binding key-seq))
    (t nil)))
 
@@ -2960,6 +3108,13 @@ GNU's interactive command loop does.  Batch callers retain signal propagation."
                        "Quit" (error-message-string err))))
   nil)
 
+(defun emacs-command-loop--select-window-buffer ()
+  "Make the selected window's buffer current, as keyboard.c does."
+  (let ((buffer (ignore-errors (window-buffer (selected-window)))))
+    (when (and (bufferp buffer) (buffer-live-p buffer)
+               (not (eq buffer (current-buffer))))
+      (set-buffer buffer))))
+
 (defun emacs-command-loop-step ()
   "Run one command-loop iteration:
 1. read-key-sequence to consume events from the queue,
@@ -2976,11 +3131,20 @@ when a `special-event-map' binding was handled (Doc 06 B4)."
   (let* ((live (and (fboundp 'nelisp--write-stdout-bytes)
                     emacs-command-loop-input-poll-function))
          (noninteractive (if live nil noninteractive)))
+    ;; keyboard.c command_loop_1: each command starts in the selected
+    ;; window's buffer, whatever buffer the previous command left current.
+    (when live
+      (emacs-command-loop--select-window-buffer))
     (if (emacs-command-loop--maybe-run-special-event)
         'special-event
       (let* ((emacs-command-loop--dispatching-p t)
              (vec (emacs-command-loop--read-keys-vec nil))
-             (binding (emacs-command-loop--lookup-command vec)))
+             ;; keyboard.c read_char clears an echo-area message once
+             ;; input arrives, so it lasts only until the next key (the
+             ;; key-dispatch path below does the same before its hooks).
+             (_cleared (when (and live (fboundp 'message)) (message nil)))
+             (binding (emacs-command-loop--lookup-command
+                       vec emacs-command-loop--last-read-position)))
         (cond
          ((or (and (fboundp 'emacs-keymap-keymapp)
                    (emacs-keymap-keymapp binding))
@@ -2992,9 +3156,16 @@ when a `special-event-map' binding was handled (Doc 06 B4)."
             (funcall emacs-command-loop--undefined-key-handler vec))
           nil)
          (t
+          (setq emacs-command-loop-command-serial
+                (1+ emacs-command-loop-command-serial))
           (emacs-command-loop-set-this-command binding)
-          (when (boundp 'pre-command-hook)
-            (run-hooks 'pre-command-hook))
+          (emacs-command-loop-safe-run-hooks 'pre-command-hook)
+          ;; GNU's command loop separates each command's changes in the
+          ;; undo list (self-insertions amalgamate), as the key-dispatch
+          ;; path below does.
+          (when (and (not (eq binding 'self-insert-command))
+                     (fboundp 'undo-boundary))
+            (undo-boundary))
           (prog1
               (if live
                   (condition-case err
@@ -3002,8 +3173,7 @@ when a `special-event-map' binding was handled (Doc 06 B4)."
                     ((error quit)
                      (emacs-command-loop--recover-command-error err)))
                 (emacs-command-loop-command-execute binding))
-            (when (boundp 'post-command-hook)
-              (run-hooks 'post-command-hook))
+            (emacs-command-loop-safe-run-hooks 'post-command-hook)
             (emacs-command-loop-mark-command-finished))))))))
 
 (defun emacs-command-loop-drain ()
@@ -3125,8 +3295,8 @@ prefix arg captured by `call-interactively') and writes back to
 `emacs-command-loop--prefix-arg' so the next command sees it."
   (interactive)
   (let ((prev emacs-command-loop--current-prefix-arg))
-    (setq emacs-command-loop--prefix-arg
-          (cond
+    (emacs-command-loop--set-prefix-arg
+     (cond
            ((null prev) '(4))
            ((eq prev '-) '(-4))
            ((and (consp prev) (integerp (car prev)))
@@ -3144,8 +3314,8 @@ the low 7 bits to drop modifiers, then the digit char value)."
          (digit (when (integerp event)
                   (- (logand event #x7f) ?0))))
     (when (and digit (<= 0 digit) (<= digit 9))
-      (setq emacs-command-loop--prefix-arg
-            (cond
+      (emacs-command-loop--set-prefix-arg
+       (cond
              ((integerp arg)
               (if (>= arg 0)
                   (+ (* 10 arg) digit)
@@ -3160,8 +3330,8 @@ the low 7 bits to drop modifiers, then the digit char value)."
 (defun emacs-command-loop-negative-argument (arg)
   "Phase B.5: flip the sign of the pending prefix-arg."
   (interactive "P")
-  (setq emacs-command-loop--prefix-arg
-        (cond
+  (emacs-command-loop--set-prefix-arg
+   (cond
          ((integerp arg) (- arg))
          ((eq arg '-) nil)
          (t '-))))

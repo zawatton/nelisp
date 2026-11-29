@@ -4232,6 +4232,11 @@ loader's defalias rewrites or native artifact compilation.  Top-level
 A cons (FILE . POS) points to a byte offset in a compiled Lisp file.
 Return nil for a stale location or a reference to the undumped DOC file.
 When UNIBYTE is non-nil, return the unquoted bytes."
+    ;; An integer is an offset into the DOC file (doc.c), as stored in a
+    ;; C variable's `variable-documentation'.
+    (if (integerp location)
+        (and (fboundp 'emacs-cc-doc-1-doc-at)
+             (emacs-cc-doc-1-doc-at location))
     (when (and (consp location) (stringp (car location))
                (integerp (cdr location)))
       (let* ((file (car location))
@@ -4247,7 +4252,7 @@ When UNIBYTE is non-nil, return the unquoted bytes."
          ((emacs-load--elc-doc-start-p source pos)
           (let* ((end (or (string-search "\037" source pos) (length source)))
                  (bytes (emacs-load--elc-unquote-doc source pos end)))
-            (if unibyte bytes (car (emacs-load--elc-decode bytes)))))))))
+            (if unibyte bytes (car (emacs-load--elc-decode bytes))))))))))
 
   (defun nelisp--load-resolved-file (resolved noerror)
     "Load exact absolute RESOLVED path, honoring NOERROR for open failures.

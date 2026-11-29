@@ -219,6 +219,33 @@ The buffer is set as current via `nelisp-ec--current-buffer'."
                 (emacs-buffer-get-text-property 5 'face b)))
     (should (null (emacs-buffer-get-text-property 7 'face b)))))
 
+(ert-deftest emacs-font-lock-builtins-test/lazy-mode-fontifies-only-requested-region ()
+  (emacs-font-lock-builtins-test--with-buffer "fld-lazy" "hello world"
+    (emacs-font-lock-add-keywords nil '("hello") 'set)
+    (should (emacs-font-lock-mode-enable-lazy b))
+    (should (emacs-font-lock-mode-enabled-p b))
+    (should-not (emacs-buffer-get-text-property 1 'face b))
+    (should (emacs-font-lock-fontify-visible-region 1 6 b))
+    (should (eq 'font-lock-keyword-face
+                (emacs-buffer-get-text-property 1 'face b)))
+    (should-not (emacs-buffer-get-text-property 7 'face b))))
+
+(ert-deftest emacs-font-lock-builtins-test/lazy-mode-respects-explicit-disable ()
+  (emacs-font-lock-builtins-test--with-buffer "fld-lazy-off" "hello"
+    (emacs-font-lock-add-keywords nil '("hello") 'set)
+    (emacs-font-lock-mode 0)
+    (should-not (emacs-font-lock-mode-enable-lazy b))
+    (should-not (emacs-font-lock-mode-enabled-p b))
+    (should-not (emacs-font-lock-fontify-visible-region 1 6 b))))
+
+(ert-deftest emacs-font-lock-builtins-test/defaults-are-read-from-target-buffer ()
+  (emacs-font-lock-builtins-test--with-buffer "fld-buffer-defaults" "hello"
+    (emacs-buffer-set-buffer-local-value 'font-lock-defaults b '(("hello")))
+    (let ((font-lock-defaults nil))
+      (should (emacs-font-lock-buffer-has-defaults-p b))
+      (emacs-font-lock-set-defaults b)
+      (should (equal '("hello") (mapcar #'car (emacs-font-lock-keywords b)))))))
+
 (ert-deftest emacs-font-lock-builtins-test/fontify-region-cons-face ()
   (emacs-font-lock-builtins-test--with-buffer "fld-fr-cons" "abc def"
     (emacs-font-lock-add-keywords nil

@@ -718,6 +718,19 @@ With RAW, return the on-disk bytes as a unibyte string."
            (emacs-cc-coding-3--eol-decode (string-as-multibyte bytes) nil))))
     (decode-coding-string bytes (files--coding-converter coding))))
 
+(defun files--visit-file-direct (filename)
+  "Make the current buffer visit FILENAME as fileio.c's VISIT argument does.
+GNU's `insert-file-contents' only records the file name and modification
+time here; it does not run the Lisp `set-visited-file-name' (buffer
+renaming, local-variable resets and hooks), which callers such as
+`find-file-noselect-1' already arrange themselves."
+  (if (fboundp 'emacs-fileio-set-visited-file-name-direct)
+      (progn
+        (emacs-fileio-set-visited-file-name-direct filename)
+        (when (fboundp 'set-visited-file-modtime)
+          (ignore-errors (set-visited-file-modtime))))
+    (set-visited-file-name filename)))
+
 (defun files--insert-file-contents-1 (filename visit beg end replace)
   "Insert FILENAME for `insert-file-contents' when no handler applies."
   (dolist (offset (list beg end))
@@ -731,11 +744,17 @@ With RAW, return the on-disk bytes as a unibyte string."
   (when (file-directory-p filename)
     (signal 'file-error (list "Read error" "Is a directory" filename)))
   (let* ((coding (and (boundp 'coding-system-for-read) coding-system-for-read))
+         ;; fileio.c `empty_undo_list_p': visiting into an empty buffer with
+         ;; no undo history leaves no undo record for the inserted contents.
+         (empty-undo (and visit
+                          (null (and (boundp 'buffer-undo-list) buffer-undo-list))
+                          (= (point-min) (point-max))
+                          (= (buffer-size) 0)))
          (raw (or coding beg end (not enable-multibyte-characters)))
          (text (files--read-file-text filename raw))
          (pos (point)))
     (unless text
-      (when visit (set-visited-file-name filename))
+      (when visit (files--visit-file-direct filename))
       (signal 'file-missing
               (list "Opening input file" "No such file or directory" filename)))
     (when (or beg end)
@@ -743,7 +762,17 @@ With RAW, return the on-disk bytes as a unibyte string."
              (from (min (truncate (or beg 0)) size))
              (to (max from (min (truncate (or end size)) size))))
         (setq text (substring text from to))))
-    (setq last-coding-system-used (or coding (if raw 'utf-8-unix 'undecided-unix)))
+    ;; GNU decodes with `undecided': pure ASCII stays `undecided', and the
+    ;; UTF-8 text this reader accepts is detected as `utf-8'.  A unibyte
+    ;; buffer receives `raw-text', and a partial read detects no EOL type.
+    (setq last-coding-system-used
+          (or coding
+              (cond ((not enable-multibyte-characters)
+                     (if (or beg end) 'raw-text 'raw-text-unix))
+                    ((or beg end)
+                     (if (string-match-p "[^[:ascii:]]" text) 'utf-8 'undecided))
+                    ((string-match-p "[^[:ascii:]]" text) 'utf-8-unix)
+                    (t 'undecided-unix))))
     (when (and raw enable-multibyte-characters (not (eq coding 'no-conversion)))
       (setq text (files--decode-file-bytes text (or coding 'utf-8-unix))))
     (when replace
@@ -753,11 +782,33 @@ With RAW, return the on-disk bytes as a unibyte string."
       (let ((length (- (point) start)))
         (goto-char (min pos (point-max)))
         (when visit
+          (when empty-undo (setq buffer-undo-list nil))
           (let ((used last-coding-system-used))
-            (set-visited-file-name filename)
-            (when coding
+            (files--visit-file-direct filename)
+            (setq last-coding-system-used used)
+            (when (and coding (not (fboundp 'after-insert-file-set-coding)))
               (setq buffer-file-coding-system used)))
           (set-buffer-modified-p nil))
+        ;; GNU fileio.c `insert-file-contents' always lets mule.el record the
+        ;; detected coding as the buffer's file coding system.
+        (when (fboundp 'after-insert-file-set-coding)
+          ;; fileio.c runs the format hooks with point at the start of the
+          ;; inserted text; a non-nil result must be a count of characters
+          ;; between there and the end of the accessible text.  POS above
+          ;; may have moved point (REPLACE keeps the old point).
+          ;; fileio.c does not restore point afterwards and checks the
+          ;; count against the text after the point the callback left.
+          (let* ((saved (point))
+                 (inserted (progn (goto-char start)
+                                  (after-insert-file-set-coding length visit))))
+            (when inserted
+              (unless (and (integerp inserted) (<= 0 inserted)
+                           (<= inserted (- (point-max) (point))))
+                (signal 'wrong-type-argument (list 'inserted-chars inserted)))
+              (setq length inserted))
+            ;; An unmoved callback keeps the caller's point (REPLACE).
+            (when (= (point) start)
+              (goto-char saved))))
         (list filename length)))))
 
 (when (files--install-fallback-function-p 'insert-file-contents)
@@ -788,16 +839,90 @@ REPLACE replaces the accessible contents; VISIT records the visited file."
     (files--buffer-substring (or start (point-min))
                              (or end (point-max)))))
 
+(defun files--signal-output-open-error (filename &optional errno)
+  "Signal GNU's `write_region' open failure for FILENAME.
+ERRNO, when the writer reported one, decides the condition as in GNU's
+report_file_errno: ENOENT `file-missing', EACCES/EPERM
+`permission-denied', anything else a plain `file-error'.  Without it the
+path is resolved component by component the way open(2) does."
+  (let* ((full (files--expand-file-name filename))
+         (fail (lambda (condition message)
+                 (signal condition (list "Opening output file" message full)))))
+    ;; An errno from the writer is authoritative.  fileio.c
+    ;; get_file_errno_data: EEXIST, ENOENT and EACCES have their own
+    ;; conditions; everything else (EPERM too) is `file-error' with the
+    ;; strerror text (glibc).
+    (when (and (integerp errno) (> errno 0))
+      (pcase errno
+        (2 (funcall fail 'file-missing "No such file or directory"))
+        (13 (funcall fail 'permission-denied "Permission denied"))
+        (17 (funcall fail 'file-already-exists "File exists"))
+        (_ (funcall fail 'file-error
+                    (pcase errno
+                      (1 "Operation not permitted")
+                      (5 "Input/output error")
+                      (20 "Not a directory")
+                      (21 "Is a directory")
+                      (24 "Too many open files")
+                      (28 "No space left on device")
+                      (30 "Read-only file system")
+                      (36 "File name too long")
+                      (40 "Too many levels of symbolic links")
+                      (122 "Disk quota exceeded")
+                      (_ (format "Unknown error %d" errno)))))))
+    ;; No errno: walk the directories of the (symlink-resolved) target.
+    (let* ((target (if (file-symlink-p full) (file-truename full) full))
+           (parts (split-string (directory-file-name
+                                 (or (file-name-directory target) "/"))
+                                "/" t))
+           (dir "/"))
+      (dolist (part parts)
+        (unless (file-executable-p dir)
+          (funcall fail 'permission-denied "Permission denied"))
+        (setq dir (concat (file-name-as-directory dir) part))
+        (cond
+         ((not (file-exists-p dir))
+          ;; Missing component -- unless the parent hides it from stat.
+          (funcall fail 'file-missing "No such file or directory"))
+         ((not (file-directory-p dir))
+          (funcall fail 'file-error "Not a directory"))))
+      (cond
+       ((not (file-executable-p dir))
+        (funcall fail 'permission-denied "Permission denied"))
+       ((file-directory-p target)
+        (funcall fail 'file-error "Is a directory"))
+       ((if (file-exists-p target)
+            (not (file-writable-p target))
+          (not (file-writable-p dir)))
+        (funcall fail 'permission-denied "Permission denied"))
+       (t (funcall fail 'file-error "Input/output error"))))))
+
 (defun files--write-file-text (filename text append visit lockname mustbenew)
   "Write TEXT to FILENAME through the best available backend."
   (cond
    ((fboundp 'nl-syscall-write-file)
     (nl-syscall-write-file filename text (if append 1 0)))
    ((and (fboundp 'nl-write-file) (not append))
-    (nl-write-file filename text))
+    ;; `nl-write-file' answers nil when the file cannot be opened.  GNU
+    ;; fileio.c `write_region' reports that as a file error instead of
+    ;; returning; a silent nil would let callers believe the text was saved.
+    (or (nl-write-file filename text)
+        (files--signal-output-open-error filename)))
    (files--native-write-region
-    (funcall files--native-write-region text nil filename append visit
-             lockname mustbenew))
+    ;; The native writer reports an open failure as a plain `error' carrying
+    ;; the raw -errno ("wrf returned -2 ..."); give it GNU's file condition.
+    (condition-case err
+        (funcall files--native-write-region text nil filename append visit
+                 lockname mustbenew)
+      (error
+       (if (and (eq (car err) 'error) (stringp (cadr err))
+                (string-match-p "returned -[0-9]+" (cadr err)))
+           (files--signal-output-open-error
+            filename
+            (string-to-number
+             (replace-regexp-in-string "\\`.*returned -\\([0-9]+\\).*\\'" "\\1"
+                                       (cadr err))))
+         (signal (car err) (cdr err))))))
    (t
     (signal 'file-error (list "Cannot write file" filename)))))
 

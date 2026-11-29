@@ -56,7 +56,7 @@
 ;;     with try-completion, but no ido / helm / vertico)
 ;;   - history full integration (= MVP is in-memory list per HIST symbol)
 ;;   - real C-g abort interrupt path (= signal 'quit is what we use)
-;;   - resize-mini-windows / pixel-precise prompt rendering
+;;   - pixel-perfect prompt shaping beyond the GUI's measured row capacity
 
 ;;; Code:
 
@@ -103,6 +103,8 @@ Mirrors host Emacs `completion-ignore-case'.  Honoured by
   :type 'boolean
   :group 'emacs-minibuffer)
 
+(defvar emacs-command-loop--prefix-arg)
+(defvar emacs-command-loop--current-prefix-arg)
 (defvar emacs-minibuffer--read-fn nil
   "Function used to read a line from the minibuffer.
 Signature: (PROMPT INITIAL DEFAULT HIST KEYMAP READ) -> STRING.
@@ -273,14 +275,18 @@ minibuffer.el commands run inside it) and is emptied before reuse."
     (insert prompt)
     ;; minibuf.c marks the prompt as the `minibuffer-prompt' field and
     ;; applies `minibuffer-prompt-properties'.
+    ;; minibuf.c binds `inhibit-read-only' while it does so: the
+    ;; properties include `read-only', which would block the later ones.
     (when (> (length prompt) 0)
-      (put-text-property (point-min) (point) 'field 'minibuffer-prompt)
-      (let ((plist (if (boundp 'minibuffer-prompt-properties)
-                       minibuffer-prompt-properties
-                     emacs-minibuffer-prompt-properties)))
-        (when (consp plist)
-          (add-text-properties (point-min) (point) plist)
-          (put-text-property (point-min) (point) 'rear-nonsticky t))))
+      (let ((inhibit-read-only t)
+            (inhibit-modification-hooks t))
+        (put-text-property (point-min) (point) 'field 'minibuffer-prompt)
+        (let ((plist (if (boundp 'minibuffer-prompt-properties)
+                         minibuffer-prompt-properties
+                       emacs-minibuffer-prompt-properties)))
+          (when (consp plist)
+            (add-text-properties (point-min) (point) plist)
+            (put-text-property (point-min) (point) 'rear-nonsticky t)))))
     (point)))
 
 (defun emacs-minibuffer--insert-initial (buf initial)
@@ -334,8 +340,122 @@ of a list is what Emacs prints in the prompt."
 (defvar minibuffer-text-before-history)
 (defvar minibuffer-history-sexp-flag)
 
-(defun emacs-minibuffer--read-line-events (prompt initial default hist read)
-  "Read a line from the shared command loop, including queued events."
+(defun emacs-minibuffer--local-command (keymap event)
+  "Return KEYMAP's own command for EVENT, or nil.
+Only bindings that differ from `minibuffer-local-map' count, so the
+built-in line editing keys keep their behaviour for ordinary reads.
+A printable EVENT also honours KEYMAP's remapping of
+`self-insert-command', as GNU's command loop does."
+  (when (and (keymapp keymap) (or (integerp event) (symbolp event)))
+    (let* ((key (vector event))
+           (base-map (and (boundp 'minibuffer-local-map)
+                          (keymapp minibuffer-local-map)
+                          minibuffer-local-map))
+           (cmd (lookup-key keymap key))
+           (base (and base-map (lookup-key base-map key))))
+      (when (integerp cmd) (setq cmd nil))
+      (when (integerp base) (setq base nil))
+      (when (and (integerp event) (>= event 32) (< event #x110000)
+                 (or (null cmd) (eq cmd 'self-insert-command)))
+        (let ((remap (lookup-key keymap [remap self-insert-command]))
+              (base-remap (and base-map
+                               (lookup-key base-map [remap self-insert-command]))))
+          (when (and remap (not (integerp remap)) (not (eq remap base-remap)))
+            (setq cmd remap base nil))))
+      (and cmd (not (eq cmd base)) (commandp cmd) cmd))))
+
+(defun emacs-minibuffer--run-local-command (command event)
+  "Run minibuffer COMMAND for EVENT as GNU's minibuffer command loop would.
+Return `exit' when it exited the minibuffer, signal `quit' when it
+aborted, and return nil when the read continues."
+  (when (fboundp 'emacs-command-loop-clear-this-command-keys)
+    (emacs-command-loop-clear-this-command-keys)
+    (emacs-command-loop-record-key event))
+  (setq last-command-event event
+        this-command command)
+  ;; keyboard.c command_loop_1: `pre-command-hook' runs first and may
+  ;; replace or cancel `this-command'; the command then executed is the
+  ;; hook's `this-command', and `command-execute' (simple.el) only then
+  ;; moves the pending prefix into `current-prefix-arg'.  The hooks are
+  ;; also where `set-transient-map' maps (`universal-argument-map')
+  ;; remove themselves.
+  (when (fboundp 'emacs-command-loop-safe-run-hooks)
+    (emacs-command-loop-safe-run-hooks 'pre-command-hook))
+  (setq command this-command)
+  ;; A cancelled command (nil) never reaches `command-execute', so the
+  ;; pending prefix stays pending, as in GNU.
+  (when command
+    (setq current-prefix-arg prefix-arg
+          prefix-arg nil)
+    (when (boundp 'emacs-command-loop--prefix-arg)
+      (setq emacs-command-loop--current-prefix-arg current-prefix-arg
+            emacs-command-loop--prefix-arg nil)))
+  (let ((result
+         (catch 'exit
+           (condition-case err
+               ;; GNU's minibuffer command loop runs commands with the
+               ;; minibuffer current, where completion setup put its
+               ;; buffer-local `minibuffer-completion-table'.
+               (let ((buffer (car-safe emacs-minibuffer--buffers)))
+                 ;; A hook that set `this-command' to nil cancels it.
+                 ;; `command-execute' (simple.el) runs a keyboard macro
+                 ;; (string or vector) with the prefix as repeat count.
+                 (when command
+                   (let ((run (lambda ()
+                                (if (arrayp command)
+                                    (execute-kbd-macro command
+                                                       current-prefix-arg)
+                                  (call-interactively command)))))
+                     (if (buffer-live-p buffer)
+                         (with-current-buffer buffer (funcall run))
+                       (funcall run))))
+                 'continue)
+             (quit (signal (car err) (cdr err)))
+             (error (message "%s" (error-message-string err)) 'continue)))))
+    (when (fboundp 'emacs-command-loop-safe-run-hooks)
+      (emacs-command-loop-safe-run-hooks 'post-command-hook))
+    (setq last-command this-command)
+    (cond ((eq result 'continue) nil)
+          ((null result) 'exit)
+          ((eq result t) (signal 'quit nil))
+          ((stringp result) (signal 'error (list result)))
+          (t 'exit))))
+
+(defun emacs-minibuffer--line-editor-event-p (event previous next)
+  "Return non-nil when the built-in line editor handles EVENT itself.
+PREVIOUS and NEXT are the history keys."
+  (or (memq event '(13 10 return 7 1 home 5 end 2 left 6 right 11
+                       8 127 backspace 4 delete focus-in focus-out))
+      (eq event previous) (eq event next)
+      (and (integerp event) (>= event 32) (< event #x110000))))
+
+(defun emacs-minibuffer--read-line-events (prompt initial default hist read
+                                                  &optional keymap)
+  "Read a line through `emacs-minibuffer--read-line-events-1'.
+Commands run inside the minibuffer set `this-command'; the command that
+opened the minibuffer keeps its own value for its post-command hooks and
+the next command's `last-command', as in GNU's recursive command loop."
+  (let ((outer-this (and (boundp 'this-command) this-command))
+        (outer-last (and (boundp 'last-command) last-command))
+        ;; The prefix typed before the command that opened the minibuffer
+        ;; (C-u M-x) belongs to that command.  Commands inside start with
+        ;; none, while a prefix made inside (C-u in the minibuffer) carries
+        ;; to the next minibuffer command, as in GNU's recursive edit.
+        (prefix-arg nil)
+        (current-prefix-arg nil)
+        (emacs-command-loop--prefix-arg nil)
+        (emacs-command-loop--current-prefix-arg nil))
+    (unwind-protect
+        (emacs-minibuffer--read-line-events-1 prompt initial default hist
+                                              read keymap)
+      (setq this-command outer-this
+            last-command outer-last))))
+
+(defun emacs-minibuffer--read-line-events-1 (prompt initial default hist read
+                                                    &optional keymap)
+  "Read a line from the shared command loop, including queued events.
+Events KEYMAP binds to its own commands run those commands, like GNU's
+minibuffer command loop; `exit-minibuffer' ends the read."
   (let* ((text (cond ((stringp initial) initial)
                      ((consp initial) (car initial)) (t "")))
          (cursor (if (consp initial)
@@ -352,8 +472,40 @@ of a list is what Emacs prints in the prompt."
     (when emacs-minibuffer-redisplay-function
       (funcall emacs-minibuffer-redisplay-function))
     (while (not done)
-      (let ((event (emacs-command-loop-read-event prompt t)))
+      (let* ((event (emacs-command-loop-read-event prompt t))
+             ;; `overriding-terminal-local-map' (`set-transient-map', e.g.
+             ;; `universal-argument-map') takes precedence, as in keymap.c.
+             (otlm (and (boundp 'overriding-terminal-local-map)
+                        (keymapp overriding-terminal-local-map)
+                        (lookup-key overriding-terminal-local-map
+                                    (vector event))))
+             (local (if (and otlm (not (integerp otlm)) (commandp otlm))
+                        otlm
+                      (emacs-minibuffer--local-command keymap event))))
+        (unless local
+          ;; Keys the line editor below does not handle still run their
+          ;; minibuffer binding (inherited from the global map), as in
+          ;; GNU's minibuffer command loop.  With a prefix argument
+          ;; pending, the bound command runs so it sees the count.
+          (unless (and (emacs-minibuffer--line-editor-event-p event previous next)
+                       (not (and (boundp 'prefix-arg) prefix-arg)))
+            (let* ((key (vector event))
+                   (cmd (and (keymapp keymap) (lookup-key keymap key))))
+              (when (or (null cmd) (integerp cmd))
+                (setq cmd (and (fboundp 'current-global-map)
+                               (keymapp (current-global-map))
+                               (lookup-key (current-global-map) key))))
+              (when (and cmd (not (integerp cmd)) (commandp cmd))
+                (setq local cmd)))))
         (cond
+         (local
+          (when (eq (emacs-minibuffer--run-local-command local event) 'exit)
+            (setq done t))
+          (when emacs-minibuffer--buffers
+            (with-current-buffer (car emacs-minibuffer--buffers)
+              (setq text (minibuffer-contents-no-properties)
+                    cursor (max 0 (min (length text)
+                                       (- (point) (minibuffer-prompt-end))))))))
          ((and (integerp event) (or (eq event previous) (eq event next)))
           (condition-case err
               (progn
@@ -381,7 +533,8 @@ of a list is what Emacs prints in the prompt."
          ((and (integerp event) (>= event 32) (< event #x110000))
           (setq text (concat (substring text 0 cursor) (string event)
                              (substring text cursor)) cursor (1+ cursor)))
-         (t (signal 'emacs-minibuffer-error (list "Unsupported minibuffer event" event)))))
+         ;; Unbound: GNU rings the bell and keeps reading.
+         (t (when (fboundp 'ding) (ignore-errors (ding))))))
       (when emacs-minibuffer--buffers
         (let ((buf (car emacs-minibuffer--buffers))
               (start (car emacs-minibuffer--prompt-ends)))
@@ -390,12 +543,16 @@ of a list is what Emacs prints in the prompt."
             (goto-char start)
             (insert text)
             (goto-char (+ start cursor)))))
-      (when emacs-minibuffer-redisplay-function
+      ;; Like GNU's command loop, skip redisplay while typed-ahead input
+      ;; is still pending; the last key of a burst repaints.
+      (when (and emacs-minibuffer-redisplay-function
+                 (not (and (fboundp 'emacs-command-loop-pending-p)
+                           (ignore-errors (emacs-command-loop-pending-p)))))
         (funcall emacs-minibuffer-redisplay-function)))
     text))
 
 (defun emacs-minibuffer--read-line-default
-    (prompt initial default hist _keymap read)
+    (prompt initial default hist keymap read)
   "Built-in line reader — pops one entry from the input queue.
 Returns the line as a string.  Accepts optional `:abort' / `:exit'
 sentinels for control-flow tests."
@@ -404,7 +561,8 @@ sentinels for control-flow tests."
            (or (and (fboundp 'emacs-command-loop-pending-p)
                     (emacs-command-loop-pending-p))
                (bound-and-true-p emacs-command-loop-input-poll-function)))
-      (emacs-minibuffer--read-line-events prompt initial default hist read)
+      (emacs-minibuffer--read-line-events prompt initial default hist read
+                                          keymap)
     (when (null emacs-minibuffer--input-queue)
       (signal 'emacs-minibuffer-no-input (list prompt)))
     (let ((next (pop emacs-minibuffer--input-queue)))
@@ -472,6 +630,9 @@ abnormal exit.  Returns the BODY's value."
       (when saved-mini-buffer
         (emacs-window-set-window-buffer emacs-minibuffer--window saved-mini-buffer))
       (emacs-minibuffer--pop)
+      (when (and (= emacs-minibuffer--depth 0)
+                 (fboundp 'emacs-window-resize-mini-window))
+        (emacs-window-resize-mini-window 1 t))
       (when select-window-p
         (setq emacs-minibuffer--window-selection-stack
               (cdr-safe emacs-minibuffer--window-selection-stack)
@@ -1634,11 +1795,34 @@ that always returns a string and never `read's it back."
 ;;; B. typed readers
 
 ;;;###autoload
+(defun emacs-minibuffer--gnu-read-buffer (prompt default require-match predicate)
+  "Read a buffer name as minibuf.c `read-buffer' does."
+  (when (bufferp default) (setq default (buffer-name default)))
+  (let ((completion-ignore-case (and (boundp 'read-buffer-completion-ignore-case)
+                                     read-buffer-completion-ignore-case)))
+    (if (and (boundp 'read-buffer-function) read-buffer-function)
+        (if predicate
+            (funcall read-buffer-function prompt default require-match predicate)
+          (funcall read-buffer-function prompt default require-match))
+      (when (and default (stringp prompt) (fboundp 'format-prompt))
+        ;; Edit the default in before the colon.
+        (setq prompt (format-prompt
+                      (replace-regexp-in-string "\\(: \\|[: ]\\)\\'" "" prompt)
+                      (if (consp default) (car default) default))))
+      (completing-read prompt
+                       (if (fboundp 'internal-complete-buffer)
+                           #'internal-complete-buffer
+                         (mapcar #'buffer-name (buffer-list)))
+                       predicate require-match nil 'buffer-name-history
+                       default))))
+
 (defun emacs-minibuffer-read-buffer (prompt &optional default _require-match
                                             _predicate)
   "Read a buffer name.  DEFAULT, if non-nil, supplies the default value.
 This is a thin wrapper — completion is offered via `nelisp-ec--buffers'
 when `require-match' is non-nil (Phase 1 best-effort)."
+  (if (emacs-minibuffer--gnu-completion-p)
+      (emacs-minibuffer--gnu-read-buffer prompt default _require-match _predicate)
   (let* ((default-str
           (cond
            ((null default) nil)
@@ -1649,7 +1833,7 @@ when `require-match' is non-nil (Phase 1 best-effort)."
          (minibuffer-completion-table table))
     (let ((s (emacs-minibuffer-read-from-minibuffer
               prompt nil nil nil nil default-str)))
-      s)))
+      s))))
 
 
 
@@ -1679,6 +1863,30 @@ symbol `n' / `no' as nil.  Anything else signals
 
 
 ;;;###autoload
+(defun emacs-minibuffer--yes-or-no-read (prompt)
+  "Ask PROMPT in the minibuffer until the answer is yes or no (fns.c)."
+  (let* ((len (length prompt))
+         (prompt (concat prompt
+                         (if (and (> len 0)
+                                  (not (memq (aref prompt (1- len)) '(?\s ?\t))))
+                             " " "")
+                         (if (boundp 'yes-or-no-prompt)
+                             (symbol-value 'yes-or-no-prompt)
+                           "(yes or no) ")))
+         (enable-recursive-minibuffers t)
+         (real-this-command (bound-and-true-p real-this-command))
+         (result 'ask))
+    (while (eq result 'ask)
+      (let ((ans (downcase (read-from-minibuffer prompt nil nil nil
+                                                 'yes-or-no-p-history))))
+        (cond ((equal ans "yes") (setq result t))
+              ((equal ans "no") (setq result nil))
+              (t (ding)
+                 (when (fboundp 'discard-input) (discard-input))
+                 (message "Please answer yes or no.")
+                 (sleep-for 2)))))
+    result))
+
 (defun emacs-minibuffer-yes-or-no-p (prompt)
   "Ask user a yes/no question (full word).
 Same plug-in as `emacs-minibuffer-y-or-n-p'; built-in reader requires
@@ -1686,9 +1894,13 @@ Same plug-in as `emacs-minibuffer-y-or-n-p'; built-in reader requires
   (let ((fn emacs-minibuffer--y-or-n-fn))
     (cond
      (fn (funcall fn prompt))
+     ((and (null emacs-minibuffer--input-queue)
+           (bound-and-true-p use-short-answers)
+           (fboundp 'y-or-n-p))
+      (y-or-n-p prompt))
+     ((null emacs-minibuffer--input-queue)
+      (emacs-minibuffer--yes-or-no-read prompt))
      (t
-      (when (null emacs-minibuffer--input-queue)
-        (signal 'emacs-minibuffer-no-input (list prompt)))
       (let* ((next (pop emacs-minibuffer--input-queue))
              (canon (cond
                      ((eq next :abort) (signal 'quit nil))
@@ -1712,12 +1924,23 @@ PREDICATE to enumerate).  Apply predicates to original symbols or alist
 entries before converting names to strings, as GNU completion does."
   (cond
    ((null collection) nil)
-   ((vectorp collection)
+   ((or (vectorp collection)
+        (and (fboundp 'obarrayp) (obarrayp collection)))
+    ;; GNU 30+ obarrays are their own type, no longer vectors.
     (let (acc)
       (mapatoms (lambda (s)
                   (when (or (null predicate) (funcall predicate s))
                     (push (symbol-name s) acc))) collection)
       acc))
+   ((hash-table-p collection)
+    ;; minibuf.c: keys are strings or symbols; PREDICATE gets key, value.
+    (let (acc)
+      (maphash (lambda (k v)
+                 (when (and (or (stringp k) (symbolp k))
+                            (or (null predicate) (funcall predicate k v)))
+                   (push (if (symbolp k) (symbol-name k) k) acc)))
+               collection)
+      (nreverse acc)))
    ((functionp collection)
     (let ((res (funcall collection "" predicate t)))
       (cond
@@ -1806,6 +2029,21 @@ and managed obarrays retain their ordinary completion semantics."
               (or global-test-accepted (null predicate) (funcall predicate symbol))))))
 
 ;;;###autoload
+(defvar emacs-minibuffer-use-gnu-completion nil
+  "Non-nil when reads go through GNU minibuffer.el's completion.
+A session whose keys follow GNU's keymaps (the TTY after adopting the
+global map) sets this: `completing-read' then calls
+`completing-read-function' and `read-buffer' follows minibuf.c, so TAB,
+RET and `minibuffer-complete-and-exit' behave as in GNU Emacs.")
+
+(defun emacs-minibuffer--gnu-completion-p ()
+  "Return non-nil when GNU's completion layer should handle the read."
+  (and emacs-minibuffer-use-gnu-completion
+       (boundp 'completing-read-function)
+       (functionp completing-read-function)
+       (not (eq completing-read-function #'emacs-minibuffer-completing-read))
+       (not (eq completing-read-function #'completing-read))))
+
 (defun emacs-minibuffer-completing-read
     (prompt collection &optional predicate require-match initial-input
             hist def _inherit-input-method)
@@ -1814,6 +2052,12 @@ Phase 1 — supports list / obarray / function COLLECTION.  PREDICATE is
 applied as a filter when non-nil.  REQUIRE-MATCH non-nil insists the
 final string be in the (filtered) table; otherwise free input is OK.
 INITIAL-INPUT, HIST, DEF behave as in `read-from-minibuffer'."
+  (cond
+   ((emacs-minibuffer--gnu-completion-p)
+    ;; minibuf.c Fcompleting_read: hand the read to minibuffer.el.
+    (funcall completing-read-function prompt collection predicate
+             require-match initial-input hist def _inherit-input-method))
+   (t
   (if emacs-minibuffer-gui-backend
       (emacs-minibuffer-gui-completing-read
        prompt collection predicate require-match initial-input hist def
@@ -1827,7 +2071,7 @@ INITIAL-INPUT, HIST, DEF behave as in `read-from-minibuffer'."
         (when (and require-match
                    (not (emacs-minibuffer-test-completion s collection predicate)))
           (signal 'emacs-minibuffer-error (list "Match required" s)))
-        s))))
+        s))))))
 
 
 ;;;###autoload
@@ -1872,10 +2116,21 @@ Honours `emacs-minibuffer-completion-ignore-case'."
         (when (and symbol (commandp symbol)
                    (or (null predicate) (funcall predicate symbol)))
           (setq emacs-minibuffer--functional-global-exact t))))
-    (or (let ((table (emacs-minibuffer--collection->list collection predicate)))
-          (and (cl-some (lambda (c) (emacs-minibuffer--string-equal-cf c string))
-                        table)
-               t))
+    (or (if (and (fboundp 'obarrayp) (obarrayp collection)
+                 (not (bound-and-true-p completion-ignore-case))
+                 (not (bound-and-true-p emacs-minibuffer-completion-ignore-case)))
+            ;; minibuf.c Ftest_completion: an obarray answers by intern-soft,
+            ;; not by enumerating every symbol.
+            (let ((symbol (intern-soft string collection)))
+              (and symbol
+                   (cl-every (lambda (regexp) (string-match-p regexp string))
+                             (bound-and-true-p completion-regexp-list))
+                   (or (null predicate) (funcall predicate symbol))
+                   t))
+          (let ((table (emacs-minibuffer--collection->list collection predicate)))
+            (and (cl-some (lambda (c) (emacs-minibuffer--string-equal-cf c string))
+                          table)
+                 t)))
         (emacs-minibuffer--native-command-match-p string collection predicate))))
 
 ;;; E. minibuffer state / control

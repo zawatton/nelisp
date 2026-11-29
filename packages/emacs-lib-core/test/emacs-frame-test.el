@@ -15,6 +15,11 @@
 (require 'ert)
 (require 'cl-lib)
 (require 'emacs-frame)
+(require 'emacs-frame-pixels)
+;; Bound dynamically by the mini-window tests below; emacs-minibuffer.el
+;; is not loaded here, so declare them special.
+(defvar emacs-minibuffer--window)
+(defvar emacs-minibuffer--depth)
 
 ;;; Fresh-world fixture
 
@@ -46,6 +51,16 @@
       (should (emacs-frame-p f))
       (should (eq f (emacs-frame-selected-frame)))
       (should (= 1 (length (emacs-frame-frame-list)))))))
+
+(ert-deftest emacs-frame-pixels-preserves-active-mini-height-with-new-clamp ()
+  (let ((emacs-minibuffer--window (emacs-window--make-leaf nil 80 6))
+        (emacs-minibuffer--depth 1)
+        (resize-mini-windows 'grow-only)
+        (max-mini-window-height 0.25))
+    (should (= 5 (emacs-frame-pixels--preserved-mini-height 20)))
+    (should (= 1 (emacs-frame-pixels--preserved-mini-height 4)))
+    (let ((resize-mini-windows nil))
+      (should-not (emacs-frame-pixels--preserved-mini-height 20)))))
 
 (ert-deftest emacs-frame-frame-list-tracks-creates-and-deletes ()
   (emacs-frame-test--with-fresh-world

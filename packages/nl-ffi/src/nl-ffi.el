@@ -820,7 +820,16 @@ as-is, with no second open attempt.  Returns SONAME."
       (let ((handle
              (condition-case _err
                  (nl-ffi--dlopen soname)
-               (nl-ffi-unavailable (nl-ffi-loader-open soname)))))
+               (nl-ffi-unavailable
+                ;; Without dlopen (static reader) the loader needs a real
+                ;; path: resolve a bare SONAME through the loader's own
+                ;; search order (LD_LIBRARY_PATH, standard dirs) as dlopen
+                ;; would.
+                (nl-ffi-loader-open
+                 (or (and (not (string-search "/" soname))
+                          (fboundp 'nl-ffi-loader--resolve-soname)
+                          (nl-ffi-loader--resolve-soname soname nil))
+                     soname))))))
         (puthash soname (list :soname soname :handle handle) nl-ffi--libraries)
         (push soname nl-ffi--library-order))))
   soname)

@@ -1,0 +1,42 @@
+#+TITLE: GNU Emacs 31.1 redisplay parity
+
+* S1 Production fontification
+
+** S1.1 Standard faces on the first paint of a source buffer
+#+REQUIRES: XDISP_PRODUCTION_RECEIPT
+cmd: grep -Fxq 'INITIAL_FONT_LOCK_PASS' "$XDISP_PRODUCTION_RECEIPT"
+
+** S1.2 Fontification updates after editing or visiting a visible range
+#+REQUIRES: XDISP_PRODUCTION_RECEIPT
+cmd: grep -Fxq 'EDIT_OR_SCROLL_FONT_LOCK_PASS' "$XDISP_PRODUCTION_RECEIPT"
+
+** S1.3 A production XCB frame renders the resulting faces and still edits and saves
+#+REQUIRES: XDISP_PRODUCTION_RECEIPT
+cmd: grep -Fxq 'PRODUCTION_XCB_COLOR_EDIT_SAVE_PASS' "$XDISP_PRODUCTION_RECEIPT"
+
+* S2 GNU display measurements and motion
+
+** S2.1 Window pixel measurements honor live buffer text, ranges, and limits
+#+REQUIRES: XDISP_MEASUREMENT_RECEIPT
+#+NOTE: Includes three upstream tests and paired full-buffer, subrange, X-limit, and Y-limit probes.
+cmd: grep -Fxq 'WINDOW_TEXT_PIXEL_PARITY_PASS' "$XDISP_MEASUREMENT_RECEIPT"
+
+** S2.2 Display properties, tabs, continuation and truncation match GNU rows
+pending
+
+** S2.3 Bidi, composition, glyph positions, and visual motion match GNU in the GUI
+#+REQUIRES: XDISP_VISUAL_MOTION_RECEIPT
+cmd: grep -Fxq 'GUI_BIDI_COMPOSITION_VISUAL_MOTION_PARITY_PASS' "$XDISP_VISUAL_MOTION_RECEIPT"
+
+* S3 End-to-end redisplay parity
+
+** S3.1 Redisplay features and entry points are mapped to matching tests
+pending
+
+** S3.2 Frames match GNU for faces, fontsets, images, decorations, and overlays
+#+REQUIRES: XDISP_FRAME_PARITY_RECEIPT
+cmd: grep -Fxq 'GNU_FRAME_REDISPLAY_PARITY_PASS' "$XDISP_FRAME_PARITY_RECEIPT"
+
+** S3.3 The agreed GNU redisplay and screenshot corpus passes without exemptions
+#+REQUIRES: XDISP_FULL_PARITY_RECEIPT
+cmd: grep -Fxq 'GNU_REDISPLAY_CORPUS_PARITY_PASS' "$XDISP_FULL_PARITY_RECEIPT"

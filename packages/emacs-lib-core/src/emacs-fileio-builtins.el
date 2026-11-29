@@ -349,22 +349,69 @@ standalone reader; handler dispatch remains in `emacs-fnh-wrap'."
 		  (set-buffer-modified-p nil))
 		(list path inserted)))))))))
 
-(defun emacs-fileio--substitution-shadow (name)
-  "Discard prefixes shadowed by `//' or a bare tilde component in NAME."
-  (let ((slash (string-search "//" name))
-        (tilde (string-search "/~" name))
-        (len (length name))
-        (start 0))
-    (while slash
-      (setq start (1+ slash)
-            slash (string-search "//" name start)))
-    (while tilde
-      (let ((next (+ tilde 2)))
-        (when (and (>= tilde start)
-                   (or (= next len) (memq (aref name next) '(?/ 0))))
-          (setq start (1+ tilde))))
-      (setq tilde (string-search "/~" name (1+ tilde))))
-    (if (= start 0) name (substring-no-properties name start))))
+(defun emacs-fileio--windows-known-home-user-p (name start end)
+  "Return non-nil when NAME's tilde user START..END is a Win32 home alias."
+  (let ((user (substring name (1+ start) end))
+        (candidates (list (and (boundp 'user-real-login-name)
+                               user-real-login-name)
+                          (or (getenv "LOGNAME") (getenv "USERNAME"))))
+        found)
+    (while (and candidates (not found))
+      (let ((candidate (pop candidates)))
+        (when (and (stringp candidate)
+                   (> (length candidate) 0)
+                   (string-equal (downcase user) (downcase candidate)))
+          (setq found t))))
+    found))
+
+(defun emacs-fileio--embedded-absolute-p (name start windows-p)
+  "Return non-nil when NAME at START begins an absolute path on this host."
+  (let ((length (length name))
+        (first (aref name start)))
+    (or (eq first ?/)
+        (and windows-p
+             (>= (- length start) 3)
+             (let ((drive (aref name start)))
+               (and (nelisp-ec--ascii-alpha-p drive)
+                    (eq (aref name (1+ start)) ?:)
+                    (eq (aref name (+ start 2)) ?/))))
+        (and (eq first ?~)
+             (or (= (1+ start) length)
+                 (eq (aref name (1+ start)) ?/)
+                 (and windows-p
+                      (let ((end (1+ start)))
+                        (while (and (< end length)
+                                    (not (eq (aref name end) ?/)))
+                          (setq end (1+ end)))
+                        (and (> end (1+ start))
+                             (emacs-fileio--windows-known-home-user-p
+                             name start end)))))))))
+
+(defun emacs-fileio--first-embedded-absolute (name windows-p)
+  "Return the index of the first embedded absolute path in NAME."
+  (let* ((length (length name))
+         (index (if (and windows-p
+                         (string-prefix-p "//" name)
+                         (> length 2)
+                         (not (eq (aref name 2) ?/)))
+                    2 1))
+         found)
+    (while (and (< index length) (not found))
+      (when (and (eq (aref name (1- index)) ?/)
+                 (emacs-fileio--embedded-absolute-p name index windows-p))
+        (setq found index))
+      (setq index (1+ index)))
+    found))
+
+(defun emacs-fileio--substitution-shadow-after-env (name)
+  "Apply GNU's post-environment shadow scan without handler redispatch."
+  (let* ((windows-p (eq system-type 'windows-nt))
+         (name (if windows-p (subst-char-in-string ?\\ ?/ name) name))
+         shadow)
+    (while (setq shadow
+                 (emacs-fileio--first-embedded-absolute name windows-p))
+      (setq name (substring-no-properties name shadow)))
+    name))
 
 (defun emacs-fileio--environment-name-char-p (char)
   "Return non-nil if CHAR can occur in an unbraced environment name."
@@ -384,48 +431,63 @@ literal dollar sign; substituted values are never expanded recursively."
   (if (and (>= (length filename) 2)
            (eq (aref filename 0) ?/) (eq (aref filename 1) ?:))
       filename
-    (let* ((name (emacs-fileio--substitution-shadow filename))
-           (len (length name)) (i 0) (start 0) pieces)
-      (while (setq i (string-search "$" name i))
-        (let ((end (1+ i)) variable value)
-          (cond
-           ((and (< end len) (eq (aref name end) ?$))
-            (setq end (1+ end) value "$"))
-           ((and (< end len) (eq (aref name end) ?{))
-            (let ((beg (1+ end)))
-              (setq end beg)
-              (while (and (< end len)
-                          (not (memq (aref name end) '(?{ ?}))))
-                (setq end (1+ end)))
-              (if (and (< end len) (eq (aref name end) ?}))
-                  (setq variable (substring name beg end)
-                        end (1+ end))
-                (setq end (1+ i)))))
-           (t
-            (while (and (< end len)
-                        (emacs-fileio--environment-name-char-p
-                         (aref name end)))
-              (setq end (1+ end)))
-            (when (> end (1+ i))
-              (setq variable (substring name (1+ i) end)))))
-          (when (and variable (> (length variable) 0))
-            (setq value (getenv variable)))
-          (when value
-            (push (substring name start i) pieces)
-            (push value pieces)
-            (setq start end))
-          (setq i end)))
-      (if (null pieces)
-          name
-        (let* ((expanded (apply #'concat
-                                (nreverse (cons (substring name start) pieces))))
-               (shadowed (emacs-fileio--substitution-shadow expanded)))
-          ;; Shadow removal retains the original filename's byte encoding,
-          ;; even when the discarded prefix included a multibyte value.
-          (if (and (not (eq expanded shadowed))
-                   (not (multibyte-string-p name)))
-              (string-as-unibyte shadowed)
-            shadowed))))))
+    (let* ((windows-p (eq system-type 'windows-nt))
+           (name (if windows-p (subst-char-in-string ?\\ ?/ filename)
+                   filename))
+           (shadow (emacs-fileio--first-embedded-absolute name windows-p)))
+      (if shadow
+          (let* ((trimmed (substring-no-properties name shadow))
+                 (handler (and (fboundp 'find-file-name-handler)
+                               (find-file-name-handler
+                                trimmed 'substitute-in-file-name))))
+            (if handler
+                (let ((handled
+                       (funcall handler 'substitute-in-file-name trimmed)))
+                  (unless (stringp handled)
+                    (error "Invalid handler in `file-name-handler-alist'"))
+                  handled)
+              (emacs-fileio-substitute-in-file-name-direct trimmed)))
+        (let ((len (length name)) (i 0) (start 0) pieces)
+          (while (setq i (string-search "$" name i))
+            (let ((end (1+ i)) variable value)
+              (cond
+               ((and (< end len) (eq (aref name end) ?$))
+                (setq end (1+ end) value "$"))
+               ((and (< end len) (eq (aref name end) ?{))
+                (let ((beg (1+ end)))
+                  (setq end beg)
+                  (while (and (< end len)
+                              (not (memq (aref name end) '(?{ ?}))))
+                    (setq end (1+ end)))
+                  (if (and (< end len) (eq (aref name end) ?}))
+                      (setq variable (substring name beg end)
+                            end (1+ end))
+                    (setq end (1+ i)))))
+               (t
+                (while (and (< end len)
+                            (emacs-fileio--environment-name-char-p
+                             (aref name end)))
+                  (setq end (1+ end)))
+                (when (> end (1+ i))
+                  (setq variable (substring name (1+ i) end)))))
+              (when (and variable (> (length variable) 0))
+                (setq value (getenv variable)))
+              (when value
+                (push (substring name start i) pieces)
+                (push value pieces)
+                (setq start end))
+              (setq i end)))
+          (if (null pieces)
+              name
+            (let* ((expanded (apply #'concat
+                                    (nreverse (cons (substring name start) pieces))))
+                   (shadowed (emacs-fileio--substitution-shadow-after-env expanded)))
+              ;; Shadow removal retains the original filename's byte encoding,
+              ;; even when the discarded prefix included a multibyte value.
+              (if (and (not (eq expanded shadowed))
+                       (not (multibyte-string-p name)))
+                  (string-as-unibyte shadowed)
+                shadowed))))))))
 
 (dolist (--name-- emacs-fileio-builtins--handler-passthrough-ops)
   (when (and (emacs-fileio-builtins--install-function-p --name--)

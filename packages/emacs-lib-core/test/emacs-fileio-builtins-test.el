@@ -225,6 +225,25 @@
           (should-error (nelisp-ec-expand-file-name "~other/pkg" "/base")))
       (setenv "HOME" old-home))))
 
+(ert-deftest emacs-fileio-builtins-test/windows-root-relative-name-keeps-volume-root ()
+  "Resolve Win32 root-relative names against the default drive or UNC share."
+  (let ((system-type 'windows-nt)
+        (nelisp-ec-file-name-drive-letters t))
+    (dolist (case
+             '(("/bar.el" "C:/base/" "c:/bar.el")
+               ("/bar.el" "D:/base/" "d:/bar.el")
+               ("/bar.el" "//server/share/base/" "//server/share/bar.el")
+               ("\\bar.el" "C:\\base\\" "c:/bar.el")
+               ("C:/explicit.el" "D:/base/" "C:/explicit.el")
+               ("relative.el" "C:/base/" "C:/base/relative.el")
+               ("//other/share/file.el" "C:/base/" "//other/share/file.el")
+               ("/:/quoted///tail" "C:/base/" "/:c:/quoted/tail")
+               ("/:/quoted///tail" "//server/share/base/"
+                "/://server/share/quoted/tail")))
+      (should (equal (nth 2 case)
+                     (nelisp-ec-expand-file-name
+                      (nth 0 case) (nth 1 case)))))))
+
 (ert-deftest emacs-fileio-builtins-test/posix-path-clean-p-fast-path-matrix ()
   "T47: `nelisp-ec--posix-path-clean-p' must accept only paths whose
 `nelisp-ec--normalize-posix-path' output is byte-identical to the input,
@@ -260,6 +279,74 @@ only skips the split/rebuild pass when it would be a no-op."
     (should (equal "/shadow"
                    (nelisp-ec-substitute-in-file-name
                     "/tmp//shadow")))))
+
+(ert-deftest emacs-fileio-builtins-test/substitution-shadow-embedded-win32-drive-roots ()
+  "Match GNU's embedded absolute-name handling on Win32 and keep POSIX rules."
+  (let ((system-type 'windows-nt)
+        (process-environment '("LOGNAME=nelisp-alias-user"
+                               "USERNAME=unrecognized-alias"))
+        (user-real-login-name "nelisp-path-user")
+        (user-login-name "nelisp-path-user"))
+    (dolist (case
+             '(("C:/base/C:/nv.txt" "C:/nv.txt")
+               ("C:\\base\\C:\\nv.txt" "C:/nv.txt")
+               ("prefix/C:/nv.txt" "C:/nv.txt")
+               ("prefix\\C:\\nv.txt" "C:/nv.txt")
+               ("C:/base/relative.txt" "C:/base/relative.txt")
+               ("C:relative\\file.txt" "C:relative/file.txt")
+               ("C:\\base\\relative.txt" "C:/base/relative.txt")
+               ("\\\\server\\share\\nv.txt" "//server/share/nv.txt")
+               ("//server/share/nv.txt" "//server/share/nv.txt")
+               ("C:/base/~/nv.txt" "~/nv.txt")
+               ("C:/base//nv.txt" "/nv.txt")
+               ("C:/base/D:/foo//bar" "/bar")
+               ("C:/base/D:/foo/~/bar" "~/bar")
+               ("C:/base/D:/foo/~/bar//tail" "/tail")
+               ("C:/base/D:/foo/~nelisp-path-user/bar"
+                "~nelisp-path-user/bar")
+               ("C:/base/D:/foo/~nelisp-alias-user/bar"
+                "~nelisp-alias-user/bar")
+               ("C:/base/D:/foo/~unrecognized-alias/bar"
+                "D:/foo/~unrecognized-alias/bar")
+               ("C:/base/D:/foo/~otheruser/bar"
+                "D:/foo/~otheruser/bar")
+               ("C:/base/D:/foo//:/quoted///tail" "/:/quoted///tail")
+               ("C:/base/D:/foo/C:relative/bar" "D:/foo/C:relative/bar")
+               ("/:quoted/C:/nv.txt" "/:quoted/C:/nv.txt")))
+      (should (equal (cadr case)
+                     (emacs-fileio-substitute-in-file-name-direct
+                      (car case))))))
+  (let ((system-type 'gnu/linux))
+    (dolist (case
+             '(("/tmp//shadow" "/shadow")
+               ("prefix//tmp/file" "/tmp/file")
+               ("/tmp/~/file" "~/file")
+               ("/tmp/~otheruser/file" "/tmp/~otheruser/file")
+               ("prefix//tmp/~otheruser//:/quoted///tail" "/:/quoted///tail")
+               ("remote:/tmp/file" "remote:/tmp/file")
+               ("C:/base/C:/nv.txt" "C:/base/C:/nv.txt")
+               ("/:quoted/path" "/:quoted/path")))
+      (should (equal (cadr case)
+                     (emacs-fileio-substitute-in-file-name-direct
+                      (car case))))))
+  (let ((system-type 'gnu/linux)
+        (process-environment
+         (cons "NELISP_TEST_PATH=//:/quoted///tail" process-environment)))
+    (should (equal "/tail"
+                   (emacs-fileio-substitute-in-file-name-direct
+                    "$NELISP_TEST_PATH"))))
+  (let ((file-name-handler-alist
+         '(("\\`/:/quoted" . (lambda (operation filename)
+                                (concat "handled:" filename))))))
+    (should
+     (equal "handled:/:/quoted///tail"
+            (emacs-fileio-substitute-in-file-name-direct
+             "prefix//:/quoted///tail")))
+    (let ((file-name-handler-alist
+           '(("\\`/:/quoted" . (lambda (_operation _filename) nil)))))
+      (should-error
+       (emacs-fileio-substitute-in-file-name-direct
+        "prefix//:/quoted///tail")))))
 
 (ert-deftest emacs-fileio-builtins-test/string-has-char-p-and-dollar-free-fast-path ()
   "T47: `nelisp-ec--string-has-char-p' is a plain membership test, and

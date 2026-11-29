@@ -84,6 +84,9 @@ standalone evaluator aborts on flagless)."
 (defun nemacs-prepare-runtime ()
   "Initialize the editor substrate for startup or image baking."
   (emacs-standalone-init)
+  ;; GNU's loadup.el assigns this after loading window.el; C initializes it
+  ;; to nil until the Lisp window-resize functions are available.
+  (setq resize-mini-windows 'grow-only)
   (setq nemacs--initial-buffer (get-buffer-create "*scratch*")))
 
 (defun nemacs-init (&optional batch-p arguments frontend)

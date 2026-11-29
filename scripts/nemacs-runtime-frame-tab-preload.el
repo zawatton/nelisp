@@ -18,7 +18,7 @@
 
 (unless (fboundp 'make-mode-line-mouse-map)
   (fset 'make-mode-line-mouse-map
-        '(lambda (mouse function)
+        #'(lambda (mouse function)
            (let ((map (if (fboundp 'make-sparse-keymap)
                           (make-sparse-keymap)
                         (list 'keymap))))
@@ -49,12 +49,12 @@
 
 (unless (fboundp 'substitute-command-keys)
   (fset 'substitute-command-keys
-        '(lambda (string &optional _no-face)
+        #'(lambda (string &optional _no-face)
            string)))
 
 (unless (fboundp 'assq)  ; native in current NeLisp; never shadow it
   (fset 'assq
-        '(lambda (key alist)
+        #'(lambda (key alist)
            (let ((tail alist)
                  (found nil))
              (while tail
@@ -67,7 +67,7 @@
 
 (unless (fboundp 'nth)  ; native in current NeLisp; never shadow it
   (fset 'nth
-        '(lambda (index list)
+        #'(lambda (index list)
            (let ((tail list)
                  (i index))
              (while (> i 0)
@@ -83,7 +83,7 @@
 ;; lost its body) and any cl-macro built on backquote.
 (unless (fboundp 'append)  ; native in current NeLisp; never shadow it
   (fset 'append
-        '(lambda (&rest lists)
+        #'(lambda (&rest lists)
            (cond
             ((null lists) nil)
             ((null (cdr lists)) (car lists))
@@ -118,15 +118,15 @@
 (setq emacs-frame--runtime-selected-frame nil)
 
 (fset 'emacs-frame--runtime-cell
-      '(lambda (frame key)
+      #'(lambda (frame key)
          (assq key frame)))
 
 (fset 'emacs-frame--runtime-ref
-      '(lambda (frame key)
+      #'(lambda (frame key)
          (cdr (emacs-frame--runtime-cell frame key))))
 
 (fset 'emacs-frame--runtime-set
-      '(lambda (frame key value)
+      #'(lambda (frame key value)
          (let ((cell (emacs-frame--runtime-cell frame key)))
            (if cell
                (setcdr cell value)
@@ -134,7 +134,7 @@
            value)))
 
 (fset 'emacs-frame--runtime-frame-object-p
-      '(lambda (object)
+      #'(lambda (object)
          ;; A frame object is an alist; other cons objects (e.g. the
          ;; `(emacs-window ...)' window list `framep' sees via `window-frame')
          ;; have non-cons elements, on which this runtime's `assq' signals
@@ -146,13 +146,13 @@
            nil)))
 
 (fset 'emacs-frame--runtime-live-p
-      '(lambda (object)
+      #'(lambda (object)
          (if (emacs-frame--runtime-frame-object-p object)
              (if (emacs-frame--runtime-ref object 'dead) nil t)
            nil)))
 
 (fset 'emacs-frame--runtime-put-parameter
-      '(lambda (frame key value)
+      #'(lambda (frame key value)
          (let* ((pcell (emacs-frame--runtime-cell frame 'parameters))
                 (plist (cdr pcell))
                 (existing (assq key plist)))
@@ -162,7 +162,7 @@
            value)))
 
 (fset 'emacs-frame--runtime-apply-parameters
-      '(lambda (frame parameters)
+      #'(lambda (frame parameters)
          (dolist (pair parameters)
            (let ((key (car pair))
                  (value (cdr pair)))
@@ -185,7 +185,7 @@
          frame))
 
 (fset 'emacs-frame--runtime-make-frame-object
-      '(lambda (&optional parameters)
+      #'(lambda (&optional parameters)
          (setq emacs-frame--runtime-id-counter
                (+ emacs-frame--runtime-id-counter 1))
          (let* ((id emacs-frame--runtime-id-counter)
@@ -208,7 +208,7 @@
            frame)))
 
 (fset 'emacs-frame--runtime-ensure-initial
-      '(lambda ()
+      #'(lambda ()
          (if (emacs-frame--runtime-live-p emacs-frame--runtime-selected-frame)
              nil
            (let ((frame (emacs-frame--runtime-make-frame-object nil)))
@@ -217,7 +217,7 @@
          emacs-frame--runtime-selected-frame))
 
 (fset 'emacs-frame--runtime-get
-      '(lambda (&optional frame)
+      #'(lambda (&optional frame)
          (let ((target (if frame
                            frame
                          (emacs-frame--runtime-ensure-initial))))
@@ -226,26 +226,26 @@
              (emacs-frame--runtime-ensure-initial)))))
 
 (fset 'emacs-frame-reset
-      '(lambda ()
+      #'(lambda ()
          (setq emacs-frame--runtime-id-counter 0)
          (setq emacs-frame--runtime-registry nil)
          (setq emacs-frame--runtime-selected-frame nil)
          nil))
 
 (fset 'framep
-      '(lambda (object)
+      #'(lambda (object)
          (if (emacs-frame--runtime-frame-object-p object)
              (emacs-frame--runtime-ref object 'backend)
            nil)))
 
 (fset 'frame-live-p
-      '(lambda (object)
+      #'(lambda (object)
          (if (emacs-frame--runtime-live-p object)
              (emacs-frame--runtime-ref object 'backend)
            nil)))
 
 (fset 'window-system
-      '(lambda (&optional frame)
+      #'(lambda (&optional frame)
          ;; The synthetic batch frame is a terminal for Lisp callers.
          (let* ((target (or frame (selected-frame)))
                 (type (framep target)))
@@ -275,16 +275,16 @@
 ;; `unless fboundp'-guarded), consulting the real `frame-live-p' just
 ;; defined above instead of unconditionally rejecting every FRAME.
 (fset 'nelisp--check-live-frame
-      '(lambda (frame)
+      #'(lambda (frame)
          (unless (frame-live-p frame)
            (signal 'wrong-type-argument (list 'frame-live-p frame)))))
 
 (fset 'selected-frame
-      '(lambda ()
+      #'(lambda ()
          (emacs-frame--runtime-ensure-initial)))
 
 (fset 'frame-list
-      '(lambda ()
+      #'(lambda ()
          (emacs-frame--runtime-ensure-initial)
          (let ((live nil))
            (dolist (frame emacs-frame--runtime-registry)
@@ -294,7 +294,7 @@
            live)))
 
 (fset 'make-frame
-      '(lambda (&optional parameters)
+      #'(lambda (&optional parameters)
          (emacs-frame--runtime-ensure-initial)
          (let ((frame (emacs-frame--runtime-make-frame-object parameters)))
            (setq emacs-frame--runtime-registry
@@ -302,7 +302,7 @@
            frame)))
 
 (fset 'delete-frame
-      '(lambda (&optional frame force)
+      #'(lambda (&optional frame force)
          (let ((target (emacs-frame--runtime-get frame)))
            (if (<= (length (frame-list)) 1)
                nil
@@ -313,7 +313,7 @@
              nil))))
 
 (fset 'delete-other-frames
-      '(lambda (&optional frame)
+      #'(lambda (&optional frame)
          (let ((keep (emacs-frame--runtime-get frame)))
            (dolist (candidate (frame-list))
              (if (eq candidate keep)
@@ -322,34 +322,34 @@
            nil)))
 
 (fset 'window-frame
-      '(lambda (&optional window)
+      #'(lambda (&optional window)
          (if (framep window)
              window
            (selected-frame))))
 
 (fset 'frame-width
-      '(lambda (&optional frame)
+      #'(lambda (&optional frame)
          (emacs-frame--runtime-ref (emacs-frame--runtime-get frame) 'width)))
 
 (fset 'frame-height
-      '(lambda (&optional frame)
+      #'(lambda (&optional frame)
          (emacs-frame--runtime-ref (emacs-frame--runtime-get frame) 'height)))
 
 (fset 'frame-char-width '(lambda (&optional frame) 8))
 (fset 'frame-char-height '(lambda (&optional frame) 16))
 
 (fset 'frame-pixel-width
-      '(lambda (&optional frame)
+      #'(lambda (&optional frame)
          (emacs-frame--runtime-ref
           (emacs-frame--runtime-get frame) 'pixel-width)))
 
 (fset 'frame-pixel-height
-      '(lambda (&optional frame)
+      #'(lambda (&optional frame)
          (emacs-frame--runtime-ref
           (emacs-frame--runtime-get frame) 'pixel-height)))
 
 (fset 'set-frame-size
-      '(lambda (frame cols lines &optional pixelwise)
+      #'(lambda (frame cols lines &optional pixelwise)
          (let ((target (emacs-frame--runtime-get frame)))
            (emacs-frame--runtime-set target 'width cols)
            (emacs-frame--runtime-set target 'height lines)
@@ -358,14 +358,14 @@
            nil)))
 
 (fset 'set-frame-position
-      '(lambda (frame x y)
+      #'(lambda (frame x y)
          (let ((target (emacs-frame--runtime-get frame)))
            (emacs-frame--runtime-set target 'left x)
            (emacs-frame--runtime-set target 'top y)
            nil)))
 
 (fset 'frame-parameters
-      '(lambda (&optional frame)
+      #'(lambda (&optional frame)
          (let ((target (emacs-frame--runtime-get frame)))
            (append
             (list (cons 'width (emacs-frame--runtime-ref target 'width))
@@ -382,34 +382,34 @@
             (emacs-frame--runtime-ref target 'parameters)))))
 
 (fset 'frame-parameter
-      '(lambda (frame parameter)
+      #'(lambda (frame parameter)
          (cdr (assq parameter (frame-parameters frame)))))
 
 (fset 'set-frame-parameter
-      '(lambda (frame parameter value)
+      #'(lambda (frame parameter value)
          (emacs-frame--runtime-apply-parameters
           (emacs-frame--runtime-get frame)
           (list (cons parameter value)))
          value))
 
 (fset 'modify-frame-parameters
-      '(lambda (frame alist)
+      #'(lambda (frame alist)
          (emacs-frame--runtime-apply-parameters
           (emacs-frame--runtime-get frame) alist)
          nil))
 
 (fset 'frame-visible-p
-      '(lambda (&optional frame)
+      #'(lambda (&optional frame)
          (emacs-frame--runtime-ref (emacs-frame--runtime-get frame) 'visible)))
 
 (fset 'make-frame-visible
-      '(lambda (&optional frame)
+      #'(lambda (&optional frame)
          (let ((target (emacs-frame--runtime-get frame)))
            (emacs-frame--runtime-set target 'visible t)
            target)))
 
 (fset 'make-frame-invisible
-      '(lambda (&optional frame force)
+      #'(lambda (&optional frame force)
          (let ((target (emacs-frame--runtime-get frame)))
            (emacs-frame--runtime-set target 'visible nil)
            target)))
@@ -418,14 +418,14 @@
 (fset 'lower-frame '(lambda (&optional frame) (emacs-frame--runtime-get frame)))
 
 (fset 'select-frame
-      '(lambda (frame &optional norecord)
+      #'(lambda (frame &optional norecord)
            (if (emacs-frame--runtime-live-p frame)
                (setq emacs-frame--runtime-selected-frame frame)
              nil)
          emacs-frame--runtime-selected-frame))
 
 (fset 'frame-focus
-      '(lambda (&optional frame)
+      #'(lambda (&optional frame)
          (if frame
              (if (eq frame emacs-frame--runtime-selected-frame) frame nil)
            emacs-frame--runtime-selected-frame)))

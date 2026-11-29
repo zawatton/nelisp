@@ -307,8 +307,9 @@ Color values may be (Phase 3.B.3 extension):
   256-color : a list `(palette N)' with N = 0..255
   truecolor : a list `(rgb R G B)' with R/G/B = 0..255
 
-Returns a possibly-empty string (= no escape if FACE is nil or empty)."
-  (if (null face)
+Returns a possibly-empty string (= no escape if FACE is nil or empty,
+or is not an attribute alist, such as an unrealized face name)."
+  (if (not (consp face))
       ""
     (let ((parts nil))
       ;; Foreground
@@ -713,6 +714,23 @@ Each cell is a (CHAR . FACE) cons; the canvas is a vector of vectors."
     (when (and (>= row 0) (< row (length bv)))
       (aset bv row t))))
 
+(defun emacs-tui-backend--repair-wide-cells (row-vec start end)
+  "Blank wide-character halves orphaned by a write of cells START..END-1.
+A continuation cell (nil . FACE) must follow its double-width head, and
+a head must keep its continuation; only the cells next to the written
+run can break that."
+  (let ((width (length row-vec)))
+    ;; The cell before START may be a head whose continuation was replaced.
+    (when (and (> start 0) (< start width))
+      (let ((prev (aref row-vec (1- start))))
+        (when (and (car prev) (fboundp 'char-width)
+                   (= (char-width (car prev)) 2)
+                   (car (aref row-vec start)))
+          (aset row-vec (1- start) (cons ?\s (cdr prev))))))
+    ;; The cell at END may be a continuation whose head was replaced.
+    (when (and (< end width) (null (car (aref row-vec end))))
+      (aset row-vec end (cons ?\s (cdr (aref row-vec end)))))))
+
 (defun emacs-tui-backend--blank-row-p (row-vec)
   "Return non-nil when ROW-VEC contains only blank nil-face cells."
   (let ((i 0)
@@ -790,8 +808,28 @@ number of cells actually written (0 if fully clipped)."
             (when (eq row-vec (emacs-tui-backend--blank-row width))
               (setq row-vec (copy-sequence row-vec))
               (aset canvas row row-vec))
-            (dotimes (i limit)
-              (aset row-vec (+ col i) (cons (aref text i) face)))
+            ;; A double-width character occupies two terminal columns:
+            ;; keep canvas cells equal to columns by storing a
+            ;; continuation cell (nil . FACE) after it, so later runs are
+            ;; positioned at their real column.
+            (let ((i 0) (cell col) (stop nil))
+              (while (and (< i n) (not stop))
+                (let* ((ch (aref text i))
+                       (w (if (fboundp 'char-width) (max 1 (char-width ch)) 1)))
+                  ;; A character that does not fit ends the run; nothing
+                  ;; of it is written (clipped like the terminal row).
+                  (if (> (+ cell w) width)
+                      (setq stop t)
+                    (aset row-vec cell (cons ch face))
+                    (when (= w 2)
+                      (aset row-vec (1+ cell) (cons nil face)))
+                    (setq cell (+ cell w))))
+                (setq i (1+ i)))
+              (setq limit (- cell col))
+              ;; Overwriting half of an earlier wide character breaks it,
+              ;; as on a terminal: blank any orphaned half the run left.
+              (when (> limit 0)
+                (emacs-tui-backend--repair-wide-cells row-vec col cell)))
             (setq written limit)
             (when (> written 0)
               (emacs-tui-backend--mark-row-dirty frame row)))))))
@@ -821,11 +859,13 @@ emits `RESET' at the end of the row to keep terminal state clean."
         (let* ((cell (aref row-vec col))
                (face (cdr cell))
                (start col)
-               (chars (list (car cell))))
+               (chars (and (car cell) (list (car cell)))))
           (setq col (1+ col))
           (while (and (< col width)
                       (equal face (cdr (aref row-vec col))))
-            (push (car (aref row-vec col)) chars)
+            ;; Skip the continuation cell of a double-width character.
+            (when (car (aref row-vec col))
+              (push (car (aref row-vec col)) chars))
             (setq col (1+ col)))
           (let ((sgr (emacs-tui-backend--sgr-from-face face)))
             (emacs-tui-backend--emit (emacs-tui-backend--cup row start))

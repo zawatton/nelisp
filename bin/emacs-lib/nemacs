@@ -155,6 +155,8 @@ NEMACS_NELISP_MEMORY="${NEMACS_NELISP_MEMORY:-8388608}"
 NEMACS_BOOTSTRAP_BUNDLE="${NEMACS_BOOTSTRAP_BUNDLE:-$NEMACS_HOME/build/nemacs-bootstrap.el}"
 NEMACS_BOOTSTRAP_REPL="${NEMACS_BOOTSTRAP_REPL:-$NEMACS_HOME/build/nemacs-bootstrap.repl}"
 NEMACS_RUNTIME_IMAGE="${NEMACS_RUNTIME_IMAGE:-}"
+RUNTIME_DUMP_EXPLICIT=0
+[[ ${NEMACS_RUNTIME_DUMP+x} ]] && RUNTIME_DUMP_EXPLICIT=1
 
 # A flat arena is tied to the exact NeLisp executable that wrote it.  Content
 # hashing alone is insufficient: an unchanged copy at a different path, or a
@@ -181,6 +183,8 @@ NEMACS_COLD_CACHE_KEY="$(printf '%s\n' "$NEMACS_NELISP_IDENTITY" |
   sha256sum | awk '{print $1}')"
 NEMACS_COLD_CACHE_ROOT="${NEMACS_COLD_CACHE_ROOT:-${XDG_CACHE_HOME:-$HOME/.cache}/nemacs}"
 NEMACS_COLD_CACHE_DIR="$NEMACS_COLD_CACHE_ROOT/$NEMACS_COLD_CACHE_KEY"
+COLD_ROUTE_EXPLICIT=0
+[[ -n "${NEMACS_COLD_IMAGE:-}" || -n "${NEMACS_COLD_ARTIFACT:-}" ]] && COLD_ROUTE_EXPLICIT=1
 NEMACS_COLD_ARTIFACT="${NEMACS_COLD_ARTIFACT:-$NEMACS_COLD_CACHE_DIR/nemacs-bootstrap.neln}"
 NEMACS_COLD_IMAGE="${NEMACS_COLD_IMAGE:-$NEMACS_COLD_CACHE_DIR/nemacs-bootstrap.flat.nlri}"
 NEMACS_DISABLE_COLD_CACHE="${NEMACS_DISABLE_COLD_CACHE:-}"
@@ -715,8 +719,8 @@ while (( $# > 0 )); do
       NEMACS_RUNTIME_IMAGE="${2:?$1 requires an argument}"; shift 2; continue ;;
     --runtime-image=*) NEMACS_RUNTIME_IMAGE="${1#*=}"; shift; continue ;;
     --runtime-dump|--cold-load-from)
-      NEMACS_RUNTIME_DUMP="${2:?$1 requires an argument}"; shift 2; continue ;;
-    --runtime-dump=*|--cold-load-from=*) NEMACS_RUNTIME_DUMP="${1#*=}"; shift; continue ;;
+      NEMACS_RUNTIME_DUMP="${2:?$1 requires an argument}"; RUNTIME_DUMP_EXPLICIT=1; shift 2; continue ;;
+    --runtime-dump=*|--cold-load-from=*) NEMACS_RUNTIME_DUMP="${1#*=}"; RUNTIME_DUMP_EXPLICIT=1; shift; continue ;;
     --user-snapshot)
       USER_SNAPSHOT="${2:?$1 requires an argument}"; shift 2; continue ;;
     --user-snapshot=*)
@@ -727,11 +731,11 @@ while (( $# > 0 )); do
       fi
       shift; continue ;;
     --cold-image)
-      NEMACS_COLD_IMAGE="${2:?$1 requires an argument}"; shift 2; continue ;;
-    --cold-image=*) NEMACS_COLD_IMAGE="${1#*=}"; shift; continue ;;
+      NEMACS_COLD_IMAGE="${2:?$1 requires an argument}"; COLD_ROUTE_EXPLICIT=1; shift 2; continue ;;
+    --cold-image=*) NEMACS_COLD_IMAGE="${1#*=}"; COLD_ROUTE_EXPLICIT=1; shift; continue ;;
     --cold-artifact)
-      NEMACS_COLD_ARTIFACT="${2:?$1 requires an argument}"; shift 2; continue ;;
-    --cold-artifact=*) NEMACS_COLD_ARTIFACT="${1#*=}"; shift; continue ;;
+      NEMACS_COLD_ARTIFACT="${2:?$1 requires an argument}"; COLD_ROUTE_EXPLICIT=1; shift 2; continue ;;
+    --cold-artifact=*) NEMACS_COLD_ARTIFACT="${1#*=}"; COLD_ROUTE_EXPLICIT=1; shift; continue ;;
     --) ACTION_ARGS+=("$@"); break ;;
     -Q|--quick|-quick) priority=55 ;;
     -q|--no-init-file|-no-init-file) priority=50 ;;
@@ -833,6 +837,29 @@ if [[ "$NEMACS_RUNTIME_IMAGE" == "auto" ]]; then
   fi
 fi
 
+# The verified terminal dump is only a default for a direct interactive TTY
+# session. Explicit dump/image choices and non-terminal modes keep precedence.
+if (( RUNTIME_DUMP_EXPLICIT == 0 && BATCH == 0 )) &&
+   [[ "$NEMACS_DRIVER" == nelisp && -z "$NEMACS_RUNTIME_IMAGE" && -z "$DAEMON" &&
+      "$FRONTEND" == tty && ${#IMAGE_FILES[@]} == 0 && -t 0 && -t 1 ]] &&
+   [[ "$(nelisp_driver_kind)" == standalone-reader ]] &&
+   [[ -r "$NEMACS_HOME/build/nemacs-terminal-runtime.dump" ]]; then
+  NEMACS_RUNTIME_DUMP="$NEMACS_HOME/build/nemacs-terminal-runtime.dump"
+fi
+
+# The verified GUI heap is a default for direct interactive XCB startup.
+# USER_SNAPSHOT manages its own base image selection, and an explicit cold
+# image or artifact keeps its replay route.
+if (( RUNTIME_DUMP_EXPLICIT == 0 && COLD_ROUTE_EXPLICIT == 0 && BATCH == 0 )) &&
+   [[ "$NEMACS_DRIVER" == nelisp && -z "$USER_SNAPSHOT" &&
+      -z "$NEMACS_RUNTIME_IMAGE" && -z "$DAEMON" &&
+      "$FRONTEND" == xcb && ${#IMAGE_FILES[@]} == 0 ]] &&
+   [[ "$(nelisp_driver_kind)" == standalone-reader ]] &&
+   [[ -f "$NEMACS_HOME/build/nemacs-runtime.dump" &&
+      -r "$NEMACS_HOME/build/nemacs-runtime.dump" ]]; then
+  NEMACS_RUNTIME_DUMP="$NEMACS_HOME/build/nemacs-runtime.dump"
+fi
+
 if [[ "$NEMACS_DRIVER" == "host" ]]; then
   BOOT_HOST_PRELOAD_FORM="$(cat <<EOF
   (require 'cl-lib)
@@ -877,6 +904,7 @@ OPTIONS_FORM="$(cat <<EOF
             :driver '$NEMACS_DRIVER
             :frontend '$FRONTEND
             :frontend-directory "$(shell_quote "$NEMACS_HOME/packages/nelisp-gui-xcb/src")"
+            :home "$(shell_quote "$NEMACS_HOME")"
             :daemon $DAEMON_FORM
             :images (list$(elisp_dir_strings "${IMAGE_FILES[@]}"))
             :command-line (list$(elisp_dir_strings "${CLI_ARGS[@]}"))))

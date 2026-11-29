@@ -11,7 +11,8 @@
 (defvar face-font-rescale-alist nil)
 (defvar face-ignored-fonts nil)
 (defvar scalable-fonts-allowed nil)
-(defvar menu-bar-mode nil)
+;; GNU -Q starts with the menu bar enabled, including on TTY frames.
+(defvar menu-bar-mode t)
 (defvar tool-bar-mode nil)
 (defcustom abbrev-file-name (locate-user-emacs-file "abbrev_defs" ".abbrev_defs")
   "Default file containing the user's abbreviations."
@@ -83,6 +84,11 @@
   (when-let* ((buffer (emacs-startup-screen-create)))
     (switch-to-buffer buffer)))
 
+(defvar nemacs-gnu-startup-frame-open-function nil
+  "Function that opens the GUI frontend's frame, or nil.
+Called from GNU's `frame-initialize' slot: after early-init and
+`before-init-hook', before the user init file, as GNU creates its X frame.")
+
 (defun nemacs-gnu-startup--prepare-frame ()
   "Expose the initial editor frame before processing user init."
   (when (and initial-window-system
@@ -93,7 +99,9 @@
      frame-initial-frame
      (if (eq nemacs-gnu-startup--frontend 'xcb)
          (list '(window-system . x) (cons 'display (getenv "DISPLAY")))
-       (list (cons 'window-system initial-window-system))))))
+       (list (cons 'window-system initial-window-system))))
+    (when (functionp nemacs-gnu-startup-frame-open-function)
+      (funcall nemacs-gnu-startup-frame-open-function))))
 
 (defun nemacs-gnu-startup--set-xcb-fringe-defaults (frame)
   "Give FRAME the XCB backend's zero-width fringe defaults.
@@ -255,7 +263,16 @@ BATCH-P is the noninteractive bit normally set by emacs.c."
                   (error
                    (message "%s" (error-message-string err))
                    (kill-emacs 255)))
-              (normal-top-level)))
+              ;; keyboard.c top_level_1 runs the top-level form under
+              ;; cmd_error: an error escaping startup (e.g. from
+              ;; `emacs-startup-hook') is reported and the editor goes on to
+              ;; its command loop instead of exiting.
+              (condition-case err
+                  (normal-top-level)
+                (error
+                 (if (functionp command-error-function)
+                     (funcall command-error-function err "" nil)
+                   (message "%s" (error-message-string err)))))))
         (when original-init-loader
           (fset 'startup--load-user-init-file original-init-loader))
         (when original-rescale-predicate

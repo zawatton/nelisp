@@ -5,6 +5,63 @@
 (defvar tty-defined-color-alist nil
   "Terminal palette, initially empty before a terminal driver registers it.")
 
+(defun emacs-frame-pixels--preserved-mini-height (frame-lines)
+  "Return the current mini-window height to preserve in FRAME-LINES, or nil.
+Only preserve an expanded mini-window while a minibuffer or echo message is
+active and automatic mini-window resizing is enabled."
+  (let* ((mini (and (boundp 'emacs-minibuffer--window)
+                    emacs-minibuffer--window))
+         (active (and (boundp 'emacs-minibuffer--depth)
+                      (> emacs-minibuffer--depth 0)))
+         (message (and (not active)
+                       (boundp 'emacs-special-buffers-echo-message)
+                       (stringp emacs-special-buffers-echo-message)
+                       (> (length emacs-special-buffers-echo-message) 0)))
+         (policy (and (boundp 'resize-mini-windows) resize-mini-windows)))
+    (when (and mini policy (or active message))
+      (let* ((maximum (if (and (boundp 'max-mini-window-height)
+                               (integerp max-mini-window-height))
+                          max-mini-window-height
+                        (if (and (boundp 'max-mini-window-height)
+                                 (floatp max-mini-window-height))
+                            (floor (* max-mini-window-height frame-lines))
+                          (floor frame-lines 4))))
+             (maximum (max 1 (min (max 1 (1- frame-lines)) maximum))))
+        (min maximum (max 1 (emacs-window-total-lines mini)))))))
+
+(defun emacs-frame-pixels-menu-bar-height (&optional frame)
+  "Return FRAME's menu bar height in realized pixels.
+A GUI backend may publish a measured `menu-bar-pixel-height' (a toolkit
+menu bar is not a text line); otherwise the menu bar is whole cell rows."
+  (let* ((frame (or frame (emacs-frame-selected-frame)))
+         (lines (max 0 (emacs-frame-menu-bar-lines frame)))
+         (pixels (emacs-frame-frame-parameter frame 'menu-bar-pixel-height)))
+    (cond ((= lines 0) 0)
+          ((and (integerp pixels) (> pixels 0)) pixels)
+          (t (* lines (emacs-frame-frame-char-height frame))))))
+
+(defun emacs-frame-pixels-top-chrome-height (&optional frame)
+  "Return FRAME's reserved top chrome height in realized pixels."
+  (let* ((frame (or frame (emacs-frame-selected-frame))))
+    (+ (emacs-frame-pixels-menu-bar-height frame)
+       (if (> (emacs-frame-tool-bar-lines frame) 0)
+           (max 0 (emacs-frame-tool-bar-pixel-height frame))
+         0))))
+
+(defun emacs-frame-pixels-top-chrome-lines (&optional frame)
+  "Return FRAME's reserved top chrome origin rounded up to cell rows."
+  (let* ((frame (or frame (emacs-frame-selected-frame)))
+         (height (emacs-frame-frame-char-height frame))
+         (pixels (emacs-frame-pixels-top-chrome-height frame)))
+    (/ (+ pixels (1- height)) height)))
+
+(defun emacs-frame-pixels-body-y (row &optional frame)
+  "Translate logical body ROW to exact frame pixels for FRAME."
+  (let* ((frame (or frame (emacs-frame-selected-frame)))
+         (height (emacs-frame-frame-char-height frame))
+         (rounded (* (emacs-frame-pixels-top-chrome-lines frame) height)))
+    (- (* row height) (- rounded (emacs-frame-pixels-top-chrome-height frame)))))
+
 (defun emacs-frame-pixels-install (frame width height provider)
   "Attach measured cell WIDTH/HEIGHT and a pixel PROVIDER to FRAME.
 PROVIDER accepts an operation followed by its arguments.  :measure returns
@@ -17,20 +74,32 @@ This contract belongs to the editor; native shaping belongs to the backend."
   (emacs-frame-set-frame-parameter frame 'char-width width)
   (emacs-frame-set-frame-parameter frame 'char-height height)
   (emacs-frame-set-frame-parameter frame 'pixel-provider provider)
-  (setf (emacs-frame-pixel-width frame) (* (emacs-frame-width frame) width)
+  (setf (emacs-frame-pixel-width frame)
+        (+ (* (emacs-frame-width frame) width)
+           (max 0 (or (emacs-frame-frame-parameter frame 'pixel-extra-width) 0)))
         (emacs-frame-pixel-height frame) (* (emacs-frame-height frame) height)))
 
 (defun emacs-frame-pixels-resize (frame pixel-width pixel-height)
   "Resize FRAME and its shared window layout to realized physical pixels.
 Keep fractional-cell remainder pixels in the frame's public dimensions.
 The frame library owns menu/minibuffer space; frontends pass geometry only."
-  (let* ((cols (max 2 (/ pixel-width (emacs-frame-frame-char-width frame))))
-         (lines (max 2 (/ pixel-height (emacs-frame-frame-char-height frame))))
-         (top (emacs-frame-menu-bar-lines frame)))
+  (let* ((cell-height (emacs-frame-frame-char-height frame))
+         (horizontal-insets (max 0 (or (emacs-frame-frame-parameter
+                                        frame 'pixel-extra-width) 0)))
+         (cols (max 2 (/ (max 0 (- pixel-width horizontal-insets))
+                         (emacs-frame-frame-char-width frame))))
+         (top-pixels (emacs-frame-pixels-top-chrome-height frame))
+         (top (emacs-frame-pixels-top-chrome-lines frame))
+         (body-lines (max 2 (/ (max 0 (- pixel-height top-pixels)) cell-height)))
+         (minibuffer-lines
+          (emacs-frame-pixels--preserved-mini-height body-lines))
+         (lines (+ body-lines (max 0 (emacs-frame-menu-bar-lines frame)))))
     (emacs-frame-set-frame-size frame cols lines)
     (setf (emacs-frame-pixel-width frame) pixel-width
           (emacs-frame-pixel-height frame) pixel-height)
-    (emacs-window-layout-frame cols (max 2 (- lines top)) top)
+    (emacs-window-layout-frame
+     cols body-lines top minibuffer-lines pixel-width
+     (emacs-frame-frame-char-width frame))
     (cons cols lines)))
 
 (defun emacs-frame-pixels-query (operation &rest args)
@@ -74,39 +143,197 @@ backends shape and align font runs to those cells, including fallback fonts."
 (defun emacs-frame-pixels-string-width (string)
   (car (emacs-frame-pixels-query :measure string)))
 
+(defun emacs-frame-pixels--measure-line (line)
+  "Measure LINE in realized natural pixels, with a grid-provider fallback."
+  (when (emacs-frame-frame-parameter nil 'pixel-provider)
+    (condition-case nil
+        (emacs-frame-pixels-query :measure-natural line)
+      (error
+       (condition-case nil
+           (emacs-frame-pixels-query :measure line)
+         (error nil))))))
+
+(defun emacs-frame-pixels--text-size (text x-limit y-limit &optional ignore-line-at-end)
+  "Measure TEXT's accessible lines with the realized frame provider."
+  (let ((lines (split-string text "\n" nil)) (width 0) (height 0))
+    (when (and ignore-line-at-end lines (equal (car (last lines)) ""))
+      (setq lines (butlast lines)))
+    (dolist (line lines)
+      (let ((size (or (emacs-frame-pixels--measure-line line)
+                      (cons (* (emacs-frame-pixels-string-columns
+                                line (if (boundp 'emacs-redisplay-default-tab-width)
+                                         emacs-redisplay-default-tab-width 8))
+                               (emacs-frame-frame-char-width))
+                            (emacs-frame-frame-char-height)))))
+        (setq width (max width (car size))
+              height (+ height (emacs-frame-frame-char-height))))
+      (when (and (numberp y-limit) (> height y-limit))
+        (setq height y-limit)))
+    (cons (if (numberp x-limit) (min x-limit width) width)
+          (if (numberp y-limit) (min y-limit height) height))))
+
 (defun emacs-frame-pixels-window-text-size
     (&optional window from to x-limit y-limit mode-lines ignore-line-at-end)
   "Measure WINDOW's text using its frame's shaping provider."
   (let* ((window (or window (emacs-window-selected-window)))
+         (_live (unless (emacs-window-windowp window)
+                  (signal 'wrong-type-argument (list 'window-live-p window))))
          (buffer (emacs-window-buffer window))
          (text (if (nelisp-ec-buffer-p buffer)
                    (nelisp-ec-with-current-buffer buffer (nelisp-ec-buffer-string))
                  (with-current-buffer buffer (buffer-string))))
          (start (if (integerp from) (max 0 (1- from)) 0))
          (end (if (integerp to) (min (length text) (1- to)) (length text)))
-         (lines (split-string (substring text start end) "\n" nil))
-         (width 0) (height 0))
-    (when (and ignore-line-at-end lines (equal (car (last lines)) ""))
-      (setq lines (butlast lines)))
-    (dolist (line lines)
-      (let ((size (emacs-frame-pixels-query :measure line)))
-        (setq width (max width (car size))
-              height (+ height (emacs-frame-frame-char-height)))))
-    (when mode-lines (setq height (+ height (emacs-frame-frame-char-height))))
-    (cons (if x-limit (min x-limit width) width)
-          (if y-limit (min y-limit height) height))))
+         (size (emacs-frame-pixels--text-size
+                (substring text start end) x-limit y-limit
+                (or ignore-line-at-end (eq to t))))
+         (height (+ (cdr size)
+                    (if mode-lines (emacs-frame-pixels-line-height) 0))))
+    (cons (car size) (if (numberp y-limit) (min y-limit height) height))))
+
+(defun emacs-frame-pixels-buffer-text-size
+    (&optional buffer-or-name window x-limit y-limit)
+  "Measure all accessible text in BUFFER-OR-NAME using WINDOW's frame.
+The buffer and window are queried directly; no window contents, history,
+selection, or buffer-local state is changed."
+  (let* ((window (or window (emacs-window-selected-window)))
+         (_live (unless (emacs-window-windowp window)
+                  (signal 'wrong-type-argument (list 'window-live-p window))))
+         (candidate (cond ((null buffer-or-name) (current-buffer))
+                          ((and (fboundp 'bufferp) (bufferp buffer-or-name)) buffer-or-name)
+                          ((stringp buffer-or-name) (get-buffer buffer-or-name))))
+         (buffer (and candidate
+                      (or (and (buffer-live-p candidate) candidate)
+                          (and (fboundp 'nelisp-ec-buffer-p)
+                               (nelisp-ec-buffer-p candidate) candidate)))))
+    (unless buffer
+      (signal 'wrong-type-argument (list 'buffer-live-p buffer-or-name)))
+    (if (fboundp 'emacs-window-text-pixel-size)
+        ;; Reuse window sizing's range, wrapping, and Y-limit behavior while
+        ;; supplying BUFFER directly; this does not install it in WINDOW.
+        (emacs-window-text-pixel-size window nil nil x-limit y-limit nil nil buffer)
+      (let ((text (if (and (fboundp 'nelisp-ec-buffer-p)
+                           (nelisp-ec-buffer-p buffer))
+                      (nelisp-ec-with-current-buffer buffer (nelisp-ec-buffer-string))
+                    (with-current-buffer buffer (buffer-string)))))
+        (emacs-frame-pixels--text-size text x-limit y-limit t)))))
+
+(defun emacs-frame-pixels--provided-window-geometry (window frame)
+  "Return provider geometry for WINDOW, or nil when unsupported."
+  (let ((provider (emacs-frame-frame-parameter frame 'pixel-provider)))
+    (and provider
+         (condition-case nil
+             (funcall provider :window-geometry window frame)
+           (error nil)))))
+
+(defun emacs-frame-pixels--window-geometry (window frame)
+  "Return realized geometry for WINDOW, with a grid fallback."
+  (or (emacs-frame-pixels--provided-window-geometry window frame)
+      (let* ((edges (emacs-window-window-edges window))
+               (cw (emacs-frame-frame-char-width frame))
+               (left (* (nth 0 edges) cw))
+               (top (emacs-frame-pixels-body-y (nth 1 edges) frame))
+               (right (* (nth 2 edges) cw))
+               (bottom (emacs-frame-pixels-body-y (nth 3 edges) frame))
+               (inset (or (emacs-window-window-parameter
+                           window 'text-pixel-inset) 0)))
+        (list :left left :right right :box-left left :box-right right
+              :top top :bottom bottom
+              :text-left (+ left inset) :text-right right))))
+
+(defun emacs-frame-pixels--position
+    (window point xy &optional area cell timestamp raw-x raw-y object)
+  "Build a standard position for WINDOW at POINT, XY, and AREA."
+  (let ((col-row (and cell
+                      (cons (or (nth 9 cell) (nth 6 cell)) (nth 7 cell))))
+        (width (and cell (nth 4 cell)))
+        (height (and cell (nth 5 cell))))
+    (list window (or area point) xy (or timestamp 0) object point col-row nil
+          (and cell (cons (- (or raw-x (nth 2 cell)) (nth 2 cell))
+                          (- (or raw-y (nth 3 cell)) (nth 3 cell))))
+          (and width height (cons width height)))))
+
+(defun emacs-frame-pixels--line-format (window area)
+  "Return WINDOW's format variable for line AREA."
+  (let* ((buffer (emacs-window-window-buffer window))
+         (variable (pcase area
+                     ('mode-line 'mode-line-format)
+                     ('header-line 'header-line-format)
+                     ('tab-line 'tab-line-format))))
+    (cond
+     ((and (eq area 'mode-line)
+           (fboundp 'emacs-redisplay--mode-line-format))
+      (emacs-redisplay--mode-line-format buffer))
+     ((and (eq area 'header-line)
+           (fboundp 'emacs-redisplay--header-line-format))
+      (emacs-redisplay--header-line-format buffer))
+     ((and variable buffer (fboundp 'nelisp-ec-buffer-p)
+           (nelisp-ec-buffer-p buffer)
+           (fboundp 'nelisp-ec-with-current-buffer))
+      (nelisp-ec-with-current-buffer buffer
+        (and (boundp variable) (symbol-value variable))))
+     ((and variable buffer (bufferp buffer))
+      (buffer-local-value variable buffer))
+     ((and variable (boundp variable)) (symbol-value variable)))))
+
+(defun emacs-frame-pixels--line-string (window area)
+  "Format WINDOW's line AREA while retaining its text properties."
+  (let* ((buffer (emacs-window-window-buffer window))
+         (format (emacs-frame-pixels--line-format window area)))
+    (when (and format (fboundp 'format-mode-line))
+      (cond
+       ((and (fboundp 'nelisp-ec-buffer-p)
+             (nelisp-ec-buffer-p buffer)
+             (fboundp 'nelisp-ec-with-current-buffer))
+        (nelisp-ec-with-current-buffer buffer
+          (format-mode-line format nil window buffer)))
+       ((and buffer (bufferp buffer))
+        (with-current-buffer buffer
+          (format-mode-line format nil window buffer)))
+       (t (format-mode-line format nil window buffer))))))
+
+(defun emacs-frame-pixels--line-charpos (string x window)
+  "Return the character index in STRING at line-relative pixel X."
+  (ignore window)
+  ;; `emacs-window-window-frame' still returns the Phase-1 placeholder
+  ;; symbol, which `emacs-frame-frame-char-width' rejects; use the
+  ;; selected frame like `emacs-frame-pixels-cell-posn'.
+  (let* ((cell-width (max 1 (emacs-frame-frame-char-width)))
+         (column (/ (max 0 x) cell-width))
+         (index 0) (used 0) found)
+    (while (and (< index (length string)) (not found))
+      (let ((advance (max 0 (char-width (aref string index)))))
+        (if (and (> advance 0) (< column (+ used advance)))
+            (setq found index)
+          (setq used (+ used advance)
+                index (1+ index)))))
+    found))
+
+(defun emacs-frame-pixels--line-object (window area x)
+  "Return the formatted line string and character index at pixel X."
+  (let* ((string (emacs-frame-pixels--line-string window area))
+         (charpos (and (stringp string)
+                       (emacs-frame-pixels--line-charpos string x window))))
+    (and charpos (cons string charpos))))
+
+(defun emacs-frame-pixels--header-line-p (window)
+  "Return non-nil when WINDOW displays a header line."
+  (and (emacs-frame-pixels--line-format window 'header-line) t))
 
 (defun emacs-frame-pixels-cell-posn (cell &optional timestamp x y)
   "Make the standard Emacs position list for a visible CELL."
-  (let* ((window (nth 0 cell)) (edges (emacs-window-window-edges window))
-         (cw (emacs-frame-frame-char-width)) (ch (emacs-frame-frame-char-height))
-         (px (or x (nth 2 cell))) (py (or y (nth 3 cell))))
-    (list window (nth 1 cell)
-          (cons (- px (* (car edges) cw)) (- py (* (cadr edges) ch)))
-          (or timestamp 0) nil (cons (nth 6 cell) (nth 7 cell))
-          (cons (or (nth 9 cell) (nth 6 cell)) (nth 7 cell)) nil
-          (cons (- px (nth 2 cell)) (- py (nth 3 cell)))
-          (cons (nth 4 cell) (nth 5 cell)))))
+  (let* ((window (nth 0 cell))
+         (frame (emacs-frame-selected-frame))
+         (px (or x (nth 2 cell))) (py (or y (nth 3 cell)))
+         (provided (emacs-frame-pixels--provided-window-geometry window frame))
+         (xy (if provided
+                 (cons (- px (plist-get provided :text-left))
+                       (- py (plist-get provided :top)))
+               (let ((edges (emacs-window-window-edges window)))
+                 (cons (- px (* (car edges) (emacs-frame-frame-char-width)))
+                       (- py (* (cadr edges) (emacs-frame-frame-char-height))))))))
+    (emacs-frame-pixels--position
+     window (nth 1 cell) xy nil cell timestamp px py)))
 
 (defun emacs-frame-pixels-posn-at-point (&optional position window)
   "Return the first visible glyph containing POSITION, or nil."
@@ -118,23 +345,239 @@ backends shape and align font runs to those cells, including fallback fonts."
                    (< position (+ (nth 1 cell) (length (nth 8 cell)))))
           (throw 'found (emacs-frame-pixels-cell-posn cell)))))))
 
+(defun emacs-frame-pixels--nearest-cell (window x y cells)
+  "Find WINDOW's nearest text cell to frame pixel X,Y."
+  (let ((best nil) (best-row-distance nil) (best-x-distance nil))
+    (dolist (cell cells)
+      (when (eq window (car cell))
+        (let* ((left (nth 2 cell)) (top (nth 3 cell))
+               (right (+ left (nth 4 cell))) (bottom (+ top (nth 5 cell)))
+               (dx (cond ((< x left) (- left x))
+                         ((>= x right) (1+ (- x right))) (t 0)))
+               (dy (cond ((< y top) (- top y))
+                         ((>= y bottom) (1+ (- y bottom))) (t 0))))
+          ;; Pick the visual row from Y first.  A far-right x must not make
+          ;; the next line's closer horizontal edge win over this row's EOL.
+          (when (or (null best-row-distance)
+                    (< dy best-row-distance)
+                    (and (= dy best-row-distance) (< dx best-x-distance)))
+            (setq best cell best-row-distance dy best-x-distance dx)))))
+    best))
+
+(defun emacs-frame-pixels--buffer-end (window)
+  "Return WINDOW buffer's accessible end position."
+  (let ((buffer (emacs-window-window-buffer window)))
+    (if (and (fboundp 'nelisp-ec-buffer-p)
+             (nelisp-ec-buffer-p buffer))
+        (nelisp-ec-with-current-buffer buffer (nelisp-ec-point-max))
+      (with-current-buffer buffer (point-max)))))
+
+(defun emacs-frame-pixels--posn-for-window (window geometry x y timestamp)
+  "Build a point or area position for WINDOW at absolute pixels X,Y."
+  (let* ((left (or (plist-get geometry :box-left) (plist-get geometry :left)))
+         (right (or (plist-get geometry :box-right) (plist-get geometry :right)))
+         (top (plist-get geometry :top))
+         (bottom (plist-get geometry :bottom))
+         (text-left (plist-get geometry :text-left))
+         (text-right (plist-get geometry :text-right))
+         (cell-height (emacs-frame-frame-char-height))
+         (cells (condition-case nil (emacs-frame-pixels-query :cells)
+                  (error nil)))
+         (rows (condition-case nil (emacs-frame-pixels-query :rows)
+                 (error nil)))
+         (mode-top (- bottom cell-height))
+         (header-line-p (and (numberp top)
+                             (<= top y) (< y (+ top cell-height))
+                             (emacs-frame-pixels--header-line-p window)))
+         (scrollbar-x (plist-get geometry :scrollbar-x))
+         (scrollbar-width (or (plist-get geometry :scrollbar-width) 0))
+         (area (cond (header-line-p 'header-line)
+                     ((and (numberp mode-top) (>= y mode-top)) 'mode-line)
+                     ((and (> scrollbar-width 0) (>= x scrollbar-x)
+                           (< x (+ scrollbar-x scrollbar-width)))
+                      'vertical-scroll-bar)
+                     ((< x text-left) 'left-fringe)
+                     ((>= x text-right) 'right-fringe)))
+         (empty-row (catch 'found
+                      (dolist (row rows)
+                        (when (and (eq (nth 0 row) window)
+                                   (or (= (or (nth 5 row) -1) 0)
+                                       (nth 8 row))
+                                   (>= y (nth 2 row))
+                                   (< y (+ (nth 2 row) (nth 3 row))))
+                          (throw 'found row)))))
+         (cell (if empty-row
+                   (let* ((row-left (nth 6 empty-row))
+                          (row-right (nth 7 empty-row))
+                          (cw (max 1 (emacs-frame-frame-char-width)))
+                          (col (max 0 (floor (- x row-left) cw))))
+                     (list window (nth 1 empty-row) row-left (nth 2 empty-row)
+                           (max 1 (- row-right row-left)) (nth 3 empty-row)
+                           col (nth 4 empty-row) "" col))
+                 (emacs-frame-pixels--nearest-cell window x y cells)))
+         (first-cell nil) (row-end nil) (last-bottom 0))
+    (dolist (candidate cells)
+      (when (eq window (car candidate))
+        (when (and cell (equal (nth 7 candidate) (nth 7 cell)))
+          (unless first-cell (setq first-cell candidate))
+          (setq row-end (max (or row-end 0)
+                             (+ (nth 1 candidate) (length (nth 8 candidate))))))
+        (setq last-bottom (max last-bottom (+ (nth 3 candidate) (nth 5 candidate))))))
+    (let* ((after-text (and cell
+                            (or (eq area 'right-fringe)
+                                (and (>= x text-right)
+                                     (or (eq area 'vertical-scroll-bar)
+                                         (eq area 'right-fringe)))
+                                (and (null area)
+                                     (>= x (+ (nth 2 cell) (nth 4 cell)))))))
+           (point (cond ((memq area '(mode-line header-line tab-line)) nil)
+                        (empty-row (nth 1 empty-row))
+                        ((or (null cell) (and (> last-bottom 0) (>= y last-bottom)))
+                         (emacs-frame-pixels--buffer-end window))
+                        ((and (< x text-left) first-cell) (nth 1 first-cell))
+                        (after-text row-end)
+                        (t (nth 1 cell))))
+           (xy (cons (- x (if area left text-left)) (- y top)))
+           (object (and (memq area '(mode-line header-line tab-line))
+                        (emacs-frame-pixels--line-object
+                         window area (- x left)))))
+      (emacs-frame-pixels--position
+       window point xy area cell timestamp x y object))))
+
+(defun emacs-frame-pixels--hit-span (geometry y frame)
+  "Return the (LEFT . RIGHT) pixels of GEOMETRY that accept a hit at row Y.
+The mode line is drawn across the scroll bar column too, as in GNU, so its
+row accepts that column; other rows stop at the text box."
+  (let* ((left (plist-get geometry :left))
+         (right (plist-get geometry :right))
+         (bar-x (plist-get geometry :scrollbar-x))
+         (bar-width (or (plist-get geometry :scrollbar-width) 0))
+         (bottom (plist-get geometry :bottom))
+         (cell-height (emacs-frame-frame-char-height frame)))
+    (if (and bar-x (> bar-width 0) (numberp bottom)
+             (>= y (- bottom cell-height)))
+        (cons (min left bar-x) (max right (+ bar-x bar-width)))
+      (cons left right))))
+
 (defun emacs-frame-pixels-hit (x y &optional timestamp)
-  "Hit a frame pixel using the exact boxes published by painting."
-  (catch 'found
-    (dolist (cell (emacs-frame-pixels-query :cells))
-      (when (and (>= x (nth 2 cell)) (< x (+ (nth 2 cell) (nth 4 cell)))
-                 (>= y (nth 3 cell)) (< y (+ (nth 3 cell) (nth 5 cell))))
-        (throw 'found (emacs-frame-pixels-cell-posn cell timestamp x y))))))
+  "Hit realized window geometry, using glyph boxes as the text fast path."
+  (let* ((frame (emacs-frame-selected-frame))
+         (cells (condition-case nil (emacs-frame-pixels-query :cells)
+                  (error nil)))
+         (glyph (catch 'found
+                  (dolist (cell cells)
+                    (when (and (>= x (nth 2 cell)) (< x (+ (nth 2 cell) (nth 4 cell)))
+                               (>= y (nth 3 cell)) (< y (+ (nth 3 cell) (nth 5 cell))))
+                      (throw 'found cell))))))
+    (if glyph
+        (emacs-frame-pixels-cell-posn glyph timestamp x y)
+      (catch 'found
+        (dolist (window (emacs-frame-frame-windows frame))
+          (let* ((geometry (emacs-frame-pixels--provided-window-geometry window frame))
+                 (span (and geometry
+                            (emacs-frame-pixels--hit-span geometry y frame))))
+            (when (and geometry
+                       (<= (car span) x)
+                       (< x (cdr span))
+                       (<= (plist-get geometry :top) y)
+                       (< y (plist-get geometry :bottom)))
+              (throw 'found
+                     (emacs-frame-pixels--posn-for-window
+                      window geometry x y timestamp)))))))))
+
+(defun emacs-frame-pixels--grid-origin (pixel extent)
+  "Return the lower EXTENT-aligned grid coordinate containing PIXEL."
+  (* extent (floor pixel extent)))
+
+(defun emacs-frame-pixels-remember-mouse-glyph (frame x y)
+  "Return FRAME glyph rectangle at pixel X,Y using realized XCB cells.
+This is the Lisp counterpart of GNU's `remember_mouse_glyph': painted
+text uses the same boxes as hit-testing; uncovered pixels use the nominal
+frame cell grid."
+  ;; C decodes a live frame and checks for a window system before checking
+  ;; X and Y.  Preserve both the condition types and their order.
+  (let* ((frame (or frame (selected-frame)))
+         (kind (framep frame)))
+    (unless (and kind (frame-live-p frame))
+      (signal 'wrong-type-argument (list 'frame-live-p frame)))
+    (when (memq kind '(stub tui t))
+      (error "Window system frame should be used"))
+    (unless (fixnump x)
+      (signal 'wrong-type-argument (list 'fixnump x)))
+    (unless (fixnump y)
+      (signal 'wrong-type-argument (list 'fixnump y)))
+    (if mouse-fine-grained-tracking
+        (list x y 1 1)
+      (let* ((cells (and (not window-resize-pixelwise)
+                         (eq frame (selected-frame))
+                         (condition-case nil (emacs-frame-pixels-query :cells)
+                           (error nil))))
+             (hit (catch 'found
+                    (dolist (cell cells)
+                      (let ((left (nth 2 cell)) (top (nth 3 cell))
+                            (width (nth 4 cell)) (height (nth 5 cell)))
+                        (when (and (integerp left) (integerp top)
+                                   (integerp width) (> width 0)
+                                   (integerp height) (> height 0)
+                                   (<= left x) (< x (+ left width))
+                                   (<= top y) (< y (+ top height)))
+                          (throw 'found cell))))))
+             (cell-width (if window-resize-pixelwise 1
+                           (max 1 (emacs-frame-pixels-default-font-width))))
+             (line-height (if window-resize-pixelwise 1
+                            (max 1 (emacs-frame-pixels-default-font-height))))
+             (rect (if hit
+                       (list (nth 2 hit) (nth 3 hit) (nth 4 hit) (nth 5 hit))
+                     (list (emacs-frame-pixels--grid-origin x cell-width)
+                           (emacs-frame-pixels--grid-origin y line-height)
+                           cell-width line-height)))
+             (left (nth 0 rect)) (top (nth 1 rect))
+             (width (nth 2 rect)) (height (nth 3 rect)))
+        (if mouse-prefer-closest-glyph
+            (let ((half (/ width 2)))
+              (list (if (> x (+ left half)) (+ left half) left)
+                    top half height))
+          rect)))))
 
 (defun emacs-frame-pixels-posn-at-x-y (x y &optional frame-or-window whole)
-  "Return a standard position at window-relative or frame-relative pixels."
-  (let ((target (or frame-or-window (emacs-window-selected-window))))
-    (when (emacs-window-windowp target)
-      (let ((edges (emacs-window-window-edges target)))
-        (setq x (+ x (* (car edges) (emacs-frame-frame-char-width))
-                   (if whole 0 (or (emacs-window-window-parameter target 'text-pixel-inset) 0)))
-              y (+ y (* (cadr edges) (emacs-frame-frame-char-height))))))
-    (emacs-frame-pixels-hit x y)))
+  "Return a position using realized window and text-area origins."
+  (let* ((target (or frame-or-window (emacs-window-selected-window)))
+         (frame (if (emacs-window-windowp target)
+                    (emacs-frame-selected-frame) target)))
+    (if (emacs-window-windowp target)
+        (let ((geometry (emacs-frame-pixels--provided-window-geometry target frame)))
+          (if geometry
+              (let ((left (if whole
+                              (or (plist-get geometry :box-left)
+                                  (plist-get geometry :left))
+                            (plist-get geometry :text-left))))
+                (emacs-frame-pixels--posn-for-window
+                 target geometry (+ left x) (+ (plist-get geometry :top) y) nil))
+            (let ((edges (emacs-window-window-edges target)))
+              (emacs-frame-pixels-hit
+               (+ x (* (car edges) (emacs-frame-frame-char-width))
+                  (if whole 0 (or (emacs-window-window-parameter
+                                   target 'text-pixel-inset) 0)))
+               (+ y (* (cadr edges) (emacs-frame-frame-char-height)))))))
+      (let* ((frame (if (or (null frame-or-window)
+                            (not (emacs-frame-p frame-or-window)))
+                        (emacs-frame-selected-frame) frame-or-window))
+             (found nil) (geometry-supported nil))
+        (dolist (window (emacs-frame-frame-windows frame))
+          (let ((geometry (emacs-frame-pixels--provided-window-geometry
+                           window frame)))
+            (when geometry
+              (setq geometry-supported t)
+              (when (and (<= (or (plist-get geometry :box-left)
+                                  (plist-get geometry :left)) x)
+                         (< x (or (plist-get geometry :box-right)
+                                  (plist-get geometry :right)))
+                         (<= (plist-get geometry :top) y)
+                         (< y (plist-get geometry :bottom)))
+                (setq found (emacs-frame-pixels--posn-for-window
+                             window geometry x y nil))))))
+        (or found (unless geometry-supported
+                    (emacs-frame-pixels-hit x y)))))))
 
 (defun emacs-frame-pixels-install-builtins ()
   "Install explicit GUI compatibility shims only in standalone NeLisp."
@@ -148,14 +591,27 @@ backends shape and align font runs to those cells, including fallback fonts."
                      (line-pixel-height . emacs-frame-pixels-line-height)
                      (string-pixel-width . emacs-frame-pixels-string-width)
                      (window-text-pixel-size . emacs-frame-pixels-window-text-size)
+                     (buffer-text-pixel-size . emacs-frame-pixels-buffer-text-size)
                      (posn-at-point . emacs-frame-pixels-posn-at-point)
                      (posn-at-x-y . emacs-frame-pixels-posn-at-x-y)))
       (defalias (car entry) (cdr entry)))))
 
-(defun emacs-frame-display-color-cells (&optional _display)
-  "Return color capacity reported by the selected frame's visual."
-  (expt 2 (or (emacs-frame-frame-parameter nil 'display-depth) 1)))
-(unless (fboundp 'display-color-cells)
+(defvar emacs-frame-pixels--native-display-color-cells
+  (and (fboundp 'display-color-cells) (symbol-function 'display-color-cells)))
+
+(defun emacs-frame-display-color-cells (&optional display)
+  "Return color capacity for shared frame records or delegate to GNU."
+  (let ((frame (or display (and (fboundp 'emacs-frame-selected-frame)
+                                (emacs-frame-selected-frame)))))
+    (if (and (fboundp 'emacs-frame-p) (emacs-frame-p frame))
+        (expt 2 (or (emacs-frame-frame-parameter frame 'display-depth) 1))
+      (if (and (functionp emacs-frame-pixels--native-display-color-cells)
+               (not (eq emacs-frame-pixels--native-display-color-cells
+                        #'emacs-frame-display-color-cells)))
+          (funcall emacs-frame-pixels--native-display-color-cells display)
+        (expt 2 (or (emacs-frame-frame-parameter frame 'display-depth) 1))))))
+(when (or (not (fboundp 'display-color-cells))
+          (fboundp 'nelisp--write-stdout-bytes))
   (defalias 'display-color-cells #'emacs-frame-display-color-cells))
 
 (provide 'emacs-frame-pixels)

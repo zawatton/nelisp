@@ -48,10 +48,20 @@
 (when emacs-server-client-polyfills--standalone-p
 
   ;; --- macros the filter path expands at run time -----------------------
-  (defmacro with-local-quit (&rest body)
-    `(progn ,@body))
-  (defmacro with-temp-message (_message &rest body)
-    `(progn ,@body))
+  ;; Only when GNU subr.el's definitions are absent: replacing them drops
+  ;; `with-local-quit's quit handling and `with-temp-message's message.
+  (unless (fboundp 'with-local-quit)
+    (defmacro with-local-quit (&rest body)
+      `(condition-case nil
+         (let ((inhibit-quit nil))
+           ,@body)
+       ;; GNU subr.el: request another quit; it is taken at once unless
+       ;; quitting is inhibited (the `quit-flag' watcher signals it).
+       (quit (setq quit-flag t)
+             (eval '(ignore nil) t)))))
+  (unless (fboundp 'with-temp-message)
+    (defmacro with-temp-message (_message &rest body)
+      `(progn ,@body)))
   (unless (fboundp 'when-let)
     (defmacro when-let (spec &rest body)
       "Minimal single-binding `when-let' (enough for vendor server.el)."

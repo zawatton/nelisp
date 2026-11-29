@@ -13,7 +13,7 @@
 GNU's etc/DOC holds each primitive as \\037F<name>\\n<docstring>, the
 docstring ending with its (fn ...) usage line."
   (or emacs-cc-doc-1--subr-docs
-      (setq emacs-cc-doc-1--subr-docs
+      (let ((built
             (let ((table (make-hash-table :test 'equal))
                   (file (and (boundp 'doc-directory) (stringp doc-directory)
                              (expand-file-name "DOC" doc-directory))))
@@ -32,7 +32,65 @@ docstring ending with its (fn ...) usage line."
                         (puthash name (buffer-substring-no-properties start end)
                                  table)
                         (goto-char end))))))
-              table))))
+              table)))
+        ;; Keep an empty result uncached: an image baked before
+        ;; `doc-directory' is known must still find DOC at run time.
+        (when (> (hash-table-count built) 0)
+          (setq emacs-cc-doc-1--subr-docs built))
+        built)))
+
+(defvar emacs-cc-doc-1--variable-docs nil
+  "Cons (BY-POSITION . BY-NAME) for the DOC file's variable entries.
+BY-POSITION maps an entry's start offset to its docstring; BY-NAME maps a
+variable name to that offset, the integer GNU stores in
+`variable-documentation' for a variable defined in C.")
+
+(defun emacs-cc-doc-1--variable-docs ()
+  "Return (building once) the DOC file's variable index."
+  (or emacs-cc-doc-1--variable-docs
+      (let ((by-position (make-hash-table :test 'eql))
+            (by-name (make-hash-table :test 'equal))
+            (file (and (boundp 'doc-directory) (stringp doc-directory)
+                       (expand-file-name "DOC" doc-directory))))
+        (when (and file (file-readable-p file))
+          (with-temp-buffer
+            (insert-file-contents file)
+            (goto-char (point-min))
+            (while (search-forward "\037V" nil t)
+              (let ((name (buffer-substring-no-properties
+                           (point) (line-end-position))))
+                (forward-line 1)
+                (let ((start (point))
+                      (end (if (search-forward "\037" nil t)
+                               (1- (point))
+                             (point-max))))
+                  (puthash start (buffer-substring-no-properties start end)
+                           by-position)
+                  (puthash name start by-name)
+                  (goto-char end))))))
+        (when (> (hash-table-count by-name) 0)
+          (setq emacs-cc-doc-1--variable-docs (cons by-position by-name)))
+        (cons by-position by-name))))
+
+(defun emacs-cc-doc-1-doc-at (position)
+  "Return the DOC docstring stored at integer POSITION, or nil."
+  (and (integerp position)
+       (gethash (abs position) (car (emacs-cc-doc-1--variable-docs)))))
+
+(defun emacs-cc-doc-1-install-variable-offsets ()
+  "Give C-defined variables their DOC offset as `variable-documentation'.
+GNU's Snarf-documentation stores that integer; `find-lisp-object-file-name'
+reads it to report a variable defined in C source code."
+  (let ((by-name (cdr (emacs-cc-doc-1--variable-docs))))
+    (maphash
+     (lambda (name position)
+       (let ((symbol (intern-soft name)))
+         (when (and symbol (boundp symbol)
+                    (null (symbol-file symbol 'defvar))
+                    (let ((doc (get symbol 'variable-documentation)))
+                      (or (null doc) (stringp doc))))
+           (put symbol 'variable-documentation position))))
+     by-name)))
 
 (unless (fboundp 'internal-subr-documentation)
   (defun internal-subr-documentation (function)

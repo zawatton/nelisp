@@ -326,6 +326,30 @@ larger `subr.el' compatibility surface has loaded."
         (setq parts (cons part parts))))
     (nreverse parts)))
 
+(defun nelisp-ec--windows-root-relative-p (name)
+  "Return non-nil when NAME is rooted on the current Win32 volume.
+UNC roots are excluded; an escaped `/:/' path retains its quoting prefix."
+  (and (> (length name) 0)
+       (memq (aref name 0) '(?/ ?\\))
+       (or (and (>= (length name) 3)
+                (eq (aref name 1) ?:)
+                (eq (aref name 2) ?/))
+           (not (and (> (length name) 1)
+                     (memq (aref name 1) '(?/ ?\\ ?:)))))))
+
+(defun nelisp-ec--windows-volume-root (directory)
+  "Return the drive or UNC share root for absolute DIRECTORY."
+  (let ((directory (nelisp-ec--replace-char
+                    (copy-sequence directory) ?\\ ?/)))
+    (cond
+     ((nelisp-ec--windows-drive-root-p directory)
+      (concat (downcase (substring directory 0 1)) ":"))
+     ((string-prefix-p "//" directory)
+      (let ((parts (nelisp-ec--split-string-char
+                    (substring directory 2) ?/ t)))
+        (when (>= (length parts) 2)
+          (concat "//" (car parts) "/" (cadr parts))))))))
+
 (defun nelisp-ec--env-name-char-p (char)
   "Return non-nil if CHAR is valid in a shell-style environment name."
   (or (and (>= char ?A) (<= char ?Z))
@@ -581,7 +605,16 @@ invoked beyond reading `default-directory' for the seed CWD."
   ;; accepts paths starting with a literal `/', so it never fires for a
   ;; `~' name or a Windows drive/UNC root -- those always fall through to
   ;; the general surgery below.
-  (if (nelisp-ec--posix-path-clean-p name)
+  (if (and (nelisp-ec--posix-path-clean-p name)
+           (not (and nelisp-ec-file-name-drive-letters
+                     (or (and (stringp default-dir)
+                              (or (nelisp-ec--windows-drive-root-p default-dir)
+                                  (nelisp-ec--unc-root-p default-dir)))
+                         (and (stringp default-directory)
+                              (or (nelisp-ec--windows-drive-root-p
+                                   default-directory)
+                                  (nelisp-ec--unc-root-p default-directory))))
+                     (nelisp-ec--windows-root-relative-p name))))
       name
     (let* ((dd0 (or default-dir
                     (and (boundp 'default-directory) default-directory)
@@ -608,6 +641,26 @@ invoked beyond reading `default-directory' for the seed CWD."
                                   (list "~user expansion is unsupported" dd0)))
                         home-p))
            (dd-windows-p (or nelisp-ec-file-name-drive-letters dd-home-p))
+           (win-default-root-p
+            (or (nelisp-ec--windows-drive-root-p dd0)
+                (nelisp-ec--unc-root-p dd0)))
+           (quoted-root-relative-p
+            (and dd-windows-p win-default-root-p
+                 (nelisp-ec--windows-root-relative-p name-path)
+                 (>= (length name-path) 3)
+                 (string-prefix-p "/:/" name-path)))
+           (name-path
+            (if (and dd-windows-p win-default-root-p
+                     (nelisp-ec--windows-root-relative-p name-path))
+                (let* ((root (nelisp-ec--windows-volume-root dd-path))
+                       (suffix (if quoted-root-relative-p
+                                   (substring name-path 2)
+                                 (nelisp-ec--replace-char
+                                  (copy-sequence name-path) ?\\ ?/))))
+                  (if root
+                      (concat (if quoted-root-relative-p "/:" "") root suffix)
+                    name-path))
+              name-path))
            (dd-path (if (nelisp-ec--path-absolute-p dd-path dd-windows-p)
                         dd-path
                       ;; GNU resolves a relative DEFAULT-DIR against the
@@ -638,7 +691,10 @@ invoked beyond reading `default-directory' for the seed CWD."
            (segments (nelisp-ec--split-string-char (cdr prefix+rest) ?/ t))
            (collapsed (nelisp-ec--collapse-segments segments))
            (joined (mapconcat #'identity collapsed "/")))
-      (nelisp-ec--join-path-prefix (car prefix+rest) joined))))
+      (if quoted-root-relative-p
+          (concat "/:" (nelisp-ec--expand-file-name-1
+                         (substring name-path 2) "/"))
+        (nelisp-ec--join-path-prefix (car prefix+rest) joined)))))
 
 ;;; ──────────────────────────────────────────────────────────────────────
 ;;; §2. Stat-backed predicates

@@ -627,40 +627,68 @@ Keep failed releases owned so a later leave can retry them."
   ;; asking `_sigint-handler-installed-p' gets nil forever.  Mark them so
   ;; the owning modules -- emacs-command-loop-builtins and
   ;; emacs-tui-event -- overwrite them instead of deferring to whichever
-  ;; file happened to load first.
+  ;; file happened to load first.  `terminal-current-winsize' and
+  ;; `terminal-take-winsize-changed' are real here (TIOCGWINSZ and size
+  ;; polling), so they are not placeholders.
   (dolist (placeholder '(install-winsize-handler
                          install-sigint-handler
                          install-jobctrl-handlers
-                         terminal-current-winsize
-                         terminal-take-winsize-changed
                          terminal-take-sigcont))
     (put placeholder 'emacs-stub-bulk t))
 
 
-  (unless (fboundp 'install-winsize-handler)
+  (defun terminal-raw-mode--missing-p (symbol)
+    "Return non-nil when SYMBOL needs this file's Lisp definition.
+A reader may define SYMBOL as a subr that only signals
+`nelisp-unsupported-primitive'; that counts as missing."
+    (or (not (fboundp symbol))
+        (and (subrp (symbol-function symbol))
+             (condition-case nil
+                 (progn (funcall symbol) nil)
+               (nelisp-unsupported-primitive t)
+               (error nil)))))
+
+  (defvar terminal-raw-mode--last-winsize nil
+    "Terminal size seen by the last `terminal-take-winsize-changed' poll.")
+  ;; Also defined by the FFI block above, which hosts without raw
+  ;; pointer primitives skip; the poll below reads it either way.
+  (defvar terminal-raw-mode--winsize-changed nil)
+
+  (when (terminal-raw-mode--missing-p 'install-winsize-handler)
     (defun install-winsize-handler ()
       (setq terminal-raw-mode--winsize-changed nil)
       t))
 
-  (unless (fboundp 'install-sigint-handler)
+  (when (terminal-raw-mode--missing-p 'install-sigint-handler)
     (defun install-sigint-handler ()
       t))
 
-  (unless (fboundp 'install-jobctrl-handlers)
+  (when (terminal-raw-mode--missing-p 'install-jobctrl-handlers)
     (defun install-jobctrl-handlers ()
       t))
 
-  (unless (fboundp 'terminal-take-winsize-changed)
+  (when (terminal-raw-mode--missing-p 'terminal-take-winsize-changed)
     (defun terminal-take-winsize-changed ()
-      (let ((pending terminal-raw-mode--winsize-changed))
+      ;; Without a SIGWINCH handler, poll the size: one TIOCGWINSZ ioctl
+      ;; per event-loop tick, reporting a change once.
+      (let ((pending terminal-raw-mode--winsize-changed)
+            (now (and (bound-and-true-p terminal-raw-mode--active)
+                      (fboundp 'terminal-current-winsize)
+                      (terminal-current-winsize))))
         (setq terminal-raw-mode--winsize-changed nil)
-        pending)))
+        (when (consp now)
+          (when (and terminal-raw-mode--last-winsize
+                     (not (equal now terminal-raw-mode--last-winsize)))
+            (setq pending t))
+          (setq terminal-raw-mode--last-winsize now))
+        pending))
+    (put 'terminal-take-winsize-changed 'emacs-terminal-real t))
 
-  (unless (fboundp 'terminal-take-sigcont)
+  (when (terminal-raw-mode--missing-p 'terminal-take-sigcont)
     (defun terminal-take-sigcont ()
       nil))
 
-  (unless (fboundp 'terminal-current-winsize)
+  (when (terminal-raw-mode--missing-p 'terminal-current-winsize)
     (defun terminal-current-winsize ()
       (let* ((fd0 terminal-raw-mode--fd)
              (fd (or fd0
@@ -679,7 +707,8 @@ Keep failed releases owned so a later leave can retry them."
                     (cols (terminal-raw-mode--u16 buf 2)))
                 (if (and (> rows 0) (> cols 0))
                     (cons cols rows)
-                  (cons 80 24)))))))))
+                  (cons 80 24))))))))
+    (put 'terminal-current-winsize 'emacs-terminal-real t))
 
 (provide 'emacs-fns)
 

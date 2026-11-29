@@ -43,6 +43,21 @@
 
 (require 'emacs-frame)
 
+;; Retain host frame queries when standalone `emacs-frame' records are
+;; published.  Public wrappers dispatch shared records through the existing
+;; model and native GNU frames through these saved function cells.
+(defvar emacs-frame-builtins--native-frame-parameter
+  (and (fboundp 'frame-parameter) (symbol-function 'frame-parameter)))
+(defvar emacs-frame-builtins--native-frame-parameters
+  (and (fboundp 'frame-parameters) (symbol-function 'frame-parameters)))
+(defvar emacs-frame-builtins--native-window-frame
+  (and (fboundp 'window-frame) (symbol-function 'window-frame)))
+(defvar emacs-frame-builtins--native-framep
+  (and (fboundp 'framep) (symbol-function 'framep)))
+(defvar emacs-frame-builtins--native-frame-live-p
+  (and (fboundp 'frame-live-p) (symbol-function 'frame-live-p)))
+
+
 ;; T62: `tool-bar-local-item' had an fboundp-guarded on-demand loader
 ;; (the magit bridge tool-bar-runtime helper) only inside
 ;; `src/nelisp-emacs-magit-bridge.el', which is not on the default boot
@@ -264,6 +279,139 @@ value is returned, and the copy shares it."
       (signal 'wrong-type-argument (list 'symbolp parameter)))
     (unless (emacs-frame-dead-p frame)
       (cdr (assq parameter (emacs-frame-frame-parameters frame))))))
+
+(defun emacs-frame-builtins--public-frame-parameters (&optional frame)
+  "Dispatch public FRAME-PARAMETERS to shared records or native GNU frames."
+  (let ((candidate (or frame (and (fboundp 'emacs-frame-selected-frame)
+                                  (emacs-frame-selected-frame)))))
+    (if (and (fboundp 'emacs-frame-p) (emacs-frame-p candidate))
+        (emacs-frame-builtins--frame-parameters candidate)
+      (when (functionp emacs-frame-builtins--native-frame-parameters)
+        (funcall emacs-frame-builtins--native-frame-parameters frame)))))
+
+(defun emacs-frame-builtins--public-frame-parameter (frame parameter)
+  "Dispatch public FRAME-PARAMETER to shared records or native GNU frames."
+  (let* ((candidate (or frame (and (fboundp 'emacs-frame-selected-frame)
+                                   (emacs-frame-selected-frame))))
+         (display-characteristic
+          (memq parameter '(display-type display-depth
+                            display-color-cells background-mode)))
+         (owner (and (or (eq parameter 'tab-bar-lines)
+                         display-characteristic)
+                     (not (emacs-frame-p candidate))
+                     (eq candidate (selected-frame))
+                     (fboundp 'emacs-window-p)
+                     (let ((window (selected-window)))
+                       (when (emacs-window-p window)
+                         (let ((owner (emacs-frame-builtins--window-frame window)))
+                           (and (emacs-frame-p owner)
+                                (not (emacs-frame-builtins--terminal-p owner))
+                                (or (not display-characteristic)
+                                    (eq (emacs-frame-backend owner) 'xcb))
+                                owner))))))
+         (native-parameters
+          (and owner (functionp emacs-frame-builtins--native-frame-parameters)
+               (funcall emacs-frame-builtins--native-frame-parameters candidate))))
+    (cond
+     ((and (fboundp 'emacs-frame-p) (emacs-frame-p candidate))
+      (emacs-frame-builtins--frame-parameter candidate parameter))
+     (owner
+      (let ((shared-value (emacs-frame-builtins--frame-parameter
+                           owner parameter)))
+        (if (and display-characteristic shared-value)
+            shared-value
+          (if (assq parameter native-parameters)
+              (funcall emacs-frame-builtins--native-frame-parameter
+                       candidate parameter)
+            shared-value))))
+     ((functionp emacs-frame-builtins--native-frame-parameter)
+      (let ((value (funcall emacs-frame-builtins--native-frame-parameter
+                            frame parameter))
+            (shared (and (null frame)
+                         (fboundp 'emacs-frame-shared-twin)
+                         (emacs-frame-shared-twin (selected-frame)))))
+        (unless shared
+          (setq shared (and frame (fboundp 'emacs-frame-shared-twin)
+                            (emacs-frame-shared-twin frame))))
+        ;; A GUI frontend keeps realized state such as fringe widths on the
+        ;; shared record registered for this native frame.
+        (if (and (null value) shared
+                 (assq parameter (emacs-frame-parameters shared)))
+            (emacs-frame-builtins--frame-parameter shared parameter)
+          value))))))
+
+(defun emacs-frame-builtins--public-window-frame (&optional window)
+  "Return shared owner for NeLisp windows; preserve native fallback."
+  (if (and window (fboundp 'emacs-window-p) (emacs-window-p window))
+      (let ((owner (emacs-frame-builtins--window-frame window)))
+        ;; A GUI frontend registers GNU's native frame object as the public
+        ;; identity of the shared record that owns these windows.  Answer
+        ;; with it, so `(eq (selected-frame) (window-frame (selected-window)))'
+        ;; holds as in GNU and `save-selected-window' can restore the window.
+        (or (and (fboundp 'emacs-frame-native-twin)
+                 (emacs-frame-native-twin owner))
+            owner))
+    (if (functionp emacs-frame-builtins--native-window-frame)
+        (funcall emacs-frame-builtins--native-window-frame window)
+      (emacs-frame-builtins--window-frame window))))
+
+(defun emacs-frame-builtins--public-framep (object)
+  "Dispatch `framep' to shared frames and preserve the native provider."
+  (if (and (fboundp 'emacs-frame-p) (emacs-frame-p object))
+      (emacs-frame-builtins--framep object)
+    (when (functionp emacs-frame-builtins--native-framep)
+      (funcall emacs-frame-builtins--native-framep object))))
+
+(defun emacs-frame-builtins--public-frame-live-p (object)
+  "Dispatch `frame-live-p' to shared frames and preserve the provider."
+  (if (and (fboundp 'emacs-frame-p) (emacs-frame-p object))
+      (emacs-frame-builtins--frame-live-p object)
+    (when (functionp emacs-frame-builtins--native-frame-live-p)
+      (funcall emacs-frame-builtins--native-frame-live-p object))))
+
+(defun emacs-frame-builtins-install-public-frame-queries ()
+  "Install shared frame query wrappers after GNU startup has run.
+
+GNU startup can restore its native public function cells after this bridge
+was loaded from the standalone image.  Save any restored native cells, then
+reinstall wrappers that dispatch shared frame records while delegating native
+frames to GNU.  Repeated calls do not save these wrappers as their own native
+fallbacks."
+  (when (fboundp 'nelisp--write-stdout-bytes)
+    (unless (eq (and (fboundp 'frame-parameter)
+                     (symbol-function 'frame-parameter))
+                #'emacs-frame-builtins--public-frame-parameter)
+      (when (fboundp 'frame-parameter)
+        (setq emacs-frame-builtins--native-frame-parameter
+              (symbol-function 'frame-parameter))))
+    (unless (eq (and (fboundp 'frame-parameters)
+                     (symbol-function 'frame-parameters))
+                #'emacs-frame-builtins--public-frame-parameters)
+      (when (fboundp 'frame-parameters)
+        (setq emacs-frame-builtins--native-frame-parameters
+              (symbol-function 'frame-parameters))))
+    (unless (eq (and (fboundp 'window-frame)
+                     (symbol-function 'window-frame))
+                #'emacs-frame-builtins--public-window-frame)
+      (when (fboundp 'window-frame)
+        (setq emacs-frame-builtins--native-window-frame
+              (symbol-function 'window-frame))))
+    (unless (eq (and (fboundp 'framep) (symbol-function 'framep))
+                #'emacs-frame-builtins--public-framep)
+      (when (fboundp 'framep)
+        (setq emacs-frame-builtins--native-framep (symbol-function 'framep))))
+    (unless (eq (and (fboundp 'frame-live-p) (symbol-function 'frame-live-p))
+                #'emacs-frame-builtins--public-frame-live-p)
+      (when (fboundp 'frame-live-p)
+        (setq emacs-frame-builtins--native-frame-live-p
+              (symbol-function 'frame-live-p))))
+    (defalias 'frame-parameter #'emacs-frame-builtins--public-frame-parameter)
+    (defalias 'frame-parameters #'emacs-frame-builtins--public-frame-parameters)
+    (defalias 'window-frame #'emacs-frame-builtins--public-window-frame)
+    (defalias 'framep #'emacs-frame-builtins--public-framep)
+    (defalias 'frame-live-p #'emacs-frame-builtins--public-frame-live-p)
+    t))
+
 (defvar emacs-frame-builtins--automatic-name-counter 0
   "Last automatically generated frame name number.")
 (defun emacs-frame-builtins--reset-frame-name (frame)
@@ -299,6 +447,34 @@ value is returned, and the copy shares it."
              (memq (car entry) '(width height visibility))))
        (t (emacs-frame-modify-frame-parameters frame (list entry)))))
     nil))
+
+(defun emacs-frame-builtins--set-frame-parameter (frame parameter value)
+  "Set FRAME PARAMETER and relayout a TTY when its menu height changes."
+  (let* ((frame (emacs-frame-builtins--get-live-frame frame))
+         (physical-height (emacs-frame-builtins--frame-pixel-height frame))
+         (old-width (emacs-frame-frame-width frame)))
+    (emacs-frame-set-frame-parameter frame parameter value)
+    (when (and (eq parameter 'menu-bar-lines)
+               (emacs-frame-builtins--terminal-p frame))
+      (let* ((backend-frame
+              (and (boundp 'nemacs-main--frame) nemacs-main--frame))
+             (width (if (and backend-frame
+                             (fboundp 'emacs-tui-backend-frame-width))
+                        (emacs-tui-backend-frame-width backend-frame)
+                      old-width))
+             (height (if (and backend-frame
+                              (fboundp 'emacs-tui-backend-frame-height))
+                         (emacs-tui-backend-frame-height backend-frame)
+                       physical-height))
+             (menu (max 0 (if (integerp value) value 0)))
+             (body-height (max 4 (- height menu))))
+        (if (fboundp 'emacs-frame-builtins-layout-terminal)
+            (emacs-frame-builtins-layout-terminal frame width body-height)
+          (when (fboundp 'emacs-window-layout-frame)
+            (emacs-window-layout-frame width body-height menu)))
+        (when (fboundp 'nemacs-main--repaint-tui)
+          (ignore-errors (nemacs-main--repaint-tui)))))
+    value))
 (defun emacs-frame-builtins--frame-visible-p (frame)
   "Return t, icon or nil for the visibility of explicit live FRAME."
   (emacs-frame-builtins--check-live-frame frame)
@@ -405,14 +581,17 @@ value is returned, and the copy shares it."
 
 ;;;; --- parameter access ------------------------------------------------
 
-(when (emacs-frame-builtins--install-function-p 'frame-parameter)
-  (defalias 'frame-parameter #'emacs-frame-builtins--frame-parameter))
+(when (or (emacs-frame-builtins--install-function-p 'frame-parameter)
+          (fboundp 'nelisp--write-stdout-bytes))
+  (defalias 'frame-parameter #'emacs-frame-builtins--public-frame-parameter))
 
-(when (emacs-frame-builtins--install-function-p 'frame-parameters)
-  (defalias 'frame-parameters #'emacs-frame-builtins--frame-parameters))
+(when (or (emacs-frame-builtins--install-function-p 'frame-parameters)
+          (fboundp 'nelisp--write-stdout-bytes))
+  (defalias 'frame-parameters #'emacs-frame-builtins--public-frame-parameters))
 
 (when (emacs-frame-builtins--install-function-p 'set-frame-parameter)
-  (defalias 'set-frame-parameter #'emacs-frame-set-frame-parameter))
+  (defalias 'set-frame-parameter
+    #'emacs-frame-builtins--set-frame-parameter))
 
 (when (emacs-frame-builtins--install-function-p 'modify-frame-parameters)
   (defalias 'modify-frame-parameters #'emacs-frame-builtins--modify-frame-parameters))

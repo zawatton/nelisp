@@ -3,7 +3,12 @@
 (defun emacs-cc-census-display-b34window01--frame (frame)
   "Validate FRAME and return the selected frame when it is nil."
   (let ((target (or frame (selected-frame))))
-    (unless (frame-live-p target)
+    ;; The window layer passes its shared frame record, which the public
+    ;; `frame-live-p' of a batch session (GNU's native frames) does not
+    ;; know; accept it like `emacs-window-builtins--frame' does.
+    (unless (or (and (fboundp 'emacs-frame-p) (emacs-frame-p target)
+                     (not (emacs-frame-dead-p target)))
+                (frame-live-p target))
       (signal 'wrong-type-argument (list 'frame-live-p target)))
     target))
 

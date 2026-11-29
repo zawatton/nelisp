@@ -192,7 +192,11 @@ every entry with `emacs-cc-dired-1--visit-directory'."
                   (fboundp 'nelisp--syscall-readdir-names)
                   (fboundp 'nelisp--string-search)
                   (nelisp--syscall-readdir-names directory t))))
-    (if (not (and raw (< (string-bytes raw) 65535)))
+    ;; The search below mixes byte and character offsets, so it is only
+    ;; valid while every name is ASCII; a multibyte name (日本.txt) takes
+    ;; the full directory reader.
+    (if (not (and raw (< (string-bytes raw) 65535)
+                  (= (string-bytes raw) (length raw))))
         (emacs-cc-dired-1--visit-directory directory visit)
       ;; RAW is NAME NUL NAME NUL ...; a leading NUL makes every name
       ;; start right after a NUL.

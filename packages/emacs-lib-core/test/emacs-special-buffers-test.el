@@ -26,6 +26,14 @@
     (with-current-buffer buffer
       (buffer-string))))
 
+(defvar emacs-special-buffers-test--backend-calls nil)
+
+(defun emacs-special-buffers-test--record-backend-append (name text)
+  "Record a serialized backend append for NAME and TEXT."
+  (push (list :append name text)
+        emacs-special-buffers-test--backend-calls)
+  t)
+
 (ert-deftest emacs-special-buffers-test/ensure-standard-core-buffers ()
   (emacs-special-buffers-test--with-fresh-world
     (should (emacs-special-buffers-ensure-standard-buffers))
@@ -128,6 +136,34 @@
                 (should (equal "logged\n" messages))))
           (when (get-buffer messages-buffer-name)
             (kill-buffer messages-buffer-name)))))))
+
+(ert-deftest emacs-special-buffers-test/custom-message-name-is-selectable-buffer ()
+  (emacs-special-buffers-test--with-fresh-world
+    (let ((messages-buffer-name "logs/test-message"))
+      (unwind-protect
+          (progn
+            (emacs-special-buffers-message "foo")
+            (should
+             (equal "foo\n"
+                    (with-current-buffer messages-buffer-name
+                      (buffer-string)))))
+        (when (get-buffer messages-buffer-name)
+          (kill-buffer messages-buffer-name))))))
+
+(ert-deftest emacs-special-buffers-test/custom-message-name-bypasses-gui-backend ()
+  (let ((messages-buffer-name "logs/test-message")
+        (emacs-special-buffers-test--backend-calls nil)
+        (emacs-special-buffers-backend
+         (list :append #'emacs-special-buffers-test--record-backend-append)))
+    (unwind-protect
+        (progn
+          (emacs-special-buffers-append-to-buffer messages-buffer-name "custom\n")
+          (should-not emacs-special-buffers-test--backend-calls)
+          (emacs-special-buffers-append-to-buffer "*Messages*" "default\n")
+          (should (equal '((:append "*Messages*" "default\n"))
+                         emacs-special-buffers-test--backend-calls)))
+      (when (get-buffer messages-buffer-name)
+        (kill-buffer messages-buffer-name)))))
 
 (ert-deftest emacs-special-buffers-test/warn-and-lwarn-append ()
   (emacs-special-buffers-test--with-fresh-world

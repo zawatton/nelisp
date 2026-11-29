@@ -79,19 +79,40 @@
     (emacs-cc-frame-1--require-framep (or frame (emacs-cc-frame-1--selected)))
     0))
 
+;; GNU frame.el makes `frame-pixel-height'/`frame-pixel-width' aliases of
+;; these primitives, so they must read the frame providers directly.
+(defun emacs-cc-frame-1--native-size (frame height-p)
+  "Return FRAME's native height (HEIGHT-P) or width from its provider."
+  (let ((shared (and (fboundp 'emacs-frame--get)
+                     (ignore-errors (emacs-frame--get frame)))))
+    (cond
+     ((and shared (fboundp 'emacs-frame-builtins--frame-pixel-height))
+      (if height-p
+          (emacs-frame-builtins--frame-pixel-height shared)
+        (emacs-frame-builtins--frame-pixel-width shared)))
+     ((and (consp frame) (fboundp 'emacs-frame--runtime-ref))
+      ;; A text terminal frame measures in lines and columns, as in GNU.
+      (or (emacs-frame--runtime-ref
+           frame
+           (if (memq (emacs-frame--runtime-ref frame 'backend) '(nil t stub tui))
+               (if height-p 'height 'width)
+             (if height-p 'pixel-height 'pixel-width)))
+          0))
+     (t 0))))
+
 (unless (fboundp 'frame-native-height)
   (defun frame-native-height (&optional frame)
     "Return FRAME's native height in pixels (or characters on a terminal)."
-    (let ((f (emacs-cc-frame-1--require-framep
-              (or frame (emacs-cc-frame-1--selected)))))
-      (frame-pixel-height f))))
+    (emacs-cc-frame-1--native-size
+     (emacs-cc-frame-1--require-framep (or frame (emacs-cc-frame-1--selected)))
+     t)))
 
 (unless (fboundp 'frame-native-width)
   (defun frame-native-width (&optional frame)
     "Return FRAME's native width in pixels (or characters on a terminal)."
-    (let ((f (emacs-cc-frame-1--require-framep
-              (or frame (emacs-cc-frame-1--selected)))))
-      (frame-pixel-width f))))
+    (emacs-cc-frame-1--native-size
+     (emacs-cc-frame-1--require-framep (or frame (emacs-cc-frame-1--selected)))
+     nil)))
 
 (unless (fboundp 'frame-parent)
   (defun frame-parent (&optional frame)

@@ -58,11 +58,22 @@
                  _sigint-handler-installed-p set-quit-flag
                  clear-quit-flag quit-flag-pending-p))
     (should (fboundp sym)))
-  (dolist (sym '(this-command last-command real-this-command
+  (dolist (sym '(this-command last-command real-this-command real-last-command
+                 last-prefix-arg
                  last-command-event last-input-event last-nonmenu-event
                  unread-command-events quit-flag inhibit-quit
                  throw-on-input))
     (should (boundp sym))))
+
+(ert-deftest emacs-command-loop-builtins-test/forward-char-has-gnu-command-spec ()
+  ;; `forward-char' is a native command in GNU 31.1.  The standalone
+  ;; interactive-form adapter uses symbol properties for native commands.
+  (should (equal (cadr (assq 'forward-char
+                             emacs-command-loop-builtins--c-command-specs))
+                 "^p"))
+  (should (equal (get 'forward-char 'interactive-form)
+                 '(interactive "^p")))
+  (should (emacs-command-loop--commandp 'forward-char)))
 
 ;;;; B. feed-events + read-event roundtrip (FIFO)
 
@@ -280,7 +291,8 @@
       (should (eq :exited (emacs-command-loop-kill-emacs)))
       (should (eq :exited (emacs-command-loop-kill-emacs 42)))
       (should (eq :exited (emacs-command-loop-kill-emacs 'bad))))
-    (should (equal calls '(1 42 0)))))
+    ;; emacs.c: any ARG other than an integer or string exits successfully.
+    (should (equal calls '(0 42 0)))))
 
 (ert-deftest emacs-command-loop-builtins-test/kill-restores-tty-before-immediate-exit ()
   (let* (calls
@@ -428,6 +440,52 @@
     (emacs-command-loop-read-key-sequence)
     (should (equal "a" (emacs-command-loop-this-command-keys)))))
 
+(ert-deftest emacs-command-loop-builtins-test/mode-line-string-local-map-binding ()
+  (emacs-command-loop-builtins-test--with-fresh-keymaps
+    (let* ((map (emacs-keymap-make-sparse-keymap))
+           (string (propertize "name" 'local-map map))
+           (position (list nil 'mode-line '(0 . 0) 0 (cons string 1) nil nil nil))
+           (event (list 'mouse-1 position)))
+      (emacs-keymap-define-key map [mode-line mouse-1] 'mode-line-local-command)
+      (emacs-command-loop-feed-events event)
+      (let ((sequence (emacs-command-loop-read-key-sequence-vector)))
+        (should (equal sequence (vector 'mode-line event)))
+        (should (eq 'mode-line-local-command
+                    (emacs-keymap-key-binding sequence nil nil position)))))))
+
+(ert-deftest emacs-command-loop-builtins-test/mode-line-string-keymap-overrides-local-map ()
+  (emacs-command-loop-builtins-test--with-fresh-keymaps
+    (let* ((local (emacs-keymap-make-sparse-keymap))
+           (override (emacs-keymap-make-sparse-keymap))
+           (string (propertize "name" 'local-map local 'keymap override))
+           (position (list nil 'mode-line '(0 . 0) 0 (cons string 0) nil nil nil))
+           (event (list 'mouse-1 position)))
+      (emacs-keymap-define-key local [mode-line mouse-1] 'local-command)
+      (emacs-keymap-define-key override [mode-line mouse-1] 'string-keymap-command)
+      (emacs-keymap-define-key emacs-keymap-global-map
+                               [mode-line mouse-1] 'global-command)
+      (emacs-command-loop-feed-events event)
+      (let ((sequence (emacs-command-loop-read-key-sequence-vector)))
+        (should (eq 'string-keymap-command
+                    (emacs-keymap-key-binding sequence nil nil position)))))))
+
+(ert-deftest emacs-command-loop-builtins-test/plain-text-click-has-no-area-prefix ()
+  (emacs-command-loop-builtins-test--with-fresh-keymaps
+    (let* ((position (list nil nil '(0 . 0) 0 nil 1 nil nil))
+           (event (list 'mouse-1 position)))
+      (emacs-keymap-define-key emacs-keymap-global-map [mouse-1] 'plain-click-command)
+      (emacs-command-loop-feed-events event)
+      (let ((sequence (emacs-command-loop-read-key-sequence-vector)))
+        (should (equal sequence (vector event)))
+        (should (eq 'plain-click-command
+                    (emacs-keymap-key-binding sequence)))))))
+
+(ert-deftest emacs-command-loop-builtins-test/keyboard-sequence-has-no-area-prefix ()
+  (emacs-command-loop-builtins-test--with-fresh-keymaps
+    (emacs-keymap-define-key emacs-keymap-global-map "k" 'keyboard-command)
+    (emacs-command-loop-feed-events ?k)
+    (should (equal "k" (emacs-command-loop-read-key-sequence)))))
+
 ;;;; N. Phase B.3 — call-interactively / command-execute
 
 (defun emacs-command-loop-builtins-test--noop ()
@@ -448,6 +506,14 @@
   "Test fixture: receives numeric prefix arg."
   (interactive "p")
   arg)
+
+(defvar emacs-command-loop-builtins-test--prefix-observed nil)
+
+(defun emacs-command-loop-builtins-test--observe-prefix-history (arg)
+  "Record ARG, current-prefix-arg and last-prefix-arg during dispatch."
+  (interactive "P")
+  (setq emacs-command-loop-builtins-test--prefix-observed
+        (list arg current-prefix-arg last-prefix-arg)))
 
 (defun emacs-command-loop-builtins-test--accept-list-spec (a b)
   "Test fixture: interactive form is a lisp form returning a list."
@@ -471,6 +537,37 @@
               'emacs-command-loop-builtins-test--accept-P)))
       (should (equal '(4) r))
       (should (null emacs-command-loop--prefix-arg)))))
+
+(ert-deftest emacs-command-loop-builtins-test/call-interactively-consumes-public-prefix-state ()
+  (emacs-command-loop-builtins-test--with-fresh-state
+    (let ((prefix-arg '(4))
+          (last-prefix-arg nil)
+          (emacs-command-loop--prefix-arg nil))
+      (should (equal '(4)
+                     (emacs-command-loop-call-interactively
+                      'emacs-command-loop-builtins-test--accept-P)))
+      (should (equal '(4) last-prefix-arg))
+      (should-not prefix-arg)
+      (should-not emacs-command-loop--prefix-arg))))
+
+(ert-deftest emacs-command-loop-builtins-test/last-prefix-publishes-after-dispatch ()
+  (emacs-command-loop-builtins-test--with-fresh-state
+    (let ((prefix-arg '(4))
+          (last-prefix-arg 'previous)
+          (current-prefix-arg nil)
+          (emacs-command-loop--prefix-arg nil)
+          (emacs-command-loop-builtins-test--prefix-observed nil))
+      (emacs-command-loop-call-interactively
+       'emacs-command-loop-builtins-test--observe-prefix-history)
+      (should (equal '((4) (4) previous)
+                     emacs-command-loop-builtins-test--prefix-observed))
+      (should (equal '(4) last-prefix-arg))
+      (setq prefix-arg 2)
+      (emacs-command-loop-call-interactively
+       'emacs-command-loop-builtins-test--observe-prefix-history)
+      (should (equal '(2 2 (4))
+                     emacs-command-loop-builtins-test--prefix-observed))
+      (should (= 2 last-prefix-arg)))))
 
 (ert-deftest emacs-command-loop-builtins-test/call-interactively-p-numeric ()
   (emacs-command-loop-builtins-test--with-fresh-state
@@ -1678,6 +1775,18 @@
         (should (eq 'self-insert-command (plist-get plan :binding)))
         (should-not lookup-called)))))
 
+(ert-deftest emacs-command-loop-builtins-test/key-dispatch-plan-unicode-self-insert ()
+  "Decoded Unicode scalar events remain eligible for self insertion."
+  (cl-letf (((symbol-function 'self-insert-command) (lambda (&rest _) nil)))
+    (dolist (char '(#x65e5 #xe9 #x1f42f))
+      (let ((plan
+             (emacs-command-loop-key-dispatch-plan
+              :events (vector char)
+              :prefix []
+              :lookup-single (lambda (_key) 'self-insert-command))))
+        (should (eq 'self-insert (plist-get plan :kind)))
+        (should (= char (plist-get plan :event)))))))
+
 (ert-deftest emacs-command-loop-builtins-test/key-dispatch-run-plan-prefix ()
   (let (prefix)
     (let ((result
@@ -2774,6 +2883,12 @@
                (lambda (&rest _args) nil)))
       (should (emacs-command-loop-printable-self-insert-p
                'self-insert-command ?a))
+      (should (emacs-command-loop-printable-self-insert-p
+               'self-insert-command #x65e5))
+      (should (emacs-command-loop-printable-self-insert-p
+               'self-insert-command #x1f42f))
+      (should-not (emacs-command-loop-printable-self-insert-p
+                   'self-insert-command #xd800))
       (should-not (emacs-command-loop-printable-self-insert-p
                    'self-insert-command 9))
       (should-not (emacs-command-loop-printable-self-insert-p
@@ -2913,6 +3028,18 @@
     (should (= 0 (emacs-command-loop-top-level)))
     (should-not emacs-command-loop--this-command)
     (should-not (emacs-command-loop-pending-p))))
+
+(ert-deftest emacs-command-loop-builtins-test/safe-run-hooks-drops-failing-function ()
+  "keyboard.c safe_run_hooks: report, remove the failing function, go on."
+  (defvar emacs-command-loop-builtins-test--hook)
+  (let* ((ran nil)
+         (bad (lambda () (aref [] 0)))
+         (good (lambda () (push 'good ran)))
+         (emacs-command-loop-builtins-test--hook (list bad good))
+         (inhibit-message t))
+    (emacs-command-loop-safe-run-hooks 'emacs-command-loop-builtins-test--hook)
+    (should (equal ran '(good)))
+    (should (equal emacs-command-loop-builtins-test--hook (list good)))))
 
 (provide 'emacs-command-loop-builtins-test)
 

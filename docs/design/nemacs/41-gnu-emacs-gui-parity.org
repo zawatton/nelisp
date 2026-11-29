@@ -1,0 +1,1542 @@
+#+TITLE: GNU Emacs 31.1 GUI parity for Nemacs
+#+SUBTITLE: Implementation companion to the Phase 11 display engine design
+#+STATUS: Design proposal with a source-traced baseline
+
+* Target and reference configurations
+
+The [[file:42-gnu-emacs-gui-acceptance.org][versioned acceptance inventory]]
+tracks test conditions and receipts across Linux XCB, Win64 under Wine,
+and physical Windows. This document supplies the source map and the
+design and measurement rationale for that inventory.
+
+A user should be able to open the same file with the same initialization,
+recognize the same frame and controls, and complete the same editing action
+with the same keys, pointer or input method. Test all three observations.
+A screenshot can show an Open item even when selecting it loses the command.
+Conversely, a correct buffer edit can leave the cursor painted on the wrong side
+of a mixed-direction run.
+
+The behavioral reference is the GNU Emacs 31.1 release. The Linux reference
+is GNU PGTK with its GTK host. The production NeLisp path under comparison
+uses XCB, Pango/Cairo and selected GTK resources. Use a GNU X build as a
+separately identified diagnostic when investigating X events or selections.
+Use native GNU W32 for the Windows reference. Record the Windows build, font
+backend and DPI awareness. Wine is a separate repeatable integration target.
+Keep its measurements and physical Windows measurements under distinct run IDs.
+
+This document builds on [[file:../43-phase11-display-engine.org][the historical Phase 11 design]] and
+[[file:../gui-daily/G1-backend-decision.md][the production backend decision]]. Source names below refer to the GNU release and to
+the NeLisp worktree based on =b5d4452ea= with the pending GUI integration.
+The table describes actual entry points in those sources. Subsequent sections
+specify proposed contracts and acceptance work. Each acceptance run identifies
+the active providers in the packaged executable.
+
+* Source map
+
+GNU paths begin at the release root. NeLisp Lisp filenames in the right
+column resolve under =packages/emacs-lib-core/src/= unless prefixed by
+=xcb/= (=packages/nelisp-gui-xcb/src/=), =w32/= (=packages/nelisp-gui-win32/src/=),
+or an explicit directory. Native resources are named where the ownership
+decision depends on them.
+
+| Observable | GNU source and anchor | NeLisp entry point or gap |
+|------------+-----------------------+---------------------------|
+| Startup buffer, frame settings, initial echo | =lisp/startup.el=, =normal-top-level=, =command-line=, =display-startup-screen= and =display-startup-echo-area-message=. =lisp/frame.el=, =frame-initialize= and =frame-notice-user-settings= | =nemacs-main.el=, =nemacs-main--startup=. =scripts/nemacs-runtime-dump-reinit.el=, =nemacs-runtime-dump-reinit=. Compare standard image and configured startup separately. |
+| First paint after visiting a file | =src/xdisp.c=, =handle_fontified_prop=. =lisp/jit-lock.el=, =jit-lock-function=. =lisp/font-lock.el=, =font-lock-default-fontify-region= | =emacs-font-lock.el=, =emacs-font-lock-fontify-visible-region=. Inspect the first presented source row and the same row after an edit. |
+| Text-property positions after an edit | =src/insdel.c= calls =offset_intervals=. =src/intervals.c= implements =adjust_intervals_for_insertion= and =adjust_intervals_for_deletion=. =src/textprop.c= exposes =Fget_text_property= and =Fnext_property_change=. =lisp/jit-lock.el=, =jit-lock-after-change= | =emacs-buffer.el=, =emacs-buffer--native-insert-around-advice=. =emacs-buffer-builtins.el=, =emacs-buffer-builtins--get-text-property-around=. =emacs-redisplay.el=, =emacs-redisplay--source-property-spans= and =emacs-redisplay--effective-buf-pos=. Compare buffer property lookup, glyph source positions and painted face spans after modifying an earlier row. |
+| Display inputs and source positions | =src/dispextern.h=, =struct it= and =struct display_pos=. =src/xdisp.c=, =init_iterator=, =handle_stop=, =compute_stop_pos=, =handle_invisible_prop=, =handle_display_prop=, =push_it= and =pop_it= | =emacs-redisplay.el=, =emacs-redisplay--display-tokens=, =emacs-redisplay--selective-tokens=, =emacs-redisplay--source-entries=. Extend these producers with origin information. |
+| Paragraph order, composition and cursor stops | =src/bidi.c=, =bidi_move_to_visually_next=. =src/composite.c=, =composition_compute_stop_pos=, =composition_reseat_it= and =composition_update_it=. =src/xdisp.c=, =Fmove_point_visually= | =emacs-redisplay.el=, =emacs-redisplay--bidi-levels=, =emacs-redisplay--bidi-reorder-glyphs-with-levels=, =emacs-redisplay-move-point-visually=. =emacs-cc-xdisp-1.el= exposes =move-point-visually=. |
+| Fontset query, character coverage, realized metrics | =src/fontset.c=, =Ffontset_font=, =face_for_char= and =font_for_char=. =src/font.c=, =font_open_for_lface=, =Ffont_at= and =Ffont_get_glyphs=. =src/ftfont.c=, =ftfont_match=, =ftfont_has_char=, =ftfont_text_extents=. =src/hbfont.c=, =hbfont_shape=. =src/w32font.c=, =w32font_text_extents=. =src/w32uniscribe.c=, =uniscribe_shape= | =emacs-cc-fontset-1.el=, =fontset-font= and =set-fontset-font=. =xcb/nelisp-gui-pango.el=, =nelisp-gui-pango--font-family-runs= and =nelisp-gui-pango-natural-size=. =w32/nelisp-gui-win32.el=, =nelisp-gui-win32--glyph-payload=. Query, shaping and drawing need separate witnesses. |
+| Rows, viewport and bounded measurements | =src/xdisp.c=, =start_display=, =get_next_display_element=, =display_line=, =compute_line_metrics=, =move_it_to=, =Fwindow_text_pixel_size=, =redisplay_window= and =try_scrolling= | =emacs-redisplay.el=, =emacs-redisplay--token-rows=, =emacs-redisplay--viewport-text= and =emacs-redisplay-redisplay-window=. =emacs-cc-xdisp-2.el= exposes =window-text-pixel-size=. =emacs-window.el=, =emacs-window-window-end=. |
+| Desired/current rows, damage and physical drawing | =src/dispextern.h=, =struct glyph=, =struct glyph_row= and =struct glyph_matrix=. =src/dispnew.c=, =update_frame=, =update_window=, =update_window_line= and =make_current=. =src/xdisp.c=, =gui_write_glyphs= and =draw_glyphs=. =src/pgtkterm.c=, =pgtk_draw_glyph_string=. =src/xterm.c=, =x_draw_glyph_string=. =src/w32term.c=, =w32_draw_glyph_string= | =emacs-redisplay.el=, =emacs-redisplay--redisplay-window-rebuild= and =emacs-redisplay-flush-frame=. XCB presents via =xcb/nelisp-gui-frontend.el=, =nelisp-gui-frontend--paint= and =xcb/nelisp-gui-pango.el=, =nelisp-gui-pango-paint=. Windows uses =w32/nelisp-gui-win32.el=, =nelisp-gui-win32--render= and =w32/nelisp-gui-win32.c=, =nelisp_win32_paint=. |
+| Face inheritance, region, images and fringe | =lisp/custom.el=, =enable-theme=. =lisp/faces.el=, =face-spec-recalc=. =src/xfaces.c=, =face_at_buffer_position=, =lookup_face= and =realize_gui_face=. =src/image.c=, =lookup_image=. =src/fringe.c=, =draw_window_fringes= and =draw_fringe_bitmap= | =emacs-faces.el=, =emacs-faces-attribute=. =emacs-redisplay.el=, =emacs-redisplay--apply-overlay-face= and =emacs-redisplay--region-face=. =xcb/nelisp-gui-pango.el=, =nelisp-gui-pango-row=. Public image/fringe compatibility files alone do not demonstrate paint. |
+| Desktop fonts, frame background and monitor settings | =src/xsettings.c=, =xsettings_initialize=, =xsettings_get_system_font= and =xsettings_get_font_options=. =lisp/frame.el=, =frame-set-background-mode=. =src/pgtkterm.c=, =pgtk_monitors_changed_cb=. =src/w32term.c=, =w32_read_socket= handles =WM_DISPLAYCHANGE= and =WM_SETTINGCHANGE= | =xcb/nelisp-gui-pango.el=, =nelisp-gui-pango-configure= accepts explicit frame/environment DPI. =w32/nelisp-gui-win32.c= handles =WM_DPICHANGED= and =w32/nelisp-gui-win32.el= has =nelisp-gui-win32--sync-geometry=. Desktop defaults and their change notifications require separate tests. |
+| Mode/header/tab lines, minibuffer and echo | =lisp/bindings.el= defines standard mode-line elements. =src/xdisp.c=, =display_mode_lines=, =display_mode_line= and =resize_mini_window=. =src/minibuf.c=, =read_minibuf=. =lisp/tab-bar.el=, =tab-bar-make-keymap= | =emacs-redisplay.el=, =emacs-redisplay-format-mode-line=, =emacs-redisplay--header-line-glyphs= and =emacs-redisplay-mode-line-spans=. =emacs-special-buffers.el=, =emacs-special-buffers--set-echo-message=. Check separately the frame tab bar and buffer-local tab line. |
+| Prompt boundaries and editable controls | =src/editfns.c=, =find_field=, =Fconstrain_to_field=, =Fline_beginning_position= and =Fline_end_position=. =lisp/wid-edit.el=, =widget-field-find= and =widget-button-press=. =lisp/button.el=, =button-activate= | =emacs-cc-editfns-1.el=, =constrain-to-field=. =vendor/emacs-lisp/wid-edit.el= and =vendor/emacs-lisp/button.el= own their Lisp widgets. Pair field behavior and activation through the normal GUI path. |
+| Frame, split, scale and scroll bars | =src/frame.c=, =adjust_frame_size=. =src/dispnew.c=, =change_frame_size=. =src/window.c=, =coordinates_in_window=. =src/xdisp.c=, =set_vertical_scroll_bar=. =src/gtkutil.c=, =xg_update_scrollbar_pos=. =src/w32term.c=, =w32_set_vertical_scroll_bar= and =w32_get_scale_factor=. =src/pgtkfns.c=, =pgtk_get_monitor_scale_factor=. =lisp/scroll-bar.el=, =scroll-bar-drag-1= | =emacs-frame-pixels.el=, =emacs-frame-pixels-resize=. =emacs-window.el=, =emacs-window-set-window-start=. =xcb/nelisp-gui-scrollbar.el=, =nelisp-gui-scrollbar-layout= and =nelisp-gui-scrollbar-flush-drag=. =w32/nelisp-gui-win32.el=, =nelisp-gui-win32--sync-geometry=. |
+| Move, expose, hide and focus | =src/pgtkterm.c=, =configure_event=, =map_event=, =pgtk_handle_draw=, =focus_in_event= and =focus_out_event=. =src/xterm.c=, =x_focus_changed=. =src/w32fns.c=, =w32_wnd_proc= handles =WM_PAINT=, =WM_SETFOCUS= and =WM_KILLFOCUS= | =xcb/nelisp-gui-xcb.el=, =nelisp-gui-xcb-poll=. =emacs-frame-pixels.el=, =emacs-frame-input-focus-in= and =emacs-frame-input-focus-out=. =w32/nelisp-gui-win32.c= handles =WM_SIZE= and =WM_PAINT=. Confirm active frame/caret and interaction with menu and input-method focus. |
+| Menus, tool bars, accelerators and actions | =lisp/menu-bar.el=, =menu-bar-mode=. =lisp/tool-bar.el=, =tool-bar-setup=. =src/keyboard.c=, =menu_bar_items=, =parse_menu_item= and =tool_bar_items=. =src/menu.c=, =keymap_panes=. =src/pgtkmenu.c= and =src/w32menu.c= each implement =set_frame_menubar=. =src/gtkutil.c=, =xg_create_tool_bar= and =update_frame_tool_bar=. =src/w32fns.c=, =w32_set_menu_bar_lines= and =w32_set_tool_bar_lines= | =emacs-keymap.el=, =emacs-keymap-menu-binding=. =xcb/nelisp-gui-menu.el=, =nelisp-gui-menu-pointer=. =xcb/nelisp-gui-toolbar.el=, =nelisp-gui-toolbar--items= and =nelisp-gui-toolbar-pointer=. =w32/nelisp-gui-win32.el=, =nelisp-gui-win32--sync-menu= and =nelisp-gui-win32--menu-command-event=. |
+| Win32 toolbar client area | =src/w32fns.c=, =w32_change_tool_bar_height= and =Fw32_frame_geometry=. =src/xdisp.c=, =redisplay_tool_bar=, =display_tool_bar_line= and =Ftool_bar_height=. =lisp/tool-bar.el=, =tool-bar-make-keymap= | =w32/nelisp-gui-win32.el=, =nelisp-gui-win32--sync-toolbar=, =nelisp-gui-win32--toolbar-command-event= and =nelisp-gui-win32--sync-geometry= coordinate the toolbar and text viewport. =w32/nelisp-gui-win32.c= owns the measured Win32 rectangles and GDI painting. |
+| File dialogs, tooltips and desktop drops | =lisp/menu-bar.el=, =menu-find-file-existing=. =src/pgtkfns.c= and =src/w32fns.c=, =Fx_file_dialog= and =Fx_show_tip=. =lisp/tooltip.el=, =tooltip-show=. =lisp/dnd.el=, =dnd-handle-one-url= | =emacs-cc-pgtkfns-3.el= exposes =x-file-dialog= and =x-show-tip=. =vendor/emacs-lisp/dnd.el= provides the Lisp consumer. Verify the native producer, results and focus lifecycle. |
+| Open/save path, contents and encoding | =lisp/files.el=, =find-file-read-args=, =find-file-noselect= and =basic-save-buffer=. =src/fileio.c=, =Fsubstitute_in_file_name=, =Fexpand_file_name=, =Finsert_file_contents= and =Fwrite_region=. =src/w32.c=, =map_w32_filename= | =nemacs-main.el= routes =nemacs-main-find-file-interactive= and =nemacs-main-save-buffer-interactive=. =emacs-fileio-builtins.el=, =emacs-fileio-substitute-in-file-name-direct=, =emacs-fileio-insert-file-contents-direct= and =emacs-fileio-builtins-write-region=. Assert the completed path and on-disk bytes after both menu and keyboard actions. |
+| Key stream, search, mouse, pointer position | =src/pgtkterm.c=, =pgtk_read_socket=. =src/w32fns.c=, =w32_wnd_proc=. =src/w32term.c=, =w32_read_socket=. =src/keyboard.c=, =kbd_buffer_store_event=, =make_lispy_event=, =make_lispy_position= and =read_key_sequence=. =src/keymap.c=, =Fcurrent_active_maps=. =src/xdisp.c=, =remember_mouse_glyph= and =note_mouse_highlight=. =lisp/isearch.el=, =isearch-update= and =isearch-highlight= | =xcb/nelisp-gui-frontend.el=, =nelisp-gui-frontend--dispatch-pure=. =w32/nelisp-gui-win32.el=, =nelisp-gui-win32--poll= and =nelisp-gui-win32--dispatch-one=. =emacs-frame-pixels.el=, =emacs-frame-pixels-hit= and =emacs-frame-pixels-posn-at-point=. =emacs-mouse.el=, =emacs-mouse-transport-event=. |
+| Wheel, touchpad and file-drop transport | =src/pgtkterm.c=, =scroll_event= and =drag_drop=. =src/w32term.c= handles =WM_MOUSEWHEEL= and emits =DRAG_N_DROP_EVENT=. =src/w32fns.c=, =process_dropfiles=. =lisp/mwheel.el=, =mwheel-event-window= and =mwheel-scroll=. =lisp/pgtk-dnd.el=, =pgtk-dnd-handle-drag-n-drop-event=. =lisp/x-dnd.el=, =x-dnd-handle-drag-n-drop-event=. =lisp/term/w32-win.el=, =w32-drag-n-drop= | =xcb/nelisp-gui-xcb.el=, =nelisp-gui-xcb-poll=. =vendor/emacs-lisp/mwheel.el= and =vendor/emacs-lisp/x-dnd.el= provide Lisp consumers. Identify the host producer, hovered target, timestamp and modifiers before testing the command result. |
+| Selection, paste and native input methods | =lisp/select.el=, =gui-set-selection= and =gui-get-selection=. =lisp/mouse.el=, =mouse-drag-region= and =mouse-yank-primary=. =src/pgtkselect.c=, =pgtk_own_selection= and =pgtk_get_foreign_selection=. =src/w32select.c=, =Fw32_set_clipboard_data= and =Fw32_get_clipboard_data=. =src/pgtkim.c=, =pgtk_im_filter_keypress=, =im_context_preedit_changed_cb= and =im_context_commit_cb=. =lisp/term/pgtk-win.el=, =pgtk-preedit-text=. =src/w32fns.c= handles =WM_IME_STARTCOMPOSITION=, =WM_IME_CHAR= and =WM_IME_ENDCOMPOSITION= | =xcb/nelisp-gui-selection.el=, =nelisp-gui-selection-event=, =nelisp-gui-selection-set= and =nelisp-gui-selection-get=. =emacs-cc-pgtkim-1.el= currently models argument/error behavior. =nemacs-runtime-skk.el= contains Lisp conversion. Neither entry establishes a desktop preedit session. |
+
+* How GNU generates a frame
+
+** Iterator and layout
+
+=redisplay_internal= in =src/xdisp.c= checks reentrancy, frame readiness and
+redisplay inhibition. It decides which windows need reconsideration. Its
+bounded retries for horizontal scrolling and garbaged frames matter when Lisp
+hooks change frame state during redisplay. =redisplay_window= works with the
+window's buffer, start and point markers, narrowing, scrolling margins and
+row validity. A buffer may have two simultaneously visible and independently
+scrolled windows. Selection also changes cursor and mode-line treatment.
+
+=start_display= and =init_iterator= establish the source and geometry.
+=get_next_display_element= selects what to display. =set_iterator_to_next=
+advances the source. =compute_stop_pos= gives a boundary for reexamining
+properties, overlay state and other exceptional inputs. =handle_stop= can
+trigger fontification, change face or invisibility, enter a replacement
+string, or handle composition. =push_it= and =pop_it= preserve state while
+the source temporarily becomes a different object. A row can end inside an
+overlay string or a display vector. A buffer character offset alone cannot
+restart its continuation. Keep byte and character offsets distinct even when
+they happen to coincide on ASCII test data.
+
+=bidi_move_to_visually_next= advances in visual order with paragraph state.
+Composition has its own boundaries and source positions. Logical positions
+may decrease along a visual row. Several characters can contribute to one
+cluster and a source character can produce multiple glyphs. Preserve GNU's
+observable caret stops for each fixture. =gui_produce_glyphs=, =display_line=
+and =compute_line_metrics= account for width, ascent, descent, baseline and
+line spacing while testing wrap/truncate boundaries. Source order, visual
+order, advance and ink bounds answer different questions. Glyph bearings
+can extend outside an advance box. A tab's advance depends on its origin.
+
+** Viewport, reuse, and output
+
+=try_cursor_movement= attempts to use known rows for a moved point.
+=try_window_reusing_current_matrix= handles a different window start with
+unchanged buffer contents. =try_window_id= considers inserted/deleted text
+and what remains unchanged. =try_window= builds from a start and calls
+=display_line=. =try_scrolling= and redisplay's recenter paths choose another
+start when visibility or margins require it. =move_it_to= and
+=move_it_vertically= traverse display geometry for position and motion.
+=Fwindow_text_pixel_size= can measure arbitrary buffer subranges and limits,
+including text outside the visible rows. Position queries on a displayed
+frame additionally need to identify the window, display area and source.
+
+The desired matrix describes intended rows. The current matrix describes
+what GNU believes the terminal displays. =update_window= drives changed rows
+through =update_window_line=. =make_current= transfers row ownership during
+update. Backends draw glyph strings, while cursor, mouse face, fringes,
+exposure and native widgets have additional paths. Following only the buffer
+character loop misses a visible fringe change or a newly exposed unchanged
+row. Changing display properties, narrowing, faces, point/mark, window start
+or pixel geometry can affect output without changing buffer characters.
+
+** Two directions through the same frame
+
+=window_from_coordinates= and =coordinates_in_window= in =src/window.c=
+locate the window and its part. =make_lispy_position= constructs a Lisp event
+position. =Fposn_at_x_y= calls it. =Fposn_at_point= starts from a buffer
+position. =pos_visible_p=, =set_cursor_from_row= and =remember_mouse_glyph=
+illustrate other consumers of display geometry. In a replacement string the
+return can include a string and offset. A header, mode line, divider, blank
+margin, image and out-of-window point each have distinct results. A glyph
+box/point round trip only makes sense for unambiguous visible boundaries.
+Save GNU's returned fields and nil/error behavior for the other cases.
+
+* Proposed data flow and ownership
+
+Keep the existing =emacs-redisplay-glyph=, =emacs-redisplay-glyph-row= and
+=emacs-redisplay-glyph-matrix= APIs usable by existing TUI callers. The glyph
+currently has a column width and a buffer position, the row has direction,
+resolved levels and a position delta, and the matrix has a per-window cursor,
+fingerprint and dirty set. Extend these or attach window-owned companion
+vectors. The following proposed fields specify the information and lifetime.
+
+1. *Snapshot the window.* Capture live buffer identity, accessible bounds,
+   modification and property/overlay revisions, point/mark, start (including
+   its continuation state), horizontal and pixel vertical scroll, selected
+   state, face/fontset generation and frame geometry generation. Record the
+   usable pixel boxes for header, body, margins, fringes, divider, scroll bar
+   and mode line. Keep frame menu/tool/tab areas and the minibuffer distinct.
+   Buffer positions belong to the window's buffer even when Lisp's current
+   buffer changes. A killed buffer or deleted window invalidates the snapshot.
+2. *Advance a resumable display source.* At a property/overlay stop, resolve
+   visibility, before/after strings, display substitutions, display table,
+   prefix, face, composition and paragraph direction for that source. Retain
+   source object, character and byte ranges where applicable, associated
+   buffer anchor, string index, stack position and iteration direction.
+   Distinguish zero-width/synthetic indicators, newline/EOB and stretch
+   spaces. Every step must consume source, produce a finite queued element,
+   or terminate. A zero-width replacement at the viewport edge must finish.
+   Revalidate snapshot dependencies after evaluating a Lisp display form.
+3. *Resolve and measure a run.* Shared Lisp chooses face and fontset
+   requests with window/frame context. The platform provider verifies
+   coverage, opens a realized font at the requested size, shapes with the
+   requested script/direction/features, and returns glyph IDs, source
+   clusters, advances, offsets, bearings, ascent and descent with the realized
+   font identity. Specify coordinate units at this boundary. Missing-glyph
+   fallback is observable. Reuse a font only while its resource generation
+   and coverage match. Paint with the realization that supplied the advances.
+   Test the face selected by =font-at= separately from the candidates reported
+   by =fontset-font=. Candidate lists can legitimately be empty.
+4. *Build a visual row.* Work in frame logical pixels until the conversion
+   to device pixels at presentation. Track row source start/end and restart
+   state, paragraph base and resolved levels, continuation/truncation flags,
+   visual clusters and legal caret positions, baseline/height, ink bounds,
+   and the clipped boxes of left margin/text/right margin glyphs. Reserve
+   indicator and line-number space exactly once. Clip the first and last
+   partially visible rows. Assemble the cursor, active region, hover,
+   fringes and face extension to end of line using the same row data.
+   On a resize, invalidate wraps from the earliest affected display line.
+5. *Plan and present damage.* Compute the desired rows for each affected
+   window. A proposed frame generation groups rows, rectangles and resource
+   references. Emit row/rectangle updates, exposure repairs, native chrome
+   layout and the cursor. Publish the geometry used for hit testing when
+   that paint becomes current. If input interrupts layout or the native
+   drawable changes, retain a consistent last-presented generation, schedule
+   recovery and release abandoned resources. A reveal after occlusion must
+   redraw even when the glyph hash matches. Window deletion invalidates
+   queued work and hits addressed to that window.
+6. *Serve queries from the appropriate generation.* Visible position
+   queries and mouse events consult the presented window's boxes and source
+   mapping. Off-screen =window-text-pixel-size= and motion start a read-only
+   display walk with the same resolver, widths and wrapping policy as paint.
+   They must preserve selected window, point, start and dirty flags except
+   where the public operation specifies a change. Capture GNU results for
+   limits, nil values, narrowed buffers, inactive windows and multibyte
+   string objects. Offscreen measurements must work before the first expose.
+7. *Deliver ordered input.* Stamp native events with target frame, time,
+   input kind, modifier state and coordinate space. Associate pointer events
+   with the applicable layout, transform once, then construct the Lisp event.
+   Route the full key sequence through active maps and the command loop.
+   A menu selection expands into its complete sequence at its place in the
+   input stream, ahead of a subsequent key. Never dispatch from a paint
+   callback. Coalesce successive drag motion for the same capture while
+   preserving press, release, final coordinate, focus changes and keys.
+
+** Reuse decisions and recovery
+
+| Change observed | Reuse permitted under the proposal | Required action or counterexample |
+|-----------------+-----------------------------------+-----------------------------------|
+| Point only, same visible rows | Existing layout if selection, region and point-dependent display are unchanged | Repair old and new cursor, evaluate point-dependent mode line or line number and any affected region/face. Moving to the bottom margin may scroll. |
+| Start moves in an unchanged window | Overlapping rows with compatible restart state and pixel origin | Rebuild exposed rows, update cursor, window end and thumb. A start inside a wrapped bidi paragraph needs its prior paragraph state. |
+| Insertion/deletion before a row | Rebase positions only with equal layout dependencies and stable restart state | At paragraph, tab, wrap, overlay or composition boundaries rescan until both restart state and geometry converge. Use full-window rebuild if convergence cannot be established. |
+| Theme, face, fontset, scale or monitor change | Semantic source ranges when their dependencies survive | Remeasure affected runs, rewrap and repaint when metrics differ. A foreground-only change must still repaint. Drop stale native resources after their frame completes. |
+| Different selected window, minibuffer, menu, tool bar, or scroll-bar side | Unaffected source data | Recompute client/body boxes, mode lines, viewport and hit rectangles. Respect platform treatment of external bars and the user's frame resize settings. |
+| Expose, obscured region or lost surface | Last committed layout if its geometry and resource identities remain valid | Redraw exposed dirt even with identical buffer/row keys. On native failure mark presentation invalid and retry from known layout. |
+
+Use forced full layout as the internal control for every reuse path. Save
+row origins, bounds, source maps, caret, window end, hit answers and pixels
+for the same sequence with reuse enabled and disabled, then compare both
+to GNU. A hash match checks a candidate for reuse. It cannot recover an
+omitted dependency or certify which row was presented.
+
+** Platform services and the image boundary
+
+Keep GNU Lisp in charge of menu/tool/tab maps, mode and header formats,
+minibuffer prompts, search overlays, editing commands, customization, theme
+faces and user bindings. Provide missing primitives where GNU Lisp calls
+them. Resolve menu item filters, visibility, enablement, toggles/radio state,
+submenus, separators, labels, help and bindings against the current buffer
+and active keymaps. Use stable logical paths while a popup is active.
+Invalidate native IDs when its captured menu generation closes. Preserve
+mnemonics, disabled states, keyboard Escape/F10 and focus return using
+the host's own conventions. Reuse the bundled GNU =vendor/emacs-lisp=
+sources and assets through their normal load paths.
+
+On Linux, XCB presentation needs explicit integration with GTK widget geometry,
+CSS states, icons and input-method context. The current top-level menu has
+its own paint and pointer path. The toolbar builds GTK widgets and measures
+native size. Compare actual allocation, baseline, padding, theme
+colors, hover/pressed/disabled appearance, icons and overflow against the
+GTK reference. Keep =GtkWidget=, CSS/style context, cairo surface, Pango
+layout, realized font, X connection and selection transfer process-local.
+Under W32, the bridge owns HWND, HMENU/command IDs, HDC and selected GDI
+objects, monitor metrics and OS messages. GNU W32 has its own toolbar
+handling. Determine client versus non-client allocation from GNU on Windows
+for each widget. Preserve portable Lisp state when recreating these objects.
+
+The standard dump stores pure Lisp descriptors and replayable source/asset
+identities. Delay libraries, callbacks, pointers, file descriptors, font
+handles, clipboards, IM contexts and display connections until after image
+restore on the target machine. Tear them down on frame/display shutdown.
+Validate two successive launches, relocation and two independently configured
+frames. New native code is limited to justified raw platform operations
+under the repository's minimal-native rule. Shape/rasterize/decode via an
+external library with an actual ABI. Reimplement GNU C redisplay semantics
+in shared Lisp. A native copy of =xdisp.c= has no independent ABI.
+
+** Host settings, frame geometry and focus
+
+The comparable configuration starts with the observed monitor, effective DPI,
+font and frame parameters. GNU PGTK initializes GSettings-based font options
+and reads GDK screen resolution. GNU X additionally follows XSETTINGS.
+Record the backend-specific font choice, rasterization settings, monitor
+geometry and scale in the receipt. On W32 record monitor and client scale,
+logical font height and the actual client rectangle. The current native
+bridge recreates its font on =WM_DPICHANGED=. Check the resulting shared text
+geometry, toolbar and pointer coordinates after a live transition.
+
+Activate and realize a frame against its own resolved parameters before
+laying out the first text row. Run the Lisp background-mode and face-spec
+rules against that frame, tracking inherited defaults and explicit per-frame
+values. GNU's =frame-set-background-mode= retains a frame value that
+differs from its previous spec. An explicitly written value that equals
+the old spec follows the new spec. A direct =face-spec-recalc= resets
+attributes to the current spec, including a value last set to
+=unspecified=. Compare both routes and the =t= default for new frames.
+Associate measured chrome, font metrics and viewport rectangles with the
+target frame and its geometry generation. A resize or DPI change must
+invalidate dependent measurements before paint or pointer hit testing uses
+them. An exposure can ask to repaint a settled frame while preserving Lisp
+buffer and window state.
+
+Report outer, client and text rectangles independently. Derive text, margin,
+fringe and scrollbar boundaries from the same per-window geometry that
+produces Lisp event positions. For a right scrollbar compare the sequence
+text boundary, right fringe, optional gap and scrollbar against GNU. Test
+coordinate samples on both sides of each boundary with and without a
+vertical split. Carry the native window or widget identity on focus events.
+Exercise focus loss and restoration through a menu, dialog and second frame.
+Compare the selected frame, active mode line, caret and destination of the
+next physical key with GNU.
+
+* Observed baseline and open defects
+
+Evidence names below are relative to the run's =xdisp-parity-evidence=
+directory unless qualified. The source, runtime image, loader and rendered
+output have independent identities. Preserve the original receipts when
+adding a later measurement.
+
+- =stock-xdisp-scrollbar/upstream/status.tsv= records ten batch PASS entries
+  and a batch SKIP for =xdisp-test-format-mode-line=. The interactive
+  =stock-xdisp-scrollbar/mode-line/receipt= and =mode-line.recheck= supply a
+  separate GUI result. These eleven selected upstream cases cover particular
+  Lisp behaviors. The initial =tools/ai/xdisp-parity-progress.org= ledger has
+  nine criteria and its reported 4/9 applies to that denominator alone.
+- =stock-xdisp-scrollbar/scroll.receipt= and =scroll-split.receipt= exercise
+  painted scroll bars, changes to frame width and targeted scrolling.
+  =stock-xdisp-drag/drag.receipt= and =end/frontend.out= record an end drag
+  with 311 motion events, five applied drag sets, final start 17857 and
+  subsequent keyboard input. =scrollbar-drag-green-mid-v1= and
+  =scrollbar-drag-green-narrow-v2= hold the mid-track and narrowing controls.
+  Preserve their input stream and before/after captures. They establish no
+  Windows scroll-bar behavior.
+- =fontset-query-normalization/{gnu,nelisp}-realized-advance.receipt= uses
+  the mixed string =aאבb=. GNU PGTK returned typed glyph data with 8-pixel
+  advances for both Hebrew letters. The compared NeLisp Pango natural sizes
+  were 10 and 9 pixels and realized glyph queries yielded nil in that run.
+  =stock-xdisp-font-fringe/font-live/receipt= records the same realized
+  8-pixel advance for ASCII VL Gothic and Hebrew VL PGothic from =font-at=
+  in an ordinary cold standard image. It also records shared font ownership
+  and release checks. The shared row layout, drawing and inverse hit tests
+  still need to consume those measurements.
+- =glyph-proportional-gnu.VWSTqAsT/receipt= and
+  =glyph-proportional-xcb-baseline-v2/receipt= pair DejaVu Sans at 12 pt
+  and 96 DPI. Both measure advances of 4, 16, 4 and 16 for =iWiW=.
+  GNU places those glyphs at text-relative x positions 0, 4, 20 and 24,
+  while the XCB cell map places them at 0, 14, 28 and 42. GNU changes
+  hit position from 1 to 2 at x=4. The XCB map still reports the first
+  cell there. The XCB public =font-get-glyphs= returns an empty vector
+  for these realized fonts. Compare the public query, paint, and mouse
+  position independently.
+- =metric-widths-integrated/= evaluates the candidate on a separately baked
+  XCB image. The candidate stores the GNU advances 4, 16, 4, 16 in the
+  glyph matrix after an explicit rebuild. Changing the default face at an
+  unchanged point leaves the existing matrix in use. Even after rebuilding,
+  the painter still passes the full =iWiW= row to one 56-pixel layout. The
+  ordinary hit probe differs from GNU at eleven of fifteen offsets, and
+  the physical click at text-relative x=4 places point at 1 instead of 2.
+  =warm-wrap/unfixed.out= separately records one warm row and two cold
+  rows for the same append across a 28-pixel boundary. A 312-pixel body
+  fits 78 narrow glyphs on the first GNU row and 22 on the candidate.
+  Keep default-face invalidation, paint offsets, append caching and narrow
+  wrap capacity as separate checks.
+- =metric-append-integration.g0jHHD6l/gui/frontend.out= exercises the
+  append patch in the XCB process with a candidate source override.
+  The warm append and cold build each produce two rows. The original
+  expected-red case and the patched case use the same 28-pixel width.
+- In =xcb-layout-combined/metrics-overlay.IWdGFgPQ/=, a default face
+  change at fixed point rebuilds the matrix. Real paint for =iWiW=
+  uses text-relative X offsets 0, 4, 20, and 24 and advances 4, 16, 4,
+  and 16, matching GNU. All 15 hit samples and the click at x=4 match.
+  The 312-pixel narrow-glyph case still wraps after 22 glyphs on XCB
+  and 78 on GNU.
+- =narrow-glyph-exact-replay.Hipp4ZZ5/diagnostic/frontend.out= checks
+  an isolated row-capacity candidate in the same window. The matrix
+  stores 77 four-pixel glyphs while its nominal width stays at 22
+  columns and only 22 cells reach the position provider. The candidate
+  derives its pixel limit as 22 times 14, losing four pixels from the
+  312-pixel body. Use the realized text width and consume the populated
+  glyph range. In GNU =display_line= includes an exact-fit glyph even
+  when it continues the row. =gnu-wrap-without-right-fringe/result=
+  observes the same 78 first-row glyphs with a 320-pixel body when
+  the continuation indicator occupies the former right fringe space.
+- =glyph-font-attributes/height-followup/{gnu,xcb}/attributes= pairs
+  DejaVu Sans at 96 DPI on the integrated image. For =iWiW=, the
+  default 12-point face matches GNU advances of 4, 16, 4, and 16.
+  GNU uses 5, 18, 5, and 18 in bold, 4, 16, 4, and 16 in italic, and
+  7, 24, 7, and 24 at 18 points. Each of those XCB rows lacks a
+  measured glyph advance and falls back to text-relative X offsets
+  0, 14, 28, and 42. The 18-point row advances the next row by
+  29 pixels on GNU and 19 pixels on XCB.
+- =caret-and-insert-integrated/caret/compare.receipt= compares twelve
+  observed painted XCB caret cells against GNU on an English/Hebrew
+  fixture. The old image painted the caret before alef at visual column
+  two. The new one paints it at visual column three and matches all twelve
+  GNU cells. The fixture compares row and column independently of font
+  scale. Proportional paint advances and pixel-accurate hit testing have
+  separate acceptance cases.
+- =mouse-posn-transport/= pairs real GNU and XCB clicks on the first and
+  second characters and on the next row. The old XCB position reported
+  grid pairs through =posn-point=. The integrated fix reports buffer
+  positions 1, 2 and 5, matching GNU. =posn-x-y= and =posn-col-row=
+  still differ at those same points. The focused 149-test result and the
+  source-baked image are in =posn-payload-integrated/=.
+- =geometry-v14-integrated/posn-public/receipt= confirms those remaining
+  differences with the corrected chrome and scrollbars. At the first
+  character, GNU reports text-relative =(2 . 5)= and XCB reports
+  =(10 . -2)=. The XCB hit boxes already use the realized text inset and
+  chrome height. =emacs-frame-pixels-cell-posn= subtracts column and row
+  multiples from the frame coordinates, so it loses both origins when
+  constructing the event. Use the same realized window rectangles for
+  position construction and =posn-at-x-y=, including the distinction
+  between whole-window and text-area coordinates. Compare fringe and
+  margin events separately against =make_lispy_position=.
+- =gui-posn-areas/= records 33 source-baked GNU PGTK and XCB queries over
+  a single pane and two side-by-side panes. XCB returns the same buffer
+  positions for nine samples, but none of the full tuples matches.
+  Twenty-four queries return nil on XCB. They include blank text space,
+  beyond end of line, colored fringes, the scrollbar and mode line. In
+  the right pane, even the first visible glyph returns nil when the
+  query uses whole-window coordinates. GNU returns =left-fringe= with
+  the nearest text position, =right-fringe= with the end-of-line position
+  and =mode-line= without a buffer point. Preserve the difference between
+  text-relative X and window-relative chrome X. Measure mode-line Y from
+  the observed window top, accounting for each backend's realized height.
+- =gui-posn-source-overlay.WVjxIhmd/= tests the proposed position-provider
+  changes with both the query and physical input drivers. The XCB frontend
+  closes at startup with =(void-variable top-pixels)= before observations
+  begin. The candidate's focused host checks passed, so retain this
+  startup gate ahead of the full position comparison.
+- =gui-posn-source-overlay.hnz6QpWP/= binds the realized vertical edges
+  and reaches the input scenarios. All three physical click tuples match
+  GNU, including buffer point, column/row, position and area. The
+  =posn-at-x-y= comparison now matches 24 of 33. The remaining nine
+  samples past EOL, in the right fringe and on the scrollbar return the
+  second row end at position 11. GNU returns the first row end at 4.
+- =mouse-posn-row-end/{gnu,red}/receipt= confirms the same boundary
+  in physical mouse input. At text-relative x=72 and y=5, 21, and 101,
+  GNU reports positions 4, 11, and 12. The position-repair overlay
+  reports 11, 11, and 12. The full event tuples distinguish the first
+  and second logical row ends from a click below the displayed text.
+- =gui-posn-source-overlay.f5Kpirlc/= selects the nearest visual row
+  by Y before resolving within that row. All 33 position samples and
+  six native click tuples, including the three physical boundaries,
+  match GNU. =mouse-posn-interior-blank/compare.diff= exposes a
+  different case. Two clicks on a blank line between text lines
+  return the preceding line's position instead of the blank line's
+  point 5. Its row has no ordinary glyph cells to identify it.
+- =xcb-empty-row-integration/overlay/= verifies the proposed empty-row
+  metadata path. Seven native mouse clicks including the interior
+  blank row match GNU, along with six original clicks and 33 regular
+  position queries. A separate =gui-posn-empty-row-chrome/= probe
+  tests the empty row's right fringe and scrollbar in three panes.
+  GNU returns the blank row's position 5 in all six samples. The
+  candidate returns nil or the preceding row's point 4. The candidate
+  must give the confirmed empty row priority over the generic
+  after-text fallback before integration.
+- =xcb-row-geometry-next/= records the combined narrow-row and
+  empty-row fixes after a fresh standard-image bake. Both the
+  33-query ordinary corpus and the 39-query interior-blank corpus
+  match GNU. Six original, seven interior-blank and three narrow-row
+  physical clicks pass, as do 15 proportional hit queries, 129
+  redisplay ERT cases, and the stock colored edit/save/quit workflow.
+  With the default fringe, a 312-pixel body fits 78 four-pixel
+  glyphs, and widening to 316 pixels fits 79 while the nominal matrix
+  remains 22 columns. Truncation at 312 pixels preserves the 78th
+  glyph. The no-fringe continuation indicator has its own acceptance
+  case. The three checked source files were applied
+  to =lane/xdisp-parity=.
+- =no-right-fringe-capacity/verified-capture.Sk7srkdt/= captures the
+  native window named in the paint log after both the row probe and the
+  physical F9 command finish. Earlier captures had waited on a regular
+  expression with an empty alternative and could show pre-command
+  pixels. With a 320-pixel body and no right fringe, the source overlay
+  fits 78 four-pixel glyphs and paints a continuation stroke at x=323–327.
+  The prior source fits 80 glyphs and leaves no stroke. GNU also fits
+  78 glyphs. This covers the left-to-right continuation case. The
+  separate =gnu-truncation-pixels.RIBnYqIk/= capture shows GNU's right
+  truncation dollar at the same body width. The XCB
+  =truncation-oracle.FOHKCTCZ/= capture still uses all 80 glyph slots
+  and has no dollar. The right-to-left, display-table and bottom-row
+  continuation cases also need coverage.
+- =xcb-layout-combined/cold-checks.Tt311gyC/= records production
+  XCB paint and native input from one fresh stock image containing both
+  changes. The 33 position samples, 15 proportional hit samples, six
+  physical click tuples, and file edit/save/quit succeed. The source
+  acceptance gate separately finds one candidate-only ERT regression:
+  a native GNU window with no geometry provider enters NeLisp's
+  synthetic window geometry and raises =wrong-type-argument=.
+- =xcb-layout-combined-compatible/= preserves the legacy path when
+  no geometry provider answers. The fixed source passes all 129
+  redisplay ERT cases. The wider suite has 239 passes of 241, with the
+  same two window test failures seen on the baseline. Native checks
+  from the corrected fresh stock image again match all 33 position
+  samples, all 15 proportional hit samples, and six physical click
+  tuples, and pass syntax coloring and edit/save/quit. The checked
+  five-file delta was applied to =lane/xdisp-parity=.
+- =window-popup-lifecycle/{gnu,xcb}/lifecycle= pairs the public
+  =display-buffer= action =display-buffer-pop-up-window= and the
+  subsequent =quit-window= calls. GNU opens a split, finds the
+  buffer by object and name, buries it, and kills it when requested.
+  XCB stops at =cl-no-applicable-method frame-creation-function nil=
+  before opening the popup. The separate =direct-split/= control
+  reaches successful object and name lookup on both sides. GNU
+  handles both quit modes in that pre-existing split. XCB raises
+  =excessive-lisp-nesting= at the first quit.
+  =direct-split/trace/= shows =quit-restore-window= reaching
+  =bury-buffer= repeatedly on XCB. GNU =window.el= calls the
+  =bury-buffer-internal= primitive, while the NeLisp bridge in
+  =emacs-cc-buffer-1.el= calls back into =bury-buffer=. Implement the
+  primitive's live-buffer ordering and selected-frame bookkeeping in
+  the buffer registry, then rerun both popup cases. GNU's
+  =Fbury_buffer_internal= also runs the buffer-list update hook.
+  =creation-trace/= shows the preceding popup failure. XCB accepts the
+  selected frame as usable, but =get-largest-window= and
+  =get-lru-window= return nil. The popup action returns nil and the
+  fallback calls the frame-creation generic without a matching method.
+  =creation-trace/enumeration/ownership/type-safe/= locates the
+  enumeration split. XCB's public selected frame is a legacy =x=
+  frame value, while the owner of the selected window is the shared
+  =xcb= frame. =window-list-1= returns the window for nil scope and
+  for the shared owner, and returns zero for the public selected
+  frame or all frames. =window-list= already resolves the public
+  frame. The enumeration fix must preserve selection on foreign frames.
+  =buffer-bury-order/= also checks the primitive directly. GNU
+  switches the second buffer to the head, buries it to the tail in
+  both the global and selected-frame lists, runs one update hook,
+  and preserves the current buffer and selected window contents.
+  The hosted buffer patch passes 146 focused tests together with the
+  frame enumeration change. The freshly linked reader in
+  =gui-popup-lifecycle-integration/reader/= still reports both new
+  order helpers as unbound. Its boot path uses the existing reversed
+  buffer order in =scripts/nelisp-stdlib-prelude.el=. Check the
+  active provider before baking the next GUI image. GNU also runs
+  =buffer-list-update-hook= after recording ordinary window selections,
+  including reselection. Exercise the hook with and without =norecord=.
+  =gui-popup-lifecycle-integration/warm-popup.pNuAwEdZ/= loads the
+  corrected provider and selected-window definitions into the stock
+  image. Its popup open, lookup, bury and kill trace matches GNU.
+  =quit-popup-trace/tab-bar-lines-control/= isolates an earlier
+  failure in =window-deletable-p=. GNU exposes numeric
+  =tab-bar-lines= at 0 before enabling the tab bar. XCB reports nil
+  from both its public frame and the popup's owner. Temporarily
+  setting the owner parameter to 0 restores the delete and
+  window-selection path, which then reaches the separate bury
+  recursion. Initialize the shared and public frame parameters
+  coherently. The =gui-tab-bar-defaults/error-specific/= test separately
+  reaches an unbound =tab-bar-button-margin= when enabling the tab bar
+  on XCB.
+  The =gui-popup-tab-lines/= paired run uses the exact reader-checked
+  frame definitions from the integration proof tree. GNU and XCB
+  agree on opening the popup, lookup by buffer and name, the default
+  values =(0 0)=, the explicit values =(7 7)=, and reset to =(0 0)=.
+  That source-overlay run still reaches the old bury recursion.
+- =gui-display-property-oracle/width-and-alignment/= compares the
+  text-relative X position of the third buffer character in nine cases.
+  Plain text, replacement strings, before/after strings and
+  invisibility match GNU. An explicit 17-pixel space should put that
+  character at x=27, a two-column space at x=30,
+  =:align-to (29)= at x=29, and a three-column line prefix at x=50.
+  The original XCB image put it at x=20 in all four cases.
+  =xcb-visual-next/acceptance-run.jntEizfY/= verifies the three
+  stretch results in a standard-only image, including 14 GNU-paired
+  cases for column and pixel units, relative width, fractions, and
+  zero-width spaces. The glyph retains the pixel advance for layout,
+  paint and hit testing. That image differed in six cases when the
+  following character was a tab. The GNU tab producer advances an
+  extra tab stop when the residual distance is less than a space.
+  The =xcb-visual-pixel-tabs/acceptance-run.VkBhREMm/= stock image
+  matches the 14 ordinary and 14 tab-following stretch cases. The
+  token producer tracks cumulative pixel advance, and falls back to
+  nominal cell advance for a stretch glyph without font metrics.
+  GNU handles line and continuation prefixes in =handle_line_prefix=,
+  including avoiding recursive wrapping of an overlong prefix.
+  =gui-wrap-prefix-oracle/= isolates the continuation boundary. At a
+  312-pixel body width both implementations start the second row at
+  buffer position 32. A three-column wrap prefix moves that position
+  from x=0 to x=30 in GNU and leaves x=0 unchanged in XCB.
+  =visual-prefix-oracle.1UKxujzr/recheck/= adds a line prefix that
+  moves the first wrapped character from position 32 to 29 in GNU,
+  a text-property prefix that takes precedence over the buffer-local
+  default, and a wrap prefix with a stretch space aligned to x=45.
+  The original XCB image retained the plain row breaks and x=0
+  at the first character of each row. The
+  =xcb-visual-prefix-layout-v2/visual-prefix-run.xuXmIh4u/=
+  stock image now matches all 40 observations. Its hosted tests
+  exercise redisplay calls without a buffer as well. Directional
+  prefix placement and display objects beyond strings and
+  stretch spaces still require verification.
+- =stock-bidi-motion.HvnJGr2p/= compares =move-point-visually= on
+  visible XCB and GNU frames. The 14 mixed left-to-right cases match.
+  Five of eleven right-to-left cases differ at row boundaries, and
+  three of eleven combining-cluster cases differ. Its
+  =gnu-carets.xA5Vn3MQ/= follow-up places points 2 and 3 at the same
+  visual x in the combining example, and records the newline and
+  end-of-buffer carets on separate right-to-left rows.
+  The =bidi-overlay-run/xcb3/= source overlay matches all 36 on warm XCB.
+  The =forced-direction.dbtjDmbA/= follow-up captures 13 positions
+  in forced-direction paragraphs and Hebrew combining text. At the
+  start of a forced right-to-left paragraph containing =abא=, GNU and
+  the prior XCB image move right to position 2. The overlay signals
+  =beginning-of-buffer=. Keep that case as a regression guard when
+  resolving matrix-boundary movement and cluster direction.
+  The =xcb-visual-direction-stock/explicit-run.NXKEC7ll/= stock
+  observation switches an unchanged decorated paragraph between
+  explicit directions at point 2. XCB invalidates the row cache and
+  preserves the GNU left-to-right physical ordering of source positions
+  4, 3, 2, 1 on both rows. The caret moves from x=20 to x=780
+  compared with GNU's x=12 to x=791. The acceptance check compares
+  direction, glyph order and the side transition. Exact caret
+  coordinates and visual motion across row boundaries remain open.
+  The =xcb-composition-caret-stock/= image improves the unmodified
+  36-case GNU motion fixture from 28 to 31 matches. For the
+  left-to-right combining fixture, forward motion from the base
+  reaches the next glyph, forward motion from inside the composition
+  starts at that glyph's caret, and backward motion returns to the
+  base. The other 28 matches are unchanged. The explicit-direction
+  observation still matches glyph order. This image also passes
+  154 hosted redisplay tests and the physical =Alt+x= edit, save
+  and exit workflow.
+  The subsequent =xcb-rtl-boundary-stock/= image matches 35
+  cases. Adjacent right-to-left source rows use their actual
+  newline caret, and a trailing newline gets a separate
+  end-of-buffer caret. All previous matches remain. The final
+  right-to-left mismatch at the first character is the signal
+  type, =args-out-of-range= instead of GNU's
+  =beginning-of-buffer=. This image passes 155 focused hosted
+  tests, the same physical file workflow and both UTF-8
+  clipboard directions.
+  The =xcb-rtl-motion-stock/= image matches all 36 observations
+  after translating the visual direction to logical direction
+  at a buffer boundary. The independent forced-direction fixture
+  improves from 5 to 7 matches out of 13 by signaling end of
+  buffer in two additional cases. Previously matching rows stay
+  unchanged. Explicit glyph order is unchanged. The same cold
+  image passes 155 focused hosted tests and the physical file
+  workflow. The six forced-direction mismatches and absolute
+  caret coordinates remain open.
+  The cold ownership trace records all 26 forced moves in the
+  matrix helper. In three remaining cases a real matrix row is
+  present but has no further candidate or adjacent visible row.
+  GNU's =Fmove_point_visually= continues at =simulate_display=,
+  locates the source point in the display iterator, and advances
+  or retreats to a target X across display lines. The current
+  Lisp row producer can lay out a line but cannot perform that
+  scan. Adding a fallback through the iterator addresses those
+  three cases. The explicit RTL composition cases also require
+  grapheme-boundary handling.
+- The =xcb-visual-next/acceptance-run.jntEizfY/= stock keyboard run
+  verifies physical Right, Left, C-f and C-b after the command
+  metadata fix. The numeric prefix cases give points =(3 3)=
+  compared with GNU's =(4 2)=. The running user command first
+  encounters an unbound =last-prefix-arg=. The
+  =prefix-transient.mOrbYEtG/= diagnostic supplies the missing
+  state variables and observes the GNU transient map being installed
+  with the digit binding, but the shared lookup fails to enter its
+  composed keymap. The public pending prefix also remains distinct
+  from the value consumed by the shared dispatcher.
+  The =stock-prefix-extended.uPFoj2hX/= stock run verifies GNU's
+  numeric prefix sequence after repairing shared map lookup and
+  command-loop state. All 13 point and buffer-content observations
+  and the saved file bytes match. The cases include repeated C-u,
+  negative and zero arguments, C-g cancellation and ordinary digits
+  after consuming the prefix. Arrow command identities still differ.
+  The shared lookup also still omits composed-prefix branches when
+  two component maps each contribute a binding under the same prefix.
+- The =xcb-visual-row-layout/= stock image verifies in-band truncation
+  for an LTR row with the right fringe hidden, and for an RTL row with
+  the left fringe hidden. A same-paragraph mixed window keeps both
+  markers on the right when GNU reports an LTR paragraph. With the left
+  fringe visible, XCB correctly leaves the RTL marker out of the text.
+  Terminal truncation remains covered by the hosted redisplay tests.
+  The =xcb-continuation-fringe-final/= image adds the stock right
+  continuation bitmap for a wrapped LTR row with a visible fringe.
+  Its 8-by-20 row crop matches GNU's 35 foreground pixels after
+  normalizing the background colors. The row ending in a newline
+  stays blank. Changing the buffer-local indicator mapping to nil
+  removes the existing marker. The marker is clipped for small
+  fringes, and zero-width fringes follow the existing in-band path.
+  The =xcb-rtl-fringe-final/= image also paints the left curly
+  bitmap for continuing RTL rows. The first marker matches GNU's
+  shape and the final source row stays blank. The original right
+  marker and mapping-toggle tests still pass. The normalized
+  mask comparison leaves the gray fringe palette and line-wrap
+  geometry as independent work.
+  The =xcb-native-truncation-stock/= image paints the native end
+  truncation bitmap in the right fringe for LTR and the left fringe
+  for RTL. The shared matrix retains GNU's logical-right flag in
+  both directions, including through the plain source cache. An
+  80-column frame has one exact 8 by 8 marker on the long second
+  row, with both the short first row and exact-fit third row blank.
+  Changing the buffer-local mapping removes the painted marker.
+  Both prior continuation masks, both UTF-8 clipboard directions,
+  the file workflow and all 36 ordinary caret comparisons pass.
+  There are 163 passing focused hosted tests. Horizontal-scroll
+  truncation, arbitrary user bitmaps and absolute frame coordinates
+  remain open.
+  The =xcb-hscroll-oracle/= pair sets horizontal scroll to eight
+  columns through the public setter. Both engines report eight.
+  GNU paints arrows in both fringes of the long row. XCB paints
+  only the existing end-truncation arrow.
+  The same left body sample reports GNU and XCB source points
+  22 and 14 for LTR and 136 and 93 for RTL. The setter stores
+  =ccore-hscroll= per window.
+  The later =xcb-hscroll-cached-stock/= image feeds that offset
+  into the shared row and its cache key for unadorned LTR ASCII.
+  Both fringes on three rows and sampled source hits match GNU at
+  eight and sixteen columns. The shorter row keeps its start
+  indicator when all text is clipped. The same fixture rejects
+  the preceding accepted stock at eight columns, with point 14
+  versus GNU's 22. The candidate reuses measured printable ASCII
+  advances during row construction. The cold build also passes
+  36 ordinary caret observations, 288 focused hosted tests,
+  continuation and truncation masks, the file workflow and both
+  clipboard directions. The forced-direction corpus matches
+  7 of 13. RTL horizontal scroll, proportional fonts, tabs,
+  decorated rows and auto-scroll remain open.
+  The rejected =xcb-native-truncation-palette-v2/= experiment
+  also paints the GNU default =grey95= background. Its late
+  =face-spec-recalc= resets explicit frame-local fringe
+  backgrounds set by command-line startup Lisp. The same early
+  red and gray declarations retain their colors in
+  =xcb-native-truncation-stock/palette-overrides/=.
+  The later =xcb-fringe-owner-stock/= image makes a windowless
+  XCB display query, publishes to the shared owner and installs
+  =emacs-frame-builtins-install-public-frame-queries= before GNU
+  startup resolves the default fringe face. The stock light
+  capture agrees with GNU at RGB (242, 242, 242) in both fringes
+  and paragraph directions. Frame-local and global startup
+  overrides each retain explicit gray and red in the subsequent
+  native capture. The same image passes both continuation and
+  end-truncation masks, all 36 ordinary caret comparisons, the
+  file and clipboard workflows, and 285 hosted tests.
+- =gui-help-popup-physical/= drives =C-h f=, types =forward-char=,
+  presses Return, and closes Help with =q=. GNU activates the prompt,
+  displays Help in a second window, then restores the first window.
+  XCB dispatches its describe-function prompt command and leaves the
+  editor buffer active. The following keys insert into the fixture
+  buffer. The same stock image reports no registered Help backend
+  or symbol reader. A fixture-only =read-from-minibuffer= callback
+  reads the physical input and creates the documentation buffer.
+  The buffer still has no displayed window on that image.
+  =prompt-and-frame-control.gDC30Q81/= adds the two verified frame
+  changes and matches GNU through opening and selecting Help.
+  Pressing =q= dispatches =self-insert-command= in the read-only
+  Help buffer. =help-keymap-control.EPeVujrG/= observes =help-mode=
+  with no =q= binding in either the local map or =help-mode-map=.
+  =help-parent-map.tWy3xkxj/= confirms that both inherit the empty
+  =special-mode-map= created by the standalone prelude. Installing the
+  expected binding just for the experiment dispatches =quit-window=.
+  With the buffer-order definitions also loaded, =help-selection-trace.d6gSUKJX/=
+  then shows a separate handoff error. Deleting selected Help restores
+  the sample-file window, but leaves =current-buffer= at =*Help*=.
+  GNU's =delete-window-internal= selects the survivor without recording
+  it in the buffer history. Verify the current buffer, point and
+  selected window together after a physical =q=.
+- =gui-popup-lifecycle-integration/stock-workflows.1cRFp36x/= verifies
+  the bundled standalone buffer providers, inherited =special-mode=
+  bindings, frame lookup, Help prompt and selected-window handoff in
+  one freshly built standard image. The physical Help scenario restores
+  the file buffer at point 3, inserts a character, saves identical
+  bytes and quits on GNU and XCB. The programmatic popup, direct split,
+  buffer-order fixture and no-right-fringe capture also pass.
+  =cold-checks.hE0C0Duw/= passes 33 position queries, 15 proportional
+  hit queries, six physical clicks and the colored edit/save/quit gate
+  on the same image. The nine checked sources are applied to
+  =lane/xdisp-parity=.
+- =row-text-integrated/= records a fixed Unicode row-text extraction error.
+  In a normal XCB frame the previous image failed while constructing the
+  row string. The new image returns =aaα日= with its wide-glyph padding
+  and the visual-order row =abבאcd=. The focused suite passes 148 tests, including ASCII,
+  Latin-1 bytes and blank glyph slots. The edit/save/quit pixel check on
+  the same cold image passes in =row-text-integrated/cold/console=.
+- =stock-xdisp-font-fringe/fringe-pixels.receipt= shows a live XCB fringe
+  color change from =gray= to =#c0d0e0= in the freshly restored image.
+  Default-face initialization and the right fringe position still differ
+  from GNU PGTK. In =stock-xdisp-font-fringe/visual/edited.png= the function
+  name's blue pixels appear at the start of its row after adding 12
+  characters to the preceding line. The raw buffer face-property traces
+  match after all twelve insertions and the save in both retained
+  failures and a passing rerun, as recorded in
+  =font-lock-paint-forensic/property-trace-compare.receipt=. The pixel
+  check in that directory compares the two unchanged rows before and
+  after the edit. In the failing capture their keyword, function-name and
+  string foreground samples change from 23, 47 and 78 pixels to 0, 25
+  and 60. The passing capture preserves both rows pixel for pixel.
+  The stock
+  =stock-xdisp-font-fringe/paint-settle-diagnostic/harness.out= rerun passed.
+  Its post-save and two-seconds-later screenshots are byte-identical.
+  Retain the earlier failing capture and repeat this case across cold
+  launches when changing incremental row reuse or paint.
+- =geometry-v14-integrated/row-face-analysis/property-insert-probe.el=
+  isolates a text-property synchronization failure on the typed edit path.
+  Inserting 12 characters ahead of an existing face with =insert-char= or
+  =self-insert-command= moves the native property, but the public and
+  redisplay point readers still return its previous coordinates. GNU and
+  NeLisp's ordinary =insert= control pass. The XCB post-self-insert probe
+  captured this divergence before subsequent fontification could repair it.
+  Forcing face lookup forward by the inserted length in the same two body
+  rows produced pixel crops identical to the historical failure. Clearing
+  the forced offset restored both rows. Across ten insertion positions
+  and inheritance settings, the captured native reader matches GNU and
+  the public reader disagrees in seven cases. Keep native insertion as
+  the authority for the inserted range's properties. Synchronize the
+  sidecar after each successful primitive edit and before after-change
+  hooks. Retain the insertion chunk boundaries and the ordinary insertion
+  control.
+- The integrated =caret-and-insert-integrated/= image synchronizes the
+  sidecar after each successful native character insertion and before its
+  existing modification hooks. Its ten position/inheritance cases and
+  both 4000/10-character hook chunks match GNU. Ordinary physical typing
+  with fontification paused reproduced the old two-row failure and
+  preserved both rows pixel for pixel on the new image. The canonical
+  C-core probe driver produced 80 identical forms on GNU and the new
+  image. Only the newly added =insert-char= property case differed on the
+  previous image.
+- =fringe-gnu-reference.KsUNrX1I/receipt= records the GNU PGTK frame-face
+  checks. On a light-to-dark transition, a written =grey95= becomes
+  =grey10= while a differing =#c0d0e0= remains. Calling =face-spec-recalc=
+  directly returns the fringe to =grey10= in either case. A future-frame
+  default updates the new frame while the existing light one stays
+  =grey95=. Use these values to check frame realization and theme changes.
+- =geometry-gnu-reference.MLlQVnmu/receipt-v2= records GNU PGTK body edges
+  and pointer areas for single and split 672-pixel frames, per-window fringe
+  and margin overrides, a left bar and hidden bars. In the stock single
+  frame the right fringe occupies x=[648,656) and the right bar begins at
+  656. In the split the first right fringe occupies x=[312,320) and the
+  first bar begins at 320. The pre-change =geometry-xcb-baseline/receipt=
+  and =pixels-negative.receipt= put the single fringe at x=[632,640) and
+  the split's first bar at 336.
+- The integrated cold build in =geometry-v14-integrated/= matches the GNU
+  fringe bands and scrollbar starts in the stock and split 672-pixel
+  captures. Stacked and nested paint boxes stay within their respective
+  parents. With =M-x= active, the detached minibuffer paints across the
+  frame with either side's scrollbars enabled. The old image reserved
+  16 pixels for a scrollbar it did not create. The corrected image also
+  reached the end of the buffer after a 311-motion scrollbar drag and
+  =M-x end-of-buffer=, and passed 149 redisplay tests. The first-row edit
+  preserved the next two syntax-colored rows in this run. Keep the
+  intermittent failure capture for comparison. The same image passed
+  a UTF-8 clipboard round trip with xclip and an edit/save byte check.
+- The live =geometry-tree-v12-overlay/receipt= and captures put the first
+  split scrollbar at x=320 and the second pane's left fringe at
+  x=[336,344), matching GNU in the default 672-pixel frame. The
+  three-column resize probe records XCB edges 0, 183, 366 and 760.
+  =geometry-gnu-split-resize.lwfZClo4/receipt= gives GNU edges
+  0, 192, 384 and 760 at the same frame width. Test exact shared split
+  allocation separately from the placement of chrome inside each
+  allocated window. Keep the asymmetric and stacked reference in
+  =geometry-gnu-nested.qYB0GXVy/receipt=.
+- =geometry-v14-integrated/resize-parity/matched-width/= uses the same
+  resize sequence on GNU PGTK and NeLisp XCB under Xvfb with 8-pixel
+  canonical columns. The three pane boundaries start at x=168 and 336.
+  After a round trip from 672 through 712, 736, 760 and 800 and back,
+  GNU returns to x=168 and 336. XCB reaches x=134 and 268. Use the
+  current shared window tree to reproduce the accumulation: it floors
+  each nonfinal child's share and carries the entire residue into the
+  last child's current size. GNU's =window--resize-child-windows= instead
+  uses persistent normal sizes, giving growth to the largest deficit and
+  shrinkage to the largest surplus, with allocation in size increments.
+  The integrated =resize-normal-allocation/matched-width-proof/= return
+  check restores both pane boundaries to x=168 and 336. It matches GNU
+  at 736, 760 and 800 pixels. At 712 pixels the remaining boundaries are
+  x=175 and 350 versus GNU x=176 and 352. The separate
+  =resize-normal-allocation/pixel-allocation-oracle.receipt= reproduces
+  every GNU boundary in this sequence by adjusting the last realized widths
+  in canonical 8-pixel increments toward the persistent normal sizes.
+  Apply this rule to shared realized rectangles before painting and hit
+  testing. Deriving pixel edges from the already rounded column model
+  loses the last pixel increment.
+- =realized-window-widths/fractional-oracle/= records two GNU trees under
+  the exact 672, 713, 741, 760, 803, 760, 741, 713, 672 pixel sequence.
+  The first tree has three siblings. The second nests a horizontal split
+  inside a vertical split. Reapplying the canonical pixel increment
+  algorithm to each horizontal combination reproduces all 18 captures,
+  including the fractional remainder on the last increment and the
+  resulting history-dependent edges. The three-pane GNU tree returns to
+  x=170 and 340, and the mixed tree returns to x=172 and 339. The current
+  XCB image differs in 16 of the 18 paired captures. Keep the preceding
+  aligned-width round trip as a separate control. Its exact return to the
+  starting boundaries does not define behavior for fractional widths.
+- =realized-window-widths/checks/= records the integrated cold image.
+  All 18 fractional and mixed XCB horizontal layouts match GNU. The
+  aligned sizes match as well, including the former 712-pixel gap.
+  The stock fringe and scrollbar gate and a physical scrollbar drag
+  followed by =Alt+x= passed on the same image, as did 177 focused tests.
+  This result uses the default canonical-width increments. Explicit
+  =window-resize-pixelwise= and DPI transitions need their own controls.
+- =realized-window-widths/topology/check.receipt= isolates a remaining
+  split/delete lifecycle case. Both backends reach x=178 and 357 at 713
+  pixels. Splitting the first pane vertically preserves those horizontal
+  edges in GNU. XCB uses proportional fallback for the changed tree
+  and moves the edges to x=176 and 352. Deleting the new pane restores
+  the realized widths. Preserve unchanged sibling widths through a
+  topology edit and allocate a new subtree within its parent rectangle.
+- =win64-menu-host/verified-archive-menu= shows a visible menu. Native
+  selection reached =WIN32-GUI-MENU-SELECT= with the GNU sequence. The older
+  Open/Save gate then accepted keyboard =C-x C-f= / =C-x C-s= fallback.
+  Read =win64-menu-host/worklog-menu-correction= alongside the receipt.
+  The stricter red is in the sibling =xdisp-win32-menu-fifo-wt= under
+  =target/ai/xdisp-win32-menu-fifo-runs/red/run.baseline/gui.log=.
+  =win64-menu-fifo-integrated/retest/run/gui.log= now records the real menu
+  Open command and unique target buffer, then the menu Save command and
+  an exact 138-byte on-disk comparison before the keyboard save. The full
+  Wine workflow ends with the 162-byte GNU-matched result. A relocated
+  execution from the updated ZIP is recorded in
+  =win64-menu-fifo-integrated/relocated.log=. Physical Windows device
+  verification remains open.
+- =fileio-gnu-reference.o6XpnqKt/receipt= demonstrates two filename
+  substitution phases. A literal double slash restarts file-name handler
+  lookup on the surviving name and honors a surviving =/:= prefix.
+  An environment value that introduces the same slash sequence is scanned
+  after substitution without restarting the handler. Test both when changing
+  the filename typed in the GUI minibuffer.
+- =gnu-w32-31.1-oracle/run2/receipt= runs the official GNU Emacs 31.1
+  Win64 distribution under Wine. The input =C:/base/D:/foo//bar.el=
+  substitutes to =/bar.el=, expands to =c:/bar.el= under =C:/base/=, or
+  to =//server/share/bar.el= under the tested UNC default. Physical
+  =C-x C-f= reads the 24-byte source from =c:/bar.el=.
+  =win64-path-integrated/native-final.sha256= identifies the tested
+  NeLisp image and GUI log. The log records the file visit and new
+  glyph paint. The first integration opens the fixture and completes
+  the regression with =/bar.el= as the buffer filename.
+  The subsequent =win64-volume-root/run/gui.log= logs the actual
+  =c:/bar.el= visit, exact fixture bytes and a later paint of that
+  buffer. The full Wine GUI regression passes. The corresponding
+  focused 79-case test run in =win64-volume-integrated/= includes
+  drive, UNC, explicit drive and quoted root-relative cases.
+- =gnu-w32-toolbar-oracle/run1/receipt= and its captures record the
+  official 31.1 Win64 toolbar under Wine. The native menu is an external
+  19-pixel band. The toolbar is an internal 36-pixel band at the top by
+  default. Moving it to the bottom moves the text body's top from y=36
+  to y=0. Hiding it removes the reservation and changes the text grid
+  from 80 by 36 to 80 by 38 in this run. Compare the client offsets
+  and resulting text rows separately for each state.
+- =win64-toolbar-integrated/run/= records the integrated Win64 stock-image
+  gate. A physical Wine click on the 36-pixel native toolbar dispatches
+  =[tool-bar open-file]= and visits the selected file. The build uses the
+  shared GNU action and icon paths with bundled PBM icons. The full gate
+  also covers absolute and canonical drive-root file visits, native
+  menus, =Alt+x=, Unicode input/save, resize and quit. Toolbar spacing and
+  resting visuals require further pairing. The current bar draws text
+  labels, uses monochrome icons and omits disabled actions. The GNU
+  Win64 reference uses compact color icons and retains disabled actions
+  in a gray treatment. Add a dynamic toolbar refresh case to check that
+  an input event preserves the action selected before the refresh.
+- The same native artifacts passed =win64-toolbar-integrated/archive/=
+  after ZIP extraction to =C:\Portable NeLisp UI=, starting from =C:\base=
+  with Wine's host drive mapping removed. The physical toolbar click
+  visited and painted =c:/bar.el= and the editor exited cleanly. The
+  published ZIP has SHA-256
+  =4a1d52927103fce3c52334cfa87e5580058af58b30a25d9464131d06ba6832aa=.
+  Physical Windows, IME and clipboard remain separate acceptance runs.
+- =win64-toolbar-style/green-run/= checks the later native toolbar
+  image, text and mixed styles under Wine. Rebuild preserves Save
+  ID 5, disabled actions render gray, and a physical click writes
+  the expected bytes. Mixed style has three pixels between the icon
+  bounds and label origin on tested buttons. The fixture verifies
+  legacy string bindings and hidden actions outside production
+  startup. =win64-toolbar-style-integration/default-native/= pairs
+  the exact DLL and dump with the ordinary Open, Alt+x, Unicode,
+  save and quit workflow. The two normal Open checks now account
+  for the =enabled=t= field. The integrated harness matches the
+  successful verification copy byte for byte.
+- =win64-toolbar-style-integration/archive/= holds the subsequently
+  published =NeLisp-win64-toolbar-preview-2026-11-27.zip= with
+  SHA-256 =1efeaed119b70ca360e62249d9e7a5b5cfc500e3d577bc35312a86131869b5d7=.
+  In its extracted copy, the normal launcher starts from =C:\base=
+  with the application in =C:\Portable NeLisp UI= and the host
+  drive mapping removed. A real toolbar click visits =c:/bar.el=,
+  draws the buffer and quits successfully. The native Win64 toolbar
+  still uses monochrome art. Physical Windows, IME and clipboard
+  parity remain separate checks.
+- =win64-clipboard-integration/standard-red/= captures a native toolbar
+  event that reached the keyboard decoder while input tracing was
+  enabled. Classifying menu and toolbar events before decoding keys
+  fixes this without changing the input trace for real keys.
+  The rebuilt standard image passes toolbar Open, file visit, =Alt+x=,
+  Unicode editing, save and quit in =standard-retry.out=.
+- =win64-clipboard-integration/archive/= holds the later
+  =NeLisp-win64-clipboard-preview-2026-11-27.zip= with SHA-256
+  =7792645873830b665eba436a3e868567bdb24deeb6ca0ab5f077b95ad0251b99=.
+  The extracted copy in =C:\Portable NeLisp UI= ran under Wine with
+  the original application location and host drive mapping absent.
+  An independent clipboard process checked =M-w=, supplied multiline
+  Japanese text with an emoji for =C-y=, and the saved file matched the
+  expected bytes. The native peer also exercised empty and locked
+  clipboard reads. Physical Windows and IME still need a device run.
+- =gnu-win64-reference/native-pair-20261127/= pairs the official
+  GNU Emacs 31.1_1 Win64 build and the relocated NeLisp preview
+  on the same reference file under an isolated Wine display. The
+  Win32 client rectangles are 673 by 436 and 673 by 435 pixels.
+  GNU reports Courier New and an 8 by 16 pixel character cell.
+  The preview advances the displayed lines by about 20 pixels
+  and places the first baseline lower. GNU shows a right scrollbar
+  and a gray mode line above the echo area. The preview omits the
+  scrollbar and renders its mode line as white-background text
+  below the startup echo message. Preserve the native-size captures
+  and the GNU font receipt when comparing subsequent bridge changes.
+  The =win64-gnu-stock-font/native-pair-20261127-candidate-run3/=
+  native bridge uses the same 8 by 16 pixel cell for geometry,
+  glyph painting, wrapping and caret movement in Wine. A stock
+  preview clone with the exact candidate bridge passed file open,
+  M-x, editing, saving and quitting. The bottom chrome and
+  first-row origin still differ in the paired images.
+- =win64-mode-echo-stock/final-relink/= verifies the later Win64
+  stock image and native bridge. The launcher uses 28-byte
+  glyph records with an explicit horizontal mode-line band.
+  Older glyph records retain transparent painting. The detached
+  minibuffer owns the active prompt, and the idle echo appears
+  below the bottom mode line. Both horizontal split selections
+  preserve text in both body and mode-line regions. The earlier
+  bridge erased the left mode-line text when the left window was
+  selected. The prior clipboard preview also closed with a
+  =vertical-border= face error on a split. The final stock image
+  passes physical file open, =Alt+x=, Unicode editing, byte-exact
+  saving, exit and independent clipboard exchange in Wine.
+  The standard Win64 regression now invokes the split-layout
+  check. It verifies the right pane's file visit and the fresh
+  selection command before capturing the left pane, then checks
+  text in both mode-line bands.
+  The subsequent =win64-mode-echo-stock/final-gnu-pair/=
+  comparison uses 673 by 436 native clients on both sides.
+  Both have 16-pixel line advance. The first line's visible ink
+  starts at y=59 in GNU and y=83 in NeLisp. The second line's
+  first visible pixel is at x=8 and x=13, respectively. The gray
+  band spans y=421 through 435 in GNU and y=415 through 430 in
+  NeLisp. These are coordinates within the 673 by 455 active
+  minibuffer captures. This comparison locates separate errors
+  in the body and bottom-band origins and shows the missing
+  scrollbar and fringes.
+- =win64-body-origin-stock/= verifies the explicit pixel Y
+  used on the native glyph and cursor records. Body rows use
+  =emacs-frame-pixels-body-y=, which removes the rounded
+  tool-bar row padding. Mode-line, minibuffer and echo records
+  keep their established positions. With the same 673 by 436
+  client, the four Win64 text rows now have the same vertical
+  ink bounds as GNU. The gray band still starts six pixels above
+  GNU's, and text ink still starts at x=13 versus GNU's x=8.
+  The stock workflow, both split selections and both clipboard
+  directions pass on this exact image.
+- =win64-body-x-origin-v2/native/= pairs the later body pixel X
+  and Y under a 673 by 436 client. On four rows, all seven sampled
+  glyph-group starts match GNU at x=8, 40, 48, 56, 73, 81 and 89.
+  The rows' vertical ink extents match at y=59–66, 75–82,
+  91–98 and 107–114. Some glyphs still have different ink
+  widths or antialiasing. The gray band continues to differ,
+  starting at y=415 versus GNU's y=421 in the outer capture.
+  The new Win64 glyph records encode explicit X and Y for each
+  body run and caret. Mode-line, echo and minibuffer placement
+  is kept on the previous horizontal origin. The previous
+  32-byte-record stock image still renders at x=13 on the new
+  bridge. The normalized native scrollbar endpoints, file
+  workflow, both split selections and clipboard directions
+  pass on the new stock image.
+- The =win64-body-click-footer-stock/footer-pair/= probe
+  matches the GNU footer-band start and prompt ink in 673 by 436
+  and 673 by 596 unsplit clients. The native mode band has an
+  extra gray row on both fixtures. Applying the same text-body
+  transform to an upper pane mode line after =C-x 2= moved
+  its band from y=239 to y=215. GNU begins that band at y=231.
+  Keep the previous upper-pane transform in the bounded footer
+  correction. =emacs-window--split-sizes= and
+  =emacs-window--resize-tree= distribute integer text rows.
+  GNU =window--resize-child-windows= carries pixel sizes
+  separately. Resolve the split edge through a shared
+  realized height allocation before adjusting the upper
+  mode line, body rows, scrollbar and hit geometry together.
+- =win64-click-footer-guard-stock/= retains the proven body
+  origin and click-to-point behavior on a single pane, an
+  inactive pane and the resized client. Hit cells are built
+  when they are queried, and unchanged rows reuse their
+  geometry. The footer starts and the active prompt ink match
+  GNU in the two unsplit heights. In the stacked fixture the
+  upper band retains y=239 and the lower band improves to
+  y=421, compared with GNU at y=231 and y=423. The new
+  portable preview passes the exact launcher and file
+  workflow after relocation under Wine.
+- =win64-scrollbar-default-stock/native/= verifies native vertical
+  controls on the stock image. The main body and detached minibuffer
+  rectangles agree with the 673 by 436 GNU reference. A horizontal
+  split places the inner control four pixels farther right. Real
+  down-arrow, page-down and thumb input advance the long fixture's
+  viewport to offsets 62, 1,240 and 334,428. Switching
+  =scroll-bar-mode= off and on removes and recreates both controls.
+  The regular file workflow, both horizontal selections and both
+  clipboard directions pass. The same shared sources pass 160
+  hosted tests and the stock XCB file, clipboard, caret and fringe
+  comparisons in =xcb-win-scrollbar-combined/=.
+- =win32-scrollbar-range/native-preflight.TRZsZ2qr/= verifies the
+  projected native range on that same stock runtime image. The
+  bridge uses the system arrow extent and computes the native
+  range from the track pixels. The GNU and NeLisp native control
+  probes agree byte for byte at the top and bottom of the
+  single-window fixture. In the split only the inner control's
+  x coordinates differ by four pixels. Physical arrow, page and
+  thumb input move the one-based buffer start to 63, 1,241 and
+  331,887. While the pointer is held stationary during that drag,
+  both successive native snapshots report the same track
+  position and page size. The older raw-range bridge fails the
+  paired top/bottom check. File operations, both split selections
+  and clipboard exchange pass with the projected-range bridge.
+  A second native probe in =win32-scrollbar-range/active-resize-oracle-native/=
+  uses 200 source lines so the handle is larger than the minimum.
+  GNU's page is 40 at rest and NeLisp's is 35. During a held drag
+  after resizing the client from 673 by 436 to 673 by 516, GNU
+  moves both controls immediately, keeping page 40 and position
+  120. NeLisp keeps the old rectangles and a track position of
+  120 until release. Its new range then shows page 53 and
+  position 146. GNU releases with page 59 and position 120.
+- =win64-scrollbar-default-stock/portable/= verifies
+  =NeLisp-win64-gui-preview-2026-11-27.zip=, SHA-256
+  =1eae50366ff19a495e0c9352c2da43042d2a80e3f39ab65838611965bd1b6322=.
+  The exact launcher ran from =C:\Scrollbar GUI Preview\NeLisp=
+  with the previous application location and host drive absent.
+  Actual input opened a file, invoked =Alt+x=, entered ASCII and
+  Unicode text, saved the expected bytes and closed. The portable
+  receipt is a Wine run. The physical Windows and IME tests are open.
+- =xcb-toolbar-lifetime-stock/= exercises a GTK toolbar update
+  between paint and layout. The old painter retained the first
+  widget while a second effective-map evaluation replaced it.
+  The painter now reads the current widget after layout. The
+  focused control observes the obsolete widget on the old
+  source. The new stock image passes physical toolbar Open,
+  Save, hide/show and resize, plus the 36-case caret and
+  explicit-direction glyph-order fixtures.
+
+* Implementation order and exit tests
+
+Use the right-hand source-map entries as the initial edit sites. Each slice
+lands through the normal startup, query or input path. Keep a small editable
+fixture that fails for the specific defect, obtain its result independently
+on GNU, then run the packaged target. The red controls below describe a
+result that must be rejected. Only previously captured reds are labeled
+as observations.
+
+** 0. Establish reproducible references
+
+Capture GNU PGTK, XCB-target, GNU W32 and NeLisp-W32 runs using identical
+fixture text, argv, startup files, fonts and input per platform. Extend the
+existing fixture/receipt scheme under =packages/nelisp-gui-xcb/fixtures/=
+and =tools/ai/win32-gui-regression.sh=. Use the preserved =chrome-oracle=
+and =gnu-frame-oracle= probes as starting inputs. Inventory actual symbol
+providers in the restored image and record differences from a source overlay.
+Repeat the GNU scenario and require agreement on geometry, final buffer
+and all unmasked image regions. Shift one crop, substitute a blank frame or
+omit a required input, and require the comparison to detect each change.
+Do this before accepting new GUI metrics or screenshot thresholds.
+
+** 1. Prove ordered command transport on the current materialized frame
+
+Use =emacs-command-loop.el= and the existing XCB/W32 dispatch adapters.
+Land the W32 queue/order correction against the captured strict menu red
+first. Open a uniquely named file from the nested File menu. Check buffer
+identity, content and prompt lifecycle before sending any fallback input.
+Then save a different unique payload through the menu and read it back
+from disk. Repeat selection followed immediately by a modifier chord.
+GNU pairing records full key-sequence order, selected buffer and file bytes.
+Exercise absolute, drive-relative and UNC paths in the Windows minibuffer,
+along with space and non-ASCII filenames. Compare a typed path containing
+the minibuffer's prefilled directory and GNU's filename substitution forms
+=//=, =/~/=, and =/:=, using the resolved buffer path as
+the witness. Save fixtures under the same coding and final-newline settings
+as GNU and compare the bytes from the OS.
+Reject a visible menu with missing side effects, a duplicated event, or a
+shortcut that repairs a failed menu. This slice depends only on slice 0.
+
+** 2. Resolve fonts and face changes before changing wrap
+
+Start with =emacs-cc-fontset-1.el=, =emacs-faces.el=, the font provider
+and =xcb/nelisp-gui-pango.el=. Confirm default and explicit script/range
+rules, per-frame changes, fallbacks and missing characters against
+=fontset-font=, =font-at= and =font-get-glyphs=. For =aאבb= record each
+family, actual font file/face index when available, glyph ID, metrics and
+run boundaries. Follow with combining kana, Arabic joining, CJK and a
+missing-glyph fixture. Pass when glyph advances match GNU for the pinned
+fonts and the rendered run and reported caret use those advances. Force a
+different face, or one missing character, and require the result to change
+in the right frame only. On Windows pair against the selected GNU W32 font
+driver on that machine. =w32font_text_extents= and =uniscribe_shape= are
+reference paths where configured. The Linux FreeType result alone cannot
+close Windows font selection. Depends on 0.
+
+For per-face metrics, pass the same realized weight, slant and pixel size
+to the measuring and painting layouts. The current
+=emacs-redisplay--measure-pixel-font= excludes bold and italic faces and
+sizes different from the renderer default. =nelisp-gui-pango--font= keeps
+four weight/slant variants of the default size. Reuse the realized face
+attributes in the layout identity and use the resulting ascent and descent
+in the visual row. Pair the measured advances, painted origins and the
+position of the first ordinary row following a larger face. For GNU,
+=font_open_for_lface= resolves the face font, =ftfont_text_extents=
+measures the glyphs, and =compute_line_metrics= contributes the line's
+vertical extent.
+
+** 3. Make the common element and row representation authoritative
+
+Extend =emacs-redisplay--display-tokens=, =emacs-redisplay--source-entries=
+and =emacs-redisplay--token-rows= in =emacs-redisplay.el=. Start with a
+single narrow window and force a full rebuild. Cover display/replacement
+strings, before/after strings, property precedence, invisible spans with
+ellipsis, display tables, tabs, wide and zero-width glyphs, images, stretch
+space, line-/wrap-prefix, continuation and truncation. Add horizontal scroll,
+fringes, line numbers, empty final line and narrowing at a character boundary.
+Exercise =word-wrap= and adjacent rows with different =line-height= and
+=line-spacing=, including spacing above and below a row. Compare line breaks,
+row heights and baselines. Preserve the fixture for subsequent pointer and
+caret checks at the same boundaries.
+Compare printable rows, source ownership, wrap points, baselines and cursor
+to GNU at an exact wrap boundary and again after a one-pixel resize.
+Use overlapping overlays, an empty replacement and a non-ASCII prefix to
+reject first-character, byte-as-character and no-progress implementations.
+Use slice 2 metrics for variable-width and shaped runs.
+
+** 4. Share motion, measurement, and hit testing with the renderer
+
+Wire the new rows into =emacs-frame-pixels.el=, =emacs-window.el=,
+=emacs-cc-xdisp-1.el= and =emacs-cc-xdisp-2.el=. Preserve zero/offscreen
+behavior with a separate, side-effect-free walk. Show exact GNU paired
+answers for leading/trailing space, tabs, limits, partially visible rows,
+point at EOB, replacement-string hits, pixel offsets inside a displayed
+object, and multiple windows with distinct starts. Step =move-point-visually=
+both ways through Hebrew/Latin, neutrals, brackets and composed text.
+Resolve the paragraph direction at the source position before ordering
+each row. Carry the direction, glyph levels and source ranges into the
+shared matrix and keep them valid through row reuse. Check the forced
+direction fixtures before changing motion. The visual order can start
+with a character from an embedded run.
+Represent buffer glyphs, composed spans, and the newline and end-of-buffer
+carets in the same row model. The physical row direction and last-row
+status determine whether the adjacent candidate is a source glyph, a
+newline caret or a neighboring row. Scan valid visual neighbors before
+falling back to paragraph-directed buffer boundaries, following the order
+of =Fmove_point_visually=. The fallback walk must handle offscreen point
+and truncated rows where the current matrix cannot supply the answer.
+Physically click two distinct pixels next to a bidi or cluster boundary.
+Check received position and subsequent caret paint. Hit adjacent rows of
+different heights. Within the minibuffer, test =C-a=, =C-e=, deletion at
+the boundary, and click and drag across the read-only prompt and the
+editable field. Pair the resulting point, region, field and prompt bytes
+with GNU. A forced fixed-cell hit path or a double-applied chrome offset
+must fail. Depends on 2 and 3.
+
+The Win64 =win64-body-x-origin/mouse-baseline/= pair clicks
+client position (70, 81) in the same 200-line file. GNU moves
+  point from 1 to 132. The pre-change NeLisp stays at point 1.
+  =C-f= then advances to 133 and 2 respectively, confirming the
+  ordinary command loop responds in both editors. At that
+  baseline the C =WM_LBUTTONDOWN= handler dispatches toolbar
+  clicks only.
+  The =win64-body-click-combined/native/= cold image transports
+  unconsumed Win64 client coordinates and button state to the
+  shared hit tester from the published body rows. A click at
+  (70, 81) and immediate =C-f= reach point 133 in the single
+  frame, inactive-left pane and resized frame. Existing file,
+  split, scrollbar and clipboard tests pass. This candidate
+  builds hit cells during redisplay of an unchanged long buffer.
+  Bound that allocation and recheck the same input before
+  integrating. Extend the fixture to region drag, composed
+  text and scrollbar exclusion.
+
+** 5. Bind viewport, damage and presentation to valid generations
+
+Start in =emacs-redisplay-redisplay-window=, the row fingerprint/rebuild path,
+the frontend paint functions, and =emacs-window-window-end=. Pair point-only
+motion, jump-to-end, =C-s= search and cancel, edit above/below a visible
+range, narrowing/widening, hscroll, partial vertical scroll, split, focus
+and theme/font/overlay-only edits with GNU. Compare incremental run to a
+forced full redraw after every action. Exercise hide/expose, geometry change
+during pending repaint, and two windows showing the same buffer. An injected
+stale row or stale hit rectangle must be observed even when the text matches.
+Keep the prior scrollbar middle/end/narrow drag fixtures and use actual
+press/motion/release followed by a key to verify response and final state.
+Depends on 3 and 4. Bound work with measured viewport behavior and repeat
+latency traces for long buffers before accepting a new fast path.
+
+For the native Win64 vertical scrollbar, follow
+=w32_set_vertical_scroll_bar= in =w32term.c=. Use a native child
+control for each live window with a scrollbar. The frontend owns
+the window's reserved pixel area and accessible range. The bridge
+owns the HWND, native metrics, =SCROLLINFO= and lifetime. Update the
+control from a verified window-ID snapshot after redisplay and
+remove controls for hidden or deleted windows. Use the same
+vertical pixel transform as body rows so the track begins under
+the physical tool bar and ends before the mode line.
+
+Decode =WM_VSCROLL= as GNU does in =w32fns.c= and use
+=SIF_TRACKPOS= for the full-width thumb position. Queue the
+target window, scrollbar action, and range at the native boundary.
+The shared command loop handles line, page, top, bottom, drag
+and release for that window. Limit repeated track updates while
+preserving the final release. Compare the thumb rectangle and
+window start with GNU in default and split frames, including a
+narrowed buffer and a position above 65,535. Verify resize,
+disable, deletion and recreation, and both split selection
+orders. The body, cursor and mode-line checks stay enabled.
+
+The =win64-scrollbar-oracle/= native control probe resolves the
+default long-file comparison. For a 673 by 436 client, GNU puts
+the 17-pixel-wide body control at x=656, y=36 with bottom y=404.
+The detached minibuffer also has a zero-range control from y=420
+to y=436. A horizontal split adds a body control from x=320 to
+x=337. With 372,000 source bytes, the body handle reports
+a maximum of 334 and a page size of 5, with position 0 at the top and 330
+at the bottom. Capture after the window-end update so a new control's
+initial state does not become the reference. The accepted native
+controls initially published raw buffer offsets. The later bridge
+projects range and page into track pixels, then converts
+=SIF_TRACKPOS= to the corresponding raw offset before queueing
+the event. The GNU paired range now passes for the long-file
+fixture. The medium-file test exposes a separate input-loop
+constraint. NeLisp calls =DispatchMessageW= inside =nelisp_win32_poll=,
+so the child control's native drag message loop holds the Lisp
+redisplay loop until release. GNU's =w32_msg_worker= and
+=w32_msg_pump= own the Win32 message dispatch while shared
+input and redisplay continue. Separate the native pump from the
+Lisp loop while retaining ordered input and presentation
+handoffs. Pair body repaint, resized control rectangles, stable
+handle page and final absolute position while the button is
+still held, then verify the next keyboard command.
+
+** 6. Complete desktop chrome and first-frame styling
+
+Use =nemacs-main--startup=, frame parameters, mode/echo display, the XCB
+menu/toolbar/scrollbar modules and the W32 bridge. Load GNU menu/tool/tab
+definitions and mode state before building the view. Compare a clean launch,
+a file argument, a second frame, then a user init that changes colors,
+font, bars, and mode-line. Check first paint and settled frame separately.
+Compare the actual root/client/body rectangles, toolbar assets, alignment,
+widget states, active/inactive mode lines, fringe indicators, tooltips,
+dividers, cursor shape/blink, echo, tab selection and title. Inspect resize
+with bars toggled and a split window. Check disabled entries, mode-local
+items, submenus, Escape, hover/click, F10, and toolbar press/release against
+GNU with an observable command result. Exercise hide/show and refresh of
+dynamic Buffers entries without stale callbacks. Compare the GNU choice of
+native file dialog or minibuffer for a mouse menu, a keyboard menu and
+=C-x C-f= with dialog settings changed. Cover selection, cancellation, tooltip
+placement and focus return. The negative controls are
+a stale item after switching modes, a wrong icon that preserves dimensions,
+and a click through a bar into the buffer. This slice depends on 0, 1 and 4.
+Geometry and repaint closure require 5.
+
+** 7. Match selection, focused text input and user interaction modes
+
+Use =emacs-mouse.el=, =emacs-command-loop.el=, =xcb/nelisp-gui-selection.el=
+and the corresponding host event/clipboard services. Exercise press/drag/
+release, double-click, keyboard region, wheel modifiers and focus transfers.
+Compare coarse wheel steps and smooth touchpad deltas separately, including
+the inactive-window destination selected by =mouse-wheel-follow-mouse=.
+Pair a desktop drop on the frame and on an inactive window with GNU.
+Check the selected window, file or URI, and the drop action's actual result.
+Use a second real application or process to own/request the clipboard.
+Test both directions, empty and large Unicode payloads, ownership loss and
+paste during queued input. On X exercise PRIMARY and CLIPBOARD independently,
+including middle-button paste and incremental transfer. Pair Windows with
+the actual W32 clipboard and GNU's newline behavior. Preserve the kill ring
+and region according to the GNU action invoked.
+
+Run completion and cancellation with the minibuffer field fixture. For
+in-buffer widgets, use the bundled GNU widget definitions to build an
+editable field, checkbox, radio group and choice list. Exercise keyboard and
+pointer activation, then compare the displayed state and changes in the widget
+value. Include a Customize buffer to cover the normal entry point.
+
+Trace native preedit update, caret rectangle, candidate placement and commit
+or cancel while a normal buffer and a minibuffer have focus. PGTK filters a
+key, receives preedit/commit callbacks and sets the IM cursor location.
+GNU W32 delivers composition through Windows messages and positions native
+composition UI. Match each platform's actual route. In the user's Lisp SKK
+configuration, separately exercise toggling input mode, kana entry, candidate
+cycling, commitment, cancellation and Evil insert/normal transitions. Use
+the user's configuration only in an isolated, reproducible copy. Send
+physical keys through the desktop transport. Check preedit on the screen
+during composition and verify that cancellation preserves the original buffer
+bytes. Require exactly one text insertion through IME commit. Depends on 1
+and 4, and on real frame realization for the applicable IM. Keep any unsupported path
+an explicit failing or pending case.
+
+** 8. Close multi-frame, platform and packaged acceptance
+
+Exercise the exact release launcher and standard image on each declared OS.
+Open two windows on one buffer and two frames with different fonts. Resize,
+move between monitors, change DPI/theme, suspend/reveal the frame, open a
+dialog/popup, alternate focus, close the first frame and edit in the other.
+Under Windows repeat in a non-ASCII relocated installation, use physical
+Alt/menu keys, Unicode file dialogs/paths, real clipboard and a configured
+IME. Check opened/saved absolute paths and bytes with the OS. Use matching
+GNU configurations for each. Reject a test that loads an overlay, host
+Emacs helpers, prewarmed native objects or a fixture-specific fast path.
+Depends on 1 through 7. Require both the Wine integration run and the native
+Windows run. Keep platform-specific differences in the corpus as
+explicit reference cases with an owner and reproduction.
+
+* Acceptance corpus and receipt format
+
+The following comparison layers answer different questions. A slice can
+close its named cases independently. Full GUI parity requires the complete
+declared platform and scenario matrix.
+
+| Layer | Inputs to preserve | Outputs to compare |
+|-------+--------------------+--------------------|
+| Profiles and startup | GNU version/configure options and executable digest, NeLisp tree/diff and executable/image/loader digests, argv, launch directory, init and asset files, locale and restored-image provider map | Standard no-init launch, default startup display when applicable, scratch/file startup, normal user profile, configured modes, active buffer/mode, title, first and settled frames. |
+| Frame geometry and style | OS/toolkit/backend, theme/name/version/settings, monitor logical and device dimensions, scale, DPI-awareness mode, font files and hashes, hinting/subpixel settings, icon theme, frame parameters, blink/caret phase | Window system/frame parameters, client/body/inner/outer pixel rectangles, per-window bar/line/viewport extents, hit map, baseline, row extents and saved image crops. Capture screenshot origin and units separately from Lisp window coordinates. |
+| Rendered content | Editable buffer and Lisp fixtures, same text/properties/overlays/faces, active region and viewport, both light and dark themes plus configured fonts | First paint, edit, scroll, split, themed/unfocused frame, bidirectional and composite text, line numbers, images, fringe, decorations, mode/header/tab line, echo, cursor and damage repairs. Compare semantic row/cluster records as well as pixels. |
+| Interaction and resulting state | Physical key/button/wheel/drag/IM script, clipboard peer, distinct Open/Save targets, widget identifiers and relative coordinates, display/frame identity | Actual ordered input and command keys, selected frame/window/buffer, point, mark, window-start/end, prompt/result, subsequent paint, clipboard peer bytes or on-disk file content and observed input-to-paint timing. |
+| Controls and reruns | Baseline and candidate IDs, exact fixture and comparison commands, environment, seed, tolerances, allowed masks and case inventory | Positive and deliberately failing control, exit and completion marker, per-case PASS/FAIL/SKIP with reason, unmodified originals, pixel/geometry differences, first divergent event and reproduced result. |
+
+Save editable fixtures and scripts along with raw GNU/candidate captures.
+Use a stable directory per platform/profile/scenario/run, with a manifest
+that identifies every input by path and digest. Keep full-size lossless
+images, frame extents, normalized crops, event/command traces and diffs.
+Use the same client dimensions when comparing wraps. Test equal requested
+text columns in a separate case to expose different chrome allocations.
+Record outer decorations separately when controlled by the WM. Wait for a
+known stable presented state or deterministic blink phase. Require a
+presentation witness even when the image diff is empty.
+
+Require exact expected source positions, key ordering, command result, text
+and file bytes. Begin with exact pixel comparisons on repeatable same-host
+captures. Where GNU itself varies, characterize repeated GNU-versus-GNU
+runs and set a feature-local threshold in the fixture before comparing
+NeLisp. Permit only declared OS-controlled regions or timing variation.
+Reject shifts, lost glyphs, missing widgets, wrong states or colors even if
+an image-wide average hides them. Publish separate results for geometry,
+visible appearance, ordered input and time to a visible response. Preserve
+the first failing step and comparison. Rerun the affected cases after repair.
+
+For completion, freeze and version a feature-to-case inventory including the
+public redisplay/position APIs, display properties, frame parameters, widget
+states, supported display backends, stock/user interaction profiles and
+user-visible fallback behavior. Trace active producers at cold start. Include
+upstream ERT cases under their required graphical or batch conditions,
+paired GNU probes, desktop-input end-to-end scenarios and release-package
+tests. Include normal typing/modifier sequences, menu and toolbar activation,
+editable and read-only fields, widget state, minibuffer completion and
+quit, native dialogs and desktop drops, search, mouse region and paste,
+IME and monitor changes. Retain existing TUI consumers as a regression gate for
+shared code. Run on each named platform and report missing/unsupported cases
+and unreviewed inventory explicitly. A proposed new case changes the
+denominator. Declare full parity only for the published scope when every
+required case has a passing reproducible receipt, every negative control
+fails as designed, and independent platform review confirms the captured
+UI and interactions. The nine-item initial ledger remains useful for the
+earlier redisplay milestone.
+
+* Short verification loop for implementation slices
+
+Use Anvil's scoped caller queries before changing a shared producer. Query
+the affected core and frontend files together. The local batch query for
+=emacs-frame-pixels-cell-posn= scanned 22,083 characters across two files
+and returned 3,708 excerpt characters. It identified both position APIs
+and the mouse event consumer. The result carries an explicit-files scope.
+Use Anvil's batch context operation for related symbols when exposed.
+
+Seed each lane from the current integration tree and record the baseline
+hashes of its owned files. The Notes workspace provides
+=bin/seed-overlay-worktree.sh= and the NeLisp lane setup script. Use the
+seeded destination as the worker's working directory and check
+=git rev-parse --show-toplevel= against that exact path before writing.
+When the seed helper creates a detached worktree, =git symbolic-ref -q HEAD=
+must also fail. Compare only the owned delta on return. Shared paint files
+can contain unrelated work by several lanes. Resolve the current owners
+and check the staged source hashes before paying for a combined build.
+
+Run the smallest test that exposes the changed behavior. Check the old
+image or source as a control. Keep the GNU probe, input stream and expected
+results available for reuse. Use GNU Emacs =check-parens= on changed
+Elisp before starting the GUI or baking an image. For a change to a
+provider, check function availability on the reader or restored image
+that the normal entry point uses. A package-only change can reuse the
+reader and vendor bytecode. When seeding a stock-image proof tree, copy
+the reader and both cold sidecars and the accepted =vendor/emacs-lisp=
+bytecode before the first build. The source overlay helper excludes
+these ignored artifacts. Check the vendor bytecode manifest inside the
+proof tree before baking. A missing file such as
+=vendor/emacs-lisp/progmodes/cc-fonts.elc= can surface only after the
+initial replay has completed.
+A change to the standalone prelude requires a reader rebuild. Run a
+minimal check through the standard launcher before running the larger
+GUI workflow. Record the inputs to the reused build separately from the
+output image. Group tests that need the same new image.
+
+For short Linux XCB iterations on Lisp definitions, reuse a known compatible
+stock dump and load the exact candidate source files at the start of the
+existing GUI fixture. Then run the unchanged Xvfb input driver. In the pilot,
+the outer shell prepended the following after the fixture's lexical-binding
+header, with absolute paths to the isolated candidate tree:
+
+#+begin_src emacs-lisp
+(load "/path/to/candidate/packages/emacs-lib-core/src/emacs-redisplay.el"
+      nil t t)
+(load "/path/to/candidate/packages/nelisp-gui-xcb/src/nelisp-gui-pango.el"
+      nil t t)
+#+end_src
+
+The driver in =metric-widths-integrated/hit-parity/run.sh= accepts the
+runtime tree and dump separately from the fixture and output directory.
+Create a fresh output directory for each run. The runtime tree can be
+the known compatible build while the fixture loads sources from an
+isolated candidate tree.
+
+#+begin_src sh
+xvfb-run -a -s '-screen 0 1280x800x24 -dpi 96' \
+  bash "$driver" "$runtime_tree" "$stock_dump" "$fixture" "$output"
+#+end_src
+
+Save the reader, baseline dump, override files, fixture and launcher hashes.
+The =gui-source-overlay.MIdqvbvc/= run took 5.314 seconds and its trace is
+byte-identical to =metric-widths-integrated/hit-parity/run-trace/receipt= from
+the separately baked candidate. The trace covers fifteen hit queries, three
+paint observations and one physical click. Omitting the Pango load in
+=gui-source-overlay-control.YcKHZHQy/= restores the old 14-pixel hit boxes and
+moves the physical click from point 2 to point 1. This was one timing
+sample. The candidate's recorded dump preparation interval was about 84
+seconds, before running its fixture. Use the quick run for source-level
+diagnosis and run acceptance from a freshly produced standard image.
+
+Save one explicit receipt per run, including its executable and image
+identity, command exit code, expected case count and completion markers.
+The Notes =bin/verification-summary.sh= invokes Anvil's verifier when the
+MCP tool is unexposed. Use one numeric summary line for the count. Hash
+large images in the run command and attest the recorded digest in the
+receipt, since the verifier's per-artifact bound is 64 MiB. The trial in
+=gui-verification-receipts/= checks four stock and split geometry cases
+against the known failing capture and the fresh passing capture. It
+retains full logs and images outside the result summary.
+For the source-overlay trial, =verification.json= checks one explicit
+=GLYPH_HIT_CASES= count, requires the expected physical click and compares
+the raw trace to the freshly baked candidate's recorded digest.
+=summary.json= accepts the complete overlay and rejects the omitted-Pango
+control even though both GUI processes exit successfully.
+
+Anvil's =tools/ai/verification-reuse.py= checks a retained PASS receipt
+against declared local dependencies. The =xcb-evidence-reuse.xNT0hMH1/=
+trial checked the source manifest and the exact reader and dump hashes,
+then reused the archived 103-case XCB receipt in 0.157 seconds. Editing
+a disposable copy of one source dependency invalidated reuse. The
+check reports =execution: not-run=. Retain the large-file hash check
+alongside the receipt check because the dump exceeds the per-file limit.
+Use this result for the same archived inputs. A new source, reader or
+image requires a new run of the affected GUI cases.
+
+For repeated bakes in the same worktree, keep the bootstrap bundle
+path and =NEMACS_RUNTIME_DUMP_CACHE= stable. The existing dump builder
+checks each checkpoint's input key and image digest. In
+=xcb-dump-cache-reuse.eYwRmdV8/= it resumed the final checkpoint (4/4)
+and produced a byte-identical standard runtime dump in 3.70 seconds.
+The original empty-cache dump took 69.15 seconds. Both timings are
+from the dump builder on the same inputs. Its validation also rejected
+a one-byte mutation to a disposable checkpoint of the same size.
+Source changes resume from the last compatible stage, and the worktree
+path is part of the key. Keep cache reuse separate from the GUI smoke
+and image verification.
+
+Drive Linux windows with Xvfb and xdotool and reuse the native Win64 input
+driver in =tools/ai/win32-gui-regression.sh= under Wine. Keep the per-platform
+GNU reference for a fixture while the GNU executable, fixture, theme, scale,
+fonts and display settings remain identical. Re-run the GNU side when
+those inputs or the expected behavior change. Group screenshots, active
+minibuffer checks and pointer input after one Linux bake. Capture the
+ordered GUI events alongside pixels so a transient paint failure can be
+compared with the exact input and semantic result from that run. Record
+whole-feature status in the existing redisplay ledger when its acceptance
+case passes.

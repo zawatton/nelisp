@@ -17,7 +17,13 @@
           (setq nelisp--autoload-queue
                 (cons (list 'function symbol (symbol-function symbol))
                       nelisp--autoload-queue)))
-        (fset symbol definition)
+        ;; GNU Fdefalias: a `defalias-fset-function' (nadvice keeps advice
+        ;; added before the definition this way) installs DEFINITION.
+        (let ((hook (and (symbolp symbol)
+                         (get symbol 'defalias-fset-function))))
+          (if hook
+              (funcall hook symbol definition)
+            (fset symbol definition)))
         ;; GNU Fdefalias attaches (defun . SYMBOL) to load-history while a
         ;; file loads; outside a load this is one variable test.
         (if (and (boundp 'nelisp--lh-seg) (or load-file-name nelisp--lh-seg))
@@ -2944,6 +2950,14 @@ components lexically, without following symbolic links."
                          result)))))))))
     (if (and name
              (or (null file-name-handler-alist)
+                 ;; GNU fileio.c Fexpand_file_name consults the handlers for
+                 ;; NAME and DEFAULT-DIRECTORY; when neither has one (as for
+                 ;; ordinary local paths with e.g. `epa-file-handler'
+                 ;; registered), the plain expansion computed above is the
+                 ;; result.  `find-file-name-handler' keeps GNU's
+                 ;; `inhibit-file-name-handlers' and operation rules.
+                 (and (not (find-file-name-handler path 'expand-file-name))
+                      (not (find-file-name-handler directory 'expand-file-name)))
                  (and nelisp--file-name-handler-local-registrations
                       (equal file-name-handler-alist nelisp--file-name-handler-local-registrations)
                       ;; DIRECTORY and NAME are absolute on this leg.  The
@@ -12460,6 +12474,60 @@ FLUSH-ONLY is kept for the callers that used it to join the queue; it does nothi
         (setq result (append result (nreverse extra)))))
     result))
 
+(unless (fboundp 'nelisp-buffer--ec-cell)
+  (defun nelisp-buffer--ec-cell (buffer)
+    "Return BUFFER's registry cell when it is a live compatibility buffer."
+    (when (and (boundp 'nelisp-ec--buffers)
+               (fboundp 'nelisp-ec-buffer-p)
+               (nelisp-ec-buffer-p buffer))
+      (let ((cell (assoc (nelisp-ec-buffer-name buffer) nelisp-ec--buffers)))
+        (and (eq (cdr cell) buffer) cell)))))
+
+(unless (fboundp 'nelisp-buffer--run-list-update-hook)
+  (defun nelisp-buffer--run-list-update-hook (buffer)
+    "Run `buffer-list-update-hook' unless BUFFER inhibits buffer hooks."
+    (unless (or (and (boundp 'nelisp-buffer--inhibited-hooks)
+                     (gethash buffer nelisp-buffer--inhibited-hooks))
+                (and (fboundp 'bufferp) (bufferp buffer)
+                     (fboundp 'buffer-local-boundp)
+                     (buffer-local-boundp 'buffer-list-update-hook buffer)
+                     (null (buffer-local-value 'buffer-list-update-hook buffer))))
+      (run-hooks 'buffer-list-update-hook))))
+
+(unless (fboundp 'nelisp-buffer-record-buffer)
+  (defun nelisp-buffer-record-buffer (buffer)
+    "Record live BUFFER as most recently selected; return BUFFER.
+This updates the order used by `buffer-list', but does not run the hook."
+    (cond
+     ((and (nelisp-buffer-p buffer)
+           (eq (gethash (nelisp-buffer-name buffer) nelisp-buffer--registry)
+               buffer))
+      ;; The private order is newest-first, while `buffer-list' reverses it.
+      (setq nelisp-buffer--order
+            (append (delq buffer nelisp-buffer--order) (list buffer))))
+     ((nelisp-buffer--ec-cell buffer)
+      (let ((cell (nelisp-buffer--ec-cell buffer)))
+        (setq nelisp-ec--buffers (cons cell (delq cell nelisp-ec--buffers)))))
+     (t nil))
+    buffer))
+
+(unless (fboundp 'nelisp-buffer-bury-buffer)
+  (defun nelisp-buffer-bury-buffer (buffer)
+    "Move live BUFFER to the end of `buffer-list', returning nil."
+    (cond
+     ((and (nelisp-buffer-p buffer)
+           (eq (gethash (nelisp-buffer-name buffer) nelisp-buffer--registry)
+               buffer))
+      ;; The private order is reversed, so its head is the public list's tail.
+      (setq nelisp-buffer--order (cons buffer (delq buffer nelisp-buffer--order))))
+     ((nelisp-buffer--ec-cell buffer)
+      (let ((cell (nelisp-buffer--ec-cell buffer)))
+        (setq nelisp-ec--buffers
+              (append (delq cell nelisp-ec--buffers) (list cell)))))
+     (t (signal 'wrong-type-argument (list 'bufferp buffer))))
+    (nelisp-buffer--run-list-update-hook buffer)
+    nil))
+
 (defun nelisp-current-buffer ()
   "Return the currently selected NeLisp buffer, or nil."
   nelisp-buffer--current)
@@ -20486,13 +20554,28 @@ as a likely mistake.")
 ;; nil "Special" ...)', including the nil PARENT -- real Emacs does not
 ;; derive `special-mode' from `fundamental-mode' either, it is its own
 ;; root, same as this substrate's other modes are via `kill-all-local-
-;; variables' above).  `special-mode-map' needs no separate definition:
-;; `define-derived-mode' already generates NAME-map for every mode,
-;; including this one, from the same `map-form' in that macro.  Defined
-;; HERE, not next to `define-derived-mode' itself further up this file
-;; -- see that macro's own trailing comment for why (`nelisp--make-
+;; variables' above).  Initialize GNU's default `special-mode-map' before
+;; defining the mode, since `define-derived-mode' otherwise creates an empty
+;; map for this root mode.  Keep a prebound map, as GNU does.  Defined HERE,
+;; not next to `define-derived-mode' itself further up this file -- see that
+;; macro's own trailing comment for why (`nelisp--make-
 ;; record' must already be defined for this call's default,
 ;; freshly-allocated `special-mode-syntax-table' to succeed).
+(unless (boundp 'special-mode-map)
+  (defvar special-mode-map
+    (let ((map (make-sparse-keymap)))
+      (when (fboundp 'suppress-keymap) (suppress-keymap map))
+      (define-key map "q" 'quit-window)
+      (define-key map " " 'scroll-up-command)
+      (define-key map (vector (event-convert-list '(shift 32))) 'scroll-down-command)
+      (define-key map "\d" 'scroll-down-command)
+      (define-key map "?" 'describe-mode)
+      (define-key map "h" 'describe-mode)
+      (define-key map ">" 'end-of-buffer)
+      (define-key map "<" 'beginning-of-buffer)
+      (define-key map "g" 'revert-buffer)
+      map)
+    "Keymap for `special-mode'."))
 (unless (fboundp 'special-mode)
   (define-derived-mode special-mode nil "Special"
     "Parent major mode from which special major modes should inherit.
@@ -28899,7 +28982,13 @@ START and END select the text.  BINARY requests a unibyte digest."
            (cond
             ((and (eq algorithm 'sha256) (fboundp 'nelisp--sha256))
              (nelisp--sha256 text))
-            ((eq algorithm 'md5) (nelisp--md5-hex text))
+            ;; The Lisp MD5 costs ~4 us/byte (2 s for org-persist's hash of a
+            ;; 1 MB journal, GNU 0.03 s); large inputs go to the md5sum helper
+            ;; the other algorithms already use, short ones avoid the spawn.
+            ((and (eq algorithm 'md5)
+                  (or (< (length text) 16384)
+                      (null (nelisp--hash-program 'md5))))
+             (nelisp--md5-hex text))
             (t
              (let ((spec (nelisp--hash-program algorithm)))
                (unless spec (error "Hash helper unavailable: %s" algorithm))

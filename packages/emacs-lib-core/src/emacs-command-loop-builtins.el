@@ -63,11 +63,16 @@
       (get symbol 'emacs-stub-bulk)
       (not (fboundp symbol))))
 
-(defun emacs-command-loop-kill-emacs (&optional exit-code)
+(defun emacs-command-loop-kill-emacs (&optional exit-code restart)
   "Restore terminal input and terminate standalone NeLisp.
+EXIT-CODE and RESTART follow GNU's (kill-emacs &optional ARG RESTART)
+signature, which `save-buffers-kill-emacs' calls with two arguments;
+RESTART is not supported here and only reported.
 
 Host Emacs keeps its native `kill-emacs'.  This helper is installed as
 `kill-emacs' in standalone, or when the name is absent or a bulk stub."
+  (when restart
+    (message "kill-emacs: RESTART is not supported; exiting"))
   (let ((code (if (integerp exit-code) exit-code 0)))
     (unless (and (integerp code) (<= 0 code) (<= code 255))
       (setq code 1))
@@ -177,9 +182,16 @@ Host Emacs keeps its native `kill-emacs'.  This helper is installed as
   (defalias 'interactive-form #'emacs-command-loop--interactive-form)
   (defun commandp (object &optional for-call-interactively)
     "Recognize commands, including GNU nadvice's composed interactive spec."
-    (or (funcall emacs-command-loop-builtins--native-commandp
-                 object for-call-interactively)
-        (emacs-command-loop--commandp object))))
+    (let ((definition (if (symbolp object)
+                          (ignore-errors (indirect-function object))
+                        object)))
+      (if (and (consp definition) (eq (car definition) 'autoload))
+          ;; eval.c Fcommandp: an autoload is a command when its
+          ;; INTERACTIVE element is non-nil; the file is not loaded.
+          (and (nth 3 definition) t)
+        (or (funcall emacs-command-loop-builtins--native-commandp
+                     object for-call-interactively)
+            (emacs-command-loop--commandp object))))))
 
 ;; GNU defines these commands in C with an `interactive' spec.  The native
 ;; and polyfilled definitions here carry no spec, so `commandp' and
@@ -216,6 +228,7 @@ Host Emacs keeps its native `kill-emacs'.  This helper is installed as
     (erase-buffer "*")
     (eval-buffer "")
     (eval-region "r")
+    (forward-char "^p")
     (forward-line "^p")
     (forward-word "^p")
     (garbage-collect "")
@@ -413,6 +426,9 @@ idempotent success value expected by `nemacs-main'."
   "Command completed by the preceding command-loop iteration.")
 (defvar real-this-command nil
   "Selected command, preserved when hooks replace `this-command'.")
+(unless (boundp 'real-last-command)
+  (defvar real-last-command nil
+    "Previous command before remapping, for GNU transient commands."))
 
 (unless (boundp 'last-command-event)
   (defvar last-command-event nil
@@ -441,6 +457,27 @@ secondary source after `emacs-command-loop--unread-events' is empty."))
   (defvar inhibit-quit nil
     "Phase B.1 bridge: non-nil suppresses `quit-flag' processing."))
 
+;; GNU polls `quit-flag' in maybe_quit (eval, funcall, loops), so Lisp
+;; that sets it -- `map-y-or-n-p' answering C-g, `with-local-quit's
+;; handler -- quits at the next check.  The NeLisp evaluator has no such
+;; poll; signal `quit' when Lisp sets the flag while quitting is allowed.
+;; As in GNU, the quit leaves the flag nil.  `let'-bindings and the
+;; value `kill' (kill-emacs request) are left alone.
+(defun emacs-command-loop-builtins--quit-flag-watcher (_symbol newval op _where)
+  "Signal `quit' when OP sets `quit-flag' to NEWVAL while not inhibited."
+  (when (and (eq op 'set) newval (not (eq newval 'kill))
+             (not (and (boundp 'inhibit-quit) inhibit-quit)))
+    ;; eval.c process_quit_flag: a flag equal to `throw-on-input' (set by
+    ;; `while-no-input') throws to that tag with t instead of quitting.
+    (if (and (boundp 'throw-on-input) throw-on-input
+             (eq newval throw-on-input))
+        (throw newval t)
+      (signal 'quit nil))))
+
+(when (and (fboundp 'nelisp--repr) (fboundp 'add-variable-watcher))
+  (add-variable-watcher 'quit-flag
+                        #'emacs-command-loop-builtins--quit-flag-watcher))
+
 (unless (boundp 'throw-on-input)
   (defvar throw-on-input nil
     "Phase B.1 bridge: tag to `throw' to on next input read."))
@@ -448,6 +485,10 @@ secondary source after `emacs-command-loop--unread-events' is empty."))
 (unless (boundp 'prefix-arg)
   (defvar prefix-arg nil
     "Phase B.3 bridge: prefix arg pending for the next `call-interactively'."))
+
+(unless (boundp 'last-prefix-arg)
+  (defvar last-prefix-arg nil
+    "Prefix argument used by the most recently dispatched command."))
 
 (unless (boundp 'current-prefix-arg)
   (defvar current-prefix-arg nil

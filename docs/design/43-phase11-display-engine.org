@@ -5,6 +5,12 @@
 #+DEPENDS_ON: Doc 33 v2 LOCKED-2026-04-25 §4.4 / §4.5 / §6 / §7 / §8 R1, Doc 34 v2 LOCKED-2026-04-25 §2.2 / §2.11 / §4.2 / §6.1 frame stub invariant + display-spec consumer contract, Doc 39 v2 LOCKED-2026-04-25 §11 thin wrapper 原則, /Notes/dev/nelisp-emacs/ Doc 01 DRAFT v1 §2.1 / §3.1 / §3.2 / §3.3 Phase 1/2/3 module structure (T123 SHIPPED 想定)
 #+PARENT: Doc 33 v2 §4.4 + §4.5
 
+The [[file:nemacs/41-gnu-emacs-gui-parity.org][GNU Emacs 31.1 GUI parity design]] is the implementation plan for
+the editor-facing behavior, redisplay, and native frontend work now underway.
+It maps the GNU source to NeLisp owners and specifies the Linux and Win64
+acceptance cases. The locked Phase 11 architecture and review history below
+provide the original layer and backend context.
+
 *v2 polish summary (T132、2026-04-25)*: T129 第二弾 review (READY-TO-LOCK with
 polish、4 MINOR + 3 NIT、Claude Opus 4.7 1M context) の polish 候補 7 件を全件
 反映。主な変更:

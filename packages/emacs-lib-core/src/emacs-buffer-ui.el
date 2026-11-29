@@ -121,13 +121,16 @@ defaults to PROTECTED-NAME.  On success the result contains
             :message (format "Killed: %s" buffer-name))))))
 
 (defun emacs-buffer-ui-confirm-kill-buffer
-    (buffer name read-confirmation-function)
+    (buffer name read-confirmation-function &optional modified-p-function)
   "Return non-nil when BUFFER named NAME may be killed.
 Modified buffers call READ-CONFIRMATION-FUNCTION with the standard
 \"modified; kill anyway\" prompt.  Accepted confirmations are \"yes\",
-\"y\", \"YES\", and \"Y\"."
-  (if (and (fboundp 'emacs-buffer-buffer-modified-p)
-           (emacs-buffer-buffer-modified-p buffer))
+\"y\", \"YES\", and \"Y\".  MODIFIED-P-FUNCTION defaults to the
+NeLisp buffer modified-state predicate."
+  (if (if modified-p-function
+          (funcall modified-p-function buffer)
+        (and (fboundp 'emacs-buffer-buffer-modified-p)
+             (emacs-buffer-buffer-modified-p buffer)))
       (let ((answer
              (funcall read-confirmation-function
                       (format "Buffer %s modified; kill anyway? " name))))
@@ -460,32 +463,56 @@ for modified-buffer confirmation."
          (sync-window (plist-get plist :sync-window))
          (after-success (plist-get plist :after-success))
          (message-function (plist-get plist :message-function))
-         (default (and current-name (funcall current-name)))
+         ;; Some NeLisp startup artifacts expose stock GNU buffers to Lisp
+         ;; before the C-core buffer table has been attached.  Use that
+         ;; provider only when it owns the current buffer; ordinary host
+         ;; fixtures and NeLisp buffers continue through the C-core path.
+         (core-default (and current-name (funcall current-name)))
+         (public-current
+          (and (not core-default)
+               (fboundp 'current-buffer)
+               (fboundp 'buffer-list)
+               (fboundp 'buffer-name)
+               (let ((buffer (current-buffer)))
+                 (and buffer (memq buffer (buffer-list)) buffer))))
+         (public-provider (and (not core-default) public-current))
+         (default (if public-provider
+                      (buffer-name public-current)
+                    core-default))
          (prompt (if default
                      (format "Kill buffer (default %s): " default)
                    "Kill buffer: "))
          (name (and read-string (funcall read-string prompt)))
          (target (if (and name (> (length name) 0)) name default)))
     (when (and target (> (length target) 0))
-      (let ((buffer (emacs-buffer-ui-find-buffer target)))
+      (let ((buffer (if public-provider
+                        (and (fboundp 'get-buffer) (get-buffer target))
+                      (emacs-buffer-ui-find-buffer target))))
         (cond
          ((not buffer)
           (when message-function
             (funcall message-function "No buffer named %s" target))
           nil)
          ((not (emacs-buffer-ui-confirm-kill-buffer
-                buffer target read-string))
+                buffer target read-string
+                (and public-provider
+                     (lambda (candidate)
+                       (and (fboundp 'buffer-modified-p)
+                            (buffer-modified-p candidate))))))
           nil)
          (t
           (condition-case err
               (let ((result
-                     (cl-letf (((symbol-function
-                                 'emacs-minibuffer-yes-or-no-p)
-                                (lambda (&rest _) t)))
-                       (emacs-buffer-ui-kill-buffer-interactive buffer))))
-                (when sync-window
+                     (if public-provider
+                         (funcall #'kill-buffer buffer)
+                       (cl-letf (((symbol-function
+                                   'emacs-minibuffer-yes-or-no-p)
+                                  (lambda (&rest _) t)))
+                         (emacs-buffer-ui-kill-buffer-interactive buffer)))))
+                (when (and sync-window (not public-provider))
                   (funcall sync-window nil))
-                (when after-success
+                (when (and after-success
+                           (or (not public-provider) result))
                   (funcall after-success buffer))
                 result)
             (error

@@ -233,6 +233,51 @@
       (should (eq b (emacs-window-window-buffer)))
       (should (member "Kill buffer (default alpha): " prompts)))))
 
+(ert-deftest run-kill-buffer-command-uses-public-buffer-provider-when-core-is-empty ()
+  (let ((active (generate-new-buffer " *kill-public-active*"))
+        (named (generate-new-buffer "file with spaces.utf8"))
+        (window (selected-window)) prompts message before-list)
+    (unwind-protect
+        (with-current-buffer active
+          (set-window-buffer window active)
+          (cl-letf (((symbol-function 'nelisp-ec-current-buffer) (lambda () nil))
+                    ((symbol-function 'emacs-buffer-buffer-list) (lambda () nil)))
+            ;; Empty RET uses GNU's current public buffer as the default.
+            (should
+             (emacs-buffer-ui-run-kill-buffer-command
+              :read-string (lambda (prompt)
+                             (push prompt prompts)
+                             "")))
+            (should (equal "Kill buffer (default  *kill-public-active*): "
+                           (car prompts)))
+            (should-not (buffer-live-p active))
+            (should-not (eq active (window-buffer window)))
+            ;; An exact name selects a public buffer; no basename/extension
+            ;; aliases are introduced by the adapter.
+            (with-current-buffer named (insert "modified"))
+            (let ((answers '("file with spaces.utf8" "no")))
+              (should-not
+               (emacs-buffer-ui-run-kill-buffer-command
+                :read-string (lambda (_prompt) (pop answers)))))
+            (should (buffer-live-p named))
+            (let ((answers '("file with spaces.utf8" "yes")))
+              (should
+               (emacs-buffer-ui-run-kill-buffer-command
+                :read-string (lambda (_prompt) (pop answers)))))
+            (should-not (buffer-live-p named))
+            ;; A near-match is not treated as an alias.
+            (setq before-list (buffer-list))
+            (should-not
+             (emacs-buffer-ui-run-kill-buffer-command
+              :read-string (lambda (_prompt) "file with spaces")
+              :message-function (lambda (format-string &rest args)
+                                  (setq message (apply #'format
+                                                       format-string args)))))
+            (should (equal "No buffer named file with spaces" message))
+            (should (equal before-list (buffer-list)))))
+      (when (buffer-live-p active) (kill-buffer active))
+      (when (buffer-live-p named) (kill-buffer named)))))
+
 (ert-deftest run-kill-buffer-plan-command-uses-frontend-hooks ()
   (let (killed applied status)
     (let ((plan
