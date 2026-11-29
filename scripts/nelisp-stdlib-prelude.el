@@ -7275,15 +7275,17 @@ Doc 22 A6: arrays are iterated by index."
 
 ;; LFACE_*_INDEX (src/dispextern.h), used by `internal-get-lisp-face-attribute'
 ;; and by the GET half of every other primitive below.  `internal-set-lisp-
-;; face-attribute' does not consult this table: each of its attributes has
-;; its own validation, so it ASETs its own literal index (matching GNU's
-;; explicit `LFACE_FOO_INDEX' constants) after validating.
-(defconst nelisp--lface-attr-index-alist
-  '((:family . 1) (:foundry . 2) (:width . 3) (:height . 4) (:weight . 5)
-    (:slant . 6) (:underline . 7) (:inverse-video . 8) (:foreground . 9)
-    (:background . 10) (:stipple . 11) (:overline . 12) (:strike-through . 13)
-    (:box . 14) (:font . 15) (:inherit . 16) (:fontset . 17)
-    (:distant-foreground . 18) (:extend . 19)))
+;; face-attribute' also uses it to store common sentinel values.
+(defconst nelisp--lface-attr-indices
+  (let ((indices (make-hash-table :test 'eq)))
+    (dolist (entry '((:family . 1) (:foundry . 2) (:width . 3) (:height . 4)
+                     (:weight . 5) (:slant . 6) (:underline . 7)
+                     (:inverse-video . 8) (:foreground . 9) (:background . 10)
+                     (:stipple . 11) (:overline . 12) (:strike-through . 13)
+                     (:box . 14) (:font . 15) (:inherit . 16) (:fontset . 17)
+                     (:distant-foreground . 18) (:extend . 19)))
+      (puthash (car entry) (cdr entry) indices))
+    indices))
 
 ;; GNU font.c's `weight_table' / `slant_table' / `width_table' (the name
 ;; lists only; this runtime never resolves a name to its numeric strength,
@@ -7418,7 +7420,7 @@ face requires a live frame, which this runtime never has."
     (unless (symbolp keyword) (signal 'wrong-type-argument (list 'symbolp keyword)))
     (unless (memq frame '(nil t)) (nelisp--check-live-frame frame))
     (let* ((lface (nelisp--lface-from-face-name symbol t))
-           (index (cdr (assq keyword nelisp--lface-attr-index-alist))))
+           (index (gethash keyword nelisp--lface-attr-indices)))
       (unless index (signal 'error (list "Invalid face attribute name" keyword)))
       (let ((value (aref lface index)))
         (if (eq value :ignore-defface) 'unspecified value)))))
@@ -7431,34 +7433,38 @@ face requires a live frame, which this runtime never has."
         (list t nil)
       nil)))
 
-(defun nelisp--face-inheritance-cycle-p (value child)
-  "Elisp translation of GNU's static `face_inheritance_cycle' (src/xfaces.c),
-for the global-only store (F is always NULL in this runtime's terms)."
+(defun nelisp--inherited-face-attributes (name frame-faces)
+  "Look up NAME in FRAME-FACES, or in the new-frame defaults table."
+  (let ((name (nelisp--resolve-face-name name nil)))
+    (if frame-faces (gethash name frame-faces)
+      (nelisp--lface-from-face-name-no-resolve name nil))))
+
+(defun nelisp--face-inheritance-cycle-p (value child &optional frame-faces)
+  "Check whether VALUE inherits from CHILD in FRAME-FACES or the defaults."
   (cond
    ((consp value)
     (let ((tail value) (cycle nil))
       (while (and (consp tail) (not cycle))
         (let* ((member-face (car tail))
-               (attrs (nelisp--lface-from-face-name-no-resolve
-                       (nelisp--resolve-face-name member-face nil) nil)))
+               (attrs (nelisp--inherited-face-attributes member-face frame-faces)))
           (if (null attrs)
               (setq tail nil)
             (let ((parent (aref attrs 16)))
               (cond
                ((or (eq parent member-face) (eq parent child)) (setq cycle t))
                ((not (memq parent '(nil unspecified :ignore-defface reset)))
-                (setq cycle (nelisp--face-inheritance-cycle-p parent child)))))
+                (setq cycle (nelisp--face-inheritance-cycle-p
+                             parent child frame-faces)))))
             (setq tail (cdr tail)))))
       cycle))
    ((symbolp value)
-    (let ((attrs (nelisp--lface-from-face-name-no-resolve
-                  (nelisp--resolve-face-name value nil) nil)))
+    (let ((attrs (nelisp--inherited-face-attributes value frame-faces)))
       (when attrs
         (let ((parent (aref attrs 16)))
           (cond
            ((or (eq parent value) (eq parent child)) t)
            ((not (memq parent '(nil unspecified :ignore-defface reset)))
-            (nelisp--face-inheritance-cycle-p parent child)))))))))
+            (nelisp--face-inheritance-cycle-p parent child frame-faces)))))))))
 
 (defun nelisp--valid-inherit-shape-p (value)
   "Non-nil if VALUE is a symbol or a proper list of symbols, mirroring the
@@ -7562,10 +7568,26 @@ turned a literal t into 1, matching the C function's own order."
       (if (and (integerp to) (not (integerp result))) invalid result)))
    (t invalid)))
 
-(defun nelisp--set-lface-attribute (face lface attr value)
+(defun nelisp--set-lface-attribute (face lface attr value &optional frame-faces)
   "Validate ATTR and set it to VALUE in FACE's resolved LFACE vector.
-The caller selects the face store used for inheritance validation."
+FRAME-FACES is the frame-local table used for inheritance validation.
+If nil, check inheritance in the new-frame defaults."
   (cond
+   ((eq attr :foreground)
+    (when (null value) (setq value 'unspecified))
+    (unless (memq value '(unspecified :ignore-defface reset))
+      (unless (stringp value) (signal 'wrong-type-argument (list 'stringp value)))
+      (when (= (length value) 0) (signal 'error (list "Empty foreground color value" value))))
+    (aset lface 9 value))
+   ;; Face-spec recalculation clears most slots without attribute-specific
+   ;; validation. Inheritance and the compatibility attributes still use
+   ;; their normal setters.
+   ((and (memq value '(unspecified :ignore-defface reset))
+         (not (memq attr '(:inherit :fontset :bold :italic))))
+    (let ((index (gethash attr nelisp--lface-attr-indices)))
+      (unless index
+        (signal 'error (list "Invalid face attribute name" attr)))
+      (aset lface index value)))
    ((eq attr :family)
     (unless (memq value '(unspecified :ignore-defface reset))
       (unless (stringp value) (signal 'wrong-type-argument (list 'stringp value)))
@@ -7613,12 +7635,6 @@ The caller selects the face store used for inheritance validation."
       (unless (or (eq value t) (null value))
         (signal 'error (list "Invalid inverse-video face attribute value" value))))
     (aset lface 8 value))
-   ((eq attr :foreground)
-    (when (null value) (setq value 'unspecified))
-    (unless (memq value '(unspecified :ignore-defface reset))
-      (unless (stringp value) (signal 'wrong-type-argument (list 'stringp value)))
-      (when (= (length value) 0) (signal 'error (list "Empty foreground color value" value))))
-    (aset lface 9 value))
    ((eq attr :background)
     (when (null value) (setq value 'unspecified))
     (unless (memq value '(unspecified :ignore-defface reset))
@@ -7656,7 +7672,7 @@ The caller selects the face store used for inheritance validation."
     (aset lface 15 value))
    ((eq attr :inherit)
     (cond
-     ((or (eq value face) (nelisp--face-inheritance-cycle-p value face))
+     ((or (eq value face) (nelisp--face-inheritance-cycle-p value face frame-faces))
       (signal 'error (list "Face inheritance results in inheritance cycle" value)))
      ((nelisp--valid-inherit-shape-p value) (aset lface 16 value))
      (t (signal 'error (list "Invalid face inheritance" value)))))
@@ -7753,8 +7769,9 @@ The caller selects the face store used for inheritance validation."
                     (internal-make-lisp-face name frame)))
          (i 1))
     (while (< i (length defaults))
-      (unless (eq (aref defaults i) 'unspecified)
-        (aset local i (aref defaults i)))
+      (let ((value (aref defaults i)))
+        (cond ((eq value :ignore-defface) (aset local i 'unspecified))
+              ((not (eq value 'unspecified)) (aset local i value))))
       (setq i (1+ i)))
     nil)))
 
