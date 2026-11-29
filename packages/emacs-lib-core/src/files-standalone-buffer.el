@@ -1336,12 +1336,17 @@ not a symlink / on error / when the reader provides no
 
 (when (files--install-fallback-function-p 'file-symlink-p)
   (defun file-symlink-p (filename)
-    "Return the target of symbolic link FILENAME (a string), or nil when
-FILENAME is not a symbolic link (via readlink(2))."
+    "Return the target of symbolic link FILENAME as a string, or nil."
     (if (and files--native-file-symlink-p
              (not files--standalone-runtime-p))
         (funcall files--native-file-symlink-p filename)
-      (files--readlink filename))))
+      (let* ((path (expand-file-name filename))
+             (handler (and file-name-handler-alist
+                           (find-file-name-handler path 'file-symlink-p))))
+        (if handler
+            (funcall handler 'file-symlink-p path)
+          (and (fboundp 'nelisp--syscall-readlink)
+               (nelisp--syscall-readlink path)))))))
 
 (defvar files--truename-prefix-cache nil
   "Dynamically bound cache for resolved absolute truename prefixes.")
@@ -1436,16 +1441,23 @@ Built with `concat'/`char-to-string' since reader strings are immutable."
 (when (files--install-fallback-function-p 'file-name-case-insensitive-p)
   (defun file-name-case-insensitive-p (filename)
     "Return non-nil if FILENAME is on a case-insensitive filesystem."
-    (let* ((path (expand-file-name filename))
-           (handler (and file-name-handler-alist
-                         (find-file-name-handler
-                          path 'file-name-case-insensitive-p))))
-      (cond
-       (handler (funcall handler 'file-name-case-insensitive-p path))
-       ;; GNU 31.1's file_name_case_insensitive_err returns zero on
-       ;; Linux, where there is no case-sensitivity pathconf selector.
-       ((eq system-type 'gnu/linux) nil)
-       (t (files--probe-case-insensitivity path))))))
+    (if (and (eq system-type 'gnu/linux)
+             (null file-name-handler-alist)
+             (stringp filename)
+             (not (nelisp--string-search "\0" filename 0))
+             (stringp default-directory)
+             (nelisp--file-name-absolute-posix-p default-directory)
+             (not (nelisp--string-search "\0" default-directory 0)))
+        nil
+      (let* ((path (expand-file-name filename))
+             (handler (and file-name-handler-alist
+                           (find-file-name-handler
+                            path 'file-name-case-insensitive-p))))
+        (cond
+         (handler (funcall handler 'file-name-case-insensitive-p path))
+         ;; GNU has no case-sensitivity pathconf selector on Linux.
+         ((eq system-type 'gnu/linux) nil)
+         (t (files--probe-case-insensitivity path)))))))
 
 (defun files--mode-rwx (bits)
   "Return the 3-char rwx string for the low 3 BITS."
