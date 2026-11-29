@@ -35,6 +35,23 @@
           action (if check
                      (lambda () (regexp-speed-once "\\.xyz\\'"))
                    (lambda () (string-match "\\.xyz\\'" "a.xyz")))))
+   ((equal row "key-prefix")
+    (setq count 50000
+          action (if check
+                     (lambda () (list (string-match "\\`C-" "C-c") (match-data t)))
+                   (lambda () (string-match "\\`C-" "C-c")))))
+   ((equal row "kbd")
+    (require 'keymap)
+    (setq count 1000 action (lambda () (kbd "C-c a b"))))
+   ((equal row "keymap-set")
+    (require 'keymap)
+    (let ((map (make-sparse-keymap)))
+      (setq count 1000
+            action (lambda ()
+                     (keymap-set map "C-c a b" 'ignore)
+                     (when check (lookup-key map (kbd "C-c a b")))))))
+   ((equal row "lookups-only")
+    (setq action (lambda () (regexp-speed-lookups names modes))))
    ((member row '("compile" "cached-distinct"))
     (setq units (length regexps)
           action (if check

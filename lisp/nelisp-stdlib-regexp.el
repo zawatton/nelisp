@@ -4258,21 +4258,15 @@ This uses `nlre-string-match' backtracking with a separate match-end ceiling."
 ;; them as byte-code; the build's prelude used to define them as interpreted
 ;; source (about 14 us per call, a large share of a short `string-match').
 ;; The callers install them with `fset' under the public names.
-;; Prefilter for `string-match' and `string-match-p'.  The init replay makes
-;; over a hundred thousand calls whose pattern is an anchored ASCII literal
-;; (\\`tramp-compat-), an anchored single POSIX class (\\`[[:alnum:]]) or a
-;; plain ASCII literal, nearly all of which fail on the first character.  For
-;; those shapes a failure is decided here from the subject's first character
-;; (or, for the unanchored literal, one native substring search) without
-;; entering the matcher; anything else, every possible match and every
-;; non-ASCII subject character still takes the normal route, so match data,
-;; errors and folding are those of the matcher.  A plan is
-;; [PATTERN KIND DATA FOLDED]: KIND nil none, 1 anchored literal (DATA its
-;; first character, FOLDED that character in ASCII lower case), 2 anchored
-;; class (DATA a 128-character string, ?1 for each ASCII member), 3 plain
-;; literal searched without case folding (DATA the literal).
+;; Short plans for `string-match' and `string-match-p'. An absolute-start
+;; literal can finish from ASCII comparisons. An absolute-start class or a
+;; case-sensitive unanchored literal can prove a miss. The general matcher
+;; handles everything else, including matches needing non-ASCII translation.
+;; Plans hold a private pattern snapshot in slot 0 and a kind in slot 1.
+;; Kind 1 holds the literal, its ASCII fold, and whole-match captures.
+;; Kind 2 holds an ASCII class map. Kind 3 holds an unanchored literal.
 (defvar nlre--sm-plans (make-hash-table :test 'equal)
-  "Regexp -> prefilter plan, see `nlre--sm-reject-p'.")
+  "Regexp -> prefilter plan, see `nlre--sm-quick'.")
 (defvar nlre--sm-search-function
   (if (fboundp 'nelisp--string-search) #'nelisp--string-search #'string-search)
   "Native substring search taking NEEDLE HAYSTACK START.")
@@ -4311,8 +4305,9 @@ regexp syntax in them."
           (cond
            (class (vector nil 2 (cdr class) nil))
            ((and anchored (nlre--sm-plain-p re 2))
-            (let ((c (aref re 2)))
-              (vector nil 1 c (if (and (>= c 65) (<= c 90)) (+ c 32) c))))
+            (let ((literal (substring-no-properties re 2)))
+              (vector nil 1 literal (nlre--ascii-fold-text literal)
+                      (vector (cons 0 (length literal))))))
            ((and (not anchored) (nlre--sm-plain-p re 0))
             (vector nil 3 (copy-sequence re) nil))
            (t (vector nil nil nil nil)))))
@@ -4322,85 +4317,91 @@ regexp syntax in them."
       (puthash key plan nlre--sm-plans))
     plan))
 
-(defun nlre--sm-reject-p (re s)
-  "Non-nil when RE certainly finds no match in S from its start.
-The caller has checked both are strings and that no START was given."
-  ;; A folded search can only use the anchored plans.  Check the anchor
-  ;; before hashing, especially for lookups through a list of regexps.
-  (when (and (null search-spaces-regexp)
-             (null nlre--cap-track)
-             (or (null case-fold-search)
-                 (and (> (length re) 2)
-                      (eq (aref re 0) ?\\)
-                      (eq (aref re 1) ?`))))
-    (let ((plan (or (gethash re nlre--sm-plans) (nlre--sm-plan re))))
-      (and (aref plan 1)
-           (if (eq (aref plan 1) 3)
-               (and (null case-fold-search)
-                    (null (funcall nlre--sm-search-function (aref plan 2) s 0)))
-             ;; An anchored pattern needs a first character.  An ASCII one is
-             ;; compared as the matcher does when the buffer's canon folds
-             ;; ASCII as built in (slot 3, or no table at all).
-             (and (or (null case-fold-search)
-                      (let ((table (nlre--current-translate-table)))
-			(or (null table) (aref table 3))))
-                  (or (= (length s) 0)
-                      (let ((c (aref s 0)))
-			(and (< c 128)
-                             (if (eq (aref plan 1) 2)
-				 (eq (aref (aref plan 2) c) ?0)
-                               (if case-fold-search
-                                   (/= (if (and (>= c 65) (<= c 90)) (+ c 32) c)
-                                       (aref plan 3))
-				 (/= c (aref plan 2)))))))))))))
+(defun nlre--sm-prefix (literal string fold)
+  "Return nil for mismatch, t for a non-ASCII byte, or the matching length."
+  (let ((size (length literal)) (i 0) (answer nil))
+    (when (<= size (length string))
+      (while (and (< i size) (null answer))
+        (let ((c (aref string i)))
+          (cond ((>= c 128) (setq answer t))
+                ((/= (if (and fold (<= ?A c) (<= c ?Z)) (+ c 32) c)
+                     (aref literal i))
+                 (setq answer 'miss))
+                (t (setq i (1+ i))))))
+      (if (= i size) size (eq answer t)))))
+
+(defun nlre--sm-quick (re s)
+  "Return capture data, nil for a certain miss, or t to use the matcher."
+  (if (or search-spaces-regexp nlre--cap-track
+          (and case-fold-search
+               (not (and (> (length re) 2) (eq (aref re 0) ?\\)
+                         (eq (aref re 1) ?`)))))
+      t
+    (let* ((plan (or (gethash re nlre--sm-plans) (nlre--sm-plan re)))
+           (kind (aref plan 1)))
+      (cond
+       ((eq kind 1)
+        (let ((fold case-fold-search))
+          (if (< (length plan) 5) t
+            (if (and fold (nlre--search-translate-table re s)) t
+              (let ((answer (nlre--sm-prefix (aref plan (if fold 3 2)) s fold)))
+                (if (integerp answer) (aref plan 4) answer))))))
+       ((eq kind 2)
+        (let ((table (and case-fold-search (nlre--current-translate-table))))
+          (cond ((and table (not (aref table 3))) t)
+                ((= (length s) 0) nil)
+                (t (let ((c (aref s 0)))
+                     (or (>= c 128)
+                         (eq (aref (aref plan 2) c) ?1)))))))
+       ((eq kind 3)
+        (not (null (funcall nlre--sm-search-function (aref plan 2) s 0))))
+       (t t)))))
+
+;; Handler dispatch checks its input once, folds no characters, and does not
+;; publish the engine's scratch captures as public match data.
+(defun nlre--handler-match (regexp filename length)
+  "Return the first match start of a file handler regexp."
+  (let* ((entry (and nlre--nat-have (not nlre--cap-track)
+                     (nlre--nat-program regexp nil nil)))
+         (answer (if entry (nlre--nat-run entry filename 0 length nil length) t)))
+    (cond ((eq answer t) (string-match regexp filename nil t))
+          (answer (aref nlre--nat-caps 0)))))
 
 (defun nlre--string-match-entry (re s &optional start inhibit-modify)
   (setq inhibit-modify (or inhibit-modify inhibit-changing-match-data))
   (unless (stringp re) (signal 'wrong-type-argument (list 'stringp re)))
   (unless (stringp s) (signal 'wrong-type-argument (list 'stringp s)))
-  (if (and (null start) (nlre--sm-reject-p re s))
-      ;; A failed match leaves the match data alone.
-      (progn
-        (when (and nlre--last-buffer (null inhibit-modify))
-          (setq nlre--last-buffer nil))
-        nil)
-    (when start
-      (unless (integerp start)
-        (signal 'wrong-type-argument (list 'fixnump start)))
-      (when (or (< start (- 0 (length s))) (> start (length s)))
-        (signal 'args-out-of-range (list s start)))
-      (when (< start 0) (setq start (+ (length s) start))))
-    ;; Writing a special variable costs about two microseconds, so write
-    ;; only what the match changed.
-    (if inhibit-modify
-        ;; `nlre-string-match' stores its captures only after a complete
-        ;; match, so a signal leaves them untouched; skipping
-        ;; `unwind-protect' also keeps this function on the VM's fast frame
-        ;; path.
-        (let ((saved nlre--last-caps) (saved-buffer nlre--last-buffer))
-          (prog1 (nlre-string-match re s start)
-            (unless (eq nlre--last-caps saved) (setq nlre--last-caps saved))
-            (unless (eq nlre--last-buffer saved-buffer)
-              (setq nlre--last-buffer saved-buffer))))
-      (prog1 (nlre-string-match re s start)
-        (when nlre--last-buffer (setq nlre--last-buffer nil))))))
+  (let ((quick (if start t (nlre--sm-quick re s))))
+    (if (not (eq quick t))
+        (progn
+          (unless inhibit-modify
+            (when nlre--last-buffer (setq nlre--last-buffer nil))
+            (when (and quick (not (eq quick nlre--last-caps)))
+              (setq nlre--last-caps quick)))
+          (and quick 0))
+      (when start
+        (unless (integerp start)
+          (signal 'wrong-type-argument (list 'fixnump start)))
+        (when (or (< start (- 0 (length s))) (> start (length s)))
+          (signal 'args-out-of-range (list s start)))
+        (when (< start 0) (setq start (+ (length s) start))))
+      ;; Writing a special variable costs about two microseconds, so write
+      ;; only what the match changed.
+      (if inhibit-modify
+          ;; `nlre-string-match' stores its captures only after a complete
+          ;; match, so a signal leaves them untouched; skipping
+          ;; `unwind-protect' also keeps this function on the VM's fast frame
+          ;; path.
+          (let ((saved nlre--last-caps) (saved-buffer nlre--last-buffer))
+            (prog1 (nlre-string-match re s start)
+              (unless (eq nlre--last-caps saved) (setq nlre--last-caps saved))
+              (unless (eq nlre--last-buffer saved-buffer)
+                (setq nlre--last-buffer saved-buffer))))
+        (prog1 (nlre-string-match re s start)
+          (when nlre--last-buffer (setq nlre--last-buffer nil)))))))
 
 (defun nlre--string-match-p-entry (re s &optional start)
-  (unless (stringp re) (signal 'wrong-type-argument (list 'stringp re)))
-  (unless (stringp s) (signal 'wrong-type-argument (list 'stringp s)))
-  (if (and (null start) (nlre--sm-reject-p re s))
-      nil
-    (when start
-      (unless (integerp start)
-        (signal 'wrong-type-argument (list 'fixnump start)))
-      (when (or (< start (- 0 (length s))) (> start (length s)))
-        (signal 'args-out-of-range (list s start)))
-      (when (< start 0) (setq start (+ (length s) start))))
-    (let ((saved nlre--last-caps) (saved-buffer nlre--last-buffer))
-      (prog1 (nlre-string-match re s start)
-        (unless (eq nlre--last-caps saved) (setq nlre--last-caps saved))
-        (unless (eq nlre--last-buffer saved-buffer)
-          (setq nlre--last-buffer saved-buffer))))))
+  (nlre--string-match-entry re s start t))
 
 (defun nlre--match-string-entry (n &optional str)
   (let ((b (nlre-match-beginning n)) (e (nlre-match-end n)))

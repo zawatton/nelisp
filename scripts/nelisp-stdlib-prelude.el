@@ -2671,6 +2671,10 @@ With UNQUOTED, the caller has ruled out a leading `/:' in the names."
                (nelisp--file-name-compression-excluded-p operation)))
       nil
     (let ((tail file-name-handler-alist)
+          (size (length filename))
+          (matcher (and (fboundp 'nlre--handler-match) #'nlre--handler-match))
+          (case-fold-search nil)
+          (search-spaces-regexp nil)
           (inhibited (and (eq operation inhibit-file-name-operation)
                           inhibit-file-name-handlers))
           (pos -1) result)
@@ -2690,8 +2694,9 @@ With UNQUOTED, the caller has ruled out a leading `/:' in the names."
                      (equal regexp nelisp--file-name-handler-compression-regexp)
                      (nelisp--file-name-compression-excluded-p operation)))
                (t
-                (let ((case-fold-search nil) (search-spaces-regexp nil))
-                  (setq match (string-match regexp filename nil t)))
+                (setq match (if matcher
+                                (funcall matcher regexp filename size)
+                              (string-match regexp filename nil t)))
                 (when (and (eq handler 'jka-compr-handler)
                            (not (equal regexp nelisp--file-name-handler-compression-regexp)))
                   (setq nelisp--file-name-handler-compression-regexp (copy-sequence regexp)
