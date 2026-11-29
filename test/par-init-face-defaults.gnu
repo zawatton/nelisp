@@ -1,0 +1,5 @@
+(defaults unspecified :ignore-defface reset "red")
+(merged unspecified default)
+(local-table "blue" bold unspecified)
+(inheritance error par-init-face-child)
+(reset t unspecified reset)
