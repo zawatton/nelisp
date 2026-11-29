@@ -661,7 +661,7 @@
           (should (equal (buffer-string) "hello world\n")))))))
 
 (ert-deftest emacs-process-builtins-test/standalone-call-process-discards-stderr ()
-  "A (STDOUT nil) destination asks the shell wrapper to discard stderr."
+  "A (STDOUT nil) destination opens the null device for stderr."
   (let ((chunks (list "stdout\n"))
         (command nil))
     (cl-letf (((symbol-function 'nelisp-process-start)
@@ -674,7 +674,8 @@
         (let ((rc (emacs-process--standalone-call-process
                    "/bin/sh" nil (list t nil) '("arg"))))
           (should (eq rc 0))
-          (should (member "exec \"$@\" 2>/dev/null" command))
+          (should (string-prefix-p "exec 2>\"$1\"; shift; " (nth 2 command)))
+          (should (equal (nth 4 command) "/dev/null"))
           (should (member "/bin/sh" command))
           (should (equal (buffer-string) "stdout\n")))))))
 
@@ -692,11 +693,11 @@
         (let ((rc (emacs-process--standalone-call-process
                    "/bin/sh" nil t '("arg"))))
           (should (eq rc 0))
-          (should (member "exec \"$@\" 2>&1" command))
+          (should-not (string-match-p "2>" (nth 2 command)))
           (should (equal (buffer-string) "stdout+stderr\n")))))))
 
 (ert-deftest emacs-process-builtins-test/standalone-call-process-routes-stderr-to-file ()
-  "A (STDOUT STDERR-FILE) destination expands stderr redirection."
+  "A (STDOUT STDERR-FILE) destination passes an absolute stderr path."
   (let ((chunks (list "stdout\n"))
         (command nil)
         (stderr-file "stderr.log"))
@@ -710,11 +711,8 @@
         (let ((rc (emacs-process--standalone-call-process
                    "/bin/sh" nil (list t stderr-file) '("arg"))))
           (should (eq rc 0))
-          (should
-           (member
-            (concat "exec \"$@\" 2>"
-                    (shell-quote-argument (expand-file-name stderr-file)))
-            command))
+          (should (string-prefix-p "exec 2>\"$1\"; shift; " (nth 2 command)))
+          (should (equal (nth 4 command) (expand-file-name stderr-file)))
           (should (equal (buffer-string) "stdout\n")))))))
 
 (ert-deftest emacs-process-builtins-test/standalone-call-process-discards-and-keeps-rc ()
@@ -763,16 +761,11 @@
                    "/bin/cat" "/tmp/input.txt" nil '("--flag"))
                   0))
       (should (equal captured
-                     ;; DESTINATION nil discards stderr as well, so the
-                     ;; infile wrapper is nested inside the stderr wrapper.
                      (list emacs-process-shell-file-name
                            emacs-process-shell-command-switch
-                           "exec \"$@\" 2>/dev/null"
-                           "emacs-process-call-process-stderr"
-                           emacs-process-shell-file-name
-                           emacs-process-shell-command-switch
-                           "infile=$1; shift; exec \"$@\" < \"$infile\""
+                           "exec 2>\"$1\"; shift; exec <\"$1\"; shift; exec \"$@\""
                            "emacs-process-call-process"
+                           "/dev/null"
                            "/tmp/input.txt"
                            "/bin/cat"
                            "--flag"))))))
@@ -842,12 +835,11 @@ in `fake-command'."
     (with-temp-buffer
       (should (eq (emacs-process-call-process "/bin/sh" nil '(t nil) nil) 0))
       (should (equal (buffer-string) "hi"))
-      (should (string-match-p "2>/dev/null" (mapconcat #'identity fake-command " ")))))
+      (should (equal (nth 4 fake-command) "/dev/null"))))
   (emacs-process-builtins-test--with-fake-capture "hi"
     (with-temp-buffer
       (should (eq (emacs-process-call-process "/bin/sh" nil '(t "/tmp/cp-err") nil) 0))
-      (should (string-match-p "2>/tmp/cp-err"
-                              (mapconcat #'identity fake-command " ")))))
+      (should (equal (nth 4 fake-command) "/tmp/cp-err"))))
   (emacs-process-builtins-test--with-fake-capture "hi"
     (with-temp-buffer
       ;; DESTINATION 0 discards output and returns nil, as GNU does.
@@ -876,9 +868,9 @@ in `fake-command'."
     (should (eq (emacs-process--call-process-real-destination ec-buffer)
                 ec-buffer))
     (should-not (emacs-process--call-process-stderr-destination ec-buffer))
-    (should (equal (emacs-process--standalone-call-process-stderr-wrapper
-                    ec-buffer nil)
-                   "exec \"$@\" 2>&1"))
+    (should (equal (emacs-process--call-process-command
+                    "/bin/sh" nil ec-buffer nil nil)
+                   '("/bin/sh")))
     (should (emacs-process--destination-list-p '(t nil)))
     (should (emacs-process--destination-list-p '(:file "f")))
     (should (eq (emacs-process--call-process-real-destination '(t "err")) t))
@@ -889,7 +881,7 @@ in `fake-command'."
   (emacs-process-builtins-test--with-fake-capture "a\nb\n"
     (should (equal (emacs-process-capture-output "/bin/sh" '("-c" "x"))
                    '(0 . "a\nb\n")))
-    (should (string-match-p "2>&1" (mapconcat #'identity fake-command " ")))))
+    (should-not (string-match-p "2>" (nth 2 fake-command)))))
 
 (ert-deftest emacs-process-builtins-test/process-lines-family ()
   (should (fboundp 'process-lines))

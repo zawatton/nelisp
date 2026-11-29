@@ -790,32 +790,6 @@ would misread it as a destination list."
        (not (eq (car destination) :file))
        (cadr destination)))
 
-(defun emacs-process--standalone-call-process-stderr-wrapper (destination stderr)
-  "Return a shell wrapper fragment for standalone stderr DESTINATION.
-STDERR is the stderr component returned by
-`emacs-process--call-process-stderr-destination'."
-  (cond
-   ;; (:file FILE): stdout and stderr both go to FILE, as with a plain
-   ;; buffer destination.
-   ((and (emacs-process--destination-list-p destination)
-         (eq (car destination) :file))
-    "exec \"$@\" 2>&1")
-   ((and (emacs-process--destination-list-p destination) (null stderr))
-    "exec \"$@\" 2>/dev/null")
-   ((stringp stderr)
-    (concat "exec \"$@\" 2>"
-            (shell-quote-argument (expand-file-name stderr))))
-   ;; ERROR-DESTINATION t: stderr goes wherever stdout goes.
-   ((and (emacs-process--destination-list-p destination) (eq stderr t))
-    "exec \"$@\" 2>&1")
-   ;; Discarded stdout (nil / 0) discards stderr too.
-   ((or (null destination) (eq destination 0))
-    "exec \"$@\" 2>/dev/null")
-   ;; t, a buffer, or a buffer name: stderr is mixed into stdout.
-   ((not (emacs-process--destination-list-p destination))
-    "exec \"$@\" 2>&1")
-   (t nil)))
-
 (defun emacs-process--buffer-by-name (name)
   "Return the buffer named NAME, creating it, in the current buffer layer.
 When the session runs on the `nelisp-ec' buffer layer, `get-buffer-create'
@@ -946,23 +920,78 @@ does, the directory is expanded first, so ~/... works."
          (= (aref dir 0) ?/)
          dir)))
 
-(defun emacs-process--call-process-command (program infile args)
-  "Return command list for PROGRAM ARGS with optional INFILE redirection.
-When `default-directory' names a local absolute directory, the command
-is additionally wrapped so the child chdirs there first, matching real
-Emacs `call-process' semantics (see `emacs-process--call-process-cwd')."
-  (setq program (emacs-process--resolve-program program))
-  (let ((command
-         (if infile
-             (append (list emacs-process-shell-file-name
-                           emacs-process-shell-command-switch
-                           "infile=$1; shift; exec \"$@\" < \"$infile\""
-                           "emacs-process-call-process"
-                           infile
-                           program)
-                     args)
-           (cons program args))))
-    (emacs-process--cwd-command command)))
+(defun emacs-process--sync-cwd ()
+  "Resolve and validate the local working directory for a synchronous child."
+  (when (stringp default-directory)
+    (let* ((directory (expand-file-name
+                       (if (fboundp 'unhandled-file-name-directory)
+                           (or (unhandled-file-name-directory default-directory)
+                               "~")
+                         default-directory)))
+           (directory (if (and (> (length directory) 1)
+                               (eq (aref directory 0) ?/)
+                               (eq (aref directory 1) ?:))
+                          (substring directory 2)
+                        directory))
+           ;; Like GNU file_accessible_directory_p, probe DIR/. in one
+           ;; syscall.  This checks search permission and preserves errno.
+           (status (if (and (eq system-type 'gnu/linux)
+                            (fboundp 'nelisp--syscall-path-int))
+                       (nelisp--syscall-path-int
+                        21 (concat directory
+                                   (if (eq (aref directory (1- (length directory)))
+                                           ?/)
+                                       "." "/."))
+                        0)
+                     (cond ((file-accessible-directory-p directory) 0)
+                           ((file-directory-p directory) -13)
+                           ((file-exists-p directory) -20)
+                           (t -2)))))
+      (unless (= status 0)
+        (let ((failure
+               (pcase status
+                 (-2 '(file-missing "No such file or directory"))
+                 (-13 '(permission-denied "Permission denied"))
+                 (-20 '(file-error "Not a directory"))
+                 (-36 '(file-error "File name too long"))
+                 (-40 '(file-error "Too many levels of symbolic links"))
+                 (_ (list 'file-error (format "Unknown error %d" (- status)))))))
+          (signal (car failure)
+                  (list "Setting current directory" (cadr failure)
+                        default-directory))))
+      directory)))
+
+(defun emacs-process--call-process-command (program infile destination args cwd)
+  "Build the synchronous child argv, using one shell for fd setup and CWD.
+The process-start pipe already merges stderr into stdout.  Directory and
+redirection paths are positional parameters, so the shell does not parse them."
+  (let* ((stderr (emacs-process--call-process-stderr-destination destination))
+         (redirect-error
+          (or (stringp stderr)
+              (null destination)
+              (eq destination 0)
+              (and (emacs-process--destination-list-p destination)
+                   (not (eq (car destination) :file))
+                   (null stderr))))
+         (command (cons program args)))
+    (if (or cwd infile redirect-error)
+        (append
+         (list emacs-process-shell-file-name
+               emacs-process-shell-command-switch
+               (concat
+                ;; Redirect stderr before chdir and stdin setup, as the
+                ;; previous outer stderr wrapper did.
+                (when redirect-error "exec 2>\"$1\"; shift; ")
+                (when cwd "cd \"$1\" || exit 127; shift; ")
+                (when infile "exec <\"$1\"; shift; ")
+                "exec \"$@\"")
+               "emacs-process-call-process")
+         (when redirect-error
+           (list (if (stringp stderr) (expand-file-name stderr) "/dev/null")))
+         (when cwd (list cwd))
+         (when infile (list infile))
+         command)
+      command)))
 
 (defun emacs-process--cwd-command (command)
   "Return COMMAND wrapped so the child starts in `default-directory'.
@@ -1003,19 +1032,10 @@ reader primitive surface has no direct child-stdin redirection parameter.
 Caveat: draining after exit assumes the child's total stdout fits the
 reader's stdout buffer; multi-megabyte streaming output is out of scope
   for this synchronous path."
-  (emacs-process--check-program-exists program)
-  (let* ((command (emacs-process--call-process-command program infile args))
-         (stderr (emacs-process--call-process-stderr-destination destination))
-         (stderr-wrapper
-          (emacs-process--standalone-call-process-stderr-wrapper
-           destination stderr))
-         (command (if stderr-wrapper
-                      (append (list emacs-process-shell-file-name
-                                    emacs-process-shell-command-switch
-                                    stderr-wrapper
-                                    "emacs-process-call-process-stderr")
-                              command)
-                    command))
+  (let* ((cwd (emacs-process--sync-cwd))
+         (program (emacs-process--resolve-required-program program))
+         (command (emacs-process--call-process-command
+                   program infile destination args cwd))
          (proc (apply #'nelisp-process-start command))
          (rc (nelisp-process-wait proc))
          (raw (or (emacs-process--call-process-target-file destination)
@@ -1065,16 +1085,16 @@ temporary buffer and `call-process'."
         (kill-buffer buffer))
       (cons rc out))))
 
-(defun emacs-process--check-program-exists (program)
-  "Signal `file-missing' like GNU `call-process' when PROGRAM cannot be found."
-  (when (stringp program)
-    (let ((resolved (emacs-process--resolve-program program)))
-      (unless (and (stringp resolved)
-                   (fboundp 'file-exists-p)
-                   (file-exists-p resolved))
-        (signal 'file-missing
-                (list "Searching for program" "No such file or directory"
-                      program))))))
+(defun emacs-process--resolve-required-program (program)
+  "Resolve PROGRAM or signal the GNU `call-process' search error."
+  (unless (stringp program)
+    (signal 'wrong-type-argument (list 'stringp program)))
+  (let ((resolved (emacs-process--resolve-program program)))
+    (unless (file-exists-p resolved)
+      (signal 'file-missing
+              (list "Searching for program" "No such file or directory"
+                    program)))
+    resolved))
 
 (defvar emacs-process--region-input-counter 0
   "Counter used to name `call-process-region' temporary input files.")
