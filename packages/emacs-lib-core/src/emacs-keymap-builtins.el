@@ -264,40 +264,73 @@ Reverse enumeration leaves RESOLVE-FILTERS nil, as GNU get_keyelt does."
   "Store DEF for EVENT in KEYMAP, or delete its own binding for REMOVE."
   (setq emacs-keymap--where-is-cache nil)
   (let* ((tail (cdr keymap))
-         (first (and (consp tail) (car tail))))
+         (first (car-safe tail)))
     (cond
+     ((eq event 'keymap)
+      (error "`keymap' is reserved for embedded parent maps"))
+     ((and (consp first) (eq (car first) event)
+           (not (eq event :emacs-keymap-parent))
+           (not (and (eq event t) (vectorp (cdr first)))))
+      (if remove
+          (setcdr keymap (cdr tail))
+        (setcdr first def)))
      ((consp event)
       (emacs-keymap-builtins--store-range keymap event def remove))
-     ((and (consp first) (eq (car first) event)
-           (not (memq event '(keymap :emacs-keymap-parent t))))
-      (if remove (setcdr keymap (cdr tail))
-        (setcdr first def)))
-     ((and (characterp event) (not (consp first)) (emacs-char-table-p first))
+     ((and (characterp event) (emacs-char-table-p first))
       (emacs-keymap--slot-set first event (unless remove (or def t))))
      (t
-      (let* ((state (emacs-keymap--tail-state keymap event))
-             (slot (car state))
-             (cell (cdr state))
-             (slot-event (and slot (emacs-keymap--slot-char-p event slot)))
-             (char-table (and slot-event (emacs-char-table-p slot))))
-        (when (and cell (or remove char-table))
-          (setcdr keymap (delq cell (cdr keymap))))
+      (emacs-keymap-builtins--store-alist keymap tail event def remove))))
+  def)
+
+(defun emacs-keymap-builtins--store-alist (keymap tail event def remove)
+  "Scan KEYMAP's TAIL and update or remove its first binding for EVENT."
+  (let ((previous keymap)
+        (anchor keymap)
+        (character (characterp event))
+        (string-event (stringp event))
+        stored)
+    ;; Like store_in_keymap, stop at the first applicable binding and
+    ;; keep the last table in front of any newly inserted alist entry.
+    (while (and (consp tail) (not stored))
+      (let ((entry (car tail)))
         (cond
-         ;; A nil char-table entry permits inheritance.  An explicit
-         ;; undefined character is recorded as t.
-         (char-table
-          (emacs-keymap--slot-set slot event
-                                   (unless remove (or def t))))
-         ((and slot-event (vectorp slot))
-          (emacs-keymap--slot-set slot event def))
-         ((and slot-event (or remove (and def (not cell))))
-          (emacs-keymap--slot-set slot event (unless remove def)))
-         ((not remove)
-          (when (and slot-event (not def))
-            (emacs-keymap--slot-set slot event nil))
-          (if cell (setcdr cell def)
-            (let ((anchor (if slot (memq slot (cdr keymap)) keymap)))
-              (setcdr anchor (cons (cons event def) (cdr anchor))))))))))))
+         ((consp entry)
+          (let ((head (car entry)))
+            (cond
+             ((eq head 'keymap)
+              ;; A lookup can return a temporary composition. Mutate
+              ;; its first component, which owns the actual binding.
+              (setq tail entry anchor entry))
+             ((eq head :emacs-keymap-parent)
+              (setq tail nil))
+             ((and (eq head t) (vectorp (cdr entry)))
+              (when (and character (< event (length (cdr entry))))
+                (aset (cdr entry) event (unless remove def))
+                (setq stored t))
+              (setq anchor tail))
+             ((or (eq head event) (and string-event (equal head event)))
+              (if remove
+                  (setcdr previous (cdr tail))
+                (setcdr entry def))
+              (setq stored t)))))
+         ((eq entry 'keymap)
+          (setq tail nil))
+         ((vectorp entry)
+          (when (and character (< event (length entry)))
+            (aset entry event def)
+            (setq stored t))
+          (setq anchor tail))
+         ((emacs-char-table-p entry)
+          (when character
+            ;; Nil permits inheritance. An explicit nil definition
+            ;; is stored as t in a char table.
+            (emacs-keymap--slot-set entry event (unless remove (or def t)))
+            (setq stored t))
+          (setq anchor tail))))
+      (when tail
+        (setq previous tail tail (cdr tail))))
+    (unless (or stored remove)
+      (setcdr anchor (cons (cons event def) (cdr anchor))))))
 
 (defun emacs-keymap-builtins--store-range (keymap range def remove)
   "Set or remove RANGE in KEYMAP."
@@ -312,6 +345,8 @@ Reverse enumeration leaves RESOLVE-FILTERS nil, as GNU get_keyelt does."
           (cond
            ((or (eq entry 'keymap) (eq (car-safe entry) :emacs-keymap-parent))
             (setq tail nil))
+           ((and (consp entry) (eq (car entry) 'keymap))
+            (setq tail (cdr entry) anchor entry previous entry))
            ((emacs-char-table-p entry)
             (remhash entry emacs-keymap--native-runs)
             (set-char-table-range entry range (unless remove (or def t)))
@@ -344,11 +379,26 @@ Reverse enumeration leaves RESOLVE-FILTERS nil, as GNU get_keyelt does."
 (defun emacs-keymap-builtins--define-key (keymap key def &optional remove)
   "Define KEY as DEF in KEYMAP, or remove its own binding for REMOVE."
   (setq keymap (emacs-keymap-builtins--require-keymap keymap))
-  (let ((event (emacs-keymap-builtins--single-event key)))
-    (if event
-        (progn (emacs-keymap-builtins--store-binding keymap event def remove) def)
-      (emacs-keymap-builtins--define-events
-       keymap key (emacs-keymap-builtins--key-events key t) def remove))))
+  (let* ((size (and (vectorp key) (length key)))
+         (event (and (eq size 1) (emacs-keymap-builtins--single-event key))))
+    (cond
+     (event (emacs-keymap-builtins--store-binding keymap event def remove))
+     ((eq size 2)
+      (let ((first (aref key 0))
+            (second (aref key 1)))
+        (if (and (characterp first) (characterp second))
+            (let* ((cell (car-safe (cdr keymap)))
+                   (prefix (and (consp cell) (eq (car cell) first) (cdr cell))))
+              ;; The first sparse entry already names the prefix map.
+              ;; The general walk handles inherited and menu prefixes.
+              (if (and (consp prefix) (eq (car prefix) 'keymap))
+                  (emacs-keymap-builtins--store-binding prefix second def remove)
+                (emacs-keymap-builtins--define-events
+                 keymap key (list first second) def remove)))
+          (emacs-keymap-builtins--define-events
+           keymap key (emacs-keymap-builtins--key-events key t) def remove))))
+     (t (emacs-keymap-builtins--define-events
+         keymap key (emacs-keymap-builtins--key-events key t) def remove)))))
 
 (defun emacs-keymap-builtins--define-events (keymap key keys def remove)
   "Install decoded KEYS from KEY in KEYMAP."
