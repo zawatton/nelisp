@@ -240,26 +240,26 @@ growth of the same names reuse it.  Only such names are cached, so two
           (remhash key table)
           t)))))
 
-(defun emacs-symbol--mapatoms (function &optional obarray)
+(defun emacs-symbol--mapatoms (function &optional array)
   "Call FUNCTION on every symbol, using bucket order for managed obarrays."
-  (if (or (null obarray)
-          (and (boundp 'nelisp--initial-obarray) (eq obarray nelisp--initial-obarray)))
+  (setq array (or array obarray))
+  (if (eq array nelisp--initial-obarray)
       ;; The initial obarray, as the prelude's `mapatoms' walks it (GNU
       ;; lread.c: every symbol, nil and t included).
       (progn
         (funcall function nil)
         (funcall function t)
         (mapc function (nelisp--intern-table-symbols)))
-  (let* ((array (emacs-symbol--obarray-object obarray))
-         (state (emacs-symbol--obarray-state array)))
-    (if state
-        (let ((i 0))
-          (while (< i (length (aref state 1)))
-            (dolist (symbol (aref (aref state 1) i))
-              (funcall function symbol))
-            (setq i (1+ i))))
-      (maphash (lambda (_name symbol) (funcall function symbol))
-               (nelisp--record-ref array 1)))))
+    (let* ((array (emacs-symbol--obarray-object array))
+           (state (emacs-symbol--obarray-state array)))
+      (if state
+          (let ((i 0))
+            (while (< i (length (aref state 1)))
+              (dolist (symbol (aref (aref state 1) i))
+                (funcall function symbol))
+              (setq i (1+ i))))
+        (maphash (lambda (_name symbol) (funcall function symbol))
+                 (nelisp--record-ref array 1)))))
   nil)
 
 (defun emacs-symbol--obarray-clear (&rest arguments)
