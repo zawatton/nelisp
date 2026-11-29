@@ -960,6 +960,69 @@ path is resolved component by component the way open(2) does."
           (set-visited-file-modtime))
         (set-buffer-modified-p nil)))))
 
+(defun files--append-region-1
+    (start end filename append visit-file visit lockname)
+  "Append the encoded region to FILENAME using the raw append writer."
+  (let* ((text (cond ((stringp start) start)
+                     ((null start) (save-restriction (widen) (buffer-string)))
+                     (t (buffer-substring-no-properties start end))))
+         (coding (or coding-system-for-write
+                     (and (local-variable-p 'buffer-file-coding-system)
+                          buffer-file-coding-system)
+                     (and (boundp 'file-coding-system-alist)
+                          file-coding-system-alist
+                          (cdr (find-operation-coding-system
+                                'write-region start end filename append visit lockname)))
+                     buffer-file-coding-system
+                     'utf-8-unix))
+         (bytes
+          (cond
+           ((memq coding '(utf-8 utf-8-unix no-conversion))
+            (string-as-unibyte text))
+           ((memq coding '(utf-8-dos utf-8-mac))
+            (string-as-unibyte
+             (emacs-cc-coding-3--eol-encode text
+                                            (if (eq coding 'utf-8-dos) 'dos 'mac))))
+           (t (encode-coding-string text (files--coding-converter coding))))))
+    (setq last-coding-system-used coding)
+    (let ((lock-handler (and (not (equal lockname filename))
+                             (find-file-name-handler lockname 'lock-file))))
+      (when lock-handler
+        (funcall lock-handler 'lock-file lockname))
+      (unwind-protect
+          (let ((written (wrf filename bytes t)))
+            (unless (= written (string-bytes bytes))
+              (files--signal-output-open-error filename (- written))))
+        (when lock-handler
+          (let ((unlock-handler (find-file-name-handler lockname 'unlock-file)))
+            (when unlock-handler
+              (funcall unlock-handler 'unlock-file lockname))))))
+    (when (or (eq visit t) (stringp visit))
+      (setq buffer-file-name visit-file)
+      (set-visited-file-modtime)
+      (set-buffer-modified-p nil))
+    nil))
+
+(defun files--append-write-region (start end filename append visit lockname)
+  "Resolve file handlers before appending to a local file."
+  (let* ((filename (expand-file-name filename))
+         (visit-file (if (stringp visit) (expand-file-name visit) filename))
+         (lockname (or lockname visit-file))
+         (handler (and (files--file-name-handler-alist-active-p 'write-region)
+                       (or (find-file-name-handler filename 'write-region)
+                           (and (stringp visit)
+                                (find-file-name-handler visit 'write-region))))))
+    (if handler
+        (prog1 (funcall handler 'write-region
+                        start end filename append visit lockname nil)
+          (when (or (eq visit t) (stringp visit))
+            (setq buffer-file-name visit-file)
+            (set-buffer-modified-p nil)))
+      (unless (stringp lockname)
+        (signal 'wrong-type-argument (list 'stringp lockname)))
+      (files--append-region-1
+       start end filename append visit-file visit lockname))))
+
 (when (files--install-fallback-function-p 'write-region)
   (defun write-region
       (start end filename &optional append visit lockname mustbenew)
@@ -967,21 +1030,23 @@ path is resolved component by component the way open(2) does."
     ;; GNU fileio.c `write_region': expand FILENAME, then let a
     ;; `file-name-handler-alist' handler for `write-region' (jka-compr,
     ;; Tramp, ...) do the whole operation; a string VISIT is checked too.
-    (let ((handler
-           (and (stringp filename)
-                (files--file-name-handler-alist-active-p 'write-region)
-                (fboundp 'find-file-name-handler)
-                (or (find-file-name-handler
-                     (setq filename (files--expand-file-name filename))
-                     'write-region)
-                    (and (stringp visit)
-                         (find-file-name-handler
-                          (files--expand-file-name visit) 'write-region))))))
-      (if handler
-          (funcall handler 'write-region
-                   start end filename append visit lockname mustbenew)
-        (files--write-region-1 start end filename append visit lockname
-                               mustbenew)))))
+    (if (and append (not (numberp append)) (null mustbenew) (fboundp 'wrf))
+        (files--append-write-region start end filename append visit lockname)
+      (let ((handler
+             (and (stringp filename)
+                  (files--file-name-handler-alist-active-p 'write-region)
+                  (fboundp 'find-file-name-handler)
+                  (or (find-file-name-handler
+                       (setq filename (files--expand-file-name filename))
+                       'write-region)
+                      (and (stringp visit)
+                           (find-file-name-handler
+                            (files--expand-file-name visit) 'write-region))))))
+        (if handler
+            (funcall handler 'write-region
+                     start end filename append visit lockname mustbenew)
+          (files--write-region-1 start end filename append visit lockname
+                                 mustbenew))))))
 
 
 (defun files--current-buffer-if-available ()
