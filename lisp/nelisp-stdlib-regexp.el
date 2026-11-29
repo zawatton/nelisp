@@ -1500,8 +1500,10 @@ branch choice cannot affect a later match or the last repeated capture."
 ;; match is not fully described by literals, ASCII sets and their
 ;; alternations (non-ASCII literals, nullable or anchored starts, syntax
 ;; classes, backreferences).  Subject characters >= 128 are never skipped.
-(defun nlre--first-map-fill (node v fold)
-  "Set V for every ASCII start of NODE; return nil if NODE is not handled."
+(defun nlre--first-map-fill (node v fold &optional ascii-only)
+  "Set V for every ASCII start of NODE; return nil if NODE is not handled.
+ASCII-ONLY requires every consuming start to be an ASCII literal or range
+before case translation."
   (let ((tag (car node)))
     (cond
      ((eq tag :lit)
@@ -1513,7 +1515,10 @@ branch choice cannot affect a later match or the last repeated capture."
                (when (and fold (>= c ?a) (<= c ?z)) (aset v (- c 32) 1))
                t))))
      ((eq tag :set)
-      (let ((bm (nth 5 node)) (neg (nth 1 node)) (c 0) (ok t))
+      (let ((bm (and (or (not ascii-only)
+                         (and (not (nth 1 node)) (not (nth 3 node))))
+                     (nth 5 node)))
+            (neg (nth 1 node)) (c 0) (ok t))
         (when bm
           (while (< c 128)
             (let* ((l (if (and fold (>= c ?A) (<= c ?Z)) (+ c 32) c))
@@ -1521,16 +1526,20 @@ branch choice cannot affect a later match or the last repeated capture."
               (when (if neg (not m) m) (aset v c 1)))
             (setq c (1+ c))))
         (and bm ok)))
-     ((eq tag :group) (nlre--first-map-fill (nth 2 node) v fold))
-     ((memq tag '(:plus :lazyplus)) (nlre--first-map-fill (nth 1 node) v fold))
+     ((eq tag :group) (nlre--first-map-fill (nth 2 node) v fold ascii-only))
+     ((memq tag '(:plus :lazyplus)) (nlre--first-map-fill (nth 1 node) v fold ascii-only))
      ((eq tag :seq)
       (let ((children (nth 1 node)))
-        (and children (nlre--first-map-fill (car children) v fold))))
+        (while (and ascii-only
+                    (memq (caar children)
+                          '(:bos :eos :bol :eol :wordb :wordedge :symedge)))
+          (setq children (cdr children)))
+        (and children (nlre--first-map-fill (car children) v fold ascii-only))))
      ((eq tag :alt)
       (let ((branches (nth 1 node)) (ok (nth 1 node)))
         (while (and branches ok)
           (setq ok (and (car branches)
-                        (nlre--first-map-fill (list :seq (car branches)) v fold)))
+                        (nlre--first-map-fill (list :seq (car branches)) v fold ascii-only)))
           (setq branches (cdr branches)))
         ok))
      (t nil))))
@@ -1632,7 +1641,9 @@ branch choice cannot affect a later match or the last repeated capture."
             nlre--pattern-multibyte portable
             (and (not plan) (nlre--quick-reject-plan (or portable pre)))
             ;; Slot 8: ASCII first-character map for the generic scan.
-            (and (not plan) (nlre--first-map ast fold)))))
+            (and (not plan) (nlre--first-map ast fold))
+            ;; Slot 9 is filled on first use by the multibyte scan.
+            nil)))
 
 ;; ---- matcher (no closures; rest threaded explicitly) ----
 
@@ -3485,6 +3496,33 @@ its start position, or nil.  This is either a bare `:lit'/`:any'/`:set'/
   (let ((r (if nlre--nat-have (nlre--nat-sm regexp string start max-end nil) t)))
     (if (eq r t) (nlre-string-match-lisp regexp string start max-end) r)))
 
+(defun nlre--starter-program (compiled fold)
+  "Return a native scan program for proven starter characters of COMPILED."
+  (when (and nlre--nat-have (> (length compiled) 9))
+    (let ((entry (aref compiled 9)))
+      (unless entry
+        (let ((map (make-vector 128 0)))
+          (when (and (nlre--first-map-fill (aref compiled 0) map fold t)
+                     ;; These characters need special placement in a bracket.
+                     (= 0 (aref map ?\])) (= 0 (aref map ?-))
+                     (= 0 (aref map ?^)))
+            (let ((byte 0) (chars nil))
+              (while (< byte 128)
+                (when (= (aref map byte) 1) (push byte chars))
+                (setq byte (1+ byte)))
+              (when chars
+                ;; Under the built-in fold, only Kelvin sign and long s
+                ;; have ASCII lowercase counterparts. Scan them literally.
+                (let* ((pattern (concat "[" (apply #'string (nreverse chars)) "]"
+                                        (if (and fold (= 1 (aref map ?k))) "\\|K" "")
+                                        (if (and fold (= 1 (aref map ?s))) "\\|ſ" "")))
+                       (program (let ((case-fold-search nil)
+                                      (search-spaces-regexp nil))
+                                  (nlre--nat-compile pattern nil))))
+                  (when program (setq entry (cons program 1)))))))
+        (aset compiled 9 (or entry 'none))))
+      (if (eq entry 'none) nil entry))))
+
 (defun nlre--string-match-lisp-1 (regexp string &optional start max-end)
   "Pure-elisp `string-match'; return match start index, or nil.
 START is the first candidate start.  If MAX-END is non-nil, require the
@@ -3684,18 +3722,26 @@ of STRING.  Sets `nlre--match-data' as usual."
               (let ((nl (nlre--literal-search "\n" string i)))
                 (setq i (if nl (1+ nl) (1+ limit)))))))
          (t
-          (let ((fmap (and (null nlre--translate-table)
-                           (> (length compiled) 8) (aref compiled 8))))
+          (let* ((fmap (and (null nlre--translate-table)
+                            (> (length compiled) 8) (aref compiled 8)))
+                 (scanner (and (null nlre--translate-table) (multibyte-string-p string)
+                               (nlre--starter-program compiled nlre--fold))))
             (while (and (not hit) (<= i limit))
-              (if (and fmap (< i n)
-                       (let ((fc (aref string i)))
-                         (and (< fc 128) (eq (aref fmap fc) 0))))
-                  (setq i (1+ i))
-                (when (> ng 1) (nlre--caps-clear caps))
-                (let ((e (nlre--match-candidate top string i n)))
-                  (if e
-                      (progn (aset caps 0 (cons i e)) (setq hit i))
-                    (setq i (1+ i))))))))))))
+              (when scanner
+                (let ((result (nlre--nat-run scanner string i limit nil n)))
+                  (cond ((null result) (setq i (1+ limit)))
+                        ((eq result t) (setq scanner nil))
+                        (t (setq i (aref nlre--nat-caps 0))))))
+              (when (<= i limit)
+                (if (and (not scanner) fmap (< i n)
+                         (let ((fc (aref string i)))
+                           (and (< fc 128) (eq (aref fmap fc) 0))))
+                    (setq i (1+ i))
+                  (when (> ng 1) (nlre--caps-clear caps))
+                  (let ((e (nlre--match-candidate top string i n)))
+                    (if e
+                        (progn (aset caps 0 (cons i e)) (setq hit i))
+                      (setq i (1+ i)))))))))))))
     (when hit
       (setq nlre--last-caps caps)
       hit)))))
@@ -3881,36 +3927,68 @@ MAX-END bounds match consumption; anchors still see all of STRING."
 ;; past the ceiling (`nlre--cap-refused') and did not end on it; a miss below
 ;; the real limit is retried.  The last window ends at the real limit, where
 ;; this is the exact whole-text search of before.
+(defun nlre--window-memo (pmin pmax)
+  "Return a valid whole-buffer text snapshot for the accessible bounds."
+  (let ((buffer (and (boundp 'nelisp--current-buffer) nelisp--current-buffer)))
+    (when (and (= pmin 1) buffer (not nlre--cap-track)
+               (nlre--nat-layout-ok buffer)
+               (= pmax (1+ (aref buffer 14))))
+      (let ((memo (aref buffer 15)))
+        (when (and memo (= (car memo) (aref buffer 11)))
+          (cdr memo))))))
+
+(defun nlre--window-starter-text (regexp pmin pmax)
+  "Return the buffer snapshot for a multibyte starter scan, or nil."
+  (let ((text (nlre--window-memo pmin pmax)))
+    (when (and text (multibyte-string-p text)
+               (not search-spaces-regexp)
+               (or (not case-fold-search)
+                   (not (nlre--search-translate-table regexp text))))
+      (let* ((nlre--translate-table nil)
+             (compiled (nlre--compiled-pattern regexp)))
+        (when (and (not (aref compiled 2))
+                   (nlre--starter-program compiled case-fold-search))
+          text)))))
+
 (defun nlre--window-search (regexp base limit pmin pmax first at-point)
   "Search the buffer for REGEXP from BASE; match ends no later than LIMIT.
 PMIN and PMAX bound the accessible text.  With AT-POINT only a match
 starting at BASE counts (`looking-at').  FIRST is the first window's span.
 On success `nlre--last-caps' holds buffer positions and the result is
 non-nil; the caller owns `nlre--last-buffer' and restoring match data."
-  (let* ((wb (max pmin (1- base)))
-         (span first)
-         (cap (min limit (+ base span)))
-         (result nil) (done nil))
-    (while (not done)
-      (let* ((last (>= cap limit))
-             (text (funcall nlre--buffer-substring-function wb (min pmax (1+ cap))))
-             (nlre--cap-track (not last))
-             (nlre--cap-refused nil)
-             (hit (if at-point
-                      (let ((caps (nlre--match-at regexp text (- base wb) (- cap wb))))
-                        (when caps (setq nlre--last-caps caps) t))
-                    (nlre-string-match regexp text (- base wb) (- cap wb)))))
-        (if (and hit
-                 (or last
-                     (and (not nlre--cap-refused)
-                          (< (nlre-match-end 0) (- cap wb)))))
-            (setq result t done t)
-          (if last
-              (setq done t)
-            (setq span (* span nlre--window-growth)
-                  cap (min limit (+ base span)))))))
-    (when result (nlre--caps-offset wb))
-    result))
+  (let ((text (if at-point (nlre--window-memo pmin pmax)
+                (nlre--window-starter-text regexp pmin pmax))))
+    (if text
+        (when (if at-point
+                  (let ((caps (nlre--match-at regexp text (1- base) (1- limit))))
+                    (when caps (setq nlre--last-caps caps) t))
+                (nlre--string-match-lisp-1 regexp text (1- base) (1- limit)))
+          (nlre--caps-offset 1)
+          t)
+      (let* ((wb (max pmin (1- base)))
+             (span first)
+             (cap (min limit (+ base span)))
+             (result nil) (done nil))
+        (while (not done)
+          (let* ((last (>= cap limit))
+                 (text (funcall nlre--buffer-substring-function wb (min pmax (1+ cap))))
+                 (nlre--cap-track (not last))
+                 (nlre--cap-refused nil)
+                 (hit (if at-point
+                          (let ((caps (nlre--match-at regexp text (- base wb) (- cap wb))))
+                            (when caps (setq nlre--last-caps caps) t))
+                        (nlre-string-match regexp text (- base wb) (- cap wb)))))
+            (if (and hit
+                     (or last
+                         (and (not nlre--cap-refused)
+                              (< (nlre-match-end 0) (- cap wb)))))
+                (setq result t done t)
+              (if last
+                  (setq done t)
+                (setq span (* span nlre--window-growth)
+                      cap (min limit (+ base span)))))))
+        (when result (nlre--caps-offset wb))
+        result))))
 
 (defun nlre--looking-at (regexp &optional inhibit-modify)
   (if inhibit-modify
