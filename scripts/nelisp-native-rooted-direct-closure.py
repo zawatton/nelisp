@@ -12,6 +12,9 @@ from elftools.elf.elffile import ELFFile
 
 MAX_FUNCTIONS = 128
 MAX_FUNCTION_BYTES = 65536
+# Keep the full authenticated metadata document bounded while allowing the
+# merged reader's relocation and symbol dictionaries to exceed 4 MiB.
+MAX_METADATA_BYTES = 5 * 1024 * 1024
 # 640 KiB: the F1 closure measures 530,615 B on Win64 (296 functions,
 # call-path merge 915e1a17a plus the Schannel arity fix), 538,922 B at the
 # symbols-lane tip, and 450,361 B (295) / 441,058 B (300) on Linux; the
@@ -30,7 +33,7 @@ def bounded_read(path, limit):
 def unit_owners(metadata, directory):
     """Retain every function boundary, including unexported same-unit helpers."""
     owners = {}
-    units = json.loads(bounded_read(metadata, 4 * 1024 * 1024))
+    units = json.loads(bounded_read(metadata, MAX_METADATA_BYTES))
     if not isinstance(units, list) or len(units) > 256:
         raise ValueError("Unit metadata bound")
     total_unit_bytes = 0

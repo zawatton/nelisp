@@ -192,7 +192,9 @@ Return startup source and its manifest; constructor/numeric/call remain refused.
            (manifest (car manifest-input))
            (metadata-path (plist-get capture :metadata))
            (data-path (plist-get capture :generated-data))
-           (metadata-input (nelisp-native-rooted-startup-evidence--json metadata-path 4194304))
+           (metadata-input
+            (nelisp-native-rooted-startup-evidence--json
+             metadata-path nelisp-native-rooted-build-evidence-metadata-limit))
            (data-input (nelisp-native-rooted-startup-evidence--json data-path 1048576))
            (closure-input (nelisp-native-rooted-startup-evidence--json closure-path 4194304))
            (metadata (car metadata-input)) (data (car data-input)) (closure (car closure-input))
@@ -389,7 +391,8 @@ Return startup source and its manifest; constructor/numeric/call remain refused.
                    (equal template-hash (nelisp-native-rooted-build-evidence-source-hash template 4194304)))
         (error "Proof template changed during generation"))
       (dolist (input (list (list manifest-path 65536 (cdr manifest-input))
-                           (list metadata-path 4194304 (cdr metadata-input))
+                           (list metadata-path nelisp-native-rooted-build-evidence-metadata-limit
+                                 (cdr metadata-input))
                            (list data-path 1048576 (cdr data-input))
                            (list closure-path 4194304 (cdr closure-input))))
         (unless (equal (nth 2 input)

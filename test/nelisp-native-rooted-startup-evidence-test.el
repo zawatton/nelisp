@@ -33,7 +33,9 @@
           (with-temp-file manifest
             (insert (json-encode
                      (list :builder-sha256 builder-hash
-                           :metadata-sha256 (nelisp-native-rooted-build-evidence-source-hash metadata 4194304)
+                           :metadata-sha256
+                           (nelisp-native-rooted-build-evidence-source-hash
+                            metadata nelisp-native-rooted-build-evidence-metadata-limit)
                            :generated-data-sha256 (nelisp-native-rooted-build-evidence-source-hash data 1048576)))))
           (let ((object (car (nelisp-native-rooted-startup-evidence--json source-closure 4194304))))
             (push (cons 'active_manifest_sha256

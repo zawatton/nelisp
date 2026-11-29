@@ -30,6 +30,7 @@
           (require 'nelisp-x86-64-decode))))))
 
 (defconst nelisp-native-rooted-prelink-closure--missing (make-symbol "missing"))
+(defconst nelisp-native-rooted-prelink-closure--metadata-limit (* 5 1024 1024))
 
 (defconst nelisp-native-rooted-prelink-closure--hex-values
   (let ((v (make-vector 256 0)))
@@ -166,7 +167,7 @@ cost ~0.2 s per proof over the unit files)."
                        (funcall ref document "builder-sha256"))
           (error "Missing or changed builder source"))))
     (let* ((metadata-bytes (nelisp-native-rooted-prelink-closure--bounded-read
-                            metadata (* 4 1024 1024)))
+                            metadata nelisp-native-rooted-prelink-closure--metadata-limit))
            (data-bytes (nelisp-native-rooted-prelink-closure--bounded-read
                         data-owner (* 1024 1024))))
       (unless (and (equal (nelisp-native-rooted-prelink-closure--sha metadata-bytes)
@@ -245,7 +246,7 @@ UNIT-STATE is [RELOCATIONS VALUES BUCKETS] shared by the unit's owners."
          (owners (make-hash-table :test 'equal))
          (units (nelisp-native-rooted-prelink-closure--parse
                  (nelisp-native-rooted-prelink-closure--bounded-read
-                  metadata (* 4 1024 1024))))
+                  metadata nelisp-native-rooted-prelink-closure--metadata-limit)))
          (directory-real (nelisp-native-rooted-prelink-closure--resolve directory))
          (total-unit-bytes 0)
          (case-fold-search nil))
@@ -387,7 +388,7 @@ EVALUATOR-BOUNDARY is nil or a list of boundary function names."
         (error "C-core F1 closure requires activation and watcher owners"))
       (let* ((units (nelisp-native-rooted-prelink-closure--parse
                      (nelisp-native-rooted-prelink-closure--bounded-read
-                      metadata (* 4 1024 1024))))
+                      metadata nelisp-native-rooted-prelink-closure--metadata-limit)))
              (data-bytes (nelisp-native-rooted-prelink-closure--bounded-read
                           data-owner (* 1024 1024)))
              (data (nelisp-native-rooted-prelink-closure--parse data-bytes))
@@ -528,7 +529,7 @@ EVALUATOR-BOUNDARY is nil or a list of boundary function names."
                        (cons "metadata_sha256"
                              (nelisp-native-rooted-prelink-closure--sha
                               (nelisp-native-rooted-prelink-closure--bounded-read
-                               metadata (* 4 1024 1024))))
+                               metadata nelisp-native-rooted-prelink-closure--metadata-limit)))
                        (cons "generated_data_sha256"
                              (nelisp-native-rooted-prelink-closure--sha data-bytes))
                        (cons "runtime_memory" "pending")

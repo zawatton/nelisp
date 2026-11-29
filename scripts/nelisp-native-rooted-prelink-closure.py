@@ -30,7 +30,7 @@ def verify_manifest(manifest, metadata, directory, data_owner, source_root):
         raise ValueError("Builder source owner escapes root")
     if hashlib.sha256(_owner.bounded_read(builder, 4 * 1024 * 1024)).hexdigest() != document["builder-sha256"]:
         raise ValueError("Missing or changed builder source")
-    metadata_bytes = _owner.bounded_read(metadata, 4 * 1024 * 1024)
+    metadata_bytes = _owner.bounded_read(metadata, _owner.MAX_METADATA_BYTES)
     data_bytes = _owner.bounded_read(data_owner, 1024 * 1024)
     if (hashlib.sha256(metadata_bytes).hexdigest() != document["metadata-sha256"]
             or hashlib.sha256(data_bytes).hexdigest() != document["generated-data-sha256"]):
@@ -85,7 +85,7 @@ def prove(metadata, directory, roots, data_owner, claimed=None, max_functions=12
     if max_functions in (288, 296, 304, 320, 352, 384) and not all(name in owners for name in
                                         ("nl_n4_mark_env", "nl_n4_record", "nl_n3_notify")):
         raise ValueError("C-core F1 closure requires activation and watcher owners")
-    units = json.loads(_owner.bounded_read(metadata, 4 * 1024 * 1024))
+    units = json.loads(_owner.bounded_read(metadata, _owner.MAX_METADATA_BYTES))
     data_bytes = _owner.bounded_read(data_owner, 1024 * 1024)
     data = json.loads(data_bytes)
     if not 0 < data.get("bss-size", 0) <= 16 * 1024 * 1024:
@@ -176,7 +176,7 @@ def prove(metadata, directory, roots, data_owner, claimed=None, max_functions=12
     result = dict(domain="nelisp-rooted-prelink-text-v1", roots=list(roots), records=records,
                   total_bytes=total, status="PRELINK_DIRECT_CLOSURE_PASS",
                   metadata_sha256=hashlib.sha256(
-                      _owner.bounded_read(metadata, 4 * 1024 * 1024)).hexdigest(),
+                      _owner.bounded_read(metadata, _owner.MAX_METADATA_BYTES)).hexdigest(),
                   generated_data_sha256=hashlib.sha256(data_bytes).hexdigest(),
                   runtime_memory="pending", operation_eligibility=[])
     if os_imports:

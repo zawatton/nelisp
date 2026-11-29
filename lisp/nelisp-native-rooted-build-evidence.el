@@ -2,6 +2,9 @@
 (require 'cl-lib)
 (require 'json)
 
+(defconst nelisp-native-rooted-build-evidence-metadata-limit (* 5 1024 1024)
+  "Maximum byte size of active-unit-metadata.json.")
+
 (defun nelisp-native-rooted-build-evidence-source-hash (path limit)
   "Hash a bounded existing generation input before reading it."
   (unless (and (file-regular-p path)
@@ -171,7 +174,9 @@ evidence before compiling the driver. Unknown or ambiguous inputs are refused."
         (insert (json-encode
                  (list :domain "nelisp-rooted-active-build-v1" :builder-source relative
                        :builder-sha256 builder-hash :units (vconcat (nreverse records))
-                       :metadata-sha256 (nelisp-native-rooted-build-evidence-source-hash meta 4194304)
+                       :metadata-sha256
+                       (nelisp-native-rooted-build-evidence-source-hash
+                        meta nelisp-native-rooted-build-evidence-metadata-limit)
                        :generated-data-sha256 (nelisp-native-rooted-build-evidence-source-hash data 1048576))) "\n"))
       (list :manifest manifest :metadata meta :generated-data data))))
 
