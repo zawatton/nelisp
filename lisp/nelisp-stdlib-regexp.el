@@ -2569,6 +2569,8 @@ an ASCII literal are tested with the same canonical ASCII set bitmap."
 (defvar nlre--nat-allow-cls nil
   "Non-nil while compiling for a caller that also fills the class map.")
 (defvar nlre--nat-needs-cls nil)
+(defvar nlre--nat-syntax-bitmap nil
+  "Non-nil when the native program has a syntax-dependent ASCII bitmap.")
 (defvar nlre--nat-set-maps nil)
 (defconst nlre--nat-inf 4294967295)
 (defconst nlre--nat-header 37)
@@ -2614,7 +2616,10 @@ an ASCII literal are tested with the same canonical ASCII set bitmap."
       (when (>= (cdr (car ranges)) 128) (setq hf 1))
       (setq ranges (cdr ranges)))
     (while classes
-      (when (member (car classes) '("space" "word")) (nlre--nat-decline))
+      (when (member (car classes) '("space" "word"))
+        (unless nlre--nat-allow-cls (nlre--nat-decline))
+        (setq nlre--nat-syntax-bitmap t
+              nlre--nat-needs-cls t))
       (unless (member (car classes) '("digit" "xdigit" "ascii" "cntrl")) (setq hf 1))
       (setq classes (cdr classes)))
     ;; K and S have non-ASCII case partners (KELVIN SIGN, LONG S).
@@ -2660,6 +2665,9 @@ an ASCII literal are tested with the same canonical ASCII set bitmap."
           (list 1 c))))
      ((eq tag :any) (list 3))
      ((eq tag :set)
+      (when (and (not nlre--nat-allow-cls)
+                 (or (member "space" (nth 3 node)) (member "word" (nth 3 node))))
+        (nlre--nat-decline))
       (let ((map (nlre--nat-set-map node)))
         (cons 4 (cons (nlre--nat-set-hf node map) (nlre--nat-pack map)))))
      (t nil))))
@@ -2897,6 +2905,8 @@ an ASCII literal are tested with the same canonical ASCII set bitmap."
              (nlre--nat-nonascii nil)
              (nlre--nat-needs-syn nil)
              (nlre--nat-needs-cls nil)
+             (nlre--nat-syntax-bitmap nil)
+             (nlre--syntax-table nil)
              (nlre--nat-set-maps nil)
              (nlre--nat-pattern pat)
              (fm (make-vector 128 0))
@@ -2910,6 +2920,7 @@ an ASCII literal are tested with the same canonical ASCII set bitmap."
         (when nlre--nat-nonascii (setq flags (logior flags 8)))
         (when nlre--nat-needs-syn (setq flags (logior flags 16)))
         (when nlre--nat-needs-cls (setq flags (logior flags 32)))
+        (when nlre--nat-syntax-bitmap (setq flags (logior flags 64)))
         (when (eq (car-safe (car top)) :bos) (setq flags (logior flags 1)))
         (let ((words (append (list (+ (* 2 nlre--nat-ng) nlre--nat-nloops)
                                    nlre--nat-ng flags nlre--nat-header
@@ -2950,18 +2961,30 @@ vector is shorter (a defvar does not resize it) never runs class programs.")
 (defvar nlre--nat-last nil
   "Most recently used native program cache entry, shared across search callers.")
 
+(defun nlre--nat-syntax-key ()
+  (and nlre--syntax-table-reader (funcall nlre--syntax-table-reader)))
+
+(defun nlre--nat-cache-valid-p (entry)
+  ;; GNU compiles ASCII [:space:] and [:word:] membership into a bitmap.
+  ;; A raw char-table write leaves that bitmap cached.  A syntax-table
+  ;; switch or modify-syntax-entry invalidates it.
+  (or (= (length entry) 3)
+      (and (= (aref entry 3) nlre--syntax-cache-generation)
+           (eq (aref entry 4) (nlre--nat-syntax-key)))))
+
 (defun nlre--nat-cache-entry (re table fold literal syntax classes)
   "Return the native cache entry for RE from TABLE.
 TABLE fixes the fold and syntax capabilities of the compiled program.
 Only ordinary (first match) syntax and the built-in translation are
-compiled here.  Syntax instructions consult the live table's maps at run
-time, so switching a syntax table need not recompile the program.
-An entry is [TABLE PRIVATE-PATTERN ANSWER]; a nil ANSWER records a decline."
+compiled here.  Syntax instructions read live maps.  Syntax-dependent set
+bitmaps add their generation and table key to the cache entry.
+An entry is [TABLE PRIVATE-PATTERN ANSWER ...]; nil ANSWER records a decline."
   (let ((last nlre--nat-last))
-    (if (and last (eq table (aref last 0)) (equal re (aref last 1)))
+    (if (and last (eq table (aref last 0)) (equal re (aref last 1))
+             (nlre--nat-cache-valid-p last))
         (aref last 2)
       (let ((cached (gethash re table)))
-        (unless cached
+        (unless (and cached (nlre--nat-cache-valid-p cached))
           (let* ((src (if literal (regexp-quote re) re))
                  (nlre--nat-allow-syn syntax)
                  (nlre--nat-allow-cls classes)
@@ -2971,7 +2994,11 @@ An entry is [TABLE PRIVATE-PATTERN ANSWER]; a nil ANSWER records a decline."
                               (cons prog (aref prog 4))))
                  (key (copy-sequence re)))
             (when (>= (hash-table-count table) 2000) (clrhash table))
-            (setq cached (vector table key answer))
+            (setq cached
+                  (if (and answer (/= 0 (logand (aref prog 8) 64)))
+                      (vector table key answer nlre--syntax-cache-generation
+                              (nlre--nat-syntax-key))
+                    (vector table key answer)))
             (puthash key cached table)))
         (setq nlre--nat-last cached)
         (aref cached 2)))))
@@ -3138,11 +3165,22 @@ Programs without a class op answer nil: the plain routes already handled them."
   (nlre--nat-cache-entry re (if fold nlre--nat-cprogs-fold nlre--nat-cprogs)
                          fold nil t t))
 
+(defun nlre--nat-class-properties-safe-p (flags)
+  "Whether the native class program can use buffer-global syntax."
+  (or (not (and (boundp 'parse-sexp-lookup-properties)
+                parse-sexp-lookup-properties))
+      (and (/= 0 (logand flags 64))
+           ;; Org enables lookup even in buffers without syntax properties.
+           ;; Do not bypass the position-dependent matcher if there is any
+           ;; syntax override, or if the buffer can create one on demand.
+           (not (and (boundp 'syntax-propertize-function) syntax-propertize-function))
+           (not (text-property-not-all (point-min) (point-max) 'syntax-table nil)))))
+
 (defun nlre--nat-cls-ensure (entry)
   "Ready the syntax maps ENTRY's program reads; nil when it must not run natively."
   (let ((fl (aref (car entry) 8)))
     (and (>= (length nlre--nat-caps) 460)
-         (not (and (boundp 'parse-sexp-lookup-properties) parse-sexp-lookup-properties))
+         (nlre--nat-class-properties-safe-p fl)
          (progn (nlre--nat-cls-fill)
                 (unless (= 0 (logand fl 16)) (nlre--nat-syn-ensure))
                 t))))
@@ -3154,7 +3192,12 @@ Programs without a class op answer nil: the plain routes already handled them."
             (and fold (nlre--search-translate-table regexp string)))
         t
       (let ((entry (nlre--nat-program-cls regexp fold)))
-        (if (or (null entry) (not (nlre--nat-cls-ensure entry))) t
+        (if (or (null entry)
+                (and (boundp 'parse-sexp-lookup-properties)
+                     parse-sexp-lookup-properties
+                     (text-property-not-all 0 (length string) 'syntax-table nil string))
+                (not (nlre--nat-cls-ensure entry)))
+            t
           (let* ((n (length string))
                  (r (nlre--nat-run entry string (or start 0)
                                    (if max-end (max 0 (min n max-end)) n) nil n)))
