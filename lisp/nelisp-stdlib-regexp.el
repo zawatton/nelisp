@@ -2543,7 +2543,8 @@ an ASCII literal are tested with the same canonical ASCII set bitmap."
 ;; Program words are u32, little endian:
 ;;   [0] total registers  [1] groups  [2] flags (1 anchored at \=`, 2 first-byte
 ;;   map usable, 4 fold, 8 non-ASCII literal (text must be multibyte), 16 uses
-;;   the syntax map)  [3] entry word  [4] literal probe  [5..36] first map
+;;   the syntax map, 128 proved ASCII starts)
+;;   [3] entry word  [4] literal probe  [5..36] first map
 ;;   [37..] code.
 ;; The probe stores up to three required ASCII bytes (low 24 bits), their
 ;; count (bits 24..25), and whether they precede absolute EOS (bit 26).
@@ -2565,7 +2566,8 @@ an ASCII literal are tested with the same canonical ASCII set bitmap."
 ;; flag 32 marks such a program: the exec declines it when the caps vector is
 ;; shorter than 460.  A literal non-ASCII character compiles to the CHAR
 ;; ops of its UTF-8 bytes (outside repetition), as GNU matches the bytes of a
-;; multibyte pattern.
+;; multibyte pattern.  23 REQUIRE BYTE WIDTH rejects the current branch if
+;; BYTE is absent in the next WIDTH bytes, without consuming text.
 (defvar nlre--nat-code nil)
 (defvar nlre--nat-pc 0)
 (defvar nlre--nat-ng 1)
@@ -2815,10 +2817,55 @@ an ASCII literal are tested with the same canonical ASCII set bitmap."
           (nlre--nat-bounded atom (nth 2 node)))))
      (t (nlre--nat-decline)))))
 
+(defun nlre--prefix-byte-width (node fold)
+  "Return an upper byte bound for the short literal NODE, or nil."
+  (let ((tag (car node)))
+    (cond
+     ((eq tag :lit)
+      (let ((c (nth 1 node)))
+        (and (< c 128)
+             (if (and fold (memq c '(?k ?K ?s ?S))) 3 1))))
+     ((eq tag :seq)
+      (let ((children (nth 1 node)) (width 0))
+        (while (and children width)
+          (let ((part (nlre--prefix-byte-width (pop children) fold)))
+            (setq width (and part (+ width part)))))
+        width))
+     ((eq tag :alt)
+      (let ((branches (nth 1 node)) (width 0))
+        (while (and branches width)
+          (let ((part (nlre--prefix-byte-width (list :seq (pop branches)) fold)))
+            (setq width (and part (max width part)))))
+        width))
+     ((eq tag :group) (nlre--prefix-byte-width (nth 2 node) fold))
+     ((memq tag '(:opt :lazyopt)) (nlre--prefix-byte-width (nth 1 node) fold)))))
+
+(defun nlre--bounded-inner-literal (nodes fold)
+  "Return (BYTE . WIDTH) when NODES require BYTE within a bounded prefix."
+  (let ((width 0) result)
+    (while (and width (< width 24) nodes (not result))
+      (let* ((node (pop nodes))
+             (tag (car node))
+             (c (nth 1 node)))
+        (cond
+         ((eq tag :seq) (setq nodes (append c nodes)))
+         ((eq tag :group) (push (nth 2 node) nodes))
+         ((and (eq tag :lit) (> width 0) (<= 33 c) (< c 127)
+               (not (nlre--nat-letter-p c)))
+          (setq result (cons c (1+ width))))
+         (t (let ((part (nlre--prefix-byte-width node fold)))
+              (setq width (and part (+ width part))))))))
+    result))
+
 (defun nlre--nat-nodes (nodes)
   (while nodes
-    (nlre--nat-node (car nodes))
-    (setq nodes (cdr nodes))))
+    ;; A stable inner literal can disqualify a branch before a word
+    ;; assertion would defer to the multibyte matcher. The original
+    ;; assertion and capture instructions still run on a possible match.
+    (when (memq (caar nodes) '(:wordedge :symedge))
+      (let ((literal (nlre--bounded-inner-literal (cdr nodes) nlre--nat-fold)))
+        (when literal (nlre--nat-emit 23 (car literal) (cdr literal)))))
+    (nlre--nat-node (pop nodes))))
 
 (defun nlre--nat-first-atom (node fm)
   (let ((tag (car node)) (c 0))
@@ -2927,7 +2974,13 @@ an ASCII literal are tested with the same canonical ASCII set bitmap."
         (nlre--nat-node ast)
         (nlre--nat-emit 0)
         (unless (nlre--nat-first-node ast fm)
-          (setq flags (logior flags 2)))
+          (setq flags (logior flags 2))
+          ;; A broad first map cannot skip high bytes. Reuse the portable
+          ;; starter proof for programs with word/symbol assertions, which
+          ;; would otherwise decline on unrelated multibyte characters.
+          (when (and nlre--nat-needs-syn
+                     (nlre--first-map-fill ast (make-vector 128 0) fold t))
+            (setq flags (logior flags 128))))
         (when nlre--nat-nonascii (setq flags (logior flags 8)))
         (when nlre--nat-needs-syn (setq flags (logior flags 16)))
         (when nlre--nat-needs-cls (setq flags (logior flags 32)))
@@ -2957,7 +3010,7 @@ an ASCII literal are tested with the same canonical ASCII set bitmap."
   "Like `nlre--nat-lits' for case-folding searches.")
 (defvar nlre--nat-scratch nil
   "Preallocated registers, undo log and backtrack frames of `nelisp--rx-exec'.")
-(defvar nlre--nat-caps (make-vector 460 -1)
+(defvar nlre--nat-caps (make-vector 461 -1)
   "Capture positions written by `nelisp--rx-exec' (two per group, 204 slots),
 then the 128-entry syntax map read by the word and symbol assertions (204..331)
 and the 128-entry class-code map read by SYNCLS (332..459).  An image whose
@@ -3156,11 +3209,8 @@ A refill also fills the assertion map (`nlre--nat-maps-fill')."
                  (= nlre--syntax-cache-generation nlre--nat-cls-gen))
       (nlre--nat-maps-fill key))))
 
-;; Class programs (SYNCLS) are used only by `nlre--nat-looking-at' and the
-;; `string-match' entry in `nlre-string-match-lisp' (both without a harvested
-;; row), through the functions below, which are not harvested either.  The
-;; harvested `nlre--nat-program', `nlre--nat-program-syn' and `nlre--nat-bsearch'
-;; keep declining class atoms, so re-search-forward/backward are unchanged.
+;; Class programs (SYNCLS) have their own cache and are tried after the
+;; native routes that support assertions without consuming syntax classes.
 (defvar nlre--nat-cls-enable t
   "Non-nil lets class atoms (\\w \\sC ...) run on the native matcher.
 Default t since F415: the class map is voided by `nlre--ct-epoch-sync' when any
@@ -3222,6 +3272,23 @@ Programs without a class op answer nil: the plain routes already handled them."
                    nlre--nat-caps
                    (or nlre--nat-scratch
                        (setq nlre--nat-scratch (make-string 3200000 0)))))
+
+(defun nlre--nat-run-buffer (entry buffer text start limit anchored)
+  "Run ENTRY on BUFFER's current TEXT snapshot, using the buffer's byte cache."
+  (let ((n (aref buffer 14)))
+    (if (and (multibyte-string-p text) (> (length nlre--nat-caps) 460))
+        (let ((scratch (or nlre--nat-scratch
+                           (setq nlre--nat-scratch (make-string 3200000 0)))))
+          ;; Negative flags opt in to the buffer hint. The matcher does not
+          ;; call Lisp, and the slot is cleared on either result.
+          (aset nlre--nat-caps 460 buffer)
+          (let ((answer (nelisp--rx-exec
+                         (car entry) text start limit
+                         (- -1 (+ (* 2 n) (if anchored 1 0)))
+                         nlre--nat-caps scratch)))
+            (aset nlre--nat-caps 460 -1)
+            answer))
+      (nlre--nat-run entry text start limit anchored n))))
 
 (defun nlre--nat-publish (ng offset)
   "Store the captures the native matcher left in `nlre--nat-caps' as
@@ -3331,9 +3398,9 @@ Slots follow `nelisp-buffer': 11 tick, 15 text memo."
                          (if (= 0 (logand fl 32))
                              (progn
                                (unless (= 0 (logand fl 16)) (nlre--nat-syn-ensure))
-                               (nlre--nat-run entry text (1- pt) (aref b 14) t (aref b 14)))
+                               (nlre--nat-run-buffer entry b text (1- pt) (aref b 14) t))
                            (if (nlre--nat-cls-ensure entry)
-                               (nlre--nat-run entry text (1- pt) (aref b 14) t (aref b 14))
+                               (nlre--nat-run-buffer entry b text (1- pt) (aref b 14) t)
                              t)))))
                 (cond ((eq r t) t)
                       ((null r) nil)
@@ -3341,9 +3408,8 @@ Slots follow `nelisp-buffer': 11 tick, 15 text memo."
                          (setq nlre--last-buffer b)
                          'yes))))))))))
 
-;; F418: re-search with class atoms.  `nlre--nat-bsearch' (harvested) declines them,
-;; so the two functions below, which have no harvested row, take over: same
-;; preconditions and result protocol (t = declined, nothing changed).
+;; F418: `nlre--nat-bsearch' declines class atoms, so the route below
+;; handles them with the same preconditions and result protocol.
 (defun nlre--nat-entry-ready (entry)
   "Ready the syntax maps ENTRY reads; nil when it must not run natively."
   (if (= 0 (logand (aref (car entry) 8) 32))
@@ -3367,7 +3433,7 @@ Slots follow `nelisp-buffer': 11 tick, 15 text memo."
                  (lim (if bound (min bound pmax) pmax))
                  (text (and (>= lim pt) (nlre--nat-searchable-text b regexp))))
             (if (null text) t
-              (let ((r (nlre--nat-run entry text (1- pt) (1- lim) nil (aref b 14))))
+              (let ((r (nlre--nat-run-buffer entry b text (1- pt) (1- lim) nil)))
                 (cond
                  ((eq r t) t)
                  ((null r)
@@ -3991,7 +4057,7 @@ non-nil; the caller owns `nlre--last-buffer' and restoring match data."
         result))))
 
 (defun nlre--looking-at (regexp &optional inhibit-modify)
-  (if inhibit-modify
+  (if (or inhibit-modify inhibit-changing-match-data)
       (let ((saved nlre--last-caps) (saved-buffer nlre--last-buffer))
         (prog1 (nlre--looking-at-1 regexp)
           (setq nlre--last-caps saved nlre--last-buffer saved-buffer)))

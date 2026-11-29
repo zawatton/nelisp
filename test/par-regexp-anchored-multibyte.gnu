@@ -1,0 +1,5 @@
+(anchored (8194 8203 8201 8203) 8194 t)
+(preserves-match t t)
+(inhibit-match t t)
+(multibyte-starter t 9 5)
+(bounded-literal t 14 (8 14 8 13))
