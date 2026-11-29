@@ -44536,11 +44536,12 @@ backtrace printer needed `m5_prin1' and its own transitive closure.")
       delete-char
       atan butlast ceiling eval featurep floor intern intern-soft last log make-char-table
       nelisp--debug-switch nelisp--gc-diag nelisp--eval-source-string
-      nelisp--syscall-read-file nelisp--syscall-readdir-names nelisp-socket-accept
+      nelisp--syscall-read-file nelisp-socket-accept
       provide rdf signal string-to-number truncate)
     ((1 . 3)
       insert-char
-      nelisp--env-globals-op nelisp--native-substring require substring)
+      nelisp--env-globals-op nelisp--native-substring nelisp--syscall-readdir-names
+      require substring)
     ((1 . 4)
       nelisp--read-all-from-string-native)
     ((1 . 5)
@@ -47218,7 +47219,7 @@ Other targets return nil, preserving their generated process source exactly."
       (let* ((path_sx (wf_arg_ptr args 0))
              (offset (wf_argval args 1))
              (cpath (nl_bi_make_cpath path_sx))
-             (buf (alloc-bytes 144 8))
+             (buf (frame-alloc-or-heap 144))
              (rc (nl_os_stat_path cpath buf)))
         (if (< rc 0)
             (wf_write_int_w 0 rc)
@@ -47261,7 +47262,7 @@ Other targets return nil, preserving their generated process source exactly."
       (seq
       (let* ((path_sx (wf_arg_ptr args 0))
              (cpath (nl_bi_make_cpath path_sx))
-             (buf (alloc-bytes 4096 1))
+             (buf (frame-alloc-or-heap 4096))
              (n (nl_os_readlink_path cpath buf 4096)))
         (if (< n 0)
             3
@@ -47275,12 +47276,12 @@ Other targets return nil, preserving their generated process source exactly."
     ;; d_name@19 (NUL-terminated).
     ;; Pure elisp, no new Rust.
     ;; Doc 215 word ABI: result WORD, 0 after the signal is stashed.
-    (defun nl_bi_syscall_readdir_buffer_w (path_sx sep _pad)
+    (defun nl_bi_syscall_readdir_buffer_w (path_sx sep report_errno)
       (seq
       (let* ((cpath (nl_bi_make_cpath path_sx))
              (fd (nl_os_open_dir cpath)))
         (if (< fd 0)
-            3
+            (if (= report_errno 0) 3 (wf_write_int_w 0 fd))
           ;; Most directories fit in one small read. Keep the input buffer
           ;; separate from the result, which grows only as names arrive.
           (let* ((dbuf (frame-alloc-or-heap 8192))
@@ -47322,7 +47323,11 @@ Other targets return nil, preserving their generated process source exactly."
                                (setq pos (+ pos reclen))))))))
                   0)))
              (nl_os_close_dir fd)
-             (seq (nl_alloc_str_w sbuf slen 0))))))
+             ;; An opening failure is negative; a reading failure is positive.
+             ;; Linux readdir treats ENOENT from a removed directory as EOF.
+             (if (and (/= report_errno 0) (< n 0) (/= n -2))
+                 (wf_write_int_w 0 (- 0 n))
+               (nl_alloc_str_w sbuf slen 0))))))
         ))
     (defun nl_bi_syscall_readdir_buffer (path_sx sep out)
       (nl_abi_word_to_rc (nl_bi_syscall_readdir_buffer_w path_sx sep 0) out))
@@ -47333,9 +47338,14 @@ Other targets return nil, preserving their generated process source exactly."
              (nul-separated
               (if (= (nl_word_tag64 rest) 7)
                   (if (= (nl_val_tag (nl_cons_car_word rest)) 0) 0 1)
+                0))
+             (tail (if (= (nl_word_tag64 rest) 7) (nl_cons_cdr_word rest) 3))
+             (report_errno
+              (if (= (nl_word_tag64 tail) 7)
+                  (if (= (nl_val_tag (nl_cons_car_word tail)) 0) 0 1)
                 0)))
         (nl_bi_syscall_readdir_buffer_w
-         (wf_arg_ptr args 0) (if (= nul-separated 1) 0 10) 0))
+         (wf_arg_ptr args 0) (if (= nul-separated 1) 0 10) report_errno))
         ))
     ;; Decode one flat readdir buffer natively.  Build the list tail-forward
     ;; while scanning byte offsets so there is neither an interpreted `aref'

@@ -2424,32 +2424,47 @@ Result keeps the trailing slash."
 ;; answered "/" -- turning a relative nothing into the filesystem root,
 ;; which is as wrong as a path result gets.
 (defun file-name-as-directory (path)
-  "Return PATH with a trailing `/' appended if not already present."
+  "Return PATH with a trailing `/' appended if needed."
   (nelisp--check-string path)
-  (cond
-   ((= (length path) 0) "./")
-   ((eq (aref path (1- (length path))) ?/) path)
-   (t (concat path "/"))))
+  (let ((handler (and (boundp 'file-name-handler-alist)
+                      file-name-handler-alist
+                      (find-file-name-handler path 'file-name-as-directory))))
+    (if handler
+        (let ((result (funcall handler 'file-name-as-directory path)))
+          (unless (stringp result)
+            (error "Invalid handler in `file-name-handler-alist'"))
+          result)
+      (let ((n (length path)))
+        (cond
+         ((= n 0) (if (multibyte-string-p path) (string-to-multibyte "./") "./"))
+         ((eq (aref path (1- n)) ?/) (substring-no-properties path))
+         (t (concat (if (gethash path nelisp--tp-string-properties)
+                        (substring-no-properties path)
+                      path)
+                    "/")))))))
 ;; Emacs strips the whole run of trailing slashes, not one of them:
 ;; "a//" is "a".  Stripping exactly one left "a/", which still names a
 ;; directory and so defeats the point of calling this at all.  A name that
 ;; is nothing but slashes keeps one, matching Emacs on "/" and "///".
 (defun directory-file-name (path)
   (nelisp--check-string path)
-  (let* ((n (length path))
+  (let* ((length (length path))
+         (n length)
          ;; A Win32 drive root is still a root after its redundant trailing
          ;; separators are removed.  Keep exactly the slash after the colon.
          (root-length
-          (and (eq system-type 'windows-nt)
-               (>= n 3)
-               (or (<= ?A (aref path 0) ?Z)
-                   (<= ?a (aref path 0) ?z))
-               (eq (aref path 1) ?:)
-               (eq (aref path 2) ?/)
-               3)))
-    (while (if (> n (or root-length 1)) (eq (aref path (1- n)) ?/) nil)
+          (cond ((and (= n 2) (equal path "//")) 2)
+                ((and (eq system-type 'windows-nt)
+                      (>= n 3)
+                      (or (<= ?A (aref path 0) ?Z)
+                          (<= ?a (aref path 0) ?z))
+                      (eq (aref path 1) ?:)
+                      (eq (aref path 2) ?/))
+                 3)
+                (t 1))))
+    (while (and (> n root-length) (eq (aref path (1- n)) ?/))
       (setq n (1- n)))
-    (if (= n (length path)) path (substring path 0 n))))
+    (if (= n length) path (substring path 0 n))))
 ;; Rust-min batch 7d (2026-05-07, Doc 50 stage 2): `expand-file-name'
 ;; and `file-truename' migrated from Rust to elisp.  expand-file-name
 ;; is pure path arithmetic + a `default-directory' lookup; it needs
@@ -2713,17 +2728,18 @@ With UNQUOTED, the caller has ruled out a leading `/:' in the names."
   (and (> (length name) 0) (eq (aref name 0) ?/)))
 
 (defun nelisp--file-name-needs-normalization-p (name)
-  ;; The raw search gives byte offsets.  These ASCII needles cannot match
-  ;; inside a multibyte character, and we only use the offsets as predicates.
-  (let ((end (length name)))
-    (or (nelisp--string-search "//" name 1)
-        (nelisp--string-search "/./" name 0)
-        (nelisp--string-search "/../" name 0)
-        (and (> end 1) (eq (aref name (1- end)) ?.)
-             (or (eq (aref name (- end 2)) ?/)
-                 (and (> end 2)
-                      (eq (aref name (- end 2)) ?.)
-                      (eq (aref name (- end 3)) ?/)))))))
+  ;; ASCII needles cannot match inside a multibyte character.  Avoid the
+  ;; component checks altogether for the common case with no slash-dot.
+  (or (nelisp--string-search "//" name 1)
+      (and (nelisp--string-search "/." name 0)
+           (or (nelisp--string-search "/./" name 0)
+               (nelisp--string-search "/../" name 0)
+               (let ((end (length name)))
+                 (and (eq (aref name (1- end)) ?.)
+                      (or (eq (aref name (- end 2)) ?/)
+                          (and (> end 2)
+                               (eq (aref name (- end 2)) ?.)
+                               (eq (aref name (- end 3)) ?/)))))))))
 
 (defun nelisp--normalize-absolute-file-name (name)
   ;; Track the written prefix in reverse, including its separators.
@@ -2897,57 +2913,61 @@ With UNQUOTED, the caller has ruled out a leading `/:' in the names."
 BASE defaults to the current buffer's `default-directory'.  Resolve dot
 components lexically, without following symbolic links."
   (let* ((directory (or base default-directory))
-         (cached nelisp--file-name-base-prefix)
          (first (and (stringp path) (> (length path) 0) (aref path 0)))
          (clean-absolute (and (eq first ?/) (equal path nelisp--file-name-clean-absolute)))
          (name
           (and first
                (not (and (boundp 'system-type) (eq system-type 'windows-nt)))
                (or clean-absolute (not (nelisp--string-search "\0" path 0)))
-               (let ((prefix
-                      (if (and cached (equal directory (car cached))
-                               (eq (multibyte-string-p directory)
-                                   (multibyte-string-p (car cached))))
-                          (cdr cached)
-                        (when (and (stringp directory)
-                                   (nelisp--file-name-absolute-posix-p directory)
-                                   (not (nelisp--string-search "\0" directory 0))
-                                   (not (nelisp--file-name-needs-normalization-p directory)))
-                          (let* ((key (substring-no-properties directory))
-                                 (prefix (if (eq (aref key (1- (length key))) ?/)
-                                             key (concat key "/"))))
-                            (setq nelisp--file-name-base-prefix (cons key prefix))
-                            prefix)))))
-                 (when (and prefix
-                            (eq (multibyte-string-p path) (multibyte-string-p prefix)))
-                   (cond
-                    ((eq first ?/)
-                     (when (or clean-absolute
-                               (not (nelisp--file-name-needs-normalization-p path)))
-                       (unless clean-absolute
-                         (setq nelisp--file-name-clean-absolute
-                               (substring-no-properties path)))
-                       path))
-                    ((eq first ?~)
-                     ;; The general path can consult the account database.
-                     ;; Leave that until after any input and base handlers.
-                     (when (and (or (= (length path) 1) (eq (aref path 1) ?/))
-                                (or (null file-name-handler-alist)
-                                    (and nelisp--file-name-handler-local-registrations
-                                         (equal file-name-handler-alist
-                                                nelisp--file-name-handler-local-registrations)
-                                         (not (nelisp--file-name-quoted-posix-p directory))
-                                         (nelisp--file-name-compression-excluded-p
-                                          'expand-file-name))))
-                       (let ((expanded (nelisp--expand-file-name-posix path directory)))
-                         (unless (nelisp--file-name-needs-normalization-p expanded)
-                           expanded))))
-                    ((and (not (eq first ?.)) (not (nelisp--string-search "/" path 0)))
-                     (concat prefix path))
-                    (t
-                     (let ((result (concat prefix path)))
-                       (unless (nelisp--file-name-needs-normalization-p result)
-                         result)))))))))
+               (if (eq first ?/)
+                   (when (and (stringp directory)
+                              (eq (multibyte-string-p path) (multibyte-string-p directory))
+                              (nelisp--file-name-absolute-posix-p directory)
+                              (or base (not (nelisp--string-search "\0" directory 0)))
+                              (or clean-absolute
+                                  (not (nelisp--file-name-needs-normalization-p path))))
+                     (unless clean-absolute
+                       (setq nelisp--file-name-clean-absolute
+                             (substring-no-properties path)))
+                     path)
+                 (let* ((cached nelisp--file-name-base-prefix)
+                        (prefix
+                         (if (and cached (equal directory (car cached))
+                                  (eq (multibyte-string-p directory)
+                                      (multibyte-string-p (car cached))))
+                             (cdr cached)
+                           (when (and (stringp directory)
+                                      (nelisp--file-name-absolute-posix-p directory)
+                                      (not (nelisp--string-search "\0" directory 0))
+                                      (not (nelisp--file-name-needs-normalization-p directory)))
+                             (let* ((key (substring-no-properties directory))
+                                    (prefix (if (eq (aref key (1- (length key))) ?/)
+                                                key (concat key "/"))))
+                               (setq nelisp--file-name-base-prefix (cons key prefix))
+                               prefix)))))
+                   (when (and prefix
+                              (eq (multibyte-string-p path) (multibyte-string-p prefix)))
+                     (cond
+                      ((eq first ?~)
+                       ;; The general path can consult the account database.
+                       ;; Leave that until after any input and base handlers.
+                       (when (and (or (= (length path) 1) (eq (aref path 1) ?/))
+                                  (or (null file-name-handler-alist)
+                                      (and nelisp--file-name-handler-local-registrations
+                                           (equal file-name-handler-alist
+                                                  nelisp--file-name-handler-local-registrations)
+                                           (not (nelisp--file-name-quoted-posix-p directory))
+                                           (nelisp--file-name-compression-excluded-p
+                                            'expand-file-name))))
+			 (let ((expanded (nelisp--expand-file-name-posix path directory)))
+                           (unless (nelisp--file-name-needs-normalization-p expanded)
+                             expanded))))
+                      ((and (not (eq first ?.)) (not (nelisp--string-search "/" path 0)))
+                       (concat prefix path))
+                      (t
+                       (let ((result (concat prefix path)))
+			 (unless (nelisp--file-name-needs-normalization-p result)
+                           result))))))))))
     (if (and name
              (or (null file-name-handler-alist)
                  ;; GNU fileio.c Fexpand_file_name consults the handlers for
@@ -24984,10 +25004,33 @@ Keep the original precision rather than reducing a timestamp's frequency."
                                         nelisp--sort-string-lessp-definition))))
                   nelisp--sort-string<-definition
                 #'string-lessp))))
-    ;; fix/directory-files-count: COUNT (Emacs's 5th, optional argument) was
-    ;; missing here too; clip to the first COUNT entries via `seq-take' (a
-    ;; no-op when COUNT >= the entry count), post-filter, same as
-    ;; lisp/nelisp-stdlib-misc.el's own 5-parameter `directory-files'.
+    (defun nelisp--directory-files-error (status path)
+      (let* ((errno (abs status))
+             (darwin (eq system-type 'darwin))
+             (message
+              (or (cdr (assq errno
+                             '((1 . "Operation not permitted")
+                               (2 . "No such file or directory")
+                               (4 . "Interrupted system call")
+                               (5 . "Input/output error")
+                               (9 . "Bad file descriptor")
+                               (12 . "Cannot allocate memory")
+                               (13 . "Permission denied")
+                               (20 . "Not a directory")
+                               (22 . "Invalid argument")
+                               (23 . "Too many open files in system")
+                               (24 . "Too many open files"))))
+                  (cond
+                   ((= errno (if darwin 63 36)) "File name too long")
+                   ((= errno (if darwin 62 40)) "Too many levels of symbolic links")
+                   ((= errno (if darwin 70 116)) "Stale file handle")
+                   ((= errno (if darwin 84 75)) "Value too large for defined data type")
+                   (t (format "Unknown error %d" errno))))))
+        (signal (cond ((= errno 2) 'file-missing)
+                      ((= errno 13) 'permission-denied)
+                      (t 'file-error))
+                (list (if (< status 0) "Opening directory" "Reading directory")
+                      message path))))
     (defun directory-files (directory &optional full match nosort count)
       "Return entries in DIRECTORY, filtered by MATCH and limited by COUNT.
 Include dot entries. FULL requests absolute names; NOSORT returns entries
@@ -24999,14 +25042,21 @@ in reverse enumeration order, as GNU's directory reader accumulates them."
                            (find-file-name-handler path 'directory-files))))
         (if handler
             (funcall handler 'directory-files path full match nosort count)
-          (let ((raw (nelisp--syscall-readdir-names path t)) (out nil))
-            (unless raw
-              (signal (if (file-exists-p path) 'file-error 'file-missing)
-                      (list "Opening directory"
-                            (cond ((file-directory-p path) "Permission denied")
-                                  ((file-exists-p path) "Not a directory")
-                                  (t "No such file or directory"))
-                            path)))
+          (let* ((dir-handler (and file-name-handler-alist
+                                   (find-file-name-handler path 'directory-file-name)))
+                 (dirfile (cond (dir-handler
+                                 (let ((name (funcall dir-handler 'directory-file-name path)))
+                                   (unless (stringp name)
+                                     (error "Invalid handler in `file-name-handler-alist'"))
+                                   name))
+                                ((and (> (length path) 1)
+                                      (eq (aref path (1- (length path))) ?/))
+                                 (directory-file-name path))
+                                (t path)))
+                 (raw (nelisp--syscall-readdir-names dirfile t t))
+                 (out nil))
+            (when (integerp raw)
+              (nelisp--directory-files-error raw (if (< raw 0) dirfile path)))
             (if (not (or full match count))
                 (let ((names (nelisp--readdir-scan-raw raw nil t)))
                   (if nosort (nreverse names)
@@ -25015,7 +25065,14 @@ in reverse enumeration order, as GNU's directory reader accumulates them."
                 (nelisp--cc03-validate-regexp match)
                 (string-match-p match ""))
               (let ((names (nelisp--directory-files-candidates raw match))
-                    (prefix (and full (file-name-as-directory path)))
+                    (prefix (and full
+                                 (let ((dir (if (gethash path nelisp--tp-string-properties)
+                                                (substring-no-properties path)
+                                              path)))
+                                   (if (and (> (length dir) 0)
+                                            (eq (aref dir (1- (length dir))) ?/))
+                                       dir
+                                     (concat dir "/")))))
                     (remaining count) (case-fold-search nil))
                 (while (and names (or (null remaining) (> remaining 0)))
                   (let ((name (car names)))
