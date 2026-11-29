@@ -1,7 +1,7 @@
 ;;; org-journal-search.el --- Org long-alternation benchmark -*- lexical-binding: t; -*-
 ;; Generate a document with bench/org-journal-generate.py and pass its
 ;; absolute path in ORG_JOURNAL. Set ORG_JOURNAL_ROW to fold, exact, context,
-;; at-point, or open. ORG_JOURNAL_CHECK prints the measured results.
+;; at-point, open, or preview. ORG_JOURNAL_CHECK prints the measured results.
 ;; Optionally pass the generator's --positions file in ORG_JOURNAL_POSITIONS
 ;; to skip the untimed link search before probing Org elements.
 
@@ -27,6 +27,16 @@
           (read (current-buffer)))
       (org-journal-positions t nil))))
 
+(defun org-journal-element-result (element)
+  (list (org-element-type element)
+        (org-element-property :begin element)
+        (org-element-property :end element)
+        (org-element-property :type element)
+        (org-element-property :path element)
+        (mapcar (lambda (value)
+                  (if (bufferp value) (eq value (current-buffer)) value))
+                (match-data t))))
+
 (defun org-journal-benchmark ()
   (let* ((path (getenv "ORG_JOURNAL"))
          (row (getenv "ORG_JOURNAL_ROW"))
@@ -48,13 +58,18 @@
             (setq start (current-time))
             (dolist (position positions)
               (goto-char position)
+              (when check (set-match-data '(1 1)))
               (let ((element (funcall probe)))
                 (when check
-                  (push (list (org-element-type element)
-                              (org-element-property :begin element)
-                              (org-element-property :end element))
-                        result))))
+                  (push (org-journal-element-result element) result))))
             (setq result (nreverse result))))
+         ((equal row "preview")
+          (setq start (current-time))
+          (org-link-preview-region)
+          (when check
+            (setq result (mapcar (lambda (overlay)
+                                   (cons (overlay-start overlay) (overlay-end overlay)))
+                                 org-link-preview-overlays))))
          ((member row '("fold" "exact"))
           (setq start (current-time)
                 result (org-journal-positions (equal row "fold") check)))

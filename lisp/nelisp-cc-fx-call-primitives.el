@@ -283,14 +283,17 @@
             (let* ((lb (nl_gb_c2b r d fl)) (hb (nl_gb_c2b r d i))
                    (j (nl_gb_rfindb d gb gapb hb lb c)))
               (if (< j 0) -1 (nl_gb_b2c r d j)))))))
-    ;; First character index in [I, END] holding C, or -1 (GNU find_newline forward).
+    ;; First character index in [I, END) holding C, or -1 (GNU find_newline forward).
     (defun nl_gb_ffind (r d i end c)
-      (if (> i end) -1
+      (if (>= i end) -1
         (let* ((len (sar (ptr-read-u64 r 120) 2)) (zb (sar (ptr-read-u64 r 152) 2))
                (gb (sar (ptr-read-u64 r 144) 2))
                (gapb (- (logand (ptr-read-u64 (- (ptr-read-u64 r 24) 4) 0) 9223372036854775807) zb)))
-          (if (= zb len) (nl_gb_ffindb d gb gapb i end c)
-            (let* ((hb (nl_gb_c2b r d end)) (lb (nl_gb_c2b r d i))
+          (if (= zb len) (nl_gb_ffindb d gb gapb i (- end 1) c)
+            ;; As in GNU search.c, convert the exclusive end to bytes before
+            ;; subtracting one. At Z this uses Z_BYTE without replacing the
+            ;; cached pair near point. Continuation bytes cannot match C.
+            (let* ((hb (- (nl_gb_c2b r d end) 1)) (lb (nl_gb_c2b r d i))
                    (j (nl_gb_ffindb d gb gapb lb hb c)))
               (if (< j 0) -1 (nl_gb_b2c r d j)))))))
     ;; Number of newline bytes at physical [LO, HI): eight per step, zero lanes counted exactly.
@@ -683,7 +686,7 @@
           (if (>= j 0) (+ j 2) lo))))
     (defun nl_gb_eol (r d cur hi)
       (if (>= cur hi) hi
-        (let* ((j (nl_gb_ffind r d (- cur 1) (- hi 2) 10)))
+        (let* ((j (nl_gb_ffind r d (- cur 1) (- hi 1) 10)))
           (if (>= j 0) (+ j 1) hi))))
     ;; forward-line (id 64, GNU Fforward_line / scan_newline_from_point): the point moves N lines
     ;; (nil is 1) clamped to the accessible portion; the value is the shortage, a final line
@@ -1143,7 +1146,7 @@
                                           (if (> (sar dir 2) 0)
                                               (if (< p 0) 0
                                                 (if (> l len) 0
-                                                  (+ (shl (if (< p l) (if (< c (if (= uni 1) 256 128)) (nl_gb_ffind r d p (- l 1) c) -1) -1) 2) 1)))
+                                                  (+ (shl (if (< p l) (if (< c (if (= uni 1) 256 128)) (nl_gb_ffind r d p l c) -1) -1) 2) 1)))
                                             (if (> p len) 0
                                               (if (< l 0) 0
                                                 (+ (shl (if (> p l) (if (< c (if (= uni 1) 256 128)) (nl_gb_rfind r d (- p 1) l c) -1) -1) 2) 1))))))))
