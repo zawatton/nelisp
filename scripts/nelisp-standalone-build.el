@@ -31789,7 +31789,7 @@ bytes are written into a fresh 8-byte buffer instead."
                    (prec (if (and (>= n 3) (= (m5_byte_at fmt 0) 37)
                                   (= (m5_byte_at fmt 1) 46))
                              (m5_float_precision fmt 2 n -1) -2))
-                   (bits (sexp-float-unwrap vptr)))
+                   (bits (nl_float_bits vptr)))
               (if (or (< prec 0) (= (logand (sar bits 52) 2047) 2047))
                   (m5_push_float ms vptr)
                 (let* ((start (m5_strlen ms)) (buf (alloc-bytes 512 1))
@@ -35976,33 +35976,36 @@ bytes are written into a fresh 8-byte buffer instead."
     (defun bf_pf_nv (w) (if (= w 3) 1 (if (= w 2) 1 0)))
     ;; Nonzero when the native printer may run, answered once per call and kept
     ;; in ST slot 1: 1 = every variable the prelude printer honours is at its
-    ;; default; 8 + F = the only non-default variables are print-escape-nonascii,
-    ;; print-escape-multibyte (F bit 0: strings must be pure ASCII) and
-    ;; print-gensym (F bit 1: uninterned symbols are declined); 2 = decline.
+    ;; default; 16 + F = the only non-default variables are print-escape-nonascii,
+    ;; print-escape-multibyte (F bit 0: strings must be pure ASCII),
+    ;; print-gensym (F bit 1: uninterned symbols are declined) and
+    ;; print-quoted (F bit 2: disable reader abbreviations), and
+    ;; print-escape-newlines (F bit 3); 2 = decline.
     (defun bf_pf_vars_ok (env st)
       (let* ((s (ptr-read-u64 st 8)))
         (if (/= s 0) (if (= s 2) 0 1)
           (let* ((ok (if (= (bf_pf_nv (nl_env_lookup_val_w 'print-length env 0)) 0) 0
                        (if (= (bf_pf_nv (nl_env_lookup_val_w 'print-level env 0)) 0) 0
                        (if (= (bf_pf_nv (nl_env_lookup_val_w 'print-circle env 0)) 0) 0
-                       (if (= (bf_pf_nv (nl_env_lookup_val_w 'print-escape-newlines env 0)) 0) 0
                        (if (= (bf_pf_nv (nl_env_lookup_val_w 'print-escape-control-characters env 0)) 0) 0
-                       (if (= (bf_pf_nv (nl_env_lookup_val_w 'print-integers-as-characters env 0)) 0) 0
-                       (if (= (bf_pf_nv (nl_env_lookup_val_w 'float-output-format env 0)) 0) 0
-                       (if (= (nl_env_lookup_val_w 'print-quoted env 0) 3) 0 1)))))))))
+                       (bf_pf_nv (nl_env_lookup_val_w 'print-integers-as-characters env 0)))))))
                  (asc (if (= (bf_pf_nv (nl_env_lookup_val_w 'print-escape-nonascii env 0)) 0) 1
                         (if (= (bf_pf_nv (nl_env_lookup_val_w 'print-escape-multibyte env 0)) 0) 1 0)))
                  (gen (if (= (bf_pf_nv (nl_env_lookup_val_w 'print-gensym env 0)) 0) 2 0))
-                 (flags (+ asc gen)))
-            (seq (ptr-write-u64 st 8 (if (= ok 1) (if (= flags 0) 1 (+ 8 flags)) 2)) ok)))))
+                 (noquote (if (= (nl_env_lookup_val_w 'print-quoted env 0) 3) 4 0))
+                 (newlines (if (= (bf_pf_nv (nl_env_lookup_val_w 'print-escape-newlines env 0)) 0) 8 0))
+                 (flags (+ (+ asc gen) (+ noquote newlines))))
+            (seq (ptr-write-u64 st 24 (nl_env_lookup_val_w 'float-output-format env 0))
+                 (ptr-write-u64 st 8 (if (= ok 1) (if (= flags 0) 1 (+ 16 flags)) 2))
+                 ok)))))
     ;; 1 when the cached mode requires pure-ASCII strings.
     (defun bf_pf_strict_ascii_p (st)
       (let* ((m (ptr-read-u64 st 8)))
-        (if (>= m 8) (logand m 1) 0)))
+        (if (>= m 16) (logand m 1) 0)))
     ;; 1 when the cached mode (print-gensym) requires interned symbols.
     (defun bf_pf_strict_interned_p (st)
       (let* ((m (ptr-read-u64 st 8)))
-        (if (>= m 8) (if (= (logand m 2) 2) 1 0) 0)))
+        (if (>= m 16) (if (= (logand m 2) 2) 1 0) 0)))
     (defun bf_pf_name_is (name w len)
       (if (/= (m5_strlen name) len) 0
         (let* ((i 0) (ok 1))
@@ -36010,30 +36013,45 @@ bytes are written into a fresh 8-byte buffer instead."
                  (seq (if (= (m5_byte_at name i) (logand (sar w (* 8 i)) 255)) 0 (setq ok 0))
                       (setq i (+ i 1))))
                ok))))
-    (defun bf_pf_sym_char_ok (c)
-      (if (if (>= c 97) (<= c 122) 0) 1
-        (if (if (>= c 65) (<= c 90) 0) 1
-          (if (if (>= c 48) (<= c 57) 0) 1
-            (if (= c 45) 1 (if (= c 95) 1 (if (= c 43) 1 (if (= c 42) 1 (if (= c 47) 1
-            (if (= c 60) 1 (if (= c 62) 1 (if (= c 61) 1 (if (= c 33) 1 (if (= c 36) 1
-            (if (= c 37) 1 (if (= c 38) 1 (if (= c 58) 1 (if (= c 94) 1 (if (= c 126) 1
-            (if (= c 64) 1 (if (= c 46) 1 0)))))))))))))))))))))
-    ;; A name the prelude escaper would leave unchanged: plain characters, not
-    ;; empty, not the dot, and not a spelling the reader takes for a number.
-    (defun bf_pf_sym_name_ok (name)
-      (let* ((n (m5_strlen name)) (i 0) (ok (if (= n 0) 0 1)) (numlike 1) (digit 0))
-        (seq (while (if (< i n) (= ok 1) 0)
-               (let* ((c (m5_byte_at name i)))
-                 (seq (if (= (bf_pf_sym_char_ok c) 1) 0 (setq ok 0))
-                      (if (if (>= c 48) (<= c 57) 0) (setq digit 1)
-                        (if (if (= c 43) 1 (if (= c 45) 1 (if (= c 46) 1 (if (= c 101) 1 (= c 69))))) 0
-                          (setq numlike 0)))
-                      (setq i (+ i 1)))))
-             (if (= ok 0) 0
-               (if (= numlike 1)
-                   (if (= digit 1) 0
-                     (if (= n 1) (if (= (m5_byte_at name 0) 46) 0 1) 1))
-                 1)))))
+    ;; GNU print.c checks for a numeric spelling only when the first
+    ;; character (after an optional sign) is a digit or dot. Leave those
+    ;; names to the general printer unless their first character must be
+    ;; escaped independently.
+    (defun bf_pf_sym_number_candidate (name n)
+      (let* ((first (m5_byte_at name 0))
+             (i (if (if (= first 43) 1 (= first 45)) 1 0)))
+        (if (>= i n) 0
+          (let* ((c (m5_byte_at name i)))
+            (if (= c 46) 1 (if (>= c 48) (<= c 57) 0))))))
+    (defun bf_pf_sym_escape_byte (c)
+      (if (<= c 32) 1
+        (if (= c 34) 1 (if (= c 35) 1 (if (= c 39) 1
+        (if (= c 40) 1 (if (= c 41) 1 (if (= c 44) 1
+        (if (= c 59) 1 (if (>= c 91)
+            (if (<= c 93) 1 (= c 96)) 0))))))))))
+    (defun bf_pf_sym_escaped (ms name)
+      (let* ((n (m5_strlen name)))
+        (if (= n 0)
+            (seq (mut-str-push-byte ms 35) (mut-str-push-byte ms 35) 1)
+          (let* ((first (m5_byte_at name 0))
+                 (next (if (> n 1) (logior (m5_byte_at name 1) 32) 0))
+                 (leading (if (= first 63) 1
+                            (if (= first 46)
+                                (if (>= next 97) (> next 122) 1) 0)))
+                 (i 0) (start 0))
+            (if (if (= first 46) 0
+                  (bf_pf_sym_number_candidate name n)) 0
+              (seq
+               (if (= leading 1) (mut-str-push-byte ms 92) 0)
+               (while (< i n)
+                 (seq
+                  (if (= (bf_pf_sym_escape_byte (m5_byte_at name i)) 1)
+                      (seq (m5_push_str_bytes ms name start i)
+                           (mut-str-push-byte ms 92)
+                           (setq start i)) 0)
+                  (setq i (+ i 1))))
+               (m5_push_str_bytes ms name start n)
+               1))))))
     ;; With print-gensym non-nil GNU prefixes "#:" to a symbol that is not in
     ;; the initial obarray.  A make-symbol symbol is a symbol object whose
     ;; header tag is 16 (`nl_sym_make_uninterned'); an interned symbol is a
@@ -36046,28 +36064,37 @@ bytes are written into a fresh 8-byte buffer instead."
           (if (= (m5_string_tag_p (nl_val_tag name)) 0) 0
             (if (= (m5_ascii_bytes_p name 0 (m5_strlen name)) 0) 0
               (if (= esc 1)
-                  (if (= (bf_pf_sym_name_ok name) 1) (seq (m5_push_str ms name) 1) 0)
+                  (bf_pf_sym_escaped ms name)
                 (seq (m5_push_str ms name) 1))))))))
     ;; body2: GNU print.c copies the characters between the quote and backslash
     ;; escapes with memcpy (printchar / strout into print_buffer).  One scan of
     ;; the bytes with a single data pointer finds the run; `m5_push_str_bytes'
     ;; copies it; only the escaped byte is pushed alone.
-    (defun bf_pf_str_bytes (ms w i n)
-      (seq (while (< i n)
-             (let* ((data (nl_bi_strptr w)) (j i) (go 1))
-               (seq (while (if (< j n) (= go 1) 0)
-                      (let* ((b (heap-read-u8 data j)))
-                        (if (= b 34) (setq go 0)
-                          (if (= b 92) (setq go 0)
-                            (setq j (+ j 1))))))
-                    (m5_push_str_bytes ms w i j)
-                    (if (< j n)
-                        (seq (mut-str-push-byte ms 92)
-                             (mut-str-push-byte ms (m5_byte_at w j))
-                             (setq j (+ j 1)))
-                      0)
-                    (setq i j))))
-           1))
+    (defun bf_pf_str_bytes (ms w i n flags)
+      (let* ((newlines (logand flags 8))
+             (raw (logand flags 1))
+             (data (nl_bi_strptr w))
+             (start i))
+        (seq
+         (while (< i n)
+           (let* ((b (heap-read-u8 data i))
+                  (escape (if (= b 34) b (if (= b 92) b
+                            (if (= newlines 0) 0
+                              (if (= b 10) 110 (if (= b 12) 102 0)))))))
+             (seq
+              (if (if (= raw 0) 0 (>= b 128))
+                  (seq (m5_push_str_bytes ms w start i)
+                       (mut-str-push-byte ms 92)
+                       (m5_push_uoct ms b)
+                       (setq start (+ i 1)))
+                (if (= escape 0) 0
+                  (seq (m5_push_str_bytes ms w start i)
+                       (mut-str-push-byte ms 92)
+                       (mut-str-push-byte ms escape)
+                       (setq start (+ i 1)))))
+              (setq i (+ i 1)))))
+         (m5_push_str_bytes ms w start n)
+         1)))
     ;; 1 when the UTF-8 bytes of W hold no Emacs byte8 (C0/C1 lead) character.
     (defun bf_pf_no_byte8_p (w i n)
       (let* ((ok 1) (data (nl_bi_strptr w)))
@@ -36077,26 +36104,25 @@ bytes are written into a fresh 8-byte buffer instead."
                       (setq i (+ i 1)))))
              ok)))
     ;; A multibyte string prints its characters as they are (print.c with the
-    ;; default print-escape-multibyte); a unibyte string with bytes over 127 and a
-    ;; string holding a byte8 character need octal escapes and stay with the Lisp
-    ;; printer.
-    ;; With print-escape-nonascii / print-escape-multibyte non-nil only a pure
-    ;; ASCII string is printed here; any other string needs escapes.
+    ;; default print-escape-multibyte). Quote raw bytes in unibyte strings;
+    ;; byte8 characters embedded in multibyte strings use the Lisp printer.
     (defun bf_pf_str (ms s esc st)
       (let* ((w (bf_fmt_arg_w s)))
         (if (= w 0) 0
           (if (/= (logand w 7) 4) 0
             (if (/= (ptr-read-u64 (- w 4) 16) 0) 0
-              (let* ((n (m5_strlen w)))
-                (if (= (if (= (m5_ascii_bytes_p w 0 n) 1) 1
-                             (if (= (bf_pf_strict_ascii_p st) 1) 0
-                               (if (= (m5_unibyte_tag_p (nl_val_tag s)) 1) 0
-                                 (bf_pf_no_byte8_p w 0 n))))
+              (let* ((n (m5_strlen w))
+                     (raw (m5_unibyte_tag_p (nl_val_tag s))))
+                (if (= (if (= raw 1)
+                            (if (= esc 1) 1 (m5_ascii_bytes_p w 0 n))
+                          (if (= (bf_pf_strict_ascii_p st) 1)
+                              (m5_ascii_bytes_p w 0 n)
+                            (bf_pf_no_byte8_p w 0 n)))
                        0)
                     0
                   (if (= esc 0) (seq (m5_push_str ms w) 1)
                     (seq (mut-str-push-byte ms 34)
-                         (bf_pf_str_bytes ms w 0 n)
+                         (bf_pf_str_bytes ms w 0 n (+ raw (logand (ptr-read-u64 st 8) 8)))
                          (mut-str-push-byte ms 34)
                          1)))))))))
     ;; 1 when NAME is "hash-table" (the marker car of a hash-table object).
@@ -36145,7 +36171,7 @@ bytes are written into a fresh 8-byte buffer instead."
     (defun bf_pf_one_elt (d)
       (if (= (nl_val_tag d) 7) (if (= (nl_val_tag (nl_cons_cdr_word d)) 0) 1 0) 0))
     (defun bf_pf_list (ms c esc depth st)
-      (let* ((cur c) (first-p 1) (ok 1))
+      (let* ((cur c) (first-p 1) (ok 1) (checkpoint c) (period 1) (remaining 1))
         (seq (mut-str-push-byte ms 40)
              (while (if (= ok 1) (= (nl_val_tag cur) 7) 0)
                (if (= (bf_pf_tick st) 0) (setq ok 0)
@@ -36153,7 +36179,14 @@ bytes are written into a fresh 8-byte buffer instead."
                    (seq (if (= first-p 1) 0 (mut-str-push-byte ms 32))
                         (setq first-p 0)
                         (if (= (bf_pf_obj ms (nl_cons_car_word cur) esc (+ depth 1) st) 1)
-                            (setq cur (nl_cons_cdr_word cur))
+                            (seq (setq cur (nl_cons_cdr_word cur))
+                                 (if (= cur checkpoint)
+                                     (setq ok 0)
+                                   (seq (setq remaining (- remaining 1))
+                                        (if (= remaining 0)
+                                            (seq (setq checkpoint cur)
+                                                 (setq period (* period 2))
+                                                 (setq remaining period)) 0))))
                           (setq ok 0))))))
              (if (= ok 0) 0
                (if (= (nl_val_tag cur) 0) (seq (mut-str-push-byte ms 41) 1)
@@ -36168,7 +36201,11 @@ bytes are written into a fresh 8-byte buffer instead."
     (defun bf_pf_cons (ms c esc depth st)
       (let* ((kind (bf_pf_kind c)) (d (nl_cons_cdr_word c)))
         (if (= kind 9) 0
-          (if (if (> kind 0) (= (bf_pf_one_elt d) 1) 0)
+          (if (if (> kind 0)
+                  (if (= (nl_val_tag (nl_cons_car_word c)) 16) 0
+                    (if (= (logand (ptr-read-u64 st 8) 4) 0)
+                        (= (bf_pf_one_elt d) 1) 0))
+                0)
               (if (<= kind 2)
                   (seq (if (= kind 1) (mut-str-push-byte ms 39)
                          (seq (mut-str-push-byte ms 35) (mut-str-push-byte ms 39)))
@@ -36206,13 +36243,24 @@ bytes are written into a fresh 8-byte buffer instead."
                           (setq i (+ i 1))
                         (setq ok 0))))
                (if (= ok 1) (seq (mut-str-push-byte ms 93) 1) 0)))))
+    (defun bf_pf_float (ms value st)
+      (let* ((fmt (ptr-read-u64 st 24)))
+        (if (= (bf_pf_nv fmt) 1)
+            (seq (m5_push_float ms value) 1)
+          ;; The shared float renderer inspects its output for a decimal
+          ;; point. Give it real storage even on format's counting pass.
+          (let* ((tmp (alloc-bytes 32 8)))
+            (seq (mut-str-make-empty tmp 32)
+                 (m5_push_float_format tmp value fmt)
+                 (m5_push_str ms tmp)
+                 1)))))
     (defun bf_pf_obj (ms o esc depth st)
       (if (= (bf_pf_tick st) 0) 0
         (let* ((tag (nl_val_tag o)))
           (if (= tag 0) (m5_push_lit_nil ms)
             (if (= tag 1) (m5_push_lit_t ms)
               (if (= tag 2) (seq (m5_push_dec ms (nl_word_payload o)) 1)
-                (if (= tag 3) (seq (m5_push_float ms o) 1)
+                (if (= tag 3) (bf_pf_float ms o st)
                   (if (if (= tag 4) 1 (= tag 16)) (bf_pf_sym ms o esc st)
                     (if (= (m5_string_tag_p tag) 1) (bf_pf_str ms o esc st)
                       (if (> depth 64) 0
@@ -36395,17 +36443,27 @@ bytes are written into a fresh 8-byte buffer instead."
             (if (/= (logand fmt 7) 4) 3
               (if (/= (ptr-read-u64 (- fmt 4) 16) 0) 3
                 (if (= (m5_ascii_bytes_p fmt 0 (m5_strlen fmt)) 0) 3
-                  (let* ((builder (alloc-bytes 32 8)) (spec (alloc-bytes 32 8))
-                         (st (alloc-bytes 24 8)) (n (m5_strlen fmt))
+                  (let* ((builder (alloc-bytes 32 8)) (st (alloc-bytes 32 8))
+                         (n (m5_strlen fmt))
                          (unibyte (if (= (m5_observably_unibyte_p fmt) 1)
                                       (bf_fmt_unibyte_p argl 0) 0)))
-                    (seq (ptr-write-u64 st 8 0)
-                         (ptr-write-u64 st 0 0)
-                         (m5_count_builder builder unibyte)
-                         (if (= (bf_fx_loop_w builder fmt n argl env spec st) 0) 3
-                           (seq (m5_builder_allocate_string builder unibyte)
-                                (bf_fx_loop_w builder fmt n argl env spec st)
-                                (m5_finish_string_w builder 0 (- 1 unibyte)))))))))))))
+                    (seq
+                     (ptr-write-u64 st 8 0)
+                     (if (if (= n 2)
+                             (if (= (m5_byte_at fmt 0) 37)
+                                 (= (m5_byte_at fmt 1) 83) 0) 0)
+                         ;; A bare %S needs no format parsing, padding or
+                         ;; counting pass. Grow its print buffer as needed.
+                         (if (/= (nl_val_tag argl) 7) 3
+                           (seq (m5_make_builder builder 128 unibyte)
+                                (if (= (bf_pf_top builder (nl_cons_car_word argl) 1 env st) 0) 3
+                                  (m5_finish_string_w builder 0 (- 1 unibyte)))))
+                       (let* ((spec (alloc-bytes 32 8)))
+                         (seq (m5_count_builder builder unibyte)
+                              (if (= (bf_fx_loop_w builder fmt n argl env spec st) 0) 3
+                                (seq (m5_builder_allocate_string builder unibyte)
+                                     (bf_fx_loop_w builder fmt n argl env spec st)
+                                     (m5_finish_string_w builder 0 (- 1 unibyte))))))))))))))))
     ;; Legacy name-encoding helpers. Public bf_make_symbol below now stores
     ;; the name unchanged and a separate tag-16 identity. It reuses the
     ;; monotonic mutation epoch (whose reset is disabled), as the old
@@ -44574,9 +44632,9 @@ backtrace printer needed `m5_prin1' and its own transitive closure.")
       nl--nthcdr nl-write-file nth nthcdr ptr-read-bytes ptr-read-u32 ptr-read-u64
       ptr-read-u8 ptr-write-bytes rassoc remhash set set-char-table-parent setcar setcdr
       rassq str-count-nl str-filter-prefix-lines str-kv-line str-line-start string-byte string<
-      string= wrf)
+      string=)
     ((2 . 3)
-      try-completion all-completions test-completion assoc assoc-string gethash make-string nelisp--readdir-scan-raw
+      try-completion all-completions test-completion assoc assoc-string gethash make-string nelisp--readdir-scan-raw wrf
       nelisp-process-read-output nelisp-socket-connect nelisp-socket-listen plist-get)
     ((2 . 5)
       alist-get)
@@ -45694,12 +45752,31 @@ the shared implementations preserve all handlers within the metadata bound."
           (nl_seq2 (nl_os_close_handle fd) wr))))
     ;; Doc 215 word ABI: result WORD, 0 after the signal is stashed.
     (defun nl_bi_write_file_w (args _pad)
-      (seq
-      (let* ((path_sx (wf_arg_ptr args 0)) (cont_sx (wf_arg_ptr args 1)))
-        (let* ((cpath (nl_bi_make_cpath path_sx))
-               (fd (nl_os_open_write_truncate cpath)))
-          (wf_write_int_w 0 (nl_bi_wf_withfd fd (nl_bi_strptr cont_sx) (nl_bi_strlen cont_sx)))))
-        ))
+      (let* ((path (wf_arg_ptr args 0))
+             (content (wf_arg_ptr args 1))
+             (append-p (wf_arg_word args 2))
+             (cpath (nl_bi_make_cpath path)))
+        (if (= append-p 7)
+            (let* ((fd (nl_os_open_write_append cpath)))
+              (wf_write_int_w 0 (nl_bi_wf_append_withfd
+                                fd (nl_bi_strptr content) (nl_bi_strlen content))))
+          (let* ((fd (nl_os_open_write_truncate cpath)))
+            (wf_write_int_w 0 (nl_bi_wf_withfd
+                              fd (nl_bi_strptr content) (nl_bi_strlen content)))))))
+    ;; Keep the descriptor in append mode for retries as well: every write
+    ;; starts at the kernel's current EOF, including after a short write.
+    (defun nl_bi_wf_append_withfd (fd ptr len)
+      (if (< fd 0) fd
+        (let* ((done 0) (err 0))
+          (seq
+           (while (if (= err 0) (< done len) 0)
+             (let* ((n (nl_os_write_file_handle fd (+ ptr done) (- len done))))
+               (if (> n 0) (setq done (+ done n))
+                 (if (= n -4) 0
+                   (setq err (if (= n 0) -5 n))))))
+           (let* ((closed (nl_os_close_handle fd)))
+             (if (< err 0) err
+               (if (< closed 0) closed done)))))))
     ;; Doc 215 word ABI: the empty string WORD.
     (defun wf_copy32_strnil_w (_pad)
       (nl_alloc_str_w (alloc-bytes 1 1) 0 0))
@@ -60045,6 +60122,15 @@ SIG_IGN so a caller that handles the failure can continue safely."
               (extern-call MultiByteToWideChar 65001 0 path -1 wpath n)
               (let ((h (extern-call CreateFileW wpath 1073741824 0 0 2 128 0)))
                 (seq (extern-call VirtualFree wpath 0 32768) h))))))
+       (defun nl_os_open_write_append (path)
+         (let* ((n (extern-call MultiByteToWideChar 65001 0 path -1 0 0))
+                (wpath (if (< n 1) 0 (extern-call VirtualAlloc 0 (* n 2) 12288 4))))
+           (if (= wpath 0) -1
+             (seq
+              (extern-call MultiByteToWideChar 65001 0 path -1 wpath n)
+              ;; FILE_APPEND_DATA, share read/write/delete, OPEN_ALWAYS.
+              (let ((h (extern-call CreateFileW wpath 4 7 0 4 128 0)))
+                (seq (extern-call VirtualFree wpath 0 32768) h))))))
        (defun nl_os_close_handle (h)
          (if (< h 0) 0 (extern-call CloseHandle h)))
        (defun nl_os_read_file_handle (h ptr len)
@@ -60464,6 +60550,8 @@ SIG_IGN so a caller that handles the failure can continue safely."
          (syscall-direct 5 path 0 0 0 0 0))
        (defun nl_os_open_write_truncate (path)
          (syscall-direct 5 path 1537 420 0 0 0))
+       (defun nl_os_open_write_append (path)
+         (syscall-direct 5 path 521 438 0 0 0))
        (defun nl_os_close_handle (fd)
          (syscall-direct 6 fd 0 0 0 0 0))
        (defun nl_os_read_file_handle (fd ptr len)
@@ -60545,6 +60633,8 @@ SIG_IGN so a caller that handles the failure can continue safely."
          (syscall-direct 56 -100 path 0 0 0 0))
        (defun nl_os_open_write_truncate (path)
          (syscall-direct 56 -100 path 577 420 0 0))
+       (defun nl_os_open_write_append (path)
+         (syscall-direct 56 -100 path 1089 438 0 0))
        (defun nl_os_close_handle (fd)
          (syscall-direct 57 fd 0 0 0 0 0))
        (defun nl_os_read_file_handle (fd ptr len)
@@ -60613,6 +60703,8 @@ SIG_IGN so a caller that handles the failure can continue safely."
          (syscall-direct 2 path 0 0 0 0 0))
        (defun nl_os_open_write_truncate (path)
          (syscall-direct 2 path 577 420 0 0 0))
+       (defun nl_os_open_write_append (path)
+         (syscall-direct 2 path 1089 438 0 0 0))
        (defun nl_os_close_handle (fd)
          (syscall-direct 3 fd 0 0 0 0 0))
        (defun nl_os_read_file_handle (fd ptr len)

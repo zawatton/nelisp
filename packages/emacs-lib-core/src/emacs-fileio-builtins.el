@@ -1119,12 +1119,15 @@ generic `emacs-fnh-dispatch' convention) is checked against
 `file-name-handler-alist' first, so a magic file name (e.g. a Tramp
 `/ssh:' path) reaches its handler; a local FILENAME falls through
 unchanged to `emacs-fileio-builtins--local-write-region'."
-  (let ((handler (emacs-fnh-find-file-name-handler filename 'write-region)))
-    (if handler
-        (funcall handler 'write-region
-                 start end filename append visit lockname mustbenew)
-      (emacs-fileio-builtins--local-write-region
-       start end filename append visit lockname mustbenew))))
+  (if (and append (not (numberp append)) (null mustbenew)
+           (fboundp 'files--append-write-region) (fboundp 'wrf))
+      (files--append-write-region start end filename append visit lockname)
+    (let ((handler (emacs-fnh-find-file-name-handler filename 'write-region)))
+      (if handler
+          (funcall handler 'write-region
+                   start end filename append visit lockname mustbenew)
+        (emacs-fileio-builtins--local-write-region
+         start end filename append visit lockname mustbenew)))))
 
 ;;;; --- temp files -----------------------------------------------------
 ;; `make-temp-file' is absent on the standalone reader (nemacs), and a

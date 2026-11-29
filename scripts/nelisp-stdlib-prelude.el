@@ -10599,8 +10599,7 @@ the flag as t or nil."
 (Emacs 31.1 probe).  START nil = whole buffer; START a string = write
 it verbatim; both ignore END.  Else START/END are positions (integer
 or marker, either order); `wrong-type-argument' if only one is.  A
-non-numeric non-nil APPEND reads FILENAME first and rewrites the
-concatenation; a numeric
+non-numeric non-nil APPEND writes at the current end of FILENAME; a numeric
 APPEND (seek) is not supported below `wrf' (whole-file create/truncate
 only) and says so.  VISIT t/string marks the buffer not-modified.
 MUSTBENEW non-nil errors if FILENAME exists, `excl' or not -- this
@@ -10623,9 +10622,8 @@ headless runtime cannot answer Emacs's own confirmation prompt."
              (t
               (let* ((s (funcall pos start)) (e (funcall pos end)))
                 (nelisp-buffer-substring (min s e) (max s e) nelisp--current-buffer)))))
-           (existing (and append (or (nelisp--syscall-read-file filename) "")))
-           (bytes (if existing (concat existing region-bytes) region-bytes))
-           (rc (wrf filename bytes))
+           (bytes (if append (string-as-unibyte region-bytes) region-bytes))
+           (rc (if append (wrf filename bytes t) (wrf filename bytes)))
            ;; `wrf' reports bytes written; `length' counts characters.  The
            ;; two agree only on ASCII, so this compared a short read against
            ;; a correct one and signalled on every write that carried a
@@ -10639,7 +10637,7 @@ headless runtime cannot answer Emacs's own confirmation prompt."
         (signal 'error
                 (list (format "write-region: wrf returned %S (expected %S bytes) path=%s"
                               rc expected filename))))
-      (when (and visit nelisp--current-buffer)
+      (when (and (or (eq visit t) (stringp visit)) nelisp--current-buffer)
         (nelisp-buffer-set-modified nil nelisp--current-buffer)))
     nil))
 ;; ---------------------------------------------------------------------
@@ -20793,7 +20791,7 @@ always use octal escapes."
 
 (defconst nelisp--prn-symbol-escape-table
   (let ((v (make-vector 128 nil)))
-    (dolist (c '(92 40 41 91 93 39 96 44 59 34 32 9 10 13 11 12) v)
+    (dolist (c '(92 40 41 91 93 39 96 44 59 34 35) v)
       (aset v c t)))
   "Index C is t when the ASCII character C ends or escapes a reader atom.")
 (defun nelisp--prn-symbol-char-needs-escape-p (c)
@@ -20802,7 +20800,8 @@ This mirrors the reader atom-terminator predicate.  A backslash also
 needs escaping because the reader consumes it as an escape prefix.
 One table lookup: the sixteen interpreted `=' tests it replaces cost
 about 49 us a character, a millisecond to print a 19-character name."
-  (and (< c 128) (aref nelisp--prn-symbol-escape-table c)))
+  (or (<= c 32) (= c 160)
+      (and (< c 128) (aref nelisp--prn-symbol-escape-table c))))
 
 ;; Per-character escaping is not enough: a symbol whose whole NAME would
 ;; read back as a NUMBER, or as the dot of a dotted pair, needs a leading
@@ -20814,7 +20813,12 @@ about 49 us a character, a millisecond to print a 19-character name."
   (let ((n (length s)))
     (cond
      ((= n 0) nil)                      ; handled by the ## case
-     ((string= s ".") t)
+     ((= (aref s 0) ??) t)
+     ((and (= (aref s 0) ?.)
+           (or (= n 1)
+               (let ((next (logior (aref s 1) 32)))
+                 (not (<= ?a next ?z)))))
+      t)
      (t
       ;; Would the reader take this whole name for a number?
       (let ((i 0) (seen-digit nil) (ok t))
@@ -20836,7 +20840,8 @@ about 49 us a character, a millisecond to print a 19-character name."
     ;; Non-ASCII keeps the reference char-to-string conversion, including for
     ;; high bytes in unibyte names. Every escaping predicate still runs.
     (let ((chunks (cons nil nil)) (i 0) (start 0) (n (length s)))
-      (when (nelisp--prn-symbol-needs-leading-escape-p s)
+      (when (and (nelisp--prn-symbol-needs-leading-escape-p s)
+                 (not (nelisp--prn-symbol-char-needs-escape-p (aref s 0))))
         (nelisp--prn-chunks-add chunks "\\"))
       (while (< i n)
         (let ((c (aref s i)))
@@ -20890,12 +20895,12 @@ gone rather than merely made faster."
     "Format descriptor for printing floats, or nil for round-trip notation."))
 
 (defun nelisp--prn-reader-macro-abbrev (lst escape &optional memo)
-  (when (and (consp lst) (symbolp (car lst))
+  (when (and print-quoted (consp lst) (symbolp (car lst))
              (consp (cdr lst)) (null (cdr (cdr lst))))
     (let* ((tag-name (symbol-name (car lst)))
            (arg (car (cdr lst)))
-           (prefix (cond ((string= tag-name "quote")     "'")
-                         ((string= tag-name "function")  "#'")
+           (prefix (cond ((eq (car lst) 'quote)     "'")
+                         ((eq (car lst) 'function)  "#'")
                          ((string= tag-name "`")         "`")
                          ((string= tag-name ",")         ",")
                          ((string= tag-name ",@")        ",@")

@@ -448,21 +448,26 @@ The closure for managed strings lives in
 `emacs-cc-print-1--prin1-to-string-managed': on the standalone VM a
 function that builds a closure over its arguments runs several times
 slower even when it takes the other branch."
-  (if (or noescape overrides
-          (not (fboundp 'emacs-buffer-string-text-property)))
-      (emacs-cc-print-1--call-native orig object noescape overrides)
-    (let ((strings (if (stringp object)
-                       (list object)
-                     (emacs-cc-print-1--collect-strings object)))
-          (managed nil))
-      (while strings
-        (when (emacs-buffer-string-text-property 'runs (car strings))
-          (setq managed t))
-        (setq strings (cdr strings)))
-      (if (not managed)
+  ;; The tagged printer checks the interval marker on each string it emits.
+  ;; A successful result also rules out objects needing the sidecar pass,
+  ;; so a plain list or vector need only be traversed by the printer.
+  (or (and (not noescape) (not overrides)
+           (nelisp--native-format "%S" object))
+      (if (or noescape overrides
+              (not (fboundp 'emacs-buffer-string-text-property)))
           (emacs-cc-print-1--call-native orig object noescape overrides)
-        (emacs-cc-print-1--prin1-to-string-managed
-         orig object noescape overrides)))))
+        (let ((strings (if (stringp object)
+                           (list object)
+                         (emacs-cc-print-1--collect-strings object)))
+              (managed nil))
+          (while strings
+            (when (emacs-buffer-string-text-property 'runs (car strings))
+              (setq managed t))
+            (setq strings (cdr strings)))
+          (if (not managed)
+              (emacs-cc-print-1--call-native orig object noescape overrides)
+            (emacs-cc-print-1--prin1-to-string-managed
+             orig object noescape overrides))))))
 
 (defun emacs-cc-print-1--prn-to-string-around
     (orig object escape &optional depth)
