@@ -26,6 +26,7 @@
 (defvar nelisp--current-buffer)
 (defvar nlre--last-buffer)
 (defvar nlre--last-caps)
+(defvar inhibit-changing-match-data)
 
 (defvar nlre--gcount 0 "Group counter during a parse.")
 (defvar nlre--fold nil "Non-nil while the current match folds case.")
@@ -2568,6 +2569,7 @@ an ASCII literal are tested with the same canonical ASCII set bitmap."
 (defvar nlre--nat-allow-cls nil
   "Non-nil while compiling for a caller that also fills the class map.")
 (defvar nlre--nat-needs-cls nil)
+(defvar nlre--nat-set-maps nil)
 (defconst nlre--nat-inf 4294967295)
 (defconst nlre--nat-header 37)
 (defconst nlre--nat-max-words 6000)
@@ -2595,12 +2597,14 @@ an ASCII literal are tested with the same canonical ASCII set bitmap."
     (nreverse out)))
 
 (defun nlre--nat-set-map (node)
-  "Return the 128-element 0/1 membership vector of set NODE for ASCII."
-  (let ((m (make-vector 128 0)) (c 0))
-    (while (< c 128)
-      (when (nlre--set-node-match node c nil) (aset m c 1))
-      (setq c (1+ c)))
-    m))
+  "Return NODE's ASCII membership map for the current compilation."
+  (or (cdr (assq node nlre--nat-set-maps))
+      (let ((map (make-vector 128 0)) (c 0))
+        (while (< c 128)
+          (when (nlre--set-node-match node c nil) (aset map c 1))
+          (setq c (1+ c)))
+        (push (cons node map) nlre--nat-set-maps)
+        map)))
 
 (defun nlre--nat-set-hf (node map)
   "Non-zero when a byte >= 128 must make the native matcher decline."
@@ -2664,9 +2668,9 @@ an ASCII literal are tested with the same canonical ASCII set bitmap."
   (prog1 (+ (* 2 nlre--nat-ng) nlre--nat-nloops)
     (setq nlre--nat-nloops (1+ nlre--nat-nloops))))
 
-(defun nlre--nat-repeat (x min max)
-  "Emit X repeated MIN..MAX times, greedily (single-character X only)."
-  (apply #'nlre--nat-emit 15 min max (nlre--nat-atom-words x)))
+(defun nlre--nat-repeat (words min max)
+  "Emit the single-character opcode WORDS repeated greedily MIN..MAX times."
+  (apply #'nlre--nat-emit 15 min max words))
 
 (defun nlre--nat-star (x lazy)
   "Emit the loop of X (a star), greedy or LAZY, with GNU's empty-iteration stop."
@@ -2765,27 +2769,31 @@ an ASCII literal are tested with the same canonical ASCII set bitmap."
       (unless (memq (nth 1 node) nlre--nat-closed) (nlre--nat-decline))
       (nlre--nat-emit 14 (nth 1 node)))
      ((eq tag :star)
-      (if (nlre--nat-atom-words (nth 1 node))
-          (nlre--nat-repeat (nth 1 node) 0 nlre--nat-inf)
-        (nlre--nat-star (nth 1 node) nil)))
+      (let* ((atom (nth 1 node)) (words (nlre--nat-atom-words atom)))
+        (if words
+            (nlre--nat-repeat words 0 nlre--nat-inf)
+          (nlre--nat-star atom nil))))
      ((eq tag :plus)
-      (if (nlre--nat-atom-words (nth 1 node))
-          (nlre--nat-repeat (nth 1 node) 1 nlre--nat-inf)
-        (nlre--nat-node (nth 1 node))
-        (nlre--nat-star (nth 1 node) nil)))
+      (let* ((atom (nth 1 node)) (words (nlre--nat-atom-words atom)))
+        (if words
+            (nlre--nat-repeat words 1 nlre--nat-inf)
+          (nlre--nat-node atom)
+          (nlre--nat-star atom nil))))
      ((eq tag :opt)
-      (if (nlre--nat-atom-words (nth 1 node))
-          (nlre--nat-repeat (nth 1 node) 0 1)
-        (nlre--nat-opt (nth 1 node) nil)))
+      (let* ((atom (nth 1 node)) (words (nlre--nat-atom-words atom)))
+        (if words
+            (nlre--nat-repeat words 0 1)
+          (nlre--nat-opt atom nil))))
      ((eq tag :lazystar) (nlre--nat-star (nth 1 node) t))
      ((eq tag :lazyplus)
       (nlre--nat-node (nth 1 node))
       (nlre--nat-star (nth 1 node) t))
      ((eq tag :lazyopt) (nlre--nat-opt (nth 1 node) t))
      ((eq tag :bounded)
-      (if (nlre--nat-atom-words (nth 1 node))
-          (nlre--nat-repeat (nth 1 node) 0 (nth 2 node))
-        (nlre--nat-bounded (nth 1 node) (nth 2 node))))
+      (let* ((atom (nth 1 node)) (words (nlre--nat-atom-words atom)))
+        (if words
+            (nlre--nat-repeat words 0 (nth 2 node))
+          (nlre--nat-bounded atom (nth 2 node)))))
      (t (nlre--nat-decline)))))
 
 (defun nlre--nat-nodes (nodes)
@@ -2839,20 +2847,16 @@ an ASCII literal are tested with the same canonical ASCII set bitmap."
     nullable))
 
 (defun nlre--nat-words-string (words)
-  (let ((out nil))
-    (dolist (w words)
-      (setq out (cons (logand (/ w 16777216) 255)
-                      (cons (logand (/ w 65536) 255)
-                            (cons (logand (/ w 256) 255)
-                                  (cons (logand w 255) out))))))
-    (setq out (nreverse out))
-    (let ((s nil) (chunk nil) (k 0))
-      (while out
-        (setq chunk (cons (car out) chunk) out (cdr out) k (1+ k))
-        (when (or (null out) (>= k 128))
-          (let ((piece (apply #'unibyte-string (nreverse chunk))))
-            (setq s (if s (concat s piece) piece) chunk nil k 0))))
-      s)))
+  "Encode WORDS as little-endian u32s in the matcher's unibyte program."
+  (let ((program (make-string (* 4 (length words)) 0))
+        (index 0))
+    (dolist (word words)
+      (aset program index (logand word 255))
+      (aset program (+ index 1) (logand (/ word 256) 255))
+      (aset program (+ index 2) (logand (/ word 65536) 255))
+      (aset program (+ index 3) (/ word 16777216))
+      (setq index (+ index 4)))
+    program))
 
 (defun nlre--nat-literal-probe (nodes fold)
   "Pack a required literal prefix or an absolute-end suffix of NODES."
@@ -2893,6 +2897,7 @@ an ASCII literal are tested with the same canonical ASCII set bitmap."
              (nlre--nat-nonascii nil)
              (nlre--nat-needs-syn nil)
              (nlre--nat-needs-cls nil)
+             (nlre--nat-set-maps nil)
              (nlre--nat-pattern pat)
              (fm (make-vector 128 0))
              (top (nlre--seq-nodes ast))
@@ -4277,30 +4282,37 @@ regexp syntax in them."
 (defun nlre--sm-reject-p (re s)
   "Non-nil when RE certainly finds no match in S from its start.
 The caller has checked both are strings and that no START was given."
-  (let ((plan (or (gethash re nlre--sm-plans) (nlre--sm-plan re))))
-    (and (aref plan 1)
-         (null search-spaces-regexp)
-         (null nlre--cap-track)
-         (if (eq (aref plan 1) 3)
-             (and (null case-fold-search)
-                  (null (funcall nlre--sm-search-function (aref plan 2) s 0)))
-           ;; An anchored pattern needs a first character.  An ASCII one is
-           ;; compared as the matcher does when the buffer's canon folds
-           ;; ASCII as built in (slot 3, or no table at all).
-           (and (or (null case-fold-search)
-                    (let ((table (nlre--current-translate-table)))
-                      (or (null table) (aref table 3))))
-                (or (= (length s) 0)
-                    (let ((c (aref s 0)))
-                      (and (< c 128)
-                           (if (eq (aref plan 1) 2)
-                               (eq (aref (aref plan 2) c) ?0)
-                             (if case-fold-search
-                                 (/= (if (and (>= c 65) (<= c 90)) (+ c 32) c)
-                                     (aref plan 3))
-                               (/= c (aref plan 2))))))))))))
+  ;; A folded search can only use the anchored plans.  Check the anchor
+  ;; before hashing, especially for lookups through a list of regexps.
+  (when (and (null search-spaces-regexp)
+             (null nlre--cap-track)
+             (or (null case-fold-search)
+                 (and (> (length re) 2)
+                      (eq (aref re 0) ?\\)
+                      (eq (aref re 1) ?`))))
+    (let ((plan (or (gethash re nlre--sm-plans) (nlre--sm-plan re))))
+      (and (aref plan 1)
+           (if (eq (aref plan 1) 3)
+               (and (null case-fold-search)
+                    (null (funcall nlre--sm-search-function (aref plan 2) s 0)))
+             ;; An anchored pattern needs a first character.  An ASCII one is
+             ;; compared as the matcher does when the buffer's canon folds
+             ;; ASCII as built in (slot 3, or no table at all).
+             (and (or (null case-fold-search)
+                      (let ((table (nlre--current-translate-table)))
+			(or (null table) (aref table 3))))
+                  (or (= (length s) 0)
+                      (let ((c (aref s 0)))
+			(and (< c 128)
+                             (if (eq (aref plan 1) 2)
+				 (eq (aref (aref plan 2) c) ?0)
+                               (if case-fold-search
+                                   (/= (if (and (>= c 65) (<= c 90)) (+ c 32) c)
+                                       (aref plan 3))
+				 (/= c (aref plan 2)))))))))))))
 
 (defun nlre--string-match-entry (re s &optional start inhibit-modify)
+  (setq inhibit-modify (or inhibit-modify inhibit-changing-match-data))
   (unless (stringp re) (signal 'wrong-type-argument (list 'stringp re)))
   (unless (stringp s) (signal 'wrong-type-argument (list 'stringp s)))
   (if (and (null start) (nlre--sm-reject-p re s))
