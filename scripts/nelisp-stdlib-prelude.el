@@ -3931,16 +3931,17 @@ another symbol with the same name is not deleted.
   (defun unintern (name obarray) (nelisp--unintern-slow name obarray)))
 (unless (fboundp 'intern-soft)
   (defun intern-soft (name &optional obarray) (nelisp--intern-soft-slow name obarray)))
-(defun mapatoms (function &optional obarray)
+(defun mapatoms (function &optional array)
   ;; GNU lread.c:5156 calls FUNCTION on every symbol of OBARRAY; the
   ;; initial obarray's symbols are the native intern table's plus nil and t.
-  (if (nelisp--global-obarray-p obarray)
+  (setq array (or array obarray))
+  (if (eq array nelisp--initial-obarray)
       (progn
         (funcall function nil)
         (funcall function t)
         (mapc function (nelisp--intern-table-symbols)))
     (maphash (lambda (_name symbol) (funcall function symbol))
-             (nelisp--obarray-table obarray)))
+             (nelisp--obarray-table array)))
   nil)
 (unless (fboundp 'vconcat)
   (defun vconcat (&rest seqs)

@@ -35641,23 +35641,26 @@ bytes are written into a fresh 8-byte buffer instead."
         0))
     ;; Doc 215 word ABI: result WORD, 0 after the signal is stashed.
     (defun bf_intern_table_symbols_w (_pad)
-  (let* ((base (heap-read-u64 268436288 0)) (i 1048576) (head 3))
-    (seq
-     (if (= base 0) 0
-       (while (> i 0)
-         (seq
-          (setq i (- i 1))
-          ;; A removed name (`nl_intern_remove', bit 62) is not listed.
-          (if (if (= (heap-read-u64 (+ base (* i 16)) 0) 0) 1
-                (if (/= (logand (heap-read-u64 (+ base (* i 16)) 0)
-                                4611686018427387904) 0) 1
-                  (nl_intern_slot_unbound_marker_p (+ base (* i 16))))) 0
-            (let* ((object (alloc-bytes 32 8)))
-              (seq (nl_intern_write_sexp object
-                     (heap-read-u64 (+ base (* i 16)) 8)
-                     (- (heap-read-u64 (+ base (* i 16)) 0) 1))
-                   (setq head (nelisp_cons_construct_w object head 0))))))))
-     head)))
+      (let* ((base (heap-read-u64 268436288 0))
+             (slot (+ base 16777216)) (head 3) (view (alloc-bytes 32 8)))
+        (seq
+         (if (= base 0) 0
+           (while (> slot base)
+             (seq
+              (setq slot (- slot 16))
+              ;; A removed name (`nl_intern_remove', bit 62) is not listed.
+              (let* ((len (heap-read-u64 slot 0)))
+                (if (if (= len 0) 1
+                      (if (/= (logand len 4611686018427387904) 0) 1
+                        (nl_intern_slot_unbound_marker_p slot))) 0
+                  (seq
+                   (nl_intern_write_sexp view (heap-read-u64 slot 8) (- len 1))
+                   ;; Store the canonical symbol directly when it exists.
+                   ;; The constructor copies views that have no object, so
+                   ;; the scratch view can be reused on the next iteration.
+                   (setq head (nelisp_cons_construct_w
+                               (nl_symview_canon view) head 0))))))))
+         head)))
     ;; OBARRAY argument of `intern' / `intern-soft'.  This runtime has one
     ;; global intern table and ignores the table after validating its shape.
     ;; Vendor callers pass freshly allocated vectors as obarrays, so vectors
