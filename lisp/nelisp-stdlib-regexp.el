@@ -47,17 +47,14 @@ alone produce hundreds of distinct load-history-shaped patterns; at the
 old limit of 32 essentially every one of them was a cache miss on every
 pass, so raising this is what turns repeat passes over a wide corpus of
 distinct patterns from all-cold into (after the first pass) all-warm.")
-(defvar nlre--compiled-cache-lru nil)
-(defvar nlre--compiled-cache-tick 0
-  "Monotonic counter stamped onto a cache entry's TICK slot on add/touch;
-higher means more recently used.  See `nlre--cache-evict'.")
+(defvar nlre--compiled-cache-tail nil
+  "Least recently used compiled entry.")
 (defvar nlre--match-end-limit nil
   "Dynamic exclusive ceiling for characters consumed by the matcher.
 The full input length remains available for anchors and boundary context.")
 (defvar nlre--compiled-cache-last nil
   "The most recently added-or-hit entry: an O(1) repeat-call shortcut for
-`nlre--compiled-pattern' that does not depend on `nlre--compiled-cache-lru'
-being recency-ordered (it is not; see `nlre--cache-touch').")
+`nlre--compiled-pattern', and the head of the recency list.")
 (defvar nlre--syntax-table-reader
   (cond ((fboundp 'current-syntax-table) 'current-syntax-table)
         ((fboundp 'syntax-table) 'syntax-table)))
@@ -135,24 +132,16 @@ is folded back into that opcode by the byte optimizer.")
         nlre--case-owner-cache (make-hash-table :test 'eq :weakness 'key)
         nlre--translate-memo-buffer nil
         nlre--compiled-cache-count 0
-        nlre--compiled-cache-lru nil
+        nlre--compiled-cache-tail nil
         nlre--compiled-cache-last nil))
 
+(when (and nlre--compiled-cache-last
+           (< (length nlre--compiled-cache-last) 11))
+  (nlre--compiled-cache-clear))
+
 ;; Entry: [PATTERN FOLD/TRANSLATE-KEY SEARCH-SPACES SYNTAX-DEPENDENT
-;;         SYNTAX-TABLE COMPILED TICK MULTIBYTE ORIGINAL-PATTERN GENERATION].
-;; `nlre--compiled-cache-lru'
-;; is just the unordered list of all live entries, not an ordering; TICK
-;; (a per-entry stamp from the monotonic `nlre--compiled-cache-tick'
-;; counter) is what recency comparisons use instead (Doc T48d).  At the
-;; old 32-entry limit a plain move-to-front list was fine; raised to
-;; cover a real init.el's hundreds of distinct load-history-shaped
-;; patterns, a HIT that has to relocate its entry via `delq' through a
-;; list that long -- the common case once the corpus exceeds one
-;; screenful of patterns, since the moved-to-front entry is essentially
-;; never the next one looked up -- measured at tens of milliseconds,
-;; not the sub-millisecond a warm hit must stay under.  Stamping TICK is
-;; O(1); only eviction scans for the minimum, and eviction is paid by
-;; cold misses, not hits.
+;;         SYNTAX-TABLE COMPILED PREVIOUS MULTIBYTE ORIGINAL-PATTERN GENERATION NEXT].
+;; PREVIOUS points toward the most recently used entry.
 (defun nlre--pattern-syntax-dependent-p (pat)
   "Non-nil when PAT contains an escape whose meaning uses the syntax table."
   (let ((i 0) (n (length pat)) hit)
@@ -464,22 +453,35 @@ use.  This holds for any owner's canon, modified or not."
           (setq xs (cdr xs)))))
     hit))
 
-(defun nlre--cache-touch (e)
-  (aset e 6 (setq nlre--compiled-cache-tick (1+ nlre--compiled-cache-tick)))
-  (setq nlre--compiled-cache-last e))
+(defun nlre--cache-unlink (entry)
+  (let ((previous (aref entry 6)) (next (aref entry 10)))
+    (if previous (aset previous 10 next)
+      (setq nlre--compiled-cache-last next))
+    (if next (aset next 6 previous)
+      (setq nlre--compiled-cache-tail previous))))
+
+(defun nlre--cache-push (entry)
+  (let ((head nlre--compiled-cache-last))
+    (aset entry 6 nil)
+    (aset entry 10 head)
+    (if head (aset head 6 entry)
+      (setq nlre--compiled-cache-tail entry))
+    (setq nlre--compiled-cache-last entry)))
+
+(defun nlre--cache-touch (entry)
+  (nlre--cache-unlink entry)
+  (nlre--cache-push entry))
 
 (defun nlre--cache-evict ()
-  (let* ((xs (cdr nlre--compiled-cache-lru)) (victim (car nlre--compiled-cache-lru))
-         (vtick (aref victim 6)))
-    (while xs
-      (let ((e (car xs)))
-        (when (< (aref e 6) vtick) (setq victim e vtick (aref e 6))))
-      (setq xs (cdr xs)))
-    (let* ((pat (aref victim 0)) (rest (delq victim (gethash pat nlre--compiled-cache))))
-      (setq nlre--compiled-cache-lru (delq victim nlre--compiled-cache-lru))
-      (if rest (puthash pat rest nlre--compiled-cache)
-        (remhash pat nlre--compiled-cache))
-      (setq nlre--compiled-cache-count (1- nlre--compiled-cache-count)))))
+  (let* ((victim nlre--compiled-cache-tail)
+         (pat (aref victim 0))
+         (rest (delq victim (gethash pat nlre--compiled-cache))))
+    (nlre--cache-unlink victim)
+    (aset victim 6 nil)
+    (aset victim 10 nil)
+    (if rest (puthash pat rest nlre--compiled-cache)
+      (remhash pat nlre--compiled-cache))
+    (setq nlre--compiled-cache-count (1- nlre--compiled-cache-count))))
 
 (defun nlre--cache-add (pat fold spaces syntax-dependent syntax-table compiled)
   ;; Key on a private copy: a caller may mutate PAT in place afterwards
@@ -490,14 +492,12 @@ use.  This holds for any owner's canon, modified or not."
          (e (vector pat (and fold (or nlre--translate-table t))
                    (nlre--copy-key-value spaces)
                    syntax-dependent syntax-table compiled
-                   (setq nlre--compiled-cache-tick (1+ nlre--compiled-cache-tick))
-                   (multibyte-string-p pat) original
-                   nlre--syntax-cache-generation)))
+                   nil (multibyte-string-p pat) original
+                   nlre--syntax-cache-generation nil)))
     (puthash pat (cons e (gethash pat nlre--compiled-cache))
              nlre--compiled-cache)
-    (setq nlre--compiled-cache-lru (cons e nlre--compiled-cache-lru)
-          nlre--compiled-cache-count (1+ nlre--compiled-cache-count)
-          nlre--compiled-cache-last e)
+    (nlre--cache-push e)
+    (setq nlre--compiled-cache-count (1+ nlre--compiled-cache-count))
     (when (> nlre--compiled-cache-count nlre--compiled-cache-limit)
       (nlre--cache-evict))
     compiled))
@@ -3382,6 +3382,25 @@ Slots follow `nelisp-buffer': 11 tick, 15 text memo."
                     np)))))))))))
 
 (defun nlre--nat-looking-at (regexp)
+  "Match a single literal directly at point, otherwise try the native program."
+  (if (and (stringp regexp) (= (length regexp) 1)
+           (not search-spaces-regexp)
+           (let ((c (aref regexp 0)))
+             (or (<= ?a c ?z) (<= ?A c ?Z) (<= ?0 c ?9)))
+           (or (not case-fold-search) (not (nlre--current-translate-table))))
+      (let ((subject (char-after)) (literal (aref regexp 0)))
+        (when (and subject
+                   (if case-fold-search
+                       (= (nlre--translate-char subject nil)
+                          (nlre--translate-char literal nil))
+                     (= subject literal)))
+          (let ((start (funcall nlre--point-function)))
+            (setq nlre--last-caps (vector (cons start (1+ start)))
+                  nlre--last-buffer nelisp--current-buffer))
+          'yes))
+    (nlre--nat-looking-at-program regexp)))
+
+(defun nlre--nat-looking-at-program (regexp)
   "Native `looking-at'.  Return t when declined."
   (let ((b nelisp--current-buffer))
     (if (or (null b) (not (stringp regexp)) (not (nlre--nat-layout-ok b)) (aref b 7) (aref b 8)
