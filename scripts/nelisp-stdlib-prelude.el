@@ -16401,21 +16401,21 @@ or a character code.  Return VALUE.
   "chartab.c:715-830 `map_sub_char_table'.  TABLE is TOP or a sub-table.
 RANGE is the one cons GNU reuses for every call."
   (let ((from (car range)) (to (cdr range))
-        depth min-char max-char chars-in-block i c)
+        depth min-char max-char chars-in-block slots offset i c)
     (if (nelisp--sub-char-table-p table)
         (setq depth (aref table 1) min-char (aref table 2)
-              max-char (+ min-char (aref nelisp--chartab-chars (1- depth)) -1))
-      (setq depth 0 min-char 0 max-char #x3fffff))
+              max-char (+ min-char (aref nelisp--chartab-chars (1- depth)) -1)
+              slots table offset 3)
+      (setq depth 0 min-char 0 max-char #x3fffff
+            slots (nelisp--char-table-vector table) offset 1))
     (setq chars-in-block (aref nelisp--chartab-chars depth))
     (when (< to max-char) (setq max-char to))
     (setq i (if (<= from min-char) 0 (/ (- from min-char) chars-in-block))
           c (+ min-char (* chars-in-block i)))
     (while (<= c max-char)
-      (let ((this (if (= depth 0)
-                      (aref (nelisp--char-table-vector table) (1+ i))
-                    (aref table (+ 3 i))))
+      (let ((this (aref slots (+ offset i)))
             (nextc (+ c chars-in-block)))
-        (if (nelisp--sub-char-table-p this)
+        (if (and (< depth 3) (nelisp--sub-char-table-p this))
             (progn
               (when (>= to nextc) (setcdr range (1- nextc)))
               (setq val (nelisp--map-sub-char-table function this val range top)))
