@@ -14885,6 +14885,7 @@ argument (reachability + in-arena bounds checks).")
                                           (wf_write_int_w 0 idx))))
     ;; rxnative: (nelisp--rx-exec PROG TEXT START LIMIT FLAGS CAPVEC SCRATCH);
     ;; nil no match, t decline (Lisp matcher decides), else packed span.
+    ;; A nil CAPVEC requests only the start index and disallows syntax maps.
     ((:lit "nelisp--rx-exec") :word .
      (let* ((r (m5_rx_search (wf_arg_ptr args 0) (wf_arg_ptr args 1)
                              (wf_argval args 2) (wf_argval args 3) (wf_argval args 4)
@@ -54266,16 +54267,9 @@ matcher (Doc 143), then registers relocatable, demand-loaded libraries."
             ;; `nlre--last-caps' vector `match-beginning'/`match-end' use,
             ;; flattening it to the host-Emacs (BEG0 END0 BEG1 END1 ...)
             ;; shape (nil nil for a group that did not participate).
-            ;; `save-match-data' is a macro (not a defun) so BODY is not
-            ;; evaluated eagerly; it snapshots/restores the same vector
-            ;; via `unwind-protect' so an error inside BODY still restores
-            ;; the caller's match state, matching host Emacs semantics.
             "(defun match-data (&optional integers reuse reseat)\n"
             "  (nlre-match-data integers reuse reseat))\n"
-            "(defmacro save-match-data (&rest body)\n"
-            "  `(let ((nlre--smd-saved nlre--last-caps) (nlre--smd-buffer nlre--last-buffer))\n"
-            "     (unwind-protect (progn ,@body)\n"
-            "       (setq nlre--last-caps nlre--smd-saved nlre--last-buffer nlre--smd-buffer))))\n"
+            (nelisp-vendor-source-form "vendor/staged-emacs-lisp/subr.el" 'save-match-data)
             (nelisp-standalone--regexp-split-replace-src)
             ;; fix/small-primitives-parity: `current-time' derived from the
             ;; already-working `float-time' (a plain IEEE double of epoch
@@ -55644,10 +55638,8 @@ src', defensively, even though that path never actually loads
    "  (defun match-data (&optional integers reuse reseat)\n"
    "    (nlre-match-data integers reuse reseat)))\n"
    "(unless (fboundp 'save-match-data)\n"
-   "  (defmacro save-match-data (&rest body)\n"
-   "    `(let ((nlre--smd-saved nlre--last-caps) (nlre--smd-buffer nlre--last-buffer))\n"
-   "       (unwind-protect (progn ,@body)\n"
-   "         (setq nlre--last-caps nlre--smd-saved nlre--last-buffer nlre--smd-buffer)))))\n"
+   (nelisp-vendor-source-form "vendor/staged-emacs-lisp/subr.el" 'save-match-data)
+   ")\n"
    "(unless (fboundp 'current-time)\n"
    "  (defun current-time ()\n"
    "    (let* ((ft (float-time)) (secs (floor ft))\n"
@@ -76775,8 +76767,9 @@ retains the checkout default. Application outputs still go to OUTPUT."
     (defun m5_rx_search (prog hay start lim flags capw scr)
       (let* ((pt (sexp-tag prog)) (ht (sexp-tag hay)) (st (sexp-tag scr))
              (hint (if (< flags 0)
-                       (if (> (nl_vector_length capw) 460)
-                           (nl_gb_record (nl_vector_slot_word capw 460)) 0) 0))
+                       (if (= capw 3) 0
+                           (if (> (nl_vector_length capw) 460)
+                               (nl_gb_record (nl_vector_slot_word capw 460)) 0)) 0))
              (r (if (= hint 0) 0 (- hint 6)))
              (flags (if (< flags 0) (- -1 flags) flags))
              (store (if (= r 0) 0
@@ -76795,10 +76788,12 @@ retains the checkout default. Application outputs still go to OUTPUT."
                              (nreg (m5_rx_w pp 0)) (ng (m5_rx_w pp 1)) (pflags (m5_rx_w pp 2))
                              (fold (if (= (logand pflags 4) 0) 0 1)))
                         (if (> nreg 1000) -2
-                          (if (< (nl_vector_length capw) (* 2 ng)) -2
+                          (if (if (= capw 3) 0 (< (nl_vector_length capw) (* 2 ng))) -2
                            (if (if (= (logand pflags 8) 0) 0 (m5_unibyte_tag_p ht)) -2
-                            (if (if (= (logand pflags 16) 0) 0 (< (nl_vector_length capw) 332)) -2
-                            (if (if (= (logand pflags 32) 0) 0 (< (nl_vector_length capw) 460)) -2
+                            (if (if (= (logand pflags 16) 0) 0
+                                  (if (= capw 3) 1 (< (nl_vector_length capw) 332))) -2
+                            (if (if (= (logand pflags 32) 0) 0
+                                    (if (= capw 3) 1 (< (nl_vector_length capw) 460))) -2
                             (if (if (= huni 1) (> lim hnb) 0) -2
                               (let* ((data (if (= store 0) 0
                                               (if (= (sar (ptr-read-u64 r 152) 2) hnb)
@@ -76884,21 +76879,22 @@ retains the checkout default. Application outputs still go to OUTPUT."
                           (if (= rr -2) (seq (setq found -2) (setq done 1))
                             (if (= anch 1) (setq done 1) (setq i (+ i 1)))))))))))
          (if (< found 0) found
-           (let* ((cs (if (= huni 1) found (+ start (m5_count_chars hay sb found))))
-                  (ce (m5_rx_cp hay huni found cs endb)))
-             (if (> ce 1073741823) -2
-               (seq
-                (wf_dirty)
-                (let* ((g 0) (base (+ (nl_word_payload capw) 8)))
-                  (while (< g ng)
-                    (let* ((s (if (= g 0) found (ptr-read-u64 (+ rb (* (* 2 g) 8)) 0)))
-                           (e (if (= g 0) endb (ptr-read-u64 (+ rb (* (+ (* 2 g) 1) 8)) 0))))
-                      (seq (ptr-write-u64 (+ base (* (* 2 g) 8)) 0
-                                          (nl_imm_int (if (< s 0) -1 (if (< e 0) -1 (m5_rx_cp hay huni found cs s)))))
-                           (ptr-write-u64 (+ base (* (+ (* 2 g) 1) 8)) 0
-                                          (nl_imm_int (if (< s 0) -1 (if (< e 0) -1 (m5_rx_cp hay huni found cs e)))))
-                           (setq g (+ g 1))))))
-                (+ (* cs 2147483648) ce))))))))
+           (let* ((cs (if (= huni 1) found (+ start (m5_count_chars hay sb found)))))
+             (if (= capw 3) cs
+               (let* ((ce (m5_rx_cp hay huni found cs endb)))
+                 (if (> ce 1073741823) -2
+                   (seq
+                    (wf_dirty)
+                    (let* ((g 0) (base (+ (nl_word_payload capw) 8)))
+                      (while (< g ng)
+                        (let* ((s (if (= g 0) found (ptr-read-u64 (+ rb (* (* 2 g) 8)) 0)))
+                               (e (if (= g 0) endb (ptr-read-u64 (+ rb (* (+ (* 2 g) 1) 8)) 0))))
+                          (seq (ptr-write-u64 (+ base (* (* 2 g) 8)) 0
+                                              (nl_imm_int (if (< s 0) -1 (if (< e 0) -1 (m5_rx_cp hay huni found cs s)))))
+                               (ptr-write-u64 (+ base (* (+ (* 2 g) 1) 8)) 0
+                                              (nl_imm_int (if (< s 0) -1 (if (< e 0) -1 (m5_rx_cp hay huni found cs e)))))
+                               (setq g (+ g 1))))))
+                    (+ (* cs 2147483648) ce))))))))))
     )))
 
 (provide 'nelisp-standalone-build)
