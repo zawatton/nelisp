@@ -35862,6 +35862,32 @@ bytes are written into a fresh 8-byte buffer instead."
                        (setq ok 0)))
                  (setq ok 0)))))
          ok)))
+    ;; Every vacant group skips four slots. This leaf scan keeps the raw
+    ;; cursor separate from the result builder and runs without a safepoint.
+    (defun wf_obarray_next_match (slot end bytes n first)
+      (let* ((match end))
+        (seq
+         (while (< slot end)
+           (seq
+            (while (if (<= (+ slot 64) end)
+                       (= (logior (ptr-read-u64 slot 0)
+                                   (logior (ptr-read-u64 slot 16)
+                                           (logior (ptr-read-u64 slot 32)
+                                                   (ptr-read-u64 slot 48)))) 0)
+                     0)
+              (setq slot (+ slot 64)))
+            (if (< slot end)
+                (let* ((len (ptr-read-u64 slot 0)))
+                  (if (if (<= len n) 0
+                        (if (/= (logand len 4611686018427387904) 0) 0
+                          (let* ((buf (ptr-read-u64 slot 8)))
+                            (if (= n 0) 1
+                              (if (/= (ptr-read-u8 buf 0) first) 0
+                                (= (wf_obarray_bytes_equal_p bytes buf n) 1))))))
+                      (seq (setq match slot) (setq slot end))
+                    (setq slot (+ slot 16))))
+              0)))
+         match)))
     ;; The initial obarray, case-sensitive and without a predicate or regexps.
     ;; Name representations must agree for a non-ASCII byte prefix. Use the same slot order as mapatoms. Root
     ;; the request and output once; rejected slots never touch Lisp words.
@@ -35894,29 +35920,26 @@ bytes are written into a fresh 8-byte buffer instead."
                    0)
                  (setq bytes (nl_bi_strptr (heap-read-u64 roots 40)))
                  (while (if (= status 0) (if (= base 0) 0 (< slot end)) 0)
-                   (let* ((len (ptr-read-u64 slot 0)))
-                     (seq
-                      (if (if (<= len n) 0
-                            (if (/= (logand len 4611686018427387904) 0) 0
-                              (let* ((buf (ptr-read-u64 slot 8)))
-                                (if (= n 0) 1
-                                  (if (/= (ptr-read-u8 buf 0) first) 0
-                                    (= (wf_obarray_bytes_equal_p bytes buf n) 1))))))
-                          (if (= (nl_intern_slot_unbound_marker_p slot) 1) 0
-                            (let* ((buf (ptr-read-u64 slot 8))
-                                   (symbol (wf_obarray_symbol buf (- len 1) roots))
-                                   (name (nl_symbol_name_fast symbol)))
-                              (seq
-                               (if (= name 0)
-                                   (setq name (wf_cmpl_symname_w symbol env)) 0)
-                               (if (if (= name 0) 1
-                                     (if (= ascii 1) 1
-                                       (= (m5_unibyte_tag_p (nl_val_tag name)) 0)))
-                                   (setq status (wf_obarray_complete_accept name roots st try))
-                                 0)
-                               (setq bytes (nl_bi_strptr (heap-read-u64 roots 40))))))
-                        0)
-                      (setq slot (+ slot 16)))))
+                   (seq
+                    (setq slot (wf_obarray_next_match slot end bytes n first))
+                    (if (< slot end)
+                        (seq
+                         (if (= (nl_intern_slot_unbound_marker_p slot) 1) 0
+                           (let* ((len (ptr-read-u64 slot 0))
+                                  (buf (ptr-read-u64 slot 8))
+                                  (symbol (wf_obarray_symbol buf (- len 1) roots))
+                                  (name (nl_symbol_name_fast symbol)))
+                             (seq
+                              (if (= name 0)
+                                  (setq name (wf_cmpl_symname_w symbol env)) 0)
+                              (if (if (= name 0) 1
+                                    (if (= ascii 1) 1
+                                      (= (m5_unibyte_tag_p (nl_val_tag name)) 0)))
+                                  (setq status (wf_obarray_complete_accept name roots st try))
+                                0)
+                              (setq bytes (nl_bi_strptr (heap-read-u64 roots 40))))))
+                         (setq slot (+ slot 16)))
+                      0)))
                  (let* ((answer (if (= status 3) 0
                                   (if (= status 2) 5
                                     (if (= try 0) (wf_cmpl_nreverse (heap-read-u64 roots 16))
