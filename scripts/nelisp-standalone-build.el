@@ -45127,7 +45127,11 @@ never has one."
         (seq
          ;; The allocating word entries need the same poll as GNU Bcall.
          (if (< (heap-read-u64 (data-addr nl_gc_until) 0) 0) (wf_bytecode_poll) 0)
-         (let* ((st (nl_directcall_invoke fn operator (+ stk (* (- sp argc) 8)) argc env resw)))
+         (let* ((base (+ stk (* (- sp argc) 8)))
+                (st (if (= (logand (ptr-read-u64 env 112) 2097152) 0)
+                        (nl_directcall_invoke fn operator base argc env resw)
+                      (nl_subr_mode_leaf_id env (nl_directcall_id fn operator argc)
+                                            base argc resw))))
            (if (= st 2) -3 st))))
       ;; A resolved object carries all three entry descriptors. Read its header
       ;; once, and leave the live-cell lookup and the generic error path to the
@@ -70079,50 +70083,58 @@ remains the reference. No production hit/fallback counters are emitted."
                       (= type ,(nelisp-standalone--sid "nelisp-marker-ins"))) 7 3))
           3))
       (defun nl_subr_mode_leaf (env hdr base argc result)
+        (let* ((max (logand (shr hdr 24) 255)))
+          (if (and (>= argc (logand (shr hdr 16) 255)) (<= argc max))
+              (nl_subr_mode_leaf_id env (- (logand (shr hdr 8) 255) 17)
+                                    base argc result)
+            2)))
+      (defun nl_subr_mode_leaf_id (env id base argc result)
         ;; Compiled load runs with dynamic binding mode set. These leaves
         ;; consume values only, and neither bind a variable nor call Lisp.
-        ;; The usual backtrace path retains arity errors, unusual inputs and
-        ;; hash tables with user-defined tests.
-        (let* ((id (- (logand (shr hdr 8) 255) 17))
-               (max (logand (shr hdr 24) 255)))
-          (if (if (or (and (>= id 90) (<= id 102))
-                      (and (>= id 126) (<= id 131)))
-                  (if (and (>= argc (logand (shr hdr 16) 255)) (<= argc max))
-                      (if (= id 100) (= argc 2) 1) 0)
-                0)
-              (let* ((state (ptr-read-u64 env 176)))
-                (if (if (= state 0) 1 (>= (ptr-read-u64 state 0) 32768)) 2
-                  (let* ((status
-                          (cond
-                           ((= id 101) (nl_directcall_hash_get base argc result env))
-                           ((= id 102) (nl_directcall_hash_run id base argc result env))
-                           ((or (= id 90) (= id 91) (= id 93))
-                            (nl_directcall_run id base argc result env))
-                           (t (let* ((a (ptr-read-u64 base 0))
-                                     (b (if (> argc 1) (ptr-read-u64 base 8) 3))
-                                     (word (nl_directcall_leaf_value id a b env)))
-                                (if (= word 0) -3
-                                  (seq (ptr-write-u64 result 0 word) 0)))))))
-                    (if (= status -3) 2 status))))
-            2)))
+        ;; Both callers validate the live definition and its arity first.
+        (if (if (or (and (>= id 90) (<= id 102))
+                    (and (>= id 126) (<= id 131)))
+                (if (= id 100) (= argc 2) 1) 0)
+            (let* ((state (ptr-read-u64 env 176)))
+              (if (if (= state 0) 1 (>= (ptr-read-u64 state 0) 32768)) 2
+                (let* ((status
+                        (cond
+                         ((= id 101) (nl_directcall_hash_get base argc result env))
+                         ((= id 102) (nl_directcall_hash_run id base argc result env))
+                         ((or (= id 90) (= id 91) (= id 93))
+                          (nl_directcall_run id base argc result env))
+                         (t (let* ((a (ptr-read-u64 base 0))
+                                   (b (if (> argc 1) (ptr-read-u64 base 8) 3))
+                                   (word (nl_directcall_leaf_value id a b env)))
+                              (if (= word 0) -3
+                                (seq (ptr-write-u64 result 0 word) 0)))))))
+                  (if (= status -3) 2 status))))
+          2))
       (defun wf_bytecode_call_mode_leaf (env mem fi argc fw)
-        (if (if (= (logand fw 7) 6) (>= fw 4096) 0)
-            (let* ((kind (logand (ptr-read-u8 (- fw 6) 0) 63))
+        (if (if (= (logand fw 7) 6) (>= fw 4096) (= (logand fw 7) 2))
+            (let* ((kind (if (= (logand fw 7) 6)
+                             (logand (ptr-read-u8 (- fw 6) 0) 63) 0))
                    (fn (if (= kind 4) (ptr-read-u64 (- fw 6) 24) fw))
                    (hdr (if (if (= (logand fn 7) 6) (>= fn 4096) 0)
-                            (ptr-read-u64 (- fn 6) 0) 0)))
-              (if (= (logand hdr 63) 20)
-                  (let* ((out (+ mem (* fi 8))) (base (+ out 8))
-                         (status (nl_subr_mode_leaf env hdr base argc out)))
-                    (seq
-                     (if (= status 0)
-                         (let* ((i 0))
-                           (while (< i argc)
-                             (seq (ptr-write-u64 base (* i 8) 3)
-                                  (setq i (+ i 1)))))
-                       0)
-                     status))
-                2))
+                            (ptr-read-u64 (- fn 6) 0) 0))
+                   (out (+ mem (* fi 8))) (base (+ out 8))
+                   (status (if (= (logand hdr 63) 20)
+                               (nl_subr_mode_leaf env hdr base argc out)
+                             ;; symbol-function can return the legacy
+                             ;; (builtin NAME) object. Validate the live
+                             ;; descriptor and its static symbol id.
+                             (if (= (logand fn 7) 2)
+                                 (nl_subr_mode_leaf_id env (nl_directcall_id fn fw argc)
+                                                       base argc out)
+                               2))))
+              (seq
+               (if (= status 0)
+                   (let* ((i 0))
+                     (while (< i argc)
+                       (seq (ptr-write-u64 base (* i 8) 3)
+                            (setq i (+ i 1)))))
+                 0)
+               status))
           2))
       (defun nl_subr_argv_arity_p (fn entry argc)
         (if (= entry 0) 0

@@ -47,6 +47,13 @@
 (par-subr-live-rebind 'vectorp par-subr-live-vectorp (list (vector 1)))
 (par-subr-live-rebind 'arrayp par-subr-live-arrayp (list (vector 1)))
 
+;; The image baker temporarily rebinds fboundp and restores the object
+;; returned by symbol-function. Exercise that representation at Bcall too.
+(let* ((probe (make-symbol "par-subr-live-fboundp"))
+       (caller (make-byte-code 257 (unibyte-string 192 1 33 135) [fboundp] 3)))
+  (fset probe #'identity)
+  (par-subr-live-rebind 'fboundp caller (list probe)))
+
 ;; Check the public function type and a truth table with GNU pseudovectors,
 ;; a dotted pair, and each marker insertion type.
 (prin1 (mapcar (lambda (name) (subrp (symbol-function name)))
