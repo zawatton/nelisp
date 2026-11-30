@@ -2568,6 +2568,8 @@ an ASCII literal are tested with the same canonical ASCII set bitmap."
 ;; ops of its UTF-8 bytes (outside repetition), as GNU matches the bytes of a
 ;; multibyte pattern.  23 REQUIRE BYTE WIDTH rejects the current branch if
 ;; BYTE is absent in the next WIDTH bytes, without consuming text.
+;; 24 WIDE-SET m0..m31 (128 bytes) consumes a character outside an ASCII set.
+;; It uses normal branch backtracking, whose offsets are character boundaries.
 (defvar nlre--nat-code nil)
 (defvar nlre--nat-pc 0)
 (defvar nlre--nat-ng 1)
@@ -2666,6 +2668,14 @@ an ASCII literal are tested with the same canonical ASCII set bitmap."
    (t (nlre--nat-emit 1 (logior #xf0 (/ c 262144)) 1 (logior #x80 (logand (/ c 4096) 63))
                       1 (logior #x80 (logand (/ c 64) 63)) 1 (logior #x80 (logand c 63))))))
 
+(defun nlre--nat-wide-set-p (node)
+  "Whether NODE excludes only ASCII characters with no wide fold partners."
+  (and (eq (car node) :set) (nth 1 node) (nth 4 node)
+       (not (nth 3 node))
+       (or (not nlre--nat-fold)
+           (let ((map (nlre--nat-set-map node)))
+             (and (= 1 (aref map ?k)) (= 1 (aref map ?s)))))))
+
 (defun nlre--nat-atom-words (node)
   "Return the program words of single-character NODE, or nil."
   (let ((tag (car node)))
@@ -2676,8 +2686,8 @@ an ASCII literal are tested with the same canonical ASCII set bitmap."
         (if (and nlre--nat-fold (nlre--nat-letter-p c))
             (list 2 (if (<= c ?Z) (+ c 32) c) (if (>= c ?a) (- c 32) c))
           (list 1 c))))
-     ((eq tag :any) (list 3))
-     ((eq tag :set)
+     ((and (eq tag :any) (not (eq nlre--nat-allow-cls 'any))) (list 3))
+     ((and (eq tag :set) (not (nlre--nat-wide-set-p node)))
       (when (and (not nlre--nat-allow-cls)
                  (or (member "space" (nth 3 node)) (member "word" (nth 3 node))))
         (nlre--nat-decline))
@@ -2746,11 +2756,20 @@ an ASCII literal are tested with the same canonical ASCII set bitmap."
         (setq k (1+ k) bit (* bit 2)))
       m)))
 
+(defconst nlre--nat-wide-dot-map
+  (let ((map (make-vector 128 1)))
+    (aset map ?\n 0)
+    (nlre--nat-pack map)))
+
 (defun nlre--nat-node (node)
   (let ((tag (car node)))
     (cond
      ((and (eq tag :lit) (integerp (nth 1 node)) (>= (nth 1 node) 128))
       (nlre--nat-emit-char (nth 1 node)))
+     ((and (eq tag :any) (eq nlre--nat-allow-cls 'any))
+      (apply #'nlre--nat-emit 24 nlre--nat-wide-dot-map))
+     ((nlre--nat-wide-set-p node)
+      (apply #'nlre--nat-emit 24 (nlre--nat-pack (nlre--nat-set-map node))))
      ((memq tag '(:lit :any :set))
       (apply #'nlre--nat-emit (nlre--nat-atom-words node)))
      ((memq tag '(:word :syntax))
@@ -3053,7 +3072,7 @@ An entry is [TABLE PRIVATE-PATTERN ANSWER ...]; nil ANSWER records a decline."
                  (nlre--nat-allow-syn syntax)
                  (nlre--nat-allow-cls classes)
                  (prog (nlre--nat-compile src fold))
-                 (answer (and prog (or (not classes) (/= 0 (logand (aref prog 8) 32)))
+                 (answer (and prog (or (not (eq classes t)) (/= 0 (logand (aref prog 8) 32)))
                               ;; The group count (at most 100) is word 1.
                               (cons prog (aref prog 4))))
                  (key (copy-sequence re)))
@@ -3226,25 +3245,24 @@ Programs without a class op answer nil: the plain routes already handled them."
   (nlre--nat-cache-entry re (if fold nlre--nat-cprogs-fold nlre--nat-cprogs)
                          fold nil t t))
 
-(defun nlre--nat-class-properties-safe-p (flags)
+(defun nlre--nat-class-properties-safe-p (_flags)
   "Whether the native class program can use buffer-global syntax."
   (or (not (and (boundp 'parse-sexp-lookup-properties)
                 parse-sexp-lookup-properties))
-      (and (/= 0 (logand flags 64))
-           ;; Org enables lookup even in buffers without syntax properties.
-           ;; Do not bypass the position-dependent matcher if there is any
-           ;; syntax override, or if the buffer can create one on demand.
-           (not (and (boundp 'syntax-propertize-function) syntax-propertize-function))
-           (not (text-property-not-all (point-min) (point-max) 'syntax-table nil)))))
+      (and (not (and (boundp 'syntax-propertize-function) syntax-propertize-function))
+           (or (and (boundp 'nelisp--current-buffer)
+                    nelisp--current-buffer
+                    (nlre--nat-layout-ok nelisp--current-buffer)
+                    (null (aref nelisp--current-buffer 9)))
+               (not (text-property-not-all (point-min) (point-max)
+                                           'syntax-table nil))))))
 
 (defun nlre--nat-cls-ensure (entry)
   "Ready the syntax maps ENTRY's program reads; nil when it must not run natively."
   (let ((fl (aref (car entry) 8)))
     (and (>= (length nlre--nat-caps) 460)
          (nlre--nat-class-properties-safe-p fl)
-         (progn (nlre--nat-cls-fill)
-                (unless (= 0 (logand fl 16)) (nlre--nat-syn-ensure))
-                t))))
+         (progn (nlre--nat-cls-fill) t))))
 
 (defun nlre--nat-sm-cls (regexp string start max-end)
   "`string-match' for class programs.  Return t when declined."
@@ -3400,32 +3418,52 @@ Slots follow `nelisp-buffer': 11 tick, 15 text memo."
           'yes))
     (nlre--nat-looking-at-program regexp)))
 
+(defvar nlre--nat-anchored-programs (make-hash-table :test 'equal))
+(defvar nlre--nat-anchored-programs-fold (make-hash-table :test 'equal))
+
+(defun nlre--nat-anchored-program (regexp fold)
+  "Look up a program with all anchored matcher opcodes enabled."
+  (if nlre--nat-cls-enable
+      (nlre--nat-cache-entry
+       regexp (if fold nlre--nat-anchored-programs-fold nlre--nat-anchored-programs)
+       fold nil t 'any)
+    (nlre--nat-program-syn regexp fold)))
+
 (defun nlre--nat-looking-at-program (regexp)
   "Native `looking-at'.  Return t when declined."
-  (let ((b nelisp--current-buffer))
-    (if (or (null b) (not (stringp regexp)) (not (nlre--nat-layout-ok b)) (aref b 7) (aref b 8)
-            search-spaces-regexp)
+  (let ((buffer nelisp--current-buffer))
+    (if (or (null buffer) (not (stringp regexp))
+            (not (nlre--nat-layout-ok buffer)) search-spaces-regexp)
         t
-      (let ((entry (or (nlre--nat-program-syn regexp (and case-fold-search t))
-                       (and nlre--nat-cls-enable
-                            (nlre--nat-program-cls regexp (and case-fold-search t))))))
-        (if (null entry) t
-          (let* ((pt (or (aref b 12) (1+ (aref b 13))))
-                 (text (nlre--nat-searchable-text b regexp)))
-            (if (null text) t
-              (let ((r (let ((fl (aref (car entry) 8)))
-                         (if (= 0 (logand fl 32))
-                             (progn
-                               (unless (= 0 (logand fl 16)) (nlre--nat-syn-ensure))
-                               (nlre--nat-run-buffer entry b text (1- pt) (aref b 14) t))
-                           (if (nlre--nat-cls-ensure entry)
-                               (nlre--nat-run-buffer entry b text (1- pt) (aref b 14) t)
-                             t)))))
-                (cond ((eq r t) t)
-                      ((null r) nil)
-                      (t (nlre--nat-publish (cdr entry) 1)
-                         (setq nlre--last-buffer b)
-                         'yes))))))))))
+      (let* ((entry (nlre--nat-anchored-program regexp (and case-fold-search t)))
+             (narrowed (or (aref buffer 7) (aref buffer 8)))
+             (base (or (aref buffer 7) 1))
+             (limit (or (aref buffer 8) (1+ (aref buffer 14))))
+             (point (or (aref buffer 12) (1+ (aref buffer 13))))
+             (text (when entry
+                     (if narrowed
+                         (when (<= (- limit base) 4096)
+                           (let ((slice (buffer-substring-no-properties base limit)))
+                             (when (or (not case-fold-search)
+                                       (not (nlre--search-translate-table regexp slice)))
+                               slice)))
+                       (nlre--nat-searchable-text buffer regexp)))))
+        (if (or (null text)
+                (and narrowed
+                     (/= 0 (logand (aref (car entry) 8) 16))
+                     (not (nlre--nat-class-properties-safe-p 0)))
+                (not (nlre--nat-entry-ready entry)))
+            t
+          (let ((result (if narrowed
+                            (nlre--nat-run entry text (- point base)
+                                           (- limit base) t (- limit base))
+                          (nlre--nat-run-buffer entry buffer text (1- point)
+                                                (1- limit) t))))
+            (cond ((eq result t) t)
+                  ((null result) nil)
+                  (t (nlre--nat-publish (cdr entry) base)
+                     (setq nlre--last-buffer buffer)
+                     'yes))))))))
 
 ;; F418: `nlre--nat-bsearch' declines class atoms, so the route below
 ;; handles them with the same preconditions and result protocol.
