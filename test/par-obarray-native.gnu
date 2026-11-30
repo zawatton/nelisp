@@ -7,3 +7,8 @@
 (all-completions ("par-grow-b" "par-grow-a" "par-grow-a" "par-grow-b"))
 (exact-first nil "par-exact")
 (changing-fold ("PAR-nc-a" "par-nc-c" "PAR-nc-b") ("par-nc-d" "PAR-nc-a" "par-nc-c" "PAR-nc-b"))
+(native-result ("par-native2-place" "par-native2-plain") "par-native2-pla" t t)
+(folded-regexp ("par-native2-éclair"))
+(regexp-without-predicate ("par-native2-place"))
+(unicode-try "par-native2-éclair")
+(live-function-cell (first . "par-native2-argv-a") (second . "par-native2-argv-b"))

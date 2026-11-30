@@ -35732,12 +35732,12 @@ bytes are written into a fresh 8-byte buffer instead."
     ;; variable bound to it reads as unbound, and every `mapatoms' or
     ;; `dolist' over the table would hand it to the loop variable.
     (defun nl_intern_slot_unbound_marker_p (slot)
-      (if (= (heap-read-u64 slot 0) 23)
-          (let ((b (heap-read-u64 slot 8)))
-            (if (= (heap-read-u64 b 0) 3255381746650998126)       ; "nelisp--"
-                (if (= (heap-read-u64 b 8) 3270860680036773493)   ; "unbound-"
-                    (if (= (heap-read-u32 b 16) 1802658157)       ; "mark"
-                        (if (= (heap-read-u16 b 20) 29285) 1 0)   ; "er"
+      (if (= (ptr-read-u64 slot 0) 23)
+          (let ((b (ptr-read-u64 slot 8)))
+            (if (= (ptr-read-u64 b 0) 3255381746650998126)       ; "nelisp--"
+                (if (= (ptr-read-u64 b 8) 3270860680036773493)   ; "unbound-"
+                    (if (= (ptr-read-u32 b 16) 1802658157)       ; "mark"
+                        (if (= (ptr-read-u16 b 20) 29285) 1 0)   ; "er"
                       0)
                   0)
               0))
@@ -35769,6 +35769,19 @@ bytes are written into a fresh 8-byte buffer instead."
                                          (nl_symview_canon view) head 0)))
                           0)))))))
              head)))))
+    ;; Compare only bytes inside the requested prefix. Reading a word
+    ;; at a time avoids the bytewise Lisp compiler loop on long names.
+    (defun wf_obarray_bytes_equal_p (a b n)
+      (let* ((i 0))
+        (seq
+         (while (if (<= (+ i 8) n)
+                    (= (ptr-read-u64 a i) (ptr-read-u64 b i)) 0)
+           (setq i (+ i 8)))
+         (if (<= (+ i 8) n) 0
+           (seq
+            (while (if (< i n) (= (ptr-read-u8 a i) (ptr-read-u8 b i)) 0)
+              (setq i (+ i 1)))
+            (if (= i n) 1 0))))))
     ;; FILTER is either nil or the rooted mutable request slot. Read the
     ;; prefix only when entering the walk or returning from Lisp.
     (defun wf_obarray_prefix (filter)
@@ -35792,7 +35805,7 @@ bytes are written into a fresh 8-byte buffer instead."
     ;; on the usual path. Reload the mirror after calls into Lisp.
     (defun wf_obarray_symbol (buf len roots)
       (let* ((mirror (nl_symcells_mirror))
-             (index (logand (heap-read-u64 (- buf 8) 0) 4294967295))
+             (index (logand (ptr-read-u64 (- buf 8) 0) 4294967295))
              (symbol
               (if (if (= mirror 0) 1 (if (= (logand mirror 1) 1) 1 (= index 0))) 0
                 (let* ((table (nl_record_slot_word mirror 0)))
@@ -35808,17 +35821,127 @@ bytes are written into a fresh 8-byte buffer instead."
              (nl_intern_write_sexp view buf len)
              (let* ((word (nl_symview_canon view)))
                (if (= word view) (nl_word_clone view) word)))))))
+    ;; Add a matching name to the result, or update try-completion in
+    ;; place. A non-ASCII name may need character-by-character ordering
+    ;; against another candidate with a different string representation.
+    ;; In that case try-completion declines before any user code has run.
+    (defun wf_obarray_complete_accept (name roots st try)
+      (if (= name 0) 3
+        (if (= try 0)
+            (seq
+             (ptr-write-u64 roots 16
+               (nelisp_cons_construct_w name (heap-read-u64 roots 16) 0))
+             0)
+          (if (= (wf_cmpl_ascii_p (nl_bi_strptr name) (nl_bi_strlen name)) 0) 2
+            (seq (ptr-write-u64 roots 56 name)
+                 (wf_cmpl_try_update roots st 0))))))
+    (defun wf_obarray_complete_immediate (tag len roots st try env)
+      (let* ((name (nl_symbol_name_immediate_w env tag 0))
+             (prefix (heap-read-u64 roots 40))
+             (n (nl_bi_strlen prefix)))
+        (if (= name 0) 3
+          (if (if (<= n len)
+                  (= (wf_obarray_bytes_equal_p (nl_bi_strptr prefix) (nl_bi_strptr name) n) 1)
+                0)
+              (wf_obarray_complete_accept name roots st try)
+            0))))
+    ;; True for a prefix made of ASCII and canonical two-byte Unicode
+    ;; scalars. Unibyte character conversion and the multibyte encoding
+    ;; of raw bytes cannot produce these non-ASCII characters. Wider or
+    ;; ambiguous encodings stay on the character-comparison path.
+    (defun wf_obarray_short_utf8_p (p n)
+      (let* ((i 0) (ok 1))
+        (seq
+         (while (if (= ok 1) (< i n) 0)
+           (let* ((b (ptr-read-u8 p i)))
+             (if (< b 128) (setq i (+ i 1))
+               (if (if (>= b 194) (if (<= b 223) (< (+ i 1) n) 0) 0)
+                   (let* ((c (ptr-read-u8 p (+ i 1))))
+                     (if (if (>= c 128) (<= c 191) 0)
+                         (setq i (+ i 2))
+                       (setq ok 0)))
+                 (setq ok 0)))))
+         ok)))
+    ;; The initial obarray, case-sensitive and without a predicate or regexps.
+    ;; Name representations must agree for a non-ASCII byte prefix. Use the same slot order as mapatoms. Root
+    ;; the request and output once; rejected slots never touch Lisp words.
+    ;; The private non-result fixnum 1 declines before any user calls.
+    (defun wf_obarray_complete_w (string try env)
+      (let* ((n (nl_bi_strlen string))
+             (bytes (nl_bi_strptr string))
+             (ascii (wf_cmpl_ascii_p bytes n)))
+        (if (if (= ascii 1) 0
+              (if (= try 1) 1
+                (if (= (m5_unibyte_tag_p (nl_val_tag string)) 1) 1
+                  (= (wf_obarray_short_utf8_p bytes n) 0)))) 5
+          (let* ((mark (nl_root_mark env)) (roots (nl_root_frame env 11)))
+            (if (= roots 0) (seq (wf_bytecode_root_exhausted) 0)
+              (let* ((st (alloc-bytes 16 8))
+                     (base (ptr-read-u64 268436288 0))
+                     (slot base) (end (+ base 16777216))
+                     (first (if (= n 0) 0 (ptr-read-u8 bytes 0)))
+                     (status 0))
+                (seq
+                 (ptr-write-u64 roots 16 3)
+                 (ptr-write-u64 roots 40 string)
+                 (ptr-write-u64 roots 48 3)
+                 (ptr-write-u64 roots 72 (alloc-bytes 32 8))
+                 (ptr-write-u64 st 0 0)
+                 (ptr-write-u64 st 8 0)
+                 (setq status (wf_obarray_complete_immediate 0 3 roots st try env))
+                 (if (= status 0)
+                     (setq status (wf_obarray_complete_immediate 1 1 roots st try env))
+                   0)
+                 (setq bytes (nl_bi_strptr (heap-read-u64 roots 40)))
+                 (while (if (= status 0) (if (= base 0) 0 (< slot end)) 0)
+                   (let* ((len (ptr-read-u64 slot 0)))
+                     (seq
+                      (if (if (<= len n) 0
+                            (if (/= (logand len 4611686018427387904) 0) 0
+                              (let* ((buf (ptr-read-u64 slot 8)))
+                                (if (= n 0) 1
+                                  (if (/= (ptr-read-u8 buf 0) first) 0
+                                    (= (wf_obarray_bytes_equal_p bytes buf n) 1))))))
+                          (if (= (nl_intern_slot_unbound_marker_p slot) 1) 0
+                            (let* ((buf (ptr-read-u64 slot 8))
+                                   (symbol (wf_obarray_symbol buf (- len 1) roots))
+                                   (name (nl_symbol_name_fast symbol)))
+                              (seq
+                               (if (= name 0)
+                                   (setq name (wf_cmpl_symname_w symbol env)) 0)
+                               (if (if (= name 0) 1
+                                     (if (= ascii 1) 1
+                                       (= (m5_unibyte_tag_p (nl_val_tag name)) 0)))
+                                   (setq status (wf_obarray_complete_accept name roots st try))
+                                 0)
+                               (setq bytes (nl_bi_strptr (heap-read-u64 roots 40))))))
+                        0)
+                      (setq slot (+ slot 16)))))
+                 (let* ((answer (if (= status 3) 0
+                                  (if (= status 2) 5
+                                    (if (= try 0) (wf_cmpl_nreverse (heap-read-u64 roots 16))
+                                      (wf_cmpl_try_result roots st env))))))
+                   (seq (nl_root_release env mark) answer)))))))))
     (defun wf_obarray_call (symbol roots env kind)
       (seq
        (ptr-write-u64 roots 32 symbol)
        (let* ((rc (if (= kind 0) (wf_mapcar_fx_call roots env)
                     (wf_cb_call_words env roots 1 40 kind))))
          (if (/= rc 2) rc
-           (seq
-            (ptr-write-u64 roots 24 (nelisp_cons_construct_w (heap-read-u64 roots 32) 3 0))
-            (if (= (nl_apply_function_w (wf_word_view (heap-read-u64 roots 0))
-                                        (heap-read-u64 roots 24) env 0) 0)
-                1 0))))))
+           (let* ((argv (+ roots 88))
+                  (word (if (= kind 0)
+                            (seq
+                             (ptr-write-u64 argv 0 (heap-read-u64 roots 0))
+                             (ptr-write-u64 argv 8 (heap-read-u64 roots 32))
+                             (nl_eic_funcall_words argv 1 env))
+                          2)))
+             (if (= word 2)
+                 (seq
+                  (ptr-write-u64 roots 24 (nelisp_cons_construct_w (heap-read-u64 roots 32) 3 0))
+                  (if (= (nl_apply_function_w (wf_word_view (heap-read-u64 roots 0))
+                                              (heap-read-u64 roots 24) env 0) 0)
+                      1 0))
+               (if (= word 0) 1 0)))))))
     (defun wf_obarray_buckets (roots env kind before)
       (let* ((i 0) (rc 0) (go 1))
         (seq
@@ -35846,9 +35969,9 @@ bytes are written into a fresh 8-byte buffer instead."
                     0))))))
          rc)))
     (defun wf_map_intern_table_w (function filter state env)
-      (let* ((base (heap-read-u64 268436288 0))
+      (let* ((base (ptr-read-u64 268436288 0))
              (slot base) (end (+ base 16777216))
-             (mark (nl_root_mark env)) (roots (nl_root_frame env 11))
+             (mark (nl_root_mark env)) (roots (nl_root_frame env 16))
              (kind 0) (rc 0) (prefix 3) (n 0) (bytes 0))
         (if (= roots 0) (seq (wf_bytecode_root_exhausted) 0)
           (seq
@@ -35875,17 +35998,19 @@ bytes are written into a fresh 8-byte buffer instead."
               (setq n (if (= prefix 3) 0 (nl_bi_strlen prefix)))
               (setq bytes (if (= n 0) 0 (nl_bi_strptr prefix)))
               (while (if (= rc 0) (if (= base 0) 0 (< slot end)) 0)
-                (let* ((len (heap-read-u64 slot 0)))
+                (let* ((len (ptr-read-u64 slot 0)))
                   (seq
                    (if (if (= len 0) 0
                          (if (/= (logand len 4611686018427387904) 0) 0
                            (if (= (nl_intern_slot_unbound_marker_p slot) 1) 0
                              (if (= n 0) 1
                                (if (<= len n) 0
-                                 (= (wf_cmpl_common bytes (heap-read-u64 slot 8) n 0) n))))))
+                                 (let* ((buf (ptr-read-u64 slot 8)))
+                                   (if (/= (ptr-read-u8 bytes 0) (ptr-read-u8 buf 0)) 0
+                                     (wf_obarray_bytes_equal_p bytes buf n))))))))
                        (seq
                         (setq rc (wf_obarray_call
-                                  (wf_obarray_symbol (heap-read-u64 slot 8) (- len 1) roots)
+                                  (wf_obarray_symbol (ptr-read-u64 slot 8) (- len 1) roots)
                                   roots env kind))
                         (if (= filter 3) 0
                           (seq (setq prefix (wf_obarray_prefix (heap-read-u64 roots 16)))
@@ -43322,12 +43447,16 @@ into that constant unconditionally is what broke every aarch64 build."
     ;; needed here (unlike `intern', whose `bf_intern' returns a non-zero
     ;; slot pointer).  Backs the elisp `intern-soft' (lisp/nelisp-stdlib-misc.el).
     ((:lit "nelisp--intern-lookup") :word . (bf_intern_soft_w (wf_arg_ptr args 0) 0))
-    ;; No argument: snapshot. String: prefix snapshot. Otherwise: callback
+    ;; No argument: snapshot. String alone: prefix snapshot. String with
+    ;; t or 1: initial-obarray all- or try-completion. Otherwise: callback
     ;; with optional mutable prefix filter and private bucket state.
     ((:lit "nelisp--intern-table-symbols") :word .
      (if (= (nl_val_tag args) 0) (bf_intern_table_symbols_w 3)
        (if (= (m5_string_tag_p (nl_val_tag (wf_arg_word args 0))) 1)
-           (bf_intern_table_symbols_w (wf_arg_word args 0))
+           (let* ((mode (wf_arg_word args 1)))
+             (if (= mode 7) (wf_obarray_complete_w (wf_arg_word args 0) 0 env)
+               (if (= mode 5) (wf_obarray_complete_w (wf_arg_word args 0) 1 env)
+                 (bf_intern_table_symbols_w (wf_arg_word args 0)))))
          (let* ((f (wf_arg_word args 1)) (s (wf_arg_word args 2))
                 (filter (if (= f 0) 3 f)) (state (if (= s 0) 3 s)))
            (if (if (= filter 3) 0 (= (wf_obarray_vector_min_p filter 1) 0))
