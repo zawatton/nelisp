@@ -287,7 +287,7 @@ intern	native-review	No classification row; review against Doc 211 §6.
 intern-soft	native-review	No classification row; review against Doc 211 §6.
 make-symbol	native-must-stay	allocation/tagged-object primitive
 nelisp--intern-lookup	native-review	No classification row; review against Doc 211 §6.
-nelisp--intern-table-symbols	native-review	Lists every interned symbol (6b9661c57); tagged symbol-table walk, like nelisp--intern-lookup; no clause recorded. Review against Doc 211 6
+nelisp--intern-table-symbols	native-review	Clause 1 (tagged symbol-table access) and 2 (evaluator callback entry). Snapshots names or streams the intern table and private obarray bucket links through the rooted callback path.
 nelisp--symbol-position-op	native-must-stay	Clause 1: allocate immutable GC-traced tag-19 box (bare Sexp + signed fixnum), or access its position; public validation, reader and removal references are in scripts/nelisp-stdlib-prelude.el.
 nelisp--format-simple	native-review	No classification row; review against Doc 211 §6.
 unibyte-string	native-must-stay	allocation/tagged-object primitive

@@ -3956,18 +3956,26 @@ another symbol with the same name is not deleted.
   (defun unintern (name obarray) (nelisp--unintern-slow name obarray)))
 (unless (fboundp 'intern-soft)
   (defun intern-soft (name &optional obarray) (nelisp--intern-soft-slow name obarray)))
-(defun mapatoms (function &optional array)
-  ;; GNU lread.c:5156 calls FUNCTION on every symbol of OBARRAY; the
-  ;; initial obarray's symbols are the native intern table's plus nil and t.
-  (setq array (or array obarray))
+(defun nelisp--walk-obarray (function array &optional filter)
+  "Walk the live symbols of ARRAY with FUNCTION.
+FILTER is a vector containing a byte prefix or nil. Completion advances
+before the callback, while mapatoms advances afterward."
   (if (eq array nelisp--initial-obarray)
-      (progn
-        (funcall function nil)
-        (funcall function t)
-        (nelisp--intern-table-symbols function))
-    (maphash (lambda (_name symbol) (funcall function symbol))
-             (nelisp--obarray-table array)))
+      (nelisp--intern-table-symbols function filter)
+    (let* ((table (nelisp--obarray-table array))
+           ;; Validation adopts a legacy vector before its first slot is read.
+           (object (if (vectorp array) (aref array 0) array))
+           (state (when (= (nelisp--record-length object) 4)
+                    (nelisp--record-ref object 2))))
+      (if state
+          (nelisp--intern-table-symbols function filter state)
+        (maphash (lambda (_name symbol) (funcall function symbol)) table))))
   nil)
+
+(defun mapatoms (function &optional array)
+  "Call FUNCTION on every symbol in ARRAY, which defaults to `obarray'."
+  (nelisp--walk-obarray function (or array obarray)))
+
 (unless (fboundp 'vconcat)
   (defun vconcat (&rest seqs)
     (let ((total 0) (tail seqs))

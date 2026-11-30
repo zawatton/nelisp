@@ -193,9 +193,15 @@ growth of the same names reuse it.  Only such names are cached, so two
     (when (> bits 31) (error "Obarray too big"))
     (setq buckets (make-vector (ash 1 bits) nil))
     (while (< i (length old))
-      (dolist (symbol (aref old i))
-        (let ((index (emacs-symbol--bucket-index (symbol-name symbol) bits)))
-          (aset buckets index (cons symbol (aref buckets index)))))
+      (let ((chain (aref old i)))
+        (while chain
+          (let ((next (cdr chain))
+                (index (emacs-symbol--bucket-index (symbol-name (car chain)) bits)))
+            ;; Rehash the live links, as GNU's grow_obarray does. An iterator
+            ;; in a callback may still hold one of these cells.
+            (setcdr chain (aref buckets index))
+            (aset buckets index chain)
+            (setq chain next))))
       (setq i (1+ i)))
     (aset state 0 bits)
     (aset state 1 buckets)))
@@ -240,28 +246,6 @@ growth of the same names reuse it.  Only such names are cached, so two
           (remhash key table)
           t)))))
 
-(defun emacs-symbol--mapatoms (function &optional array)
-  "Call FUNCTION on every symbol, using bucket order for managed obarrays."
-  (setq array (or array obarray))
-  (if (eq array nelisp--initial-obarray)
-      ;; The initial obarray, as the prelude's `mapatoms' walks it (GNU
-      ;; lread.c: every symbol, nil and t included).
-      (progn
-        (funcall function nil)
-        (funcall function t)
-        (nelisp--intern-table-symbols function))
-    (let* ((array (emacs-symbol--obarray-object array))
-           (state (emacs-symbol--obarray-state array)))
-      (if state
-          (let ((i 0))
-            (while (< i (length (aref state 1)))
-              (dolist (symbol (aref (aref state 1) i))
-                (funcall function symbol))
-              (setq i (1+ i))))
-        (maphash (lambda (_name symbol) (funcall function symbol))
-                 (nelisp--record-ref array 1)))))
-  nil)
-
 (defun emacs-symbol--obarray-clear (&rest arguments)
   "Clear OBARRAY and reset managed buckets to GNU's default size."
   (unless (= (length arguments) 1)
@@ -286,7 +270,6 @@ growth of the same names reuse it.  Only such names are cached, so two
   (defalias 'nelisp--obarray-table #'emacs-symbol--obarray-table)
   (defalias 'nelisp--obarray-intern #'emacs-symbol--obarray-intern)
   (defalias 'unintern #'emacs-symbol--unintern)
-  (defalias 'mapatoms #'emacs-symbol--mapatoms)
   (defalias 'obarray-clear #'emacs-symbol--obarray-clear)
   ;; The native `intern' stores a symbol in a user obarray's name table
   ;; without recording it in the bucket chains `mapatoms' walks.
