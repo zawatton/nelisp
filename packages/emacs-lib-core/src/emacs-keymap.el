@@ -520,7 +520,7 @@ holds only characters below its size."
     (aref (if (vectorp slot) slot (cdr slot)) k)))
 
 (defvar emacs-keymap--where-is-cache nil
-  "Reverse binding index for the last set of maps searched without menus.")
+  "Recent reverse binding indexes for ordered map lists searched without menus.")
 
 (defvar emacs-keymap--native-runs (make-hash-table :test 'eq)
   "Cached character runs of expanded native keymap char-tables.")
@@ -540,14 +540,16 @@ holds only characters below its size."
       (eq a b)
     (equal a b)))
 
-(defun emacs-keymap--tail-state (keymap k)
+(defun emacs-keymap--tail-state (keymap k &optional binding-only)
   "Return (SLOT . BINDING-CELL) for KEYMAP tail and event K.
 SLOT is the full-keymap slot object when present.  BINDING-CELL is the
-sparse binding cons cell whose car matches K, or nil."
+sparse binding cons cell whose car matches K, or nil.  BINDING-ONLY
+allows the scan to stop after a binding even if no slot was seen."
   (let ((tail (cdr keymap))
+        (structural (not (or (integerp k) (symbolp k))))
         slot
         binding)
-    (while (and (consp tail) (not (and slot binding))
+    (while (and (consp tail) (not (and binding (or slot binding-only)))
                 (not (eq (car tail) 'keymap)))
       (let ((entry (car tail)))
         (cond
@@ -556,7 +558,8 @@ sparse binding cons cell whose car matches K, or nil."
             (cond
              ((and (not slot) (eq event t) (vectorp (cdr entry)))
               (setq slot entry))
-             ((and (not binding) (emacs-keymap--key-equal-p event k))
+             ((and (not binding)
+                   (or (eq event k) (and structural (equal event k))))
               (setq binding entry)))))
          ((and (or (not slot)
                    (and (vectorp slot) (not (emacs-keymap--slot-char-p k slot))))
