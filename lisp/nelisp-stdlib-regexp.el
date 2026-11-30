@@ -3291,6 +3291,12 @@ Programs without a class op answer nil: the plain routes already handled them."
                    (or nlre--nat-scratch
                        (setq nlre--nat-scratch (make-string 3200000 0)))))
 
+(defun nlre--nat-run-start (entry string start limit n)
+  "Run ENTRY without exporting captures, returning its first match start."
+  (nelisp--rx-exec (car entry) string start limit (* 2 n) nil
+                   (or nlre--nat-scratch
+                       (setq nlre--nat-scratch (make-string 3200000 0)))))
+
 (defun nlre--nat-run-buffer (entry buffer text start limit anchored)
   "Run ENTRY on BUFFER's current TEXT snapshot, using the buffer's byte cache."
   (let ((n (aref buffer 14)))
@@ -3325,22 +3331,25 @@ keeps this off the packed result.)"
         (setq nlre--last-caps v)))
     (+ s offset)))
 
-(defun nlre--nat-sm (regexp string start max-end anchored)
-  "Native `string-match'.  Return t when declined, else what it answers."
+(defun nlre--nat-sm (regexp string start max-end inhibit-modify)
+  "Native `string-match'.  Return t when declined, else what it answers.
+When INHIBIT-MODIFY is non-nil, request only the start from the matcher."
   (let ((fold (and case-fold-search t)))
-   (if (or search-spaces-regexp nlre--cap-track
-          ;; Like the Lisp matcher, use the built-in fold when the buffer's
-          ;; canon gives the same translations for this pattern and subject.
-          (and fold (nlre--search-translate-table regexp string)))
-      t
-    (let ((entry (nlre--nat-program regexp fold nil)))
-      (if (null entry) t
-        (let* ((n (length string))
-               (r (nlre--nat-run entry string (or start 0)
-                                 (if max-end (max 0 (min n max-end)) n) anchored n)))
-          (cond ((eq r t) t)
-                ((null r) nil)
-                (t (nlre--nat-publish (cdr entry) 0)))))))))
+    (if (or search-spaces-regexp nlre--cap-track
+            ;; Use the built-in fold when the buffer's canon gives the
+            ;; same translations for this pattern and subject.
+            (and fold (nlre--search-translate-table regexp string)))
+        t
+      (let ((entry (nlre--nat-program regexp fold nil)))
+        (if (null entry) t
+          (let* ((n (length string))
+                 (limit (if max-end (max 0 (min n max-end)) n)))
+            (if inhibit-modify
+                (nlre--nat-run-start entry string (or start 0) limit n)
+              (let ((result (nlre--nat-run entry string (or start 0) limit nil n)))
+                (cond ((eq result t) t)
+                      ((null result) nil)
+                      (t (nlre--nat-publish (cdr entry) 0)))))))))))
 
 (defun nlre--nat-buffer-text (b)
   "The memoized whole text of buffer B (an unnarrowed buffer), or nil.
@@ -3892,16 +3901,11 @@ of STRING.  Sets `nlre--match-data' as usual."
 
 (defun nlre--reuse-list (reuse data)
   (if (not (consp reuse)) data
-    (let ((cell reuse) (values data) previous)
-      (while values
-        (if (consp cell)
-            (progn
-              (setcar cell (car values))
-              (setq previous cell cell (cdr cell)))
-          (setcdr previous (copy-sequence values))
-          (setq cell nil values nil))
-        (when values (setq values (cdr values))))
-      (when previous (setcdr previous nil))
+    (let ((cell reuse) previous)
+      (while (consp cell)
+        (setcar cell (car data))
+        (setq previous cell cell (cdr cell) data (cdr data)))
+      (when data (setcdr previous data))
       reuse)))
 
 (defun nlre-match-data (&optional integers reuse reseat)
@@ -4564,9 +4568,8 @@ regexp syntax in them."
   "Return the first match start of a file handler regexp."
   (let* ((entry (and nlre--nat-have (not nlre--cap-track)
                      (nlre--nat-program regexp nil nil)))
-         (answer (if entry (nlre--nat-run entry filename 0 length nil length) t)))
-    (cond ((eq answer t) (string-match regexp filename nil t))
-          (answer (aref nlre--nat-caps 0)))))
+         (answer (if entry (nlre--nat-run-start entry filename 0 length length) t)))
+    (if (eq answer t) (string-match regexp filename nil t) answer)))
 
 (defun nlre--string-match-entry (re s &optional start inhibit-modify)
   (setq inhibit-modify (or inhibit-modify inhibit-changing-match-data))
@@ -4581,7 +4584,7 @@ regexp syntax in them."
               (setq nlre--last-caps quick)))
           (and quick 0))
       (when start
-        (unless (integerp start)
+        (unless (fixnump start)
           (signal 'wrong-type-argument (list 'fixnump start)))
         (when (or (< start (- 0 (length s))) (> start (length s)))
           (signal 'args-out-of-range (list s start)))
@@ -4589,15 +4592,12 @@ regexp syntax in them."
       ;; Writing a special variable costs about two microseconds, so write
       ;; only what the match changed.
       (if inhibit-modify
-          ;; `nlre-string-match' stores its captures only after a complete
-          ;; match, so a signal leaves them untouched; skipping
-          ;; `unwind-protect' also keeps this function on the VM's fast frame
-          ;; path.
-          (let ((saved nlre--last-caps) (saved-buffer nlre--last-buffer))
-            (prog1 (nlre-string-match re s start)
-              (unless (eq nlre--last-caps saved) (setq nlre--last-caps saved))
-              (unless (eq nlre--last-buffer saved-buffer)
-                (setq nlre--last-buffer saved-buffer))))
+          (let ((result (if nlre--nat-have (nlre--nat-sm re s start nil t) t)))
+            (if (eq result t)
+                (let ((nlre--last-caps nlre--last-caps)
+                      (nlre--last-buffer nlre--last-buffer))
+                  (nlre-string-match-lisp re s start))
+              result))
         (prog1 (nlre-string-match re s start)
           (when nlre--last-buffer (setq nlre--last-buffer nil)))))))
 
@@ -4674,9 +4674,11 @@ regexp syntax in them."
         (if (bufferp b)
             (setq buffer b items nil)
           (when (markerp b)
-            (setq buffer (or buffer (marker-buffer b)) b (marker-position b)))
-          (when (markerp e) (setq e (marker-position e)))
-          (setq caps (cons (and b e (cons b e)) caps)
+            (setq buffer (or (marker-buffer b) buffer)
+                  b (or (marker-position b) 0)))
+          (when (markerp e) (setq e (or (marker-position e) 0)))
+          (setq caps (cons (and b e (or (not (fixnump b)) (>= b 0)) (cons b e))
+                           caps)
                 items (cdr (cdr items))))))
     (setq nlre--last-caps (and caps (vconcat (nreverse caps)))
           nlre--last-buffer buffer)
