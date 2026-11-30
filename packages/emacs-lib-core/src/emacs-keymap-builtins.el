@@ -162,7 +162,7 @@ keymap builtins (`make-keymap', `define-key', ...) silently stay as the
                           (emacs-char-table-p first)
                           (emacs-char-table-ref first event))))
           (and value (cons event value)))
-        (let* ((state (emacs-keymap--tail-state keymap event))
+        (let* ((state (emacs-keymap--tail-state keymap event t))
                (slot (car state))
                (cell (cdr state)))
           (or cell
@@ -184,14 +184,15 @@ keymap builtins (`make-keymap', `define-key', ...) silently stay as the
                   (setq tail (cdr tail)))
                 composed))))))
 
-(defun emacs-keymap-builtins--compose-with-parent (cell parent event finder)
+(defun emacs-keymap-builtins--compose-with-parent (cell keymap event)
   "Compose CELL's prefix map with PARENT's binding for EVENT, if both are maps.
 keymap.c access_keymap_1: a prefix bound in a keymap and in its parent
 reads as (keymap SUBMAP . PARENT-SUBMAP), so the parent's longer
-sequences stay reachable.  FINDER looks EVENT up in PARENT."
+sequences stay reachable."
   (let* ((own (and cell (emacs-keymap-builtins--key-definition (cdr cell) t)))
          (submap (and own (emacs-keymap--get-keymap own)))
-         (parent-cell (and submap parent (funcall finder parent event)))
+         (parent (and submap (emacs-keymap-keymap-parent keymap)))
+         (parent-cell (and parent (emacs-keymap-builtins--binding parent event)))
          (parent-def (and parent-cell
                           (emacs-keymap-builtins--key-definition
                            (cdr parent-cell) t)))
@@ -213,8 +214,7 @@ A composition (keymap SUBMAP ... . PARENT) keeps bindings in them."
 
 (defun emacs-keymap-builtins--binding (keymap event)
   "Return a binding cell for EVENT, including an explicitly nil binding."
-  (let ((parent (emacs-keymap-keymap-parent keymap))
-        (cell (emacs-keymap-builtins--own-binding keymap event)))
+  (let ((cell (emacs-keymap-builtins--own-binding keymap event)))
     (unless cell
       ;; keymap.c access_keymap_1 searches embedded keymaps in order.
       (let ((maps (emacs-keymap-builtins--embedded-maps keymap)))
@@ -222,9 +222,9 @@ A composition (keymap SUBMAP ... . PARENT) keeps bindings in them."
           (setq cell (emacs-keymap-builtins--binding (car maps) event)
                 maps (cdr maps)))))
     (if cell
-        (emacs-keymap-builtins--compose-with-parent
-         cell parent event #'emacs-keymap-builtins--binding)
-      (and parent (emacs-keymap-builtins--binding parent event)))))
+        (emacs-keymap-builtins--compose-with-parent cell keymap event)
+      (let ((parent (emacs-keymap-keymap-parent keymap)))
+        (and parent (emacs-keymap-builtins--binding parent event))))))
 
 (defun emacs-keymap-builtins--symbol-binding (keymap event)
   "Find the binding cell for ordinary symbolic EVENT in KEYMAP.
@@ -798,14 +798,20 @@ to its legacy spelling.  This handoff is idempotent."
 
 (defun emacs-keymap-builtins--where-is-append (prefix event)
   "Append EVENT to PREFIX, folding an ESC prefix into an integer Meta event."
-  (let ((length (length prefix)))
-    (if (and (integerp event) (> length 0)
-             (eq (aref prefix (1- length)) meta-prefix-char))
-        (let ((keys (copy-sequence prefix)))
-          (aset keys (1- length) (logior event 134217728))
-          keys)
-      (vconcat prefix (vector (if (consp event) (cons (car event) (cdr event))
-                                event))))))
+  (let ((size (length prefix)))
+    (cond
+     ((= size 0)
+      (vector (if (consp event) (cons (car event) (cdr event)) event)))
+     ((and (integerp event) (eq (aref prefix (1- size)) meta-prefix-char))
+      (let ((keys (copy-sequence prefix)))
+        (aset keys (1- size) (logior event 134217728))
+        keys))
+     (t
+      (let ((keys (make-vector (1+ size) nil)))
+        (dotimes (i size)
+          (aset keys i (aref prefix i)))
+        (aset keys size (if (consp event) (cons (car event) (cdr event)) event))
+        keys)))))
 
 (defun emacs-keymap-builtins--where-is-visit (event raw state)
   "Record a reverse lookup match and queue any unseen prefix map."
@@ -817,8 +823,10 @@ to its legacy spelling.  This handoff is idempotent."
          (prefix (aref state 0)))
     (if index
         (when candidate
+          ;; Only the sequences for the requested definition need vectors.
+          ;; A top-level binding can be indexed by its event alone.
           (puthash candidate
-                   (cons (emacs-keymap-builtins--where-is-append prefix event)
+                   (cons (if (= (length prefix) 0) event (cons prefix event))
                          (gethash candidate index))
                    index))
       (let ((definition (aref state 3)))
@@ -826,24 +834,30 @@ to its legacy spelling.  This handoff is idempotent."
                   (and (consp definition) (equal candidate definition)))
           (aset state 7 (cons (emacs-keymap-builtins--where-is-append prefix event)
                              (aref state 7))))))
-    ;; Only conses and function symbols can name prefix maps.
-    (when (and binding (or (consp binding) (symbolp binding)))
-      (let* ((seen (aref state 2))
-             (map (emacs-keymap--get-keymap binding))
-             (queued (gethash event seen)))
-        ;; keymap.c accessible-keymaps dedupes by map object, not by key:
-        ;; a prefix bound in a keymap and in its parent (C-x in the owned
-        ;; map and in GNU's `global-map') contributes both submaps.
-        (when (and map (not (memq map queued)))
-          (puthash event (cons map queued) seen)
-          (let ((ancestors (aref state 1)))
-            (when (and (not (memq map ancestors))
-                       (not (and (aref state 5) (= (length prefix) 0)
-                                 (emacs-keymap-builtins--where-is-menu-event-p event))))
-              (aset state 8
-                    (cons (list (emacs-keymap-builtins--where-is-append prefix event)
-                                map (cons map ancestors))
-                          (aref state 8))))))))))
+    ;; Most symbol bindings name commands. Only chase aliases and keymap
+    ;; autoloads when the first function cell could lead to a prefix.
+    (let* ((cell (if (and binding (symbolp binding))
+                     (symbol-function binding)
+                   binding))
+           (map (cond ((eq (car-safe cell) 'keymap) cell)
+                      ((and cell (or (symbolp cell)
+                                     (eq (car-safe cell) 'autoload)))
+                       (emacs-keymap--get-keymap binding)))))
+      (when map
+        (let* ((seen (aref state 2))
+               (queued (and seen (gethash event seen)))
+               (ancestors (aref state 1)))
+          (unless (or (memq map queued) (memq map ancestors)
+                      (and (aref state 5) (= (length prefix) 0)
+                           (emacs-keymap-builtins--where-is-menu-event-p event)))
+            (unless seen
+              (setq seen (make-hash-table :test 'equal))
+              (aset state 2 seen))
+            (puthash event (cons map queued) seen)
+            (aset state 8
+                  (cons (list (emacs-keymap-builtins--where-is-append prefix event)
+                              map (cons map ancestors))
+                        (aref state 8)))))))))
 
 (defun emacs-keymap-builtins--where-is-scan (definition maps noindirect nomenus &optional index)
   "Gather keys for DEFINITION in MAPS, in prefix breadth-first order.
@@ -858,7 +872,7 @@ When INDEX is given, collect all candidates in that reverse binding index."
           (dolist (node level)
             (aset state 0 (car node))
             (aset state 1 (nth 2 node))
-            (aset state 2 (make-hash-table :test 'equal))
+            (aset state 2 nil)
             (emacs-keymap-builtins--where-is-map state (cadr node)))
           (setq level (nreverse (aref state 8))))))
     (nreverse (aref state 7))))
@@ -866,12 +880,39 @@ When INDEX is given, collect all candidates in that reverse binding index."
 (defun emacs-keymap-builtins--where-is-candidates (definition maps noindirect nomenus)
   "Return DEFINITION's candidate sequences before checking shadowing."
   (if (and nomenus (not noindirect) definition)
-      (let ((index (cdr emacs-keymap--where-is-cache)))
-        (unless (and index (equal maps (car emacs-keymap--where-is-cache)))
+      (let ((entries emacs-keymap--where-is-cache)
+            index sequences)
+        ;; Documentation switches between an explicit map and the active
+        ;; maps. Retain both indexes if the corresponding roots are unchanged.
+        (while (and entries (not index))
+          (let* ((entry (pop entries))
+                 (cached (aref entry 1))
+                 (current maps))
+            (when (eq (aref entry 0) meta-prefix-char)
+              (while (and cached current (eq (car cached) (car current)))
+                (setq cached (cdr cached) current (cdr current)))
+              (unless (or cached current)
+                (setq index (aref entry 2))))))
+        (unless index
           (setq index (make-hash-table :test 'equal))
-          (emacs-keymap-builtins--where-is-scan nil maps nil t index)
-          (setq emacs-keymap--where-is-cache (cons maps index)))
-        (reverse (gethash definition index)))
+          ;; Loading a prefix autoload can mutate maps during the walk.
+          ;; Publish only if the mutation hooks left this entry in place.
+          (let ((entry (vector meta-prefix-char (copy-sequence maps) nil)))
+            (when (>= (length emacs-keymap--where-is-cache) 4)
+              (setcdr (nthcdr 2 emacs-keymap--where-is-cache) nil))
+            (push entry emacs-keymap--where-is-cache)
+            (unwind-protect
+                (progn
+                  (emacs-keymap-builtins--where-is-scan nil maps nil t index)
+                  (aset entry 2 index))
+              (unless (aref entry 2)
+                (setq emacs-keymap--where-is-cache
+                      (delq entry emacs-keymap--where-is-cache))))))
+        (dolist (entry (gethash definition index) sequences)
+          (push (if (and (consp entry) (vectorp (car entry)))
+                    (emacs-keymap-builtins--where-is-append (car entry) (cdr entry))
+                  (emacs-keymap-builtins--where-is-append [] entry))
+                sequences)))
     (emacs-keymap-builtins--where-is-scan definition maps noindirect nomenus)))
 
 (defun emacs-keymap-builtins--where-is-map (state keymap)
@@ -883,7 +924,7 @@ Character table entries are visited in character order, as in keymap.c."
       (cond
        ((eq (car entry) :emacs-keymap-parent)
         (emacs-keymap-builtins--where-is-map state (cdr entry)))
-       ((eq (car entry) t)
+       ((and (eq (car entry) t) (vectorp (cdr entry)))
         (let ((table (cdr entry)))
           (dotimes (i (length table))
             (let ((binding (aref table i)))
@@ -891,9 +932,7 @@ Character table entries are visited in character order, as in keymap.c."
        ((eq (car entry) 'keymap)
         (emacs-keymap-builtins--where-is-map state entry))
        (t (emacs-keymap-builtins--where-is-visit (car entry) (cdr entry) state))))
-     ((or (and (fboundp 'char-table-p) (char-table-p entry))
-          (and (fboundp 'emacs-char-table-p)
-               (emacs-char-table-p entry)))
+     ((emacs-char-table-p entry)
       (emacs-keymap-builtins--where-is-char-table state entry))
      ((vectorp entry)
       (dotimes (i (length entry))
@@ -922,7 +961,8 @@ Keep their compressed runs across lookups, as GNU caches reverse searches."
           (emacs-keymap-builtins--where-is-visit (car entry) (cdr entry) state)))
     (map-char-table
      (lambda (key binding)
-       (emacs-keymap-builtins--where-is-visit key binding state))
+       (emacs-keymap-builtins--where-is-visit
+        (if (consp key) (cons (car key) (cdr key)) key) binding state))
      table)))
 
 (defun emacs-keymap-builtins--where-is-preference (keys preferred)
