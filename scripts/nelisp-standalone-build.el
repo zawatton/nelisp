@@ -35639,28 +35639,71 @@ bytes are written into a fresh 8-byte buffer instead."
                   0)
               0))
         0))
-    ;; Doc 215 word ABI: result WORD, 0 after the signal is stashed.
-    (defun bf_intern_table_symbols_w (_pad)
+    ;; The existing symbol-table accessor also accepts an ASCII prefix.
+    ;; Compare against the interned bytes before materializing a Lisp WORD.
+    ;; Return t for a prefix that needs Lisp's string comparison.
+    (defun bf_intern_table_symbols_w (prefix)
       (let* ((base (heap-read-u64 268436288 0))
-             (slot (+ base 16777216)) (head 3) (view (alloc-bytes 32 8)))
-        (seq
-         (if (= base 0) 0
-           (while (> slot base)
-             (seq
-              (setq slot (- slot 16))
-              ;; A removed name (`nl_intern_remove', bit 62) is not listed.
-              (let* ((len (heap-read-u64 slot 0)))
-                (if (if (= len 0) 1
-                      (if (/= (logand len 4611686018427387904) 0) 1
-                        (nl_intern_slot_unbound_marker_p slot))) 0
-                  (seq
-                   (nl_intern_write_sexp view (heap-read-u64 slot 8) (- len 1))
-                   ;; Store the canonical symbol directly when it exists.
-                   ;; The constructor copies views that have no object, so
-                   ;; the scratch view can be reused on the next iteration.
-                   (setq head (nelisp_cons_construct_w
-                               (nl_symview_canon view) head 0))))))))
-         head)))
+             (slot (+ base 16777216)) (head 3)
+             (n (if (= prefix 3) 0 (nl_bi_strlen prefix)))
+             (p (if (= prefix 3) 0 (nl_bi_strptr prefix))))
+        (if (if (= n 0) 0 (= (wf_cmpl_ascii_p p n) 0)) 7
+          (let* ((view (alloc-bytes 32 8)))
+            (seq
+             (if (= base 0) 0
+               (while (> slot base)
+                 (seq
+                  (setq slot (- slot 16))
+                  (let* ((len (heap-read-u64 slot 0)))
+                    (if (if (<= len n) 1
+                          (if (/= (logand len 4611686018427387904) 0) 1
+                            (nl_intern_slot_unbound_marker_p slot))) 0
+                      (let* ((buf (heap-read-u64 slot 8)))
+                        (if (if (= n 0) 1 (= (wf_cmpl_common p buf n 0) n))
+                            (seq
+                             (nl_intern_write_sexp view buf (- len 1))
+                             (setq head (nelisp_cons_construct_w
+                                         (nl_symview_canon view) head 0)))
+                          0)))))))
+             head)))))
+    ;; Stream the live slots into the same rooted callback window as mapc.
+    (defun wf_map_intern_table_w (function env)
+      (let* ((base (heap-read-u64 268436288 0))
+             (slot base) (end (+ base 16777216))
+             (mark (nl_root_mark env)) (roots (nl_root_frame env 10))
+             (kind 0) (rc 0))
+        (if (= roots 0) (seq (wf_bytecode_root_exhausted) 0)
+          (seq
+           (ptr-write-u64 roots 0 (nl_cl_unwrap (nl_word_canon function)))
+           (ptr-write-u64 roots 72 (alloc-bytes 32 8))
+           (setq kind (wf_cb_kind env roots 40 1))
+           (while (if (= rc 0) (if (= base 0) 0 (< slot end)) 0)
+             (let* ((len (heap-read-u64 slot 0)))
+               (seq
+                (if (if (= len 0) 0
+                      (if (/= (logand len 4611686018427387904) 0) 0
+                        (= (nl_intern_slot_unbound_marker_p slot) 0)))
+                    (let* ((view (heap-read-u64 roots 72)))
+                      (seq
+                       (nl_intern_write_sexp view (heap-read-u64 slot 8) (- len 1))
+                       (let* ((symbol (nl_symview_canon view)))
+                         (ptr-write-u64 roots 32
+                           (if (= symbol view) (nl_word_clone view) symbol)))
+                       (setq rc (if (= kind 0) (wf_mapcar_fx_call roots env)
+                                  (wf_cb_call_words env roots 1 40 kind)))
+                       (if (= rc 2)
+                           (seq
+                            (ptr-write-u64 roots 24
+                              (nelisp_cons_construct_w (heap-read-u64 roots 32) 3 0))
+                            (setq rc (if (= (nl_apply_function_w
+                                             (wf_word_view (heap-read-u64 roots 0))
+                                             (heap-read-u64 roots 24) env 0) 0)
+                                         1 0)))
+                         0)))
+                  0)
+                (setq slot (+ slot 16)))))
+           (nl_root_release env mark)
+           (if (= rc 0) 3 0)))))
     ;; OBARRAY argument of `intern' / `intern-soft'.  This runtime has one
     ;; global intern table and ignores the table after validating its shape.
     ;; Vendor callers pass freshly allocated vectors as obarrays, so vectors
@@ -42955,9 +42998,13 @@ into that constant unconditionally is what broke every aarch64 build."
     ;; needed here (unlike `intern', whose `bf_intern' returns a non-zero
     ;; slot pointer).  Backs the elisp `intern-soft' (lisp/nelisp-stdlib-misc.el).
     ((:lit "nelisp--intern-lookup") :word . (bf_intern_soft_w (wf_arg_ptr args 0) 0))
-    ;; nelisp--intern-table-symbols: list of every interned symbol (see
-    ;; `bf_intern_table_symbols'); backs the library's global `mapatoms'.
-    ((:lit "nelisp--intern-table-symbols") :word . (bf_intern_table_symbols_w 0))
+    ;; No argument: snapshot. String: prefix snapshot. Otherwise: callback
+    ;; for mapatoms (the Lisp caller handles the immediate nil and t).
+    ((:lit "nelisp--intern-table-symbols") :word .
+     (if (= (nl_val_tag args) 0) (bf_intern_table_symbols_w 3)
+       (if (= (m5_string_tag_p (nl_val_tag (wf_arg_word args 0))) 1)
+           (bf_intern_table_symbols_w (wf_arg_word args 0))
+         (wf_map_intern_table_w (wf_arg_word args 0) env))))
     ;; nelisp--format-simple TEMPLATE ARGS: the finished string when the
     ;; native formatter is known to agree with the prelude `format' layer
     ;; for this call, else nil (see `bf_format_simple').  Called by the
@@ -44485,14 +44532,14 @@ backtrace printer needed `m5_prin1' and its own transitive closure.")
       nelisp--arena-walk-verify nelisp--build-digest nelisp--char-table-epoch
       nelisp--char-table-vector-bridge-p
       nelisp--env-capture-roots nelisp--gc-pressure nelisp--hash-table-make-raw
-      nelisp--intern-table-symbols nelisp--native-env nelisp--pool-root-coverage
+      nelisp--native-env nelisp--pool-root-coverage
       nelisp--pop-frame nelisp--push-frame nelisp--size-census nelisp--target-arch-code
       nelisp--target-os-code nelisp-process-async-ready-p nl-current-unix-time
       nl-local-utc-offset nl-unix-time-usec nelisp--monotonic-ns nelisp--boot-phase-ns nelisp--region-stats nelisp--function-epoch
       nelisp--aot-cache-invalidate)
     ((0 . 1)
       buffer-size forward-line forward-word char-after char-before line-beginning-position line-end-position pos-bol pos-eol
-      exit float-time nelisp--exit-process)
+      exit float-time nelisp--exit-process nelisp--intern-table-symbols)
     ((0 . many)
       * + - append bool-vector concat fetch-bytecode insert list logand logior logxor
       make-hash-table unibyte-string vector)
@@ -51711,8 +51758,8 @@ listing it would make the load-path lie about what is reachable."
     "vendor/staged-emacs-lisp/subr.el"
     '(number-sequence ensure-list flatten-tree))
    "\n;; --- GNU Emacs 31.1 subr.el: apropos-internal (GNU ert.el) ---\n"
-   (nelisp-vendor-source-forms
-    "vendor/staged-emacs-lisp/subr.el" '(apropos-internal))
+   (nelisp-standalone--vendor-function-source
+    "vendor/staged-emacs-lisp/subr.el" 'apropos-internal)
    "\n;; --- GNU Emacs 31.1 subr.el: save-window-excursion, plusp et al. (GNU ert.el) ---\n"
    (nelisp-vendor-source-forms
     "vendor/staged-emacs-lisp/subr.el"
@@ -53634,7 +53681,8 @@ caller at once and broke the JIT ledger's S1.3/S3.5/S5.8/S6.16-21/S7.6."
 (defconst nelisp-standalone--vendor-bytecode-defuns
   '(("vendor/staged-emacs-lisp/subr.el"
      function-get assoc-default assoc-delete-all assq-delete-all
-     add-to-list define-symbol-prop locate-library do-after-load-evaluation))
+     add-to-list define-symbol-prop locate-library do-after-load-evaluation
+     apropos-internal))
   "Embedded genuine vendor definitions compiled with host GNU byte code.
 Each entry is (RELATIVE-FILE NAME...).  A listed definition goes through the
 same `nelisp-prelude-bytecode-transform' gates as a prelude defun (opcode

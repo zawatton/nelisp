@@ -101,42 +101,30 @@ primitive to distinguish standalone execution from host Emacs."
                               completion-regexp-list))
                (case-fold-search ignore-case)
                (accepted t))
-           (while (and patterns accepted)
+           (while (and (consp patterns) accepted)
              (unless (string-match-p (car patterns) candidate)
                (setq accepted nil))
              (setq patterns (cdr patterns)))
            accepted))))
 
-(defvar emacs-minibuffer-builtins--atom-index nil
-  "Cache (SYMBOL-COUNT . TABLE): global obarray symbols by first character.
-TABLE maps a downcased first character to its symbols in obarray order.
-It is rebuilt whenever the number of interned symbols changes.")
-
-(defun emacs-minibuffer-builtins--atom-bucket (string collection)
-  "Return (t . SYMBOLS): global obarray symbols that may complete STRING.
-Return nil (use a full scan) for other obarrays, an empty STRING, or a
-runtime without the native symbol table."
-  (when (and (> (length string) 0)
-             (eq collection obarray)
-             (fboundp 'nelisp--intern-table-symbols))
-    (let* ((symbols (nelisp--intern-table-symbols))
-           (count (length symbols)))
-      (unless (eql count (car emacs-minibuffer-builtins--atom-index))
-        (let ((table (make-hash-table :test 'eql)))
-          (dolist (symbol symbols)
-            (let ((name (symbol-name symbol)))
-              (when (> (length name) 0)
-                (let ((key (downcase (aref name 0))))
-                  (puthash key (cons symbol (gethash key table)) table)))))
-          (maphash (lambda (key value) (puthash key (nreverse value) table))
-                   table)
-          (setq emacs-minibuffer-builtins--atom-index (cons count table))))
-      (cons t (gethash (downcase (aref string 0))
-                       (cdr emacs-minibuffer-builtins--atom-index))))))
+(defun emacs-minibuffer-builtins--obarray-symbols (string collection predicate)
+  "Return a list cell wrapping the initial obarray's prefix candidates.
+Return nil when the prefix can change during traversal or needs case folding."
+  (when (and (boundp 'nelisp--initial-obarray)
+             (eq collection nelisp--initial-obarray)
+             (or (null predicate) (eq predicate 'commandp))
+             (not completion-ignore-case)
+             (> (length string) 0))
+    (let ((symbols (nelisp--intern-table-symbols string)))
+      (unless (eq symbols t)
+        ;; The two immediate symbols have no slots in the intern table.
+        (when (string-prefix-p string "t") (push t symbols))
+        (when (string-prefix-p string "nil") (push nil symbols))
+        (list symbols)))))
 
 (defun emacs-minibuffer-builtins--completion-candidates (string collection predicate)
   "Collect matching names, passing original entries to PREDICATE."
-  (let (matches)
+  (let (matches obarray-symbols)
     (cond
      ;; Fast path (regexp-opt and friends): a plain list with no case
      ;; folding and no `completion-regexp-list' needs only a prefix test.
@@ -165,13 +153,9 @@ runtime without the native symbol table."
                       (or (null predicate) (funcall predicate key value)))
              (setq matches (cons name matches)))))
        collection))
-     ((and (obarrayp collection)
-           (emacs-minibuffer-builtins--atom-bucket string collection))
-      ;; Only symbols whose name starts with STRING's first character can
-      ;; match; visiting just that bucket keeps M-x completion over the
-      ;; whole obarray interactive.
-      (dolist (symbol (cdr (emacs-minibuffer-builtins--atom-bucket
-                            string collection)))
+     ((setq obarray-symbols
+            (emacs-minibuffer-builtins--obarray-symbols string collection predicate))
+      (dolist (symbol (car obarray-symbols))
         (let ((name (symbol-name symbol)))
           (when (and (emacs-minibuffer-builtins--completion-match-p string name)
                      (or (null predicate) (funcall predicate symbol)))

@@ -1,0 +1,7 @@
+("keeper\\'" ("par-Obarray-B-keeper" "par-obarray-a-keeper" "unrelated-keeper") ("par-Obarray-B-keeper" "par-obarray-a-keeper" "unrelated-keeper"))
+("\\`PAR-OBARRAY-" ("par-Obarray-B-keeper" "par-obarray-a-keeper") ("par-Obarray-B-keeper" "par-obarray-a-keeper" "par-obarray-c-other"))
+("^par-obarray-" ("par-Obarray-B-keeper" "par-obarray-a-keeper") ("par-Obarray-B-keeper" "par-obarray-a-keeper" "par-obarray-c-other"))
+(invalid-regexp "Unmatched [ or [^")
+(complete 2 ("par-Obarray-B-keeper" "par-obarray-a-keeper") "par-obarray-a-keeper")
+(private ("unrelated-keeper") immediate t)
+(interned t original-count 4)
