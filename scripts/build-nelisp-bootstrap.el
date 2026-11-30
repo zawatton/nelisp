@@ -1405,8 +1405,10 @@ concatenated bootstrap bundle must make the order explicit."
    "    (unless (memq feature features)\n"
    "      (setq features (cons feature features)))\n"
    "    feature)\n"
-   "  (defun featurep (feature &optional _subfeature)\n"
-   "    (if (memq feature features) t nil))\n"
+   "  (unless (fboundp 'featurep)\n"
+   "    (defun featurep (feature &optional subfeature)\n"
+   "      (and (memq feature features)\n"
+   "           (or (null subfeature) (member subfeature (get feature 'subfeatures))) t)))\n"
    "  (defun locate-file (filename path &optional suffixes predicate)\n"
    "    (let ((suffix-list (cond\n"
    "                        ((null suffixes) (list \"\"))\n"
@@ -1464,8 +1466,10 @@ concatenated bootstrap bundle must make the order explicit."
         (unless (memq feature features)
           (setq features (cons feature features)))
         feature)
-      (defun featurep (feature &optional _subfeature)
-        (if (memq feature features) t nil))
+      (unless (fboundp 'featurep)
+        (defun featurep (feature &optional subfeature)
+          (and (memq feature features)
+               (or (null subfeature) (member subfeature (get feature 'subfeatures))) t)))
       (defun locate-file (filename path &optional suffixes predicate)
         (let ((suffix-list (cond
                             ((null suffixes) (list ""))

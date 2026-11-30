@@ -6720,15 +6720,8 @@ quotes in OBJECTS are preserved.
 
 ;; Doc 143 pure list utilities.
 ;;
-;; Segment G1: `assoc' is now a reader builtin (`wf_assoc_dispatch') for
-;; the common TESTFN-omitted-or-nil case; it delegates to this function,
-;; under its Doc-143 name, ONLY when a caller passes a genuine callable
-;; TESTFN.  Renamed rather than left as the shadow it used to be (this
-;; whole `defun' ran on EVERY call, including the TESTFN-less fast path,
-;; paying full interpreter dispatch for what the native raw walk below
-;; already did in one call) -- kept unconditional (no `unless fboundp'
-;; guard) as the delegate TARGET so a target without the native still
-;; gets a working `assoc' from the small wrapper just below.
+;; The standalone reader owns both the raw equality and callback walks.
+;; Targets without that entry still use this Lisp reference.
 (defun nelisp--assoc-slow (key alist testfn)
   (if (null testfn)
       (nelisp--assoc-raw key alist)
@@ -6736,10 +6729,6 @@ quotes in OBJECTS are preserved.
     (let ((cur alist) (found nil))
       (while (and (consp cur) (not found))
         (let ((pair (car cur)))
-          (when (consp pair)
-            (unless (functionp testfn)
-              (signal (if (symbolp testfn) 'void-function 'invalid-function)
-                      (list testfn))))
           (if (and (consp pair) (funcall testfn (car pair) key))
               (setq found pair)
             (setq cur (cdr cur)))))

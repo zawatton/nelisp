@@ -1885,12 +1885,18 @@
                             (ptr-read-u64 (- cache 6) 8)
                           cache))
                     0))
-             (fn (if (= (logand sym 7) 6)
+             (cell (if (= (logand sym 7) 6)
                      (if (< sym 4096) 0
                        (if (= (logand (ptr-read-u64 (- sym 6) 0) 63) 4)
                            (ptr-read-u64 (- sym 6) 24)
                          0))
-                   0)))
+                   0))
+             ;; Follow a direct alias to a Subr via its current cell. Every
+             ;; other alias still goes through the evaluator's normal resolver.
+             (fn (if (if (= (logand cell 7) 6) (>= cell 4096) 0)
+                     (if (= (logand (ptr-read-u64 (- cell 6) 0) 63) 4)
+                         (ptr-read-u64 (- cell 6) 24) cell)
+                   cell)))
         (if (= (logand fn 7) 2)
             ;; A saved definition restored by Lisp can be the legacy
             ;; builtin cons. The reader validates it before direct entry.
