@@ -24510,12 +24510,11 @@ bytes are written into a fresh 8-byte buffer instead."
     ;; The VM operands already occupy precise root-stack slots. Retain the
     ;; checked primitive's mutation, persistence, and result-copy operations;
     ;; other arrays and every failing check use the original generic path.
-    (defun wf_bytecode_vector_primitive (mem sp opcode)
-      ;; Baref/Baset on a plain vector or a record with an in-range fixnum
-      ;; index: read or install the element word directly (GNU bytecode.c Baref
-      ;; and Baset: VECTORP at the top, then Faref/Faset for the other arrays,
-      ;; data.c Faref: RECORDP uses PVSIZE).  Other arrays and every failing
-      ;; check use the generic primitive (2).
+    (defun wf_bytecode_vector_primitive (mem sp opcode env)
+      ;; GNU bytecode.c Baref/Baset go straight to array access.  Use the
+      ;; existing chartab.c slot kernels for owned char-tables as well as
+      ;; handling plain vectors and records here.  A kernel can decline an
+      ;; allocation, compressed entry, or invalid index to the generic path.
       (let* ((arity (if (= opcode 73) 3 2))
              (arr (ptr-read-u64 mem (* (- sp arity) 8)))
              (index (ptr-read-u64 mem (* (+ (- sp arity) 1) 8))))
@@ -24527,26 +24526,32 @@ bytes are written into a fresh 8-byte buffer instead."
           (if (/= (wf_bytecode_w_tag index) 2) 2
             (let* ((tg (heap-sexp-tag-word arr)))
               (if (= tg 8)
-                  ;; Tagged legacy/current char-table vectors must use their
-                  ;; public bridge, never raw vector slots.
-                  (if (if (= (vector-len arr) 7)
-                          (= (bf_nemacs_char_table_vector_p arr) 0)
-                        (if (= (vector-len arr) 8)
-                            (= (bf_nemacs_char_table_owned_vector_p arr) 0)
-                          1))
-                      (let ((i (wf_bytecode_w_int index)))
-                        (if (and (>= i 0) (< i (vector-len arr)))
-                            (let* ((data (+ (nl_word_payload arr) 8)))
-                              (if (= opcode 73)
-                                  (let ((value (ptr-read-u64 mem (* (- sp 1) 8))))
-                                    (seq (wf_dirty)
-                                         (ptr-write-u64 (+ data (* i 8)) 0 value)
-                                         (ptr-write-u64 (+ mem (* (- sp arity) 8)) 0 value) 0))
-                                (seq (ptr-write-u64 (+ mem (* (- sp arity) 8)) 0
-                                                    (ptr-read-u64 data (* i 8)))
-                                     0)))
-                          2))
-                    2)
+                  (let* ((n (vector-len arr))
+                         (i (wf_bytecode_w_int index))
+                         (slot (+ mem (* (- sp arity) 8))))
+                    (cond
+                     ((and (= n 8) (= (bf_nemacs_char_table_owned_vector_p arr) 1))
+                      (if (= (nl_ct_char_ok i) 0) 2
+                        (if (= opcode 73)
+                            (let ((value (ptr-read-u64 mem (* (- sp 1) 8))))
+                              (if (= (nl_lct_owner_set_try arr i value env) 0) 2
+                                (seq (ptr-write-u64 slot 0 value) 0)))
+                          (let ((value (nl_lct_owner_ref arr i env)))
+                            (if (= value 0) 2
+                              (seq (ptr-write-u64 slot 0 value) 0))))))
+                     ;; Legacy tagged tables still take the checked bridge.
+                     ((and (= n 7) (= (bf_nemacs_char_table_vector_p arr) 1)) 2)
+                     ((and (>= i 0) (< i n))
+                      (let* ((data (+ (nl_word_payload arr) 8)))
+                        (if (= opcode 73)
+                            (let ((value (ptr-read-u64 mem (* (- sp 1) 8))))
+                              (seq (wf_dirty)
+                                   (ptr-write-u64 (+ data (* i 8)) 0 value)
+                                   (ptr-write-u64 (+ mem (* (- sp arity) 8)) 0 value) 0))
+                          (seq (ptr-write-u64 (+ mem (* (- sp arity) 8)) 0
+                                              (ptr-read-u64 data (* i 8)))
+                               0))))
+                     (t 2)))
                 ;; Record (tag 12), as `bf_aref_checked_w'/`bf_aset_checked_w': index 0
                 ;; is the type word, K > 0 is data slot K-1, K may equal the slot
                 ;; count.  Baset leaves index 0 (the type word) to the generic path.
@@ -24569,10 +24574,10 @@ bytes are written into a fresh 8-byte buffer instead."
     ;; bytecode.c handles them inside exec_byte_code (Baref/Baset: VECTORP, then Faref/
     ;; Faset; Blength: Flength), with no hop to a slower interpreter.  The answer is the
     ;; new SP, or -1 to leave the op, with nothing written, to the general loop (which
-    ;; owns every error, the other array kinds and the char-table bridge).  None of the
+    ;; owns errors, other array kinds, and any case the slot kernels decline).  None of the
     ;; paths here allocates, calls Lisp or reaches a safepoint; operands and result are
     ;; slots of the rooted VM frame.
-    (defun wf_bytecode_fast_slot (mem sp opcode)
+    (defun wf_bytecode_fast_slot (mem sp opcode env)
       (if (= opcode 71)
           (if (< sp 1) -1
             (let* ((slot (+ mem (* (- sp 1) 8)))
@@ -24601,7 +24606,7 @@ bytes are written into a fresh 8-byte buffer instead."
                              -1)))
                       -1))))))
         (if (< sp (if (= opcode 73) 3 2)) -1
-          (if (= (wf_bytecode_vector_primitive mem sp opcode) 0)
+          (if (= (wf_bytecode_vector_primitive mem sp opcode env) 0)
               (- sp (if (= opcode 73) 2 1))
             -1))))
     ;; Existing tagged arithmetic in the general VM (clauses 2/5). Mixed
@@ -29846,7 +29851,7 @@ bytes are written into a fresh 8-byte buffer instead."
                                                   (ptr-write-u64 mem (* (- sp 1) 8) word)
                                                   (setq last-name -1)
                                                   (setq pc (+ pc 1))))
-                                           (let* ((nsp (wf_bytecode_fast_slot mem sp raw)))
+                                           (let* ((nsp (wf_bytecode_fast_slot mem sp raw env)))
                                              (if (< nsp 0) (setq go 0)
                                                (seq (setq sp nsp) (setq pc (+ pc 1)))))))
                                        ;; w1f: substring (79) and concat2..4 (80-82) on the WORD stack through
@@ -31193,7 +31198,7 @@ bytes are written into a fresh 8-byte buffer instead."
                           (seq (wf_bytecode_w_list mem (- sp count) count)
                                (setq sp (- sp (- count 1)))))))
                      ((or (= base 72) (= base 73))
-                      (let ((rc (wf_bytecode_vector_primitive mem sp base)))
+                      (let ((rc (wf_bytecode_vector_primitive mem sp base env)))
                         (if (= rc 2)
                             (setq rc (wf_bytecode_call_primitive env mem sp base)) 0)
                         (if (= rc 0)

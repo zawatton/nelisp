@@ -527,12 +527,16 @@ holds only characters below its size."
 
 (defun emacs-keymap--slot-set (slot k def)
   "Set SLOT's binding for character K to DEF."
-  (if (emacs-char-table-p slot)
-      (progn
-        (when (emacs-char-table--native-p slot)
-          (remhash slot emacs-keymap--native-runs))
-        (emacs-char-table-set slot k def))
-    (aset (if (vectorp slot) slot (cdr slot)) k def)))
+  (cond
+   ((and emacs-char-table--fast-aref-p (vectorp slot) (= (length slot) 8))
+    ;; Owned tables are traversed live.  Legacy tables use the epoch
+    ;; updated by the Lisp writer to detect callback mutations.
+    (aset slot k def))
+   ((emacs-char-table-p slot)
+    (when (emacs-char-table--native-p slot)
+      (remhash slot emacs-keymap--native-runs))
+    (emacs-char-table-set slot k def))
+   (t (aset (if (vectorp slot) slot (cdr slot)) k def))))
 
 (defun emacs-keymap--key-equal-p (a b)
   "Return non-nil when key events A and B should be treated as equal."
