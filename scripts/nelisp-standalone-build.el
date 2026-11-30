@@ -35764,42 +35764,130 @@ bytes are written into a fresh 8-byte buffer instead."
                                          (nl_symview_canon view) head 0)))
                           0)))))))
              head)))))
-    ;; Stream the live slots into the same rooted callback window as mapc.
-    (defun wf_map_intern_table_w (function env)
+    ;; FILTER is either nil or the rooted mutable request slot. Read the
+    ;; prefix only when entering the walk or returning from Lisp.
+    (defun wf_obarray_prefix (filter)
+      (if (= filter 3) 3
+        (let* ((word (nl_vector_slot_word filter 0)))
+          (if (if (= word 0) 0 (= (m5_string_tag_p (nl_val_tag word)) 1))
+              word 3))))
+    (defun wf_obarray_prefix_p (prefix bytes len)
+      (if (= prefix 3) 1
+        (let* ((n (nl_bi_strlen prefix)))
+          (if (> n len) 0
+            (if (= (wf_cmpl_common (nl_bi_strptr prefix) bytes n 0) n) 1 0)))))
+    (defun wf_obarray_vector_min_p (word n)
+      (if (= (nl_val_tag word) 8)
+          (if (>= (nl_vector_length word) n) 1 0)
+        0))
+    (defun wf_obarray_bad_vector (word)
+      (nl_abi_fail (bf_wrong_type_named word 31651020411200886 0 0 7) 0))
+    ;; Intern-arena buffers carry their mirror index in the preceding
+    ;; word. Read the canonical object directly, without a symbol view,
+    ;; on the usual path. Reload the mirror after calls into Lisp.
+    (defun wf_obarray_symbol (buf len roots)
+      (let* ((mirror (nl_symcells_mirror))
+             (index (logand (heap-read-u64 (- buf 8) 0) 4294967295))
+             (symbol
+              (if (if (= mirror 0) 1 (if (= (logand mirror 1) 1) 1 (= index 0))) 0
+                (let* ((table (nl_record_slot_word mirror 0)))
+                  (if (< (nl_record_length table) 4) 0
+                    (let* ((cells (nl_record_slot_word table 3)))
+                      (if (>= index (nl_vector_length cells)) 0
+                        (nl_vector_slot_word cells index))))))))
+        (if (if (<= symbol 1) 0
+              (if (= (logand symbol 7) 6) (/= (heap-read-u64 (- symbol 6) 8) 3) 0))
+            symbol
+          (let* ((view (heap-read-u64 roots 72)))
+            (seq
+             (nl_intern_write_sexp view buf len)
+             (let* ((word (nl_symview_canon view)))
+               (if (= word view) (nl_word_clone view) word)))))))
+    (defun wf_obarray_call (symbol roots env kind)
+      (seq
+       (ptr-write-u64 roots 32 symbol)
+       (let* ((rc (if (= kind 0) (wf_mapcar_fx_call roots env)
+                    (wf_cb_call_words env roots 1 40 kind))))
+         (if (/= rc 2) rc
+           (seq
+            (ptr-write-u64 roots 24 (nelisp_cons_construct_w (heap-read-u64 roots 32) 3 0))
+            (if (= (nl_apply_function_w (wf_word_view (heap-read-u64 roots 0))
+                                        (heap-read-u64 roots 24) env 0) 0)
+                1 0))))))
+    (defun wf_obarray_buckets (roots env kind before)
+      (let* ((i 0) (rc 0) (go 1))
+        (seq
+         (while (if (= rc 0) (= go 1) 0)
+           (let* ((chain (heap-read-u64 roots 8)))
+             (if (/= (nl_val_tag chain) 7)
+                 (let* ((buckets (nl_vector_slot_word (heap-read-u64 roots 80) 1)))
+                   (if (= (wf_obarray_vector_min_p buckets 0) 0)
+                       (seq (wf_obarray_bad_vector buckets) (setq rc 1))
+                     (if (>= i (nl_vector_length buckets))
+                         (setq go 0)
+                       (seq (ptr-write-u64 roots 8 (nl_vector_slot_word buckets i))
+                            (setq i (+ i 1))))))
+               (let* ((symbol (nl_cons_car_word chain))
+                      (prefix (wf_obarray_prefix (heap-read-u64 roots 16)))
+                      (name (if (= prefix 3) 0 (nl_symbol_name_fast symbol))))
+                 (seq
+                  (if (= before 1) (ptr-write-u64 roots 8 (nl_cons_cdr_word chain)) 0)
+                  (if (if (= name 0) 1
+                        (wf_obarray_prefix_p prefix (nl_bi_strptr name) (nl_bi_strlen name)))
+                      (setq rc (wf_obarray_call symbol roots env kind))
+                    0)
+                  (if (= before 0)
+                      (ptr-write-u64 roots 8 (nl_cons_cdr_word (heap-read-u64 roots 8)))
+                    0))))))
+         rc)))
+    (defun wf_map_intern_table_w (function filter state env)
       (let* ((base (heap-read-u64 268436288 0))
              (slot base) (end (+ base 16777216))
-             (mark (nl_root_mark env)) (roots (nl_root_frame env 10))
-             (kind 0) (rc 0))
+             (mark (nl_root_mark env)) (roots (nl_root_frame env 11))
+             (kind 0) (rc 0) (prefix 3) (n 0) (bytes 0))
         (if (= roots 0) (seq (wf_bytecode_root_exhausted) 0)
           (seq
            (ptr-write-u64 roots 0 (nl_cl_unwrap (nl_word_canon function)))
-           (ptr-write-u64 roots 72 (alloc-bytes 32 8))
+           (ptr-write-u64 roots 8 3)
+           (ptr-write-u64 roots 16 filter)
+           (ptr-write-u64 roots 80 state)
            (setq kind (wf_cb_kind env roots 40 1))
-           (while (if (= rc 0) (if (= base 0) 0 (< slot end)) 0)
-             (let* ((len (heap-read-u64 slot 0)))
-               (seq
-                (if (if (= len 0) 0
-                      (if (/= (logand len 4611686018427387904) 0) 0
-                        (= (nl_intern_slot_unbound_marker_p slot) 0)))
-                    (let* ((view (heap-read-u64 roots 72)))
-                      (seq
-                       (nl_intern_write_sexp view (heap-read-u64 slot 8) (- len 1))
-                       (let* ((symbol (nl_symview_canon view)))
-                         (ptr-write-u64 roots 32
-                           (if (= symbol view) (nl_word_clone view) symbol)))
-                       (setq rc (if (= kind 0) (wf_mapcar_fx_call roots env)
-                                  (wf_cb_call_words env roots 1 40 kind)))
-                       (if (= rc 2)
-                           (seq
-                            (ptr-write-u64 roots 24
-                              (nelisp_cons_construct_w (heap-read-u64 roots 32) 3 0))
-                            (setq rc (if (= (nl_apply_function_w
-                                             (wf_word_view (heap-read-u64 roots 0))
-                                             (heap-read-u64 roots 24) env 0) 0)
-                                         1 0)))
-                         0)))
-                  0)
-                (setq slot (+ slot 16)))))
+           (if (/= state 3)
+               (setq rc (wf_obarray_buckets roots env kind (if (= filter 3) 0 1)))
+             (seq
+              (ptr-write-u64 roots 72 (alloc-bytes 32 8))
+              (if (if (= filter 3) 1
+                      (let* ((name (nl_symbol_name_immediate_w env 0 0)))
+                        (wf_obarray_prefix_p (wf_obarray_prefix (heap-read-u64 roots 16)) (nl_bi_strptr name) 3)))
+                  (setq rc (wf_obarray_call 3 roots env kind)) 0)
+              (if (= rc 0)
+                  (if (if (= filter 3) 1
+                          (let* ((name (nl_symbol_name_immediate_w env 1 0)))
+                            (wf_obarray_prefix_p (wf_obarray_prefix (heap-read-u64 roots 16)) (nl_bi_strptr name) 1)))
+                      (setq rc (wf_obarray_call 7 roots env kind)) 0)
+                0)
+              (setq prefix (wf_obarray_prefix (heap-read-u64 roots 16)))
+              (setq n (if (= prefix 3) 0 (nl_bi_strlen prefix)))
+              (setq bytes (if (= n 0) 0 (nl_bi_strptr prefix)))
+              (while (if (= rc 0) (if (= base 0) 0 (< slot end)) 0)
+                (let* ((len (heap-read-u64 slot 0)))
+                  (seq
+                   (if (if (= len 0) 0
+                         (if (/= (logand len 4611686018427387904) 0) 0
+                           (if (= (nl_intern_slot_unbound_marker_p slot) 1) 0
+                             (if (= n 0) 1
+                               (if (<= len n) 0
+                                 (= (wf_cmpl_common bytes (heap-read-u64 slot 8) n 0) n))))))
+                       (seq
+                        (setq rc (wf_obarray_call
+                                  (wf_obarray_symbol (heap-read-u64 slot 8) (- len 1) roots)
+                                  roots env kind))
+                        (if (= filter 3) 0
+                          (seq (setq prefix (wf_obarray_prefix (heap-read-u64 roots 16)))
+                               (setq n (if (= prefix 3) 0 (nl_bi_strlen prefix)))
+                               (setq bytes (if (= n 0) 0 (nl_bi_strptr prefix))))))
+                     0)
+                   (setq slot (+ slot 16)))))))
            (nl_root_release env mark)
            (if (= rc 0) 3 0)))))
     ;; OBARRAY argument of `intern' / `intern-soft'.  This runtime has one
@@ -43230,12 +43318,18 @@ into that constant unconditionally is what broke every aarch64 build."
     ;; slot pointer).  Backs the elisp `intern-soft' (lisp/nelisp-stdlib-misc.el).
     ((:lit "nelisp--intern-lookup") :word . (bf_intern_soft_w (wf_arg_ptr args 0) 0))
     ;; No argument: snapshot. String: prefix snapshot. Otherwise: callback
-    ;; for mapatoms (the Lisp caller handles the immediate nil and t).
+    ;; with optional mutable prefix filter and private bucket state.
     ((:lit "nelisp--intern-table-symbols") :word .
      (if (= (nl_val_tag args) 0) (bf_intern_table_symbols_w 3)
        (if (= (m5_string_tag_p (nl_val_tag (wf_arg_word args 0))) 1)
            (bf_intern_table_symbols_w (wf_arg_word args 0))
-         (wf_map_intern_table_w (wf_arg_word args 0) env))))
+         (let* ((f (wf_arg_word args 1)) (s (wf_arg_word args 2))
+                (filter (if (= f 0) 3 f)) (state (if (= s 0) 3 s)))
+           (if (if (= filter 3) 0 (= (wf_obarray_vector_min_p filter 1) 0))
+               (wf_obarray_bad_vector filter)
+             (if (if (= state 3) 0 (= (wf_obarray_vector_min_p state 2) 0))
+                 (wf_obarray_bad_vector state)
+               (wf_map_intern_table_w (wf_arg_word args 0) filter state env)))))))
     ;; nelisp--format-simple TEMPLATE ARGS: the finished string when the
     ;; native formatter is known to agree with the prelude `format' layer
     ;; for this call, else nil (see `bf_format_simple').  Called by the
@@ -44770,7 +44864,8 @@ backtrace printer needed `m5_prin1' and its own transitive closure.")
       nelisp--aot-cache-invalidate)
     ((0 . 1)
       buffer-size forward-line forward-word char-after char-before line-beginning-position line-end-position pos-bol pos-eol
-      exit float-time nelisp--exit-process nelisp--intern-table-symbols)
+      exit float-time nelisp--exit-process)
+    ((0 . 3) nelisp--intern-table-symbols)
     ((0 . many)
       * + - append bool-vector concat fetch-bytecode insert list logand logior logxor
       make-hash-table unibyte-string vector)
