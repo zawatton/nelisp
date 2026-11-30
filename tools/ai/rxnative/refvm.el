@@ -56,7 +56,7 @@
               (while (> k 0) (setq m (/ m 2) k (1- k)))
               (if (= (- m (* (/ m 2) 2)) neg) 0 1))))))))
 
-(defun rxn-run (w prog tp n lim pc0 pos0 regs &optional sm)
+(defun rxn-run (w prog tp n lim pc0 pos0 regs &optional sm uni)
   "Run from PC0 at POS0; return end byte, -1 no match, -2 decline."
   (let ((pc pc0) (pos pos0) (frames nil) (sp 0) (undo nil) (usp 0)
         (res -3) (failing nil) (fold (/= 0 (logand (aref w 2) 4)))
@@ -152,6 +152,16 @@
               (while (and (< i end) (/= (aref tp i) byte))
                 (setq i (1+ i)))
               (if (< i end) (setq pc (+ pc 3)) (setq failing t))))
+           ((= op 24)
+            (if (>= pos lim) (setq failing t)
+              (let* ((b (aref tp pos))
+                     (width (cond ((or uni (< b 128)) 1) ((< b 224) 2)
+                                  ((< b 240) 3) ((< b 248) 4) (t 5))))
+                (cond ((or (> (+ pos width) lim)
+                           (and (< b 128) (= 0 (aref prog (+ (* (1+ pc) 4) b)))))
+                       (setq failing t))
+                      ((and (not uni) (<= 128 b) (< b 192)) (setq res -2))
+                      (t (setq pos (+ pos width) pc (+ pc 33)))))))
            (t (setq res -2))))))
     res))
 
@@ -181,7 +191,7 @@
                                (not (memq b '(197 226))))))
                 (setq skip t)))))
         (unless skip
-          (setq res (rxn-run w prog tp n lb (aref w 3) i regs sm))
+          (setq res (rxn-run w prog tp n lb (aref w 3) i regs sm uni))
           (cond ((>= res 0) (setq found t done t))
                 ((= res -2) (setq done t))))
         (when (/= 0 (logand flags 1)) (setq done t))

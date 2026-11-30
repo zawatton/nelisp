@@ -76441,7 +76441,7 @@ retains the checkout default. Application outputs still go to OUTPUT."
       (if (= huni 1) p (+ cs (m5_count_chars hay found p))))
     ;; Run the program from word PC0 at byte POS0.  Answers the end byte, -1
     ;; (no match here; the registers are restored) or -2 (decline).
-    (defun m5_rx_run (pp tp n lim pc0 pos0 sc sm)
+    (defun m5_rx_run (pp tp n lim pc0 pos0 sc sm huni)
       (let* ((pc pc0) (pos pos0) (sp 0) (usp 0) (res -3) (failing 0)
              (rb sc) (ub (+ sc 8192)) (fb (+ sc 1056768))
              (fold (if (= (logand (m5_rx_w pp 2) 4) 0) 0 1)))
@@ -76565,7 +76565,19 @@ retains the checkout default. Application outputs still go to OUTPUT."
                                                         (setq hit 1) (setq i (+ i 1))))
                                                   (if (= hit 1) (setq pc (+ pc 3))
                                                     (setq failing 1))))
-                                             (setq res -2)))))))))))))))))))
+                                             (if (= op 24)
+                                                 (if (>= pos lim) (setq failing 1)
+                                                   (let* ((b (heap-read-u8 tp pos))
+                                                          (width (if (= huni 1) 1 (nl_u8_clen_at b))))
+                                                     (if (if (< b 128)
+                                                             (= (heap-read-u8 pp (+ (* (+ pc 1) 4) b)) 0)
+                                                           (> (+ pos width) lim))
+                                                         (setq failing 1)
+                                                       (if (if (= huni 1) 0 (if (>= b 128) (< b 192) 0))
+                                                           (setq res -2)
+                                                         (seq (setq pos (+ pos width))
+                                                              (setq pc (+ pc 33)))))))
+                                               (setq res -2))))))))))))))))))))
          res)))
     ;; PROG hay START LIMIT FLAGS(1 = only at START) CAPVEC SCRATCH; see above.
     (defun m5_rx_search (prog hay start lim flags capw scr)
@@ -76670,11 +76682,11 @@ retains the checkout default. Application outputs still go to OUTPUT."
                  (if (= skip 1)
                      (if (= anch 1) (setq done 1) (setq i (+ i 1)))
                    (seq (setq rr (if (= prefix-count 0)
-                                     (m5_rx_run pp tp hnb lb entry i sc sm)
+                                     (m5_rx_run pp tp hnb lb entry i sc sm huni)
                                    (let* ((prefix-end (+ i prefix-count)))
                                      (if (> prefix-end lb) -1
                                        (if (= (m5_rx_probe tp prefix-end prefix-count probe fold) 0) -1
-                                         (m5_rx_run pp tp hnb lb entry i sc sm))))))
+                                         (m5_rx_run pp tp hnb lb entry i sc sm huni))))))
                         (if (>= rr 0)
                             (seq (setq found i) (setq endb rr) (setq done 1))
                           (if (= rr -2) (seq (setq found -2) (setq done 1))
