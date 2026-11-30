@@ -249,7 +249,7 @@ growth of the same names reuse it.  Only such names are cached, so two
       (progn
         (funcall function nil)
         (funcall function t)
-        (mapc function (nelisp--intern-table-symbols)))
+        (nelisp--intern-table-symbols function))
     (let* ((array (emacs-symbol--obarray-object array))
            (state (emacs-symbol--obarray-state array)))
       (if state

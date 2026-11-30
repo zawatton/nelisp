@@ -3964,7 +3964,7 @@ another symbol with the same name is not deleted.
       (progn
         (funcall function nil)
         (funcall function t)
-        (mapc function (nelisp--intern-table-symbols)))
+        (nelisp--intern-table-symbols function))
     (maphash (lambda (_name symbol) (funcall function symbol))
              (nelisp--obarray-table array)))
   nil)
