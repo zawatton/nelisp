@@ -7432,7 +7432,8 @@ it shares with cons and symbol blocks.")
             (if (= k 3) (if (= (logand (sar h 10) 3) 1) 7 3)
               (if (= k 4) (if (= r 1) (heap-read-u64 b 16) 3)
                 (if (= k 5) (if (= r 2) (nl_vector_slot_word (heap-read-u64 b 16) 0) 3)
-                  (if (= k 6) (nl_imm_int (if (= (logand (sar h 14) 1) 1) 64 0))
+                  (if (= k 6) (nl_imm_int (+ (if (= (logand (sar h 14) 1) 1) 64 0)
+                                              (if (= (logand (sar h 10) 3) 2) 128 0)))
                     (if (= k 7) (if (= r 3) (nl_imm_int (logand (sar h 16) 3)) 3)
                       (let* ((nm (heap-read-u64 b 8))) (if (= nm 0) 3 nm)))))))))))
     ;; Store into a symbol object's flags word, keeping the collector's bits.
@@ -7554,9 +7555,16 @@ it shares with cons and symbol blocks.")
                                                      (if (= (logand (sar h 16) 3) 0) 0 768)))
                              0))
                        (if (= k 6)
-                           (nl_so_flags_set b 16384
-                                            (if (= (logand (if (= (logand v 3) 1) (sar v 2) 0) 64) 0)
-                                                0 16384))
+                           ;; Bit 64: declared_special.  Bit 128: GNU's SYMBOL_TRAPPED_WRITE
+                           ;; (trapped_write 2, set by add-variable-watcher); a NOWRITE
+                           ;; constant (1) keeps its field.
+                           (seq (nl_so_flags_set b 16384
+                                                 (if (= (logand (if (= (logand v 3) 1) (sar v 2) 0) 64) 0)
+                                                     0 16384))
+                                (if (= (logand (sar (heap-read-u64 b 0) 10) 3) 1) 0
+                                  (nl_so_flags_set b 3072
+                                                   (if (= (logand (if (= (logand v 3) 1) (sar v 2) 0) 128) 0)
+                                                       0 2048))))
                          (if (= k 7)
                              (if (= (logand v 3) 1)
                                  (nl_so_flags_set b 197376
@@ -27761,7 +27769,7 @@ bytes are written into a fresh 8-byte buffer instead."
         (if (= (logand valw 7) 0) 1
           (let* ((hdr (ptr-read-u64 (- name 6) 0)))
             (if (/= (logand hdr 3903) 4) 1
-              (if (/= (logand (ptr-read-u64 env 112) 1048576) 0) 1
+              (if 0 1
                   (if (/= (ptr-read-u64 env 168) 0) 1
                     (if (/= (ptr-read-u64 (data-addr nl_thread_registry) 0) 0) 1
                       (if (= (ptr-read-u64 (data-addr nl_root_pin_control) 48) 2) 1
@@ -28355,7 +28363,7 @@ bytes are written into a fresh 8-byte buffer instead."
         (let* ((h (ptr-read-u64 (- obj 6) 0)))
           (if (/= (logand h 3903) 516) 1
             (if (/= (ptr-read-u64 env 168) 0) 1
-              (if (/= (logand (ptr-read-u64 env 112) 1048576) 0) 1
+              (if 0 1
               (if (/= (ptr-read-u64 (data-addr nl_thread_registry) 0) 0) 1
                 (if (= (ptr-read-u64 (data-addr nl_root_pin_control) 48) 2) 1
                   (let* ((blv (ptr-read-u64 (- obj 6) 16)))
@@ -28565,7 +28573,7 @@ bytes are written into a fresh 8-byte buffer instead."
                                                      (if (= (logand target 7) 0) 0
                                                        (let* ((hdr (ptr-read-u64 (- word 6) 0)))
                                                          (if (if (= (logand hdr 3903) 4) 0 (/= (logand hdr 3903) 516)) 0
-                                                           (if (/= (logand (ptr-read-u64 env 112) 1048576) 0) 0
+                                                           (if 0 0
                                                              (if (/= (ptr-read-u64 env 168) 0) 0
                                                                (if (/= (ptr-read-u64 (data-addr nl_thread_registry) 0) 0) 0
                                                                  (if (= (ptr-read-u64 (data-addr nl_root_pin_control) 48) 2) 0
@@ -39433,6 +39441,19 @@ bytes are written into a fresh 8-byte buffer instead."
                                   (nl_imm_int (if (= on 1) (logior bits 64)
                                                 (logand bits -65))))
                  1)))))
+    ;; GNU data.c:1640 notify_variable_watchers precondition: add-variable-watcher
+    ;; sets the symbol's trapped_write to SYMBOL_TRAPPED_WRITE, and the in-line
+    ;; setters and binders (Bvarset, set_internal PLAINVAL, specbind) then
+    ;; decline for that symbol only.  Bit 128 of entry slot 6 carries it.
+    (defun nl_sym_set_trapped (env name on)
+      (let* ((obj (nl_pa_entry env name)))
+        (if (or (= obj 0) (< (nl_ent_n obj) 9)) 0
+          (let* ((w (nl_ent_w obj 6))
+                 (bits (if (= (logand w 3) 1) (sar w 2) 0)))
+            (seq (nl_ent_set obj 6
+                                  (nl_imm_int (if (= on 1) (logior bits 128)
+                                                (logand bits -129))))
+                 1)))))
     ;; Count a declaration in `nelisp--fx-special-gen' (prelude), a vector
     ;; whose slot 0 compiled VM code compares at entry; see the prelude.
     (defun bf_fx_special_bump (env)
@@ -40369,8 +40390,14 @@ bytes are written into a fresh 8-byte buffer instead."
     ;; global watcher mode is on, workers, constants, no object yet,
     ;; LOCALIZED), or 2 after a stashed signal.
     (defun nl_sym_set_w (env sym val)
+      ;; A trapped symbol (trapped_write set by add-variable-watcher, or a
+      ;; legacy entry) takes the notifying general path while watcher mode
+      ;; is on; every other symbol keeps the in-line store.
       (if (or (= (nl_sym_direct_env_p env) 0)
-              (/= (logand (heap-read-u64 (+ env 112) 0) 1048576) 0))
+              (and (/= (logand (heap-read-u64 (+ env 112) 0) 1048576) 0)
+                   (if (= (logand sym 7) 6)
+                       (/= (logand (sar (ptr-read-u64 (- sym 6) 0) 10) 3) 0)
+                     1)))
           1
         ,(if (member (getenv "NELISP_SYMCELL_DISABLE") '("write" "all"))
              '(nl_sym_set_general_w env sym val)
@@ -40443,7 +40470,6 @@ bytes are written into a fresh 8-byte buffer instead."
           (let* ((h (heap-read-u64 (- sym 6) 0)) (kind (logand h 63)))
             (if (and (or (= kind 4) (= kind 16))
                      (= (logand (sar h 8) 15) 0)
-                     (= (logand (heap-read-u64 (+ env 112) 0) 1048576) 0)
                      (= (nl_sym_direct_env_p env) 1)
                      (= (nl_sym_object_keyword_p sym) 0))
                 (seq (if (= (logand val 1) 0) (wf_dirty) 0)
@@ -66564,7 +66590,8 @@ patches operate on the same combiner-apply source.  Keeps lisp/ pristine."
           ;; Doc 226: GNU's declared_special bit (internal--define-
           ;; uninitialized-variable, internal-make-var-non-special).
           (= (sexp-name-eq (nl_apply_list_nth args 0) "variable-declare-special") 1)
-          (= (sexp-name-eq (nl_apply_list_nth args 0) "variable-make-non-special") 1))
+          (= (sexp-name-eq (nl_apply_list_nth args 0) "variable-make-non-special") 1)
+          (= (sexp-name-eq (nl_apply_list_nth args 0) "variable-set-trapped") 1))
       (nl_pa_operation_w args env 0)
   (if (= (sexp-name-eq (nl_apply_list_nth args 0) "variable-watchers") 1)
       (nl_n3_globals_mode_w args env 0)

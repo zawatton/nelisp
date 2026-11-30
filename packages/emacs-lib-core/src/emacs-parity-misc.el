@@ -414,9 +414,30 @@ returns nil (no asynchronous compilation is scheduled)."
     (nreverse out)))
 
 (defun emacs-parity-misc--watcher-flag ()
-  "Enable write notifications for user watchers or copied variable aliases."
+  "Enable write notifications for user watchers or copied variable aliases.
+Also mark exactly the watched and alias-notified symbols as trapped:
+GNU `add-variable-watcher' sets the symbol's trapped_write, and only
+writes to such a symbol leave the in-line store (data.c set_internal,
+bytecode.c Bvarset).  The evaluator's in-line setters and binders read
+that per-symbol field, so it must equal the registries."
   (setq emacs-parity-misc--has-user-watchers
         (> (hash-table-count emacs-parity-misc--variable-watchers) 0))
+  (when (fboundp 'nelisp--env-globals-op)
+    ;; The trapped set lives on a property: this runs from `defvaralias'
+    ;; during bootstrap, before any new global of this file is defined.
+    (let ((want nil)
+          (had (get 'emacs-parity-misc--variable-watchers 'nelisp--trapped)))
+      (maphash (lambda (k _v) (push k want)) emacs-parity-misc--variable-watchers)
+      (when (boundp 'nelisp--defvaralias-notifications)
+        (maphash (lambda (k v) (when (symbolp v) (push k want)))
+                 nelisp--defvaralias-notifications))
+      (dolist (sym had)
+        (unless (memq sym want)
+          (nelisp--env-globals-op 'variable-set-trapped sym nil)))
+      (dolist (sym want)
+        (unless (memq sym had)
+          (nelisp--env-globals-op 'variable-set-trapped sym t)))
+      (put 'emacs-parity-misc--variable-watchers 'nelisp--trapped want)))
   (when (fboundp 'nelisp--env-globals-op)
     (nelisp--env-globals-op 'variable-watchers nil
                            (or emacs-parity-misc--has-user-watchers

@@ -344,6 +344,10 @@
             (seq (extern-call bf_declare_special env name) 3)
         (if (= (sexp-name-eq op "variable-make-non-special") 1)
             (seq (extern-call nl_sym_set_special env name 0) 3)
+        ;; GNU add-variable-watcher / remove: trapped_write of NAME's own cell.
+        (if (= (sexp-name-eq op "variable-set-trapped") 1)
+            (seq (extern-call nl_sym_set_trapped env name
+                              (if (= (nl_val_tag (nl_apply_list_nth args 2)) 0) 0 1)) 3)
         (if (or (= (sexp-name-eq op "variable-default-value") 1)
                 (= (sexp-name-eq op "variable-default-boundp") 1)
                 (= (sexp-name-eq op "variable-set-default") 1))
@@ -392,7 +396,7 @@
               (if (= canonical 0) 0
                 (if (= (sexp-name-eq op "constant-variable-p") 1)
                     (if (= (nelisp_mirror_is_constant env canonical) 1) 7 3)
-                  (nl_pa_public_name canonical 0)))))))))))))))))
+                  (nl_pa_public_name canonical 0))))))))))))))))))
   "WORD-only variable alias operations; no additional public native entry.")
 
 (provide 'nelisp-cc-variable-alias-public)
