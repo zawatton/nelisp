@@ -76556,11 +76556,28 @@ retains the checkout default. Application outputs still go to OUTPUT."
                                              (let* ((r (m5_rx_cls tp pos lim (m5_rx_w pp (+ pc 1)) (m5_rx_w pp (+ pc 2)) sm)))
                                                (if (= r 1) (seq (setq pos (+ pos 1)) (setq pc (+ pc 3)))
                                                  (if (= r 0) (setq failing 1) (setq res -2))))
-                                           (setq res -2))))))))))))))))))
+                                           (if (= op 23)
+                                               (let* ((i pos) (end (+ pos (m5_rx_w pp (+ pc 2))))
+                                                      (byte (m5_rx_w pp (+ pc 1))) (hit 0))
+                                                 (seq
+                                                  (while (if (= hit 0) (if (< i end) (< i lim) 0) 0)
+                                                    (if (= (heap-read-u8 tp i) byte)
+                                                        (setq hit 1) (setq i (+ i 1))))
+                                                  (if (= hit 1) (setq pc (+ pc 3))
+                                                    (setq failing 1))))
+                                             (setq res -2)))))))))))))))))))
          res)))
     ;; PROG hay START LIMIT FLAGS(1 = only at START) CAPVEC SCRATCH; see above.
     (defun m5_rx_search (prog hay start lim flags capw scr)
-      (let* ((pt (sexp-tag prog)) (ht (sexp-tag hay)) (st (sexp-tag scr)))
+      (let* ((pt (sexp-tag prog)) (ht (sexp-tag hay)) (st (sexp-tag scr))
+             (hint (if (< flags 0)
+                       (if (> (nl_vector_length capw) 460)
+                           (nl_gb_record (nl_vector_slot_word capw 460)) 0) 0))
+             (r (if (= hint 0) 0 (- hint 6)))
+             (flags (if (< flags 0) (- -1 flags) flags))
+             (store (if (= r 0) 0
+                      (if (= (sar (ptr-read-u64 r 120) 2) (/ flags 2))
+                          (if (<= lim (/ flags 2)) (nl_gb_ok r) 0) 0))))
         (if (= (m5_unibyte_tag_p pt) 0) -2
           (if (= (m5_string_tag_p ht) 0) -2
             (if (= ht 6) -2
@@ -76579,16 +76596,25 @@ retains the checkout default. Application outputs still go to OUTPUT."
                             (if (if (= (logand pflags 16) 0) 0 (< (nl_vector_length capw) 332)) -2
                             (if (if (= (logand pflags 32) 0) 0 (< (nl_vector_length capw) 460)) -2
                             (if (if (= huni 1) (> lim hnb) 0) -2
-                              (let* ((sb (if (= huni 1) start (nl_str_sub_byte_off hay hnb start)))
+                              (let* ((data (if (= store 0) 0
+                                              (if (= (sar (ptr-read-u64 r 152) 2) hnb)
+                                                  (ptr-read-u64 store 24) 0)))
+                                     ;; Resolve the limit first so the buffer cursor stays
+                                     ;; at START, usually nearest to the next search.
                                      (lb (if (= huni 1) lim
-                                           ;; LIM at the end of the text is the byte length: a
-                                           ;; char->byte walk to the end would cost O(length).
                                            (if (= lim (/ flags 2)) hnb
-                                             (nl_str_sub_byte_off hay hnb lim)))))
+                                             (if (= data 0) (nl_str_sub_byte_off hay hnb lim)
+                                               (nl_gb_c2b r data lim)))))
+                                     (sb (if (= huni 1) start
+                                           (if (= data 0) (nl_str_sub_byte_off hay hnb start)
+                                             (nl_gb_c2b r data start)))))
+
                                 (if (< sb 0) -2
                                   (if (< lb 0) -2
                                     (if (> lb hnb) -2
-                                      (m5_rx_scan pp tp hay start sb lb flags capw sc)))))))))))))))))))))
+                                      (seq
+                                       (if (= data 0) 0 (nl_gb_cache r start sb))
+                                       (m5_rx_scan pp tp hay start sb lb flags capw sc))))))))))))))))))))))
     ;; Compare the packed literal probe right to left. END is the position
     ;; after the last byte of the probe. Only byte-indexed subjects use it.
     (defun m5_rx_probe (tp end count bytes fold)
@@ -76634,7 +76660,11 @@ retains the checkout default. Application outputs still go to OUTPUT."
                                 (let* ((b (heap-read-u8 tp i)))
                                   (if (< b 128)
                                       (if (= (heap-read-u8 pp (+ 20 b)) 0) 1 0)
-                                    0)))
+                                    (if (= (logand pflags 128) 0) 0
+                                      ;; Default-fold long s and Kelvin sign
+                                      ;; are conservative exceptions.
+                                      (if (= fold 0) 1
+                                        (if (= b 197) 0 (if (= b 226) 0 1)))))))
                             0)))
                (if (= skip 2) (setq done 1)
                  (if (= skip 1)
