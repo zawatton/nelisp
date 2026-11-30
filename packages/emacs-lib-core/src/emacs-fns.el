@@ -30,7 +30,7 @@
 ;; table, string, and number primitives ship in their own
 ;; emacs-X.el files.
 
-;; Shim audit 2026-09-29: intentionally shadows native NeLisp definitions -- require/provide/featurep implement the library load layer.
+;; Shim audit 2026-09-29: intentionally shadows native NeLisp definitions -- require/provide implement the library load layer.
 ;;; Code:
 
 ;;;; --- trivial primitives -----------------------------------------------
@@ -55,7 +55,7 @@ FEATURE's `subfeatures' property as well as FEATURE in `features'."
   ;; must take effect even when its head is still the same cons cell.
   (and (memq feature features)
        (or (null subfeature)
-           (memq subfeature (get feature 'subfeatures)))
+           (member subfeature (get feature 'subfeatures)))
        t))
 
 (defun emacs-fns--standalone-provide (feature &optional subfeatures)
@@ -112,10 +112,11 @@ providing FEATURE signals an error, even when the loader returns nil."
 Optional SUBFEATURES lists the subfeatures supported by FEATURE."
     (emacs-fns--standalone-provide feature subfeatures))
 
-  (defun featurep (feature &optional subfeature)
-    "Return non-nil if FEATURE has been provided.
+  (unless (fboundp 'featurep)
+    (defun featurep (feature &optional subfeature)
+      "Return non-nil if FEATURE has been provided.
 Optional SUBFEATURE must also occur in FEATURE's subfeatures."
-    (emacs-fns--standalone-featurep-exact feature subfeature))
+      (emacs-fns--standalone-featurep-exact feature subfeature)))
 
   (defun emacs-fns--file-name-has-directory-p (filename)
     "Return non-nil when FILENAME contains a directory separator."

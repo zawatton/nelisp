@@ -14,55 +14,31 @@
                     ((= kind 4) (seq (ptr-write-u64 buf 0 1953656691) (nl_alloc_symbol_w buf 4 0)))
                     ((= kind 5) (seq (ptr-write-u64 buf 0 8316298228659157364) (ptr-write-u64 buf 8 448345170285) (nl_alloc_symbol_w buf 13 0)))))))
     (defun m5_sort_call (name data argc env)
-      (let* ((mark (nl_root_mark env))
-             (tag (nl_val_tag name))
-             (symbol (or (= tag 4) (= tag 16)))
-             (fn (if symbol (nl_lookup_fn_autoload_w env (+ env 64) name 0) name))
-             (scratch 0)
-             (rec (if (or (= fn 0) (= fn 2)) 0
-                    (if (= (nl_val_tag fn) 7) (m5_fx_covered fn argc env scratch) 0)))
-             (trial
-              (if (and symbol (or (= fn 0) (= fn 2) (= (nl_val_tag fn) 0)))
-                  (seq (nl_cons_stash_void_function env (wf_word_view name)) 0)
-                (if (/= rec 0)
-                    (m5_fx_run_w (nl_vector_slot_word rec 0)
-                                (wf_bytecode_w_int (nl_vector_slot_word rec 1))
-                                env 0 0 (m5_fx_arity_code rec argc) data 0) 2)))
-             (word (if (/= trial 2) trial
-                     (let* ((args (m5_fx_slot_list data argc)))
-                       ;; These evaluator entries return WORDs but inspect a
-                       ;; physical function view, including invalid immediates.
-                       (if symbol (nl_n4_named_apply_w name (wf_word_view fn) args env 0)
-                         (nl_apply_function_w (wf_word_view fn) args env 0))))))
-        (seq (nl_root_release env mark) word)))
+      (wf_callback_fallback_w env name data argc (+ data 32)))
     (defun m5_sort_reference (args env)
       (let* ((name (m5_sort_symbol env 0))
              (fn (nl_lookup_fn_autoload_w env (+ env 64) name 0)))
         (nl_apply_function_w fn args env 0)))
+    (defun m5_sort_resolve (function env)
+      ;; GNU sort.c's resolve_fun freezes a resolved definition before invoking
+      ;; KEY. An autoload still needs its symbol at the first actual call.
+      (let* ((def (wf_callback_definition env function)))
+        (if (if (>= def 4096) (= (nl_autoload_cell_p def) 1) (or (= def 2) (= def 3)))
+            function def)))
     (defun m5_sort_mode (fn env)
-      ;; Inspect already compiled identities only: compiling an unknown
-      ;; predicate here would run macro expansion before GNU invokes KEY.
-      (if (/= (nl_val_tag fn) 7) 0
-        (let* ((head (nl_cons_car_word fn)) (tail (nl_cons_cdr_word fn)))
-          (if (or (= (nl_val_tag head) 4) (= (nl_val_tag head) 16))
-              (if (= (sexp-name-eq head "builtin") 1)
-                  (let* ((name (nl_cons_car_word tail)))
-                    (cond ((= (sexp-name-eq name "<") 1) 1)
-                          ((= (sexp-name-eq name ">") 1) 2)
-                          ((= (sexp-name-eq name "string<") 1) 3)
-                          (t 0)))
-                (if (= (sexp-name-eq head "closure") 0) 0
-                  (let* ((body (nl_cons_cdr_word (nl_cons_cdr_word tail)))
-                         (rec (if (= body 0) 0
-                                (if (= (nl_val_tag body) 7) (nl_fx_lookup body env 0 0) 0))))
-                    (if (or (= rec 0) (= rec 1)) 0
-                      (let* ((code (nl_vector_slot_word rec 0)))
-                        (if (and (= (wf_bytecode_w_int (nl_vector_slot_word rec 1)) -1)
-                                 (= (wf_bytecode_w_int (nl_vector_slot_word code 0)) 18))
-                            (let* ((mode (wf_bytecode_w_int (nl_vector_slot_word code 1))))
-                              ;; GNU's frozen string> comparator is independent
-                              ;; of a subsequent string-lessp redefinition.
-                              (if (= mode 0) 3 (if (= mode 1) 4 0))) 0)))))) 0))))
+      (let* ((builtin (if (if (= (logand fn 7) 6)
+                               (if (>= fn 4096)
+                                   (= (logand (ptr-read-u64 (- fn 6) 0) 63) 20) 0) 0)
+                          (ptr-read-u64 (- fn 6) 8) fn))
+             (name (nl_eic_builtin_name builtin)))
+        (if (= name 0)
+            (let* ((mode (wf_callback_string_mode fn env)))
+              (if (= mode 0) 3 0))
+          (cond ((= (sexp-name-eq name "<") 1) 1)
+                ((= (sexp-name-eq name ">") 1) 2)
+                ((or (= (sexp-name-eq name "string<") 1)
+                     (= (sexp-name-eq name "string-lessp") 1)) 3)
+                (t 0)))))
     ;; Only this adapter owns the string-lane integration point.
     (defun m5_sort_string_order (a b) (m5_string_order_words a b))
     (defun m5_sort_symbol_order (a b env)
@@ -265,7 +241,7 @@
                      (m5_fx_arg_words env (* n 2))))
              (temp (if (= big 1) (+ data (* n 16))
                      (if (>= n 64) (m5_fx_arg_words env (* n 2)) 0)))
-             (ca (m5_fx_arg_words env 4)) (cur sequence) (i 0) (ok 1)
+             (ca (m5_fx_arg_words env 7)) (cur sequence) (i 0) (ok 1)
              (fn 3) (mode 0))
         (if (if (= ca 0) 1
               (if (= big 1) (if (= store 0) 1 0)
@@ -275,17 +251,15 @@
          (if (= big 1) (ptr-write-u64 root 0 store) 0)
          (if (> n 1)
              (seq
-              (setq fn (if (or (= (nl_val_tag pred) 4) (= (nl_val_tag pred) 16))
-                           (nelisp_env_lookup_function_w env (+ env 64) pred 0) pred))
+              (setq fn (m5_sort_resolve pred env))
               (setq mode (if (or (= fn 0) (= fn 2)) 0 (m5_sort_mode fn env)))
               (if (and (= mode 0) (and (/= fn 0) (/= fn 2)))
                   (let* ((entry (nelisp_mirror_lookup_entry env (m5_sort_symbol env 2))))
                     (if (/= entry 0)
                         (if (= (wf_bytecode_w_eqw fn (nl_ent_w entry 0)) 1) (setq mode 5) 0) 0)) 0)
               (if (or (= (nl_val_tag key) 4) (= (nl_val_tag key) 16))
-                  (let* ((keyfn (nelisp_env_lookup_function_w env (+ env 64) key 0)))
-                    (if (and (/= keyfn 0) (and (/= keyfn 2) (/= (nl_val_tag keyfn) 0)))
-                        (seq (ptr-write-u64 ca 24 keyfn) (setq key keyfn)) 0)) 0)
+                  (let* ((keyfn (m5_sort_resolve key env)))
+                    (seq (ptr-write-u64 ca 24 keyfn) (setq key keyfn))) 0)
               ;; A resolved callable is frozen before KEY. Invalid/absent
               ;; definitions retain the original designator for error data.
               (if (and (/= fn 0) (and (/= fn 2) (/= (nl_val_tag fn) 0)))
