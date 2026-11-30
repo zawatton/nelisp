@@ -107,7 +107,7 @@
 (defun emacs-char-table--topology-node-p (object)
   "Return non-nil when OBJECT is a private topology node."
   (and (recordp object)
-       (eq (type-of object) emacs-char-table--topology-node-brand)
+       (eq (aref object 0) emacs-char-table--topology-node-brand)
        (= (length object) 2)))
 
 (defun emacs-char-table--topology-node-contents (object)
@@ -302,7 +302,7 @@ The private caller supplies valid ordered character bounds."
 
 (defun emacs-char-table--owner-state-p (object)
   (and (recordp object)
-       (eq (type-of object) 'emacs-char-table--owner-state)
+       (eq (aref object 0) 'emacs-char-table--owner-state)
        (or (= (length object) 3)
            (= (length object) 4))))
 
@@ -1101,6 +1101,15 @@ rather than materialised."
 
 (defun emacs-char-table-range (ct range)
   "Return CT's default or its value at RANGE's first character."
+  ;; The default is a header slot even when the table has a parent.
+  (if (and (null range) emacs-char-table--fast-aref-p
+           (vectorp ct) (> (length ct) 6)
+           (eq (nelisp--raw-aref ct 0) emacs-char-table--tag))
+      (nelisp--raw-aref ct emacs-char-table--i-default)
+    (emacs-char-table--range-slow ct range)))
+
+(defun emacs-char-table--range-slow (ct range)
+  "Read RANGE after checking CT, including legacy and native tables."
   (emacs-char-table--check-table ct)
   (cond
    ((and (emacs-char-table--native-p ct) (null range))
@@ -1111,20 +1120,21 @@ rather than materialised."
          (<= range emacs-char-table--max-char))
     (emacs-char-table-ref ct range))
    ((consp range)
-    (dolist (c (list (car range) (cdr range)))
-      (unless (and (integerp c) (<= 0 c) (<= c emacs-char-table--max-char))
-        (signal 'wrong-type-argument (list 'characterp c))))
-    (cond
-     ((emacs-char-table--owned-p ct)
-      (let* ((char (car range))
-             (value (emacs-char-table--topology-ref
-                     (emacs-char-table--owner-root ct) char)))
-        (when (and (stringp value) (emacs-char-table--unicode-property-p ct))
-          (setq value (emacs-cc-chartab-1--uncompress ct char value)))
-        (or value (emacs-char-table--raw-ref ct emacs-char-table--i-default))))
-     ((emacs-char-table--native-p ct)
-      (nelisp--chartab-char-table-range ct range))
-     (t (emacs-char-table-ref ct (car range)))))
+    (let ((from (car range)) (to (cdr range)))
+      (unless (characterp from)
+        (signal 'wrong-type-argument (list 'characterp from)))
+      (unless (characterp to)
+        (signal 'wrong-type-argument (list 'characterp to)))
+      (cond
+       ((emacs-char-table--owned-p ct)
+        (let ((value (emacs-char-table--topology-ref
+                      (emacs-char-table--owner-root ct) from)))
+          (when (and (stringp value) (emacs-char-table--unicode-property-p ct))
+            (setq value (emacs-cc-chartab-1--uncompress ct from value)))
+          (or value (emacs-char-table--raw-ref ct emacs-char-table--i-default))))
+       ((emacs-char-table--native-p ct)
+        (nelisp--chartab-char-table-range ct range))
+       (t (emacs-char-table-ref ct from)))))
    (t (error "Invalid RANGE argument to ‘char-table-range’"))))
 
 ;;;; --- parent / subtype / extra slots ---------------------------------
@@ -1369,8 +1379,7 @@ A retained native char-table (one the native image built, such as GNU
   (emacs-char-table--check-table ct)
   (cond
    ((and (emacs-char-table--owned-p ct)
-         (not (emacs-char-table--unicode-property-p ct))
-         (null (emacs-char-table--raw-ref ct emacs-char-table--i-parent)))
+         (not (emacs-char-table--unicode-property-p ct)))
     (emacs-char-table--map-owned function ct))
    (t
   (if (and (emacs-char-table--native-p ct)
