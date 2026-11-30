@@ -778,12 +778,9 @@ customize `jka-compr-load-suffixes' rather than the present variable."))
                 (setq hit cand)))))
         (setq dirs (cdr dirs)))
       hit)))
-(unless (fboundp 'sequencep)
-  (defun sequencep (x)
-    "Return t if X is a sequence (= nil, cons, string, vector, or bool-vector)."
-    (or (null x) (consp x) (stringp x) (vectorp x)
-        (and (fboundp 'bool-vector-p) (bool-vector-p x))
-        (and (fboundp 'char-table-p) (char-table-p x) t))))
+(defun nelisp--sequencep-reference (x)
+  (or (null x) (consp x) (stringp x) (vectorp x)
+      (bool-vector-p x) (char-table-p x)))
 (unless (fboundp 'string-search)
   ;; The native scanner takes every ordinary case, multibyte included (a
   ;; multibyte haystack used to fall to the walk below: an allocation and a
@@ -14112,11 +14109,8 @@ You cannot count on them to still be there!"))
 (unless (fboundp 'nelisp--native-hash-table-p)
   (fset 'nelisp--native-hash-table-p (symbol-function 'hash-table-p)))
 
-(unless (fboundp 'bufferp)
-  ;; Direct tag test: the generated predicate walks the struct ancestry on
-  ;; every call, and `nelisp-buffer' has no children.
-  (defun bufferp (obj)
-    (and (nelisp--native-recordp obj) (eq (aref obj 0) 'nelisp-buffer))))
+(defun nelisp--bufferp-reference (obj)
+  (and (recordp obj) (eq (aref obj 0) 'nelisp-buffer)))
 ;; bufnative: `point', `point-min', `point-max', `goto-char', `buffer-size', `bobp'
 ;; and `eobp' are native (`nl_buf_leaf_run' in lisp/nelisp-cc-fx-call-primitives.el:
 ;; they read the current buffer's record slots directly and decline to these
@@ -19154,14 +19148,8 @@ marker advance past text inserted at it -- see `marker-insertion-type'."
 ;; would be a new subsystem, not a bridge onto an existing model, and
 ;; is out of scope for this slice.
 ;;
-;; `markerp' -- was hard-coded nil (no marker type reachable from
-;; ordinary Elisp existed yet, per the note this comment used to
-;; carry); now a real predicate over the model the constructors above
-;; build.
-(unless (fboundp 'markerp)
-  (defun markerp (object)
-    "Return non-nil if OBJECT is a marker."
-    (nelisp-marker-p object)))
+(defun nelisp--markerp-reference (object)
+  (nelisp-marker-p object))
 
 (unless (fboundp 'with-temp-file)
   (defmacro with-temp-file (file &rest body)
@@ -26564,14 +26552,8 @@ Return the decoded unibyte string, or nil for invalid base64 data."
 ;; pure-elisp wrapper here (verified: user-level redefinition shadows the native
 ;; primitive).  No Rust change is involved.
 
-;; A10: `arrayp' is VOID on the bare reader (silently returns nil).
-(unless (fboundp 'arrayp)
-  (defun arrayp (x)
-    "Return t if X is an array (= a string, vector, or bool-vector)."
-    (if (or (vectorp x) (stringp x)
-            (and (fboundp 'bool-vector-p) (bool-vector-p x))
-            (and (fboundp 'char-table-p) (char-table-p x)))
-        t nil)))
+(defun nelisp--arrayp-reference (x)
+  (or (vectorp x) (stringp x) (bool-vector-p x) (char-table-p x)))
 
 ;; Idempotent capture rule (applies to every `nelisp--native-X' save below):
 ;; this prelude is baked into the standalone image AND re-loaded at runtime.

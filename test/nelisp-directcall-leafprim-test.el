@@ -280,6 +280,8 @@
     (cl-letf (((symbol-function 'ptr-read-u64) (lambda (p i) (+ p i)))
               ((symbol-function 'wf_bytecode_call_leaf)
                (lambda (&rest a) (push (cons 'leaf a) log) leaf))
+              ((symbol-function 'wf_aot_vm_call)
+               (lambda (&rest a) (push (cons 'aot a) log) 2))
               ((symbol-function 'wf_bytecode_call)
                (lambda (&rest a) (push (cons 'call a) log) 42)))
       ;; leaf hit and leaf error both stop there
@@ -290,6 +292,7 @@
       ;; a leaf decline takes the full call once, telling it the leaf was tried
       (setq leaf 2 log nil)
       (should (= (funcall run 1000 5000 4 2 77) 42))
+      (should (equal (mapcar #'car (reverse log)) '(leaf aot call)))
       (should (equal (cdr (assq 'call log)) '(1000 5000 4 2 77 1)))
       ;; no function slot below SP: no leaf probe
       (setq leaf 0 log nil)
