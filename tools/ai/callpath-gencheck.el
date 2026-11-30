@@ -5,7 +5,7 @@
 ;;   helper's body (memq, aref, recordp, fboundp, string-search-chars).
 ;; - lower: aref's argv body reads the array raw and declines (2) on the
 ;;   char-table bridge, which calls Lisp with the list.
-;; - subrword: Subr objects carry the argv entry word (static id, min, max);
+;; - subrword: Subr objects carry an image-relative offset to the argv entry.
 ;;   funcall (an evaluator entry) has none.
 ;; - fx/native: the VM's CALL and `nc_call' reach the argv entry through
 ;;   `m5_fx_call_subr_any' before the call-out; a non-(-3) status is the call's.
@@ -53,7 +53,10 @@
                             (= (logand (ash memq -16) 255) 2) (= (logand (ash memq -24) 255) 2)
                             (= (logand aref 65535) (nelisp-standalone--sid "aref"))
                             (= (nelisp-standalone--subr-argv-word "funcall") 0)
-                            (cl-some (lambda (f) (cp-has `(data-addr ,entry) f)) forms))
+                            (cl-some (lambda (f)
+                                       (cp-has `(- (data-addr ,entry)
+                                                   (data-addr nl_subr_argv_call)) f))
+                                     forms))
             (format "memq=%d aref=%d" memq aref)))
 
 (let* ((helpers (nelisp-standalone--argframe-m5-helpers))
