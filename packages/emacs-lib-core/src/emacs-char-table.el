@@ -1328,6 +1328,9 @@ A retained native char-table (one the native image built, such as GNU
   (let ((unicode-values (when (emacs-char-table--unicode-property-p ct)
                           (emacs-cc-chartab-1--prepare-map ct)))
         (boundaries (emacs-char-table--map-boundaries ct))
+        ;; Keymap callbacks can edit the table they are traversing.
+        ;; Other callbacks, such as char-fold, write unrelated tables.
+        (live-keymap (eq (emacs-char-table-subtype ct) 'keymap))
         (key (cons nil nil))
         (from 0)
         ;; GNU seeds the pending run from the first stored slot or parent,
@@ -1343,14 +1346,22 @@ A retained native char-table (one the native image built, such as GNU
                        (emacs-char-table--raw-ref
                         ct emacs-char-table--i-default))))))
     (while boundaries
-      (let ((next (car boundaries)))
+      (let ((next (pop boundaries)))
         (when (and (>= next from) (<= next emacs-char-table--max-char))
           (let ((next-value (emacs-char-table-ref ct next)))
             (unless (eq value next-value)
-              (emacs-char-table--map-run function key from (1- next) value
-                                        unicode-values)
-              (setq from next value next-value)))))
-      (setq boundaries (cdr boundaries)))
+              (let ((epoch nelisp--chartab-lisp-epoch))
+                (emacs-char-table--map-run function key from (1- next) value
+                                          unicode-values)
+                ;; The callback can split a later run. Keep the pending
+                ;; value already read at NEXT, as chartab.c does.
+                (when (and live-keymap (/= epoch nelisp--chartab-lisp-epoch))
+                  (setq boundaries (emacs-char-table--map-boundaries ct))
+                  (while (and boundaries (<= (car boundaries) next))
+                    (setq boundaries (cdr boundaries)))
+                  (unless (eq next-value (emacs-char-table-ref ct next))
+                    (push (1+ next) boundaries))))
+              (setq from next value next-value))))))
     (emacs-char-table--map-run function key from emacs-char-table--max-char value
                               unicode-values)))
   nil)

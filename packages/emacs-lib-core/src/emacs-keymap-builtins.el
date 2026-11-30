@@ -289,6 +289,15 @@ Reverse enumeration leaves RESOLVE-FILTERS nil, as GNU get_keyelt does."
         (character (characterp event))
         (string-event (stringp event))
         stored)
+    ;; Fresh sparse maps typically have a long run of ordinary bindings.
+    ;; Stop at any entry that can affect the insertion point or inheritance.
+    (unless string-event
+      (let (head)
+        (while (and (consp tail)
+                    (setq head (car-safe (car tail)))
+                    (not (memq head '(keymap :emacs-keymap-parent t)))
+                    (not (eq head event)))
+          (setq previous tail tail (cdr tail)))))
     ;; Like store_in_keymap, stop at the first applicable binding and
     ;; keep the last table in front of any newly inserted alist entry.
     (while (and (consp tail) (not stored))
@@ -380,9 +389,11 @@ Reverse enumeration leaves RESOLVE-FILTERS nil, as GNU get_keyelt does."
   "Define KEY as DEF in KEYMAP, or remove its own binding for REMOVE."
   (setq keymap (emacs-keymap-builtins--require-keymap keymap))
   (let* ((size (and (vectorp key) (length key)))
-         (event (and (eq size 1) (emacs-keymap-builtins--single-event key))))
+         (event (and (eq size 1) (aref key 0))))
     (cond
-     (event (emacs-keymap-builtins--store-binding keymap event def remove))
+     ((and event (or (symbolp event)
+                     (and (integerp event) (= 0 (logand event #x8000000)))))
+      (emacs-keymap-builtins--store-binding keymap event def remove))
      ((eq size 2)
       (let ((first (aref key 0))
             (second (aref key 1)))
@@ -396,13 +407,17 @@ Reverse enumeration leaves RESOLVE-FILTERS nil, as GNU get_keyelt does."
                 (emacs-keymap-builtins--define-events
                  keymap key (list first second) def remove)))
           (emacs-keymap-builtins--define-events
-           keymap key (emacs-keymap-builtins--key-events key t) def remove))))
+           keymap key
+           (if (and (eq first 'remap) (symbolp second))
+               (list first second)
+             (emacs-keymap-builtins--key-events key t))
+           def remove))))
      (t (emacs-keymap-builtins--define-events
          keymap key (emacs-keymap-builtins--key-events key t) def remove)))))
 
 (defun emacs-keymap-builtins--define-events (keymap key keys def remove)
   "Install decoded KEYS from KEY in KEYMAP."
-  (let (prefix)
+  (let ((events keys))
     (when keys
       (while (cdr keys)
         (let* ((event (car keys))
@@ -411,13 +426,14 @@ Reverse enumeration leaves RESOLVE-FILTERS nil, as GNU get_keyelt does."
                (cell (or own (and parent (emacs-keymap-builtins--binding parent event))))
                (binding (emacs-keymap-builtins--key-definition (cdr cell)))
                (submap (emacs-keymap--get-keymap binding)))
-          (push event prefix)
           ;; A child may shadow an inherited command with a new prefix.
           ;; Only its own non-prefix binding makes the sequence invalid.
           (when (and own binding (not submap))
-            (error "Key sequence %s starts with non-prefix key %s"
-                   (key-description key)
-                   (key-description (vconcat (reverse prefix)))))
+            (let ((prefix (make-vector (1+ (- (length events) (length keys))) nil)))
+              (dotimes (i (length prefix))
+                (aset prefix i (pop events)))
+              (error "Key sequence %s starts with non-prefix key %s"
+                     (key-description key) (key-description prefix))))
           (when (or (not submap) (not own))
             (let ((child (emacs-keymap-make-sparse-keymap)))
               ;; An inherited prefix belongs to the parent.
@@ -1148,30 +1164,29 @@ old load-only stubs because Org mutates menu keymaps during mode setup."
     (while (consp tail)
       (let ((entry (car tail)))
         (cond
-         ((eq entry 'keymap) (throw 'parent tail))
          ((consp entry)
-          (let ((event (car entry)) (binding (cdr entry)))
-            (cond
-             ((memq event '(keymap :emacs-keymap-parent)) (throw 'parent tail))
-             ((and (eq event t) (vectorp binding))
-              (dotimes (i (length binding))
-                (let ((value (aref binding i)))
-                  (when value (funcall function i (unless (eq value t) value))))))
-             (t (funcall function event (unless (eq binding t) binding))))))
-         ((and (symbolp entry) (emacs-keymap--get-keymap entry))
-          (throw 'parent tail))
+          (let ((event (car entry)))
+            (when (or (eq event 'keymap) (eq event :emacs-keymap-parent))
+              (throw 'parent tail))
+            (let ((binding (cdr entry)))
+              (funcall function event (unless (eq binding t) binding)))))
+         ((symbolp entry)
+          (when (or (eq entry 'keymap) (emacs-keymap--get-keymap entry))
+            (throw 'parent tail)))
          ((emacs-char-table-p entry)
           (map-char-table
            (lambda (event value)
-             ;; The char-table walker reuses its range cons.
-             (funcall function
-                      (if (consp event) (cons (car event) (cdr event)) event)
-                      (unless (eq value t) value)))
+             ;; The table walker reuses its range cons between calls.
+             (when value
+               (funcall function
+                        (if (consp event) (cons (car event) (cdr event)) event)
+                        (unless (eq value t) value))))
            entry))
          ((vectorp entry)
           (dotimes (i (length entry))
-            (let ((value (aref entry i)))
-              (funcall function i (unless (eq value t) value)))))))
+            (let ((binding (aref entry i)))
+              (funcall function i (unless (eq binding t) binding)))))))
+      ;; The callback can modify the remaining spine.
       (setq tail (cdr tail)))
     tail))
 
