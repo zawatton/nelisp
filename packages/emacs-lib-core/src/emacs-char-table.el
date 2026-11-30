@@ -1414,7 +1414,7 @@ A retained native char-table (one the native image built, such as GNU
                     (push (1+ next) boundaries))))
               (setq from next value next-value))))))
     (emacs-char-table--map-run function key from emacs-char-table--max-char value
-                              unicode-values))))
+                              unicode-values)))))
   nil)
 
 (defun emacs-char-table-copy (ct &optional valfn)
