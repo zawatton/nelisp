@@ -27842,17 +27842,24 @@ bytes are written into a fresh 8-byte buffer instead."
       ;; with none the list code below runs; a mix is declined untouched.
       (let* ((cnt (sar (ptr-read-u64 aux 96) 2)))
         (if (>= cnt n)
-            (let* ((i 0) (lean 1))
-              (seq
-               (while (if (= lean 1) (< i n) 0)
-                 (let* ((slot (+ aux (+ 88 (* (- cnt i) 16)))))
-                   (if (= (logand (ptr-read-u64 slot 0) 1) 1)
-                       (setq lean 0)
-                     (setq i (+ i 1)))))
-               (if (= lean 0) 1
-                 (seq (while (> n 0)
-                        (seq (wf_bytecode_w_pop_lean aux) (setq n (- n 1))))
-                      0))))
+            (if (= n 1)
+                ;; A single in-place binding needs neither the validation
+                ;; loop nor the pop loop. Cleanup and general events still
+                ;; decline without changing the stack.
+                (if (= (logand (ptr-read-u64 aux (+ 88 (* cnt 16))) 1) 0)
+                    (wf_bytecode_w_pop_lean aux)
+                  1)
+              (let* ((i 0) (lean 1))
+                (seq
+                 (while (if (= lean 1) (< i n) 0)
+                   (let* ((slot (+ aux (+ 88 (* (- cnt i) 16)))))
+                     (if (= (logand (ptr-read-u64 slot 0) 1) 1)
+                         (setq lean 0)
+                       (setq i (+ i 1)))))
+                 (if (= lean 0) 1
+                   (seq (while (> n 0)
+                          (seq (wf_bytecode_w_pop_lean aux) (setq n (- n 1))))
+                        0)))))
           (if (/= cnt 0) 1
             (wf_bytecode_w_fast_unbind_list env aux n)))))
     (defun wf_bytecode_w_fast_unbind_list (env aux n)
@@ -28434,8 +28441,7 @@ bytes are written into a fresh 8-byte buffer instead."
       ;; varbind arm (only when wf_bytecode_w_lean_bind spills a full record array), the
       ;; Bcons/Blist1 constructor arms (one cell via wf_bytecode_w_cons2; allocation is not
       ;; a GC point) and the w1f text
-      ;; arms (raw 79-82: one string via wf_bytecode_w_text_op), which therefore drop
-      ;; the dead varref cache flag (last-name, written by other arms) afterwards. The stage 2a arms
+      ;; arms (raw 79-82: one string via wf_bytecode_w_text_op). The stage 2a arms
       ;; (raw 75, 155, 157, 159, 160, 161, 164) neither allocate nor reach a GC point: they read, or
       ;; write existing cells, only after a bounded read-only walk, and decline before any write. Rejecting an opcode
       ;; leaves PC/SP/operand memory untouched; bounded list walks replay long,
@@ -28445,7 +28451,7 @@ bytes are written into a fresh 8-byte buffer instead."
       ;; GNU op_branch compares against the instruction end, including self:
       ;; target < pc+3 for 130..134; target < pc+1 for switch 183.
       (let*
-          ((foot (+ mem (* (+ depth 1) 8))) (last-name -1) (go length) (raw 0) (a 0) (b 0)
+          ((foot (+ mem (* (+ depth 1) 8))) (go length) (raw 0) (a 0) (b 0)
            (target 0) (word 0) (fused 0) (ref 0) (cmp 0) (branch 0)
            (failed 0) (back (- 255 (sar (ptr-read-u64 cell 0) 2)))
            ;; callbc: the immediate caller's decoded code state, saved by the in-loop call
@@ -28476,43 +28482,23 @@ bytes are written into a fresh 8-byte buffer instead."
                                  (setq sp (+ sp 1)) (setq pc (+ pc 1))))))
                            (if (< raw 32)
                                (if (< raw 8)
-                                   (if (>= sp depth) (setq go 0)
-                                     (seq (setq a (if (= raw 6) 1 2))
-                                          (if (>= (+ pc a) length)
-                                              (setq go 0)
-                                            (seq
-                                             (setq b
-                                                   (+
-                                                    (heap-read-u8 data
-                                                                  (+ pc 1))
-                                                    (if (= a 2)
-                                                        (shl
-                                                         (heap-read-u8
-                                                          data (+ pc 2))
-                                                         8)
-                                                      0)))
-                                             (setq ref
-                                                   (if (= raw 129) b
-                                                     (- sp b 1)))
-                                             (if
-                                                 (or (< ref 0)
-                                                     (>= ref
-                                                         (if (= raw 129)
-                                                             nconst
-                                                           sp)))
-                                                 (setq go 0)
-                                               (seq
-                                                (ptr-write-u64 mem
-                                                               (* sp 8)
-                                                               (heap-read-u64
-                                                                (if
-                                                                    (= raw
-                                                                       129)
-                                                                    constants
-                                                                  mem)
-                                                                (* ref 8)))
-                                                (setq sp (+ sp 1))
-                                                (setq pc (+ pc a 1))))))))
+                                   ;; Wide stack-ref (6/7) reads an unsigned
+                                   ;; offset from top, so a valid slot is
+                                   ;; strictly below SP.
+                                   (let* ((width (if (= raw 6) 1 2)))
+                                     (if (or (>= sp depth) (>= (+ pc width) length))
+                                         (setq go 0)
+                                       (let* ((offset (if (= width 1)
+                                                          (ptr-read-u8 data (+ pc 1))
+                                                        (ptr-read-u16 data (+ pc 1)))))
+                                         (if (>= offset sp)
+                                             (setq go 0)
+                                           (seq
+                                            (ptr-write-u64
+                                             mem (* sp 8)
+                                             (ptr-read-u64 mem (* (- sp offset 1) 8)))
+                                            (setq sp (+ sp 1))
+                                            (setq pc (+ pc width 1)))))))
                                  (if (< raw 16)
 (let*
  ((value 0)
@@ -28619,7 +28605,6 @@ bytes are written into a fresh 8-byte buffer instead."
                                         (if (if (= ref 3) (/= (heap-read-u64 env 176) 0) 0)
                                             (seq
                                              (setq a (wf_bytecode_frame_aux env foot (heap-read-u64 env 176)))
-                                             (setq last-name -1)
                                              (if (/= a 0) (setq ref (+ (shl a 2) 1)) 0))
                                           0)
                                         (if (= ref 3) (setq go 0)
@@ -28637,13 +28622,12 @@ bytes are written into a fresh 8-byte buffer instead."
                                                         (heap-read-u64 mem (* (- sp 1) 8))
                                                         (sar ref 2)) 0)
                                                     (seq (setq sp (- sp 1))
-                                                         (setq pc (+ pc a 1))
-                                                         (setq last-name -1))
+                                                         (setq pc (+ pc a 1)))
                                                   (setq go 0))))))))))))
                              (if (< raw 38)
                                  (let* ((argc (- raw 32)))
                                    (if (< sp (+ argc 1)) (setq go 0)
-                                     (seq (if (< (heap-read-u64 (data-addr nl_gc_until) 0) 0) (if (= (wf_bytecode_poll) 1) (setq last-name -1) 0) 0) (let*
+                                     (seq (if (< (heap-read-u64 (data-addr nl_gc_until) 0) 0) (wf_bytecode_poll) 0) (let*
                                          (
                                           (fi (- sp (+ argc 1)))
                                           (fw (ptr-read-u64 mem (* fi 8)))
@@ -29318,16 +29302,13 @@ bytes are written into a fresh 8-byte buffer instead."
                                                                                  rest)))))))))))))))))))))))
                                        (if (>= isp 0)
                                            (seq (ptr-write-u64 cell 16 7)
-                                                (if (>= isp 65536)
-                                                    (setq last-name -1)
-                                                  0)
                                                 (setq pc 0)
                                                 (setq sp
                                                       (logand isp 65535)))
                                          (if (= isp -2)
                                              (let*
                                                  ((rc (wf_bytecode_call_subr env mem sp argc cell)))
-                                               (seq (setq last-name -1)
+                                               (seq
                                                     (if (= rc 0)
                                                         (seq
                                                          (setq sp
@@ -29575,10 +29556,10 @@ bytes are written into a fresh 8-byte buffer instead."
                                                 (if (if (= b 1)
                                                         (if (> count 0) (= (ptr-read-u64 slot 0) 5) 0) 0)
                                                     (if (= (wf_bytecode_unwind_inline_cleanup env ctx slot) 0)
-                                                        (seq (setq pc (+ pc a 1)) (setq last-name -1))
+                                                        (setq pc (+ pc a 1))
                                                       (seq (setq failed 1) (setq go 0)))
                                                   (if (= (wf_bytecode_w_fast_unbind env ctx b) 0)
-                                                      (seq (setq pc (+ pc a 1)) (setq last-name -1))
+                                                      (setq pc (+ pc a 1))
                                                     (setq go 0)))))))))))
                                     ((and (>= raw 48) (<= raw 50))
                                      ;; Once AUX exists, handler push/pop keep
@@ -29859,8 +29840,7 @@ bytes are written into a fresh 8-byte buffer instead."
                                                                (wf_bytecode_w_cons2 (heap-read-u64 mem (* (- sp 1) 8)) 3)))
                                                   (if (= raw 66) (setq sp (- sp 1)) 0)
                                                   (ptr-write-u64 mem (* (- sp 1) 8) word)
-                                                  (setq last-name -1)
-                                                  (setq pc (+ pc 1))))
+                                                       (setq pc (+ pc 1))))
                                            (let* ((nsp (wf_bytecode_fast_slot mem sp raw env)))
                                              (if (< nsp 0) (setq go 0)
                                                (seq (setq sp nsp) (setq pc (+ pc 1)))))))
@@ -29870,8 +29850,7 @@ bytes are written into a fresh 8-byte buffer instead."
                                          (if (< sp cnt) (setq go 0)
                                            (if (= (wf_bytecode_w_text_op mem sp cnt (if (= raw 79) 116 115)) 0)
                                                (seq (setq sp (- sp (- cnt 1)))
-                                                    (setq pc (+ pc 1))
-                                                    (setq last-name -1))
+                                                    (setq pc (+ pc 1)))
                                              (setq go 0)))))))))))
                        ;; vmfast: GNU Bplus / Blss on two fixnums (bytecode.c, op_plus / op_lss):
                        ;; one test of the opcode, the two tag tests and the store, ahead of the
@@ -29994,45 +29973,16 @@ bytes are written into a fresh 8-byte buffer instead."
                                      (if (< r 0) (setq go 0)
                                        (seq (setq sp r) (setq pc (+ pc 1)))))
                                  (if (= raw 129)
-                                     (if (>= sp depth) (setq go 0)
-                                       (seq (setq a (if (= raw 6) 1 2))
-                                            (if (>= (+ pc a) length)
-                                                (setq go 0)
-                                              (seq
-                                               (setq b
-                                                     (+
-                                                      (heap-read-u8 data
-                                                                    (+ pc
-                                                                       1))
-                                                      (if (= a 2)
-                                                          (shl
-                                                           (heap-read-u8
-                                                            data (+ pc 2))
-                                                           8)
-                                                        0)))
-                                               (setq ref
-                                                     (if (= raw 129) b
-                                                       (- sp b 1)))
-                                               (if
-                                                   (or (< ref 0)
-                                                       (>= ref
-                                                           (if (= raw 129)
-                                                               nconst
-                                                             sp)))
-                                                   (setq go 0)
-                                                 (seq
-                                                  (ptr-write-u64 mem
-                                                                 (* sp 8)
-                                                                 (heap-read-u64
-                                                                  (if
-                                                                      (=
-                                                                       raw
-                                                                       129)
-                                                                      constants
-                                                                    mem)
-                                                                  (* ref 8)))
-                                                  (setq sp (+ sp 1))
-                                                  (setq pc (+ pc a 1))))))))
+                                     (if (or (>= sp depth) (>= (+ pc 2) length))
+                                         (setq go 0)
+                                       (let* ((index (ptr-read-u16 data (+ pc 1))))
+                                         (if (>= index nconst)
+                                             (setq go 0)
+                                           (seq
+                                            (ptr-write-u64 mem (* sp 8)
+                                                           (ptr-read-u64 constants (* index 8)))
+                                            (setq sp (+ sp 1))
+                                            (setq pc (+ pc 3))))))
                                    ;; bufnative: Bpoint (96), Bgoto_char (98), Bpoint_max (100),
                                    ;; Bpoint_min (101), Beobp (109), Bbobp (111), Bnarrow_to_region
                                    ;; (125) and Bwiden (126) read and set the current
@@ -30067,10 +30017,7 @@ bytes are written into a fresh 8-byte buffer instead."
                                            (setq go 0))))))))
                              (if (>= (+ pc 2) length) (setq go 0)
                                (seq
-                                (setq target
-                                      (+ (heap-read-u8 data (+ pc 1))
-                                         (shl (heap-read-u8 data (+ pc 2))
-                                              8)))
+                                (setq target (ptr-read-u16 data (+ pc 1)))
                                 (if (< target length)
                                     (seq
                                      (if (< target (+ pc 3))
@@ -30081,85 +30028,25 @@ bytes are written into a fresh 8-byte buffer instead."
                                      (setq pc target))
                                   (setq go 0)))))
                          (if (< raw 135)
-                             (seq
-                              (if (or (<= sp 0) (>= (+ pc 2) length))
-                                  (setq go 0)
-                                (seq
-                                 (setq a
-                                       (heap-read-u64 mem (- (* sp 8) 8)))
-                                 (if (= a 0) (setq go 0)
-                                   (seq
-                                    (setq target
-                                          (+ (heap-read-u8 data (+ pc 1))
-                                             (shl
-                                              (heap-read-u8 data (+ pc 2))
-                                              8)))
-                                    (if
-                                        (and (< target length)
-                                             (< (+ pc 3) length))
-                                        (if (= raw 131)
-                                            (seq (setq sp (- sp 1))
-                                                 (if
-                                                     (and (= a 3)
-                                                          (< target
-                                                             (+ pc 3)))
-                                                     (seq
-                                                      (setq back
-                                                            (- back 1))
-                                                      (if (<= back 0)
-                                                          (setq go 0)
-                                                        0))
-                                                   0)
-                                                 (setq pc
-                                                       (if (= a 3) target
-                                                         (+ pc 3))))
-                                          (if (= raw 132)
-                                              (seq (setq sp (- sp 1))
-                                                   (if
-                                                       (and (/= a 3)
-                                                            (< target
-                                                               (+ pc 3)))
-                                                       (seq
-                                                        (setq back
-                                                              (- back 1))
-                                                        (if (<= back 0)
-                                                            (setq go 0)
-                                                          0))
-                                                     0)
-                                                   (setq pc
-                                                         (if (= a 3)
-                                                             (+ pc 3)
-                                                           target)))
-                                            (if (= raw 133)
-                                                (if (= a 3)
-                                                    (seq
-                                                     (if
-                                                         (< target
-                                                            (+ pc 3))
-                                                         (seq
-                                                          (setq back
-                                                                (- back 1))
-                                                          (if (<= back 0)
-                                                              (setq go 0)
-                                                            0))
-                                                       0)
-                                                     (setq pc target))
-                                                  (seq (setq sp (- sp 1))
-                                                       (setq pc (+ pc 3))))
-                                              (if (= a 3)
-                                                  (seq (setq sp (- sp 1))
-                                                       (setq pc (+ pc 3)))
-                                                (seq
-                                                 (if (< target (+ pc 3))
-                                                     (seq
-                                                      (setq back
-                                                            (- back 1))
-                                                      (if (<= back 0)
-                                                          (setq go 0)
-                                                        0))
-                                                   0)
-                                                 (setq pc target))))))
-                                      (setq go 0)))))))
+                             (let* ((fallthrough (+ pc 3)))
+                               (if (or (<= sp 0) (>= fallthrough length))
+                                   (setq go 0)
+                                 (let* ((test (ptr-read-u64 mem (- (* sp 8) 8)))
+                                        (destination (ptr-read-u16 data (+ pc 1))))
+                                   (if (or (= test 0) (>= destination length))
+                                       (setq go 0)
+                                     ;; Odd opcodes jump on nil. The else-pop
+                                     ;; variants leave the test only on a jump.
+                                     (if (= (if (= test 3) 1 0) (logand raw 1))
+                                         (seq
+                                          (if (< raw 133) (setq sp (- sp 1)) 0)
+                                          (if (< destination fallthrough)
+                                              (seq (setq back (- back 1))
+                                                   (if (<= back 0) (setq go 0) 0))
+                                            0)
+                                          (setq pc destination))
+                                       (seq (setq sp (- sp 1))
+                                            (setq pc fallthrough)))))))
                            (if (< raw 136)
                                (if
                                    (if (= (ptr-read-u64 foot 16) 3) 1
