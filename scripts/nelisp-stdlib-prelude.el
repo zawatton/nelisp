@@ -1194,20 +1194,22 @@ function the prelude byte-code adoption can compile."
                   (setq nelisp--autoload-queue
                         (cdr nelisp--autoload-queue)))
                 (signal (car load-error) (cdr load-error)))
-            (if (null name)
-                nil
-              (if (equal autoload (symbol-function name))
-                  (error "Autoloading file %s failed to define function %s"
-                         (nth 1 autoload) name)
-                (symbol-function name)))))))))
+            (when name
+              (let ((definition (indirect-function name)))
+                (if (equal autoload definition)
+                    (error "Autoloading file %s failed to define function %s"
+                           (nth 1 autoload) name)
+                  definition)))))))))
 
 (defun autoload-do-load (autoload &optional name macro-only)
   "Load AUTOLOAD transactionally and return NAME's replacement function.
 Only explicit calls use this transaction path; ordinary `load' remains
 incremental and non-transactional."
-  (if (not (autoloadp autoload))
-      autoload
-    (nelisp--autoload-do-load-1 autoload name macro-only)))
+  ;; GNU Fautoload_do_load checks the object directly. This is the common
+  ;; branch of macroexpand-1, even for a function that has no autoload.
+  (if (eq (car-safe autoload) 'autoload)
+      (nelisp--autoload-do-load-1 autoload name macro-only)
+    autoload))
 
 (unless (fboundp 'cl-ldiff)
   (defun cl-ldiff (list sublist)
