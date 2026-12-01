@@ -78,3 +78,45 @@
                     (setq completion-ignore-case t))))
                (nreverse seen)))
   (terpri))
+
+;; The initial obarray's native completion result must agree with the
+;; character path, including the actual spelling and canonical name.
+(let* ((completion-ignore-case nil)
+       (completion-regexp-list nil)
+       (ascii (intern "par-native2-plain"))
+       (unicode (intern "par-native2-éclair")))
+  (intern "par-native2-place")
+  (prin1 (list 'native-result
+               (sort (all-completions "par-native2-pl" obarray) #'string<)
+               (try-completion "par-native2-p" obarray)
+               (eq (car (all-completions "par-native2-plain" obarray))
+                   (symbol-name ascii))
+               (eq (car (all-completions "par-native2-é" obarray))
+                   (symbol-name unicode))))
+  (terpri)
+  (let ((completion-ignore-case t)
+        (completion-regexp-list '("éclair\\'")))
+    (prin1 (list 'folded-regexp (all-completions "PAR-NATIVE2-É" obarray)))
+    (terpri))
+  (let ((completion-regexp-list '("place\\'")))
+    (prin1 (list 'regexp-without-predicate
+                 (all-completions "par-native2-pl" obarray)))
+    (terpri))
+  (prin1 (list 'unicode-try (try-completion "par-native2-é" obarray)))
+  (terpri))
+
+;; A named callback's function cell can change while native argv transport
+;; reuses the same iterator. Resolve the live cell again for the next symbol.
+(let* ((table (obarray-make 64))
+       (callback (make-symbol "par-native2-callback"))
+       seen)
+  (intern "par-native2-argv-a" table)
+  (intern "par-native2-argv-b" table)
+  (fset callback
+        (lambda (symbol)
+          (push (cons 'first (symbol-name symbol)) seen)
+          (fset callback (lambda (next)
+                           (push (cons 'second (symbol-name next)) seen)))))
+  (mapatoms callback table)
+  (prin1 (cons 'live-function-cell (nreverse seen)))
+  (terpri))

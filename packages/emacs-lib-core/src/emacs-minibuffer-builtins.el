@@ -115,6 +115,17 @@ primitive to distinguish standalone execution from host Emacs."
     (not (consp patterns))))
 
 (defun emacs-minibuffer-builtins--obarray-completions (string collection predicate try)
+  (let ((result (if (and (eq collection nelisp--initial-obarray)
+                         (null predicate)
+                         (null completion-ignore-case)
+                         (null completion-regexp-list))
+                    (nelisp--intern-table-symbols string (if try 1 t))
+                  1)))
+    (if (eq result 1)
+        (emacs-minibuffer-builtins--obarray-completions-slow string collection predicate try)
+      result)))
+
+(defun emacs-minibuffer-builtins--obarray-completions-slow (string collection predicate try)
   (let* ((length (length string))
          (initial (eq collection nelisp--initial-obarray))
          ;; Non-ASCII and case tables require compare-strings.
