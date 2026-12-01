@@ -277,7 +277,7 @@
          (run (eval (ndc--host (cons 'lambda (cddr f))) t))
          (log nil) (leaf 0))
     (should f)
-    (cl-letf (((symbol-function 'ptr-read-u64) (lambda (p i) (+ p i)))
+    (cl-letf (((symbol-function 'ptr-read-u64) (lambda (p i) (should (= p 1000)) (+ p i)))
               ((symbol-function 'wf_bytecode_call_leaf)
                (lambda (&rest a) (push (cons 'leaf a) log) leaf))
               ((symbol-function 'wf_aot_vm_call)
@@ -287,17 +287,13 @@
       ;; leaf hit and leaf error both stop there
       (dolist (r '(0 1))
         (setq leaf r log nil)
-        (should (= (funcall run 1000 5000 4 2 77) r))
-        (should (= (length log) 1)))
+        (should (= (funcall run 1000 5000 1 2 77 5008) r))
+        (should (equal log '((leaf 1000 5000 1 2 5008)))))
       ;; a leaf decline takes the full call once, telling it the leaf was tried
       (setq leaf 2 log nil)
-      (should (= (funcall run 1000 5000 4 2 77) 42))
+      (should (= (funcall run 1000 5000 1 2 77 5008) 42))
       (should (equal (mapcar #'car (reverse log)) '(leaf aot call)))
-      (should (equal (cdr (assq 'call log)) '(1000 5000 4 2 77 1)))
-      ;; no function slot below SP: no leaf probe
-      (setq leaf 0 log nil)
-      (should (= (funcall run 1000 5000 1 2 77) 42))
-      (should-not (assq 'leaf log)))))
+      (should (equal (cdr (assq 'call log)) '(1000 5000 4 2 77 1))))))
 
 (ert-deftest nlp-delegated-body-sees-live-operands-and-control ()
   ;; The delegated body must run while the operand words are still in the caller's

@@ -27428,17 +27428,16 @@ bytes are written into a fresh 8-byte buffer instead."
     ;; not byte code.  GNU Bcall reaches funcall_subr with the SUBR struct in hand
     ;; (bytecode.c:803, eval.c:3254); here the leaf probe is made directly, with no
     ;; intermediate frame, and only a callee it declines takes the full call.
-    (defun wf_bytecode_call_subr (env mem sp argc cell)
-      (let* ((fi (- sp (+ argc 1)))
-             (r (if (< fi 0) 2
-                  (let* ((fw (ptr-read-u64 mem (* fi 8)))
-                         (mode-leaf (if (= (logand (ptr-read-u64 env 112) 2097152) 0) 2
-                                      (wf_bytecode_call_mode_leaf env mem fi argc fw))))
-                    (if (= mode-leaf 2)
-                        (wf_bytecode_call_leaf env mem fi argc fw)
-                      mode-leaf)))))
+    (defun wf_bytecode_call_subr (env mem fi argc cell fw)
+      ;; The threaded caller already checked the stack and read its operator.
+      (let* ((mode-leaf (if (= (logand (ptr-read-u64 env 112) 2097152) 0) 2
+                           (wf_bytecode_call_mode_leaf env mem fi argc fw)))
+             (r (if (= mode-leaf 2)
+                    (wf_bytecode_call_leaf env mem fi argc fw)
+                  mode-leaf)))
         (if (= r 2)
-            (let* ((aot (wf_aot_vm_call env mem sp argc cell)))
+            (let* ((sp (+ fi argc 1))
+                   (aot (wf_aot_vm_call env mem sp argc cell)))
               (if (= aot 2) (wf_bytecode_call env mem sp argc cell 1) aot))
           r)))
     (defun wf_bytecode_call_subr_argv (env fw target mem fi argc)
@@ -29307,7 +29306,7 @@ bytes are written into a fresh 8-byte buffer instead."
                                                       (logand isp 65535)))
                                          (if (= isp -2)
                                              (let*
-                                                 ((rc (wf_bytecode_call_subr env mem sp argc cell)))
+                                                 ((rc (wf_bytecode_call_subr env mem fi argc cell fw)))
                                                (seq
                                                     (if (= rc 0)
                                                         (seq
@@ -30048,16 +30047,11 @@ bytes are written into a fresh 8-byte buffer instead."
                                        (seq (setq sp (- sp 1))
                                             (setq pc fallthrough)))))))
                            (if (< raw 136)
-                               (if
-                                   (if (= (ptr-read-u64 foot 16) 3) 1
-                                     (if (/= (ptr-read-u64 foot 40) 3)
-                                         ;; dynbind: an idle block (no handler, no event, no
-                                         ;; record) is dropped with the frame, below.
-                                         (if (= (wf_bytecode_w_aux_idle_p
-                                                 (sar (ptr-read-u64 foot 40) 2)) 1)
-                                             (<= sp 0)
-                                           1)
-                                       (<= sp 0)))
+                               (let* ((return-pc (ptr-read-u64 foot 16))
+                                      (aux-word (ptr-read-u64 foot 40)))
+                                 (if (or (= return-pc 3) (<= sp 0)
+                                         (if (= aux-word 3) 0
+                                           (= (wf_bytecode_w_aux_idle_p (sar aux-word 2)) 0)))
                                    (setq go 0)
                                  (let*
                                      ((packed
@@ -30089,12 +30083,10 @@ bytes are written into a fresh 8-byte buffer instead."
                                        (seq
                                         ;; dynbind: leave the binding chain as the activation
                                         ;; epilogue does, before the block is released.
-                                        (if (/= (ptr-read-u64 foot 40) 3)
-                                            (ptr-write-u64 state 16
-                                                           (heap-read-u64
-                                                            (heap-read-u64
-                                                             (+ (sar (ptr-read-u64 foot 40) 2) 16) 0)
-                                                            8))
+                                        (if (/= aux-word 3)
+                                            (let* ((aux (sar aux-word 2))
+                                                   (link (ptr-read-u64 aux 16)))
+                                              (ptr-write-u64 state 16 (ptr-read-u64 link 8)))
                                           0)
                                         (ptr-write-u64 caller (* fi 8)
                                                        (heap-read-u64 mem
@@ -30127,9 +30119,7 @@ bytes are written into a fresh 8-byte buffer instead."
                                                             1))
                                           0)
                                         (ptr-write-u64 cell 16 7)
-                                        (setq pc
-                                              (sar (ptr-read-u64 foot 16)
-                                                   2))
+                                        (setq pc (sar return-pc 2))
                                         (setq sp (+ fi 1))
                                         (setq mem caller)
                                         (setq depth
@@ -30140,7 +30130,7 @@ bytes are written into a fresh 8-byte buffer instead."
                                         (if (/= sd 0)
  (seq (setq data sd) (setq length sl) (setq constants sk) (setq nconst sn) (setq sd 0))
  (let* ((cw (ptr-read-u64 foot 24)) (kw (ptr-read-u64 foot 32)) (vp (if (= (logand kw 7) 0) (ptr-read-u64 kw 8) (- kw (logand kw 6)))))
- (seq (if (= (logand cw 7) 4) (let* ((sb (ptr-read-u64 cw 4))) (seq (setq data (ptr-read-u64 cw 20)) (setq length (if (< sb 0) (logand (ptr-read-u64 cw -4) 9223372036854775807) sb)))) (let* ((ct (heap-read-u8 cw 0))) (if (if (= ct 5) 1 (= ct 14)) (seq (setq data (heap-read-u64 cw 16)) (setq length (heap-read-u64 cw 24))) (seq (setq data (nl_bi_strptr cw)) (setq length (m5_strlen cw)))))) (setq constants (+ vp 8)) (setq nconst (sar (ptr-read-u64 vp 0) 8))))))))))
+ (seq (if (= (logand cw 7) 4) (let* ((sb (ptr-read-u64 cw 4))) (seq (setq data (ptr-read-u64 cw 20)) (setq length (if (< sb 0) (logand (ptr-read-u64 cw -4) 9223372036854775807) sb)))) (let* ((ct (heap-read-u8 cw 0))) (if (if (= ct 5) 1 (= ct 14)) (seq (setq data (heap-read-u64 cw 16)) (setq length (heap-read-u64 cw 24))) (seq (setq data (nl_bi_strptr cw)) (setq length (m5_strlen cw)))))) (setq constants (+ vp 8)) (setq nconst (sar (ptr-read-u64 vp 0) 8)))))))))))
                              (seq
                               (if (<= sp 0) (setq go 0)
                                 (seq (setq sp (- sp 1)) (setq pc (+ pc 1))))))))
