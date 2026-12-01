@@ -15394,7 +15394,9 @@ the router nor generation evaluates an arm or the shared default."
          (dolist (leaf leaves)
            (when (or (not frame-mode) (memq (car leaf) admitted-keys))
              (let* ((key (car leaf))
-                    (body (if frame-mode (nelisp-argframe-lower (cdr leaf) 'args 'argc nil)
+                    (body (if frame-mode
+                              (cl-subst key 'nl_dk
+                                        (nelisp-argframe-lower (cdr leaf) 'args 'argc nil))
                             (cdr leaf)))
                     (name (intern (format "nl_apply_builtin_%sleaf_%d_w"
                                           (if frame-mode "frame_" "") key)))
@@ -27429,8 +27431,16 @@ bytes are written into a fresh 8-byte buffer instead."
     (defun wf_bytecode_call_subr (env mem sp argc cell)
       (let* ((fi (- sp (+ argc 1)))
              (r (if (< fi 0) 2
-                  (wf_bytecode_call_leaf env mem fi argc (ptr-read-u64 mem (* fi 8))))))
-        (if (= r 2) (wf_bytecode_call env mem sp argc cell 1) r)))
+                  (let* ((fw (ptr-read-u64 mem (* fi 8)))
+                         (mode-leaf (if (= (logand (ptr-read-u64 env 112) 2097152) 0) 2
+                                      (wf_bytecode_call_mode_leaf env mem fi argc fw))))
+                    (if (= mode-leaf 2)
+                        (wf_bytecode_call_leaf env mem fi argc fw)
+                      mode-leaf)))))
+        (if (= r 2)
+            (let* ((aot (wf_aot_vm_call env mem sp argc cell)))
+              (if (= aot 2) (wf_bytecode_call env mem sp argc cell 1) aot))
+          r)))
     (defun wf_bytecode_call_subr_argv (env fw target mem fi argc)
       ;; The Subr's existing argument-array entry can borrow the VM operands.
       ;; Calls requiring resolution, arity errors or entry hooks use the list
@@ -27440,11 +27450,8 @@ bytes are written into a fresh 8-byte buffer instead."
             (if (/= (logand target 7) 6) 1
               (/= (logand (ptr-read-u64 env 112) 3145728) 0)))
           2
-        (let* ((desc (ptr-read-u64 target 10)))
-          (if (if (= desc 0) 1
-                (if (< argc (logand (sar desc 16) 255)) 1
-                  (if (= (logand (sar desc 24) 255) 255) 0
-                    (> argc (logand (sar desc 24) 255)))))
+        (let* ((entry (ptr-read-u64 target 10)))
+          (if (= (nl_subr_argv_arity_p target entry argc) 0)
               2
             (let* ((out (+ mem (* fi 8)))
                    (args (+ out 8))
@@ -27459,9 +27466,7 @@ bytes are written into a fresh 8-byte buffer instead."
                               (if (= (logand arg 7) 0)
                                   (ptr-write-u64 args (* i 8) (nl_word_canon arg)) 0)
                               (setq i (+ i 1)))))
-                         (nl_apply_builtin_frame_sid_w (logand desc 65535)
-                                                       (ptr-read-u64 target 2)
-                                                       args env argc))))
+                         (nl_subr_argv_call target entry args env argc))))
                   (if (= word 2)
                       (seq (nl_n4_finish_w 3 env 0 frame) 2)
                     (seq
@@ -29321,11 +29326,7 @@ bytes are written into a fresh 8-byte buffer instead."
                                                       (logand isp 65535)))
                                          (if (= isp -2)
                                              (let*
-                                                 ((rc
-                                                   (let* ((aq (wf_aot_vm_call env mem sp argc cell)))
-                                                     (if (= aq 2)
-                                                         (wf_bytecode_call_subr env mem sp argc cell)
-                                                       aq))))
+                                                 ((rc (wf_bytecode_call_subr env mem sp argc cell)))
                                                (seq (setq last-name -1)
                                                     (if (= rc 0)
                                                         (seq
@@ -33188,6 +33189,7 @@ bytes are written into a fresh 8-byte buffer instead."
        ((or (= id 1) (= id 109)) (nl_directcall_pair_w id a))
        ((= id 10) (wf_bytecode_w_nth_fast a b))
        ((= id 88) (bf_symbol_value_fast_w a env))
+       ((= id 92) (if (= (wf_bytecode_w_tag a) 8) 7 3))
        ((= id 94) (bf_fboundp_value_w a env))
        ((= id 95) (bf_functionp_value_w a env))
        ((= id 96) (bf_boundp_fast_w a env))
@@ -33195,6 +33197,12 @@ bytes are written into a fresh 8-byte buffer instead."
        ((= id 98) (wf_bytecode_w_assq_fast a b))
        ((= id 99) (wf_bytecode_w_get_fast a b))
        ((= id 100) (wf_bytecode_w_plist_get_fast a b))
+       ((= id 126) (if (= (nl_val_tag a) 12) 7 3))
+       ((= id 127) (if (= (bf_hash_table_p_raw a) 1) 7 3))
+       ((= id 128) (bf_arrayp_value_w a))
+       ((= id 129) (bf_sequencep_value_w a))
+       ((= id 130) (bf_bufferp_value_w a))
+       ((= id 131) (bf_markerp_value_w a))
        (t 0)))
     (defun m5_fx_leaf_header (cache)
       (let* ((sym (if (= (logand cache 7) 6)
@@ -43189,6 +43197,10 @@ into that constant unconditionally is what broke every aarch64 build."
     ;; `(eq a b)' still implies equal hashes (`bf_identity_hash').
     ((:lit "sxhash-eq") :word . (wf_write_int_w 0 (bf_identity_hash (wf_arg_ptr args 0))))
     ((:lit "vectorp")  :word . (if (= (heap-sexp-tag-word (wf_arg_word args 0)) 8) 7 3))
+    ((:lit "arrayp")   :word . (bf_arrayp_value_w (wf_arg_word args 0)))
+    ((:lit "sequencep") :word . (bf_sequencep_value_w (wf_arg_word args 0)))
+    ((:lit "bufferp")  :word . (bf_bufferp_value_w (wf_arg_word args 0)))
+    ((:lit "markerp")  :word . (bf_markerp_value_w (wf_arg_word args 0)))
     ((:lit "listp")    :word . (let* ((tg (heap-sexp-tag-word (wf_arg_word args 0))))
                            (if (= tg 7) 7 (if (= tg 0) 7 3))))
     ;; GNU Emacs C primitive `nlistp': every non-cons object except nil.
@@ -43854,6 +43866,7 @@ the name path costs time, never an answer)."
     "nelisp--float-word-half"
     "nl--read-int" "nl--int-token-p" "nl--read-float-token" "nl--nthcdr"
     "byte-code" "byte-code-function-p" "make-byte-code" "fetch-bytecode" "make-closure"
+    "arrayp" "sequencep" "bufferp" "markerp"
     "vectorp" "listp" "nlistp" "zerop" "set" "makunbound" "symbol-value" "symbol-function" "fboundp" "functionp" "boundp" "featurep" "provide" "require"
     "symbol-name" "bare-symbol" "intern" "intern-soft" "make-symbol" "nelisp--intern-lookup" "nelisp--intern-table-symbols"
     "nelisp--symbol-position-op"
@@ -44885,6 +44898,7 @@ backtrace printer needed `m5_prin1' and its own transitive closure.")
       symbol-plist
       goto-char
       1+ 1- atom bare-symbol bool-vector-p boundp byte-code-function-p car cdr
+      arrayp sequencep bufferp markerp
       char-table-p char-table-parent char-table-subtype char-to-string consp cos fboundp functionp
       floatp fork-spawn hash-table-count integerp length listp lognot make-symbol
       makunbound multibyte-string-p natnump nelisp--arena-boot-load-verify
@@ -45214,7 +45228,11 @@ never has one."
         (seq
          ;; The allocating word entries need the same poll as GNU Bcall.
          (if (< (heap-read-u64 (data-addr nl_gc_until) 0) 0) (wf_bytecode_poll) 0)
-         (let* ((st (nl_directcall_invoke fn operator (+ stk (* (- sp argc) 8)) argc env resw)))
+         (let* ((base (+ stk (* (- sp argc) 8)))
+                (st (if (= (logand (ptr-read-u64 env 112) 2097152) 0)
+                        (nl_directcall_invoke fn operator base argc env resw)
+                      (nl_subr_mode_leaf_id env (nl_directcall_id fn operator argc)
+                                            base argc resw))))
            (if (= st 2) -3 st))))
       ;; A resolved object carries all three entry descriptors. Read its header
       ;; once, and leave the live-cell lookup and the generic error path to the
@@ -45229,11 +45247,16 @@ never has one."
                   (seq
                    ;; Keep the call boundary's poll even when it has no direct arm.
                    (if (< (heap-read-u64 (data-addr nl_gc_until) 0) 0) (wf_bytecode_poll) 0)
-                   (if (if (or (= lo 0) (= lo 17)) 0
-                         (if (or (> argc 255) (< argc (logand (shr hdr 16) 255))) 0
-                           (let* ((max (logand (shr hdr 24) 255)))
-                             (or (= max 127) (<= argc max)))))
-                       (setq st (nl_directcall_invoke_id fn operator base argc env resw (- lo 17)))
+                   (if (/= (logand (ptr-read-u64 env 112) 2097152) 0)
+                       (setq st (nl_subr_mode_leaf env hdr base argc resw))
+                     0)
+                   (if (= st 2)
+                       (if (if (or (= lo 0) (= lo 17)) 0
+                             (if (or (> argc 255) (< argc (logand (shr hdr 16) 255))) 0
+                               (let* ((max (logand (shr hdr 24) 255)))
+                                 (or (= max 127) (<= argc max)))))
+                           (setq st (nl_directcall_invoke_id fn operator base argc env resw (- lo 17)))
+                         0)
                      0)
                    (if (/= st 2) st
                      (let* ((p (shr hdr 33))
@@ -45632,23 +45655,19 @@ answer -3 or 0 (`m5_fx_subr_prim2', `m5_fx_funcall_value', `bf_builtin_subr_arit
                         (nl_cons_car_word tail)))))))
        (if (eq (cadr definition) 'm5_fx_subr_argv)
            ;; callpath: GNU funcall_subr (eval.c:3254) for a Subr object FN: the
-           ;; argument-array entry it carries at +16 (static id | min << 16 |
-           ;; max << 24, `nelisp-standalone--subr-argv-word') is called with the
-           ;; caller's rooted operand words as argv.  A wrong count declines (-3)
+           ;; argument-array entry it carries at +16 is called with the caller's
+           ;; rooted operand words as argv.  A wrong count declines (-3)
            ;; before anything happens, so the call-out signals it as before.
            ;; The backtrace frame and the argument snapshot are `m5_fx_call_list''s;
            ;; an arm that declines on the argv route (2) runs the list route on
            ;; the same words under the same frame, the list rooted in RESW + 16
            ;; (the call-out's argument-list slot).
            '(defun m5_fx_subr_argv (env sym fn stk sp argc resw)
-              (let* ((w (ptr-read-u64 (- fn 6) 16)))
-                (if (= w 0) -3
-                  (if (if (< argc (logand (sar w 16) 255)) 1
-                        (if (= (logand (sar w 24) 255) 255) 0
-                          (> argc (logand (sar w 24) 255))))
-                      -3
+              (let* ((entry (ptr-read-u64 (- fn 6) 16)))
+                (if (= (nl_subr_argv_arity_p fn entry argc) 0) -3
                     (seq
-                     ;; GNU's Bcall safepoint, as the call-out takes it.
+                     ;; funcall/apply can arrive here independently of the
+                     ;; named-call path. Poll with the operands still rooted.
                      (if (< (heap-read-u64 (data-addr nl_gc_until) 0) 0) (wf_bytecode_poll) 0)
                      (let* ((argv (+ stk (* (- sp argc) 8)))
                             (frame (nl_n4_push_words env sym argv argc)))
@@ -45664,7 +45683,7 @@ answer -3 or 0 (`m5_fx_subr_prim2', `m5_fx_funcall_value', `bf_builtin_subr_arit
                                                   (ptr-write-u64 argv (* k 8) (nl_word_canon arg))
                                                 0)
                                               (setq k (+ k 1))))))
-                                       (nl_apply_builtin_frame_sid_w (logand w 65535) legacy argv env argc))))
+                                       (nl_subr_argv_call fn entry argv env argc))))
                            (if (= word 2)
                                (let* ((args (if (= argc 0) (nl_n4_nil_view env) (m5_fx_word_list stk sp argc 0))))
                                  (seq
@@ -45674,7 +45693,7 @@ answer -3 or 0 (`m5_fx_subr_prim2', `m5_fx_funcall_value', `bf_builtin_subr_arit
                                               resw)))
                              (seq
                               (ptr-write-u64 resw 0 word)
-                              (m5_fx_take (nl_n4_finish_w word env 0 frame) resw)))))))))))
+                              (m5_fx_take (nl_n4_finish_w word env 0 frame) resw))))))))))
        (if (not (eq (cadr definition) 'm5_fx_call_list))
            (or (cl-find (cadr definition) nelisp-standalone--callpath2-m5-defs :key #'cadr)
                definition)
@@ -51829,6 +51848,7 @@ value (matches the binary's M8 read+eval-loop driver)."
     "consp" "atom" "subrp" "stringp" "symbolp" "symbol-with-pos-p" "integerp" "natnump" "numberp" "floatp" "sxhash-eq" "sxhash-equal" "sxhash-eql"
     "nl--read-int" "nl--int-token-p" "nl--read-float-token" "nl--nthcdr"
     "byte-code" "byte-code-function-p" "make-byte-code" "fetch-bytecode" "make-closure"
+    "arrayp" "sequencep" "bufferp" "markerp"
     "vectorp" "listp" "nlistp" "zerop" "set" "makunbound" "symbol-value" "symbol-function" "fboundp" "functionp" "boundp" "featurep" "provide" "require"
     "symbol-name" "bare-symbol" "intern" "intern-soft" "make-symbol" "nelisp--intern-lookup" "nelisp--intern-table-symbols"
     "nelisp--symbol-position-op"
@@ -57730,8 +57750,13 @@ with a FULL-LENGTH name buffer (ceil(len/8) u64 words), fixing >8-byte names."
                (nreverse forms))
            ,(let ((desc (nelisp-standalone--subr-desc nm)))
               (if desc
-                  `(nl_install_subr globals unbound b ,len builtin_sym ,desc
-                                    ,(nelisp-standalone--subr-argv-word nm))
+                  (let ((argv (nelisp-standalone--subr-argv-word nm)))
+                    `(nl_install_subr globals unbound b ,len builtin_sym ,desc
+                                      ,(if (or (= argv 0) (getenv "NELISP_T104_FLAT_DISPATCH"))
+                                           0
+                                         `(- (data-addr ,(intern (format "nl_apply_builtin_frame_leaf_%d_w"
+                                                                         (logand argv 65535))))
+                                             (data-addr nl_subr_argv_call)))))
                 `(nl_install_one globals unbound b ,len builtin_sym)))))))
    ;; Base builtins + target-specific TLS names + the Step C external FFI
    ;; name.  `nelisp-runtime-reload-build' (scripts/nelisp-runtime-reload-
@@ -69910,6 +69935,8 @@ cell (an alias, save-excursion ...), by the name of the special-form object."
     ;; `nl_directcall_run'), the members of the predicate list that have neither an
     ;; opcode nor an id: symbol-with-pos-p, atom, vectorp, floatp.
       ("symbol-with-pos-p" 90) ("atom" 91) ("vectorp" 92) ("floatp" 93)
+    ("recordp" 126) ("hash-table-p" 127) ("arrayp" 128) ("sequencep" 129)
+    ("bufferp" 130) ("markerp" 131)
     ;; bufnative: the buffer read path (WORD bodies in `nl_buf_leaf_run').
     ("point" 40) ("point-min" 41) ("point-max" 42) ("goto-char" 43)
     ("buffer-size" 45) ("bobp" 46) ("eobp" 47) ("narrow-to-region" 48) ("widen" 49)
@@ -70127,14 +70154,99 @@ remains the reference. No production hit/fallback counters are emitted."
         ,(progn
            (require 'nelisp-cc-env-lookup-function)
            (nelisp-cc-env-lookup-function--cell-form)))
+      ;; GNU ARRAYP includes strings and three vectorlike types. SEQUENCEP
+      ;; also accepts any cons (including a dotted pair), and nil.
+      (defun bf_array_tag_p (tag)
+        (or (and (>= tag 8) (<= tag 10))
+            (= tag 5) (= tag 6) (= tag 14) (= tag 15)))
+      (defun bf_arrayp_value_w (value)
+        (if (= (bf_array_tag_p (nl_val_tag value)) 1) 7 3))
+      (defun bf_sequencep_value_w (value)
+        (let* ((tag (nl_val_tag value)))
+          (if (or (= tag 0) (= tag 7) (= (bf_array_tag_p tag) 1)) 7 3)))
+      (defun bf_bufferp_value_w (value)
+        (if (= (nl_val_tag value) 12)
+            (if (= (nl_sym_sid (nl_record_type_word value)) ,(nelisp-standalone--sid "nelisp-buffer")) 7 3)
+          3))
+      (defun bf_markerp_value_w (value)
+        (if (= (nl_val_tag value) 12)
+            (let* ((type (nl_sym_sid (nl_record_type_word value))))
+              (if (or (= type ,(nelisp-standalone--sid "nelisp-marker"))
+                      (= type ,(nelisp-standalone--sid "nelisp-marker-ins"))) 7 3))
+          3))
+      (defun nl_subr_mode_leaf (env hdr base argc result)
+        (let* ((max (logand (shr hdr 24) 255)))
+          (if (and (>= argc (logand (shr hdr 16) 255)) (<= argc max))
+              (nl_subr_mode_leaf_id env (- (logand (shr hdr 8) 255) 17)
+                                    base argc result)
+            2)))
+      (defun nl_subr_mode_leaf_id (env id base argc result)
+        ;; Compiled load runs with dynamic binding mode set. These leaves
+        ;; consume values only, and neither bind a variable nor call Lisp.
+        ;; Both callers validate the live definition and its arity first.
+        (if (if (or (and (>= id 90) (<= id 102))
+                    (and (>= id 126) (<= id 131)))
+                (if (= id 100) (= argc 2) 1) 0)
+            (let* ((state (ptr-read-u64 env 176)))
+              (if (if (= state 0) 1 (>= (ptr-read-u64 state 0) 32768)) 2
+                (let* ((status
+                        (cond
+                         ((= id 101) (nl_directcall_hash_get base argc result env))
+                         ((= id 102) (nl_directcall_hash_run id base argc result env))
+                         ((or (= id 90) (= id 91) (= id 93))
+                          (nl_directcall_run id base argc result env))
+                         (t (let* ((a (ptr-read-u64 base 0))
+                                   (b (if (> argc 1) (ptr-read-u64 base 8) 3))
+                                   (word (nl_directcall_leaf_value id a b env)))
+                              (if (= word 0) -3
+                                (seq (ptr-write-u64 result 0 word) 0)))))))
+                  (if (= status -3) 2 status))))
+          2))
+      (defun wf_bytecode_call_mode_leaf (env mem fi argc fw)
+        (if (if (= (logand fw 7) 6) (>= fw 4096) (= (logand fw 7) 2))
+            (let* ((kind (if (= (logand fw 7) 6)
+                             (logand (ptr-read-u8 (- fw 6) 0) 63) 0))
+                   (fn (if (= kind 4) (ptr-read-u64 (- fw 6) 24) fw))
+                   (hdr (if (if (= (logand fn 7) 6) (>= fn 4096) 0)
+                            (ptr-read-u64 (- fn 6) 0) 0))
+                   (out (+ mem (* fi 8))) (base (+ out 8))
+                   (status (if (= (logand hdr 63) 20)
+                               (nl_subr_mode_leaf env hdr base argc out)
+                             ;; symbol-function can return the legacy
+                             ;; (builtin NAME) object. Validate the live
+                             ;; descriptor and its static symbol id.
+                             (if (= (logand fn 7) 2)
+                                 (nl_subr_mode_leaf_id env (nl_directcall_id fn fw argc)
+                                                       base argc out)
+                               2))))
+              (seq
+               (if (= status 0)
+                   (let* ((i 0))
+                     (while (< i argc)
+                       (seq (ptr-write-u64 base (* i 8) 3)
+                            (setq i (+ i 1)))))
+                 0)
+               status))
+          2))
+      (defun nl_subr_argv_arity_p (fn entry argc)
+        (if (= entry 0) 0
+          (let* ((shape (ptr-read-u64 (- fn 6) 0))
+                 (max (logand (shr shape 24) 255)))
+            (if (< argc (logand (shr shape 16) 255)) 0
+              (if (= max 127) 1 (<= argc max))))))
+      (defun nl_subr_argv_call (fn entry args env argc)
+        (let* ((legacy (ptr-read-u64 (- fn 6) 8))
+               (name (nl_cons_car_word (nl_cons_cdr_word legacy))))
+          (call-ptr (+ (data-addr nl_subr_argv_call) entry)
+                    0 legacy args env name argc)))
       (defun nl_install_subr (mirror_ptr unbound_ptr name_bytes_ptr name_len builtin_sym_slot desc argv)
         ;; Boot-time `nl_install_one' for a directcall primitive: the function
         ;; cell gets a Subr object [header = 20 | DESC << 8][legacy list WORD]
         ;; [argv entry word] allocated in the boot region (never swept), so a
-        ;; cell is never a mutable list for the fast path.  callpath: the third
-        ;; word is the argument-array entry (static id | min << 16 | max << 24,
-        ;; 0 none; `nelisp-standalone--subr-argv-word'), a raw integer the
-        ;; collector does not trace (it marks the one slot at +8).
+        ;; cell is never a mutable list for the fast path. The third word is
+        ;; the argv entry offset from nl_subr_argv_call, or zero. An offset
+        ;; survives a different load address when restoring a cold image.
+        ;; The collector traces only the slot at +8.
         (let* ((name_slot (alloc-bytes 32 8)) (inner_slot (alloc-bytes 32 8))
                (sent_slot (alloc-bytes 32 8)) (scratch_slot (alloc-bytes 32 8))
                (box (alloc-bytes 24 8)))
@@ -70279,9 +70391,12 @@ remains the reference. No production hit/fallback counters are emitted."
                     (setq w (+ (shl acc 2) 1))))))))
            (if (= ok 0) -3 (seq (ptr-write-u64 result 0 w) 0)))))
       (defun nl_directcall_readonly_p (id)
-        ;; Variable watchers affect bindings and assignments. These entries
-        ;; have neither and decline before an error or a call back into Lisp.
-        (if (or (= id 1) (and (>= id 123) (<= id 125))) 1 0))
+        ;; These word entries do not bind or assign Lisp variables. Hash
+        ;; updates affect the table only; custom tests decline to the ordinary
+        ;; dispatcher before running Lisp. Debugger policy still applies.
+        (if (or (= id 1) (= id 88)
+                (and (>= id 90) (<= id 102))
+                (and (>= id 123) (<= id 131))) 1 0))
       (defun nl_directcall_run (id base argc result env)
         (cond
          ((= id 123)
@@ -70321,6 +70436,9 @@ remains the reference. No production hit/fallback counters are emitted."
           (nl_directcall_hash_run id base argc result env))
          ((or (= id 1) (and (>= id 105) (<= id 111)))
           (nl_directcall_callback_run id base argc result))
+         ((>= id 126)
+          (let* ((word (nl_directcall_leaf_value id (ptr-read-u64 base 0) 3 env)))
+            (if (= word 0) -3 (m5_fx_take word result))))
          ((>= id 112) (nl_directcall_alloc_run id base argc result))
          ((if (= id 27) (= argc 2) 0)
           (let* ((a (ptr-read-u64 base 0)) (b (ptr-read-u64 base 8)))
@@ -70623,7 +70741,7 @@ remains the reference. No production hit/fallback counters are emitted."
                        (lo (logand desc 255)))
                   (if (/= (logand hdr 63) 20) 2
                     (if (if (= lo 0) 1 (if (> lo 128)
-                                           (or (< lo 140) (> lo 142)) 0)) 2
+                                           (or (< lo 140) (> lo 148)) 0)) 2
                       (if (< argc (logand (sar desc 8) 255)) 2
                         (if (if (= (logand (sar desc 16) 255) 127) 0
                               (> argc (logand (sar desc 16) 255)))
@@ -70756,6 +70874,20 @@ remains the reference. No production hit/fallback counters are emitted."
                                                0)
                                            0)
                                        0)
+                                     ;; These common Subrs already have evaluated,
+                                     ;; rooted operands and a validated live descriptor.
+                                     ;; Enter their word bodies before the general id router.
+                                     (if (or (= id 92) (and (>= id 94) (<= id 99))
+                                             (and (= id 100) (= argc 2)) (>= id 126))
+                                         (let* ((b (if (> argc 1) (ptr-read-u64 base 8) 3))
+                                                (w (nl_directcall_leaf_value id a b env)))
+                                           (if (= w 0)
+                                               (setq st -3)
+                                             (seq (ptr-write-u64 out 0 w) (setq st 0))))
+                                       (if (= id 101)
+                                           (setq st (nl_directcall_hash_get base argc out env))
+                                         (if (= id 102)
+                                             (setq st (nl_directcall_hash_run id base argc out env)) 0)))
                                      ;; corecall (W2a): a leaf id the inline arms above do not own
                                      ;; (plist-get, the hash ids, cons, eq, consp, null, nthcdr,
                                      ;; setcar, setcdr) runs its WORD body from the id already
@@ -70818,7 +70950,7 @@ remains the reference. No production hit/fallback counters are emitted."
         ;; before the first allocation and publish into the caller's roots.
         (if (/= (logand (heap-read-u64 env 112)
                         (if (= (nl_directcall_readonly_p id) 1) 2097152 3145728)) 0) 2
-           (if (if (or (<= id 114) (= id 116) (and (>= id 122) (<= id 125)))
+           (if (if (or (<= id 114) (= id 116) (and (>= id 122) (<= id 131)))
                    (if (= (heap-read-u64 env 176) 0) 0
                      (< (heap-read-u64 (heap-read-u64 env 176) 0) 32768))
                  0)
