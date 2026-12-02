@@ -81,17 +81,16 @@ and matching.  Nil selects the portable downcase fallback.")
   "Underlying mutator last captured by the syntax-cache wrapper.")
 (defvar nlre--syntax-cache-installing nil)
 (defvar nlre--translate-cache (make-hash-table :test 'eq :weakness 'key)
-  "Canon identity -> [table, lookup, ASCII page, ASCII-fold, public lookup,
-native table, unibyte-fold].  ASCII-fold is non-nil when the canon maps
+  "Case table identity -> [canon, lookup, ASCII page, ASCII-fold, public lookup,
+native table, unibyte-fold, standard].  ASCII-fold is non-nil when the canon maps
 0..127 as the built-in fold does, unibyte-fold when it translates a unibyte
 target as the built-in fold does (`nlre--unibyte-fold-agrees-p'); both feed
 `nlre--search-translate-table'.  The native
 table slot is the canon itself when the runtime owns it:
 `nlre--fold-char' then translates a character as GNU's `char_table_translate'
 does (character.h:592), with one table read.
-Case-table helpers invalidate the canon identity when changing mappings.
-After raw writes to a derived canon, use `nlre--compiled-cache-clear', as
-with raw syntax-table writes and the syntax cache.")
+Selected nonstandard tables read their canon live. The standard table
+uses the built-in fold when its canonical mapping agrees.")
 (defvar nlre--case-owner-cache (make-hash-table :test 'eq :weakness 'key)
   "Case-table identity -> extra accessor, under `nlre--case-public-extra'.")
 (defvar nlre--case-public-extra nil)
@@ -317,27 +316,30 @@ needs no table.  GNU likewise trusts a translate table's identity
          (canon (when extra
                   (or (funcall extra case-table 1)
                       (progn (set-case-table case-table)
-                             (funcall extra case-table 1))))))
-    (unless (and canon (boundp 'nelisp-casetab--builtin-canon)
+                             (funcall extra case-table 1)))))
+         (standard (and canon (fboundp 'standard-case-table)
+                        (eq case-table (standard-case-table)))))
+    (unless (and standard (boundp 'nelisp-casetab--builtin-canon)
                  (or (eq canon nelisp-casetab--builtin-canon)
                      (nlre--canon-builtin-equal-p canon)))
       (let* ((public-lookup (symbol-function 'char-table-range))
-             (cached (and canon (gethash canon nlre--translate-cache))))
-        (if (and cached (eq public-lookup (aref cached 4))) cached
+             (cached (and canon (gethash case-table nlre--translate-cache))))
+        (if (and cached (eq canon (aref cached 0))
+                 (eq public-lookup (aref cached 4))
+                 (eq standard (aref cached 7)))
+            cached
           (let ((lookup (and canon
                              (if (char-table-p canon) public-lookup
                                (and (nlre--native-case-table-p canon)
                                     nelisp-casetab--native-range)))))
             (when lookup
               (let* ((native (and (nlre--native-case-table-p canon) canon))
-                     (entry (vector canon lookup nil t public-lookup native t)))
-                ;; A library char-table canon can be edited in place through
-                ;; the public API (GNU reads it live at match time), and such
-                ;; an edit is not observable here.  Keep no snapshot of it:
-                ;; slots 2, 3 and 6 stay nil/nil/nil so every lookup goes
-                ;; through LOOKUP.  An actual native table retains its live
-                ;; native lookup and is summarized once.
-                (if (not native)
+                     (entry (vector canon lookup nil t public-lookup native t standard)))
+                ;; A selected case table can expose its canon to Lisp, even
+                ;; when it shares the standard table's canon. GNU translates
+                ;; the subject through that live object. Only summarize the
+                ;; native canon of the standard table.
+                (if (not (and native standard))
                     (progn (aset entry 3 nil) (aset entry 6 nil))
                   (let ((ascii (make-vector 256 nil)) (character 0))
                     (while (< character 256)
@@ -351,7 +353,7 @@ needs no table.  GNU likewise trusts a translate table's identity
                       (setq character (1+ character)))
                     (unless (nlre--unibyte-fold-agrees-p canon lookup ascii)
                       (aset entry 6 nil))))
-                (puthash canon entry nlre--translate-cache)
+                (puthash case-table entry nlre--translate-cache)
                 entry))))))))
 
 (defun nlre--unibyte-fold-agrees-p (canon lookup page)
@@ -430,7 +432,7 @@ use.  This holds for any owner's canon, modified or not."
 (defun nlre--cache-entry-match-p (e pat fold spaces)
   (and (string= pat (aref e 0))
        (eq (multibyte-string-p pat) (aref e 7))
-       (eq (and fold (or nlre--translate-table t)) (aref e 1))
+       (eq (and fold (if nlre--translate-table (aref nlre--translate-table 0) t)) (aref e 1))
        (or (eq spaces (aref e 2)) (equal spaces (aref e 2)))
        (or (not (aref e 3))
            (progn
@@ -485,7 +487,7 @@ use.  This holds for any owner's canon, modified or not."
   ;; hash and make the `eq' head shortcut return a stale program.
   (let* ((original pat)
          (pat (copy-sequence pat))
-         (e (vector pat (and fold (or nlre--translate-table t))
+         (e (vector pat (and fold (if nlre--translate-table (aref nlre--translate-table 0) t))
                    ;; GNU search.c keeps the whitespace object itself.
                    (and (stringp spaces) spaces)
                    syntax-dependent syntax-table compiled
@@ -510,7 +512,7 @@ The result is [AST GROUP-COUNT FAST-PLAN]."
              (string= pat (aref entry 0))
              (or (eq pat (aref entry 8))
                  (eq (multibyte-string-p pat) (aref entry 7)))
-             (eq (and case-fold-search (or nlre--translate-table t)) (aref entry 1))
+             (eq (and case-fold-search (if nlre--translate-table (aref nlre--translate-table 0) t)) (aref entry 1))
              (or (eq search-spaces-regexp (aref entry 2))
                  (equal search-spaces-regexp (aref entry 2)))
              (or (not (aref entry 3))
@@ -537,7 +539,7 @@ The result is [AST GROUP-COUNT FAST-PLAN]."
          (entry (if (and head
                          (string= pat (aref head 0))
                          (eq (multibyte-string-p pat) (aref head 7))
-                         (eq (and fold (or nlre--translate-table t)) (aref head 1))
+                         (eq (and fold (if nlre--translate-table (aref nlre--translate-table 0) t)) (aref head 1))
                          (or (eq spaces (aref head 2))
                              (equal spaces (aref head 2)))
                          (or (not (aref head 3))
@@ -3329,24 +3331,37 @@ keeps this off the packed result.)"
     (+ s offset)))
 
 (defun nlre--nat-sm (regexp string start max-end inhibit-modify)
-  "Native `string-match'.  Return t when declined, else what it answers.
-When INHIBIT-MODIFY is non-nil, request only the start from the matcher."
+  "Run a plain native string match, returning t if the engine declines.
+INHIBIT-MODIFY requests only the start and leaves the registers untouched."
   (let ((fold (and case-fold-search t)))
     (if (or search-spaces-regexp nlre--cap-track
-            ;; Use the built-in fold when the buffer's canon gives the
-            ;; same translations for this pattern and subject.
-            (and fold (nlre--search-translate-table regexp string)))
+            (and fold
+                 (not (and nlre--have-function-epoch
+                           (null nlre--translate-memo)
+                           (eq nelisp--current-buffer nlre--translate-memo-buffer)
+                           (eq nelisp-casetab--epoch nlre--translate-memo-epoch)
+                           (eq (nelisp--function-epoch) nlre--translate-memo-function-epoch)))
+                 (nlre--search-translate-table regexp string)))
         t
-      (let ((entry (nlre--nat-program regexp fold nil)))
+      (let* ((table (if fold nlre--nat-progs-fold nlre--nat-progs))
+             (last nlre--nat-last)
+             ;; Check against the private snapshot, including when REGEXP
+             ;; is the same Lisp object that populated this cache entry.
+             (entry (if (and last (eq table (aref last 0))
+                             (equal regexp (aref last 1)))
+                        (aref last 2)
+                      (nlre--nat-cache-entry regexp table fold nil nil nil))))
         (if (null entry) t
           (let* ((n (length string))
-                 (limit (if max-end (max 0 (min n max-end)) n)))
-            (if inhibit-modify
-                (nlre--nat-run-start entry string (or start 0) limit n)
-              (let ((result (nlre--nat-run entry string (or start 0) limit nil n)))
-                (cond ((eq result t) t)
-                      ((null result) nil)
-                      (t (nlre--nat-publish (cdr entry) 0)))))))))))
+                 (limit (if max-end (max 0 (min n max-end)) n))
+                 (result (nelisp--rx-exec
+                          (car entry) string (or start 0) limit (* 2 n)
+                          (unless inhibit-modify nlre--nat-caps)
+                          (or nlre--nat-scratch
+                              (setq nlre--nat-scratch (make-string 3200000 0))))))
+            (if (or inhibit-modify (eq result t) (null result))
+                result
+              (nlre--nat-publish (cdr entry) 0))))))))
 
 (defun nlre--nat-buffer-text (b)
   "The memoized whole text of buffer B (an unnarrowed buffer), or nil.
