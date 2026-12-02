@@ -2,6 +2,7 @@
 # Shared fixtures and guarded editor launcher for the daily-driver harnesses.
 
 smoke_root=$(cd -- "$(dirname -- "${BASH_SOURCE[0]}")/.." && pwd -P)
+smoke_tmp_root=${SMOKE_TMP_ROOT:-$smoke_root/tmp}
 smoke_suite=$smoke_root/test/smoke
 smoke_cases=(org magit evil dired eat skk files search completion)
 smoke_nelisp=${SMOKE_NELISP:-$smoke_root/target/nelisp}
@@ -13,8 +14,8 @@ smoke_cpus=${SMOKE_CPUS:-11,13}
 smoke_prepare() {
     local label=$1 package directory
     umask 077
-    mkdir -p -- "$smoke_root/tmp"
-    smoke_run=$(mktemp -d "$smoke_root/tmp/$label.XXXXXXXX")
+    mkdir -p -- "$smoke_tmp_root"
+    smoke_run=$(mktemp -d "$smoke_tmp_root/$label.XXXXXXXX")
     smoke_home=$smoke_run/home
     smoke_seed=$smoke_run/seed
     smoke_fixtures=$smoke_run/fixtures

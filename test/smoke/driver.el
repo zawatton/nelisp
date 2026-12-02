@@ -68,6 +68,25 @@
     (accept-process-output process 0.05)
     (process-exit-status process)))
 
+(defun smoke-timer-function (timer)
+  "Return TIMER's callback for NeLisp and GNU timer representations."
+  (cond
+   ((and (vectorp timer) (= (length timer) 7)
+         (eq (aref timer 0) 'emacs-timer))
+    (aref timer 3))
+   ((and (vectorp timer) (fboundp 'timer--function))
+    (condition-case nil (timer--function timer) (error nil)))))
+
+(defun smoke-cancel-org-cache-timers ()
+  "Cancel queued Org cache sync timers in this isolated batch workload."
+  (when (and (boundp 'timer-idle-list) (fboundp 'cancel-timer))
+    (let ((timers timer-idle-list))
+      (while timers
+        (let ((timer (car timers)))
+          (when (eq (smoke-timer-function timer) 'org-element--cache-sync)
+            (cancel-timer timer)))
+        (setq timers (cdr timers))))))
+
 (defun smoke-run-case (name)
   (let ((smoke-errors 0)
         (before (buffer-list))
@@ -88,8 +107,18 @@
         (dolist (buffer (buffer-list))
           (unless (memq buffer before)
             (let ((kill-buffer-query-functions nil))
-              (with-current-buffer buffer (set-buffer-modified-p nil))
+              (with-current-buffer buffer
+                (set-buffer-modified-p nil)
+                ;; A headless batch run does not service Org's idle cache
+                ;; synchronization timers.  Cancel the timer before killing
+                ;; its buffer so the timer list cannot retain the dead buffer.
+                (when (and (boundp 'org-element--cache-sync-timer)
+                           org-element--cache-sync-timer
+                           (fboundp 'cancel-timer))
+                  (cancel-timer org-element--cache-sync-timer)
+                  (setq org-element--cache-sync-timer nil)))
               (kill-buffer buffer))))
+        (smoke-cancel-org-cache-timers)
         'finished))
     (smoke-emit "END" (list name smoke-errors))
     smoke-errors))

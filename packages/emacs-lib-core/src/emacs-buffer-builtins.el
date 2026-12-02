@@ -538,7 +538,21 @@ called directly."
   (prog1 (funcall orig buffer)
     (when (and (not (buffer-live-p buffer))
                (fboundp 'files--forget-buffer-state))
-      (files--forget-buffer-state buffer))))
+      (files--forget-buffer-state buffer))
+    ;; The weak-key case-table table does not currently release native buffer
+    ;; keys when their buffers are killed.  Remove the sidecar at the same
+    ;; lifecycle boundary as the file and buffer-local state.
+    (when (and (not (buffer-live-p buffer))
+               (boundp 'nelisp-casetab--buffer-tables)
+               (hash-table-p nelisp-casetab--buffer-tables))
+      (remhash buffer nelisp-casetab--buffer-tables))
+    ;; The standalone multibyte flag table is another strong-key buffer
+    ;; sidecar.  A dead key otherwise keeps its value live for the process
+    ;; lifetime, even though the default for a missing buffer is `t'.
+    (when (and (not (buffer-live-p buffer))
+               (boundp 'nelisp--buffer-multibyte-table)
+               (hash-table-p nelisp--buffer-multibyte-table))
+      (remhash buffer nelisp--buffer-multibyte-table))))
 
 (defun emacs-buffer-builtins--indirect-kill (orig buffer)
   "Kill BUFFER and its indirect children when BUFFER is a base buffer."
