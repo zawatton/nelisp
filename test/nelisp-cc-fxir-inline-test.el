@@ -43,7 +43,8 @@
   (cond ((atom form) form)
         ((eq (car form) 'data-addr)
          (pcase (nth 1 form) ('nl_thread_registry 900000) ('nl_rootstack_top 900008)
-                ('nl_rootstack_region 100000) (_ (error "Unexpected data address"))))
+                ('nl_rootstack_region 100000) ('nl_prof_state 900016)
+                (_ (error "Unexpected data address"))))
         ((memq (car form) '(let let*))
          (cons (car form) (cons (mapcar (lambda (b) (list (car b) (nfi--host (nth 1 b)))) (nth 1 form))
                                (mapcar #'nfi--host (cddr form)))))
@@ -316,6 +317,26 @@
         (b (nelisp-cc-fxir-inline-form nfi--leaf 10006 2 '(20001 2))))
     (should (equal a (nelisp-cc-fxir-inline-form nfi--leaf 10006 2 '(20001 1))))
     (should-not (equal a b))))
+
+(ert-deftest nfi-profiler-hooks-follow-verified-activation ()
+  ;; The proof consumes the canonical form. The emitter adds recording to
+  ;; both the ordinary and hygienically renamed frame transitions afterward.
+  (let* ((form (nelisp-cc-fxir-inline-form nfi--leaf 10006 2 '(20001 1)))
+         (profiled (nelisp-cc-fxir-native--profile-activations form))
+         events)
+    (should (equal (nfi--run profiled) (nfi--run form)))
+    (cl-letf (((symbol-function 'nl_prof_enter)
+               (lambda (env frame tier)
+                 (push (list 'enter env frame tier (nfi--read 600000 0)) events)
+                 0))
+              ((symbol-function 'nl_prof_leave)
+               (lambda (env state)
+                 (push (list 'leave env state (nfi--read state 0)) events)
+                 0)))
+      (should (equal (nfi--run profiled (lambda () (nfi--write 900016 8 100000)))
+                     (nfi--run form))))
+    (should (equal (nreverse events)
+                   '((enter 100000 600064 3 1) (leave 100000 600000 1))))))
 
 (ert-deftest nfi-code-guard-and-slot-negative-controls ()
   ;; These deliberate faults must produce the wrong result, demonstrating

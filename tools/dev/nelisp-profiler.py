@@ -73,7 +73,8 @@ def render(raw, report):
     for name, calls, self_ns, inclusive_ns, tiers in functions:
         dominant = TIERS[max(range(len(TIERS)), key=tiers.__getitem__)]
         has_row = name in available_rows or tiers[3] != 0
-        rows.append((name, calls, self_ns, inclusive_ns, dominant, "yes" if has_row else "no", *tiers))
+        native_row = "n/a" if name == "[unattributed]" else ("yes" if has_row else "no")
+        rows.append((name, calls, self_ns, inclusive_ns, dominant, native_row, *tiers))
     by_self = sorted(rows, key=lambda row: (-row[2], row[0]))
     by_inclusive = sorted(rows, key=lambda row: (-row[3], row[0]))
     edges.sort(key=lambda row: (-row[3], row[0], row[1]))
