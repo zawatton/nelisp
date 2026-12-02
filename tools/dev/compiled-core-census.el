@@ -3,8 +3,22 @@
 ;; Load immediately after nemacs-runtime-dump-reinit.  Print one row per
 ;; fbound symbol with the function cell classification and defining file.
 ;; Macro cells are classified by their expanders; aliases are independent
-;; cells.  Only a live negative native selector proves an FXIR row ran.
+;; cells.  Only a live negative native selector identifies a selected FXIR row.
 ;; A candidate may still compile on a later first call.
+;; Print the raw predicates separately before advice and provenance lookups,
+;; which can load additional libraries.
+(let ((total 0) (interpreted 0) (bytecode 0))
+  (mapatoms
+   (lambda (name)
+     (when (fboundp name)
+       (let* ((cell (symbol-function name))
+              (fn (if (eq (car-safe cell) 'macro) (cdr cell) cell)))
+         (setq total (1+ total))
+         (when (interpreted-function-p fn) (setq interpreted (1+ interpreted)))
+         (when (byte-code-function-p fn) (setq bytecode (1+ bytecode)))))))
+  (message "Function cells: total=%d interpreted-function-p=%d byte-code-function-p=%d"
+           total interpreted bytecode))
+
 (let ((rows (make-hash-table :test 'eq))
       (print-escape-newlines t)
       (print-escape-control-characters t))
