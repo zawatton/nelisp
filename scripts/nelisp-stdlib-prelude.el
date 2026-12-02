@@ -27721,11 +27721,39 @@ final multibyte promotion."
       (nelisp--string-width-fast char nelisp--format-width-ranges)
       (nelisp--char-width-ref char)))
 
+(defvar nelisp--display-table-p-cache nil
+  "The last char-table that `nelisp--display-table-p' accepted.
+A char-table's subtype and extra-slot count never change, so the answer
+for the same object stays valid.")
+
 (defun nelisp--display-table-p (table)
   "Recognize an allocated GNU display table."
-  (and (char-table-p table)
-       (eq (char-table-subtype table) 'display-table)
-       (= (nelisp--char-table-extra-count table) 18)))
+  (or (and table (eq table nelisp--display-table-p-cache))
+      (and (char-table-p table)
+           (eq (char-table-subtype table) 'display-table)
+           (= (nelisp--char-table-extra-count table) 18)
+           (setq nelisp--display-table-p-cache table)
+           t)))
+
+(defun nelisp--display-table-ascii-plain-p (table)
+  "Return non-nil when display TABLE has no glyphs for any ASCII character.
+This reads the owned table's ASCII cache slot, which holds one shared
+value unless some ASCII entry differs, so it costs O(1) and always
+reflects the table's current contents."
+  (and (fboundp 'emacs-char-table--owned-p)
+       (emacs-char-table--owned-p table)
+       (let ((slot (emacs-char-table--owner-cache table)))
+         (and (not (emacs-char-table--topology-node-p slot))
+              (null (or slot (char-table-range table nil)))))))
+
+(defun nelisp--ascii-string-p (string)
+  "Return non-nil when every character of STRING is ASCII."
+  (if (multibyte-string-p string)
+      (= (string-bytes string) (length string))
+    (let ((i 0) (n (length string)))
+      (while (and (< i n) (< (aref string i) 128))
+        (setq i (1+ i)))
+      (= i n))))
 
 (defun nelisp--active-display-table ()
   "Return the current buffer's display table, or the standard one."
@@ -27782,7 +27810,9 @@ final multibyte promotion."
   (unless (characterp char)
     (signal 'wrong-type-argument (list 'characterp char)))
   (let ((table (nelisp--active-display-table)))
-    (if table
+    (if (and table
+             (not (and (< char 128)
+                       (nelisp--display-table-ascii-plain-p table))))
         (nelisp--display-char-width char table)
       (nelisp--character-width char))))
 
@@ -27793,6 +27823,11 @@ final multibyte promotion."
   (when (or from to) (setq string (substring string from to)))
   (let ((table (nelisp--active-display-table)))
     (or (and (null table) (not (boundp 'cjk-char-width-table-list))
+             (nelisp--string-width-fast string nelisp--format-width-ranges))
+        ;; ASCII widths ignore the CJK width tables, so an ASCII-only
+        ;; string needs only a display table without ASCII glyphs.
+        (and (or (null table) (nelisp--display-table-ascii-plain-p table))
+             (nelisp--ascii-string-p string)
              (nelisp--string-width-fast string nelisp--format-width-ranges))
         (let ((index 0) (width 0))
           (while (< index (length string))
