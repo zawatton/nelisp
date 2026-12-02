@@ -28465,7 +28465,13 @@ bytes are written into a fresh 8-byte buffer instead."
            (failed 0) (back (- 255 (sar (ptr-read-u64 cell 0) 2)))
            ;; callbc: the immediate caller's decoded code state, saved by the in-loop call
            ;; arm and consumed by the in-loop return arm (SD = 0: nothing saved).
-           (sd 0) (sl 0) (sk 0) (sn 0))
+           (sd 0) (sl 0) (sk 0) (sn 0)
+           ;; Unboxed continuation for the immediate caller. FOOT still
+           ;; carries the rooted, encoded continuation for the slow paths.
+           (caller-mem 0) (caller-foot 0) (caller-depth 0)
+           (caller-pc 0) (caller-sp 0)
+           (return-state 0) (return-record 0) (return-n4-depth 0)
+           (return-eval-depth 0))
         ;; vmcore W1d: GO is the loop limit: the pc bound LENGTH, or 0 once an opcode has declined, so the
         ;; single test below replaces the separate `go' and `pc >= length' tests.  The compiler emits this
         ;; loop (FETCH, TABLE) with threaded dispatch (`--threaded-loop-plan'): keep the body exactly these two forms.
@@ -28835,6 +28841,7 @@ bytes are written into a fresh 8-byte buffer instead."
                                                                                40))
                                                                              )
                                                                           (seq
+                                                                           (setq return-record frame)
                                                                            (ptr-write-u64
                                                                             frame
                                                                             0
@@ -28883,7 +28890,7 @@ bytes are written into a fresh 8-byte buffer instead."
                                                                             (+
                                                                              n4d
                                                                              1))))
-                                                                      0)
+                                                                      (setq return-record 0))
                                                                     (ptr-write-u64
                                                                      env
                                                                      96
@@ -29208,6 +29215,14 @@ bytes are written into a fresh 8-byte buffer instead."
                                                                                          1)))))
                                                                                 0)
                                                                               (setq sd data) (setq sl length) (setq sk constants) (setq sn nconst)
+                                                                              (setq caller-mem mem)
+                                                                              (setq caller-foot foot)
+                                                                              (setq caller-depth depth)
+                                                                              (setq caller-pc (+ pc 1))
+                                                                              (setq caller-sp (+ fi 1))
+                                                                              (setq return-state state)
+                                                                              (setq return-n4-depth n4d)
+                                                                              (setq return-eval-depth rec)
  (setq mem fp2) (setq depth stk) (setq foot cfoot)
                                                                               (if
                                                                                   (=
@@ -30062,7 +30077,27 @@ bytes are written into a fresh 8-byte buffer instead."
                                        (seq (setq sp (- sp 1))
                                             (setq pc fallthrough)))))))
                            (if (< raw 136)
-                               (let* ((return-pc (ptr-read-u64 foot 16))
+                               (if (and (/= sd 0) (> sp 0)
+                                        (= (ptr-read-u64 foot 40) 3)
+                                        (/= return-record 0)
+                                        (= (ptr-read-u8 return-record 18) 0)
+                                        (= (ptr-read-u64 (data-addr nl_thread_registry) 0) 0))
+                                   ;; The call arm already marked the activation
+                                   ;; for reload on exit from the threaded loop.
+                                   ;; Publish the result before dropping its roots.
+                                   (seq
+                                    (ptr-write-u64 caller-mem (* (- caller-sp 1) 8)
+                                                   (ptr-read-u64 mem (* (- sp 1) 8)))
+                                    (ptr-write-u64 env 96 return-eval-depth)
+                                    (ptr-write-u64 return-state 0 return-n4-depth)
+                                    (ptr-write-u64 (data-addr nl_rootstack_top) 0 (- mem 32))
+                                    (setq mem caller-mem) (setq foot caller-foot)
+                                    (setq depth caller-depth)
+                                    (setq pc caller-pc) (setq sp caller-sp)
+                                    (setq data sd) (setq length sl)
+                                    (setq constants sk) (setq nconst sn)
+                                    (setq go length) (setq sd 0))
+                                 (let* ((return-pc (ptr-read-u64 foot 16))
                                       (aux-word (ptr-read-u64 foot 40)))
                                  (if (or (= return-pc 3) (<= sp 0)
                                          (if (= aux-word 3) 0
@@ -30143,7 +30178,7 @@ bytes are written into a fresh 8-byte buffer instead."
  (seq (setq data sd) (setq length sl) (setq constants sk) (setq nconst sn) (setq sd 0))
  (let* ((cw (ptr-read-u64 foot 24)) (kw (ptr-read-u64 foot 32)) (vp (if (= (logand kw 7) 0) (ptr-read-u64 kw 8) (- kw (logand kw 6)))))
  (seq (if (= (logand cw 7) 4) (let* ((sb (ptr-read-u64 cw 4))) (seq (setq data (ptr-read-u64 cw 20)) (setq length (if (< sb 0) (logand (ptr-read-u64 cw -4) 9223372036854775807) sb)))) (let* ((ct (heap-read-u8 cw 0))) (if (if (= ct 5) 1 (= ct 14)) (seq (setq data (heap-read-u64 cw 16)) (setq length (heap-read-u64 cw 24))) (seq (setq data (nl_bi_strptr cw)) (setq length (m5_strlen cw)))))) (setq constants (+ vp 8)) (setq nconst (sar (ptr-read-u64 vp 0) 8)))))
-                                        (setq go length)))))))
+                                        (setq go length))))))))
                              (seq
                               (if (<= sp 0) (setq go 0)
                                 (seq (setq sp (- sp 1)) (setq pc (+ pc 1))))))))
