@@ -24,7 +24,7 @@
       (bs-time (format "%d regexp-forward" pos) 30 (save-excursion (re-search-forward "^\\* " nil t)))
       (bs-time (format "%d looking-at" pos) 100 (looking-at "^\\*")))
     ;; The same underlying buffer and text, exactly 500 chars scanned on each miss.
-    (dolist (pos '(5000 50000 150000 250000))
+    (dolist (pos (list 5000 50000 150000 250000 (point-max)))
       (let ((bound (- pos 500)))
         (goto-char pos)
         (bs-time (format "%d fixed-distance miss" pos) 12

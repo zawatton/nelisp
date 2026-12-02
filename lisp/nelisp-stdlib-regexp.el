@@ -3300,7 +3300,7 @@ Programs without a class op answer nil: the plain routes already handled them."
   "Run ENTRY on BUFFER's TEXT, using its cached char/byte position.
 A negative LIMIT encodes a backward search bound as (- -1 BOUND)."
   (let ((n (aref buffer 14)))
-    (if (and (multibyte-string-p text) (> (length nlre--nat-caps) 460))
+    (if (> (length nlre--nat-caps) 460)
         (let ((scratch (or nlre--nat-scratch
                            (setq nlre--nat-scratch (make-string 3200000 0)))))
           ;; Negative flags opt in to the buffer hint. The matcher does not
@@ -3451,6 +3451,9 @@ Slots follow `nelisp-buffer': 11 tick, 15 text memo."
        fold nil t 'any)
     (nlre--nat-program-syn regexp fold)))
 
+(defvar nlre--nat-bol-rejection nil
+  "Private copy of the last anchored buffer regexp rejected by a leading BOL.")
+
 (defun nlre--nat-looking-at-program (regexp)
   "Native `looking-at'.  Return t when declined."
   (let ((buffer nelisp--current-buffer))
@@ -3477,12 +3480,15 @@ Slots follow `nelisp-buffer': 11 tick, 15 text memo."
                                slice)))
                        (nlre--nat-searchable-text buffer regexp)))))
         (cond
-         ((and program (not at-bol)) nil)
+         ((and program (not at-bol))
+          (unless (equal regexp nlre--nat-bol-rejection)
+            (setq nlre--nat-bol-rejection (copy-sequence regexp)))
+          nil)
          ((or (null text)
-                (and narrowed
-                     (/= 0 (logand (aref (car entry) 8) 16))
-                     (not (nlre--nat-class-properties-safe-p 0)))
-                (not (nlre--nat-entry-ready entry))) t)
+              (and narrowed
+                   (/= 0 (logand (aref program 8) 16))
+                   (not (nlre--nat-class-properties-safe-p 0)))
+              (not (nlre--nat-entry-ready entry))) t)
          (t
           (let ((result (if narrowed
                             (nlre--nat-run entry text (- point base)
@@ -4146,11 +4152,14 @@ non-nil; the caller owns `nlre--last-buffer' and restoring match data."
         result))))
 
 (defun nlre--looking-at (regexp &optional inhibit-modify)
-  (if (or inhibit-modify inhibit-changing-match-data)
-      (let ((saved nlre--last-caps) (saved-buffer nlre--last-buffer))
-        (prog1 (nlre--looking-at-1 regexp)
-          (setq nlre--last-caps saved nlre--last-buffer saved-buffer)))
-    (nlre--looking-at-1 regexp)))
+  (cond
+   ((and nlre--nat-bol-rejection (null search-spaces-regexp)
+         (equal regexp nlre--nat-bol-rejection) (not (bolp))) nil)
+   ((or inhibit-modify inhibit-changing-match-data)
+    (let ((saved nlre--last-caps) (saved-buffer nlre--last-buffer))
+      (prog1 (nlre--looking-at-1 regexp)
+        (setq nlre--last-caps saved nlre--last-buffer saved-buffer))))
+   (t (nlre--looking-at-1 regexp))))
 
 (defun nlre--looking-at-1 (regexp)
   (let ((r (if nlre--nat-have (nlre--nat-looking-at regexp) t)))

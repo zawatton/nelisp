@@ -158,6 +158,7 @@ nlre--nat-buffer-text
 nlre--nat-searchable-text
 nlre--nat-run-buffer
 nlre--nat-looking-at-program
+nlre--looking-at
 nlre--nat-anchored-program
 nlre--re-search-backward
 nelisp--record-type

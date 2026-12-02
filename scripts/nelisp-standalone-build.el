@@ -77279,7 +77279,8 @@ retains the checkout default. Application outputs still go to OUTPUT."
                                        (if (= data 0) 0 (nl_gb_cache r start sb))
                                        (m5_rx_scan pp tp hay start sb
                                                    (if (>= lower 0) sb lb)
-                                                   flags capw sc lower))))))))))))))))))))))
+                                                   flags capw sc
+                                                   (if (if (< lower 0) (/= r 0) 0) -2 lower)))))))))))))))))))))))
     ;; Compare the packed literal probe right to left. END is the position
     ;; after the last byte of the probe. Only byte-indexed subjects use it.
     (defun m5_rx_probe (tp end count bytes fold)
@@ -77294,6 +77295,19 @@ retains the checkout default. Application outputs still go to OUTPUT."
               (if (/= got (logand want 255)) (setq same 0) 0)
               (setq pos next) (setq left (- left 1)) (setq want (/ want 256)))))
          same)))
+    ;; Find the next BOL after I by looking only for a newline byte.
+    ;; I starts after a non-newline. LIMIT is the last possible new BOL.
+    (defun m5_rx_next_bol (tp i limit)
+      (seq
+       (while (if (<= (+ i 8) limit)
+                  (let* ((x (logxor (ptr-read-u64 tp i) 723401728380766730)))
+                    (= (logand (logand (- x 72340172838076673) (logxor x -1))
+                               -9187201950435737472) 0))
+                0)
+         (setq i (+ i 8)))
+       (while (if (< i limit) (/= (heap-read-u8 tp i) 10) 0)
+         (setq i (+ i 1)))
+       (+ i 1)))
     (defun m5_rx_scan (pp tp hay start sb lb flags capw sc lower)
       (let* ((rb sc)
              (hnb (m5_strlen hay))
@@ -77302,6 +77316,8 @@ retains the checkout default. Application outputs still go to OUTPUT."
              (i sb) (c start) (back (if (>= lower 0) 1 0))
              (done 0) (found -1) (endb 0) (rr 0) (j 0)
              (entry (m5_rx_w pp 3)) (first-op (m5_rx_w pp entry))
+             (forward-bol (if (= lower -2) (= first-op 5) 0))
+             (ascii-literal (if (= first-op 1) (< (m5_rx_w pp (+ entry 1)) 128) 0))
              (probe (if (= huni 1) (m5_rx_w pp 4) 0))
              (probe-count (logand (/ probe 16777216) 3))
              (suffix (logand probe 67108864))
@@ -77332,7 +77348,7 @@ retains the checkout default. Application outputs still go to OUTPUT."
                       (if (>= i lb) 1
                         (let* ((b (heap-read-u8 tp i)))
                           (if (< b 128) (= (heap-read-u8 pp (+ 20 b)) 0)
-                            (if (= first-op 1) 1
+                            (if (= ascii-literal 1) 1
                               (if (= (logand pflags 128) 0) 0
                                 (if (= fold 0) 1 (if (= b 197) 0 (/= b 226))))))))
                     0))
@@ -77344,12 +77360,17 @@ retains the checkout default. Application outputs still go to OUTPUT."
             ;; Count character positions in parallel with the byte cursor.
             (if (= done 0)
                 (if (= c lower) (setq done 1)
-                  (seq (setq i (if (= huni 1) (- i 1) (nl_u8_back_one hay i)))
+                  (seq (setq i (- i 1))
+                       (if (= huni 1) 0
+                         (while (= (logand (heap-read-u8 tp i) 192) 128)
+                           (setq i (- i 1))))
                        (setq c (- c 1))))
               0)))
          (while (if (= back 0) (= done 0) 0)
            (if (> i lb) (setq done 1)
-             (let* ((skip (if (= usef 1)
+             (if (if (= forward-bol 1) (if (> i 0) (/= (heap-read-u8 tp (- i 1)) 10) 0) 0)
+                 (if (= anch 1) (setq done 1) (setq i (m5_rx_next_bol tp i lb)))
+               (let* ((skip (if (= usef 1)
                               (if (>= i lb) 2
                                 (let* ((b (heap-read-u8 tp i)))
                                   (if (< b 128)
@@ -77372,7 +77393,7 @@ retains the checkout default. Application outputs still go to OUTPUT."
                         (if (>= rr 0)
                             (seq (setq found i) (setq endb rr) (setq done 1))
                           (if (= rr -2) (seq (setq found -2) (setq done 1))
-                            (if (= anch 1) (setq done 1) (setq i (+ i 1)))))))))))
+                            (if (= anch 1) (setq done 1) (setq i (+ i 1))))))))))))
          (if (< found 0) found
            (let* ((cs (if (= back 1) c
                        (if (= huni 1) found (+ start (m5_count_chars hay sb found))))))
