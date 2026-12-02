@@ -52,15 +52,33 @@ A snapshot contains the modification tick, accessible bounds and positions.")
       (setq index (1+ index)))
     (vconcat (nreverse positions))))
 
+(defsubst emacs-cc-search-1--note-line-motion ()
+  "Record newline-cache state after line motion; cheap when nothing changes."
+  (unless (and emacs-cc-search-1--newline-cache cache-long-scans
+               (not (buffer-base-buffer)))
+    (emacs-cc-search-1--start-newline-scan)))
+
 ;; The host keeps its C cache.  Standalone line primitives can be prebound,
 ;; so attach to their public entry points after the buffer shims load.
-(when (fboundp 'nelisp--repr)
+;; A fixed-arity closure, not `advice-add': the generic advice wrapper
+;; (&rest plus two `apply's) cost every line motion about 20 us, which a
+;; large Org buffer pays thousands of times on `org-mode' (2026-12-02).
+(when (and (fboundp 'nelisp--repr)
+           (not (get 'forward-line 'emacs-cc-search-1--newline-wrapped)))
   (dolist (function '(forward-line line-beginning-position line-end-position
                      beginning-of-line end-of-line))
-    (advice-add function :after #'emacs-cc-search-1--start-newline-scan)
-    ;; The advice bridge must retain the primitive's interactive contract.
-    (when (memq function '(beginning-of-line end-of-line))
-      (put function 'interactive-form '(interactive "^p")))))
+    (let ((orig (symbol-function function)))
+      (fset function
+            (if (memq function '(beginning-of-line end-of-line))
+                ;; The bridge must retain the primitive's interactive contract.
+                (lambda (&optional n)
+                  (interactive "^p")
+                  (prog1 (funcall orig n) (emacs-cc-search-1--note-line-motion)))
+              (lambda (&optional n)
+                (prog1 (funcall orig n) (emacs-cc-search-1--note-line-motion)))))
+      (when (memq function '(beginning-of-line end-of-line))
+        (put function 'interactive-form '(interactive "^p")))))
+  (put 'forward-line 'emacs-cc-search-1--newline-wrapped t))
 
 (unless (fboundp 'newline-cache-check)
   (defun newline-cache-check (&optional buffer)

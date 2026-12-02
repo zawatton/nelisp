@@ -1054,21 +1054,32 @@ property intervals and no pending insert hooks."
        #'emacs-buffer-builtins--delete-char-next n killflag))
     (defalias 'delete-char #'emacs-buffer-builtins--delete-char-wrapper)))
 
+(defvar emacs-buffer-builtins--indirect-made nil
+  "Non-nil once `make-indirect-buffer' has made an indirect buffer.")
+
 (when (emacs-buffer-builtins--standalone-p)
   (defun buffer-base-buffer (&optional buffer)
     "Return the base buffer of BUFFER when it is an indirect clone."
-    (setq buffer (or buffer (current-buffer)))
-    (unless (bufferp buffer)
-      (signal 'wrong-type-argument (list 'bufferp buffer)))
-    (let ((ext (gethash buffer emacs-buffer--state)))
-      (or (and ext (emacs-buffer--ext-base-buffer ext))
-          (gethash (buffer-name buffer)
-                   emacs-buffer--indirect-base-by-name))))
+    (if buffer
+        (unless (bufferp buffer)
+          (signal 'wrong-type-argument (list 'bufferp buffer)))
+      (setq buffer (current-buffer)))
+    ;; Line motion asks this on every call (about 6 us for the two table
+    ;; lookups).  Until an indirect buffer exists the answer is nil: the
+    ;; standalone path below sets the flag, and the clone path fills the
+    ;; by-name table.
+    (when (or emacs-buffer-builtins--indirect-made
+              (> (hash-table-count emacs-buffer--indirect-base-by-name) 0))
+      (let ((ext (gethash buffer emacs-buffer--state)))
+        (or (and ext (emacs-buffer--ext-base-buffer ext))
+            (gethash (buffer-name buffer)
+                     emacs-buffer--indirect-base-by-name)))))
 
   (defun make-indirect-buffer (base-buffer name &optional clone inhibit-buffer-hooks)
     "Create an indirect buffer named NAME sharing BASE-BUFFER's text.
 CLONE copies buffer-local bindings.  INHIBIT-BUFFER-HOOKS suppresses
 buffer creation and killing hooks in the new buffer."
+    (setq emacs-buffer-builtins--indirect-made t)
     (let ((base (get-buffer base-buffer)))
       (unless base (error "No such buffer: ‘%s’" base-buffer))
       (unless (stringp name)
