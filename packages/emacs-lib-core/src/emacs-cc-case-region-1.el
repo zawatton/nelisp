@@ -28,11 +28,10 @@
                        (> (nelisp-buffer-narrow-end buffer) position))
               (setf (nelisp-buffer-narrow-end buffer)
                     (+ (nelisp-buffer-narrow-end buffer) delta)))
-            (let ((ext (gethash buffer emacs-buffer--state)))
-              (when ext
-                (setf (emacs-buffer--ext-text-props ext)
-                      (emacs-buffer--tp-after-insert
-                       (emacs-buffer--ext-text-props ext) position delta)))))
+            ;; Native buffer intervals move with the gap-buffer splice.  Keep
+            ;; the compatibility sidecar untouched on this path.
+            (when (nelisp-buffer-text-properties buffer)
+              (setq emacs-buffer--char-props-seen t)))
           (setf (nelisp-buffer-modified buffer) t)
           (nelisp-buffer--bump-tick buffer))
       (let ((saved (point)))

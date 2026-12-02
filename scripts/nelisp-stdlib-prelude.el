@@ -15301,8 +15301,9 @@ If either NAME or VAL are specified, both should be specified."
 ;; `nelisp-ov--char-property-and-overlay'; the rest defers to the
 ;; text-property lookup (`get-text-property').
 
-(defun nelisp-ov--char-property-and-overlay (position prop object)
-  "Return (VALUE . OVERLAY) for the overlay that supplies PROP at POSITION.
+(defun nelisp-ov--char-property-lookup (position prop object with-overlay)
+  "Return the overlay value of PROP at POSITION.
+When WITH-OVERLAY is non-nil, return (VALUE . OVERLAY).
 OBJECT is nil or a buffer.  Return nil when no overlay of a buffer OBJECT
 has PROP there (GNU `get_char_property_and_overlay' then asks the text
 properties)."
@@ -15311,7 +15312,9 @@ properties)."
     (when b
       (let ((pos (nelisp-ov--pos position))
             (best nil)
-            (best-value nil))
+            (best-value nil)
+            (best-start nil) (best-end nil)
+            (best-major nil) (best-minor nil) (best-id nil))
         (unless (and (<= (or (nelisp-buffer-narrow-start b) 1) pos)
                      (<= pos (or (nelisp-buffer-narrow-end b) (1+ (nelisp-buffer-len b)))))
           (signal 'args-out-of-range (list position)))
@@ -15320,21 +15323,71 @@ properties)."
             (let ((it (nelisp-itree--iter-start tree pos (1+ pos) 0))
                   (node nil))
               (while (setq node (nelisp-itree--iter-next it))
-                (let ((tem (nelisp-ov--get (nelisp-itn-ov node) prop)))
+                (let* ((overlay (nelisp-itn-ov node))
+                       (tem (nelisp-ov--get overlay prop)))
                   (unless (or (null tem) (< (nelisp-itn-end node) (1+ pos)))
-                    (let ((this (nelisp-ov--sortvec (nelisp-itn-ov node))))
-                      (when (or (null best) (< (nelisp-ov--compare best this) 0))
-                        (setq best this)
-                        (setq best-value tem)))))))))
-        (and best (cons best-value (aref best 0)))))))
+                    (let* ((priority (nelisp-ov--get overlay 'priority))
+                           (candidate-start (nelisp-itn-begin node))
+                           (candidate-end (nelisp-itn-end node))
+                           (candidate-major
+                            (cond ((null priority) 0)
+                                  ((integerp priority) priority)
+                                  ((consp priority)
+                                   (if (integerp (car priority)) (car priority) 0))
+                                  (t 0)))
+                           (candidate-minor
+                            (if (and (consp priority) (integerp (cdr priority)))
+                                (cdr priority)
+                              0))
+                           ;; This is `nelisp-ov--compare' specialized to one
+                           ;; winning overlay, with its fields cached across
+                           ;; the itree walk instead of allocating a sortvec.
+                           (better
+                            (or (null best)
+                                (cond
+                                 ((/= best-major candidate-major)
+                                  (< best-major candidate-major))
+                                 ((< best-start candidate-start)
+                                  (not (and (< best-end candidate-end)
+                                            (> best-minor candidate-minor))))
+                                 ((> best-start candidate-start)
+                                  (and (> best-end candidate-end)
+                                       (< best-minor candidate-minor)))
+                                 ((/= best-end candidate-end)
+                                  (> best-end candidate-end))
+                                 ((/= best-minor candidate-minor)
+                                  (< best-minor candidate-minor))
+                                 ((eq best overlay) nil)
+                                 (t (< (or best-id
+                                           (setq best-id (nelisp-ov--id best)))
+                                       (nelisp-ov--id overlay)))))))
+                      (when better
+                        (setq best overlay
+                              best-value tem
+                              best-start candidate-start
+                              best-end candidate-end
+                              best-major candidate-major
+                              best-minor candidate-minor
+                              best-id nil)))))))))
+        (and best (if with-overlay
+                      (cons best-value best)
+                    best-value))))))
+
+(defun nelisp-ov--char-property-and-overlay (position prop object)
+  "Return (VALUE . OVERLAY) for PROP at POSITION, or nil."
+  (nelisp-ov--char-property-lookup position prop object t))
+
+(defun nelisp-ov--char-property-value (position prop object)
+  "Return the overlay value for PROP at POSITION without allocating a pair."
+  (nelisp-ov--char-property-lookup position prop object nil))
 
 (unless (fboundp 'get-char-property)
   (defun get-char-property (position prop &optional object)
     "Return the value of POSITION's property PROP, in OBJECT.
 Both overlay properties and text properties are checked."
-    (let ((found (nelisp-ov--char-property-and-overlay position prop object)))
+    (let ((found (nelisp-ov--char-property-value position prop object)))
       (if found
-          (car found)
+          found
         (get-text-property (nelisp-ov--pos position) prop object)))))
 
 (unless (fboundp 'get-char-property-and-overlay)

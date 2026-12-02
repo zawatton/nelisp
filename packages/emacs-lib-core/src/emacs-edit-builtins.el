@@ -2983,6 +2983,10 @@ has no `field' property, so field constraints leave motion unchanged."
          (or (null ext)
              (and (null (emacs-buffer--ext-text-props ext))
                   (null (emacs-buffer--ext-overlays ext)))))
+       (or (not (and (fboundp 'nelisp-buffer-p)
+                     (nelisp-buffer-p nelisp--current-buffer)
+                     (fboundp 'nelisp-buffer-text-properties)))
+           (null (nelisp-buffer-text-properties nelisp--current-buffer)))
        ;; Standalone NeLisp keeps overlays only in the buffer record, so the
        ;; sidecar test above alone reported no fields in a buffer whose only
        ;; field is an overlay (F426).

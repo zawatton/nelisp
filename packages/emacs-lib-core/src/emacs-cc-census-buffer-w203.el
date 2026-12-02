@@ -114,14 +114,23 @@
 (defun emacs-cc-census-buffer-w203--intervals (object)
   "Return OBJECT's stored intervals as zero-based triples sharing plists."
   (let* ((string (stringp object))
-         (ext (gethash object (if string emacs-buffer--string-state
-				emacs-buffer--state)))
+         (native-buffer
+          (and (not string) (fboundp 'nelisp-buffer-p)
+               (nelisp-buffer-p object)))
+         (ext (unless native-buffer
+                (gethash object (if string emacs-buffer--string-state
+				            emacs-buffer--state))))
          (offset (if string 0 1))
-         (intervals (if ext (emacs-buffer--ext-text-props ext)
-                      (nelisp--tp-list
-                       (if string (gethash object nelisp--tp-string-properties)
-                         (nelisp-buffer-text-properties object))
-                       offset t)))
+         (intervals
+          (cond
+           (ext (emacs-buffer--ext-text-props ext))
+           ((and native-buffer (fboundp 'nelisp--tp-list))
+            (nelisp--tp-list (nelisp-buffer-text-properties object) offset t))
+           (t
+            (nelisp--tp-list
+             (if string (gethash object nelisp--tp-string-properties)
+               (nelisp-buffer-text-properties object))
+             offset t))))
          (result nil))
     (dolist (interval intervals)
       (push (list (- (car interval) offset)
