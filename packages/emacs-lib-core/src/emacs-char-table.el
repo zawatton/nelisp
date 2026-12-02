@@ -1286,7 +1286,14 @@ If UNICODE-VALUES is non-nil, decode VALUE before passing it to FUNCTION."
       (setcdr key to)
       (when value (funcall function key decoded)))))
 
-(defun emacs-char-table--map-owned-parent (function parent range)
+(defun emacs-char-table--map-owned-call (function range value data)
+  "Emit a run from the owned table walker, with optional callback context."
+  (let ((key (if (= (car range) (cdr range)) (car range) range)))
+    (if data
+        (funcall function key value data)
+      (funcall function key value))))
+
+(defun emacs-char-table--map-owned-parent (function parent range data)
   "Continue the pending RANGE in PARENT, as chartab.c does for a nil run."
   (if (emacs-char-table--owned-p parent)
       (let* ((root (emacs-char-table--owner-root parent))
@@ -1297,17 +1304,17 @@ If UNICODE-VALUES is non-nil, decode VALUE before passing it to FUNCTION."
              (value (or raw (emacs-char-table--raw-ref
                              parent emacs-char-table--i-default))))
         (emacs-char-table--map-owned-slots function parent root 0 65536
-                                         range value))
+                                         range value data))
     ;; Retained native tables use the prelude's traversal.
     (let* ((saved (emacs-char-table-parent parent))
            (value (unwind-protect
                       (progn (emacs-char-table-set-parent parent nil)
                              (emacs-char-table-ref parent (car range)))
                     (emacs-char-table-set-parent parent saved))))
-      (nelisp--map-sub-char-table function parent value range parent))))
+      (nelisp--map-sub-char-table function parent value range parent data))))
 
 (defun emacs-char-table--map-owned-slots
-    (function table slots base width range value)
+    (function table slots base width range value data)
   "Walk owned SLOTS at BASE, with WIDTH characters per slot.
 RANGE holds the start of the pending run and the end of the traversal.
 Read each slot when reached so a callback can change later entries."
@@ -1326,7 +1333,7 @@ Read each slot when reached so a callback can change later entries."
               (setcdr range (1- next)))
             (setq value (emacs-char-table--map-owned-slots
                          function table children char (/ width (length children))
-                         range value)))
+                         range value data)))
           (setcdr range to))
          (t
           (unless entry
@@ -1339,13 +1346,10 @@ Read each slot when reached so a callback can change later entries."
               (when parent
                 (setcdr range (1- char))
                 (setq value (emacs-char-table--map-owned-parent
-                             function parent range)))
+                             function parent range data)))
               (when (and value (or (null parent) (not (eq value entry))))
                 (setcdr range (1- char))
-                (funcall function (if (= (car range) (cdr range))
-                                      (car range)
-                                    range)
-                         value)))
+                (emacs-char-table--map-owned-call function range value data)))
             (setq value entry)
             (setcar range char)
             (setcdr range to))))
@@ -1353,22 +1357,32 @@ Read each slot when reached so a callback can change later entries."
               char next)))
     value))
 
-(defun emacs-char-table--map-owned (function table)
+(defun emacs-char-table--map-owned (function table &optional data)
   "Walk an owned ordinary TABLE, using its live topology."
   (let* ((range (cons 0 emacs-char-table--max-char))
          (value (emacs-char-table--map-owned-slots
                  function table (emacs-char-table--owner-root table)
-                 0 65536 range (emacs-char-table--owner-cache-ref table 0)))
+                 0 65536 range (emacs-char-table--owner-cache-ref table 0) data))
          parent)
     (while (and (null value)
                 (setq parent (emacs-char-table--raw-ref
                               table emacs-char-table--i-parent)))
-      (setq value (emacs-char-table--map-owned-parent function parent range)
+      (setq value (emacs-char-table--map-owned-parent function parent range data)
             table parent))
     (when value
-      (funcall function (if (= (car range) (cdr range)) (car range) range)
-               value)))
+      (emacs-char-table--map-owned-call function range value data)))
   nil)
+
+(defun emacs-char-table--map-keymap (function table data)
+  "Walk TABLE's live runs, passing DATA to the keymap callback FUNCTION."
+  (cond ((and (emacs-char-table--owned-p table)
+              (not (emacs-char-table--unicode-property-p table)))
+         (emacs-char-table--map-owned function table data))
+        ((and (emacs-char-table--native-p table)
+              (fboundp 'nelisp--chartab-map-with-data))
+         (nelisp--chartab-map-with-data function table data))
+        (t (map-char-table (lambda (key value) (funcall function key value data))
+                           table))))
 
 (defun emacs-char-table-map (function ct)
   "Call FUNCTION with (KEY VALUE) for each non-nil effective run of CT.

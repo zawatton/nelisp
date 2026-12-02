@@ -278,3 +278,14 @@ emacs-char-table--native-vector-bridge-p
 nelisp--format-plain
 nelisp--set-lface-attribute
 nelisp--rd-one
+
+# keymap-speed2 traversal and dispatch
+keymap-set
+keymap--check
+key-valid-p
+nelisp--chartab-call
+nelisp--sub-char-table-p
+nelisp--char-table-vector
+nelisp--chartab-map-char-table
+nelisp--chartab-map-with-data
+nelisp--map-sub-char-table

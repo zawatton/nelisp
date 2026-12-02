@@ -16584,16 +16584,19 @@ or a character code.  Return VALUE.
                                    "Invalid RANGE argument to `set-char-table-range'"))))))
   value)
 
-(defun nelisp--chartab-call (function range val)
-  "Call FUNCTION as map_sub_char_table does: a character or the RANGE cons."
-  (if (eq (car range) (cdr range))
-      (funcall function (car range) val)
-    (funcall function range val)))
+(defun nelisp--chartab-call (function range val &optional data)
+  "Call FUNCTION with the current character or RANGE and its value VAL.
+A non-nil DATA is an extra callback argument for internal callers."
+  (let ((key (if (eq (car range) (cdr range)) (car range) range)))
+    (if data
+        (funcall function key val data)
+      (funcall function key val))))
 
-(defun nelisp--map-sub-char-table (function table val range top)
+(defun nelisp--map-sub-char-table (function table val range top &optional data)
   "chartab.c:715-830 `map_sub_char_table'.  TABLE is TOP or a sub-table.
-RANGE is the one cons GNU reuses for every call."
+RANGE is the one cons GNU reuses for every call.  DATA is callback context."
   (let ((from (car range)) (to (cdr range))
+        (default (funcall nelisp--chartab-native-range top nil))
         depth min-char max-char chars-in-block slots offset i c)
     (if (nelisp--sub-char-table-p table)
         (setq depth (aref table 1) min-char (aref table 2)
@@ -16606,14 +16609,15 @@ RANGE is the one cons GNU reuses for every call."
     (setq i (if (<= from min-char) 0 (/ (- from min-char) chars-in-block))
           c (+ min-char (* chars-in-block i)))
     (while (<= c max-char)
-      (let ((this (aref slots (+ offset i)))
+      (let ((this (nelisp--raw-aref slots (+ offset i)))
             (nextc (+ c chars-in-block)))
         (if (and (< depth 3) (nelisp--sub-char-table-p this))
             (progn
               (when (>= to nextc) (setcdr range (1- nextc)))
-              (setq val (nelisp--map-sub-char-table function this val range top)))
+              (setq val (nelisp--map-sub-char-table function this val range top data)
+                    default (funcall nelisp--chartab-native-range top nil)))
           (when (null this)
-            (setq this (funcall nelisp--chartab-native-range top nil)))
+            (setq this default))
           (unless (eq val this)
             (let ((different-value t))
               (when (null val)
@@ -16626,11 +16630,14 @@ RANGE is the one cons GNU reuses for every call."
                       (set-char-table-parent parent temp))
                     (setcdr range (1- c))
                     (setq val (nelisp--map-sub-char-table
-                               function parent val range parent))
+                               function parent val range parent data)
+                          default (funcall nelisp--chartab-native-range top nil))
                     (when (eq val this) (setq different-value nil)))))
               (when (and val different-value)
                 (setcdr range (1- c))
-                (nelisp--chartab-call function range val))
+                (nelisp--chartab-call function range val data)
+                ;; The callback may have changed the table's default.
+                (setq default (funcall nelisp--chartab-native-range top nil)))
               (setq val this from c)
               (setcar range c))))
         (setcdr range to))
@@ -16645,13 +16652,17 @@ range of characters that have the same value.
 VALUE is what (char-table-range CHAR-TABLE KEY) returns.
 
 \(fn FUNCTION CHAR-TABLE)"
+  (nelisp--chartab-map-with-data function char-table nil))
+
+(defun nelisp--chartab-map-with-data (function char-table data)
+  "Map CHAR-TABLE, passing non-nil DATA as an extra callback argument."
   ;; chartab.c:841-900 `map_char_table'.
   (nelisp--chartab-check char-table)
   (let* ((table char-table)
          (range (cons 0 #x3fffff))
          (val (let ((ascii (aref (nelisp--char-table-vector table) 0)))
                 (if (nelisp--sub-char-table-p ascii) (aref ascii 3) ascii))))
-    (setq val (nelisp--map-sub-char-table function table val range table))
+    (setq val (nelisp--map-sub-char-table function table val range table data))
     (while (and (null val) (char-table-parent table))
       (let* ((from (car range))
              (parent (char-table-parent table))
@@ -16659,10 +16670,10 @@ VALUE is what (char-table-range CHAR-TABLE KEY) returns.
         (set-char-table-parent parent nil)
         (setq val (aref parent from))
         (set-char-table-parent parent temp)
-        (setq val (nelisp--map-sub-char-table function parent val range parent)
+        (setq val (nelisp--map-sub-char-table function parent val range parent data)
               table parent)))
     (when val
-      (nelisp--chartab-call function range val)))
+      (nelisp--chartab-call function range val data)))
   nil)
 
 (defun nelisp--optimize-sub-char-table (table test)
