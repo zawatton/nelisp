@@ -5300,7 +5300,20 @@ the only case this function exists for."
   (defun special-variable-p (symbol)
     (nelisp--check-symbol symbol)
     (if (or (null symbol) (eq symbol t) (keywordp symbol)
-            (gethash symbol nelisp--special-variables)) t nil)))
+            (gethash symbol nelisp--special-variables))
+        t
+      ;; A positioned symbol passes the generic symbol check while the flag is
+      ;; active, but it cannot hit the bare-symbol declaration table above.
+      ;; Keep this normalization and native-registry lookup on that miss path.
+      (if (and symbols-with-pos-enabled (symbol-with-pos-p symbol))
+          (let ((bare (bare-symbol symbol)))
+            (nelisp--check-symbol bare)
+            (if (or (null bare) (eq bare t) (keywordp bare)
+                    (gethash bare nelisp--special-variables)
+                    (and (fboundp 'nelisp--env-globals-op)
+                         (nelisp--env-globals-op 'variable-special-p bare)))
+                t nil))
+        nil))))
 ;; Headless host frame: the standalone has no Emacs frame, so report the
 ;; controlling terminal's size from $COLUMNS/$LINES, falling back to the
 ;; conventional 80x24.  (Export the vars, or refine with a TIOCGWINSZ ioctl,

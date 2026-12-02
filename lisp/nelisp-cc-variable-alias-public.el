@@ -286,7 +286,11 @@
         result))
     (defun nl_pa_default_w (op name value env)
       (let ((canonical (nl_pa_canonical env name)))
-        (if (= canonical 0) 0
+        (if (= canonical 0)
+            (if (and (= (nl_val_tag name) 19)
+                     (= (nl_positioned_flag 0) 1))
+                (nl_pa_default_w op (heap-read-u64 (wf_word_view name) 8) value env)
+              0)
           (let* ((entry (nelisp_mirror_lookup_entry env canonical))
                  (cell (nelisp_frame_stack_find_kind (+ env 32) canonical 1 0))
                  (old (if (/= cell 0) (nl_cell_get_value_w cell 0)
@@ -307,7 +311,12 @@
                                (nelisp_env_setv_mirror_lazy env canonical value (+ env 64)))
                              value))))
                 (if (= void 1)
-                    (seq (nl_stash_void_variable env name) 0) old)))))))
+                    (if (and (= entry 0) (= (nl_val_tag name) 19)
+                             (= (nl_positioned_flag 0) 1))
+                        (nl_pa_default_w op
+                         (heap-read-u64 (wf_word_view name) 8) value env)
+                      (seq (nl_stash_void_variable env name) 0))
+                  old)))))))
     (defun nl_pa_watched_default_w (env name value _pad)
       (let* ((mark (nl_root_mark env)) (roots (nl_anchor_views env 2))
              (result (alloc-bytes 8 8)))
@@ -338,6 +347,8 @@
         ;; Doc 226 D5: GNU Fdefvaralias refuses a FORWARDED new alias.
         (if (= (sexp-name-eq op "variable-forwarded-p") 1)
             (if (= (extern-call nl_sym_forwarded_p env name) 1) 7 3)
+        (if (= (sexp-name-eq op "variable-special-p") 1)
+            (if (= (extern-call bf_declared_special_p env name) 1) 7 3)
         ;; GNU eval.c:889 internal--define-uninitialized-variable sets the
         ;; declared_special bit; internal-make-var-non-special clears it.
         (if (= (sexp-name-eq op "variable-declare-special") 1)
@@ -396,7 +407,7 @@
               (if (= canonical 0) 0
                 (if (= (sexp-name-eq op "constant-variable-p") 1)
                     (if (= (nelisp_mirror_is_constant env canonical) 1) 7 3)
-                  (nl_pa_public_name canonical 0))))))))))))))))))
+              (nl_pa_public_name canonical 0)))))))))))))))))))
   "WORD-only variable alias operations; no additional public native entry.")
 
 (provide 'nelisp-cc-variable-alias-public)

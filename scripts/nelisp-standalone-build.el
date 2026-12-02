@@ -24045,10 +24045,14 @@ eval applyfn.")
       (let* ((a (wf_arg_ptr args 0)) (tg (sexp-tag a)))
         (if (if (= tg 4) 1 (if (= tg 0) 1 (if (= tg 1) 1 0)))
             (nl_g4arm_copy_w 0 (wf_arg_word args 0))
-          (if (if (= tg 5) 1 (if (= tg 6) 1 (if (= tg 14) 1 (if (= tg 15) 1 0))))
-              (bf_intern_soft_w a 0)
-            (if (= tg 16) 3
-              (nl_abi_fail (bf_wrong_type_stringp a) 0))))))
+          (if (= tg 19)
+              (if (= (nl_positioned_flag 0) 1)
+                  (nl_g4arm_copy_w 0 (wf_arg_word args 0))
+                (nl_abi_fail (bf_wrong_type_stringp a) 0))
+            (if (if (= tg 5) 1 (if (= tg 6) 1 (if (= tg 14) 1 (if (= tg 15) 1 0))))
+                (bf_intern_soft_w a 0)
+              (if (= tg 16) 3
+                (nl_abi_fail (bf_wrong_type_stringp a) 0)))))))
     ;; A miss in an obarray made by `obarray-make': GNU Fintern's new symbol, put in the table
     ;; under NAME (what `nelisp--obarray-intern' does in Lisp).
     (defun wf_intern_new_w (args env tb)
@@ -24401,6 +24405,19 @@ bytes are written into a fresh 8-byte buffer instead."
 (defconst nelisp-standalone--applyfn-bytecode-helpers
   '((data-blob wf_bytecode_name_equal_bytes "equal" rodata)
     (defun wf_bytecode_name_equal_addr () (data-addr wf_bytecode_name_equal_bytes))
+    (defun wf_bytecode_set_positioned_value (env symbol value scratch)
+      (let* ((original (wf_bytecode_w_view symbol scratch))
+             (bare (heap-read-u64 original 8))
+             (tag (wf_bytecode_w_tag bare)))
+        (if (or (= tag 0) (= tag 1))
+            (bf_setting_constant bare)
+          (if (or (= tag 4) (= tag 16))
+              (if (= (bf_keyword_raw bare) 1)
+                  (if (= (wf_bytecode_w_eq bare value scratch) 1)
+                      0
+                    (bf_setting_constant bare))
+                (bf_set_dynamic_value env bare (wf_bytecode_w_view value scratch)))
+            (bf_wrong_type_symbolp original)))))
     (defun wf_bytecode_slot (slots index)
       (+ slots (* index 32)))
     (defun wf_bytecode_copy (dst src)
@@ -25755,6 +25772,16 @@ bytes are written into a fresh 8-byte buffer instead."
               -2
             (seq
              (setq entry (wf_bytecode_switch_find table key (nl_ht_test_mode table)))
+             ;; The bytecode VM's ordinary Bswitch fast path declines a
+             ;; positioned key.  On its slow-path hash miss only, retry the
+             ;; bare symbol so cconv's symbol-keyed pcase jump tables match.
+             (if (and (= entry 0) (= (nl_val_tag key) 19)
+                      (= (nl_positioned_flag 0) 1))
+                 (setq entry
+                       (wf_bytecode_switch_find
+                        table (heap-read-u64 (wf_word_view key) 8)
+                        (nl_ht_test_mode table)))
+               0)
              (if (= entry 0)
                  -1
                (let* ((target (nl_ht_entry_value table entry)))
@@ -31170,12 +31197,21 @@ bytes are written into a fresh 8-byte buffer instead."
                                   0 (setq done 4)))
                           (if (or (= tag 0) (= tag 1))
                               0
-                            (seq (bf_wrong_type_symbolp (wf_bytecode_w_view w (wf_bytecode_scratch curfp)))
-                                 (setq done 4))))))
+                            (if (and (= tag 19) (= (nl_positioned_flag 0) 1))
+                                (let* ((value
+                                        (bf_symbol_value_positioned_w
+                                         (wf_bytecode_w_view w (wf_bytecode_scratch curfp)) env)))
+                                  (if (= value 0)
+                                      (setq done 4)
+                                    (seq (ptr-write-u64 top 0 value) 0)))
+                              (seq (bf_wrong_type_symbolp
+                                    (wf_bytecode_w_view w (wf_bytecode_scratch curfp)))
+                                   (setq done 4)))))))
                      ((= base 76)
                       (let* ((symbol (heap-read-u64 next 0))
                              (value (heap-read-u64 top 0))
-                             (tag (wf_bytecode_w_tag symbol)))
+                             (tag (wf_bytecode_w_tag symbol))
+                             (set-rc 1))
                         (if (or (= tag 4) (= tag 16))
                             (if (= (bf_keyword_raw symbol) 1)
                                 (if (= (wf_bytecode_w_eq symbol value (wf_bytecode_scratch curfp)) 1)
@@ -31188,10 +31224,19 @@ bytes are written into a fresh 8-byte buffer instead."
                                   (seq (ptr-write-u64 next 0 value)
                                        (setq sp (- sp 1)))
                                 (setq done 4)))
-                          (seq (if (or (= tag 0) (= tag 1))
-                                   (bf_setting_constant (wf_bytecode_w_view symbol (wf_bytecode_scratch curfp)))
-                                 (bf_wrong_type_symbolp (wf_bytecode_w_view symbol (wf_bytecode_scratch curfp))))
-                               (setq done 4)))))
+                          (if (and (= tag 19) (= (nl_positioned_flag 0) 1))
+                              (seq
+                               (setq set-rc
+                                     (wf_bytecode_set_positioned_value
+                                      env symbol value (wf_bytecode_scratch curfp)))
+                               (if (= set-rc 0)
+                                   (seq (ptr-write-u64 next 0 value)
+                                        (setq sp (- sp 1)))
+                                 (setq done 4)))
+                            (seq (if (or (= tag 0) (= tag 1))
+                                     (bf_setting_constant (wf_bytecode_w_view symbol (wf_bytecode_scratch curfp)))
+                                   (bf_wrong_type_symbolp (wf_bytecode_w_view symbol (wf_bytecode_scratch curfp))))
+                                 (setq done 4))))))
                      ((or (= base 59) (= base 167) (= base 168)
                           (= base 60) (= base 57))
                       (ptr-write-u64 top 0
@@ -31390,7 +31435,12 @@ bytes are written into a fresh 8-byte buffer instead."
                                (v (if (if (= (logand sym 1) 1) (or (= sym 3) (= sym 7))
                                         (or (= (nl_val_tag sym) 4) (= (nl_val_tag sym) 16)))
                                       (wf_bytecode_get_word env sym (heap-read-u64 (+ mem (* (- sp 1) 8)) 0) 1)
-                                    (seq (bf_wrong_type_symbolp (wf_word_view sym)) 0))))
+                                    (if (and (= (nl_val_tag sym) 19)
+                                             (= (nl_positioned_flag 0) 1))
+                                        (wf_bytecode_get_word
+                                         env (heap-read-u64 (wf_word_view sym) 8)
+                                         (heap-read-u64 (+ mem (* (- sp 1) 8)) 0) 1)
+                                      (seq (bf_wrong_type_symbolp (wf_word_view sym)) 0)))))
                           (if (= v 0) (setq done 4)
                             (seq (ptr-write-u64 (+ mem (* (- sp 2) 8)) 0 v)
                                  (setq sp (- sp 1)))))))
@@ -37934,7 +37984,11 @@ bytes are written into a fresh 8-byte buffer instead."
           (if (if (= tg 4) 1 (= tg 16))
               (if (= create 1) (nl_pa_entry env sym)
                 (nelisp_mirror_lookup_entry_owned env sym))
-            -1))))
+            (if (= tg 19)
+                (if (= (nl_positioned_flag 0) 1)
+                    (nl_pl_entry env (heap-read-u64 (wf_word_view sym) 8) create)
+                  -1)
+              -1)))))
     (defun nl_pl_read (entry)
       (let* ((pl (nl_ent_w entry 2))) (if (= pl 0) 3 pl)))
     ;; fns.c plist_get: the value after the first `eq' KEY, nil otherwise; a cycle or a
@@ -39492,7 +39546,11 @@ bytes are written into a fresh 8-byte buffer instead."
         (if (= tag 0) 3
           (if (or (= tag 4) (= tag 16) (= tag 1))
               (if (= (nl_val_tag (bf_function_cell_w sym env)) 0) 3 7)
-            0))))
+            (if (= tag 19)
+                (if (= (nl_positioned_flag 0) 1)
+                    (bf_fboundp_value_w (heap-read-u64 (wf_word_view sym) 8) env)
+                  0)
+              0)))))
     ;; The common cases of Ffboundp and Ffunctionp both need the raw
     ;; function cell. Typed symbols own the cell at +24. For symbol views
     ;; and the immediate symbol t, use the mirror's raw lookup.
@@ -39546,6 +39604,12 @@ bytes are written into a fresh 8-byte buffer instead."
                        (if (= type 0) 7 (if (= (nl_val_tag type) 0) 7 3))))
                     (t 3))
                  3))))
+          ;; Positioned symbols are accepted only when no ordinary callable
+          ;; case matched, keeping plain functionp successes on their fast path.
+          ((= tag 19)
+           (if (= (nl_positioned_flag 0) 1)
+               (bf_functionp_value_w (heap-read-u64 def 8) env)
+             3))
           (t 3)))))
     (defun bf_functionp_w (args env _pad)
       (let* ((object (wf_arg_word args 0)) (result (bf_functionp_value_w object env)))
@@ -39571,7 +39635,18 @@ bytes are written into a fresh 8-byte buffer instead."
               (if (= value 2) 3
                 (if (= value 0) 0
                   (if (= (bf_fboundp_cell_p value) 0) 3 value))))
-          (nl_abi_fail (bf_wrong_type_symbolp sym) 0))))
+          (if (= (sexp-tag sym) 19)
+              (if (= (nl_positioned_flag 0) 1)
+                  (let* ((bare (heap-read-u64 sym 8)) (tag (sexp-tag bare)))
+                    (if (or (= tag 0) (= tag 1)) 3
+                      (if (or (= tag 4) (= tag 16))
+                          (let* ((value (nelisp_env_lookup_function_w mirror unbound bare 0)))
+                            (if (= value 2) 3
+                              (if (= value 0) 0
+                                (if (= (bf_fboundp_cell_p value) 0) 3 value))))
+                        (nl_abi_fail (bf_wrong_type_symbolp sym) 0))))
+                (nl_abi_fail (bf_wrong_type_symbolp sym) 0))
+            (nl_abi_fail (bf_wrong_type_symbolp sym) 0)))))
     ;; Keep declaration metadata separate from variable values. The prelude
     ;; and the native fast paths share this per-environment registry.
     (defun bf_special_registry (env create)
@@ -39795,7 +39870,11 @@ bytes are written into a fresh 8-byte buffer instead."
                        (w (if (= plain 0) (nl_sym_find_value_w env sym 0)
                             (if (= (wf_bytecode_w_unbound_p env plain) 1) 2 plain))))
                   (if (or (= w 0) (= w 2)) 3 7)))
-            (nl_abi_fail (bf_wrong_type_symbolp (wf_word_view sym)) 0)))))
+            (if (= tag 19)
+                (if (= (nl_positioned_flag 0) 1)
+                    (bf_boundp_value_w (heap-read-u64 (wf_word_view sym) 8) env)
+                  (nl_abi_fail (bf_wrong_type_symbolp (wf_word_view sym)) 0))
+              (nl_abi_fail (bf_wrong_type_symbolp (wf_word_view sym)) 0))))))
     (defun bf_boundp_fast_w (sym env)
       (if (or (= sym 3) (= sym 7)) 7
         (if (if (= (logand sym 7) 6) (= (wf_bytecode_w_symobj_p sym) 0) 1) 0
@@ -40417,7 +40496,25 @@ bytes are written into a fresh 8-byte buffer instead."
                     (nl_abi_fail (bf_setting_constant sym) 0))
                 (let* ((rc (bf_set_dynamic_value env sym val)))
                   (if (= rc 0) (nl_cons_car_word (nl_cons_cdr_word args)) (nl_abi_fail rc 0))))
-            (nl_abi_fail (bf_wrong_type_symbolp sym) 0)))))
+            (if (= tag 19)
+                (bf_set_positioned_w args env sym)
+              (nl_abi_fail (bf_wrong_type_symbolp sym) 0))))))
+    (defun bf_set_positioned_w (args env original)
+      (if (= (nl_positioned_flag 0) 1)
+          (let* ((sym (heap-read-u64 original 8))
+                 (val (wf_arg_ptr args 1)) (tag (sexp-tag sym)))
+            (if (or (= tag 0) (= tag 1))
+                (nl_abi_fail (bf_setting_constant sym) 0)
+              (if (or (= tag 4) (= tag 16))
+                  (if (= (bf_keyword_raw sym) 1)
+                      (if (= (bf_eq2 sym val) 1)
+                          (nl_cons_car_word (nl_cons_cdr_word args))
+                        (nl_abi_fail (bf_setting_constant sym) 0))
+                    (let* ((rc (bf_set_dynamic_value env sym val)))
+                      (if (= rc 0) (nl_cons_car_word (nl_cons_cdr_word args))
+                        (nl_abi_fail rc 0))))
+                (nl_abi_fail (bf_wrong_type_symbolp original) 0))))
+        (nl_abi_fail (bf_wrong_type_symbolp original) 0)))
     (defun bf_makunbound_w (args env _pad)
       (let* ((sym (wf_arg_ptr args 0)) (tag (sexp-tag sym)))
         (if (or (= tag 0) (= tag 1))
@@ -40745,6 +40842,20 @@ bytes are written into a fresh 8-byte buffer instead."
          (nelisp_cons_construct msg 3 data)
          (nl_exit_signal_w tag data)
          1)))
+    (defun bf_symbol_value_positioned_w (original env)
+      (if (= (nl_positioned_flag 0) 1)
+          (let* ((sym (heap-read-u64 original 8)) (tag (sexp-tag sym)))
+            (if (or (= tag 0) (= tag 1))
+                (nl_g4arm_copy_w 0 sym)
+              (if (or (= tag 4) (= tag 16))
+                  (if (= (bf_keyword_raw sym) 1)
+                      (nl_g4arm_copy_w 0 sym)
+                    (let* ((value (nl_sym_find_value_w env sym 0)))
+                      (if (or (= value 0) (= value 2))
+                          (seq (nl_stash_void_variable env sym) 0)
+                        value)))
+                (nl_abi_fail (bf_wrong_type_symbolp original) 0))))
+        (nl_abi_fail (bf_wrong_type_symbolp original) 0)))
     (defun bf_symbol_value_w (args env _pad)
   (let* ((sym (wf_arg_ptr args 0)) (w (nl_sym_find_value_w env sym 0)))
     (if (or (= w 0) (= w 2)) (seq (nl_stash_void_variable env sym) 0) w)))
@@ -43341,11 +43452,17 @@ into that constant unconditionally is what broke every aarch64 build."
                                (nl_abi_fail (bf_wrong_type_stringp cp) 0))))
     ((:lit "set")      :word . (bf_set_w args env 0))
     ((:lit "makunbound") :word . (bf_makunbound_w args env 0))
-    ((:lit "symbol-value") :word . (if (if (or (= (sexp-tag (wf_arg_ptr args 0)) 4) (= (sexp-tag (wf_arg_ptr args 0)) 16)) 1
-                                   (if (= (sexp-tag (wf_arg_ptr args 0)) 0) 2
-                                     (if (= (sexp-tag (wf_arg_ptr args 0)) 1) 2 0)))
-                            (if (or (= (sexp-tag (wf_arg_ptr args 0)) 4) (= (sexp-tag (wf_arg_ptr args 0)) 16)) (if (= (bf_keyword_raw (wf_arg_ptr args 0)) 1) (nl_g4arm_copy_w 0 (wf_arg_word args 0)) (bf_symbol_value_w args env 0)) (nl_g4arm_copy_w 0 (wf_arg_word args 0)))
-                          (nl_abi_fail (bf_wrong_type_symbolp (wf_arg_ptr args 0)) 0)))
+    ((:lit "symbol-value") :word .
+     (let* ((sym (wf_arg_ptr args 0)) (tag (sexp-tag sym)))
+       (if (or (= tag 4) (= tag 16))
+           (if (= (bf_keyword_raw sym) 1)
+               (nl_g4arm_copy_w 0 (wf_arg_word args 0))
+             (bf_symbol_value_w args env 0))
+         (if (or (= tag 0) (= tag 1))
+             (nl_g4arm_copy_w 0 (wf_arg_word args 0))
+           (if (= tag 19)
+               (bf_symbol_value_positioned_w sym env)
+             (nl_abi_fail (bf_wrong_type_symbolp sym) 0))))))
     ((:lit "fboundp")  :word . (bf_fboundp_w args env 0))
     ((:lit "symbol-function") :word . (bf_symbol_function_w args env 0))
     ((:lit "boundp")   :word . (bf_boundp_w args env 0))
@@ -48798,7 +48915,11 @@ from the patched combiner-cons (see `nelisp-standalone--patch-combiner-cons').")
      ;; Route definitions through the Lisp helper so explicit autoload loads
      ;; can log defalias/defun history while raw fset remains untracked.
      (if (= (sexp-tag args) 7)
-         (let* ((nf_ptr (nl_cons_car_word args))
+         (let* ((raw_nf_ptr (nl_cons_car_word args))
+                (nf_ptr (if (and (= (nl_val_tag raw_nf_ptr) 19)
+                                 (= (nl_positioned_flag 0) 1))
+                            (heap-read-u64 (wf_word_view raw_nf_ptr) 8)
+                          raw_nf_ptr))
                 (rest_ptr (nl_cons_cdr_word args)))
            (if (= (sexp-tag rest_ptr) 7)
                (let* ((df_ptr (nl_cons_car_word rest_ptr))
@@ -65787,7 +65908,11 @@ signalled abort it builds err_out=(TAG . VAL) from the M6 arena stash so
                         (= (wf_bytecode_w_unbound_p env (nl_ent_w entry 1)) 1))
                       (nl_n3_special_name sym)
                     (bf_special_form_p_walk (nl_ent_ptr entry 1) env (+ depth 1))))
-              0)))))))
+              (if (if (= (sexp-tag sym) 19)
+                      (= (nl_positioned_flag 0) 1)
+                    0)
+                  (bf_special_form_p_walk (heap-read-u64 sym 8) env (+ depth 1))
+                0))))))))
 
 ;; Every evaluated cons with a symbol head ran `nl_apply_special''s whole
 ;; chain of name compares -- about 15 `nl_sp_eq_lit' calls for `<' or `1+'
@@ -66316,7 +66441,13 @@ This swaps `nl_bf_bind_rest' for the rc/lifetime-safe version and makes
                                    mirror_ptr sym_ptr sym_scratch 0)
                                   (nl_sexp_clone_into def_ptr out)
                                   0)))))))))
-             (nl_apply_stash_wrong_symbolp env sym_ptr)))))))
+             (if (and (= (sexp-tag sym_ptr) 19)
+                      (= (nl_positioned_flag 0) 1))
+                 (nl_apply_do_fset_w
+                  (nelisp_cons_construct_w
+                   (heap-read-u64 sym_ptr 8) (nl_cons_cdr_word args_list_ptr) 0)
+                  env 0)
+               (nl_apply_stash_wrong_symbolp env sym_ptr))))))))
 
   "Rc-correct, `not'-free replacement for the shipped nl_apply_do_fset.")
 
@@ -66338,7 +66469,18 @@ This swaps `nl_bf_bind_rest' for the rc/lifetime-safe version and makes
                  (let* ((mirror_ptr (+ env 0)) (unbound_ptr (+ env 64))
                         (rc (nelisp_env_lookup_function mirror_ptr unbound_ptr arg0_ptr out)))
                    (if (= rc 0) 0 (nl_apply_write_nil out)))
-               (nl_apply_stash_wrong_symbolp env arg0_ptr)))
+               (if (= tag 19)
+                   (if (= (nl_positioned_flag 0) 1)
+                       (let* ((bare (heap-read-u64 arg0_ptr 8))
+                              (bare_tag (sexp-tag bare)))
+                         (if (or (= bare_tag 0) (= bare_tag 1)
+                                 (= bare_tag 4) (= bare_tag 16))
+                             (let* ((mirror_ptr (+ env 0)) (unbound_ptr (+ env 64))
+                                    (rc (nelisp_env_lookup_function mirror_ptr unbound_ptr bare out)))
+                               (if (= rc 0) 0 (nl_apply_write_nil out)))
+                           (nl_apply_stash_wrong_symbolp env arg0_ptr)))
+                     (nl_apply_stash_wrong_symbolp env arg0_ptr))
+                 (nl_apply_stash_wrong_symbolp env arg0_ptr))))
          (let* ((bytes (alloc-bytes 16 1)) (name (alloc-bytes 32 8))
                 (signal_slot (alloc-bytes 32 8)))
            (seq
@@ -66702,7 +66844,18 @@ patches operate on the same combiner-apply source.  Keeps lisp/ pristine."
               (let* ((word (nelisp_env_lookup_function_w env (+ env 64) (wf_word_view name) 0)))
                 ;; The public symbol-function operation returns nil on a miss.
                 (if (or (= word 0) (= word 2)) 3 word))
-            (seq (nl_apply_stash_wrong_symbolp env (wf_word_view name)) 0)))
+            (if (= tag 19)
+                (if (= (nl_positioned_flag 0) 1)
+                    (let* ((bare (heap-read-u64 (wf_word_view name) 8))
+                           (bare-tag (nl_val_tag bare)))
+                      (if (or (= bare-tag 0) (= bare-tag 1)
+                              (= bare-tag 4) (= bare-tag 16))
+                          (let* ((word (nelisp_env_lookup_function_w
+                                        env (+ env 64) (wf_word_view bare) 0)))
+                            (if (or (= word 0) (= word 2)) 3 word))
+                        (seq (nl_apply_stash_wrong_symbolp env (wf_word_view name)) 0)))
+                  (seq (nl_apply_stash_wrong_symbolp env (wf_word_view name)) 0))
+              (seq (nl_apply_stash_wrong_symbolp env (wf_word_view name)) 0))))
       (let* ((bytes (alloc-bytes 16 1)) (signal-slot (alloc-bytes 32 8)))
         (seq
          (ptr-write-u64 bytes 0 7362660191469140339)
@@ -66872,6 +67025,7 @@ patches operate on the same combiner-apply source.  Keeps lisp/ pristine."
           3))
 
   (if (or (= (sexp-name-eq (nl_apply_list_nth args 0) "indirect-variable") 1)
+          (= (sexp-name-eq (nl_apply_list_nth args 0) "variable-special-p") 1)
           (= (sexp-name-eq (nl_apply_list_nth args 0) "variable-entry-slot") 1)
           (= (sexp-name-eq (nl_apply_list_nth args 0) "variable-entry-slot-create") 1)
           (= (sexp-name-eq (nl_apply_list_nth args 0) "variable-entry-slot-set") 1)
@@ -69477,6 +69631,10 @@ of DEFUN-NAMES in the unit's source (for persistent-install escape sites)."
              (if (equal (last xs 2) `((nl_sexp_clone_into def_ptr ,out) 0))
                  (if (butlast xs 2) `(,(car x) ,@(butlast xs 2) definition-word) 'definition-word)
                `(,(car x) ,@(butlast xs) ,(tail (car (last xs)))))))
+          ;; The positioned-symbol retry already uses the word ABI and its
+          ;; result is the definition word; preserve it instead of treating
+          ;; it as a legacy side-effect-only call.
+          ((and (consp x) (eq (car x) 'nl_apply_do_fset_w)) x)
           ((has-out x) (error "unconverted fset output: %S" x))
           (t `(seq ,x 0)))))
     (let ((body (tail form)))
@@ -69536,6 +69694,19 @@ tails run against a private box), and the (rc, OUT) adapter F."
                     ((walk (tree)
                        (cond
                         ((not (consp tree)) tree)
+                        ((and (eq (car tree) 'seq)
+                              (equal (cdr tree)
+                                     '((nl_apply_stash_invalid_function env func_ptr) 0)))
+                         (cl-incf stashes)
+                         `(if (and (= (nl_val_tag func_ptr) 19)
+                                   (= (nl_positioned_flag 0) 1))
+                              (nl_n4_apply_raw_w
+                               (wf_word_view
+                                (heap-read-u64 (wf_word_view func_ptr) 8))
+                               args_list_ptr env
+                               (if (= orig 0) func_ptr orig))
+                            (seq (nl_apply_stash_invalid_function
+                                  env (if (= orig 0) func_ptr orig)) 0)))
                         ((and (memq (car tree) '(nl_cons_stash_void_function
                                                  nl_apply_stash_invalid_function))
                               (equal (cdr tree) '(env func_ptr)))
@@ -72334,7 +72505,10 @@ two flag bits 20 and 21."
                              form_ptr head_ptr tail_ptr env)))))))))
           (if (= head-tag 16)
               (nl_eic_symbol_w form_ptr head_ptr tail_ptr env)
-            (nl_eic_callable_w head_ptr tail_ptr env (nl_root_mark env)))))))))
+            (if (and (= head-tag 19) (= (nl_positioned_flag 0) 1))
+                (nl_eval_inner_cons_w
+                 form_ptr (nl_word_payload head_ptr) tail_ptr env 0)
+              (nl_eic_callable_w head_ptr tail_ptr env (nl_root_mark env))))))))))
 
 (defun nelisp-standalone--patch-combiner-cons-word (src)
   "SRC with the legacy evaluator chain replaced by its Doc 215 word forms."
