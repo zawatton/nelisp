@@ -201,6 +201,21 @@ primitive to distinguish standalone execution from host Emacs."
     (when (and match (emacs-minibuffer-builtins--obarray-regexps-p string))
       (if predicate (funcall predicate (car match)) t))))
 
+(defun emacs-minibuffer-builtins--plain-list-completions (string collection predicate)
+  "Complete a list with case-sensitive prefixes and no regexp filters."
+  (let ((n (length string)) matches)
+    (while (consp collection)
+      (let* ((item (car collection))
+             (key (if (consp item) (car item) item))
+             (name (cond ((stringp key) key)
+                         ((symbolp key) (symbol-name key)))))
+        (when (and name (>= (length name) n)
+                   (or (= n 0) (eq t (compare-strings string 0 nil name 0 n)))
+                   (or (null predicate) (funcall predicate item)))
+          (setq matches (cons name matches))))
+      (setq collection (cdr collection)))
+    matches))
+
 (defun emacs-minibuffer-builtins--completion-candidates (string collection predicate)
   "Collect matching names, passing original entries to PREDICATE."
   (let (matches)
@@ -210,18 +225,9 @@ primitive to distinguish standalone execution from host Emacs."
      ((and (listp collection)
            (not (and (boundp 'completion-ignore-case) completion-ignore-case))
            (not (and (boundp 'completion-regexp-list) completion-regexp-list)))
-      (let ((n (length string)))
-        (while (consp collection)
-          (let* ((item (car collection))
-                 (key (if (consp item) (car item) item))
-                 (name (cond ((stringp key) key)
-                             ((symbolp key) (symbol-name key)))))
-            (when (and name
-                       (>= (length name) n)
-                       (eq t (compare-strings string 0 nil name 0 n))
-                       (or (null predicate) (funcall predicate item)))
-              (setq matches (cons name matches))))
-          (setq collection (cdr collection)))))
+      (setq matches
+            (emacs-minibuffer-builtins--plain-list-completions
+             string collection predicate)))
      ((hash-table-p collection)
       (maphash
        (lambda (key value)
@@ -260,27 +266,59 @@ primitive to distinguish standalone execution from host Emacs."
     (let* ((best (car matches))
            (common (length best))
            (ignore-case (and (boundp 'completion-ignore-case)
-                            completion-ignore-case)))
-      (dolist (candidate (cdr matches))
-        (let ((i 0) (limit (min common (length candidate))))
-          (while (and (< i limit)
-                      (eq t (compare-strings best i (1+ i)
-                                             candidate i (1+ i) ignore-case)))
-            (setq i (1+ i)))
-          (setq common i))
-        ;; Prefer a candidate that is itself the common prefix, then
-        ;; a spelling whose prefix agrees with the input's case.
-        (when (and ignore-case
-                   (or (and (= (length candidate) common)
-                            (> (length best) common))
-                       (and (or (> (length best) common)
-                                (= (length candidate) common))
-                            (not (eq t (compare-strings
-                                        string 0 nil best 0 (length string))))
-                            (eq t (compare-strings
-                                   string 0 nil candidate 0 (length string))))))
-          (setq best candidate)))
+                            completion-ignore-case))
+           (remaining (cdr matches)))
+      (while remaining
+        (let* ((candidate (car remaining))
+               (limit (min common (length candidate)))
+               (comparison (if (= limit 0) t
+                             (compare-strings best 0 limit
+                                              candidate 0 limit ignore-case))))
+          ;; GNU minibuf.c uses the mismatch position from compare-strings
+          ;; to find the shared prefix in one traversal.
+          (setq common (if (eq comparison t) limit (1- (abs comparison))))
+          ;; Prefer a candidate that is itself the common prefix, then
+          ;; a spelling whose prefix agrees with the input's case.
+          (when (and ignore-case
+                     (or (and (= (length candidate) common)
+                              (> (length best) common))
+                         (and (or (> (length best) common)
+                                  (= (length candidate) common))
+                              (not (eq t (compare-strings
+                                          string 0 nil best 0 (length string))))
+                              (eq t (compare-strings
+                                     string 0 nil candidate 0 (length string))))))
+            (setq best candidate))
+          (setq remaining (cdr remaining))))
       (substring best 0 common)))))
+
+(defun emacs-minibuffer-builtins--try-plain-list (string collection)
+  "Find STRING's common completion in COLLECTION without collecting matches."
+  (let ((prefix-size (length string)) best (common 0) multiple)
+    (while (and (consp collection) (not (and multiple (= common prefix-size))))
+      (let* ((item (car collection))
+             (key (if (consp item) (car item) item))
+             (name (cond ((stringp key) key)
+                         ((symbolp key) (symbol-name key)))))
+        (when (and name (>= (length name) prefix-size)
+                   (or (= prefix-size 0)
+                       (eq t (compare-strings string 0 nil name 0 prefix-size))))
+          (if (null best)
+              (progn
+                (setq best name)
+                (setq common (length name)))
+            (let* ((limit (min common (length name)))
+                   (comparison (compare-strings best 0 limit name 0 limit))
+                   (shared (if (eq comparison t) limit (1- (abs comparison)))))
+              (setq multiple (or multiple (not (= common (length name)))
+                                 (not (= common shared))))
+              (setq common shared)))))
+
+      (setq collection (cdr collection)))
+    (when best
+      (if (and (not multiple) (= common prefix-size))
+          t
+        (substring best 0 common)))))
 
 (when (emacs-minibuffer-builtins--install-function-p 'try-completion)
   (defun try-completion (&rest arguments)
@@ -300,9 +338,12 @@ expression filtering follow the standard completion variables."
         (if (or (functionp collection)
                 (not (or (listp collection) (hash-table-p collection))))
             (funcall collection string predicate nil)
-          (emacs-minibuffer-builtins--completion-result
-           string (emacs-minibuffer-builtins--completion-candidates
-                   string collection predicate)))))))
+          (if (and (listp collection) (null predicate)
+                   (not completion-ignore-case) (not completion-regexp-list))
+              (emacs-minibuffer-builtins--try-plain-list string collection)
+            (emacs-minibuffer-builtins--completion-result
+             string (emacs-minibuffer-builtins--completion-candidates
+                     string collection predicate))))))))
 
 (when (emacs-minibuffer-builtins--install-function-p 'all-completions)
   (defun all-completions (&rest arguments)

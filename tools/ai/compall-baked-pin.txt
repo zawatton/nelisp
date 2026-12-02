@@ -1,0 +1,13 @@
+emacs-buffer-builtins--indirect-kill
+emacs-buffer-builtins--kill-one
+emacs-minibuffer-builtins--completion-match-p
+emacs-minibuffer-builtins--completion-name
+regexp-opt
+regexp-opt-group
+try-completion
+window-list-1
+all-completions
+emacs-minibuffer-builtins--completion-result
+emacs-minibuffer-builtins--plain-list-completions
+string-match-p
+emacs-minibuffer-builtins--try-plain-list
