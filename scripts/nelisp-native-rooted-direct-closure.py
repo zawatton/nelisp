@@ -15,6 +15,8 @@ MAX_FUNCTION_BYTES = 65536
 # Keep the full authenticated metadata document bounded while allowing the
 # merged reader's relocation and symbol dictionaries to exceed 4 MiB.
 MAX_METADATA_BYTES = 12 * 1024 * 1024
+MAX_UNIT_BYTES = 72 * 1024 * 1024
+MAX_TOTAL_UNIT_BYTES = 112 * 1024 * 1024
 # 640 KiB: the F1 closure measures 530,615 B on Win64 (296 functions,
 # call-path merge 915e1a17a plus the Schannel arity fix), 538,922 B at the
 # symbols-lane tip, and 450,361 B (295) / 441,058 B (300) on Linux; the
@@ -55,9 +57,9 @@ def unit_owners(metadata, directory):
         if path.resolve().parent != directory.resolve():
             raise ValueError("Unit source escapes its owner directory")
         total_unit_bytes += path.stat().st_size
-        if total_unit_bytes > 64 * 1024 * 1024:
+        if total_unit_bytes > MAX_TOTAL_UNIT_BYTES:
             raise ValueError("Aggregate unit source input bound")
-        raw = bounded_read(path, 32 * 1024 * 1024)
+        raw = bounded_read(path, MAX_UNIT_BYTES)
         if hashlib.sha256(raw).hexdigest() != unit["unit-sha256"]:
             raise ValueError("Unit source hash differs")
         match = re.search(rb"\(text :nelisp-cache-bytes-hex \"([0-9a-f]+)\"", raw)

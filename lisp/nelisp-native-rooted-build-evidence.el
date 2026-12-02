@@ -5,6 +5,11 @@
 (defconst nelisp-native-rooted-build-evidence-metadata-limit (* 12 1024 1024)
   "Maximum byte size of active-unit-metadata.json.")
 
+(defconst nelisp-native-rooted-build-evidence-unit-raw-limit (* 32 1024 1024))
+(defconst nelisp-native-rooted-build-evidence-total-raw-limit (* 48 1024 1024))
+(defconst nelisp-native-rooted-build-evidence-unit-file-limit (* 72 1024 1024))
+(defconst nelisp-native-rooted-build-evidence-total-file-limit (* 112 1024 1024))
+
 (defun nelisp-native-rooted-build-evidence-source-hash (path limit)
   "Hash a bounded existing generation input before reading it."
   (unless (and (file-regular-p path)
@@ -112,8 +117,9 @@ evidence before compiling the driver. Unknown or ambiguous inputs are refused."
           (when (stringp (cdr section))
             (setq size (+ size (string-bytes (cdr section))))))
         (setq total (+ total size))
-        (unless (and (<= size 16777216) (<= total 33554432))
-          (error "Active unit byte input bound"))
+        (unless (and (<= size nelisp-native-rooted-build-evidence-unit-raw-limit)
+                     (<= total nelisp-native-rooted-build-evidence-total-raw-limit))
+          (error "Active unit byte input bound: %s (%d bytes, %d total)" name size total))
         (let* ((encoded (copy-sequence unit))
                (path (expand-file-name (concat name ".unit") directory)))
           (plist-put encoded :sections
@@ -142,16 +148,17 @@ evidence before compiling the driver. Unknown or ambiguous inputs are refused."
                   (write-region printed nil path nil 'silent))
               (with-temp-file path (insert printed)))
             (setq encoded-total (+ encoded-total (file-attribute-size (file-attributes path))))
-            ;; Encoded bounds are twice the raw byte bounds above: each section byte
-            ;; prints as two hex digits.  The old 16/32 MiB encoded limits equalled
-            ;; the raw limits and were exceeded once applyfn-reader.obj grew past
-            ;; ~8 MiB of text (larger AOT code), failing the Windows build.
-            (unless (<= encoded-total 67108864) (error "Encoded active unit aggregate bound"))
-            (setq hash (if (and ascii (= (length printed)
-                                         (file-attribute-size (file-attributes path)))
-                                (<= (length printed) 33554432))
-                           (secure-hash 'sha256 printed)
-                         (nelisp-native-rooted-build-evidence-source-hash path 33554432)))
+            ;; Unit files include two hex digits per section byte and the
+            ;; printed symbols, relocations, layout, and stack maps.
+            (unless (<= encoded-total nelisp-native-rooted-build-evidence-total-file-limit)
+              (error "Encoded active unit aggregate bound: %d bytes" encoded-total))
+            (setq hash
+                  (if (and ascii
+                           (= (length printed) (file-attribute-size (file-attributes path)))
+                           (<= (length printed) nelisp-native-rooted-build-evidence-unit-file-limit))
+                      (secure-hash 'sha256 printed)
+                    (nelisp-native-rooted-build-evidence-source-hash
+                     path nelisp-native-rooted-build-evidence-unit-file-limit)))
             (push (list :name name :path (file-name-nondirectory path) :unit-sha256 hash) records)
             (when (and (stringp text) (> (length text) 0))
               (push (nelisp-native-rooted-build-evidence-unit-metadata
