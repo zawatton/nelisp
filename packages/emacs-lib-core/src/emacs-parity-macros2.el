@@ -113,23 +113,22 @@ evaluator, which consults the hashtable rather than the function cell."
       (emacs-parity-macros2--register-macro (car pair))))
   (unless (featurep 'cl) (provide 'cl))
 
-  ;;;; === D. Closure-free with-eval-after-load ========================
+  ;;;; === D. with-eval-after-load: GNU's lambda expansion =============
   ;;
-  ;; ROOT (/tmp/err-evil:465,487,490,775,1136): vendor subr.el's
-  ;; `with-eval-after-load' expands to
-  ;;   `(eval-after-load ,file (lambda () ,@body))
-  ;; and when FILE is already loaded, `eval-after-load' FUNCALLS that lambda
-  ;; closure immediately -> closure application aborts (same root as C).
-  ;;
-  ;; FIX: expand to a QUOTED form instead of a lambda:
-  ;;   (eval-after-load FILE '(progn BODY...))
-  ;; `eval-after-load' evaluates a non-function form with `eval' (both the
-  ;; runtime polyfill and real subr.el do), so no closure is created.  Bodies
-  ;; that call globalized minor modes (solaire-global-mode, company-*-mode)
-  ;; then also need section C active to be closure-free.
+  ;; This section used to install a closure-free variant that deferred a
+  ;; QUOTED form, (eval-after-load FILE '(progn BODY...)), because applying
+  ;; the closure once aborted the fast source evaluator.  Closures are applied
+  ;; correctly now, and the quoted form loses the lexical environment: a body
+  ;; that refers to a surrounding `let' variable signals void-variable when the
+  ;; feature loads.  evil-collection-init does exactly that (its per-mode `m'),
+  ;; so loading it from source broke every evil-collection mode setup
+  ;; (2026-12-02, real-config init: two `(void-variable m)' errors).
+  ;; Install GNU subr.el's definition so the body closes over its lexical
+  ;; environment; test/par-with-eval-after-load-lexical pins the behaviour.
   (defmacro with-eval-after-load (file &rest body)
-    "Closure-free `with-eval-after-load' (audit parity): defer a QUOTED form."
-    (list 'eval-after-load file (list 'quote (cons 'progn body))))
+    "Execute BODY after FILE is loaded (GNU subr.el expansion)."
+    (declare (indent 1) (debug (form def-body)))
+    (list 'eval-after-load file (cons 'lambda (cons nil body))))
   (emacs-parity-macros2--register-macro 'with-eval-after-load))
 
 (provide 'emacs-parity-macros2)
