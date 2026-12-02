@@ -278,3 +278,8 @@ emacs-char-table--native-vector-bridge-p
 nelisp--format-plain
 nelisp--set-lface-attribute
 nelisp--rd-one
+
+# Regexp construction and the short string-match entry.
+regexp-quote
+nlre--sm-quick
+nlre--sm-prefix

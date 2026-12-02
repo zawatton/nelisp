@@ -582,7 +582,8 @@ Mutations and compatibility views follow GNU's recursive slot order."
         (aset (aref cache 1) char value)
       (emacs-char-table--topology-set-char (aref state 1) char value)
       (when ascii
-        (emacs-char-table--owner-refresh-ascii-cache table)))
+        ;; A single-character store leaves all other mirror values intact.
+        (aset state 2 (emacs-char-table--topology-ascii-cache (aref state 1)))))
     (if (< char emacs-char-table--ascii-size)
         (emacs-char-table--raw-set
          (emacs-char-table--raw-ref table emacs-char-table--i-ascii) char value)

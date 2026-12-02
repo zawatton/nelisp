@@ -776,6 +776,7 @@ preserves the boot budget without changing their source or feature code.")
     "vendor/emacs-lisp/emacs-lisp/cl-lib.el" ; Before custom-declare-variable.
     "vendor/emacs-lisp/emacs-lisp/cl-macs.el" ; Early macro substrate, before GNU Custom.
     "vendor/emacs-lisp/emacs-lisp/subr-x.el" ; FXIR rows bind to these source bodies.
+    "vendor/emacs-lisp/emacs-lisp/rx.el" ; Keep the native regexp translator bodies.
     "vendor/emacs-lisp/jka-cmpr-hook.el" ; Early GNU byte code calls aref on funcall.
     "vendor/emacs-lisp/international/mule-cmds.el" ; Initializes the characters prologue.
     "vendor/emacs-lisp/international/characters.el" ; Saves mode definers for composite.

@@ -3381,7 +3381,8 @@ PUBLIC allows keeping a whole-match-only result in its packed form."
              ((and public (= (cdr entry) 1) (fixnump result))
               ;; The native result already holds both character positions.
               ;; This value can survive later uses of the matcher scratch.
-              (setq nlre--last-caps result)
+              (unless (eq nlre--last-caps result)
+                (setq nlre--last-caps result))
               (ash result -31))
              (t (nlre--nat-publish (cdr entry) 0)))))))))
 
@@ -4536,9 +4537,9 @@ This uses `nlre-string-match' backtracking with a separate match-end ceiling."
 ;; source (about 14 us per call, a large share of a short `string-match').
 ;; The callers install them with `fset' under the public names.
 ;; Short plans for `string-match' and `string-match-p'. An absolute-start
-;; literal can finish from ASCII comparisons. An absolute-start class or a
-;; case-sensitive unanchored literal can prove a miss. The general matcher
-;; handles everything else, including matches needing non-ASCII translation.
+;; literal can finish from ASCII comparisons, as can a case-sensitive
+;; unanchored literal. An absolute-start class can prove a miss. The general
+;; matcher handles the other cases, including matches needing translation.
 ;; Plans hold a private pattern snapshot in slot 0 and a kind in slot 1.
 ;; Kind 1 holds the literal, its ASCII fold, and whole-match captures.
 ;; Kind 2 holds an ASCII class map. Kind 3 holds an unanchored literal.
@@ -4631,7 +4632,14 @@ regexp syntax in them."
                      (or (>= c 128)
                          (eq (aref (aref plan 2) c) ?1)))))))
        ((eq kind 3)
-        (not (null (funcall nlre--sm-search-function (aref plan 2) s 0))))
+        (let* ((literal (aref plan 2))
+               (start (funcall nlre--sm-search-function literal s 0)))
+          (cond ((null start) nil)
+                ;; The low-level substring search returns a byte offset.
+                ;; Pack only when byte and character offsets are identical.
+                ((and (< start #x40000000) (= (length s) (string-bytes s)))
+                 (logior (ash start 31) (+ start (length literal))))
+                (t t))))
        (t t)))))
 
 ;; Handler dispatch checks its input once, folds no characters, and does not
@@ -4660,7 +4668,8 @@ regexp syntax in them."
             (when nlre--last-buffer (setq nlre--last-buffer nil))
             (when (and quick (not (eq quick nlre--last-caps)))
               (setq nlre--last-caps quick)))
-          (and quick 0))
+          (cond ((fixnump quick) (ash quick -31))
+                (quick 0)))
       (when start
         (unless (fixnump start)
           (signal 'wrong-type-argument (list 'fixnump start)))
