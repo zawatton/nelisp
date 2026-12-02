@@ -56,3 +56,5 @@ fixed tables run out of space. A nonzero count of recovered activations means
 some exit boundaries were inferred. Their inclusive timings are approximate.
 Recording is disabled by default. The disabled
 path checks the active evaluator pointer at the instrumented boundaries.
+
+See [validation results](profiler1-validation.md) for the measured overhead and Org profiles.
