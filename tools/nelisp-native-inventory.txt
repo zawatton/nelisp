@@ -403,3 +403,4 @@ nl_native_frame_v2	native-must-stay	Evaluator entry (clause 2), authenticated ac
 nl_native_poll_v2	native-must-stay	GC/evaluator entry (clause 2), authenticated cyclic-edge flag/debt gate; Lisp reference nelisp-bytecode-native-rooted-cfg-poll-function; measurements in P3.2.
 nelisp--file-name-slice	native-must-stay	Clause 1: copy a byte range into a tagged string preserving its representation; Lisp reference in scripts/nelisp-stdlib-prelude.el.
 nelisp--expand-clean-file-name	native-review	Clause 1: construct a tagged string from two byte ranges; Lisp reference in scripts/nelisp-stdlib-prelude.el.
+nelisp--profiler-control	native-must-stay	Clause 2: control and snapshot the evaluator activation recorder. Lisp facade in lisp/nelisp-profiler.el.
