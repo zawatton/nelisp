@@ -27726,12 +27726,11 @@ final multibyte promotion."
 
 (defun nelisp--active-display-table ()
   "Return the current buffer's display table, or the standard one."
-  (cond ((and (boundp 'buffer-display-table)
-              (nelisp--display-table-p buffer-display-table))
-         buffer-display-table)
-        ((and (boundp 'standard-display-table)
-              (nelisp--display-table-p standard-display-table))
-         standard-display-table)))
+  (let ((table (and (boundp 'buffer-display-table) buffer-display-table)))
+    (or (and table (nelisp--display-table-p table) table)
+        (let ((standard (and (boundp 'standard-display-table)
+                             standard-display-table)))
+          (and standard (nelisp--display-table-p standard) standard)))))
 
 (defun nelisp--display-table-glyphs (table char)
   "Read the glyph vector for CHAR using GNU's display-table lookup."
@@ -27779,7 +27778,10 @@ final multibyte promotion."
   "Return the number of columns CHAR occupies when displayed."
   (unless (characterp char)
     (signal 'wrong-type-argument (list 'characterp char)))
-  (nelisp--display-char-width char (nelisp--active-display-table)))
+  (let ((table (nelisp--active-display-table)))
+    (if table
+        (nelisp--display-char-width char table)
+      (nelisp--character-width char))))
 
 (defun string-width (string &optional from to)
   "Return the display width of STRING (or its FROM..TO part) in columns."
