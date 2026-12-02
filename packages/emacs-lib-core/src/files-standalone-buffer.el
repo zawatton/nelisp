@@ -1698,10 +1698,11 @@ which broke `fill-region-as-paragraph' under narrowing."
              (tw (files--tab-width))
              (col 0))
         (while (< bol end)
-          (setq col (if (eq (char-after bol) ?\t)
-                        (* (1+ (/ col tw)) tw)
-                      (1+ col))
-                bol (1+ bol)))
+          (let ((c (char-after bol)))
+            (setq col (if (eq c ?\t)
+                          (* (1+ (/ col tw)) tw)
+                        (+ col (char-width c)))
+                  bol (1+ bol))))
         col)
   (let* ((content (files--buffer-string-value))
          (bol (1- (files--bol-position pos)))   ; 0-indexed BOL
@@ -1712,9 +1713,32 @@ which broke `fill-region-as-paragraph' under narrowing."
     (while (< i end)
       (setq col (if (eq (aref content i) ?\t)
                     (* (1+ (/ col tw)) tw)
-                  (1+ col)))
+                  (+ col (char-width (aref content i)))))
       (setq i (1+ i)))
     col)))
+
+;; indent.c current_column adds each character's display width
+;; (`char-width': 2 for East Asian wide characters, 2 for ^A, 0 for
+;; combining marks).  The native column counts characters, which is right
+;; only for printable ASCII and tabs, so use it just for those lines.
+(defun files--current-column ()
+  "Return point's column as GNU's `current-column' computes it."
+  (let ((pt (point)) (bol (pos-bol)))
+    (if (save-excursion (skip-chars-backward "\t -~" bol) (= (point) bol))
+        (funcall files--native-current-column)
+      (files--column-at pt))))
+
+(defvar files--native-current-column nil
+  "The native `current-column', used for printable-ASCII lines.")
+
+(when (and (fboundp 'current-column) (subrp (symbol-function 'current-column))
+           (fboundp 'files--native-buffer-p))
+  (setq files--native-current-column (symbol-function 'current-column))
+  (fset 'current-column #'files--current-column)
+  ;; The byte-code current-column opcode calls the captured provider.
+  (let ((cell (and (boundp 'nelisp--bytecode-lisp-providers)
+                   (assq 'current-column nelisp--bytecode-lisp-providers))))
+    (when cell (setcdr cell #'files--current-column))))
 
 (when (files--install-fallback-function-p 'current-indentation)
   (defun current-indentation ()
@@ -1748,18 +1772,30 @@ With FORCE t, pad a too-short line with spaces to reach COLUMN."
     (unless (and (integerp column) (>= column 0))
       (signal 'wrong-type-argument (list 'wholenump column)))
     (if (files--native-buffer-p)
-        (let ((tw (files--tab-width)) (p (pos-bol)) (col 0) ch)
+        (let ((tw (files--tab-width)) (p (pos-bol)) (col 0) (prev 0) ch)
           (while (and (< col column)
                       (setq ch (char-after p))
                       (not (eq ch ?\n)))
-            (setq col (if (eq ch ?\t) (* (1+ (/ col tw)) tw) (1+ col))
+            (setq prev col
+                  col (if (eq ch ?\t) (* (1+ (/ col tw)) tw) (+ col (char-width ch)))
                   p (1+ p)))
           (files--set-buffer-point-value p)
+          ;; indent.c Fmove_to_column: with FORCE, a tab that overshoots
+          ;; COLUMN becomes spaces up to COLUMN followed by indentation to
+          ;; the tab's old end, and point stays at COLUMN.
+          (when (and force (> col column) (eq (char-before p) ?\t) (< prev column))
+            (goto-char (1- p))
+            (insert-char ?\s (- column prev) t)
+            (delete-char 1)
+            (let ((goal (point)))
+              (indent-to col)
+              (goto-char goal))
+            (setq col column))
+          ;; A line that ends before COLUMN is extended with `indent-to',
+          ;; which uses tabs when `indent-tabs-mode' allows.
           (when (and (eq force t) (< col column))
-            (let ((n (- column col)))
-              (when (> n 0)
-                (insert (make-string n ?\s))
-                (setq col column))))
+            (indent-to column)
+            (setq col column))
           col)
     (let* ((content (files--buffer-string-value))
            (len (files--string-length content))
@@ -1777,7 +1813,7 @@ With FORCE t, pad a too-short line with spaces to reach COLUMN."
       (when (and (eq force t) (< col column))
         (let ((n (- column col)))
           (when (> n 0)
-            (insert (make-string n ?\s))
+            (insert-char ?\s n t)
             (setq col column))))
       col))))
 
@@ -1794,10 +1830,12 @@ Use tabs before spaces when `indent-tabs-mode' is non-nil, like GNU
       (when (and (> target cur) (boundp 'indent-tabs-mode) indent-tabs-mode)
         (let ((tabs (- (/ target tw) (/ cur tw))))
           (when (> tabs 0)
-            (insert (make-string tabs ?\t))
+            ;; indent.c Findent_to: Finsert_char (..., Qt) inherits the
+            ;; sticky properties of the neighbouring text.
+            (insert-char ?\t tabs t)
             (setq cur (* (/ target tw) tw)))))
       (when (> target cur)
-        (insert (make-string (- target cur) ?\s)))
+        (insert-char ?\s (- target cur) t))
       target)))
 
 (when (files--install-fallback-function-p 'count-lines)
