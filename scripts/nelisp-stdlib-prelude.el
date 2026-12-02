@@ -2662,17 +2662,24 @@ With UNQUOTED, the caller has ruled out a leading `/:' in the names."
 (defvar nelisp--remote-file-name-compression nil
   "Validated compression regexp in `nelisp--remote-file-name-handlers', if any.")
 
-(defun nelisp--local-path-misses-remote-handlers-p (filename operation)
-  "Return non-nil if no registered handler can handle FILENAME for OPERATION."
+(defvar nelisp--remote-file-name-encryption nil
+  "Whether the validated handlers include the standard EPA entry.")
+
+(defun nelisp--non-remote-file-name-p (name)
+  (or (= (length name) 0)
+      (not (eq (aref name 0) ?/))
+      (let ((slash (nelisp--string-search "/" name 1))
+            (colon (nelisp--string-search ":" name 1)))
+        (and slash (or (null colon) (> colon slash))))))
+
+(defun nelisp--local-path-misses-remote-handlers-p (filename operation &optional other)
+  "Return non-nil if no handler can handle FILENAME for OPERATION or OTHER."
   (and (consp file-name-handler-alist)
-       (> (length filename) 0)
-       (eq (aref filename 0) ?/)
-       (let ((colon (nelisp--string-search ":" filename 1))
-             (slash (nelisp--string-search "/" filename 1)))
-         (and slash (or (null colon) (> colon slash))))
+       (nelisp--non-remote-file-name-p filename)
        (or (equal file-name-handler-alist nelisp--remote-file-name-handlers)
            (and (fboundp 'emacs-load--classify-handler-regexp)
-                (let ((tail file-name-handler-alist) (budget 8) snapshot compression)
+                (let ((tail file-name-handler-alist) (budget 8)
+                      snapshot compression encryption)
                   ;; Keep private copies so destructive registration changes
                   ;; invalidate the proof even when identities stay put.
                   (while (and (> budget 0) (consp tail))
@@ -2685,6 +2692,9 @@ With UNQUOTED, the caller has ruled out a leading `/:' in the names."
                                    (and (eq handler 'jka-compr-handler)
                                         (equal pattern nelisp--file-name-handler-compression-regexp)
                                         (setq compression pattern))
+                                   (and (eq handler 'epa-file-handler)
+                                        (equal pattern "\\.gpg\\(~\\|\\.~[0-9]+~\\)?\\'")
+                                        (setq encryption t))
                                    (eq (emacs-load--classify-handler-regexp pattern) 'remote)))
                           (setq snapshot (cons (cons (copy-sequence pattern) handler) snapshot)
                                 tail (cdr tail))
@@ -2692,11 +2702,18 @@ With UNQUOTED, the caller has ruled out a leading `/:' in the names."
                   (when (null tail)
                     (setq nelisp--remote-file-name-compression
                           (and compression (copy-sequence compression)))
+                    (setq nelisp--remote-file-name-encryption encryption)
                     (setq nelisp--remote-file-name-handlers (nreverse snapshot))))))
+       (or (null nelisp--remote-file-name-encryption)
+           (let ((ops (get 'epa-file-handler 'operations)))
+             (and ops (not (memq operation ops))
+                  (not (and other (memq other ops))))))
        (or (null nelisp--remote-file-name-compression)
            (and (equal nelisp--remote-file-name-compression
                        nelisp--file-name-handler-compression-regexp)
-                (nelisp--file-name-compression-excluded-p operation)))))
+                (nelisp--file-name-compression-excluded-p operation)
+                (or (null other)
+                    (nelisp--file-name-compression-excluded-p other))))))
 
 (defun nelisp--find-file-name-handler (filename operation)
   "Find FILENAME's handler for OPERATION, preserving match data."
@@ -2959,10 +2976,22 @@ With UNQUOTED, the caller has ruled out a leading `/:' in the names."
   "Convert PATH to an absolute, canonical file name relative to BASE.
 BASE defaults to the current buffer's `default-directory'.  Resolve dot
 components lexically, without following symbolic links."
-  (or (and (null file-name-handler-alist)
-           (not (and (boundp 'system-type) (eq system-type 'windows-nt)))
-           (nelisp--expand-clean-file-name path (or base default-directory)))
+  (or (nelisp--expand-local-file-name path (or base default-directory))
       (nelisp--expand-file-name-dispatch path base)))
+
+(defun nelisp--expand-local-file-name (path base)
+  "Expand a clean path when the active handlers cannot affect expansion."
+  (and (not (and (boundp 'system-type) (eq system-type 'windows-nt)))
+       (nelisp--local-file-name-operation-p path base 'expand-file-name)
+       (nelisp--expand-clean-file-name path base)))
+
+(defun nelisp--local-file-name-operation-p (path base operation)
+  "Whether PATH and BASE can bypass filename handlers for OPERATION."
+  (or (null file-name-handler-alist)
+      (and (not search-spaces-regexp) (stringp path) (stringp base)
+           (nelisp--local-path-misses-remote-handlers-p
+            base 'expand-file-name operation)
+           (nelisp--non-remote-file-name-p path))))
 
 (defun nelisp--expand-file-name-dispatch (path base)
   (let* ((directory (or base default-directory))

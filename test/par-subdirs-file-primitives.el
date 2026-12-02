@@ -58,5 +58,27 @@
             (delete-file "z-dir/.nosearch")
             (prin1 (list 'live-nosearch before present
                          (file-exists-p "z-dir/.nosearch")))
-            (terpri))))
+            (terpri)))
+        (let ((file-name-handler-alist
+               '(("\\.gpg\\(~\\|\\.~[0-9]+~\\)?\\'" . epa-file-handler)))
+              (expand (symbol-function 'expand-file-name))
+              (epa (symbol-function 'epa-file-handler))
+              (ops (get 'epa-file-handler 'operations))
+              local)
+          (unwind-protect
+              (progn
+                (put 'epa-file-handler 'operations '(write-region))
+                (fset 'expand-file-name (lambda (&rest _) (error "public expansion")))
+                (setq local (condition-case err
+                                (file-directory-p default-directory)
+                              (error (car err))))
+                (fset 'expand-file-name expand)
+                (fset 'epa-file-handler (lambda (&rest _) 'handled))
+                (put 'epa-file-handler 'operations '(file-directory-p))
+                (prin1 (list 'directory-handler-operations
+                             local (file-directory-p "virtual.gpg")))
+                (terpri))
+            (fset 'expand-file-name expand)
+            (fset 'epa-file-handler epa)
+            (put 'epa-file-handler 'operations ops))))
     (delete-directory root t)))
