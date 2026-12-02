@@ -17,3 +17,22 @@
   (prin1 (list (where-is-internal 'par-keymap-command (list map) 'non-ascii t)
                (where-is-internal 'par-keymap-command (list map) t t)))
   (terpri))
+
+(let* ((map (make-sparse-keymap))
+       (maps (list map)))
+  (define-key map [?a] (string-to-number "-123456789012345678901"))
+  (prin1 (list (where-is-internal (string-to-number "-123456789012345678901") maps t)
+               (where-is-internal (string-to-number "-123456789012345678901") maps)))
+  (terpri))
+
+(let ((map (make-sparse-keymap))
+      (file (make-temp-file "par-keymap-" nil ".el"
+                            "(fset 'par-keymap-autoload (make-sparse-keymap))")))
+  (unwind-protect
+      (progn
+        (autoload 'par-keymap-autoload file nil nil 'keymap)
+        (define-key map [prefix] 'par-keymap-autoload)
+        (prin1 (list (where-is-internal 'par-keymap-absent (list map))
+                     (autoloadp (symbol-function 'par-keymap-autoload))))
+        (terpri))
+    (delete-file file)))

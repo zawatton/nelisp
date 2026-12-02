@@ -906,7 +906,7 @@ When INDEX is given, collect all candidates in that reverse binding index."
       (let* ((cache emacs-keymap--where-is-cache)
              (index (and cache (equal maps (aref cache 0)) (aref cache 1))))
         (unless index
-          (setq cache (vector t (make-hash-table :test 'eq))
+          (setq cache (vector t (make-hash-table))
                 index (aref cache 1)
                 emacs-keymap--where-is-cache cache)
           ;; A mutation or recursive lookup can invalidate a pending fill.
