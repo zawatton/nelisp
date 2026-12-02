@@ -2175,19 +2175,74 @@ properties; set unless both the buffer and the new list are empty."
         (emacs-buffer-builtins--share-text-properties target)))
     result))
 
+(defun emacs-buffer-builtins--silent-native-put-buffer
+    (start end property object)
+  "Return the current native buffer for the proven silent PUT fast path.
+Every rejected case continues through the full checked wrapper."
+  (when (and (null object)
+             (integerp start) (integerp end) (< start end))
+    (let ((buffer (current-buffer)))
+      (when (and (fboundp 'nelisp-buffer-p) (nelisp-buffer-p buffer)
+                 (not buffer-read-only)
+                 ;; Silent text-property changes discard undo records, and
+                 ;; this path relies on that to avoid building an undo plan.
+                 (eq buffer-undo-list t)
+                 (or (not (boundp 'emacs-buffer-builtins--indirect-made))
+                     (not emacs-buffer-builtins--indirect-made))
+                 (<= (or (nelisp-buffer-narrow-start buffer) 1) start)
+                 (<= end (or (nelisp-buffer-narrow-end buffer)
+                             (1+ (nelisp-buffer-len buffer))))
+                 ;; No read-only text may be bypassed, even when the caller
+                 ;; also binds `inhibit-read-only'.
+                 (or (null (nelisp-buffer-text-properties buffer))
+                     (not (text-property-not-all start end 'read-only nil)))
+                 ;; Hooks are either explicitly inhibited or absent from the
+                 ;; affected text, buffer, and overlay set.
+                 (or inhibit-modification-hooks
+                     (and (null before-change-functions)
+                          (null after-change-functions)
+                          (not emacs-buffer-builtins--modification-hooks-seen)
+                          (null (nelisp-buffer-overlays buffer))
+                          (or (null (nelisp-buffer-text-properties buffer))
+                              (and (not (text-property-not-all
+                                         start end 'modification-hooks nil))
+                                   (not (text-property-not-all
+                                         start end 'category nil))))))
+                 (not (memq property '(modification-hooks category))))
+        buffer))))
+
+(defun emacs-buffer-builtins--silent-native-put
+    (orig buffer start end property value)
+  "Run a guarded silent native PUT and maintain the sidecar tick state."
+  (let ((changed
+         (if (nelisp-buffer-text-properties buffer)
+             (emacs-buffer-builtins--property-change-p
+              'put start end property value)
+           t)))
+    (when (nelisp-buffer-text-properties buffer)
+      (setq emacs-buffer-builtins--interval-insert-behind-hooks nil
+            emacs-buffer-builtins--interval-insert-in-front-hooks nil))
+    (let ((result (funcall orig start end property value)))
+      (emacs-buffer--native-property-mutation-committed buffer changed)
+      result)))
+
 (defun emacs-buffer-builtins--put-text-property-around
-    (orig &rest args)
+    (orig start end prop value &optional object &rest more)
   "Standalone sidecar advice for native `put-text-property'."
-  (let ((count (length args)))
-    (when (or (< count 4) (> count 5))
-      (signal 'wrong-number-of-arguments (list 'put-text-property count))))
-  (let ((start (nth 0 args)) (end (nth 1 args))
-        (prop (nth 2 args)) (value (nth 3 args)) (object (nth 4 args)))
-    (emacs-buffer-builtins--property-target object)
-    (setq start (emacs-buffer-builtins--checked-position start)
-          end (emacs-buffer-builtins--checked-position end))
-    (emacs-buffer-builtins--text-property-mutation-around
-     'put orig start end prop value object)))
+  (when more
+    (signal 'wrong-number-of-arguments
+            (list 'put-text-property (+ 5 (length more)))))
+  (let ((fast-buffer
+         (emacs-buffer-builtins--silent-native-put-buffer
+          start end prop object)))
+    (if fast-buffer
+        (emacs-buffer-builtins--silent-native-put
+         orig fast-buffer start end prop value)
+      (emacs-buffer-builtins--property-target object)
+      (setq start (emacs-buffer-builtins--checked-position start)
+            end (emacs-buffer-builtins--checked-position end))
+      (emacs-buffer-builtins--text-property-mutation-around
+       'put orig start end prop value object))))
 
 (defun emacs-buffer-builtins--add-text-properties-around
     (orig start end properties &optional object)

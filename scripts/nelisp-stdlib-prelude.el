@@ -11478,7 +11478,15 @@ for a killed buffer: `marker-buffer' of such a marker answers nil)."
   (let ((node (aref it 0))
         (ibegin (aref it 1))
         (iend (aref it 2)))
-    (while (and node (not (nelisp-itree--intersects node ibegin iend)))
+    ;; This predicate is in the inner loop of every interval-tree scan.  Keep
+    ;; its two node bounds in locals here instead of dispatching to
+    ;; `nelisp-itree--intersects' for every visited node.
+    (while (and node
+                (let ((node-begin (nelisp-itn-begin node))
+                      (node-end (nelisp-itn-end node)))
+                  (not (or (and (< ibegin node-end) (< node-begin iend))
+                           (and (= node-begin node-end)
+                                (= ibegin node-begin))))))
       (setq node (nelisp-itree--iter-next-in-subtree node it)))
     (aset it 0 (and node (nelisp-itree--iter-next-in-subtree node it)))
     node))
@@ -11730,8 +11738,8 @@ for a killed buffer: `marker-buffer' of such a marker answers nil)."
     (signal 'error (list "Marker points into wrong buffer" beg)))
   (when (and (nelisp-marker-p end) (not (eq (nelisp-marker-buffer end) b)))
     (signal 'error (list "Marker points into wrong buffer" end)))
-  (let ((beg (nelisp-ov--pos beg))
-        (end (nelisp-ov--pos end)))
+  (let ((beg (if (integerp beg) beg (nelisp-ov--pos beg)))
+        (end (if (integerp end) end (nelisp-ov--pos end))))
     (when (> beg end)
       (let ((tem beg)) (setq beg end) (setq end tem)))
     (let* ((z (1+ (nelisp-buffer-len b)))
@@ -11753,8 +11761,8 @@ for a killed buffer: `marker-buffer' of such a marker answers nil)."
       (signal 'error (list "Marker points into wrong buffer" beg)))
     (when (and (nelisp-marker-p end) (not (eq (nelisp-marker-buffer end) buffer)))
       (signal 'error (list "Marker points into wrong buffer" end)))
-    (let ((beg (nelisp-ov--pos beg))
-          (end (nelisp-ov--pos end)))
+    (let ((beg (if (integerp beg) beg (nelisp-ov--pos beg)))
+          (end (if (integerp end) end (nelisp-ov--pos end))))
       (when (> beg end)
         (let ((tem beg)) (setq beg end) (setq end tem)))
       (let* ((obuffer (nelisp-ov--buffer ov))
@@ -15190,7 +15198,7 @@ buffer."
   (defun overlays-at (pos &optional sorted)
     "Return a list of the overlays that contain the character at POS.
 If SORTED is non-nil, then sort them in decreasing priority order."
-    (let ((pos (nelisp-ov--pos pos))
+    (let ((pos (if (integerp pos) pos (nelisp-ov--pos pos)))
           (b nelisp--current-buffer))
       (if (null (nelisp-buffer-overlays b))
           nil
@@ -15202,8 +15210,8 @@ If SORTED is non-nil, then sort them in decreasing priority order."
 (unless (fboundp 'overlays-in)
   (defun overlays-in (beg end)
     "Return a list of the overlays that overlap the region BEG ... END."
-    (let ((beg (nelisp-ov--pos beg))
-          (end (nelisp-ov--pos end))
+    (let ((beg (if (integerp beg) beg (nelisp-ov--pos beg)))
+          (end (if (integerp end) end (nelisp-ov--pos end)))
           (b nelisp--current-buffer))
       (if (null (nelisp-buffer-overlays b))
           nil
@@ -15212,7 +15220,7 @@ If SORTED is non-nil, then sort them in decreasing priority order."
 (unless (fboundp 'next-overlay-change)
   (defun next-overlay-change (pos)
     "Return the next position after POS where an overlay starts or ends."
-    (let ((pos (nelisp-ov--pos pos))
+    (let ((pos (if (integerp pos) pos (nelisp-ov--pos pos)))
           (b nelisp--current-buffer))
       (if (null (nelisp-buffer-overlays b))
           (or (nelisp-buffer-narrow-end b) (1+ (nelisp-buffer-len b)))
@@ -15221,7 +15229,7 @@ If SORTED is non-nil, then sort them in decreasing priority order."
 (unless (fboundp 'previous-overlay-change)
   (defun previous-overlay-change (pos)
     "Return the previous position before POS where an overlay starts or ends."
-    (let ((pos (nelisp-ov--pos pos))
+    (let ((pos (if (integerp pos) pos (nelisp-ov--pos pos)))
           (b nelisp--current-buffer))
       (if (null (nelisp-buffer-overlays b))
           (or (nelisp-buffer-narrow-start b) 1)
@@ -15243,7 +15251,7 @@ If SORTED is non-nil, then sort them in decreasing priority order."
 (unless (fboundp 'overlay-recenter)
   (defun overlay-recenter (pos)
     "Do nothing.  Overlays no longer use a recentering gap."
-    (nelisp-ov--pos pos)
+    (unless (integerp pos) (nelisp-ov--pos pos))
     nil))
 
 (unless (fboundp 'copy-overlay)
@@ -15301,17 +15309,28 @@ If either NAME or VAL are specified, both should be specified."
 ;; `nelisp-ov--char-property-and-overlay'; the rest defers to the
 ;; text-property lookup (`get-text-property').
 
+(defun nelisp-ov--native-properties-empty-p (buffer)
+  "Return non-nil when BUFFER has no native or sidecar text properties."
+  (and (null (nelisp-buffer-text-properties buffer))
+       (or (not (boundp 'emacs-buffer--state))
+           (let ((ext (gethash buffer emacs-buffer--state)))
+             (or (null ext)
+                 (and (fboundp 'emacs-buffer--ext-text-props)
+                      (null (emacs-buffer--ext-text-props ext))))))))
+
 (defun nelisp-ov--char-property-lookup (position prop object with-overlay)
   "Return the overlay value of PROP at POSITION.
 When WITH-OVERLAY is non-nil, return (VALUE . OVERLAY).
 OBJECT is nil or a buffer.  Return nil when no overlay of a buffer OBJECT
 has PROP there (GNU `get_char_property_and_overlay' then asks the text
 properties)."
+  ;; POSITION is normalized at the public entry point.  Keeping this helper
+  ;; numeric avoids repeating marker/string dispatch on the text fallback.
   (let ((b (cond ((null object) nelisp--current-buffer)
-                 ((nelisp-buffer-p object) object))))
+                 ((nelisp-buffer-p object) object)))
+        (pos position))
     (when b
-      (let ((pos (nelisp-ov--pos position))
-            (best nil)
+      (let ((best nil)
             (best-value nil)
             (best-start nil) (best-end nil)
             (best-major nil) (best-minor nil) (best-id nil))
@@ -15375,7 +15394,8 @@ properties)."
 
 (defun nelisp-ov--char-property-and-overlay (position prop object)
   "Return (VALUE . OVERLAY) for PROP at POSITION, or nil."
-  (nelisp-ov--char-property-lookup position prop object t))
+  (nelisp-ov--char-property-lookup
+   (if (integerp position) position (nelisp-ov--pos position)) prop object t))
 
 (defun nelisp-ov--char-property-value (position prop object)
   "Return the overlay value for PROP at POSITION without allocating a pair."
@@ -15385,18 +15405,36 @@ properties)."
   (defun get-char-property (position prop &optional object)
     "Return the value of POSITION's property PROP, in OBJECT.
 Both overlay properties and text properties are checked."
-    (let ((found (nelisp-ov--char-property-value position prop object)))
-      (if found
-          found
-        (get-text-property (nelisp-ov--pos position) prop object)))))
+    (let* ((raw-position position)
+           (position (if (integerp position) position (nelisp-ov--pos position)))
+           (buffer (and (null object) nelisp--current-buffer))
+           (low (and buffer (nelisp-buffer-narrow-start buffer)))
+           (high (and buffer (nelisp-buffer-narrow-end buffer)))
+           (native-fast-p
+            (and (integerp raw-position)
+                 (nelisp-buffer-p buffer)
+                 (<= (or low 1) position)
+                 (<= position (or high (1+ (nelisp-buffer-len buffer))))
+                 (null (nelisp-buffer-overlays buffer))))
+           (found (unless native-fast-p
+                    (nelisp-ov--char-property-value position prop object))))
+      (cond
+       (found found)
+       (native-fast-p
+        (if (nelisp-ov--native-properties-empty-p buffer)
+            nil
+          (get-text-property position prop object)))
+       (t (get-text-property position prop object))))))
 
 (unless (fboundp 'get-char-property-and-overlay)
   (defun get-char-property-and-overlay (position prop &optional object)
     "Like `get-char-property', but return (VALUE . OVERLAY)."
-    (let ((found (nelisp-ov--char-property-and-overlay position prop object)))
+    (let* ((position (if (integerp position) position
+                       (nelisp-ov--pos position)))
+           (found (nelisp-ov--char-property-lookup position prop object t)))
       (if found
           (cons (car found) (cdr found))
-        (cons (get-text-property (nelisp-ov--pos position) prop object) nil)))))
+        (cons (get-text-property position prop object) nil)))))
 
 (defun nelisp-ov--text-property-stickiness (prop pos buffer)
   "GNU `text_property_stickiness': 1, -1 or 0 for text inserted at POS."
@@ -15429,7 +15467,7 @@ after) POSITION, this pays attention to properties's stickiness and overlays's
 advancement settings, in order to find the property of POSITION itself,
 i.e. the property that a char would inherit if it were inserted
 at POSITION."
-    (let ((position (nelisp-ov--pos position)))
+    (let ((position (if (integerp position) position (nelisp-ov--pos position))))
       (if (null object) (setq object nelisp--current-buffer))
       (if (not (nelisp-buffer-p object))
           (get-text-property position prop object)
@@ -15470,7 +15508,7 @@ it finds a change in some text property, or the beginning or end of an
 overlay, and returns the position of that."
     (let ((temp (next-overlay-change position)))
       (when limit
-        (setq limit (nelisp-ov--pos limit))
+        (setq limit (if (integerp limit) limit (nelisp-ov--pos limit)))
         (when (< limit temp) (setq temp limit)))
       (next-property-change position nil temp))))
 
@@ -15482,7 +15520,7 @@ finds a change in some text property, or the beginning or end of an
 overlay, and returns the position of that."
     (let ((temp (previous-overlay-change position)))
       (when limit
-        (setq limit (nelisp-ov--pos limit))
+        (setq limit (if (integerp limit) limit (nelisp-ov--pos limit)))
         (when (> limit temp) (setq temp limit)))
       (previous-property-change position nil temp))))
 
@@ -15495,6 +15533,21 @@ overlay, and returns the position of that."
       (with-current-buffer object (funcall function))
     (funcall function)))
 
+(defun nelisp-ov--next-single-no-property-buffer (position object limit)
+  "Return the native current buffer for a property-free forward scan."
+  (when (and (null object) (integerp position)
+             (or (null limit) (integerp limit)))
+    (let* ((buffer nelisp--current-buffer)
+           (low (and buffer (or (nelisp-buffer-narrow-start buffer) 1)))
+           (high (and buffer (or (nelisp-buffer-narrow-end buffer)
+                                 (1+ (nelisp-buffer-len buffer))))))
+      (when (and (nelisp-buffer-p buffer)
+                 (<= low position) (<= position high)
+                 (or (null limit) (and (<= low limit) (<= limit high)))
+                 (nelisp-ov--native-properties-empty-p buffer)
+                 (null (nelisp-buffer-overlays buffer)))
+        buffer))))
+
 (unless (fboundp 'next-single-char-property-change)
   (defun next-single-char-property-change (position prop &optional object limit)
     "Return the position of next text property or overlay change for a specific property.
@@ -15506,7 +15559,12 @@ If OBJECT is a string, POSITION is a 0-based index into it.
 If the optional fourth argument LIMIT is non-nil, don't search
 past position LIMIT; return LIMIT if nothing is found before LIMIT.
 If no property change is found, return `point-max'."
-    (if (stringp object)
+    (let ((fast-buffer
+           (nelisp-ov--next-single-no-property-buffer position object limit)))
+      (if fast-buffer
+          (or limit (or (nelisp-buffer-narrow-end fast-buffer)
+                        (1+ (nelisp-buffer-len fast-buffer))))
+      (if (stringp object)
         (progn
           (setq position (next-single-property-change position prop object limit))
           (if (null position)
@@ -15518,10 +15576,11 @@ If no property change is found, return `point-max'."
             (signal 'wrong-type-argument (list 'bufferp object))))
         (with-current-buffer b
           (let ((zv (or (nelisp-buffer-narrow-end b) (1+ (nelisp-buffer-len b)))))
-            (setq position (nelisp-ov--pos position))
+            (setq position (if (integerp position) position (nelisp-ov--pos position)))
             (let ((initial-value (get-char-property position prop object))
                   (value nil))
-              (setq limit (if (null limit) zv (nelisp-ov--pos limit)))
+              (setq limit (if (null limit) zv
+                            (if (integerp limit) limit (nelisp-ov--pos limit))))
               (if (>= position limit)
                   (progn
                     (setq position limit)
@@ -15536,7 +15595,7 @@ If no property change is found, return `point-max'."
                       (cond
                        ((not (eq value initial-value)) (setq done t))
                        ((>= position zv) (setq done t))))))))
-              position)))))))
+              position)))))))))
 
 (unless (fboundp 'previous-single-char-property-change)
   (defun previous-single-char-property-change (position prop &optional object limit)
@@ -15561,8 +15620,10 @@ If no property change is found, return `point-min'."
             (signal 'wrong-type-argument (list 'bufferp object))))
         (with-current-buffer b
           (let ((begv (or (nelisp-buffer-narrow-start b) 1)))
-            (setq position (nelisp-ov--pos position))
-            (setq limit (if (null limit) begv (nelisp-ov--pos limit)))
+            (setq position (if (integerp position) position
+                             (nelisp-ov--pos position)))
+            (setq limit (if (null limit) begv
+                          (if (integerp limit) limit (nelisp-ov--pos limit))))
             (if (<= position limit)
                 (progn
                   (setq position limit)
