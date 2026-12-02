@@ -215,3 +215,21 @@ regexp-opt-group
 try-completion
 window-list-1
 all-completions
+
+# File primitives and their local helpers.
+directory-file-name
+directory-files
+file-name-absolute-p
+file-name-directory
+file-name-nondirectory
+nelisp--directory-file-name-local
+nelisp--directory-files-prefix
+nelisp--expand-file-name-dispatch
+file-directory-p
+file-exists-p
+file-attributes
+files--file-access-p
+nelisp--file-access-p
+nelisp--file-attributes-local
+nelisp--stat-lisp-time
+nelisp--stat-mode-string

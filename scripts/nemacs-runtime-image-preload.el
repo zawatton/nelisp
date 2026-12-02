@@ -22,19 +22,18 @@
 
 (setq nemacs-runtime-image-package-load-paths
       '("packages/emacs-lib-core/src"
-        "packages/emacs-lib-core/src"
-        "packages/emacs-lib-core/src"
-        "packages/emacs-lib-core/src"
-        "packages/emacs-lib-core/src"
         "packages/emacs-lib-facade/src"
-        "packages/emacs-lib-core/src"
-        "packages/emacs-lib-core/src"
-        "packages/emacs-lib-core/src"
-        "packages/emacs-lib-core/src"
-        "packages/emacs-lib-text-core/src"
-        "packages/emacs-lib-text-core/src"
-        "packages/emacs-lib-core/src"
-        "packages/emacs-lib-core/src"))
+        "packages/emacs-lib-text-core/src"))
+
+(defun nemacs-runtime-image--deduplicate-load-path (paths)
+  "Return PATHS in order, with only the first occurrence of each entry."
+  (let ((seen (make-hash-table :test 'equal))
+        (unique nil))
+    (dolist (path paths)
+      (unless (gethash path seen)
+        (puthash path t seen)
+        (push path unique)))
+    (nreverse unique)))
 
 (defun nemacs-runtime-image-setup-paths (repo-root)
   "Install REPO-ROOT's package/app scaffold and vendor paths for a bake."
@@ -453,6 +452,7 @@ bootstrap, ahead of the bundled mode definitions that create abbrev tables."
   ;; GNU mule-cmds loads and before the dump or any user init is written/run.
   (when (fboundp 'nelisp--ucs-record-gnu-functions)
     (nelisp--ucs-record-gnu-functions (symbol-file 'ucs-names 'defun)))
+  (setq load-path (nemacs-runtime-image--deduplicate-load-path load-path))
   t)
 
 (defun nemacs-runtime-image-preload--retry-stale-fx-pass ()

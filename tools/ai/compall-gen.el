@@ -2,7 +2,9 @@
 ;; usage (repository root): COMPALL_OUT=lisp/nelisp-fxir-native-data.el BINARY --load tools/ai/compall-gen.el
 ;; Optional: COMPALL_PIN (default tools/ai/compall2-pin.txt), COMPALL_SELECT (default
 ;; tools/ai/compall2-select.txt), COMPALL_MAX_ROWS (default `compall-gen-max-rows'),
-;; COMPALL_MAX_IR (default `compall-gen-max-ir'), COMPALL_EXCLUDE=FILE (default
+;; COMPALL_MAX_IR (default `compall-gen-max-ir'), COMPALL_REFRESH=FILE
+;; (refresh only those names, preserving the other rows in COMPALL_OUT),
+;; COMPALL_EXCLUDE=FILE (default
 ;; tools/ai/compall2-exclude.txt, one "NAME REASON"
 ;; per line: functions left out, e.g. the native-row census's STALE names).
 ;;
@@ -166,7 +168,8 @@ a byte-code function's sources."
   (let ((tbl (make-hash-table :test 'eq)))
     (dolist (file (append (directory-files "lisp" t "\\.el\\'")
                          (directory-files "scripts" t "\\.el\\'")
-                         '("packages/emacs-lib-core/src/emacs-minibuffer-builtins.el")))
+                         '("packages/emacs-lib-core/src/emacs-minibuffer-builtins.el"
+                           "packages/emacs-lib-core/src/files-standalone-buffer.el")))
       (when (and (not (string-match-p "native-data\\|native-corpus" file))
                  (with-temp-buffer (insert-file-contents file) (search-forward "(defun " nil t)))
         (dolist (form (condition-case nil (compall-gen--read-forms file) (error nil)))
@@ -307,6 +310,10 @@ Their boot provider keeps the verified native closure across GNU .elc replay.")
 (let* ((out (or (getenv "COMPALL_OUT") "lisp/nelisp-fxir-native-data.el"))
        (max-ir (if (getenv "COMPALL_MAX_IR") (string-to-number (getenv "COMPALL_MAX_IR"))
                  compall-gen-max-ir))
+       (refresh-file (getenv "COMPALL_REFRESH"))
+       (refresh (and refresh-file
+                     (or (compall-gen--name-list refresh-file)
+                         (error "No names to refresh in %s" refresh-file))))
        (exclude (make-hash-table :test 'eq))
        (exclude-file (or (getenv "COMPALL_EXCLUDE") "tools/ai/compall2-exclude.txt"))
        (names nil) (rows nil) (skipped 0) (src (compall-gen--sources)) (vsrc (compall-gen--vendor-sources))
@@ -366,8 +373,12 @@ Their boot provider keeps the verified native closure across GNU .elc replay.")
     (princ (format "compall-gen: embedded bytecode providers %d names %S\n"
                    (length providers) providers)))
   ;; Candidates: the pinned names, then the profile's selection in rank order.
-  (let ((pin (compall-gen--name-list (or (getenv "COMPALL_PIN") "tools/ai/compall2-pin.txt")))
-        (sel (compall-gen--name-list (or (getenv "COMPALL_SELECT") "tools/ai/compall2-select.txt")))
+  (let ((pin (or refresh
+                 (compall-gen--name-list
+                  (or (getenv "COMPALL_PIN") "tools/ai/compall2-pin.txt"))))
+        (sel (unless refresh
+               (compall-gen--name-list
+                (or (getenv "COMPALL_SELECT") "tools/ai/compall2-select.txt"))))
         (seen (make-hash-table :test 'eq)))
     (dolist (n (append pin sel))
       (unless (gethash n seen)
@@ -437,6 +448,19 @@ Their boot provider keeps the verified native closure across GNU .elc replay.")
           (setq skipped (1+ skipped))
           (princ (format "GEN %s skip budget\n" (car r))))))
     (princ (format "compall-gen: metadata estimate of the selected rows %d of %d\n" used meta))
+    (when refresh
+      (dolist (name refresh)
+        (unless (assq name kept)
+          (error "Requested row was not generated: %s" name)))
+      (let* ((declaration
+              (assq 'defconst (compall-gen--read-forms out)))
+             (old-rows (cadr (nth 2 declaration))))
+        (unless (and (eq (nth 1 declaration) 'nelisp-fxir-native-data)
+                     (consp old-rows))
+          (error "No previous FXIR rows in %s" out))
+        (dolist (row old-rows)
+          (unless (memq (car row) refresh)
+            (push row kept)))))
     (setq rows (sort kept (lambda (a b) (string< (symbol-name (car a)) (symbol-name (car b))))))
     (princ (format "compall-gen: max-rows %d\n" max-rows)))
   (let ((base (getenv "COMPALL_BASE_ROWS")))

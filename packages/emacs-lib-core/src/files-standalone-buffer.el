@@ -179,10 +179,7 @@ placeholder must not be captured as \"native\" here either.")
   (let* ((path (expand-file-name filename))
          (end (1- (length path))))
     (if (and (> end 0) (eq (aref path end) ?/))
-        (let ((handler (and file-name-handler-alist
-                            (find-file-name-handler path 'directory-file-name))))
-          (if handler (funcall handler 'directory-file-name path)
-            (directory-file-name path)))
+        (directory-file-name path)
       path)))
 
 (defun files--buffer-key (&optional buffer)
