@@ -22074,38 +22074,48 @@ eval applyfn.")
     (defun wf_member_walk_w (elt list _pad)
       ;; Walk the live cons words once. Reject unequal immediate fixnum cars
       ;; without descending into the conses. Flat strings also have a cheap
-      ;; rejection using their live length and final eight bytes.
+      ;; rejection using their byte length and overlapping byte ranges.
       (let* ((tail list) (checkpoint list) (span 2) (left 2)
              (result 0) (running 1)
              (tag (nl_val_tag elt))
              (first (if (= tag 7) (nl_cons_car_word elt) 0))
-             (length (if (or (= tag 5) (= tag 14)) (m5_strlen elt) 0))
+             (length (if (or (= tag 5) (= tag 14)) (m5_strlen elt) -1))
+             (data (if (> length 0) (nl_bi_strptr elt) 0))
+             (prefix (if (> length 0) (ptr-read-u8 data 0) 0))
              (offset (- length 8))
-             (last (if (>= offset 0) (heap-read-u64 (nl_bi_strptr elt) offset) 0)))
+             (last (if (>= offset 0) (ptr-read-u64 data offset) 0)))
         (seq
          (while (= running 1)
-           (let* ((tail-tag (nl_val_tag tail)))
+           (let* ((canonical (= (logand tail 7) 2))
+                  (tail-tag (if canonical 7 (nl_val_tag tail))))
              (cond
               ((= tail-tag 0) (seq (setq result 3) (setq running 0)))
               ((/= tail-tag 7)
                (seq (bf_wrong_type_listp list) (setq running 0)))
               (t
-               (let* ((cell (heap-sexp-payload tail))
-                      (item (heap-read-u64 cell 0))
+               (let* ((cell (if canonical (- tail 2) (heap-sexp-payload tail)))
+                      (item (ptr-read-u64 cell 0))
                       (compare
                        (cond
                         ((and (= (logand first 3) 1) (= (logand item 7) 2))
                          (let* ((other (ptr-read-u64 item -2)))
                            (or (/= (logand other 3) 1) (= first other))))
-                        ((and (>= offset 0) (= (logand item 7) 4))
-                         (and (= (nl_word_length item) length)
-                              (= (heap-read-u64 (heap-read-u64 (- item 4) 24) offset)
-                                 last)))
+                        ((and (>= length 0) (= (logand item 7) 4))
+                         (let* ((bytes (ptr-read-u64 item 4))
+                                (n (if (< bytes 0)
+                                       (logand (ptr-read-u64 item -4) 9223372036854775807)
+                                     bytes)))
+                           (and (= n length)
+                                (if (= n 0) 1
+                                  (let* ((ptr (ptr-read-u64 item 20)))
+                                    (and (= (ptr-read-u8 ptr 0) prefix)
+                                         (if (< offset 0) 1
+                                           (= (ptr-read-u64 ptr offset) last))))))))
                         (t 1))))
                  (if (and compare (= (wf_key_eqn elt item) 1))
                      (seq (setq result tail) (setq running 0))
                    (seq
-                    (setq tail (heap-read-u64 cell 8))
+                    (setq tail (ptr-read-u64 cell 8))
                     (setq left (- left 1))
                     ;; Brent's cycle check uses the same checkpoint distances
                     ;; as GNU's FOR_EACH_TAIL for these list lengths.
@@ -27428,17 +27438,16 @@ bytes are written into a fresh 8-byte buffer instead."
     ;; not byte code.  GNU Bcall reaches funcall_subr with the SUBR struct in hand
     ;; (bytecode.c:803, eval.c:3254); here the leaf probe is made directly, with no
     ;; intermediate frame, and only a callee it declines takes the full call.
-    (defun wf_bytecode_call_subr (env mem sp argc cell)
-      (let* ((fi (- sp (+ argc 1)))
-             (r (if (< fi 0) 2
-                  (let* ((fw (ptr-read-u64 mem (* fi 8)))
-                         (mode-leaf (if (= (logand (ptr-read-u64 env 112) 2097152) 0) 2
-                                      (wf_bytecode_call_mode_leaf env mem fi argc fw))))
-                    (if (= mode-leaf 2)
-                        (wf_bytecode_call_leaf env mem fi argc fw)
-                      mode-leaf)))))
+    (defun wf_bytecode_call_subr (env mem fi argc cell fw)
+      ;; The threaded caller already checked the stack and read its operator.
+      (let* ((mode-leaf (if (= (logand (ptr-read-u64 env 112) 2097152) 0) 2
+                           (wf_bytecode_call_mode_leaf env mem fi argc fw)))
+             (r (if (= mode-leaf 2)
+                    (wf_bytecode_call_leaf env mem fi argc fw)
+                  mode-leaf)))
         (if (= r 2)
-            (let* ((aot (wf_aot_vm_call env mem sp argc cell)))
+            (let* ((sp (+ fi argc 1))
+                   (aot (wf_aot_vm_call env mem sp argc cell)))
               (if (= aot 2) (wf_bytecode_call env mem sp argc cell 1) aot))
           r)))
     (defun wf_bytecode_call_subr_argv (env fw target mem fi argc)
@@ -28649,12 +28658,16 @@ bytes are written into a fresh 8-byte buffer instead."
                                                  ((k
                                                    (logand
                                                     (ptr-read-u8 fw -6) 63))
+                                                  (slot (if (= k 4) (ptr-read-u64 fw 18) 0))
                                                   (func
                                                    (if (= k 17) fw
-                                                     (if (= k 4)
-                                                         (ptr-read-u64 fw
-                                                                       18)
-                                                       0))))
+                                                     ;; Follow a single live alias here. Longer
+                                                     ;; chains and cycles retain ordinary resolution.
+                                                     (if (and (>= slot 4096)
+                                                              (= (logand slot 7) 6)
+                                                              (= (logand (ptr-read-u8 slot -6) 63) 4))
+                                                         (ptr-read-u64 slot 18)
+                                                       slot))))
                                                (if
                                                    (if (= k 17) 0
                                                      (if (< func 4096) 1
@@ -29302,12 +29315,13 @@ bytes are written into a fresh 8-byte buffer instead."
                                                                                  rest)))))))))))))))))))))))
                                        (if (>= isp 0)
                                            (seq (ptr-write-u64 cell 16 7)
+                                                (setq go length)
                                                 (setq pc 0)
                                                 (setq sp
                                                       (logand isp 65535)))
                                          (if (= isp -2)
                                              (let*
-                                                 ((rc (wf_bytecode_call_subr env mem sp argc cell)))
+                                                 ((rc (wf_bytecode_call_subr env mem fi argc cell fw)))
                                                (seq
                                                     (if (= rc 0)
                                                         (seq
@@ -30048,22 +30062,19 @@ bytes are written into a fresh 8-byte buffer instead."
                                        (seq (setq sp (- sp 1))
                                             (setq pc fallthrough)))))))
                            (if (< raw 136)
-                               (if
-                                   (if (= (ptr-read-u64 foot 16) 3) 1
-                                     (if (/= (ptr-read-u64 foot 40) 3)
-                                         ;; dynbind: an idle block (no handler, no event, no
-                                         ;; record) is dropped with the frame, below.
-                                         (if (= (wf_bytecode_w_aux_idle_p
-                                                 (sar (ptr-read-u64 foot 40) 2)) 1)
-                                             (<= sp 0)
-                                           1)
-                                       (<= sp 0)))
+                               (let* ((return-pc (ptr-read-u64 foot 16))
+                                      (aux-word (ptr-read-u64 foot 40)))
+                                 (if (or (= return-pc 3) (<= sp 0)
+                                         (if (= aux-word 3) 0
+                                           (= (wf_bytecode_w_aux_idle_p (sar aux-word 2)) 0)))
                                    (setq go 0)
                                  (let*
                                      ((packed
                                        (sar (ptr-read-u64 foot 8) 2))
                                       (n4 (logand packed 1))
-                                      (state (heap-read-u64 env 176)))
+                                      (state (if (or (= n4 1) (/= aux-word 3))
+                                                 (ptr-read-u64 env 176)
+                                               0)))
                                    (if
                                        (if (= n4 1)
                                            (if
@@ -30089,20 +30100,13 @@ bytes are written into a fresh 8-byte buffer instead."
                                        (seq
                                         ;; dynbind: leave the binding chain as the activation
                                         ;; epilogue does, before the block is released.
-                                        (if (/= (ptr-read-u64 foot 40) 3)
-                                            (ptr-write-u64 state 16
-                                                           (heap-read-u64
-                                                            (heap-read-u64
-                                                             (+ (sar (ptr-read-u64 foot 40) 2) 16) 0)
-                                                            8))
+                                        (if (/= aux-word 3)
+                                            (let* ((aux (sar aux-word 2))
+                                                   (link (ptr-read-u64 aux 16)))
+                                              (ptr-write-u64 state 16 (ptr-read-u64 link 8)))
                                           0)
                                         (ptr-write-u64 caller (* fi 8)
-                                                       (heap-read-u64 mem
-                                                                      (-
-                                                                       (*
-                                                                        sp
-                                                                        8)
-                                                                       8)))
+                                                       (ptr-read-u64 mem (- (* sp 8) 8)))
                                         (if
                                             (=
                                              (heap-read-u64
@@ -30127,9 +30131,7 @@ bytes are written into a fresh 8-byte buffer instead."
                                                             1))
                                           0)
                                         (ptr-write-u64 cell 16 7)
-                                        (setq pc
-                                              (sar (ptr-read-u64 foot 16)
-                                                   2))
+                                        (setq pc (sar return-pc 2))
                                         (setq sp (+ fi 1))
                                         (setq mem caller)
                                         (setq depth
@@ -30140,7 +30142,8 @@ bytes are written into a fresh 8-byte buffer instead."
                                         (if (/= sd 0)
  (seq (setq data sd) (setq length sl) (setq constants sk) (setq nconst sn) (setq sd 0))
  (let* ((cw (ptr-read-u64 foot 24)) (kw (ptr-read-u64 foot 32)) (vp (if (= (logand kw 7) 0) (ptr-read-u64 kw 8) (- kw (logand kw 6)))))
- (seq (if (= (logand cw 7) 4) (let* ((sb (ptr-read-u64 cw 4))) (seq (setq data (ptr-read-u64 cw 20)) (setq length (if (< sb 0) (logand (ptr-read-u64 cw -4) 9223372036854775807) sb)))) (let* ((ct (heap-read-u8 cw 0))) (if (if (= ct 5) 1 (= ct 14)) (seq (setq data (heap-read-u64 cw 16)) (setq length (heap-read-u64 cw 24))) (seq (setq data (nl_bi_strptr cw)) (setq length (m5_strlen cw)))))) (setq constants (+ vp 8)) (setq nconst (sar (ptr-read-u64 vp 0) 8))))))))))
+ (seq (if (= (logand cw 7) 4) (let* ((sb (ptr-read-u64 cw 4))) (seq (setq data (ptr-read-u64 cw 20)) (setq length (if (< sb 0) (logand (ptr-read-u64 cw -4) 9223372036854775807) sb)))) (let* ((ct (heap-read-u8 cw 0))) (if (if (= ct 5) 1 (= ct 14)) (seq (setq data (heap-read-u64 cw 16)) (setq length (heap-read-u64 cw 24))) (seq (setq data (nl_bi_strptr cw)) (setq length (m5_strlen cw)))))) (setq constants (+ vp 8)) (setq nconst (sar (ptr-read-u64 vp 0) 8)))))
+                                        (setq go length)))))))
                              (seq
                               (if (<= sp 0) (setq go 0)
                                 (seq (setq sp (- sp 1)) (setq pc (+ pc 1))))))))
@@ -70241,6 +70244,17 @@ remains the reference. No production hit/fallback counters are emitted."
                                 (seq (ptr-write-u64 result 0 word) 0)))))))
                   (if (= status -3) 2 status))))
           2))
+      (defun wf_bytecode_call_mode_leaf_id (env id base argc out)
+        ;; Compiled load sets dynamic binding mode. These bodies only read
+        ;; their rooted operands or build a list in the rooted result slot.
+        (if (and (or (= id 1) (= id 109) (= id 110) (= id 114))
+                 (= (logand (ptr-read-u64 env 112) 4) 0))
+            (let* ((state (ptr-read-u64 env 176)))
+              (if (or (= state 0) (>= (ptr-read-u64 state 0) 32768)) 2
+                (if (= id 114)
+                    (if (= (nl_directcall_alloc_run id base argc out) 0) 0 2)
+                  (if (= (nl_directcall_fast_run id base argc out) 0) 0 2))))
+          (nl_subr_mode_leaf_id env id base argc out)))
       (defun wf_bytecode_call_mode_leaf (env mem fi argc fw)
         (if (if (= (logand fw 7) 6) (>= fw 4096) (= (logand fw 7) 2))
             (let* ((kind (if (= (logand fw 7) 6)
@@ -70250,13 +70264,18 @@ remains the reference. No production hit/fallback counters are emitted."
                             (ptr-read-u64 (- fn 6) 0) 0))
                    (out (+ mem (* fi 8))) (base (+ out 8))
                    (status (if (= (logand hdr 63) 20)
-                               (nl_subr_mode_leaf env hdr base argc out)
+                               (let* ((max (logand (shr hdr 24) 255)))
+                                 (if (and (>= argc (logand (shr hdr 16) 255))
+                                          (or (= max 127) (<= argc max)))
+                                     (wf_bytecode_call_mode_leaf_id env
+                                      (- (logand (shr hdr 8) 255) 17) base argc out)
+                                   2))
                              ;; symbol-function can return the legacy
                              ;; (builtin NAME) object. Validate the live
                              ;; descriptor and its static symbol id.
                              (if (= (logand fn 7) 2)
-                                 (nl_subr_mode_leaf_id env (nl_directcall_id fn fw argc)
-                                                       base argc out)
+                                 (wf_bytecode_call_mode_leaf_id env
+                                  (nl_directcall_id fn fw argc) base argc out)
                                2))))
               (seq
                (if (= status 0)
@@ -70803,6 +70822,8 @@ remains the reference. No production hit/fallback counters are emitted."
                                                 (setq st 0))
                                          (if (= a 3) (seq (ptr-write-u64 out 0 3) (setq st 0)) 0))
                                       (if (= id 110) (seq (ptr-write-u64 out 0 a) (setq st 0))
+                                      (if (= st -4)
+                                          (seq
                                       (if (= id 10)
                                        (if (= (logand a 3) 1)
                                            (let* ((i (sar a 2)) (cur (ptr-read-u64 base 8)))
@@ -70941,7 +70962,8 @@ remains the reference. No production hit/fallback counters are emitted."
                                                  (if (if (>= id 105) (<= id 108) 0) 1 0)))))))))
                                              0
                                            (setq st (nl_directcall_run id base argc out env)))
-                                       0)
+                                       0))
+                                        0)
                                      (if (= st 0)
                                          (let* ((j 0))
                                            (seq (while (< j argc)

@@ -913,8 +913,12 @@ renumbered densely.  Block 0 and condition-case handler blocks are kept."
     (lambda (row)
       (let ((name (nth 1 row)) (id (nth 0 row)))
         (cond
-         ((eq name 'backquote-process)
-          ;; Keep the replay image on the VM for this recursive expander.
+         ((memq name '(backquote-process
+                       macroexp--all-forms macroexp--all-clauses macroexp--expand-all
+                       macroexp-macroexpand macroexpand-1))
+          ;; The replay image's recursive expander calls are cheaper in the
+          ;; threaded VM than through AOT's generic callouts. Keep the Lisp
+          ;; function cells and the initial bootstrap AOT table intact.
           (format "    (aset table %d nil)\n" id))
          ((memq name nelisp-aot-bytecode-replay-only-names)
           (nelisp-aot-bytecode--install-rows (list row) 'table))
