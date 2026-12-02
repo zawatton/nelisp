@@ -87,18 +87,26 @@ code reads the live symbol operands from its record at execution time."
 (defvar nelisp-nc--converted nil "Names whose fx record runs native code.")
 (defvar nelisp-nc--last-row nil "The row `nelisp-nc--convert' last converted.")
 
+(defconst nelisp-nc--row-index
+  (let ((index (make-hash-table :test 'eq :size (max 1 (length nelisp-nc--table)))))
+    (dolist (row nelisp-nc--table)
+      (let ((name (car row)))
+        (unless (or (memq :mutant row) (gethash name index))
+          (puthash name row index))))
+    index)
+  "First ordinary row for each name. The index shares rows with the table.")
+
 (defun nelisp-nc--row (name &optional mutant)
   "NAME's row as (NAME ID CALLEES IR ARITY [:mutant]), its TEXT read, or nil."
-  (let ((rows nelisp-nc--table) (found nil))
-    (while (and rows (not found))
-      (when (and (eq (car (car rows)) name)
-                 (eq (and (memq :mutant (car rows)) t) (and mutant t)))
-        (setq found (car rows)))
-      (setq rows (cdr rows)))
-    (when found
-      (append (list (car found) (nth 1 found))
-              (car (read-from-string (nth 2 found)))
-              (nthcdr 3 found)))))
+  (let ((row (if mutant
+                 (cl-find-if (lambda (entry)
+                               (and (eq (car entry) name) (memq :mutant entry)))
+                             nelisp-nc--table)
+               (gethash name nelisp-nc--row-index))))
+    (when row
+      (append (list (car row) (nth 1 row))
+              (car (read-from-string (nth 2 row)))
+              (nthcdr 3 row)))))
 
 (defun nelisp-nc--convert (name fn &optional mutant)
   "Switch NAME's fx record (closure FN) to its native function when the fxir matches."

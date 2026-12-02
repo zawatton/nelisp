@@ -1,0 +1,36 @@
+;;; par-native-tier1.el --- Semantics of runtime functions selected for native rows -*- lexical-binding: t; -*-
+(let ((original (current-buffer))
+      (buffer (generate-new-buffer " *par-native-tier1*"))
+      (marker (make-marker)))
+  (unwind-protect
+      (progn
+        (with-current-buffer buffer
+          (insert "abcé")
+          (set-marker marker 3)
+          (prin1 (list (buffer-substring 2 5)
+                       (save-excursion (goto-char marker) (point))
+                       (point))))
+        (terpri)
+        (prin1 (list (eq (current-buffer) original)
+                     (eq (marker-buffer marker) buffer)
+                     (marker-position marker)))
+        (terpri))
+    (set-marker marker nil)
+    (kill-buffer buffer)))
+
+(let ((table (make-char-table 'display-table nil))
+      (par-native-tier1-hook nil)
+      (seen nil))
+  (set-char-table-range table ?a 'letter)
+  (mapc (lambda (item) (push item seen)) '(a b c))
+  (run-hooks 'par-native-tier1-hook)
+  (string-match "b" "abc")
+  (prin1 (list (char-table-p table)
+               (char-table-range table ?a)
+               (char-width ?a)
+               (string-width "abc")
+               (compare-strings "ab" nil nil "ac" nil nil)
+               seen
+               (eq (intern "par-native-tier1") 'par-native-tier1)
+               (match-beginning 0)))
+  (terpri))

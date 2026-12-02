@@ -2,7 +2,7 @@
 (require 'cl-lib)
 (require 'json)
 
-(defconst nelisp-native-rooted-build-evidence-metadata-limit (* 5 1024 1024)
+(defconst nelisp-native-rooted-build-evidence-metadata-limit (* 12 1024 1024)
   "Maximum byte size of active-unit-metadata.json.")
 
 (defun nelisp-native-rooted-build-evidence-source-hash (path limit)
@@ -57,6 +57,16 @@ during the build, where `format' made encoding the units cost ~8.5 s.")
           (plist-put copy :symbol index)
           (push copy encoded))))
     (cons (vconcat (nreverse names)) (vconcat (nreverse encoded)))))
+
+(defun nelisp-native-rooted-build-evidence-unit-metadata (unit path hash)
+  "Build the metadata entry for UNIT, with its recorded PATH and HASH."
+  (let ((relocations (nelisp-native-rooted-build-evidence--relocations
+                      (plist-get unit :relocs))))
+    (list :name (plist-get unit :name) :path path :unit-sha256 hash
+          :symbols (vconcat (plist-get unit :symbols))
+          :relocation-symbol-format "dictionary-v1"
+          :relocation-symbols (car relocations)
+          :relocations (cdr relocations))))
 
 (defun nelisp-native-rooted-build-evidence-write (units builder root directory)
   "Capture exact active non-driver UNITS and BUILDER beneath ROOT.
@@ -144,13 +154,9 @@ evidence before compiling the driver. Unknown or ambiguous inputs are refused."
                          (nelisp-native-rooted-build-evidence-source-hash path 33554432)))
             (push (list :name name :path (file-name-nondirectory path) :unit-sha256 hash) records)
             (when (and (stringp text) (> (length text) 0))
-              (let ((relocations (nelisp-native-rooted-build-evidence--relocations
-                                  (plist-get unit :relocs))))
-                (push (list :name name :path (file-name-nondirectory path) :unit-sha256 hash
-                            :symbols (vconcat unit-symbols)
-                            :relocation-symbol-format "dictionary-v1"
-                            :relocation-symbols (car relocations)
-                            :relocations (cdr relocations)) metadata)))))
+              (push (nelisp-native-rooted-build-evidence-unit-metadata
+                     unit (file-name-nondirectory path) hash)
+                    metadata))))
         (when (and (integerp bss) (> bss 0)
                    (cl-find "nl_arena_base" unit-symbols
                             :key (lambda (symbol) (plist-get symbol :name)) :test #'equal))

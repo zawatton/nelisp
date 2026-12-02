@@ -7,6 +7,9 @@
 ;; COMPALL_EXCLUDE=FILE (default
 ;; tools/ai/compall2-exclude.txt, one "NAME REASON"
 ;; per line: functions left out, e.g. the native-row census's STALE names).
+;; COMPALL_EXPAND=1 considers source closures in the running image after
+;; the profile selection, subject to the existing admission checks and
+;; budgets. Supply COMPALL_BASE_ROWS to retain the seed rows.
 ;;
 ;; The formal build uses two passes. From the repository root:
 ;;   ulimit -v 8388608
@@ -19,13 +22,24 @@
 ;;     COMPALL_PIN=tools/ai/compall-baked-pin.txt COMPALL_SELECT=/dev/null timeout 420 \
 ;;     target/nelisp-dynamic --cold-load-from build/nemacs-runtime.dump --eval \
 ;;     '(progn (nemacs-runtime-dump-reinit) (load (expand-file-name "tools/ai/compall-gen.el") nil t t))')
-;;   COMPALL2_META_CEILING=2261797 emacs-31.1 -Q --batch -L lisp -L src -L scripts \
-;;     -l tools/ai/compall2-unit.el
-;; Require META-FIT yes, then:
+;;   emacs-31.1 -Q --batch -L lisp -L src -L scripts -l tools/ai/compall2-unit.el
+;; The offline check reports the FXIR entry size. The build below checks the
+;; full active-unit metadata, including any growth in the other units.
 ;;   make standalone-reader-dynamic
 ;;   make -f mk/emacs-lib.mk bake-runtime-dump bake-terminal-runtime-dump NELISP_ROOT=. \
 ;;     NELISP_BIN="$PWD/target/nelisp-dynamic" EMACS="emacs-31.1 --batch"
 ;; The first dump is only the input to harvesting package and vendor owners.
+;;
+;; To expand a verified seed table against its baked dump, save the seed
+;; table as target/compall-tier1-base.el before replacing it. Then run:
+;;   cat tools/ai/compall-tier1-select.txt tools/ai/compall2-select.txt \
+;;     > target/compall-tier1-select.txt
+;;   COMPALL_EXPAND=1 COMPALL_BASE_ROWS=target/compall-tier1-base.el \
+;;     COMPALL_PIN=/dev/null COMPALL_SELECT=target/compall-tier1-select.txt \
+;;     COMPALL_META_BUDGET=5500000 COMPALL_MAX_ROWS=2000 timeout 420 \
+;;     target/nelisp-dynamic --cold-load-from build/nemacs-runtime.dump --eval \
+;;     '(progn (nemacs-runtime-dump-reinit) (load (expand-file-name "tools/ai/compall-gen.el") nil t t))'
+;; Rebuild the reader and rebake both dumps with the commands above.
 ;;
 ;; BINARY must be built from the same sources (the fx compiler and the prelude macros
 ;; decide the fxir; the host GNU Emacs does not reproduce them).  The candidates are
@@ -49,8 +63,8 @@
 ;;   - it fits the metadata budget COMPALL_META_BUDGET (candidates in order, pinned
 ;;     ones free, each costing `compall-gen--meta-cost'): the rows' unit
 ;;     (fxir-native.o) adds symbols and relocations to the build's active-unit metadata,
-;;     bounded at 4 MiB for all units (tools/ai/compall2-unit.el checks the bound
-;;     offline before a build).
+;;     bounded across all units (tools/ai/compall2-unit.el measures one unit
+;;     using the production encoding). The selection estimate is advisory.
 ;; A byte-code function of the image (adopted by the build's byte-code pass) is compiled
 ;; from its source definition when it has exactly one (defined under a probe name); its
 ;; row makes the byte-code pass keep it as source (scripts/nelisp-prelude-bytecode.el),
@@ -89,12 +103,11 @@ lisp/nelisp-fxir-native-corpus-data.el) and the ids lanes harvested by hand.")
 (defconst compall-gen-max-ir 10000
   "Largest printed fxir (characters) given a row; see the commentary.")
 (defconst compall-gen-max-rows 2000
-  "Most rows generated.")
+  "Most rows generated, before merging any seed rows.")
 (defconst compall-gen-meta-budget 675000
   "Estimated active-unit metadata bytes the selected (not pinned) rows may add.
-The late-binding rows share runtime calls inside fxir-native.o, so the
-estimate can spend more of the unit's 1,213,221-byte allowance. Validate
-the actual metadata with tools/ai/compall2-unit.el.")
+This is a selection heuristic. Measure actual metadata with
+tools/ai/compall2-unit.el.")
 (defun compall-gen--meta-cost (row)
   "Estimated metadata bytes of ROW: a symbol and its fixed relocations (about 600
 bytes) plus about 100 per call node (the call-out's relocations).  Fitted on a
@@ -163,13 +176,22 @@ a byte-code function's sources."
           (setq form (condition-case nil (macroexpand-1 form) (error nil))))
         (compall-gen--defuns form tbl)))
     tbl))
-(defun compall-gen--sources ()
-  "NAME -> its source defuns, the last in file-name order first."
-  (let ((tbl (make-hash-table :test 'eq)))
+(defun compall-gen--sources (&optional packages)
+  "NAME -> its source defuns, the last in file-name order first.
+Include all emacs-lib package sources when PACKAGES is non-nil."
+  (let ((tbl (make-hash-table :test 'eq))
+        (package-files nil))
+    (when packages
+      (dolist (dir (directory-files "packages" t "\\`emacs-lib-"))
+        (let ((src (expand-file-name "src" dir)))
+          (when (file-directory-p src)
+            (setq package-files
+                  (append package-files (directory-files src t "\\.el\\'")))))))
     (dolist (file (append (directory-files "lisp" t "\\.el\\'")
                          (directory-files "scripts" t "\\.el\\'")
-                         '("packages/emacs-lib-core/src/emacs-minibuffer-builtins.el"
-                           "packages/emacs-lib-core/src/files-standalone-buffer.el")))
+                         (if packages package-files
+                           '("packages/emacs-lib-core/src/emacs-minibuffer-builtins.el"
+                             "packages/emacs-lib-core/src/files-standalone-buffer.el"))))
       (when (and (not (string-match-p "native-data\\|native-corpus" file))
                  (with-temp-buffer (insert-file-contents file) (search-forward "(defun " nil t)))
         (dolist (form (condition-case nil (compall-gen--read-forms file) (error nil)))
@@ -310,13 +332,16 @@ Their boot provider keeps the verified native closure across GNU .elc replay.")
 (let* ((out (or (getenv "COMPALL_OUT") "lisp/nelisp-fxir-native-data.el"))
        (max-ir (if (getenv "COMPALL_MAX_IR") (string-to-number (getenv "COMPALL_MAX_IR"))
                  compall-gen-max-ir))
+       (expand (equal (getenv "COMPALL_EXPAND") "1"))
+       (base-file (getenv "COMPALL_BASE_ROWS"))
+       (existing (and expand (make-hash-table :test 'eq)))
        (refresh-file (getenv "COMPALL_REFRESH"))
        (refresh (and refresh-file
                      (or (compall-gen--name-list refresh-file)
                          (error "No names to refresh in %s" refresh-file))))
        (exclude (make-hash-table :test 'eq))
        (exclude-file (or (getenv "COMPALL_EXCLUDE") "tools/ai/compall2-exclude.txt"))
-       (names nil) (rows nil) (skipped 0) (src (compall-gen--sources)) (vsrc (compall-gen--vendor-sources))
+       (names nil) (rows nil) (skipped 0) (src (compall-gen--sources expand)) (vsrc (compall-gen--vendor-sources))
        ;; The byte-code JIT's dispatcher, which every byte-code call goes through.
        (jit (let ((tbl (make-hash-table :test 'eq)))
               (dolist (f (compall-gen--read-forms "lisp/nelisp-bytecode-jit.el"))
@@ -372,6 +397,19 @@ Their boot provider keeps the verified native closure across GNU .elc replay.")
         (puthash name "embedded-bytecode-provider-no-runtime-source" exclude)))
     (princ (format "compall-gen: embedded bytecode providers %d names %S\n"
                    (length providers) providers)))
+  (when (and expand refresh)
+    (error "COMPALL_EXPAND and COMPALL_REFRESH cannot be combined"))
+  (when (and expand (not base-file))
+    (error "COMPALL_EXPAND requires COMPALL_BASE_ROWS"))
+  (when expand
+    (load (expand-file-name base-file) nil t t)
+    (load (expand-file-name "lisp/nelisp-cc-fxir-rows.el") nil t t)
+    (dolist (row nelisp-fxir-native-data)
+      (puthash (car row) t existing))
+    (dolist (entry nelisp-cc-fxir-native--data-files)
+      (unless (eq (cdr entry) 'nelisp-fxir-native-data)
+        (dolist (row (nelisp-cc-fxir-native--read-data (car entry) (cdr entry)))
+          (puthash (car row) t existing)))))
   ;; Candidates: the pinned names, then the profile's selection in rank order.
   (let ((pin (or refresh
                  (compall-gen--name-list
@@ -380,8 +418,17 @@ Their boot provider keeps the verified native closure across GNU .elc replay.")
                (compall-gen--name-list
                 (or (getenv "COMPALL_SELECT") "tools/ai/compall2-select.txt"))))
         (seen (make-hash-table :test 'eq)))
+    (when expand
+      (setq sel (append sel
+                        (sort (cl-remove-if-not
+                               (lambda (name)
+                                 (and (gethash name src)
+                                      (not (byte-code-function-p (symbol-function name)))))
+                               (copy-sequence compall-gen--boot-names))
+                              (lambda (a b)
+                                (string< (symbol-name a) (symbol-name b)))))))
     (dolist (n (append pin sel))
-      (unless (gethash n seen)
+      (unless (or (gethash n seen) (and expand (gethash n existing)))
         (puthash n t seen)
         (if (memq n compall-gen--boot-names) (push n names)
           (setq skipped (1+ skipped))
@@ -421,6 +468,11 @@ Their boot provider keeps the verified native closure across GNU .elc replay.")
                   ;; The fx compiler and its registration: the install pass and
                   ;; the census run them while converting or checking rows.
                   ((string-prefix-p "nelisp--fx-" (symbol-name name)) "fx-compiler")
+                  ((and expand (or (eq name 'type-of)
+                                   (string-match-p "watcher" (symbol-name name))))
+                   "reserved-provider")
+                  ((and expand (string-prefix-p "nelisp-nc-" (symbol-name name)))
+                   "native-row-installer")
                   ((gethash name jit) "bytecode-jit")
                   ((and (gethash name src) (not bc)
                         (not (compall-gen--source-same-p
@@ -463,17 +515,19 @@ Their boot provider keeps the verified native closure across GNU .elc replay.")
             (push row kept)))))
     (setq rows (sort kept (lambda (a b) (string< (symbol-name (car a)) (symbol-name (car b))))))
     (princ (format "compall-gen: max-rows %d\n" max-rows)))
-  (let ((base (getenv "COMPALL_BASE_ROWS")))
+  (let ((base base-file))
     (when base
       ;; Require every requested baked provider before publishing any output.
       ;; Prefer a freshly harvested baked body over a boot definition.
       (let ((missing (delq nil (mapcar (lambda (name)
-                                        (unless (assq name rows) name))
+                                        (unless (or (assq name rows)
+                                                    (and expand (gethash name existing)))
+                                          name))
                                       compall-gen--pinned))))
         (when missing
           (princ (format "compall-gen: missing baked providers %S\n" missing))
           (kill-emacs 1)))
-      (load (expand-file-name base) nil t t)
+      (unless expand (load (expand-file-name base) nil t t))
       (dolist (row nelisp-fxir-native-data)
         (unless (assq (car row) rows)
           (push (copy-sequence row) rows)))
@@ -506,6 +560,9 @@ Their boot provider keeps the verified native closure across GNU .elc replay.")
             ";; the survey rows, tools/ai/compall2-rank.py) whose definition is a closure with an\n"
             ";; ordinary fx record, or byte code with one source definition, compiled as the\n"
             ";; install pass does, in rank order within the metadata budget.\n"
+            (if expand
+                ";; This harvest also adds eligible live source closures after the profile selection.\n"
+              "")
             (format ";; Ids are %d plus the rank of the name\n" compall-gen-id-base)
             ";; in `string<' order.  A stale row is harmless: the install pass compares fxir\n"
             ";; and callees and leaves a changed function on the word VM;\n"

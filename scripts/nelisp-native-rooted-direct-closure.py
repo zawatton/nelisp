@@ -14,7 +14,7 @@ MAX_FUNCTIONS = 128
 MAX_FUNCTION_BYTES = 65536
 # Keep the full authenticated metadata document bounded while allowing the
 # merged reader's relocation and symbol dictionaries to exceed 4 MiB.
-MAX_METADATA_BYTES = 5 * 1024 * 1024
+MAX_METADATA_BYTES = 12 * 1024 * 1024
 # 640 KiB: the F1 closure measures 530,615 B on Win64 (296 functions,
 # call-path merge 915e1a17a plus the Schannel arity fix), 538,922 B at the
 # symbols-lane tip, and 450,361 B (295) / 441,058 B (300) on Linux; the

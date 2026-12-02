@@ -28,7 +28,7 @@
   (fset 'nelisp--fx-register-fn
         (lambda (name fn &optional force)
           (prog1 (nelisp-nc--orig-register-fn name fn force)
-            (when (and name (assq name nelisp-nc--table))
+            (when (and name (gethash name nelisp-nc--row-index))
               (condition-case nil
                   (when (nelisp-nc--convert name fn) (nelisp-nc--register-callees name))
                 (error nil))))))

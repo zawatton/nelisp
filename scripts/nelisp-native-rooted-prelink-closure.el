@@ -30,7 +30,7 @@
           (require 'nelisp-x86-64-decode))))))
 
 (defconst nelisp-native-rooted-prelink-closure--missing (make-symbol "missing"))
-(defconst nelisp-native-rooted-prelink-closure--metadata-limit (* 5 1024 1024))
+(defconst nelisp-native-rooted-prelink-closure--metadata-limit (* 12 1024 1024))
 
 (defconst nelisp-native-rooted-prelink-closure--hex-values
   (let ((v (make-vector 256 0)))

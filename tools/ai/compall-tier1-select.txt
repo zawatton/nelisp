@@ -1,0 +1,24 @@
+# Batch-init survey primitives and the backing closures used by Lisp aliases.
+set-buffer
+nelisp--live-buffer-arg
+nelisp--restore-current-buffer
+nelisp--restore-excursion
+make-marker
+set-marker
+char-table-p
+nelisp-casetab--char-table-p
+char-table-range
+nelisp--chartab-char-table-range
+nelisp-casetab--char-table-range
+char-width
+string-width
+compare-strings
+run-hooks
+nelisp--run-hook-value
+mapc
+intern
+match-beginning
+nlre-match-beginning
+buffer-substring
+nelisp--buffer-substring-reference
+nelisp-buffer-substring
