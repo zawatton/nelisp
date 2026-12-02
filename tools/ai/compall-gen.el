@@ -128,24 +128,26 @@ bytes) plus about 100 per call node (the call-out's relocations).  Fitted on a
             (when (and (eq (car-safe form) 'defun) (symbolp (nth 1 form)))
               (puthash (nth 1 form) (cons form (gethash (nth 1 form) tbl)) tbl))))))))
 (defun compall-gen--vendor-sources ()
-  "NAME -> its defuns in the staged GNU sources the boot loads
-\(vendor/staged-emacs-lisp; e.g. cl-lib.el's cl-mapcar and cl-adjoin replace
-the prelude's).  Used only as extra candidates of the closure source check,
-never to count a byte-code function's sources."
+  "NAME -> defuns from staged GNU sources and the baked regexp-opt library.
+Used only as extra candidates of the closure source check, never to count
+a byte-code function's sources."
   (let ((tbl (make-hash-table :test 'eq)))
-    (when (file-directory-p "vendor/staged-emacs-lisp")
-      (dolist (file (directory-files "vendor/staged-emacs-lisp" t "\\.el\\'"))
-        (dolist (form (condition-case nil (compall-gen--read-forms file) (error nil)))
-          ;; `define-inline' (cl-macs.el's cl-struct-slot-value) installs the
-          ;; defun its expansion holds.
-          (when (and (eq (car-safe form) 'define-inline) (fboundp 'define-inline))
-            (setq form (condition-case nil (macroexpand-1 form) (error nil))))
-          (compall-gen--defuns form tbl))))
+    (dolist (file (append (when (file-directory-p "vendor/staged-emacs-lisp")
+                           (directory-files "vendor/staged-emacs-lisp" t "\\.el\\'"))
+                         '("vendor/emacs-lisp/emacs-lisp/regexp-opt.el")))
+      (dolist (form (condition-case nil (compall-gen--read-forms file) (error nil)))
+        ;; `define-inline' (cl-macs.el's cl-struct-slot-value) installs the
+        ;; defun its expansion holds.
+        (when (and (eq (car-safe form) 'define-inline) (fboundp 'define-inline))
+          (setq form (condition-case nil (macroexpand-1 form) (error nil))))
+        (compall-gen--defuns form tbl)))
     tbl))
 (defun compall-gen--sources ()
   "NAME -> its source defuns, the last in file-name order first."
   (let ((tbl (make-hash-table :test 'eq)))
-    (dolist (file (append (directory-files "lisp" t "\\.el\\'") (directory-files "scripts" t "\\.el\\'")))
+    (dolist (file (append (directory-files "lisp" t "\\.el\\'")
+                         (directory-files "scripts" t "\\.el\\'")
+                         '("packages/emacs-lib-core/src/emacs-minibuffer-builtins.el")))
       (when (and (not (string-match-p "native-data\\|native-corpus" file))
                  (with-temp-buffer (insert-file-contents file) (search-forward "(defun " nil t)))
         (dolist (form (condition-case nil (compall-gen--read-forms file) (error nil)))

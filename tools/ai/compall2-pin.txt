@@ -206,3 +206,12 @@ nlre--ct-epoch-sync
 nlre--ct-epoch
 nlre--nat-maps-fill
 emacs-load--find-local
+emacs-buffer-builtins--indirect-kill
+emacs-buffer-builtins--kill-one
+emacs-minibuffer-builtins--completion-match-p
+emacs-minibuffer-builtins--completion-name
+regexp-opt
+regexp-opt-group
+try-completion
+window-list-1
+all-completions
