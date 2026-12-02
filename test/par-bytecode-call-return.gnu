@@ -6,3 +6,4 @@
 ((:callee :middle) :outer)
 a
 2
+((y) (x y) (x y) wrong-number-of-arguments)

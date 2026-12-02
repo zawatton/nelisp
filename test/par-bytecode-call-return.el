@@ -65,3 +65,13 @@
         (terpri))
     (fmakunbound 'par-bytecode-return-alias)
     (fmakunbound 'par-bytecode-return-aliased)))
+
+(let ((one (make-byte-code 257 (unibyte-string 192 33 135) '[(x y)] 2))
+      (two (make-byte-code 257 (unibyte-string 192 193 34 135) '[x y] 3)))
+  (prin1 (list (funcall one (symbol-function 'cdr))
+               (funcall one (symbol-function 'identity))
+               (funcall two (symbol-function 'list))
+               (condition-case err
+                   (funcall two (symbol-function 'car))
+                 (wrong-number-of-arguments (car err)))))
+  (terpri))

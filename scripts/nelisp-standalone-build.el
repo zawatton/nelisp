@@ -70244,6 +70244,17 @@ remains the reference. No production hit/fallback counters are emitted."
                                 (seq (ptr-write-u64 result 0 word) 0)))))))
                   (if (= status -3) 2 status))))
           2))
+      (defun wf_bytecode_call_mode_leaf_id (env id base argc out)
+        ;; Compiled load sets dynamic binding mode. These bodies only read
+        ;; their rooted operands or build a list in the rooted result slot.
+        (if (and (or (= id 1) (= id 109) (= id 110) (= id 114))
+                 (= (logand (ptr-read-u64 env 112) 4) 0))
+            (let* ((state (ptr-read-u64 env 176)))
+              (if (or (= state 0) (>= (ptr-read-u64 state 0) 32768)) 2
+                (if (= id 114)
+                    (if (= (nl_directcall_alloc_run id base argc out) 0) 0 2)
+                  (if (= (nl_directcall_fast_run id base argc out) 0) 0 2))))
+          (nl_subr_mode_leaf_id env id base argc out)))
       (defun wf_bytecode_call_mode_leaf (env mem fi argc fw)
         (if (if (= (logand fw 7) 6) (>= fw 4096) (= (logand fw 7) 2))
             (let* ((kind (if (= (logand fw 7) 6)
@@ -70253,13 +70264,18 @@ remains the reference. No production hit/fallback counters are emitted."
                             (ptr-read-u64 (- fn 6) 0) 0))
                    (out (+ mem (* fi 8))) (base (+ out 8))
                    (status (if (= (logand hdr 63) 20)
-                               (nl_subr_mode_leaf env hdr base argc out)
+                               (let* ((max (logand (shr hdr 24) 255)))
+                                 (if (and (>= argc (logand (shr hdr 16) 255))
+                                          (or (= max 127) (<= argc max)))
+                                     (wf_bytecode_call_mode_leaf_id env
+                                      (- (logand (shr hdr 8) 255) 17) base argc out)
+                                   2))
                              ;; symbol-function can return the legacy
                              ;; (builtin NAME) object. Validate the live
                              ;; descriptor and its static symbol id.
                              (if (= (logand fn 7) 2)
-                                 (nl_subr_mode_leaf_id env (nl_directcall_id fn fw argc)
-                                                       base argc out)
+                                 (wf_bytecode_call_mode_leaf_id env
+                                  (nl_directcall_id fn fw argc) base argc out)
                                2))))
               (seq
                (if (= status 0)
