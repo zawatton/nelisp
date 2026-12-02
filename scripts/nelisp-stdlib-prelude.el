@@ -2401,32 +2401,47 @@ ACTION is `upper', `lower', `capitalize', or `initials'."
   (defvar case-fold-search t))
 
 ;; Doc 143 file-name path ops (pure string slicing, from nelisp-stdlib-plist-str.el).
+(defvar file-name-handler-alist nil
+  "Alist of elements (REGEXP . HANDLER) for file names handled specially.")
+(unless (fboundp 'nelisp--file-name-slice)
+  (defun nelisp--file-name-slice (path directory)
+    "Copy the directory or basename of PATH, without text properties."
+    (let ((end (length path)))
+      (while (and (> end 0) (not (eq (aref path (1- end)) ?/)))
+        (setq end (1- end)))
+      (if directory
+          (and (> end 0) (substring-no-properties path 0 end))
+        (substring-no-properties path end)))))
+
 (defun file-name-directory (path)
   "Return the directory part of PATH, or nil if PATH has no slash.
 Result keeps the trailing slash."
   (nelisp--check-string path)
-  ;; Scan backwards: the last slash is usually near the end, so this touches
-  ;; only the basename instead of the whole name.
-  (let ((idx (1- (length path))))
-    (while (if (>= idx 0) (not (eq (aref path idx) ?/)) nil)
-      (setq idx (1- idx)))
-    (if (< idx 0)
-        nil
-      (substring path 0 (1+ idx)))))
+  (let ((handler (and file-name-handler-alist
+                      (find-file-name-handler path 'file-name-directory))))
+    (if handler
+        (let ((name (funcall handler 'file-name-directory path)))
+          (and (stringp name) name))
+      (nelisp--file-name-slice path t))))
+
 (defun file-name-nondirectory (path)
+  "Return the basename of PATH, without its directory component."
   (nelisp--check-string path)
-  (let ((idx (1- (length path))))
-    (while (if (>= idx 0) (not (eq (aref path idx) ?/)) nil)
-      (setq idx (1- idx)))
-    (if (< idx 0) path (substring path (1+ idx)))))
+  (let ((handler (and file-name-handler-alist
+                      (find-file-name-handler path 'file-name-nondirectory))))
+    (if handler
+        (let ((name (funcall handler 'file-name-nondirectory path)))
+          (unless (stringp name)
+            (error "Invalid handler in `file-name-handler-alist'"))
+          name)
+      (nelisp--file-name-slice path nil))))
 ;; An empty name is the CURRENT directory, so Emacs answers "./".  This
 ;; answered "/" -- turning a relative nothing into the filesystem root,
 ;; which is as wrong as a path result gets.
 (defun file-name-as-directory (path)
   "Return PATH with a trailing `/' appended if needed."
   (nelisp--check-string path)
-  (let ((handler (and (boundp 'file-name-handler-alist)
-                      file-name-handler-alist
+  (let ((handler (and file-name-handler-alist
                       (find-file-name-handler path 'file-name-as-directory))))
     (if handler
         (let ((result (funcall handler 'file-name-as-directory path)))
@@ -2445,8 +2460,7 @@ Result keeps the trailing slash."
 ;; "a//" is "a".  Stripping exactly one left "a/", which still names a
 ;; directory and so defeats the point of calling this at all.  A name that
 ;; is nothing but slashes keeps one, matching Emacs on "/" and "///".
-(defun directory-file-name (path)
-  (nelisp--check-string path)
+(defun nelisp--directory-file-name-local (path)
   (let* ((length (length path))
          (n length)
          ;; A Win32 drive root is still a root after its redundant trailing
@@ -2463,7 +2477,18 @@ Result keeps the trailing slash."
                 (t 1))))
     (while (and (> n root-length) (eq (aref path (1- n)) ?/))
       (setq n (1- n)))
-    (if (= n length) path (substring path 0 n))))
+    (substring-no-properties path 0 n)))
+(defun directory-file-name (path)
+  "Return PATH with directory syntax removed."
+  (nelisp--check-string path)
+  (let ((handler (and file-name-handler-alist
+                      (find-file-name-handler path 'directory-file-name))))
+    (if handler
+        (let ((name (funcall handler 'directory-file-name path)))
+          (unless (stringp name)
+            (error "Invalid handler in `file-name-handler-alist'"))
+          name)
+      (nelisp--directory-file-name-local path))))
 ;; Rust-min batch 7d (2026-05-07, Doc 50 stage 2): `expand-file-name'
 ;; and `file-truename' migrated from Rust to elisp.  expand-file-name
 ;; is pure path arithmetic + a `default-directory' lookup; it needs
@@ -2590,8 +2615,6 @@ the interpreted `string-search', which costs ~5ms per call here."
 
 ;; These variables are also needed by the bootstrap file-name expander.
 (defvar invocation-directory)
-(defvar file-name-handler-alist nil
-  "Alist of elements (REGEXP . HANDLER) for file names handled specially.")
 (defvar inhibit-file-name-handlers nil
   "A list of file name handlers that temporarily should not be used.")
 (defvar inhibit-file-name-operation nil
@@ -2916,10 +2939,33 @@ With UNQUOTED, the caller has ruled out a leading `/:' in the names."
 (defvar nelisp--file-name-clean-absolute nil
   "Private copy of the last clean absolute file name.")
 
+(unless (fboundp 'nelisp--expand-clean-file-name)
+  (defun nelisp--expand-clean-file-name (path base)
+    "Try expanding a plain POSIX file name using a canonical absolute BASE."
+    (when (and (stringp path) (stringp base)
+               (> (length path) 0)
+               (not (memq (aref path 0) '(?~ ?.)))
+               (nelisp--file-name-absolute-posix-p base)
+               (eq (multibyte-string-p path) (multibyte-string-p base))
+               (not (nelisp--string-search "\0" path 0))
+               (not (nelisp--string-search "\0" base 0))
+               (not (nelisp--file-name-needs-normalization-p base))
+               (not (nelisp--file-name-needs-normalization-p path)))
+      (if (eq (aref path 0) ?/) path
+        (if (eq (aref base (1- (length base))) ?/)
+            (concat base path)
+          (concat base "/" path))))))
+
 (defun expand-file-name (path &optional base)
   "Convert PATH to an absolute, canonical file name relative to BASE.
 BASE defaults to the current buffer's `default-directory'.  Resolve dot
 components lexically, without following symbolic links."
+  (or (and (null file-name-handler-alist)
+           (not (and (boundp 'system-type) (eq system-type 'windows-nt)))
+           (nelisp--expand-clean-file-name path (or base default-directory)))
+      (nelisp--expand-file-name-dispatch path base)))
+
+(defun nelisp--expand-file-name-dispatch (path base)
   (let* ((directory (or base default-directory))
          (first (and (stringp path) (> (length path) 0) (aref path 0)))
          (clean-absolute (and (eq first ?/) (equal path nelisp--file-name-clean-absolute)))
@@ -24510,7 +24556,7 @@ processors not available."
 ;; Callers pass a SKIP-DOTDOT argument: when non-nil, "." and ".." are
 ;; excluded (needed by directory-files).
 (unless (fboundp 'nelisp--readdir-scan-raw)
-  (defun nelisp--readdir-scan-raw (raw skip-dotdot &optional nul-separated)
+  (defun nelisp--readdir-scan-raw (raw skip-dotdot &optional nul-separated prefix)
     (let ((len (length raw))
           (idx 0)
           (start 0)
@@ -24519,19 +24565,8 @@ processors not available."
       (while (< idx len)
         (if (= (aref raw idx) separator)
             (let ((name (substring raw start idx)))
-              (if skip-dotdot
-                  (if (= (length name) 1)
-                      (if (= (aref name 0) 46)
-                          nil
-                        (setq result (cons name result)))
-                    (if (= (length name) 2)
-                        (if (= (aref name 0) 46)
-                            (if (= (aref name 1) 46)
-                                nil
-                              (setq result (cons name result)))
-                          (setq result (cons name result)))
-                      (setq result (cons name result))))
-                (setq result (cons name result)))
+              (unless (and skip-dotdot (or (equal name ".") (equal name "..")))
+                (push (if prefix (concat prefix name) name) result))
               (setq start (1+ idx))))
         (setq idx (1+ idx)))
       (nreverse result))))
@@ -24655,25 +24690,26 @@ processors not available."
                                   (logand (ash mode -7) 8)))
               (aref sticky (logior (logand mode 7)
                                   (logand (ash mode -6) 8)))))))
+(defun nelisp--file-attributes-local (filename &optional _id-format)
+  (let ((buf (nelisp--syscall-lstat-buf filename)))
+    (when (>= buf 0)
+      (let* ((mode (ptr-read-u32 buf 24))
+             (ifmt (logand mode #o170000)))
+        (list (cond ((= ifmt #o040000) t)
+                    ((= ifmt #o120000) (nelisp--syscall-readlink filename)))
+              (ptr-read-u64 buf 16)
+              (ptr-read-u32 buf 28)
+              (ptr-read-u32 buf 32)
+              (nelisp--stat-lisp-time (ptr-read-u64 buf 72) (ptr-read-u64 buf 80))
+              (nelisp--stat-lisp-time (ptr-read-u64 buf 88) (ptr-read-u64 buf 96))
+              (nelisp--stat-lisp-time (ptr-read-u64 buf 104) (ptr-read-u64 buf 112))
+              (ptr-read-u64 buf 48)
+              (nelisp--stat-mode-string mode)
+              t
+              (ptr-read-u64 buf 8)
+              (ptr-read-u64 buf 0))))))
 (unless (fboundp 'file-attributes)
-  (defun file-attributes (filename &optional _id-format)
-    (let ((buf (nelisp--syscall-lstat-buf filename)))
-      (when (>= buf 0)
-        (let* ((mode (ptr-read-u32 buf 24))
-               (ifmt (logand mode #o170000)))
-          (list (cond ((= ifmt #o040000) t)
-                      ((= ifmt #o120000) (nelisp--syscall-readlink filename)))
-                (ptr-read-u64 buf 16)
-                (ptr-read-u32 buf 28)
-                (ptr-read-u32 buf 32)
-                (nelisp--stat-lisp-time (ptr-read-u64 buf 72) (ptr-read-u64 buf 80))
-                (nelisp--stat-lisp-time (ptr-read-u64 buf 88) (ptr-read-u64 buf 96))
-                (nelisp--stat-lisp-time (ptr-read-u64 buf 104) (ptr-read-u64 buf 112))
-                (ptr-read-u64 buf 48)
-                (nelisp--stat-mode-string mode)
-                t
-                (ptr-read-u64 buf 8)
-                (ptr-read-u64 buf 0)))))))
+  (defalias 'file-attributes #'nelisp--file-attributes-local))
 ;; `time-less-p'/`time-equal-p' are the other half of making the fixed
 ;; atime/mtime/ctime usable: callers compare them, they do not just read
 ;; them.  This runtime's integers have no bignum (max ~2^61), so a
@@ -25127,6 +25163,15 @@ Keep the original precision rather than reducing a timestamp's frequency."
                       (t 'file-error))
                 (list (if (< status 0) "Opening directory" "Reading directory")
                       message path))))
+    (defun nelisp--directory-files-prefix (path ascii)
+      (let* ((dir (if (gethash path nelisp--tp-string-properties)
+                      (substring-no-properties path) path))
+             (dir (if (and ascii (multibyte-string-p dir))
+                      (string-as-unibyte dir) dir))
+             (end (length dir)))
+        (if (and (> end 0) (eq (aref dir (1- end)) ?/))
+            dir
+          (concat dir "/"))))
     (defun directory-files (directory &optional full match nosort count)
       "Return entries in DIRECTORY, filtered by MATCH and limited by COUNT.
 Include dot entries. FULL requests absolute names; NOSORT returns entries
@@ -25147,28 +25192,24 @@ in reverse enumeration order, as GNU's directory reader accumulates them."
                                    name))
                                 ((and (> (length path) 1)
                                       (eq (aref path (1- (length path))) ?/))
-                                 (directory-file-name path))
+                                 (nelisp--directory-file-name-local path))
                                 (t path)))
                  (raw (nelisp--syscall-readdir-names dirfile t t))
                  (out nil))
             (when (integerp raw)
               (nelisp--directory-files-error raw (if (< raw 0) dirfile path)))
-            (if (not (or full match count))
-                (let ((names (nelisp--readdir-scan-raw raw nil t)))
+            (if (and (not (or match count))
+                     (or (not full) (nelisp--file-name-ascii-p path)))
+                (let* ((prefix (and full (nelisp--directory-files-prefix path t)))
+                       (names (nelisp--readdir-scan-raw raw nil t prefix)))
                   (if nosort (nreverse names)
                     (nelisp--directory-files-sort names)))
               (when match
                 (nelisp--cc03-validate-regexp match)
                 (string-match-p match ""))
               (let ((names (nelisp--directory-files-candidates raw match))
-                    (prefix (and full
-                                 (let ((dir (if (gethash path nelisp--tp-string-properties)
-                                                (substring-no-properties path)
-                                              path)))
-                                   (if (and (> (length dir) 0)
-                                            (eq (aref dir (1- (length dir))) ?/))
-                                       dir
-                                     (concat dir "/")))))
+                    (prefix (and full (nelisp--directory-files-prefix
+                                       path (nelisp--file-name-ascii-p path))))
                     (remaining count) (case-fold-search nil))
                 (while (and names (or (null remaining) (> remaining 0)))
                   (let ((name (car names)))
@@ -25259,18 +25300,17 @@ Windows drive path keeps `C:', and a relative path stays relative."
 (unless (fboundp 'file-name-absolute-p)
   (defun file-name-absolute-p (filename)
     (nelisp--check-string filename)
-    (and (stringp filename)
-         (> (length filename) 0)
-         (let ((c (aref filename 0)))
-           (or (= c 47) (= c 126)             ; "/" or "~"
-               ;; Doc 201 §4 follow-up: on windows-nt a drive-letter name
-               ;; ("C:/x", "C:\\x") and a rooted backslash name ("\\x") are
-               ;; absolute too, and answering nil for one is what sent
-               ;; `expand-file-name' anchoring "C:/Windows" onto "/".  A
-               ;; backslash name stays relative on every other target, where
-               ;; it is an ordinary character in a file name.
-               (and (nelisp--windows-paths-p)
-                    (or (= c 92) (and (nelisp--path-drive filename) t))))))))
+    (let ((first (and (> (length filename) 0) (aref filename 0))))
+      (or (eq first ?/)
+          (and (eq first ?~)
+               (let ((end (or (nelisp--string-search "/" filename 0)
+                              (length filename))))
+                 (or (= end 1)
+                     (and (nelisp--file-name-user-home
+                           (substring-no-properties filename 1 end))
+                          t))))
+          (and (nelisp--windows-paths-p)
+               (or (eq first 92) (and (nelisp--path-drive filename) t)))))))
 (unless (fboundp 'rename-file)
   (defun rename-file (file newname &optional ok-if-already-exists)
     (nelisp--check-string file)
