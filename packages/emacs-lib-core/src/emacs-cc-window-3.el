@@ -36,26 +36,49 @@
             (if (local-variable-p 'cursor-type) cursor-type t))
         t))))
 
+(defun emacs-cc-window-3--discard-history (link buffer previous)
+  "Remove BUFFER in place from the history list in LINK's cdr."
+  (let ((tail (cdr link)))
+    (while (consp tail)
+      (let ((rest (cdr tail))
+            (entry (car tail)))
+        (if (eq buffer (if previous (car entry) entry))
+            (setcdr link rest)
+          (setq link tail))
+        (setq tail rest)))))
+
+(defun emacs-cc-window-3--quit-buffer-p (buffer restore)
+  (or (eq buffer (nth 3 restore))
+      (eq buffer (car-safe (nth 1 restore)))))
+
 (unless (fboundp 'window-discard-buffer-from-window)
   (defun window-discard-buffer-from-window (buffer window &optional all)
     "Discard BUFFER from the history lists of WINDOW."
     (unless (bufferp buffer)
       (signal 'wrong-type-argument (list 'bufferp buffer)))
-    (unless (and (fboundp 'window-live-p) (window-live-p window))
-      (signal 'error (list "Not a live window")))
-    (when (fboundp 'window-prev-buffers)
-      (set-window-prev-buffers window
-                               (cl-remove-if (lambda (entry) (eq (car entry) buffer))
-                                             (window-prev-buffers window))))
-    (when (fboundp 'window-next-buffers)
-      ;; window.c: next buffers are plain buffers, so delq them.
-      (set-window-next-buffers window
-                               (delq buffer (copy-sequence
-                                             (window-next-buffers window)))))
-    (when all
-      (dolist (parameter '(quit-restore quit-restore-prev))
-        (when (eq (car-safe (window-parameter window parameter)) buffer)
-          (set-window-parameter window parameter nil))))
+    (unless (buffer-live-p buffer)
+      (error "Not a live buffer"))
+    (unless (window-live-p window)
+      (error "Not a live window"))
+    (let* ((parameters (emacs-window-parameters window))
+           ;; NeLisp stores the window's history in its parameter alist.
+           ;; Start at the owning cons so head deletion also updates it.
+           (previous (assq 'prev-buffers parameters))
+           (next (assq 'next-buffers parameters)))
+      (when (consp (cdr previous))
+        (emacs-cc-window-3--discard-history previous buffer t))
+      (when (consp (cdr next))
+        (emacs-cc-window-3--discard-history next buffer nil))
+      (when all
+        (let ((current (assq 'quit-restore parameters))
+              (saved (assq 'quit-restore-prev parameters)))
+          (when (and (cdr saved)
+                     (emacs-cc-window-3--quit-buffer-p buffer (cdr saved)))
+            (setcdr saved nil))
+          (when (and (cdr current)
+                     (emacs-cc-window-3--quit-buffer-p buffer (cdr current)))
+            (setcdr current (cdr saved))
+            (when saved (setcdr saved nil))))))
     nil))
 
 (unless (fboundp 'window-fringes)

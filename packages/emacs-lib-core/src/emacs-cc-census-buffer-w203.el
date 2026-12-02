@@ -48,6 +48,8 @@
     (let ((n (car args)))
       (unless (fixnump n)
 	(signal 'wrong-type-argument (list 'fixnump n)))
+      (when (fixnump nlre--last-caps)
+        (setq nlre--last-caps (nlre--caps-vector nlre--last-caps)))
       ;; The standalone regex engine stores each matched pair in this vector.
       ;; Keep unmatched groups nil and do not change the match's origin.
       ;; GNU retains untagged offsets even when match-data prints a wrapped

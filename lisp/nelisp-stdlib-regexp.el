@@ -3330,9 +3330,10 @@ keeps this off the packed result.)"
         (setq nlre--last-caps v)))
     (+ s offset)))
 
-(defun nlre--nat-sm (regexp string start max-end inhibit-modify)
+(defun nlre--nat-sm (regexp string start max-end inhibit-modify &optional public)
   "Run a plain native string match, returning t if the engine declines.
-INHIBIT-MODIFY requests only the start and leaves the registers untouched."
+INHIBIT-MODIFY requests only the start and leaves the registers untouched.
+PUBLIC allows keeping a whole-match-only result in its packed form."
   (let ((fold (and case-fold-search t)))
     (if (or search-spaces-regexp nlre--cap-track
             (and fold
@@ -3359,9 +3360,14 @@ INHIBIT-MODIFY requests only the start and leaves the registers untouched."
                           (unless inhibit-modify nlre--nat-caps)
                           (or nlre--nat-scratch
                               (setq nlre--nat-scratch (make-string 3200000 0))))))
-            (if (or inhibit-modify (eq result t) (null result))
-                result
-              (nlre--nat-publish (cdr entry) 0))))))))
+            (cond
+             ((or inhibit-modify (eq result t) (null result)) result)
+             ((and public (= (cdr entry) 1) (fixnump result))
+              ;; The native result already holds both character positions.
+              ;; This value can survive later uses of the matcher scratch.
+              (setq nlre--last-caps result)
+              (ash result -31))
+             (t (nlre--nat-publish (cdr entry) 0)))))))))
 
 (defun nlre--nat-buffer-text (b)
   "The memoized whole text of buffer B (an unnarrowed buffer), or nil.
@@ -3580,7 +3586,8 @@ an integer already clamped to the buffer.  Return t when declined."
 
 ;; ---- public entry ----
 
-(defvar nlre--last-caps nil "Capture vector of the last successful match.")
+(defvar nlre--last-caps nil
+  "Capture vector, or packed whole-match positions of a native string match.")
 (defvar nlre--last-buffer nil
   "Buffer owning `nlre--last-caps', or nil when positions are string offsets.")
 
@@ -3635,9 +3642,9 @@ its start position, or nil.  This is either a bare `:lit'/`:any'/`:set'/
       (setq k (1- k))
       (aset v k nil))))
 
-(defun nlre-string-match (regexp string &optional start max-end)
+(defun nlre-string-match (regexp string &optional start max-end public)
   "`string-match' through the native matcher, else the Lisp one below."
-  (let ((r (if nlre--nat-have (nlre--nat-sm regexp string start max-end nil) t)))
+  (let ((r (if nlre--nat-have (nlre--nat-sm regexp string start max-end nil public) t)))
     (if (eq r t) (nlre-string-match-lisp regexp string start max-end) r)))
 
 (defun nlre--starter-program (compiled fold)
@@ -3898,18 +3905,28 @@ of STRING.  Sets `nlre--match-data' as usual."
              t)))
     (if (eq r t) (nlre--string-match-lisp-1 regexp string start max-end) r)))
 
+(defun nlre--caps-vector (caps)
+  "Materialize packed whole-match CAPS for consumers needing a vector."
+  (if (fixnump caps)
+      (vector (cons (ash caps -31) (logand caps #x7fffffff)))
+    caps))
+
 (defun nlre-match-beginning (n)
   (unless (fixnump n)
     (signal 'wrong-type-argument (list 'fixnump n)))
   (when (< n 0) (signal 'args-out-of-range (list n 0)))
-  (and nlre--last-caps (< n (length nlre--last-caps))
-       (let ((c (aref nlre--last-caps n))) (and c (car c)))))
+  (if (fixnump nlre--last-caps)
+      (and (= n 0) (ash nlre--last-caps -31))
+    (and nlre--last-caps (< n (length nlre--last-caps))
+         (let ((c (aref nlre--last-caps n))) (and c (car c))))))
 (defun nlre-match-end (n)
   (unless (fixnump n)
     (signal 'wrong-type-argument (list 'fixnump n)))
   (when (< n 0) (signal 'args-out-of-range (list n 0)))
-  (and nlre--last-caps (< n (length nlre--last-caps))
-       (let ((c (aref nlre--last-caps n))) (and c (cdr c)))))
+  (if (fixnump nlre--last-caps)
+      (and (= n 0) (logand nlre--last-caps #x7fffffff))
+    (and nlre--last-caps (< n (length nlre--last-caps))
+         (let ((c (aref nlre--last-caps n))) (and c (cdr c))))))
 
 (defun nlre--reuse-list (reuse data)
   (if (not (consp reuse)) data
@@ -3922,50 +3939,54 @@ of STRING.  Sets `nlre--match-data' as usual."
 
 (defun nlre-match-data (&optional integers reuse reseat)
   "Return flattened match data for the last NeLisp regexp match."
-  (let* ((caps nlre--last-caps)
-         (n (and caps (length caps))))
-    ;; An all-unmatched capture vector has no effective registers.
-    (while (and n (> n 0) (null (aref caps (1- n))))
-      (setq n (1- n)))
-    (cond
-   ((and (= (or n 0) 0) (or caps nlre--last-buffer))
-    (if (consp reuse)
-        (let ((cell reuse) (first t))
-          (while (consp cell)
-            (let ((old (car cell)))
-              (when (and reseat (markerp old))
-                (set-marker old nil))
-              (setcar cell (and first integers nlre--last-buffer)))
-            (setq first nil
-                  cell (cdr cell)))
-          reuse)
-      (and integers nlre--last-buffer (list nlre--last-buffer))))
-   ((and caps (> n 0))
-    ;; GNU RESEAT: the markers already in REUSE are detached, so they leave
-    ;; the buffer's marker chain at once instead of at the next collection.
-    (when (and reseat (consp reuse))
-      (let ((cell reuse))
-        (while (consp cell)
-          (when (markerp (car cell)) (set-marker (car cell) nil))
-          (setq cell (cdr cell)))))
-    (let ((i 0) (out nil) (reuse-values reuse))
-      ;; GNU omits unmatched groups beyond the last participating group.
-      (while (< i n)
-        (let ((span (aref nlre--last-caps i)))
-          (dolist (pos (if span (list (car span) (cdr span)) '(nil nil)))
-            (let ((value pos))
-              (when (and pos nlre--last-buffer (not integers))
-                (setq value (set-marker (make-marker) pos nlre--last-buffer)))
-              (setq out (cons value out)
-                    reuse-values (and (consp reuse-values) (cdr reuse-values))))))
-        (setq i (1+ i)))
-      (setq out (nreverse out))
-      (when (and integers nlre--last-buffer)
-        (setq out (append out (list nlre--last-buffer))))
-      (nlre--reuse-list reuse out)))
-   (t nil))))
+  (if (and (fixnump nlre--last-caps) (null nlre--last-buffer) (null reuse))
+      (list (ash nlre--last-caps -31) (logand nlre--last-caps #x7fffffff))
+    (let* ((caps (nlre--caps-vector nlre--last-caps))
+           (n (and caps (length caps))))
+      ;; An all-unmatched capture vector has no effective registers.
+      (while (and n (> n 0) (null (aref caps (1- n))))
+        (setq n (1- n)))
+      (cond
+        ((and (= (or n 0) 0) (or caps nlre--last-buffer))
+         (if (consp reuse)
+             (let ((cell reuse) (first t))
+               (while (consp cell)
+                 (let ((old (car cell)))
+                   (when (and reseat (markerp old))
+                     (set-marker old nil))
+                   (setcar cell (and first integers nlre--last-buffer)))
+                 (setq first nil
+                       cell (cdr cell)))
+               reuse)
+           (and integers nlre--last-buffer (list nlre--last-buffer))))
+        ((and caps (> n 0))
+         ;; GNU RESEAT: the markers already in REUSE are detached, so they leave
+         ;; the buffer's marker chain at once instead of at the next collection.
+         (when (and reseat (consp reuse))
+           (let ((cell reuse))
+             (while (consp cell)
+               (when (markerp (car cell)) (set-marker (car cell) nil))
+               (setq cell (cdr cell)))))
+         (let ((i 0) (out nil) (reuse-values reuse))
+           ;; GNU omits unmatched groups beyond the last participating group.
+           (while (< i n)
+             (let ((span (aref caps i)))
+               (dolist (pos (if span (list (car span) (cdr span)) '(nil nil)))
+                 (let ((value pos))
+                   (when (and pos nlre--last-buffer (not integers))
+                     (setq value (set-marker (make-marker) pos nlre--last-buffer)))
+                   (setq out (cons value out)
+                         reuse-values (and (consp reuse-values) (cdr reuse-values))))))
+             (setq i (1+ i)))
+           (setq out (nreverse out))
+           (when (and integers nlre--last-buffer)
+             (setq out (append out (list nlre--last-buffer))))
+           (nlre--reuse-list reuse out)))
+        (t nil)))))
 
 (defun nlre--caps-offset (offset)
+  (when (fixnump nlre--last-caps)
+    (setq nlre--last-caps (nlre--caps-vector nlre--last-caps)))
   (let ((i 0) (n (length nlre--last-caps)))
     (while (< i n)
       (let ((span (aref nlre--last-caps i)))
@@ -4616,7 +4637,7 @@ regexp syntax in them."
                       (nlre--last-buffer nlre--last-buffer))
                   (nlre-string-match-lisp re s start))
               result))
-        (prog1 (nlre-string-match re s start)
+        (prog1 (nlre-string-match re s start nil t)
           (when nlre--last-buffer (setq nlre--last-buffer nil)))))))
 
 (defun nlre--string-match-p-entry (re s &optional start)
