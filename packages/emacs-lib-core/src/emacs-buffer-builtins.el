@@ -47,6 +47,7 @@
 ;; Shim audit 2026-09-29: intentionally shadows native NeLisp definitions -- buffer/point/insert/print-stream primitives must operate on the ec-buffer layer.
 ;;; Code:
 
+(require 'cl-lib)
 (require 'nelisp-emacs-compat)
 
 (unless (boundp 'text-property-default-nonsticky)
@@ -1655,7 +1656,7 @@ property is used.  A matching cons with non-nil cdr requests ellipses."
                           (min next end)
                         (min (1+ position) end))))
         (when record-p
-          (push (list* nil property old-value position run-end) records))
+          (push (cl-list* nil property old-value position run-end) records))
         (setq position run-end)))
     records))
 

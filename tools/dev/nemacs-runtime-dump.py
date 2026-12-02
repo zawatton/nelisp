@@ -123,7 +123,8 @@ def keys(args, env, paths, stages):
     stage_inputs = [
         None,
         [(str(path), fingerprint(path, excludes))
-         for path in [args.bundle, *source_roots(args, paths)]],
+         for path in [args.bundle, Path(str(args.bundle) + ".bytecode"),
+                      *source_roots(args, paths)]],
         None,  # All live source roots are already in the bootstrap key.
         [(str(p), fingerprint(p, set())) for p in [args.reinit, *args.profile]],
     ]
