@@ -28841,6 +28841,7 @@ bytes are written into a fresh 8-byte buffer instead."
                                                                                40))
                                                                              )
                                                                           (seq
+                                                                           (setq return-record frame)
                                                                            (ptr-write-u64
                                                                             frame
                                                                             0
@@ -28889,7 +28890,7 @@ bytes are written into a fresh 8-byte buffer instead."
                                                                             (+
                                                                              n4d
                                                                              1))))
-                                                                      0)
+                                                                      (setq return-record 0))
                                                                     (ptr-write-u64
                                                                      env
                                                                      96
@@ -29220,7 +29221,6 @@ bytes are written into a fresh 8-byte buffer instead."
                                                                               (setq caller-pc (+ pc 1))
                                                                               (setq caller-sp (+ fi 1))
                                                                               (setq return-state state)
-                                                                              (setq return-record (if (= n4 1) (nl_n4_record state n4d) 0))
                                                                               (setq return-n4-depth n4d)
                                                                               (setq return-eval-depth rec)
  (setq mem fp2) (setq depth stk) (setq foot cfoot)
