@@ -408,3 +408,4 @@ file-name-nondirectory	native-review	Clauses 1 and 3: operate on raw string byte
 nelisp--local-file-test	native-must-stay	Clause 3: call stat or access with a raw NUL-terminated path; Lisp fallback in files-standalone-buffer.el.
 nelisp--readdir-sort	native-review	Clauses 1 and 3: relink the private cons spine over native string views; stable Lisp sort fallback in the prelude.
 nelisp--file-attribute-list	native-must-stay	Clauses 1 and 3: lstat, read its raw result and construct tagged lists and mode string; reference in scripts/nelisp-stdlib-prelude.el.
+nelisp--profiler-control	native-must-stay	Clause 2: control and snapshot the evaluator activation recorder. Lisp facade in lisp/nelisp-profiler.el.

@@ -1743,6 +1743,38 @@ BODY-FACTORY receives the original lowering after frame sizing facts are set."
     nc_late_varref nc_late_varset nc_late_special_p nc_late_varbind)
   "Shared helpers the unit inliner must leave as calls.")
 
+(defun nelisp-cc-fxir-native--profile-variable-p (variable name)
+  (and (symbolp variable)
+       (or (eq variable name)
+           (string-suffix-p (concat "_" (symbol-name name)) (symbol-name variable)))))
+
+(defun nelisp-cc-fxir-native--profile-activations (form)
+  "Add recorder hooks after FORM has passed the native row proofs.
+Recognize the direct wrapper's exact frame transitions, including when the
+inline compiler gave its local variables hygienic names."
+  (if (atom form) form
+    (let ((out (mapcar #'nelisp-cc-fxir-native--profile-activations form)))
+      (if (not (eq (car out) 'seq)) out
+        (pcase (last out 2)
+          (`((ptr-write-u64 ,state 0 (+ ,depth 1)) ,frame)
+           (if (and (nelisp-cc-fxir-native--profile-variable-p state 'bstate)
+                    (nelisp-cc-fxir-native--profile-variable-p depth 'bdepth)
+                    (nelisp-cc-fxir-native--profile-variable-p frame 'bfr))
+               (append (butlast out)
+                       `((if (= (ptr-read-u64 (data-addr nl_prof_state) 8) env)
+                             (nl_prof_enter env ,frame 3) 0)
+                         ,frame))
+             out))
+          (`((ptr-write-u64 ,state 0 (- (ptr-read-u64 ,source 0) 1)) 0)
+           (if (and (eq state source)
+                    (nelisp-cc-fxir-native--profile-variable-p state 'fstate))
+               (append (butlast out 2)
+                       `((if (= (ptr-read-u64 (data-addr nl_prof_state) 8) env)
+                             (nl_prof_leave env ,state) 0))
+                       (last out 2))
+             out))
+          (_ out))))))
+
 (defun nelisp-cc-fxir-native-source ()
   "AOT source `(seq (defun ...) ...)' for every row."
   (let* ((rows (nelisp-cc-fxir-native-all-rows))
@@ -1769,14 +1801,17 @@ BODY-FACTORY receives the original lowering after frame sizing facts are set."
                         (sort (copy-sequence nelisp-cc-fxir-native--direct-ids) #'<)))
           `(seq
             ,@nelisp-cc-fxir-native--shared-source
-            ,@defuns
+            ,@(mapcar #'nelisp-cc-fxir-native--profile-activations defuns)
             ;; The direct entries the rows call (nativecomp N2).
             ,@(mapcar (lambda (id)
-                        (nelisp-cc-fxir-native--wrapper
-                         (cl-find-if (lambda (r) (and (= (nth 1 r) id) (not (nth 6 r)))) rows)))
+                        (nelisp-cc-fxir-native--profile-activations
+                         (nelisp-cc-fxir-native--wrapper
+                          (cl-find-if (lambda (r) (and (= (nth 1 r) id) (not (nth 6 r)))) rows))))
                       (sort (copy-sequence nelisp-cc-fxir-native--direct-ids) #'<))
             (defun nc_run (id code env out args nparams argw wout)
-              ,(nelisp-cc-fxir-native--dispatch ids 0 (1- (length ids))))))))))
+              (seq (if (= (ptr-read-u64 (data-addr nl_prof_state) 8) env)
+                       (nl_prof_tier env 3) 0)
+                   ,(nelisp-cc-fxir-native--dispatch ids 0 (1- (length ids)))))))))))
 
 (defconst nelisp-cc-fxir-native--source (nelisp-cc-fxir-native-source)
   "WORD-ABI AOT lowering of the harvested prelude closures (its own unit).")

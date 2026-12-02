@@ -28,7 +28,7 @@ def verify_manifest(manifest, metadata, directory, data_owner, source_root):
     builder = (root / relative).resolve()
     if root not in builder.parents:
         raise ValueError("Builder source owner escapes root")
-    if hashlib.sha256(_owner.bounded_read(builder, 4 * 1024 * 1024)).hexdigest() != document["builder-sha256"]:
+    if hashlib.sha256(_owner.bounded_read(builder, 8 * 1024 * 1024)).hexdigest() != document["builder-sha256"]:
         raise ValueError("Missing or changed builder source")
     metadata_bytes = _owner.bounded_read(metadata, _owner.MAX_METADATA_BYTES)
     data_bytes = _owner.bounded_read(data_owner, 1024 * 1024)

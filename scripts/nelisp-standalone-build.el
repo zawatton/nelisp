@@ -209,6 +209,7 @@ Records in `nelisp-standalone--toolchain-elc-status' which copy is used."
 (nelisp-standalone--toolchain-elc-setup)
 
 (require 'nelisp-heap-accessors)
+(require 'nelisp-standalone-profiler)
 (require 'nelisp-cc-string-blocks)
 
 (require 'cl-lib)
@@ -1004,6 +1005,8 @@ WORD, m5_fx_word_ptr for a non-symbol pointer WORD that is not a view).")
      ;; plain-head fast paths, +208+8i installed object words and +336+8i constants
      ;; data addresses (16 rows).  Zero-fresh on every start.
      464
+     ;; Profiler: mapping, active EvalCtx, startup report path and driver EvalCtx.
+     32
      ;; `nl_cold_chunk0_domain'.
      16
      ;; `nl_gc_weak_head': the transient weak-table chain (Doc 228).
@@ -1462,6 +1465,11 @@ storage — not an arena reservation."
                               (+ (nelisp-standalone--catch-head-offset) 8 128 32 56 96 512 16 128 64 2048 24 32 272 2072 64
                                  (if (nelisp-standalone--census-p) 512 0)
                                  8)
+                              :section 'bss :bind 'global :type 'object))
+    (list (nelisp-link-symbol "nl_prof_state"
+                              (- (nelisp-standalone--driver-bss-size) 184
+                                 (if (eq (nelisp-standalone-arena-rewrite-target) 'windows-x86_64)
+                                     160 0))
                               :section 'bss :bind 'global :type 'object))
     (list (nelisp-link-symbol "nl_cold_chunk0_domain"
                               (- (nelisp-standalone--driver-bss-size) 152)
@@ -2143,6 +2151,7 @@ walker reads whatever happens to be on the stack."
                    (nl_alloc_check_env_probe_bytes ptr eqpos end)
                    (nl_fx_env_probe_bytes ptr eqpos end)
                    (nl_fx_range_probe_bytes ptr eqpos end)
+                   (nl_prof_env ptr eqpos end)
                    (nl_posix_environ_walk sp (+ i 1) rest)
                    (nelisp_cons_construct pair rest out))))))))
       (defun nl_os_environ_init (sp out)
@@ -14953,7 +14962,7 @@ argument (reachability + in-arena bounds checks).")
                       (if (= (sexp-tag args) 7)
                           (wf_bytecode_w_int (nl_cons_car_word args))
                         0))))
-         (seq (nl_os_exit_process code)
+         (seq (nl_prof_driver_done code) (nl_os_exit_process code)
               (wf_write_int_w 0 code))))
     ((:u8 "exit") :word . (let* ((code (if (= args 0)
                                      0
@@ -26840,6 +26849,8 @@ bytes are written into a fresh 8-byte buffer instead."
               2))
         2))
     (defun wf_bytecode_function_w (func args env _pad)
+      (seq (if (= (ptr-read-u64 (data-addr nl_prof_state) 8) env)
+               (nl_prof_tier env 2) 0)
       ;; The VM publishes its result WORD in a one-slot WORD frame (GNU's
       ;; exec_byte_code returns its value in a C local); no vector and no
       ;; 32-byte view is made for a call.
@@ -26848,7 +26859,7 @@ bytes are written into a fresh 8-byte buffer instead."
         (if (= result 0)
             (seq (nl_root_release env mark) (nl_abi_fail (wf_bytecode_root_exhausted) 0))
           (let* ((word (wf_bytecode_function_result_w func args env result)))
-            (seq (nl_root_release env mark) word)))))
+            (seq (nl_root_release env mark) word))))))
     (defun wf_bytecode_function_result_w (func args env result)
       ;; RESULT is the address of the WORD slot that receives the value.
       (let* ((argc (bf_byte_code_arg_count args 0))
@@ -27280,6 +27291,8 @@ bytes are written into a fresh 8-byte buffer instead."
                (seq (ptr-write-u64 (+ mem (* (- sp 2) 8)) 0 3) 0)
              (bf_wrong_type_listp (wf_bytecode_w_view l scratch)))))))
     (defun wf_bytecode_w_function (func mem first argc env outw out pre)
+      (seq (if (= (ptr-read-u64 (data-addr nl_prof_state) 8) env)
+               (nl_prof_tier env 2) 0)
       ;; Call bytecode function FUNC (a rooted view) on words FIRST ..
       ;; FIRST+ARGC-1 of MEM; its value word lands in OUTW.  OUT is a rooted
       ;; scratch slot of the caller.  Same checks and order as
@@ -27320,7 +27333,7 @@ bytes are written into a fresh 8-byte buffer instead."
                                env out 0 argc maxargs rest 0
                                (+ mem (* first 8)) outw 0 pre)
                             (if (= aw 0) 1
-                              (seq (ptr-write-u64 outw 0 aw) 0))))))))))))))
+                              (seq (ptr-write-u64 outw 0 aw) 0)))))))))))))))
     (defun wf_bytecode_w_dynamic_function (func formals mem first argc env outw out)
       ;; Dynamic-binding bytecode: the callee activation binds FORMALS to the
       ;; argument words itself (`wf_bytecode_w_bind_formals').
@@ -28133,7 +28146,9 @@ bytes are written into a fresh 8-byte buffer instead."
                     (ptr-write-u64 frame 32 (sar (ptr-read-u64 fd 24) 2))
                     (ptr-write-u64 frame 40 (+ fd 6))
                     (ptr-write-u64 frame 56 (nl_n4_cut_capture env))
-                    (ptr-write-u64 state 0 (+ n4d 1))))
+                    (ptr-write-u64 state 0 (+ n4d 1))
+             (if (= (ptr-read-u64 (data-addr nl_prof_state) 8) env)
+                 (nl_prof_enter env frame 2) 0)))
            0)
          (ptr-write-u64 env 96 (+ rec 1))
          ;; setup_frame's frame: the main thread's root stack takes it inline
@@ -28164,7 +28179,9 @@ bytes are written into a fresh 8-byte buffer instead."
          (if (= fp2 0)
              (seq (wf_bytecode_signal_overflow)
                   (ptr-write-u64 env 96 rec)
-                  (if (= n4 0) 0 (ptr-write-u64 state 0 (- (heap-read-u64 state 0) 1)))
+                  (if (= n4 0) 0 (seq (if (= (ptr-read-u64 (data-addr nl_prof_state) 8) env)
+                      (nl_prof_leave env state) 0)
+                  (ptr-write-u64 state 0 (- (heap-read-u64 state 0) 1))))
                   -1)
            (let* ((foot (+ fp2 (* (+ stk 1) 8)))
                   (fp p))
@@ -28180,7 +28197,9 @@ bytes are written into a fresh 8-byte buffer instead."
                   (seq (bf_wrong_number_of_args func argc)
                        (nl_root_release env (- fp2 32))
                        (ptr-write-u64 env 96 rec)
-                       (if (= n4 0) 0 (ptr-write-u64 state 0 (- (heap-read-u64 state 0) 1)))
+                       (if (= n4 0) 0 (seq (if (= (ptr-read-u64 (data-addr nl_prof_state) 8) env)
+                      (nl_prof_leave env state) 0)
+                  (ptr-write-u64 state 0 (- (heap-read-u64 state 0) 1))))
                        -1)
                 (let* ((pushed (if (< maxargs argc) maxargs argc))
                        (src (+ mem (* (+ fi 1) 8)))
@@ -28911,12 +28930,9 @@ bytes are written into a fresh 8-byte buffer instead."
                                                                             (+
                                                                              fd
                                                                              6))
-                                                                           (ptr-write-u64
-                                                                            state
-                                                                            0
-                                                                            (+
-                                                                             n4d
-                                                                             1))))
+                                                                           (ptr-write-u64 state 0 (+ n4d 1))
+                                                                           (if (= (ptr-read-u64 (data-addr nl_prof_state) 8) env)
+                                                                               (nl_prof_enter env frame 2) 0)))
                                                                       (setq return-record 0))
                                                                     (ptr-write-u64
                                                                      env
@@ -29034,14 +29050,10 @@ bytes are written into a fresh 8-byte buffer instead."
                                                                               n4
                                                                               0)
                                                                              0
-                                                                           (ptr-write-u64
-                                                                            state
-                                                                            0
-                                                                            (-
-                                                                             (heap-read-u64
-                                                                              state
-                                                                              0)
-                                                                             1)))
+                                                                           (seq
+                                                                            (if (= (ptr-read-u64 (data-addr nl_prof_state) 8) env)
+                                                                                (nl_prof_leave env state) 0)
+                                                                            (ptr-write-u64 state 0 (- (heap-read-u64 state 0) 1))))
                                                                          -1)
                                                                       (let*
                                                                           ((cfoot
@@ -29135,14 +29147,10 @@ bytes are written into a fresh 8-byte buffer instead."
                                                                                    n4
                                                                                    0)
                                                                                   0
-                                                                                (ptr-write-u64
-                                                                                 state
-                                                                                 0
-                                                                                 (-
-                                                                                  (heap-read-u64
-                                                                                   state
-                                                                                   0)
-                                                                                  1)))
+                                                                                (seq
+                                                                                 (if (= (ptr-read-u64 (data-addr nl_prof_state) 8) env)
+                                                                                     (nl_prof_leave env state) 0)
+                                                                                 (ptr-write-u64 state 0 (- (heap-read-u64 state 0) 1))))
                                                                               -1)
                                                                            (let*
                                                                                ((pushed
@@ -30116,6 +30124,8 @@ bytes are written into a fresh 8-byte buffer instead."
                                     (ptr-write-u64 caller-mem (* (- caller-sp 1) 8)
                                                    (ptr-read-u64 mem (* (- sp 1) 8)))
                                     (ptr-write-u64 env 96 return-eval-depth)
+                                    (if (= (ptr-read-u64 (data-addr nl_prof_state) 8) env)
+                                        (nl_prof_leave env return-state) 0)
                                     (ptr-write-u64 return-state 0 return-n4-depth)
                                     (ptr-write-u64 (data-addr nl_rootstack_top) 0 (- mem 32))
                                     (setq mem caller-mem) (setq foot caller-foot)
@@ -30186,11 +30196,10 @@ bytes are written into a fresh 8-byte buffer instead."
                                                                       96)
                                                         1))
                                         (if (= n4 1)
-                                            (ptr-write-u64 state 0
-                                                           (-
-                                                            (heap-read-u64
-                                                             state 0)
-                                                            1))
+                                            (seq
+                                             (if (= (ptr-read-u64 (data-addr nl_prof_state) 8) env)
+                                                 (nl_prof_leave env state) 0)
+                                             (ptr-write-u64 state 0 (- (heap-read-u64 state 0) 1)))
                                           0)
                                         (ptr-write-u64 cell 16 7)
                                         (setq pc (sar return-pc 2))
@@ -31517,7 +31526,9 @@ bytes are written into a fresh 8-byte buffer instead."
                   0)
                 (nl_root_release env (- mem 32))
                 (ptr-write-u64 (+ env 96) 0 (- (heap-read-u64 (+ env 96) 0) 1))
-                (if (= n4 1) (ptr-write-u64 state 0 (- (heap-read-u64 state 0) 1)) 0)
+                (if (= n4 1) (seq (if (= (ptr-read-u64 (data-addr nl_prof_state) 8) env)
+                      (nl_prof_leave env state) 0)
+                  (ptr-write-u64 state 0 (- (heap-read-u64 state 0) 1))) 0)
                 (setq reload caller)
                 (setq aux 0)
                 (setq unwind-rc 0)
@@ -34197,11 +34208,13 @@ bytes are written into a fresh 8-byte buffer instead."
                            (if (= status -2) (nl_abi_fail (bf_wrong_type_arrayp code) 0) 0)))))
             (seq (nl_root_release env mark) word)))))
     (defun m5_fx_run (code nlocals env out args nparams argw wout)
+      (seq (if (= (ptr-read-u64 (data-addr nl_prof_state) 8) env)
+               (nl_prof_tier env 1) 0)
       (let* ((rec (heap-read-u64 (+ env 96) 0)) (rec_max (nl_eval_depth_limit env (+ rec 2))))
         (if (>= (+ rec 2) rec_max)
             (nelisp_eval_call_stash_excessive_lisp_nesting env rec_max)
           (seq (ptr-write-u64 (+ env 96) 0 (+ rec 2))
-               (m5_fx_run_done (m5_fx_run_body code nlocals env out args nparams argw wout) env rec)))))
+               (m5_fx_run_done (m5_fx_run_body code nlocals env out args nparams argw wout) env rec))))))
     (defun m5_fx_run_done (st env rec)
       (seq (ptr-write-u64 (+ env 96) 0 rec) st))
     (defun nl_n4_exit_debug_active_p (env _pad)
@@ -43749,6 +43762,7 @@ into that constant unconditionally is what broke every aarch64 build."
     ;; Doc 235: monotonic clock and the runtime's own boot-phase record.
     ((:lit "nelisp--monotonic-ns") :word . (wf_monotonic_ns_w 0))
     ((:lit "nelisp--boot-phase-ns") :word . (wf_boot_phase_ns_w 0))
+    ((:lit "nelisp--profiler-control") :word . (nl_prof_control args env))
     ;; Doc 237 ownership regions.
     ((:lit "nelisp--region-open") :word . (nl_region_open_w (wf_arg_word args 0)))
     ((:lit "nelisp--region-close") :word . (nl_region_close_w (wf_arg_word args 0)))
@@ -45085,6 +45099,7 @@ backtrace printer needed `m5_prin1' and its own transitive closure.")
       buffer-size forward-line forward-word char-after char-before line-beginning-position line-end-position pos-bol pos-eol
       exit float-time nelisp--exit-process)
     ((0 . 3) nelisp--intern-table-symbols)
+    ((1 . 2) nelisp--profiler-control)
     ((0 . many)
       * + - append bool-vector concat fetch-bytecode insert list logand logior logxor
       make-hash-table unibyte-string vector)
@@ -52290,7 +52305,7 @@ value (matches the binary's M8 read+eval-loop driver)."
     "nelisp--read-all-from-string-native" "nelisp--load-external-utf8-p"
     "nl-current-unix-time" "nl-unix-time-usec" "float-time"
     "nl-local-utc-offset"
-    "nelisp--monotonic-ns" "nelisp--boot-phase-ns"
+    "nelisp--monotonic-ns" "nelisp--boot-phase-ns" "nelisp--profiler-control"
     "nelisp--region-open" "nelisp--region-close" "nelisp--region-move" "nelisp--region-live-p"
     "nelisp--region-size" "nelisp--region-u8-ref" "nelisp--region-u8-set" "nelisp--region-i64-ref"
     "nelisp--region-i64-set" "nelisp--region-stats" "nelisp--function-epoch"
@@ -63778,6 +63793,8 @@ correctly."
                                                 pool out ctx builtin_sym clal_sym)))
               (seq (nl_root_release ctx clal_mark) clal_rc)))))))
     (defun driver (sp)
+      (nl_prof_driver_done (nl_prof_driver sp)))
+    (defun nl_prof_driver (sp)
      (let* ((_phase_entry (nl_boot_phase_mark 0 0)) ; Doc 235 BOOT_ENTRY, first thing
             (arena (nl_arena_init))
             ;; N5: before prelude/file/image I/O, ignore SIGPIPE like GNU.
@@ -64114,6 +64131,7 @@ correctly."
         ;; `wf_write_nil' no-op (POSIX unchanged) everywhere else -- same
         ;; per-target-real/per-target-identity idiom as `nl_os_argv_init' above.
         (nl_os_environ_init sp0 environ_list)
+        (nl_prof_startup ctx)
         (nl_env_set_value ctx environ_sym environ_list)
         ;; `default-directory' was never bound, so every relative name
         ;; resolved against nothing: `(expand-file-name "a")' answered "/a".
@@ -68972,6 +68990,8 @@ of DEFUN-NAMES in the unit's source (for persistent-install escape sites)."
              (ptr-write-u64 frame 40 (+ frames-data 6))
              (ptr-write-u64 frame 56 (nl_n4_cut_capture env))
              (ptr-write-u64 state 0 (+ depth 1))
+             (if (= (ptr-read-u64 (data-addr nl_prof_state) 8) env)
+                 (nl_prof_enter env frame 0) 0)
              frame)))))
     ;; A word-VM call (`m5_fx_call_words') passes its arguments as the ARGC
     ;; words at ARGP -- the caller's operand stack, untouched until the call
@@ -69005,6 +69025,8 @@ of DEFUN-NAMES in the unit's source (for persistent-install escape sites)."
              (let* ((link (ptr-read-u64 state 16)))
                (ptr-write-u64 frame 56 (if (= link 0) 3 (nl_n4_cut_of_link link))))
              (ptr-write-u64 state 0 (+ depth 1))
+             (if (= (ptr-read-u64 (data-addr nl_prof_state) 8) env)
+                 (nl_prof_enter env frame 0) 0)
              frame)))))
     ;; The general push for `nl_n4_push_words': allocates the chunk on first use,
     ;; canonicalises a view operator, answers 0 at the 32768 limit.
@@ -69022,6 +69044,8 @@ of DEFUN-NAMES in the unit's source (for persistent-install escape sites)."
              (ptr-write-u64 frame 40 (+ frames-data 6))
              (ptr-write-u64 frame 56 (nl_n4_cut_capture env))
              (ptr-write-u64 state 0 (+ depth 1))
+             (if (= (ptr-read-u64 (data-addr nl_prof_state) 8) env)
+                 (nl_prof_enter env frame 0) 0)
              frame)))))
     ;; +24 holds ADDR << 16 | N: N words in a rooted vector at ADDR.
     (defun nl_n4_materialize (frame)
@@ -69130,7 +69154,9 @@ of DEFUN-NAMES in the unit's source (for persistent-install escape sites)."
           (if (/= (heap-read-u8 frame 18) 0)
               (nl_n4_finish_w_cold w env)
             (let* ((state (heap-read-u64 env 176)))
-              (seq (ptr-write-u64 state 0 (- (heap-read-u64 state 0) 1)) w))))))
+              (seq (seq (if (= (ptr-read-u64 (data-addr nl_prof_state) 8) env)
+                      (nl_prof_leave env state) 0)
+                  (ptr-write-u64 state 0 (- (heap-read-u64 state 0) 1))) w))))))
     ;; A signal answer (W = 0) leaves through here: the failing activation is
     ;; still on the stack, so the bounded backtrace is taken before the pop.
     ;; The VM pushes records the interpreter's capture (`nl_eval_inner_w') never
@@ -69138,12 +69164,16 @@ of DEFUN-NAMES in the unit's source (for persistent-install escape sites)."
     (defun nl_n4_finish_w_fail (env)
       (let* ((state (heap-read-u64 env 176)))
         (seq (if (= (nl_gc_frame_record_armed_p) 1) (nl_bt_maybe_capture env 1) 0)
-             (ptr-write-u64 state 0 (- (heap-read-u64 state 0) 1))
+             (seq (if (= (ptr-read-u64 (data-addr nl_prof_state) 8) env)
+                      (nl_prof_leave env state) 0)
+                  (ptr-write-u64 state 0 (- (heap-read-u64 state 0) 1)))
              0)))
     (defun nl_n4_finish_w_cold (w env)
       (let* ((state (heap-read-u64 env 176))
              (r (nl_n4_exit_debug_w w env)))
-        (seq (ptr-write-u64 state 0 (- (heap-read-u64 state 0) 1)) r)))
+        (seq (seq (if (= (ptr-read-u64 (data-addr nl_prof_state) 8) env)
+                      (nl_prof_leave env state) 0)
+                  (ptr-write-u64 state 0 (- (heap-read-u64 state 0) 1))) r)))
     ;; (rc, OUT) form for the fx VM's activations: OUT holds the value.
     (defun nl_n4_finish_rc (rc r out _pad)
       (if (= r 0) (if (= rc 0) 1 rc) (nl_abi_word_to_rc r out)))
@@ -69159,7 +69189,9 @@ of DEFUN-NAMES in the unit's source (for persistent-install escape sites)."
       (let* ((state (heap-read-u64 env 176)))
         (seq (if (= rc 0) 0
                (if (= (nl_gc_frame_record_armed_p) 1) (nl_bt_maybe_capture env 1) 0))
-             (ptr-write-u64 state 0 (- (heap-read-u64 state 0) 1)) rc)))))
+             (seq (if (= (ptr-read-u64 (data-addr nl_prof_state) 8) env)
+                      (nl_prof_leave env state) 0)
+                  (ptr-write-u64 state 0 (- (heap-read-u64 state 0) 1))) rc)))))
     (defun nl_n4_direct_apply_w (function args env _pad)
       ;; The cons evaluator already owns the activation. Keep its original
       ;; operator (including aliases), and replace forms only after evaluation.
@@ -69936,7 +69968,8 @@ tails run against a private box), and the (rc, OUT) adapter F."
               (list (cons 'defun (cons 'nl_n4_eval_tail_raw
                                      (cddr nelisp-standalone--mxcache-ei-cons-tail))))))
 (setq nelisp-standalone--shim-source
-      (append nelisp-standalone--shim-source (cdr nelisp-standalone--n4-source)))
+      (append nelisp-standalone--shim-source (cdr nelisp-standalone--n4-source)
+              nelisp-standalone--profiler-forms))
 
 ;; Doc 215 builtin word ABI: the evaluator's cons path and `nl_eval_inner'
 ;; answer the result WORD (0 = signal stashed).  These are appended as the
@@ -70754,10 +70787,12 @@ remains the reference. No production hit/fallback counters are emitted."
             (if (< argc (logand (shr shape 16) 255)) 0
               (if (= max 127) 1 (<= argc max))))))
       (defun nl_subr_argv_call (fn entry args env argc)
+      (seq (if (= (ptr-read-u64 (data-addr nl_prof_state) 8) env)
+               (nl_prof_tier env 4) 0)
         (let* ((legacy (ptr-read-u64 (- fn 6) 8))
                (name (nl_cons_car_word (nl_cons_cdr_word legacy))))
           (call-ptr (+ (data-addr nl_subr_argv_call) entry)
-                    0 legacy args env name argc)))
+                    0 legacy args env name argc))))
       (defun nl_install_subr (mirror_ptr unbound_ptr name_bytes_ptr name_len builtin_sym_slot desc argv)
         ;; Boot-time `nl_install_one' for a directcall primitive: the function
         ;; cell gets a Subr object [header = 20 | DESC << 8][legacy list WORD]
@@ -71472,7 +71507,8 @@ remains the reference. No production hit/fallback counters are emitted."
         ;; before the first allocation and publish into the caller's roots.
         (if (/= (logand (heap-read-u64 env 112)
                         (if (= (nl_directcall_readonly_p id) 1) 2097152 3145728)) 0) 2
-           (if (if (or (<= id 114) (= id 116) (and (>= id 122) (<= id 131)))
+           (if (if (and (/= (ptr-read-u64 (data-addr nl_prof_state) 8) env)
+                        (or (<= id 114) (= id 116) (and (>= id 122) (<= id 131))))
                    (if (= (heap-read-u64 env 176) 0) 0
                      (< (heap-read-u64 (heap-read-u64 env 176) 0) 32768))
                  0)
@@ -71494,6 +71530,8 @@ remains the reference. No production hit/fallback counters are emitted."
                                (ptr-read-u64 (- (ptr-read-u64 (- fn 2) 8) 2) 0)
                              original)))
                    (frame (nl_n4_push_words env name base argc)))
+              (seq (if (= (ptr-read-u64 (data-addr nl_prof_state) 8) env)
+                  (nl_prof_tier env 4) 0)
               (if (= frame 0) 2
                 (let* ((fast (if (if (> argc 0)
                                      (if (= id 1) 1 (if (>= id 105) (<= id 110) 0))
@@ -71510,7 +71548,7 @@ remains the reference. No production hit/fallback counters are emitted."
                     (let* ((w (nl_n4_finish_w (if (= st 0) (heap-read-u64 out 0) 0)
                                               env 0 frame)))
                       (if (= w 0) 1
-                        (seq (ptr-write-u64 out 0 w) 0)))))))))))))
+                        (seq (ptr-write-u64 out 0 w) 0))))))))))))))
 
 (defun nelisp-standalone--special-gate-mask (name)
   "The bit of the env+112 flags word that marks the special form NAME as redefined.
@@ -72152,6 +72190,8 @@ two flag bits 20 and 21."
       ;; frame.  The body is `nl_eic_primitive_w''s, with DESC given; a primitive
       ;; the table declines continues in `nl_eic_builtin_rest_w' as before.
       (defun nl_eic_subr_call_w (fn dsc tail env call_name)
+      (seq (if (= (ptr-read-u64 (data-addr nl_prof_state) 8) env)
+               (nl_prof_tier env 4) 0)
         (let* ((desc (logior (logand dsc 63) (shl (shr dsc 6) 8)))
                (argc (nl_sp_nargs tail)))
           (if (< argc 0) (nl_abi_fail (bf_wrong_type_listp (nl_sp_tail_view tail)) 0)
@@ -72167,7 +72207,7 @@ two flag bits 20 and 21."
                         (let* ((mark (nl_root_mark env)) (f (nl_eic_own_fw env 0 fn)))
                           (if (= f 0) (nl_cons_root_finish env mark (seq (wf_bytecode_root_exhausted) 0))
                             (nl_cons_root_finish env mark (nl_eic_funcall_w tail env argc fn f call_name))))
-                      (nl_eic_prim_frame_w id tail env argc 0 call_name fn)))))))))
+                      (nl_eic_prim_frame_w id tail env argc 0 call_name fn))))))))))
       (defun nl_eic_eval_args_w (tail_ptr env fw call_name)
         (let* ((d (heap-read-u64 fw 0))
                (nm (nl_eic_builtin_name d)))
@@ -72737,6 +72777,8 @@ reached through its function cell would then skip its argument count silently."
                      (ptr-write-u64 fr 40 (+ fd 6))
                      (ptr-write-u64 fr 56 (nl_n4_cut_capture env))
                      (ptr-write-u64 state 0 (+ depth 1))
+             (if (= (ptr-read-u64 (data-addr nl_prof_state) 8) env)
+                 (nl_prof_enter env fr 0) 0)
                      fr))))
                (w (nl_eval_inner_cons_w form car-ptr cdr-ptr env 0)))
           ;; The unbind of the entry, and its debug-on-exit (eval.c:2700), in line.
@@ -72747,7 +72789,9 @@ reached through its function cell would then skip its argument count silently."
                           (seq (if (= (nl_gc_frame_record_armed_p) 1) (nl_bt_maybe_capture env 1) 0) 0)
                         (if (= (heap-read-u8 n4-frame 18) 0) w (nl_n4_exit_debug_w w env))))
                    (st (heap-read-u64 env 176)))
-              (seq (ptr-write-u64 st 0 (- (heap-read-u64 st 0) 1)) r)))))
+              (seq (seq (if (= (ptr-read-u64 (data-addr nl_prof_state) 8) env)
+                      (nl_prof_leave env st) 0)
+                  (ptr-write-u64 st 0 (- (heap-read-u64 st 0) 1))) r)))))
        ((= (logand form 7) 6)
         ;; A vectorlike WORD.  GNU eval_sub of a symbol is Fassq over the lexical
         ;; environment, then Fsymbol_value (eval.c:2585-2594): a keyword is not
