@@ -4663,13 +4663,15 @@ regexp syntax in them."
   (unless (stringp s) (signal 'wrong-type-argument (list 'stringp s)))
   (let ((quick (if start t (nlre--sm-quick re s))))
     (if (not (eq quick t))
-        (progn
+        (let ((position (and (fixnump quick) (ash quick -31))))
           (unless inhibit-modify
             (when nlre--last-buffer (setq nlre--last-buffer nil))
+            (when position
+              (aset nlre--nat-caps 0 position)
+              (aset nlre--nat-caps 1 (logand quick #x7fffffff)))
             (when (and quick (not (eq quick nlre--last-caps)))
               (setq nlre--last-caps quick)))
-          (cond ((fixnump quick) (ash quick -31))
-                (quick 0)))
+          (or position (and quick 0)))
       (when start
         (unless (fixnump start)
           (signal 'wrong-type-argument (list 'fixnump start)))
