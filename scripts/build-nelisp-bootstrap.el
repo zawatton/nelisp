@@ -2038,6 +2038,14 @@ strings or comments, and calls with any non-literal argument, are kept."
     (when nelisp-bootstrap--bytecode-directory
       (insert (format "(setq nelisp-bootstrap-late-bytecode-libraries '%S)\n"
                       nelisp-bootstrap--late-bytecode-libraries)))
+    ;; The matcher entry is installed by the standalone prelude. Publish
+    ;; its GNU documentation without changing the live function cell.
+    (let* ((form (car (read-from-string
+                       (nelisp-vendor-source-forms
+                        "vendor/staged-emacs-lisp/subr.el" '(string-match-p)
+                        (nelisp-bootstrap--keymap-subr-file)))))
+           (doc (help-add-fundoc-usage (nth 3 form) (nth 2 form))))
+      (insert (format "(put 'string-match-p 'function-documentation %S)\n" doc)))
     ;; Vendor-backed `require' forms can run before `nemacs-main.el' is
     ;; reached, so seed both core and API vendor paths before any bundle code.
     (dolist (form (nelisp-bootstrap--runtime-load-path-prologue-forms))

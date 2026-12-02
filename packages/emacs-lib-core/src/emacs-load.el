@@ -4227,6 +4227,9 @@ loader's defalias rewrites or native artifact compilation.  Top-level
           (apply #'concat (nreverse (cons (substring source cursor end) chunks)))
         (substring source start end))))
 
+  (defvar emacs-load--baked-docstrings nil
+    "Byte strings embedded for live documentation references at image bake time.")
+
   (defun get-doc-string (location &optional unibyte)
     "Return the external documentation for LOCATION.
 A cons (FILE . POS) points to a byte offset in a compiled Lisp file.
@@ -4245,8 +4248,12 @@ When UNIBYTE is non-nil, return the unquoted bytes."
                      (expand-file-name
                       file (and (boundp 'lisp-directory)
                                 (symbol-value 'lisp-directory)))))
-             (source (emacs-load--read-file-string path t)))
+             (embedded (and emacs-load--baked-docstrings
+                            (gethash location emacs-load--baked-docstrings)))
+             (source (unless embedded (emacs-load--read-file-string path t))))
         (cond
+         (embedded
+          (if unibyte embedded (car (emacs-load--elc-decode embedded))))
          ((null source)
           (format "Cannot open doc string file \"%s\"\n" file))
          ((emacs-load--elc-doc-start-p source pos)

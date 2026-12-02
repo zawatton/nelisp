@@ -315,11 +315,13 @@ def main():
             '(when (or nemacs-main--tty-raw-active nemacs-main--event-handle) '
              '(error "terminal state must not be baked"))',
         ]
+    final_forms = [load(args.reinit), *terminal_postload,
+                   "(nemacs-runtime-image-materialize-documentation)"]
     stages = [
         preload + [f"(nemacs-runtime-image-setup-paths {root})"],
         [f"(nemacs-runtime-image-load-bootstrap {root} {bundle})"],
         [f"(nemacs-runtime-image-finish-batch-preload {root})"],
-        [load(args.reinit), *terminal_postload],
+        final_forms,
     ]
     start = time.monotonic()
     args.output.parent.mkdir(parents=True, exist_ok=True)
@@ -329,7 +331,7 @@ def main():
                 image = Path(work) / "image"
                 write_dump(args, env, preload + [
                     f"(nemacs-runtime-image-preload-batch {root} {bundle})",
-                    load(args.reinit), *terminal_postload], image)
+                    *final_forms], image)
                 os.replace(image, args.output)
         else:
             bake_incremental(args, env, stages)
