@@ -132,6 +132,9 @@ nlre-string-match
 nlre--nat-sm
 nlre--nat-program
 nlre--nat-run
+nlre--nat-run-start
+nlre--handler-match
+nelisp--find-file-name-handler
 nlre--nat-publish
 nlre-match-beginning
 nlre-match-end

@@ -2596,6 +2596,8 @@ the interpreted `string-search', which costs ~5ms per call here."
   "A list of file name handlers that temporarily should not be used.")
 (defvar inhibit-file-name-operation nil
   "The operation for which `inhibit-file-name-handlers' is applicable.")
+(defvar search-spaces-regexp nil
+  "Regexp substituted for literal spaces while compiling search regexps.")
 
 (defvar nelisp--file-name-handler-compression-regexp nil
   "Copy of the last jka-compr regexp successfully passed to the matcher.")
@@ -2678,17 +2680,16 @@ With UNQUOTED, the caller has ruled out a leading `/:' in the names."
   "Find FILENAME's handler for OPERATION, preserving match data."
   (unless (stringp filename)
     (signal 'wrong-type-argument (list 'stringp filename)))
-  (if (or (nelisp--local-path-misses-remote-handlers-p filename operation)
-          (and nelisp--file-name-handler-local-registrations
-               (equal file-name-handler-alist nelisp--file-name-handler-local-registrations)
-               (not (nelisp--file-name-quoted-posix-p filename))
-               (nelisp--file-name-compression-excluded-p operation)))
+  (if (and (not search-spaces-regexp)
+           (or (nelisp--local-path-misses-remote-handlers-p filename operation)
+               (and nelisp--file-name-handler-local-registrations
+                    (equal file-name-handler-alist nelisp--file-name-handler-local-registrations)
+                    (not (nelisp--file-name-quoted-posix-p filename))
+                    (nelisp--file-name-compression-excluded-p operation))))
       nil
     (let ((tail file-name-handler-alist)
           (size (length filename))
-          (matcher (and (fboundp 'nlre--handler-match) #'nlre--handler-match))
-          (case-fold-search nil)
-          (search-spaces-regexp nil)
+          (matcher (fboundp 'nlre--handler-match))
           (inhibited (and (eq operation inhibit-file-name-operation)
                           inhibit-file-name-handlers))
           (pos -1) result)
@@ -2704,14 +2705,17 @@ With UNQUOTED, the caller has ruled out a leading `/:' in the names."
                 (when (and (> (length filename) 1)
                            (eq (aref filename 0) ?/) (eq (aref filename 1) ?:))
                   (setq match 0)))
-               ((and (eq handler 'jka-compr-handler)
+               ((and (not search-spaces-regexp)
+                     (eq handler 'jka-compr-handler)
                      (equal regexp nelisp--file-name-handler-compression-regexp)
                      (nelisp--file-name-compression-excluded-p operation)))
                (t
                 (setq match (if matcher
-                                (funcall matcher regexp filename size)
-                              (string-match regexp filename nil t)))
-                (when (and (eq handler 'jka-compr-handler)
+                                (nlre--handler-match regexp filename size)
+                              (let ((case-fold-search nil))
+                                (string-match regexp filename nil t))))
+                (when (and (not search-spaces-regexp)
+                           (eq handler 'jka-compr-handler)
                            (not (equal regexp nelisp--file-name-handler-compression-regexp)))
                   (setq nelisp--file-name-handler-compression-regexp (copy-sequence regexp)
                         nelisp--file-name-handler-local-registrations
@@ -6803,11 +6807,20 @@ quotes in OBJECTS are preserved.
         (setq tail (cdr tail)))
       acc))
    ((stringp seq)
-    (let ((n (length seq)) (out "") (i 0))
-      (while (< i n)
-        (setq out (concat (substring seq i (1+ i)) out))
-        (setq i (1+ i)))
-      out))
+    (let ((n (length seq)))
+      (if (= n (string-bytes seq))
+          ;; GNU fns.c uses one unibyte destination, even for ASCII input
+          ;; marked multibyte, and does not copy string properties.
+          (let ((out (make-string n 0)) (i 0))
+            (while (< i n)
+              (aset out i (aref seq (- n i 1)))
+              (setq i (1+ i)))
+            out)
+        (let ((out "") (i 0))
+          (while (< i n)
+            (setq out (concat (substring-no-properties seq i (1+ i)) out))
+            (setq i (1+ i)))
+          out))))
    ((vectorp seq)
     (let* ((n (length seq)) (out (make-vector n nil)) (i 0))
       (while (< i n)
