@@ -276,3 +276,5 @@ emacs-load--directory-prefix
 emacs-char-table--native-p
 emacs-char-table--native-vector-bridge-p
 nelisp--format-plain
+nelisp--set-lface-attribute
+nelisp--rd-one
