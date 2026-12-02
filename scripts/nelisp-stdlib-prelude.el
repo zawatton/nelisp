@@ -2413,28 +2413,27 @@ ACTION is `upper', `lower', `capitalize', or `initials'."
           (and (> end 0) (substring-no-properties path 0 end))
         (substring-no-properties path end)))))
 
-(defun file-name-directory (path)
-  "Return the directory part of PATH, or nil if PATH has no slash.
-Result keeps the trailing slash."
+(defun nelisp--file-name-slice-dispatch (path directory)
   (nelisp--check-string path)
-  (let ((handler (and file-name-handler-alist
-                      (find-file-name-handler path 'file-name-directory))))
-    (if handler
-        (let ((name (funcall handler 'file-name-directory path)))
-          (and (stringp name) name))
-      (nelisp--file-name-slice path t))))
+  (let* ((operation (if directory 'file-name-directory 'file-name-nondirectory))
+         (handler (and file-name-handler-alist
+                       (find-file-name-handler path operation))))
+    (if (not handler)
+        (nelisp--file-name-slice path directory)
+      (let ((name (funcall handler operation path)))
+        (cond ((stringp name) name)
+              (directory nil)
+              (t (error "Invalid handler in ‘file-name-handler-alist’")))))))
 
-(defun file-name-nondirectory (path)
-  "Return the basename of PATH, without its directory component."
-  (nelisp--check-string path)
-  (let ((handler (and file-name-handler-alist
-                      (find-file-name-handler path 'file-name-nondirectory))))
-    (if handler
-        (let ((name (funcall handler 'file-name-nondirectory path)))
-          (unless (stringp name)
-            (error "Invalid handler in `file-name-handler-alist'"))
-          name)
-      (nelisp--file-name-slice path nil))))
+(unless (fboundp 'file-name-directory)
+  (defun file-name-directory (path)
+    "Return the directory part of PATH, with its trailing slash."
+    (nelisp--file-name-slice-dispatch path t)))
+
+(unless (fboundp 'file-name-nondirectory)
+  (defun file-name-nondirectory (path)
+    "Return the basename of PATH, without its directory component."
+    (nelisp--file-name-slice-dispatch path nil)))
 ;; An empty name is the CURRENT directory, so Emacs answers "./".  This
 ;; answered "/" -- turning a relative nothing into the filesystem root,
 ;; which is as wrong as a path result gets.
@@ -24690,7 +24689,7 @@ processors not available."
                                   (logand (ash mode -7) 8)))
               (aref sticky (logior (logand mode 7)
                                   (logand (ash mode -6) 8)))))))
-(defun nelisp--file-attributes-local (filename &optional _id-format)
+(defun nelisp--file-attributes-reference (filename)
   (let ((buf (nelisp--syscall-lstat-buf filename)))
     (when (>= buf 0)
       (let* ((mode (ptr-read-u32 buf 24))
@@ -24708,8 +24707,45 @@ processors not available."
               t
               (ptr-read-u64 buf 8)
               (ptr-read-u64 buf 0))))))
+(defun nelisp--file-attributes-format-ids (attributes)
+  "Replace numeric user and group IDs with their names when available."
+  (when attributes
+    (let* ((ids (cddr attributes))
+           (user (condition-case nil (user-login-name (car ids)) (error nil)))
+           (group
+            (condition-case nil
+                (with-temp-buffer
+                  (when (eq (call-process "getent" nil t nil "group"
+                                          (number-to-string (cadr ids))) 0)
+                    (let ((end (string-search ":" (buffer-string))))
+                      (when end (buffer-substring-no-properties 1 (1+ end))))))
+              (error nil))))
+      (when (stringp user) (setcar ids user))
+      (when (stringp group) (setcar (cdr ids) group))))
+  attributes)
+
 (unless (fboundp 'file-attributes)
-  (defalias 'file-attributes #'nelisp--file-attributes-local))
+  (defun file-attributes (filename &optional id-format)
+    "Return the attributes of FILENAME, or nil if it cannot be expanded or read."
+    (let* ((native (and (eq system-type 'gnu/linux)
+                        (fboundp 'nelisp--file-attribute-list)))
+           (fast (if (and native (null file-name-handler-alist)
+                          (stringp default-directory))
+                     (nelisp--file-attribute-list filename default-directory)
+                   1)))
+      (if (not (eq fast 1))
+          (if (eq id-format 'string) (nelisp--file-attributes-format-ids fast) fast)
+        ;; GNU dired.c suppresses conditions from expansion alone.
+        (setq filename (condition-case nil (expand-file-name filename) (t nil)))
+        (when filename
+          (let ((handler (and file-name-handler-alist
+                              (find-file-name-handler filename 'file-attributes))))
+            (if handler (funcall handler 'file-attributes filename id-format)
+              (let ((attributes (if native (nelisp--file-attribute-list filename nil)
+                                  (nelisp--file-attributes-reference filename))))
+                (if (eq id-format 'string)
+                    (nelisp--file-attributes-format-ids attributes)
+                  attributes)))))))))
 ;; `time-less-p'/`time-equal-p' are the other half of making the fixed
 ;; atime/mtime/ctime usable: callers compare them, they do not just read
 ;; them.  This runtime's integers have no bignum (max ~2^61), so a
@@ -25129,13 +25165,14 @@ Keep the original precision rather than reducing a timestamp's frequency."
       (let* ((definition (symbol-function 'string-lessp))
              (closure (and (fboundp 'nelisp--closure-cons)
                            (nelisp--closure-cons definition))))
-        (sort names
-              (if (or (eq definition nelisp--sort-string-lessp-definition)
-                      (and closure
-                           (eq closure (nelisp--closure-cons
-                                        nelisp--sort-string-lessp-definition))))
-                  nelisp--sort-string<-definition
-                #'string-lessp))))
+        (if (or (eq definition nelisp--sort-string-lessp-definition)
+                (and closure
+                     (eq closure (nelisp--closure-cons
+                                  nelisp--sort-string-lessp-definition))))
+            (if (fboundp 'nelisp--readdir-sort)
+                (nelisp--readdir-sort names)
+              (sort names nelisp--sort-string<-definition))
+          (sort names #'string-lessp))))
     (defun nelisp--directory-files-error (status path)
       (let* ((errno (abs status))
              (darwin (eq system-type 'darwin))
