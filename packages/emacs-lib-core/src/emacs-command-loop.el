@@ -72,6 +72,8 @@ Cleared on every fresh read-key-sequence iteration.")
 (defvar emacs-command-loop--last-input-event nil
   "Most recent event read by `emacs-command-loop-read-event'.")
 
+(defvar emacs-command-loop--in-menu-sequence nil
+  "Non-nil while reading the item symbols of a menu-bar/tool-bar event.")
 (defvar emacs-command-loop--last-nonmenu-event nil
   "Most recent input event that did not come from a menu bar.")
 
@@ -1804,9 +1806,7 @@ Return a plist describing the dispatch status."
           (mapc #'emacs-command-loop-record-key sequence)))
       (when (fboundp 'message) (message nil))
       (emacs-command-loop-safe-run-hooks 'pre-command-hook)
-      (when (and (not (eq binding 'self-insert-command))
-                 (fboundp 'undo-boundary))
-        (undo-boundary)))
+      (emacs-command-loop--undo-before-command))
     (prog1
         (cond
      ((eq kind 'self-insert)
@@ -1920,6 +1920,34 @@ Return a plist describing the dispatch status."
         (setq emacs-command-loop--last-command binding)
         (when (boundp 'last-command) (setq last-command binding))
         (emacs-command-loop-safe-run-hooks 'post-command-hook)))))
+
+;; GNU undo boundaries (keyboard.c command_loop_1 + simple.el): after
+;; `pre-command-hook' and right before running each command, the loop calls
+;; `undo-auto--add-boundary' for the changes of the previous command (and of
+;; timers/filters since); `self-insert-command' and `delete-char' call
+;; `undo-auto-amalgamate'.  Buffers are registered as changed by the undo
+;; recorders (`files--note-undoable-change', insdel.c run_undoable_change).
+;; As a fallback for edits recorded by a path that does not notify, the
+;; previous command's buffer also counts when its undo list head moved.
+(defvar undo-auto--undoably-changed-buffers)
+(defvar emacs-command-loop--undo-last nil
+  "(BUFFER . UNDO-LIST) when the previous command started, or nil.")
+
+(defun emacs-command-loop--undo-before-command ()
+  "Add GNU's undo boundaries for the changes since the previous command."
+  (when (fboundp 'undo-auto--add-boundary)
+    (condition-case nil
+        (let ((last emacs-command-loop--undo-last))
+          (when (and last (buffer-live-p (car last))
+                     (boundp 'undo-auto--undoably-changed-buffers)
+                     (not (memq (car last) undo-auto--undoably-changed-buffers)))
+            (let ((list (buffer-local-value 'buffer-undo-list (car last))))
+              (unless (or (eq list t) (eq list (cdr last)))
+                (push (car last) undo-auto--undoably-changed-buffers))))
+          (undo-auto--add-boundary))
+      (error nil)))
+  (setq emacs-command-loop--undo-last
+        (cons (current-buffer) (and (boundp 'buffer-undo-list) buffer-undo-list))))
 
 (defun emacs-command-loop-menu-action-command (action command-alist)
   "Return the command symbol mapped from menu ACTION.
@@ -2484,8 +2512,11 @@ non-menu mirror)."
               ;; or signal EOF.  Public bridges translate timeouts to nil.
               (signal 'emacs-command-loop-no-input nil))))
     (when (and ev (fboundp 'emacs-timer-reset-idle)) (emacs-timer-reset-idle))
-    (setq emacs-command-loop--last-input-event   ev
-          emacs-command-loop--last-nonmenu-event ev)
+    ;; keyboard.c read_char records the last input event only; the last
+    ;; non-menu event is a command-level fact (`emacs-command-loop-note-command-event').
+    (when (memq ev '(menu-bar tool-bar))
+      (setq emacs-command-loop--in-menu-sequence t))
+    (setq emacs-command-loop--last-input-event ev)
     ;; Track X follow-up (2026-05-05): also publish the event to the
     ;; canonical unprefixed defvars (= what `self-insert-command' /
     ;; `digit-argument' / etc. read).  Without this mirror the public
@@ -2494,8 +2525,6 @@ non-menu mirror)."
     ;; them sees a stale nil even though the prefixed slot was set.
     (when (boundp 'last-input-event)
       (set 'last-input-event ev))
-    (when (boundp 'last-nonmenu-event)
-      (set 'last-nonmenu-event ev))
     ev))
 
 (defun emacs-command-loop-read-event (&optional prompt inherit-input-method seconds)
@@ -2512,11 +2541,23 @@ Processed input-method events take priority and are not transformed again."
                 (append (funcall input-method-function event)
                         unread-post-input-method-events))
         (setq done t)))
-    (setq emacs-command-loop--last-input-event event
-          emacs-command-loop--last-nonmenu-event event)
+    ;; The raw reader already kept `last-nonmenu-event' off menu and focus
+    ;; events; publish its value rather than this event.
+    (setq emacs-command-loop--last-input-event event)
     (when (boundp 'last-input-event) (setq last-input-event event))
-    (when (boundp 'last-nonmenu-event) (setq last-nonmenu-event event))
     event))
+
+(defun emacs-command-loop-note-command-event (event)
+  "Record EVENT, the event that invoked a command, as `last-nonmenu-event'.
+keyboard.c read_key_sequence: a menu-bar/tool-bar sequence keeps the event
+that preceded it (the mouse invocation); focus events never count.  The
+menu state ends with the command."
+  (cond
+   (emacs-command-loop--in-menu-sequence
+    (setq emacs-command-loop--in-menu-sequence nil))
+   ((memq event '(focus-in focus-out)) nil)
+   (t (setq emacs-command-loop--last-nonmenu-event event)
+      (when (boundp 'last-nonmenu-event) (set 'last-nonmenu-event event)))))
 
 (defun emacs-command-loop-read-char (&optional prompt inherit-input-method seconds)
   "Like `read-event' but require the result to be a character (integer).
@@ -3160,12 +3201,7 @@ when a `special-event-map' binding was handled (Doc 06 B4)."
                 (1+ emacs-command-loop-command-serial))
           (emacs-command-loop-set-this-command binding)
           (emacs-command-loop-safe-run-hooks 'pre-command-hook)
-          ;; GNU's command loop separates each command's changes in the
-          ;; undo list (self-insertions amalgamate), as the key-dispatch
-          ;; path below does.
-          (when (and (not (eq binding 'self-insert-command))
-                     (fboundp 'undo-boundary))
-            (undo-boundary))
+          (emacs-command-loop--undo-before-command)
           (prog1
               (if live
                   (condition-case err

@@ -30071,14 +30071,32 @@ bytes are written into a fresh 8-byte buffer instead."
                                                                     (if (= raw 108) 57
                                                                       (if (= raw 110) 56
                                                                         (if (= raw 124) 61 (if (= raw 121) 64 0)))))))))))))))))
-                                    (if (= a 0) (setq go 0)
-                                      (seq
-                                       (setq b (if (= raw 98) 1 (if (= raw 125) 2 (if (= raw 124) 2 (if (= raw 121) 1 (if (= raw 99) 1 (if (= raw 102) 1 0)))))))
-                                       (if (if (> b 0) (< sp b) (>= sp depth)) (setq go 0)
-                                         (if (= (nl_buf_leaf_run a mem sp b (+ mem (* (- sp b) 8)) env) 0)
-                                             (seq (setq sp (+ sp (- 1 b)))
-                                                  (setq pc (+ pc 1)))
-                                           (setq go 0))))))))
+                                    (if (or (= raw 99) (= raw 106) (= raw 124))
+                                        (seq
+                                         ;; These edits must reach the public Lisp
+                                         ;; functions so undo, hooks and modified state
+                                         ;; match interpreted calls.
+                                         (if (= raw 106)
+                                             (ptr-write-u64 (+ mem (* sp 8)) 0 3) 0)
+                                         (if (= raw 124)
+                                             (if (= (wf_bytecode_buffer_u4c env mem sp raw) 0)
+                                                 (seq (setq sp (- sp 1))
+                                                      (setq pc (+ pc 1)))
+                                               (seq (setq failed 1)
+                                                    (setq go 0)))
+                                           (if (= (wf_bytecode_buffer_u4a
+                                                   env mem (+ sp (if (= raw 106) 1 0)) raw) 0)
+                                               (seq (setq pc (+ pc 1)))
+                                             (seq (setq failed 1)
+                                                  (setq go 0)))))
+                                      (if (= a 0) (setq go 0)
+                                        (seq
+                                         (setq b (if (= raw 98) 1 (if (= raw 125) 2 (if (= raw 124) 2 (if (= raw 121) 1 (if (= raw 99) 1 (if (= raw 102) 1 0)))))))
+                                         (if (if (> b 0) (< sp b) (>= sp depth)) (setq go 0)
+                                           (if (= (nl_buf_leaf_run a mem sp b (+ mem (* (- sp b) 8)) env) 0)
+                                               (seq (setq sp (+ sp (- 1 b)))
+                                                    (setq pc (+ pc 1)))
+                                             (setq go 0)))))))))
                              (if (>= (+ pc 2) length) (setq go 0)
                                (seq
                                 (setq target (ptr-read-u16 data (+ pc 1)))
@@ -49922,13 +49940,33 @@ never sees it), which blocked the anvil-pkg ERT suite at its first test."
 (defconst nelisp-standalone--mxcache-macro-apply-eval
   '(defun nl_cons_macro_apply_eval (form_ptr func_ptr tail_ptr env out)
      (let* ((macrofn_ptr (let* ((mw (nl_cons_cdr_word func_ptr))) (if (= (logand mw 1) 0) mw (nl_cons_cdr_ptr func_ptr))))
-            (exp_slot (alloc-bytes 32 8)) (env_ptr env))
-       (let* ((rc_mac
-               (nl_apply_function macrofn_ptr tail_ptr env_ptr exp_slot)))
-         (if (= rc_mac 0)
-             (seq (nl_mxcache_store form_ptr exp_slot)
-                  (nelisp_eval_call exp_slot env_ptr out))
-           1))))
+            (exp_slot (alloc-bytes 32 8)) (env_ptr env)
+            (name_buf (alloc-bytes 16 8))
+            (lexical_binding (alloc-bytes 32 8))
+            (binding_value (alloc-bytes 32 8))
+            (push_scratch (alloc-bytes 32 8)))
+       (seq
+        (ptr-write-u64 name_buf 0 3273098108790662508)
+        (ptr-write-u64 name_buf 8 29113321536776546)
+        (if (= (nl_alloc_symbol name_buf 15 lexical_binding) 0) 1
+          (seq
+           (if (= (logand (ptr-read-u64 (+ env 112) 0) 2097152) 0)
+               (nl_cons_write_t binding_value)
+             (nl_cons_write_nil binding_value))
+           (nelisp_frame_push_direct (+ env 32) (nl_frame_push_sym0_ptr)
+                                     (nl_frame_push_sym1_ptr) push_scratch)
+           ;; These 32-byte legacy slots must be canonicalized before the word binder.
+           (if (= (nl_logic_bind_local env (nl_word_canon_view lexical_binding)
+                                      (nl_word_canon_view binding_value)) 0)
+               (seq (nl_env_pop_frame env) 1)
+             (let* ((rc_mac
+                     (nl_apply_function macrofn_ptr tail_ptr env_ptr exp_slot))
+                    (pop_rc (nl_env_pop_frame env)))
+               (if (= pop_rc -1) 1
+                 (if (= rc_mac 0)
+                     (seq (nl_mxcache_store form_ptr exp_slot)
+                          (nelisp_eval_call exp_slot env_ptr out))
+                   1)))))))))
   "perf/macroexpansion-cache: nl_cons_macro_apply_eval gains a leading
 form_ptr (the whole macro-call FORM, = the cache key) and stores the freshly
 computed expansion into `nl_mxcache_store' before evaluating it.")
@@ -66051,16 +66089,10 @@ signalled abort it builds err_out=(TAG . VAL) from the M6 arena stash so
                       ;; Cache this implementation's expansion at its caller,
                       ;; as for an ordinary macro.  The shared special object
                       ;; is not a call site: distinct bodies must not share it.
-                      (if (/= form_ptr 0)
-                          (nl_cons_macro_apply_eval_w form_ptr impl args env 0)
-                        ;; Direct special dispatch has no stable caller form.
-                        ;; Expand/evaluate normally without publishing a key.
-                        (let* ((mw (nl_cons_cdr_word impl))
-                               (macrofn_ptr (if (= (logand mw 1) 0) mw
-                                              (nl_cons_cdr_ptr impl)))
-                               (exp_w (nl_apply_function_w macrofn_ptr args env 0)))
-                          (if (= exp_w 0) 0
-                            (nelisp_eval_call_w exp_w env 0))))
+                      ;; FORM_PTR is zero for direct dispatch.  The shared
+                      ;; macro path binds lexical-binding around expansion;
+                      ;; it does not use a zero form as a cache key.
+                      (nl_cons_macro_apply_eval_w form_ptr impl args env 0)
                     (nl_apply_function_w impl args env 0))))
             w)))
       (defun nl_n3_special_call (object args env out)
@@ -70351,8 +70383,33 @@ tails run against a private box), and the (rc, OUT) adapter F."
       ;; different expansion or side effects on its next evaluation.
       (let* ((macrofn_ptr (let* ((mw (nl_cons_cdr_word func_ptr)))
                             (if (= (logand mw 1) 0) mw (nl_cons_cdr_ptr func_ptr))))
-             (exp_w (nl_apply_function_w macrofn_ptr tail_ptr env 0)))
-        (if (= exp_w 0) 0 (nelisp_eval_call_w exp_w env 0))))
+             (name_buf (alloc-bytes 16 8))
+             (lexical_binding (alloc-bytes 32 8))
+             (binding_value (alloc-bytes 32 8))
+             (push_scratch (alloc-bytes 32 8)))
+        (seq
+         (ptr-write-u64 name_buf 0 3273098108790662508)
+         (ptr-write-u64 name_buf 8 29113321536776546)
+         (if (= (nl_alloc_symbol name_buf 15 lexical_binding) 0) 0
+           (seq
+            (if (= (logand (ptr-read-u64 (+ env 112) 0) 2097152) 0)
+                (nl_cons_write_t binding_value)
+              (nl_cons_write_nil binding_value))
+            ;; 0x200000 is the dynamic-mode bit; 0x100000 marks N3 frame representation.
+            (nelisp_frame_push_direct (+ env 32) (nl_frame_push_sym0_ptr)
+                                      (nl_frame_push_sym1_ptr) push_scratch)
+            ;; Reuse the boxed dynamic binder, then its matching frame pop.
+            ;; These 32-byte legacy slots must be canonicalized before the word binder.
+            (if (= (nl_logic_bind_local env (nl_word_canon_view lexical_binding)
+                                       (nl_word_canon_view binding_value)) 0)
+                (seq (nl_env_pop_frame env) 0)
+              ;; The dynamic binding covers the expander call only.  Pop it
+              ;; before evaluating the expansion, including when expansion
+              ;; signals or throws (both return through this frame).
+              (let* ((exp_w (nl_apply_function_w macrofn_ptr tail_ptr env 0))
+                     (pop_rc (nl_env_pop_frame env)))
+                (if (= pop_rc -1) (nl_abi_fail 1 0)
+                  (if (= exp_w 0) 0 (nelisp_eval_call_w exp_w env 0))))))))))
     (defun nl_cons_macro_apply_eval (form_ptr func_ptr tail_ptr env out)
       (nl_abi_word_to_rc (nl_cons_macro_apply_eval_w form_ptr func_ptr tail_ptr env 0) out)))
   "Word forms of the combiner-cons evaluator chain (Doc 215).")

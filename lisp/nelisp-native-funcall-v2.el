@@ -5,9 +5,9 @@
 (declare-function nelisp-native-frame-v2-bank-copy-emit "nelisp-native-frame-v2" (plan inputs roots body))
 (declare-function nelisp-native-funcall-v2-descriptor "nelisp-native-funcall-v2" ())
 (defvar nelisp--bytecode-lisp-providers)
-(defconst nelisp-native-funcall-v2-version "nelisp-native-funcall-v2-2")
+(defconst nelisp-native-funcall-v2-version "nelisp-native-funcall-v2-3")
 (let ((descriptor
-       '(:version "nelisp-native-funcall-v2-2" :name "nl_native_funcall_v2"
+       '(:version "nelisp-native-funcall-v2-3" :name "nl_native_funcall_v2"
                   :kind func :arity 6 :params (u64 u64 u64 u64 u64 u64) :return u64
                   :root-limit 256 :arguments contiguous :scratch-count 4
                   :exit-offset 1 :exit-base 1024 :exit-kinds (1 2)
@@ -241,7 +241,17 @@
     (unless (funcall association name originals) (error "Unknown funcall primitive initializer"))
     (if (funcall association name legacy-providers)
         (cdr (funcall association name legacy-providers))
-      (if (fboundp 'nelisp--eval-source-string)
+      (if (funcall membership name '(set-marker match-beginning match-end upcase downcase
+                                               point goto-char insert point-max point-min char-after
+                                               following-char previous-char current-column indent-to
+                                               eolp eobp bolp bobp current-buffer set-buffer forward-char forward-word
+                                               skip-chars-forward skip-chars-backward forward-line char-syntax
+                                               buffer-substring delete-region narrow-to-region widen end-of-line))
+          ;; Buffer/point operations are Lisp-owned in every runtime.  Resolve
+          ;; their frozen provider table even when the standalone evaluator
+          ;; does not expose the hosted source evaluator feature.
+          (cdr (funcall association name nelisp--bytecode-lisp-providers))
+        (if (fboundp 'nelisp--eval-source-string)
           ;; Builtin values are runtime evaluator tokens, not a caller certificate.
           (cond ((funcall same name 'car-safe) car-safe-provider)
                 ((funcall same name 'cdr-safe) cdr-safe-provider)
@@ -250,19 +260,10 @@
                 ((funcall same name 'nreverse) nreverse-provider)
                 ((funcall same name 'max) max-provider) ((funcall same name 'min) min-provider)
                 ((funcall same name 'nconc) nconc-provider) ((funcall same name '%) rem-provider)
-                ;; These VM operations are Lisp-owned. Their values were frozen
-                ;; by the prelude, before caller code can rebind a public cell.
-                ((funcall membership name '(set-marker match-beginning match-end upcase downcase
-                                                       point goto-char insert point-max point-min char-after
-                                                       following-char previous-char current-column indent-to
-                                                       eolp eobp bolp bobp current-buffer set-buffer forward-char forward-word
-                                                       skip-chars-forward skip-chars-backward forward-line char-syntax
-                                                       buffer-substring delete-region narrow-to-region widen end-of-line))
-                 (cdr (funcall association name nelisp--bytecode-lisp-providers)))
                 ((funcall same name 'string-equal) '(builtin string=))
                 ((funcall same name 'string-lessp) '(builtin string<))
                 (t (list 'builtin name)))
-        (cdr (funcall association name originals))))))
+          (cdr (funcall association name originals)))))))
 (defun nelisp-native-funcall-v2-reference (function arguments)
   "Lisp reference for the evaluator entry; roots are an infrastructure concern."
   (apply function arguments))

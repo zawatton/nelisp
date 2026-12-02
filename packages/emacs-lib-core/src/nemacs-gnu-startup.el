@@ -70,14 +70,70 @@
 (defun nemacs-gnu-startup-daemon-p ()
   nemacs-daemon-name)
 
-(defun nemacs-gnu-startup--server-start ()
-  "Start the NeLisp listener at the GNU daemon startup slot."
-  (unless (and server-process (process-live-p server-process))
-    (unless (file-directory-p server-socket-dir)
-      (make-directory server-socket-dir t)
-      (set-file-modes server-socket-dir #o700))
-    (emacs-server-client-polyfills-install)
-    (nemacs-server-start)))
+(defun nemacs-gnu-startup--safe-server-dir (dir)
+  "Signal like server.el `server-ensure-safe-dir' unless DIR is safe.
+Create DIR with mode 0700 when missing.  DIR must be a real directory (not
+a symlink) owned by this user and inaccessible to others: Unix file
+permissions are the only authentication of a local-socket client."
+  (unless (file-exists-p dir)
+    (with-file-modes ?\700 (make-directory dir t)))
+  (let* ((attrs (file-attributes dir 'integer))
+         (problem
+          (cond ((file-symlink-p (directory-file-name dir)) "it is a symlink")
+                ((not (eq t (file-attribute-type attrs))) "it is not a directory")
+                ((/= (file-attribute-user-id attrs) (user-uid))
+                 (format "it is owned by uid %d" (file-attribute-user-id attrs)))
+                ((let ((modes (file-modes dir 'nofollow)))
+                   (unless (zerop (logand (or modes 0) #o077))
+                     (format "it is accessible by others (%03o)" modes)))))))
+    (when problem
+      (error "`%s' is not a safe directory because %s"
+             (expand-file-name dir) problem))))
+
+(defun nemacs-gnu-startup--server-start (&optional leave-dead inhibit-prompt)
+  "Start the NeLisp listener in place of server.el `server-start'.
+With LEAVE-DEAD (interactively a prefix argument) stop the server instead.
+As GNU: a live server of another Emacs under this name is left alone with
+a warning; this editor's own listener under another name is replaced; a
+stale socket is removed before binding; the socket directory must be safe
+and the socket is created under mode 0700."
+  (interactive "P")
+  (ignore inhibit-prompt)
+  (let ((own-file (and server-process (process-live-p server-process)
+                       (process-get server-process :server-file))))
+    (cond
+     (leave-dead
+      (when server-process
+        (delete-process server-process)
+        (setq server-process nil server-mode nil)
+        (when (and (stringp own-file) (file-exists-p own-file))
+          (delete-file own-file))))
+     ((and own-file (equal own-file (server--file-name)))
+      server-process)
+     (t
+      (when own-file
+        (delete-process server-process)
+        (setq server-process nil)
+        (when (file-exists-p own-file) (delete-file own-file)))
+      (if (and (fboundp 'server-running-p)
+               (eq (server-running-p server-name) t))
+          (display-warning
+           'server
+           (format "Unable to start the Emacs server.
+There is an existing Emacs server, named %S.
+To start the server in this Emacs process, stop the existing
+server or call `M-x server-force-delete' to forcibly disconnect it."
+                   server-name)
+           :warning)
+        (nemacs-gnu-startup--safe-server-dir server-socket-dir)
+        (let ((file (server--file-name)))
+          ;; server.el removes a stale socket after the liveness check; the
+          ;; listener itself never unlinks (process.c binds as is).
+          (when (file-exists-p file)
+            (delete-file file)))
+        (emacs-server-client-polyfills-install)
+        (with-file-modes ?\700
+          (nemacs-server-start)))))))
 
 (defun nemacs-gnu-startup--display-splash (&optional _displayable-buffers)
   "Display the NeLisp splash in the frame selected by GNU startup."
@@ -178,12 +234,19 @@ BATCH-P is the noninteractive bit normally set by emacs.c."
                      (mapcar (lambda (dir) (if dir (list dir) default-path))
                              (parse-colon-path search-path)))
             default-path))
-    (when nemacs-daemon-name
+    ;; The daemon and interactive editors serve emacsclient on a local
+    ;; socket, as GNU does where `make-network-process' supports
+    ;; :family local (server.el's default for `server-use-tcp').
+    (when (or nemacs-daemon-name
+              (and (not batch-p) (memq frontend '(xcb tty))))
       (require 'emacs-server-client-polyfills)
       (require 'server)
       (setq server-use-tcp nil
             server-socket-dir
             (or (getenv "NEMACS_SERVER_SOCKET_DIR") server-socket-dir
+                (let ((runtime (getenv "XDG_RUNTIME_DIR")))
+                  (and runtime (file-directory-p runtime)
+                       (expand-file-name "emacs" runtime)))
                 (expand-file-name (format "emacs%d" (user-uid))
                                   (or (getenv "TMPDIR") "/tmp"))))
       (defalias 'server-start #'nemacs-gnu-startup--server-start))
@@ -270,9 +333,16 @@ BATCH-P is the noninteractive bit normally set by emacs.c."
               (condition-case err
                   (normal-top-level)
                 (error
-                 (if (functionp command-error-function)
-                     (funcall command-error-function err "" nil)
-                   (message "%s" (error-message-string err)))))))
+                 (if nemacs-daemon-name
+                     ;; keyboard.c: an error before a daemon is initialized
+                     ;; is fatal; GNU reports it and exits 255.
+                     (progn
+                       (message "Unable to start daemon: %s; exiting"
+                                (error-message-string err))
+                       (kill-emacs 255))
+                   (if (functionp command-error-function)
+                       (funcall command-error-function err "" nil)
+                     (message "%s" (error-message-string err))))))))
         (when original-init-loader
           (fset 'startup--load-user-init-file original-init-loader))
         (when original-rescale-predicate

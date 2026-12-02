@@ -307,6 +307,11 @@ not supported in this minimal port)."))
 ;; always returns nil — every call is a programmatic call.  This
 ;; matches the safe behaviour for batch-mode Emacs.
 
+;; GNU subr.el defines this hook; nadvice.el adds to it.  Define it here so
+;; it is special like in GNU (a later `add-hook' would only set a value).
+(defvar called-interactively-p-functions nil
+  "Special hook called to skip special frames in `called-interactively-p'.")
+
 (unless (fboundp 'called-interactively-p)
   (defun called-interactively-p (&optional _kind)
     "Return non-nil when the calling command was invoked interactively.

@@ -93,6 +93,30 @@ the Lisp watcher registry."
   ;; each process (startup.el), so `abbreviate-file-name' sees this HOME.
   (when (boundp 'abbreviated-home-dir)
     (setq abbreviated-home-dir nil))
+  ;; editfns.c init_editfns sets `system-name' from this host at startup
+  ;; (frame-title-format reads it); never keep the bake host's name.
+  (when (fboundp 'system-name)
+    (defvar system-name nil)
+    (unless (get 'system-name 'nemacs-host-name-function)
+      (put 'system-name 'nemacs-host-name-function (symbol-function 'system-name))
+      ;; editfns.c Fsystem_name: return the variable; refresh it from the
+      ;; host only while it still holds the value cached at the last
+      ;; refresh (a Lisp `setq' of `system-name' wins).
+      (defalias 'system-name
+        (lambda ()
+          "Return the host name of the machine you are running on, as a string."
+          (when (eq system-name (get 'system-name 'nemacs-cached-value))
+            (let ((name (condition-case nil
+                            (funcall (get 'system-name 'nemacs-host-name-function))
+                          (error nil))))
+              (setq system-name name)
+              (put 'system-name 'nemacs-cached-value name)))
+          system-name)))
+    (let ((name (condition-case nil
+                    (funcall (get 'system-name 'nemacs-host-name-function))
+                  (error nil))))
+      (setq system-name name)
+      (put 'system-name 'nemacs-cached-value name)))
   t)
 
 (provide 'nemacs-runtime-dump-reinit)

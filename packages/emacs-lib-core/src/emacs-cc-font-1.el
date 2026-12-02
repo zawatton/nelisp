@@ -149,11 +149,7 @@
       (when (and target
                  (fboundp 'framep)
                  (eq (framep target) 'x)
-                 ;; GNU answers from the window system as soon as the X
-                 ;; frame exists, including during init files, which run
-                 ;; before the XCB frontend loads its Pango library.
-                 (or (fboundp 'nelisp-gui-pango-font-family-list)
-                     (require 'nelisp-gui-pango nil t)))
+                 (fboundp 'nelisp-gui-pango-font-family-list))
         (nelisp-gui-pango-font-family-list)))))
 
 (unless (fboundp 'font-get)

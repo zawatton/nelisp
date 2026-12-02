@@ -129,7 +129,7 @@ def _data_extent(entry, data, unit_records, directory):
 
 def _data_input_shapes(metadata, data_owner):
     """Reject malformed data maps before the shared decoder consumes them."""
-    units = json.loads(_read(metadata, 4 * 1024 * 1024))
+    units = json.loads(_read(metadata, 8 * 1024 * 1024))
     data = json.loads(_read(data_owner, 1024 * 1024))
     if (not isinstance(units, list) or not isinstance(data, dict)
             or not isinstance(data.get("unit"), str)
@@ -161,7 +161,7 @@ they do not establish that the compiler emitted the declared semantics.
                                  binding, root, reviewed_binding_sha256)
     proof = _prelink.prove(metadata, directory, ROOTS, data_owner, max_functions=192)
     # Record actual data relocation dependencies without promoting them to code.
-    units = json.loads(_read(metadata, 4 * 1024 * 1024))
+    units = json.loads(_read(metadata, 8 * 1024 * 1024))
     data = json.loads(_read(data_owner, 1024 * 1024))
     active = json.loads(_read(manifest, 65536))
     unit_records = {unit["name"]: unit for unit in active["units"]}

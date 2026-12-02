@@ -199,8 +199,8 @@ Capture that callable directly instead of autoloading the nadvice substrate."
        (funcall nelisp-casetab--native-p table)))
 
 (defvar nlre--builtin-equal-cache (make-hash-table :test 'eq :weakness 'key)
-  "Native canon identity -> whether it maps every character as
-`nelisp-casetab--builtin-canon' does.")
+  "Native canon identity -> (EPOCH . VERDICT): whether it maps every
+character as `nelisp-casetab--builtin-canon' does, judged at EPOCH.")
 
 (defun nlre--canon-subset-p (a b)
   "Non-nil when native canon B maps each character A maps as A does."
@@ -223,19 +223,23 @@ Capture that callable directly instead of autoloading the nadvice substrate."
 GNU set_case_table rebuilds the canon whenever a case table changes
 \(e.g. `set-case-syntax-pair' in characters.el), so the standard table's
 canon is a new object even when its mapping is the pristine one; searches
-through such a canon can use the built-in fold.  As for the ASCII summary
-in `nlre--read-translate-table', a native canon is judged once per object."
-  (let ((builtin nelisp-casetab--builtin-canon))
+through such a canon can use the built-in fold.  The verdict holds for one
+`nelisp-casetab--epoch': every case-table install or extra-slot write
+re-judges it.  As for the ASCII summary in `nlre--read-translate-table',
+a direct in-place edit of a native canon is not observable here."
+  (let ((builtin nelisp-casetab--builtin-canon)
+        (epoch (and (boundp 'nelisp-casetab--epoch) nelisp-casetab--epoch)))
     (and builtin
          (nlre--native-case-table-p canon)
          (nlre--native-case-table-p builtin)
-         (let ((verdict (gethash canon nlre--builtin-equal-cache 'unknown)))
-           (when (eq verdict 'unknown)
-             (setq verdict (and (nlre--canon-subset-p canon builtin)
-                                (nlre--canon-subset-p builtin canon)
-                                t))
-             (puthash canon verdict nlre--builtin-equal-cache))
-           verdict))))
+         (let ((cached (gethash canon nlre--builtin-equal-cache)))
+           (if (and cached (eql (car cached) epoch))
+               (cdr cached)
+             (let ((verdict (and (nlre--canon-subset-p canon builtin)
+                                 (nlre--canon-subset-p builtin canon)
+                                 t)))
+               (puthash canon (cons epoch verdict) nlre--builtin-equal-cache)
+               verdict))))))
 
 (defun nlre--translate-owner-p ()
   "Whether the current setter still uses the epoch-aware implementation."
@@ -784,25 +788,36 @@ the interval and parse the opening brace as a literal."
   "Parse a char class body (after the opening [) ; return (NODE . newpos)."
   (let ((neg nil) (ranges nil) (classes nil))
     (when (and (< i n) (eq (aref pat i) ?^)) (setq neg t i (1+ i)))
-    ;; a leading ] is literal
-    (when (and (< i n) (eq (aref pat i) ?\])) (setq ranges (cons (cons ?\] ?\]) ranges) i (1+ i)))
+    ;; A leading ] is an ordinary member, and it can start a range ("[]-a]").
+    (when (and (< i n) (eq (aref pat i) ?\]))
+      (if (and (< (+ i 2) n) (eq (aref pat (1+ i)) ?-) (not (eq (aref pat (+ i 2)) ?\])))
+          (setq ranges (cons (cons ?\] (aref pat (+ i 2))) ranges) i (+ i 3))
+        (setq ranges (cons (cons ?\] ?\]) ranges) i (1+ i))))
     (let ((cont t))
       (while (and cont (< i n))
         (let ((c (aref pat i)))
           (cond
            ((eq c ?\]) (setq i (1+ i) cont nil))
-           ;; POSIX class [:name:] -> expand to (lo . hi) ranges
-           ((and (eq c ?\[) (< (1+ i) n) (eq (aref pat (1+ i)) ?:))
+           ;; POSIX class [:name:] -> expand to (lo . hi) ranges.
+           ;; regex-emacs.c re_wctype_parse: without a later ":]" the `['
+           ;; is an ordinary member; with one, NAME must be a known class.
+           ((and (eq c ?\[) (< (1+ i) n) (eq (aref pat (1+ i)) ?:)
+                 (let ((j (+ i 2)))
+                   (while (and (< (1+ j) n)
+                               (not (and (eq (aref pat j) ?:) (eq (aref pat (1+ j)) ?\]))))
+                     (setq j (1+ j)))
+                   (< (1+ j) n)))
             (let ((j (+ i 2)))
               (while (and (< (1+ j) n)
                           (not (and (eq (aref pat j) ?:) (eq (aref pat (1+ j)) ?\]))))
                 (setq j (1+ j)))
               (let ((name (substring pat (+ i 2) j)))
+                (unless (member name '("digit" "xdigit" "ascii" "nonascii" "multibyte" "unibyte"
+                                       "alpha" "alnum" "word" "upper" "lower"
+                                       "space" "blank" "punct" "cntrl" "graph" "print"))
+                  (signal 'invalid-regexp (list "Invalid character class name")))
                 (setq ranges (append (nlre--posix-ranges name) ranges))
-                (when (member name '("digit" "xdigit" "ascii" "nonascii" "multibyte" "unibyte"
-                                     "alpha" "alnum" "word" "upper" "lower"
-                                     "space" "blank" "punct" "cntrl" "graph" "print"))
-                  (setq classes (cons name classes))))
+                (setq classes (cons name classes)))
               (setq i (+ j 2))))
            ((and (< (1+ i) n) (eq (aref pat (1+ i)) ?-)
                  (= (+ i 2) n))

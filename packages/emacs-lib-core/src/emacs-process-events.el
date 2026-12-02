@@ -366,7 +366,7 @@ only fall through to `substring' on the rare partial-write retry."
         (remhash fd emacs-process-events--by-fd))
       (emacs-process-events--set process 4 'closed)
       (emacs-process-events--set process 2 -1)
-      (let ((sent (process-sentinel process)))
+      (let ((sent (emacs-process-events--get process 6)))
         (when (functionp sent)
           (condition-case nil
               (funcall sent process "deleted by user\n")
@@ -494,7 +494,7 @@ iterate; see `emacs-process-events--all-fds')."
                          (code (emacs-process-events--wait-exit-code status)))
                     (push (cons pid code) reaped)
                     (emacs-process-events--set proc 4 (if exited 'exit 'signal))
-                    (let ((sent (process-sentinel proc)))
+                    (let ((sent (emacs-process-events--get proc 6)))
                       (when (functionp sent)
                         (funcall sent proc (if exited
                                                (format "finished with code %d\n" code)
@@ -516,23 +516,25 @@ returns the new process or nil on EAGAIN / error."
       nil)
      (t
       (emacs-network-ffi--set-nonblocking cfd)
+      ;; Read the listener's own slots: the public accessors may belong to
+      ;; another process provider and answer nil for this registry's vectors.
       (let* ((id (cl-incf emacs-process-events--id-counter))
              (cname (format "%s<%d>" (process-name server) cfd))
              (proc (emacs-process-events--make-vec
                     cname cfd 'network-connection 'open
-                    (process-filter server)
-                    (process-sentinel server)
-                    (process-buffer server)
+                    (emacs-process-events--get server 5)
+                    (emacs-process-events--get server 6)
+                    (emacs-process-events--get server 7)
                     ;; Inherit a shallow copy of the listener's plist —
                     ;; vendor server.el authenticates local clients via
                     ;; the child's `(process-get proc :authenticated)'
                     ;; which Emacs copies from the server (M14).
-                    (append (process-plist server) nil)
+                    (append (emacs-process-events--get server 8) nil)
                     (emacs-process-events--get server 9) ; coding
                     sfd
                     id)))
         (emacs-process-events--register proc)
-        (let ((sent (process-sentinel server)))
+        (let ((sent (emacs-process-events--get server 6)))
           (when (functionp sent)
             (condition-case err
                 (funcall sent proc "open\n")
@@ -587,14 +589,14 @@ Returns t if dispatch happened, nil if peer closed."
       (unless (and (memq (emacs-process-events--get proc 3) '(pipe pipe-process))
                    (integerp (plist-get (emacs-process-events--get proc 8) :pid)))
         (emacs-process-events--set proc 4 'closed)
-        (let ((sent (process-sentinel proc)))
+        (let ((sent (emacs-process-events--get proc 6)))
           (when (functionp sent)
             (save-current-buffer
               (save-match-data
                 (funcall sent proc "connection broken by remote peer\n"))))))
       t)
      ((stringp chunk)
-      (let ((filt (process-filter proc))
+      (let ((filt (emacs-process-events--get proc 5))
             ;; C4: decode the raw bytes per the process's decoding
             ;; coding-system before the filter sees them.
             (text (emacs-process-events--decode-output
@@ -793,6 +795,28 @@ re-evaluated, and also runs when the facade has not loaded yet."
                              (if (emacs-process-events--child-process-p process)
                                  'emacs-process-events--child-owner
                                'emacs-process-events--event-owner)) process value)))))
+;; GNU subr.el defines `process-get'/`process-put' over `process-plist'.
+  ;; The child-process layer's versions do not know this registry's
+  ;; vectors, so server.el could not read a connection's :authenticated.
+  (dolist (name '(process-get process-put))
+    (unless (get name 'emacs-process-events--plist-owner)
+      (put name 'emacs-process-events--plist-owner (symbol-function name))))
+  (fset 'process-get
+        (lambda (process propname)
+          (if (and (vectorp process) (> (length process) 0)
+                   (eq (aref process 0) :emacs-process-events))
+              (plist-get (emacs-process-events--get process 8) propname)
+            (funcall (get 'process-get 'emacs-process-events--plist-owner)
+                     process propname))))
+  (fset 'process-put
+        (lambda (process propname value)
+          (if (and (vectorp process) (> (length process) 0)
+                   (eq (aref process 0) :emacs-process-events))
+              (emacs-process-events--set
+               process 8 (plist-put (emacs-process-events--get process 8)
+                                    propname value))
+            (funcall (get 'process-put 'emacs-process-events--plist-owner)
+                     process propname value))))
   (put 'delete-process 'emacs-process-events--event-owner (symbol-function 'delete-process))
   (fset 'delete-process
         '(lambda (&optional process)

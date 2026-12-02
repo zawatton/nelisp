@@ -492,9 +492,14 @@ nesting, escapes and continuation states use the raw syntax flag bits."
               (setq last-sexp string-sexp-start)))))
          (incomment
           (cond
+           ;; syntax.c SYNTAX_FLAGS_COMMENT_STYLE: a two-char ender takes its
+           ;; style from its first character (the `*' of "*/"), a one-char
+           ;; ender from itself.
            ((or (and (eq comment-style 'syntax-table) (= code 14))
-                (and (equal style comment-style)
-                     (or (= code 12) end-pair)))
+                (and end-pair
+                     (equal (if (/= (logand pending 2097152) 0) 1 nil)
+                            comment-style))
+                (and (= code 12) (equal style comment-style)))
             (if (and (integerp incomment) (> incomment 1))
                 (setq incomment (1- incomment))
               (setq incomment nil scstart nil comment-style nil)
@@ -508,8 +513,14 @@ nesting, escapes and continuation states use the raw syntax flag bits."
             (setq quoted-syntax raw))))
          (start-pair
           (when (integerp tok-start) (setq last-sexp tok-start))
+          ;; syntax.c scan_sexps_forward looks ahead from a comment-start
+          ;; first character, so an open paren that begins "{-" never
+          ;; opened a list; undo the depth this scan gave it.
+          (when (and (= (logand pending 255) 4) open (= (car open) (1- abs)))
+            (setq depth (1- depth) open (cdr open)))
+          ;; Either character's `n' flag makes the comment nestable.
           (setq tok-start nil scstart (1- abs) comment-style style
-                incomment (if (/= (logand raw 4194304) 0) 1 t))
+                incomment (if (/= (logand (logior raw pending) 4194304) 0) 1 t))
           (when commentstop (setq stop-pos (1+ abs) done t)))
          ((and stopbefore
                (or (eq syn ?\() (memq code '(7 15)) (memq syn '(?\\ ?/))

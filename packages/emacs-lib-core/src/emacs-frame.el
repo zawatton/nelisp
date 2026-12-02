@@ -384,8 +384,13 @@ Resolution order:
       (pcase k
         ('width        (when (integerp v) (setf (emacs-frame-width  frame) v)))
         ('height       (when (integerp v) (setf (emacs-frame-height frame) v)))
-        ('menu-bar-lines (when (integerp v) (setf (emacs-frame-menu-bar-lines frame) (max 0 v))))
-        ('tool-bar-lines (when (integerp v) (setf (emacs-frame-tool-bar-lines frame) (max 0 v))))
+        ;; A GUI frontend mirrors these into its frame geometry.  A terminal
+        ;; frame keeps them as parameters: its menu bar line count is applied
+        ;; when the terminal size is reconciled (frame-builtins).
+        ('menu-bar-lines (when (and (integerp v) (memq (emacs-frame-backend frame) '(xcb x win32)))
+                           (setf (emacs-frame-menu-bar-lines frame) (max 0 v))))
+        ('tool-bar-lines (when (and (integerp v) (memq (emacs-frame-backend frame) '(xcb x win32)))
+                           (setf (emacs-frame-tool-bar-lines frame) (max 0 v))))
         ('left         (when (integerp v) (setf (emacs-frame-left   frame) v)))
         ('top          (when (integerp v) (setf (emacs-frame-top    frame) v)))
         ('name         (when (stringp v)  (setf (emacs-frame-name   frame) v)))

@@ -299,6 +299,33 @@ and unsupported scalar signatures continue through the original provider."
         (nelisp-gui-xcb-call "xcb_disconnect" [:void :pointer] connection))
       (nl-ffi-memory-release screen-number))))
 
+(defun nelisp-gui-xcb-intern-atom (state name)
+  "Return the X atom for NAME on STATE's connection (blocking round trip)."
+  (let ((o (nl-ffi-memory-cstring name)) (r 0))
+    (unwind-protect
+        (let ((cookie (nelisp-gui-xcb-call "xcb_intern_atom" [:uint32 :pointer :uint8 :uint16 :pointer]
+                                           (aref state 0) 0 (length name) (nl-ffi-memory-address o))))
+          (setq r (nelisp-gui-xcb-call "xcb_intern_atom_reply" [:pointer :pointer :uint32 :pointer]
+                                       (aref state 0) cookie 0))
+          (and (> r 0) (nl-ffi-libffi-u32 r 8)))
+      (when (> r 0) (nelisp-gui-xcb-call "free" [:void :pointer] r))
+      (nl-ffi-memory-release o))))
+
+(defun nelisp-gui-xcb-set-title (state title)
+  "Set STATE's window title to the string TITLE (WM_NAME and _NET_WM_NAME, UTF-8)."
+  (let* ((bytes (encode-coding-string title 'utf-8 t))
+         (utf8 (nelisp-gui-xcb-intern-atom state "UTF8_STRING"))
+         (net (nelisp-gui-xcb-intern-atom state "_NET_WM_NAME"))
+         (o (nl-ffi-memory-cstring bytes)))
+    (unwind-protect
+        (dolist (prop (list 39 net))
+          (when (and prop utf8 (> prop 0))
+            (nelisp-gui-xcb-checked state "xcb_change_property_checked"
+                                    '(:uint8 :uint32 :uint32 :uint32 :uint8 :uint32 :pointer)
+                                    0 (aref state 1) prop utf8 8 (length bytes)
+                                    (nl-ffi-memory-address o))))
+      (nl-ffi-memory-release o))))
+
 (defun nelisp-gui-xcb-open (title width height)
   "Create an authenticated, checked, mapped XCB window with server XKB state."
   (clrhash nelisp-gui-xcb--calls)
@@ -347,6 +374,16 @@ and unsupported scalar signatures continue through the original provider."
                   (nelisp-gui-xcb-checked state "xcb_change_property_checked"
                                           '(:uint8 :uint32 :uint32 :uint32 :uint8 :uint32 :pointer)
                                           0 wid 39 31 8 (length title) (nl-ffi-memory-address text))
+                (nl-ffi-memory-release text)))
+            ;; WM_CLASS (atom 67, type STRING 31) "emacs\0Emacs\0", as GNU
+            ;; sets from `x-resource-name' and the "Emacs" class; window
+            ;; managers and taskbars match frames by it.
+            (let* ((class (concat "emacs" (string 0) "Emacs" (string 0)))
+                   (text (nl-ffi-memory-cstring class)))
+              (unwind-protect
+                  (nelisp-gui-xcb-checked state "xcb_change_property_checked"
+                                          '(:uint8 :uint32 :uint32 :uint32 :uint8 :uint32 :pointer)
+                                          0 wid 67 31 8 (length class) (nl-ffi-memory-address text))
                 (nl-ffi-memory-release text)))
             (nelisp-gui-xcb-checked state "xcb_map_window_checked" '(:uint32) wid)
             ;; Under a window manager the map request is redirected, so the

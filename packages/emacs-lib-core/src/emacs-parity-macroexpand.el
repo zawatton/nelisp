@@ -5,7 +5,7 @@
 (when (and (fboundp 'nelisp--write-stdout-bytes)
            (not (featurep 'nelisp-load-macroexpand)))
 
-(defun macroexpand (form &optional environment)
+  (defun macroexpand (form &optional environment)
   "Repeatedly expand FORM until its head is no longer a macro call."
   (let ((cur form)
         (next (macroexpand-1 form environment)))

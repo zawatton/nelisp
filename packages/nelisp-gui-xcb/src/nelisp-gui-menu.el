@@ -46,24 +46,62 @@ existing event in place or append mode-only menus before final items."
   "Evaluate menu property FORM like GNU menu code: errors count as nil."
   (condition-case nil (eval form t) (error nil)))
 
+;; keyboard.c separator_names
+(defconst nelisp-gui-menu--separator-names
+  '("space" "no-line" "single-line" "double-line" "single-dashed-line"
+    "double-dashed-line" "shadow-etched-in" "shadow-etched-out"
+    "shadow-etched-in-dash" "shadow-etched-out-dash"
+    "shadow-double-etched-in" "shadow-double-etched-out"
+    "shadow-double-etched-in-dash" "shadow-double-etched-out-dash"))
+
+(defun nelisp-gui-menu--separator-name-p (label)
+  "GNU keyboard.c menu_separator_name_p: only dashes (including \"\"), or
+\"--\" followed by a known separator style."
+  (and (stringp label)
+       (if (and (>= (length label) 4) (string-prefix-p "--" label)
+                (/= (aref label 2) ?-))
+           (and (member (substring label 2) nelisp-gui-menu--separator-names) t)
+         (not (string-match-p "[^-]" label)))))
+
 (defun nelisp-gui-menu--key-hint (definition props)
   "Return the key description GNU shows beside a menu item, or nil.
-:keys wins (a string, possibly with \\[COMMAND] references, or a form);
-otherwise the first global key sequence bound to the command DEFINITION."
-  (cond
-   ((plist-member props :keys)
-    (let ((keys (plist-get props :keys)))
-      (setq keys (if (stringp keys) keys (nelisp-gui-menu--safe-eval keys)))
-      (and (stringp keys) (> (length keys) 0)
-           (condition-case nil (substitute-command-keys keys) (error keys)))))
-   ((and (symbolp definition) definition (commandp definition))
-    (let ((keys (condition-case nil
-                    (or (let ((hint (plist-get props :key-sequence)))
-                          (and hint (eq (key-binding hint) definition) hint))
-                        (where-is-internal definition nil t))
-                  (error nil))))
-      (and keys (not (memq (aref keys 0) '(menu-bar tool-bar context-menu)))
-           (condition-case nil (key-description keys) (error nil)))))))
+keyboard.c parse_menu_item: a string :keys is used unless a :key-sequence
+hint exists; otherwise the hint sequence (when still bound to the command)
+or `where-is-internal' gives the keys, framed by a (COMMAND PREFIX . SUFFIX)
+:keys value.  A function :keys is called with no arguments."
+  (let* ((keyeq (let ((k (plist-get props :keys)))
+                  (cond ((functionp k)
+                         (condition-case nil (funcall k) (error nil)))
+                        ((or (consp k) (stringp k)) k))))
+         ;; A present :key-sequence (nil included) suppresses a string :keys.
+         (hint-present (and (plist-member props :key-sequence)
+                            (let ((h (plist-get props :key-sequence)))
+                              (or (symbolp h) (stringp h) (vectorp h)))))
+         (hint (and hint-present (plist-get props :key-sequence)))
+         (def definition) (prefix keyeq) keys)
+    (if (and (stringp keyeq) (not hint-present))
+        (condition-case nil (substitute-command-keys keyeq) (error keyeq))
+      (when (consp prefix)
+        (setq def (car prefix) prefix (cdr prefix)))
+      (when hint
+        (let ((bound (condition-case nil (key-binding hint) (error nil))))
+          (when (and bound (or (eq bound def)
+                               (and (symbolp def) (eq bound (symbol-function def)))))
+            (setq keys hint))))
+      ;; Only a looked-up sequence skips menu events; an explicit
+      ;; :key-sequence that is bound to the command is shown as given.
+      (unless keys
+        (setq keys (condition-case nil (where-is-internal def nil t) (error nil)))
+        (when (and (vectorp keys) (> (length keys) 0)
+                   (memq (aref keys 0) '(menu-bar tool-bar context-menu)))
+          (setq keys nil)))
+      (when keys
+        (let ((text (condition-case nil (key-description keys) (error nil))))
+          (when text
+            (when (consp prefix)
+              (when (stringp (car prefix)) (setq text (concat (car prefix) text)))
+              (when (stringp (cdr prefix)) (setq text (concat text (cdr prefix)))))
+            text))))))
 
 (defun nelisp-gui-menu--entries (keymap prefix)
   "Return KEYMAP's dropdown entries for menu PREFIX, in display order.
@@ -72,9 +110,9 @@ Each entry is a plist with :label :sequence :definition :enabled :keys
 `emacs-keymap-menu-items', disabled items are kept (GNU shows them
 insensitive) and only :visible nil hides an item."
   (let (entries)
-    (emacs-keymap-map-keymap
-     (lambda (event binding)
-       (let (label definition props separator)
+    (let ((visit
+           (lambda (event binding)
+       (let (label definition props)
          (cond ((and (consp binding) (eq (car binding) 'menu-item))
                 (setq label (nth 1 binding) definition (nth 2 binding)
                       props (nthcdr 3 binding))
@@ -85,37 +123,46 @@ insensitive) and only :visible nil hides an item."
                 ;; (STRING HELP-STRING . DEFINITION)
                 (when (and (consp definition) (stringp (car definition)))
                   (setq definition (cdr definition)))))
-         (when (and (stringp label) (string-prefix-p "--" label))
-           (setq separator t))
-         (cond
-          (separator
-           (unless (or (null entries) (plist-get (car entries) :separator))
-             (push (list :separator t) entries)))
-          ((and (stringp label)
-                (or (not (plist-member props :visible))
-                    (nelisp-gui-menu--safe-eval (plist-get props :visible))))
-           (when (plist-member props :filter)
-             (setq definition
-                   (condition-case nil
-                       (funcall (plist-get props :filter) definition)
-                     (error definition))))
-           (let ((button (plist-get props :button)))
-             (push (list :label label
-                         :sequence (vconcat prefix (vector event))
-                         :definition definition
-                         :enabled (or (not (plist-member props :enable))
-                                      (and (nelisp-gui-menu--safe-eval
-                                            (plist-get props :enable))
-                                           t))
-                         :keys (nelisp-gui-menu--key-hint definition props)
-                         :button (and (consp button)
-                                      (cons (car button)
-                                            (and (nelisp-gui-menu--safe-eval
-                                                  (cdr button))
-                                                 t)))
-                         :submenu (and (emacs-keymap-keymapp definition) t))
-                   entries))))))
-     keymap)
+         (when (and (stringp label)
+                    (or (not (plist-member props :visible))
+                        (nelisp-gui-menu--safe-eval (plist-get props :visible))))
+           (if (nelisp-gui-menu--separator-name-p label)
+               (unless (or (null entries) (plist-get (car entries) :separator))
+                 (push (list :separator t) entries))
+             (when (plist-member props :filter)
+               ;; menu_item_eval_property: an error gives nil.
+               (setq definition
+                     (condition-case nil
+                         (funcall (plist-get props :filter) definition)
+                       (error nil))))
+             (let* ((button (plist-get props :button))
+                    (button (and (consp button) (memq (car button) '(:toggle :radio))
+                                 (cons (car button)
+                                       (and (nelisp-gui-menu--safe-eval (cdr button))
+                                            t)))))
+               (push (list :label label
+                           :sequence (vconcat prefix (vector event))
+                           :definition definition
+                           ;; No definition: unselectable text, as in GNU.
+                           :enabled (and definition
+                                         (or (not (plist-member props :enable))
+                                             (and (nelisp-gui-menu--safe-eval
+                                                   (plist-get props :enable))
+                                                  t)))
+                           :keys (and definition (not (nelisp-gui-menu--submenu-keymap definition))
+                                      (nelisp-gui-menu--key-hint definition props))
+                           :button button
+                           :help (let ((h (plist-get props :help))) (and (stringp h) h))
+                           :submenu (nelisp-gui-menu--nonempty-submenu-p definition))
+                     entries))))))))
+      ;; GNU `map-keymap' also visits vector elements of KEYMAP (the
+      ;; Buffers menu stores its buffer list as one), event = index.
+      (dolist (element (and (consp keymap) (cdr keymap)))
+        (when (vectorp element)
+          (dotimes (index (length element))
+            (when (aref element index)
+              (funcall visit index (aref element index))))))
+      (emacs-keymap-map-keymap visit keymap))
     ;; GNU drops a trailing separator.
     (when (and entries (plist-get (car entries) :separator))
       (setq entries (cdr entries)))
@@ -451,6 +498,7 @@ to the dropdown and SELECTED is the highlighted entry index or nil.")
 
 (defun nelisp-gui-menu--close-dropdowns (&optional keep)
   "Close open dropdowns, keeping the outermost KEEP of them."
+  (when (fboundp 'nelisp-gui-tooltip-hide) (nelisp-gui-tooltip-hide))
   (let ((keep (or keep 0)) (kept nil) (n 0))
     (dolist (dropdown nelisp-gui-menu--dropdowns)
       (if (< n keep) (push dropdown kept)
@@ -516,16 +564,38 @@ a point inside a dropdown but on no item, or nil outside all dropdowns."
           (aset dropdown 9 index)
           (let ((item (nth index (aref dropdown 3))))
             (nelisp-gui-menu--set-state (car item) nelisp-gui-menu--state-prelight t)
+            ;; tooltip-mode: the item's :help after the tooltip delay.
+            (when (fboundp 'nelisp-gui-tooltip-request)
+              (nelisp-gui-tooltip-request
+               (list level index (plist-get entry :label)) (plist-get entry :help)
+               (+ (aref dropdown 4) (nth 1 item) (/ (nth 3 item) 2))
+               (+ (aref dropdown 5) (nth 2 item))))
             (when (plist-get entry :submenu)
               (let* ((right (+ (aref dropdown 4) (aref dropdown 6)))
                      (frame-width (emacs-frame-frame-pixel-width
                                    (emacs-frame-selected-frame))))
                 (nelisp-gui-menu--open-dropdown
-                 (plist-get entry :definition) (plist-get entry :sequence)
+                 (nelisp-gui-menu--submenu-keymap (plist-get entry :definition))
+                 (plist-get entry :sequence)
                  (if (< (+ right 120) frame-width) right
                    (max 0 (- (aref dropdown 4) 200)))
                  (+ (aref dropdown 5) (nth 2 item))))))))
       (nelisp-gui-menu--touch))))
+
+(defun nelisp-gui-menu--note-mouse-invocation ()
+  "Record a mouse event as `last-nonmenu-event' for a menu/tool-bar click.
+GNU's menu and tool-bar selections are mouse invocations, so commands they
+run prompt with dialogs (`next-read-file-uses-dialog-p', `use-dialog-box-p')."
+  (setq nelisp-gui-menu--menu-invocation t)
+  (let ((event (list 'mouse-1 (list (selected-window) 'menu-bar '(0 . 0) 0))))
+    ;; The command loop republishes its own copy when it reads the menu
+    ;; item's symbols; keep both in step.
+    (when (boundp 'emacs-command-loop--last-nonmenu-event)
+      (set 'emacs-command-loop--last-nonmenu-event event))
+    (set 'last-nonmenu-event event)))
+
+(defvar nelisp-gui-menu--menu-invocation nil
+  "Non-nil from a mouse menu/tool-bar selection until its command starts.")
 
 (defun nelisp-gui-menu--activate (level index)
   "Run item INDEX of dropdown LEVEL like GNU: close menus, feed its events."
@@ -533,6 +603,7 @@ a point inside a dropdown but on no item, or nil outside all dropdowns."
     (when (and entry (plist-get entry :enabled) (not (plist-get entry :separator))
                (not (plist-get entry :submenu)))
       (nelisp-gui-menu--close-dropdowns)
+      (nelisp-gui-menu--note-mouse-invocation)
       (apply #'emacs-command-loop-feed-events (append (plist-get entry :sequence) nil))
       (princ (format "GUI-MENU|label=%S|sequence=%S|\n"
                      (plist-get entry :label) (plist-get entry :sequence)))
@@ -690,10 +761,37 @@ HEIGHT is the item's pixel height; the label is centred in it."
         (setq hit box)))
     hit))
 
+(defun nelisp-gui-menu--submenu-keymap (definition)
+  "Return the keymap DEFINITION denotes, following a symbol's function cell
+\(GNU `keymapp' accepts a symbol whose function is a keymap), or nil."
+  (cond ((emacs-keymap-keymapp definition) definition)
+        ((and (symbolp definition) definition (fboundp definition))
+         (let ((fn (condition-case nil (indirect-function definition) (error nil))))
+           (and (emacs-keymap-keymapp fn) fn)))))
+
+(defun nelisp-gui-menu--nonempty-submenu-p (definition)
+  "Non-nil when DEFINITION is a keymap with at least one binding.
+gtkutil.c shows an empty submenu (e.g. an unused Paste from Kill Menu) as
+a plain item without an arrow."
+  (let ((map (nelisp-gui-menu--submenu-keymap definition)) (found nil))
+    (when map
+      (dolist (element (cdr map))
+        (when (or (consp element) (and (vectorp element) (> (length element) 0)))
+          (setq found t)))
+      found)))
+
 (defun nelisp-gui-menu--open-bar-item (box)
   "Open the dropdown of menu bar hit BOX, closing any other menu."
   (nelisp-gui-menu--close-dropdowns)
-  (let ((definition (nth 5 box)) (sequence (nth 4 box)))
+  ;; GNU runs `menu-bar-update-hook' when the menu bar is activated; it
+  ;; rebuilds dynamic menus such as the Buffers list.  Look the item up again
+  ;; afterwards, since the hook may have replaced its keymap.
+  (condition-case nil (run-hooks 'menu-bar-update-hook) (error nil))
+  (let* ((sequence (nth 4 box))
+         (fresh (condition-case nil
+                    (or (emacs-keymap-menu-binding sequence) (key-binding sequence))
+                  (error nil)))
+         (definition (or (nelisp-gui-menu--submenu-keymap fresh) (nth 5 box))))
     (if (emacs-keymap-keymapp definition)
         (nelisp-gui-menu--open-dropdown definition sequence (nth 0 box)
                                         (+ (nth 1 box) (nth 3 box)) (nth 7 box))

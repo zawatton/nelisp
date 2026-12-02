@@ -2,7 +2,7 @@
 (require 'cl-lib)
 (require 'json)
 
-(defconst nelisp-native-rooted-build-evidence-metadata-limit (* 5 1024 1024)
+(defconst nelisp-native-rooted-build-evidence-metadata-limit (* 8 1024 1024)
   "Maximum byte size of active-unit-metadata.json.")
 
 (defun nelisp-native-rooted-build-evidence-source-hash (path limit)

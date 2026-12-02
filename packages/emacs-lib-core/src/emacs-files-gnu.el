@@ -634,7 +634,7 @@ at point instead."
 Not actually set up until the first time you use it.")
 
 (when (emacs-files-gnu--install-provider-p 'parse-colon-path)
-(defun parse-colon-path (search-path)
+  (defun parse-colon-path (search-path)
   "Explode a search path into a list of directory names.
 Directories are separated by `path-separator' (which is colon in
 GNU and Unix systems).  Substitute environment variables into the
@@ -661,7 +661,7 @@ nil (meaning `default-directory') as the associated list element."
 )
 
 (when (emacs-files-gnu--install-provider-p 'cd-absolute)
-(defun cd-absolute (dir)
+  (defun cd-absolute (dir)
   "Change current directory to given absolute file name DIR."
   ;; Put the name into directory syntax now,
   ;; because otherwise expand-file-name may give some bad results.
@@ -684,7 +684,7 @@ nil (meaning `default-directory') as the associated list element."
 )
 
 (when (emacs-files-gnu--install-provider-p 'cd)
-(defun cd (dir)
+  (defun cd (dir)
   "Make DIR become the current buffer's default directory.
 If your environment includes a `CDPATH' variable, try each one of
 that list of directories (separated by occurrences of
@@ -965,7 +965,7 @@ like reading passwords."
           (const  :tag "Do not use timeout" nil)))
 
 (when (emacs-files-gnu--install-provider-p 'file-local-copy)
-(defun file-local-copy (file)
+  (defun file-local-copy (file)
   "Copy the file FILE into a temporary file on this machine.
 Returns the name of the local copy, or nil, if FILE is directly
 accessible."

@@ -108,17 +108,47 @@ message line to stderr, whatever the text is."
 (unless (fboundp 'translate-region-internal)
   (defun translate-region-internal (start end table)
     "Translate characters between START and END according to TABLE; return count changed."
+    ;; editfns.c validate_region accepts the bounds in either order.
+    (when (and (integerp start) (integerp end) (> start end))
+      (setq start (prog1 end (setq end start))))
     (unless (and (integerp start) (integerp end)
                  (<= (point-min) start end) (<= end (point-max)))
       (signal 'args-out-of-range (list (current-buffer) start end)))
     (unless (or (stringp table) (char-table-p table))
       (signal 'args-out-of-range (list (current-buffer) start end)))
-    (let ((count 0) (pos start))
-      (while (< pos end)
-        (let* ((old (char-after pos))
-               (new (if (stringp table) (and (< old (length table)) (aref table old)) (aref table old))))
-          (when (and new (/= old new)) (goto-char pos) (delete-char 1) (insert new) (setq count (1+ count)))
-          (setq pos (1+ pos))))
+    ;; editfns.c Ftranslate_region_internal: modify_text (START, END)
+    ;; checks the region once, before any change; each
+    ;; character is then replaced in place, keeping its properties and
+    ;; point.
+    ;; Point is an integer here: a marker would slide back over the
+    ;; delete-then-insert that stands for GNU's in-place replacement.
+    (when (fboundp 'emacs-buffer-builtins--barf-if-buffer-read-only)
+      (emacs-buffer-builtins--barf-if-buffer-read-only
+       start (if (= start end) nil end)))
+    ;; ... and runs before-change-functions for START..END once, then one
+    ;; after-change call per replaced character (signal_after_change).
+    (when (fboundp 'emacs-buffer-builtins--run-change-hook)
+      (emacs-buffer-builtins--run-change-hook 'before-change-functions start end))
+    (let ((count 0) (pos start) (checked t) (saved (point)))
+      (unwind-protect
+        (while (< pos end)
+          (let* ((old (char-after pos))
+                 (new (if (stringp table) (and (< old (length table)) (aref table old)) (aref table old))))
+            (when (and new (/= old new))
+              (unless checked
+                (when (fboundp 'emacs-buffer-builtins--barf-if-buffer-read-only)
+                  (emacs-buffer-builtins--barf-if-buffer-read-only pos end))
+                (setq checked t))
+              (let ((props (text-properties-at pos)) (inhibit-read-only t)
+                    (inhibit-modification-hooks t))
+                (goto-char pos) (delete-char 1) (insert new)
+                (set-text-properties pos (1+ pos) props))
+              (when (fboundp 'emacs-buffer-builtins--run-change-hook)
+                (emacs-buffer-builtins--run-change-hook
+                 'after-change-functions pos (1+ pos) 1))
+              (setq count (1+ count)))
+            (setq pos (1+ pos))))
+        (goto-char saved))
       count)))
 
 (unless (fboundp 'transpose-regions)
@@ -126,12 +156,51 @@ message line to stderr, whatever the text is."
     "Transpose two nonoverlapping regions without changing buffer size."
     (let* ((a (min startr1 endr1)) (b (max startr1 endr1))
            (c (min startr2 endr2)) (d (max startr2 endr2)))
+      ;; editfns.c Ftranspose_regions: the regions may come in either order.
+      (when (< c a)
+        (setq a (prog1 c (setq c a)) b (prog1 d (setq d b))))
       (unless (and (<= (point-min) a b c d) (<= d (point-max)) (<= b c))
         (signal 'args-out-of-range (list (current-buffer) a b)))
-      (let ((x (buffer-substring a b)) (y (buffer-substring c d)))
-        (delete-region c d) (goto-char c) (insert x)
-        (delete-region a b) (goto-char a) (insert y))
-      (ignore leave-markers)
+      ;; editfns.c Ftranspose_regions: modify_text (START1, END2) checks the
+      ;; whole span before anything changes, so a read-only part leaves
+      ;; the buffer untouched.
+      (when (and (< a d) (fboundp 'emacs-buffer-builtins--barf-if-buffer-read-only))
+        (emacs-buffer-builtins--barf-if-buffer-read-only a d))
+      (let* ((x (buffer-substring a b)) (y (buffer-substring c d))
+             (inhibit-read-only t)
+             (pt (point))
+             ;; editfns.c transpose_markers: a position inside either region
+             ;; or between them moves with its text; LEAVE-MARKERS keeps
+             ;; every marker (and point) where it was.
+             (map (lambda (p)
+                    (cond (leave-markers p)
+                          ((and (<= a p) (< p b)) (+ (- p a) (- d (- b a))))
+                          ((and (<= b p) (< p c)) (+ p (- (- d c) (- b a))))
+                          ((and (<= c p) (< p d)) (+ (- p c) a))
+                          (t p))))
+             (table (and (fboundp 'nelisp-buffer--marker-table)
+                         (fboundp 'nelisp-buffer--ambient)
+                         (condition-case nil
+                             (nelisp-buffer--marker-table (nelisp-buffer--ambient nil))
+                           (error nil))))
+             (markers nil))
+        (when (hash-table-p table)
+          (maphash (lambda (m _)
+                     (let ((p (and (markerp m) (marker-position m))))
+                       (when (and p (<= a p) (<= p d))
+                         (push (cons m p) markers))))
+                   table))
+        ;; transpose_regions notifies once for START1..END2.
+        (when (fboundp 'emacs-buffer-builtins--run-change-hook)
+          (emacs-buffer-builtins--run-change-hook 'before-change-functions a d))
+        (let ((inhibit-modification-hooks t))
+          (delete-region c d) (goto-char c) (insert x)
+          (delete-region a b) (goto-char a) (insert y))
+        (when (fboundp 'emacs-buffer-builtins--run-change-hook)
+          (emacs-buffer-builtins--run-change-hook 'after-change-functions a d (- d a)))
+        (dolist (entry markers)
+          (set-marker (car entry) (funcall map (cdr entry))))
+        (goto-char (funcall map pt)))
       nil)))
 
 (provide 'emacs-cc-editfns-2)

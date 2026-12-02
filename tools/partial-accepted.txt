@@ -36,8 +36,6 @@ file-remote-p|lisp/nelisp-stdlib-misc.el|_connected _filename _identification|ID
 file-remote-p|scripts/nelisp-stdlib-prelude.el|_connected _filename _identification|IDENTIFICATION and CONNECTED (and FILENAME) ignored: there is no Tramp, so every file is local and the answer is always nil
 file-truename|lisp/nelisp-stdlib-misc.el|_prev-dirs|the same; byte-identical to the prelude copy
 function-alias-p|scripts/nelisp-stdlib-prelude.el|_noerror|NOERROR ignored: Emacs 30 made it obsolete and it never changed the result; the alias chain is returned either way
-generate-new-buffer|scripts/nelisp-stdlib-prelude.el|_inhibit-buffer-hooks|there are no buffer hooks here, so nothing can be inhibited
-get-buffer-create|scripts/nelisp-stdlib-prelude.el|_inhibit-buffer-hooks|INHIBIT-BUFFER-HOOKS ignored: buffers are created without running buffer-list-update-hook, so there are no hooks to inhibit
 getenv|scripts/nelisp-stdlib-prelude.el|_frame|FRAME ignored: there are no frames, so no frame-local environment parameter exists to consult; the answer always comes from the global process-environment
 help-split-fundoc|scripts/nelisp-stdlib-prelude.el|_def|not yet reviewed
 indirect-function|scripts/nelisp-stdlib-prelude.el|_noerror|NOERROR ignored: obsolete in Emacs and likewise unused there; the chain is followed regardless
@@ -51,14 +49,11 @@ kill-process|scripts/nelisp-stdlib-prelude.el|_current-group|not yet reviewed
 load|lisp/nelisp-stdlib-misc.el|_must-suffix _nomessage _nosuffix|not yet reviewed
 local-variable-p|scripts/nelisp-stdlib-prelude.el|_buffer|BUFFER ignored: the runtime has no buffer-local variables, so the answer is always nil
 locate-file|scripts/nelisp-stdlib-prelude.el|_predicate|PREDICATE ignored: the search is file-exists-p only, so a caller asking for executable-only or readable-only gets any existing file
-locate-library|lisp/nelisp-stdlib-misc.el|_interactive-call _nosuffix _path|not yet reviewed
-locate-library|scripts/nelisp-stdlib-prelude.el|_interactive-call _nosuffix _path|NOSUFFIX/PATH/INTERACTIVE-CALL ignored: the search is always load-path with .el and no suffix
 lookup-key|scripts/nelisp-stdlib-prelude.el|_accept-default|ACCEPT-DEFAULT ignored: the t default binding is not consulted, only exact event bindings and the parent chain
 make-string|lisp/nelisp-stdlib-plist-str.el|_multibyte|not yet reviewed
-map-keymap|scripts/nelisp-stdlib-prelude.el|_sort-first|SORT-FIRST ignored: bindings are visited in storage order, not sorted by event
 md5|scripts/nelisp-stdlib-prelude.el|_coding-system _noerror|CODING-SYSTEM and NOERROR ignored: the object is hashed through secure-hash with no recoding step
 move-to-column|scripts/nelisp-stdlib-prelude.el|_force|FORCE ignored: the point stops at end of line if COLUMN is not reached; no spaces or tabs are inserted to reach it and a tab is not converted to spaces
-other-buffer|scripts/nelisp-stdlib-prelude.el|_frame _visible-ok|VISIBLE-OK and FRAME ignored: there are no windows or frames, so no buffer counts as visible and no frame's buffer list is consulted
+other-buffer|scripts/nelisp-stdlib-prelude.el|_frame|FRAME ignored: no per-frame buffer list is consulted; VISIBLE-OK is handled
 pop-to-buffer|lisp/nelisp-stdlib-misc.el|_action _norecord|ACTION and NORECORD ignored: no window is displayed or split; it only makes the buffer current (set-buffer) and the buffer list order is not recorded
 pop-to-buffer|scripts/nelisp-stdlib-prelude.el|_action _norecord|ACTION and NORECORD ignored: no window is displayed or split; it only makes the buffer current (set-buffer) and the buffer list order is not recorded
 prin1|scripts/nelisp-stdlib-prelude.el|_stream|not yet reviewed

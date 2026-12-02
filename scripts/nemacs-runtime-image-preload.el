@@ -384,6 +384,11 @@ bootstrap, ahead of the bundled mode definitions that create abbrev tables."
   ;; on every `regexp-opt' call during startup, faster from source.
   (load (concat repo-root "/vendor/emacs-lisp/emacs-lisp/regexp-opt.el")
         nil 'no-message t t)
+  ;; GNU's dumped loaddefs.el also makes the Edit > Bookmarks keymap a
+  ;; function, so the menu item is a submenu.  Only the variable reaches
+  ;; this image through the bootstrap's selective loaddefs read.
+  (when (and (boundp 'menu-bar-bookmark-map) (not (fboundp 'menu-bar-bookmark-map)))
+    (defalias 'menu-bar-bookmark-map menu-bar-bookmark-map))
   ;; These .elc files use the full loader installed by the bundle.
   (let ((cl-macs (nemacs-runtime-image-preload--gnu-file
                   repo-root "emacs-lisp/emacs-lisp/cl-macs.el"))

@@ -117,6 +117,12 @@ was written to catch."
      (princ (format "PRODUCER-FAIL %s: %S\n" sym err))
      (cons 'error nil))))
 
+(defconst nelisp-bootstrap-contract--components
+  '(nelisp-standalone--regexp-bytecode-src)
+  "Producers that return one library's source for a bootstrap to embed, not
+an entry point.  Their text can mention the prelude (a comment naming its
+owner file) without pulling it in, so the marker test would misread them.")
+
 (defun nelisp-bootstrap-contract--bootstrap-p (src)
   "Return non-nil when SRC pulls in the stdlib prelude."
   (seq-some (lambda (m) (string-match-p (regexp-quote m) src))
@@ -137,7 +143,8 @@ was written to catch."
              (src (cdr res)))
         (if (eq (car res) 'error)
             (setq failed t)
-          (when (and src (nelisp-bootstrap-contract--bootstrap-p src))
+          (when (and src (not (memq sym nelisp-bootstrap-contract--components))
+                     (nelisp-bootstrap-contract--bootstrap-p src))
             (setq bootstraps (1+ bootstraps))
             (let ((absent nil))
               (dolist (term terms)

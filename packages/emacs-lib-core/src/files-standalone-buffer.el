@@ -616,9 +616,20 @@ overhead, so the fallback is skipped while the native subr is in place.")
           (files--set-buffer-modified-value t)))
     (files--fallback-insert-strings strings)))
 
+(defvar undo-auto--undoably-changed-buffers)
+
+(defun files--note-undoable-change ()
+  "insdel.c run_undoable_change: tell simple.el this buffer changed.
+The `car' test keeps repeated edits of one buffer O(1)."
+  (when (and (fboundp 'undo-auto--undoable-change)
+             (boundp 'undo-auto--undoably-changed-buffers)
+             (not (eq (car-safe undo-auto--undoably-changed-buffers) (current-buffer))))
+    (condition-case nil (undo-auto--undoable-change) (error nil))))
+
 (defun files--record-insert (beg end unmodified)
   "Record insertion from BEG to END, preserving UNMODIFIED state for undo."
   (when (and (< beg end) (not (eq buffer-undo-list t)))
+    (files--note-undoable-change)
     ;; Do not let one buffer's history become another buffer's default.
     (unless (local-variable-p 'buffer-undo-list)
       (make-local-variable 'buffer-undo-list))
@@ -639,6 +650,51 @@ overhead, so the fallback is skipped while the native subr is in place.")
           (setcdr head end)
         (setq buffer-undo-list
               (cons (cons beg end) buffer-undo-list))))))
+
+;; undo.c record_delete.  Callers capture STRING (with properties), the
+;; point and the modified state before the deletion and call this after it
+;; succeeded: GNU records inside del_range only once the read-only checks and
+;; `before-change-functions' have passed, so a refused deletion records
+;; nothing.
+(defun files--deletion-marker-adjustments (from to)
+  "Return GNU's (MARKER . ADJUSTMENT) records for markers in FROM..TO."
+  (let (records)
+    (when (and (fboundp 'nelisp-buffer--marker-table) (fboundp 'nelisp-buffer--ambient))
+      (let ((table (condition-case nil
+                       (nelisp-buffer--marker-table (nelisp-buffer--ambient nil))
+                     (error nil))))
+        (when (hash-table-p table)
+          (maphash (lambda (m _)
+                     (let ((pos (and (markerp m) (marker-position m))))
+                       (when (and pos (<= from pos to))
+                         (let ((adjustment (- (if (marker-insertion-type m) to from) pos)))
+                           (unless (= adjustment 0)
+                             (push (cons m adjustment) records))))))
+                   table))))
+    records))
+
+(defun files--record-delete (beg string point-before unmodified markers)
+  "Record deletion of STRING from BEG, as undo.c record_delete does.
+POINT-BEFORE is point before the deletion; MARKERS are the marker
+adjustment records captured before it."
+  (when (and (> (length string) 0) (not (eq buffer-undo-list t)))
+    (files--note-undoable-change)
+    (unless (local-variable-p 'buffer-undo-list)
+      (make-local-variable 'buffer-undo-list))
+    (let ((boundary (null (car-safe buffer-undo-list)))
+          (context (bound-and-true-p emacs-command-loop--undo-point)))
+      (when unmodified
+        (setq buffer-undo-list
+              (cons (cons t (if (fboundp 'visited-file-modtime)
+                                (visited-file-modtime)
+                              0))
+                    buffer-undo-list)))
+      (when (and boundary context (eq (car context) (current-buffer))
+                 (/= (cdr context) beg))
+        (push (cdr context) buffer-undo-list)))
+    (dolist (m markers) (push m buffer-undo-list))
+    (push (cons string (if (= point-before (+ beg (length string))) (- beg) beg))
+          buffer-undo-list)))
 
 (when (files--install-fallback-function-p 'insert)
   (defun insert (&rest strings)
@@ -2120,6 +2176,53 @@ ignored."
        ((and (stringp s) (> (length s) 0)) s)
        ((file-exists-p expanded) "")
        (t nil)))))
+
+;; Fixed GNU bytecode buffer opcodes call frozen Lisp providers.  Refresh
+;; editing providers after this file has installed the public fallback
+;; functions; emacs-buffer-builtins may have captured the earlier native
+;; insert primitive before this module loaded.  Bind `indent-to' too because
+;; its prelude adapter captured that earlier insert function.
+(when (and (boundp 'nelisp--bytecode-lisp-providers)
+           (fboundp 'nelisp--bytecode-insert))
+  (let ((public-insert (symbol-function 'insert))
+        (public-delete-region (symbol-function 'delete-region)))
+    ;; O(1) "did the call record undo?" test: the list head, its first
+    ;; element and that element's cdr (record_insert extends (BEG . END) in
+    ;; place).  Copying the whole list per edit would make every bytecode
+    ;; insert O(undo-list length).
+    (defun files--bytecode-undo-mark ()
+      (let ((head buffer-undo-list))
+        (list head (car-safe head) (cdr-safe (car-safe head)))))
+    (defun files--bytecode-insert (&rest strings)
+      "Run public INSERT for fixed bytecode opcodes and preserve undo.
+The fallback record is added only after a normal return, so an insertion
+refused by a read-only check or a signaling hook records nothing."
+      (let* ((beg (point))
+             (unmodified (not (files--buffer-modified-value)))
+             (undo-enabled (and (boundp 'buffer-undo-list)
+                                (not (eq buffer-undo-list t))))
+             (undo-before (and undo-enabled (files--bytecode-undo-mark)))
+             (result (apply public-insert strings)))
+        (when (and undo-enabled
+                   (let ((now (files--bytecode-undo-mark)))
+                     (and (eq (nth 0 now) (nth 0 undo-before))
+                          (eq (nth 1 now) (nth 1 undo-before))
+                          (equal (nth 2 now) (nth 2 undo-before)))))
+          (files--record-insert beg (point) unmodified))
+        result))
+    (defun files--bytecode-delete-region (start end)
+      "Run public DELETE-REGION for fixed bytecode opcodes.
+The public function records the deletion (undo.c record_delete)."
+      (funcall public-delete-region start end))
+  (dolist (name '(insert delete-region indent-to))
+    (when (fboundp name)
+      (let ((entry (assq name nelisp--bytecode-lisp-providers)))
+        (when entry
+          (setcdr entry (cond ((eq name 'insert) #'files--bytecode-insert)
+                              ((eq name 'delete-region) #'files--bytecode-delete-region)
+                              (t (symbol-function name))))
+          (fset (intern (concat "nelisp--bytecode-" (symbol-name name)))
+                (cdr entry))))))))
 
 (provide 'files-standalone-buffer)
 

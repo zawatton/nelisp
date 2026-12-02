@@ -678,6 +678,8 @@ shows the pressed look, and the command runs on release over the button."
               ;; Polling runs inside the native transport callback.  Enqueue
               ;; the genuine key sequence so interactive commands can read
               ;; input after this callback returns, through the dispatcher.
+              (when (fboundp 'nelisp-gui-menu--note-mouse-invocation)
+                (nelisp-gui-menu--note-mouse-invocation))
               (apply #'emacs-command-loop-feed-events (append sequence nil)))))))
      ((and (= type 6) nelisp-gui-toolbar--pressed)
       ;; GTK shows the pressed look only while the pointer stays on it.

@@ -1364,6 +1364,16 @@ when neither carries PROP."
                            (< (emacs-buffer--tp-start a)
                               (emacs-buffer--tp-start b)))))))
 
+(defun emacs-buffer--tp-after-plain-insert (intervals pos length)
+  "Return INTERVALS adjusted after a plain insertion of LENGTH chars at POS.
+insdel.c graft_intervals_into_buffer: text inserted without inheritance
+gets no properties of the surrounding interval, which is split around it;
+`emacs-buffer--insert-string-properties' adds the string's own."
+  (if (null intervals)
+      nil
+    (emacs-buffer--tp-clip (emacs-buffer--tp-after-insert intervals pos length)
+                           pos (+ pos length))))
+
 (defun emacs-buffer--tp-after-delete (intervals start end)
   "Return INTERVALS adjusted after deleting [START, END)."
   (let ((length (- end start))
@@ -1405,17 +1415,31 @@ when neither carries PROP."
        (emacs-buffer-get-text-property pos 'read-only buf)))
 
 (defun emacs-buffer--text-read-only-in-range-p (start end &optional buf)
-  "Return non-nil when [START, END) intersects read-only text."
+  "Return non-nil when [START, END) intersects read-only text.
+Text that also has a non-nil `inhibit-read-only' property is writable,
+as textprop.c INTERVAL_EXPRESSLY_WRITABLE_P says."
   (and (< start end)
-       (emacs-buffer-text-property-view start end '(read-only) buf)))
+       (let ((found nil))
+         (dolist (span (emacs-buffer-text-property-view
+                        start end '(read-only inhibit-read-only) buf))
+           (let ((plist (nth 2 span)))
+             (when (and (plist-get plist 'read-only)
+                        (not (plist-get plist 'inhibit-read-only)))
+               (setq found t))))
+         found)))
 
 (defun emacs-buffer--barf-if-read-only (start end &optional buf)
   "Signal when mutating [START, END) would touch read-only text."
   (unless (emacs-buffer--read-only-ignored-p)
-    (when (or (emacs-buffer--buffer-read-only-p)
-              (if (= start end)
-                  (emacs-buffer--text-read-only-at-p start buf)
-                (emacs-buffer--text-read-only-in-range-p start end buf)))
+    ;; GNU: a read-only buffer signals `buffer-read-only' with the buffer
+    ;; (Fbarf_if_buffer_read_only); `read-only' text signals text-read-only.
+    (when (and (emacs-buffer--buffer-read-only-p)
+               (not (and (integerp start)
+                         (emacs-buffer-get-text-property start 'inhibit-read-only buf))))
+      (signal 'buffer-read-only (list (or buf (current-buffer)))))
+    (when (if (= start end)
+              (emacs-buffer--text-read-only-at-p start buf)
+            (emacs-buffer--text-read-only-in-range-p start end buf))
       (signal 'text-read-only nil))))
 
 (defun emacs-buffer--pos-number (pos)
@@ -2180,7 +2204,7 @@ Checks read-only text and shifts/expands text-property intervals."
     (prog1 (apply orig strings)
       (when (> length 0)
         (emacs-buffer--set-ext-text-props
-         ext (emacs-buffer--tp-after-insert
+         ext (emacs-buffer--tp-after-plain-insert
                (emacs-buffer--ext-text-props ext) pos length))
         (emacs-buffer--insert-string-properties ext pos strings)
         (emacs-buffer--increment-ext-modified-tick ext)))))
@@ -2222,7 +2246,7 @@ Checks read-only text and shifts/expands text-property intervals."
       (when (> length 0)
         (let ((ext (emacs-buffer--ensure-text-property-ext buffer)))
           (emacs-buffer--set-ext-text-props ext
-                (emacs-buffer--tp-after-insert
+                (emacs-buffer--tp-after-plain-insert
                  (emacs-buffer--ext-text-props ext) start length))
           (emacs-buffer--insert-string-properties ext start strings)
           (emacs-buffer--increment-ext-modified-tick ext)))

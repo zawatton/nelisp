@@ -265,6 +265,14 @@ DOS enables the decoder's lookahead after a source CR byte."
             (with-current-buffer buffer
               (save-excursion (insert bytes)))
             (length bytes))))))
+  ;; emacs-stub.el's Latin-1 shortcut advises both names for a reader without
+  ;; charset-type systems.  A `defalias' keeps that advice, which would then
+  ;; answer Latin-1 itself, without `last-coding-system-used' or the
+  ;; `charset' property.  This file decodes Latin-1 the coding.c way.
+  (when (fboundp 'emacs-stub--decode-latin-1)
+    (advice-remove 'decode-coding-string #'emacs-stub--decode-latin-1))
+  (when (fboundp 'emacs-stub--encode-latin-1)
+    (advice-remove 'encode-coding-string #'emacs-stub--encode-latin-1))
   (defalias 'decode-coding-string #'emacs-cc-coding-4--decode-coding-string)
   (defalias 'encode-coding-string #'emacs-cc-coding-4--encode-coding-string))
 

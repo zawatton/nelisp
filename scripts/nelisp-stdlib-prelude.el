@@ -22424,7 +22424,11 @@ from searching the table text again.  Cleared when it grows past 4096.")
           (cons (symbol-function 'ucs-names)
                 (symbol-function 'char-from-name)))))
 
-(nelisp--ucs-record-gnu-functions)
+;; Record the cells now when the vendor library is already loaded (a prelude
+;; loaded after mule-cmds); the runtime image preload records them otherwise.
+;; Written as an assignment: the prelude's top level holds definitions only.
+(setq nelisp--ucs-gnu-functions
+      (progn (nelisp--ucs-record-gnu-functions) nelisp--ucs-gnu-functions))
 
 (defun nelisp--ucs-prime-gnu-names ()
   "Populate GNU's `ucs-names' from the shipped table on first use.

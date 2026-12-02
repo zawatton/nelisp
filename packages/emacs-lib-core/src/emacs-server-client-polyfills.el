@@ -372,7 +372,13 @@ are useful for shell/process-file, but their unprefixed process
 aliases do not understand the network process vectors used by
 server.el."
     (dolist (entry emacs-server-client-polyfills--network-functions)
-      (fset (car entry) (cdr entry))))
+      ;; A captured primitive does not know network vectors either.  When the
+      ;; event provider owns the name, its current wrapper already routes
+      ;; network vectors to their owner; restoring the primitive would make
+      ;; e.g. `process-filter' answer nil for server connections.
+      (unless (and (subrp (cdr entry))
+                   (get (car entry) 'emacs-process-events--event-owner))
+        (fset (car entry) (cdr entry)))))
 
   (defun nemacs-server-start ()
     "M14 standalone server bring-up.

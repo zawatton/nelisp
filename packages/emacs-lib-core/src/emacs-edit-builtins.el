@@ -241,6 +241,9 @@ The result contains `:status', `:message', and `:edit'."
     (setq last-command-event char))
   (when (< n 0)
     (error "Negative repetition argument %d" n))
+  ;; cmds.c Fself_insert_command.
+  (when (and (< n 2) (fboundp 'undo-auto-amalgamate))
+    (undo-auto-amalgamate))
   (let ((c (or char last-command-event)))
     (if (not (characterp c))
         (ding)
@@ -300,10 +303,16 @@ The result contains `:status', `:message', and `:edit'."
             (insert-char c n t)
             (when (fboundp 'emacs-undo-record-insert)
               (emacs-undo-record-insert beg (point)))
+            ;; cmds.c internal_self_insert: after a newline, fill the
+            ;; previous line with point before the newline, then step over it.
             (when (and (boundp 'auto-fill-function) auto-fill-function
-                       (boundp 'auto-fill-chars)
-                       (aref auto-fill-chars c))
-              (internal-auto-fill))
+                       (if (and (boundp 'auto-fill-chars) (char-table-p auto-fill-chars))
+                           (aref auto-fill-chars c)
+                         (memq c '(?\s ?\n))))
+              (when (eq c ?\n) (goto-char (1- (point))))
+              (internal-auto-fill)
+              (when (and (eq c ?\n) (< (point) (point-max)))
+                (goto-char (1+ (point)))))
             (when (fboundp 'emacs-font-lock-mark-dirty-region)
               (emacs-font-lock-mark-dirty-region beg (point))))))
       (run-hooks 'post-self-insert-hook)))
@@ -318,17 +327,58 @@ Run `post-self-insert-hook' once after the insertion, even when N is zero."
     (interactive "p")
     (emacs-edit--self-insert-command n char)))
 
+;; GNU 31.1 simple.el `newline', unchanged: it inserts through
+;; `self-insert-command', so the newline inherits sticky properties
+;; (insert-and-inherit), auto-fill and abbrevs run, and an interactive call
+;; runs `post-self-insert-hook' (`electric-indent-mode' indents the new line).
+(defun emacs-edit--gnu-newline (&optional arg interactive)
+  "Body of GNU's `newline' for ARG and INTERACTIVE."
+  (barf-if-buffer-read-only)
+  (when (and arg
+             (< (prefix-numeric-value arg) 0))
+    (error "Repetition argument has to be non-negative"))
+  (let* ((was-page-start (and (bolp) (looking-at page-delimiter)))
+         (beforepos (point))
+         (last-command-event ?\n)
+         (inhibit-auto-fill (or (bound-and-true-p inhibit-auto-fill) arg))
+         (arg (prefix-numeric-value arg))
+         (procsym (make-symbol "newline-postproc"))
+         (postproc
+          (lambda ()
+            (remove-hook 'post-self-insert-hook procsym t)
+            (if (bound-and-true-p use-hard-newlines)
+                (set-hard-newline-properties
+                 (- (point) arg) (point)))
+            (save-excursion
+              (goto-char beforepos)
+              (beginning-of-line)
+              (and (looking-at "[ \t]+$")
+                   (> (current-left-margin) 0)
+                   (delete-region (point)
+                                  (line-end-position))))
+            (or was-page-start
+                (move-to-left-margin nil t)))))
+    (fset procsym postproc)
+    (if (not interactive)
+        (let ((post-self-insert-hook (list postproc)))
+          (self-insert-command arg))
+      (unwind-protect
+          (progn
+            (add-hook 'post-self-insert-hook procsym nil t)
+            (self-insert-command arg))
+        (remove-hook 'post-self-insert-hook procsym t))))
+  nil)
+
 (when (emacs-edit-builtins--install-function-p 'newline)
   (defun newline (&optional n interactive)
     "Insert N newlines in the selected editing buffer (default one).
 Native commands use `current-buffer' and its change hooks/undo.  The shared
 pure-buffer adapter records changes in its ec-buffer undo history."
     (interactive "*P\np")
-    (ignore interactive)
     (let ((count (prefix-numeric-value n)))
       (when (< count 0) (error "Negative repetition argument %d" count))
       (if (not (emacs-edit--pure-buffer-p))
-          (when (> count 0) (insert (make-string count ?\n)))
+          (emacs-edit--gnu-newline n interactive)
         (let ((beg (nelisp-ec-point)))
           (nelisp-ec-insert (make-string count ?\n))
           (when (fboundp 'emacs-undo-record-insert)

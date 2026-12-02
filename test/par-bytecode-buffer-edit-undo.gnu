@@ -1,0 +1,5 @@
+fixed insert opcode records undo ((1 . 4) (t . 0))
+fixed delete-region opcode records undo (("bc" . 2))
+fixed indent-to opcode records undo ((1 . 5) (t . 0))
+funcall insert from bytecode records undo ((1 . 4) (t . 0))
+apply insert from bytecode records undo ((1 . 4) (t . 0))

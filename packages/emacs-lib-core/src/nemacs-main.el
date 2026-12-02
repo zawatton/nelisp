@@ -1035,7 +1035,11 @@ back to `self-insert-command'."
      :set-last-command-event
      (lambda (event)
        (when (boundp 'last-command-event)
-         (setq last-command-event event)))
+         (setq last-command-event event))
+       ;; keyboard.c also records the key as the last input and last
+       ;; non-menu event; commands such as `map-y-or-n-p' choose between a
+       ;; dialog and the minibuffer from it.
+       (nemacs-main--note-input-event event))
      :run-self-insert
      (lambda (event _plan)
        (nemacs-main--execute-printable-self-insert event))
@@ -1053,6 +1057,17 @@ back to `self-insert-command'."
   "Feature that provides the GUI frontend `nemacs-main' starts with --gui.
 The frontend is a pluggable backend that depends on this library, not the
 other way round, so it is named here instead of required at top level.")
+
+(defun nemacs-main--note-input-event (event)
+  "Publish command EVENT as `last-input-event' and, at command level,
+`last-nonmenu-event' (`emacs-command-loop-note-command-event')."
+  (when (boundp 'last-input-event) (setq last-input-event event))
+  (if (fboundp 'emacs-command-loop-note-command-event)
+      (emacs-command-loop-note-command-event event)
+    (when (boundp 'last-nonmenu-event) (setq last-nonmenu-event event))))
+
+(defvar nemacs-main-gui-xcb-feature 'nelisp-gui-xcb
+  "XCB transport feature loaded before user init to publish display properties.")
 
 (defvar nemacs-main-gui-frontend-function 'nelisp-gui-frontend-run
   "Function `nemacs-main' calls after loading the GUI frontend feature.")
@@ -1101,7 +1116,11 @@ in `nemacs-main--global-keymap', and:
      :set-last-command-event
      (lambda (event)
        (when (boundp 'last-command-event)
-         (setq last-command-event event)))
+         (setq last-command-event event))
+       ;; keyboard.c also records the key as the last input and last
+       ;; non-menu event; commands such as `map-y-or-n-p' choose between a
+       ;; dialog and the minibuffer from it.
+       (nemacs-main--note-input-event event))
      :run-self-insert
      (lambda (event _plan)
        (nemacs-main--execute-printable-self-insert event))
@@ -2292,7 +2311,9 @@ entry, including nil, is kept as it is.  Return the dropped entries."
     ;; Load the launcher-selected frontend, not a same-named library found
     ;; through a path recorded in the reader or runtime image.
     (nemacs-main--add-frontend-directory)
-    (require 'nelisp-gui-xcb)
+    ;; The XCB package depends on this one; name it through a variable, as
+    ;; `nemacs-main-gui-frontend-feature' does, so core keeps no static edge.
+    (require nemacs-main-gui-xcb-feature)
     (let* ((properties
             (condition-case nil
                 (nelisp-gui-xcb-display-properties)

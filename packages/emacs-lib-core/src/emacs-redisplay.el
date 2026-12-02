@@ -206,6 +206,17 @@ t (frame default) or nil (no cursor) — matching Emacs `cursor-type'."
   :type 'sexp
   :group 'emacs-redisplay)
 
+;; xdisp.c syms_of_xdisp: both title formats start as the same list
+;; object; the generated C-variable table skips them (computed in C).
+(unless (boundp 'frame-title-format)
+  (let ((format (list 'multiple-frames "%b"
+                      (list "" "%b - GNU Emacs at " 'system-name))))
+    (defvar frame-title-format format
+      "Template for displaying the title bar of visible frames.")
+    (unless (boundp 'icon-title-format)
+      (defvar icon-title-format format
+        "Template for displaying the title bar of an iconified frame."))))
+
 (defvar emacs-redisplay-paint-mode-line-p t
   "Non-nil means reserve the last row of each window for a mode line.")
 
@@ -2384,7 +2395,10 @@ without allocating one glyph structure for each terminal cell."
               (aset vec col (emacs-redisplay--make-glyph
                              :char (aref s i) :width w
                              :face (if (eq (cdr span) 'header-line) 'header-line f)
-                             :realized-face rf)))
+                             :realized-face rf
+                             ;; A GUI frontend highlights the element under
+                             ;; the mouse with this face (xdisp.c mouse-face).
+                             :mouse-face (get-text-property i 'mouse-face s))))
             (setq col (+ col w))))))
     (while (< col width)
       (aset vec col (emacs-redisplay--make-glyph
@@ -3292,9 +3306,9 @@ than at exact column boundaries, mirroring Emacs `word-wrap' /
 `visual-line-mode'.  Only consulted when `emacs-redisplay-truncate-lines' is
 nil (Doc 06 E1).")
 
-(defun emacs-redisplay--wrap-line-segments (line width &optional word-wrap)
+(defun emacs-redisplay--wrap-line-segments (line width &optional wrap-words)
   "Split LINE into a list of substrings, each occupying at most WIDTH display
-columns (TAB- and CJK-width aware).  Char-wrap by default; with WORD-WRAP
+columns (TAB- and CJK-width aware).  Char-wrap by default; with WRAP-WORDS
 non-nil, break at the last whitespace that fits rather than mid-word (falling
 back to char-wrap for a word longer than WIDTH).  A LINE that already fits
 within WIDTH returns a one-element list (Doc 06 E1)."
@@ -3318,7 +3332,7 @@ within WIDTH returns a one-element list (Doc 06 E1)."
                 ;; the char-wrap boundary would split a word — i.e. both sides
                 ;; of the boundary are non-whitespace.  If either side is
                 ;; whitespace the char-wrap cut is already a clean break.
-                (when (and word-wrap (> i seg-start)
+                (when (and wrap-words (> i seg-start)
                            (not (memq (aref line i) '(?\s ?\t)))
                            (not (memq (aref line (1- i)) '(?\s ?\t))))
                   (let ((j (1- i)) (space nil))

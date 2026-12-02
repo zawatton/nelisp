@@ -502,6 +502,45 @@ font name, whose trailing size follows GNU's point-size convention."
        'background-color nelisp-gui-pango-background
        nelisp-gui-pango--default-background)))
 
+(defvar nelisp-gui-pango--hover nil
+  "Pointer position (X . Y) in physical pixels for mouse-face highlighting.")
+
+(defun nelisp-gui-pango--mode-line-hover (r row left y)
+  "Box the mode-line element under the pointer, as GNU's mouse-face
+`mode-line-highlight' (a raised button box) does.  ROW is the mode-line
+glyph row drawn from pixel LEFT at pixel Y."
+  (let ((hover nelisp-gui-pango--hover)
+        (cell nelisp-gui-pango-cell-width)
+        (line nelisp-gui-pango-line-height))
+    (when (and hover (>= (cdr hover) y) (< (cdr hover) (+ y line))
+               (>= (car hover) left))
+      (let* ((glyphs (emacs-redisplay-glyph-row-glyphs row))
+             (used (emacs-redisplay-glyph-row-used row))
+             (col (/ (- (car hover) left) cell))
+             (glyph (and (< col used) (aref glyphs col)))
+             (face (and glyph (emacs-redisplay-glyph-mouse-face glyph))))
+        (when face
+          (let ((start col) (end col))
+            (while (and (> start 0)
+                        (let ((g (aref glyphs (1- start))))
+                          (and g (eq (emacs-redisplay-glyph-mouse-face g) face))))
+              (setq start (1- start)))
+            (while (and (< (1+ end) used)
+                        (let ((g (aref glyphs (1+ end))))
+                          (and g (eq (emacs-redisplay-glyph-mouse-face g) face))))
+              (setq end (1+ end)))
+            (let ((x0 (+ left (* start cell))) (x1 (+ left (* (1+ end) cell)))
+                  (cr (aref r 1)))
+              ;; released-button: light top/left edges, dark bottom/right.
+              (nelisp-gui-pango--source r '(250 250 250))
+              (nelisp-gui-pango--rect r x0 y (- x1 x0) 1)
+              (nelisp-gui-pango--rect r x0 y 1 line)
+              (nelisp-gui-xcb-call "cairo_fill" [:void :pointer] cr)
+              (nelisp-gui-pango--source r '(102 102 102))
+              (nelisp-gui-pango--rect r x0 (+ y line -1) (- x1 x0) 1)
+              (nelisp-gui-pango--rect r (1- x1) y 1 line)
+              (nelisp-gui-xcb-call "cairo_fill" [:void :pointer] cr))))))))
+
 (defun nelisp-gui-pango--source (r color)
   (nelisp-gui-xcb-call "cairo_set_source_rgb" [:void :pointer :double :double :double]
                        (aref r 1) (/ (nth 0 color) 255.0) (/ (nth 1 color) 255.0) (/ (nth 2 color) 255.0)))
@@ -1107,19 +1146,19 @@ is active; the window list leaves that window out, so draw it here."
         advance
       nelisp-gui-pango-cell-width)))
 
-(defun nelisp-gui-pango--continuation-width (truncate-lines no-special-glyphs)
+(defun nelisp-gui-pango--continuation-width (truncate-p no-special-glyphs)
   "Return the reserved continuation width for the current fringe setup."
   (and (= nelisp-gui-pango-right-fringe 0)
-       (not truncate-lines) (not no-special-glyphs)
+       (not truncate-p) (not no-special-glyphs)
        (max (nelisp-gui-pango--special-glyph-pixel-width ?\\)
             (nelisp-gui-pango--special-glyph-pixel-width ?/))))
 
 (defun nelisp-gui-pango--pixel-row-capacity
-    (pixel-width truncate-lines no-special-glyphs)
+    (pixel-width truncate-p no-special-glyphs)
   "Return usable text pixels matching Pango's row continuation reserve."
   (max 1 (- pixel-width
             (or (nelisp-gui-pango--continuation-width
-                 truncate-lines no-special-glyphs)
+                 truncate-p no-special-glyphs)
                 0))))
 
 (defun nelisp-gui-pango--mini-preflight-pixel-width
@@ -1303,23 +1342,23 @@ lazily with shared glyph rows.  Expose/resize and menu changes force repaint."
       (when (emacs-window-leaf-p w)
         (let* ((geometry (nelisp-gui-pango--window-geometry w frame))
                (buffer (emacs-window-window-buffer w))
-               (truncate-lines
+               (truncate-p
                 (nelisp-gui-pango--window-truncate-lines-p w buffer))
                (no-special-glyphs (and (fboundp 'frame-parameter)
                                        (frame-parameter frame 'no-special-glyphs)))
                (truncation-width
                 (and (or (= nelisp-gui-pango-left-fringe 0)
                          (= nelisp-gui-pango-right-fringe 0))
-                     truncate-lines (not no-special-glyphs)
+                     truncate-p (not no-special-glyphs)
                      (nelisp-gui-pango--special-glyph-pixel-width ?$)))
                (continuation-width
                 (nelisp-gui-pango--continuation-width
-                 truncate-lines no-special-glyphs))
+                 truncate-p no-special-glyphs))
                (pixel-row-capacity
                 (nelisp-gui-pango--pixel-row-capacity
                  (- (plist-get geometry :text-right)
                     (plist-get geometry :text-left))
-                 truncate-lines no-special-glyphs))
+                 truncate-p no-special-glyphs))
                (m (let ((emacs-redisplay--pixel-cell-width nelisp-gui-pango-cell-width)
                         (emacs-redisplay--pixel-row-capacity pixel-row-capacity)
                         (emacs-redisplay--pixel-truncation-width truncation-width)
@@ -1328,7 +1367,7 @@ lazily with shared glyph rows.  Expose/resize and menu changes force repaint."
                         (emacs-redisplay--pixel-right-fringe-hidden
                          (= nelisp-gui-pango-right-fringe 0))
                         (emacs-redisplay--pixel-truncation-glyph
-                         (and truncate-lines t)))
+                         (and truncate-p t)))
                     (let ((start (and (boundp 'nelisp-gui-frontend--timing)
                                       nelisp-gui-frontend--timing (float-time))))
                       (prog1 (emacs-redisplay-redisplay-window handle w)
@@ -1377,7 +1416,7 @@ lazily with shared glyph rows.  Expose/resize and menu changes force repaint."
             (let* ((row (aref rows i)) (old (aref cache i))
                    (next-row (and (< i (1- height)) (aref rows (1+ i))))
                    (fringe-truncation
-                    (and truncate-lines (not no-special-glyphs)
+                    (and truncate-p (not no-special-glyphs)
                          (nelisp-gui-pango--truncation-indicator-side
                           row indicator-map nelisp-gui-pango-left-fringe
                           nelisp-gui-pango-right-fringe)))
@@ -1386,7 +1425,7 @@ lazily with shared glyph rows.  Expose/resize and menu changes force repaint."
                    ;; row that continues it the arrow at its start side
                    ;; (left/right swap for right-to-left rows).
                    (fringe-continuation
-                    (and (not truncate-lines) (not no-special-glyphs)
+                    (and (not truncate-p) (not no-special-glyphs)
                          (let* ((mapping (assq 'continuation indicator-map))
                                 (ltr (eq (emacs-redisplay-glyph-row-direction row)
                                          'left-to-right))
@@ -1485,6 +1524,9 @@ lazily with shared glyph rows.  Expose/resize and menu changes force repaint."
                                                (aref r 1)))))
                     (nelisp-gui-pango-row r row (nth 0 edges) (+ (nth 1 edges) i)
 					  (emacs-redisplay-glyph-row-used row))
+                    (when (eq (car-safe row-input) :mode)
+                      (nelisp-gui-pango--mode-line-hover
+                       r row (car (nelisp-gui-pango--window-band geometry)) y))
                     (when (and truncation-width
                                (eq (emacs-redisplay-glyph-row-direction row)
                                    'left-to-right)
@@ -1579,6 +1621,8 @@ lazily with shared glyph rows.  Expose/resize and menu changes force repaint."
     (when (fboundp 'nelisp-gui-menu-paint)
       (let ((nelisp-gui-pango--body-y-offset 0))
         (nelisp-gui-menu-paint r)))
+    (when (fboundp 'nelisp-gui-tooltip-paint)
+      (nelisp-gui-tooltip-paint r))
     (nelisp-gui-xcb-call "cairo_surface_flush" [:void :pointer] (aref r 0))
     (unless (= 0 (nelisp-gui-xcb-call "cairo_status" [:sint32 :pointer] (aref r 1))) (error "Cairo paint error"))
     (nelisp-gui-xcb-call "xcb_flush" [:sint32 :pointer] (aref (aref r 7) 0))

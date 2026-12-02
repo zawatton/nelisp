@@ -8,6 +8,7 @@
 ;; GtkFileChooserWidget with Cancel/OK buttons, run modally.
 
 (require 'nelisp-gui-xcb)
+(require 'nelisp-gui-menu)
 
 (defconst nelisp-gui-dialog--response-ok -5)
 (defconst nelisp-gui-dialog--response-cancel -6)
@@ -67,19 +68,31 @@ as xfns.c Fx_file_dialog does."
           (when (= action 1)
             (nelisp-gui-xcb-call "gtk_file_chooser_set_do_overwrite_confirmation"
                                  [:void :pointer :sint32] chooser 1))
-          (when (and dir (file-directory-p dir))
-            (nelisp-gui-dialog--cstring-call "gtk_file_chooser_set_current_folder"
-                                             [:sint32 :pointer :pointer] chooser dir))
-          (when (and default-filename (not only-dir-p))
-            (let ((full (expand-file-name default-filename dir)))
-              (cond
-               ((file-exists-p full)
-                (nelisp-gui-dialog--cstring-call "gtk_file_chooser_set_filename"
-                                                 [:sint32 :pointer :pointer] chooser full))
-               ((= action 1)
+          ;; xfns.c Fx_file_dialog passes a string DEFAULT-FILENAME in place
+          ;; of DIR; gtkutil.c expands a relative one against
+          ;; `default-directory' and selects it, or opens its directory,
+          ;; also for a directory-only chooser.
+          (let ((default (and (stringp default-filename)
+                              (expand-file-name default-filename))))
+            (cond
+             ((and default (file-directory-p default))
+              (nelisp-gui-dialog--cstring-call "gtk_file_chooser_set_current_folder"
+                                               [:sint32 :pointer :pointer] chooser default))
+             ((and default (file-exists-p default))
+              (nelisp-gui-dialog--cstring-call "gtk_file_chooser_set_filename"
+                                               [:sint32 :pointer :pointer] chooser default))
+             (default
+              (let ((parent (file-name-directory default)))
+                (when (and parent (file-directory-p parent))
+                  (nelisp-gui-dialog--cstring-call "gtk_file_chooser_set_current_folder"
+                                                   [:sint32 :pointer :pointer] chooser parent)))
+              (when (= action 1)
                 (nelisp-gui-dialog--cstring-call "gtk_file_chooser_set_current_name"
                                                  [:void :pointer :pointer] chooser
-                                                 (file-name-nondirectory default-filename))))))
+                                                 (file-name-nondirectory default))))
+             ((and dir (file-directory-p dir))
+              (nelisp-gui-dialog--cstring-call "gtk_file_chooser_set_current_folder"
+                                               [:sint32 :pointer :pointer] chooser dir))))
           (nelisp-gui-xcb-call "gtk_widget_show_all" [:void :pointer] dialog)
           (let ((response (nelisp-gui-xcb-call "gtk_dialog_run" [:sint32 :pointer] dialog)))
             (when (= response nelisp-gui-dialog--response-ok)
@@ -98,9 +111,67 @@ as xfns.c Fx_file_dialog does."
           result)
       (signal 'quit nil))))
 
+(defun nelisp-gui-dialog-popup (position contents &optional header)
+  "GNU `x-popup-dialog' through a GTK dialog (gtkutil.c create_dialog).
+CONTENTS is (TITLE ITEM...); an ITEM is (STRING . VALUE) for a button,
+a bare STRING for an inactive button, or nil (ignored here).  Return the
+VALUE of the chosen button; closing the dialog signals `quit', as
+xmenu.c does.  POSITION only selects the frame, which has one window here."
+  ;; menu.c: POSITION t means the mouse frame; otherwise a window, a frame
+  ;; or a mouse event naming one.  This frontend has one frame.
+  (unless (or (eq position t) (windowp position) (framep position)
+              (and (consp position) (consp (cdr-safe position))))
+    (signal 'wrong-type-argument (list 'windowp position)))
+  (unless (and (consp contents) (stringp (car contents)))
+    (signal 'wrong-type-argument (list 'stringp (car-safe contents))))
+  (unless (nelisp-gui-dialog--gtk-ready-p)
+    (error "GTK dialog is not available"))
+  (let* ((dialog (nelisp-gui-xcb-call "gtk_dialog_new" [:pointer]))
+         (content (nelisp-gui-xcb-call "gtk_dialog_get_content_area"
+                                       [:pointer :pointer] dialog))
+         (label (nelisp-gui-menu-bar--gtk-string "gtk_label_new" (car contents)))
+         (values nil) (index 0) (chosen nil) (answered nil))
+    (unwind-protect
+        (progn
+          (nelisp-gui-dialog--cstring-call "gtk_window_set_title" [:void :pointer :pointer]
+                                           dialog (if header "Information" "Question"))
+          (nelisp-gui-xcb-call "gtk_window_set_modal" [:void :pointer :sint32] dialog 1)
+          (nelisp-gui-xcb-call "gtk_window_set_position" [:void :pointer :sint32] dialog 1)
+          (dolist (edge '("start" "end" "top" "bottom"))
+            (nelisp-gui-xcb-call (concat "gtk_widget_set_margin_" edge)
+                                 [:void :pointer :sint32] label 12))
+          (nelisp-gui-xcb-call "gtk_box_pack_start"
+                               [:void :pointer :pointer :sint32 :sint32 :uint32]
+                               content label 1 1 0)
+          (dolist (item (cdr contents))
+            (cond
+             ((and (consp item) (stringp (car item)))
+              (nelisp-gui-dialog--cstring-call "gtk_dialog_add_button"
+                                               [:pointer :pointer :pointer :sint32]
+                                               dialog (car item) index)
+              (push (cons index (cdr item)) values)
+              (setq index (1+ index)))
+             ((stringp item)
+              (let ((button (nelisp-gui-dialog--cstring-call
+                             "gtk_dialog_add_button" [:pointer :pointer :pointer :sint32]
+                             dialog item index)))
+                (nelisp-gui-xcb-call "gtk_widget_set_sensitive" [:void :pointer :sint32]
+                                     button 0))
+              (setq index (1+ index)))))
+          (nelisp-gui-xcb-call "gtk_widget_show_all" [:void :pointer] dialog)
+          (let ((response (nelisp-gui-xcb-call "gtk_dialog_run" [:sint32 :pointer] dialog)))
+            (when (assq response values)
+              (setq chosen (cdr (assq response values)) answered t))))
+      (nelisp-gui-xcb-call "gtk_widget_destroy" [:void :pointer] dialog)
+      (nelisp-gui-dialog--pump))
+    (when (boundp 'nelisp-gui-frontend--paint-needed)
+      (setq nelisp-gui-frontend--paint-needed t))
+    (if answered chosen (signal 'quit nil))))
+
 (defun nelisp-gui-dialog-install ()
-  "Make `x-file-dialog' use the GTK file chooser in this XCB session."
-  (defalias 'x-file-dialog #'nelisp-gui-dialog-file))
+  "Make `x-file-dialog' and `x-popup-dialog' use GTK in this XCB session."
+  (defalias 'x-file-dialog #'nelisp-gui-dialog-file)
+  (defalias 'x-popup-dialog #'nelisp-gui-dialog-popup))
 
 (provide 'nelisp-gui-dialog)
 ;;; nelisp-gui-dialog.el ends here

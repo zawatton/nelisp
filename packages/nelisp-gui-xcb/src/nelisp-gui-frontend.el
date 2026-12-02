@@ -336,9 +336,16 @@ Only adaptation is done here; bounds, motion and edits stay in libraries.")
           ;; An open menu grabs the keyboard, as GTK menus do in GNU.
           (unless (and (fboundp 'nelisp-gui-menu-key)
                        (nelisp-gui-menu-key (plist-get event :key)))
+            ;; A typed key ends any mouse invocation: the direct GUI
+            ;; dispatch does not report every command (e.g. prefix
+            ;; sequences) through `emacs-command-loop-note-command-event'.
+            (setq nelisp-gui-menu--menu-invocation nil
+                  emacs-command-loop--in-menu-sequence nil)
+            (emacs-command-loop-note-command-event (plist-get event :key))
             (emacs-command-loop-feed-events (plist-get event :key))))
          ((plist-get event :focus) (emacs-command-loop-feed-events (plist-get event :focus)))
          ((plist-get event :pointer)
+          (nelisp-gui-frontend--track-hover (plist-get event :pointer))
           (let* ((raw (plist-get event :pointer))
                  ;; An open menu popup overlays the toolbar strip in the
                  ;; shared surface; give its hit map precedence in that area.
@@ -435,7 +442,48 @@ Only adaptation is done here; bounds, motion and edits stay in libraries.")
     (* 1000 (if (fboundp 'emacs-timer-next-delay)
                 (emacs-timer-next-delay maximum) maximum))))
 
+(defvar nelisp-gui-frontend--title nil "Window title last sent to X.")
+
+(defvar nelisp-gui-frontend--explicit-names nil
+  "Frames whose `name' Lisp code set explicitly, as (FRAME . NAME).
+xfns.c x_set_name: an explicit name wins over `frame-title-format' until
+it is set back to nil.")
+
+(defun nelisp-gui-frontend--note-frame-parameters (frame alist)
+  "Record an explicit `name' in ALIST for FRAME (xfns.c x_explicitly_set_name)."
+  (let ((cell (assq 'name alist)))
+    (when cell
+      (let ((f (or frame (selected-frame))))
+        (setq nelisp-gui-frontend--explicit-names
+              (assq-delete-all f nelisp-gui-frontend--explicit-names))
+        (when (stringp (cdr cell))
+          (push (cons f (cdr cell)) nelisp-gui-frontend--explicit-names))))))
+
+(advice-add 'modify-frame-parameters :before
+            #'nelisp-gui-frontend--note-frame-parameters)
+
+(defun nelisp-gui-frontend--update-title ()
+  "Keep the X title as GNU's redisplay does (xdisp.c
+gui_consider_frame_title, xfns.c x_set_name and x_set_title): the frame's
+`title' parameter, else an explicit name, else `frame-title-format'."
+  (let* ((frame (selected-frame))
+         (explicit (cdr (assq frame nelisp-gui-frontend--explicit-names)))
+         (param-title (condition-case nil (frame-parameter frame 'title) (error nil)))
+         (title (cond ((stringp param-title) param-title)
+                      ((stringp explicit) explicit)
+                      (t (condition-case nil
+                             (format-mode-line (if (and (boundp 'frame-title-format) frame-title-format)
+                                                   frame-title-format "%b")
+                                               nil (selected-window))
+                           (error nil))))))
+    (when (and (stringp title) (not (equal title nelisp-gui-frontend--title)))
+      (setq nelisp-gui-frontend--title title)
+      (condition-case nil
+          (nelisp-gui-xcb-set-title nelisp-gui-frontend--xcb (substring-no-properties title))
+        (error nil)))))
+
 (defun nelisp-gui-frontend--paint ()
+  (nelisp-gui-frontend--update-title)
   (let ((collections (and nelisp-gui-frontend--timing (nelisp-gui-frontend--gc-counter)))
         (start (and nelisp-gui-frontend--timing (float-time)))
         (redisplay-before nelisp-gui-frontend--timing-redisplay))
@@ -496,7 +544,16 @@ Only adaptation is done here; bounds, motion and edits stay in libraries.")
 (defun nelisp-gui-frontend--set-prefix (prefix)
   (setq nelisp-gui-frontend--prefix prefix))
 (defun nelisp-gui-frontend--set-command-event (value)
-  (set 'last-command-event value) (set 'last-input-event value))
+  (set 'last-command-event value) (set 'last-input-event value)
+  ;; keyboard.c: a key (not a menu or focus event) is also the last non-menu
+  ;; event; `read-file-name' and `y-or-n-p' pick a dialog only after a mouse
+  ;; or menu invocation.
+  (if (and (boundp 'nelisp-gui-menu--menu-invocation) nelisp-gui-menu--menu-invocation)
+      ;; The item symbol of a mouse-selected menu/tool-bar entry is a menu
+      ;; event: keep the recorded mouse invocation, and end the menu state.
+      (setq nelisp-gui-menu--menu-invocation nil
+            emacs-command-loop--in-menu-sequence nil)
+    (emacs-command-loop-note-command-event value)))
 (defun nelisp-gui-frontend--self-insert-edit ()
   (if (nelisp-gui-frontend--pure-buffer-p)
       (emacs-edit-self-insert-direct nelisp-gui-frontend--self-insert-event)
@@ -588,6 +645,104 @@ LINES includes the shared frame's menu-bar line when the menu bar is on."
 It holds the providers to restore when `nelisp-gui-frontend-run' returns,
 and :failure when opening signaled.")
 
+(defun nelisp-gui-frontend--mode-line-row-at (y)
+  "Return the window whose mode line covers pixel Y, or nil."
+  (let ((frame (emacs-frame-selected-frame)) found)
+    (dolist (w (emacs-window-window-list))
+      (unless found
+        (let* ((edges (emacs-window-window-edges w))
+               (top (emacs-frame-pixels-body-y (1- (nth 3 edges)) frame)))
+          (when (and (>= y top) (< y (+ top nelisp-gui-pango-line-height)))
+            (setq found w)))))
+    found))
+
+(defun nelisp-gui-frontend--mode-line-help (window x)
+  "Return (KEY . TEXT) for the `help-echo' of WINDOW's mode-line element at
+pixel X, or (nil . nil).  A function help-echo is called with WINDOW, the
+element string and the position, as GNU's tooltip code does."
+  (condition-case nil
+      (let* ((frame (emacs-frame-selected-frame))
+             (left (car (nelisp-gui-pango--window-band
+                         (nelisp-gui-pango--window-geometry window frame))))
+             (col (/ (- x left) nelisp-gui-pango-cell-width))
+             (buffer (emacs-window-window-buffer window))
+             (width (window-total-width window))
+             (spans (emacs-redisplay--ml-spans
+                     (emacs-redisplay--mode-line-format buffer) buffer 'mode-line width 0))
+             (pos 0) (index 0) found)
+        (dolist (span spans)
+          (let* ((text (car span)) (w (string-width text)))
+            (when (and (not found) (>= col pos) (< col (+ pos w)))
+              (let* ((i (min (1- (length text)) (max 0 (- col pos))))
+                     (help (get-text-property i 'help-echo text)))
+                (setq found
+                      (cons (list window index)
+                            (cond ((stringp help) help)
+                                  ((functionp help)
+                                   (condition-case nil (funcall help window text i)
+                                     (error nil)))
+                                  ((and help (symbolp help) (boundp help)
+                                        (stringp (symbol-value help)))
+                                   (symbol-value help)))))))
+            (setq pos (+ pos w) index (1+ index))))
+        (or found (cons nil nil)))
+    (error (cons nil nil))))
+
+(defun nelisp-gui-frontend--track-hover (raw)
+  "Record pointer position RAW for mouse-face highlighting; repaint when the
+pointer moves over, along or off a mode line."
+  (when (memq (nth 0 raw) '(4 5 6))
+    (let* ((old nelisp-gui-pango--hover)
+           (x (nth 2 raw)) (y (nth 3 raw))
+           (cell (/ x nelisp-gui-pango-cell-width))
+           (was (and old (nelisp-gui-frontend--mode-line-row-at (cdr old))))
+           (now (nelisp-gui-frontend--mode-line-row-at y)))
+      (setq nelisp-gui-pango--hover (cons x y))
+      ;; tooltip-mode: help-echo of the mode-line element under the pointer;
+      ;; a press, or leaving the mode line, hides it.
+      (when (fboundp 'nelisp-gui-tooltip-request)
+        (if (and now (= (nth 0 raw) 6))
+            (let ((help (nelisp-gui-frontend--mode-line-help now x)))
+              (nelisp-gui-tooltip-request (car help) (cdr help) x y))
+          (when (or was (memq (nth 0 raw) '(4 5)))
+            (nelisp-gui-tooltip-hide))))
+      (when (or now was)
+        (unless (and old (eq was now)
+                     (= cell (/ (car old) nelisp-gui-pango-cell-width)))
+          (setq nelisp-gui-frontend--paint-needed t
+                nelisp-gui-pango-force-paint t))))))
+
+(defvar nelisp-gui-frontend--in-loop nil
+  "Non-nil once `nelisp-gui-frontend-run' has entered its event loop.")
+(defvar nelisp-gui-frontend--startup-paint-time 0.0
+  "Time of the last paint done for a redisplay request before the loop.")
+
+(defun nelisp-gui-frontend--startup-redisplay (&rest _)
+  "Paint for `redisplay'/`message' while startup (user init) runs.
+GNU redisplays its frame on these requests from the moment
+`frame-initialize' created it; before the event loop starts nothing else
+paints here.  Echo-area messages repaint at most every 0.2 s."
+  (when (and nelisp-gui-frontend--state
+             (not nelisp-gui-frontend--in-loop)
+             ;; xdisp.c: no redisplay while `inhibit-redisplay' is set.
+             (not (bound-and-true-p inhibit-redisplay))
+             (not (plist-get nelisp-gui-frontend--state :failure))
+             nelisp-gui-frontend--renderer)
+    (let ((now (float-time)))
+      ;; Echo-area messages repaint at most once a second, without forcing a
+      ;; full repaint (GNU redraws only the echo area for `message').
+      (when (> (- now nelisp-gui-frontend--startup-paint-time) 1.0)
+        (setq nelisp-gui-frontend--startup-paint-time now)
+        (condition-case nil
+            (nelisp-gui-frontend--paint)
+          (error nil))))))
+
+(defun nelisp-gui-frontend--startup-redisplay-now (&rest _)
+  "Paint for an explicit `redisplay' before the event loop, unthrottled."
+  (let ((nelisp-gui-frontend--startup-paint-time 0.0))
+    (setq nelisp-gui-pango-force-paint t)
+    (nelisp-gui-frontend--startup-redisplay)))
+
 (defun nelisp-gui-frontend-open ()
   "Create the XCB frame and install the GUI providers.
 This is NeLisp's counterpart of GNU `frame-initialize': startup calls it
@@ -646,7 +801,7 @@ Return non-nil when the frame is open."
                     (emacs-frame-height frame) (cdr size))
               (setq cols (car size) lines (cdr size)))
             (setq nelisp-gui-frontend--xcb
-                  (nelisp-gui-xcb-open "NeLisp XCB" (* cols nelisp-gui-pango-cell-width)
+                  (nelisp-gui-xcb-open (or (bound-and-true-p invocation-name) "emacs") (* cols nelisp-gui-pango-cell-width)
                                        (* lines nelisp-gui-pango-line-height)))
             (nelisp-gui-frontend--install-scroll-bar-default)
             (nelisp-gui-scrollbar-open frame nelisp-gui-pango-fringe)
@@ -811,6 +966,15 @@ Return non-nil when the frame is open."
             ;; GNU's GTK build answers `x-file-dialog' with a GTK file chooser.
             (require 'nelisp-gui-dialog)
             (nelisp-gui-dialog-install)
+            ;; Display geometry/monitor queries answer from this connection.
+            (require 'nelisp-gui-display)
+            (require 'nelisp-gui-tooltip)
+            (nelisp-gui-display-install)
+            ;; Until the loop runs, redisplay requests paint here (GNU
+            ;; redisplays the frame during init on these requests).
+            (advice-add 'redisplay :after #'nelisp-gui-frontend--startup-redisplay-now)
+            ;; Not on `message': GNU redraws only the echo area for it, while a
+            ;; full paint here re-renders (and fontifies) every window.
             (emacs-frame-pixels-install-builtins)
             (emacs-mouse-install-bindings nemacs-main--global-keymap)
             (emacs-keymap-define-key nemacs-main--global-keymap [focus-in] 'emacs-frame-input-focus-in)
@@ -839,6 +1003,9 @@ Open the frame first unless startup already did (`nelisp-gui-frontend-open')."
         (condition-case err
             (progn
               (nelisp-gui-frontend-open)
+              (setq nelisp-gui-frontend--in-loop t)
+              (advice-remove 'redisplay #'nelisp-gui-frontend--startup-redisplay-now)
+              (advice-remove 'message #'nelisp-gui-frontend--startup-redisplay)
               (setq failure (plist-get nelisp-gui-frontend--state :failure))
               (unless failure
                 ;; Mapping has already generated Expose/Focus events. Consume

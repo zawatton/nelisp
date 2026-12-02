@@ -128,7 +128,7 @@ class Session:
             assert self.proc.poll() is None, 'GUI exited before ready: ' + log[-3000:]
             return 'GUI-READY|' in log
         wait_until(check, timeout, self.label + ' GUI ready')
-        windows = command(['xdotool', 'search', '--onlyvisible', '--name', '^NeLisp XCB$'], self.env).decode().split()
+        windows = command(['xdotool', 'search', '--onlyvisible', '--name', ' - GNU Emacs at '], self.env).decode().split()
         # XCB WM_PID is optional; identify by unique title when absent, then
         # cross-check XID from the in-process paint diagnostic.
         assert len(windows) == 1, ('mapped window count', windows)

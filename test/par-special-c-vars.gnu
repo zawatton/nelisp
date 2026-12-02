@@ -1,0 +1,8 @@
+(special (t t t t t t t t t t t t t))
+(callee t t t bound 12345)
+(after-let nil)
+(after-insert 1)
+(silent t t)
+(other-buffer nil)
+(restored nil nil)
+(signal "boom" nil)

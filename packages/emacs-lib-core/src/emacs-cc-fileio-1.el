@@ -140,8 +140,15 @@ to the current buffer."
 
 (unless (fboundp 'next-read-file-uses-dialog-p)
   (defun next-read-file-uses-dialog-p ()
-    "Return t if a call to `read-file-name' will use a dialog."
-    (and (display-graphic-p)
-         (bound-and-true-p use-dialog-box))))
+    "Return t if a call to `read-file-name' will use a dialog.
+fileio.c: only after a mouse or menu invocation (`last-nonmenu-event' nil
+or a list), with `use-dialog-box' and `use-file-dialog', on a window system."
+    (and (let ((event (and (boundp 'last-nonmenu-event) last-nonmenu-event)))
+           (or (null event) (consp event)))
+         (bound-and-true-p use-dialog-box)
+         (or (not (boundp 'use-file-dialog)) use-file-dialog)
+         (display-graphic-p)
+         (fboundp 'x-file-dialog)
+         t)))
 
 (provide 'emacs-cc-fileio-1)
