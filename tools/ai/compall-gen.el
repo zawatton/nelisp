@@ -6,6 +6,25 @@
 ;; tools/ai/compall2-exclude.txt, one "NAME REASON"
 ;; per line: functions left out, e.g. the native-row census's STALE names).
 ;;
+;; The formal build uses two passes. From the repository root:
+;;   ulimit -v 8388608
+;;   make standalone-reader-dynamic
+;;   (COMPALL_OUT=target/compall-boot.el timeout 420 \
+;;     target/nelisp-dynamic --load tools/ai/compall-gen.el)
+;;   make -f mk/emacs-lib.mk bake-runtime-dump NELISP_ROOT=. \
+;;     NELISP_BIN="$PWD/target/nelisp-dynamic" EMACS="emacs-31.1 --batch"
+;;   (COMPALL_BASE_ROWS=target/compall-boot.el \
+;;     COMPALL_PIN=tools/ai/compall-baked-pin.txt COMPALL_SELECT=/dev/null timeout 420 \
+;;     target/nelisp-dynamic --cold-load-from build/nemacs-runtime.dump --eval \
+;;     '(progn (nemacs-runtime-dump-reinit) (load (expand-file-name "tools/ai/compall-gen.el") nil t t))')
+;;   COMPALL2_META_CEILING=2261797 emacs-31.1 -Q --batch -L lisp -L src -L scripts \
+;;     -l tools/ai/compall2-unit.el
+;; Require META-FIT yes, then:
+;;   make standalone-reader-dynamic
+;;   make -f mk/emacs-lib.mk bake-runtime-dump bake-terminal-runtime-dump NELISP_ROOT=. \
+;;     NELISP_BIN="$PWD/target/nelisp-dynamic" EMACS="emacs-31.1 --batch"
+;; The first dump is only the input to harvesting package and vendor owners.
+;;
 ;; BINARY must be built from the same sources (the fx compiler and the prelude macros
 ;; decide the fxir; the host GNU Emacs does not reproduce them).  The candidates are
 ;; the names of COMPALL_PIN (the rows earlier lanes harvested, kept) and then those of
@@ -420,6 +439,35 @@ Their boot provider keeps the verified native closure across GNU .elc replay.")
     (princ (format "compall-gen: metadata estimate of the selected rows %d of %d\n" used meta))
     (setq rows (sort kept (lambda (a b) (string< (symbol-name (car a)) (symbol-name (car b))))))
     (princ (format "compall-gen: max-rows %d\n" max-rows)))
+  (let ((base (getenv "COMPALL_BASE_ROWS")))
+    (when base
+      ;; Require every requested baked provider before publishing any output.
+      ;; Prefer a freshly harvested baked body over a boot definition.
+      (let ((missing (delq nil (mapcar (lambda (name)
+                                        (unless (assq name rows) name))
+                                      compall-gen--pinned))))
+        (when missing
+          (princ (format "compall-gen: missing baked providers %S\n" missing))
+          (kill-emacs 1)))
+      (load (expand-file-name base) nil t t)
+      (dolist (row nelisp-fxir-native-data)
+        (unless (assq (car row) rows)
+          (push (copy-sequence row) rows)))
+      (setq rows (sort rows (lambda (a b)
+                              (string< (symbol-name (car a))
+                                       (symbol-name (car b))))))))
+  (when (and (equal (expand-file-name out)
+                    (expand-file-name "lisp/nelisp-fxir-native-data.el"))
+             (not (getenv "COMPALL_BASE_ROWS"))
+             (not (getenv "COMPALL_PIN")))
+    (let ((missing (delq nil (mapcar (lambda (name)
+                                       (unless (assq name rows) name))
+                                     (compall-gen--name-list
+                                      "tools/ai/compall-baked-pin.txt")))))
+      (when missing
+        (princ (format "compall-gen: missing baked providers %S\n" missing))
+        (princ "See the two-pass formal build in tools/ai/compall-gen.el.\n")
+        (kill-emacs 1))))
   (let ((id compall-gen-id-base))
     (dolist (r rows)
       (setcar (cdr r) id)
@@ -437,8 +485,8 @@ Their boot provider keeps the verified native closure across GNU .elc replay.")
             (format ";; Ids are %d plus the rank of the name\n" compall-gen-id-base)
             ";; in `string<' order.  A stale row is harmless: the install pass compares fxir\n"
             ";; and callees and leaves a changed function on the word VM;\n"
-            ";; tools/ai/native-row-census.sh finds stale rows.  Regenerate after a source\n"
-            ";; change: COMPALL_OUT=lisp/nelisp-fxir-native-data.el BINARY --load tools/ai/compall-gen.el\n\n"
+            ";; tools/ai/native-row-census.sh finds stale rows.  Regenerate with the\n"
+            ";; two-pass build in tools/ai/compall-gen.el.\n\n"
             "(defconst nelisp-fxir-native-data\n  '(")
     (let ((print-length nil) (print-level nil))
       (dolist (r rows) (insert (prin1-to-string r) "\n    ")))
