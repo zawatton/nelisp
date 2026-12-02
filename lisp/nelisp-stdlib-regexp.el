@@ -31,8 +31,7 @@
 (defvar nlre--gcount 0 "Group counter during a parse.")
 (defvar nlre--fold nil "Non-nil while the current match folds case.")
 (defvar nlre--inhibit-search-fastmap nil "Non-nil for direct looking-at matches.")
-(defvar search-spaces-regexp nil
-  "Regexp substituted for literal spaces while compiling search regexps.")
+(defvar search-spaces-regexp)
 (declare-function nelisp--split-on-char "nelisp-stdlib-regexp" (string char omit-empty))
 (declare-function emacs-char-table-ref "emacs-char-table" (table character))
 
@@ -428,9 +427,6 @@ use.  This holds for any owner's canon, modified or not."
         nil
       table)))
 
-(defun nlre--copy-key-value (value)
-  (if (stringp value) (copy-sequence value) value))
-
 (defun nlre--cache-entry-match-p (e pat fold spaces)
   (and (string= pat (aref e 0))
        (eq (multibyte-string-p pat) (aref e 7))
@@ -490,7 +486,8 @@ use.  This holds for any owner's canon, modified or not."
   (let* ((original pat)
          (pat (copy-sequence pat))
          (e (vector pat (and fold (or nlre--translate-table t))
-                   (nlre--copy-key-value spaces)
+                   ;; GNU search.c keeps the whitespace object itself.
+                   (and (stringp spaces) spaces)
                    syntax-dependent syntax-table compiled
                    nil (multibyte-string-p pat) original
                    nlre--syntax-cache-generation nil)))
@@ -4567,9 +4564,15 @@ regexp syntax in them."
 (defun nlre--handler-match (regexp filename length)
   "Return the first match start of a file handler regexp."
   (let* ((entry (and nlre--nat-have (not nlre--cap-track)
+                     (not search-spaces-regexp)
                      (nlre--nat-program regexp nil nil)))
          (answer (if entry (nlre--nat-run-start entry filename 0 length length) t)))
-    (if (eq answer t) (string-match regexp filename nil t) answer)))
+    (if (eq answer t)
+        (let ((case-fold-search nil)
+              (nlre--last-caps nlre--last-caps)
+              (nlre--last-buffer nlre--last-buffer))
+          (nlre-string-match-lisp regexp filename))
+      answer)))
 
 (defun nlre--string-match-entry (re s &optional start inhibit-modify)
   (setq inhibit-modify (or inhibit-modify inhibit-changing-match-data))

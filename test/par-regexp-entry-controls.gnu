@@ -1,0 +1,7 @@
+(handler-whitespace nil spaced nil (10 20))
+(handler-syntax word 0 (10 20))
+(reverse-string (99 98 97) nil nil nil)
+(reverse-string (26085 97 233) t nil nil)
+(reverse-string (99 98 97) nil nil nil)
+(reverse-string (128 255 0) nil nil nil)
+(whitespace-key 0 0 nil 0)
