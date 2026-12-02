@@ -4,7 +4,7 @@ EMACS = emacs --batch
 # NeLisp is driven through the pure-Elisp standalone reader.
 DEFAULT_NELISP_ROOT := .
 NELISP_ROOT  ?= $(DEFAULT_NELISP_ROOT)
-DEFAULT_NELISP_BIN := $(firstword $(wildcard $(NELISP_ROOT)/target/nelisp $(NELISP_ROOT)/target/nelisp-standalone-reader build/nelisp-experiment))
+DEFAULT_NELISP_BIN := $(firstword $(wildcard $(NELISP_ROOT)/target/nelisp $(NELISP_ROOT)/target/nelisp-dynamic $(NELISP_ROOT)/target/nelisp-standalone-reader build/nelisp-experiment))
 NELISP_BIN   ?= $(if $(DEFAULT_NELISP_BIN),$(DEFAULT_NELISP_BIN),$(NELISP_ROOT)/target/nelisp)
 NELISP_BOOT_TIMEOUT ?= 420s
 NEMACS_NELISP_ERT_TIMEOUT ?= 420s
@@ -2107,6 +2107,7 @@ $(NEMACS_BOOTSTRAP_BUNDLE): scripts/build-nelisp-bootstrap.el scripts/standalone
 		-l scripts/build-nelisp-bootstrap.el \
 		-f nelisp-bootstrap-build-batch
 	@$(call NELISP_BOOTSTRAP_RECORD_ELC,$@.elc-inputs)
+	@touch -r "$@" "$@.elc-inputs"
 
 .PHONY: compile-nelisp-bootstrap-artifact prepare-nelisp-bootstrap-cold-cache
 
