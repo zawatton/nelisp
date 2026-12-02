@@ -1,0 +1,5 @@
+no table: a / tab / CJK            (1 8 2)
+display table maps a to 3 glyphs   (3 1 4)
+display-subtype table, 2 extras    (1 1)
+back to a real display table       (2 4)
+move-to-column with display table  (4 3)

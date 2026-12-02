@@ -16530,16 +16530,27 @@ equivalent and can be merged.  It defaults to `equal'.
     (aset slots 0 (nelisp--char-table-ascii char-table)))
   nil)
 
+(defvar nelisp--char-table-extra-count-cache nil
+  "(TABLE . COUNT) for the last table counted by `nelisp--char-table-extra-count'.")
+
 (defun nelisp--char-table-extra-count (table)
   "The number of extra slots TABLE was made with."
-  (let ((n 0))
-    ;; GNU bounds the property's count only by its fixnum check.
-    (while (and (< n 4096)
-                (condition-case nil
-                    (progn (char-table-extra-slot table n) t)
-                  (args-out-of-range nil)))
-      (setq n (1+ n)))
-    n))
+  ;; The count is fixed when the table is made, so remember the last
+  ;; answer: `char-width' and `string-width' ask about the same display
+  ;; table for every character, and each probe below ends in a signal
+  ;; (about 80 us per count).
+  (let ((cache nelisp--char-table-extra-count-cache))
+    (if (and cache (eq (car cache) table))
+        (cdr cache)
+      (let ((n 0))
+        ;; GNU bounds the property's count only by its fixnum check.
+        (while (and (< n 4096)
+                    (condition-case nil
+                        (progn (char-table-extra-slot table n) t)
+                      (args-out-of-range nil)))
+          (setq n (1+ n)))
+        (setq nelisp--char-table-extra-count-cache (cons table n))
+        n))))
 
 (defun nelisp--copy-sub-char-table (table)
   "chartab.c:166-184 `copy_sub_char_table'."
