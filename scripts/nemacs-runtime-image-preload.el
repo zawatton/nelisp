@@ -90,6 +90,34 @@
       (nelisp--load-vendor-bytecode file)
     (load file nil 'no-message t t)))
 
+(defun nemacs-runtime-image-preload--embed-file-doc (value)
+  "Embed the bytes of a readable compiled Lisp documentation reference."
+  (when (and (consp value)
+             (stringp (car value)) (integerp (cdr value))
+             (not (gethash value emacs-load--baked-docstrings))
+             (file-readable-p
+              (expand-file-name (car value)
+                                (and (boundp 'lisp-directory) lisp-directory))))
+    (let ((doc (get-doc-string value t)))
+      (when (stringp doc)
+        (puthash value doc emacs-load--baked-docstrings)))))
+
+(defun nemacs-runtime-image-materialize-documentation ()
+  "Embed documentation files' referenced strings before serializing the image.
+Preserve the original reference objects and callable identities."
+  (unless emacs-load--baked-docstrings
+    (setq emacs-load--baked-docstrings (make-hash-table :test 'eq)))
+  (mapatoms
+   (lambda (name)
+     (let* ((cell (symbol-function name))
+            (fn (if (eq (car-safe cell) 'macro) (cdr cell) cell)))
+       (nemacs-runtime-image-preload--embed-file-doc
+        (cond ((and (closurep fn) (> (length fn) 4)) (aref fn 4))
+              ((or (autoloadp fn) (eq (car-safe fn) 'lambda)) (nth 2 fn)))))
+     (dolist (property '(function-documentation variable-documentation
+                         group-documentation face-documentation))
+       (nemacs-runtime-image-preload--embed-file-doc (get name property))))))
+
 (defvar nemacs-runtime-image-preload--bytecode-libraries
   '("emacs-lisp/register.el" "staged-emacs-lisp/window.el"
     "emacs-lisp/emacs-lisp/cconv.el" "emacs-lisp/progmodes/cc-fonts.el"

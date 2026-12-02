@@ -10267,6 +10267,10 @@ NeLisp uses `intern' (= the standalone runtime has no
                (lambda (name definition &optional documentation)
                  (prog1 (funcall nelisp--load-vendor-defalias-base
                                  name definition documentation)
+                   ;; GNU Fdefalias puts an explicit docstring on the name.
+                   ;; The callable fset substrate only installs the cell.
+                   (when documentation
+                     (put name 'function-documentation documentation))
                    (nelisp--lh-fun name)))))
           (unwind-protect
               (progn
