@@ -28930,12 +28930,9 @@ bytes are written into a fresh 8-byte buffer instead."
                                                                             (+
                                                                              fd
                                                                              6))
-                                                                           (ptr-write-u64
-                                                                            state
-                                                                            0
-                                                                            (+
-                                                                             n4d
-                                                                             1))))
+                                                                           (ptr-write-u64 state 0 (+ n4d 1))
+                                                                           (if (= (ptr-read-u64 (data-addr nl_prof_state) 8) env)
+                                                                               (nl_prof_enter env frame 2) 0)))
                                                                       (setq return-record 0))
                                                                     (ptr-write-u64
                                                                      env
@@ -29053,14 +29050,10 @@ bytes are written into a fresh 8-byte buffer instead."
                                                                               n4
                                                                               0)
                                                                              0
-                                                                           (ptr-write-u64
-                                                                            state
-                                                                            0
-                                                                            (-
-                                                                             (heap-read-u64
-                                                                              state
-                                                                              0)
-                                                                             1)))
+                                                                           (seq
+                                                                            (if (= (ptr-read-u64 (data-addr nl_prof_state) 8) env)
+                                                                                (nl_prof_leave env state) 0)
+                                                                            (ptr-write-u64 state 0 (- (heap-read-u64 state 0) 1))))
                                                                          -1)
                                                                       (let*
                                                                           ((cfoot
@@ -29154,14 +29147,10 @@ bytes are written into a fresh 8-byte buffer instead."
                                                                                    n4
                                                                                    0)
                                                                                   0
-                                                                                (ptr-write-u64
-                                                                                 state
-                                                                                 0
-                                                                                 (-
-                                                                                  (heap-read-u64
-                                                                                   state
-                                                                                   0)
-                                                                                  1)))
+                                                                                (seq
+                                                                                 (if (= (ptr-read-u64 (data-addr nl_prof_state) 8) env)
+                                                                                     (nl_prof_leave env state) 0)
+                                                                                 (ptr-write-u64 state 0 (- (heap-read-u64 state 0) 1))))
                                                                               -1)
                                                                            (let*
                                                                                ((pushed
@@ -30207,11 +30196,10 @@ bytes are written into a fresh 8-byte buffer instead."
                                                                       96)
                                                         1))
                                         (if (= n4 1)
-                                            (ptr-write-u64 state 0
-                                                           (-
-                                                            (heap-read-u64
-                                                             state 0)
-                                                            1))
+                                            (seq
+                                             (if (= (ptr-read-u64 (data-addr nl_prof_state) 8) env)
+                                                 (nl_prof_leave env state) 0)
+                                             (ptr-write-u64 state 0 (- (heap-read-u64 state 0) 1)))
                                           0)
                                         (ptr-write-u64 cell 16 7)
                                         (setq pc (sar return-pc 2))

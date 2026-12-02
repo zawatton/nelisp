@@ -41,7 +41,8 @@ activation contribute to that activation's self time. Work outside recorded
 activations contributes to session wall time. The clock brackets name lookup
 and counter updates so their measured time stays out of function totals. The
 report includes that measured overhead, which excludes the outer clock and
-hook instructions.
+hook instructions. Each measured segment is adjusted by the minimum of 128
+empty clock intervals measured at session start.
 
 This implementation uses the main evaluator's activation records, including
 special forms. During tree evaluation the operator's record can already be
@@ -51,5 +52,7 @@ no usable operator name share the `[unattributed]` row. Inlined operations
 without an activation contribute to the enclosing function. Tier labels
 describe the last engine recorded for an activation, so a compound dispatch or
 fallback can affect its classification. The runtime writes drop counts if the
-fixed tables run out of space. Recording is disabled by default. The disabled
+fixed tables run out of space. A nonzero count of recovered activations means
+some exit boundaries were inferred. Their inclusive timings are approximate.
+Recording is disabled by default. The disabled
 path checks the active evaluator pointer at the instrumented boundaries.

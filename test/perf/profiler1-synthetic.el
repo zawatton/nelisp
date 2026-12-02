@@ -16,9 +16,16 @@
   (profiler1-fast)
   (profiler1-slow))
 
-(let ((start (float-time))
-      (count 10))
-  (dotimes (_ count)
-    (unless (= (profiler1-parent) 80000)
-      (error "Unexpected synthetic result")))
-  (princ (format "profiler1-synthetic: %s seconds\n" (- (float-time) start))))
+(let ((report (getenv "PROFILER1_REGION")))
+  (when report
+    (require 'nelisp-profiler)
+    (profiler1-parent)
+    (nelisp-profiler-start))
+  (unwind-protect
+      (let ((start (float-time)))
+        (dotimes (_ 50)
+          (unless (= (profiler1-parent) 80000)
+            (error "Unexpected synthetic result")))
+        (princ (format "profiler1-synthetic: %s seconds\n" (- (float-time) start))))
+    (when report (nelisp-profiler-stop)))
+  (when report (nelisp-profiler-report report)))

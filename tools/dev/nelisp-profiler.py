@@ -12,7 +12,7 @@ import tempfile
 from pathlib import Path
 
 TIERS = ("tree", "fx", "bytecode", "native", "subr")
-HEADER = struct.Struct("<8s4Q")
+HEADERS = {b"NLPROF01": struct.Struct("<8s4Q"), b"NLPROF02": struct.Struct("<8s6Q")}
 FUNCTIONS = 16384
 EDGES = 131072
 FUNCTION_SIZE = 256
@@ -21,15 +21,15 @@ EDGE_SIZE = 32
 
 def read_profile(path):
     data = path.read_bytes()
-    if len(data) != HEADER.size + FUNCTIONS * FUNCTION_SIZE + EDGES * EDGE_SIZE:
+    header = HEADERS.get(data[:8])
+    if header is None or len(data) != header.size + FUNCTIONS * FUNCTION_SIZE + EDGES * EDGE_SIZE:
         raise ValueError(f"{path}: incomplete or incompatible profile")
-    magic, dropped_calls, dropped_edges, accounting_ns, elapsed_ns = HEADER.unpack_from(data)
-    if magic != b"NLPROF01":
-        raise ValueError(f"{path}: incompatible profile signature")
+    _, dropped_calls, dropped_edges, accounting_ns, elapsed_ns, *details = header.unpack_from(data)
+    clock_floor_ns, recovered_frames = details or (0, 0)
     names = {0: "[root]", 1: "[unattributed]"}
     functions = []
     for index in range(FUNCTIONS):
-        offset = HEADER.size + index * FUNCTION_SIZE
+        offset = header.size + index * FUNCTION_SIZE
         length, calls, self_ns, inclusive_ns, *tiers = struct.unpack_from("<9Q", data, offset)
         if not length and (index or not calls):
             continue
@@ -41,13 +41,13 @@ def read_profile(path):
         functions.append((name, calls, self_ns, inclusive_ns, tiers))
 
     edges = []
-    edge_start = HEADER.size + FUNCTIONS * FUNCTION_SIZE
+    edge_start = header.size + FUNCTIONS * FUNCTION_SIZE
     for index in range(EDGES):
         key, calls, inclusive_ns = struct.unpack_from("<3Q", data, edge_start + index * EDGE_SIZE)
         if key:
             caller, callee = divmod(key, 32768)
             edges.append((names[caller], names[callee], calls, inclusive_ns))
-    return functions, edges, dropped_calls, dropped_edges, accounting_ns, elapsed_ns
+    return functions, edges, dropped_calls, dropped_edges, accounting_ns, elapsed_ns, clock_floor_ns, recovered_frames
 
 
 def row_names():
@@ -67,7 +67,7 @@ def tsv(rows):
 
 
 def render(raw, report):
-    functions, edges, dropped_calls, dropped_edges, accounting_ns, elapsed_ns = read_profile(raw)
+    functions, edges, dropped_calls, dropped_edges, accounting_ns, elapsed_ns, clock_floor_ns, recovered_frames = read_profile(raw)
     available_rows = row_names()
     rows = []
     for name, calls, self_ns, inclusive_ns, tiers in functions:
@@ -83,7 +83,9 @@ def render(raw, report):
     report.write_text(
         f"NeLisp profile (monotonic wall time)\n"
         f"Session wall time: {elapsed_ns} ns; measured accounting windows: {accounting_ns} ns\n"
-        f"Unattributed calls: {dropped_calls}; dropped edges: {dropped_edges}\n\n"
+        f"Clock correction: {clock_floor_ns} ns per timed segment\n"
+        f"Unattributed calls: {dropped_calls}; dropped edges: {dropped_edges}; "
+        f"recovered activations: {recovered_frames}\n\n"
         "Top 200 functions by self time\n"
         + tsv([function_header, *(row[:6] for row in by_self[:200])])
         + "\nTop 200 functions by inclusive time\n"
