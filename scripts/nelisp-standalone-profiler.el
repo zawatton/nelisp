@@ -85,7 +85,7 @@
             (let* ((depth (ptr-read-u64 p 8))
                    (now (nl_os_monotonic_ns 0))
                    (fn (ptr-read-u64 frame 0))
-                   (tag (nl_val_tag fn))
+                   (tag (if (= fn 0) 0 (nl_val_tag fn)))
                    (idx (if (or (= tag 4) (= tag 16))
                             (let* ((n (heap-sexp-length fn)))
                               (if (if (> n 0) (<= n 184) 0)
@@ -199,8 +199,10 @@
     (defun nl_prof_export (path)
       (let* ((p (ptr-read-u64 (data-addr nl_prof_state) 0)))
         (if (= p 0) 3
-          (if (or (/= (ptr-read-u64 p 0) 0) (/= (nl_val_tag path) 5)) 3
-            (nl_prof_write p (nl_bi_make_cpath path))))))
+          (if (or (/= (ptr-read-u64 p 0) 0) (= path 0)) 3
+            (let* ((tag (nl_val_tag path)))
+              (if (or (= tag 5) (= tag 14))
+                  (nl_prof_write p (nl_bi_make_cpath path)) 3))))))
     (defun nl_prof_control (args env)
       (let* ((op (wf_arg_word args 0)))
         (if (= op 1) (nl_prof_start env)
