@@ -13,11 +13,12 @@
     i))
 
 (defun profiler1-parent ()
-  (+ (profiler1-fast) (profiler1-slow)))
+  (profiler1-fast)
+  (profiler1-slow))
 
 (let ((start (float-time))
-      (count 5))
+      (count 10))
   (dotimes (_ count)
-    (unless (= (profiler1-parent) 100000)
+    (unless (= (profiler1-parent) 80000)
       (error "Unexpected synthetic result")))
   (princ (format "profiler1-synthetic: %s seconds\n" (- (float-time) start))))

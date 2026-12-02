@@ -43,7 +43,10 @@ and counter updates so their measured time stays out of function totals. The
 report includes that measured overhead, which excludes the outer clock and
 hook instructions.
 
-This implementation uses the main evaluator's activation records. Calls with
+This implementation uses the main evaluator's activation records, including
+special forms. During tree evaluation the operator's record can already be
+active while the evaluator computes its arguments. In that case the operator
+is the recorded caller of the argument expressions. Calls with
 no usable operator name share the `[unattributed]` row. Inlined operations
 without an activation contribute to the enclosing function. Tier labels
 describe the last engine recorded for an activation, so a compound dispatch or
