@@ -35,3 +35,33 @@
   (prin1 (list (funcall call (symbol-function 'car))
                (funcall call (symbol-function 'list))))
   (terpri))
+
+;; A short caller enters a longer callee and resumes with its own constants.
+;; Build the functions at runtime so the source and compiled rows use the
+;; same operand stream and cannot be inlined by the batch compiler.
+(let* ((long-code (apply #'unibyte-string
+                        (append (apply #'append (make-list 25 '(192 136)))
+                                '(193 135))))
+       (long (make-byte-code 0 long-code '[:discard :callee] 1))
+       (middle (make-byte-code 0 (unibyte-string 192 32 193 68 135)
+                               (vector long :middle) 2))
+       (outer (make-byte-code 0 (unibyte-string 192 32 193 68 135)
+                              (vector middle :outer) 2)))
+  (prin1 (funcall outer))
+  (terpri))
+
+(let* ((first (make-byte-code 257 (unibyte-string 64 135) [] 2))
+       (second (make-byte-code 257 (unibyte-string 71 135) [] 2))
+       (caller (make-byte-code 0 (unibyte-string 192 193 33 135)
+                              '[par-bytecode-return-alias (a b)] 2)))
+  (unwind-protect
+      (progn
+        (fset 'par-bytecode-return-alias 'par-bytecode-return-aliased)
+        (fset 'par-bytecode-return-aliased first)
+        (prin1 (funcall caller))
+        (terpri)
+        (fset 'par-bytecode-return-aliased second)
+        (prin1 (funcall caller))
+        (terpri))
+    (fmakunbound 'par-bytecode-return-alias)
+    (fmakunbound 'par-bytecode-return-aliased)))

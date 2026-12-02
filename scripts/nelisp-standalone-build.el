@@ -22074,38 +22074,48 @@ eval applyfn.")
     (defun wf_member_walk_w (elt list _pad)
       ;; Walk the live cons words once. Reject unequal immediate fixnum cars
       ;; without descending into the conses. Flat strings also have a cheap
-      ;; rejection using their live length and final eight bytes.
+      ;; rejection using their byte length and overlapping byte ranges.
       (let* ((tail list) (checkpoint list) (span 2) (left 2)
              (result 0) (running 1)
              (tag (nl_val_tag elt))
              (first (if (= tag 7) (nl_cons_car_word elt) 0))
-             (length (if (or (= tag 5) (= tag 14)) (m5_strlen elt) 0))
+             (length (if (or (= tag 5) (= tag 14)) (m5_strlen elt) -1))
+             (data (if (> length 0) (nl_bi_strptr elt) 0))
+             (prefix (if (> length 0) (ptr-read-u8 data 0) 0))
              (offset (- length 8))
-             (last (if (>= offset 0) (heap-read-u64 (nl_bi_strptr elt) offset) 0)))
+             (last (if (>= offset 0) (ptr-read-u64 data offset) 0)))
         (seq
          (while (= running 1)
-           (let* ((tail-tag (nl_val_tag tail)))
+           (let* ((canonical (= (logand tail 7) 2))
+                  (tail-tag (if canonical 7 (nl_val_tag tail))))
              (cond
               ((= tail-tag 0) (seq (setq result 3) (setq running 0)))
               ((/= tail-tag 7)
                (seq (bf_wrong_type_listp list) (setq running 0)))
               (t
-               (let* ((cell (heap-sexp-payload tail))
-                      (item (heap-read-u64 cell 0))
+               (let* ((cell (if canonical (- tail 2) (heap-sexp-payload tail)))
+                      (item (ptr-read-u64 cell 0))
                       (compare
                        (cond
                         ((and (= (logand first 3) 1) (= (logand item 7) 2))
                          (let* ((other (ptr-read-u64 item -2)))
                            (or (/= (logand other 3) 1) (= first other))))
-                        ((and (>= offset 0) (= (logand item 7) 4))
-                         (and (= (nl_word_length item) length)
-                              (= (heap-read-u64 (heap-read-u64 (- item 4) 24) offset)
-                                 last)))
+                        ((and (>= length 0) (= (logand item 7) 4))
+                         (let* ((bytes (ptr-read-u64 item 4))
+                                (n (if (< bytes 0)
+                                       (logand (ptr-read-u64 item -4) 9223372036854775807)
+                                     bytes)))
+                           (and (= n length)
+                                (if (= n 0) 1
+                                  (let* ((ptr (ptr-read-u64 item 20)))
+                                    (and (= (ptr-read-u8 ptr 0) prefix)
+                                         (if (< offset 0) 1
+                                           (= (ptr-read-u64 ptr offset) last))))))))
                         (t 1))))
                  (if (and compare (= (wf_key_eqn elt item) 1))
                      (seq (setq result tail) (setq running 0))
                    (seq
-                    (setq tail (heap-read-u64 cell 8))
+                    (setq tail (ptr-read-u64 cell 8))
                     (setq left (- left 1))
                     ;; Brent's cycle check uses the same checkpoint distances
                     ;; as GNU's FOR_EACH_TAIL for these list lengths.
@@ -28648,12 +28658,16 @@ bytes are written into a fresh 8-byte buffer instead."
                                                  ((k
                                                    (logand
                                                     (ptr-read-u8 fw -6) 63))
+                                                  (slot (if (= k 4) (ptr-read-u64 fw 18) 0))
                                                   (func
                                                    (if (= k 17) fw
-                                                     (if (= k 4)
-                                                         (ptr-read-u64 fw
-                                                                       18)
-                                                       0))))
+                                                     ;; Follow a single live alias here. Longer
+                                                     ;; chains and cycles retain ordinary resolution.
+                                                     (if (and (>= slot 4096)
+                                                              (= (logand slot 7) 6)
+                                                              (= (logand (ptr-read-u8 slot -6) 63) 4))
+                                                         (ptr-read-u64 slot 18)
+                                                       slot))))
                                                (if
                                                    (if (= k 17) 0
                                                      (if (< func 4096) 1
@@ -29301,6 +29315,7 @@ bytes are written into a fresh 8-byte buffer instead."
                                                                                  rest)))))))))))))))))))))))
                                        (if (>= isp 0)
                                            (seq (ptr-write-u64 cell 16 7)
+                                                (setq go length)
                                                 (setq pc 0)
                                                 (setq sp
                                                       (logand isp 65535)))
@@ -30057,7 +30072,9 @@ bytes are written into a fresh 8-byte buffer instead."
                                      ((packed
                                        (sar (ptr-read-u64 foot 8) 2))
                                       (n4 (logand packed 1))
-                                      (state (heap-read-u64 env 176)))
+                                      (state (if (or (= n4 1) (/= aux-word 3))
+                                                 (ptr-read-u64 env 176)
+                                               0)))
                                    (if
                                        (if (= n4 1)
                                            (if
@@ -30089,12 +30106,7 @@ bytes are written into a fresh 8-byte buffer instead."
                                               (ptr-write-u64 state 16 (ptr-read-u64 link 8)))
                                           0)
                                         (ptr-write-u64 caller (* fi 8)
-                                                       (heap-read-u64 mem
-                                                                      (-
-                                                                       (*
-                                                                        sp
-                                                                        8)
-                                                                       8)))
+                                                       (ptr-read-u64 mem (- (* sp 8) 8)))
                                         (if
                                             (=
                                              (heap-read-u64
@@ -30130,7 +30142,8 @@ bytes are written into a fresh 8-byte buffer instead."
                                         (if (/= sd 0)
  (seq (setq data sd) (setq length sl) (setq constants sk) (setq nconst sn) (setq sd 0))
  (let* ((cw (ptr-read-u64 foot 24)) (kw (ptr-read-u64 foot 32)) (vp (if (= (logand kw 7) 0) (ptr-read-u64 kw 8) (- kw (logand kw 6)))))
- (seq (if (= (logand cw 7) 4) (let* ((sb (ptr-read-u64 cw 4))) (seq (setq data (ptr-read-u64 cw 20)) (setq length (if (< sb 0) (logand (ptr-read-u64 cw -4) 9223372036854775807) sb)))) (let* ((ct (heap-read-u8 cw 0))) (if (if (= ct 5) 1 (= ct 14)) (seq (setq data (heap-read-u64 cw 16)) (setq length (heap-read-u64 cw 24))) (seq (setq data (nl_bi_strptr cw)) (setq length (m5_strlen cw)))))) (setq constants (+ vp 8)) (setq nconst (sar (ptr-read-u64 vp 0) 8)))))))))))
+ (seq (if (= (logand cw 7) 4) (let* ((sb (ptr-read-u64 cw 4))) (seq (setq data (ptr-read-u64 cw 20)) (setq length (if (< sb 0) (logand (ptr-read-u64 cw -4) 9223372036854775807) sb)))) (let* ((ct (heap-read-u8 cw 0))) (if (if (= ct 5) 1 (= ct 14)) (seq (setq data (heap-read-u64 cw 16)) (setq length (heap-read-u64 cw 24))) (seq (setq data (nl_bi_strptr cw)) (setq length (m5_strlen cw)))))) (setq constants (+ vp 8)) (setq nconst (sar (ptr-read-u64 vp 0) 8)))))
+                                        (setq go length)))))))
                              (seq
                               (if (<= sp 0) (setq go 0)
                                 (seq (setq sp (- sp 1)) (setq pc (+ pc 1))))))))
@@ -70793,6 +70806,8 @@ remains the reference. No production hit/fallback counters are emitted."
                                                 (setq st 0))
                                          (if (= a 3) (seq (ptr-write-u64 out 0 3) (setq st 0)) 0))
                                       (if (= id 110) (seq (ptr-write-u64 out 0 a) (setq st 0))
+                                      (if (= st -4)
+                                          (seq
                                       (if (= id 10)
                                        (if (= (logand a 3) 1)
                                            (let* ((i (sar a 2)) (cur (ptr-read-u64 base 8)))
@@ -70931,7 +70946,8 @@ remains the reference. No production hit/fallback counters are emitted."
                                                  (if (if (>= id 105) (<= id 108) 0) 1 0)))))))))
                                              0
                                            (setq st (nl_directcall_run id base argc out env)))
-                                       0)
+                                       0))
+                                        0)
                                      (if (= st 0)
                                          (let* ((j 0))
                                            (seq (while (< j argc)

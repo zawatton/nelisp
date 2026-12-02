@@ -3,3 +3,6 @@
 (caught outside)
 (caught outside)
 (argument ((argument)))
+((:callee :middle) :outer)
+a
+2
