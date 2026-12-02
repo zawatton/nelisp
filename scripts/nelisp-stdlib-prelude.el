@@ -25183,7 +25183,8 @@ Keep the original precision rather than reducing a timestamp's frequency."
                      (eq closure (nelisp--closure-cons
                                   nelisp--sort-string-lessp-definition))))
             (if (fboundp 'nelisp--readdir-sort)
-                (nelisp--readdir-sort names)
+                (or (nelisp--readdir-sort names)
+                    (sort names nelisp--sort-string<-definition))
               (sort names nelisp--sort-string<-definition))
           (sort names #'string-lessp))))
     (defun nelisp--directory-files-error (status path)
