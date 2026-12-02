@@ -28,8 +28,6 @@ emacs-load--directory-prefix
 emacs-char-table--native-p
 emacs-char-table--native-vector-bridge-p
 set-face-attribute
-internal-set-lisp-face-attribute
-keymapp
 key-parse
 emacs-frame--runtime-ref
 emacs-cc-charset--map-scan
