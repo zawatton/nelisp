@@ -3297,7 +3297,8 @@ Programs without a class op answer nil: the plain routes already handled them."
                        (setq nlre--nat-scratch (make-string 3200000 0)))))
 
 (defun nlre--nat-run-buffer (entry buffer text start limit anchored)
-  "Run ENTRY on BUFFER's current TEXT snapshot, using the buffer's byte cache."
+  "Run ENTRY on BUFFER's TEXT, using its cached char/byte position.
+A negative LIMIT encodes a backward search bound as (- -1 BOUND)."
   (let ((n (aref buffer 14)))
     (if (and (multibyte-string-p text) (> (length nlre--nat-caps) 460))
         (let ((scratch (or nlre--nat-scratch
@@ -3406,7 +3407,7 @@ Slots follow `nelisp-buffer': 11 tick, 15 text memo."
             (if (null text) t
               (let ((r (progn
                          (unless (= 0 (logand (aref (car entry) 8) 16)) (nlre--nat-syn-ensure))
-                         (nlre--nat-run entry text (1- pt) (1- lim) nil (aref b 14)))))
+                         (nlre--nat-run-buffer entry b text (1- pt) (1- lim) nil))))
                 (cond
                  ((eq r t) t)
                  ((null r)
@@ -3458,10 +3459,16 @@ Slots follow `nelisp-buffer': 11 tick, 15 text memo."
         t
       (let* ((entry (nlre--nat-anchored-program regexp (and case-fold-search t)))
              (narrowed (or (aref buffer 7) (aref buffer 8)))
+             (program (car entry))
              (base (or (aref buffer 7) 1))
              (limit (or (aref buffer 8) (1+ (aref buffer 14))))
              (point (or (aref buffer 12) (1+ (aref buffer 13))))
-             (text (when entry
+             ;; A leading BOL is a prerequisite independent of syntax and case.
+             ;; Reject it on the live buffer before making a text snapshot.
+             (at-bol (and program
+                          (or (/= (aref program (* 4 nlre--nat-header)) 5)
+                              (bolp))))
+             (text (when at-bol
                      (if narrowed
                          (when (<= (- limit base) 4096)
                            (let ((slice (buffer-substring-no-properties base limit)))
@@ -3469,12 +3476,14 @@ Slots follow `nelisp-buffer': 11 tick, 15 text memo."
                                        (not (nlre--search-translate-table regexp slice)))
                                slice)))
                        (nlre--nat-searchable-text buffer regexp)))))
-        (if (or (null text)
+        (cond
+         ((and program (not at-bol)) nil)
+         ((or (null text)
                 (and narrowed
                      (/= 0 (logand (aref (car entry) 8) 16))
                      (not (nlre--nat-class-properties-safe-p 0)))
-                (not (nlre--nat-entry-ready entry)))
-            t
+                (not (nlre--nat-entry-ready entry))) t)
+         (t
           (let ((result (if narrowed
                             (nlre--nat-run entry text (- point base)
                                            (- limit base) t (- limit base))
@@ -3484,7 +3493,7 @@ Slots follow `nelisp-buffer': 11 tick, 15 text memo."
                   ((null result) nil)
                   (t (nlre--nat-publish (cdr entry) base)
                      (setq nlre--last-buffer buffer)
-                     'yes))))))))
+                     'yes)))))))))
 
 ;; F418: `nlre--nat-bsearch' declines class atoms, so the route below
 ;; handles them with the same preconditions and result protocol.
@@ -3525,11 +3534,11 @@ Slots follow `nelisp-buffer': 11 tick, 15 text memo."
                     (aset b 12 (if (= np (1+ blen)) nil np))
                     np)))))))))))
 
-(defun nlre--nat-bsearch-back (regexp limit noerror)
-  "Native backward search from point down to LIMIT, one repetition.
-GNU's `re_search_2' with a negative range: the anchored program runs at each
-start from point down to LIMIT, and a match may not end past point.  LIMIT is
-an integer already clamped to the buffer.  Return t when declined."
+(defun nlre--nat-bsearch-back (regexp limit noerror count)
+  "Native backward search from point down to LIMIT, COUNT repetitions.
+Like GNU's `re_search_2' with a negative range, the matcher visits starts in
+descending order and a match may not end past the original point.  LIMIT
+is an integer already clamped to the buffer.  Return t when declined."
   (let ((b nelisp--current-buffer))
     (if (or (null b) (not (stringp regexp)) (not (integerp limit))
             (not (nlre--nat-layout-ok b)) (aref b 7) (aref b 8)
@@ -3545,22 +3554,29 @@ an integer already clamped to the buffer.  Return t when declined."
                  (pt (or (aref b 12) (1+ blen)))
                  (text (and (>= pt limit) (nlre--nat-searchable-text b regexp))))
             (if (null text) t
-              (let ((p pt) (r nil) (end (1- pt)) (n (aref b 14)))
-                (while (and (>= p limit) (null r))
-                  (setq r (nlre--nat-run entry text (1- p) end t n))
-                  (when (null r) (setq p (1- p))))
-                (cond
-                 ((eq r t) t)
-                 ((null r)
-                  (cond ((null noerror) (signal 'search-failed (list regexp)))
-                        ((eq noerror t) nil)
-                        (t (aset b 12 (if (= limit (1+ blen)) nil limit)) nil)))
-                 (t
-                  (nlre--nat-publish (cdr entry) 1)
-                  (setq nlre--last-buffer b)
-                  (let ((np (1+ (aref nlre--nat-caps 0))))
-                    (aset b 12 (if (= np (1+ blen)) nil np))
-                    np)))))))))))
+              (let* ((cursor (1- pt))
+                     (lower (- limit))
+                     (remaining count)
+                     (r (nlre--nat-run-buffer entry b text cursor lower nil)))
+                (while (and r (not (eq r t)))
+                  (setq cursor (aref nlre--nat-caps 0)
+                        remaining (1- remaining)
+                        r (and (> remaining 0)
+                               (nlre--nat-run-buffer entry b text cursor lower nil))))
+                (if (eq r t) t
+                  ;; A miss leaves the previous successful repetition's
+                  ;; native captures intact. Publish those even on failure.
+                  (when (< remaining count)
+                    (nlre--nat-publish (cdr entry) 1)
+                    (setq nlre--last-buffer b))
+                  (cond
+                   ((= remaining 0)
+                    (let ((np (1+ cursor)))
+                      (aset b 12 (if (= np (1+ blen)) nil np))
+                      np))
+                   ((null noerror) (signal 'search-failed (list regexp)))
+                   ((eq noerror t) nil)
+                   (t (aset b 12 (if (= limit (1+ blen)) nil limit)) nil)))))))))))
 
 (defvar nlre--nat-layout 'unknown
   "t when `nelisp-buffer' slots are laid out as `nlre--nat-bsearch' expects.")
@@ -4439,10 +4455,9 @@ This uses `nlre-string-match' backtracking with a separate match-end ceiling."
           (nlre--re-search-forward-cls regexp limit noerror (- 0 count))
         ;; Candidates run from the starting point down to LIMIT, and a match
         ;; may not extend past the starting point, so the window ends one
-        ;; character past it and grows leftward as the scan goes (see
-        ;; `nlre--window-search').  One repetition is tried natively first.
-        (let ((nat (if (and nlre--nat-have (= count 1))
-                       (nlre--nat-bsearch-back regexp limit noerror)
+        ;; character past it and grows leftward if the native matcher declines.
+        (let ((nat (if nlre--nat-have
+                       (nlre--nat-bsearch-back regexp limit noerror count)
                      t)))
          (if (not (eq nat t)) nat
         (let* ((prepared-regexp (nlre--buffer-search-regexp regexp))

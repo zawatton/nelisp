@@ -4,8 +4,8 @@
 ;; `nelisp-buffer' vector (slots 7 8 narrowing, 11 tick, 12 point, 13 blen, 14 len, 15
 ;; text memo) as `nlre--nat-bsearch' reads it, with `nelisp--rx-exec' served by refvm.
 ;; A call counts as native when the matcher ran and never declined; every call is checked
-;; against GNU whichever path it took.  Control: RX_MUTANT=back-asc|back-cap runs a mutated
-;; copy of `nlre--nat-bsearch-back' and must report bad > 0.
+;; against GNU whichever path it took. RX_MUTANT=back-asc|back-cap
+;; mutates the backward reference scan and must report bad > 0.
 (load (expand-file-name "host-shim.el" (file-name-directory load-file-name)) nil t)
 (defvar rr-ok 0) (defvar rr-bad 0) (defvar rr-native 0)
 (defvar rr-calls 0) (defvar rr-declined 0)
@@ -15,24 +15,19 @@
               (let ((r (apply f a))) (when (eq r t) (setq rr-declined (1+ rr-declined))) r)))
 (setq nlre--nat-layout t)
 (setq parse-sexp-lookup-properties nil)
-(let ((m (getenv "RX_MUTANT")))
-  (when m
-    (let* ((src (with-temp-buffer
-                  (insert-file-contents (expand-file-name "lisp/nelisp-stdlib-regexp.el"
-                                                          (expand-file-name "../../.." (file-name-directory load-file-name))))
-                  (buffer-string)))
-           (i (string-match "(defun nlre--nat-bsearch-back" src))
-           (form (car (read-from-string src i)))
-           (txt (prin1-to-string form)))
-      (cond ((equal m "back-asc")
-             ;; scan starts upward from LIMIT instead of downward from point
-             (setq txt (replace-regexp-in-string "(setq p (1- p))" "(setq p (1+ p))" txt)
-                   txt (replace-regexp-in-string "(let ((p pt) (r nil)" "(let ((p limit) (r nil)" txt)
-                   txt (replace-regexp-in-string "(>= p limit)" "(<= p pt)" txt)))
-            ((equal m "back-cap")
-             ;; match end not capped at point
-             (setq txt (replace-regexp-in-string "(end (1- pt))" "(end (aref b 14))" txt))))
-      (eval (car (read-from-string txt)) t))))
+(pcase (getenv "RX_MUTANT")
+  ("back-asc"
+   (advice-add 'rxn--backward :override
+               (lambda (prog string start lower capvec)
+                 (rxn-exec prog string lower start nil capvec))))
+  ("back-cap"
+   (advice-add 'rxn--backward :override
+               (lambda (prog string start lower capvec)
+                 (let ((cursor start) result)
+                   (while (and (>= cursor lower) (not result))
+                     (setq result (rxn-exec prog string cursor (length string) t capvec))
+                     (setq cursor (1- cursor)))
+                   result)))))
 (defun rr-caps ()
   (let ((c nlre--last-caps) (l nil) (i 0))
     (while (< i (length c))

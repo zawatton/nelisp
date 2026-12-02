@@ -194,7 +194,7 @@
           (setq res (rxn-run w prog tp n lb (aref w 3) i regs sm uni))
           (cond ((>= res 0) (setq found t done t))
                 ((= res -2) (setq done t))))
-        (when (/= 0 (logand flags 1)) (setq done t))
+        (when (or anchored (/= 0 (logand flags 1))) (setq done t))
         (unless done (setq i (1+ i)))))
     (cond
      ((= res -2) t)

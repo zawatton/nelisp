@@ -18843,16 +18843,18 @@ MAJOR-MODE and MODE-NAME, installs the syntax table, runs PARENT (or
               nelisp-buffer--current buffer))
       (let ((position (aref marker 2)))
         (nelisp-marker-delete marker)
-        (goto-char position)))))
+        (unless (= (point) position)
+          (goto-char position))))))
 
 (defmacro save-excursion (&rest body)
   "Run BODY and restore buffer and point on exit.
 The saved point is a marker that follows edits in the original buffer."
-  (let ((m (make-symbol "marker")))
-    `(let ((,m (nelisp--point-marker)))
-       (unwind-protect
-           (progn ,@body)
-         (nelisp--restore-excursion ,m)))))
+  (when body
+    (let ((m (make-symbol "marker")))
+      `(let ((,m (nelisp--point-marker)))
+         (unwind-protect
+             (progn ,@body)
+           (nelisp--restore-excursion ,m))))))
 
 (defun nelisp--line-number-at (pos buf)
   "1-based line number of POS in BUF, counting newlines from
@@ -30837,6 +30839,9 @@ Text after the value is not examined; the caller decides whether it is an error.
 (unless (fboundp 'looking-back)
   (defalias 'looking-back 'nlre--looking-back))
 
+(defvar nelisp--cc03-last-backward-regexp nil
+  "Private copy of the last structurally valid backward-search regexp.")
+
 (defun re-search-backward (regexp &optional bound noerror count)
   "Search backward for REGEXP, validating regexp syntax even on empty text."
   (setq count (or count 1)
@@ -30845,7 +30850,9 @@ Text after the value is not examined; the caller decides whether it is an error.
     (let ((origin (point)))
       (when (and bound (if (> count 0) (> bound origin) (< bound origin)))
         (error "Invalid search bound (wrong side of point)"))
-      (nelisp--cc03-validate-regexp regexp)
+      (unless (equal regexp nelisp--cc03-last-backward-regexp)
+        (nelisp--cc03-validate-regexp regexp)
+        (setq nelisp--cc03-last-backward-regexp (copy-sequence regexp)))
       (nlre--re-search-backward regexp bound noerror count))))
 
 (defun search-forward-regexp (regexp &optional bound noerror count)
