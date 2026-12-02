@@ -2073,7 +2073,7 @@ real-init-audit: build-nelisp-bootstrap
 		./scripts/real-init-audit.sh
 
 NELISP_BOOTSTRAP_VENDOR_ROOT = $(if $(NELISP_BOOTSTRAP_VENDOR_DIR),$(NELISP_BOOTSTRAP_VENDOR_DIR),vendor)
-NELISP_BOOTSTRAP_VENDOR_INPUTS = $(shell for d in emacs-lisp emacs-lisp-31.1; do test ! -d "$(NELISP_BOOTSTRAP_VENDOR_ROOT)/$$d" || find -L "$(NELISP_BOOTSTRAP_VENDOR_ROOT)/$$d" -type f -name '*.el' -print; done)
+NELISP_BOOTSTRAP_VENDOR_INPUTS = $(shell for d in emacs-lisp emacs-lisp-31.1 staged-emacs-lisp; do test ! -d "$(NELISP_BOOTSTRAP_VENDOR_ROOT)/$$d" || find -L "$(NELISP_BOOTSTRAP_VENDOR_ROOT)/$$d" -type f -name '*.el' -print; done)
 NELISP_EMACS_API_SRC_FILES = $(shell find packages/emacs-lib-*/src -type f -name '*.el' -print 2>/dev/null) packages/nelisp-process-adapter/src/nelisp-process-adapter.el lisp/nelisp-process-buffer.el packages/nl-ffi/src/nl-ffi-memory.el
 # The bundle builder resolves features through the package table it builds from
 # packages/emacs-lib-*/src (Doc 211 section 4.5); no staged flat source root.
@@ -2085,11 +2085,15 @@ build-nelisp-bootstrap: $(NEMACS_BOOTSTRAP_BUNDLE)
 # The generator chooses source or bytecode before emitting each member.
 # Track additions and removals even when a restored companion has an old mtime.
 .PHONY: nemacs-bootstrap-elc-force
+NELISP_BOOTSTRAP_RECORD_ELC = tmp="$(1).$$$$"; \
+	for d in "$(abspath $(NELISP_BOOTSTRAP_VENDOR_ROOT))/emacs-lisp" "$(abspath $(NEMACS_BOOTSTRAP_BUNDLE)).bytecode"; do \
+	  if test -d "$$d"; then find -L "$$d" -type f -name '*.elc' -print; fi; \
+	done | LC_ALL=C sort > "$$tmp"; \
+	if cmp -s "$$tmp" "$(1)"; then rm -f "$$tmp"; else mv -f "$$tmp" "$(1)"; fi
+
 $(NEMACS_BOOTSTRAP_BUNDLE).elc-inputs: nemacs-bootstrap-elc-force
 	@mkdir -p "$(@D)"
-	@tmp="$@.$$$$"; \
-	  find -L "$(abspath $(NELISP_BOOTSTRAP_VENDOR_ROOT))/emacs-lisp" -type f -name '*.elc' -print | LC_ALL=C sort > "$$tmp"; \
-	  if cmp -s "$$tmp" "$@"; then rm -f "$$tmp"; else mv -f "$$tmp" "$@"; fi
+	@$(call NELISP_BOOTSTRAP_RECORD_ELC,$@)
 
 $(NEMACS_BOOTSTRAP_BUNDLE): scripts/build-nelisp-bootstrap.el scripts/standalone-source-normalize.el src/nelisp-vendor-source.el \
 		scripts/nelisp-prelude-bytecode.el lisp/nelisp-stdlib-regexp.el lisp/nelisp-fxir-native-data.el \
@@ -2102,6 +2106,7 @@ $(NEMACS_BOOTSTRAP_BUNDLE): scripts/build-nelisp-bootstrap.el scripts/standalone
 		--eval '(setq nelisp-bootstrap-repo-root "$(abspath $(NELISP_BOOTSTRAP_SOURCE_ROOT))")' \
 		-l scripts/build-nelisp-bootstrap.el \
 		-f nelisp-bootstrap-build-batch
+	@$(call NELISP_BOOTSTRAP_RECORD_ELC,$@.elc-inputs)
 
 .PHONY: compile-nelisp-bootstrap-artifact prepare-nelisp-bootstrap-cold-cache
 
@@ -2160,7 +2165,7 @@ bake-image:
 # changed: a touched input or a re-linked identical binary costs nothing, and a
 # missing key re-bakes (never skips on doubt).
 NEMACS_BAKE_KEY_DIRS ?= src packages vendor lisp $(NELISP_ROOT)/lisp $(NELISP_ROOT)/src
-NEMACS_BAKE_KEY_FILES ?= $(NELISP_BIN).cold mk/emacs-lib.mk
+NEMACS_BAKE_KEY_FILES ?= $(NELISP_BIN).cold mk/emacs-lib.mk $(NEMACS_BOOTSTRAP_BUNDLE).bytecode
 NEMACS_BAKE_KEY_ENV ?= NELISP_HOME NELISP_STACK_LIMIT NELISP_STANDALONE_NATIVE_COMPILER_COLD
 # Also keyed: the checkout path (-x), the BIN.cold sidecar and this makefile (the bake
 # recipe text lives here).  Passed as PATHs, so a missing .cold counts as absent.

@@ -1,11 +1,19 @@
 ;;; seq.el --- Load the GNU sequence library  -*- lexical-binding: t; -*-
 
+(defvar nelisp-bootstrap-bytecode-directory)
+
 (let* ((source (expand-file-name
                 "emacs-lisp/emacs-lisp/seq.el"
                 (or (and (boundp 'nelisp-emacs-vendor-root) nelisp-emacs-vendor-root)
                     (expand-file-name "../../../vendor"
                                       (file-name-directory load-file-name)))))
-       (compiled (concat source "c"))
+       (generated (and (boundp 'nelisp-bootstrap-bytecode-directory)
+                       nelisp-bootstrap-bytecode-directory
+                       (expand-file-name "vendor/emacs-lisp/emacs-lisp/seq.elc"
+                                         nelisp-bootstrap-bytecode-directory)))
+       (compiled (if (and generated (file-readable-p generated))
+                     generated
+                   (concat source "c")))
        saved)
   ;; These entry points have rows in nelisp-fxir-native-data.el. Keep the
   ;; registered functions when the GNU file installs its generic dispatchers.
