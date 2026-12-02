@@ -3231,15 +3231,23 @@ Non-positive durations return immediately.  Always return nil."
   (defmacro defcustom (symbol standard doc &rest args)
     "Standalone load-time fallback for Custom variable declarations."
     `(prog1
-         (custom-declare-variable ',symbol ,standard ,doc ,@args)
+         (custom-declare-variable ',symbol ',standard ,doc ,@args)
        (when (fboundp 'nelisp--defvaralias-resync)
          (nelisp--defvaralias-resync ',symbol)))))
 
 (unless (fboundp 'custom-declare-variable)
   (defun custom-declare-variable (symbol default doc &rest args)
-    "Standalone load-time fallback for evaluated Custom variables."
+    "Standalone load-time fallback for Custom variable declarations.
+DEFAULT is the standard-value expression, as in GNU custom.el: it is
+evaluated here.  Byte-compiled `defcustom' forms (GNU .elc) pass it
+quoted, such as (funcall #'(lambda () nil))."
+    ;; GNU custom.el declares every option special
+    ;; (`internal--define-uninitialized-variable'), so a lexical `let'
+    ;; of it reaches called functions.
+    (when (fboundp 'internal--define-uninitialized-variable)
+      (internal--define-uninitialized-variable symbol))
     (unless (boundp symbol)
-      (set symbol default))
+      (set symbol (eval default t)))
     (put symbol 'standard-value (list default))
     (put symbol 'variable-documentation doc)
     (put symbol 'custom-args args)
