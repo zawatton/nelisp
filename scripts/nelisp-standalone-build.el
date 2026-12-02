@@ -46171,34 +46171,31 @@ the shared implementations preserve all handlers within the metadata bound."
           (heap-sexp-length sx))))
     ;; A slash cannot occur inside a multibyte character. Slice the original
     ;; bytes directly and let the string allocator set the character count.
-    (defun nl_file_name_slice_w (word directory)
-      (let* ((h (- word 4))
-                 (byte-count (ptr-read-u64 h 8))
-                 (unibyte (if (< byte-count 0) 1 0))
-                 (length (if (= unibyte 1) (ptr-read-u64 h 0) byte-count))
-                 (data (ptr-read-u64 h 24))
-                 (end length))
-            (seq
-             (while (and (> end 0) (/= (ptr-read-u8 data (- end 1)) 47))
-               (setq end (- end 1)))
-             (if (= directory 0)
-                 (nl_string_new (+ data end) (- length end) unibyte)
-               (if (= end 0) 3 (nl_string_new data end unibyte))))))
+    (defun nl_file_name_slice_w (sx directory)
+      (let* ((data (nl_bi_strptr sx)) (length (nl_bi_strlen sx))
+             (unibyte (m5_observably_unibyte_p sx)) (end length))
+        (seq
+         (while (and (> end 0) (/= (ptr-read-u8 data (- end 1)) 47))
+           (setq end (- end 1)))
+         (if (= directory 0)
+             (nl_string_new (+ data end) (- length end) unibyte)
+           (if (= end 0) 3 (nl_string_new data end unibyte))))))
     (defun nl_bi_file_name_slice_w (args _pad)
-      (let* ((word (wf_arg_word args 0)))
-        (if (/= (logand word 7) 4)
-            (nl_abi_fail (bf_wrong_type_stringp (wf_arg_ptr args 0)) 0)
-          (nl_file_name_slice_w word
+      (let* ((sx (wf_arg_ptr args 0)))
+        (if (= (m5_string_tag_p (sexp-tag sx)) 0)
+            (nl_abi_fail (bf_wrong_type_stringp sx) 0)
+          (nl_file_name_slice_w sx
                                (if (= (nl_word_tag64 (wf_arg_word args 1)) 0) 0 1)))))
     (defun nl_bi_file_name_part_w (args env directory)
-      (let* ((word (wf_arg_word args 0)))
-        (if (/= (logand word 7) 4)
-            (nl_abi_fail (bf_wrong_type_stringp (wf_arg_ptr args 0)) 0)
+      (let* ((sx (wf_arg_ptr args 0)))
+        (if (= (m5_string_tag_p (sexp-tag sx)) 0)
+            (nl_abi_fail (bf_wrong_type_stringp sx) 0)
           (if (= (nl_val_tag (wf_cmpl_var_w env 7881701964129266022 7308326720558869861 32777993925504370 23)) 0)
-              (nl_file_name_slice_w word directory)
+              (nl_file_name_slice_w sx directory)
             (wf_slow_named_w
              (nelisp_cons_construct_w
-              word (nelisp_cons_construct_w (if (= directory 1) 7 3) 3 0) 0)
+              (wf_arg_word args 0)
+              (nelisp_cons_construct_w (if (= directory 1) 7 3) 3 0) 0)
              env 3255381746650998126 7881701964129266022 3271130008796736869 7521983764486121828 32)))))
     ;; Reject any syntax that needs Lisp normalization or account lookup.
     ;; Read only bytes, so this works for both raw and multibyte file names.
@@ -47903,8 +47900,13 @@ Other targets return nil, preserving their generated process source exactly."
              (path (if (= (nl_val_tag base) 0) name
                      (nl_expand_clean_file_name_w name base))))
         (if (= path 0) 0
-          (if (/= (logand path 7) 4) (wf_write_int_w 0 1)
-            (let* ((cpath (ptr-read-u64 (- path 4) 24))
+          (if (and (/= (logand path 7) 4)
+                   (or (/= (nl_val_tag base) 0)
+                       (= (m5_string_tag_p (sexp-tag (wf_arg_ptr args 0))) 0)))
+              (wf_write_int_w 0 1)
+            (let* ((cpath (if (= (logand path 7) 4)
+                              (ptr-read-u64 (- path 4) 24)
+                            (nl_bi_make_cpath (wf_arg_ptr args 0))))
                    (buf (frame-alloc-or-heap 144))
                    (status (nl_os_lstat_path cpath buf)))
               (if (< status 0) 3
@@ -48121,7 +48123,7 @@ Other targets return nil, preserving their generated process source exactly."
          ;; The directory reader only supplies proper lists of strings.
          (if (and (= valid 1) (= cursor 3))
              (nl_readdir_sort_links_w names count views (+ views 32))
-           names))))
+           3))))
     (defun nl_readdir_scan_raw (raw sep skip-dotdot out)
       (nl_abi_word_to_rc (nl_readdir_scan_raw_w raw sep skip-dotdot 0) out))
     ;; Doc 215 word ABI: result WORD, 0 after the signal is stashed.
@@ -48135,7 +48137,7 @@ Other targets return nil, preserving their generated process source exactly."
                 0))
              (rest3 (if (= (nl_word_tag64 rest2) 7) (nl_cons_cdr_word rest2) 3))
              (prefix (if (and (= (nl_word_tag64 rest3) 7)
-                              (= (logand (nl_cons_car_word rest3) 7) 4))
+                              (= (m5_string_tag_p (sexp-tag (wf_arg_ptr args 3))) 1))
                          (wf_arg_ptr args 3) 0)))
         (nl_readdir_scan_raw_w
          (wf_arg_ptr args 0)
