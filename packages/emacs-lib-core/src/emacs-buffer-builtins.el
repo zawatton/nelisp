@@ -1557,9 +1557,20 @@ property is used.  A matching cons with non-nil cdr requests ellipses."
 (defun emacs-buffer-builtins--get-text-property-around (orig pos prop &optional object)
   "Read sidecar properties while preserving native `get-text-property'."
   (let* ((native-value (funcall orig pos prop object))
-         (target (emacs-buffer-builtins--text-property-object object))
+         (target (if (and (fboundp 'nelisp-buffer-p)
+                          (or (null object)
+                              (and (bufferp object) (buffer-live-p object)))
+                          (nelisp-buffer-p (or object (current-buffer))))
+                     ;; A native buffer's intervals are authoritative: every
+                     ;; mutation runs the native operation first and only
+                     ;; mirrors it into the sidecar.  Reading the sidecar's
+                     ;; flat interval list cost O(intervals) per call, about
+                     ;; 50 us in a fontified 24k-line Org buffer.
+                     :native
+                   (emacs-buffer-builtins--text-property-object object)))
          (managed
           (cond
+           ((eq target :native) nil)
            ((stringp target)
            (gethash target emacs-buffer--string-state))
            ((and target (not (eq target :string-or-unsupported)))
@@ -1622,9 +1633,15 @@ property is used.  A matching cons with non-nil cdr requests ellipses."
     (unless (and (bufferp target) (not (buffer-live-p target)))
       (let* ((native-value (funcall orig pos object))
              (managed
-              (if (stringp target)
-                  (gethash target emacs-buffer--string-state)
-                (gethash target emacs-buffer--state)))
+              (cond
+               ((stringp target)
+                (gethash target emacs-buffer--string-state))
+               ;; A native buffer's intervals are authoritative and keep
+               ;; GNU's plist order (newly added properties first); the
+               ;; sidecar mirror does not, and costs O(intervals) a read.
+               ((and (fboundp 'nelisp-buffer-p) (nelisp-buffer-p target))
+                nil)
+               (t (gethash target emacs-buffer--state))))
              ;; gnu562: read only when the answer uses it; POS is an
              ;; integer inside TARGET already, the sidecar's only checks.
              (sidecar-value
