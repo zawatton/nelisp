@@ -43685,11 +43685,16 @@ into that constant unconditionally is what broke every aarch64 build."
     ((:lit "nelisp--syscall-stat-field") :word . (nl_bi_syscall_stat_field_w args 0))
     ((:lit "nelisp--syscall-stat-buf") :word . (nl_bi_syscall_stat_buf_w args 0))
     ((:lit "nelisp--syscall-lstat-buf") :word . (nl_bi_syscall_lstat_buf_w args 0))
+    ((:lit "nelisp--file-attribute-list") :word . (nl_bi_file_attribute_list_w args 0))
     ((:lit "nelisp--syscall-readlink") :word . (nl_bi_syscall_readlink_w args 0))
     ((:lit "nelisp--syscall-readdir-names") :word . (nl_bi_syscall_readdir_names_w args 0))
     ((:lit "nelisp--expand-clean-file-name") :word . (nl_bi_expand_clean_file_name_w args 0))
     ((:lit "nelisp--file-name-slice") :word . (nl_bi_file_name_slice_w args 0))
+    ((:lit "file-name-directory") :word . (nl_bi_file_name_part_w args env 1))
+    ((:lit "file-name-nondirectory") :word . (nl_bi_file_name_part_w args env 0))
+    ((:lit "nelisp--local-file-test") :word . (nl_bi_local_file_test_w args 0))
     ((:lit "nelisp--readdir-scan-raw") :word . (nl_bi_readdir_scan_raw_w args 0))
+    ((:lit "nelisp--readdir-sort") :word . (nl_bi_readdir_sort_w args 0))
     ((:lit "nelisp--syscall-utimes") :word . (nl_bi_syscall_utimes_w args 0))
     ((:lit "nelisp--syscall-statx-buf") :word . (nl_bi_syscall_statx_buf_w args 0))
     ((:lit "nelisp--syscall-unshare") :word . (nl_bi_syscall_unshare_w args 0))
@@ -45084,6 +45089,7 @@ backtrace printer needed `m5_prin1' and its own transitive closure.")
       * + - append bool-vector concat fetch-bytecode insert list logand logior logxor
       make-hash-table unibyte-string vector)
     ((1 . 1)
+      file-name-directory file-name-nondirectory nelisp--readdir-sort
       nelisp--region-open nelisp--region-close nelisp--region-move nelisp--region-live-p nelisp--region-size
       nelisp--native-sub-char-table-p
       ;; Schannel TLS (windows-x86_64 only): (nelisp-tls-close CONTEXT) and
@@ -45162,7 +45168,7 @@ backtrace printer needed `m5_prin1' and its own transitive closure.")
       nelisp--syscall-statx-buf nelisp-process-write
       nelisp-socket-recv nelisp-socket-send nelisp-spin-until
       nelisp-thread-atomic-add nelisp-thread-join
-      nelisp--native-sub-char-table-slot nelisp--expand-clean-file-name nelisp--file-name-slice
+      nelisp--native-sub-char-table-slot nelisp--expand-clean-file-name nelisp--file-name-slice nelisp--file-attribute-list
       nl--nthcdr nl-write-file nth nthcdr ptr-read-bytes ptr-read-u32 ptr-read-u64
       ptr-read-u8 ptr-write-bytes rassoc remhash set set-char-table-parent setcar setcdr
       rassq str-count-nl str-filter-prefix-lines str-kv-line str-line-start string-byte string<
@@ -45175,7 +45181,7 @@ backtrace printer needed `m5_prin1' and its own transitive closure.")
     ((2 . 4)
       nelisp--readdir-scan-raw)
     ((3 . 3)
-      nelisp--region-u8-set nelisp--region-i64-set
+      nelisp--local-file-test nelisp--region-u8-set nelisp--region-i64-set
       nelisp--make-native-sub-char-table
       put aset byte-code make-record nelisp--fmt-float nelisp--native-pin-copy
       nelisp--native-unbox-reference nelisp--raw-aset nelisp--symbol-position-op
@@ -46282,11 +46288,8 @@ the shared implementations preserve all handlers within the metadata bound."
           (heap-sexp-length sx))))
     ;; A slash cannot occur inside a multibyte character. Slice the original
     ;; bytes directly and let the string allocator set the character count.
-    (defun nl_bi_file_name_slice_w (args _pad)
-      (let* ((word (wf_arg_word args 0)))
-        (if (/= (logand word 7) 4)
-            (nl_abi_fail (bf_wrong_type_stringp (wf_arg_ptr args 0)) 0)
-          (let* ((h (- word 4))
+    (defun nl_file_name_slice_w (word directory)
+      (let* ((h (- word 4))
                  (byte-count (ptr-read-u64 h 8))
                  (unibyte (if (< byte-count 0) 1 0))
                  (length (if (= unibyte 1) (ptr-read-u64 h 0) byte-count))
@@ -46295,9 +46298,25 @@ the shared implementations preserve all handlers within the metadata bound."
             (seq
              (while (and (> end 0) (/= (ptr-read-u8 data (- end 1)) 47))
                (setq end (- end 1)))
-             (if (= (nl_word_tag64 (wf_arg_word args 1)) 0)
+             (if (= directory 0)
                  (nl_string_new (+ data end) (- length end) unibyte)
-               (if (= end 0) 3 (nl_string_new data end unibyte))))))))
+               (if (= end 0) 3 (nl_string_new data end unibyte))))))
+    (defun nl_bi_file_name_slice_w (args _pad)
+      (let* ((word (wf_arg_word args 0)))
+        (if (/= (logand word 7) 4)
+            (nl_abi_fail (bf_wrong_type_stringp (wf_arg_ptr args 0)) 0)
+          (nl_file_name_slice_w word
+                               (if (= (nl_word_tag64 (wf_arg_word args 1)) 0) 0 1)))))
+    (defun nl_bi_file_name_part_w (args env directory)
+      (let* ((word (wf_arg_word args 0)))
+        (if (/= (logand word 7) 4)
+            (nl_abi_fail (bf_wrong_type_stringp (wf_arg_ptr args 0)) 0)
+          (if (= (nl_val_tag (wf_cmpl_var_w env 7881701964129266022 7308326720558869861 32777993925504370 23)) 0)
+              (nl_file_name_slice_w word directory)
+            (wf_slow_named_w
+             (nelisp_cons_construct_w
+              word (nelisp_cons_construct_w (if (= directory 1) 7 3) 3 0) 0)
+             env 3255381746650998126 7881701964129266022 3271130008796736869 7521983764486121828 32)))))
     ;; Reject any syntax that needs Lisp normalization or account lookup.
     ;; Read only bytes, so this works for both raw and multibyte file names.
     (defun nl_file_name_clean_p (data length)
@@ -46312,10 +46331,8 @@ the shared implementations preserve all handlers within the metadata bound."
               (setq previous byte)
               (setq idx (+ idx 1)))))
          clean)))
-    (defun nl_bi_expand_clean_file_name_w (args _pad)
-      (let* ((path (wf_arg_word args 0))
-             (base (wf_arg_word args 1)))
-        (if (or (/= (logand path 7) 4) (/= (logand base 7) 4)) 3
+    (defun nl_expand_clean_file_name_w (path base)
+      (if (or (/= (logand path 7) 4) (/= (logand base 7) 4)) 3
           (let* ((ph (- path 4)) (bh (- base 4))
                  (pb (ptr-read-u64 ph 8)) (bb (ptr-read-u64 bh 8))
                  (unibyte (if (< pb 0) 1 0))
@@ -46351,7 +46368,23 @@ the shared implementations preserve all handlers within the metadata bound."
                              (nl_string_copy_bytes bd bytes bn)
                              (if (> prefix bn) (ptr-write-u8 bytes bn 47) 0)
                              (nl_string_copy_bytes pd (+ bytes prefix) pn)
-                             result)))))))))))))
+                             result))))))))))))
+    (defun nl_bi_expand_clean_file_name_w (args _pad)
+      (nl_expand_clean_file_name_w (wf_arg_word args 0) (wf_arg_word args 1)))
+    ;; A fixnum is the decline marker; nil means the OS answered no.
+    (defun nl_bi_local_file_test_w (args _pad)
+      (let* ((path (nl_expand_clean_file_name_w (wf_arg_word args 0)
+                                               (wf_arg_word args 1))))
+        (if (= path 0) 0
+          (if (= path 3) (wf_write_int_w 0 1)
+            (let* ((cpath (ptr-read-u64 (- path 4) 24)))
+              (if (= (nl_word_tag64 (wf_arg_word args 2)) 0)
+                  (if (= (nl_os_syscall_path_int 21 cpath 0) 0) 7 3)
+                (let* ((buf (frame-alloc-or-heap 144))
+                       (status (nl_os_stat_path cpath buf)))
+                  (if (and (>= status 0)
+                           (= (logand (heap-read-u64 buf 24) 61440) 16384))
+                      7 3))))))))
     (defun nl_bi_make_cpath (sx)
       (let* ((n (nl_bi_strlen sx))
              (path (alloc-bytes (+ n 1) 1)))
@@ -47947,6 +47980,79 @@ Other targets return nil, preserving their generated process source exactly."
             (wf_write_int_w 0 rc)
           (wf_write_int_w 0 buf)))
         ))
+    (defun nl_file_attr_cons_int_w (value tail)
+      (nelisp_cons_construct_w (wf_write_int_w 0 value) tail 0))
+    (defun nl_file_attr_time_w (sec nsec)
+      (let* ((usec (/ nsec 1000)))
+        (nl_file_attr_cons_int_w
+         (sar sec 16)
+         (nl_file_attr_cons_int_w
+          (logand sec 65535)
+          (nl_file_attr_cons_int_w usec
+             (nl_file_attr_cons_int_w (* (- nsec (* usec 1000)) 1000) 3))))))
+    (defun nl_file_attr_mode_w (mode)
+      (let* ((bytes (frame-alloc-or-heap 10))
+             (kind (logand (sar mode 12) 15)) (i 0) (bits 0) (flag 0))
+        (seq
+         (ptr-write-u8 bytes 0
+          (if (= kind 4) 100
+            (if (= kind 10) 108
+              (if (= kind 1) 112
+                (if (= kind 2) 99
+                  (if (= kind 6) 98 (if (= kind 12) 115 45)))))))
+         (while (< i 3)
+           (seq
+            (setq bits (logand (sar mode (* (- 2 i) 3)) 7))
+            (setq flag (logand (sar mode (- 11 i)) 1))
+            (ptr-write-u8 bytes (+ 1 (* i 3)) (if (= (logand bits 4) 0) 45 114))
+            (ptr-write-u8 bytes (+ 2 (* i 3)) (if (= (logand bits 2) 0) 45 119))
+            (ptr-write-u8 bytes (+ 3 (* i 3))
+              (if (= flag 1)
+                  (+ (if (= i 2) 84 83) (if (= (logand bits 1) 0) 0 32))
+                (if (= (logand bits 1) 0) 45 120)))
+            (setq i (+ i 1))))
+         (nl_string_new bytes 10 1))))
+    ;; BASE is nil for an already-expanded name. Otherwise reject complex
+    ;; names so their expansion and any error handling stay in Lisp.
+    (defun nl_bi_file_attribute_list_w (args _pad)
+      (let* ((base (wf_arg_word args 1))
+             (name (wf_arg_word args 0))
+             (path (if (= (nl_val_tag base) 0) name
+                     (nl_expand_clean_file_name_w name base))))
+        (if (= path 0) 0
+          (if (/= (logand path 7) 4) (wf_write_int_w 0 1)
+            (let* ((cpath (ptr-read-u64 (- path 4) 24))
+                   (buf (frame-alloc-or-heap 144))
+                   (status (nl_os_lstat_path cpath buf)))
+              (if (< status 0) 3
+                (let* ((mode (heap-read-u32 buf 24))
+                       (kind (logand mode 61440))
+                       (type 3) (tail 3))
+                  (seq
+                   (if (= kind 16384) (setq type 7)
+                     (if (= kind 40960)
+                         (let* ((link (frame-alloc-or-heap 4096))
+                                (n (nl_os_readlink_path cpath link 4096)))
+                           (if (> n 0) (setq type (nl_alloc_str_w link n 0)) 0))
+                       0))
+                   (setq tail (nl_file_attr_cons_int_w (heap-read-u64 buf 0) tail))
+                   (setq tail (nl_file_attr_cons_int_w (heap-read-u64 buf 8) tail))
+                   (setq tail (nelisp_cons_construct_w 7 tail 0))
+                   (setq tail (nelisp_cons_construct_w (nl_file_attr_mode_w mode) tail 0))
+                   (setq tail (nl_file_attr_cons_int_w (heap-read-u64 buf 48) tail))
+                   (setq tail (nelisp_cons_construct_w
+                               (nl_file_attr_time_w (heap-read-u64 buf 104) (heap-read-u64 buf 112))
+                               tail 0))
+                   (setq tail (nelisp_cons_construct_w
+                               (nl_file_attr_time_w (heap-read-u64 buf 88) (heap-read-u64 buf 96))
+                               tail 0))
+                   (setq tail (nelisp_cons_construct_w
+                               (nl_file_attr_time_w (heap-read-u64 buf 72) (heap-read-u64 buf 80))
+                               tail 0))
+                   (setq tail (nl_file_attr_cons_int_w (heap-read-u32 buf 32) tail))
+                   (setq tail (nl_file_attr_cons_int_w (heap-read-u32 buf 28) tail))
+                   (setq tail (nl_file_attr_cons_int_w (heap-read-u64 buf 16) tail))
+                   (nelisp_cons_construct_w type tail 0)))))))))
     ;; nelisp--syscall-readlink PATH: readlink(2) (syscall 89) -- return the
     ;; symbolic-link target as a string, or nil when PATH is not a symlink (or
     ;; on any error).  readlink does not NUL-terminate, so the returned length
@@ -48091,6 +48197,48 @@ Other targets return nil, preserving their generated process source exactly."
                (setq start (+ idx 1)))) 0)
         (setq idx (+ idx 1))))
      head)))
+    ;; Sort the reader's private list in place. No user callback can observe
+    ;; the temporarily split spines or the comparator's two string views.
+    (defun nl_readdir_sort_merge_w (left right a b)
+      (let* ((head 3) (tail 3) (node 3))
+        (seq
+         (while (and (/= left 3) (/= right 3))
+           (seq
+            (nl_string_store_view (nl_cons_car_word left) a)
+            (nl_string_store_view (nl_cons_car_word right) b)
+            (if (<= (m5_string_order_words a b) 0)
+                (seq (setq node left) (setq left (nl_cons_cdr_word left)))
+              (seq (setq node right) (setq right (nl_cons_cdr_word right))))
+            (if (= head 3) (setq head node) (cons-set-cdr tail node))
+            (setq tail node)))
+         (if (= left 3) (setq node right) (setq node left))
+         (if (= head 3) node (seq (cons-set-cdr tail node) head)))))
+    (defun nl_readdir_sort_links_w (names count a b)
+      (if (< count 2) names
+        (let* ((half (sar count 1)) (last names) (i 1))
+          (seq
+           (while (< i half)
+             (seq (setq last (nl_cons_cdr_word last)) (setq i (+ i 1))))
+           (let* ((right (nl_cons_cdr_word last)))
+             (seq
+              (cons-set-cdr last 3)
+              (nl_readdir_sort_merge_w
+               (nl_readdir_sort_links_w names half a b)
+               (nl_readdir_sort_links_w right (- count half) a b)
+               a b)))))))
+    (defun nl_bi_readdir_sort_w (args _pad)
+      (let* ((names (wf_arg_word args 0)) (cursor names) (count 0)
+             (views (frame-alloc-or-heap 64)) (valid 1))
+        (seq
+         (while (and (= valid 1) (= (nl_word_tag64 cursor) 7))
+           (seq
+            (if (/= (logand (nl_cons_car_word cursor) 7) 4) (setq valid 0) 0)
+            (setq cursor (nl_cons_cdr_word cursor))
+            (setq count (+ count 1))))
+         ;; The directory reader only supplies proper lists of strings.
+         (if (and (= valid 1) (= cursor 3))
+             (nl_readdir_sort_links_w names count views (+ views 32))
+           names))))
     (defun nl_readdir_scan_raw (raw sep skip-dotdot out)
       (nl_abi_word_to_rc (nl_readdir_scan_raw_w raw sep skip-dotdot 0) out))
     ;; Doc 215 word ABI: result WORD, 0 after the signal is stashed.
@@ -52132,7 +52280,8 @@ value (matches the binary's M8 read+eval-loop driver)."
     "nelisp--syscall-stat-field" "nelisp--syscall-stat-buf"
     "nelisp--syscall-lstat-buf" "nelisp--syscall-readlink"
     "nelisp--syscall-readdir-names" "nelisp--readdir-scan-raw"
-    "nelisp--file-name-slice" "nelisp--expand-clean-file-name"
+    "nelisp--file-name-slice" "nelisp--expand-clean-file-name" "nelisp--file-attribute-list"
+    "file-name-directory" "file-name-nondirectory" "nelisp--local-file-test" "nelisp--readdir-sort"
     "nelisp--syscall-utimes" "nelisp--syscall-statx-buf" "nelisp--syscall-unshare"
     "nelisp--syscall-mount" "nelisp--syscall-pivot-root"
     "nelisp--write-stdout-bytes" "nelisp--write-stderr-line"

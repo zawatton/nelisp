@@ -11,3 +11,8 @@ emacs-minibuffer-builtins--completion-result
 emacs-minibuffer-builtins--plain-list-completions
 string-match-p
 emacs-minibuffer-builtins--try-plain-list
+file-attributes
+file-directory-p
+file-exists-p
+files--file-access-p
+nelisp--directory-files-sort

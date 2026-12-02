@@ -403,3 +403,8 @@ nl_native_frame_v2	native-must-stay	Evaluator entry (clause 2), authenticated ac
 nl_native_poll_v2	native-must-stay	GC/evaluator entry (clause 2), authenticated cyclic-edge flag/debt gate; Lisp reference nelisp-bytecode-native-rooted-cfg-poll-function; measurements in P3.2.
 nelisp--file-name-slice	native-must-stay	Clause 1: copy a byte range into a tagged string preserving its representation; Lisp reference in scripts/nelisp-stdlib-prelude.el.
 nelisp--expand-clean-file-name	native-review	Clause 1: construct a tagged string from two byte ranges; Lisp reference in scripts/nelisp-stdlib-prelude.el.
+file-name-directory	native-review	Clauses 1 and 3: operate on raw string bytes and construct a tagged string; reference in scripts/nelisp-stdlib-prelude.el.
+file-name-nondirectory	native-review	Clauses 1 and 3: operate on raw string bytes and construct a tagged string; reference in scripts/nelisp-stdlib-prelude.el.
+nelisp--local-file-test	native-must-stay	Clause 3: call stat or access with a raw NUL-terminated path; Lisp fallback in files-standalone-buffer.el.
+nelisp--readdir-sort	native-review	Clauses 1 and 3: relink the private cons spine over native string views; stable Lisp sort fallback in the prelude.
+nelisp--file-attribute-list	native-must-stay	Clauses 1 and 3: lstat, read its raw result and construct tagged lists and mode string; reference in scripts/nelisp-stdlib-prelude.el.

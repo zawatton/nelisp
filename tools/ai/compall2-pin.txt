@@ -220,8 +220,6 @@ all-completions
 directory-file-name
 directory-files
 file-name-absolute-p
-file-name-directory
-file-name-nondirectory
 nelisp--directory-file-name-local
 nelisp--directory-files-prefix
 nelisp--expand-file-name-dispatch
@@ -230,6 +228,6 @@ file-exists-p
 file-attributes
 files--file-access-p
 nelisp--file-access-p
-nelisp--file-attributes-local
+nelisp--file-name-slice-dispatch
 nelisp--stat-lisp-time
 nelisp--stat-mode-string
