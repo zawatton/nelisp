@@ -27,9 +27,14 @@ trap 'rm -rf "$stage"' EXIT
 cp "$gnu_lisp/wid-edit.el" "$gnu_lisp/cus-edit.el" "$stage/"
 cp "$gnu_lisp"/org/*.el "$stage/"
 org_loaddefs=$("${EMACS31:-emacs-31.1}" -Q --batch --eval \
-    '(princ (expand-file-name "org-loaddefs.el.gz"
-                             (file-name-directory (locate-library "org"))))')
-gzip -dc "$org_loaddefs" > "$stage/org-loaddefs.el"
+    '(let* ((directory (file-name-directory (locate-library "org")))
+            (source (expand-file-name "org-loaddefs.el" directory)))
+       (princ (if (file-readable-p source) source (concat source ".gz"))))')
+if [[ $org_loaddefs == *.gz ]]; then
+    gzip -dc "$org_loaddefs" > "$stage/org-loaddefs.el"
+else
+    cp "$org_loaddefs" "$stage/org-loaddefs.el"
+fi
 export TREE_BENCH_PATH="$stage"
 # Use the same UTF-8 source on both hosts. This keeps ISO-2022 decoding
 # outside evaluation timing and excludes all compiled DDSKK artifacts.
@@ -56,6 +61,11 @@ run() {
     local TIMEFORMAT="process $row %3R s"
     local -a instrumentation=(timeout 120)
     local -x TREE_BENCH_ROW=$row
+    local -x HOME="$stage/home-$row-$sample"
+    mkdir -p "$HOME/.emacs.d" || return
+    local -x XDG_CACHE_HOME="$HOME/.cache"
+    local -x XDG_CONFIG_HOME="$HOME/.config"
+    local -x XDG_DATA_HOME="$HOME/.local/share"
     if [[ $mode == nelisp ]]; then
         case "$row" in
             loop|call|setq|handler|macro-fresh|macro-eager)
