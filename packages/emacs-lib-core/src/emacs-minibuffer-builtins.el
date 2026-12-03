@@ -201,6 +201,23 @@ primitive to distinguish standalone execution from host Emacs."
     (when (and match (emacs-minibuffer-builtins--obarray-regexps-p string))
       (if predicate (funcall predicate (car match)) t))))
 
+(defun emacs-minibuffer-builtins--list-prefix-p (prefix name limit)
+  "Check LIMIT characters of PREFIX against NAME without folding case."
+  (when (<= limit (length name))
+    (let* ((prefix-wide (multibyte-string-p prefix))
+           (name-wide (multibyte-string-p name))
+           (raw-prefix (and name-wide (not prefix-wide)))
+           (raw-name (and prefix-wide (not name-wide)))
+           (i 0))
+      (while (and (< i limit)
+                  (let ((a (aref prefix i)) (b (aref name i)))
+                    ;; GNU compare-strings promotes high unibyte characters
+                    ;; to raw byte characters when the other string is wide.
+                    (eq (if (and raw-prefix (>= a 128)) (+ a #x3fff00) a)
+                        (if (and raw-name (>= b 128)) (+ b #x3fff00) b))))
+        (setq i (1+ i)))
+      (= i limit))))
+
 (defun emacs-minibuffer-builtins--plain-list-completions (string collection predicate)
   "Collect the names completing STRING in the list COLLECTION, in reverse order."
   (let* ((n (length string))
@@ -223,7 +240,7 @@ primitive to distinguish standalone execution from host Emacs."
                      (emacs-minibuffer-builtins--completion-match-p string name))
                     ((= n 0) t)
                     (initial (and (> (length name) 0) (eq initial (aref name 0))))
-                    (t (eq t (compare-strings string 0 nil name 0 n))))
+                    (t (emacs-minibuffer-builtins--list-prefix-p string name n)))
                    (or (null predicate) (funcall predicate item)))
           (setq matches (cons name matches)))))
     matches))
@@ -295,7 +312,7 @@ primitive to distinguish standalone execution from host Emacs."
                    (if (or completion-ignore-case completion-regexp-list)
                        (emacs-minibuffer-builtins--completion-match-p string name)
                      (or (= prefix-size 0)
-                         (eq t (compare-strings string 0 nil name 0 prefix-size))))
+                         (emacs-minibuffer-builtins--list-prefix-p string name prefix-size)))
                    (or (null predicate) (funcall predicate item)))
           (let ((size (length name)))
             (if (null best)

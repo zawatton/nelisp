@@ -156,6 +156,7 @@ nlre--nat-entry-ready
 nlre--nat-layout-ok
 nlre--nat-buffer-text
 nlre--nat-searchable-text
+nlre--nat-forward-text
 nlre--nat-run-buffer
 nlre--nat-looking-at-program
 nlre--looking-at

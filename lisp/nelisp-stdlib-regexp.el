@@ -2658,9 +2658,7 @@ an ASCII literal are tested with the same canonical ASCII set bitmap."
       (setq hf 1))
     hf))
 
-;; Characters without case partners under any Emacs case table: kana, CJK
-;; ideographs and Hangul.  Under case folding only these may be matched as raw
-;; UTF-8 bytes; every other non-ASCII literal declines (the Lisp matcher folds).
+;; Default-fold identities available even before the Unicode table loads.
 (defun nlre--nat-caseless-p (c)
   (or (and (>= c #x3041) (<= c #x30ff) (/= c #x30fb) (not (and (>= c #x3099) (<= c #x309c))))
       (and (>= c #x3400) (<= c #x4dbf))
@@ -2668,11 +2666,9 @@ an ASCII literal are tested with the same canonical ASCII set bitmap."
       (and (>= c #xac00) (<= c #xd7a3))
       (and (>= c #x20000) (<= c #x2fa1f))))
 
-(defun nlre--nat-emit-char (c)
-  "Emit the CHAR ops of the UTF-8 bytes of the non-ASCII literal C."
-  (when (or (> c #x10ffff) (and (>= c #xd800) (<= c #xdfff))
-            (not (multibyte-string-p nlre--nat-pattern))
-            (and nlre--nat-fold (not (nlre--nat-caseless-p c))))
+(defun nlre--nat-emit-utf8 (c)
+  "Emit a case-sensitive literal for Unicode scalar C."
+  (when (or (> c #x10ffff) (and (>= c #xd800) (<= c #xdfff)))
     (nlre--nat-decline))
   (setq nlre--nat-nonascii t)
   (cond
@@ -2681,6 +2677,26 @@ an ASCII literal are tested with the same canonical ASCII set bitmap."
                                    1 (logior #x80 (logand c 63))))
    (t (nlre--nat-emit 1 (logior #xf0 (/ c 262144)) 1 (logior #x80 (logand (/ c 4096) 63))
                       1 (logior #x80 (logand (/ c 64) 63)) 1 (logior #x80 (logand c 63))))))
+
+(defun nlre--nat-emit-char (c)
+  "Compile a non-ASCII literal, including its standard case equivalents."
+  (unless (multibyte-string-p nlre--nat-pattern) (nlre--nat-decline))
+  (cond
+   ((not nlre--nat-fold) (nlre--nat-emit-utf8 c))
+   ((not (fboundp 'nelisp-unicode-equivalent-character))
+    (if (nlre--nat-caseless-p c) (nlre--nat-emit-utf8 c)
+      (nlre--nat-decline)))
+   (t
+    (let ((other (nelisp-unicode-equivalent-character c)))
+      (if (= other c)
+          (nlre--nat-emit-utf8 c)
+        (let ((branches (list (list (list :lit c)))))
+          (while (and (/= other c) (< (length branches) 32))
+            (push (list (list :lit other)) branches)
+            (setq other (nelisp-unicode-equivalent-character other)))
+          (unless (= other c) (nlre--nat-decline))
+          (let ((nlre--nat-fold nil))
+            (nlre--nat-node (list :alt branches)))))))))
 
 (defun nlre--nat-wide-set-p (node)
   "Whether NODE excludes only ASCII characters with no wide fold partners."
@@ -2700,7 +2716,8 @@ an ASCII literal are tested with the same canonical ASCII set bitmap."
         (if (and nlre--nat-fold (nlre--nat-letter-p c))
             (list 2 (if (<= c ?Z) (+ c 32) c) (if (>= c ?a) (- c 32) c))
           (list 1 c))))
-     ((and (eq tag :any) (not (eq nlre--nat-allow-cls 'any))) (list 3))
+     ((and (eq tag :any) (not nlre--nat-fold)
+           (not (eq nlre--nat-allow-cls 'any))) (list 3))
      ((and (eq tag :set) (not (nlre--nat-wide-set-p node)))
       (when (and (not nlre--nat-allow-cls)
                  (or (member "space" (nth 3 node)) (member "word" (nth 3 node))))
@@ -2780,7 +2797,7 @@ an ASCII literal are tested with the same canonical ASCII set bitmap."
     (cond
      ((and (eq tag :lit) (integerp (nth 1 node)) (>= (nth 1 node) 128))
       (nlre--nat-emit-char (nth 1 node)))
-     ((and (eq tag :any) (eq nlre--nat-allow-cls 'any))
+     ((and (eq tag :any) (or nlre--nat-fold (eq nlre--nat-allow-cls 'any)))
       (apply #'nlre--nat-emit 24 nlre--nat-wide-dot-map))
      ((nlre--nat-wide-set-p node)
       (apply #'nlre--nat-emit 24 (nlre--nat-pack (nlre--nat-set-map node))))
@@ -2918,9 +2935,11 @@ an ASCII literal are tested with the same canonical ASCII set bitmap."
   "Add the possible first characters of NODE to FM; non-nil when NODE can be empty."
   (let ((tag (car node)))
     (cond
-     ;; A non-ASCII first character adds nothing to the ASCII map: the scan
-     ;; never skips a start byte >= 128.
-     ((and (eq tag :lit) (integerp (nth 1 node)) (>= (nth 1 node) 128)) nil)
+     ;; High start bytes are scanned separately. A wide folded literal can
+     ;; also match ASCII, so retain all ASCII candidates in that case.
+     ((and (eq tag :lit) (integerp (nth 1 node)) (>= (nth 1 node) 128))
+      (when nlre--nat-fold (fillarray fm 1))
+      nil)
      ((memq tag '(:lit :any :set)) (nlre--nat-first-atom node fm) nil)
      ;; A class atom consumes one character whose class depends on the table:
      ;; every ASCII start byte is possible.
@@ -3386,8 +3405,9 @@ PUBLIC allows keeping a whole-match-only result in its packed form."
               (ash result -31))
              (t (nlre--nat-publish (cdr entry) 0)))))))))
 
-(defun nlre--nat-buffer-text (b)
+(defun nlre--nat-buffer-text (b &optional eager)
   "The memoized whole text of buffer B (an unnarrowed buffer), or nil.
+EAGER allows materializing the text on the first search.
 Slots follow `nelisp-buffer': 11 tick, 15 text memo."
   (let ((tc (aref b 15)))
     (if (and tc (= (car tc) (aref b 11)))
@@ -3395,17 +3415,28 @@ Slots follow `nelisp-buffer': 11 tick, 15 text memo."
       ;; Rebuild the memo only for a buffer that did not change since the
       ;; previous search, so an edit-search loop keeps the windowed search.
       (let ((seen nlre--nat-seen) (tick (aref b 11)))
-        (if (and seen (eq (car seen) b) (= (cdr seen) tick))
+        (if (or eager (and seen (eq (car seen) b) (= (cdr seen) tick)))
             (nelisp-buffer-string b)
           (setq nlre--nat-seen (cons b tick))
           nil)))))
 
-(defun nlre--nat-searchable-text (buffer regexp)
-  "Return BUFFER's memoized text when REGEXP can use its built-in fold."
-  (let ((text (nlre--nat-buffer-text buffer)))
+(defun nlre--nat-searchable-text (buffer regexp &optional eager)
+  "Return BUFFER's memoized text when REGEXP can use its built-in fold.
+EAGER permits a first-search snapshot."
+  (let ((text (nlre--nat-buffer-text buffer eager)))
     (and text (or (not case-fold-search)
                   (null (nlre--search-translate-table regexp text)))
          text)))
+
+(defun nlre--nat-forward-text (buffer regexp entry point limit)
+  "Return native subject text for ENTRY over POINT through LIMIT."
+  (when (>= limit point)
+    (let ((program (car entry)))
+      ;; Searching many lines with a leading BOL can skip whole lines in
+      ;; the native scanner. Avoid visiting the first window in Lisp.
+      (nlre--nat-searchable-text
+       buffer regexp (and (>= (- limit point) (* 16 nlre--window-first))
+                          (= (aref program (* 4 nlre--nat-header)) 5))))))
 
 (defun nlre--nat-bsearch (regexp bound noerror literal)
   "Native forward search from point.  Return t when declined."
@@ -3425,7 +3456,7 @@ Slots follow `nelisp-buffer': 11 tick, 15 text memo."
                  (pt (or (aref b 12) (1+ blen)))
                  (pmax (1+ (aref b 14)))
                  (lim (if bound (min bound pmax) pmax))
-                 (text (and (>= lim pt) (nlre--nat-searchable-text b regexp))))
+                 (text (nlre--nat-forward-text b regexp entry pt lim)))
             (if (null text) t
               (let ((r (progn
                          (unless (= 0 (logand (aref (car entry) 8) 16)) (nlre--nat-syn-ensure))
@@ -3546,7 +3577,7 @@ Slots follow `nelisp-buffer': 11 tick, 15 text memo."
                  (pt (or (aref b 12) (1+ blen)))
                  (pmax (1+ (aref b 14)))
                  (lim (if bound (min bound pmax) pmax))
-                 (text (and (>= lim pt) (nlre--nat-searchable-text b regexp))))
+                 (text (nlre--nat-forward-text b regexp entry pt lim)))
             (if (null text) t
               (let ((r (nlre--nat-run-buffer entry b text (1- pt) (1- lim) nil)))
                 (cond
