@@ -290,3 +290,8 @@ nelisp--unicode-simple-map
 nelisp-unicode-canonical-character
 nlre--re-search-forward-lisp
 nlre--window-search
+
+# Regexp construction and the short string-match entry.
+regexp-quote
+nlre--sm-quick
+nlre--sm-prefix

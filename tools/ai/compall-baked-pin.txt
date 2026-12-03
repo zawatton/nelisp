@@ -47,3 +47,9 @@ files--buffer-tick-mode-p
 emacs-buffer-builtins--public-insert-args
 emacs-buffer-builtins--insert-next
 emacs-buffer-builtins--indirect-family
+regexp-opt-charset
+test-completion
+emacs-minibuffer-builtins--test-list
+rx--translate
+rx--translate-seq
+rx--sequence
