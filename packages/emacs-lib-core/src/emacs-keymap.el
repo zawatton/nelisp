@@ -520,10 +520,7 @@ holds only characters below its size."
     (aref (if (vectorp slot) slot (cdr slot)) k)))
 
 (defvar emacs-keymap--where-is-cache nil
-  "Recent reverse binding indexes for ordered map lists searched without menus.")
-
-(defvar emacs-keymap--native-runs (make-hash-table :test 'eq)
-  "Cached character runs of expanded native keymap char-tables.")
+  "Reverse index for the last ordered map list searched without menus.")
 
 (defun emacs-keymap--slot-set (slot k def)
   "Set SLOT's binding for character K to DEF."
@@ -533,8 +530,6 @@ holds only characters below its size."
     ;; updated by the Lisp writer to detect callback mutations.
     (aset slot k def))
    ((emacs-char-table-p slot)
-    (when (emacs-char-table--native-p slot)
-      (remhash slot emacs-keymap--native-runs))
     (emacs-char-table-set slot k def))
    (t (aset (if (vectorp slot) slot (cdr slot)) k def))))
 
@@ -931,7 +926,7 @@ MAP is active when the symbol-value of VAR is non-nil.")
   (setq emacs-keymap-local-map keymap)
   nil)
 
-(defun emacs-keymap--get-keymap (object)
+(defun emacs-keymap--get-keymap (object &optional autoload)
   "Resolve OBJECT to a keymap, or return nil if it does not denote one.
 Mirrors GNU `get_keymap': OBJECT is returned as-is when it is already
 a keymap; when it is a symbol, its function cell is followed
@@ -939,12 +934,15 @@ a keymap; when it is a symbol, its function cell is followed
 function definition is the keymap, or a chain of such aliases) until a
 non-symbol or an unbound symbol is reached.  Anything that does not
 bottom out at a keymap yields nil, i.e. is skipped by callers rather
-than signaled as an error."
+than signaled as an error.
+AUTOLOAD `classify' recognizes a keymap autoload without loading it;
+`strict' propagates loading errors."
   (let ((obj object)
-        (steps 0))
+        (steps 0)
+        keymap-autoload)
     ;; Cap the chase so a malformed alias cycle cannot loop forever;
     ;; real alias chains are always short.
-    (while (and (symbolp obj) obj (< steps 100))
+    (while (and (symbolp obj) obj (not keymap-autoload) (< steps 100))
       (let ((definition (and (fboundp obj) (symbol-function obj))))
         ;; keymap.c get_keymap with AUTOLOAD: a keymap-type autoload
         ;; (`kmacro-keymap', `facemenu-menu') is loaded on first use.
@@ -952,12 +950,14 @@ than signaled as an error."
                    (eq (nth 4 definition) 'keymap)
                    (fboundp 'autoload-do-load))
           (setq definition
-                (condition-case nil
-                    (autoload-do-load definition obj)
-                  (error nil))))
+                (cond ((eq autoload 'classify) (setq keymap-autoload obj) obj)
+                      ((eq autoload 'strict) (autoload-do-load definition obj))
+                      (t (condition-case nil
+                             (autoload-do-load definition obj)
+                           (error nil))))))
         (setq obj definition))
       (setq steps (1+ steps)))
-    (and (emacs-keymap-keymapp obj) obj)))
+    (or keymap-autoload (and (emacs-keymap-keymapp obj) obj))))
 
 (defun emacs-keymap--active-minor-mode-maps (alist)
   "Return list of keymaps in ALIST whose VAR symbol-value is non-nil.

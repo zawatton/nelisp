@@ -92,11 +92,11 @@ keymap builtins (`make-keymap', `define-key', ...) silently stay as the
   (defvar prefix-help-command 'describe-prefix-bindings
     "Command used to describe the bindings following a prefix key."))
 
-(defun emacs-keymap-builtins--require-keymap (object)
+(defun emacs-keymap-builtins--require-keymap (object &optional strict)
   "Resolve OBJECT as a keymap, signaling GNU's argument error otherwise."
   (if (and (consp object) (eq (car object) 'keymap))
       object
-    (or (emacs-keymap--get-keymap object)
+    (or (emacs-keymap--get-keymap object (and strict 'strict))
         (signal 'wrong-type-argument (list 'keymapp object)))))
 
 (defun emacs-keymap-builtins--key-events (key &optional allow-range)
@@ -349,7 +349,6 @@ Reverse enumeration leaves RESOLVE-FILTERS nil, as GNU get_keyelt does."
            ((and (consp entry) (eq (car entry) 'keymap))
             (setq tail (cdr entry) anchor entry previous entry))
            ((emacs-char-table-p entry)
-            (remhash entry emacs-keymap--native-runs)
             (set-char-table-range entry range (unless remove (or def t)))
             (throw 'stored def))
            ((or (vectorp entry) (and (eq (car-safe entry) t) (vectorp (cdr entry))))
@@ -849,13 +848,10 @@ to its legacy spelling.  This handoff is idempotent."
          (index (aref state 6))
          (prefix (aref state 0)))
     (if index
-        (when candidate
-          ;; Only the sequences for the requested definition need vectors.
-          ;; A top-level binding can be indexed by its event alone.
-          (puthash candidate
-                   (cons (if (= (length prefix) 0) event (cons prefix event))
-                         (gethash candidate index))
-                   index))
+        (puthash candidate
+                 (cons (emacs-keymap-builtins--where-is-append prefix event)
+                       (gethash candidate index))
+                 index)
       (let ((definition (aref state 3)))
         (when (or (eq candidate definition)
                   (and (consp definition) (equal candidate definition)))
@@ -869,8 +865,8 @@ to its legacy spelling.  This handoff is idempotent."
            (map (cond ((eq (car-safe cell) 'keymap) cell)
                       ((and cell (or (symbolp cell)
                                      (eq (car-safe cell) 'autoload)))
-                       (emacs-keymap--get-keymap binding)))))
-      (when map
+                       (emacs-keymap--get-keymap binding 'classify)))))
+      (when (consp map)
         (let* ((seen (aref state 2))
                (queued (and seen (gethash event seen)))
                (ancestors (aref state 1)))
@@ -906,91 +902,28 @@ When INDEX is given, collect all candidates in that reverse binding index."
 
 (defun emacs-keymap-builtins--where-is-candidates (definition maps noindirect nomenus)
   "Return DEFINITION's candidate sequences before checking shadowing."
-  (if (and nomenus (not noindirect) definition)
-      (let ((entries emacs-keymap--where-is-cache)
-            index sequences)
-        ;; Documentation switches between an explicit map and the active
-        ;; maps. Retain both indexes if the corresponding roots are unchanged.
-        (while (and entries (not index))
-          (let* ((entry (pop entries))
-                 (cached (aref entry 1))
-                 (current maps))
-            (when (eq (aref entry 0) meta-prefix-char)
-              (while (and cached current (eq (car cached) (car current)))
-                (setq cached (cdr cached) current (cdr current)))
-              (unless (or cached current)
-                (setq index (aref entry 2))))))
+  (if (and nomenus (not noindirect))
+      (let* ((cache emacs-keymap--where-is-cache)
+             (index (and cache (equal maps (aref cache 0)) (aref cache 1))))
         (unless index
-          (setq index (make-hash-table :test 'equal))
-          ;; Loading a prefix autoload can mutate maps during the walk.
-          ;; Publish only if the mutation hooks left this entry in place.
-          (let ((entry (vector meta-prefix-char (copy-sequence maps) nil)))
-            (when (>= (length emacs-keymap--where-is-cache) 4)
-              (setcdr (nthcdr 2 emacs-keymap--where-is-cache) nil))
-            (push entry emacs-keymap--where-is-cache)
-            (unwind-protect
-                (progn
-                  (emacs-keymap-builtins--where-is-scan nil maps nil t index)
-                  (aset entry 2 index))
-              (unless (aref entry 2)
-                (setq emacs-keymap--where-is-cache
-                      (delq entry emacs-keymap--where-is-cache))))))
-        (dolist (entry (gethash definition index) sequences)
-          (push (if (and (consp entry) (vectorp (car entry)))
-                    (emacs-keymap-builtins--where-is-append (car entry) (cdr entry))
-                  (emacs-keymap-builtins--where-is-append [] entry))
-                sequences)))
+          (setq cache (vector t (make-hash-table))
+                index (aref cache 1)
+                emacs-keymap--where-is-cache cache)
+          ;; A mutation or recursive lookup can invalidate a pending fill.
+          (unwind-protect
+              (progn
+                (emacs-keymap-builtins--where-is-scan nil maps nil t index)
+                (aset cache 0 maps))
+            (when (and (eq cache emacs-keymap--where-is-cache)
+                       (eq (aref cache 0) t))
+              (setq emacs-keymap--where-is-cache nil))))
+        (reverse (gethash definition index)))
+    (setq emacs-keymap--where-is-cache nil)
     (emacs-keymap-builtins--where-is-scan definition maps noindirect nomenus)))
 
 (defun emacs-keymap-builtins--where-is-map (state keymap)
-  "Visit the bindings in KEYMAP, including inherited entries.
-Character table entries are visited in character order, as in keymap.c."
-  (dolist (entry (cdr keymap))
-    (cond
-     ((consp entry)
-      (cond
-       ((eq (car entry) :emacs-keymap-parent)
-        (emacs-keymap-builtins--where-is-map state (cdr entry)))
-       ((and (eq (car entry) t) (vectorp (cdr entry)))
-        (let ((table (cdr entry)))
-          (dotimes (i (length table))
-            (let ((binding (aref table i)))
-              (when binding (emacs-keymap-builtins--where-is-visit i binding state))))))
-       ((eq (car entry) 'keymap)
-        (emacs-keymap-builtins--where-is-map state entry))
-       (t (emacs-keymap-builtins--where-is-visit (car entry) (cdr entry) state))))
-     ((emacs-char-table-p entry)
-      (emacs-keymap-builtins--where-is-char-table state entry))
-     ((vectorp entry)
-      (dotimes (i (length entry))
-        (let ((binding (aref entry i)))
-          (when binding (emacs-keymap-builtins--where-is-visit i binding state))))))))
-
-(defun emacs-keymap-builtins--where-is-char-table (state table)
-  "Visit the character runs of TABLE.
-Boot keymaps can have expanded native char-tables spanning all Unicode.
-Keep their compressed runs across lookups, as GNU caches reverse searches."
-  (if (emacs-char-table--native-p table)
-      (let ((entries (gethash table emacs-keymap--native-runs 'missing)))
-        (when (eq entries 'missing)
-          (let (collected)
-            (map-char-table
-             (lambda (key binding)
-               (push (cons (if (consp key) (cons (car key) (cdr key)) key)
-                           binding)
-                     collected))
-             table)
-            (when (>= (hash-table-count emacs-keymap--native-runs) 32)
-              (clrhash emacs-keymap--native-runs))
-            (setq entries (nreverse collected))
-            (puthash table entries emacs-keymap--native-runs)))
-        (dolist (entry entries)
-          (emacs-keymap-builtins--where-is-visit (car entry) (cdr entry) state)))
-    (map-char-table
-     (lambda (key binding)
-       (emacs-keymap-builtins--where-is-visit
-        (if (consp key) (cons (car key) (cdr key)) key) binding state))
-     table)))
+  "Visit the bindings in KEYMAP, including inherited entries."
+  (emacs-keymap-builtins--map-walk nil keymap state))
 
 (defun emacs-keymap-builtins--where-is-preference (keys preferred)
   "Return 2 for KEYS with PREFERRED, 1 for plain keys, or 0 otherwise."
@@ -1011,77 +944,81 @@ Keep their compressed runs across lookups, as GNU caches reverse searches."
     (unless (natnump binding)
       (or (and remapped (command-remapping binding nil maps)) binding))))
 
-(when (emacs-keymap-builtins--install-function-p 'where-is-internal)
-  (defun where-is-internal (definition &optional keymap firstonly noindirect no-remap)
-    "Return the active key sequences for DEFINITION.
+(defun emacs-keymap-builtins--where-is-internal (definition &optional keymap firstonly noindirect no-remap)
+  "Return the active key sequences for DEFINITION.
 KEYMAP may be a list of maps, a keymap to search before the global map,
 or nil to search the active maps.  FIRSTONLY requests one result.
 The value `non-ascii' accepts any first result.  Other non-nil values
 prefer ordinary bindings and exclude menu prefixes.  NOINDIRECT keeps
 menu definitions intact.  NO-REMAP disables command remapping."
-    (let* ((maps (mapcar #'emacs-keymap-builtins--require-keymap
-                         (cond ((and (consp keymap) (keymapp (car keymap))) keymap)
-                               (keymap (list keymap (current-global-map)))
-                               (t (let ((overriding-local-map nil)
-                                        (overriding-terminal-local-map nil)
-                                        (emacs-keymap-overriding-local-map nil)
-                                        (emacs-keymap-overriding-terminal-local-map nil))
-                                    (current-active-maps))))))
-           (nomenus (and firstonly (not (eq firstonly 'non-ascii))))
-           (preferred (or (cdr (assq where-is-preferred-modifier
-                                     '((A . 4194304) (alt . 4194304)
-                                       (s . 8388608) (super . 8388608)
-                                       (H . 16777216) (hyper . 16777216)
-                                       (S . 33554432) (shift . 33554432)
-                                       (C . 67108864) (control . 67108864))))
-                          0))
-           (target (or (and (not no-remap)
-                            (command-remapping definition nil maps))
-                       definition))
-           (advertised (and firstonly (symbolp target)
-                            (get target :advertised-binding)))
-           found ascii remappings)
-      (catch 'binding
-        (when advertised
-          (while (consp advertised)
-            (when (eq target (emacs-keymap-builtins--where-is-shadow-lookup
-                             maps (car advertised) nil))
-              (throw 'binding (car advertised)))
-            (setq advertised (cdr advertised)))
-          (when (and advertised
-                     (eq target (emacs-keymap-builtins--where-is-shadow-lookup
-                                 maps advertised nil)))
-            (throw 'binding advertised)))
-        (let ((keys-list (emacs-keymap-builtins--where-is-candidates
-                          target maps noindirect nomenus))
-              remapped)
-          (while (or keys-list (and (not remapped) remappings))
-            (unless keys-list
-              (setq keys-list remappings remapped t))
-            (let ((keys (pop keys-list)))
-              (when (equal target (emacs-keymap-builtins--where-is-shadow-lookup
-                                   maps keys remapped))
-                (let* ((size (length keys))
-                       (first (aref keys 0)))
-                  (cond
-                   ((and (not no-remap) (not remapped) (= size 2)
-                         (eq first 'remap) (symbolp (aref keys 1)))
-                    (setq remappings
-                          (append (emacs-keymap-builtins--where-is-candidates
-                                   (aref keys 1) maps noindirect nomenus)
-                                  remappings)))
-                   ((not (and (= size 1) (symbolp first) (get first 'non-key-event)))
-                    (when (stringp (aref keys (1- size)))
-                      (setq keys (copy-sequence keys))
-                      (aset keys (1- size) "(any string)"))
-                    (when (eq firstonly 'non-ascii) (throw 'binding keys))
-                    (when nomenus
-                      (let ((rank (emacs-keymap-builtins--where-is-preference keys preferred)))
-                        (when (= rank 2) (throw 'binding keys))
-                        (when (and (> rank 0) (not ascii)) (setq ascii keys))))
-                    (unless (member keys found) (push keys found)))))))))
-        (setq found (nreverse found))
-        (if firstonly (or ascii (car found)) found)))))
+  (let* ((maps (mapcar #'emacs-keymap-builtins--require-keymap
+                       (cond ((and (consp keymap) (keymapp (car keymap))) keymap)
+                             (keymap (list keymap (current-global-map)))
+                             (t (let ((overriding-local-map nil)
+                                      (overriding-terminal-local-map nil)
+                                      (emacs-keymap-overriding-local-map nil)
+                                      (emacs-keymap-overriding-terminal-local-map nil))
+                                  (current-active-maps))))))
+         (nomenus (and firstonly (not (eq firstonly 'non-ascii))))
+         (preferred (or (cdr (assq where-is-preferred-modifier
+                                   '((A . 4194304) (alt . 4194304)
+                                     (s . 8388608) (super . 8388608)
+                                     (H . 16777216) (hyper . 16777216)
+                                     (S . 33554432) (shift . 33554432)
+                                     (C . 67108864) (control . 67108864))))
+                        0))
+         (target (or (and (not no-remap)
+                          (command-remapping definition nil maps))
+                     definition))
+         (advertised (and firstonly (symbolp target)
+                          (get target :advertised-binding)))
+         found ascii remappings)
+    (catch 'binding
+      (when advertised
+        (while (consp advertised)
+          (when (eq target (emacs-keymap-builtins--where-is-shadow-lookup
+                           maps (car advertised) nil))
+            (throw 'binding (car advertised)))
+          (setq advertised (cdr advertised)))
+        (when (and advertised
+                   (eq target (emacs-keymap-builtins--where-is-shadow-lookup
+                               maps advertised nil)))
+          (throw 'binding advertised)))
+      (let ((keys-list (emacs-keymap-builtins--where-is-candidates
+                        target maps noindirect nomenus))
+            remapped)
+        (while (or keys-list (and (not remapped) remappings))
+          (unless keys-list
+            (setq keys-list remappings remapped t))
+          (let ((keys (pop keys-list)))
+            (when (equal target (emacs-keymap-builtins--where-is-shadow-lookup
+                                 maps keys remapped))
+              (let* ((size (length keys))
+                     (first (aref keys 0)))
+                (cond
+                 ((and (not no-remap) (not remapped) (= size 2)
+                       (eq first 'remap) (symbolp (aref keys 1)))
+                  (setq remappings
+                        (append (emacs-keymap-builtins--where-is-candidates
+                                 (aref keys 1) maps noindirect nomenus)
+                                remappings)))
+                 (t
+                  (when (stringp (aref keys (1- size)))
+                    (setq keys (copy-sequence keys))
+                    (aset keys (1- size) "(any string)"))
+                  (when (eq firstonly 'non-ascii) (throw 'binding keys))
+                  (when nomenus
+                    (let ((rank (emacs-keymap-builtins--where-is-preference keys preferred)))
+                      (when (= rank 2) (throw 'binding keys))
+                      (when (and (> rank 0) (not ascii)) (setq ascii keys))))
+                  (unless (or (and (= size 1) (symbolp first) (get first 'non-key-event))
+                              (member keys found))
+                    (push keys found)))))))))
+      (setq found (nreverse found))
+      (if firstonly (or ascii (car found)) found))))
+
+(when (emacs-keymap-builtins--install-function-p 'where-is-internal)
+  (defalias 'where-is-internal #'emacs-keymap-builtins--where-is-internal))
 
 (defun emacs-keymap-builtins--substitute-command-keys (original string &optional no-face include-menus)
   "Substitute ordinary command references without visiting every character in a buffer.
@@ -1169,18 +1106,18 @@ old load-only stubs because Org mutates menu keymaps during mode setup."
 (when (emacs-keymap-builtins--install-function-p 'keymap-prompt)
   (defalias 'keymap-prompt #'emacs-keymap-keymap-prompt))
 
-(defun emacs-keymap-builtins--map-table (function table)
-  "Visit TABLE's non-nil key bindings, copying reused range conses."
-  (map-char-table
-   (lambda (event value)
-     (when value
-       (funcall function
-                (if (consp event) (cons (car event) (cdr event)) event)
-                (unless (eq value t) value))))
-   table))
+(defun emacs-keymap-builtins--map-table-item (event value data)
+  "Dispatch a character-table binding.  DATA holds the callback and scan state."
+  (let ((key (if (consp event) (cons (car event) (cdr event)) event))
+        (binding (unless (eq value t) value))
+        (state (cdr data)))
+    (if state
+        (emacs-keymap-builtins--where-is-visit key binding state)
+      (funcall (car data) key binding))))
 
-(defun emacs-keymap-builtins--map-direct (function tail)
-  "Visit direct bindings in TAIL and return the remaining parent spine."
+(defun emacs-keymap-builtins--map-direct (function tail &optional state)
+  "Visit direct bindings in TAIL and return the remaining parent spine.
+With STATE, visit bindings for reverse lookup instead of calling FUNCTION."
   (let ((direct t))
     (while (and direct (consp tail))
       (let ((entry (car tail)))
@@ -1189,50 +1126,70 @@ old load-only stubs because Org mutates menu keymaps during mode setup."
           (let ((event (car entry)) (binding (cdr entry)))
             (if (or (eq event 'keymap) (eq event :emacs-keymap-parent))
                 (setq direct nil)
-              (funcall function event (unless (eq binding t) binding)))))
+              (when (eq binding t) (setq binding nil))
+              (if state
+                  (emacs-keymap-builtins--where-is-visit event binding state)
+                (funcall function event binding)))))
          ((symbolp entry)
-          (when (or (eq entry 'keymap) (emacs-keymap--get-keymap entry))
+          (when (or (eq entry 'keymap) (emacs-keymap--get-keymap entry 'classify))
             (setq direct nil)))
+         ;; Owned char-tables use tagged vectors in the standalone image.
          ((emacs-char-table-p entry)
-          (emacs-keymap-builtins--map-table function entry))
+          (emacs-char-table--map-keymap #'emacs-keymap-builtins--map-table-item
+                                       entry (cons function state)))
          ((vectorp entry)
           (let ((index 0) (size (length entry)))
             (while (< index size)
               (let ((binding (aref entry index)))
-                (funcall function index (unless (eq binding t) binding)))
+                (when (eq binding t) (setq binding nil))
+                (if state
+                    (emacs-keymap-builtins--where-is-visit index binding state)
+                  (funcall function index binding)))
               (setq index (1+ index)))))))
-      ;; The callback can modify the remaining spine.
+      ;; Read the next link after calling out, as map_keymap_internal does.
       (when direct (setq tail (cdr tail))))
     tail))
 
 (defun emacs-keymap-builtins--map-keymap-internal (function keymap)
   "Visit KEYMAP's direct bindings and return its unprocessed parent."
   (let ((tail (emacs-keymap-builtins--map-direct
-               function (cdr (emacs-keymap-builtins--require-keymap keymap)))))
+               function (cdr (emacs-keymap-builtins--require-keymap keymap t)))))
     (if (eq (car-safe (car-safe tail)) :emacs-keymap-parent)
         (cdar tail)
       tail)))
+
+(defun emacs-keymap-builtins--map-walk (function map state)
+  "Walk MAP and its parents.  STATE is non-nil for reverse lookup."
+  (let ((tail (cdr map)))
+    (while tail
+      (setq tail (emacs-keymap-builtins--map-direct function tail state))
+      (cond
+       ((null tail) nil)
+       ((eq (car-safe tail) 'keymap)
+        (setq tail (cdr tail)))
+       ((eq (car-safe (car-safe tail)) :emacs-keymap-parent)
+        (let ((parent (emacs-keymap--get-keymap
+                       (cdar tail) (if state 'classify 'strict))))
+          (setq tail (and (consp parent) (cdr parent)))))
+       ((consp tail)
+        (let ((parent (emacs-keymap--get-keymap
+                       (car tail) (if state 'classify 'strict))))
+          (when (consp parent)
+            (emacs-keymap-builtins--map-walk function parent state)))
+        (setq tail (cdr tail)))
+       (t
+        (let ((parent (emacs-keymap--get-keymap
+                       tail (if state 'classify 'strict))))
+          (setq tail (and (consp parent) (cdr parent)))))))
+    nil))
 
 (defun emacs-keymap-builtins--map-keymap (function keymap &optional sort-first)
   "Call FUNCTION on the event bindings in KEYMAP, including its parents.
 SORT-FIRST delegates event ordering to `map-keymap-sorted'."
   (if sort-first
       (map-keymap-sorted function keymap)
-    (let ((tail (emacs-keymap-builtins--map-direct
-                 function (cdr (emacs-keymap-builtins--require-keymap keymap)))))
-      (while tail
-        (if (consp tail)
-            (let ((entry (car tail)))
-              (cond
-               ((eq entry 'keymap)
-                (setq tail (emacs-keymap-builtins--map-direct function (cdr tail))))
-               ((eq (car-safe entry) :emacs-keymap-parent)
-                (setq tail (cdr entry)))
-               (t
-                (emacs-keymap-builtins--map-keymap function entry)
-                (setq tail (emacs-keymap-builtins--map-direct function (cdr tail))))))
-          (setq tail (emacs-keymap--get-keymap tail)))))
-    nil))
+    (emacs-keymap-builtins--map-walk
+     function (emacs-keymap-builtins--require-keymap keymap t) nil)))
 
 (when (emacs-keymap-builtins--install-function-p 'map-keymap)
   (defalias 'map-keymap #'emacs-keymap-builtins--map-keymap))
