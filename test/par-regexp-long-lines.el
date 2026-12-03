@@ -56,3 +56,19 @@
            ;; Header flags are a little-endian word at byte offset 8.
            (and entry (/= (logand (aref (car entry) 9) 1) 0))))))
 (terpri)
+
+(let ((text "** 日本 :ARCHIVE: 後\n"))
+  (prin1 (par-long-lines-search par-long-lines-archive text nil 10))
+  (terpri)
+  (prin1 (par-long-lines-search par-long-lines-archive text nil 16))
+  (terpri))
+
+(with-temp-buffer
+  (insert "** 一行目\n** 日 :ARCHIVE: 中\n" (make-string 5000 ?語))
+  (goto-char 3)
+  (insert "編")
+  (goto-char (point-min))
+  (let* ((case-fold-search nil)
+         (hit (re-search-forward par-long-lines-archive nil t)))
+    (prin1 (list hit (match-beginning 0) (match-string-no-properties 0))))
+  (terpri))

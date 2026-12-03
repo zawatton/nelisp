@@ -11,3 +11,6 @@
 (70002 70001 70000 t)
 (8016 "  :PROPERTIES:" "PROPERTIES" t)
 (drawer-first-map t)
+(nil nil nil t)
+(16 "** 日本 :ARCHIVE:" nil t)
+(23 9 "** 日 :ARCHIVE:")
