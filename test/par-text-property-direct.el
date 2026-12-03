@@ -48,3 +48,16 @@
     (prin1 (list (buffer-string) (- (buffer-modified-tick) tick)
                  (- (buffer-chars-modified-tick) chars)))
     (terpri)))
+
+(with-temp-buffer
+  (insert (make-string 128 ?a))
+  (put-text-property 1 110 'tag 'constant)
+  (let ((pos 1))
+    (while (< pos 129)
+      (put-text-property pos (1+ pos) 'face (if (zerop (% pos 2)) 'bold 'italic))
+      (setq pos (1+ pos))))
+  (prin1 (list (next-property-change 1)
+               (next-single-property-change 1 'tag)
+               (next-single-property-change 1 'tag nil 90)
+               (next-single-char-property-change 1 'tag)))
+  (terpri))

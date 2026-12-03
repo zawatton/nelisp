@@ -22052,41 +22052,42 @@ POSITION and OBJECT must be variables; OBJECT is rebound."
 ;; until the property differs.  Each scan below is one native loop over the tree
 ;; with no callback.
 (defun nelisp--tp-scan-fwd (root p0 base limit end-abs single prop)
-  "The change after tree offset P0 of ROOT, as an absolute position, else LIMIT.
-BASE is the position of offset 0 and END-ABS the position of the object's end.
-One descent finds the interval at P0 and, with it, the next interval
-\(GNU next_interval): the leftmost node of its right subtree, else the last
-ancestor the descent went left at.  Only a run of equal intervals descends again."
-  (let ((tot (aref root 4)) (n root) (b 0) (cur nil) (cs 0) (anc nil) (as 0)
-        (here nil) (nxt nil) (nstart 0) (ns 0) (sn nil) (done nil))
-    (while (null cur)
-      (let* ((l (aref n 0)) (lt (if l (aref l 4) 0)) (len (aref n 2)))
-        (cond ((< p0 (+ b lt)) (setq anc n as (+ b lt) n l))
-              ((or (< p0 (+ b lt len)) (null (aref n 1))) (setq cs (+ b lt) cur n))
-              (t (setq b (+ b lt len) n (aref n 1))))))
-    (setq ns (+ cs (aref cur 2)))
-    (if (>= ns tot)
-        limit
-      (setq sn (aref cur 1))
-      (if sn
-          (while (aref sn 0) (setq sn (aref sn 0)))
-        (setq sn anc))
-      (setq here (and single (nelisp--tp-textget (aref cur 3) prop)))
-      (let ((first cur))
-        (setq cur sn cs ns)
-        (while (not done)
-          (if (and (if single (eq here (nelisp--tp-textget (aref cur 3) prop))
-                     (nelisp--tp-plists-equal (aref first 3) (aref cur 3) nil))
-                   (or (null limit) (< (+ cs base) limit)))
-              (progn
-                (setq ns (+ cs (aref cur 2)))
-                (if (>= ns tot)
-                    (setq done t)
-                  (nelisp--tp-locate root ns cur cs)))
-            (setq nxt cur nstart cs done t))))
-      (if (or (null nxt) (>= (+ nstart base) (if (integerp limit) limit end-abs)))
-          limit
-        (+ nstart base)))))
+  "Return the next change after P0 in ROOT, translated by BASE.
+For SINGLE compare PROP values, otherwise compare whole plists.
+LIMIT is the result when no change precedes it.  END-ABS is the implicit
+bound when LIMIT is nil."
+  (let ((total (aref root 4)) (hi (- (or limit end-abs) base))
+        (node root) (offset 0) (current nil) (start 0) (ancestor nil))
+    ;; Find the initial interval and its successor without a traversal stack.
+    (while (null current)
+      (let* ((left (aref node 0))
+             (here (+ offset (if left (aref left 4) 0)))
+             (next (+ here (aref node 2))))
+        (cond ((< p0 here) (setq ancestor node node left))
+              ((or (< p0 next) (null (aref node 1))) (setq start here current node))
+              (t (setq offset next node (aref node 1))))))
+    (let ((next (+ start (aref current 2))) (result limit))
+      (when (and (< next hi) (< next total))
+        (let ((successor (aref current 1))
+              (plist (aref current 3)) (value nil))
+          (if successor
+              (while (aref successor 0) (setq successor (aref successor 0)))
+            (setq successor ancestor))
+          (when single (setq value (nelisp--tp-textget plist prop)))
+          (if (if single
+                  (eq value (nelisp--tp-textget (aref successor 3) prop))
+                (nelisp--tp-plists-equal plist (aref successor 3) nil))
+              ;; Resume once after the equal successor, then walk forward
+              ;; without descending again for each equal interval.
+              (let ((lo (+ next (aref successor 2))))
+                (when (and (< lo hi) (< lo total))
+                  (nelisp--tp-do-span (run pos root lo hi stop)
+                    (unless (if single
+                                (eq value (nelisp--tp-textget (aref run 3) prop))
+                              (nelisp--tp-plists-equal plist (aref run 3) nil))
+                      (setq result (+ pos base) stop t)))))
+            (setq result (+ next base)))))
+      result)))
 
 (defun nelisp--tp-scan-back (root p0 base limit start-abs single prop)
   "The change before tree offset P0 of ROOT, as an absolute position, else LIMIT.
@@ -22304,11 +22305,28 @@ GNU signals `invalid-regexp' for these, even when the buffer is empty."
 
 (provide 'prelude-overrides-w202)
 
+(defmacro nelisp--tp-forward-change (position object limit single prop)
+  "Scan the current native buffer directly for validated numeric arguments."
+  (let ((buffer (make-symbol "buffer")) (root (make-symbol "root"))
+        (end (make-symbol "end")))
+    `(let* ((,buffer (and (null ,object) (integerp ,position)
+                          (or (null ,limit) (integerp ,limit))
+                          nelisp--current-buffer))
+            (,root (and ,buffer (nelisp--tp-broot ,buffer)))
+            (,end (and ,buffer (nelisp--tp-bmax ,buffer))))
+       (if (and ,buffer (<= (nelisp--tp-bmin ,buffer) ,position)
+                (<= ,position ,end)
+                (or (null ,root) (= (aref ,root 4) (nelisp--tp-blen ,buffer))))
+           (if ,root
+               (nelisp--tp-scan-fwd ,root (1- ,position) 1 ,limit ,end ,single ,prop)
+             ,limit)
+         (nelisp--w202-property-change ,position ,object ,limit nil ,single ,prop)))))
+
 (unless (fboundp 'next-single-property-change)
   (defun next-single-property-change (position prop &optional object limit)
   "Return the next change in PROP after POSITION in OBJECT.
 Compare property values with `eq'.  Return LIMIT if no change precedes it."
-  (nelisp--w202-property-change position object limit nil t prop)))
+  (nelisp--tp-forward-change position object limit t prop)))
 (unless (fboundp 'previous-single-property-change)
   (defun previous-single-property-change (position prop &optional object limit)
   "Return the previous change in PROP before POSITION in OBJECT.
@@ -22319,7 +22337,7 @@ Compare property values with `eq'.  Return LIMIT if no change follows it."
   "Return the next text property change after POSITION in OBJECT.
 OBJECT defaults to the current buffer.  Return LIMIT if no change precedes
 it, or nil if there is no LIMIT and no change before the end of OBJECT."
-  (nelisp--w202-property-change position object limit nil nil nil)))
+  (nelisp--tp-forward-change position object limit nil nil)))
 (unless (fboundp 'previous-property-change)
   (defun previous-property-change (position &optional object limit)
   "Return the previous text property change before POSITION in OBJECT.

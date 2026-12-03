@@ -2323,18 +2323,21 @@ Checks read-only text and shifts/expands text-property intervals."
         (emacs-buffer--increment-ext-modified-tick ext)))))
 
 (defun emacs-buffer--propertize-around-advice (orig string &rest properties)
-  "Mirror successful `propertize' calls into the string-property sidecar."
-  (when (= (% (length properties) 2) 1)
-    (signal 'wrong-number-of-arguments
-            (list 'propertize (1+ (length properties)))))
-  (unless (stringp string)
-    (signal 'wrong-type-argument (list 'stringp string)))
+  "Mirror a validated `propertize' result into the compatibility string store."
   (let ((result (apply orig string properties)))
     (when (gethash string emacs-buffer--string-state)
-      (emacs-buffer-string-text-property 'copy string result)
-      (when properties
-        (emacs-buffer-string-text-property
-         'add result 0 (length result) properties)))
+      (emacs-buffer-string-text-property 'copy string result))
+    (when properties
+      (let ((end (length result)))
+        (when (> end 0)
+          (let ((ext (or (gethash result emacs-buffer--string-state)
+                         (puthash result (emacs-buffer--ext-make)
+                                  emacs-buffer--string-state))))
+            (emacs-buffer--set-ext-text-props
+             ext (emacs-buffer--tp-add (emacs-buffer--ext-text-props ext)
+                                       0 end properties))
+            (when (fboundp 'nelisp--string-mark-intervals)
+              (nelisp--string-mark-intervals result 'sidecar))))))
     result))
 
 (defvar emacs-buffer-builtins--modification-hooks-seen)
@@ -2581,13 +2584,19 @@ Checks read-only text and shifts/shrinks text-property intervals."
     (if (emacs-buffer--native-buffer-p target)
         (progn
           (emacs-buffer--barf-if-read-only s e target)
-          ;; The plain gap-buffer primitive counts an edit as one tick.
-          ;; The Lisp edit path applies GNU's logarithmic increment.
+          ;; The plain gap-buffer primitive can count a bulk edit as one
+          ;; tick.  Keep its existing indirect-buffer edit path and supply
+          ;; the logarithmic increment only when the primitive used one.
           (if (and (> (- e s) 1)
                    (null (nelisp-buffer-text-properties target))
                    (null (nelisp-buffer-overlays target)))
-              (nelisp--delete-region-reference start end)
+              (let ((tick (nelisp-buffer-tick target)))
+                (prog1 (funcall orig start end)
+                  (when (= (nelisp-buffer-tick target) (1+ tick))
+                    (dotimes (_ (1- (nelisp--case-modiff-ticks (- e s))))
+                      (nelisp-buffer--bump-tick target)))))
             (funcall orig start end)))
+
       (let* ((b (emacs-buffer--current))
              (ext (emacs-buffer--ensure-ext b)))
         (emacs-buffer--barf-if-read-only s e b)
