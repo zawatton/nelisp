@@ -921,7 +921,6 @@ GNU `load' evaluates a whole lexical file in one interpreter environment,
 and `(defvar SYM)' adds SYM to it, so later forms of the same file bind
 SYM dynamically.  Each form here is evaluated separately, so the loader
 carries these declarations forward in the environment it passes to `eval'.
-A non-nil value already includes the lexical environment's final t marker.
 `nelisp--load-eval-source-incremental' rebinds this to nil per file.")
 
   (defun emacs-load--bundle-member-boundary-p (gap)
@@ -941,30 +940,11 @@ scripts/build-nelisp-bootstrap.el writes `;;; >>> FILE' before and
            (null (cddr form))
            (symbolp (cadr form)))
       (unless (memq (cadr form) nelisp--load-file-local-specials)
-        (setq nelisp--load-file-local-specials
-              (cons (cadr form) (or nelisp--load-file-local-specials '(t))))))
+        (push (cadr form) nelisp--load-file-local-specials)))
      ((eq (car-safe form) 'progn)
       (mapc #'nelisp--load-note-local-specials (cdr form)))))
 
-  (defvar nelisp--load-eager-expander nil
-    "Eager macroexpander selected at entry to the current source file.")
-
   (defun nelisp--load-eval-one-form (form)
-    "Evaluate one top-level source FORM with the file's macroexpander.
-As in GNU readevalloop, expand the outer form first.  Top-level progn
-members are expanded and evaluated in order, so a macro defined by one
-member can expand the next one."
-    (if (not nelisp--load-eager-expander)
-        (nelisp--load-eval-expanded-form form)
-      (setq form (funcall nelisp--load-eager-expander form nil))
-      (if (eq (car-safe form) 'progn)
-          (let (result)
-            (dolist (subform (cdr form) result)
-              (setq result (nelisp--load-eval-one-form subform))))
-        (nelisp--load-eval-expanded-form
-         (funcall nelisp--load-eager-expander form t)))))
-
-  (defun nelisp--load-eval-expanded-form (form)
     "Evaluate FORM, treating a top-level `cc-provide' as `provide'.
 NeLisp's source evaluator bare-aborts on the CC Mode compile-time
 marker even when `cc-provide' is callable.  At interpreted load time
@@ -982,7 +962,9 @@ In a lexical file, FORM sees the file's earlier initializer-free
     (when (emacs-load--macro-alias-form-p form)
       (setq form (macroexpand-all form)))
     (let ((lexical (and (boundp 'lexical-binding) lexical-binding)))
-      (prog1 (eval form (and lexical (or nelisp--load-file-local-specials lexical)))
+      (prog1 (eval form (if (and lexical nelisp--load-file-local-specials)
+                            (append nelisp--load-file-local-specials '(t))
+                          lexical))
         (when lexical
           (nelisp--load-note-local-specials form)))))
 
@@ -1195,12 +1177,6 @@ scan unchanged."
           (last nil)
           (count 0)
           (nelisp--load-file-local-specials nil)
-          (nelisp--load-eager-expander
-           (and (fboundp 'internal-macroexpand-for-load)
-                (not (and load-file-name
-                          (string-suffix-p ".elc" load-file-name)))
-                'internal-macroexpand-for-load))
-          (macroexp--dynvars (and (boundp 'macroexp--dynvars) macroexp--dynvars))
           (native-probe-available (fboundp 'nelisp--read-all-from-string-native))
           (byte-source (not (multibyte-string-p source))))
       (while (let ((before pos))
@@ -4783,10 +4759,14 @@ DIRECTORY is the expansion base, or nil for a literal search."
                 (not (and directory
                           (emacs-load--directory-handler-p directory (aref checks 1))))))))
 
-  (defun emacs-load--find-file (file suffixes path newer &optional predicate)
+  (defvar emacs-load--lookup-magic nil
+    "Result slot for a lookup that needs to distinguish handler hits.")
+
+  (defun emacs-load--find-file (file suffixes path newer &optional predicate magic)
     "Find FILE using ordered SUFFIXES in PATH, as GNU openp does.
 NEWER selects by mtime within the first matching directory.  PREDICATE
-can be an access mask or a function that may return `dir-ok'."
+can be an access mask or a function that may return `dir-ok'.
+If MAGIC is a vector, mark its first slot for a handler hit."
     (unless (stringp file)
       (signal 'wrong-type-argument (list 'stringp file)))
     (let ((tail suffixes))
@@ -4803,7 +4783,8 @@ can be an access mask or a function that may return `dir-ok'."
            ;; A leading ./ has the same local candidates as its tail.
            ;; A handler can still inspect FILE's original spelling.
            (local-name (if (string-prefix-p "./" file) (substring file 2) file))
-           (suffixes (or suffixes '(""))))
+           (suffixes (or suffixes '("")))
+           (emacs-load--lookup-magic magic))
       (cond
        ((> (or mask 0) 7) nil)
        ;; With no suffix to append, a canonical absolute name can go
@@ -4843,9 +4824,9 @@ can be an access mask or a function that may return `dir-ok'."
                (base (cond
                       ((eq absolute 'literal) file)
                       ((or (null directory) (stringp directory))
-                       (expand-file-name file directory))
+                       (nelisp--expand-file-name-internal file directory))
                       ((file-name-absolute-p file)
-                       (expand-file-name file)))))
+                       (nelisp--expand-file-name-internal file nil)))))
           (when (and base (> (length base) 2) (string-prefix-p "/:" base))
             (setq base (substring base 2)))
           (when base
@@ -4874,12 +4855,14 @@ can be an access mask or a function that may return `dir-ok'."
          ((and handler (not mode))
           ;; GNU's file-readable-p expands the candidate before selecting
           ;; its handler.  openp still returns the original candidate.
-          (let* ((expanded (expand-file-name candidate))
+          (let* ((expanded (nelisp--expand-file-name-internal candidate nil))
                  (read-handler (find-file-name-handler expanded 'file-readable-p)))
             (when (if read-handler
                       (funcall read-handler 'file-readable-p expanded)
                     (file-readable-p expanded))
               ;; GNU returns a handler result immediately even with NEWER.
+              (when emacs-load--lookup-magic
+                (aset emacs-load--lookup-magic 0 t))
               (setq found candidate remaining nil))))
          (t
           (let ((probe (emacs-load--local-file-p candidate mode nil newer)))
@@ -4889,7 +4872,7 @@ can be an access mask or a function that may return `dir-ok'."
       (setq remaining (cdr remaining)))
     found)
 
-  (defun emacs-load--resolve-file (file nosuffix must-suffix)
+  (defun emacs-load--resolve-file (file nosuffix must-suffix magic)
     "Resolve FILE using GNU load suffix and search-path semantics."
     (unless (string= file "")
       (let* ((suffixes (emacs-load--candidate-suffixes file nosuffix must-suffix))
@@ -4898,7 +4881,7 @@ can be an access mask or a function that may return `dir-ok'."
                    (functionp load-path-filter-function))
           (setq path (funcall load-path-filter-function path file
                               (unless nosuffix suffixes))))
-        (emacs-load--find-file file suffixes path load-prefer-newer))))
+        (emacs-load--find-file file suffixes path load-prefer-newer nil magic))))
 
   (defun locate-file-internal (filename path &optional suffixes predicate)
     "Search PATH for FILENAME with ordered SUFFIXES and optional PREDICATE."
@@ -4929,11 +4912,12 @@ access modes."
                          (condition-case nil (substitute-in-file-name file)
                            (error nil))
                        (substitute-in-file-name file)))
+               (magic (vector nil))
                (resolved (and file
-                              (emacs-load--resolve-file file nosuffix must-suffix))))
+                              (emacs-load--resolve-file file nosuffix must-suffix magic))))
           (cond
            (resolved
-            (let ((handler (and (find-file-name-handler resolved 'file-exists-p)
+            (let ((handler (and (aref magic 0)
                                 (find-file-name-handler resolved
                                                         (if (equal file resolved) 'load t)))))
               (if handler

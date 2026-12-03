@@ -380,12 +380,10 @@ bootstrap, ahead of the bundled mode definitions that create abbrev tables."
         (owner (symbol-file 'cl-pushnew 'defun)))
     (unless (equal owner provider)
       (nemacs-runtime-image-preload--load-source-file provider)))
-  ;; Install the source provider that the baked native rows were verified
-  ;; against. GNU's eager expander honors the skip marker during this preload;
-  ;; ordinary source loads still use their normal expansion context.
-  (let ((macroexp--pending-eager-loads '(skip)))
-    (load (concat repo-root "/vendor/emacs-lisp/emacs-lisp/regexp-opt.el")
-          nil 'no-message t t))
+  ;; regexp-opt is otherwise autoloaded from its .elc; its functions run
+  ;; on every `regexp-opt' call during startup, faster from source.
+  (load (concat repo-root "/vendor/emacs-lisp/emacs-lisp/regexp-opt.el")
+        nil 'no-message t t)
   ;; GNU's dumped loaddefs.el also makes the Edit > Bookmarks keymap a
   ;; function, so the menu item is a submenu.  Only the variable reaches
   ;; this image through the bootstrap's selective loaddefs read.

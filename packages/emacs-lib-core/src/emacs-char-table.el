@@ -1318,28 +1318,31 @@ If UNICODE-VALUES is non-nil, decode VALUE before passing it to FUNCTION."
     (function table slots base width range value data)
   "Walk owned SLOTS at BASE, with WIDTH characters per slot.
 RANGE holds the start of the pending run and the end of the traversal.
-Read each slot when reached so a callback can change later entries."
-  (let* ((from (car range))
+Read each slot when reached so a callback can change later entries.
+A scalar slot covers its entire block. Reload the default only after
+returning from code that may call the callback."
+  (let* ((native (emacs-char-table--native-vector-bridge-p))
+         (from (car range))
          (to (cdr range))
          (index (max 0 (/ (- from base) width)))
          (char (+ base (* width index)))
-         (end (min to (1- (+ base (* width (length slots)))))))
+         (end (min to (1- (+ base (* width (length slots))))))
+         (default (emacs-char-table--raw-ref table emacs-char-table--i-default)))
     (while (<= char end)
-      (let ((entry (aref slots index))
+      (let ((entry (if native (nelisp--raw-aref slots index) (aref slots index)))
             (next (+ char width)))
         (cond
-         ((and (> width 1) (emacs-char-table--topology-node-p entry))
+         ((and entry (> width 1) (emacs-char-table--topology-node-p entry))
           (let ((children (aref entry 1)))
             (when (>= to next)
               (setcdr range (1- next)))
             (setq value (emacs-char-table--map-owned-slots
                          function table children char (/ width (length children))
                          range value data)))
-          (setcdr range to))
+          (setcdr range to)
+          (setq default (emacs-char-table--raw-ref table emacs-char-table--i-default)))
          (t
-          (unless entry
-            (setq entry (emacs-char-table--raw-ref
-                         table emacs-char-table--i-default)))
+          (setq entry (or entry default))
           (unless (eq value entry)
             (let ((parent (and (null value)
                                (emacs-char-table--raw-ref
@@ -1347,10 +1350,14 @@ Read each slot when reached so a callback can change later entries."
               (when parent
                 (setcdr range (1- char))
                 (setq value (emacs-char-table--map-owned-parent
-                             function parent range data)))
+                             function parent range data))
+                (setq default (emacs-char-table--raw-ref
+                               table emacs-char-table--i-default)))
               (when (and value (or (null parent) (not (eq value entry))))
                 (setcdr range (1- char))
-                (emacs-char-table--map-owned-call function range value data)))
+                (emacs-char-table--map-owned-call function range value data)
+                (setq default (emacs-char-table--raw-ref
+                               table emacs-char-table--i-default))))
             (setq value entry)
             (setcar range char)
             (setcdr range to))))

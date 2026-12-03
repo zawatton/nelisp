@@ -1556,9 +1556,107 @@
                               0)
                           0)
                       0)))))))))
+    ;; Bforward_char's in-range path. Point is a character position;
+    ;; the gap and cached character/byte pair are independent of it.
+    ;; Decline before changing point when Lisp must signal an error.
+    (defun nl_buf_forward_char (stk sp resw b)
+      (let* ((a (heap-read-u64 stk (* (- sp 1) 8))))
+        (if (if (= a 3) 0 (/= (logand a 3) 1)) -3
+          (let* ((r (- b 6))
+                 (gap (ptr-read-u64 r 112)) (pend (ptr-read-u64 r 104))
+                 (ns (ptr-read-u64 r 64)) (ne (ptr-read-u64 r 72))
+                 (lo (if (= ns 3) 5 ns))
+                 (hi (if (= ne 3) (+ (ptr-read-u64 r 120) 4) ne))
+                 (pt (if (= pend 3) (+ gap 4) pend)))
+            (if (or (/= (logand gap 3) 1) (/= (logand lo 3) 1)
+                    (/= (logand hi 3) 1) (/= (logand pt 3) 1))
+                -3
+              (let* ((target (+ (sar pt 2) (if (= a 3) 1 (sar a 2)))))
+                (if (if (< target (sar lo 2)) 1 (> target (sar hi 2)))
+                    -3
+                  (let* ((pos (+ (shl target 2) 1)))
+                    (seq
+                     (wf_dirty)
+                     (ptr-write-u64 r 104 (if (= pos (+ gap 4)) 3 pos))
+                     (ptr-write-u64 resw 0 3)
+                     0)))))))))
+    ;; Consume bytes in one physical span, stopping at the first nonmember.
+    ;; An ASCII member always consumes one character regardless of encoding.
+    (defun nl_gb_skip_ascii_span (d start end low high)
+      (let* ((i start) (go 1))
+        (seq
+         (while (if (= go 1) (< i end) 0)
+           (let* ((c (ptr-read-u8 d i))
+                  (hit (if (< c 64) (logand low (shl 1 c))
+                         (if (< c 128) (logand high (shl 1 (- c 64))) 0))))
+             (if (= hit 0) (setq go 0) (setq i (+ i 1)))))
+         (- i start))))
+    ;; Bskip_chars_forward with a short positive literal ASCII set and
+    ;; a fixnum or nil limit. The Lisp scanner handles the full set syntax.
+    (defun nl_buf_skip_ascii (stk sp resw b)
+      (let* ((spec (heap-read-u64 stk (* (- sp 2) 8)))
+             (lim (heap-read-u64 stk (* (- sp 1) 8))))
+        (if (or (/= (logand spec 7) 4)
+                (if (= lim 3) 0 (/= (logand lim 3) 1)))
+            -3
+          (let* ((sh (- spec 4)) (chars (logand (ptr-read-u64 sh 0) 9223372036854775807))
+                 (bytes (ptr-read-u64 sh 8)))
+            (if (or (> chars 8) (if (< bytes 0) 0 (/= chars bytes))) -3
+              (let* ((d (ptr-read-u64 sh 24)) (i 0) (low 0) (high 0) (ok 1))
+                (seq
+                 (while (if (= ok 1) (< i chars) 0)
+                   (let* ((c (ptr-read-u8 d i)))
+                     (seq
+                      (if (or (>= c 128) (= c 45) (= c 91) (= c 92)
+                              (and (= i 0) (= c 94)))
+                          (setq ok 0)
+                        (if (< c 64) (setq low (logior low (shl 1 c)))
+                          (setq high (logior high (shl 1 (- c 64))))))
+                      (setq i (+ i 1)))))
+                 (if (= ok 1) (nl_buf_skip_ascii_set resw (- b 6) lim low high) -3))))))))
+    (defun nl_buf_skip_ascii_set (resw r lim low high)
+      (let* ((h (nl_gb_ok r)) (ne (ptr-read-u64 r 72)) (pend (ptr-read-u64 r 104)))
+        (if (or (= h 0) (if (= ne 3) 0 (/= (logand ne 3) 1))
+                (if (= pend 3) 0 (/= (logand pend 3) 1)))
+            -3
+          (let* ((len (sar (ptr-read-u64 r 120) 2))
+                 (gap (sar (ptr-read-u64 r 112) 2))
+                 (pt (if (= pend 3) gap (- (sar pend 2) 1)))
+                 (end (if (= ne 3) len (- (sar ne 2) 1)))
+                 (l (if (= lim 3) end (- (sar lim 2) 1)))
+                 (limit (if (< l end) l end)))
+            (if (or (< pt 0) (> limit len)) -3
+              (let* ((n 0))
+                (seq
+                 (if (and (< pt limit) (or (/= low 0) (/= high 0)))
+                     (let* ((d (ptr-read-u64 h 24))
+                            (lb (nl_gb_c2b r d pt))
+                            (gb (sar (ptr-read-u64 r 144) 2))
+                            (zb (sar (ptr-read-u64 r 152) 2))
+                            (gapb (- (logand (ptr-read-u64 h 0) 9223372036854775807) zb)))
+                       (seq
+                        (if (< lb gb)
+                            (let* ((stop (+ lb (- limit pt))))
+                              (setq n (nl_gb_skip_ascii_span d lb (if (< gb stop) gb stop) low high)))
+                          0)
+                        (if (and (>= (+ lb n) gb) (< (+ pt n) limit))
+                            (let* ((start (+ lb n gapb))
+                                   (stop (+ start (- limit (+ pt n)))))
+                              (setq n (+ n (nl_gb_skip_ascii_span d start stop low high))))
+                          0)))
+                   0)
+                 (if (> n 0)
+                     (let* ((new (+ pt n)))
+                       (seq (wf_dirty)
+                            (ptr-write-u64 r 104 (if (= new gap) 3 (+ (shl (+ new 1) 2) 1)))))
+                   0)
+                 (ptr-write-u64 resw 0 (+ (shl n 2) 1))
+                 0)))))))
     (defun nl_buf_leaf_run (id stk sp argc resw env)
       (let* ((b (nl_buf_current env)))
         (if (= b 0) -3
+          (if (= id 67) (nl_buf_forward_char stk sp resw b)
+          (if (= id 68) (nl_buf_skip_ascii stk sp resw b)
           (if (>= id 50) (nl_gb_leaf_run id stk sp argc resw b)
           (let* ((r (- b 6)))
             (if (<= id 42)
@@ -1583,7 +1681,7 @@
                     (if (= argc 0)
                         (if (= (logand len 3) 1) (seq (ptr-write-u64 resw 0 len) 0) -3)
                       -3))
-                (nl_buf_leaf_more id stk sp argc resw b))))))))
+                (nl_buf_leaf_more id stk sp argc resw b))))))))))
     ;; 43 goto-char, 46 bobp, 47 eobp, 48 narrow-to-region, 49 widen: B the buffer record.
     (defun nl_buf_leaf_more (id stk sp argc resw b)
       (let* ((pend (ptr-read-u64 (- b 6) 104)) (blen (ptr-read-u64 (- b 6) 112))
@@ -2056,12 +2154,13 @@
                   (m5_fx_call_list fn fn stk sp argc env resw (+ resw 16) (+ resw 16))
                 (let* ((rec (m5_fx_covered fn argc env 0)))
                   (if (= rec 0)
-                      ;; callpath2: a byte-code function or a Subr object on the
-                      ;; words (GNU funcall_general's COMPILEDP / SUBRP arms).  A
-                      ;; cons (an uncovered closure or lambda) has neither: it goes
-                      ;; straight to the generic apply.
-                      (if (if (= (logand fn 7) 2) 1 (= (nl_val_tag fn) 7)) -3
-                        (m5_fx_funcall_value fn 0 fn stk sp argc resw env))
+                      ;; Test the closure object as well as its cons shape.
+                      ;; An interpreted-function object is neither a cons nor
+                      ;; bytecode, but can hold a compiled captured body.
+                      (if (= (m5_fx_closure_def_p fn) 1)
+                          (m5_fx_funcall_cap fn fn stk sp argc resw env)
+                        (if (if (= (logand fn 7) 2) 1 (= (nl_val_tag fn) 7)) -3
+                          (m5_fx_funcall_value fn 0 fn stk sp argc resw env)))
                     (seq (if (= cache 0) 0 (m5_fx_funcall_site_fill cache fn rec))
                          (m5_fx_call_words rec fn (+ stk (* (- sp argc) 8)) argc
                                            env 0 resw 0)))))))))))
@@ -2077,6 +2176,7 @@
     ;; (`nelisp-standalone--callpath2-m5-defs'); other link sets answer 0 and
     ;; keep the ordinary paths.
     (defun m5_fx_closure_def_p (def) 0)
+    (defun m5_fx_funcall_cap (fn def stk sp argc resw env) -3)
     ;; gnu562: 0 when FW is a symbol object whose function cell holds no
     ;; closure, else 1.  Only a prefilter that spares the function lookup for
     ;; a byte-code function or a Subr: a 1 still goes through the
@@ -2099,7 +2199,7 @@
       (if (= (m5_fx_closure_def_p def) 0)
           (m5_fx_funcall_value fn fn def stk sp argc resw env)
         (let* ((rec (m5_fx_site_rec_neg cache def argc env)))
-          (if (= rec 0) -3
+          (if (= rec 0) (m5_fx_funcall_cap fn def stk sp argc resw env)
             (m5_fx_call_words rec fn (+ stk (* (- sp argc) 8)) argc env 0 resw 0)))))
     ;; gnu562: `m5_fx_site_rec' plus a negative entry for a closure that can
     ;; never be covered; the reader's definition is generated

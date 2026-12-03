@@ -6,6 +6,7 @@
 (mtime-tie (t first-elc))
 (directory-excluded "b/foo.el")
 (directory-predicate (nil "a/foo.el" "b/foo.el"))
+(internal-lookup-expansion "here.el")
 (path-elements ("here.el" "here.el" "here.el"))
 (expand-handler-omitted-base ("here.el" t))
 (relative-path "b/foo.el")

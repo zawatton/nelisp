@@ -47,7 +47,8 @@
         (provide 'par-load-find-file-virtual))
       t))))
 
-(let* ((root (file-name-as-directory (make-temp-file "par-load-find-file-" t)))
+(let* ((temp (make-temp-file "par-load-find-file-" t))
+       (root (concat temp "/.dotdir/sub/"))
        (a (concat root "a/"))
        (b (concat root "b/"))
        (default-directory root)
@@ -92,6 +93,17 @@
                                      (par-load-find-file-name
                                       root (locate-file "foo" load-path '(".el") 'exists))))
         (par-load-find-file-write (concat root "here.el") 'here)
+        (let ((expander (symbol-function 'expand-file-name)))
+          (unwind-protect
+              (progn
+                (fset 'expand-file-name (lambda (&rest _) (error "public expansion")))
+                (par-load-find-file-row
+                 'internal-lookup-expansion
+                 (condition-case err
+                     (par-load-find-file-name
+                      root (locate-file "../here" (list a) '(".el")))
+                   (error (car err)))))
+            (fset 'expand-file-name expander)))
         (par-load-find-file-row 'path-elements
                                (mapcar (lambda (path)
                                          (par-load-find-file-name
@@ -179,4 +191,4 @@
             (par-load-find-file-row 'handler-relative-path
                                    (list (locate-library "virtual" nil '(nil))
                                          (locate-library "virtual" nil '("")))))))
-    (delete-directory root t)))
+    (delete-directory temp t)))

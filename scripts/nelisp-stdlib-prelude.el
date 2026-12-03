@@ -2910,7 +2910,7 @@ With UNQUOTED, the caller has ruled out a leading `/:' in the names."
            ((and (not (nelisp--windows-paths-p))
                  (not (nelisp--file-name-absolute-posix-p base)))
             (let ((dir (and (boundp 'invocation-directory) invocation-directory)))
-              (setq base (expand-file-name
+              (setq base (nelisp--expand-file-name-internal
                           base (if (and (stringp dir)
                                         (nelisp--file-name-absolute-posix-p dir))
                                    dir "/")))))
@@ -2921,7 +2921,7 @@ With UNQUOTED, the caller has ruled out a leading `/:' in the names."
       (when (and (not handler) (not (eq base path))
                  (not (nelisp--file-name-absolute-posix-p base))
                  (not (nelisp--windows-paths-p)))
-        (setq base (expand-file-name base)
+        (setq base (nelisp--expand-file-name-internal base nil)
               handler (and handlers (find-file-name-handler base 'expand-file-name))))
       (cond
        (handler (nelisp--expand-file-name-handler handler path base))
@@ -2976,6 +2976,10 @@ With UNQUOTED, the caller has ruled out a leading `/:' in the names."
   "Convert PATH to an absolute, canonical file name relative to BASE.
 BASE defaults to the current buffer's `default-directory'.  Resolve dot
 components lexically, without following symbolic links."
+  (nelisp--expand-file-name-internal path base))
+
+(defun nelisp--expand-file-name-internal (path base)
+  "Expand PATH for file primitives without calling the public Lisp entry."
   (or (nelisp--expand-local-file-name path (or base default-directory))
       (nelisp--expand-file-name-dispatch path base)))
 
@@ -3052,6 +3056,8 @@ components lexically, without following symbolic links."
                            result))))))))))
     (if (and name
              (or (null file-name-handler-alist)
+                 (nelisp--local-file-name-operation-p
+                  path directory 'expand-file-name)
                  ;; GNU fileio.c Fexpand_file_name consults the handlers for
                  ;; NAME and DEFAULT-DIRECTORY; when neither has one (as for
                  ;; ordinary local paths with e.g. `epa-file-handler'
@@ -6894,27 +6900,14 @@ quotes in OBJECTS are preserved.
         (setq tail (cdr tail)))
       acc))
    ((stringp seq)
-    (let ((n (length seq)))
-      (if (= n (string-bytes seq))
-          ;; GNU fns.c uses one unibyte destination, even for ASCII input
-          ;; marked multibyte, and does not copy string properties.
-          (let ((out (make-string n 0)) (i 0) (j (1- n)))
-            (if (and (fboundp 'nelisp--raw-aref) (fboundp 'nelisp--raw-aset))
-                (while (< i n)
-                  (nelisp--raw-aset out i (nelisp--raw-aref seq j))
-                  (setq i (1+ i) j (1- j)))
-              (while (< i n)
-                (aset out i (aref seq j))
-                (setq i (1+ i) j (1- j))))
-            out)
-        ;; Join the reversed character slices once, so each byte is copied
-        ;; a constant number of times.
+    (or (and (fboundp 'nelisp--copy-reversed-string)
+             (nelisp--copy-reversed-string seq))
         (let ((plain (substring-no-properties seq)) (chunks nil) (i 0))
-          (while (< i n)
+          (while (< i (length plain))
             (let ((next (1+ i)))
               (push (substring plain i next) chunks)
               (setq i next)))
-          (apply #'concat chunks)))))
+          (apply #'concat chunks))))
    ((vectorp seq)
     (let* ((n (length seq)) (out (make-vector n nil)) (i 0))
       (while (< i n)
@@ -15062,10 +15055,7 @@ both must lie in the accessible portion, else `args-out-of-range'."
 (unless (fboundp 'backward-char)
   (defun backward-char (&optional n)
     "Move point N characters backward (forward if N is negative)."
-    (if n
-        (progn (unless (integerp n) (signal 'wrong-type-argument (list 'fixnump n)))
-               (forward-char (- n)))
-      (forward-char -1))))
+    (nelisp--motion-forward-char n t)))
 (unless (fboundp 'backward-word)
   (defun backward-word (&optional arg)
     "Move backward until encountering the beginning of a word."
@@ -15984,28 +15974,28 @@ lines moved forward; N plus lines moved backward).  Never signals."
 (unless (fboundp 'forward-line)
   (fset 'forward-line (symbol-function 'nelisp--forward-line-reference)))
 
-(defun nelisp--motion-forward-char (n)
-  "Move point N characters forward (backward if N negative; default 1).
-This is the body of `forward-char', kept apart so that the VM compiles it:
-`forward-char' itself carries an `interactive' form, which the VM never
-covers.  Probed against Emacs 30.1: point is clamped to the buffer bound
-even when the full move does not fit, and `end-of-buffer'/`beginning-of-
-buffer' is still signaled in that case (data nil, matching Emacs); a
-move that fits fully returns nil and signals nothing."
-  (or (null n) (integerp n) (nelisp--check-integer n))
+(defun nelisp--motion-forward-char (n &optional backward)
+  "Move N characters in the requested direction, clamping before signaling."
+  (unless (or (null n) (and (integerp n)
+                             (<= -2305843009213693952 n 2305843009213693951)))
+    (signal 'wrong-type-argument (list 'fixnump n)))
   (let* ((b (or nelisp--current-buffer (nelisp-buffer--ambient nil)))
-         (blen (nelisp-buffer-blen b))
-         (target (+ (or (nelisp-buffer-pend b) (1+ blen)) (or n 1)))
+         (gap (1+ (nelisp-buffer-blen b)))
+         (pt (or (nelisp-buffer-pend b) gap))
          (lo (or (nelisp-buffer-narrow-start b) 1))
-         (hi (or (nelisp-buffer-narrow-end b) (1+ (nelisp-buffer-len b)))))
+         (hi (or (nelisp-buffer-narrow-end b) (1+ (nelisp-buffer-len b))))
+         (distance (or n 1)))
+    ;; Compare distances before calculating the target. Even adding a
+    ;; valid fixnum to point, or negating the smallest fixnum, can overflow.
     (cond
-     ((> target hi)
+     ((if backward (< distance (- pt hi)) (> distance (- hi pt)))
       (nelisp-goto-char hi b)
       (signal 'end-of-buffer nil))
-     ((< target lo)
+     ((if backward (> distance (- pt lo)) (< distance (- lo pt)))
       (nelisp-goto-char lo b)
       (signal 'beginning-of-buffer nil))
-     (t (setf (nelisp-buffer-pend b) (if (= target (1+ blen)) nil target))
+     (t (let ((target (if backward (- pt distance) (+ pt distance))))
+          (setf (nelisp-buffer-pend b) (if (= target gap) nil target)))
         nil))))
 
 (defun nelisp--motion-delete-region (s e)
@@ -16647,11 +16637,12 @@ RANGE is the one cons GNU reuses for every call.  DATA is callback context."
     (while (<= c max-char)
       (let ((this (nelisp--raw-aref slots (+ offset i)))
             (nextc (+ c chars-in-block)))
-        (if (and (< depth 3) (nelisp--sub-char-table-p this))
+        (if (and this (< depth 3) (nelisp--sub-char-table-p this))
             (progn
               (when (>= to nextc) (setcdr range (1- nextc)))
               (setq val (nelisp--map-sub-char-table function this val range top data)
-                    default (funcall nelisp--chartab-native-range top nil)))
+                    default (funcall nelisp--chartab-native-range top nil))
+              (setcdr range to))
           (when (null this)
             (setq this default))
           (unless (eq val this)
@@ -16675,8 +16666,8 @@ RANGE is the one cons GNU reuses for every call.  DATA is callback context."
                 ;; The callback may have changed the table's default.
                 (setq default (funcall nelisp--chartab-native-range top nil)))
               (setq val this from c)
-              (setcar range c))))
-        (setcdr range to))
+              (setcar range c))
+            (setcdr range to))))
       (setq i (1+ i) c (+ c chars-in-block)))
     val))
 
@@ -24766,7 +24757,7 @@ processors not available."
 ;; missing directory; because it ran first, it also kept that GNU-shaped
 ;; definition from ever being installed.
 (defun nelisp--file-access-p (filename operation mode)
-  (let* ((path (expand-file-name filename))
+  (let* ((path (nelisp--expand-file-name-internal filename nil))
          (handler (and file-name-handler-alist
                        (find-file-name-handler path operation))))
     (if handler (funcall handler operation path)
@@ -24916,7 +24907,9 @@ processors not available."
       (if (not (eq fast 1))
           (if (eq id-format 'string) (nelisp--file-attributes-format-ids fast) fast)
         ;; GNU dired.c suppresses conditions from expansion alone.
-        (setq filename (condition-case nil (expand-file-name filename) (t nil)))
+        (setq filename (condition-case nil
+                           (nelisp--expand-file-name-internal filename nil)
+                         (t nil)))
         (when filename
           (let ((handler (and file-name-handler-alist
                               (find-file-name-handler filename 'file-attributes))))
@@ -25396,7 +25389,7 @@ Include dot entries. FULL requests absolute names; NOSORT returns entries
 in reverse enumeration order, as GNU's directory reader accumulates them."
       (when (or match count)
         (nelisp--w101-directory-arguments directory match count))
-      (let* ((path (expand-file-name directory))
+      (let* ((path (nelisp--expand-file-name-internal directory nil))
              (handler (and file-name-handler-alist
                            (find-file-name-handler path 'directory-files))))
         (if handler
@@ -25622,14 +25615,14 @@ through an undecoded unibyte buffer, so every byte value survives.
     ;; "" is `default-directory' after expansion, and a directory you can
     ;; enter is executable -- testing the empty name itself answered nil.
     (nelisp--check-string filename)
-    (= 0 (nelisp--syscall-path-int 21 (expand-file-name filename) 1))))  ; X_OK
+    (= 0 (nelisp--syscall-path-int 21 (nelisp--expand-file-name-internal filename nil) 1))))  ; X_OK
 ;; GNU fileio.c `file-accessible-directory-p': a directory one may enter.  GNU
 ;; find-func.el (required by GNU ert.el) calls it while loading.
 (unless (fboundp 'file-accessible-directory-p)
   (defun file-accessible-directory-p (filename)
     "Return non-nil if file FILENAME is the name of an accessible directory."
     (nelisp--check-string filename)
-    (let* ((absolute (expand-file-name filename))
+    (let* ((absolute (nelisp--expand-file-name-internal filename nil))
            (handler (find-file-name-handler absolute 'file-accessible-directory-p)))
       (cond
        (handler (funcall handler 'file-accessible-directory-p absolute))
@@ -31908,19 +31901,12 @@ function cell remains a special-form object; ordinary advice cannot wrap it."
     (fset 'nelisp--bytecode-set-buffer (nth 2 functions))))
 
 (let ((set-value (symbol-function 'nelisp--bytecode-set-buffer))
-      (current-value (symbol-function 'nelisp--bytecode-current-buffer))
-      (char-value (symbol-function 'forward-char)))
+      (current-value (symbol-function 'nelisp--bytecode-current-buffer)))
   (setq nelisp--bytecode-lisp-providers
         (append nelisp--bytecode-lisp-providers
                 (mapcar (lambda (name) (cons name (symbol-function name)))
                         '(eolp eobp bolp bobp forward-word))
-                (list (cons 'forward-char
-                            (lambda (n)
-                              (unless (or (null n)
-                                          (and (integerp n) (<= -2305843009213693952 n)
-                                               (< n 2305843009213693952)))
-                                (signal 'wrong-type-argument (list 'fixnump n)))
-                              (nelisp--motion-forward-char n)))
+                (list (cons 'forward-char (symbol-function 'nelisp--motion-forward-char))
                       (cons 'current-buffer current-value)
                       (cons 'set-buffer set-value)))))
 
@@ -32072,13 +32058,13 @@ a non-empty list of `t' and symbols, with no (NAME . VALUE) binding."
          ok)))
 
 ;; S4d: an anonymous lambda over read-only lexical variables.  The captured
-;; environment is `t'/bare-symbol declarations plus 1..4 (NAME . VALUE) pairs
+;; environment is `t'/bare-symbol declarations plus 1..5 (NAME . VALUE) pairs
 ;; with distinct names.  The VM compiles the body with the captured names as
 ;; the first locals (before the formals). The runtime passes the binding
 ;; pairs as rooted arguments, and a read fetches the current value from its
 ;; pair. The record's arity fields make the ordinary argument binders decline;
 ;; slot 7 is [MIN MAX REST-INDEX NAME...].
-(defconst nelisp--fx-cap-max 4)
+(defconst nelisp--fx-cap-max 5)
 (defconst nelisp--fx-cap-arity 1048576)
 (defvar nelisp--fx-cap-names nil
   "Captured names the body being compiled reads as locals (S4d), else nil.")

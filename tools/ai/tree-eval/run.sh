@@ -6,6 +6,10 @@
 #   https://github.com/emacs-evil/evil.git 76e094309f615594ced89afa7b32c2051715b402
 #   https://github.com/emacs-evil/goto-chg.git 72f556524b88e9d30dc7fc5b0dc32078c166fda7
 # TREE_BENCH_ROWS selects rows and TREE_BENCH_SAMPLES sets the sample count.
+# Select evil-elc with TREE_BENCH_EVIL_ELC pointing to a GNU-compiled checkout.
+# Select evil-org with TREE_BENCH_EVIL_ORG_SOURCE pointing to its exact .el file.
+# Evil and Org are loaded outside the evil-org workload timer.
+# Evil Org revision: https://github.com/Somelauw/evil-org-mode.git ad6608f6ef77f761ae1b95991887e1711f5ff003
 # Set TREE_BENCH_PROFILE_DIR for NeLisp snapshots or TREE_BENCH_CALLGRIND_DIR
 # for Callgrind output. Use uninstrumented samples for elapsed times.
 set -euo pipefail

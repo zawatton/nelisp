@@ -141,6 +141,7 @@ nlre-match-end
 nlre--match-string-entry
 current-buffer
 expand-file-name
+nelisp--expand-file-name-internal
 nelisp--expand-file-name-general
 nelisp--path-plain-p
 nelisp--windows-paths-p
@@ -156,10 +157,13 @@ nlre--nat-entry-ready
 nlre--nat-layout-ok
 nlre--nat-buffer-text
 nlre--nat-searchable-text
+nlre--nat-forward-text
 nlre--nat-run-buffer
 nlre--nat-looking-at-program
 nlre--looking-at
 nlre--nat-anchored-program
+nlre--nat-cache-entry
+nlre--nat-cache-valid-p
 nlre--re-search-backward
 nelisp--record-type
 set-marker

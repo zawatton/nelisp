@@ -258,13 +258,14 @@ As in GNU, PREDICATE may also be an access mask or one of the symbols
       found))
 
   (defun emacs-fns--path-canonical-p (path)
-    "Return non-nil when PATH has no `~', `:', `.'/`..' component or `//'.
-Conservative: any component starting with `.' (including hidden names) is
-rejected, so such paths keep the `expand-file-name' route.  Uses
-`string-search' because a per-character loop costs ~15x more on the
-standalone runtime and this runs once per `load-path' entry."
-    (not (or (string-prefix-p "." path)
-             (string-search "/." path)
+    "Return non-nil when PATH has no `~', `:', `.'/`..' component or `//'."
+    (not (or (member path '("." ".."))
+             (string-prefix-p "./" path)
+             (string-prefix-p "../" path)
+             (string-search "/./" path)
+             (string-search "/../" path)
+             (string-suffix-p "/." path)
+             (string-suffix-p "/.." path)
              (string-search "//" path)
              (string-search "~" path)
              (string-search ":" path))))

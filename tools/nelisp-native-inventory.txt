@@ -309,6 +309,7 @@ aset	native-must-stay	allocation/tagged-object primitive
 record	native-must-stay	allocation/tagged-object primitive
 recordp	native-must-stay	allocation/tagged-object primitive
 make-record	native-must-stay	allocation/tagged-object primitive
+nelisp--copy-reversed-string	native-must-stay	Clause 1: allocate and fill a property-free string with packed byte access; Lisp reference in reverse.
 nelisp--raw-aref	native-review	No classification row; review against Doc 211 §6.
 nelisp--raw-aset	native-review	No classification row; review against Doc 211 §6.
 nelisp--char-table-vector-bridge-p	native-review	No classification row; review against Doc 211 §6.
