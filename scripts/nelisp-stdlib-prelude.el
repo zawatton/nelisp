@@ -32193,9 +32193,34 @@ constant, a quoted datum, #'SYMBOL, or a variable held in a VM slot (VARS)."
           (setq x (cdr x)))))
     out))
 
+(defvar nelisp--fx-template-body nil
+  "Body being prepared for a native row's closure, with FX binding pairs.")
+(defvar nelisp--fx-preparing-lambda nil
+  "Non-nil while compiling `nelisp--fx-template-body'.")
+
 (defun nelisp--fx-lambda (form env &rest cells)
-  "Evaluate the function form FORM in ENV extended with the bindings CELLS."
-  (eval form (if cells (append cells env) env)))
+  "Instantiate FORM in ENV extended with the bindings CELLS.
+Native row installation can replace FORM with a prepared closure template."
+  (if (and (vectorp form) (= (length form) 5)
+           (eq (aref form 0) 'nelisp--fx-closure-template))
+      (let ((layout (aref form 2))
+            (captured nil)
+            (valid t))
+        ;; Late-bound locals can become special after the row was installed.
+        ;; Their argument is then a declaration marker instead of a cell.
+        (let ((rest cells))
+          (while (and valid rest)
+            (setq valid (consp (car rest))
+                  rest (cdr rest))))
+        (if valid
+            (progn
+              (while layout
+                (let ((entry (car layout)))
+                  (push (if (integerp entry) (nth entry cells) entry) captured))
+                (setq layout (cdr layout)))
+              (nelisp--closure-make (cons 'closure (cons captured (aref form 3)))))
+          (eval (aref form 1) (append cells env))))
+    (eval form (if cells (append cells env) env))))
 
 
 ;; Doc 243 S5: the compiler's state lives in special variables bound by
@@ -32350,7 +32375,8 @@ the variables a closure and the compiled code must share."
       (setq dynamic (list :const (nelisp--fxc-emit 1 name)))
       (nelisp--fxc-jump 8 end)
       (nelisp--fxc-place lexical))
-    (if (memq name nelisp--fxc-boxed)
+    (if (or (memq name nelisp--fxc-boxed)
+            (< slot (length nelisp--fx-cap-names)))
         (progn (nelisp--fxc-emit 2 slot) (setq cell (list :slot slot)))
       (let ((k (nelisp--fxc-emit 1 name)))
         (nelisp--fxc-emit 2 slot)
@@ -32501,7 +32527,9 @@ the variables a closure and the compiled code must share."
                            ((memq slot nelisp--fxc-late-slots)
                             (let ((v (nelisp--fxc-comp val)))
                               (push (nelisp--fxc-late-ir :late-set 34 sym slot v) items)))
-                           ((memq sym nelisp--fxc-boxed)
+                           ((or (memq sym nelisp--fxc-boxed)
+                                (and nelisp--fx-preparing-lambda
+                                     (< slot (length nelisp--fx-cap-names))))
                             (nelisp--fxc-emit 2 slot)
                             (let ((v (nelisp--fxc-comp val)))
                               (push (nelisp--fxc-box-call 'setcdr 2 (list :slot slot) v)
@@ -32599,13 +32627,9 @@ the variables a closure and the compiled code must share."
           (cons :or (nreverse vals))))
        ;; GNU `Finteractive' returns nil and evaluates nothing.
        ((eq op 'interactive) (nelisp--fxc-irk :const (nelisp--fxc-emit 1 nil)))
-       ;; A lambda is built at run time by `nelisp--fx-lambda' with
-       ;; the interpreter's own `eval', so the closure is the one
-       ;; the interpreter makes.  The VM keeps variables in slots,
-       ;; so only a variable no `setq' ever assigns can be copied
-       ;; into the closure's environment; one that is assigned
-       ;; (the closure would have to share its cell) stays with
-       ;; the interpreter.
+       ;; Native row installation uses the capture names in the call site
+       ;; to prepare this lambda. The general FX path builds it using eval.
+       ;; Each argument is a binding pair or a late special declaration.
        ((and (memq op '(function lambda))
              (let ((lam (if (eq op 'function) (cadr x) x)))
                (and (eq (car-safe lam) 'lambda) (consp (cdr lam))
@@ -32643,7 +32667,7 @@ the variables a closure and the compiled code must share."
             (dolist (v cells)
               (push (nelisp--fxc-capture-cell (car v) (cdr v)) args))
             (setq args (nreverse args))
-            (cons :call (cons (nelisp--fxc-emit 16 (vector 'nelisp--fx-lambda nil nil nil nil)
+            (cons :call (cons (nelisp--fxc-emit 16 (vector 'nelisp--fx-lambda nil nil nil nil (mapcar #'car cells))
                                                 (+ 2 (length cells)))
                               (cons (length args) args))))))
        ;; nativecomp N3: handlers, as GNU's byte compiler emits them
@@ -33219,10 +33243,11 @@ The walk is `nelisp--fxc-comp' over the `nelisp--fxc-' state bound here."
                                             e nelisp--fx-declared))
                                     e))))
                   (setq nelisp--fxc-mutated (nelisp--fx-setq-targets expanded))
-                  ;; Writes to captured bindings still use the interpreter.
+                  ;; Only native-row templates guarantee FX binding pairs.
                   ;; Watch for a later special declaration before entering.
                   (dolist (n nelisp--fx-cap-names)
-                    (when (memq n nelisp--fxc-mutated)
+                    (when (and (not nelisp--fx-preparing-lambda)
+                               (memq n nelisp--fxc-mutated))
                       (throw 'nelisp--fx-unsupported nil))
                     (push n nelisp--fxc-lexlets))
                   (setq nelisp--fxc-boxed
@@ -33231,7 +33256,8 @@ The walk is `nelisp--fxc-comp' over the `nelisp--fxc-' state bound here."
                   ;; A boxed parameter gets its cell on entry.
                   (let ((pre nil) (i 0))
                     (dolist (p params)
-                      (when (memq p nelisp--fxc-boxed)
+                      (when (and (>= i (length nelisp--fx-cap-names))
+                                 (memq p nelisp--fxc-boxed))
                         (let ((kn (nelisp--fxc-emit 1 p)))
                           (nelisp--fxc-emit 2 i)
                           (let ((v (nelisp--fxc-box-call 'cons 2 (list :const kn) (list :slot i))))
@@ -33638,8 +33664,14 @@ meanwhile would otherwise record `none' again behind the compilation)."
                    (inhibit-message t)
                    (macros (nelisp--fx-macros-used body))
                    (nelisp--fx-expand (and macros t))
-                   ;; A lambda inside a captured-variable body stays interpreted.
-                   (nelisp--fx-outer-env (and (null capnames) env))
+                   (nelisp--fx-preparing-lambda
+                    (and nelisp--fx-template-body (eq body nelisp--fx-template-body)))
+                   (nelisp--fx-want-ir (or nelisp--fx-want-ir nelisp--fx-preparing-lambda))
+                   ;; The nested site gets the captured pairs through slots.
+                   (nelisp--fx-outer-env
+                    (if nelisp--fx-preparing-lambda
+                        (or (cl-remove-if #'consp env) (list t))
+                      (and (null capnames) env)))
                    (nelisp--fx-cap-names capnames)
                    (c (condition-case nil (nelisp--fx-compile (cons 'progn (if (and (stringp (car body)) (cdr body)) (cdr body) body))
                                                               (append capnames (car shape)))
