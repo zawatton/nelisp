@@ -704,15 +704,16 @@ times, so `(exp -1.0e6)' took ~1.44e6 iterations and `(exp -1.0e9)' ~1.44e9
       result)))
 (unless (fboundp 'buffer-substring-no-properties)
   (fset 'buffer-substring-no-properties (symbol-function 'nelisp--buffer-substring-no-properties-reference)))
-;; `substring' always allocates a fresh string (native arm, like real
-;; Emacs), never `eq' to its input, but it copies the source's text
-;; properties onto that result (GNU Fsubstring, Doc 227), so they are
-;; stripped again here.
 (unless (fboundp 'substring-no-properties)
   (defun substring-no-properties (string &optional from to)
+    "Copy the selected part of STRING without its text properties."
+    (unless (stringp string)
+      (signal 'wrong-type-argument (list 'stringp string)))
     (let ((result (substring string from to)))
-      (when (gethash result nelisp--tp-string-properties)
-        (nelisp--tp-set-intervals result nil))
+      (when (or (gethash result nelisp--tp-string-properties)
+                (and (boundp 'emacs-buffer--string-state)
+                     (gethash result emacs-buffer--string-state)))
+        (set-text-properties 0 (length result) nil result))
       result)))
 ;; Doc 210: strings can carry properties now, so this can no longer be
 ;; plain `equal' -- it additionally requires the same property plist

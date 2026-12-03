@@ -35610,6 +35610,39 @@ bytes are written into a fresh 8-byte buffer instead."
   `(;; symbol-name str-bytes -> Symbol(tag4).  A Str (tag5) keeps ptr@16/len@24,
     ;; a MutStr (tag6) wraps NlStr* @8 with ptr@8/len@16.  nl_alloc_symbol takes
     ;; (bytes-ptr len result-slot).
+    ;; Allocate the property-free reversed string directly in the string
+    ;; heap. Read SRC again after allocating: the allocator may collect.
+    (defun bf_copy_reversed_string_w (args _pad)
+      (let* ((src (wf_arg_word args 0)))
+        (if (/= (logand src 7) 4) 3
+          (let* ((header (- src 4))
+                 (chars (ptr-read-u64 header 0))
+                 (size (ptr-read-u64 header 8))
+                 (n (if (< size 0) chars size))
+                 (uni (if (= chars n) 1 0))
+                 (out (nl_string_new 0 n uni)))
+            (if (= out 0) 0
+              (let* ((dst-header (- out 4))
+                     (dst (ptr-read-u64 dst-header 24))
+                     (data (ptr-read-u64 (- (wf_arg_word args 0) 4) 24))
+                     (end n) (pos 0) (start 0))
+                (seq
+                 (if (= uni 1)
+                     (while (> end 0)
+                       (setq end (- end 1))
+                       (ptr-write-u8 dst pos (ptr-read-u8 data end))
+                       (setq pos (+ pos 1)))
+                   (seq
+                    (ptr-write-u64 dst-header 0 chars)
+                    (while (> end 0)
+                      (setq start (- end 1))
+                      (while (and (> start 0)
+                                  (= (logand (ptr-read-u8 data start) 192) 128))
+                        (setq start (- start 1)))
+                      (nl_string_copy_bytes (+ data start) (+ dst pos) (- end start))
+                      (setq pos (+ pos (- end start)))
+                      (setq end start))))
+                 out)))))))
     (defun bf_str_ptr (sx0)
       (let* ((sx (nl_str_target sx0)) (tag (sexp-tag sx)))
         (if (or (= tag 6) (= tag 15))
@@ -43697,7 +43730,7 @@ into that constant unconditionally is what broke every aarch64 build."
     ((:lit "aref")        :word . (bf_aref_nemacs_bridge_w args env 0))
     ((:lit "elt")         :word . (bf_elt_w args 0))
     ((:lit "aset")        :word . (bf_aset_nemacs_bridge_w args env 0))
-    ((:lit "nelisp--copy-reversed-string") :word . (nl_bi_copy_reversed_string_w args 0))
+    ((:lit "nelisp--copy-reversed-string") :word . (bf_copy_reversed_string_w args 0))
     ((:lit "nelisp--raw-aref") :word . (bf_aref_w args 0))
     ((:lit "nelisp--raw-aset") :word . (bf_aset_w args 0))
     ((:lit "nelisp--char-table-vector-bridge-p") :word . (wf_write_t_w 0))
@@ -46404,39 +46437,6 @@ the shared implementations preserve all handlers within the metadata bound."
         (if (or (= tag 6) (= tag 15))
             (heap-read-u64 (heap-sexp-payload sx) 16)
           (heap-sexp-length sx))))
-    ;; Allocate the property-free reversed string directly in the string
-    ;; heap. Read SRC again after allocating: the allocator may collect.
-    (defun nl_bi_copy_reversed_string_w (args _pad)
-      (let* ((src (wf_arg_word args 0)))
-        (if (/= (logand src 7) 4) 3
-          (let* ((header (- src 4))
-                 (chars (ptr-read-u64 header 0))
-                 (size (ptr-read-u64 header 8))
-                 (n (if (< size 0) chars size))
-                 (uni (if (= chars n) 1 0))
-                 (out (nl_string_new 0 n uni)))
-            (if (= out 0) 0
-              (let* ((dst-header (- out 4))
-                     (dst (ptr-read-u64 dst-header 24))
-                     (data (ptr-read-u64 (- (wf_arg_word args 0) 4) 24))
-                     (end n) (pos 0) (start 0))
-                (seq
-                 (if (= uni 1)
-                     (while (> end 0)
-                       (setq end (- end 1))
-                       (ptr-write-u8 dst pos (ptr-read-u8 data end))
-                       (setq pos (+ pos 1)))
-                   (seq
-                    (ptr-write-u64 dst-header 0 chars)
-                    (while (> end 0)
-                      (setq start (- end 1))
-                      (while (and (> start 0)
-                                  (= (logand (ptr-read-u8 data start) 192) 128))
-                        (setq start (- start 1)))
-                      (nl_string_copy_bytes (+ data start) (+ dst pos) (- end start))
-                      (setq pos (+ pos (- end start)))
-                      (setq end start))))
-                 out)))))))
     ;; A slash cannot occur inside a multibyte character. Slice the original
     ;; bytes directly and let the string allocator set the character count.
     (defun nl_file_name_slice_w (sx directory)
