@@ -1,0 +1,17 @@
+NeLisp Win64 GUI preview
+
+Extract the complete ZIP to a folder on Windows x64, then double-click
+Start NeLisp.cmd. Keep the bin, lisp, packages, scripts, src and vendor
+directories together. This launcher starts the stock editor with -Q.
+
+The launcher records startup output in a per-launch
+%TEMP%\NeLisp-startup-*.log file. If startup fails, it displays the status,
+pauses so the message stays visible, and points to that log.
+
+C-x C-f opens a file. C-x C-s saves it. Alt+x opens the command prompt.
+C-x C-c closes NeLisp.
+
+This build was made from source revision @SOURCE_REVISION@.
+See BUILD-INFO.txt for the exact revision and build details.
+The native Windows executable and GUI library are included. The included LICENSE covers
+NeLisp and the bundled GNU Emacs libraries retain their notices.

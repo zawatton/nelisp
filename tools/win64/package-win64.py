@@ -1,0 +1,153 @@
+#!/usr/bin/env python3
+"""Package a verified Win64 GUI build run as a portable ZIP.
+
+Usage: package-win64.py RUN_DIR OUTPUT_ZIP
+
+RUN_DIR is a run directory written by tools/ai/win32-gui-regression.sh from
+this checkout; its stock smoke must have passed.  The ZIP contains the fresh
+PE, GUI DLL and stock runtime image from that run, the launcher and README
+from tools/win64/, LICENSE, and BUILD-INFO.txt recording the source revision
+the run was built from.  Wine-only test files (winsqlite3.dll) are refused.
+Normally invoked by tools/win64/build-win64-zip.sh.
+"""
+from datetime import datetime, timezone
+from hashlib import file_digest, sha256
+from json import loads
+from pathlib import Path
+from subprocess import check_output
+from sys import argv
+from zipfile import ZIP_DEFLATED, ZipFile
+
+SHIPPED_DIRECTORIES = ("bin", "lisp", "packages", "scripts", "src", "vendor")
+REQUIRED_MEMBERS = ("bin/nelisp.exe", "bin/nemacs-win32.dump",
+                    "bin/nelisp-win32-gui.dll", "bin/nemacs-win32.cmd",
+                    "bin/nemacs-win32-start.el")
+PASS_MARKER = "WIN32-GUI PASS build stock-image launcher"
+
+
+def git(root, *args):
+    return check_output(["git", "-C", str(root), *args], text=True)
+
+
+def source_identity(root):
+    """Return the checkout's revision, branch and local-change summary."""
+    head = git(root, "rev-parse", "HEAD").strip()
+    branch = git(root, "rev-parse", "--abbrev-ref", "HEAD").strip()
+    describe = git(root, "describe", "--always", "--dirty", "--tags").strip()
+    status = [entry for entry in git(
+        root, "status", "--porcelain", "-z", "--untracked-files=all").split("\0") if entry]
+    diff = check_output(["git", "-C", str(root), "diff", "--binary", "HEAD"])
+    untracked = sorted(line[3:] for line in status if line.startswith("?? "))
+    digest = sha256(diff)
+    for name in untracked:
+        digest.update(name.encode() + b"\0" + (root / name).read_bytes())
+    return {
+        "source_revision": head,
+        "source_branch": branch,
+        "source_describe": describe,
+        "source_dirty": bool(status),
+        "source_changes": [line[3:] for line in status],
+        "source_changes_sha256": digest.hexdigest() if status else "",
+    }
+
+
+def main():
+    if len(argv) != 3:
+        raise SystemExit(__doc__)
+    run, output = Path(argv[1]).resolve(), Path(argv[2]).resolve()
+    root = Path(__file__).resolve().parents[2]
+    if output.exists():
+        raise SystemExit(f"Output already exists: {output}")
+    identity = source_identity(root)
+
+    stock_result = (run / "result.log").read_text(encoding="utf-8")
+    if PASS_MARKER not in stock_result:
+        raise SystemExit(f"The Win64 stock build in {run} has no passing result")
+    dist = run / "wine-prefix" / "drive_c" / "NeLisp"
+    for directory in SHIPPED_DIRECTORIES:
+        if not (dist / directory).is_dir():
+            raise SystemExit(f"Missing shipped directory: {dist / directory}")
+    shipped = sorted(
+        file for directory in SHIPPED_DIRECTORIES
+        for file in (dist / directory).rglob("*") if file.is_file())
+    if any(file.is_symlink() for file in shipped):
+        raise SystemExit("The distribution contains symbolic links")
+    if any(file.name.lower() == "winsqlite3.dll" for file in shipped):
+        raise SystemExit("The Wine-only SQLite test DLL leaked into the distribution")
+
+    exe = dist / "bin/nelisp.exe"
+    with exe.open("rb") as file:
+        if file.read(2) != b"MZ":
+            raise SystemExit("bin/nelisp.exe is not a PE file")
+        file.seek(0)
+        pe_sha = file_digest(file, "sha256").hexdigest()
+    metadata = loads((dist / "bin/nelisp.exe.version.json").read_text(encoding="utf-8"))
+    if metadata.get("target") != "x86_64-windows":
+        raise SystemExit(f"Unexpected PE target: {metadata}")
+    if metadata.get("binary_sha256") != pe_sha:
+        raise SystemExit("PE metadata does not describe this executable")
+    if metadata.get("source_revision") != identity["source_revision"]:
+        raise SystemExit(
+            f"The run was built from {metadata.get('source_revision')}, "
+            f"but this checkout is at {identity['source_revision']}")
+    run_mtime = (run / "result.log").stat().st_mtime
+    newer = [name for name in identity["source_changes"]
+             if (root / name).is_file() and (root / name).stat().st_mtime > run_mtime
+             and not name.startswith(("tools/win64/", "docs/"))]
+    if newer:
+        raise SystemExit("Sources changed after the build run: " + ", ".join(newer))
+
+    tools = root / "tools/win64"
+    revision = identity["source_revision"] + ("-dirty" if identity["source_dirty"] else "")
+    readme = (tools / "README.txt.in").read_text(encoding="ascii").replace(
+        "@SOURCE_REVISION@", revision)
+    lines = [
+        "NeLisp Win64 GUI build information",
+        f"source_revision: {identity['source_revision']}",
+        f"source_branch: {identity['source_branch']}",
+        f"source_describe: {identity['source_describe']}",
+        f"source_dirty: {'yes' if identity['source_dirty'] else 'no'}",
+    ]
+    if identity["source_dirty"]:
+        lines.append(f"source_changes_sha256: {identity['source_changes_sha256']}")
+        lines += [f"source_change: {name}" for name in identity["source_changes"]]
+    lines += [
+        f"pe_version: {metadata.get('version', '')}",
+        f"pe_sha256: {pe_sha}",
+        f"target: {metadata['target']}",
+        f"build_run: {run.name}",
+        f"packaged_utc: {datetime.now(timezone.utc).strftime('%Y-%m-%dT%H:%M:%SZ')}",
+    ]
+    build_info = "\r\n".join(lines) + "\r\n"
+
+    output.parent.mkdir(parents=True, exist_ok=True)
+    partial = output.with_name(output.name + ".partial")
+    partial.unlink(missing_ok=True)
+    with ZipFile(partial, "x", compression=ZIP_DEFLATED, compresslevel=6) as archive:
+        archive.write(tools / "Start NeLisp.cmd", "NeLisp/Start NeLisp.cmd")
+        archive.writestr("NeLisp/README.txt", readme)
+        archive.writestr("NeLisp/BUILD-INFO.txt", build_info)
+        archive.write(root / "LICENSE", "NeLisp/LICENSE")
+        for file in shipped:
+            archive.write(file, f"NeLisp/{file.relative_to(dist).as_posix()}")
+    with ZipFile(partial) as archive:
+        if archive.testzip() is not None:
+            raise SystemExit("ZIP self-test failed")
+        if sha256(archive.read("NeLisp/bin/nelisp.exe")).hexdigest() != pe_sha:
+            raise SystemExit("ZIP PE differs from the built PE")
+        for member in REQUIRED_MEMBERS:
+            if archive.read("NeLisp/" + member) != (dist / member).read_bytes():
+                raise SystemExit(f"ZIP member differs: {member}")
+        names = archive.namelist()
+        if any(name.lower().endswith("winsqlite3.dll") for name in names):
+            raise SystemExit("ZIP contains the Wine-only SQLite test DLL")
+        count = len(names)
+    partial.rename(output)
+    with output.open("rb") as file:
+        digest = file_digest(file, "sha256").hexdigest()
+    print(f"{digest}  {output}")
+    print(f"{output.stat().st_size} bytes; {count} files; source {revision}; PE SHA-256 {pe_sha}")
+
+
+if __name__ == "__main__":
+    main()
