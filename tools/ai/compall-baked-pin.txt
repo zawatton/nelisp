@@ -97,6 +97,10 @@ emacs-keymap-builtins--symbol-lookup-tail
 # Key parsing providers selected from the baked image.
 nlre--sm-quick
 set-match-data
+match-data
+nlre--set-match-data-entry
+emacs-stub--finite-match-data-spine
+emacs-stub--set-match-data-spine-adapter
 # GNU Lisp owners used by keymap callbacks.
 substitute-key-definition
 map-keymap-sorted

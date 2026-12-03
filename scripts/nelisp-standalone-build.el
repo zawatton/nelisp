@@ -23376,7 +23376,7 @@ eval applyfn.")
          (ptr-write-u64 (+ v 18) 0 (+ (* nparams 4) 1))
          (while (if (< i k) (= ok 1) 0)
            (seq
-            (setq pair (wf_assq_walk_w (nl_vector_slot_word cv (+ i 3)) captured 0))
+            (setq pair (m5_fx_cap_find_cell (nl_vector_slot_word cv (+ i 3)) captured))
             (if (= (nl_word_tag64 pair) 7)
                 (ptr-write-u64 (+ v (+ 2 (* 8 (+ 3 i)))) 0 pair)
               (setq ok 0))
@@ -33674,6 +33674,21 @@ bytes are written into a fresh 8-byte buffer instead."
                   0)
                 (setq p (nl_cons_cdr_word p))))
          (if (if (= p 3) (<= n 5) 0) n 0))))
+    ;; Capture keys are lexical symbol names. Compare words directly and
+    ;; keep the binding cell, including when its value changes between calls.
+    (defun m5_fx_cap_find_cell (name captured)
+      (let* ((tail captured) (found 3))
+        (seq
+         (while (if (= found 3) (= (m5_fx_word_cons_p tail 0) 1) 0)
+           (let* ((cell (nl_cons_car_word tail)))
+             (seq
+              (if (if (= (m5_fx_word_cons_p cell 0) 1)
+                      (= (wf_bytecode_w_eqw name (nl_cons_car_word cell)) 1)
+                    0)
+                  (setq found cell)
+                0)
+              (setq tail (nl_cons_cdr_word tail)))))
+         found)))
     ;; The compiler admits distinct lexical names and passes cells by name.
     ;; The constructors can order a trailing run of those cells differently.
     ;; Check both complete tails, including length and membership, before
@@ -33687,7 +33702,7 @@ bytes are written into a fresh 8-byte buffer instead."
                      (if (= (m5_fx_word_cons_p a 0) 1)
                          (if (= (m5_fx_word_cons_p (nl_cons_car_word a) 0) 1)
                              (= (m5_fx_word_cons_p
-                                  (wf_assq_walk_w (nl_cons_car_word pair) actual 0) 0) 1)
+                                  (m5_fx_cap_find_cell (nl_cons_car_word pair) actual) 0) 1)
                            0)
                        0)
                    0)
@@ -33772,7 +33787,7 @@ bytes are written into a fresh 8-byte buffer instead."
               (let* ((i 0) (a args) (pair 0) (ok 1))
                 (seq
                  (while (if (< i k) (= ok 1) 0)
-                   (seq (setq pair (wf_assq_walk_w (nl_vector_slot_word cv (+ i 3)) captured 0))
+                   (seq (setq pair (m5_fx_cap_find_cell (nl_vector_slot_word cv (+ i 3)) captured))
                         (if (= (nl_val_tag pair) 7)
                             (ptr-write-u64 mem (* i 8) pair)
                           (setq ok 0))
