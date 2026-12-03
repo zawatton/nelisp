@@ -2,7 +2,7 @@
 
 (defun par-regexpopt-native-record-p (name)
   "Check the live record on NeLisp, or accept the GNU primitive path."
-  (or (not (boundp 'nelisp-nc--table))
+  (or (not (fboundp 'nelisp--fx-run))
       (let* ((fn (nelisp-nc--closure-list (indirect-function name)))
              (rec (gethash (nthcdr 3 fn) nelisp--fx-table)))
         (and (vectorp rec) (<= (aref rec 1) -16)))))
@@ -23,6 +23,11 @@
                (mapcar (lambda (s) (and (string-match-p (regexp-opt words 'words) s) t))
                        '("barn" "barnacle" "arm" "arms"))))
   (terpri))
+
+(prin1 (condition-case err
+           (funcall #'try-completion "ca")
+         (wrong-number-of-arguments (cdr err))))
+(terpri)
 
 (dolist (name '(substring-no-properties
                 emacs-minibuffer-builtins--check-arity

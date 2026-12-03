@@ -1,5 +1,6 @@
 ("日本" nil t "z本日A" nil)
 (t wide nil "car" ("car" "cart") (t nil t nil))
+(try-completion 1)
 (substring-no-properties t)
 (emacs-minibuffer-builtins--check-arity t)
 (make-char-table t)
