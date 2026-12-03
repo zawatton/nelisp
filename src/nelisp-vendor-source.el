@@ -51,6 +51,8 @@
      . "8316efddb342a6ed9473475e5db69f61a52cc63587985d7cad03345f6c27676f")
     ("vendor/emacs-lisp/menu-bar.el"
      . "cfcbfb991eaea631b66b79f0e4419318703eb9f52006db5d4962fd29562d49d4")
+    ("vendor/emacs-lisp/wid-edit.el"
+     . "afa07a42aa34251f906b2e4c7b0037398a5a4fcf2355b15f26e9a60d7663584b")
     ("vendor/emacs-lisp/emacs-lisp/regexp-opt.el"
      . "90e9e70c583c3b18036353b593e22bcd5510b32ce017dcb27acd6ce22ec449ae")
     ("vendor/emacs-lisp/emacs-lisp/subr-x.el"

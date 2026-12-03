@@ -841,6 +841,38 @@ RELATIVE is its logical name in the bundle.  DIRECTORY is the output root."
      (concat (file-relative-name file nelisp-bootstrap-repo-root) "c")
      directory))))
 
+(defun nelisp-bootstrap--compile-wid-edit (source)
+  "Compile SOURCE while emitting the widget conversion owners as GNU source."
+  (let* ((file "vendor/emacs-lisp/wid-edit.el")
+         (names '(widget-convert widget-types-convert-widget
+                  widget-value-convert-widget widget-apply widget-member
+                  widget-put widget-get))
+         (definitions (with-temp-buffer
+                        (insert (nelisp-vendor-source-forms file names source))
+                        (goto-char (point-min))
+                        (mapcar (lambda (_)
+                                  (let ((form (read (current-buffer))))
+                                    (cons (cadr form) form)))
+                                names)))
+         (write (symbol-function 'byte-compile-output-file-form)))
+    (cl-letf (((symbol-function 'byte-compile-output-file-form)
+               (lambda (form)
+                 (let* ((quoted-name (cadr (and (eq (car-safe form) 'defalias) form)))
+                        (definition (and (eq (car-safe quoted-name) 'quote)
+                                         (assq (cadr quoted-name) definitions))))
+                   ;; The .elc loader evaluates ordinary top-level forms
+                   ;; dynamically. Restore wid-edit.el's lexical context for
+                   ;; the original definition, which FXIR will compile at bake.
+                   (when definition
+                     (setq definitions (delq definition definitions)))
+                   (funcall write (if definition
+                                      `(eval ',(cdr definition) t)
+                                    form))))))
+      (prog1 (byte-compile-file source)
+        (when definitions
+          (error "Missing wid-edit definitions in compiler output: %S"
+                 (mapcar #'car definitions)))))))
+
 (defun nelisp-bootstrap--compile-bytecode-batch ()
   "Compile the source and destination pairs supplied by the bundle generator."
   (let ((byte-compile-dynamic-docstrings nil)
@@ -856,7 +888,9 @@ RELATIVE is its logical name in the bundle.  DIRECTORY is the output root."
                              (destination (cdr input))
                              (byte-compile-dest-file-function (lambda (_) destination)))
                         (make-directory (file-name-directory destination) t)
-                        (unless (byte-compile-file source)
+                        (unless (if (equal (file-name-nondirectory source) "wid-edit.el")
+                                    (nelisp-bootstrap--compile-wid-edit source)
+                                  (byte-compile-file source))
                           (error "Could not compile bootstrap member %s" source))))))
         (compile-members vendor)
         (let ((load-path (append package-paths load-path)))

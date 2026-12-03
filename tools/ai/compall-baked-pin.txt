@@ -122,3 +122,11 @@ emacs-stub--set-match-data-spine-adapter
 # GNU Lisp owners used by keymap callbacks.
 substitute-key-definition
 map-keymap-sorted
+# Widget conversion callbacks reached by cus-edit's defconsts.
+widget-convert
+widget-types-convert-widget
+widget-value-convert-widget
+widget-apply
+widget-member
+widget-put
+widget-get
