@@ -372,7 +372,8 @@ this bridge when a public wrapper is installed."
 CHANGED says whether the property mapping changed, as GNU's modified tick
 does.  Native intervals are authoritative, so this does not mirror them."
   (let* ((ext (emacs-buffer--ensure-text-property-ext buffer))
-         (owner-ext (emacs-buffer--native-property-state buffer t)))
+         (base (emacs-buffer--ext-base-buffer ext))
+         (owner-ext (if base (emacs-buffer--ensure-text-property-ext base) ext)))
     (when (emacs-buffer--ext-text-props ext)
       (emacs-buffer--set-ext-text-props ext nil))
     (when (and (not (eq owner-ext ext))
@@ -380,13 +381,13 @@ does.  Native intervals are authoritative, so this does not mirror them."
       (emacs-buffer--set-ext-text-props owner-ext nil))
     (emacs-buffer--increment-ext-modified-tick ext)
     (when changed
-      (let* ((owner (emacs-buffer--native-property-owner buffer))
+      (let* ((owner (or base buffer))
              (tick (nelisp-buffer-tick owner))
-             (snapshot (gethash owner emacs-buffer--native-char-tick-snapshots)))
+             (snapshot (gethash owner emacs-buffer--native-char-tick-snapshots))
+             (delta (emacs-buffer--ext-property-delta owner-ext)))
         (unless (and snapshot (= (car snapshot) tick))
-          (puthash owner (cons tick (emacs-buffer--ext-property-delta owner-ext))
-                   emacs-buffer--native-char-tick-snapshots)))
-      (cl-incf (emacs-buffer--ext-property-delta owner-ext))
+          (puthash owner (cons tick delta) emacs-buffer--native-char-tick-snapshots))
+        (setf (emacs-buffer--ext-property-delta owner-ext) (1+ delta)))
       (setq emacs-buffer--char-props-seen t))
     nil))
 

@@ -1019,14 +1019,11 @@ the properties too, except where GNU reads the plist directly."
                                (or (plist-get (text-properties-at (1- start)) 'read-only)
                                    (not (emacs-buffer-builtins--tmem 'category tem))))
                       (emacs-buffer-builtins--text-read-only before))))))
-          (let ((buffer-ro (and (boundp 'buffer-read-only) buffer-read-only (null inhibit)))
-                (pos start))
-            ;; Nothing read-only in range (directly or through `category'):
-            ;; every interval is writable, so skip the per-interval walk.
-            (unless (or buffer-ro
-                        (text-property-not-all start end 'read-only nil)
-                        (text-property-not-all start end 'category nil))
-              (setq pos end))
+          (let* ((buffer-ro (and (boundp 'buffer-read-only) buffer-read-only (null inhibit)))
+                 ;; The property search includes categories, aliases and
+                 ;; defaults, so it can skip all the writable runs up front.
+                 (pos (if buffer-ro start
+                        (or (text-property-not-all start end 'read-only nil) end))))
             (while (< pos end)
               (let* ((ro (get-text-property pos 'read-only))
                      (implied (or (null ro) (and inhibit (not (consp inhibit)))))
