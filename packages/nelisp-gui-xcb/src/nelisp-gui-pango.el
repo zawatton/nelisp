@@ -12,7 +12,7 @@
 (declare-function ptr-write-u64 "ext:nelisp-runtime")
 (defvar nelisp-gui-pango-cell-width 12)
 (defvar nelisp-gui-pango-line-height 28)
-(defvar nelisp-gui-pango-font-size (/ 40.0 3.0))
+(defvar nelisp-gui-pango-font-size (* 113.0 (/ 4.0 30.0)))
 (defvar nelisp-gui-pango-font "monospace")
 (defvar nelisp-gui-pango-foreground '(0 0 0))
 (defvar nelisp-gui-pango-background '(255 255 255))
@@ -35,12 +35,31 @@
 (defvar nelisp-gui-pango--row-cleared nil)
 (defvar nelisp-gui-pango--configured nil)
 (defvar nelisp-gui-pango--realized-font-size nil)
+(defvar nelisp-gui-pango--realized-family nil)
+(defvar nelisp-gui-pango--published-font-name nil)
+(defvar nelisp-gui-pango--requested-font-settings nil)
+(defvar nelisp-gui-pango--font-weight 400)
+(defvar nelisp-gui-pango--font-style 0)
+(defvar nelisp-gui-pango--font-refreshing nil)
+(defvar nelisp-gui-pango--keep-frame-pixels nil)
+(defvar nelisp-gui-pango--native-find-font nil)
+(defvar nelisp-gui-pango--native-list-fonts nil)
+(defvar nelisp-gui-pango--native-x-list-fonts nil)
+(defvar nelisp-gui-pango--native-x-family-fonts nil)
+(defvar nelisp-gui-pango--native-fontset-info nil)
+(defvar nelisp-gui-pango--native-query-fontset nil)
+(defvar nelisp-gui-pango--native-fontset-list nil)
+(defvar nelisp-gui-pango--native-font-get nil)
+(defvar nelisp-gui-pango--native-set-face-attribute nil)
+(defvar nelisp-gui-pango--native-set-frame-font nil)
 (defvar nelisp-gui-pango--color-cache nil)
 (defvar nelisp-gui-pango-force-paint t)
 (defvar nelisp-gui-pango-maximum-layouts 256
   "Maximum retained native run layouts for one renderer.
 Run origins can disappear as faces, regions and popup contents change.
 Clear the owned cache on capacity pressure; plain typing reuses its layouts.")
+(defconst nelisp-gui-pango--metric-sample
+  "ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789")
 
 (defun nelisp-gui-pango--text (layout text &optional renderer)
   "Set LAYOUT's copied UTF-8 text, reusing RENDERER's owned scratch mapping."
@@ -150,6 +169,14 @@ Clear the owned cache on capacity pressure; plain typing reuses its layouts.")
           (cons (nl-ffi-libffi-u32 p 0) (nl-ffi-libffi-u32 p 4)))
       (unless renderer (nl-ffi-memory-release o)))))
 
+(defun nelisp-gui-pango--cell-metrics (layout &optional renderer)
+  "Return average ASCII cell width and line height for LAYOUT."
+  (nelisp-gui-pango--text layout nelisp-gui-pango--metric-sample renderer)
+  (let ((size (nelisp-gui-pango--size layout renderer)))
+    (cons (max 1 (round (/ (float (car size))
+                           (length nelisp-gui-pango--metric-sample))))
+          (max 1 (cdr size)))))
+
 (defun nelisp-gui-pango-font-family-list ()
   "Return installed font family names from Pango's default Cairo font map.
 This uses no display connection.  The map and its families are borrowed;
@@ -208,7 +235,7 @@ only the returned family pointer array and the local output storage are owned."
         (nl-ffi-memory-release name-owner)))))
 
 (defconst nelisp-gui-pango--default-font "monospace")
-(defconst nelisp-gui-pango--default-font-size (/ 40.0 3.0))
+(defconst nelisp-gui-pango--default-font-size (* 113.0 (/ 4.0 30.0)))
 (defconst nelisp-gui-pango--system-font-schema "org.gnome.desktop.interface")
 (defconst nelisp-gui-pango--system-font-key "monospace-font-name")
 (defconst nelisp-gui-pango--default-foreground '(0 0 0))
@@ -217,13 +244,15 @@ only the returned family pointer array and the local output storage are owned."
 
 (defun nelisp-gui-pango--frame-parameter (parameter)
   "Return PARAMETER from the selected frame or its startup alists."
-  (or (and (fboundp 'frame-parameter)
-           (condition-case nil (frame-parameter (selected-frame) parameter)
-             (error nil)))
-      (and (boundp 'initial-frame-alist)
-           (cdr (assq parameter initial-frame-alist)))
-      (and (boundp 'default-frame-alist)
-           (cdr (assq parameter default-frame-alist)))))
+  (let ((value (and (fboundp 'frame-parameter)
+                    (condition-case nil
+                        (frame-parameter (selected-frame) parameter)
+                      (error nil)))))
+    (or (unless (equal value "default") value)
+        (and (boundp 'initial-frame-alist)
+             (cdr (assq parameter initial-frame-alist)))
+        (and (boundp 'default-frame-alist)
+             (cdr (assq parameter default-frame-alist))))))
 
 (defun nelisp-gui-pango--font-parameter (font)
   "Return (FAMILY SIZE UNIT) parsed from FONT when possible.
@@ -237,9 +266,102 @@ font name, whose trailing size follows GNU's point-size convention."
                   (and (string-match-p "\\`[0-9]+\\'" (nth 6 fields))
                        (string-to-number (nth 6 fields)))
                   'pixel)))
-      (if (string-match "\\`\\(.*[^ ]\\) +\\([0-9]+\\(?:\\.[0-9]+\\)?\\)\\'" font)
-          (list (match-string 1 font) (string-to-number (match-string 2 font)) 'point)
-        (list font nil nil)))))
+      (cond
+       ((string-match "\\`\\(.*[^ ]\\) +\\([0-9]+\\(?:\\.[0-9]+\\)?\\)\\'" font)
+        (list (match-string 1 font) (string-to-number (match-string 2 font)) 'point))
+       ((string-match "\\`\\(.+\\)-\\([0-9]+\\(?:\\.[0-9]+\\)?\\)\\'" font)
+        (list (match-string 1 font) (string-to-number (match-string 2 font)) 'point))
+       (t (list font nil nil))))))
+
+(defun nelisp-gui-pango--weight-value (weight)
+  "Translate Emacs WEIGHT to the corresponding Pango weight number."
+  (or (cdr (assq weight
+                 '((ultra-light . 200) (extra-light . 200) (light . 300)
+                   (semi-light . 350) (book . 380) (normal . 400)
+                   (regular . 400) (medium . 500) (semi-bold . 600) (demi-bold . 600)
+                   (bold . 700) (extra-bold . 800) (ultra-bold . 800)
+                   (heavy . 900) (black . 900))))
+      400))
+
+(defun nelisp-gui-pango--style-value (slant)
+  "Translate Emacs SLANT to Pango's normal, oblique, or italic value."
+  (cond ((eq slant 'italic) 2) ((eq slant 'oblique) 1) (t 0)))
+
+(defun nelisp-gui-pango--usable-face-value (attribute)
+  "Return the effective default-face ATTRIBUTE, ignoring unspecified values."
+  (let ((value (and (fboundp 'face-attribute)
+                    (condition-case nil
+                        (face-attribute 'default attribute nil t)
+                      (error nil)))))
+    (unless (memq value '(nil unspecified)) value)))
+
+(defun nelisp-gui-pango--font-settings (&optional font frame)
+  "Return (FAMILY PIXEL-SIZE WEIGHT STYLE) for FONT or FRAME's default face."
+  (let* ((frame-font (nelisp-gui-pango--frame-parameter 'font))
+         (frame-font (unless (and nelisp-gui-pango--published-font-name
+                                  (equal frame-font
+                                         nelisp-gui-pango--published-font-name))
+                       frame-font))
+         (parsed (nelisp-gui-pango--font-parameter (or font frame-font)))
+         (parsed-family (car parsed))
+         (parsed (unless (equal (downcase (or parsed-family "")) "default") parsed))
+         (family (or (car parsed)
+                     (nelisp-gui-pango--usable-face-value :family)))
+         (family (unless (equal (downcase (or family "")) "default") family))
+         (height (nelisp-gui-pango--usable-face-value :height))
+         (height (and (numberp height) (> height 1) height))
+         (weight (nelisp-gui-pango--weight-value
+                  (nelisp-gui-pango--usable-face-value :weight)))
+         (style (nelisp-gui-pango--style-value
+                 (nelisp-gui-pango--usable-face-value :slant)))
+         (generic-default
+          (and (equal (downcase (or family "")) "monospace")
+               (or (null height) (and (numberp height) (<= height 100)))
+               (= weight 400) (= style 0)))
+         (system-font
+          (and (null parsed) generic-default
+               (nelisp-gui-pango--font-parameter
+                (nelisp-gui-pango--system-monospace-font))))
+         (size (cond ((and (nth 1 parsed)
+                           (eq (nth 2 parsed) 'point))
+                      (* (nth 1 parsed) (/ 4.0 3.0)))
+                     ((and (nth 1 parsed) (eq (nth 2 parsed) 'pixel))
+                      (float (nth 1 parsed)))
+                     (system-font
+                      (if (eq (nth 2 system-font) 'point)
+                          (* (nth 1 system-font) (/ 4.0 3.0))
+                        (float (nth 1 system-font))))
+                     ((numberp height) (* height (/ 4.0 30.0)))
+                     (t nelisp-gui-pango-font-size)))
+         (family (or (and system-font (car system-font)) family
+                     nelisp-gui-pango-font)))
+    (ignore frame)
+    (list family size weight style)))
+
+(defun nelisp-gui-pango--fontconfig-family (family &optional character)
+  "Return Fontconfig's realized family for FAMILY and CHARACTER."
+  (when (and (stringp family) (> (length family) 0))
+    (or (and (require 'emacs-font-ffi nil t)
+             (fboundp 'emacs-font-ffi-fontconfig-match)
+             (condition-case nil
+                 (plist-get (emacs-font-ffi-fontconfig-match
+                             family nil (or character ?M)) :family)
+               (error nil)))
+        (let* ((families (nelisp-gui-pango-font-family-list))
+               (downcase-family (downcase family)))
+          (catch 'found
+            (dolist (candidate families)
+              (when (equal (downcase candidate) downcase-family)
+                (throw 'found candidate))))))))
+
+(defun nelisp-gui-pango--set-description-family (description family)
+  "Set DESCRIPTION's family to FAMILY using an owned UTF-8 string."
+  (let ((owner (nl-ffi-memory-cstring (encode-coding-string family 'utf-8))))
+    (unwind-protect
+        (nelisp-gui-xcb-call "pango_font_description_set_family"
+                             [:void :pointer :pointer] description
+                             (nl-ffi-memory-address owner))
+      (nl-ffi-memory-release owner))))
 
 (defun nelisp-gui-pango--system-monospace-font ()
   "Return GNOME's monospace preference with a two-second time bound."
@@ -324,26 +446,40 @@ font name, whose trailing size follows GNU's point-size convention."
                   (and (numberp frame-dpi) (> frame-dpi 0) frame-dpi))
                 96))
   (nelisp-gui-pango--publish-frame-colors)
-  (let* ((frame-font (nelisp-gui-pango--font-parameter
-                      (nelisp-gui-pango--frame-parameter 'font)))
-         (use-default-font
-          (and (equal nelisp-gui-pango-font nelisp-gui-pango--default-font)
-               (= nelisp-gui-pango-font-size nelisp-gui-pango--default-font-size)))
-         (system-font (and (null frame-font) use-default-font
-                           (nelisp-gui-pango--font-parameter
-                            (nelisp-gui-pango--system-monospace-font))))
-         (selected-font (or frame-font system-font)))
-    (when selected-font
-      (when (equal nelisp-gui-pango-font nelisp-gui-pango--default-font)
-        (setq nelisp-gui-pango-font (nth 0 selected-font)))
-      (when (and (nth 1 selected-font)
-                 (= nelisp-gui-pango-font-size nelisp-gui-pango--default-font-size))
-        ;; Keep the internal size in 96-DPI pixels.  Human-readable GNU and
-        ;; GSettings font names use points; XLFD pixel sizes are already px.
-        (setq nelisp-gui-pango-font-size
-              (float (if (eq (nth 2 selected-font) 'point)
-                         (round (* (nth 1 selected-font) (/ 4.0 3.0)))
-                       (nth 1 selected-font)))))))
+  (let ((startup-font (nelisp-gui-pango--frame-parameter 'font)))
+    (when (and startup-font
+               (not (equal (car (nelisp-gui-pango--font-parameter startup-font))
+                           "default"))
+               (equal (nelisp-gui-pango--usable-face-value :family) "default"))
+      (let ((nelisp-gui-pango--font-refreshing t))
+        (nelisp-gui-pango--apply-font-parameter-to-face
+         startup-font (and (fboundp 'emacs-frame-selected-frame)
+                           (emacs-frame-selected-frame))))))
+  ;; The shared face starts at height 100 before a GUI has realized its
+  ;; backend's default font.  GNU's clean -Q GUI realizes the same default at
+  ;; height 113; keep an explicit startup font or family untouched.
+  (when (and (equal (nelisp-gui-pango--usable-face-value :family) "default")
+             (equal (nelisp-gui-pango--usable-face-value :height) 100)
+             (or (null (nelisp-gui-pango--frame-parameter 'font))
+                 (equal (nelisp-gui-pango--frame-parameter 'font) "default")))
+    (let ((nelisp-gui-pango--font-refreshing t))
+      (set-face-attribute 'default nil :height 113)))
+  (let* ((settings (nelisp-gui-pango--font-settings))
+         (requested-family (or (car settings) nelisp-gui-pango-font))
+         (realized-family (nelisp-gui-pango--fontconfig-family requested-family))
+         (custom-family (not (equal nelisp-gui-pango-font
+                                    nelisp-gui-pango--default-font)))
+         (custom-size (/= nelisp-gui-pango-font-size
+                          nelisp-gui-pango--default-font-size)))
+    (unless custom-family
+      (setq nelisp-gui-pango-font (or realized-family requested-family)))
+    (unless custom-size
+      (setq nelisp-gui-pango-font-size (or (nth 1 settings)
+                                           nelisp-gui-pango--default-font-size)))
+    (setq nelisp-gui-pango--realized-family
+          (or realized-family nelisp-gui-pango-font)
+          nelisp-gui-pango--font-weight (nth 2 settings)
+          nelisp-gui-pango--font-style (nth 3 settings)))
   (dolist (lib '("libpangocairo-1.0.so.0" "libgobject-2.0.so.0")) (ffi:library lib))
   (let* ((map (nelisp-gui-xcb-call "pango_cairo_font_map_get_default" [:pointer]))
          (context (nelisp-gui-xcb-call "pango_font_map_create_context" [:pointer :pointer] map))
@@ -358,17 +494,21 @@ font name, whose trailing size follows GNU's point-size convention."
                 (* nelisp-gui-pango-font-size (/ dpi 96.0)))
           (nelisp-gui-xcb-call "pango_cairo_context_set_resolution" [:void :pointer :double]
                                context (float dpi))
+          (nelisp-gui-pango--set-description-family desc nelisp-gui-pango-font)
+          (nelisp-gui-xcb-call "pango_font_description_set_weight"
+                               [:void :pointer :sint32] desc
+                               nelisp-gui-pango--font-weight)
+          (nelisp-gui-xcb-call "pango_font_description_set_style"
+                               [:void :pointer :sint32] desc
+                               nelisp-gui-pango--font-style)
           (nelisp-gui-xcb-call "pango_font_description_set_absolute_size" [:void :pointer :double]
                                desc (* 1024.0 nelisp-gui-pango--realized-font-size))
           (nelisp-gui-xcb-call "pango_layout_set_font_description" [:void :pointer :pointer] layout desc)
-          (nelisp-gui-pango--text layout "M")
-          (let ((size (nelisp-gui-pango--size layout))
-                (frame-width (nelisp-gui-pango--frame-parameter 'char-width))
-                (frame-height (nelisp-gui-pango--frame-parameter 'char-height)))
+          (let ((size (nelisp-gui-pango--cell-metrics layout)))
             (setq nelisp-gui-pango-cell-width
-                  (if (and (integerp frame-width) (> frame-width 0)) frame-width (car size))
+                  (max 1 (car size))
                   nelisp-gui-pango-line-height
-                  (if (and (integerp frame-height) (> frame-height 0)) frame-height (cdr size))
+                  (max 1 (cdr size))
                   nelisp-gui-pango-baseline
                   (/ (nelisp-gui-xcb-call "pango_layout_get_baseline" [:sint32 :pointer] layout) 1024.0))))
       (nl-ffi-memory-release o)
@@ -376,7 +516,34 @@ font name, whose trailing size follows GNU's point-size convention."
       (nelisp-gui-xcb-call "g_object_unref" [:void :pointer] layout)
       (nelisp-gui-xcb-call "g_object_unref" [:void :pointer] context)))
   (setq nelisp-gui-pango--configured t
-        nelisp-gui-pango--color-cache nil))
+        nelisp-gui-pango--color-cache nil)
+  ;; Keep the public default-face attributes in step with the renderer when
+  ;; startup left them at their "default" sentinels.  Explicit face values
+  ;; and a font from `default-frame-alist' were already realized above.
+  (let ((family (nelisp-gui-pango--usable-face-value :family))
+        (height (nelisp-gui-pango--usable-face-value :height))
+        (attributes nil))
+    (when (equal family "default")
+      (setq attributes
+            (append attributes (list :family nelisp-gui-pango--realized-family))))
+    (when (or (not (numberp height)) (<= height 1))
+      (setq attributes
+            (append attributes
+                    (list :height
+                          (round (* nelisp-gui-pango--realized-font-size
+                                    720.0 (/ 1.0 nelisp-gui-pango-dpi)))))))
+    (when attributes
+      (let ((nelisp-gui-pango--font-refreshing t))
+        (apply #'set-face-attribute 'default nil attributes))))
+  (when (and (fboundp 'emacs-frame-selected-frame)
+             (fboundp 'emacs-frame-set-frame-parameter))
+    (let ((name (nelisp-gui-pango-font-name)))
+      (setq nelisp-gui-pango--published-font-name name)
+      (emacs-frame-set-frame-parameter (emacs-frame-selected-frame) 'font name)))
+  ;; Save the normalized cheap Lisp-level values after publishing the realized
+  ;; font so routine face recalculation can return before any FFI work.
+  (setq nelisp-gui-pango--requested-font-settings
+        (nelisp-gui-pango--font-settings)))
 
 (defvar nelisp-gui-frontend--renderer)
 (defvar nelisp-gui-frontend--timing-redisplay)
@@ -385,8 +552,6 @@ font name, whose trailing size follows GNU's point-size convention."
 (defun nelisp-gui-pango-natural-size (r text)
   "Measure a string with the same font, tabs and DPI as painting."
   (let ((layout (aref r 2)) (desc (aref r 3)))
-    (nelisp-gui-xcb-call "pango_font_description_set_weight" [:void :pointer :sint32] desc 400)
-    (nelisp-gui-xcb-call "pango_font_description_set_style" [:void :pointer :sint32] desc 0)
     (nelisp-gui-xcb-call "pango_layout_set_font_description" [:void :pointer :pointer] layout desc)
     (nelisp-gui-pango--text layout text r)
     (nelisp-gui-pango--size layout r)))
@@ -662,9 +827,9 @@ argument mappings and encoding four doubles for every row/cursor rectangle."
     (or desc
         (let ((desc (nelisp-gui-xcb-call "pango_font_description_copy" [:pointer :pointer] (aref r 3))))
           (nelisp-gui-xcb-call "pango_font_description_set_weight" [:void :pointer :sint32]
-                               desc (if bold 700 400))
+                               desc (if bold 700 nelisp-gui-pango--font-weight))
           (nelisp-gui-xcb-call "pango_font_description_set_style" [:void :pointer :sint32]
-                               desc (if italic 2 0))
+                               desc (if italic 2 nelisp-gui-pango--font-style))
           (aset cache index desc) desc))))
 
 (defun nelisp-gui-pango--layout (r text face x row &optional font-family pixel-advance)
@@ -957,6 +1122,9 @@ contains further splits."
 
 (defvar nelisp-gui-pango--native-face-font nil)
 (defvar nelisp-gui-pango--native-font-info nil)
+(defvar nelisp-gui-frontend--xcb)
+(defvar nelisp-gui-frontend--renderer)
+(defvar nelisp-gui-frontend--paint-needed)
 
 (defun nelisp-gui-pango--gui-frame-p (frame)
   "Return non-nil when FRAME (nil = selected) is the XCB frame."
@@ -969,47 +1137,541 @@ contains further splits."
              (eq (emacs-frame-backend shared) 'xcb)
            (ignore-errors (display-graphic-p frame))))))
 
+(defun nelisp-gui-pango--xlfd-name (family pixel-size weight style)
+  "Return a normalized XLFD-style name for realized font attributes."
+  (format "-*-%s-%s-%s-normal-*-%d-*-*-*-m-0-iso10646-1"
+          family
+          (cond ((>= weight 700) "bold") ((<= weight 300) "light") (t "regular"))
+          (pcase style (1 "oblique") (2 "italic") (_ "normal"))
+          (round pixel-size)))
+
 (defun nelisp-gui-pango-font-name ()
   "Return an XLFD name for the realized default font, as GNU's `face-font'."
-  (format "-*-%s-regular-normal-normal-*-%d-*-*-*-m-0-iso10646-1"
-          nelisp-gui-pango-font
-          (round (or (and (boundp 'nelisp-gui-pango--realized-font-size)
-                          nelisp-gui-pango--realized-font-size)
-                     nelisp-gui-pango-font-size))))
+  (nelisp-gui-pango--xlfd-name
+   (or nelisp-gui-pango--realized-family nelisp-gui-pango-font)
+   (or nelisp-gui-pango--realized-font-size nelisp-gui-pango-font-size)
+   nelisp-gui-pango--font-weight nelisp-gui-pango--font-style))
+
+(defun nelisp-gui-pango--font-resize-inhibited-p ()
+  "Return non-nil when GNU's font change should preserve the frame pixels."
+  (or nelisp-gui-pango--keep-frame-pixels
+      (and (boundp 'frame-inhibit-implied-resize)
+           (or (eq frame-inhibit-implied-resize t)
+               (and (listp frame-inhibit-implied-resize)
+                    (memq 'font frame-inhibit-implied-resize))))))
+
+(defun nelisp-gui-pango--resize-for-font (frame columns lines pixel-width pixel-height)
+  "Resize FRAME after a font change using GNU's implied-resize policy."
+  (when (and (fboundp 'emacs-frame-pixels-resize)
+             (fboundp 'emacs-frame-menu-bar-lines))
+    (let* ((menu-lines (max 0 (emacs-frame-menu-bar-lines frame)))
+           (menu-height (if (> menu-lines 0)
+                            (+ nelisp-gui-pango-line-height 9) 0))
+           (toolbar-height
+            (if (and (fboundp 'emacs-frame-tool-bar-lines)
+                     (> (emacs-frame-tool-bar-lines frame) 0)
+                     (fboundp 'nelisp-gui-toolbar-pixel-height))
+                (nelisp-gui-toolbar-pixel-height)
+              (and (fboundp 'emacs-frame-tool-bar-pixel-height)
+                   (emacs-frame-tool-bar-pixel-height frame))))
+           (toolbar-height (max 0 (or toolbar-height 0)))
+           (extra-width (max 0 (or (emacs-frame-frame-parameter
+                                   frame 'pixel-extra-width) 0)))
+           (preserve-pixels (nelisp-gui-pango--font-resize-inhibited-p))
+           (width (if preserve-pixels pixel-width
+                    (+ (* columns nelisp-gui-pango-cell-width) extra-width)))
+           (height (if preserve-pixels pixel-height
+                     (+ (* (max 2 (- lines menu-lines))
+                           nelisp-gui-pango-line-height)
+                        menu-height toolbar-height))))
+      (emacs-frame-set-frame-parameter frame 'menu-bar-pixel-height
+                                       (and (> menu-lines 0) menu-height))
+      (when (fboundp 'emacs-frame-tool-bar-pixel-height)
+        (setf (emacs-frame-tool-bar-pixel-height frame) toolbar-height))
+      (emacs-frame-pixels-resize frame width height)
+      (when (and (boundp 'nelisp-gui-frontend--xcb) nelisp-gui-frontend--xcb
+                 (boundp 'nelisp-gui-frontend--renderer)
+                 nelisp-gui-frontend--renderer)
+        (nelisp-gui-xcb-resize-width nelisp-gui-frontend--xcb width)
+        (nelisp-gui-xcb-resize-height nelisp-gui-frontend--xcb height)
+        (nelisp-gui-xcb-call "cairo_xcb_surface_set_size"
+                             [:void :pointer :sint32 :sint32]
+                             (aref nelisp-gui-frontend--renderer 0) width height)
+        (setq nelisp-gui-frontend--paint-needed t
+              nelisp-gui-pango-force-paint t)))))
+
+(defun nelisp-gui-pango--refresh-font (&optional font)
+  "Re-realize the selected XCB frame's default font only after it changes."
+  (let ((renderer (and (boundp 'nelisp-gui-frontend--renderer)
+                       nelisp-gui-frontend--renderer))
+        (frame (and (fboundp 'emacs-frame-selected-frame)
+                    (emacs-frame-selected-frame))))
+    (when (and renderer frame (not nelisp-gui-pango--font-refreshing))
+      (when font
+        (let ((nelisp-gui-pango--font-refreshing t))
+          (nelisp-gui-pango--apply-font-parameter-to-face font frame)))
+      (let ((settings (nelisp-gui-pango--font-settings font frame)))
+        ;; This comparison is deliberately before Fontconfig, description
+        ;; allocation, metrics, frame sizing, or repaint scheduling. Theme
+        ;; loaders can recalculate many faces that leave these values alone.
+        (unless (equal settings nelisp-gui-pango--requested-font-settings)
+          (let* ((columns (emacs-frame-frame-width frame))
+                 (lines (emacs-frame-frame-height frame))
+                 (pixel-width (emacs-frame-frame-pixel-width frame))
+                 (pixel-height (emacs-frame-frame-pixel-height frame))
+                 (requested-family (or (nth 0 settings) nelisp-gui-pango-font))
+                 (realized-family (or (nelisp-gui-pango--fontconfig-family
+                                       requested-family)
+                                      requested-family))
+                 (size (max 1.0 (or (nth 1 settings)
+                                    nelisp-gui-pango-font-size)))
+                 (weight (or (nth 2 settings) 400))
+                 (style (or (nth 3 settings) 0)))
+            (if (and (equal realized-family nelisp-gui-pango--realized-family)
+                     (= size nelisp-gui-pango-font-size)
+                     (= weight nelisp-gui-pango--font-weight)
+                     (= style nelisp-gui-pango--font-style))
+                ;; An alias can change while resolving to the same realized
+                ;; font; remember the request without rebuilding the renderer.
+                (setq nelisp-gui-pango--requested-font-settings settings)
+              (let* ((description (aref renderer 3))
+                     (layout (aref renderer 2))
+                     (cache (aref renderer 11))
+                     (nelisp-gui-pango--font-refreshing t))
+                (setq nelisp-gui-pango-font realized-family
+                      nelisp-gui-pango--realized-family realized-family
+                      nelisp-gui-pango-font-size size
+                      nelisp-gui-pango--font-weight weight
+                      nelisp-gui-pango--font-style style
+                      nelisp-gui-pango--realized-font-size
+                      (* size (/ nelisp-gui-pango-dpi 96.0)))
+                (nelisp-gui-pango--clear-layouts renderer)
+                (dotimes (index 4)
+                  (when (aref cache index)
+                    (nelisp-gui-xcb-call "pango_font_description_free"
+                                         [:void :pointer] (aref cache index))
+                    (aset cache index nil)))
+                (nelisp-gui-pango--set-description-family description realized-family)
+                (nelisp-gui-xcb-call "pango_font_description_set_weight"
+                                     [:void :pointer :sint32] description weight)
+                (nelisp-gui-xcb-call "pango_font_description_set_style"
+                                     [:void :pointer :sint32] description style)
+                (nelisp-gui-xcb-call "pango_font_description_set_absolute_size"
+                                     [:void :pointer :double] description
+                                     (* 1024.0 nelisp-gui-pango--realized-font-size))
+                (nelisp-gui-xcb-call "pango_layout_set_font_description"
+                                     [:void :pointer :pointer] layout description)
+                (let ((metrics (nelisp-gui-pango--cell-metrics layout renderer)))
+                  (setq nelisp-gui-pango-cell-width (max 1 (car metrics))
+                        nelisp-gui-pango-line-height (max 1 (cdr metrics))
+                        nelisp-gui-pango-baseline
+                        (/ (nelisp-gui-xcb-call "pango_layout_get_baseline"
+                                                [:sint32 :pointer] layout) 1024.0)))
+                (emacs-frame-set-frame-parameter frame 'char-width
+                                                 nelisp-gui-pango-cell-width)
+                (emacs-frame-set-frame-parameter frame 'char-height
+                                                 nelisp-gui-pango-line-height)
+                (let ((name (nelisp-gui-pango-font-name)))
+                  (setq nelisp-gui-pango--published-font-name name)
+                  (emacs-frame-set-frame-parameter frame 'font name))
+                (nelisp-gui-pango--resize-for-font
+                 frame columns lines pixel-width pixel-height)
+                (setq nelisp-gui-pango--requested-font-settings settings
+                      nelisp-gui-pango--color-cache nil
+                      nelisp-gui-pango-force-paint t
+                      nelisp-gui-frontend--paint-needed t)))))))))
+
+(defun nelisp-gui-pango--face-font-changed (face frame &rest attributes)
+  "Refresh the GUI renderer after a default-face font attribute change."
+  (when (and (not nelisp-gui-pango--font-refreshing)
+             (eq face 'default)
+             (or (null frame) (not (eq frame t))
+                 (and (fboundp 'selected-frame) (eq frame (selected-frame))))
+             (or (null attributes)
+                 (let ((tail attributes) (changed nil))
+                   (while (and tail (consp (cdr tail)))
+                     (when (memq (car tail) '(:font :family :height :weight :slant))
+                       (setq changed t))
+                     (setq tail (cddr tail)))
+                   changed)))
+    (nelisp-gui-pango--refresh-font (plist-get attributes :font))))
+
+(defun nelisp-gui-pango--set-frame-font-changed (&rest _)
+  "Refresh the GUI renderer after GNU's `set-frame-font' finishes."
+  (nelisp-gui-pango--refresh-font))
+
+(defun nelisp-gui-pango--apply-font-parameter-to-face (font frame)
+  "Apply FONT's family and size to the default face on FRAME."
+  (let* ((parsed (nelisp-gui-pango--font-parameter font))
+         (family (nth 0 parsed))
+         (size (nth 1 parsed))
+         (unit (nth 2 parsed))
+         (fields (and (stringp font) (string-prefix-p "-" font)
+                      (split-string (substring font 1) "-" nil)))
+         (weight-name (and fields (nth 2 fields)))
+         (style-name (and fields (nth 3 fields)))
+         (height (and size
+                      (if (eq unit 'point)
+                          (let* ((dpi (max 1 (or nelisp-gui-pango-dpi 96)))
+                                 (pixels (round (* size dpi (/ 1.0 72.0)))))
+                            (round (* pixels 720.0 (/ 1.0 dpi))))
+                        (round (* size 720.0)
+                               (max 1 (or nelisp-gui-pango-dpi 96))))))
+         (native-frame (or (and (fboundp 'emacs-frame-p) (emacs-frame-p frame)
+                                (fboundp 'emacs-frame-native-twin)
+                                (emacs-frame-native-twin frame))
+                           (and (not (and (fboundp 'emacs-frame-p)
+                                          (emacs-frame-p frame))) frame)))
+         (attributes nil))
+    (when (stringp family)
+      (setq attributes (append attributes (list :family family))))
+    (when (and (numberp height) (> height 0))
+      (setq attributes (append attributes (list :height height))))
+    (when (and weight-name (intern-soft weight-name))
+      (setq attributes
+            (append attributes
+                    (list :weight (intern-soft weight-name)))))
+    (when (and style-name (intern-soft style-name))
+      (setq attributes
+            (append attributes
+                    (list :slant (intern-soft style-name)))))
+    (when (and attributes (fboundp 'set-face-attribute))
+      (apply #'set-face-attribute 'default native-frame attributes))))
+
+(defun nelisp-gui-pango--frame-parameter-changed (frame parameter &rest _)
+  "Refresh the GUI renderer when the frame's `font' parameter changes."
+  (when (and (eq parameter 'font) (not nelisp-gui-pango--font-refreshing)
+             (nelisp-gui-pango--gui-frame-p frame))
+    (nelisp-gui-pango--refresh-font
+     (emacs-frame-frame-parameter (or frame (emacs-frame-selected-frame)) 'font))))
+
+(defun nelisp-gui-pango--public-frame-parameter-changed
+    (frame parameter value &rest _)
+  "Refresh after the public `set-frame-parameter' changes FONT."
+  (when (and (eq parameter 'font) (not nelisp-gui-pango--font-refreshing)
+             (nelisp-gui-pango--gui-frame-p frame))
+    (nelisp-gui-pango--refresh-font value)))
+
+(defun nelisp-gui-pango--frame-parameters-changed (frame parameters &rest _)
+  "Refresh after bulk frame parameter changes that include `font'."
+  (when (and (assq 'font parameters)
+             (not nelisp-gui-pango--font-refreshing))
+    (nelisp-gui-pango--frame-parameter-changed frame 'font)))
+
+(defun nelisp-gui-pango--public-frame-parameters-changed
+    (frame parameters &rest _)
+  "Refresh after public bulk frame parameters change FONT."
+  (let ((font (assq 'font parameters)))
+    (when font
+      (nelisp-gui-pango--public-frame-parameter-changed
+       frame 'font (cdr font)))))
+
+(defun nelisp-gui-pango--set-frame-font-around
+    (original font &optional keep-size frames inhibit-customize)
+  "Run ORIGINAL `set-frame-font' and realize FONT on the XCB renderer."
+  (let ((nelisp-gui-pango--keep-frame-pixels keep-size))
+    (let ((result (funcall original font keep-size frames inhibit-customize)))
+      (when (nelisp-gui-pango--gui-frame-p (selected-frame))
+        (nelisp-gui-pango--refresh-font font))
+      result)))
+
+(defun nelisp-gui-pango--theme-changed (&rest _)
+  "Refresh the GUI default font after a theme operation."
+  (nelisp-gui-pango--refresh-font))
+
+(defun nelisp-gui-pango--font-spec-p (font)
+  "Return non-nil when FONT is the public Lisp font-spec representation."
+  (and (consp font) (eq (car font) 'emacs-cc-font-2--font-spec)))
+
+(defun nelisp-gui-pango--font-spec-property (font property)
+  "Return PROPERTY from public FONT spec without calling a native font API."
+  (when (nelisp-gui-pango--font-spec-p font)
+    (plist-get (cddr font) property)))
+
+(defun nelisp-gui-pango--font-spec-size (font)
+  "Return FONT's requested size in pixels."
+  (let ((height (nelisp-gui-pango--font-spec-property font :height))
+        (size (nelisp-gui-pango--font-spec-property font :size)))
+    (cond ((and (numberp height) (> height 0)) (* height (/ 4.0 30.0)))
+          ((and (numberp size) (> size 0)) (* size (/ 4.0 3.0)))
+          (t (or nelisp-gui-pango--realized-font-size
+                 nelisp-gui-pango-font-size)))))
+
+(defun nelisp-gui-pango--font-entity (family pixel-size &optional weight style)
+  "Build a small GNU-compatible font entity for FAMILY and its Pango metrics."
+  (let ((name (nelisp-gui-pango--xlfd-name family pixel-size
+                                           (or weight 400) (or style 0))))
+    (vector 'font-entity
+            (list :family family :name name :size pixel-size
+                  :weight (or (nelisp-gui-pango--weight-value weight) 'normal)
+                  :slant (or style 0) :type 'opentype))))
+
+(defun nelisp-gui-pango--family-matches (pattern family)
+  "Return non-nil when font family PATTERN matches FAMILY."
+  (or (null pattern)
+      (equal pattern "")
+      (condition-case nil
+          (string-match-p (wildcard-to-regexp pattern) family)
+        (error (equal (downcase pattern) (downcase family))))))
+
+(defun nelisp-gui-pango--matching-families (family &optional prefix)
+  "Return only installed Pango families matching FAMILY."
+  (let* ((families (nelisp-gui-pango-font-family-list))
+         (pattern (if (and prefix (stringp family)
+                           (not (string-match-p "[*?]" family)))
+                      (concat family "*")
+                    family))
+         matches)
+    (dolist (candidate families)
+      (when (nelisp-gui-pango--family-matches pattern candidate)
+        (push candidate matches)))
+    (nreverse matches)))
+
+(defun nelisp-gui-pango--layout-font-metrics (family pixel-size weight style)
+  "Measure FAMILY at PIXEL-SIZE and return width, height, baseline, family."
+  (let* ((map (nelisp-gui-xcb-call "pango_cairo_font_map_get_default" [:pointer]))
+         (context (nelisp-gui-xcb-call "pango_font_map_create_context"
+                                       [:pointer :pointer] map))
+         (layout (nelisp-gui-xcb-call "pango_layout_new" [:pointer :pointer] context))
+         (desc-owner (nl-ffi-memory-cstring (encode-coding-string family 'utf-8)))
+         (description (nelisp-gui-xcb-call
+                       "pango_font_description_from_string" [:pointer :pointer]
+                       (nl-ffi-memory-address desc-owner)))
+         (metrics nil))
+    (unwind-protect
+        (progn
+          (nelisp-gui-xcb-call "pango_cairo_context_set_resolution"
+                               [:void :pointer :double] context
+                               (float (or nelisp-gui-pango-dpi 96)))
+          (nelisp-gui-xcb-call "pango_font_description_set_weight"
+                               [:void :pointer :sint32] description weight)
+          (nelisp-gui-xcb-call "pango_font_description_set_style"
+                               [:void :pointer :sint32] description style)
+          (nelisp-gui-xcb-call "pango_font_description_set_absolute_size"
+                               [:void :pointer :double] description
+                               (* 1024.0 pixel-size (/ nelisp-gui-pango-dpi 96.0)))
+          (nelisp-gui-xcb-call "pango_layout_set_font_description"
+                               [:void :pointer :pointer] layout description)
+          (nelisp-gui-pango--text layout nelisp-gui-pango--metric-sample)
+          (let ((size (nelisp-gui-pango--size layout))
+                (baseline (nelisp-gui-xcb-call "pango_layout_get_baseline"
+                                               [:sint32 :pointer] layout)))
+            (setq metrics (list (max 1 (round (/ (float (car size))
+                                                 (length nelisp-gui-pango--metric-sample))))
+                                (cdr size) (/ baseline 1024.0)
+                                (or (nelisp-gui-pango--fontconfig-family family)
+                                    family)))))
+      (nl-ffi-memory-release desc-owner)
+      (when (> description 0)
+        (nelisp-gui-xcb-call "pango_font_description_free" [:void :pointer] description))
+      (when (> layout 0)
+        (nelisp-gui-xcb-call "g_object_unref" [:void :pointer] layout))
+      (when (> context 0)
+        (nelisp-gui-xcb-call "g_object_unref" [:void :pointer] context)))
+    metrics))
+
+(defun nelisp-gui-pango--font-info-vector (name family pixel-size weight style)
+  "Return GNU's FONT-INFO vector for NAME as realized by Pango."
+  (let* ((metrics (nelisp-gui-pango--layout-font-metrics
+                   family pixel-size weight style))
+         (actual-family (nth 3 metrics))
+         (width (max 1 (nth 0 metrics)))
+         (height (max 1 (nth 1 metrics)))
+         (ascent (min height (max 0 (round (nth 2 metrics)))))
+         (name (or name (nelisp-gui-pango--xlfd-name
+                         actual-family pixel-size weight style))))
+    (vector name name (round pixel-size) height 0 0 0 width ascent
+            (- height ascent) width width nil (list 'opentype))))
 
 (defun nelisp-gui-pango--face-font (face &optional frame character)
   "GNU `face-font' for the XCB frame; delegate elsewhere."
   (if (and (nelisp-gui-pango--gui-frame-p frame)
            (functionp nelisp-gui-pango--native-face-font))
-      ;; The provider validates FACE (signalling like GNU) and answers a
-      ;; face-specific font when it knows one; only its nil answer is
-      ;; replaced by the realized default font.
-      (or (funcall nelisp-gui-pango--native-face-font face frame character)
-          (nelisp-gui-pango-font-name))
+      (if (eq face 'default)
+          (progn
+            ;; Preserve GNU's invalid-face condition while supplying the
+            ;; realized Pango family and script-specific fallback name.
+            (when (fboundp 'face-attribute)
+              (face-attribute face :family frame t))
+            (let* ((requested (and character
+                                  (fboundp 'emacs-cc-fontset-1-family-for-char)
+                                  (emacs-cc-fontset-1-family-for-char character frame)))
+                   (family (if requested
+                               (or (nelisp-gui-pango--fontconfig-family
+                                    requested character) requested)
+                             (or nelisp-gui-pango--realized-family
+                                 nelisp-gui-pango-font))))
+              (nelisp-gui-pango--xlfd-name
+               family (or nelisp-gui-pango--realized-font-size
+                          nelisp-gui-pango-font-size)
+               nelisp-gui-pango--font-weight nelisp-gui-pango--font-style)))
+        (or (funcall nelisp-gui-pango--native-face-font face frame character)
+            (nelisp-gui-pango-font-name)))
     (funcall nelisp-gui-pango--native-face-font face frame character)))
 
 (defun nelisp-gui-pango--font-info (name &optional frame)
-  "GNU `font-info' for fonts of the XCB frame; delegate elsewhere.
-The vector follows font.c: [OPENED-NAME FULL-NAME SIZE HEIGHT
-BASELINE-OFFSET RELATIVE-COMPOSE DEFAULT-ASCENT MAX-WIDTH ASCENT DESCENT
-SPACE-WIDTH AVERAGE-WIDTH FILENAME CAPABILITY]."
-  (if (and (stringp name) (nelisp-gui-pango--gui-frame-p frame)
-           (equal name (nelisp-gui-pango-font-name)))
-      ;; Only the realized default font is answered here; the provider
-      ;; keeps every other name (nil for an unknown font, as font.c).
-      (let* ((height nelisp-gui-pango-line-height)
-             (ascent (min height (max 0 (round nelisp-gui-pango-baseline))))
-             (width nelisp-gui-pango-cell-width)
-             (size (round (or (and (boundp 'nelisp-gui-pango--realized-font-size)
-                                   nelisp-gui-pango--realized-font-size)
-                              nelisp-gui-pango-font-size))))
-        (vector name name size height 0 0 0 width ascent (- height ascent)
-                width width nil (list 'opentype)))
-    (if (and (stringp name) (nelisp-gui-pango--gui-frame-p frame))
-        ;; Another font name on the XCB frame: the provider's answer, or
-        ;; nil for a font it cannot open, as font.c returns.
-        (ignore-errors (funcall nelisp-gui-pango--native-font-info name frame))
-      (funcall nelisp-gui-pango--native-font-info name frame))))
+  "Return GNU's font information from Pango for the XCB frame."
+  (if (and (stringp name) (nelisp-gui-pango--gui-frame-p frame))
+      (let* ((parsed (nelisp-gui-pango--font-parameter name))
+             (family (car parsed))
+             (pixel-size (or (and (eq (nth 2 parsed) 'pixel) (nth 1 parsed))
+                             (and (eq (nth 2 parsed) 'point)
+                                  (* (nth 1 parsed) (/ 4.0 3.0)))
+                             nelisp-gui-pango--realized-font-size))
+             (fields (and (string-prefix-p "-" name)
+                          (split-string (substring name 1) "-" nil)))
+             (weight-name (and fields (nth 2 fields)))
+             (style-name (and fields (nth 3 fields)))
+             (weight (nelisp-gui-pango--weight-value
+                      (and weight-name (intern-soft weight-name))))
+             (style (nelisp-gui-pango--style-value
+                     (and style-name (intern-soft style-name))))
+             (actual-family (and family
+                                 (nelisp-gui-pango--fontconfig-family family))))
+        (when actual-family
+          (nelisp-gui-pango--font-info-vector
+           name actual-family pixel-size
+           (or weight nelisp-gui-pango--font-weight)
+           (if style-name style nelisp-gui-pango--font-style))))
+    (funcall nelisp-gui-pango--native-font-info name frame)))
+
+(defun nelisp-gui-pango--font-get (font property)
+  "Read PROPERTY from a Pango font entity or delegate to the Lisp provider."
+  (if (and (vectorp font) (> (length font) 1)
+           (eq (aref font 0) 'font-entity)
+           (listp (aref font 1)))
+      (plist-get (aref font 1) property)
+    (funcall nelisp-gui-pango--native-font-get font property)))
+
+(defun nelisp-gui-pango--find-font (font-spec &optional frame)
+  "Find the Pango font matching FONT-SPEC on the XCB frame."
+  (if (nelisp-gui-pango--gui-frame-p frame)
+      (progn
+        (unless (nelisp-gui-pango--font-spec-p font-spec)
+          (signal 'wrong-type-argument (list 'font-spec font-spec)))
+        (let* ((requested (or (nelisp-gui-pango--font-spec-property
+                               font-spec :family)
+                              nelisp-gui-pango--realized-family
+                              nelisp-gui-pango-font))
+               (families (nelisp-gui-pango--matching-families requested))
+               (family (car families)))
+          (when family
+            (nelisp-gui-pango--font-entity
+             family (nelisp-gui-pango--font-spec-size font-spec)
+             (nelisp-gui-pango--weight-value
+              (nelisp-gui-pango--font-spec-property font-spec :weight))
+             (nelisp-gui-pango--style-value
+              (nelisp-gui-pango--font-spec-property font-spec :slant))))))
+    (funcall nelisp-gui-pango--native-find-font font-spec frame)))
+
+(defun nelisp-gui-pango--take (list count)
+  "Return at most COUNT entries from LIST."
+  (if (and (integerp count) (>= count 0))
+      (let ((tail list) (left count) result)
+        (while (and tail (> left 0))
+          (push (car tail) result)
+          (setq tail (cdr tail) left (1- left)))
+        (nreverse result))
+    list))
+
+(defun nelisp-gui-pango--list-fonts (font-spec &optional frame num _prefer)
+  "List Pango font entities matching FONT-SPEC on the XCB frame."
+  (if (nelisp-gui-pango--gui-frame-p frame)
+      (progn
+        (unless (nelisp-gui-pango--font-spec-p font-spec)
+          (signal 'wrong-type-argument (list 'font-spec font-spec)))
+        (let* ((requested (nelisp-gui-pango--font-spec-property
+                          font-spec :family))
+               (families (nelisp-gui-pango--matching-families requested))
+               (pixel-size (nelisp-gui-pango--font-spec-size font-spec))
+               (weight (nelisp-gui-pango--weight-value
+                        (nelisp-gui-pango--font-spec-property font-spec :weight)))
+               (style (nelisp-gui-pango--style-value
+                       (nelisp-gui-pango--font-spec-property font-spec :slant))))
+          (nelisp-gui-pango--take
+           (mapcar (lambda (family)
+                     (nelisp-gui-pango--font-entity family pixel-size weight style))
+                   families)
+           num)))
+    (funcall nelisp-gui-pango--native-list-fonts font-spec frame num _prefer)))
+
+(defun nelisp-gui-pango--x-list-fonts (pattern &optional face frame maximum _width)
+  "List Pango family names in XLFD form, filtered by PATTERN."
+  (if (nelisp-gui-pango--gui-frame-p frame)
+      (progn
+        (unless (stringp pattern)
+          (signal 'wrong-type-argument (list 'stringp pattern)))
+        (let ((families (nelisp-gui-pango-font-family-list)) names)
+          (ignore face)
+          (dolist (family families)
+            (let ((name (nelisp-gui-pango--xlfd-name
+                         family (or nelisp-gui-pango--realized-font-size
+                                    nelisp-gui-pango-font-size)
+                         nelisp-gui-pango--font-weight
+                         nelisp-gui-pango--font-style)))
+              (when (nelisp-gui-pango--family-matches pattern name)
+                (push name names))))
+          (nelisp-gui-pango--take (nreverse names) maximum)))
+    (funcall nelisp-gui-pango--native-x-list-fonts
+             pattern face frame maximum _width)))
+
+(defun nelisp-gui-pango--x-family-fonts (&optional family frame)
+  "List Pango font names for FAMILY on the XCB frame."
+  (if (nelisp-gui-pango--gui-frame-p frame)
+      (progn
+        (when (and family (not (stringp family)))
+          (signal 'wrong-type-argument (list 'stringp family)))
+        (let (names)
+          (dolist (candidate (nelisp-gui-pango--matching-families family t))
+            (push (nelisp-gui-pango--xlfd-name
+                   candidate (or nelisp-gui-pango--realized-font-size
+                                 nelisp-gui-pango-font-size)
+                   nelisp-gui-pango--font-weight nelisp-gui-pango--font-style)
+                  names))
+          (nreverse names)))
+    (funcall nelisp-gui-pango--native-x-family-fonts family frame)))
+
+(defun nelisp-gui-pango--fontset-list ()
+  "Return the default and named fontsets available to the XCB frame."
+  (let ((default (funcall nelisp-gui-pango--native-fontset-list))
+        (named (and (boundp 'emacs-cc-fontset-1--named-fontsets)
+                    (mapcar #'car emacs-cc-fontset-1--named-fontsets))))
+    (append default
+            (delq nil (mapcar (lambda (name)
+                                (unless (member name default) name)) named)))))
+
+(defun nelisp-gui-pango--query-fontset (pattern &optional regexpp)
+  "Return a fontset name matching PATTERN on the XCB frame."
+  (let ((matcher (if regexpp pattern (wildcard-to-regexp pattern))))
+    (catch 'found
+      (dolist (name (nelisp-gui-pango--fontset-list))
+        (when (string-match-p matcher name) (throw 'found name)))
+      nil)))
+
+(defun nelisp-gui-pango--fontset-info (fontset &optional frame)
+  "Return Pango-backed fontset details for FONTSET on FRAME."
+  (if (nelisp-gui-pango--gui-frame-p frame)
+      (let* ((name (emacs-cc-fontset-1--fontset-name fontset))
+             (entry (emacs-cc-fontset-1--fontset-entry name)))
+        (unless (or (equal name "fontset-default") entry)
+          (error "Fontset ‘%s’ does not exist" name))
+        (list :name name
+              :default-font (nelisp-gui-pango-font-name)
+              :families (nelisp-gui-pango-font-family-list)
+              :rules (mapcar
+                      (lambda (rule)
+                        (let* ((selector (car rule)) (value (cdr rule))
+                               (family (cond ((stringp value) value)
+                                             ((and (consp value)
+                                                   (eq (car value)
+                                                       'emacs-cc-font-2--font-spec))
+                                              (plist-get (cddr value) :family)))))
+                          (cons selector
+                                (and family
+                                     (nelisp-gui-pango--fontconfig-family family)))))
+                      (or (cdr entry)
+                          (emacs-cc-fontset-1--frame-rules frame)))))
+    (funcall nelisp-gui-pango--native-fontset-info fontset frame)))
 
 (defvar nelisp-gui-pango--native-window-fringes nil)
 
@@ -1027,17 +1689,63 @@ is kept; only an unset (nil or 0) width becomes the frame's realized one."
               (nth 2 result) (nth 3 result))
       result)))
 
+(defun nelisp-gui-pango--install-query (symbol function saved)
+  "Install FUNCTION for SYMBOL while preserving its pre-GUI definition in SAVED."
+  (unless (eq (symbol-function symbol) function)
+    (unless (symbol-value saved)
+      (set saved (symbol-function symbol)))
+    (defalias symbol function)))
+
 (defun nelisp-gui-pango-install-font-queries ()
-  "Answer font and fringe queries for the XCB frame as GNU does, once."
-  (unless (eq (symbol-function 'window-fringes) #'nelisp-gui-pango--window-fringes)
-    (setq nelisp-gui-pango--native-window-fringes (symbol-function 'window-fringes))
-    (defalias 'window-fringes #'nelisp-gui-pango--window-fringes))
-  (unless (eq (symbol-function 'face-font) #'nelisp-gui-pango--face-font)
-    (setq nelisp-gui-pango--native-face-font (symbol-function 'face-font))
-    (defalias 'face-font #'nelisp-gui-pango--face-font))
-  (unless (eq (symbol-function 'font-info) #'nelisp-gui-pango--font-info)
-    (setq nelisp-gui-pango--native-font-info (symbol-function 'font-info))
-    (defalias 'font-info #'nelisp-gui-pango--font-info)))
+  "Install Pango-backed font queries and font-change hooks for the XCB frame."
+  (dolist (entry '((window-fringes nelisp-gui-pango--window-fringes
+                    nelisp-gui-pango--native-window-fringes)
+                   (face-font nelisp-gui-pango--face-font
+                    nelisp-gui-pango--native-face-font)
+                   (font-info nelisp-gui-pango--font-info
+                    nelisp-gui-pango--native-font-info)
+                   (find-font nelisp-gui-pango--find-font
+                    nelisp-gui-pango--native-find-font)
+                   (list-fonts nelisp-gui-pango--list-fonts
+                    nelisp-gui-pango--native-list-fonts)
+                   (x-list-fonts nelisp-gui-pango--x-list-fonts
+                    nelisp-gui-pango--native-x-list-fonts)
+                   (x-family-fonts nelisp-gui-pango--x-family-fonts
+                    nelisp-gui-pango--native-x-family-fonts)
+                   (fontset-info nelisp-gui-pango--fontset-info
+                    nelisp-gui-pango--native-fontset-info)
+                   (query-fontset nelisp-gui-pango--query-fontset
+                    nelisp-gui-pango--native-query-fontset)
+                   (fontset-list nelisp-gui-pango--fontset-list
+                    nelisp-gui-pango--native-fontset-list)
+                   (font-get nelisp-gui-pango--font-get
+                    nelisp-gui-pango--native-font-get)))
+    (when (and (fboundp (nth 0 entry))
+               (fboundp (nth 1 entry)))
+      (nelisp-gui-pango--install-query
+       (nth 0 entry) (symbol-function (nth 1 entry)) (nth 2 entry))))
+  (dolist (entry '((set-face-attribute . nelisp-gui-pango--face-font-changed)
+                   (set-frame-font . nelisp-gui-pango--set-frame-font-changed)
+                   (face-spec-recalc . nelisp-gui-pango--face-font-changed)
+                   (custom-theme-set-faces . nelisp-gui-pango--theme-changed)
+                   (enable-theme . nelisp-gui-pango--theme-changed)
+                   (disable-theme . nelisp-gui-pango--theme-changed)
+                   (emacs-frame-set-frame-parameter
+                    . nelisp-gui-pango--frame-parameter-changed)
+                   (emacs-frame-modify-frame-parameters
+                    . nelisp-gui-pango--frame-parameters-changed)
+                   (set-frame-parameter
+                    . nelisp-gui-pango--public-frame-parameter-changed)
+                   (modify-frame-parameters
+                    . nelisp-gui-pango--public-frame-parameters-changed)))
+    (when (fboundp (car entry))
+      (unless (advice-member-p (cdr entry) (car entry))
+        (advice-add (car entry) :after (cdr entry)))))
+  (when (and (fboundp 'set-frame-font)
+             (not (advice-member-p
+                   #'nelisp-gui-pango--set-frame-font-around 'set-frame-font)))
+    (advice-add 'set-frame-font :around
+                #'nelisp-gui-pango--set-frame-font-around)))
 
 (defun nelisp-gui-pango--window-band (geometry)
   "Return (LEFT . RIGHT) pixels of a window's full width, scroll bar included."

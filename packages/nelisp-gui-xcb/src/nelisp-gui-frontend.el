@@ -811,6 +811,9 @@ Return non-nil when the frame is open."
             ;; properties used by GNU face-spec selection.
             (when (fboundp 'emacs-frame-builtins-install-public-frame-queries)
               (emacs-frame-builtins-install-public-frame-queries))
+            ;; Public frame setters may have been restored with the native
+            ;; query functions; attach font-change hooks to those final cells.
+            (nelisp-gui-pango-install-font-queries)
             ;; Use GNU's normal minibuffer reader for Help prompts while
             ;; preserving any unrelated GUI Help backend operations.
             (when (and old-help-backend-bound

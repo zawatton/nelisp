@@ -50,6 +50,9 @@ code reads the live symbol operands from its record at execution time."
        (let ((i 0) (ok t) (fresh nil))
          (while (and ok (< i (length a)))
            (let ((x (aref a i)) (y (aref b i)))
+             (when (and (vectorp y) (= (length y) 5)
+                        (eq (aref y 0) 'nelisp--fx-closure-template))
+               (setq y (aref y 1)))
              (setq ok
                    (cond
                     ((and (vectorp x) (vectorp y) (> (length x) 0) (> (length y) 0))
@@ -64,6 +67,53 @@ code reads the live symbol operands from its record at execution time."
                     (t (equal x y)))))
            (setq i (1+ i)))
          ok)))
+
+;; The descriptor holds the source form (for late special bindings), the
+;; reversed capture layout, and the shared (ARGS . BODY) tail. The tail keeps
+;; the weak FX-table key alive across dump and reload. Runtime capture entries
+;; are either argument indices or bare declaration symbols.
+(defun nelisp-nc--prepare-lambda (node code bindings)
+  "Prepare NODE's lambda form with BINDINGS from its live CODE vector."
+  (let* ((operand (cadr (nth 3 node)))
+         (form (aref code operand))
+         (env (aref code (cadr (nth 4 node)))))
+    (unless (vectorp form)
+      (let* ((cells (mapcar (lambda (name) (cons name nil)) bindings))
+             (lambda-form (cadr form))
+             ;; Give the template a private body key for its FX record.
+             (proto (list 'function
+                          (cons 'lambda (cons (cadr lambda-form)
+                                              (copy-sequence (cddr lambda-form))))))
+             (closure (nelisp--closure-cons (eval proto (append cells env))))
+             (body (nthcdr 3 closure))
+             (layout nil))
+        (dolist (entry (nth 1 closure))
+          (push (if (consp entry) (cl-position (car entry) bindings) entry) layout))
+        (when (and body (not (memq nil layout)))
+          (let ((nelisp--fx-template-body body))
+            (nelisp--fx-register-fn nil closure))
+          (let ((record (gethash body nelisp--fx-table)))
+            (when (vectorp record)
+              (let ((body-code (aref record 0)))
+                (nelisp-nc--prepare-closures (gethash body-code nelisp--fx-ir-table)
+                                            body-code))
+              (aset code operand
+                    (vector 'nelisp--fx-closure-template form layout (cddr closure) 'closure)))))))))
+
+(defun nelisp-nc--prepare-closures (ir code)
+  "Prepare lambda templates at the closure construction sites in IR."
+  (when (consp ir)
+    (when (eq (car ir) :call)
+      (let ((site (aref code (cadr ir))))
+        (when (and (vectorp site) (= (length site) 6)
+                   (eq (aref site 0) 'nelisp--fx-lambda)
+                   (eq (car-safe (nth 3 ir)) :const)
+                   (eq (car-safe (nth 4 ir)) :const))
+          (condition-case nil
+              (nelisp-nc--prepare-lambda ir code (aref site 5))
+            (error nil)))))
+    (dolist (child ir)
+      (nelisp-nc--prepare-closures child code))))
 
 (defun nelisp-nc--callees (ir code)
   "Callee names of IR's call nodes in walk order, read from CODE."
@@ -116,6 +166,7 @@ code reads the live symbol operands from its record at execution time."
                        (nelisp-nc--code-same-p (car c) (aref rec 0))
                        (equal (nth 2 c) (nth 3 row))
                        (equal (nelisp-nc--callees (nth 2 c) (car c)) (nth 2 row)))
+              (unless mutant (nelisp-nc--prepare-closures (nth 2 c) (aref rec 0)))
               (aset rec 1 (- -16 (nth 1 row)))
               (unless mutant (push name nelisp-nc--converted))
               (setq nelisp-nc--last-row row)
