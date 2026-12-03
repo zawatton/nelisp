@@ -37,3 +37,4 @@ files--buffer-tick-mode-p
 emacs-buffer-builtins--public-insert-args
 emacs-buffer-builtins--insert-next
 emacs-buffer-builtins--indirect-family
+match-string
