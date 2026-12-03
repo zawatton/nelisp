@@ -204,16 +204,19 @@ primitive to distinguish standalone execution from host Emacs."
 (defun emacs-minibuffer-builtins--list-prefix-p (prefix name limit)
   "Check LIMIT characters of PREFIX against NAME without folding case."
   (when (<= limit (length name))
-    (let ((i 0))
+    (let* ((prefix-wide (multibyte-string-p prefix))
+           (name-wide (multibyte-string-p name))
+           (raw-prefix (and name-wide (not prefix-wide)))
+           (raw-name (and prefix-wide (not name-wide)))
+           (i 0))
       (while (and (< i limit)
-                  (let ((first (aref prefix i)))
-                    (and (< first 128) (eq first (aref name i)))))
+                  (let ((a (aref prefix i)) (b (aref name i)))
+                    ;; GNU compare-strings promotes high unibyte characters
+                    ;; to raw byte characters when the other string is wide.
+                    (eq (if (and raw-prefix (>= a 128)) (+ a #x3fff00) a)
+                        (if (and raw-name (>= b 128)) (+ b #x3fff00) b))))
         (setq i (1+ i)))
-      (or (= i limit)
-          ;; Cross-representation equality of raw bytes needs the general
-          ;; comparison. The ASCII prefix already matched.
-          (and (>= (aref prefix i) 128) (>= (aref name i) 128)
-               (eq t (compare-strings prefix i limit name i limit)))))))
+      (= i limit))))
 
 (defun emacs-minibuffer-builtins--plain-list-completions (string collection predicate)
   "Collect the names completing STRING in the list COLLECTION, in reverse order."

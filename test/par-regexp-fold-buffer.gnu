@@ -6,4 +6,5 @@
 (dot 5 (1 5 #<killed buffer>) t)
 (class-backref 12 (1 12 1 6 #<killed buffer>) nil)
 (custom nil 2)
-(long-prefix ("org-a" "org-b") "org-arch" t)
+(long-prefix ("org-a" "org-b") "org-arch" ("日本語" "日本酒") t)
+(mixed-prefix (t))

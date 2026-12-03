@@ -43,14 +43,23 @@
       (completion-regexp-list nil)
       (original (symbol-function 'compare-strings))
       (calls 0)
-      matches common)
+      matches common wide)
   (unwind-protect
       (progn
         (fset 'compare-strings (lambda (&rest args)
                                  (setq calls (1+ calls))
                                  (apply original args)))
         (setq matches (all-completions "org-" '("org-a" "org-b" "other" "or"))
-              common (try-completion "org-" '("org-arch" "org-archive"))))
+              common (try-completion "org-" '("org-arch" "org-archive"))
+              wide (all-completions "日本" '("日本語" "日本酒" "日光"))))
     (fset 'compare-strings original))
-  (prin1 (list 'long-prefix matches common (zerop calls)))
+  (prin1 (list 'long-prefix matches common wide (zerop calls)))
+  (terpri))
+
+(let* ((prefix (concat "x" (unibyte-string 255)))
+       (raw-name (concat (string-as-multibyte prefix) "-raw"))
+       (wide-name "xÿ-wide"))
+  (prin1 (list 'mixed-prefix
+               (mapcar (lambda (name) (eq name raw-name))
+                       (all-completions prefix (list raw-name wide-name)))))
   (terpri))
