@@ -77860,11 +77860,12 @@ retains the checkout default. Application outputs still go to OUTPUT."
                                 (let* ((b (heap-read-u8 tp i)))
                                   (if (< b 128)
                                       (if (= (heap-read-u8 pp (+ 20 b)) 0) 1 0)
-                                    (if (= (logand pflags 128) 0) 0
-                                      ;; Default-fold long s and Kelvin sign
-                                      ;; are conservative exceptions.
-                                      (if (= fold 0) 1
-                                        (if (= b 197) 0 (if (= b 226) 0 1)))))))
+                                    (if (/= (logand pflags 256) 0) 1
+                                      (if (= (logand pflags 128) 0) 0
+                                        ;; Default-fold long s and Kelvin sign
+                                        ;; are conservative exceptions.
+                                        (if (= fold 0) 1
+                                          (if (= b 197) 0 (if (= b 226) 0 1))))))))
                             0)))
                (if (= skip 2) (setq done 1)
                  (if (= skip 1)

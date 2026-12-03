@@ -10,3 +10,4 @@
 (70035 "** 日本 :ARCHIVE: 語 :ARCHIVE:" nil t)
 (70002 70001 70000 t)
 (8016 "  :PROPERTIES:" "PROPERTIES" t)
+(drawer-first-map t)

@@ -205,9 +205,10 @@
             (let ((b (aref tp i)))
               (when (if (< b 128)
                         (= 0 (aref prog (+ (* 4 5) b)))
-                      (and (/= 0 (logand (aref w 2) 128))
-                           (or (= 0 (logand (aref w 2) 4))
-                               (not (memq b '(197 226))))))
+                      (or (/= 0 (logand flags 256))
+                          (and (/= 0 (logand flags 128))
+                               (or (= 0 (logand flags 4))
+                                   (not (memq b '(197 226)))))))
                 (setq skip t)))))
         (unless skip
           (setq res (rxn-run w prog tp n lb (aref w 3) i regs sm uni))

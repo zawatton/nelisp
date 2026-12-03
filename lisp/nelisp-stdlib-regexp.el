@@ -2557,7 +2557,8 @@ an ASCII literal are tested with the same canonical ASCII set bitmap."
 ;; Program words are u32, little endian:
 ;;   [0] total registers  [1] groups  [2] flags (1 anchored at \=`, 2 first-byte
 ;;   map usable, 4 fold, 8 non-ASCII literal (text must be multibyte), 16 uses
-;;   the syntax map, 128 proved ASCII starts)
+;;   the syntax map, 128 proved ASCII starts except simple fold partners,
+;;   256 BOL prefix starts only with ASCII)
 ;;   [3] entry word  [4] literal probe  [5..36] first map
 ;;   [37..] code.
 ;; The probe stores up to three required ASCII bytes (low 24 bits), their
@@ -2918,6 +2919,28 @@ an ASCII literal are tested with the same canonical ASCII set bitmap."
         (when literal (nlre--nat-emit 23 (car literal) (cdr literal)))))
     (nlre--nat-node (pop nodes))))
 
+(defun nlre--nat-ascii-start-atom-p (node)
+  "Whether NODE consumes one character and can start only with ASCII."
+  (cond
+   ((eq (car node) :lit)
+    (let ((c (nth 1 node)))
+      (and (< c 128) (or (not nlre--nat-fold) (not (memq c '(?k ?K ?s ?S)))))))
+   ((and (eq (car node) :set) (not (nth 1 node)) (nth 4 node) (not (nth 3 node)))
+    (or (not nlre--nat-fold)
+        (let ((map (nlre--nat-set-map node)))
+          (and (= 0 (aref map ?k)) (= 0 (aref map ?s))))))))
+
+(defun nlre--nat-bol-ascii-start-p (nodes)
+  "Prove that a simple BOL prefix can scan only ASCII starts."
+  (when (eq (caar nodes) :bol)
+    (pop nodes)
+    (while (and (memq (caar nodes) '(:star :opt :lazystar :lazyopt :bounded))
+                (nlre--nat-ascii-start-atom-p (nth 1 (car nodes))))
+      (pop nodes))
+    (let ((first (car nodes)))
+      (nlre--nat-ascii-start-atom-p
+       (if (memq (car first) '(:plus :lazyplus)) (nth 1 first) first)))))
+
 (defun nlre--nat-first-atom (node fm)
   (let ((tag (car node)) (c 0))
     (cond
@@ -3034,6 +3057,8 @@ an ASCII literal are tested with the same canonical ASCII set bitmap."
           (when (and nlre--nat-needs-syn
                      (nlre--first-map-fill ast (make-vector 128 0) fold t))
             (setq flags (logior flags 128))))
+        (when (and (/= 0 (logand flags 2)) (nlre--nat-bol-ascii-start-p top))
+          (setq flags (logior flags 256)))
         (when nlre--nat-nonascii (setq flags (logior flags 8)))
         (when nlre--nat-needs-syn (setq flags (logior flags 16)))
         (when nlre--nat-needs-cls (setq flags (logior flags 32)))

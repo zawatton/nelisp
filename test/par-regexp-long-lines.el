@@ -46,3 +46,12 @@
 (let ((text (concat (make-string 8000 ?日) "\n  :PROPERTIES:\n")))
   (prin1 (par-long-lines-search "^[\t ]*:\\([_[:word:]-]+\\):[\t ]*$" text nil))
   (terpri))
+
+;; The optional whitespace and mandatory colon prove that no wide character
+;; can start a drawer, even though its name depends on the syntax table.
+(prin1
+ (list 'drawer-first-map
+       (if (not (fboundp 'nlre--nat-program-cls)) t
+         (let ((entry (nlre--nat-program-cls "^[\t ]*:\\([_[:word:]-]+\\):[\t ]*$" t)))
+           (and entry (/= (logand (aref (car entry) 8) 256) 0))))))
+(terpri)
