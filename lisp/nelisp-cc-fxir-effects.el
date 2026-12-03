@@ -162,7 +162,9 @@ inline arm in `nelisp-cc-fxir-native--inline-fast'.")
     (plist-get :id 100 :min 2 :max 2 :may-allocate nil :may-gc nil :may-signal t :may-call-lisp nil)
     (signal :id 119 :min 1 :max 2 :may-allocate t :may-gc t :may-signal t :may-call-lisp t)
     (format :id 120 :min 1 :max 8 :may-allocate t :may-gc t :may-signal t :may-call-lisp t)
-    (mapc :id 121 :min 2 :max 2 :may-allocate t :may-gc t :may-signal t :may-call-lisp t))
+    (mapc :id 121 :min 2 :max 2 :may-allocate t :may-gc t :may-signal t :may-call-lisp t)
+    (nelisp--local-file-test :id 132 :min 3 :max 3 :may-allocate t :may-gc t :may-signal t :may-call-lisp nil)
+    (nelisp--expand-clean-file-name :id 133 :min 2 :max 2 :may-allocate t :may-gc t :may-signal t :may-call-lisp nil))
   "Alist of callee symbol to its directcall id, lowered argument-count range
 and (conservative) effect flags.")
 
