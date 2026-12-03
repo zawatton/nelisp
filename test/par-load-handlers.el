@@ -28,6 +28,20 @@
   (when (eq operation 'expand-file-name)
     par-load-handlers-expanded-target))
 
+(defun par-load-handlers-late-load (operation &rest _)
+  (when (eq operation 'load)
+    (setq par-load-handler-value 'late-handler)
+    t))
+
+(defun par-load-handlers-register-on-read (operation &rest _)
+  (when (eq operation 'file-readable-p)
+    (setq file-name-handler-alist
+          '(("\\.late\\'" . par-load-handlers-late-load)))
+    t))
+
+(put 'par-load-handlers-register-on-read 'operations '(file-exists-p file-readable-p))
+(put 'par-load-handlers-late-load 'operations '(t))
+
 (let* ((root (file-name-as-directory (make-temp-file "par-load-handlers-" t)))
        (load-path (cons root load-path))
        (load-suffixes '(".elc" ".el"))
@@ -78,6 +92,14 @@
          'encrypted-search
          (par-load-handlers-short root (locate-file "cipher" (list root) '(".el.gpg"))))
         (with-temp-file plain (insert ";; empty library\n"))
+        (let ((file-name-handler-alist
+               '(("\\.late\\'" . par-load-handlers-register-on-read)))
+              (load-suffixes '(".late"))
+              (load-file-rep-suffixes '(""))
+              (par-load-handler-value nil))
+          (par-load-handlers-row
+           'handler-registered-during-lookup
+           (list (load "late-library" t t) par-load-handler-value)))
         (par-load-handlers-row
          'quoted-directory
          (par-load-handlers-short root (locate-library "plain" nil (list (concat "/:" root)))))
