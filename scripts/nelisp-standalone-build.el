@@ -46356,11 +46356,20 @@ the shared implementations preserve all handlers within the metadata bound."
            (let* ((byte (ptr-read-u8 data idx)))
              (seq
               (if (or (= byte 0)
-                      (and (= previous 47) (or (= byte 47) (= byte 46))))
+                      (and (= previous 47) (= byte 47))
+                      (and (= byte 46) (or (= idx 0) (= previous 47))
+                           (nl_file_name_dot_component_p data idx length)))
                   (setq clean 0) 0)
               (setq previous byte)
               (setq idx (+ idx 1)))))
          clean)))
+    (defun nl_file_name_dot_component_p (data idx length)
+      (let* ((next (+ idx 1)) (end (+ idx 2)))
+        (if (or (= next length) (= (ptr-read-u8 data next) 47))
+            1
+          (if (and (= (ptr-read-u8 data next) 46)
+                   (or (= end length) (= (ptr-read-u8 data end) 47)))
+              1 0))))
     (defun nl_expand_clean_file_name_w (path base)
       (if (or (/= (logand path 7) 4) (/= (logand base 7) 4)) 3
           (let* ((ph (- path 4)) (bh (- base 4))
@@ -46373,7 +46382,7 @@ the shared implementations preserve all handlers within the metadata bound."
                     (/= (ptr-read-u8 bd 0) 47))
                 3
               (let* ((first (ptr-read-u8 pd 0)))
-                (if (or (= first 126) (= first 46)
+                (if (or (= first 126)
                         (= (nl_file_name_clean_p pd pn) 0)
                         (= (nl_file_name_clean_p bd bn) 0))
                     3

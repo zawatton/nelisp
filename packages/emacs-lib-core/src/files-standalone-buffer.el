@@ -172,11 +172,13 @@ placeholder must not be captured as \"native\" here either.")
 
 (defun files--expand-file-name (filename)
   "Expand FILENAME with the runtime's file name expander."
-  (expand-file-name filename))
+  (if (fboundp 'nelisp--expand-file-name-internal)
+      (nelisp--expand-file-name-internal filename nil)
+    (expand-file-name filename)))
 
 (defun files--expanded-directory-file-name (filename)
   "Expand FILENAME and convert directory syntax as in GNU fileio.c."
-  (let* ((path (expand-file-name filename))
+  (let* ((path (files--expand-file-name filename))
          (end (1- (length path))))
     (if (and (> end 0) (eq (aref path end) ?/))
         (directory-file-name path)
@@ -1058,8 +1060,8 @@ path is resolved component by component the way open(2) does."
 
 (defun files--append-write-region (start end filename append visit lockname)
   "Resolve file handlers before appending to a local file."
-  (let* ((filename (expand-file-name filename))
-         (visit-file (if (stringp visit) (expand-file-name visit) filename))
+  (let* ((filename (files--expand-file-name filename))
+         (visit-file (if (stringp visit) (files--expand-file-name visit) filename))
          (lockname (or lockname visit-file))
          (handler (and (files--file-name-handler-alist-active-p 'write-region)
                        (or (find-file-name-handler filename 'write-region)
@@ -1314,7 +1316,7 @@ Falls back to a read-based existence check when the reader exposes no
   (files--access-ok-p filename mode))
 
 (defun files--file-access-p (filename operation mode)
-  (let* ((path (expand-file-name filename))
+  (let* ((path (files--expand-file-name filename))
          (handler (and file-name-handler-alist
                        (find-file-name-handler path operation))))
     (if handler (funcall handler operation path)
@@ -1468,7 +1470,7 @@ not a symlink / on error / when the reader provides no
     (if (and files--native-file-symlink-p
              (not files--standalone-runtime-p))
         (funcall files--native-file-symlink-p filename)
-      (let* ((path (expand-file-name filename))
+      (let* ((path (files--expand-file-name filename))
              (handler (and file-name-handler-alist
                            (find-file-name-handler path 'file-symlink-p))))
         (if handler
@@ -1577,7 +1579,7 @@ Built with `concat'/`char-to-string' since reader strings are immutable."
              (nelisp--file-name-absolute-posix-p default-directory)
              (not (nelisp--string-search "\0" default-directory 0)))
         nil
-      (let* ((path (expand-file-name filename))
+      (let* ((path (files--expand-file-name filename))
              (handler (and file-name-handler-alist
                            (find-file-name-handler
                             path 'file-name-case-insensitive-p))))
@@ -1634,7 +1636,7 @@ unavailable.  Degraded: the MODES string omits setuid/setgid/sticky display.
 ID-FORMAT is ignored."
     ;; GNU dired.c suppresses conditions from expansion alone.
     (setq filename (condition-case nil
-                       (expand-file-name filename)
+                       (files--expand-file-name filename)
                      (t nil)))
     (when (stringp filename)
       (let ((handler (and file-name-handler-alist
@@ -1962,7 +1964,7 @@ Use tabs before spaces when `indent-tabs-mode' is non-nil, like GNU
                ;; makes stat fail. The local predicate needs only that distinction;
                ;; handlers still receive the GNU directory-file-name spelling.
                (path (if (and stat-field (null file-name-handler-alist))
-                         (expand-file-name filename)
+                         (files--expand-file-name filename)
                        (files--expanded-directory-file-name filename)))
                (handler (and file-name-handler-alist
                              (find-file-name-handler path 'file-directory-p))))
@@ -2176,7 +2178,7 @@ ignored."
   ;; RAW preserves literal file bytes at the native boundary.  The
   ;; standalone marker leaves the host Emacs reader untouched.
   (defun nelisp--syscall-read-file (filename &optional raw)
-    (let* ((expanded (expand-file-name filename))
+    (let* ((expanded (files--expand-file-name filename))
            (s (if raw (rdf expanded raw) (rdf expanded))))
       (cond
        ((and (stringp s) (> (length s) 0)) s)

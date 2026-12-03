@@ -2910,7 +2910,7 @@ With UNQUOTED, the caller has ruled out a leading `/:' in the names."
            ((and (not (nelisp--windows-paths-p))
                  (not (nelisp--file-name-absolute-posix-p base)))
             (let ((dir (and (boundp 'invocation-directory) invocation-directory)))
-              (setq base (expand-file-name
+              (setq base (nelisp--expand-file-name-internal
                           base (if (and (stringp dir)
                                         (nelisp--file-name-absolute-posix-p dir))
                                    dir "/")))))
@@ -2921,7 +2921,7 @@ With UNQUOTED, the caller has ruled out a leading `/:' in the names."
       (when (and (not handler) (not (eq base path))
                  (not (nelisp--file-name-absolute-posix-p base))
                  (not (nelisp--windows-paths-p)))
-        (setq base (expand-file-name base)
+        (setq base (nelisp--expand-file-name-internal base nil)
               handler (and handlers (find-file-name-handler base 'expand-file-name))))
       (cond
        (handler (nelisp--expand-file-name-handler handler path base))
@@ -2976,6 +2976,10 @@ With UNQUOTED, the caller has ruled out a leading `/:' in the names."
   "Convert PATH to an absolute, canonical file name relative to BASE.
 BASE defaults to the current buffer's `default-directory'.  Resolve dot
 components lexically, without following symbolic links."
+  (nelisp--expand-file-name-internal path base))
+
+(defun nelisp--expand-file-name-internal (path base)
+  "Expand PATH for file primitives without calling the public Lisp entry."
   (or (nelisp--expand-local-file-name path (or base default-directory))
       (nelisp--expand-file-name-dispatch path base)))
 
@@ -3052,6 +3056,8 @@ components lexically, without following symbolic links."
                            result))))))))))
     (if (and name
              (or (null file-name-handler-alist)
+                 (nelisp--local-file-name-operation-p
+                  path directory 'expand-file-name)
                  ;; GNU fileio.c Fexpand_file_name consults the handlers for
                  ;; NAME and DEFAULT-DIRECTORY; when neither has one (as for
                  ;; ordinary local paths with e.g. `epa-file-handler'
@@ -24748,7 +24754,7 @@ processors not available."
 ;; missing directory; because it ran first, it also kept that GNU-shaped
 ;; definition from ever being installed.
 (defun nelisp--file-access-p (filename operation mode)
-  (let* ((path (expand-file-name filename))
+  (let* ((path (nelisp--expand-file-name-internal filename nil))
          (handler (and file-name-handler-alist
                        (find-file-name-handler path operation))))
     (if handler (funcall handler operation path)
@@ -24898,7 +24904,9 @@ processors not available."
       (if (not (eq fast 1))
           (if (eq id-format 'string) (nelisp--file-attributes-format-ids fast) fast)
         ;; GNU dired.c suppresses conditions from expansion alone.
-        (setq filename (condition-case nil (expand-file-name filename) (t nil)))
+        (setq filename (condition-case nil
+                           (nelisp--expand-file-name-internal filename nil)
+                         (t nil)))
         (when filename
           (let ((handler (and file-name-handler-alist
                               (find-file-name-handler filename 'file-attributes))))
@@ -25378,7 +25386,7 @@ Include dot entries. FULL requests absolute names; NOSORT returns entries
 in reverse enumeration order, as GNU's directory reader accumulates them."
       (when (or match count)
         (nelisp--w101-directory-arguments directory match count))
-      (let* ((path (expand-file-name directory))
+      (let* ((path (nelisp--expand-file-name-internal directory nil))
              (handler (and file-name-handler-alist
                            (find-file-name-handler path 'directory-files))))
         (if handler
@@ -25604,14 +25612,14 @@ through an undecoded unibyte buffer, so every byte value survives.
     ;; "" is `default-directory' after expansion, and a directory you can
     ;; enter is executable -- testing the empty name itself answered nil.
     (nelisp--check-string filename)
-    (= 0 (nelisp--syscall-path-int 21 (expand-file-name filename) 1))))  ; X_OK
+    (= 0 (nelisp--syscall-path-int 21 (nelisp--expand-file-name-internal filename nil) 1))))  ; X_OK
 ;; GNU fileio.c `file-accessible-directory-p': a directory one may enter.  GNU
 ;; find-func.el (required by GNU ert.el) calls it while loading.
 (unless (fboundp 'file-accessible-directory-p)
   (defun file-accessible-directory-p (filename)
     "Return non-nil if file FILENAME is the name of an accessible directory."
     (nelisp--check-string filename)
-    (let* ((absolute (expand-file-name filename))
+    (let* ((absolute (nelisp--expand-file-name-internal filename nil))
            (handler (find-file-name-handler absolute 'file-accessible-directory-p)))
       (cond
        (handler (funcall handler 'file-accessible-directory-p absolute))

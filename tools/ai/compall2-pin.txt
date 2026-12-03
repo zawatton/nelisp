@@ -141,6 +141,7 @@ nlre-match-end
 nlre--match-string-entry
 current-buffer
 expand-file-name
+nelisp--expand-file-name-internal
 nelisp--expand-file-name-general
 nelisp--path-plain-p
 nelisp--windows-paths-p

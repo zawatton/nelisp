@@ -2,6 +2,7 @@
 (compressed-load (t compressed))
 (compressed-candidate-handler (t compressed 1))
 (encrypted-search "cipher.el.gpg")
+(handler-registered-during-lookup (t late-handler))
 (quoted-directory "plain.el")
 (dot-slash-local "plain.el")
 (readable-after-expansion "magic.el.gpg")
