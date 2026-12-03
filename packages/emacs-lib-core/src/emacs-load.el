@@ -4458,18 +4458,19 @@ Every lookup checks the live filesystem.")
 Leave spellings that require expansion to the general search."
     (when (and (stringp directory) (> (length directory) 0)
                (eq (aref directory 0) ?/)
-               (not (string-prefix-p "/:" directory))
+               (not (and (> (length directory) 1) (eq (aref directory 1) ?:)))
                (not (nelisp--string-search "//" directory 0))
                (not (nelisp--string-search "\0" directory 0))
                (not (nelisp--file-name-needs-normalization-p directory)))
-      (let* ((prefix (if (eq (aref directory (1- (length directory))) ?/)
-                         (copy-sequence directory)
-                       (concat directory "/")))
+      (let* ((key (substring-no-properties directory))
+             (prefix (if (eq (aref key (1- (length key))) ?/)
+                         key
+                       (concat key "/")))
              (entry (cons prefix (cons (emacs-load--possible-remote-prefix-p directory)
                                        (nelisp--file-name-ascii-p prefix)))))
         (when (>= (hash-table-count emacs-load--directory-prefixes) 8192)
           (clrhash emacs-load--directory-prefixes))
-        (puthash (copy-sequence directory) entry emacs-load--directory-prefixes)
+        (puthash key entry emacs-load--directory-prefixes)
         entry)))
 
   (defvar emacs-load--handler-regexp-classes (make-hash-table :test 'equal)
@@ -4607,54 +4608,60 @@ and candidate-suffix checks.  Read operations and inhibition live."
         (setq regexps (cdr regexps)))
       regexps))
 
-  (defun emacs-load--expand-named-home (name)
-    "Expand a leading ~USER in NAME using the local account database."
-    (if (and (eq system-type 'gnu/linux)
-             (fboundp 'emacs-subr-extras--passwd)
-             (stringp name)
-             (string-prefix-p "~" name))
-        (let* ((end (or (string-search "/" name) (length name)))
-               (home (and (> end 1)
-                          (nth 5 (emacs-subr-extras--passwd
-                                  (substring name 1 end))))))
-          (if home (concat home (substring name end)) name))
-      name))
+  (defun emacs-load--ascii-candidate-tails (names)
+    "Return NUL-terminated candidate tails, or nil for encoded file names."
+    (let (tails)
+      (while (and names (nelisp--file-name-ascii-p (car names)))
+        (push (concat (car names) "\0") tails)
+        (setq names (cdr names)))
+      (unless names (nreverse tails))))
 
-  (defun emacs-load--expand-lookup-name (file directory)
-    "Expand FILE in DIRECTORY with normal handler dispatch."
-    (let* ((directory (if (or (null directory) (equal directory ""))
-                          default-directory
-                        directory))
-           (handler (or (find-file-name-handler file 'expand-file-name)
-                        (and (stringp directory)
-                             (find-file-name-handler directory 'expand-file-name)))))
-      (if handler
-          (funcall handler 'expand-file-name file directory)
-        (expand-file-name (emacs-load--expand-named-home file)
-                          (emacs-load--expand-named-home directory)))))
+  (defun emacs-load--scan-local (prefix names tails scratch newer mode)
+    "Probe one directory, reusing SCRATCH for the path and descriptor stat."
+    (let ((tail-address (+ scratch (ptr-write-bytes scratch prefix)))
+          (stat (+ scratch 4096))
+          found found-mtime)
+      (while (and tails (or (and newer (not mode)) (not found)))
+        (ptr-write-bytes tail-address (car tails))
+        (if mode
+            (let ((access (syscall-direct 439 -100 scratch mode 512 0 0)))
+              ;; faccessat2 with AT_EACCESS, or access on older kernels.
+              (when (= access -38)
+                (setq access (syscall-direct 21 scratch mode 0 0 0 0)))
+              (when (= access 0)
+                (let ((candidate (concat prefix (car names))))
+                  (when (emacs-load--local-file-p candidate mode access)
+                    (setq found candidate)))))
+          (let ((fd (syscall-direct 257 -100 scratch #o2000000 0 0 0)))
+            ;; openat(AT_FDCWD, ..., O_RDONLY | O_CLOEXEC).
+            (while (= fd -4) ; EINTR
+              (setq fd (syscall-direct 257 -100 scratch #o2000000 0 0 0)))
+            (when (>= fd 0)
+              (let ((probe (emacs-load--open-fd-probe fd stat newer)))
+                (when probe
+                  (let ((candidate (concat prefix (car names))))
+                    (when (emacs-load--prefer-file-p candidate probe found found-mtime)
+                      (setq found candidate found-mtime probe))))))))
+        (setq names (cdr names)
+              tails (cdr tails)))
+      found))
 
   (defun emacs-load--find-local (file local-name suffixes directories newer mode)
     "Search DIRECTORIES for LOCAL-NAME and SUFFIXES with access MODE.
 Use the original FILE for handler discovery and general expansion."
     (let* ((names (mapcar (lambda (suffix) (concat local-name suffix)) suffixes))
            (prefixes emacs-load--directory-prefixes)
-           (access-mode (or mode 0))
            (checks (emacs-load--lookup-handlers-p file names mode))
-           ;; Linux x86-64 access probes can share the prefix
-           ;; in a scratch buffer.  Keep non-ASCII names on the ordinary
-           ;; path, where concat and the syscall wrapper handle encoding.
+           ;; Linux x86-64: 4096 bytes for the path and 144 for fstat.
+           ;; Fall back to the encoded syscall path for other targets or
+           ;; non-ASCII names, and to full dispatch for handler candidates.
            (tails (and (not (eq checks t))
                        (fboundp 'ptr-write-bytes)
                        (fboundp 'nelisp--target-arch-code)
                        (= (nelisp--target-arch-code) 0)
-                       (let (tails non-ascii)
-                         (dolist (name names)
-                           (if (nelisp--file-name-ascii-p name)
-                               (push (concat name "\0") tails)
-                             (setq non-ascii t)))
-                         (unless non-ascii (nreverse tails)))))
+                       (emacs-load--ascii-candidate-tails names)))
            (max-tail (and tails (apply #'max (mapcar #'length tails))))
-           (scratch (and tails (alloc-bytes 4096 8)))
+           (scratch (and tails (alloc-bytes (+ 4096 144) 8)))
            found)
       (while (and (consp directories) (not found))
         (if (eq checks t)
@@ -4663,57 +4670,25 @@ Use the original FILE for handler discovery and general expansion."
           (let* ((directory (car directories))
                  (entry (or (gethash directory prefixes)
                             (emacs-load--directory-prefix directory)))
-                 (prefix (car entry))
-                 (names-left names)
-                 (special-names (aref checks 2))
-                 found-mtime)
-            (if (and prefix
-                     (not (and (aref checks 0) (cadr entry)))
-                     (not (and (aref checks 1)
-                               (emacs-load--directory-handler-p
-                                directory (aref checks 1)))))
-                (let ((tail-address (and scratch (> scratch 0) (cddr entry)
-                                         (<= (+ (length prefix) max-tail) 4096)
-                                         (+ scratch (ptr-write-bytes scratch prefix))))
-                      (tails-left tails))
-                  (while names-left
-                    (let ((name (car names-left)))
-                      (if (and special-names (memq name special-names))
-                          (progn
-                            (setq found (emacs-load--search-candidates
-                                         prefix names-left newer mode nil found found-mtime)
-                                  names-left nil)
-                            (unless found
-                              (setq checks (emacs-load--lookup-handlers-p file names mode))))
-                        (let* ((access
-                                (if tail-address
-                                    (progn
-                                      (ptr-write-bytes tail-address (car tails-left))
-                                      ;; faccessat2(AT_FDCWD, ..., AT_EACCESS).
-                                      (let ((rc (syscall-direct 439 -100 scratch
-                                                                access-mode 512 0 0)))
-                                        (if (= rc -38)
-                                            (syscall-direct 21 scratch access-mode 0 0 0 0)
-                                          rc)))
-                                  (nelisp--syscall-path-int
-                                   21 (concat prefix name) access-mode))))
-                          (when (and (/= access -2) (/= access -20))
-                            (let ((candidate (concat prefix name)))
-                              (let ((probe (emacs-load--local-file-p
-                                            candidate mode access newer)))
-                                (when (and probe
-                                           (emacs-load--prefer-file-p
-                                            candidate probe found found-mtime))
-                                  (setq found candidate found-mtime probe)
-                                  (unless newer (setq names-left nil)))))))))
-                    (setq names-left (cdr names-left)
-                          tails-left (cdr tails-left))))
-              ;; Expansion and handler callbacks can change the active
-              ;; registrations before the next directory.
+                 (prefix (car entry)))
+            (cond
+             ((or (not prefix)
+                  (and (aref checks 0) (cadr entry))
+                  (and (aref checks 1)
+                       (emacs-load--directory-handler-p directory (aref checks 1))))
               (setq found (emacs-load--search-file
                            file suffixes (list directory) newer mode))
               (unless found
                 (setq checks (emacs-load--lookup-handlers-p file names mode))))
+             ((aref checks 2)
+              (setq found (emacs-load--search-candidates prefix names newer mode nil))
+              (unless found
+                (setq checks (emacs-load--lookup-handlers-p file names mode))))
+             ((and scratch (> scratch 0) (cddr entry)
+                   (<= (+ (length prefix) max-tail) 4096))
+              (setq found (emacs-load--scan-local prefix names tails scratch newer mode)))
+             (t
+              (setq found (emacs-load--search-candidates prefix names newer mode nil))))
             (setq directories (cdr directories)))))
       found))
 
@@ -4745,21 +4720,21 @@ With MTIME, return the observed modification timespec when available."
            (fboundp 'nelisp--target-arch-code)
            (= (nelisp--target-arch-code) 0)
            (fboundp 'nelisp--syscall-path-int))
-      ;; GNU's ordinary lookup opens the file.  F_OK cheaply eliminates
-      ;; ENOENT and ENOTDIR on the hot path, but cannot establish readability
-      ;; or rule out sockets.  Check the type on the open descriptor.
-      (let* ((stat (alloc-bytes 144 8))
-             (fd (nelisp--syscall-path-int 2 file #o2000000))) ; O_RDONLY | O_CLOEXEC
+      (let ((fd (nelisp--syscall-path-int 2 file #o2000000))) ; O_RDONLY | O_CLOEXEC
         (when (>= fd 0)
-          (unwind-protect
-              (and (= 0 (syscall-direct 5 fd stat 0 0 0 0)) ; fstat
-                   (/= (logand (ptr-read-u64 stat 24) #o170000) #o40000)
-                   ;; GNU openp records mtime from this same fstat.
-                   (if mtime
-                       (cons (ptr-read-u64 stat 88) (ptr-read-u64 stat 96))
-                     t))
-            (syscall-direct 3 fd 0 0 0 0 0))))) ; close
+          (emacs-load--open-fd-probe fd (alloc-bytes 144 8) mtime))))
      (t (and (file-readable-p file) (not (file-directory-p file))))))
+
+  (defun emacs-load--open-fd-probe (fd stat mtime)
+    "Close FD and return whether it names a non-directory, or its mtime."
+    (unwind-protect
+        (and (> stat 0)
+             (= 0 (syscall-direct 5 fd stat 0 0 0 0)) ; fstat
+             (/= (logand (ptr-read-u32 stat 24) #o170000) #o40000)
+             (if mtime
+                 (cons (ptr-read-u64 stat 88) (ptr-read-u64 stat 96))
+               t))
+      (syscall-direct 3 fd 0 0 0 0 0))) ; close
 
   (defun emacs-load--absolute-local-p (file directory mode)
     "Check if absolute FILE can bypass expansion and handler dispatch.
@@ -4844,9 +4819,9 @@ can be an access mask or a function that may return `dir-ok'."
                (base (cond
                       ((eq absolute 'literal) file)
                       ((or (null directory) (stringp directory))
-                       (emacs-load--expand-lookup-name file directory))
+                       (expand-file-name file directory))
                       ((file-name-absolute-p file)
-                       (emacs-load--expand-lookup-name file nil)))))
+                       (expand-file-name file)))))
           (when (and base (> (length base) 2) (string-prefix-p "/:" base))
             (setq base (substring base 2)))
           (when base

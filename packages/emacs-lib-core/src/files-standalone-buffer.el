@@ -1326,9 +1326,12 @@ Falls back to a read-based existence check when the reader exposes no
 (when (files--install-fallback-function-p 'file-exists-p)
   (defun file-exists-p (filename)
     "Return non-nil if FILENAME exists, via access(2) F_OK when available."
-    (let ((local (if (and (null file-name-handler-alist)
-                          (eq system-type 'gnu/linux)
-                          (fboundp 'nelisp--local-file-test))
+    (let ((local (if (and (eq system-type 'gnu/linux)
+                          (fboundp 'nelisp--local-file-test)
+                          (or (null file-name-handler-alist)
+                              (and (fboundp 'nelisp--local-file-name-operation-p)
+                                   (nelisp--local-file-name-operation-p
+                                    filename default-directory 'file-exists-p))))
                      (nelisp--local-file-test filename default-directory nil)
                    1)))
       (if (eq local 1)
@@ -1944,9 +1947,12 @@ Use tabs before spaces when `indent-tabs-mode' is non-nil, like GNU
 (when (files--install-fallback-function-p 'file-directory-p)
   (defun file-directory-p (filename)
     "Return non-nil if FILENAME names a directory, following symlinks."
-    (let ((local (if (and (null file-name-handler-alist)
-                          (eq system-type 'gnu/linux)
-                          (fboundp 'nelisp--local-file-test))
+    (let ((local (if (and (eq system-type 'gnu/linux)
+                          (fboundp 'nelisp--local-file-test)
+                          (or (null file-name-handler-alist)
+                              (and (fboundp 'nelisp--local-file-name-operation-p)
+                                   (nelisp--local-file-name-operation-p
+                                    filename default-directory 'file-directory-p))))
                      (nelisp--local-file-test filename default-directory t)
                    1)))
       (if (eq local 1)

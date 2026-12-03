@@ -25,6 +25,16 @@ emacs-stub--indirect-function
 emacs-keymap--tail-state
 emacs-keymap-builtins--key-events
 emacs-load--directory-prefix
+emacs-load--find-local
+emacs-load--find-file
+emacs-load--scan-local
+emacs-load--ascii-candidate-tails
+emacs-load--open-fd-probe
+emacs-load--lookup-handlers-p
+emacs-load--possible-remote-prefix-p
+emacs-load--prefer-file-p
+emacs-load--local-file-p
+files--expanded-directory-file-name
 emacs-char-table--native-p
 emacs-char-table--native-vector-bridge-p
 set-face-attribute

@@ -18,6 +18,15 @@
       (insert (format "(setq par-load-find-file-value '%S)\n" value)))))
 
 (defvar par-load-find-file-value nil)
+(defvar par-load-find-file-expand-base nil)
+
+(defun par-load-find-file-expand-handler (operation _name base)
+  (when (eq operation 'expand-file-name)
+    (setq par-load-find-file-expand-base base)
+    (concat default-directory "here")))
+
+(put 'par-load-find-file-expand-handler 'operations '(expand-file-name))
+
 (defun par-load-find-file-load (file &optional nosuffix must-suffix)
   (setq par-load-find-file-value nil)
   (list (load file t t nosuffix must-suffix) par-load-find-file-value))
@@ -88,6 +97,14 @@
                                          (par-load-find-file-name
                                           root (locate-library "here" nil path)))
                                        (list (list nil a) (list "" a) (list "b" nil))))
+        (let ((file-name-handler-alist
+               '(("\\`handled\\'" . par-load-find-file-expand-handler)))
+              (par-load-find-file-expand-base 'unseen))
+          (par-load-find-file-row
+           'expand-handler-omitted-base
+           (list (par-load-find-file-name
+                  root (locate-file "handled" '(nil) '(".el")))
+                 (null par-load-find-file-expand-base))))
         (par-load-find-file-row 'relative-path
                                (par-load-find-file-name
                                 root (locate-library "foo" nil '("b"))))
@@ -119,6 +136,22 @@
                                             (par-load-find-file-name root (locate-library "fresh")))
                                      (progn (delete-file (concat a "fresh.el"))
                                             (par-load-find-file-name root (locate-library "fresh")))))
+        (let* ((link (concat root "link"))
+               (load-path (list link b)))
+          (make-symbolic-link a link)
+          (let ((dir (propertize (concat link "/") 'face 'bold)))
+            (par-load-find-file-row
+             'directory-prefix-properties
+             (get-text-property 0 'face (locate-file "foo" (list dir) '(".elc")))))
+          (let ((miss (par-load-find-file-load "live")))
+            (par-load-find-file-write (concat b "live.el") 'second)
+            (let ((second (par-load-find-file-load "live")))
+              (par-load-find-file-write (concat a "live.el") 'first-via-link)
+              (let ((shadow (par-load-find-file-load "live")))
+                (delete-file (concat a "live.el"))
+                (par-load-find-file-row 'live-through-linked-directory
+                                        (list miss second shadow
+                                              (par-load-find-file-load "live")))))))
         (par-load-find-file-write (concat a "bare") 'bare)
         (par-load-find-file-write (concat a "both.el") 'with-suffix)
         (par-load-find-file-write (concat a "both") 'without-suffix)

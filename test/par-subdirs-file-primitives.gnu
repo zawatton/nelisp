@@ -3,3 +3,4 @@
 (directory-sort-calls-comparator error)
 (file-identifiers t t "z-dir" t t)
 (live-nosearch nil t nil)
+(directory-handler-operations t handled)

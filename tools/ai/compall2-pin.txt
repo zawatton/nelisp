@@ -213,7 +213,6 @@ nlre--install-syntax-cache-hook
 nlre--ct-epoch-sync
 nlre--ct-epoch
 nlre--nat-maps-fill
-emacs-load--find-local
 emacs-buffer-builtins--indirect-kill
 emacs-buffer-builtins--kill-one
 emacs-minibuffer-builtins--completion-match-p
@@ -270,9 +269,13 @@ nelisp--file-name-absolute-posix-p
 nelisp--lh-attach
 emacs-keymap--tail-state
 nelisp--local-path-misses-remote-handlers-p
+nelisp--local-file-name-operation-p
+nelisp--non-remote-file-name-p
+nelisp--expand-local-file-name
+nelisp--file-name-compression-excluded-p
+nelisp--file-name-ascii-p
 nelisp--expand-file-name-slow
 emacs-keymap-builtins--key-events
-emacs-load--directory-prefix
 emacs-char-table--native-p
 emacs-char-table--native-vector-bridge-p
 nelisp--format-plain
