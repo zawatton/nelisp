@@ -2473,8 +2473,19 @@ child status transitions are checked at most 10 milliseconds apart."
   "Wait SECONDS with dispatch; return nil on input, t on timeout."
   (unless (numberp seconds)
     (signal 'wrong-type-argument (list 'numberp seconds)))
-  (unless nodisp (when (fboundp 'redisplay) (redisplay)))
-  (not (car (emacs-command-loop-wait seconds 'peek))))
+  (if (<= seconds 0)
+      ;; GNU `sit-for': a non-positive wait only checks for input and
+      ;; redisplays.  Run due ordinary timers as `input-pending-p' does, but
+      ;; never idle timers: Emacs is not idle while a caller (for example a
+      ;; fontification function inside redisplay) polls with (sit-for 0 t).
+      (progn
+        (when (fboundp 'emacs-timer-run-pending) (emacs-timer-run-pending))
+        (if (car (emacs-command-loop-wait 0 'peek nil nil t))
+            nil
+          (unless nodisp (when (fboundp 'redisplay) (redisplay)))
+          t))
+    (unless nodisp (when (fboundp 'redisplay) (redisplay)))
+    (not (car (emacs-command-loop-wait seconds 'peek)))))
 
 (defun emacs-command-loop-sleep-for (seconds &optional millisec)
   "Wait the full duration, dispatching timers/processes and preserving input."
