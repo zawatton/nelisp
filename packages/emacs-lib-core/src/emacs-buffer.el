@@ -363,6 +363,10 @@ this bridge when a public wrapper is installed."
      (backward (previous-property-change position buffer limit))
      (t (next-property-change position buffer limit)))))
 
+(defvar emacs-buffer--native-char-tick-snapshots
+  (make-hash-table :test 'eq :weakness 'key)
+  "Native buffer owner to (TEXT-TICK . PROPERTY-DELTA) before a property edit.")
+
 (defun emacs-buffer--native-property-mutation-committed (buffer changed)
   "Record a successful native property mutation on BUFFER.
 CHANGED says whether the property mapping changed, as GNU's modified tick
@@ -376,6 +380,12 @@ does.  Native intervals are authoritative, so this does not mirror them."
       (emacs-buffer--set-ext-text-props owner-ext nil))
     (emacs-buffer--increment-ext-modified-tick ext)
     (when changed
+      (let* ((owner (emacs-buffer--native-property-owner buffer))
+             (tick (nelisp-buffer-tick owner))
+             (snapshot (gethash owner emacs-buffer--native-char-tick-snapshots)))
+        (unless (and snapshot (= (car snapshot) tick))
+          (puthash owner (cons tick (emacs-buffer--ext-property-delta owner-ext))
+                   emacs-buffer--native-char-tick-snapshots)))
       (cl-incf (emacs-buffer--ext-property-delta owner-ext))
       (setq emacs-buffer--char-props-seen t))
     nil))

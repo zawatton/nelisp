@@ -12914,7 +12914,8 @@ tree and are grafted by `nelisp-buffer--tp-after-insert'."
           (setf (nelisp-buffer-narrow-end b)
                 (+ (nelisp-buffer-narrow-end b) n)))
         (setf (nelisp-buffer-modified b) t)
-        (setf (nelisp-buffer-tick b) (1+ (nelisp-buffer-tick b)))
+        (setf (nelisp-buffer-tick b)
+              (+ (nelisp-buffer-tick b) (nelisp--case-modiff-ticks n)))
         ;; Empty metadata is the common case; skip the interpreted helpers then.
         (when (nelisp-buffer-markers b)
           (nelisp-buffer--shift-markers-on-insert b at n))
@@ -12943,7 +12944,8 @@ properties to maintain (`nelisp-insert' with a string does those).  The bookkeep
             (setf (nelisp-buffer-narrow-end b)
                   (+ (nelisp-buffer-narrow-end b) n)))
           (setf (nelisp-buffer-modified b) t)
-          (setf (nelisp-buffer-tick b) (1+ (nelisp-buffer-tick b)))
+          (setf (nelisp-buffer-tick b)
+              (+ (nelisp-buffer-tick b) (nelisp--case-modiff-ticks n)))
           (when (nelisp-buffer-markers b)
             (nelisp-buffer--shift-markers-on-insert b at n))
           n)))))
@@ -12981,7 +12983,8 @@ properties to maintain (`nelisp-insert' with a string does those).  The bookkeep
                     ((>= old-max e) (- old-max delta))
                     (t s))))
       (setf (nelisp-buffer-modified b) t)
-      (setf (nelisp-buffer-tick b) (1+ (nelisp-buffer-tick b)))
+      (setf (nelisp-buffer-tick b)
+            (+ (nelisp-buffer-tick b) (nelisp--case-modiff-ticks delta)))
       (when (nelisp-buffer-markers b)
         (nelisp-buffer--shift-markers-on-delete b s e))
       (when ovt
@@ -13017,7 +13020,8 @@ properties to maintain (`nelisp-insert' with a string does those).  The bookkeep
     (setf (nelisp-buffer-narrow-start b) nil)
     (setf (nelisp-buffer-narrow-end b) nil)
     (setf (nelisp-buffer-modified b) t)
-    (nelisp-buffer--bump-tick b)
+    (setf (nelisp-buffer-tick b)
+          (+ (nelisp-buffer-tick b) (nelisp--case-modiff-ticks oldlen)))
     ;; A pending point from before the erase would otherwise be read back
     ;; as if still valid -- out of range now that the buffer is empty.
     (setf (nelisp-buffer-pend b) nil)
@@ -13586,6 +13590,33 @@ BASE is the offset of N.  Stop at the first non-nil answer of FN and return it."
       (setq p (if plistp (cdr (cdr p)) (cdr p))))
     found))
 
+(defun nelisp--tp-mutation-needed-p (root start end operation payload value)
+  "Whether OPERATION changes buffer intervals ROOT in START..END.
+START and END are validated buffer positions.  PAYLOAD is either a
+property with VALUE for put, or a plist for add, remove, and set."
+  (cond
+   ((>= start end) nil)
+   ((eq operation 'set) (or payload root))
+   ((null root) (or (eq operation 'put)
+                    (and (eq operation 'add) payload)))
+   (t
+    (let ((s (1- start))
+          (e (1- end))
+          (put-p (eq operation 'put))
+          (remove-p (eq operation 'remove))
+          (changed nil))
+      (nelisp--tp-do-span (node pos root s e stop)
+        (let ((plist (aref node 3)))
+          (when (cond
+                 (put-p
+                  (while (and (consp plist) (not (eq (car plist) payload)))
+                    (setq plist (cddr plist)))
+                  (not (and (consp plist) (eq (cadr plist) value))))
+                 (remove-p (nelisp--tp-has-some payload plist t))
+                 (t (not (nelisp--tp-has-all payload plist))))
+            (setq changed t stop t))))
+      changed))))
+
 (defun nelisp--tp-add-props (props node)
   "GNU add_properties on NODE: new properties are consed on the front, an
 existing property gets its value replaced in place.  Return non-nil on change."
@@ -13876,6 +13907,19 @@ or nil where GNU answers no intervals."
                                    (copy-sequence (aref n 3)))
                   nodes))
           (nelisp--tp-build (nreverse nodes)))))))
+
+(defun nelisp--tp-buffer-undo-runs (root start end replacing)
+  "Return the underlying interval spans snapshot for undo on START..END.
+When replacing properties, GNU's boundary splits start with empty plists."
+  (let ((lo (1- start)) (hi (1- end)) (runs nil))
+    (if (null root)
+        (list (list start end nil))
+      (nelisp--tp-do-span (node pos root lo hi stop)
+        (let ((next (+ pos (aref node 2))))
+          (push (list (1+ (max pos lo)) (1+ (min next hi))
+                      (unless (and replacing (or (< pos lo) (> next hi))) (aref node 3)))
+                runs)))
+      (nreverse runs))))
 
 (defun nelisp--tp-list (root base &optional all)
   "The intervals of ROOT as a list of (START END PLIST), offset by BASE.  Only
@@ -15569,20 +15613,51 @@ overlay, and returns the position of that."
       (with-current-buffer object (funcall function))
     (funcall function)))
 
-(defun nelisp-ov--next-single-no-property-buffer (position object limit)
-  "Return the native current buffer for a property-free forward scan."
-  (when (and (null object) (integerp position)
-             (or (null limit) (integerp limit)))
+(defun nelisp--tp-buffer-char-change (position prop limit backward)
+  "Scan PROP in the current buffer for integer POSITION and LIMIT.
+Return nil when the caller must take the ordinary validation path."
+  (when (and (integerp position) (or (null limit) (integerp limit)))
     (let* ((buffer nelisp--current-buffer)
-           (low (and buffer (or (nelisp-buffer-narrow-start buffer) 1)))
-           (high (and buffer (or (nelisp-buffer-narrow-end buffer)
-                                 (1+ (nelisp-buffer-len buffer))))))
-      (when (and (nelisp-buffer-p buffer)
-                 (<= low position) (<= position high)
-                 (or (null limit) (and (<= low limit) (<= limit high)))
-                 (nelisp-ov--native-properties-empty-p buffer)
-                 (null (nelisp-buffer-overlays buffer)))
-        buffer))))
+           (lo (nelisp--tp-bmin buffer))
+           (hi (nelisp--tp-bmax buffer))
+           (stop (if backward (or limit lo) (min (or limit hi) hi))))
+      (when (and (<= lo position) (<= position hi) (<= lo stop) (<= stop hi))
+        (let ((root (nelisp--tp-broot buffer)))
+          (cond
+           ((if backward (<= position stop) (>= position stop)) stop)
+           ((null (nelisp-buffer-overlays buffer))
+            (if (null root)
+                stop
+              (if backward
+                  (nelisp--tp-scan-back root (1- position) 1 stop lo t prop)
+                (nelisp--tp-scan-fwd root (1- position) 1 stop hi t prop))))
+           (t
+            (let* ((sample (if backward (1- position) position))
+                   (overlay-value (nelisp-ov--char-property-value sample prop nil))
+                   (initial (or overlay-value
+                                (nelisp--tp-value-at (1- sample) prop root)))
+                   (result nil))
+              (while (null result)
+                ;; Text properties matter only where no overlay supplies PROP.
+                ;; Walk that portion of the interval tree up to the next
+                ;; overlay boundary instead of resolving overlays at each run.
+                (let* ((edge (if backward
+                                 (max stop (nelisp-ov--previous-change buffer position))
+                               (min stop (nelisp-ov--next-change buffer position))))
+                       (change
+                        (if (or (null root) overlay-value)
+                            edge
+                          (if backward
+                              (nelisp--tp-scan-back root (1- position) 1 edge lo t prop)
+                            (nelisp--tp-scan-fwd root (1- position) 1 edge hi t prop)))))
+                  (if (or (/= change edge) (= edge stop))
+                      (setq result change)
+                    (setq position edge sample (if backward (1- edge) edge)
+                          overlay-value (nelisp-ov--char-property-value sample prop nil))
+                    (unless (eq initial (or overlay-value
+                                            (nelisp--tp-value-at (1- sample) prop root)))
+                      (setq result position)))))
+              result))))))))
 
 (unless (fboundp 'next-single-char-property-change)
   (defun next-single-char-property-change (position prop &optional object limit)
@@ -15595,11 +15670,8 @@ If OBJECT is a string, POSITION is a 0-based index into it.
 If the optional fourth argument LIMIT is non-nil, don't search
 past position LIMIT; return LIMIT if nothing is found before LIMIT.
 If no property change is found, return `point-max'."
-    (let ((fast-buffer
-           (nelisp-ov--next-single-no-property-buffer position object limit)))
-      (if fast-buffer
-          (or limit (or (nelisp-buffer-narrow-end fast-buffer)
-                        (1+ (nelisp-buffer-len fast-buffer))))
+    (or (and (null object)
+             (nelisp--tp-buffer-char-change position prop limit nil))
       (if (stringp object)
         (progn
           (setq position (next-single-property-change position prop object limit))
@@ -15631,7 +15703,7 @@ If no property change is found, return `point-max'."
                       (cond
                        ((not (eq value initial-value)) (setq done t))
                        ((>= position zv) (setq done t))))))))
-              position)))))))))
+              position))))))))
 
 (unless (fboundp 'previous-single-char-property-change)
   (defun previous-single-char-property-change (position prop &optional object limit)
@@ -15644,7 +15716,9 @@ If OBJECT is a string, POSITION is a 0-based index into it.
 If the optional fourth argument LIMIT is non-nil, don't search back
 past position LIMIT; return LIMIT if nothing is found before LIMIT.
 If no property change is found, return `point-min'."
-    (if (stringp object)
+    (or (and (null object)
+             (nelisp--tp-buffer-char-change position prop limit t))
+        (if (stringp object)
         (progn
           (setq position (previous-single-property-change position prop object limit))
           (if (null position)
@@ -15674,7 +15748,7 @@ If no property change is found, return `point-min'."
                       (progn (setq position limit) (setq done t))
                     (let ((value (get-char-property (1- position) prop object)))
                       (unless (eq value initial-value) (setq done t)))))))
-            position))))))
+            position)))))))
 
 (unless (fboundp 'cl--map-overlays)
   (defun cl--map-overlays (func &optional buffer start end arg)
@@ -21870,34 +21944,31 @@ POSITION and OBJECT must be variables; OBJECT is rebound."
         (add-text-properties 0 (length new) rev new))
       new)))
 
+(defun nelisp--tp-add-range (start end properties object)
+  "Add validated PROPERTIES to START..END without a public mutation call."
+  (let ((object (or object nelisp--current-buffer)) (root nil) (s 0) (e 0) (r nil))
+    (nelisp--tp-fast object start end root s e)
+    (if root
+        (progn (setq r (nelisp--tp-add root s e properties))
+               (unless (eq (car r) root) (nelisp--tp-set-intervals object (car r)))
+               (cdr r))
+      (setq root (nelisp--tp-validate object start end nil t))
+      (when root
+        (setq r (nelisp--tp-add root nelisp--tp-vs nelisp--tp-ve properties))
+        (nelisp--tp-set-intervals object (car r))
+        (cdr r)))))
+
 (unless (fboundp 'put-text-property)
   (defun put-text-property (start end property value &optional object)
-    (let ((object (or object nelisp--current-buffer)) (root nil) (s 0) (e 0) (r nil))
-      (nelisp--tp-fast object start end root s e)
-      (if root
-          (progn (setq r (nelisp--tp-add root s e (cons property (cons value nil))))
-                 (unless (eq (car r) root) (nelisp--tp-set-intervals object (car r))))
-        (add-text-properties start end (cons property (cons value nil)) object))
-      nil)))
+    (nelisp--tp-add-range start end (list property value) object)
+    nil))
 
 (unless (fboundp 'add-text-properties)
   (defun add-text-properties (start end properties &optional object)
-    "Merge PROPERTIES onto [START, END) of OBJECT.  Return t if any property
-  actually changed, nil otherwise (GNU add_text_properties_1)."
+    "Merge PROPERTIES onto [START, END) of OBJECT.  Return t if any property changed."
     (setq properties (nelisp--tp-validate-plist properties))
-    (if (null properties)
-        nil
-      (let ((object (or object nelisp--current-buffer)) (root nil) (s 0) (e 0) (r nil))
-        (nelisp--tp-fast object start end root s e)
-        (if root
-            (progn (setq r (nelisp--tp-add root s e properties))
-                   (unless (eq (car r) root) (nelisp--tp-set-intervals object (car r)))
-                   (cdr r))
-          (setq root (nelisp--tp-validate object start end nil t))
-          (when root
-            (setq r (nelisp--tp-add root nelisp--tp-vs nelisp--tp-ve properties))
-            (nelisp--tp-set-intervals object (car r))
-            (cdr r)))))))
+    (when properties
+      (nelisp--tp-add-range start end properties object))))
 
 (unless (fboundp 'set-text-properties)
   (defun set-text-properties (start end properties &optional object)
@@ -22088,16 +22159,22 @@ to END whose PROP is `eq' to VALUE, or (DIFFERENT) is not.  Walks the intervals.
             (if different
                 (if (null value) nil s)
               (if value nil s))))
-      (let ((base (if (stringp object) 0 1)) (r nil))
+      (let ((base (if (stringp object) 0 1)) (r nil)
+            (default-or-alias
+             (or (and (boundp 'default-text-properties) default-text-properties)
+                 (and (boundp 'char-property-alias-alist)
+                      (assq prop char-property-alias-alist)))))
         (when (< s e)
           (nelisp--tp-do-span (nd st root s e stop)
-            (let* ((pl (aref nd 3)) (tail pl))
-              ;; the value as `nelisp--tp-textget' finds it: a property in the plist wins
+            (let* ((pl (aref nd 3)) (tail pl) (category nil) (actual nil))
               (while (and (consp tail) (not (eq (car tail) prop)))
-                (setq tail (cdr (cdr tail))))
-              (when (if different
-                        (not (eq (if (consp tail) (car (cdr tail)) (nelisp--tp-textget pl prop)) value))
-                      (eq (if (consp tail) (car (cdr tail)) (nelisp--tp-textget pl prop)) value))
+                (when (eq (car tail) 'category) (setq category t))
+                (setq tail (cddr tail)))
+              (setq actual (if (consp tail)
+                               (cadr tail)
+                             (and (or category default-or-alias)
+                                  (nelisp--tp-textget pl prop))))
+              (when (if different (not (eq actual value)) (eq actual value))
                 (setq r (+ base (max st s)) stop t)))))
         r))))
 (defun nelisp--w202-regexp-error (message)

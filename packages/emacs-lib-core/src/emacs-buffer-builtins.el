@@ -838,7 +838,7 @@ collected ones with (OVERLAY t START END LENDEL)."
               (funcall (car list) ov nil start end))
             (setq list (cdr list))))))))
 
-(defun emacs-buffer-builtins--public-change (beg end new-length thunk)
+(defun emacs-buffer-builtins--public-change (beg end new-length thunk &optional property-change)
   "Run THUNK, one primitive change of BEG..END inserting NEW-LENGTH chars,
 with GNU's modification notifications in GNU's order.  THUNK runs with
 `inhibit-modification-hooks' t, so inner layers do not notify again."
@@ -851,6 +851,8 @@ with GNU's modification notifications in GNU's order.  THUNK runs with
       (let ((buffer (current-buffer))
             (size (buffer-size)))
         (let ((inhibit-modification-hooks t))
+          (when (and property-change first-change-hook (not (buffer-modified-p)))
+            (run-hooks 'first-change-hook))
           (when before-change-functions
             (run-hook-with-args 'before-change-functions beg end))
           (when overlays
@@ -1926,49 +1928,31 @@ property is used.  A matching cons with non-nil cdr requests ellipses."
 (defun emacs-buffer-builtins--native-property-undo-records
     (target start end operation payload value)
   "Return GNU text-property undo records for OPERATION on TARGET."
-  (let ((position start)
-        (new-properties (if (eq operation 'put) (list payload value) payload))
+  (let ((new-properties (if (eq operation 'put) (list payload value) payload))
+        (replace (eq operation 'set))
+        (remove-p (eq operation 'remove))
         records)
-    (while (< position end)
-      (let* ((properties (text-properties-at position target))
-             (keys (if (eq operation 'set)
-                       (let ((tail properties) (out nil))
-                         (while tail
-                           (unless (memq (car tail) out)
-                             (setq out (append out (list (car tail)))))
-                           (setq tail (cddr tail)))
-                         (let ((new-keys (emacs-buffer-builtins--property-keys payload)))
-                           (dolist (key new-keys)
-                             (unless (memq key out)
-                               (setq out (append out (list key)))))
-                           out))
-                     (if (eq operation 'put)
-                         (list payload)
-                       (emacs-buffer-builtins--property-keys payload))))
-             (next (next-property-change position target end))
-             (run-end (if (and next (> next position))
-                          (min next end)
-                        (min (1+ position) end))))
-        (dolist (property keys)
-          (let* ((old-present (plist-member properties property))
-                 (old-value (plist-get properties property))
-                 (new-present (and (not (eq operation 'remove))
-                                   (plist-member new-properties property)))
-                 (new-value (and new-present
-                                 (plist-get new-properties property))))
-            (when (or (not (eq (and old-present t) (and new-present t)))
-                      (and old-present new-present (not (eq old-value new-value))))
-              (push (cl-list* nil property old-value position run-end) records))))
-        (setq position run-end)))
+    (dolist (run (nelisp--tp-buffer-undo-runs
+                  (nelisp-buffer-text-properties target) start end replace))
+      (let* ((begin (car run)) (finish (cadr run)) (old (caddr run)))
+        (when replace
+          (let ((tail old))
+            (while (consp tail)
+              (let* ((key (car tail)) (new (nelisp--tp-pl-find new-properties key)))
+                (unless (and new (eq (cadr tail) (cadr new)))
+                  (push (cons nil (cons key (cons (cadr tail) (cons begin finish))))
+                        records)))
+              (setq tail (cddr tail)))))
+        (let ((tail new-properties))
+          (while (consp tail)
+            (let* ((key (car tail)) (previous (nelisp--tp-pl-find old key)))
+              (when (cond (remove-p previous)
+                          (replace (null previous))
+                          (t (or (null previous) (not (eq (cadr tail) (cadr previous))))))
+                (push (cons nil (cons key (cons (cadr previous) (cons begin finish))))
+                      records)))
+            (setq tail (cddr tail))))))
     records))
-
-(defun emacs-buffer-builtins--property-keys (properties)
-  "Return the property names in plist PROPERTIES, preserving their order."
-  (let ((tail properties) (keys nil))
-    (while (consp tail)
-      (push (car tail) keys)
-      (setq tail (cddr tail)))
-    (nreverse keys)))
 
 (defvar emacs-buffer-builtins--modification-hooks-seen nil
   "Non-nil once a text-property mutation has set `modification-hooks' or
@@ -1976,305 +1960,139 @@ property is used.  A matching cons with non-nil cdr requests ellipses."
 modification hooks to run, so only then is its range scanned for them.")
 
 (defun emacs-buffer-builtins--property-change-p (operation start end payload value)
-  "Non-nil when OPERATION on START..END of the current buffer changes a
-property, by GNU's tests: add/put unless every character already has
-every new value (`eq'); remove when some character has one of the
-properties; set unless both the buffer and the new list are empty."
-  (cond
-   ((>= start end) nil)
-   ((eq operation 'set)
-    (or payload (nelisp-buffer-text-properties nelisp--current-buffer)))
-   (t
-    (let ((pairs (cond ((eq operation 'put) (list payload value))
-                       ((eq operation 'remove) payload)
-                       (t payload)))
-          (pos start) (found nil))
-      (while (and (< pos end) (not found))
-        (let ((props (text-properties-at pos)) (tail pairs))
-          (while (and (consp tail) (not found))
-            (if (eq operation 'remove)
-                (when (plist-member props (car tail)) (setq found t))
-              (unless (and (plist-member props (car tail))
-                           (eq (plist-get props (car tail)) (cadr tail)))
-                (setq found t)))
-            (setq tail (cddr tail))))
-        (setq pos (or (next-property-change pos nil end) end)))
-      found))))
+  "Return whether OPERATION can change properties in START..END."
+  (nelisp--tp-mutation-needed-p
+   (nelisp-buffer-text-properties nelisp--current-buffer)
+   start end operation payload value))
 
-(defun emacs-buffer-builtins--text-property-mutation-around
-    (operation orig start end &rest args)
-  "Mirror OPERATION into the sidecar, notifying a buffer change as GNU's
-`modify_text_properties' and `signal_after_change' do."
-  (let* ((put-p (eq operation 'put))
-         (payload (car args))
-         (object (if put-p (nth 2 args) (nth 1 args)))
-         (buffer (cond ((null object) (current-buffer))
-                       ((bufferp object) object))))
-    ;; textprop.c modify_text_properties: a change that would happen runs
-    ;; prepare_to_modify_buffer_1 first, so read-only text or a read-only
-    ;; buffer stops it before any hook.  `inhibit-read-only' t skips both.
-    (when (and buffer (buffer-live-p buffer)
-               (not (and (boundp 'inhibit-read-only) inhibit-read-only
-                         (not (consp inhibit-read-only)))))
-      (with-current-buffer buffer
-        (when (or (and (boundp 'buffer-read-only) buffer-read-only)
-                  (nelisp-buffer-text-properties nelisp--current-buffer))
-          (let ((s (emacs-buffer-builtins--public-position start))
-                (e (emacs-buffer-builtins--public-position end)))
-            (when (and (integerp s) (integerp e))
-              (let ((lo (min s e)) (hi (max s e)))
-                (when (and (<= (point-min) lo) (<= hi (point-max))
-                           (emacs-buffer-builtins--property-change-p
-                            operation lo hi payload (cadr args)))
-                  (emacs-buffer-builtins--barf-if-buffer-read-only lo hi))))))))
-    (unless emacs-buffer-builtins--modification-hooks-seen
-      (when (if put-p
-                (memq payload '(modification-hooks category))
-              (and (memq operation '(add set))
-                   (let ((tail payload) (hit nil))
-                     (while (and (consp tail) (not hit))
-                       (setq hit (memq (car tail) '(modification-hooks category))
-                             tail (cdr-safe (cdr tail))))
-                     hit)))
-        (setq emacs-buffer-builtins--modification-hooks-seen t)))
-    (cond
-     ;; Nothing to notify in the current buffer: GNU's verification
-     ;; would only reset the pending insert hooks.
-     ((and (eq buffer (current-buffer))
-           (or inhibit-modification-hooks
-               (and (null before-change-functions)
-                    (null after-change-functions)
-                    (null (nelisp-buffer-overlays nelisp--current-buffer))
-                    (not emacs-buffer-builtins--modification-hooks-seen))))
-      (when (nelisp-buffer-text-properties nelisp--current-buffer)
-        (setq emacs-buffer-builtins--interval-insert-behind-hooks nil
-              emacs-buffer-builtins--interval-insert-in-front-hooks nil))
-      (apply #'emacs-buffer-builtins--text-property-mutation-around-1
-             operation orig start end args))
-     ((or (null buffer)
-            (not (fboundp 'emacs-buffer-builtins--public-change))
-            (not (and (integerp (emacs-buffer-builtins--public-position start))
-                      (integerp (emacs-buffer-builtins--public-position end)))))
-      (apply #'emacs-buffer-builtins--text-property-mutation-around-1
-             operation orig start end args))
-     (t
-      (with-current-buffer buffer
-        (let ((s (min (emacs-buffer-builtins--public-position start)
-                      (emacs-buffer-builtins--public-position end)))
-              (e (max (emacs-buffer-builtins--public-position start)
-                      (emacs-buffer-builtins--public-position end))))
-          (if (or (and (or inhibit-modification-hooks
-                           (and (null before-change-functions)
-                                (null after-change-functions)
-                                (null (nelisp-buffer-overlays nelisp--current-buffer))
-                                (not emacs-buffer-builtins--modification-hooks-seen)))
-                       (progn
-                         ;; GNU's verification still resets the pending
-                         ;; insert hooks in a buffer with intervals.
-                         (when (nelisp-buffer-text-properties nelisp--current-buffer)
-                           (setq emacs-buffer-builtins--interval-insert-behind-hooks nil
-                                 emacs-buffer-builtins--interval-insert-in-front-hooks nil))
-                         t))
-                  (< s (point-min)) (> e (point-max))
-                  (not (emacs-buffer-builtins--property-change-p
-                        operation s e payload (cadr args))))
-              (apply #'emacs-buffer-builtins--text-property-mutation-around-1
-                     operation orig start end args)
-            (let ((result nil))
-              (emacs-buffer-builtins--public-change
-               s e (- e s)
-               (lambda ()
-                 (setq result
-                       (apply #'emacs-buffer-builtins--text-property-mutation-around-1
-                              operation orig start end args))))
-              result))))))))
-
-(defun emacs-buffer-builtins--text-property-mutation-around-1
-    (operation orig start end &rest args)
-  "Mirror native text-property mutation OPERATION into the sidecar."
-  (let* ((put-p (eq operation 'put))
-         (payload (car args))
-         (value (cadr args))
-         (object (if put-p (nth 2 args) (nth 1 args)))
-         (target (emacs-buffer-builtins--text-property-object object))
-         (native-buffer-p
-          (and (not (stringp target))
-               (not (eq target :string-or-unsupported))
-               (fboundp 'nelisp-buffer-p) (nelisp-buffer-p target)))
-         (native-property-changed
-          (when native-buffer-p
-            (let* ((range (emacs-buffer-builtins--property-range start end target))
-                   (s (car range))
-                   (e (cadr range)))
-              (with-current-buffer target
-                (emacs-buffer-builtins--property-change-p
-                 operation s e payload value)))))
-         (undo-plan
-          (when (and native-buffer-p target
-                     (not (eq target :string-or-unsupported))
-                     (fboundp 'nelisp-buffer-p) (nelisp-buffer-p target)
-                     ;; `with-silent-modifications' binds this to t.  Avoid
-                     ;; range normalization and modified-state reads when
-                     ;; GNU would discard all undo records anyway.
-                     (with-current-buffer target
-                       (not (eq buffer-undo-list t))))
-            (let* ((range
-                    (emacs-buffer-builtins--property-range
-                     (emacs-buffer-builtins--checked-position start)
-                     (emacs-buffer-builtins--checked-position end) target))
-                   (range-start (car range))
-                   (range-end (cadr range)))
-              (when (< range-start range-end)
-                (with-current-buffer target
-                  (let ((modified-before (buffer-modified-p))
-                        (records
-                         (emacs-buffer-builtins--native-property-undo-records
-                          target range-start range-end operation payload value)))
-                    (and records (list records modified-before))))))))
-         (result (apply orig start end args)))
-    (when (and (not (eq target :string-or-unsupported))
-               (not (and (eq operation 'add) (null payload))))
-      (when (memq operation '(put add))
-        (let ((range (emacs-buffer-builtins--property-range start end target)))
-          (setq start (car range) end (cadr range))))
-      (unless (= start end)
-        (if (stringp target)
-          (emacs-buffer-builtins--call-string-property
-           operation target start end payload value)
-        (if (and (fboundp 'nelisp-ec-buffer-p)
-                 (nelisp-ec-buffer-p target))
-            (emacs-buffer-builtins--call-emacs-buffer
-             (pcase operation
-               ('put 'emacs-buffer-put-text-property)
-               ('add 'emacs-buffer-add-text-properties)
-               ('remove 'emacs-buffer-remove-text-properties)
-               ('set 'emacs-buffer-set-text-properties))
-             (pcase operation
-               ('put (list start end payload value target))
-               (_ (list start end payload target))))
-          (if native-buffer-p
-              (emacs-buffer--native-property-mutation-committed
-               target native-property-changed)
-            (emacs-buffer-builtins--call-emacs-buffer
-             'emacs-buffer--native-buffer-text-property-mutation
-             (append (list operation target start end)
-                     (if put-p (list payload value) (list payload)))))))))
-    (when undo-plan
-      (let ((records (nth 0 undo-plan))
-            (modified-before (nth 1 undo-plan)))
-        (with-current-buffer target
-          (unless (eq buffer-undo-list t)
-            (when (fboundp 'files--note-undoable-change) (files--note-undoable-change))
-            (let ((current-list buffer-undo-list))
-              (setq buffer-undo-list
-                    (append records
-                            (unless modified-before (list (cons t 0)))
-                            current-list)))))))
-    (when native-buffer-p
-      (when (emacs-buffer-builtins--indirect-family target)
-        (emacs-buffer-builtins--share-text-properties target)))
+(defun emacs-buffer-builtins--commit-native-property-change
+    (operation orig buffer start end payload value)
+  "Apply a checked interval mutation and record its buffer effects."
+  (let* ((undo-enabled (not (eq buffer-undo-list t)))
+         (modified-before (and undo-enabled (buffer-modified-p)))
+         (records (and undo-enabled
+                       (emacs-buffer-builtins--native-property-undo-records
+                        buffer start end operation payload value)))
+         (result (if (eq operation 'put)
+                     (progn
+                       (nelisp--tp-add-range start end (list payload value) buffer)
+                       nil)
+                   (funcall orig start end payload buffer))))
+    (emacs-buffer--native-property-mutation-committed buffer t)
+    (when (and records (not (eq buffer-undo-list t)))
+      (when (fboundp 'files--note-undoable-change) (files--note-undoable-change))
+      (setq buffer-undo-list
+            (nconc records (if modified-before buffer-undo-list
+                             (cons (cons t 0) buffer-undo-list)))))
+    (when (and emacs-buffer-builtins--indirect-made
+               (emacs-buffer-builtins--indirect-family buffer))
+      (emacs-buffer-builtins--share-text-properties buffer))
     result))
 
-(defun emacs-buffer-builtins--silent-native-put-buffer
-    (start end property object)
-  "Return the current native buffer for the proven silent PUT fast path.
-Every rejected case continues through the full checked wrapper."
-  (when (and (null object)
-             (integerp start) (integerp end) (< start end))
-    (let ((buffer (current-buffer)))
-      (when (and (fboundp 'nelisp-buffer-p) (nelisp-buffer-p buffer)
-                 (not buffer-read-only)
-                 ;; Silent text-property changes discard undo records, and
-                 ;; this path relies on that to avoid building an undo plan.
-                 (eq buffer-undo-list t)
-                 (or (not (boundp 'emacs-buffer-builtins--indirect-made))
-                     (not emacs-buffer-builtins--indirect-made))
-                 (<= (or (nelisp-buffer-narrow-start buffer) 1) start)
-                 (<= end (or (nelisp-buffer-narrow-end buffer)
-                             (1+ (nelisp-buffer-len buffer))))
-                 ;; No read-only text may be bypassed, even when the caller
-                 ;; also binds `inhibit-read-only'.
-                 (or (null (nelisp-buffer-text-properties buffer))
-                     (not (text-property-not-all start end 'read-only nil)))
-                 ;; Hooks are either explicitly inhibited or absent from the
-                 ;; affected text, buffer, and overlay set.
-                 (or inhibit-modification-hooks
-                     (and (null before-change-functions)
-                          (null after-change-functions)
-                          (not emacs-buffer-builtins--modification-hooks-seen)
-                          (null (nelisp-buffer-overlays buffer))
-                          (or (null (nelisp-buffer-text-properties buffer))
-                              (and (not (text-property-not-all
-                                         start end 'modification-hooks nil))
-                                   (not (text-property-not-all
-                                         start end 'category nil))))))
-                 (not (memq property '(modification-hooks category))))
-        buffer))))
+(defun emacs-buffer-builtins--mutate-current-text-properties
+    (operation orig start end payload value)
+  "Apply a public text-property mutation to the current native buffer."
+  (let ((buffer nelisp--current-buffer))
+    (when (memq operation '(add set))
+      (setq payload (nelisp--tp-validate-plist payload)))
+    (unless (and (eq operation 'add) (null payload))
+      (setq start (emacs-buffer-builtins--checked-position start)
+            end (emacs-buffer-builtins--checked-position end))
+      (when (> start end)
+        (let ((old-start start)) (setq start end end old-start)))
+      (when (< start end)
+        (unless (and (<= (or (nelisp-buffer-narrow-start buffer) 1) start)
+                     (<= end (or (nelisp-buffer-narrow-end buffer)
+                                 (1+ (nelisp-buffer-len buffer)))))
+          (signal 'args-out-of-range (list start end)))
+        (when (emacs-buffer-builtins--property-change-p operation start end payload value)
+          (unless (and inhibit-read-only (not (consp inhibit-read-only)))
+            (emacs-buffer-builtins--barf-if-buffer-read-only start end))
+          (let ((quiet (or inhibit-modification-hooks
+                           (and (null before-change-functions)
+                                (null after-change-functions)
+                                (null first-change-hook)
+                                (null (nelisp-buffer-overlays buffer))
+                                (not emacs-buffer-builtins--modification-hooks-seen)))))
+            (unless emacs-buffer-builtins--modification-hooks-seen
+              (when (if (eq operation 'put)
+                        (memq payload '(modification-hooks category))
+                      (and (memq operation '(add set))
+                           (or (plist-member payload 'modification-hooks)
+                               (plist-member payload 'category))))
+                (setq emacs-buffer-builtins--modification-hooks-seen t)))
+            (if quiet
+                (progn
+                  (when (nelisp-buffer-text-properties buffer)
+                    (setq emacs-buffer-builtins--interval-insert-behind-hooks nil
+                          emacs-buffer-builtins--interval-insert-in-front-hooks nil))
+                  (emacs-buffer-builtins--commit-native-property-change
+                   operation orig buffer start end payload value))
+              (emacs-buffer-builtins--public-change
+               start end (- end start)
+               (lambda ()
+                 (emacs-buffer-builtins--commit-native-property-change
+                  operation orig buffer start end payload value))
+               t))))))))
 
-(defun emacs-buffer-builtins--silent-native-put
-    (orig buffer start end property value)
-  "Run a guarded silent native PUT and maintain the sidecar tick state."
-  (let ((changed
-         (if (nelisp-buffer-text-properties buffer)
-             (emacs-buffer-builtins--property-change-p
-              'put start end property value)
-           t)))
-    (when (nelisp-buffer-text-properties buffer)
-      (setq emacs-buffer-builtins--interval-insert-behind-hooks nil
-            emacs-buffer-builtins--interval-insert-in-front-hooks nil))
-    (let ((result (funcall orig start end property value)))
-      (emacs-buffer--native-property-mutation-committed buffer changed)
-      result)))
+(defun emacs-buffer-builtins--text-property-mutation-around
+    (operation orig start end payload value object)
+  "Apply a text-property mutation on OBJECT."
+  (cond
+   ((or (null object) (eq object nelisp--current-buffer))
+    (emacs-buffer-builtins--mutate-current-text-properties
+     operation orig start end payload value))
+   ((and (nelisp-buffer-p object) (buffer-live-p object))
+    (with-current-buffer object
+      (emacs-buffer-builtins--mutate-current-text-properties
+       operation orig start end payload value)))
+   (t
+    (let ((result (if (eq operation 'put)
+                      (funcall orig start end payload value object)
+                    (funcall orig start end payload object))))
+      (when (and (stringp object)
+                 (not (and (eq operation 'add) (null payload))))
+        (let ((range (emacs-buffer-builtins--property-range start end object)))
+          (unless (= (car range) (cadr range))
+            (emacs-buffer-builtins--call-string-property
+             operation object (car range) (cadr range) payload value))))
+      result))))
 
 (defun emacs-buffer-builtins--put-text-property-around
     (orig start end prop value &optional object &rest more)
-  "Standalone sidecar advice for native `put-text-property'."
+  "Run the native interval mutation with buffer notifications."
   (when more
     (signal 'wrong-number-of-arguments
             (list 'put-text-property (+ 5 (length more)))))
-  (let ((fast-buffer
-         (emacs-buffer-builtins--silent-native-put-buffer
-          start end prop object)))
-    (if fast-buffer
-        (emacs-buffer-builtins--silent-native-put
-         orig fast-buffer start end prop value)
-      (emacs-buffer-builtins--property-target object)
-      (setq start (emacs-buffer-builtins--checked-position start)
-            end (emacs-buffer-builtins--checked-position end))
-      (emacs-buffer-builtins--text-property-mutation-around
-       'put orig start end prop value object))))
+  (emacs-buffer-builtins--text-property-mutation-around
+   'put orig start end prop value object))
 
 (defun emacs-buffer-builtins--add-text-properties-around
     (orig start end properties &optional object)
-  "Standalone sidecar advice for native `add-text-properties'."
   (emacs-buffer-builtins--text-property-mutation-around
-   'add orig start end properties object))
+   'add orig start end properties nil object))
 
 (defun emacs-buffer-builtins--remove-text-properties-around
     (orig start end properties &optional object)
-  "Standalone sidecar advice for native `remove-text-properties'."
   (emacs-buffer-builtins--text-property-mutation-around
-   'remove orig start end properties object))
+   'remove orig start end properties nil object))
 
 (defun emacs-buffer-builtins--set-text-properties-around
     (orig start end properties &optional object)
-  "Standalone sidecar advice for native `set-text-properties'."
   (emacs-buffer-builtins--text-property-mutation-around
-   'set orig start end properties object))
+   'set orig start end properties nil object))
 
 (defun emacs-buffer-builtins--remove-list-of-text-properties-around
     (orig start end list-of-properties &optional object)
-  "Mirror native `remove-list-of-text-properties' into the sidecar.
-Without this, readers that prefer the managed sidecar keep seeing the
-removed properties (GNU font-lock unfontify relies on this primitive)."
   (let ((plist nil))
     (dolist (key list-of-properties)
-      (setq plist (cons key (cons nil plist))))
-    ;; The native removal runs inside the mirror, after the change
-    ;; notification has seen the old properties (GNU notifies first).
+      (push key plist)
+      (push nil plist))
     (emacs-buffer-builtins--text-property-mutation-around
-     'remove (lambda (&rest _) (funcall orig start end list-of-properties object))
-     start end plist object)))
+     'remove
+     (lambda (lo hi _properties target)
+       (funcall orig lo hi list-of-properties target))
+     start end (nreverse plist) nil object)))
 
 (when (and (fboundp 'nelisp--buffer-multibyte-p)
            (fboundp 'remove-list-of-text-properties))
@@ -2979,15 +2797,24 @@ buffers are returned regardless."
   (defalias 'buffer-modified-tick
     #'emacs-buffer-builtins-bridge-buffer-modified-tick))
 
+(defun emacs-buffer-builtins--chars-modified-tick (&optional buffer)
+  "Return BUFFER's modified tick as of its most recent text edit."
+  (setq buffer (or buffer (current-buffer)))
+  (unless (bufferp buffer)
+    (signal 'wrong-type-argument (list 'bufferp buffer)))
+  (if (and (fboundp 'nelisp-buffer-p) (nelisp-buffer-p buffer))
+      (let* ((raw (nelisp-buffer-tick buffer))
+             (owner (emacs-buffer--native-property-owner buffer))
+             (snapshot (gethash owner emacs-buffer--native-char-tick-snapshots))
+             (state (gethash owner emacs-buffer--state)))
+        (+ 1 raw (cond ((and snapshot (= raw (car snapshot))) (cdr snapshot))
+                       (state (emacs-buffer--ext-property-delta state))
+                       (t 0))))
+    (1+ (nelisp-ec-buffer-text-tick buffer))))
+
 (when (emacs-buffer-builtins--install-function-p 'buffer-chars-modified-tick)
-  (defun buffer-chars-modified-tick (&optional buffer)
-    "Return BUFFER's character modification counter, ignoring property edits."
-    (setq buffer (or buffer (current-buffer)))
-    (unless (bufferp buffer)
-      (signal 'wrong-type-argument (list 'bufferp buffer)))
-    (if (and (fboundp 'nelisp-buffer-p) (nelisp-buffer-p buffer))
-        (1+ (nelisp-buffer-tick buffer))
-      (1+ (nelisp-ec-buffer-text-tick buffer)))))
+  (defalias 'buffer-chars-modified-tick
+    #'emacs-buffer-builtins--chars-modified-tick))
 
 ;;;; --- positions ---------------------------------------------------------
 
