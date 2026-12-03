@@ -37,7 +37,7 @@ emacs-load--prefer-file-p
 emacs-load--local-file-p
 files--expanded-directory-file-name
 files--expand-file-name
-make-char-table
+emacs-char-table-make
 emacs-char-table-set
 emacs-char-table--raw-set
 emacs-char-table--topology-set-char
