@@ -16650,11 +16650,12 @@ RANGE is the one cons GNU reuses for every call.  DATA is callback context."
     (while (<= c max-char)
       (let ((this (nelisp--raw-aref slots (+ offset i)))
             (nextc (+ c chars-in-block)))
-        (if (and (< depth 3) (nelisp--sub-char-table-p this))
+        (if (and this (< depth 3) (nelisp--sub-char-table-p this))
             (progn
               (when (>= to nextc) (setcdr range (1- nextc)))
               (setq val (nelisp--map-sub-char-table function this val range top data)
-                    default (funcall nelisp--chartab-native-range top nil)))
+                    default (funcall nelisp--chartab-native-range top nil))
+              (setcdr range to))
           (when (null this)
             (setq this default))
           (unless (eq val this)
@@ -16678,8 +16679,8 @@ RANGE is the one cons GNU reuses for every call.  DATA is callback context."
                 ;; The callback may have changed the table's default.
                 (setq default (funcall nelisp--chartab-native-range top nil)))
               (setq val this from c)
-              (setcar range c))))
-        (setcdr range to))
+              (setcar range c))
+            (setcdr range to))))
       (setq i (1+ i) c (+ c chars-in-block)))
     val))
 
@@ -32070,13 +32071,13 @@ a non-empty list of `t' and symbols, with no (NAME . VALUE) binding."
          ok)))
 
 ;; S4d: an anonymous lambda over read-only lexical variables.  The captured
-;; environment is `t'/bare-symbol declarations plus 1..4 (NAME . VALUE) pairs
+;; environment is `t'/bare-symbol declarations plus 1..5 (NAME . VALUE) pairs
 ;; with distinct names.  The VM compiles the body with the captured names as
 ;; the first locals (before the formals). The runtime passes the binding
 ;; pairs as rooted arguments, and a read fetches the current value from its
 ;; pair. The record's arity fields make the ordinary argument binders decline;
 ;; slot 7 is [MIN MAX REST-INDEX NAME...].
-(defconst nelisp--fx-cap-max 4)
+(defconst nelisp--fx-cap-max 5)
 (defconst nelisp--fx-cap-arity 1048576)
 (defvar nelisp--fx-cap-names nil
   "Captured names the body being compiled reads as locals (S4d), else nil.")

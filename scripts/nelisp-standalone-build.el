@@ -33668,12 +33668,33 @@ bytes are written into a fresh 8-byte buffer instead."
     (defun m5_fx_cap_count (lst _pad)
       (let* ((p lst) (n 0))
         (seq
-         (while (if (<= n 4) (= (m5_fx_word_cons_p p 0) 1) 0)
+         (while (if (<= n 5) (= (m5_fx_word_cons_p p 0) 1) 0)
            (seq (if (= (m5_fx_word_cons_p (nl_cons_car_word p) 0) 1)
                     (setq n (+ n 1))
                   0)
                 (setq p (nl_cons_cdr_word p))))
-         (if (if (= p 3) (<= n 4) 0) n 0))))
+         (if (if (= p 3) (<= n 5) 0) n 0))))
+    ;; The compiler admits distinct lexical names and passes cells by name.
+    ;; The constructors can order a trailing run of those cells differently.
+    ;; Check both complete tails, including length and membership, before
+    ;; using the record. A declaration inside either tail keeps the old rule.
+    (defun m5_fx_cap_pairs_match (actual expected)
+      (let* ((a actual) (b expected) (ok 1))
+        (seq
+         (while (if (= ok 1) (= (m5_fx_word_cons_p b 0) 1) 0)
+           (let* ((pair (nl_cons_car_word b)))
+             (if (if (= (m5_fx_word_cons_p pair 0) 1)
+                     (if (= (m5_fx_word_cons_p a 0) 1)
+                         (if (= (m5_fx_word_cons_p (nl_cons_car_word a) 0) 1)
+                             (= (m5_fx_word_cons_p
+                                  (wf_assq_walk_w (nl_cons_car_word pair) actual 0) 0) 1)
+                           0)
+                       0)
+                   0)
+                 (seq (setq a (nl_cons_cdr_word a))
+                      (setq b (nl_cons_cdr_word b)))
+               (setq ok 0))))
+         (if (= ok 1) (if (= a 3) (= b 3) 0) 0))))
     ;; A cap record's template preserves declaration order and the identity
     ;; of each lexical name. The pair values are free to change at any time.
     (defun m5_fx_cap_env_match (captured template)
@@ -33689,7 +33710,11 @@ bytes are written into a fresh 8-byte buffer instead."
                          (= (wf_bytecode_w_eqw x y) 1))
                      0)
                    (seq (setq a (nl_cons_cdr_word a)) (setq b (nl_cons_cdr_word b)))
-                 (setq ok 0)))))
+                 (if (if (= xp 1) (= yp 1) 0)
+                     (seq (setq ok (m5_fx_cap_pairs_match a b))
+                          (setq a 3)
+                          (setq b 3))
+                   (setq ok 0))))))
          (if (= ok 1) (m5_fx_list_same a b) 0))))
     (defun m5_fx_cap_record_matches (rec captured formals count)
       (if (< (nl_vector_length rec) 10) 0
@@ -33734,9 +33759,12 @@ bytes are written into a fresh 8-byte buffer instead."
             (if (> argc amax) -1 total)))))
     ;; 2 declines without exposing a partially populated argument frame.
     (defun m5_fx_apply_cap_w (rec captured args env _pad)
+      (m5_fx_run_cap_w rec captured args (m5_fx_arg_count args 0) env 0))
+    ;; ARGS is either a Lisp list or already evaluated, rooted argument words.
+    ;; The lexical locals refer to the original binding cells in either case.
+    (defun m5_fx_run_cap_w (rec captured args n env words)
       (let* ((cv (nl_vector_slot_word rec 7))
              (k (- (nl_vector_length cv) 3))
-             (n (m5_fx_arg_count args 0))
              (nparams (m5_fx_cap_arity_code cv k n)))
         (if (< nparams 0) 2
           (let* ((mark (nl_root_mark env)) (mem (nl_root_frame env (+ n k))))
@@ -33750,8 +33778,11 @@ bytes are written into a fresh 8-byte buffer instead."
                           (setq ok 0))
                         (setq i (+ i 1))))
                  (while (if (= ok 1) (< i (+ n k)) 0)
-                   (seq (ptr-write-u64 mem (* i 8) (nl_cons_car_word a))
-                        (setq a (nl_cons_cdr_word a))
+                   (seq (if (= words 1)
+                            (seq (ptr-write-u64 mem (* i 8) (ptr-read-u64 a 0))
+                                 (setq a (+ a 8)))
+                          (seq (ptr-write-u64 mem (* i 8) (nl_cons_car_word a))
+                               (setq a (nl_cons_cdr_word a))))
                         (setq i (+ i 1))))
                  (let* ((word (if (= ok 1)
                                   (m5_fx_run_w (nl_vector_slot_word rec 0)
@@ -45613,6 +45644,31 @@ never has one."
       ;; applyfn2: a symbol whose function cell holds a Subr object with a word
       ;; entry takes GNU Fapply's own shape first (`m5_fx_apply_subr'): one
       ;; list measure, one spread, funcall_subr on the spread words.
+      ;; A captured callback with an admitted FX record can enter on the
+      ;; caller's words. The caller has verified DEF is a closure.
+      ;; Generic apply handles cold bodies and refusals.
+      (defun m5_fx_funcall_cap (fn def stk sp argc resw env)
+        (if (or (= (nl_sb_worker_p env) 1)
+                (/= (logand (heap-read-u64 (+ env 112) 0) 2097152) 0))
+            -3
+          (let* ((c1 (nl_cons_cdr_word (nl_cl_unwrap def)))
+                 (valid (m5_fx_word_cons_p c1 0))
+                 (captured (if (= valid 1) (nl_cons_car_word c1) 3))
+                 (c2 (if (= valid 1) (nl_cons_cdr_word c1) 3))
+                 (count (m5_fx_cap_count captured 0)))
+            (if (or (= count 0) (= (m5_fx_word_cons_p c2 0) 0)) -3
+              (let* ((rec (m5_fx_peek_body (nl_cons_cdr_word c2) env)))
+                (if (if (< rec 2) 1
+                      (= (m5_fx_cap_record_matches rec captured (nl_cons_car_word c2) count) 0))
+                    -3
+                  (let* ((argv (+ stk (* (- sp argc) 8)))
+                         (frame (nl_n4_push_words env fn argv argc)))
+                    (if (= frame 0)
+                        (nelisp_eval_call_stash_excessive_lisp_nesting env (nl_frame_stack_limit env 0))
+                      (let* ((word (m5_fx_run_cap_w rec captured argv argc env 1)))
+                        (if (= word 2)
+                            (seq (nl_n4_finish_w 0 env 0 frame) -3)
+                          (m5_fx_take (nl_n4_finish_w word env 0 frame) resw)))))))))))
       ;; gnu562: DEF is a direct (closure ...) cons, or a kind-23 object holding
       ;; one: the interpreter's own test for a closure in a function cell
       ;; (`nl_eic_symbol_call_w'), on the head's static symbol id.  A legacy

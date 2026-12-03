@@ -2154,12 +2154,13 @@
                   (m5_fx_call_list fn fn stk sp argc env resw (+ resw 16) (+ resw 16))
                 (let* ((rec (m5_fx_covered fn argc env 0)))
                   (if (= rec 0)
-                      ;; callpath2: a byte-code function or a Subr object on the
-                      ;; words (GNU funcall_general's COMPILEDP / SUBRP arms).  A
-                      ;; cons (an uncovered closure or lambda) has neither: it goes
-                      ;; straight to the generic apply.
-                      (if (if (= (logand fn 7) 2) 1 (= (nl_val_tag fn) 7)) -3
-                        (m5_fx_funcall_value fn 0 fn stk sp argc resw env))
+                      ;; Test the closure object as well as its cons shape.
+                      ;; An interpreted-function object is neither a cons nor
+                      ;; bytecode, but can hold a compiled captured body.
+                      (if (= (m5_fx_closure_def_p fn) 1)
+                          (m5_fx_funcall_cap fn fn stk sp argc resw env)
+                        (if (if (= (logand fn 7) 2) 1 (= (nl_val_tag fn) 7)) -3
+                          (m5_fx_funcall_value fn 0 fn stk sp argc resw env)))
                     (seq (if (= cache 0) 0 (m5_fx_funcall_site_fill cache fn rec))
                          (m5_fx_call_words rec fn (+ stk (* (- sp argc) 8)) argc
                                            env 0 resw 0)))))))))))
@@ -2175,6 +2176,7 @@
     ;; (`nelisp-standalone--callpath2-m5-defs'); other link sets answer 0 and
     ;; keep the ordinary paths.
     (defun m5_fx_closure_def_p (def) 0)
+    (defun m5_fx_funcall_cap (fn def stk sp argc resw env) -3)
     ;; gnu562: 0 when FW is a symbol object whose function cell holds no
     ;; closure, else 1.  Only a prefilter that spares the function lookup for
     ;; a byte-code function or a Subr: a 1 still goes through the
@@ -2197,7 +2199,7 @@
       (if (= (m5_fx_closure_def_p def) 0)
           (m5_fx_funcall_value fn fn def stk sp argc resw env)
         (let* ((rec (m5_fx_site_rec_neg cache def argc env)))
-          (if (= rec 0) -3
+          (if (= rec 0) (m5_fx_funcall_cap fn def stk sp argc resw env)
             (m5_fx_call_words rec fn (+ stk (* (- sp argc) 8)) argc env 0 resw 0)))))
     ;; gnu562: `m5_fx_site_rec' plus a negative entry for a closure that can
     ;; never be covered; the reader's definition is generated
