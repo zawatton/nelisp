@@ -785,8 +785,10 @@ dynamic-binding mode runs (the conditions of `m5_fx_site_rec'); else 0.")
                                                         (dolist (v vals) (push `(ptr-write-u64 (+ mem (* ,(+ 3 i) 8)) 0 ,v) f)
                                                                 (setq i (1+ i)))
                                                         (nreverse f))
-                                                    (nc_dsubr_call env ,site (+ mem 24) ,argc mem oslot
-                                                                   ,(plist-get dsub :id))))))
+                                                    (if ,(nelisp-cc-fxir-native--subr-guard
+                                                          site (+ 17 (plist-get dsub :id)))
+                                                        (nc_dsubr_call env ,site (+ mem 24) ,argc mem oslot)
+                                                      (nc_call env ,site (+ mem 24) ,argc mem oslot))))))
                             (cons nil `(setq ,r (ptr-read-u64 mem 0)))))
               r)))
      ((and (eq name 'nelisp--fx-lambda) (>= argc 2))
@@ -1425,39 +1427,42 @@ BODY-FACTORY receives the original lowering after frame sizing facts are set."
               (seq (if (< (heap-read-u64 (data-addr nl_gc_until) 0) 0) (wf_bytecode_poll) 0)
                    (nc_builtin_call env site sym fn stk argc resw oslot 0))
             -5))))
-    ;; Resolve the live Subr after the safepoint. The id and arity check
-    ;; authorize calling the existing rooted-word entry without decoding the
-    ;; same descriptor again. A rebound symbol or a declined operand shape
-    ;; uses the generic route on the original argument words.
-    (defun nc_dsubr_call (env site stk argc resw oslot id)
-      (seq (if (< (heap-read-u64 (data-addr nl_gc_until) 0) 0) (wf_bytecode_poll) 0)
-           (let* ((sym (nc_site_sym site))
-                  (fn (if (= sym 0) 0 (ptr-read-u64 (- sym 6) 24)))
-                  (hdr (if (= (logand fn 7) 6)
-                           (if (< fn 4096) 0 (ptr-read-u64 (- fn 6) 0))
-                         0))
-                  (desc (sar hdr 8))
-                  (max (logand (sar desc 16) 255))
-                  (valid (if (= (logand hdr 63) 20)
-                             (if (= (logand desc 255) (+ id 17))
-                                 (if (>= argc (logand (sar desc 8) 255))
-                                     (if (= max 127) 1 (<= argc max))
-                                   0)
-                               0)
-                           0)))
-             (if (= valid 0) (nc_call env site stk argc resw oslot)
-               (let* ((leaf (if (if (> argc 0) (<= argc 2) 0)
-                                (if (= (m5_fx_leaf_allowed env) 1)
-                                    (nl_directcall_leaf_value id (ptr-read-u64 stk 0)
-                                      (if (= argc 2) (ptr-read-u64 stk 8) 3) env) 0)
-                              0))
-                      (status (cond
-                               ((/= leaf 0) (seq (ptr-write-u64 resw 0 leaf) 0))
-                               ((if (= id 101) (= (m5_fx_leaf_allowed env) 1) 0)
-                                (let* ((r (nl_directcall_hash_get stk argc resw env)))
-                                  (if (= r 0) 0 (if (= r -3) 2 1))))
-                               (t (nl_directcall_invoke_id fn sym stk argc env resw id)))))
-                 (if (= status 2) (nc_call env site stk argc resw oslot) status))))))
+    ;; Guarded direct subr call: the inline guard at the call site proved the live
+    ;; function cell is the expected primitive's Subr object.  Run its directcall
+    ;; entry (`nl_directcall_invoke': 0 done, 1 signalled, 2 not handled with
+    ;; nothing done) on the staged words, as `nc_subr_call' does, with the same
+    ;; GNU Bcall safepoint first.  The entry re-reads the live cell's header, so
+    ;; a cell changed meanwhile only costs the generic call.  2 (a declined
+    ;; shape, a debug policy, a bad arity) takes the full generic call on the
+    ;; SAME staged words, which owns the error and its backtrace.
+    (defun nc_dsubr_call (env site stk argc resw oslot)
+      (let* ((sym (nc_site_sym site))
+             (fn (if (= sym 0) 0 (ptr-read-u64 (- sym 6) 24))))
+        (seq (if (< (heap-read-u64 (data-addr nl_gc_until) 0) 0) (wf_bytecode_poll) 0)
+             ;; Re-read the header and check arity, debug policy and depth.
+             ;; The checked leaves can use the existing rooted arguments.
+             (let* ((hdr (if (= (logand fn 7) 6)
+                             (if (< fn 4096) 0 (ptr-read-u64 (- fn 6) 0))
+                           0))
+                    (desc (sar hdr 8))
+                    (id (- (logand desc 255) 17))
+                    (max (logand (sar desc 16) 255))
+                    (valid (if (= (logand hdr 63) 20)
+                               (if (>= argc (logand (sar desc 8) 255))
+                                   (if (if (= max 127) 1 (<= argc max))
+                                       (m5_fx_leaf_allowed env) 0) 0) 0))
+                    (leaf (if (= valid 1)
+                              (if (if (> argc 0) (<= argc 2) 0)
+                                  (nl_directcall_leaf_value id (heap-read-u64 stk 0)
+                                    (if (= argc 2) (heap-read-u64 stk 8) 3) env) 0)
+                            0))
+                    (d (cond
+                        ((/= leaf 0) (seq (ptr-write-u64 resw 0 leaf) 0))
+                        ((if (= valid 1) (= id 101) 0)
+                         (let* ((r (nl_directcall_hash_get stk argc resw env)))
+                           (if (= r 0) 0 (if (= r -3) 2 1))))
+                        (t (nl_directcall_invoke fn sym stk argc env resw)))))
+               (if (/= d 2) d (nc_call env site stk argc resw oslot))))))
     ;; A Subr object with no directcall entry for this call: its interpreter
     ;; descriptor's primitive (`nl_eic_prim_frame_w''s dispatch), funcall (13)
     ;; through the site, else the list apply of the legacy list it wraps.  A
