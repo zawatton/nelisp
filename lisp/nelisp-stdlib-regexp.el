@@ -2557,7 +2557,8 @@ an ASCII literal are tested with the same canonical ASCII set bitmap."
 ;; Program words are u32, little endian:
 ;;   [0] total registers  [1] groups  [2] flags (1 anchored at \=`, 2 first-byte
 ;;   map usable, 4 fold, 8 non-ASCII literal (text must be multibyte), 16 uses
-;;   the syntax map, 128 proved ASCII starts)
+;;   the syntax map, 128 proved ASCII starts except simple fold partners,
+;;   256 BOL prefix starts only with ASCII)
 ;;   [3] entry word  [4] literal probe  [5..36] first map
 ;;   [37..] code.
 ;; The probe stores up to three required ASCII bytes (low 24 bits), their
@@ -2584,6 +2585,7 @@ an ASCII literal are tested with the same canonical ASCII set bitmap."
 ;; BYTE is absent in the next WIDTH bytes, without consuming text.
 ;; 24 WIDE-SET m0..m31 (128 bytes) consumes a character outside an ASCII set.
 ;; It uses normal branch backtracking, whose offsets are character boundaries.
+;; 25 DOT-STAR consumes to newline or bound and backtracks by characters.
 (defvar nlre--nat-code nil)
 (defvar nlre--nat-pc 0)
 (defvar nlre--nat-ng 1)
@@ -2716,8 +2718,6 @@ an ASCII literal are tested with the same canonical ASCII set bitmap."
         (if (and nlre--nat-fold (nlre--nat-letter-p c))
             (list 2 (if (<= c ?Z) (+ c 32) c) (if (>= c ?a) (- c 32) c))
           (list 1 c))))
-     ((and (eq tag :any) (not nlre--nat-fold)
-           (not (eq nlre--nat-allow-cls 'any))) (list 3))
      ((and (eq tag :set) (not (nlre--nat-wide-set-p node)))
       (when (and (not nlre--nat-allow-cls)
                  (or (member "space" (nth 3 node)) (member "word" (nth 3 node))))
@@ -2797,7 +2797,7 @@ an ASCII literal are tested with the same canonical ASCII set bitmap."
     (cond
      ((and (eq tag :lit) (integerp (nth 1 node)) (>= (nth 1 node) 128))
       (nlre--nat-emit-char (nth 1 node)))
-     ((and (eq tag :any) (or nlre--nat-fold (eq nlre--nat-allow-cls 'any)))
+     ((eq tag :any)
       (apply #'nlre--nat-emit 24 nlre--nat-wide-dot-map))
      ((nlre--nat-wide-set-p node)
       (apply #'nlre--nat-emit 24 (nlre--nat-pack (nlre--nat-set-map node))))
@@ -2839,6 +2839,8 @@ an ASCII literal are tested with the same canonical ASCII set bitmap."
      ((eq tag :backref)
       (unless (memq (nth 1 node) nlre--nat-closed) (nlre--nat-decline))
       (nlre--nat-emit 14 (nth 1 node)))
+     ((and (eq tag :star) (eq (car (nth 1 node)) :any))
+      (nlre--nat-emit 25))
      ((eq tag :star)
       (let* ((atom (nth 1 node)) (words (nlre--nat-atom-words atom)))
         (if words
@@ -2916,6 +2918,28 @@ an ASCII literal are tested with the same canonical ASCII set bitmap."
       (let ((literal (nlre--bounded-inner-literal (cdr nodes) nlre--nat-fold)))
         (when literal (nlre--nat-emit 23 (car literal) (cdr literal)))))
     (nlre--nat-node (pop nodes))))
+
+(defun nlre--nat-ascii-start-atom-p (node)
+  "Whether NODE consumes one character and can start only with ASCII."
+  (cond
+   ((eq (car node) :lit)
+    (let ((c (nth 1 node)))
+      (and (< c 128) (or (not nlre--nat-fold) (not (memq c '(?k ?K ?s ?S)))))))
+   ((and (eq (car node) :set) (not (nth 1 node)) (nth 4 node) (not (nth 3 node)))
+    (or (not nlre--nat-fold)
+        (let ((map (nlre--nat-set-map node)))
+          (and (= 0 (aref map ?k)) (= 0 (aref map ?s))))))))
+
+(defun nlre--nat-bol-ascii-start-p (nodes)
+  "Prove that a simple BOL prefix can scan only ASCII starts."
+  (when (eq (caar nodes) :bol)
+    (pop nodes)
+    (while (and (memq (caar nodes) '(:star :opt :lazystar :lazyopt :bounded))
+                (nlre--nat-ascii-start-atom-p (nth 1 (car nodes))))
+      (pop nodes))
+    (let ((first (car nodes)))
+      (nlre--nat-ascii-start-atom-p
+       (if (memq (car first) '(:plus :lazyplus)) (nth 1 first) first)))))
 
 (defun nlre--nat-first-atom (node fm)
   (let ((tag (car node)) (c 0))
@@ -3033,6 +3057,8 @@ an ASCII literal are tested with the same canonical ASCII set bitmap."
           (when (and nlre--nat-needs-syn
                      (nlre--first-map-fill ast (make-vector 128 0) fold t))
             (setq flags (logior flags 128))))
+        (when (and (/= 0 (logand flags 2)) (nlre--nat-bol-ascii-start-p top))
+          (setq flags (logior flags 256)))
         (when nlre--nat-nonascii (setq flags (logior flags 8)))
         (when nlre--nat-needs-syn (setq flags (logior flags 16)))
         (when nlre--nat-needs-cls (setq flags (logior flags 32)))
@@ -3435,8 +3461,9 @@ EAGER permits a first-search snapshot."
       ;; Searching many lines with a leading BOL can skip whole lines in
       ;; the native scanner. Avoid visiting the first window in Lisp.
       (nlre--nat-searchable-text
-       buffer regexp (and (>= (- limit point) (* 16 nlre--window-first))
-                          (= (aref program (* 4 nlre--nat-header)) 5))))))
+       buffer regexp (and (= (aref program (* 4 nlre--nat-header)) 5)
+                          (or (<= (aref buffer 14) (* 16 nlre--window-first))
+                              (>= (- limit point) (* 16 nlre--window-first))))))))
 
 (defun nlre--nat-bsearch (regexp bound noerror literal)
   "Native forward search from point.  Return t when declined."

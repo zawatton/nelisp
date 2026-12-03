@@ -36,6 +36,7 @@ emacs-load--prefer-file-p
 emacs-load--local-file-p
 files--expanded-directory-file-name
 files--expand-file-name
+emacs-char-table--map-owned-slots
 emacs-char-table--native-p
 emacs-char-table--native-vector-bridge-p
 set-face-attribute

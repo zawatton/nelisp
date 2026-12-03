@@ -376,17 +376,16 @@ expression filtering follow the standard completion variables."
           (predicate (car (cddr arguments))))
       (unless (stringp string)
         (signal 'wrong-type-argument (list 'stringp string)))
-      (if (or (obarrayp collection) (vectorp collection))
-          (emacs-minibuffer-builtins--obarray-completions
-           string collection predicate t)
-        (if (or (functionp collection)
-                (not (or (listp collection) (hash-table-p collection))))
-            (funcall collection string predicate nil)
-          (if (listp collection)
-              (emacs-minibuffer-builtins--try-plain-list string collection predicate)
-            (emacs-minibuffer-builtins--completion-result
-             string (emacs-minibuffer-builtins--hash-completions
-                     string collection predicate))))))))
+      (cond
+       ((or (null collection)
+            (and (consp collection) (not (functionp collection))))
+        (emacs-minibuffer-builtins--try-plain-list string collection predicate))
+       ((or (vectorp collection) (obarrayp collection))
+        (emacs-minibuffer-builtins--obarray-completions string collection predicate t))
+       ((hash-table-p collection)
+        (emacs-minibuffer-builtins--completion-result
+         string (emacs-minibuffer-builtins--hash-completions string collection predicate)))
+       (t (funcall collection string predicate nil))))))
 
 (when (emacs-minibuffer-builtins--install-function-p 'all-completions)
   (defun all-completions (&rest arguments)
@@ -400,17 +399,16 @@ and t.  Matching honors the standard completion variables."
           (predicate (car (cddr arguments))))
       (unless (stringp string)
         (signal 'wrong-type-argument (list 'stringp string)))
-      (if (or (obarrayp collection) (vectorp collection))
-          (emacs-minibuffer-builtins--obarray-completions
-           string collection predicate nil)
-        (if (or (functionp collection)
-                (not (or (listp collection) (hash-table-p collection))))
-            (funcall collection string predicate t)
-          (if (listp collection)
-              (nreverse (emacs-minibuffer-builtins--plain-list-completions
-                         string collection predicate))
-            (emacs-minibuffer-builtins--hash-completions
-             string collection predicate)))))))
+      (cond
+       ((or (null collection)
+            (and (consp collection) (not (functionp collection))))
+        (nreverse (emacs-minibuffer-builtins--plain-list-completions
+                      string collection predicate)))
+       ((or (vectorp collection) (obarrayp collection))
+        (emacs-minibuffer-builtins--obarray-completions string collection predicate nil))
+       ((hash-table-p collection)
+        (emacs-minibuffer-builtins--hash-completions string collection predicate))
+       (t (funcall collection string predicate t))))))
 
 (when (emacs-minibuffer-builtins--install-function-p 'test-completion)
   (defun test-completion (string collection &optional predicate)

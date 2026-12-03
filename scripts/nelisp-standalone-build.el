@@ -43682,6 +43682,7 @@ into that constant unconditionally is what broke every aarch64 build."
     ((:lit "aref")        :word . (bf_aref_nemacs_bridge_w args env 0))
     ((:lit "elt")         :word . (bf_elt_w args 0))
     ((:lit "aset")        :word . (bf_aset_nemacs_bridge_w args env 0))
+    ((:lit "nelisp--copy-reversed-string") :word . (nl_bi_copy_reversed_string_w args 0))
     ((:lit "nelisp--raw-aref") :word . (bf_aref_w args 0))
     ((:lit "nelisp--raw-aset") :word . (bf_aset_w args 0))
     ((:lit "nelisp--char-table-vector-bridge-p") :word . (wf_write_t_w 0))
@@ -44151,7 +44152,7 @@ the name path costs time, never an answer)."
     "aref" "elt" "aset" "record" "recordp" "make-record"
     "nelisp--native-subr-create" "nelisp--native-subr-live-count"
     "nelisp--native-subr-arity"
-    "nelisp--raw-aref" "nelisp--raw-aset"
+    "nelisp--copy-reversed-string" "nelisp--raw-aref" "nelisp--raw-aset"
     "nelisp--char-table-vector-bridge-p"
     ;; Doc 186 P0/P1/P2: char-table constructor/accessor layer.
     "char-table-p" "make-char-table" "char-table-subtype"
@@ -45165,6 +45166,7 @@ backtrace printer needed `m5_prin1' and its own transitive closure.")
       * + - append bool-vector concat fetch-bytecode insert list logand logior logxor
       make-hash-table unibyte-string vector)
     ((1 . 1)
+      nelisp--copy-reversed-string
       file-name-directory file-name-nondirectory nelisp--readdir-sort
       nelisp--region-open nelisp--region-close nelisp--region-move nelisp--region-live-p nelisp--region-size
       nelisp--native-sub-char-table-p
@@ -46387,6 +46389,39 @@ the shared implementations preserve all handlers within the metadata bound."
         (if (or (= tag 6) (= tag 15))
             (heap-read-u64 (heap-sexp-payload sx) 16)
           (heap-sexp-length sx))))
+    ;; Allocate the property-free reversed string directly in the string
+    ;; heap. Read SRC again after allocating: the allocator may collect.
+    (defun nl_bi_copy_reversed_string_w (args _pad)
+      (let* ((src (wf_arg_word args 0)))
+        (if (/= (logand src 7) 4) 3
+          (let* ((header (- src 4))
+                 (chars (ptr-read-u64 header 0))
+                 (size (ptr-read-u64 header 8))
+                 (n (if (< size 0) chars size))
+                 (uni (if (= chars n) 1 0))
+                 (out (nl_string_new 0 n uni)))
+            (if (= out 0) 0
+              (let* ((dst-header (- out 4))
+                     (dst (ptr-read-u64 dst-header 24))
+                     (data (ptr-read-u64 (- (wf_arg_word args 0) 4) 24))
+                     (end n) (pos 0) (start 0))
+                (seq
+                 (if (= uni 1)
+                     (while (> end 0)
+                       (setq end (- end 1))
+                       (ptr-write-u8 dst pos (ptr-read-u8 data end))
+                       (setq pos (+ pos 1)))
+                   (seq
+                    (ptr-write-u64 dst-header 0 chars)
+                    (while (> end 0)
+                      (setq start (- end 1))
+                      (while (and (> start 0)
+                                  (= (logand (ptr-read-u8 data start) 192) 128))
+                        (setq start (- start 1)))
+                      (nl_string_copy_bytes (+ data start) (+ dst pos) (- end start))
+                      (setq pos (+ pos (- end start)))
+                      (setq end start))))
+                 out)))))))
     ;; A slash cannot occur inside a multibyte character. Slice the original
     ;; bytes directly and let the string allocator set the character count.
     (defun nl_file_name_slice_w (sx directory)
@@ -52440,7 +52475,7 @@ value (matches the binary's M8 read+eval-loop driver)."
     "nelisp--native-subr-arity"
     "make-vector" "vector" "make-bool-vector" "bool-vector" "bool-vector-p"
     "aref" "elt" "aset" "record" "recordp" "make-record"
-    "nelisp--raw-aref" "nelisp--raw-aset"
+    "nelisp--copy-reversed-string" "nelisp--raw-aref" "nelisp--raw-aset"
     "nelisp--char-table-vector-bridge-p"
     ;; Doc 186 P0/P1/P2: char-table constructor/accessor layer.
     "char-table-p" "make-char-table" "char-table-subtype"
@@ -77583,8 +77618,8 @@ retains the checkout default. Application outputs still go to OUTPUT."
                          (if (= (- m (* (/ m 2) 2)) neg) 0 1)))))))))) 
     ;; Character position of byte P (>= FOUND) of the match that starts at
     ;; byte FOUND = character CS; HUNI 1 means one byte per character.
-    (defun m5_rx_cp (hay huni found cs p)
-      (if (= huni 1) p (+ cs (m5_count_chars hay found p))))
+    (defun m5_rx_cp (tp huni found cs p)
+      (if (= huni 1) p (+ cs (nl_gb_leads tp found p))))
     ;; Run the program from word PC0 at byte POS0.  Answers the end byte, -1
     ;; (no match here; the registers are restored) or -2 (decline).
     (defun m5_rx_run (pp tp n lim pc0 pos0 sc sm huni)
@@ -77600,9 +77635,16 @@ retains the checkout default. Application outputs still go to OUTPUT."
                    (seq (setq usp (m5_rx_unwind rb ub usp (ptr-read-u64 f 16)))
                         (if (>= w0 1099511627776)
                             (seq (setq pos (ptr-read-u64 f 8))
-                                 (setq pc (- w0 1099511627776))
+                                 (setq pc (if (>= w0 2199023255552)
+                                              (- w0 2199023255552)
+                                            (- w0 1099511627776)))
                                  (if (> pos (ptr-read-u64 f 24))
-                                     (ptr-write-u64 f 8 (- pos 1))
+                                     (let* ((prev (- pos 1)))
+                                       (seq
+                                        (if (if (>= w0 2199023255552) (= huni 0) 0)
+                                            (while (= (logand (heap-read-u8 tp prev) 192) 128)
+                                              (setq prev (- prev 1))) 0)
+                                        (ptr-write-u64 f 8 prev)))
                                    (setq sp (- sp 1))))
                           (seq (setq pos (ptr-read-u64 f 8))
                                (setq pc w0)
@@ -77711,7 +77753,23 @@ retains the checkout default. Application outputs still go to OUTPUT."
                                                         (setq hit 1) (setq i (+ i 1))))
                                                   (if (= hit 1) (setq pc (+ pc 3))
                                                     (setq failing 1))))
-                                             (if (= op 24)
+                                             (if (= op 25)
+                                                 (let* ((end (- (m5_rx_next_bol tp pos lim) 1)))
+                                                   (if (= end pos) (setq pc (+ pc 1))
+                                                     (if (>= sp 65536) (setq res -2)
+                                                       (let* ((f (+ fb (* sp 32))) (prev (- end 1)))
+                                                         (seq
+                                                          (if (= huni 0)
+                                                              (while (= (logand (heap-read-u8 tp prev) 192) 128)
+                                                                (setq prev (- prev 1))) 0)
+                                                          (ptr-write-u64 f 0 (+ (+ pc 1) 2199023255552))
+                                                          (ptr-write-u64 f 8 prev)
+                                                          (ptr-write-u64 f 16 usp)
+                                                          (ptr-write-u64 f 24 pos)
+                                                          (setq sp (+ sp 1))
+                                                          (setq pos end)
+                                                          (setq pc (+ pc 1)))))))
+                                               (if (= op 24)
                                                  (if (>= pos lim) (setq failing 1)
                                                    (let* ((b (heap-read-u8 tp pos))
                                                           (width (if (= huni 1) 1 (nl_u8_clen_at b))))
@@ -77723,7 +77781,7 @@ retains the checkout default. Application outputs still go to OUTPUT."
                                                            (setq res -2)
                                                          (seq (setq pos (+ pos width))
                                                               (setq pc (+ pc 33)))))))
-                                               (setq res -2))))))))))))))))))))
+                                               (setq res -2)))))))))))))))))))))
          res)))
     ;; PROG hay START LIMIT FLAGS(1 = only at START) CAPVEC SCRATCH; see above.
     ;; Negative LIM encodes one less than the negated backward start bound.
@@ -77783,7 +77841,8 @@ retains the checkout default. Application outputs still go to OUTPUT."
                                        (m5_rx_scan pp tp hay start sb
                                                    (if (>= lower 0) sb lb)
                                                    flags capw sc
-                                                   (if (if (< lower 0) (/= r 0) 0) -2 lower)))))))))))))))))))))))
+                                                   (if (if (< lower 0) (/= r 0) 0) -2 lower)
+                                                   r data))))))))))))))))))))))
     ;; Compare the packed literal probe right to left. END is the position
     ;; after the last byte of the probe. Only byte-indexed subjects use it.
     (defun m5_rx_probe (tp end count bytes fold)
@@ -77811,7 +77870,7 @@ retains the checkout default. Application outputs still go to OUTPUT."
        (while (if (< i limit) (/= (heap-read-u8 tp i) 10) 0)
          (setq i (+ i 1)))
        (+ i 1)))
-    (defun m5_rx_scan (pp tp hay start sb lb flags capw sc lower)
+    (defun m5_rx_scan (pp tp hay start sb lb flags capw sc lower r data)
       (let* ((rb sc)
              (hnb (m5_strlen hay))
              (huni (if (= (m5_unibyte_tag_p (sexp-tag hay)) 1) 1 (if (= hnb (/ flags 2)) 1 0)))
@@ -77878,11 +77937,12 @@ retains the checkout default. Application outputs still go to OUTPUT."
                                 (let* ((b (heap-read-u8 tp i)))
                                   (if (< b 128)
                                       (if (= (heap-read-u8 pp (+ 20 b)) 0) 1 0)
-                                    (if (= (logand pflags 128) 0) 0
-                                      ;; Default-fold long s and Kelvin sign
-                                      ;; are conservative exceptions.
-                                      (if (= fold 0) 1
-                                        (if (= b 197) 0 (if (= b 226) 0 1)))))))
+                                    (if (/= (logand pflags 256) 0) 1
+                                      (if (= (logand pflags 128) 0) 0
+                                        ;; Default-fold long s and Kelvin sign
+                                        ;; are conservative exceptions.
+                                        (if (= fold 0) 1
+                                          (if (= b 197) 0 (if (= b 226) 0 1))))))))
                             0)))
                (if (= skip 2) (setq done 1)
                  (if (= skip 1)
@@ -77899,9 +77959,11 @@ retains the checkout default. Application outputs still go to OUTPUT."
                             (if (= anch 1) (setq done 1) (setq i (+ i 1))))))))))))
          (if (< found 0) found
            (let* ((cs (if (= back 1) c
-                       (if (= huni 1) found (+ start (m5_count_chars hay sb found))))))
+                       (if (= huni 1) found
+                         (if (= data 0) (+ start (nl_gb_leads tp sb found))
+                           (nl_gb_b2c r data found))))))
              (if (= capw 3) cs
-               (let* ((ce (m5_rx_cp hay huni found cs endb)))
+               (let* ((ce (m5_rx_cp tp huni found cs endb)))
                  (if (> ce 1073741823) -2
                    (seq
                     (wf_dirty)
@@ -77910,9 +77972,9 @@ retains the checkout default. Application outputs still go to OUTPUT."
                         (let* ((s (if (= g 0) found (ptr-read-u64 (+ rb (* (* 2 g) 8)) 0)))
                                (e (if (= g 0) endb (ptr-read-u64 (+ rb (* (+ (* 2 g) 1) 8)) 0))))
                           (seq (ptr-write-u64 (+ base (* (* 2 g) 8)) 0
-                                              (nl_imm_int (if (< s 0) -1 (if (< e 0) -1 (m5_rx_cp hay huni found cs s)))))
+                                              (nl_imm_int (if (< s 0) -1 (if (< e 0) -1 (m5_rx_cp tp huni found cs s)))))
                                (ptr-write-u64 (+ base (* (+ (* 2 g) 1) 8)) 0
-                                              (nl_imm_int (if (< s 0) -1 (if (< e 0) -1 (m5_rx_cp hay huni found cs e)))))
+                                              (nl_imm_int (if (< s 0) -1 (if (< e 0) -1 (m5_rx_cp tp huni found cs e)))))
                                (setq g (+ g 1))))))
                     (+ (* cs 2147483648) ce))))))))))
     )))
