@@ -33662,6 +33662,27 @@ bytes are written into a fresh 8-byte buffer instead."
                   0)
                 (setq p (nl_cons_cdr_word p))))
          (if (if (= p 3) (<= n 5) 0) n 0))))
+    ;; The compiler admits distinct lexical names and passes cells by name.
+    ;; The constructors can order a trailing run of those cells differently.
+    ;; Check both complete tails, including length and membership, before
+    ;; using the record. A declaration inside either tail keeps the old rule.
+    (defun m5_fx_cap_pairs_match (actual expected)
+      (let* ((a actual) (b expected) (ok 1))
+        (seq
+         (while (if (= ok 1) (= (m5_fx_word_cons_p b 0) 1) 0)
+           (let* ((pair (nl_cons_car_word b)))
+             (if (if (= (m5_fx_word_cons_p pair 0) 1)
+                     (if (= (m5_fx_word_cons_p a 0) 1)
+                         (if (= (m5_fx_word_cons_p (nl_cons_car_word a) 0) 1)
+                             (= (m5_fx_word_cons_p
+                                  (wf_assq_walk_w (nl_cons_car_word pair) actual 0) 0) 1)
+                           0)
+                       0)
+                   0)
+                 (seq (setq a (nl_cons_cdr_word a))
+                      (setq b (nl_cons_cdr_word b)))
+               (setq ok 0))))
+         (if (= ok 1) (if (= a 3) (= b 3) 0) 0))))
     ;; A cap record's template preserves declaration order and the identity
     ;; of each lexical name. The pair values are free to change at any time.
     (defun m5_fx_cap_env_match (captured template)
@@ -33677,7 +33698,11 @@ bytes are written into a fresh 8-byte buffer instead."
                          (= (wf_bytecode_w_eqw x y) 1))
                      0)
                    (seq (setq a (nl_cons_cdr_word a)) (setq b (nl_cons_cdr_word b)))
-                 (setq ok 0)))))
+                 (if (if (= xp 1) (= yp 1) 0)
+                     (seq (setq ok (m5_fx_cap_pairs_match a b))
+                          (setq a 3)
+                          (setq b 3))
+                   (setq ok 0))))))
          (if (= ok 1) (m5_fx_list_same a b) 0))))
     (defun m5_fx_cap_record_matches (rec captured formals count)
       (if (< (nl_vector_length rec) 10) 0
