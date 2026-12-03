@@ -30070,7 +30070,9 @@ bytes are written into a fresh 8-byte buffer instead."
                                                                   (if (= raw 104) 53
                                                                     (if (= raw 108) 57
                                                                       (if (= raw 110) 56
-                                                                        (if (= raw 124) 61 (if (= raw 121) 64 0)))))))))))))))))
+                                                                        (if (= raw 117) 67
+                                                                          (if (= raw 119) 68
+                                                                            (if (= raw 124) 61 (if (= raw 121) 64 0)))))))))))))))))))
                                     (if (or (= raw 99) (= raw 106) (= raw 124))
                                         (seq
                                          ;; These edits must reach the public Lisp
@@ -30091,7 +30093,10 @@ bytes are written into a fresh 8-byte buffer instead."
                                                   (setq go 0)))))
                                       (if (= a 0) (setq go 0)
                                         (seq
-                                         (setq b (if (= raw 98) 1 (if (= raw 125) 2 (if (= raw 124) 2 (if (= raw 121) 1 (if (= raw 99) 1 (if (= raw 102) 1 0)))))))
+                                         (setq b (cond ((or (= raw 119) (= raw 124) (= raw 125)) 2)
+                                                       ((or (= raw 98) (= raw 99) (= raw 102)
+                                                            (= raw 117) (= raw 121)) 1)
+                                                       (t 0)))
                                          (if (if (> b 0) (< sp b) (>= sp depth)) (setq go 0)
                                            (if (= (nl_buf_leaf_run a mem sp b (+ mem (* (- sp b) 8)) env) 0)
                                                (seq (setq sp (+ sp (- 1 b)))
@@ -31330,7 +31335,9 @@ bytes are written into a fresh 8-byte buffer instead."
                                      (if (or (= base 121) (= base 122) (= base 127)) 1 2))))
                         (if (or (< sp argc) (and (= argc 0) (>= sp depth)))
                             (seq (setq bad-op raw) (setq done 2))
-                          (if (= (wf_bytecode_buffer_u4c env mem sp base) 0)
+                          (if (or (and (= base 119)
+                                       (= (nl_buf_leaf_run 68 mem sp 2 (+ mem (* (- sp 2) 8)) env) 0))
+                                  (= (wf_bytecode_buffer_u4c env mem sp base) 0))
                               (setq sp (+ sp (- 1 argc)))
                             (setq done 4)))))
                      ((or (= base 96) (and (>= base 98) (<= base 106))
@@ -31346,8 +31353,13 @@ bytes are written into a fresh 8-byte buffer instead."
                            ;; optional nil argument.
                            (if (= base 106)
                                (ptr-write-u64 (+ mem (* sp 8)) 0 3) 0)
-                           (if (= (wf_bytecode_buffer_u4a env mem
-                                   (+ sp (if (= base 106) 1 0)) base) 0)
+                           (if (or (and (or (= base 102) (= base 103) (= base 117))
+                                        (= (nl_buf_leaf_run
+                                            (if (= base 102) 50 (if (= base 103) 52 67))
+                                            mem sp argc (+ mem (* (- sp argc) 8)) env)
+                                           0))
+                                   (= (wf_bytecode_buffer_u4a env mem
+                                       (+ sp (if (= base 106) 1 0)) base) 0))
                                (setq sp (+ sp (- 1 argc)))
                              (setq done 4))))))
                      ((or (= base 139) (= base 141) (= base 143)
