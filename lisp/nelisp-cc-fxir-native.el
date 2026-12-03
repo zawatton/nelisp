@@ -367,21 +367,21 @@ semantics, so discard them rather than retaining property-value aliases."
   (setq nelisp-cc-fxir-native--uses-window t)
   (if nelisp-cc-fxir-native--eager form `(if (= mem 0) -4 ,form)))
 
-(defun nelisp-cc-fxir-native--call-stmts (site vals argc)
-  "Statements calling SITE generically on VALS (pure expressions).
-Answers (STMTS . RESULT-TEMP): the VM's CALL, through `nc_callN'."
+(defun nelisp-cc-fxir-native--call-stmts (site vals argc &optional entry)
+  "Statements calling SITE on VALS through ENTRY or the generic CALL.
+Answers (STMTS . RESULT-TEMP)."
   (nelisp-cc-fxir-native--frame-forms argc)
   (let ((r (nelisp-cc-fxir-native--temp)))
     (cons (append
            (nelisp-cc-fxir-native--win)
            (list
-                (cons (nelisp-cc-fxir-native--op-fallible-p :call) (if (<= argc 3)
+                (cons (nelisp-cc-fxir-native--op-fallible-p :call) (if (and (null entry) (<= argc 3))
                             `(setq st (,(intern (format "nc_call%d" argc)) env ,site mem oslot ,@vals))
                           `(seq ,@(let ((i 0) (f nil))
                                     (dolist (v vals) (push `(ptr-write-u64 (+ mem (* ,(+ 3 i) 8)) 0 ,v) f)
                                             (setq i (1+ i)))
                                     (nreverse f))
-                                (setq st (nc_call env ,site (+ mem 24) ,argc mem oslot)))))
+                                (setq st (,(or entry 'nc_call) env ,site (+ mem 24) ,argc mem oslot)))))
                 (cons nil `(setq ,r (ptr-read-u64 mem 0)))))
           r)))
 
@@ -787,6 +787,10 @@ dynamic-binding mode runs (the conditions of `m5_fx_site_rec'); else 0.")
                                                       (nc_call env ,site (+ mem 24) ,argc mem oslot))))))
                             (cons nil `(setq ,r (ptr-read-u64 mem 0)))))
               r)))
+     ((and (eq name 'nelisp--fx-lambda) (>= argc 2))
+      (let ((call (nelisp-cc-fxir-native--call-stmts
+                   (nelisp-cc-fxir-native--cv k) vals argc 'nc_make_closure)))
+        (cons (append (car args) (car call)) (cdr call))))
      ((null fast)
         (let ((call (if drow
                         (nelisp-cc-fxir-native--direct-stmts (nelisp-cc-fxir-native--cv k) vals argc (nth 1 drow) expanded)
@@ -1329,6 +1333,42 @@ BODY-FACTORY receives the original lowering after frame sizing facts are set."
           (let* ((d (nc_subr_call env site stk argc resw oslot)))
             (if (/= d -5) d
               (m5_fx_callout env site stk argc argc resw (+ resw 8) oslot 0))))))
+    ;; SLOT holds the nascent environment and then the closure tail, rooted
+    ;; in this call's result word across every allocation.
+    (defun nc_make_closure (env site stk argc slot oslot)
+      (let* ((template (ptr-read-u64 stk 0))
+             (i 2) (usable 0))
+        (seq
+         ;; Only compiler-emitted constructor sites have capture metadata.
+         (if (if (= (nl_val_tag site) 8) (= (nl_vector_length site) 6) 0)
+             (if (= (nl_val_tag template) 8)
+                 (setq usable (= (nl_vector_length template) 5))
+               0)
+           0)
+         (while (if (= usable 1) (< i argc) 0)
+           (seq
+            (setq usable (= (nl_val_tag (ptr-read-u64 stk (* i 8))) 7))
+            (setq i (+ i 1))))
+         (if (= usable 0) (nc_call env site stk argc slot oslot)
+           (let* ((layout (nl_vector_slot_word template 2))
+                  (tail (nl_vector_slot_word template 3))
+                  (symbol (nl_vector_slot_word template 4)))
+             (seq
+              (if (< (heap-read-u64 (data-addr nl_gc_until) 0) 0) (wf_bytecode_poll) 0)
+              (ptr-write-u64 slot 0 3)
+              (while (= (nl_val_tag layout) 7)
+                (let* ((entry (nl_cons_car_word layout))
+                       (cell (if (= (logand entry 3) 1)
+                                 (ptr-read-u64 stk (* (+ 2 (sar entry 2)) 8))
+                               entry)))
+                  (seq
+                   (ptr-write-u64 slot 0
+                     (nelisp_cons_construct_w cell (ptr-read-u64 slot 0) 0))
+                   (setq layout (nl_cons_cdr_word layout)))))
+              (ptr-write-u64 slot 0 (nelisp_cons_construct_w (ptr-read-u64 slot 0) tail 0))
+              (ptr-write-u64 slot 0 (nelisp_cons_construct_w symbol (ptr-read-u64 slot 0) 0))
+              (ptr-write-u64 slot 0 (nl_cl_wrap (ptr-read-u64 slot 0)))
+              0))))))
     ;; The call site's symbol, from its cache [SYMBOL ...] or the site itself;
     ;; 0 unless it is an interned symbol object (whose function cell is +24).
     (defun nc_site_sym (site)
@@ -1730,7 +1770,7 @@ BODY-FACTORY receives the original lowering after frame sizing facts are set."
   "Shared out-of-line helpers (inline boundaries, so bodies stay small).")
 
 (defconst nelisp-cc-fxir-native--fixed-boundaries
-  '(nc_truthy_slow nc_call nc_call0 nc_call1 nc_call2 nc_call3 nc_arith nc_list_words nc_nthcdr
+  '(nc_truthy_slow nc_call nc_make_closure nc_call0 nc_call1 nc_call2 nc_call3 nc_arith nc_list_words nc_nthcdr
     nc_aref_fast nc_aset_fast nc_arith_slow nc_incdec_slow nc_run
     nc_subr_call nc_dsubr_call
     ;; nc5
