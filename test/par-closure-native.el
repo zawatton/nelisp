@@ -6,9 +6,19 @@
 (defun fxc-lam-quoted (a) (lambda () 'a))
 (defun fxc-lam-doc () (lambda (x) "Docstring." (interactive "p") x))
 (defun fxc-lam-nested (a) (lambda (b) (lambda (c) (list a b c))))
+
+;; Keep the native fixture independent of whether the loaded dolist macro
+;; emits an explicit nil result. Both loops bind the element afresh.
+(defmacro closure-native-test-dolist (spec &rest body)
+  (let ((tail (make-symbol "tail")) (var (car spec)) (list (cadr spec)))
+    `(let ((,tail ,list))
+       (while ,tail
+         (let ((,var (car ,tail)))
+           (progn ,@body)
+           (setq ,tail (cdr ,tail)))))))
 (defun fxc-lam-dolist (l)
   (let ((fs nil))
-    (dolist (e l) (push (lambda () (list e)) fs))
+    (closure-native-test-dolist (e l) (push (lambda () (list e)) fs))
     (mapcar #'funcall fs)))
 
 (defmacro closure-native-test-lambda (&rest body)
@@ -57,6 +67,9 @@
   (garbage-collect)
   (prin1 (list (funcall f 4) (eq f same) (equal f same) (equal f other)
                (fxc-lam-map '(1 2 3) 4) (fxc-lam-dolist '(a b c))
+               (let ((callbacks nil))
+                 (dolist (e '(a b c)) (push (lambda () (list e)) callbacks))
+                 (mapcar #'funcall callbacks))
                (funcall nested 3)))
   (terpri)
   (prin1 (list (funcall (cadr shared)) (funcall (car shared))
