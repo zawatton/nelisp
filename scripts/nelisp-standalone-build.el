@@ -7377,9 +7377,8 @@ it shares with cons and symbol blocks.")
       (if (/= (logand w 7) 0) w
         (let ((b (alloc-bytes 32 8))) (seq (nl_sexp_clone_into w b) b))))
     (defun nl_w_vector_make (n _pad)
-      (if (= n 0) (+ (nl_alloc_vector 0) 6)
-        (let ((b (alloc-bytes 32 8)))
-          (seq (vector-make n b) b))))
+      ;; Both empty and nonempty vectors already have a direct tagged WORD.
+      (+ (nl_alloc_vector n) 6))
     (defun nl_vector_slot_word (sexp-ptr idx)
       (heap-read-u64 (+ (+ (nl_word_payload sexp-ptr) 8) (* idx 8)) 0))
     (defun nl_record_slot_word (sexp-ptr idx)
@@ -14604,19 +14603,21 @@ argument (reachability + in-arena bounds checks).")
                                         (mut-str-finalize sb sb) sb))
                           (nl_abi_fail (bf_wrong_type_characterp (wf_arg_ptr args 0)) 0)))
     ((:lit "make-string") :word .
-     (if (if (= (sexp-tag (wf_arg_ptr args 0)) 2)
-             (if (< (heap-read-u64 (wf_arg_ptr args 0) 8) 0) 0 1) 0)
-         (if (if (= (sexp-tag (wf_arg_ptr args 1)) 2)
-                 (if (or (< (heap-read-u64 (wf_arg_ptr args 1) 8) 0)
-                         (> (heap-read-u64 (wf_arg_ptr args 1) 8) 4194303)) 0 1) 0)
-             (let* ((cp (heap-read-u64 (wf_arg_ptr args 1) 8))
-                    (rest (nl_cons_cdr_word (nl_cons_cdr_word args)))
-                    (forced (if (= (sexp-tag rest) 7)
-                                (if (= (sexp-tag (wf_arg_ptr args 2)) 0) 0 1) 0))
-                    (multi (if (= forced 1) 1 (if (< cp 128) 0 1))))
-               (m5_make_repeated_string (heap-read-u64 (wf_arg_ptr args 0) 8) cp (- 1 multi)))
-           (nl_abi_fail (bf_wrong_type_characterp (wf_arg_ptr args 1)) 0))
-       (nl_abi_fail (bf_wrong_type_named (wf_arg_ptr args 0) 7887331704299284599 112 0 9) 0)))
+     ;; Read the arguments once as WORDs. Only the error constructors
+     ;; still need a materialized view of the offending argument.
+     (let* ((length (wf_arg_word args 0)) (character (wf_arg_word args 1)))
+       (if (if (= (nl_val_tag length) 2)
+               (>= (wf_bytecode_w_int length) 0) 0)
+           (if (= (nl_val_tag character) 2)
+               (let* ((cp (wf_bytecode_w_int character)))
+                 (if (or (< cp 0) (> cp 4194303))
+                     (nl_abi_fail (bf_wrong_type_characterp (wf_arg_ptr args 1)) 0)
+                   (let* ((forced (if (>= (m5_list_len args 0) 3)
+                                      (/= (nl_val_tag (wf_arg_word args 2)) 0) 0)))
+                     (m5_make_repeated_string (wf_bytecode_w_int length) cp
+                                              (if (or (= forced 1) (>= cp 128)) 0 1)))))
+             (nl_abi_fail (bf_wrong_type_characterp (wf_arg_ptr args 1)) 0))
+         (nl_abi_fail (bf_wrong_type_named (wf_arg_ptr args 0) 7887331704299284599 112 0 9) 0))))
     ((:lit "concat")           :word . (let* ((fast (wf_concat_strings_w args env)))
                                    (if (/= fast 0) fast
                                      (let* ((why (m5_concat_first_bad_kind args)))
@@ -24114,29 +24115,26 @@ eval applyfn.")
                                    (wf_arg_word args 0) (wf_arg_word args 1) (wf_cmpl_parg args))))))))))
     ;; ---- intern / intern-soft / unintern / obarrayp on obarrays ----
     (defun wf_intern_global_w (args env)
-      (let* ((string (wf_arg_ptr args 0)) (tag (sexp-tag string)))
-        (if (or (= tag 5) (= tag 6) (= tag 14) (= tag 15))
-            (let* ((bytes (bf_str_ptr string)) (length (bf_str_len string)))
+      (let* ((name (wf_arg_word args 0)))
+        (if (= (m5_string_tag_p (nl_val_tag name)) 1)
+            (let* ((bytes (nl_bi_strptr name)) (length (nl_bi_strlen name)))
               (if (= (nl_name_is_nil bytes length) 1) 3
                 (if (= (nl_name_is_t bytes length) 1) 7
                   (let* ((word (bf_intern_find_w bytes length)))
-                    (if (= word 3)
-                        (if (= (extern-call nl_thread_mirror_mutation_guard (+ env 0) string) 1)
-                            0 (bf_intern_w string 0))
-                      word)))))
-          (nl_abi_fail (bf_wrong_type_stringp string) 0))))
+                    (if (/= word 3) word
+                      (let* ((view (wf_arg_ptr args 0)))
+                        (if (= (extern-call nl_thread_mirror_mutation_guard (+ env 0) view) 1)
+                            0 (bf_intern_w view 0))))))))
+          (nl_abi_fail (bf_wrong_type_stringp (wf_arg_ptr args 0)) 0))))
     (defun wf_intern_soft_global_w (args env)
-      (let* ((a (wf_arg_ptr args 0)) (tg (sexp-tag a)))
-        (if (if (= tg 4) 1 (if (= tg 0) 1 (if (= tg 1) 1 0)))
-            (nl_g4arm_copy_w 0 (wf_arg_word args 0))
+      (let* ((name (wf_arg_word args 0)) (tg (nl_val_tag name)))
+        (if (or (= tg 4) (= tg 0) (= tg 1)) (nl_g4arm_copy_w 0 name)
           (if (= tg 19)
-              (if (= (nl_positioned_flag 0) 1)
-                  (nl_g4arm_copy_w 0 (wf_arg_word args 0))
-                (nl_abi_fail (bf_wrong_type_stringp a) 0))
-            (if (if (= tg 5) 1 (if (= tg 6) 1 (if (= tg 14) 1 (if (= tg 15) 1 0))))
-                (bf_intern_soft_w a 0)
+              (if (= (nl_positioned_flag 0) 1) (nl_g4arm_copy_w 0 name)
+                (nl_abi_fail (bf_wrong_type_stringp (wf_arg_ptr args 0)) 0))
+            (if (= (m5_string_tag_p tg) 1) (bf_intern_soft_w name 0)
               (if (= tg 16) 3
-                (nl_abi_fail (bf_wrong_type_stringp a) 0)))))))
+                (nl_abi_fail (bf_wrong_type_stringp (wf_arg_ptr args 0)) 0)))))))
     ;; A miss in an obarray made by `obarray-make': GNU Fintern's new symbol, put in the table
     ;; under NAME (what `nelisp--obarray-intern' does in Lisp).
     (defun wf_intern_new_w (args env tb)
@@ -24162,10 +24160,20 @@ eval applyfn.")
                 (args (nelisp_cons_construct_w (heap-read-u64 roots 0) tail 0))
                 (result (wf_slow_named_w args env 3255381746650998126 3276757348061897327 121437607456361 0 22)))
            (seq (nl_root_release env mark) result)))))
+    (defun wf_intern_default_obarray (env)
+      ;; Borrow the call scratch only until the symbol has been decoded.
+      ;; Its live value still comes through the regular environment lookup.
+      (let* ((view (nl_call_scratch env)))
+        (seq
+         (sexp-write-symbol-lit view "obarray")
+         (let* ((name (nl_symview_canon view)))
+           (if (= name view)
+               (nl_env_lookup_val_w 'obarray env 0)
+             (nl_env_lookup_val_w name env 0))))))
     (defun wf_intern_ob_w (args env _pad)
       (let* ((optional (wf_arg_word args 1))
              (ob (if (or (= optional 0) (= (nl_val_tag optional) 0))
-                     (nl_env_lookup_val_w 'obarray env 0)
+                     (wf_intern_default_obarray env)
                    optional)))
         ;; The obarray variable is absent during initial reader bootstrap.
         (if (or (= ob 0) (= ob 2) (= (wf_obarray_init_p ob) 1))
@@ -27582,7 +27590,16 @@ bytes are written into a fresh 8-byte buffer instead."
       ;; arguments to backtrace readers for the lifetime of the call.
       (if (if (>= argc 256) 1
             (if (/= (logand target 7) 6) 1
-              (/= (logand (ptr-read-u64 env 112) 3145728) 0)))
+              (let* ((mode (logand (ptr-read-u64 env 112) 3145728)))
+                (if (= mode 0) 0
+                  (if (/= mode 1048576) 1
+                    ;; The baked image uses N3 bindings. Intern's argv entries
+                    ;; use the same environment lookup and miss handlers as
+                    ;; their list entries, so they can borrow the VM operands.
+                    (let* ((legacy (ptr-read-u64 (- target 6) 8))
+                           (name (nl_cons_car_word (nl_cons_cdr_word legacy))))
+                      (if (or (= (symbol-name-eq name "intern") 1)
+                              (= (symbol-name-eq name "intern-soft") 1)) 0 1)))))))
           2
         (let* ((entry (ptr-read-u64 target 10)))
           (if (= (nl_subr_argv_arity_p target entry argc) 0)
@@ -28099,9 +28116,12 @@ bytes are written into a fresh 8-byte buffer instead."
     (defun wf_bytecode_w_cons2 (carw cdrw)
       ;; A fresh cell sharing CARW and CDRW, as its direct WORD (cell | 2).
       ;; Nothing allocates between the cell and its two fields.
-      (let* ((cell (nl_alloc_consbox)))
-        (seq (ptr-write-u64 cell 0 (nl_word_canon carw))
-             (ptr-write-u64 cell 8 (nl_word_canon cdrw))
+      (let* ((car (if (= (logand carw 7) 0) (nl_word_canon carw) carw))
+             (cdr (if (= (logand cdrw 7) 0) (nl_word_canon cdrw) cdrw))
+             (typed (nl_cons_alloc))
+             (cell (if (= typed 0) (alloc-bytes 16 8) typed)))
+        (seq (ptr-write-u64 cell 0 car)
+             (ptr-write-u64 cell 8 cdr)
              (+ cell 2))))
     ;; (error MESSAGE): the signal of GNU's C `error' with a literal text of
     ;; LEN bytes at BUF.  Not a wf_bytecode_* name: the word-cleanliness audit
@@ -35893,7 +35913,7 @@ bytes are written into a fresh 8-byte buffer instead."
     ;; ...))) ...)' then never terminated (see Doc 163).
     ;; Doc 215 word ABI: result WORD, 0 after the signal is stashed.
     (defun bf_intern_soft_w (sx _pad)
-      (let* ((bytes (bf_str_ptr sx)) (len (bf_str_len sx)))
+      (let* ((bytes (nl_bi_strptr sx)) (len (nl_bi_strlen sx)))
         (if (= (nl_name_is_t bytes len) 1) 7
           (bf_intern_find_w bytes len))))
     (defun bf_intern_find_w (bytes len)
