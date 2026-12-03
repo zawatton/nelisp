@@ -15111,7 +15111,8 @@ static id is in that range, a range test where the chain compared names.")
                    (mapcar (lambda (e) (cadr (car e))) nelisp-standalone--applyfn-dispatch-table)
                    nelisp-standalone--static-symbol-extras
                    nelisp-argframe-static-symbol-suffix
-                   '("error-conditions" "error-message")))
+                   '("error-conditions" "error-message"
+                     "nelisp--copy-reversed-string")))
       (when (and (stringp name) (not (member name '("nil" "t")))
                  (<= (length (encode-coding-string name 'utf-8 t)) 120)
                  (not (gethash name seen)))
