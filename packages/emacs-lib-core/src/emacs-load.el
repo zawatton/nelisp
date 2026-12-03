@@ -921,6 +921,7 @@ GNU `load' evaluates a whole lexical file in one interpreter environment,
 and `(defvar SYM)' adds SYM to it, so later forms of the same file bind
 SYM dynamically.  Each form here is evaluated separately, so the loader
 carries these declarations forward in the environment it passes to `eval'.
+A non-nil value already includes the lexical environment's final t marker.
 `nelisp--load-eval-source-incremental' rebinds this to nil per file.")
 
   (defun emacs-load--bundle-member-boundary-p (gap)
@@ -940,11 +941,30 @@ scripts/build-nelisp-bootstrap.el writes `;;; >>> FILE' before and
            (null (cddr form))
            (symbolp (cadr form)))
       (unless (memq (cadr form) nelisp--load-file-local-specials)
-        (push (cadr form) nelisp--load-file-local-specials)))
+        (setq nelisp--load-file-local-specials
+              (cons (cadr form) (or nelisp--load-file-local-specials '(t))))))
      ((eq (car-safe form) 'progn)
       (mapc #'nelisp--load-note-local-specials (cdr form)))))
 
+  (defvar nelisp--load-eager-expander nil
+    "Eager macroexpander selected at entry to the current source file.")
+
   (defun nelisp--load-eval-one-form (form)
+    "Evaluate one top-level source FORM with the file's macroexpander.
+As in GNU readevalloop, expand the outer form first.  Top-level progn
+members are expanded and evaluated in order, so a macro defined by one
+member can expand the next one."
+    (if (not nelisp--load-eager-expander)
+        (nelisp--load-eval-expanded-form form)
+      (setq form (funcall nelisp--load-eager-expander form nil))
+      (if (eq (car-safe form) 'progn)
+          (let (result)
+            (dolist (subform (cdr form) result)
+              (setq result (nelisp--load-eval-one-form subform))))
+        (nelisp--load-eval-expanded-form
+         (funcall nelisp--load-eager-expander form t)))))
+
+  (defun nelisp--load-eval-expanded-form (form)
     "Evaluate FORM, treating a top-level `cc-provide' as `provide'.
 NeLisp's source evaluator bare-aborts on the CC Mode compile-time
 marker even when `cc-provide' is callable.  At interpreted load time
@@ -962,9 +982,7 @@ In a lexical file, FORM sees the file's earlier initializer-free
     (when (emacs-load--macro-alias-form-p form)
       (setq form (macroexpand-all form)))
     (let ((lexical (and (boundp 'lexical-binding) lexical-binding)))
-      (prog1 (eval form (if (and lexical nelisp--load-file-local-specials)
-                            (append nelisp--load-file-local-specials '(t))
-                          lexical))
+      (prog1 (eval form (and lexical (or nelisp--load-file-local-specials lexical)))
         (when lexical
           (nelisp--load-note-local-specials form)))))
 
@@ -1177,6 +1195,12 @@ scan unchanged."
           (last nil)
           (count 0)
           (nelisp--load-file-local-specials nil)
+          (nelisp--load-eager-expander
+           (and (fboundp 'internal-macroexpand-for-load)
+                (not (and load-file-name
+                          (string-suffix-p ".elc" load-file-name)))
+                'internal-macroexpand-for-load))
+          (macroexp--dynvars (and (boundp 'macroexp--dynvars) macroexp--dynvars))
           (native-probe-available (fboundp 'nelisp--read-all-from-string-native))
           (byte-source (not (multibyte-string-p source))))
       (while (let ((before pos))
