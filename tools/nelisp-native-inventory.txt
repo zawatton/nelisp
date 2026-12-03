@@ -295,7 +295,6 @@ nelisp--intern-table-symbols	native-review	Clause 1 (tagged symbol-table access)
 nelisp--symbol-position-op	native-must-stay	Clause 1: allocate immutable GC-traced tag-19 box (bare Sexp + signed fixnum), or access its position; public validation, reader and removal references are in scripts/nelisp-stdlib-prelude.el.
 nelisp--format-simple	native-review	No classification row; review against Doc 211 §6.
 unibyte-string	native-must-stay	allocation/tagged-object primitive
-nelisp--copy-reversed-string	native-must-stay	Clause 1: allocate and fill a property-free string with packed byte access; Lisp reference in reverse.
 nelisp--native-subr-create	native-must-stay	Clauses 1/2: tagged callable allocation and generic evaluator/GC entry; Lisp reference nelisp-native-cache--callable-from-entry.
 nelisp--native-subr-live-count	native-review	No classification row; review against Doc 211 §6.
 nelisp--native-subr-arity	native-review	No classification row; review against Doc 211 §6.
@@ -310,6 +309,7 @@ aset	native-must-stay	allocation/tagged-object primitive
 record	native-must-stay	allocation/tagged-object primitive
 recordp	native-must-stay	allocation/tagged-object primitive
 make-record	native-must-stay	allocation/tagged-object primitive
+nelisp--copy-reversed-string	native-must-stay	Clause 1: allocate and fill a property-free string with packed byte access; Lisp reference in reverse.
 nelisp--raw-aref	native-review	No classification row; review against Doc 211 §6.
 nelisp--raw-aset	native-review	No classification row; review against Doc 211 §6.
 nelisp--char-table-vector-bridge-p	native-review	No classification row; review against Doc 211 §6.
