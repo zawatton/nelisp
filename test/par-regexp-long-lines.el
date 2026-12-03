@@ -53,5 +53,6 @@
  (list 'drawer-first-map
        (if (not (fboundp 'nlre--nat-program-cls)) t
          (let ((entry (nlre--nat-program-cls "^[\t ]*:\\([_[:word:]-]+\\):[\t ]*$" t)))
-           (and entry (/= (logand (aref (car entry) 8) 256) 0))))))
+           ;; Header flags are a little-endian word at byte offset 8.
+           (and entry (/= (logand (aref (car entry) 9) 1) 0))))))
 (terpri)
