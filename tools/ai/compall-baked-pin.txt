@@ -25,6 +25,7 @@ emacs-stub--indirect-function
 emacs-keymap--tail-state
 emacs-keymap-builtins--key-events
 emacs-load--directory-prefix
+emacs-char-table--map-owned-slots
 emacs-char-table--native-p
 emacs-char-table--native-vector-bridge-p
 set-face-attribute

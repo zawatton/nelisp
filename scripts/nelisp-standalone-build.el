@@ -43639,6 +43639,7 @@ into that constant unconditionally is what broke every aarch64 build."
     ((:lit "aref")        :word . (bf_aref_nemacs_bridge_w args env 0))
     ((:lit "elt")         :word . (bf_elt_w args 0))
     ((:lit "aset")        :word . (bf_aset_nemacs_bridge_w args env 0))
+    ((:lit "nelisp--copy-reversed-string") :word . (nl_bi_copy_reversed_string_w args 0))
     ((:lit "nelisp--raw-aref") :word . (bf_aref_w args 0))
     ((:lit "nelisp--raw-aset") :word . (bf_aset_w args 0))
     ((:lit "nelisp--char-table-vector-bridge-p") :word . (wf_write_t_w 0))
@@ -44108,7 +44109,7 @@ the name path costs time, never an answer)."
     "aref" "elt" "aset" "record" "recordp" "make-record"
     "nelisp--native-subr-create" "nelisp--native-subr-live-count"
     "nelisp--native-subr-arity"
-    "nelisp--raw-aref" "nelisp--raw-aset"
+    "nelisp--copy-reversed-string" "nelisp--raw-aref" "nelisp--raw-aset"
     "nelisp--char-table-vector-bridge-p"
     ;; Doc 186 P0/P1/P2: char-table constructor/accessor layer.
     "char-table-p" "make-char-table" "char-table-subtype"
@@ -45122,6 +45123,7 @@ backtrace printer needed `m5_prin1' and its own transitive closure.")
       * + - append bool-vector concat fetch-bytecode insert list logand logior logxor
       make-hash-table unibyte-string vector)
     ((1 . 1)
+      nelisp--copy-reversed-string
       file-name-directory file-name-nondirectory nelisp--readdir-sort
       nelisp--region-open nelisp--region-close nelisp--region-move nelisp--region-live-p nelisp--region-size
       nelisp--native-sub-char-table-p
@@ -46319,6 +46321,39 @@ the shared implementations preserve all handlers within the metadata bound."
         (if (or (= tag 6) (= tag 15))
             (heap-read-u64 (heap-sexp-payload sx) 16)
           (heap-sexp-length sx))))
+    ;; Allocate the property-free reversed string directly in the string
+    ;; heap. Read SRC again after allocating: the allocator may collect.
+    (defun nl_bi_copy_reversed_string_w (args _pad)
+      (let* ((src (wf_arg_word args 0)))
+        (if (/= (logand src 7) 4) 3
+          (let* ((header (- src 4))
+                 (chars (ptr-read-u64 header 0))
+                 (size (ptr-read-u64 header 8))
+                 (n (if (< size 0) chars size))
+                 (uni (if (= chars n) 1 0))
+                 (out (nl_string_new 0 n uni)))
+            (if (= out 0) 0
+              (let* ((dst-header (- out 4))
+                     (dst (ptr-read-u64 dst-header 24))
+                     (data (ptr-read-u64 (- (wf_arg_word args 0) 4) 24))
+                     (end n) (pos 0) (start 0))
+                (seq
+                 (if (= uni 1)
+                     (while (> end 0)
+                       (setq end (- end 1))
+                       (ptr-write-u8 dst pos (ptr-read-u8 data end))
+                       (setq pos (+ pos 1)))
+                   (seq
+                    (ptr-write-u64 dst-header 0 chars)
+                    (while (> end 0)
+                      (setq start (- end 1))
+                      (while (and (> start 0)
+                                  (= (logand (ptr-read-u8 data start) 192) 128))
+                        (setq start (- start 1)))
+                      (nl_string_copy_bytes (+ data start) (+ dst pos) (- end start))
+                      (setq pos (+ pos (- end start)))
+                      (setq end start))))
+                 out)))))))
     ;; A slash cannot occur inside a multibyte character. Slice the original
     ;; bytes directly and let the string allocator set the character count.
     (defun nl_file_name_slice_w (sx directory)
@@ -52363,7 +52398,7 @@ value (matches the binary's M8 read+eval-loop driver)."
     "nelisp--native-subr-arity"
     "make-vector" "vector" "make-bool-vector" "bool-vector" "bool-vector-p"
     "aref" "elt" "aset" "record" "recordp" "make-record"
-    "nelisp--raw-aref" "nelisp--raw-aset"
+    "nelisp--copy-reversed-string" "nelisp--raw-aref" "nelisp--raw-aset"
     "nelisp--char-table-vector-bridge-p"
     ;; Doc 186 P0/P1/P2: char-table constructor/accessor layer.
     "char-table-p" "make-char-table" "char-table-subtype"
