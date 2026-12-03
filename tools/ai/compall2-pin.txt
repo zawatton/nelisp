@@ -310,3 +310,11 @@ nelisp--char-table-vector
 nelisp--chartab-map-char-table
 nelisp--chartab-map-with-data
 nelisp--map-sub-char-table
+nelisp--tp-mutation-needed-p
+nelisp--tp-add-range
+nelisp--tp-buffer-undo-runs
+nelisp--tp-buffer-char-change
+nelisp--tp-value-at
+nelisp-ov--previous-change
+previous-single-char-property-change
+nelisp--case-modiff-ticks
