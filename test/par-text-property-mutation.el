@@ -60,6 +60,23 @@
                                (remove-list-of-text-properties 5 8 '(face)))))
     (par-tp-report (lambda () (goto-char 3) (insert "界")))))
 
+;; Ignore the runtime's history of hook-bearing strings and buffers.  Each
+;; graft must be sufficient to make a later change run the imported hook.
+(defvar emacs-buffer-builtins--modification-hooks-seen)
+
+(dolist (constructor
+         (list (lambda ()
+                 (let ((string (copy-sequence "abc")))
+                   (put-text-property 0 2 'modification-hooks '(par-tp-modify) string)
+                   string))
+               (lambda () (propertize "abc" 'modification-hooks '(par-tp-modify)))
+               (lambda () (concat (propertize "ab" 'modification-hooks '(par-tp-modify))
+                                  "c"))))
+  (let ((emacs-buffer-builtins--modification-hooks-seen nil))
+    (with-temp-buffer
+      (insert (funcall constructor))
+      (par-tp-report (lambda () (put-text-property 1 2 'face 'bold))))))
+
 (with-temp-buffer
   (insert "abcdef")
   (put-text-property 2 6 'face 'text)

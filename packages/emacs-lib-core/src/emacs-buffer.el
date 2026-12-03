@@ -2339,11 +2339,25 @@ Checks read-only text and shifts/expands text-property intervals."
          'add result 0 (length result) properties)))
     result))
 
+(defvar emacs-buffer-builtins--modification-hooks-seen)
+
 (defun emacs-buffer--native-insert-around-advice (orig &rest strings)
   "Track sidecar properties for compatibility buffers after INSERT."
   (let ((buffer (current-buffer)))
     (if (emacs-buffer--native-buffer-p buffer)
-        (apply orig strings)
+        (prog1 (apply orig strings)
+          ;; A graft can import hooks without a buffer property mutation.
+          ;; Include categories whose symbol plist may supply a hook later.
+          (when (and (boundp 'emacs-buffer-builtins--modification-hooks-seen)
+                     (not emacs-buffer-builtins--modification-hooks-seen))
+            (let ((tail strings))
+              (while (and tail (not emacs-buffer-builtins--modification-hooks-seen))
+                (let ((str (car tail)))
+                  (when (and (stringp str) (nelisp--tp-get-intervals str)
+                             (or (text-property-not-all 0 (length str) 'modification-hooks nil str)
+                                 (text-property-not-all 0 (length str) 'category nil str)))
+                    (setq emacs-buffer-builtins--modification-hooks-seen t)))
+                (setq tail (cdr tail))))))
       (let* ((start (point))
              (length (emacs-buffer--insert-text-length strings))
              (plain (and (emacs-buffer--plain-insert-strings-p strings)
