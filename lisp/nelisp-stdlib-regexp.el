@@ -2584,6 +2584,7 @@ an ASCII literal are tested with the same canonical ASCII set bitmap."
 ;; BYTE is absent in the next WIDTH bytes, without consuming text.
 ;; 24 WIDE-SET m0..m31 (128 bytes) consumes a character outside an ASCII set.
 ;; It uses normal branch backtracking, whose offsets are character boundaries.
+;; 25 DOT-STAR consumes to newline or bound and backtracks by characters.
 (defvar nlre--nat-code nil)
 (defvar nlre--nat-pc 0)
 (defvar nlre--nat-ng 1)
@@ -2716,8 +2717,6 @@ an ASCII literal are tested with the same canonical ASCII set bitmap."
         (if (and nlre--nat-fold (nlre--nat-letter-p c))
             (list 2 (if (<= c ?Z) (+ c 32) c) (if (>= c ?a) (- c 32) c))
           (list 1 c))))
-     ((and (eq tag :any) (not nlre--nat-fold)
-           (not (eq nlre--nat-allow-cls 'any))) (list 3))
      ((and (eq tag :set) (not (nlre--nat-wide-set-p node)))
       (when (and (not nlre--nat-allow-cls)
                  (or (member "space" (nth 3 node)) (member "word" (nth 3 node))))
@@ -2797,7 +2796,7 @@ an ASCII literal are tested with the same canonical ASCII set bitmap."
     (cond
      ((and (eq tag :lit) (integerp (nth 1 node)) (>= (nth 1 node) 128))
       (nlre--nat-emit-char (nth 1 node)))
-     ((and (eq tag :any) (or nlre--nat-fold (eq nlre--nat-allow-cls 'any)))
+     ((eq tag :any)
       (apply #'nlre--nat-emit 24 nlre--nat-wide-dot-map))
      ((nlre--nat-wide-set-p node)
       (apply #'nlre--nat-emit 24 (nlre--nat-pack (nlre--nat-set-map node))))
@@ -2839,6 +2838,8 @@ an ASCII literal are tested with the same canonical ASCII set bitmap."
      ((eq tag :backref)
       (unless (memq (nth 1 node) nlre--nat-closed) (nlre--nat-decline))
       (nlre--nat-emit 14 (nth 1 node)))
+     ((and (eq tag :star) (eq (car (nth 1 node)) :any))
+      (nlre--nat-emit 25))
      ((eq tag :star)
       (let* ((atom (nth 1 node)) (words (nlre--nat-atom-words atom)))
         (if words
@@ -3435,8 +3436,9 @@ EAGER permits a first-search snapshot."
       ;; Searching many lines with a leading BOL can skip whole lines in
       ;; the native scanner. Avoid visiting the first window in Lisp.
       (nlre--nat-searchable-text
-       buffer regexp (and (>= (- limit point) (* 16 nlre--window-first))
-                          (= (aref program (* 4 nlre--nat-header)) 5))))))
+       buffer regexp (and (= (aref program (* 4 nlre--nat-header)) 5)
+                          (or (<= (aref buffer 14) (* 16 nlre--window-first))
+                              (>= (- limit point) (* 16 nlre--window-first))))))))
 
 (defun nlre--nat-bsearch (regexp bound noerror literal)
   "Native forward search from point.  Return t when declined."
