@@ -95,7 +95,6 @@ emacs-keymap-builtins--access-keymap
 emacs-keymap-builtins--symbol-lookup-tail
 # Key parsing providers selected from the baked image.
 nlre--sm-quick
-nlre--nat-cache-entry
 set-match-data
 # GNU Lisp owners used by keymap callbacks.
 substitute-key-definition
