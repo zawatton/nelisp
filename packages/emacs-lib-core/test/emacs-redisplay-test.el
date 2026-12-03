@@ -2679,6 +2679,81 @@ buffer char at the overlay's start position."
           (should-not (eq (car negative) (aref (caar negative-rows) 0))))))))
 
 
+(ert-deftest emacs-redisplay-test-decorated-token-cache-reuses-unchanged-lines ()
+  "Editing one decorated line retokenizes that line and reuses its peers."
+  (emacs-redisplay-test--with-fresh-world
+    (let ((buffer (generate-new-buffer " *redisplay-line-cache-test*"))
+          (window (emacs-window-selected-window))
+          (calls 0)
+          (original (symbol-function 'emacs-redisplay--display-tokens)))
+      (unwind-protect
+          (progn
+            (with-current-buffer buffer
+              (insert "heading\nbody")
+              (let ((ov (make-overlay 1 8 buffer)))
+                (overlay-put ov 'before-string "◉ ")
+                (overlay-put ov 'priority 10)))
+            (emacs-window-set-window-buffer window buffer)
+            (cl-letf (((symbol-function 'emacs-redisplay--display-tokens)
+                       (lambda (&rest args)
+                         (setq calls (1+ calls))
+                         (apply original args))))
+              (let* ((end (with-current-buffer buffer (point-max)))
+                     (text (with-current-buffer buffer
+                             (buffer-substring-no-properties 1 end)))
+                     (overlays (with-current-buffer buffer (overlays-in 1 end))))
+                (emacs-redisplay--cached-display-tokens
+                 window text 1 end 80 buffer overlays)
+                (should (= calls 2))
+                (setq calls 0)
+                (with-current-buffer buffer
+                  (goto-char (point-max))
+                  (insert "!"))
+                (let* ((end (with-current-buffer buffer (point-max)))
+                       (text (with-current-buffer buffer
+                               (buffer-substring-no-properties 1 end)))
+                       (overlays (with-current-buffer buffer (overlays-in 1 end))))
+                  (emacs-redisplay--cached-display-tokens
+                   window text 1 end 80 buffer overlays)
+                  (should (= calls 1))))))
+        (when (buffer-live-p buffer) (kill-buffer buffer))))))
+
+(ert-deftest emacs-redisplay-test-cursor-only-fingerprint-compares-point-fields ()
+  "Cursor-only fingerprint comparison ignores point and dynamic spans."
+  (let ((old (make-vector 24 nil))
+        (new (make-vector 24 nil)))
+    (aset old 2 10)
+    (aset new 2 12)
+    (aset old 7 10)
+    (aset new 7 12)
+    (aset old 23 'old-line-spans)
+    (aset new 23 'new-line-spans)
+    (should (emacs-redisplay--cursor-only-inputs-equal-p old new))
+    (aset new 5 'different-layout-input)
+    (should-not (emacs-redisplay--cursor-only-inputs-equal-p old new))))
+
+(ert-deftest emacs-redisplay-test-invisible-overlay-priority-matches-gnu ()
+  "The effective invisible value comes from GNU's highest-priority overlay."
+  (let ((buffer (generate-new-buffer " *redisplay-invisible-priority-test*")))
+    (unwind-protect
+        (with-current-buffer buffer
+          (insert "abc")
+          (setq-local buffer-invisibility-spec '((low) (high . t)))
+          (let ((low (make-overlay 1 3 buffer))
+                (high (make-overlay 1 3 buffer)))
+            (overlay-put low 'priority 1)
+            (overlay-put low 'invisible 'low)
+            (overlay-put high 'priority 100)
+            (overlay-put high 'invisible 'high)
+            (should (= (emacs-redisplay--invisible-at-p
+                        2 buffer (list low high))
+                       (emacs-redisplay--invisibility-value
+                        (get-char-property 2 'invisible buffer)
+                        buffer-invisibility-spec)))
+            (should (= 2 (emacs-redisplay--invisible-at-p
+                          2 buffer (list low high))))))
+      (when (buffer-live-p buffer) (kill-buffer buffer)))))
+
 (provide 'emacs-redisplay-test)
 
 ;;; emacs-redisplay-test.el ends here
