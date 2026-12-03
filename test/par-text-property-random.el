@@ -73,8 +73,6 @@
           (chars-tick (buffer-chars-modified-tick))
           (string (copy-sequence "雪 abc 火")))
       (dotimes (step 300)
-        ;; Keep each step's complete undo list small and local to that step.
-        (setq buffer-undo-list nil)
         (let ((buffer-result (par-tp-step nil step))
               (string-result (par-tp-step string step)))
           (prin1 (list seed step buffer-result string-result
