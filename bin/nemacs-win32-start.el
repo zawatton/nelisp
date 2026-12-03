@@ -24,6 +24,9 @@
   (when (file-directory-p etc)
     (setq data-directory (file-name-as-directory etc)))
   (require 'nemacs-main)
+  ;; Win32 has no native file-dialog provider in this frontend.  Keep GNU's
+  ;; read-file-name on the shared minibuffer instead of routing to x-file-dialog.
+  (setq use-file-dialog nil)
   (setq initial-window-system 'w32)
   (setq nemacs-main-options
         (list :frontend 'win32

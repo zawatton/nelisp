@@ -59,18 +59,23 @@ load from) that tree first, and every lookup would scan both.  The
 running tree is the parent of `invocation-directory' (TREE/target/)."
   (when (and (boundp 'invocation-directory) (stringp invocation-directory)
              (boundp 'load-path))
-    (let* ((root (file-name-directory
+    (let* ((invocation-directory
+            (subst-char-in-string ?\\ ?/ invocation-directory))
+           (root (file-name-directory
                   (directory-file-name invocation-directory)))
            (pattern (concat "\\`\\(.*?/\\)\\(lisp\\|src\\|scripts\\|standalone-compat"
                             "\\|packages/[^/]+/[^/]+\\|vendor/.+?\\)/?\\'"))
            (result nil))
       (when (file-directory-p (expand-file-name "packages" root))
         (dolist (entry load-path)
-          (let ((mapped entry))
-            (when (and (stringp entry)
-                       (not (string-prefix-p root entry))
-                       (string-match pattern entry))
-              (let ((candidate (concat root (match-string 2 entry))))
+          (let* ((normalized-entry
+                  (and (stringp entry)
+                       (subst-char-in-string ?\\ ?/ entry)))
+                 (mapped entry))
+            (when (and normalized-entry
+                       (not (string-prefix-p root normalized-entry))
+                       (string-match pattern normalized-entry))
+              (let ((candidate (concat root (match-string 2 normalized-entry))))
                 (when (file-directory-p candidate)
                   (setq mapped candidate))))
             (unless (member mapped result)

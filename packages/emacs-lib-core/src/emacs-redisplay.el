@@ -2941,6 +2941,25 @@ row length.  Source positions remain absolute even when display text shrinks."
         (and (boundp 'nelisp-gui-frontend--xcb)
              nelisp-gui-frontend--xcb))))
 
+(defun emacs-redisplay--mini-window-layout-supported-p (window)
+  "Whether shared automatic mini-window layout applies to WINDOW."
+  (or (emacs-redisplay--window-xcb-p window)
+      (let* ((window-frame
+              (and (fboundp 'emacs-window-window-frame)
+                   (condition-case nil
+                       (emacs-window-window-frame window)
+                     (error nil))))
+             (frame
+              (if (eq window-frame 'emacs-window--default-frame)
+                  (and (fboundp 'emacs-frame-selected-frame)
+                       (condition-case nil
+                           (emacs-frame-selected-frame)
+                         (error nil)))
+                window-frame)))
+        (and frame (fboundp 'emacs-frame-p) (emacs-frame-p frame)
+             (fboundp 'emacs-frame-backend)
+             (eq (emacs-frame-backend frame) 'win32)))))
+
 (defun emacs-redisplay--wrap-capacity (width)
   "Return source-cell capacity for WIDTH under the active display backend."
   (if emacs-redisplay-truncate-lines
@@ -3491,7 +3510,8 @@ face registry) must invoke
          (height (emacs-window-window-height window))
          (minibuffer-p (emacs-window-window-parameter window 'minibuffer))
          (emacs-redisplay-truncate-lines
-          (if (and emacs-redisplay--xcb-window-p minibuffer-p (> height 1)
+          (if (and minibuffer-p (> height 1)
+                   (emacs-redisplay--mini-window-layout-supported-p window)
                    (boundp 'resize-mini-windows) resize-mini-windows)
               nil
             (or (if standard (buffer-local-value 'truncate-lines buffer)
@@ -4354,7 +4374,7 @@ Wide characters and explicit newlines contribute their display widths."
   (let ((mini (and (boundp 'emacs-minibuffer--window)
                    emacs-minibuffer--window)))
     (when (and (emacs-window-p mini)
-               (emacs-redisplay--window-xcb-p mini)
+               (emacs-redisplay--mini-window-layout-supported-p mini)
                (fboundp 'emacs-window-resize-mini-window))
       (let* ((active (and (boundp 'emacs-minibuffer--depth)
                           (> emacs-minibuffer--depth 0)))

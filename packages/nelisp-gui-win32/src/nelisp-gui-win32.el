@@ -68,6 +68,8 @@
 (defvar emacs-command-loop-input-file-descriptor)
 (defvar emacs-minibuffer-redisplay-function)
 (defvar emacs-minibuffer--key-fn)
+(defvar emacs-minibuffer--window)
+(defvar emacs-window--root)
 (defvar menu-bar-mode)
 (defvar menu-bar-final-items)
 (defvar tool-bar-mode)
@@ -78,10 +80,6 @@
   "Measured Win32 body TextOut origin for the matched Courier New cell grid.")
 (defconst nelisp-gui-win32--glyph-preserved-origin-x 12
   "Legacy glyph origin retained for mode-line, minibuffer and echo rows.")
-(defconst nelisp-gui-win32--footer-logical-row-offset 2
-  "Shared rows reserved after a leaf mode line for detached footer rows.")
-(defconst nelisp-gui-win32--footer-native-row-adjustment 2
-  "Measured Win32 footer-row edge adjustment in native pixels.")
 
 (defvar nelisp-gui-win32-dll-environment-variable "NELISP_WIN32_GUI_DLL"
   "Environment variable naming the absolute Win32 GUI bridge DLL path.")
@@ -379,7 +377,8 @@
       code)
      (t (error "Win32 GUI: unsupported key code %d" code)))))
 
-(defun nelisp-gui-win32--scrollbar-records (frame windows geometry)
+(defun nelisp-gui-win32--scrollbar-records (frame windows geometry
+                                                 &optional mode-line-row)
   "Return native scrollbar records for FRAME, WINDOWS and measured GEOMETRY."
   (let* ((cell (nth 2 geometry)) (line (nth 3 geometry))
          (client-width (nth 0 geometry)) (client-height (nth 1 geometry))
@@ -405,8 +404,11 @@
                (y-top (emacs-frame-pixels-body-y top frame))
                ;; A lower leaf ends above the native mode/minibuffer rows;
                ;; upper leaves end at their own shared mode-line row.
-               (y-bottom (if (>= bottom-row (1- (emacs-frame-height frame)))
-                             (- client-height (* 2 line))
+               (y-bottom (if (>= bottom-row
+                                (1- (nelisp-gui-win32--ordinary-bottom-row frame)))
+                             (nelisp-gui-win32--native-detached-row-y
+                              (or mode-line-row (1- bottom-row))
+                              (or mode-line-row (1- bottom-row)) frame line)
                            (emacs-frame-pixels-body-y
                             (max (1+ top) (1- bottom-row)) frame)))
                (buffer (emacs-window-window-buffer window))
@@ -423,11 +425,7 @@
           (when (and (> x-left -1) (< y-top y-bottom)
                      (<= x-right client-width) (<= y-bottom client-height))
             (push (list (emacs-window-id window) x-left y-top x-right y-bottom
-                        0 range page pos 3) records)))))
-     ;; GNU creates a disabled one-line scrollbar alongside the detached
-     ;; minibuffer, using the bottom client strip as its native allocation.
-     (push (list -2147483648 (- client-width width) (- client-height line)
-                 client-width client-height 0 0 1 0 1) records))
+                        0 range page pos 3) records))))))
     (nreverse records)))
 
 (defun nelisp-gui-win32--scrollbars-enabled-p (frame)
@@ -497,11 +495,13 @@
       (emacs-window-set-window-parameter
        window 'emacs-redisplay-native-body-columns-reserved nil))))
 
-(defun nelisp-gui-win32--sync-scrollbars (frame windows geometry)
+(defun nelisp-gui-win32--sync-scrollbars (frame windows geometry
+                                               &optional mode-line-row)
   "Publish bounded NBS1 scrollbar geometry and ranges to the bridge."
   (when (and nelisp-gui-win32--scrollbars-update
              nelisp-gui-win32--scrollbar-width)
-   (let* ((records (nelisp-gui-win32--scrollbar-records frame windows geometry))
+   (let* ((records (nelisp-gui-win32--scrollbar-records
+                    frame windows geometry mode-line-row))
          (count (length records)) (size (+ 16 (* count 40)))
          (owner (nl-ffi-memory-allocate size))
          (address (nl-ffi-memory-address owner)))
@@ -784,31 +784,49 @@ shared exact top-chrome transform."
     (emacs-frame-pixels-body-y row frame)))
 
 (defun nelisp-gui-win32--native-detached-row-y (row base-row frame &optional fallback-line-height)
-  "Map detached ROW relative to BASE-ROW through FRAME's shared pixel transform.
-The shared transform owns menu and toolbar compensation; the row offset and
-two-pixel native correction match 673x436 and 673x596 GNU client captures."
+  "Map detached ROW upward from FRAME's native client bottom.
+BASE-ROW is accepted for compatibility.  The residual pixels after the
+logical frame rows are split evenly across the two native edges."
   (let ((line-height (or (and frame
                               (emacs-frame-frame-char-height frame))
-                         fallback-line-height)))
-    (if (and frame (fboundp 'emacs-frame-pixels-body-y)
+                         fallback-line-height))
+        (frame-bottom (and frame
+                           (nelisp-gui-win32--frame-bottom-row frame)))
+        (pixel-height (and frame (emacs-frame-pixel-height frame))))
+    (if (and (numberp pixel-height) (> pixel-height 0)
+             (numberp frame-bottom) (> frame-bottom 0)
              (numberp line-height) (> line-height 0))
-        (+ (emacs-frame-pixels-body-y
-            (+ base-row nelisp-gui-win32--footer-logical-row-offset) frame)
-           (- nelisp-gui-win32--footer-native-row-adjustment)
-           (* (- row base-row) line-height))
+        (- pixel-height
+           (max 1 (/ line-height 8))
+           (* (- frame-bottom row) line-height))
       (+ 12 (* row line-height)))))
 
+(defun nelisp-gui-win32--frame-bottom-row (frame)
+  "Return the logical row after FRAME's body, including top chrome rows."
+  (+ (emacs-frame-height frame)
+     (if (fboundp 'emacs-frame-pixels-top-chrome-lines)
+         (emacs-frame-pixels-top-chrome-lines frame)
+       0)
+     (- (if (fboundp 'emacs-frame-menu-bar-lines)
+            (emacs-frame-menu-bar-lines frame)
+          0))))
+
+(defun nelisp-gui-win32--ordinary-bottom-row (frame)
+  "Return the exclusive logical bottom of FRAME's ordinary window tree."
+  (- (nelisp-gui-win32--frame-bottom-row frame)
+     (let ((mini (and (boundp 'emacs-minibuffer--window)
+                      emacs-minibuffer--window)))
+       (if (and mini (emacs-window-p mini)
+                (emacs-window-window-live-p mini))
+           (max 1 (emacs-window-total-lines mini))
+         1))))
+
 (defun nelisp-gui-win32--mode-line-pixel-y (row window frame)
-  "Map a mode-line ROW to the owning leaf's native vertical slot.
-Bottom leaves account for the detached footer rows; non-bottom leaves retain
-the established mode-line origin."
-  (let* ((edges (emacs-window-window-edges window))
-         (bottom-row (nth 3 edges))
-         (line-height (emacs-frame-frame-char-height frame)))
-    (if (>= bottom-row (1- (emacs-frame-height frame)))
-        (nelisp-gui-win32--native-detached-row-y
-         row row frame line-height)
-      (nelisp-gui-win32--glyph-row-pixel-y row frame t))))
+  "Map a mode-line ROW to its leaf body boundary in native pixels."
+  (let ((edges (emacs-window-window-edges window)))
+    (if (>= (nth 3 edges) (1- (nelisp-gui-win32--ordinary-bottom-row frame)))
+        (nelisp-gui-win32--native-detached-row-y row row frame)
+      (nelisp-gui-win32--glyph-row-pixel-y row frame nil))))
 
 (defun nelisp-gui-win32--glyph-column-pixel-x (column frame preserve)
   "Map shared cell COLUMN to Win32 pixels for FRAME.
@@ -1458,8 +1476,8 @@ Use the detached minibuffer's top edge as the lower bound."
               (emacs-frame-tool-bar-pixel-height frame) toolbar-height)
         (emacs-frame-pixels-install frame cell-width line-height
                                     #'nelisp-gui-win32--pixel-provider)
-        ;; The legacy GDI path and footer rows retain a 12px inset. NLG5 body
-        ;; rows carry explicit pixel X origins; shared layout still receives
+        ;; The legacy GDI path retains its 12px inset. NLG5 body rows carry
+        ;; explicit pixel X origins; shared layout still receives
         ;; only the drawable width while public dimensions stay client-wide.
         (emacs-frame-pixels-resize frame (max 1 (- pixel-width 24))
                                    (max 1 (- pixel-height 24)))
@@ -1473,6 +1491,32 @@ Use the detached minibuffer's top edge as the lower bound."
                      (emacs-frame-width (emacs-frame-selected-frame))
                      (emacs-frame-height (emacs-frame-selected-frame)))))
   nelisp-gui-win32--last-geometry))
+
+(defun nelisp-gui-win32--sync-minibuffer-window-layout ()
+  "Repair a lazily created Win32 mini window to match the realized frame."
+  (let ((root (and (boundp 'emacs-window--root) emacs-window--root))
+        (mini (and (boundp 'emacs-minibuffer--window)
+                   emacs-minibuffer--window)))
+    (when (and root mini (emacs-window-p root) (emacs-window-p mini)
+               (emacs-window-window-live-p root)
+               (emacs-window-window-live-p mini))
+      (let* ((cols (emacs-window-total-cols root))
+             (root-lines (emacs-window-total-lines root))
+             (mini-lines (max 1 (emacs-window-total-lines mini)))
+             (top (emacs-window-top-line root))
+             (layout (emacs-window-window-parameter
+                      root 'emacs-window--realized-layout))
+             (expected-mini-top (+ top root-lines)))
+        (when (or (/= (emacs-window-total-cols mini) cols)
+                  (/= (emacs-window-top-line mini) expected-mini-top))
+          (emacs-window-layout-frame
+           cols (+ root-lines mini-lines) top mini-lines
+           (car-safe layout) (nth 1 layout)))))))
+
+(defun nelisp-gui-win32--resize-minibuffer ()
+  "Use shared wrapped-height policy for this GUI's minibuffer window."
+  (when (fboundp 'emacs-redisplay--resize-mini-window-before-display)
+    (emacs-redisplay--resize-mini-window-before-display)))
 
 (defun nelisp-gui-win32--glyph-payload ()
   "Build a wire payload from shared redisplay matrices for every leaf window."
@@ -1503,6 +1547,8 @@ Use the detached minibuffer's top edge as the lower bound."
               (emacs-frame-set-frame-parameter frame 'display-depth 24)
               (emacs-frame-set-frame-parameter frame 'display-color-cells #x1000000)
               (emacs-frame-set-frame-parameter frame 'background-mode 'light)))
+           (_mini-sync (nelisp-gui-win32--sync-minibuffer-window-layout))
+           (_mini-layout (nelisp-gui-win32--resize-minibuffer))
            (emacs-redisplay--face-frame frame)
            (windows (emacs-window-window-list nil t))
            (frame-height (emacs-frame-height frame))
@@ -1652,7 +1698,8 @@ Use the detached minibuffer's top edge as the lower bound."
       (setq segments (nreverse segments))
       (setq nelisp-gui-win32--pending-hit-rows (nreverse hit-rows))
       (nelisp-gui-win32--sync-scrollbars frame windows
-                                          nelisp-gui-win32--last-geometry)
+                                          nelisp-gui-win32--last-geometry
+                                          mode-line-row)
       (when (or (> run-count 32768) (> bytes (* 4 1024 1024)))
         (error "Win32 GUI: shared glyph payload exceeds native limits"))
       (let ((payload (list run-count cursor-row cursor-column cursor-pixel-y

@@ -59,6 +59,98 @@
 #define NELISP_WIN32_MOUSE_CANCEL 3
 #define NELISP_WIN32_MOUSE_QUEUE 16
 
+typedef BOOL (WINAPI *nelisp_set_process_dpi_context_fn)(HANDLE);
+typedef HANDLE (WINAPI *nelisp_set_thread_dpi_context_fn)(HANDLE);
+typedef UINT (WINAPI *nelisp_get_dpi_for_system_fn)(void);
+typedef UINT (WINAPI *nelisp_get_dpi_for_window_fn)(HWND);
+typedef int (WINAPI *nelisp_get_system_metrics_for_dpi_fn)(int, UINT);
+
+static UINT nelisp_win32_system_dpi = 96;
+static UINT nelisp_win32_current_dpi = 96;
+
+static UINT nelisp_win32_scale(int value, UINT dpi) {
+  if (dpi == 0) dpi = 96;
+  return (UINT)MulDiv(value, (int)dpi, 96);
+}
+
+static int nelisp_win32_metric_for_dpi(int index, UINT dpi) {
+  HMODULE user32 = GetModuleHandleW(L"user32.dll");
+  nelisp_get_system_metrics_for_dpi_fn for_dpi = NULL;
+  if (user32 != NULL) {
+    FARPROC proc = GetProcAddress(user32, "GetSystemMetricsForDpi");
+    CopyMemory(&for_dpi, &proc, sizeof(for_dpi));
+  }
+  int metric;
+  if (for_dpi != NULL) return for_dpi(index, dpi);
+  metric = GetSystemMetrics(index);
+  return MulDiv(metric, (int)dpi,
+                (int)(nelisp_win32_system_dpi ? nelisp_win32_system_dpi : 96));
+}
+
+static UINT nelisp_win32_dpi_for_window(HWND window) {
+  HMODULE user32 = GetModuleHandleW(L"user32.dll");
+  nelisp_get_dpi_for_window_fn get_dpi = NULL;
+  if (user32 != NULL) {
+    FARPROC proc = GetProcAddress(user32, "GetDpiForWindow");
+    CopyMemory(&get_dpi, &proc, sizeof(get_dpi));
+  }
+  UINT dpi = get_dpi != NULL ? get_dpi(window) : 0;
+  return dpi != 0 ? dpi : (nelisp_win32_current_dpi ? nelisp_win32_current_dpi : 96);
+}
+
+static void nelisp_win32_enable_dpi_awareness(void) {
+  static BOOL attempted;
+  HMODULE user32;
+  nelisp_set_process_dpi_context_fn set_process;
+  nelisp_set_thread_dpi_context_fn set_thread;
+  nelisp_get_dpi_for_system_fn get_system_dpi;
+  if (attempted) return;
+  attempted = TRUE;
+  user32 = GetModuleHandleW(L"user32.dll");
+  if (user32 == NULL) return;
+  {
+    FARPROC proc = GetProcAddress(user32, "SetProcessDpiAwarenessContext");
+    CopyMemory(&set_process, &proc, sizeof(set_process));
+  }
+  if (set_process != NULL && set_process((HANDLE)(LONG_PTR)-4)) {
+    goto awareness_set;
+  }
+  {
+    FARPROC proc = GetProcAddress(user32, "SetThreadDpiAwarenessContext");
+    CopyMemory(&set_thread, &proc, sizeof(set_thread));
+  }
+  if (set_thread != NULL && set_thread((HANDLE)(LONG_PTR)-4) != NULL) {
+    goto awareness_set;
+  }
+  if (set_process != NULL && set_process((HANDLE)(LONG_PTR)-3)) {
+    goto awareness_set;
+  }
+  {
+    typedef BOOL (WINAPI *set_process_dpi_aware_fn)(void);
+    set_process_dpi_aware_fn legacy = NULL;
+    FARPROC proc = GetProcAddress(user32, "SetProcessDPIAware");
+    CopyMemory(&legacy, &proc, sizeof(legacy));
+    if (legacy != NULL) legacy();
+  }
+awareness_set:
+  {
+    FARPROC proc = GetProcAddress(user32, "GetDpiForSystem");
+    CopyMemory(&get_system_dpi, &proc, sizeof(get_system_dpi));
+  }
+  if (get_system_dpi != NULL) {
+    UINT dpi = get_system_dpi();
+    if (dpi != 0) nelisp_win32_system_dpi = dpi;
+  } else {
+    HDC dc = GetDC(NULL);
+    if (dc != NULL) {
+      int dpi = GetDeviceCaps(dc, LOGPIXELSY);
+      if (dpi > 0) nelisp_win32_system_dpi = (UINT)dpi;
+      ReleaseDC(NULL, dc);
+    }
+  }
+  nelisp_win32_current_dpi = nelisp_win32_system_dpi;
+}
+
 #define NELISP_WIN32_EXPORT __declspec(dllexport)
 #define NELISP_WIN32_CALL __cdecl
 
@@ -125,6 +217,8 @@ typedef struct nelisp_win32_state {
   BOOL menu_command_pending;
   ULONGLONG menu_exit_deadline;
   int32_t toolbar_height;
+  int32_t toolbar_height_base;
+  UINT dpi;
   int32_t toolbar_count;
   int32_t toolbar_style;
   nelisp_win32_toolbar_item toolbar_items[NELISP_WIN32_TOOLBAR_MAX_ITEMS];
@@ -423,18 +517,9 @@ static int32_t nelisp_win32_keyboard_modifiers(BOOL include_meta, BOOL altgr) {
   return modifiers;
 }
 
-static HFONT nelisp_win32_create_font(HWND window) {
-  HDC dc = GetDC(window);
-  int dpi = 96;
+static HFONT nelisp_win32_create_font(UINT dpi) {
   int height;
   HFONT font;
-  if (dc != NULL) {
-    int observed = GetDeviceCaps(dc, LOGPIXELSY);
-    if (observed > 0) {
-      dpi = observed;
-    }
-    ReleaseDC(window, dc);
-  }
   /* GNU Emacs' stock Win32 frame font is "Courier New-10".  Keep the
      request in points so Windows applies the active display DPI. */
   height = -MulDiv(10, dpi, 72);
@@ -476,7 +561,7 @@ static void nelisp_win32_paint_glyphs(nelisp_win32_state *state, HDC dc,
   HGDIOBJ previous_font = NULL;
   int left = 12;
   int top = 12;
-  int line_height = 18;
+  int line_height = (int)nelisp_win32_scale(18, state->dpi);
   int cell_width = 8;
   int i;
   if (state->font != NULL) {
@@ -546,9 +631,11 @@ static void nelisp_win32_paint_glyphs(nelisp_win32_state *state, HDC dc,
 
 static int nelisp_win32_toolbar_icon_x(const nelisp_win32_state *state,
                                        const nelisp_win32_toolbar_item *item) {
-  if (state->toolbar_style == 2) return item->left + 5;
+  int icon_width = (int)nelisp_win32_scale(item->icon_width, state->dpi);
+  if (state->toolbar_style == 2)
+    return item->left + (int)nelisp_win32_scale(5, state->dpi);
   return state->toolbar_style == 0
-             ? item->left + (item->width - item->icon_width) / 2
+             ? item->left + (item->width - icon_width) / 2
              : -1;
 }
 
@@ -556,8 +643,8 @@ static int nelisp_win32_toolbar_label_x(const nelisp_win32_state *state,
                                         const nelisp_win32_toolbar_item *item) {
   if (state->toolbar_style == 0) return -1;
   return state->toolbar_style == 2 && item->icon_width > 0
-             ? item->left + 8 + item->icon_width
-             : item->left + 7;
+             ? item->left + (int)nelisp_win32_scale(8 + item->icon_width, state->dpi)
+             : item->left + (int)nelisp_win32_scale(7, state->dpi);
 }
 
 static void nelisp_win32_paint_toolbar(nelisp_win32_state *state, HDC dc,
@@ -585,10 +672,13 @@ static void nelisp_win32_paint_toolbar(nelisp_win32_state *state, HDC dc,
     const nelisp_win32_toolbar_item *item = &state->toolbar_items[i];
     RECT button;
     RECT label;
-    int button_height = state->toolbar_style == 0 ? 32 : 28;
+    int button_height = (int)nelisp_win32_scale(
+        state->toolbar_style == 0 ? 32 : 28, state->dpi);
     int top = client->top + (state->toolbar_height - button_height) / 2;
+    int icon_width = (int)nelisp_win32_scale(item->icon_width, state->dpi);
+    int icon_height = (int)nelisp_win32_scale(item->icon_height, state->dpi);
     int icon_x = nelisp_win32_toolbar_icon_x(state, item);
-    int icon_y = top + (button_height - item->icon_height) / 2;
+    int icon_y = top + (button_height - icon_height) / 2;
     int text_x = nelisp_win32_toolbar_label_x(state, item);
     UINT flags = DT_SINGLELINE | DT_VCENTER | DT_LEFT | DT_END_ELLIPSIS;
     button.left = item->left;
@@ -599,11 +689,13 @@ static void nelisp_win32_paint_toolbar(nelisp_win32_state *state, HDC dc,
     if (state->toolbar_style != 1 && item->icon_width > 0 && item->icon_height > 0) {
       int row_bytes = (item->icon_width + 7) / 8;
       int y;
-      for (y = 0; y < item->icon_height; ++y) {
+      for (y = 0; y < icon_height; ++y) {
         int x;
-        for (x = 0; x < item->icon_width; ++x) {
-          if ((item->icon_bits[y * row_bytes + x / 8] &
-               (uint8_t)(0x80u >> (x % 8))) != 0) {
+        int source_y = (int)MulDiv(y, item->icon_height, icon_height);
+        for (x = 0; x < icon_width; ++x) {
+          int source_x = (int)MulDiv(x, item->icon_width, icon_width);
+          if ((item->icon_bits[source_y * row_bytes + source_x / 8] &
+               (uint8_t)(0x80u >> (source_x % 8))) != 0) {
             SetPixelV(dc, icon_x + x, icon_y + y,
                       item->enabled ? GetSysColor(COLOR_BTNTEXT)
                                     : GetSysColor(COLOR_GRAYTEXT));
@@ -614,8 +706,8 @@ static void nelisp_win32_paint_toolbar(nelisp_win32_state *state, HDC dc,
     if (state->toolbar_style == 0) continue;
     label.left = text_x;
     label.top = top;
-    label.right = item->left + item->width - 5;
-    label.bottom = top + 28;
+    label.right = item->left + item->width - (int)nelisp_win32_scale(5, state->dpi);
+    label.bottom = top + button_height;
     SetTextColor(dc, GetSysColor(item->enabled ? COLOR_BTNTEXT : COLOR_GRAYTEXT));
     DrawTextW(dc, item->label, item->label_units, &label, flags);
   }
@@ -640,7 +732,7 @@ static BOOL nelisp_win32_payload_range(size_t payload_bytes, uint32_t offset,
 static void nelisp_win32_measure_toolbar(nelisp_win32_state *state) {
   HDC dc = GetDC(state->window);
   HGDIOBJ previous_font = NULL;
-  int left = 4;
+  int left = (int)nelisp_win32_scale(4, state->dpi);
   int i;
   if (dc == NULL) {
     return;
@@ -653,19 +745,20 @@ static void nelisp_win32_measure_toolbar(nelisp_win32_state *state) {
     SIZE extent;
     int width;
     if (state->toolbar_style == 0) {
-      width = 36;
+      width = (int)nelisp_win32_scale(36, state->dpi);
     } else {
       int label_width = GetTextExtentPoint32W(dc, item->label,
                                                item->label_units, &extent)
                             ? extent.cx : 8 * item->label_units;
       int image_width = state->toolbar_style == 2 && item->icon_width > 0
-                            ? item->icon_width + 8 : 0;
-      width = 16 + image_width + label_width;
-      if (width < 54) width = 54;
+                            ? (int)nelisp_win32_scale(item->icon_width + 8, state->dpi) : 0;
+      width = (int)nelisp_win32_scale(16, state->dpi) + image_width + label_width;
+      if (width < (int)nelisp_win32_scale(54, state->dpi))
+        width = (int)nelisp_win32_scale(54, state->dpi);
     }
     item->left = left;
     item->width = width;
-    left += width + (state->toolbar_style == 0 ? 0 : 2);
+    left += width + (state->toolbar_style == 0 ? 0 : (int)nelisp_win32_scale(2, state->dpi));
   }
   if (previous_font != NULL) {
     SelectObject(dc, previous_font);
@@ -732,7 +825,7 @@ static int nelisp_win32_cursor_y(HDC dc, const WCHAR *text, int text_units,
 static void nelisp_win32_paint(nelisp_win32_state *state, HDC dc) {
   RECT client;
   HGDIOBJ previous_font = NULL;
-  int margin = 12;
+  int margin = (int)nelisp_win32_scale(12, state->dpi);
   int line_height = 18;
   int line_start = 0;
   int line_units = 0;
@@ -740,7 +833,7 @@ static void nelisp_win32_paint(nelisp_win32_state *state, HDC dc) {
   int content_width;
   int y;
   int scroll_y = 0;
-  int average_char_width = 8;
+  int average_char_width = (int)nelisp_win32_scale(8, state->dpi);
   int cursor_bottom;
   int i = 0;
   int32_t scalar_index = 0;
@@ -887,7 +980,9 @@ static LRESULT CALLBACK nelisp_win32_window_proc(HWND window, UINT message,
 
   switch (message) {
   case WM_CREATE:
-    state->font = nelisp_win32_create_font(window);
+    state->dpi = nelisp_win32_dpi_for_window(window);
+    nelisp_win32_current_dpi = state->dpi;
+    state->font = nelisp_win32_create_font(state->dpi);
     return 0;
   case WM_SIZE:
     state->repaint_pending = TRUE;
@@ -926,25 +1021,34 @@ static LRESULT CALLBACK nelisp_win32_window_proc(HWND window, UINT message,
   }
   case WM_DPICHANGED: {
     const RECT *suggested = (const RECT *)lparam;
-    HFONT replacement = nelisp_win32_create_font(window);
+    UINT dpi = HIWORD(wparam);
+    HFONT replacement;
+    if (dpi == 0) dpi = 96;
+    state->dpi = dpi;
+    nelisp_win32_current_dpi = dpi;
+    state->toolbar_height = (int32_t)nelisp_win32_scale(
+        state->toolbar_height_base, state->dpi);
+    replacement = nelisp_win32_create_font(state->dpi);
     if (replacement != NULL) {
-      if (state->font != NULL) {
-        DeleteObject(state->font);
-      }
+      HFONT old = state->font;
       state->font = replacement;
+      if (old != NULL) DeleteObject(old);
     }
-    SetWindowPos(window, NULL, suggested->left, suggested->top,
-                 suggested->right - suggested->left,
-                 suggested->bottom - suggested->top,
-                 SWP_NOZORDER | SWP_NOACTIVATE);
+    nelisp_win32_measure_toolbar(state);
+    if (suggested != NULL) {
+      SetWindowPos(window, NULL, suggested->left, suggested->top,
+                   suggested->right - suggested->left,
+                   suggested->bottom - suggested->top,
+                   SWP_NOZORDER | SWP_NOACTIVATE);
+    }
     state->repaint_pending = TRUE;
     InvalidateRect(window, NULL, FALSE);
     return 0;
   }
   case WM_GETMINMAXINFO: {
     MINMAXINFO *limits = (MINMAXINFO *)lparam;
-    limits->ptMinTrackSize.x = 360;
-    limits->ptMinTrackSize.y = 240;
+    limits->ptMinTrackSize.x = (LONG)nelisp_win32_scale(360, state->dpi);
+    limits->ptMinTrackSize.y = (LONG)nelisp_win32_scale(240, state->dpi);
     return 0;
   }
   case WM_ERASEBKGND:
@@ -1143,17 +1247,21 @@ static void nelisp_win32_unregister_class_if_unused(void) {
 }
 
 NELISP_WIN32_EXPORT void *NELISP_WIN32_CALL nelisp_win32_open(void) {
+  typedef BOOL (WINAPI *adjust_window_rect_for_dpi_fn)(LPRECT, DWORD, BOOL,
+                                                        DWORD, UINT);
   nelisp_win32_state *state = (nelisp_win32_state *)HeapAlloc(
       GetProcessHeap(), HEAP_ZERO_MEMORY, sizeof(nelisp_win32_state));
   RECT bounds;
   DWORD error;
 
+  nelisp_win32_enable_dpi_awareness();
   if (state == NULL) {
     SetLastError(ERROR_NOT_ENOUGH_MEMORY);
     return NULL;
   }
   state->instance = nelisp_win32_module_instance;
   state->owner_thread = GetCurrentThreadId();
+  state->dpi = nelisp_win32_current_dpi;
   state->toolbar_brush = CreateSolidBrush(RGB(191, 191, 191));
   if (state->toolbar_brush == NULL) {
     HeapFree(GetProcessHeap(), 0, state);
@@ -1167,9 +1275,20 @@ NELISP_WIN32_EXPORT void *NELISP_WIN32_CALL nelisp_win32_open(void) {
   }
   bounds.left = 0;
   bounds.top = 0;
-  bounds.right = 900;
-  bounds.bottom = 640;
-  AdjustWindowRect(&bounds, WS_OVERLAPPEDWINDOW, FALSE);
+  bounds.right = (LONG)nelisp_win32_scale(900, state->dpi);
+  bounds.bottom = (LONG)nelisp_win32_scale(640, state->dpi);
+  {
+    HMODULE user32 = GetModuleHandleW(L"user32.dll");
+    adjust_window_rect_for_dpi_fn adjust = NULL;
+    if (user32 != NULL) {
+      FARPROC proc = GetProcAddress(user32, "AdjustWindowRectExForDpi");
+      CopyMemory(&adjust, &proc, sizeof(adjust));
+    }
+    if (adjust != NULL)
+      adjust(&bounds, WS_OVERLAPPEDWINDOW, FALSE, 0, state->dpi);
+    else
+      AdjustWindowRect(&bounds, WS_OVERLAPPEDWINDOW, FALSE);
+  }
   state->window = CreateWindowExW(
       WS_EX_APPWINDOW, NELISP_WIN32_CLASS, NELISP_WIN32_TITLE,
       WS_OVERLAPPEDWINDOW, CW_USEDEFAULT, CW_USEDEFAULT,
@@ -1282,8 +1401,8 @@ NELISP_WIN32_EXPORT int32_t NELISP_WIN32_CALL nelisp_win32_geometry(
   RECT client;
   HDC dc;
   HGDIOBJ previous_font = NULL;
-  int cell_width = 8;
-  int line_height = 18;
+  int cell_width = (int)nelisp_win32_scale(8, state->dpi);
+  int line_height = (int)nelisp_win32_scale(18, state->dpi);
   if (state == NULL || geometry == NULL || GetCurrentThreadId() != state->owner_thread ||
       state->closed || state->window == NULL) {
     SetLastError(ERROR_INVALID_PARAMETER);
@@ -1335,7 +1454,7 @@ NELISP_WIN32_EXPORT int32_t NELISP_WIN32_CALL nelisp_win32_scrollbars_update(
       !GetClientRect(state->window, &client)) {
     SetLastError(ERROR_INVALID_DATA); return 0;
   }
-  width = GetSystemMetrics(SM_CXVSCROLL);
+  width = nelisp_win32_metric_for_dpi(SM_CXVSCROLL, state->dpi);
   for (i = 0; i < count; ++i) {
     const int32_t *r = payload + 4 + i * 10;
     if (r[0] == 0 || r[1] < 0 || r[2] < 0 || r[3] > client.right ||
@@ -1398,7 +1517,7 @@ NELISP_WIN32_EXPORT int32_t NELISP_WIN32_CALL nelisp_win32_scrollbars_update(
       state->scrollbar_count++;
     }
     if (!nelisp_win32_scrollbar_scale_range(
-            r[4] - r[2], GetSystemMetrics(SM_CYVSCROLL), r[5], r[6],
+            r[4] - r[2], nelisp_win32_metric_for_dpi(SM_CYVSCROLL, state->dpi), r[5], r[6],
             r[7], r[8], &scale)) {
       SetLastError(ERROR_INVALID_DATA); return 0;
     }
@@ -1448,7 +1567,7 @@ NELISP_WIN32_EXPORT int32_t NELISP_WIN32_CALL nelisp_win32_mouse_next(
 }
 
 NELISP_WIN32_EXPORT int32_t NELISP_WIN32_CALL nelisp_win32_scrollbar_width(void) {
-  return GetSystemMetrics(SM_CXVSCROLL);
+  return nelisp_win32_metric_for_dpi(SM_CXVSCROLL, nelisp_win32_current_dpi);
 }
 
 /* Clipboard entry points deliberately live in the Win32 bridge: this is the
@@ -1659,7 +1778,8 @@ NELISP_WIN32_EXPORT int32_t NELISP_WIN32_CALL nelisp_win32_toolbar_update(
   }
   CopyMemory(state->toolbar_items, parsed, sizeof(parsed));
   state->toolbar_count = (int32_t)count;
-  state->toolbar_height = (int32_t)height;
+  state->toolbar_height_base = (int32_t)height;
+  state->toolbar_height = (int32_t)nelisp_win32_scale((int)height, state->dpi);
   state->toolbar_style = (int32_t)style;
   nelisp_win32_measure_toolbar(state);
   state->repaint_pending = TRUE;
@@ -1699,16 +1819,18 @@ NELISP_WIN32_EXPORT int32_t NELISP_WIN32_CALL nelisp_win32_toolbar_layout(
     return 0;
   }
   item = &state->toolbar_items[index];
-  button_height = state->toolbar_style == 0 ? 32 : 28;
+  button_height = (int)nelisp_win32_scale(
+      state->toolbar_style == 0 ? 32 : 28, state->dpi);
   top = (state->toolbar_height - button_height) / 2;
   layout[0] = item->left;
   layout[1] = top;
   layout[2] = item->width;
   layout[3] = button_height;
   layout[4] = nelisp_win32_toolbar_icon_x(state, item);
-  layout[5] = top + (button_height - item->icon_height) / 2;
+  layout[5] = top + (button_height -
+                     (int)nelisp_win32_scale(item->icon_height, state->dpi)) / 2;
   layout[6] = nelisp_win32_toolbar_label_x(state, item);
-  layout[7] = item->icon_width;
+  layout[7] = (int)nelisp_win32_scale(item->icon_width, state->dpi);
   return 1;
 }
 
