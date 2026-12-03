@@ -313,7 +313,7 @@ nelisp--copy-reversed-string	native-must-stay	Clause 1: allocate and fill a prop
 nelisp--raw-aref	native-review	No classification row; review against Doc 211 §6.
 nelisp--raw-aset	native-review	No classification row; review against Doc 211 §6.
 nelisp--char-table-vector-bridge-p	native-review	No classification row; review against Doc 211 §6.
-char-table-p	native-demotable	record-tag test once char-tables are records (`nelisp--char-table-vector-bridge-p` exists)
+char-table-p	native-must-stay	Clause 1: char-table tags and the physical marker in sparse table storage; reference emacs-char-table-p
 make-char-table	native-must-stay	Doc 225 S3: allocation of the char-table box (clause 1); the public `make-char-table' is the prelude's chartab.c wrapper (nelisp--chartab-make-char-table), which installs GNU's slot vector
 char-table-subtype	native-demotable	(aref ct 0)-style slot accessor once record-based
 char-table-parent	native-demotable	slot accessor
@@ -410,3 +410,5 @@ nelisp--local-file-test	native-must-stay	Clause 3: call stat or access with a ra
 nelisp--readdir-sort	native-review	Clauses 1 and 3: relink the private cons spine over native string views; stable Lisp sort fallback in the prelude.
 nelisp--file-attribute-list	native-must-stay	Clauses 1 and 3: lstat, read its raw result and construct tagged lists and mode string; reference in scripts/nelisp-stdlib-prelude.el.
 nelisp--profiler-control	native-must-stay	Clause 2: control and snapshot the evaluator activation recorder. Lisp facade in lisp/nelisp-profiler.el.
+compare-strings	native-must-stay	Clause 1: direct string byte and character storage access; case-folding reference nelisp--compare-strings-1
+copy-sequence	native-must-stay	Clause 1: shallow vector allocation and tagged slot access; reference nelisp--copy-sequence-reference

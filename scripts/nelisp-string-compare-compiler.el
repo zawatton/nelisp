@@ -5,7 +5,7 @@
 ;; Ordinary Lisp definitions remain the reference and fallback implementation.
 (when (nelisp--fx-active-p)
   (dolist (row '((string-lessp 0 2 2) (string-greaterp 1 2 2)
-                 (string-equal 2 2 2) (compare-strings 3 6 7)
+                 (string-equal 2 2 2)
                  (string-prefix-p 4 2 3)))
     (let* ((name (car row)) (fn (and (fboundp name) (symbol-function name)))
            (closure (or (nelisp--closure-cons fn) fn))

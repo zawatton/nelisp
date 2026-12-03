@@ -2700,10 +2700,13 @@ advice below can skip it.  Nil otherwise, or when BUFFER has no sidecar."
   ;; Capture each native function once, so loading this file again does
   ;; not wrap the wrapper.
   (when (fboundp 'copy-sequence)
-    (unless (fboundp 'emacs-buffer--native-copy-sequence)
-      (defalias 'emacs-buffer--native-copy-sequence
-        (symbol-function 'copy-sequence)))
-    (defalias 'copy-sequence (symbol-function 'emacs-buffer--copy-sequence)))
+    (if (and (fboundp 'nelisp--copy-sequence-reference)
+             (subrp (symbol-function 'copy-sequence)))
+        (defalias 'emacs-buffer--native-copy-sequence #'nelisp--copy-sequence-reference)
+      (unless (fboundp 'emacs-buffer--native-copy-sequence)
+        (defalias 'emacs-buffer--native-copy-sequence
+          (symbol-function 'copy-sequence)))
+      (defalias 'copy-sequence (symbol-function 'emacs-buffer--copy-sequence))))
   (when (and (fboundp 'substring) (boundp 'nelisp--tp-sub-props-hook))
     (unless (fboundp 'emacs-buffer--native-substring)
       (defalias 'emacs-buffer--native-substring (symbol-function 'substring)))
