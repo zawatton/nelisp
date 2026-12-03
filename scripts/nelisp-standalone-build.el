@@ -67487,7 +67487,9 @@ patches operate on the same combiner-apply source.  Keeps lisp/ pristine."
                   (nelisp_cons_construct alist args args))
            (nelisp_cons_construct args args args))
          (nelisp_cons_construct expr args args)
-         (nl_n4_eval_finish (nl_n3_eval_slow_w args env 0) env saved flags mark))))))
+         (nl_n4_eval_finish
+          (nl_n3_eval_slow_w (wf_arg_word args 0) (wf_arg_word args 1) env)
+          env saved flags mark))))))
 (defun nl_apply_flat_builtin_frame_w (func header env _pad)
   (if (and (> header 4096) (= (sexp-tag header) 2)
            (= (heap-sexp-payload header) 3) (= (wf_bytecode_flat_path_int_cell func) 1))
@@ -67668,12 +67670,10 @@ patches operate on the same combiner-apply source.  Keeps lisp/ pristine."
              (= (symbol-eq (wf_arg_word function 1) name) 1))
         (nl_apply_function_w function (wf_word_view args) env 0) 2))) 2)) 2)) form))))
 
-(defun nl_n3_eval_slow_w (args-list env _pad)
-  ;; `eval' of (FORM [LEXICAL]): the form's value waits in a one-slot WORD
-  ;; frame while the scope frame is popped.
-  (let* ((count (nl_apply_list_len args-list)) (mark (nl_root_mark env))
+(defun nl_n3_eval_slow_w (form lexw env)
+  ;; The caller owns FORM and LEXW. Root the value across frame pop.
+  (let* ((mark (nl_root_mark env))
          (vr (nl_root_words env 1))
-         (lexw (if (= count 2) (wf_arg_word args-list 1) 3))
          (saved (logand (heap-read-u64 env 112) 2097152)))
     (seq
      (nelisp_frame_scope_push (+ env 32))
@@ -67681,7 +67681,7 @@ patches operate on the same combiner-apply source.  Keeps lisp/ pristine."
        (logior (logand (heap-read-u64 env 112) -2097153)
                (if (= (sexp-tag lexw) 0) 2097152 0)))
      (nl_n3_eval_bind_pairs (wf_word_view lexw) (+ env 32))
-     (let* ((word (nelisp_eval_call_w (wf_arg_word args-list 0) env 0)))
+     (let* ((word (nelisp_eval_call_w form env 0)))
        (seq
         (if (/= word 0) (ptr-write-u64 vr 0 word) 0)
         (nl_env_pop_frame env)
@@ -67689,14 +67689,19 @@ patches operate on the same combiner-apply source.  Keeps lisp/ pristine."
         (let* ((result (if (= word 0) 0 (heap-read-u64 vr 0))))
           (seq (nl_root_release env mark) result)))))))
 
+(defun nl_apply_do_eval_args_w (form lexical env)
+  (let* ((fast (nl_n3_eval_fast_w form env 0)))
+    (if (= fast 2) (nl_n3_eval_slow_w form lexical env) fast)))
+
 (defun nl_apply_do_eval_w (args env _pad)
   (let* ((count (nl_apply_list_len args)))
     (if (or (< count 1) (> count 2))
         (let* ((buf (alloc-bytes 8 1)))
           (seq (ptr-write-u64 buf 0 1818326629)
                (bf_wrong_number_of_args (nl_alloc_symbol_w buf 4 0) count) 0))
-      (let* ((fast (nl_n3_eval_fast_w (wf_arg_word args 0) env 0)))
-        (if (= fast 2) (nl_n3_eval_slow_w args env 0) fast)))))
+      (nl_apply_do_eval_args_w (wf_arg_word args 0)
+                               (if (= count 2) (wf_arg_word args 1) 3)
+                               env))))
 
 
 ;; Generic raw-v2 activation. Native under clauses 1 and 2: tagged-object
@@ -70436,7 +70441,8 @@ tails run against a private box), and the (rc, OUT) adapter F."
     ("%" 30 2 2) ("logand" 31 0 15)
     ;; gnu562: two-argument `/' with a float operand (`nl_eic_prim2_run');
     ;; integer division and every other count decline to the builtin.
-      ("/" 32 2 2))
+      ("/" 32 2 2)
+      ("eval" 51 1 2))
     (mapcar (lambda (entry) (cl-subseq entry 0 4)) nelisp-standalone--eval-word-prims))
   "(NAME ID MIN MAX) of the builtins the interpreter calls on their evaluated
 argument WORDs (GNU eval_sub's argvals, eval.c:2626-2693), by primitive id: 1-13
@@ -72058,6 +72064,13 @@ two flag bits 20 and 21."
                   ;; backtrace, so share the primitive body without pushing
                   ;; another activation or resolving the function again.
                   (cond
+                    ((= id 51)
+                     ;; Feval receives the two values directly from eval_sub.
+                     (let* ((r (nl_apply_do_eval_args_w
+                                (heap-read-u64 base 0)
+                                (if (= argc 2) (heap-read-u64 (+ base 8) 0) 3)
+                                env)))
+                       (if (= r 0) 1 (seq (ptr-write-u64 resw 0 r) 0))))
                     ,@(mapcar (lambda (entry)
                                 `((= id ,(nth 1 entry))
                                   (nl_directcall_run ,(nth 4 entry) base argc resw env)))
@@ -72893,14 +72906,12 @@ reached through its function cell would then skip its argument count silently."
        (let* ((d (if (= (logand form 7) 2) (ptr-read-u64 (- form 2) 8) 0)))
          (if (= (logand d 7) 2) d (extern-call nl_cons_cdr_ptr form)))
        car-ptr form env 0))
-    (defun nl_ei_cons_eval_w (cdr-ptr car-ptr form env)
-      (let* ((cached (extern-call nl_mxcache_lookup form)))
-        (if (= cached 0)
-            (nl_eval_inner_cons_w form car-ptr cdr-ptr env 0)
-          (nelisp_eval_call_w cached env 0))))
     (defun nl_ei_cons_tail_w (cdr-ptr car-ptr form env _pad)
+      ;; Eager loading evaluates the expanded tree. Lazy macro calls must
+      ;; expand anew, so only the synthetic dolist expansion consults the
+      ;; form cache, at its own dispatch arm.
       (let* ((n4-frame (nl_n4_push env car-ptr cdr-ptr 0)))
-        (nl_n4_finish_w (nl_ei_cons_eval_w cdr-ptr car-ptr form env)
+        (nl_n4_finish_w (nl_eval_inner_cons_w form car-ptr cdr-ptr env 0)
                         env 0 n4-frame))))
   "Word forms of `nl_eval_inner' and its cons dispatch (Doc 215).")
 
