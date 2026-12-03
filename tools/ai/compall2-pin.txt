@@ -61,7 +61,7 @@ string-blank-p
 string-search
 string-lines
 string-width
-copy-sequence
+nelisp--copy-sequence-reference
 nelisp--tp-textget
 nelisp-ov--pos
 nelisp-buffer-p

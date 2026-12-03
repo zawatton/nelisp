@@ -14513,6 +14513,8 @@ argument (reachability + in-arena bounds checks).")
                                   (if (= (m5_string_tag_p tag) 1)
                                       (wf_write_int_w 0 (m5_strlen s))
                                     (nl_abi_fail (bf_wrong_type_stringp s) 0))))
+    ((:lit "compare-strings") :word . (bf_compare_strings_w args env))
+    ((:lit "copy-sequence") :word . (bf_copy_sequence_w args env))
     ((:lit "string=")          :word . (if (= (bf_strsym_raw (wf_arg_ptr args 0)) 0)
                                       (nl_abi_fail (bf_wrong_type_stringp (wf_arg_ptr args 0)) 0)
                                     (if (= (bf_strsym_raw (wf_arg_ptr args 1)) 0)
@@ -23603,6 +23605,78 @@ eval applyfn.")
                (if (and (/= function-word 0) (/= function-word 2))
                    (nl_apply_function_w function-word arglist env 0)
                  (nl_abi_fail (nl_cons_stash_void_function env sym_slot) 0))))))
+    ;; Fcompare_strings (GNU fns.c): validate each pair of bounds in
+    ;; argument order, then compare characters without allocating a range.
+    (defun bf_compare_strings_bound (word len endp)
+      (if (= (nl_val_tag word) 0)
+          (if (= endp 1) len 0)
+        (let* ((n (if (= (nl_val_tag word) 2) (nl_word_payload word) 0)))
+          (if (< n 0) (+ n len)
+            (if (and (= endp 1) (> n len)) len n)))))
+    (defun bf_compare_strings_range_p (string start end from to len)
+      (if (and (/= (nl_val_tag start) 0) (/= (nl_val_tag start) 2))
+          (seq (bf_wrong_type_integerp (wf_word_view start)) 0)
+        (if (and (/= (nl_val_tag end) 0) (/= (nl_val_tag end) 2))
+            (seq (bf_wrong_type_integerp (wf_word_view end)) 0)
+          (if (or (< from 0) (> from to) (> to len))
+              (seq
+               (bf_args_out_of_range3 (wf_word_view string) (wf_word_view start)
+                 (wf_word_view
+                  (if (and (= (nl_val_tag end) 2) (> (nl_word_payload end) len))
+                      (wf_write_int_w 0 len) end)))
+               0)
+            1))))
+    (defun bf_compare_strings_checked_w (args env first start1 end1 second start2 end2 fold)
+      (let* ((len1 (m5_length first))
+             (from1 (bf_compare_strings_bound start1 len1 0))
+             (to1 (bf_compare_strings_bound end1 len1 1)))
+        (if (= (bf_compare_strings_range_p first start1 end1 from1 to1 len1) 0) 0
+          (let* ((len2 (m5_length second))
+                 (from2 (bf_compare_strings_bound start2 len2 0))
+                 (to2 (bf_compare_strings_bound end2 len2 1)))
+            (if (= (bf_compare_strings_range_p second start2 end2 from2 to2 len2) 0) 0
+              (if (/= (nl_val_tag fold) 0)
+                  ;; The current buffer case table is prepared by the Lisp
+                  ;; case-conversion implementation when folding is requested.
+                  (nl_argframe_list_only
+                   (wf_slow_named_w args env 3255381746650998126 3271146467178147683
+                                    3275075077941654643 49 25))
+                (let* ((r (m5_string_compare_range first from1 to1 second from2 to2 1)))
+                  (if (= r 0) 7 (wf_write_int_w 0 r)))))))))
+    (defun bf_compare_strings_ascii_w (first second)
+      ;; With default bounds, equal ASCII bytes are equal characters.
+      ;; An encountered non-ASCII byte requires the character iterator.
+      (let* ((p (nl_bi_strptr first)) (q (nl_bi_strptr second))
+             (n (nl_bi_strlen first)) (m (nl_bi_strlen second))
+             (limit (if (< n m) n m))
+             (i 0) (a 0) (b 0))
+        (seq
+         (while (and (< i limit) (= a b) (< a 128))
+           (seq (setq a (heap-read-u8 p i))
+                (setq b (heap-read-u8 q i))
+                (setq i (+ i 1))))
+         (if (or (>= a 128) (>= b 128)) 0
+           (if (< a b) (wf_write_int_w 0 (- 0 i))
+             (if (> a b) (wf_write_int_w 0 i)
+               (if (< n m) (wf_write_int_w 0 (- 0 (+ i 1)))
+                 (if (> n m) (wf_write_int_w 0 (+ i 1)) 7))))))))
+    (defun bf_compare_strings_w (args env)
+      (let* ((first (wf_arg_word args 0))
+             (second (wf_arg_word args 3)))
+        (if (= (m5_string_tag_p (nl_val_tag first)) 0)
+            (nl_abi_fail (bf_wrong_type_stringp (wf_word_view first)) 0)
+          (if (= (m5_string_tag_p (nl_val_tag second)) 0)
+              (nl_abi_fail (bf_wrong_type_stringp (wf_word_view second)) 0)
+            (let* ((start1 (wf_arg_word args 1)) (end1 (wf_arg_word args 2))
+                   (start2 (wf_arg_word args 4)) (end2 (wf_arg_word args 5))
+                   (optional (wf_arg_word args 6))
+                   (fold (if (= optional 0) 3 optional))
+                   (fast (if (and (= start1 3) (= end1 3)
+                                  (= start2 3) (= end2 3) (= fold 3))
+                             (bf_compare_strings_ascii_w first second) 0)))
+              (if (/= fast 0) fast
+                (bf_compare_strings_checked_w args env
+                  first start1 end1 second start2 end2 fold)))))))
     ;; The value of the special variable named by the packed bytes, nil when unbound.
     (defun wf_cmpl_var_w (env w0 w1 w2 len)
       (let* ((buf (alloc-bytes 24 1)) (slot (alloc-bytes 32 8)))
@@ -24045,11 +24119,11 @@ eval applyfn.")
             (let* ((bytes (bf_str_ptr string)) (length (bf_str_len string)))
               (if (= (nl_name_is_nil bytes length) 1) 3
                 (if (= (nl_name_is_t bytes length) 1) 7
-                  (let* ((word (nl_intern_lookup_w bytes length 0)))
+                  (let* ((word (bf_intern_find_w bytes length)))
                     (if (= word 3)
                         (if (= (extern-call nl_thread_mirror_mutation_guard (+ env 0) string) 1)
                             0 (bf_intern_w string 0))
-                      (nl_symobj_of word))))))
+                      word)))))
           (nl_abi_fail (bf_wrong_type_stringp string) 0))))
     (defun wf_intern_soft_global_w (args env)
       (let* ((a (wf_arg_ptr args 0)) (tg (sexp-tag a)))
@@ -24077,30 +24151,40 @@ eval applyfn.")
                   (nl_ht_put_values_w (heap-read-u64 roots 0) (heap-read-u64 roots 16)
                                       (heap-read-u64 roots 8) 0)
                   (let* ((res (heap-read-u64 roots 16))) (seq (nl_root_release env mark) res))))))))
-    ;; (intern NAME OBARRAY): a hit in an obarray made by `obarray-make' answers the
-    ;; symbol without allocating; a miss, a wrong type and the other obarrays are
-    ;; the Lisp reference's (`nelisp--intern-slow').
-    ;; callpath2: GNU Fintern (lread.c) takes its arguments as values, not a list:
-    ;; the obarray argument is tested by the argument count (a missing OBARRAY is
-    ;; nil, as `wf_arg_word' answers 0 past the end), and only the Lisp reference
-    ;; takes the list (`nl_argframe_list_only'), so the argv route admits the
-    ;; handler (`nelisp-argframe-lower').
+    ;; Managed obarrays maintain GNU bucket traversal order on insertion.
+    ;; Already-interned names can be returned directly from the name table.
+    (defun wf_intern_managed_w (name ob env)
+      (let* ((mark (nl_root_mark env)) (roots (nl_root_words env 2)))
+        (seq
+         (ptr-write-u64 roots 0 (nl_word_canon name))
+         (ptr-write-u64 roots 8 (nl_word_canon ob))
+         (let* ((tail (nelisp_cons_construct_w (heap-read-u64 roots 8) 3 0))
+                (args (nelisp_cons_construct_w (heap-read-u64 roots 0) tail 0))
+                (result (wf_slow_named_w args env 3255381746650998126 3276757348061897327 121437607456361 0 22)))
+           (seq (nl_root_release env mark) result)))))
     (defun wf_intern_ob_w (args env _pad)
-      (if (>= (m5_list_len args 0) 2)
-          (let* ((ob (wf_arg_word args 1)))
-            (if (= (nl_val_tag ob) 0) (wf_intern_global_w args env)
-              (if (= (wf_obarray_init_p ob) 1) (wf_intern_global_w args env)
-                (let* ((tb (wf_obarray_table_w ob)) (name (wf_arg_word args 0)))
-                  (if (= tb 0)
-                      (nl_argframe_list_only
-                       (wf_slow_named_w args env 3255381746650998126 8299411125921148521 7827308 0 19))
-                    (if (= (m5_string_tag_p (nl_val_tag name)) 0)
-                        (nl_argframe_list_only
-                         (wf_slow_named_w args env 3255381746650998126 8299411125921148521 7827308 0 19))
-                      (let* ((i (wf_cmpl_ht_find tb name)))
-                        (if (>= i 0) (wf_cmpl_ht_val tb i)
-                          (wf_intern_new_w args env tb)))))))))
-        (wf_intern_global_w args env)))
+      (let* ((optional (wf_arg_word args 1))
+             (ob (if (or (= optional 0) (= (nl_val_tag optional) 0))
+                     (nl_env_lookup_val_w 'obarray env 0)
+                   optional)))
+        ;; The obarray variable is absent during initial reader bootstrap.
+        (if (or (= ob 0) (= ob 2) (= (wf_obarray_init_p ob) 1))
+            (wf_intern_global_w args env)
+          (let* ((tb (wf_obarray_table_w ob)) (name (wf_arg_word args 0)))
+            (if (= tb 0)
+                (if (and (= (nl_val_tag ob) 8) (> (nl_vector_length ob) 0))
+                    ;; Compatibility obarrays adopt their managed table on
+                    ;; the first insertion.
+                    (wf_intern_managed_w name ob env)
+                  ;; "obarrayp", checked before the name as in Fintern.
+                  (nl_abi_fail (bf_wrong_type_named (wf_word_view ob) 8104616148603069039 0 0 8) 0))
+              (if (= (m5_string_tag_p (nl_val_tag name)) 0)
+                  (nl_abi_fail (bf_wrong_type_stringp (wf_word_view name)) 0)
+                (let* ((i (wf_cmpl_ht_find tb name)))
+                  (if (>= i 0) (wf_cmpl_ht_val tb i)
+                    (if (> (nl_record_length ob) 2)
+                        (wf_intern_managed_w name ob env)
+                      (wf_intern_new_w args env tb))))))))))
     (defun wf_intern_soft_ob_w (args env _pad)
       (if (>= (m5_list_len args 0) 2)
           (let* ((ob (wf_arg_word args 1)))
@@ -35811,23 +35895,23 @@ bytes are written into a fresh 8-byte buffer instead."
     (defun bf_intern_soft_w (sx _pad)
       (let* ((bytes (bf_str_ptr sx)) (len (bf_str_len sx)))
         (if (= (nl_name_is_t bytes len) 1) 7
-          (let* ((name (nl_intern_canonical_buf bytes len)))
-            (if (= name 0) 3
-              (let* ((idx (logand (ptr-read-u64 (- name 8) 0) 4294967295))
-                     (cells (nl_symcells_get))
-                     (object (if (= cells 0) 0
-                               (if (if (> idx 0) (< idx (nl_vector_length cells)) 0)
-                                   (nl_vector_slot_word cells idx) 0))))
-                ;; The intern table has already established the live name.
-                ;; An existing complete symbol needs neither a temporary
-                ;; view nor a second probe. Object creation stays with the
-                ;; established path, which can recheck after allocation.
-                (if (if (= (logand object 7) 6)
-                        (if (= (logand (ptr-read-u8 (- object 6) 0) 63) 4)
-                            (/= (ptr-read-u64 (- object 6) 8) 3) 0)
-                      0)
-                    object
-                  (nl_symobj_of (nl_intern_lookup_w bytes len 0)))))))))
+          (bf_intern_find_w bytes len))))
+    (defun bf_intern_find_w (bytes len)
+      (let* ((name (nl_intern_canonical_buf bytes len)))
+        (if (= name 0) 3
+          (let* ((idx (logand (ptr-read-u64 (- name 8) 0) 4294967295))
+                 (cells (nl_symcells_get))
+                 (object (if (= cells 0) 0
+                           (if (if (> idx 0) (< idx (nl_vector_length cells)) 0)
+                               (nl_vector_slot_word cells idx) 0))))
+            ;; A complete symbol needs neither a view nor a second probe.
+            ;; Object creation can recheck the table after allocating.
+            (if (if (= (logand object 7) 6)
+                    (if (= (logand (ptr-read-u8 (- object 6) 0) 63) 4)
+                        (/= (ptr-read-u64 (- object 6) 8) 3) 0)
+                  0)
+                object
+              (nl_symobj_of (nl_intern_lookup_w bytes len 0)))))))
     ;; Every name in the global intern table as a fresh list of symbols, for a
     ;; library `mapatoms' and obarray completion.  One native walk over the
     ;; 2^20 slots (len+1 @+0, buf @+8; 0 = empty), consing from the last slot
@@ -37364,10 +37448,22 @@ bytes are written into a fresh 8-byte buffer instead."
     ;; determines the actual extra count and INIT fills those physical slots.
     ;; Doc 215 word ABI: result WORD, 0 after the signal is stashed.
     (defun bf_char_table_p_w (args _pad)
-      (seq
-      (if (= (nl_word_tag64 (wf_arg_word args 0)) 9)
-          7 3)
-        ))
+      (let* ((object (wf_arg_word args 0))
+             (tag (nl_val_tag object)))
+        (if (= tag 9) 7
+          (if (= tag 8)
+              ;; Sparse char-tables use tagged vectors, including the legacy
+              ;; seven-slot form retained by saved images.
+              (if (and (> (nl_vector_length object) 6)
+                       (= (wf_bytecode_w_eqw (nl_vector_slot_word object 0)
+                                             '--nemacs-char-table) 1))
+                  7 3)
+            (if (and (= tag 12)
+                     (= (nl_record_length object) 2)
+                     (= (wf_bytecode_w_eqw (nl_record_type_word object)
+                                           'nelisp--syntax-table) 1)
+                     (= (bf_hash_table_p_raw (nl_record_slot_word object 0)) 1))
+                7 3)))))
     (defun nl_ct_extra_fill (ptr i n)
       (nl_ct_extra_fill_value ptr i n 3))
     (defun nl_ct_extra_fill_value (ptr i n value)
@@ -37733,6 +37829,33 @@ bytes are written into a fresh 8-byte buffer instead."
       (if (= (heap-sexp-tag-word node) 7)
           (bf_vec_count (nl_cons_cdr_ptr node) (+ acc 1))
         acc))
+    (defun bf_copy_sequence_vector_w (source env)
+      (let* ((mark (nl_root_mark env))
+             (root (nl_root_word env))
+             (len (nl_vector_length source)))
+        (seq
+         (ptr-write-u64 root 0 (nl_word_canon source))
+         (let* ((box (nl_alloc_vector_uninit len))
+                (value (heap-read-u64 root 0))
+                (i 0))
+           (seq
+            (while (< i len)
+              (seq (ptr-write-u64 box (+ 8 (* i 8)) (nl_vector_slot_word value i))
+                   (setq i (+ i 1))))
+            (nl_root_release env mark)
+            (+ box 6))))))
+    (defun bf_copy_sequence_w (args env)
+      (let* ((source (wf_arg_word args 0))
+             (tag (nl_val_tag source)))
+        (if (= tag 0) 3
+          (if (and (= tag 8) (= (bf_char_table_p_w args 0) 3))
+              (bf_copy_sequence_vector_w source env)
+            ;; The compatibility copier's append walk expects a finite
+            ;; list. Validate with GNU's cycle-aware tail walk first.
+            (if (and (= tag 7) (= (bf_length_list_w source 0 0) 0)) 0
+              (nl_argframe_list_only
+               (wf_slow_named_w args env 3255381746650998126 8171063738081767267
+                                8389974544297649525 7497064 27)))))))
     ;; GNU Fvector: one block, header plus the argument words.  When every argument is a
     ;; canonical WORD (low bits /= 0) the result is the same boxed vector `make-vector'
     ;; builds, which the word VM's aref/aset/length arms accept; a legacy-view argument
@@ -45215,7 +45338,7 @@ backtrace printer needed `m5_prin1' and its own transitive closure.")
       * + - append bool-vector concat fetch-bytecode insert list logand logior logxor
       make-hash-table unibyte-string vector)
     ((1 . 1)
-      nelisp--copy-reversed-string
+      nelisp--copy-reversed-string copy-sequence
       file-name-directory file-name-nondirectory nelisp--readdir-sort
       nelisp--region-open nelisp--region-close nelisp--region-move nelisp--region-live-p nelisp--region-size
       nelisp--native-sub-char-table-p
@@ -45327,6 +45450,7 @@ backtrace printer needed `m5_prin1' and its own transitive closure.")
       nelisp--syscall-mount nelisp-thread-spawn nelisp--gb-find-char nelisp--gb-insert-file)
     ((7 . 7)
       nelisp--rx-exec ptr-call syscall-direct)
+    ((6 . 7) compare-strings)
     ((8 . 8)
       ptr-call-typed)
     )
@@ -45380,7 +45504,10 @@ avoiding a second name lookup on healthy calls."
      (lambda (entry)
        (let* ((contract (assoc (cadr (car entry)) contracts))
               (wordp (eq (cadr entry) :word))
-              (body (if wordp (cddr entry) (cdr entry))))
+              (body (if wordp (cddr entry) (cdr entry)))
+              ;; The legacy list dispatcher preserves the original
+              ;; copy-sequence name in source-load arity diagnostics.
+              (reported (if (equal (cadar entry) "copy-sequence") 'name_ptr 'func_ptr)))
          (unless contract (error "Missing dispatch builtin arity: %S" (car entry)))
          (if (and (= (nth 1 contract) 0) (eq (nth 2 contract) 'many)) entry
            (let ((guard
@@ -45388,8 +45515,8 @@ avoiding a second name lookup on healthy calls."
                      (if ,(nelisp-standalone--builtin-arity-condition contract 'builtin_argc)
                          ,body
                        ,(if wordp
-                            '(nl_abi_fail (bf_wrong_number_of_args func_ptr builtin_argc) 0)
-                          '(bf_wrong_number_of_args func_ptr builtin_argc))))))
+                            `(nl_abi_fail (bf_wrong_number_of_args ,reported builtin_argc) 0)
+                          `(bf_wrong_number_of_args ,reported builtin_argc))))))
              (cons (car entry) (if wordp (cons :word guard) guard))))))
      table)))
 
@@ -52438,7 +52565,7 @@ value (matches the binary's M8 read+eval-loop driver)."
     ;; Lisp reference targets are ordinary prelude functions.
     "nth" "nthcdr" "last" "butlast" "append" "plist-get" "mapcar" "mapc" "sort"
     ;; M5 strings + format
-    "length" "string-byte" "string-bytes" "concat" "substring" "make-string" "string="
+    "length" "string-byte" "string-bytes" "concat" "substring" "make-string" "string=" "compare-strings" "copy-sequence"
     "unibyte-string-p" "multibyte-string-p"
     "string-as-unibyte" "string-to-unibyte" "string-make-unibyte"
     "string-as-multibyte" "string-to-multibyte" "string-make-multibyte"

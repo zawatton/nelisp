@@ -270,21 +270,7 @@ growth of the same names reuse it.  Only such names are cached, so two
   (defalias 'nelisp--obarray-table #'emacs-symbol--obarray-table)
   (defalias 'nelisp--obarray-intern #'emacs-symbol--obarray-intern)
   (defalias 'unintern #'emacs-symbol--unintern)
-  (defalias 'obarray-clear #'emacs-symbol--obarray-clear)
-  ;; The native `intern' stores a symbol in a user obarray's name table
-  ;; without recording it in the bucket chains `mapatoms' walks.
-  (unless (fboundp 'emacs-symbol--native-intern)
-    (fset 'emacs-symbol--native-intern (symbol-function 'intern)))
-  ;; gnu562: the parameter is not named `obarray', the special variable: a
-  ;; special parameter bound it dynamically on every call and kept `intern'
-  ;; off the VM.
-  (defun intern (name &optional ob)
-    "Return the canonical symbol named NAME, interning it if necessary.
-Optional OB is the obarray to intern in."
-    (if (and ob (stringp name) (emacs-symbol--table-obarray-p ob))
-        (emacs-symbol--obarray-intern name ob)
-      (emacs-symbol--native-intern name ob))))
-
+  (defalias 'obarray-clear #'emacs-symbol--obarray-clear))
 
 (provide 'emacs-symbol)
 

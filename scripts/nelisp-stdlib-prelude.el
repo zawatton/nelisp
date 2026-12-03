@@ -3232,9 +3232,8 @@ Return (FROM . TO).  STR, START, and END are used only for the
       (unless (and (<= 0 from) (<= from to) (<= to size))
         (signal 'args-out-of-range (list str start end)))
       (cons from to))))
-;; The body lives in an ordinary function: `compare-strings' itself carries a
-;; whole-function VM intrinsic that declines IGNORE-CASE and would then run the
-;; body in the interpreter.
+;; Case folding uses the prepared current buffer case table. The word
+;; builtin handles validation and the case-sensitive comparison.
 (defun nelisp--compare-strings-1 (str1 start1 end1 str2 start2 end2 &optional ignore-case)
   ;; Early IGNORE-CASE fast path, taken only for plain in-range bounds, so
   ;; every error case still reaches the validating body below unchanged.
@@ -3311,9 +3310,6 @@ Return (FROM . TO).  STR, START, and END are used only for the
        ((= n1 n2) t)
        ((< n1 n2) (- (1+ n)))
        (t (1+ n))))))))
-(unless (fboundp 'compare-strings)
-  (defun compare-strings (str1 start1 end1 str2 start2 end2 &optional ignore-case)
-    (nelisp--compare-strings-1 str1 start1 end1 str2 start2 end2 ignore-case)))
 (defun nelisp--alist-get-slow (key alist &optional default _remove testfn)
   "Delegate of the native `alist-get' for a TESTFN other than nil, `eq' or `equal'.
 subr.el: (cdr (assq/assoc KEY ALIST [TESTFN])) or DEFAULT; REMOVE is ignored."
@@ -7059,7 +7055,7 @@ quotes in OBJECTS are preserved.
 ;; underlying Vec via Rc clone, so behaviour is unchanged.
 ;; Improper list (= non-nil non-cons tail) signals
 ;; `wrong-type-argument' to match the previous list_elements path.
-(defun copy-sequence (seq)
+(defun nelisp--copy-sequence-reference (seq)
   "Return a copy of SEQ.  Doc 22 A4: strings and vectors are copied into a
 FRESH buffer (the old `(t seq)' arm returned the same object, so a following
 `aset' mutated the original / a string literal)."
@@ -7107,6 +7103,19 @@ FRESH buffer (the old `(t seq)' arm returned the same object, so a following
    ;; answered 5 where Emacs signals -- and a caller that copied in order to
    ;; mutate went on to mutate the original.
    (t (signal 'wrong-type-argument (list 'sequencep seq)))))
+
+(defun nelisp--copy-sequence-other (sequence)
+  (cond
+   ((fboundp 'emacs-buffer--native-copy-sequence)
+    (emacs-buffer--copy-sequence sequence))
+   ;; The char-table package is loaded before the buffer copy adapter.
+   ((and (fboundp 'emacs-char-table--tagged-p)
+         (emacs-char-table--tagged-p sequence))
+    (emacs-char-table-copy sequence))
+   (t (nelisp--copy-sequence-reference sequence))))
+
+(unless (fboundp 'copy-sequence)
+  (defalias 'copy-sequence #'nelisp--copy-sequence-reference))
 
 (unless (fboundp 'memq)
   (defun memq (elt list)
@@ -16401,6 +16410,13 @@ and a set-initial `]'."
   "Non-nil in the standalone runtime, whose char-table natives this completes."
   (or (fboundp 'nl-write-file) (not (boundp 'emacs-version))))
 
+(defvar nelisp--chartab-public-p (symbol-function 'char-table-p))
+
+(defun nelisp--chartab-native-object-p (object)
+  "Return non-nil for the representation accepted by raw char-table accessors."
+  (and (not (vectorp object)) (not (recordp object))
+       (funcall nelisp--chartab-public-p object)))
+
 (defvar nelisp--chartab-native-make (symbol-function 'make-char-table)
   "The native allocator behind `make-char-table'.")
 (defvar nelisp--chartab-native-range (symbol-function 'char-table-range)
@@ -17268,8 +17284,7 @@ Value is what BODY returns."
 
 (defvar nelisp--syntax-native-make (symbol-function 'make-char-table)
   "The native `make-char-table', captured before any adapter loads.")
-(defvar nelisp--syntax-native-char-table-p (symbol-function 'char-table-p)
-  "The native `char-table-p', captured before any adapter loads.")
+(defvar nelisp--syntax-native-char-table-p #'nelisp--chartab-native-object-p)
 (defvar nelisp--syntax-native-subtype (symbol-function 'char-table-subtype)
   "The native `char-table-subtype', captured before any adapter loads.")
 (defvar nelisp--syntax-native-set-range (symbol-function 'set-char-table-range)
@@ -21727,7 +21742,7 @@ without the `charset' property, `plain' to print the string without intervals."
     (let ((chunks (cons nil nil)))
       (nelisp--prn-sub-char-table chunks obj escape depth)
       (nelisp--prn-chunks-string chunks)))
-   ((and (fboundp 'nelisp--char-table-slots) (char-table-p obj)
+   ((and (fboundp 'nelisp--char-table-slots) (nelisp--chartab-native-object-p obj)
          (vectorp (nelisp--char-table-slots obj)))
     (nelisp--prn-char-table obj escape (1+ depth)))
    ((vectorp obj) (nelisp--prn-vector obj escape (1+ depth) cache))
@@ -34303,7 +34318,7 @@ They are not deferred again; the next call of each compiles it afresh."
 
 ;; GNU calls its C primitives directly.  Keep those operations when the
 ;; optional foundation adapter later replaces the public Lisp function cells.
-(defvar nelisp-casetab--native-p (symbol-function 'char-table-p))
+(defvar nelisp-casetab--native-p #'nelisp--chartab-native-object-p)
 (defvar nelisp-casetab--native-subtype (symbol-function 'char-table-subtype))
 (defvar nelisp-casetab--native-range (symbol-function 'char-table-range))
 (defvar nelisp-casetab--native-set-range (symbol-function 'set-char-table-range))

@@ -1,0 +1,26 @@
+;;; par-copy-sequence-kernel.el --- copy-sequence function-cell and sharing -*- lexical-binding: t; -*-
+
+(let* ((copy (symbol-function 'copy-sequence))
+       (shared (list 'shared))
+       (cycle (list 'cycle))
+       (vector (vector shared 2 3))
+       (clone (funcall copy vector))
+       (properties (funcall copy (propertize "é" 'face 'bold)))
+       (bytes (funcall copy (unibyte-string 233))))
+  (aset clone 1 'changed)
+  (setcdr cycle cycle)
+  (prin1 (list (subrp copy)
+               (funcall copy nil)
+               (eq vector clone)
+               (eq shared (aref clone 0))
+               (aref vector 1)
+               (aref clone 1)
+               (get-text-property 0 'face properties)
+               (multibyte-string-p bytes)
+               (condition-case error-data
+                   (progn (funcall copy cycle) 'copied)
+                 (circular-list (car error-data)))
+               (condition-case error-data
+                   (funcall copy 7)
+                 (error error-data))))
+  (terpri))

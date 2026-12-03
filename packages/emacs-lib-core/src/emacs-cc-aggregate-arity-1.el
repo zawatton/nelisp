@@ -15,7 +15,8 @@
 ;; against 0.1 us.
 (when (fboundp 'nelisp--repr)
   (dolist (name '(char-table-p))
-    (unless (get name 'emacs-aggregate-original)
+    (unless (or (subrp (symbol-function name))
+                (get name 'emacs-aggregate-original))
       (put name 'emacs-aggregate-original (symbol-function name))
       ;; gnu562: a lexical closure, which the fx VM compiles, rather than a
       ;; raw (lambda ...) list, which every call interpreted: `recordp' on a
