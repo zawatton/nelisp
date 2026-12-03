@@ -5,13 +5,31 @@
 (defvar textprop-speed1-only (getenv "TEXTPROP_BENCH_ONLY")
   "When set, time only the benchmark with this name.")
 
+(defvar textprop-speed1-normal (getenv "TEXTPROP_BENCH_NORMAL")
+  "When set, time primitives with undo enabled and modification hooks active.")
+
+(defun textprop-speed1-modification-hook (&rest _bounds)
+  "An empty modification hook for measuring dispatch.")
+
+(defun textprop-speed1-properties (properties)
+  "Keep the benchmark hook installed when replacing PROPERTIES."
+  (if textprop-speed1-normal
+      (append properties '(modification-hooks (textprop-speed1-modification-hook)))
+    properties))
+
 (defun textprop-speed1-time (name count prepare operation)
   (when (or (null textprop-speed1-only) (equal name textprop-speed1-only))
-    (let ((elapsed 0.0)
-          ;; Match jit-lock's silent property updates.  Org timings below
-          ;; retain the mode's actual hooks.
-          (inhibit-modification-hooks (not (string-prefix-p "org-" name))))
+    (let* ((elapsed 0.0)
+           (primitive (not (string-prefix-p "org-" name)))
+           (normal (and primitive textprop-speed1-normal))
+           (silent (and primitive (not normal)))
+           (before-change-functions (unless normal before-change-functions))
+           (after-change-functions (if normal '(textprop-speed1-modification-hook)
+                                     after-change-functions))
+           (inhibit-read-only (or silent inhibit-read-only))
+           (inhibit-modification-hooks silent))
       (dotimes (i count)
+        (when normal (setq buffer-undo-list nil))
         (when prepare (funcall prepare i))
         (let ((begin (float-time)))
           (funcall operation i)
@@ -44,6 +62,11 @@
   (org-mode)
   (buffer-disable-undo)
   (textprop-speed1-fill)
+  (when textprop-speed1-normal
+    (let ((inhibit-read-only t) (inhibit-modification-hooks t))
+      (put-text-property (point-min) (point-max) 'modification-hooks
+                         '(textprop-speed1-modification-hook)))
+    (buffer-enable-undo))
   (let ((start 101) (full (point-max)) (string (copy-sequence "some 日本語 text")))
     (dolist (width '(1 80 all))
       (let* ((lo (if (eq width 'all) (point-min) start))
@@ -60,9 +83,11 @@
          (lambda (_) (put-text-property lo hi 'benchmark-removed t))
          (lambda (_) (remove-text-properties lo hi '(benchmark-removed nil))))
         (unless (eq width 'all)
-          (textprop-speed1-time
-           (format "set-%s" width) n nil
-           (lambda (i) (set-text-properties lo hi (list 'benchmark (% i 2))))))))
+          (let ((even (textprop-speed1-properties '(benchmark 0)))
+                (odd (textprop-speed1-properties '(benchmark 1))))
+            (textprop-speed1-time
+             (format "set-%s" width) n nil
+             (lambda (i) (set-text-properties lo hi (if (zerop (% i 2)) even odd))))))))
     (textprop-speed1-time
      "remove-list-all" 10
      (lambda (_) (put-text-property (point-min) full 'benchmark-removed t))
@@ -75,11 +100,12 @@
      (lambda (_) (put-text-property (point-min) full 'fontified nil)))
     (when (or (null textprop-speed1-only) (equal textprop-speed1-only "set-all"))
       (let ((corpus (buffer-substring (point-min) full))
+            (properties (textprop-speed1-properties '(benchmark t)))
             (inhibit-modification-hooks t))
         (textprop-speed1-time
          "set-all" 10
          (lambda (_) (erase-buffer) (insert corpus))
-         (lambda (_) (set-text-properties (point-min) (point-max) '(benchmark t))))
+         (lambda (_) (set-text-properties (point-min) (point-max) properties)))
         (erase-buffer)
         (insert corpus)))
     (dolist (function '(next-single-property-change next-single-char-property-change
@@ -101,14 +127,15 @@
                           (lambda (_) (text-property-any start (+ start 80) 'face 'bold)))
     (textprop-speed1-time "text-property-not-all" 5000 nil
                           (lambda (_) (text-property-not-all start (+ start 80) 'face 'bold)))
-    (textprop-speed1-time "insert" 5000
-                          (lambda (i)
-                            (unless (zerop i) (delete-region start (1+ start)))
-                            (goto-char start))
-                          (lambda (_) (insert-and-inherit "雪")))
-    (textprop-speed1-time "delete" 5000
-                          (lambda (_) (goto-char start) (insert-and-inherit "雪"))
-                          (lambda (_) (delete-region start (1+ start))))
+    (let ((edit-pos (1+ start)))
+      (textprop-speed1-time "insert" 5000
+                            (lambda (i)
+                              (unless (zerop i) (delete-region edit-pos (1+ edit-pos)))
+                              (goto-char edit-pos))
+                            (lambda (_) (insert-and-inherit "雪")))
+      (textprop-speed1-time "delete" 5000
+                            (lambda (_) (goto-char edit-pos) (insert-and-inherit "雪"))
+                            (lambda (_) (delete-region edit-pos (1+ edit-pos)))))
     (textprop-speed1-time "propertize" 5000 nil
                           (lambda (_) (propertize "text 雪" 'face 'bold)))
     (textprop-speed1-time "put-string" 5000 nil

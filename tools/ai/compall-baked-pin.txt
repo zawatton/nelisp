@@ -133,9 +133,5 @@ widget-get
 emacs-buffer-builtins--property-change-p
 emacs-buffer-builtins--commit-native-property-change
 emacs-buffer-builtins--mutate-current-text-properties
-emacs-buffer-builtins--text-property-mutation-around
-emacs-buffer-builtins--put-text-property-around
-emacs-buffer-builtins--add-text-properties-around
-emacs-buffer-builtins--remove-text-properties-around
-emacs-buffer-builtins--set-text-properties-around
 emacs-buffer-builtins--native-property-undo-records
+emacs-buffer-builtins--mutate-buffer-text-properties

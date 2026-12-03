@@ -60,11 +60,13 @@
            (delete-overlay inner)
            (delete-overlay outer))))))))
 
-(dolist (seed '(31 3141 59265))
+(dolist (seed '(31 3141 59265 27))
   (with-temp-buffer
     (insert "abc日本語def")
-    (put-text-property 2 5 'face 'italic)
-    (put-text-property 5 7 'invisible 'folded)
+    ;; Seed 27 begins with a three-character deletion in plain text.
+    (unless (= seed 27)
+      (put-text-property 2 5 'face 'italic)
+      (put-text-property 5 7 'invisible 'folded))
     (buffer-enable-undo)
     (setq buffer-undo-list nil)
     (set-buffer-modified-p nil)

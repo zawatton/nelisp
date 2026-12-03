@@ -2330,11 +2330,8 @@ Checks read-only text and shifts/expands text-property intervals."
   (unless (stringp string)
     (signal 'wrong-type-argument (list 'stringp string)))
   (let ((result (apply orig string properties)))
-    (when (and (stringp string) (stringp result)
-               (fboundp 'emacs-buffer-string-text-property))
-      ;; Copying runs from a string without sidecar state is a no-op.
-      (when (gethash string emacs-buffer--string-state)
-        (emacs-buffer-string-text-property 'copy string result))
+    (when (gethash string emacs-buffer--string-state)
+      (emacs-buffer-string-text-property 'copy string result)
       (when properties
         (emacs-buffer-string-text-property
          'add result 0 (length result) properties)))
@@ -2564,25 +2561,35 @@ with sidecar text properties gets them copied to the result."
   (apply #'emacs-buffer--native-insert-around-advice
          #'emacs-buffer--native-insert strings))
 
+(defun emacs-buffer--delete-position (position)
+  "Resolve a deletion marker or signal its public argument error."
+  (unless (markerp position)
+    (signal 'wrong-type-argument (list 'integer-or-marker-p position)))
+  (or (emacs-buffer--pos-number position)
+      (error "Marker does not point anywhere")))
+
 (defun emacs-buffer--delete-region-around-advice (orig start end)
   "Around-advice for compatibility and native region deletion.
 Checks read-only text and shifts/shrinks text-property intervals."
-  (dolist (position (list start end))
-    (unless (or (integerp position) (markerp position))
-      (signal 'wrong-type-argument (list 'integer-or-marker-p position)))
-    (when (and (markerp position) (null (marker-position position)))
-      (error "Marker does not point anywhere")))
-  (setq start (emacs-buffer--pos-number start)
-        end (emacs-buffer--pos-number end))
+  (unless (integerp start)
+    (setq start (emacs-buffer--delete-position start)))
+  (unless (integerp end)
+    (setq end (emacs-buffer--delete-position end)))
   (let* ((target (current-buffer))
-         (b (emacs-buffer--current))
          (s (min start end))
          (e (max start end)))
     (if (emacs-buffer--native-buffer-p target)
         (progn
           (emacs-buffer--barf-if-read-only s e target)
-          (funcall orig start end))
-      (let ((ext (emacs-buffer--ensure-ext b)))
+          ;; The plain gap-buffer primitive counts an edit as one tick.
+          ;; The Lisp edit path applies GNU's logarithmic increment.
+          (if (and (> (- e s) 1)
+                   (null (nelisp-buffer-text-properties target))
+                   (null (nelisp-buffer-overlays target)))
+              (nelisp--delete-region-reference start end)
+            (funcall orig start end)))
+      (let* ((b (emacs-buffer--current))
+             (ext (emacs-buffer--ensure-ext b)))
         (emacs-buffer--barf-if-read-only s e b)
         (prog1 (funcall orig start end)
           (when (< s e)

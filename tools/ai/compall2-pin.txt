@@ -311,10 +311,16 @@ nelisp--chartab-map-char-table
 nelisp--chartab-map-with-data
 nelisp--map-sub-char-table
 nelisp--tp-mutation-needed-p
-nelisp--tp-add-range
 nelisp--tp-buffer-undo-runs
 nelisp--tp-buffer-char-change
 nelisp--tp-value-at
 nelisp-ov--previous-change
 previous-single-char-property-change
 nelisp--case-modiff-ticks
+nelisp--tp-mutate
+nelisp--tp-apply-mutation
+nelisp--tp-adjust-insert
+nelisp--tp-insert-boundary
+nelisp--tp-sticky-problem
+nelisp--tp-merge-sticky
+nelisp--tp-tmem

@@ -1830,21 +1830,10 @@ recently pushed entry for a given key is always the correct one)."
         (puthash new (list (list 0 (length new) properties))
                  nelisp--tp-string-properties))
       new)))
-(unless (fboundp 'put-text-property)
-  (defun put-text-property (start end prop value &optional object)
-    "Store PROP=VALUE for [START, END) of OBJECT.  A no-op when OBJECT
-is a buffer or nil: this image has no buffer model to store into (see
-the prelude's copy for that case)."
-    (when (stringp object)
-      (puthash object
-               (cons (list start end (list prop value))
-                     (gethash object nelisp--tp-string-properties))
-               nelisp--tp-string-properties))
-    nil))
 (unless (fboundp 'get-text-property)
   (defun get-text-property (pos prop &optional object)
     "Return PROP's value at POS in OBJECT, or nil.  Always nil when
-OBJECT is a buffer or nil (see `put-text-property' just above)."
+OBJECT is a buffer or nil."
     (and (stringp object)
          (plist-get (nelisp--tp-plist-at
                       pos (gethash object nelisp--tp-string-properties))

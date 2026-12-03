@@ -13603,7 +13603,7 @@ property with VALUE for put, or a plist for add, remove, and set."
     (let ((s (1- start))
           (e (1- end))
           (put-p (eq operation 'put))
-          (remove-p (eq operation 'remove))
+          (remove-p (memq operation '(remove remove-list)))
           (changed nil))
       (nelisp--tp-do-span (node pos root s e stop)
         (let ((plist (aref node 3)))
@@ -13612,7 +13612,7 @@ property with VALUE for put, or a plist for add, remove, and set."
                   (while (and (consp plist) (not (eq (car plist) payload)))
                     (setq plist (cddr plist)))
                   (not (and (consp plist) (eq (cadr plist) value))))
-                 (remove-p (nelisp--tp-has-some payload plist t))
+                 (remove-p (nelisp--tp-has-some payload plist (eq operation 'remove)))
                  (t (not (nelisp--tp-has-all payload plist))))
             (setq changed t stop t))))
       changed))))
@@ -13643,18 +13643,17 @@ existing property gets its value replaced in place.  Return non-nil on change."
     found))
 
 (defun nelisp--tp-remove-props (keys plistp node)
-  "GNU remove_properties on NODE.  Return non-nil when something was removed.
-A node holding none of KEYS is left alone and nothing is allocated."
-  (let ((l (aref node 3)))
-    (when (and (consp l) (nelisp--tp-has-some keys l plistp))
-      (let ((out nil))
-        (while (consp l)
-          (unless (nelisp--tp-key-listed (car l) keys plistp)
-            (push (car l) out)
-            (push (car (cdr l)) out))
-          (setq l (cdr (cdr l))))
-        (aset node 3 (nreverse out))
-        t))))
+  "Unlink the properties named by KEYS from NODE's owned plist."
+  (let ((tail (aref node 3)) (previous nil) (changed nil))
+    (while (consp tail)
+      (let* ((value-cell (cdr tail)) (next (cdr value-cell)))
+        (if (nelisp--tp-key-listed (car tail) keys plistp)
+            (progn
+              (if previous (setcdr previous next) (aset node 3 next))
+              (setq changed t))
+          (setq previous value-cell))
+        (setq tail next)))
+    changed))
 
 (defun nelisp--tp-add1 (n base s e key val)
   "`nelisp--tp-add-props' of the single property KEY=VAL over the nodes of N that
@@ -13731,8 +13730,7 @@ when PLISTP, else a list of properties.  Return (NEW-ROOT . CHANGED)."
       (when (and first-has (< fs s)) (setq root (nelisp--tp-cut root s)))
       (when (and last-has (> le e)) (setq root (nelisp--tp-cut root e))))
     (nelisp--tp-do-span (nd st root s e stop)
-      (when (and (consp (aref nd 3)) (nelisp--tp-has-some keys (aref nd 3) plistp))
-        (nelisp--tp-remove-props keys plistp nd)
+      (when (nelisp--tp-remove-props keys plistp nd)
         (setq changed t)))
     (cons root changed)))
 
@@ -13752,7 +13750,8 @@ nothing is left.  An interval shrinks, it is not cut in two."
              (if (and (= a 0) (= b tot))
                  nil
                (let* ((n (nelisp--tp-find root a)) (ns nelisp--tp-fs))
-                 (if (and (> a ns) (< b (+ ns (aref n 2))))
+                 (if (and (<= b (+ ns (aref n 2)))
+                          (< (- b a) (aref n 2)))
                      (nelisp--tp-grow root a (- a b))
                    (let* ((p (nelisp--tp-split root a))
                           (q (nelisp--tp-split (cdr p) (- b a))))
@@ -15622,10 +15621,19 @@ Return nil when the caller must take the ordinary validation path."
            (hi (nelisp--tp-bmax buffer))
            (stop (if backward (or limit lo) (min (or limit hi) hi))))
       (when (and (<= lo position) (<= position hi) (<= lo stop) (<= stop hi))
-        (let ((root (nelisp--tp-broot buffer)))
+        (let* ((root (nelisp--tp-broot buffer))
+               (tree (nelisp-buffer-overlays buffer))
+               (single (and tree (= (nelisp-itree-size tree) 1)
+                            (nelisp-itree-root tree)))
+               (first nil) (last nil) (single-value nil))
+          (when single
+            (nelisp-itree--inherit (nelisp-itree-otick tree) single)
+            (setq first (nelisp-itn-begin single) last (nelisp-itn-end single))
+            (when (< first last)
+              (setq single-value (nelisp-ov--get (nelisp-itn-ov single) prop))))
           (cond
            ((if backward (<= position stop) (>= position stop)) stop)
-           ((null (nelisp-buffer-overlays buffer))
+           ((or (null tree) (and single (null single-value)))
             (if (null root)
                 stop
               (if backward
@@ -15633,7 +15641,9 @@ Return nil when the caller must take the ordinary validation path."
                 (nelisp--tp-scan-fwd root (1- position) 1 stop hi t prop))))
            (t
             (let* ((sample (if backward (1- position) position))
-                   (overlay-value (nelisp-ov--char-property-value sample prop nil))
+                   (overlay-value (if single
+                                      (and (<= first sample) (< sample last) single-value)
+                                    (nelisp-ov--char-property-value sample prop nil)))
                    (initial (or overlay-value
                                 (nelisp--tp-value-at (1- sample) prop root)))
                    (result nil))
@@ -15641,9 +15651,17 @@ Return nil when the caller must take the ordinary validation path."
                 ;; Text properties matter only where no overlay supplies PROP.
                 ;; Walk that portion of the interval tree up to the next
                 ;; overlay boundary instead of resolving overlays at each run.
-                (let* ((edge (if backward
-                                 (max stop (nelisp-ov--previous-change buffer position))
-                               (min stop (nelisp-ov--next-change buffer position))))
+                (let* ((edge (cond
+                              (single
+                               (if backward
+                                   (max stop (cond ((< last position) last)
+                                                   ((< first position) first)
+                                                   (t stop)))
+                                 (min stop (cond ((< position first) first)
+                                                 ((< position last) last)
+                                                 (t stop)))))
+                              (backward (max stop (nelisp-ov--previous-change buffer position)))
+                              (t (min stop (nelisp-ov--next-change buffer position)))))
                        (change
                         (if (or (null root) overlay-value)
                             edge
@@ -15653,7 +15671,9 @@ Return nil when the caller must take the ordinary validation path."
                   (if (or (/= change edge) (= edge stop))
                       (setq result change)
                     (setq position edge sample (if backward (1- edge) edge)
-                          overlay-value (nelisp-ov--char-property-value sample prop nil))
+                          overlay-value (if single
+                                            (and (<= first sample) (< sample last) single-value)
+                                          (nelisp-ov--char-property-value sample prop nil)))
                     (unless (eq initial (or overlay-value
                                             (nelisp--tp-value-at (1- sample) prop root)))
                       (setq result position)))))
@@ -21944,80 +21964,79 @@ POSITION and OBJECT must be variables; OBJECT is rebound."
         (add-text-properties 0 (length new) rev new))
       new)))
 
-(defun nelisp--tp-add-range (start end properties object)
-  "Add validated PROPERTIES to START..END without a public mutation call."
-  (let ((object (or object nelisp--current-buffer)) (root nil) (s 0) (e 0) (r nil))
-    (nelisp--tp-fast object start end root s e)
-    (if root
-        (progn (setq r (nelisp--tp-add root s e properties))
-               (unless (eq (car r) root) (nelisp--tp-set-intervals object (car r)))
-               (cdr r))
-      (setq root (nelisp--tp-validate object start end nil t))
-      (when root
-        (setq r (nelisp--tp-add root nelisp--tp-vs nelisp--tp-ve properties))
-        (nelisp--tp-set-intervals object (car r))
-        (cdr r)))))
+(defun nelisp--tp-apply-mutation (operation object root start end payload value)
+  "Apply OPERATION over validated offsets START..END in OBJECT."
+  (cond
+   ((eq operation 'set)
+    (when (or root payload)
+      (if (and (stringp object) (null payload)
+               (= start 0) (= end (length object)))
+          (nelisp--tp-set-intervals object nil)
+        (nelisp--tp-set-intervals
+         object (nelisp--tp-set (or root (nelisp--tp-node
+                                         (if (stringp object) (length object)
+                                           (nelisp--tp-blen object)) nil))
+                               start end payload)))
+      t))
+   (t
+    (let ((remove-p (memq operation '(remove remove-list))))
+      (when (or root (not remove-p))
+        (let* ((tree (or root (nelisp--tp-node
+                               (if (stringp object) (length object)
+                                 (nelisp--tp-blen object)) nil)))
+               (result (if remove-p
+                           (nelisp--tp-remove tree start end payload (eq operation 'remove))
+                         (nelisp--tp-add tree start end
+                                         (if (eq operation 'put) (list payload value) payload)))))
+          (unless (eq (car result) root)
+            (nelisp--tp-set-intervals object (car result)))
+          (and (not (eq operation 'put)) (cdr result))))))))
+
+(defun nelisp--tp-mutate (operation start end payload value object)
+  "Validate a public property mutation and apply its interval and buffer effects."
+  (when (memq operation '(add set))
+    (setq payload (nelisp--tp-validate-plist payload)))
+  (unless (and (eq operation 'add) (null payload))
+    (setq object (or object nelisp--current-buffer))
+    (if (and (not (stringp object))
+             (fboundp 'emacs-buffer-builtins--mutate-buffer-text-properties))
+        (emacs-buffer-builtins--mutate-buffer-text-properties
+         operation object start end payload value)
+      (let ((root (nelisp--tp-validate object start end nil nil))
+            (lo nelisp--tp-vs) (hi nelisp--tp-ve))
+        ;; Validation leaves its offsets unchanged for an empty range.
+        (unless (= (nelisp--w202-position start) (nelisp--w202-position end))
+          (let ((result (nelisp--tp-apply-mutation operation object root lo hi payload value)))
+            (when (and (stringp object)
+                       (fboundp 'emacs-buffer-builtins--mirror-string-mutation))
+              (emacs-buffer-builtins--mirror-string-mutation operation object lo hi payload value))
+            result))))))
 
 (unless (fboundp 'put-text-property)
   (defun put-text-property (start end property value &optional object)
-    (nelisp--tp-add-range start end (list property value) object)
-    nil))
+    "Set PROPERTY to VALUE over START..END in OBJECT."
+    (nelisp--tp-mutate 'put start end property value object)))
 
 (unless (fboundp 'add-text-properties)
   (defun add-text-properties (start end properties &optional object)
-    "Merge PROPERTIES onto [START, END) of OBJECT.  Return t if any property changed."
-    (setq properties (nelisp--tp-validate-plist properties))
-    (when properties
-      (nelisp--tp-add-range start end properties object))))
+    "Merge PROPERTIES over START..END in OBJECT.  Return t on change."
+    (nelisp--tp-mutate 'add start end properties nil object)))
 
 (unless (fboundp 'set-text-properties)
   (defun set-text-properties (start end properties &optional object)
-    "Replace the property list of [START, END) of OBJECT with PROPERTIES
-  wholesale (GNU set_text_properties)."
-    (setq properties (nelisp--tp-validate-plist properties))
-    (let ((object (or object nelisp--current-buffer)))
-      (if (and (null properties) (stringp object) (eql start 0) (eql end (length object)))
-          (if (gethash object nelisp--tp-string-properties)
-              (progn (nelisp--tp-set-intervals object nil) t)
-            nil)
-        (let ((root (nelisp--tp-validate object start end nil nil)))
-          (when (and (null root) properties)
-            (setq root (nelisp--tp-validate object start end nil t)))
-          (when root
-            (nelisp--tp-set-intervals
-             object (nelisp--tp-set root nelisp--tp-vs nelisp--tp-ve properties))
-            t))))))
+    "Replace the properties over START..END in OBJECT with PROPERTIES."
+    (nelisp--tp-mutate 'set start end properties nil object)))
 
 (unless (fboundp 'remove-text-properties)
   (defun remove-text-properties (start end properties &optional object)
-    "Drop each key in the plist PROPERTIES from [START, END) of OBJECT.  Return t
-  if any property was actually removed, nil otherwise."
-    (let ((object (or object nelisp--current-buffer)) (root nil) (s 0) (e 0) (r nil))
-      (nelisp--tp-fast object start end root s e)
-      (if root
-          (progn (setq r (nelisp--tp-remove root s e properties t))
-                 (unless (eq (car r) root) (nelisp--tp-set-intervals object (car r)))
-                 (cdr r))
-        (setq root (nelisp--tp-validate object start end nil nil))
-        (when root
-          (setq r (nelisp--tp-remove root nelisp--tp-vs nelisp--tp-ve properties t))
-          (nelisp--tp-set-intervals object (car r))
-          (cdr r))))))
+    "Remove the keys in PROPERTIES over START..END in OBJECT."
+    (nelisp--tp-mutate 'remove start end properties nil object)))
 
 (unless (fboundp 'remove-list-of-text-properties)
   (defun remove-list-of-text-properties (start end list-of-properties &optional object)
-    "Remove the properties named in LIST-OF-PROPERTIES from [START, END) of OBJECT."
-    (let ((object (or object nelisp--current-buffer)) (root nil) (s 0) (e 0) (r nil))
-      (nelisp--tp-fast object start end root s e)
-      (if root
-          (progn (setq r (nelisp--tp-remove root s e list-of-properties nil))
-                 (unless (eq (car r) root) (nelisp--tp-set-intervals object (car r)))
-                 (cdr r))
-        (setq root (nelisp--tp-validate object start end nil nil))
-        (when root
-          (setq r (nelisp--tp-remove root nelisp--tp-vs nelisp--tp-ve list-of-properties nil))
-          (nelisp--tp-set-intervals object (car r))
-          (cdr r))))))
+    "Remove the keys in LIST-OF-PROPERTIES over START..END in OBJECT."
+    (nelisp--tp-mutate 'remove-list start end list-of-properties nil object)))
+
 (defun nelisp--w202-position (position)
   "Return POSITION as an integer, checking integer and marker arguments."
   (cond
