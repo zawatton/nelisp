@@ -93,6 +93,23 @@ units, not the BIG-REQUESTS limit xcb_get_maximum_request_length reports."
        nelisp-gui-display--name
        (list nelisp-gui-display--name)))
 
+(defun nelisp-gui-display-get-resource (attribute class &optional component subclass)
+  "Look up ATTRIBUTE of CLASS in the window system's resource database.
+COMPONENT and SUBCLASS give the optional instance path.  The XCB frontend
+reads no resource database, so every lookup answers nil, as GNU does for a
+resource that is not set.  The batch definition signals because no window
+system is initialized; once a GUI frame exists, packages such as ddskk call
+this at load time and must not fail."
+  (unless (stringp attribute) (signal 'wrong-type-argument (list 'stringp attribute)))
+  (unless (stringp class) (signal 'wrong-type-argument (list 'stringp class)))
+  (when component
+    (unless (stringp component) (signal 'wrong-type-argument (list 'stringp component))))
+  (when subclass
+    (unless (stringp subclass) (signal 'wrong-type-argument (list 'stringp subclass))))
+  (when (not (eq (null component) (null subclass)))
+    (error "x-get-resource: must specify both COMPONENT and SUBCLASS or neither"))
+  nil)
+
 (defun nelisp-gui-display-install ()
   "Answer the X display queries from the open XCB connection."
   (setq nelisp-gui-display--name (or (getenv "DISPLAY") ":0"))
@@ -107,6 +124,7 @@ units, not the BIG-REQUESTS limit xcb_get_maximum_request_length reports."
                    (x-display-monitor-attributes-list
                     . nelisp-gui-display-monitor-attributes-list)
                    (x-display-list . nelisp-gui-display-list)
+                   (x-get-resource . nelisp-gui-display-get-resource)
                    (pgtk-display-monitor-attributes-list
                     . nelisp-gui-display-monitor-attributes-list)))
     (defalias (car entry) (cdr entry))))
