@@ -15062,10 +15062,7 @@ both must lie in the accessible portion, else `args-out-of-range'."
 (unless (fboundp 'backward-char)
   (defun backward-char (&optional n)
     "Move point N characters backward (forward if N is negative)."
-    (if n
-        (progn (unless (integerp n) (signal 'wrong-type-argument (list 'fixnump n)))
-               (forward-char (- n)))
-      (forward-char -1))))
+    (nelisp--motion-forward-char n t)))
 (unless (fboundp 'backward-word)
   (defun backward-word (&optional arg)
     "Move backward until encountering the beginning of a word."
@@ -15984,28 +15981,28 @@ lines moved forward; N plus lines moved backward).  Never signals."
 (unless (fboundp 'forward-line)
   (fset 'forward-line (symbol-function 'nelisp--forward-line-reference)))
 
-(defun nelisp--motion-forward-char (n)
-  "Move point N characters forward (backward if N negative; default 1).
-This is the body of `forward-char', kept apart so that the VM compiles it:
-`forward-char' itself carries an `interactive' form, which the VM never
-covers.  Probed against Emacs 30.1: point is clamped to the buffer bound
-even when the full move does not fit, and `end-of-buffer'/`beginning-of-
-buffer' is still signaled in that case (data nil, matching Emacs); a
-move that fits fully returns nil and signals nothing."
-  (or (null n) (integerp n) (nelisp--check-integer n))
+(defun nelisp--motion-forward-char (n &optional backward)
+  "Move N characters in the requested direction, clamping before signaling."
+  (unless (or (null n) (and (integerp n)
+                             (<= -2305843009213693952 n 2305843009213693951)))
+    (signal 'wrong-type-argument (list 'fixnump n)))
   (let* ((b (or nelisp--current-buffer (nelisp-buffer--ambient nil)))
-         (blen (nelisp-buffer-blen b))
-         (target (+ (or (nelisp-buffer-pend b) (1+ blen)) (or n 1)))
+         (gap (1+ (nelisp-buffer-blen b)))
+         (pt (or (nelisp-buffer-pend b) gap))
          (lo (or (nelisp-buffer-narrow-start b) 1))
-         (hi (or (nelisp-buffer-narrow-end b) (1+ (nelisp-buffer-len b)))))
+         (hi (or (nelisp-buffer-narrow-end b) (1+ (nelisp-buffer-len b))))
+         (distance (or n 1)))
+    ;; Compare distances before calculating the target. Even adding a
+    ;; valid fixnum to point, or negating the smallest fixnum, can overflow.
     (cond
-     ((> target hi)
+     ((if backward (< distance (- pt hi)) (> distance (- hi pt)))
       (nelisp-goto-char hi b)
       (signal 'end-of-buffer nil))
-     ((< target lo)
+     ((if backward (> distance (- pt lo)) (< distance (- lo pt)))
       (nelisp-goto-char lo b)
       (signal 'beginning-of-buffer nil))
-     (t (setf (nelisp-buffer-pend b) (if (= target (1+ blen)) nil target))
+     (t (let ((target (if backward (- pt distance) (+ pt distance))))
+          (setf (nelisp-buffer-pend b) (if (= target gap) nil target)))
         nil))))
 
 (defun nelisp--motion-delete-region (s e)
@@ -31908,19 +31905,12 @@ function cell remains a special-form object; ordinary advice cannot wrap it."
     (fset 'nelisp--bytecode-set-buffer (nth 2 functions))))
 
 (let ((set-value (symbol-function 'nelisp--bytecode-set-buffer))
-      (current-value (symbol-function 'nelisp--bytecode-current-buffer))
-      (char-value (symbol-function 'forward-char)))
+      (current-value (symbol-function 'nelisp--bytecode-current-buffer)))
   (setq nelisp--bytecode-lisp-providers
         (append nelisp--bytecode-lisp-providers
                 (mapcar (lambda (name) (cons name (symbol-function name)))
                         '(eolp eobp bolp bobp forward-word))
-                (list (cons 'forward-char
-                            (lambda (n)
-                              (unless (or (null n)
-                                          (and (integerp n) (<= -2305843009213693952 n)
-                                               (< n 2305843009213693952)))
-                                (signal 'wrong-type-argument (list 'fixnump n)))
-                              (nelisp--motion-forward-char n)))
+                (list (cons 'forward-char (symbol-function 'nelisp--motion-forward-char))
                       (cons 'current-buffer current-value)
                       (cons 'set-buffer set-value)))))
 

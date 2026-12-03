@@ -88,3 +88,4 @@ keymap-set
 keymap--check
 key-valid-p
 emacs-minibuffer-builtins--list-prefix-p
+match-string

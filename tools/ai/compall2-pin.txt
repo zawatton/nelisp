@@ -161,6 +161,8 @@ nlre--nat-run-buffer
 nlre--nat-looking-at-program
 nlre--looking-at
 nlre--nat-anchored-program
+nlre--nat-cache-entry
+nlre--nat-cache-valid-p
 nlre--re-search-backward
 nelisp--record-type
 set-marker
