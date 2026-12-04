@@ -17631,14 +17631,18 @@ list groups retain the original leaves/default exactly."
     ;; Use this for mutations that cannot change any prepared FX input.
     (defun wf_dirty_escape ()
       (atomic-fetch-add 268435544 1))
-    ;; Built-in hash tests cannot match a string or record against a
-    ;; closure's body cons. Use the semantic tag for boxed keys too.
-    ;; Callers with custom hash tests use the conservative barrier instead.
-    (defun wf_dirty_hash_key (key)
-      (let* ((tag (nl_word_tag64 key)))
-        (if (or (= tag 12) (= tag 5) (= tag 6) (= tag 14) (= tag 15))
-            (wf_dirty_escape)
-          (wf_dirty))))
+    ;; For built-in hash tests, only a cons key in the current FX table
+    ;; can change a prepared body's record. The mirror entry is rooted
+    ;; independently; compare payloads for calls that pass a legacy view.
+    (defun wf_dirty_hash_key (key table)
+      (if (= (nl_word_tag64 key) 7)
+          (let* ((entry (nl_fx_tbl_entry)))
+            (if (and (/= entry 0)
+                     (= (nl_word_canon (nl_record_slot_word entry 0))
+                        (nl_word_canon table)))
+                (wf_dirty)
+              (wf_dirty_escape)))
+        (wf_dirty_escape)))
     ;; Char-table write epoch (F415).  A counter in the reserved arena slot
     ;; 268436312 (+856; unused anywhere in scripts/ lisp/ tools/ packages/
     ;; test/ in decimal, hex or base+offset form; zero-fresh per process).
@@ -21960,7 +21964,7 @@ eval applyfn.")
       (let* ((table (wf_arg_word args 2)) (custom (nl_ht_custom_function_w table 3)))
         (if (= custom 3)
             (let* ((key (wf_arg_word args 0)))
-              (seq (wf_dirty_hash_key key)
+              (seq (wf_dirty_hash_key key table)
                    (nl_ht_put_values_w key (wf_arg_word args 1) table 0)))
           (seq (wf_dirty) (nl_apply_function_w custom args env 0)))))
     (defun nl_ht_put (args out) (nl_abi_word_to_rc (nl_ht_put_w args 0) out))
@@ -22105,7 +22109,7 @@ eval applyfn.")
     (defun nl_ht_rem_w (args env)
       (let* ((table (wf_arg_word args 1)) (custom (nl_ht_custom_function_w table 4)))
         (if (= custom 3)
-            (seq (wf_dirty_hash_key (wf_arg_word args 0))
+            (seq (wf_dirty_hash_key (wf_arg_word args 0) table)
                  (nl_ht_identity_sync table) (nl_ht_rem_synced_w args 0))
           (seq (wf_dirty) (nl_apply_function_w custom args env 0)))))
     (defun nl_ht_rem (args out) (nl_abi_word_to_rc (nl_ht_rem_w args 0) out))
@@ -26760,7 +26764,7 @@ bytes are written into a fresh 8-byte buffer instead."
                 (setq cell (wf_bytecode_w_cons2 (heap-read-u64 (nl_word_payload cursor) 0) 3))
                 (if (= tail 0)
                     (setq result cell)
-                  (seq (wf_dirty)
+                  (seq (wf_dirty_escape)
                        (ptr-write-u64 (nl_word_payload tail) 8 (nl_word_canon cell))))
                 (setq tail cell)
                 (setq cursor (heap-read-u64 (nl_word_payload cursor) 8))))
@@ -26832,10 +26836,10 @@ bytes are written into a fresh 8-byte buffer instead."
                     (seq (wf_write_nil value)
                          (wf_bytecode_build_args frame index (- argc index) value)
                          ;; The former forward tail-copy persisted each CDR.
-                         ;; Retain its observable n-1 mutation epochs.
+                         ;; Retain its n-1 escape-counter increments.
                          (setq i 1)
                          (while (< i (- argc index))
-                           (seq (wf_dirty) (setq i (+ i 1))))
+                           (seq (wf_dirty_escape) (setq i (+ i 1))))
                          (wf_bytecode_varbind env rest-name value)
                          (setq bound (+ bound 1) done 1 params 3)))
                 (seq
@@ -27955,7 +27959,7 @@ bytes are written into a fresh 8-byte buffer instead."
          (ptr-write-u64 slot 0 3)
          (ptr-write-u64 slot 8 3)
          (ptr-write-u64 aux 96 (+ (shl (- cnt 1) 2) 1))
-         (if (= (logand saved 1) 0) (wf_dirty) 0)
+         (if (= (logand saved 1) 0) (wf_dirty_escape) 0)
          (wf_bytecode_w_lean_store name saved)
          0)))
     (defun m5_fx_general_event (env aux)
@@ -28044,7 +28048,7 @@ bytes are written into a fresh 8-byte buffer instead."
       (let* ((name (nl_cons_car_word event))
              (saved (nl_cons_cdr_word event))
              (entry (nelisp_mirror_lookup_entry (+ env 0) name)))
-        (seq (wf_dirty)
+        (seq (wf_dirty_escape)
              (if (= entry 0)
                  (nl_sb_set env name (wf_bytecode_w_view saved (alloc-bytes 32 8)))
                (wf_bytecode_w_lean_store entry saved))
@@ -28113,7 +28117,7 @@ bytes are written into a fresh 8-byte buffer instead."
                               (nl_cons_cdr_word (heap-read-u64 (+ aux 8) 0)))
                (if (= n 1)
                    (if (= (nl_val_tag (nl_cons_car_word ev)) 4)
-                       (seq (wf_dirty)
+                       (seq (wf_dirty_escape)
                             (wf_bytecode_w_lean_store e1 (nl_cons_cdr_word ev)))
                      0)
                  (wf_bytecode_w_lean_unbind env ev))
@@ -33853,7 +33857,9 @@ bytes are written into a fresh 8-byte buffer instead."
     (defun m5_fx_prepared_rec (box env)
       (let* ((hit (m5_fx_prepared_hit box)))
         (if (/= hit 0) hit
-          (if (/= (ptr-read-u64 (data-addr nl_thread_registry) 0) 0) 0
+          (if (or (let* ((kind (ptr-read-u64 box 24)))
+                    (or (= kind 3) (< kind 0)))
+                  (/= (ptr-read-u64 (data-addr nl_thread_registry) 0) 0)) 0
             (let* ((entry (nl_fx_tbl_entry)))
               (if (= entry 0) 0
                 (m5_fx_prepare_rec box env (nl_fx_table_entry_word entry 0))))))))
@@ -33902,9 +33908,17 @@ bytes are written into a fresh 8-byte buffer instead."
           (let* ((box (m5_fx_prepared_box fn0))
                  (cached (if (= box 0) 0 (m5_fx_prepared_rec box env))))
             (if (/= cached 0) cached
-              (let* ((fn (nl_cl_unwrap fn0)))
-                (if (/= (heap-sexp-tag-word fn) 7) 0
-                  (m5_fx_closure_rec (nl_cons_car_word fn) (nl_cons_cdr_word fn) env scratch))))))))
+              (let* ((fn (nl_cl_unwrap fn0))
+                     (rec (if (/= (heap-sexp-tag-word fn) 7) 0
+                            (m5_fx_closure_rec (nl_cons_car_word fn) (nl_cons_cdr_word fn) env scratch))))
+                (seq
+                 ;; Admit only successful resolutions. A first call uses
+                 ;; the ordinary resolver and installs no prepared record.
+                 (if (and (/= rec 0) (/= box 0)
+                          (= (ptr-read-u64 box 24) 3)
+                          (= (ptr-read-u64 (data-addr nl_thread_registry) 0) 0))
+                     (ptr-write-u64 box 24 1) 0)
+                 rec)))))))
     ;; FN = (HEAD . C1) read as WORDs (Doc 215): the cells' own child
     ;; pointers, durable, so nothing is materialised and no later lookup can
     ;; clobber them.  A closure is (closure (t) ARGS . BODY).
@@ -34107,7 +34121,10 @@ bytes are written into a fresh 8-byte buffer instead."
             (if (if (< rec 2) 1
                   (= (m5_fx_cap_record_matches rec captured (nl_cons_car_word c2) count) 0))
                 -3
-              (let* ((cells (if (= box 0) 0 (m5_fx_cap_prepare box rec captured count))))
+              (let* ((cells (if (or (= box 0) (/= (ptr-read-u64 (data-addr nl_thread_registry) 0) 0)) 0
+                              (if (= (ptr-read-u64 box 24) 3)
+                                  (seq (ptr-write-u64 box 24 -7) 0)
+                                (m5_fx_cap_prepare box rec captured count)))))
                 (m5_fx_funcall_cap_record fn rec captured cells argv argc env resw)))))))
     (defun m5_fx_cap_prepare (box rec captured count)
       ;; The cache slot roots a vector containing the record and the
@@ -40307,7 +40324,7 @@ bytes are written into a fresh 8-byte buffer instead."
       (if (and (= (nl_val_tag name) 4)
                (= (bf_declared_special_p (+ env 0) name) 1)) 0
         (let* ((rc (nelisp_frame_local_declare (+ env 32) name)))
-          (seq (wf_dirty) rc)))
+          (seq (wf_dirty_escape) rc)))
     (if (or (= (nl_val_tag name) 0) (= (nl_val_tag name) 1)) 0
       (bf_wrong_type_symbolp name))))
     (defun bf_declare_local_value (env name out)
@@ -40330,7 +40347,7 @@ bytes are written into a fresh 8-byte buffer instead."
       (if (= (nelisp_frame_binding_dynamic_p frame name) 1) 1
         (let* ((names (alloc-bytes 32 8)))
           (seq (cons-make-with-clone name (nl_record_slot_word frame 1) names)
-               (record-slot-set frame 1 names) (wf_dirty) 1))))
+               (record-slot-set frame 1 names) (wf_dirty_escape) 1))))
     ;; GNU funcall_lambda (eval.c:3350): lexenv = Fcons (Fcons (sym, arg),
     ;; lexenv), two conses per parameter and no cell.  A function call's frame
     ;; (an alist of fewer than 8 bindings, not a shared closure chain, not
@@ -40382,7 +40399,7 @@ bytes are written into a fresh 8-byte buffer instead."
                      (if (= (nelisp_frame_binding_dynamic_p frame canonical) 1) 1
                        (let* ((names (alloc-bytes 32 8)))
                          (seq (cons-make-with-clone canonical (nl_record_slot_word frame 1) names)
-                              (record-slot-set frame 1 names) (wf_dirty) 1))))))))))))
+                              (record-slot-set frame 1 names) (wf_dirty_escape) 1))))))))))))
           (seq (nl_bind_frame_param frames name value) 1))))
     (defun bf_bind_frame_declared (env frames name value)
       (if (= (logand (heap-read-u64 (+ env 112) 0) 1048576) 0)
@@ -40921,7 +40938,7 @@ bytes are written into a fresh 8-byte buffer instead."
   ;; GNU defvar updates the oldest dynamic binding's saved value, rather
   ;; than the currently visible value, when its top-level value is void.
   (let* ((binding (nl_sb_toplevel_binding env sym)))
-    (if (= (seq (wf_dirty)
+    (if (= (seq (wf_dirty_escape)
                 (if (= binding 0)
                     (nelisp_env_setv_mirror_lazy env sym val (+ env 64))
                   (seq (vector-slot-set binding 1 val) 0))) 0)
@@ -41009,7 +41026,7 @@ bytes are written into a fresh 8-byte buffer instead."
       (if (= mode 3)
           ;; The initializer may reenter and collect. Reacquire the live save.
           (let* ((saved (nl_ps_outer_saved env sym)))
-            (seq (wf_dirty)
+            (seq (wf_dirty_escape)
                  (if (= saved 0) (bf_set_declared_default_w env sym val 0)
                    (seq (if (= (nl_val_tag saved) 8)
                             (vector-slot-set saved 1 val)
@@ -70266,8 +70283,8 @@ of DEFUN-NAMES in the unit's source (for persistent-install escape sites)."
                                                (>= (vector-len localized) 2))
                                           (seq
                                            ;; Keep pair/count rooted and query-visible through
-                                           ;; epoch invalidation and the raw localized store.
-                                           (wf_dirty)
+                                           ;; the write barrier and the localized store.
+                                           (wf_dirty_escape)
                                            (nl_ent_set name 0 saved)
                                            ;; Baseline list restore ignores setter status. Retire
                                            ;; once after return, preserving any stashed exit.
@@ -71464,10 +71481,10 @@ remains the reference. No production hit/fallback counters are emitted."
                    (i (if (= id 103) -3 (nl_ht_fast_find h table key mode))))
               (if (= id 103)
                   (if (= (nl_ht_fast_rem h table key mode) 0)
-                      (seq (wf_dirty_hash_key key) (ptr-write-u64 result 0 3) 0)
+                      (seq (wf_dirty_hash_key key table) (ptr-write-u64 result 0 3) 0)
                     (nl_directcall_hash_slow id base argc result env))
                 (if (< i 0) (nl_directcall_hash_slow id base argc result env)
-                  (seq (wf_dirty_hash_key key)
+                  (seq (wf_dirty_hash_key key table)
                        (nl_val_clone_into (heap-read-u64 base 8)
                          (+ (+ (ptr-read-u64 h 96) 10) (* i 16)))
                        (ptr-write-u64 result 0 (heap-read-u64 base 8))
@@ -71501,7 +71518,7 @@ remains the reference. No production hit/fallback counters are emitted."
                                 (if (= entry 0)
                                     (if (= argc 3) (heap-read-u64 base 16) 3)
                                   (nl_ht_entry_value table entry)))
-                            (seq (wf_dirty_hash_key key)
+                            (seq (wf_dirty_hash_key key table)
                                  (if (= id 102)
                                      (nl_ht_put_values_w key (heap-read-u64 base 8) table 0)
                                    (seq (nl_ht_identity_sync table)

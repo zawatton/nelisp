@@ -25,6 +25,9 @@
           (unwind-protect
               (progn
                 (puthash body replacement table)
+                ;; Admit the callee before testing the invalidating store.
+                (funcall callee)
+                (funcall callee)
                 (prin1 (funcall rebind callee))
                 (terpri))
             (set 'nelisp--fx-table table)

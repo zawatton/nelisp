@@ -10,7 +10,10 @@
                (aref callee 1))))
   (when fx
     (nelisp--fx-register 'par-call-edge-eviction-callee)
-    (nelisp--fx-register 'par-call-edge-eviction-invoke))
+    (nelisp--fx-register 'par-call-edge-eviction-invoke)
+    ;; Cover eviction of an admitted callee as well as an ordinary lookup.
+    (par-call-edge-eviction-invoke callee)
+    (par-call-edge-eviction-invoke callee))
   (prin1 (par-call-edge-eviction-invoke callee))
   (terpri)
   (when fx
