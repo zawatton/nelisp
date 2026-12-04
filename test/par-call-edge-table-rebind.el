@@ -20,7 +20,8 @@
                 (puthash body replacement table)
                 (prin1 (funcall invoke callee))
                 (terpri)
-                ;; The fixnum store does not touch the arena escape counter.
+                (funcall invoke callee)
+                ;; The immediate store does not touch the arena escape counter.
                 (set 'nelisp--fx-table nil)
                 (prin1 (funcall invoke callee))
                 (terpri))
