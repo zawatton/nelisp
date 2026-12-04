@@ -42,7 +42,7 @@
 ;;                            output; consumed before next lex).
 ;;                   slot 2:  CONST-NIL    — left Sexp::Nil forever as
 ;;                            a source for "this cell's cdr = nil".
-;;                   slot 3:  read-label entry count (reset per form).
+;;                   slot 3:  read-label table and deepest used depth (reset per form).
 ;;                   slots 4 + 4d, 4d+1, 4d+2, 4d+3 (= per-depth
 ;;                            working slots):
 ;;                              +0  car / item
@@ -55,12 +55,6 @@
 ;; Returns: i64.  1 = success, 2 = end of input (no form, not an
 ;; error), anything else (-1, 0) = error.  On
 ;; error, `*RESULT-SLOT' is `Sexp::Nil'.
-;;
-;; Read-label metadata/value pairs grow down from the pool tail.  The safe
-;; Rust wrapper allocates SLOT-POOL with enough capacity for the deepest
-;; expected nesting (= 4 + 4 * MAX_DEPTH slots without labels).  For the
-;; bootstrap subset MAX_DEPTH = 32 is a generous ceiling (Doc 44 §3.2
-;; pegs the deepest input at ~10).
 ;;
 ;; Decoding strategy for lexer payloads:
 ;;   Int  (kind 20): walk the payload Sexp::Str via `str-byte-at' +
@@ -163,8 +157,6 @@
     ;; ===========================================================
 
     (defun nelisp_reader_p_pool_cap () (heap-read-u64 268436448 0))
-    (defun nelisp_reader_p_label_count (pool)
-      (heap-read-u64 (nelisp_reader_p_slot pool 3) 8))
     (defun nelisp_reader_p_max_depth ()
       (/ (- (nelisp_reader_p_pool_cap) 8) 4))
     ;; Arity 2 (even, with a `_pad'), matching `nelisp_eval_call_stash_
@@ -180,16 +172,14 @@
     ;; return 1 unconditionally, which is why the call site below compares
     ;; the result to 0 explicitly instead.
     ;; Also records the deepest level this read reached in slot 3 (+16),
-    ;; next to the label count, so `nelisp_reader_p_clear_used' knows which
+    ;; next to the label table pointer, so `nelisp_reader_p_clear_used' knows which
     ;; slots to clear when the read ends.
     (defun nelisp_reader_p_depth_ok_p (pool d)
       (seq
        (if (> d (heap-read-u64 (nelisp_reader_p_slot pool 3) 16))
            (ptr-write-u64 (nelisp_reader_p_slot pool 3) 16 d)
          0)
-       (< (nelisp_reader_p_spare_idx d)
-          (- (nelisp_reader_p_pool_cap)
-             (* 2 (nelisp_reader_p_label_count pool))))))
+       (< (nelisp_reader_p_spare_idx d) (nelisp_reader_p_pool_cap))))
 
     ;; Zero slots FROM..TO-1 of POOL.
     (defun nelisp_reader_p_zero_slots (pool from to)
@@ -213,18 +203,15 @@
     ;; "already marked", and the car block was swept and reused.  The read's
     ;; value is in RESULT-SLOT, outside the pool; label entries are resolved
     ;; by now.  Cleared: scratch, payload and label header (slots 0-3), the
-    ;; per-depth slots down to the deepest level reached, the label entries
-    ;; and the context slot at PARSE-CAP.
+    ;; per-depth slots down to the deepest level reached and the context slot
+    ;; at PARSE-CAP.
     (defun nelisp_reader_p_clear_used (pool parse-cap)
       (let* ((deepest (heap-read-u64 (nelisp_reader_p_slot pool 3) 16))
-             (lcount (nelisp_reader_p_label_count pool))
-             (low-end (+ (nelisp_reader_p_spare_idx deepest) 1))
-             (high-start (- parse-cap (* 2 lcount))))
+             (low-end (+ (nelisp_reader_p_spare_idx deepest) 1)))
         (seq
          (nelisp_reader_p_zero_slots
           pool 0 (if (< low-end parse-cap) low-end parse-cap))
-         (if (< high-start 0) 0
-           (nelisp_reader_p_zero_slots pool high-start (+ parse-cap 1)))
+         (nelisp_reader_p_zero_slots pool parse-cap (+ parse-cap 1))
          0)))
     (defun nelisp_reader_p_stash_excessive_nesting (max-depth _pad)
       (let* ((sig-tag (alloc-bytes 32 8)) (sig-val (alloc-bytes 32 8)) (tag-buf (alloc-bytes 24 1)))
@@ -855,167 +842,204 @@
          (t 0))))
 
     ;; ===========================================================
-    ;; Read labels (`#N=' / `#N#').  Slot 3 stores the entry count.  Two
-    ;; slots per entry grow down from the pool tail: a Nil-tagged metadata
-    ;; slot (kind at +8, label at +16) and one rooted Sexp value.  Kind 1 is
-    ;; a pending definition, 2 a completed definition, 3 a reference proxy.
-    ;; ===========================================================
+    ;; One open-addressed table per form, allocated on the first definition.
+    ;; Keys encode label numbers, placeholders, backing object identities,
+    ;; or definition order. A numeric label maps to its current value.
+    ;; A pending placeholder stores a negative order code: even before a
+    ;; reference arrives, odd afterward. It then maps to its replacement
+    ;; if needed. During substitution, 4 marks a container on the current
+    ;; traversal path and 2 a visited object. The parser has no evaluation
+    ;; safepoint, so this scratch storage needs no GC roots. Header word 16
+    ;; holds flags (fixups, opaque nested table). Word 24 holds the definition
+    ;; order in its low half and the depth of open definitions in its high half.
+    (defun nelisp_reader_p_label_bucket (table key)
+      (let* ((mask (heap-read-u64 table 8))
+             (k (logxor (sar key 2) (sar key 33)))
+             (h (* (logxor k (sar k 16)) 73244475))
+             (i (logand (logxor h (sar h 21)) mask))
+             (entry (+ (+ table 32) (* 16 i)))
+             (other (heap-read-u64 entry 0)))
+        (seq
+         (while (and (/= other 0) (/= other key))
+           (seq (setq i (logand (+ i 1) mask))
+                (setq entry (+ (+ table 32) (* 16 i)))
+                (setq other (heap-read-u64 entry 0))))
+         entry)))
 
-    (defun nelisp_reader_p_label_entry_index (i)
-      (- (nelisp_reader_p_pool_cap) (* 2 (+ i 1))))
+    (defun nelisp_reader_p_label_get (table key)
+      (if (= table 0) 0
+        (heap-read-u64 (nelisp_reader_p_label_bucket table key) 8)))
 
-    (defun nelisp_reader_p_label_meta (pool i)
-      (nelisp_reader_p_slot pool (nelisp_reader_p_label_entry_index i)))
+    (defun nelisp_reader_p_label_grow (header table)
+      (let* ((old-cap (if (= table 0) 0 (+ (heap-read-u64 table 8) 1)))
+             (cap (if (= old-cap 0) 16 (* 2 old-cap)))
+             (bytes (+ 32 (* 16 cap)))
+             (fresh (alloc-bytes bytes 8))
+             (i 0))
+        (seq
+         (extern-call nl_alloc_zero_fill fresh 0 bytes)
+         (ptr-write-u64 fresh 8 (- cap 1))
+         (if (= table 0) 0
+           (seq
+            (ptr-write-u64 fresh 0 (heap-read-u64 table 0))
+            (ptr-write-u64 fresh 16 (heap-read-u64 table 16))
+            (ptr-write-u64 fresh 24 (heap-read-u64 table 24))
+            (while (< i old-cap)
+              (let* ((entry (+ (+ table 32) (* 16 i))) (key (heap-read-u64 entry 0)))
+                (seq
+                 (if (= key 0) 0
+                   (let* ((dest (nelisp_reader_p_label_bucket fresh key)))
+                     (seq (ptr-write-u64 dest 0 key)
+                          (ptr-write-u64 dest 8 (heap-read-u64 entry 8)))))
+                 (setq i (+ i 1)))))
+            (dealloc-bytes table (+ 32 (* 16 old-cap)) 8)))
+         (ptr-write-u64 header 8 fresh)
+         fresh)))
 
-    (defun nelisp_reader_p_label_value (pool i)
-      (nelisp_reader_p_slot pool (+ (nelisp_reader_p_label_entry_index i) 1)))
-
-    (defun nelisp_reader_p_label_set_count (pool count)
-      (ptr-write-u64 (nelisp_reader_p_slot pool 3) 8 count))
-
-    ;; Index of the newest definition (kind 1 or 2) of LABEL at or below I, or
-    ;; -1.  GNU lets `#N=' be read again: the later definition replaces the
-    ;; earlier one for the references that follow it, so a reference binds to
-    ;; the newest entry current when it is read.
-    (defun nelisp_reader_p_label_find_latest (pool label i)
-      (if (< i 0)
-          -1
-        (let* ((meta (nelisp_reader_p_label_meta pool i))
-               (kind (heap-read-u64 meta 8)))
-          (if (and (or (= kind 1) (= kind 2))
-                   (= (heap-read-u64 meta 16) label))
-              i
-            (nelisp_reader_p_label_find_latest pool label (- i 1))))))
-
-    ;; Value WORD of definition entry I once it is complete (kind 2), else 0.
-    (defun nelisp_reader_p_label_done_value (pool i)
-      (if (= (heap-read-u64 (nelisp_reader_p_label_meta pool i) 8) 2)
-          (heap-read-u64 (nelisp_reader_p_label_value pool i) 0)
-        0))
-
-    (defun nelisp_reader_p_label_add_pending (pool depth label)
-      (let* ((count (nelisp_reader_p_label_count pool))
-             (entry-index (nelisp_reader_p_label_entry_index count)))
-        (if (<= entry-index (nelisp_reader_p_spare_idx depth))
-            0
-          (let* ((meta (nelisp_reader_p_label_meta pool count))
-                 (value (nelisp_reader_p_label_value pool count)))
-            (seq
-             (ptr-write-u64 meta 0 0)
-             (ptr-write-u64 meta 8 1)
-             (ptr-write-u64 meta 16 label)
-             (ptr-write-u64 meta 24 0)
-             (nelisp_reader_p_word_slot_set value 3)
-             (nelisp_reader_p_label_set_count pool (+ count 1))
-             meta)))))
-
-    ;; A reference proxy entry (kind 3) records its label at +16 and the index of
-    ;; the definition entry it was bound to at +24.
-    (defun nelisp_reader_p_label_add_proxy (pool depth label proxy def)
-      (let* ((count (nelisp_reader_p_label_count pool))
-             (entry-index (nelisp_reader_p_label_entry_index count)))
-        (if (<= entry-index (nelisp_reader_p_spare_idx depth))
-            0
-          (let* ((meta (nelisp_reader_p_label_meta pool count))
-                 (value (nelisp_reader_p_label_value pool count)))
-            (seq
-             (ptr-write-u64 meta 0 0)
-             (ptr-write-u64 meta 8 3)
-             (ptr-write-u64 meta 16 label)
-             (ptr-write-u64 meta 24 def)
-             (nelisp_reader_p_word_slot_set value proxy)
-             (nelisp_reader_p_label_set_count pool (+ count 1))
-             1)))))
-
-    (defun nelisp_reader_p_label_proxy_number (object pool i)
-      (if (>= i (nelisp_reader_p_label_count pool))
-          -1
-        (let* ((meta (nelisp_reader_p_label_meta pool i))
-               (proxy (heap-read-u64 (nelisp_reader_p_label_value pool i) 0)))
-          (if (and (= (heap-read-u64 meta 8) 3)
-                   (= (nl_val_tag object) 7)
-                   (= (nl_word_payload object) (nl_word_payload proxy)))
-              (heap-read-u64 meta 24)
-            (nelisp_reader_p_label_proxy_number object pool (+ i 1))))))
+    (defun nelisp_reader_p_label_put (header key value)
+      (let* ((table (heap-read-u64 header 8))
+             (table (if (or (= table 0)
+                            (> (* 2 (heap-read-u64 table 0)) (heap-read-u64 table 8)))
+                        (nelisp_reader_p_label_grow header table) table))
+             (entry (nelisp_reader_p_label_bucket table key)))
+        (seq
+         (if (= (heap-read-u64 entry 0) 0)
+             (seq (ptr-write-u64 entry 0 key)
+                  (ptr-write-u64 table 0 (+ (heap-read-u64 table 0) 1))) 0)
+         (ptr-write-u64 entry 8 value))))
 
     (defun nelisp_reader_p_parse_label_def (str-ptr cursor-slot result-slot pool depth)
       (let* ((w (nelisp_reader_p_parse_label_def_w str-ptr cursor-slot 0 pool depth)))
         (if (= w 0) -1
           (if (= w 2) 2 (seq (nl_abi_word_to_rc w result-slot) 1)))))
-    ;; Doc 215: parsed values are WORDs throughout the recursive reader.
     (defun nelisp_reader_p_parse_label_def_w (str-ptr cursor-slot _pad pool depth)
-  (let* ((label (nelisp_reader_p_atoi (nelisp_reader_p_slot pool 1)))
-         (meta (nelisp_reader_p_label_add_pending pool depth label)))
-    (if (= meta 0) (nl_abi_fail (nelisp_reader_p_fail_syntax str-ptr) 0)
-      (let* ((w (nelisp_reader_p_parse_at_w str-ptr cursor-slot 0 pool (+ depth 1))))
-        (if (or (= w 0) (= w 2)) (nl_abi_fail (nelisp_reader_p_fail_syntax str-ptr) 0)
-          (let* ((proxy-def (nelisp_reader_p_label_proxy_number w pool 0)))
-            (if (>= proxy-def 0)
-                (setq w (nelisp_reader_p_label_done_value pool proxy-def)) 0)
-            (if (= w 0) (nl_abi_fail (nelisp_reader_p_fail_syntax str-ptr) 0)
-              (seq (nelisp_reader_p_word_slot_set (+ meta 32) w)
-                   (ptr-write-u64 meta 8 2) w))))))))
+      (let* ((label (nl_imm_int (heap-read-u64 (nelisp_reader_p_slot pool 1) 8)))
+             (header (nelisp_reader_p_slot pool 3))
+             (placeholder (nelisp_cons_construct_w 3 3 0)))
+        (seq
+         (nelisp_reader_p_label_put header label placeholder)
+         (let* ((table (heap-read-u64 header 8))
+                (state (+ (heap-read-u64 table 24) 4294967297)))
+           (seq (ptr-write-u64 table 24 state)
+                (nelisp_reader_p_label_put header placeholder
+                  (- 0 (* 2 (logand state 4294967295))))))
+         (let* ((w (nelisp_reader_p_parse_at_w str-ptr cursor-slot 0 pool (+ depth 1)))
+                (table (heap-read-u64 header 8)))
+           (seq
+            (ptr-write-u64 table 24 (- (heap-read-u64 table 24) 4294967296))
+            (if (or (= w 0) (= w 2) (= w placeholder))
+               (nl_abi_fail (nelisp_reader_p_fail_syntax str-ptr) 0)
+             (let* ((entry (nelisp_reader_p_label_bucket table placeholder)))
+               (if (= (nl_val_tag w) 7)
+                   ;; GNU fills the original cons, including when the RHS
+                   ;; is itself a different label's cons.
+                   (seq (cons-set-car placeholder (nl_cons_car_word w))
+                        (cons-set-cdr placeholder (nl_cons_cdr_word w))
+                        (ptr-write-u64 entry 8 0)
+                        placeholder)
+                 (seq
+                  (let* ((pending (heap-read-u64 entry 8)))
+                    (if (= (logand pending 1) 1)
+                        (seq (ptr-write-u64 entry 8 w)
+                             (ptr-write-u64 table 16 (logior (heap-read-u64 table 16) 1))
+                             (nelisp_reader_p_label_put header
+                               (+ (* (- 0 (sar pending 1)) 4) 3) w))
+                      (ptr-write-u64 entry 8 0)))
+                  (nelisp_reader_p_label_put header label w)
+                  w)))))))))
 
     (defun nelisp_reader_p_parse_label_ref (result-slot pool depth)
       (let* ((w (nelisp_reader_p_parse_label_ref_w 0 pool depth)))
         (if (= w 0) -1
           (if (= w 2) 2 (seq (nl_abi_word_to_rc w result-slot) 1)))))
-    ;; Doc 215: parsed values are WORDs throughout the recursive reader.
-    (defun nelisp_reader_p_parse_label_ref_w (_pad pool depth)
-  (let* ((label (nelisp_reader_p_atoi (nelisp_reader_p_slot pool 1)))
-         (def (nelisp_reader_p_label_find_latest
-               pool label (- (nelisp_reader_p_label_count pool) 1))))
-    (if (< def 0) (nl_abi_fail -1 0)
-      (let* ((proxy (nelisp_cons_construct_w (nl_imm_int label) 3 0)))
-        (if (= (nelisp_reader_p_label_add_proxy pool depth label proxy def) 1)
-            proxy (nl_abi_fail -1 0))))))
+    (defun nelisp_reader_p_parse_label_ref_w (_pad pool _depth)
+      (let* ((table (heap-read-u64 (nelisp_reader_p_slot pool 3) 8))
+             (label (nl_imm_int (heap-read-u64 (nelisp_reader_p_slot pool 1) 8)))
+             (value (nelisp_reader_p_label_get table label)))
+        (if (= value 0) (nl_abi_fail -1 0)
+          (seq
+           (if (= (nl_val_tag value) 7)
+               (let* ((entry (nelisp_reader_p_label_bucket table value))
+                      (pending (heap-read-u64 entry 8)))
+                 (if (and (< pending 0) (= (logand pending 1) 0))
+                     (ptr-write-u64 entry 8 (+ pending 1)) 0)) 0)
+           value))))
 
-    (defun nelisp_reader_p_label_resolve_vector (vec pool i n)
-      (if (>= i n)
-          vec
-        (let* ((resolved
-                (nelisp_reader_p_label_resolve
-                 (nl_vector_slot_word vec i) pool)))
-          (nelisp_reader_p_prog2
-           (vector-slot-set vec i resolved)
-           (nelisp_reader_p_label_resolve_vector vec pool (+ i 1) n)))))
+    (defun nelisp_reader_p_label_replace_p (table value)
+      ;; A finished cons can expose a subtree earlier than in GNU's walk.
+      ;; Without an opaque table within a numbered definition, such a
+      ;; subtree is still visible to the definition that owns the reference.
+      (if (= (logand (heap-read-u64 table 16) 2) 0) 1
+        (= (nelisp_reader_p_label_get table (nl_word_payload value)) 4)))
 
-    (defun nelisp_reader_p_label_resolve_record (record pool i n)
-      (if (>= i n)
-          record
-        (let* ((resolved
-                (nelisp_reader_p_label_resolve
-                 (nl_record_slot_word record i) pool)))
-          (nelisp_reader_p_prog2
-           (record-slot-set record i resolved)
-           (nelisp_reader_p_label_resolve_record
-            record pool (+ i 1) n)))))
+    (defun nelisp_reader_p_label_resolve_slots (object pool n tag)
+      (let* ((i 0))
+        (seq
+         (while (< i n)
+           (let* ((old (if (= tag 8) (nl_vector_slot_word object i)
+                         (nl_record_slot_word object i)))
+                  (new (nelisp_reader_p_label_resolve old pool)))
+             (seq
+              (if (= old new) 0
+                (if (= tag 8) (vector-slot-set object i new)
+                  (record-slot-set object i new)))
+              (setq i (+ i 1)))))
+         object)))
+
+    (defun nelisp_reader_p_label_resolve_cons (object pool)
+      ;; Iterate down list spines rather than using the C stack for each cdr.
+      (let* ((cell object) (more 1) (header (nelisp_reader_p_slot pool 3)))
+        (seq
+         (while (= more 1)
+           (let* ((old (nl_cons_car_word cell))
+                  (new (nelisp_reader_p_label_resolve old pool))
+                  (tail (nl_cons_cdr_word cell)))
+             (seq
+              (if (= old new) 0 (cons-set-car cell new))
+              (if (= (nl_val_tag tail) 7)
+                  (let* ((value (nelisp_reader_p_label_get (heap-read-u64 header 8) tail)))
+                    (cond
+                     ((= value 0)
+                      (seq (nelisp_reader_p_label_put header tail 2)
+                           (setq cell tail)))
+                     (t (seq
+                         (if (and (/= value 2) (= (nelisp_reader_p_label_replace_p
+                                                  (heap-read-u64 header 8) value) 1))
+                             (cons-set-cdr cell value) 0)
+                         (setq more 0)))))
+                (let* ((resolved (nelisp_reader_p_label_resolve tail pool)))
+                  (seq (if (= tail resolved) 0 (cons-set-cdr cell resolved))
+                       (setq more 0)))))))
+         object)))
 
     (defun nelisp_reader_p_label_resolve (object pool)
-      (let* ((def (nelisp_reader_p_label_proxy_number object pool 0)))
-        (if (>= def 0)
-            (nelisp_reader_p_label_done_value pool def)
-          (cond
-           ((= (nl_val_tag object) 7)
-            (let* ((car-value
-                    (nelisp_reader_p_label_resolve
-                     (nl_cons_car_word object) pool)))
-              (seq
-               (cons-set-car object car-value)
-               (let* ((cdr-value
-                       (nelisp_reader_p_label_resolve
-                        (nl_cons_cdr_word object) pool)))
-                 (seq (cons-set-cdr object cdr-value) object)))))
-           ((= (nl_val_tag object) 8)
-            (nelisp_reader_p_label_resolve_vector
-             object pool 0 (vector-len object)))
-           ((= (nl_val_tag object) 12)
-            (nelisp_reader_p_label_resolve_record
-             object pool 0 (record-slot-count object)))
-           ((= (nl_val_tag object) 17)
-            (nelisp_reader_p_label_resolve_record
-             object pool 0 (record-slot-count object)))
-           (t object)))))
+      (let* ((tag (nl_val_tag object)))
+        (if (or (= tag 7) (= tag 8) (= tag 12) (= tag 17))
+            (let* ((header (nelisp_reader_p_slot pool 3))
+                   ;; Record and byte-code slots can carry different word
+                   ;; views of the same backing object. Use its payload
+                   ;; address as the traversal key.
+                   (key (if (= tag 7) object (nl_word_payload object)))
+                   (value (nelisp_reader_p_label_get (heap-read-u64 header 8) key)))
+              (cond
+               ((or (= value 2) (= value 4)) object)
+               ((/= value 0)
+                ;; GNU substitutes inside the numbered object's own
+                ;; subtree. A hash table can hide a different definition
+                ;; from this walk, even if that definition needs a walk too.
+                (if (= (nelisp_reader_p_label_replace_p
+                        (heap-read-u64 header 8) value) 1)
+                    value object))
+               ((= tag 7)
+                (seq (nelisp_reader_p_label_put header key 2)
+                     (nelisp_reader_p_label_resolve_cons object pool)))
+               (t (seq
+                   (nelisp_reader_p_label_put header key 4)
+                   (nelisp_reader_p_label_resolve_slots
+                    object pool (if (= tag 8) (vector-len object) (record-slot-count object)) tag)
+                   (nelisp_reader_p_label_put header key 2)
+                   object))))
+          object)))
 
     ;; ===========================================================
     ;; parse_at — lex one token at the current cursor + dispatch.
@@ -1380,25 +1404,21 @@
               0))
         0))
 
-    ;; DATA is 0 (not a Nil sexp) when the literal has no `data' key AND
-    ;; fewer than five elements, so the positional fallback in
-    ;; `nelisp_reader_p_build_hash_table' finds nothing either.  That is
-    ;; the shape Emacs 30+ prints for EVERY empty table --
-    ;; `#s(hash-table test equal)' -- and savehist writes one per empty
-    ;; history variable.  Reading the tag word of a 0 pointer is a NULL
-    ;; dereference: the consumer's real-init audit died there, on
-    ;; `(savehist-mode 1)' loading `projectile-project-command-history'
-    ;; (SIGSEGV in this function, rdi = 0, 2026-09-06).  The fill step
-    ;; below already guards `(= data 0)'; the count must too.
+    ;; A completed label can introduce a cycle into DATA before we get here.
+    ;; Guard its alternating key/value spine before giving it to the inserter.
     (defun nelisp_reader_p_hash_pair_count (data n)
-      (if (= data 0) n
-        (if (= (nl_val_tag data) 7)
-            (let* ((rest (nl_cons_cdr_word data)))
-              (if (= (nl_val_tag rest) 7)
-                  (nelisp_reader_p_hash_pair_count
-                   (nl_cons_cdr_word rest) (+ n 1))
-                n))
-          n)))
+      (let* ((slow data) (fast data))
+        (seq
+         (while (and (/= fast 0) (/= fast 3) (>= n 0))
+           (if (= (nl_val_tag fast) 7)
+               (let* ((rest (nl_cons_cdr_word fast)))
+                 (if (= (nl_val_tag rest) 7)
+                     (seq (setq fast (nl_cons_cdr_word rest))
+                          (setq slow (nl_cons_cdr_word slow))
+                          (setq n (if (= slow fast) -1 (+ n 1))))
+                   (setq n -1)))
+             (setq n -1)))
+         n)))
 
     (defun nelisp_reader_p_list_nth_ptr (node n)
       ;; Doc 215: returns the element WORD (0 when the list is too short).
@@ -1424,17 +1444,30 @@
         (if (= w 0) -1
           (if (= w 2) 2 (seq (nl_abi_word_to_rc w result-slot) 1)))))
     ;; Doc 215: parsed values are WORDs throughout the recursive reader.
-    (defun nelisp_reader_p_build_hash_table_w (body _pad slot-pool depth)
+    (defun nelisp_reader_p_build_hash_table_w (body _pad slot-pool _depth)
       (let* ((data (nelisp_reader_p_hash_plist_find_data (nl_cons_cdr_word body)))
              (test (nelisp_reader_p_hash_plist_find_test (nl_cons_cdr_word body)))
-             (object (extern-call nl_ht_make_w 0)))
-        (if (= data 0) (setq data (nelisp_reader_p_list_nth_ptr body 4)) 0)
-        (if (= test 0) 0 (vector-slot-set (ptr-read-u64 (- object 6) 8) 2 test))
-        (if (= data 0) 0
-          (nelisp_reader_p_hash_fill_table data object
-            (nelisp_reader_p_slot slot-pool (nelisp_reader_p_cdr_idx depth))
-            (nelisp_reader_p_slot slot-pool (nelisp_reader_p_spare_idx depth))))
-        object))
+             (header (nelisp_reader_p_slot slot-pool 3))
+             (labels (heap-read-u64 header 8)))
+        (seq
+         (if (= data 0) (setq data (nelisp_reader_p_list_nth_ptr body 4)) 0)
+         (if (and (/= labels 0) (< (nelisp_reader_p_hash_pair_count data 0) 0))
+             0
+           (let* ((object (extern-call nl_ht_make_w 0)))
+             (seq
+              (if (= test 0) 0 (vector-slot-set (ptr-read-u64 (- object 6) 8) 2 test))
+              (if (and (/= labels 0) (> (sar (heap-read-u64 labels 24) 32) 0))
+                  (ptr-write-u64 labels 16 (logior (heap-read-u64 labels 16) 2)) 0)
+              (if (= data 0) 0
+                (if (and (/= labels 0) (= (logand (heap-read-u64 labels 16) 1) 1))
+                    ;; A completed cyclic object can be a hash key. Insert it
+                    ;; after substitution so its hash reflects the final graph.
+                    (let* ((jobs (heap-read-u64 header 24))
+                           (job (nelisp_cons_construct_w object data 0)))
+                      (ptr-write-u64 header 24
+                        (nelisp_cons_construct_w job (if (= jobs 0) 3 jobs) 0)))
+                  (nelisp_reader_p_hash_fill_table data object 0 0)))
+              object))))))
 
     (defun nelisp_reader_p_record_tag_p (tag)
       (let* ((kind (nl_val_tag tag)))
@@ -1588,25 +1621,14 @@
     ;; callable representation instead of returning an ordinary vector.
     ;; ===========================================================
 
-    ;; A `#N#' reference read inside the literal (the code string or the
-    ;; constants vector shared with an earlier `#N=') is still a proxy cons
-    ;; here; `nelisp_reader_p_label_resolve' swaps in the definition's value
-    ;; when the whole form is done.  Treat the proxy as having the tag the
-    ;; slot needs (GNU .elc files share such strings between functions).
-    (defun nelisp_reader_p_slot_tag (word pool want)
-      (if (and (= (nl_val_tag word) 7)
-               (>= (nelisp_reader_p_label_proxy_number word pool 0) 0))
-          want
-        (nl_val_tag word)))
-
-    (defun nelisp_reader_p_byte_code_valid_p (vec pool)
+    (defun nelisp_reader_p_byte_code_valid_p (vec _pool)
       (let ((count (vector-len vec)))
         (if (or (< count 4) (> count 6))
             0
           (let* ((arglist (nl_vector_slot_word vec 0))
                  (arg-tag (nl_val_tag arglist))
-                 (code-tag (nelisp_reader_p_slot_tag (nl_vector_slot_word vec 1) pool 5))
-                 (constants-tag (nelisp_reader_p_slot_tag (nl_vector_slot_word vec 2) pool 8))
+                 (code-tag (nl_val_tag (nl_vector_slot_word vec 1)))
+                 (constants-tag (nl_val_tag (nl_vector_slot_word vec 2)))
                  (depth (nl_vector_slot_word vec 3))
                  (depth-value (if (= (nl_val_tag depth) 2)
                                   (nl_word_payload depth) -1))
@@ -1692,17 +1714,39 @@
        (ptr-write-u64 268436448 0 parse-cap)
        (ptr-write-u64 (nelisp_reader_p_slot slot-pool 3) 0 0)
        (ptr-write-u64 (nelisp_reader_p_slot slot-pool 3) 8 0)
+       (ptr-write-u64 (nelisp_reader_p_slot slot-pool 3) 16 0)
+       (ptr-write-u64 (nelisp_reader_p_slot slot-pool 3) 24 0)
        (nelisp_reader_p_init_scratch (nelisp_reader_p_slot slot-pool 0))
        (setq w (nelisp_reader_p_parse_at_w str-ptr cursor-slot 0 slot-pool depth))
-       (if (and (/= w 0) (/= w 2))
-           (if (>= (nelisp_reader_p_label_proxy_number w slot-pool 0) 0)
-               (setq w (nl_abi_fail (nelisp_reader_p_fail_syntax str-ptr) 0))
-             ;; No `#N=' / `#N#' was lexed (count 0): there is no proxy to swap
-             ;; in, and the resolve walk would only rewrite every cons and
-             ;; vector slot with its own value.
-             (if (= (nelisp_reader_p_label_count slot-pool) 0)
-                 0
-               (setq w (nelisp_reader_p_label_resolve w slot-pool)))) 0)
+       (let* ((header (nelisp_reader_p_slot slot-pool 3))
+              (table (heap-read-u64 header 8)))
+         (if (= table 0) 0
+           (seq
+            (if (and (/= w 0) (/= w 2))
+                (let* ((order 1)
+                       (limit (logand (heap-read-u64 table 24) 4294967295))
+                       (jobs (heap-read-u64 header 24)))
+                  (seq
+                   ;; Walk roots in lexical order, so a later definition
+                   ;; cannot visit a shared subtree before its original
+                   ;; definition. Include roots hidden inside hash tables.
+                   (if (= (logand (heap-read-u64 table 16) 1) 1)
+                       (while (<= order limit)
+                         (let* ((root (nelisp_reader_p_label_get
+                                       (heap-read-u64 header 8) (+ (* order 4) 3))))
+                           (seq
+                            (if (= root 0) 0 (nelisp_reader_p_label_resolve root slot-pool))
+                            (setq order (+ order 1))))) 0)
+                   (while (and (/= jobs 0) (/= jobs 3))
+                     (let* ((job (nl_cons_car_word jobs))
+                            (data (nl_cons_cdr_word job)))
+                       (if (< (nelisp_reader_p_hash_pair_count data 0) 0)
+                           (seq (setq w (nl_abi_fail (nelisp_reader_p_fail_syntax str-ptr) 0))
+                                (setq jobs 3))
+                         (seq (nelisp_reader_p_hash_fill_table data (nl_cons_car_word job) 0 0)
+                              (setq jobs (nl_cons_cdr_word jobs)))))))) 0)
+            (setq table (heap-read-u64 header 8))
+            (dealloc-bytes table (+ 32 (* 16 (+ (heap-read-u64 table 8) 1))) 8))))
        (nelisp_reader_p_clear_used slot-pool parse-cap)
        (ptr-write-u64 268436448 0 pool-cap) w)))))
 
@@ -1742,9 +1786,8 @@ Slot-pool layout (= safe Rust wrapper allocates a raw slot buffer):
   slot 1          PAYLOAD slot   (lexer's text Sexp::Str output).
   slot 2          CONST-NIL      (forever Sexp::Nil; cdr source for
                                   tail of single-form quote wraps).
-  slot 3          read-label count (reset for each public parse).
-  slots 4+4d..7+4d  per-depth working slots: car/cdr/head/spare.
-  pool tail       read-label metadata/value pairs, two slots each.")
+  slot 3          read-label table pointer and deepest used depth.
+  slots 4+4d..7+4d  per-depth working slots: car/cdr/head/spare.")
 
 (provide 'nelisp-cc-reader-parser)
 

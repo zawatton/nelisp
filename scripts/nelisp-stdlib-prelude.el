@@ -23086,124 +23086,112 @@ line-continuation escapes, which generate nothing)."
                 i (1+ i)))))
     out))
 
-;; `#N=' labels are scoped to one public reader call.  The recursive reader
-;; itself needs dynamic access while it descends through lists and vectors;
-;; `nelisp--rd-read-one' below establishes a fresh table for each call.
+;; The fallback uses direct values for completed labels and fills cons
+;; placeholders in place, just like the AOT reader. Only a reference to a
+;; pending definition that finishes as a non-cons needs substitution.
 (defvar nelisp--rd-labels nil)
-(defvar nelisp--rd-label-proxies nil)
-
-(defun nelisp--rd-label-proxy-number (object)
-  "Return OBJECT's label number when it is one of this read's proxies."
-  (let ((tail nelisp--rd-label-proxies) (number nil) (done nil))
-    (while (and tail (not done))
-      (when (eq object (car tail))
-        (setq number (cdr (car tail)) done t))
-      (setq tail (cdr tail)))
-    number))
-
-(defun nelisp--rd-resolve-completed-label-shallow (object)
-  "Resolve a completed label proxy in OBJECT without descending into it."
-  (let ((number (nelisp--rd-label-proxy-number object)))
-    (if number
-        (let ((entry (assq number nelisp--rd-labels)))
-          (if (and entry (eq (nth 1 entry) 'done))
-              (let ((target (nth 2 entry)))
-                (if (nelisp--rd-label-proxy-number target) object target))
-            object))
-      object)))
-
-(defun nelisp--rd-resolve-completed-label-fields (fields)
-  "Resolve, in the list FIELDS, every slot that is a completed label proxy; answer FIELDS."
-  (let ((tail fields))
-    (while tail
-      (setcar tail (nelisp--rd-resolve-completed-label-shallow (car tail)))
-      (setq tail (cdr tail))))
-  fields)
-
-(defun nelisp--rd-resolve-completed-labels-deep (object seen)
-  "Replace, in place, the placeholders of labels already completed in OBJECT; leave those still being read.
-For an object that copies what it is given (`make-interpreted-closure' copies the environment), so that a
-placeholder left in the argument could not be reached after the copy."
-  (let ((number (and (consp object)
-                     (nelisp--rd-label-proxy-number object))))
-    (cond
-     (number
-      (let ((entry (assq number nelisp--rd-labels)))
-        (if (and entry (eq (nth 1 entry) 'done)
-                 (not (nelisp--rd-label-proxy-number (nth 2 entry))))
-            (nth 2 entry)
-          object)))
-     ((consp object)
-      (unless (memq object seen)
-        (let ((next-seen (cons object seen)))
-          (setcar object (nelisp--rd-resolve-completed-labels-deep (car object) next-seen))
-          (setcdr object (nelisp--rd-resolve-completed-labels-deep (cdr object) next-seen))))
-      object)
-     ((or (and (vectorp object)
-               (not (and (fboundp 'char-table-p) (char-table-p object))))
-          (and (nelisp--rd-chartab-subtable-p object)
-               (not (and (= (length object) 3) (aref object 2)))))
-      (unless (memq object seen)
-        (let ((i 0) (next-seen (cons object seen)))
-          (while (< i (length object))
-            (aset object i (nelisp--rd-resolve-completed-labels-deep (aref object i) next-seen))
-            (setq i (1+ i)))))
-      object)
-     (t object))))
+(defvar nelisp--rd-label-pending nil)
+(defvar nelisp--rd-label-replacements nil)
+(defvar nelisp--rd-label-roots nil)
+(defvar nelisp--rd-label-hash-jobs nil)
+(defvar nelisp--rd-label-depth 0)
+(defvar nelisp--rd-label-opaque nil)
 
 (defun nelisp--rd-resolve-labels (object seen)
-  "Replace `#N#' proxies in OBJECT, preserving sharing and cycles."
-  (let ((number (and (consp object)
-                     (nelisp--rd-label-proxy-number object))))
-    (if number
-        (let ((entry (assq number nelisp--rd-labels)))
-          (unless (and entry (eq (nth 1 entry) 'done))
-            (signal 'invalid-read-syntax (list (format "#%d#" number))))
-          (let ((target (nth 2 entry)))
-            ;; `#1=#1#' has no container whose identity could close the cycle.
-            (when (nelisp--rd-label-proxy-number target)
-              (signal 'invalid-read-syntax (list "nonsensical self-reference")))
-            target))
+  "Patch pending label references in OBJECT, visiting each container once."
+  (let ((replacement (and (consp object)
+                          (gethash object nelisp--rd-label-replacements seen))))
+    (cond
+     ((and (consp object) (not (eq replacement seen)))
+      (if (or (not nelisp--rd-label-opaque) (eq (gethash replacement seen) 'active))
+          replacement object))
+     ((or (gethash object seen)
+          (not (or (consp object) (vectorp object) (recordp object)
+                   (stringp object) (closurep object) (char-table-p object))))
+      object)
+     (t
+      (puthash object 'active seen)
       (cond
        ((consp object)
-        (unless (memq object seen)
-          (let ((next-seen (cons object seen)))
-            (setcar object
-                    (nelisp--rd-resolve-labels (car object) next-seen))
-            (setcdr object
-                    (nelisp--rd-resolve-labels (cdr object) next-seen))))
-        object)
-       ((and (vectorp object)
-             (not (and (fboundp 'char-table-p) (char-table-p object))))
-        (unless (memq object seen)
-          (let ((i 0) (next-seen (cons object seen)))
-            (while (< i (length object))
-              (aset object i
-                    (nelisp--rd-resolve-labels (aref object i) next-seen))
-              (setq i (1+ i)))))
-        object)
-       ;; Records (`#s(NAME ...)') hold their slots like a vector does; the
-       ;; slots are written back because a slot may itself be a placeholder.
-       ((recordp object)
-        (unless (memq object seen)
-          (let ((i 0) (n (length object)) (next-seen (cons object seen)))
-            (while (< i n)
-              (aset object i (nelisp--rd-resolve-labels (aref object i) next-seen))
-              (setq i (1+ i)))))
-        object)
-       ;; GNU substitute_object_recurse also walks the slots of a byte-code or interpreted closure (lread.c,
-       ;; the Lisp_Vectorlike case): the constants vector, the arglist, the environment and the rest.  A closure
-       ;; slot cannot be assigned from Lisp, so a slot that is itself a placeholder of a completed label is
-       ;; substituted when the object is built (`nelisp--rd-resolve-completed-label-fields'); here the containers
-       ;; the slots hold are substituted in place.
+        (let ((cell object) done)
+          (while (not done)
+            (setcar cell (nelisp--rd-resolve-labels (car cell) seen))
+            (let* ((tail (cdr cell))
+                   (next (and (consp tail)
+                              (gethash tail nelisp--rd-label-replacements seen))))
+              (if (and (consp tail) (eq next seen) (not (gethash tail seen)))
+                  (progn (puthash tail t seen) (setq cell tail))
+                (setcdr cell (nelisp--rd-resolve-labels tail seen))
+                (setq done t))))))
+       ((stringp object)
+        (nelisp--rd-resolve-labels (nelisp--tp-get-intervals object) seen)
+        ;; The library mirrors string intervals into its own property runs.
+        ;; Resolve their copied plist spines in the same pass.
+        (when (boundp 'emacs-buffer--string-state)
+          (let ((state (gethash object (symbol-value 'emacs-buffer--string-state))))
+            (when state
+              (nelisp--rd-resolve-labels (emacs-buffer--ext-text-props state) seen)))))
+       ((char-table-p object)
+        (let* ((storage (emacs-char-table--storage object))
+               (index emacs-char-table--i-subtype)
+               (n (length storage)))
+          (while (< index n)
+            (let* ((old (emacs-char-table--raw-ref storage index))
+                   (new (nelisp--rd-resolve-labels old seen)))
+              (unless (eq old new) (emacs-char-table--raw-set storage index new)))
+            (setq index (1+ index)))))
+       ((and (closurep object) (interpreted-function-p object))
+        (nelisp--rd-resolve-labels (nelisp--closure-cons object) seen))
        ((closurep object)
-        (unless (memq object seen)
-          (let ((i 0) (n (length object)) (next-seen (cons object seen)))
-            (while (< i n)
-              (nelisp--rd-resolve-labels (aref object i) next-seen)
-              (setq i (1+ i)))))
-        object)
-       (t object)))))
+        (dotimes (i (length object))
+          (nelisp--rd-resolve-labels (aref object i) seen)))
+       (t
+        (dotimes (i (length object))
+          (let* ((old (aref object i))
+                 (new (nelisp--rd-resolve-labels old seen)))
+            (unless (eq old new) (aset object i new))))))
+      (puthash object t seen)
+      object))))
+
+(defun nelisp--rd-read-label (s start delimiter end)
+  "Read the label dispatch in S from START through DELIMITER, bounded by END."
+  (let ((number (string-to-number (substring s (1+ start) delimiter))))
+    (unless (and read-circle (<= number most-positive-fixnum))
+      (signal 'invalid-read-syntax (list (substring s start (1+ delimiter)))))
+    (if (= (aref s delimiter) 61)
+        (let ((placeholder (cons nil nil)))
+          (unless nelisp--rd-labels
+            (setq nelisp--rd-labels (make-hash-table :test 'eql)
+                  nelisp--rd-label-pending (make-hash-table :test 'eq)))
+          (puthash number placeholder nelisp--rd-labels)
+          (push placeholder nelisp--rd-label-roots)
+          (puthash placeholder 'unreferenced nelisp--rd-label-pending)
+          (let* ((result (let ((nelisp--rd-label-depth (1+ nelisp--rd-label-depth)))
+                           (nelisp--rd-one s (1+ delimiter) end)))
+                 (value (car result))
+                 (referenced (eq (gethash placeholder nelisp--rd-label-pending)
+                                 'referenced)))
+            (remhash placeholder nelisp--rd-label-pending)
+            (when (eq value placeholder)
+              (signal 'invalid-read-syntax '("nonsensical self-reference")))
+            (if (consp value)
+                (progn
+                  (setcar placeholder (car value))
+                  (setcdr placeholder (cdr value))
+                  (setcar result placeholder))
+              (when referenced
+                (unless nelisp--rd-label-replacements
+                  (setq nelisp--rd-label-replacements (make-hash-table :test 'eq)))
+                (puthash placeholder value nelisp--rd-label-replacements))
+              (puthash number value nelisp--rd-labels))
+            result))
+      (let ((value (and nelisp--rd-labels
+                        (gethash number nelisp--rd-labels nelisp--rd-labels))))
+        (when (eq value nelisp--rd-labels)
+          (signal 'invalid-read-syntax (list (substring s start (1+ delimiter)))))
+        (when (and (consp value) (gethash value nelisp--rd-label-pending))
+          (puthash value 'referenced nelisp--rd-label-pending))
+        (cons value (1+ delimiter))))))
 
 (defconst nelisp--rd-chartab-chars [65536 4096 128 1]
   "Characters covered by one slot at each GNU char-table depth.")
@@ -23328,10 +23316,28 @@ Ignore characters below MINIMUM and coalesce adjacent non-nil leaves in RUN."
 (defun nelisp--rd-read-one (string start end)
   "Read one form and resolve labels using a table local to this read."
   (let ((nelisp--rd-labels nil)
-        (nelisp--rd-label-proxies nil))
+        (nelisp--rd-label-pending nil)
+        (nelisp--rd-label-replacements nil)
+        (nelisp--rd-label-roots nil)
+        (nelisp--rd-label-hash-jobs nil)
+        (nelisp--rd-label-depth 0)
+        (nelisp--rd-label-opaque nil))
     (setq nelisp--rd-skip-nil nil nelisp--rd-error-index nil)
     (let ((result (nelisp--rd-one string start end t)))
-      (cons (nelisp--rd-resolve-labels (car result) nil) (cdr result)))))
+      (when nelisp--rd-label-replacements
+        (let ((seen (make-hash-table :test 'eq)))
+          (dolist (placeholder (nreverse nelisp--rd-label-roots))
+            (let ((value (gethash placeholder nelisp--rd-label-replacements seen)))
+              (unless (eq value seen) (nelisp--rd-resolve-labels value seen)))))
+        (dolist (job (nreverse nelisp--rd-label-hash-jobs))
+          (nelisp--rd-hash-fill (car job) (cdr job))))
+      result)))
+
+(defun nelisp--rd-hash-fill (table data)
+  "Insert DATA's alternating keys and values into TABLE."
+  (while data
+    (puthash (car data) (cadr data) table)
+    (setq data (cddr data))))
 
 (defun nelisp--rd-one (s i n &optional top)
   "Read one datum of S from I; TOP non-nil for the outermost call.
@@ -23438,7 +23444,7 @@ from the top-level empty read that callers turn into `end-of-file' or nil."
                   (r (nelisp--rd-one s (+ i 1) n))
                   (vector (car r))
                   (fields (and (vectorp vector)
-                               (nelisp--rd-resolve-completed-label-fields (append vector nil))))
+                               (append vector nil)))
                   (count (length fields))
                   (arglist (nth 0 fields))
                   (code (nth 1 fields))
@@ -23466,12 +23472,7 @@ from the top-level empty read that callers turn into `end-of-file' or nil."
                ;; GNU lread.c:3272-3306 keeps interpreted closure slots
                ;; ARGS/BODY/ENV at 0/1/2, DOC at 4 and interactive SPEC at 5.
                ;; Adapt SPEC back to make-interpreted-closure's full IFORM.
-               ;; The constructor copies the environment, which the final substitution cannot reach through
-               ;; the closure: substitute the completed labels in the slots now.
-               (setq arglist (nelisp--rd-resolve-completed-labels-deep arglist nil)
-                     code (nelisp--rd-resolve-completed-labels-deep code nil)
-                     constants (nelisp--rd-resolve-completed-labels-deep constants nil))
-               (let* ((spec (nelisp--rd-resolve-completed-labels-deep (nth 5 fields) nil))
+               (let* ((spec (nth 5 fields))
                       (iform (and (= count 6)
                                   (if (vectorp spec)
                                       (cons 'interactive
@@ -23532,9 +23533,11 @@ from the top-level empty read that callers turn into `end-of-file' or nil."
                                       (cons value parameters))))))
                     (let ((table (apply #'make-hash-table
                                         (append parameters (list :size (/ count 2))))))
-                      (while data
-                        (puthash (car data) (cadr data) table)
-                        (setq data (cddr data)))
+                      (when (> nelisp--rd-label-depth 0)
+                        (setq nelisp--rd-label-opaque t))
+                      (if (and data nelisp--rd-label-replacements)
+                          (push (cons table data) nelisp--rd-label-hash-jobs)
+                        (nelisp--rd-hash-fill table data))
                       table))
                 (apply #'record fields))
               (cdr r))))
@@ -23552,24 +23555,14 @@ from the top-level empty read that callers turn into `end-of-file' or nil."
           ;; interning or later symbol-name substitution.
           ((and (< (1+ i) n) (= (aref s (1+ i)) 36))
            (cons (symbol-value 'load-file-name) (+ i 2)))
-          ;; `#("STRING" START1 END1 PLIST1 ...)': GNU's propertized-string
-          ;; literal.  GNU applies each PLIST over [START, END) of STRING
-          ;; via `set-text-properties'; this runtime attaches no text
-          ;; properties to strings at all (no `propertize', no per-string
-          ;; side table -- see `get-text-property' above, which always
-          ;; answers nil for exactly this reason), so the only faithful
-          ;; behavior available is to read and discard every START/END/
-          ;; PLIST triple, keeping just the string.  Without this arm,
-          ;; `#(' fell through to the plain-symbol fallback below and
-          ;; mis-tokenized as the bare symbol `#' followed by a SEPARATE
-          ;; list form -- a corrupted parse, not a decline -- because `('
-          ;; is one of `nelisp--rd-atom-end''s terminator characters.
+          ;; A property literal decorates the same string object, including
+          ;; when its first field is an already completed read label.
           ((and (< (1+ i) n) (= (aref s (1+ i)) 40))
            (let* ((nelisp--rd-positioning nil)
                   (r (nelisp--rd-one s (+ i 2) n)))
              (unless (stringp (car r))
                (signal 'invalid-read-syntax (list "#")))
-             (let ((str (copy-sequence (car r))) (k (cdr r)) (done nil))
+             (let ((str (car r)) (k (cdr r)) (done nil))
                (while (not done)
                  (setq k (nelisp--rd-skip-ws s k n))
                  (cond
@@ -23605,10 +23598,7 @@ from the top-level empty read that callers turn into `end-of-file' or nil."
                     (r (or native (nelisp--rd-one s start n))))
                (cons (if sub
                          (nelisp--rd-chartab-make-subtable (car r) native)
-                       (nelisp--rd-chartab-from-raw
-                        (if nelisp--rd-label-proxies
-                            (nelisp--rd-resolve-completed-labels-deep (car r) nil)
-                          (car r))))
+                       (nelisp--rd-chartab-from-raw (car r)))
                      (cdr r)))))
           ;; `#&LENGTH"BYTES"' bool-vector literal (GNU Emacs lread.c):
           ;; each byte holds 8 bits low-bit-first, trailing bits of the
@@ -23651,48 +23641,7 @@ from the top-level empty read that callers turn into `end-of-file' or nil."
                (setq j (1+ j)))
              (if (and (> j (1+ i)) (< j n)
                       (or (= (aref s j) 61) (= (aref s j) 35)))
-                 (let* ((number (string-to-number (substring s (1+ i) j)))
-                        (delimiter (aref s j)))
-                   (unless read-circle
-                     (signal 'invalid-read-syntax
-                             (list (format "#%d%c" number delimiter))))
-                   (if (= delimiter 61) ; #N=OBJECT
-                       (progn
-                         ;; GNU lets a number be defined again (read0 replaces
-                         ;; the entry of the read-objects map): references read
-                         ;; before this `#N=' stay with the earlier definition
-                         ;; and later ones see the new one.  Retire the earlier
-                         ;; entry under a fresh negative number, and re-point
-                         ;; the proxies already handed out for it, so exactly
-                         ;; one entry per number is current.
-                         (let ((old (assq number nelisp--rd-labels)))
-                           (when old
-                             (let ((fresh (- (1+ (length nelisp--rd-labels))))
-                                   (p nelisp--rd-label-proxies))
-                               (while p
-                                 (when (eql (cdr (car p)) number)
-                                   (setcdr (car p) fresh))
-                                 (setq p (cdr p)))
-                               (setcar old fresh))))
-                         ;; Install the entry before descending so a reference
-                         ;; inside OBJECT can denote the container being read.
-                         (let ((entry (list number 'pending nil)))
-                           (setq nelisp--rd-labels
-                                 (cons entry nelisp--rd-labels))
-                           (let ((r (nelisp--rd-one s (1+ j) n)))
-                             (setcar (cdr entry) 'done)
-                             (setcar (cdr (cdr entry)) (car r))
-                             r)))
-                     ;; GNU rejects forward references.  A self-reference is
-                     ;; accepted because its pending entry already exists.
-                     (let ((entry (assq number nelisp--rd-labels)))
-                       (unless entry
-                         (signal 'invalid-read-syntax
-                                 (list (format "#%d#" number))))
-                       (let ((proxy (cons 'nelisp--rd-label-reference number)))
-                         (setq nelisp--rd-label-proxies
-                               (cons proxy nelisp--rd-label-proxies))
-                         (cons proxy (1+ j))))))
+                 (nelisp--rd-read-label s i j n)
                (if (and (> j (1+ i)) (< j n)
                         (or (= (aref s j) 114) (= (aref s j) 82)))
                  (let ((base (string-to-number (substring s (1+ i) j))))
@@ -23912,7 +23861,7 @@ are reported the way GNU does, and the rest takes `read-from-string'."
                             (setq nelisp--rd-hint
                                   (cons full (cons n (cons 0 (cons 0 0)))))))))))
          (end (if h (car (cdr h)) (or end (length full))))
-         (r (and (not nelisp--rd-positioning) (<= start end)
+         (r (and read-circle (not nelisp--rd-positioning) (<= start end)
                  (fboundp 'nelisp--read-all-from-string-native)
                  (nelisp--read-all-from-string-native
                   full
