@@ -4425,8 +4425,12 @@ OLD-SPANS stores the rendered strings and their lightweight format keys."
     (window buffer old-spans width old-point new-point)
   "Reuse OLD-SPANS when point leaves both rendered lines unchanged.
 For dynamic or changed point fields, evaluate the complete line formats."
-  (if (emacs-redisplay--mode-line-point-values-equal-p
-       window buffer old-point new-point width)
+  ;; The fast point-field comparator uses GNU's current-buffer primitives.
+  ;; Custom editor buffers need their line format refreshed through the shared
+  ;; buffer accessors instead of passing the buffer record to `set-buffer'.
+  (if (and (emacs-redisplay--standard-buffer-p buffer)
+           (emacs-redisplay--mode-line-point-values-equal-p
+            window buffer old-point new-point width))
       old-spans
     (emacs-redisplay--snapshot-line-spans window buffer width old-spans)))
 
@@ -4440,6 +4444,300 @@ For dynamic or changed point fields, evaluate the complete line formats."
         (aset old index nil)
         (aset new index nil))
       (equal old new))))
+
+(defun emacs-redisplay--hidden-insert-only-p
+    (buffer window matrix old-fp new-fp width height)
+  "Handle one printable insertion when both points stay in hidden text.
+Visible glyphs remain unchanged; shift row source positions lazily and refresh
+only point-sensitive mode/header lines."
+  (when (and (emacs-redisplay--standard-buffer-p buffer)
+             old-fp new-fp (> (length old-fp) 39)
+             (= (length old-fp) (length new-fp))
+             (eq (aref old-fp 0) buffer)
+             (eq window (emacs-window-selected-window))
+             (eq buffer (emacs-window-window-buffer window))
+             (equal (aref old-fp 6) (aref new-fp 6))
+             (integerp (aref old-fp 1)) (integerp (aref new-fp 1))
+             (= 1 (- (aref new-fp 1) (aref old-fp 1)))
+             (integerp (aref old-fp 2)) (integerp (aref new-fp 2))
+             (= 1 (- (aref new-fp 2) (aref old-fp 2)))
+             (emacs-redisplay--point-hidden-p buffer (aref old-fp 2))
+             (emacs-redisplay--point-hidden-p buffer (aref new-fp 2))
+             (integerp (aref old-fp 4)) (integerp (aref new-fp 4))
+             (= 1 (- (aref new-fp 4) (aref old-fp 4)))
+             (integerp (aref old-fp 5)) (integerp (aref new-fp 5))
+             (integerp (aref old-fp 39)) (integerp (aref new-fp 39))
+             (let ((tick-delta (- (aref new-fp 5) (aref old-fp 5)))
+                   (chars-delta (- (aref new-fp 39) (aref old-fp 39))))
+               (or (and (= tick-delta 1) (= chars-delta 1))
+                   (and (= tick-delta 1) (= chars-delta 2))
+                   (and (= tick-delta 2) (= chars-delta 2)
+                        (buffer-local-value 'font-lock-mode buffer)
+                        (buffer-local-value 'jit-lock-mode buffer))))
+             (= 1 (- (aref new-fp 7) (aref old-fp 7)))
+             (let ((old (copy-sequence old-fp))
+                   (new (copy-sequence new-fp)))
+               (dolist (index '(1 2 4 5 7 23 39))
+                 (aset old index nil)
+                 (aset new index nil))
+               (equal old new)))
+    (let* ((old-point (aref old-fp 2))
+           (new-point (aref new-fp 2))
+           (text (with-current-buffer buffer
+                   (buffer-substring-no-properties old-point new-point)))
+           (safe-text (and (= (length text) 1)
+                           (let ((char (aref text 0)))
+                             (and (>= char 32) (<= char 126)))))
+           (rows (emacs-redisplay-glyph-matrix-rows matrix))
+           (updates nil)
+           (safe-rows-p t))
+      (dotimes (index (length rows))
+        (let* ((row (aref rows index))
+               (start (emacs-redisplay-glyph-row-start-pos row))
+               (end (emacs-redisplay-glyph-row-end-pos row)))
+          (when (and (integerp start) (integerp end))
+            (let* ((glyphs (emacs-redisplay-glyph-row-glyphs row))
+                   (used (emacs-redisplay-glyph-row-used row))
+                   (before nil) (after nil) (after-glyphs nil))
+              (dotimes (column used)
+                (let* ((glyph (aref glyphs column))
+                       (position (and glyph
+                                      (emacs-redisplay--effective-buf-pos row glyph))))
+                  (when (integerp position)
+                    (if (>= position old-point)
+                        (setq after t after-glyphs (cons glyph after-glyphs))
+                      (setq before t)))))
+              (when (or (and (>= start old-point) before)
+                        (and (<= end old-point) after))
+                (setq safe-rows-p nil))
+              (let* ((delta (if (or (and after (not before))
+                                   (and (>= start old-point) (not before)))
+                               1 0))
+                     (new-start (if (>= start old-point) (1+ start) start))
+                     (new-end (if (> end old-point) (1+ end) end))
+                     (glyph-shifts (and before after after-glyphs)))
+                (push (list row delta new-start new-end glyph-shifts) updates))))))
+      (when (and safe-text safe-rows-p)
+        (dolist (update updates)
+          (let ((row (nth 0 update)) (delta (nth 1 update)))
+            (emacs-redisplay--shift-row-positions
+             row delta (nth 2 update) (nth 3 update))
+            (dolist (glyph (nth 4 update))
+              (let ((position (emacs-redisplay-glyph-buf-pos glyph)))
+                (when (integerp position)
+                  (setf (emacs-redisplay-glyph-buf-pos glyph) (1+ position)))))))
+        (let ((old-window-end
+               (emacs-window-window-parameter
+                window 'emacs-redisplay-window-end)))
+          (when (and (integerp old-window-end) (>= old-window-end old-point))
+            (emacs-window-set-window-parameter
+             window 'emacs-redisplay-window-end (1+ old-window-end))))
+        ;; A rebuild after scrolling must not reuse source rows with positions
+        ;; from before the hidden insertion.  The painted matrix stays valid.
+        (emacs-window-set-window-parameter
+         window 'emacs-redisplay-source-cache nil)
+        (let ((line-cache (emacs-redisplay-glyph-matrix-line-cache matrix)))
+          (when (vectorp line-cache) (fillarray line-cache nil)))
+        (let* ((line-spans
+                (emacs-redisplay--cursor-only-line-spans
+                 window buffer (aref old-fp 23) width old-point new-point)))
+          (unless (equal (aref old-fp 23) line-spans)
+            (emacs-redisplay--refresh-cursor-only-lines
+             matrix window buffer width height line-spans))
+          (aset new-fp 23 line-spans)
+          (setf (emacs-redisplay-glyph-matrix-cursor matrix) nil
+                (emacs-redisplay-glyph-matrix-fingerprint matrix) new-fp))
+        t))))
+(defun emacs-redisplay--visible-insert-line-spans-stable-p
+    (window buffer old-spans width old-point new-point)
+  "Whether a printable insertion leaves cached standard mode/header lines intact."
+  (let* ((mode-key (nth 4 old-spans))
+         (header-key (nth 5 old-spans))
+         (mode-face (if (eq window (emacs-window-selected-window))
+                        'mode-line 'mode-line-inactive))
+         (mode-format (emacs-redisplay--mode-line-format buffer))
+         (header-format (emacs-redisplay--header-line-format buffer))
+         (variables
+          '(mode-line-front-space mode-line-mule-info mode-line-client
+            mode-line-modified mode-line-remote mode-line-window-dedicated
+            mode-line-frame-identification mode-line-buffer-identification
+            mode-line-position project-mode-line project-mode-line-format
+            vc-mode mode-line-modes mode-line-misc-info mode-line-end-spaces
+            mode-line-modes-delimiters global-mode-string))
+         (mode-values
+          (mapcar (lambda (symbol)
+                    (cons symbol
+                          (emacs-redisplay--ml-cache-value-key
+                           (emacs-redisplay--ml-local symbol buffer nil))))
+                  variables)))
+    (and (vectorp mode-key) (> (length mode-key) 20)
+         (eq (aref mode-key 0) :standard)
+         (= (aref mode-key 1) width)
+         (eq (aref mode-key 2) mode-face)
+         (equal (aref mode-key 3) (buffer-name buffer))
+         (equal (aref mode-key 4) (buffer-local-value 'buffer-file-name buffer))
+         (eq (aref mode-key 5) (buffer-local-value 'major-mode buffer))
+         (equal (aref mode-key 6) (buffer-local-value 'mode-name buffer))
+         (equal (aref mode-key 7) (buffer-modified-p buffer))
+         (equal (aref mode-key 8) (buffer-local-value 'buffer-read-only buffer))
+         (equal (aref mode-key 9) (emacs-redisplay--ml-narrowed-p buffer))
+         (not (emacs-redisplay--ml-local 'column-number-mode buffer nil))
+         (not (emacs-redisplay--ml-local 'size-indication-mode buffer nil))
+         (equal (aref mode-key 13) (buffer-local-value 'default-directory buffer))
+         (equal (aref mode-key 14)
+                (buffer-local-value 'buffer-file-coding-system buffer))
+         (equal (aref mode-key 15)
+                (emacs-redisplay--ml-cache-minor-mode-key buffer))
+         (equal (aref mode-key 16) mode-values)
+         (and (null header-format)
+              (vectorp header-key) (= (length header-key) 3)
+              (eq (aref header-key 0) :empty)
+              (= (aref header-key 1) width))
+         (emacs-redisplay--mode-line-point-values-equal-p
+          window buffer old-point new-point width))))
+
+(defun emacs-redisplay--visible-row-insert-only-p
+    (buffer window matrix old-fp new-fp width height)
+  "Update one visible row after a printable single-character insertion."
+  (when (and (emacs-redisplay--standard-buffer-p buffer)
+             old-fp new-fp (> (length old-fp) 39)
+             (= (length old-fp) (length new-fp))
+             (eq (aref old-fp 0) buffer)
+             (eq window (emacs-window-selected-window))
+             (eq buffer (emacs-window-window-buffer window))
+             (= 1 (- (aref new-fp 1) (aref old-fp 1)))
+             (= 1 (- (aref new-fp 2) (aref old-fp 2)))
+             (= 1 (- (aref new-fp 4) (aref old-fp 4)))
+             (integerp (aref old-fp 5)) (integerp (aref new-fp 5))
+             (let ((tick-delta (- (aref new-fp 5) (aref old-fp 5)))
+                   (chars-delta (- (aref new-fp 39) (aref old-fp 39))))
+               (and (= tick-delta chars-delta)
+                    (or (= tick-delta 1)
+                        (and (= tick-delta 2)
+                             (buffer-local-value (intern "font-lock-mode") buffer)
+                             (buffer-local-value (intern "jit-lock-mode") buffer)))))
+             (integerp (aref old-fp 39)) (integerp (aref new-fp 39))
+             (= (- (aref new-fp 39) (aref old-fp 39))
+                (- (aref new-fp 5) (aref old-fp 5)))
+             (= 1 (- (aref new-fp 7) (aref old-fp 7)))
+             (= (aref old-fp 6) (aref new-fp 6))
+             (= (aref old-fp 2) (aref old-fp 7))
+             (= (aref new-fp 2) (aref new-fp 7))
+             (let ((old (copy-sequence old-fp))
+                   (new (copy-sequence new-fp)))
+               (dolist (index '(1 2 4 5 7 23 39))
+                 (aset old index nil)
+                 (aset new index nil))
+               (equal old new)))
+    (let* ((old-point (aref old-fp 2))
+           (new-point (aref new-fp 2))
+           (inserted (with-current-buffer buffer
+                       (buffer-substring-no-properties old-point new-point)))
+           (cursor (emacs-redisplay--cursor-for-point matrix old-point))
+           (row-index (car-safe cursor))
+           (rows (emacs-redisplay-glyph-matrix-rows matrix))
+           (row (and (integerp row-index) (>= row-index 0)
+                     (< row-index (length rows)) (aref rows row-index)))
+           (row-start (and row (emacs-redisplay-glyph-row-start-pos row)))
+           (old-row-end (and row (emacs-redisplay-glyph-row-end-pos row)))
+           (new-row-end (and (integerp old-row-end) (1+ old-row-end)))
+           (simple-layout
+            (and (not emacs-redisplay-word-wrap)
+                 (not (emacs-redisplay--ml-local 'display-line-numbers buffer nil))
+                 (not (emacs-redisplay--ml-local 'line-prefix buffer nil))
+                 (not (emacs-redisplay--ml-local 'wrap-prefix buffer nil))
+                 (not (emacs-redisplay--right-divider-p window))
+                 (or (not (fboundp 'window-hscroll))
+                     (zerop (condition-case nil (window-hscroll window) (error 0))))
+                 (not (eq (emacs-redisplay--explicit-buffer-paragraph-direction buffer)
+                          'right-to-left)))))
+      (when (and (= (length inserted) 1)
+                 (let ((char (aref inserted 0))) (and (>= char 32) (<= char 126)))
+                 (not (emacs-redisplay--point-hidden-p buffer old-point))
+                 (not (emacs-redisplay--point-hidden-p buffer new-point))
+                 row (integerp row-start) (integerp old-row-end)
+                 (<= row-start old-point) (<= old-point old-row-end)
+                 (eq (emacs-redisplay-glyph-row-direction row) 'left-to-right)
+                 simple-layout)
+        (let* ((reserved
+                (emacs-window-window-parameter
+                 window 'emacs-redisplay-native-body-columns-reserved))
+               (body-width
+                (max 1 (- width
+                          (if (and (integerp reserved) (> reserved 0)) reserved 0))))
+               (overlays (emacs-redisplay--overlays-in
+                          (aref old-fp 6) (aref new-fp 4) buffer))
+               (text (with-current-buffer buffer
+                       (buffer-substring-no-properties row-start new-row-end)))
+               (tokens (emacs-redisplay--display-tokens
+                        text row-start buffer overlays))
+               (entries (emacs-redisplay--token-rows
+                         tokens row-start new-row-end body-width buffer))
+               (entry (car entries))
+               (tail (cadr entries))
+               (single-row-p
+                (and entry (= (nth 1 entry) row-start)
+                     (= (nth 2 entry) new-row-end)
+                     (or (null tail)
+                         (and (= (nth 1 tail) new-row-end)
+                              (= (nth 2 tail) new-row-end)
+                              (cl-every #'null (append (car tail) nil)))))))
+          (when (and single-row-p
+                     (not (nth 7 entry)) (not (nth 8 entry))
+                     (not (emacs-redisplay-glyph-row-left-truncated-p row))
+                     (not (emacs-redisplay-glyph-row-right-truncated-p row))
+                     (not (emacs-redisplay--contains-rtl-strong-p text)))
+            ;; A terminal newline emits an empty sentinel row; the previous
+            ;; painted row remains the sole changed row.
+            (setf (nth 3 entry)
+                  (emacs-redisplay-glyph-row-continuation-p row))
+            (let* ((vec (car entry))
+                   (old-hash (emacs-redisplay-glyph-row-hash row))
+                   (key (or (nth 4 entry)
+                            (emacs-redisplay--row-input-key vec row-start)))
+                   (line-spans nil))
+              (emacs-redisplay--fill-row row vec width row-start new-row-end)
+              (setf (emacs-redisplay-glyph-row-continuation-p row) (nth 3 entry)
+                    (emacs-redisplay-glyph-row-direction row) 'left-to-right
+                    (emacs-redisplay-glyph-row-left-truncated-p row) (nth 7 entry)
+                    (emacs-redisplay-glyph-row-right-truncated-p row) (nth 8 entry)
+                    (emacs-redisplay-glyph-row-hash row)
+                    (logxor (emacs-redisplay-glyph-row-hash row)
+                            (if (nth 7 entry) #x40000000 0)
+                            (if (nth 8 entry) #x80000000 0)))
+              (aset (emacs-redisplay-glyph-matrix-line-cache matrix) row-index key)
+              (aset (emacs-redisplay-glyph-matrix-dirty-set matrix) row-index
+                    (/= old-hash (emacs-redisplay-glyph-row-hash row)))
+              (let ((index (1+ row-index)))
+                (while (< index (length rows))
+                  (let* ((after (aref rows index))
+                         (after-start (emacs-redisplay-glyph-row-start-pos after))
+                         (after-end (emacs-redisplay-glyph-row-end-pos after)))
+                    (when (and (integerp after-start) (integerp after-end)
+                               (>= after-start old-row-end))
+                      (emacs-redisplay--shift-row-positions
+                       after 1 (1+ after-start) (1+ after-end))))
+                  (setq index (1+ index))))
+              (let ((old-window-end
+                     (emacs-window-window-parameter
+                      window 'emacs-redisplay-window-end)))
+                (when (and (integerp old-window-end) (>= old-window-end old-point))
+                  (emacs-window-set-window-parameter
+                   window 'emacs-redisplay-window-end (1+ old-window-end))))
+              (setq line-spans
+                    (if (emacs-redisplay--visible-insert-line-spans-stable-p
+                         window buffer (aref old-fp 23) width old-point new-point)
+                        (aref old-fp 23)
+                      (emacs-redisplay--snapshot-line-spans
+                       window buffer width (aref old-fp 23))))
+              (unless (equal (aref old-fp 23) line-spans)
+                (emacs-redisplay--refresh-cursor-only-lines
+                 matrix window buffer width height line-spans))
+              (aset new-fp 23 line-spans)
+              (setf (emacs-redisplay-glyph-matrix-cursor matrix)
+                    (emacs-redisplay--cursor-for-point matrix new-point)
+                    (emacs-redisplay-glyph-matrix-fingerprint matrix) new-fp)
+              t)))))))
 
 (defun emacs-redisplay--point-hidden-p (buffer position)
   "Whether POSITION is hidden by text or overlay invisibility in BUFFER."
@@ -4669,6 +4967,22 @@ face registry) must invoke
       matrix)
      (cursor-only-p
       (emacs-redisplay--log "redisplay-window handle=%S w=%S cursor-only"
+                            (emacs-redisplay-handle-id handle)
+                            (emacs-redisplay--cache-key window))
+      matrix)
+     ((emacs-redisplay--hidden-insert-only-p
+       buffer window matrix
+       (emacs-redisplay-glyph-matrix-fingerprint matrix)
+       new-fp width height)
+      (emacs-redisplay--log "redisplay-window handle=%S w=%S hidden-insert"
+                            (emacs-redisplay-handle-id handle)
+                            (emacs-redisplay--cache-key window))
+      matrix)
+     ((emacs-redisplay--visible-row-insert-only-p
+       buffer window matrix
+       (emacs-redisplay-glyph-matrix-fingerprint matrix)
+       new-fp width height)
+      (emacs-redisplay--log "redisplay-window handle=%S w=%S visible-row-insert"
                             (emacs-redisplay-handle-id handle)
                             (emacs-redisplay--cache-key window))
       matrix)
