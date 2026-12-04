@@ -11637,7 +11637,7 @@ for a killed buffer: `marker-buffer' of such a marker answers nil)."
   (let ((object (make-symbol "overlay")))
     `(let ((,object ,ov))
        (unless (and (recordp ,object)
-                    (eq (nelisp--record-type ,object) 'nelisp-overlay))
+                    (eq (aref ,object 0) 'nelisp-overlay))
          (signal 'wrong-type-argument (list 'overlayp ,object))))))
 
 (defun nelisp-ov--node-offset (tick node)
@@ -11744,29 +11744,35 @@ for a killed buffer: `marker-buffer' of such a marker answers nil)."
           (setf (nelisp-itn-right node) nil)))
       (setf (nelisp-buffer-overlays b) nil))))
 
-(defun nelisp-ov--get (ov prop)
-  "Return PROP from OV, including category and alias fallbacks."
-  (let ((plist (nelisp-ov--plist ov)))
+(defmacro nelisp-ov--get (overlay property)
+  "Read PROPERTY from OVERLAY, inlining the first plist entry."
+  (let ((plist (make-symbol "plist"))
+        (key (make-symbol "property")))
+    `(let ((,plist (nelisp-ov--plist ,overlay))
+           (,key ,property))
+       (cond
+        ((null ,plist) nil)
+        ((eq (car ,plist) ,key) (car (cdr ,plist)))
+        (t (nelisp-ov--lookup-plist ,plist ,key))))))
+
+(defun nelisp-ov--lookup-plist (plist prop)
+  "Find PROP in PLIST, considering category and property aliases."
+  (let ((tail plist) (fallback nil))
+    (while (and (consp tail) (not (eq (car tail) prop)))
+      (let ((value (car-safe (cdr tail))))
+        (when (and (eq (car tail) 'category) (symbolp value))
+          (setq fallback (get value prop))))
+      (setq tail (cdr-safe (cdr tail))))
     (cond
-     ((null plist) nil)
-     ((eq (car plist) prop) (car (cdr plist)))
-     (t
-      (let ((tail plist) (fallback nil))
-        (while (and (consp tail) (not (eq (car tail) prop)))
-          (let ((value (car-safe (cdr tail))))
-            (when (and (eq (car tail) 'category) (symbolp value))
-              (setq fallback (get value prop))))
-          (setq tail (cdr-safe (cdr tail))))
-        (cond
-         ((consp tail) (car-safe (cdr tail)))
-         (fallback fallback)
-         ((and (boundp 'char-property-alias-alist) char-property-alias-alist)
-          (let ((alts (cdr (assq prop char-property-alias-alist)))
-                (value nil))
-            (while (and (null value) (consp alts))
-              (setq value (plist-get plist (car alts))
-                    alts (cdr alts)))
-            value))))))))
+     ((consp tail) (car-safe (cdr tail)))
+     (fallback fallback)
+     ((and (boundp 'char-property-alias-alist) char-property-alias-alist)
+      (let ((alts (cdr (assq prop char-property-alias-alist)))
+            (value nil))
+        (while (and (null value) (consp alts))
+          (setq value (plist-get plist (car alts))
+                alts (cdr alts)))
+        value)))))
 
 (defun nelisp-ov--delete (ov)
   "Fdelete_overlay."
@@ -11915,22 +11921,74 @@ result depends on the algorithm; GNU's `qsort' on glibc is this top-down merge."
           (setq i (1- i))))
       out)))
 
-(defun nelisp-ov--in (b beg end empty)
+(defmacro nelisp-ov--scan (tree begin end node &rest body)
+  "Visit NODEs overlapping BEGIN..END of TREE, in ascending order.
+Only save a node when descending into a left subtree that can overlap."
+  (let ((cursor (make-symbol "cursor"))
+        (pending (make-symbol "pending"))
+        (tick (make-symbol "tick"))
+        (low (make-symbol "low"))
+        (high (make-symbol "high"))
+        (left (make-symbol "left")))
+    `(let ((,cursor (nelisp-itree-root ,tree))
+           (,tick (nelisp-itree-otick ,tree))
+           (,low ,begin)
+           (,high ,end)
+           (,pending nil)
+           (,left nil)
+           (,node nil))
+       (while (or ,cursor ,pending)
+         (setq ,node nil)
+         (if ,cursor
+             (progn
+               (unless (= (nelisp-itn-otick ,cursor) ,tick)
+                 (nelisp-itree--inherit-offset ,tick ,cursor))
+               (if (<= (nelisp-itn-limit ,cursor) ,low)
+                   (setq ,cursor nil)
+                 (setq ,left (nelisp-itn-left ,cursor))
+                 (cond
+                  ((>= (nelisp-itn-begin ,cursor) ,high)
+                   (setq ,cursor ,left))
+                  ((and ,left
+                        (progn
+                          (unless (= (nelisp-itn-otick ,left) ,tick)
+                            (nelisp-itree--inherit-offset ,tick ,left))
+                          (> (nelisp-itn-limit ,left) ,low)))
+                   (setq ,pending (cons ,cursor ,pending)
+                         ,cursor ,left))
+                  (t
+                   (setq ,node ,cursor
+                         ,cursor (nelisp-itn-right ,cursor))))))
+           (setq ,node (car ,pending)
+                 ,pending (cdr ,pending)
+                 ,cursor (nelisp-itn-right ,node)))
+         (when (and ,node (> (nelisp-itn-end ,node) ,low))
+           ,@body)))))
+
+(defun nelisp-ov--at (buffer position)
+  "Return the nonempty overlays covering POSITION in BUFFER."
+  (let ((tree (nelisp-buffer-overlays buffer))
+        (overlays nil))
+    (when tree
+      (nelisp-ov--scan tree position (1+ position) node
+        (setq overlays (cons (nelisp-itn-ov node) overlays))))
+    (if (cdr overlays) (nreverse overlays) overlays)))
+
+(defun nelisp-ov--in (b beg end)
   "Return overlays of B overlapping BEG through END in tree order."
   (let ((tree (nelisp-buffer-overlays b))
         (acc nil))
     (when tree
       ;; A zero-width query can return an empty overlay at BEG even
       ;; when the right boundary excludes ordinary overlays starting there.
-      (let* ((include-end (and empty (or (>= beg end) (> end (nelisp-buffer-len b)))))
+      (let* ((include-end (or (>= beg end) (> end (nelisp-buffer-len b))))
              (limit (if include-end (1+ end) end))
              (it (nelisp-itree--iter-start tree beg limit 0))
              (node nil))
         (while (setq node (nelisp-itree--iter-next it))
           (let ((nb (nelisp-itn-begin node))
                 (ne (nelisp-itn-end node)))
-            (when (and (or empty (not (= nb ne)))
-                       (or (< nb end) (and include-end (= nb ne end))))
+            (when (or (< nb end) (and include-end (= nb ne end)))
               (setq acc (cons (nelisp-itn-ov node) acc)))))))
     (if (cdr acc) (nreverse acc) acc)))
 
@@ -13164,12 +13222,12 @@ properties to maintain (`nelisp-insert' with a string does those).  The bookkeep
 (defun nelisp-overlays-at (pos &optional buf)
   "Return the overlays in BUF that cover the character at POS."
   (let ((b (nelisp-buffer--ambient buf)))
-    (nelisp-ov--in b pos (1+ pos) nil)))
+    (nelisp-ov--at b pos)))
 
 (defun nelisp-overlays-in (start end &optional buf)
   "Return the overlays in BUF that overlap [START, END], empty ones included."
   (let ((b (nelisp-buffer--ambient buf)))
-    (nelisp-ov--in b start end t)))
+    (nelisp-ov--in b start end)))
 
 ;; ---- text-property engine (Doc 210) -----------------------------------
 ;; GNU keeps the text properties of a string or buffer in one balanced tree of
@@ -15274,7 +15332,7 @@ buffer."
     "Return a list of the overlays that contain the character at POS.
 If SORTED is non-nil, then sort them in decreasing priority order."
     (let* ((pos (if (integerp pos) pos (nelisp-ov--pos pos)))
-           (overlays (nelisp-ov--in nelisp--current-buffer pos (1+ pos) nil)))
+           (overlays (nelisp-ov--at nelisp--current-buffer pos)))
       (if (and sorted overlays)
           (nreverse (nelisp-ov--sort overlays
                                      (and (not (eq sorted t))
@@ -15288,7 +15346,7 @@ If SORTED is non-nil, then sort them in decreasing priority order."
     "Return a list of the overlays that overlap the region BEG ... END."
     (let ((beg (if (integerp beg) beg (nelisp-ov--pos beg)))
           (end (if (integerp end) end (nelisp-ov--pos end))))
-      (nelisp-ov--in nelisp--current-buffer beg end t))))
+      (nelisp-ov--in nelisp--current-buffer beg end))))
 
 (unless (fboundp 'next-overlay-change)
   (defun next-overlay-change (pos)
@@ -15414,62 +15472,60 @@ properties)."
           (signal 'args-out-of-range (list position)))
         (let ((tree (nelisp-buffer-overlays b)))
           (when tree
-            (let ((it (nelisp-itree--iter-start tree (if sticky (1- pos) pos) (1+ pos) 0))
-                  (node nil))
-              (while (setq node (nelisp-itree--iter-next it))
-                (let* ((overlay (nelisp-itn-ov node))
-                       (candidate-start (nelisp-itn-begin node))
-                       (candidate-end (nelisp-itn-end node))
-                       (tem (and (if sticky
-                                     (and (<= candidate-start pos candidate-end)
-                                          (not (and (= candidate-start pos)
-                                                    (nelisp-itn-front-advance node)))
-                                          (not (and (= candidate-end pos)
-                                                    (not (nelisp-itn-rear-advance node)))))
-                                   (> candidate-end pos))
-                                 (nelisp-ov--get overlay prop))))
-                  (when tem
-                    (let* ((priority (nelisp-ov--get overlay 'priority))
-                           (candidate-major
-                            (cond ((null priority) 0)
-                                  ((integerp priority) priority)
-                                  ((consp priority)
-                                   (if (integerp (car priority)) (car priority) 0))
-                                  (t 0)))
-                           (candidate-minor
-                            (if (and (consp priority) (integerp (cdr priority)))
-                                (cdr priority)
-                              0))
-                           ;; This is `nelisp-ov--compare' specialized to one
-                           ;; winning overlay, with its fields cached across
-                           ;; the itree walk instead of allocating a sortvec.
-                           (better
-                            (or (null best)
-                                (cond
-                                 ((not (= best-major candidate-major))
-                                  (< best-major candidate-major))
-                                 ((< best-start candidate-start)
-                                  (not (and (< best-end candidate-end)
-                                            (> best-minor candidate-minor))))
-                                 ((> best-start candidate-start)
-                                  (and (> best-end candidate-end)
-                                       (< best-minor candidate-minor)))
-                                 ((not (= best-end candidate-end))
-                                  (> best-end candidate-end))
-                                 ((not (= best-minor candidate-minor))
-                                  (< best-minor candidate-minor))
-                                 ((eq best overlay) nil)
-                                 (t (< (or best-id
-                                           (setq best-id (nelisp-ov--id best)))
-                                       (nelisp-ov--id overlay)))))))
-                      (when better
-                        (setq best overlay
-                              best-value tem
-                              best-start candidate-start
-                              best-end candidate-end
-                              best-major candidate-major
-                              best-minor candidate-minor
-                              best-id nil)))))))))
+            (nelisp-ov--scan tree (if sticky (1- pos) pos) (1+ pos) node
+              (let* ((overlay (nelisp-itn-ov node))
+                     (candidate-start (nelisp-itn-begin node))
+                     (candidate-end (nelisp-itn-end node))
+                     (tem (and (if sticky
+                                   (and (<= candidate-start pos candidate-end)
+                                        (not (and (= candidate-start pos)
+                                                  (nelisp-itn-front-advance node)))
+                                        (not (and (= candidate-end pos)
+                                                  (not (nelisp-itn-rear-advance node)))))
+                                 (> candidate-end pos))
+                               (nelisp-ov--get overlay prop))))
+                (when tem
+                  (let* ((priority (nelisp-ov--get overlay 'priority))
+                         (candidate-major
+                          (cond ((null priority) 0)
+                                ((integerp priority) priority)
+                                ((consp priority)
+                                 (if (integerp (car priority)) (car priority) 0))
+                                (t 0)))
+                         (candidate-minor
+                          (if (and (consp priority) (integerp (cdr priority)))
+                              (cdr priority)
+                            0))
+                         ;; This is `nelisp-ov--compare' specialized to one
+                         ;; winning overlay, with its fields cached across
+                         ;; the itree walk instead of allocating a sortvec.
+                         (better
+                          (or (null best)
+                              (cond
+                               ((not (= best-major candidate-major))
+                                (< best-major candidate-major))
+                               ((< best-start candidate-start)
+                                (not (and (< best-end candidate-end)
+                                          (> best-minor candidate-minor))))
+                               ((> best-start candidate-start)
+                                (and (> best-end candidate-end)
+                                     (< best-minor candidate-minor)))
+                               ((not (= best-end candidate-end))
+                                (> best-end candidate-end))
+                               ((not (= best-minor candidate-minor))
+                                (< best-minor candidate-minor))
+                               ((eq best overlay) nil)
+                               (t (< (or best-id
+                                         (setq best-id (nelisp-ov--id best)))
+                                     (nelisp-ov--id overlay)))))))
+                    (when better
+                      (setq best overlay
+                            best-value tem
+                            best-start candidate-start
+                            best-end candidate-end
+                            best-major candidate-major
+                            best-minor candidate-minor
+                            best-id nil))))))))
         (and best (if with-overlay
                       (cons best-value best)
                     best-value))))))

@@ -2647,8 +2647,8 @@ pinned-collision ns-collision-divergent	nelisp-kill-buffer	scripts/nelisp-stdlib
 pinned-collision ns-collision-divergent	nelisp-make-overlay	scripts/nelisp-stdlib-prelude.el src/nelisp-buffer.el	b9914b1e4cb4
 pinned-collision ns-collision-divergent	nelisp-overlay-get	scripts/nelisp-stdlib-prelude.el src/nelisp-buffer.el	aa5e90ba5188
 pinned-collision ns-collision-divergent	nelisp-overlay-put	scripts/nelisp-stdlib-prelude.el src/nelisp-buffer.el	b781da25529d
-pinned-collision ns-collision-divergent	nelisp-overlays-at	scripts/nelisp-stdlib-prelude.el src/nelisp-buffer.el	582d1b2290dd
-pinned-collision ns-collision-divergent	nelisp-overlays-in	scripts/nelisp-stdlib-prelude.el src/nelisp-buffer.el	4dbc65ee6715
+pinned-collision ns-collision-divergent	nelisp-overlays-at	scripts/nelisp-stdlib-prelude.el src/nelisp-buffer.el	64816d04fb98
+pinned-collision ns-collision-divergent	nelisp-overlays-in	scripts/nelisp-stdlib-prelude.el src/nelisp-buffer.el	9549f3b52b8e
 pinned-collision ns-collision-divergent	nelisp-put-text-property	scripts/nelisp-stdlib-prelude.el src/nelisp-buffer.el	7b654ad92f6c
 pinned-collision ns-collision-divergent	nelisp-remove-text-properties	scripts/nelisp-stdlib-prelude.el src/nelisp-buffer.el	d9f5b091bdbf
 pinned-collision ns-collision-divergent	nelisp-sqlite-close	packages/emacs-lib-core/src/emacs-cc-sqlite-1.el packages/nelisp-sqlite/src/nelisp-sqlite.el	c8a2366075bf
@@ -2685,8 +2685,8 @@ pinned-collision ns-collision-divergent	overlay-lists	packages/emacs-lib-core/sr
 pinned-collision ns-collision-divergent	overlay-put	packages/emacs-lib-core/src/emacs-cc-census-buffer-w203.el scripts/nelisp-stdlib-prelude.el	25230737261a
 pinned-collision ns-collision-divergent	overlay-recenter	packages/emacs-lib-core/src/emacs-buffer-builtins.el scripts/nelisp-stdlib-prelude.el	f9ef79a5f720
 pinned-collision ns-collision-divergent	overlayp	packages/emacs-lib-core/src/emacs-buffer-builtins.el scripts/nelisp-stdlib-prelude.el	4d290197c08c
-pinned-collision ns-collision-divergent	overlays-at	packages/emacs-lib-core/src/emacs-cc-census-buffer-w204.el scripts/nelisp-stdlib-prelude.el	d56677e4d5d9
-pinned-collision ns-collision-divergent	overlays-in	packages/emacs-lib-core/src/emacs-cc-census-buffer-w204.el scripts/nelisp-stdlib-prelude.el	5c587feeb61c
+pinned-collision ns-collision-divergent	overlays-at	packages/emacs-lib-core/src/emacs-cc-census-buffer-w204.el scripts/nelisp-stdlib-prelude.el	7c8d4015357d
+pinned-collision ns-collision-divergent	overlays-in	packages/emacs-lib-core/src/emacs-cc-census-buffer-w204.el scripts/nelisp-stdlib-prelude.el	5f169416d9f8
 pinned-collision ns-collision-divergent	parse-colon-path	packages/emacs-lib-core/src/emacs-stub.el scripts/nelisp-stdlib-prelude.el	55c0ca15e71e
 pinned-collision ns-collision-divergent	parse-partial-sexp	packages/emacs-lib-core/src/emacs-syntax-table.el scripts/nelisp-stdlib-prelude.el	bad7d1481cc5
 pinned-collision ns-collision-divergent	path-separator	packages/emacs-lib-core/src/emacs-vars.el packages/nelisp-process/src/nelisp-process.el scripts/nelisp-stdlib-prelude.el	e38389905241

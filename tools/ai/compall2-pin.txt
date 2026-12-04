@@ -243,7 +243,7 @@ nelisp--file-name-slice-dispatch
 nelisp--stat-lisp-time
 nelisp--stat-mode-string
 nelisp-itree--iter-next-in-subtree
-nelisp-ov--get
+nelisp-ov--lookup-plist
 nelisp-itree--iter-first-node
 nelisp-ov--char-property-lookup
 emacs-buffer-builtins--get-text-property-around
@@ -337,3 +337,4 @@ nelisp-itree--inherit-offset
 nelisp-ov--sort
 nelisp-ov--compare
 nelisp-ov--msort
+nelisp-ov--at
