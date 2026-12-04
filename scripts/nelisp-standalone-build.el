@@ -1007,6 +1007,8 @@ WORD, m5_fx_word_ptr for a non-symbol pointer WORD that is not a view).")
      464
      ;; Write masks indexed by the low bits of each watched cons address.
      262144
+     ;; FX table storage validated and watched for a structural epoch.
+     16
      ;; Addresses and write masks for objects used by prepared FX entries.
      2097152
      ;; Prepared FX structural mutation epoch.
@@ -1477,7 +1479,12 @@ storage — not an arena reservation."
                                  8)
                               :section 'bss :bind 'global :type 'object))
     (list (nelisp-link-symbol "nl_fx_cons_filter"
-                              (- (nelisp-standalone--driver-bss-size) 262144 2097152 8 4096 65536 184
+                              (- (nelisp-standalone--driver-bss-size) 262144 16 2097152 8 4096 65536 184
+                                 (if (eq (nelisp-standalone-arena-rewrite-target) 'windows-x86_64)
+                                     160 0))
+                              :section 'bss :bind 'global :type 'object))
+    (list (nelisp-link-symbol "nl_fx_watched_table"
+                              (- (nelisp-standalone--driver-bss-size) 16 2097152 8 4096 65536 184
                                  (if (eq (nelisp-standalone-arena-rewrite-target) 'windows-x86_64)
                                      160 0))
                               :section 'bss :bind 'global :type 'object))
@@ -33955,14 +33962,26 @@ bytes are written into a fresh 8-byte buffer instead."
                   (setq found (if (= candidate rec) 1 0)
                         tail (nl_cons_cdr_word tail)))))
              (if (= ok 1) found 0))))))
-    (defun m5_fx_watch_table_storage (table)
-      (let* ((meta (nl_ht_meta_slot table)))
-        (seq
-         (m5_fx_watch_object meta)
-         (m5_fx_watch_object (nl_ht_data_slot table))
-         (m5_fx_watch_object (nl_vector_slot_word meta 11))
-         (m5_fx_watch_object (nl_vector_slot_word meta 12))
-         (m5_fx_watch_object (nl_vector_slot_word meta 14)))))
+    (defun m5_fx_prepare_table (table)
+      ;; Every prepared record uses the same table. Its structural writers
+      ;; advance the epoch before a replacement can be used by preparation.
+      (let* ((state (data-addr nl_fx_watched_table))
+             (epoch (m5_fx_prepare_epoch)))
+        (if (and (= table (ptr-read-u64 state 0))
+                 (= epoch (ptr-read-u64 state 8))) 1
+          (let* ((meta (nl_ht_meta_slot table)))
+            (if (or (= (nl_ht_test_mode table) 0)
+                    (< (nl_vector_length meta) 15)) 0
+              (seq
+               (m5_fx_watch_object meta)
+               (m5_fx_watch_object (nl_ht_data_slot table))
+               (m5_fx_watch_object (nl_vector_slot_word meta 11))
+               (m5_fx_watch_object (nl_vector_slot_word meta 12))
+               (m5_fx_watch_object (nl_vector_slot_word meta 14))
+               (m5_fx_watch_table_binding)
+               (ptr-write-u64 state 0 table)
+               (ptr-write-u64 state 8 epoch)
+               1))))))
     (defun m5_fx_watch_code (rec)
       (let* ((code (nl_vector_slot_word rec 0))
              (guard (if (and (/= code 0) (= (nl_val_tag code) 8)
@@ -34039,17 +34058,14 @@ bytes are written into a fresh 8-byte buffer instead."
                      (rec (if (> head 1) (m5_fx_rec_valid head captured formals) 0)))
                 (if (or (= rec 0)
                         (/= (nl_vector_slot_word rec 7) 3)
-                        (= (nl_ht_test_mode table) 0)
-                        (< (nl_vector_length (nl_ht_meta_slot table)) 15)
+                        (= (m5_fx_prepare_table table) 0)
                         (= (m5_fx_watch_variant head rec) 0)
                         (= (m5_fx_watch_shape box rec captured formals 0) 0)) 0
                   (seq
-                   (m5_fx_watch_table_storage table)
                    (m5_fx_watch_code rec)
                    ;; Refreshing an immediate stamp is not an escape.
                    (if (= rec (ptr-read-u64 box 16)) 0
                      (seq (wf_dirty_escape) (ptr-write-u64 box 16 rec)))
-                   (m5_fx_watch_table_binding)
                    (ptr-write-u64 box 24 (m5_fx_prepared_entry_kind rec env))
                    (ptr-write-u64 box 32 (m5_fx_prepare_epoch))
                    rec)))
@@ -34301,8 +34317,7 @@ bytes are written into a fresh 8-byte buffer instead."
              (table (if (= entry 0) 0 (nl_fx_table_entry_word entry 0))))
         (if (or (= table 0)
                 (/= (ptr-read-u64 (data-addr nl_thread_registry) 0) 0)
-                (= (nl_ht_test_mode table) 0)
-                (< (nl_vector_length (nl_ht_meta_slot table)) 15)
+                (= (m5_fx_prepare_table table) 0)
                 (= (m5_fx_watch_record rec 1) 0)
                 (= (m5_fx_watch_shape box rec captured formals 1) 0)) 0
           (let* ((cv (nl_vector_slot_word rec 7))
@@ -34330,8 +34345,6 @@ bytes are written into a fresh 8-byte buffer instead."
                 (if (/= (ptr-read-u64 box 16) (+ data 6))
                     (seq (wf_dirty_escape) (ptr-write-u64 box 16 (+ data 6))) 0)
                 (m5_fx_watch_object cv)
-                (m5_fx_watch_table_storage table)
-                (m5_fx_watch_table_binding)
                 (ptr-write-u64 box 24 key)
                 (ptr-write-u64 box 32 (m5_fx_prepare_epoch))
                 (+ data 6))))))))
