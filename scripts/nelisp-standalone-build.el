@@ -1005,6 +1005,8 @@ WORD, m5_fx_word_ptr for a non-symbol pointer WORD that is not a view).")
      ;; plain-head fast paths, +208+8i installed object words and +336+8i constants
      ;; data addresses (16 rows).  Zero-fresh on every start.
      464
+     ;; Conservative address filter for objects used by prepared FX entries.
+     262144
      ;; Prepared FX structural mutation epoch.
      8
      ;; Direct-mapped FX table pair indices, 512 unsigned words.
@@ -1471,6 +1473,11 @@ storage — not an arena reservation."
                               (+ (nelisp-standalone--catch-head-offset) 8 128 32 56 96 512 16 128 64 2048 24 32 272 2072 64
                                  (if (nelisp-standalone--census-p) 512 0)
                                  8)
+                              :section 'bss :bind 'global :type 'object))
+    (list (nelisp-link-symbol "nl_fx_dependencies"
+                              (- (nelisp-standalone--driver-bss-size) 262144 8 4096 65536 184
+                                 (if (eq (nelisp-standalone-arena-rewrite-target) 'windows-x86_64)
+                                     160 0))
                               :section 'bss :bind 'global :type 'object))
     (list (nelisp-link-symbol "nl_fx_mutation_epoch"
                               (- (nelisp-standalone--driver-bss-size) 8 4096 65536 184
@@ -17631,18 +17638,34 @@ list groups retain the original leaves/default exactly."
     ;; Use this for mutations that cannot change any prepared FX input.
     (defun wf_dirty_escape ()
       (atomic-fetch-add 268435544 1))
-    ;; For built-in hash tests, only a cons key in the current FX table
-    ;; can change a prepared body's record. The mirror entry is rooted
-    ;; independently; compare payloads for calls that pass a legacy view.
-    (defun wf_dirty_hash_key (key table)
-      (if (= (nl_word_tag64 key) 7)
-          (let* ((entry (nl_fx_tbl_entry)))
-            (if (and (/= entry 0)
-                     (= (nl_word_canon (nl_record_slot_word entry 0))
-                        (nl_word_canon table)))
-                (wf_dirty)
-              (wf_dirty_escape)))
-        (wf_dirty_escape)))
+    ;; Collisions conservatively invalidate prepared entries. This filter
+    ;; holds no Lisp references. Old bits are safe after address reuse, and
+    ;; moving GC invalidates compiled entries before moving dependencies.
+    (defun nl_fx_dependency_address (address)
+      (+ (data-addr nl_fx_dependencies)
+         (logand (logxor (shr address 4) (shr address 18)) 262143)))
+    (defun nl_fx_dependency_slot (object)
+      (nl_fx_dependency_address (nl_word_payload object)))
+    (defun wf_dirty_fx_object (object)
+      (if (= (ptr-read-u8 (nl_fx_dependency_slot object) 0) 0)
+          (wf_dirty_escape)
+        (wf_dirty)))
+    (defun wf_dirty_fx_cdr (cell)
+      ;; A cached capture retains the binding cons, and reads its cdr live.
+      ;; A cell that also belongs to a watched spine still invalidates.
+      (if (= (logand (ptr-read-u8 (nl_fx_dependency_slot cell) 0) 2) 0)
+          (wf_dirty_escape)
+        (wf_dirty)))
+    ;; Writes can also replace the FX table's backing arrays during growth.
+    ;; Keep the conservative barrier if the cached owner is temporarily stale.
+    (defun wf_dirty_hash_table (table)
+      (let* ((entry (nl_fx_tbl_entry)))
+        (if (if (= entry 0)
+                (/= (ptr-read-u64 (data-addr nl_fx_tbl_cache) 0) 0)
+              (= (nl_word_canon (nl_record_slot_word entry 0))
+                 (nl_word_canon table)))
+            (wf_dirty)
+          (wf_dirty_escape))))
     ;; Char-table write epoch (F415).  A counter in the reserved arena slot
     ;; 268436312 (+856; unused anywhere in scripts/ lisp/ tools/ packages/
     ;; test/ in decimal, hex or base+offset form; zero-fresh per process).
@@ -21964,7 +21987,7 @@ eval applyfn.")
       (let* ((table (wf_arg_word args 2)) (custom (nl_ht_custom_function_w table 3)))
         (if (= custom 3)
             (let* ((key (wf_arg_word args 0)))
-              (seq (wf_dirty_hash_key key table)
+              (seq (wf_dirty_hash_table table)
                    (nl_ht_put_values_w key (wf_arg_word args 1) table 0)))
           (seq (wf_dirty) (nl_apply_function_w custom args env 0)))))
     (defun nl_ht_put (args out) (nl_abi_word_to_rc (nl_ht_put_w args 0) out))
@@ -22109,7 +22132,7 @@ eval applyfn.")
     (defun nl_ht_rem_w (args env)
       (let* ((table (wf_arg_word args 1)) (custom (nl_ht_custom_function_w table 4)))
         (if (= custom 3)
-            (seq (wf_dirty_hash_key (wf_arg_word args 0) table)
+            (seq (wf_dirty_hash_table table)
                  (nl_ht_identity_sync table) (nl_ht_rem_synced_w args 0))
           (seq (wf_dirty) (nl_apply_function_w custom args env 0)))))
     (defun nl_ht_rem (args out) (nl_abi_word_to_rc (nl_ht_rem_w args 0) out))
@@ -24745,7 +24768,7 @@ bytes are written into a fresh 8-byte buffer instead."
                       (let* ((data (+ (nl_word_payload arr) 8)))
                         (if (= opcode 73)
                             (let ((value (ptr-read-u64 mem (* (- sp 1) 8))))
-                              (seq (wf_dirty)
+                              (seq (wf_dirty_fx_object arr)
                                    (ptr-write-u64 (+ data (* i 8)) 0 value)
                                    (ptr-write-u64 (+ mem (* (- sp arity) 8)) 0 value) 0))
                           (seq (ptr-write-u64 (+ mem (* (- sp arity) 8)) 0
@@ -24761,7 +24784,7 @@ bytes are written into a fresh 8-byte buffer instead."
                         (if (= opcode 73)
                             (if (= i 0) 2
                               (let* ((value (ptr-read-u64 mem (* (- sp 1) 8))))
-                                (seq (wf_dirty)
+                                (seq (wf_dirty_escape)
                                      (ptr-write-u64 (+ (nl_word_payload arr) (+ 16 (* (- i 1) 8))) 0
                                                     (if (= (logand value 3) 1) value (nl_word_canon value)))
                                      (ptr-write-u64 (+ mem (* (- sp arity) 8)) 0 value) 0)))
@@ -30637,7 +30660,7 @@ bytes are written into a fresh 8-byte buffer instead."
                                    (let* ((cell (heap-read-u64 mem (* (- sp 2) 8)))
                                           (value (heap-read-u64 mem (* (- sp 1) 8))))
                                      (if (if (= (logand cell 7) 2) (/= (logand value 7) 0) 0)
-                                         (seq (wf_dirty)
+                                         (seq (if (= raw 160) (wf_dirty_fx_object cell) (wf_dirty_fx_cdr cell))
                                               (ptr-write-u64 (- cell 2) (if (= raw 160) 0 8) value)
                                               (ptr-write-u64 mem (* (- sp 2) 8) value)
                                               (setq sp (- sp 1))
@@ -33846,6 +33869,82 @@ bytes are written into a fresh 8-byte buffer instead."
             (if (if (= kind 1) (> entry 0) (= entry -3))
                 (ptr-read-u64 box 16) 0))
         0))
+    (defun m5_fx_watch_object (object)
+      (if (and (/= object 0) (= (logand object 1) 0))
+          (ptr-write-u8 (nl_fx_dependency_slot object) 0 3)
+        0))
+    (defun m5_fx_watch_record (rec pairs)
+      (seq
+       (m5_fx_watch_object rec)
+       (and (= (m5_fx_watch_spine (nl_vector_slot_word rec 8) pairs) 1)
+            (= (m5_fx_watch_spine (nl_vector_slot_word rec 9) 0) 1))))
+    (defun m5_fx_watch_variant (head rec)
+      (if (= (m5_fx_watch_record head 0) 0) 0
+        (if (= head rec) 1
+          (let* ((tail (nl_vector_slot_word head 10)) (ok 1) (found 0))
+            (seq
+             (while (and (= ok 1) (= found 0) (= (m5_fx_word_cons_p tail 0) 1))
+               (let* ((candidate (nl_cons_car_word tail)))
+                 (seq
+                  (m5_fx_watch_object tail)
+                  (if (and (/= candidate 0) (= (nl_val_tag candidate) 8)
+                           (>= (nl_vector_length candidate) 10))
+                      (setq ok (m5_fx_watch_record candidate 0)) 0)
+                  (setq found (if (= candidate rec) 1 0)
+                        tail (nl_cons_cdr_word tail)))))
+             (if (= ok 1) found 0))))))
+    (defun m5_fx_watch_table_storage (table)
+      (let* ((meta (nl_ht_meta_slot table)))
+        (seq
+         (m5_fx_watch_object meta)
+         (m5_fx_watch_object (nl_ht_data_slot table))
+         (m5_fx_watch_object (nl_vector_slot_word meta 11))
+         (m5_fx_watch_object (nl_vector_slot_word meta 12))
+         (m5_fx_watch_object (nl_vector_slot_word meta 14)))))
+    (defun m5_fx_watch_code (rec)
+      (let* ((code (nl_vector_slot_word rec 0))
+             (guard (if (and (/= code 0) (= (nl_val_tag code) 8)
+                             (>= (nl_vector_length code) 2))
+                        (nl_vector_slot_word code 1) 3)))
+        (seq
+         (m5_fx_watch_object code)
+         (if (= (nl_val_tag guard) 8)
+             (seq (m5_fx_watch_object guard)
+                  (m5_fx_watch_object (nl_vector_slot_word guard 0)))
+           0))))
+    (defun m5_fx_watch_pair (pair)
+      (if (= (m5_fx_word_cons_p pair 0) 1)
+          (let* ((slot (nl_fx_dependency_slot pair)))
+            (ptr-write-u8 slot 0 (logior (ptr-read-u8 slot 0) 1)))
+        0))
+    (defun m5_fx_watch_spine (list pairs)
+      ;; Use the tagged cons words directly on the normal path. Bound the
+      ;; walk even when matching accepted the lists through pointer equality.
+      (let* ((tail list) (n 0))
+        (seq
+         (while (and (< n 256) (= (logand tail 7) 2))
+           (seq
+            (ptr-write-u8 (nl_fx_dependency_address (- tail 2)) 0 3)
+            (if (= pairs 1) (m5_fx_watch_pair (ptr-read-u64 tail -2)) 0)
+            (setq tail (ptr-read-u64 tail 6) n (+ n 1))))
+         (while (and (< n 256) (= (m5_fx_word_cons_p tail 0) 1))
+           (seq
+            (m5_fx_watch_object tail)
+            (if (= pairs 1) (m5_fx_watch_pair (nl_cons_car_word tail)) 0)
+            (setq tail (nl_cons_cdr_word tail) n (+ n 1))))
+         (if (< n 256) 1 0))))
+    (defun m5_fx_watch_shape (box rec captured formals pairs)
+      (let* ((fn (ptr-read-u64 box 8))
+             (c1 (nl_cons_cdr_word fn))
+             (c2 (nl_cons_cdr_word c1)))
+        (seq
+         (m5_fx_watch_object fn)
+         (m5_fx_watch_object c1)
+         (m5_fx_watch_object c2)
+         (and (or (= captured (nl_vector_slot_word rec 8))
+                  (= (m5_fx_watch_spine captured pairs) 1))
+              (or (= formals (nl_vector_slot_word rec 9))
+                  (= (m5_fx_watch_spine formals 0) 1))))))
     (defun m5_fx_watch_table_binding ()
       ;; Only single-threaded preparation publishes a cached entry. Mark
       ;; the owner here so lookups on workers never write its symbol flags.
@@ -33877,8 +33976,15 @@ bytes are written into a fresh 8-byte buffer instead."
                      (head (if (if (= (logand body 7) 2) (= (m5_fx_env_ok captured 0) 1) 0)
                                (if (= (nl_fx_disabled) 1) 1 (m5_fx_peek_body_in body table)) 0))
                      (rec (if (> head 1) (m5_fx_rec_valid head captured formals) 0)))
-                (if (if (= rec 0) 1 (/= (nl_vector_slot_word rec 7) 3)) 0
+                (if (or (= rec 0)
+                        (/= (nl_vector_slot_word rec 7) 3)
+                        (= (nl_ht_test_mode table) 0)
+                        (< (nl_vector_length (nl_ht_meta_slot table)) 15)
+                        (= (m5_fx_watch_variant head rec) 0)
+                        (= (m5_fx_watch_shape box rec captured formals 0) 0)) 0
                   (seq
+                   (m5_fx_watch_table_storage table)
+                   (m5_fx_watch_code rec)
                    ;; Refreshing an immediate stamp is not an escape.
                    (if (= rec (ptr-read-u64 box 16)) 0
                      (seq (wf_dirty_escape) (ptr-write-u64 box 16 rec)))
@@ -34124,16 +34230,20 @@ bytes are written into a fresh 8-byte buffer instead."
               (let* ((cells (if (or (= box 0) (/= (ptr-read-u64 (data-addr nl_thread_registry) 0) 0)) 0
                               (if (= (ptr-read-u64 box 24) 3)
                                   (seq (ptr-write-u64 box 24 -7) 0)
-                                (m5_fx_cap_prepare box rec captured count)))))
+                                (m5_fx_cap_prepare box rec captured (nl_cons_car_word c2) count)))))
                 (m5_fx_funcall_cap_record fn rec captured cells argv argc env resw)))))))
-    (defun m5_fx_cap_prepare (box rec captured count)
+    (defun m5_fx_cap_prepare (box rec captured formals count)
       ;; The cache slot roots a vector containing the record and the
       ;; original binding cells in VM argument order. The signed kind
       ;; distinguishes it from an ordinary FX record.
       (let* ((entry (nl_fx_tbl_entry))
-             (table (if (= entry 0) 0 (nl_record_slot_word entry 0))))
-        (if (if (= table 0) 1
-              (/= (ptr-read-u64 (data-addr nl_thread_registry) 0) 0)) 0
+             (table (if (= entry 0) 0 (nl_fx_table_entry_word entry 0))))
+        (if (or (= table 0)
+                (/= (ptr-read-u64 (data-addr nl_thread_registry) 0) 0)
+                (= (nl_ht_test_mode table) 0)
+                (< (nl_vector_length (nl_ht_meta_slot table)) 15)
+                (= (m5_fx_watch_record rec 1) 0)
+                (= (m5_fx_watch_shape box rec captured formals 1) 0)) 0
           (let* ((cv (nl_vector_slot_word rec 7))
                  (key -3)
                  (old (if (= key (ptr-read-u64 box 24))
@@ -34158,6 +34268,8 @@ bytes are written into a fresh 8-byte buffer instead."
                (seq
                 (if (/= (ptr-read-u64 box 16) (+ data 6))
                     (seq (wf_dirty_escape) (ptr-write-u64 box 16 (+ data 6))) 0)
+                (m5_fx_watch_object cv)
+                (m5_fx_watch_table_storage table)
                 (m5_fx_watch_table_binding)
                 (ptr-write-u64 box 24 key)
                 (ptr-write-u64 box 32 (m5_fx_prepare_epoch))
@@ -34894,7 +35006,7 @@ bytes are written into a fresh 8-byte buffer instead."
                                (setq status (bf_set_dynamic_value
                                              env (ptr-read-u64 base (* (+ pc 1) 8)) new))
                              (if (= boxed 1)
-                                 (seq (wf_dirty)
+                                 (seq (wf_dirty_fx_cdr value)
                                       (ptr-write-u64 (- value 2) 8 (nl_word_canon new)))
                                (ptr-write-u64 slot 0 new)))
                            (setq pc (+ pc 3))))))
@@ -39015,7 +39127,7 @@ bytes are written into a fresh 8-byte buffer instead."
             ;; and stalled later evaluation nondeterministically).
             (if (if (< idx 0) 1 (if (< idx (vector-len arr)) 0 1))
                 (nl_abi_fail (bf_args_out_of_range arr (wf_arg_word args 1)) 0)
-              (seq (wf_dirty) (vector-slot-set arr idx val)
+              (seq (wf_dirty_fx_object arr) (vector-slot-set arr idx val)
                    val))
           ;; Doc 200 P3: unibyte values are exactly one byte.  Multibyte
           ;; replacement is permitted only when both old and new characters
@@ -44234,11 +44346,11 @@ into that constant unconditionally is what broke every aarch64 build."
     ;; -> bump the mutation epoch (NO-ESCAPE gate in `nelisp_eval_call').
     ((:lit "setcar")      :word . (let* ((c (wf_arg_ptr args 0)) (v (wf_arg_word args 1)))
                               (if (= (sexp-tag c) 7)
-                                  (seq (wf_dirty) (cons-set-car c v) (nl_g4arm_copy_w 0 (wf_arg_word args 1)))
+                                  (seq (wf_dirty_fx_object c) (cons-set-car c v) (nl_g4arm_copy_w 0 (wf_arg_word args 1)))
                                 (nl_abi_fail (bf_wrong_type_consp c) 0))))
     ((:lit "setcdr")      :word . (let* ((c (wf_arg_ptr args 0)) (v (wf_arg_word args 1)))
                               (if (= (sexp-tag c) 7)
-                                  (seq (wf_dirty) (cons-set-cdr c v) (nl_g4arm_copy_w 0 (wf_arg_word args 1)))
+                                  (seq (wf_dirty_fx_cdr c) (cons-set-cdr c v) (nl_g4arm_copy_w 0 (wf_arg_word args 1)))
                                 (nl_abi_fail (bf_wrong_type_consp c) 0))))
     ;; load FILE &optional ...: reader-only absolute-path file load.  The
     ;; optional args are ignored for now; callers in nelisp-emacs pass absolute
@@ -71481,10 +71593,10 @@ remains the reference. No production hit/fallback counters are emitted."
                    (i (if (= id 103) -3 (nl_ht_fast_find h table key mode))))
               (if (= id 103)
                   (if (= (nl_ht_fast_rem h table key mode) 0)
-                      (seq (wf_dirty_hash_key key table) (ptr-write-u64 result 0 3) 0)
+                      (seq (wf_dirty_hash_table table) (ptr-write-u64 result 0 3) 0)
                     (nl_directcall_hash_slow id base argc result env))
                 (if (< i 0) (nl_directcall_hash_slow id base argc result env)
-                  (seq (wf_dirty_hash_key key table)
+                  (seq (wf_dirty_hash_table table)
                        (nl_val_clone_into (heap-read-u64 base 8)
                          (+ (+ (ptr-read-u64 h 96) 10) (* i 16)))
                        (ptr-write-u64 result 0 (heap-read-u64 base 8))
@@ -71518,7 +71630,7 @@ remains the reference. No production hit/fallback counters are emitted."
                                 (if (= entry 0)
                                     (if (= argc 3) (heap-read-u64 base 16) 3)
                                   (nl_ht_entry_value table entry)))
-                            (seq (wf_dirty_hash_key key table)
+                            (seq (wf_dirty_hash_table table)
                                  (if (= id 102)
                                      (nl_ht_put_values_w key (heap-read-u64 base 8) table 0)
                                    (seq (nl_ht_identity_sync table)

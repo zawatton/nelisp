@@ -1,0 +1,20 @@
+;;; par-call-edge-cons-mutation.el --- Replace a warm closure body -*- lexical-binding: t; -*-
+(eval '(defun fxc-setq0 () (setq)) t)
+(when (fboundp 'nelisp--fx-register)
+  (nelisp--fx-register 'fxc-setq0))
+(let* ((fn (symbol-function 'fxc-setq0))
+       (invoke (byte-compile '(lambda () (fxc-setq0))))
+       (mutate (byte-compile
+                '(lambda (cell body)
+                   (let ((before (fxc-setq0)))
+                     (setcdr cell body)
+                     (list before (fxc-setq0))))))
+       (replacement (list ''changed)))
+  (dotimes (_ 256) (funcall invoke))
+  (prin1
+   (if (fboundp 'nelisp--closure-cons)
+       (funcall mutate (cddr (nelisp--closure-cons fn)) replacement)
+     (let ((before (funcall invoke)))
+       (setcar (aref fn 1) (car replacement))
+       (list before (funcall invoke)))))
+  (terpri))

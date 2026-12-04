@@ -1031,7 +1031,7 @@ Opcodes: 4 +, 5 -, 6 <, 13 =, 14 >, 7 1+, 15 1-."
                      (list (cons (nelisp-cc-fxir-native--op-fallible-p :late-set) `(if (= ,slot 2)
                                          (setq st (nc_late_varset env ,name ,v))
                                        ,(if (nth 4 n)
-                                            `(seq (wf_dirty)
+                                            `(seq (wf_dirty_fx_cdr ,slot)
                                                   (ptr-write-u64 (- ,slot 2) 8 (nl_word_canon ,v)))
                                           `(setq ,slot ,v))))))
              v)))
@@ -1667,7 +1667,7 @@ BODY-FACTORY receives the original lowering after frame sizing facts are set."
                 (let* ((hdr (ptr-read-u64 (- arr 6) 0)) (k (logand hdr 63)) (i (sar index 2)))
                   (if (= k 12)
                       (if (if (< i 1) 1 (> i (sar hdr 8))) 0
-                        (seq (wf_dirty)
+                        (seq (wf_dirty_escape)
                              (ptr-write-u64 (+ (- arr 6) (+ 16 (* (- i 1) 8))) 0
                                             (if (= (logand value 3) 1) value (nl_word_canon value)))
                              value))
@@ -1675,7 +1675,7 @@ BODY-FACTORY receives the original lowering after frame sizing facts are set."
                         (if (= (bf_nemacs_char_table_owned_vector_p arr) 1) 0
                           (if (= (sar hdr 8) 7) 0
                             (if (if (< i 0) 1 (>= i (sar hdr 8))) 0
-                              (seq (wf_dirty)
+                              (seq (wf_dirty_fx_object arr)
                                    (ptr-write-u64 (+ (- arr 6) (+ 8 (* i 8))) 0 value)
                                    value))))
                       0)))
