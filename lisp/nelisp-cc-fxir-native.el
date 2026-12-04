@@ -648,7 +648,8 @@ Answers (STMTS . RESULT-TEMP)."
              ;; backtrace record, the recursion budget (`m5_fx_run').
              ;; nc5: the record pushed in place, and the limit below 100 is 100
              ;; without reading `max-lisp-eval-depth' (`nl_eval_depth_limit').
-             (let* ((frame (seq (ptr-write-u64 (+ resw 8) 0 cell)
+             (let* ((prepared-out (if (>= (ptr-read-u64 box 24) 9) -1 0))
+                    (frame (seq (ptr-write-u64 (+ resw 8) 0 cell)
                                 ,nelisp-cc-fxir-native--push-form))
                     (depth (ptr-read-u64 env 96))
                     (limit (if (< (+ depth 2) 100) 100 (nl_eval_depth_limit env (+ depth 2))))
@@ -657,7 +658,7 @@ Answers (STMTS . RESULT-TEMP)."
                           (seq (ptr-write-u64 (+ env 96) 0 (+ depth 2))
                                (let* ((status
                                        (,(intern (format "nc_%d" id)) (ptr-read-u64 (+ rec 2) 0) env
-                                        (if (>= (ptr-read-u64 box 24) 9) -1 0) 0
+                                        prepared-out 0
                                         (+ argc ,restbits) stk resw)))
                                  (ptr-write-u64 env 96 depth)
                                  status)))))
