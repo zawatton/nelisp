@@ -46,6 +46,139 @@
     (should (equal [nil nil nil]
                    (emacs-redisplay-glyph-matrix-dirty-set matrix)))))
 
+(ert-deftest gui-incremental/pango-metric-row-coalesces-equal-runs ()
+  (let* ((nelisp-gui-pango-cell-width 8)
+         (nelisp-gui-pango-font "Default")
+         (nelisp-gui-pango--row-input nil)
+         (nelisp-gui-pango--region nil)
+         (glyphs (vector
+                  (emacs-redisplay--make-glyph
+                   :char ?a :width 1 :pixel-advance 7 :pixel-family "Fallback")
+                  (emacs-redisplay--make-glyph
+                   :char ?b :width 1 :pixel-advance 6 :pixel-family "Fallback")
+                  (emacs-redisplay--make-glyph
+                   :char ?c :width 1 :pixel-advance 8 :pixel-family "Fallback")))
+         (row (emacs-redisplay--make-glyph-row
+               :glyphs glyphs :used 3 :direction 'left-to-right))
+         calls)
+    (cl-letf (((symbol-function 'nelisp-gui-pango-run)
+               (lambda (&rest args) (push args calls))))
+      (nelisp-gui-pango-row nil row 0 0 3))
+    (should (= 1 (length calls)))
+    (should (equal "abc" (nth 1 (car calls))))
+    (should (= 3 (nth 5 (car calls))))
+    (should (= 21 (nth 7 (car calls))))
+    (should (equal "Fallback" (nth 8 (car calls))))))
+
+(ert-deftest gui-incremental/visible-eob-insert-rebuilds-only-final-row ()
+  (gui-incremental--world
+   (let* ((buffer (generate-new-buffer " *visible-eob*"))
+          (window (emacs-window-selected-window))
+          (handle (emacs-redisplay-init))
+          sizes)
+     (unwind-protect
+         (progn
+           (with-current-buffer buffer
+             (insert "hidden\nend")
+             (setq-local buffer-invisibility-spec '((outline . t))
+                         mode-line-format nil)
+             (let ((overlay (make-overlay 1 7 buffer)))
+               (overlay-put overlay 'invisible 'outline))
+             (goto-char (point-max)))
+           (emacs-window-set-window-buffer window buffer)
+           (emacs-window-set-window-start window 1)
+           (emacs-window-set-window-point window 8)
+           (with-current-buffer buffer (goto-char 8))
+           (emacs-redisplay-redisplay-window handle window)
+           (with-current-buffer buffer (goto-char 8) (insert "x"))
+           (emacs-window-set-window-point window 9)
+           (cl-letf (((symbol-function 'emacs-redisplay--display-tokens)
+                      (let ((original (symbol-function 'emacs-redisplay--display-tokens)))
+                        (lambda (text &rest args)
+                          (push (length text) sizes)
+                          (apply original text args))))
+                     ((symbol-function 'emacs-redisplay--redisplay-window-rebuild)
+                      (lambda (&rest _) (ert-fail "full window rebuild used"))))
+             (emacs-redisplay-redisplay-window handle window))
+           (should sizes)
+           (should (<= (apply #'max sizes) 4))
+           (let* ((matrix (emacs-redisplay-glyph-matrix handle window))
+                  (cursor (emacs-redisplay-glyph-matrix-cursor matrix))
+                  (row (aref (emacs-redisplay-glyph-matrix-rows matrix)
+                             (car cursor))))
+             (should (equal "xend" (emacs-redisplay-glyph-row-text row)))
+             (should (aref (emacs-redisplay-glyph-matrix-dirty-set matrix)
+                           (car cursor)))))
+       (kill-buffer buffer)))))
+
+
+(ert-deftest gui-incremental/hidden-insert-shifts-rows-without-layout ()
+  (let* ((buffer (generate-new-buffer " *hidden-insert*"))
+         (window (emacs-window-selected-window))
+         (handle (emacs-redisplay-init)))
+    (unwind-protect
+        (progn
+          (with-current-buffer buffer
+            (insert "hidden\nend")
+            (setq-local buffer-invisibility-spec '((outline . t))
+                        mode-line-format nil
+                        font-lock-mode t jit-lock-mode t)
+            (put-text-property 1 8 'invisible 'outline)
+            (goto-char 4))
+          (emacs-window-set-window-buffer window buffer)
+          (emacs-window-set-window-start window 1)
+          (emacs-window-set-window-point window 4)
+          (let* ((matrix (emacs-redisplay-redisplay-window handle window))
+                 (rows (emacs-redisplay-glyph-matrix-rows matrix))
+                 (row (cl-loop for i below (length rows)
+                               for candidate = (aref rows i)
+                               when (string-suffix-p
+                                     "end" (emacs-redisplay-glyph-row-text candidate))
+                               return candidate))
+                 (start (and row (emacs-redisplay-glyph-row-start-pos row)))
+                 (end (and row (emacs-redisplay-glyph-row-end-pos row)))
+                 (glyphs (and row (emacs-redisplay-glyph-row-glyphs row)))
+                 (used (and row (emacs-redisplay-glyph-row-used row)))
+                 (last-position
+                  (and row (> used 0)
+                       (emacs-redisplay--effective-buf-pos row
+                                                          (aref glyphs (1- used))))))
+            (should row)
+            (should (equal "...end" (emacs-redisplay-glyph-row-text row)))
+            (with-current-buffer buffer (goto-char 4) (insert "x") (put-text-property 4 5 'invisible 'outline))
+            (emacs-window-set-window-point window 5)
+            (cl-letf (((symbol-function 'emacs-redisplay--redisplay-window-rebuild)
+                       (lambda (&rest _) (ert-fail "hidden insert rebuilt the window"))))
+              (emacs-redisplay-redisplay-window handle window))
+            (should (equal "...end" (emacs-redisplay-glyph-row-text row)))
+            (should (= start (emacs-redisplay-glyph-row-start-pos row)))
+            (should (= (1+ end) (emacs-redisplay-glyph-row-end-pos row)))
+            (should (= (1+ last-position)
+                       (emacs-redisplay--effective-buf-pos
+                        row (aref glyphs (1- used)))))))
+      (kill-buffer buffer))))
+
+(ert-deftest gui-incremental/pango-row-coalesces-wide-equal-face-glyphs ()
+  (let* ((nelisp-gui-pango-cell-width 8)
+         (nelisp-gui-pango--row-input nil)
+         (nelisp-gui-pango--region nil)
+         (glyphs (vector
+                  (emacs-redisplay--make-glyph :char ?日 :width 2)
+                  nil
+                  (emacs-redisplay--make-glyph :char ?本 :width 2)
+                  nil
+                  (emacs-redisplay--make-glyph :char ?a :width 1)))
+         (row (emacs-redisplay--make-glyph-row
+               :glyphs glyphs :used 5 :direction 'left-to-right))
+         calls)
+    (cl-letf (((symbol-function 'nelisp-gui-pango-run)
+               (lambda (&rest args) (push args calls))))
+      (nelisp-gui-pango-row nil row 0 0 5))
+    (should (= 1 (length calls)))
+    (should (equal "日本a" (nth 1 (car calls))))
+    (should (= 5 (nth 5 (car calls))))
+    (should (= 40 (nth 7 (car calls))))))
+
 (ert-deftest gui-incremental/paint-recovers-a-nil-redisplay-matrix ()
   (let* ((handle (emacs-redisplay--make-handle :id "r21-test"))
          (window (emacs-window-selected-window))
@@ -257,7 +390,7 @@
 (ert-deftest gui-incremental/vertical-motion-uses-painted-row-glyphs ()
   (with-temp-buffer
     (insert "abc\ndef")
-    (goto-char 3)
+    (goto-char 4)
     (let* ((window (emacs-window-selected-window))
            (handle (emacs-redisplay--make-handle :id "r22-motion" :alive-p t))
            (row0 (emacs-redisplay--make-glyph-row
@@ -654,7 +787,8 @@
                (lambda (_) 4)))
       (let ((capacity
              (nelisp-gui-pango--pixel-row-capacity 80 nil nil)))
-        (should (= 72 capacity))
+        ;; The continuation marker's measured 4-pixel advance is the reserve.
+        (should (= 76 capacity))
         (cl-letf (((symbol-function 'emacs-redisplay--measure-pixel-font)
                    (lambda (&rest _) (cons 8 'default))))
           (should (= 2
@@ -668,6 +802,31 @@
       (should (= 80
                  (nelisp-gui-pango--mini-preflight-pixel-width
                   80 nil t nil))))))
+
+(defun nelisp-gui-test--rects-match-bitmap-p (bitmap rects x y width height)
+  "Whether RECTS exactly cover the visible bitmap pixels within the clip."
+  (let* ((origin-x (+ x (/ (- width 8) 2)))
+         (origin-y (+ y (/ (- height 8) 2)))
+         expected actual)
+    (dotimes (row height)
+      (dotimes (column width)
+        (let* ((pixel-x (+ x column))
+               (pixel-y (+ y row))
+               (bitmap-row (- pixel-y origin-y))
+               (bitmap-column (- pixel-x origin-x)))
+          (when (cl-some (lambda (rect)
+                           (and (<= (nth 0 rect) pixel-x)
+                                (< pixel-x (+ (nth 0 rect) (nth 2 rect)))
+                                (<= (nth 1 rect) pixel-y)
+                                (< pixel-y (+ (nth 1 rect) (nth 3 rect)))))
+                         rects)
+            (push (cons pixel-x pixel-y) actual))
+          (when (and (<= 0 bitmap-row) (< bitmap-row 8)
+                     (<= 0 bitmap-column) (< bitmap-column 8)
+                     (/= 0 (logand (aref bitmap bitmap-row)
+                                   (lsh 1 (- 7 bitmap-column)))))
+            (push (cons pixel-x pixel-y) expected)))))
+    (equal expected actual)))
 
 (ert-deftest gui-incremental/pango-right-curly-continuation-bitmap-and-boundary ()
   (let ((b (generate-new-buffer " *continuation-bitmap*")) rects fills)
@@ -692,13 +851,10 @@
                      (lambda (name &rest _)
                        (when (equal name "cairo_fill") (setq fills (1+ (or fills 0)))) 0)))
             (nelisp-gui-pango--paint-right-curly [0 42] 10 20 8 8 nil)
-            (should (= (length rects) 35))
+            (should (= (length rects) 9))
             (should (= fills 1))
-            (dotimes (row 8)
-              (dotimes (column 8)
-                (when (/= 0 (logand (aref nelisp-gui-pango--right-curly-bitmap row)
-                                    (lsh 1 (- 7 column))))
-                  (should (member (list (+ 10 column) (+ 20 row) 1 1) rects)))))
+            (should (nelisp-gui-test--rects-match-bitmap-p
+                     nelisp-gui-pango--right-curly-bitmap rects 10 20 8 8))
             (setq rects nil)
             (nelisp-gui-pango--paint-right-curly [0 42] 10 20 4 5 nil)
             (should rects)
@@ -720,13 +876,10 @@
                (lambda (name &rest _)
                  (when (equal name "cairo_fill") (setq fills (1+ (or fills 0)))) 0)))
       (nelisp-gui-pango--paint-left-curly [0 42] 10 20 8 8 nil)
-      (should (= (length rects) 35))
+      (should (= (length rects) 9))
       (should (= fills 1))
-      (dotimes (row 8)
-        (dotimes (column 8)
-          (when (/= 0 (logand (aref nelisp-gui-pango--left-curly-bitmap row)
-                              (lsh 1 (- 7 column))))
-            (should (member (list (+ 10 column) (+ 20 row) 1 1) rects))))))))
+      (should (nelisp-gui-test--rects-match-bitmap-p
+               nelisp-gui-pango--left-curly-bitmap rects 10 20 8 8)))))
 
 (ert-deftest gui-incremental/pango-native-truncation-bitmaps ()
   "The native truncation painters use GNU's centered, clipped 8 by 8 marks."
@@ -744,8 +897,15 @@
                (lambda (name &rest _)
                  (when (equal name "cairo_fill") (setq fills (1+ (or fills 0)))) 0)))
       (nelisp-gui-pango--paint-right-truncation [0 42] 10 20 8 8 nil)
-    (should (= (length rects) 24))
+    (should (= (length rects) 8))
       (should (= fills 1))
+      (should (nelisp-gui-test--rects-match-bitmap-p
+               nelisp-gui-pango--right-truncation-bitmap rects 10 20 8 8))
+      (setq rects nil)
+      (nelisp-gui-pango--paint-left-truncation [0 42] 10 20 8 8 nil)
+      (should (= (length rects) 8))
+      (should (nelisp-gui-test--rects-match-bitmap-p
+               nelisp-gui-pango--left-truncation-bitmap rects 10 20 8 8))
       (setq rects nil)
       (nelisp-gui-pango--paint-left-truncation [0 42] 10 20 5 6 nil)
       (should rects)
@@ -825,7 +985,8 @@
          (progn
            (with-current-buffer b
              (insert (make-string 100000 ?a))
-             (setq truncate-lines nil word-wrap nil mode-line-format nil)
+             (setq truncate-lines nil word-wrap nil mode-line-format nil
+                        font-lock-mode t jit-lock-mode t)
              (goto-char 2))
            (emacs-window-set-window-buffer w b)
            (emacs-window-set-window-point w 2)
@@ -879,7 +1040,8 @@
            (with-current-buffer b
              (insert "alpha\nbeta\ngamma\n")
              (put-text-property 7 11 'face '(:underline t))
-             (setq mode-line-format nil)
+             (setq mode-line-format nil
+                        font-lock-mode t jit-lock-mode t)
              (goto-char 1))
            (emacs-window-set-window-buffer w b)
            (emacs-window-set-window-point w 1)
