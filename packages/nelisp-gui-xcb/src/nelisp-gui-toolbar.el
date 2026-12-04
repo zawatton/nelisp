@@ -15,6 +15,8 @@
 (defvar nelisp-gui-toolbar--boxes nil
   "Pixel hit rectangles for the last rendered native GTK toolbar.")
 (defvar nelisp-gui-toolbar--suppress-release nil)
+(defvar nelisp-gui-toolbar--items-cache-context nil)
+(defvar nelisp-gui-toolbar--items-cache nil)
 
 (defun nelisp-gui-toolbar--gtk-init ()
   "Initialize GTK3 in this process, after XCB has an active display."
@@ -270,22 +272,70 @@ image paths are mapped as the GNU installation would spell them."
        binding))
    map))
 
+(defun nelisp-gui-toolbar--source-map ()
+  "Return the source tool-bar map selected for the current buffer."
+  (if (and (boundp 'tool-bar-always-show-default)
+           tool-bar-always-show-default)
+      (default-value 'tool-bar-map)
+    tool-bar-map))
+
 (defun nelisp-gui-toolbar-keymap ()
   "Return GNU's active toolbar keymap with native image evaluation skipped."
   (when (and (boundp 'tool-bar-mode) tool-bar-mode
              (fboundp 'tool-bar-make-keymap-1))
-    (let ((source-map (if (and (boundp 'tool-bar-always-show-default)
-                               tool-bar-always-show-default)
-                          (default-value 'tool-bar-map) tool-bar-map)))
-      (tool-bar-make-keymap-1 (nelisp-gui-toolbar--image-free-map source-map)))))
+    (tool-bar-make-keymap-1
+     (nelisp-gui-toolbar--image-free-map
+      (nelisp-gui-toolbar--source-map)))))
 
-(defun nelisp-gui-toolbar--items ()
-  "Return the current effective GNU tool-bar map, including separators."
+(defun nelisp-gui-toolbar--items-context ()
+  "Return cheap state that determines the effective tool-bar items."
+  (let* ((window (and (fboundp 'emacs-window-selected-window)
+                      (emacs-window-selected-window)))
+         (buffer (or (and window (emacs-window-window-buffer window))
+                     (current-buffer)))
+         (context
+          (with-current-buffer buffer
+            (vector window buffer
+                    (and (fboundp 'current-active-maps)
+                         (current-active-maps))
+                    (nelisp-gui-toolbar--source-map)
+                    (and (boundp 'tool-bar-always-show-default)
+                         tool-bar-always-show-default)
+                    (and (boundp 'tool-bar-mode) tool-bar-mode)
+                    (nelisp-gui-toolbar--style)
+                    (and (boundp 'tool-bar-max-label-size)
+                         tool-bar-max-label-size)
+                    (and (boundp 'emacs-keymap-mutation-epoch)
+                         emacs-keymap-mutation-epoch)
+                    (buffer-modified-p)))))
+    context))
+
+(defun nelisp-gui-toolbar--active-maps-eq-p (left right)
+  "Return non-nil when LEFT and RIGHT contain identical map objects."
+  (while (and left right (eq (car left) (car right)))
+    (setq left (cdr left) right (cdr right)))
+  (and (null left) (null right)))
+
+(defun nelisp-gui-toolbar--items-context-equal-p (left right)
+  "Compare toolbar contexts without traversing keymap contents."
+  (and left right
+       (eq (aref left 0) (aref right 0))
+       (eq (aref left 1) (aref right 1))
+       (nelisp-gui-toolbar--active-maps-eq-p
+        (aref left 2) (aref right 2))
+       (eq (aref left 3) (aref right 3))
+       (eq (aref left 4) (aref right 4))
+       (eq (aref left 5) (aref right 5))
+       (eq (aref left 6) (aref right 6))
+       (equal (aref left 7) (aref right 7))
+       (equal (aref left 8) (aref right 8))
+       (eq (aref left 9) (aref right 9))))
+
+(defun nelisp-gui-toolbar--items-uncached ()
+  "Build the current effective GNU tool-bar map, including separators."
   (when (and (boundp 'tool-bar-mode) tool-bar-mode
              (fboundp 'tool-bar-make-keymap))
-    (let* ((source-map (if (and (boundp 'tool-bar-always-show-default)
-                                tool-bar-always-show-default)
-                           (default-value 'tool-bar-map) tool-bar-map))
+    (let* ((source-map (nelisp-gui-toolbar--source-map))
            ;; GNU's builder decides item structure and event bindings.  Its
            ;; image expressions are evaluated through native image APIs that
            ;; are not available in this XCB process; a private copy leaves
@@ -303,32 +353,59 @@ image paths are mapped as the GNU installation would spell them."
              (let* ((caption (nth 1 binding)) (definition (nth 2 binding))
                     (props (nthcdr 3 binding))
                     (label (nelisp-gui-toolbar--label event caption props style))
-                    (enable-form (plist-get props :enable))
-                    (enabled
-                     (or (not (plist-member props :enable))
-                         (let ((value (eval enable-form)))
-                           (when (and nelisp-gui-toolbar--trace-enabled
-                                      (equal label "Save"))
-                             (let ((window (emacs-window-selected-window)))
-                               (princ
-                                (format "GUI-TOOLBAR-ENABLE|buffer=%S|file=%S|modified=%S|selected=%S|form=%S|value=%S|\n"
-                                        (buffer-name) buffer-file-name (buffer-modified-p)
-                                        (and window (emacs-window-window-buffer window))
-                                        enable-form value))))
-                           value))))
-               (when (or (not (plist-member props :visible))
-                         (eval (plist-get props :visible)))
-                 (let ((image (nelisp-gui-toolbar--source-image event binding)))
-                   (push (list :event event :sequence (vector 'tool-bar event)
-                             :label label :style style :definition definition
-                             :image image
-                             :icon-names (nelisp-gui-toolbar--icon-names image)
-                             :enabled enabled
-                             :tooltip (or (plist-get props :label) caption)
-                             :help (plist-get props :help))
-                         items)))))))
+                    (image (nelisp-gui-toolbar--source-image event binding)))
+               ;; Keep :enable and :visible as forms: they are evaluated
+               ;; on every redisplay by `nelisp-gui-toolbar--refresh-items',
+               ;; like GNU's parse_tool_bar_item, so a cached structure
+               ;; never shows stale Cut/Copy/Undo/Save states.
+               (push (list :event event :sequence (vector 'tool-bar event)
+                           :label label :style style :definition definition
+                           :image image
+                           :icon-names (nelisp-gui-toolbar--icon-names image)
+                           :enable-p (plist-member props :enable)
+                           :enable-form (plist-get props :enable)
+                           :visible-p (plist-member props :visible)
+                           :visible-form (plist-get props :visible)
+                           :tooltip (or (plist-get props :label) caption)
+                           :help (plist-get props :help))
+                     items)))))
          map))
       (nreverse items))))
+
+(defun nelisp-gui-toolbar--refresh-items (raw)
+  "Return visible items of RAW with :enabled evaluated in the current state."
+  (let (items)
+    (dolist (item raw)
+      (cond
+       ((plist-get item :separator) (push item items))
+       ((or (not (plist-get item :visible-p))
+            (eval (plist-get item :visible-form)))
+        (let* ((form (plist-get item :enable-form))
+               (enabled
+                (or (not (plist-get item :enable-p))
+                    (let ((value (eval form)))
+                      (when (and nelisp-gui-toolbar--trace-enabled
+                                 (equal (plist-get item :label) "Save"))
+                        (let ((window (emacs-window-selected-window)))
+                          (princ
+                           (format "GUI-TOOLBAR-ENABLE|buffer=%S|file=%S|modified=%S|selected=%S|form=%S|value=%S|\n"
+                                   (buffer-name) buffer-file-name (buffer-modified-p)
+                                   (and window (emacs-window-window-buffer window))
+                                   form value))))
+                      value))))
+          (push (append (list :enabled enabled) item) items)))))
+    (nreverse items)))
+
+(defun nelisp-gui-toolbar--items ()
+  "Return effective toolbar items, reusing the keymap walk while GNU update
+inputs hold.  :enable and :visible are re-evaluated on every call."
+  (let ((context (nelisp-gui-toolbar--items-context)))
+    (unless (nelisp-gui-toolbar--items-context-equal-p
+             context nelisp-gui-toolbar--items-cache-context)
+      (setq nelisp-gui-toolbar--items-cache-context context
+            nelisp-gui-toolbar--items-cache
+            (nelisp-gui-toolbar--items-uncached)))
+    (nelisp-gui-toolbar--refresh-items nelisp-gui-toolbar--items-cache)))
 
 (defun nelisp-gui-toolbar--signature (items)
   "Return stable visible attributes that determine native widget structure."
