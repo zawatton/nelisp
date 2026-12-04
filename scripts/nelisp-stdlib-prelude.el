@@ -33534,7 +33534,7 @@ Never signals: a failure leaves NAME to the interpreter."
 
 (defun nelisp--fx-defer (name &optional tries)
   "Note NAME's closure for compilation on its first call; return NAME."
-  (condition-case nil (when (fboundp name) (nelisp--fx-note-named (symbol-function name)))
+  (condition-case nil (when (fboundp name) (nelisp--fx-note-named name (symbol-function name)))
     (error nil))
   (condition-case nil
       (when (and (nelisp--fx-active-p) (fboundp 'nelisp--fx-run) (fboundp name))
@@ -33589,16 +33589,26 @@ called 300 times 22% less (threshold sweep on build46).")
     found))
 
 (defvar nelisp--fx-named (make-hash-table :test 'eq :weakness 'key)
-  "Body -> t for every closure body installed as a function or macro.
+  "Body -> an owning name for each closure body installed as a function or macro.
 Only a body outside this set is an anonymous lambda: a function the prelude
 defined before the registration hooks, and a macro's expander, are never
 compiled behind their definition's back.")
 
-(defun nelisp--fx-note-named (fn)
-  "Record FN's body (a closure, or a macro whose cdr is one) as named."
+(defun nelisp--fx-note-named (name fn)
+  "Record NAME as an owner of FN's closure body."
   (let ((f (nelisp--closure-cons (if (eq (car-safe fn) 'macro) (cdr fn) fn))))
     (when (eq (car-safe f) 'closure)
-      (puthash (nthcdr 3 f) t nelisp--fx-named))))
+      (let* ((body (nthcdr 3 f))
+             (owner (gethash body nelisp--fx-named)))
+        (unless (eq owner name)
+          (let* ((current (and owner (symbolp owner) (fboundp owner)
+                               (symbol-function owner)))
+                 (closure (and current
+                               (nelisp--closure-cons
+                                (if (eq (car-safe current) 'macro) (cdr current) current)))))
+            ;; Keep the original owner when another symbol aliases its closure.
+            (unless (and (consp closure) (eq (nthcdr 3 closure) body))
+              (puthash body name nelisp--fx-named))))))))
 
 (defvar nelisp--fx-anon-ready nil
   "Non-nil once the prelude's own functions are all marked named (below).
@@ -34460,7 +34470,15 @@ They are not deferred again; the next call of each compiles it afresh."
         (maphash (lambda (b _v) (push b bodies)) set)
         (dolist (b bodies)
           (when (vectorp (gethash b nelisp--fx-table))
-            (nelisp--fx-retire b)))))))
+            (nelisp--fx-retire b)
+            ;; A closure first compiled anonymously can later acquire a
+            ;; name and a native row. Re-register that same live definition
+            ;; by name so the ordinary native admission hook sees it.
+            (let* ((owner (gethash b nelisp--fx-named))
+                   (f (and owner (symbolp owner) (fboundp owner)
+                           (nelisp--closure-cons (symbol-function owner)))))
+              (when (and (eq (car-safe f) 'closure) (eq (nthcdr 3 f) b))
+                (nelisp--fx-defer owner)))))))))
 
 (defun nelisp--fx-table-put (body rec)
   "Install REC as BODY's entry, marking a compiled record it replaces retired."
@@ -34475,14 +34493,14 @@ They are not deferred again; the next call of each compiles it afresh."
         (lambda (symbol definition)
           (prog1 (nelisp--fx-plain-fset symbol definition)
             (when (and (eq (car-safe definition) 'macro) (nelisp--fx-active-p))
-              (nelisp--fx-note-named definition)
+              (nelisp--fx-note-named symbol definition)
               (nelisp--fx-check-macro symbol)
               (nelisp--fx-retry-waiters symbol))))))
 
 ;; What the prelude defined before the hooks above is named too.
 (dolist (n nelisp--fx-early-names)
   (condition-case nil
-      (when (fboundp n) (nelisp--fx-note-named (symbol-function n)))
+      (when (fboundp n) (nelisp--fx-note-named n (symbol-function n)))
     (error nil)))
 (setq nelisp--fx-anon-ready t)
 
