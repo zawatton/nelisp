@@ -7311,8 +7311,9 @@ it shares with cons and symbol blocks.")
                      (heap-read-u8 w 0))))
         (if (or (= kind 8) (= kind 9) (= kind 12) (= kind 17) (= kind 18))
             (let* ((bits (heap-read-u64 (if direct (- w 6) (heap-read-u64 w 8)) 0)))
-              (if (/= (logand bits 128) 0) 13110
-                (if (/= (logand bits 64) 0) 13109 0)))
+              (if (and (= kind 8) (= (logand bits 192) 192)) 0
+                (if (/= (logand bits 128) 0) 13110
+                  (if (/= (logand bits 64) 0) 13109 0))))
           ;; Doc 226 D9: a symbol object's name is its name string at +8, a
           ;; legacy view or (strings line) a String WORD.
           (if (if direct (if (= kind 4) 1 (= kind 16)) 0)
@@ -7489,11 +7490,12 @@ it shares with cons and symbol blocks.")
       (if (= symbol (ptr-read-u64 (data-addr nl_fx_tbl_cache) 0))
           (nl_fx_epoch_bump)
         0))
-    (defun nl_function_epoch_bump ()
-      (seq (nl_fx_epoch_bump)
-           (ptr-write-u64 (data-addr nl_function_epoch) 0
-                          (+ (heap-read-u64 (data-addr nl_function_epoch) 0) 1))
+    (defun nl_function_cell_epoch_bump ()
+      (seq (ptr-write-u64 (data-addr nl_function_epoch) 0
+                         (+ (heap-read-u64 (data-addr nl_function_epoch) 0) 1))
            1))
+    (defun nl_function_epoch_bump ()
+      (seq (nl_fx_epoch_bump) (nl_function_cell_epoch_bump)))
     ;; Restore from a dumped image: caches stamped in the dumping process must
     ;; never match, so jump the epoch by the monotonic clock as well.
     (defun nl_function_epoch_restore ()
@@ -7504,10 +7506,11 @@ it shares with cons and symbol blocks.")
                         (+ (heap-read-u64 (data-addr nl_function_epoch) 0) step))
          1)))
     ;; THE single primitive that writes a symbol's function cell (slot 1,
-    ;; object +24); it bumps the epoch.  Answers like `nl_ent_set'.
+    ;; object +24). Prepared entries belong to the resolved closure, so
+    ;; changing the symbol's cell expires name caches, not closure shapes.
     (defun nl_symbol_set_function (sym val)
       (let* ((r (nl_ent_set sym 1 val)))
-        (seq (nl_function_epoch_bump) r)))
+        (seq (nl_function_cell_epoch_bump) r)))
     (defun nl_ent_set (w k val)
       (if (= (logand w 7) 6)
           (let* ((h (heap-read-u64 (- w 6) 0)) (kind (logand h 63)))
@@ -7892,8 +7895,8 @@ it shares with cons and symbol blocks.")
                                   (let* ((nm (nl_symname_word buf n)))
                                     ;; The object's persistent state is written
                                     ;; here: keep the top-level boundary from
-                                    ;; rewinding the arena over it (wf_dirty).
-                                    (seq (wf_dirty)
+                                    ;; rewinding the arena over it (wf_dirty_escape).
+                                    (seq (wf_dirty_escape)
                                          ;; The String itself is the name: it is the
                                          ;; side table's, so every `symbol-name'
                                          ;; answer is `eq' (GNU's u.s.name).
@@ -7915,8 +7918,8 @@ it shares with cons and symbol blocks.")
                             (seq
                              ;; Everything allocated here is linked into the
                              ;; mirror: keep the top-level boundary from
-                             ;; rewinding the arena over it (wf_dirty).
-                             (wf_dirty)
+                             ;; rewinding the arena over it (wf_dirty_escape).
+                             (wf_dirty_escape)
                              (ptr-write-u64 b 0 8196)
                              (ptr-write-u64 b 8 3) (ptr-write-u64 b 16 u)
                              (ptr-write-u64 b 24 u) (ptr-write-u64 b 32 3)
@@ -12708,7 +12711,8 @@ REPL-facing module it feeds."
     (defun nl_fx_tbl_entry_put (entry)
       (let* ((owner (nl_word_canon entry)))
         (seq
-         (nl_fx_epoch_bump)
+         (if (/= owner (ptr-read-u64 (data-addr nl_fx_tbl_cache) 0))
+             (nl_fx_epoch_bump) 0)
          (ptr-write-u64 (data-addr nl_fx_tbl_cache) 0 0)
          (ptr-write-u64 (data-addr nl_fx_tbl_cache) 8 (heap-read-u64 (data-addr nl_mxcache_epoch) 0))
          (ptr-write-u64 (data-addr nl_fx_tbl_cache) 0 owner)
@@ -17653,6 +17657,13 @@ list groups retain the original leaves/default exactly."
             (let* ((second (ptr-read-u64 slot 8)))
               (and (= (logand second -8) address)
                    (/= (logand second mask) 0)))))))
+    ;; Vectors used by prepared FX records carry both reserved flag bits.
+    ;; Scope frames use the individual flags on records. Ordinary vector
+    ;; writes test the existing header and never consult the cons watch map.
+    (defun wf_dirty_fx_vector_header (header)
+      (if (= (logand header 192) 192) (wf_dirty) (wf_dirty_escape)))
+    (defun wf_dirty_fx_vector (vector)
+      (wf_dirty_fx_vector_header (ptr-read-u64 (nl_word_payload vector) 0)))
     (defun wf_dirty_fx_address (address)
       (if (= (nl_fx_dependency_matches address 3) 1)
           (wf_dirty)
@@ -24777,7 +24788,7 @@ bytes are written into a fresh 8-byte buffer instead."
                       (let* ((data (+ (nl_word_payload arr) 8)))
                         (if (= opcode 73)
                             (let ((value (ptr-read-u64 mem (* (- sp 1) 8))))
-                              (seq (wf_dirty_fx_object arr)
+                              (seq (wf_dirty_fx_vector arr)
                                    (ptr-write-u64 (+ data (* i 8)) 0 value)
                                    (ptr-write-u64 (+ mem (* (- sp arity) 8)) 0 value) 0))
                           (seq (ptr-write-u64 (+ mem (* (- sp arity) 8)) 0
@@ -33891,7 +33902,12 @@ bytes are written into a fresh 8-byte buffer instead."
                 (ptr-write-u64 slot 0 (logior (logand first 3) (logand second 3) mask 4))))))))
     (defun m5_fx_watch_object (object)
       (if (and (/= object 0) (= (logand object 1) 0))
-          (m5_fx_watch_address (nl_word_payload object) 3)
+          (let* ((address (nl_word_payload object)))
+            (if (= (nl_val_tag object) 8)
+                (let* ((header (ptr-read-u64 address 0)))
+                  (if (= (logand header 192) 192) 0
+                    (ptr-write-u64 address 0 (logior header 192))))
+              (m5_fx_watch_address address 3)))
         0))
     (defun m5_fx_watch_record (rec pairs)
       (seq
@@ -39067,7 +39083,8 @@ bytes are written into a fresh 8-byte buffer instead."
     ;; Doc 215 builtin word ABI: bf_aset_string_write_w returns the result WORD (0 = signal stashed); bf_aset_string_write keeps the (rc, OUT) ABI.
     (defun bf_aset_string_write_status (arr byte-idx val)
       (seq
-       (wf_dirty)
+       ;; Prepared FX lookup uses identity keys and has no string guards.
+       (wf_dirty_escape)
        (ptr-write-u8 (bf_str_ptr arr) byte-idx (nl_word_payload val))
        0))
     (defun bf_aset_string_write_w (arr byte-idx val _pad)
@@ -39146,7 +39163,7 @@ bytes are written into a fresh 8-byte buffer instead."
             ;; and stalled later evaluation nondeterministically).
             (if (if (< idx 0) 1 (if (< idx (vector-len arr)) 0 1))
                 (nl_abi_fail (bf_args_out_of_range arr (wf_arg_word args 1)) 0)
-              (seq (wf_dirty_fx_object arr) (vector-slot-set arr idx val)
+              (seq (wf_dirty_fx_vector arr) (vector-slot-set arr idx val)
                    val))
           ;; Doc 200 P3: unibyte values are exactly one byte.  Multibyte
           ;; replacement is permitted only when both old and new characters
@@ -72169,7 +72186,7 @@ remains the reference. No production hit/fallback counters are emitted."
                                                                (let* ((index (sar b 2)))
                                                                  (if (if (>= index 0) (< index n) 0)
                                                                      (let* ((value (ptr-read-u64 base 16)))
-                                                                       (seq (wf_dirty)
+                                                                       (seq (wf_dirty_fx_vector a)
                                                                             (vector-slot-set a index
                                                                                              (if (= (logand value 3) 1) value
                                                                                                (nl_word_canon value)))

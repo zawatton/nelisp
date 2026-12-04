@@ -207,7 +207,7 @@
     (defun m5_sort_result (sequence data n inplace env)
       (if (= (nl_val_tag sequence) 8)
           (let* ((result (if (or (= inplace 1) (= n 0)) sequence (nl_w_vector_make n 0))) (i 0))
-            (seq (if (= inplace 1) (wf_dirty_fx_object result) (wf_dirty_escape))
+            (seq (if (= inplace 1) (wf_dirty_fx_vector result) (wf_dirty_escape))
                  (while (< i n)
                    (ptr-write-u64 (+ (nl_word_payload result) 8) (* i 8) (heap-read-u64 data (* i 16)))
                    (setq i (+ i 1))) result))
