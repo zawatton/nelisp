@@ -17634,11 +17634,14 @@ list groups retain the original leaves/default exactly."
     ;; Use this for mutations that cannot change any prepared FX input.
     (defun wf_dirty_escape ()
       (atomic-fetch-add 268435544 1))
-    ;; Built-in hash tests cannot match a record key against a closure's
-    ;; body cons. Read the semantic tag, including for boxed marker keys.
+    ;; Built-in hash tests cannot match a string or record against a
+    ;; closure's body cons. Use the semantic tag for boxed keys too.
     ;; Callers with custom hash tests use the conservative barrier instead.
     (defun wf_dirty_hash_key (key)
-      (if (= (nl_word_tag64 key) 12) (wf_dirty_escape) (wf_dirty)))
+      (let* ((tag (nl_word_tag64 key)))
+        (if (or (= tag 12) (= tag 5) (= tag 6) (= tag 14) (= tag 15))
+            (wf_dirty_escape)
+          (wf_dirty))))
     ;; Char-table write epoch (F415).  A counter in the reserved arena slot
     ;; 268436312 (+856; unused anywhere in scripts/ lisp/ tools/ packages/
     ;; test/ in decimal, hex or base+offset form; zero-fresh per process).
@@ -28629,7 +28632,7 @@ bytes are written into a fresh 8-byte buffer instead."
                                        (if (= cell 0) 1
                                          (if (/= (logand cell 7) 6) 1
                                            (if (/= (logand (ptr-read-u64 (- cell 6) 0) 3903) 4) 1
-                                             (seq (if (= (logand val 1) 0) (wf_dirty) 0)
+                                             (seq (if (= (logand val 1) 0) (wf_dirty_escape) 0)
                                                   (ptr-write-u64 (- cell 6) 16 val)
                                                   0))))))))))))))))))))))
         1))
