@@ -307,7 +307,10 @@ image paths are mapped as the GNU installation would spell them."
                          tool-bar-max-label-size)
                     (and (boundp 'emacs-keymap-mutation-epoch)
                          emacs-keymap-mutation-epoch)
-                    (buffer-modified-p)))))
+                    (buffer-modified-p)
+                    ;; Code that pushes onto the map with a raw `setcdr'
+                    ;; bypasses the epoch; it still replaces this cell.
+                    (cdr-safe (nelisp-gui-toolbar--source-map))))))
     context))
 
 (defun nelisp-gui-toolbar--active-maps-eq-p (left right)
@@ -329,7 +332,8 @@ image paths are mapped as the GNU installation would spell them."
        (eq (aref left 6) (aref right 6))
        (equal (aref left 7) (aref right 7))
        (equal (aref left 8) (aref right 8))
-       (eq (aref left 9) (aref right 9))))
+       (eq (aref left 9) (aref right 9))
+       (eq (aref left 10) (aref right 10))))
 
 (defun nelisp-gui-toolbar--items-uncached ()
   "Build the current effective GNU tool-bar map, including separators."

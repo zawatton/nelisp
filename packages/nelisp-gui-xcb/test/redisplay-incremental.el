@@ -1527,7 +1527,12 @@ parse_tool_bar_item), so Cut/Copy follow the region without a rebuild."
     (emacs-keymap-define-key-after map "b" 'command-b 'a)
     (should (= emacs-keymap-mutation-epoch 2))
     (emacs-keymap-set-keymap-parent map (emacs-keymap-make-sparse-keymap))
-    (should (= emacs-keymap-mutation-epoch 3))))
+    (should (= emacs-keymap-mutation-epoch 3))
+    ;; The public define-key bridge stores through
+    ;; emacs-keymap-builtins--store-binding, which must advance it too.
+    (require 'emacs-keymap-builtins)
+    (emacs-keymap-builtins--define-key map [tool-probe] 'command-c)
+    (should (> emacs-keymap-mutation-epoch 3))))
 
 (ert-deftest gui-incremental/toolbar-image-lookup-avoids-redisplay-getenv ()
   (let ((nelisp-gui-toolbar--active-home "/fixture/nelisp-home")

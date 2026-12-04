@@ -248,6 +248,7 @@ Reverse enumeration leaves RESOLVE-FILTERS nil, as GNU get_keyelt does."
 (defun emacs-keymap-builtins--store-binding (keymap event def remove)
   "Store DEF for EVENT in KEYMAP, or delete its own binding for REMOVE."
   (setq emacs-keymap--where-is-cache nil)
+  (emacs-keymap--note-mutation)
   ;; GNU copies the leading cons of a menu definition before storing it.
   (when (and (consp def)
              (or (eq (car def) 'menu-item) (stringp (car def))))
@@ -1394,6 +1395,7 @@ adapter responsibility."
 (when (emacs-keymap-builtins--easy-menu-install-p 'easy-menu-define-key)
   (defun easy-menu-define-key (menu key item &optional before)
     "Add KEY => ITEM in MENU, with upstream easymenu replacement rules."
+    (emacs-keymap--note-mutation)
     (if (symbolp menu) (setq menu (symbol-value menu)))
     (let ((inserted (null item))
           tail done)
