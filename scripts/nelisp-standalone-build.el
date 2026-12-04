@@ -42211,8 +42211,7 @@ bytes are written into a fresh 8-byte buffer instead."
                  (setq ok 0)))
               ((and (= byte 35) (< (+ at 1) end)
                     (or (= (heap-read-u8 data (+ at 1)) 40)
-                        (and (= compiled 1)
-                             (= (heap-read-u8 data (+ at 1)) 94))))
+                        (= (heap-read-u8 data (+ at 1)) 94)))
                (setq ok 0))
               ;; Escaped atom bytes cannot open a string or spell `##'.
               ((= byte 92) (setq at (+ at 2)))

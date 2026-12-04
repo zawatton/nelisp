@@ -45,8 +45,8 @@
 ;;                                (after the leading `?'; parser decodes)
 ;;   25  RadixInt `#x..'/`#o..'/  payload = Sexp::Str of base byte
 ;;                `#b..'           (`x'/`o'/`b'/`X'/`O'/`B') + digit text
-;;   26  LabelDef `#N='             payload = decimal label text
-;;   27  LabelRef `#N#'             payload = decimal label text
+;;   26  LabelDef `#N='             payload = label fixnum
+;;   27  LabelRef `#N#'             payload = label fixnum
 ;;   -1  Error / unexpected
 ;;
 ;; The Rust safe wrapper in `lib.rs::elisp_cc_spike::reader_lex_one'
@@ -772,34 +772,27 @@
 
     ;; `#N=' / `#N#'.  CURSOR points at the first decimal digit.  Preserve
     ;; just the digits as payload; the parser owns scope and resolution.
-    (defun nelisp_reader_label_digits (str-ptr cursor n scratch)
-      (if (>= cursor n)
-          cursor
-        (if (= (nelisp_reader_is_digit (str-byte-at str-ptr cursor)) 1)
-            (nelisp_reader_prog2
-             (mut-str-push-byte scratch (str-byte-at str-ptr cursor))
-             (nelisp_reader_label_digits str-ptr (+ cursor 1) n scratch))
-          cursor)))
-
-    (defun nelisp_reader_lex_label_finish
-        (str-ptr end n payload-slot cursor-out-slot scratch)
-      (if (>= end n)
-          (nelisp_reader_emit_error cursor-out-slot end)
-        (cond
-         ((= (str-byte-at str-ptr end) 61)
-          (nelisp_reader_finalize_classified
-           scratch payload-slot cursor-out-slot (+ end 1) 26))
-         ((= (str-byte-at str-ptr end) 35)
-          (nelisp_reader_finalize_classified
-           scratch payload-slot cursor-out-slot (+ end 1) 27))
-         (t (nelisp_reader_emit_error cursor-out-slot end)))))
-
     (defun nelisp_reader_lex_label
-        (str-ptr cursor n payload-slot cursor-out-slot scratch)
-      (nelisp_reader_lex_label_finish
-       str-ptr
-       (nelisp_reader_label_digits str-ptr cursor n scratch)
-       n payload-slot cursor-out-slot scratch))
+        (str-ptr cursor n payload-slot cursor-out-slot _scratch)
+      (let* ((label 0) (digit 0) (byte 0))
+        (seq
+         (while (and (< cursor n)
+                     (= (nelisp_reader_is_digit (str-byte-at str-ptr cursor)) 1)
+                     (>= label 0))
+           (seq
+            (setq digit (- (str-byte-at str-ptr cursor) 48))
+            (setq label (if (or (> label 230584300921369395)
+                                (and (= label 230584300921369395) (> digit 1)))
+                            -1
+                          (+ (* label 10) digit)))
+            (setq cursor (+ cursor 1))))
+         (setq byte (if (< cursor n) (str-byte-at str-ptr cursor) 0))
+         (if (and (>= label 0) (or (= byte 61) (= byte 35)))
+             (seq (ptr-write-u64 payload-slot 0 2)
+                  (ptr-write-u64 payload-slot 8 label)
+                  (nelisp_reader_emit_single cursor-out-slot cursor
+                    (if (= byte 61) 26 27)))
+           (nelisp_reader_emit_error cursor-out-slot cursor)))))
 
     ;; ===========================================================
     ;; String literal scanner.  Caller has already consumed `"'.
