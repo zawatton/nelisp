@@ -338,3 +338,7 @@ nelisp-ov--sort
 nelisp-ov--compare
 nelisp-ov--msort
 nelisp-ov--at
+nelisp-ov--next-boundary
+nelisp-ov--previous-boundary
+get-char-property-and-overlay
+nelisp-ov--window-buffer

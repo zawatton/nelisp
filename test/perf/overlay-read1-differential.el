@@ -46,7 +46,9 @@
                   (position (point-min))
                   (values nil))
               (while (<= position (point-max))
-                (push (get-char-property position 'trace-property) values)
+                (push (list (get-char-property position 'trace-property)
+                            (next-overlay-change position)
+                            (previous-overlay-change position)) values)
                 (setq position (1+ position)))
               (prin1 (list seed step
                            (mapcar (lambda (item)

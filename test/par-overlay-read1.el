@@ -107,4 +107,41 @@
                      (overlay-read1-ids (overlays-at 2 window))
                      (overlay-read1-ids (overlays-at 2 other)))))))
 
+(save-window-excursion
+  (with-temp-buffer
+    (insert "abcdef")
+    (let* ((window (selected-window))
+           (other (split-window window))
+           (wide (make-overlay 1 6 nil nil t))
+           (narrow (make-overlay 3 5 nil t nil)))
+      (set-window-buffer window (current-buffer))
+      (set-window-buffer other (current-buffer))
+      (overlay-put wide 'read1-id 'wide)
+      (overlay-put narrow 'read1-id 'narrow)
+      (overlay-put narrow 'priority 10)
+      (overlay-put narrow 'window other)
+      (princ (format "WINDOW POS PROPERTY %S %S\n"
+                     (get-pos-property 3 'read1-id other)
+                     (get-pos-property 5 'read1-id other)))
+      (princ (format "WINDOW CHAR PROPERTY %S %S\n"
+                     (get-char-property 3 'read1-id window)
+                     (get-char-property 3 'read1-id other))))))
+
+(save-window-excursion
+  (with-temp-buffer
+    (insert "abcd")
+    (let* ((window (selected-window))
+           (dead (split-window window))
+           (overlay (make-overlay 1 3)))
+      (set-window-buffer window (current-buffer))
+      (set-window-buffer dead (current-buffer))
+      (overlay-put overlay 'read1-id 'restricted)
+      (overlay-put overlay 'window dead)
+      (delete-window dead)
+      (princ (format "DEAD WINDOW %S %S %S\n"
+                     (overlay-read1-ids (overlays-at 2 window))
+                     (get-char-property 2 'read1-id window)
+                     (condition-case data (get-char-property 2 'read1-id dead)
+                       (wrong-type-argument (cadr data))))))))
+
 ;;; par-overlay-read1.el ends here

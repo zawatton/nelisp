@@ -32,3 +32,6 @@ EMPTY CHANGES 5 7 4
 EMPTY CHANGES 7 7 4
 EMPTY CHANGES 8 7 7
 WINDOW (narrow wide) (wide) (narrow wide)
+WINDOW POS PROPERTY wide wide
+WINDOW CHAR PROPERTY wide narrow
+DEAD WINDOW nil nil window-live-p
