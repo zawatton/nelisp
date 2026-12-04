@@ -1317,7 +1317,7 @@
                               (setq go 0)))))))
                     (setq rem (- rem 1)))))))))
          (if (= bad 1) -3
-           (seq (wf_dirty)
+           (seq (wf_dirty_escape)
                 (ptr-write-u64 r 104 (if (= pos (+ blen 1)) 3 (+ (shl pos 2) 1)))
                 (ptr-write-u64 resw 0 (if (= complete 1) 7 3))
                 0)))))
@@ -1705,7 +1705,7 @@
                             (let* ((a (if (= argc 1) (heap-read-u64 (+ stk (* (- sp 1) 8)) 0) 3)))
                               (if (= (logand a 3) 1)
                                   (let* ((c (if (< a pmin) pmin (if (> a pmax) pmax a))))
-                                    (seq (wf_dirty)
+                                    (seq (wf_dirty_escape)
                                          (ptr-write-u64 (- b 6) 104 (if (= c (+ blen 4)) 3 c))
                                          (ptr-write-u64 resw 0 a)
                                          0))
@@ -1853,7 +1853,7 @@
                                              0)
                                       (if (= i 0) -3
                                         (let* ((value (heap-read-u64 base 16)))
-                                          (seq (wf_dirty)
+                                          (seq (wf_dirty_escape)
                                                (ptr-write-u64 data (+ 16 (* (- i 1) 8))
                                                               (nl_word_canon value))
                                                (ptr-write-u64 resw 0 value) 0))))))))))

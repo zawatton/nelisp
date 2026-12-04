@@ -1005,6 +1005,8 @@ WORD, m5_fx_word_ptr for a non-symbol pointer WORD that is not a view).")
      ;; plain-head fast paths, +208+8i installed object words and +336+8i constants
      ;; data addresses (16 rows).  Zero-fresh on every start.
      464
+     ;; Prepared FX structural mutation epoch.
+     8
      ;; Direct-mapped FX table pair indices, 512 unsigned words.
      4096
      ;; Process-local native row addresses indexed by native row id.
@@ -1469,6 +1471,11 @@ storage — not an arena reservation."
                               (+ (nelisp-standalone--catch-head-offset) 8 128 32 56 96 512 16 128 64 2048 24 32 272 2072 64
                                  (if (nelisp-standalone--census-p) 512 0)
                                  8)
+                              :section 'bss :bind 'global :type 'object))
+    (list (nelisp-link-symbol "nl_fx_mutation_epoch"
+                              (- (nelisp-standalone--driver-bss-size) 8 4096 65536 184
+                                 (if (eq (nelisp-standalone-arena-rewrite-target) 'windows-x86_64)
+                                     160 0))
                               :section 'bss :bind 'global :type 'object))
     (list (nelisp-link-symbol "nl_fx_pair_cache"
                               (- (nelisp-standalone--driver-bss-size) 4096 65536 184
@@ -14496,7 +14503,7 @@ argument (reachability + in-arena bounds checks).")
                                       (nl_abi_fail (bf_wrong_number_of_args name_ptr argc) 0)
                                     (let* ((h (wf_arg_word args 2)))
                                       (if (= (bf_hash_table_p_raw h) 1)
-                                          (seq (wf_dirty) (nl_ht_put_w args env))
+                                          (nl_ht_put_w args env)
                                         (nl_abi_fail (bf_wrong_type_hash_table (wf_arg_ptr args 2)) 0))))))
     ((:lit "gethash")          :word . (if (= (bf_hash_table_p_raw (wf_arg_word args 1)) 1)
                             (nl_ht_get_w args env)
@@ -14506,7 +14513,7 @@ argument (reachability + in-arena bounds checks).")
                                       (nl_abi_fail (bf_wrong_number_of_args name_ptr argc) 0)
                                     (let* ((h (wf_arg_word args 1)))
                                       (if (= (bf_hash_table_p_raw h) 1)
-                                          (seq (wf_dirty) (nl_ht_rem_w args env))
+                                          (nl_ht_rem_w args env)
                                         (nl_abi_fail (bf_wrong_type_hash_table (wf_arg_ptr args 1)) 0))))))
     ;; This read a count out of whatever it was handed: (hash-table-count 0)
     ;; answered 0, which is also what an empty table answers.
@@ -17601,7 +17608,17 @@ list groups retain the original leaves/default exactly."
     (defun wf_dirty ()
       ;; SeqCst atomic increment so concurrent threads (parallel build) never
       ;; lose a mutation-epoch bump (the old read;+1;write was a racy RMW).
+      (seq (atomic-fetch-add (data-addr nl_fx_mutation_epoch) 1)
+           (wf_dirty_escape)))
+    ;; Use this for mutations that cannot change any prepared FX input.
+    (defun wf_dirty_escape ()
       (atomic-fetch-add 268435544 1))
+    ;; Built-in hash tests cannot match a record key against a closure's
+    ;; body cons. Keep the ordinary barrier for every other key shape.
+    (defun wf_dirty_hash_key (key)
+      (if (if (= (logand key 7) 6) (= (logand (ptr-read-u8 key -6) 63) 12) 0)
+          (wf_dirty_escape)
+        (wf_dirty)))
     ;; Char-table write epoch (F415).  A counter in the reserved arena slot
     ;; 268436312 (+856; unused anywhere in scripts/ lisp/ tools/ packages/
     ;; test/ in decimal, hex or base+offset form; zero-fresh per process).
@@ -21922,8 +21939,10 @@ eval applyfn.")
     (defun nl_ht_put_w (args env)
       (let* ((table (wf_arg_word args 2)) (custom (nl_ht_custom_function_w table 3)))
         (if (= custom 3)
-            (nl_ht_put_values_w (wf_arg_word args 0) (wf_arg_word args 1) table 0)
-          (nl_apply_function_w custom args env 0))))
+            (let* ((key (wf_arg_word args 0)))
+              (seq (wf_dirty_hash_key key)
+                   (nl_ht_put_values_w key (wf_arg_word args 1) table 0)))
+          (seq (wf_dirty) (nl_apply_function_w custom args env 0)))))
     (defun nl_ht_put (args out) (nl_abi_word_to_rc (nl_ht_put_w args 0) out))
     (defun nl_ht_get_default_w (args _pad)
       (let ((rest (nl_cons_cdr_word (nl_cons_cdr_word args))))
@@ -22065,8 +22084,10 @@ eval applyfn.")
                  (seq (setq prev i) (setq i (nl_ht_int (nl_ht_marker_word meta 14) i))))) 3)))
     (defun nl_ht_rem_w (args env)
       (let* ((table (wf_arg_word args 1)) (custom (nl_ht_custom_function_w table 4)))
-        (if (= custom 3) (seq (nl_ht_identity_sync table) (nl_ht_rem_synced_w args 0))
-          (nl_apply_function_w custom args env 0))))
+        (if (= custom 3)
+            (seq (wf_dirty_hash_key (wf_arg_word args 0))
+                 (nl_ht_identity_sync table) (nl_ht_rem_synced_w args 0))
+          (seq (wf_dirty) (nl_apply_function_w custom args env 0)))))
     (defun nl_ht_rem (args out) (nl_abi_word_to_rc (nl_ht_rem_w args 0) out))
     (defun nl_ht_make_w (_pad)
       (let* ((meta (+ (nl_alloc_vector 15) 6)) (index (+ (nl_alloc_vector 1) 6))
@@ -27665,8 +27686,11 @@ bytes are written into a fresh 8-byte buffer instead."
                     (if (or (= tag 23) (= (m5_fx_closure_def_p def) 1))
                         (m5_fx_covered_rec def env 0 0) 0)))
              (arity (if (= rec 0) -1 (m5_fx_arity_code rec argc)))
-             (st (if (< arity 0) -3
-                   (m5_fx_call_words_arity rec function argv argc env 0 out arity))))
+             (st (if (>= arity 0)
+                     (m5_fx_call_words_arity rec function argv argc env 0 out arity)
+                   (if (and (= rec 0) (= tag 23))
+                       (m5_fx_funcall_cap function def argv argc argc out env)
+                     -3))))
         (if (= st -3)
             (let* ((tail 3) (i (- argc 1)))
               (seq
@@ -33773,10 +33797,11 @@ bytes are written into a fresh 8-byte buffer instead."
     ;; `nl_fx_lookup' would only discard.
     (defun m5_fx_prepare_epoch ()
       ;; Function epoch includes the process's cold-image restore stamp.
-      ;; The mutation epoch also covers raw remhash, clrhash's vector
-      ;; writes, closure-body edits and writes to installed FX records.
+      ;; Structural writes (e.g. raw eviction or editing a closure) use
+      ;; their own clock. Point and marker updates still protect escapes
+      ;; from arena rollback without throwing away prepared entries.
       (nl_imm_int (+ (ptr-read-u64 (data-addr nl_function_epoch) 0)
-                     (ptr-read-u64 268435544 0))))
+                     (ptr-read-u64 (data-addr nl_fx_mutation_epoch) 0))))
     (defun m5_fx_prepared_box (fn)
       (if (if (= (logand fn 7) 6) (>= fn 4096) 0)
           (if (= (ptr-read-u64 fn -6) 1047) (- fn 6) 0)
@@ -33821,7 +33846,7 @@ bytes are written into a fresh 8-byte buffer instead."
                   (seq
                    ;; Refreshing an immediate stamp is not an escape.
                    (if (= rec (ptr-read-u64 box 16)) 0
-                     (seq (wf_dirty) (ptr-write-u64 box 16 rec)))
+                     (seq (wf_dirty_escape) (ptr-write-u64 box 16 rec)))
                    (ptr-write-u64 box 24 (nl_imm_int table))
                    (ptr-write-u64 box 32 (m5_fx_prepare_epoch))
                    rec)))
@@ -34058,19 +34083,19 @@ bytes are written into a fresh 8-byte buffer instead."
              ;; Unpublish before overwriting a reusable plan.
              (ptr-write-u64 box 32 3)
              (if (/= (ptr-read-u64 data 8) rec)
-                 (seq (wf_dirty) (ptr-write-u64 data 8 rec)) 0)
+                 (seq (wf_dirty_escape) (ptr-write-u64 data 8 rec)) 0)
              (while (if (= ok 1) (< i count) 0)
                (let* ((cell (m5_fx_cap_find_cell (nl_vector_slot_word cv (+ i 3)) captured))
                       (offset (+ 16 (* i 8))))
                  (if (/= (logand cell 7) 2) (setq ok 0)
                    (seq
                     (if (/= (ptr-read-u64 data offset) cell)
-                        (seq (wf_dirty) (ptr-write-u64 data offset cell)) 0)
+                        (seq (wf_dirty_escape) (ptr-write-u64 data offset cell)) 0)
                     (setq i (+ i 1))))))
              (if (= ok 0) 0
                (seq
                 (if (/= (ptr-read-u64 box 16) (+ data 6))
-                    (seq (wf_dirty) (ptr-write-u64 box 16 (+ data 6))) 0)
+                    (seq (wf_dirty_escape) (ptr-write-u64 box 16 (+ data 6))) 0)
                 (ptr-write-u64 box 24 key)
                 (ptr-write-u64 box 32 (m5_fx_prepare_epoch))
                 (+ data 6))))))))
@@ -38930,7 +38955,7 @@ bytes are written into a fresh 8-byte buffer instead."
                         (seq (wf_dirty)
                              (ptr-write-u64 (nl_word_payload arr) 8 (nl_record_type_own val))
                              val)
-                      (seq (wf_dirty) (record-slot-set arr (- idx 1) val) val)))
+                      (seq (wf_dirty_escape) (record-slot-set arr (- idx 1) val) val)))
                 ;; Doc 186 P0/P1: CharTable(9).  Delegates to
                 ;; `nl_char_table_set_raw' (same manifest unit as the aref arm
                 ;; above); the kernel grows the entries array itself and echoes
@@ -71370,10 +71395,10 @@ remains the reference. No production hit/fallback counters are emitted."
                    (i (if (= id 103) -3 (nl_ht_fast_find h table key mode))))
               (if (= id 103)
                   (if (= (nl_ht_fast_rem h table key mode) 0)
-                      (seq (wf_dirty) (ptr-write-u64 result 0 3) 0)
+                      (seq (wf_dirty_hash_key key) (ptr-write-u64 result 0 3) 0)
                     (nl_directcall_hash_slow id base argc result env))
                 (if (< i 0) (nl_directcall_hash_slow id base argc result env)
-                  (seq (wf_dirty)
+                  (seq (wf_dirty_hash_key key)
                        (nl_val_clone_into (heap-read-u64 base 8)
                          (+ (+ (ptr-read-u64 h 96) 10) (* i 16)))
                        (ptr-write-u64 result 0 (heap-read-u64 base 8))
@@ -71407,7 +71432,7 @@ remains the reference. No production hit/fallback counters are emitted."
                                 (if (= entry 0)
                                     (if (= argc 3) (heap-read-u64 base 16) 3)
                                   (nl_ht_entry_value table entry)))
-                            (seq (wf_dirty)
+                            (seq (wf_dirty_hash_key key)
                                  (if (= id 102)
                                      (nl_ht_put_values_w key (heap-read-u64 base 8) table 0)
                                    (seq (nl_ht_identity_sync table)
