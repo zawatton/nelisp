@@ -26,6 +26,8 @@
   "The most recent requested native XCB size and when it was sent.")
 (defvar nelisp-gui-frontend--suppress-initial-toolbar-layout nil
   "Whether the initial default toolbar is enabled but has no allocated X height.")
+(defvar nelisp-gui-frontend--initial-toolbar-deadline nil
+  "Deadline for realizing the default toolbar after startup frame sizing.")
 (defvar nelisp-gui-frontend--saved-default-frame-scroll-bars nil)
 (defvar nelisp-gui-frontend--changed-default-frame-scroll-bars nil)
 
@@ -218,6 +220,13 @@ reduce the logical frame height passed to the shared window tree."
              nelisp-gui-frontend--xcb nelisp-gui-frontend--renderer)
     (nelisp-gui-frontend--realize-toolbar frame)
     (nelisp-gui-frontend--resize-frame frame)))
+
+(defun nelisp-gui-frontend--realize-initial-toolbar-if-due (frame)
+  "Realize FRAME's default toolbar when its GNU-compatible deadline arrives."
+  (when (and nelisp-gui-frontend--initial-toolbar-deadline
+             (>= (float-time) nelisp-gui-frontend--initial-toolbar-deadline))
+    (setq nelisp-gui-frontend--initial-toolbar-deadline nil)
+    (nelisp-gui-frontend--realize-initial-toolbar frame)))
 
 (defun nelisp-gui-frontend--initial-frame-position ()
   "Return initial (LEFT . TOP), with INITIAL-FRAME-ALIST taking precedence."
@@ -884,6 +893,36 @@ pointer moves over, along or off a mode line."
   "Non-nil once `nelisp-gui-frontend-run' has entered its event loop.")
 (defvar nelisp-gui-frontend--startup-paint-time 0.0
   "Time of the last paint done for a redisplay request before the loop.")
+(defvar nelisp-gui-frontend--redisplay-warmup-timer nil
+  "Idle timer scheduled after the first successful startup paint.")
+(defvar nelisp-gui-frontend--redisplay-warmup-done nil
+  "Whether startup redisplay functions were re-registered during idle time.")
+
+(defun nelisp-gui-frontend--idle-redisplay-warmup ()
+  "Register loaded redisplay paths after startup paint when input is idle."
+  (setq nelisp-gui-frontend--redisplay-warmup-timer nil)
+  (when (and nelisp-gui-frontend--state
+             (not nelisp-gui-frontend--redisplay-warmup-done)
+             (fboundp 'emacs-redisplay--precompile-hot-path-functions))
+    (if (and (fboundp 'input-pending-p)
+             (condition-case nil (input-pending-p) (error nil)))
+        (setq nelisp-gui-frontend--redisplay-warmup-timer
+              (run-with-idle-timer 5.0 nil
+                                   #'nelisp-gui-frontend--idle-redisplay-warmup))
+      (condition-case nil
+          (emacs-redisplay--precompile-hot-path-functions)
+        (error nil))
+      (setq nelisp-gui-frontend--redisplay-warmup-done t))))
+
+(defun nelisp-gui-frontend--schedule-redisplay-warmup ()
+  "Queue redisplay path registration after the GUI has painted once."
+  (unless (or nelisp-gui-frontend--redisplay-warmup-done
+              nelisp-gui-frontend--redisplay-warmup-timer)
+    ;; The first frame is already flushed.  Wait for a quiet idle interval;
+    ;; the callback checks pending input again before registering any paths.
+    (setq nelisp-gui-frontend--redisplay-warmup-timer
+          (run-with-idle-timer 5.0 nil
+                               #'nelisp-gui-frontend--idle-redisplay-warmup))))
 
 (defun nelisp-gui-frontend--startup-redisplay (&rest _)
   "Paint for `redisplay'/`message' while startup (user init) runs.
@@ -902,12 +941,18 @@ paints here.  Echo-area messages repaint at most every 0.2 s."
       (when (> (- now nelisp-gui-frontend--startup-paint-time) 1.0)
         (setq nelisp-gui-frontend--startup-paint-time now)
         (condition-case nil
-            (nelisp-gui-frontend--paint)
+            (progn
+              (nelisp-gui-frontend--paint)
+              (nelisp-gui-frontend--schedule-redisplay-warmup))
           (error nil))))))
 
 (defun nelisp-gui-frontend--startup-redisplay-now (&rest _)
   "Paint for an explicit `redisplay' before the event loop, unthrottled."
   (unless nelisp-gui-frontend--in-loop
+    ;; If startup work passed the default toolbar deadline before requesting
+    ;; redisplay, fold its geometry change into the upcoming initial paint.
+    (nelisp-gui-frontend--realize-initial-toolbar-if-due
+     (emacs-frame-selected-frame))
     ;; The first paint is already full because Pango has no previous scene.
     ;; Later startup redisplays should consume matrix row damage instead of
     ;; forcing a full frame repaint for every point move or one-character edit.
@@ -1192,8 +1237,11 @@ Return non-nil when the frame is open."
                        (null (assq 'height initial-frame-alist))
                        (null (assq 'width default-frame-alist))
                        (null (assq 'height default-frame-alist)))
+              (setq nelisp-gui-frontend--initial-toolbar-deadline
+                    (+ (float-time) 0.2))
               (run-at-time 0.2 nil
-                           #'nelisp-gui-frontend--realize-initial-toolbar frame))
+                           #'nelisp-gui-frontend--realize-initial-toolbar-if-due
+                           frame))
             ;; GNU's GTK build answers `x-file-dialog' with a GTK file chooser.
             (require 'nelisp-gui-dialog)
             (nelisp-gui-dialog-install)

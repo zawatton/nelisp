@@ -4079,7 +4079,8 @@ helpers) so the matrix is dropped and a fresh rebuild is forced."
            (eq (car form) 'if)
            (equal (cadr form) '(frame-parameter nil 'client)))))
 
-(defun emacs-redisplay--mode-line-point-codes (format buffer &optional seen depth)
+(defun emacs-redisplay--mode-line-point-codes
+    (format buffer &optional seen depth dependency-cell)
   "Return point-sensitive percent codes in FORMAT, or :dynamic for :eval."
   (if (> (or depth 0) 50)
       (progn
@@ -4105,9 +4106,15 @@ helpers) so the matrix is dropped and a fresh rebuild is forced."
       (if (memq format seen)
           nil
         (let ((value (emacs-redisplay--ml-local format buffer nil)))
+          (when (and dependency-cell
+                     (not (assq format (car dependency-cell))))
+            (setcar dependency-cell
+                    (cons (cons format (copy-tree value))
+                          (car dependency-cell))))
           (if (or (null value) (eq value format)) nil
             (emacs-redisplay--mode-line-point-codes
-             value buffer (cons format seen) (1+ (or depth 0)))))))
+             value buffer (cons format seen) (1+ (or depth 0))
+             dependency-cell)))))
      ((consp format)
       (cond
        ((eq (car format) :eval)
@@ -4116,24 +4123,64 @@ helpers) so the matrix is dropped and a fresh rebuild is forced."
           :dynamic))
        ((eq (car format) :propertize)
         (emacs-redisplay--mode-line-point-codes
-         (cadr format) buffer seen (1+ (or depth 0))))
+         (cadr format) buffer seen (1+ (or depth 0)) dependency-cell))
        ;; Mode-line conditional forms are (VARIABLE BODY...).  Follow only
        ;; the active branch; otherwise an inactive column-number branch can
        ;; force every point move through a full mode-line rebuild.
        ((and (symbolp (car format)) (cdr format))
-        (when (emacs-redisplay--ml-local (car format) buffer nil)
-          (emacs-redisplay--mode-line-point-codes
-           (cdr format) buffer seen (1+ (or depth 0)))))
+        (let ((value (emacs-redisplay--ml-local (car format) buffer nil)))
+          (when (and dependency-cell
+                     (not (assq (car format) (car dependency-cell))))
+            (setcar dependency-cell
+                    (cons (cons (car format) (copy-tree value))
+                          (car dependency-cell))))
+          (when value
+            (emacs-redisplay--mode-line-point-codes
+             (cdr format) buffer seen (1+ (or depth 0)) dependency-cell))))
        (t
         (let ((parts (if (eq (car format) :propertize) (list (cadr format)) format))
               codes dynamic)
           (while (and parts (not dynamic))
             (let ((found (emacs-redisplay--mode-line-point-codes
-                          (car parts) buffer seen (1+ (or depth 0)))))
+                          (car parts) buffer seen (1+ (or depth 0))
+                          dependency-cell)))
               (if (eq found :dynamic) (setq dynamic t)
                 (setq codes (nconc codes found))))
             (setq parts (cdr parts)))
           (if dynamic :dynamic (delete-dups codes)))))))))
+
+(defvar-local emacs-redisplay--mode-line-point-code-cache nil
+  "Small per-buffer cache of point-code analysis and its variable inputs.")
+
+(defun emacs-redisplay--mode-line-point-codes-cached (format buffer)
+  "Return FORMAT's point codes, reusing analysis while its inputs are stable."
+  (with-current-buffer buffer
+    (let* ((entry
+            (cl-find-if (lambda (candidate)
+                          (equal (car candidate) format))
+                        emacs-redisplay--mode-line-point-code-cache))
+           (dependencies (and entry (nth 2 entry)))
+           (valid
+            (and entry
+                 (cl-every
+                  (lambda (dependency)
+                    (equal (emacs-redisplay--ml-local
+                            (car dependency) buffer nil)
+                           (cdr dependency)))
+                  dependencies)))
+           (cache-hit-p valid))
+      (if cache-hit-p
+          (cadr entry)
+        (let* ((dependency-cell (list nil))
+               (codes (emacs-redisplay--mode-line-point-codes
+                       format buffer nil 0 dependency-cell)))
+          (unless (eq codes :dynamic)
+            (push (list (copy-tree format) codes
+                        (nreverse (car dependency-cell)))
+                  emacs-redisplay--mode-line-point-code-cache)
+            (when (> (length emacs-redisplay--mode-line-point-code-cache) 4)
+              (setcdr (nthcdr 3 emacs-redisplay--mode-line-point-code-cache) nil)))
+          codes)))))
 
 (defun emacs-redisplay--mode-line-point-values
     (format buffer point end width &optional codes)
@@ -4172,10 +4219,10 @@ When CODES is supplied, reuse the analysis shared by the old/new comparison."
          ;; NEW-POINT. Analyze their escapes once, then evaluate the fields
          ;; at both positions. This avoids four recursive walks of mode-line
          ;; structure on every cursor move.
-         (mode-codes (with-current-buffer buffer
-                       (emacs-redisplay--mode-line-point-codes mode-format buffer)))
-         (header-codes (with-current-buffer buffer
-                         (emacs-redisplay--mode-line-point-codes header-format buffer)))
+         (mode-codes
+          (emacs-redisplay--mode-line-point-codes-cached mode-format buffer))
+         (header-codes
+          (emacs-redisplay--mode-line-point-codes-cached header-format buffer))
          (mode-old (emacs-redisplay--mode-line-point-values
                     mode-format buffer old-point end width mode-codes))
          (mode-new (emacs-redisplay--mode-line-point-values
@@ -4306,7 +4353,7 @@ When CODES is supplied, reuse the analysis shared by the old/new comparison."
          (static-format-p
           (cl-every
            (lambda (symbol)
-             (not (eq (emacs-redisplay--mode-line-point-codes
+             (not (eq (emacs-redisplay--mode-line-point-codes-cached
                        (emacs-redisplay--ml-local symbol buffer nil) buffer)
                       :dynamic)))
            '(mode-line-client mode-line-window-dedicated mode-line-position
@@ -4536,8 +4583,9 @@ only point-sensitive mode/header lines."
         ;; from before the hidden insertion.  The painted matrix stays valid.
         (emacs-window-set-window-parameter
          window 'emacs-redisplay-source-cache nil)
-        (let ((line-cache (emacs-redisplay-glyph-matrix-line-cache matrix)))
-          (when (vectorp line-cache) (fillarray line-cache nil)))
+        ;; The visible glyph rows and their relative input keys did not change.
+        ;; Keep the painter's keys so it redraws only a changed mode line;
+        ;; the source cache above still forces a rebuild after later scrolling.
         (let* ((line-spans
                 (emacs-redisplay--cursor-only-line-spans
                  window buffer (aref old-fp 23) width old-point new-point)))
@@ -7268,9 +7316,12 @@ selected window once and emitting one observable row write."
     emacs-cc-window-6--window
     emacs-cc-window-3--quit-buffer-p
     emacs-redisplay--cursor-only-inputs-equal-p
+    emacs-redisplay--cursor-only-line-spans
+    emacs-redisplay--mode-line-point-values-equal-p
     emacs-redisplay--ensure-matrix
     emacs-redisplay--ml-percent
     emacs-redisplay--mode-line-point-codes
+    emacs-redisplay--mode-line-point-codes-cached
     emacs-redisplay--mode-line-point-independent-eval-p
     emacs-redisplay--mode-line-point-values
     emacs-redisplay--buffer-substring
@@ -7292,6 +7343,10 @@ selected window once and emitting one observable row write."
     emacs-redisplay--ml-window-frame-p
     emacs-redisplay--shift-row-positions
     emacs-redisplay--snapshot-line-spans
+    emacs-redisplay--hidden-insert-only-p
+    emacs-redisplay--visible-insert-line-spans-stable-p
+    emacs-redisplay--visible-row-insert-only-p
+    emacs-redisplay--point-hidden-p
     emacs-redisplay-glyph-matrix
     emacs-redisplay-glyph-matrix-fingerprint
     emacs-redisplay-glyph-matrix-height
