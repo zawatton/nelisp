@@ -22060,7 +22060,9 @@ eval applyfn.")
     ;; test mode, no custom test, identity stamps current), or 0 -- and every
     ;; 0 sends the caller to the general path unchanged.
     (defun nl_ht_fast_hdr (table)
-      (if (= (if (= (logand table 7) 6) (if (= (logand (ptr-read-u8 (- table 6) 0) 63) 22) 1 0) 0) 0) 0
+      ;; Bit 6 marks an FX dependency table. Its updates use the checked
+      ;; handler, leaving ordinary tables on the existing fast path.
+      (if (= (if (= (logand table 7) 6) (if (= (logand (ptr-read-u8 (- table 6) 0) 127) 22) 1 0) 0) 0) 0
         (let* ((meta (ptr-read-u64 (- table 6) 8)))
           (if (/= (logand meta 7) 6) 0
             (let* ((h (- meta 6)) (hd (ptr-read-u64 h 0)))
@@ -33996,6 +33998,8 @@ bytes are written into a fresh 8-byte buffer instead."
                (m5_fx_watch_object (nl_vector_slot_word meta 12))
                (m5_fx_watch_object (nl_vector_slot_word meta 14))
                (m5_fx_watch_table_binding)
+               (let* ((header (nl_word_payload table)))
+                 (ptr-write-u8 header 0 (logior (ptr-read-u8 header 0) 64)))
                (ptr-write-u64 state 0 (nl_word_canon table))
                (ptr-write-u64 state 8 epoch)
                1))))))
@@ -71685,18 +71689,10 @@ remains the reference. No production hit/fallback counters are emitted."
                    (i (if (= id 103) -3 (nl_ht_fast_find h table key mode))))
               (if (= id 103)
                   (if (= (nl_ht_fast_rem h table key mode) 0)
-                      (seq
-                       (if (= table (ptr-read-u64 (data-addr nl_fx_watched_table) 0))
-                           (wf_dirty)
-                         (atomic-fetch-add 268435544 1))
-                       (ptr-write-u64 result 0 3) 0)
+                      (seq (wf_dirty_escape) (ptr-write-u64 result 0 3) 0)
                     (nl_directcall_hash_slow id base argc result env))
                 (if (< i 0) (nl_directcall_hash_slow id base argc result env)
-                  (seq
-                       ;; nl_ht_fast_hdr already proved TABLE is a direct word.
-                       (if (= table (ptr-read-u64 (data-addr nl_fx_watched_table) 0))
-                           (wf_dirty)
-                         (atomic-fetch-add 268435544 1))
+                  (seq (wf_dirty_escape)
                        (nl_val_clone_into (heap-read-u64 base 8)
                          (+ (+ (ptr-read-u64 h 96) 10) (* i 16)))
                        (ptr-write-u64 result 0 (heap-read-u64 base 8))
