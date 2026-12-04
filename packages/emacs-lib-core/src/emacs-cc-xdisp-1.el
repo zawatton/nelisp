@@ -244,10 +244,23 @@ Use a small bootstrap fallback for core Latin and formatting characters."
     (save-excursion
       (goto-char position)
       (beginning-of-line)
-      (while (and (> (point) (point-min))
-                  (not (looking-at regexp)))
-        (forward-line -1))
-      (point)))
+      (if (looking-at regexp)
+          (point)
+        (let (found)
+          ;; Search backward in the regex engine instead of calling
+          ;; `forward-line' and `looking-at' once per line.  Redisplay asks
+          ;; for this boundary repeatedly while laying out long buffers.
+          (while (and (not found)
+                      (> (point) (point-min))
+                      (re-search-backward regexp nil t))
+            (if (= (match-beginning 0) (line-beginning-position))
+                (setq found (line-beginning-position))
+              ;; `looking-at' in the old loop tested only line beginnings, so
+              ;; skip any unanchored match elsewhere on its line.
+              (goto-char (line-beginning-position))
+              (when (> (point) (point-min))
+                (backward-char 1))))
+          (or found (point-min))))))
 
   (defun emacs-cc-xdisp-1--bidi-paragraph-boundary-p
       (position start-regexp separate-regexp)

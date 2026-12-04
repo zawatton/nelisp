@@ -476,8 +476,10 @@ form, needed by the guarded (redefinable) primitives."
       ;; Bcar / Bcdr on a direct cons; nil gives nil.
       (`(car . 1) `(if (= (logand ,a 7) 2) (ptr-read-u64 (- ,a 2) 0) (if (= ,a 3) 3 0)))
       (`(cdr . 1) `(if (= (logand ,a 7) 2) (ptr-read-u64 (- ,a 2) 8) (if (= ,a 3) 3 0)))
-      (`(car-safe . 1) `(if (= (logand ,a 7) 2) (ptr-read-u64 (- ,a 2) 0) (if (= (logand ,a 1) 1) 3 0)))
-      (`(cdr-safe . 1) `(if (= (logand ,a 7) 2) (ptr-read-u64 (- ,a 2) 8) (if (= (logand ,a 1) 1) 3 0)))
+      ((or `(car-safe . 1) `(cdr-safe . 1))
+       `(if (= (logand ,a 7) 2)
+            (ptr-read-u64 (- ,a 2) ,(if (eq name 'car-safe) 0 8))
+          (if (if (= (logand ,a 1) 1) 1 (= (logand ,a 7) 4)) 3 0)))
       ;; Bconsp ... Bintegerp (`wf_bytecode_predicate'): an immediate, a direct
       ;; cons (010) and a string (100) are decided by their class; an object
       ;; (110) by its header kind out of line (`nc_pred6'); a legacy view goes
@@ -630,13 +632,14 @@ dynamic-binding mode runs (the conditions of `m5_fx_site_rec'); else 0.")
   ;; Raw loads (`ptr-read-u64'): the state, the record and the frames
   ;; vector's data are runtime memory, never a String WORD, so the String-aware
   ;; `heap-read-u64' (an `nl_string_read64' call at offsets 0-24) is not used.
-  '(let* ((bfn (nl_vector_slot_word site 0))
-          (bstate (heap-read-u64 env 176))
+  '(let* ((bfn (ptr-read-u64 (+ site 2) 0))
+          (bstate (ptr-read-u64 env 176))
           (bdepth (if (= bstate 0) 32768 (ptr-read-u64 bstate 0))))
      (if (if (>= bdepth 32768) 1 (= (logand bfn 7) 0))
          (nl_n4_push_words_cold env bfn stk argc)
        (let* ((bfr (+ bstate (+ 64 (shl bdepth 6))))
-              (bfd (heap-read-u64 env 40)))
+              (bfd (ptr-read-u64 env 40))
+              (link (ptr-read-u64 bstate 16)))
          (seq
           (ptr-write-u64 bfr 0 bfn)
           (ptr-write-u64 bfr 8 3)
@@ -644,7 +647,7 @@ dynamic-binding mode runs (the conditions of `m5_fx_site_rec'); else 0.")
           (ptr-write-u64 bfr 24 (+ (* stk 65536) argc))
           (ptr-write-u64 bfr 32 (sar (ptr-read-u64 bfd 24) 2))
           (ptr-write-u64 bfr 40 (+ bfd 6))
-          (ptr-write-u64 bfr 56 (nl_n4_cut_capture env))
+          (ptr-write-u64 bfr 56 (if (= link 0) 3 (nl_n4_cut_of_link link)))
           (ptr-write-u64 bstate 0 (+ bdepth 1))
           bfr))))
   "`nl_n4_push_words' of the direct call's record, inline.")
@@ -657,23 +660,24 @@ dynamic-binding mode runs (the conditions of `m5_fx_site_rec'); else 0.")
          (restbits (if (>= rest 0) (* 65536 (1+ rest)) 0)))
     `(defun ,(intern (format "nc_d_%d" id)) (env site stk argc resw oslot)
        (let* ((rec ,nelisp-cc-fxir-native--site-rec-form))
-         (if (if (= rec 0) 0 (= (nl_vector_slot_word rec 1) ,nlw))
+         (if (if (= rec 0) 0 (= (ptr-read-u64 (+ rec 10) 0) ,nlw))
              ;; `m5_fx_callout' then `m5_fx_call_words' minus the lookups the
              ;; guard replaced: the definition kept in the caller's XW word, the
              ;; backtrace record, the recursion budget (`m5_fx_run').
              ;; nc5: the record pushed in place, and the limit below 100 is 100
              ;; without reading `max-lisp-eval-depth' (`nl_eval_depth_limit').
-             (let* ((frame (seq (ptr-write-u64 (+ resw 8) 0 (nl_vector_slot_word site 3))
+             (let* ((frame (seq (ptr-write-u64 (+ resw 8) 0 (ptr-read-u64 (+ site 26) 0))
                                 ,nelisp-cc-fxir-native--push-form))
-                    (depth (heap-read-u64 (+ env 96) 0))
+                    (depth (ptr-read-u64 env 96))
                     (limit (if (< (+ depth 2) 100) 100 (nl_eval_depth_limit env (+ depth 2))))
                     (st (if (>= (+ depth 2) limit)
                             (nelisp_eval_call_stash_excessive_lisp_nesting env limit)
                           (seq (ptr-write-u64 (+ env 96) 0 (+ depth 2))
-                               (m5_fx_run_done
-                                (,(intern (format "nc_%d" id)) (nl_vector_slot_word rec 0) env 0 0
-                                 (+ argc ,restbits) stk resw)
-                                env depth)))))
+                               (let* ((status
+                                       (,(intern (format "nc_%d" id)) (ptr-read-u64 (+ rec 2) 0) env 0 0
+                                        (+ argc ,restbits) stk resw)))
+                                 (ptr-write-u64 env 96 depth)
+                                 status)))))
                ;; -3: the entry check declined before any effect; the generic
                ;; call runs it (and its interpreter fallback) as the VM would.
                (if (= st -3)
@@ -1174,11 +1178,6 @@ BODY-FACTORY receives the original lowering after frame sizing facts are set."
          (nelisp-cc-fxir-native--ncatch 0)
          (body (nelisp-cc-fxir-native--lower (nth 1 (nth 4 row))))
          (emitted-body (if body-factory (funcall body-factory body) body))
-         ;; A nullary literal row has no locals to root, call-outs, bindings,
-         ;; or safepoints. Leave the caller's root stack top untouched.
-         (literal-entry (and (not body-factory) (= nfixed 0) (< rest 0)
-                             (null (car emitted-body))
-                             (eq (car-safe (nth 1 (nth 4 row))) :const)))
          (poff (+ 3 nelisp-cc-fxir-native--maxargc))
          ;; nativecomp N3: the catch nodes follow the parameter words.
          (cbase (+ poff nfixed))
@@ -1207,7 +1206,7 @@ BODY-FACTORY receives the original lowering after frame sizing facts are set."
                               0))))
            (let ((f nil))
              (dotimes (i nfixed)
-               (let ((set `(setq ,(nelisp-cc-fxir-native--local i) (heap-read-u64 (+ argw (* ,i 8)) 0))))
+               (let ((set `(setq ,(nelisp-cc-fxir-native--local i) (ptr-read-u64 argw (* ,i 8)))))
                  ;; Required parameters always arrive (the caller checked the arity).
                  (push (cons nil (if (< i amin) set `(if (> n ,i) ,set 0))) f)))
              (nreverse f))))
@@ -1217,7 +1216,8 @@ BODY-FACTORY receives the original lowering after frame sizing facts are set."
              ;; nc5: GNU's frame push -- nil (no lexical name to watch) answers
              ;; without the call, and the main thread's root mark and release
              ;; are the stack top itself (`nl_root_mark' / `nl_root_release').
-             (let* ((ec (heap-read-u64 (+ (+ (nl_word_payload code) 8) 8) 0)))
+             (let* ((base (+ (nl_word_payload code) 8))
+                    (ec (ptr-read-u64 base 8)))
              (if (if (= ec 3) 0
                    ;; nc5: an unchanged generation (`m5_fx_entry_check''s second
                    ;; test: slot K of a vector WORD at WORD + 2 + 8K) inline too.
@@ -1230,11 +1230,9 @@ BODY-FACTORY receives the original lowering after frame sizing facts are set."
                        0
                      (/= (nc_entry_check ec env) 0)))
                  -3
-               (let* ((base (+ (nl_word_payload code) 8))
-                      ,@(unless literal-entry
-                          '((mark (if (= (heap-read-u64 (data-addr nl_thread_registry) 0) 0)
-                                      (heap-read-u64 (data-addr nl_rootstack_top) 0)
-                                    (nl_root_mark env)))))
+               (let* ((mark (if (= (heap-read-u64 (data-addr nl_thread_registry) 0) 0)
+                                (heap-read-u64 (data-addr nl_rootstack_top) 0)
+                              (nl_root_mark env)))
                       (n (logand nparams 65535))
                       (mem 0) (oslot 0) (st 0) (nb 0)
                       ,@locals ,@temps)
@@ -1245,10 +1243,9 @@ BODY-FACTORY receives the original lowering after frame sizing facts are set."
                                                (ptr-write-u64 wout 0 ,(cdr emitted-body)))))))
                   ;; One exit: bindings still held (a call failed) are undone.
                   (if (> nb 0) (nc_unbind_n env nb) 0)
-                  ,@(unless literal-entry
-                      '((if (= (heap-read-u64 (data-addr nl_thread_registry) 0) 0)
-                            (ptr-write-u64 (data-addr nl_rootstack_top) 0 mark)
-                          (nl_root_release env mark))))
+                  (if (= (heap-read-u64 (data-addr nl_thread_registry) 0) 0)
+                      (ptr-write-u64 (data-addr nl_rootstack_top) 0 mark)
+                    (nl_root_release env mark))
                   (if (= st 0) -1 (if (= st -4) (wf_bytecode_root_exhausted) st)))))))))
     (ignore amax)
     ;; Selection must remain stable between preflight and lowering.  If a
@@ -1310,8 +1307,17 @@ BODY-FACTORY receives the original lowering after frame sizing facts are set."
       (wf_bytecode_w_varref env name dst 0))
     (defun nc_late_varset (env name val)
       (bf_set_dynamic_value env name val))
+    ;; Late bindings are explicit in the harvested IR. Read the live bit
+    ;; for symbol objects so a defvar executed after harvest is still seen.
+    ;; Views and old symbol records retain the evaluator's lookup.
     (defun nc_late_special_p (env name)
-      (bf_declared_special_p env name))
+      (if (= (logand name 7) 6)
+          (let* ((flags (ptr-read-u64 (- name 6) 0))
+                 (kind (logand flags 63)))
+            (if (if (= kind 4) 1 (= kind 16))
+                (if (= (logand flags 16384) 0) 0 1)
+              (bf_declared_special_p env name)))
+        (bf_declared_special_p env name)))
     (defun nc_late_varbind (env name val)
       (wf_bytecode_varbind env name val))
     ;; Put a kept exit back (`nl_exit_restore' from words).

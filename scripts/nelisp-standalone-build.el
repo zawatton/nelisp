@@ -46705,12 +46705,14 @@ the shared implementations preserve all handlers within the metadata bound."
       (nl_expand_clean_file_name_w (wf_arg_word args 0) (wf_arg_word args 1)))
     ;; A fixnum is the decline marker; nil means the OS answered no.
     (defun nl_bi_local_file_test_w (args _pad)
-      (let* ((path (nl_expand_clean_file_name_w (wf_arg_word args 0)
-                                               (wf_arg_word args 1))))
+      (nl_local_file_test_words (wf_arg_word args 0) (wf_arg_word args 1)
+                                (wf_arg_word args 2)))
+    (defun nl_local_file_test_words (name base directory)
+      (let* ((path (nl_expand_clean_file_name_w name base)))
         (if (= path 0) 0
           (if (= path 3) (wf_write_int_w 0 1)
             (let* ((cpath (ptr-read-u64 (- path 4) 24)))
-              (if (= (nl_word_tag64 (wf_arg_word args 2)) 0)
+              (if (= (nl_word_tag64 directory) 0)
                   (if (= (nl_os_syscall_path_int 21 cpath 0) 0) 7 3)
                 (let* ((buf (frame-alloc-or-heap 144))
                        (status (nl_os_stat_path cpath buf)))
@@ -70832,6 +70834,7 @@ cell (an alias, save-excursion ...), by the name of the special-form object."
       ("symbol-with-pos-p" 90) ("atom" 91) ("vectorp" 92) ("floatp" 93)
     ("recordp" 126) ("hash-table-p" 127) ("arrayp" 128) ("sequencep" 129)
     ("bufferp" 130) ("markerp" 131)
+    ("nelisp--local-file-test" 132) ("nelisp--expand-clean-file-name" 133)
     ;; bufnative: the buffer read path (WORD bodies in `nl_buf_leaf_run').
     ("point" 40) ("point-min" 41) ("point-max" 42) ("goto-char" 43)
     ("buffer-size" 45) ("bobp" 46) ("eobp" 47) ("narrow-to-region" 48) ("widen" 49)
@@ -71309,9 +71312,18 @@ remains the reference. No production hit/fallback counters are emitted."
         ;; dispatcher before running Lisp. Debugger policy still applies.
         (if (or (= id 1) (= id 88)
                 (and (>= id 90) (<= id 102))
-                (and (>= id 123) (<= id 131))) 1 0))
+                (and (>= id 123) (<= id 133))) 1 0))
       (defun nl_directcall_run (id base argc result env)
         (cond
+         ;; Reuse the file helpers' word bodies. A zero result declines to
+         ;; the ordinary entry, which owns allocation failure and its signal.
+         ((or (= id 132) (= id 133))
+          (let* ((name (ptr-read-u64 base 0))
+                 (dir (ptr-read-u64 base 8))
+                 (word (if (= id 132)
+                           (nl_local_file_test_words name dir (ptr-read-u64 base 16))
+                         (nl_expand_clean_file_name_w name dir))))
+            (if (= word 0) -3 (m5_fx_take word result))))
          ((= id 123)
           (let* ((r (wf_eqd (ptr-read-u64 base 0) (ptr-read-u64 base 8) 0)))
             (if (= r 2) -3 (m5_fx_take (if (= r 1) 7 3) result))))
@@ -71793,7 +71805,7 @@ remains the reference. No production hit/fallback counters are emitted."
                                      ;; rooted operands and a validated live descriptor.
                                      ;; Enter their word bodies before the general id router.
                                      (if (or (= id 92) (and (>= id 94) (<= id 99))
-                                             (and (= id 100) (= argc 2)) (>= id 126))
+                                             (and (= id 100) (= argc 2)) (and (>= id 126) (<= id 131)))
                                          (let* ((b (if (> argc 1) (ptr-read-u64 base 8) 3))
                                                 (w (nl_directcall_leaf_value id a b env)))
                                            (if (= w 0)
@@ -71867,7 +71879,7 @@ remains the reference. No production hit/fallback counters are emitted."
         (if (/= (logand (heap-read-u64 env 112)
                         (if (= (nl_directcall_readonly_p id) 1) 2097152 3145728)) 0) 2
            (if (if (and (/= (ptr-read-u64 (data-addr nl_prof_state) 8) env)
-                        (or (<= id 114) (= id 116) (and (>= id 122) (<= id 131))))
+                        (or (<= id 114) (= id 116) (and (>= id 122) (<= id 133))))
                    (if (= (heap-read-u64 env 176) 0) 0
                      (< (heap-read-u64 (heap-read-u64 env 176) 0) 32768))
                  0)

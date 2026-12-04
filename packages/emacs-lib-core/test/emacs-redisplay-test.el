@@ -2984,12 +2984,17 @@ buffer char at the overlay's start position."
     (let* ((point (point-max))
            (tail (emacs-redisplay--hidden-eob-tail-rows (current-buffer) point)))
       (should (> tail 0))
-      (should (= (+ 14 tail)
+      (should (= (+ 14 tail 1)
                  (emacs-redisplay--recenter-target-row-for-point
                   (current-buffer) point 28 14)))
       (should (= 14
                  (emacs-redisplay--recenter-target-row-for-point
-                  (current-buffer) 2 28 14))))))
+                  (current-buffer) 2 28 14)))))
+  (with-temp-buffer
+    (insert "visible\n")
+    (should (= 13
+               (emacs-redisplay--recenter-target-row-for-point
+                (current-buffer) (point-max) 28 14)))))
 
 (ert-deftest emacs-redisplay-test-recenter-allows-wide-folded-source-range ()
   "Visibility-only overlays permit row recentering across a large hidden span."
@@ -3161,10 +3166,127 @@ buffer char at the overlay's start position."
                          (make-string (- end start) ?x)))
                       ((symbol-function 'emacs-redisplay--source-entries)
                        (lambda (&rest _args) entries)))
-              (should (= 171
-                         (emacs-redisplay--recenter-start-from-rows
-                          nil buffer (point-max) 1 28 14))))))
+              (let* ((base-target (emacs-redisplay--recenter-target-row 34))
+                     (target (emacs-redisplay--recenter-target-row-for-point
+                              buffer (point-max) 34 base-target))
+                     (expected (nth 1 (nth (- 36 target) entries))))
+                (should (= expected
+                           (emacs-redisplay--recenter-start-from-rows
+                            nil buffer (point-max) 1 34 base-target)))))))
       (when (buffer-live-p buffer) (kill-buffer buffer)))))
+
+(ert-deftest emacs-redisplay-test-bidi-paragraph-start-searches-backward-by-regexp ()
+  "Find a preceding boundary by regex while preserving line-start semantics."
+  (skip-unless (fboundp 'emacs-cc-xdisp-1--bidi-paragraph-start))
+  (with-temp-buffer
+    (insert "first\n\nsecond\n")
+    (should (= 7 (emacs-cc-xdisp-1--bidi-paragraph-start
+                  (1- (point-max)) "^[ \t]*$")))
+    (should (= (point-min)
+               (emacs-cc-xdisp-1--bidi-paragraph-start
+                (point-max) "not-present")))
+    (erase-buffer)
+    (insert "prefix-match\nend\n")
+    ;; The old helper tested only at BOL; an unanchored match within a line
+    ;; must not become a paragraph boundary after switching to reverse search.
+    (should (= (point-min)
+               (emacs-cc-xdisp-1--bidi-paragraph-start
+                (point-max) "match")))))
+
+(defun emacs-redisplay-test--insert-rd2-shaped-days (days &optional folded)
+  "Insert DAYS of the synthetic Org journal shape used by the redisplay gate."
+  (let ((long (apply #'concat (make-list 12 "長い本文の行です、some ASCII words too; "))))
+    (when folded (setq-local buffer-invisibility-spec '((outline . t))))
+    (dotimes (day days)
+      (insert (format "* 2026-%02d-%02d-Thu\n"
+                      (1+ (/ day 28)) (1+ (% day 28))))
+      (let ((fold-start (point)))
+        (dotimes (heading 3)
+          (insert (format "** 日本語の見出し%d <2026-01-%02d Thu>\n"
+                          heading (1+ (% day 28))))
+          (dotimes (body 4)
+            (insert (if (= body 2)
+                        long
+                      "日本語の本文テキストです some body text line")
+                    "\n")))
+        (when folded
+          (let ((overlay (make-overlay fold-start (point))))
+            (overlay-put overlay 'invisible 'outline)))))))
+
+(ert-deftest emacs-redisplay-test-recenter-rd2-unfolded-wrapped-eob-at-34-rows ()
+  "Unfolded rd2-shaped lines wrap and count the empty EOB row at 34 rows."
+  (with-temp-buffer
+    (emacs-redisplay-test--insert-rd2-shaped-days 5)
+    (goto-char (point-max))
+    (let* ((window (emacs-window-selected-window))
+           (height 34)
+           (point (point-max))
+           (scan-start (emacs-redisplay--move-by-visible-lines
+                        (current-buffer) point (- height)))
+           (overlays (emacs-redisplay--overlays-in
+                      scan-start point (current-buffer)))
+           (entries (emacs-redisplay--source-entries
+                     window (emacs-redisplay--buffer-substring
+                             (current-buffer) scan-start point)
+                     scan-start point 80 (current-buffer) overlays))
+           (base-target (emacs-redisplay--recenter-target-row height))
+           (target-row (emacs-redisplay--recenter-target-row-for-point
+                        (current-buffer) point height base-target))
+           (row-index (- (length entries) target-row))
+           (entry (nth row-index entries))
+           (expected (with-current-buffer (current-buffer)
+                       (save-excursion
+                         (goto-char (nth 1 entry))
+                         (line-beginning-position))))
+           (actual (emacs-redisplay--recenter-start-from-rows
+                    window (current-buffer) point 80 height base-target)))
+      (should (> (length entries) height))
+      (should (= (char-before point) ?\n))
+      (should (= expected actual)))))
+
+(ert-deftest emacs-redisplay-test-recenter-rd2-folded-eob-at-34-rows ()
+  "Folded rd2-shaped bodies count visible rows at a 34-row midpoint."
+  (with-temp-buffer
+    (emacs-redisplay-test--insert-rd2-shaped-days 40 t)
+    (goto-char (point-max))
+    (let* ((window (emacs-window-selected-window))
+           (point (point-max))
+           (height 34)
+           (scan-start (emacs-redisplay--move-by-visible-lines
+                        (current-buffer) point (- height)))
+           (overlays (emacs-redisplay--overlays-in
+                      scan-start point (current-buffer)))
+           (entries (emacs-redisplay--source-entries
+                     window (emacs-redisplay--buffer-substring
+                             (current-buffer) scan-start point)
+                     scan-start point 80 (current-buffer) overlays))
+           (tail (emacs-redisplay--hidden-eob-tail-rows
+                  (current-buffer) point))
+           (point-row (+ (1- (length entries)) tail))
+           (target-row (emacs-redisplay--recenter-target-row-for-point
+                        (current-buffer) point height
+                        (emacs-redisplay--recenter-target-row height)))
+           (index (- point-row target-row))
+           (entry (nth index entries))
+           (entry-start (nth 1 entry))
+           (expected
+            (if (emacs-redisplay--position-at-line-start-p
+                 (current-buffer) entry-start)
+                entry-start
+              (if (null overlays)
+                  (save-excursion
+                    (goto-char entry-start)
+                    (line-beginning-position))
+                (nth 1 (nth (1+ index) entries)))))
+           (start (emacs-redisplay--recenter-start-from-rows
+                   window (current-buffer) point 80 height
+                    (emacs-redisplay--recenter-target-row height))))
+      (should (emacs-redisplay--point-hidden-p (current-buffer) point))
+      (should (>= (length entries) height))
+      (should (= expected start))
+      (should (= start (save-excursion
+                         (goto-char start)
+                         (line-beginning-position)))))))
 
 (ert-deftest emacs-redisplay-test-short-folded-buffer-keeps-top-start ()
   "A folded buffer with fewer rows than the viewport must not be recentered."
@@ -3298,7 +3420,7 @@ buffer char at the overlay's start position."
 (ert-deftest emacs-redisplay-test-recenter-target-row-is-window-text-middle ()
   "The plain recenter target is the zero-based middle text row."
   (should (= 11 (emacs-redisplay--recenter-target-row 23)))
-  (should (= 17 (emacs-redisplay--recenter-target-row 34)))
+  (should (= 16 (emacs-redisplay--recenter-target-row 34)))
   (should (= 19 (emacs-redisplay--recenter-target-row 39))))
 
 (ert-deftest emacs-redisplay-test-invisible-overlay-priority-matches-gnu ()
