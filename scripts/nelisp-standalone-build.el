@@ -45901,6 +45901,11 @@ never has one."
       ;; the operator the backtrace records (record_in_backtrace's args[0]).  -3:
       ;; not handled, nothing happened (the generic apply runs); 0 done (value in
       ;; RESW); any other value the call's signal status.
+      (defun m5_fx_funcall_prepared (fn stk sp argc resw env ws)
+        ;; The object and operands are still in the rooted caller frame.
+        (if (= ws 0) -3
+          (m5_fx_callout_prepared fn fn (+ stk (* (- sp argc) 8))
+                                  argc env resw ws)))
       (defun m5_fx_funcall_value (opr sym def stk sp argc resw env)
         (if (= (nl_val_tag def) 17)
             (let* ((argp (+ stk (* (- sp argc) 8)))

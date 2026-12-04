@@ -2102,18 +2102,25 @@
     ;; every call.  CACHE 0: no site cache (a worker, or a
     ;; call with no cache vector).
     (defun m5_fx_funcall_site (cache fn stk sp argc resw env ws)
+      (let* ((st (m5_fx_funcall_prepared fn stk sp argc resw env ws)))
+        (if (= st -3) (m5_fx_funcall_site_slow cache fn stk sp argc resw env ws)
+          st)))
+    (defun m5_fx_funcall_prepared (fn stk sp argc resw env ws) -3)
+    (defun m5_fx_funcall_site_slow (cache fn stk sp argc resw env ws)
       ;; A nil FN (word 3) is never a cached closure: an unfilled cache holds
       ;; nil in slot 3 and no record in slot 4, so matching it would read a
       ;; record that is not there and crash instead of signalling
       ;; void-function.
       (if (if (= cache 0) 0 (if (= fn 3) 0 (= (nl_vector_slot_word cache 3) fn)))
-          (let* ((rec (nl_vector_slot_word cache 4)))
-            (if (if (if (if (= rec 3) 0 (>= (nl_vector_length rec) 8))
-                        (= (m5_fx_cached_rec_live_p fn rec env) 1) 0)
-                    (>= (m5_fx_arity_code rec argc) 0) 0)
-                (m5_fx_call_words rec fn (+ stk (* (- sp argc) 8)) argc
-                                  env 0 resw 0)
-              (m5_fx_funcall_site 0 fn stk sp argc resw env ws)))
+          (let* ((rec (nl_vector_slot_word cache 4))
+                 (arity (if (if (= rec 3) 0
+                              (if (>= (nl_vector_length rec) 8)
+                                  (= (m5_fx_cached_rec_live_p fn rec env) 1) 0))
+                            (m5_fx_arity_code rec argc) -1)))
+            (if (>= arity 0)
+                (m5_fx_call_words_arity rec fn (+ stk (* (- sp argc) 8)) argc
+                                        env 0 resw arity)
+              (m5_fx_funcall_site_slow 0 fn stk sp argc resw env ws)))
         (let* ((tag (nl_word_tag64 fn)))
           (if (or (= tag 4) (= tag 16))
               ;; applyfn2: GNU Ffuncall -> funcall_general reads the symbol's
