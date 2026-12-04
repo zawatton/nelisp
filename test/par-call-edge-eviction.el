@@ -22,5 +22,11 @@
   (setcar body '(identity 'after))
   (prin1 (par-call-edge-eviction-invoke callee))
   (terpri)
+  (when fx
+    ;; Clear any anonymous first-call countdown before explicit registration.
+    (nelisp--fx-retire body)
+    (nelisp--fx-register 'par-call-edge-eviction-callee)
+    (unless (vectorp (gethash body nelisp--fx-table))
+      (error "FX record was not rebuilt")))
   (prin1 (par-call-edge-eviction-invoke callee))
   (terpri))
