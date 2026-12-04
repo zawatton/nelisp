@@ -2679,6 +2679,278 @@ buffer char at the overlay's start position."
           (should-not (eq (car negative) (aref (caar negative-rows) 0))))))))
 
 
+(ert-deftest emacs-redisplay-test-folding-overlays-use-visible-token-walk ()
+  "Visibility-only overlays can skip hidden physical lines in one token walk."
+  (let ((buffer (generate-new-buffer " *redisplay-folded-token-test*")))
+    (unwind-protect
+        (with-current-buffer buffer
+          (insert "heading\nbody\n")
+          (setq-local buffer-invisibility-spec '((outline . t)))
+          (let ((overlay (make-overlay 9 (point-max) buffer)))
+            (overlay-put overlay 'invisible 'outline)
+            (should (emacs-redisplay--visibility-only-overlays-p
+                     buffer (list overlay)))
+            (overlay-put overlay 'before-string "decor")
+            (should-not (emacs-redisplay--visibility-only-overlays-p
+                         buffer (list overlay)))))
+      (when (buffer-live-p buffer) (kill-buffer buffer)))))
+
+(ert-deftest emacs-redisplay-test-decorated-token-cache-reuses-unchanged-lines ()
+  "Editing one decorated line retokenizes that line and reuses its peers."
+  (emacs-redisplay-test--with-fresh-world
+    (let ((buffer (generate-new-buffer " *redisplay-line-cache-test*"))
+          (window (emacs-window-selected-window))
+          (calls 0)
+          (original (symbol-function 'emacs-redisplay--display-tokens)))
+      (unwind-protect
+          (progn
+            (with-current-buffer buffer
+              (insert "heading\nbody")
+              (let ((ov (make-overlay 1 8 buffer)))
+                (overlay-put ov 'before-string "◉ ")
+                (overlay-put ov 'priority 10)))
+            (emacs-window-set-window-buffer window buffer)
+            (emacs-window-set-window-parameter
+             window 'emacs-redisplay-token-cache nil)
+            (emacs-window-set-window-parameter
+             window 'emacs-redisplay-source-cache nil)
+            (cl-letf (((symbol-function 'emacs-redisplay--display-tokens)
+                       (lambda (&rest args)
+                         (setq calls (1+ calls))
+                         (apply original args))))
+              (let* ((end (with-current-buffer buffer (point-max)))
+                     (text (with-current-buffer buffer
+                             (buffer-substring-no-properties 1 end)))
+                     (overlays (with-current-buffer buffer (overlays-in 1 end))))
+                (emacs-redisplay--cached-display-tokens
+                 window text 1 end 80 buffer overlays)
+                (should (= calls 2))
+                (setq calls 0)
+                (with-current-buffer buffer
+                  (goto-char (point-max))
+                  (insert "!"))
+                (let* ((end (with-current-buffer buffer (point-max)))
+                       (text (with-current-buffer buffer
+                               (buffer-substring-no-properties 1 end)))
+                       (overlays (with-current-buffer buffer (overlays-in 1 end))))
+                  (emacs-redisplay--cached-display-tokens
+                   window text 1 end 80 buffer overlays)
+                  (should (= calls 1))))))
+        (when (buffer-live-p buffer) (kill-buffer buffer))))))
+
+(ert-deftest emacs-redisplay-test-style-overlays-use-line-token-cache ()
+  "Face-only overlays can use the per-line token cache."
+  (with-temp-buffer
+    (insert "heading\nbody\n")
+    (let ((face-overlay (make-overlay 1 8 (current-buffer))))
+      (overlay-put face-overlay 'face 'bold)
+      (should (emacs-redisplay--plain-source-p
+               (current-buffer) (point-min) (point-max)
+               (overlays-in (point-min) (point-max))))
+      (overlay-put face-overlay 'before-string "decor")
+      (should-not (emacs-redisplay--plain-source-p
+                   (current-buffer) (point-min) (point-max)
+                   (overlays-in (point-min) (point-max)))))))
+
+(ert-deftest emacs-redisplay-test-hidden-eob-tail-adjusts-point-and-target-rows ()
+  "A hidden EOB tail is accounted on both sides of the recenter equation."
+  (with-temp-buffer
+    (insert "visible\nhidden\nhidden\n")
+    (setq-local buffer-invisibility-spec '((outline . t)))
+    (put-text-property 9 (point-max) 'invisible 'outline)
+    (let* ((point (point-max))
+           (tail (emacs-redisplay--hidden-eob-tail-rows (current-buffer) point)))
+      (should (> tail 0))
+      (should (= (+ 14 tail)
+                 (emacs-redisplay--recenter-target-row-for-point
+                  (current-buffer) point 28 14)))
+      (should (= 14
+                 (emacs-redisplay--recenter-target-row-for-point
+                  (current-buffer) 2 28 14))))))
+
+(ert-deftest emacs-redisplay-test-recenter-allows-wide-folded-source-range ()
+  "Visibility-only overlays permit row recentering across a large hidden span."
+  (let ((buffer (generate-new-buffer " *redisplay-wide-fold-test*")))
+    (unwind-protect
+        (with-current-buffer buffer
+          (insert (make-string 100 ?x))
+          (let ((entries '(([] 1 2 0 nil) ([] 3 101 0 nil))))
+            (cl-letf (((symbol-function 'emacs-redisplay--standard-buffer-p)
+                       (lambda (_buffer) t))
+                      ((symbol-function 'emacs-redisplay--move-by-visible-lines)
+                       (lambda (_buffer _position _count) 1))
+                      ((symbol-function 'emacs-redisplay--overlays-in)
+                       (lambda (&rest _args) '(folded-overlay)))
+                      ((symbol-function 'emacs-redisplay--visibility-only-overlays-p)
+                       (lambda (&rest _args) t))
+                      ((symbol-function 'emacs-redisplay--buffer-substring)
+                       (lambda (_buffer start end)
+                         (make-string (- end start) ?x)))
+                      ((symbol-function 'emacs-redisplay--source-entries)
+                       (lambda (&rest _args) entries)))
+              (should (= 3 (emacs-redisplay--recenter-start-from-rows
+                            nil buffer (point-max) 1 2 0))))))
+      (when (buffer-live-p buffer) (kill-buffer buffer)))))
+
+(ert-deftest emacs-redisplay-test-recenter-folded-eob-uses-gnu-point-row ()
+  "A hidden folded EOB uses GNU's displayed point row when recentering."
+  (let ((buffer (generate-new-buffer " *redisplay-folded-eob-row-test*")))
+    (unwind-protect
+        (with-current-buffer buffer
+          (insert (make-string 400 ?x))
+          (let ((entries (cl-loop for i below 35
+                                  collect (list [] (1+ (* i 10))
+                                                (+ 2 (* i 10)) 0 nil))))
+            (cl-letf (((symbol-function 'emacs-redisplay--standard-buffer-p)
+                       (lambda (_buffer) t))
+                      ((symbol-function 'emacs-redisplay--move-by-visible-lines)
+                       (lambda (_buffer _position _count) 1))
+                      ((symbol-function 'emacs-redisplay--overlays-in)
+                       (lambda (&rest _args) '(folded-overlay)))
+                      ((symbol-function 'emacs-redisplay--visibility-only-overlays-p)
+                       (lambda (&rest _args) t))
+                      ((symbol-function 'emacs-redisplay--hidden-eob-tail-rows)
+                       (lambda (&rest _args) 2))
+                      ((symbol-function 'emacs-redisplay--point-hidden-p)
+                       (lambda (&rest _args) t))
+                      ((symbol-function 'emacs-redisplay--position-at-line-start-p)
+                       (lambda (&rest _args) t))
+                      ((symbol-function 'emacs-redisplay--buffer-substring)
+                       (lambda (_buffer start end)
+                         (make-string (- end start) ?x)))
+                      ((symbol-function 'emacs-redisplay--source-entries)
+                       (lambda (&rest _args) entries)))
+              (should (= 171
+                         (emacs-redisplay--recenter-start-from-rows
+                          nil buffer (point-max) 1 28 14))))))
+      (when (buffer-live-p buffer) (kill-buffer buffer)))))
+
+(ert-deftest emacs-redisplay-test-short-folded-buffer-keeps-top-start ()
+  "A folded buffer with fewer rows than the viewport must not be recentered."
+  (let ((buffer (generate-new-buffer " *redisplay-short-fold-test*")))
+    (unwind-protect
+        (with-current-buffer buffer
+          (insert (make-string 40 ?x))
+          (let ((entries '(([] 1 41 0 nil))))
+            (cl-letf (((symbol-function 'emacs-redisplay--standard-buffer-p)
+                       (lambda (_buffer) t))
+                      ((symbol-function 'emacs-redisplay--move-by-visible-lines)
+                       (lambda (_buffer _position _count) 1))
+                      ((symbol-function 'emacs-redisplay--overlays-in)
+                       (lambda (&rest _args) nil))
+                      ((symbol-function 'emacs-redisplay--buffer-substring)
+                       (lambda (_buffer start end)
+                         (make-string (- end start) ?x)))
+                      ((symbol-function 'emacs-redisplay--source-entries)
+                       (lambda (&rest _args) entries)))
+              (should-not
+               (emacs-redisplay--recenter-start-from-rows
+                nil buffer (point-max) 10 2 0)))))
+      (when (buffer-live-p buffer) (kill-buffer buffer)))))
+
+(ert-deftest emacs-redisplay-test-cursor-only-fingerprint-compares-point-fields ()
+  "Cursor-only fingerprint comparison ignores point and dynamic spans."
+  (let ((old (make-vector 24 nil))
+        (new (make-vector 24 nil)))
+    (aset old 2 10)
+    (aset new 2 12)
+    (aset old 7 10)
+    (aset new 7 12)
+    (aset old 23 'old-line-spans)
+    (aset new 23 'new-line-spans)
+    (should (emacs-redisplay--cursor-only-inputs-equal-p old new))
+    (aset new 5 'different-layout-input)
+    (should-not (emacs-redisplay--cursor-only-inputs-equal-p old new))))
+
+(ert-deftest emacs-redisplay-test-fontify-visible-runs-skip-folds ()
+  "Eager font lock formats visible ranges and leaves folded text untouched."
+  (let ((buffer (generate-new-buffer " *redisplay-visible-fontify-test*")))
+    (unwind-protect
+        (with-current-buffer buffer
+          (insert "abcHIDEwxyz")
+          (setq-local buffer-invisibility-spec '((folded . t)))
+          (setq-local font-lock-mode t)
+          (setq-local jit-lock-mode nil)
+          (put-text-property 4 8 'invisible 'folded)
+          (let (calls)
+            (cl-letf (((symbol-function 'font-lock-ensure)
+                       (lambda (beg end &optional _buffer)
+                         (push (cons beg end) calls)
+                         (with-silent-modifications
+                           (put-text-property beg end 'fontified t))))
+                      ((symbol-function 'jit-lock-fontify-now)
+                       (lambda (&rest _args)
+                         (ert-fail "jit-lock-fontify-now used with JIT disabled"))))
+              (emacs-redisplay--fontify-visible-runs buffer (point-min) (point-max))
+              (should (equal (nreverse calls) '((1 . 4) (8 . 12))))
+              (should-not (text-property-any 4 8 'fontified t)))))
+      (when (buffer-live-p buffer) (kill-buffer buffer)))))
+
+(ert-deftest emacs-redisplay-test-fontify-visible-runs-defer-jit-buffers ()
+  "JIT-locked buffers are not synchronously fontified during redisplay."
+  (let ((buffer (generate-new-buffer " *redisplay-jit-fontify-test*")))
+    (unwind-protect
+        (with-current-buffer buffer
+          (insert "visible folded")
+          (setq-local buffer-invisibility-spec '((folded . t)))
+          (setq-local font-lock-mode t)
+          (setq-local jit-lock-mode t)
+          (put-text-property 9 15 'invisible 'folded)
+          (cl-letf (((symbol-function 'font-lock-ensure)
+                     (lambda (&rest _args)
+                       (ert-fail "font-lock-ensure forced on a JIT buffer")))
+                    ((symbol-function 'jit-lock-fontify-now)
+                     (lambda (&rest _args)
+                       (ert-fail "JIT fontification forced during redisplay")))
+                    ((symbol-function 'next-single-property-change)
+                     (lambda (&rest _args) nil)))
+            (emacs-redisplay--fontify-visible-runs buffer (point-min) (point-max))
+            (should-not (text-property-any 1 8 'fontified t))
+            (should-not (text-property-any 9 15 'fontified t))))
+      (when (buffer-live-p buffer) (kill-buffer buffer)))))
+
+(ert-deftest emacs-redisplay-test-point-hidden-p-detects-folded-overlay-bounds ()
+  "Cursor-only redisplay may suppress a cursor inside an invisible overlay."
+  (let ((buffer (generate-new-buffer " *redisplay-hidden-point-test*")))
+    (unwind-protect
+        (with-current-buffer buffer
+          (insert "abcdef")
+          (setq-local buffer-invisibility-spec '((folded . t)))
+          (let ((overlay (make-overlay 2 5 buffer)))
+            (overlay-put overlay 'invisible 'folded)
+            (should (emacs-redisplay--point-hidden-p buffer 2))
+            (should (emacs-redisplay--point-hidden-p buffer 4))
+            (should-not (emacs-redisplay--point-hidden-p buffer 5))))
+      (when (buffer-live-p buffer) (kill-buffer buffer)))))
+
+(ert-deftest emacs-redisplay-test-recenter-target-row-is-window-text-middle ()
+  "The plain recenter target is the zero-based middle text row."
+  (should (= 11 (emacs-redisplay--recenter-target-row 23)))
+  (should (= 17 (emacs-redisplay--recenter-target-row 34)))
+  (should (= 19 (emacs-redisplay--recenter-target-row 39))))
+
+(ert-deftest emacs-redisplay-test-invisible-overlay-priority-matches-gnu ()
+  "The effective invisible value comes from GNU's highest-priority overlay."
+  (let ((buffer (generate-new-buffer " *redisplay-invisible-priority-test*")))
+    (unwind-protect
+        (with-current-buffer buffer
+          (insert "abc")
+          (setq-local buffer-invisibility-spec '((low) (high . t)))
+          (let ((low (make-overlay 1 3 buffer))
+                (high (make-overlay 1 3 buffer)))
+            (overlay-put low 'priority 1)
+            (overlay-put low 'invisible 'low)
+            (overlay-put high 'priority 100)
+            (overlay-put high 'invisible 'high)
+            (should (= (emacs-redisplay--invisible-at-p
+                        2 buffer (list low high))
+                       (emacs-redisplay--invisibility-value
+                        (get-char-property 2 'invisible buffer)
+                        buffer-invisibility-spec)))
+            (should (= 2 (emacs-redisplay--invisible-at-p
+                          2 buffer (list low high))))))
+      (when (buffer-live-p buffer) (kill-buffer buffer)))))
+
 (provide 'emacs-redisplay-test)
 
 ;;; emacs-redisplay-test.el ends here

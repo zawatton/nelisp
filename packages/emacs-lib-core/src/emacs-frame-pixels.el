@@ -18,7 +18,8 @@ active and automatic mini-window resizing is enabled."
                        (stringp emacs-special-buffers-echo-message)
                        (> (length emacs-special-buffers-echo-message) 0)))
          (policy (and (boundp 'resize-mini-windows) resize-mini-windows)))
-    (when (and mini policy (or active message))
+    (when (and mini policy (> (emacs-window-total-lines mini) 1)
+               (or active message))
       (let* ((maximum (if (and (boundp 'max-mini-window-height)
                                (integerp max-mini-window-height))
                           max-mini-window-height
@@ -79,10 +80,12 @@ This contract belongs to the editor; native shaping belongs to the backend."
            (max 0 (or (emacs-frame-frame-parameter frame 'pixel-extra-width) 0)))
         (emacs-frame-pixel-height frame) (* (emacs-frame-height frame) height)))
 
-(defun emacs-frame-pixels-resize (frame pixel-width pixel-height)
+(defun emacs-frame-pixels-resize (frame pixel-width pixel-height
+                                  &optional window-tree-lines)
   "Resize FRAME and its shared window layout to realized physical pixels.
 Keep fractional-cell remainder pixels in the frame's public dimensions.
-The frame library owns menu/minibuffer space; frontends pass geometry only."
+WINDOW-TREE-LINES lets a frontend report a native root/minibuffer allocation
+that is smaller than the frame's text grid."
   (let* ((cell-height (emacs-frame-frame-char-height frame))
          (horizontal-insets (max 0 (or (emacs-frame-frame-parameter
                                         frame 'pixel-extra-width) 0)))
@@ -92,15 +95,21 @@ The frame library owns menu/minibuffer space; frontends pass geometry only."
          (top (emacs-frame-pixels-top-chrome-lines frame))
          (body-lines (max 2 (/ (max 0 (- pixel-height top-pixels)) cell-height)))
          (minibuffer-lines
-          (emacs-frame-pixels--preserved-mini-height body-lines))
-         (lines (+ body-lines (max 0 (emacs-frame-menu-bar-lines frame)))))
-    (emacs-frame-set-frame-size frame cols lines)
+          (or (emacs-frame-pixels--preserved-mini-height body-lines)
+              1))
+         ;; GUI frame height is the text grid.  Menu and tool bars occupy
+         ;; physical chrome above that grid; they are not extra frame lines.
+         (frame-lines body-lines)
+         (layout-lines (max 2 (min frame-lines
+                                   (or window-tree-lines frame-lines)))))
+    (emacs-frame-set-frame-size frame cols frame-lines)
     (setf (emacs-frame-pixel-width frame) pixel-width
-          (emacs-frame-pixel-height frame) pixel-height)
+          (emacs-frame-pixel-height frame)
+          (max 0 (- pixel-height top-pixels)))
     (emacs-window-layout-frame
-     cols body-lines top minibuffer-lines pixel-width
+     cols layout-lines top minibuffer-lines pixel-width
      (emacs-frame-frame-char-width frame))
-    (cons cols lines)))
+    (cons cols frame-lines)))
 
 (defun emacs-frame-pixels-query (operation &rest args)
   "Query the selected frame's realized pixel provider."

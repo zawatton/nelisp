@@ -8,6 +8,10 @@
 (declare-function ptr-write-u32 "ext:nelisp-runtime")
 (declare-function ptr-write-u64 "ext:nelisp-runtime")
 (defconst nelisp-gui-xcb-cookie-type '(:struct :uint32))
+(defconst nelisp-gui-xcb-config-window-x-mask 1
+  "XCB_CONFIG_WINDOW_X bit from xproto.h.")
+(defconst nelisp-gui-xcb-config-window-y-mask 2
+  "XCB_CONFIG_WINDOW_Y bit from xproto.h.")
 (defconst nelisp-gui-xcb-config-window-height-mask 8
   "XCB_CONFIG_WINDOW_HEIGHT bit from xproto.h.")
 (defconst nelisp-gui-xcb-config-window-width-mask 4
@@ -199,6 +203,23 @@ and unsupported scalar signatures continue through the original provider."
           (nelisp-gui-xcb-checked state "xcb_configure_window_checked"
                                   '(:uint32 :uint16 :pointer) (aref state 1)
                                   nelisp-gui-xcb-config-window-height-mask p)
+          (nelisp-gui-xcb-call "xcb_flush" [:sint32 :pointer] (aref state 0)))
+      (nl-ffi-memory-release owner))))
+
+(defun nelisp-gui-xcb-set-position (state x y)
+  "Move STATE's client window to physical display position X, Y."
+  (unless (and (integerp x) (integerp y))
+    (signal 'wrong-type-argument (list 'integerp (list x y))))
+  (let ((owner (nl-ffi-memory-allocate 8)))
+    (unwind-protect
+        (let ((p (nl-ffi-memory-address owner)))
+          ;; ConfigureWindow takes signed 16-bit coordinates in 32-bit slots.
+          (ptr-write-u32 p 0 (logand x 65535))
+          (ptr-write-u32 p 4 (logand y 65535))
+          (nelisp-gui-xcb-checked state "xcb_configure_window_checked"
+                                  '(:uint32 :uint16 :pointer) (aref state 1)
+                                  (+ nelisp-gui-xcb-config-window-x-mask
+                                     nelisp-gui-xcb-config-window-y-mask) p)
           (nelisp-gui-xcb-call "xcb_flush" [:sint32 :pointer] (aref state 0)))
       (nl-ffi-memory-release owner))))
 
