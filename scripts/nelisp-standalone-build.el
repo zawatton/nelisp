@@ -23397,11 +23397,13 @@ eval applyfn.")
       (if (= (nl_fx_disabled) 1) 1
         (let* ((tbl (nl_fx_table_word env 0)))
           (if (= tbl 0) 1
-            (let* ((w (nl_fx_table_value body tbl)))
-              (if (or (= w 2) (= (logand w 3) 1)) 0
-                (if (if (= (logand w 1) 0) (= (heap-sexp-tag-word w) 8) 0)
-                    (if (= (nl_fx_out_of_range w) 1) 1 w)
-                  1)))))))
+            (m5_fx_peek_body_in body tbl)))))
+    (defun m5_fx_peek_body_in (body tbl)
+      (let* ((w (nl_fx_table_value body tbl)))
+        (if (or (= w 2) (= (logand w 3) 1)) 0
+          (if (if (= (logand w 1) 0) (= (heap-sexp-tag-word w) 8) 0)
+              (if (= (nl_fx_out_of_range w) 1) 1 w)
+            1))))
     ;; The cap cache for the walk's closure: its word, 0 (not compiled yet:
     ;; leave this element and the cache to the general route) or 5 (never).
     (defun wf_mapcar_cap_setup (roots env)
@@ -33752,7 +33754,7 @@ bytes are written into a fresh 8-byte buffer instead."
           (let* ((kind (m5_fx_callout_kind fn argc)))
             (seq
              (if (>= (nl_vector_length cache) 3)
-                 (seq (wf_dirty)
+                 (seq (wf_dirty_escape)
                       (ptr-write-u64 (+ (nl_word_payload cache) 24) 0 (+ (shl kind 2) 1))
                       (ptr-write-u64 (+ (nl_word_payload cache) 16) 0 fn))
                0)
@@ -33854,7 +33856,7 @@ bytes are written into a fresh 8-byte buffer instead."
           (if (/= (ptr-read-u64 (data-addr nl_thread_registry) 0) 0) 0
             (let* ((entry (nl_fx_tbl_entry)))
               (if (= entry 0) 0
-                (m5_fx_prepare_rec box env (nl_record_slot_word entry 0))))))))
+                (m5_fx_prepare_rec box env (nl_fx_table_entry_word entry 0))))))))
     (defun m5_fx_prepare_rec (box env table)
       ;; Preparing a positive entry never invokes Lisp. The ordinary
       ;; resolver performs first-call compilation on a miss.
@@ -33867,7 +33869,7 @@ bytes are written into a fresh 8-byte buffer instead."
                      (formals (ptr-read-u64 c2 -2))
                      (body (ptr-read-u64 c2 6))
                      (head (if (if (= (logand body 7) 2) (= (m5_fx_env_ok captured 0) 1) 0)
-                               (m5_fx_peek_body body env) 0))
+                               (if (= (nl_fx_disabled) 1) 1 (m5_fx_peek_body_in body table)) 0))
                      (rec (if (> head 1) (m5_fx_rec_valid head captured formals) 0)))
                 (if (if (= rec 0) 1 (/= (nl_vector_slot_word rec 7) 3)) 0
                   (seq
@@ -39231,7 +39233,7 @@ bytes are written into a fresh 8-byte buffer instead."
                (if (= write 0)
                    (if (= cont 0) entry (nl_vector_slot_word cont (logand c 127)))
                  (if (= cont 0) 0
-                   (seq (wf_dirty)
+                   (seq (wf_dirty_escape)
                         (nl_cte_bump)
                         (vector-slot-set cont (logand c 127) val)
                         1)))))
@@ -70163,7 +70165,7 @@ of DEFUN-NAMES in the unit's source (for persistent-install escape sites)."
          ;; private buffer-local cell. Keep its identity through the store.
          (if (if (= entry 0) (= (nl_sb_set env sym val) 0)
                (= (nl_ent_set entry 0 val) 1))
-             (seq (wf_dirty) 0)
+             (seq (wf_dirty_escape) 0)
            -2))))
     ;; 1 when NAME's dynamic bindings are all shallow (mirror-held): a
     ;; plain variable outside a worker.
