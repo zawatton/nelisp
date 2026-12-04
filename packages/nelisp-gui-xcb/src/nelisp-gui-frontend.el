@@ -114,37 +114,11 @@ must not starve screen updates indefinitely.")
          (max 0 (emacs-frame-tool-bar-pixel-height frame))
        0)))
 
-(defun nelisp-gui-frontend--window-tree-lines (frame-lines &optional frame)
-  "Return ordinary-window plus minibuffer rows for FRAME-LINES.
-Use realized bar pixels, including GNU's combined-bar allocation reserve."
-  (let* ((frame (or frame (emacs-frame-selected-frame)))
-         (cell-height (max 1 (emacs-frame-frame-char-height frame)))
-         (text-area-height (* (max 0 frame-lines) cell-height))
-         (menu-height (emacs-frame-pixels-menu-bar-height frame))
-         (toolbar-height
-          (if (> (emacs-frame-tool-bar-lines frame) 0)
-              (max 0 (emacs-frame-tool-bar-pixel-height frame))
-            0))
-         (chrome (+ menu-height toolbar-height))
-         (menu-rows
-          (if (> menu-height 0)
-              (max 3 (/ (+ menu-height (1- cell-height)) cell-height))
-            0))
-         (toolbar-rows
-          (if (> toolbar-height 0)
-              (max 3 (/ (+ toolbar-height (1- cell-height)) cell-height))
-            0))
-         ;; GNU keeps six logical rows allocated while either bar remains
-         ;; enabled, even though GTK paints the realized bars in fewer pixels.
-         ;; Use the actual bar pixels for the native frame, and cap that logical
-         ;; reserve to the six-row headroom (or the available height when small).
-         (reserved-bar-rows
-          (if (> chrome 0)
-              (min (/ (max 0 frame-lines) 6)
-                   (max 6 (+ menu-rows toolbar-rows)))
-            0))
-         (effective-chrome (max chrome (* reserved-bar-rows cell-height))))
-    (max 2 (/ (max 0 (- text-area-height effective-chrome)) cell-height))))
+(defun nelisp-gui-frontend--window-tree-lines (frame-lines &optional _frame)
+  "Return the logical text-grid rows for FRAME-LINES.
+Menu and tool bars occupy native pixels above the text grid, so they do not
+reduce the logical frame height passed to the shared window tree."
+  (max 2 frame-lines))
 
 (defun nelisp-gui-frontend--window-tree-lines-for-pixel-height (frame pixel-height)
   "Return XCB's shared window-tree rows for FRAME at PIXEL-HEIGHT."

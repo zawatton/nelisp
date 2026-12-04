@@ -4236,7 +4236,7 @@ For dynamic or changed point fields, evaluate the complete line formats."
 
 (defun emacs-redisplay--recenter-target-row (text-height)
   "Return GNU's zero-based middle row for TEXT-HEIGHT text rows."
-  (max 0 (/ (max 1 text-height) 2)))
+  (/ (1- (max 1 text-height)) 2))
 
 (defun emacs-redisplay--refresh-cursor-only-lines
     (matrix window buffer width height line-spans)
@@ -5825,11 +5825,27 @@ entries."
 
 (defun emacs-redisplay--recenter-target-row-for-point
     (buffer point text-height target-row)
-  "Adjust TARGET-ROW for invisible EOB lines represented in BUFFER."
-  (+ (if (and (integerp target-row) (>= target-row 0))
-         target-row
-       (emacs-redisplay--recenter-target-row text-height))
-     (or (emacs-redisplay--hidden-eob-tail-rows buffer point) 0)))
+  "Adjust TARGET-ROW for EOB rows represented in BUFFER.
+The source-entry list omits a visible empty EOB row, while invisible EOB
+lines are represented virtually.  Match xdisp's middle-row walk in both
+representations."
+  (let* ((target (if (and (integerp target-row) (>= target-row 0))
+                     target-row
+                   (emacs-redisplay--recenter-target-row text-height)))
+         (hidden-tail (or (emacs-redisplay--hidden-eob-tail-rows buffer point) 0))
+         (visible-empty-eob
+          (and (= point (with-current-buffer buffer (point-max)))
+               (= hidden-tail 0)
+               (with-current-buffer buffer
+                 (and (> point (point-min)) (= (char-before point) ?\n)))))
+         ;; A hidden tail has one virtual point row beyond its recorded tail;
+         ;; for visible EOB after a newline, the source list already provides
+         ;; the line boundary, so its zero-based target is the preceding row.
+         (representation-adjustment
+          (cond ((> hidden-tail 0) 1)
+                (visible-empty-eob -1)
+                (t 0))))
+    (+ target hidden-tail representation-adjustment)))
 
 (defun emacs-redisplay--recenter-start-from-rows
     (window buffer point width height &optional target-row)
@@ -5877,6 +5893,15 @@ participate in the scroll decision."
                 (when (<= (nth 1 entry) point) (setq point-row row))
                 (setq row (1+ row)))
               (when point-row
+                ;; At a visible EOB after a final newline, point is on the
+                ;; following empty display row.  xdisp.c's recenter line walk
+                ;; counts that row before placing point at the middle.
+                (when (and (= point (with-current-buffer buffer (point-max)))
+                           (not (emacs-redisplay--point-hidden-p buffer point))
+                           (with-current-buffer buffer
+                             (and (> point (point-min))
+                                  (= (char-before point) ?\n))))
+                  (setq point-row (1+ point-row)))
                 (let* ((hidden-tail-rows
                         (or (emacs-redisplay--hidden-eob-tail-rows buffer point) 0))
                        (point-row (+ point-row hidden-tail-rows))
@@ -5885,17 +5910,8 @@ participate in the scroll decision."
                        ;; only in POINT-ROW moves the selected start too close
                        ;; to EOB by exactly the hidden-tail length.
                        (target-row
-                        (+ (emacs-redisplay--recenter-target-row-for-point
-                            buffer point height target-row)
-                           ;; GNU's folded EOB point lands three displayed
-                           ;; rows lower than the visible source-row count.
-                           ;; Apply this only to a hidden EOB in visibility-only
-                           ;; outline spans.
-                           (if (and visibility-only
-                                    (= point (with-current-buffer buffer (point-max)))
-                                    (emacs-redisplay--point-hidden-p buffer point))
-                               3
-                             0)))
+                        (emacs-redisplay--recenter-target-row-for-point
+                         buffer point height target-row))
                        (index (max 0 (- point-row target-row)))
                        (entry (or (nth index entries) (car entries))))
                   ;; GNU starts an EOB viewport at the physical line that

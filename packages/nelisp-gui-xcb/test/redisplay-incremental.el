@@ -510,14 +510,14 @@
       (should (equal '(width . 800) (assq 'width events)))
       (should (equal '(height . 675) (assq 'height events)))
       (should (member '(position 40 30) events))
-      (should (equal '(80 30 2 1 800 10) layout))
+      (should (equal '(80 36 2 1 800 10) layout))
       (should (equal '(80 . 36) (cons (emacs-frame-frame-width frame)
                                        (emacs-frame-frame-height frame))))
       (should nelisp-gui-frontend--paint-needed)
       (should nelisp-gui-pango-force-paint)))))
 
-(ert-deftest gui-incremental/window-tree-lines-use-drawn-chrome-pixels ()
-  "Window-tree rows follow the realized XCB menu and tool bar allocation."
+(ert-deftest gui-incremental/window-tree-lines-keep-the-frame-text-grid ()
+  "Menu and tool bar pixels stay outside the logical text-grid allocation."
   (let ((emacs-frame--registry (copy-sequence emacs-frame--registry))
         (emacs-frame--id-counter emacs-frame--id-counter))
     (let ((frame (emacs-frame-make-frame '((width . 80) (height . 36)))))
@@ -527,17 +527,17 @@
       (emacs-frame-pixels-install frame 10 18 #'ignore)
       (emacs-frame-set-frame-parameter frame 'menu-bar-lines 1)
       (emacs-frame-set-frame-parameter frame 'menu-bar-pixel-height 27)
-      (should (= 30 (nelisp-gui-frontend--window-tree-lines 36 frame)))
-      (should (= 30 (nelisp-gui-frontend--window-tree-lines-for-pixel-height
+      (should (= 36 (nelisp-gui-frontend--window-tree-lines 36 frame)))
+      (should (= 36 (nelisp-gui-frontend--window-tree-lines-for-pixel-height
                      frame 716)))
-      (should (= 25 (nelisp-gui-frontend--window-tree-lines-for-pixel-height
+      (should (= 30 (nelisp-gui-frontend--window-tree-lines-for-pixel-height
                      frame 608)))
       (setf (emacs-frame-tool-bar-pixel-height frame) 0)
-      (should (= 30 (nelisp-gui-frontend--window-tree-lines 36 frame)))
+      (should (= 36 (nelisp-gui-frontend--window-tree-lines 36 frame)))
       (setf (emacs-frame-menu-bar-lines frame) 0
             (emacs-frame-tool-bar-lines frame) 1
             (emacs-frame-tool-bar-pixel-height frame) 41)
-      (should (= 30 (nelisp-gui-frontend--window-tree-lines 36 frame)))
+      (should (= 36 (nelisp-gui-frontend--window-tree-lines 36 frame)))
       (setf (emacs-frame-menu-bar-lines frame) 0
             (emacs-frame-tool-bar-lines frame) 0
             (emacs-frame-tool-bar-pixel-height frame) 0)
@@ -576,12 +576,12 @@
       (emacs-frame-set-frame-parameter frame 'menu-bar-pixel-height 27)
       (should (nelisp-gui-frontend--native-size-matches-frame-p frame 800 716))
       (should-not (nelisp-gui-frontend--native-size-matches-frame-p frame 800 675))
-      (should (= 30 (nelisp-gui-frontend--window-tree-lines-for-pixel-height
+      (should (= 36 (nelisp-gui-frontend--window-tree-lines-for-pixel-height
                      frame 716)))
-      (should (= 28 (nelisp-gui-frontend--window-tree-lines-for-pixel-height
+      (should (= 33 (nelisp-gui-frontend--window-tree-lines-for-pixel-height
                      frame 675)))
       (setf (emacs-frame-tool-bar-pixel-height frame) 0)
-      (should (= 30 (nelisp-gui-frontend--window-tree-lines-for-pixel-height
+      (should (= 36 (nelisp-gui-frontend--window-tree-lines-for-pixel-height
                      frame 675))))))
 
 (ert-deftest gui-incremental/delayed-initial-toolbar-realizes-and-resizes ()
