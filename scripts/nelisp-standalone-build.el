@@ -40240,7 +40240,8 @@ bytes are written into a fresh 8-byte buffer instead."
               (if (= (heap-sexp-tag-word val) 8)
                   (let* ((w (nl_vector_slot_word val 0)))
                     (if (= (nl_val_tag w) 2)
-                        (seq (ptr-write-u64 (+ (nl_word_payload val) 8) 0
+                        (seq (nl_fx_epoch_bump)
+                             (ptr-write-u64 (+ (nl_word_payload val) 8) 0
                                             (wf_write_int_w 0 (+ (wf_bytecode_w_int w) 1))) 0)
                       0))
                 0)))))))
