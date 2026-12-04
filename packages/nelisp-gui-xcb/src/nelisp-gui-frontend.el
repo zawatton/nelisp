@@ -76,6 +76,12 @@ must not starve screen updates indefinitely.")
 (defvar nelisp-gui-frontend--timing-gc-start nil)
 (defvar nelisp-gui-frontend--timing-collections 0)
 (defvar nelisp-gui-frontend--trace-text nil)
+(defvar nelisp-gui-frontend--metrics-fixture
+  (equal (getenv "NELISP_GUI_FIXTURE") "metrics")
+  "Whether metrics snapshots are enabled for this GUI process.")
+(defvar nelisp-gui-frontend--state-log
+  (equal (getenv "NELISP_GUI_STATE_LOG") "1")
+  "Whether daily-state snapshots are enabled for this GUI process.")
 (defvar nelisp-gui-frontend--latency-check nil)
 (defvar nelisp-gui-frontend--profile nil)
 (defvar nelisp-gui-frontend--profile-saved nil)
@@ -668,7 +674,7 @@ gui_consider_frame_title, xfns.c x_set_name and x_set_title): the frame's
               (princ (format "GUI-MATRIX-TEXT|row=%d|text=%S|\n" (car cursor)
                              (emacs-redisplay-glyph-row-text
                               (aref (emacs-redisplay-glyph-matrix-rows m) (car cursor))))))))
-        (when (equal (getenv "NELISP_GUI_FIXTURE") "metrics")
+        (when nelisp-gui-frontend--metrics-fixture
           (nelisp-gui-pango--ensure-cells nelisp-gui-frontend--renderer)
           (nelisp-gui-metrics-snapshot))
         (princ (format "GUI-PAINT|window=%d|point=%d|cursor=%S|families=%S|cairo=0|start=%d|popup=%S|\n"
@@ -701,7 +707,7 @@ gui_consider_frame_title, xfns.c x_set_name and x_set_title): the frame's
             nelisp-gui-frontend--timing-decode 0.0
             nelisp-gui-frontend--timing-command 0.0
             nelisp-gui-frontend--timing-gc-start (and (boundp 'gc-elapsed) gc-elapsed))))
-  (when (equal (getenv "NELISP_GUI_STATE_LOG") "1")
+  (when nelisp-gui-frontend--state-log
     (princ (concat "GUI-DAILY-STATE|" (json-encode (gui-daily-state-snapshot)) "\n")))
   (when nelisp-gui-frontend--profile (nelisp-gui-frontend--profile-report))
   (when (or nelisp-gui-frontend--timing nelisp-gui-frontend--latency-check)

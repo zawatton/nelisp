@@ -2528,7 +2528,8 @@ In public formatting mode, preserve GNU element properties and risky guards."
     (when (fboundp 'mode-line-eol-desc) (mode-line-eol-desc)))
    ((and (consp form) (eq (car form) 'if)
          (equal (cadr form) '(frame-parameter nil 'client))
-         (vectorp (nth 2 form)) (null (nthcdr 3 form)))
+         (or (stringp (nth 2 form)) (vectorp (nth 2 form)))
+         (null (nthcdr 3 form)))
     (when (frame-parameter nil 'client) (nth 2 form)))
    ((equal form '(mode-line-window-control))
     (when (fboundp 'mode-line-window-control) (mode-line-window-control)))
@@ -2539,6 +2540,9 @@ In public formatting mode, preserve GNU element properties and risky guards."
          (car mode-line-modes-delimiters)))
    ((equal form '(mode-line--minor-modes))
     (when (fboundp 'mode-line--minor-modes) (mode-line--minor-modes)))
+   ((equal form '(emacs-redisplay--minor-modes))
+    (when (fboundp 'emacs-redisplay--minor-modes)
+      (emacs-redisplay--minor-modes)))
    ((equal form '(cdr mode-line-modes-delimiters))
     (and (boundp 'mode-line-modes-delimiters)
          (cdr mode-line-modes-delimiters)))
@@ -4077,7 +4081,10 @@ helpers) so the matrix is dropped and a fresh rebuild is forced."
 
 (defun emacs-redisplay--mode-line-point-codes (format buffer &optional seen depth)
   "Return point-sensitive percent codes in FORMAT, or :dynamic for :eval."
-  (when (<= (or depth 0) 50)
+  (if (> (or depth 0) 50)
+      (progn
+        (setq emacs-redisplay--ml-cache-dynamic-seen t)
+        emacs-redisplay--mode-line-cache-dynamic)
     (cond
      ((stringp format)
       (let ((i 0) (length (length format)) codes)
@@ -4182,16 +4189,237 @@ When CODES is supplied, reuse the analysis shared by the old/new comparison."
          (equal mode-old mode-new)
          (equal header-old header-new))))
 
-(defun emacs-redisplay--snapshot-line-spans (window buffer width)
-  "Evaluate dynamic line formats once, after the viewport end is known."
-  (let ((emacs-redisplay--mode-line-window window)
-        (emacs-redisplay--mode-line-end
-         (emacs-window-window-parameter window 'emacs-redisplay-window-end)))
-    (list (emacs-redisplay--ml-spans (emacs-redisplay--mode-line-format buffer) buffer
-                                    (if (eq window (emacs-window-selected-window))
-                                        'mode-line 'mode-line-inactive) width 0)
-          (emacs-redisplay--ml-spans (emacs-redisplay--header-line-format buffer)
-                                    buffer 'header-line width 0))))
+(defun emacs-redisplay--formatted-line-spans (text default-face)
+  "Split formatted TEXT into spans with its realized FACE properties."
+  (let ((i 0) (start 0) (n (length text)) (face nil) (face-start 0) out)
+    (while (< i n)
+      (let ((next-face (or (get-text-property i 'face text) default-face)))
+        (when (and (> i start) (not (equal next-face face)))
+          (push (cons (substring text start i) face) out)
+          (setq start i))
+        (setq face next-face))
+      (setq i (1+ i)))
+    (when (< start n)
+      (push (cons (substring text start n) face) out))
+    (nreverse out)))
+
+(defconst emacs-redisplay--mode-line-cache-dynamic
+  'emacs-redisplay--mode-line-cache-dynamic)
+(defvar emacs-redisplay--standard-mode-line-format-cache :uninitialized)
+
+(defconst emacs-redisplay--standard-mode-line-format
+  '("%e" mode-line-front-space mode-line-mule-info mode-line-client
+    mode-line-modified mode-line-remote mode-line-window-dedicated
+    mode-line-frame-identification mode-line-buffer-identification "   "
+    mode-line-position (project-mode-line project-mode-line-format)
+    (vc-mode vc-mode) "  " mode-line-modes mode-line-misc-info
+    mode-line-end-spaces))
+
+(defun emacs-redisplay--standard-mode-line-format-p (format)
+  "Whether FORMAT is the unchanged GNU default whose dependencies are known."
+  (when (eq emacs-redisplay--standard-mode-line-format-cache :uninitialized)
+    (let ((default (and (boundp 'mode-line-format)
+                        (default-value 'mode-line-format))))
+      (setq emacs-redisplay--standard-mode-line-format-cache
+            (if (equal default emacs-redisplay--standard-mode-line-format)
+                default :unsupported))))
+  (eq format emacs-redisplay--standard-mode-line-format-cache))
+
+(defun emacs-redisplay--ml-cache-visual-string-key (text)
+  "Return TEXT and its face runs, the mode-line properties that affect paint."
+  (let ((length (length text)) (position 0) runs)
+    (while (< position length)
+      (let* ((face (get-text-property position 'face text))
+             (next (next-single-property-change position 'face text length)))
+        (push (list position next face) runs)
+        (setq position next)))
+    (list :string (substring-no-properties text) (nreverse runs))))
+
+(defun emacs-redisplay--ml-cache-value-key (value)
+  "Make a small snapshot of a mode-line value."
+  (cond
+   ((stringp value)
+    (emacs-redisplay--ml-cache-visual-string-key value))
+   ((or (null value) (symbolp value) (numberp value) (characterp value))
+    value)
+   (t (list :identity value))))
+
+(defun emacs-redisplay--ml-cache-value-list-equal-p (left right)
+  "Compare mode-line variable values, keeping opaque objects by identity."
+  (let ((a left) (b right) (same t))
+    (while (and same (consp a) (consp b))
+      (let ((av (cdr (car a))) (bv (cdr (car b))))
+        (setq same
+              (and (eq (car (car a)) (car (car b)))
+                   (if (and (consp av) (eq (car av) :identity)
+                            (consp bv) (eq (car bv) :identity))
+                       (eq (cadr av) (cadr bv))
+                     (equal av bv)))))
+      (setq a (cdr a) b (cdr b)))
+    (and same (null a) (null b))))
+
+(defun emacs-redisplay--ml-cache-key-equal-p (left right)
+  "Compare compact mode-line keys without walking opaque values."
+  (cond
+   ((and (vectorp left) (vectorp right)
+         (> (length left) 0) (> (length right) 0)
+         (eq (aref left 0) :standard)
+         (eq (aref right 0) :standard)
+         (= (length left) (length right)))
+    (let ((index 0) (same t))
+      (while (and same (< index (length left)))
+        (setq same
+              (if (= index 16)
+                  (emacs-redisplay--ml-cache-value-list-equal-p
+                   (aref left index) (aref right index))
+                (equal (aref left index) (aref right index))))
+        (setq index (1+ index)))
+      same))
+   (t (equal left right))))
+
+(defun emacs-redisplay--ml-cache-minor-mode-key (buffer)
+  "Capture active minor-mode switches used by the standard mode line."
+  (let ((alist (emacs-redisplay--ml-local 'minor-mode-alist buffer nil)) out)
+    (when (listp alist)
+      (dolist (entry alist)
+        (let ((mode (car-safe entry)))
+          (when (symbolp mode)
+            (push (cons mode
+                        (and (emacs-redisplay--ml-local mode buffer nil) t))
+                  out)))))
+    (nreverse out)))
+
+(defun emacs-redisplay--ml-cache-default-key (buffer width face)
+  "Return a compact key for the known default mode line."
+  (let* ((position-format
+          (emacs-redisplay--ml-local 'mode-line-position buffer nil))
+         (point (if emacs-redisplay--mode-line-window
+                    (emacs-window-point emacs-redisplay--mode-line-window)
+                  (with-current-buffer buffer (point))))
+         (mode-line-variables
+          '(mode-line-front-space mode-line-mule-info mode-line-client
+            mode-line-modified mode-line-remote mode-line-window-dedicated
+            mode-line-frame-identification mode-line-buffer-identification
+            mode-line-position project-mode-line project-mode-line-format
+            vc-mode mode-line-modes mode-line-misc-info mode-line-end-spaces
+            mode-line-modes-delimiters global-mode-string))
+         (static-format-p
+          (cl-every
+           (lambda (symbol)
+             (not (eq (emacs-redisplay--mode-line-point-codes
+                       (emacs-redisplay--ml-local symbol buffer nil) buffer)
+                      :dynamic)))
+           '(mode-line-client mode-line-window-dedicated mode-line-position
+             project-mode-line vc-mode mode-line-modes mode-line-misc-info)))
+         (mode-line-values
+          (mapcar (lambda (symbol)
+                    (cons symbol
+                          (emacs-redisplay--ml-cache-value-key
+                           (emacs-redisplay--ml-local symbol buffer nil))))
+                  mode-line-variables))
+         (position-values
+          (emacs-redisplay--mode-line-point-values
+           position-format buffer point emacs-redisplay--mode-line-end width))
+         (frame (and emacs-redisplay--mode-line-window
+                     (fboundp 'emacs-window-window-frame)
+                     (emacs-window-window-frame
+                      emacs-redisplay--mode-line-window))))
+    (when (and static-format-p
+               (not (eq position-values :dynamic))
+               (not (and (emacs-redisplay--ml-local 'mode-line-process buffer nil)
+                         (not (stringp (emacs-redisplay--ml-local
+                                        'mode-line-process buffer nil))))))
+      (with-current-buffer buffer
+        (vector :standard width face
+              (buffer-name) buffer-file-name major-mode mode-name
+              (buffer-modified-p) buffer-read-only
+              (emacs-redisplay--ml-narrowed-p buffer)
+              (and line-number-mode (emacs-redisplay--ml-line buffer))
+              (and column-number-mode (emacs-redisplay--ml-column buffer))
+              (and size-indication-mode (buffer-size))
+              default-directory buffer-file-coding-system
+              (emacs-redisplay--ml-cache-minor-mode-key buffer)
+              mode-line-values position-values
+              (and frame (ignore-errors (emacs-frame-name frame)))
+              (and frame (ignore-errors (emacs-frame-parameter frame 'client)))
+              (and (fboundp 'frame-parameter)
+                   (ignore-errors (frame-parameter nil 'client))))))))
+
+(defun emacs-redisplay--mode-line-cache-key (format buffer width face)
+  "Return a compact cache key, or the dynamic sentinel for custom formats."
+  (cond
+   ((null format) (vector :empty width face))
+   ((and (emacs-redisplay--standard-buffer-p buffer)
+         (emacs-redisplay--standard-mode-line-format-p format))
+    (or (emacs-redisplay--ml-cache-default-key buffer width face)
+        emacs-redisplay--mode-line-cache-dynamic))
+   (t emacs-redisplay--mode-line-cache-dynamic)))
+
+(defun emacs-redisplay--snapshot-line-spans (window buffer width &optional old-spans)
+  "Evaluate line formats only when their visible inputs change.
+OLD-SPANS stores the rendered strings and their lightweight format keys."
+  (let* ((emacs-redisplay--mode-line-window window)
+         (emacs-redisplay--mode-line-end
+          (and window (emacs-window-window-parameter
+                       window 'emacs-redisplay-window-end)))
+         (mode-format (emacs-redisplay--mode-line-format buffer))
+         (header-format (emacs-redisplay--header-line-format buffer))
+         (mode-face (if (and window
+                             (eq window (emacs-window-selected-window)))
+                        'mode-line 'mode-line-inactive))
+         (mode-key (emacs-redisplay--mode-line-cache-key
+                    mode-format buffer width mode-face))
+         (header-key (emacs-redisplay--mode-line-cache-key
+                      header-format buffer width 'header-line)))
+    (if (and old-spans
+             (not (eq mode-key emacs-redisplay--mode-line-cache-dynamic))
+             (not (eq header-key emacs-redisplay--mode-line-cache-dynamic))
+             (emacs-redisplay--ml-cache-key-equal-p mode-key (nth 4 old-spans))
+             (emacs-redisplay--ml-cache-key-equal-p header-key (nth 5 old-spans)))
+        old-spans
+      (let* ((mode-fallback nil) (header-fallback nil)
+             ;; format-mode-line selects WINDOW internally.  Calling it from
+             ;; redisplay can re-enter window selection, so use the existing
+             ;; span walker for dynamic formats and evaluate each :eval once.
+             (mode-text
+              (progn
+                (setq mode-fallback
+                      (let ((emacs-redisplay--ml-public nil)
+                            (emacs-redisplay--ml-element-number 0)
+                            (emacs-redisplay--ml-call-depth 0)
+                            (emacs-redisplay--ml-risky nil)
+                            (emacs-redisplay--mode-line-window window)
+                            (emacs-redisplay--mode-line-end
+                             (and window (emacs-window-window-parameter
+                                          window 'emacs-redisplay-window-end))))
+                        (emacs-redisplay--ml-spans
+                         mode-format buffer mode-face width 0)))
+                (mapconcat #'car mode-fallback "")))
+             (header-text
+              (if (null header-format)
+                  ""
+                (setq header-fallback
+                      (emacs-redisplay--ml-spans header-format buffer
+                                                'header-line width 0))
+                (mapconcat #'car header-fallback "")))
+             (old-mode-text (and old-spans (nth 2 old-spans)))
+             (old-header-text (and old-spans (nth 3 old-spans)))
+             (mode-spans
+              (cond
+               ((and old-spans
+                     (equal-including-properties mode-text old-mode-text))
+                (car old-spans))
+               (mode-fallback mode-fallback)
+               (t (emacs-redisplay--formatted-line-spans mode-text mode-face))))
+             (header-spans
+              (cond
+               ((and old-spans
+                     (equal-including-properties header-text old-header-text))
+                (cadr old-spans))
+               (header-fallback header-fallback)
+               (t (emacs-redisplay--formatted-line-spans
+                   header-text 'header-line)))))
+        (list mode-spans header-spans mode-text header-text mode-key header-key)))))
 
 (defun emacs-redisplay--cursor-only-line-spans
     (window buffer old-spans width old-point new-point)
@@ -4200,7 +4428,7 @@ For dynamic or changed point fields, evaluate the complete line formats."
   (if (emacs-redisplay--mode-line-point-values-equal-p
        window buffer old-point new-point width)
       old-spans
-    (emacs-redisplay--snapshot-line-spans window buffer width)))
+    (emacs-redisplay--snapshot-line-spans window buffer width old-spans)))
 
 (defun emacs-redisplay--cursor-only-inputs-equal-p (old-fp new-fp)
   "Whether OLD-FP and NEW-FP differ only in buffer/window point fields."
@@ -4399,7 +4627,8 @@ face registry) must invoke
                    (let ((basic (copy-sequence old-fp)))
                      (aset basic 23 nil)
                      (when (equal basic new-fp)
-                       (aset new-fp 23 (emacs-redisplay--snapshot-line-spans window buffer width))
+                       (aset new-fp 23 (emacs-redisplay--snapshot-line-spans
+                                        window buffer width (aref old-fp 23)))
                        (equal old-fp new-fp)))))))
          (cursor-only-p
           (and (not short-circuit-p)
@@ -5647,7 +5876,7 @@ Wide characters and explicit newlines contribute their display widths."
                        (emacs-redisplay--ovly-prop overlay 'display))
                      overlays))))
 
-(defun emacs-redisplay--source-entries (window text start end width buffer overlays)
+(defun emacs-redisplay--source-entries-build (window text start end width buffer overlays)
   "Reuse glyph vectors for unchanged plain source lines, with lazy positions.
 Decorated paragraphs use the general token path because hidden/replaced
 newlines may merge source lines.  Cache lifetime is one window's viewport."
@@ -5775,6 +6004,102 @@ newlines may merge source lines.  Cache lifetime is one window's viewport."
           (setq offset limit go (and nl t))))
       (emacs-window-set-window-parameter window 'emacs-redisplay-source-cache next)
       (nreverse out))))
+
+(defun emacs-redisplay--source-cache-style-key (window width buffer)
+  "Return source layout settings whose change invalidates append reuse."
+  (list width emacs-redisplay-truncate-lines emacs-redisplay-word-wrap
+        emacs-redisplay-default-tab-width emacs-redisplay--face-generation
+        emacs-redisplay--pixel-cell-width emacs-redisplay--pixel-row-capacity
+        emacs-redisplay--pixel-truncation-glyph
+        emacs-redisplay--pixel-truncation-width
+        emacs-redisplay--pixel-left-fringe-hidden
+        emacs-redisplay--pixel-right-fringe-hidden
+        (emacs-redisplay--pixel-default-face-signature)
+        emacs-redisplay--xcb-window-p
+        (emacs-redisplay--ml-local 'buffer-display-table buffer nil)
+        (emacs-redisplay--ml-local 'line-prefix buffer nil)
+        (emacs-redisplay--ml-local 'wrap-prefix buffer nil)
+        (and emacs-redisplay--xcb-window-p emacs-redisplay-truncate-lines
+             (fboundp 'window-hscroll)
+             (condition-case nil (window-hscroll window) (error 0)))) )
+
+(defun emacs-redisplay--source-entries (window text start end width buffer overlays)
+  "Reuse complete cached rows when TEXT only appends at its end."
+  (let* ((state (emacs-window-window-parameter
+                 window 'emacs-redisplay-source-cache))
+         (saved (and (listp state) (eq (plist-get state :r26-source-cache) t)
+                     state))
+         (plain (emacs-redisplay--plain-source-p buffer start end overlays))
+         (style (and plain (emacs-redisplay--source-cache-style-key
+                            window width buffer)))
+         (properties (and plain
+                          (emacs-redisplay--source-property-spans
+                           buffer start end)))
+         (old-text (and saved (plist-get saved :text)))
+         (old-start (and saved (plist-get saved :start)))
+         (old-end (and saved (plist-get saved :end)))
+         (old-width (and saved (plist-get saved :width)))
+         (old-rows (and saved (plist-get saved :rows)))
+         (old-lines (and saved (plist-get saved :lines)))
+         (old-style (and saved (plist-get saved :style)))
+         (old-properties (and saved (plist-get saved :properties)))
+         (suffix (and (stringp old-text) (string-prefix-p old-text text)
+                      (substring text (length old-text))))
+         (append-only
+          (and plain (null overlays) saved
+               (emacs-redisplay--standard-buffer-p buffer)
+               (stringp old-text) (> (length suffix) 0)
+               (= start old-start) (= width old-width)
+               (equal style old-style) (equal properties old-properties)
+               (not (string-match-p "\n" suffix))
+               (= end (with-current-buffer buffer (point-max)))
+               (= old-end (+ old-start (length old-text))))))
+    (cond
+     ((not plain)
+      (emacs-redisplay--source-entries-build window text start end width buffer overlays))
+     (append-only
+      (let* ((last-newline (cl-position ?\n old-text :from-end t))
+             (prefix-length (if (and (> (length old-text) 0)
+                                     (= (aref old-text (1- (length old-text))) ?\n))
+                                (length old-text)
+                              (if last-newline (1+ last-newline) 0)))
+             (prefix-origin (+ start prefix-length))
+             (prefix-rows
+              (cl-remove-if-not (lambda (entry) (< (nth 1 entry) prefix-origin))
+                                old-rows))
+             (prefix-lines
+              (cl-remove-if-not (lambda (entry) (< (cadr entry) prefix-origin))
+                                old-lines)))
+        (emacs-window-set-window-parameter
+         window 'emacs-redisplay-source-cache old-lines)
+        (let* ((suffix-rows
+                (emacs-redisplay--source-entries-build
+                 window suffix prefix-origin end width buffer nil))
+               (suffix-lines
+                (emacs-window-window-parameter
+                 window 'emacs-redisplay-source-cache))
+               (rows (append prefix-rows suffix-rows))
+               (lines (append suffix-lines prefix-lines)))
+          (emacs-window-set-window-parameter
+           window 'emacs-redisplay-source-cache
+           (list :r26-source-cache t :text text :start start :end end
+                 :width width :style style :properties properties
+                 :rows rows :lines lines))
+          rows)))
+     (t
+      (when saved
+        (emacs-window-set-window-parameter
+         window 'emacs-redisplay-source-cache (plist-get saved :lines)))
+      (let* ((rows (emacs-redisplay--source-entries-build
+                    window text start end width buffer overlays))
+             (lines (emacs-window-window-parameter
+                     window 'emacs-redisplay-source-cache)))
+        (emacs-window-set-window-parameter
+         window 'emacs-redisplay-source-cache
+         (list :r26-source-cache t :text text :start start :end end
+               :width width :style style :properties properties
+               :rows rows :lines lines))
+        rows)))))
 
 (defun emacs-redisplay--position-at-line-start-p (buffer position)
   "Whether POSITION begins a physical line in BUFFER."
@@ -5933,15 +6258,61 @@ participate in the scroll decision."
                               (nth 1 (nth (1+ index) entries)))))
                     entry-start))))))))))
 
+(defvar emacs-redisplay--visible-rtl-strong-p :unknown
+  "Whether the current redisplay viewport contains a strong R/AL character.")
+
+(defvar-local emacs-redisplay--bidi-paragraph-direction-cache nil
+  "Cached (MODIFICATION-TICK . TABLE) for this buffer's paragraph directions.")
+
+(defun emacs-redisplay--contains-rtl-strong-p (text)
+  "Whether TEXT contains a strong R or AL character, using UAX #9 ranges."
+  (let ((i 0) (n (length text)) (found nil))
+    (while (and (< i n) (not found))
+      (let ((ch (aref text i)))
+        (when (or (and (>= ch #x0590) (<= ch #x05FF))
+                  (and (>= ch #xFB1D) (<= ch #xFB4F))
+                  (and (>= ch #x0600) (<= ch #x07BF))
+                  (and (>= ch #x08A0) (<= ch #x08FF))
+                  (and (>= ch #xFB50) (<= ch #xFDFF))
+                  (and (>= ch #xFE70) (<= ch #xFEFF)))
+          (setq found t)))
+      (setq i (1+ i)))
+    found))
+
+(defun emacs-redisplay--cached-current-bidi-paragraph-direction
+    (buffer position)
+  "Return BUFFER's GNU paragraph direction, once per start and buffer tick."
+  (with-current-buffer buffer
+    (let* ((tick (buffer-modified-tick))
+           (cache emacs-redisplay--bidi-paragraph-direction-cache))
+      (unless (and (consp cache) (equal (car cache) tick))
+        (setq cache (cons tick (make-hash-table :test #'eql)))
+        (setq-local emacs-redisplay--bidi-paragraph-direction-cache cache))
+      (save-excursion
+        (goto-char (max (point-min) (min position (point-max))))
+        (forward-paragraph -1)
+        (let* ((paragraph-start (point))
+               (cached (gethash paragraph-start (cdr cache) :missing)))
+          (if (eq cached :missing)
+              (let ((direction (and (fboundp 'current-bidi-paragraph-direction)
+                                    (current-bidi-paragraph-direction buffer))))
+                (puthash paragraph-start (list direction) (cdr cache))
+                direction)
+            (car cached)))))))
+
 (defun emacs-redisplay--pixel-buffer-paragraph-direction (buffer position text)
-  "Return the GNU paragraph direction for BUFFER at POSITION, or TEXT's base."
-  (or (and (emacs-redisplay--standard-buffer-p buffer)
-           (fboundp 'current-bidi-paragraph-direction)
-           (with-current-buffer buffer
-             (save-excursion
-               (goto-char (max (point-min) (min position (point-max))))
-               (current-bidi-paragraph-direction buffer))))
-      (emacs-redisplay--base-direction text)))
+  "Return the GNU paragraph direction for BUFFER at POSITION, or TEXT's base.
+Skip GNU's backward paragraph scan when the redisplayed viewport has no
+strong RTL characters.  RTL paragraphs are cached by start and modification
+ tick, so repeated visual rows share one direction result."
+  (cond
+   ((and (not (eq emacs-redisplay--visible-rtl-strong-p :unknown))
+         (not emacs-redisplay--visible-rtl-strong-p))
+    'left-to-right)
+   ((and (emacs-redisplay--standard-buffer-p buffer)
+         (fboundp 'current-bidi-paragraph-direction))
+    (emacs-redisplay--cached-current-bidi-paragraph-direction buffer position))
+   (t (emacs-redisplay--base-direction text))))
 
 (defun emacs-redisplay--buffer-bidi-reordering-enabled-p (buffer)
   "Return whether BUFFER's redisplay should apply Unicode bidi reordering."
@@ -6002,6 +6373,8 @@ replacement ranges render once, and overlay strings contribute to row width."
                     (emacs-redisplay--viewport-text
                      handle buffer start width height point)))
          (end (+ start (length visible)))
+         (emacs-redisplay--visible-rtl-strong-p
+          (emacs-redisplay--contains-rtl-strong-p visible))
          (bidi-enabled (emacs-redisplay--buffer-bidi-reordering-enabled-p buffer))
          (_font-lock-visible
           (cond
@@ -6154,7 +6527,10 @@ replacement ranges render once, and overlay strings contribute to row width."
               (nth 1 (nth content-height entries)) end))
     (emacs-window-set-window-parameter window 'emacs-redisplay-window-end emacs-redisplay--mode-line-end)
     (unless (aref new-fp 23)
-      (aset new-fp 23 (emacs-redisplay--snapshot-line-spans window buffer width)))
+      (aset new-fp 23 (emacs-redisplay--snapshot-line-spans
+                       window buffer width
+                       (and _old-matrix old-fingerprint
+                            (aref old-fingerprint 23)))))
     (when numbers
       (setq entries (emacs-redisplay--numbered-rows
                      (cl-subseq entries 0 (min (length entries) content-height)) buffer body-width margin point)))

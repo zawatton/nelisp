@@ -124,6 +124,13 @@
 (require 'emacs-char-table)
 (require 'emacs-subr-extras)
 
+(defvar emacs-keymap-mutation-epoch 0
+  "Monotonic signal for changes made through the keymap mutation APIs.")
+
+(defun emacs-keymap--note-mutation ()
+  "Advance `emacs-keymap-mutation-epoch' after a supported map write."
+  (setq emacs-keymap-mutation-epoch (1+ emacs-keymap-mutation-epoch)))
+
 ;;; Errors
 
 (define-error 'emacs-keymap-error "emacs-keymap error")
@@ -426,6 +433,7 @@ SLOT-VECTOR, when non-nil, is the result of
 `emacs-keymap-direct-slot-vector'.  This keeps concrete event loops from
 duplicating full-keymap mutation details."
   (setq emacs-keymap--where-is-cache nil)
+  (emacs-keymap--note-mutation)
   (cond
    ((and slot-vector
          (vectorp key)
@@ -583,6 +591,7 @@ new bindings go into SUBMAP, which outlives the temporary outer cons."
 (defun emacs-keymap--set-binding (keymap k def)
   "Install K -> DEF in KEYMAP, replacing any existing binding."
   (setq emacs-keymap--where-is-cache nil)
+  (emacs-keymap--note-mutation)
   (setq keymap (emacs-keymap--store-target keymap))
   (let ((state (emacs-keymap--tail-state keymap k)))
     (let ((slot (car state))
@@ -650,6 +659,7 @@ keep their relative order outside the sparse binding block."
 (defun emacs-keymap--define-key-after-1 (keymap keys def after)
   "Recursive helper for `emacs-keymap-define-key-after'."
   (setq emacs-keymap--where-is-cache nil)
+  (emacs-keymap--note-mutation)
   (setq keymap (emacs-keymap--store-target keymap))
   (let ((k (car keys))
         (rest (cdr keys)))
@@ -850,6 +860,7 @@ signals `emacs-keymap-error'."
                 (not (eq (car-safe (car tail)) :emacs-keymap-parent)))
       (setq previous tail tail (cdr tail)))
     (setcdr previous (and parent (list (cons :emacs-keymap-parent parent)))))
+  (emacs-keymap--note-mutation)
   parent)
 
 ;;;###autoload
