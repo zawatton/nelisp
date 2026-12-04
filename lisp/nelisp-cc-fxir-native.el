@@ -1263,9 +1263,11 @@ BODY-FACTORY receives the original lowering after frame sizing facts are set."
                 (cl-subst cbase 'cbase (cl-subst fsize 'fsize form))))))
 
 (defun nelisp-cc-fxir-native--dispatch (ids lo hi)
-  "Balanced dispatch tree over IDS (sorted list) index range LO..HI."
+  "Build a row-address resolver over sorted IDS in index range LO..HI."
   (if (= lo hi)
-      `(,(intern (format "nc_%d" (nth lo ids))) code env out args nparams argw wout)
+      `(if (= id ,(nth lo ids))
+           (addr-of ,(intern (format "nc_%d" (nth lo ids))))
+         0)
     (let ((mid (/ (+ lo hi 1) 2)))
       `(if (< id ,(nth mid ids))
            ,(nelisp-cc-fxir-native--dispatch ids lo (1- mid))
@@ -1861,10 +1863,21 @@ inline compiler gave its local variables hygienic names."
                          (nelisp-cc-fxir-native--wrapper
                           (cl-find-if (lambda (r) (and (= (nth 1 r) id) (not (nth 6 r)))) rows))))
                       (sort (copy-sequence nelisp-cc-fxir-native--direct-ids) #'<))
+            (defun nc_resolve (id)
+              ,(nelisp-cc-fxir-native--dispatch ids 0 (1- (length ids))))
+            (defun nc_cached_entry (id)
+              (if (if (< id 0) 1 (>= id 8192)) (nc_resolve id)
+                (let* ((slot (+ (data-addr nl_nc_entry_cache) (* id 8)))
+                       (entry (ptr-read-u64 slot 0)))
+                  (if (/= entry 0) entry
+                    (let* ((resolved (nc_resolve id)))
+                      (seq (ptr-write-u64 slot 0 resolved) resolved))))))
             (defun nc_run (id code env out args nparams argw wout)
-              (seq (if (= (ptr-read-u64 (data-addr nl_prof_state) 8) env)
-                       (nl_prof_tier env 3) 0)
-                   ,(nelisp-cc-fxir-native--dispatch ids 0 (1- (length ids)))))))))))
+              (let* ((entry (nc_cached_entry id)))
+                (if (= entry 0) -3
+                  (seq (if (= (ptr-read-u64 (data-addr nl_prof_state) 8) env)
+                           (nl_prof_tier env 3) 0)
+                       (call-ptr entry code env out args nparams argw wout)))))))))))
 
 (defconst nelisp-cc-fxir-native--source (nelisp-cc-fxir-native-source)
   "WORD-ABI AOT lowering of the harvested prelude closures (its own unit).")

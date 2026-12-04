@@ -23,9 +23,13 @@
               (if (= (ptr-read-u8 w 0) 23) (ptr-read-u64 (ptr-read-u64 w 8) 8) w))
           w)))
     (defun nl_cl_wrap (c)
-      (let* ((obj (nl_alloc_vector 1)))
-        (seq (ptr-write-u64 obj 0 23)
+      (let* ((obj (nl_alloc_vector 4)))
+        (seq (ptr-write-u64 obj 0 (+ 1024 23))
              (ptr-write-u64 obj 8 c)
+             ;; The prepared FX record, its table, and its epoch.
+             (ptr-write-u64 obj 16 3)
+             (ptr-write-u64 obj 24 3)
+             (ptr-write-u64 obj 32 3)
              (+ obj 6))))
     ;; A Lisp primitive: a closure that reports as a subr.  Kind 23 with the
     ;; length field 2; slot 0 is the closure cons WORD, slot 1 the name symbol.

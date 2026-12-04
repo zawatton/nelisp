@@ -1007,6 +1007,8 @@ WORD, m5_fx_word_ptr for a non-symbol pointer WORD that is not a view).")
      464
      ;; Direct-mapped FX table pair indices, 512 unsigned words.
      4096
+     ;; Process-local native row addresses indexed by native row id.
+     65536
      ;; Profiler: mapping, active EvalCtx, startup report path and driver EvalCtx.
      32
      ;; `nl_cold_chunk0_domain'.
@@ -1469,7 +1471,12 @@ storage — not an arena reservation."
                                  8)
                               :section 'bss :bind 'global :type 'object))
     (list (nelisp-link-symbol "nl_fx_pair_cache"
-                              (- (nelisp-standalone--driver-bss-size) 4096 184
+                              (- (nelisp-standalone--driver-bss-size) 4096 65536 184
+                                 (if (eq (nelisp-standalone-arena-rewrite-target) 'windows-x86_64)
+                                     160 0))
+                              :section 'bss :bind 'global :type 'object))
+    (list (nelisp-link-symbol "nl_nc_entry_cache"
+                              (- (nelisp-standalone--driver-bss-size) 65536 184
                                  (if (eq (nelisp-standalone-arena-rewrite-target) 'windows-x86_64)
                                      160 0))
                               :section 'bss :bind 'global :type 'object))
@@ -7459,7 +7466,7 @@ it shares with cons and symbol blocks.")
     ;; stores go through the `nl_val_clone_into' keystone.  Answers 1 after
     ;; the store, 0 after a stashed signal.
     ;; Doc 238 B0: the global function epoch.  Every operation that can change
-    ;; what a symbol call resolves to bumps it; no call path reads it yet.
+    ;; what a symbol call resolves to bumps it.
     (defun nl_function_epoch_bump ()
       (seq (ptr-write-u64 (data-addr nl_function_epoch) 0
                           (+ (heap-read-u64 (data-addr nl_function_epoch) 0) 1))
@@ -9749,7 +9756,7 @@ REPL-facing module it feeds."
       (let ((header (heap-read-u64 box 0)))
         (let* ((kind (logand header 63)) (n (sar header 8)))
           (if (= kind 8) (nl_gc_mark_slots box 1 n)
-            (if (or (= kind 11) (= kind 20) (= kind 23)) (nl_gc_mark_slots box 1 (if (if (= kind 23) (= n 2) 0) 2 1))
+            (if (or (= kind 11) (= kind 20) (= kind 23)) (nl_gc_mark_slots box 1 (if (= kind 23) (if (= n 4) 4 (if (= n 2) 2 1)) 1))
             (if (or (= kind 12) (= kind 17) (= kind 18) (= kind 24)) (nl_gc_mark_slots box 1 (+ n 1))
               (if (= kind 22)
                   ;; A restored hash table has the same weak edges as a
@@ -9828,7 +9835,7 @@ REPL-facing module it feeds."
                 (if (= mr 2) (nl_gc_typed_vectorlike box kind n mr) 0)
               0))
           (if (= kind 8) (nl_gc_mark_inline_words box 1 n)
-            (if (or (= kind 11) (= kind 20) (= kind 23)) (nl_gc_mark_inline_words box 1 (if (if (= kind 23) (= n 2) 0) 2 1))
+            (if (or (= kind 11) (= kind 20) (= kind 23)) (nl_gc_mark_inline_words box 1 (if (= kind 23) (if (= n 4) 4 (if (= n 2) 2 1)) 1))
             (if (= kind 22)
                 ;; Hash table object: a weak table is chained at BOX+8 (meta, index
                 ;; read as a cons's car and cdr) for the end-of-mark weak pass.
@@ -12916,7 +12923,7 @@ REPL-facing module it feeds."
                    (nl_compact_rw_word (nl_compact_rw_word_edge (+ box 24)))
                    (nl_compact_rw_word (nl_compact_rw_word_edge (+ box 32))))
           (if (= kind 8) (nl_compact_rw_vec_slots (+ box 8) 0 n)
-            (if (or (= kind 11) (= kind 20) (= kind 23)) (nl_compact_rw_vec_slots (+ box 8) 0 (if (if (= kind 23) (= n 2) 0) 2 1))
+            (if (or (= kind 11) (= kind 20) (= kind 23)) (nl_compact_rw_vec_slots (+ box 8) 0 (if (= kind 23) (if (= n 4) 4 (if (= n 2) 2 1)) 1))
             (if (or (= kind 12) (= kind 17) (= kind 18) (= kind 22) (= kind 24))
                 (nl_compact_rw_vec_slots (+ box 8) 0 (+ n 1))
               (if (= kind 9) (nl_compact_rw_char_table box) 0))))))))
@@ -20184,9 +20191,13 @@ list groups retain the original leaves/default exactly."
           (nl_fa_vec_slots (+ box 8) 0 (sar (heap-read-u64 box 0) 8)
                            ds span dest cin cout dir)
         (if (or (= tag 11) (= tag 20) (= tag 23))
-            ;; A Lisp primitive (kind 23, length field 2) has a second slot, the name.
+            ;; Kind 23 has one legacy closure slot, two Lisp primitive
+            ;; slots, or four slots including the prepared closure entry.
             (nl_fa_vec_slots (+ box 8) 0
-                             (if (if (= tag 23) (= (sar (heap-read-u64 box 0) 8) 2) 0) 2 1)
+                             (if (= tag 23)
+                                 (let* ((n (sar (heap-read-u64 box 0) 8)))
+                                   (if (= n 4) 4 (if (= n 2) 2 1)))
+                               1)
                              ds span dest cin cout dir)
         (if (or (= tag 12) (= tag 17) (= tag 18) (= tag 22) (= tag 24))
             (nl_fa_vec_slots (+ box 8) 0 (+ 1 (sar (heap-read-u64 box 0) 8))
@@ -27517,7 +27528,7 @@ bytes are written into a fresh 8-byte buffer instead."
                                 (if (if (= (logand slot 7) 6)
                                         (if (< slot 4096) 0
                                           (let* ((kind (logand (ptr-read-u8 slot -6) 63)))
-                                            (or (= kind 17) (= kind 20) (= kind 23))))
+                                            (or (= kind 20) (= kind 17) (= kind 23))))
                                       0)
                                     slot
                                   (nelisp_env_lookup_function_raw_w (+ env 0) (+ env 64) fw 0))))
@@ -27527,7 +27538,8 @@ bytes are written into a fresh 8-byte buffer instead."
                  (status (if (= ttag 17)
                              (wf_bytecode_w_function target mem (+ fi 1) argc env
                                                      (+ mem (* fi 8)) 0 0)
-                           (if (= ttag 23) 2
+                           (if (= ttag 23)
+                               (wf_bytecode_w_call_words env fw mem fi argc target ttag)
                            (let* ((direct (nl_directcall_invoke target fw
                                                                (+ mem (* (+ fi 1) 8)) argc env
                                                                (+ mem (* fi 8))))
@@ -33717,12 +33729,60 @@ bytes are written into a fresh 8-byte buffer instead."
     ;; With the VM switched off (NELISP_FX_DISABLE, `nl_fx_disabled') no
     ;; closure is covered: answer before the shape and name checks, which
     ;; `nl_fx_lookup' would only discard.
+    (defun m5_fx_prepare_epoch ()
+      ;; Function epoch includes the process's cold-image restore stamp.
+      ;; The mutation epoch also covers raw remhash, clrhash's vector
+      ;; writes, closure-body edits and writes to installed FX records.
+      (nl_imm_int (+ (ptr-read-u64 (data-addr nl_function_epoch) 0)
+                     (ptr-read-u64 268435544 0))))
+    (defun m5_fx_prepared_box (fn)
+      (if (if (= (logand fn 7) 6) (>= fn 4096) 0)
+          (if (= (ptr-read-u64 fn -6) 1047) (- fn 6) 0)
+        0))
+    (defun m5_fx_prepared_rec (box env)
+      ;; Cache only for the single-owner evaluator: a worker can publish
+      ;; a table write concurrently with a record lookup.
+      (if (/= (ptr-read-u64 (data-addr nl_thread_registry) 0) 0) 0
+        (let* ((entry (nl_fx_tbl_entry))
+               (table (if (= entry 0) 0 (nl_record_slot_word entry 0)))
+               (stamp (m5_fx_prepare_epoch)))
+          (if (if (= table 0) 0
+                (if (= (nl_imm_int table) (ptr-read-u64 box 24))
+                    (= stamp (ptr-read-u64 box 32)) 0))
+              (ptr-read-u64 box 16)
+            (m5_fx_prepare_rec box env table)))))
+    (defun m5_fx_prepare_rec (box env table)
+      ;; Preparing a positive entry never invokes Lisp. The ordinary
+      ;; resolver performs first-call compilation on a miss.
+      (if (= table 0) 0
+        (let* ((fn (ptr-read-u64 box 8))
+               (c1 (if (= (logand fn 7) 2) (ptr-read-u64 fn 6) 3))
+               (c2 (if (= (logand c1 7) 2) (ptr-read-u64 c1 6) 3)))
+          (if (if (= (logand c2 7) 2) (= (m5_fx_closure_def_p fn) 1) 0)
+              (let* ((captured (ptr-read-u64 c1 -2))
+                     (formals (ptr-read-u64 c2 -2))
+                     (body (ptr-read-u64 c2 6))
+                     (head (if (if (= (logand body 7) 2) (= (m5_fx_env_ok captured 0) 1) 0)
+                               (m5_fx_peek_body body env) 0))
+                     (rec (if (> head 1) (m5_fx_rec_valid head captured formals) 0)))
+                (if (= rec 0) 0
+                  (seq
+                   ;; Refreshing an immediate stamp is not an escape.
+                   (if (= rec (ptr-read-u64 box 16)) 0
+                     (seq (wf_dirty) (ptr-write-u64 box 16 rec)))
+                   (ptr-write-u64 box 24 (nl_imm_int table))
+                   (ptr-write-u64 box 32 (m5_fx_prepare_epoch))
+                   rec)))
+            0))))
     (defun m5_fx_covered_rec (fn0 env scratch _pad)
-      (let* ((fn (nl_cl_unwrap fn0)))
-      (if (/= (heap-sexp-tag-word fn) 7) 0
-      (if (/= (logand (heap-read-u64 (+ env 112) 0) 2097152) 0) 0
-      (if (= (nl_fx_disabled) 1) 0
-      (m5_fx_closure_rec (nl_cons_car_word fn) (nl_cons_cdr_word fn) env scratch))))))
+      (if (/= (logand (ptr-read-u64 env 112) 2097152) 0) 0
+        (if (= (nl_fx_disabled) 1) 0
+          (let* ((box (m5_fx_prepared_box fn0))
+                 (cached (if (= box 0) 0 (m5_fx_prepared_rec box env))))
+            (if (and (/= cached 0) (= (nl_vector_slot_word cached 7) 3)) cached
+              (let* ((fn (nl_cl_unwrap fn0)))
+                (if (/= (heap-sexp-tag-word fn) 7) 0
+                  (m5_fx_closure_rec (nl_cons_car_word fn) (nl_cons_cdr_word fn) env scratch))))))))
     ;; FN = (HEAD . C1) read as WORDs (Doc 215): the cells' own child
     ;; pointers, durable, so nothing is materialised and no later lookup can
     ;; clobber them.  A closure is (closure (t) ARGS . BODY).
@@ -45887,16 +45947,20 @@ never has one."
       ;; (`nl_eic_symbol_call_w'), on the head's static symbol id.  A legacy
       ;; cons view answers 0 and keeps the ordinary path.
       (defun m5_fx_cached_rec_live_p (fn rec env)
-        ;; A record can be removed by an ordinary hash-table operation,
-        ;; which does not set the retirement flag. Cached variants use the
-        ;; regular matcher. Only the current head can enter from this cache.
         (if (if (= (nl_vector_slot_word rec 7) 3)
-                (= (logand (heap-read-u64 env 112) 2097152) 0) 0)
-            (let* ((c1 (nl_cons_cdr_word (nl_cl_unwrap fn)))
-                   (c2 (if (= (logand c1 7) 2) (nl_cons_cdr_word c1) 3)))
-              (if (= (logand c2 7) 2)
-                  (= (m5_fx_peek_body (nl_cons_cdr_word c2) env) rec)
-                0))
+                (if (= (nl_fx_disabled) 1) 0
+                  (= (logand (ptr-read-u64 env 112) 2097152) 0)) 0)
+            (let* ((box (m5_fx_prepared_box fn)))
+              (if (= box 0)
+                  (let* ((c1 (nl_cons_cdr_word (nl_cl_unwrap fn)))
+                         (c2 (if (= (logand c1 7) 2) (nl_cons_cdr_word c1) 3)))
+                    (if (= (logand c2 7) 2)
+                        (let* ((tbl (nl_fx_table_word env 0)))
+                          (if (= tbl 0) 0
+                            (if (= (nl_fx_table_value (ptr-read-u64 c2 6) tbl) rec)
+                                (= (nl_fx_out_of_range rec) 0) 0)))
+                      0))
+                (= (m5_fx_prepared_rec box env) rec)))
           0))
       (defun m5_fx_closure_def_p (def)
         (let* ((u (nl_cl_unwrap def)))
