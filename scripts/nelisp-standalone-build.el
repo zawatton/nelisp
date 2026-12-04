@@ -23427,7 +23427,8 @@ eval applyfn.")
              (cv (nl_vector_slot_word rec 7))
              (i 0) (ok 1) (pair 0))
         (seq
-         (wf_dirty)
+         ;; This private cache retains references without changing the callee.
+         (wf_dirty_escape)
          (ptr-write-u64 (+ v 2) 0 309)
          (ptr-write-u64 (+ v 10) 0 rec)
          (ptr-write-u64 (+ v 18) 0 (+ (* nparams 4) 1))
@@ -23448,7 +23449,7 @@ eval applyfn.")
         (let* ((nparams (sar (nl_vector_slot_word cache 2) 2))
                (k (- (logand nparams 65535) 1)) (buf (+ cache 26)))
           (seq
-           (wf_dirty)
+           (wf_dirty_escape)
            (ptr-write-u64 (+ buf (* 8 k)) 0 (heap-read-u64 roots 32))
            (let* ((rec (nl_vector_slot_word cache 1))
                   (frame (nl_n4_push_words env (heap-read-u64 roots 0) (+ roots 32) 1))
@@ -46181,7 +46182,7 @@ never has one."
             0
           (let* ((rec (m5_fx_site_rec cache def argc env)))
             (seq (if (if (= rec 0) (if (= cache 0) 0 (if (< (nl_vector_length cache) 5) 0 (m5_fx_uncoverable_p def env))) 0)
-                     (seq (wf_dirty)
+                     (seq (wf_dirty_escape)
                           (ptr-write-u64 (+ (nl_word_payload cache) 40) 0 cache)
                           (ptr-write-u64 (+ (nl_word_payload cache) 32) 0 def))
                    0)

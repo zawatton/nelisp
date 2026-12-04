@@ -2239,7 +2239,7 @@
     ;; sees its record (the site kind's order, `m5_fx_site_kind').
     (defun m5_fx_funcall_site_fill (cache fn rec)
       (if (if (< (nl_vector_length cache) 5) 1 (< (nl_vector_length rec) 8)) 0
-        (seq (wf_dirty)
+        (seq (wf_dirty_escape)
              (ptr-write-u64 (+ (nl_word_payload cache) 40) 0 rec)
              (ptr-write-u64 (+ (nl_word_payload cache) 32) 0 fn)))))
   "Direct WORD transport for resolved existing VM primitives.")
