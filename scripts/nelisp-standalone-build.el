@@ -1005,8 +1005,8 @@ WORD, m5_fx_word_ptr for a non-symbol pointer WORD that is not a view).")
      ;; plain-head fast paths, +208+8i installed object words and +336+8i constants
      ;; data addresses (16 rows).  Zero-fresh on every start.
      464
-     ;; Conservative address filter for objects used by prepared FX entries.
-     262144
+     ;; Addresses and write masks for objects used by prepared FX entries.
+     2097152
      ;; Prepared FX structural mutation epoch.
      8
      ;; Direct-mapped FX table pair indices, 512 unsigned words.
@@ -1475,7 +1475,7 @@ storage — not an arena reservation."
                                  8)
                               :section 'bss :bind 'global :type 'object))
     (list (nelisp-link-symbol "nl_fx_dependencies"
-                              (- (nelisp-standalone--driver-bss-size) 262144 8 4096 65536 184
+                              (- (nelisp-standalone--driver-bss-size) 2097152 8 4096 65536 184
                                  (if (eq (nelisp-standalone-arena-rewrite-target) 'windows-x86_64)
                                      160 0))
                               :section 'bss :bind 'global :type 'object))
@@ -17638,24 +17638,33 @@ list groups retain the original leaves/default exactly."
     ;; Use this for mutations that cannot change any prepared FX input.
     (defun wf_dirty_escape ()
       (atomic-fetch-add 268435544 1))
-    ;; Collisions conservatively invalidate prepared entries. This filter
-    ;; holds no Lisp references. Old bits are safe after address reuse, and
-    ;; moving GC invalidates compiled entries before moving dependencies.
+    ;; Each bucket holds two addresses with separate write masks. A third
+    ;; watched address saturates the bucket and keeps the combined mask.
+    ;; Entries do not root objects, and address reuse is conservative.
     (defun nl_fx_dependency_address (address)
-      (+ (data-addr nl_fx_dependencies)
-         (logand (logxor (shr address 4) (shr address 18)) 262143)))
-    (defun nl_fx_dependency_slot (object)
-      (nl_fx_dependency_address (nl_word_payload object)))
+      (let* ((hash (* (shr address 3) -7046029254386353131)))
+        (+ (data-addr nl_fx_dependencies) (* (shr hash 47) 16))))
+    (defun nl_fx_dependency_matches (address mask)
+      (let* ((slot (nl_fx_dependency_address address))
+             (first (ptr-read-u64 slot 0)))
+        (if (= first 0) 0
+          (if (or (/= (logand first 4) 0) (= (logand first -8) address))
+              (/= (logand first mask) 0)
+            (let* ((second (ptr-read-u64 slot 8)))
+              (and (= (logand second -8) address)
+                   (/= (logand second mask) 0)))))))
+    (defun wf_dirty_fx_address (address)
+      (if (= (nl_fx_dependency_matches address 3) 1)
+          (wf_dirty)
+        (wf_dirty_escape)))
     (defun wf_dirty_fx_object (object)
-      (if (= (ptr-read-u8 (nl_fx_dependency_slot object) 0) 0)
-          (wf_dirty_escape)
-        (wf_dirty)))
+      (wf_dirty_fx_address (nl_word_payload object)))
     (defun wf_dirty_fx_cdr (cell)
       ;; A cached capture retains the binding cons, and reads its cdr live.
       ;; A cell that also belongs to a watched spine still invalidates.
-      (if (= (logand (ptr-read-u8 (nl_fx_dependency_slot cell) 0) 2) 0)
-          (wf_dirty_escape)
-        (wf_dirty)))
+      (if (= (nl_fx_dependency_matches (nl_word_payload cell) 2) 1)
+          (wf_dirty)
+        (wf_dirty_escape)))
     ;; Writes can also replace the FX table's backing arrays during growth.
     ;; Keep the conservative barrier if the cached owner is temporarily stale.
     (defun wf_dirty_hash_table (table)
@@ -33869,9 +33878,20 @@ bytes are written into a fresh 8-byte buffer instead."
             (if (if (= kind 1) (> entry 0) (= entry -3))
                 (ptr-read-u64 box 16) 0))
         0))
+    (defun m5_fx_watch_address (address mask)
+      (let* ((slot (nl_fx_dependency_address address))
+             (first (ptr-read-u64 slot 0)))
+        (if (or (= first 0) (= (logand first -8) address))
+            (ptr-write-u64 slot 0 (logior address first mask))
+          (if (/= (logand first 4) 0)
+              (ptr-write-u64 slot 0 (logior first mask))
+            (let* ((second (ptr-read-u64 slot 8)))
+              (if (or (= second 0) (= (logand second -8) address))
+                  (ptr-write-u64 slot 8 (logior address second mask))
+                (ptr-write-u64 slot 0 (logior (logand first 3) (logand second 3) mask 4))))))))
     (defun m5_fx_watch_object (object)
       (if (and (/= object 0) (= (logand object 1) 0))
-          (ptr-write-u8 (nl_fx_dependency_slot object) 0 3)
+          (m5_fx_watch_address (nl_word_payload object) 3)
         0))
     (defun m5_fx_watch_record (rec pairs)
       (seq
@@ -33914,8 +33934,7 @@ bytes are written into a fresh 8-byte buffer instead."
            0))))
     (defun m5_fx_watch_pair (pair)
       (if (= (m5_fx_word_cons_p pair 0) 1)
-          (let* ((slot (nl_fx_dependency_slot pair)))
-            (ptr-write-u8 slot 0 (logior (ptr-read-u8 slot 0) 1)))
+          (m5_fx_watch_address (nl_word_payload pair) 1)
         0))
     (defun m5_fx_watch_spine (list pairs)
       ;; Use the tagged cons words directly on the normal path. Bound the
@@ -33924,7 +33943,7 @@ bytes are written into a fresh 8-byte buffer instead."
         (seq
          (while (and (< n 256) (= (logand tail 7) 2))
            (seq
-            (ptr-write-u8 (nl_fx_dependency_address (- tail 2)) 0 3)
+            (m5_fx_watch_address (- tail 2) 3)
             (if (= pairs 1) (m5_fx_watch_pair (ptr-read-u64 tail -2)) 0)
             (setq tail (ptr-read-u64 tail 6) n (+ n 1))))
          (while (and (< n 256) (= (m5_fx_word_cons_p tail 0) 1))

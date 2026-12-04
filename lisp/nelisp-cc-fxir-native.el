@@ -628,7 +628,14 @@ dynamic-binding mode runs (the conditions of `m5_fx_site_rec'); else 0.")
             (= (logand (ptr-read-u64 env 112) 2097152) 0))
        (if (= box 0)
            LEGACY-SITE-RECORD
-         (m5_fx_prepared_rec box env))
+         ;; The same stamp and eligibility checks as m5_fx_prepared_hit.
+         ;; Only a miss needs the per-object resolver.
+         (if (and (= (ptr-read-u64 box 32)
+                     (logior (shl (ptr-read-u64 (data-addr nl_fx_mutation_epoch) 0) 2) 1))
+                  (= (ptr-read-u64 (data-addr nl_thread_registry) 0) 0)
+                  (> (ptr-read-u64 box 24) 0))
+             (ptr-read-u64 box 16)
+           (m5_fx_prepared_rec box env)))
      0)
   "Resolve the live closure for a native direct entry without a general callout.")
 
@@ -674,7 +681,9 @@ dynamic-binding mode runs (the conditions of `m5_fx_site_rec'); else 0.")
                             (= (logand (ptr-read-u8 symbol -6) 63) 4)
                           0)
                         (ptr-read-u64 (+ symbol 18) 0) 3))
-              (box (m5_fx_prepared_box cell))
+              (box (if (and (>= cell 4096) (= (logand cell 7) 6))
+                       (if (= (ptr-read-u64 cell -6) 1047) (- cell 6) 0)
+                     0))
               (rec ,(cl-subst nelisp-cc-fxir-native--legacy-site-rec-form
                               'LEGACY-SITE-RECORD nelisp-cc-fxir-native--site-rec-form)))
          (if (if (= rec 0) 0 (= (ptr-read-u64 (+ rec 10) 0) ,nlw))
@@ -1675,7 +1684,7 @@ BODY-FACTORY receives the original lowering after frame sizing facts are set."
                         (if (= (bf_nemacs_char_table_owned_vector_p arr) 1) 0
                           (if (= (sar hdr 8) 7) 0
                             (if (if (< i 0) 1 (>= i (sar hdr 8))) 0
-                              (seq (wf_dirty_fx_object arr)
+                              (seq (wf_dirty_fx_address (- arr 6))
                                    (ptr-write-u64 (+ (- arr 6) (+ 8 (* i 8))) 0 value)
                                    value))))
                       0)))

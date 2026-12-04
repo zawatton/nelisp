@@ -207,16 +207,26 @@
     (defun m5_sort_result (sequence data n inplace env)
       (if (= (nl_val_tag sequence) 8)
           (let* ((result (if (or (= inplace 1) (= n 0)) sequence (nl_w_vector_make n 0))) (i 0))
-            (seq (wf_dirty)
+            (seq (if (= inplace 1) (wf_dirty_fx_object result) (wf_dirty_escape))
                  (while (< i n)
                    (ptr-write-u64 (+ (nl_word_payload result) 8) (* i 8) (heap-read-u64 data (* i 16)))
                    (setq i (+ i 1))) result))
         (if (= inplace 1)
-            (let* ((cur sequence) (i 0))
-              (seq (wf_dirty)
-                   (while (< i n)
-                     (ptr-write-u64 (nl_word_payload cur) 0 (heap-read-u64 data (* i 16)))
-                     (setq cur (nl_cons_cdr_word cur)) (setq i (+ i 1))) sequence))
+            (let* ((cur sequence) (i 0) (invalidated 0))
+              (seq
+               (wf_dirty_escape)
+               (while (< i n)
+                 (let* ((address (nl_word_payload cur))
+                        (value (heap-read-u64 data (* i 16))))
+                   (seq
+                    ;; Sorting changes the car words, so binding values
+                    ;; remain live through their cdrs and need no refresh.
+                    (if (and (= invalidated 0) (/= value (ptr-read-u64 address 0))
+                             (= (nl_fx_dependency_matches address 1) 1))
+                        (seq (nl_fx_epoch_bump) (setq invalidated 1)) 0)
+                    (ptr-write-u64 address 0 value)
+                    (setq cur (nl_cons_cdr_word cur) i (+ i 1)))))
+               sequence))
           (let* ((result 3) (root (m5_fx_arg_words env 1)) (i (- n 1)))
             (if (= root 0) 0
               (seq (while (>= i 0)
