@@ -71742,7 +71742,13 @@ remains the reference. No production hit/fallback counters are emitted."
                 (let* ((hdr (ptr-read-u64 (- cell 6) 0))
                        (desc (sar hdr 8))
                        (lo (logand desc 255)))
-                  (if (/= (logand hdr 63) 20) 2
+                  (if (/= (logand hdr 63) 20)
+                      ;; The live cell already holds the prepared closure.
+                      ;; Use the same rooted words as ordinary Bcall, before
+                      ;; probing the AOT-bytecode and generic call paths.
+                      (if (= hdr 1047)
+                          (wf_bytecode_w_call_words env fw mem fi argc cell 23)
+                        2)
                     (if (if (= lo 0) 1 (if (> lo 128)
                                            (or (< lo 140) (> lo 148)) 0)) 2
                       (if (< argc (logand (sar desc 8) 255)) 2
