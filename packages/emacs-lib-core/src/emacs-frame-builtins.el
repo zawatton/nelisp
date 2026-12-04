@@ -56,6 +56,14 @@
   (and (fboundp 'framep) (symbol-function 'framep)))
 (defvar emacs-frame-builtins--native-frame-live-p
   (and (fboundp 'frame-live-p) (symbol-function 'frame-live-p)))
+(defvar emacs-frame-builtins--native-frame-width
+  (and (fboundp 'frame-width) (symbol-function 'frame-width)))
+(defvar emacs-frame-builtins--native-frame-height
+  (and (fboundp 'frame-height) (symbol-function 'frame-height)))
+(defvar emacs-frame-builtins--native-frame-pixel-width
+  (and (fboundp 'frame-pixel-width) (symbol-function 'frame-pixel-width)))
+(defvar emacs-frame-builtins--native-frame-pixel-height
+  (and (fboundp 'frame-pixel-height) (symbol-function 'frame-pixel-height)))
 
 
 ;; T62: `tool-bar-local-item' had an fboundp-guarded on-demand loader
@@ -280,14 +288,92 @@ value is returned, and the copy shares it."
     (unless (emacs-frame-dead-p frame)
       (cdr (assq parameter (emacs-frame-frame-parameters frame))))))
 
+(defun emacs-frame-builtins--public-shared-frame (&optional frame)
+  "Return FRAME's shared record, resolving a registered native twin."
+  (let* ((candidate (or frame (and (fboundp 'selected-frame) (selected-frame))))
+         (shared (cond ((and (fboundp 'emacs-frame-p)
+                             (emacs-frame-p candidate))
+                        candidate)
+                       ((and (fboundp 'emacs-frame-shared-twin)
+                             candidate)
+                        (emacs-frame-shared-twin candidate)))))
+    shared))
+
+(defun emacs-frame-builtins--shared-frame-geometry (frame parameter)
+  "Return the authoritative geometry value PARAMETER from shared FRAME."
+  (pcase parameter
+    ('width (emacs-frame-frame-width frame))
+    ('height (emacs-frame-frame-height frame))
+    ('left (emacs-frame-left frame))
+    ('top (emacs-frame-top frame))
+    ('menu-bar-lines (emacs-frame-menu-bar-lines frame))
+    ('tool-bar-lines (emacs-frame-tool-bar-lines frame))
+    ('pixel-width (emacs-frame-frame-pixel-width frame))
+    ('pixel-height (emacs-frame-frame-pixel-height frame))
+    (_ nil)))
+
+(defun emacs-frame-builtins--public-frame-width (&optional frame)
+  "Dispatch FRAME-WIDTH to its shared frame record when one exists."
+  (let ((shared (emacs-frame-builtins--public-shared-frame frame)))
+    (if shared (emacs-frame-frame-width shared)
+      (when (functionp emacs-frame-builtins--native-frame-width)
+        (funcall emacs-frame-builtins--native-frame-width frame)))))
+
+(defun emacs-frame-builtins--public-frame-height (&optional frame)
+  "Dispatch FRAME-HEIGHT to its shared frame record when one exists."
+  (let ((shared (emacs-frame-builtins--public-shared-frame frame)))
+    (if shared (emacs-frame-frame-height shared)
+      (when (functionp emacs-frame-builtins--native-frame-height)
+        (funcall emacs-frame-builtins--native-frame-height frame)))))
+
+(defun emacs-frame-builtins--public-frame-pixel-width (&optional frame)
+  "Dispatch FRAME-PIXEL-WIDTH to its shared frame record when one exists."
+  (let ((shared (emacs-frame-builtins--public-shared-frame frame)))
+    (if shared (emacs-frame-frame-pixel-width shared)
+      (when (functionp emacs-frame-builtins--native-frame-pixel-width)
+        (funcall emacs-frame-builtins--native-frame-pixel-width frame)))))
+
+(defun emacs-frame-builtins--public-frame-pixel-height (&optional frame)
+  "Dispatch FRAME-PIXEL-HEIGHT to its shared frame record when one exists."
+  (let ((shared (emacs-frame-builtins--public-shared-frame frame)))
+    (if shared (emacs-frame-frame-pixel-height shared)
+      (when (functionp emacs-frame-builtins--native-frame-pixel-height)
+        (funcall emacs-frame-builtins--native-frame-pixel-height frame)))))
+
+(defun emacs-frame-builtins--merge-shared-frame-geometry (parameters frame)
+  "Overlay FRAME's authoritative geometry and chrome on PARAMETERS."
+  (let ((result parameters))
+    (dolist (parameter '(width height left top menu-bar-lines tool-bar-lines))
+      (let ((entry (assq parameter result))
+            (value (emacs-frame-builtins--shared-frame-geometry frame parameter)))
+        (if entry (setcdr entry value)
+          (push (cons parameter value) result))))
+    ;; GNU reports these parameter keys with nil values; callers obtain actual
+    ;; dimensions through `frame-pixel-width' and `frame-pixel-height'.
+    (dolist (parameter '(pixel-width pixel-height))
+      (let ((entry (assq parameter result)))
+        (if entry (setcdr entry nil)
+          (push (cons parameter nil) result))))
+    result))
+
 (defun emacs-frame-builtins--public-frame-parameters (&optional frame)
   "Dispatch public FRAME-PARAMETERS to shared records or native GNU frames."
-  (let ((candidate (or frame (and (fboundp 'emacs-frame-selected-frame)
-                                  (emacs-frame-selected-frame)))))
-    (if (and (fboundp 'emacs-frame-p) (emacs-frame-p candidate))
-        (emacs-frame-builtins--frame-parameters candidate)
-      (when (functionp emacs-frame-builtins--native-frame-parameters)
-        (funcall emacs-frame-builtins--native-frame-parameters frame)))))
+  (let* ((candidate (or frame (and (fboundp 'emacs-frame-selected-frame)
+                                   (emacs-frame-selected-frame))))
+         (shared (emacs-frame-builtins--public-shared-frame candidate))
+         (parameters (and (functionp emacs-frame-builtins--native-frame-parameters)
+                          (not (and (fboundp 'emacs-frame-p)
+                                    (emacs-frame-p candidate)))
+                          (funcall emacs-frame-builtins--native-frame-parameters
+                                   frame))))
+    (cond
+     ((and (fboundp 'emacs-frame-p) (emacs-frame-p candidate))
+      (emacs-frame-builtins--merge-shared-frame-geometry
+       (emacs-frame-builtins--frame-parameters candidate) candidate))
+     (shared
+      (emacs-frame-builtins--merge-shared-frame-geometry
+       (or parameters (emacs-frame-builtins--frame-parameters shared)) shared))
+     (t parameters))))
 
 (defun emacs-frame-builtins--public-frame-parameter (frame parameter)
   "Dispatch public FRAME-PARAMETER to shared records or native GNU frames."
@@ -296,8 +382,12 @@ value is returned, and the copy shares it."
          (display-characteristic
           (memq parameter '(display-type display-depth
                             display-color-cells background-mode)))
-         (owner (and (or (eq parameter 'tab-bar-lines)
-                         display-characteristic)
+         (geometry-parameter
+          (memq parameter '(width height left top menu-bar-lines tool-bar-lines)))
+         (owner (or (and geometry-parameter
+                         (emacs-frame-builtins--public-shared-frame candidate))
+                    (and (or (eq parameter 'tab-bar-lines)
+                             display-characteristic)
                      (not (emacs-frame-p candidate))
                      (eq candidate (selected-frame))
                      (fboundp 'emacs-window-p)
@@ -308,13 +398,18 @@ value is returned, and the copy shares it."
                                 (not (emacs-frame-builtins--terminal-p owner))
                                 (or (not display-characteristic)
                                     (eq (emacs-frame-backend owner) 'xcb))
-                                owner))))))
+                                owner)))))))
          (native-parameters
           (and owner (functionp emacs-frame-builtins--native-frame-parameters)
                (funcall emacs-frame-builtins--native-frame-parameters candidate))))
     (cond
+     ((and (fboundp 'emacs-frame-p) (emacs-frame-p candidate)
+           geometry-parameter)
+      (emacs-frame-builtins--shared-frame-geometry candidate parameter))
      ((and (fboundp 'emacs-frame-p) (emacs-frame-p candidate))
       (emacs-frame-builtins--frame-parameter candidate parameter))
+     ((and owner geometry-parameter)
+      (emacs-frame-builtins--shared-frame-geometry owner parameter))
      (owner
       (let ((shared-value (emacs-frame-builtins--frame-parameter
                            owner parameter)))
@@ -405,6 +500,19 @@ fallbacks."
       (when (fboundp 'frame-live-p)
         (setq emacs-frame-builtins--native-frame-live-p
               (symbol-function 'frame-live-p))))
+    (dolist (entry '((frame-width . emacs-frame-builtins--public-frame-width)
+                     (frame-height . emacs-frame-builtins--public-frame-height)
+                     (frame-pixel-width . emacs-frame-builtins--public-frame-pixel-width)
+                     (frame-pixel-height . emacs-frame-builtins--public-frame-pixel-height)))
+      (let* ((symbol (car entry))
+             (wrapper (cdr entry))
+             (native-symbol
+              (intern (format "emacs-frame-builtins--native-%s" symbol))))
+        (unless (eq (and (fboundp symbol) (symbol-function symbol))
+                    (symbol-function wrapper))
+          (when (fboundp symbol)
+            (set native-symbol (symbol-function symbol))))
+        (defalias symbol wrapper)))
     (defalias 'frame-parameter #'emacs-frame-builtins--public-frame-parameter)
     (defalias 'frame-parameters #'emacs-frame-builtins--public-frame-parameters)
     (defalias 'window-frame #'emacs-frame-builtins--public-window-frame)

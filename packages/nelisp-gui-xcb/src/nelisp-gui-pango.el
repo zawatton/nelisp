@@ -1168,12 +1168,8 @@ contains further splits."
            (menu-height (if (> menu-lines 0)
                             (+ nelisp-gui-pango-line-height 9) 0))
            (toolbar-height
-            (if (and (fboundp 'emacs-frame-tool-bar-lines)
-                     (> (emacs-frame-tool-bar-lines frame) 0)
-                     (fboundp 'nelisp-gui-toolbar-pixel-height))
-                (nelisp-gui-toolbar-pixel-height)
-              (and (fboundp 'emacs-frame-tool-bar-pixel-height)
-                   (emacs-frame-tool-bar-pixel-height frame))))
+            (and (fboundp 'emacs-frame-tool-bar-pixel-height)
+                 (emacs-frame-tool-bar-pixel-height frame)))
            (toolbar-height (max 0 (or toolbar-height 0)))
            (extra-width (max 0 (or (emacs-frame-frame-parameter
                                    frame 'pixel-extra-width) 0)))
@@ -1181,14 +1177,16 @@ contains further splits."
            (width (if preserve-pixels pixel-width
                     (+ (* columns nelisp-gui-pango-cell-width) extra-width)))
            (height (if preserve-pixels pixel-height
-                     (+ (* (max 2 (- lines menu-lines))
-                           nelisp-gui-pango-line-height)
+                     (+ (* (max 2 lines) nelisp-gui-pango-line-height)
                         menu-height toolbar-height))))
       (emacs-frame-set-frame-parameter frame 'menu-bar-pixel-height
                                        (and (> menu-lines 0) menu-height))
       (when (fboundp 'emacs-frame-tool-bar-pixel-height)
         (setf (emacs-frame-tool-bar-pixel-height frame) toolbar-height))
-      (emacs-frame-pixels-resize frame width height)
+      (emacs-frame-pixels-resize
+       frame width height
+       (and (fboundp 'nelisp-gui-frontend--window-tree-lines)
+            (nelisp-gui-frontend--window-tree-lines lines)))
       (when (and (boundp 'nelisp-gui-frontend--xcb) nelisp-gui-frontend--xcb
                  (boundp 'nelisp-gui-frontend--renderer)
                  nelisp-gui-frontend--renderer)
@@ -1976,6 +1974,21 @@ is active; the window list leaves that window out, so draw it here."
       (when (memq (nth 0 row) windows) (push row rows)))
     (setq nelisp-gui-pango--rows (nreverse rows))))
 
+(defun nelisp-gui-pango--redisplay-window-matrix (handle window)
+  "Redisplay WINDOW and always return its glyph matrix.
+A redisplay request can be suppressed while a GUI frame is being initialized;
+painting still needs a valid, empty matrix rather than passing nil to a slot
+accessor."
+  (or (emacs-redisplay-redisplay-window handle window)
+      (emacs-redisplay--ensure-matrix handle window)))
+
+(defun nelisp-gui-pango--consume-matrix-damage (matrix)
+  "Clear MATRIX row damage after the XCB painter has reconciled every row."
+  (let ((dirty (and matrix (emacs-redisplay-glyph-matrix-dirty-set matrix))))
+    (when (and (vectorp dirty) (> (length dirty) 0))
+      (dotimes (row (length dirty))
+        (aset dirty row nil)))))
+
 (defun nelisp-gui-pango-paint (r handle)
   "Paint only damaged matrix rows, restoring old and new cursor rows.
 The per-row cell maps survive unchanged paints and their positions shift
@@ -2078,7 +2091,7 @@ lazily with shared glyph rows.  Expose/resize and menu changes force repaint."
                          (and truncate-p t)))
                     (let ((start (and (boundp 'nelisp-gui-frontend--timing)
                                       nelisp-gui-frontend--timing (float-time))))
-                      (prog1 (emacs-redisplay-redisplay-window handle w)
+                      (prog1 (nelisp-gui-pango--redisplay-window-matrix handle w)
                         (when start
                           (setq nelisp-gui-frontend--timing-redisplay
                                 (+ nelisp-gui-frontend--timing-redisplay (- (float-time) start))))))))
@@ -2298,6 +2311,13 @@ lazily with shared glyph rows.  Expose/resize and menu changes force repaint."
                     (aset cache i (vector key nil nelisp-gui-pango--row-pos-delta
 					  (and text-row (list row edges text-inset))))
                     (setq nelisp-gui-pango--cells-dirty t)))))))))
+    ;; XCB paints from the shared matrix without calling the TUI flush path,
+    ;; which normally consumes these damage bits.  Consume them here so a
+    ;; later cursor-only redisplay does not repaint every row from the first
+    ;; full-matrix rebuild.
+    (dolist (w windows)
+      (nelisp-gui-pango--consume-matrix-damage
+       (emacs-redisplay-glyph-matrix handle w)))
     (when new-cursor
       (let* ((w (car new-cursor)) (cursor (nth 2 new-cursor))
              (m (nth 3 new-cursor))
@@ -2322,7 +2342,8 @@ lazily with shared glyph rows.  Expose/resize and menu changes force repaint."
     (nelisp-gui-pango--paint-echo-area r frame)
     (when (fboundp 'nelisp-gui-scrollbar-paint)
       (nelisp-gui-scrollbar-paint r frame))
-    (when (fboundp 'nelisp-gui-toolbar-paint)
+    (when (and (fboundp 'nelisp-gui-toolbar-paint)
+               (> (emacs-frame-tool-bar-pixel-height frame) 0))
       (nelisp-gui-toolbar-paint r (emacs-frame-pixels-menu-bar-height frame)))
     ;; Popup rows may overlap the toolbar strip; draw menus above toolbar
     ;; widgets so the same z-order is used by the pointer dispatcher.

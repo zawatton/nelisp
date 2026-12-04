@@ -3,7 +3,594 @@
 (require 'cl-lib)
 (require 'emacs-redisplay)
 (require 'nelisp-gui-pango)
+(require 'nelisp-gui-frontend)
+(require 'emacs-frame-builtins)
+(require 'emacs-edit-builtins)
 (defvar nelisp-gui-frontend--renderer)
+
+(ert-deftest gui-incremental/startup-redisplay-uses-row-damage ()
+  (let ((nelisp-gui-frontend--in-loop nil)
+        (nelisp-gui-pango-force-paint nil)
+        (nelisp-gui-frontend--startup-paint-time 42.0)
+        (paint-calls 0))
+    (cl-letf (((symbol-function 'nelisp-gui-frontend--startup-redisplay)
+               (lambda ()
+                 (setq paint-calls (1+ paint-calls))
+                 (should (= nelisp-gui-frontend--startup-paint-time 0.0)))))
+      (nelisp-gui-frontend--startup-redisplay-now)
+      (should-not nelisp-gui-pango-force-paint)
+      (should (= paint-calls 1))))
+  (let ((nelisp-gui-frontend--in-loop t)
+        (nelisp-gui-pango-force-paint nil)
+        (paint-calls 0))
+    (cl-letf (((symbol-function 'nelisp-gui-frontend--startup-redisplay)
+               (lambda () (setq paint-calls (1+ paint-calls)))))
+      (nelisp-gui-frontend--startup-redisplay-now)
+      (should-not nelisp-gui-pango-force-paint)
+      (should (= paint-calls 0)))))
+
+(ert-deftest gui-incremental/pango-paint-consumes-matrix-damage ()
+  (let ((matrix (emacs-redisplay--make-glyph-matrix
+                 :rows [] :width 10 :height 3 :dirty-set [t nil t])))
+    (nelisp-gui-pango--consume-matrix-damage matrix)
+    (should (equal [nil nil nil]
+                   (emacs-redisplay-glyph-matrix-dirty-set matrix)))))
+
+(ert-deftest gui-incremental/paint-recovers-a-nil-redisplay-matrix ()
+  (let* ((handle (emacs-redisplay--make-handle :id "r21-test"))
+         (window (emacs-window-selected-window))
+         (matrix (emacs-redisplay--make-glyph-matrix
+                  :rows [] :width 80 :height 1 :window window
+                  :dirty-set [] :cursor '(0 . 0)))
+         (redisplays 0) (allocations 0))
+    (cl-letf (((symbol-function 'emacs-redisplay-redisplay-window)
+               (lambda (&rest _) (setq redisplays (1+ redisplays)) nil))
+              ((symbol-function 'emacs-redisplay--ensure-matrix)
+               (lambda (&rest _) (setq allocations (1+ allocations)) matrix)))
+      (should (eq matrix
+                  (nelisp-gui-pango--redisplay-window-matrix handle window)))
+      (should (= redisplays 1))
+      (should (= allocations 1))
+      (should (equal '(0 . 0)
+                     (emacs-redisplay-glyph-matrix-cursor
+                      (nelisp-gui-pango--redisplay-window-matrix handle window)))))))
+
+(ert-deftest gui-incremental/viewport-keeps-contained-display-properties-bounded ()
+  (with-temp-buffer
+    (dotimes (i 20) (insert "visible line\n"))
+    (let* ((maximum (point-max))
+           (range (emacs-redisplay--viewport-range-around-point
+                   (current-buffer) (point-min) maximum 4 3))
+           (position (and range (+ (car range) 1))))
+      (should range)
+      (should (< position (cdr range)))
+      (put-text-property position (1+ position) 'display '(height 1.0))
+      (should (emacs-redisplay--viewport-range-around-point
+               (current-buffer) (point-min) maximum 4 3)))))
+
+(ert-deftest gui-incremental/rendered-rows-recognize-visible-point ()
+  (let ((entries '((row 10 20) (row 20 30) (row 30 40))))
+    (should (emacs-redisplay--source-entries-contain-point-p entries 20 2))
+    (should-not (emacs-redisplay--source-entries-contain-point-p entries 31 2))
+    (should-not (emacs-redisplay--source-entries-contain-point-p entries 10 0))))
+
+(ert-deftest gui-incremental/recenter-aligns-hidden-eob-and-partial-lines ()
+  (with-temp-buffer
+    (insert "heading\nbody\n\n")
+    (setq-local buffer-invisibility-spec '((outline . t)))
+    (put-text-property 9 (point-max) 'invisible 'outline)
+    (should (emacs-redisplay--point-hidden-p (current-buffer) (point-max)))
+    (should (= 3 (emacs-redisplay--hidden-eob-tail-rows
+                  (current-buffer) (point-max))))
+    (should-not (emacs-redisplay--position-at-line-start-p (current-buffer) 2))
+    (should (emacs-redisplay--position-at-line-start-p (current-buffer) 9))))
+
+(ert-deftest gui-incremental/eob-viewport-skips-partial-leading-line ()
+  (with-temp-buffer
+    (insert "one\ntwo\nthree\nfour\nfive\n")
+    (let ((maximum (point-max)) range)
+      (cl-letf (((symbol-function 'emacs-redisplay--move-by-visible-lines)
+                 (lambda (_buffer position count)
+                   (cond ((= position 1) 4)
+                         ((< count 0) 10)
+                         ((= count 1) 15)
+                         (t maximum)))))
+        (setq range (emacs-redisplay--viewport-range-around-point
+                     (current-buffer) 1 maximum 4 2)))
+      ;; Position 10 is inside "three"; the recentered viewport begins after
+      ;; that partial source line, at the start of "four" (position 15).
+      (should (equal range (cons 15 maximum))))))
+
+(ert-deftest gui-incremental/eob-recenter-skips-wrapped-line-tail-at-source-boundary ()
+  (with-temp-buffer
+    (insert "0123456789abcdefghij\nnext\nlast\n")
+    (let ((maximum (point-max)) range)
+      (cl-letf (((symbol-function 'emacs-redisplay--move-by-visible-lines)
+                 (lambda (_buffer position count)
+                   (cond ((= position 1) 6)
+                         ((< count 0) 12)
+                         (t maximum)))))
+        (setq range (emacs-redisplay--viewport-range-around-point
+                     (current-buffer) 1 maximum 2 2)))
+      (should (= 22 (car range)))
+      (should (= maximum (cdr range))))))
+
+(ert-deftest gui-incremental/eob-leading-wrapped-row-advances-to-source-boundary ()
+  (with-temp-buffer
+    (insert "0123456789abcdefghij\nnext\nlast")
+    (let* ((maximum (point-max))
+           (entries '((row 12 22) (row 22 27) (row 27 31))))
+      (should (= 22 (emacs-redisplay--eob-leading-wrapped-row-start
+                     (current-buffer) maximum entries)))
+      (should-not (emacs-redisplay--eob-leading-wrapped-row-start
+                   (current-buffer) (1- maximum) entries))
+      (should-not (emacs-redisplay--eob-leading-wrapped-row-start
+                   (current-buffer) maximum (cdr entries))))))
+
+(ert-deftest gui-incremental/invisibility-boundary-uses-property-seekers ()
+  (with-temp-buffer
+    (insert "abcdefghij")
+    (let (calls)
+      (cl-letf (((symbol-function 'next-single-property-change)
+                 (lambda (position property object limit)
+                   (push (list 'next position property object limit) calls) 8))
+                ((symbol-function 'previous-single-property-change)
+                 (lambda (position property object limit)
+                   (push (list 'previous position property object limit) calls) 3))
+                ((symbol-function 'next-overlay-change)
+                 (lambda (_position) 5))
+                ((symbol-function 'previous-overlay-change)
+                 (lambda (_position) 6))
+                ((symbol-function 'next-char-property-change)
+                 (lambda (&rest _) (ert-fail "broad next-property scan used")))
+                ((symbol-function 'previous-char-property-change)
+                 (lambda (&rest _) (ert-fail "broad previous-property scan used"))))
+        (should (= 5 (emacs-redisplay--invisibility-boundary
+                      2 (current-buffer) nil 10)))
+        (should (= 6 (emacs-redisplay--invisibility-boundary
+                      8 (current-buffer) t 1)))
+        (should (= 2 (length calls)))))))
+
+(ert-deftest gui-incremental/cursor-only-formats-mode-line-once ()
+  (let ((old '((old-mode) (old-header)))
+        (new '((new-mode) (new-header)))
+        (calls 0))
+    (cl-letf (((symbol-function 'emacs-redisplay--mode-line-point-values-equal-p)
+               (lambda (&rest _) nil))
+              ((symbol-function 'emacs-redisplay--snapshot-line-spans)
+               (lambda (&rest _)
+                 (setq calls (1+ calls))
+                 new)))
+      (should (eq new
+                  (emacs-redisplay--cursor-only-line-spans
+                   nil nil old 80 2 3)))
+      (should (= calls 1)))))
+
+(ert-deftest gui-incremental/cursor-only-reuses-point-independent-lines ()
+  (with-temp-buffer
+    (insert (make-string 1000 ?x))
+    (let ((mode-line-format '((:eval (mode-line--minor-modes)) "%p"))
+          (old '((saved-mode) (saved-header))))
+      (cl-letf (((symbol-function 'emacs-redisplay--snapshot-line-spans)
+                 (lambda (&rest _)
+                   (ert-fail "point-independent spans should be reused"))))
+        (should (eq old
+                    (emacs-redisplay--cursor-only-line-spans
+                     nil (current-buffer) old 80 2 3)))))))
+
+(ert-deftest gui-incremental/cursor-only-refreshes-dynamic-lines ()
+  (with-temp-buffer
+    (insert "a\nb\nc")
+    (let ((mode-line-format '(:eval (point)))
+          (old '((saved-mode) (saved-header)))
+          (fresh '((fresh-mode) (fresh-header)))
+          (snapshots 0))
+      (cl-letf (((symbol-function 'emacs-redisplay--snapshot-line-spans)
+                 (lambda (&rest _)
+                   (setq snapshots (1+ snapshots))
+                   fresh)))
+        (should (eq fresh
+                    (emacs-redisplay--cursor-only-line-spans
+                     nil (current-buffer) old 80 2 5)))
+        (should (= snapshots 1))))))
+
+(ert-deftest gui-incremental/mode-line-point-fields-compare-rendered-values ()
+  (with-temp-buffer
+    (insert "one\ntwo\nthree\n")
+    (let ((emacs-redisplay--mode-line-window nil)
+          (emacs-redisplay--mode-line-end (point-max))
+          (mode-line-format "%p"))
+      ;; The rounded percent position is unchanged across these cursor positions.
+      (should (emacs-redisplay--mode-line-point-values-equal-p
+               nil (current-buffer) 2 6 80))
+      ;; The line number changes, so the mode line needs a fresh span walk.
+      (let ((mode-line-format "%l"))
+        (should-not (emacs-redisplay--mode-line-point-values-equal-p
+                     nil (current-buffer) 2 6 80)))
+      ;; Arbitrary :eval forms may inspect point and must take the full path.
+      (let ((mode-line-format '(:eval (point))))
+        (should-not (emacs-redisplay--mode-line-point-values-equal-p
+                     nil (current-buffer) 2 6 80)))
+      ;; The default front-space and mode delimiters are static evals.  The
+      ;; inactive column-number branch must not make the whole mode line dynamic.
+      (let ((mode-line-format
+             '((:eval (if (display-graphic-p) " " "-"))
+               (column-number-mode (:eval (point)))
+               "%p"))
+            (column-number-mode nil))
+        (should (equal '(?p)
+                       (emacs-redisplay--mode-line-point-codes
+                        mode-line-format (current-buffer))))
+        (should (emacs-redisplay--mode-line-point-values-equal-p
+                 nil (current-buffer) 2 6 80))
+        (let ((column-number-mode t))
+          (should-not (emacs-redisplay--mode-line-point-values-equal-p
+                       nil (current-buffer) 2 6 80))))
+      ;; These default mode-line components use point-independent built-in
+      ;; eval forms; only the active %p field should participate in comparison.
+      (let ((mode-line-format
+             '(mode-line-front-space mode-line-mule-info mode-line-client
+               mode-line-window-dedicated mode-line-frame-identification
+               mode-line-modes mode-line-end-spaces mode-line-position)))
+        (should (equal '(?p)
+                       (emacs-redisplay--mode-line-point-codes
+                        mode-line-format (current-buffer))))
+        ;; The GUI's default minor-mode field is an :eval form that does not
+        ;; read point; it must not force a full line-span walk.
+        (let ((mode-line-format '((:eval (mode-line--minor-modes)) "%p")))
+          (should (equal '(?p)
+                         (emacs-redisplay--mode-line-point-codes
+                          mode-line-format (current-buffer))))
+          (should (emacs-redisplay--mode-line-point-values-equal-p
+                   nil (current-buffer) 2 6 80)))))))
+
+(ert-deftest gui-incremental/vertical-motion-uses-painted-row-glyphs ()
+  (with-temp-buffer
+    (insert "abc\ndef")
+    (goto-char 3)
+    (let* ((window (emacs-window-selected-window))
+           (handle (emacs-redisplay--make-handle :id "r22-motion" :alive-p t))
+           (row0 (emacs-redisplay--make-glyph-row
+                  :glyphs (vector (emacs-redisplay--make-glyph :char ?a :buf-pos 1)
+                                  (emacs-redisplay--make-glyph :char ?b :buf-pos 2)
+                                  (emacs-redisplay--make-glyph :char ?c :buf-pos 3))
+                  :used 3 :start-pos 1 :end-pos 5))
+           (row1 (emacs-redisplay--make-glyph-row
+                  :glyphs (vector (emacs-redisplay--make-glyph :char ?d :buf-pos 5)
+                                  (emacs-redisplay--make-glyph :char ?e :buf-pos 6)
+                                  (emacs-redisplay--make-glyph :char ?f :buf-pos 7))
+                  :used 3 :start-pos 5 :end-pos 8))
+           (matrix (emacs-redisplay--make-glyph-matrix
+                    :rows (vector row0 row1) :width 3 :height 2 :window window)))
+      (let ((nelisp-gui-frontend--redisplay handle))
+        (cl-letf (((symbol-function 'emacs-redisplay--get-matrix)
+                   (lambda (&rest _args) matrix)))
+          (should (= 1 (emacs-redisplay-move-point-vertically 1 1)))
+          (should (= 6 (point))))))))
+
+(ert-deftest gui-incremental/previous-line-uses-display-matrix-motion-for-standard-gui-buffer ()
+  (with-temp-buffer
+    (insert "one\ntwo\n")
+    (goto-char (point-max))
+    (let ((noninteractive t) (goal-column nil) (last-command nil) motion)
+      (cl-letf (((symbol-function 'emacs-redisplay-move-point-vertically)
+                 (lambda (column count)
+                   (setq motion (cons column count))
+                   (goto-char 5)
+                   count))
+                ((symbol-function 'vertical-motion)
+                 (lambda (&rest _args) (ert-fail "full-buffer vertical-motion fallback used")))
+                ((symbol-function 'nelisp-gui-frontend--paint) #'ignore))
+        (emacs-edit-next-line -1)
+        (should (equal motion '(0 . -1)))
+        (should (= (point) 5))))))
+
+(ert-deftest gui-incremental/previous-line-keeps-visible-hidden-boundary ()
+  (with-temp-buffer
+    (insert "visible\nhidden\n")
+    (setq-local buffer-invisibility-spec '((outline . t)))
+    (put-text-property 9 (point-max) 'invisible 'outline)
+    (goto-char (point-max))
+    (let ((noninteractive t) (goal-column nil) (last-command nil))
+      (cl-letf (((symbol-function 'emacs-redisplay-move-point-vertically)
+                 (lambda (&rest _args) nil))
+                ((symbol-function 'vertical-motion)
+                 (lambda (_arg) (goto-char 8) -1))
+                ((symbol-function 'nelisp-gui-frontend--paint) #'ignore))
+        (emacs-edit-next-line -1)
+        (should (= (point) 8))
+        (should-not (emacs-redisplay--point-hidden-p (current-buffer) (point)))))))
+
+(ert-deftest gui-incremental/previous-line-keeps-newline-at-hidden-eob ()
+  (with-temp-buffer
+    (insert "one\ntwo\n")
+    (setq-local buffer-invisibility-spec '((outline . t)))
+    (put-text-property 8 (point-max) 'invisible 'outline)
+    (goto-char (point-max))
+    (let ((noninteractive t) (goal-column nil) (last-command nil))
+      (cl-letf (((symbol-function 'emacs-redisplay-move-point-vertically)
+                 (lambda (&rest _args) nil))
+                ((symbol-function 'vertical-motion)
+                 (lambda (_arg) (goto-char 4) -1))
+                ((symbol-function 'nelisp-gui-frontend--paint) #'ignore))
+        (emacs-edit-next-line -1)
+        ;; GNU's hidden-EOB vertical motion leaves point before the newline
+        ;; which terminates the final visible line.
+        (should (= (point) 4))
+        (should-not (emacs-redisplay--point-hidden-p (current-buffer) (point)))))))
+
+(ert-deftest gui-incremental/frame-pixels-resize-keeps-logical-grid-and-minibuffer ()
+  (let ((emacs-frame--registry (copy-sequence emacs-frame--registry))
+        (emacs-frame--id-counter emacs-frame--id-counter)
+        (emacs-frame--backend-dispatch nil))
+   (let* ((frame (emacs-frame-make-frame '((width . 80) (height . 36))))
+          (layout-args nil))
+    (setf (emacs-frame-backend frame) 'xcb)
+    (emacs-frame-pixels-install frame 10 18 #'ignore)
+    (emacs-frame-set-frame-parameter frame 'menu-bar-lines 1)
+    (emacs-frame-set-frame-parameter frame 'menu-bar-pixel-height 27)
+    (cl-letf (((symbol-function 'emacs-window-layout-frame)
+               (lambda (&rest args) (setq layout-args args))))
+      (should (equal '(80 . 36)
+                     (emacs-frame-pixels-resize frame 800 675 30)))
+      (should (equal '(80 30 2 1 800 10) layout-args))
+      (should (= 80 (emacs-frame-frame-width frame)))
+      (should (= 36 (emacs-frame-frame-height frame)))
+      (should (= 800 (emacs-frame-frame-pixel-width frame)))
+      (should (= 648 (emacs-frame-frame-pixel-height frame)))
+      (should (equal '(100 25 2 1 1000 10)
+                     (progn
+                       (emacs-frame-pixels-resize frame 1000 567 25)
+                       layout-args)))
+      (should (equal '(120 34 2 1 1200 10)
+                     (progn
+                       (emacs-frame-pixels-resize frame 1200 747 34)
+                       layout-args)))))))
+
+(ert-deftest gui-incremental/public-frame-size-queries-follow-native-twin ()
+  (let ((emacs-frame--registry (copy-sequence emacs-frame--registry))
+        (emacs-frame--native-twins (copy-tree emacs-frame--native-twins))
+        (emacs-frame--backend-dispatch nil)
+        (emacs-frame-builtins--native-frame-parameters nil)
+        (emacs-frame-builtins--native-frame-parameter nil))
+    (let* ((shared (emacs-frame-make-frame '((width . 80) (height . 36))))
+           (native (list 'r21-native-frame)))
+      (emacs-frame-register-native-twin shared native)
+      (emacs-frame-pixels-install shared 10 18 #'ignore)
+      (setf (emacs-frame-backend shared) 'xcb)
+      (emacs-frame-set-frame-parameter shared 'menu-bar-lines 1)
+      (emacs-frame-set-frame-parameter shared 'tool-bar-lines 1)
+      (emacs-frame-set-frame-size shared 100 30)
+      (emacs-frame-set-frame-position shared 40 30)
+      (setf (emacs-frame-pixel-width shared) 1000
+            (emacs-frame-pixel-height shared) 540)
+      (should (= 100 (emacs-frame-builtins--public-frame-width native)))
+      (should (= 30 (emacs-frame-builtins--public-frame-height native)))
+      (should (= 1000 (emacs-frame-builtins--public-frame-pixel-width native)))
+      (should (= 540 (emacs-frame-builtins--public-frame-pixel-height native)))
+      (should (= 100 (emacs-frame-builtins--public-frame-parameter native 'width)))
+      (should (= 40 (emacs-frame-builtins--public-frame-parameter native 'left)))
+      (should (= 30 (emacs-frame-builtins--public-frame-parameter native 'top)))
+      (should (= 1 (emacs-frame-builtins--public-frame-parameter native 'menu-bar-lines)))
+      (should (= 1 (emacs-frame-builtins--public-frame-parameter native 'tool-bar-lines)))
+      (should-not (emacs-frame-builtins--public-frame-parameter native 'pixel-width))
+      (should-not (emacs-frame-builtins--public-frame-parameter native 'pixel-height))
+      (let ((parameters (emacs-frame-builtins--public-frame-parameters native)))
+        (dolist (entry '((width . 100) (height . 30) (left . 40) (top . 30)
+                         (menu-bar-lines . 1) (tool-bar-lines . 1)))
+          (should (equal (cdr entry) (cdr (assq (car entry) parameters)))))
+        (should-not (cdr (assq 'pixel-width parameters)))
+        (should-not (cdr (assq 'pixel-height parameters)))))))
+
+(ert-deftest gui-incremental/frame-size-setters-resize-shared-record ()
+  (let ((emacs-frame--registry (copy-sequence emacs-frame--registry))
+        (emacs-frame--id-counter emacs-frame--id-counter)
+        (emacs-frame--backend-dispatch nil))
+   (let ((frame (emacs-frame-make-frame '((width . 80) (height . 36)))) calls
+         (noninteractive nil))
+    (setf (emacs-frame-backend frame) 'xcb)
+    (cl-letf (((symbol-function 'nelisp-gui-frontend--resize-frame)
+               (lambda (target)
+                 (push (list (emacs-frame-frame-width target)
+                             (emacs-frame-frame-height target)) calls))))
+      (nelisp-gui-frontend--set-frame-size frame 100 30)
+      (nelisp-gui-frontend--set-frame-width frame 120)
+      (nelisp-gui-frontend--set-frame-height frame 40)
+      (should (equal '(120 . 40)
+                     (cons (emacs-frame-frame-width frame)
+                           (emacs-frame-frame-height frame))))
+      (should (equal '((120 40) (120 30) (100 30)) calls))))))
+
+(ert-deftest gui-incremental/mini-window-exit-restores-gui-default-rows ()
+  (let ((emacs-frame--registry (copy-sequence emacs-frame--registry))
+        (emacs-frame--id-counter emacs-frame--id-counter)
+        (emacs-frame--backend-dispatch nil))
+    (let ((frame (emacs-frame-make-frame '((width . 80) (height . 36)))) calls)
+      (setf (emacs-frame-backend frame) 'xcb)
+      (cl-letf (((symbol-function 'emacs-frame-selected-frame)
+                 (lambda () frame)))
+        (let ((original (lambda (requested force-one)
+                          (push (list requested force-one) calls))))
+          (nelisp-gui-frontend--resize-mini-window-around original 1 t)
+          (emacs-frame-set-frame-size frame 80 30)
+          (nelisp-gui-frontend--resize-mini-window-around original 1 t)
+          (emacs-frame-set-frame-size frame 80 40)
+          (nelisp-gui-frontend--resize-mini-window-around original 1 t)
+          (should (equal '((1 nil) (1 nil) (1 nil)) (nreverse calls))))))))
+
+(ert-deftest gui-incremental/initial-tool-bar-mode-matches-gui-default ()
+  (let ((emacs-frame--registry (copy-sequence emacs-frame--registry))
+        (emacs-frame--id-counter emacs-frame--id-counter)
+        (emacs-frame--backend-dispatch nil)
+        (tool-bar-mode t)
+        (initial-frame-alist nil)
+        (default-frame-alist nil)
+        (nelisp-gui-frontend--suppress-initial-tool-bar-mode nil))
+    (let ((frame (emacs-frame-make-frame '((width . 80) (height . 36)))))
+      (setf (emacs-frame-backend frame) 'xcb)
+      (cl-letf (((symbol-function 'emacs-frame-selected-frame)
+                 (lambda () frame))
+                ((symbol-function 'nelisp-gui-frontend--sync-menu-bar-layout)
+                 (lambda (&optional _) nil))
+                ((symbol-function 'nelisp-gui-toolbar-pixel-height)
+                 (lambda () 41)))
+        (nelisp-gui-frontend--tool-bar-mode-changed)
+        (should (= 1 (emacs-frame-tool-bar-lines frame)))
+        (should-not nelisp-gui-frontend--suppress-initial-tool-bar-mode)
+        (let ((initial-frame-alist '((tool-bar-lines . 0))))
+          (nelisp-gui-frontend--tool-bar-mode-changed)
+          (should (= 0 (emacs-frame-tool-bar-lines frame))))))))
+
+(ert-deftest gui-incremental/bulk-frame-parameters-resize-and-move-shared-frame ()
+  (let ((emacs-frame--registry (copy-sequence emacs-frame--registry))
+        (emacs-frame--id-counter emacs-frame--id-counter)
+        (emacs-frame--backend-dispatch nil)
+        (noninteractive nil)
+        calls)
+    (let ((frame (emacs-frame-make-frame '((width . 80) (height . 36)))))
+      (setf (emacs-frame-backend frame) 'xcb)
+      (cl-letf (((symbol-function 'nelisp-gui-frontend--resize-frame)
+                 (lambda (target)
+                   (push (list (emacs-frame-frame-width target)
+                               (emacs-frame-frame-height target)
+                               (emacs-frame-left target) (emacs-frame-top target))
+                         calls))))
+        (advice-add 'emacs-frame-modify-frame-parameters :after
+                    #'nelisp-gui-frontend--frame-parameters-changed)
+        (unwind-protect
+            (nelisp-gui-frontend--modify-frame-parameters
+             frame '((width . 120) (height . 40) (left . 50) (top . 30)))
+          (advice-remove 'emacs-frame-modify-frame-parameters
+                         #'nelisp-gui-frontend--frame-parameters-changed))
+        (should (equal '(120 40 50 30) (car calls)))
+        (should (= 120 (emacs-frame-frame-width frame)))
+        (should (= 40 (emacs-frame-frame-height frame)))
+        (should (= 50 (emacs-frame-left frame)))
+        (should (= 30 (emacs-frame-top frame)))))))
+
+(ert-deftest gui-incremental/xcb-resize-realizes-size-position-and-layout ()
+  (let ((emacs-frame--registry (copy-sequence emacs-frame--registry))
+        (emacs-frame--id-counter emacs-frame--id-counter)
+        (emacs-frame--backend-dispatch nil))
+   (let* ((frame (emacs-frame-make-frame '((width . 80) (height . 36))))
+         (nelisp-gui-frontend--xcb 'r21-xcb)
+         (nelisp-gui-frontend--renderer [r21-surface])
+         (nelisp-gui-frontend--paint-needed nil)
+         (nelisp-gui-pango-force-paint nil)
+         (events nil) (layout nil))
+    (setf (emacs-frame-backend frame) 'xcb)
+    (emacs-frame-pixels-install frame 10 18 #'ignore)
+    (emacs-frame-set-frame-size frame 80 36)
+    (emacs-frame-set-frame-position frame 40 30)
+    (emacs-frame-set-frame-parameter frame 'menu-bar-lines 1)
+    (emacs-frame-set-frame-parameter frame 'menu-bar-pixel-height 27)
+    (cl-letf (((symbol-function 'emacs-window-layout-frame)
+               (lambda (&rest args) (setq layout args)))
+              ((symbol-function 'nelisp-gui-xcb-resize-width)
+               (lambda (_connection width) (push (cons 'width width) events)))
+              ((symbol-function 'nelisp-gui-xcb-resize-height)
+               (lambda (_connection height) (push (cons 'height height) events)))
+              ((symbol-function 'nelisp-gui-xcb-set-position)
+               (lambda (_connection left top)
+                 (push (list 'position left top) events)))
+              ((symbol-function 'nelisp-gui-xcb-call)
+               (lambda (name _signature _surface width height)
+                 (push (list name width height) events) 0)))
+      (nelisp-gui-frontend--resize-frame frame)
+      (should (equal '(width . 800) (assq 'width events)))
+      (should (equal '(height . 675) (assq 'height events)))
+      (should (member '(position 40 30) events))
+      (should (equal '(80 30 2 1 800 10) layout))
+      (should (equal '(80 . 36) (cons (emacs-frame-frame-width frame)
+                                       (emacs-frame-frame-height frame))))
+      (should nelisp-gui-frontend--paint-needed)
+      (should nelisp-gui-pango-force-paint)))))
+
+(ert-deftest gui-incremental/window-tree-lines-match-gnu-gtk-frame-allocation ()
+  "The root and minibuffer use GNU's observed five-sixths allocation."
+  (should (= 30 (nelisp-gui-frontend--window-tree-lines 36)))
+  (should (= 25 (nelisp-gui-frontend--window-tree-lines 30)))
+  (should (= 34 (nelisp-gui-frontend--window-tree-lines 40))))
+
+(ert-deftest gui-incremental/native-resize-events-ignore-stale-intermediate-sizes ()
+  (let ((emacs-frame--registry (copy-sequence emacs-frame--registry))
+        (emacs-frame--id-counter emacs-frame--id-counter)
+        (nelisp-gui-frontend--pending-native-resize nil))
+    (let ((frame (emacs-frame-make-frame '((width . 80) (height . 36)))))
+      (setf (emacs-frame-backend frame) 'xcb
+            (emacs-frame-tool-bar-lines frame) 1
+            (emacs-frame-tool-bar-pixel-height frame) 41)
+      (emacs-frame-pixels-install frame 10 18 #'ignore)
+      (emacs-frame-set-frame-parameter frame 'menu-bar-lines 1)
+      (emacs-frame-set-frame-parameter frame 'menu-bar-pixel-height 27)
+      (nelisp-gui-frontend--remember-native-resize 800 716)
+      (should (eq 'stale
+                  (nelisp-gui-frontend--native-resize-event-action frame 800 675)))
+      (should (eq 'matched
+                  (nelisp-gui-frontend--native-resize-event-action frame 800 716)))
+      (should-not nelisp-gui-frontend--pending-native-resize)
+      (should (eq 'external
+                  (nelisp-gui-frontend--native-resize-event-action frame 800 675))))))
+
+(ert-deftest gui-incremental/xcb-configure-keeps-gtk-window-tree-allocation ()
+  (let ((emacs-frame--registry (copy-sequence emacs-frame--registry))
+        (emacs-frame--id-counter emacs-frame--id-counter))
+    (let ((frame (emacs-frame-make-frame '((width . 80) (height . 36)))))
+      (setf (emacs-frame-backend frame) 'xcb
+            (emacs-frame-tool-bar-lines frame) 1
+            (emacs-frame-tool-bar-pixel-height frame) 41)
+      (emacs-frame-pixels-install frame 10 18 #'ignore)
+      (emacs-frame-set-frame-parameter frame 'menu-bar-lines 1)
+      (emacs-frame-set-frame-parameter frame 'menu-bar-pixel-height 27)
+      (should (nelisp-gui-frontend--native-size-matches-frame-p frame 800 716))
+      (should-not (nelisp-gui-frontend--native-size-matches-frame-p frame 800 675))
+      (should (= 30 (nelisp-gui-frontend--window-tree-lines-for-pixel-height
+                     frame 716)))
+      (should (= 28 (nelisp-gui-frontend--window-tree-lines-for-pixel-height
+                     frame 675)))
+      (setf (emacs-frame-tool-bar-pixel-height frame) 0)
+      (should (= 30 (nelisp-gui-frontend--window-tree-lines-for-pixel-height
+                     frame 675))))))
+
+(ert-deftest gui-incremental/delayed-initial-toolbar-realizes-and-resizes ()
+  (let ((emacs-frame--registry (copy-sequence emacs-frame--registry))
+        (emacs-frame--id-counter emacs-frame--id-counter)
+        (nelisp-gui-frontend--xcb 'r21-xcb)
+        (nelisp-gui-frontend--renderer [r21-surface])
+        (calls nil))
+    (let ((frame (emacs-frame-make-frame '((width . 80) (height . 36)))))
+      (setf (emacs-frame-backend frame) 'xcb
+            (emacs-frame-tool-bar-lines frame) 1
+            (emacs-frame-tool-bar-pixel-height frame) 0)
+      (cl-letf (((symbol-function 'nelisp-gui-toolbar-pixel-height)
+                 (lambda () 41))
+                ((symbol-function 'nelisp-gui-frontend--resize-frame)
+                 (lambda (target) (push target calls))))
+        (nelisp-gui-frontend--realize-initial-toolbar frame)
+        (should (= 41 (emacs-frame-tool-bar-pixel-height frame)))
+        (should (equal (list frame) calls))
+        (nelisp-gui-frontend--realize-initial-toolbar frame)
+        (should (equal (list frame) calls))))))
+
+(ert-deftest gui-incremental/initial-toolbar-pixels-match-gnu-default-frame ()
+  "An unconfigured GNU -Q toolbar has no extra initial X height."
+  (let ((emacs-frame--registry (copy-sequence emacs-frame--registry))
+        (emacs-frame--id-counter emacs-frame--id-counter))
+    (let ((frame (emacs-frame-make-frame '((width . 80) (height . 36)))))
+      (setf (emacs-frame-backend frame) 'xcb
+            (emacs-frame-tool-bar-lines frame) 1)
+      (cl-letf (((symbol-function 'nelisp-gui-toolbar-pixel-height)
+                 (lambda () 41)))
+        (let ((nelisp-gui-frontend--suppress-initial-toolbar-layout t))
+          (should (= 0 (nelisp-gui-frontend--toolbar-pixel-height frame))))
+        (let ((nelisp-gui-frontend--suppress-initial-toolbar-layout nil))
+          (should (= 41 (nelisp-gui-frontend--toolbar-pixel-height frame))))))))
+
+(ert-deftest gui-incremental/initial-frame-size-and-position-honor-alist-precedence ()
+  (let ((default-frame-alist '((width . 120) (height . 40) (left . 20) (top . 30)))
+        (initial-frame-alist '((width . 100) (height . 32) (left . 50))))
+    (should (equal '(100 . 32) (nelisp-gui-frontend--initial-text-size)))
+    (should (equal '(50 . 30) (nelisp-gui-frontend--initial-frame-position)))))
 
 (ert-deftest gui-incremental/echo-resize-nil-truncates-and-combining-marks-wrap-with-base ()
   (let ((nelisp-gui-pango-cell-width 8))

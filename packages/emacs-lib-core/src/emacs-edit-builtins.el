@@ -3493,10 +3493,61 @@ The standalone `vertical-motion' primitive owns display-line traversal."
          (column (or goal-column
                      (and continuing emacs-edit--line-goal-column)
                      (current-column)))
-         (moved (if noninteractive
-                    (let ((left (forward-line n)))
-                      (move-to-column column) (- n left))
-                  (vertical-motion (cons column n)))))
+         ;; GUI standard buffers use the same display-matrix vertical motion
+         ;; as GNU, including visual-line and image overlay rows.  The Lisp
+         ;; visibility walker remains for NeLisp's legacy buffer substrate.
+         (native-display-motion-p
+          (and (fboundp 'nelisp-gui-frontend--paint)
+               (fboundp 'vertical-motion)
+               (fboundp 'emacs-redisplay--standard-buffer-p)
+               (emacs-redisplay--standard-buffer-p (current-buffer))))
+         (display-motion-p
+          (and (fboundp 'nelisp-gui-frontend--paint)
+               (fboundp 'emacs-redisplay--move-by-visible-lines)
+               (not native-display-motion-p)))
+         (moved
+          (cond
+           (display-motion-p
+            (let* ((buffer (current-buffer))
+                   (old-point (point))
+                   (target (emacs-redisplay--move-by-visible-lines
+                            buffer old-point n))
+                   (target-hidden
+                    (and (integerp target) (< n 0)
+                         (fboundp 'emacs-redisplay--point-hidden-p)
+                         (emacs-redisplay--point-hidden-p buffer target)))
+                   (hidden-eob-newline
+                    (and (integerp target) (< n 0)
+                         (= old-point (point-max))
+                         (fboundp 'emacs-redisplay--point-hidden-p)
+                         (emacs-redisplay--point-hidden-p buffer old-point)
+                         (> target (point-min))
+                         (= (char-before target) ?\n)
+                         (fboundp 'emacs-redisplay--position-at-line-start-p)
+                         (emacs-redisplay--position-at-line-start-p buffer target)))
+                   (hidden-boundary (or target-hidden hidden-eob-newline)))
+              (if (integerp target)
+                  (progn
+                    ;; A newline boundary may be the first hidden position.
+                    ;; At hidden EOB GNU also keeps point on the newline just
+                    ;; before the final visible line; otherwise the next insert
+                    ;; lands one character too far and forces a full recenter.
+                    (goto-char (if hidden-eob-newline
+                                   (1- target)
+                                 (if target-hidden (max (point-min) (1- target))
+                                   target)))
+                    (unless hidden-boundary (move-to-column column))
+                    n)
+                (let ((left (forward-line n)))
+                  (move-to-column column) (- n left)))))
+           ((or native-display-motion-p (not noninteractive))
+            (or (and native-display-motion-p
+                     (fboundp 'emacs-redisplay-move-point-vertically)
+                     (emacs-redisplay-move-point-vertically column n))
+                (vertical-motion (cons column n))))
+           (t
+            (let ((left (forward-line n)))
+              (move-to-column column) (- n left))))))
     (setq emacs-edit--line-goal-column column)
     (unless (= moved n)
       (signal (if (< n 0) 'beginning-of-buffer 'end-of-buffer) nil)))

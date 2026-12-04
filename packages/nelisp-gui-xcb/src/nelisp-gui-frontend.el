@@ -18,6 +18,14 @@
 (defvar nelisp-gui-frontend--xcb nil)
 (defvar nelisp-gui-frontend--renderer nil)
 (defvar nelisp-gui-frontend--native-modify-frame-parameters nil)
+(defvar nelisp-gui-frontend--native-set-frame-size nil)
+(defvar nelisp-gui-frontend--native-set-frame-width nil)
+(defvar nelisp-gui-frontend--native-set-frame-height nil)
+(defvar nelisp-gui-frontend--suppress-initial-tool-bar-mode nil)
+(defvar nelisp-gui-frontend--pending-native-resize nil
+  "The most recent requested native XCB size and when it was sent.")
+(defvar nelisp-gui-frontend--suppress-initial-toolbar-layout nil
+  "Whether the initial default toolbar is enabled but has no allocated X height.")
 (defvar nelisp-gui-frontend--saved-default-frame-scroll-bars nil)
 (defvar nelisp-gui-frontend--changed-default-frame-scroll-bars nil)
 
@@ -76,6 +84,161 @@ must not starve screen updates indefinitely.")
 (defvar nelisp-gui-frontend--soak-keys 0)
 (defvar nelisp-gui-frontend--soak-next nil)
 
+(defun nelisp-gui-frontend--shared-frame (frame)
+  "Resolve public FRAME to the shared frame record for this XCB session."
+  (let ((candidate (or frame (emacs-frame-selected-frame))))
+    (cond ((emacs-frame-p candidate) candidate)
+          ((and (fboundp 'emacs-frame-shared-twin)
+                (emacs-frame-shared-twin candidate)))
+          ((eq candidate (selected-frame)) (emacs-frame-selected-frame))
+          (t candidate))))
+
+(defun nelisp-gui-frontend--resize-mini-window-around
+    (original requested-lines &optional force-one)
+  "Keep the default GUI minibuffer allocation when a reader exits."
+  (let* ((frame (and (fboundp 'emacs-frame-selected-frame)
+                     (emacs-frame-selected-frame)))
+         (gui-default (and force-one frame
+                           (eq (emacs-frame-backend frame) 'xcb)
+                           1)))
+    (if gui-default
+        ;; GUI frames keep the bottom allocation used by GNU's visible text
+        ;; area; the minibuffer's user resize policy still governs the reset.
+        (funcall original gui-default nil)
+      (funcall original requested-lines force-one))))
+
+(defun nelisp-gui-frontend--window-tree-lines (frame-lines)
+  "Return the ordinary-window plus minibuffer rows for FRAME-LINES.
+GNU GTK 31.1 leaves about one sixth of the frame grid outside that tree."
+  (max 2 (/ (+ (* 5 (max 1 frame-lines)) 5) 6)))
+
+(defun nelisp-gui-frontend--window-tree-lines-for-pixel-height (frame pixel-height)
+  "Return XCB's shared window-tree rows for FRAME at PIXEL-HEIGHT."
+  (let* ((cell-height (max 1 (emacs-frame-frame-char-height frame)))
+         (chrome (emacs-frame-pixels-top-chrome-height frame))
+         (frame-lines (max 2 (/ (max 0 (- pixel-height chrome)) cell-height))))
+    (nelisp-gui-frontend--window-tree-lines frame-lines)))
+
+(defun nelisp-gui-frontend--native-size-matches-frame-p (frame width height)
+  "Return non-nil if native XCB size WIDTH by HEIGHT matches FRAME."
+  (and (= width (emacs-frame-frame-pixel-width frame))
+       (= height (+ (emacs-frame-frame-pixel-height frame)
+                    (emacs-frame-pixels-top-chrome-height frame)))))
+
+(defun nelisp-gui-frontend--remember-native-resize (width height)
+  "Record WIDTH by HEIGHT before requesting that XCB resize."
+  (setq nelisp-gui-frontend--pending-native-resize
+        (cons (cons width height) (float-time))))
+
+(defun nelisp-gui-frontend--native-resize-event-action (frame width height)
+  "Classify native WIDTH by HEIGHT as an expected, stale, or external resize."
+  (let ((pending nelisp-gui-frontend--pending-native-resize)
+        (size (cons width height)))
+    (cond
+     ((and pending (equal size (car pending)))
+      (setq nelisp-gui-frontend--pending-native-resize nil)
+      'matched)
+     ((and pending (< (- (float-time) (cdr pending)) 1.0))
+      'stale)
+     (t
+      (setq nelisp-gui-frontend--pending-native-resize nil)
+      (if (nelisp-gui-frontend--native-size-matches-frame-p frame width height)
+          'matched
+        'external)))))
+
+(defun nelisp-gui-frontend--toolbar-pixel-height (frame)
+  "Return FRAME's physically allocated toolbar height."
+  (if (and (not nelisp-gui-frontend--suppress-initial-toolbar-layout)
+           (eq (emacs-frame-backend frame) 'xcb)
+           (> (emacs-frame-tool-bar-lines frame) 0))
+      (nelisp-gui-toolbar-pixel-height)
+    0))
+
+(defun nelisp-gui-frontend--realize-toolbar (frame)
+  "Apply the physical toolbar height before an explicit frame resize."
+  (setf (emacs-frame-tool-bar-pixel-height frame)
+        (if (and (eq (emacs-frame-backend frame) 'xcb)
+                 (> (emacs-frame-tool-bar-lines frame) 0))
+            (nelisp-gui-toolbar-pixel-height)
+          0)))
+
+(defun nelisp-gui-frontend--resize-frame (&optional frame)
+  "Relayout the shared frame and realize its XCB size and position."
+  (let ((frame (or frame (emacs-frame-selected-frame))))
+    (when (and (eq (emacs-frame-backend frame) 'xcb)
+               nelisp-gui-frontend--xcb nelisp-gui-frontend--renderer)
+      (let* ((width (+ (* (emacs-frame-frame-width frame)
+                          (emacs-frame-frame-char-width frame))
+                       (max 0 (or (emacs-frame-frame-parameter
+                                   frame 'pixel-extra-width) 0))))
+             (height (+ (* (emacs-frame-frame-height frame)
+                           (emacs-frame-frame-char-height frame))
+                        (emacs-frame-pixels-top-chrome-height frame)))
+             (left (emacs-frame-left frame))
+             (top (emacs-frame-top frame)))
+        (if (nelisp-gui-frontend--native-size-matches-frame-p
+             frame width height)
+            (setq nelisp-gui-frontend--pending-native-resize nil)
+          (nelisp-gui-frontend--remember-native-resize width height))
+        (emacs-frame-pixels-resize
+         frame width height
+         (nelisp-gui-frontend--window-tree-lines
+          (emacs-frame-frame-height frame)))
+        (nelisp-gui-xcb-resize-width nelisp-gui-frontend--xcb width)
+        (nelisp-gui-xcb-resize-height nelisp-gui-frontend--xcb height)
+        (nelisp-gui-xcb-set-position nelisp-gui-frontend--xcb left top)
+        (nelisp-gui-xcb-call "cairo_xcb_surface_set_size" [:void :pointer :sint32 :sint32]
+                             (aref nelisp-gui-frontend--renderer 0) width height)
+        (setq nelisp-gui-frontend--paint-needed t
+              nelisp-gui-pango-force-paint t)
+        (princ (format "GUI-RESIZE|width=%d|height=%d|cols=%d|lines=%d|left=%d|top=%d|\n"
+                       width height (emacs-frame-frame-width frame)
+                       (emacs-frame-frame-height frame) left top))))))
+
+(defun nelisp-gui-frontend--realize-initial-toolbar (frame)
+  "Realize an unconfigured GNU-style toolbar after initial frame sizing."
+  (when (and (emacs-frame-p frame)
+             (eq (emacs-frame-backend frame) 'xcb)
+             (> (emacs-frame-tool-bar-lines frame) 0)
+             (= (emacs-frame-tool-bar-pixel-height frame) 0)
+             nelisp-gui-frontend--xcb nelisp-gui-frontend--renderer)
+    (nelisp-gui-frontend--realize-toolbar frame)
+    (nelisp-gui-frontend--resize-frame frame)))
+
+(defun nelisp-gui-frontend--initial-frame-position ()
+  "Return initial (LEFT . TOP), with INITIAL-FRAME-ALIST taking precedence."
+  (let ((lookup (lambda (key)
+                  (cdr (or (assq key initial-frame-alist)
+                           (assq key default-frame-alist))))))
+    (cons (let ((value (funcall lookup 'left)))
+            (if (integerp value) value 0))
+          (let ((value (funcall lookup 'top)))
+            (if (integerp value) value 0)))))
+
+(defun nelisp-gui-frontend--set-frame-size (frame width height &optional pixelwise)
+  "Set FRAME's shared dimensions and immediately resize its XCB window."
+  (let ((shared (nelisp-gui-frontend--shared-frame frame)))
+    (if (emacs-frame-p shared)
+        (prog1 (emacs-frame-builtins--set-frame-size
+                shared width height pixelwise)
+          (nelisp-gui-frontend--realize-toolbar shared)
+          (nelisp-gui-frontend--resize-frame shared))
+      (when (functionp nelisp-gui-frontend--native-set-frame-size)
+        (funcall nelisp-gui-frontend--native-set-frame-size
+                 frame width height pixelwise)))))
+
+(defun nelisp-gui-frontend--set-frame-width (frame width &optional pixelwise)
+  "Set FRAME's width while preserving its height."
+  (let ((shared (nelisp-gui-frontend--shared-frame frame)))
+    (nelisp-gui-frontend--set-frame-size
+     shared width (emacs-frame-frame-height shared) pixelwise)))
+
+(defun nelisp-gui-frontend--set-frame-height (frame height &optional pixelwise)
+  "Set FRAME's height while preserving its width."
+  (let ((shared (nelisp-gui-frontend--shared-frame frame)))
+    (nelisp-gui-frontend--set-frame-size
+     shared (emacs-frame-frame-width shared) height pixelwise)))
+
 (defun nelisp-gui-frontend--sync-menu-bar-layout (&optional frame)
   "Reserve active XCB top chrome and repaint after mode or size changes."
   (let* ((frame (or frame (emacs-frame-selected-frame)))
@@ -84,12 +247,9 @@ must not starve screen updates indefinitely.")
          (toolbar-enabled (emacs-frame-frame-parameter frame 'tool-bar-lines))
          (toolbar-lines (if (numberp toolbar-enabled) (max 0 toolbar-enabled)
                           (if toolbar-enabled 1 0)))
-         (toolbar (if (and (> toolbar-lines 0)
-                            (eq (emacs-frame-backend frame) 'xcb))
-                      (nelisp-gui-toolbar-pixel-height) 0))
+         (toolbar (nelisp-gui-frontend--toolbar-pixel-height frame))
          (menu-height (and (> menu 0) (eq (emacs-frame-backend frame) 'xcb)
-                           (nelisp-gui-menu-bar-pixel-height)))
-         (old-top (emacs-frame-pixels-top-chrome-height frame)))
+                           (nelisp-gui-menu-bar-pixel-height))))
     (setf (emacs-frame-menu-bar-lines frame) menu
           (emacs-frame-tool-bar-lines frame) toolbar-lines
           (emacs-frame-tool-bar-pixel-height frame) toolbar)
@@ -109,20 +269,7 @@ must not starve screen updates indefinitely.")
        nemacs-main--global-keymap [tool-bar]
        (and (> toolbar-lines 0) (nelisp-gui-toolbar-keymap))))
     (when (eq (emacs-frame-backend frame) 'xcb)
-      (when (and nelisp-gui-frontend--xcb nelisp-gui-frontend--renderer
-                 (/= old-top (emacs-frame-pixels-top-chrome-height frame)))
-        (let* ((height (+ (emacs-frame-frame-pixel-height frame)
-                          (- (emacs-frame-pixels-top-chrome-height frame) old-top)))
-               (height (max 1 height)))
-          (nelisp-gui-xcb-resize-height nelisp-gui-frontend--xcb height)
-          (nelisp-gui-xcb-call "cairo_xcb_surface_set_size" [:void :pointer :sint32 :sint32]
-                               (aref nelisp-gui-frontend--renderer 0)
-                               (emacs-frame-frame-pixel-width frame) height)
-          (setf (emacs-frame-pixel-height frame) height)))
-      (emacs-frame-pixels-resize frame (emacs-frame-frame-pixel-width frame)
-                                 (emacs-frame-frame-pixel-height frame))
-      (setq nelisp-gui-frontend--paint-needed t
-            nelisp-gui-pango-force-paint t)
+      (nelisp-gui-frontend--resize-frame frame)
       (princ (format "GUI-MENU-LAYOUT|lines=%d|window-top=%d|labels=%S|\n"
                      menu (nth 1 (emacs-window-window-edges
                                   (emacs-window-selected-window)))
@@ -141,12 +288,7 @@ must not starve screen updates indefinitely.")
     (emacs-frame-set-frame-parameter frame 'pixel-extra-width extra)
     (when (and (/= delta 0) (eq (emacs-frame-backend frame) 'xcb)
                nelisp-gui-frontend--xcb nelisp-gui-frontend--renderer)
-      (let* ((width (+ (emacs-frame-frame-pixel-width frame) delta))
-             (height (emacs-frame-frame-pixel-height frame)))
-        (emacs-frame-pixels-resize frame width height)
-        (nelisp-gui-xcb-resize-width nelisp-gui-frontend--xcb width)
-        (nelisp-gui-xcb-call "cairo_xcb_surface_set_size" [:void :pointer :sint32 :sint32]
-                             (aref nelisp-gui-frontend--renderer 0) width height)))
+      (nelisp-gui-frontend--resize-frame frame))
     (setq nelisp-gui-frontend--paint-needed t
           nelisp-gui-pango-force-paint t)
     (princ (format "GUI-SCROLLBAR-MODE|side=%S|native-width=%d|extra-width=%d|frame-width=%d|cols=%d|\n"
@@ -159,17 +301,22 @@ must not starve screen updates indefinitely.")
   "Reflow an XCB frame when GNU changes its menu-bar-lines parameter."
   (when (memq parameter '(menu-bar-lines tool-bar-lines))
     (nelisp-gui-frontend--sync-menu-bar-layout frame))
+  (when (memq parameter '(width height))
+    (nelisp-gui-frontend--realize-toolbar frame)
+    (nelisp-gui-frontend--resize-frame frame))
+  (when (memq parameter '(left top))
+    (nelisp-gui-frontend--resize-frame frame))
   (when (memq parameter '(vertical-scroll-bars scroll-bar-width))
     (nelisp-gui-frontend--sync-scrollbar-layout frame)))
 
 (defun nelisp-gui-frontend--frame-parameters-changed (frame parameters &rest _)
   "Sync native scrollbar geometry after bulk GNU frame parameter changes."
-  (setq frame (cond ((null frame) (emacs-frame-selected-frame))
-                    ((emacs-frame-p frame) frame)
-                    ((and (eq frame (selected-frame))
-                          (eq (emacs-frame-backend
-                               (emacs-frame-selected-frame)) 'xcb))
-                     (emacs-frame-selected-frame))))
+  (setq frame (nelisp-gui-frontend--shared-frame frame))
+  (when (and frame (or (assq 'width parameters) (assq 'height parameters)))
+    (nelisp-gui-frontend--realize-toolbar frame)
+    (nelisp-gui-frontend--resize-frame frame))
+  (when (and frame (or (assq 'left parameters) (assq 'top parameters)))
+    (nelisp-gui-frontend--resize-frame frame))
   (when (and frame
              (or (assq 'vertical-scroll-bars parameters)
                  (assq 'scroll-bar-width parameters)))
@@ -179,13 +326,7 @@ must not starve screen updates indefinitely.")
   "Apply bulk PARAMETERS to shared FRAME, mapping GNU's native frame handle.
 The XCB bridge has one live shared frame; GNU commands may pass the native
 frame handle returned by `selected-frame', which is a separate record."
-  (let ((shared (cond ((null frame) (emacs-frame-selected-frame))
-                      ((emacs-frame-p frame) frame)
-                      ((and (eq frame (selected-frame))
-                            (eq (emacs-frame-backend
-                                 (emacs-frame-selected-frame)) 'xcb))
-                       (emacs-frame-selected-frame))
-                      (t frame))))
+  (let ((shared (nelisp-gui-frontend--shared-frame frame)))
     (emacs-frame-builtins--modify-frame-parameters shared parameters)))
 
 (defun nelisp-gui-frontend--scroll-bar-command-changed (&rest _)
@@ -204,9 +345,19 @@ frame handle returned by `selected-frame', which is a separate record."
 
 (defun nelisp-gui-frontend--tool-bar-mode-changed (&rest _)
   "Reflow XCB chrome after GNU's global tool-bar mode command."
-  (let ((frame (emacs-frame-selected-frame)))
+  (let* ((frame (emacs-frame-selected-frame))
+         (configured (or (assq 'tool-bar-lines initial-frame-alist)
+                         (assq 'tool-bar-lines default-frame-alist)))
+         (suppress-initial (and (null configured)
+                                nelisp-gui-frontend--suppress-initial-tool-bar-mode)))
+    (setq nelisp-gui-frontend--suppress-initial-tool-bar-mode nil)
     (emacs-frame-set-frame-parameter
-     frame 'tool-bar-lines (if (and (boundp 'tool-bar-mode) tool-bar-mode) 1 0))
+     frame 'tool-bar-lines
+     (cond (configured (cdr configured))
+           (suppress-initial 0)
+           ((and (boundp 'tool-bar-mode) tool-bar-mode) 1)
+           (t 0)))
+    (nelisp-gui-frontend--realize-toolbar frame)
     (nelisp-gui-frontend--sync-menu-bar-layout frame)))
 
 (defun nelisp-gui-frontend--tool-bar-cache-flushed (&rest _)
@@ -366,10 +517,15 @@ Only adaptation is done here; bounds, motion and edits stay in libraries.")
                              (nth 2 (nth 1 ev))))
               (emacs-command-loop-feed-events ev))))
          ((plist-get event :resize)
-          (let* ((size (plist-get event :resize)) (frame (emacs-frame-selected-frame)))
-            (unless (and (= (car size) (emacs-frame-frame-pixel-width frame))
-                         (= (cdr size) (emacs-frame-frame-pixel-height frame)))
-              (let ((shape (emacs-frame-pixels-resize frame (car size) (cdr size))))
+          (let* ((size (plist-get event :resize)) (frame (emacs-frame-selected-frame))
+                 (action (nelisp-gui-frontend--native-resize-event-action
+                          frame (car size) (cdr size))))
+            (when (eq action 'external)
+              (let ((shape
+                     (emacs-frame-pixels-resize
+                      frame (car size) (cdr size)
+                      (nelisp-gui-frontend--window-tree-lines-for-pixel-height
+                       frame (cdr size)))))
                 (nelisp-gui-xcb-call "cairo_xcb_surface_set_size" [:void :pointer :sint32 :sint32]
                                      (aref nelisp-gui-frontend--renderer 0) (car size) (cdr size))
                 (setq nelisp-gui-frontend--paint-needed t nelisp-gui-pango-force-paint t)
@@ -492,11 +648,14 @@ gui_consider_frame_title, xfns.c x_set_name and x_set_title): the frame's
       (when (eq buf (nelisp-ec-current-buffer))
         (emacs-window-set-window-point w (nelisp-ec-point)))
       (when (eq buf (current-buffer)) (set-window-point w (point)))
-      (let ((families (nelisp-gui-pango-paint nelisp-gui-frontend--renderer
-                                              nelisp-gui-frontend--redisplay))
-            (m (emacs-redisplay-glyph-matrix nelisp-gui-frontend--redisplay w)))
+      (let* ((families (nelisp-gui-pango-paint nelisp-gui-frontend--renderer
+                                               nelisp-gui-frontend--redisplay))
+             (m (or (emacs-redisplay-glyph-matrix
+                     nelisp-gui-frontend--redisplay w)
+                    (nelisp-gui-pango--redisplay-window-matrix
+                     nelisp-gui-frontend--redisplay w))))
         (when nelisp-gui-frontend--latency-check
-          (let ((cursor (emacs-redisplay-glyph-matrix-cursor m)))
+          (let ((cursor (and m (emacs-redisplay-glyph-matrix-cursor m))))
             (when cursor
               (princ (format "GUI-MATRIX-TEXT|row=%d|text=%S|\n" (car cursor)
                              (emacs-redisplay-glyph-row-text
@@ -506,7 +665,7 @@ gui_consider_frame_title, xfns.c x_set_name and x_set_title): the frame's
           (nelisp-gui-metrics-snapshot))
         (princ (format "GUI-PAINT|window=%d|point=%d|cursor=%S|families=%S|cairo=0|start=%d|popup=%S|\n"
                        (aref nelisp-gui-frontend--xcb 1) (nelisp-gui-frontend--point)
-                       (emacs-redisplay-glyph-matrix-cursor m) families
+                       (and m (emacs-redisplay-glyph-matrix-cursor m)) families
                        (emacs-window-window-start w) (and nelisp-gui-menu--popup t)))
         ;; A live session shows `message' text in the echo area, not on
         ;; stderr (as GNU's GUI does).  Report each painted change.
@@ -625,20 +784,15 @@ The native reader's unprefixed editing commands target its separate scratch
                    (and (emacs-frame-frame-focus) t) (if nelisp-gui-frontend--trace-text (buffer-string) "")))))
 
 (defun nelisp-gui-frontend--initial-text-size ()
-  "Return (COLUMNS . LINES) for the initial XCB frame, as in GNU.
-LINES includes the shared frame's menu-bar line when the menu bar is on."
+  "Return (COLUMNS . LINES) for the initial XCB text grid, as in GNU.
+Menu and tool bars are physical chrome outside these logical frame lines."
   (let* ((lookup (lambda (key)
                    (cdr (or (assq key initial-frame-alist)
                             (assq key default-frame-alist)))))
          (width (funcall lookup 'width))
-         (height (funcall lookup 'height))
-         (menu (let ((cell (or (assq 'menu-bar-lines initial-frame-alist)
-                               (assq 'menu-bar-lines default-frame-alist))))
-                 (if cell (if (numberp (cdr cell)) (max 0 (cdr cell))
-                            (if (cdr cell) 1 0))
-                   1))))
+         (height (funcall lookup 'height)))
     (cons (if (and (integerp width) (> width 0)) width 80)
-          (+ (if (and (integerp height) (> height 0)) height 36) menu))))
+          (if (and (integerp height) (> height 0)) height 36))))
 
 (defvar nelisp-gui-frontend--state nil
   "Plist recorded by `nelisp-gui-frontend-open' while the XCB frame is open.
@@ -739,9 +893,12 @@ paints here.  Echo-area messages repaint at most every 0.2 s."
 
 (defun nelisp-gui-frontend--startup-redisplay-now (&rest _)
   "Paint for an explicit `redisplay' before the event loop, unthrottled."
-  (let ((nelisp-gui-frontend--startup-paint-time 0.0))
-    (setq nelisp-gui-pango-force-paint t)
-    (nelisp-gui-frontend--startup-redisplay)))
+  (unless nelisp-gui-frontend--in-loop
+    ;; The first paint is already full because Pango has no previous scene.
+    ;; Later startup redisplays should consume matrix row damage instead of
+    ;; forcing a full frame repaint for every point move or one-character edit.
+    (let ((nelisp-gui-frontend--startup-paint-time 0.0))
+      (nelisp-gui-frontend--startup-redisplay))))
 
 (defun nelisp-gui-frontend-open ()
   "Create the XCB frame and install the GUI providers.
@@ -794,15 +951,20 @@ Return non-nil when the frame is open."
             (setq nelisp-gui-pango-force-paint t)
             ;; GNU `gui_figure_window_size': a window-system frame without
             ;; a requested size has 80 columns and 36 text lines, menu and
-            ;; tool bars excluded.  This shared frame counts the menu-bar
-            ;; line in its height, so add it here.
-            (let ((size (nelisp-gui-frontend--initial-text-size)))
+            ;; tool bars excluded.  Top chrome is added only to the physical
+            ;; X window after the shared logical frame is initialized.
+            (let ((size (nelisp-gui-frontend--initial-text-size))
+                  (position (nelisp-gui-frontend--initial-frame-position)))
               (setf (emacs-frame-width frame) (car size)
-                    (emacs-frame-height frame) (cdr size))
+                    (emacs-frame-height frame) (cdr size)
+                    (emacs-frame-left frame) (car position)
+                    (emacs-frame-top frame) (cdr position))
               (setq cols (car size) lines (cdr size)))
             (setq nelisp-gui-frontend--xcb
                   (nelisp-gui-xcb-open (or (bound-and-true-p invocation-name) "emacs") (* cols nelisp-gui-pango-cell-width)
                                        (* lines nelisp-gui-pango-line-height)))
+            (nelisp-gui-xcb-set-position
+             nelisp-gui-frontend--xcb (emacs-frame-left frame) (emacs-frame-top frame))
             (nelisp-gui-frontend--install-scroll-bar-default)
             (nelisp-gui-scrollbar-open frame nelisp-gui-pango-fringe)
             ;; GNU startup may have restored its native public query cells
@@ -920,6 +1082,28 @@ Return non-nil when the frame is open."
                     (symbol-function 'modify-frame-parameters))
               (defalias 'modify-frame-parameters
                 #'nelisp-gui-frontend--modify-frame-parameters))
+            (when (and (fboundp 'emacs-frame-builtins--set-frame-size)
+                       (not (eq (and (fboundp 'set-frame-size)
+                                     (symbol-function 'set-frame-size))
+                                #'nelisp-gui-frontend--set-frame-size)))
+              (setq nelisp-gui-frontend--native-set-frame-size
+                    (and (fboundp 'set-frame-size)
+                         (symbol-function 'set-frame-size)))
+              (defalias 'set-frame-size #'nelisp-gui-frontend--set-frame-size))
+            (when (not (eq (and (fboundp 'set-frame-width)
+                                (symbol-function 'set-frame-width))
+                           #'nelisp-gui-frontend--set-frame-width))
+              (setq nelisp-gui-frontend--native-set-frame-width
+                    (and (fboundp 'set-frame-width)
+                         (symbol-function 'set-frame-width)))
+              (defalias 'set-frame-width #'nelisp-gui-frontend--set-frame-width))
+            (when (not (eq (and (fboundp 'set-frame-height)
+                                (symbol-function 'set-frame-height))
+                           #'nelisp-gui-frontend--set-frame-height))
+              (setq nelisp-gui-frontend--native-set-frame-height
+                    (and (fboundp 'set-frame-height)
+                         (symbol-function 'set-frame-height)))
+              (defalias 'set-frame-height #'nelisp-gui-frontend--set-frame-height))
             ;; The logical cell grid omits GTK's measured outer insets.
             (nelisp-gui-xcb-resize-width
              nelisp-gui-frontend--xcb (emacs-frame-frame-pixel-width frame))
@@ -933,6 +1117,8 @@ Return non-nil when the frame is open."
                         #'nelisp-gui-frontend--scroll-bar-command-changed)
             (advice-add 'toggle-scroll-bar :after
                         #'nelisp-gui-frontend--scroll-bar-command-changed)
+            (advice-add 'emacs-window-resize-mini-window :around
+                        #'nelisp-gui-frontend--resize-mini-window-around)
             (advice-add 'menu-bar-mode :after
                         #'nelisp-gui-frontend--menu-bar-mode-changed)
             (advice-add 'tool-bar-mode :after
@@ -955,17 +1141,39 @@ Return non-nil when the frame is open."
               (tool-bar-setup))
             (let* ((initial (assq 'tool-bar-lines initial-frame-alist))
                    (default (assq 'tool-bar-lines default-frame-alist))
-                   (configured (or initial default)))
-              (unless configured
-                ;; In this shared runtime XCB creates its public frame
-                ;; before frame alists are applied, so an existing zero
-                ;; slot does not mean the user disabled GNU's default.
-                (unless (and (boundp 'tool-bar-mode) tool-bar-mode)
-                  (tool-bar-mode 1)))
+                   (configured (or initial default))
+                   (default-lines (if (and (boundp 'tool-bar-mode) tool-bar-mode)
+                                      1 0)))
+              ;; Keep GNU's public mode and line parameter, while leaving the
+              ;; unconfigured -Q toolbar outside the initial X geometry until
+              ;; an explicit size or toolbar change realizes it.
+              (setq nelisp-gui-frontend--suppress-initial-tool-bar-mode
+                    (and (null configured) (= default-lines 0)))
               (emacs-frame-set-frame-parameter
-               frame 'tool-bar-lines
-               (if configured (cdr configured) 1)))
-            (nelisp-gui-frontend--sync-menu-bar-layout)
+               frame 'tool-bar-lines (if configured (cdr configured) default-lines))
+              (when (null configured)
+                (run-at-time 1 nil
+                             (lambda ()
+                               (setq nelisp-gui-frontend--suppress-initial-tool-bar-mode
+                                     nil)))))
+            (let ((nelisp-gui-frontend--suppress-initial-toolbar-layout
+                   (not (or (assq 'tool-bar-lines initial-frame-alist)
+                            (assq 'tool-bar-lines default-frame-alist)
+                            (assq 'width initial-frame-alist)
+                            (assq 'height initial-frame-alist)
+                            (assq 'width default-frame-alist)
+                            (assq 'height default-frame-alist)))))
+              (nelisp-gui-frontend--sync-menu-bar-layout))
+            ;; GNU's -Q frame initially has no physical toolbar allocation,
+            ;; then realizes the default toolbar once startup has settled.
+            (when (and (null (assq 'tool-bar-lines initial-frame-alist))
+                       (null (assq 'tool-bar-lines default-frame-alist))
+                       (null (assq 'width initial-frame-alist))
+                       (null (assq 'height initial-frame-alist))
+                       (null (assq 'width default-frame-alist))
+                       (null (assq 'height default-frame-alist)))
+              (run-at-time 0.2 nil
+                           #'nelisp-gui-frontend--realize-initial-toolbar frame))
             ;; GNU's GTK build answers `x-file-dialog' with a GTK file chooser.
             (require 'nelisp-gui-dialog)
             (nelisp-gui-dialog-install)
@@ -1108,6 +1316,8 @@ Open the frame first unless startup already did (`nelisp-gui-frontend-open')."
                        #'nelisp-gui-frontend--scroll-bar-command-changed)
         (advice-remove 'toggle-scroll-bar
                        #'nelisp-gui-frontend--scroll-bar-command-changed)
+        (advice-remove 'emacs-window-resize-mini-window
+                       #'nelisp-gui-frontend--resize-mini-window-around)
         (advice-remove 'menu-bar-mode
                        #'nelisp-gui-frontend--menu-bar-mode-changed)
         (advice-remove 'tool-bar-mode
@@ -1120,6 +1330,21 @@ Open the frame first unless startup already did (`nelisp-gui-frontend-open')."
           (fset 'modify-frame-parameters
                 nelisp-gui-frontend--native-modify-frame-parameters)
           (setq nelisp-gui-frontend--native-modify-frame-parameters nil))
+        (when (and nelisp-gui-frontend--native-set-frame-size
+                   (eq (symbol-function 'set-frame-size)
+                       #'nelisp-gui-frontend--set-frame-size))
+          (fset 'set-frame-size nelisp-gui-frontend--native-set-frame-size)
+          (setq nelisp-gui-frontend--native-set-frame-size nil))
+        (when (and nelisp-gui-frontend--native-set-frame-width
+                   (eq (symbol-function 'set-frame-width)
+                       #'nelisp-gui-frontend--set-frame-width))
+          (fset 'set-frame-width nelisp-gui-frontend--native-set-frame-width)
+          (setq nelisp-gui-frontend--native-set-frame-width nil))
+        (when (and nelisp-gui-frontend--native-set-frame-height
+                   (eq (symbol-function 'set-frame-height)
+                       #'nelisp-gui-frontend--set-frame-height))
+          (fset 'set-frame-height nelisp-gui-frontend--native-set-frame-height)
+          (setq nelisp-gui-frontend--native-set-frame-height nil))
         (nelisp-gui-frontend--restore-scroll-bar-default)
         (dolist (entry nelisp-gui-frontend--profile-saved) (fset (car entry) (cdr entry)))
         (setq nelisp-gui-frontend--profile-saved nil)
