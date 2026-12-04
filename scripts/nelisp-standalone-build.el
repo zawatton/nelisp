@@ -12702,9 +12702,6 @@ REPL-facing module it feeds."
       (let* ((owner (nl_word_canon entry)))
         (seq
          (nl_fx_epoch_bump)
-         ;; Keep ordinary symbol stores on their existing path. Stores to
-         ;; the table owner use the general setter, which expires entries.
-         (if (= (nl_so_p owner) 1) (nl_so_flags_set (- owner 6) 32768 32768) 0)
          (ptr-write-u64 (data-addr nl_fx_tbl_cache) 0 0)
          (ptr-write-u64 (data-addr nl_fx_tbl_cache) 8 (heap-read-u64 (data-addr nl_mxcache_epoch) 0))
          (ptr-write-u64 (data-addr nl_fx_tbl_cache) 0 owner)
@@ -33842,6 +33839,14 @@ bytes are written into a fresh 8-byte buffer instead."
             (if (if (= kind 1) (> entry 0) (= entry -3))
                 (ptr-read-u64 box 16) 0))
         0))
+    (defun m5_fx_watch_table_binding ()
+      ;; Only single-threaded preparation publishes a cached entry. Mark
+      ;; the owner here so lookups on workers never write its symbol flags.
+      (let* ((owner (nl_fx_tbl_entry)))
+        (if (and (= (nl_so_p owner) 1)
+                 (= (logand (ptr-read-u64 (- owner 6) 0) 32768) 0))
+            (nl_so_flags_set (- owner 6) 32768 32768)
+          0)))
     (defun m5_fx_prepared_rec (box env)
       (let* ((hit (m5_fx_prepared_hit box)))
         (if (/= hit 0) hit
@@ -33868,6 +33873,7 @@ bytes are written into a fresh 8-byte buffer instead."
                    ;; Refreshing an immediate stamp is not an escape.
                    (if (= rec (ptr-read-u64 box 16)) 0
                      (seq (wf_dirty_escape) (ptr-write-u64 box 16 rec)))
+                   (m5_fx_watch_table_binding)
                    (ptr-write-u64 box 24 (m5_fx_prepared_entry_kind rec env))
                    (ptr-write-u64 box 32 (m5_fx_prepare_epoch))
                    rec)))
@@ -34132,6 +34138,7 @@ bytes are written into a fresh 8-byte buffer instead."
                (seq
                 (if (/= (ptr-read-u64 box 16) (+ data 6))
                     (seq (wf_dirty_escape) (ptr-write-u64 box 16 (+ data 6))) 0)
+                (m5_fx_watch_table_binding)
                 (ptr-write-u64 box 24 key)
                 (ptr-write-u64 box 32 (m5_fx_prepare_epoch))
                 (+ data 6))))))))
