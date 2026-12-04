@@ -7408,7 +7408,7 @@ it shares with cons and symbol blocks.")
     ;; A symbol object is a class-110 WORD whose header kind (bits 0-5) is
     ;; 4 (interned) or 16 (uninterned), GNU's struct Lisp_Symbol
     ;; (lisp.h:786): flags at +0 (redirect in bits 8-9, trapped_write
-    ;; 10-11, interned 12-13, declared_special 14, the FORWARDED type
+    ;; 10-11, interned 12-13, declared_special 14, FX table owner 15, the FORWARDED type
     ;; 16-17; bits 24 and up belong to the collector), name +8, val +16,
     ;; function +24, plist +32, next +40.
     ;; The entry API below keeps D1's slot numbers for the readers written
@@ -7505,10 +7505,9 @@ it shares with cons and symbol blocks.")
       (if (= (logand w 7) 6)
           (let* ((h (heap-read-u64 (- w 6) 0)) (kind (logand h 63)))
             (if (if (if (= kind 4) 1 (= kind 16))
-                    (if (= k 0) (= (logand (sar h 8) 3) 0) (< k 3))
+                    (if (= k 0) (= (logand (sar h 8) 131) 0) (< k 3))
                   0)
-                (seq (if (= k 0) (nl_fx_note_binding_write w) 0)
-                     (nl_val_clone_into val (+ (- w 6) (+ 16 (* k 8)))) 1)
+                (seq (nl_val_clone_into val (+ (- w 6) (+ 16 (* k 8)))) 1)
               (nl_ent_set_slow w k val)))
         (nl_ent_set_slow w k val)))
     ;; The slow store converts a FORWARDED value as GNU store_symval_forwarding
@@ -12700,12 +12699,16 @@ REPL-facing module it feeds."
             (if (< i (heap-read-u64 (data-addr nl_fx_tbl_cache) 24)) 1
               (if (< i (heap-read-u64 (data-addr nl_fx_tbl_cache) 32)) 0 1))))))
     (defun nl_fx_tbl_entry_put (entry)
-      (seq
-       (nl_fx_epoch_bump)
-       (ptr-write-u64 (data-addr nl_fx_tbl_cache) 0 0)
-       (ptr-write-u64 (data-addr nl_fx_tbl_cache) 8 (heap-read-u64 (data-addr nl_mxcache_epoch) 0))
-       (ptr-write-u64 (data-addr nl_fx_tbl_cache) 0 (nl_word_canon entry))
-       0))
+      (let* ((owner (nl_word_canon entry)))
+        (seq
+         (nl_fx_epoch_bump)
+         ;; Keep ordinary symbol stores on their existing path. Stores to
+         ;; the table owner use the general setter, which expires entries.
+         (if (= (nl_so_p owner) 1) (nl_so_flags_set (- owner 6) 32768 32768) 0)
+         (ptr-write-u64 (data-addr nl_fx_tbl_cache) 0 0)
+         (ptr-write-u64 (data-addr nl_fx_tbl_cache) 8 (heap-read-u64 (data-addr nl_mxcache_epoch) 0))
+         (ptr-write-u64 (data-addr nl_fx_tbl_cache) 0 owner)
+         0)))
     (defun nl_fvcache_forget_all ()
       (let* ((base (heap-read-u64 (data-addr nl_fvcache_table_base) 0)))
         (if (= base 0) 0
@@ -27933,9 +27936,8 @@ bytes are written into a fresh 8-byte buffer instead."
     ;; LOCALIZED symbol (it writes the blv default).
     (defun wf_bytecode_w_lean_store (sym saved)
       (if (= (logand sym 7) 6)
-          (if (= (logand (ptr-read-u64 (- sym 6) 0) 768) 0)
-              (seq (nl_fx_note_binding_write sym)
-                   (ptr-write-u64 (- sym 6) 16 saved))
+          (if (= (logand (ptr-read-u64 (- sym 6) 0) 33536) 0)
+              (ptr-write-u64 (- sym 6) 16 saved)
             (nl_ent_set sym 0 saved))
         (seq (nl_fx_note_binding_write (nl_word_canon sym))
              (ptr-write-u64 (+ (nl_word_payload sym) 16) 0 saved))))
@@ -27992,7 +27994,7 @@ bytes are written into a fresh 8-byte buffer instead."
       (if (/= (logand name 7) 6) 1
         (if (= (logand valw 7) 0) 1
           (let* ((hdr (ptr-read-u64 (- name 6) 0)))
-            (if (/= (logand hdr 3903) 4) 1
+            (if (/= (logand hdr 36671) 4) 1
               (if 0 1
                   (if (/= (ptr-read-u64 env 168) 0) 1
                     (if (/= (ptr-read-u64 (data-addr nl_thread_registry) 0) 0) 1
@@ -28023,8 +28025,7 @@ bytes are written into a fresh 8-byte buffer instead."
                                     (ptr-write-u64 slot 0 name)
                                     (ptr-write-u64 slot 8 saved)
                                     (ptr-write-u64 aux 96 (+ (shl (+ cnt 1) 2) 1))
-                                    (if (= (logand valw 1) 0) (wf_dirty) 0)
-                                    (nl_fx_note_binding_write name)
+                                    (if (= (logand valw 1) 0) (wf_dirty_escape) 0)
                                     (ptr-write-u64 (- name 6) 16 valw)
                                     0))))))))))))))))
     (defun wf_bytecode_w_lean_event_p (event)
@@ -28798,7 +28799,7 @@ bytes are written into a fresh 8-byte buffer instead."
                                                (if (if (/= (logand word 7) 6) 0
                                                      (if (= (logand target 7) 0) 0
                                                        (let* ((hdr (ptr-read-u64 (- word 6) 0)))
-                                                         (if (if (= (logand hdr 3903) 4) 0 (/= (logand hdr 3903) 516)) 0
+                                                         (if (if (= (logand hdr 36671) 4) 0 (/= (logand hdr 36671) 516)) 0
                                                            (if 0 0
                                                              (if (/= (ptr-read-u64 env 168) 0) 0
                                                                (if (/= (ptr-read-u64 (data-addr nl_thread_registry) 0) 0) 0
@@ -28816,8 +28817,7 @@ bytes are written into a fresh 8-byte buffer instead."
                                                            (seq (setq sp (- sp 1))
                                                                 (setq pc (+ pc a 1)))
                                                          (setq go 0))
-                                                   (seq (if (= (logand target 1) 0) (wf_dirty) 0)
-                                                        (nl_fx_note_binding_write word)
+                                                   (seq (if (= (logand target 1) 0) (wf_dirty_escape) 0)
                                                         (ptr-write-u64 (- word 6) 16 target)
                                                         (setq sp (- sp 1))
                                                         (setq pc (+ pc a 1))))
@@ -41212,15 +41212,14 @@ bytes are written into a fresh 8-byte buffer instead."
         ,(if (member (getenv "NELISP_SYMCELL_DISABLE") '("write" "all"))
              '(nl_sym_set_general_w env sym val)
            '(if (if (= (logand sym 7) 6)
-                    (let* ((plain (logand (ptr-read-u64 (- sym 6) 0) 3903)))
+                    (let* ((plain (logand (ptr-read-u64 (- sym 6) 0) 36671)))
                       (if (= plain 4) 1 (= plain 16)))
                   0)
-                (seq (nl_fx_note_binding_write sym)
-                     (if (= (logand val 7) 0)
+                (seq (if (= (logand val 7) 0)
                          (nl_val_clone_into val (+ sym 10))
                        (ptr-write-u64 sym 10 val))
                      ;; Publish before advancing the persistent-store epoch.
-                     (if (= (logand val 1) 0) (wf_dirty) 0)
+                     (if (= (logand val 1) 0) (wf_dirty_escape) 0)
                      0)
               (nl_sym_set_general_w env sym val)))))
     (defun nl_sym_set_general_w (env sym val)
@@ -41239,14 +41238,14 @@ bytes are written into a fresh 8-byte buffer instead."
                                      env (nl_ent_w obj 4)))
                           (setq hops (+ hops 1)))
                    (if (= r 0)
-                       (seq (if (= (logand val 1) 0) (wf_dirty) 0)
+                       (seq (if (= (logand val 1) 0) (wf_dirty_escape) 0)
                             (nl_ent_set obj 0 val) (setq result 0))
                      (if (= r 3)
                          (if (= (wf_bytecode_w_unbound_p env val) 1)
                              (setq result 1)
                            (let ((v (nl_sym_fwd_value obj val)))
                              (if (= v 0) (setq result 2)
-                               (seq (if (= (logand v 1) 0) (wf_dirty) 0)
+                               (seq (if (= (logand v 1) 0) (wf_dirty_escape) 0)
                                     (nl_ent_set obj 0 v) (setq result 0)))))
                        ;; varaccess: blv cache -- LOCALIZED with a local binding in this buffer
                        (setq result (if (= r 2) (wf_bytecode_w_local_set env obj val) 1)))))))))
@@ -41283,7 +41282,7 @@ bytes are written into a fresh 8-byte buffer instead."
                      (= (logand (sar h 8) 15) 0)
                      (= (nl_sym_direct_env_p env) 1)
                      (= (nl_sym_object_keyword_p sym) 0))
-                (seq (if (= (logand val 1) 0) (wf_dirty) 0)
+                (seq (if (= (logand val 1) 0) (wf_dirty_escape) 0)
                      (nl_ent_set sym 0 val)
                      1)
               0))
