@@ -1010,7 +1010,7 @@ WORD, m5_fx_word_ptr for a non-symbol pointer WORD that is not a view).")
      ;; FX table storage validated and watched for a structural epoch.
      16
      ;; Addresses and write masks for objects used by prepared FX entries.
-     2097152
+     4194304
      ;; Prepared FX structural mutation epoch.
      8
      ;; Direct-mapped FX table pair indices, 512 unsigned words.
@@ -1479,17 +1479,17 @@ storage — not an arena reservation."
                                  8)
                               :section 'bss :bind 'global :type 'object))
     (list (nelisp-link-symbol "nl_fx_cons_filter"
-                              (- (nelisp-standalone--driver-bss-size) 262144 16 2097152 8 4096 65536 184
+                              (- (nelisp-standalone--driver-bss-size) 262144 16 4194304 8 4096 65536 184
                                  (if (eq (nelisp-standalone-arena-rewrite-target) 'windows-x86_64)
                                      160 0))
                               :section 'bss :bind 'global :type 'object))
     (list (nelisp-link-symbol "nl_fx_watched_table"
-                              (- (nelisp-standalone--driver-bss-size) 16 2097152 8 4096 65536 184
+                              (- (nelisp-standalone--driver-bss-size) 16 4194304 8 4096 65536 184
                                  (if (eq (nelisp-standalone-arena-rewrite-target) 'windows-x86_64)
                                      160 0))
                               :section 'bss :bind 'global :type 'object))
     (list (nelisp-link-symbol "nl_fx_dependencies"
-                              (- (nelisp-standalone--driver-bss-size) 2097152 8 4096 65536 184
+                              (- (nelisp-standalone--driver-bss-size) 4194304 8 4096 65536 184
                                  (if (eq (nelisp-standalone-arena-rewrite-target) 'windows-x86_64)
                                      160 0))
                               :section 'bss :bind 'global :type 'object))
@@ -17656,12 +17656,12 @@ list groups retain the original leaves/default exactly."
     ;; Use this for mutations that cannot change any prepared FX input.
     (defun wf_dirty_escape ()
       (atomic-fetch-add 268435544 1))
-    ;; Each bucket holds two addresses with separate write masks. A third
+    ;; Each bucket holds four addresses with separate write masks. A fifth
     ;; watched address saturates the bucket and keeps the combined mask.
     ;; Entries do not root objects, and address reuse is conservative.
     (defun nl_fx_dependency_address (address)
       (let* ((hash (* (shr address 3) -7046029254386353131)))
-        (+ (data-addr nl_fx_dependencies) (* (shr hash 47) 16))))
+        (+ (data-addr nl_fx_dependencies) (* (shr hash 47) 32))))
     (defun nl_fx_dependency_matches (address mask)
       (let* ((slot (nl_fx_dependency_address address))
              (first (ptr-read-u64 slot 0)))
@@ -17669,8 +17669,16 @@ list groups retain the original leaves/default exactly."
           (if (or (/= (logand first 4) 0) (= (logand first -8) address))
               (/= (logand first mask) 0)
             (let* ((second (ptr-read-u64 slot 8)))
-              (and (= (logand second -8) address)
-                   (/= (logand second mask) 0)))))))
+              (if (= (logand second -8) address)
+                  (/= (logand second mask) 0)
+                (if (= second 0) 0
+                  (let* ((third (ptr-read-u64 slot 16)))
+                    (if (= (logand third -8) address)
+                        (/= (logand third mask) 0)
+                      (if (= third 0) 0
+                        (let* ((fourth (ptr-read-u64 slot 24)))
+                          (and (= (logand fourth -8) address)
+                               (/= (logand fourth mask) 0)))))))))))))
     ;; Vectors used by prepared FX records carry both reserved flag bits.
     ;; Scope frames use the individual flags on records. Ordinary vector
     ;; writes test the existing header and never consult the cons watch map.
@@ -33915,6 +33923,22 @@ bytes are written into a fresh 8-byte buffer instead."
              (old (ptr-read-u8 filter index)))
         (if (= (logand old mask) mask) 0
           (ptr-write-u8 filter index (logior old mask)))))
+    (defun m5_fx_watch_collision (slot address mask first second)
+      ;; The first two ways are maintained by the usual registration path.
+      (let* ((third (ptr-read-u64 slot 16)))
+        (if (or (= third 0) (= (logand third -8) address))
+            (if (= (logand third mask) mask) 0
+              (seq (m5_fx_watch_cons_filter address mask)
+                   (ptr-write-u64 slot 16 (logior address third mask))))
+          (let* ((fourth (ptr-read-u64 slot 24)))
+            (if (or (= fourth 0) (= (logand fourth -8) address))
+                (if (= (logand fourth mask) mask) 0
+                  (seq (m5_fx_watch_cons_filter address mask)
+                       (ptr-write-u64 slot 24 (logior address fourth mask))))
+              (seq (m5_fx_watch_cons_filter address mask)
+                   (ptr-write-u64 slot 0
+                                  (logior (logand (logior first second third fourth) 3)
+                                          mask 4))))))))
     (defun m5_fx_watch_address (address mask)
       (let* ((slot (nl_fx_dependency_address address))
              (first (ptr-read-u64 slot 0)))
@@ -33930,9 +33954,7 @@ bytes are written into a fresh 8-byte buffer instead."
                   (if (= (logand second mask) mask) 0
                     (seq (m5_fx_watch_cons_filter address mask)
                          (ptr-write-u64 slot 8 (logior address second mask))))
-                (seq (m5_fx_watch_cons_filter address mask)
-                     (ptr-write-u64 slot 0
-                                    (logior (logand first 3) (logand second 3) mask 4)))))))))
+                (m5_fx_watch_collision slot address mask first second)))))))
     (defun m5_fx_watch_object (object)
       (if (and (/= object 0) (= (logand object 1) 0))
           (let* ((address (nl_word_payload object)))
