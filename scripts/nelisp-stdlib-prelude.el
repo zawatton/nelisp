@@ -33534,7 +33534,7 @@ Never signals: a failure leaves NAME to the interpreter."
 
 (defun nelisp--fx-defer (name &optional tries)
   "Note NAME's closure for compilation on its first call; return NAME."
-  (condition-case nil (when (fboundp name) (nelisp--fx-note-named name (symbol-function name)))
+  (condition-case nil (when (fboundp name) (nelisp--fx-note-named (symbol-function name) name))
     (error nil))
   (condition-case nil
       (when (and (nelisp--fx-active-p) (fboundp 'nelisp--fx-run) (fboundp name))
@@ -33594,13 +33594,13 @@ Only a body outside this set is an anonymous lambda: a function the prelude
 defined before the registration hooks, and a macro's expander, are never
 compiled behind their definition's back.")
 
-(defun nelisp--fx-note-named (name fn)
-  "Record NAME as an owner of FN's closure body."
+(defun nelisp--fx-note-named (fn &optional name)
+  "Record FN's closure body as named, with OWNER NAME if known."
   (let ((f (nelisp--closure-cons (if (eq (car-safe fn) 'macro) (cdr fn) fn))))
     (when (eq (car-safe f) 'closure)
       (let* ((body (nthcdr 3 f))
              (owner (gethash body nelisp--fx-named)))
-        (unless (eq owner name)
+        (unless (or (eq owner (or name t)) (and owner (null name)))
           (let* ((current (and owner (symbolp owner) (fboundp owner)
                                (symbol-function owner)))
                  (closure (and current
@@ -33608,7 +33608,7 @@ compiled behind their definition's back.")
                                 (if (eq (car-safe current) 'macro) (cdr current) current)))))
             ;; Keep the original owner when another symbol aliases its closure.
             (unless (and (consp closure) (eq (nthcdr 3 closure) body))
-              (puthash body name nelisp--fx-named))))))))
+              (puthash body (or name t) nelisp--fx-named))))))))
 
 (defvar nelisp--fx-anon-ready nil
   "Non-nil once the prelude's own functions are all marked named (below).
@@ -34493,14 +34493,14 @@ They are not deferred again; the next call of each compiles it afresh."
         (lambda (symbol definition)
           (prog1 (nelisp--fx-plain-fset symbol definition)
             (when (and (eq (car-safe definition) 'macro) (nelisp--fx-active-p))
-              (nelisp--fx-note-named symbol definition)
+              (nelisp--fx-note-named definition)
               (nelisp--fx-check-macro symbol)
               (nelisp--fx-retry-waiters symbol))))))
 
 ;; What the prelude defined before the hooks above is named too.
 (dolist (n nelisp--fx-early-names)
   (condition-case nil
-      (when (fboundp n) (nelisp--fx-note-named n (symbol-function n)))
+      (when (fboundp n) (nelisp--fx-note-named (symbol-function n) n))
     (error nil)))
 (setq nelisp--fx-anon-ready t)
 
