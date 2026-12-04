@@ -3,8 +3,23 @@
 (defun emacs-cc-font-1--font-kind (object)
   (cond ((and (vectorp object) (eq (aref object 0) 'font-spec)) 'font-spec)
         ((and (consp object) (eq (car object) 'font-spec)) 'font-spec)
+        ((and (consp object) (eq (car object) 'emacs-cc-font-2--font-spec))
+         'font-spec)
         ((and (vectorp object) (eq (aref object 0) 'font-entity)) 'font-entity)
         ((and (vectorp object) (eq (aref object 0) 'font-object)) 'font-object)))
+
+;; `font-spec' (emacs-cc-font-2.el) builds (emacs-cc-font-2--font-spec nil . PLIST);
+;; older callers build (font-spec . PLIST).  Both are font-specs.
+(defun emacs-cc-font-1--spec-plist (spec)
+  "Return the property list of font-spec SPEC."
+  (cond ((and (consp spec) (eq (car spec) 'emacs-cc-font-2--font-spec)) (cddr spec))
+        ((consp spec) (cdr spec))))
+
+(defun emacs-cc-font-1--gnu-value (key value)
+  "Return VALUE for KEY as GNU's `font-get' does: name-like strings as symbols."
+  (if (and (stringp value) (memq key '(:family :foundry :adstyle :registry)))
+      (intern value)
+    value))
 
 (defvar emacs-cc-font-1--cache-generation 0)
 (defvar emacs-cc-font-1--realized-font-cache nil
@@ -127,7 +142,7 @@
      ((stringp font)
       (list :family font))
      ((eq (emacs-cc-font-1--font-kind font) 'font-spec)
-      (let ((tail (if (consp font) (cdr font) nil)) result)
+      (let ((tail (emacs-cc-font-1--spec-plist font)) result)
         (while tail
           (let ((key (pop tail)) (value (pop tail)))
             (when (memq key '(:family :height :weight :slant :width))
@@ -157,9 +172,11 @@
     "Return the value of FONT's property KEY."
     (unless (emacs-cc-font-1--font-kind font)
       (signal 'wrong-type-argument (list 'font font)))
-    (cond ((and (consp font) (eq (car font) 'font-spec))
-           (plist-get (cdr font) key))
-          ((and (eq (emacs-cc-font-1--font-kind font) 'font-object)
+    ;; Font objects keep string families; redisplay compares them with strings.
+    (cond ((consp font)
+           (emacs-cc-font-1--gnu-value
+            key (plist-get (emacs-cc-font-1--spec-plist font) key)))
+          ((and (memq (emacs-cc-font-1--font-kind font) '(font-object font-entity))
                 (= (length font) 2) (listp (aref font 1)))
            (plist-get (aref font 1) key))
           (t nil))))
@@ -196,10 +213,11 @@
       (signal 'wrong-type-argument (list 'font-spec spec)))
     (unless (emacs-cc-font-1--font-kind font)
       (signal 'wrong-type-argument (list 'font font)))
-    (let ((props (if (consp spec) (cdr spec) nil)))
+    (let ((props (emacs-cc-font-1--spec-plist spec)))
       (catch 'mismatch
         (while props
-          (let ((key (pop props)) (value (pop props)))
+          (let* ((key (pop props))
+                 (value (and (pop props) (font-get spec key))))
             (when (and value (font-get font key)
                        (not (equal value (font-get font key))))
               (throw 'mismatch nil))))

@@ -1,0 +1,20 @@
+;;; par-font-spec-get.el --- font-spec property access -*- lexical-binding: t; -*-
+
+(let ((spec (font-spec :family "DejaVu Sans Mono" :weight 'bold :size 12
+                       :foundry "PfEd" :registry "iso10646-1")))
+  (dolist (key '(:family :weight :size :foundry :registry :slant :name))
+    (prin1 (list key (condition-case err (font-get spec key) (error (car err)))))
+    (terpri))
+  (prin1 (list (fontp spec) (fontp spec 'font-spec) (fontp spec 'font-entity)))
+  (terpri)
+  (font-put spec :slant 'italic)
+  (prin1 (list (font-get spec :slant) (font-get spec :weight)))
+  (terpri)
+  (prin1 (font-match-p (font-spec :family "DejaVu Sans Mono") spec))
+  (terpri)
+  (prin1 (font-match-p (font-spec :weight 'normal) spec))
+  (terpri))
+(prin1 (condition-case err (font-get "not-a-font" :family) (error (car err))))
+(terpri)
+(prin1 (list (fontp "x") (fontp nil)))
+(terpri)
