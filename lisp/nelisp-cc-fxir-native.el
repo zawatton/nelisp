@@ -1174,6 +1174,10 @@ BODY-FACTORY receives the original lowering after frame sizing facts are set."
          (nelisp-cc-fxir-native--ncatch 0)
          (body (nelisp-cc-fxir-native--lower (nth 1 (nth 4 row))))
          (emitted-body (if body-factory (funcall body-factory body) body))
+         ;; A nullary literal row has no locals to root, call-outs, bindings,
+         ;; or safepoints. Leave the caller's root stack top untouched.
+         (literal-entry (and (not body-factory) (= nfixed 0) (< rest 0)
+                             (null (car emitted-body)) (integerp (cdr emitted-body))))
          (poff (+ 3 nelisp-cc-fxir-native--maxargc))
          ;; nativecomp N3: the catch nodes follow the parameter words.
          (cbase (+ poff nfixed))
@@ -1226,9 +1230,10 @@ BODY-FACTORY receives the original lowering after frame sizing facts are set."
                      (/= (nc_entry_check ec env) 0)))
                  -3
                (let* ((base (+ (nl_word_payload code) 8))
-                      (mark (if (= (heap-read-u64 (data-addr nl_thread_registry) 0) 0)
-                                (heap-read-u64 (data-addr nl_rootstack_top) 0)
-                              (nl_root_mark env)))
+                      ,@(unless literal-entry
+                          '((mark (if (= (heap-read-u64 (data-addr nl_thread_registry) 0) 0)
+                                      (heap-read-u64 (data-addr nl_rootstack_top) 0)
+                                    (nl_root_mark env)))))
                       (n (logand nparams 65535))
                       (mem 0) (oslot 0) (st 0) (nb 0)
                       ,@locals ,@temps)
@@ -1239,9 +1244,10 @@ BODY-FACTORY receives the original lowering after frame sizing facts are set."
                                                (ptr-write-u64 wout 0 ,(cdr emitted-body)))))))
                   ;; One exit: bindings still held (a call failed) are undone.
                   (if (> nb 0) (nc_unbind_n env nb) 0)
-                  (if (= (heap-read-u64 (data-addr nl_thread_registry) 0) 0)
-                      (ptr-write-u64 (data-addr nl_rootstack_top) 0 mark)
-                    (nl_root_release env mark))
+                  ,@(unless literal-entry
+                      '((if (= (heap-read-u64 (data-addr nl_thread_registry) 0) 0)
+                            (ptr-write-u64 (data-addr nl_rootstack_top) 0 mark)
+                          (nl_root_release env mark))))
                   (if (= st 0) -1 (if (= st -4) (wf_bytecode_root_exhausted) st)))))))))
     (ignore amax)
     ;; Selection must remain stable between preflight and lowering.  If a

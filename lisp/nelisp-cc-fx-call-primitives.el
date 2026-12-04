@@ -2109,7 +2109,7 @@
       (if (if (= cache 0) 0 (if (= fn 3) 0 (= (nl_vector_slot_word cache 3) fn)))
           (let* ((rec (nl_vector_slot_word cache 4)))
             (if (if (if (if (= rec 3) 0 (>= (nl_vector_length rec) 8))
-                        (= (nl_vector_slot_word rec 7) 3) 0)
+                        (= (m5_fx_cached_rec_live_p fn rec env) 1) 0)
                     (>= (m5_fx_arity_code rec argc) 0) 0)
                 (m5_fx_call_words rec fn (+ stk (* (- sp argc) 8)) argc
                                   env 0 resw 0)
@@ -2175,6 +2175,7 @@
     ;; The reader's definition compares the head's static symbol id
     ;; (`nelisp-standalone--callpath2-m5-defs'); other link sets answer 0 and
     ;; keep the ordinary paths.
+    (defun m5_fx_cached_rec_live_p (fn rec env) (= (nl_vector_slot_word rec 7) 3))
     (defun m5_fx_closure_def_p (def) 0)
     (defun m5_fx_funcall_cap (fn def stk sp argc resw env) -3)
     ;; gnu562: 0 when FW is a symbol object whose function cell holds no
