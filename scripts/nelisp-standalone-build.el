@@ -17626,7 +17626,8 @@ list groups retain the original leaves/default exactly."
     (defun wf_dirty ()
       ;; SeqCst atomic increment so concurrent threads (parallel build) never
       ;; lose a mutation-epoch bump (the old read;+1;write was a racy RMW).
-      (seq (nl_fx_epoch_bump) (wf_dirty_escape)))
+      (seq (atomic-fetch-add (data-addr nl_fx_mutation_epoch) 1)
+           (atomic-fetch-add 268435544 1)))
     ;; Use this for mutations that cannot change any prepared FX input.
     (defun wf_dirty_escape ()
       (atomic-fetch-add 268435544 1))
