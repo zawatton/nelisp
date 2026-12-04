@@ -33523,7 +33523,33 @@ bytes are written into a fresh 8-byte buffer instead."
              (name (if (= cache 0) sym (nl_vector_slot_word cache 0)))
              (cached (if (or (= cache 0) (= (nl_sb_worker_p env) 1))
                          0 (m5_fx_cached_function cache env)))
-             (fn0 (if (= cached 0)
+             (argp (+ stk (* (- sp argc) 8)))
+             (fast (m5_fx_callout_prepared cached name argp argc env resw xw)))
+        (if (= fast -3)
+            (m5_fx_callout_resolve env name cache cached stk sp argc resw xw oslot)
+          fast))))
+    ;; A live compact closure needs neither autoload resolution nor primitive
+    ;; dispatch. Keep the definition in the caller's rooted scratch word.
+    (defun m5_fx_callout_prepared (def name argp argc env resw xw)
+      (let* ((box (m5_fx_prepared_box def)))
+        (if (= box 0)
+            (if (if (>= def 4096)
+                    (if (= (logand def 7) 6)
+                        (= (logand (ptr-read-u8 def -6) 63) 17) 0) 0)
+                (seq (ptr-write-u64 xw 0 def)
+                     (m5_fx_funcall_value name 0 def argp argc argc resw env))
+              -3)
+          (if (if (> argc 255) 1
+                (/= (logand (ptr-read-u64 env 112) 2097152) 0))
+              -3
+          (let* ((rec (m5_fx_prepared_hit box)))
+            (if (= rec 0) -3
+              (let* ((arity (m5_fx_arity_code rec argc)))
+                (if (< arity 0) -3
+                  (seq (ptr-write-u64 xw 0 def)
+                       (m5_fx_call_words_arity rec name argp argc env 0 resw arity))))))))))
+    (defun m5_fx_callout_resolve (env name cache cached stk sp argc resw xw oslot)
+      (let* ((fn0 (if (= cached 0)
                       (nelisp_env_lookup_function_w (+ env 0) (+ env 64) name 0)
                     cached))
              ;; GNU eval_sub / funcall_general: a function cell holding
@@ -33576,7 +33602,7 @@ bytes are written into a fresh 8-byte buffer instead."
                           (m5_fx_call_words rec name (+ stk (* (- sp argc) 8)) argc env 0 resw 0)))))
              (if (= st -3)
                  (m5_fx_call_list name fn stk sp argc env resw (+ xw 8) oslot)
-               st)))))))
+               st))))))
     ;; nativecomp N1: a call site's covered closure and its record, kept in
     ;; the site cache's slots 3 and 4 as a `funcall' site keeps them
     ;; (`m5_fx_funcall_site'), so a site that keeps calling one closure skips
@@ -33753,18 +33779,26 @@ bytes are written into a fresh 8-byte buffer instead."
       (if (if (= (logand fn 7) 6) (>= fn 4096) 0)
           (if (= (ptr-read-u64 fn -6) 1047) (- fn 6) 0)
         0))
+    (defun m5_fx_prepared_hit (box)
+      ;; Reject an expired stamp before touching the FX table mirror. An
+      ;; assignment to the table variable can replace its value in place.
+      (if (/= (ptr-read-u64 box 32) (m5_fx_prepare_epoch)) 0
+        (let* ((state (data-addr nl_fx_tbl_cache)))
+          (if (if (/= (ptr-read-u64 state 16) 0) 1
+                (/= (ptr-read-u64 (data-addr nl_thread_registry) 0) 0)) 0
+            (let* ((entry (if (= (ptr-read-u64 state 8)
+                                 (ptr-read-u64 (data-addr nl_mxcache_epoch) 0))
+                              (ptr-read-u64 state 0) 0)))
+              (if (= entry 0) 0
+                (if (= (nl_imm_int (nl_record_slot_word entry 0)) (ptr-read-u64 box 24))
+                    (ptr-read-u64 box 16) 0)))))))
     (defun m5_fx_prepared_rec (box env)
-      ;; Cache only for the single-owner evaluator: a worker can publish
-      ;; a table write concurrently with a record lookup.
-      (if (/= (ptr-read-u64 (data-addr nl_thread_registry) 0) 0) 0
-        (let* ((entry (nl_fx_tbl_entry))
-               (table (if (= entry 0) 0 (nl_record_slot_word entry 0)))
-               (stamp (m5_fx_prepare_epoch)))
-          (if (if (= table 0) 0
-                (if (= (nl_imm_int table) (ptr-read-u64 box 24))
-                    (= stamp (ptr-read-u64 box 32)) 0))
-              (ptr-read-u64 box 16)
-            (m5_fx_prepare_rec box env table)))))
+      (let* ((hit (m5_fx_prepared_hit box)))
+        (if (/= hit 0) hit
+          (if (/= (ptr-read-u64 (data-addr nl_thread_registry) 0) 0) 0
+            (let* ((entry (nl_fx_tbl_entry)))
+              (if (= entry 0) 0
+                (m5_fx_prepare_rec box env (nl_record_slot_word entry 0))))))))
     (defun m5_fx_prepare_rec (box env table)
       ;; Preparing a positive entry never invokes Lisp. The ordinary
       ;; resolver performs first-call compilation on a miss.
@@ -33779,7 +33813,7 @@ bytes are written into a fresh 8-byte buffer instead."
                      (head (if (if (= (logand body 7) 2) (= (m5_fx_env_ok captured 0) 1) 0)
                                (m5_fx_peek_body body env) 0))
                      (rec (if (> head 1) (m5_fx_rec_valid head captured formals) 0)))
-                (if (= rec 0) 0
+                (if (if (= rec 0) 1 (/= (nl_vector_slot_word rec 7) 3)) 0
                   (seq
                    ;; Refreshing an immediate stamp is not an escape.
                    (if (= rec (ptr-read-u64 box 16)) 0
@@ -34401,10 +34435,12 @@ bytes are written into a fresh 8-byte buffer instead."
     (defun m5_fx_slot_word (slot _pad)
       (heap-read-u64 slot 0))
     (defun m5_fx_call_words (rec fn argp argc env oslot resw _pad)
+      (m5_fx_call_words_arity rec fn argp argc env oslot resw (m5_fx_arity_code rec argc)))
+    (defun m5_fx_call_words_arity (rec fn argp argc env oslot resw arity)
       (let* ((frame (nl_n4_push_words env fn argp argc)))
         (m5_fx_call_words_done
          (m5_fx_run (nl_vector_slot_word rec 0) (wf_bytecode_w_int (nl_vector_slot_word rec 1))
-                    env oslot 0 (m5_fx_arity_code rec argc) argp resw)
+                    env oslot 0 arity argp resw)
          env oslot resw frame 0)))
     (defun m5_fx_call_words_done (st env oslot resw frame _pad)
       (if (= st -1)
