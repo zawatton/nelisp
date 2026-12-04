@@ -108,7 +108,11 @@
              (let ((operator (nth 1 frame)))
                (when (memq operator '(fxc-undef2 fxc-nothere2 call-edge-fx-entry
                                       call-edge-byte-entry funcall apply mapcar mapc))
-                 (push operator operators))))
+                 ;; GNU exposes spread arguments in the apply frame.
+                 ;; Check the operator there and arguments in the other frames.
+                 (push (if (eq operator 'apply) operator
+                         (cons operator (nthcdr 2 frame)))
+                       operators))))
            (prin1 (nreverse operators))
            (terpri)
            (error "probe-error")))
