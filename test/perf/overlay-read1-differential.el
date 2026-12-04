@@ -1,0 +1,60 @@
+;;; overlay-read1-differential.el --- Overlay mutation trace -*- lexical-binding: t; -*-
+
+(defvar overlay-read1-random-state 1)
+
+(defun overlay-read1-random (limit)
+  (setq overlay-read1-random-state
+        (% (* 48271 overlay-read1-random-state) 2147483647))
+  (% overlay-read1-random-state limit))
+
+(defun overlay-read1-trace (seed)
+  (let ((overlay-read1-random-state seed))
+    (with-temp-buffer
+      (insert "abcdefghijklmnop")
+      (let ((slots (make-vector 12 nil))
+            (id 0))
+        (dotimes (step 300)
+          (let* ((index (overlay-read1-random (length slots)))
+                 (overlay (aref slots index))
+                 (a (1+ (overlay-read1-random (point-max))))
+                 (b (1+ (overlay-read1-random (point-max))))
+                 (begin (min a b))
+                 (end (max a b))
+                 (operation (overlay-read1-random 6)))
+            (cond
+             ((or (null overlay) (= operation 0))
+              (when overlay (delete-overlay overlay))
+              (setq overlay (make-overlay begin end nil
+                                           (= (overlay-read1-random 2) 0)
+                                           (= (overlay-read1-random 2) 0)))
+              (setq id (1+ id))
+              (overlay-put overlay 'trace-id id)
+              (overlay-put overlay 'trace-property id)
+              (overlay-put overlay 'priority (cons (% id 4) id))
+              (aset slots index overlay))
+             ((= operation 1) (move-overlay overlay begin end))
+             ((= operation 2) (delete-overlay overlay))
+             ((= operation 3)
+              (overlay-put overlay 'trace-property
+                           (let ((value (overlay-read1-random 8)))
+                             (and (> value 0) value))))
+             ((= operation 4)
+              (goto-char a)
+              (insert (make-string (1+ (overlay-read1-random 4)) ?x)))
+             (t (delete-region begin end)))
+            (let ((overlays (overlays-in (point-min) (point-max)))
+                  (position (point-min))
+                  (values nil))
+              (while (<= position (point-max))
+                (push (get-char-property position 'trace-property) values)
+                (setq position (1+ position)))
+              (prin1 (list seed step
+                           (mapcar (lambda (item)
+                                     (list (overlay-start item) (overlay-end item)
+                                           (overlay-properties item)))
+                                   overlays)
+                           (nreverse values)))
+              (terpri))))))))
+
+(dolist (seed '(11 1729 314159))
+  (overlay-read1-trace seed))
