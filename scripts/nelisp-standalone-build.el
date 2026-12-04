@@ -33585,6 +33585,20 @@ bytes are written into a fresh 8-byte buffer instead."
     ;; changes the cell, hence FN), the record is not retired, the arity fits
     ;; and the evaluator is not in dynamic-binding mode (`m5_fx_covered_rec').
     (defun m5_fx_site_rec (cache fn argc env)
+      (if (= (m5_fx_prepared_box fn) 0)
+          (m5_fx_site_rec_legacy cache fn argc env)
+        ;; The callee owns the live record now. Keep the original site slots
+        ;; warm for generated native call sites without revalidating them.
+        (let* ((rec (m5_fx_covered fn argc env 0)))
+          (seq (if (if (= rec 0) 0
+                     (if (= cache 0) 0
+                       (if (= (nl_vector_slot_word cache 3) fn)
+                           (/= (nl_vector_slot_word cache 4) rec)
+                         1)))
+                   (if (= (nl_sb_worker_p env) 0) (m5_fx_funcall_site_fill cache fn rec) 0)
+                 0)
+               rec))))
+    (defun m5_fx_site_rec_legacy (cache fn argc env)
       (if (if (= cache 0) 0
             (if (= (nl_sb_worker_p env) 1) 0
               (if (/= (logand (heap-read-u64 (+ env 112) 0) 2097152) 0) 0

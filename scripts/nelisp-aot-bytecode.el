@@ -1330,15 +1330,18 @@ See `wf_aot_swp' and `wf_aot_fb'."
          ;; a zero-fresh state is never valid).
          (if (= (ptr-read-u64 (data-addr nl_aot_state) 24)
                 (+ (ptr-read-u64 (data-addr nl_mxcache_epoch) 0) 1))
-             (logand (shr (ptr-read-u64 (data-addr nl_aot_state) 16)
-                          (logand (+ (shr p 3) (shr p 9)) 63))
-                     1)
+             (if (= (logand (shr (ptr-read-u64 (data-addr nl_aot_state) 16)
+                                  (logand (+ (shr p 3) (shr p 9)) 63))
+                             1)
+                     0)
+                 0
+               (/= p (ptr-read-u64 (data-addr nl_aot_state) 32)))
            1))
        (defun wf_aot_mask_sync (v)
          ;; No VM arm.  Once the table is sealed, rebuild the call-arm filter and the per-id
-         ;; caches in nl_aot_state: +16 filter, +24 epoch+1 (valid flag), +32+8i the
-         ;; installed object WORD, +96 the table data address (entry counters),
-         ;; +104+8i the constants data address.  Lisp objects do not move (the
+         ;; caches in nl_aot_state: +16 filter, +24 epoch+1 (valid flag),
+         ;; +32 the most recent confirmed miss, +96 table data (entry counters),
+         ;; +208+8i the object word, +336+8i the constants data address.  Lisp objects do not move (the
          ;; production collector is mark+sweep).
          (if (= (ptr-read-u64 (data-addr nl_aot_state) 24)
                 (+ (ptr-read-u64 (data-addr nl_mxcache_epoch) 0) 1))
@@ -1354,6 +1357,7 @@ See `wf_aot_swp' and `wf_aot_fb'."
                                0)
                              (setq i (+ i 1)))))
                     (ptr-write-u64 (data-addr nl_aot_state) 16 m)
+                    (ptr-write-u64 (data-addr nl_aot_state) 32 0)
                     (ptr-write-u64 (data-addr nl_aot_state) 96 (+ (nl_word_payload v) 8))
                     (ptr-write-u64 (data-addr nl_aot_state) 176 (+ (nl_word_payload v) (+ 8 (* 16 n))))
                     ;; Lean words 6/7: the captured autoload-do-load object and `autoload',
@@ -1457,11 +1461,16 @@ See `wf_aot_swp' and `wf_aot_fb'."
            (let* ((v (if (= (wf_aot_maybe (nl_word_payload func)) 0) 0 (wf_aot_vec env))))
              (if (= v 0) 2
                (let* ((aid (seq (wf_aot_mask_sync v) (wf_aot_find_in v func))))
-                 (if (= aid 0) 2
-                   (if (= (ptr-read-u64 (data-addr nl_aot_state) 24)
-                          (+ (ptr-read-u64 (data-addr nl_mxcache_epoch) 0) 1))
-                       (wf_aot_call (- aid 1) func mem first argc env)
-                     2)))))))
+                 (if (= (ptr-read-u64 (data-addr nl_aot_state) 24)
+                        (+ (ptr-read-u64 (data-addr nl_mxcache_epoch) 0) 1))
+                     (if (= aid 0)
+                         ;; A miss on a sealed table cannot become a hit
+                         ;; until its cached filter is rebuilt. The payload
+                         ;; address is only compared, never dereferenced.
+                         (seq (ptr-write-u64 (data-addr nl_aot_state) 32 (nl_word_payload func))
+                              2)
+                       (wf_aot_call (- aid 1) func mem first argc env))
+                   2))))))
        (defun wf_aot_vm_call (env mem sp argc cell)
          ;; Hook in the VM fast loop's call arm, before `wf_bytecode_call_subr', for
          ;; a call of an installed callee: 2 = not handled, 0 = value stored at the
