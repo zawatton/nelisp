@@ -27661,10 +27661,12 @@ bytes are written into a fresh 8-byte buffer instead."
     (defun wf_bytecode_w_call_words (env function mem fi argc def tag)
       (let* ((out (+ mem (* fi 8)))
              (argv (+ out 8))
-             (rec (if (or (= tag 23) (= (m5_fx_closure_def_p def) 1))
-                      (m5_fx_covered def argc env 0) 0))
-             (st (if (= rec 0) -3
-                   (m5_fx_call_words rec function argv argc env 0 out 0))))
+             (rec (if (> argc 255) 0
+                    (if (or (= tag 23) (= (m5_fx_closure_def_p def) 1))
+                        (m5_fx_covered_rec def env 0 0) 0)))
+             (arity (if (= rec 0) -1 (m5_fx_arity_code rec argc)))
+             (st (if (< arity 0) -3
+                   (m5_fx_call_words_arity rec function argv argc env 0 out arity))))
         (if (= st -3)
             (let* ((tail 3) (i (- argc 1)))
               (seq
@@ -33827,7 +33829,7 @@ bytes are written into a fresh 8-byte buffer instead."
         (if (= (nl_fx_disabled) 1) 0
           (let* ((box (m5_fx_prepared_box fn0))
                  (cached (if (= box 0) 0 (m5_fx_prepared_rec box env))))
-            (if (and (/= cached 0) (= (nl_vector_slot_word cached 7) 3)) cached
+            (if (/= cached 0) cached
               (let* ((fn (nl_cl_unwrap fn0)))
                 (if (/= (heap-sexp-tag-word fn) 7) 0
                   (m5_fx_closure_rec (nl_cons_car_word fn) (nl_cons_cdr_word fn) env scratch))))))))
