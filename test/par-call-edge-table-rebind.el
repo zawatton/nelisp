@@ -1,10 +1,17 @@
 ;;; par-call-edge-table-rebind.el --- Replace the table with a warm callee -*- lexical-binding: t; -*-
 
+(defvar nelisp--fx-table)
+
 (eval '(defun par-call-edge-table-callee () 'original) t)
 (eval '(defun par-call-edge-table-probe () 'replacement) t)
 
 (let* ((callee (symbol-function 'par-call-edge-table-callee))
-       (invoke (byte-compile '(lambda (fn) (funcall fn)))))
+       (rebind (byte-compile
+                '(lambda (fn)
+                   (let ((before (funcall fn)))
+                     ;; The immediate store does not advance the escape counter.
+                     (setq nelisp--fx-table nil)
+                     (list before (funcall fn)))))))
   (if (fboundp 'nelisp--fx-register)
       (let* ((table nelisp--fx-table)
              (body (nthcdr 3 (nelisp--closure-cons callee))))
@@ -18,16 +25,9 @@
           (unwind-protect
               (progn
                 (puthash body replacement table)
-                (prin1 (funcall invoke callee))
-                (terpri)
-                (funcall invoke callee)
-                ;; The immediate store does not touch the arena escape counter.
-                (set 'nelisp--fx-table nil)
-                (prin1 (funcall invoke callee))
+                (prin1 (funcall rebind callee))
                 (terpri))
             (set 'nelisp--fx-table table)
             (puthash body original table))))
-    (prin1 (funcall invoke (symbol-function 'par-call-edge-table-probe)))
-    (terpri)
-    (prin1 (funcall invoke callee))
+    (prin1 (list (par-call-edge-table-probe) (funcall callee)))
     (terpri)))

@@ -1,2 +1,1 @@
-replacement
-original
+(replacement original)
