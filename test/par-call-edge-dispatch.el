@@ -17,7 +17,17 @@
 (when (fboundp 'nelisp--fx-register)
   (dolist (name '(fxc-undef2 fxc-nothere2 call-edge-fx-entry call-edge-signal
                  call-edge-throw call-edge-recursion))
-    (nelisp--fx-register name)))
+    (nelisp--fx-register name))
+  (dolist (entry '((fxc-undef2 . -1047) (call-edge-fx-entry . nil)))
+    (let* ((function (symbol-function (car entry)))
+           (body (nthcdr 3 (nelisp--closure-cons function)))
+           (record (gethash body nelisp--fx-table)))
+      (unless (and (vectorp record)
+                   (if (cdr entry) (= (aref record 1) (cdr entry))
+                     (> (aref record 1) -16)))
+        (error "Unexpected dispatch tier for %S" (car entry))))))
+(unless (byte-code-function-p (symbol-function 'call-edge-byte-entry))
+  (error "Bytecode caller was not installed"))
 
 (defvar call-edge-frozen (symbol-function 'fxc-nothere2))
 
@@ -104,8 +114,24 @@
            (error "probe-error")))
       t)
 
-(let ((debug-on-error t))
-  (dolist (entry '(call-edge-byte-entry call-edge-fx-entry fxc-undef2
-                   call-edge-funcall-entry call-edge-apply-entry
-                   call-edge-mapcar-entry call-edge-mapc-entry))
-    (condition-case nil (funcall entry 7) (error nil))))
+(dolist (debug '(nil t))
+  (let ((debug-on-error debug))
+    (prin1 (list 'debug-on-error debug))
+    (terpri)
+    (dolist (entry '(call-edge-byte-entry call-edge-fx-entry fxc-undef2
+                     call-edge-funcall-entry call-edge-apply-entry
+                     call-edge-mapcar-entry call-edge-mapc-entry))
+      (condition-case nil (funcall entry 7) (error nil)))))
+
+;; These closures share the body and carry separate mutable captures.
+(eval '(defun call-edge-counter (value)
+         (lambda (delta) (setq value (+ value delta)))) t)
+(let ((first (call-edge-counter 0))
+      (second (call-edge-counter 100)))
+  (fset 'fxc-nothere2 first)
+  (prin1 (list 'capture-first (call-edge-byte-entry 1) (fxc-undef2 2)))
+  (terpri)
+  (fset 'fxc-nothere2 second)
+  (prin1 (list 'capture-second (call-edge-byte-entry 1) (call-edge-fx-entry 2)
+               (funcall first 0)))
+  (terpri))
