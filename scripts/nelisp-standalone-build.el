@@ -1005,6 +1005,8 @@ WORD, m5_fx_word_ptr for a non-symbol pointer WORD that is not a view).")
      ;; plain-head fast paths, +208+8i installed object words and +336+8i constants
      ;; data addresses (16 rows).  Zero-fresh on every start.
      464
+     ;; Write masks indexed by the low bits of each watched cons address.
+     262144
      ;; Addresses and write masks for objects used by prepared FX entries.
      2097152
      ;; Prepared FX structural mutation epoch.
@@ -1473,6 +1475,11 @@ storage — not an arena reservation."
                               (+ (nelisp-standalone--catch-head-offset) 8 128 32 56 96 512 16 128 64 2048 24 32 272 2072 64
                                  (if (nelisp-standalone--census-p) 512 0)
                                  8)
+                              :section 'bss :bind 'global :type 'object))
+    (list (nelisp-link-symbol "nl_fx_cons_filter"
+                              (- (nelisp-standalone--driver-bss-size) 262144 2097152 8 4096 65536 184
+                                 (if (eq (nelisp-standalone-arena-rewrite-target) 'windows-x86_64)
+                                     160 0))
                               :section 'bss :bind 'global :type 'object))
     (list (nelisp-link-symbol "nl_fx_dependencies"
                               (- (nelisp-standalone--driver-bss-size) 2097152 8 4096 65536 184
@@ -17664,18 +17671,24 @@ list groups retain the original leaves/default exactly."
       (if (= (logand header 192) 192) (wf_dirty) (wf_dirty_escape)))
     (defun wf_dirty_fx_vector (vector)
       (wf_dirty_fx_vector_header (ptr-read-u64 (nl_word_payload vector) 0)))
-    (defun wf_dirty_fx_address (address)
-      (if (= (nl_fx_dependency_matches address 3) 1)
-          (wf_dirty)
-        (wf_dirty_escape)))
-    (defun wf_dirty_fx_object (object)
-      (wf_dirty_fx_address (nl_word_payload object)))
+    (defun nl_fx_cons_filter_index (address)
+      (logand (shr address 4) 262143))
+    (defun wf_dirty_fx_cons (cell mask)
+      ;; The writer has already checked that CELL is a direct cons or its
+      ;; view. The small filter is a conservative rejection test. Aliases
+      ;; still go through the exact address check before bumping the epoch.
+      (let* ((address (if (= (logand cell 7) 2) (- cell 2) (ptr-read-u64 cell 8))))
+        (if (and (/= (logand (ptr-read-u8 (data-addr nl_fx_cons_filter)
+                                         (nl_fx_cons_filter_index address)) mask) 0)
+                 (= (nl_fx_dependency_matches address mask) 1))
+            (wf_dirty)
+          (wf_dirty_escape))))
+    (defun wf_dirty_fx_object (cell)
+      (wf_dirty_fx_cons cell 1))
     (defun wf_dirty_fx_cdr (cell)
       ;; A cached capture retains the binding cons, and reads its cdr live.
       ;; A cell that also belongs to a watched spine still invalidates.
-      (if (= (nl_fx_dependency_matches (nl_word_payload cell) 2) 1)
-          (wf_dirty)
-        (wf_dirty_escape)))
+      (wf_dirty_fx_cons cell 2))
     ;; Writes can also replace the FX table's backing arrays during growth.
     ;; Keep the conservative barrier if the cached owner is temporarily stale.
     (defun wf_dirty_hash_table (table)
@@ -33889,17 +33902,30 @@ bytes are written into a fresh 8-byte buffer instead."
             (if (if (= kind 1) (> entry 0) (= entry -3))
                 (ptr-read-u64 box 16) 0))
         0))
+    (defun m5_fx_watch_cons_filter (address mask)
+      (let* ((filter (data-addr nl_fx_cons_filter))
+             (index (nl_fx_cons_filter_index address))
+             (old (ptr-read-u8 filter index)))
+        (if (= (logand old mask) mask) 0
+          (ptr-write-u8 filter index (logior old mask)))))
     (defun m5_fx_watch_address (address mask)
       (let* ((slot (nl_fx_dependency_address address))
              (first (ptr-read-u64 slot 0)))
         (if (or (= first 0) (= (logand first -8) address))
-            (ptr-write-u64 slot 0 (logior address first mask))
+            (if (= (logand first mask) mask) 0
+              (seq (m5_fx_watch_cons_filter address mask)
+                   (ptr-write-u64 slot 0 (logior address first mask))))
           (if (/= (logand first 4) 0)
-              (ptr-write-u64 slot 0 (logior first mask))
+              (seq (m5_fx_watch_cons_filter address mask)
+                   (ptr-write-u64 slot 0 (logior first mask)))
             (let* ((second (ptr-read-u64 slot 8)))
               (if (or (= second 0) (= (logand second -8) address))
-                  (ptr-write-u64 slot 8 (logior address second mask))
-                (ptr-write-u64 slot 0 (logior (logand first 3) (logand second 3) mask 4))))))))
+                  (if (= (logand second mask) mask) 0
+                    (seq (m5_fx_watch_cons_filter address mask)
+                         (ptr-write-u64 slot 8 (logior address second mask))))
+                (seq (m5_fx_watch_cons_filter address mask)
+                     (ptr-write-u64 slot 0
+                                    (logior (logand first 3) (logand second 3) mask 4)))))))))
     (defun m5_fx_watch_object (object)
       (if (and (/= object 0) (= (logand object 1) 0))
           (let* ((address (nl_word_payload object)))
