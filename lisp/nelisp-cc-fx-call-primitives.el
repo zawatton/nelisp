@@ -386,7 +386,7 @@
                          (tail (- zb gb)))
                     (seq (nl_gb_mcopy od nd gb)
                          (nl_gb_mcopy (+ od (- cap tail)) (+ nd (- ncap tail)) tail)
-                         (wf_dirty)
+                         (wf_dirty_escape)
                          (ptr-write-u64 r 24 w)
                          1)))))))))
     ;; The character (shifted left 3) and byte count of the internal sequence at byte BI of the
@@ -575,6 +575,8 @@
                                           (ptr-write-u64 (- w 4) 8 nbytes))
                                    0)
                                  w)))))))))))))
+    ;; The gap-buffer writers update only buffer metadata and private bytes.
+    ;; Keep the escape barrier without expiring prepared Lisp entries.
     ;; Insert the string word SW at the gap start of record B (reserving room): the character
     ;; count as a fixnum word, or 0 (declined).
     (defun nl_gb_insert_w (b sw0)
@@ -590,7 +592,7 @@
                     (let* ((blen (sar (ptr-read-u64 r 112) 2)) (gb (sar (ptr-read-u64 r 144) 2))
                            (k (nl_gb_put (ptr-read-u64 h 24) gb (- sw 4) uni0)))
                       (if (/= k nb) 0
-                        (seq (wf_dirty)
+                        (seq (wf_dirty_escape)
                              (if (= uni0 1) 0 (if (= (nl_gb_wide_p (- sw 4)) 1) (ptr-write-u64 r 136 7) 0))
                              (nl_gb_cache_ins r blen n nb)
                              (ptr-write-u64 r 112 (+ (ptr-read-u64 r 112) (shl n 2)))
@@ -667,7 +669,7 @@
                                 (setq j (+ j 1))
                                 (if (= uni 1) 0 (if (= (nl_gb_wide_p (- w 4)) 1) (setq wd 1) 0))))))
                      (if (= bad 1) -3
-                       (seq (wf_dirty)
+                       (seq (wf_dirty_escape)
                             (if (= wd 1) (ptr-write-u64 r 136 7) 0)
                             (nl_gb_cache_ins r blen kc k)
                             (ptr-write-u64 r 112 (+ (shl (+ blen kc) 2) 1))
@@ -738,7 +740,7 @@
                                       (if (= prev cur) (setq stall 1)
                                         (seq (setq cur prev) (setq rem (- rem 1))))))
                                   (setq rem (- 0 rem)))))
-                             (wf_dirty)
+                             (wf_dirty_escape)
                              (ptr-write-u64 r 104 (if (= cur (+ blen 1)) 3 (+ (shl cur 2) 1)))
                              (ptr-write-u64 resw 0 (+ (shl rem 2) 1))
                              0)))))))))))))
@@ -823,7 +825,7 @@
         (seq
          (if (= s e) 0
         (seq
-         (wf_dirty)
+         (wf_dirty_escape)
          (nl_gb_delete_text r h (- s 1) (- e 1))
          (if (= ns 3) 0
            (let* ((om (sar ns 2)))
@@ -919,7 +921,7 @@
                                                 (blen (sar (ptr-read-u64 r 112) 2))
                                                 (k 0) (nb (* count cl)))
                                            (seq
-                                            (wf_dirty)
+                                            (wf_dirty_escape)
                                             (if (= cl 1)
                                                 (let* ((v (logand ch 255)) (v8 (* v 72340172838076673)))
                                                   (seq
@@ -1005,7 +1007,7 @@
                           (if (= fx 1)
                               (if (>= (sar x 2) 0)
                                   (if (<= (sar x 2) len)
-                                      (seq (wf_dirty) (nl_gb_move r h (sar x 2)) 3)
+                                      (seq (wf_dirty_escape) (nl_gb_move r h (sar x 2)) 3)
                                     0)
                                 0)
                             0)
@@ -1027,7 +1029,7 @@
                                         (if (>= (sar x 2) 0)
                                             (if (<= (sar x 2) (sar y 2))
                                                 (if (<= (sar y 2) len)
-                                                    (seq (wf_dirty)
+                                                    (seq (wf_dirty_escape)
                                                          (nl_gb_delete_text r h (sar x 2) (sar y 2))
                                                          3)
                                                   0)
@@ -1088,7 +1090,7 @@
                          (if (= uni 1) -1 (nl_gb_utf8_chars d gb (+ gb m)))))))
              (if (< n 0) -3
                (let* ((blen (sar (ptr-read-u64 r 112) 2)))
-                 (seq (wf_dirty)
+                 (seq (wf_dirty_escape)
                       (if (= uni 1) 0 (if (< n m) (ptr-write-u64 r 136 7) 0))
                       (nl_gb_cache_ins r blen n m)
                       (ptr-write-u64 r 112 (+ (ptr-read-u64 r 112) (shl n 2)))
@@ -1576,7 +1578,7 @@
                     -3
                   (let* ((pos (+ (shl target 2) 1)))
                     (seq
-                     (wf_dirty)
+                     (wf_dirty_escape)
                      (ptr-write-u64 r 104 (if (= pos (+ gap 4)) 3 pos))
                      (ptr-write-u64 resw 0 3)
                      0)))))))))
@@ -1647,7 +1649,7 @@
                    0)
                  (if (> n 0)
                      (let* ((new (+ pt n)))
-                       (seq (wf_dirty)
+                       (seq (wf_dirty_escape)
                             (ptr-write-u64 r 104 (if (= new gap) 3 (+ (shl (+ new 1) 2) 1)))))
                    0)
                  (ptr-write-u64 resw 0 (+ (shl n 2) 1))
@@ -1724,7 +1726,7 @@
                                           (if (< lo 5) -3
                                             (if (> hi (+ len 4)) -3
                                               (let* ((np (if (< pt lo) lo (if (> pt hi) hi pt))))
-                                                (seq (wf_dirty)
+                                                (seq (wf_dirty_escape)
                                                      (ptr-write-u64 (- b 6) 64 lo)
                                                      (ptr-write-u64 (- b 6) 72 hi)
                                                      (ptr-write-u64 (- b 6) 104 (if (= np (+ blen 4)) 3 np))
@@ -1734,7 +1736,7 @@
                                   -3))
                             (if (= id 49)
                                 (if (= argc 0)
-                                    (seq (wf_dirty)
+                                    (seq (wf_dirty_escape)
                                          (ptr-write-u64 (- b 6) 64 3)
                                          (ptr-write-u64 (- b 6) 72 3)
                                          (ptr-write-u64 resw 0 3)
