@@ -33874,7 +33874,14 @@ bytes are written into a fresh 8-byte buffer instead."
         (if (if (<= nlocals -16)
                 (= (m5_fx_entry_check (nl_vector_slot_word code 1) env) 0)
               0)
-            9
+            ;; Only a checked CONST/RETURN row can run without an
+            ;; observable activation. Other native rows keep their frame.
+            (if (and (= (nl_vector_length code) 6)
+                     (= (nl_vector_slot_word code 1) 3)
+                     (= (nl_vector_slot_word code 0) 69)
+                     (= (nl_vector_slot_word code 2) 5)
+                     (= (nl_vector_slot_word code 4) 1))
+                13 9)
           5)))
     (defun m5_fx_covered_rec (fn0 env scratch _pad)
       (if (/= (logand (ptr-read-u64 env 112) 2097152) 0) 0
@@ -34565,10 +34572,20 @@ bytes are written into a fresh 8-byte buffer instead."
                        (m5_fx_leaf_result_w code env 0 arity argp) 2)))
         (if (if (= leaf 2) 0 (/= leaf 0))
             (m5_fx_take leaf resw)
-          (let* ((frame (nl_n4_push_words env fn argp argc)))
-            (m5_fx_call_words_done
-             (m5_fx_run code nlocals env (if (= kind 9) -1 oslot) 0 arity argp resw)
-             env oslot resw frame 0)))))
+          (let* ((native (if (= kind 13)
+                             (m5_fx_call_native_leaf code nlocals env arity argp resw)
+                           -3)))
+            (if (= native 0) 0
+              (let* ((frame (nl_n4_push_words env fn argp argc)))
+                (m5_fx_call_words_done
+                 (m5_fx_run code nlocals env (if (>= kind 9) -1 oslot) 0 arity argp resw)
+                 env oslot resw frame 0)))))))
+    (defun m5_fx_call_native_leaf (code nlocals env arity argp resw)
+      (if (and (< (ptr-read-u64 env 96) 98)
+               (/= (ptr-read-u64 (data-addr nl_prof_state) 8) env))
+          (if (= (nc_run (- -16 nlocals) code env -1 0 arity argp resw) -1)
+              0 -3)
+        -3))
     (defun m5_fx_call_words_done (st env oslot resw frame _pad)
       (if (= st -1)
           (m5_fx_take (nl_n4_finish_w (heap-read-u64 resw 0) env 0 frame) resw)

@@ -657,7 +657,7 @@ Answers (STMTS . RESULT-TEMP)."
                           (seq (ptr-write-u64 (+ env 96) 0 (+ depth 2))
                                (let* ((status
                                        (,(intern (format "nc_%d" id)) (ptr-read-u64 (+ rec 2) 0) env
-                                        (if (= (ptr-read-u64 box 24) 9) -1 0) 0
+                                        (if (>= (ptr-read-u64 box 24) 9) -1 0) 0
                                         (+ argc ,restbits) stk resw)))
                                  (ptr-write-u64 env 96 depth)
                                  status)))))
@@ -1199,19 +1199,20 @@ BODY-FACTORY receives the original lowering after frame sizing facts are set."
              ;; nc5: GNU's frame push -- nil (no lexical name to watch) answers
              ;; without the call, and the main thread's root mark and release
              ;; are the stack top itself (`nl_root_mark' / `nl_root_release').
-             (let* ((base (+ (nl_word_payload code) 8))
-                    (ec (ptr-read-u64 base 8)))
-             (if (if (or (= out -1) (= ec 3)) 0
-                   ;; nc5: an unchanged generation (`m5_fx_entry_check''s second
-                   ;; test: slot K of a vector WORD at WORD + 2 + 8K) inline too.
-                   (if (if (= (logand ec 7) 6)
-                           (let* ((ecell (ptr-read-u64 (+ ec 2) 0)))
-                             (if (= (logand ecell 7) 6)
-                                 (= (ptr-read-u64 (+ ecell 2) 0) (ptr-read-u64 (+ ec 10) 0))
-                               0))
-                         0)
-                       0
-                     (/= (nc_entry_check ec env) 0)))
+             (let* ((base (+ (nl_word_payload code) 8)))
+             ;; A prepared caller passes OUT=-1 with its live result word
+             ;; in WOUT. The prepared epoch protects the validated guard.
+             (if (if (= out -1) 0
+                   (let* ((ec (ptr-read-u64 base 8)))
+                     (if (= ec 3) 0
+                       (if (if (= (logand ec 7) 6)
+                               (let* ((ecell (ptr-read-u64 (+ ec 2) 0)))
+                                 (if (= (logand ecell 7) 6)
+                                     (= (ptr-read-u64 (+ ecell 2) 0) (ptr-read-u64 (+ ec 10) 0))
+                                   0))
+                             0)
+                           0
+                         (/= (nc_entry_check ec env) 0)))))
                  -3
                (let* ((mark (if (= (heap-read-u64 (data-addr nl_thread_registry) 0) 0)
                                 (heap-read-u64 (data-addr nl_rootstack_top) 0)
