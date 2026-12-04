@@ -107,23 +107,57 @@ must not starve screen updates indefinitely.")
         (funcall original gui-default nil)
       (funcall original requested-lines force-one))))
 
-(defun nelisp-gui-frontend--window-tree-lines (frame-lines)
-  "Return the ordinary-window plus minibuffer rows for FRAME-LINES.
-GNU GTK 31.1 leaves about one sixth of the frame grid outside that tree."
-  (max 2 (/ (+ (* 5 (max 1 frame-lines)) 5) 6)))
+(defun nelisp-gui-frontend--drawn-top-chrome-pixels (frame)
+  "Return FRAME's physically realized menu and tool bar pixel height."
+  (+ (emacs-frame-pixels-menu-bar-height frame)
+     (if (> (emacs-frame-tool-bar-lines frame) 0)
+         (max 0 (emacs-frame-tool-bar-pixel-height frame))
+       0)))
+
+(defun nelisp-gui-frontend--window-tree-lines (frame-lines &optional frame)
+  "Return ordinary-window plus minibuffer rows for FRAME-LINES.
+Use realized bar pixels, including GNU's combined-bar allocation reserve."
+  (let* ((frame (or frame (emacs-frame-selected-frame)))
+         (cell-height (max 1 (emacs-frame-frame-char-height frame)))
+         (text-area-height (* (max 0 frame-lines) cell-height))
+         (menu-height (emacs-frame-pixels-menu-bar-height frame))
+         (toolbar-height
+          (if (> (emacs-frame-tool-bar-lines frame) 0)
+              (max 0 (emacs-frame-tool-bar-pixel-height frame))
+            0))
+         (chrome (+ menu-height toolbar-height))
+         (menu-rows
+          (if (> menu-height 0)
+              (max 3 (/ (+ menu-height (1- cell-height)) cell-height))
+            0))
+         (toolbar-rows
+          (if (> toolbar-height 0)
+              (max 3 (/ (+ toolbar-height (1- cell-height)) cell-height))
+            0))
+         ;; GNU keeps six logical rows allocated while either bar remains
+         ;; enabled, even though GTK paints the realized bars in fewer pixels.
+         ;; Use the actual bar pixels for the native frame, and cap that logical
+         ;; reserve to the six-row headroom (or the available height when small).
+         (reserved-bar-rows
+          (if (> chrome 0)
+              (min (/ (max 0 frame-lines) 6)
+                   (max 6 (+ menu-rows toolbar-rows)))
+            0))
+         (effective-chrome (max chrome (* reserved-bar-rows cell-height))))
+    (max 2 (/ (max 0 (- text-area-height effective-chrome)) cell-height))))
 
 (defun nelisp-gui-frontend--window-tree-lines-for-pixel-height (frame pixel-height)
   "Return XCB's shared window-tree rows for FRAME at PIXEL-HEIGHT."
   (let* ((cell-height (max 1 (emacs-frame-frame-char-height frame)))
-         (chrome (emacs-frame-pixels-top-chrome-height frame))
+         (chrome (nelisp-gui-frontend--drawn-top-chrome-pixels frame))
          (frame-lines (max 2 (/ (max 0 (- pixel-height chrome)) cell-height))))
-    (nelisp-gui-frontend--window-tree-lines frame-lines)))
+    (nelisp-gui-frontend--window-tree-lines frame-lines frame)))
 
 (defun nelisp-gui-frontend--native-size-matches-frame-p (frame width height)
   "Return non-nil if native XCB size WIDTH by HEIGHT matches FRAME."
   (and (= width (emacs-frame-frame-pixel-width frame))
        (= height (+ (emacs-frame-frame-pixel-height frame)
-                    (emacs-frame-pixels-top-chrome-height frame)))))
+                    (nelisp-gui-frontend--drawn-top-chrome-pixels frame)))))
 
 (defun nelisp-gui-frontend--remember-native-resize (width height)
   "Record WIDTH by HEIGHT before requesting that XCB resize."
@@ -173,7 +207,7 @@ GNU GTK 31.1 leaves about one sixth of the frame grid outside that tree."
                                    frame 'pixel-extra-width) 0))))
              (height (+ (* (emacs-frame-frame-height frame)
                            (emacs-frame-frame-char-height frame))
-                        (emacs-frame-pixels-top-chrome-height frame)))
+                        (nelisp-gui-frontend--drawn-top-chrome-pixels frame)))
              (left (emacs-frame-left frame))
              (top (emacs-frame-top frame)))
         (if (nelisp-gui-frontend--native-size-matches-frame-p
@@ -183,7 +217,7 @@ GNU GTK 31.1 leaves about one sixth of the frame grid outside that tree."
         (emacs-frame-pixels-resize
          frame width height
          (nelisp-gui-frontend--window-tree-lines
-          (emacs-frame-frame-height frame)))
+          (emacs-frame-frame-height frame) frame))
         (nelisp-gui-xcb-resize-width nelisp-gui-frontend--xcb width)
         (nelisp-gui-xcb-resize-height nelisp-gui-frontend--xcb height)
         (nelisp-gui-xcb-set-position nelisp-gui-frontend--xcb left top)
@@ -900,6 +934,12 @@ paints here.  Echo-area messages repaint at most every 0.2 s."
     (let ((nelisp-gui-frontend--startup-paint-time 0.0))
       (nelisp-gui-frontend--startup-redisplay))))
 
+(defun nelisp-gui-frontend--prepare-redisplay ()
+  "Load the full redisplay engine, then compile its startup hot paths."
+  (nelisp-gui-frontend--ensure-full-redisplay)
+  (when (fboundp 'emacs-redisplay--precompile-hot-path-functions)
+    (emacs-redisplay--precompile-hot-path-functions)))
+
 (defun nelisp-gui-frontend-open ()
   "Create the XCB frame and install the GUI providers.
 This is NeLisp's counterpart of GNU `frame-initialize': startup calls it
@@ -908,7 +948,7 @@ window-system frame it will be displayed in (prompts, fonts, frame size).
 `nelisp-gui-frontend-run' calls it when startup did not.  Idempotent.
 Return non-nil when the frame is open."
   (unless nelisp-gui-frontend--state
-    (nelisp-gui-frontend--ensure-full-redisplay)
+    (nelisp-gui-frontend--prepare-redisplay)
     (let* ((frame (emacs-frame-selected-frame))
            (cols (emacs-frame-width frame)) (lines (emacs-frame-height frame))
            (old-help-backend-bound (boundp 'emacs-help-gui-backend))

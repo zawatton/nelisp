@@ -2738,6 +2738,229 @@ buffer char at the overlay's start position."
                   (should (= calls 1))))))
         (when (buffer-live-p buffer) (kill-buffer buffer))))))
 
+(ert-deftest emacs-redisplay-test-token-overlay-sweep-matches-naive-at-boundaries ()
+  "The cached interval sweep preserves overlap and before/after events."
+  (with-temp-buffer
+    (insert "aa\nbb\ncc")
+    (let* ((overlays
+            (list (make-overlay 2 3 (current-buffer))
+                  (make-overlay 3 5 (current-buffer))
+                  (make-overlay 7 7 (current-buffer))
+                  (make-overlay 4 8 (current-buffer))))
+           (ranges '((1 4 nil) (4 7 nil) (7 9 t)))
+           (sweep nil))
+      (overlay-put (nth 0 overlays) 'before-string "B")
+      (overlay-put (nth 1 overlays) 'after-string "A")
+      (overlay-put (nth 2 overlays) 'before-string "Z")
+      (overlay-put (nth 3 overlays) 'face 'bold)
+      (setq sweep (emacs-redisplay--token-cache-overlay-sweep overlays))
+      (cl-loop for (start end include-end) in ranges do
+               (let ((expected (emacs-redisplay--token-cache-overlays
+                                overlays start end include-end))
+                     (actual (emacs-redisplay--token-cache-overlay-sweep-line
+                              sweep start end include-end)))
+                 (should (= (length expected) (length actual)))
+                 (dolist (overlay expected)
+                   (should (memq overlay actual))))))))
+
+(ert-deftest emacs-redisplay-test-token-overlay-sweep-does-not-rescan-bounds ()
+  "Per-line filtering reads the rebuild index, not every overlay again."
+  (with-temp-buffer
+    (let (overlays)
+      (dotimes (line 100)
+        (let ((start (point)))
+          (insert "abcdefgh\n")
+          (dotimes (index 2)
+            (let ((overlay (make-overlay (+ start index) (+ start index 2)
+                                         (current-buffer))))
+              (overlay-put overlay 'face 'bold)
+              (push overlay overlays)))))
+      (setq overlays (nreverse overlays))
+      (let ((sweep (emacs-redisplay--token-cache-overlay-sweep overlays))
+            (bounds-calls 0))
+        (cl-letf (((symbol-function 'emacs-redisplay--ovly-bounds)
+                   (lambda (overlay)
+                     (setq bounds-calls (1+ bounds-calls))
+                     (overlay-start overlay))))
+          ;; This function reads precomputed bounds and must not ask for them
+          ;; again; token-key construction remains linear in the line subset.
+          (dotimes (line 100)
+            (emacs-redisplay--token-cache-overlay-sweep-line
+             sweep (1+ (* line 9)) (+ 1 (* (1+ line) 9)) nil))
+          (should (= bounds-calls 0)))))))
+
+(ert-deftest emacs-redisplay-test-folded-decorated-source-uses-bounded-line-cache ()
+  "Folded decorations use per-line tokenization and omit hidden glyphs."
+  (emacs-redisplay-test--with-fresh-world
+    (let ((buffer (generate-new-buffer " *redisplay-folded-decorated-test*"))
+          (window (emacs-window-selected-window))
+          (display-calls 0) (cache-calls 0) (captured nil)
+          (original-display (symbol-function 'emacs-redisplay--display-tokens))
+          (original-cache (symbol-function 'emacs-redisplay--cached-display-tokens)))
+      (unwind-protect
+          (progn
+            (with-current-buffer buffer
+              (insert "heading\nhidden one\nhidden two\ntail\n")
+              (setq-local buffer-invisibility-spec '(r23-hidden))
+              (put-text-property 9 31 'invisible 'r23-hidden)
+              (let ((overlay (make-overlay 1 8 buffer))
+                    (fold (make-overlay 9 31 buffer))
+                    (decoration (make-overlay 15 16 buffer)))
+                (overlay-put overlay 'before-string ">")
+                (overlay-put fold 'invisible 'r23-hidden)
+                (overlay-put decoration 'before-string "!")
+                (dotimes (_index 260)
+                  (let ((extra (make-overlay 2 3 buffer)))
+                    (overlay-put extra 'face 'shadow)))))
+            (emacs-window-set-window-buffer window buffer)
+            (let* ((end (with-current-buffer buffer (point-max)))
+                   (text (with-current-buffer buffer
+                           (buffer-substring-no-properties 1 end)))
+                   (overlays (with-current-buffer buffer (overlays-in 1 end))))
+              (cl-letf (((symbol-function 'emacs-redisplay--standard-buffer-p)
+                         (lambda (_buffer) t))
+                        ((symbol-function 'emacs-redisplay--display-tokens)
+                         (lambda (&rest args)
+                           (setq display-calls (1+ display-calls)
+                                 captured (nconc captured (apply original-display args)))
+                           captured))
+                        ((symbol-function 'emacs-redisplay--cached-display-tokens)
+                         (lambda (&rest args)
+                           (setq cache-calls (1+ cache-calls))
+                           (apply original-cache args))))
+                (emacs-redisplay--source-entries
+                 window text 1 end 80 buffer overlays))
+              (should (> display-calls 0))
+              (should (= cache-calls 1))
+              (should
+               (cl-every
+                (lambda (token)
+                  (or (not (emacs-redisplay-glyph-p token))
+                      (let ((position (emacs-redisplay-glyph-buf-pos token)))
+                        (or (eq (emacs-redisplay-glyph-char token) ?!)
+                            (null position) (< position 9) (>= position 31)))))
+                captured))))
+        (when (buffer-live-p buffer) (kill-buffer buffer))))))
+
+(ert-deftest emacs-redisplay-test-small-folded-decoration-uses-bounded-token-walk ()
+  "A small folded decorated range completes in one visible token walk."
+  (emacs-redisplay-test--with-fresh-world
+    (let ((buffer (generate-new-buffer " *redisplay-small-folded-decoration*"))
+          (window (emacs-window-selected-window))
+          (display-calls 0) (cache-calls 0)
+          (original-display (symbol-function 'emacs-redisplay--display-tokens))
+          (original-cache (symbol-function 'emacs-redisplay--cached-display-tokens)))
+      (unwind-protect
+          (progn
+            (with-current-buffer buffer
+              (insert "heading\nhidden one\nhidden two\ntail\n")
+              (setq-local buffer-invisibility-spec '(r24-hidden))
+              (put-text-property 9 31 'invisible 'r24-hidden)
+              (let ((heading (make-overlay 1 8 buffer))
+                    (fold (make-overlay 9 31 buffer))
+                    (decoration (make-overlay 15 16 buffer)))
+                (overlay-put heading 'before-string ">")
+                (overlay-put fold 'invisible 'r24-hidden)
+                (overlay-put decoration 'before-string "!")))
+            (emacs-window-set-window-buffer window buffer)
+            (let* ((end (with-current-buffer buffer (point-max)))
+                   (text (with-current-buffer buffer
+                           (buffer-substring-no-properties 1 end)))
+                   (overlays (with-current-buffer buffer (overlays-in 1 end))))
+              (should (emacs-redisplay--folded-overlay-sweep-p buffer overlays))
+              (cl-letf (((symbol-function 'emacs-redisplay--display-tokens)
+                         (lambda (&rest args)
+                           (setq display-calls (1+ display-calls))
+                           (apply original-display args)))
+                        ((symbol-function 'emacs-redisplay--cached-display-tokens)
+                         (lambda (&rest args)
+                           (setq cache-calls (1+ cache-calls))
+                           (apply original-cache args))))
+                (emacs-redisplay--source-entries
+                 window text 1 end 80 buffer overlays))
+              (should (= display-calls 1))
+              (should (= cache-calls 0))))
+        (when (buffer-live-p buffer) (kill-buffer buffer))))))
+
+(defvar emacs-redisplay-test--mode-line-eval-value nil)
+
+(ert-deftest emacs-redisplay-test-mode-line-known-forms-skip-dynamic-compilation ()
+  "Known default mode-line eval forms are evaluated by direct function calls."
+  (let ((mode-line-modes-delimiters '("[" . "]"))
+        (buffer (generate-new-buffer " *redisplay-mode-line-known-eval*")))
+    (unwind-protect
+        (progn
+          (should (equal "["
+                         (emacs-redisplay--ml-eval-form
+                          '(car mode-line-modes-delimiters) buffer)))
+          (should (equal "]"
+                         (emacs-redisplay--ml-eval-form
+                          '(cdr mode-line-modes-delimiters) buffer)))
+          (should (= 0 (hash-table-count emacs-redisplay--ml-eval-cache))))
+      (when (buffer-live-p buffer) (kill-buffer buffer)))))
+
+(ert-deftest emacs-redisplay-test-precompiles-first-edit-hot-path ()
+  "Register hot redisplay functions before an interactive edit reaches them."
+  (let (registered)
+    (cl-letf (((symbol-function 'nelisp--fx-register)
+               (lambda (function) (push function registered))))
+      (emacs-redisplay--precompile-hot-path-functions))
+    (should (memq 'emacs-redisplay--snapshot-line-spans registered))
+    (should (memq 'emacs-redisplay--shift-row-positions registered))
+    (should (memq 'emacs-redisplay--mode-line-point-codes registered))))
+
+(ert-deftest emacs-redisplay-test-mode-line-eval-compiles-form-once ()
+  "Cached mode-line :eval functions read current buffer-local state each time."
+  (let ((buffer (generate-new-buffer " *redisplay-mode-line-eval-cache*"))
+        (emacs-redisplay--ml-eval-cache (make-hash-table :test #'equal)))
+    (unwind-protect
+        (progn
+          (with-current-buffer buffer
+            (setq-local emacs-redisplay-test--mode-line-eval-value "first"))
+          (should (equal "first"
+                         (emacs-redisplay--ml-eval-form
+                          'emacs-redisplay-test--mode-line-eval-value buffer)))
+          (with-current-buffer buffer
+            (setq-local emacs-redisplay-test--mode-line-eval-value "second"))
+          (should (equal "second"
+                         (emacs-redisplay--ml-eval-form
+                          'emacs-redisplay-test--mode-line-eval-value buffer)))
+          (should (= 1 (hash-table-count emacs-redisplay--ml-eval-cache)))
+          (should (byte-code-function-p
+                   (gethash 'emacs-redisplay-test--mode-line-eval-value
+                            emacs-redisplay--ml-eval-cache))))
+      (when (buffer-live-p buffer) (kill-buffer buffer)))))
+
+(ert-deftest emacs-redisplay-test-face-and-font-caches-are-rebuild-local ()
+  "Face resolution and pixel measurements reuse one rebuild's results."
+  (let ((emacs-redisplay--face-resolution-cache (make-hash-table :test #'equal))
+        (emacs-redisplay--face-resolution-key '(face-generation font-config))
+        (emacs-redisplay--rebuild-pixel-font-cache (make-hash-table :test #'equal))
+        (emacs-redisplay--pixel-font-cache (make-hash-table :test #'equal))
+        (emacs-redisplay--pixel-font-cache-key nil)
+        (emacs-redisplay--pixel-cell-width 12)
+        (face-calls 0) (font-calls 0))
+    (cl-letf (((symbol-function 'emacs-redisplay--face-resolve-spec-uncached)
+               (lambda (_spec _depth _seen)
+                 (setq face-calls (1+ face-calls))
+                 '(:family "monospace")))
+              ((symbol-function 'emacs-redisplay--pixel-default-face-signature)
+               (lambda () nil))
+              ((symbol-function 'emacs-redisplay--measure-pixel-font-1)
+               (lambda (_char _face)
+                 (setq font-calls (1+ font-calls))
+                 '(12 . "monospace"))))
+      (should (equal '(:family "monospace")
+                     (emacs-redisplay--face-resolve-spec 'r23-face 0 nil)))
+      (should (equal '(:family "monospace")
+                     (emacs-redisplay--face-resolve-spec 'r23-face 0 nil)))
+      (should (= face-calls 1))
+      (should (equal '(12 . "monospace")
+                     (emacs-redisplay--measure-pixel-font ?x 'r23-face)))
+      (should (equal '(12 . "monospace")
+                     (emacs-redisplay--measure-pixel-font ?x 'r23-face)))
+      (should (= font-calls 1)))))
+
 (ert-deftest emacs-redisplay-test-style-overlays-use-line-token-cache ()
   "Face-only overlays can use the per-line token cache."
   (with-temp-buffer
@@ -2790,6 +3013,124 @@ buffer char at the overlay's start position."
                        (lambda (&rest _args) entries)))
               (should (= 3 (emacs-redisplay--recenter-start-from-rows
                             nil buffer (point-max) 1 2 0))))))
+      (when (buffer-live-p buffer) (kill-buffer buffer)))))
+
+(ert-deftest emacs-redisplay-test-recenter-plain-eob-uses-gnu-middle-row ()
+  "A plain EOB start places point on GNU's half-height floor."
+  (let ((buffer (generate-new-buffer " *redisplay-plain-eob-row-test*")))
+    (unwind-protect
+        (with-current-buffer buffer
+          (insert (make-string 400 ?x))
+          (let ((entries (cl-loop for i below 35
+                                  collect (list [] (1+ (* i 10))
+                                                (+ 2 (* i 10)) 0 nil))))
+            (cl-letf (((symbol-function 'emacs-redisplay--standard-buffer-p)
+                       (lambda (_buffer) t))
+                      ((symbol-function 'emacs-redisplay--move-by-visible-lines)
+                       (lambda (_buffer _position _count) 1))
+                      ((symbol-function 'emacs-redisplay--overlays-in)
+                       (lambda (&rest _args) nil))
+                      ((symbol-function 'emacs-redisplay--position-at-line-start-p)
+                       (lambda (&rest _args) t))
+                      ((symbol-function 'emacs-redisplay--buffer-substring)
+                       (lambda (_buffer start end)
+                         (make-string (- end start) ?x)))
+                      ((symbol-function 'emacs-redisplay--source-entries)
+                       (lambda (&rest _args) entries)))
+              (should (= 201
+                         (emacs-redisplay--recenter-start-from-rows
+                          nil buffer (point-max) 80 28 14))))))
+      (when (buffer-live-p buffer) (kill-buffer buffer)))))
+
+(ert-deftest emacs-redisplay-test-recenter-wrapped-eob-uses-physical-line-start ()
+  "A wrapped EOB target anchors at its physical line beginning."
+  (let ((buffer (generate-new-buffer " *redisplay-wrapped-eob-row-test*")))
+    (unwind-protect
+        (with-current-buffer buffer
+          (insert (make-string 400 ?x))
+          (let ((entries (cl-loop for i below 35
+                                  collect (list [] (1+ (* i 10))
+                                                (+ 2 (* i 10)) 0 nil))))
+            (cl-letf (((symbol-function 'emacs-redisplay--standard-buffer-p)
+                       (lambda (_buffer) t))
+                      ((symbol-function 'emacs-redisplay--move-by-visible-lines)
+                       (lambda (_buffer _position _count) 1))
+                      ((symbol-function 'emacs-redisplay--overlays-in)
+                       (lambda (&rest _args) nil))
+                      ((symbol-function 'emacs-redisplay--position-at-line-start-p)
+                       (lambda (_buffer position) (= position 1)))
+                      ((symbol-function 'emacs-redisplay--buffer-substring)
+                       (lambda (_buffer start end)
+                         (make-string (- end start) ?x)))
+                      ((symbol-function 'emacs-redisplay--source-entries)
+                       (lambda (&rest _args) entries)))
+              (should (= 1
+                         (emacs-redisplay--recenter-start-from-rows
+                          nil buffer (point-max) 80 28 14))))))
+      (when (buffer-live-p buffer) (kill-buffer buffer)))))
+
+(ert-deftest emacs-redisplay-test-major-mode-change-precompiles-hot-paths ()
+  "Redisplay paths are registered after a major mode has loaded."
+  (let ((calls 0) (prime-calls 0))
+    (should (memq #'emacs-redisplay--precompile-after-major-mode-change
+                  after-change-major-mode-hook))
+    (dolist (function '(emacs-redisplay--buffer-substring
+                        emacs-redisplay--overlays-in
+                        emacs-redisplay--plain-source-p
+                        emacs-redisplay--ml-install-newline-tracking
+                        emacs-redisplay--ml-prime-newline-index
+                        emacs-redisplay--ml-line
+                        emacs-redisplay--ml-column
+                        emacs-redisplay--ml-spans
+                        emacs-redisplay--ml-spans-walk))
+      (should (memq function emacs-redisplay--hot-path-functions)))
+    (cl-letf (((symbol-function 'emacs-redisplay--precompile-hot-path-functions)
+               (lambda () (setq calls (1+ calls))))
+              ((symbol-function 'emacs-redisplay--ml-prime-newline-index)
+               (lambda () (setq prime-calls (1+ prime-calls)))))
+      (emacs-redisplay--precompile-after-major-mode-change))
+    (should (= 1 calls))
+    (should (= 1 prime-calls))))
+
+(ert-deftest emacs-redisplay-test-mode-line-eob-newline-count-tracks-edits ()
+  "Mode-line EOB line numbers use the edit-maintained newline total."
+  (let ((buffer (generate-new-buffer " *redisplay-line-index-test*")))
+    (unwind-protect
+        (with-current-buffer buffer
+          (insert "one\ntwo\n")
+          (emacs-redisplay--ml-prime-newline-index)
+          (goto-char (point-max))
+          (should (= 3 (emacs-redisplay--ml-line buffer)))
+          (should (= 2 emacs-redisplay--ml-newline-total))
+          (goto-char 8)
+          (cl-letf (((symbol-function 'line-number-at-pos)
+                     (lambda (&rest _args)
+                       (error "line-number-at-pos should not be called"))))
+            (should (= 2 (emacs-redisplay--ml-line buffer))))
+          (goto-char (point-max))
+          (insert "last\n")
+          (should (= 4 (emacs-redisplay--ml-line buffer)))
+          (goto-char 4)
+          (delete-char 1)
+          (goto-char (point-max))
+          (should (= 3 (emacs-redisplay--ml-line buffer)))
+          (should (= 2 emacs-redisplay--ml-newline-total)))
+      (when (buffer-live-p buffer) (kill-buffer buffer)))))
+
+(ert-deftest emacs-redisplay-test-mode-line-newline-hooks-install-on-demand ()
+  "The edit-maintained %l index installs hooks only in queried buffers."
+  (let ((buffer (generate-new-buffer " *redisplay-line-index-hooks-test*")))
+    (unwind-protect
+        (with-current-buffer buffer
+          (should-not emacs-redisplay--ml-newline-tracking-installed)
+          (should-not (memq #'emacs-redisplay--ml-newline-before-change
+                            before-change-functions))
+          (should (= 1 (emacs-redisplay--ml-line buffer)))
+          (should emacs-redisplay--ml-newline-tracking-installed)
+          (should (memq #'emacs-redisplay--ml-newline-before-change
+                        before-change-functions))
+          (should (memq #'emacs-redisplay--ml-newline-after-change
+                        after-change-functions)))
       (when (buffer-live-p buffer) (kill-buffer buffer)))))
 
 (ert-deftest emacs-redisplay-test-recenter-folded-eob-uses-gnu-point-row ()
@@ -2862,6 +3203,27 @@ buffer char at the overlay's start position."
     (aset new 5 'different-layout-input)
     (should-not (emacs-redisplay--cursor-only-inputs-equal-p old new))))
 
+(ert-deftest emacs-redisplay-test-invisibility-boundary-binary-searches-overlay-edges ()
+  "Precomputed invisible-overlay edges work in both directions."
+  (with-temp-buffer
+    (insert "0123456789")
+    (let ((invisible (make-overlay 3 7 (current-buffer)))
+          (face-only (make-overlay 4 6 (current-buffer))))
+      (overlay-put invisible 'invisible 'r23-hidden)
+      (overlay-put face-only 'face 'bold)
+      (let ((boundaries
+             (emacs-redisplay--overlay-invisibility-boundaries
+              (overlays-in (point-min) (point-max)))))
+        (should (equal (append boundaries nil) '(3 7)))
+        (should (= 3 (emacs-redisplay--invisibility-boundary
+                      1 (current-buffer) nil (point-max) boundaries)))
+        (should (= 7 (emacs-redisplay--invisibility-boundary
+                      3 (current-buffer) nil (point-max) boundaries)))
+        (should (= 7 (emacs-redisplay--invisibility-boundary
+                      9 (current-buffer) t (point-min) boundaries)))
+        (should (= 3 (emacs-redisplay--invisibility-boundary
+                      7 (current-buffer) t (point-min) boundaries)))))))
+
 (ert-deftest emacs-redisplay-test-fontify-visible-runs-skip-folds ()
   "Eager font lock formats visible ranges and leaves folded text untouched."
   (let ((buffer (generate-new-buffer " *redisplay-visible-fontify-test*")))
@@ -2872,8 +3234,17 @@ buffer char at the overlay's start position."
           (setq-local font-lock-mode t)
           (setq-local jit-lock-mode nil)
           (put-text-property 4 8 'invisible 'folded)
-          (let (calls)
-            (cl-letf (((symbol-function 'font-lock-ensure)
+          (dotimes (index 3)
+            (let ((overlay (make-overlay (+ 4 index) (+ 5 index) buffer)))
+              (overlay-put overlay 'face 'bold)))
+          (let ((calls nil) (boundary-calls 0)
+                (original-boundary
+                 (symbol-function 'emacs-redisplay--invisibility-boundary)))
+            (cl-letf (((symbol-function 'emacs-redisplay--invisibility-boundary)
+                       (lambda (&rest args)
+                         (setq boundary-calls (1+ boundary-calls))
+                         (apply original-boundary args)))
+                      ((symbol-function 'font-lock-ensure)
                        (lambda (beg end &optional _buffer)
                          (push (cons beg end) calls)
                          (with-silent-modifications
@@ -2883,6 +3254,7 @@ buffer char at the overlay's start position."
                          (ert-fail "jit-lock-fontify-now used with JIT disabled"))))
               (emacs-redisplay--fontify-visible-runs buffer (point-min) (point-max))
               (should (equal (nreverse calls) '((1 . 4) (8 . 12))))
+              (should (= boundary-calls 3))
               (should-not (text-property-any 4 8 'fontified t)))))
       (when (buffer-live-p buffer) (kill-buffer buffer)))))
 

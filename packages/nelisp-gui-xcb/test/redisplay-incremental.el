@@ -29,6 +29,16 @@
       (should-not nelisp-gui-pango-force-paint)
       (should (= paint-calls 0)))))
 
+(ert-deftest gui-incremental/prepare-redisplay-precompiles-after-loading ()
+  "Startup registers redisplay hot paths after loading the complete engine."
+  (let (calls)
+    (cl-letf (((symbol-function 'nelisp-gui-frontend--ensure-full-redisplay)
+               (lambda () (push 'loaded calls)))
+              ((symbol-function 'emacs-redisplay--precompile-hot-path-functions)
+               (lambda () (push 'compiled calls))))
+      (nelisp-gui-frontend--prepare-redisplay))
+    (should (equal '(loaded compiled) (nreverse calls)))))
+
 (ert-deftest gui-incremental/pango-paint-consumes-matrix-damage ()
   (let ((matrix (emacs-redisplay--make-glyph-matrix
                  :rows [] :width 10 :height 3 :dirty-set [t nil t])))
@@ -506,11 +516,33 @@
       (should nelisp-gui-frontend--paint-needed)
       (should nelisp-gui-pango-force-paint)))))
 
-(ert-deftest gui-incremental/window-tree-lines-match-gnu-gtk-frame-allocation ()
-  "The root and minibuffer use GNU's observed five-sixths allocation."
-  (should (= 30 (nelisp-gui-frontend--window-tree-lines 36)))
-  (should (= 25 (nelisp-gui-frontend--window-tree-lines 30)))
-  (should (= 34 (nelisp-gui-frontend--window-tree-lines 40))))
+(ert-deftest gui-incremental/window-tree-lines-use-drawn-chrome-pixels ()
+  "Window-tree rows follow the realized XCB menu and tool bar allocation."
+  (let ((emacs-frame--registry (copy-sequence emacs-frame--registry))
+        (emacs-frame--id-counter emacs-frame--id-counter))
+    (let ((frame (emacs-frame-make-frame '((width . 80) (height . 36)))))
+      (setf (emacs-frame-backend frame) 'xcb
+            (emacs-frame-tool-bar-lines frame) 1
+            (emacs-frame-tool-bar-pixel-height frame) 41)
+      (emacs-frame-pixels-install frame 10 18 #'ignore)
+      (emacs-frame-set-frame-parameter frame 'menu-bar-lines 1)
+      (emacs-frame-set-frame-parameter frame 'menu-bar-pixel-height 27)
+      (should (= 30 (nelisp-gui-frontend--window-tree-lines 36 frame)))
+      (should (= 30 (nelisp-gui-frontend--window-tree-lines-for-pixel-height
+                     frame 716)))
+      (should (= 25 (nelisp-gui-frontend--window-tree-lines-for-pixel-height
+                     frame 608)))
+      (setf (emacs-frame-tool-bar-pixel-height frame) 0)
+      (should (= 30 (nelisp-gui-frontend--window-tree-lines 36 frame)))
+      (setf (emacs-frame-menu-bar-lines frame) 0
+            (emacs-frame-tool-bar-lines frame) 1
+            (emacs-frame-tool-bar-pixel-height frame) 41)
+      (should (= 30 (nelisp-gui-frontend--window-tree-lines 36 frame)))
+      (setf (emacs-frame-menu-bar-lines frame) 0
+            (emacs-frame-tool-bar-lines frame) 0
+            (emacs-frame-tool-bar-pixel-height frame) 0)
+      (should (= 36 (nelisp-gui-frontend--window-tree-lines 36 frame)))
+      (should (= 30 (nelisp-gui-frontend--window-tree-lines 30 frame))))))
 
 (ert-deftest gui-incremental/native-resize-events-ignore-stale-intermediate-sizes ()
   (let ((emacs-frame--registry (copy-sequence emacs-frame--registry))
