@@ -62,6 +62,8 @@
 (defvar nelisp-gui-frontend--logged-echo nil
   "Echo-area text last reported on the GUI diagnostic stream.")
 (defvar nelisp-gui-frontend--paint-deadline nil)
+(defvar nelisp-gui-frontend--painting nil
+  "Non-nil while the renderer is synchronously painting a frame.")
 (defvar nelisp-gui-frontend--transport-pending nil)
 (defvar nelisp-gui-frontend-maximum-pump-time 0.025
   "Maximum time to decode one X transport batch before returning to commands.")
@@ -722,6 +724,15 @@ gui_consider_frame_title, xfns.c x_set_name and x_set_title): the frame's
   (when (or nelisp-gui-frontend--timing nelisp-gui-frontend--latency-check)
     (princ (format "GUI-FRAME-DONE|point=%d|\n" (nelisp-gui-frontend--point)))))
 
+(defun nelisp-gui-frontend--paint-reentrant-guard (original &rest arguments)
+  "Suppress a nested frame paint while ORIGINAL is already painting."
+  (unless nelisp-gui-frontend--painting
+    (let ((nelisp-gui-frontend--painting t))
+      (apply original arguments))))
+
+(advice-add 'nelisp-gui-frontend--paint :around
+            #'nelisp-gui-frontend--paint-reentrant-guard)
+
 (defvar nelisp-gui-frontend--self-insert-event nil)
 (defun nelisp-gui-frontend--set-prefix (prefix)
   (setq nelisp-gui-frontend--prefix prefix))
@@ -947,17 +958,22 @@ paints here.  Echo-area messages repaint at most every 0.2 s."
           (error nil))))))
 
 (defun nelisp-gui-frontend--startup-redisplay-now (&rest _)
-  "Paint for an explicit `redisplay' before the event loop, unthrottled."
-  (unless nelisp-gui-frontend--in-loop
-    ;; If startup work passed the default toolbar deadline before requesting
-    ;; redisplay, fold its geometry change into the upcoming initial paint.
-    (nelisp-gui-frontend--realize-initial-toolbar-if-due
-     (emacs-frame-selected-frame))
-    ;; The first paint is already full because Pango has no previous scene.
-    ;; Later startup redisplays should consume matrix row damage instead of
-    ;; forcing a full frame repaint for every point move or one-character edit.
-    (let ((nelisp-gui-frontend--startup-paint-time 0.0))
-      (nelisp-gui-frontend--startup-redisplay))))
+  "Paint an explicit `redisplay' synchronously unless already painting."
+  (unless (or nelisp-gui-frontend--painting
+              (bound-and-true-p inhibit-redisplay)
+              (plist-get nelisp-gui-frontend--state :failure))
+    (if nelisp-gui-frontend--in-loop
+        ;; redisplay_internal is also called from timers and process filters.
+        ;; The Pango painter consumes row damage, so an unchanged follow-up
+        ;; loop paint does not repaint unchanged rows.
+        (nelisp-gui-frontend--paint)
+      ;; If startup work passed the default toolbar deadline before requesting
+      ;; redisplay, fold its geometry change into the upcoming initial paint.
+      (nelisp-gui-frontend--realize-initial-toolbar-if-due
+       (emacs-frame-selected-frame))
+      ;; Startup redisplays consume matrix damage without forcing a full frame.
+      (let ((nelisp-gui-frontend--startup-paint-time 0.0))
+        (nelisp-gui-frontend--startup-redisplay)))))
 
 (defun nelisp-gui-frontend--prepare-redisplay ()
   "Load the full redisplay engine, then compile its startup hot paths."
@@ -1283,7 +1299,6 @@ Open the frame first unless startup already did (`nelisp-gui-frontend-open')."
             (progn
               (nelisp-gui-frontend-open)
               (setq nelisp-gui-frontend--in-loop t)
-              (advice-remove 'redisplay #'nelisp-gui-frontend--startup-redisplay-now)
               (advice-remove 'message #'nelisp-gui-frontend--startup-redisplay)
               (setq failure (plist-get nelisp-gui-frontend--state :failure))
               (unless failure
