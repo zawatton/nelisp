@@ -167,50 +167,12 @@
             (push (list position size nil) result))
           (nreverse result))))))
 
-(unless (fboundp 'overlay-buffer)
-  (defun overlay-buffer (&rest args)
-    "Return OVERLAY's buffer, or nil when it is detached."
-    (emacs-cc-census-buffer-w203--arity 'overlay-buffer args 1 1)
-    (let ((overlay (car args)))
-      (emacs-cc-census-buffer-w203--check-overlay overlay)
-      (emacs-buffer--overlay-rec-buffer overlay))))
-
-(unless (fboundp 'overlay-end)
-  (defun overlay-end (&rest args)
-    "Return OVERLAY's end position, or nil when it is detached."
-    (emacs-cc-census-buffer-w203--arity 'overlay-end args 1 1)
-    (let ((overlay (car args)))
-      (emacs-cc-census-buffer-w203--check-overlay overlay)
-      (and (emacs-buffer--overlay-rec-buffer overlay)
-           (emacs-buffer--overlay-rec-end overlay)))))
-
-(unless (fboundp 'overlay-get)
-  (defun overlay-get (&rest args)
-    "Return OVERLAY's PROP value, falling back to its category."
-    (emacs-cc-census-buffer-w203--arity 'overlay-get args 2 2)
-    (let ((overlay (car args)) (prop (cadr args)))
-      (emacs-cc-census-buffer-w203--check-overlay overlay)
-      (let* ((properties (emacs-buffer--overlay-rec-properties overlay))
-             (entry (plist-member properties prop))
-             (category (plist-member properties 'category)))
-	(if entry (cadr entry)
-          (and category (symbolp (cadr category))
-               (get (cadr category) prop)))))))
-
 (unless (fboundp 'overlay-lists)
   (defun overlay-lists (&rest args)
     "Return a one-element list of all overlays in the current buffer."
     (emacs-cc-census-buffer-w203--arity 'overlay-lists args 0 0)
     (let ((ext (gethash (current-buffer) emacs-buffer--state)))
       (list (and ext (copy-sequence (emacs-buffer--ext-overlays ext)))))))
-
-(unless (fboundp 'overlay-properties)
-  (defun overlay-properties (&rest args)
-    "Return a copy of OVERLAY's property list, even if detached."
-    (emacs-cc-census-buffer-w203--arity 'overlay-properties args 1 1)
-    (let ((overlay (car args)))
-      (emacs-cc-census-buffer-w203--check-overlay overlay)
-      (copy-sequence (emacs-buffer--overlay-rec-properties overlay)))))
 
 (unless (fboundp 'overlay-put)
   (defun overlay-put (&rest args)
@@ -230,15 +192,6 @@
                     (emacs-buffer--overlay-rec-end overlay)))
 	(delete-overlay overlay))
       value)))
-
-(unless (fboundp 'overlay-start)
-  (defun overlay-start (&rest args)
-    "Return OVERLAY's start position, or nil when it is detached."
-    (emacs-cc-census-buffer-w203--arity 'overlay-start args 1 1)
-    (let ((overlay (car args)))
-      (emacs-cc-census-buffer-w203--check-overlay overlay)
-      (and (emacs-buffer--overlay-rec-buffer overlay)
-           (emacs-buffer--overlay-rec-start overlay)))))
 
 (provide 'emacs-cc-census-buffer-w203)
 ;;; emacs-cc-census-buffer-w203.el ends here

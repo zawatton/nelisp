@@ -920,11 +920,8 @@ when OBJECT is a window. Host Emacs already implements this variant."
   (if (emacs-window-p object)
       (let* ((window (progn (emacs-window--check-leaf object) object))
              (position (emacs-window-builtins--position position))
-             (buffer (emacs-window-window-buffer window))
-             (overlay (and (fboundp 'nelisp--write-stdout-bytes)
-                           (get-char-property-and-overlay position property buffer))))
-        (if (cdr overlay) (car overlay)
-          (funcall original position property buffer)))
+             (buffer (emacs-window-window-buffer window)))
+        (funcall original position property buffer))
     (funcall original position property object)))
 
 (defun emacs-window-builtins--install-pos-property-window ()
