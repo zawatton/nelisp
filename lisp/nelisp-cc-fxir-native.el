@@ -591,37 +591,12 @@ Answers (STMTS . RESULT-TEMP)."
           r)))
 
 (defconst nelisp-cc-fxir-native--site-rec-form
-  ;; nc4: the guard as GNU's Ffuncall / funcall_general reads it
-  ;; (eval.c: the symbol's function cell, a type test, the entry): the
-  ;; site is the code vector's call cache [SYMBOL ...] the fx compiler
-  ;; made (the install pass checked the code), so only word classes are
-  ;; tested; the cache's slots 3 and 4 are written record first
-  ;; (`m5_fx_funcall_site_fill'), so a cached closure equal to the live
-  ;; cell means slot 4 holds its record.  Words: vector slot K at
-  ;; WORD + 2 + 8K, a symbol's function cell at WORD + 18.
-  ;; nc5: the guard inline in each nc_d_ID, as GNU's funcall_general is
-  ;; inline in Ffuncall: no call on the path every direct call takes.
-  '(if (= (logand site 7) 6)
-       (let* ((gsym (ptr-read-u64 (+ site 2) 0)))
-         (if (if (= (logand gsym 7) 6) (>= gsym 4096) 0)
-             (let* ((cell (ptr-read-u64 (+ gsym 18) 0)))
-               (if (if (= cell 3) 0 (= cell (ptr-read-u64 (+ site 26) 0)))
-                   (let* ((grec (ptr-read-u64 (+ site 34) 0)))
-                     (if (if (= (logand grec 7) 6) (= (ptr-read-u64 (+ grec 58) 0) 3) 0)
-                         (if (= (heap-read-u64 env 168) 0)
-                             (if (= (logand (heap-read-u64 (+ env 112) 0) 2097152) 0)
-                                 (if (= (heap-read-u64 (data-addr nl_thread_registry) 0) 0) grec
-                                   (if (= (nl_sb_worker_p env) 1) 0 grec))
-                               0)
-                           0)
-                       0))
-                 0))
-           0))
+  '(if (and (/= box 0)
+            (= (ptr-read-u64 env 168) 0)
+            (= (logand (ptr-read-u64 env 112) 2097152) 0))
+       (m5_fx_prepared_hit box)
      0)
-  "The record the call site's cache holds (slots 3 and 4, filled by
-`m5_fx_site_rec'), when the symbol's live function cell is still that cached
-closure, the record is not retired and neither a worker nor the
-dynamic-binding mode runs (the conditions of `m5_fx_site_rec'); else 0.")
+  "Read the live closure's prepared record for a native direct entry.")
 
 (defconst nelisp-cc-fxir-native--push-form
   ;; nc5: record_in_backtrace in place (lisp.h:3760): `nl_n4_push_words''s
@@ -659,14 +634,21 @@ dynamic-binding mode runs (the conditions of `m5_fx_site_rec'); else 0.")
          (nlw (1+ (* 4 (- -16 id))))
          (restbits (if (>= rest 0) (* 65536 (1+ rest)) 0)))
     `(defun ,(intern (format "nc_d_%d" id)) (env site stk argc resw oslot)
-       (let* ((rec ,nelisp-cc-fxir-native--site-rec-form))
+       (let* ((symbol (if (and (>= site 4096) (= (logand site 7) 6))
+                          (ptr-read-u64 (+ site 2) 0) 3))
+              (cell (if (if (and (>= symbol 4096) (= (logand symbol 7) 6))
+                            (= (logand (ptr-read-u8 symbol -6) 63) 4)
+                          0)
+                        (ptr-read-u64 (+ symbol 18) 0) 3))
+              (box (m5_fx_prepared_box cell))
+              (rec ,nelisp-cc-fxir-native--site-rec-form))
          (if (if (= rec 0) 0 (= (ptr-read-u64 (+ rec 10) 0) ,nlw))
              ;; `m5_fx_callout' then `m5_fx_call_words' minus the lookups the
              ;; guard replaced: the definition kept in the caller's XW word, the
              ;; backtrace record, the recursion budget (`m5_fx_run').
              ;; nc5: the record pushed in place, and the limit below 100 is 100
              ;; without reading `max-lisp-eval-depth' (`nl_eval_depth_limit').
-             (let* ((frame (seq (ptr-write-u64 (+ resw 8) 0 (ptr-read-u64 (+ site 26) 0))
+             (let* ((frame (seq (ptr-write-u64 (+ resw 8) 0 cell)
                                 ,nelisp-cc-fxir-native--push-form))
                     (depth (ptr-read-u64 env 96))
                     (limit (if (< (+ depth 2) 100) 100 (nl_eval_depth_limit env (+ depth 2))))
@@ -674,7 +656,8 @@ dynamic-binding mode runs (the conditions of `m5_fx_site_rec'); else 0.")
                             (nelisp_eval_call_stash_excessive_lisp_nesting env limit)
                           (seq (ptr-write-u64 (+ env 96) 0 (+ depth 2))
                                (let* ((status
-                                       (,(intern (format "nc_%d" id)) (ptr-read-u64 (+ rec 2) 0) env 0 0
+                                       (,(intern (format "nc_%d" id)) (ptr-read-u64 (+ rec 2) 0) env
+                                        (if (= (ptr-read-u64 box 24) 9) -1 0) 0
                                         (+ argc ,restbits) stk resw)))
                                  (ptr-write-u64 env 96 depth)
                                  status)))))
@@ -1218,7 +1201,7 @@ BODY-FACTORY receives the original lowering after frame sizing facts are set."
              ;; are the stack top itself (`nl_root_mark' / `nl_root_release').
              (let* ((base (+ (nl_word_payload code) 8))
                     (ec (ptr-read-u64 base 8)))
-             (if (if (= ec 3) 0
+             (if (if (or (= out -1) (= ec 3)) 0
                    ;; nc5: an unchanged generation (`m5_fx_entry_check''s second
                    ;; test: slot K of a vector WORD at WORD + 2 + 8K) inline too.
                    (if (if (= (logand ec 7) 6)

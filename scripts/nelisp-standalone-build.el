@@ -7474,17 +7474,28 @@ it shares with cons and symbol blocks.")
     ;; the store, 0 after a stashed signal.
     ;; Doc 238 B0: the global function epoch.  Every operation that can change
     ;; what a symbol call resolves to bumps it.
+    (defun nl_fx_epoch_bump ()
+      (atomic-fetch-add (data-addr nl_fx_mutation_epoch) 1))
+    (defun nl_fx_note_binding_write (symbol)
+      ;; The mirror keeps this entry when its value is replaced in place.
+      ;; Ordinary writes only compare the owner; readers use the FX epoch.
+      (if (= symbol (ptr-read-u64 (data-addr nl_fx_tbl_cache) 0))
+          (nl_fx_epoch_bump)
+        0))
     (defun nl_function_epoch_bump ()
-      (seq (ptr-write-u64 (data-addr nl_function_epoch) 0
+      (seq (nl_fx_epoch_bump)
+           (ptr-write-u64 (data-addr nl_function_epoch) 0
                           (+ (heap-read-u64 (data-addr nl_function_epoch) 0) 1))
            1))
     ;; Restore from a dumped image: caches stamped in the dumping process must
     ;; never match, so jump the epoch by the monotonic clock as well.
     (defun nl_function_epoch_restore ()
-      (seq (ptr-write-u64 (data-addr nl_function_epoch) 0
-                          (+ (heap-read-u64 (data-addr nl_function_epoch) 0)
-                             (+ 1 (logand (nl_os_monotonic_ns 0) 281474976710655))))
-           1))
+      (let* ((step (+ 1 (logand (nl_os_monotonic_ns 0) 281474976710655))))
+        (seq
+         (atomic-fetch-add (data-addr nl_fx_mutation_epoch) step)
+         (ptr-write-u64 (data-addr nl_function_epoch) 0
+                        (+ (heap-read-u64 (data-addr nl_function_epoch) 0) step))
+         1)))
     ;; THE single primitive that writes a symbol's function cell (slot 1,
     ;; object +24); it bumps the epoch.  Answers like `nl_ent_set'.
     (defun nl_symbol_set_function (sym val)
@@ -7496,7 +7507,8 @@ it shares with cons and symbol blocks.")
             (if (if (if (= kind 4) 1 (= kind 16))
                     (if (= k 0) (= (logand (sar h 8) 3) 0) (< k 3))
                   0)
-                (seq (nl_val_clone_into val (+ (- w 6) (+ 16 (* k 8)))) 1)
+                (seq (if (= k 0) (nl_fx_note_binding_write w) 0)
+                     (nl_val_clone_into val (+ (- w 6) (+ 16 (* k 8)))) 1)
               (nl_ent_set_slow w k val)))
         (nl_ent_set_slow w k val)))
     ;; The slow store converts a FORWARDED value as GNU store_symval_forwarding
@@ -7542,6 +7554,9 @@ it shares with cons and symbol blocks.")
                         (< (sar (heap-read-u64 (nl_word_payload w) 0) 8) 9)))
                     val (nl_ent_store_value w k val))))
         (if (= v 0) (nl_sym_signal_wta_integerp val)
+          (seq
+           (if (or (= k 0) (= k 4) (= k 5))
+               (nl_fx_note_binding_write (nl_word_canon w)) 0)
           (if (= so 0)
               (seq (extern-call nl_record_set_slot (nl_word_payload w) k v) 1)
             (let* ((b (- w 6)) (h (heap-read-u64 b 0)) (r (logand (sar h 8) 3)))
@@ -7600,7 +7615,7 @@ it shares with cons and symbol blocks.")
                                                   (+ 768 (* (logand (sar v 2) 3) 65536)))
                                (if (= r 3) (nl_so_flags_set b 197376 0) 0))
                            (extern-call nl_val_clone_into v (+ b 8))))))))
-               1))))))
+               1)))))))
     ;; GNU's (wrong-type-argument integerp VAL), raised as a signal through
     ;; the pending-exit values (`nl_exit_signal_w'); answers 0, the slow
     ;; store's "signalled".
@@ -12657,7 +12672,7 @@ REPL-facing module it feeds."
           (heap-read-u64 (data-addr nl_fx_tbl_cache) 0)
         0))
     (defun nl_fx_disable_set ()
-      (seq (ptr-write-u64 (data-addr nl_fx_tbl_cache) 16 1) 0))
+      (seq (nl_fx_epoch_bump) (ptr-write-u64 (data-addr nl_fx_tbl_cache) 16 1) 0))
     (defun nl_fx_disabled ()
       (heap-read-u64 (data-addr nl_fx_tbl_cache) 16))
     ;; +40: a first-call compilation is running (`m5_fx_first_call'), so a
@@ -12674,7 +12689,8 @@ REPL-facing module it feeds."
     (defun nl_fx_hint_set (v _pad)
       (seq (ptr-write-u64 (data-addr nl_fx_tbl_cache) 48 v) 0))
     (defun nl_fx_range_set (lo hi)
-      (seq (ptr-write-u64 (data-addr nl_fx_tbl_cache) 24 lo)
+      (seq (nl_fx_epoch_bump)
+           (ptr-write-u64 (data-addr nl_fx_tbl_cache) 24 lo)
            (ptr-write-u64 (data-addr nl_fx_tbl_cache) 32 hi) 0))
     ;; REC (a compiled record) is outside NELISP_FX_RANGE: answer 1.
     (defun nl_fx_out_of_range (rec)
@@ -12685,9 +12701,10 @@ REPL-facing module it feeds."
               (if (< i (heap-read-u64 (data-addr nl_fx_tbl_cache) 32)) 0 1))))))
     (defun nl_fx_tbl_entry_put (entry)
       (seq
+       (nl_fx_epoch_bump)
        (ptr-write-u64 (data-addr nl_fx_tbl_cache) 0 0)
        (ptr-write-u64 (data-addr nl_fx_tbl_cache) 8 (heap-read-u64 (data-addr nl_mxcache_epoch) 0))
-       (ptr-write-u64 (data-addr nl_fx_tbl_cache) 0 entry)
+       (ptr-write-u64 (data-addr nl_fx_tbl_cache) 0 (nl_word_canon entry))
        0))
     (defun nl_fvcache_forget_all ()
       (let* ((base (heap-read-u64 (data-addr nl_fvcache_table_base) 0)))
@@ -13237,6 +13254,7 @@ REPL-facing module it feeds."
        ;; move phases below (see the invalidation-story comment above
        ;; `nl_gc_mark_roots').
        (ptr-write-u64 (data-addr nl_mxcache_epoch) 0 (+ (heap-read-u64 (data-addr nl_mxcache_epoch) 0) 1))
+       (nl_fx_epoch_bump)
        (nl_compact_table_init)
        (nl_compact_pin_src src)
        (nl_compact_pin_roots ctx result out pool cursor bsym)       ; pin driver scratch
@@ -17608,8 +17626,7 @@ list groups retain the original leaves/default exactly."
     (defun wf_dirty ()
       ;; SeqCst atomic increment so concurrent threads (parallel build) never
       ;; lose a mutation-epoch bump (the old read;+1;write was a racy RMW).
-      (seq (atomic-fetch-add (data-addr nl_fx_mutation_epoch) 1)
-           (wf_dirty_escape)))
+      (seq (nl_fx_epoch_bump) (wf_dirty_escape)))
     ;; Use this for mutations that cannot change any prepared FX input.
     (defun wf_dirty_escape ()
       (atomic-fetch-add 268435544 1))
@@ -27681,12 +27698,18 @@ bytes are written into a fresh 8-byte buffer instead."
     (defun wf_bytecode_w_call_words (env function mem fi argc def tag)
       (let* ((out (+ mem (* fi 8)))
              (argv (+ out 8))
-             (rec (if (> argc 255) 0
-                    (if (or (= tag 23) (= (m5_fx_closure_def_p def) 1))
-                        (m5_fx_covered_rec def env 0 0) 0)))
+             (box (if (and (= tag 23) (<= argc 255)
+                           (= (logand (ptr-read-u64 env 112) 2097152) 0))
+                      (m5_fx_prepared_box def) 0))
+             (prepared (if (= box 0) 0 (m5_fx_prepared_hit box)))
+             (rec (if (/= prepared 0) prepared
+                    (if (> argc 255) 0
+                      (if (or (= tag 23) (= (m5_fx_closure_def_p def) 1))
+                          (m5_fx_covered_rec def env 0 0) 0))))
              (arity (if (= rec 0) -1 (m5_fx_arity_code rec argc)))
              (st (if (>= arity 0)
-                     (m5_fx_call_words_arity rec function argv argc env 0 out arity)
+                     (m5_fx_call_words_entry rec function argv argc env 0 out arity
+                                             (if (= prepared 0) 5 (ptr-read-u64 box 24)))
                    (if (and (= rec 0) (= tag 23))
                        (m5_fx_funcall_cap function def argv argc argc out env)
                      -3))))
@@ -27910,9 +27933,11 @@ bytes are written into a fresh 8-byte buffer instead."
     (defun wf_bytecode_w_lean_store (sym saved)
       (if (= (logand sym 7) 6)
           (if (= (logand (ptr-read-u64 (- sym 6) 0) 768) 0)
-              (ptr-write-u64 (- sym 6) 16 saved)
+              (seq (nl_fx_note_binding_write sym)
+                   (ptr-write-u64 (- sym 6) 16 saved))
             (nl_ent_set sym 0 saved))
-        (ptr-write-u64 (+ (nl_word_payload sym) 16) 0 saved)))
+        (seq (nl_fx_note_binding_write (nl_word_canon sym))
+             (ptr-write-u64 (+ (nl_word_payload sym) 16) 0 saved))))
     (defun wf_bytecode_w_pop_lean (aux)
       ;; w3spec: undo the newest in-place record (the caller checked the count
       ;; is at least 1): free its two slots, restore the symbol cell.
@@ -27998,6 +28023,7 @@ bytes are written into a fresh 8-byte buffer instead."
                                     (ptr-write-u64 slot 8 saved)
                                     (ptr-write-u64 aux 96 (+ (shl (+ cnt 1) 2) 1))
                                     (if (= (logand valw 1) 0) (wf_dirty) 0)
+                                    (nl_fx_note_binding_write name)
                                     (ptr-write-u64 (- name 6) 16 valw)
                                     0))))))))))))))))
     (defun wf_bytecode_w_lean_event_p (event)
@@ -28790,6 +28816,7 @@ bytes are written into a fresh 8-byte buffer instead."
                                                                 (setq pc (+ pc a 1)))
                                                          (setq go 0))
                                                    (seq (if (= (logand target 1) 0) (wf_dirty) 0)
+                                                        (nl_fx_note_binding_write word)
                                                         (ptr-write-u64 (- word 6) 16 target)
                                                         (setq sp (- sp 1))
                                                         (setq pc (+ pc a 1))))
@@ -33572,7 +33599,8 @@ bytes are written into a fresh 8-byte buffer instead."
               (let* ((arity (m5_fx_arity_code rec argc)))
                 (if (< arity 0) -3
                   (seq (ptr-write-u64 xw 0 def)
-                       (m5_fx_call_words_arity rec name argp argc env 0 resw arity))))))))))
+                       (m5_fx_call_words_entry rec name argp argc env 0 resw arity
+                                               (ptr-read-u64 box 24)))))))))))
     (defun m5_fx_callout_resolve (env name cache cached stk sp argc resw xw oslot)
       (let* ((fn0 (if (= cached 0)
                       (nelisp_env_lookup_function_w (+ env 0) (+ env 64) name 0)
@@ -33795,12 +33823,7 @@ bytes are written into a fresh 8-byte buffer instead."
     ;; closure is covered: answer before the shape and name checks, which
     ;; `nl_fx_lookup' would only discard.
     (defun m5_fx_prepare_epoch ()
-      ;; Function epoch includes the process's cold-image restore stamp.
-      ;; Structural writes (e.g. raw eviction or editing a closure) use
-      ;; their own clock. Point and marker updates still protect escapes
-      ;; from arena rollback without throwing away prepared entries.
-      (nl_imm_int (+ (ptr-read-u64 (data-addr nl_function_epoch) 0)
-                     (ptr-read-u64 (data-addr nl_fx_mutation_epoch) 0))))
+      (nl_imm_int (ptr-read-u64 (data-addr nl_fx_mutation_epoch) 0)))
     (defun m5_fx_prepared_box (fn)
       (if (if (= (logand fn 7) 6) (>= fn 4096) 0)
           (if (= (ptr-read-u64 fn -6) 1047) (- fn 6) 0)
@@ -33808,18 +33831,13 @@ bytes are written into a fresh 8-byte buffer instead."
     (defun m5_fx_prepared_hit (box)
       (m5_fx_prepared_hit_kind box 1))
     (defun m5_fx_prepared_hit_kind (box kind)
-      ;; Reject an expired stamp before touching the FX table mirror. An
-      ;; assignment to the table variable can replace its value in place.
-      (if (/= (ptr-read-u64 box 32) (m5_fx_prepare_epoch)) 0
-        (let* ((state (data-addr nl_fx_tbl_cache)))
-          (if (if (/= (ptr-read-u64 state 16) 0) 1
-                (/= (ptr-read-u64 (data-addr nl_thread_registry) 0) 0)) 0
-            (let* ((entry (if (= (ptr-read-u64 state 8)
-                                 (ptr-read-u64 (data-addr nl_mxcache_epoch) 0))
-                              (ptr-read-u64 state 0) 0)))
-              (if (= entry 0) 0
-                (if (= (nl_imm_int (* kind (nl_record_slot_word entry 0))) (ptr-read-u64 box 24))
-                    (ptr-read-u64 box 16) 0)))))))
+      (if (if (= (ptr-read-u64 box 32) (m5_fx_prepare_epoch))
+              (= (ptr-read-u64 (data-addr nl_thread_registry) 0) 0)
+            0)
+          (let* ((entry (ptr-read-u64 box 24)))
+            (if (if (= kind 1) (> entry 0) (= entry -3))
+                (ptr-read-u64 box 16) 0))
+        0))
     (defun m5_fx_prepared_rec (box env)
       (let* ((hit (m5_fx_prepared_hit box)))
         (if (/= hit 0) hit
@@ -33846,10 +33864,18 @@ bytes are written into a fresh 8-byte buffer instead."
                    ;; Refreshing an immediate stamp is not an escape.
                    (if (= rec (ptr-read-u64 box 16)) 0
                      (seq (wf_dirty_escape) (ptr-write-u64 box 16 rec)))
-                   (ptr-write-u64 box 24 (nl_imm_int table))
+                   (ptr-write-u64 box 24 (m5_fx_prepared_entry_kind rec env))
                    (ptr-write-u64 box 32 (m5_fx_prepare_epoch))
                    rec)))
             0))))
+    (defun m5_fx_prepared_entry_kind (rec env)
+      (let* ((nlocals (wf_bytecode_w_int (nl_vector_slot_word rec 1)))
+             (code (nl_vector_slot_word rec 0)))
+        (if (if (<= nlocals -16)
+                (= (m5_fx_entry_check (nl_vector_slot_word code 1) env) 0)
+              0)
+            9
+          5)))
     (defun m5_fx_covered_rec (fn0 env scratch _pad)
       (if (/= (logand (ptr-read-u64 env 112) 2097152) 0) 0
         (if (= (nl_fx_disabled) 1) 0
@@ -34065,14 +34091,14 @@ bytes are written into a fresh 8-byte buffer instead."
                 (m5_fx_funcall_cap_record fn rec captured cells argv argc env resw)))))))
     (defun m5_fx_cap_prepare (box rec captured count)
       ;; The cache slot roots a vector containing the record and the
-      ;; original binding cells in VM argument order. The sign of the
-      ;; table identity distinguishes it from an ordinary FX record.
+      ;; original binding cells in VM argument order. The signed kind
+      ;; distinguishes it from an ordinary FX record.
       (let* ((entry (nl_fx_tbl_entry))
              (table (if (= entry 0) 0 (nl_record_slot_word entry 0))))
         (if (if (= table 0) 1
               (/= (ptr-read-u64 (data-addr nl_thread_registry) 0) 0)) 0
           (let* ((cv (nl_vector_slot_word rec 7))
-                 (key (nl_imm_int (- 0 table)))
+                 (key -3)
                  (old (if (= key (ptr-read-u64 box 24))
                           (ptr-read-u64 box 16) 0))
                  (data (if (if (= old 0) 0 (= (nl_vector_length old) (+ count 1)))
@@ -34526,11 +34552,23 @@ bytes are written into a fresh 8-byte buffer instead."
     (defun m5_fx_call_words (rec fn argp argc env oslot resw _pad)
       (m5_fx_call_words_arity rec fn argp argc env oslot resw (m5_fx_arity_code rec argc)))
     (defun m5_fx_call_words_arity (rec fn argp argc env oslot resw arity)
-      (let* ((frame (nl_n4_push_words env fn argp argc)))
-        (m5_fx_call_words_done
-         (m5_fx_run (nl_vector_slot_word rec 0) (wf_bytecode_w_int (nl_vector_slot_word rec 1))
-                    env oslot 0 arity argp resw)
-         env oslot resw frame 0)))
+      (m5_fx_call_words_entry rec fn argp argc env oslot resw arity 5))
+    (defun m5_fx_call_words_entry (rec fn argp argc env oslot resw arity kind)
+      (let* ((code (nl_vector_slot_word rec 0))
+             (nlocals (wf_bytecode_w_int (nl_vector_slot_word rec 1)))
+             ;; These lowered bodies read only a literal or an argument.
+             ;; They cannot call Lisp or signal after the shape/depth checks.
+             (leaf (if (if (or (= nlocals -2) (= nlocals -3))
+                           (and (< (ptr-read-u64 env 96) 98)
+                                (/= (ptr-read-u64 (data-addr nl_prof_state) 8) env))
+                         0)
+                       (m5_fx_leaf_result_w code env 0 arity argp) 2)))
+        (if (if (= leaf 2) 0 (/= leaf 0))
+            (m5_fx_take leaf resw)
+          (let* ((frame (nl_n4_push_words env fn argp argc)))
+            (m5_fx_call_words_done
+             (m5_fx_run code nlocals env (if (= kind 9) -1 oslot) 0 arity argp resw)
+             env oslot resw frame 0)))))
     (defun m5_fx_call_words_done (st env oslot resw frame _pad)
       (if (= st -1)
           (m5_fx_take (nl_n4_finish_w (heap-read-u64 resw 0) env 0 frame) resw)
@@ -41158,7 +41196,8 @@ bytes are written into a fresh 8-byte buffer instead."
                     (let* ((plain (logand (ptr-read-u64 (- sym 6) 0) 3903)))
                       (if (= plain 4) 1 (= plain 16)))
                   0)
-                (seq (if (= (logand val 7) 0)
+                (seq (nl_fx_note_binding_write sym)
+                     (if (= (logand val 7) 0)
                          (nl_val_clone_into val (+ sym 10))
                        (ptr-write-u64 sym 10 val))
                      ;; Publish before advancing the persistent-store epoch.
