@@ -17614,11 +17614,10 @@ list groups retain the original leaves/default exactly."
     (defun wf_dirty_escape ()
       (atomic-fetch-add 268435544 1))
     ;; Built-in hash tests cannot match a record key against a closure's
-    ;; body cons. Keep the ordinary barrier for every other key shape.
+    ;; body cons. Read the semantic tag, including for boxed marker keys.
+    ;; Callers with custom hash tests use the conservative barrier instead.
     (defun wf_dirty_hash_key (key)
-      (if (if (= (logand key 7) 6) (= (logand (ptr-read-u8 key -6) 63) 12) 0)
-          (wf_dirty_escape)
-        (wf_dirty)))
+      (if (= (nl_word_tag64 key) 12) (wf_dirty_escape) (wf_dirty)))
     ;; Char-table write epoch (F415).  A counter in the reserved arena slot
     ;; 268436312 (+856; unused anywhere in scripts/ lisp/ tools/ packages/
     ;; test/ in decimal, hex or base+offset form; zero-fresh per process).
