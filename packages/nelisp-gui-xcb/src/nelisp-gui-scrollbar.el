@@ -107,6 +107,10 @@
       (nl-ffi-memory-release border-name))
     state))
 
+(defvar nelisp-gui-scrollbar--trace-enabled
+  (getenv "NELISP_GUI_SCROLLBAR_TRACE")
+  "Whether scrollbar tracing was enabled when the GUI package loaded.")
+
 (defun nelisp-gui-scrollbar-open (frame fringe-width)
   "Initialize GTK scrollbar theme metrics for FRAME and return its native width."
   (nelisp-gui-toolbar--gtk-init)
@@ -126,7 +130,7 @@
                  nelisp-gui-pango-right-fringe) fringe-width)
         (if (nelisp-gui-scrollbar--enabled-p frame)
             nelisp-gui-scrollbar--width 0)))
-    (when (getenv "NELISP_GUI_SCROLLBAR_TRACE")
+    (when nelisp-gui-scrollbar--trace-enabled
       (princ (format "GUI-SCROLLBAR-NATIVE|side=%S|frame-parameter=%S|default=%S|mode=%S|width=%d|extra=%d|\n"
                      (emacs-frame-frame-parameter frame 'vertical-scroll-bars)
                      (assq 'vertical-scroll-bars (emacs-frame-frame-parameters frame))
@@ -247,7 +251,7 @@
                  (state (nelisp-gui-scrollbar--widget window)))
             (when (> height 0)
               (nelisp-gui-scrollbar--configure state window height)
-              (when (getenv "NELISP_GUI_SCROLLBAR_TRACE")
+              (when nelisp-gui-scrollbar--trace-enabled
                 (princ (format "GUI-SCROLLBAR-MODEL|window=%d|rect=(%d %d %d %d)|range=%S|slider=%S|\n"
                                (emacs-window-id window) x top
                                nelisp-gui-scrollbar--width height
@@ -278,7 +282,7 @@
 (defun nelisp-gui-scrollbar--dispatch-wheel (window direction count timestamp)
   "Dispatch COUNT normal wheel commands for WINDOW in DIRECTION."
   (let ((posn (list window nil '(0 . 0) timestamp nil)))
-    (when (getenv "NELISP_GUI_SCROLLBAR_TRACE")
+    (when nelisp-gui-scrollbar--trace-enabled
       (princ (format "GUI-SCROLLBAR-DISPATCH|window=%d|direction=%S|count=%d|\n"
                      (emacs-window-id window) direction count)))
     (dotimes (_ (max 0 count))
@@ -326,7 +330,7 @@
           (let ((last (min maximum (+ start page))))
             (unless (and (>= old-point start) (<= old-point last))
               (emacs-window-set-window-point window start)))))
-      (when (getenv "NELISP_GUI_SCROLLBAR_TRACE")
+      (when nelisp-gui-scrollbar--trace-enabled
         (princ (format "GUI-SCROLLBAR-DRAG-SET|window=%d|ratio=%d/%d|start=%d|point=%d|time=%.6f|\n"
                        (emacs-window-id window) (car ratio) (cdr ratio)
                        (emacs-window-window-start window)
@@ -343,7 +347,7 @@
                                         (nth 0 nelisp-gui-scrollbar--drag)))
                                    nelisp-gui-scrollbar--boxes))
                   (nelisp-gui-scrollbar--box-at x y))))
-    (when (and (getenv "NELISP_GUI_SCROLLBAR_TRACE")
+    (when (and nelisp-gui-scrollbar--trace-enabled
                (or (>= x 620) nelisp-gui-scrollbar--drag))
       (princ (format "GUI-SCROLLBAR-POINTER|raw=%S|box=%S|\n"
                      raw (and box (emacs-window-id (car box))))))

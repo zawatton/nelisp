@@ -1256,3 +1256,171 @@ mutation under the same face name)."
       (aset signature 0 :double)
       (should (= 7 (nelisp-gui-xcb-call "cache_test" signature 1)))
       (should (= provider 2)) (should (= direct 0)))))
+
+(ert-deftest gui-incremental/ltr-paragraph-direction-skips-gnu-scan ()
+  (with-temp-buffer
+    (insert "ASCII 日本語の文章\n次の行も左から右")
+    (let ((emacs-redisplay--visible-rtl-strong-p nil))
+      (cl-letf (((symbol-function 'current-bidi-paragraph-direction)
+                 (lambda (&rest _) (ert-fail "LTR redisplay scanned bidi paragraphs"))))
+        (should (eq 'left-to-right
+                    (emacs-redisplay--pixel-buffer-paragraph-direction
+                     (current-buffer) (point-min) (buffer-string))))))))
+
+(ert-deftest gui-incremental/rtl-direction-caches-by-paragraph-and-tick ()
+  (with-temp-buffer
+    (insert "paragraph line one\nparagraph line two\n\nnext paragraph")
+    (let ((emacs-redisplay--visible-rtl-strong-p t)
+          (calls 0))
+      (cl-letf (((symbol-function 'current-bidi-paragraph-direction)
+                 (lambda (&rest _) (setq calls (1+ calls)) 'right-to-left)))
+        (should (eq 'right-to-left
+                    (emacs-redisplay--pixel-buffer-paragraph-direction
+                     (current-buffer) 2 "paragraph line one")))
+        (should (eq 'right-to-left
+                    (emacs-redisplay--pixel-buffer-paragraph-direction
+                     (current-buffer) 24 "paragraph line two")))
+        (should (= calls 1))
+        (goto-char (point-max))
+        (insert "x")
+        (emacs-redisplay--pixel-buffer-paragraph-direction
+         (current-buffer) 2 "paragraph line one")
+        (should (= calls 2))))))
+
+(ert-deftest gui-incremental/unchanged-rendered-mode-line-reuses-spans ()
+  (with-temp-buffer
+    (insert "stable")
+    (set-buffer-modified-p nil)
+    (setq-local mode-line-format (default-value 'mode-line-format))
+    (setq-local header-line-format nil)
+    (let ((noninteractive nil)
+          (format-calls 0)
+          first second)
+      (cl-letf (((symbol-function 'format-mode-line)
+                 (lambda (&rest _)
+                   (setq format-calls (1+ format-calls))
+                   "stable")))
+        (setq first (emacs-redisplay--snapshot-line-spans
+                     nil (current-buffer) 80))
+        (let ((calls-after-first format-calls))
+          (setq second (emacs-redisplay--snapshot-line-spans
+                        nil (current-buffer) 80 first))
+          (should (= format-calls calls-after-first)))
+        (should (eq (car first) (car second)))
+        (should (eq (cadr first) (cadr second)))
+        (set-buffer-modified-p t)
+        (let ((third (emacs-redisplay--snapshot-line-spans
+                      nil (current-buffer) 80 second)))
+          (should-not (eq (car second) (car third))))))))
+
+
+(ert-deftest gui-incremental/dynamic-mode-line-eval-uses-span-walker-once ()
+  (with-temp-buffer
+    (insert "xy")
+    (setq-local mode-line-format '("R26 " (:eval (number-to-string (point)))))
+    (setq-local header-line-format nil)
+    (goto-char (point-min))
+    (let ((noninteractive nil)
+          (eval-calls 0)
+          first second)
+      (cl-letf (((symbol-function 'format-mode-line)
+                 (lambda (&rest _)
+                   (ert-fail "Dynamic mode-line called format-mode-line")))
+                ((symbol-function 'emacs-redisplay--ml-eval-form)
+                 (lambda (form buffer)
+                   (setq eval-calls (1+ eval-calls))
+                   (with-current-buffer buffer
+                     (eval form t)))))
+        (setq first (emacs-redisplay--snapshot-line-spans
+                     nil (current-buffer) 80))
+        (goto-char (point-max))
+        (setq second (emacs-redisplay--snapshot-line-spans
+                      nil (current-buffer) 80 first)))
+      (should (= eval-calls 2))
+      (should (equal "R26 1" (nth 2 first)))
+      (should (equal "R26 3" (nth 2 second))))))
+
+(ert-deftest gui-incremental/eob-append-reuses-complete-source-rows ()
+  (gui-incremental--world
+   (let* ((buffer (generate-new-buffer " *r26-source-append*"))
+          (window (emacs-window-selected-window))
+          (emacs-redisplay--pixel-cell-width nil)
+          (emacs-redisplay--pixel-truncation-glyph nil)
+          (emacs-redisplay--pixel-row-capacity nil)
+          (emacs-redisplay--pixel-truncation-width nil)
+          (calls 0)
+          (original (symbol-function 'emacs-redisplay--source-value)))
+     (unwind-protect
+         (progn
+           (with-current-buffer buffer (insert "first line\nsecond line\n"))
+           (emacs-window-set-window-buffer window buffer)
+           (let ((text (with-current-buffer buffer (buffer-string)))
+                 rows)
+             (cl-letf (((symbol-function 'emacs-redisplay--source-value)
+                        (lambda (&rest args)
+                          (setq calls (1+ calls))
+                          (apply original args))))
+               (setq rows
+                     (emacs-redisplay--source-entries
+                      window text 1 (with-current-buffer buffer (point-max))
+                      80 buffer nil))
+               (should (= 3 (length rows)))
+               (setq calls 0)
+               (with-current-buffer buffer
+                 (goto-char (point-max))
+                 (insert "x"))
+               (setq text (with-current-buffer buffer (buffer-string)))
+               (setq rows
+                     (emacs-redisplay--source-entries
+                      window text 1 (with-current-buffer buffer (point-max))
+                      80 buffer nil))
+               (should (= 1 calls))
+               (should (= 3 (length rows)))))
+           (emacs-window-set-window-parameter
+            window 'emacs-redisplay-source-cache nil))
+       (kill-buffer buffer)))))
+
+
+(ert-deftest gui-incremental/frontend-paint-uses-cached-environment-flags ()
+  (let ((nelisp-gui-frontend--fixture-mode nil)
+        (nelisp-gui-frontend--state-log nil)
+        (nelisp-gui-frontend--timing nil)
+        (nelisp-gui-frontend--latency-check nil)
+        (nelisp-gui-frontend--profile nil)
+        (nelisp-gui-frontend--xcb [nil 17])
+        (nelisp-gui-frontend--logged-echo nil)
+        (nelisp-gui-menu--popup nil)
+        (window 'r26-test-window)
+        (buffer (generate-new-buffer " *r26-paint*")))
+    (unwind-protect
+        (cl-letf (((symbol-function 'getenv)
+                   (lambda (&rest _)
+                     (ert-fail "GUI paint read the process environment")))
+                  ((symbol-function 'nelisp-gui-frontend--update-title) #'ignore)
+                  ((symbol-function 'emacs-window-selected-window)
+                   (lambda () window))
+                  ((symbol-function 'emacs-window-window-buffer)
+                   (lambda (&rest _) buffer))
+                  ((symbol-function 'nelisp-ec-current-buffer) (lambda () nil))
+                  ((symbol-function 'nelisp-gui-pango-paint) (lambda (&rest _) nil))
+                  ((symbol-function 'emacs-redisplay-glyph-matrix)
+                   (lambda (&rest _) nil))
+                  ((symbol-function 'nelisp-gui-pango--redisplay-window-matrix)
+                   (lambda (&rest _) nil))
+                  ((symbol-function 'nelisp-gui-frontend--point) (lambda () 1))
+                  ((symbol-function 'emacs-window-window-start)
+                   (lambda (&rest _) 1)))
+          (nelisp-gui-frontend--paint))
+      (kill-buffer buffer))))
+
+(ert-deftest gui-incremental/toolbar-image-lookup-avoids-redisplay-getenv ()
+  (let ((nelisp-gui-toolbar--active-home "/fixture/nelisp-home")
+        (reads 0)
+        (image (list 'quote (list 'image :type 'xpm :file "missing.xpm"))))
+    (cl-letf (((symbol-function 'getenv)
+               (lambda (&rest _) (setq reads (1+ reads)) nil))
+              ((symbol-function 'locate-file) (lambda (&rest _) nil))
+              ((symbol-function 'file-exists-p) (lambda (&rest _) nil)))
+      (nelisp-gui-toolbar--image-file image)
+      (nelisp-gui-toolbar--image-file image)
+      (should (= 0 reads)))))

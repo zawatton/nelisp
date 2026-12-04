@@ -127,6 +127,11 @@ the process on a missing key."
     (apply #'append (mapcar #'nelisp-gui-toolbar--image-specs form)))
    (t nil)))
 
+(defvar nelisp-gui-toolbar--active-home (getenv "NELISP_HOME")
+  "The process NELISP_HOME captured before GUI redisplay begins.")
+(defvar nelisp-gui-toolbar--trace-enabled (getenv "NELISP_GUI_TOOLBAR_TRACE")
+  "Whether toolbar tracing was enabled when the GUI package loaded.")
+
 (defun nelisp-gui-toolbar--image-file (image)
   "Resolve a real GNU image asset without invoking native image APIs."
   (let* ((specs (nelisp-gui-toolbar--image-specs image))
@@ -140,9 +145,9 @@ the process on a missing key."
          (name (and spec (plist-get spec :file)))
          (data-images (and (boundp 'data-directory)
                            (expand-file-name "images/" data-directory)))
-         (active-images (and (getenv "NELISP_HOME")
+         (active-images (and nelisp-gui-toolbar--active-home
                              (expand-file-name "vendor/emacs-etc/images/"
-                                               (getenv "NELISP_HOME"))))
+                                               nelisp-gui-toolbar--active-home)))
          (directories
           (append
            ;; Preserve user image-load-path entries while ignoring its stale
@@ -302,7 +307,7 @@ image paths are mapped as the GNU installation would spell them."
                     (enabled
                      (or (not (plist-member props :enable))
                          (let ((value (eval enable-form)))
-                           (when (and (getenv "NELISP_GUI_TOOLBAR_TRACE")
+                           (when (and nelisp-gui-toolbar--trace-enabled
                                       (equal label "Save"))
                              (let ((window (emacs-window-selected-window)))
                                (princ
@@ -519,7 +524,7 @@ Refresh its process-local hit rectangles and return the native pixel height."
              (allocation (nl-ffi-memory-allocate 16))
              (p (nl-ffi-memory-address allocation))
              (count (nelisp-gui-xcb-call "gtk_toolbar_get_n_items" [:sint32 :pointer] toolbar)))
-        (when (getenv "NELISP_GUI_TOOLBAR_TRACE")
+        (when nelisp-gui-toolbar--trace-enabled
           (nelisp-gui-xcb-call "gtk_widget_get_allocation" [:void :pointer :pointer] toolbar p)
           (princ (format "GUI-TOOLBAR-NATIVE|count=%d|scale=%d|visible=%d|mapped=%d|rect=%S\n"
                          count scale
@@ -549,7 +554,7 @@ Refresh its process-local hit rectangles and return the native pixel height."
                 (let* ((native (nelisp-gui-xcb-call "gtk_toolbar_get_nth_item"
                                                      [:pointer :pointer :sint32] toolbar index))
                        (item (nth index (aref state 2))))
-                  (when (getenv "NELISP_GUI_TOOLBAR_TRACE")
+                  (when nelisp-gui-toolbar--trace-enabled
                     (princ (format "GUI-TOOLBAR-ALLOC|index=%d|item=%S|native=%S|visible=%S|shown=%S|mapped=%S\n"
                                    index (plist-get item :label) native
                                    (and (> native 0)
@@ -575,7 +580,7 @@ Refresh its process-local hit rectangles and return the native pixel height."
                                     native)
                               nelisp-gui-toolbar--boxes))))))
           (nl-ffi-memory-release allocation))))
-    (when (getenv "NELISP_GUI_TOOLBAR_TRACE")
+    (when nelisp-gui-toolbar--trace-enabled
       (princ (format "GUI-TOOLBAR-BOXES|height=%d|items=%S|boxes=%S|\n"
                      (if state (aref state 3) 0)
                      (mapcar (lambda (item) (list (plist-get item :label)
