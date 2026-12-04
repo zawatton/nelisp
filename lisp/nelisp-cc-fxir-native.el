@@ -1684,7 +1684,8 @@ BODY-FACTORY receives the original lowering after frame sizing facts are set."
                         (if (= (bf_nemacs_char_table_owned_vector_p arr) 1) 0
                           (if (= (sar hdr 8) 7) 0
                             (if (if (< i 0) 1 (>= i (sar hdr 8))) 0
-                              (seq (wf_dirty_fx_vector_header hdr)
+                              (seq (if (= (logand hdr 192) 192)
+                                       (wf_dirty) (wf_dirty_escape))
                                    (ptr-write-u64 (+ (- arr 6) (+ 8 (* i 8))) 0 value)
                                    value))))
                       0)))

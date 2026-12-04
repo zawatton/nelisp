@@ -24707,7 +24707,7 @@ bytes are written into a fresh 8-byte buffer instead."
                  (if (= cyc 1)
                      (wf_bytecode_circular_list env first)
                    (seq
-                    (wf_dirty)
+                    (wf_dirty_fx_cdr tail)
                     (ptr-write-u64 (nl_word_payload tail) 8 (nl_word_canon second))
                     0))))
             (seq (bf_wrong_type_consp (wf_bytecode_w_view first scratch)) 1)))))
@@ -30711,7 +30711,7 @@ bytes are written into a fresh 8-byte buffer instead."
                                                             (if (> n 4096) (setq st 2) 0))
                                                      (setq st (if (= (logand nx 7) 0) 2 1)))))
                                             (if (= st 1)
-                                                (seq (wf_dirty)
+                                                (seq (wf_dirty_fx_cdr tail)
                                                      (ptr-write-u64 (- tail 2) 8 nsecond)
                                                      (setq sp (- sp 1))
                                                      (setq pc (+ pc 1)))
@@ -38735,7 +38735,7 @@ bytes are written into a fresh 8-byte buffer instead."
                (let* ((rest (nl_cons_cdr_word cur)))
                  (if (= (nl_val_tag rest) 7)
                      (if (= (bf_eq2 (nl_cons_car_ptr cur) key) 1)
-                         (seq (wf_dirty) (cons-set-car rest val) (setq res plist) (setq stop 1))
+                         (seq (wf_dirty_fx_object rest) (cons-set-car rest val) (setq res plist) (setq stop 1))
                        (seq (setq prev cur)
                             (setq cur (nl_cons_cdr_word rest))
                             (setq tick (- 1 tick))
@@ -38749,7 +38749,8 @@ bytes are written into a fresh 8-byte buffer instead."
              (if (= (nl_val_tag cur) 0)
                  (let* ((cell (nelisp_cons_construct_w keyw (nelisp_cons_construct_w val 3 0) 0)))
                    (if (= (nl_val_tag prev) 0) cell
-                     (seq (wf_dirty) (cons-set-cdr (nl_cons_cdr_word prev) cell) plist)))
+                     (let* ((last (nl_cons_cdr_word prev)))
+                       (seq (wf_dirty_fx_cdr last) (cons-set-cdr last cell) plist))))
                (nl_abi_fail (bf_wrong_type_plistp plist) 0)))))))
     (defun bf_symbol_plist_w (args env _pad)
       (let* ((entry (nl_pl_entry env (wf_arg_word args 0) 0)))
@@ -38758,7 +38759,7 @@ bytes are written into a fresh 8-byte buffer instead."
     (defun bf_setplist_w (args env _pad)
       (let* ((entry (nl_pl_entry env (wf_arg_word args 0) 1)))
         (if (if (= entry -1) 1 (= entry 0)) (bf_n2_call_lisp_setplist_slow_w args env 0)
-          (seq (wf_dirty) (nl_ent_set entry 2 (wf_arg_word args 1))
+          (seq (wf_dirty_escape) (nl_ent_set entry 2 (wf_arg_word args 1))
                (nl_g4arm_copy_w 0 (wf_arg_word args 1))))))
     (defun bf_get_w (args env _pad)
       (let* ((entry (nl_pl_entry env (wf_arg_word args 0) 0)))
@@ -38771,7 +38772,7 @@ bytes are written into a fresh 8-byte buffer instead."
                  (new (nl_pl_put_w plist (wf_arg_ptr args 1) (wf_arg_word args 1)
                                    (wf_arg_word args 2))))
             (if (= new 0) 0
-              (seq (if (= new plist) 0 (seq (wf_dirty) (nl_ent_set entry 2 new)))
+              (seq (if (= new plist) 0 (seq (wf_dirty_escape) (nl_ent_set entry 2 new)))
                    (nl_g4arm_copy_w 0 (wf_arg_word args 2))))))))
     ;; Problem C.  GNU data.c bool_vector_binop_driver, Fbool_vector_not,
     ;; Fbool_vector_count_population, Fbool_vector_count_consecutive and the subsetp
@@ -78612,7 +78613,7 @@ retains the checkout default. Application outputs still go to OUTPUT."
                (let* ((ce (m5_rx_cp tp huni found cs endb)))
                  (if (> ce 1073741823) -2
                    (seq
-                    (wf_dirty)
+                    (wf_dirty_fx_vector capw)
                     (let* ((g 0) (base (+ (nl_word_payload capw) 8)))
                       (while (< g ng)
                         (let* ((s (if (= g 0) found (ptr-read-u64 (+ rb (* (* 2 g) 8)) 0)))
