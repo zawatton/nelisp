@@ -221,8 +221,9 @@
                    (seq
                     ;; Sorting changes the car words, so binding values
                     ;; remain live through their cdrs and need no refresh.
-                    (if (and (= invalidated 0) (/= value (ptr-read-u64 address 0))
-                             (= (nl_fx_dependency_matches address 1) 1))
+                    (if (and (= invalidated 0)
+                             (= (nl_fx_cons_dependency_matches address 1) 1)
+                             (/= value (ptr-read-u64 address 0)))
                         (seq (nl_fx_epoch_bump) (setq invalidated 1)) 0)
                     (ptr-write-u64 address 0 value)
                     (setq cur (nl_cons_cdr_word cur) i (+ i 1)))))

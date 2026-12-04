@@ -997,8 +997,8 @@ WORD, m5_fx_word_ptr for a non-symbol pointer WORD that is not a view).")
      ;; placed after `nl_repr_census'; zero-fresh on every start.
      8
      ;; `nl_aot_state' (scripts/nelisp-aot-bytecode.el): the AOT install-table
-     ;; cache.  +0 table mirror entry, +8 its compaction epoch, +16 call-arm miss
-     ;; filter, +24 filter epoch+1, +96 table
+     ;; cache.  +0 table mirror entry, +8 its compaction epoch,
+     ;; +24 installed-table epoch+1, +96 table
      ;; data address, +176 lean counter
      ;; region address, +184 captured `autoload-do-load' object, +192 the
      ;; symbol `autoload', +200 the function epoch + 1 of the last validation of the
@@ -7325,7 +7325,7 @@ it shares with cons and symbol blocks.")
                      (heap-read-u8 w 0))))
         (if (or (= kind 8) (= kind 9) (= kind 12) (= kind 17) (= kind 18))
             (let* ((bits (heap-read-u64 (if direct (- w 6) (heap-read-u64 w 8)) 0)))
-              (if (and (= kind 8) (= (logand bits 192) 192)) 0
+              (if (or (= kind 17) (and (= kind 8) (= (logand bits 192) 192))) 0
                 (if (/= (logand bits 128) 0) 13110
                   (if (/= (logand bits 64) 0) 13109 0))))
           ;; Doc 226 D9: a symbol object's name is its name string at +8, a
@@ -17688,14 +17688,16 @@ list groups retain the original leaves/default exactly."
       (wf_dirty_fx_vector_header (ptr-read-u64 (nl_word_payload vector) 0)))
     (defun nl_fx_cons_filter_index (address)
       (logand (shr address 4) 262143))
+    (defun nl_fx_cons_dependency_matches (address mask)
+      (and (/= (logand (ptr-read-u8 (data-addr nl_fx_cons_filter)
+                                   (nl_fx_cons_filter_index address)) mask) 0)
+           (= (nl_fx_dependency_matches address mask) 1)))
     (defun wf_dirty_fx_cons (cell mask)
       ;; The writer has already checked that CELL is a direct cons or its
       ;; view. The small filter is a conservative rejection test. Aliases
       ;; still go through the exact address check before bumping the epoch.
       (let* ((address (if (= (logand cell 7) 2) (- cell 2) (ptr-read-u64 cell 8))))
-        (if (and (/= (logand (ptr-read-u8 (data-addr nl_fx_cons_filter)
-                                         (nl_fx_cons_filter_index address)) mask) 0)
-                 (= (nl_fx_dependency_matches address mask) 1))
+        (if (= (nl_fx_cons_dependency_matches address mask) 1)
             (wf_dirty)
           (wf_dirty_escape))))
     (defun wf_dirty_fx_object (cell)
@@ -17704,14 +17706,12 @@ list groups retain the original leaves/default exactly."
       ;; A cached capture retains the binding cons, and reads its cdr live.
       ;; A cell that also belongs to a watched spine still invalidates.
       (wf_dirty_fx_cons cell 2))
-    ;; Writes can also replace the FX table's backing arrays during growth.
-    ;; Keep the conservative barrier if the cached owner is temporarily stale.
+    ;; Preparation publishes the table that existing entries depend on.
+    ;; Binding changes and relocation already expire those entries.
     (defun wf_dirty_hash_table (table)
-      (let* ((entry (nl_fx_tbl_entry)))
-        (if (if (= entry 0)
-                (/= (ptr-read-u64 (data-addr nl_fx_tbl_cache) 0) 0)
-              (= (nl_word_canon (nl_record_slot_word entry 0))
-                 (nl_word_canon table)))
+      (let* ((current (ptr-read-u64 (data-addr nl_fx_watched_table) 0)))
+        (if (or (= current table)
+                (and (= (logand table 7) 0) (= current (nl_word_canon table))))
             (wf_dirty)
           (wf_dirty_escape))))
     ;; Char-table write epoch (F415).  A counter in the reserved arena slot
@@ -27548,7 +27548,8 @@ bytes are written into a fresh 8-byte buffer instead."
                       (if (or (< argc mandatory)
                               (and (= rest 0) (> argc maxargs)))
                           (bf_wrong_number_of_args func argc)
-                        (let* ((aw (wf_aot_try func mem first argc env)))
+                        (let* ((aw (if (= (wf_aot_tagged (- rp 16)) 0) 2
+                                     (wf_aot_try func mem first argc env))))
                           (if (= aw 2)
                               (wf_bytecode_execute_frame
                                (ptr-read-u64 rp 8)
@@ -27708,11 +27709,9 @@ bytes are written into a fresh 8-byte buffer instead."
              (r (if (= mode-leaf 2)
                     (wf_bytecode_call_leaf env mem fi argc fw)
                   mode-leaf)))
-        (if (= r 2)
-            (let* ((sp (+ fi argc 1))
-                   (aot (wf_aot_vm_call env mem sp argc cell)))
-              (if (= aot 2) (wf_bytecode_call env mem sp argc cell 1) aot))
-          r)))
+        ;; Only wf_bytecode_w_function probes AOT, after resolving a bytecode
+        ;; callee. An argv Subr can fall through from the leaf probe.
+        (if (= r 2) (wf_bytecode_call env mem (+ fi argc 1) argc cell 1) r)))
     (defun wf_bytecode_call_subr_argv (env fw target mem fi argc)
       ;; The Subr's existing argument-array entry can borrow the VM operands.
       ;; Calls requiring resolution, arity errors or entry hooks use the list
@@ -28348,8 +28347,9 @@ bytes are written into a fresh 8-byte buffer instead."
                              (logand (ptr-read-u8 func -6) 63))))
                    (p (if (= lowf 0) (ptr-read-u64 func 8) (- func 6))))
               (if (if (/= ftag 17) 1
-                    (if (< (sar (ptr-read-u64 p 0) 8) 4) 1
-                      (if (= (wf_aot_maybe p) 0) 0 (/= (wf_aot_find func env) 0))))
+                    (let* ((header (ptr-read-u64 p 0)))
+                      (if (< (sar header 8) 4) 1
+                        (if (= (logand header 64) 0) 0 (/= (wf_aot_find func env) 0)))))
                   -2
                 (let* ((tw (ptr-read-u64 p 16))
                        (sw (ptr-read-u64 p 40)))
@@ -28982,16 +28982,11 @@ bytes are written into a fresh 8-byte buffer instead."
                                                            63)
                                                           17))))
                                                    -2
-                                                 (let* ((p (- func 6)))
-                                                   (if
-                                                       (if
-                                                           (<
-                                                            (sar
-                                                             (ptr-read-u64 p 0)
-                                                             8)
-                                                            4)
-                                                           1
-                                                         (if (= (wf_aot_maybe p) 0) 0 (/= (wf_aot_find func env) 0)))
+                                                 (let* ((p (- func 6))
+                                                        (header (ptr-read-u64 p 0)))
+                                                   (if (if (< (sar header 8) 4) 1
+                                                         (if (= (logand header 64) 0) 0
+                                                           (/= (wf_aot_find func env) 0)))
                                                        -2
                                                      (let*
                                                          ((tw
@@ -34001,7 +33996,7 @@ bytes are written into a fresh 8-byte buffer instead."
                (m5_fx_watch_object (nl_vector_slot_word meta 12))
                (m5_fx_watch_object (nl_vector_slot_word meta 14))
                (m5_fx_watch_table_binding)
-               (ptr-write-u64 state 0 table)
+               (ptr-write-u64 state 0 (nl_word_canon table))
                (ptr-write-u64 state 8 epoch)
                1))))))
     (defun m5_fx_watch_code (rec)
@@ -44540,9 +44535,8 @@ into that constant unconditionally is what broke every aarch64 build."
     ((:lit "nelisp--region-i64-set") :word . (nl_region_i64_set_w (wf_arg_word args 0) (wf_arg_word args 1) (wf_arg_word args 2)))
     ((:lit "nelisp--region-stats") :word . (nl_region_stats_w 0))
     ((:lit "nelisp--function-epoch") :word . (nl_function_epoch_w 0))
-    ;; Raw runtime state access: invalidate cached AOT table addresses before
-    ;; Lisp installs a replacement vector (minimal native surface, clause 3).
-    ((:lit "nelisp--aot-cache-invalidate") :word . (wf_aot_cache_invalidate 0))
+    ;; Refresh the AOT cache after publishing a replacement or sealing its rows.
+    ((:lit "nelisp--aot-cache-invalidate") :word . (wf_aot_cache_invalidate env))
     ;; nl-unix-time-usec: microseconds since the epoch as a single INTEGER via
     ;; gettimeofday(2) (__NR_gettimeofday=96): sec*1e6 + usec.  Pure integer math
     ;; after the syscall (no f64), which is the half that works -- f64 production
@@ -71691,10 +71685,18 @@ remains the reference. No production hit/fallback counters are emitted."
                    (i (if (= id 103) -3 (nl_ht_fast_find h table key mode))))
               (if (= id 103)
                   (if (= (nl_ht_fast_rem h table key mode) 0)
-                      (seq (wf_dirty_hash_table table) (ptr-write-u64 result 0 3) 0)
+                      (seq
+                       (if (= table (ptr-read-u64 (data-addr nl_fx_watched_table) 0))
+                           (wf_dirty)
+                         (atomic-fetch-add 268435544 1))
+                       (ptr-write-u64 result 0 3) 0)
                     (nl_directcall_hash_slow id base argc result env))
                 (if (< i 0) (nl_directcall_hash_slow id base argc result env)
-                  (seq (wf_dirty_hash_table table)
+                  (seq
+                       ;; nl_ht_fast_hdr already proved TABLE is a direct word.
+                       (if (= table (ptr-read-u64 (data-addr nl_fx_watched_table) 0))
+                           (wf_dirty)
+                         (atomic-fetch-add 268435544 1))
                        (nl_val_clone_into (heap-read-u64 base 8)
                          (+ (+ (ptr-read-u64 h 96) 10) (* i 16)))
                        (ptr-write-u64 result 0 (heap-read-u64 base 8))
@@ -72164,13 +72166,7 @@ remains the reference. No production hit/fallback counters are emitted."
                 (let* ((hdr (ptr-read-u64 (- cell 6) 0))
                        (desc (sar hdr 8))
                        (lo (logand desc 255)))
-                  (if (/= (logand hdr 63) 20)
-                      ;; The live cell already holds the prepared closure.
-                      ;; Use the same rooted words as ordinary Bcall, before
-                      ;; probing the AOT-bytecode and generic call paths.
-                      (if (= hdr 1047)
-                          (wf_bytecode_w_call_words env fw mem fi argc cell 23)
-                        2)
+                  (if (/= (logand hdr 63) 20) 2
                     (if (if (= lo 0) 1 (if (> lo 128)
                                            (or (< lo 140) (> lo 148)) 0)) 2
                       (if (< argc (logand (sar desc 8) 255)) 2
@@ -78673,9 +78669,9 @@ retains the checkout default. Application outputs still go to OUTPUT."
              (if (= capw 3) cs
                (let* ((ce (m5_rx_cp tp huni found cs endb)))
                  (if (> ce 1073741823) -2
-                   (seq
-                    (wf_dirty_fx_vector capw)
-                    (let* ((g 0) (base (+ (nl_word_payload capw) 8)))
+                   (let* ((g 0) (header (nl_word_payload capw)) (base (+ header 8)))
+                     (seq
+                      (wf_dirty_fx_vector_header (ptr-read-u64 header 0))
                       (while (< g ng)
                         (let* ((s (if (= g 0) found (ptr-read-u64 (+ rb (* (* 2 g) 8)) 0)))
                                (e (if (= g 0) endb (ptr-read-u64 (+ rb (* (+ (* 2 g) 1) 8)) 0))))
@@ -78683,8 +78679,8 @@ retains the checkout default. Application outputs still go to OUTPUT."
                                               (nl_imm_int (if (< s 0) -1 (if (< e 0) -1 (m5_rx_cp tp huni found cs s)))))
                                (ptr-write-u64 (+ base (* (+ (* 2 g) 1) 8)) 0
                                               (nl_imm_int (if (< s 0) -1 (if (< e 0) -1 (m5_rx_cp tp huni found cs e)))))
-                               (setq g (+ g 1))))))
-                    (+ (* cs 2147483648) ce))))))))))
+                               (setq g (+ g 1)))))
+                      (+ (* cs 2147483648) ce)))))))))))
     )))
 
 (provide 'nelisp-standalone-build)

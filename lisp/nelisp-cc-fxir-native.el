@@ -1676,7 +1676,7 @@ BODY-FACTORY receives the original lowering after frame sizing facts are set."
                 (let* ((hdr (ptr-read-u64 (- arr 6) 0)) (k (logand hdr 63)) (i (sar index 2)))
                   (if (= k 12)
                       (if (if (< i 1) 1 (> i (sar hdr 8))) 0
-                        (seq (wf_dirty_escape)
+                        (seq (atomic-fetch-add 268435544 1)
                              (ptr-write-u64 (+ (- arr 6) (+ 16 (* (- i 1) 8))) 0
                                             (if (= (logand value 3) 1) value (nl_word_canon value)))
                              value))
@@ -1685,7 +1685,7 @@ BODY-FACTORY receives the original lowering after frame sizing facts are set."
                           (if (= (sar hdr 8) 7) 0
                             (if (if (< i 0) 1 (>= i (sar hdr 8))) 0
                               (seq (if (= (logand hdr 192) 192)
-                                       (wf_dirty) (wf_dirty_escape))
+                                       (wf_dirty) (atomic-fetch-add 268435544 1))
                                    (ptr-write-u64 (+ (- arr 6) (+ 8 (* i 8))) 0 value)
                                    value))))
                       0)))
