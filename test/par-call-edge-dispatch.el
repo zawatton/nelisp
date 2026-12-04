@@ -139,3 +139,22 @@
   (prin1 (list 'capture-second (call-edge-byte-entry 1) (call-edge-fx-entry 2)
                (funcall first 0)))
   (terpri))
+
+;; Prime a read-only captured call, then change a shared binding through a
+;; second closure. A prepared call must use the binding cell's live value.
+(eval '(defun call-edge-shared-capture (a b c)
+         (cons (lambda () (if a b c))
+               (lambda (value) (setq b value)))) t)
+(let* ((pair (call-edge-shared-capture t 17 23))
+       (read (car pair))
+       (write (cdr pair))
+       (invoke (eval '(lambda (function) (funcall function)) t))
+       (byte-invoke (byte-compile '(lambda (function) (funcall function)))))
+  (when (fboundp 'nelisp--fx-register)
+    (fset 'call-edge-capture-invoke invoke)
+    (nelisp--fx-register 'call-edge-capture-invoke))
+  (dotimes (_ 32) (funcall invoke read) (funcall byte-invoke read))
+  (prin1 (list 'capture-live (funcall invoke read) (funcall byte-invoke read)
+               (progn (funcall write 41) (funcall invoke read))
+               (funcall byte-invoke read)))
+  (terpri))

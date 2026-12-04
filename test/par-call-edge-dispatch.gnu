@@ -43,3 +43,4 @@ excessive-lisp-nesting
 ((fxc-nothere2 (7) nil) (mapc (fxc-nothere2 (7)) nil) (funcall (call-edge-mapc-entry 7) nil))
 (capture-first 1 3)
 (capture-second 101 103 3)
+(capture-live 17 17 41 41)
