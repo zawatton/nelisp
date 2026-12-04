@@ -1177,7 +1177,8 @@ BODY-FACTORY receives the original lowering after frame sizing facts are set."
          ;; A nullary literal row has no locals to root, call-outs, bindings,
          ;; or safepoints. Leave the caller's root stack top untouched.
          (literal-entry (and (not body-factory) (= nfixed 0) (< rest 0)
-                             (null (car emitted-body)) (integerp (cdr emitted-body))))
+                             (null (car emitted-body))
+                             (eq (car-safe (nth 1 (nth 4 row))) :const)))
          (poff (+ 3 nelisp-cc-fxir-native--maxargc))
          ;; nativecomp N3: the catch nodes follow the parameter words.
          (cbase (+ poff nfixed))
