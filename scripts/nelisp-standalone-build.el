@@ -34026,6 +34026,62 @@ bytes are written into a fresh 8-byte buffer instead."
                                                env 0 0 nparams mem 0)
                                 2)))
                    (seq (nl_root_release env mark) word)))))))))
+    (defun m5_fx_funcall_cap_cold (fn def box argv argc env resw)
+      (let* ((c1 (nl_cons_cdr_word (nl_cl_unwrap def)))
+             (valid (m5_fx_word_cons_p c1 0))
+             (captured (if (= valid 1) (nl_cons_car_word c1) 3))
+             (c2 (if (= valid 1) (nl_cons_cdr_word c1) 3))
+             (count (m5_fx_cap_count captured 0)))
+        (if (or (= count 0) (= (m5_fx_word_cons_p c2 0) 0)) -3
+          (let* ((rec (m5_fx_peek_body (nl_cons_cdr_word c2) env)))
+            (if (if (< rec 2) 1
+                  (= (m5_fx_cap_record_matches rec captured (nl_cons_car_word c2) count) 0))
+                -3
+              (let* ((cells (if (= box 0) 0 (m5_fx_cap_prepare box rec captured count))))
+                (m5_fx_funcall_cap_record fn rec captured cells argv argc env resw)))))))
+    (defun m5_fx_cap_prepare (box rec captured count)
+      ;; The cache slot roots a vector containing the record and the
+      ;; original binding cells in VM argument order. The sign of the
+      ;; table identity distinguishes it from an ordinary FX record.
+      (let* ((entry (nl_fx_tbl_entry))
+             (table (if (= entry 0) 0 (nl_record_slot_word entry 0))))
+        (if (if (= table 0) 1
+              (/= (ptr-read-u64 (data-addr nl_thread_registry) 0) 0)) 0
+          (let* ((cv (nl_vector_slot_word rec 7))
+                 (key (nl_imm_int (- 0 table)))
+                 (old (if (= key (ptr-read-u64 box 24))
+                          (ptr-read-u64 box 16) 0))
+                 (data (if (if (= old 0) 0 (= (nl_vector_length old) (+ count 1)))
+                           (- old 6) (nl_alloc_vector (+ count 1))))
+                 (i 0) (ok 1))
+            (seq
+             ;; Unpublish before overwriting a reusable plan.
+             (ptr-write-u64 box 32 3)
+             (if (/= (ptr-read-u64 data 8) rec)
+                 (seq (wf_dirty) (ptr-write-u64 data 8 rec)) 0)
+             (while (if (= ok 1) (< i count) 0)
+               (let* ((cell (m5_fx_cap_find_cell (nl_vector_slot_word cv (+ i 3)) captured))
+                      (offset (+ 16 (* i 8))))
+                 (if (/= (logand cell 7) 2) (setq ok 0)
+                   (seq
+                    (if (/= (ptr-read-u64 data offset) cell)
+                        (seq (wf_dirty) (ptr-write-u64 data offset cell)) 0)
+                    (setq i (+ i 1))))))
+             (if (= ok 0) 0
+               (seq
+                (if (/= (ptr-read-u64 box 16) (+ data 6))
+                    (seq (wf_dirty) (ptr-write-u64 box 16 (+ data 6))) 0)
+                (ptr-write-u64 box 24 key)
+                (ptr-write-u64 box 32 (m5_fx_prepare_epoch))
+                (+ data 6))))))))
+    (defun m5_fx_funcall_cap_record (fn rec captured cells argv argc env resw)
+      (let* ((frame (nl_n4_push_words env fn argv argc)))
+        (if (= frame 0)
+            (nelisp_eval_call_stash_excessive_lisp_nesting env (nl_frame_stack_limit env 0))
+          (let* ((word (m5_fx_run_cap_cells_w rec captured argv argc env 1 cells)))
+            (if (= word 2)
+                (seq (nl_n4_finish_w 0 env 0 frame) -3)
+              (m5_fx_take (nl_n4_finish_w word env 0 frame) resw))))))
     (defun m5_fx_closure_rec (head c1 env scratch)
       (if (/= (m5_fx_word_cons_p c1 0) 1) 0
         (let* ((captured (nl_cons_car_word c1)))
@@ -45994,62 +46050,6 @@ never has one."
                 (m5_fx_funcall_cap_record fn (ptr-read-u64 cells 2) 3 cells
                                           (+ stk (* (- sp argc) 8)) argc env resw)
               (m5_fx_funcall_cap_cold fn def box (+ stk (* (- sp argc) 8)) argc env resw)))))
-      (defun m5_fx_funcall_cap_cold (fn def box argv argc env resw)
-        (let* ((c1 (nl_cons_cdr_word (nl_cl_unwrap def)))
-               (valid (m5_fx_word_cons_p c1 0))
-               (captured (if (= valid 1) (nl_cons_car_word c1) 3))
-               (c2 (if (= valid 1) (nl_cons_cdr_word c1) 3))
-               (count (m5_fx_cap_count captured 0)))
-          (if (or (= count 0) (= (m5_fx_word_cons_p c2 0) 0)) -3
-            (let* ((rec (m5_fx_peek_body (nl_cons_cdr_word c2) env)))
-              (if (if (< rec 2) 1
-                    (= (m5_fx_cap_record_matches rec captured (nl_cons_car_word c2) count) 0))
-                  -3
-                (let* ((cells (if (= box 0) 0 (m5_fx_cap_prepare box rec captured count))))
-                  (m5_fx_funcall_cap_record fn rec captured cells argv argc env resw)))))))
-      (defun m5_fx_cap_prepare (box rec captured count)
-        ;; The cache slot roots a vector containing the record and the
-        ;; original binding cells in VM argument order. The sign of the
-        ;; table identity distinguishes it from an ordinary FX record.
-        (let* ((entry (nl_fx_tbl_entry))
-               (table (if (= entry 0) 0 (nl_record_slot_word entry 0))))
-          (if (if (= table 0) 1
-                (/= (ptr-read-u64 (data-addr nl_thread_registry) 0) 0)) 0
-            (let* ((cv (nl_vector_slot_word rec 7))
-                   (key (nl_imm_int (- 0 table)))
-                   (old (if (= key (ptr-read-u64 box 24))
-                            (ptr-read-u64 box 16) 0))
-                   (data (if (if (= old 0) 0 (= (nl_vector_length old) (+ count 1)))
-                             (- old 6) (nl_alloc_vector (+ count 1))))
-                   (i 0) (ok 1))
-              (seq
-               ;; Unpublish before overwriting a reusable plan.
-               (ptr-write-u64 box 32 3)
-               (if (/= (ptr-read-u64 data 8) rec)
-                   (seq (wf_dirty) (ptr-write-u64 data 8 rec)) 0)
-               (while (if (= ok 1) (< i count) 0)
-                 (let* ((cell (m5_fx_cap_find_cell (nl_vector_slot_word cv (+ i 3)) captured))
-                        (offset (+ 16 (* i 8))))
-                   (if (/= (logand cell 7) 2) (setq ok 0)
-                     (seq
-                      (if (/= (ptr-read-u64 data offset) cell)
-                          (seq (wf_dirty) (ptr-write-u64 data offset cell)) 0)
-                      (setq i (+ i 1))))))
-               (if (= ok 0) 0
-                 (seq
-                  (if (/= (ptr-read-u64 box 16) (+ data 6))
-                      (seq (wf_dirty) (ptr-write-u64 box 16 (+ data 6))) 0)
-                  (ptr-write-u64 box 24 key)
-                  (ptr-write-u64 box 32 (m5_fx_prepare_epoch))
-                  (+ data 6))))))))
-      (defun m5_fx_funcall_cap_record (fn rec captured cells argv argc env resw)
-        (let* ((frame (nl_n4_push_words env fn argv argc)))
-          (if (= frame 0)
-              (nelisp_eval_call_stash_excessive_lisp_nesting env (nl_frame_stack_limit env 0))
-            (let* ((word (m5_fx_run_cap_cells_w rec captured argv argc env 1 cells)))
-              (if (= word 2)
-                  (seq (nl_n4_finish_w 0 env 0 frame) -3)
-                (m5_fx_take (nl_n4_finish_w word env 0 frame) resw))))))
       ;; gnu562: DEF is a direct (closure ...) cons, or a kind-23 object holding
       ;; one: the interpreter's own test for a closure in a function cell
       ;; (`nl_eic_symbol_call_w'), on the head's static symbol id.  A legacy
