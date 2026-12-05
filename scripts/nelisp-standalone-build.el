@@ -27839,10 +27839,14 @@ bytes are written into a fresh 8-byte buffer instead."
                     (if (> argc 255) 0
                       (if (or (= tag 23) (= (m5_fx_closure_def_p def) 1))
                           (m5_fx_covered_rec def env 0 0) 0))))
-             (arity (if (= rec 0) -1 (m5_fx_arity_code rec argc)))
+             (arity (if (= rec 0) -1
+                      (if (= prepared 0) (m5_fx_arity_code rec argc)
+                        (m5_fx_prepared_callout_arity rec argc))))
              (st (if (>= arity 0)
-                     (m5_fx_call_words_entry rec function argv argc env 0 out arity
-                                             (if (= prepared 0) 5 (ptr-read-u64 box 24)))
+                     (let* ((kind (if (= prepared 0) 5 (ptr-read-u64 box 24))))
+                       (if (>= kind 9)
+                           (m5_fx_native_callout_row rec kind function argv argc env out arity)
+                         (m5_fx_call_words_entry rec function argv argc env 0 out arity kind)))
                    (if (and (= rec 0) (= tag 23))
                        (m5_fx_funcall_cap function def argv argc argc out env)
                      -3))))
@@ -33723,11 +33727,13 @@ bytes are written into a fresh 8-byte buffer instead."
               -3
           (let* ((rec (m5_fx_prepared_hit box)))
             (if (= rec 0) -3
-              (let* ((arity (m5_fx_prepared_callout_arity rec argc)))
+              (let* ((arity (m5_fx_prepared_callout_arity rec argc))
+                     (kind (ptr-read-u64 box 24)))
                 (if (< arity 0) -3
                   (seq (ptr-write-u64 xw 0 def)
-                       (m5_fx_call_words_entry rec name argp argc env 0 resw arity
-                                               (ptr-read-u64 box 24)))))))))))
+                       (if (>= kind 9)
+                           (m5_fx_native_callout_row rec kind name argp argc env resw arity)
+                         (m5_fx_call_words_entry rec name argp argc env 0 resw arity kind)))))))))))
     (defun m5_fx_native_callout_prepared (def name argp argc env resw)
       ;; The native caller already read the symbol's live function cell.
       ;; Keep its staged operands and the callee rooted in the old slots.
@@ -33746,7 +33752,13 @@ bytes are written into a fresh 8-byte buffer instead."
                          (m5_fx_native_callout_row rec kind name argp argc env resw arity)
                        (m5_fx_call_words_entry rec name argp argc env 0 resw arity kind)))))))))))
     (defun m5_fx_native_callout_row (rec kind name argp argc env resw arity)
-      (let* ((id (- -16 (wf_bytecode_w_int (nl_vector_slot_word rec 1))))
+      (let* ((compact (= (logand rec 7) 6))
+             ;; Preparation proved this is a native FX record. Its compact
+             ;; representation exposes the original row ID and code slots.
+             (row (if (= compact 1) (ptr-read-u64 rec 10)
+                    (nl_vector_slot_word rec 1)))
+             (id (- -16 (if (= (logand row 3) 1) (sar row 2)
+                          (wf_bytecode_w_int row))))
              (depth (ptr-read-u64 env 96))
              (entry (if (and (>= id 0) (< id 8192) (< depth 98)
                              (/= (ptr-read-u64 (data-addr nl_prof_state) 8) env))
@@ -33756,7 +33768,8 @@ bytes are written into a fresh 8-byte buffer instead."
         ;; already protects the native row's validated lexical guard.
         (if (= entry 0)
             (m5_fx_call_words_entry rec name argp argc env 0 resw arity kind)
-          (let* ((code (nl_vector_slot_word rec 0)))
+          (let* ((code (if (= compact 1) (ptr-read-u64 rec 2)
+                         (nl_vector_slot_word rec 0))))
             (if (= kind 13)
                 (if (= (call-ptr entry code env -1 0 arity argp resw) -1) 0 -3)
               (let* ((frame (nl_n4_push_words env name argp argc))
