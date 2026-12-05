@@ -14686,7 +14686,8 @@ argument (reachability + in-arena bounds checks).")
                                               (if (or (= forced 1) (>= cp 128)) 0 1)))))
              (nl_abi_fail (bf_wrong_type_characterp (wf_arg_ptr args 1)) 0))
          (nl_abi_fail (bf_wrong_type_named (wf_arg_ptr args 0) 7887331704299284599 112 0 9) 0))))
-    ((:lit "concat")           :word . (let* ((fast (wf_concat_strings_w args env)))
+    ((:lit "concat")           :word . (let* ((strings (wf_concat_strings_w args env))
+                                             (fast (if (= strings 0) (wf_concat_ascii_list_w args) strings)))
                                    (if (/= fast 0) fast
                                      (let* ((why (m5_concat_first_bad_kind args)))
                                                (if (= why 0)
@@ -22655,6 +22656,35 @@ eval applyfn.")
                               (setq cur3 (nl_cons_cdr_word cur3)))))
                      (if (= props 0) word
                        (wf_string_props_finish_w word args env 0))))))))))))
+    ;; GNU concat_to_string allocates the destination at its final size.
+    ;; A single short proper list of ASCII characters needs no promotion or
+    ;; interval copying. Decline other inputs to the full sequence path,
+    ;; which also reports the offending argument for invalid inputs.
+    (defun wf_concat_ascii_list_w (args)
+      (let* ((list (nl_cons_car_word args)))
+        (if (and (= (logand list 7) 2) (= (nl_cons_cdr_word args) 3))
+            (let* ((cur list) (size 0))
+              (seq
+               (while (and (< size 128) (= (logand cur 7) 2))
+                 (let* ((cell (- cur 2)) (ch (ptr-read-u64 cell 0)))
+                   (if (and (= (logand ch 3) 1) (>= ch 1) (<= ch 509))
+                       (seq (setq size (+ size 1)) (setq cur (ptr-read-u64 cell 8)))
+                     (setq cur 0))))
+               (if (= cur 3)
+                   (let* ((word (nl_string_new 0 size 1)))
+                     (if (= word 0) 0
+                       (let* ((dst (ptr-read-u64 (- word 4) 24))
+                              (cur2 list) (i 0))
+                         (seq
+                          (while (< i size)
+                            (let* ((cell (- cur2 2)))
+                              (seq
+                               (ptr-write-u8 dst i (sar (ptr-read-u64 cell 0) 2))
+                               (setq cur2 (ptr-read-u64 cell 8))
+                               (setq i (+ i 1)))))
+                          word))))
+                 0)))
+          0)))
     ;; GNU Fsubstring (fns.c:1577-1668) for the common call: a string, fixnum
     ;; indices inside it, and text whose characters are its bytes (unibyte, or
     ;; multibyte ASCII). One allocation, one copy, then copy_text_properties
