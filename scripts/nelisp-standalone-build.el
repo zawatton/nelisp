@@ -9806,7 +9806,7 @@ REPL-facing module it feeds."
       (let ((header (heap-read-u64 box 0)))
         (let* ((kind (logand header 63)) (n (sar header 8)))
           (if (= kind 8) (nl_gc_mark_slots box 1 n)
-            (if (or (= kind 11) (= kind 20) (= kind 23)) (nl_gc_mark_slots box 1 (if (= kind 23) (if (= n 4) 4 (if (= n 2) 2 1)) 1))
+            (if (or (= kind 11) (= kind 20) (= kind 23)) (nl_gc_mark_slots box 1 (if (= kind 23) (if (= n 4) 4 (if (or (= n 2) (= n 5)) n 1)) 1))
             (if (or (= kind 12) (= kind 17) (= kind 18) (= kind 24)) (nl_gc_mark_slots box 1 (+ n 1))
               (if (= kind 22)
                   ;; A restored hash table has the same weak edges as a
@@ -9885,7 +9885,7 @@ REPL-facing module it feeds."
                 (if (= mr 2) (nl_gc_typed_vectorlike box kind n mr) 0)
               0))
           (if (= kind 8) (nl_gc_mark_inline_words box 1 n)
-            (if (or (= kind 11) (= kind 20) (= kind 23)) (nl_gc_mark_inline_words box 1 (if (= kind 23) (if (= n 4) 4 (if (= n 2) 2 1)) 1))
+            (if (or (= kind 11) (= kind 20) (= kind 23)) (nl_gc_mark_inline_words box 1 (if (= kind 23) (if (= n 4) 4 (if (or (= n 2) (= n 5)) n 1)) 1))
             (if (= kind 22)
                 ;; Hash table object: a weak table is chained at BOX+8 (meta, index
                 ;; read as a cons's car and cdr) for the end-of-mark weak pass.
@@ -12977,7 +12977,7 @@ REPL-facing module it feeds."
                    (nl_compact_rw_word (nl_compact_rw_word_edge (+ box 24)))
                    (nl_compact_rw_word (nl_compact_rw_word_edge (+ box 32))))
           (if (= kind 8) (nl_compact_rw_vec_slots (+ box 8) 0 n)
-            (if (or (= kind 11) (= kind 20) (= kind 23)) (nl_compact_rw_vec_slots (+ box 8) 0 (if (= kind 23) (if (= n 4) 4 (if (= n 2) 2 1)) 1))
+            (if (or (= kind 11) (= kind 20) (= kind 23)) (nl_compact_rw_vec_slots (+ box 8) 0 (if (= kind 23) (if (= n 4) 4 (if (or (= n 2) (= n 5)) n 1)) 1))
             (if (or (= kind 12) (= kind 17) (= kind 18) (= kind 22) (= kind 24))
                 (nl_compact_rw_vec_slots (+ box 8) 0 (+ n 1))
               (if (= kind 9) (nl_compact_rw_char_table box) 0))))))))
@@ -14464,8 +14464,7 @@ argument (reachability + in-arena bounds checks).")
                                            3)))
     ((:lit "nelisp--closure-p") :word . (let* ((w (nl_word_canon (wf_arg_word args 0)))) (if (= (nl_cl_unwrap w) w) 3 7)))
     ((:lit "nelisp--closure-cons") :word . (let* ((w (nl_word_canon (wf_arg_word args 0))) (u (nl_cl_unwrap w))) (if (= u w) 3 u)))
-    ;; A Lisp primitive: a closure that reports as a subr.  A kind-23 object
-    ;; with length field 2 -- slot 0 the closure cons, slot 1 the name symbol.
+    ;; Wrap the Lisp closure with its Subr name and prepared-entry slots.
     ((:lit "nelisp--make-lisp-primitive") :word . (let* ((w (nl_word_canon (wf_arg_word args 0))) (u (nl_cl_unwrap w)))
                                                     (if (= u w) w (nl_cl_prim_wrap u (nl_word_canon (wf_arg_word args 1))))))
     ((:lit "nelisp--lisp-primitive-p") :word . (if (= (nl_k23_name (nl_word_canon (wf_arg_word args 0))) 0) 3 7))
@@ -20300,12 +20299,12 @@ list groups retain the original leaves/default exactly."
           (nl_fa_vec_slots (+ box 8) 0 (sar (heap-read-u64 box 0) 8)
                            ds span dest cin cout dir)
         (if (or (= tag 11) (= tag 20) (= tag 23))
-            ;; Kind 23 has one legacy closure slot, two Lisp primitive
-            ;; slots, or four slots including the prepared closure entry.
+            ;; Trace all slots, including the name and prepared record.
+            ;; Legacy closures and Lisp primitives have one or two slots.
             (nl_fa_vec_slots (+ box 8) 0
                              (if (= tag 23)
                                  (let* ((n (sar (heap-read-u64 box 0) 8)))
-                                   (if (= n 4) 4 (if (= n 2) 2 1)))
+                                   (if (= n 4) 4 (if (or (= n 2) (= n 5)) n 1)))
                                1)
                              ds span dest cin cout dir)
         (if (or (= tag 12) (= tag 17) (= tag 18) (= tag 22) (= tag 24))
@@ -23383,6 +23382,32 @@ eval applyfn.")
             (nl_abi_fail (bf_wrong_type_sequencep seqw) 0)))))
     (defun wf_mapc_w (args env _pad)
       (wf_mapc_values_w (wf_arg_word args 0) (wf_arg_word args 1) env))
+    (defun wf_mapcar_root_function (roots function)
+      ;; Keep the original compact callee available to the FX walk. The
+      ;; ordinary callback and backtrace still see the established view.
+      (let* ((word (nl_word_canon function))
+             (view (nl_cl_unwrap word)))
+        (seq
+         (ptr-write-u64 roots 0 view)
+         (if (/= word view) (ptr-write-u64 roots 64 word) 0))))
+    (defun wf_mapcar_fx_seed (roots env)
+      ;; The Subr path owns these slots for a nonzero callback kind. On
+      ;; the FX-only path, reuse them for the ready record and its stamp.
+      (let* ((box (m5_fx_prepared_box (ptr-read-u64 roots 64)))
+             (kind (if (= box 0) 3 (ptr-read-u64 box 24))))
+        (if (or (= kind 3) (< kind 0)) 0
+          (if (or (/= (logand (ptr-read-u64 env 112) 2097152) 0)
+                  (/= (ptr-read-u64 (data-addr nl_thread_registry) 0) 0)) 0
+            (let* ((rec (m5_fx_prepared_rec box env)))
+              (if (= rec 0) 0
+                (let* ((arity (m5_fx_prepared_callout_arity rec 1)))
+                  (if (or (< arity 0) (> arity 1073741823)) 0
+                    (seq
+                     (ptr-write-u64 roots 64 rec)
+                     (ptr-write-u64 roots 56 (m5_fx_prepare_epoch))
+                     (ptr-write-u64 roots 48
+                       (nl_imm_int (- -1 (+ (shl arity 4) (ptr-read-u64 box 24)))))
+                     0)))))))))
     (defun wf_mapc_values_w (function sq env)
       (let* ((lenw (wf_mapc_length_w sq)))
         (if (= lenw 0) 0
@@ -23393,10 +23418,11 @@ eval applyfn.")
                  (mark (nl_root_mark env)) (roots (nl_root_frame env 12)))
             (if (= roots 0) (seq (wf_bytecode_root_exhausted) 0)
             (seq
-             (ptr-write-u64 roots 0 (nl_cl_unwrap (nl_word_canon function)))
+             (wf_mapcar_root_function roots function)
              (ptr-write-u64 roots 8 (nl_word_canon sq))
              (ptr-write-u64 roots 16 (nl_word_canon sq))
              (setq kind (wf_cb_kind env roots 40 1))
+             (if (= kind 0) (wf_mapcar_fx_seed roots env) 0)
              (while (< i n)
                (seq
                   ;; The sequence is the same object on every trip: TAG is read once.
@@ -23536,9 +23562,24 @@ eval applyfn.")
                        env 0 (+ roots 24) frame 0)))
              (if (= st 0) 0 (if (= st -3) 2 1)))))))
     (defun wf_mapcar_fx_call (roots env)
-      (let* ((fw (heap-read-u64 roots 0)))
-        (if (/= (m5_fx_word_cons_p fw 0) 1) 2
-          (let* ((cache (heap-read-u64 roots 48)))
+      (let* ((fw (heap-read-u64 roots 0))
+             (cache (heap-read-u64 roots 48)))
+        (if (if (= (logand cache 3) 1) (< cache 0) 0)
+            (if (and (= (ptr-read-u64 roots 56) (m5_fx_prepare_epoch))
+                     (= (ptr-read-u64 (data-addr nl_thread_registry) 0) 0))
+                (let* ((descriptor (- -1 (sar cache 2)))
+                       (status (m5_fx_call_words_entry
+                                (ptr-read-u64 roots 64) fw (+ roots 32) 1
+                                env 0 (+ roots 24)
+                                (shr descriptor 4) (logand descriptor 15))))
+                  (if (= status 0) 0 (if (= status -3) 2 1)))
+              (seq
+               ;; A callback may mutate the FX table or a closure. Resume
+               ;; ordinary dispatch on this argument when the stamp changes.
+               (ptr-write-u64 roots 64 3)
+               (ptr-write-u64 roots 48 3)
+               (wf_mapcar_fx_call roots env)))
+          (if (/= (m5_fx_word_cons_p fw 0) 1) 2
             ;; The fixnum 1 (word 5) marks a walk whose closure the site cache
             ;; never covers: its captured environment binds a variable (or
             ;; the closure is malformed).  That environment is fixed for the
@@ -23560,11 +23601,22 @@ eval applyfn.")
              (if (= (logand cache 7) 6) 0
                (seq (setq cache (+ (nl_alloc_vector 5) 6))
                     (ptr-write-u64 roots 48 cache)))
-             (let* ((rec (m5_fx_site_rec cache (heap-read-u64 roots 0) 1 env)))
+             (let* ((rec (m5_fx_site_rec cache fw 1 env)))
                (if (= rec 0) 2
-                 (let* ((st (m5_fx_call_words rec (heap-read-u64 roots 0) (+ roots 32) 1
-                                              env 0 (+ roots 24) 0)))
-                   (if (= st 0) 0 (if (= st -3) 2 1)))))))))))))
+                 (let* ((original (ptr-read-u64 roots 64))
+                        (box (m5_fx_prepared_box original)))
+                   (seq
+                    ;; Admit this compact closure for a later walk. The
+                    ;; current walk still uses its existing site record.
+                    (if (if (= box 0) 0 (= (nl_cl_unwrap original) fw))
+                        (seq
+                         (if (and (= (ptr-read-u64 box 24) 3)
+                                  (= (ptr-read-u64 (data-addr nl_thread_registry) 0) 0))
+                             (ptr-write-u64 box 24 1) 0)
+                         (ptr-write-u64 roots 64 3))
+                      0)
+                    (let* ((st (m5_fx_call_words rec fw (+ roots 32) 1 env 0 (+ roots 24) 0)))
+                      (if (= st 0) 0 (if (= st -3) 2 1)))))))))))))))
     (defun wf_mapcar_step (roots env n)
       ;; Nine rooted WORDs: original callable, tail, accumulator, result,
       ;; argument, current target, then the primitive cell's head/tail/name.
@@ -23574,6 +23626,7 @@ eval applyfn.")
       ;; trips and ends quietly if the list was shortened meanwhile.
       (let* ((rc 0) (go 1) (i 0) (kind (wf_cb_kind env roots 40 1)))
         (seq
+         (if (= kind 0) (wf_mapcar_fx_seed roots env) 0)
          (while (= go 1)
            (let* ((rest (heap-read-u64 roots 8)))
              (if (and (< i n) (= (nl_val_tag rest) 7))
@@ -23666,7 +23719,7 @@ eval applyfn.")
                              (callable (wf_mapcar_resolve_fn_w fnw env)))
                         (if (/= callable 0)
                             (seq
-                             (ptr-write-u64 roots 0 (nl_cl_unwrap (nl_word_canon fnw)))
+                             (wf_mapcar_root_function roots fnw)
                              (ptr-write-u64 roots 8 sqw)
                              (let* ((rc (wf_mapcar_step roots env (nl_word_payload lenw))))
                                (if (= rc 0)
@@ -27786,10 +27839,14 @@ bytes are written into a fresh 8-byte buffer instead."
                     (if (> argc 255) 0
                       (if (or (= tag 23) (= (m5_fx_closure_def_p def) 1))
                           (m5_fx_covered_rec def env 0 0) 0))))
-             (arity (if (= rec 0) -1 (m5_fx_arity_code rec argc)))
+             (arity (if (= rec 0) -1
+                      (if (= prepared 0) (m5_fx_arity_code rec argc)
+                        (m5_fx_prepared_callout_arity rec argc))))
              (st (if (>= arity 0)
-                     (m5_fx_call_words_entry rec function argv argc env 0 out arity
-                                             (if (= prepared 0) 5 (ptr-read-u64 box 24)))
+                     (let* ((kind (if (= prepared 0) 5 (ptr-read-u64 box 24))))
+                       (if (>= kind 9)
+                           (m5_fx_native_callout_row rec kind function argv argc env out arity)
+                         (m5_fx_call_words_entry rec function argv argc env 0 out arity kind)))
                    (if (and (= rec 0) (= tag 23))
                        (m5_fx_funcall_cap function def argv argc argc out env)
                      -3))))
@@ -33670,11 +33727,72 @@ bytes are written into a fresh 8-byte buffer instead."
               -3
           (let* ((rec (m5_fx_prepared_hit box)))
             (if (= rec 0) -3
-              (let* ((arity (m5_fx_arity_code rec argc)))
+              (let* ((arity (m5_fx_prepared_callout_arity rec argc))
+                     (kind (ptr-read-u64 box 24)))
                 (if (< arity 0) -3
                   (seq (ptr-write-u64 xw 0 def)
-                       (m5_fx_call_words_entry rec name argp argc env 0 resw arity
-                                               (ptr-read-u64 box 24)))))))))))
+                       (if (>= kind 9)
+                           (m5_fx_native_callout_row rec kind name argp argc env resw arity)
+                         (m5_fx_call_words_entry rec name argp argc env 0 resw arity kind)))))))))))
+    (defun m5_fx_native_callout_prepared (def name argp argc env resw)
+      ;; The native caller already read the symbol's live function cell.
+      ;; Keep its staged operands and the callee rooted in the old slots.
+      (let* ((box (m5_fx_prepared_box def)))
+        (if (= box 0)
+            (m5_fx_callout_prepared def name argp argc env resw (+ resw 8))
+          (if (or (> argc 255) (/= (logand (ptr-read-u64 env 112) 2097152) 0)) -3
+            (let* ((rec (m5_fx_prepared_hit box)))
+              (if (= rec 0) -3
+                (let* ((arity (m5_fx_prepared_callout_arity rec argc))
+                       (kind (ptr-read-u64 box 24)))
+                  (if (< arity 0) -3
+                    (seq
+                     (ptr-write-u64 resw 8 def)
+                     (if (>= kind 9)
+                         (m5_fx_native_callout_row rec kind name argp argc env resw arity)
+                       (m5_fx_call_words_entry rec name argp argc env 0 resw arity kind)))))))))))
+    (defun m5_fx_native_callout_row (rec kind name argp argc env resw arity)
+      (let* ((compact (= (logand rec 7) 6))
+             ;; Preparation proved this is a native FX record. Its compact
+             ;; representation exposes the original row ID and code slots.
+             (row (if (= compact 1) (ptr-read-u64 rec 10)
+                    (nl_vector_slot_word rec 1)))
+             (id (- -16 (if (= (logand row 3) 1) (sar row 2)
+                          (wf_bytecode_w_int row))))
+             (depth (ptr-read-u64 env 96))
+             (entry (if (and (>= id 0) (< id 8192) (< depth 98)
+                             (/= (ptr-read-u64 (data-addr nl_prof_state) 8) env))
+                        (ptr-read-u64 (data-addr nl_nc_entry_cache) (* id 8)) 0)))
+        ;; An unchecked address, a possible recursion-limit signal or a
+        ;; profiling observer uses the ordinary entry. The epoch on REC
+        ;; already protects the native row's validated lexical guard.
+        (if (= entry 0)
+            (m5_fx_call_words_entry rec name argp argc env 0 resw arity kind)
+          (let* ((code (if (= compact 1) (ptr-read-u64 rec 2)
+                         (nl_vector_slot_word rec 0))))
+            (if (= kind 13)
+                (if (= (call-ptr entry code env -1 0 arity argp resw) -1) 0 -3)
+              (let* ((frame (nl_n4_push_words env name argp argc))
+                     (st (seq (ptr-write-u64 env 96 (+ depth 2))
+                              (call-ptr entry code env -1 0 arity argp resw))))
+                (seq (ptr-write-u64 env 96 depth)
+                     (m5_fx_call_words_done st env 0 resw frame 0))))))))
+    (defun m5_fx_prepared_callout_arity (rec argc)
+      ;; Positive preparation validated the record. Read the usual fixnum
+      ;; arity fields directly, keeping the old decoder for legacy records.
+      (if (and (= (logand rec 7) 6)
+               (>= (shr (ptr-read-u64 rec -6) 8) 7))
+          (let* ((amin (ptr-read-u64 rec 18))
+                 (amax (ptr-read-u64 rec 42))
+                 (arest (ptr-read-u64 rec 50)))
+            (if (and (= (logand amin 3) 1) (= (logand amax 3) 1)
+                     (= (logand arest 3) 1))
+                (if (or (< argc (sar amin 2))
+                        (and (/= amax -3) (> argc (sar amax 2))))
+                    -1
+                  (if (< arest 0) argc (+ argc (shl (+ (sar arest 2) 1) 16))))
+              (m5_fx_arity_code rec argc)))
+        (m5_fx_arity_code rec argc)))
     (defun m5_fx_callout_resolve (env name cache cached stk sp argc resw xw oslot)
       (let* ((fn0 (if (= cached 0)
                       (nelisp_env_lookup_function_w (+ env 0) (+ env 64) name 0)
@@ -33688,19 +33806,28 @@ bytes are written into a fresh 8-byte buffer instead."
              ;; funcall_general tests the object it holds: a definition equal
              ;; to the one the site last ran (stored after any autoload load)
              ;; is no autoload cell, so the test runs only on a miss.
-             (fn (if (or (= (logand fn0 1) 1) (< fn0 4096)) fn0
-                   (if (if (= cached 0) 0
-                         (if (< (nl_vector_length cache) 3) 0
-                           (= (nl_vector_slot_word cache 1) fn0)))
-                       fn0
-                     (if (= (nl_autoload_cell_p fn0) 1)
-                         (nl_lookup_fn_autoload_load_cell_w (+ env 0) (+ env 64) name fn0)
-                       fn0)))))
+             (kindw (if (if (= cached 0) 0
+                          (if (< (nl_vector_length cache) 3) 0
+                            (= (nl_vector_slot_word cache 1) fn0)))
+                        (nl_vector_slot_word cache 2) 0)))
+        ;; A warmed FUNCALL site has already resolved the live primitive.
+        ;; Its actual operator can use the prepared callee entry immediately.
+        (if (= kindw 53)
+            (let* ((st (m5_fx_funcall_site
+                        cache (heap-read-u64 (+ stk (* (- sp argc) 8)) 0)
+                        stk sp (- argc 1) resw env xw)))
+              (if (= st -3)
+                  (m5_fx_call_list name fn0 stk sp argc env resw (+ xw 8) oslot)
+                st))
+          (let* ((fn (if (or (/= kindw 0) (= (logand fn0 1) 1) (< fn0 4096)) fn0
+                       (if (= (nl_autoload_cell_p fn0) 1)
+                           (nl_lookup_fn_autoload_load_cell_w (+ env 0) (+ env 64) name fn0)
+                         fn0))))
         (if (or (= fn 0) (or (= fn 2) (= (nl_word_tag64 fn) 0)))
             (nl_cons_stash_void_function env name)
           (seq
            (ptr-write-u64 xw 0 fn)
-           (let* ((kind (m5_fx_site_kind cache fn argc env))
+           (let* ((kind (if (= kindw 0) (m5_fx_site_kind cache fn argc env) (sar kindw 2)))
                   (direct (if (= kind 0) -3
                             (if (> kind 20) (m5_fx_globals_run kind stk sp argc resw env oslot)
                               (if (= kind 13)
@@ -33729,7 +33856,7 @@ bytes are written into a fresh 8-byte buffer instead."
                           (m5_fx_call_words rec name (+ stk (* (- sp argc) 8)) argc env 0 resw 0)))))
              (if (= st -3)
                  (m5_fx_call_list name fn stk sp argc env resw (+ xw 8) oslot)
-               st))))))
+               st))))))))
     ;; nativecomp N1: a call site's covered closure and its record, kept in
     ;; the site cache's slots 3 and 4 as a `funcall' site keeps them
     ;; (`m5_fx_funcall_site'), so a site that keeps calling one closure skips
@@ -33900,7 +34027,9 @@ bytes are written into a fresh 8-byte buffer instead."
       (nl_imm_int (ptr-read-u64 (data-addr nl_fx_mutation_epoch) 0)))
     (defun m5_fx_prepared_box (fn)
       (if (if (= (logand fn 7) 6) (>= fn 4096) 0)
-          (if (= (ptr-read-u64 fn -6) 1047) (- fn 6) 0)
+          ;; Kind 23 with four cache-bearing fields, optionally followed
+          ;; by a Lisp primitive's name. Older primitive boxes decline.
+          (if (= (logand (ptr-read-u64 fn -6) -257) 1047) (- fn 6) 0)
         0))
     (defun m5_fx_prepared_hit (box)
       (m5_fx_prepared_hit_kind box 1))
