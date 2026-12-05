@@ -379,7 +379,8 @@ Reverse enumeration leaves RESOLVE-FILTERS nil, as GNU get_keyelt does."
 
 (defun emacs-keymap-builtins--define-key (keymap key def &optional remove)
   "Define KEY as DEF in KEYMAP, or remove its own binding for REMOVE."
-  (setq keymap (emacs-keymap-builtins--require-keymap keymap))
+  (unless (and (consp keymap) (eq (car keymap) 'keymap))
+    (setq keymap (emacs-keymap-builtins--require-keymap keymap)))
   (let* ((size (and (vectorp key) (length key)))
          (event (and (eq size 1) (aref key 0))))
     (cond
@@ -414,8 +415,11 @@ Reverse enumeration leaves RESOLVE-FILTERS nil, as GNU get_keyelt does."
       (while (cdr keys)
         (let* ((event (car keys))
                (own (emacs-keymap-builtins--own-binding keymap event))
-               (binding (emacs-keymap-builtins--key-definition (cdr own)))
-               (submap (emacs-keymap--get-keymap binding)))
+               (binding (and own
+                             (emacs-keymap-builtins--key-definition (cdr own))))
+               (submap (cond
+                        ((and (consp binding) (eq (car binding) 'keymap)) binding)
+                        (binding (emacs-keymap--get-keymap binding)))))
           ;; A child may shadow an inherited command with a new prefix.
           ;; Only its own non-prefix binding makes the sequence invalid.
           (when (and own binding (not submap))
