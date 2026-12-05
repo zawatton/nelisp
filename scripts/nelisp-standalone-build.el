@@ -33670,11 +33670,27 @@ bytes are written into a fresh 8-byte buffer instead."
               -3
           (let* ((rec (m5_fx_prepared_hit box)))
             (if (= rec 0) -3
-              (let* ((arity (m5_fx_arity_code rec argc)))
+              (let* ((arity (m5_fx_prepared_callout_arity rec argc)))
                 (if (< arity 0) -3
                   (seq (ptr-write-u64 xw 0 def)
                        (m5_fx_call_words_entry rec name argp argc env 0 resw arity
                                                (ptr-read-u64 box 24)))))))))))
+    (defun m5_fx_prepared_callout_arity (rec argc)
+      ;; Positive preparation validated the record. Read the usual fixnum
+      ;; arity fields directly, keeping the old decoder for legacy records.
+      (if (and (= (logand rec 7) 6)
+               (>= (shr (ptr-read-u64 rec -6) 8) 7))
+          (let* ((amin (ptr-read-u64 rec 18))
+                 (amax (ptr-read-u64 rec 42))
+                 (arest (ptr-read-u64 rec 50)))
+            (if (and (= (logand amin 3) 1) (= (logand amax 3) 1)
+                     (= (logand arest 3) 1))
+                (if (or (< argc (sar amin 2))
+                        (and (/= amax -3) (> argc (sar amax 2))))
+                    -1
+                  (if (< arest 0) argc (+ argc (shl (+ (sar arest 2) 1) 16))))
+              (m5_fx_arity_code rec argc)))
+        (m5_fx_arity_code rec argc)))
     (defun m5_fx_callout_resolve (env name cache cached stk sp argc resw xw oslot)
       (let* ((fn0 (if (= cached 0)
                       (nelisp_env_lookup_function_w (+ env 0) (+ env 64) name 0)
@@ -33688,19 +33704,28 @@ bytes are written into a fresh 8-byte buffer instead."
              ;; funcall_general tests the object it holds: a definition equal
              ;; to the one the site last ran (stored after any autoload load)
              ;; is no autoload cell, so the test runs only on a miss.
-             (fn (if (or (= (logand fn0 1) 1) (< fn0 4096)) fn0
-                   (if (if (= cached 0) 0
-                         (if (< (nl_vector_length cache) 3) 0
-                           (= (nl_vector_slot_word cache 1) fn0)))
-                       fn0
-                     (if (= (nl_autoload_cell_p fn0) 1)
-                         (nl_lookup_fn_autoload_load_cell_w (+ env 0) (+ env 64) name fn0)
-                       fn0)))))
+             (kindw (if (if (= cached 0) 0
+                          (if (< (nl_vector_length cache) 3) 0
+                            (= (nl_vector_slot_word cache 1) fn0)))
+                        (nl_vector_slot_word cache 2) 0)))
+        ;; A warmed FUNCALL site has already resolved the live primitive.
+        ;; Its actual operator can use the prepared callee entry immediately.
+        (if (= kindw 53)
+            (let* ((st (m5_fx_funcall_site
+                        cache (heap-read-u64 (+ stk (* (- sp argc) 8)) 0)
+                        stk sp (- argc 1) resw env xw)))
+              (if (= st -3)
+                  (m5_fx_call_list name fn0 stk sp argc env resw (+ xw 8) oslot)
+                st))
+          (let* ((fn (if (or (/= kindw 0) (= (logand fn0 1) 1) (< fn0 4096)) fn0
+                       (if (= (nl_autoload_cell_p fn0) 1)
+                           (nl_lookup_fn_autoload_load_cell_w (+ env 0) (+ env 64) name fn0)
+                         fn0))))
         (if (or (= fn 0) (or (= fn 2) (= (nl_word_tag64 fn) 0)))
             (nl_cons_stash_void_function env name)
           (seq
            (ptr-write-u64 xw 0 fn)
-           (let* ((kind (m5_fx_site_kind cache fn argc env))
+           (let* ((kind (if (= kindw 0) (m5_fx_site_kind cache fn argc env) (sar kindw 2)))
                   (direct (if (= kind 0) -3
                             (if (> kind 20) (m5_fx_globals_run kind stk sp argc resw env oslot)
                               (if (= kind 13)
@@ -33729,7 +33754,7 @@ bytes are written into a fresh 8-byte buffer instead."
                           (m5_fx_call_words rec name (+ stk (* (- sp argc) 8)) argc env 0 resw 0)))))
              (if (= st -3)
                  (m5_fx_call_list name fn stk sp argc env resw (+ xw 8) oslot)
-               st))))))
+               st))))))))
     ;; nativecomp N1: a call site's covered closure and its record, kept in
     ;; the site cache's slots 3 and 4 as a `funcall' site keeps them
     ;; (`m5_fx_funcall_site'), so a site that keeps calling one closure skips
