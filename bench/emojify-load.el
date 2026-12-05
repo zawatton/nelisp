@@ -8,6 +8,7 @@
 ;; and match positions (lines beginning with PAR). Set EMOJIFY_BENCH_NO_GC=1
 ;; for instruction profiling. Set EMOJIFY_BENCH_STOP_BEFORE or
 ;; EMOJIFY_BENCH_STOP_AFTER to a TIME row name to bracket a Callgrind run.
+;; EMOJIFY_BENCH_SCAN_ONLY selects one scan without running earlier scans.
 
 (defvar emojify-bench-root
   (expand-file-name "../build/emojify-fixture" (file-name-directory load-file-name)))
@@ -147,15 +148,17 @@
                       emojify-regexps emojify--user-emojis-regexp))
         (emojify-bench-par name (emojify-bench-canonical (symbol-value name)))))
     ;; Give validation and Callgrind time to finish the entire scan.
-    (let ((extend (or verify (getenv "EMOJIFY_BENCH_NO_GC"))))
+    (let ((extend (or verify (getenv "EMOJIFY_BENCH_NO_GC")))
+          (only (getenv "EMOJIFY_BENCH_SCAN_ONLY")))
       (when extend
         (advice-add 'run-with-timer :around #'emojify-bench-extend-timer))
       (advice-add 'emojify-message :before #'emojify-bench-note-timeout)
       (unwind-protect
-          (progn
-            (emojify-bench-scan "scan-500-lines" 'short verify)
-            (emojify-bench-scan "scan-1m-no-emoji" 'mixed verify)
-            (emojify-bench-scan "scan-1m-emoji" 'mixed-emoji verify))
+          (dolist (row '(("scan-500-lines" . short)
+                         ("scan-1m-no-emoji" . mixed)
+                         ("scan-1m-emoji" . mixed-emoji)))
+            (when (or (null only) (equal only (car row)))
+              (emojify-bench-scan (car row) (cdr row) verify)))
         (when extend
           (advice-remove 'run-with-timer #'emojify-bench-extend-timer))
         (advice-remove 'emojify-message #'emojify-bench-note-timeout)))))
