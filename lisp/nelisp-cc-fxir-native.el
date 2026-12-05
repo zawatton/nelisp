@@ -480,6 +480,15 @@ form, needed by the guarded (redefinable) primitives."
        `(if (= (logand ,a 7) 2)
             (ptr-read-u64 (- ,a 2) ,(if (eq name 'car-safe) 0 8))
           (if (if (= (logand ,a 1) 1) 1 (= (logand ,a 7) 4)) 3 0)))
+      ;; Match the bytecode cons write, including its escape/dependency barrier.
+      ((or `(setcar . 2) `(setcdr . 2))
+       (let ((carp (eq name 'setcar)))
+         `(if (and (= (logand ,a 7) 2) (/= (logand ,b 7) 0)
+                   ,(nelisp-cc-fxir-native--subr-guard (or site 'site) (if carp 23 22)))
+              (seq (,(if carp 'wf_dirty_fx_object 'wf_dirty_fx_cdr) ,a)
+                   (ptr-write-u64 (- ,a 2) ,(if carp 0 8) ,b)
+                   ,b)
+            0)))
       ;; Bconsp ... Bintegerp (`wf_bytecode_predicate'): an immediate, a direct
       ;; cons (010) and a string (100) are decided by their class; an object
       ;; (110) by its header kind out of line (`nc_pred6'); a legacy view goes
@@ -504,6 +513,17 @@ form, needed by the guarded (redefinable) primitives."
       (`(symbolp . 1) `(if (= (logand ,a 1) 1) (if (= (logand ,a 3) 1) 3 7)
                          (if (= (logand ,a 7) 6) (nc_pred6 57 ,a)
                            (if (= (logand ,a 7) 0) 0 3))))
+      ((or `(recordp . 1) `(vectorp . 1))
+       `(if ,(nelisp-cc-fxir-native--subr-guard
+              (or site 'site) (+ 17 (if (eq name 'recordp) 126 92)))
+            (let* ((tag (logand ,a 7)))
+              (if (= tag 6)
+                  (if (< ,a 4096) 0
+                    (if (= (logand (ptr-read-u8 (- ,a 6) 0) 63)
+                           ,(if (eq name 'recordp) 12 8))
+                        7 3))
+                (if (= tag 0) 0 3)))
+          0))
       (`(stringp . 1) `(if (= (logand ,a 7) 4) 7
                          (if (= (logand ,a 7) 6) (nc_pred6 59 ,a)
                            (if (= (logand ,a 7) 0) 0 3))))
@@ -530,12 +550,42 @@ form, needed by the guarded (redefinable) primitives."
       ;; Bmax / Bmin on two fixnums: tagged fixnum words order as their values.
       (`(max . 2) `(if (and (= (logand ,a 3) 1) (= (logand ,b 3) 1)) (if (< ,a ,b) ,b ,a) 0))
       (`(min . 2) `(if (and (= (logand ,a 3) 1) (= (logand ,b 3) 1)) (if (> ,a ,b) ,b ,a) 0))
-      ;; Baref on a record or a plain vector object with an in-range fixnum
-      ;; index (`wf_bytecode_vector_primitive'): record index 0 is the type
-      ;; word (out of line), K > 0 is slot K-1; a 7-slot vector may be the
-      ;; char-table bridge (out of line).
-      (`(aref . 2) `(nc_aref_fast ,a ,b))
+      ;; Records store the type at index zero, immediately before the data.
+      ;; Keep their checked read in the caller, including the type read in
+      ;; overlay checks. The existing helper handles other array types.
+      (`(aref . 2)
+       `(if (and (= (logand ,a 7) 6) (>= ,a 4096) (= (logand ,b 3) 1))
+            (let* ((array-data (- ,a 6))
+                   (header (ptr-read-u64 array-data 0)))
+              (if (= (logand header 63) 12)
+                  (let* ((i (sar ,b 2)))
+                    (if (and (>= i 0) (<= i (sar header 8)))
+                        (ptr-read-u64 array-data (+ 8 (* i 8))) 0))
+                (nc_aref_fast ,a ,b)))
+          (nc_aref_fast ,a ,b)))
       (`(aset . 3) `(nc_aset_fast ,a ,b ,c))
+      ((or `(nelisp--raw-aref . 2) `(nelisp--raw-aset . 3))
+       `(if (and (= (logand ,a 7) 6) (>= ,a 4096) (= (logand ,b 3) 1)
+                 (nc_raw_subr_p ,(or site 'site)))
+            (let* ((payload (- ,a 6))
+                   (header (ptr-read-u64 payload 0))
+                   (kind (logand header 63))
+                   (i (sar ,b 2))
+                   (length (sar header 8)))
+              (if (and (>= i 0)
+                       (if (= kind 12) (<= i length)
+                         (if (= kind 8) (< i length) 0)))
+                  ,(if (eq name 'nelisp--raw-aref)
+                       '(ptr-read-u64 payload (+ 8 (* i 8)))
+                     `(if (and (/= (logand ,c 7) 0)
+                               (if (= kind 12) (> i 0) 1))
+                          (seq (if (= kind 8) (wf_dirty_fx_vector_header header)
+                                 (wf_dirty_escape))
+                               (ptr-write-u64 payload (+ 8 (* i 8)) ,c)
+                               ,c)
+                        0))
+                0))
+          0))
       (_ nil))))
 
 ;; nativecomp N2: guarded direct calls (DESIGN 4.3, kind 3).  A call whose
@@ -1422,6 +1472,16 @@ BODY-FACTORY receives the original lowering after frame sizing facts are set."
                   0)))
         (if (= (logand s 7) 6)
             (if (< s 4096) 0 (if (= (logand (ptr-read-u64 (- s 6) 0) 63) 4) s 0))
+          0)))
+    ;; The raw accessors have no unique id in the Subr header. Verify the
+    ;; builtin name stored in the live object before bypassing dispatch.
+    (defun nc_raw_subr_p (site)
+      (let* ((symbol (nc_site_sym site))
+             (fn (if (= symbol 0) 0 (ptr-read-u64 (+ symbol 18) 0))))
+        (if (and (= (logand fn 7) 6) (>= fn 4096)
+                 (= (logand (ptr-read-u8 (- fn 6) 0) 63) 20))
+            (let* ((name (nl_eic_builtin_name (ptr-read-u64 (- fn 6) 8))))
+              (if (= name 0) 0 (= (nl_sym_sid name) (nl_sym_sid symbol))))
           0)))
     ;; nativecomp N2: the live function cell holds a Subr object:
     ;; `nl_directcall_invoke' (0 done, 1 signalled, 2 not a directcall
