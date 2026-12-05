@@ -126,7 +126,7 @@ def keys(args, env, paths, stages):
          for path in [args.bundle, Path(str(args.bundle) + ".bytecode"),
                       *source_roots(args, paths)]],
         None,  # All live source roots are already in the bootstrap key.
-        [(str(p), fingerprint(p, set())) for p in [args.reinit, *args.profile]],
+        [(str(p), fingerprint(p, set())) for p in [args.reinit, args.root / "tools/ai/compall-baked-pin.txt", *args.profile]],
     ]
     chain = []
     for forms, inputs in zip(stages, stage_inputs, strict=True):
@@ -316,6 +316,8 @@ def main():
              '(error "terminal state must not be baked"))',
         ]
     final_forms = [load(args.reinit), *terminal_postload,
+                   ("(when (fboundp 'nemacs-runtime-dump-reinit-prepare) "
+                    f"(nemacs-runtime-dump-reinit-prepare {root}))"),
                    "(nemacs-runtime-image-materialize-documentation)"]
     stages = [
         preload + [f"(nemacs-runtime-image-setup-paths {root})"],
