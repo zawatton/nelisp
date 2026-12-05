@@ -19,6 +19,7 @@
 (defvar emojify-regexps)
 (defvar emojify--user-emojis-regexp)
 (defvar emojify-bench-matches nil)
+(defvar emojify-bench-timed-out nil)
 (defvar emojify-bench-stop-before nil)
 (defvar emojify-bench-stop-after nil)
 
@@ -75,6 +76,10 @@
   (apply original (if (and (equal seconds 1) (null repeat)) 600 seconds)
          repeat function args))
 
+(defun emojify-bench-note-timeout (format-string &rest _)
+  (when (equal format-string "Failed to display emojis under 1 second")
+    (setq emojify-bench-timed-out t)))
+
 (defun emojify-bench-scan (name fixture verify)
   (with-temp-buffer
     (let ((bytes (pcase fixture
@@ -85,19 +90,28 @@
                    ('mixed (emojify-bench-insert-mixed nil))
                    ('mixed-emoji (emojify-bench-insert-mixed t)))))
       (princ (format "STATE %s chars %d bytes %d\n" name (buffer-size) bytes)))
-    (if verify
-        (let ((emojify-bench-matches nil))
-          (emojify-mode 1)
-          (add-hook 'emojify-inhibit-functions #'emojify-bench-record-match nil t)
-          (emojify-display-emojis-in-region (point-min) (point-max))
-          (let ((expected (pcase fixture ('short 1000) ('mixed 0) ('mixed-emoji 2048))))
-            (unless (= (length emojify-bench-matches) expected)
-              (error "%s recorded %d matches, expected %d"
-                     name (length emojify-bench-matches) expected)))
-          (emojify-bench-par name (nreverse emojify-bench-matches)))
-      (emojify-bench-time name
-        (emojify-mode 1)
-        (emojify-display-emojis-in-region (point-min) (point-max))))))
+    (when (equal emojify-bench-stop-before name)
+      (throw 'emojify-bench-stop nil))
+    (let ((emojify-bench-timed-out nil))
+      (if verify
+          (let ((emojify-bench-matches nil))
+            (emojify-mode 1)
+            (add-hook 'emojify-inhibit-functions #'emojify-bench-record-match nil t)
+            (emojify-display-emojis-in-region (point-min) (point-max))
+            (let ((expected (pcase fixture ('short 1000) ('mixed 0) ('mixed-emoji 2048))))
+              (unless (and (not emojify-bench-timed-out)
+                           (= (length emojify-bench-matches) expected))
+                (error "%s recorded %d matches, expected %d (timeout %S)"
+                       name (length emojify-bench-matches) expected emojify-bench-timed-out)))
+            (emojify-bench-par name (nreverse emojify-bench-matches)))
+        (let ((emojify-bench-stop-after nil))
+          (emojify-bench-time name
+            (emojify-mode 1)
+            (emojify-display-emojis-in-region (point-min) (point-max)))))
+      (when emojify-bench-timed-out
+        (princ (format "STATE %s timeout\n" name)))
+      (when (equal emojify-bench-stop-after name)
+        (throw 'emojify-bench-stop nil)))))
 
 (defun emojify-bench-run ()
   (let* ((emojify-bench-stop-before (getenv "EMOJIFY_BENCH_STOP_BEFORE"))
@@ -136,10 +150,12 @@
     (let ((extend (or verify (getenv "EMOJIFY_BENCH_NO_GC"))))
       (when extend
         (advice-add 'run-with-timer :around #'emojify-bench-extend-timer))
+      (advice-add 'emojify-message :before #'emojify-bench-note-timeout)
       (unwind-protect
           (progn
             (emojify-bench-scan "scan-500-lines" 'short verify)
             (emojify-bench-scan "scan-1m-no-emoji" 'mixed verify)
             (emojify-bench-scan "scan-1m-emoji" 'mixed-emoji verify))
         (when extend
-          (advice-remove 'run-with-timer #'emojify-bench-extend-timer))))))
+          (advice-remove 'run-with-timer #'emojify-bench-extend-timer))
+        (advice-remove 'emojify-message #'emojify-bench-note-timeout)))))
