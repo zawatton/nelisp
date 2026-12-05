@@ -122,7 +122,14 @@ that is smaller than the frame's text grid."
 (defun emacs-frame-pixels-default-font-height ()
   (emacs-frame-frame-char-height))
 (defun emacs-frame-pixels-line-height ()
-  (emacs-frame-frame-char-height))
+  (let ((window (and (fboundp 'emacs-window-selected-window)
+                     (emacs-window-selected-window)))
+        (position (and (fboundp 'point) (point))))
+    (or (and window
+             (condition-case nil
+                 (emacs-frame-pixels-query :line-height window position)
+               (error nil)))
+        (emacs-frame-frame-char-height))))
 
 (defun emacs-frame-input-focus-in ()
   "Publish shared focus state after a frontend focus-in event."
@@ -344,15 +351,48 @@ selection, or buffer-local state is changed."
     (emacs-frame-pixels--position
      window (nth 1 cell) xy nil cell timestamp px py)))
 
+(defun emacs-frame-pixels--cell-with-y-correction (cell correction)
+  "Return CELL with its pixel Y shifted by CORRECTION."
+  (if (and (numberp correction) (/= correction 0))
+      (let ((copy (copy-sequence cell)))
+        (setcar (nthcdr 3 copy) (+ (nth 3 copy) correction))
+        copy)
+    cell))
+
 (defun emacs-frame-pixels-posn-at-point (&optional position window)
   "Return the first visible glyph containing POSITION, or nil."
-  (let ((window (or window (emacs-window-selected-window))))
-    (setq position (or position (emacs-window-window-point window)))
-    (catch 'found
-      (dolist (cell (emacs-frame-pixels-query :cells))
-        (when (and (eq window (car cell)) (>= position (nth 1 cell))
-                   (< position (+ (nth 1 cell) (length (nth 8 cell)))))
-          (throw 'found (emacs-frame-pixels-cell-posn cell)))))))
+  (let* ((window (or window (emacs-window-selected-window)))
+         (position (or position (emacs-window-window-point window)))
+         (live-gui-handle
+          (and (boundp 'nelisp-gui-frontend--redisplay)
+               nelisp-gui-frontend--redisplay))
+         (fresh-cell
+          (and live-gui-handle
+               (condition-case nil
+                   (emacs-frame-pixels-query :cell-at-point window position)
+                 (error nil)))))
+    (if live-gui-handle
+        (when fresh-cell
+          (let* ((correction
+                  (condition-case nil
+                      (emacs-frame-pixels-query :row-y-correction
+                                                window (nth 7 fresh-cell)
+                                                (nth 3 fresh-cell))
+                    (error nil)))
+                 (cell (emacs-frame-pixels--cell-with-y-correction
+                        fresh-cell correction)))
+            (emacs-frame-pixels-cell-posn cell)))
+      (catch 'found
+        (dolist (cell (emacs-frame-pixels-query :cells))
+          (when (and (eq window (car cell)) (>= position (nth 1 cell))
+                     (< position (+ (nth 1 cell) (length (nth 8 cell)))))
+            (let* ((correction
+                    (condition-case nil
+                        (emacs-frame-pixels-query :row-y-correction
+                                                  window (nth 7 cell) (nth 3 cell))
+                      (error nil)))
+                   (cell (emacs-frame-pixels--cell-with-y-correction cell correction)))
+              (throw 'found (emacs-frame-pixels-cell-posn cell)))))))))
 
 (defun emacs-frame-pixels--nearest-cell (window x y cells)
   "Find WINDOW's nearest text cell to frame pixel X,Y."

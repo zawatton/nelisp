@@ -902,15 +902,59 @@ runtime's fixed pseudo-pixel column width."
     (emacs-window--check-leaf w)
     (emacs-window-start w)))
 
+(defun emacs-window--redisplay-matrix-current-p (handle window)
+  "Return non-nil when WINDOW's cached matrix reflects its current buffer."
+  (let* ((matrix (and (fboundp 'emacs-redisplay-glyph-matrix)
+                      (emacs-redisplay-glyph-matrix handle window)))
+         (fingerprint (and matrix
+                           (emacs-redisplay-glyph-matrix-fingerprint matrix)))
+         (buffer (emacs-window-window-buffer window)))
+    (and (vectorp fingerprint) (> (length fingerprint) 24)
+         (eq buffer (aref fingerprint 0))
+         (= (emacs-window-window-start window) (aref fingerprint 6))
+         (= (emacs-window-window-width window) (aref fingerprint 8))
+         (= (emacs-window-window-height window) (aref fingerprint 9))
+         (equal emacs-redisplay--face-generation (aref fingerprint 24))
+         (if (and (fboundp 'emacs-redisplay--standard-buffer-p)
+                  (emacs-redisplay--standard-buffer-p buffer))
+             (with-current-buffer buffer
+               (and (= (buffer-size) (aref fingerprint 1))
+                    (= (point-min) (aref fingerprint 3))
+                    (= (point-max) (aref fingerprint 4))
+                    (equal (buffer-modified-tick) (aref fingerprint 5))))
+           (and (fboundp 'nelisp-ec-buffer-p) (nelisp-ec-buffer-p buffer)
+                (= (nelisp-ec-buffer-size buffer) (aref fingerprint 1))
+                (equal (list (nelisp-ec-buffer-text-tick buffer)
+                             (or (emacs-buffer-buffer-chars-modified-tick buffer) 0))
+                       (aref fingerprint 5)))))))
+
 (defun emacs-window-window-end (&optional window update)
   "Return WINDOW's exclusive displayed end, as recorded by redisplay.
 Before its first layout, retain the initial bounded capacity estimate.
 UPDATE asks the active renderer to refresh the cached end when available."
   (let* ((w (emacs-window-get-window window))
-         (handle (and update (fboundp 'emacs-redisplay-current-handle)
-                      (emacs-redisplay-current-handle))))
+         (handle (and update
+                      (or (and (fboundp 'emacs-redisplay-current-handle)
+                               (emacs-redisplay-current-handle))
+                          ;; The XCB event loop keeps its GUI handle outside
+                          ;; the dynamic redisplay call, including timers.
+                          (and (boundp 'nelisp-gui-frontend--redisplay)
+                               nelisp-gui-frontend--redisplay))))
+         (pixel-width (and (boundp 'nelisp-gui-pango-cell-width)
+                           nelisp-gui-pango-cell-width)))
     (emacs-window--check-leaf w)
-    (when handle (emacs-redisplay-redisplay-window handle w))
+    (when (and handle
+               (not (emacs-window--redisplay-matrix-current-p handle w)))
+      (let ((refreshed
+             (and (fboundp 'emacs-frame-pixels-query)
+                  (condition-case nil
+                      (emacs-frame-pixels-query :refresh-window-matrix w)
+                    (error nil)))))
+        (unless refreshed
+          (if pixel-width
+              (let ((emacs-redisplay--pixel-cell-width pixel-width))
+                (emacs-redisplay-redisplay-window handle w))
+            (emacs-redisplay-redisplay-window handle w)))))
     (or (emacs-window-window-parameter w 'emacs-redisplay-window-end)
         (let* ((end (+ (emacs-window-window-start w)
                        (* (emacs-window-window-width w) (emacs-window-window-height w))))
@@ -1169,30 +1213,72 @@ negative N counts rows up from the bottom."
 (defun emacs-window--scroll (window n sign)
   "Shared engine for `emacs-window-scroll-up'/`emacs-window-scroll-down'.
 SIGN is 1 to move window-start forward (scroll-up) or -1 to move it
-backward (scroll-down).  N nil means \"almost a full window\"; N `-'
-means \"almost a full window\" in the opposite direction."
+backward (scroll-down).  N nil means almost a full window."
   (let ((w (emacs-window-get-window window)))
     (emacs-window--check-leaf w)
-    (let* ((buf    (emacs-window-buffer w))
-           (h      (max 1 (emacs-window-window-height w)))
-           (page   (max 1 (1- h)))
-           (amount (* sign (cond ((null n) page)
-                                 ((eq n '-) (- page))
-                                 (t n))))
-           (start     (emacs-window-start w))
-           (new-start (emacs-window--line-offset buf start amount))
-           (pt        (nelisp-ec-with-current-buffer buf (nelisp-ec-point)))
-           (last-row  (emacs-window--line-offset buf new-start (1- h))))
-      (setf (emacs-window-start w) new-start)
-      (cond
-       ((< pt new-start)
-        (nelisp-ec-with-current-buffer buf (nelisp-ec-goto-char new-start))
-        (setf (emacs-window-point w) new-start))
-       ((> pt last-row)
-        (nelisp-ec-with-current-buffer buf (nelisp-ec-goto-char last-row))
-        (setf (emacs-window-point w) last-row))
-       (t (setf (emacs-window-point w) pt)))
-      nil)))
+    (let* ((buf (emacs-window-buffer w))
+           (handle (and (fboundp 'emacs-redisplay-current-handle)
+                        (emacs-redisplay-current-handle)))
+           (matrix (and handle (fboundp 'emacs-redisplay-glyph-matrix)
+                        (emacs-redisplay-glyph-matrix handle w)))
+           (variable-layout
+            (and matrix
+                 (fboundp 'emacs-redisplay-glyph-matrix-pixel-row-offsets)
+                 (emacs-redisplay-glyph-matrix-pixel-row-offsets matrix)))
+           (h (max 1 (emacs-window-window-height w))))
+      (if variable-layout
+          (let* ((default-height (emacs-frame-frame-char-height))
+                 (default-count (max 1 (condition-case nil
+                                           (window-text-height w)
+                                         (error h))))
+                 (visible-count (max 1 (emacs-redisplay--matrix-visible-pixel-row-count
+                                        matrix default-count default-height)))
+                 (page (max 1 (1- visible-count)))
+                 (amount (* sign (cond ((null n) page)
+                                       ((eq n '-) (- page))
+                                       (t n))))
+                 (start (emacs-window-start w))
+                 (new-start (emacs-redisplay--matrix-scroll-start matrix start amount))
+                 (last-row (emacs-redisplay--matrix-scroll-start
+                            matrix start (+ amount (1- visible-count))))
+                 (pt (if (and (fboundp 'bufferp) (bufferp buf))
+                         (with-current-buffer buf (point))
+                       (emacs-window-window-point w))))
+            (unless (integerp new-start)
+              ;; The current matrix ends before the requested scroll target.
+              ;; Move by source lines and let the next redisplay calculate the
+              ;; new row heights for the newly visible range.
+              (setq new-start (emacs-window--line-offset buf start amount)
+                    last-row (emacs-window--line-offset buf new-start
+                                                        (1- visible-count))))
+            (setf (emacs-window-start w) new-start)
+            (with-current-buffer buf
+              (cond ((< pt new-start)
+                     (goto-char new-start)
+                     (setf (emacs-window-point w) new-start))
+                    ((and (integerp last-row) (> pt last-row))
+                     (goto-char last-row)
+                     (setf (emacs-window-point w) last-row))
+                    (t (setf (emacs-window-point w) pt)))
+              nil))
+        (let* ((page (max 1 (1- h)))
+               (amount (* sign (cond ((null n) page)
+                                     ((eq n '-) (- page))
+                                     (t n))))
+               (start (emacs-window-start w))
+               (new-start (emacs-window--line-offset buf start amount))
+               (pt (nelisp-ec-with-current-buffer buf (nelisp-ec-point)))
+               (last-row (emacs-window--line-offset buf new-start (1- h))))
+          (setf (emacs-window-start w) new-start)
+          (cond
+           ((< pt new-start)
+            (nelisp-ec-with-current-buffer buf (nelisp-ec-goto-char new-start))
+            (setf (emacs-window-point w) new-start))
+           ((> pt last-row)
+            (nelisp-ec-with-current-buffer buf (nelisp-ec-goto-char last-row))
+            (setf (emacs-window-point w) last-row))
+           (t (setf (emacs-window-point w) pt)))
+          nil)))))
 
 (defun emacs-window-scroll-up (window n)
   "Real line-based `scroll-up' over WINDOW (selected window if nil)."
@@ -1202,13 +1288,44 @@ means \"almost a full window\" in the opposite direction."
   "Real line-based `scroll-down' over WINDOW (selected window if nil)."
   (emacs-window--scroll window n -1))
 
+(defun emacs-window--pixel-position-visible (position window partially)
+  "Return a tagged visibility result when WINDOW has variable-height rows."
+  (let* ((handle (and (fboundp 'emacs-redisplay-current-handle)
+                      (emacs-redisplay-current-handle)))
+         (matrix (and handle (fboundp 'emacs-redisplay-glyph-matrix)
+                      (emacs-redisplay-glyph-matrix handle window)))
+         (offsets (and matrix
+                       (fboundp 'emacs-redisplay-glyph-matrix-pixel-row-offsets)
+                       (emacs-redisplay-glyph-matrix-pixel-row-offsets matrix))))
+    (when offsets
+      (let* ((buffer (emacs-window-window-buffer window))
+             (point (cond ((eq position t)
+                           (if (and (fboundp 'bufferp) (bufferp buffer))
+                               (with-current-buffer buffer (point-max))
+                             (emacs-window-window-start window)))
+                          (position position)
+                          ((eq window (emacs-window-selected-window)) (point))
+                          (t (emacs-window-window-point window))))
+             (posn (condition-case nil
+                       (emacs-frame-pixels-posn-at-point point window)
+                     (error nil))))
+        (cons 'pixel-visible
+              (if posn
+                  (if partially
+                      (let ((xy (nth 2 posn))) (and (consp xy) (list (car xy) (cdr xy))))
+                    t)
+                nil))))))
+
 (defun emacs-window-pos-visible-in-window-p (&optional pos window partially)
   "Return whether POS is visible in live WINDOW's canonical cell viewport.
 Support both buffer families. Native buffer rows include wrapping and tabs,
 and exclude enabled decorations. PARTIALLY returns realized coordinates."
-  (let ((w (emacs-window-get-window window)))
+  (let* ((w (emacs-window-get-window window))
+         (pixel-result (emacs-window--pixel-position-visible pos w partially)))
     (emacs-window--check-leaf w)
-    (if (nelisp-ec-buffer-p (emacs-window-window-buffer w))
+    (if pixel-result
+        (cdr pixel-result)
+      (if (nelisp-ec-buffer-p (emacs-window-window-buffer w))
     (let* ((buf   (emacs-window-window-buffer w))
            (start (emacs-window-start w))
            (p     (if (eq pos t) (emacs-window-start w)
@@ -1249,7 +1366,7 @@ and exclude enabled decorations. PARTIALLY returns realized coordinates."
             (when (< row height)
               (if partially (list (* column (emacs-window--cell-size w t))
                                   (* row (emacs-window--cell-size w nil)))
-                t))))))))
+                t)))))))))
 
 (defun emacs-window-window-parameter (window parameter)
   "Return the value of PARAMETER for WINDOW, or nil."

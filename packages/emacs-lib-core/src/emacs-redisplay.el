@@ -278,7 +278,9 @@ SGR-ready attribute alist consumable by `emacs-tui-backend' (= Phase
   (buf-pos       nil)        ;; source buffer position (for tooltips, etc.)
   (synthetic     nil)        ;; redisplay-only glyph (e.g. continuation marker)
   (pixel-advance nil)        ;; realized graphical font advance, in pixels
-  (pixel-family  nil))       ;; family selected by the same font realization
+  (pixel-family  nil)        ;; family selected by the same font realization
+  (pixel-size   nil)        ;; realized Pango pixel size for a remapped face
+  (pixel-height nil))       ;; realized Pango row height for a remapped face
 
 (cl-defstruct (emacs-redisplay-glyph-row
                (:constructor emacs-redisplay--make-glyph-row)
@@ -294,7 +296,8 @@ SGR-ready attribute alist consumable by `emacs-tui-backend' (= Phase
   (direction 'left-to-right) ;; base paragraph direction (UAX #9 P2/P3)
   (left-truncated-p nil)    ;; logical left edge is clipped
   (right-truncated-p nil)   ;; logical right edge is clipped
-  (resolved-levels nil))     ;; levels in GNU bidi-resolved-levels order
+  (resolved-levels nil)     ;; levels in GNU bidi-resolved-levels order
+  (pixel-height nil))       ;; non-default realized row height, in pixels
 
 (cl-defstruct (emacs-redisplay-glyph-matrix
                (:constructor emacs-redisplay--make-glyph-matrix)
@@ -307,7 +310,8 @@ SGR-ready attribute alist consumable by `emacs-tui-backend' (= Phase
   (dirty-set nil)           ;; bool-vector of dirty row indices
   (cursor    nil)           ;; cons (ROW . COL) or nil
   (fingerprint nil)         ;; Phase 3.B.5 rebuild short-circuit key
-  (line-cache nil))         ;; Phase 3.B.6 per-row (LINE . OVLY-FP) input cache
+  (line-cache nil)          ;; Phase 3.B.6 per-row (LINE . OVLY-FP) input cache
+  (pixel-row-offsets nil))  ;; cumulative offsets when rows have variable height
 
 ;;; Driver handle
 
@@ -2957,11 +2961,254 @@ text-property `mouse-face' by the same priority rule."
                             pos 'mouse-face buffer)))))
     (unless run-state
       (emacs-redisplay--apply-overlay-face g overlays pos))
-    (let ((pixel-font (emacs-redisplay--measure-pixel-font
-                       char (or (emacs-redisplay-glyph-face g) 'default))))
+    (let* ((glyph-face (or (emacs-redisplay-glyph-face g) 'default))
+           (pixel-font (emacs-redisplay--measure-pixel-font char glyph-face buffer)))
       (setf (emacs-redisplay-glyph-pixel-advance g) (car-safe pixel-font)
-            (emacs-redisplay-glyph-pixel-family g) (cdr-safe pixel-font)))
+            (emacs-redisplay-glyph-pixel-family g) (cdr-safe pixel-font))
+      (when emacs-redisplay--pixel-variable-row-height-p
+        (let ((metrics (emacs-redisplay--pixel-face-metrics glyph-face buffer)))
+          (when metrics
+            (setf (emacs-redisplay-glyph-pixel-size g)
+                  (unless (= (round nelisp-gui-pango--realized-font-size)
+                             (nth 1 metrics))
+                    (nth 1 metrics))
+                  (emacs-redisplay-glyph-pixel-height g) (nth 2 metrics))))))
     g))
+
+(defvar emacs-redisplay--pixel-variable-row-height-p nil)
+(defvar emacs-redisplay--rebuild-pixel-face-cache nil)
+
+(defun emacs-redisplay--face-height-spec (face buffer)
+  "Return FACE's explicit height, resolving its specification in BUFFER."
+  (let* ((plist (and face (emacs-redisplay--face-resolve-spec face 0 nil)))
+         (value (and (listp plist) (plist-get plist :height))))
+    (or (and (numberp value) value)
+        (and (symbolp face) (fboundp 'face-attribute)
+             (condition-case nil
+                 (let ((height (face-attribute face :height
+                                               (and (fboundp 'selected-frame)
+                                                    (selected-frame)) nil)))
+                   (and (numberp height) height))
+               (error nil)))
+        (and (eq face 'default) buffer
+             (boundp 'face-remapping-alist)
+             (let* ((remapping (condition-case nil
+                                   (buffer-local-value 'face-remapping-alist buffer)
+                                 (error nil)))
+                    (entry (assq 'default remapping)) found)
+               (dolist (spec (cdr entry))
+                 (when (and (listp spec) (numberp (plist-get spec :height)))
+                   (setq found (plist-get spec :height))))
+               found)))))
+
+(defun emacs-redisplay--face-height-deviates-p (face buffer default-height)
+  "Whether FACE in BUFFER requests a height distinct from DEFAULT-HEIGHT."
+  (let ((value (emacs-redisplay--face-height-spec face buffer)))
+    (and value
+         (if (floatp value)
+             (/= value 1.0)
+           (/= value default-height)))))
+
+(defun emacs-redisplay--buffer-variable-row-height-p (buffer start end overlays)
+  "Return non-nil when visible BUFFER content has a non-default face height."
+  (when (and emacs-redisplay--pixel-cell-width
+             (emacs-redisplay--standard-buffer-p buffer)
+             (fboundp 'face-attribute))
+    (let* ((frame (selected-frame))
+           (default-height (or (condition-case nil
+                                   (face-attribute 'default :height frame nil)
+                                 (error nil)) 0))
+           (remapping (and (boundp 'face-remapping-alist)
+                           (condition-case nil
+                               (buffer-local-value 'face-remapping-alist buffer)
+                             (error nil))))
+           (default-map (assq 'default remapping))
+           (position start) (found nil))
+      (when default-map
+        (dolist (spec (cdr default-map))
+          (let ((height (and (listp spec) (plist-get spec :height))))
+            (when (and (numberp height)
+                       (emacs-redisplay--face-height-deviates-p
+                        (list :height height) buffer default-height))
+              (setq found t)))))
+      (when (and (not found) (<= start end))
+        (while (and (< position end) (not found))
+          (let ((face (condition-case nil
+                          (get-text-property position 'face buffer)
+                        (error nil))))
+            (when (emacs-redisplay--face-height-deviates-p
+                   face buffer default-height)
+              (setq found t)))
+          (setq position (or (next-single-property-change
+                              position 'face buffer end) end))))
+      (when (and (not found) overlays)
+        (dolist (overlay overlays)
+          (when (emacs-redisplay--face-height-deviates-p
+                 (emacs-redisplay--ovly-prop overlay 'face) buffer default-height)
+            (setq found t))))
+      found)))
+
+(defun emacs-redisplay--pixel-face-metrics (face buffer)
+  "Return (FAMILY SIZE ROW-HEIGHT) for FACE, cached during one rebuild."
+  (when emacs-redisplay--pixel-variable-row-height-p
+    (let* ((remapping (and buffer (boundp 'face-remapping-alist)
+                           (condition-case nil
+                               (buffer-local-value 'face-remapping-alist buffer)
+                             (error nil))))
+           (key (list face remapping))
+           (cached (and emacs-redisplay--rebuild-pixel-face-cache
+                        (gethash key emacs-redisplay--rebuild-pixel-face-cache
+                                 'emacs-redisplay--cache-miss))))
+      (if (and cached (not (eq cached 'emacs-redisplay--cache-miss)))
+          cached
+        (let* ((frame (selected-frame))
+               (plist (and face (emacs-redisplay--face-resolve-spec face 0 nil)))
+               (family (or (and (symbolp face) (fboundp 'face-attribute)
+                                (let ((value (face-attribute face :family frame nil)))
+                                  (and (stringp value) value)))
+                           (and (listp plist) (plist-get plist :family))
+                           (and (boundp 'nelisp-gui-pango-font) nelisp-gui-pango-font)))
+               (base-height (or (and (fboundp 'face-attribute)
+                                     (condition-case nil
+                                         (face-attribute 'default :height frame nil)
+                                       (error nil)))
+                                113))
+               (height-spec (or (and (listp plist) (plist-get plist :height))
+                                (and (symbolp face) (fboundp 'face-attribute)
+                                     (condition-case nil
+                                         (let ((value (face-attribute face :height frame nil)))
+                                           (and (numberp value) value))
+                                       (error nil)))))
+               (effective-height (cond ((floatp height-spec)
+                                        (* base-height height-spec))
+                                       ((and (numberp height-spec) (> height-spec 0))
+                                        height-spec)
+                                       (t base-height)))
+               (default-map (and (eq face 'default) (assq 'default remapping)))
+               (remap-height nil)
+               (dpi (if (and (boundp 'nelisp-gui-pango-dpi)
+                             (numberp nelisp-gui-pango-dpi))
+                        nelisp-gui-pango-dpi 96))
+               (size nil)
+               (renderer-size (if (and (boundp 'nelisp-gui-pango--realized-font-size)
+                                       (numberp nelisp-gui-pango--realized-font-size))
+                                  nelisp-gui-pango--realized-font-size
+                                (or (and (boundp 'nelisp-gui-pango-font-size)
+                                         nelisp-gui-pango-font-size) 15)))
+               (weight (or (and (symbolp face) (fboundp 'face-attribute)
+                                (condition-case nil (face-attribute face :weight frame nil)
+                                  (error nil)))
+                           (and (listp plist) (plist-get plist :weight))))
+               (slant (or (and (symbolp face) (fboundp 'face-attribute)
+                               (condition-case nil (face-attribute face :slant frame nil)
+                                 (error nil)))
+                          (and (listp plist) (plist-get plist :slant))))
+               (row-height nil))
+          (when default-map
+            (dolist (spec (cdr default-map))
+              (let ((value (and (listp spec) (plist-get spec :height))))
+                (when (numberp value) (setq remap-height value)))))
+          (when remap-height
+            (setq effective-height (if (floatp remap-height)
+                                       (* effective-height remap-height)
+                                     remap-height)))
+          (setq size (max 1.0 (/ (* effective-height dpi) 720.0)))
+          (unless (= size (round renderer-size))
+            (setq row-height
+                  (or (condition-case nil
+                          (emacs-frame-pixels-query
+                           :font-height family size
+                           (if (memq weight '(bold semi-bold extra-bold ultra-bold heavy black)) 700 400)
+                           (if (memq slant '(italic oblique)) 2 0))
+                        (error nil))
+                      (max 1 (round (* (emacs-frame-frame-char-height frame)
+                                       (/ (float size) (max 1.0 renderer-size)))))))
+            (unless (/= row-height (emacs-frame-frame-char-height frame))
+              (setq row-height nil)))
+          (let ((result (list family size row-height)))
+            (when emacs-redisplay--rebuild-pixel-face-cache
+              (puthash key result emacs-redisplay--rebuild-pixel-face-cache))
+            result))))))
+
+(defun emacs-redisplay--glyph-vector-pixel-height (glyphs default-height)
+  "Return GLYPHS' tallest pixel height, or nil when it is DEFAULT-HEIGHT."
+  (let ((height default-height) (i 0))
+    (while (< i (length glyphs))
+      (let* ((glyph (aref glyphs i))
+             (glyph-height (and glyph (emacs-redisplay-glyph-pixel-height glyph))))
+        (when glyph-height (setq height (max height glyph-height))))
+      (setq i (1+ i)))
+    (unless (= height default-height) height)))
+
+(defun emacs-redisplay--entry-pixel-height (entry default-height)
+  (or (and entry (emacs-redisplay--glyph-vector-pixel-height
+                  (or (car entry) []) default-height))
+      default-height))
+
+(defun emacs-redisplay--entries-visible-pixel-count
+    (entries default-count default-height limit)
+  "Count visual ENTRIES starting within DEFAULT-COUNT default rows of pixels."
+  (let ((capacity (* default-count default-height)) (offset 0) (count 0))
+    (while (and entries (< count limit) (< offset capacity))
+      (setq offset (+ offset (emacs-redisplay--entry-pixel-height
+                              (car entries) default-height))
+            count (1+ count)
+            entries (cdr entries)))
+    count))
+
+(defun emacs-redisplay--matrix-pixel-row-offsets (matrix default-height)
+  "Compute cumulative text row offsets, or nil for the all-default fast path."
+  (let* ((rows (emacs-redisplay-glyph-matrix-rows matrix))
+         (inputs (emacs-redisplay-glyph-matrix-line-cache matrix))
+         (height (length rows)) (offsets (make-vector height 0))
+         (offset 0) (variable nil))
+    (dotimes (i height)
+      (let* ((input (and inputs (< i (length inputs)) (aref inputs i)))
+             (special (memq (car-safe input) '(:header :mode)))
+             (row (aref rows i))
+             (row-height (or (emacs-redisplay-glyph-row-pixel-height row)
+                             default-height)))
+        (aset offsets i (if special 0 offset))
+        (unless special
+          (unless (= row-height default-height) (setq variable t))
+          (setq offset (+ offset (- row-height default-height))))))
+    (and variable offsets)))
+
+(defun emacs-redisplay--matrix-visible-pixel-row-count
+    (matrix default-count default-height)
+  "Count rows in MATRIX whose top starts within its pixel viewport."
+  (let* ((rows (emacs-redisplay-glyph-matrix-rows matrix))
+         (inputs (emacs-redisplay-glyph-matrix-line-cache matrix))
+         (capacity (* default-count default-height)) (offset 0) (count 0))
+    (dotimes (i (length rows))
+      (let* ((input (and inputs (< i (length inputs)) (aref inputs i)))
+             (special (memq (car-safe input) '(:header :mode)))
+             (row (aref rows i))
+             (height (or (emacs-redisplay-glyph-row-pixel-height row)
+                         default-height)))
+        (unless special
+          (when (< offset capacity) (setq count (1+ count)))
+          (setq offset (+ offset height)))))
+    count))
+
+(defun emacs-redisplay--matrix-scroll-start (matrix start row-offset)
+  "Return MATRIX's source position ROW-OFFSET display rows from START."
+  (let* ((rows (emacs-redisplay-glyph-matrix-rows matrix))
+         (inputs (emacs-redisplay-glyph-matrix-line-cache matrix))
+         (positions nil) (current 0) (found nil))
+    (dotimes (i (length rows))
+      (let* ((input (and inputs (< i (length inputs)) (aref inputs i)))
+             (special (memq (car-safe input) '(:header :mode)))
+             (position (emacs-redisplay-glyph-row-start-pos (aref rows i))))
+        (unless special
+          (when (integerp position)
+            (push position positions)
+            (when (and (null found) (>= position start))
+              (setq current (1- (length positions)) found t))))))
+    (setq positions (nreverse positions))
+    (when positions
+      (let ((index (max 0 (+ current row-offset))))
+        (and (< index (length positions)) (nth index positions))))))
 
 (defvar emacs-redisplay--pixel-font-cache (make-hash-table :test 'equal)
   "Memo of `emacs-redisplay--measure-pixel-font' results.
@@ -2971,7 +3218,7 @@ configuration, all of which are part of the key.")
 
 (defvar emacs-redisplay--pixel-font-cache-key nil)
 
-(defun emacs-redisplay--measure-pixel-font (char &optional face)
+(defun emacs-redisplay--measure-pixel-font (char &optional face buffer)
   "Return (ADVANCE . FAMILY) for CHAR from the active realized GUI font.
 This is enabled only while a graphical pixel renderer builds its matrix;
 all other redisplay paths retain their cell-based behavior.  Results are
@@ -2984,8 +3231,10 @@ memoized per face generation and font configuration."
                              emacs-cc-font-1--cache-generation)
                         (and (boundp 'nelisp-gui-pango--realized-font-size)
                              nelisp-gui-pango--realized-font-size)
-                        (and (boundp 'face-remapping-alist)
-                             face-remapping-alist)
+                        (and buffer (boundp 'face-remapping-alist)
+                             (condition-case nil
+                                 (buffer-local-value 'face-remapping-alist buffer)
+                               (error nil)))
                         emacs-redisplay--pixel-cell-width
                         (and (boundp 'nelisp-gui-pango-font) nelisp-gui-pango-font)
                         (and (boundp 'nelisp-gui-pango-font-size)
@@ -2994,8 +3243,8 @@ memoized per face generation and font configuration."
       (unless (equal config emacs-redisplay--pixel-font-cache-key)
         (clrhash emacs-redisplay--pixel-font-cache)
         (setq emacs-redisplay--pixel-font-cache-key config))
-      (let* ((key (cons char face))
-             (rebuild-key (list char face))
+      (let* ((key (list char face buffer))
+             (rebuild-key (list char face buffer))
              (rebuild-cached
               (and emacs-redisplay--rebuild-pixel-font-cache
                    (gethash rebuild-key emacs-redisplay--rebuild-pixel-font-cache
@@ -3007,13 +3256,13 @@ memoized per face generation and font configuration."
                        (gethash key emacs-redisplay--pixel-font-cache 'miss))))
         (if (not (eq cached 'miss))
             cached
-          (let ((value (emacs-redisplay--measure-pixel-font-1 char face)))
+          (let ((value (emacs-redisplay--measure-pixel-font-1 char face buffer)))
             (when emacs-redisplay--rebuild-pixel-font-cache
               (puthash rebuild-key value emacs-redisplay--rebuild-pixel-font-cache))
             (puthash key value emacs-redisplay--pixel-font-cache)
             value))))))
 
-(defun emacs-redisplay--measure-pixel-font-1 (char &optional face)
+(defun emacs-redisplay--measure-pixel-font-1 (char &optional face buffer)
   "Uncached body of `emacs-redisplay--measure-pixel-font'."
   (when (and emacs-redisplay--pixel-cell-width
              (integerp char) (>= char #x20) (/= char #x7f)
@@ -3045,22 +3294,38 @@ memoized per face generation and font configuration."
                     (plist-get face-plist :slant)))
                (styled (or (memq weight '(bold semi-bold extra-bold ultra-bold heavy black))
                            (memq slant '(italic oblique))))
-               (requested-family (or face-family nelisp-gui-pango-font))
-               (size (if (and (numberp face-height) (> face-height 0)
-                              (boundp 'nelisp-gui-pango-dpi)
-                              (numberp nelisp-gui-pango-dpi))
-                         (max 1 (round (/ (* face-height nelisp-gui-pango-dpi) 720.0)))
-                       nelisp-gui-pango-font-size))
+               (font-metrics (and emacs-redisplay--pixel-variable-row-height-p
+                                  (emacs-redisplay--pixel-face-metrics face buffer)))
+               (requested-family (or face-family
+                                     (and font-metrics (car font-metrics))
+                                     nelisp-gui-pango-font))
+               (size (or (and font-metrics (nth 1 font-metrics))
+                         (if (and (numberp face-height) (> face-height 0)
+                                  (boundp 'nelisp-gui-pango-dpi)
+                                  (numberp nelisp-gui-pango-dpi))
+                             (max 1 (round (/ (* face-height nelisp-gui-pango-dpi) 720.0)))
+                           nelisp-gui-pango-font-size)))
                (renderer-size (if (and (boundp 'nelisp-gui-pango--realized-font-size)
                                        (numberp nelisp-gui-pango--realized-font-size))
                                   nelisp-gui-pango--realized-font-size
                                 nelisp-gui-pango-font-size))
+               (face-advance
+                (and font-metrics (/= size renderer-size)
+                     (condition-case nil
+                         (emacs-frame-pixels-query
+                          :font-width requested-family size
+                          (if (memq weight '(bold semi-bold extra-bold ultra-bold heavy black))
+                              700 400)
+                          (if (memq slant '(italic oblique)) 2 0))
+                       (error nil))))
                (nelisp-gui-pango-font requested-family)
                (nelisp-gui-pango-font-size size)
-               (font (and (not styled) (= size renderer-size)
+               (font (and (not face-advance) (not styled) (= size renderer-size)
+                          (equal requested-family nelisp-gui-pango-font)
                           (font-at 0 nil (string char))))
-               (advance (and font (font-get font :advance)))
-               (family (and font (font-get font :family))))
+               (advance (or face-advance (and font (font-get font :advance))))
+               (family (or (and face-advance requested-family)
+                           (and font (font-get font :family)))))
           (and (numberp advance) (> advance 0)
                (stringp family) (equal family requested-family)
                (cons advance family)))
@@ -5429,6 +5694,8 @@ visual order from logical buffer characters."
                          (and (emacs-redisplay-glyph-pixel-advance g)
                               (list (emacs-redisplay-glyph-pixel-advance g)
                                     (emacs-redisplay-glyph-pixel-family g)))
+                         (emacs-redisplay-glyph-pixel-size g)
+                         (emacs-redisplay-glyph-pixel-height g)
                          (and (emacs-redisplay-glyph-buf-pos g)
                               (- (emacs-redisplay-glyph-buf-pos g) start)))))
           (append vec nil)))
@@ -6009,15 +6276,21 @@ source context, fall back to the general shared layout driver."
 (defun emacs-redisplay--source-value (key origin end old buffer)
   "Build a changed source line, reusing its printable ASCII prefix when safe."
   (let* ((text (car key))
-         (ascii (and (null (nth 6 key)) (null (nth 7 key))
+         (ascii (and (not emacs-redisplay--pixel-variable-row-height-p)
+                     (null (nth 6 key)) (null (nth 7 key))
                      (not (string-match "[^\n -~]" text))))
-         (previous (and ascii
-                        (cl-find-if (lambda (cell) (= origin (cadr cell))) old)))
+         ;; Preserve whole-line reuse for variable-height and non-ASCII
+         ;; buffers.  Only the printable ASCII prefix extension below relies
+         ;; on fixed-cell metrics.
+         (previous (cl-find-if (lambda (cell) (= origin (cadr cell))) old))
          (prior-text (and previous (caar previous)))
          (prior-rows (and previous (cddr previous)))
+         (reusable (and previous
+                        (equal-including-properties text prior-text)
+                        (equal (cdr key) (cdar previous))))
          (capacity (if (nth 2 key) (nth 1 key)
                      (max 1 (- (nth 1 key) (if (nth 8 key) 0 1)))))
-         (eligible (and previous (equal (cdr key) (cdar previous))
+         (eligible (and ascii previous (equal (cdr key) (cdar previous))
                         (= (length prior-rows) 1) (< (length prior-text) (length text))
                         (<= (length text) capacity) (string-prefix-p prior-text text)
                         (not (string-match "\n" text))))
@@ -6048,15 +6321,18 @@ source context, fall back to the general shared layout driver."
                                tail-tokens pixel-cell-width))))
          (append-p (and eligible
                         (or (null pixel-capacity) (<= pixel-width pixel-capacity)))))
-    (if append-p
-        (cons origin
-              (list (list (vconcat (caar prior-rows)
-                                   (apply #'vector tail-tokens))
-                          origin end nil)))
+    (cond
+     (reusable (cons origin prior-rows))
+     (append-p
+      (cons origin
+            (list (list (vconcat (caar prior-rows)
+                                 (apply #'vector tail-tokens))
+                        origin end nil))))
+     (t
       (cons origin (emacs-redisplay--token-rows
                     (if ascii (emacs-redisplay--plain-ascii-tokens text origin)
                       (emacs-redisplay--display-tokens text origin buffer nil))
-                    origin end (nth 1 key) buffer)))))
+                    origin end (nth 1 key) buffer))))))
 
 (defun emacs-redisplay--plain-hscroll-offset (window source buffer origin metrics)
   "Return WINDOW's horizontal offset for a proven fixed-cell ASCII SOURCE.
@@ -6339,7 +6615,11 @@ newlines may merge source lines.  Cache lifetime is one window's viewport."
                ;; the live default font attributes so the next matrix build
                ;; re-resolves advances after `set-face-attribute'.
                (font-face-signature
-                (emacs-redisplay--pixel-default-face-signature))
+                (list (emacs-redisplay--pixel-default-face-signature)
+                      (and buffer (boundp 'face-remapping-alist)
+                           (condition-case nil
+                               (buffer-local-value 'face-remapping-alist buffer)
+                             (error nil)))))
                ;; Keep the established positional source-key fields stable;
                ;; several cache builders read them by index.
                (key (append key (list font-face-signature hscroll)))
@@ -6377,6 +6657,10 @@ newlines may merge source lines.  Cache lifetime is one window's viewport."
         emacs-redisplay--pixel-left-fringe-hidden
         emacs-redisplay--pixel-right-fringe-hidden
         (emacs-redisplay--pixel-default-face-signature)
+        (and buffer (boundp 'face-remapping-alist)
+             (condition-case nil
+                 (buffer-local-value 'face-remapping-alist buffer)
+               (error nil)))
         emacs-redisplay--xcb-window-p
         (emacs-redisplay--ml-local 'buffer-display-table buffer nil)
         (emacs-redisplay--ml-local 'line-prefix buffer nil)
@@ -6762,6 +7046,10 @@ replacement ranges render once, and overlay strings contribute to row width."
             (emacs-font-lock-fontify-visible-region start end buffer))))
          (overlays (and buffer (not (stringp buffer))
                         (emacs-redisplay--overlays-in start end buffer)))
+         (emacs-redisplay--pixel-variable-row-height-p
+          (emacs-redisplay--buffer-variable-row-height-p buffer start end overlays))
+         (emacs-redisplay--rebuild-pixel-face-cache
+          (make-hash-table :test #'equal))
          (divider (emacs-redisplay--right-divider-p window))
          (native-body-reservation
           (let ((value (emacs-window-window-parameter
@@ -6884,9 +7172,15 @@ replacement ranges render once, and overlay strings contribute to row width."
             start (nth 1 (car entries)))
       (emacs-window-set-window-start window start)
       (setq new-fp (emacs-redisplay--snapshot-fingerprint window buffer width height t)))
-    (setq emacs-redisplay--mode-line-end
-          (if (> (length entries) content-height)
-              (nth 1 (nth content-height entries)) end))
+    (let* ((default-row-height (emacs-frame-frame-char-height))
+           (visible-rows
+            (if emacs-redisplay--pixel-variable-row-height-p
+                (emacs-redisplay--entries-visible-pixel-count
+                 entries text-height default-row-height content-height)
+              content-height)))
+      (setq emacs-redisplay--mode-line-end
+            (if (> (length entries) visible-rows)
+                (nth 1 (nth visible-rows entries)) end)))
     (emacs-window-set-window-parameter window 'emacs-redisplay-window-end emacs-redisplay--mode-line-end)
     (unless (aref new-fp 23)
       (aset new-fp 23 (emacs-redisplay--snapshot-line-spans
@@ -6943,6 +7237,10 @@ replacement ranges render once, and overlay strings contribute to row width."
             (unless reuse
               (setf (emacs-redisplay-glyph-row-continuation-p row) (nth 3 entry)
                     (emacs-redisplay-glyph-row-direction row) dir
+                    (emacs-redisplay-glyph-row-pixel-height row)
+                    (and emacs-redisplay--pixel-variable-row-height-p
+                         (emacs-redisplay--glyph-vector-pixel-height
+                          vec (emacs-frame-frame-char-height)))
                     (emacs-redisplay-glyph-row-left-truncated-p row) (nth 7 entry)
                     (emacs-redisplay-glyph-row-right-truncated-p row) (nth 8 entry)
                     (emacs-redisplay-glyph-row-hash row)
@@ -6963,6 +7261,7 @@ replacement ranges render once, and overlay strings contribute to row width."
                                       (mapcar (lambda (span) (cons (car span) (or (cdr span) face))) spans))
                                      width nil nil)
           (aset cache r key)
+          (setf (emacs-redisplay-glyph-row-pixel-height row) nil)
           (aset dirty r (or fresh-matrix-p (/= old-hash (emacs-redisplay-glyph-row-hash row)))))))
     (when header-p
       (let* ((row (aref rows 0)) (old-hash (emacs-redisplay-glyph-row-hash row))
@@ -6975,6 +7274,7 @@ replacement ranges render once, and overlay strings contribute to row width."
                                       (mapcar (lambda (span) (cons (car span) (or (cdr span) 'header-line))) spans))
                                      width nil nil)
           (aset cache 0 key)
+          (setf (emacs-redisplay-glyph-row-pixel-height row) nil)
           (aset dirty 0 (or fresh-matrix-p (/= old-hash (emacs-redisplay-glyph-row-hash row)))))))
     (when divider
       (dotimes (r height)
@@ -6989,6 +7289,12 @@ replacement ranges render once, and overlay strings contribute to row width."
                   (emacs-redisplay--row-hash (emacs-redisplay-glyph-row-glyphs row))))
           (aset dirty r (or fresh-matrix-p
                             (/= (nth r old-hashes) (emacs-redisplay-glyph-row-hash row)))))))
+    (when (or emacs-redisplay--pixel-variable-row-height-p
+              (emacs-redisplay-glyph-matrix-pixel-row-offsets matrix))
+      (setf (emacs-redisplay-glyph-matrix-pixel-row-offsets matrix)
+            (and emacs-redisplay--pixel-variable-row-height-p
+                 (emacs-redisplay--matrix-pixel-row-offsets
+                  matrix (emacs-frame-frame-char-height)))))
     (setf (emacs-redisplay-glyph-matrix-cursor matrix)
           (emacs-redisplay--cursor-for-point matrix point)
           (emacs-redisplay-glyph-matrix-fingerprint matrix) new-fp)

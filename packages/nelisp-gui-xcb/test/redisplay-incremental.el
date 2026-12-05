@@ -21,13 +21,78 @@
       (should-not nelisp-gui-pango-force-paint)
       (should (= paint-calls 1))))
   (let ((nelisp-gui-frontend--in-loop t)
-        (nelisp-gui-pango-force-paint nil)
+        (nelisp-gui-frontend--painting nil)
+        (nelisp-gui-frontend--state nil)
         (paint-calls 0))
-    (cl-letf (((symbol-function 'nelisp-gui-frontend--startup-redisplay)
+    (cl-letf (((symbol-function 'nelisp-gui-frontend--paint)
                (lambda () (setq paint-calls (1+ paint-calls)))))
       (nelisp-gui-frontend--startup-redisplay-now)
-      (should-not nelisp-gui-pango-force-paint)
-      (should (= paint-calls 0)))))
+      (should (= paint-calls 1)))))
+
+(ert-deftest gui-incremental/in-loop-redisplay-suppresses-reentrant-paint ()
+  (let ((nelisp-gui-frontend--painting t) (calls 0))
+    (nelisp-gui-frontend--paint-reentrant-guard
+     (lambda () (setq calls (1+ calls))))
+    (should (= calls 0)))
+  (let ((nelisp-gui-frontend--painting nil) (calls 0))
+    (nelisp-gui-frontend--paint-reentrant-guard
+     (lambda () (setq calls (1+ calls))))
+    (should (= calls 1))))
+
+(ert-deftest gui-incremental/posn-cell-applies-row-y-correction ()
+  (let* ((cell (list 'window 10 8 100 9 18 0 4 "x" 0))
+         (corrected (emacs-frame-pixels--cell-with-y-correction cell 27)))
+    (should (= 127 (nth 3 corrected)))
+    (should (= 100 (nth 3 cell)))
+    (should (eq cell
+                (emacs-frame-pixels--cell-with-y-correction cell 0)))))
+
+(ert-deftest gui-incremental/posn-uses-current-gui-cell-query ()
+  (let ((nelisp-gui-frontend--redisplay 'handle)
+        (nelisp-gui-frontend--painting nil)
+        (calls nil))
+    (cl-letf (((symbol-function 'emacs-frame-pixels-query)
+               (lambda (operation &rest args)
+                 (push (cons operation args) calls)
+                 (pcase operation
+                   (:cell-at-point (list 'window 10 8 100 9 18 0 4 "x" 0))
+                   (:row-y-correction 0))))
+              ((symbol-function 'emacs-frame-pixels-cell-posn)
+               (lambda (&rest _args) 'current-cell)))
+      (should (eq 'current-cell
+                  (emacs-frame-pixels-posn-at-point 10 'window)))
+      (should (equal (caar (last calls)) :cell-at-point))
+      (should (equal (caar calls) :row-y-correction)))))
+
+(ert-deftest gui-incremental/variable-row-heights-drive-pixel-viewport ()
+  (let* ((first (emacs-redisplay--make-glyph :char ?a :pixel-height 27))
+         (second (emacs-redisplay--make-glyph :char ?b))
+         (third (emacs-redisplay--make-glyph :char ?c :pixel-height 27))
+         (entries (list (list (vector first) 1 2)
+                        (list (vector second) 2 3)
+                        (list (vector third) 3 4)))
+         (row-a (emacs-redisplay--make-glyph-row :pixel-height 27))
+         (row-b (emacs-redisplay--make-glyph-row))
+         (row-c (emacs-redisplay--make-glyph-row :pixel-height 27))
+         (matrix (emacs-redisplay--make-glyph-matrix
+                  :rows (vector row-a row-b row-c)
+                  :line-cache [(:source) (:source) (:source)])))
+    (should (= 27 (emacs-redisplay--entry-pixel-height (car entries) 18)))
+    (should (= 2 (emacs-redisplay--entries-visible-pixel-count entries 2 18 3)))
+    (should (equal [0 9 9]
+                   (emacs-redisplay--matrix-pixel-row-offsets matrix 18)))
+    (should-not (emacs-redisplay--matrix-pixel-row-offsets
+                 (emacs-redisplay--make-glyph-matrix
+                  :rows (vector row-b) :line-cache [(:source)]) 18))))
+
+(ert-deftest gui-incremental/variable-height-source-reuses-equal-rows ()
+  (let* ((emacs-redisplay--pixel-variable-row-height-p t)
+         (text (propertize "heading with 日本語\n" 'face 'default))
+         (key (list text 80 nil nil nil nil nil nil nil))
+         (row (vector :cached-row))
+         (old (list (cons key (cons 10 (list row)))))
+         (result (emacs-redisplay--source-value key 10 29 old nil)))
+    (should (eq row (cadr result)))))
 
 (ert-deftest gui-incremental/prepare-redisplay-precompiles-after-loading ()
   "Startup registers redisplay hot paths after loading the complete engine."
