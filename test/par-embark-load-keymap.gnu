@@ -11,3 +11,5 @@ parent-command
 (nil parent-command ignore nil)
 nil
 dense-command
+(t nil ignore meta multibyte meta-i)
+nil

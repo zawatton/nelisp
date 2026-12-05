@@ -385,17 +385,27 @@ Reverse enumeration leaves RESOLVE-FILTERS nil, as GNU get_keyelt does."
   "Define KEY as DEF in KEYMAP, or remove its own binding for REMOVE."
   (unless (and (consp keymap) (eq (car keymap) 'keymap))
     (setq keymap (emacs-keymap-builtins--require-keymap keymap)))
-  (let* ((size (and (vectorp key) (length key)))
+  (let* ((vector-key (vectorp key))
+         (size (and (or vector-key (stringp key)) (length key)))
          (event (and (eq size 1) (aref key 0))))
     (cond
-     ((and event (or (symbolp event)
-                     (and (integerp event) (= 0 (logand event #x8000000)))))
+     ((and event
+           (if vector-key
+               (or (symbolp event)
+                   (and (integerp event) (= 0 (logand event #x8000000))))
+             (< event 128)))
       (emacs-keymap-builtins--store-binding keymap event def remove))
      ((eq size 2)
       (let ((first (aref key 0))
             (second (aref key 1)))
-        (if (and (characterp first) (characterp second))
-            (let* ((cell (car-safe (cdr keymap)))
+        ;; ASCII characters have the same event representation in vectors
+        ;; and strings.  Other string characters still need the decoder,
+        ;; which distinguishes unibyte Meta bytes from multibyte characters.
+        (if (if vector-key
+                (and (characterp first) (characterp second))
+              (< (logior first second) 128))
+            (let* ((tail (cdr keymap))
+                   (cell (and (consp tail) (car tail)))
                    (prefix (and (consp cell) (eq (car cell) first) (cdr cell))))
               ;; The first sparse entry already names the prefix map.
               ;; The general walk handles inherited and menu prefixes.
