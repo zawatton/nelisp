@@ -33644,6 +33644,12 @@ machinery is not ready, else 32 * 4^TRIES (32 .. 32768)."
 (defun nelisp--fx-retry-ready-p ()
   (and nelisp--fx-anon-ready (nelisp--fx-active-p) (fboundp 'nelisp--fx-run)))
 
+(defconst nelisp--fx-load-named-calls 32
+  "Native countdown for a loop-free named closure first called during load.
+Load-time work often calls a helper just a few times. Delay its admission
+through the existing countdown so only a helper that stays hot pays for
+compilation. Keep the usual first-call policy for loops and retries.")
+
 (defun nelisp--fx-first-call (body &optional captured formals)
   "Admit the applied closure BODY to FX or record when to reconsider it.
 The runtime calls with re-entry blocked.  A newly seen loop-free named
@@ -33660,7 +33666,11 @@ the environment is accepted by `nelisp--fx-env-ok-p' or `nelisp--fx-cap-names'."
         ;; loopy bodies use the usual eager admission path.
         (if (and name (null tries) (null cur) nelisp--fx-anon-ready
                  (not (nelisp--fx-loopy-p body)))
-            (progn (puthash body 5 nelisp--fx-table)
+            (progn (puthash body (if (and (boundp 'load-in-progress)
+                                          load-in-progress)
+                                     nelisp--fx-load-named-calls
+                                   5)
+                            nelisp--fx-table)
                    (setq first-sight t))
           (when name (remhash body nelisp--fx-pending))
           (when tries (remhash body nelisp--fx-pending-tries))
