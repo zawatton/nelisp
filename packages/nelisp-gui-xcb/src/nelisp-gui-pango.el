@@ -59,6 +59,8 @@
 (defvar nelisp-gui-pango--native-set-frame-font nil)
 (defvar nelisp-gui-pango--color-cache nil)
 (defvar nelisp-gui-pango-force-paint t)
+(defvar nelisp-gui-pango--trace-runs-shaped 0)
+(defvar nelisp-gui-pango--trace-paint-start nil)
 (defvar nelisp-gui-pango-maximum-layouts 256
   "Maximum retained native run layouts for one renderer.
 Run origins can disappear as faces, regions and popup contents change.
@@ -1037,7 +1039,11 @@ argument mappings and encoding four doubles for every row/cursor rectangle."
         (error "Pango layout capacity must be positive"))
       (nelisp-gui-pango--clear-layouts r))
     (if (and old (equal key (aref old 0))) old
-      (let ((layout (if old (aref old 1)
+      (progn
+        (when nelisp-gui-pango--trace-paint-start
+          (setq nelisp-gui-pango--trace-runs-shaped
+                (1+ nelisp-gui-pango--trace-runs-shaped)))
+        (let ((layout (if old (aref old 1)
                       (nelisp-gui-xcb-call "pango_layout_copy" [:pointer :pointer] (aref r 2))))
             (complete nil))
         (unwind-protect
@@ -1078,7 +1084,7 @@ argument mappings and encoding four doubles for every row/cursor rectangle."
                 (setq complete t) entry))
           ;; An old layout remains owned by its cache cell even on failure.
           (unless (or complete old)
-            (nelisp-gui-xcb-call "g_object_unref" [:void :pointer] layout)))))))
+            (nelisp-gui-xcb-call "g_object_unref" [:void :pointer] layout))))))))
 
 (defun nelisp-gui-pango--clear-layouts (r)
   "Release row layouts before clearing their process-local cache."
@@ -2292,6 +2298,9 @@ accessor."
 The per-row cell maps survive unchanged paints and their positions shift
 lazily with shared glyph rows.  Expose/resize and menu changes force repaint."
   (nelisp-gui-xcb-check (aref r 7))
+  (setq nelisp-gui-pango--trace-paint-start
+        (and (getenv "NELISP_REDISPLAY_TRACE") (float-time))
+        nelisp-gui-pango--trace-runs-shaped 0)
   (let ((emacs-redisplay--pixel-cell-width nelisp-gui-pango-cell-width))
    (let* ((mini (and (boundp 'emacs-minibuffer--window)
                     emacs-minibuffer--window))
@@ -2736,6 +2745,12 @@ lazily with shared glyph rows.  Expose/resize and menu changes force repaint."
     (when (and (boundp 'nelisp-gui-frontend--timing) nelisp-gui-frontend--timing)
       (princ (format "GUI-DAMAGE|rows=%d|total=%d|layouts=%d|fonts=%d|\n"
                      painted total (length (aref r 10)) (length (delq nil (append (aref r 11) nil))))))
+    (when (and nelisp-gui-pango--trace-paint-start
+               (fboundp 'emacs-redisplay--trace-finish-paint))
+      (emacs-redisplay--trace-finish-paint
+       (* 1000.0 (- (float-time) nelisp-gui-pango--trace-paint-start))
+       nelisp-gui-pango--trace-runs-shaped))
+    (setq nelisp-gui-pango--trace-paint-start nil)
     (aref r 4)))
 
 (defun nelisp-gui-pango-close (r)

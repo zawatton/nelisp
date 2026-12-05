@@ -121,6 +121,28 @@ that is smaller than the frame's text grid."
   (emacs-frame-frame-char-width))
 (defun emacs-frame-pixels-default-font-height ()
   (emacs-frame-frame-char-height))
+(defun emacs-frame-pixels-default-line-height ()
+  "Return the remapped default row height plus the active line spacing."
+  (let* ((buffer (current-buffer))
+         (remapping (and (boundp 'face-remapping-alist)
+                         (assq 'default
+                               (condition-case nil
+                                   (buffer-local-value 'face-remapping-alist buffer)
+                                 (error nil)))))
+         ;; Unscaled buffers take the same constant-height path as before.
+         ;; Text-scale and explicit default-face remaps use the renderer's
+         ;; realized row metrics, matching `line-pixel-height'.
+         (remapped (and remapping
+                        (fboundp 'emacs-redisplay--pixel-face-metrics)
+                        (let ((emacs-redisplay--pixel-variable-row-height-p t))
+                          (nth 2 (emacs-redisplay--pixel-face-metrics 'default buffer)))))
+         (height (or remapped (emacs-frame-frame-char-height)))
+         (spacing (or (and (local-variable-p 'line-spacing) line-spacing)
+                      (and (boundp 'line-spacing) (default-value 'line-spacing))
+                      (emacs-frame-frame-parameter nil 'line-spacing) 0)))
+    (+ height (if (floatp spacing)
+                  (truncate (* (emacs-frame-frame-char-height) spacing))
+                spacing))))
 (defun emacs-frame-pixels-line-height ()
   (let ((window (and (fboundp 'emacs-window-selected-window)
                      (emacs-window-selected-window)))
@@ -633,6 +655,7 @@ frame cell grid."
   (when (fboundp 'nelisp--write-stdout-bytes)
     (defalias 'frame-char-width #'emacs-frame-frame-char-width)
     (defalias 'frame-char-height #'emacs-frame-frame-char-height)
+    (defalias 'default-line-height #'emacs-frame-pixels-default-line-height)
     (defalias 'frame-pixel-width #'emacs-frame-frame-pixel-width)
     (defalias 'frame-pixel-height #'emacs-frame-frame-pixel-height)
     (dolist (entry '((default-font-width . emacs-frame-pixels-default-font-width)

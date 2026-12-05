@@ -1772,3 +1772,64 @@ parse_tool_bar_item), so Cut/Copy follow the region without a rebuild."
       (nelisp-gui-toolbar--image-file image)
       (nelisp-gui-toolbar--image-file image)
       (should (= 0 reads)))))
+
+(ert-deftest gui-incremental/recenter-reuses-row-content-by-input-key ()
+  (let* ((glyph (emacs-redisplay--make-glyph :char ?x :buf-pos 10))
+         (old-row (emacs-redisplay--make-glyph-row
+                   :glyphs (vector glyph) :used 1 :hash 91
+                   :start-pos 10 :end-pos 11))
+         (key '(:source public-line-key 0))
+         (states (emacs-redisplay--glyph-row-state-index
+                  (vector old-row) (vector key)))
+         (new-row (emacs-redisplay--make-glyph-row)))
+    (emacs-redisplay--restore-glyph-row-state (gethash key states) new-row)
+    (emacs-redisplay--shift-row-positions new-row 4 14 15)
+    (should (eq glyph (aref (emacs-redisplay-glyph-row-glyphs new-row) 0)))
+    (should (= 14 (emacs-redisplay-glyph-row-start-pos new-row)))
+    (should (= 14 (emacs-redisplay--effective-buf-pos new-row glyph)))
+    (should (= 15 (emacs-redisplay-glyph-row-end-pos new-row)))))
+
+(ert-deftest gui-incremental/visible-eob-insert-keeps-window-start ()
+  (gui-incremental--world
+   (let* ((buffer (generate-new-buffer " *visible-eob-insert*"))
+          (window (emacs-window-selected-window))
+          (handle (emacs-redisplay-init))
+          (emacs-redisplay-paint-mode-line-p t))
+     (unwind-protect
+         (progn
+           (with-current-buffer buffer
+             (dotimes (_ 50) (insert "visible source row\n"))
+             (setq-local mode-line-format '(:eval (number-to-string (point))))
+             (goto-char (point-max)))
+           (emacs-window-set-window-buffer window buffer)
+           (emacs-window-set-window-start window
+                                          (with-current-buffer buffer
+                                            (save-excursion
+                                              (goto-char (point-max))
+                                              (forward-line -20)
+                                              (point))))
+           (emacs-window-set-window-point window
+                                          (with-current-buffer buffer (point-max)))
+           (emacs-redisplay-redisplay-window handle window)
+           (let ((start (emacs-window-start window)))
+             (with-current-buffer buffer (goto-char (point-max)) (insert "x"))
+             (emacs-window-set-window-point window
+                                            (with-current-buffer buffer (point-max)))
+             (emacs-redisplay-redisplay-window handle window)
+             (should (= start (emacs-window-start window)))))
+       (kill-buffer buffer)))))
+
+(ert-deftest gui-incremental/default-line-height-uses-remapped-row-height ()
+  (with-temp-buffer
+    (setq-local face-remapping-alist '((default (:height 1.5))))
+    (let ((metrics 0)
+          (line-spacing 0))
+      (cl-letf (((symbol-function 'emacs-frame-frame-char-height)
+                 (lambda (&optional _frame) 18))
+                ((symbol-function 'emacs-redisplay--pixel-face-metrics)
+                 (lambda (face _buffer)
+                   (setq metrics (1+ metrics))
+                   (should (eq face 'default))
+                   (list nil 22.5 27))))
+        (should (= 27 (emacs-frame-pixels-default-line-height)))
+        (should (= 1 metrics))))))
