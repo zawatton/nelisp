@@ -2364,6 +2364,9 @@ Does NOT continue to any rest (used for one repetition)."
              (before (and left (nlre--word-p left)))
              (after (and right (nlre--word-p right)))
              (separate (and before after
+                            ;; GNU WORD_BOUNDARY_P skips pairs of single-byte
+                            ;; characters, including the whole Latin-1 range.
+                            (or (>= left 256) (>= right 256))
                             (fboundp 'emacs-edit--word-boundary-between-p)
                             (emacs-edit--word-boundary-between-p left right))))
         (if (eq tag :wordedge)
