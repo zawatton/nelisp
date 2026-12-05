@@ -23383,6 +23383,32 @@ eval applyfn.")
             (nl_abi_fail (bf_wrong_type_sequencep seqw) 0)))))
     (defun wf_mapc_w (args env _pad)
       (wf_mapc_values_w (wf_arg_word args 0) (wf_arg_word args 1) env))
+    (defun wf_mapcar_root_function (roots function)
+      ;; Keep the original compact callee available to the FX walk. The
+      ;; ordinary callback and backtrace still see the established view.
+      (let* ((word (nl_word_canon function))
+             (view (nl_cl_unwrap word)))
+        (seq
+         (ptr-write-u64 roots 0 view)
+         (if (/= word view) (ptr-write-u64 roots 64 word) 0))))
+    (defun wf_mapcar_fx_seed (roots env)
+      ;; The Subr path owns these slots for a nonzero callback kind. On
+      ;; the FX-only path, reuse them for the ready record and its stamp.
+      (let* ((box (m5_fx_prepared_box (ptr-read-u64 roots 64)))
+             (kind (if (= box 0) 3 (ptr-read-u64 box 24))))
+        (if (or (= kind 3) (< kind 0)) 0
+          (if (or (/= (logand (ptr-read-u64 env 112) 2097152) 0)
+                  (/= (ptr-read-u64 (data-addr nl_thread_registry) 0) 0)) 0
+            (let* ((rec (m5_fx_prepared_rec box env)))
+              (if (= rec 0) 0
+                (let* ((arity (m5_fx_prepared_callout_arity rec 1)))
+                  (if (or (< arity 0) (> arity 1073741823)) 0
+                    (seq
+                     (ptr-write-u64 roots 64 rec)
+                     (ptr-write-u64 roots 56 (m5_fx_prepare_epoch))
+                     (ptr-write-u64 roots 48
+                       (nl_imm_int (- -1 (+ (shl arity 4) (ptr-read-u64 box 24)))))
+                     0)))))))))
     (defun wf_mapc_values_w (function sq env)
       (let* ((lenw (wf_mapc_length_w sq)))
         (if (= lenw 0) 0
@@ -23393,10 +23419,11 @@ eval applyfn.")
                  (mark (nl_root_mark env)) (roots (nl_root_frame env 12)))
             (if (= roots 0) (seq (wf_bytecode_root_exhausted) 0)
             (seq
-             (ptr-write-u64 roots 0 (nl_cl_unwrap (nl_word_canon function)))
+             (wf_mapcar_root_function roots function)
              (ptr-write-u64 roots 8 (nl_word_canon sq))
              (ptr-write-u64 roots 16 (nl_word_canon sq))
              (setq kind (wf_cb_kind env roots 40 1))
+             (if (= kind 0) (wf_mapcar_fx_seed roots env) 0)
              (while (< i n)
                (seq
                   ;; The sequence is the same object on every trip: TAG is read once.
@@ -23536,9 +23563,24 @@ eval applyfn.")
                        env 0 (+ roots 24) frame 0)))
              (if (= st 0) 0 (if (= st -3) 2 1)))))))
     (defun wf_mapcar_fx_call (roots env)
-      (let* ((fw (heap-read-u64 roots 0)))
-        (if (/= (m5_fx_word_cons_p fw 0) 1) 2
-          (let* ((cache (heap-read-u64 roots 48)))
+      (let* ((fw (heap-read-u64 roots 0))
+             (cache (heap-read-u64 roots 48)))
+        (if (if (= (logand cache 3) 1) (< cache 0) 0)
+            (if (and (= (ptr-read-u64 roots 56) (m5_fx_prepare_epoch))
+                     (= (ptr-read-u64 (data-addr nl_thread_registry) 0) 0))
+                (let* ((descriptor (- -1 (sar cache 2)))
+                       (status (m5_fx_call_words_entry
+                                (ptr-read-u64 roots 64) fw (+ roots 32) 1
+                                env 0 (+ roots 24)
+                                (shr descriptor 4) (logand descriptor 15))))
+                  (if (= status 0) 0 (if (= status -3) 2 1)))
+              (seq
+               ;; A callback may mutate the FX table or a closure. Resume
+               ;; ordinary dispatch on this argument when the stamp changes.
+               (ptr-write-u64 roots 64 3)
+               (ptr-write-u64 roots 48 3)
+               (wf_mapcar_fx_call roots env)))
+          (if (/= (m5_fx_word_cons_p fw 0) 1) 2
             ;; The fixnum 1 (word 5) marks a walk whose closure the site cache
             ;; never covers: its captured environment binds a variable (or
             ;; the closure is malformed).  That environment is fixed for the
@@ -23560,11 +23602,22 @@ eval applyfn.")
              (if (= (logand cache 7) 6) 0
                (seq (setq cache (+ (nl_alloc_vector 5) 6))
                     (ptr-write-u64 roots 48 cache)))
-             (let* ((rec (m5_fx_site_rec cache (heap-read-u64 roots 0) 1 env)))
+             (let* ((rec (m5_fx_site_rec cache fw 1 env)))
                (if (= rec 0) 2
-                 (let* ((st (m5_fx_call_words rec (heap-read-u64 roots 0) (+ roots 32) 1
-                                              env 0 (+ roots 24) 0)))
-                   (if (= st 0) 0 (if (= st -3) 2 1)))))))))))))
+                 (let* ((original (ptr-read-u64 roots 64))
+                        (box (m5_fx_prepared_box original)))
+                   (seq
+                    ;; Admit this compact closure for a later walk. The
+                    ;; current walk still uses its existing site record.
+                    (if (if (= box 0) 0 (= (nl_cl_unwrap original) fw))
+                        (seq
+                         (if (and (= (ptr-read-u64 box 24) 3)
+                                  (= (ptr-read-u64 (data-addr nl_thread_registry) 0) 0))
+                             (ptr-write-u64 box 24 1) 0)
+                         (ptr-write-u64 roots 64 3))
+                      0)
+                    (let* ((st (m5_fx_call_words rec fw (+ roots 32) 1 env 0 (+ roots 24) 0)))
+                      (if (= st 0) 0 (if (= st -3) 2 1)))))))))))))))
     (defun wf_mapcar_step (roots env n)
       ;; Nine rooted WORDs: original callable, tail, accumulator, result,
       ;; argument, current target, then the primitive cell's head/tail/name.
@@ -23574,6 +23627,7 @@ eval applyfn.")
       ;; trips and ends quietly if the list was shortened meanwhile.
       (let* ((rc 0) (go 1) (i 0) (kind (wf_cb_kind env roots 40 1)))
         (seq
+         (if (= kind 0) (wf_mapcar_fx_seed roots env) 0)
          (while (= go 1)
            (let* ((rest (heap-read-u64 roots 8)))
              (if (and (< i n) (= (nl_val_tag rest) 7))
@@ -23666,7 +23720,7 @@ eval applyfn.")
                              (callable (wf_mapcar_resolve_fn_w fnw env)))
                         (if (/= callable 0)
                             (seq
-                             (ptr-write-u64 roots 0 (nl_cl_unwrap (nl_word_canon fnw)))
+                             (wf_mapcar_root_function roots fnw)
                              (ptr-write-u64 roots 8 sqw)
                              (let* ((rc (wf_mapcar_step roots env (nl_word_payload lenw))))
                                (if (= rc 0)
