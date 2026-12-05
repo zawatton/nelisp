@@ -1457,7 +1457,13 @@ BODY-FACTORY receives the original lowering after frame sizing facts are set."
           (if (if (= cls 2) (= (nl_sb_worker_p env) 0) 0)
               (seq (if (< (heap-read-u64 (data-addr nl_gc_until) 0) 0) (wf_bytecode_poll) 0)
                    (nc_builtin_call env site sym fn stk argc resw oslot 0))
-            -5))))
+            (if (and (= cls 6) (>= fn 4096)
+                     (= (heap-read-u64 env 168) 0)
+                     (= (heap-read-u64 (data-addr nl_thread_registry) 0) 0)
+                     (>= (heap-read-u64 (data-addr nl_gc_until) 0) 0))
+                (let* ((st (m5_fx_native_callout_prepared fn sym stk argc env resw)))
+                  (if (= st -3) -5 st))
+              -5)))))
     ;; Guarded direct subr call: the inline guard at the call site proved the live
     ;; function cell is the expected primitive's Subr object.  Run its directcall
     ;; entry (`nl_directcall_invoke': 0 done, 1 signalled, 2 not handled with

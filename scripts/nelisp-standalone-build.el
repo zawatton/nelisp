@@ -33675,6 +33675,42 @@ bytes are written into a fresh 8-byte buffer instead."
                   (seq (ptr-write-u64 xw 0 def)
                        (m5_fx_call_words_entry rec name argp argc env 0 resw arity
                                                (ptr-read-u64 box 24)))))))))))
+    (defun m5_fx_native_callout_prepared (def name argp argc env resw)
+      ;; The native caller already read the symbol's live function cell.
+      ;; Keep its staged operands and the callee rooted in the old slots.
+      (let* ((box (m5_fx_prepared_box def)))
+        (if (= box 0)
+            (m5_fx_callout_prepared def name argp argc env resw (+ resw 8))
+          (if (or (> argc 255) (/= (logand (ptr-read-u64 env 112) 2097152) 0)) -3
+            (let* ((rec (m5_fx_prepared_hit box)))
+              (if (= rec 0) -3
+                (let* ((arity (m5_fx_prepared_callout_arity rec argc))
+                       (kind (ptr-read-u64 box 24)))
+                  (if (< arity 0) -3
+                    (seq
+                     (ptr-write-u64 resw 8 def)
+                     (if (>= kind 9)
+                         (m5_fx_native_callout_row rec kind name argp argc env resw arity)
+                       (m5_fx_call_words_entry rec name argp argc env 0 resw arity kind)))))))))))
+    (defun m5_fx_native_callout_row (rec kind name argp argc env resw arity)
+      (let* ((id (- -16 (wf_bytecode_w_int (nl_vector_slot_word rec 1))))
+             (depth (ptr-read-u64 env 96))
+             (entry (if (and (>= id 0) (< id 8192) (< depth 98)
+                             (/= (ptr-read-u64 (data-addr nl_prof_state) 8) env))
+                        (ptr-read-u64 (data-addr nl_nc_entry_cache) (* id 8)) 0)))
+        ;; An unchecked address, a possible recursion-limit signal or a
+        ;; profiling observer uses the ordinary entry. The epoch on REC
+        ;; already protects the native row's validated lexical guard.
+        (if (= entry 0)
+            (m5_fx_call_words_entry rec name argp argc env 0 resw arity kind)
+          (let* ((code (nl_vector_slot_word rec 0)))
+            (if (= kind 13)
+                (if (= (call-ptr entry code env -1 0 arity argp resw) -1) 0 -3)
+              (let* ((frame (nl_n4_push_words env name argp argc))
+                     (st (seq (ptr-write-u64 env 96 (+ depth 2))
+                              (call-ptr entry code env -1 0 arity argp resw))))
+                (seq (ptr-write-u64 env 96 depth)
+                     (m5_fx_call_words_done st env 0 resw frame 0))))))))
     (defun m5_fx_prepared_callout_arity (rec argc)
       ;; Positive preparation validated the record. Read the usual fixnum
       ;; arity fields directly, keeping the old decoder for legacy records.
