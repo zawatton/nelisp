@@ -247,14 +247,15 @@ Reverse enumeration leaves RESOLVE-FILTERS nil, as GNU get_keyelt does."
 
 (defun emacs-keymap-builtins--store-binding (keymap event def remove)
   "Store DEF for EVENT in KEYMAP, or delete its own binding for REMOVE."
-  (setq emacs-keymap--where-is-cache nil)
-  (emacs-keymap--note-mutation)
+  ;; Keep the mutation bookkeeping in the pinned scalar store.
+  (setq emacs-keymap--where-is-cache nil
+        emacs-keymap-mutation-epoch (1+ emacs-keymap-mutation-epoch))
   ;; GNU copies the leading cons of a menu definition before storing it.
   (when (and (consp def)
              (or (eq (car def) 'menu-item) (stringp (car def))))
     (setq def (cons (car def) (cdr def))))
   (let* ((tail (cdr keymap))
-         (first (car-safe tail)))
+         (first (and (consp tail) (car tail))))
     (cond
      ((eq event 'keymap)
       (error "`keymap' is reserved for embedded parent maps"))
@@ -264,25 +265,14 @@ Reverse enumeration leaves RESOLVE-FILTERS nil, as GNU get_keyelt does."
       (if remove
           (setcdr keymap (cdr tail))
         (setcdr first def)))
+     ((and (null tail) (fixnump event))
+      (unless remove
+        (setcdr keymap (list (cons event def)))))
      ((consp event)
       (emacs-keymap-builtins--store-range keymap event def remove))
      ((and first (not (consp first)) (characterp event)
            (emacs-char-table-p first))
       (emacs-keymap--slot-set first event (unless remove (or def t))))
-     ((and (fixnump event) (not remove)
-           (or (null tail) (and (consp first) (fixnump (car first)))))
-      (let ((cursor tail) entry head)
-        ;; The ordinary sparse run has no table, composition or parent
-        ;; entries. Continue through the general store for those shapes.
-        (while (and (consp cursor)
-                    (consp (setq entry (car cursor)))
-                    (fixnump (setq head (car entry)))
-                    (not (eq head event)))
-          (setq cursor (cdr cursor)))
-        (cond
-         ((null cursor) (setcdr keymap (cons (cons event def) tail)))
-         ((eq head event) (setcdr entry def))
-         (t (emacs-keymap-builtins--store-alist keymap tail event def remove)))))
      (t
       (emacs-keymap-builtins--store-alist keymap tail event def remove))))
   def)
@@ -410,17 +400,7 @@ Reverse enumeration leaves RESOLVE-FILTERS nil, as GNU get_keyelt does."
               ;; The first sparse entry already names the prefix map.
               ;; The general walk handles inherited and menu prefixes.
               (if (and (consp prefix) (eq (car prefix) 'keymap))
-                  (let ((leaf (car-safe (cdr prefix))))
-                    ;; Update the first sparse cell directly. The general
-                    ;; store also copies cons-shaped menu definitions.
-                    (if (and (not remove) (not (consp def))
-                             (consp leaf) (eq (car leaf) second))
-                        (progn
-                          (setq emacs-keymap--where-is-cache nil)
-                          (emacs-keymap--note-mutation)
-                          (setcdr leaf def)
-                          def)
-                      (emacs-keymap-builtins--store-binding prefix second def remove)))
+                  (emacs-keymap-builtins--store-binding prefix second def remove)
                 (emacs-keymap-builtins--define-events
                  keymap key (list first second) def remove)))
           (emacs-keymap-builtins--define-events
