@@ -414,9 +414,7 @@ Reverse enumeration leaves RESOLVE-FILTERS nil, as GNU get_keyelt does."
       (while (cdr keys)
         (let* ((event (car keys))
                (own (emacs-keymap-builtins--own-binding keymap event))
-               (parent (unless own (emacs-keymap-keymap-parent keymap)))
-               (cell (or own (and parent (emacs-keymap-builtins--binding parent event))))
-               (binding (emacs-keymap-builtins--key-definition (cdr cell)))
+               (binding (emacs-keymap-builtins--key-definition (cdr own)))
                (submap (emacs-keymap--get-keymap binding)))
           ;; A child may shadow an inherited command with a new prefix.
           ;; Only its own non-prefix binding makes the sequence invalid.
@@ -429,12 +427,12 @@ Reverse enumeration leaves RESOLVE-FILTERS nil, as GNU get_keyelt does."
                 (setq index (1+ index) events (cdr events)))
               (error "Key sequence %s starts with non-prefix key %s"
                      (key-description key) (key-description prefix))))
-          (when (or (not submap) (not own))
-            (let ((child (emacs-keymap-make-sparse-keymap)))
-              ;; An inherited prefix belongs to the parent.
-              (when submap (emacs-keymap-set-keymap-parent child submap))
-              (emacs-keymap-builtins--store-binding keymap event child nil)
-              (setq submap child)))
+          ;; Fdefine_key uses access_keymap with NOINHERIT and creates a
+          ;; plain sparse prefix. Lookup composes it with the current
+          ;; inherited prefix, even if the parent binding later changes.
+          (unless submap
+            (setq submap (emacs-keymap-make-sparse-keymap))
+            (emacs-keymap-builtins--store-binding keymap event submap nil))
           (setq keymap submap keys (cdr keys))))
       (emacs-keymap-builtins--store-binding keymap (car keys) def remove))))
 

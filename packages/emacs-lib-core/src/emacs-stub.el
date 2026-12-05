@@ -1034,12 +1034,7 @@ restore the committed prefix and the untouched old suffix before signaling."
            (setq saved (butlast saved)))
          (funcall emacs-stub--set-match-data-spine-owner saved nil)))
      (signal (car err) (cdr err))))
-  (let* ((saved-data (match-data t))
-         (saved-values
-          (if (and saved-data (bufferp (car (last saved-data))))
-              (butlast saved-data)
-            saved-data))
-         (extent (/ (length list) 2))
+  (let* ((extent (/ (length list) 2))
          (tail list)
          (index 0)
          (committed-reversed nil)
@@ -1113,7 +1108,14 @@ restore the committed prefix and the untouched old suffix before signaling."
     (let* ((committed (nreverse committed-reversed))
            (values
             (if failed
-                (append committed (nthcdr (* 2 index) saved-values))
+                ;; The storage backend has not been called yet.  Only an
+                ;; element error needs the untouched register suffix.
+                (let* ((saved (match-data t))
+                       (saved-values
+                        (if (and saved (bufferp (car (last saved))))
+                            (butlast saved)
+                          saved)))
+                  (append committed (nthcdr (* 2 index) saved-values)))
               committed))
            (normalized
             (append values

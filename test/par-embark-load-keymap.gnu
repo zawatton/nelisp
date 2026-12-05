@@ -6,3 +6,5 @@
 ("C-x x" t ignore)
 (t parent-command nil backward-char nil (error "Key sequence p q starts with non-prefix key p") ignore ignore (menu-item "Fixture" ignore :help "Fixture help"))
 parent-command
+(nil parent-command child-command nil)
+(nil child-command new-command)

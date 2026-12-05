@@ -27,6 +27,12 @@
     (let ((ancestors (cons map ancestors)) bindings)
       (map-keymap
        (lambda (key binding)
+         ;; Menu bindings can carry labels, help and cached key sequences.
+         ;; Compare their commands and descend into menu prefix maps.
+         (while (and (consp binding) (stringp (car binding)))
+           (setq binding (cdr binding)))
+         (when (eq (car-safe binding) 'menu-item)
+           (setq binding (nth 2 binding)))
          (push (list (key-description (vector key))
                      (if (keymapp binding)
                          (embark-load--map binding ancestors)
@@ -45,6 +51,9 @@
 (defun embark-load--snapshot ()
   (let ((names '(global-map minibuffer-local-map))
         (print-circle t)
+        (print-escape-newlines t)
+        (print-escape-nonascii t)
+        (print-escape-multibyte t)
         (print-length nil)
         (print-level nil))
     (mapatoms
