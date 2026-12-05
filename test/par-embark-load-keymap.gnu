@@ -8,3 +8,6 @@
 parent-command
 (nil parent-command child-command nil)
 (nil child-command new-command)
+(nil parent-command ignore nil)
+nil
+dense-command

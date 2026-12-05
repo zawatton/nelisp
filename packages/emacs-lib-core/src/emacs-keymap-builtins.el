@@ -396,7 +396,26 @@ Reverse enumeration leaves RESOLVE-FILTERS nil, as GNU get_keyelt does."
               ;; The first sparse entry already names the prefix map.
               ;; The general walk handles inherited and menu prefixes.
               (if (and (consp prefix) (eq (car prefix) 'keymap))
-                  (emacs-keymap-builtins--store-binding prefix second def remove)
+                  (if (or remove (consp def))
+                      (emacs-keymap-builtins--store-binding prefix second def remove)
+                    (let ((tail (cdr prefix)) leaf head)
+                      ;; Integer bindings cannot stand for tables, components,
+                      ;; or parents. Insert ahead of ordinary sparse entries
+                      ;; only when this walk reaches the end of the map.
+                      (while (and (consp tail)
+                                  (consp (setq leaf (car tail)))
+                                  (fixnump (setq head (car leaf)))
+                                  (not (eq head second)))
+                        (setq tail (cdr tail)))
+                      (if (or (null tail) (eq head second))
+                          (progn
+                            (setq emacs-keymap--where-is-cache nil)
+                            (emacs-keymap--note-mutation)
+                            (if tail
+                                (setcdr leaf def)
+                              (setcdr prefix (cons (cons second def) (cdr prefix))))
+                            def)
+                        (emacs-keymap-builtins--store-binding prefix second def remove))))
                 (emacs-keymap-builtins--define-events
                  keymap key (list first second) def remove)))
           (emacs-keymap-builtins--define-events
