@@ -4204,6 +4204,64 @@ MAX-END bounds match consumption; anchors still see all of STRING."
                    (nlre--starter-program compiled case-fold-search))
           text)))))
 
+(defvar nlre--narrowed-text nil
+  "Last narrowed subject as [BUFFER TICK BEGIN END TEXT].")
+
+(defun nlre--nat-narrowed-search (regexp start limit begin end at-point backward)
+  "Search the accessible slice BEGIN..END, returning t when declined.
+START and LIMIT are buffer positions. With BACKWARD, LIMIT is the lowest
+candidate start and START bounds consumption. AT-POINT permits only START.
+Use the whole accessible slice so a search bound cannot masquerade as ZV."
+  (let ((buffer nelisp--current-buffer))
+    (if (or (not nlre--nat-have) (not buffer) search-spaces-regexp
+            (not (nlre--nat-layout-ok buffer))
+            (and (null (aref buffer 7)) (null (aref buffer 8))))
+        t
+      (let* ((fold (and case-fold-search t))
+             (entry (if at-point (nlre--nat-anchored-program regexp fold)
+                      (or (nlre--nat-program-syn regexp fold)
+                          (and nlre--nat-cls-enable (nlre--nat-program-cls regexp fold))))))
+        (if (or (null entry)
+                (and (/= 0 (logand (aref (car entry) 8) 16))
+                     (not (nlre--nat-class-properties-safe-p 0)))
+                (not (nlre--nat-entry-ready entry)))
+            t
+          (let* ((memo nlre--narrowed-text)
+                 (tick (aref buffer 11))
+                 (text
+                  (if (and memo (eq buffer (aref memo 0)) (= tick (aref memo 1))
+                           (= begin (aref memo 2)) (= end (aref memo 3)))
+                      (aref memo 4)
+                    (let ((slice (buffer-substring-no-properties begin end)))
+                      (setq nlre--narrowed-text (vector buffer tick begin end slice))
+                      slice))))
+            (if (and fold (nlre--search-translate-table regexp text))
+                t
+              (let* ((bound (if backward (- -1 (- limit begin)) (- limit begin)))
+                     (result (if (> (length nlre--nat-caps) 460)
+                                 (let ((scratch (or nlre--nat-scratch
+                                                    (setq nlre--nat-scratch (make-string 3200000 0)))))
+                                   ;; The buffer hint enables the BOL scanner.
+                                   ;; A slice has a different character count, so
+                                   ;; the matcher will not use full-buffer offsets.
+                                   (aset nlre--nat-caps 460 buffer)
+                                   (unwind-protect
+                                       (nelisp--rx-exec (car entry) text (- start begin) bound
+                                                        (- -1 (+ (* 2 (- end begin)) (if at-point 1 0)))
+                                                        nlre--nat-caps scratch)
+                                     (aset nlre--nat-caps 460 -1)))
+                               (nlre--nat-run entry text (- start begin)
+                                             bound at-point (- end begin)))))
+                (cond ((eq result t) t)
+                      ((null result) nil)
+                      (t (nlre--nat-publish (cdr entry) begin)))))))))))
+
+(defun nlre--window-search-narrowed-first (regexp base limit pmin pmax first at-point)
+  (let ((answer (nlre--nat-narrowed-search regexp base limit pmin pmax at-point nil)))
+    (if (eq answer t)
+        (nlre--window-search regexp base limit pmin pmax first at-point)
+      answer)))
+
 (defun nlre--window-search (regexp base limit pmin pmax first at-point)
   "Search the buffer for REGEXP from BASE; match ends no later than LIMIT.
 PMIN and PMAX bound the accessible text.  With AT-POINT only a match
@@ -4266,7 +4324,7 @@ non-nil; the caller owns `nlre--last-buffer' and restoring match data."
          (base (funcall nlre--point-function))
          (pmax (funcall nlre--point-max-function))
          (pmin (funcall nlre--point-min-function)))
-    (if (nlre--window-search regexp base pmax pmin pmax 128 t)
+    (if (nlre--window-search-narrowed-first regexp base pmax pmin pmax 128 t)
         (progn
           (setq nlre--last-buffer (funcall nlre--current-buffer-function))
           t)
@@ -4400,7 +4458,7 @@ this one; `nlre--re-search-forward' stays because its native row is harvested."
       (when (and bound (< bound origin))
         (signal 'error (list "Invalid search bound (wrong side of point)")))
       (while (> left 0)
-        (if (null (nlre--window-search prepared-regexp base limit pmin pmax
+        (if (null (nlre--window-search-narrowed-first prepared-regexp base limit pmin pmax
                                        nlre--window-first nil))
             (setq left 0 result nil)
           (setq nlre--last-buffer (funcall nlre--current-buffer-function))
@@ -4508,6 +4566,12 @@ match one starting character at a time, as GNU Emacs 31.1 does."
         t))))
 
 (defun nlre--window-search-backward (regexp cursor lower pmin pmax)
+  (let ((answer (nlre--nat-narrowed-search regexp cursor lower pmin pmax nil t)))
+    (if (eq answer t)
+        (nlre--window-search-backward-fallback regexp cursor lower pmin pmax)
+      answer)))
+
+(defun nlre--window-search-backward-fallback (regexp cursor lower pmin pmax)
   "Return the start of the rightmost match of REGEXP at or before CURSOR.
 The match must start at or after LOWER and end at or before CURSOR; PMIN and
 PMAX bound the accessible text.  `nlre--last-caps' then holds the buffer
