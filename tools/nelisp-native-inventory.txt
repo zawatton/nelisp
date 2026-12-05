@@ -125,6 +125,7 @@ obarrayp	native-review	complete1 (coordinator brief); AGENTS.md clause 1 (record
 nth	native-demotable	GNU C prim; Lisp loop over cons cells (e.g. `(while (and l (not (eq (car l) x))) (setq l (cdr l))) l`)
 nthcdr	native-demotable	GNU C prim; Lisp loop over cons cells (e.g. `(while (and l (not (eq (car l) x))) (setq l (cdr l))) l`)
 last	native-review	No classification row; review against Doc 211 §6.
+nelisp--nconc-tail	native-review	Clause 1: traverse tagged cons cdr slots to find the mutable link for GNU Fnconc. Lisp reference in scripts/nelisp-stdlib-prelude.el.
 butlast	native-review	No classification row; review against Doc 211 §6.
 append	native-demotable	GNU C prim; Lisp loop over cons cells (e.g. `(while (and l (not (eq (car l) x))) (setq l (cdr l))) l`)
 plist-get	native-demotable	GNU C prim; Lisp loop over cons cells (e.g. `(while (and l (not (eq (car l) x))) (setq l (cdr l))) l`)

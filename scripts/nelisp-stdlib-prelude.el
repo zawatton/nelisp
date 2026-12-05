@@ -6668,23 +6668,36 @@ element errors GNU raises first."
 
 (provide 'prelude-overrides-w302)
 
+(unless (fboundp 'nelisp--nconc-tail)
+  (defun nelisp--nconc-tail (list)
+    (unless (consp list)
+      (signal 'wrong-type-argument (list 'consp list)))
+    (let ((tail list) (next (cdr list)) (checkpoint list) (span 2) (left 2))
+      (while (consp next)
+        (setq left (1- left))
+        (cond
+         ((zerop left)
+          (setq span (* span 2) left span checkpoint next))
+         ((eq next checkpoint)
+          (signal 'circular-list (list next))))
+        (setq tail next next (cdr next)))
+      tail)))
+
 (defun nconc (&rest lists)
   "Concatenate LISTS destructively; only the final argument may be an atom."
-  (let ((result nil) (tail nil))
+  (let (result carry)
     (while lists
-      (let ((list (car lists)))
+      (let ((list (or carry (car lists))))
+        (setq lists (cdr lists) carry nil)
         (when list
-          (if tail (setcdr tail list) (setq result list))
-          (unless (or (null (cdr lists)) (listp list))
-            (signal 'wrong-type-argument (list 'consp list)))
-          (when (cdr lists)
-            (let ((slow list) (fast list))
-              (while (and (consp fast) (consp (cdr fast)))
-                (setq slow (cdr slow) fast (cddr fast))
-                (when (eq slow fast) (signal 'circular-list (list list)))))
-            (setq tail list)
-            (while (consp (cdr tail)) (setq tail (cdr tail))))))
-      (setq lists (cdr lists)))
+          (unless result (setq result list))
+          (when lists
+            (let ((tail (nelisp--nconc-tail list))
+                  (next (car lists)))
+              (setcdr tail next)
+              ;; GNU transfers TAIL into the next argument slot when NEXT
+              ;; is nil. Keep it locally since a Lisp &rest list may be shared.
+              (unless next (setq carry tail)))))))
     result))
 (defun princ (object &optional _stream)
   (nelisp--write-stdout-bytes (nelisp--prn-to-string object nil))
