@@ -269,6 +269,20 @@ Reverse enumeration leaves RESOLVE-FILTERS nil, as GNU get_keyelt does."
      ((and first (not (consp first)) (characterp event)
            (emacs-char-table-p first))
       (emacs-keymap--slot-set first event (unless remove (or def t))))
+     ((and (fixnump event) (not remove)
+           (or (null tail) (and (consp first) (fixnump (car first)))))
+      (let ((cursor tail) entry head)
+        ;; The ordinary sparse run has no table, composition or parent
+        ;; entries. Continue through the general store for those shapes.
+        (while (and (consp cursor)
+                    (consp (setq entry (car cursor)))
+                    (fixnump (setq head (car entry)))
+                    (not (eq head event)))
+          (setq cursor (cdr cursor)))
+        (cond
+         ((null cursor) (setcdr keymap (cons (cons event def) tail)))
+         ((eq head event) (setcdr entry def))
+         (t (emacs-keymap-builtins--store-alist keymap tail event def remove)))))
      (t
       (emacs-keymap-builtins--store-alist keymap tail event def remove))))
   def)
@@ -396,26 +410,17 @@ Reverse enumeration leaves RESOLVE-FILTERS nil, as GNU get_keyelt does."
               ;; The first sparse entry already names the prefix map.
               ;; The general walk handles inherited and menu prefixes.
               (if (and (consp prefix) (eq (car prefix) 'keymap))
-                  (if (or remove (consp def))
-                      (emacs-keymap-builtins--store-binding prefix second def remove)
-                    (let ((tail (cdr prefix)) leaf head)
-                      ;; Integer bindings cannot stand for tables, components,
-                      ;; or parents. Insert ahead of ordinary sparse entries
-                      ;; only when this walk reaches the end of the map.
-                      (while (and (consp tail)
-                                  (consp (setq leaf (car tail)))
-                                  (fixnump (setq head (car leaf)))
-                                  (not (eq head second)))
-                        (setq tail (cdr tail)))
-                      (if (or (null tail) (eq head second))
-                          (progn
-                            (setq emacs-keymap--where-is-cache nil)
-                            (emacs-keymap--note-mutation)
-                            (if tail
-                                (setcdr leaf def)
-                              (setcdr prefix (cons (cons second def) (cdr prefix))))
-                            def)
-                        (emacs-keymap-builtins--store-binding prefix second def remove))))
+                  (let ((leaf (car-safe (cdr prefix))))
+                    ;; Update the first sparse cell directly. The general
+                    ;; store also copies cons-shaped menu definitions.
+                    (if (and (not remove) (not (consp def))
+                             (consp leaf) (eq (car leaf) second))
+                        (progn
+                          (setq emacs-keymap--where-is-cache nil)
+                          (emacs-keymap--note-mutation)
+                          (setcdr leaf def)
+                          def)
+                      (emacs-keymap-builtins--store-binding prefix second def remove)))
                 (emacs-keymap-builtins--define-events
                  keymap key (list first second) def remove)))
           (emacs-keymap-builtins--define-events
