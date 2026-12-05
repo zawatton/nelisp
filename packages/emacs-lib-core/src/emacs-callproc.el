@@ -125,9 +125,14 @@ Non-alist members and non-string keys/values are ignored."
 (defun emacs-callproc-getenv (variable &optional frame)
   "Look VARIABLE up in the elisp overlay, core env, then the runtime env."
   (ignore frame)
-  (or (emacs-callproc--lookup-process-environment variable)
-      (emacs-callproc--lookup-core-environment variable)
-      (emacs-callproc--sys-getenv variable)))
+  (let ((value (or (emacs-callproc--lookup-process-environment variable)
+                   (emacs-callproc--lookup-core-environment variable)
+                   (emacs-callproc--sys-getenv variable))))
+    ;; Match GNU env.el's decoding for multibyte buffers.
+    (if (and value enable-multibyte-characters
+             (not (multibyte-string-p value)))
+        (decode-coding-string value locale-coding-system)
+      value)))
 
 ;; On the standalone reader the prelude already defines a `getenv' that
 ;; reads its own (empty) `nelisp--environment', so an `unless fboundp'

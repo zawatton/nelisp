@@ -1954,7 +1954,8 @@ Use tabs before spaces when `indent-tabs-mode' is non-nil, like GNU
                           (or (null file-name-handler-alist)
                               (and (fboundp 'nelisp--local-file-name-operation-p)
                                    (nelisp--local-file-name-operation-p
-                                    filename default-directory 'file-directory-p))))
+                                    filename default-directory 'file-directory-p
+                                    'directory-file-name))))
                      (nelisp--local-file-test filename default-directory t)
                    1)))
       (if (eq local 1)
