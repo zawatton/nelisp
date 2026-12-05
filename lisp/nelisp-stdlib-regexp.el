@@ -2358,23 +2358,28 @@ Does NOT continue to any rest (used for one repetition)."
            (let ((m (nlre--syntax-p (nth 1 node) (aref s pos))))
              (if (nth 2 node) (not m) m))
            (1+ pos)))
-     ((eq tag :wordedge)
-      (let ((before (and (> pos 0) (nlre--word-p (aref s (1- pos))) t))
-            (after (and (< pos n) (nlre--word-p (aref s pos)) t)))
-        (and (if (nth 1 node) (and before (not after)) (and after (not before)))
-             pos)))
+     ((memq tag '(:wordedge :wordb))
+      (let* ((left (and (> pos 0) (aref s (1- pos))))
+             (right (and (< pos n) (aref s pos)))
+             (before (and left (nlre--word-p left)))
+             (after (and right (nlre--word-p right)))
+             (separate (and before after
+                            (fboundp 'emacs-edit--word-boundary-between-p)
+                            (emacs-edit--word-boundary-between-p left right))))
+        (if (eq tag :wordedge)
+            (and (if (nth 1 node)
+                     (and before (or (not after) separate))
+                   (and after (or (not before) separate)))
+                 pos)
+          ;; GNU accepts both string edges regardless of word syntax.
+          (let ((boundary (or (null left) (null right) separate
+                              (not (eq (not before) (not after))))))
+            (and (if (nth 1 node) (not boundary) boundary) pos)))))
      ((eq tag :symedge)
       (let ((before (and (> pos 0) (nlre--symbol-p (aref s (1- pos))) t))
             (after (and (< pos n) (nlre--symbol-p (aref s pos)) t)))
         (and (if (nth 1 node) (and before (not after)) (and after (not before)))
              pos)))
-     ((eq tag :wordb)
-      (let* ((before (and (> pos 0) (nlre--word-p (aref s (1- pos))) t))
-             (after (and (< pos n) (nlre--word-p (aref s pos)) t))
-             ;; GNU regex-emacs.c:4972-4974 accepts both string edges,
-             ;; even when the adjoining character is not a word constituent.
-             (boundary (or (= pos 0) (= pos n) (not (eq before after)))))
-        (and (if (nth 1 node) (not boundary) boundary) pos)))
      ((eq tag :backref)
       ;; Matches the text the numbered group last captured (fold-aware);
       ;; an unset group never matches, as in GNU.
