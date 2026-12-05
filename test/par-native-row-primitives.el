@@ -32,6 +32,18 @@
   (native-row-primitives-report 'vector-bounds (lambda () (aref vector -1)))
   (native-row-primitives-report 'store-bounds (lambda () (aset vector 1 t))))
 
+(defvar native-row-primitives-length
+  (if (fboundp 'nelisp-nc-select)
+      (progn
+        (load (expand-file-name "nelisp-nc3-fx.el"
+                                (file-name-directory load-file-name))
+              nil t t)
+        (nelisp--fx-register 'nc3-length)
+        (unless (nelisp-nc-select 'nc3-length 'native)
+          (error "Missing native length row"))
+        #'nc3-length)
+    #'length))
+
 (let ((non-cons 17)
       (non-array '(a))
       (non-index 'bad-index)
@@ -50,9 +62,9 @@
   (native-row-primitives-report 'aset-array (lambda () (aset non-array 0 t)))
   (native-row-primitives-report 'aref-index (lambda () (aref [a] non-index)))
   (native-row-primitives-report 'aset-index (lambda () (aset [a] non-index t)))
-  (native-row-primitives-report 'length-type (lambda () (length non-cons)))
-  (native-row-primitives-report 'length-dotted (lambda () (length dotted)))
-  (native-row-primitives-report 'length-circular (lambda () (length circular))))
+  (native-row-primitives-report 'length-type (lambda () (funcall native-row-primitives-length non-cons)))
+  (native-row-primitives-report 'length-dotted (lambda () (funcall native-row-primitives-length dotted)))
+  (native-row-primitives-report 'length-circular (lambda () (funcall native-row-primitives-length circular))))
 
 ;; These helpers have baked FXIR rows. On GNU use their array operations
 ;; directly so the test also covers failures leaving a native row.

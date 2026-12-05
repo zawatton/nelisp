@@ -458,6 +458,53 @@ partial result leaving the 62-bit range.  -1 never is a fixnum word."
               (if ,ok ,acc (setq ,r -1)))
        (setq ,r -1))))
 
+(defun nelisp-cc-fxir-native--array-fast (name a b c site)
+  "Lower checked vector and record accesses for NAME."
+  (let* ((raw (memq name '(nelisp--raw-aref nelisp--raw-aset)))
+         (write (memq name '(aset nelisp--raw-aset)))
+         (access
+          (if write
+              `(if ,(if raw `(/= (logand ,c 7) 0) 1)
+                   (seq
+                    (if (and (= array-kind 8) (= (logand array-header 192) 192))
+                        (wf_dirty)
+                      (atomic-fetch-add 268435544 1))
+                    (ptr-write-u64 array-data array-offset
+                                   ,(if raw c
+                                      `(if (and (= array-kind 12) (/= (logand ,c 3) 1))
+                                           (nl_word_canon ,c) ,c)))
+                    ,c)
+                 0)
+            '(ptr-read-u64 array-data array-offset))))
+    `(let* ((array-word ,a)
+            (index-word ,b)
+            (result
+             (if (and (= (logand array-word 7) 6) (>= array-word 4096)
+                      (= (logand index-word 3) 1)
+                      ,(if raw `(nc_raw_subr_p ,(or site 'site)) 1))
+                 (let* ((array-data (- array-word 6))
+                        (array-header (ptr-read-u64 array-data 0))
+                        (array-kind (logand array-header 63))
+                        (array-length (sar array-header 8))
+                        (index (sar index-word 2)))
+                   (if (if (= array-kind 12)
+                           (and (>= index ,(if write 1 0)) (<= index array-length))
+                         (if (= array-kind 8)
+                             (and (>= index 0) (< index array-length)
+                                  ,(if raw 1
+                                     '(and (/= array-length 7) (/= array-length 8))))
+                           0))
+                       (let* ((array-offset (+ 8 (* index 8))))
+                         ,access)
+                     0))
+               0)))
+       ,(cond
+         (raw 'result)
+         ;; The seven- and eight-slot vector shapes can be char tables.
+         ;; Keep that marker check and other unusual arrays out of line.
+         (write `(if (= result 0) (nc_aset_fast array-word index-word ,c) result))
+         (t '(if (= result 0) (nc_aref_fast array-word index-word) result))))))
+
 (defun nelisp-cc-fxir-native--inline-fast (name vals &optional site)
   "Dialect expression for the fast path of primitive NAME on VALS, answering
 the result word, or 0 to take the generic call; nil when NAME is not inlined.
@@ -541,51 +588,43 @@ form, needed by the guarded (redefinable) primitives."
       ;; Bequal: identical words, else `wf_eqd' (the public equal's own
       ;; decision; 2 -- records, cycles, deep nesting -- takes the generic call).
       (`(equal . 2) `(if (= ,a ,b) 7 (nc_equal_fast ,a ,b)))
-      ;; Bmemq / Bassq / Bnth / Bnthcdr / Blength: list walks out of line.
+      ;; Bmemq / Bassq / Bnth / Bnthcdr: list walks out of line.
       (`(memq . 2) `(nc_memq_fast ,a ,b))
       (`(assq . 2) `(nc_assq_fast ,a ,b))
       (`(nthcdr . 2) `(nc_nthcdr_fast ,a ,b 1))
       (`(nth . 2) `(nc_nthcdr_fast ,a ,b 0))
-      (`(length . 1) `(nc_length_fast ,a))
+      ;; Stop a long or circular list at the same bound as the word helper.
+      ;; A dotted tail or a closure-shaped cons needs the generic primitive.
+      (`(length . 1)
+       `(let* ((value ,a)
+               (tag (logand value 7)))
+          (cond
+           ((= value 3) 1)
+           ((= tag 4)
+            (let* ((n (logand (ptr-read-u64 (- value 4) 0) 9223372036854775807)))
+              (if (< n 2305843009213693952) (+ (shl n 2) 1) 0)))
+           ((= tag 2)
+            (if (and (= (logand (ptr-read-u64 (- value 2) 0) 7) 6)
+                     (= (nl_closure_shape_p value) 1))
+                0
+              (let* ((n 0) (cur value))
+                (seq (while (and (= (logand cur 7) 2) (<= n 65536))
+                       (seq (setq cur (ptr-read-u64 (- cur 2) 8))
+                            (setq n (+ n 1))))
+                     (if (= cur 3) (+ (shl n 2) 1) 0)))))
+           ((= tag 6)
+            (if (< value 4096) 0
+              (let* ((header (ptr-read-u64 (- value 6) 0))
+                     (n (sar header 8)))
+                (if (and (= (logand header 63) 8) (>= n 0) (/= n 7))
+                    (+ (shl n 2) 1) 0))))
+           (t (nc_bool_length value)))))
       ;; Bmax / Bmin on two fixnums: tagged fixnum words order as their values.
       (`(max . 2) `(if (and (= (logand ,a 3) 1) (= (logand ,b 3) 1)) (if (< ,a ,b) ,b ,a) 0))
       (`(min . 2) `(if (and (= (logand ,a 3) 1) (= (logand ,b 3) 1)) (if (> ,a ,b) ,b ,a) 0))
-      ;; Records store the type at index zero, immediately before the data.
-      ;; Keep their checked read in the caller, including the type read in
-      ;; overlay checks. The existing helper handles other array types.
-      (`(aref . 2)
-       `(if (and (= (logand ,a 7) 6) (>= ,a 4096) (= (logand ,b 3) 1))
-            (let* ((array-data (- ,a 6))
-                   (header (ptr-read-u64 array-data 0)))
-              (if (= (logand header 63) 12)
-                  (let* ((i (sar ,b 2)))
-                    (if (and (>= i 0) (<= i (sar header 8)))
-                        (ptr-read-u64 array-data (+ 8 (* i 8))) 0))
-                (nc_aref_fast ,a ,b)))
-          (nc_aref_fast ,a ,b)))
-      (`(aset . 3) `(nc_aset_fast ,a ,b ,c))
-      ((or `(nelisp--raw-aref . 2) `(nelisp--raw-aset . 3))
-       `(if (and (= (logand ,a 7) 6) (>= ,a 4096) (= (logand ,b 3) 1)
-                 (nc_raw_subr_p ,(or site 'site)))
-            (let* ((payload (- ,a 6))
-                   (header (ptr-read-u64 payload 0))
-                   (kind (logand header 63))
-                   (i (sar ,b 2))
-                   (length (sar header 8)))
-              (if (and (>= i 0)
-                       (if (= kind 12) (<= i length)
-                         (if (= kind 8) (< i length) 0)))
-                  ,(if (eq name 'nelisp--raw-aref)
-                       '(ptr-read-u64 payload (+ 8 (* i 8)))
-                     `(if (and (/= (logand ,c 7) 0)
-                               (if (= kind 12) (> i 0) 1))
-                          (seq (if (= kind 8) (wf_dirty_fx_vector_header header)
-                                 (wf_dirty_escape))
-                               (ptr-write-u64 payload (+ 8 (* i 8)) ,c)
-                               ,c)
-                        0))
-                0))
-          0))
+      ((or `(aref . 2) `(aset . 3)
+           `(nelisp--raw-aref . 2) `(nelisp--raw-aset . 3))
+       (nelisp-cc-fxir-native--array-fast name a b c site))
       (_ nil))))
 
 ;; nativecomp N2: guarded direct calls (DESIGN 4.3, kind 3).  A call whose
@@ -949,6 +988,39 @@ Opcodes: 4 +, 5 -, 6 <, 13 =, 14 >, 7 1+, 15 1-."
                                    ,(funcall arm la) ,(funcall arm lb)))))
           r)))
 
+(defun nelisp-cc-fxir-native--record-type-test (node)
+  "Fuse the record check and type-word read in an overlay accessor."
+  (when (and (not nelisp-cc-fxir-native--live-calls)
+             (memq (car nelisp-cc-fxir-native--condition-row)
+                   '(overlay-start overlay-end overlay-buffer overlay-get))
+             (equal (seq-take nelisp-cc-fxir-native--callees 3) '(recordp eq aref)))
+    (pcase node
+      (`(:and (:call ,site 1 (:slot ,slot))
+              (:call ,_ 2 (:call ,_ 2 (:slot ,slot2) (:const ,index))
+                     (:const ,type)))
+       (when (= slot slot2)
+         (let* ((obj (nelisp-cc-fxir-native--local slot))
+                ;; Lower the original test to consume the three call sites,
+                ;; and retain it for unusual words or a redefined predicate.
+                (fallback (nelisp-cc-fxir-native--if
+                           (nth 1 node) (nth 2 node) '(:nil)))
+                (r (nelisp-cc-fxir-native--temp)))
+           (cons
+            (list
+             (cons t
+                   `(if (and (= (logand ,obj 7) 6) (>= ,obj 4096)
+                             (= ,(nelisp-cc-fxir-native--cv index) 1)
+                             ,(nelisp-cc-fxir-native--subr-guard
+                               (nelisp-cc-fxir-native--cv site) 143))
+                        (setq ,r
+                              (if (= (logand (ptr-read-u8 (- ,obj 6) 0) 63) 12)
+                                  (let* ((actual (ptr-read-u64 (- ,obj 6) 8))
+                                         (expected ,(nelisp-cc-fxir-native--cv type)))
+                                    ,(nelisp-cc-fxir-native--inline-fast 'eq '(actual expected)))
+                                3))
+                      ,(nelisp-cc-fxir-native--value-block fallback r))))
+            r)))))))
+
 (defun nelisp-cc-fxir-native--value-block (low r)
   "One form running LOW's statements, then R set to its value."
   (nelisp-cc-fxir-native--block (append (car low) (list (cons nil `(setq ,r ,(cdr low)))))))
@@ -1112,9 +1184,10 @@ Opcodes: 4 +, 5 -, 6 <, 13 =, 14 >, 7 1+, 15 1-."
        (cons stmts (cdr first))))
     (:if (nelisp-cc-fxir-native--if (nth 1 n) (nth 2 n) (nth 3 n)))
     (:and
-     (cond ((null (cdr n)) (cons nil 7))
-           ((null (cddr n)) (nelisp-cc-fxir-native--lower (nth 1 n)))
-           (t (nelisp-cc-fxir-native--if (nth 1 n) (cons :and (cddr n)) '(:nil)))))
+     (or (nelisp-cc-fxir-native--record-type-test n)
+         (cond ((null (cdr n)) (cons nil 7))
+               ((null (cddr n)) (nelisp-cc-fxir-native--lower (nth 1 n)))
+               (t (nelisp-cc-fxir-native--if (nth 1 n) (cons :and (cddr n)) '(:nil))))))
     (:or
      (cond ((null (cdr n)) (cons nil 3))
            ((null (cddr n)) (nelisp-cc-fxir-native--lower (nth 1 n)))
@@ -1817,37 +1890,17 @@ BODY-FACTORY receives the original lowering after frame sizing facts are set."
                    (if (= mode 1) cur
                      (if (= (logand cur 7) 2) (ptr-read-u64 (- cur 2) 0) 0)))))))
         0))
-    ;; Blength (`bf_length_checked_w'): nil, a string word's character count, a
-    ;; proper list of direct conses (up to 65536; one that may be a closure --
-    ;; a symbol first -- asks `nl_closure_shape_p', whose slot count is the
-    ;; generic call's), a plain vector (7 slots: the char-table bridge goes out),
-    ;; or a genuine legacy bool-vector's bit count. Inputs are live WORDs.
-    (defun nc_length_fast (a)
-      (if (= a 3) 1
-        (if (= (logand a 7) 4)
-            (let* ((n (logand (ptr-read-u64 (- a 4) 0) 9223372036854775807)))
-              (if (if (>= n 0) (< n 2305843009213693952) 0) (+ (shl n 2) 1) 0))
-          (if (= (logand a 7) 2)
-              (if (if (= (logand (ptr-read-u64 (- a 2) 0) 7) 6) (= (nl_closure_shape_p a) 1) 0) 0
-                (let* ((n 0) (cur a))
-                  (seq (while (if (= (logand cur 7) 2) (<= n 65536) 0)
-                         (seq (setq cur (ptr-read-u64 (- cur 2) 8)) (setq n (+ n 1))))
-                       (if (= cur 3) (+ (shl n 2) 1) 0))))
-            (if (= (logand a 7) 6)
-                (if (< a 4096) 0
-                  (if (= (logand (ptr-read-u64 (- a 6) 0) 63) 8)
-                      (let* ((n (vector-len a))) (if (if (>= n 0) (/= n 7) 0) (+ (shl n 2) 1) 0))
-                    0))
-              (if (= (logand a 7) 0)
-                  (if (< a 4096) 0
-                    (if (= (ptr-read-u8 a 0) 10)
-                        (let* ((box (ptr-read-u64 a 8)))
-                          (if (if (< box 4096) 1 (/= (logand box 7) 0)) 0
-                            (let* ((n (ptr-read-u64 box 0)))
-                              (if (if (>= n 0) (< n 2305843009213693952) 0)
-                                  (+ (shl n 2) 1) 0))))
-                      0))
-                0))))))
+    ;; A genuine legacy bool vector stores its bit count in its payload.
+    ;; Other unusual sequence representations take the generic call.
+    (defun nc_bool_length (value)
+      (if (and (= (logand value 7) 0) (>= value 4096)
+               (= (ptr-read-u8 value 0) 10))
+          (let* ((box (ptr-read-u64 value 8)))
+            (if (and (>= box 4096) (= (logand box 7) 0))
+                (let* ((n (ptr-read-u64 box 0)))
+                  (if (and (>= n 0) (< n 2305843009213693952)) (+ (shl n 2) 1) 0))
+              0))
+        0))
     ;; Bset (KIND 22) / Bsymbol_value (21): the VM's globals arm on A (and B)
     ;; staged in the window; a case it declines takes the generic call.
     (defun nc_globals (env site mem oslot kind a b)
@@ -1882,7 +1935,7 @@ BODY-FACTORY receives the original lowering after frame sizing facts are set."
     nc_enter nc_enter_slow
     ;; nc3
     nc_desc_call nc_builtin_call nc_funcall nc_list_call nc_pred6 nc_mul_fast nc_rem_fast
-    nc_equal_fast nc_memq_fast nc_assq_fast nc_nthcdr_fast nc_length_fast nc_globals
+    nc_equal_fast nc_memq_fast nc_assq_fast nc_nthcdr_fast nc_bool_length nc_globals
     ;; nc4
     nc_catch_push nc_catch_pop nc_catch_match nc_cc_match nc_unbind_n nc_unbind_to nc_exit_put nc_entry_check
     nc_late_varref nc_late_varset nc_late_special_p nc_late_varbind)
