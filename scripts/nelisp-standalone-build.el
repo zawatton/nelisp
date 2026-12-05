@@ -957,6 +957,9 @@ WORD, m5_fx_word_ptr for a non-symbol pointer WORD that is not a view).")
      nelisp-cc-eln-callback7-total-bss-bytes
      32))
 
+(defconst nelisp-standalone--fx-cons-filter-bits 20
+  "Index width for the FX cons watch filter.")
+
 (defun nelisp-standalone--driver-bss-size ()
   "Return driver BSS size including roots, loader state and catch head."
   (+ (nelisp-standalone--catch-head-offset) 8 128 32 56 96
@@ -1005,8 +1008,8 @@ WORD, m5_fx_word_ptr for a non-symbol pointer WORD that is not a view).")
      ;; plain-head fast paths, +208+8i installed object words and +336+8i constants
      ;; data addresses (16 rows).  Zero-fresh on every start.
      464
-     ;; Write masks indexed by the low bits of each watched cons address.
-     262144
+     ;; Write masks indexed by a hash of each watched cons address.
+     (ash 1 nelisp-standalone--fx-cons-filter-bits)
      ;; FX table storage validated and watched for a structural epoch.
      16
      ;; Addresses and write masks for objects used by prepared FX entries.
@@ -1479,7 +1482,9 @@ storage — not an arena reservation."
                                  8)
                               :section 'bss :bind 'global :type 'object))
     (list (nelisp-link-symbol "nl_fx_cons_filter"
-                              (- (nelisp-standalone--driver-bss-size) 262144 16 4194304 8 4096 65536 184
+                              (- (nelisp-standalone--driver-bss-size)
+                                 (ash 1 nelisp-standalone--fx-cons-filter-bits)
+                                 16 4194304 8 4096 65536 184
                                  (if (eq (nelisp-standalone-arena-rewrite-target) 'windows-x86_64)
                                      160 0))
                               :section 'bss :bind 'global :type 'object))
@@ -17686,8 +17691,6 @@ list groups retain the original leaves/default exactly."
       (if (= (logand header 192) 192) (wf_dirty) (wf_dirty_escape)))
     (defun wf_dirty_fx_vector (vector)
       (wf_dirty_fx_vector_header (ptr-read-u64 (nl_word_payload vector) 0)))
-    (defun nl_fx_cons_filter_index (address)
-      (logand (shr address 4) 262143))
     (defun nl_fx_cons_dependency_matches (address mask)
       (and (/= (logand (ptr-read-u8 (data-addr nl_fx_cons_filter)
                                    (nl_fx_cons_filter_index address)) mask) 0)
@@ -17700,12 +17703,6 @@ list groups retain the original leaves/default exactly."
         (if (= (nl_fx_cons_dependency_matches address mask) 1)
             (wf_dirty)
           (wf_dirty_escape))))
-    (defun wf_dirty_fx_object (cell)
-      (wf_dirty_fx_cons cell 1))
-    (defun wf_dirty_fx_cdr (cell)
-      ;; A cached capture retains the binding cons, and reads its cdr live.
-      ;; A cell that also belongs to a watched spine still invalidates.
-      (wf_dirty_fx_cons cell 2))
     ;; Preparation publishes the table that existing entries depend on.
     ;; Binding changes and relocation already expire those entries.
     (defun wf_dirty_hash_table (table)
@@ -45585,7 +45582,12 @@ set, which lacks the reader-only `nl_os_write_stderr')."
                                (eq (cadr entry) :word)))
                         table)
       (error "Missing intrinsic WORD dispatch arm: %s" name)))
-  (let* ((specialize (and (not default-form) (not (getenv "NELISP_T104_FLAT_DISPATCH"))))
+  (let* ((helper-groups
+          (cons `((defun nl_fx_cons_filter_index (address)
+                    (shr (* (shr address 4) -7046029254386353131)
+                         ,(- 64 nelisp-standalone--fx-cons-filter-bits))))
+                helper-groups))
+         (specialize (and (not default-form) (not (getenv "NELISP_T104_FLAT_DISPATCH"))))
          (mode-table (if (or default-form specialize) table
                        (nelisp-argframe-mode-table table #'nelisp-standalone--sid)))
          (mode-default (if default-form default-form
@@ -51876,6 +51878,7 @@ NELISP_LINK_HOT_ORDER=FILE overrides it; NELISP_LINK_HOT=0 turns the layout off.
     ;; doc comments: AOT syscall<->f64 codegen aborts at runtime).
     ("reader-float.o"     :raw    nelisp-standalone--reader-float-unit)
     ("float-time.o"       :raw    nelisp-standalone--float-time-unit)
+    ("cons-write.o"       :raw    nelisp-standalone--cons-write-unit)
     ("gc-regs.o"          :raw    nelisp-standalone--gc-regs-unit)
     ("trap.o"             :glue   nelisp-standalone--trap-source)
     ;; Core GC/arena primitives (`nl_gc_in_arena'/`_is_boot'/`_mark_slot'/
@@ -53067,6 +53070,64 @@ platform.ps1' both pass on Windows 11 x86_64 with this body linked in
            (nelisp-link-symbol "nl_os_monotonic_ns" mono-off
                                :section 'text :bind 'global :type 'func))
      relocs)))
+
+(defun nelisp-standalone--cons-write-unit ()
+  "Keep ordinary cons writes on a leaf escape barrier."
+  (let ((name (nelisp-standalone--target-object-name "cons-write.o")))
+    (if (not (eq (nelisp-standalone-arena-rewrite-target) 'linux-x86_64))
+        (nelisp-standalone--compile-to-unit
+         name '(seq (defun wf_dirty_fx_object (cell) (wf_dirty_fx_cons cell 1))
+                    (defun wf_dirty_fx_cdr (cell) (wf_dirty_fx_cons cell 2))))
+      (let ((buf (nelisp-asm-x86_64-make-buffer)) symbols relocs)
+        ;; Car dependencies include capture bindings. Their cdr stays live
+        ;; and is watched only if the same cell also belongs to a spine.
+        (dolist (entry '(("wf_dirty_fx_object" . 1) ("wf_dirty_fx_cdr" . 2)))
+          (let ((mask (cdr entry))
+                (direct (make-symbol "direct"))
+                (watched (make-symbol "watched")))
+            (push (nelisp-link-symbol (car entry) (nelisp-asm-x86_64-buffer-pos buf)
+                                       :section 'text :bind 'global :type 'func)
+                  symbols)
+            (nelisp-asm-x86_64-mov-reg-reg buf 'rax 'rdi)
+            ;; A direct cons has tag 2. Its aligned payload and tagged
+            ;; address have the same filter index. A view holds the payload
+            ;; at +8. Leave the original argument in rdi for the slow path.
+            (nelisp-asm-x86_64-emit-bytes buf (unibyte-string #x40 #xf6 #xc7 2))
+            (nelisp-asm-x86_64-jcc-rel32 buf 'jne direct)
+            (nelisp-asm-x86_64-mov-reg-mem-disp8 buf 'rax 'rdi 8)
+            (nelisp-asm-x86_64-define-label buf direct)
+            ;; Use the high bits of the same multiplicative hash as
+            ;; nl_fx_cons_filter_index. Arena-aligned blocks otherwise put
+            ;; unrelated conses with the same low bits in the same slot.
+            (nelisp-asm-x86_64-emit-bytes buf (unibyte-string #x48 #xc1 #xe8 4))
+            (nelisp-asm-x86_64-mov-imm64 buf 'rdx -7046029254386353131)
+            ;; imul rax,rdx; shr rax,shift; lea rdx,[rip+nl_fx_cons_filter].
+            (nelisp-asm-x86_64-emit-bytes
+             buf (unibyte-string #x48 #x0f #xaf #xc2 #x48 #xc1 #xe8
+                                 (- 64 nelisp-standalone--fx-cons-filter-bits)
+                                 #x48 #x8d #x15))
+            (push (list :offset (nelisp-asm-x86_64-buffer-pos buf) :type 'pc32
+                        :symbol "nl_fx_cons_filter" :addend 0 :section 'text) relocs)
+            (nelisp-asm-x86_64-emit-bytes
+             buf (unibyte-string 0 0 0 0 #xf6 #x04 #x02 mask)) ; test byte [rdx+rax],mask
+            (nelisp-asm-x86_64-jcc-rel32 buf 'jne watched)
+            ;; mov rdx,[rip+nl_arena_base]; lock xadd [rdx+88],rax.
+            (nelisp-asm-x86_64-emit-bytes buf (unibyte-string #x48 #x8b #x15))
+            (push (list :offset (nelisp-asm-x86_64-buffer-pos buf) :type 'pc32
+                        :symbol "nl_arena_base" :addend 0 :section 'text) relocs)
+            (nelisp-asm-x86_64-emit-bytes buf (unibyte-string 0 0 0 0))
+            (nelisp-asm-x86_64-mov-imm32 buf 'rax 1)
+            (nelisp-asm-x86_64-emit-bytes buf (unibyte-string #xf0 #x48 #x0f #xc1 #x42 88))
+            (nelisp-asm-x86_64-ret buf)
+            (nelisp-asm-x86_64-define-label buf watched)
+            (nelisp-asm-x86_64-mov-imm32 buf 'rsi mask)
+            (nelisp-asm-x86_64-emit-bytes buf (unibyte-string #xe9))
+            (push (list :offset (nelisp-asm-x86_64-buffer-pos buf) :type 'pc32
+                        :symbol "wf_dirty_fx_cons" :addend 0 :section 'text) relocs)
+            (nelisp-asm-x86_64-emit-bytes buf (unibyte-string 0 0 0 0))))
+        (nelisp-link-unit-make name
+                              (list (cons 'text (nelisp-asm-x86_64-resolve-fixups buf)))
+                              (nreverse symbols) (nreverse relocs))))))
 
 (defun nelisp-standalone--reader-src ()
   "Embedded source text for the reader build (NELISP_SRC; default \"(+ 40 2)\")."
@@ -73915,6 +73976,7 @@ is unchanged by this argument."
                          nelisp-standalone--reader-extra-manifest))
          (float-stub (nelisp-standalone--reader-float-unit))
          (float-time-stub (nelisp-standalone--float-time-unit))
+         (cons-write-stub (nelisp-standalone--cons-write-unit))
          (gc-regs-stub (nelisp-standalone--gc-regs-unit))
          ;; real-sf: all real special-form units EXCEPT sf-cc.o (built from the
          ;; WAVE-2 PATCH-4 source below) and the two PERSISTENT-INSTALL escape
@@ -74061,7 +74123,7 @@ is unchanged by this argument."
              (nelisp-standalone--rooted-protocol-startup-src
            (append (list start applyfn) applyfn-frames helpers
                    (list eval-inner combiner-cons combiner)
-                   extras (list float-stub float-time-stub gc-regs-stub) real-sf
+                   extras (list float-stub float-time-stub cons-write-stub gc-regs-stub) real-sf
                    (list sf-cc capture errstub fileio catch-throw boundary)
                    (delq nil (list eval-source neln-demo))
                    (list gc arena)
@@ -74078,7 +74140,7 @@ is unchanged by this argument."
             (and eval-os (list eval-os))
             (list applyfn) applyfn-frames helpers
             (list eval-inner combiner-cons combiner)
-            extras (list float-stub float-time-stub gc-regs-stub) real-sf
+            extras (list float-stub float-time-stub cons-write-stub gc-regs-stub) real-sf
             (list sf-cc capture errstub fileio catch-throw boundary)
             (delq nil (list eval-source neln-demo))
             (list gc arena)
