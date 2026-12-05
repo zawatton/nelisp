@@ -6,6 +6,8 @@
 ;; load-path.  TRANSIENT_LOAD_PARITY=1 adds untimed semantic snapshots.
 ;; TRANSIENT_LOAD_MODE=profile runs only the require, with automatic GC off.
 ;; Set TRANSIENT_LOAD_PROFILE to a snapshot path to use NeLisp's profiler.
+;; TRANSIENT_LOAD_MODE=startup requires Org, Evil, Transient and Magit Section
+;; in that order. Add the package directories to load-path before running it.
 ;; Split mode reports zero-based form indices. TRANSIENT_LOAD_ALL_FORMS=1
 ;; also emits every form by index so rows can be matched across runtimes.
 
@@ -200,6 +202,22 @@
             (error "Could not write profile to %s" snapshot)))
       (require 'transient))))
 
+(defun transient-load--startup ()
+  (let ((start (current-time)) rows)
+    (dolist (feature '(org evil transient magit-section))
+      (let* ((file (locate-library (symbol-name feature)))
+             (already-loaded (featurep feature))
+             (require-start (current-time)))
+        (if (and (eq feature 'magit-section) (not file) (not already-loaded))
+            (push (list feature 'unavailable) rows)
+          (require feature)
+          (push (list feature (transient-load--elapsed require-start)
+                      file already-loaded)
+                rows))))
+    (transient-load--row 'startup-seconds (transient-load--elapsed start))
+    (dolist (row (nreverse rows))
+      (transient-load--row 'startup-require row))))
+
 (defun transient-load-run ()
   "Measure Transient loading in the current fresh batch process."
   (let ((mode (or (getenv "TRANSIENT_LOAD_MODE") "require"))
@@ -215,6 +233,8 @@
       (transient-load--split file))
      ((equal mode "profile")
       (transient-load--profile))
+     ((equal mode "startup")
+      (transient-load--startup))
      ((equal mode "require")
       (let* ((parity (getenv "TRANSIENT_LOAD_PARITY"))
              (definitions (and parity (transient-load--definitions)))
