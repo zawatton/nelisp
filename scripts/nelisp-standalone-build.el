@@ -28986,9 +28986,10 @@ bytes are written into a fresh 8-byte buffer instead."
                                                    -2
                                                  (let* ((p (- func 6))
                                                         (header (ptr-read-u64 p 0)))
-                                                   (if (if (< (sar header 8) 4) 1
-                                                         (if (= (logand header 64) 0) 0
-                                                           (/= (wf_aot_find func env) 0)))
+                                                   ;; The regular bytecode entry checks the
+                                                   ;; live AOT table for a tagged callee.
+                                                   (if (or (< (sar header 8) 4)
+                                                           (/= (logand header 64) 0))
                                                        -2
                                                      (let*
                                                          ((tw
@@ -41125,7 +41126,9 @@ bytes are written into a fresh 8-byte buffer instead."
                               (= (nelisp_env_entry_slot_tag entry 5) 8) 0)))
                (cell (if (= local-p 1) 0
                        (nelisp_frame_stack_find_kind (+ env 32) sym 1 0))))
-          (seq (wf_dirty)
+          ;; The mirror setter checks the resolved owner of a watched FX
+          ;; binding. A frame-local value does not replace the FX table.
+          (seq (wf_dirty_escape)
                (if (= cell 0)
                    ;; A direct `set' to an alias must update its canonical
                    ;; target. Preserve the dynamic-cell fast path above, then
@@ -67948,11 +67951,13 @@ patches operate on the same combiner-apply source.  Keeps lisp/ pristine."
      (let ((saved (nl_ps_outer_saved env sym)))
        (let ((status
               (seq
-               (wf_dirty)
+               (wf_dirty_escape)
                (if (= saved 0)
                    (nelisp_env_setv_mirror_lazy
                     env sym (heap-read-u64 value-root 0) (+ env 64))
                  (seq
+                  (nl_fx_note_binding_write
+                   (nl_word_canon (nelisp_mirror_lookup_entry env sym)))
                   (if (= (nl_val_tag saved) 8)
                       (vector-slot-set saved 1 (heap-read-u64 value-root 0))
                     (cons-set-cdr saved (heap-read-u64 value-root 0)))
