@@ -9806,7 +9806,7 @@ REPL-facing module it feeds."
       (let ((header (heap-read-u64 box 0)))
         (let* ((kind (logand header 63)) (n (sar header 8)))
           (if (= kind 8) (nl_gc_mark_slots box 1 n)
-            (if (or (= kind 11) (= kind 20) (= kind 23)) (nl_gc_mark_slots box 1 (if (= kind 23) (if (= n 4) 4 (if (= n 2) 2 1)) 1))
+            (if (or (= kind 11) (= kind 20) (= kind 23)) (nl_gc_mark_slots box 1 (if (= kind 23) (if (= n 4) 4 (if (or (= n 2) (= n 5)) n 1)) 1))
             (if (or (= kind 12) (= kind 17) (= kind 18) (= kind 24)) (nl_gc_mark_slots box 1 (+ n 1))
               (if (= kind 22)
                   ;; A restored hash table has the same weak edges as a
@@ -9885,7 +9885,7 @@ REPL-facing module it feeds."
                 (if (= mr 2) (nl_gc_typed_vectorlike box kind n mr) 0)
               0))
           (if (= kind 8) (nl_gc_mark_inline_words box 1 n)
-            (if (or (= kind 11) (= kind 20) (= kind 23)) (nl_gc_mark_inline_words box 1 (if (= kind 23) (if (= n 4) 4 (if (= n 2) 2 1)) 1))
+            (if (or (= kind 11) (= kind 20) (= kind 23)) (nl_gc_mark_inline_words box 1 (if (= kind 23) (if (= n 4) 4 (if (or (= n 2) (= n 5)) n 1)) 1))
             (if (= kind 22)
                 ;; Hash table object: a weak table is chained at BOX+8 (meta, index
                 ;; read as a cons's car and cdr) for the end-of-mark weak pass.
@@ -12977,7 +12977,7 @@ REPL-facing module it feeds."
                    (nl_compact_rw_word (nl_compact_rw_word_edge (+ box 24)))
                    (nl_compact_rw_word (nl_compact_rw_word_edge (+ box 32))))
           (if (= kind 8) (nl_compact_rw_vec_slots (+ box 8) 0 n)
-            (if (or (= kind 11) (= kind 20) (= kind 23)) (nl_compact_rw_vec_slots (+ box 8) 0 (if (= kind 23) (if (= n 4) 4 (if (= n 2) 2 1)) 1))
+            (if (or (= kind 11) (= kind 20) (= kind 23)) (nl_compact_rw_vec_slots (+ box 8) 0 (if (= kind 23) (if (= n 4) 4 (if (or (= n 2) (= n 5)) n 1)) 1))
             (if (or (= kind 12) (= kind 17) (= kind 18) (= kind 22) (= kind 24))
                 (nl_compact_rw_vec_slots (+ box 8) 0 (+ n 1))
               (if (= kind 9) (nl_compact_rw_char_table box) 0))))))))
@@ -14464,8 +14464,7 @@ argument (reachability + in-arena bounds checks).")
                                            3)))
     ((:lit "nelisp--closure-p") :word . (let* ((w (nl_word_canon (wf_arg_word args 0)))) (if (= (nl_cl_unwrap w) w) 3 7)))
     ((:lit "nelisp--closure-cons") :word . (let* ((w (nl_word_canon (wf_arg_word args 0))) (u (nl_cl_unwrap w))) (if (= u w) 3 u)))
-    ;; A Lisp primitive: a closure that reports as a subr.  A kind-23 object
-    ;; with length field 2 -- slot 0 the closure cons, slot 1 the name symbol.
+    ;; Wrap the Lisp closure with its Subr name and prepared-entry slots.
     ((:lit "nelisp--make-lisp-primitive") :word . (let* ((w (nl_word_canon (wf_arg_word args 0))) (u (nl_cl_unwrap w)))
                                                     (if (= u w) w (nl_cl_prim_wrap u (nl_word_canon (wf_arg_word args 1))))))
     ((:lit "nelisp--lisp-primitive-p") :word . (if (= (nl_k23_name (nl_word_canon (wf_arg_word args 0))) 0) 3 7))
@@ -20300,12 +20299,12 @@ list groups retain the original leaves/default exactly."
           (nl_fa_vec_slots (+ box 8) 0 (sar (heap-read-u64 box 0) 8)
                            ds span dest cin cout dir)
         (if (or (= tag 11) (= tag 20) (= tag 23))
-            ;; Kind 23 has one legacy closure slot, two Lisp primitive
-            ;; slots, or four slots including the prepared closure entry.
+            ;; Trace all slots, including the name and prepared record.
+            ;; Legacy closures and Lisp primitives have one or two slots.
             (nl_fa_vec_slots (+ box 8) 0
                              (if (= tag 23)
                                  (let* ((n (sar (heap-read-u64 box 0) 8)))
-                                   (if (= n 4) 4 (if (= n 2) 2 1)))
+                                   (if (= n 4) 4 (if (or (= n 2) (= n 5)) n 1)))
                                1)
                              ds span dest cin cout dir)
         (if (or (= tag 12) (= tag 17) (= tag 18) (= tag 22) (= tag 24))
@@ -34015,7 +34014,9 @@ bytes are written into a fresh 8-byte buffer instead."
       (nl_imm_int (ptr-read-u64 (data-addr nl_fx_mutation_epoch) 0)))
     (defun m5_fx_prepared_box (fn)
       (if (if (= (logand fn 7) 6) (>= fn 4096) 0)
-          (if (= (ptr-read-u64 fn -6) 1047) (- fn 6) 0)
+          ;; Kind 23 with four cache-bearing fields, optionally followed
+          ;; by a Lisp primitive's name. Older primitive boxes decline.
+          (if (= (logand (ptr-read-u64 fn -6) -257) 1047) (- fn 6) 0)
         0))
     (defun m5_fx_prepared_hit (box)
       (m5_fx_prepared_hit_kind box 1))

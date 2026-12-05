@@ -12,7 +12,7 @@
 
 (defconst nelisp-cc-sf-lambda--source
   '(seq
-    ;; Closure objects (heap kind 23): one slot holding the
+    ;; Closure objects (heap kind 23): the first slot holds the
     ;; (closure ENV ARGS . BODY) cons WORD.
     (defun nl_cl_unwrap (w)
       (if (= (logand w 7) 6)
@@ -26,18 +26,21 @@
       (let* ((obj (nl_alloc_vector 4)))
         (seq (ptr-write-u64 obj 0 (+ 1024 23))
              (ptr-write-u64 obj 8 c)
-             ;; The prepared FX record, its table, and its epoch.
+             ;; The prepared FX record, its entry kind, and its epoch.
              (ptr-write-u64 obj 16 3)
              (ptr-write-u64 obj 24 3)
              (ptr-write-u64 obj 32 3)
              (+ obj 6))))
-    ;; A Lisp primitive: a closure that reports as a subr.  Kind 23 with the
-    ;; length field 2; slot 0 is the closure cons WORD, slot 1 the name symbol.
+    ;; A Lisp primitive reports as a subr. It has the ordinary closure's
+    ;; prepared-entry slots followed by its name.
     (defun nl_cl_prim_wrap (c name)
-      (let* ((obj (nl_alloc_vector 2)))
-        (seq (ptr-write-u64 obj 0 (+ 512 23))
+      (let* ((obj (nl_alloc_vector 5)))
+        (seq (ptr-write-u64 obj 0 (+ 1280 23))
              (ptr-write-u64 obj 8 c)
-             (ptr-write-u64 obj 16 name)
+             (ptr-write-u64 obj 16 3)
+             (ptr-write-u64 obj 24 3)
+             (ptr-write-u64 obj 32 3)
+             (ptr-write-u64 obj 40 name)
              (+ obj 6))))
     ;; The name WORD of a Lisp primitive (a WORD or a view), else 0.
     (defun nl_k23_name (w)
@@ -49,7 +52,9 @@
                       0))))
         (if (= box 0) 0
           (if (= (logand (ptr-read-u8 box 0) 63) 23)
-              (if (= (sar (ptr-read-u64 box 0) 8) 2) (ptr-read-u64 box 16) 0)
+              (let* ((size (sar (ptr-read-u64 box 0) 8)))
+                ;; A primitive's name is the last slot in either layout.
+                (if (or (= size 2) (= size 5)) (ptr-read-u64 box (* size 8)) 0))
             0))))
     (defun nl_sf_lambda_fill (buf s1)
       (and (ptr-write-u8 buf 0 99)
