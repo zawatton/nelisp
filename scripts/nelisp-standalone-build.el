@@ -14961,7 +14961,7 @@ argument (reachability + in-arena bounds checks).")
     ((:lit "nelisp--rx-exec") :word .
      (let* ((r (m5_rx_search (wf_arg_ptr args 0) (wf_arg_ptr args 1)
                              (wf_argval args 2) (wf_argval args 3) (wf_argval args 4)
-                             (wf_arg_word args 5) (wf_arg_ptr args 6))))
+                             (wf_arg_word args 5) (wf_arg_ptr args 6) env)))
        (if (= r -2) 7 (if (= r -1) 3 (wf_write_int_w 0 r)))))
     ((:lit "nelisp--arena-stats") :word . (bf_arena_stats_w 0))
     ((:lit "nelisp--gc-pressure") :word . (bf_gc_pressure_w 0))
@@ -78577,9 +78577,9 @@ retains the checkout default. Application outputs still go to OUTPUT."
 ;; 0 (8-byte), undo entries at 8192 (16 bytes, 65536 of them), backtrack
 ;; frames at 1056768 (32 bytes, 65536 of them).  Answers: >= 0 the packed
 ;; (start * 2^31 + end) in characters; FLAGS = anchored + 2 * the text's character count, -1 no match, -2 decline (nothing was
-;; written but the scratch and the caller's capture vector).  Opcode 22 SYNCLS
-;; (class atoms, program flag 32 needing a capture vector of >= 460 slots) is
-;; mirrored by `rxn-cls' in refvm.el.
+;; written but the scratch and the caller's capture vector). Syntax and class
+;; opcodes use the ASCII and Unicode inputs in the caller's capture vector.
+;; Their portable counterparts are in tools/ai/rxnative/refvm.el.
 (setq nelisp-standalone--applyfn-m5-helpers
       (append
        nelisp-standalone--applyfn-m5-helpers
@@ -78628,47 +78628,221 @@ retains the checkout default. Application outputs still go to OUTPUT."
     ;; capture vector): 1 word constituent, 2 symbol constituent, 0 other.
     (defun m5_rx_sy (sm b)
       (/ (- (ptr-read-u64 (+ sm (* b 8)) 0) 1) 4))
-    ;; Zero-width assertion OP (16 \\<, 17 \\>, 18 \\b, 19 \\B, 20 \\_<, 21 \\_>) at
-    ;; byte POS of N, as GNU wordbeg/wordend/wordbound/notwordbound/symbeg/
-    ;; symend (regex-emacs.c): 1 holds, 0 fails, -2 decline (a neighbour >= 128).
-    ;; \\b holds and \\B fails at either end of the text whatever the neighbour.
-    (defun m5_rx_bnd (tp n pos op sm)
+    (defun m5_rx_boundary_result (op before after separate)
+      (let* ((left (if (< op 20) (= before 2) (or (= before 2) (= before 3))))
+             (right (if (< op 20) (= after 2) (or (= after 2) (= after 3)))))
+        (if (or (= op 16) (= op 20))
+            (if (and (= right 1) (or (= left 0) (= separate 1))) 1 0)
+          (if (or (= op 17) (= op 21))
+              (if (and (= left 1) (or (= right 0) (= separate 1))) 1 0)
+            (if (= op 18)
+                (if (or (/= left right) (= separate 1)) 1 0)
+              (if (and (= left right) (= separate 0)) 1 0))))))
+    (defun m5_rx_script_code (starts codes c)
+      (if (> c 1114111) 0
+        (let* ((low 0) (high (- (nl_vector_length starts) 1)))
+          (seq
+           (while (< low high)
+             (let* ((mid (/ (+ low high 1) 2)))
+               (if (<= (m5_rx_vec_num starts mid) c)
+                   (setq low mid)
+                 (setq high (- mid 1)))))
+           (m5_rx_vec_num codes low)))))
+    ;; Categories ^, C, H and K are recorded in the low four bits of each
+    ;; script code. The default separating rule is H . K, and the default
+    ;; combining rules are nil . ^, ^ . nil, C . H and C . K.
+    (defun m5_rx_script_break (sm left right)
+      (if (and (< left 256) (< right 256)) 0
+        (let* ((starts (ptr-read-u64 sm 2096))
+               (codes (ptr-read-u64 sm 2104)))
+          (if (or (/= (ptr-read-u64 sm 2112) 7)
+                  (/= (nl_val_tag starts) 8) (/= (nl_val_tag codes) 8))
+              -2
+            (let* ((l (m5_rx_script_code starts codes left))
+                   (r (m5_rx_script_code starts codes right))
+                   (lonly (logand l (logxor r -1)))
+                   (ronly (logand r (logxor l -1))))
+              (if (= (/ l 16) (/ r 16))
+                  (if (and (/= (logand lonly 4) 0) (/= (logand ronly 8) 0)) 1 0)
+                (if (or (/= (logand (logior lonly ronly) 1) 0)
+                        (and (/= (logand lonly 2) 0) (/= (logand ronly 12) 0)))
+                    0 1)))))))
+    (defun m5_rx_boundary_wide (tp n pos op sm huni env)
+      (if (= huni 1) -2
+        (let* ((prev (- pos 1))
+               (left -1)
+               (right (if (>= pos n) -1
+                        (let* ((b (heap-read-u8 tp pos)))
+                          (m5_rx_decode tp pos b (nl_u8_clen_at b))))))
+          (seq
+           (if (>= prev 0)
+               (seq
+                (while (= (logand (heap-read-u8 tp prev) 192) 128)
+                  (setq prev (- prev 1)))
+                (let* ((b (heap-read-u8 tp prev)))
+                  (setq left (m5_rx_decode tp prev b (nl_u8_clen_at b)))))
+             0)
+           (let* ((before (if (< left 0) 0 (m5_rx_syntax_code sm left env)))
+                  (after (if (< right 0) 0 (m5_rx_syntax_code sm right env)))
+                  (separate (if (and (< op 20) (= before 2) (= after 2))
+                                (m5_rx_script_break sm left right) 0)))
+             (if (or (< before 0) (< after 0) (< separate 0)) -2
+               (m5_rx_boundary_result op before after separate)))))))
+    ;; Zero-width assertions: \< \> \b \B \_< \_>. GNU accepts both
+    ;; ends of the subject for \b, even with a nonword neighbour.
+    (defun m5_rx_bnd (tp n pos op sm huni env)
       (let* ((bb (if (= pos 0) -1 (heap-read-u8 tp (- pos 1))))
              (ab (if (>= pos n) -1 (heap-read-u8 tp pos))))
-        (if (if (>= op 18) (if (<= op 19) (if (< bb 0) 1 (< ab 0)) 0) 0)
+        (if (and (>= op 18) (<= op 19) (or (< bb 0) (< ab 0)))
             (if (= op 18) 1 0)
-          (if (if (>= bb 128) 1 (>= ab 128)) -2
-            (let* ((wb (if (< bb 0) 0 (m5_rx_sy sm bb)))
-                   (wa (if (< ab 0) 0 (m5_rx_sy sm ab)))
-                   (b1 (if (< op 20) (if (= wb 1) 1 0) (if (> wb 0) 1 0)))
-                   (a1 (if (< op 20) (if (= wa 1) 1 0) (if (> wa 0) 1 0))))
-              (if (if (= op 16) 1 (= op 20))
-                  (if (if (= a1 1) (= b1 0) 0) 1 0)
-                (if (if (= op 17) 1 (= op 21))
-                    (if (if (= b1 1) (= a1 0) 0) 1 0)
-                  (if (= op 18) (if (= b1 a1) 0 1) (if (= b1 a1) 1 0)))))))))
-    ;; SYNCLS MASK NEG at byte POS of limit LIM (op 22): one ASCII character
-    ;; whose class code (0..15, the map at slots 332.. of the capture vector,
-    ;; SM + 1024 here) has its bit in MASK different from NEG.  1 holds, 0
-    ;; fails, -2 declines (byte >= 128, unfilled map or code outside 0..15).
-    ;; The bit is found by halving: shifts are not linked.
-    (defun m5_rx_cls (tp pos lim mask neg sm)
+          (if (or (>= bb 128) (>= ab 128))
+              (m5_rx_boundary_wide tp n pos op sm huni env)
+            (m5_rx_boundary_result
+             op
+             (if (< bb 0) 0 (m5_rx_syntax_code sm bb env))
+             (if (< ab 0) 0 (m5_rx_syntax_code sm ab env))
+             0)))))
+    ;; SYNCLS returns the consumed character's byte width. Zero is a miss,
+    ;; and -2 leaves nonportable table representations to the Lisp runner.
+    (defun m5_rx_cls (tp pos lim mask neg sm huni env)
+      (if (>= pos lim) 0
+        (let* ((b (heap-read-u8 tp pos))
+               (width (if (< b 128) 1 (nl_u8_clen_at b))))
+          (if (and (>= b 128) (or (= huni 1) (< b 192) (> (+ pos width) lim)))
+              -2
+            (let* ((c (m5_rx_decode tp pos b width))
+                   (cls (m5_rx_syntax_code sm c env)))
+              (if (or (< cls 0) (>= cls 16)) -2
+                (let* ((m mask) (k cls))
+                  (seq
+                   (while (> k 0)
+                     (seq (setq m (/ m 2)) (setq k (- k 1))))
+                   (if (= (logand m 1) neg) 0 width)))))))))
+    ;; Wide regexp operands use the same tagged vectors as the Lisp matcher.
+    ;; SM points to slot 204 of the capture vector. Wide data starts at slot 461.
+    (defun m5_rx_vec_num (vec index)
+      (nl_word_payload (nl_vector_slot_word vec index)))
+    (defun m5_rx_range_data (vec c stride)
+      (let* ((low 0) (high (- (/ (nl_vector_length vec) stride) 1)) (row -1))
+        (seq
+         (while (<= low high)
+           (let* ((mid (/ (+ low high) 2)) (base (* mid stride)))
+             (if (< c (m5_rx_vec_num vec base)) (setq high (- mid 1))
+               (if (> c (m5_rx_vec_num vec (+ base 1))) (setq low (+ mid 1))
+                 (seq (setq row base) (setq low (+ high 1)))))))
+         row)))
+    (defun m5_rx_case_code (vec c)
+      (if (= (nl_val_tag vec) 8)
+          (let* ((row (m5_rx_range_data vec c 4)))
+            (if (< row 0) c
+              (let* ((diff (- c (m5_rx_vec_num vec row)))
+                     (step (m5_rx_vec_num vec (+ row 2))))
+                (if (= (mod diff step) 0)
+                    (+ c (m5_rx_vec_num vec (+ row 3)))
+                  c))))
+        c))
+    ;; Decode the multibyte character starting at the already validated byte
+    ;; boundary. Emacs uses C0/C1 for byte8 and F8 for its wider codepoints.
+    (defun m5_rx_decode (tp pos b width)
+      (if (= width 1) b
+        (let* ((i 1)
+               (c (if (= width 2) (logand b 31)
+                    (if (= width 3) (logand b 15)
+                      (if (= width 4) (logand b 7) 0)))))
+          (seq
+           (while (< i width)
+             (seq
+              (setq c (+ (* c 64) (logand (heap-read-u8 tp (+ pos i)) 63)))
+              (setq i (+ i 1))))
+           (if (< b 194) (+ 4194176 c) c)))))
+    (defun m5_rx_syntax_code (sm c env)
+      (if (< c 128) (m5_rx_sy (+ sm 1024) c)
+        (let* ((table (ptr-read-u64 sm 2056))
+               (entry (if (= (bf_nemacs_char_table_owned_vector_p table) 1)
+                          (nl_lct_owner_ref table c env)
+                        (if (= (bf_nemacs_char_table_vector_p table) 1)
+                            (nl_lct_ref table c 0)
+                          0))))
+          (if (= entry 0) -2
+            (if (= (nl_val_tag entry) 7)
+                (let* ((tag (nl_cons_car_word entry)))
+                  (if (= (nl_val_tag tag) 2) (logand (nl_word_payload tag) 255) -2))
+              0)))))
+    (defun m5_rx_category_posix (sm c)
+      (if (< c 256) 0
+        (let* ((vec (ptr-read-u64 sm 2064)))
+          (if (= (nl_val_tag vec) 8)
+              (let* ((row (m5_rx_range_data vec c 3)))
+                (if (< row 0) 0 (m5_rx_vec_num vec (+ row 2))))
+            0))))
+    ;; GNU category predicates plus the exact Latin-1 print/graph rules.
+    (defun m5_rx_posix_wide (sm mask c original fold env)
+      (if (/= (logand mask 32) 0) 1
+        (let* ((category (if (/= (logand mask 1984) 0)
+                             (m5_rx_category_posix sm c) 0))
+               (syntax (if (/= (logand mask 13) 0)
+                           (m5_rx_syntax_code sm c env) 0))
+               (hit (if (< syntax 0) -2 0)))
+          (seq
+           (if (and (< c 256) (/= (logand mask 1984) 0))
+               (let* ((vec (ptr-read-u64 sm 2064))
+                      (row (if (= (nl_val_tag vec) 8) (m5_rx_range_data vec c 3) -1)))
+                 (seq
+                  (if (< row 0) 0
+                    (setq category (logand (m5_rx_vec_num vec (+ row 2)) 1216)))
+                  (if (> c 160) (setq category (logior category 256)) 0)
+                  (if (>= c 160) (setq category (logior category 512)) 0)))
+             0)
+           (if (/= (logand mask category) 0) (setq hit 1) 0)
+           (if (and (= hit 0) (or (and (= syntax 2) (/= (logand mask 1) 0))
+                                 (and (/= syntax 2) (/= (logand mask 4) 0))
+                                 (and (= syntax 0) (/= (logand mask 8) 0))))
+               (setq hit 1) 0)
+           (if (and (= hit 0) (/= (logand mask 18) 0))
+               (let* ((down (m5_rx_case_code (ptr-read-u64 sm 2080) original))
+                      (up (m5_rx_case_code (ptr-read-u64 sm 2088) original)))
+                 (if (or (and (/= down original) (or (= fold 1) (/= (logand mask 16) 0)))
+                         (and (= down original) (/= up original)
+                              (or (= fold 1) (/= (logand mask 2) 0))))
+                     (setq hit 1) 0))
+             0)
+           hit))))
+    ;; Return consumed byte width, 0 for no match, or -2 if an unsupported
+    ;; case/syntax table or raw unibyte subject must use the Lisp matcher.
+    (defun m5_rx_setwide (pp tp pc pos lim sm huni fold env)
       (if (>= pos lim) 0
         (let* ((b (heap-read-u8 tp pos)))
-          (if (>= b 128) -2
-            (let* ((cls (m5_rx_sy (+ sm 1024) b)))
-              (if (< cls 0) -2
-                (if (>= cls 16) -2
-                  (let* ((m mask) (k cls))
-                    (seq (while (> k 0) (seq (setq m (/ m 2)) (setq k (- k 1))))
-                         (if (= (- m (* (/ m 2) 2)) neg) 0 1)))))))))) 
+          (if (< b 128) (heap-read-u8 pp (+ (* (+ pc 4) 4) b))
+            (if (= huni 1) -2
+              (let* ((width (nl_u8_clen_at b))
+                     (end (+ pos width)))
+                (if (or (< b 192) (> end lim)) -2
+                  (let* ((original (m5_rx_decode tp pos b width))
+                         (c (if (= fold 1)
+                                (m5_rx_case_code (ptr-read-u64 sm 2072) original)
+                              original))
+                         (neg (m5_rx_w pp (+ pc 2)))
+                         (count (m5_rx_w pp (+ pc 3)))
+                         (i 0)
+                         (found 0))
+                    (if (< c 128)
+                        (if (= (heap-read-u8 pp (+ (* (+ pc 4) 4) c)) 1) width 0)
+                      (seq
+                       (setq found (m5_rx_posix_wide sm (m5_rx_w pp (+ pc 1)) c original fold env))
+                       (while (and (= found 0) (< i count))
+                         (let* ((row (+ pc 36 (* 2 i))))
+                           (seq
+                            (if (and (>= c (m5_rx_w pp row)) (<= c (m5_rx_w pp (+ row 1))))
+                                (setq found 1) 0)
+                            (setq i (+ i 1)))))
+                       (if (< found 0) -2 (if (= found neg) 0 width))))))))))))
     ;; Character position of byte P (>= FOUND) of the match that starts at
     ;; byte FOUND = character CS; HUNI 1 means one byte per character.
     (defun m5_rx_cp (tp huni found cs p)
       (if (= huni 1) p (+ cs (nl_gb_leads tp found p))))
     ;; Run the program from word PC0 at byte POS0.  Answers the end byte, -1
     ;; (no match here; the registers are restored) or -2 (decline).
-    (defun m5_rx_run (pp tp n lim pc0 pos0 sc sm huni)
+    (defun m5_rx_run (pp tp n lim pc0 pos0 sc sm huni env)
       (let* ((pc pc0) (pos pos0) (sp 0) (usp 0) (res -3) (failing 0)
              (rb sc) (ub (+ sc 8192)) (fb (+ sc 1056768))
              (fold (if (= (logand (m5_rx_w pp 2) 4) 0) 0 1)))
@@ -78783,12 +78957,12 @@ retains the checkout default. Application outputs still go to OUTPUT."
                                                  (if (= st -2) (setq res -2)
                                                    (seq (setq pos (+ pos k)) (setq pc nxt))))))))
                                        (if (if (>= op 16) (<= op 21) 0)
-                                           (let* ((r (m5_rx_bnd tp n pos op sm)))
+                                           (let* ((r (m5_rx_bnd tp n pos op sm huni env)))
                                              (if (= r 1) (setq pc (+ pc 1))
                                                (if (= r 0) (setq failing 1) (setq res -2))))
                                          (if (= op 22)
-                                             (let* ((r (m5_rx_cls tp pos lim (m5_rx_w pp (+ pc 1)) (m5_rx_w pp (+ pc 2)) sm)))
-                                               (if (= r 1) (seq (setq pos (+ pos 1)) (setq pc (+ pc 3)))
+                                             (let* ((r (m5_rx_cls tp pos lim (m5_rx_w pp (+ pc 1)) (m5_rx_w pp (+ pc 2)) sm huni env)))
+                                               (if (> r 0) (seq (setq pos (+ pos r)) (setq pc (+ pc 3)))
                                                  (if (= r 0) (setq failing 1) (setq res -2))))
                                            (if (= op 23)
                                                (let* ((i pos) (end (+ pos (m5_rx_w pp (+ pc 2))))
@@ -78827,12 +79001,18 @@ retains the checkout default. Application outputs still go to OUTPUT."
                                                            (setq res -2)
                                                          (seq (setq pos (+ pos width))
                                                               (setq pc (+ pc 33)))))))
-                                               (setq res -2)))))))))))))))))))))
+                                               (if (= op 26)
+                                                   (let* ((width (m5_rx_setwide pp tp pc pos lim sm huni fold env)))
+                                                     (if (> width 0)
+                                                         (seq (setq pos (+ pos width))
+                                                              (setq pc (+ pc 36 (* 2 (m5_rx_w pp (+ pc 3))))))
+                                                       (if (= width 0) (setq failing 1) (setq res -2))))
+                                                 (setq res -2))))))))))))))))))))))
          res)))
     ;; PROG hay START LIMIT FLAGS(1 = only at START) CAPVEC SCRATCH; see above.
     ;; Negative LIM encodes one less than the negated backward start bound.
     ;; START remains the upper limit on how far a match may consume.
-    (defun m5_rx_search (prog hay start lim flags capw scr)
+    (defun m5_rx_search (prog hay start lim flags capw scr env)
       (let* ((lower (if (< lim 0) (- -1 lim) -1))
              (lim (if (< lim 0) start lim))
              (pt (sexp-tag prog)) (ht (sexp-tag hay)) (st (sexp-tag scr))
@@ -78861,9 +79041,9 @@ retains the checkout default. Application outputs still go to OUTPUT."
                           (if (if (= capw 3) 0 (< (nl_vector_length capw) (* 2 ng))) -2
                            (if (if (= (logand pflags 8) 0) 0 (m5_unibyte_tag_p ht)) -2
                             (if (if (= (logand pflags 16) 0) 0
-                                  (if (= capw 3) 1 (< (nl_vector_length capw) 332))) -2
+                                  (if (= capw 3) 1 (< (nl_vector_length capw) 469))) -2
                             (if (if (= (logand pflags 32) 0) 0
-                                    (if (= capw 3) 1 (< (nl_vector_length capw) 460))) -2
+                                    (if (= capw 3) 1 (< (nl_vector_length capw) 469))) -2
                             (if (if (= huni 1) (> lim hnb) 0) -2
                               (let* ((data (if (= store 0) 0
                                               (if (= (sar (ptr-read-u64 r 152) 2) hnb)
@@ -78888,7 +79068,7 @@ retains the checkout default. Application outputs still go to OUTPUT."
                                                    (if (>= lower 0) sb lb)
                                                    flags capw sc
                                                    (if (if (< lower 0) (/= r 0) 0) -2 lower)
-                                                   r data))))))))))))))))))))))
+                                                   r data env))))))))))))))))))))))
     ;; Compare the packed literal probe right to left. END is the position
     ;; after the last byte of the probe. Only byte-indexed subjects use it.
     (defun m5_rx_probe (tp end count bytes fold)
@@ -78916,7 +79096,7 @@ retains the checkout default. Application outputs still go to OUTPUT."
        (while (if (< i limit) (/= (heap-read-u8 tp i) 10) 0)
          (setq i (+ i 1)))
        (+ i 1)))
-    (defun m5_rx_scan (pp tp hay start sb lb flags capw sc lower r data)
+    (defun m5_rx_scan (pp tp hay start sb lb flags capw sc lower r data env)
       (let* ((rb sc)
              (hnb (m5_strlen hay))
              (huni (if (= (m5_unibyte_tag_p (sexp-tag hay)) 1) 1 (if (= hnb (/ flags 2)) 1 0)))
@@ -78962,7 +79142,7 @@ retains the checkout default. Application outputs still go to OUTPUT."
                     0))
                 0
               (seq
-               (setq rr (m5_rx_run pp tp hnb lb entry i sc sm huni))
+               (setq rr (m5_rx_run pp tp hnb lb entry i sc sm huni env))
                (if (>= rr 0) (seq (setq found i) (setq endb rr) (setq done 1))
                  (if (= rr -2) (seq (setq found -2) (setq done 1)) 0))))
             ;; Count character positions in parallel with the byte cursor.
@@ -78978,7 +79158,9 @@ retains the checkout default. Application outputs still go to OUTPUT."
            (if (> i lb) (setq done 1)
              (if (if (= forward-bol 1) (if (> i 0) (/= (heap-read-u8 tp (- i 1)) 10) 0) 0)
                  (if (= anch 1) (setq done 1) (setq i (m5_rx_next_bol tp i lb)))
-               (let* ((skip (if (= usef 1)
+               (let* ((step (if (or (= huni 1) (>= i hnb)) 1
+                                (nl_u8_clen_at (heap-read-u8 tp i))))
+                      (skip (if (= usef 1)
                               (if (>= i lb) 2
                                 (let* ((b (heap-read-u8 tp i)))
                                   (if (< b 128)
@@ -78992,17 +79174,17 @@ retains the checkout default. Application outputs still go to OUTPUT."
                             0)))
                (if (= skip 2) (setq done 1)
                  (if (= skip 1)
-                     (if (= anch 1) (setq done 1) (setq i (+ i 1)))
+                     (if (= anch 1) (setq done 1) (setq i (+ i step)))
                    (seq (setq rr (if (= prefix-count 0)
-                                     (m5_rx_run pp tp hnb lb entry i sc sm huni)
+                                     (m5_rx_run pp tp hnb lb entry i sc sm huni env)
                                    (let* ((prefix-end (+ i prefix-count)))
                                      (if (> prefix-end lb) -1
                                        (if (= (m5_rx_probe tp prefix-end prefix-count probe fold) 0) -1
-                                         (m5_rx_run pp tp hnb lb entry i sc sm huni))))))
+                                         (m5_rx_run pp tp hnb lb entry i sc sm huni env))))))
                         (if (>= rr 0)
                             (seq (setq found i) (setq endb rr) (setq done 1))
                           (if (= rr -2) (seq (setq found -2) (setq done 1))
-                            (if (= anch 1) (setq done 1) (setq i (+ i 1))))))))))))
+                            (if (= anch 1) (setq done 1) (setq i (+ i step))))))))))))
          (if (< found 0) found
            (let* ((cs (if (= back 1) c
                        (if (= huni 1) found

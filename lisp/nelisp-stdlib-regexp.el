@@ -2577,23 +2577,20 @@ an ASCII literal are tested with the same canonical ASCII set bitmap."
 ;; LOOPSET), 14 BACKREF g, 15 REP min max ATOM... (greedy single-char loop),
 ;; 16 WORDBEG \<, 17 WORDEND \>, 18 WORDBOUND \b, 19 NOTWORDBOUND \B, 20 SYMBEG
 ;; \_<, 21 SYMEND \_> (zero width; GNU wordbeg/wordend/wordbound/notwordbound/
-;; symbeg/symend, regex-emacs.c).  They read the syntax class of the two bytes
-;; around the position from a 128-entry map held in the capture vector after
-;; the 204 capture slots (`nlre--nat-syn-ensure', called by the buffer routes
-;; right before the run; `nlre--nat-program' never compiles these ops); a
-;; non-ASCII neighbour makes the VM decline.  22 SYNCLS MASK NEG matches one
-;; character of an ASCII syntax class (\w \W \sC \SC): the class code 0..15
-;; (GNU syntax.h order) of the byte is read from a second 128-entry map at caps
-;; slots 332..459 (`nlre--nat-cls-fill'), it matches iff bit CODE of MASK
-;; differs from NEG; a byte >= 128 or a code outside 0..15 declines.  Header
-;; flag 32 marks such a program: the exec declines it when the caps vector is
-;; shorter than 460.  A literal non-ASCII character compiles to the CHAR
-;; ops of its UTF-8 bytes (outside repetition), as GNU matches the bytes of a
+;; symbeg/symend, regex-emacs.c). They use the ASCII map in slots 204..331
+;; and the live syntax table and script data for multibyte neighbours.
+;; 22 SYNCLS MASK NEG consumes a character when the bit for its syntax code
+;; (GNU syntax.h order) differs from NEG. Its ASCII map is in slots 332..459.
+;; Header flags 16 and 32 indicate the corresponding capture-vector inputs.
+;; A literal non-ASCII character compiles to the CHAR ops of its UTF-8 bytes
+;; (outside repetition), as GNU matches the bytes of a
 ;; multibyte pattern.  23 REQUIRE BYTE WIDTH rejects the current branch if
 ;; BYTE is absent in the next WIDTH bytes, without consuming text.
 ;; 24 WIDE-SET m0..m31 (128 bytes) consumes a character outside an ASCII set.
 ;; It uses normal branch backtracking, whose offsets are character boundaries.
 ;; 25 DOT-STAR consumes to newline or bound and backtracks by characters.
+;; 26 WIDE-CLASS MASK NEG COUNT m0..m31 FROM TO ... uses the ASCII
+;; bitmap first, then the live syntax table and Unicode class/range tables.
 (defvar nlre--nat-code nil)
 (defvar nlre--nat-pc 0)
 (defvar nlre--nat-ng 1)
@@ -2648,25 +2645,62 @@ an ASCII literal are tested with the same canonical ASCII set bitmap."
         map)))
 
 (defun nlre--nat-set-hf (node map)
-  "Non-zero when a byte >= 128 must make the native matcher decline."
-  (let ((hf 0) (ranges (nth 2 node)) (classes (nth 3 node)))
-    (when (nth 1 node) (setq hf 1))
-    (while ranges
-      (when (>= (cdr (car ranges)) 128) (setq hf 1))
-      (setq ranges (cdr ranges)))
-    (while classes
-      (when (member (car classes) '("space" "word"))
-        (unless nlre--nat-allow-cls (nlre--nat-decline))
-        (setq nlre--nat-syntax-bitmap t
-              nlre--nat-needs-cls t))
-      (unless (member (car classes) '("digit" "xdigit" "ascii" "cntrl")) (setq hf 1))
-      (setq classes (cdr classes)))
-    ;; K and S have non-ASCII case partners (KELVIN SIGN, LONG S).
-    (when (and nlre--nat-fold
-               (or (= 1 (aref map ?k)) (= 1 (aref map ?K))
-                   (= 1 (aref map ?s)) (= 1 (aref map ?S))))
-      (setq hf 1))
-    hf))
+  "Non-nil when NODE needs a multibyte membership test."
+  (or (nth 1 node)
+      (let ((ranges (nth 2 node)) (wide nil))
+        (while (and ranges (not wide))
+          (setq wide (>= (cdar ranges) 128) ranges (cdr ranges)))
+        wide)
+      (let ((classes (nth 3 node)) (wide nil))
+        (while (and classes (not wide))
+          (setq wide (not (member (car classes) '("digit" "xdigit" "ascii" "cntrl")))
+                classes (cdr classes)))
+        wide)
+      ;; K and S have non-ASCII case partners (KELVIN SIGN, LONG S).
+      (and nlre--nat-fold
+           (or (= 1 (aref map ?k)) (= 1 (aref map ?K))
+               (= 1 (aref map ?s)) (= 1 (aref map ?S))))))
+
+(defconst nlre--nat-wide-class-bits
+  '(("word" . 1) ("lower" . 2) ("punct" . 4) ("space" . 8) ("upper" . 16)
+    ("nonascii" . 32) ("multibyte" . 32) ("alpha" . 64) ("alnum" . 128)
+    ("graph" . 256) ("print" . 512) ("blank" . 1024))
+  "GNU regex-emacs.c class bits for the multibyte half of a set.")
+
+(defun nlre--nat-emit-wide-set (node map)
+  (unless nlre--nat-allow-cls (nlre--nat-decline))
+  (setq nlre--nat-needs-cls t)
+  (let ((bits 0) (ranges nil))
+    (dolist (class (nth 3 node))
+      (setq bits (logior bits (or (cdr (assoc class nlre--nat-wide-class-bits)) 0))))
+    (when (/= 0 (logand bits 9)) (setq nlre--nat-syntax-bitmap t))
+    (dolist (range (nth 2 node))
+      (when (>= (cdr range) 128)
+        (push (max 128 (car range)) ranges)
+        (push (cdr range) ranges)
+        (when nlre--nat-fold
+          (unless (boundp 'nelisp--unicode-canonical-ranges) (nlre--nat-decline))
+          ;; GNU keeps the original multibyte ranges and adds their case
+          ;; translations. Enumerate only nonidentity entries of the table.
+          (let ((i 0) (data nelisp--unicode-canonical-ranges))
+            (while (and (< i (length data)) (<= (aref data i) (cdr range)))
+              (let* ((start (aref data i))
+                     (step (aref data (+ i 2)))
+                     (delta (aref data (+ i 3)))
+                     (limit (min (cdr range) (aref data (1+ i))))
+                     (c (+ start (* step (max 0 (/ (+ (- (car range) start)
+                                                        (1- step))
+                                                     step))))))
+                (while (<= c limit)
+                  (let ((folded (+ c delta)))
+                    (when (and (>= folded 128) (not (<= (car range) folded (cdr range))))
+                      (push folded ranges)
+                      (push folded ranges)))
+                  (setq c (+ c step))))
+              (setq i (+ i 4)))))))
+    (apply #'nlre--nat-emit 26 bits (if (nth 1 node) 1 0) (/ (length ranges) 2)
+           (append (nlre--nat-pack map) (nreverse ranges)))))
+
 
 ;; Default-fold identities available even before the Unicode table loads.
 (defun nlre--nat-caseless-p (c)
@@ -2727,11 +2761,9 @@ an ASCII literal are tested with the same canonical ASCII set bitmap."
             (list 2 (if (<= c ?Z) (+ c 32) c) (if (>= c ?a) (- c 32) c))
           (list 1 c))))
      ((and (eq tag :set) (not (nlre--nat-wide-set-p node)))
-      (when (and (not nlre--nat-allow-cls)
-                 (or (member "space" (nth 3 node)) (member "word" (nth 3 node))))
-        (nlre--nat-decline))
       (let ((map (nlre--nat-set-map node)))
-        (cons 4 (cons (nlre--nat-set-hf node map) (nlre--nat-pack map)))))
+        (unless (nlre--nat-set-hf node map)
+          (cons 4 (cons 0 (nlre--nat-pack map))))))
      (t nil))))
 
 (defun nlre--nat-new-loop ()
@@ -2809,7 +2841,12 @@ an ASCII literal are tested with the same canonical ASCII set bitmap."
       (apply #'nlre--nat-emit 24 nlre--nat-wide-dot-map))
      ((nlre--nat-wide-set-p node)
       (apply #'nlre--nat-emit 24 (nlre--nat-pack (nlre--nat-set-map node))))
-     ((memq tag '(:lit :any :set))
+     ((eq tag :set)
+      (let ((map (nlre--nat-set-map node)))
+        (if (nlre--nat-set-hf node map)
+            (nlre--nat-emit-wide-set node map)
+          (apply #'nlre--nat-emit 4 0 (nlre--nat-pack map)))))
+     ((eq tag :lit)
       (apply #'nlre--nat-emit (nlre--nat-atom-words node)))
      ((memq tag '(:word :syntax))
       (unless (and nlre--nat-allow-syn nlre--nat-allow-cls) (nlre--nat-decline))
@@ -3096,11 +3133,12 @@ an ASCII literal are tested with the same canonical ASCII set bitmap."
   "Like `nlre--nat-lits' for case-folding searches.")
 (defvar nlre--nat-scratch nil
   "Preallocated registers, undo log and backtrack frames of `nelisp--rx-exec'.")
-(defvar nlre--nat-caps (make-vector 461 -1)
+(defvar nlre--nat-caps (make-vector 469 -1)
   "Capture positions written by `nelisp--rx-exec' (two per group, 204 slots),
 then the 128-entry syntax map read by the word and symbol assertions (204..331)
-and the 128-entry class-code map read by SYNCLS (332..459).  An image whose
-vector is shorter (a defvar does not resize it) never runs class programs.")
+and the 128-entry class-code map read by SYNCLS (332..459). Slot 460 carries
+a buffer hint. Slots 461..468 hold the syntax table, category/case data and
+word-boundary table for multibyte matching.")
 (defvar nlre--nat-syn-key nil
   "The syntax table `nlre--nat-caps' slots 204..331 were filled from.")
 (defvar nlre--nat-syn-gen -1
@@ -3139,7 +3177,7 @@ An entry is [TABLE PRIVATE-PATTERN ANSWER ...]; nil ANSWER records a decline."
                  (nlre--nat-allow-syn syntax)
                  (nlre--nat-allow-cls classes)
                  (prog (nlre--nat-compile src fold))
-                 (answer (and prog (or (not (eq classes t)) (/= 0 (logand (aref prog 8) 32)))
+                 (answer (and prog (or (not (eq classes t)) (/= 0 (logand (aref prog 8) 48)))
                               ;; The group count (at most 100) is word 1.
                               (cons prog (aref prog 4))))
                  (key (copy-sequence re)))
@@ -3162,11 +3200,9 @@ An entry is [TABLE PRIVATE-PATTERN ANSWER ...]; nil ANSWER records a decline."
         (aref last 2)
       (nlre--nat-cache-entry re table fold literal nil nil))))
 
-;; Programs with word and symbol assertions read the syntax map, which a caller must
-;; fill (`nlre--nat-syn-ensure') right before running them.  `nlre--nat-program'
-;; (the `string-match' route, whose harvested native rows must stay valid) never
-;; compiles them, so a syntax-dependent pattern there still runs the Lisp matcher;
-;; the buffer routes below compile through `nlre--nat-program-syn'.
+;; The ordinary string route compiles programs without syntax inputs.
+;; Buffer searches also try assertions through `nlre--nat-program-syn';
+;; the class route supports both assertions and consuming class atoms.
 (defvar nlre--nat-sprogs (make-hash-table :test 'equal)
   "Regexp -> (PROGRAM . GROUPS) or :no for the buffer routes, case-sensitive.")
 (defvar nlre--nat-sprogs-fold (make-hash-table :test 'equal)
@@ -3187,6 +3223,7 @@ the table object and `nlre--syntax-cache-generation' are unchanged, the same
 contract as the compiled-pattern cache (`nlre-clear-syntax-cache').  A refill
 also fills the class map (`nlre--nat-maps-fill')."
   (nlre--install-syntax-cache-hook)
+  (nlre--nat-check-word-categories)
   (let ((key (and nlre--syntax-table-reader (funcall nlre--syntax-table-reader))))
     (unless (and (eq key nlre--nat-syn-key)
                  (= nlre--syntax-cache-generation nlre--nat-syn-gen))
@@ -3251,6 +3288,53 @@ it; 16 (the exec declines) when that predicate has no answer."
             ((integerp (car e)) (logand (car e) 255))
             (t 16)))))
 
+(defvar nlre--nat-category-masks nil
+  "GNU Unicode category intervals with native POSIX membership masks.")
+
+(defun nlre--nat-category-masks ()
+  (or nlre--nat-category-masks
+      (when (boundp 'nelisp--unicode-category-ranges)
+        (let* ((data nelisp--unicode-category-ranges)
+               (masks (copy-sequence data))
+               (i 2))
+          (while (< i (length masks))
+            (let* ((category (aref data i))
+                   (letters (memq category '(Lu Ll Lt Lm Lo Mn Mc Me Nl)))
+                   (printable (not (memq category '(Cc Cs Cn)))))
+              (aset masks i
+                    (+ (if letters 64 0)
+                       (if (or letters (eq category 'Nd)) 128 0)
+                       (if (and printable (not (memq category '(Zs Zl Zp)))) 256 0)
+                       (if printable 512 0)
+                       (if (eq category 'Zs) 1024 0))))
+            (setq i (+ i 3)))
+          (setq nlre--nat-category-masks masks)))))
+
+(defun nlre--nat-check-word-categories ()
+  ;; The native script table stores the four categories used by the default
+  ;; rules. Custom rules retain the complete Lisp category matcher.
+  (when (> (length nlre--nat-caps) 468)
+    (aset nlre--nat-caps 468
+          (and (boundp 'word-separating-categories)
+               (boundp 'word-combining-categories)
+               (equal word-separating-categories '((?H . ?K)))
+               (equal word-combining-categories '((nil . ?^) (?^) (?C . ?H) (?C . ?K)))))))
+
+(defun nlre--nat-fill-wide-maps (table)
+  (when (>= (length nlre--nat-caps) 468)
+    (aset nlre--nat-caps 461 (unless (symbolp table) table))
+    (aset nlre--nat-caps 462 (nlre--nat-category-masks))
+    (aset nlre--nat-caps 463 (and (boundp 'nelisp--unicode-canonical-ranges)
+                                 nelisp--unicode-canonical-ranges))
+    (aset nlre--nat-caps 464 (and (boundp 'nelisp--unicode-simple-downcase-ranges)
+                                 nelisp--unicode-simple-downcase-ranges))
+    (aset nlre--nat-caps 465 (and (boundp 'nelisp--unicode-simple-upcase-ranges)
+                                 nelisp--unicode-simple-upcase-ranges))
+    (aset nlre--nat-caps 466 (and (boundp 'emacs-word-boundary-data-starts)
+                                 emacs-word-boundary-data-starts))
+    (aset nlre--nat-caps 467 (and (boundp 'emacs-word-boundary-data-codes)
+                                 emacs-word-boundary-data-codes))))
+
 (defun nlre--nat-maps-fill (key)
   "Fill the assertion map (slots 204..331) and the class map (332..459).
 KEY is the current syntax table object.  One read of each ASCII entry feeds
@@ -3264,6 +3348,7 @@ The ASCII values come from one bulk read when the table has one."
                     (emacs-char-table-ascii-values table)))
          (cls (>= (length nlre--nat-caps) 460))
          (c 0))
+    (nlre--nat-fill-wide-maps table)
     (while (< c 128)
       (let ((code (if vals
                       (let ((e (aref vals c)))
@@ -3290,6 +3375,7 @@ The ASCII values come from one bulk read when the table has one."
   "Fill the class map of `nlre--nat-caps' for the current syntax table.
 A refill also fills the assertion map (`nlre--nat-maps-fill')."
   (nlre--install-syntax-cache-hook)
+  (nlre--nat-check-word-categories)
   (let ((key (and nlre--syntax-table-reader (funcall nlre--syntax-table-reader))))
     (unless (and (eq key nlre--nat-cls-key)
                  (= nlre--syntax-cache-generation nlre--nat-cls-gen))
@@ -3307,8 +3393,7 @@ char-table was written, so a raw `aset' on a syntax table is seen.")
   "Like `nlre--nat-cprogs' for case-folding searches.")
 
 (defun nlre--nat-program-cls (re fold)
-  "Return (PROGRAM . GROUPS) for RE when it compiles with class atoms, else nil.
-Programs without a class op answer nil: the plain routes already handled them."
+  "Return (PROGRAM . GROUPS) for RE with syntax assertions or class atoms."
   (nlre--nat-cache-entry re (if fold nlre--nat-cprogs-fold nlre--nat-cprogs)
                          fold nil t t))
 
