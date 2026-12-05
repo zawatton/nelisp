@@ -16468,32 +16468,35 @@ POSITIVE-MULTIBYTE applies GNU's leading-byte filter to non-ASCII ranges."
                (t (nlre--posix-class-p item ch))))))
     hit))
 
+(defvar nelisp--motion-skip-unibyte-cache (make-hash-table :test 'equal))
+(defvar nelisp--motion-skip-multibyte-cache (make-hash-table :test 'equal))
+
 (defun nelisp--motion-skip-table (spec)
   "Return (NEGATE TABLE REST CLASSES MULTIBYTE) for SPEC.
 TABLE is the static ASCII bitmap, REST contains the full parsed set,
-and CLASSES contains the dynamic class names. Cache the last spec."
-  (let ((cached (get 'nelisp--motion-skip-table 'last))
-        (multibyte (multibyte-string-p spec)))
-    (if (and cached (equal (car cached) spec)
-             (eq multibyte (nth 4 (cdr cached))))
-        (cdr cached)
-      (let* ((parsed (nelisp--motion-parse-skip-spec spec))
-             (table (make-string 128 0))
-             (set (cdr parsed))
-             (classes nil)
-             (hit nil))
-        (while set
-          (let ((item (car set)))
-            (cond
-             ((stringp item) (push item classes))
-             ((consp item)
-              (let ((c (car item)) (hi (min (cdr item) 127)))
-                (while (<= c hi) (aset table c 1) (setq c (1+ c)))))
-             ((< item 128) (aset table item 1))))
-          (setq set (cdr set)))
-        (setq hit (list (car parsed) table (cdr parsed) classes multibyte))
-        (put 'nelisp--motion-skip-table 'last (cons (copy-sequence spec) hit))
-        hit))))
+and CLASSES contains the dynamic class names."
+  (let* ((multibyte (multibyte-string-p spec))
+         (cache (if multibyte nelisp--motion-skip-multibyte-cache
+                  nelisp--motion-skip-unibyte-cache)))
+    (or (gethash spec cache)
+        (let* ((parsed (nelisp--motion-parse-skip-spec spec))
+               (table (make-string 128 0))
+               (set (cdr parsed))
+               (classes nil))
+          (while set
+            (let ((item (car set)))
+              (cond
+               ((stringp item) (push item classes))
+               ((consp item)
+                (let ((c (car item)) (hi (min (cdr item) 127)))
+                  (while (<= c hi) (aset table c 1) (setq c (1+ c)))))
+               ((< item 128) (aset table item 1))))
+            (setq set (cdr set)))
+          (let ((entry (list (car parsed) table (cdr parsed) classes multibyte)))
+            ;; Callers can mutate SPEC.  Keep a private key for each parse.
+            (when (>= (hash-table-count cache) 32) (clrhash cache))
+            (puthash (copy-sequence spec) entry cache)
+            entry)))))
 
 (defun nelisp--motion-skip-limit (limit edge)
   "Resolve LIMIT to an integer position, using EDGE if nil."
