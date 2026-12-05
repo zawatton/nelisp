@@ -226,6 +226,13 @@ primitive to distinguish standalone execution from host Emacs."
          ;; the walk has no callback.
          (initial (and (null predicate) (= n 1)
                        (< (aref string 0) 128) (aref string 0)))
+         (wide-initial
+          (and (null predicate) (= n 1) (null initial)
+               (let ((char (aref string 0)))
+                 ;; Normalize a high unibyte character to its raw byte8
+                 ;; equivalent. This also preserves comparison when both
+                 ;; arguments are unibyte.
+                 (if (multibyte-string-p string) char (+ char #x3fff00)))))
          matches)
     (while (consp collection)
       (let* ((item (car collection))
@@ -240,6 +247,13 @@ primitive to distinguish standalone execution from host Emacs."
                      (emacs-minibuffer-builtins--completion-match-p string name))
                     ((= n 0) t)
                     (initial (and (> (length name) 0) (eq initial (aref name 0))))
+                    (wide-initial
+                     (and (> (length name) 0)
+                          (let ((char (aref name 0)))
+                            (and (>= char 128)
+                                 (eq wide-initial
+                                     (if (multibyte-string-p name) char
+                                       (+ char #x3fff00)))))))
                     (t (emacs-minibuffer-builtins--list-prefix-p string name n)))
                    (or (null predicate) (funcall predicate item)))
           (setq matches (cons name matches)))))

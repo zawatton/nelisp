@@ -35,6 +35,30 @@
                     t)))
   (par-regexpopt-row 'saved-tail (all-completions "al" table predicate)))
 
+(let* ((wide "é")
+       (raw (unibyte-string 233))
+       (byte8 (string-to-multibyte raw))
+       (table (list "é-wide" (cons (concat raw "-raw") nil)
+                    (concat byte8 "-byte8") "" "😀face" "z"))
+       (completion-ignore-case nil)
+       (completion-regexp-list nil))
+  (par-regexpopt-row
+   'single-wide-prefix
+   (mapcar (lambda (prefix)
+             (mapcar #'string-to-list (all-completions prefix table)))
+           (list wide raw byte8 "😀" "界"))))
+
+(let* ((prefix (unibyte-string 233))
+       (predicate (lambda (_name) (aset prefix 0 246) t))
+       (completion-ignore-case nil)
+       (completion-regexp-list nil))
+  (par-regexpopt-row
+   'predicate-mutates-wide-prefix
+   (mapcar #'string-to-list
+           (all-completions prefix (mapcar (lambda (ch) (unibyte-string ch ?x))
+                                           '(233 233 246))
+                            predicate))))
+
 (let* ((table (make-hash-table :test 'equal))
        (completion-ignore-case t)
        (predicate (lambda (_key value) value)))

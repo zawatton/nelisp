@@ -49,9 +49,9 @@
                        (condition-case e (json-read-from-string (cdr test))
                          (error e))))
 
-;; Call the concat primitive through its function cell, as json-read-string
-;; does for a list of decoded character codes.
-(let ((concat-list (symbol-function 'concat)))
+;; Exercise both the function cell and GNU 31.1's BconcatN with one operand.
+(dolist (concat-list (list (symbol-function 'concat)
+                           (make-byte-code 257 (unibyte-string 137 176 1 135) [] 2)))
   (dolist (chars '((0 65 127) (65 128) (65 . 66) (65 nil) (65 -1)))
     (par-json-motion-row
      "concat character list"
