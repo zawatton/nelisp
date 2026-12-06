@@ -232,8 +232,9 @@ PY
   check_t5 t5c "$work/no-trailer-real.bin"
   echo "PASS t5: missing/incorrect build-digest trailer rejected (synthetic, flipped digest, truncated)"
   bad_index="$work/bad-start-index.bin"
+  wrong_index="$work/wrong-start-index.bin"
   cp "$binary.cold" "$bad_index"
-  python3 - "$bad_index" <<'PYCODE'
+  python3 - "$bad_index" "$wrong_index" <<'PYCODE'
 import struct
 import sys
 from pathlib import Path
@@ -258,9 +259,21 @@ with path.open("r+b") as stream:
     value = stream.read(1)
     stream.seek(-9, 2)
     stream.write(bytes([value[0] ^ 1]))
+# Remove the first object start but recompute the checksum. The relocated
+# loader must reject this based on the headers, independently of the checksum.
+expected[0] ^= 2
+checksum = 1469598103934665603
+for (word,) in struct.iter_unpack("<Q", expected):
+    checksum = ((checksum ^ word) * 1099511628211) & ((1 << 64) - 1)
+with Path(sys.argv[2]).open("wb") as stream:
+    stream.write(memoryview(data)[:-bitmap_size - 8])
+    stream.write(expected)
+    stream.write(struct.pack("<Q", checksum))
 PYCODE
   expect_fatal t6 "$bad_index" 'cold-load rejected'
   echo "PASS t6: a damaged start bitmap is rejected before use"
+  NELISP_COLD_FORCE_RELOCATE=1 expect_fatal t7 "$wrong_index" 'cold-load rejected'
+  echo "PASS t7: relocated load rejects a false start bit with a correct checksum"
 else
   echo "PASS t5a: header without trailer rejected (real image absent, 5b/5c skipped)"
 fi
