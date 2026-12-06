@@ -170,7 +170,13 @@ direct roots that lead outside the image. Old image nodes that are
 unchanged and contain no young references need no scan in that minor.
 Retain the full image traversal as the initial major and verification
 path. Pointer-free payload types can use a cheaper full-GC marker when
-their layouts forbid references for their entire lifetime. Mere
+their layouts forbid references for their entire lifetime. Keep all
+generation and mark state in side metadata. Dump payload pages must
+remain untouched by mark-bit updates. A cold first collection can still
+make clean file-backed pages resident. Measure clean RSS and
+=Private_Dirty= by VMA before index construction, before marking, at
+sweep and after collection. Keep the start bitmap and mark bitmap
+separate from the dump payload when attributing either cost. Mere
 absence of outside-image edges at dump time proves nothing about later
 writes to mutable conses, vectors, tables or symbols.
 
