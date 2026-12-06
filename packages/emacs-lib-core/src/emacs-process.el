@@ -1512,7 +1512,7 @@ serviced as well unless JUST-THIS-ONE requests isolated dispatch."
         (setq live t)))
     live))
 
-(defvar emacs-process--wait-poll-storage nil
+(defvar emacs-process--wait-poll-and-signal-storage nil
   "Linux pollfd storage as (CAPACITY . POINTER), reused across waits.")
 
 (defun emacs-process-wait-fds (seconds input-fd &optional process just-this-one)
@@ -1520,13 +1520,15 @@ serviced as well unless JUST-THIS-ONE requests isolated dispatch."
 INPUT-FD can be a single descriptor, a list of descriptors, or nil.
 Return t when an OS wait was performed, including a timeout.  A nil result
 asks the shared wait to use its raw delay on hosts without this syscall ABI.
-Linux x86-64 poll(2) storage is retained for the next wait."
+Linux x86-64 poll(2) storage is retained for the next wait.
+SIGCHLD is blocked only during this wait and the caller's mask is restored
+before control can reach any callback or process creation."
   (when (and (eq system-type 'gnu/linux)
              (string-prefix-p "x86_64" system-configuration)
              (fboundp 'syscall-direct) (fboundp 'alloc-bytes)
              (fboundp 'ptr-write-u32))
     (let ((inputs (if (listp input-fd) input-fd (list input-fd)))
-          (fds nil) (recheck nil))
+          (fds nil) (stdout-owners nil) (children nil) (recheck nil))
       (dolist (fd inputs)
         (when (and (integerp fd) (>= fd 0)) (push fd fds)))
       (dolist (target (if (and process just-this-one) (list process)
@@ -1535,9 +1537,14 @@ Linux x86-64 poll(2) storage is retained for the next wait."
           (let ((status (emacs-process--native-status-symbol target)))
             (cond
              ((memq status '(run stop))
-              (when (and (not (eq (emacs-process--native-metadata target :filter) t))
-                         (integerp (aref target 2)) (>= (aref target 2) 0))
-                (push (aref target 2) fds))
+              (push target children)
+              (let ((fd (aref target 2)))
+                (when (and (integerp fd) (>= fd 0)
+                           (not (eq (emacs-process--native-metadata target :filter) t))
+                           (not (eql fd (emacs-process--native-metadata
+                                         target :wait-eof-fd))))
+                  (push fd fds)
+                  (push (cons fd target) stdout-owners)))
               ;; Stderr must wake the wait even with discarded stdout.
               (let ((fd (emacs-process--native-metadata target :stderr-fd)))
                 (when (and (integerp fd) (>= fd 0)) (push fd fds))))
@@ -1553,27 +1560,77 @@ Linux x86-64 poll(2) storage is retained for the next wait."
       (when (and (fboundp 'emacs-process-events--all-fds) (not just-this-one))
         (setq fds (append (emacs-process-events--all-fds) fds)))
       (or recheck
-          (when fds
-            (let* ((count (length fds))
-                   (capacity (or (car emacs-process--wait-poll-storage) 0))
-                   (index 0))
+          (when (or fds children)
+            (let* ((count (+ (length fds) (if children 1 0)))
+                   (capacity (or (car emacs-process--wait-poll-and-signal-storage) 0))
+                   (signal-fd nil) (masked nil))
               (when (> count capacity)
                 (setq capacity (max 16 count (* 2 capacity)))
-                (setq emacs-process--wait-poll-storage
-                      (cons capacity (alloc-bytes (* capacity 8) 8))))
-              (let ((buf (cdr emacs-process--wait-poll-storage)))
-                (dolist (fd fds)
-                  (ptr-write-u32 buf (* index 8) fd)
-                  ;; Set POLLIN and clear revents.  EOF/HUP is reported even
-                  ;; though it is not included in the requested events.
-                  (ptr-write-u32 buf (+ (* index 8) 4) 1)
-                  (setq index (1+ index)))
-                (let ((result (syscall-direct 7 buf count
+                ;; Two kernel sigsets and one signalfd_siginfo follow pollfds.
+                (setq emacs-process--wait-poll-and-signal-storage
+                      (cons capacity (alloc-bytes (+ (* capacity 8) 144) 8))))
+              (let* ((buf (cdr emacs-process--wait-poll-and-signal-storage))
+                     (mask (+ buf (* capacity 8)))
+                     (old-mask (+ mask 8))
+                     (signal-info (+ mask 16)))
+                (unwind-protect
+                    (progn
+                      (when (and children (fboundp 'ptr-write-u64)
+                                 (fboundp 'ptr-read-u32))
+                        (ptr-write-u64 mask 0 #x10000) ; SIGCHLD is signal 17.
+                        (setq masked (= 0 (syscall-direct 14 0 mask old-mask 8 0 0)))
+                        (when masked
+                          (let ((fd (syscall-direct 289 -1 mask 8 #x80800 0 0)))
+                            (when (>= fd 0)
+                              (setq signal-fd fd)
+                              (push fd fds)))
+                          ;; An exit may have occurred before blocking SIGCHLD.
+                          ;; Refresh without invoking filters or sentinels.
+                          (dolist (child children)
+                            (when (or (memq (emacs-process--native-status-symbol child)
+                                            '(exit signal))
+                                      (emacs-process--native-metadata
+                                       child :pending-status-events))
+                              (setq recheck t)))))
+                      (or recheck
+                          (when fds
+                            (let ((index 0))
+                              (dolist (fd fds)
+                                (ptr-write-u32 buf (* index 8) fd)
+                                ;; Set POLLIN and clear revents.  EOF/HUP
+                                ;; is reported without requesting it.
+                                (ptr-write-u32 buf (+ (* index 8) 4) 1)
+                                (setq index (1+ index)))
+                              (let* ((delay (if (and children (null signal-fd))
+                                                (min seconds 0.01) seconds))
+                                     (result (syscall-direct
+                                              7 buf index
                                               (min 2147483647
-                                                   (max 0 (ceiling (* seconds 1000))))
+                                                   (max 0 (ceiling (* delay 1000))))
                                               0 0 0)))
-                  ;; An interrupted poll gives dispatch a chance to reap a child.
-                  (or (>= result 0) (= result -4))))))))))
+                                (when (and signal-fd (> result 0)
+                                           (/= 0 (logand (ptr-read-u32 buf 4) #x10000)))
+                                  (syscall-direct 0 signal-fd signal-info 128 0 0 0))
+                                (when (and (> result 0) stdout-owners
+                                           (fboundp 'ptr-read-u32))
+                                  (setq index 0)
+                                  (dolist (fd fds)
+                                    ;; Continue dispatching any buffered bytes
+                                    ;; on POLLIN.  A bare HUP is permanent.
+                                    (when (= #x100000
+                                             (logand #x110000 (ptr-read-u32
+                                                             buf (+ (* index 8) 4))))
+                                      (let ((owner (cdr (assq fd stdout-owners))))
+                                        (when owner
+                                          (emacs-process--native-set-metadata
+                                           owner :wait-eof-fd fd))))
+                                    (setq index (1+ index))))
+                                ;; EINTR is also a wakeup.
+                                (or (>= result 0) (= result -4)))))))
+                  (when signal-fd
+                    (syscall-direct 3 signal-fd 0 0 0 0 0))
+                  (when masked
+                    (syscall-direct 14 2 old-mask 0 8 0 0))))))))))
 
 (defun emacs-process--native-accept-until (processes budget-ms)
   "Compatibility helper: service PROCESSES through the shared wait."

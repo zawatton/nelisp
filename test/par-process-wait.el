@@ -51,17 +51,31 @@
                               (apply #'concat (nreverse events)))))
     (par-wait-delete process)))
 
+;; The parent exits while its descendant still holds the output pipe open.
+;; This requires a child status wakeup rather than pipe EOF.
+(let* ((finished nil)
+       (process (par-wait-spawn
+                 '("/bin/sh" "-c" "sleep 0.06; sleep 0.60 & exit 0")
+                 #'ignore (lambda (_ text) (setq finished text))))
+       (start (float-time)))
+  (unwind-protect
+      (progn
+        (par-wait-output process 0.50)
+        (par-wait-print (list 'child-exit finished (< (- (float-time) start) 0.35))))
+    (par-wait-delete process)))
+
 (let* ((fired nil) (finished nil)
       (limit (+ (float-time) 2))
       (process (par-wait-spawn
-                '("/bin/sleep" "0.12") #'ignore
+                '("/bin/sleep" "0.35") #'ignore
                 (lambda (&rest _) (setq finished t)))))
   (unwind-protect
-      (progn
-        (run-at-time 0.01 nil (lambda () (setq fired (if finished 'after 'before))))
+      (let ((deadline (+ (float-time) 0.01)))
+        (run-at-time 0.01 nil (lambda () (setq fired (float-time))))
         (while (and (not finished) (< (float-time) limit))
-          (par-wait-output process 0.05))
-        (par-wait-print (list 'timer fired finished)))
+          (par-wait-output process 0.23))
+        (par-wait-print (list 'timer (and fired (< (- fired deadline) 0.15))
+                              finished)))
     (par-wait-delete process)))
 
 (let* ((seen nil) (limit (+ (float-time) 2))
@@ -120,7 +134,7 @@
                      (when (= 1 (aref (nelisp-process-poll process) 0))
                        (let ((text (nelisp-process-read-output process 1)))
                          (and text (aref text 0))))))
-                  (emacs-process--wait-poll-storage nil)
+                  (emacs-process--wait-poll-and-signal-storage nil)
                   (delay (symbol-function 'emacs-command-loop--delay)))
              (unwind-protect
                  (progn
@@ -128,7 +142,7 @@
                          (lambda (_) (error "Input wait did not poll the fd")))
                    (and (not (emacs-command-loop-sit-for 1 t))
                         (eq ?z (emacs-command-loop--read-event-raw))
-                        (and emacs-process--wait-poll-storage t)))
+                        (and emacs-process--wait-poll-and-signal-storage t)))
                (fset 'emacs-command-loop--delay delay)
                (nelisp-process-delete process)))
          (let ((unread-command-events nil) (noninteractive nil))

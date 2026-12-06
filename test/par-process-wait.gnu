@@ -1,6 +1,8 @@
 (output t "readyfinalfinished
 ")
-(timer before t)
+(child-exit "finished
+" t)
+(timer t t)
 (only (fast))
 (both (fast slow))
 (no-output nil)
