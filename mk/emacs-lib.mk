@@ -2244,6 +2244,16 @@ test-runtime-dump-smoke: bake-runtime-dump
 		NEMACS_RUNTIME_DUMP="$(abspath $(NEMACS_RUNTIME_DUMP))" \
 		sh test/emacs-lib/nemacs-runtime-dump-smoke.sh
 
+
+.PHONY: test-trampver-layout1-par
+test-trampver-layout1-par: bake-runtime-dump
+	@set -eu; out=$$(mktemp); trap 'rm -f "$$out"' EXIT; \
+	ulimit -s "$(NELISP_STACK_LIMIT)" 2>/dev/null || true; \
+	NELISP_HOME="$(abspath $(NELISP_ROOT))" sh scripts/nemacs-runtime-exec.sh \
+		"$(abspath $(NELISP_BIN))" "" "$(abspath $(NEMACS_RUNTIME_DUMP))" 1 \
+		'(progn (load "$(abspath test/par-trampver-layout1.el)" nil t t) (kill-emacs 0))' > "$$out"; \
+	diff -u test/par-trampver-layout1.gnu "$$out"
+
 bake-interactive-runtime-image: $(NEMACS_INTERACTIVE_RUNTIME_IMAGE)
 
 $(NEMACS_INTERACTIVE_RUNTIME_IMAGE): $(NEMACS_INTERACTIVE_RUNTIME_IMAGE).key
