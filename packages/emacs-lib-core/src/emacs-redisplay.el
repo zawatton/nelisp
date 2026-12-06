@@ -116,6 +116,21 @@
 (require 'emacs-cc-xdisp-1)
 (require 'emacs-tui-backend)
 
+;; Forward declarations for special variables that are defined further
+;; down but referenced or set by earlier functions.
+(defvar emacs-redisplay--ml-trace-active)
+(defvar emacs-redisplay--ml-trace-path)
+(defvar emacs-redisplay--mode-line-window)
+(defvar emacs-redisplay--trace-enabled)
+(defvar emacs-redisplay--trace-header-eval-ms)
+(defvar emacs-redisplay--trace-header-key-ms)
+(defvar emacs-redisplay--trace-hi-site)
+(defvar emacs-redisplay--trace-mode-constructs)
+(defvar emacs-redisplay--trace-mode-eval-ms)
+(defvar emacs-redisplay--trace-mode-key-ms)
+(defvar emacs-redisplay--trace-shape-code)
+(defvar emacs-redisplay--trace-shape-row)
+
 ;;; Errors
 
 (define-error 'emacs-redisplay-error

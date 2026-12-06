@@ -3002,6 +3002,9 @@ buffer char at the overlay's start position."
 (ert-deftest emacs-redisplay-test-mode-line-known-forms-skip-dynamic-compilation ()
   "Known default mode-line eval forms are evaluated by direct function calls."
   (let ((mode-line-modes-delimiters '("[" . "]"))
+        ;; Start from an empty cache; earlier tests may have filled the
+        ;; global one.
+        (emacs-redisplay--ml-eval-cache (make-hash-table :test #'equal))
         (buffer (generate-new-buffer " *redisplay-mode-line-known-eval*")))
     (unwind-protect
         (progn
