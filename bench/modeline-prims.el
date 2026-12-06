@@ -1,5 +1,7 @@
 ;;; modeline-prims.el --- Measure mode-line primitives -*- lexical-binding: t; -*-
 
+(defvar modeline-prims--small-file nil)
+
 (defconst modeline-prims-time '(26000 1234 0 0))
 
 (defvar-local modeline-prims-enabled nil)
@@ -45,6 +47,13 @@
 (defconst modeline-prims-rows
   '((control nil)
     (display-time-update (display-time-update))
+    (load-average (load-average))
+    (load-average-float (load-average t))
+    (temp-buffer (with-temp-buffer nil))
+    (small-file-insert
+     (with-temp-buffer (insert-file-contents modeline-prims--small-file)))
+    (display-time-file-nonempty-p
+     (display-time-file-nonempty-p modeline-prims--small-file))
     (segment-eval (modeline-prims--evaluate-segments))
     (clock (format-time-string "%H:%M"))
     (date (format-time-string "%Y-%m-%d %a" modeline-prims-time))
@@ -92,7 +101,7 @@
 
 (defun modeline-prims-run (&optional n only)
   "Time N calls per sample, optionally restricting the run to row ONLY."
-  (when (or (null only) (eq only 'display-time-update))
+  (when (or (null only) (memq only '(display-time-update display-time-file-nonempty-p)))
     (modeline-prims--load-clock))
   (when (or (null only) (eq only 'segment-eval))
     (require 'subr-x))
@@ -109,15 +118,21 @@
       (dolist (part (cdr mode-line-format))
         (unless (stringp (eval (cadr part)))
           (error "Mode-line segment did not produce a string: %S" part))))
-    (if (or (null only) (eq only 'display-time-update))
-        (unwind-protect
-            (progn
-              (display-time-mode 1)
-              (unless (and display-time-mode (not (equal display-time-string "")))
-                (error "The display-time fixture did not initialize"))
-              (modeline-prims--measure modeline-prims-rows (or n 2000) only))
-          (display-time-mode -1))
-      (modeline-prims--measure modeline-prims-rows (or n 2000) only))))
+    (let ((modeline-prims--small-file
+           (when (or (null only) (memq only '(small-file-insert display-time-file-nonempty-p)))
+             (make-temp-file "modeline-prims-" nil nil (make-string 50 ?x)))))
+      (unwind-protect
+          (if (or (null only) (eq only 'display-time-update))
+              (unwind-protect
+                  (progn
+                    (display-time-mode 1)
+                    (unless (and display-time-mode (not (equal display-time-string "")))
+                      (error "The display-time fixture did not initialize"))
+                    (modeline-prims--measure modeline-prims-rows (or n 2000) only))
+                (display-time-mode -1))
+            (modeline-prims--measure modeline-prims-rows (or n 2000) only))
+        (when modeline-prims--small-file
+          (delete-file modeline-prims--small-file))))))
 
 (defun modeline-prims--measure (rows n only)
   (let ((gc-cons-threshold most-positive-fixnum)

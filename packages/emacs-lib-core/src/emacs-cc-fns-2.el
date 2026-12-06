@@ -10,17 +10,32 @@
             i (1+ i)))
     h))
 
+(defun emacs-cc-fns-2--load-average-values (text use-floats)
+  "Read the first three fields of Linux load average TEXT."
+  (let ((offset 0)
+        (values nil))
+    (dotimes (_ 3)
+      (let* ((field (read-from-string text offset))
+             (value (car field)))
+        (unless (and (numberp value) (>= value 0))
+          (error "Invalid load average field"))
+        (setq offset (cdr field))
+        (push (if use-floats (float value) (truncate (* value 100.0)))
+              values)))
+    (nreverse values)))
+
 (unless (fboundp 'load-average)
   (defun load-average (&optional use-floats)
-    "Return list of 1 minute, 5 minute and 15 minute load averages.
-When USE-FLOATS is non-nil, return unscaled floats."
-    (let ((file (and (fboundp 'file-readable-p) (file-readable-p "/proc/loadavg"))))
-      (unless file (error "Could not obtain load average"))
-      (with-temp-buffer
-        (insert-file-contents "/proc/loadavg")
-        (let* ((parts (split-string (buffer-string) "[ \t\n]+" t))
-               (vals (mapcar 'string-to-number (butlast parts (- (length parts) 3)))))
-          (mapcar (lambda (x) (if use-floats x (truncate (* x 100)))) vals))))))
+    "Return the one, five and fifteen minute system load averages.
+Each value is multiplied by 100 and truncated to an integer.
+When USE-FLOATS is non-nil, return the unscaled floats."
+    (or (and (fboundp 'rdf)
+             (condition-case nil
+                 (let ((text (rdf "/proc/loadavg")))
+                   (when text
+                     (emacs-cc-fns-2--load-average-values text use-floats)))
+               (error nil)))
+        (error "load-average not implemented for this operating system"))))
 
 (unless (fboundp 'locale-info)
   (defun locale-info (item)
