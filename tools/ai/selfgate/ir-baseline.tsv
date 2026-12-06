@@ -18,7 +18,8 @@ bs	1	1873565036
 pp	8	281513483
 fs	1	1558398917
 fl	1	5840700899
-# JSON: medians of three fresh Callgrind pairs on r63 (bd83ac3c2).
-# jp range 199851553..199853160; js range 112286040..112288535.
-jp	3	199851974
-js	3	112288413
+# JSON: medians of three fresh Callgrind pairs on r64 (60aabfa71).
+# jp range 199852536..199855338.
+# js range 112287031..112290254.
+jp	3	199852767
+js	3	112287757

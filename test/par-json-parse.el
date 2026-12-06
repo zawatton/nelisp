@@ -47,3 +47,17 @@
   (json-parse-string (unibyte-string 34 #xed #xa0 #x80 34)))
 (par-json-parse-case truncated-utf8
   (json-parse-string (unibyte-string 34 #xf0 #x9f)))
+(par-json-parse-case plain-string-storage
+  (let* ((text "[{\"name\":\"same\"},{\"name\":\"same\"}]")
+         (input (propertize (string-as-unibyte text) 'face 'bold))
+         (objects (json-parse-string input))
+         (first (gethash "name" (aref objects 0)))
+         (second (gethash "name" (aref objects 1))))
+    (aset first 0 ?S)
+    (list first second (multibyte-string-p first)
+          (multibyte-string-p second)
+          (get-text-property 0 'face first)
+          (json-parse-string (string-to-multibyte text) :object-type 'alist))))
+(par-json-parse-case plain-empty-string
+  (let ((text (json-parse-string "\"\"" :array-type 'list)))
+    (list text (multibyte-string-p text))))

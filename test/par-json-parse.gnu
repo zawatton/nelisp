@@ -15,3 +15,5 @@
 (overlong-utf8 ((json-utf8-decode-error 1 nil 3) "invalid utf-8 encoding: 1, nil, 3"))
 (surrogate-utf8 ((json-utf8-decode-error 1 nil 4) "invalid utf-8 encoding: 1, nil, 4"))
 (truncated-utf8 ((json-end-of-file 1 nil 3) "End of file while parsing JSON: 1, nil, 3"))
+(plain-string-storage ("Same" "same" t t nil [((name . "same")) ((name . "same"))]))
+(plain-empty-string ("" t))
