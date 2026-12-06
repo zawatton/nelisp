@@ -2198,6 +2198,24 @@ $(NEMACS_RUNTIME_IMAGE): $(NEMACS_RUNTIME_IMAGE).key
 .PHONY: bake-runtime-dump
 bake-runtime-dump: $(NEMACS_RUNTIME_DUMP)
 
+# Use a fresh prefix so a previous stage cannot retain stale Lisp or bytecode.
+# The on-disk runtime tree layout matches NELISP_HOME and dump relocation.
+NEMACS_STAGE_DIR ?=
+.PHONY: stage-runtime
+stage-runtime:
+	sh tools/dev/nemacs-stage-runtime.sh "$(NEMACS_STAGE_DIR)" "$(NELISP_BIN)" $(EMACS)
+	$(MAKE) -C "$(NEMACS_STAGE_DIR)" -f mk/emacs-lib.mk bake-runtime-dump \
+		NELISP_ROOT=. NELISP_BIN=target/nelisp EMACS="$(EMACS)" \
+		BUILD_DIR=build NEMACS_BOOTSTRAP_BUNDLE=build/nemacs-bootstrap.el \
+		NEMACS_RUNTIME_DUMP=build/nemacs-runtime.dump NELISP_BOOTSTRAP_VENDOR_DIR=
+	NEMACS_HOME="$(abspath $(NEMACS_STAGE_DIR))" NELISP_HOME="$(abspath $(NEMACS_STAGE_DIR))" \
+		NEMACS_NELISP="$(abspath $(NEMACS_STAGE_DIR))/target/nelisp" \
+		NEMACS_RUNTIME_DUMP="$(abspath $(NEMACS_STAGE_DIR))/build/nemacs-runtime.dump" \
+		NEMACS_NELISP_STACK="$(NELISP_STACK_LIMIT)" \
+		"$(abspath $(NEMACS_STAGE_DIR))/bin/nemacs" --batch -Q --no-banner \
+		-l "$(abspath $(NEMACS_STAGE_DIR))/test/emacs-lib/nemacs-stage-runtime-smoke.el"
+
+
 .PHONY: bake-terminal-runtime-dump
 bake-terminal-runtime-dump: $(NEMACS_TERMINAL_RUNTIME_DUMP)
 
@@ -2226,6 +2244,16 @@ test-runtime-dump-smoke: bake-runtime-dump
 	NELISP_HOME="$(abspath $(NELISP_ROOT))" NELISP_BIN="$(abspath $(NELISP_BIN))" \
 		NEMACS_RUNTIME_DUMP="$(abspath $(NEMACS_RUNTIME_DUMP))" \
 		sh test/emacs-lib/nemacs-runtime-dump-smoke.sh
+
+
+.PHONY: test-trampver-layout1-par
+test-trampver-layout1-par: bake-runtime-dump
+	@set -eu; out=$$(mktemp); trap 'rm -f "$$out"' EXIT; \
+	ulimit -s "$(NELISP_STACK_LIMIT)" 2>/dev/null || true; \
+	NELISP_HOME="$(abspath $(NELISP_ROOT))" sh scripts/nemacs-runtime-exec.sh \
+		"$(abspath $(NELISP_BIN))" "" "$(abspath $(NEMACS_RUNTIME_DUMP))" 1 \
+		'(progn (load "$(abspath test/par-trampver-layout1.el)" nil t t) (kill-emacs 0))' > "$$out"; \
+	diff -u test/par-trampver-layout1.gnu "$$out"
 
 bake-interactive-runtime-image: $(NEMACS_INTERACTIVE_RUNTIME_IMAGE)
 
