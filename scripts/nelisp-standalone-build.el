@@ -11164,56 +11164,14 @@ REPL-facing module it feeds."
                               (i64-to-f64 4611686018427387903)) 1)
                   (f64-to-i64-trunc (bits-to-f64 scaled))
                 4611686018427387903))))))
-    (defun nl_gc_linux_vsize ()
-      ;; Linux x86-64 statm reports the virtual address space in 4 KiB
-      ;; pages, including mappings outside the Lisp allocator. Read the
-      ;; first field into fixed scratch so this check cannot allocate.
-      ,(if (eq (nelisp-standalone-arena-rewrite-target) 'linux-x86_64)
-           '(let* ((lock (+ (data-addr nl_gc_policy) 80))
-                   (buf (+ lock 8)) (i 0) (pages 0) (n 0))
-              (if (= (atomic-compare-exchange lock 0 1) 0) -1
-                (seq
-                 ;; "/proc/self/statm" followed by NUL padding.
-                 (ptr-write-u64 buf 0 7310238724270485551)
-                 (ptr-write-u64 buf 8 7887036000209167980)
-                 (ptr-write-u64 buf 16 0)
-                 (setq n (nl_os_read_file_cpath buf buf 24))
-                 (while (and (< i n) (>= (heap-read-u8 buf i) 48)
-                             (<= (heap-read-u8 buf i) 57))
-                   (setq pages (+ (* pages 10) (- (heap-read-u8 buf i) 48)))
-                   (setq i (+ i 1)))
-                 (ptr-write-u64 lock 0 0)
-                 (if (and (> i 0) (< i n)) (* pages 4096) 0))))
-         0))
-    (defun nl_gc_emergency_usage ()
-      (let* ((actual (nl_gc_linux_vsize))
-             (strings (data-addr nl_strings_state)))
-        (if (/= actual 0) actual
-          ;; Without procfs, use arena reservations, typed group mappings,
-          ;; and an upper estimate of string growth since the last sweep.
-          ;; Charge another 2 GiB for mappings this estimate cannot see.
-          (+ 2147483648
-             (+ (heap-read-u64 268436184 0)
-                (+ (* (heap-read-u64 (data-addr nl_typed_alloc) 64) 524288)
-                   (+ (* (heap-read-u64 strings 48) 2)
-                      (- (heap-read-u64 strings 88)
-                         (heap-read-u64 (data-addr nl_gc_policy) 64)))))))))
     (defun nl_gc_policy_reset ()
-      (let* ((p (data-addr nl_gc_policy)))
-        (seq
-         (ptr-write-u64 p 32 (nl_gc_lisp_bytes))
-         (ptr-write-u64 p 64 (heap-read-u64 (data-addr nl_strings_state) 88))
-         ;; Start at 6 GiB under the 8 GiB process cap. If a large live
-         ;; heap remains after a sweep, pace retries by another 128 MiB.
-         (let ((next (+ (nl_gc_emergency_usage) 134217728)))
-           (ptr-write-u64 p 72 (if (< next 6442450944) 6442450944 next)))
-         0)))
+      (seq (ptr-write-u64 (data-addr nl_gc_policy) 32 (nl_gc_lisp_bytes))
+           0))
     (defun nl_gc_policy_due ()
-      (let* ((p (data-addr nl_gc_policy)) (debt (nl_gc_policy_debt))
+      (let* ((debt (nl_gc_policy_debt))
              (limit (nl_gc_policy_limit debt)))
-        (seq
-         (ptr-write-u64 (data-addr nl_gc_stats) 8 limit)
-         (or (> debt limit) (>= (nl_gc_emergency_usage) (heap-read-u64 p 72))))))
+        (seq (ptr-write-u64 (data-addr nl_gc_stats) 8 limit)
+             (> debt limit))))
     (defun nl_gc_clock_ns ()
       ;; Linux has a raw monotonic clock. Other targets can use the same
       ;; wall clock as float-time, written into scratch without consing.
@@ -11300,7 +11258,7 @@ REPL-facing module it feeds."
          (- (heap-read-u64 (data-addr nl_gc_until_base) 0)
             (heap-read-u64 (data-addr nl_gc_until) 0))))
     ;; Allocation spends a short physical slice and a negative balance
-    ;; wakes the next poll. Keep no more than 4 MiB between pressure checks.
+    ;; wakes the next logical-debt poll.
     ;; Before the Lisp policy starts, keep the legacy 64 MiB backstop.
     (defun nl_gc_budget_refill ()
       (let* ((st (data-addr nl_gc_stats))
@@ -11373,7 +11331,7 @@ REPL-facing module it feeds."
             0 1))))
     ;; Ordinary safepoints share one budget. The allocation fast paths
     ;; spend physical bytes to wake the poll no later than the logical debt
-    ;; can cross its limit, and cap the sleep at 4 MiB for pressure checks.
+    ;; can cross its limit, with a physical slice of at most 4 MiB.
     (defun nl_gc_policy_poll ()
       (if (>= (heap-read-u64 (data-addr nl_gc_until) 0) 0) 0
         (if (= (nl_gc_policy_due) 1) 1
@@ -17198,10 +17156,8 @@ list groups retain the original leaves/default exactly."
     ;; Doc 215 builtin word ABI: bf_gc_pressure_w returns the result WORD (0 = signal stashed).
     (defun bf_gc_pressure_w (_pad)
       (if (= (nl_gc_policy_active) 1)
-          (let* ((p (data-addr nl_gc_policy)) (debt (nl_gc_policy_debt)))
-            (wf_write_int_w
-             0 (if (>= (nl_gc_emergency_usage) (heap-read-u64 p 72)) 100
-                 (/ (* debt 100) (nl_gc_policy_limit debt)))))
+          (let ((debt (nl_gc_policy_debt)))
+            (wf_write_int_w 0 (/ (* debt 100) (nl_gc_policy_limit debt))))
         (bf_gc_pressure_legacy_w)))
     (defun bf_gc_pressure_legacy_w ()
       (let* ((st (data-addr nl_gc_stats))
