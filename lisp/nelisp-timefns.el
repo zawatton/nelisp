@@ -1164,9 +1164,17 @@ PAD is ?0 (zero), ?_ (space), ?- (none), ?+ (sign) or ?z (default ZERO_PAD)."
       (signal 'wrong-type-argument (list 'stringp format-string)))
     (let* ((ts (if (integerp time) nil (nelisp--tf-timespec time)))
            (secs (if ts (car ts) time)) (nsec (if ts (cdr ts) 0))
-           (z (nelisp--tf-zone zone))
-           (lt (nelisp--tf-localtime secs z)))
-      (nelisp--tf-run (nelisp--tf-plan format-string) lt secs nsec (nth 7 lt) nil ?z -1))))
+           (z (nelisp--tf-zone zone)))
+      ;; %H:%M and %R only need the local seconds within the day.
+      ;; Keep the full civil-date overflow checks for extreme dates.
+      (if (and (<= -1000000000000 secs 1000000000000)
+               (or (equal format-string "%H:%M") (equal format-string "%R")))
+          (let* ((info (if (eq (aref z 0) 0) (aref z 1) (nelisp--tf-info z secs)))
+                 (sod (nelisp--tf-md (+ secs (car info)) 86400)))
+            (concat (aref nelisp--tf-d2 (/ sod 3600)) ":"
+                    (aref nelisp--tf-d2 (% (/ sod 60) 60))))
+        (let ((lt (nelisp--tf-localtime secs z)))
+          (nelisp--tf-run (nelisp--tf-plan format-string) lt secs nsec (nth 7 lt) nil ?z -1))))))
 
 (unless (fboundp 'current-time-string)
   (defun current-time-string (&optional specified-time zone)
