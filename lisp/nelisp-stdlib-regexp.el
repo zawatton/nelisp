@@ -3375,7 +3375,6 @@ The ASCII values come from one bulk read when the table has one."
   "Fill the class map of `nlre--nat-caps' for the current syntax table.
 A refill also fills the assertion map (`nlre--nat-maps-fill')."
   (nlre--install-syntax-cache-hook)
-  (nlre--nat-check-word-categories)
   (let ((key (and nlre--syntax-table-reader (funcall nlre--syntax-table-reader))))
     (unless (and (eq key nlre--nat-cls-key)
                  (= nlre--syntax-cache-generation nlre--nat-cls-gen))
@@ -3414,7 +3413,12 @@ char-table was written, so a raw `aset' on a syntax table is seen.")
   (let ((fl (aref (car entry) 8)))
     (and (>= (length nlre--nat-caps) 460)
          (nlre--nat-class-properties-safe-p fl)
-         (progn (nlre--nat-cls-fill) t))))
+         (progn
+           ;; Only word boundary assertions consult script and category
+           ;; rules. Class atoms and wide sets use the syntax maps alone.
+           (when (/= 0 (logand fl 16)) (nlre--nat-check-word-categories))
+           (nlre--nat-cls-fill)
+           t))))
 
 (defun nlre--nat-sm-cls (regexp string start max-end)
   "`string-match' for class programs.  Return t when declined."

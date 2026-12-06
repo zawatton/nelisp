@@ -31,3 +31,25 @@
                  (string-match-p "\\b" subject 1)
                  (string-match-p "\\B" subject 1)))
     (terpri)))
+;; A class-only match may reuse syntax without preparing word-boundary rules.
+;; A following class-plus-assertion match must still see changed rules.
+(let ((case-fold-search nil)
+      (regexp "\\b[[:word:]]+")
+      (text "日本漢漢 Café"))
+  (with-temp-buffer
+    (insert "ZZ" text "ZZ")
+    (dolist (narrow '(nil t))
+      (save-restriction
+        (when narrow (narrow-to-region 3 (- (point-max) 2)))
+        (dolist (style '(default forced default))
+          (let ((word-separating-categories
+                 (if (eq style 'default) word-separating-categories '((nil . nil)))))
+            ;; Alternate a class-only regexp with a class and an assertion.
+            (goto-char (+ (point-min) (if narrow 1 3)))
+            (prin1 (list narrow style
+                         (looking-at "[[:word:]]+")
+                         (match-string 0)
+                         (looking-at regexp)
+                         (string-match regexp text 1)
+                         (match-string 0 text)))
+            (terpri)))))))
