@@ -42187,10 +42187,10 @@ bytes are written into a fresh 8-byte buffer instead."
             (ptr-write-u64 view 16 data)
             (ptr-write-u64 view 24 end)
             (let* ((form (nelisp_reader_parse_one_with_load_file_name_w
-                          view cursor 0 pool 0 (bf_read_load_file_name_w env 0))))
+                          view cursor env pool 0 (bf_read_load_file_name_w env 0))))
               (if (and (/= form 0) (/= form 2)
                        (= (bf_read_one_native_compatible_p
-                           src start (heap-sexp-payload cursor) 1) 1))
+                           src start (heap-sexp-payload cursor) 2) 1))
                   form
                 ;; Return the start of the unread form to the Lisp loader.
                 ;; None of the earlier forms in the stream will be replayed.
@@ -42846,12 +42846,12 @@ bytes are written into a fresh 8-byte buffer instead."
               ;; interpreted reader, which implements GNU's semantics.
               ((and (= byte 35) (< (+ at 1) end)
                     (= (heap-read-u8 data (+ at 1)) 64))
-               (if (= compiled 1)
+               (if (> compiled 0)
                    (setq at (nelisp_reader_skip_lazy_p data (+ at 2) end))
                  (setq ok 0)))
               ((and (= byte 35) (< (+ at 1) end)
                     (or (= (heap-read-u8 data (+ at 1)) 40)
-                        (= (heap-read-u8 data (+ at 1)) 94)))
+                        (and (/= compiled 2) (= (heap-read-u8 data (+ at 1)) 94))))
                (setq ok 0))
               ;; Escaped atom bytes cannot open a string or spell `##'.
               ((= byte 92) (setq at (+ at 2)))
@@ -42901,7 +42901,9 @@ bytes are written into a fresh 8-byte buffer instead."
     ;; The source loader requests external-byte validation with t.  It uses
     ;; byte offsets into a unibyte string and retries a t result on a
     ;; converted window.  The compiled loader passes 1 for UTF-8-Emacs
-    ;; bytes.  Nil still means the native parser declined.
+    ;; bytes.  The source loader passes 2 after validating the entire
+    ;; external UTF-8 file and ruling out a load-file-name reader reference.
+    ;; Nil still means the native parser declined.
     (defun bf_read_one_from_string_native_w (args env _pad)
       (if (/= (wf_arg_word args 3) 7)
           (bf_read_one_from_string_native_inner_w args env 0)
@@ -42925,7 +42927,8 @@ bytes are written into a fresh 8-byte buffer instead."
          (byte-end (if (>= hint-byte 0) byte-len
                      (if (<= end start) byte-start (bf_read_one_cb src end byte-len))))
          (view (alloc-bytes 32 8)) (cursor (alloc-bytes 32 8))
-         (context (bf_read_load_file_name_w env 0))
+         (context (if (= (wf_arg_word args 3) (nl_imm_int 2)) 3
+                    (bf_read_load_file_name_w env 0)))
          (limit (let* ((n (* 4 (- byte-end byte-start))))
                   (if (< n 256) 256 (if (> n 4194304) 4194304 n))))
          (cap (if (> limit 256) 256 limit))
@@ -55469,8 +55472,14 @@ resolved fine.  Same feature, different answer per entry point."
    "(defun nelisp--lh-fun (symbol) (nelisp--lh-attach (cons 'defun symbol)))\n"
    "(defun nelisp--lh-req (feature) (nelisp--lh-attach-once (cons 'require feature)))\n"
    "(defun nelisp--lh-record (file entries)\n"
-   "  (setq load-history\n"
-   "        (cons (cons file entries) (delq (assoc file load-history) load-history))))\n"
+   "  (let ((history load-history) previous)\n"
+   "    ;; Reloading the newest file can drop its old head directly.\n"
+   "    (while (and history (equal file (caar history)))\n"
+   "      (setq history (cdr history)))\n"
+   "    ;; Avoid a second scan on first loads, when there is nothing to remove.\n"
+   "    (while (setq previous (assoc file history))\n"
+   "      (setq history (delq previous history)))\n"
+   "    (setq load-history (cons (cons file entries) history))))\n"
    "(defun nelisp--lh-take (file)\n"
    "  (nelisp--lh-select file)\n"
    "  (prog1 (nreverse current-load-list)\n"
@@ -55490,7 +55499,7 @@ resolved fine.  Same feature, different answer per entry point."
    "      (progn\n"
    "        (nelisp--lh-record event (nelisp--lh-take event))\n"
    "        (do-after-load-evaluation event))\n"
-   "    (nelisp--lh-attach-once (cons 'provide event))\n"
+   "    (nelisp--lh-attach (cons 'provide event))\n"
    "    (let ((elt (assq event after-load-alist)))\n"
    "      (when elt (mapc #'funcall (cdr elt))))))\n"
    ;; `string-empty-p' lives in simple.el, outside the bootstrap libraries;
