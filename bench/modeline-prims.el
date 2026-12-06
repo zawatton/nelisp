@@ -2,12 +2,6 @@
 
 (defconst modeline-prims-time '(26000 1234 0 0))
 
-(defun modeline-prims-segments ()
-  (let* ((clock (format-time-string "%H:%M"))
-         (name (propertize (buffer-name) 'face 'bold))
-         (text (concat clock " " name)))
-    (string-width text)))
-
 (defvar-local modeline-prims-enabled nil)
 (defvar-local modeline-prims-project nil)
 (defvar-local modeline-prims-branch nil)
@@ -73,8 +67,7 @@
     (getenv-internal-present (getenv-internal "MODELINE_PRIMS_PRESENT"))
     (getenv-internal-absent (getenv-internal "MODELINE_PRIMS_MISSING"))
     (char-width-ascii (char-width ?a))
-    (char-width-cjk (char-width ?日))
-    (segments (modeline-prims-segments))))
+    (char-width-cjk (char-width ?日))))
 
 (defun modeline-prims--loop (fn n)
   (let ((i 0))
