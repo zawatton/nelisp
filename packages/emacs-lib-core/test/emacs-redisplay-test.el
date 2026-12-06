@@ -32,6 +32,7 @@
 (require 'emacs-tui-backend)
 (require 'emacs-redisplay)
 (require 'emacs-frame-pixels)
+(require 'emacs-faces-builtins)
 
 
 ;; Optional NeLisp upstream APIs — guarded require so the test file
@@ -344,6 +345,120 @@
                         (get-text-property 0 'mouse-face formatted)))
             (should (get-text-property 0 'mode-line-elt-no formatted))))
       (kill-buffer buffer))))
+
+(defvar emacs-redisplay-test--fresh-format-counter 0)
+
+(ert-deftest emacs-redisplay-test-face-resolution-cache-is-frame-scoped-and-invalidated ()
+  "Face resolutions are shared per frame and dropped on face invalidation."
+  (let ((emacs-redisplay--face-resolution-cache nil)
+        (emacs-redisplay--face-resolution-key nil)
+        (emacs-redisplay--face-resolution-persistent-cache
+         (make-hash-table :test #'equal))
+        (emacs-redisplay--face-generation 0)
+        (emacs-redisplay--face-frame 'frame-a)
+        (emacs-redisplay--mode-line-window nil)
+        (emacs-redisplay--face-cache (make-hash-table :test #'equal))
+        (resolution-count 0)
+        (face nil))
+    (cl-letf (((symbol-function 'emacs-redisplay--face-resolve-spec-uncached)
+               (lambda (_spec _depth _seen)
+                 (setq resolution-count (1+ resolution-count))
+                 (list :generation emacs-redisplay--face-generation))))
+      (setq face (emacs-redisplay--face-resolve-spec 'mode-line 0 nil))
+      (should (equal face
+                     (emacs-redisplay--face-resolve-spec 'mode-line 0 nil)))
+      (should (= resolution-count 1))
+      (let ((emacs-redisplay--face-frame 'frame-b))
+        (emacs-redisplay--face-resolve-spec 'mode-line 0 nil))
+      (should (= resolution-count 2))
+      (emacs-redisplay-face-cache-clear)
+      (should-not (equal face
+                         (emacs-redisplay--face-resolve-spec 'mode-line 0 nil)))
+      (should (= resolution-count 3)))))
+
+(ert-deftest emacs-redisplay-test-face-cache-invalidates-public-mutations-and-is-bounded ()
+  "Face mutations invalidate resolution entries and the persistent table is bounded."
+  (let ((emacs-redisplay--face-resolution-cache nil)
+        (emacs-redisplay--face-resolution-key nil)
+        (emacs-redisplay--face-resolution-persistent-cache
+         (make-hash-table :test #'equal))
+        (emacs-redisplay--face-generation 0))
+    (emacs-faces-set-attribute 'r38-cache-face nil :foreground "red")
+    (let ((generation emacs-redisplay--face-generation))
+      (emacs-faces-set-attribute 'r38-cache-face nil :foreground "blue")
+      (should (> emacs-redisplay--face-generation generation)))
+    (when (fboundp 'face-spec-set)
+      (should (advice-member-p
+               #'emacs-faces-builtins--invalidate-redisplay-face-cache
+               'face-spec-set))
+      (let ((generation emacs-redisplay--face-generation))
+        (face-spec-set 'r38-cache-face '((t (:foreground "green"))))
+        (should (> emacs-redisplay--face-generation generation))))
+    (when (fboundp 'set-face-attribute)
+      (should (advice-member-p
+               #'emacs-faces-builtins--invalidate-redisplay-face-cache
+               'set-face-attribute))
+      (unless (facep 'r38-public-cache-face)
+        (make-face 'r38-public-cache-face))
+      (let ((generation emacs-redisplay--face-generation))
+        (set-face-attribute 'r38-public-cache-face nil :foreground "yellow")
+        (should (> emacs-redisplay--face-generation generation))))
+    (dolist (function '(custom-theme-set-faces enable-theme disable-theme
+                        load-theme))
+      (when (fboundp function)
+        (should (advice-member-p
+                 #'emacs-faces-builtins--invalidate-redisplay-face-cache
+                 function))))
+    (when (require 'face-remap nil t)
+      (let ((generation emacs-redisplay--face-generation)
+            cookie)
+        (setq cookie (face-remap-add-relative 'default '(:height 1.1)))
+        (should (> emacs-redisplay--face-generation generation))
+        (setq generation emacs-redisplay--face-generation)
+        (face-remap-remove-relative cookie)
+        (should (> emacs-redisplay--face-generation generation))))
+    (with-temp-buffer
+      (setq-local face-remapping-alist nil)
+      (let ((key (emacs-redisplay--face-resolution-context-key)))
+        (setq-local face-remapping-alist '((default (:height 1.2))))
+        (should-not (equal key
+                           (emacs-redisplay--face-resolution-context-key)))))
+    (dotimes (index (+ emacs-redisplay--face-resolution-cache-limit 32))
+      (emacs-redisplay--face-resolve-spec
+       (intern (format "r38-cache-face-%d" index)) 0 nil))
+    (should (<= (hash-table-count
+                 emacs-redisplay--face-resolution-persistent-cache)
+                emacs-redisplay--face-resolution-cache-limit))))
+
+(ert-deftest emacs-redisplay-test-format-mode-line-evaluates-every-call ()
+  "Public mode-line formatting evaluates each `:eval' on every call."
+  (let* ((buffer (generate-new-buffer " *redisplay-eval-freshness*"))
+         (window (selected-window))
+         (emacs-redisplay-test--fresh-format-counter 0)
+         (format '((:eval
+                   (number-to-string
+                    (cl-incf emacs-redisplay-test--fresh-format-counter)))))
+         (noninteractive nil))
+    (unwind-protect
+        (cl-letf (((symbol-function 'emacs-window-selected-window)
+                   (lambda () window))
+                  ((symbol-function 'emacs-window-window-buffer)
+                   (lambda (&optional _window) buffer))
+                  ((symbol-function 'emacs-window-window-frame)
+                   (lambda (&optional _window) nil))
+                  ((symbol-function 'emacs-window-window-parameter)
+                   (lambda (&rest _args) nil))
+                  ((symbol-function 'format-mode-line)
+                   (lambda (format &optional face win buf)
+                     (emacs-redisplay-format-mode-line
+                      format face (or win window) (or buf buffer)))))
+          (let ((first (format-mode-line format nil window buffer))
+                second)
+            (setq second (format-mode-line format nil window buffer))
+            (should (equal first "1"))
+            (should (equal second "2"))
+            (should-not (equal first second))))
+      (when (buffer-live-p buffer) (kill-buffer buffer)))))
 
 (ert-deftest emacs-redisplay-test-redisplay-multi-line-buffer ()
   "Multi-line buffer fills consecutive rows."
@@ -2887,6 +3002,9 @@ buffer char at the overlay's start position."
 (ert-deftest emacs-redisplay-test-mode-line-known-forms-skip-dynamic-compilation ()
   "Known default mode-line eval forms are evaluated by direct function calls."
   (let ((mode-line-modes-delimiters '("[" . "]"))
+        ;; Start from an empty cache; earlier tests may have filled the
+        ;; global one.
+        (emacs-redisplay--ml-eval-cache (make-hash-table :test #'equal))
         (buffer (generate-new-buffer " *redisplay-mode-line-known-eval*")))
     (unwind-protect
         (progn
@@ -2899,6 +3017,25 @@ buffer char at the overlay's start position."
           (should (= 0 (hash-table-count emacs-redisplay--ml-eval-cache))))
       (when (buffer-live-p buffer) (kill-buffer buffer)))))
 
+(ert-deftest emacs-redisplay-test-mode-line-eval-calls-simple-functions-directly ()
+  "Simple zero-argument mode-line calls bypass the general eval cache."
+  (let ((buffer (generate-new-buffer " *redisplay-mode-line-direct-call*"))
+        (calls 0) (seen-buffer nil)
+        (emacs-redisplay--ml-eval-cache (make-hash-table :test #'equal)))
+    (unwind-protect
+        (cl-letf (((symbol-function 'emacs-redisplay-test--zero-arg-mode-line-call)
+                   (lambda () (setq calls (1+ calls)
+                                    seen-buffer (current-buffer))
+                     "fast")))
+          (should (equal "fast"
+                         (emacs-redisplay--ml-eval-form
+                          '(emacs-redisplay-test--zero-arg-mode-line-call)
+                          buffer)))
+          (should (= calls 1))
+          (should (eq seen-buffer buffer))
+          (should (= 0 (hash-table-count emacs-redisplay--ml-eval-cache))))
+      (when (buffer-live-p buffer) (kill-buffer buffer)))))
+
 (ert-deftest emacs-redisplay-test-precompiles-first-edit-hot-path ()
   "Register hot redisplay functions before an interactive edit reaches them."
   (let (registered)
@@ -2907,7 +3044,39 @@ buffer char at the overlay's start position."
       (emacs-redisplay--precompile-hot-path-functions))
     (should (memq 'emacs-redisplay--snapshot-line-spans registered))
     (should (memq 'emacs-redisplay--shift-row-positions registered))
-    (should (memq 'emacs-redisplay--mode-line-point-codes registered))))
+    (should (memq 'emacs-redisplay--mode-line-point-codes registered))
+    (should (memq 'emacs-redisplay--ml-update-line-index-after-change
+                  registered))))
+
+(ert-deftest emacs-redisplay-test-public-simple-eval-fast-path-preserves-properties-and-freshness ()
+  "The public simple :eval path matches span formatting and runs once."
+  (let* ((buffer (generate-new-buffer " *redisplay-public-fast-eval*"))
+         (window (selected-window))
+         (calls 0)
+         (format '(:eval (emacs-redisplay-test--public-fast-eval-value)))
+         (noninteractive nil))
+    (unwind-protect
+        (cl-letf (((symbol-function 'emacs-window-selected-window)
+                   (lambda () window))
+                  ((symbol-function 'emacs-window-window-buffer)
+                   (lambda (&optional _window) buffer))
+                  ((symbol-function 'emacs-window-window-frame)
+                   (lambda (&optional _window) nil))
+                  ((symbol-function 'emacs-window-window-parameter)
+                   (lambda (&rest _args) nil))
+                  ((symbol-function 'emacs-redisplay-test--public-fast-eval-value)
+                   (lambda ()
+                     (setq calls (1+ calls))
+                     (propertize "fast" 'face 'shadow 'help-echo "retained"))))
+          (let ((fast (emacs-redisplay-format-mode-line format nil window buffer)))
+            (should (= calls 1))
+            (let ((emacs-redisplay--ml-fast-public-eval nil)
+                  (slow (emacs-redisplay-format-mode-line format nil window buffer)))
+              (should (= calls 2))
+              (should (equal-including-properties fast slow))
+              (should (equal "retained" (get-text-property 0 'help-echo fast)))
+              (should (= 2 (get-text-property 0 'mode-line-elt-no fast))))))
+      (when (buffer-live-p buffer) (kill-buffer buffer)))))
 
 (ert-deftest emacs-redisplay-test-mode-line-eval-compiles-form-once ()
   "Cached mode-line :eval functions read current buffer-local state each time."
@@ -2930,6 +3099,50 @@ buffer char at the overlay's start position."
                    (gethash 'emacs-redisplay-test--mode-line-eval-value
                             emacs-redisplay--ml-eval-cache))))
       (when (buffer-live-p buffer) (kill-buffer buffer)))))
+
+(ert-deftest emacs-redisplay-test-dynamic-mode-line-snapshots-cache-by-inputs ()
+  "A custom :eval runs once per stable input set and refreshes on edits."
+  (let ((buffer (generate-new-buffer " *redisplay-mode-line-snapshot-cache*"))
+        (emacs-redisplay--mode-line-window nil)
+        (calls 0))
+    (unwind-protect
+        (progn
+          (with-current-buffer buffer
+            (insert "abc")
+            (goto-char (point-min))
+            (setq-local mode-line-format '(" " (:eval "dynamic"))
+                        header-line-format nil))
+          (cl-letf (((symbol-function 'emacs-redisplay--ml-eval-form)
+                     (lambda (_form _buffer)
+                       (setq calls (1+ calls))
+                       "counted")))
+            (let* ((first (emacs-redisplay--snapshot-line-spans nil buffer 80))
+                   (same (emacs-redisplay--snapshot-line-spans nil buffer 80 first)))
+              (should (eq first same))
+              (should (= 1 calls))
+              (with-current-buffer buffer (goto-char 2))
+              (let ((moved (emacs-redisplay--snapshot-line-spans nil buffer 80 same)))
+                (should (= 2 calls))
+                (with-current-buffer buffer (goto-char (point-max)) (insert "x"))
+                (emacs-redisplay--snapshot-line-spans nil buffer 80 moved)
+                (should (= 3 calls))))))
+      (when (buffer-live-p buffer) (kill-buffer buffer)))))
+
+(ert-deftest emacs-redisplay-test-window-dirty-invalidates-dynamic-line-cache ()
+  "A window dirty request changes the dynamic line cache generation."
+  (emacs-redisplay-test--with-fresh-world
+    (emacs-redisplay-test--with-buffer b "body"
+      (let* ((h (emacs-redisplay-init))
+             (w (emacs-window-selected-window))
+             (format '(" " (:eval "opaque")))
+             (emacs-redisplay--mode-line-window w))
+        (emacs-window-set-window-buffer w b)
+        (let ((before (emacs-redisplay--mode-line-dynamic-cache-key
+                       format b 80 'mode-line)))
+          (emacs-redisplay-mark-window-dirty h w)
+          (let ((after (emacs-redisplay--mode-line-dynamic-cache-key
+                        format b 80 'mode-line)))
+            (should-not (equal before after))))))))
 
 (ert-deftest emacs-redisplay-test-face-and-font-caches-are-rebuild-local ()
   "Face resolution and pixel measurements reuse one rebuild's results."
@@ -3120,6 +3333,66 @@ buffer char at the overlay's start position."
           (goto-char (point-max))
           (should (= 3 (emacs-redisplay--ml-line buffer)))
           (should (= 2 emacs-redisplay--ml-newline-total)))
+      (when (buffer-live-p buffer) (kill-buffer buffer)))))
+
+(ert-deftest emacs-redisplay-test-mode-line-sparse-index-handles-distant-points ()
+  "Large-buffer `%l' queries count from the nearest cached line checkpoint."
+  (let ((buffer (generate-new-buffer " *redisplay-sparse-line-index-test*")))
+    (unwind-protect
+        (with-current-buffer buffer
+          (dotimes (_ 1200) (insert "abcdefgh\n"))
+          (goto-char 8500)
+          (should (= (line-number-at-pos) (emacs-redisplay--ml-line buffer)))
+          (should (vectorp emacs-redisplay--ml-line-index))
+          (goto-char 2000)
+          (should (= (line-number-at-pos) (emacs-redisplay--ml-line buffer)))
+          (goto-char 2)
+          (insert "\n")
+          (goto-char 8000)
+          (let ((expected (line-number-at-pos)))
+            (cl-letf (((symbol-function 'line-number-at-pos)
+                       (lambda (&rest _args)
+                         (error "sparse line index should handle this query"))))
+              (should (= expected (emacs-redisplay--ml-line buffer)))))
+          (should (= emacs-redisplay--ml-line-index-char-tick
+                     (buffer-chars-modified-tick buffer))))
+      (when (buffer-live-p buffer) (kill-buffer buffer)))))
+
+(ert-deftest emacs-redisplay-test-sparse-line-index-survives-incremental-edits ()
+  "Distant %l queries reuse the sparse index after ordinary and newline edits."
+  (let ((buffer (generate-new-buffer " *redisplay-sparse-index-edit-test*"))
+        (emacs-redisplay--mode-line-window nil))
+    (unwind-protect
+        (with-current-buffer buffer
+          (dotimes (_ 1200) (insert "abcdefgh\n"))
+          (goto-char 8500)
+          (should (= (line-number-at-pos) (emacs-redisplay--ml-line buffer)))
+          (let ((builds 0)
+                (builder (symbol-function 'emacs-redisplay--ml-build-line-index)))
+            (cl-letf (((symbol-function 'emacs-redisplay--ml-build-line-index)
+                       (lambda (&rest args)
+                         (setq builds (1+ builds))
+                         (apply builder args))))
+              (goto-char 2)
+              (insert "x")
+              (goto-char 8000)
+              (should (= (line-number-at-pos)
+                         (emacs-redisplay--ml-line buffer)))
+              (should (= 0 builds))
+              (goto-char 2)
+              (insert "\n")
+              (goto-char 9000)
+              (should (= (line-number-at-pos)
+                         (emacs-redisplay--ml-line buffer)))
+              (should (= 0 builds))
+              (goto-char 2)
+              (delete-char 1)
+              (goto-char 8000)
+              (should (= (line-number-at-pos)
+                         (emacs-redisplay--ml-line buffer)))
+              (should (= 0 builds))
+              (should (= emacs-redisplay--ml-line-index-char-tick
+                         (buffer-chars-modified-tick buffer))))))
       (when (buffer-live-p buffer) (kill-buffer buffer)))))
 
 (ert-deftest emacs-redisplay-test-mode-line-newline-hooks-install-on-demand ()
@@ -3444,6 +3717,160 @@ buffer char at the overlay's start position."
             (should (= 2 (emacs-redisplay--invisible-at-p
                           2 buffer (list low high))))))
       (when (buffer-live-p buffer) (kill-buffer buffer)))))
+
+(defun emacs-redisplay-test--cursor-up-trace-results ()
+  "Run one hidden-point cursor-up with tracing off and on."
+  (let ((process-environment (copy-sequence process-environment))
+        (emacs-redisplay--trace-pending nil)
+        (buffer (generate-new-buffer " *redisplay-trace-cursor-up*"))
+        (trace-root (getenv "TMPDIR"))
+        trace-path)
+    (unless trace-root
+      (error "TMPDIR must point to the task scratch directory"))
+    (setq trace-path (make-temp-file (expand-file-name "redisplay-trace-" trace-root)))
+    (unwind-protect
+        (progn
+          (with-current-buffer buffer
+            (insert "heading\nhidden body line\n")
+            (setq-local mode-line-format " %b " header-line-format nil
+                        buffer-invisibility-spec '(r36-hidden))
+            (put-text-property (save-excursion (goto-char (point-min))
+                                               (forward-line 1) (point))
+                               (point-max) 'invisible 'r36-hidden))
+          (let* ((handle (emacs-redisplay-init))
+                 (window (emacs-window-selected-window))
+                 results)
+            (setf (emacs-window-total-cols window) 80
+                  (emacs-window-total-lines window) 8)
+            (emacs-window-set-window-buffer window buffer)
+            (dolist (trace (list nil trace-path))
+              (setenv "NELISP_REDISPLAY_TRACE" trace)
+              (with-current-buffer buffer (goto-char (point-max)))
+              (emacs-window-set-window-point window (with-current-buffer buffer (point)))
+              (emacs-window-set-window-start window 1)
+              (emacs-window-set-window-parameter window 'emacs-redisplay-window-end nil)
+              (emacs-window-set-window-parameter window 'emacs-redisplay-source-cache nil)
+              (emacs-redisplay--put-matrix handle window nil)
+              (emacs-redisplay-redisplay-window handle window)
+              (with-current-buffer buffer (forward-line -1))
+              (emacs-window-set-window-point window (with-current-buffer buffer (point)))
+              (let ((rebuilt nil)
+                    (original (symbol-function 'emacs-redisplay--redisplay-window-rebuild)))
+                (cl-letf (((symbol-function 'emacs-redisplay--redisplay-window-rebuild)
+                           (lambda (&rest args)
+                             (setq rebuilt t)
+                             (apply original args))))
+                  (let* ((matrix (emacs-redisplay-redisplay-window handle window))
+                         (fingerprint
+                          (copy-sequence
+                           (emacs-redisplay-glyph-matrix-fingerprint matrix))))
+                    (push (list (if rebuilt 'rebuild 'cursor) fingerprint) results)))))
+            (nreverse results)))
+      (when (buffer-live-p buffer) (kill-buffer buffer))
+      (when (and trace-path (file-exists-p trace-path)) (delete-file trace-path)))))
+
+(ert-deftest emacs-redisplay-test-trace-does-not-change-cursor-up-branch-or-fingerprint ()
+  "Trace on and off must take the same cursor-only path with the same snapshot."
+  (emacs-redisplay-test--with-fresh-world
+    (let* ((results (emacs-redisplay-test--cursor-up-trace-results))
+           (off (car results))
+           (on (cadr results)))
+      (should (eq (car off) 'cursor))
+      (should (eq (car on) 'cursor))
+      (should (eq (car off) (car on)))
+      (should (equal (cadr off) (cadr on))))))
+
+(defvar emacs-redisplay-test--folded-branch-eval-count 0)
+
+(ert-deftest emacs-redisplay-test-folded-cursor-up-is-cursor-only-and-bounded ()
+  "Folded gate-style cursor-up reuses rows without trace or excess face work."
+  (emacs-redisplay-test--with-fresh-world
+    (let* ((buffer (generate-new-buffer " *redisplay-folded-cursor-up*"))
+           (handle (emacs-redisplay-init))
+           (window (emacs-window-selected-window))
+           (branches nil)
+           (emacs-redisplay-window-branch-hook
+            (list (lambda (_window branch) (push branch branches))))
+           (emacs-redisplay-test--folded-branch-eval-count 0)
+           (rebuild-count 0)
+           (uncached-count 0)
+           (face-attribute-count 0)
+           matrix)
+      (unwind-protect
+          (progn
+            (with-current-buffer buffer
+              (setq-local buffer-invisibility-spec '(r38-hidden)
+                          line-move-ignore-invisible nil
+                          truncate-lines t)
+              (dotimes (index 300)
+                (insert (format "* Gate item %04d\n" index))
+                (let ((hidden-start (point)))
+                  (insert (format "Body line %04d, equipment maintenance record."
+                                  index))
+                  (put-text-property hidden-start (point)
+                                     'invisible 'r38-hidden)
+                  (insert "\n")))
+              (setq-local mode-line-format
+                          '(" " (:eval
+                                 (progn
+                                   (cl-incf
+                                    emacs-redisplay-test--folded-branch-eval-count)
+                                   "stable"))
+                            " "))
+              (goto-char (point-max)))
+            (setf (emacs-window-total-cols window) 80
+                  (emacs-window-total-lines window) 8)
+            (emacs-window-set-window-buffer window buffer)
+            (emacs-window-set-window-start window 1)
+            (emacs-window-set-window-point
+             window (with-current-buffer buffer (point)))
+            (setq matrix (emacs-redisplay-redisplay-window handle window)
+                  branches nil)
+            (let* ((rows (emacs-redisplay-glyph-matrix-rows matrix))
+                   (row-items (append rows nil))
+                   (eval-count-before
+                    emacs-redisplay-test--folded-branch-eval-count)
+                   (original-rebuild
+                    (symbol-function 'emacs-redisplay--redisplay-window-rebuild))
+                   (original-uncached
+                    (symbol-function 'emacs-redisplay--face-resolve-spec-uncached))
+                   (original-face-attribute
+                    (and (fboundp 'face-attribute)
+                         (symbol-function 'face-attribute))))
+              (with-current-buffer buffer (previous-line 1))
+              (should (emacs-redisplay--point-hidden-p
+                       buffer (with-current-buffer buffer (point))))
+              (emacs-window-set-window-point
+               window (with-current-buffer buffer (point)))
+              (cl-letf (((symbol-function 'emacs-redisplay--redisplay-window-rebuild)
+                         (lambda (&rest args)
+                           (setq rebuild-count (1+ rebuild-count))
+                           (apply original-rebuild args)))
+                        ((symbol-function 'emacs-redisplay--face-resolve-spec-uncached)
+                         (lambda (&rest args)
+                           (setq uncached-count (1+ uncached-count))
+                           (apply original-uncached args)))
+                        ((symbol-function 'face-attribute)
+                         (lambda (&rest args)
+                           (setq face-attribute-count (1+ face-attribute-count))
+                           (apply original-face-attribute args))))
+                (should (eq matrix
+                            (emacs-redisplay-redisplay-window handle window))))
+              (should (equal branches '(cursor)))
+              (should (= rebuild-count 0))
+              (should (eq rows (emacs-redisplay-glyph-matrix-rows matrix)))
+              (dotimes (index (length row-items))
+                (should (eq (nth index row-items)
+                            (aref (emacs-redisplay-glyph-matrix-rows matrix)
+                                  index))))
+              (should (< uncached-count 16))
+              (should (< face-attribute-count 16))
+              ;; A line-changing cursor move evaluates the dynamic line once.
+              (should (= 1 (- emacs-redisplay-test--folded-branch-eval-count
+                              eval-count-before)))
+              ))
+        (when (buffer-live-p buffer) (kill-buffer buffer))
+        (emacs-redisplay-shutdown handle)))))
 
 (provide 'emacs-redisplay-test)
 
