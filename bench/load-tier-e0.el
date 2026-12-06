@@ -23,10 +23,14 @@
 (defun load-tier-e0--path (name suffix directory)
   (expand-file-name (concat name suffix) directory))
 
+(defun load-tier-e0--native-gnu-p ()
+  (and (not (fboundp 'nelisp-nc--closure-list))
+       (fboundp 'native-comp-available-p)
+       (native-comp-available-p)))
+
 (defun load-tier-e0--compile (directory output native)
-  (when native
-    (unless (and (fboundp 'native-comp-available-p) (native-comp-available-p))
-      (error "Native compilation is unavailable")))
+  (when (and native (not (load-tier-e0--native-gnu-p)))
+    (error "Native compilation requires native-enabled GNU Emacs"))
   (require 'bytecomp)
   (let* ((names (append load-tier-e0--core load-tier-e0--packages))
          (selected (getenv "LOAD_TIER_FILE"))
@@ -79,6 +83,8 @@
 (defun load-tier-e0--measure (directory output names suffix)
   (unless (member suffix '(".el" ".elc" ".eln"))
     (error "Expected LOAD_TIER_SUFFIX=.el, .elc, or .eln"))
+  (when (and (equal suffix ".eln") (not (load-tier-e0--native-gnu-p)))
+    (error "This corpus requires native-enabled GNU Emacs for .eln timing"))
   (let ((paths (mapcar (lambda (name)
                          (load-tier-e0--path name suffix
                                             (if (equal suffix ".el") directory output)))
