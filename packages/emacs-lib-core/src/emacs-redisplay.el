@@ -130,6 +130,8 @@
 (defvar emacs-redisplay--trace-mode-key-ms)
 (defvar emacs-redisplay--trace-shape-code)
 (defvar emacs-redisplay--trace-shape-row)
+(defvar emacs-redisplay--face-recalculated-specs)
+(defvar emacs-redisplay--face-native-changed)
 
 ;;; Errors
 
@@ -559,20 +561,65 @@ The backend SGR layer dispatches on the descriptor shape."
 
 (defun emacs-redisplay--face-attributes-from-registry (sym)
   "Lookup SYM in upstream + local registry, then GNU face defaults."
-  (let ((upstream (and (fboundp 'nelisp-face-attributes)
-                       (condition-case _err
-                           (nelisp-face-attributes sym)
-                         (error nil)))))
-    (or (and (gethash sym emacs-redisplay--default-mode-line-faces)
-             (null upstream)
-             (emacs-redisplay--gnu-color-frame-p
-              (or emacs-redisplay--face-frame
-                  (and (fboundp 'emacs-frame-selected-frame)
-                       (emacs-frame-selected-frame))))
-             (emacs-redisplay--gnu-face-attributes sym))
-      upstream
-      (gethash sym emacs-redisplay--face-registry)
-      (emacs-redisplay--gnu-face-attributes sym))))
+  (let* ((upstream (and (fboundp 'nelisp-face-attributes)
+                        (condition-case _err
+                            (nelisp-face-attributes sym)
+                          (error nil))))
+         (registry (or upstream (gethash sym emacs-redisplay--face-registry)))
+         (frame (or emacs-redisplay--face-frame
+                    (and (fboundp 'selected-frame)
+                         (condition-case nil (selected-frame) (error nil)))
+                    (and (fboundp 'emacs-frame-selected-frame)
+                         (condition-case nil (emacs-frame-selected-frame)
+                           (error nil)))))
+         (defface-spec (get sym 'face-defface-spec))
+         (defaults (and defface-spec
+                        (or (not (memq sym '(mode-line mode-line-inactive
+                                             mode-line-buffer-id)))
+                            (emacs-redisplay--gnu-color-frame-p frame))
+                        (fboundp 'emacs-faces--default-attrs-from-spec)
+                        (condition-case nil
+                            (emacs-faces--default-attrs-from-spec defface-spec)
+                          (error nil))))
+         (theme-spec (and (fboundp 'emacs-faces--theme-face-spec)
+                          (condition-case nil
+                              (emacs-faces--theme-face-spec sym)
+                            (error nil))))
+         (theme (and theme-spec
+                     (fboundp 'emacs-faces--default-attrs-from-spec)
+                     (condition-case nil
+                         (emacs-faces--default-attrs-from-spec theme-spec)
+                       (error nil))))
+         (native (emacs-redisplay--face-native-attributes sym))
+         (native-key (list sym frame))
+         (native-changed (gethash native-key
+                                  emacs-redisplay--face-native-changed))
+         (gnu (emacs-redisplay--gnu-face-attributes sym))
+         (recalculated-spec
+          (gethash sym emacs-redisplay--face-recalculated-specs
+                   'emacs-redisplay--no-recalculated-face-spec))
+         (recalculated-current
+          (and (not (eq recalculated-spec
+                        'emacs-redisplay--no-recalculated-face-spec))
+               (equal recalculated-spec defface-spec)))
+         (fallback-mode-line
+          (and (gethash sym emacs-redisplay--default-mode-line-faces)
+               (null upstream)))
+         (base (if fallback-mode-line
+                   registry
+                 (if recalculated-current
+                     (emacs-redisplay--face-merge-plists defaults registry)
+                   (or registry defaults)))))
+    (if fallback-mode-line
+        (if (emacs-redisplay--gnu-color-frame-p frame)
+            (or gnu registry)
+          registry)
+      (setq base (emacs-redisplay--face-merge-plists theme base)
+            base (emacs-redisplay--face-merge-plists
+                  (and native-changed native) base)
+            base (emacs-redisplay--face-merge-plists
+                  (and (or (null registry) recalculated-current) gnu) base))
+      base)))
 
 (defun emacs-redisplay--gnu-color-frame-p (frame)
   "Return non-nil when FRAME has an explicitly published color display."
@@ -629,6 +676,49 @@ The backend SGR layer dispatches on the descriptor shape."
   (make-hash-table :test #'equal)
   "Resolved face specs shared between rebuilds until face invalidation.")
 (defvar emacs-redisplay--rebuild-pixel-font-cache nil)
+(defvar emacs-redisplay--face-recalculated-specs
+  (make-hash-table :test #'eq)
+  "Face specs whose latest value has been applied by `face-spec-recalc'.")
+(defvar emacs-redisplay--face-native-changed
+  (make-hash-table :test #'equal)
+  "Faces whose native attributes changed since their last cache lookup.")
+
+(defconst emacs-redisplay--face-source-attributes
+  '(:foreground :background :weight :slant :underline :overline
+    :strike-through :inverse-video :box :family :height :width :foundry
+    :extend :stipple :inherit)
+  "Face attributes whose live values can affect a resolved face.")
+
+(defun emacs-redisplay--face-native-attributes (face)
+  "Return FACE's currently realized attributes when the face API exposes them."
+  (when (fboundp 'face-attribute)
+    (let ((frame (or emacs-redisplay--face-frame
+                     (and (fboundp 'selected-frame)
+                          (ignore-errors (selected-frame)))))
+          attrs)
+      (dolist (attribute emacs-redisplay--face-source-attributes)
+        (let ((value (condition-case nil
+                         (face-attribute face attribute frame nil)
+                       (error 'unspecified))))
+          (unless (or (memq value '(unspecified unspecified-fg unspecified-bg))
+                      (and (memq attribute '(:foreground :background))
+                           (null value)))
+            (setq attrs (nconc attrs (list attribute value))))))
+      attrs)))
+
+(defun emacs-redisplay--face-remapping (face)
+  "Return the current buffer's remapping specs for FACE, if any."
+  (let* ((buffer (or (and emacs-redisplay--mode-line-window
+                          (fboundp 'emacs-window-window-buffer)
+                          (emacs-window-window-buffer
+                           emacs-redisplay--mode-line-window))
+                     (current-buffer)))
+         (remapping (and buffer (boundp 'face-remapping-alist)
+                         (condition-case nil
+                             (buffer-local-value 'face-remapping-alist buffer)
+                           (error nil))))
+         (entry (assq face remapping)))
+    (cdr entry)))
 
 (defun emacs-redisplay--face-resolution-context-key (&optional window)
   "Return cheap stable face inputs for WINDOW's resolution cache.
@@ -662,7 +752,8 @@ Face mutations advance `emacs-redisplay--face-generation'; do not query
          (remapping
           (and buffer (boundp 'face-remapping-alist)
                (condition-case nil
-                   (buffer-local-value 'face-remapping-alist buffer)
+                   (copy-tree
+                    (buffer-local-value 'face-remapping-alist buffer))
                  (error nil))))
          (emacs-redisplay--face-frame frame))
     (list emacs-redisplay--face-generation
@@ -671,9 +762,7 @@ Face mutations advance `emacs-redisplay--face-generation'; do not query
           (and (boundp 'nelisp-gui-pango-font-size)
                nelisp-gui-pango-font-size)
           (and (boundp 'nelisp-gui-pango-dpi) nelisp-gui-pango-dpi)
-          ;; Copy, so that an in-place change to the alist (as
-          ;; `face-remap-add-relative' makes) yields a different key.
-          frame-font (copy-tree remapping)
+          frame-font remapping
           frame)))
 
 (defun emacs-redisplay--face-resolve-spec (spec depth seen)
@@ -712,16 +801,26 @@ bounds the `:inherit' chain (cap 16); SEEN guards cycles."
         (cond
          ((null own) nil)
          (t
-          (let ((inherit (plist-get own :inherit))
-                (base (cl-loop for (k v) on own by #'cddr
-                               unless (eq k :inherit)
-                               nconc (list k v))))
-            (if (null inherit)
-                base
-              (emacs-redisplay--face-merge-plists
-               base
-               (emacs-redisplay--face-resolve-spec
-                inherit (1+ depth) (cons spec seen))))))))))
+          (let* ((inherit (plist-get own :inherit))
+                 (base (cl-loop for (k v) on own by #'cddr
+                                unless (eq k :inherit)
+                                nconc (list k v)))
+                 (base (if (null inherit)
+                           base
+                         (emacs-redisplay--face-merge-plists
+                          base
+                          (emacs-redisplay--face-resolve-spec
+                           inherit (1+ depth) (cons spec seen))))))
+            ;; A buffer-local remapping is an aggregate face above the
+            ;; global definition.  The first remapping spec has highest
+            ;; priority, matching `face-remapping-alist' and text faces.
+            (dolist (remapped (emacs-redisplay--face-remapping spec))
+              (let ((piece (emacs-redisplay--face-resolve-spec
+                            remapped (1+ depth) (cons spec seen))))
+                (when piece
+                  (setq base (emacs-redisplay--face-merge-plists
+                              piece base)))))
+            base))))))
     )
    ((and (listp spec) (keywordp (car spec)))
     ;; Raw plist with possible :inherit
@@ -890,6 +989,7 @@ mutation."
   (let ((n (hash-table-count emacs-redisplay--face-cache)))
     (clrhash emacs-redisplay--face-cache)
     (clrhash emacs-redisplay--face-resolution-persistent-cache)
+    (clrhash emacs-redisplay--face-native-changed)
     (setq emacs-redisplay--face-generation (1+ emacs-redisplay--face-generation))
     n))
 
@@ -941,6 +1041,27 @@ cell-based behavior."
    ((eq (car spec) 'space)
     (let* ((raw-width (plist-get (cdr spec) :width))
            (raw-align (plist-get (cdr spec) :align-to))
+           (logical-row-capacity
+            (and (or (eq raw-align 'center)
+                     (and (consp raw-align) (eq (car raw-align) '-)
+                          (eq (cadr raw-align) 'right)))
+                 (numberp emacs-redisplay--pixel-row-capacity)
+                 (numberp cell-width) (> cell-width 0)
+                 (truncate (/ emacs-redisplay--pixel-row-capacity cell-width))))
+           (align-column
+            (cond ((numberp raw-align) raw-align)
+                  ((eq raw-align 'center)
+                   (and logical-row-capacity
+                        (/ logical-row-capacity 2)))
+                  ((and (consp raw-align) (eq (car raw-align) '+)
+                        (eq (cadr raw-align) 'left) (numberp (nth 2 raw-align))
+                        (null (nthcdr 3 raw-align)))
+                   (nth 2 raw-align))
+                  ((and (consp raw-align) (eq (car raw-align) '-)
+                        (eq (cadr raw-align) 'right) (numberp (nth 2 raw-align))
+                        (null (nthcdr 3 raw-align))
+                        logical-row-capacity)
+                   (- logical-row-capacity (nth 2 raw-align)))))
            (explicit-pixel-width
             (and (consp raw-width) (null (cdr raw-width))
                  (numberp (car raw-width))))
@@ -950,8 +1071,8 @@ cell-based behavior."
                  (numberp (car raw-align))))
            (pixel-align-to
             (cond (explicit-pixel-align (car raw-align))
-                  ((and (numberp raw-align) (numberp cell-width))
-                   (* raw-align cell-width))))
+                  ((and (numberp align-column) (numberp cell-width))
+                   (* align-column cell-width))))
            (pixel-p (and (numberp cell-width) (> cell-width 0)))
            (relative (plist-get (cdr spec) :relative-width))
            (source-pixel-width
@@ -977,7 +1098,7 @@ cell-based behavior."
         ;; exact pixel advance, including zero-width and fractional cases.
         (cons (max 1 (ceiling pixel-width cell-width)) pixel-width))
        ((numberp raw-width) (max 1 (truncate raw-width)))
-       ((numberp raw-align) (max 1 (- (truncate raw-align) col)))
+                       ((numberp align-column) (max 1 (- (truncate align-column) col)))
        (t 1))))
    (t
     (let (result)
@@ -2201,46 +2322,66 @@ Build the index on first use and after character edits or narrowing."
         (setq emacs-redisplay--ml-line-index nil
               emacs-redisplay--ml-line-index-char-tick nil
               emacs-redisplay--ml-line-index-min nil)
-      (progn
-        (let ((i 0))
-        (while (and (< i index-length)
-                    (<= (car (aref index i)) beg))
-          (setq anchor-index i
-                anchor-position (car (aref index i))
-                anchor-line (cdr (aref index i))
-                i (1+ i)))
-        (setq i 0)
-        (while (<= i anchor-index)
-          (push (aref index i) prefix)
-          (setq i (1+ i))))
-      (let ((line anchor-line))
-        (save-excursion
-          (goto-char anchor-position)
-          (while (search-forward "\n" end t)
-            (setq line (1+ line))
-            (when (= (% line emacs-redisplay--ml-line-index-stride) 0)
-              (push (cons (point) line) local)))))
-      (setq prefix (nreverse prefix)
-            local (nreverse local))
-      (let ((last-position (if local (caar (last local)) anchor-position))
-            (i 0))
-        (while (< i index-length)
-          (let* ((entry (aref index i))
-                 (position (car entry))
-                 (keep (if (= old-length 0)
-                           (> position beg)
-                         (>= position old-end))))
-            (when keep
-              (let ((new-position (+ position position-delta)))
-                (when (> new-position last-position)
-                  (push (cons new-position (+ (cdr entry) line-delta)) suffix)
-                  (setq last-position new-position))))
-            (setq i (1+ i)))))
-      (setq suffix (nreverse suffix)
-            emacs-redisplay--ml-line-index
-            (vconcat (append prefix local suffix))
-            emacs-redisplay--ml-line-index-char-tick char-tick
-            emacs-redisplay--ml-line-index-min minimum)))))
+      (if (and (integerp old-newlines) (= old-newlines 0)
+               (integerp new-newlines) (= new-newlines 0))
+          ;; Character-only edits cannot add or remove a checkpoint.  Shift
+          ;; the affected suffix in the existing vector and checkpoint cells;
+          ;; allocating prefix/suffix lists here made every keystroke copy the
+          ;; full sparse index of large buffers.
+          (let ((i (1- index-length))
+                (first-affected (if (= old-length 0) beg old-end)))
+            (while (and (>= i 0)
+                        (if (= old-length 0)
+                            (> (car (aref index i)) first-affected)
+                          (>= (car (aref index i)) first-affected)))
+              (when (/= position-delta 0)
+                (setcar (aref index i)
+                        (+ (car (aref index i)) position-delta)))
+              (setq i (1- i)))
+            (setq emacs-redisplay--ml-line-index-char-tick char-tick
+                  emacs-redisplay--ml-line-index-min minimum))
+        ;; Newline edits can create or remove a stride checkpoint, so retain
+        ;; the local splice path for those infrequent changes.
+        (progn
+          (let ((i 0))
+            (while (and (< i index-length)
+                        (<= (car (aref index i)) beg))
+              (setq anchor-index i
+                    anchor-position (car (aref index i))
+                    anchor-line (cdr (aref index i))
+                    i (1+ i)))
+            (setq i 0)
+            (while (<= i anchor-index)
+              (push (aref index i) prefix)
+              (setq i (1+ i))))
+          (let ((line anchor-line))
+            (save-excursion
+              (goto-char anchor-position)
+              (while (search-forward "\n" end t)
+                (setq line (1+ line))
+                (when (= (% line emacs-redisplay--ml-line-index-stride) 0)
+                  (push (cons (point) line) local)))))
+          (setq prefix (nreverse prefix)
+                local (nreverse local))
+          (let ((last-position (if local (caar (last local)) anchor-position))
+                (i 0))
+            (while (< i index-length)
+              (let* ((entry (aref index i))
+                     (position (car entry))
+                     (keep (if (= old-length 0)
+                               (> position beg)
+                             (>= position old-end))))
+                (when keep
+                  (let ((new-position (+ position position-delta)))
+                    (when (> new-position last-position)
+                      (push (cons new-position (+ (cdr entry) line-delta)) suffix)
+                      (setq last-position new-position))))
+                (setq i (1+ i)))))
+          (setq suffix (nreverse suffix)
+                emacs-redisplay--ml-line-index
+                (vconcat (append prefix local suffix))
+                emacs-redisplay--ml-line-index-char-tick char-tick
+                emacs-redisplay--ml-line-index-min minimum))))))
 
 (defun emacs-redisplay--ml-install-newline-tracking (buffer)
   "Install the newline index hooks buffer-locally for BUFFER."
@@ -2770,6 +2911,25 @@ every index is -1."
         (add-text-properties 0 (length target) copied target))))
   target)
 
+(defvar emacs-redisplay--ml-optimize-spans t
+  "When non-nil, use property-run fast paths in mode-line formatting.")
+
+(defun emacs-redisplay--ml-uniform-property-p (text property value)
+  "Return non-nil when PROPERTY is uniformly VALUE across TEXT."
+  (let ((length (length text)))
+    (and (> length 0)
+         (equal (get-text-property 0 property text) value)
+         (>= (or (next-single-property-change 0 property text length) length)
+             length))))
+
+(defun emacs-redisplay--ml-add-properties-if-needed (text properties)
+  "Add PROPERTIES to TEXT only when at least one property run differs."
+  (when (and (> (length text) 0) properties
+             (not (cl-loop for (property value) on properties by #'cddr
+                           always (emacs-redisplay--ml-uniform-property-p
+                                   text property value))))
+    (add-text-properties 0 (length text) properties text)))
+
 (defun emacs-redisplay--ml-string (text buffer face width literal)
   "Return styled spans, scanning literal runs rather than allocating per character."
   (let ((i 0) (n (length text)) (escape-index 0)
@@ -2784,6 +2944,11 @@ every index is -1."
       (emacs-redisplay--ml-string (substring text 0 (1- n)) buffer face width literal))
      ((and plain (not literal) (string-search "%" text))
       (emacs-redisplay--ml-plain-spans text buffer face width))
+     ((and emacs-redisplay--ml-optimize-spans (null face)
+           (or literal (not (string-search "%" text))))
+      ;; With no base face, the copied string already carries every source
+      ;; face run and all non-face properties.  One span retains that data.
+      (list (cons (substring text 0) nil)))
      ((and (or literal (not (string-search "%" text)))
            (or plain (and (null (get-text-property 0 'face text))
                           (= n (next-single-property-change 0 'face text n)))))
@@ -2791,7 +2956,7 @@ every index is -1."
      (t
       (while (< i n)
 	(let* ((own (unless plain (get-text-property i 'face text)))
-               (effective (if own (list own face) face))
+               (effective (if own (if face (list own face) own) face))
                (next (if plain n (next-single-property-change i 'face text n)))
                (escape (and (not literal) (string-search "%" text i))))
           (if (and escape (= escape i) (< (1+ i) n))
@@ -2841,7 +3006,12 @@ every index is -1."
                       (or (>= length 0) (<= (+ used (emacs-redisplay--char-width (aref s i))) limit)))
             (setq piece (concat piece (string (aref s i)))
                   used (+ used (emacs-redisplay--char-width (aref s i))) i (1+ i))))
-        (when (and emacs-redisplay--ml-public (cdr span) (> (length piece) 0))
+        (when (and emacs-redisplay--ml-public (cdr span) (> (length piece) 0)
+                   (not (emacs-redisplay--ml-uniform-property-p
+                         piece 'face (cdr span))))
+          ;; Public span strings already carry their realized face.  Rebuild
+          ;; the whole property list only when truncation or a nonstandard
+          ;; span left mixed face runs behind.
           (let* ((old (text-properties-at 0 piece))
                  (elt (plist-get old 'mode-line-elt-no))
                  (plist (list 'mode-line-elt-no elt 'face (cdr span)))
@@ -2902,6 +3072,56 @@ In public formatting mode, preserve GNU element properties and risky guards."
 
 (defvar emacs-redisplay--ml-eval-cache (make-hash-table :test #'equal)
   "Cached zero-argument functions for mode-line :eval forms.")
+
+(defvar emacs-redisplay--ml-constant-cache (make-hash-table :test #'eq)
+  "Cached plain-string leaves for constant mode-line subtrees.")
+
+(defun emacs-redisplay--ml-constant-strings (format)
+  "Return plain string leaves of constant FORMAT, or nil.
+Only literal strings and flat lists of literal strings are eligible.
+Property-bearing strings and percent constructs stay on the normal path."
+  (let ((strings (cond ((stringp format) (list format))
+                       ((and (consp format) (cl-every #'stringp format)) format))))
+    (and strings
+         (fboundp 'object-intervals)
+         (cl-every (lambda (string)
+                     (and (not (string-search "%" string))
+                          (null (object-intervals string))))
+                   strings)
+         strings)))
+
+(defun emacs-redisplay--ml-cache-constant-strings (format strings)
+  "Reuse FORMAT's string vector while its source strings remain unchanged."
+  (let* ((snapshot (mapcar #'substring-no-properties strings))
+         (entry (gethash format emacs-redisplay--ml-constant-cache)))
+    (if (and entry (equal snapshot (car entry)))
+        (cdr entry)
+      (when (>= (hash-table-count emacs-redisplay--ml-constant-cache) 256)
+        (clrhash emacs-redisplay--ml-constant-cache))
+      (let ((value (vconcat strings)))
+        (puthash format (cons snapshot value)
+                 emacs-redisplay--ml-constant-cache)
+        value))))
+
+(defun emacs-redisplay--ml-constant-spans (strings face per-string-element)
+  "Return spans for cached constant STRINGS, retaining public element IDs."
+  (let (out)
+    (dotimes (index (length strings))
+      (let ((source (aref strings index)))
+        (when (> (length source) 0)
+          (when (and per-string-element emacs-redisplay--ml-public)
+            (setq emacs-redisplay--ml-element-number
+                  (1+ emacs-redisplay--ml-element-number)))
+          (let ((text (if emacs-redisplay--ml-public
+                          (substring-no-properties source)
+                        source)))
+            (when emacs-redisplay--ml-public
+              (emacs-redisplay--ml-add-properties-if-needed
+               text (append (and face (list 'face face))
+                            (list 'mode-line-elt-no
+                                  emacs-redisplay--ml-element-number))))
+            (push (cons text face) out)))))
+    (nreverse out)))
 
 (defvar emacs-redisplay--ml-eval-precomputed nil
   "One already-evaluated :eval form consumed by the span walker.")
@@ -3007,29 +3227,34 @@ In public formatting mode, preserve GNU element properties and risky guards."
        (fboundp 'special-form-p) (not (special-form-p (car form)))
        (fboundp 'macrop) (not (macrop (car form)))))
 
-(defun emacs-redisplay--ml-simple-eval-string-spans (text)
+(defun emacs-redisplay--ml-simple-eval-string-spans (text &optional face)
   "Convert a simple :eval result string while preserving its properties."
   (let* ((length (length text))
          (element (1+ emacs-redisplay--ml-element-number))
-         (copy (substring text 0))
-         (position 0))
+         (copy (substring text 0)))
     (setq emacs-redisplay--ml-element-number element)
-    (while (< position length)
-      (let* ((own-face (get-text-property position 'face text))
-             (next (or (next-single-property-change position 'face text length)
-                       length))
-             (styled-face (and own-face (list own-face nil)))
-             (properties
-              (append (and styled-face (list 'face styled-face))
-                      (list 'mode-line-elt-no element))))
-        (when (<= next position) (setq next (1+ position)))
-        (add-text-properties position (min next length) properties copy)
-        (setq position (min next length))))
+    (when (> length 0)
+      ;; Every character from this :eval result belongs to one mode-line
+      ;; element, so preserve its other property runs and mark the copy once.
+      (add-text-properties 0 length (list 'mode-line-elt-no element) copy)
+      (when face
+        (let ((position 0))
+          (while (< position length)
+            (let* ((own-face (get-text-property position 'face text))
+                   (next (or (next-single-property-change position 'face text length)
+                             length))
+                   (styled-face (if own-face (if face (list own-face face) own-face) face)))
+              (when (<= next position) (setq next (1+ position)))
+              (unless (equal own-face styled-face)
+                (add-text-properties position (min next length)
+                                     (list 'face styled-face) copy))
+              (setq position (min next length)))))))
     (and (> length 0) (list (cons copy nil)))))
 
 (defun emacs-redisplay--ml-fast-public-eval-spans (format buffer face width)
   "Fast-format a simple public :eval call, or return nil on a cache miss."
   (when (and emacs-redisplay--ml-public
+             emacs-redisplay--ml-optimize-spans
              (not emacs-redisplay--ml-trace-active)
              (not emacs-redisplay--ml-risky)
              (null face)
@@ -3058,6 +3283,13 @@ In public formatting mode, preserve GNU element properties and risky guards."
   "Interpret FORMAT into (TEXT . FACE) spans, bounding recursion by DEPTH."
   (cond
    ((or (null format) (> depth 50)) nil)
+   ((and emacs-redisplay--ml-optimize-spans
+         (not emacs-redisplay--ml-trace-active)
+         (emacs-redisplay--ml-constant-strings format))
+    (emacs-redisplay--ml-constant-spans
+     (emacs-redisplay--ml-cache-constant-strings
+      format (emacs-redisplay--ml-constant-strings format))
+     face (consp format)))
    ((stringp format) (emacs-redisplay--ml-string format buffer face width literal))
    ((symbolp format)
     (let ((value (emacs-redisplay--ml-local format buffer nil)))
@@ -3090,15 +3322,37 @@ In public formatting mode, preserve GNU element properties and risky guards."
                  (function (if (symbolp form) form (car-safe form))))
             (emacs-redisplay--ml-trace-note
              1 emacs-redisplay--ml-trace-path started function)))
-        (emacs-redisplay--ml-spans value buffer face width (1+ depth))))
+        (if (and emacs-redisplay--ml-public emacs-redisplay--ml-optimize-spans
+                 (stringp value) (not (string-search "%" value)))
+            ;; This is the same property-run conversion as the recursive
+            ;; path, without another parser walk through a large eval value.
+            (let ((emacs-redisplay--ml-element-number
+                   emacs-redisplay--ml-element-number))
+              (emacs-redisplay--ml-simple-eval-string-spans value face))
+          (emacs-redisplay--ml-spans value buffer face width (1+ depth)))))
      ((eq (car format) :propertize)
       (let* ((properties (cddr format))
              (own (plist-get properties 'face))
              (styled (cond ((null own) face) ((null face) own) (t (list own face))))
              (spans (emacs-redisplay--ml-spans (cadr format) buffer
-                                               styled width (1+ depth))))
+                                       styled width (1+ depth))))
         (when emacs-redisplay--ml-public
-          (dolist (span spans)
+          (if emacs-redisplay--ml-optimize-spans
+              (let ((extra nil) (rest properties))
+                (while (consp rest)
+                  (unless (eq (car rest) 'face)
+                    (setq extra (plist-put extra (car rest) (cadr rest))))
+                  (setq rest (cddr rest)))
+                (dolist (span spans)
+                  (let ((text (car span)) (effective-face (cdr span)))
+                    (when (> (length text) 0)
+                      (if effective-face
+                          (add-text-properties 0 (length text)
+                                               (list 'face effective-face) text)
+                        (remove-text-properties 0 (length text) '(face nil) text))
+                      (when extra
+                        (add-text-properties 0 (length text) extra text))))))
+            (dolist (span spans)
             (let* ((text (car span))
                    (old (and (> (length text) 0) (text-properties-at 0 text)))
                    (elt (plist-get old 'mode-line-elt-no))
@@ -3122,7 +3376,7 @@ In public formatting mode, preserve GNU element properties and risky guards."
                     (setq reverse-pairs (cons (car rest) (cons (cadr rest) reverse-pairs))
                           rest (cddr rest)))
                   (when (> (length text) 0)
-                    (set-text-properties 0 (length text) reverse-pairs text)))))))
+                    (set-text-properties 0 (length text) reverse-pairs text))))))))
         spans))
      ((integerp (car format))
       (emacs-redisplay--ml-fit-spans
@@ -3252,7 +3506,12 @@ In public formatting mode, preserve GNU element properties and risky guards."
                                         (emacs-redisplay--ml-fast-public-eval-spans
                                          format buf base-face 80))))
                               (if fast
-                                  (aref fast 1)
+                                  (if no-properties
+                                      (mapcar (lambda (span)
+                                                (cons (substring-no-properties (car span))
+                                                      (cdr span)))
+                                              (aref fast 1))
+                                    (aref fast 1))
                                 (emacs-redisplay--ml-spans
                                  format buf base-face 80 0))))
                         (let ((nelisp-ec--current-buffer buf))
@@ -4114,9 +4373,14 @@ changes.  Source positions remain absolute even when display text shrinks."
               (maphash (lambda (position _event) (push position positions)) events))
             (vconcat (sort positions #'<))))
          (event-index 0)
+         (iterations 0)
          (overlay-boundaries
           (emacs-redisplay--overlay-invisibility-boundaries overlays)))
-    (while (<= i n)
+    ;; Every outer pass must consume at least one source character, or the
+    ;; end boundary.  A malformed display-width result must fail locally
+    ;; instead of pinning redisplay in this token walk.
+    (while (and (<= i n) (< iterations (+ n 2)))
+      (setq iterations (1+ iterations))
       (let* ((pos (+ start i))
              (event (and events
                          (or (< i n) (not suppress-end-event))
@@ -4292,6 +4556,9 @@ changes.  Source positions remain absolute even when display text shrinks."
                 ;; The outer loop advances once after each boundary event.
                 (setq i (1- run-limit-i))))))))))
       (setq i (1+ i))))
+    (when (<= i n)
+      (signal 'emacs-redisplay-error
+              (list "Display token walk failed to advance" start i n)))
     (nreverse out)))
 
 (defun emacs-redisplay--token-newline-p (token)
@@ -5435,16 +5702,25 @@ For dynamic or changed point fields, evaluate the complete line formats."
       old-spans
     (emacs-redisplay--snapshot-line-spans window buffer width old-spans)))
 
+(defun emacs-redisplay--fingerprints-equal-except-indices
+    (old-fp new-fp ignored-indices)
+  "Compare fingerprint sequences without copying, skipping IGNORED-INDICES."
+  (when (and old-fp new-fp (= (length old-fp) (length new-fp)))
+    (let ((index 0)
+          (same t)
+          (length (length old-fp)))
+      (while (and same (< index length))
+        (unless (memq index ignored-indices)
+          (setq same (equal (elt old-fp index) (elt new-fp index))))
+        (setq index (1+ index)))
+      same)))
+
 (defun emacs-redisplay--cursor-only-inputs-equal-p (old-fp new-fp)
   "Whether OLD-FP and NEW-FP differ only in buffer/window point fields."
-  (when (and old-fp new-fp (= (length old-fp) (length new-fp))
-             (> (length old-fp) 23))
-    (let ((old (copy-sequence old-fp))
-          (new (copy-sequence new-fp)))
-      (dolist (index '(2 7 23))
-        (aset old index nil)
-        (aset new index nil))
-      (equal old new))))
+  (and old-fp new-fp (> (length old-fp) 23)
+       (= (length old-fp) (length new-fp))
+       (emacs-redisplay--fingerprints-equal-except-indices
+        old-fp new-fp '(2 7 23))))
 
 (defun emacs-redisplay--cursor-only-line-spans-unchanged-p (old new)
   "Whether OLD and NEW contain equal rendered mode/header span lists."
@@ -5486,12 +5762,8 @@ only point-sensitive mode/header lines."
                  ;; record is synchronized at the command-loop boundary.
                  (and (= (aref new-fp 7) (aref old-fp 7))
                       (= (aref new-fp 2) (1+ (aref old-fp 2)))))
-             (let ((old (copy-sequence old-fp))
-                   (new (copy-sequence new-fp)))
-               (dolist (index '(1 2 4 5 7 23 39))
-                 (aset old index nil)
-                 (aset new index nil))
-               (equal old new)))
+             (emacs-redisplay--fingerprints-equal-except-indices
+              old-fp new-fp '(1 2 4 5 7 23 39)))
     (let* ((old-point (aref old-fp 2))
            (new-point (aref new-fp 2))
            (text (with-current-buffer buffer
@@ -5606,12 +5878,8 @@ shape rejection after those preconditions pass."
    ((not (or (= 1 (- (aref new-fp 7) (aref old-fp 7)))
              (and (= (aref new-fp 7) (aref old-fp 7))
                   (= (aref new-fp 2) (1+ (aref old-fp 2)))))) 21)
-   ((let ((old (copy-sequence old-fp))
-          (new (copy-sequence new-fp)))
-      (dolist (index '(1 2 4 5 7 23 39))
-        (aset old index nil)
-        (aset new index nil))
-      (not (equal old new))) 22)
+   ((not (emacs-redisplay--fingerprints-equal-except-indices
+          old-fp new-fp '(1 2 4 5 7 23 39))) 22)
    (t 0)))
 (defun emacs-redisplay--visible-insert-line-spans-stable-p
     (window buffer old-spans width old-point new-point)
@@ -5709,12 +5977,8 @@ shape rejection after those preconditions pass."
              (or (= (aref new-fp 2) (aref new-fp 7))
                  (and (= (aref new-fp 7) (aref old-fp 7))
                       (= (aref new-fp 2) (1+ (aref old-fp 2)))))
-             (let ((old (copy-sequence old-fp))
-                   (new (copy-sequence new-fp)))
-               (dolist (index '(1 2 4 5 7 23 39))
-                 (aset old index nil)
-                 (aset new index nil))
-               (equal old new)))
+             (emacs-redisplay--fingerprints-equal-except-indices
+              old-fp new-fp '(1 2 4 5 7 23 39)))
     (let* ((old-point (aref old-fp 2))
            (new-point (aref new-fp 2))
            (inserted (with-current-buffer buffer
@@ -6272,9 +6536,17 @@ face registry) must invoke
                        (when old-fp
                          ;; Compare all non-format inputs first. Changed text/start
                          ;; needs layout before evaluating %p/%P or arbitrary :eval.
-                         (let ((basic (copy-sequence old-fp)))
-                           (aset basic 23 nil)
-                           (when (equal basic new-fp)
+                         (let ((index 0) (same t))
+                           ;; Fingerprints are private redisplay vectors.  Compare
+                           ;; every input except deferred line spans in place; a
+                           ;; 41-slot copy on every idle paint is pure churn.
+                           (while (and same (< index (length old-fp)))
+                             (unless (= index 23)
+                               (unless (equal (aref old-fp index)
+                                              (aref new-fp index))
+                                 (setq same nil)))
+                             (setq index (1+ index)))
+                           (when same
                              (aset new-fp 23 (emacs-redisplay--snapshot-line-spans
                                               window buffer width (aref old-fp 23)))
                              (equal old-fp new-fp)))))

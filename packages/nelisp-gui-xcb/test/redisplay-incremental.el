@@ -2444,3 +2444,28 @@ parse_tool_bar_item), so Cut/Copy follow the region without a rebuild."
               "mode_constructs=0:1:1:1.23:2.000 ml_fn=1.23/9 clear_ms=15.000 window_setup_ms=16.000 matrix_save_ms=17.000 damage_consume_ms=18.000 menu_ms=19.000 tooltip_ms=20.000 paint_other_ms=21.000 matrix_ms=22.000 fingerprint_ms=23.000 short_check_ms=24.000 cursor_check_ms=25.000 cursor_lines_ms=26.000 cursor_lookup_ms=27.000 cursor_hidden_ms=28.000 cursor_inputs_ms=29.000 cursor_spans_ms=30.000 cursor_guard_ms=0.000 cursor_refresh_ms=0.000 cursor_update_ms=0.000 cursor_other_ms=0.000 gc_ms=0.000 gc_count=0 hi_site=24 hi_btick=1 hi_ctick=2"
               nil t))))
       (when (file-exists-p path) (delete-file path)))))
+
+
+(ert-deftest gui-incremental/pango-display-space-row-always-advances ()
+  "Pango consumes cell-integral display glyphs instead of revisiting them."
+  (let* ((nelisp-gui-pango-cell-width 9)
+         (a (emacs-redisplay--make-glyph :char ?a))
+         (b (emacs-redisplay--make-glyph :char ?b))
+         (space (emacs-redisplay--make-glyph
+                 :char ?\s :width 8 :display-spec '(space :align-to 10)
+                 :pixel-advance 72))
+         (c (emacs-redisplay--make-glyph :char ?c))
+         (d (emacs-redisplay--make-glyph :char ?d))
+         (glyphs (vector a b space nil nil nil nil nil nil nil c d))
+         (row (emacs-redisplay--make-glyph-row :glyphs glyphs :used 12))
+         runs)
+    (with-timeout (1 (ert-fail "Pango row did not consume an aligned display space"))
+      (cl-letf (((symbol-function 'nelisp-gui-pango--pixel-truncation-marker-p)
+                 (lambda (_glyph) nil))
+                ((symbol-function 'nelisp-gui-pango-run)
+                 (lambda (_renderer text _face left _top cells pixel-offset advance _family _size)
+                   (push (list text left cells pixel-offset advance) runs))))
+        (nelisp-gui-pango-row nil row 0 0 12)))
+    (setq runs (nreverse runs))
+    (should (equal '("ab" " " "cd") (mapcar #'car runs)))
+    (should (equal '(0 8 18 72) (nthcdr 1 (nth 1 runs))))))

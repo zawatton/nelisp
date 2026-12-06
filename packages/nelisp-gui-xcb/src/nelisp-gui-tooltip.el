@@ -121,8 +121,7 @@ TEXT hides any tooltip."
                              cr (float (aref state 1)) (float (aref state 2)))
         (nelisp-gui-xcb-call "cairo_scale" [:void :pointer :double :double]
                              cr (float scale) (float scale))
-        (nelisp-gui-xcb-call "gtk_widget_draw" [:void :pointer :pointer]
-                             (aref state 0) cr)
+        (nelisp-gui-xcb-widget-draw (aref state 0) cr)
         (nelisp-gui-xcb-call "cairo_restore" [:void :pointer] cr)))))
 
 (provide 'nelisp-gui-tooltip)

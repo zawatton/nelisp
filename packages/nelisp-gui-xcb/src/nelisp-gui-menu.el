@@ -334,8 +334,7 @@ Return nil when GTK cannot be initialized so the menu can use its fallback."
         ;; Draw the toplevel, not the bare GtkMenuBar: like GNU's menu bar
         ;; inside its GtkWindow, the window's theme background shows
         ;; through the bar (Adwaita #f6f5f4, not the frame's white).
-        (nelisp-gui-xcb-call "gtk_widget_draw" [:void :pointer :pointer]
-                             (aref state 0) cr)
+        (nelisp-gui-xcb-widget-draw (aref state 0) cr)
         (nelisp-gui-xcb-call "cairo_restore" [:void :pointer] cr)))))
 
 (defun nelisp-gui-menu-bar-close ()
@@ -619,8 +618,7 @@ run prompt with dialogs (`next-read-file-uses-dialog-p', `use-dialog-box-p')."
                              cr (float (aref dropdown 4)) (float (aref dropdown 5)))
         (nelisp-gui-xcb-call "cairo_scale" [:void :pointer :double :double]
                              cr (float scale) (float scale))
-        (nelisp-gui-xcb-call "gtk_widget_draw" [:void :pointer :pointer]
-                             (aref dropdown 0) cr)
+        (nelisp-gui-xcb-widget-draw (aref dropdown 0) cr)
         (nelisp-gui-xcb-call "cairo_restore" [:void :pointer] cr)))))
 
 ;;;; Keyboard navigation of open dropdowns (GTK menus grab the keyboard)

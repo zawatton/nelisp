@@ -34,6 +34,9 @@
 (require 'emacs-frame-pixels)
 (require 'emacs-faces-builtins)
 
+(declare-function face-remap-add-relative "face-remap" (face &rest specs))
+(declare-function face-remap-remove-relative "face-remap" (cookie))
+
 
 ;; Optional NeLisp upstream APIs — guarded require so the test file
 ;; loads in either environment.  When upstream isn't available we
@@ -387,23 +390,30 @@
     (let ((generation emacs-redisplay--face-generation))
       (emacs-faces-set-attribute 'r38-cache-face nil :foreground "blue")
       (should (> emacs-redisplay--face-generation generation)))
-    ;; Face mutators are not advised: the bake pins some of them (for
-    ;; example `set-face-attribute') as native rows, and advice would change
-    ;; their definitions.  Invalidation comes from the face substrate itself
-    ;; and from the cache key, which includes `face-remapping-alist'.
-    (dolist (function '(set-face-attribute face-spec-set custom-theme-set-faces
-                        enable-theme disable-theme load-theme))
-      (when (fboundp function)
-        (should-not (advice-member-p
-                     'emacs-faces-builtins--invalidate-redisplay-face-cache
-                     function))))
-    (with-temp-buffer
-      (setq-local face-remapping-alist (list (list 'default :height 1.0)))
-      (let ((key (emacs-redisplay--face-resolution-context-key)))
-        ;; An in-place change, as `face-remap-add-relative' makes, must
-        ;; change the key too.
-        (setcdr (car face-remapping-alist) (list :height 1.3))
-        (should-not (equal key (emacs-redisplay--face-resolution-context-key)))))
+    (when (fboundp 'face-spec-set)
+      (let ((generation emacs-redisplay--face-generation))
+        (face-spec-set 'r38-cache-face '((t (:foreground "green"))))
+        (should (> emacs-redisplay--face-generation generation))))
+    (when (fboundp 'set-face-attribute)
+      (unless (facep 'r38-public-cache-face)
+        (make-face 'r38-public-cache-face))
+      (let ((generation emacs-redisplay--face-generation))
+        (set-face-attribute 'r38-public-cache-face nil :foreground "yellow")
+        (should (> emacs-redisplay--face-generation generation))))
+    (should-not (and (fboundp 'advice-member-p)
+                     (advice-member-p
+                      #'emacs-faces--native-attribute-after
+                      'set-face-attribute)))
+    (when (require 'face-remap nil t)
+      (let ((key (emacs-redisplay--face-resolution-context-key))
+            cookie)
+        (setq cookie (face-remap-add-relative 'default '(:height 1.1)))
+        (should-not (equal key
+                           (emacs-redisplay--face-resolution-context-key)))
+        (setq key (emacs-redisplay--face-resolution-context-key))
+        (face-remap-remove-relative cookie)
+        (should-not (equal key
+                           (emacs-redisplay--face-resolution-context-key)))))
     (with-temp-buffer
       (setq-local face-remapping-alist nil)
       (let ((key (emacs-redisplay--face-resolution-context-key)))
@@ -416,6 +426,265 @@
     (should (<= (hash-table-count
                  emacs-redisplay--face-resolution-persistent-cache)
                 emacs-redisplay--face-resolution-cache-limit))))
+
+(defun emacs-redisplay-test--prime-cache-face (face)
+  "Register FACE in red, clear old resolutions, and return its cached attrs."
+  (unless (facep face) (make-face face))
+  (put face 'face-defface-spec nil)
+  (put face 'theme-face nil)
+  (emacs-faces-set-attribute face nil :foreground "red")
+  (emacs-redisplay--face-resolve-spec face 0 nil))
+
+(ert-deftest emacs-redisplay-test-face-cache-follows-direct-remapping-alist-setq ()
+  "A directly assigned local remapping changes the cached face result."
+  (require 'face-remap)
+  (let ((face 'r39-direct-remap-face))
+    (with-temp-buffer
+      (setq-local face-remapping-alist nil)
+      (should (equal (plist-get (emacs-redisplay-test--prime-cache-face face)
+                                :foreground)
+                     "red"))
+      (setq-local face-remapping-alist
+                  `((,face (:foreground "blue"))))
+      (should (equal
+               (plist-get (emacs-redisplay--face-resolve-spec face 0 nil)
+                         :foreground)
+               "blue")))))
+
+(ert-deftest emacs-redisplay-test-face-cache-follows-custom-set-faces ()
+  "A user customization refreshes a cached face without manual clearing."
+  (should (fboundp 'custom-set-faces))
+  (let ((face 'r39-custom-set-face))
+    (emacs-redisplay-test--prime-cache-face face)
+    (custom-set-faces `(,face ((t (:foreground "blue")))))
+    (should (equal
+             (plist-get (emacs-redisplay--face-resolve-spec face 0 nil)
+                       :foreground)
+             "blue"))))
+
+(ert-deftest emacs-redisplay-test-face-cache-follows-defface-spec-recalc ()
+  "Replacing face-defface-spec and recalculating refreshes cached attrs."
+  (should (fboundp 'face-spec-recalc))
+  (let ((face 'r39-recalc-face))
+    (unless (facep face) (make-face face))
+    (emacs-faces-set-attribute face nil :foreground "red")
+    (put face 'face-defface-spec '((t (:foreground "red"))))
+    (face-spec-recalc face (selected-frame))
+    (should (equal
+             (plist-get (emacs-redisplay--face-resolve-spec face 0 nil)
+                       :foreground)
+             "red"))
+    (put face 'face-defface-spec '((t (:foreground "magenta"))))
+    (face-spec-recalc face (selected-frame))
+    (should (equal
+             (plist-get (emacs-redisplay--face-resolve-spec face 0 nil)
+                       :foreground)
+             "magenta"))))
+
+(ert-deftest emacs-redisplay-test-face-cache-follows-native-face-setter ()
+  "A direct low-level face mutator advances the cache generation."
+  (should (fboundp 'internal-set-lisp-face-attribute))
+  (let ((face 'r39-native-face))
+    (should (equal
+             (plist-get (emacs-redisplay-test--prime-cache-face face)
+                       :foreground)
+             "red"))
+    (let ((generation emacs-redisplay--face-generation))
+      (funcall (symbol-function 'internal-set-lisp-face-attribute)
+               face :foreground "orange" (selected-frame))
+      (should (> emacs-redisplay--face-generation generation)))
+    (should (equal
+             (plist-get (emacs-redisplay--face-resolve-spec face 0 nil)
+                       :foreground)
+             "orange"))))
+
+(defun emacs-redisplay-test--pinned-native-rows ()
+  "Return baked native row names supplied by the test harness.
+NELISP_BAKED_PIN_FILE may name the workspace's pin manifest; the test
+still checks the face mutator when run without that task-specific file."
+  (let ((manifest (getenv "NELISP_BAKED_PIN_FILE")))
+    (if (and manifest (file-readable-p manifest))
+        (with-temp-buffer
+          (insert-file-contents manifest)
+          (delq nil
+                (mapcar (lambda (line)
+                          (let ((name (car (split-string line "[[:space:]]+" t))))
+                            (and name (not (string-prefix-p "#" name))
+                                 (intern-soft name))))
+                        (split-string (buffer-string) "\n" t))))
+      '(set-face-attribute))))
+
+(ert-deftest emacs-redisplay-test-no-package-advice-on-pinned-face-setter ()
+  "No baked provider in the pin manifest carries package advice."
+  (when (fboundp 'advice-mapc)
+    (let (package-advice)
+      (dolist (function (emacs-redisplay-test--pinned-native-rows))
+        (when (fboundp function)
+          (advice-mapc
+           (lambda (advice _properties)
+             (when (and (symbolp advice)
+                        (string-match-p "\\`emacs-[[:alnum:]-]+--"
+                                        (symbol-name advice)))
+               (push (cons function advice) package-advice)))
+           function)))
+      (should-not package-advice))))
+
+(defvar emacs-redisplay-test--mode-line-counter 0)
+(defvar emacs-redisplay-test--mode-line-map nil)
+(defvar emacs-redisplay-test--nested-mode-line nil)
+
+(defun emacs-redisplay-test--mode-line-propertized-value ()
+  "Return a multi-run status string used by the formatter parity test."
+  (let ((text (make-string 80 ?x)) (position 0))
+    (while (< position (length text))
+      (add-text-properties position (min (length text) (+ position 8))
+                           (list 'face (if (= (% (/ position 8) 2) 0)
+                                           'mode-line-highlight 'shadow)
+                                 'help-echo "status help"
+                                 'local-map emacs-redisplay-test--mode-line-map
+                                 'mouse-face 'mode-line-highlight)
+                           text)
+      (setq position (+ position 8)))
+    text))
+
+(defun emacs-redisplay-test--mode-line-dynamic-value ()
+  "Return an incrementing propertized string for formatter freshness tests."
+  (setq emacs-redisplay-test--mode-line-counter
+        (1+ emacs-redisplay-test--mode-line-counter))
+  (propertize (format "value-%d" emacs-redisplay-test--mode-line-counter)
+              'face 'mode-line-emphasis 'help-echo "dynamic help"))
+
+(ert-deftest emacs-redisplay-test-mode-line-span-fast-path-matches-legacy-24-forms ()
+  "Optimized public mode-line spans retain text and properties of the legacy path."
+  (let* ((buffer (generate-new-buffer " *r39-mode-line-spans*"))
+         (window (selected-window))
+         (emacs-redisplay-test--mode-line-counter 0)
+         (emacs-redisplay-test--mode-line-map (make-sparse-keymap))
+         (emacs-redisplay--ml-fast-public-eval t)
+         (formats
+          (list "literal"
+                (propertize "property run" 'help-echo "help"
+                            'local-map emacs-redisplay-test--mode-line-map)
+                "%b" "%12b" "%5b:%3b" "%%" "%F"
+                '(:eval (emacs-redisplay-test--mode-line-dynamic-value))
+                '(:eval (emacs-redisplay-test--mode-line-propertized-value))
+                '(:eval "eval literal")
+                '(:eval "100% literal")
+                '(:propertize "hover" help-echo "hover help"
+                              local-map emacs-redisplay-test--mode-line-map
+                              mouse-face mode-line-highlight)
+                '(:propertize (:eval (emacs-redisplay-test--mode-line-dynamic-value))
+                              help-echo "outer help" mouse-face mode-line-highlight)
+                '(:eval (format-mode-line emacs-redisplay-test--nested-mode-line nil
+                                           (selected-window) (current-buffer)))
+                '("left" (:eval (emacs-redisplay-test--mode-line-propertized-value))
+                  "right")
+                '(5 "short") '(-8 "longer than field")
+                (list 5 '(:eval (emacs-redisplay-test--mode-line-propertized-value)))
+                '(-8 (:propertize "wide styled field" face shadow help-echo "width help"))
+                '(mode-line-buffer-identification "%b")
+                '((buffer-modified-p) "changed" "clean")
+                '((:propertize "nested" face mode-line-emphasis
+                               help-echo "nested help") ":" "%3b")
+                '(:eval (format-mode-line ("[" (:eval "inner") "]") nil
+                                           (selected-window) (current-buffer)))
+                '("a" (:propertize ("b" (:eval "c"))
+                                   local-map emacs-redisplay-test--mode-line-map)
+                  "d")))
+         old optimized)
+    (unwind-protect
+        (cl-letf (((symbol-function 'emacs-window-selected-window)
+                   (lambda () window))
+                  ((symbol-function 'emacs-window-window-buffer)
+                   (lambda (&optional _window) buffer))
+                  ((symbol-function 'emacs-window-window-frame)
+                   (lambda (&optional _window) nil))
+                  ((symbol-function 'emacs-window-window-parameter)
+                   (lambda (&rest _args) nil))
+                  ((symbol-function 'format-mode-line)
+                   (lambda (format &optional face win buf)
+                     (emacs-redisplay-format-mode-line
+                      format face (or win window) (or buf buffer)))))
+          (with-current-buffer buffer
+            (insert "r39 buffer")
+            (setq emacs-redisplay-test--nested-mode-line
+                  '("[" (:eval (emacs-redisplay-test--mode-line-dynamic-value))
+                    " " "%5b" "]")))
+          (let ((noninteractive nil)
+                (emacs-redisplay--ml-optimize-spans nil))
+            (setq old
+                  (mapcar (lambda (format)
+                            (format-mode-line format 'mode-line window buffer))
+                          formats)))
+          (let ((noninteractive nil)
+                (emacs-redisplay--ml-optimize-spans t))
+            (setq emacs-redisplay-test--mode-line-counter 0)
+            (setq optimized
+                  (mapcar (lambda (format)
+                            (format-mode-line format 'mode-line window buffer))
+                          formats)))
+          (should (= (length formats) 24))
+          (should (equal old optimized)))
+      (when (buffer-live-p buffer) (kill-buffer buffer)))))
+
+(ert-deftest emacs-redisplay-test-mode-line-constant-cache-refreshes-mutated-properties ()
+  "A cached literal subtree stops using the cache after its string gains props."
+  (let* ((text (copy-sequence "constant"))
+         (format (list text))
+         (emacs-redisplay--ml-public t)
+         (emacs-redisplay--ml-no-properties nil)
+         (emacs-redisplay--ml-optimize-spans t)
+         (emacs-redisplay--ml-trace-active nil)
+         (emacs-redisplay--ml-risky nil)
+         (emacs-redisplay--ml-call-depth 0)
+         (emacs-redisplay--ml-element-number 0)
+         (emacs-redisplay--ml-constant-cache (make-hash-table :test #'eq)))
+    (with-temp-buffer
+      (let ((first (emacs-redisplay--ml-spans format (current-buffer) nil 80 0)))
+        (should (equal "constant" (caar first)))
+        (should (gethash format emacs-redisplay--ml-constant-cache))
+        (put-text-property 0 1 'help-echo "changed" text)
+        (let* ((second (emacs-redisplay--ml-spans format (current-buffer) nil 80 0))
+               (value (get-text-property 0 'help-echo (caar second))))
+          (should (equal "changed" value)))))))
+
+(ert-deftest emacs-redisplay-test-simple-eval-face-arguments-preserve-properties ()
+  "Simple propertized :eval strings retain GNU face semantics for every FACE mode."
+  (let* ((buffer (generate-new-buffer " *r39-mode-line-face-semantics*"))
+         (window (selected-window))
+         (format '(:eval (emacs-redisplay-test--mode-line-propertized-value)))
+         (emacs-redisplay--ml-fast-public-eval t)
+         (noninteractive nil))
+    (unwind-protect
+        (cl-letf (((symbol-function 'emacs-window-selected-window)
+                   (lambda () window))
+                  ((symbol-function 'emacs-window-window-buffer)
+                   (lambda (&optional _window) buffer))
+                  ((symbol-function 'emacs-window-window-frame)
+                   (lambda (&optional _window) nil))
+                  ((symbol-function 'emacs-window-window-parameter)
+                   (lambda (&rest _args) nil)))
+          (with-current-buffer buffer (insert "face test"))
+          (dolist (face '(nil t mode-line 1))
+            (let* ((emacs-redisplay--ml-optimize-spans t)
+                   (fast (emacs-redisplay-format-mode-line format face window buffer)))
+              (should (equal 80 (length fast)))
+              (pcase face
+                ('nil
+                 (should (eq 'mode-line-highlight (get-text-property 0 'face fast)))
+                 (should (eq 'mode-line-highlight (get-text-property 0 'mouse-face fast))))
+                ('t
+                 (should (equal '(mode-line-highlight mode-line-active)
+                                (get-text-property 0 'face fast)))
+                 (should (eq 'mode-line-highlight (get-text-property 0 'mouse-face fast))))
+                ('mode-line
+                 (should (equal '(mode-line-highlight mode-line)
+                                (get-text-property 0 'face fast)))
+                 (should (eq 'mode-line-highlight (get-text-property 0 'mouse-face fast))))
+                (_ (should-not (text-properties-at 0 fast))))
+              (unless (integerp face)
+                (should (equal "status help" (get-text-property 0 'help-echo fast)))))))
+      (when (buffer-live-p buffer) (kill-buffer buffer)))))
 
 (ert-deftest emacs-redisplay-test-format-mode-line-evaluates-every-call ()
   "Public mode-line formatting evaluates each `:eval' on every call."
@@ -1499,6 +1768,39 @@ merge is exercised without the upstream `nelisp-ovly' storage layer."
   ;; Without a GUI cell metric, retain the established terminal cell rules.
   (should (= 17 (emacs-redisplay--space-display-width
                  '((space :width 17)) 1))))
+
+(ert-deftest emacs-redisplay-test-display-space-align-to-walk-is-bounded ()
+  "Alignment display specs terminate the source token walk in all rows."
+  (dolist (spec '((space :align-to 10)
+                  (space :align-to (+ left 10))
+                  (space :align-to (- right 5))
+                  (space :align-to center)))
+    (with-temp-buffer
+      (insert "ab cd")
+      (put-text-property 3 4 'display spec)
+      (let ((emacs-redisplay--pixel-cell-width 9)
+            (emacs-redisplay--pixel-row-capacity 720))
+        (with-timeout (1 (ert-fail (format "alignment walk timed out: %S" spec)))
+          (should (= 5 (length
+                        (emacs-redisplay--display-tokens
+                         (buffer-string) 1 (current-buffer) nil)))))))))
+
+(ert-deftest emacs-redisplay-test-display-space-symbolic-align-to-matches-columns ()
+  "Symbolic right and center alignment use the logical row width."
+  (let ((emacs-redisplay--pixel-cell-width 9)
+        (emacs-redisplay--pixel-row-capacity 720))
+    (should (equal '(10 . 90)
+                   (emacs-redisplay--space-display-width
+                    '(space :align-to 10) 0 0 9)))
+    (should (equal '(10 . 90)
+                   (emacs-redisplay--space-display-width
+                    '(space :align-to (+ left 10)) 0 0 9)))
+    (should (equal '(75 . 675)
+                   (emacs-redisplay--space-display-width
+                    '(space :align-to (- right 5)) 0 0 9)))
+    (should (equal '(40 . 360)
+                   (emacs-redisplay--space-display-width
+                    '(space :align-to center) 0 0 9)))))
 
 (ert-deftest emacs-redisplay-test-pixel-tab-advance-after-stretch ()
   "GUI tabs use rendered x and skip a stop with less than one font space."
@@ -3581,6 +3883,13 @@ buffer char at the overlay's start position."
     (aset new 7 12)
     (aset old 23 'old-line-spans)
     (aset new 23 'new-line-spans)
+    (should
+     (cl-letf (((symbol-function 'copy-sequence)
+                (lambda (&rest _args) (error "unexpected fingerprint copy"))))
+       (emacs-redisplay--fingerprints-equal-except-indices
+        old new '(2 7 23))))
+    (should-not (emacs-redisplay--fingerprints-equal-except-indices
+                 old new '(2 7)))
     (should (emacs-redisplay--cursor-only-inputs-equal-p old new))
     (aset new 5 'different-layout-input)
     (should-not (emacs-redisplay--cursor-only-inputs-equal-p old new))))
