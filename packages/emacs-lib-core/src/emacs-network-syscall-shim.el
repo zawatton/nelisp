@@ -36,8 +36,6 @@
 ;;   `emacs-network-ffi--errno' memcpy dance reads the right value.
 ;; - byte access is read-modify-write over unaligned u64 words; every
 ;;   allocation gets 8 slack bytes so the tail bytes stay in bounds.
-;; - `nl-ffi-read-bytes' builds the Lisp string per byte — fine for
-;;   the small line-oriented emacsclient protocol, not tuned for bulk.
 
 ;;; Code:
 
@@ -186,13 +184,13 @@
 
   (unless (fboundp 'nl-ffi-read-bytes)
     (defun nl-ffi-read-bytes (ptr n)
-    "Read N bytes at PTR into a Lisp string."
-    (let ((out "")
-          (i 0))
-      (while (< i n)
-        (setq out (concat out (char-to-string (nl-ffi-shim--peek-u8 ptr i))))
-        (setq i (1+ i)))
-      out)))
+      "Copy N bytes from the live owned buffer PTR into a unibyte string.
+Embedded NULs and bytes above 127 are preserved.  The result owns its bytes
+and remains valid after `nl-ffi-free' releases PTR."
+      (unless (and (integerp n) (>= n 0))
+        (error "nl-ffi shim: invalid byte count %S" n))
+      (nl-ffi-shim--check-range ptr 0 n)
+      (ptr-read-bytes ptr n)))
 
   (defun nl-ffi-shim--cstr (str)
     "Marshal STR to a NUL-terminated C string buffer; return the pointer."

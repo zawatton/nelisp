@@ -84,13 +84,16 @@ elisp do not have a kernel pid; we hand out ids from this counter.")
 ;; Index 0 = tag, 1 = name, 2 = fd, 3 = kind, 4 = status,
 ;; 5 = filter, 6 = sentinel, 7 = buffer, 8 = plist,
 ;; 9 = coding-system, 10 = child-of, 11 = id, 12 = recv-buffer,
-;; 13 = on-exit-flag.
+;; 13 = on-exit-flag, 14 = socket read size.
+
+(defvar read-process-output-max 65536)
 
 (defun emacs-process-events--make-vec (name fd kind status filter sentinel
                                             buffer plist coding child-of id)
   (vector emacs-process-events--vec-tag
-          name fd kind status filter sentinel
-          buffer plist coding child-of id "" t))
+          name fd kind status (or filter 'internal-default-process-filter) sentinel
+          buffer plist coding child-of id "" t
+          (max 1 (min read-process-output-max #x7fffffff))))
 
 (defsubst emacs-process-events--processp (x)
   (and (vectorp x)
@@ -567,12 +570,21 @@ Pipe fds are not sockets, so `recv(2)' (ENOTSOCK) cannot be used; plain
     result))
 
 (defun emacs-process-events--read-chunk (proc fd)
-  "Read up to 4096 bytes from PROC's FD, picking read(2) vs recv(2) by type.
-Pipe-subprocess fds (kind `pipe-process') use `read(2)'; socket fds use
-`recv(2)' (Doc 06 C1)."
+  "Read a chunk from PROC's FD without decoding it."
   (if (memq (emacs-process-events--get proc 3) '(pipe pipe-process))
       (emacs-process-events--read-fd fd 4096)
-    (emacs-network-ffi--recv fd 4096 0)))
+    (let ((size (if (> (length proc) 14)
+                    (aref proc 14)
+                  (max 1 (min read-process-output-max #x7fffffff)))))
+      (if (fboundp 'nelisp-socket-recv)
+          (condition-case err
+              (nelisp-socket-recv fd size)
+            (nelisp-socket-error
+             (pcase (cadr err)
+               (-11 :would-block)
+               (-4 :interrupted)
+               (_ nil))))
+        (emacs-network-ffi--recv fd size 0)))))
 
 (defun emacs-process-events--read-and-dispatch (proc)
   "Connection PROC has data ready: read + fire filter.
