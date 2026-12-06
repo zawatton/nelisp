@@ -1,0 +1,32 @@
+;;; -*- lexical-binding: t; -*-
+;; Computed Cairo BGRA bytes for generated opaque and alpha test pixels.
+(require 'image)
+(let ((fixtures
+       '((png "iVBORw0KGgoAAAANSUhEUgAAAAIAAAABCAYAAAD0In+KAAAAEUlEQVR4nGP4z8DQwMDw/z8ADX4DfuoeFyEAAAAASUVORK5CYII=" (0 0 128 128 255 0 0 255))
+         (jpeg "/9j/4AAQSkZJRgABAQAAAQABAAD/2wBDAAMCAgMCAgMDAwMEAwMEBQgFBQQEBQoHBwYIDAoMDAsKCwsNDhIQDQ4RDgsLEBYQERMUFRUVDA8XGBYUGBIUFRT/wAALCAABAAIBAREA/8QAHwAAAQUBAQEBAQEAAAAAAAAAAAECAwQFBgcICQoL/8QAtRAAAgEDAwIEAwUFBAQAAAF9AQIDAAQRBRIhMUEGE1FhByJxFDKBkaEII0KxwRVS0fAkM2JyggkKFhcYGRolJicoKSo0NTY3ODk6Q0RFRkdISUpTVFVWV1hZWmNkZWZnaGlqc3R1dnd4eXqDhIWGh4iJipKTlJWWl5iZmqKjpKWmp6ipqrKztLW2t7i5usLDxMXGx8jJytLT1NXW19jZ2uHi4+Tl5ufo6erx8vP09fb3+Pn6/9oACAEBAAA/ACv/2Q==" (128 128 128 255 128 128 128 255))
+         (gif "R0lGODlhAgABAIEAAP8AAAAAAAAAAAAAACH/C05FVFNDQVBFMi4wAwEAAAAh+QQACgAAACwAAAAAAgABAAAIBQABAAgIACH5BAEUAAEALAAAAAACAAEAgQAA/wAAAAAAAAAAAAgFAAEACAgAOw==" (0 0 255 255 0 0 255 255))
+         (svg "PHN2ZyB4bWxucz0iaHR0cDovL3d3dy53My5vcmcvMjAwMC9zdmciIHdpZHRoPSIyIiBoZWlnaHQ9IjEiPjxyZWN0IHdpZHRoPSIxIiBoZWlnaHQ9IjEiIGZpbGw9IiNmMDAiLz48L3N2Zz4=" (0 0 255 255 255 255 255 255)))))
+  (dolist (fixture fixtures)
+    (let* ((type (nth 0 fixture))
+           (data (base64-decode-string (nth 1 fixture)))
+           (spec (list 'image :type type :data data
+                       :foreground "#000000" :background "#ffffff"))
+           (available (image-type-available-p type))
+           (surface (emacs-image-surface spec))
+           (invalid (emacs-image-surface (list 'image :type type :data "invalid")))
+           (passed (if available
+                       (and (equal (append (aref surface 4) nil) (nth 2 fixture))
+                            (eq surface (emacs-image-surface (copy-tree spec))))
+                     (and (not surface) (not (getenv "NELISP_IMAGE_REQUIRE_NATIVE"))))))
+      (princ (format "%s %S\n" type (and passed (not invalid))))
+      (when (and available (eq type 'gif))
+        (let* ((next (append spec '(:index 1)))
+               (frame (emacs-image-surface next)))
+          (unless (and (equal (append (aref frame 4) nil) '(255 0 0 255 255 0 0 255))
+                       (equal (image-multi-frame-p spec) '(2 . 0.1))
+                       (equal (image-multi-frame-p next) '(2 . 0.2)))
+            (error "GIF frame pixels or animation timing differ"))
+          (clear-image-cache t spec)
+          (when (eq frame (emacs-image-surface next))
+            (error "Animation cache retained an indexed frame"))))))
+  (clear-image-cache t))

@@ -1,12 +1,12 @@
-png            nil nil nil
-jpeg           nil nil nil
-gif            nil nil nil
-svg            nil nil nil
-webp           nil nil nil
-xpm            t t t
-xbm            t t t
-pbm            t t t
-tiff           nil nil nil
-imagemagick    nil nil nil
-postscript     nil nil nil
-unknown-image  nil nil nil
+png            t t
+jpeg           t t
+gif            t t
+svg            t t
+webp           nil nil
+xpm            t t
+xbm            t t
+pbm            t t
+tiff           nil nil
+imagemagick    nil nil
+postscript     nil nil
+unknown-image  nil nil

@@ -65,6 +65,16 @@
         (setq emacs-cc-image-1--cache-bytes (+ emacs-cc-image-1--cache-bytes bytes)))))
   value)
 
+(defun emacs-cc-image-1--animation-spec (spec)
+  (let ((tail (cdr-safe spec))
+        (result nil))
+    (while (consp (cdr-safe tail))
+      (unless (eq (car tail) :index)
+        (push (car tail) result)
+        (push (cadr tail) result))
+      (setq tail (cddr tail)))
+    (cons (car-safe spec) (nreverse result))))
+
 (unless (fboundp 'clear-image-cache)
   (defun clear-image-cache (&optional filter animation-filter)
     "Clear image cache entries for FILTER.
@@ -76,11 +86,14 @@ ANIMATION-FILTER, when supplied, clears only matching animation entries."
         (signal 'wrong-type-argument (list 'consp animation-filter))))
     (let ((frame-key (when (or (null filter) (framep filter))
                        (emacs-cc-image-1--frame-key filter)))
-          (filename (when (stringp filter) (expand-file-name filter))))
+          (filename (when (stringp filter) (expand-file-name filter)))
+          (animation (when animation-filter
+                       (emacs-cc-image-1--animation-spec animation-filter))))
       (dolist (key emacs-cc-image-1--cache-order)
         (when (cond
                (animation-filter
-                (and (eq (nth 6 key) 'animation) (equal animation-filter (nth 5 key))))
+                (and (eq (nth 6 key) 'animation)
+                     (equal animation (emacs-cc-image-1--animation-spec (nth 5 key)))))
                ((eq filter t) t)
                (frame-key (equal frame-key (car key)))
                (filename (or (equal filename (nth 4 key))
@@ -117,13 +130,9 @@ or omitted means use the selected frame."
       (emacs-cc-image-1--display-error))))
 (unless (fboundp 'image-metadata)
   (defun image-metadata (spec &optional frame)
-    "Return metadata for image SPEC.
-FRAME is the frame on which the image will be displayed.  FRAME nil
-or omitted means use the selected frame."
-    (ignore frame)
-    (when (emacs-cc-image-1--valid-spec-p spec)
-      (emacs-cc-image-1--display-error))
-    nil))
+    "Return metadata for image SPEC on FRAME when the decoder provides it."
+    (when (eq (plist-get (cdr-safe spec) :type) 'gif)
+      (cdr (emacs-cc-image-1--decoded spec frame)))))
 (unless (fboundp 'imagep)
   (defun imagep (spec)
     "Value is non-nil if SPEC is a valid image specification."
@@ -584,6 +593,38 @@ FRAME defaults to the selected frame."
         (buffer-string)))
      (t (emacs-cc-image-1--invalid-data)))))
 
+(defconst emacs-cc-image-1--ffi-decoders
+  '((png . emacs-cc-image-2--decode-png)
+    (jpeg . emacs-cc-image-2--decode-jpeg)
+    (gif . emacs-cc-image-2--decode-gif)
+    (svg . emacs-cc-image-2--decode-svg)))
+
+(defun emacs-cc-image-1--ffi-decoder (type)
+  (let ((entry (assq type emacs-cc-image-1--ffi-decoders)))
+    (when (and entry (require 'emacs-cc-image-2 nil t)
+               (emacs-cc-image-2--available-p type))
+      (cdr entry))))
+
+(defun emacs-cc-image-1--decoded (spec frame)
+  (when (emacs-cc-image-1--valid-spec-p spec)
+    (let* ((type (plist-get (cdr spec) :type))
+           (decoder (or (cdr (assq type emacs-cc-image-1--lisp-decoders))
+                        (emacs-cc-image-1--ffi-decoder type))))
+      (when decoder
+        (condition-case nil
+            (let* ((kind (if (eq type 'gif) 'animation 'pixels))
+                   (key (emacs-cc-image-1--cache-key spec frame kind)))
+              (or (emacs-cc-image-1--cache-get key)
+                  (save-match-data
+                    (let* ((data (emacs-cc-image-1--image-data spec))
+                           (size (emacs-cc-image-1--intrinsic-size spec data))
+                           (decoded (and size (funcall decoder data size spec frame)))
+                           (result (if (vectorp decoded) (list decoded) decoded)))
+                      (when result
+                        (emacs-cc-image-1--cache-put
+                         key result (length (aref (car result) 4))))))))
+          (error nil))))))
+
 (defun emacs-image-surface (spec &optional frame)
   "Return the decoded surface for visible image SPEC on FRAME, or nil.
 The returned vector is [WIDTH HEIGHT STRIDE FORMAT PIXELS].  FORMAT is
@@ -591,28 +632,17 @@ cairo-argb32.  PIXELS is a unibyte buffer in Cairo native-endian,
 premultiplied ARGB32 format.  Treat the vector and buffer as read-only.
 Dimensions are intrinsic.  The painter applies display scaling using
 the dimensions from image-size, taking the spec margins into account."
-  (when (emacs-cc-image-1--valid-spec-p spec)
-    (let* ((type (plist-get (cdr spec) :type))
-           (decoder (cdr (assq type emacs-cc-image-1--lisp-decoders))))
-      (when decoder
-        (condition-case nil
-            (let* ((key (emacs-cc-image-1--cache-key spec frame 'pixels))
-                   (cached (emacs-cc-image-1--cache-get key)))
-              (or cached
-                  (save-match-data
-                    (let* ((data (emacs-cc-image-1--image-data spec))
-                           (size (emacs-cc-image-1--intrinsic-size spec data))
-                           (surface (and size (funcall decoder data size spec frame))))
-                      (when surface
-                        (emacs-cc-image-1--cache-put key surface (length (aref surface 4))))))))
-          (error nil))))))
+  (car (emacs-cc-image-1--decoded spec frame)))
 
 (unless (fboundp 'init-image-library)
   (defun init-image-library (type)
     "Initialize image library implementing image type TYPE.
 Return t if TYPE has a usable decoder."
-    (and (assq type emacs-cc-image-1--lisp-decoders) t)))
-(defvar image-types (mapcar #'car emacs-cc-image-1--lisp-decoders)
+    (and (or (assq type emacs-cc-image-1--lisp-decoders)
+             (emacs-cc-image-1--ffi-decoder type)) t)))
+(defvar image-types
+  (append (mapcar #'car emacs-cc-image-1--lisp-decoders)
+          (mapcar #'car emacs-cc-image-1--ffi-decoders))
   "List of potentially supported image types.
 Each element of the list is a symbol for an image type, like `jpeg' or `png'.
 To check whether it is really supported, use `image-type-available-p'.")

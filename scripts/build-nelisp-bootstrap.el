@@ -95,6 +95,7 @@ final `.el' suffix with `.repl'.")
     "packages/nl-ffi/src/nl-ffi-memory.el"
     "packages/nl-ffi/src/nl-ffi-loader.el"
     "packages/nl-ffi/src/nl-ffi.el"
+    "packages/nl-libffi/src/nl-ffi-libffi.el"
     "packages/nelisp-regex/src/nelisp-regex.el")
   "Repository-relative globs naming the bundled package sources.")
 
