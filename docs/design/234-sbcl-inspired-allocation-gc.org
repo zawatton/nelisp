@@ -107,3 +107,361 @@ reference fields, weak references, snapshots, reused storage, signals, and
 negative controls for missing roots/zeroing. Roll back if any object becomes
 visible partially initialized, any reference is lost, or GC/snapshot behavior
 changes. No speed promise is made.
+
+* alloc-speed1, step 1 census on r58
+
+Base =5ba1637bce82c268bfda7ce3120220d0d6199262=, Linux x86-64.
+This section records the allocator as shipped at that revision. The
+same-count =vector-allocate64= result above remains the historical
+regression witness (65,536 trips, 0.028858900 to 0.056630135 s).
+The 8- and 1,000-element kernels below use different sizes and workloads.
+
+** What r58 already implements
+
+- The generic arena tries bins and then chunk bump. The bump uses a CAS
+  to reserve a disjoint slice and writes the allocator block header.
+  A miss allocates a chunk and retries. Untouched anonymous mmap pages
+  already read as zero. A reused block can require explicit zeroing.
+  See =scripts/nelisp-standalone-build.el:1794=, =:1832=, =:1872=,
+  =:7142=, =:7175=, =:7191=, and =:7225=.
+- Exact fit is one reuse path. The generic allocator also splits larger
+  blocks through small-bin and large-bin searches, and sweep merges
+  adjacent free runs before relinking. Linux can discard interior pages
+  of large free runs. The existence of retained RSS needs a workload
+  measurement, and RSS alone cannot identify external fragmentation.
+  See =scripts/nelisp-standalone-build.el:6703=, =:6827=, =:7067=,
+  =:7103=, =:10808=, and =:11436=.
+- Cons cells in the typed block are 16 bytes. The normal typed path
+  pops a recycled cell or increments the current block index. When full,
+  it refills via the aligned-block allocator and clears the mark bitmap.
+  The typed path declines parallel allocation and can fall back to the
+  CAS arena. See =scripts/nelisp-standalone-build.el:4698=, =:4837=,
+  =:4856=, and =:4872=. GNU likewise pops a cons free list or advances
+  a typed block cursor, refills and clears the mark bitmap, writes car
+  and cdr, subtracts debt and increments the count (=src/alloc.c:2599=).
+- In NeLisp, the generic allocation reserves physical safepoint budget.
+  Lisp constructors separately charge Lisp consing. The typed cons
+  path updates debt and its cons count inline. GNU also charges debt in
+  the constructor, often through inlined =tally_consing=, and updates
+  per-type counters. See =scripts/nelisp-standalone-build.el:1832=,
+  =:4872=, =:7225= and GNU =src/alloc.c:529=, =:2631=, =:3386=.
+- =nl_dealloc_bytes= returns 1 without freeing (=scripts/nelisp-standalone-build.el:7253=).
+  The AOT grammar has a =dealloc-bytes= lowering
+  (=lisp/nelisp-cc-alloc-dealloc.el:59=), and the ordinary Lisp runtime
+  route must be checked separately. GNU 31.1 has no equivalent Lisp pair.
+  GNU's C allocator would need its own explicitly labeled workload.
+
+** Allocation phases by operation
+
+The following attribution follows the bodies at r58 and GNU 31.1.
+Payload fill or copy is reported with initialization, distinct from
+clearing old payload bytes. Typed free-list pops are common paths, and
+refill is a separate slow path. GNU locations below are under =src/=.
+
+| Operation | Reserve and refill | Zeroing and initialization | Accounting |
+|-
+| cons | Typed pop or cursor, aligned-block refill. The generic fallback reserves through the arena. GNU uses the same typed allocation shape. | Refill clears the mark map. The typed cell stores two words and has no independent header. The arena fallback has a block header. | Two inline NeLisp typed counters. GNU debt and cons count inline. |
+| list of 4 | Four cons cells plus any caller or argument materialization. GNU may dispatch through a fixed-arity list helper. | Same two stores per typed cons, with each cdr linking the result. | Same per-cell charge. |
+| make-vector 8 | NeLisp WORD immediate fill uses =nl_alloc_vector_uninit=, generic arena. GNU uses vector blocks. | NeLisp writes vector size and all eight slots. Generic reuse can clear the payload first. GNU takes the uninitialized path and fills the slots. | NeLisp arena budget plus vector constructor charge. GNU =tally_consing= and vector-cell count. |
+| make-vector 1000 | Larger NeLisp generic arena request. GNU uses its large-vector path when above =VBLOCK_BYTES_MAX=. | Same header and 1,000 stores. Reuse zeroing can precede explicit initialization. | Same two charges, sized to the object. |
+| make-string 16 / 4096 | Both use a typed header plus separate string data, with a dedicated allocation above 1,024 bytes. NeLisp holds the string-pool lock across reserve. | Headers and terminator plus repeated-byte fill. A separate zeroing cost must exclude the fill. | NeLisp string-pool debt and counts. GNU header and data consing and string totals. |
+| copy-sequence of vector 8 | NeLisp =nl_alloc_vector_uninit= with source rooted. GNU vectorlike allocator. | Header plus shallow slot copy. Generic reuse may clear first. | Same as vector. |
+| captured lambda | NeLisp bytecode =make-closure= copies the prototype and constants, patching captures. GNU also allocates both vectors. | Header and constants and prototype copies, with capture slots patched. | Constructor charges for both allocations plus any scratch. |
+| float result | NeLisp typed float pop or cursor, refill via typed block, with arena fallback. GNU typed float blocks. | Typed cell receives the result bits. Block creation initializes allocator metadata. | Float debt and count. |
+| make-record | NeLisp record allocation and output slot, GNU vectorlike allocation. | Type and size header and four initialized slots. | Record allocation consing plus NeLisp physical arena budget. |
+| make-symbol | Typed symbol record when available. GNU pops or bumps a symbol block, and stores the existing name. | NeLisp follows =bf_make_symbol_w= and =nl_alloc_symbol_w=, with symbol cell setup. GNU initializes name, value, function and plist. | Symbol accounting plus NeLisp scratch/arena budget where applicable. |
+| alloc-bytes / dealloc-bytes | Generic arena search or CAS bump and possible chunk refill. AOT dealloc returns the sentinel. | Generic block header and reuse clearing. | Physical allocation budget. |
+
+NeLisp source anchors for this map are
+=scripts/nelisp-standalone-build.el:5005=, =:14657=, =:32107=,
+=:33686=, =:37815=, =:37917=, =:37992=, =:38541=, and =:38576=,
+=lisp/nelisp-cc-string-blocks.el:254=, =:283=,
+=lisp/nelisp-cc-nlvector-alloc.el:17=, and
+=lisp/nelisp-cc-nlstr-direct-ops.el:645=. GNU anchors are
+=alloc.c:1668=, =:1729=, =:2064=, =:2481=, =:2599=, =:2969=,
+=:3353=, =:3473=, =:3504=, =:3574=, =:3675=, and =fns.c:759=.
+
+** Ownership and the next decision
+
+- =cloud/gc-measure1= and the owner should review any change to bin
+  geometry, splitting, zeroing assumptions, or page reuse where
+  =scripts/nelisp-standalone-build.el:7103= and =:11436= meet. Savings
+  after a change must be matched against collection cadence and RSS.
+- =cloud/native-codegen1= owns the native lowering in
+  =lisp/nelisp-cc-fxir-native.el:2104= and the row installation path in
+  =scripts/nelisp-fxir-native-install.el=. Keep the r58 row set pinned
+  while comparing equivalent kernels. Shared VM entry is
+  =scripts/nelisp-standalone-build.el:27170=.
+- If profiles show adapter or scratch costs, route them to the call
+  path and value-representation owners. Relevant audit points include
+  =scripts/nelisp-standalone-build.el:27234= and
+  =lisp/nelisp-cc-sexp-clone-into.el:173=. Treat clone costs as
+  tag- and caller-dependent.
+- Before deciding on any bypass, retain rooting and error behavior
+  across refill, distinguish zero-on-mmap from reused memory, and keep
+  physical budget and Lisp consing consistent with existing GC
+  verification. Full par, the speed-gate 0.3% Ir ceiling, GC verify,
+  the hour soak, size and unsafe inventory, pinned rows and zero Rust
+  are step 2 acceptance criteria.
+
+** Measurement protocol
+
+The outer driver loaded one kernel at a time, checked the compiled
+entry and result, and timed one invocation of the whole loop with
+=float-time=. Each trip assigned the allocation to the loop's result
+slot. The final result escaped the loop and was validated after timing.
+The loop control assigned its input to the same slot. The published
+totals include the loop and any call or argument handling on its path.
+All Lisp code used lexical binding. The input =x= was 7, and the copy
+source was the same literal eight-slot vector for every trip.
+
+#+begin_src emacs-lisp
+(defun census-run (n x template)
+  (let (result)
+    (while (> n 0)
+      (setq result OPERATION)
+      (setq n (1- n)))
+    result))
+#+end_src
+
+GNU bytecode lowers the cons-with-nil case through =list1= and the
+four-item list through =list4=. The row expressions were =(cons x nil)=, =(list x 2 3 4)=,
+=(make-vector 8 x)=, =(make-vector 1000 x)=, =(make-string 16 x)=,
+=(make-string 4096 x)=, =(copy-sequence template)=, =(lambda () x)=,
+=(+ x 0.5)=, =(make-record 'ac-rec 4 x)=, and
+=(make-symbol "allocation-census")=. The raw attempt used
+=(let ((p (alloc-bytes 64 8))) (if (> p 0) (dealloc-bytes p 64 8) 0))=.
+The exposure probe timed =(alloc-bytes 64 8)= separately. The numeric
+witnesses were =(expt x 0.5)= and =(expt x 5)=.
+
+GNU 31.1 =byte-compile= produced a literal bytecode function for both
+VM runs, confirmed with =byte-code-function-p=. The GNU native
+comparison used the native-enabled GNU 31.1 bootstrap executable
+and a =native-compile= artifact from the same kernel source, confirmed
+with =native-comp-function-p=. GNU's host build and native-enabled build
+both used the 31.1 release sources. The NeLisp bytecode executable was
+=57bc65f09c0a=. The native comparison used a scratch build of r58
+(=30a8681e00a6=) with 16 additional FXIR rows, IDs 4861–4876. Every
+existing row and ID was preserved. The probes registered the unchanged
+kernel bodies, required =nelisp-nc-select= to match each native row,
+and validated the result. The Callgrind profiles executed the matching
+=nc_ID= machine body for all 15 successful NeLisp rows. The native table
+and runtime code were outside the report diff. All runs used Linux on an AMD EPYC 7763,
+with Callgrind 3.24.0 for Ir.
+
+Each fresh process set =gc-cons-threshold= to 134,217,728 and
+=gc-cons-percentage= to 0.0 before the kernel on this cohort. Counts
+were checked through =gcs-done=. Ir is the whole-process count at 1,024
+trips minus the count at 128 trips, divided by 896. Wall times are the
+median of seven unprofiled process runs at 8,192 trips, divided by 8,192,
+with the wall runners pinned to the same CPU.
+This controls for fixed startup and separates ordinary construction
+from most collection execution. Short timings are sensitive to machine
+load and heap faults. The default-GC and churn runs used process defaults.
+No user configuration was changed.
+
+With default GC, GNU's 8,192-trip make-string 4k profile completed
+42 collections and measured 212,122 Ir/trip on the 1,024-to-8,192
+difference. Make-vector 1000 completed 79 collections and measured
+400,928 Ir/trip on the same difference. The higher-threshold cohort
+measured 4,817 and 3,502 Ir/trip respectively with zero collections.
+These trajectories are sensitive to threshold and trip count.
+
+** Per-operation totals
+
+Each pair is Ir per trip / nanoseconds per trip. The loop control is
+included for reference. A dash marks an unavailable result.
+
+| Operation | GNU bytecode | NeLisp bytecode | GNU native | NeLisp native |
+|-
+| Loop control | 166.0 / 21.7 | 306.9 / 29.5 | 51.2 / 7.4 | 61.2 / 4.3 |
+| cons | 205.2 / 27.8 | 422.8 / 38.8 | 80.3 / 10.0 | 567.7 / 74.0 |
+| list of 4 | 356.3 / 56.8 | 1,260.4 / 150.4 | 167.5 / 26.7 | 981.3 / 125.1 |
+| make-vector 8 | 479.2 / 69.7 | 1,223.9 / 179.7 | 214.0 / 43.4 | 926.6 / 117.3 |
+| make-vector 1000 | 3,501.6 / 7,046.7 | 3,823.7 / 2,607.4 | 3,239.1 / 3,354.0 | 3,529.4 / 2,490.6 |
+| make-string 16 | 517.0 / 85.3 | 1,450.5 / 220.8 | 219.8 / 42.0 | 1,151.1 / 173.6 |
+| make-string 4k | 4,817.1 / 1,313.1 | 5,019.0 / 3,792.7 | 4,521.2 / 1,201.5 | 4,725.1 / 3,758.4 |
+| copy-sequence, vector 8 | 472.3 / 67.6 | 2,267.5 / 304.0 | 219.4 / 63.5 | 1,710.7 / 219.0 |
+| captured lambda | 578.5 / 79.1 | 1,816.8 / 263.5 | 327.8 / 52.5 | 1,390.2 / 187.1 |
+| float result | 353.4 / 53.2 | 6,298.4 / 1,164.2 | 198.0 / 17.1 | 465.6 / 55.8 |
+| make-record, 4 data slots | 471.0 / 62.5 | 2,042.7 / 282.9 | 195.2 / 32.2 | 1,470.9 / 204.8 |
+| make-symbol | 371.3 / 59.9 | 1,551.8 / 239.3 | 126.1 / 28.6 | 1,001.9 / 167.0 |
+| alloc-bytes 64, align 8 | — | 1,371.8 / 195.6 | — | 805.7 / 119.7 |
+| alloc-bytes / dealloc-bytes | — | — | — | — |
+| expt 7 0.5 | 508.2 / 50.1 | 275,527.6 / 57,557.5 | 246.0 / 26.4 | 275,218.3 / 55,956.3 |
+| expt 7 5 | 618.1 / 70.8 | 28,965.9 / 4,872.4 | 356.0 / 36.6 | 28,659.3 / 4,665.3 |
+
+** Instruction attribution
+
+These counts cover identifiable helper bodies and machine-instruction
+ranges. Each instruction is counted once. Reserve combines bump,
+typed free-list pops and immediate size-class hits where separable.
+Slow covers identified refill and search work without adding nested
+cost a second time. Zero is explicit clearing, and fill is payload
+initialization or copy where it can be isolated. Header includes
+identifiable cell stores and object-header initialization. Accounting
+includes identifiable debt and consing-counter instructions. The
+remainder includes the loop, checking, rooting, dispatch, and
+allocator or constructor instructions with mixed roles. A measured
+zero indicates no instructions assigned to that bucket. Sub-one-Ir
+counts can reflect startup variation or an occasional refill.
+Callgrind counts guest instruction references. The wall results time
+the entire loop. An independent wall-time split by allocator phase
+is unavailable because the benchmark does not time the inline phases.
+
+*** GNU bytecode
+
+| Operation | Reserve | Slow | Zero | Header | Accounting | Fill | Remainder |
+|-
+| cons | 12.0 | 0.0 | 0.0 | 2.0 | 2.0 | 0.0 | 189.2 |
+| list of 4 | 48.0 | 0.1 | 0.1 | 8.0 | 8.0 | 0.0 | 292.1 |
+| make-vector 8 | 4.0 | 54.4 | 0.0 | 1.0 | 2.0 | 28.0 | 389.7 |
+| make-vector 1000 | 0.0 | 33.0 | 0.0 | 1.0 | 2.0 | 2,508.0 | 957.6 |
+| make-string 16 | 16.0 | 11.4 | 0.0 | 5.0 | 3.0 | 5.0 | 476.6 |
+| make-string 4k | 7.0 | 48.3 | 0.0 | 5.0 | 3.0 | 5.0 | 4,748.9 |
+| copy-sequence, vector 8 | 4.0 | 54.4 | 0.0 | 1.0 | 2.0 | 0.0 | 410.8 |
+| captured lambda | 8.0 | 75.8 | 0.0 | 8.0 | 4.0 | 20.0 | 462.7 |
+| float result | 12.0 | 0.0 | 0.0 | 1.0 | 2.0 | 0.0 | 338.4 |
+| make-record, 4 data slots | 4.0 | 44.7 | 0.0 | 4.0 | 2.0 | 18.0 | 398.3 |
+| make-symbol | 12.8 | 1.7 | 0.0 | 13.0 | 2.0 | 0.0 | 341.8 |
+
+*** NeLisp bytecode
+
+| Operation | Reserve | Slow | Zero | Header | Accounting | Fill | Remainder |
+|-
+| cons | 18.9 | 0.2 | 0.0 | 2.0 | 6.0 | 0.0 | 395.6 |
+| list of 4 | 72.9 | 0.4 | 0.0 | 8.0 | 24.1 | 0.0 | 1,155.1 |
+| make-vector 8 | 50.9 | 0.0 | 0.0 | 5.0 | 10.1 | 33.0 | 1,124.9 |
+| make-vector 1000 | 50.9 | 0.0 | 0.0 | 5.0 | 10.1 | 2,513.0 | 1,244.8 |
+| make-string 16 | 0.9 | 0.2 | 0.0 | 0.0 | 10.1 | 75.0 | 1,364.4 |
+| make-string 4k | 0.9 | 37.1 | 0.0 | 0.0 | 10.1 | 3,135.0 | 1,836.0 |
+| copy-sequence, vector 8 | 100.9 | 0.0 | 0.0 | 5.0 | 13.1 | 259.0 | 1,889.6 |
+| captured lambda | 150.9 | 0.0 | 0.0 | 7.0 | 21.1 | 107.0 | 1,530.9 |
+| float result | 472.9 | 0.4 | 0.0 | 8.0 | 48.0 | 0.0 | 5,769.0 |
+| make-record, 4 data slots | 100.9 | 0.0 | 0.0 | 2.0 | 11.1 | 107.0 | 1,821.8 |
+| make-symbol | 50.9 | 0.1 | 0.0 | 0.0 | 8.1 | 0.0 | 1,492.8 |
+| alloc-bytes 64, align 8 | 50.9 | 0.0 | 0.0 | 0.0 | 3.0 | 0.0 | 1,317.9 |
+
+*** GNU native
+
+| Operation | Reserve | Slow | Zero | Header | Accounting | Fill | Remainder |
+|-
+| cons | 12.0 | 0.0 | 0.0 | 2.0 | 2.0 | 0.0 | 64.3 |
+| list of 4 | 48.0 | 0.0 | 0.0 | 8.0 | 8.0 | 0.0 | 103.4 |
+| make-vector 8 | 4.0 | 54.4 | 0.0 | 1.0 | 2.0 | 28.0 | 124.5 |
+| make-vector 1000 | 0.0 | 33.0 | 0.0 | 1.0 | 2.0 | 2,508.0 | 695.1 |
+| make-string 16 | 16.0 | 11.4 | 0.0 | 5.0 | 3.0 | 5.0 | 179.4 |
+| make-string 4k | 7.0 | 48.3 | 0.0 | 5.0 | 3.0 | 5.0 | 4,452.9 |
+| copy-sequence, vector 8 | 4.0 | 54.4 | 0.0 | 1.0 | 2.0 | 0.0 | 158.0 |
+| captured lambda | 8.0 | 75.8 | 0.0 | 8.0 | 4.0 | 20.0 | 212.0 |
+| float result | 12.0 | 0.0 | 0.0 | 1.0 | 2.0 | 0.0 | 183.0 |
+| make-record, 4 data slots | 4.0 | 46.4 | 0.0 | 4.0 | 2.0 | 18.0 | 120.8 |
+| make-symbol | 12.8 | 1.7 | 0.0 | 13.0 | 2.0 | 0.0 | 96.6 |
+
+*** NeLisp native
+
+| Operation | Reserve | Slow | Zero | Header | Accounting | Fill | Remainder |
+|-
+| cons | 18.9 | 0.0 | 0.0 | 0.0 | 6.0 | 0.0 | 542.7 |
+| list of 4 | 72.9 | 0.4 | 0.0 | 0.0 | 24.1 | 0.0 | 883.9 |
+| make-vector 8 | 50.9 | 0.0 | 0.0 | 5.0 | 10.1 | 33.0 | 827.7 |
+| make-vector 1000 | 50.9 | 0.0 | 0.0 | 5.0 | 10.1 | 2,513.0 | 950.5 |
+| make-string 16 | 0.9 | 0.2 | 0.0 | 0.0 | 10.1 | 75.0 | 1,064.9 |
+| make-string 4k | 0.9 | 37.1 | 0.0 | 0.0 | 10.1 | 3,135.0 | 1,542.1 |
+| copy-sequence, vector 8 | 100.9 | 0.0 | 0.0 | 5.0 | 13.1 | 259.0 | 1,332.7 |
+| captured lambda | 122.9 | 0.4 | 0.0 | 5.0 | 34.0 | 0.0 | 1,227.8 |
+| float result | 0.9 | 0.0 | 0.0 | 0.0 | 8.1 | 0.0 | 456.7 |
+| make-record, 4 data slots | 100.9 | 0.0 | 0.0 | 2.0 | 11.1 | 107.0 | 1,250.0 |
+| make-symbol | 50.9 | 0.1 | 0.0 | 0.0 | 8.1 | 0.0 | 942.9 |
+| alloc-bytes 64, align 8 | 50.9 | 0.0 | 0.0 | 0.0 | 3.0 | 0.0 | 751.8 |
+
+The same NeLisp vector fill loop cost about 2,513 Ir for 1,000
+slots in both execution modes. The native control drops to 61 Ir per
+trip, while native cons rises to 568 Ir from the bytecode row's 423.
+The native cons kernel still has a =:call= node for =cons=, whereas the
+bytecode opcode reaches =wf_bytecode_w_cons2= directly. The native
+float expression drops from 6,298 to 466 Ir, demonstrating the effect
+of the arithmetic route around allocation. The 4 KiB string native
+rows are relatively close in guest Ir (NeLisp 4,725, GNU 4,521), while
+wall time is about 3.76 us versus 1.20 us. The instruction counter
+cannot see kernel work in the large-string mapping path.
+
+** Reuse after one sweep
+
+A second NeLisp bytecode cohort ran 4,096 trips of the same kernel,
+discarded the last result, and ran an explicit collection before
+measurement. For make-vector 1000, the measured loop rose from
+3,823.7 to 6,782.8 Ir/trip. The warmed profile attributes 2,515.9
+Ir/trip to the clearing loop in =nl_alloc_bytes_uncheck= and 408.6
+Ir/trip to identifiable slow helpers, chiefly the large free-list
+search. The fresh cohort used the chunk bump, with no observed arena
+reuse clearing. The warmed make-vector 8 and raw 64-byte allocation
+measured about 28.0 and 27.0 Ir/trip of clearing respectively, versus
+zero assigned to clearing in the fresh cohort. The logical initializer
+still writes each vector slot after clearing. This gives the allocator
+and collector owners a matched case to test a proof of complete
+overwrite against.
+
+Both NeLisp Lisp modes signaled =void-function= for =dealloc-bytes=.
+The linked =nl_dealloc_bytes= body is a 14-instruction straight-line
+return of the sentinel, excluding the caller. Its assembly and the
+Lisp error provide distinct checks. There is a measured =alloc-bytes=
+row and no measured explicit-free round trip.
+
+** Mixed allocation and reclamation, 1 GB requested payload
+
+The bytecode workload runs 1,000 batches. Each batch alternates 128
+ASCII strings of 4,096 bytes with 128 vectors of 464 eight-byte
+slots, plus one 576-byte ASCII string. This requests exactly
+1,000,000,000 bytes of payload, excluding headers, terminators,
+rooting and other runtime traffic. Two 32-slot holder vectors rotate
+a subset of the preceding batch across every new batch. A short string
+replaces the first retained slot. The workload explicitly collects
+every 20 batches, keeps the last holder for the live checkpoint, then
+drops it and collects again. Each checkpoint read =/proc/self/status=
+from inside the same process. Linux reports these fields in KiB.
+
+| Engine | RSS after initial GC | RSS with last holder | RSS after final GC | Post-GC increase | VmHWM at end |
+|-
+| GNU 31.1 | 18036 | 19544 | 19396 | 1360 | 19516 |
+| NeLisp r58 first build | 69728 | 72048 | 71848 | 2120 | 101344 |
+| NeLisp r58 report-only rebuild | 57120 | 60544 | 60368 | 3248 | 89364 |
+
+NeLisp started 39,084 to 51,692 KiB above GNU and ended 40,972
+to 52,452 KiB above GNU. The retained increase was 760 to 1,888 KiB
+above GNU's. The GNU repeat reproduced the three RSS checkpoints. The
+two NeLisp executable hashes were =10c792d0f0d7= and =57bc65f09c0a=;
+both used r58 runtime sources, and the second embedded the dirty-build
+version suffix from the report edit. Page rounding, startup state, allocator working
+sets and reclamation can all contribute to these process counters.
+Because both engines reclaim unreachable Lisp objects through GC, the
+churn measures residency after reclamation. It gives no allocation
+failure rate under fragmented free-space pressure and no hour-soak
+result.
+
+** Numeric witness for the reported allocator and clone costs
+
+On r58, the bytecode driver for =(expt 7 5)= saw about 26 calls to
+=nl_alloc_bytes= per trip, averaging 56 Ir self and 106 Ir inclusive
+per call. The same probe saw about 11 calls to =nl_sexp_clone_into=,
+averaging 39 Ir self per call. For =(expt 7 0.5)=, the counts were
+about 224 and 93, with ~56/106 Ir self/inclusive for =nl_alloc_bytes=
+and ~68 Ir self for =nl_sexp_clone_into=. These are differential
+call-graph counts for the whole operation, including nested execution.
+The few fixed setup instructions that vary with the iteration count
+are visible in the control. The quoted 18 allocations, ~1,008 Ir,
+and 312 Ir figures lack a pinned operand pair and profile in the
+request. These two r58 probes do not reproduce those figures as
+general allocator or clone costs.
+
+** Verification
+
+=git diff --check= passed. =tools/ai/nelisp-ai.sh check= reported red
+on the base runtime sources with the research report in progress.
+The compile, Doc 200 census, partial, fallback, unsafe and namespace
+inventories, package load lists, substrate-presence corpus and vendor
+shadow checks reported failures. I interrupted the mutation sweep
+during its second row and checked that its cleanup restored the
+injected source. Parsing, the bootstrap contract, parity coverage,
+and the document claims gate passed. The step 2 performance, parity,
+GC verification and soak sign-offs are outside this report.
