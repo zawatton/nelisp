@@ -765,7 +765,7 @@ the value."
     nelisp--record-type nelisp--record-ref nelisp--prn-float
     string-to-vector proper-list-p max-char file-remote-p
     make-sparse-keymap standard-syntax-table
-    nelisp--jp-value)
+    nelisp--jp-value nelisp--json-emit-value)
   "Prelude defuns compiled as lexical byte code (see above).")
 
 (defvar nelisp-prelude-bytecode--prelude-specials-cache nil
