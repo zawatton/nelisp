@@ -456,7 +456,7 @@ slower even when it takes the other branch."
   ;; so a plain list or vector need only be traversed by the printer.
   (or (and (not noescape) (not overrides)
            (nelisp--native-format "%S" object))
-      (if (or noescape overrides
+      (if (or noescape overrides (boundp 'nelisp--tp-string-properties)
               (not (fboundp 'emacs-buffer-string-text-property)))
           (emacs-cc-print-1--call-native orig object noescape overrides)
         (let ((strings (if (stringp object)
@@ -548,7 +548,8 @@ The underlying printer already reads dynamically bound print variables."
   (cond
    (overrides
     (emacs-cc-print-1--prin1-with-overrides orig object stream overrides))
-   ((not (fboundp 'emacs-buffer-string-text-property))
+   ((or (boundp 'nelisp--tp-string-properties)
+        (not (fboundp 'emacs-buffer-string-text-property)))
     (funcall orig object stream overrides))
    (t
     (let ((strings (if (stringp object)

@@ -1666,6 +1666,34 @@ START/END may be markers."
       nil)))
 
 (defun emacs-buffer-string-text-property (operation string &rest args)
+  "Apply OPERATION to STRING using zero-based positions."
+  (if (boundp 'nelisp--tp-string-properties)
+      (pcase operation
+        ('get (get-text-property (nth 0 args) (nth 1 args) string))
+        ('at (text-properties-at (nth 0 args) string))
+        ('runs (nelisp--tp-list (nelisp--tp-get-intervals string) 0))
+        ('copy
+         (unless (stringp (car args))
+           (signal 'wrong-type-argument (list 'stringp (car args))))
+         (nelisp--tp-copy-all string (car args)))
+        ('put (put-text-property (nth 0 args) (nth 1 args)
+                                 (nth 2 args) (nth 3 args) string))
+        ('add (add-text-properties (nth 0 args) (nth 1 args) (nth 2 args) string)
+              nil)
+        ('set (set-text-properties (nth 0 args) (nth 1 args) (nth 2 args) string)
+              nil)
+        ('remove
+         (remove-list-of-text-properties (nth 0 args) (nth 1 args)
+                                        (emacs-buffer--keys-from-arg (nth 2 args)) string)
+         nil)
+        ('any (text-property-any (nth 0 args) (nth 1 args)
+                                 (nth 2 args) (nth 3 args) string))
+        ('not-all (text-property-not-all (nth 0 args) (nth 1 args)
+                                        (nth 2 args) (nth 3 args) string))
+        (_ (signal 'wrong-type-argument (list 'text-property-operation operation))))
+    (apply #'emacs-buffer--compat-string-text-property operation string args)))
+
+(defun emacs-buffer--compat-string-text-property (operation string &rest args)
   "Apply text-property OPERATION to STRING using zero-based positions.
 Supported operations are `get', `at', `runs', `copy', `put', `add',
 `remove', `set', `any', and `not-all'.  This reuses the buffer interval representation while
@@ -2388,34 +2416,38 @@ Checks read-only text and shifts/expands text-property intervals."
   string)
 
 (defun emacs-buffer--copy-buffer-properties-to-string (buffer start end string)
-  "Copy BUF's sidecar properties over [START, END) into STRING."
+  "Copy BUFFER's compatibility properties over [START, END) into STRING."
   ;; gnu562: walk the intervals directly, in order, adding each one that
   ;; overlaps [START, END) as `emacs-buffer--copy-runs-to-string' would,
   ;; without first rebuilding every interval as a run list (a substring
   ;; with no property in range paid ~30 us for that).
-  (if (emacs-buffer--native-buffer-p buffer)
-      (let ((intervals
-             (and (fboundp 'nelisp--tp-list)
-                  (nelisp--tp-list (nelisp-buffer-text-properties buffer) 1 nil))))
-        (dolist (run intervals)
-          (let ((lo (max start (nth 0 run)))
-                (hi (min end (nth 1 run)))
-                (properties (nth 2 run)))
-            (when (and (< lo hi) properties
-                       (not (equal properties
-                                   (text-properties-at (- lo start) string))))
-              (emacs-buffer-string-text-property
-               'add string (- lo start) (- hi start) properties))))
-        string)
+  (cond
+   ((and (boundp 'nelisp--tp-string-properties)
+         (emacs-buffer--native-buffer-p buffer)) string)
+   ((emacs-buffer--native-buffer-p buffer)
+    (let ((intervals
+           (and (fboundp 'nelisp--tp-list)
+                (nelisp--tp-list (nelisp-buffer-text-properties buffer) 1 nil))))
+      (dolist (run intervals)
+        (let ((lo (max start (nth 0 run)))
+              (hi (min end (nth 1 run)))
+              (properties (nth 2 run)))
+          (when (and (< lo hi) properties
+                     (not (equal properties
+                                 (text-properties-at (- lo start) string))))
+            (emacs-buffer-string-text-property
+             'add string (- lo start) (- hi start) properties))))
+      string))
+   (t
     (let* ((ext (gethash buffer emacs-buffer--state))
            (intervals (and ext (emacs-buffer--ext-text-props ext))))
-    (dolist (cell intervals)
-      (let ((lo (max start (emacs-buffer--tp-start cell)))
-            (hi (min end (emacs-buffer--tp-end cell))))
-        (when (< lo hi)
-          (emacs-buffer-string-text-property
-           'add string (- lo start) (- hi start) (emacs-buffer--tp-plist cell)))))
-      string)))
+      (dolist (cell intervals)
+        (let ((lo (max start (emacs-buffer--tp-start cell)))
+              (hi (min end (emacs-buffer--tp-end cell))))
+          (when (< lo hi)
+            (emacs-buffer-string-text-property
+             'add string (- lo start) (- hi start) (emacs-buffer--tp-plist cell)))))
+      string))))
 
 (defun emacs-buffer--native-buffer-string-around (orig &rest args)
   "Preserve sidecar text properties returned by native `buffer-string'."
@@ -2428,9 +2460,7 @@ Checks read-only text and shifts/expands text-property intervals."
     result))
 
 (defun emacs-buffer--buffer-substring (start end &rest more)
-  "Native `buffer-substring' that copies sidecar properties to the result.
-Installed in place of the native function, not as advice (see
-`emacs-buffer--propertize')."
+  "Copy a buffer range and transfer compatibility properties to the result."
   (if more
       (signal 'wrong-number-of-arguments
               (list 'buffer-substring (+ 2 (length more))))
@@ -2699,52 +2729,6 @@ advice below can skip it.  Nil otherwise, or when BUFFER has no sidecar."
 ;; function, so later insertion can preserve the ranges.  Like `substring',
 ;; it is wrapped by a named function rather than :around advice, whose
 ;; dispatch cost about 5 us a call; the native is captured once.
-(defun emacs-buffer--propertize-single (string properties)
-  "Copy plain STRING and attach the sole property pair PROPERTIES."
-  (let* ((result (emacs-buffer--native-copy-sequence string))
-         (end (length result)))
-    (when (> end 0)
-      (nelisp--tp-set-intervals
-       result (nelisp--tp-node end (list (car properties) (cadr properties))))
-      (puthash result
-               (emacs-buffer--ext-make
-                :text-props (list (emacs-buffer--tp-cell 0 end properties)))
-               emacs-buffer--string-state)
-      (when (fboundp 'nelisp--string-mark-intervals)
-        (nelisp--string-mark-intervals result 'sidecar)))
-    result))
-
-(defun emacs-buffer--propertize (string &rest properties)
-  "Copy STRING with PROPERTIES and maintain the compatibility string runs."
-  (if (and (consp (cdr properties)) (null (cddr properties))
-           (stringp string) (boundp 'nelisp--tp-string-properties)
-           (not (gethash string nelisp--tp-string-properties))
-           (not (gethash string emacs-buffer--string-state)))
-      (emacs-buffer--propertize-single string properties)
-    (let ((result (apply #'emacs-buffer--native-propertize string properties)))
-      (when (gethash string emacs-buffer--string-state)
-        (emacs-buffer-string-text-property 'copy string result))
-      (when properties
-        (let ((end (length result)))
-          (when (> end 0)
-            (let ((ext (gethash result emacs-buffer--string-state)))
-              (if ext
-                  (emacs-buffer--set-ext-text-props
-                   ext (emacs-buffer--tp-add (emacs-buffer--ext-text-props ext)
-                                             0 end properties))
-                (puthash result
-                         (emacs-buffer--ext-make
-                          :text-props (list (emacs-buffer--tp-cell 0 end properties)))
-                         emacs-buffer--string-state))
-              (when (fboundp 'nelisp--string-mark-intervals)
-                (nelisp--string-mark-intervals result 'sidecar))))))
-      result)))
-
-(when (and (fboundp 'nelisp--buffer-multibyte-p)
-           (fboundp 'propertize))
-  (unless (fboundp 'emacs-buffer--native-propertize)
-    (defalias 'emacs-buffer--native-propertize (symbol-function 'propertize)))
-  (defalias 'propertize (symbol-function 'emacs-buffer--propertize)))
 
 (when (fboundp 'nelisp--buffer-multibyte-p)
   (when (fboundp 'buffer-string)
@@ -2767,8 +2751,10 @@ advice below can skip it.  Nil otherwise, or when BUFFER has no sidecar."
       (unless (fboundp 'emacs-buffer--native-copy-sequence)
         (defalias 'emacs-buffer--native-copy-sequence
           (symbol-function 'copy-sequence)))
-      (defalias 'copy-sequence (symbol-function 'emacs-buffer--copy-sequence))))
-  (when (and (fboundp 'substring) (boundp 'nelisp--tp-sub-props-hook))
+      (unless (boundp 'nelisp--tp-string-properties)
+        (defalias 'copy-sequence (symbol-function 'emacs-buffer--copy-sequence)))))
+  (when (and (not (boundp 'nelisp--tp-string-properties))
+             (fboundp 'substring) (boundp 'nelisp--tp-sub-props-hook))
     (unless (fboundp 'emacs-buffer--native-substring)
       (defalias 'emacs-buffer--native-substring (symbol-function 'substring)))
     (add-hook 'nelisp--tp-sub-props-hook #'emacs-buffer--substring-copy-sidecar)))

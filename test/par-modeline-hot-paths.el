@@ -12,6 +12,11 @@
   (par-modeline-hot-paths--print 'duplicate-face
                                 (propertize "abc" 'face face 'face 'italic)))
 
+(let ((fresh (copy-sequence "abc")))
+  (put-text-property 0 3 'face 'bold fresh)
+  (put-text-property 1 2 'help-echo "middle" fresh)
+  (par-modeline-hot-paths--print 'fresh-write fresh (get-char-property 1 'face fresh)))
+
 (let ((zone "EST5EDT,M3.2.0,M11.1.0"))
   (par-modeline-hot-paths--print
    'clock (mapcar (lambda (stamp)
@@ -22,6 +27,15 @@
     (aset result 0 ?x)
     (par-modeline-hot-paths--print 'clock-copy result
                                   (format-time-string "%H:%M" -1 t))))
+
+(let ((zone "EST5EDT,M3.2.0,M11.1.0"))
+  (par-modeline-hot-paths--print
+   'zone-name (mapcar (lambda (stamp) (format-time-string "%Z" stamp zone))
+                      '(-1000000000001 1710053999 1710054000 1000000000001)))
+  (let ((name (format-time-string "%Z" 0 zone)))
+    (aset name 0 ?x)
+    (par-modeline-hot-paths--print 'zone-name-copy name
+                                  (format-time-string "%Z" 0 zone))))
 
 (with-temp-buffer
   (let ((buffer-display-table (make-display-table))

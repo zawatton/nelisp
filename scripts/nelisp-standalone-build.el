@@ -38599,9 +38599,13 @@ bytes are written into a fresh 8-byte buffer instead."
     (defun bf_copy_sequence_w (args env)
       (let* ((source (wf_arg_word args 0))
              (tag (nl_val_tag source)))
-        (if (= tag 0) 3
-          (if (and (= tag 8) (= (bf_char_table_p_w args 0) 3))
-              (bf_copy_sequence_vector_w source env)
+        (cond
+         ((= tag 0) 3)
+         ((and (= tag 8) (= (bf_char_table_p_w args 0) 3))
+          (bf_copy_sequence_vector_w source env))
+         ((= (logand source 7) 4)
+          (wf_concat_strings_w args env))
+         (t
             ;; The compatibility copier's append walk expects a finite
             ;; list. Validate with GNU's cycle-aware tail walk first.
             (if (and (= tag 7) (= (bf_length_list_w source 0 0) 0)) 0

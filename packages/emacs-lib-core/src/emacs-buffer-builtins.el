@@ -158,14 +158,16 @@ installed as one family rather than mixed with unrelated partial fallbacks."
 
 (defun emacs-buffer-builtins--string-property-runs (string)
   "Return STRING's property intervals without scanning individual characters."
-  (or (emacs-buffer-builtins--call-string-property 'runs string)
-      (let ((position 0) (limit (length string)) result)
-        (while (< position limit)
-          (let ((properties (text-properties-at position string))
-                (end (or (next-property-change position string) limit)))
-            (when properties (push (list position end properties) result))
-            (setq position end)))
-        (nreverse result))))
+  (if (boundp 'nelisp--tp-string-properties)
+      (nelisp--tp-list (nelisp--tp-get-intervals string) 0)
+    (or (emacs-buffer-builtins--call-string-property 'runs string)
+        (let ((position 0) (limit (length string)) result)
+          (while (< position limit)
+            (let ((properties (text-properties-at position string))
+                  (end (or (next-property-change position string) limit)))
+              (when properties (push (list position end properties) result))
+              (setq position end)))
+          (nreverse result)))))
 
 (defun emacs-buffer-builtins--insert-and-inherit (&rest args)
   "Insert ARGS at point, inheriting sticky properties from adjoining text."
@@ -1857,9 +1859,11 @@ property is used.  A matching cons with non-nil cdr requests ellipses."
   (if more
       (signal 'wrong-number-of-arguments
               (list 'get-text-property (+ 3 (length more))))
-    (emacs-buffer-builtins--get-text-property-around
-     #'emacs-buffer-builtins--native-get-text-property
-     position prop object)))
+    (if (and (stringp object) (boundp 'nelisp--tp-string-properties))
+        (emacs-buffer-builtins--native-get-text-property position prop object)
+      (emacs-buffer-builtins--get-text-property-around
+       #'emacs-buffer-builtins--native-get-text-property
+       position prop object))))
 
 (when (and (fboundp 'nelisp--buffer-multibyte-p)
            (fboundp 'get-text-property))
@@ -1905,8 +1909,10 @@ property is used.  A matching cons with non-nil cdr requests ellipses."
   (if more
       (signal 'wrong-number-of-arguments
               (list 'text-properties-at (+ 2 (length more))))
-    (emacs-buffer-builtins--text-properties-at-around
-     #'emacs-buffer-builtins--native-text-properties-at position object)))
+    (if (and (stringp object) (boundp 'nelisp--tp-string-properties))
+        (emacs-buffer-builtins--native-text-properties-at position object)
+      (emacs-buffer-builtins--text-properties-at-around
+       #'emacs-buffer-builtins--native-text-properties-at position object))))
 
 (when (and (fboundp 'nelisp--buffer-multibyte-p)
            (fboundp 'text-properties-at))
@@ -2048,19 +2054,6 @@ CHANGE-CHECKED means preparation has already committed to notifying a change."
     (with-current-buffer object
       (emacs-buffer-builtins--mutate-current-text-properties
        operation start end payload value))))
-
-(defun emacs-buffer-builtins--mirror-string-mutation
-    (operation string start end payload value)
-  "Keep managed string runs in sync with their native intervals."
-  (when (eq operation 'remove-list)
-    (let ((properties nil))
-      (while (consp payload)
-        (push (car payload) properties)
-        (push nil properties)
-        (setq payload (cdr payload)))
-      (setq operation 'remove payload (nreverse properties))))
-  (emacs-buffer-builtins--call-string-property
-   operation string start end payload value))
 
 (defun emacs-buffer-builtins-text-properties-at (pos &optional object)
   "Return all text properties at POS in buffer or string OBJECT."
