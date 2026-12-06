@@ -19031,11 +19031,7 @@ list groups retain the original leaves/default exactly."
     ;; there) and a non-cons tail simply ends the list ((float-time
     ;; '(1 2 3 . 4)) is 65538.000003, i.e. PSEC absent, not an error).
     ;;
-    ;; Bignum (tag 13) TIME is out of scope and reports the invalid-spec
-    ;; error rather than an answer: this substrate's own `float' already
-    ;; answers 0.0 for a bignum, so converting one here could only invent a
-    ;; number, and inventing one is the failure shape this whole change is
-    ;; about.
+    ;; Large components and frequencies go through the exact Lisp decoder.
     (defun wf_ft_nth (list_ptr n)
       (if (= (nl_val_tag list_ptr) 7)
           (if (= n 0)
@@ -19054,19 +19050,23 @@ list groups retain the original leaves/default exactly."
             (if (= (nl_val_tag p) 2)
                 (wf_ft_ints_ok list_ptr (- n 1))
               0)))))
-    ;; SEC + FRAC/1e12 in TWO f64 roundings, not four: FRAC is the exact
-    ;; integer USEC*1e6 + PSEC (both fixnums, so the product and sum are
-    ;; exact), which reproduces Emacs's own single correctly-rounded
-    ;; ticks/hz division for every timestamp whose whole seconds fit a
-    ;; double exactly.  Verified equal to `float-time' on 22 shapes.
-    ;; Every `bits-to-f64' below wraps a REFERENCE and never a call -- see
-    ;; the `+' arm's note on the extern-call f64-arg classifier.
-    (defun wf_ft_secs_bits (sec frac scratch)
-      (let* ((sb (wf_int_fbits sec scratch))
-             (fb (wf_int_fbits frac scratch))
-             (hz (wf_int_fbits 1000000000000 scratch))
-             (qb (f64-bits (f64-div (bits-to-f64 fb) (bits-to-f64 hz)))))
-        (f64-bits (f64-add (bits-to-f64 sb) (bits-to-f64 qb)))))
+    ;; Positive whole seconds of at least 2^29 have at most 23 fractional
+    ;; bits in a double.  Round the picosecond fraction on that grid before
+    ;; adding it to the exact whole seconds, to avoid double rounding.
+    (defun wf_ft_list_bits (h l frac scratch)
+        (if (= h 0)
+            (wf_ft_div_bits (+ (* l 1000000000000) frac) 1000000000000 scratch)
+          (let* ((s (+ (* h 65536) l))
+                 (sb (wf_int_fbits s scratch))
+                 (scale (shl 1 (- 52 (nl_logb_f64 sb))))
+                 (scaled (* frac scale))
+                 (q (/ scaled 1000000000000))
+                 (r (mod scaled 1000000000000))
+                 (rounded (if (or (> r 500000000000)
+                                  (and (= r 500000000000) (= (logand q 1) 1)))
+                              (+ q 1) q))
+                 (fb (wf_ft_div_bits rounded scale scratch)))
+            (f64-bits (f64-add (bits-to-f64 sb) (bits-to-f64 fb))))))
     (defun wf_ft_div_bits (num den scratch)
       (let* ((nb (wf_int_fbits num scratch))
              (db (wf_int_fbits den scratch)))
@@ -19074,54 +19074,37 @@ list groups retain the original leaves/default exactly."
     ;; Doc 215 builtin word ABI: wf_ft_write_w returns the result WORD (0 = signal stashed).
     (defun wf_ft_write_w (bits _pad scratch)
       (seq (sexp-write-float scratch (bits-to-f64 bits)) scratch))
-    ;; regfix: 1 when `wf_ft_convert_w' answers P without failing -- a float, an integer, a list
-    ;; whose first four elements that exist are integers, or (TICKS . HZ) with fixnum TICKS below
-    ;; 2^53 in magnitude and fixnum HZ > 0 (the shapes the exact front end used to hand over).
-    (defun wf_ft_native_ok (p)
-      (let* ((tg (heap-sexp-tag-word p)))
-        (if (= tg 3) 1
-          (if (= tg 2) 1
-            (if (= tg 7)
-                (let* ((d (nl_cons_cdr_word p)))
-                  (if (= (nl_val_tag d) 7)
-                      (wf_ft_ints_ok p 4)
-                    (let* ((a (nl_cons_car_word p)))
-                      (if (= (logand a 3) 1)
-                          (if (= (logand d 3) 1)
-                              (if (> (sar d 2) 0)
-                                  (if (< (sar a 2) 9007199254740992)
-                                      (if (> (sar a 2) -9007199254740992) 1 0) 0) 0) 0) 0))))
-              0)))))
-    ;; 0 = wrote OUT, 1 = P is not a time specification.  The CALLER raises
-    ;; the signal: the message string needs `nl_alloc_str'/`bf_error', which
-    ;; are reader-only, and this group is linked into the baked applyfn too.
-    ;; Doc 215 builtin word ABI: wf_ft_convert_w returns the result WORD (0 = signal stashed).
-    (defun wf_ft_convert_w (p _pad)
-      (let* ((tg (heap-sexp-tag-word p)) (sc (alloc-bytes 32 8)))
-        (if (= tg 3)
-            p
+    ;; Return zero to defer to the exact Lisp decoder.  Every native
+    ;; division below has exactly representable operands.
+    (defun wf_ft_convert_w (p)
+      (let* ((tg (nl_val_tag p)) (sc (alloc-bytes 32 8)))
+        (if (= tg 3) p
           (if (= tg 2)
-              (wf_ft_write_w (wf_int_fbits (heap-sexp-payload p) sc) 0 sc)
+              (wf_ft_write_w (wf_int_fbits (nl_word_payload p) sc) 0 sc)
             (if (= tg 7)
                 (let* ((d (nl_cons_cdr_word p)))
                   (if (= (nl_val_tag d) 7)
-                      (if (= (wf_ft_ints_ok p 4) 1)
-                          (wf_ft_write_w (wf_ft_secs_bits
-                            (+ (* (wf_ft_int_at p 0) 65536) (wf_ft_int_at p 1))
-                            (+ (* (wf_ft_int_at p 2) 1000000) (wf_ft_int_at p 3))
-                            sc) 0 sc)
-                        (nl_abi_fail 1 0))
+                      (let* ((tail (nl_cons_cdr_word d)) (tt (nl_val_tag tail)))
+                        (if (and (or (= tt 0) (= tt 7)) (= (wf_ft_ints_ok p 4) 1))
+                            (let* ((h (wf_ft_int_at p 0)) (l (wf_ft_int_at p 1))
+                                   (us (wf_ft_int_at p 2)) (ps (wf_ft_int_at p 3)))
+                              (if (and (>= us 0) (< us 1000000)
+                                       (>= ps 0) (< ps 1000000)
+                                       (or (and (= h 0) (>= l -9007) (< l 9007))
+                                           (and (>= h 8192) (< h 68719476736)
+                                                (>= l 0) (< l 65536))))
+                                  (wf_ft_write_w (wf_ft_list_bits h l (+ (* us 1000000) ps) sc) 0 sc)
+                                0))
+                          0))
                     (let* ((a (nl_cons_car_word p)))
-                      (if (= (nl_val_tag a) 2)
-                          (if (= (nl_val_tag d) 2)
-                              (if (> (if (= (logand d 1) 0) (heap-sexp-payload d) (sar d 2)) 0)
-                                  (wf_ft_write_w (wf_ft_div_bits (if (= (logand a 1) 0) (heap-sexp-payload a) (sar a 2))
-                                                   (if (= (logand d 1) 0) (heap-sexp-payload d) (sar d 2))
-                                                   sc) 0 sc)
-                                (nl_abi_fail 1 0))
-                            (nl_abi_fail 1 0))
-                        (nl_abi_fail 1 0)))))
-              (nl_abi_fail 1 0))))))
+                      (if (and (= (nl_val_tag a) 2) (= (nl_val_tag d) 2))
+                          (let* ((n (nl_word_payload a)) (hz (nl_word_payload d)))
+                            (if (and (>= n -9007199254740992) (<= n 9007199254740992)
+                                     (> hz 0) (<= hz 9007199254740992))
+                                (wf_ft_write_w (wf_ft_div_bits n hz sc) 0 sc)
+                              0))
+                        0))))
+              0)))))
     ;; Doc 216: SRC may be a direct cons WORD; wf_copy32 materialises it.
     (defun bf_sig_copy32 (dst_ptr src)
       (wf_copy32 dst_ptr src))
@@ -44727,37 +44710,20 @@ into that constant unconditionally is what broke every aarch64 build."
     ;; which aborts).  Dispatched here in bf-arms (where :lit works) via the
     ;; wf_float_time helper (an inline extern call from a dispatch arm aborts).
     ;;
-    ;; TIME is honoured (it used to be dropped, so (float-time 5) answered the
-    ;; wall clock).  The no-argument path is unchanged apart from two tag
-    ;; reads of the argument list itself: the clock still comes from the same
-    ;; asm extern, and nothing on the argument path touches the clock, so no
-    ;; syscall<->f64 sequence appears anywhere new.  Conversion lives in
-    ;; `wf_ft_convert' (core helpers); the invalid-spec signal lives in
-    ;; `bf_invalid_time_spec' (bf helpers), which is why the arm and not the
-    ;; converter raises it.
-    ;; regfix: this arm is the whole of `float-time'.  The Lisp front end that used to wrap it
-    ;; (a bytecode call and a `funcall' through a variable on every call) is gone: the clock, a
-    ;; float, an integer, a list (HIGH LOW [USEC [PSEC]]) of integers and a small (TICKS . HZ)
-    ;; are answered here exactly as before (`wf_ft_native_ok' admits exactly the shapes
-    ;; `wf_ft_convert_w' cannot fail on); every other TIME (a bignum, a list with a non-integer,
-    ;; a large TICKS, a marker) goes to the exact `nelisp--tf-float-time' of the prelude, which
-    ;; also signals the invalid-specification error.
-    ((:lit "float-time") :word . (if (= args 0)
-                               (wf_float_time_w 0)
-                             (if (= (sexp-tag args) 7)
-                                 (let* ((tmw (nl_cons_car_word args)))
-                                   (if (= (nl_val_tag tmw) 0)
-                                       (wf_float_time_w 0)
-                                     (let* ((b (alloc-bytes 32 8))
-                                            (pw (if (= (logand tmw 1) 0) tmw (nl_sci_store_imm tmw b))))
-                                       (if (= (wf_ft_native_ok pw) 1)
-                                           (wf_ft_convert_w pw 0)
-                                       (let* ((nb (alloc-bytes 32 1)))
-                                         (seq (ptr-write-u64 nb 0 3255381746650998126)
-                                              (ptr-write-u64 (+ nb 8) 0 8386106492501976692)
-                                              (ptr-write-u64 (+ nb 16) 0 435627324461)
-                                              (nl_buf_delegate args env nb 21)))))))
-                               (wf_float_time_w 0))))
+    ;; Delegate large or noncanonical timestamps to the exact Lisp path.
+    ((:lit "float-time") :word .
+     (if (= args 0)
+         (wf_float_time_w 0)
+       (let* ((tm (if (= (sexp-tag args) 7) (nl_cons_car_word args) 0)))
+         (if (= (nl_val_tag tm) 0)
+             (wf_float_time_w 0)
+           (let* ((result (wf_ft_convert_w tm)))
+             (if (/= result 0) result
+               (let* ((nb (alloc-bytes 32 1)))
+                 (seq (ptr-write-u64 nb 0 3255381746650998126)
+                      (ptr-write-u64 (+ nb 8) 0 8386106492501976692)
+                      (ptr-write-u64 (+ nb 16) 0 435627324461)
+                      (nl_buf_delegate args env nb 21)))))))))
     ;; Doc 235: monotonic clock and the runtime's own boot-phase record.
     ((:lit "nelisp--monotonic-ns") :word . (wf_monotonic_ns_w 0))
     ((:lit "nelisp--boot-phase-ns") :word . (wf_boot_phase_ns_w 0))

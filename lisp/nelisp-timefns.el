@@ -40,33 +40,19 @@
 (defmacro nelisp--tf-fl (a b)
   "Floor of fixnum A divided by positive fixnum B."
   `(let* ((tf-a ,a) (tf-b ,b) (tf-q (/ tf-a tf-b)))
-     (if (< (% tf-a tf-b) 0) (1- tf-q) tf-q)))
+     (if (and (< tf-a 0) (/= (% tf-a tf-b) 0)) (1- tf-q) tf-q)))
 (defmacro nelisp--tf-md (a b)
   "Fixnum A modulo positive fixnum B."
   `(let* ((tf-r (% ,a ,b))) (if (< tf-r 0) (+ tf-r ,b) tf-r)))
 (defmacro nelisp--tf-abs (x)
   `(let ((tf-x ,x)) (if (< tf-x 0) (- tf-x) tf-x)))
 
-;;;; ---- big-integer helpers (native bignum division stops at 2^31) -------
-(defun nelisp--tf-bitlen (a)
-  (let ((k 0))
-    (while (> a 0) (setq a (ash a -30) k (+ k 30)))
-    k))
-
+;;;; ---- integer division --------------------------------------------------
 (defun nelisp--tf-fdiv (n d)
-  "floor (N / D) for integer N and positive integer D, any size."
-  (cond
-   ((and (nelisp--tf-fix n) (nelisp--tf-fix d)) (nelisp--tf-fl n d))
-   ((nelisp--tf-fix n) (if (< n 0) -1 0))
-   ((<= d 2147483648) (floor n d))
-   ;; D a power of two (float timestamps): an arithmetic shift is the floor.
-   ((= (logand d (1- d)) 0) (ash n (- 1 (nelisp--tf-ilen d))))
-   (t (let* ((neg (< n 0)) (a (abs n)) (q 0) (r 0) (i (nelisp--tf-bitlen a)))
-        (while (> i 0)
-          (setq i (1- i))
-          (setq r (+ r r (logand (ash a (- i)) 1)) q (+ q q))
-          (when (>= r d) (setq r (- r d) q (1+ q))))
-        (if neg (if (= r 0) (- q) (- (1+ q))) q)))))
+  "Floor of N / D for integer N and positive integer D."
+  (if (and (nelisp--tf-fix n) (nelisp--tf-fix d))
+      (nelisp--tf-fl n d)
+    (floor n d)))
 
 (defun nelisp--tf-fmod (n d)
   (if (and (nelisp--tf-fix n) (nelisp--tf-fix d)) (nelisp--tf-md n d)
@@ -74,15 +60,20 @@
 
 (defun nelisp--tf-muldiv (a m d)
   "floor (A * M / D) with M, D positive."
-  (if (and (nelisp--tf-fix m) (nelisp--tf-fix d))
+  (cond
+   ((= m d) a)
+   ((= d 1) (* a m))
+   ((and (nelisp--tf-fix m) (nelisp--tf-fix d))
+    (if (= (% m d) 0)
+        (* a (/ m d))
       (let ((g (nelisp--tf-gcd m d)))
-        (nelisp--tf-fdiv (* a (/ m g)) (/ d g)))
-    (nelisp--tf-fdiv (* a m) d)))
+        (nelisp--tf-fdiv (* a (/ m g)) (/ d g)))))
+   (t (floor (* a m) d))))
 
 (defun nelisp--tf-gcd (a b)
-  (setq a (if (< a 0) (- a) a) b (if (< b 0) (- b) b))
+  (setq a (nelisp--tf-abs a))
   (while (/= b 0)
-    (let ((r (if (and (nelisp--tf-fix a) (nelisp--tf-fix b)) (% a b) (- a (* b (nelisp--tf-fdiv a b))))))
+    (let ((r (% a b)))
       (setq a b b r)))
   a)
 
@@ -129,18 +120,15 @@
              (tail (setq usec tail hz 1000000)))
             (unless (and (nelisp--tf-fix usec) (nelisp--tf-fix psec) (integerp high) (integerp low))
               (nelisp--tf-bad-spec))
-            (let* ((us (+ usec (nelisp--tf-fl psec 1000000)))
-                   (carry (nelisp--tf-fl us 1000000))
-                   (ps (nelisp--tf-md psec 1000000))
-                   (us (nelisp--tf-md us 1000000))
-                   (s (+ (* high 65536) low carry)))
-              (cons (cond ((eq hz 1) s)
-                          ((eq hz 1000000) (+ (* s 1000000) us))
-                          (t (+ (* s 1000000000000) (* us 1000000) ps)))
-                    hz)))
+            ;; The low components need no carry for an exact tick count.
+            (let ((seconds (+ (* high 65536) low)))
+              (if (eq hz 1) (cons seconds 1)
+                (if (eq hz 1000000)
+                    (cons (+ (* seconds 1000000) usec) hz)
+                  (cons (+ (* seconds hz) (* usec 1000000) psec) hz)))))
         (unless (and (integerp high) (integerp low) (> low 0))
           (nelisp--tf-bad-spec))
-        (cons high low))))
+        time)))
    ((floatp time) (nelisp--tf-float-spec time))
    (t (nelisp--tf-bad-spec))))
 
@@ -171,28 +159,38 @@
   (and (integerp hz) (> hz 0) (<= hz 1000000000000) (= (% 1000000000000 hz) 0)))
 
 (defun nelisp--tf-list4 (ticks hz)
-  (let* ((q (nelisp--tf-muldiv ticks 1000000000000 hz))
-         (rest (nelisp--tf-fdiv q 1000000000000))
-         (full (- q (* rest 1000000000000))))
-    (list (if (nelisp--tf-fix rest) (nelisp--tf-fl rest 65536) (floor rest 65536)) (if (nelisp--tf-fix rest) (nelisp--tf-md rest 65536) (mod rest 65536)) (/ full 1000000) (% full 1000000))))
+  (if (eq hz 1)
+      (list (ash ticks -16) (logand ticks 65535) 0 0)
+    (let* ((seconds (nelisp--tf-fdiv ticks hz))
+           (remainder (- ticks (* seconds hz)))
+           (fraction (if (= remainder 0) 0
+                       (nelisp--tf-muldiv remainder 1000000000000 hz))))
+      (list (ash seconds -16) (logand seconds 65535)
+            (/ fraction 1000000) (% fraction 1000000)))))
 
 (defun nelisp--tf-arith (a b subtract)
   (let* ((ta (nelisp--tf-spec a)) (tb (nelisp--tf-spec b))
          (na (car ta)) (da (cdr ta)) (nb (car tb)) (db (cdr tb)) ticks hz)
-    (if (eql da db)
+    (if (eq da db)
         (setq hz da ticks (if subtract (- na nb) (+ na nb)))
       (let* ((g (nelisp--tf-gcd da db))
-             (fa (nelisp--tf-fdiv da g)) (fb (nelisp--tf-fdiv db g))
-             (ihz (* fa db))
-             (it (if subtract (- (* fb na) (* fa nb)) (+ (* fb na) (* fa nb))))
-             (hzmin (min da db))
-             (ig (nelisp--tf-gcd it ihz)))
-        (when (> ig 1)
-          (setq it (nelisp--tf-fdiv it ig) ihz (nelisp--tf-fdiv ihz ig))
-          (when (< ihz hzmin)
-            (let ((rescale (- (nelisp--tf-fdiv (- hzmin) ihz))))
-              (setq it (* it rescale) ihz (* ihz rescale)))))
-        (setq ticks it hz ihz)))
+             (fa (/ da g)) (fb (/ db g)))
+        (if (and (< da db) (= (% nb fb) 0))
+            ;; B is exactly representable at the coarser frequency DA.
+            ;; Reducing and rescaling the sum would restore DA.
+            (let ((delta (* (/ nb fb) fa)))
+              (setq hz da ticks (if subtract (- na delta) (+ na delta))))
+          (let* ((ihz (* fa db))
+                 (it (if subtract (- (* fb na) (* fa nb)) (+ (* fb na) (* fa nb))))
+                 (hzmin (min da db))
+                 (ig (nelisp--tf-gcd it ihz)))
+            (when (> ig 1)
+              (setq it (/ it ig) ihz (/ ihz ig))
+              (when (< ihz hzmin)
+                (let ((rescale (ceiling hzmin ihz)))
+                  (setq it (* it rescale) ihz (* ihz rescale)))))
+            (setq ticks it hz ihz)))))
+
     (cond
      ((eql hz 1) ticks)
      ((or (not current-time-list)
@@ -210,7 +208,7 @@
 (unless (fboundp 'time-subtract)
   (defun time-subtract (a b)
     "Return the difference between two time values A and B, as a time value."
-    (if (and (eq a b) (not (floatp a)))
+    (if (eq a b)
         (if current-time-list (list 0 0 0 0) (cons 0 1000000000))
       (nelisp--tf-arith a b t))))
 
@@ -259,6 +257,32 @@
             (signal 'error (list "Invalid time frequency" form)))
           (cons (nelisp--tf-muldiv ticks form hz) form))))))))
 
+(defun nelisp--tf-timer-less-p (t1 t2)
+  "Say whether time value T1 is less than time value T2."
+  (let ((high1 (timer--high-seconds t1))
+        (high2 (timer--high-seconds t2))
+        (low1 (timer--low-seconds t1))
+        (low2 (timer--low-seconds t2))
+        (us1 (timer--usecs t1))
+        (us2 (timer--usecs t2))
+        (ps1 (timer--psecs t1))
+        (ps2 (timer--psecs t2)))
+    ;; The setters produce normalized timestamps.  Older callers can supply
+    ;; timer vectors directly, including unnormalized time components.
+    (if (and (integerp high1) (integerp high2)
+             (natnump low1) (< low1 65536)
+             (natnump low2) (< low2 65536)
+             (natnump us1) (< us1 1000000)
+             (natnump us2) (< us2 1000000)
+             (natnump ps1) (< ps1 1000000)
+             (natnump ps2) (< ps2 1000000))
+        (cond ((/= high1 high2) (< high1 high2))
+              ((/= low1 low2) (< low1 low2))
+              ((/= us1 us2) (< us1 us2))
+              (t (< ps1 ps2)))
+      (time-less-p (list high1 low1 us1 ps1)
+                   (list high2 low2 us2 ps2)))))
+
 ;;;; ---- current-time ------------------------------------------------------
 (unless (fboundp 'current-time)
   (defun current-time ()
@@ -269,12 +293,22 @@
             (list (/ s 65536) (% s 65536) (% us 1000000) 0))
         (cons (* us 1000) 1000000000)))))
 
+(unless (fboundp 'current-idle-time)
+  (defun current-idle-time ()
+    "Return nil when there is no active idle period."
+    nil))
+
 ;;;; ---- float-time (exact, GNU frac_to_double) ---------------------------
 (defun nelisp--tf-ilen (a)
-  "Number of bits of positive integer A."
-  (let ((k (nelisp--tf-bitlen a)))
-    (while (and (> k 0) (= (ash a (- 1 k)) 0)) (setq k (1- k)))
-    k))
+  "Number of bits of nonnegative integer A."
+  (let ((bits 0))
+    (while (>= a 1073741824)
+      (setq a (ash a -30) bits (+ bits 30)))
+    (dolist (shift '(16 8 4 2 1))
+      (let ((high (ash a (- shift))))
+        (unless (= high 0)
+          (setq a high bits (+ bits shift)))))
+    (if (= a 0) 0 (1+ bits))))
 
 (defun nelisp--tf-scale2 (x k)
   "X * 2^K for float X, exactly."
@@ -288,7 +322,9 @@
   "N / D rounded to the nearest double (D > 0)."
   (cond
    ((= n 0) 0.0)
-   ((and (nelisp--tf-fix n) (nelisp--tf-fix d) (= (% n d) 0)) (float (/ n d)))
+   ((and (<= -9007199254740992 n 9007199254740992)
+         (<= d 9007199254740992))
+    (/ (float n) (float d)))
    (t
     (let* ((neg (< n 0)) (a (abs n))
            (scale (+ (- (nelisp--tf-ilen d) (nelisp--tf-ilen a)) 53)) q r incr)

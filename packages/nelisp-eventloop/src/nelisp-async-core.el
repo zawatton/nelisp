@@ -194,6 +194,11 @@ standalone build instead of an opt-in `--load'."
          (funcall nelisp-async-core--host-cancel-timer tm)))
    (t (signal 'wrong-type-argument (list 'timerp tm)))))
 
+(defvar timer-list)
+(declare-function timer--time "timer")
+(declare-function timer--triggered "timer")
+(declare-function timer-event-handler "timer")
+
 (defun nelisp-async-core--next-deadline ()
   "Return the earliest live-timer deadline, or nil when none are armed."
   (let ((best nil))
@@ -202,6 +207,16 @@ standalone build instead of an opt-in `--load'."
         (let ((d (nelisp-async-core--deadline tm)))
           (when (or (null best) (< d best))
             (setq best d)))))
+    ;; Once timer.el owns scheduling, its list is already sorted.
+    (when (featurep 'timer)
+      (let ((cell timer-list))
+        (while (and cell (or (not (timerp (car cell)))
+                             (timer--triggered (car cell))))
+          (setq cell (cdr cell)))
+        (when cell
+          (let ((d (float-time (timer--time (car cell)))))
+            (when (or (null best) (< d best))
+              (setq best d))))))
     best))
 
 (defun nelisp-async-core--fire-due (now)
@@ -226,6 +241,22 @@ Returns the number of timers fired."
               (dolist (tm nelisp-async-core--timers)
                 (unless (aref tm nelisp-async-core--t-triggered) (setq keep (cons tm keep))))
               keep)))
+    (when (and (featurep 'timer) timer-list)
+      ;; A callback may cancel later entries or re-enter the wait loop.
+      ;; The event handler checks membership before dispatching a callback.
+      (let ((cell (copy-sequence timer-list))
+            (sample (current-time)))
+        (while cell
+          (let ((timer (car cell)))
+            (setq cell (cdr cell))
+            (when (timerp timer)
+              (cond
+               ((timer--triggered timer))
+               ((time-less-p sample (timer--time timer))
+                (when (= fired 0) (setq cell nil)))
+               ((memq timer timer-list)
+                (timer-event-handler timer)
+                (setq fired (1+ fired)))))))))
     fired))
 
 (defun nelisp-async-core-reset-timers ()

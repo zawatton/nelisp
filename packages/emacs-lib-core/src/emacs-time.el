@@ -173,6 +173,13 @@ not route through the standalone `float-time', which ignores its argument."
     (unless emacs-timer--idle-since (setq emacs-timer--idle-since now))
     (max 0 (- now emacs-timer--idle-since))))
 
+(when (emacs-time--standalone-runtime-p)
+  (defun current-idle-time ()
+    "Return the elapsed idle time as a timestamp, or nil."
+    (and (not noninteractive) emacs-timer--idle-since
+         (time-convert (max 0 (- (float-time) emacs-timer--idle-since))
+                       (if current-time-list 'list 1000000000)))))
+
 (defun emacs-timer--now ()
   (if (fboundp 'float-time) (float-time) 0))
 
@@ -215,25 +222,39 @@ not route through the standalone `float-time', which ignores its argument."
 
 (defun emacs-timer--gnu-run-pending ()
   "Run due GNU regular timers through `timer-event-handler'; return count."
-  (let ((fired 0) (now (current-time)))
-    (dolist (tm (copy-sequence timer-list))
-      (when (and (emacs-timer--gnu-p tm) (memq tm timer-list)
-                 (not (timer--triggered tm))
-                 (not (time-less-p now (timer--time tm))))
-        (setq fired (1+ fired))
-        (timer-event-handler tm)))
+  (let ((fired 0))
+    (when timer-list
+      ;; Take a snapshot because callbacks can cancel or rearm timers.
+      (let ((cell (copy-sequence timer-list)) (now (current-time)))
+        (while cell
+          (let ((tm (pop cell)))
+            (when (emacs-timer--gnu-p tm)
+              ;; GNU timers are sorted even when legacy timers share the list.
+              (cond
+               ((timer--triggered tm))
+               ((time-less-p now (timer--time tm))
+                ;; After a callback, a later snapshot entry may have moved.
+                (when (= fired 0) (setq cell nil)))
+               ((memq tm timer-list)
+                (setq fired (1+ fired))
+                (timer-event-handler tm))))))))
     fired))
 
 (defun emacs-timer--gnu-run-idle (idle-seconds)
   "Run GNU idle timers whose delay has elapsed once per idle period."
-  (let ((fired 0))
-    (dolist (tm (copy-sequence timer-idle-list))
-      (when (and (emacs-timer--gnu-p tm) (memq tm timer-idle-list)
-                 (not (memq tm emacs-timer--gnu-idle-fired))
-                 (<= (float-time (timer--time tm)) idle-seconds))
-        (setq fired (1+ fired))
-        (push tm emacs-timer--gnu-idle-fired)
-        (timer-event-handler tm)))
+  (let ((fired 0)
+        (cell (copy-sequence timer-idle-list)))
+    (while cell
+      (let ((tm (pop cell)))
+        (when (emacs-timer--gnu-p tm)
+          (cond
+           ((> (float-time (timer--time tm)) idle-seconds)
+            (when (= fired 0) (setq cell nil)))
+           ((and (not (memq tm emacs-timer--gnu-idle-fired))
+                 (memq tm timer-idle-list))
+            (setq fired (1+ fired))
+            (push tm emacs-timer--gnu-idle-fired)
+            (timer-event-handler tm))))))
     fired))
 
 (defun emacs-timer-run-pending (&optional now)
