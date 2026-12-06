@@ -1,0 +1,247 @@
+#+TITLE: Doc 251 — Stage 7 non-moving generational garbage collection
+#+STATUS: PROPOSED
+#+DATE: 2026-12-06
+
+* Decision
+
+Finish the mark/sweep work (b) and measure the GUI again. Keep the image
+region (c) and Stage 7 implementation parked. If the residual problem is
+frequent young-only collections, prototype a non-moving, two-generation
+collector with software cards. If it is an occasional major pause over a
+large old heap, prioritize the full collector's indexing, marking and
+synchronous page return. A nursery alone cannot bound that pause.
+
+Related designs are [[file:152-sound-form-boundary-gc.org][Doc 152]], [[file:199-true-parallelism-frontier.org][Doc 199]], [[file:146-low-memory-value-rep-and-gc.org][Doc 146]], and
+[[file:234-sbcl-inspired-allocation-gc.org][Doc 234]]. The r58 experiment keeps current
+box layouts. This document proposes no change to the current collector.
+
+* Evidence and expected pauses
+
+G0 measures allocations between consecutive collections. Arena sizes
+include internal blocks present at the second collection and miss scratch
+allocations already popped. The cons, symbol and float denominators use
+typed allocator totals. String bytes and string object identities use
+different denominators. The first observed collection has no preceding
+snapshot. These are next-collection survival rates, with promotion age
+still unmeasured.
+
+| Workload | Arena bytes / objects | Conses | Strings bytes / objects | Symbols | Floats |
+|----------+-----------------------+--------+-------------------------+---------+--------|
+| Org .elc | 3.53% / 1.28% | 13.67% | 17.24% / 14.18% | 99.26% | 71.74% |
+| Evil .elc | unavailable | unavailable | unavailable | unavailable | unavailable |
+| 50 vendored libraries | 9.13% / 1.20% | 11.93% | 14.47% / 11.34% | 89.86% | 91.89% |
+| 300-heading Org fontify | 2.45% / 1.10% | 4.68% | 13.53% / 7.55% | 94.96% | 32.95% |
+| Editing simulation | 0.30% / 0.15% | 0.17% | 3.85% / 6.79% | 35.71% | 0.44% |
+
+Cons, symbol and float cell sizes are constant within each cohort, so
+their byte and object percentages coincide. Evil had one collection in
+the 0.1 stress run. A two-snapshot run with an explicit baseline and the
+same Evil bytecode is required before assigning it a survival rate.
+The arena aggregate does not identify vectors, closures, hash tables,
+buffers, markers, or intervals separately. Strong early mortality for
+conses and strings supports the weak generational hypothesis for those
+shapes. Long-lived symbols and mixed float results argue for measuring
+each pool's tenuring and direct-old allocation separately.
+[[file:../../bench/gc-measure1/report.md][G0 measurement and cohort denominators]]
+
+The supplied GUI run spent 1.994 s in one idle collection and 0.49 s in the
+immediate explicit follow-up. The local fresh-image floor of 66–86 ms is
+about 4% of the first pause. Removing it from the follow-up leaves roughly
+0.40–0.42 s for the retained graph and its supporting work. The difference
+between the two collections is about 1.50 s after roughly 2.4 GiB of garbage
+accumulated. That difference includes index construction, traversal,
+sweep and page return. It cannot isolate dead-object sweep. G0's
+synthetic 3 GiB dead-vector trace took 504 ms, including 50 ms index,
+299 ms mark and post-mark, and 155 ms sweep and rearm. About 117 ms of
+the sweep went to discard calls. The r56 (b) candidate saved 9–13% Ir on
+two retained shapes and left the fresh floor within variation.
+[[file:../../bench/gc-measure1/object-rates.md][Phase profile]]
+[[file:../../bench/gc-measure1/mark-sweep-candidate.md][Matched runtime candidate]]
+
+| 4 GiB case | Planning estimate for the original GUI mix |
+|------------+----------------------------------------------|
+| Current full collection and (b) alone | Budget about 2 s until GUI remeasurement. Even a 13% wall-time saving on the entire 0.49 s follow-up component would subtract only 64 ms. Actual Ir savings establish no corresponding wall-time gain. |
+| Parked image region (c), added to (b) | Isolating the original image floor gives an optimistic further saving of 66–86 ms before remembered-edge costs. A full pause comparable to the original would still be about 1.91–1.93 s based on that saving alone. |
+| Stage 7 minor, 4 GiB mostly old, 64 MiB young | An illustrative budget is 30–100 ms given 10–30 ms for roots and dirty owners, 5–25 ms for tracing young survivors, and 15–45 ms for young index, sweep and rearm. A 64 MiB dead-vector slope alone projects about 12 ms of incremental work. Instrument each term before promising a latency target. |
+| Stage 7 major, 4 GiB mixed | Budget the full (b) pause until measured otherwise. The maximum still includes major collections. Nursery cadence can prevent a large *young* backlog when collection is enabled. An inhibited session can still accumulate a multi-GiB heap. |
+
+The synthetic 4 GiB mostly-dead-vector estimate is about 690 ms using the
+3 GiB detailed trace and its measured marginal slope. This and the GUI
+estimate are separate heap shapes. Ages cannot erase live work, OS
+discard latency, or the cost of scanning very dirty old regions.
+[[file:../../bench/gc-measure1/object-rates.md][Large-heap extrapolation]]
+
+* Heap and root model
+
+Use age classes per allocation block or side metadata keyed by owner.
+Start with typed cons blocks and an explicit allocation rule for the
+supported nursery kinds. Allocate mixed-layout headered objects, opaque
+allocations, and types without a verified scanner into the full-heap
+domain. Every allocation has one canonical owner descriptor. Record
+large storage extents and separately allocated payloads in that descriptor.
+A minor resets only young mark state, scans roots and remembered old
+owners, follows young edges, resolves weak semantics, and sweeps young
+owners. Sweep preserves the old free lists. Promote surviving pages or
+groups without moving their occupants. Promotion must publish any
+still-young outgoing edges before setting the old bit. Dirty-card state
+survives a minor whenever a retained owner still names a young target.
+Measure survivor density before picking a promotion age. Sticky marks
+alone do not encode both young liveness and remembered old mutations.
+
+Exact roots include evaluator scopes, lexical and dynamic frames, VM
+slots, binding restoration, published worker roots, and native rows at
+safepoints. Conservative register/stack candidates and integer-named raw
+allocations must resolve through the same validated owner map as a full
+trace. A conservatively named young owner is pinned in place and scanned
+as required by its layout. Unknown targets follow the current full-trace
+rules. Register foreign handles explicitly and keep them pinned for the
+foreign borrow. A raw interior address cannot be fixed up by a mover.
+
+A copying nursery would need exact relocation maps for every movable
+reference, interior pointer handling, and pinning for ambiguous roots,
+native/FFI borrows, and identity-sensitive objects. A narrowly selected
+fully precise kind could move in principle with today's representations
+and complete relocation support. Moving the general nursery with today's
+mixed representations and conservative native roots has no sound
+relocation plan. Doc 146's representation cleanup makes such a plan
+tractable and still leaves exact roots, audited pinning and relocation as
+requirements. Stage 7 should begin non-moving.
+
+* Mutation barrier
+
+Choose a software dirty-card table with aligned ranges and an
+owner-expansion index. A card identifies the storage actually written.
+The index maps interior writes, hash backing arrays and other auxiliary
+storage to typed owner scanners. One dirty-card byte per 512 bytes is
+8 MiB for 4 GiB before owner metadata. Compare 512-byte and 2 KiB cards
+using observed dirty density and scan amplification. Write a card when
+a reference-carrying store targets old or image storage. Start with
+destination-only filtering to avoid target decoding at sites whose value
+class cannot be proven. Compare against owner remembered sets, which
+need deduplication and bounded overflow, and page protection, which
+introduces fault handling, false positives and foreign-write problems.
+
+Doc 199's park barrier makes a coherent snapshot and synchronizes worker
+publication. It does not describe stores that took place before workers
+parked. Each worker either writes idempotent atomic card bytes with
+publication before its park acknowledgement, or publishes a lossless
+thread-local buffer before parking. An overflow must force a full scan
+under the same actual collection trigger. End-of-section hook delivery
+is separate from publication of cards.
+
+This table is the mutation-path inventory to close before enabling a
+minor. Audit the generator, lowered instructions, native artifacts and
+foreign call boundaries against it. A new writer must either use a
+verified barrier site or have a representation proof that it cannot
+create an old-to-young reference.
+
+| Family | Store paths to cover and old-owner controls |
+|--------+---------------------------------------------|
+| Cons | =setcar=, =setcdr=, destructive list operations, inline/native cons-slot stores, and weak cons-shaped table metadata. Mutate each field of an aged cons and retain the young referent only through that field. |
+| Vector, record and char table | =aset=, slot setters, fill/copy/bulk writes, char-table range/parent/default/extras, record slots and cached vectors. Dirty the full range before publication where a bulk copy can cross cards. Immediate-only bit payloads need a representation proof. |
+| Hash and weak hash | =puthash=, update, tombstone/reuse, resize, key/value/index arrays, backing-table replacement and native raw insertion. Distinguish strong and weak edges at scan time. Test key and value separately across resize and all weakness modes. |
+| Globals and dynamic bindings | =set=, =setq=, =defvar=, default/forwarded assignment, dynamic bind/unbind, =specbind= restoration, mirror entries, runtime caches and symbol functions including =fset= and advice. Root stores need a complete root walk or the same remembered treatment. |
+| Symbols and plists | =put=, =setplist=, unintern/intern publication, symbol name/value/function/plist slots, plist cons mutation, package mirrors and obarray resize. Test each reference slot independently. |
+| Buffers and buffer-locals | =setq= and =set= on localized bindings, default/kill-local changes, buffer-local alist and restoration, undo and text-property metadata. Trace through native rows and buffer switches. Buffer text bytes have no Lisp references only where the layout guarantees it. Coordinate changes with the owner of text, markers and undo. |
+| Markers, overlays and intervals | Buffer backlinks, marker attach/detach, overlay endpoint and property updates, interval insertion/split/merge/copy, text-property plists and string intervals. Record link and metadata writes regardless of which surface operation reached them. |
+| Native and loader paths | Generated LOAD/STORE helpers, raw =ptr-write-*=, slot stores, memcpy/memmove, boot fixups, native rows, bytecode and evaluator fast paths. Inventory lowered writer sites by owner, barrier lowering and reachability proof. Verify load and replacement of native artifacts with the same manifest identity. |
+| Foreign code | FFI callbacks and handles, out-arguments, borrowed pointers and arbitrary foreign writes. Foreign buffers holding Lisp references require registered owners and a post-call range dirtying operation before any collection. Asynchronous foreign writes require an explicit publication contract. Reject an unsupported pointer exposure or use a precise full scan on the next triggered collection. |
+
+Budget a destination-range filter early and a byte-store only for
+eligible destinations. An initial assembly estimate is 2–4 Ir on a
+branch that proves a young destination and 6–12 additional Ir for an
+old destination including address-to-card arithmetic, before atomics
+or slow paths. These are measurement targets, not measured costs.
+The gate for a row of =I= instructions is
+=young-sites × young-overhead + old-sites × old-overhead <= 0.003 × I=.
+For 100 M Ir that allows 300,000 extra instructions, or at most 25,000
+12-Ir stores if every other overhead is zero. Store-heavy rows can exceed
+that quickly. Measure stores by kind, elide constructor-only barriers only
+before publication, batch adjacent marks where the safepoint rules allow,
+and revert any site strategy that misses the gate.
+
+* Baked image
+
+Treat the image as permanently old and never free an occupied image
+object. At reinit, finish relocations, verify all references and seed
+cards for existing image-to-young references, including out-of-line
+storage created during reinit. A minor scans dirty image owners plus any
+direct roots that lead outside the image. Old image nodes that are
+unchanged and contain no young references need no scan in that minor.
+Retain the full image traversal as the initial major and verification
+path. Pointer-free payload types can use a cheaper full-GC marker when
+their layouts forbid references for their entire lifetime. Mere
+absence of outside-image edges at dump time proves nothing about later
+writes to mutable conses, vectors, tables or symbols.
+
+* Semantics
+
+Decide weak-table liveness with the existing fixed-point rules while
+treating old referents as alive until a major proves otherwise. Preserve
+each weakness mode and prune dead young pairs after convergence. Dirty
+weak storage is an owner to process, never an instruction to mark its
+referents strongly. Pending finalizers and their callbacks remain
+rooted. Minor discovery is valid only if young unreachability is proven
+under remembered edges and weak semantics. If old reachability is
+unknown, defer discovery to the major. Include resurrection and
+one-shot behavior in differential tests. Keep image objects permanently
+ineligible for reclamation and reachability-triggered finalization.
+
+Run =post-gc-hook= once per successful minor, major and explicit
+collection after the heap and counters are coherent. The collector
+does not call user Lisp while workers are parked or locks held. A
+parallel request records one completion per collection and the owning
+Lisp thread delivers them at its first safe re-entry point. Test dynamic
+binding, error/quit propagation, recursion suppression and order
+against GNU wherever GNU exposes a corresponding operation.
+
+Use the GNU-shaped logical debt gate based on =gc-cons-threshold= and
+=gc-cons-percentage= plus Lisp calls. An explicit =garbage-collect=
+requests a full collection and returns full statistics. Policy selects
+minor or major only after an authorized trigger. A nursery capacity
+limit can change placement or select a full trace at the next eligible
+collection. It must not issue a collection when the Lisp threshold is
+inhibited. The owner removed NeLisp's independent virtual-size trigger.
+GNU normally uses =consing_until_gc= and handles real allocation failures
+with =memory_full= and a spare allocation reserve. There is no periodic
+virtual-memory threshold in GNU's GC trigger. Address-limit failures
+remain possible with maximal thresholds.
+
+* Gated stages and stopping rule
+
+1. Finish (b) and remeasure GUI allocation, 6M cons, fresh and loaded
+   floors, and mixed 4 GiB heaps. Repeat Evil with a two-snapshot baseline.
+2. Audit and instrument stores with collection disabled. Record emitted
+   site counts, writer provenance, shape-specific card density and speed
+   Ir. Run the exact same collections as the baseline.
+3. Install the card writers and a verification-only minor tracer. Compare
+   its retained young set to a full, independent trace at the same parked
+   snapshot. For every allowed mutation path above, create an old-only
+   reference to a young target and suppress that site's card update in
+   the negative control. Require detection before any young storage can
+   be reused. Test allocation overflow, irregular page extents, promotion,
+   persistent dirty cards, weak tables, finalizers, native workers and FFI.
+   Reuse the =nelisp-gc-verify.el= card oracle for its invariant and build a
+   standalone reader oracle for actual native writes and owner scanning.
+4. Enable an opt-in young-only sweep for one typed pool. Verify after
+   each forced collection and before reusing a block. Compare full traces
+   and post-GC hook receipts. Add other pools separately with their owner
+   and mutation audits. Measure pause distributions separately for minors
+   and majors, heap growth, retained old objects and dirty-scan costs.
+5. Enable image cards only after the writer audit and region scanner pass
+   the forced old-image controls, including reinit, dumps, pinned native
+   rows, weak references and indirect storage. Keep major full-trace
+   verification and a full-collection fallback.
+
+Each stage needs the full forced-GC parity suite, GC verification hooks
+and soak under the process limit. Compare fresh pinned processes with
+matched dumps. The per-row speed limit is +0.3% Ir, executable bytes and
+unsafe inventory must be no greater than that stage's base, pinned rows
+stay and Rust remains zero. Offsets for growth belong in the same change.
+The barrier and card-map stages should report process memory separately
+from executable bytes. Stop if an unclassified store or missing-root
+oracle finding remains, or if the barrier misses the Ir gate.
+
+Go on finishing (b). Hold Stage 7 until GUI remeasurement establishes
+that minor-sized collections would address the observed residual pauses
+and stage 2 shows the write barrier can meet the speed gate.
