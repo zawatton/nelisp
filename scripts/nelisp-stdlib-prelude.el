@@ -1650,6 +1650,11 @@ GNU subr.el: `defvar' followed by `make-variable-buffer-local'.
   "Return the cdr of OBJECT if it is a cons cell, otherwise nil."
   (if (consp object) (cdr object) nil))
 
+(unless (fboundp 'autoloadp)
+  (defun autoloadp (object)
+    "Non-nil if OBJECT is an autoload."
+    (and (consp object) (eq 'autoload (car object)))))
+
 ;; Doc 143 worklist A (WRITE): delq/delete were void in the reader runtime
 ;; (not in source).  List forms (the dominant use); rebuild semantics.
 (defun delq (elt list)
@@ -28607,18 +28612,26 @@ nil), so there is nothing else to update for that name."
 (unless (fboundp 'indirect-function)
   (defun indirect-function (object &optional _noerror)
     "Return the function at the end of OBJECT's function chain.
-If OBJECT is not a symbol, just return it.  Otherwise, follow all
-function indirections -- through `nil' and `t', which are symbols like
-any other -- to find the final function binding and return it."
-    (while (and (symbolp object) object)
-      (setq object (symbol-function object)))
-    object))
+Return a non-symbol OBJECT itself. Signal an error for cyclic aliases."
+    (let ((original object) (slow object) (advance nil))
+      (while (and object (symbolp object))
+        (setq object (symbol-function object))
+        (when advance
+          (setq slow (symbol-function slow)))
+        (setq advance (not advance))
+        (when (and object (eq object slow))
+          (signal 'cyclic-function-indirection (list original))))
+      object)))
 
 (unless (fboundp 'macrop)
   (defun macrop (object)
     "Non-nil if and only if OBJECT is a macro."
-    (let ((def (indirect-function object)))
-      (and (consp def) (eq (car def) 'macro) t))))
+    (let ((definition (if (symbolp object) (indirect-function object) object)))
+      (when (consp definition)
+        (let ((head (car definition)))
+          (or (eq 'macro head)
+              (and (eq 'autoload head)
+                   (memq (nth 4 definition) '(macro t)))))))))
 
 ;; `func-arity' is a core introspection primitive in GNU Emacs, but the
 ;; standalone reader has no function metadata beyond its callable shape.
