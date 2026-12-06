@@ -137,6 +137,7 @@
             (load-tier-e0--expand forms))
           (princ (format "expand %.6f %d\n" (- (float-time) start)
                          (* 2 (apply #'+ (mapcar #'length forms)))))))
+      (require 'cl-extra)
       (require 'org)
       (with-temp-buffer
         (dotimes (index 30)
