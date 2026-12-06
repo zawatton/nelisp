@@ -168,14 +168,17 @@ base. This is the same fixed cell contract as editor glyph matrices. Native
 backends shape and align font runs to those cells, including fallback fonts."
   (let ((column 0) (maximum 0) (index 0) (tab-size (or tab-size 8)))
     (while (< index (length string))
-      (let* ((char (aref string index))
-             (category (and (fboundp 'get-char-code-property)
-                            (get-char-code-property char 'general-category))))
+      (let ((char (aref string index)))
         (cond ((= char ?\n) (setq maximum (max maximum column) column 0))
               ((= char ?\t) (setq column (+ column (- tab-size (% column tab-size)))))
-              ((memq category '(Mn Me)) nil)
-              (t (setq column (+ column (max 0 (char-width char)))))))
-      (setq index (1+ index)))
+              ;; Printable ASCII is always one logical cell. Avoid a Unicode
+              ;; category lookup and a char-width call for every mode-line character.
+              ((and (>= char 32) (< char 127)) (setq column (1+ column)))
+              (t (let ((category (and (fboundp 'get-char-code-property)
+                                      (get-char-code-property char 'general-category))))
+                   (unless (memq category '(Mn Me))
+                     (setq column (+ column (max 0 (char-width char))))))))
+      (setq index (1+ index))))
     (max maximum column)))
 
 (defun emacs-frame-pixels-string-width (string)
