@@ -70694,8 +70694,7 @@ of DEFUN-NAMES in the unit's source (for persistent-install escape sites)."
     ;; stashed); the record is already on the frame, as GNU's specbind
     ;; pushes before do_specbind signals.
     (defun nl_sb_bind_plain (env frames sym val entry)
-      (let* ((rec (alloc-bytes 32 8)) (cell (alloc-bytes 32 8))
-             (localized (if (= entry 0) 0 (= (nl_sym_redirect entry) 2)))
+      (let* ((localized (if (= entry 0) 0 (= (nl_sym_redirect entry) 2)))
              (box (nl_alloc_vector (if localized 3 2))))
         (seq
          ;; SPECPDL_LET_DEFAULT saves the binding buffer. A set in that
@@ -70707,16 +70706,14 @@ of DEFUN-NAMES in the unit's source (for persistent-install escape sites)."
          (nl_vector_set_slot box 0 sym)
          (nl_vector_set_slot box 1 (if (= entry 0) (+ env 64)
                                      (nl_ent_w entry 0)))
-         (ptr-write-u64 rec 0 8) (ptr-write-u64 (+ rec 8) 0 box)
-         (ptr-write-u64 (+ rec 16) 0 0) (ptr-write-u64 (+ rec 24) 0 0)
          ;; The depth and the frame's name list are read as raw WORDs: the
          ;; depth is always a fixnum and the list starts as nil, and the
          ;; materialising readers boxed both on every binding.  The cons
          ;; constructor stores an immediate cdr WORD as it is.
          (let* ((frame (vector-ref-ptr (nl_record_slot_word frames 0)
                          (- (sar (nelisp_frame_slot_raw_word frames 1) 2) 1))))
-           (seq (nelisp_cons_construct rec (nelisp_frame_slot_raw_word frame 1) cell)
-                (record-slot-set frame 1 cell)))
+           (record-slot-set frame 1
+             (nelisp_cons_construct_w (+ box 6) (nelisp_frame_slot_raw_word frame 1) 0)))
          ;; ENTRY already denotes the selected live cell, even for a
          ;; private buffer-local cell. Keep its identity through the store.
          (if (if (= entry 0) (= (nl_sb_set env sym val) 0)
