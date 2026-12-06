@@ -1,0 +1,83 @@
+#!/usr/bin/env python3
+import argparse
+import json
+import os
+from pathlib import Path
+import shutil
+import subprocess
+
+p = argparse.ArgumentParser()
+p.add_argument('--tag', required=True)
+p.add_argument('--root', required=True, type=Path)
+p.add_argument('--binary', required=True, type=Path)
+p.add_argument('--dump', type=Path)
+p.add_argument('--tests-root', type=Path)
+p.add_argument('--gnu', action='store_true')
+p.add_argument('--evidence', required=True, type=Path)
+a = p.parse_args()
+root = a.root.resolve()
+binary = a.binary.resolve()
+dump = a.dump.resolve() if a.dump else None
+outdir = a.evidence.resolve() / a.tag
+if outdir.exists():
+    shutil.rmtree(outdir)
+outdir.mkdir(parents=True)
+results = {}
+tests_root = (a.tests_root or root).resolve()
+files = sorted((tests_root / 'test').glob('par-*.el'))
+for test in files:
+    fixture = test.with_suffix('.gnu')
+    if not fixture.exists() or test.stem == 'par-startup-init':
+        continue
+    if test.stem.endswith(('-time', '-cov', '-cost')):
+        continue
+    name = test.stem
+    rowhome = outdir / 'home' / name
+    rowtmp = outdir / 'tmp' / name
+    cwd = outdir / 'cwd' / name
+    for d in (rowhome / '.emacs.d', rowtmp, cwd, rowhome / '.cache', rowhome / '.config', rowhome / '.local' / 'share'):
+        d.mkdir(parents=True, exist_ok=True)
+    env = dict(os.environ)
+    env.update(LC_ALL='C.UTF-8', TZ='UTC', HOME=str(rowhome), TMPDIR=str(rowtmp),
+               XDG_CACHE_HOME=str(rowhome / '.cache'), XDG_CONFIG_HOME=str(rowhome / '.config'),
+               XDG_DATA_HOME=str(rowhome / '.local' / 'share'), NELISP_HOME=str(root),
+               NELISP_GNU_LISP=str(root / 'vendor' / 'emacs-lisp'))
+    form = f'(progn (load {json.dumps(str(test.resolve()))} nil t t t) (terpri) (princ "NEMLSPAR-END\\n") (kill-emacs 0))'
+    if a.gnu:
+        cmd = [str(binary), '--batch', '-Q', '--eval', form]
+    else:
+        if dump is None:
+            raise SystemExit('dump required for NeLisp')
+        form = f'(progn (nemacs-runtime-dump-reinit) (load {json.dumps(str(test.resolve()))} nil t t t) (terpri) (princ "NEMLSPAR-END\\n") (kill-emacs 0))'
+        cmd = [str(binary), '--cold-load-from', str(dump), '--eval', form]
+    stdout_path = outdir / (name + '.out')
+    stderr_path = outdir / (name + '.err')
+    with stdout_path.open('wb') as stdout, stderr_path.open('wb') as stderr:
+        proc = subprocess.run(['timeout', '--kill-after=5', '180s', 'taskset', '-c', os.environ.get('SELFGATE_CPUS', '0-3'), *cmd],
+                              cwd=cwd, env=env, stdin=subprocess.DEVNULL,
+                              stdout=stdout, stderr=stderr)
+    out_lines = stdout_path.read_bytes().splitlines()
+    gold_lines = fixture.read_bytes().splitlines()
+    if any(l.startswith(b'(') for l in gold_lines):
+        actual = [line for line in out_lines if line.startswith(b'(')]
+        expected = [line for line in gold_lines if line.startswith(b'(')]
+    else:
+        # Same rule as gate-status.sh (2026-11-30): a golden with no "(" lines
+        # compares the whole output, so such a row cannot pass on any output.
+        body = out_lines[:out_lines.index(b'NEMLSPAR-END')] if b'NEMLSPAR-END' in out_lines else out_lines
+        while body and body[-1] == b'':
+            body = body[:-1]
+        actual = body
+        expected = list(gold_lines)
+        while expected and expected[-1] == b'':
+            expected = expected[:-1]
+    completed = b'NEMLSPAR-END' in stdout_path.read_bytes().splitlines()
+    results[name] = {'exit': proc.returncode, 'completed': completed,
+                     'matches_gnu': actual == expected,
+                     'actual_rows': len(actual), 'expected_rows': len(expected),
+                     'actual': [x.decode('utf-8', 'replace') for x in actual],
+                     'expected': [x.decode('utf-8', 'replace') for x in expected]}
+    print(f'{name}: exit={proc.returncode} complete={completed} '
+          f"rows={len(actual)}/{len(expected)} match={actual == expected}", flush=True)
+(outdir / 'summary.json').write_text(json.dumps(results, ensure_ascii=False, indent=2) + '\n')
+print(f'ROWS={len(results)} MATCH={sum(x["matches_gnu"] and x["exit"] == 0 and x["completed"] for x in results.values())}')
