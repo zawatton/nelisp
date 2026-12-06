@@ -27820,7 +27820,13 @@ bytes are written into a fresh 8-byte buffer instead."
                 status
               (let* ((argv (if (= ttag 20)
                                (wf_bytecode_call_subr_argv env fw target mem fi argc)
-                             2)))
+                             (if (and (= ttag 7) (>= argc 2)
+                                      (if (= ftag 4)
+                                          (= (symbol-name-eq fw "apply") 1)
+                                        (= fw target)))
+                                 (extern-call wf_bytecode_try_legacy_apply_words
+                                              env fw target mem fi argc)
+                               2))))
                 (if (/= argv 2)
                     argv
                   ;; Ordinary calls own rooted WORD operands and return a WORD.
@@ -27838,7 +27844,9 @@ bytes are written into a fresh 8-byte buffer instead."
                             (if (= fcell 2) 0 (wf_bytecode_flat_path_int_cell fcell))
                           0)
                         (wf_bytecode_w_call_views env fw mem fi argc)
-                      (wf_bytecode_w_call_words env fw mem fi argc target ttag))))))))))))
+                      (if (and (= ttag 4) (/= fcell 2))
+                          (wf_bytecode_call_alias_words env fw mem fi argc target)
+                        (wf_bytecode_w_call_words env fw mem fi argc target ttag)))))))))))))
     ;; corecall (W2c): the call arm of `wf_bytecode_w_fast_run' for a callee that is
     ;; not byte code.  GNU Bcall reaches funcall_subr with the SUBR struct in hand
     ;; (bytecode.c:803, eval.c:3254); here the leaf probe is made directly, with no
@@ -27853,6 +27861,81 @@ bytes are written into a fresh 8-byte buffer instead."
         ;; Only wf_bytecode_w_function probes AOT, after resolving a bytecode
         ;; callee. An argv Subr can fall through from the leaf probe.
         (if (= r 2) (wf_bytecode_call env mem (+ fi argc 1) argc cell 1) r)))
+    (defun wf_bytecode_try_legacy_apply_words (env fw target mem fi argc)
+      ;; Some baked cells and held primitive values retain a legacy builtin
+      ;; token. The current target, not its caller's symbol, proves identity.
+      (let* ((name (nl_eic_builtin_name target)))
+        (if (and (/= name 0) (= (symbol-name-eq name "apply") 1)
+                 (= (nl_val_tag (nl_cons_cdr_word (nl_cons_cdr_word target))) 0))
+            (wf_bytecode_try_apply_words env fw mem fi argc)
+          2)))
+    (defun wf_bytecode_try_apply_words (env fw mem fi argc)
+      ;; The caller proved that the current target is the apply Subr.
+      ;; A Lisp redefinition or advice cannot carry its descriptor.
+      (if (or (< argc 2) (> argc 255)
+              (/= (logand (ptr-read-u64 env 112) 2097152) 0))
+          2
+        (let* ((out (+ mem (* fi 8)))
+               (args (+ out 8))
+               (fn (ptr-read-u64 args 0))
+               (tag (nl_val_tag fn))
+               (def (if (= tag 4)
+                        (nelisp_env_lookup_function_raw_w env (+ env 64) fn 0)
+                      fn))
+               (kind (nl_val_tag def)))
+          (if (or (= kind 17) (= kind 20)
+                  (if (= kind 7) (/= (nl_eic_builtin_name def) 0) 0))
+              (wf_bytecode_apply_words env fw args argc fn def kind out)
+            2))))
+    (defun wf_bytecode_apply_words (env apply-op args count fn def kind out)
+      ;; Measure the spread once, before any callee runs. Keep the original
+      ;; operands available to the lazy apply frame and to the fallback.
+      (let* ((last (ptr-read-u64 args (* (- count 1) 8)))
+             (leading (- count 2))
+             (spread (m5_fx_apply_list_len last))
+             (argc (+ leading spread))
+             (legacy-id
+              (if (and (= kind 7) (>= spread 0) (<= argc 255))
+                  (nl_directcall_id def fn argc)
+                0)))
+        ;; The legacy builtin representation carries no word-entry header.
+        ;; These callback bodies are pure and read only the validated argv.
+        ;; Leave all other legacy entries to their ordinary mode-aware path.
+        (if (or (< spread 0) (> argc 255)
+                (and (= kind 7)
+                     (if (= legacy-id 1) 0
+                       (or (< legacy-id 105) (> legacy-id 110)))))
+            2
+          (let* ((mark (nl_root_mark env))
+                 (scratch (nl_root_frame env (+ (if (= last 3) 0 argc) 4))))
+            (if (= scratch 0) (nl_cons_root_finish env mark 2)
+              ;; Some word dispatchers use three rooted result/scratch words.
+              ;; The resolved definition has its own root across Lisp reentry.
+              (let* ((argv (if (= last 3) (+ args 8) (+ scratch 32)))
+                     (frame (nl_n4_push_words env apply-op args count)))
+                (if (= frame 0) (nl_cons_root_finish env mark 2)
+                  (seq
+                   (ptr-write-u64 scratch 24 def)
+                   (if (= last 3) 0 (m5_fx_apply_copy_words (+ args 8) leading last argv))
+                   (let* ((status
+                           (if (= kind 17)
+                               (m5_fx_funcall_value fn 0 def argv argc argc scratch env)
+                             (if (= kind 20)
+                                 (m5_fx_call_subr_resolved env fn def argv argc argc scratch)
+                               (nl_directcall_callback_run legacy-id argv argc scratch)))))
+                     (if (= status -3)
+                         (seq (nl_n4_finish_w 3 env 0 frame)
+                              (nl_cons_root_finish env mark 2))
+                       (let* ((word (nl_n4_finish_w (if (= status 0) (ptr-read-u64 scratch 0) 0)
+                                                   env 0 frame)))
+                         (seq
+                          (if (= word 0) 0
+                            (seq (ptr-write-u64 out 0 word)
+                                 (let* ((i 0))
+                                   (while (< i count)
+                                     (seq (ptr-write-u64 args (* i 8) 3)
+                                          (setq i (+ i 1)))))))
+                          (nl_cons_root_finish env mark (if (= word 0) 1 0))))))))))))))
     (defun wf_bytecode_call_subr_argv (env fw target mem fi argc)
       ;; The Subr's existing argument-array entry can borrow the VM operands.
       ;; Calls requiring resolution, arity errors or entry hooks use the list
@@ -27917,6 +28000,22 @@ bytes are written into a fresh 8-byte buffer instead."
          (if (= aw 0)
              1
            (seq (ptr-write-u64 (+ mem (* fi 8)) 0 aw) 0)))))
+    (defun wf_bytecode_call_alias_words (env name mem fi argc alias)
+      ;; Read each live alias cell without autoloading. A compact closure
+      ;; uses the same prepared entry as a direct call, including the
+      ;; cached environment validation. Keep NAME for backtrace and errors.
+      ;; Long chains, legacy cells and autoloads use the ordinary resolver.
+      (let* ((def alias) (kind 4) (left 8))
+        (seq
+         (while (and (= kind 4) (> left 0))
+           (seq
+            (setq def (nelisp_env_lookup_function_raw_w env (+ env 64) def 0))
+            (setq kind (if (and (>= def 4096) (= (logand def 7) 6))
+                           (logand (ptr-read-u8 def -6) 63) 0))
+            (setq left (- left 1))))
+         (if (= kind 23)
+             (wf_bytecode_w_call_words env name mem fi argc def 23)
+           (wf_bytecode_w_call_words env name mem fi argc alias 4)))))
     (defun wf_bytecode_w_call_words (env function mem fi argc def tag)
       (let* ((out (+ mem (* fi 8)))
              (argv (+ out 8))
@@ -31150,10 +31249,9 @@ bytes are written into a fresh 8-byte buffer instead."
                                   initial-frame initial-maxargs
                                   (- initial-argc initial-maxargs) (+ (wf_bytecode_scratch curfp) 96))
                                  (nl_val_clone_into (+ (wf_bytecode_scratch curfp) 96) dst))
-                          ;; The untouched tail of the argument list.
-                          (if (= arg-index 0)
-                              (nl_val_clone_into arg-cursor dst)
-                            (ptr-write-u64 dst 0 arg-cursor))))
+                          ;; Like the word and frame paths, construct a fresh
+                          ;; &rest spine even when apply supplied the input list.
+                          (ptr-write-u64 dst 0 (wf_bytecode_copy_arg_tail env arg-cursor))))
                     (ptr-write-u64 dst 0 3))
                 (if (< arg-index initial-argc)
                     (if (> initial-words 0)
@@ -72492,7 +72590,12 @@ remains the reference. No production hit/fallback counters are emitted."
                        (lo (logand desc 255)))
                   (if (/= (logand hdr 63) 20) 2
                     (if (if (= lo 0) 1 (if (> lo 128)
-                                           (or (< lo 140) (> lo 148)) 0)) 2
+                                           (or (< lo 140) (> lo 148)) 0))
+                        ;; A live apply Subr is not a leaf call. Its immutable
+                        ;; interpreter descriptor also covers held Subr objects.
+                        (if (= (logand (shr hdr 33) 63) 14)
+                            (extern-call wf_bytecode_try_apply_words env fw mem fi argc)
+                          2)
                       (if (< argc (logand (sar desc 8) 255)) 2
                         (if (if (= (logand (sar desc 16) 255) 127) 0
                               (> argc (logand (sar desc 16) 255)))
