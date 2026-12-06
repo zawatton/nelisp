@@ -167,6 +167,11 @@ def cohorts(previous, before, after):
     return result
 
 
+def cpu_clock(pid):
+    with open(f"/proc/{pid}/schedstat", encoding="utf-8") as stat:
+        return int(stat.read().split()[0])
+
+
 def virtual_bytes(pid):
     with open(f"/proc/{pid}/statm", encoding="utf-8") as stat:
         return int(stat.read().split()[0]) * os.sysconf("SC_PAGE_SIZE")
@@ -264,11 +269,12 @@ def trace(command, output, census, sweep_details):
                            + words(memory, string_state + 88)[0] + policy[5])
                 before, fresh = arena(memory, symbols, census)
                 entry = {
-                    "start_ns": stopped, "number": count + 1, "raw_debt": debt,
+                    "start_ns": stopped, "start_cpu_ns": cpu_clock(pid),
+                    "number": count + 1, "raw_debt": debt,
                     "logical_debt": logical - policy[4],
                     "pressure_limit": policy[9], "virtual_bytes": virtual_bytes(pid),
                     "limit": limit, "previous_live": live, "before": before,
-                    "phases_ns": {}, "faults_before": page_faults(pid),
+                    "phases_ns": {}, "phases_cpu_ns": {}, "faults_before": page_faults(pid),
                     "sweep_detail": {},
                 }
                 if census:
@@ -279,13 +285,14 @@ def trace(command, output, census, sweep_details):
                 active_subphases.clear()
             elif entry is not None:
                 offset = stopped - entry["start_ns"] - excluded
+                cpu_offset = cpu_clock(pid) - entry["start_cpu_ns"]
                 if phase == "end":
                     debt, limit, live, count = words(memory, symbols["nl_gc_stats"], 4)
                     if count != entry["number"]:
                         raise RuntimeError("GC counter and trace disagree")
                     after, survivors = arena(memory, symbols, census)
                     native_start, = words(memory, symbols["nl_gc_policy"] + 48)
-                    entry.update(end_ns=stopped, pause_ns=offset, after=after,
+                    entry.update(end_ns=stopped, pause_ns=offset, pause_cpu_ns=cpu_offset, after=after,
                                  native_window_ns=stopped - native_start, faults_after=page_faults(pid),
                                  sweep_live_bytes=live)
                     if census:
@@ -315,6 +322,7 @@ def trace(command, output, census, sweep_details):
                         subphase["calls"] += 1
                     else:
                         entry["phases_ns"].setdefault(phase, offset)
+                        entry["phases_cpu_ns"].setdefault(phase, cpu_offset)
                     if phase in ("precise", "sweep"):
                         entry[f"faults_at_{phase}"] = page_faults(pid)
                     if phase == "sweep" and census:
@@ -403,14 +411,17 @@ def trace_gnu(command, output):
             deliver = 0
             phase = phases[addr]
             if phase == "start":
-                entry = {"start_ns": stopped}
+                entry = {"start_ns": stopped, "start_cpu_ns": cpu_clock(pid)}
                 excluded = 0
             elif entry is not None:
                 offset = stopped - entry["start_ns"] - excluded
+                cpu_offset = cpu_clock(pid) - entry["start_cpu_ns"]
                 if phase == "sweep":
                     entry["mark_ns"] = offset
+                    entry["mark_cpu_ns"] = cpu_offset
                 elif "mark_ns" in entry:
                     entry["sweep_ns"] = offset - entry["mark_ns"]
+                    entry["sweep_cpu_ns"] = cpu_offset - entry["mark_cpu_ns"]
                     print(json.dumps(entry), file=output, flush=True)
                     entry = None
             ptrace(POKETEXT, pid, addr, original[addr])

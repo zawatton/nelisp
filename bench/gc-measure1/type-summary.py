@@ -13,9 +13,10 @@ KINDS = ("cons", "string16", "string128", "string2048", "vector8", "vector64",
 
 def phases(runtime, event):
     if runtime == "gnu":
-        return event["mark_ns"], event["sweep_ns"]
-    points = event["phases_ns"]
-    return points["sweep"] - points["precise"], event["pause_ns"] - points["sweep"]
+        return event.get("mark_cpu_ns", event["mark_ns"]), event.get("sweep_cpu_ns", event["sweep_ns"])
+    points = event.get("phases_cpu_ns", event["phases_ns"])
+    pause = event.get("pause_cpu_ns", event["pause_ns"])
+    return points["sweep"] - points["precise"], pause - points["sweep"]
 
 
 def paired(prefix, runtime, kind):

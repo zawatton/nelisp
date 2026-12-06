@@ -16,6 +16,7 @@ unset EMACSLOADPATH NELISP_LOAD_PATH EMACS_SERVER_FILE
 export NELISP_HOME=$PWD XDG_CONFIG_HOME=$fresh XDG_CACHE_HOME=$fresh XDG_DATA_HOME=$fresh
 export G0_ITERATIONS G0_THRESHOLD G0_PERCENTAGE
 command=()
+gnu_trace=()
 if [[ $runtime == nelisp ]]; then
     bin=$(realpath "${G0_BIN:-target/nelisp}")
     symbols=$(nm "$bin")
@@ -32,8 +33,12 @@ if [[ $runtime == nelisp ]]; then
     fi
 elif [[ $runtime == gnu ]]; then
     command=("${EMACS:-emacs}" -Q --batch)
+    gnu_trace=(--gnu)
 else
     exit 2
+fi
+if [[ ${G0_TIER_TRACE:-0} == 1 ]]; then
+    command=(python3 "$bench/trace.py" "${gnu_trace[@]}" "$out.jsonl" "${command[@]}")
 fi
 case "$work" in
     cons) value='(cons g0-tier-i g0-tier-i)' ;;
