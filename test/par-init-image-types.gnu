@@ -1,7 +1,5 @@
-I1 image-types bound               t
-I2 special variable                t
-I3 png member                      t
-I4 jpeg member                     t
-I5 create-image png                image
-I6 create-image png :type          png
-I7 bogus type signals              (ERR error)
+I1 detects real XBM data             xbm
+I2 explicit unsupported XBM data     (ERR error)
+I3 detected unsupported XBM data     (ERR error)
+I4 unknown explicit type             (ERR error)
+I5 unrecognized data                 nil
