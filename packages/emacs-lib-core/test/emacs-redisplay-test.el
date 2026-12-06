@@ -393,13 +393,13 @@
     (when (fboundp 'face-spec-set)
       (let ((generation emacs-redisplay--face-generation))
         (face-spec-set 'r38-cache-face '((t (:foreground "green"))))
-        (should (> emacs-redisplay--face-generation generation))))
+        (emacs-faces-flush-pending-invalidation) (should (> emacs-redisplay--face-generation generation))))
     (when (fboundp 'set-face-attribute)
       (unless (facep 'r38-public-cache-face)
         (make-face 'r38-public-cache-face))
       (let ((generation emacs-redisplay--face-generation))
         (set-face-attribute 'r38-public-cache-face nil :foreground "yellow")
-        (should (> emacs-redisplay--face-generation generation))))
+        (emacs-faces-flush-pending-invalidation) (should (> emacs-redisplay--face-generation generation))))
     (should-not (and (fboundp 'advice-member-p)
                      (advice-member-p
                       #'emacs-faces--native-attribute-after
@@ -482,7 +482,9 @@
              "magenta"))))
 
 (ert-deftest emacs-redisplay-test-face-cache-follows-native-face-setter ()
-  "A direct low-level face mutator advances the cache generation."
+  "A direct low-level face mutator advances the cache generation once the
+pending invalidation is flushed (it is flushed lazily, at the next face
+resolution)."
   (should (fboundp 'internal-set-lisp-face-attribute))
   (let ((face 'r39-native-face))
     (should (equal
@@ -492,7 +494,7 @@
     (let ((generation emacs-redisplay--face-generation))
       (funcall (symbol-function 'internal-set-lisp-face-attribute)
                face :foreground "orange" (selected-frame))
-      (should (> emacs-redisplay--face-generation generation)))
+      (emacs-faces-flush-pending-invalidation) (should (> emacs-redisplay--face-generation generation)))
     (should (equal
              (plist-get (emacs-redisplay--face-resolve-spec face 0 nil)
                        :foreground)

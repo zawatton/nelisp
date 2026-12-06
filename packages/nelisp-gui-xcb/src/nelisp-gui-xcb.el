@@ -26,6 +26,11 @@
 (declare-function ptr-read-u64 "ext:nelisp-runtime" (pointer offset))
 (declare-function syscall-direct "ext:nelisp-runtime"
                   (number a b c d e f))
+;; GNU defines this C variable with the value 1.  It is bound here rather
+;; than in emacs-c-vars-gnu.el, which is compiled into the binary, so that
+;; the GUI tab bar works without growing the binary payload.
+(defvar tab-bar-button-margin 1)
+
 (defvar nelisp-gui-xcb--calls (make-hash-table :test 'eq)
   "Process-local prepared scalar calls; never populated at image build time.")
 
