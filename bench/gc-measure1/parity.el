@@ -13,3 +13,8 @@
     (garbage-collect)
     (princ (format "G0-PARITY end messages=%S count=%S elapsed=%S\n"
                    messages gcs-done gc-elapsed))))
+
+(defvar g0-post-gc-count 0)
+(let ((post-gc-hook (list (lambda () (setq g0-post-gc-count (1+ g0-post-gc-count))))))
+  (garbage-collect)
+  (princ (format "G0-PARITY post-gc-hook calls=%d\n" g0-post-gc-count)))

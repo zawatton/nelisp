@@ -167,6 +167,11 @@ def cohorts(previous, before, after):
     return result
 
 
+def virtual_bytes(pid):
+    with open(f"/proc/{pid}/statm", encoding="utf-8") as stat:
+        return int(stat.read().split()[0]) * os.sysconf("SC_PAGE_SIZE")
+
+
 def page_faults(pid):
     # Skip comm, which is parenthesized and may contain spaces or ')'.
     with open(f"/proc/{pid}/stat", encoding="utf-8") as stat:
@@ -249,7 +254,7 @@ def trace(command, output, census, sweep_details):
             deliver = 0
             if phase == "start":
                 debt, limit, live, count = words(memory, symbols["nl_gc_stats"], 4)
-                policy = words(memory, symbols["nl_gc_policy"], 6)
+                policy = words(memory, symbols["nl_gc_policy"], 10)
                 typed = symbols["nl_typed_alloc"]
                 float_state = symbols["nl_float_state"]
                 string_state = symbols["nl_strings_state"]
@@ -261,6 +266,7 @@ def trace(command, output, census, sweep_details):
                 entry = {
                     "start_ns": stopped, "number": count + 1, "raw_debt": debt,
                     "logical_debt": logical - policy[4],
+                    "pressure_limit": policy[9], "virtual_bytes": virtual_bytes(pid),
                     "limit": limit, "previous_live": live, "before": before,
                     "phases_ns": {}, "faults_before": page_faults(pid),
                     "sweep_detail": {},
