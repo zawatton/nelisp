@@ -110,3 +110,4 @@ emacs --batch -Q -l cl-lib -L packages/nelisp-service/src \
   -f ert-run-tests-batch-and-exit
 sh tools/nelisp-service-smoke.sh target/nelisp.exe   # standalone, end to end
 #+end_src
+
