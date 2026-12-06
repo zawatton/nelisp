@@ -130,3 +130,43 @@ survival across the completed load boundary. The original Evil stress
 replay had only one collection and could not supply adjacent cohorts.
 
 [Survival rates across workloads](../../docs/design/251-stage-7-generational-gc.org)
+
+## Inner-loop trial, before qualification
+
+The trial at `7ef881048` included the trigger and hook changes plus the
+image mark and cons sweep loops. Five fresh pinned pairs measured each
+pause workload, alternating the role order. The type table uses three
+test-minus-floor phases per arm. This component trial was not the final
+hook or gate build. A separate Callgrind pair measured 696.60 M to
+693.02 M Ir on the first full collection, a 0.52% reduction. Inclusive
+function costs moved between symbols when helper code was inlined.
+
+The wall-clock samples ran during shared-host build activity. Read
+the table as observed variation. The candidate's warm loaded maximum
+and 6M-cons maximum did not establish a consistent pause improvement.
+In the shape fixtures, a closure includes a captured cons. The interval
+fixture subtracts a matched unpropertized 128-byte string and reports
+per logical interval. The buffer-text row subtracts an empty-buffer
+control and normalizes by inserted payload bytes. Its estimate is
+below the resolution of this run on NeLisp. Killing a buffer releases
+its text eagerly, so the subsequent sweep is not a buffer-text sweep.
+Negative deltas are sampling noise around the reference.
+
+| Scenario | r58 median / max ms | candidate median / max ms | GNU median / max ms |
+|---|---:|---:|---:|
+| floor | 453.80 / 515.53 | 321.35 / 536.17 | 24.53 / 30.09 |
+| floor-loaded | 351.17 / 929.73 | 559.61 / 898.53 | 36.72 / 40.67 |
+| cons6m | 241.84 / 471.64 | 241.70 / 586.26 | 10.25 / 116.67 |
+
+| Type | Mark ns/object r58 / candidate / GNU | Sweep ns/object r58 / candidate / GNU | Mark ms/MiB r58 / candidate / GNU | Sweep ms/MiB r58 / candidate / GNU |
+|---|---:|---:|---:|---:|
+| cons | 40.04 / 48.74 / 11.02 | 10.42 / 5.13 / 4.83 | 2.624 / 3.194 / 0.722 | 0.683 / 0.336 / 0.316 |
+| vector64 | 586.14 / 589.31 / 285.53 | 23.29 / 12.56 / 134.08 | 1.164 / 1.170 / 0.559 | 0.046 / 0.025 / 0.262 |
+| string128 | 778.15 / 388.19 / 0.39 | 220.95 / 218.88 / 70.73 | 4.636 / 2.313 / 0.003 | 1.316 / 1.304 / 0.464 |
+| symbol | 261.32 / 209.79 / 47.83 | 130.73 / 71.42 / 25.28 | 3.425 / 2.750 / 0.627 | 1.713 / 0.936 / 0.331 |
+| closure | 260.59 / 239.08 / 111.98 | 33.80 / 15.83 / 26.74 | 2.009 / 1.843 / 1.129 | 0.261 / 0.122 / 0.270 |
+| hash | 966.34 / 600.78 / 55.28 | 222.44 / 273.82 / 103.54 | 2.184 / 1.358 / 0.659 | 0.503 / 0.619 / 1.234 |
+| marker | 27.08 / 398.28 / -1.09 | 0.71 / 1.30 / 23.14 | 0.355 / 5.220 / -0.018 | 0.009 / 0.017 / 0.379 |
+| interval | 3945.73 / 4629.39 / 42.19 | 626.79 / 420.13 / 43.18 | 11.964 / 13.756 / 0.503 | 1.901 / 1.248 / 0.514 |
+| buffer-empty | 5611.18 / 119203.75 / -9842.75 | n/a / n/a / n/a | 2.802 / 59.459 / -4.853 | n/a / n/a / n/a |
+| buffer-text | -2647717.05 / -41884.60 / 59683.30 | n/a / n/a / n/a | -2.648 / -0.042 / 0.060 | n/a / n/a / n/a |
