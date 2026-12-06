@@ -4654,3 +4654,219 @@ session created zero new image workdirs). No `nelisp` process left running
 (`ps aux` checked clean at end of session). No repo source files were
 modified this session; only this `FINDINGS.md` entry (branch
 `diag/eval-call-formrc-swallow`, base/tip `main` @ `38e76c71`).
+
+## File operation census on speed-base-r58
+
+The baseline is `5ba1637bce82c268bfda7ce3120220d0d6199262` against GNU Emacs
+31.1 (`a360712c9d27`) on Linux x86-64, AMD EPYC 7763, overlay filesystem.
+NeLisp was built with `make standalone-reader` and run from the standard
+`make -f mk/emacs-lib.mk bake-runtime-dump NELISP_BIN=target/nelisp` image.
+The binary was statically linked with SHA-256
+`10c792d0f0d7b3ab79796229e58b0b529121bbffcf42858f7c8b6a1c5fd6f208`.
+
+The full [timing census](bench/file-speed2/census.tsv) includes the result
+shape, sample range, and total syscall count per operation. The
+[syscall census](bench/file-speed2/syscalls.tsv) gives counts by syscall.
+Run the same generated fixtures from the repository root with:
+
+```sh
+python3 bench/file-speed2/census.py /path/to/emacs-31.1 target/nelisp /tmp/file-census \
+  --dump build/nemacs-runtime.dump
+```
+
+Each timing is the median of three per-process means after warm-up, in
+microseconds. Both runtimes load the same GNU-compiled timing driver. The
+operation caller is either a source closure or the same GNU-compiled bytecode
+on both runtimes. In the tree rows the generated NeLisp operation closure
+stays interpreted and the library's own tier selection stays enabled. The
+baked implementations of `directory-files-recursively`, `file-truename`
+and `find-file-noselect` are GNU bytecode. Timings are untraced elapsed
+time measured from Lisp and include time in the kernel. The timer floor is
+reported without subtraction.
+
+Syscalls are counted separately in the first two calls per operation under `strace -f -C`
+and pathname markers around the operation. File and buffer setup, cleanup,
+timing calls, and trace markers are outside the counted intervals. Trace
+counts include descendant processes and failed syscall attempts. The
+`exec:<name>` entries identify exec attempts by basename and are already
+included in the exec syscall counts. Profile intervals can nest. The phase
+counts and timings are per visit, inclusive, and overlap.
+
+The main runs use a generated HOME and clear filename handlers to measure
+local operations. The `startup-handlers-*` rows use each runtime's shipped
+handler registrations and `handler-match` uses the same generated
+TRAMP-shaped regexp on both. The I/O fixture sizes are 10 KiB, 1 MiB and
+10 MiB. Raw reads use an unibyte buffer and `no-conversion`. The additional
+raw multibyte row isolates the cost of inserting those bytes in a multibyte
+buffer. Decoded reads and writes use UTF-8 Unix. The 10 KiB lifecycle rows
+include buffer creation and destruction. The visit fixture is an 8,000-byte
+UTF-8 text file staged in a generated Git repository. The no-VC probes bind
+`vc-handled-backends` to nil.
+
+### Selected results
+
+| Operation | NeLisp bytecode µs | GNU bytecode µs | NeLisp syscalls | GNU syscalls |
+|---|---:|---:|---:|---:|
+| 300 entries, sorted, startup handlers | 274 | 141 | 7.5 | 7 |
+| 300 entries, unsorted, startup handlers | 141 | 80.66 | 6.5 | 7 |
+| 300 entries with a suffix regexp | 821 | 146 | 7.5 | 7 |
+| 10,000 entries, flat | 11,626 | 9,556 | 84.5 | 22.5 |
+| Recursive, 2,000 files | 33,490 | 1,740 | 2231.5 | 168 |
+| Recursive, 10,000 files | 202,896 | 13,751 | 11123 | 818 |
+| `make-temp-name` | 29.84 | 2.94 | 5 | 1 |
+| `make-temp-file` | 141 | 74.74 | 11.5 | 2 |
+| Create and delete a temporary file | 174 | 78.95 | 13 | 4 |
+| Expand a simple ASCII relative path | 2.96 | 0.30 | 0 | 0 |
+| Expand an ASCII absolute path | 1.97 | 0.22 | 0 | 0 |
+| Expand `~/..` | 72.29 | 0.56 | 0 | 0 |
+| `file-name-concat` | 15.87 | 0.18 | 0 | 0 |
+| `string-match` on a filename | 3.85 | 0.34 | 0 | 0 |
+| `file-truename`, deep symlink | 672 | 103 | 16 | 15 |
+| `file-exists-p` miss | 2.83 | 0.75 | 1 | 1 |
+| `file-attributes` hit | 15.73 | 1.92 | 1 | 3 |
+| Synthetic filename handler match | 5.62 | 0.31 | 0 | 0 |
+| `locate-library` hit, fixture first on load path | 168 | 4.02 | 3 | 4 |
+| `require`, feature absent | 562 | 17.30 | 9 | 13 |
+| `load`, resolved tiny .elc | 503 | 14.74 | 9 | 12 |
+| 1 MiB raw read into an unibyte buffer | 2,653 | 151 | 9.5 | 6 |
+| 1 MiB raw read into a multibyte buffer | 6,854 | 1,880 | 9 | 5.5 |
+| 10 KiB raw read, prepared buffer | 315 | 9.69 | 8 | 5 |
+| 10 KiB raw read with buffer lifecycle | 1,076 | 13.70 | 7 | 5 |
+| 10 KiB raw write, prepared buffer | 267 | 324 | 4 | 4 |
+| 10 KiB raw write with buffer setup and insertion | 1,103 | 239 | 4 | 4 |
+| `with-temp-buffer` with an empty body | 701 | 1.99 | 0 | 0 |
+| `find-file-noselect`, Git enabled | 77,860 | 6,229 | 1152.5 | 1275 |
+| `find-file-noselect`, VC disabled | 20,757 | 259 | 29 | 27 |
+| Timing floor, empty operation | 0.69 | 0.17 | 0 | 0 |
+
+### Visit phases with VC disabled
+
+| Operation | NeLisp bytecode µs | GNU bytecode µs | NeLisp syscalls | GNU syscalls |
+|---|---:|---:|---:|---:|
+| Lisp hook calls | 21,044 | 13.67 | 2 | 0 |
+| `set-auto-mode` | 18,576 | 94.48 | 0 | 0 |
+| Buffer creation | 362 | 2.62 | 0 | 0 |
+| Read and coding together | 1,307 | 80.12 | 8.5 | 6 |
+| Coding metadata callback | 212 | 2.37 | 0 | 0 |
+
+The instrumentation wraps Lisp calls visible at function boundaries. GNU
+reports coding selection and metadata callbacks within its native read.
+NeLisp reports its Lisp decode where that function is invoked. The census
+does not assign an exclusive decoder time to GNU's native read.
+
+### Findings by operation
+
+- **Temporary files.** Create and delete took 174 µs versus 79 µs, with 13
+  versus four syscalls. The isolated name generator took 30 µs and five
+  calls including an open, two reads and a close. The prelude retrieves a
+  process token on each invocation so it survives cold-image restore with
+  the correct PID. The create path checks a candidate, writes it, then
+  changes its mode. The trace includes `chmod` and two access checks.
+  An exclusive open with creation mode 0600 would address the extra work
+  and close the check-to-create race.
+  [Prelude name generation](scripts/nelisp-stdlib-prelude.el#L24860)
+  [Temp-file creation](packages/emacs-lib-core/src/emacs-fileio-builtins.el#L1197)
+- **Directory walks.** The r45 485–506 µs result did not recur for plain
+  listings. With startup handlers, the 300-entry rows took 274 µs sorted
+  and 141 µs unsorted. These are slower than the matched GNU rows on this
+  host. The 300-entry regexp case is a separate gap. In the recursive
+  10,000-file walk, NeLisp and GNU each issued 202 `getdents64` calls.
+  NeLisp also issued 10,303 `stat` calls. GNU issued 101 directory-descriptor `fstat` calls
+  and zero per-entry stats in the bytecode row. The 300-name completion
+  probe issued 302 `stat` calls in NeLisp and one directory `fstat` in GNU. The completion fast
+  path converts a flat name snapshot and stats every entry. The existing
+  typed walk distinguishes directories and limits its stat fallback to
+  symlinks and unknown entries. The baked GNU recursion calls
+  `file-name-all-completions`, `string-match` and `concat` in this revision.
+  The isolated `file-name-concat` gap is real and lies outside that loop.
+  [Completion fast path](packages/emacs-lib-core/src/emacs-cc-dired-1.el#L156)
+  [Typed fallback](packages/emacs-lib-core/src/emacs-cc-dired-1.el#L225)
+  [GNU recursion](packages/emacs-lib-core/src/emacs-files-gnu.el#L735)
+- **Home expansion and handler matching.** `~/..` took 72.3 µs versus
+  0.56 µs without syscalls. r58 already has a HOME cache that compares an
+  environment snapshot. A separate fixture primed the cache, called
+  `setenv`, and verified the new home was used. The next attribution point
+  is snapshot comparison and normalization of the parent component.
+  Simple ASCII expansion already enters a native fast path. Its measured
+  cost and the synthetic handler match were both higher than GNU in this
+  census. The startup-handler miss is recorded separately in the data.
+  [HOME cache](scripts/nelisp-stdlib-prelude.el#L2842)
+  [Tilde expansion](scripts/nelisp-stdlib-prelude.el#L2873)
+  [Handler matching](scripts/nelisp-stdlib-prelude.el#L2730)
+- **Raw insertion.** A 1 MiB multibyte raw read took 6.85 ms versus 1.88
+  ms. In the instrumented NeLisp run, file-to-string took 2.12 ms and
+  buffer insertion took 3.88 ms with zero insertion syscalls. The batch
+  image uses the package reader, which builds the string and then calls
+  `insert`. The bare prelude already has an entry point for reading into
+  the buffer gap and currently probes regular-file mode and size separately.
+  The buffer owner can use the lifecycle controls and the existing gap
+  entry point when coordinating the bulk path.
+  [Package read and insertion](packages/emacs-lib-core/src/files-standalone-buffer.el#L789)
+  [Prelude gap read](scripts/nelisp-stdlib-prelude.el#L19669)
+  [Buffer creation](scripts/nelisp-stdlib-prelude.el#L14457)
+  [Buffer destruction](packages/emacs-lib-core/src/emacs-fileio.el#L476)
+- **Truename.** The deep path resolved the generated symlink to
+  `café.el` in both runtimes. Both made 15 link queries. NeLisp made one
+  additional syscall in the bytecode row. At 672 µs versus 103 µs,
+  repeated expansions and bytecode calls around the link walk warrant
+  instruction attribution before changing the Linux syscall path.
+  [Link primitive](scripts/nelisp-stdlib-prelude.el#L24998)
+- **Lookup and load.** The bytecode fixture-first `locate-library` hit,
+  fresh-feature `require`, and file-existence miss were slower than
+  GNU in this corpus. Earlier lookup wins do not carry over to these
+  fixture shapes. The already-resolved tiny .elc still costs 503 µs
+  versus 14.7 µs despite nine versus 12 syscalls.
+  [Require entry](packages/emacs-lib-core/src/emacs-fns.el#L344)
+  [Loader and .elc execution](packages/emacs-lib-core/src/emacs-load.el#L4127)
+- **Metadata.** The attributes hit used one `lstat` in NeLisp. Two
+  isolated Callgrind intervals of 1,000 calls each yielded 39,281 and
+  34,271 Ir per call after a matched no-op subtraction. This is consistent
+  with the earlier 35k neighborhood. Current wall time on the fixture is
+  15.7 µs versus 1.92 µs. The existence miss made one syscall in both.
+  [Callgrind samples](bench/file-speed2/attr-ir.tsv)
+  [Metadata entry](scripts/nelisp-stdlib-prelude.el#L25100)
+
+### Findings for neighboring lanes
+
+- **cloud/coding-fix1.** The explicit UTF-8 Unix 1 MiB read took 38.0 ms
+  versus 3.80 ms. Both runtimes returned 873,814 characters. The explicit
+  `utf-8-dos` control signaled `coding-system-error` on r58 in both
+  NeLisp caller tiers. For the Git visit, the NeLisp Lisp decode wrapper
+  averaged 0.585 ms within a 1.34 ms read-and-coding interval.
+  [Coding conversion](packages/emacs-lib-core/src/files-standalone-buffer.el#L756)
+  [Read coding selection](packages/emacs-lib-core/src/files-standalone-buffer.el#L815)
+  [Write encoding](packages/emacs-lib-core/src/files-standalone-buffer.el#L1082)
+- **cloud/load-speed1.** The fully resolved .elc row and its syscall
+  breakdown isolate load overhead after path lookup.
+  [Public load dispatch](packages/emacs-lib-core/src/emacs-load.el#L4914)
+  [Bytecode decode and execution](packages/emacs-lib-core/src/emacs-load.el#L4034)
+- **cloud/textprop-speed1.** The empty `with-temp-buffer` row took
+  701 µs versus 1.99 µs. The 10 KiB raw read rose from 315 µs to 1.08 ms
+  when the timed region included its buffer lifecycle. Separate small
+  write rows include the lifecycle and insertion of a prepared payload.
+  [Read-side insertion boundary](packages/emacs-lib-core/src/files-standalone-buffer.el#L831)
+  [Buffer creation](scripts/nelisp-stdlib-prelude.el#L14457)
+  [Buffer destruction](packages/emacs-lib-core/src/emacs-fileio.el#L476)
+- **cloud/trampver-layout1.** Git added about 57 ms to the NeLisp
+  end-to-end visit and 5.97 ms to GNU here. In the bytecode trace both
+  attempted 4.5 Git execs per visit. NeLisp also attempted 4.5 shell execs
+  per visit. With VC disabled, `set-auto-mode` consumed 18.6 ms in a
+  20.8 ms uninstrumented visit. The profiled rows give overlapping hook,
+  mode and read intervals.
+  [Visit dispatch](packages/emacs-lib-core/src/emacs-files-gnu.el#L1951)
+  [Mode selection and hooks](packages/emacs-lib-core/src/emacs-files-gnu.el#L2075)
+  [Git process boundary](vendor/emacs-lisp/vc/vc-git.el#L2963)
+
+### Verification
+
+The standard r58 reader build and batch dump completed. Both caller tiers
+returned 10,002 flat names including dot entries, 10,000 recursive files,
+the expected symlink basename, and a negative result for the mode-000
+fixture. The TSV files contain 402 timing, phase and condition rows with
+syscall intervals present for every successful row. The only operation
+error is the explicit DOS-coding control on NeLisp. The baseline
+`nelisp-ai.sh check` had existing compile, census, inventory and namespace
+failures. I stopped its mutation sweep after it began rebuilding the
+measurement binary and verified that it restored both the source and the
+r58 binary checksum. The Step 2 parity and speed gates are pending owner
+confirmation.
