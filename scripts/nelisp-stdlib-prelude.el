@@ -31056,12 +31056,14 @@ Return nil at the end or t if the native matcher declines."
   "Read the string whose opening quote is at ST's position."
   (let* ((start (1+ (aref st 0)))
          (plain (aref st 5))
-         (end (if plain (string-search "\"" s start) (nelisp--json-ascii-stop s start))))
+         (end (if plain (nelisp--string-search "\"" s start)
+                (nelisp--json-ascii-stop s start))))
     (unless end (signal 'nelisp--jf-decline nil))
     (if (or plain (and (integerp end) (= (aref s end) 34)))
         (progn
           (aset st 0 (1+ end))
-          (string-to-multibyte (substring s start end)))
+          (let ((text (substring (or plain s) start end)))
+            (if plain text (string-to-multibyte text))))
       (nelisp--jp-string-esc s st))))
 
 (defun nelisp--jp-key (s st)
@@ -31153,7 +31155,8 @@ Return nil at the end or t if the native matcher declines."
             (while go
               (unless (= c 34) (signal 'nelisp--jf-decline nil))
               (aset st 0 pos)
-              (setq key (nelisp--jp-key s st))
+              (setq key (if (eq type 'hash-table) (nelisp--jp-string s st)
+                          (nelisp--jp-key s st)))
               (setq pos (aref st 0) c (aref s pos))
               (when (<= c 32)
                 (while (<= c 32)
@@ -31219,9 +31222,16 @@ Return nil at the end or t if the native matcher declines."
 Text after the value is not examined; the caller decides whether it is an error."
   (let* ((string (substring-no-properties string))
          (options (or options (vector 'hash-table 'array :null :false)))
-         (lim (if (multibyte-string-p string) 1114111 127))
+         (multibyte (multibyte-string-p string))
+         ;; On validated ASCII input, positions are both byte and character
+         ;; offsets. A multibyte source lets substring return each JSON string
+         ;; in its final representation, without another conversion.
+         (plain (and (nelisp--json-plain-document-p string)
+                     (if multibyte string
+                       (concat (make-string 0 0 t) string))))
+         (lim (if multibyte 1114111 127))
          (st (vector (or start 0) (aref options 0) (aref options 1) (aref options 2)
-                     (aref options 3) (nelisp--json-plain-document-p string) lim)))
+                     (aref options 3) plain lim)))
     (condition-case nil
         (let ((value (nelisp--jp-value string st)))
           (cons value (aref st 0)))
