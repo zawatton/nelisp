@@ -30,6 +30,7 @@
 (defun bc-speed-equal-files (a b)
   (when (and (file-exists-p a) (file-exists-p b))
     (with-temp-buffer
+      (set-buffer-multibyte nil)
       (insert-file-contents-literally a)
       (let ((a-bytes (buffer-string)))
         (erase-buffer)
@@ -56,15 +57,17 @@
           (make-directory gnu-dir)
           (make-directory nl-dir)
           (bc-speed-generate (expand-file-name "sample.el" gnu-dir))
-          (copy-file library gnu-dir)
-          (dolist (name '("sample.el" "subr-x.el"))
+          (copy-file library (expand-file-name "subr-x.el" gnu-dir))
+          (copy-file "test/fixtures/bytecomp/a.el" (expand-file-name "a.el" gnu-dir))
+          (dolist (name '("sample.el" "subr-x.el" "a.el"))
             (let* ((gnu (expand-file-name name gnu-dir))
                    (nl (expand-file-name name nl-dir))
                    (gnu-form (prin1-to-string `(bc-speed-compile ,gnu)))
                    (nl-form (prin1-to-string
                              `(progn (nemacs-runtime-dump-reinit)
                                      (load ,driver nil t t)
-                                     (bc-speed-compile ,nl)))))
+                                     (bc-speed-compile ,nl)
+                                     (kill-emacs 0)))))
               (copy-file gnu nl)
               (with-temp-buffer
                 (dolist (command (list (list emacs "-Q" "--batch" "-l" driver
