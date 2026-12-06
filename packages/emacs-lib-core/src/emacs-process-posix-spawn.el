@@ -247,4 +247,65 @@ or environment string separately.  The dynamic owner list bounds lifetime."
       ;; The parent releases every scratch/string owner, including errors.
       (emacs-process-posix--release-memory emacs-process-posix--spawn-memory))))
 
+(defvar emacs-process-posix--discard-symbols nil
+  "Resolved glibc spawn symbols, keyed by the current runtime environment.")
+
+(defun emacs-process-posix-spawn-discard (program args)
+  "Run PROGRAM with ARGS and all three standard descriptors on /dev/null.
+Return its exit status, or nil if the libc spawn path is unavailable."
+  (when (and (eq system-type 'gnu/linux)
+             (string-prefix-p "x86_64" system-configuration)
+             (fboundp 'ptr-call) (boundp 'nelisp--initial-environment))
+    (unless (eq (car emacs-process-posix--discard-symbols)
+                nelisp--initial-environment)
+      ;; Cold boot replaces this list. Never keep addresses from the
+      ;; process that produced a dump.
+      (setq emacs-process-posix--discard-symbols
+            (cons nelisp--initial-environment
+                  (ignore-errors
+                    (require 'nl-ffi)
+                    (let* ((lib (nl-ffi--dlopen "libc.so.6"))
+                           (addresses
+                            (mapcar (lambda (name) (nl-ffi--dlsym lib name))
+                                    '("posix_spawn"
+                                      "posix_spawn_file_actions_init"
+                                      "posix_spawn_file_actions_addopen"
+                                      "posix_spawn_file_actions_adddup2"
+                                      "posix_spawn_file_actions_destroy"
+                                      "environ"))))
+                      (unless (memq 0 addresses) (vconcat addresses)))))))
+    (when-let* ((symbols (cdr emacs-process-posix--discard-symbols)))
+      (emacs-process-posix--retry-memory-releases)
+      (let ((emacs-process-posix--spawn-memory nil)
+            (emacs-process-posix--spawn-arena nil))
+        (unwind-protect
+            (let* ((pid (emacs-process-posix--allocate 8))
+                   ;; glibc x86-64 <spawn.h>: two ints, a pointer and 16 ints.
+                   (actions (emacs-process-posix--allocate 80))
+                   (null-file (emacs-process-posix--cstring "/dev/null"))
+                   (command (emacs-process-posix--string-vector (cons program args)))
+                   (path (ptr-read-u64 command 0))
+                   (environment (ptr-read-u64 (aref symbols 5) 0)))
+              (when (and (> environment 0)
+                         (= (ptr-call (aref symbols 1) actions 0 0 0 0 0) 0))
+                (when (unwind-protect
+                          (and (= (ptr-call (aref symbols 2) actions 0 null-file 0 0 0) 0)
+                               (= (ptr-call (aref symbols 2) actions 1 null-file 1 0 0) 0)
+                               (= (ptr-call (aref symbols 3) actions 1 2 0 0 0) 0)
+                               (= (ptr-call (aref symbols 0) pid path actions 0
+                                            command environment) 0))
+                        (ptr-call (aref symbols 4) actions 0 0 0 0 0))
+                  (let ((child (ptr-read-u32 pid 0))
+                        (status (emacs-process-posix--allocate 8))
+                        (waited -4))
+                    (while (= waited -4)
+                      (setq waited (syscall-direct 61 child status 0 0 0 0)))
+                    (if (< waited 0)
+                        1
+                      (let* ((word (ptr-read-u32 status 0))
+                             (signal (logand word 127)))
+                        (if (= signal 0) (logand (ash word -8) 255)
+                          (+ 128 signal))))))))
+          (emacs-process-posix--release-memory emacs-process-posix--spawn-memory))))))
+
 (provide 'emacs-process-posix-spawn)

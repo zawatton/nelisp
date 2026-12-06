@@ -66,6 +66,8 @@
 (declare-function nelisp-process-wait "nelisp-process" (proc))
 (declare-function nelisp-process-read-output "nelisp-process" (proc n &optional raw))
 (declare-function nelisp-process-write "nelisp-process" (proc string))
+(declare-function emacs-process-posix-spawn-discard
+                  "emacs-process-posix-spawn" (program args))
 (declare-function nelisp--process-redirection nil (stdout stderr cwd))
 (declare-function nelisp--syscall-readlink nil (path))
 (declare-function nelisp-process-delete "nelisp-process" (proc))
@@ -1099,8 +1101,12 @@ Return the exit code (nil for DESTINATION 0, as GNU does).  See
            (pwd (getenv "PWD")))
       (if (and pwd cwd (not (equal (directory-file-name cwd) pwd)))
           (car (emacs-process--standalone-run program nil nil args))
-        (let ((redirect (nelisp--process-redirection "/dev/null" t cwd)))
-          (apply #'nelisp-process-call-process program "/dev/null" redirect nil args)))))
+        (or (and cwd pwd (fboundp 'emacs-process-posix-spawn-discard)
+                 (fboundp 'nelisp--syscall-readlink)
+                 (equal pwd (nelisp--syscall-readlink "/proc/self/cwd"))
+                 (emacs-process-posix-spawn-discard program args))
+            (let ((redirect (nelisp--process-redirection "/dev/null" t cwd)))
+              (apply #'nelisp-process-call-process program "/dev/null" redirect nil args))))))
    (t
     (let* ((result (emacs-process--standalone-run
                     program infile destination args))
