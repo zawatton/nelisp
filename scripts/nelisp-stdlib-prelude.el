@@ -12944,6 +12944,18 @@ The character before POS sits at POS - 2 in the 0-based text."
         (when (> pos start)
           (aset m 2 (if (> pos end) (- pos delta) start)))))))
 
+(defun nelisp-buffer--deletion-marker-adjustments (buffer from to)
+  "Return undo adjustments for markers in BUFFER between FROM and TO."
+  (let (records)
+    (nelisp-buffer--do-markers (marker buffer)
+      (let ((pos (aref marker 2)))
+        (when (<= from pos to)
+          (let ((back (- (if (eq (aref marker 0) 'nelisp-marker-ins) to from)
+                         pos)))
+            (unless (= back 0)
+              (push (cons marker back) records))))))
+    records))
+
 (defun nelisp-buffer--shift-text-properties-on-insert (buf at len)
   "Grow B's intervals for LEN characters inserted at 1-based AT, the new text
 inheriting by stickiness (GNU offset_intervals)."

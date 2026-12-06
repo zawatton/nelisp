@@ -382,7 +382,7 @@ the standalone VM runs such a function several times slower."
            buffer (nelisp-buffer-size buffer)
            (and ext (emacs-buffer--ext-text-props ext))))))))
 
-(defun emacs-buffer-builtins--indirect-edit (operation orig &rest args)
+(defun emacs-buffer-builtins--indirect-edit (operation orig args)
   "Run text OPERATION through ORIG and adjust indirect sibling positions."
   (let* ((buffer (nelisp-buffer--ambient
                   (nth (cond ((eq operation 'delete) 2)
@@ -436,7 +436,7 @@ The aggregate itself is stored in that buffer's event side table.")
       ;; insert-before-markers on insert) must notify exactly once.
       (let ((inhibit-modification-hooks t))
         (apply original args))
-    (apply #'emacs-buffer-builtins--indirect-edit operation original args)))
+    (emacs-buffer-builtins--indirect-edit operation original args)))
 
 (defun emacs-buffer-builtins--change-edit (operation original args &optional public)
   "Run OPERATION through ORIGINAL, recording deferred change notifications.
@@ -690,15 +690,17 @@ called directly."
       (symbol-function 'erase-buffer)))
   (defun emacs-buffer-builtins--shared-insert (&rest args)
     "`insert' that publishes the edit to indirect siblings."
-    (let ((peers (emacs-buffer-builtins--peer-points (current-buffer))))
-      (if (null peers)
-          (prog1 (apply #'emacs-buffer-builtins--unshared-insert args)
-            (emacs-buffer-builtins--share-current-text))
-        (let ((start (point)) (size (buffer-size)))
-          (prog1 (apply #'emacs-buffer-builtins--unshared-insert args)
-            (emacs-buffer-builtins--adjust-peers
-             peers 'insert start start (- (buffer-size) size))
-            (emacs-buffer-builtins--share-current-text))))))
+    (if (not emacs-buffer-builtins--indirect-made)
+        (apply #'emacs-buffer-builtins--unshared-insert args)
+      (let ((peers (emacs-buffer-builtins--peer-points (current-buffer))))
+        (if (null peers)
+            (prog1 (apply #'emacs-buffer-builtins--unshared-insert args)
+              (emacs-buffer-builtins--share-current-text))
+          (let ((start (point)) (size (buffer-size)))
+            (prog1 (apply #'emacs-buffer-builtins--unshared-insert args)
+              (emacs-buffer-builtins--adjust-peers
+               peers 'insert start start (- (buffer-size) size))
+              (emacs-buffer-builtins--share-current-text)))))))
   (defun emacs-buffer-builtins--shared-insert-before-markers (&rest args)
     "`insert-before-markers' that publishes the edit to indirect siblings.
 Its native body reaches `nelisp-insert-before-markers', which already moves
@@ -707,18 +709,20 @@ the siblings' positions."
       (emacs-buffer-builtins--share-current-text)))
   (defun emacs-buffer-builtins--shared-delete-region (start end)
     "`delete-region' that publishes the edit to indirect siblings."
-    (let ((peers (emacs-buffer-builtins--peer-points (current-buffer))))
-      (if (null peers)
-          (prog1 (emacs-buffer-builtins--unshared-delete-region start end)
-            (emacs-buffer-builtins--share-current-text))
-        (let* ((lo (and (integer-or-marker-p start) (integer-or-marker-p end)
-                        (min start end)))
-               (hi (and lo (max start end)))
-               (size (buffer-size)))
-          (prog1 (emacs-buffer-builtins--unshared-delete-region start end)
-            (when (and lo (/= size (buffer-size)))
-              (emacs-buffer-builtins--adjust-peers peers 'delete lo hi (- lo hi)))
-            (emacs-buffer-builtins--share-current-text))))))
+    (if (not emacs-buffer-builtins--indirect-made)
+        (emacs-buffer-builtins--unshared-delete-region start end)
+      (let ((peers (emacs-buffer-builtins--peer-points (current-buffer))))
+        (if (null peers)
+            (prog1 (emacs-buffer-builtins--unshared-delete-region start end)
+              (emacs-buffer-builtins--share-current-text))
+          (let* ((lo (and (integer-or-marker-p start) (integer-or-marker-p end)
+                          (min start end)))
+                 (hi (and lo (max start end)))
+                 (size (buffer-size)))
+            (prog1 (emacs-buffer-builtins--unshared-delete-region start end)
+              (when (and lo (/= size (buffer-size)))
+                (emacs-buffer-builtins--adjust-peers peers 'delete lo hi (- lo hi)))
+              (emacs-buffer-builtins--share-current-text)))))))
   (defun emacs-buffer-builtins--shared-erase-buffer ()
     "`erase-buffer' that publishes the edit to indirect siblings."
     (let ((peers (emacs-buffer-builtins--peer-points (current-buffer))))
@@ -860,8 +864,10 @@ with GNU's modification notifications in GNU's order.  THUNK runs with
         ;; A before-change function can change the text or narrowing.
         ;; Property commits use the original bounds, which must still fit.
         (when (and property-change
-                   (with-current-buffer buffer
-                     (or (< beg (point-min)) (> end (point-max)))))
+                   (if (eq buffer nelisp--current-buffer)
+                       (or (< beg (point-min)) (> end (point-max)))
+                     (with-current-buffer buffer
+                       (or (< beg (point-min)) (> end (point-max))))))
           (signal 'args-out-of-range (list beg end)))
         (prog1 (let ((inhibit-modification-hooks t)) (funcall thunk))
           (if (and combine-after-change-calls (null before-change-functions)
@@ -1072,16 +1078,18 @@ the scan (the primitive then signals `wrong-type-argument' itself)."
         (files--record-insert beg (point) unmodified))
       result)))
 
-(defun emacs-buffer-builtins--public-insert (orig &rest args)
+(defun emacs-buffer-builtins--public-insert (orig args)
   "Run ORIG (`insert') with change hooks."
-  (when (emacs-buffer-builtins--insert-args-nonempty-p args)
+  (when (and (not (and inhibit-read-only (not (consp inhibit-read-only))))
+             (emacs-buffer-builtins--insert-args-nonempty-p args))
     (emacs-buffer-builtins--barf-if-buffer-read-only (point)))
   (emacs-buffer-builtins--public-insert-args orig args))
 
-(defun emacs-buffer-builtins--public-insert-before-markers (orig &rest args)
+(defun emacs-buffer-builtins--public-insert-before-markers (orig args)
   "Run ORIG (`insert-before-markers') with change hooks.
 insdel.c insert_from_string_before_markers records undo like `insert'."
-  (when (emacs-buffer-builtins--insert-args-nonempty-p args)
+  (when (and (not (and inhibit-read-only (not (consp inhibit-read-only))))
+             (emacs-buffer-builtins--insert-args-nonempty-p args))
     (emacs-buffer-builtins--barf-if-buffer-read-only (point)))
   (emacs-buffer-builtins--public-insert-args
    (lambda (&rest a) (emacs-buffer-builtins--insertion-recording orig a))
@@ -1180,14 +1188,16 @@ hook does not lose the record."
 
 (defun emacs-buffer-builtins--insert-char-recording (orig char count inherit)
   "Call ORIG (`insert-char') and record the insertion for undo, as GNU does."
-  (let ((beg (point))
-        (unmodified (not (buffer-modified-p))))
-    (prog1 (funcall orig char count inherit)
-      (when (and (fboundp 'files--record-insert)
-                 (boundp 'buffer-undo-list)
-                 (not (eq buffer-undo-list t))
-                 (> (point) beg))
-        (files--record-insert beg (point) unmodified)))))
+  (if (and (boundp 'buffer-undo-list) (eq buffer-undo-list t))
+      (funcall orig char count inherit)
+    (let ((beg (point))
+          (unmodified (not (buffer-modified-p))))
+      (prog1 (funcall orig char count inherit)
+        (when (and (fboundp 'files--record-insert)
+                   (boundp 'buffer-undo-list)
+                   (not (eq buffer-undo-list t))
+                   (> (point) beg))
+          (files--record-insert beg (point) unmodified))))))
 
 (defun emacs-buffer-builtins--public-insert-char (orig char &optional count inherit)
   "Run ORIG (`insert-char') with change hooks."
@@ -1252,9 +1262,11 @@ The native deletion updates the native intervals but not the sidecar that
            (emacs-buffer-builtins--barf-if-buffer-read-only lo hi)
            (if (emacs-buffer-builtins--public-quiet-p)
                (let ((inhibit-modification-hooks t))
-                 (emacs-buffer-builtins--deletion-recording
-                  lo hi (lambda () (emacs-buffer-builtins--delete-char-sidecar
-                                    orig n killflag lo hi))))
+                 (if (and (boundp 'buffer-undo-list) (eq buffer-undo-list t))
+                     (emacs-buffer-builtins--delete-char-sidecar orig n killflag lo hi)
+                   (emacs-buffer-builtins--deletion-recording
+                    lo hi (lambda () (emacs-buffer-builtins--delete-char-sidecar
+                                      orig n killflag lo hi)))))
              (emacs-buffer-builtins--public-change
               lo hi 0
               (lambda ()
@@ -1274,8 +1286,8 @@ The native deletion updates the native intervals but not the sidecar that
       (defalias 'emacs-buffer-builtins--insert-next (symbol-function 'insert)))
     (defun emacs-buffer-builtins--insert-wrapper (&rest args)
       "`insert' running the change hooks."
-      (apply #'emacs-buffer-builtins--public-insert
-             #'emacs-buffer-builtins--insert-next args))
+      (emacs-buffer-builtins--public-insert
+       #'emacs-buffer-builtins--insert-next args))
     (defalias 'insert #'emacs-buffer-builtins--insert-wrapper))
   (when (fboundp 'insert-before-markers)
     (unless (fboundp 'emacs-buffer-builtins--insert-before-markers-next)
@@ -1283,8 +1295,8 @@ The native deletion updates the native intervals but not the sidecar that
         (symbol-function 'insert-before-markers)))
     (defun emacs-buffer-builtins--insert-before-markers-wrapper (&rest args)
       "`insert-before-markers' running the change hooks."
-      (apply #'emacs-buffer-builtins--public-insert-before-markers
-             #'emacs-buffer-builtins--insert-before-markers-next args))
+      (emacs-buffer-builtins--public-insert-before-markers
+       #'emacs-buffer-builtins--insert-before-markers-next args))
     (defalias 'insert-before-markers
       #'emacs-buffer-builtins--insert-before-markers-wrapper))
   (when (fboundp 'delete-region)
