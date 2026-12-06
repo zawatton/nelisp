@@ -6,6 +6,9 @@
 ;; For timing, run in fresh batch processes with LOAD_TIER_ACTION=measure,
 ;; LOAD_TIER_SUITE=core or packages and LOAD_TIER_SUFFIX=.el or .elc.
 ;; Native-enabled GNU can also use LOAD_TIER_ACTION=compile-native and .eln.
+;; LOAD_TIER_OMIT can drop one library from the timing cohort.
+;; In NeLisp, use the baked runtime after nemacs-runtime-dump-reinit and set
+;; LOAD_TIER_PINS to the absolute path of tools/ai/compall-baked-pin.txt.
 ;; Stage LOAD_TIER_DIR from vendor/emacs-lisp and include org-loaddefs.el
 ;; and org-version.el beside org.el in both input and output directories.
 ;; The core suite measures post-startup reloads.
@@ -97,6 +100,11 @@
     (error "Expected LOAD_TIER_SUFFIX=.el, .elc, or .eln"))
   (when (and (equal suffix ".eln") (not (load-tier-e0--native-gnu-p)))
     (error "This corpus requires native-enabled GNU Emacs for .eln timing"))
+  (let ((omitted (getenv "LOAD_TIER_OMIT")))
+    (when omitted
+      (unless (member omitted names)
+        (error "Unknown library in this cohort: %s" omitted))
+      (setq names (remove omitted names))))
   (let ((paths (mapcar (lambda (name)
                          (load-tier-e0--path name suffix
                                             (if (equal suffix ".el") directory output)))
