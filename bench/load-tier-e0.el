@@ -49,7 +49,14 @@
                              (native-compile source
                                              (load-tier-e0--path name ".eln" output))
                            (byte-compile-file source))))
-            (princ (format "compile %s %S\n" name result)))
+            (princ (format "compile %s %S\n" name result))
+            (when (and (not native) (null result))
+              (let ((log (get-buffer byte-compile-log-buffer)))
+                (when log
+                  (with-current-buffer log
+                    (princ (buffer-substring-no-properties
+                            (max (point-min) (- (point-max) 3000))
+                            (point-max))))))))
         (error (princ (format "compile-error %s %S\n" name err)))))))
 
 (defun load-tier-e0--forms (path)
