@@ -816,6 +816,8 @@ autoloads the macro expander, so preload these at the same bundle boundary.")
 
 (defconst nelisp-bootstrap--late-bytecode-libraries
   '("emacs-lisp/emacs-lisp/cl-macs.el"
+    "emacs-lisp/emacs-lisp/eieio-core.el"
+    "emacs-lisp/emacs-lisp/eieio.el"
     "emacs-lisp/progmodes/cc-engine.el"
     "emacs-lisp/net/ange-ftp.el"
     "emacs-lisp/wid-edit.el" "emacs-lisp/files.el"
