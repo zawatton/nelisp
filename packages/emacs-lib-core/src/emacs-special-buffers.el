@@ -320,8 +320,8 @@ The result contains `:status', `:buffer', `:buffer-name',
 (defun emacs-special-buffers-message (format-string &rest args)
   "Echo and record formatted message in `messages-buffer-name'.
 Nil or empty text clears the echo area and does not log.  In batch mode
-both emit a blank stderr line.  `inhibit-message' suppresses display and
-stderr output independently of `message-log-max'."
+an empty string produces no stderr output.  `inhibit-message' suppresses
+display and stderr output independently of `message-log-max'."
   (let ((text (and format-string
                    (apply #'format-message format-string args))))
     (unless (and (boundp 'inhibit-message) inhibit-message)
@@ -332,6 +332,7 @@ stderr output independently of `message-log-max'."
        (concat text "\n"))
       (emacs-special-buffers--trim-message-log))
     (when (and (emacs-special-buffers--standalone-batch-p)
+               (not (equal text ""))
                (not (and (boundp 'inhibit-message) inhibit-message)))
       (if (fboundp 'nelisp--write-stderr-line)
           (progn

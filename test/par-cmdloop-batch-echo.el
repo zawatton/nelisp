@@ -1,5 +1,7 @@
 ;;; par-cmdloop-batch-echo.el --- Default batch macro echo -*- lexical-binding: t; -*-
 
+(require 'cl-lib)
+
 (defvar par-cmdloop-batch-hook-count 0)
 
 (defun par-cmdloop-batch-count-hook ()
@@ -12,10 +14,13 @@
     (prin1 (buffer-string))
     (terpri)
     (erase-buffer)
-    (let ((pre-command-hook (cons #'par-cmdloop-batch-count-hook pre-command-hook))
-          (par-cmdloop-batch-hook-count 0))
-      (execute-kbd-macro "aaa")
-      (prin1 (list (buffer-string) par-cmdloop-batch-hook-count))
+    (let ((pre-command-hook '(tooltip-hide par-cmdloop-batch-count-hook))
+          (par-cmdloop-batch-hook-count 0)
+          (tooltip-calls 0))
+      (cl-letf (((symbol-function 'tooltip-hide)
+                 (lambda () (setq tooltip-calls (1+ tooltip-calls)))))
+        (execute-kbd-macro "aaa"))
+      (prin1 (list (buffer-string) tooltip-calls par-cmdloop-batch-hook-count))
       (terpri))))
 
 ;;; par-cmdloop-batch-echo.el ends here

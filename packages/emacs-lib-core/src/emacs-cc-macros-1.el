@@ -62,18 +62,7 @@ this lazily creates the buffer's newline cache.  Keep point unchanged."
         (setq this-command command real-this-command command
               last-command-event (aref keys (1- (length keys)))
               disable-point-adjustment nil)
-        ;; GNU batch startup does not install the tooltip pre-hook.
-        ;; The shared image starts both batch and graphical sessions and
-        ;; can load either the bridge or the vendor's tooltip definition.
-        (when pre-command-hook
-          (if noninteractive
-              (unless (equal pre-command-hook '(tooltip-hide))
-                (run-hook-wrapped 'pre-command-hook
-                                  (lambda (hook)
-                                    (unless (eq hook 'tooltip-hide)
-                                      (funcall hook))
-                                    nil)))
-            (run-hooks 'pre-command-hook)))
+        (run-hooks 'pre-command-hook)
         (when this-command (command-execute this-command))
         (run-hooks 'post-command-hook)
         (setq last-command this-command
