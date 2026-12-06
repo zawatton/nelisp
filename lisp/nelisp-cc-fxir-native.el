@@ -1488,17 +1488,71 @@ BODY-FACTORY receives the original lowering after frame sizing facts are set."
     ;; nativecomp N2: a native subr with a directcall id is called on the
     ;; staged words (`nl_directcall_invoke', the byte-code VM's Bcall route,
     ;; GNU funcall_subr), not through the call-out's argument list.
-    ;; nativecomp N2b (nc3): a builtin in the cell (a Subr object or the legacy
-    ;; (builtin NAME) list) never takes the call-out (`nc_subr_call').
-    ;; callpath: any Subr object with an argument-array entry is called on the
-    ;; staged words too (`m5_fx_call_subr_any', GNU funcall_subr), before the
-    ;; descriptor and list arms of `nc_subr_call' (subr1's split regression:
-    ;; fboundp went nc_subr_call -> nc_desc_call -> nc_builtin_call).
+    ;; FN and HEADER were read from the live function cell. Use the packed
+    ;; descriptor before the argument-array entry, as the resolved FX call
+    ;; does. A decline from one entry must reach the next entry only once.
+    (defun nc_boxed_subr_call (env sym fn header stk argc resw)
+      (let* ((lo (logand (shr header 8) 255))
+             (max (logand (shr header 24) 255))
+             (direct 2))
+        (seq
+         (if (< (ptr-read-u64 (data-addr nl_gc_until) 0) 0) (wf_bytecode_poll) 0)
+         (if (/= (logand (ptr-read-u64 env 112) 2097152) 0)
+             (setq direct (nl_subr_mode_leaf env header stk argc resw)) 0)
+         (if (and (= direct 2) (/= lo 0) (/= lo 17)
+                  (<= argc 255) (>= argc (logand (shr header 16) 255))
+                  (or (= max 127) (<= argc max)))
+             (setq direct (nl_directcall_invoke_id fn sym stk argc env resw (- lo 17))) 0)
+         (if (/= direct 2) direct
+           (let* ((p (shr header 33))
+                  (st (if (= p 0) -3 (m5_fx_subr_prim2_desc env p stk argc resw))))
+             (if (/= st -3) st
+               (m5_fx_subr_argv env sym fn stk argc argc resw)))))))
+    ;; Resolve the caller's live function cell once. The immutable Subr
+    ;; descriptor and the closure's checked preparation select their entries
+    ;; on the same rooted operand words. The generic resolver owns declines.
     (defun nc_call (env site stk argc resw oslot)
-      (let* ((st (m5_fx_call_subr_any env site stk argc argc resw)))
-        (if (/= st -3) st
-          (let* ((d (nc_subr_call env site stk argc resw oslot)))
-            (if (/= d -5) d
+      (let* ((sym (nc_site_sym site))
+             (fn (if (= sym 0) 0 (ptr-read-u64 (- sym 6) 24)))
+             (cls (logand fn 7))
+             (header (if (and (= cls 6) (>= fn 4096))
+                         (ptr-read-u64 (- fn 6) 0) 0))
+             (kind (logand header 63))
+             (status
+              (cond
+               ((= kind 20)
+                (nc_boxed_subr_call env sym fn header stk argc resw))
+               ((= cls 2) (m5_fx_subr_direct env sym fn stk argc argc resw))
+               ((= kind 4)
+                ;; Match the VM's one-hop Subr alias. The original symbol
+                ;; names the call in backtraces; other aliases use resolution.
+                (let* ((target (ptr-read-u64 (- fn 6) 24)))
+                  (if (= (logand target 7) 2)
+                      (m5_fx_subr_direct env sym target stk argc argc resw)
+                    (m5_fx_call_subr_resolved env sym target stk argc argc resw))))
+               ((and (or (= kind 23) (= kind 17))
+                     (= (ptr-read-u64 env 168) 0)
+                     (= (ptr-read-u64 (data-addr nl_thread_registry) 0) 0)
+                     (>= (ptr-read-u64 (data-addr nl_gc_until) 0) 0))
+                (m5_fx_native_callout_prepared fn sym stk argc env resw))
+               (t -3))))
+        (if (/= status -3) status
+          (let* ((slow
+                  (cond
+                   ((= kind 20)
+                    (seq
+                     (if (< (ptr-read-u64 (data-addr nl_gc_until) 0) 0) (wf_bytecode_poll) 0)
+                     (let* ((d (if (= (logand header 65280) 0) 2
+                                 (nl_directcall_invoke fn sym stk argc env resw))))
+                       (if (/= d 2) d
+                         (if (= (nl_sb_worker_p env) 1) -5
+                           (nc_desc_call env site sym fn stk argc resw oslot))))))
+                   ((and (= cls 2) (= (nl_sb_worker_p env) 0))
+                    (seq
+                     (if (< (ptr-read-u64 (data-addr nl_gc_until) 0) 0) (wf_bytecode_poll) 0)
+                     (nc_builtin_call env site sym fn stk argc resw oslot 0)))
+                   (t -5))))
+            (if (/= slow -5) slow
               (m5_fx_callout env site stk argc argc resw (+ resw 8) oslot 0))))))
     ;; SLOT holds the nascent environment and then the closure tail, rooted
     ;; in this call's result word across every allocation.
@@ -1556,51 +1610,10 @@ BODY-FACTORY receives the original lowering after frame sizing facts are set."
             (let* ((name (nl_eic_builtin_name (ptr-read-u64 (- fn 6) 8))))
               (if (= name 0) 0 (= (nl_sym_sid name) (nl_sym_sid symbol))))
           0)))
-    ;; nativecomp N2: the live function cell holds a Subr object:
-    ;; `nl_directcall_invoke' (0 done, 1 signalled, 2 not a directcall
-    ;; primitive: nothing happened).
-    ;; nc3: the call of a builtin held in the live function cell, without the
-    ;; call-out's lookup, autoload and closure-record work (GNU Bcall ->
-    ;; funcall_subr with the SUBR in hand, eval.c:3254).  A Subr object (header
-    ;; kind 20): its directcall id (`nl_directcall_invoke'), else the primitive
-    ;; id of its interpreter descriptor (header bits 33-62, as
-    ;; `nl_eic_subr_call_w' reads it) on the staged words, funcall from the
-    ;; site cache, else the list apply.  The legacy (builtin NAME) list: the
-    ;; call site's kind cache (`m5_fx_site_kind': funcall 13, symbol-value /
-    ;; set 21/22, the VM's primitive ids), else the list apply
-    ;; (`m5_fx_call_list').  These are the call-out's own arms for a builtin,
-    ;; in its order, so values, errors and backtraces are the call-out's.
-    ;; -5: not a builtin (a closure, byte code, an alias, an autoload, unbound,
-    ;; a worker): nothing happened and the call-out runs.  GNU's Bcall
-    ;; safepoint first, as the call-out takes it.
-    (defun nc_subr_call (env site stk argc resw oslot)
-      (let* ((sym (nc_site_sym site))
-             (fn (if (= sym 0) 0 (ptr-read-u64 (- sym 6) 24)))
-             (cls (logand fn 7)))
-        (if (if (= cls 6) (if (< fn 4096) 0 (= (logand (ptr-read-u64 (- fn 6) 0) 63) 20)) 0)
-            (seq (if (< (heap-read-u64 (data-addr nl_gc_until) 0) 0) (wf_bytecode_poll) 0)
-                 ;; subr1: header bits 8-15 are id+17, 0 for a builtin with no
-                 ;; directcall id, for which `nl_directcall_invoke' answers 2
-                 ;; at once with nothing done.
-                 (let* ((d (if (= (logand (ptr-read-u64 (- fn 6) 0) 65280) 0) 2
-                             (nl_directcall_invoke fn sym stk argc env resw))))
-                   (if (/= d 2) d
-                     (if (= (nl_sb_worker_p env) 1) -5
-                       (nc_desc_call env site sym fn stk argc resw oslot)))))
-          (if (if (= cls 2) (= (nl_sb_worker_p env) 0) 0)
-              (seq (if (< (heap-read-u64 (data-addr nl_gc_until) 0) 0) (wf_bytecode_poll) 0)
-                   (nc_builtin_call env site sym fn stk argc resw oslot 0))
-            (if (and (= cls 6) (>= fn 4096)
-                     (= (heap-read-u64 env 168) 0)
-                     (= (heap-read-u64 (data-addr nl_thread_registry) 0) 0)
-                     (>= (heap-read-u64 (data-addr nl_gc_until) 0) 0))
-                (let* ((st (m5_fx_native_callout_prepared fn sym stk argc env resw)))
-                  (if (= st -3) -5 st))
-              -5)))))
     ;; Guarded direct subr call: the inline guard at the call site proved the live
     ;; function cell is the expected primitive's Subr object.  Run its directcall
     ;; entry (`nl_directcall_invoke': 0 done, 1 signalled, 2 not handled with
-    ;; nothing done) on the staged words, as `nc_subr_call' does, with the same
+    ;; nothing done) on the staged words, as `nc_call' does, with the same
     ;; GNU Bcall safepoint first.  The entry re-reads the live cell's header, so
     ;; a cell changed meanwhile only costs the generic call.  2 (a declined
     ;; shape, a debug policy, a bad arity) takes the full generic call on the
@@ -1936,7 +1949,7 @@ BODY-FACTORY receives the original lowering after frame sizing facts are set."
 (defconst nelisp-cc-fxir-native--fixed-boundaries
   '(nc_truthy_slow nc_call nc_make_closure nc_call0 nc_call1 nc_call2 nc_call3 nc_arith nc_list_words nc_nthcdr
     nc_aref_fast nc_aset_fast nc_arith_slow nc_incdec_slow nc_run
-    nc_subr_call nc_dsubr_call
+    nc_boxed_subr_call nc_dsubr_call
     ;; nc5
     nc_enter nc_enter_slow
     ;; nc3
