@@ -94,8 +94,10 @@
                          (load-tier-e0--path name suffix
                                             (if (equal suffix ".el") directory output)))
                        names))
-        (load-no-native (not (equal suffix ".eln")))
-        (load-prefer-newer (equal suffix ".el"))
+        ;; The explicit suffix selects the measured file.  Keep lookup of
+        ;; its dependencies on the same policy across all three cases.
+        (load-no-native t)
+        (load-prefer-newer nil)
         (gc-cons-threshold most-positive-fixnum)
         (total 0.0)
         (pins (load-tier-e0--active-pins))
