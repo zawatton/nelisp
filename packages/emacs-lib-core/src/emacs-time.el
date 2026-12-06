@@ -173,13 +173,6 @@ not route through the standalone `float-time', which ignores its argument."
     (unless emacs-timer--idle-since (setq emacs-timer--idle-since now))
     (max 0 (- now emacs-timer--idle-since))))
 
-(when (emacs-time--standalone-runtime-p)
-  (defun current-idle-time ()
-    "Return the elapsed idle time as a timestamp, or nil."
-    (and (not noninteractive) emacs-timer--idle-since
-         (time-convert (max 0 (- (float-time) emacs-timer--idle-since))
-                       (if current-time-list 'list 1000000000)))))
-
 (defun emacs-timer--now ()
   (if (fboundp 'float-time) (float-time) 0))
 

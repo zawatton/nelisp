@@ -29,10 +29,6 @@
 
 (eval-when-compile (require 'cl-lib))
 
-;; GNU Emacs publishes these from keyboard.c before loading timer.el.
-(defvar timer-list nil)
-(defvar timer-idle-list nil)
-
 ;; If you change this structure, you also have to change `timerp'
 ;; (below) and decode_timer in keyboard.c.
 (cl-defstruct (timer
@@ -141,11 +137,9 @@ SECS may be either an integer or a floating point number."
 	(setq delta (time-add delta (list 0 0 (or usecs 0) (or psecs 0)))))
     (time-add time delta)))
 
-(if (fboundp 'nelisp--tf-timer-less-p)
-    (defalias 'timer--time-less-p #'nelisp--tf-timer-less-p)
-  (defun timer--time-less-p (t1 t2)
-    "Say whether time value T1 is less than time value T2."
-    (time-less-p (timer--time t1) (timer--time t2))))
+(defun timer--time-less-p (t1 t2)
+  "Say whether time value T1 is less than time value T2."
+  (time-less-p (timer--time t1) (timer--time t2)))
 
 (defun timer-inc-time (timer secs &optional usecs psecs)
   "Increment the time set in TIMER by SECS seconds.
@@ -236,10 +230,8 @@ timer will fire right away."
 (defun cancel-timer (timer)
   "Remove TIMER from the list of active timers."
   (timer--check timer)
-  (when timer-list
-    (setq timer-list (delq timer timer-list)))
-  (when timer-idle-list
-    (setq timer-idle-list (delq timer timer-idle-list)))
+  (setq timer-list (delq timer timer-list))
+  (setq timer-idle-list (delq timer timer-idle-list))
   nil)
 
 (defun cancel-timer-internal (timer)
@@ -254,26 +246,17 @@ that was removed from the timer list."
 	(setq timer-idle-list (delq timer timer-idle-list)))
     (or cell1 cell2)))
 
-(defun timer--remove-function (function timers)
-  "Destructively remove timers that run FUNCTION from TIMERS."
-  (while (and timers (eq (timer--function (car timers)) function))
-    (setq timers (cdr timers)))
-  (let ((cell timers))
-    (while (cdr cell)
-      (if (eq (timer--function (cadr cell)) function)
-          (setcdr cell (cddr cell))
-        (setq cell (cdr cell)))))
-  timers)
-
 (defun cancel-function-timers (function)
   "Cancel all timers which would run FUNCTION.
 This affects ordinary timers such as are scheduled by `run-at-time',
 and idle timers such as are scheduled by `run-with-idle-timer'."
   (interactive "aCancel timers of function: ")
-  (setq timer-list (timer--remove-function function timer-list)
-        timer-idle-list (timer--remove-function function timer-idle-list))
-  nil)
-
+  (dolist (timer timer-list)
+    (if (eq (timer--function timer) function)
+        (setq timer-list (delq timer timer-list))))
+  (dolist (timer timer-idle-list)
+    (if (eq (timer--function timer) function)
+        (setq timer-idle-list (delq timer timer-idle-list)))))
 
 ;; Record the last few events, for debugging.
 (defvar timer-event-last nil
@@ -322,7 +305,7 @@ This function is called, by name, directly by the C code."
         (if (timer--repeat-delay timer)
             (if (timer--idle-delay timer)
                 (timer-activate-when-idle timer nil cell)
-              (timer-inc-time timer (timer--repeat-delay timer))
+              (timer-inc-time timer (timer--repeat-delay timer) 0)
               ;; If real time has jumped forward,
               ;; perhaps because Emacs was suspended for a long time,
               ;; limit how many times things get repeated.

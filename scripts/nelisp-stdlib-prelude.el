@@ -1650,17 +1650,21 @@ GNU subr.el: `defvar' followed by `make-variable-buffer-local'.
   "Return the cdr of OBJECT if it is a cons cell, otherwise nil."
   (if (consp object) (cdr object) nil))
 
-;; Doc 143 worklist A (WRITE): delq/delete were void in the reader runtime
-;; (not in source).  List forms (the dominant use); rebuild semantics.
 (defun delq (elt list)
-  (unless (listp list) (signal 'wrong-type-argument (list 'listp list)))
-  (unless (proper-list-p list) (signal 'wrong-type-argument (list 'listp list)))
-  (let ((acc nil))
-    (while list
-      (if (not (eq (car list) elt))
-          (setq acc (cons (car list) acc)))
+  "Remove all members `eq' to ELT by modifying the spine of LIST."
+  (when (memq elt list)
+    ;; A successful memq may stop before a malformed tail.
+    (length list)
+    (while (and list (eq elt (car list)))
       (setq list (cdr list)))
-    (nreverse acc)))
+    (let ((prev list)
+          (match (memq elt list)))
+      (while match
+        (while (not (eq (cdr prev) match))
+          (setq prev (cdr prev)))
+        (setcdr prev (cdr match))
+        (setq match (memq elt (cdr prev))))))
+  list)
 
 ;; `delete' is destructive in Emacs: it rewrites the list in place and the
 ;; caller's variable sees the removal.  This built a fresh list, so
@@ -26663,7 +26667,7 @@ on a DOS/Windows machine, it returns FILENAME in expanded form."
 (fset 'nelisp--tf-bad-spec #[0 "\300\301\302C\"\207" [signal error "Invalid time specification"] 3])
 (fset 'nelisp--tf-overflow #[0 "\300\301\302C\"\207" [signal error "Specified time is not representable"] 3])
 (fset 'nelisp--tf-float-spec #[257 "\211\1U\204\11\0\300 \207\211\301U\204\32\0\211\1\302_U\203\32\0\303 \207\211\301U\203$\0\304\305B\207\306\1!\211\307Y\2033\0\310\1Z\2024\0\311\2\1\211\304W\203B\0\312\5!\305B\207\211\313V\203U\0\1\314_\262\2\211\313Z\262\1\202B\0\1\315\316\305\4\"!_\262\2\312\2!\316\305\5\"B\207" [nelisp--tf-bad-spec 0.0 2.0 nelisp--tf-overflow 0 1 logb -1022 52 1074 truncate 60 1.152921504606847e+18 float ash] 10 "Return (TICKS . HZ) exactly equal to the double F (GNU decode_float_time).\n\n(fn F)"])
-(fset 'nelisp--tf-spec #[257 "\211\250\203\11\0\211\300B\207\211\204\25\0\301 \211\302_\303B\207\211:\203\310\0\211@\1A\211:\203\263\0\300\304\211\3A\4@\1:\203L\0\1@\262\4\1A\262\2\1:\203F\0\1@\262\3\305\262\5\202V\0\306\262\5\202V\0\1\203V\0\1\262\4\306\262\5\3\250\203\203\0\3\307X\203\203\0\3\310Y\203\203\0\2\250\203\203\0\2\307X\203\203\0\2\310Y\203\203\0\6\6\250\203\203\0\211\250\204\206\0\311 \210\6\6\312_\1\\\5\300=\203\226\0\211\300B\207\5\306=\203\245\0\211\306_\5\\\6\6B\207\211\6\6_\5\306_\\\4\\\6\6B\207\1\250\203\303\0\211\250\203\303\0\211\304V\204\306\0\311 \210\2\207\313\1!\203\322\0\314\1!\207\311 \207" [1 nl-unix-time-usec 1000 1000000000 0 1000000000000 1000000 2305843009213693951 -2305843009213693952 nelisp--tf-bad-spec 65536 floatp nelisp--tf-float-spec] 12 "Decode TIME like GNU `decode_lisp_time' into a fresh (TICKS . HZ).\n\n(fn TIME)"])
+(fset 'nelisp--tf-spec #[257 "\211\250\203\11\0\211\300B\207\211\204\25\0\301 \211\302_\303B\207\211:\203\310\0\211@\1A\211:\203\263\0\300\304\211\3A\4@\1:\203L\0\1@\262\4\1A\262\2\1:\203F\0\1@\262\3\305\262\5\202V\0\306\262\5\202V\0\1\203V\0\1\262\4\306\262\5\3\250\203\203\0\3\307X\203\203\0\3\310Y\203\203\0\2\250\203\203\0\2\307X\203\203\0\2\310Y\203\203\0\6\6\250\203\203\0\211\250\204\206\0\311 \210\6\6\312_\1\\\5\300=\203\226\0\211\300B\207\5\306=\203\245\0\211\306_\5\\\6\6B\207\211\6\6_\5\306_\\\4\\\6\6B\207\1\250\203\303\0\211\250\203\303\0\211\304V\204\306\0\311 \210\2\207\313\1!\203\322\0\314\1!\207\311 \207" [1 nl-unix-time-usec 1000 1000000000 0 1000000000000 1000000 2305843009213693951 -2305843009213693952 nelisp--tf-bad-spec 65536 floatp nelisp--tf-float-spec] 12 "Decode TIME like GNU `decode_lisp_time' into (TICKS . HZ).\n\n(fn TIME)"])
 (fset 'nelisp--tf-timespec #[257 "\300\1!\211@\1A\211\301=\203\21\0\1\302B\207\211\303=\203I\0\1\250\203=\0\1\304X\203=\0\1\305Y\203=\0\1\303\245\2\302W\203A\0\2\303\246\302U\204A\0S\202A\0\306\2\303\"\211\3\2\303_ZB\207\307\2\303\3#\211\250\203t\0\211\304X\203t\0\211\305Y\203t\0\211\303\245\1\302W\203x\0\1\303\246\302U\204x\0S\202x\0\306\1\303\"\211\2\2\303_ZB\207" [nelisp--tf-spec 1 0 1000000000 2305843009213693951 -2305843009213693952 floor nelisp--tf-muldiv] 10 "Return (SEC . NSEC) for TIME (GNU lisp_time_argument).\n\n(fn TIME)"])
 (fset 'nelisp--tf-seconds #[257 "\211\250\203\6\0\207\211:\203)\0\211A:\203)\0\211@\1A@\1\250\203 \0\211\250\204#\0\300 \210\1\301_\1\\\207\302\1!\303\1@\2A\"\207" [nelisp--tf-bad-spec 65536 nelisp--tf-spec nelisp--tf-fdiv] 5 "Whole seconds of TIME (GNU lisp_seconds_argument); sub-second parts unchecked.\n\n(fn TIME)"])
 (fset 'nelisp--tf-trillion-factor-p #[257 "\211\250\205\26\0\211\300V\205\26\0\211\301X\205\26\0\301\1\246\300U\207" [0 1000000000000] 3 "\n\n(fn HZ)"])
@@ -26673,18 +26677,21 @@ on a DOS/Windows machine, it returns FILENAME in expanded form."
   (fset 'time-add #[514 "\300\2\2\301#\207" [nelisp--tf-arith nil] 6 "Return the sum of two time values A and B, as a time value.\n\n(fn A B)"]))
 (unless (fboundp 'time-subtract)
   (fset 'time-subtract #[514 "\1\1=\203\24\0\10\203\20\0\301\211\211\211F\207\301\302B\207\303\2\2\304#\207" [current-time-list 0 1000000000 nelisp--tf-arith t] 6 "Return the difference between two time values A and B, as a time value.\n\n(fn A B)"]))
-(fset 'nelisp--tf-cmp #[514 "\1\1=\203\10\0\300\207\1\250\203\26\0\211\250\203\26\0\1\1Z\207\1\1\3:\2030\0\2:\2030\0\3A\3A=\2030\0\266\2\1@\1@\1\250\203V\0\1\301X\203V\0\1\302Y\203V\0\211\250\203V\0\211\301X\203V\0\211\302Y\203V\0\1\1Z\207\303\4!\303\4!\1@\1@\304\4A\4A\"\204u\0\1\3A_\262\2\211\4A_\262\1\1\1W\203}\0\305\207\1\1V\203\205\0\306\207\300\207" [0 2305843009213693951 -2305843009213693952 nelisp--tf-spec eql -1 1] 12 "Negative, 0, positive as time value A <, =, > B (GNU time_cmp).\n\n(fn A B)"])
+(fset 'nelisp--tf-list-cmp #[514 "\1AA\1AA\1:\205\256\0\1A:\205\256\0\211:\205\256\0\211A:\205\256\0\3@\3@\5A@\5A@\5@\5@\6\7A@\6\7A@\6\7\250\205\254\0\6\6\250\205\254\0\300\6\6!\205\254\0\5\301W\205\254\0\300\5!\205\254\0\4\301W\205\254\0\300\4!\205\254\0\3\302W\205\254\0\300\3!\205\254\0\2\302W\205\254\0\300\2!\205\254\0\1\302W\205\254\0\300\1!\205\254\0\211\302W\205\254\0\6\7\6\7U\204\225\0\6\7\6\7Z\207\5\5U\204\237\0\5\5Z\207\3\3U\204\251\0\3\3Z\207\1\1Z\266\210\207" [natnump 65536 1000000] 14 "Compare normalized four-part timestamps A and B, or return nil.\n\n(fn A B)"])
+(fset 'nelisp--tf-cmp #[514 "\1\1=\203\10\0\300\207\1\250\203\26\0\211\250\203\26\0\1\1Z\207\1\1\3:\2030\0\2:\2030\0\3A\3A=\2030\0\266\2\1@\1@\1\250\203V\0\1\301X\203V\0\1\302Y\203V\0\211\250\203V\0\211\301X\203V\0\211\302Y\203V\0\1\1Z\207\3:\203s\0\3A:\203s\0\2:\203s\0\2A:\203s\0\303\4\4\"\206\245\0\304\4!\304\4!\1@\1@\305\4A\4A\"\204\222\0\1\3A_\262\2\211\4A_\262\1\1\1W\203\232\0\306\207\1\1V\203\242\0\307\207\266\4\300\207" [0 2305843009213693951 -2305843009213693952 nelisp--tf-list-cmp nelisp--tf-spec eql -1 1] 12 "Negative, 0, positive as time value A <, =, > B (GNU time_cmp).\n\n(fn A B)"])
 (unless (fboundp 'time-less-p)
   (fset 'time-less-p #[514 "\300\2\2\"\301W\207" [nelisp--tf-cmp 0] 5 "Return non-nil if time value A is less than time value B.\n\n(fn A B)"]))
 (unless (fboundp 'time-equal-p)
   (fset 'time-equal-p #[514 "\1?\1?=\205\16\0\300\2\2\"\301U\207" [nelisp--tf-cmp 0] 5 "Return non-nil if A and B are equal time values.\n\n(fn A B)"]))
 (unless (fboundp 'time-convert)
   (fset 'time-convert #[513 "\301\2!\211@\1A\3\206\24\0\10\203\23\0\302\202\24\0\303\262\4\3\304\267\202-\0\305\2\2\"\207\4\250\203(\0\4\207\306\2\2\"\207\3\303=\2036\0\211\262\4\4:\203D\0\3\5A=\203D\0\4\207\307\4\2\"\203O\0\1\4B\207\3\250\203Z\0\3\310V\204b\0\311\312\313\6\6D\"\210\314\2\5\3#\4B\207" [current-time-list nelisp--tf-spec list t #s(hash-table test eq data (list 28 integer 33)) nelisp--tf-list4 nelisp--tf-fdiv eql 0 signal error "Invalid time frequency" nelisp--tf-muldiv] 9 "Convert TIME value to a Lisp timestamp of the given FORM.\n\n(fn TIME &optional FORM)"]))
-(fset 'nelisp--tf-timer-less-p #[514 "\1\300H\1\300H\3\301H\3\301H\5\302H\5\302H\6\7\303H\6\7\303H\6\7\250\203\225\0\6\6\250\203\225\0\304\6\6!\203\225\0\5\305W\203\225\0\304\5!\203\225\0\4\305W\203\225\0\304\4!\203\225\0\3\306W\203\225\0\304\3!\203\225\0\2\306W\203\225\0\304\2!\203\225\0\1\306W\203\225\0\304\1!\203\225\0\211\306W\203\225\0\6\7\6\7U\204}\0\6\7\6\7W\207\5\5U\204\207\0\5\5W\207\3\3U\204\221\0\3\3W\207\1\1W\207\307\6\10\6\7\6\6\5F\6\10\6\7\6\6\5F\"\207" [1 2 3 8 natnump 65536 1000000 time-less-p] 16 "Say whether time value T1 is less than time value T2.\n\n(fn T1 T2)"])
+(defvar timer-list nil "Active timers in ascending trigger-time order.")
+(defvar timer-idle-list nil "Active idle timers in ascending delay order.")
 (unless (fboundp 'current-time)
   (fset 'current-time #[0 "\301 \10\203\25\0\211\302\245\211\303\245\1\303\246\3\302\246\304F\207\211\305_\306B\207" [current-time-list nl-unix-time-usec 1000000 65536 0 1000 1000000000] 6 "Return the current time, as the number of seconds since the epoch."]))
+(defvar emacs-timer--idle-since nil "Start of the current idle period as a float, or nil before idleness.")
 (unless (fboundp 'current-idle-time)
-  (fset 'current-idle-time #[0 "\300\207" [nil] 1 "Return nil when there is no active idle period."]))
+  (fset 'current-idle-time #[0 "\10\205\32\0\11?\205\32\0\303\304\305 \10Z]\n\203\30\0\306\202\31\0\307\"\207" [emacs-timer--idle-since noninteractive current-time-list time-convert 0 float-time list 1000000000] 4 "Return the elapsed idle time as a timestamp, or nil."]))
 (fset 'nelisp--tf-ilen #[257 "\300\1\301Y\203\25\0\302\2\303\"\262\2\211\304\\\262\1\202\1\0\305\211\2035\0\211@\302\4\2[\"\211\300U\204/\0\211\262\5\3\2\\\262\4\266\2A\202\26\0\210\1\300U\203>\0\300\207T\207" [0 1073741824 ash -30 30 (16 8 4 2 1)] 7 "Number of bits of nonnegative integer A.\n\n(fn A)"])
 (fset 'nelisp--tf-scale2 #[514 "\211\300V\203\23\0\1\301_\262\2\211\300Z\262\1\202\0\0\211\302W\203&\0\1\303_\262\2\211\300\\\262\1\202\23\0\211\304V\2035\0\1\305\306\307\4\"!_\207\211\304W\203E\0\1\305\306\307\4[\"!\245\207\1\207" [60 1.152921504606847e+18 -60 8.673617379884035e-19 0 float ash 1] 7 "X * 2^K for float X, exactly.\n\n(fn X K)"])
 (fset 'nelisp--tf-frac-double #[514 "\1\300U\203\10\0\301\207\1\302Y\203\"\0\1\303X\203\"\0\211\303X\203\"\0\304\2!\304\2!\245\207\1\300W\305\3!\306\3!\306\2!Z\307\\\310\211\211\3\300W\203E\0\311\6\7\5[\"\262\7\202P\0\3\312^\262\4\311\5\5\"\262\5\313\5\6\10\"\262\3\4\3\6\10_Z\262\2\306\3!\307X\203\215\0\1\314_\211\6\10V\204\201\0\211\6\10U\203\207\0\315\4\316\"\316U\203\207\0\266\2\316\202\257\0\266\2\300\202\257\0\315\3\316\"\316U\203\255\0\315\311\4\317\"\316\"\316U\204\250\0\1\300U\204\255\0\210\314\202\257\0\210\300\2\1\\\262\3\306\3!\307V\203\304\0\2\315\4\316\"Z\262\3\320\304\4!\5[\"\6\6\203\322\0[\207\207" [0 0.0 -9007199254740992 9007199254740992 float abs nelisp--tf-ilen 53 nil ash 1074 nelisp--tf-fdiv 2 logand 1 -1 nelisp--tf-scale2] 12 "N / D rounded to the nearest double (D > 0).\n\n(fn N D)"])

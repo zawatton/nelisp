@@ -101,7 +101,7 @@
         (cons (truncate x) (ash 1 scale)))))))
 
 (defun nelisp--tf-spec (time)
-  "Decode TIME like GNU `decode_lisp_time' into a fresh (TICKS . HZ)."
+  "Decode TIME like GNU `decode_lisp_time' into (TICKS . HZ)."
   (cond
    ((integerp time) (cons time 1))
    ((null time)
@@ -212,6 +212,24 @@
         (if current-time-list (list 0 0 0 0) (cons 0 1000000000))
       (nelisp--tf-arith a b t))))
 
+(defun nelisp--tf-list-cmp (a b)
+  "Compare normalized four-part timestamps A and B, or return nil."
+  (let ((at (cddr a)) (bt (cddr b)))
+    (when (and (consp at) (consp (cdr at))
+               (consp bt) (consp (cdr bt)))
+      (let ((ah (car a)) (bh (car b))
+            (al (cadr a)) (bl (cadr b))
+            (au (car at)) (bu (car bt))
+            (ap (cadr at)) (bp (cadr bt)))
+        (when (and (integerp ah) (integerp bh)
+                   (natnump al) (< al 65536) (natnump bl) (< bl 65536)
+                   (natnump au) (< au 1000000) (natnump bu) (< bu 1000000)
+                   (natnump ap) (< ap 1000000) (natnump bp) (< bp 1000000))
+          (cond ((/= ah bh) (- ah bh))
+                ((/= al bl) (- al bl))
+                ((/= au bu) (- au bu))
+                (t (- ap bp))))))))
+
 (defun nelisp--tf-cmp (a b)
   "Negative, 0, positive as time value A <, =, > B (GNU time_cmp)."
   (cond
@@ -220,13 +238,16 @@
    (t (let ((x a) (y b))
         (when (and (consp a) (consp b) (eq (cdr a) (cdr b)))
           (setq x (car a) y (car b)))
-        (if (and (nelisp--tf-fix x) (nelisp--tf-fix y))
-            (- x y)
+        (cond
+         ((and (nelisp--tf-fix x) (nelisp--tf-fix y)) (- x y))
+         ((and (consp a) (consp (cdr a)) (consp b) (consp (cdr b))
+               (nelisp--tf-list-cmp a b)))
+         (t
           (let* ((ta (nelisp--tf-spec a)) (tb (nelisp--tf-spec b))
                  (za (car ta)) (zb (car tb)))
             (unless (eql (cdr ta) (cdr tb))
               (setq za (* za (cdr tb)) zb (* zb (cdr ta))))
-            (cond ((< za zb) -1) ((> za zb) 1) (t 0))))))))
+            (cond ((< za zb) -1) ((> za zb) 1) (t 0)))))))))
 
 (unless (fboundp 'time-less-p)
   (defun time-less-p (a b)
@@ -257,31 +278,10 @@
             (signal 'error (list "Invalid time frequency" form)))
           (cons (nelisp--tf-muldiv ticks form hz) form))))))))
 
-(defun nelisp--tf-timer-less-p (t1 t2)
-  "Say whether time value T1 is less than time value T2."
-  (let ((high1 (timer--high-seconds t1))
-        (high2 (timer--high-seconds t2))
-        (low1 (timer--low-seconds t1))
-        (low2 (timer--low-seconds t2))
-        (us1 (timer--usecs t1))
-        (us2 (timer--usecs t2))
-        (ps1 (timer--psecs t1))
-        (ps2 (timer--psecs t2)))
-    ;; The setters produce normalized timestamps.  Older callers can supply
-    ;; timer vectors directly, including unnormalized time components.
-    (if (and (integerp high1) (integerp high2)
-             (natnump low1) (< low1 65536)
-             (natnump low2) (< low2 65536)
-             (natnump us1) (< us1 1000000)
-             (natnump us2) (< us2 1000000)
-             (natnump ps1) (< ps1 1000000)
-             (natnump ps2) (< ps2 1000000))
-        (cond ((/= high1 high2) (< high1 high2))
-              ((/= low1 low2) (< low1 low2))
-              ((/= us1 us2) (< us1 us2))
-              (t (< ps1 ps2)))
-      (time-less-p (list high1 low1 us1 ps1)
-                   (list high2 low2 us2 ps2)))))
+(defvar timer-list nil
+  "Active timers in ascending trigger-time order.")
+(defvar timer-idle-list nil
+  "Active idle timers in ascending delay order.")
 
 ;;;; ---- current-time ------------------------------------------------------
 (unless (fboundp 'current-time)
@@ -293,10 +293,15 @@
             (list (/ s 65536) (% s 65536) (% us 1000000) 0))
         (cons (* us 1000) 1000000000)))))
 
+(defvar emacs-timer--idle-since nil
+  "Start of the current idle period as a float, or nil before idleness.")
+
 (unless (fboundp 'current-idle-time)
   (defun current-idle-time ()
-    "Return nil when there is no active idle period."
-    nil))
+    "Return the elapsed idle time as a timestamp, or nil."
+    (and emacs-timer--idle-since (not noninteractive)
+         (time-convert (max 0 (- (float-time) emacs-timer--idle-since))
+                       (if current-time-list 'list 1000000000)))))
 
 ;;;; ---- float-time (exact, GNU frac_to_double) ---------------------------
 (defun nelisp--tf-ilen (a)

@@ -36,6 +36,12 @@
       (cancel-function-timers 'ignore)
       (par-timer-print (mapcar #'timer--function (if idle timer-idle-list timer-list))))))
 
+(let* ((queue (list 'first 'drop 'keep 'drop))
+       (same (delq 'absent queue))
+       (removed (delq 'drop queue)))
+  (par-timer-print (list (eq same queue) (eq removed queue) queue
+                        (delq 'first queue) queue)))
+
 (let ((timer-list nil) (timer-idle-list nil) (hits 0) timer)
   ;; Reset the idle trigger flag as the input loop does on entering idle.
   (setq timer (run-with-idle-timer 1 t (lambda () (setq hits (1+ hits)))))
