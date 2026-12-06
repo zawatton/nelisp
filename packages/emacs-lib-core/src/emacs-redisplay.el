@@ -671,7 +671,9 @@ Face mutations advance `emacs-redisplay--face-generation'; do not query
           (and (boundp 'nelisp-gui-pango-font-size)
                nelisp-gui-pango-font-size)
           (and (boundp 'nelisp-gui-pango-dpi) nelisp-gui-pango-dpi)
-          frame-font remapping
+          ;; Copy, so that an in-place change to the alist (as
+          ;; `face-remap-add-relative' makes) yields a different key.
+          frame-font (copy-tree remapping)
           frame)))
 
 (defun emacs-redisplay--face-resolve-spec (spec depth seen)
