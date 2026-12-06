@@ -75,7 +75,7 @@ for ((run=1; run<=${G0_SAMPLES:-3}; ++run)); do
     for row in floor floor-loaded cons6m heap-1536-2560 heap-3072-1024 idle-replay; do
         for role in "${roles[@]}"; do
             rc=0
-            run_one "$role" "$row" "$run" || rc=$?
+            run_one "$role" "$row" "$run" 2>>"$out/runner.err" || rc=$?
             printf '%s,%s,%d,%d\n' "$row" "$role" "$run" "$rc"
         done
     done

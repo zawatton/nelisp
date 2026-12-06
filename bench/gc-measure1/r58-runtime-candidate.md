@@ -7,8 +7,8 @@ passes completely dead typed cons blocks to existing block reclamation
 before it writes their cells. I1 and I2 stay parked. The persisted
 cold-index change is a separate r58 branch.
 
-The measured candidate is local commit `3fec5cabf` on
-`gc-r58-release`. Its reader SHA-256 starts with `0c58aa242b4a0`.
+The measured runtime at `3fec5cabf` has the same source and tests
+as the pushed candidate at `927c3ace6` on `cloud/gc-measure1`. Its reader SHA-256 starts with `0c58aa242b4a0`.
 The executable was 35,264,728 bytes versus 35,276,776 on stock r58.
 The counted unsafe totals were 3,834 and 3,836 respectively. The
 quoted diagnostics were 8,321 and 8,325. Native pinned row data
@@ -20,6 +20,21 @@ one actual collection with two registered workers. The single hook
 was delivered on the owner thread at the end of the parallel
 section. A 120-second standalone soak completed 105 batches and
 reached 70,140 KiB VmHWM under the 8 GiB virtual limit.
+
+All 275 forced-collection par rows matched after running the
+automatic hook fixture through the standalone driver's top-level
+load boundary. The 273 existing rows matched the r58 reference,
+with the intentional explicit-hook parity change accounted for.
+The two new rows matched GNU. The host GC verification and hook
+tests passed 53 of 53. The independent unsafe inventory command
+fails its historical absolute limit on r58 and on this candidate.
+Its counted total decreased by two.
+
+All 28 pinned, alternating Cachegrind pairs stayed within the
+0.3% Ir budget. The largest rise was 0.000016% on the
+`skip-then-list` row. Top-level evaluation fell from 29,418,245,483
+to 29,414,933,820 Ir (0.0113%). See the
+[paired instruction counts](r58-runtime-speed-ir.csv).
 
 The fresh-image collection profile was 696.61 M to 693.03 M Ir,
 down 0.51%. The all-dead cons profile was 587.55 M to 546.27 M Ir,
