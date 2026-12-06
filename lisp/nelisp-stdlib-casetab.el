@@ -30,8 +30,8 @@
 (defun nelisp-casetab--sparse-table-p (table)
   "Return non-nil when TABLE belongs to the foundation adapter."
   (and (fboundp 'emacs-char-table-p)
-       (emacs-char-table-p table)
-       (not (funcall nelisp-casetab--native-p table))))
+       (not (funcall nelisp-casetab--native-p table))
+       (emacs-char-table-p table)))
 
 (defun nelisp-casetab--char-table-p (table)
   "Return non-nil for a native or foundation char-table TABLE."

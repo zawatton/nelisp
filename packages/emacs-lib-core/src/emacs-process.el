@@ -66,6 +66,11 @@
 (declare-function nelisp-process-wait "nelisp-process" (proc))
 (declare-function nelisp-process-read-output "nelisp-process" (proc n &optional raw))
 (declare-function nelisp-process-write "nelisp-process" (proc string))
+(declare-function emacs-process-posix-spawn-discard
+                  "emacs-process-posix-spawn" (program args))
+(declare-function nelisp--process-redirection nil (stdout stderr cwd))
+(declare-function nelisp--syscall-readlink nil (path))
+(declare-function nelisp-process-delete "nelisp-process" (proc))
 (declare-function nelisp-process-close-stdin "nelisp-process" (proc))
 (declare-function nelisp-process-poll "nelisp-process" (proc))
 (declare-function find-file-name-handler "files" (filename operation))
@@ -973,8 +978,9 @@ redirection paths are positional parameters, so the shell does not parse them."
               (and (emacs-process--destination-list-p destination)
                    (not (eq (car destination) :file))
                    (null stderr))))
+         (discard (eq destination 0))
          (command (cons program args)))
-    (if (or cwd infile redirect-error)
+    (if (or cwd infile redirect-error discard)
         (append
          (list emacs-process-shell-file-name
                emacs-process-shell-command-switch
@@ -984,6 +990,7 @@ redirection paths are positional parameters, so the shell does not parse them."
                 (when redirect-error "exec 2>\"$1\"; shift; ")
                 (when cwd "cd \"$1\" || exit 127; shift; ")
                 (when infile "exec <\"$1\"; shift; ")
+                (when discard "exec >/dev/null; ")
                 "exec \"$@\"")
                "emacs-process-call-process")
          (when redirect-error
@@ -1022,44 +1029,91 @@ This is the standalone-reader path that gives `call-process' real output
 capture: the synchronous `nelisp-process-call-process' facade only
 returns an exit code and leaks the child's stdout to the parent.
 
-`nelisp-process-read-output' is non-blocking (it returns nil when no
-data is buffered *yet*, not only at EOF), so we `nelisp-process-wait'
-for the child to exit first and then drain the buffered stdout to the
-nil EOF marker -- the ordering the reader's own process smoke uses.
-INFILE is handled through a small `/bin/sh -c' wrapper because the current
-reader primitive surface has no direct child-stdin redirection parameter.
+INFILE and a changed CWD use an argv-only shell wrapper. The child gets
+EOF on its stdin pipe whenever there is no input file.
 
-Caveat: draining after exit assumes the child's total stdout fits the
-reader's stdout buffer; multi-megabyte streaming output is out of scope
-  for this synchronous path."
+On Linux x86-64 use a blocking pipe and drain it before waiting, so the
+child can write more than the pipe capacity. Other platforms use their
+existing wait and drain order."
   (let* ((cwd (emacs-process--sync-cwd))
          (program (emacs-process--resolve-required-program program))
+         ;; The native pipe already provides merged output. For a child in
+         ;; the current OS directory we can use it without executing a shell.
+         (cwd (if (and cwd (eq system-type 'gnu/linux)
+                       (fboundp 'nelisp--syscall-readlink)
+                       (let ((directory (directory-file-name cwd)))
+                         (and (equal directory (getenv "PWD"))
+                              (equal directory (nelisp--syscall-readlink "/proc/self/cwd")))))
+                  nil cwd))
          (command (emacs-process--call-process-command
                    program infile destination args cwd))
-         (proc (apply #'nelisp-process-start command))
-         (rc (nelisp-process-wait proc))
          (raw (or (emacs-process--call-process-target-file destination)
                   (memq coding-system-for-read '(no-conversion binary))))
-         (out "")
-         (chunk nil))
-    (while (setq chunk (if raw
-                           (nelisp-process-read-output proc 65536 t)
-                         (nelisp-process-read-output proc 65536)))
-      (setq out (concat out chunk)))
-    (cons (if (integerp rc) rc 0) out)))
+         (proc (apply #'nelisp-process-start command)))
+    (unwind-protect
+        (progn
+          (when (fboundp 'nelisp-process-close-stdin)
+            (nelisp-process-close-stdin proc))
+          (let* ((blocking
+                  (and (eq system-type 'gnu/linux)
+                       (string-prefix-p "x86_64" system-configuration)
+                       (emacs-process--native-process-p proc)
+                       (let* ((fd (aref proc 2))
+                              (flags (syscall-direct 72 fd 3 0 0 0 0)))
+                         ;; fcntl(F_GETFL), then F_SETFL without O_NONBLOCK.
+                         (and (>= flags 0)
+                              (= 0 (syscall-direct
+                                    72 fd 4 (logand flags (lognot 2048)) 0 0 0))))))
+                 (rc (unless blocking (nelisp-process-wait proc)))
+                 (chunks nil)
+                 chunk)
+            (while (setq chunk (nelisp-process-read-output proc 8192 raw))
+              (push chunk chunks))
+            (when blocking (setq rc (nelisp-process-wait proc)))
+            (cons (if (integerp rc) rc 0)
+                  (if (cdr chunks) (apply #'concat (nreverse chunks))
+                    (or (car chunks) "")))))
+      (when (fboundp 'nelisp-process-delete)
+        (nelisp-process-delete proc)))))
 
 (defun emacs-process--standalone-call-process (program infile destination args)
   "Run PROGRAM synchronously and insert its output per DESTINATION.
 Return the exit code (nil for DESTINATION 0, as GNU does).  See
 `emacs-process--standalone-run' for the capture mechanism."
-  (let* ((result (emacs-process--standalone-run
-                  program infile destination args))
-         (out (cdr result)))
-    (when (> (length out) 0)
-      (emacs-process--insert-call-process-output destination out))
-    (if (eq (emacs-process--call-process-real-destination destination) 0)
-        nil
-      (car result))))
+  (cond
+   ((eq (emacs-process--call-process-real-destination destination) 0)
+    (let* ((cwd (emacs-process--sync-cwd))
+           (program (emacs-process--resolve-required-program program))
+           (command (emacs-process--call-process-command
+                     program (or infile "/dev/null") 0 args cwd)))
+      (make-process :name "call-process" :command command
+                    :connection-type 'pipe
+                    :sentinel (lambda (process _event)
+                                (unless (process-live-p process)
+                                  (delete-process process)))
+                    :noquery t)
+      nil))
+   ((and (null infile) (null destination) (eq system-type 'gnu/linux)
+         (fboundp 'nelisp--process-redirection)
+         (fboundp 'nelisp-process-call-process))
+    (let* ((cwd (emacs-process--sync-cwd))
+           (program (emacs-process--resolve-required-program program))
+           (pwd (getenv "PWD")))
+      (if (and pwd cwd (not (equal (directory-file-name cwd) pwd)))
+          (car (emacs-process--standalone-run program nil nil args))
+        (or (and cwd pwd (fboundp 'emacs-process-posix-spawn-discard)
+                 (fboundp 'nelisp--syscall-readlink)
+                 (equal pwd (nelisp--syscall-readlink "/proc/self/cwd"))
+                 (emacs-process-posix-spawn-discard program args))
+            (let ((redirect (nelisp--process-redirection "/dev/null" t cwd)))
+              (apply #'nelisp-process-call-process program "/dev/null" redirect nil args))))))
+   (t
+    (let* ((result (emacs-process--standalone-run
+                    program infile destination args))
+           (out (cdr result)))
+      (when (> (length out) 0)
+        (emacs-process--insert-call-process-output destination out))
+      (car result)))))
 
 (defun emacs-process-capture-output (program args)
   "Run PROGRAM with ARGS; return (EXIT-CODE . OUTPUT-STRING).
@@ -1089,12 +1143,14 @@ temporary buffer and `call-process'."
   "Resolve PROGRAM or signal the GNU `call-process' search error."
   (unless (stringp program)
     (signal 'wrong-type-argument (list 'stringp program)))
-  (let ((resolved (emacs-process--resolve-program program)))
-    (unless (file-exists-p resolved)
+  (or (if (emacs-process--program-name-absolute-p program)
+          (and (file-exists-p program) program)
+        (if (fboundp 'executable-find)
+            (executable-find program)
+          (let ((resolved (emacs-process--resolve-program program)))
+            (and (file-exists-p resolved) resolved))))
       (signal 'file-missing
-              (list "Searching for program" "No such file or directory"
-                    program)))
-    resolved))
+              (list "Searching for program" "No such file or directory" program))))
 
 (defvar emacs-process--region-input-counter 0
   "Counter used to name `call-process-region' temporary input files.")

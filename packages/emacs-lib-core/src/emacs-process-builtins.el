@@ -184,8 +184,18 @@ so bridges can still reach the substrate's own primitive (Doc 213)."
 (when (emacs-process-builtins--install-function-p 'make-process)
   (defun make-process (&rest args)
     "Create a subprocess described by the keyword options in ARGS."
-    (emacs-process-builtins--initialize-command
-     (apply #'emacs-process-make-process args) (plist-get args :command) args)))
+    (let* ((command (plist-get args :command))
+           (program (car-safe command)))
+      (when (and (stringp program)
+                 (not (emacs-process--program-name-absolute-p program)))
+        (setq args (plist-put (copy-sequence args) :command
+                              (cons (emacs-process--resolve-required-program program)
+                                    (cdr command)))))
+      (emacs-process-builtins--initialize-command
+       (apply #'emacs-process-make-process args) command args)))
+  ;; The facade passes the directory straight to its POSIX spawn provider.
+  ;; Prevent the adapter wrapper below from adding a second chdir via sh.
+  (put 'make-process 'emacs-process-builtins--core (symbol-function 'make-process)))
 
 ;; Where the core process adapter owns `make-process' (this layer's own is not
 ;; installed), keep the core object and only record the original command on
