@@ -59,7 +59,10 @@ unsafe findings decreased from 3,836 to 3,834. The separate quoted
 diagnostic grew from 8,325 to 8,337. The historical absolute inventory
 check is already red at r58. Pinned native inputs are unchanged and
 there are no Rust changes. The standalone cold-format smoke and
-forced-relocation restore both passed.
+forced-relocation restore both passed. All 273 forced-GC par rows
+matched stock r58. All 28 speed pairs passed the 0.3% Ir gate.
+The largest increase was 0.000644% on top-level evaluation.
 
+[Paired speed-gate counts](r58-dump-index-speed-ir.csv) ·
 [Paired timing samples](r58-dump-index-timing.csv) ·
 [Per-phase RSS samples](r58-dump-index-rss.csv)

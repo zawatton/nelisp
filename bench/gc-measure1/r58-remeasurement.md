@@ -75,6 +75,27 @@ The separately reported quoted-form findings went from 8,325 to
 The native pin files and native inventory match r58. The series
 contains no Rust.
 
+## Verification
+
+The isolated index matched all 273 stock r58 forced-GC par rows.
+The combined reader matched all 275 rows, including the two new
+GNU-reference rows for the threshold and hook controls. The host
+GC verification and hook tests passed 53 of 53. The native pin
+alias smoke exercised a live cons across collection and verified
+pin-frame cleanup on error. The standalone v6 smoke included
+header reconciliation and rejection of a false start bit with a
+recomputed checksum on the relocation path.
+
+The isolated index and combined reader each passed all 28 pinned
+speed-gate pairs. The maximum Ir increases were 0.000644% for the
+isolated index and 0.003920% for the combined reader. The combined
+top-level evaluation row rose 0.002706%.
+[Combined paired instruction counts](r58-combined-speed-ir.csv).
+
+The combined 600-second standalone soak completed 528 batches under
+the 8 GiB limit. Startup RSS was 64,644 KiB, sampled peak RSS was
+66,136 KiB, and the process high-water mark was 69,628 KiB.
+
 The virtual-memory trigger removal is the separate commit
 `30cac9f33`. Maximum threshold suppressed automatic collections
 even with over 1 GiB allocated. The synthetic idle fixture requests
