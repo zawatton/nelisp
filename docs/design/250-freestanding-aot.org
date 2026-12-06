@@ -1,0 +1,456 @@
+#+TITLE: Doc 250 — Freestanding AOT executables without the NeLisp runtime
+#+DATE: 2026-11-23
+#+STATUS: PROPOSED
+#+SCOPE: Linux x86-64 static ELF output alongside the Emacs-compatible runtime
+
+* Decision
+
+Garbage collection becomes one feature of the NeLisp runtime, not a property
+of every compiled program. A program built for the *freestanding target* runs
+as a static ELF with no NeLisp executable, prelude, image, managed allocator
+or collector. It manages memory with the Rust model: every heap value has one
+owner, ownership moves on binding and on calls, borrows are checked
+statically, and each owned value is dropped deterministically at the end of
+its owner's scope. There is no collector and no reference counting.
+
+The target accepts the subset of Emacs Lisp that its checker accepts
+("Verifier", "Types", "Memory model"). The checker is conservative and
+rejects many correct programs. For an accepted program, every run that does
+not trap gives the same stdout and exit status under GNU Emacs 31.1 with the
+shim; a run that traps must trap where "Differential oracle" says. A
+difference is a bug in the target. When the checker cannot prove a program,
+it *refuses* the build with a named diagnostic. It never compiles with weaker
+semantics and never falls back to the runtime silently. The user may build
+the same source for the runtime target, explicitly.
+
+Line references are to the working tree of =feat/eln-jit-2026-09-28= based on
+=e0b5b54ac= (with uncommitted changes); HEAD line numbers differ. "Verified"
+means probed on =/usr/local/bin/emacs-31.1 -Q --batch= on 2026-11-23.
+
+* Current state (verified 2026-11-23)
+
+- =nelisp-aot-compile-sexp= (lisp/nelisp-aot-compiler.el:19225) parses the
+  [[file:97-phase-47-sexp-to-asm-compiler.org][Doc 97]] DSL, resolves label fixups (:19303) and calls
+  =nelisp-elf-write-binary= (:19330); it never reads the relocation list.
+- ERT =nelisp-aot-compiler/e2e-defun-write-and-exit= (program
+  =(seq (defun two () 2) (write "fn\n") (exit (two)))=) was not rerun. A
+  direct build gives a 728-byte ELF that prints =fn= and exits 2: one =R E=
+  LOAD, no PT_INTERP, dynamic section or PT_GNU_STACK.
+- Consumers: packages/nelisp-sys/src/nelisp-sys-adapter-nelisp.el:96 (from
+  nelisp-sys-driver.el:139), examples/ffi-cairo/cr.sh:15,
+  test/nelisp-standalone-gc-test.el:243; no CLI command (lisp/nelisp-cli.el:96-98).
+- The parser admits more than its docstring grammar (:19233-19245), e.g.
+  =extern-call=, =alloc-bytes= (:11383-11393), =lambda=, =shl=; and
+  =--preprocess-source= rewrites =nil= to 0 (:4750-4754).
+
+** Defects found by probe (host =emacs --batch -Q=, dirty tree)
+
+| Program                                               | Result today                         | GNU 31.1      |
+|-------------------------------------------------------+--------------------------------------+---------------|
+| =(exit (if 0 7 9))=                                   | exit 9                               | 7             |
+| =(exit (+ nil 1))=                                    | compiles, exit 1                     | =wrong-type-argument= |
+| =(mod a b)= in a defun, called with -7, 2             | -1                                   | 1             |
+| =(mod -7 2)= with literal or let-bound operands       | 1                                    | 1             |
+| =(+ 9223372036854775807 1)= compared with 0, guard off | negative                            | bignum        |
+| =(exit (extern-call nelisp_fnv1a 1))=                 | 1 reloc dropped, =call +0=, exit 0   | not Elisp     |
+| =(alloc-bytes 64 8)= in a =while= loop in a defun     | 1 reloc dropped, SIGSEGV (rc 139)    | not Elisp     |
+| params =out mirror frames scratch name-slot=, =(car (cons 4 5))= | 8 relocs dropped, 928 bytes, rc 139 | 4     |
+| =(write "x\n")= with no =exit=                        | prints =x=, then SIGSEGV             | not Elisp     |
+| =(/ a b)= in a defun, b = 0                           | SIGFPE (rc 136)                      | =arith-error= |
+| checked =+= past 2^61-1 (=--checked-arith= t)         | exit 97                              | bignum        |
+| checked =(* 100000000000 100000000000)=               | wrapped value used, no 97            | bignum        |
+
+Reloc counts come from =nelisp-asm-x86_64-buffer-relocs= before
+=resolve-fixups=. Without the five parameter names, =(car (cons 4 5))= is
+refused by a name heuristic (:5513, :5532-5541), not a classifier. =eval=
+and unknown callees fail with =:not-value-expr= (:11930). Not re-run: 2^63
+is encoded as =#x8000000000000000=; =while= returns 0 (docstring :46).
+The overflow guard (:14088) checks the 62-bit width by a shift round trip
+and documents its =*= gap (:14106-14117).
+
+* Relation to other work
+
+- *nelisp-sys (Docs 130-132, IMPLEMENTED).* A typed =sys:= language with
+  effect rows (packages/nelisp-sys/docs/language.org:28-31), a linear move
+  checker (nelisp-sys-ownership.el), a =with-borrow= checker
+  (nelisp-sys-borrow.el:11-16) and an unsafe audit; its freestanding contract
+  is deferred (packages/nelisp-sys/docs/freestanding.org:30-46). *Position:*
+  Doc 250 is a freestanding back end with an Elisp front end; M4 extends the
+  nelisp-sys move and borrow rules to lists, strings and vectors. The
+  nelisp-sys adapter keeps the raw API until its programs fit (open).
+- *Codegen settings.* Commit =c8c3043a5= (on =lane/aot-leaf= among others; not
+  in HEAD) pins flags and the compiler sha256, so each milestone forces a
+  repin when that lane lands. M2 fixes apply only under the target. Each
+  build writes a sidecar =FILE.settings.eld= (target, verifier version, pin
+  table, flags, compiler sha256). A target
+  flag enters =nelisp-standalone--unit-cache-key=
+  (scripts/nelisp-standalone-build.el:1530) or stays out of cached units.
+- *Pinned codegen variables.* Codegen reads dynamic variables, e.g.
+  =nelisp-aot-compiler--checked-arith= (:278); the compiler file has 38
+  top-level =defvar= forms. The entry point =let=-binds all of them, and
+  those of the assembler and ELF writer, from a pin table; =fs-pins= fails
+  when one of those files gains an unpinned =defvar=.
+- *Raw API.* =nelisp-aot-compile-sexp= stays public. It is not the
+  freestanding target, writes no sidecar and carries none of this doc's
+  guarantees. In M1 it gains one refusal, =:unresolved-relocs=, since
+  dropping relocations miscompiles for every caller. No default of =nelisp-aot-compile-to-object= (:21533),
+  =-to-link-unit= (:21141) or .neln changes.
+
+* Verifier (default deny)
+
+Runs after the target's front end and before any emit; it is the only gate
+that admits a program. Anything not listed is refused with
+=:fs-refused KIND :form FORM :stage verify=; no file is written. The target
+skips the =nil= arm of the shared =--preprocess-source= (via a bound flag),
+so =nil= and =t= reach the type checker distinct from 0.
+
+1. *Kinds.* Allowlist per milestone (table below). M1 admits only kinds
+   whose current lowering is already GNU-exact; every row of the defects
+   table is refused in M1.
+2. *Call targets.* Closed world: every call names a =defun= of the program.
+   M1 requires an acyclic call graph; M2 admits recursion.
+3. *Types.* Every expression types under "Types" (from M1).
+4. *Relocations.* =nelisp-asm-x86_64-buffer-relocs=
+   (lisp/nelisp-asm-x86_64.el:445) is empty after pass 2.
+5. *Syscalls.* Checked from the emitter's syscall record, not from IR (see
+   "Audit"). Allowlist: =write= (1), =exit= (60); M3 adds =mmap= (9).
+6. *Termination.* Every control path of the main body ends in =exit= (M1)
+   or in =exit= or a trap (M2 on).
+7. *Literals.* Integer literals are GNU fixnums (62-bit); string literals and
+   =make-string= INIT are ASCII (0..127).
+
+| From | Kinds admitted                                                                 |
+|------+--------------------------------------------------------------------------------|
+| M1   | integer literal, local reference, =let=, =setq= of a local, =seq=, =write= of a string literal, =exit=, =defun=, direct call |
+| M2   | =if=, =cond=, =while=, =and=, =or=, =null=, =not=, =t=/=nil= as bool, the operator rows, recursion |
+| M3   | =nil= as list, =cons=, =car=, =cdr=, =consp=, =make-vector=, =make-string=, =aref=, =length=, =write= of a heap string |
+| M4   | =setcar=, =setcdr=, =aset= on vectors, =nconc=, =nreverse=, =fs-sig= modes, =drop= IR |
+
+=fs-sig= declarations are admitted from M2; their modes from M4.
+| never | =extern-call=, =alloc-bytes=, =dealloc-bytes=, =syscall-direct=, =lambda=, =funcall=, =apply=, =shl=/=shr=, =addr-of=, =data-addr=, =eval=, =defvar=, quoted conses and vectors, vector literals, floats, =catch=, =throw=, =signal=, =condition-case=, =unwind-protect= |
+
+M1 has no operators and no branches, so every M1 value is a build-time
+constant: the verifier evaluates each =exit= argument and refuses one
+outside 0..255 (=:status-out-of-range=, :12012). The ERT program above is an
+M1 program.
+
+* Types and value representation
+
+#+begin_example
+T ::= fixnum | bool | sstr | str | (list T) | (vec T)
+#+end_example
+
+| Type       | Use  | Machine value                                    | nil |
+|------------+------+--------------------------------------------------+-----|
+| =fixnum=   | copy | int64, kept in GNU fixnum range by trap 97       | no  |
+| =bool=     | copy | 0 = =nil=, 1 = =t=                               | yes |
+| =sstr=     | copy | address of rodata ={len, bytes}=                 | no  |
+| =str=      | move | address of heap ={len, bytes}=, ASCII            | no  |
+| =(list T)= | move | 0 = =nil=, else address of a 16-byte ={car, cdr}= cell | yes |
+| =(vec T)=, T copy | move | address of heap ={len, slots}=            | no  |
+
+There are no runtime tags: =drop= and =write= are directed by the static
+type. =nil= and 0 share a bit pattern but never a type, so =(exit (+ nil 1))=
+is refused with =E-FS-TYPE-001= (GNU signals =wrong-type-argument
+number-or-marker-p=; verified). A =nil= literal is =bool= or =(list T)= by
+context. Dotted pairs are not a type: the second argument of =cons= must be
+=(list T)=, so =length= never meets an improper list (GNU signals
+=wrong-type-argument listp= for =(length '(1 . 2))=; verified).
+
+- *Tests.* =if=, =cond= and =while= tests are =bool=; an integer or list
+  test is refused (write =(consp l)=). Branches of =if=/=cond= have one type,
+  so a static and a heap string do not merge. An =if= without else, or a
+  =cond= that can fall through, has a value only if its type contains =nil=.
+- *=car=.* GNU returns =nil= for =(car nil)= (verified), so a trap would break
+  the oracle. =car= of a =(list T)= is admitted only on a local proved
+  non-nil by a dominating =(consp x)= test or the else branch of =(null x)=,
+  with no assignment to =x= in between; otherwise =E-FS-TYPE-002=. =cdr=
+  needs no proof (=(cdr nil)= is =nil=).
+- *Signatures.* A =defun= without a declaration has =fixnum= parameters and
+  result. Any other signature and every recursive function needs
+  =(declare (fs-sig (P ...) T))=, P being =T= or =(MODE T)=; from M4 every
+  heap parameter needs a MODE. Locals are inferred
+  by monomorphic unification inside one function; failure is
+  =E-FS-TYPE-003=. GNU 31.1 prints "Unknown defun property ‘fs-sig’" for an
+  unregistered property; the shim pushes =fs-sig= onto
+  =defun-declarations-alist=, which silences it (both verified).
+- *Strings.* ASCII only: =(make-string 2 c)= is unibyte with one byte per
+  char for c in 0..127 and multibyte for c >= 128 (verified). String =aset=
+  is refused (GNU signals storing 256 or more into a unibyte string;
+  verified).
+
+* Intrinsics, operators and traps
+
+=write=, =exit= and =seq= are target intrinsics; the GNU shim defines them
+(=write= as =princ= to stdout, =exit= as =kill-emacs=, =seq= as =progn=).
+=ash= replaces =shl=/=shr=. Runtime failures are *traps*: a trap writes
+=nelisp-trap: CLASS= to stderr and exits with its code; the marker tells a
+trap from a program's own =(exit 97)=.
+
+| Code | Class                                   | GNU outcome under the shim (oracle)        | From |
+|------+-----------------------------------------+--------------------------------------------+------|
+|   97 | fixnum overflow                         | operator result not =fixnump=              | M2   |
+|   98 | division by zero (=/=, =%=, =mod=)      | =arith-error=                              | M2   |
+|   99 | call depth above build constant D       | none; ELF-only gate                        | M2   |
+|  100 | heap exhausted                          | none; ELF-only gate                        | M3   |
+|  101 | runtime exit status outside 0..255      | shim =exit= called with such a value       | M2   |
+|  102 | failed or partial =write=               | none; ELF-only gate                        | M2   |
+|  103 | index out of range (=aref=, =aset=)     | =args-out-of-range=                        | M3   |
+|  104 | negative length (=make-vector=, =make-string=) | =wrong-type-argument wholenump=     | M3   |
+
+GNU itself maps =(kill-emacs 300)= to 44, 256 to 0 and -1 to 255 (verified);
+the ELF traps 101 instead.
+
+| Operator              | Contract (from M2 unless noted)                                 | Today             |
+|-----------------------+-----------------------------------------------------------------+-------------------|
+| truthiness            | tests are =bool=; integer test refused                          | 0 is false        |
+| =while=               | statement only                                                  | value 0           |
+| =and=/=or=, =null=/=not= | =bool= result; =null= also takes a list                      | not probed        |
+| =+ - *= (2 args)      | GNU when the result is a fixnum, else 97 (incl. 64-bit =*= wrap) | wraps            |
+| unary =-=, =1+=, =1-= | GNU; =(- most-negative-fixnum)=, =(1+ most-positive-fixnum)= give 97 (GNU bignums; verified) | not probed |
+| =/=                   | truncation; 98 on 0; 97 for =most-negative-fixnum= / -1         | SIGFPE on 0       |
+| =%=                   | sign of dividend; 98 on 0                                       | not probed        |
+| =mod=                 | floor (sign of divisor); 98 on 0                                | wrong at runtime  |
+| =ash=                 | count a literal in -62..62; floor on right shift (=(ash -7 -1)= = -4); 97 when not a fixnum (=(ash 1 61)=); verified | not probed |
+| comparisons (2 args)  | fixnum operands, =bool= result                                  | not probed        |
+| =exit=                | =fixnum= argument; M1 build-time 0..255; M2 runtime 101         | M1 rows exact     |
+| =write=               | statement only (GNU =princ= returns its argument); =sstr=, =str= from M3 | M1 rows exact |
+| =setq=, =setcar=, =setcdr=, =aset= value | copy types only; move-only refused (=E-FS-OWN-003=) | n/a |
+| floats, bignums, n-ary, =eq= on heap | refused                                          | n/a               |
+
+** Differential oracle
+
+=fs-arith-diff=, =fs-arena= and =fs-drop= run each program and input on the
+ELF and on GNU 31.1 =-Q --batch= with the shim, under =lexical-binding=. The
+shim rewrites each admitted operator call in the program (it cannot redefine
+=+= or =aref= globally) into a wrapper that computes GNU's result; a non-fixnum
+result or a signal in the trap table writes the trap marker and exits with
+the code. It classifies by signal symbol through =condition-case=, because an
+uncaught GNU error also exits 255 (verified). Any other GNU error on an
+admitted program is a checker bug. Pass: identical stdout bytes, exit status
+and marker line (or none).
+
+Depth: GNU's =max-lisp-eval-depth= is 1600 and an interpreted 1000-deep
+recursion already signals =excessive-lisp-nesting= (verified, with and
+without lexical binding). The shim binds
+it to 100000, where depth 10000 passes (verified); diff inputs stay at depth
+10000 or less and D is at least 10000, so trap 99 never fires in a diff. At
+limit 10^6, depth 10^5 overflowed GNU's C stack and did not exit within 60 s
+(verified); the usable ceiling between is open.
+
+* Memory model (M3, M4)
+
+** Ownership and moves
+
+- *Moves:* passing to an owned parameter, =let= from an owned expression,
+  =setq=, return, and storing into a field (=cons=, =setcar=, =setcdr=,
+  =aset=). A later use of the source is =E-FS-OWN-001=.
+- *=setq= of an owned local:* evaluate the new value, drop the old one if it
+  is still owned, then bind. In =(setq acc (cons x acc))= the old value moves
+  into the cons, so nothing is dropped.
+- *Branches:* a value moved in one branch is moved after the merge; the
+  checker inserts its =drop= at the end of the other branch. No drop flags.
+- *Loops:* at the back edge every local bound outside the loop has the same
+  state (owned or moved) as at loop entry, so a move in the body needs a
+  re-initialising =setq= on every path before the back edge
+  (=E-FS-OWN-002=).
+- *Fields:* =car=, =cdr= and =aref= of a heap value always borrow (copy for
+  copy types). There is no move out of a field, so no aggregate is ever
+  partially moved; =nconc= and =nreverse= move whole lists.
+- *Aliases:* GNU =setcar= returns the stored object (=(eq (setcar c h) h)=
+  is =t=) and =make-vector= shares INIT in every slot (both verified), hence
+  =E-FS-OWN-003= and =E-FS-OWN-004=.
+
+** Borrows
+
+- *Modes:* =fs-sig= gives each heap parameter =own=, =ref= (shared) or
+  =mut= (exclusive). An owned local lends a shared borrow in a borrow
+  position (a =ref= argument, =setq= of a borrow local) and moves in every
+  other position, including a =let= initialiser. A cursor over an owned
+  list therefore starts in a helper with a =ref= parameter.
+- *Borrow locals:* a local whose initialiser is a borrow (=car=/=cdr=/=aref=
+  of a heap value, a =ref= parameter, another borrow local) is a borrow
+  local; its kind is fixed at binding (=nil= initialises an owned local). A
+  shared borrow local may be re-=setq= to any borrow, which gives the cursor
+  =(setq l (cdr l))=. Its origins are the owned locals and parameters it
+  derives from.
+- *Rules:* an exclusive borrow excludes every other live borrow
+  (=E-FS-BORROW-001=). While a borrow local of origin =o= is in scope, =o= is
+  not moved, assigned or mutated (=E-FS-BORROW-002=). A borrow is not
+  returned, stored in a field or assigned to an owned local
+  (=E-FS-BORROW-003=). A borrow local whose scope outlives one of its origins
+  is =E-FS-BORROW-004=, e.g. =(let ((b (cdr p))) (let ((o (cons 1 nil)))
+  (setq b o)) ...)=. A call that moves a value also borrowed in its argument
+  list, e.g. =(f (car x) x)= or =(setcdr x x)=, is =E-FS-BORROW-005=.
+
+** Drop and non-local exits
+
+- At scope end, live owned bindings drop in reverse binding order. A list
+  drops iteratively along =cdr= and drops each =car= by its element type.
+- =exit= and traps end the process; no drops run and the kernel reclaims
+  memory.
+- =catch=, =throw=, =signal=, =condition-case= and =unwind-protect= are
+  refused through M4: the ELF has no unwinding, and traps bypass handlers
+  (GNU =(condition-case nil (/ 5 0) (arith-error 0))= is 0, verified; the ELF
+  would trap 98). Admitting them needs a follow-up doc.
+
+** Idioms
+
+Admitted heap data is tree-shaped and used affinely; sharing and cycles are
+refused (no reference counting, see "Prior art").
+
+| Idiom                                        | Status                                   |
+|----------------------------------------------+------------------------------------------|
+| =(setq acc (cons x acc))= in a =while=       | admitted (re-initialised before back edge) |
+| =(setq l (cdr l))= with =l= a borrow local   | admitted (cursor)                        |
+| =(setq l (cdr l))= with =l= owned            | refused, =E-FS-BORROW-003=               |
+| =setcar=/=setcdr= on an owned or =mut= cell  | statement only; old field dropped        |
+| =nconc=, =nreverse= on owned lists           | admitted, moving every argument          |
+| closures, special variables, plists, hash tables | refused                              |
+
+** Allocator
+
+M3: one arena from =mmap=, size fixed at build time, bump allocation, no
+free, released at exit; exhaustion is trap 100. M3 checks types but not
+ownership and admits no mutation. Decision: M3 acceptance is provisional;
+its sidecar says so, and M4 may refuse a program M3 accepted. M4 adds
+size-class free lists in the same arena, so =drop= reuses memory.
+
+* Diagnostics
+
+| Code              | Meaning                                                          | From |
+|-------------------+------------------------------------------------------------------+------|
+| =E-FS-TYPE-001=   | type mismatch (=nil= as fixnum, branch types, heap =eq=, non-bool test) | M1 |
+| =E-FS-TYPE-002=   | =car= of a list not proved non-nil                               | M3   |
+| =E-FS-TYPE-003=   | type not inferable or =fs-sig= missing                           | M1   |
+| =E-FS-OWN-001=    | use after move                                                   | M4   |
+| =E-FS-OWN-002=    | ownership state at a back edge differs from loop entry           | M4   |
+| =E-FS-OWN-003=    | move-only value in value position of =setq=/=setcar=/=setcdr=/=aset= | M4 |
+| =E-FS-OWN-004=    | =make-vector= INIT not of a copy type                            | M3   |
+| =E-FS-BORROW-001= | exclusive borrow alongside another live borrow                   | M4   |
+| =E-FS-BORROW-002= | origin moved, assigned or mutated while borrowed                 | M4   |
+| =E-FS-BORROW-003= | borrow returned, stored or assigned to an owned local            | M4   |
+| =E-FS-BORROW-004= | borrow local outlives an origin                                  | M4   |
+| =E-FS-BORROW-005= | value moved in a call that also borrows it                       | M4   |
+
+* Audit
+
+There is no link step on this path (=nelisp-link-units=,
+lisp/nelisp-static-linker.el:780, is not used). The audit covers what the compiler
+produced and is recorded in the sidecar:
+
+- the verifier verdict, the kinds used and the pin table digest;
+- an empty relocation list after pass 2;
+- the *syscall record*. The compiler emits =syscall= through
+  =nelisp-asm-x86_64-syscall= (lisp/nelisp-asm-x86_64.el:1717) from
+  =--emit-write= (:18650), =--emit-exit= (:18673, :18682),
+  =--emit-checked-arith-guard-x86_64= (:14158) and =--emit-syscall-direct=
+  (:15077, :17064; never admitted). The target binds a recorder; that
+  function appends the buffer offset and each caller registers its constant
+  number there. Raw =0f 05= bytes also occur in lisp/nelisp-crt0.el and
+  lisp/nelisp-elf-write.el:1284, so the audit also scans =.text= and refuses
+  any =0f 05= not at a recorded offset (false matches refuse; conservative).
+  An offset without an allowlisted constant number fails the build. This
+  check does not depend on verifier rule 1;
+- =readelf= on the output: no PT_INTERP, no PT_DYNAMIC, a symbol table of
+  only =_start= and =rodata_blob=; no symbol named =bf_*= or =nelisp_*=
+  (user string data is not scanned).
+
+The audit is a function of the assembled buffer and the syscall record.
+=fs-audit= calls it directly with an injected reloc and with a record
+holding number 57; the entry point has no injection hook.
+
+Publishing writes a temporary file and renames it after every check; a
+refused build removes stale output (today =nelisp-elf-write-binary= writes
+straight to the path, lisp/nelisp-elf-write.el:2819). Hardening: PT_GNU_STACK
+without execute, text (=R E=) split from rodata (=R=); no static PIE.
+
+* Milestones and acceptance
+
+Gate names are proposed. tools/gate-mutations.txt gets one row per verifier
+rule, per trap code, per =E-FS-*= code and for =fs-pins=; each row disables that one rule
+and shows its negative control turn red.
+
+** M1: verifier, types, constant programs
+
+- =fs-verifier=: refused with its named kind, leaving no file: every row of
+  the defects table (by kind; the missing =exit= by rule 6),
+  =(exit "x")= (=E-FS-TYPE-001=), =(exit 300)=, =eval=, an unknown callee, a
+  2^63 literal, a recursive call, a
+  =lambda=, a =condition-case=, a non-ASCII string literal.
+- =fs-run=: the ERT program, a DSL =defmacro= expanding to =write=, and a
+  helper reached through a second function run from an empty directory
+  under =env -i=; stdout and status match GNU 31.1 with the shim;
+  =strace -f= shows only =write= and =exit=.
+- =fs-audit= (above) and =fs-pins= (an unpinned =defvar= fails).
+- Macros: only the DSL's own =defmacro= expands, not =macroexpand-all= (:99,
+  :1743, :4748); host macros (=when=, =dolist=, =push=) are unavailable and
+  the unknown-head diagnostic says so.
+
+** M2: integer semantics, control flow, recursion
+
+- =fs-arith-diff=: each operator row under the oracle; inputs include 0, ±1,
+  fixnum bounds, =most-negative-fixnum= / -1, a =*= whose 64-bit result wraps
+  into fixnum range, runtime negative =mod= operands and recursion to depth
+  10000.
+- =fs-verifier= adds =(exit (+ nil 1))= and =(exit (if 0 7 9))=, now refused
+  by type (=E-FS-TYPE-001=) instead of by kind.
+- =fs-traps=: codes 97, 98, 99, 101 and 102 with their markers; 102 by
+  writing to =/dev/full=.
+- The =--checked-arith= defvar (:278) text at :305-312 calls the flag
+  meaningless for a freestanding ELF; the guard docstring (:14122-14130) and
+  the probe show it works. M2 corrects the stale text.
+
+** M3: arena heap
+
+- =fs-arena=: list, vector and string programs agree with GNU under the
+  oracle, including traps 103 and 104; trap 100 on arena overflow; an
+  allocating loop runs 10^6 iterations; =setcar=, an unproved =car=
+  (=E-FS-TYPE-002=) and a list INIT to =make-vector= (=E-FS-OWN-004=) are
+  refused.
+
+** M4: ownership, borrows, drop
+
+- =fs-own=: one negative control per M4 =E-FS-OWN-*= and =E-FS-BORROW-*= code,
+  plus the admitted idioms of the table as positive controls.
+- =fs-drop=: an instrumented allocator asserts no double free and no use
+  after free. Because =exit= runs no drops, and a predicted live count is
+  unknowable for runtime-sized lists, the instrumented build alone runs
+  the drops of the bindings live at =exit= and then asserts zero live
+  blocks. Output agrees with GNU 31.1. Its mutation row drops one value
+  twice.
+
+** Definition of done
+
+A milestone is done when its gates and all earlier ones are green in CI,
+each mutation row turns its control red, and =#+VERIFIED-BY:= lines for its
+gates pass tools/nelisp-doc-claims.el. Ownership is the Decision, so STATUS
+moves to IMPLEMENTED only when M4 is done, and to SHIPPED when the M4 gates
+have run green in CI on the main branch.
+
+* Prior art
+
+Rust (ownership, borrows, =Drop= with unwinding; this doc keeps the rules,
+uses =fs-sig= and a lexical checker, refuses unwinding). Carp (typed Lisp,
+inferred ownership, no GC, no general cons sharing). Pre-Scheme (typed
+subset without GC, tested inside a full Scheme). Lobster (runtime-RC
+fallback, rejected here) and Koka/Perceus (RC with reuse; a later Rc doc).
+The nelisp-sys checker is linear; M4 is affine (drop without use allowed).
+
+* Open questions
+
+- One checker shared with nelisp-sys, or a port of its rules.
+- Spelling of the entry point, of =fs-sig= and of the sidecar.
+- Whether nelisp-sys =sys:= programs (nelisp-sys-driver.el:139) fit the
+  allowlists; whether examples/ffi-cairo or nelisp-standalone-gc-test.el:243
+  depend on today's dropped-reloc output.
+- GNU's recursion ceiling between depth 10^4 and 10^5, and D.
+- =write= error paths: SIGPIPE kills the process before trap 102 can run
+  (ignoring it needs =rt_sigaction=, 13, in the allowlist); EINTR retry.
+- GNU =princ= of non-ASCII under the batch locale (refused for now).
+- argv/envp; =exit= vs =exit_group= (231); arm64 (paths at :18639-18663).
+- Arena size, alignment and size classes; CI tier for the =fs-*= gates.
+- Byte-buffer kernels: a =_start= executable has no caller, so a
+  caller-owned buffer implies object output, the nelisp-sys path.
+- Not re-run since r1: the =readelf= details, reloc counts, the 928-byte
+  probe, the checked-arith rows and what =c8c3043a5= refuses.
