@@ -1,0 +1,29 @@
+selfgate-receipt v1
+status: PASS
+tree: 2b08fcb0cd56fe23447632a92a593df1a7851130
+commit: f28522130e6aadf1c9df9c16efedf07e48dca042
+base: a5ed498cec300e6e38e2dbe840d78dd750276dbe
+targets: bs pp fs fl
+date: 2026-12-06T14:41Z
+ok vendor
+ok rust
+ok pins
+ok goldens (1 checked with GNU Emacs 31.1)
+ok par (ROWS=265 MATCH=262)
+ok size (payload 12129999, base 12142181, delta -12182)
+ok unsafe (4 <= base 4)
+ir rows: mapc -0.02% la -0.03% vp +0.00% hp +0.00% sm +0.00% dv -0.07% fa +0.00% sl -0.05% pe -0.11% bs -72.67% pp -49.01% fs -51.97% fl -62.57% 
+ir-table:
+  mapc	81227	81213	-0.02
+  la	63457	63441	-0.03
+  vp	1305	1305	+0.00
+  hp	1339	1339	+0.00
+  sm	17393	17393	+0.00
+  dv	8579	8573	-0.07
+  fa	144329	144331	+0.00
+  sl	1926	1925	-0.05
+  pe	473981	473456	-0.11
+  bs	1873565036	511972620	-72.67
+  pp	281513483	143538652	-49.01
+  fs	1558398917	748438605	-51.97
+  fl	5840700899	2186272493	-62.57
