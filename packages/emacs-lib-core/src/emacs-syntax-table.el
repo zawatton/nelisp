@@ -413,6 +413,9 @@ Like GNU `char-syntax' this ignores `syntax-table' text properties."
 (declare-function nelisp--char-table-epoch "nelisp-stdlib-prelude" ())
 (declare-function nelisp-syntax-table-properties-p
                   "nelisp-stdlib-prelude" (&optional include-overlays))
+(declare-function nelisp--syntax-pending-propertize "nelisp-stdlib-prelude" ())
+(declare-function nelisp--syntax-propertize-at "nelisp-stdlib-prelude" (pos))
+(defvar nelisp--syntax-propertize-limit)
 (defvar nelisp--chartab-lisp-epoch)
 
 (defvar emacs-syntax-table--parse-ascii-cache nil
@@ -496,7 +499,10 @@ nesting, escapes and continuation states use the raw syntax flag bits."
          (i (if text (1- from) 0))
          (n (+ i (- (max from to) from)))
          (offset (- from i))
-         (lookup-properties
+         (nelisp--syntax-propertize-limit
+          (and text (fboundp 'nelisp--syntax-pending-propertize)
+               (nelisp--syntax-pending-propertize)))
+         (parse-sexp-lookup-properties
           (and parse-sexp-lookup-properties
                (or buffer (not (fboundp 'nelisp-syntax-table-properties-p))
                    (nelisp-syntax-table-properties-p))))
@@ -516,13 +522,17 @@ nesting, escapes and continuation states use the raw syntax flag bits."
          (stop-pos (max from to))
          done ch abs raw code pending start-pair end-pair)
     (while (and (< i n) (not done))
+      (setq abs (+ offset i))
+      (when (and nelisp--syntax-propertize-limit
+                 (>= abs nelisp--syntax-propertize-limit))
+        (nelisp--syntax-propertize-at abs)
+        (setq ascii (emacs-syntax-table--parse-ascii-codes tbl)))
       (setq ch (aref region i)
-            abs (+ offset i)
-            raw (if (and (not lookup-properties) (< ch 128))
+            raw (if (and (not parse-sexp-lookup-properties) (< ch 128))
                     (aref ascii ch)
                   (emacs-syntax-table--parse-code
                    tbl ascii ch
-                   (and lookup-properties
+                   (and parse-sexp-lookup-properties
                         (if buffer
                             (emacs-buffer-get-text-property abs 'syntax-table buffer)
                           (get-text-property abs 'syntax-table)))))
