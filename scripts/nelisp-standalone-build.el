@@ -394,9 +394,9 @@ only for the identical unit.")
 (defconst nelisp-standalone--cold-fixed-ib #x200040000000
   "Preferred intern-region base (chunk 0 + 1 GiB).")
 (defconst nelisp-standalone--cold-content-off 5120
-  "File offset of the content in a version-5 cold image (== 1024 mod 4096).")
+  "File offset of the content in a fixed-layout cold image (== 1024 mod 4096).")
 (defun nelisp-standalone--cold-v5-p ()
-  "Non-nil when the current target writes and loads version-5 cold images."
+  "Non-nil when the current target writes and loads fixed-layout cold images."
   (eq (nelisp-standalone-arena-rewrite-target) 'linux-x86_64))
 
 (defconst nelisp-standalone--linux-arena-size
@@ -1366,7 +1366,7 @@ storage — not an arena reservation."
                               (nelisp-standalone--catch-head-offset)
                               :section 'bss :bind 'global :type 'object))
     ;; Cold-image hole map {bitmap, origin, end}: which bytes of the loaded
-    ;; image were free blocks at load (see `nl_boot_hole_map_build').
+    ;; image were free blocks in legacy dumps.
     (list (nelisp-link-symbol "nl_boot_hole_map"
                               (+ (nelisp-standalone--catch-head-offset) 8 128)
                               :section 'bss :bind 'global :type 'object))
@@ -6380,7 +6380,10 @@ it shares with cons and symbol blocks.")
       ;; them on first use with one header walk of the boot range, which also
       ;; records the image's hole runs (maximal runs of blocks whose header
       ;; lies in a hole) so later walks never scan the hole map.
-      (defun nl_boot_build ()
+      ,@(if (nelisp-standalone--cold-v5-p)
+            '((defun nl_boot_build () 0))
+          '(
+(defun nl_boot_build ()
         (let* ((st (data-addr nl_typed_alloc))
                (chunk0 (heap-read-u64 268436160 0))
                (lo (heap-read-u64 (+ chunk0 24) 0))
@@ -6433,7 +6436,7 @@ it shares with cons and symbol blocks.")
                        (ptr-write-u64 st 216 marks) (ptr-write-u64 st 224 starts)
                        (ptr-write-u64 st 232 bytes) (ptr-write-u64 st 240 live)
                        (ptr-write-u64 st 200 lo) (ptr-write-u64 st 208 hi)
-                       1))))))))))
+                       1))))))))))))
       ;; pdumper_find_object_type's role: 1 iff OBJ is a boot object start.
       ;; Written with `let*' only and kept small so the unit inliner folds it
       ;; into its callers: the marking path is inside the native compiler's
@@ -10740,47 +10743,6 @@ REPL-facing module it feeds."
         (if (= (logand bt 7) 0)
             (if (< end (+ hdr bt)) 0 1)
           0)))
-    ;; Coalesce adjacent dead blocks after the sweep has finished.  The
-    ;; sweep's one-node-at-a-time links deliberately remain simple, but a
-    ;; long run of dead blocks otherwise leaves millions of tiny free-list
-    ;; nodes behind.  This pass never moves an object: it only extends the
-    ;; BLOCK_TOTAL in the first header of a consecutive mark==2 run.  It is
-    ;; deferred until after the complete sweep so no sweep step can skip a
-    ;; header whose size is being changed.
-    (defun nl_gc_coalesce_chunk (chunk)
-      (let* ((hdr (heap-read-u64 (+ chunk 24) 0))
-             (end (nl_gc_chunk_end chunk))
-             (run 0)
-             (runbt 0)
-             (bt 0))
-        (seq
-         (while (and (> hdr 0) (< hdr end))
-           (setq bt (nl_hdr_bt hdr))
-           (if (= (nl_gc_bt_ok hdr bt end) 0)
-               (setq hdr end)
-             (seq
-              (if (= (nl_hdr_mark hdr) 2)
-                  (if (= run 0)
-                      (seq (setq run hdr) (setq runbt bt))
-                    (seq
-                     (setq runbt (+ runbt bt))
-                     ;; The later header remains unreachable after the
-                     ;; merged walk skips over this whole run.
-                     (ptr-write-u64 run 0 (+ runbt 2))))
-                (seq (setq run 0) (setq runbt 0)))
-              (setq hdr (+ hdr bt)))))
-         0)))
-    (defun nl_gc_coalesce_chunks (chunk)
-      (if (= chunk 0)
-          0
-        (nl_seq2 (nl_gc_coalesce_chunk chunk)
-                 (nl_gc_coalesce_chunks (heap-read-u64 (+ chunk 48) 0)))))
-    ;; The sweep links every dead block before coalescing.  Rebuild the lists
-    ;; from the post-coalesce header walk so stale links to the interior of a
-    ;; merged run cannot be popped later.  This relink path intentionally
-    ;; does not call `nl_gc_free_block_link': that helper verifies/poisons an
-    ;; allocated block, while these blocks were already verified and the
-    ;; merged endpoint has no single allocation redzone until it is reused.
     (defun nl_gc_clear_freelist_buckets (n)
       (if (> n 57)
         (seq
@@ -10825,35 +10787,6 @@ REPL-facing module it feeds."
                   (nl_os_discard_free_pages start (- finish start))
                 0)
             0))))
-    (defun nl_gc_relink_free_chunk (chunk)
-      (let* ((hdr (heap-read-u64 (+ chunk 24) 0))
-             (end (nl_gc_chunk_end chunk))
-             (bt 0))
-        (seq
-         (while (and (> hdr 0) (< hdr end))
-           (setq bt (nl_hdr_bt hdr))
-           (if (= (nl_gc_bt_ok hdr bt end) 0)
-               (setq hdr end)
-             (seq
-              (if (= (nl_hdr_mark hdr) 2)
-                  (seq
-                   (nl_gc_relink_free_one hdr)
-                   ;; Tiny blocks cannot contain a complete 64 KiB interior.
-                   ;; Avoid diagnostic loads and a helper call on that hot path.
-                   (if (and (>= bt 65552)
-                            (= (heap-read-u64 (data-addr nl_alloc_check) 0) 0)
-                            (= (heap-read-u64 (data-addr nl_alloc_check) 8) 0)
-                            (= (heap-read-u64 (data-addr nl_gc_diag) 32) 0))
-                       (nl_gc_discard_free_block hdr end)
-                     0))
-                0)
-              (setq hdr (+ hdr bt)))))
-         0)))
-    (defun nl_gc_relink_free_chunks (chunk)
-      (if (= chunk 0)
-          0
-        (nl_seq2 (nl_gc_relink_free_chunk chunk)
-                 (nl_gc_relink_free_chunks (heap-read-u64 (+ chunk 48) 0)))))
     ;; Record the free (mark 2) blocks of the loaded image [DS, END) before
     ;; anything reuses them.  A walk desync stops early; unmapped holes stay
     ;; permanent, which only keeps garbage, never frees a boot object.
@@ -10873,19 +10806,6 @@ REPL-facing module it feeds."
                 0)
               (setq hdr (+ hdr bt)))))
          0)))
-    (defun nl_boot_hole_map_build (ds end)
-      (let* ((bytes (* (+ (sar (- end ds) 9) 1) 8))
-             (map (nl_os_alloc_chunk bytes))
-             (hdr (heap-read-u64 (+ (heap-read-u64 268436160 0) 24) 0)))
-        (if (= map 0) 0
-          (if (< hdr ds) 0
-            (seq
-             (nl_os_commit_range map 0 bytes)
-             (nl_boot_hole_map_fill map ds hdr end)
-             (ptr-write-u64 (data-addr nl_boot_hole_map) 8 ds)
-             (ptr-write-u64 (data-addr nl_boot_hole_map) 16 end)
-             (ptr-write-u64 (data-addr nl_boot_hole_map) 0 map)
-             0)))))
     (defun nl_boot_hole_map_none (ds end)
       ;; The image [DS, END) is loaded and has no hole run: no map, so
       ;; `nl_boot_hole_p' answers 0 and every block below the watermark is boot
@@ -10895,13 +10815,7 @@ REPL-facing module it feeds."
            (ptr-write-u64 (data-addr nl_boot_hole_map) 16 end)
            (ptr-write-u64 (data-addr nl_boot_hole_map) 0 0)
            0))
-    (defun nl_gc_coalesce_and_rebuild_freelist ()
-      (seq
-       (nl_alloc_run_reset)
-       (nl_gc_coalesce_chunks (heap-read-u64 268436160 0))
-       (nl_gc_clear_freelist_buckets 0)
-       (nl_gc_relink_free_chunks (heap-read-u64 268436160 0))
-       0))
+
     ;; Doc 152 Stage 4c-1: prove a swept chunk contains only FREE blocks.
     ;; STATUS is the sole across-call loop local; END is threaded as an arg.
     ;; Reaching END exactly is required, so a malformed block walk retains the
@@ -11351,7 +11265,7 @@ REPL-facing module it feeds."
     ;; The lists are cleared before the walk.  The checked allocator and
     ;; the poison diagnostic keep their per-block work
     ;; (`nl_gc_sweep_free_dead').  The three walks remain for the
-    ;; cold-image load, which relinks free blocks without sweeping.
+    ;; historical GC prototype. Supported cold images have no holes.
     (defun nl_gc_sweep_free_dead (hdr bt)
       (seq
        (nl_alloc_check_verify hdr)
@@ -11365,7 +11279,6 @@ REPL-facing module it feeds."
     (defun nl_gc_sweep_link_run (run end)
       (seq
        (nl_gc_relink_free_one run)
-       ;; Same discard test as `nl_gc_relink_free_chunk'.
        (if (and (>= (nl_hdr_bt run) 65552)
                 (= (heap-read-u64 (data-addr nl_alloc_check) 0) 0)
                 (= (heap-read-u64 (data-addr nl_alloc_check) 8) 0)
@@ -19607,7 +19520,7 @@ list groups retain the original leaves/default exactly."
     ;; the swizzle to the restore the arena holds offsets (corrupt), so the body
     ;; does NO allocation / GC / eval -- only file writes (which just read bytes).
     ;; This keeps the footprint at ~heap (+ a few-MB table) instead of 2*heap, so
-    ;; an ~882MB env dumps inside a 1GB chunk.  `nl_cold_reloc' lives in the
+    ;; an ~882MB env dumps inside a 1GB chunk. Packed relocation lives in the
     ;; driver unit, so the inverse relocate is reimplemented here in applyfn-unit.
     (defun bf_arena_inplace_restore (tbl tlen ds slen ib)
       (let ((i 0))
@@ -19768,7 +19681,7 @@ list groups retain the original leaves/default exactly."
            ;; Doc 241 S1/S3: version 4 = sparse intern section + packed relocation
            ;; section (the default); version 2 (dense) only under
            ;; NELISP_COLD_IMAGE_FORMAT=dense.
-           (ptr-write-u64 trl 8 (if (= dense 1) 2 ,(if (nelisp-standalone--cold-v5-p) 5 4)))
+           (ptr-write-u64 trl 8 (if (= dense 1) 2 ,(if (nelisp-standalone--cold-v5-p) 6 4)))
            ;; header is fully built from pre-swizzle reads (slen=total, tlen patched after)
            (ptr-write-u64 hdr 0 1179407692)
            (ptr-write-u64 hdr 16 isz)
@@ -19949,7 +19862,10 @@ list groups retain the original leaves/default exactly."
                          ,(if (eq (nelisp-standalone-arena-rewrite-target) 'windows-x86_64)
                               '(/= crc 0)
                             '(>= crc 0)))
-                    (wf_write_int_w 0 (+ ,(if (nelisp-standalone--cold-v5-p) '(if (= dense 1) 64 5120) 64) (+ rw (+ ctotal (+ esz 48)))))
+                    (wf_write_int_w 0
+                     (+ written ,(if (nelisp-standalone--cold-v5-p)
+                                     '(if (= dense 1) 0 (+ 8 (nl_cold_index_bytes ctotal)))
+                                   0)))
                   ;; S2.12: a short write or failed close is a file-error,
                   ;; never a byte count.
                   (nl_dump_file_error_w 5 1 (wf_arg_ptr args 0))))))))))
@@ -62770,7 +62686,7 @@ Keep this source-only boundary usable by Windows preflight and host controls."
     ;; probed unconditionally at startup, with zero validation of anything
     ;; it read (no magic check, no bounds on SLEN/ISZ/TLEN, no bounds on
     ;; individual relocation-table entries -- see `nl_cold_header_invalid_p'
-    ;; / `nl_cold_reloc_table_valid_p' below for what is checked now).  Any
+    ;; and packed relocation decoding below for the current bounds checks. Any
     ;; local process able to write that path -- another user, another
     ;; worktree, a concurrent test run -- could silently change what an
     ;; unrelated `nelisp' process loaded into its live arena, with the
@@ -62865,81 +62781,6 @@ Keep this source-only boundary usable by Windows preflight and host controls."
               ;; literal 268435456 would be linked as the arena base address.
               (if (or (< tlen 0) (> (- tlen 1) 268435455)) 1
                 0))))))
-    ;; Bounds-check every relocation-table entry against the loaded chunk-0
-    ;; region BEFORE `nl_cold_reloc' (below) or the intern rebase in `nl_cold_read_intern' apply any
-    ;; of them.  Each entry F is used unchecked as `ds+F', a raw pointer
-    ;; WRITE target -- an out-of-range F previously gave a crafted or merely
-    ;; stale file an arbitrary-offset write relative to a real mmap'd
-    ;; address, anywhere in the process's address space.  8 bytes are
-    ;; written at DS+F (a single relocated u64 pointer field), hence the
-    ;; `+8' in the upper-bound check.
-    (defun nl_cold_reloc_table_valid_p (tbl tlen slen)
-      (let* ((i 0) (ok 1))
-        (seq
-         ;; Preserve short-circuit order within each bounded four-entry group.
-         (while (and (= ok 1) (<= (+ i 4) tlen))
-           (seq (setq ok (and (let* ((entry (heap-read-u64 (+ tbl (* i 8)) 0))
-                         (ptag (logand entry 7))
-                         (f (- entry ptag)))
-                    (if (or (and (/= ptag 0) (/= ptag 2) (/= ptag 4) (/= ptag 6))
-                            (< f 0) (> (+ f 8) slen)) 0 1))
-                              (let* ((entry (heap-read-u64 (+ tbl (* (+ i 1) 8)) 0))
-                         (ptag (logand entry 7))
-                         (f (- entry ptag)))
-                    (if (or (and (/= ptag 0) (/= ptag 2) (/= ptag 4) (/= ptag 6))
-                            (< f 0) (> (+ f 8) slen)) 0 1))
-                              (let* ((entry (heap-read-u64 (+ tbl (* (+ i 2) 8)) 0))
-                         (ptag (logand entry 7))
-                         (f (- entry ptag)))
-                    (if (or (and (/= ptag 0) (/= ptag 2) (/= ptag 4) (/= ptag 6))
-                            (< f 0) (> (+ f 8) slen)) 0 1))
-                              (let* ((entry (heap-read-u64 (+ tbl (* (+ i 3) 8)) 0))
-                         (ptag (logand entry 7))
-                         (f (- entry ptag)))
-                    (if (or (and (/= ptag 0) (/= ptag 2) (/= ptag 4) (/= ptag 6))
-                            (< f 0) (> (+ f 8) slen)) 0 1))))
-                (setq i (+ i 4))))
-         (while (and (= ok 1) (< i tlen))
-           (seq (setq ok (let* ((entry (heap-read-u64 (+ tbl (* i 8)) 0))
-                         (ptag (logand entry 7))
-                         (f (- entry ptag)))
-                    (if (or (and (/= ptag 0) (/= ptag 2) (/= ptag 4) (/= ptag 6))
-                            (< f 0) (> (+ f 8) slen)) 0 1)))
-                (setq i (+ i 1))))
-         ok)))
-    ;; Apply the relocation table to the freshly-loaded chunk-0 region (at DS):
-    ;; each field at DS+F holds an image offset O; relocate to DS+O (chunk-0
-    ;; target) or IB+(O-slen) (interned target).
-    ;; Clear GC mark bits in the loaded chunk-0 region: the dumped image keeps
-    ;; whatever mark state it had, but a fresh runtime expects mark=0 (post-sweep)
-    ;; -- stale marks make the first GC mis-handle live objects -> SIGSEGV.
-    ;; Mark 2 (FREE) is preserved: those blocks are relinked into the free
-    ;; lists by `nl_cold_load_arena' so the memory is reusable.
-    (defun nl_cold_clear_marks (ds end)
-      (let ((hdr ds))
-        (seq
-         (while (and (> hdr 0) (< hdr end))
-           (let* ((h (heap-read-u64 hdr 0)) (bt (- h (logand h 7))))
-             (if (< bt 8) (setq hdr end)
-               (nl_seq2 (if (= (logand h 7) 2)
-                            0                    ; keep FREE (mark 2) blocks free
-                          (ptr-write-u64 hdr 0 bt))
-                        (setq hdr (+ hdr bt))))))
-         0)))
-    (defun nl_cold_reloc (tbl tlen ds slen ib)
-      (let ((i 0))
-        (seq
-         (while (< i tlen)
-           (let* ((f (heap-read-u64 (+ tbl (* i 8)) 0))
-                  (ptag (logand f 7))
-                  (faddr (+ ds (logand f -8)))
-                  (o (heap-read-u64 faddr 0))
-                  (raw (- o ptag)))
-             (nl_seq2
-              (ptr-write-u64 faddr 0
-                (if (< raw slen) (+ ds o) (+ ib (- o slen))))
-              (setq i (+ i 1)))))
-         0)))
     ;; Relocate the open-addressing intern table's name-buffer pointers.  The
     ;; table is the first 16 MiB of the interned region (2^20 slots * 16 B):
     ;; slot+0 = len+1 (0 = empty), slot+8 = absolute pointer into the name
@@ -62968,7 +62809,7 @@ Keep this source-only boundary usable by Windows preflight and host controls."
     ;; stream; exactly TLEN entries must consume exactly RSZ bytes.  Returns 1
     ;; when well formed, else 0 (the caller scrubs and rejects; fields already
     ;; rewritten lie inside the loaded region, which the scrub zeroes).  Per
-    ;; entry the relocation is that of `nl_cold_reloc'.
+    ;; each entry relocates to the selected heap or intern base.
     ;; Doc 242 S1: every load and store here is physical (ptr-read-u8 /
     ;; ptr-read-u64): TBL is the chunk-0 scratch and DS+F a field inside the
     ;; just-read content, never a String WORD, so the String-aware heap-read
@@ -63123,11 +62964,11 @@ Keep this source-only boundary usable by Windows preflight and host controls."
                       '(alloc-bytes 128 1))))
         (seq
          ,@(nelisp-standalone--byte-write-forms
-            'buf (if (nelisp-standalone--cold-v5-p) "nelisp: cold-load rejected (not a complete version 5 packed image; rebuild)\n" "nelisp: cold-load rejected (not a version 4 packed image; rebuild)\n"))
+            'buf (if (nelisp-standalone--cold-v5-p) "nelisp: cold-load rejected (not a complete version 6 packed image; rebuild)\n" "nelisp: cold-load rejected (not a version 4 packed image; rebuild)\n"))
          (nl_cold_diag
           buf
           ,(length (encode-coding-string
-                    (if (nelisp-standalone--cold-v5-p) "nelisp: cold-load rejected (not a complete version 5 packed image; rebuild)\n" "nelisp: cold-load rejected (not a version 4 packed image; rebuild)\n")
+                    (if (nelisp-standalone--cold-v5-p) "nelisp: cold-load rejected (not a complete version 6 packed image; rebuild)\n" "nelisp: cold-load rejected (not a version 4 packed image; rebuild)\n")
                     'utf-8 t))))))
     ;; Zero N bytes from START (8-byte stride; N is a multiple of 8).  Used to
     ;; scrub the dead relocation table out of chunk-0 before the bump cursor is
@@ -63211,7 +63052,7 @@ Keep this source-only boundary usable by Windows preflight and host controls."
     (defun nl_cold_trailer_valid_p (trl n)
       (if (< n 48) 0
         (if (/= (heap-read-u64 trl 0) 1195655758) 0
-          (if (/= (heap-read-u64 trl 8) ,(if (nelisp-standalone--cold-v5-p) 5 4)) 0
+          (if (/= (heap-read-u64 trl 8) ,(if (nelisp-standalone--cold-v5-p) 6 4)) 0
             (if (= (nl_build_digest_stamped_p) 0) 0
               (nl_build_digest_eq (+ trl 16)))))))
     (defun nl_cold_diag_bad_digest ()
@@ -63322,7 +63163,7 @@ Keep this source-only boundary usable by Windows preflight and host controls."
                         (if (and (= ok 1) (> l 0))
                             (if (= (syscall-direct 9 (+ base 4096) l 3 18 fd (+ fco head))
                                    (+ base 4096))
-                                (if (< (syscall-direct 8 fd (+ fco (+ head l)) 0 0 0 0) 0)
+                                (if (< (nl_cold_seek fd (+ fco (+ head l)) 0) 0)
                                     (setq ok 0) 0)
                               (setq ok 0))
                           0)
@@ -63336,6 +63177,102 @@ Keep this source-only boundary usable by Windows preflight and host controls."
           ;; Writer post-pass: rebias the content of the just-written image file
           ;; (image offsets -> absolute addresses at the fixed bases) through a
           ;; shared mapping of the file.  1 = ok.
+          (defun nl_cold_seek (fd offset whence)
+            (syscall-direct 8 fd offset whence 0 0 0))
+          (defun nl_cold_index_bytes (span)
+            (nl_align_up (+ (sar span 6) 16) 65536))
+          ;; The source is the emitted payload, with final on-disk headers.
+          ;; A header must be a positive aligned block size, with no live
+          ;; arena mark bits, and the complete chain must tile the payload.
+          (defun nl_cold_index_fill (starts lo span)
+            (let ((off 0) (ok 1))
+              (seq
+               (while (and (= ok 1) (< off span))
+                 (let* ((bt (ptr-read-u64 lo off)) (g (sar (+ off 8) 3))
+                        (wi (* (sar g 6) 8)))
+                   (if (or (< bt 16) (/= bt (logand bt 4294967288))
+                           (> bt (- span off)))
+                       (setq ok 0)
+                     (seq (ptr-write-u64 starts wi
+                                         (logior (ptr-read-u64 starts wi)
+                                                 (shl 1 (logand g 63))))
+                          (setq off (+ off bt))))))
+               ok)))
+          (defun nl_cold_index_checksum (starts size)
+            (let ((off 0) (hash 1469598103934665603))
+              (seq
+               (while (< off size)
+                 (seq (setq hash (* (logxor hash (ptr-read-u64 starts off)) 1099511628211))
+                      (setq off (+ off 8))))
+               hash)))
+          (defun nl_cold_index_write (fd lo span)
+            (let* ((size (nl_cold_index_bytes span))
+                   (starts (nl_os_alloc_chunk (+ size 4096))) (ok 0))
+              (if (= starts 0) 0
+                (seq
+                 (if (and (= (nl_cold_index_fill starts lo span) 1)
+                          (>= (nl_cold_seek fd 0 2) 0))
+                     (seq (ptr-write-u64 starts size (nl_cold_index_checksum starts size))
+                          (setq ok (if (= (nl_fa_write_all fd starts (+ size 8) 0)
+                                         (+ size 8)) 1 0)))
+                   0)
+                 (nl_os_free_chunk starts (+ size 4096))
+                 ok))))
+          ;; Forced relocation has already paged the payload in. Cross-check
+          ;; the persisted bitmap against its headers as an independent check.
+          (defun nl_cold_index_matches (starts ds span size)
+            (let ((copy (nl_os_alloc_chunk size)) (ok 0) (off 0))
+              (if (= copy 0) 0
+                (seq
+                 (setq ok (nl_cold_index_fill copy ds span))
+                 (while (and (= ok 1) (< off size))
+                   (seq (if (/= (ptr-read-u64 copy off) (ptr-read-u64 starts off))
+                            (setq ok 0) 0)
+                        (setq off (+ off 8))))
+                 (nl_os_free_chunk copy size)
+                 ok))))
+          ;; On the fixed-base path, skip only a bounded packed relocation
+          ;; section and verify that the index is exactly the file suffix.
+          ;; On the relocation path the packed section was already read.
+          (defun nl_cold_index_read (fd ds span tlen fast scratch)
+            (let* ((size (nl_cold_index_bytes span)) (pos 0) (rsz 0)
+                   (starts 0) (end 0))
+              (seq
+               (if (= fast 1)
+                   (if (= (nl_fa_read_all fd scratch 16 0) 16)
+                       (if (= (ptr-read-u64 scratch 0) 1380732980)
+                           (setq rsz (ptr-read-u64 scratch 8))
+                         (setq rsz -1))
+                     (setq rsz -1))
+                 0)
+               (setq pos (nl_cold_seek fd 0 1))
+               (setq end (nl_cold_seek fd 0 2))
+               (if (or (<= span 0) (< rsz 0) (> rsz (* tlen 8)) (< pos 0)
+                       (/= (+ pos (+ rsz (+ size 8))) end)
+                       (< (nl_cold_seek fd (+ pos rsz) 0) 0))
+                   0
+                 (seq
+                  (setq starts (nl_os_alloc_chunk (+ size 4096)))
+                  (if (= starts 0) 0
+                    (if (and (= (nl_fa_read_all fd starts (+ size 8) 0) (+ size 8))
+                             (= (nl_cold_index_checksum starts size) (ptr-read-u64 starts size))
+                             (if (= fast 1) 1 (nl_cold_index_matches starts ds span size)))
+                        starts
+                      (seq (nl_os_free_chunk starts (+ size 4096)) 0))))))))
+          ;; Publish the side index only after loader validation succeeds.
+          ;; The image is live-only, so it has no hole runs.
+          (defun nl_cold_index_publish (starts ds span)
+            (let* ((st (data-addr nl_typed_alloc))
+                   (size (nl_cold_index_bytes span))
+                   (marks (nl_os_alloc_chunk size)))
+              (if (= marks 0) 0
+                (seq (ptr-write-u64 st 200 ds)
+                     (ptr-write-u64 st 208 (+ ds span))
+                     (ptr-write-u64 st 216 marks)
+                     (ptr-write-u64 st 224 starts)
+                     (ptr-write-u64 st 232 size)
+                     (ptr-write-u64 st 240 span)
+                     1))))
           (defun nl_cold_bias_file (cpath tbl tlen ctotal)
             (let ((fd (syscall-direct 2 cpath 2 0 0 0 0)))
               (if (< fd 0) 0
@@ -63357,6 +63294,8 @@ Keep this source-only boundary usable by Windows preflight and host controls."
                                                   (+ o ,(+ nelisp-standalone--cold-fixed-base 1024))
                                                 (+ (- o ctotal) ,nelisp-standalone--cold-fixed-ib))))))
                          (setq i (+ i 1)))
+                       (if (= ok 1)
+                           (setq ok (nl_cold_index_write fd cb ctotal)) 0)
                        (syscall-direct 11 m len 0 0 0 0)
                        (syscall-direct 3 fd 0 0 0 0 0)
                        ok)))))))
@@ -63411,7 +63350,7 @@ Keep this source-only boundary usable by Windows preflight and host controls."
     ;; flag or selected companion) -- this is a no-op. Path selection lives
     ;; in the driver; this loader never probes a shared marker. A non-zero
     ;; C-string pointer names the selected image, and is
-    ;; validated (`nl_cold_header_invalid_p', `nl_cold_reloc_table_valid_p')
+    ;; validated by the header bounds check and packed relocation decoder
     ;; before any of its contents are trusted.
     ;; Increment 2: the header (header+8 = `slen', the COALESCED total since
     ;; Increment 1's streaming dump fix) is read FIRST -- before touching
@@ -63526,9 +63465,13 @@ Keep this source-only boundary usable by Windows preflight and host controls."
                                   (trl (if (= fast 1) tbl (+ tbl (+ (* tlen 8) 16))))
                                   (trl_n (nl_fa_read_all fd trl 48 0))
                                   (rok (if (= fast 1) 1 (nl_cold_reloc_read fd tbl tlen)))
-                                  (liveonly (if (= (heap-read-u64 trl 8) 5) 1 0)))
-                                ;; Doc 242 S2 version 5: content, intern section, trailer,
-                                ;; relocation section (read on the fallback path only).
+                                  (sidx (if (and (= rok 1) (= iok 1) (= dok 1)
+                                                  (= (nl_cold_trailer_valid_p trl trl_n) 1))
+                                             (nl_cold_index_read fd ds slen tlen fast
+                                                                 (if (= fast 1) (+ trl 48) 0))
+                                           0)))
+                                ;; Fixed layout: content, intern, trailer, packed relocation,
+                                ;; then the v6 start index.
                                  '(;; Doc 241 S3.1: file order is relocation section, content,
                                 ;; intern section, trailer.  ROK: 1 read, 0 not a
                                 ;; version-4 image, 2 malformed section.
@@ -63538,11 +63481,7 @@ Keep this source-only boundary usable by Windows preflight and host controls."
                                 ;; (IOK = 0: malformed or a dense version-2 image).
                                 (iok (nl_cold_read_intern fd ib isz oldib))
                                 (trl (+ tbl (+ (* tlen 8) 16)))
-                                (trl_n (nl_fa_read_all fd trl 48 0))
-                                ;; Trailer version 4 (Doc 241; Doc 223 live-only
-                                ;; layout): no free block, no mark, no hole run.
-                                ;; Version 2 and any other version are refused.
-                                (liveonly (if (= (heap-read-u64 trl 8) 4) 1 0))))
+                                (trl_n (nl_fa_read_all fd trl 48 0))))
                            )
                            (seq
                             (nl_os_close_handle fd)
@@ -63567,10 +63506,17 @@ Keep this source-only boundary usable by Windows preflight and host controls."
                                                     (nl_cold_reloc_rebase tbl tlen ds slen ib
                                                                           ,(+ nelisp-standalone--cold-fixed-base 1024)
                                                                           ,nelisp-standalone--cold-fixed-ib))
-                                               '(nl_cold_reloc_unpack tbl tlen ds slen ib)) 0) 1 0))
-                                  (seq (nl_cold_reject_scrub ds slen tbl tlen ib isz)
+                                               '(nl_cold_reloc_unpack tbl tlen ds slen ib)) 0) 1
+                                      ,(if (nelisp-standalone--cold-v5-p)
+                                           '(if (= sidx 0) 1
+                                              (if (= (nl_cold_index_publish sidx ds slen) 0) 1 0))
+                                         0)))
+                                  (seq ,@(when (nelisp-standalone--cold-v5-p)
+                                             '((if (> sidx 0)
+                                                   (nl_os_free_chunk sidx (+ (nl_cold_index_bytes slen) 4096)) 0)))
+                                       (nl_cold_reject_scrub ds slen tbl tlen ib isz)
                                      (if (= base base0) (nl_cold_reject_restore base ds snap ml) 0)
-                                       (if (or (= rok 0) (= iok 0) (/= (heap-read-u64 trl 8) ,(if (nelisp-standalone--cold-v5-p) 5 4))
+                                       (if (or (= rok 0) (= iok 0) (/= (heap-read-u64 trl 8) ,(if (nelisp-standalone--cold-v5-p) 6 4))
                                                ,@(if (nelisp-standalone--cold-v5-p) '((= dok 0)) nil))
                                            (nl_cold_diag_bad_intern)
                                          (if (= (nl_cold_trailer_valid_p trl trl_n) 0)
@@ -63593,8 +63539,8 @@ Keep this source-only boundary usable by Windows preflight and host controls."
                                  '(if (= fast 1) 0
                                     (nl_cold_zero tbl (logand (+ (ptr-read-u64 (+ tbl 8) 0) 23) -8)))
                                '(nl_cold_zero tbl (logand (+ (ptr-read-u64 (+ tbl 8) 0) 23) -8)))
-                            (nl_cold_zero trl 48)
-                            (if (= liveonly 1) 0 (nl_cold_clear_marks ds (+ ds slen)))
+                            (nl_cold_zero trl ,(if (nelisp-standalone--cold-v5-p)
+                                                   '(if (= fast 1) 64 48) 48))
                             (nl_string_image_attach ds slen)
                             (ptr-write-u64 base 0 (+ 1024 slen))
                             ;; Keep the chunk-0 descriptor cursor in sync with
@@ -63604,28 +63550,11 @@ Keep this source-only boundary usable by Windows preflight and host controls."
                             ;; see the bootstrap cursor (1024).
                             (ptr-write-u64 (+ base 784) 0 (+ 1024 slen))
                             (ptr-write-u64 (+ base 840) 0 (+ ib isz))
-                            ;; PERF: the dumped image carries the dumping run's
-                            ;; FREE blocks (mark 2; the prelude's swept
-                            ;; garbage, most of the image).  Clearing them to
-                            ;; mark 0 (old behaviour) and leaving every free
-                            ;; list empty made that memory permanently dead:
-                            ;; all post-boot allocation bumped into fresh
-                            ;; pages/chunks (page faults, growth, ~3x slower
-                            ;; `--load').  Keep them free and rebuild the free
-                            ;; lists from the header walk, as a GC sweep does.
-                            ;; A live-only image has no free block: the two header walks
-                            ;; (coalesce and relink) would find nothing, so only the
-                            ;; allocator's run and bucket state is reset.
-                            (if (= liveonly 1)
-                                (seq (nl_alloc_run_reset) (nl_gc_clear_freelist_buckets 0))
-                              (nl_gc_coalesce_and_rebuild_freelist))
-                            ;; Holes are reusable but not permanent: map them
-                            ;; before the first allocation lands in one.  A live-only
-                            ;; image has none (pdumper has no hole map): publish only
-                            ;; where the image is.
-                            (if (= liveonly 1)
-                                (nl_boot_hole_map_none ds (+ ds slen))
-                              (nl_boot_hole_map_build ds (+ ds slen)))
+                            ;; Both accepted formats contain only live,
+                            ;; unmarked blocks with no holes.
+                            (nl_alloc_run_reset)
+                            (nl_gc_clear_freelist_buckets 0)
+                            (nl_boot_hole_map_none ds (+ ds slen))
                             ;; image end: lets the pointer-keyed macro/function
                             ;; caches treat image objects as cacheable (see
                             ;; `nl_cache_boot_p').
