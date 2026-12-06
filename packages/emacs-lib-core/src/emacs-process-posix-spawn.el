@@ -396,8 +396,10 @@ TTY is a slave path to open as the controlling terminal after setsid."
                        (_ (list 'file-error (format "OS error %d" (- fd)))))))
         (signal (car failure) (list operation (cadr failure) file))))))
 
-(defun emacs-process-posix-spawn-redirected (program args directory infile stdout stderr)
+(defun emacs-process-posix-spawn-redirected (program args directory infile stdout stderr
+                                                    &optional wait)
   "Start PROGRAM with ARGS in DIRECTORY and return its process vector.
+With WAIT, block for its status instead.  WAIT requires no output pipe.
 INFILE defaults to /dev/null.  STDOUT is a filename, t for a blocking
 capture pipe, or nil to discard.  STDERR is a filename, t to merge, or
 nil to discard.  Both filenames must already be resolved."
@@ -458,6 +460,7 @@ nil to discard.  Both filenames must already be resolved."
               (emacs-process-posix--clear-signal-mask mask)
               (syscall-direct 59 path argv envp 0 0 0)
               (syscall-direct 60 127 0 0 0 0 0))
+             (wait (emacs-process-posix--wait-exit pid mask))
              (t
               (setq started t)
               (vector 1886547811 pid reader 0 0 -1)))))
@@ -470,30 +473,32 @@ nil to discard.  Both filenames must already be resolved."
         (syscall-direct 3 reader 0 0 0 0 0))
       (emacs-process-posix--release-memory emacs-process-posix--spawn-memory))))
 
-(defun emacs-process-posix--wait-exit (pid)
-  "Wait in the kernel for PID, retrying only on EINTR."
-  (let ((emacs-process-posix--spawn-memory nil)
-        (emacs-process-posix--spawn-arena nil))
-    (unwind-protect
-        (let ((status (emacs-process-posix--allocate 8))
-              (waited -4))
-          (while (= waited -4)
-            (setq waited (syscall-direct 61 pid status 0 0 0 0)))
-          (if (< waited 0)
-              1
-            (let* ((word (ptr-read-u32 status 0))
-                   (number (logand word 127)))
-              (if (zerop number)
-                  (logand (ash word -8) 255)
-                (require 'emacs-network-ffi)
-                (require 'nl-ffi)
-                (ffi:library emacs-network-ffi-libc-path)
-                (let ((pointer (nl-ffi--invoke 'emacs-process-signal-message
-                                              "strsignal" '(:sint32) :pointer
-                                              (list number))))
-                  (if (and (integerp pointer) (> pointer 0))
-                      (nl-ffi-get-string pointer)
-                    (format "Signal %d" number)))))))
-      (emacs-process-posix--release-memory emacs-process-posix--spawn-memory))))
+(defun emacs-process-posix--wait-exit (pid &optional status)
+  "Wait in the kernel for PID, retrying only on EINTR.
+Use STATUS as a wait-status pointer if the spawn arena is still live."
+  (if (not status)
+      (let ((emacs-process-posix--spawn-memory nil)
+            (emacs-process-posix--spawn-arena nil))
+        (unwind-protect
+            (emacs-process-posix--wait-exit pid (emacs-process-posix--allocate 8))
+          (emacs-process-posix--release-memory emacs-process-posix--spawn-memory)))
+    (let ((waited -4))
+      (while (= waited -4)
+        (setq waited (syscall-direct 61 pid status 0 0 0 0)))
+      (if (< waited 0)
+          1
+        (let* ((word (ptr-read-u32 status 0))
+               (number (logand word 127)))
+          (if (zerop number)
+              (logand (ash word -8) 255)
+            (require 'emacs-network-ffi)
+            (require 'nl-ffi)
+            (ffi:library emacs-network-ffi-libc-path)
+            (let ((pointer (nl-ffi--invoke 'emacs-process-signal-message
+                                          "strsignal" '(:sint32) :pointer
+                                          (list number))))
+              (if (and (integerp pointer) (> pointer 0))
+                  (nl-ffi-get-string pointer)
+                (format "Signal %d" number)))))))))
 
 (provide 'emacs-process-posix-spawn)

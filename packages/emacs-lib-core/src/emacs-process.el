@@ -1077,24 +1077,25 @@ passed as argv values, never interpolated into shell code."
                              (t (and stdout t))))
                (proc (emacs-process-posix-spawn-redirected
                       program args dir (and infile (expand-file-name infile))
-                      stdout stderr)))
-          (if async
-              (progn
-                (emacs-process--native-put-metadata
-                 proc (list :name "call-process" :command (cons program args)
-                            :query-on-exit :off
-                            :sentinel (lambda (child _event) (delete-process child))))
-                (cons nil ""))
+                      stdout stderr (and (not async) (not (eq stdout t))))))
+          (cond
+           (async
+            (emacs-process--native-put-metadata
+             proc (list :name "call-process" :command (cons program args)
+                        :query-on-exit :off
+                        :sentinel (lambda (child _event) (delete-process child))))
+            (cons nil ""))
+           ((not (eq stdout t)) (cons proc ""))
+           (t
             (unwind-protect
                 (let (chunks chunk)
-                  (when (eq stdout t)
-                    (while (setq chunk (nelisp-process-read-output proc 8192 raw))
-                      (push chunk chunks)))
+                  (while (setq chunk (nelisp-process-read-output proc 8192 raw))
+                    (push chunk chunks))
                   (let ((status (emacs-process-posix--wait-exit (aref proc 1))))
                     ;; Mark the child reaped before releasing its descriptors.
                     (aset proc 3 1)
                     (cons status (apply #'concat (nreverse chunks)))))
-              (nelisp-process-delete proc))))
+              (nelisp-process-delete proc)))))
       ;; Older substrate targets provide the original capture primitive.
       (let ((command (emacs-process--call-process-command program infile destination args cwd)))
         (if (eq real 0)
