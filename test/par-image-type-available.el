@@ -1,5 +1,6 @@
 ;;; -*- lexical-binding: t; -*-
-;; GNU reference: Emacs 31.1 configured --without-x, with no image decoders.
+;; GNU X supports the same built-in bitmap types. The remaining entries
+;; are pinned to the codecs available on the NeLisp reader.
 (require 'image)
 (dolist (type '(png jpeg gif svg webp xpm xbm pbm tiff imagemagick postscript unknown-image))
   (princ (format "%-14s %S %S %S\n" type

@@ -264,13 +264,23 @@ or omitted means use the selected frame."
       (or (image-search-load-path file) file)
     file))
 
+(defun emacs-cc-image-1--intrinsic-size (spec data)
+  (let* ((properties (cdr spec))
+         (type (plist-get properties :type))
+         (width (plist-get properties :width))
+         (height (plist-get properties :height)))
+    (if (and (eq type 'xbm) (integerp width) (> width 0)
+             (integerp height) (> height 0))
+        (cons width height)
+      (emacs-cc-image-1--header-size type data))))
+
 (defun emacs-cc-image-1--header (spec)
   (let* ((properties (cdr spec))
          (type (plist-get properties :type))
          (data (plist-get properties :data))
          (file (plist-get properties :file)))
     (cond
-     ((stringp data) (emacs-cc-image-1--header-size type data))
+     ((stringp data) (emacs-cc-image-1--intrinsic-size spec data))
      ((stringp file)
       (let* ((path (emacs-cc-image-1--file file))
              (attributes (file-attributes path 'integer))
@@ -346,15 +356,263 @@ FRAME defaults to the selected frame."
     (when (and frame (not (eq frame t)) (not (frame-live-p frame)))
       (signal 'wrong-type-argument (list 'frame-live-p frame)))
     nil))
+(defconst emacs-cc-image-1--lisp-decoders
+  '((xpm . emacs-cc-image-1--decode-xpm)
+    (xbm . emacs-cc-image-1--decode-xbm)
+    (pbm . emacs-cc-image-1--decode-pbm)))
+
+(defun emacs-cc-image-1--invalid-data ()
+  (error "Invalid image data"))
+
+(defun emacs-cc-image-1--surface (width height)
+  (let ((stride (* width 4)))
+    (unless (and (> width 0) (> height 0)
+                 (<= (* stride height) emacs-cc-image-1--cache-byte-limit))
+      (error "Image dimensions exceed the surface limit"))
+    (vector width height stride 'cairo-argb32
+            (string-as-unibyte (make-string (* stride height) 0)))))
+
+(defun emacs-cc-image-1--rgb-pixel (red green blue)
+  (unibyte-string blue green red 255))
+
+(defun emacs-cc-image-1--color (name fallback frame)
+  (let ((rgb (and (stringp name)
+                  (or (ignore-errors (emacs-cc-xfaces-1--color name))
+                      (and (fboundp 'color-values)
+                           (ignore-errors (color-values name frame)))))))
+    (if rgb (emacs-cc-image-1--rgb-pixel (ash (car rgb) -8)
+                                        (ash (cadr rgb) -8)
+                                        (ash (caddr rgb) -8))
+      fallback)))
+
+(defun emacs-cc-image-1--bitmap-colors (spec frame)
+  (let* ((p (cdr spec))
+         (black (emacs-cc-image-1--rgb-pixel 0 0 0))
+         (white (emacs-cc-image-1--rgb-pixel 255 255 255))
+         (fg (emacs-cc-image-1--color (frame-parameter frame 'foreground-color) black frame))
+         (bg (emacs-cc-image-1--color (frame-parameter frame 'background-color) white frame)))
+    (cons (emacs-cc-image-1--color (plist-get p :foreground) fg frame)
+          (emacs-cc-image-1--color (plist-get p :background) bg frame))))
+
+(defun emacs-cc-image-1--put-pixel (buffer offset pixel)
+  (aset buffer offset (aref pixel 0))
+  (aset buffer (+ offset 1) (aref pixel 1))
+  (aset buffer (+ offset 2) (aref pixel 2))
+  (aset buffer (+ offset 3) (aref pixel 3)))
+
+(defun emacs-cc-image-1--decode-xbm (data size spec frame)
+  (let* ((width (car size))
+         (height (cdr size))
+         (surface (emacs-cc-image-1--surface width height))
+         (pixels (aref surface 4))
+         (colors (emacs-cc-image-1--bitmap-colors spec frame))
+         (raw (and (plist-get (cdr spec) :width) (plist-get (cdr spec) :height)))
+         (word-size (if (and (not raw) (string-match "\\_<short\\_>" data)) 16 8))
+         (offset (if raw 0 (and (string-match "{" data) (match-end 0))))
+         (output 0)
+         word)
+    (unless offset (emacs-cc-image-1--invalid-data))
+    (dotimes (_ height)
+      (dotimes (x width)
+        (when (zerop (% x word-size))
+          (if raw
+              (progn
+                (when (>= offset (length data)) (emacs-cc-image-1--invalid-data))
+                (setq word (aref data offset) offset (1+ offset)))
+            (unless (and (string-match "[ \t\r\n,]*\\(0[xX][[:xdigit:]]+\\|[0-9]+\\)" data offset)
+                         (= offset (match-beginning 0)))
+              (emacs-cc-image-1--invalid-data))
+            (let ((token (match-string 1 data)))
+              (setq offset (match-end 0)
+                    word (cond
+                          ((string-match-p "^0[xX]" token)
+                           (string-to-number (substring token 2) 16))
+                          ((string-prefix-p "0" token) (string-to-number token 8))
+                          (t (string-to-number token)))))))
+        (emacs-cc-image-1--put-pixel pixels output
+                                     (if (zerop (logand word 1)) (cdr colors) (car colors)))
+        (setq word (ash word -1) output (+ output 4))))
+    surface))
+
+(defun emacs-cc-image-1--pnm-number (data offset &optional one-bit)
+  (unless (and (string-match
+                (concat "\\(?:[ \t\r\n\f]\\|#[^\r\n]*[\r\n]\\)*\\("
+                        (if one-bit "[01]" "[0-9]+") "\\)")
+                data offset)
+               (= offset (match-beginning 0)))
+    (emacs-cc-image-1--invalid-data))
+  (string-to-number (match-string 1 data)))
+
+(defun emacs-cc-image-1--decode-pbm (data size spec frame)
+  (let* ((kind (- (aref data 1) ?0))
+         (raw (> kind 3))
+         (mono (memq kind '(1 4)))
+         (rgb (memq kind '(3 6)))
+         (width (car size))
+         (height (cdr size))
+         (surface (emacs-cc-image-1--surface width height))
+         (pixels (aref surface 4))
+         (colors (and mono (emacs-cc-image-1--bitmap-colors spec frame)))
+         (offset (progn
+                   (emacs-cc-image-1--pnm-number data 2)
+                   (emacs-cc-image-1--pnm-number data (match-end 0))
+                   (match-end 0)))
+         (maximum 1)
+         (output 0)
+         (length (length data)))
+    (unless mono
+      (setq maximum (emacs-cc-image-1--pnm-number data offset)
+            offset (match-end 0))
+      (unless (<= 1 maximum 65535) (emacs-cc-image-1--invalid-data)))
+    (when raw
+      (unless (and (< offset length) (memq (aref data offset) '(32 9 10 13 12)))
+        (emacs-cc-image-1--invalid-data))
+      (setq offset (1+ offset)))
+    (let ((bytes (if (> maximum 255) 2 1)))
+      (dotimes (_ height)
+        (let ((bits 0))
+          (dotimes (x width)
+            (cond
+             (mono
+              (if raw
+                  (when (zerop (% x 8))
+                    (when (>= offset length) (emacs-cc-image-1--invalid-data))
+                    (setq bits (aref data offset) offset (1+ offset)))
+                (setq bits (ash (emacs-cc-image-1--pnm-number data offset t) 7)
+                      offset (match-end 0)))
+              (emacs-cc-image-1--put-pixel
+               pixels output (if (zerop (logand bits 128)) (cdr colors) (car colors)))
+              (setq bits (ash bits 1)))
+             (t
+              (dotimes (channel (if rgb 3 1))
+                (let ((value
+                       (if raw
+                           (prog1
+                               (if (<= (+ offset bytes) length)
+                                   (emacs-cc-image-1--uint data offset bytes)
+                                 (emacs-cc-image-1--invalid-data))
+                             (setq offset (+ offset bytes)))
+                         (prog1 (emacs-cc-image-1--pnm-number data offset)
+                           (setq offset (match-end 0))))))
+                  (when (> value maximum) (emacs-cc-image-1--invalid-data))
+                  (setq value (ash (/ (* value 65535) maximum) -8))
+                  (if rgb (aset pixels (+ output (- 2 channel)) value)
+                    (aset pixels output value)
+                    (aset pixels (+ output 1) value)
+                    (aset pixels (+ output 2) value))))
+              (aset pixels (+ output 3) 255)))
+            (setq output (+ output 4))))))
+    surface))
+
+(defun emacs-cc-image-1--xpm-string (data offset)
+  (unless (string-match
+           "\\(?:/\\*\\(?:[^*]\\|\\*[^/]\\)*\\*/\\)\\|\\(\"\\(?:[^\"\\\\]\\|\\\\.\\)*\"\\)"
+           data offset)
+    (emacs-cc-image-1--invalid-data))
+  (while (not (match-beginning 1))
+    (unless (string-match
+             "\\(?:/\\*\\(?:[^*]\\|\\*[^/]\\)*\\*/\\)\\|\\(\"\\(?:[^\"\\\\]\\|\\\\.\\)*\"\\)"
+             data (match-end 0))
+      (emacs-cc-image-1--invalid-data)))
+  (cons (car (read-from-string (match-string 1 data))) (match-end 0)))
+
+(defun emacs-cc-image-1--xpm-color (line cpp spec frame)
+  (let ((offset cpp)
+        color symbolic gray mono)
+    (while (string-match "[ \t]+\\(c\\|s\\|g4?\\|m\\)[ \t]+\\([^ \t]+\\(?:[ \t]+[^ \t]+\\)*\\)"
+                         line offset)
+      (let* ((key (match-string 1 line))
+             (value (match-string 2 line))
+             (start (match-beginning 2))
+             (next (if (string-match "[ \t]+\\(?:c\\|s\\|g4?\\|m\\)[ \t]+" value)
+                       (+ start (match-beginning 0))
+                     (length line))))
+        (setq value (substring line start next) offset next)
+        (pcase key
+          ("c" (setq color value))
+          ("s" (setq symbolic value))
+          ((or "g" "g4") (setq gray value))
+          ("m" (setq mono value)))))
+    (setq color (or (cdr (assoc symbolic (plist-get (cdr spec) :color-symbols)))
+                    color gray mono))
+    (if (and color (string-equal (downcase color) "none"))
+        (unibyte-string 0 0 0 0)
+      (emacs-cc-image-1--color color (car (emacs-cc-image-1--bitmap-colors spec frame)) frame))))
+
+(defun emacs-cc-image-1--decode-xpm (data size spec frame)
+  (let* ((width (car size))
+         (height (cdr size))
+         (surface (emacs-cc-image-1--surface width height))
+         (pixels (aref surface 4))
+         (start (string-match "{" data))
+         (header (and start (emacs-cc-image-1--xpm-string data (1+ start))))
+         (fields (and header (split-string (car header))))
+         (colors (string-to-number (or (nth 2 fields) "")))
+         (cpp (string-to-number (or (nth 3 fields) "")))
+         (offset (cdr header))
+         (palette (make-hash-table :test 'equal))
+         (output 0))
+    (unless (and (> colors 0) (> cpp 0)) (emacs-cc-image-1--invalid-data))
+    (dotimes (_ colors)
+      (let* ((entry (emacs-cc-image-1--xpm-string data offset))
+             (line (car entry)))
+        (setq offset (cdr entry))
+        (unless (>= (length line) cpp) (emacs-cc-image-1--invalid-data))
+        (puthash (substring line 0 cpp)
+                 (emacs-cc-image-1--xpm-color line cpp spec frame) palette)))
+    (dotimes (_ height)
+      (let* ((entry (emacs-cc-image-1--xpm-string data offset))
+             (row (car entry)))
+        (setq offset (cdr entry))
+        (unless (= (length row) (* width cpp)) (emacs-cc-image-1--invalid-data))
+        (dotimes (x width)
+          (let ((pixel (gethash (substring row (* x cpp) (* (1+ x) cpp)) palette)))
+            (unless pixel (emacs-cc-image-1--invalid-data))
+            (emacs-cc-image-1--put-pixel pixels output pixel)
+            (setq output (+ output 4))))))
+    surface))
+
+(defun emacs-cc-image-1--image-data (spec)
+  (let ((data (plist-get (cdr spec) :data))
+        (file (plist-get (cdr spec) :file)))
+    (cond
+     ((stringp data) (string-as-unibyte data))
+     ((stringp file)
+      (with-temp-buffer
+        (set-buffer-multibyte nil)
+        (insert-file-contents-literally (emacs-cc-image-1--file file))
+        (buffer-string)))
+     (t (emacs-cc-image-1--invalid-data)))))
+
+(defun emacs-image-surface (spec &optional frame)
+  "Return the decoded surface for visible image SPEC on FRAME, or nil.
+The returned vector is [WIDTH HEIGHT STRIDE FORMAT PIXELS].  FORMAT is
+cairo-argb32.  PIXELS is a unibyte buffer in Cairo native-endian,
+premultiplied ARGB32 format.  Treat the vector and buffer as read-only.
+Dimensions are intrinsic.  The painter applies display scaling using
+the dimensions from image-size, taking the spec margins into account."
+  (when (emacs-cc-image-1--valid-spec-p spec)
+    (let* ((type (plist-get (cdr spec) :type))
+           (decoder (cdr (assq type emacs-cc-image-1--lisp-decoders))))
+      (when decoder
+        (condition-case nil
+            (let* ((key (emacs-cc-image-1--cache-key spec frame 'pixels))
+                   (cached (emacs-cc-image-1--cache-get key)))
+              (or cached
+                  (save-match-data
+                    (let* ((data (emacs-cc-image-1--image-data spec))
+                           (size (emacs-cc-image-1--intrinsic-size spec data))
+                           (surface (and size (funcall decoder data size spec frame))))
+                      (when surface
+                        (emacs-cc-image-1--cache-put key surface (length (aref surface 4))))))))
+          (error nil))))))
+
 (unless (fboundp 'init-image-library)
   (defun init-image-library (type)
     "Initialize image library implementing image type TYPE.
 Return t if TYPE has a usable decoder."
-    ;; Image-spec validation and redisplay's text fallback need no decoder.
-    ;; Advertise formats here only when they can produce pixels.
-    (ignore type)
-    nil))
-(defvar image-types nil
+    (and (assq type emacs-cc-image-1--lisp-decoders) t)))
+(defvar image-types (mapcar #'car emacs-cc-image-1--lisp-decoders)
   "List of potentially supported image types.
 Each element of the list is a symbol for an image type, like `jpeg' or `png'.
 To check whether it is really supported, use `image-type-available-p'.")
