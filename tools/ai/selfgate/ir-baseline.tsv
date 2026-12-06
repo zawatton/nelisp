@@ -24,3 +24,9 @@ fl	1	5840700899
 jp	3	199852767
 js	3	112287757
 sk	1	889100921
+# Buffer lifecycle and accessors on r67 (cd6e90d50), three Callgrind 3.24.0 pairs.
+# wtb range 2054483..2054486; each accessor's three runs agree exactly.
+wtb	2000	2054483
+blv	20000	20658
+dfv	20000	13778
+wlp	20000	34460

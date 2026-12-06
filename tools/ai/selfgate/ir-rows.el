@@ -164,6 +164,31 @@ defcustom and defun evaluation."
       (dotimes (i 6)
         (load (expand-file-name (format "sgsk%d.el" i) dir) nil t t)))))
 
+(defun selfgate-wtb (n)
+  "Create, use, and kill a temporary buffer."
+  (dotimes (_ n)
+    (setq selfgate-sink
+          (with-temp-buffer (insert "x") (buffer-size)))))
+
+(defun selfgate-blv (n)
+  "Read a buffer-local value from another buffer."
+  (with-temp-buffer
+    (setq-local fill-column 70)
+    (let ((buffer (current-buffer)))
+      (with-temp-buffer
+        (dotimes (_ n)
+          (setq selfgate-sink (buffer-local-value 'fill-column buffer)))))))
+
+(defun selfgate-dfv (n)
+  "Read the default of a buffer-local variable."
+  (dotimes (_ n)
+    (setq selfgate-sink (default-value 'fill-column))))
+
+(defun selfgate-wlp (n)
+  "Check the selected window's liveness."
+  (dotimes (_ n)
+    (setq selfgate-sink (window-live-p (selected-window)))))
+
 (defun selfgate-run ()
   "Run the row named by SELFGATE_ROW for SELFGATE_N iterations."
   (setq gc-cons-threshold most-positive-fixnum)
