@@ -19,3 +19,20 @@
         (remhash name table)
         (prin1 (hash-table-count table))
         (terpri)))))
+
+;; Distinct interned symbol objects must stay distinct during bucket probes.
+(let ((keys (mapcar (lambda (i) (intern (format "par-bytecomp-probe-%d" i)))
+                    (number-sequence 0 31))))
+  (dolist (test '(eq eql equal))
+    (let ((table (make-hash-table :test test :size 32))
+          (verified 0))
+      (dolist (key keys)
+        (puthash key (symbol-name key) table))
+      (dolist (key keys)
+        (when (equal (gethash key table) (symbol-name key))
+          (setq verified (1+ verified))))
+      (prin1 (list test
+                   (hash-table-count table)
+                   verified
+                   (gethash (make-symbol (symbol-name (car keys))) table)))
+      (terpri))))
