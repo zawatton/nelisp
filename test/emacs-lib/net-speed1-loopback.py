@@ -4,6 +4,7 @@ import argparse
 import json
 import os
 from pathlib import Path
+import re
 import socket
 import socketserver
 import subprocess
@@ -53,7 +54,7 @@ def run_client(command, environment):
     if completed.stderr:
         print(completed.stderr, end="")
     rows = [line for line in completed.stdout.splitlines() if line.startswith("NET ")]
-    if len(rows) != 7:
+    if len(rows) != 8:
         raise RuntimeError(completed.stdout)
     return rows
 
@@ -68,6 +69,7 @@ def batch_preamble(path):
         f"(load {json.dumps(str(core / 'emacs-network-syscall-shim.el'))} nil t t)\n"
         "(require 'emacs-process-events)\n"
         "(require 'emacs-process-builtins)\n"
+        "(require 'emacs-cc-gnutls-1)\n"
         f"(load {json.dumps(str(async_core))} nil t t)\n"
         "(defalias 'sleep-for #'nelisp-async-core--nanosleep)\n"
         "(require 'emacs-command-loop)\n"
@@ -78,12 +80,24 @@ def batch_preamble(path):
     )
 
 
+def check_blocking_poll(trace):
+    for case in ("reply", "eof"):
+        _, marker, rest = trace.partition(f"NET-TRACE {case} begin")
+        segment, end, _ = rest.partition(f"NET-TRACE {case} end")
+        if (not marker or not end or "nanosleep(" in segment
+                or not re.search(r"poll\(\[.*events=POLLIN.*\], \d+, [1-9]\d*\)\s+= [1-9]",
+                                 segment)):
+            raise SystemExit(f"{case}: no blocking readiness wake in the shared wait")
+
+
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--gnu", default="emacs")
     parser.add_argument("--nelisp", default=str(ROOT / "target/nelisp"))
     parser.add_argument("--bootstrap", type=Path,
                         help="Override the batch preamble that loads the NeLisp parity rows")
+    parser.add_argument("--require-blocking-poll", action="store_true",
+                        help="Verify readiness wakes under strace on the shared wait")
     args = parser.parse_args()
     with tempfile.TemporaryDirectory(prefix="nelisp-net-par-") as directory, \
          socketserver.ThreadingTCPServer(("127.0.0.1", 0), LoopbackPeer) as peer, \
@@ -98,7 +112,15 @@ def main():
             env = dict(os.environ, NET_PORT=str(peer.server_address[1]),
                        NET_REFUSED=str(refused.getsockname()[1]))
             gnu = run_client([args.gnu, "-Q", "--batch", "-l", str(ROWS)], env)
-            nelisp = run_client([args.nelisp, "--load", str(preamble)], env)
+            command = [args.nelisp, "--load", str(preamble)]
+            if args.require_blocking_poll:
+                trace = Path(directory) / "poll.trace"
+                env["NET_TRACE_WAIT"] = "1"
+                command = ["strace", "-qq", "-e", "poll,nanosleep,clock_nanosleep,write",
+                           "-o", str(trace), *command]
+            nelisp = run_client(command, env)
+            if args.require_blocking_poll:
+                check_blocking_poll(trace.read_text(encoding="utf-8"))
         finally:
             peer.shutdown()
     for row in nelisp:

@@ -3,15 +3,17 @@
 (defvar net-speed1-port (string-to-number (getenv "NET_PORT")))
 (defvar net-speed1-received "")
 (defvar net-speed1-event nil)
+(defvar net-speed1-max-chunk 0)
 
 (defun net-speed1-filter (_process chunk)
-  (setq net-speed1-received (concat net-speed1-received chunk)))
+  (setq net-speed1-received (concat net-speed1-received chunk)
+        net-speed1-max-chunk (max net-speed1-max-chunk (string-bytes chunk))))
 
 (defun net-speed1-sentinel (_process event)
   (setq net-speed1-event event))
 
 (defun net-speed1-connect (&optional coding)
-  (setq net-speed1-received "" net-speed1-event nil)
+  (setq net-speed1-received "" net-speed1-event nil net-speed1-max-chunk 0)
   (make-network-process :name "net-speed1" :family 'ipv4 :host "127.0.0.1"
                         :service net-speed1-port :coding (or coding 'binary)
                         :filter #'net-speed1-filter :sentinel #'net-speed1-sentinel
@@ -28,7 +30,11 @@
                 (< (float-time) until))
       (accept-process-output process .1))))
 
-(let ((process (net-speed1-connect)))
+(defun net-speed1-trace (event phase)
+  (when (getenv "NET_TRACE_WAIT")
+    (message "NET-TRACE %s %s" event phase)))
+
+(let ((process (let ((read-process-output-max 2)) (net-speed1-connect))))
   (unwind-protect
       (progn
         (process-send-string process "parts\n")
@@ -36,7 +42,9 @@
         (unless (equal net-speed1-received "abc") (error "missing first part"))
         (process-send-string process "next\n")
         (net-speed1-drain process 6)
-        (net-speed1-expect (equal net-speed1-received "abcdef") "partial-reads"))
+        (net-speed1-expect (and (equal net-speed1-received "abcdef")
+                                (= net-speed1-max-chunk 2))
+                           "partial-reads"))
     (delete-process process)))
 
 (let ((process (net-speed1-connect 'utf-8-unix)))
@@ -59,8 +67,10 @@
   (unwind-protect
       (progn
         (process-send-string process "wait\n")
+        (net-speed1-trace "reply" "begin")
         (let ((start (float-time)))
           (accept-process-output process 1)
+          (net-speed1-trace "reply" "end")
           (net-speed1-expect (and (equal net-speed1-received "ok")
                                   (< (- (float-time) start) .6))
                              "reply-wakes-wait")))
@@ -70,10 +80,13 @@
   (unwind-protect
       (progn
         (process-send-string process "eof\n")
-        (let ((start (float-time)))
-          (accept-process-output process 1)
+        (net-speed1-trace "eof" "begin")
+        (let* ((start (float-time))
+               (activity (accept-process-output process 1)))
+          (net-speed1-trace "eof" "end")
           (net-speed1-expect
-           (and (eq (process-status process) 'closed)
+           (and (not activity)
+                (eq (process-status process) 'closed)
                 (equal net-speed1-received "")
                 (equal net-speed1-event "connection broken by remote peer\n")
                 (< (- (float-time) start) .6))
@@ -99,6 +112,11 @@
         (net-speed1-drain process 6)
         (net-speed1-expect (equal net-speed1-received "stored") "flow-control"))
     (delete-process process)))
+
+(net-speed1-expect
+ (eq (if (gnutls-available-p) 'backend 'fallback)
+     (if (fboundp 'nelisp-socket-recv) 'fallback 'backend))
+ "tls-capability")
 
 (when (fboundp 'emacs-process-events--send-socket)
   (let ((send (symbol-function 'nelisp-socket-send))

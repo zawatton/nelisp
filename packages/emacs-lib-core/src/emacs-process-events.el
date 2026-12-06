@@ -114,10 +114,12 @@ elisp do not have a kernel pid; we hand out ids from this counter.")
 
 (defun emacs-process-events--resolve-process (process)
   "Resolve a process object, process name, buffer, or current buffer."
-  (if (stringp process)
-      (or (get-process process)
-          (error "Process %s does not exist" process))
-    (emacs-process-builtins--resolve-process process)))
+  (cond
+   ((emacs-process-events--processp process) process)
+   ((stringp process)
+    (or (get-process process)
+        (error "Process %s does not exist" process)))
+   (t (emacs-process-builtins--resolve-process process))))
 
 (defun emacs-process-events--get (proc idx)
   (emacs-process-events--require-process proc)
@@ -431,40 +433,53 @@ async filters never fire (Doc 06 C1)."
           (push fd fds))))
     fds))
 
+(defun emacs-process-events--ready-fds (fds)
+  "Return the ready members of FDS in poll order, without waiting."
+  (cond
+   ((null fds) nil)
+   ((and (null (cdr fds)) (eq system-type 'gnu/linux)
+         (fboundp 'nelisp-socket-poll))
+    (and (nelisp-socket-poll (car fds) nil 0) fds))
+   (t
+    (let* ((count (length fds))
+           (buf (nl-ffi-malloc (* count 8)))
+           (index 0)
+           (ready nil))
+      (unwind-protect
+          (progn
+            (dolist (fd fds)
+              (nl-ffi-write-i32 buf (* index 8) fd)
+              (nl-ffi-write-i16 buf (+ (* index 8) 4) 1)
+              (nl-ffi-write-i16 buf (+ (* index 8) 6) 0)
+              (setq index (1+ index)))
+            (when (> (emacs-network-ffi--call
+                      "poll" [:sint32 :pointer :sint32 :sint32] buf count 0) 0)
+              (setq index 0)
+              (dolist (fd fds)
+                (unless (zerop (nl-ffi-read-i16 buf (+ (* index 8) 6)))
+                  (push fd ready))
+                (setq index (1+ index)))))
+        (nl-ffi-free buf))
+      (nreverse ready)))))
+
 (defun emacs-process-events-dispatch-pending (&optional process just-this-one)
   "Poll registered network/pipe fds without waiting; dispatch ready callbacks.
 Return activity for PROCESS, or any activity when nil.  Native subprocess
 reaping belongs to emacs-process; this registry never reaps unrelated PIDs."
-  (let* ((fds (if (and process just-this-one)
-                  (list (process-id-fd process))
-                (emacs-process-events--all-fds)))
-         (count (length fds)) (any nil))
-    (when (> count 0)
-      (let ((buf (nl-ffi-malloc (* count 8))) (index 0))
-        (unwind-protect
-            (progn
-              (dolist (fd fds)
-                (nl-ffi-write-i32 buf (* index 8) fd)
-                (nl-ffi-write-i16 buf (+ (* index 8) 4) 1)
-                (nl-ffi-write-i16 buf (+ (* index 8) 6) 0)
-                (setq index (1+ index)))
-              (when (> (emacs-network-ffi--call
-                        "poll" [:sint32 :pointer :sint32 :sint32] buf count 0) 0)
-                (setq index 0)
-                (dolist (fd fds)
-                  (let ((target (emacs-process-events--lookup-by-fd fd)))
-                    (when (and target (/= 0 (nl-ffi-read-i16 buf (+ (* index 8) 6))))
-                      (let ((activity nil))
-                        (if (eq (emacs-process-events--get target 3) 'network-server)
-                            (let ((child t))
-                              (while child
-                                (setq child (emacs-process-events--accept-child target))
-                                (when child (setq activity t))))
-                          (setq activity (emacs-process-events--read-and-dispatch target)))
-                        (when (and activity (or (null process) (eq process target)))
-                          (setq any t)))))
-                  (setq index (1+ index)))))
-          (nl-ffi-free buf))))
+  (let ((fds (if (and process just-this-one)
+                 (list (process-id-fd process))
+               (emacs-process-events--all-fds)))
+        (any nil))
+    (dolist (fd (emacs-process-events--ready-fds fds))
+      (let ((target (emacs-process-events--lookup-by-fd fd))
+            (activity nil))
+        (when target
+          (if (eq (emacs-process-events--get target 3) 'network-server)
+              (while (emacs-process-events--accept-child target)
+                (setq activity t))
+            (setq activity (emacs-process-events--read-and-dispatch target)))
+          (when (and activity (or (null process) (eq process target)))
+            (setq any t)))))
     (let ((reaped (emacs-process-events--reap-children)))
       (when (and reaped
                  (or (null process)
@@ -632,7 +647,7 @@ Returns t if dispatch happened, nil if peer closed."
             (save-current-buffer
               (save-match-data
                 (funcall sent proc "connection broken by remote peer\n"))))))
-      t)
+      nil)
      ((stringp chunk)
       (let ((filt (emacs-process-events--get proc 5))
             ;; C4: decode the raw bytes per the process's decoding

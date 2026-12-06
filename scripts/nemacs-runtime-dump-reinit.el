@@ -171,7 +171,7 @@ the Lisp watcher registry."
   t)
 
 (defun nemacs-runtime-dump-reinit-prepare (root)
-  "Byte-compile reinit helpers and record the load path for ROOT."
+  "Prepare startup bytecode and record the load path for ROOT."
   (require 'bytecomp)
   (let ((pin-file (expand-file-name "tools/ai/compall-baked-pin.txt" root))
         (had-log (get-buffer byte-compile-log-buffer))
@@ -183,21 +183,31 @@ the Lisp watcher registry."
           (let ((name (car (split-string line "[ \t]+" t))))
             (when (and name (not (string-prefix-p "#" name)))
               (push name pinned))))))
-    ;; Shared providers are owned by their native-row or library build.
-    ;; A pinned reinit helper must keep its source closure even in the seed
-    ;; dump, before compall has generated its row.
+    ;; Keep existing native rows and pin-list ownership.  Compile the cold
+    ;; socket setup path without connecting or retaining any socket state.
     (dolist (name '(nemacs-runtime-dump-reinit--standard-search-p
                     nemacs-runtime-dump-reinit--normalize-path
                     nemacs-runtime-dump-reinit--relocate
                     nemacs-runtime-dump-reinit--relocate-tree
                     nemacs-runtime-dump-reinit--relocate-load-path
-                    nemacs-runtime-dump-reinit))
-      (let* ((fn (symbol-function name))
+                    nemacs-runtime-dump-reinit
+                    emacs-network-ffi-client-tcp
+                    emacs-network-ffi--call
+                    emacs-network-ffi--socket
+                    emacs-network-ffi--connect-inet
+                    emacs-network-ffi--make-sockaddr-in
+                    emacs-network-ffi--parse-ipv4
+                    emacs-network-ffi--set-nonblocking
+                    emacs-network-syscall-shim--call
+                    nl-ffi-shim--inet-pton
+                    emacs-process-events--resolve-process
+                    emacs-process-builtins--resolve-process))
+      (let* ((fn (and (fboundp name) (symbol-function name)))
              (body (and (fboundp 'nelisp--closure-cons)
                         (nthcdr 3 (nelisp--closure-cons fn))))
              (record (and body (boundp 'nelisp--fx-table)
                           (gethash body nelisp--fx-table))))
-        (unless (or (member (symbol-name name) pinned)
+        (unless (or (null fn) (member (symbol-name name) pinned)
                     (and (vectorp record) (<= (aref record 1) -16))
                     (subrp fn) (byte-code-function-p fn)
                     (byte-code-function-p (byte-compile name)))

@@ -9,8 +9,9 @@
     (unless (emacs-cc-gnutls-1--processp proc) (signal 'wrong-type-argument (list 'processp proc)))
     nil))
 (unless (fboundp 'gnutls-available-p)
-  (defun gnutls-available-p () "Return GnuTLS capabilities in this instance."
-    '(Key\ Share Post\ Handshake\ Auth PSK\ Key\ Exchange\ Modes Cookie Supported\ Versions Early\ Data Pre\ Shared\ Key Session\ Ticket Record\ Size\ Limit Compress\ Certificate Extended\ Master\ Secret Encrypt-then-MAC Server\ Certificate\ Type Client\ Certificate\ Type ALPN SRTP Signature\ Algorithms Supported\ EC\ Point\ Formats Supported\ Groups OCSP\ Status\ Request Maximum\ Record\ Size Server\ Name\ Indication macs AEAD-ciphers ciphers digests gnutls3 ClientHello\ Padding gnutls)))
+  (defun gnutls-available-p ()
+    "Return nil because this runtime has no process GnuTLS backend."
+    nil))
 (unless (fboundp 'gnutls-boot)
   (defun gnutls-boot (proc type proplist)
     "Initialize GnuTLS client PROC with TYPE and PROPLIST."
