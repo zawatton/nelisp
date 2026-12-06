@@ -155,7 +155,8 @@ a byte-code function's sources."
   (let ((tbl (make-hash-table :test 'eq)))
     (dolist (file (append (when (file-directory-p "vendor/staged-emacs-lisp")
                            (directory-files "vendor/staged-emacs-lisp" t "\\.el\\'"))
-                         '("vendor/emacs-lisp/emacs-lisp/regexp-opt.el")))
+                         '("vendor/emacs-lisp/emacs-lisp/regexp-opt.el"
+                           "vendor/emacs-lisp/env.el")))
       (dolist (form (condition-case nil (compall-gen--read-forms file) (error nil)))
         ;; `define-inline' (cl-macs.el's cl-struct-slot-value) installs the
         ;; defun its expansion holds.

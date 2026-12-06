@@ -22083,19 +22083,25 @@ POSITION and OBJECT must be variables; OBJECT is rebound."
 (unless (fboundp 'propertize)
   (defun propertize (string &rest properties)
     "Return a copy of STRING with PROPERTIES added (GNU Fpropertize)."
-    (unless (stringp string) (signal 'wrong-type-argument (list 'stringp string)))
-    (when (= (% (length properties) 2) 1)
+    (unless (= (% (length properties) 2) 0)
       (signal 'wrong-number-of-arguments (list 'propertize (1+ (length properties)))))
-    (let ((new (copy-sequence string)) (rev nil) (l properties))
-      (while l
-        (setq rev (cons (car l) (cons (car (cdr l)) rev)) l (cdr (cdr l))))
-      (if (and rev (> (length new) 0) (null (gethash new nelisp--tp-string-properties)))
-          ;; A string without intervals gets one interval over all of it, as
-          ;; `add-text-properties' would make it.
-          (let ((node (nelisp--tp-node (length new) nil)))
-            (nelisp--tp-add-props rev node)
-            (nelisp--tp-set-intervals new node))
-        (add-text-properties 0 (length new) rev new))
+    (unless (stringp string) (signal 'wrong-type-argument (list 'stringp string)))
+    (let* ((new (copy-sequence string))
+           (size (length new)))
+      (when (and properties (> size 0))
+        (let ((root (gethash new nelisp--tp-string-properties)))
+          (if (and (null root) (null (cddr properties)))
+              (nelisp--tp-set-intervals
+               new (nelisp--tp-node size (list (car properties) (cadr properties))))
+            (let ((rev nil) (tail properties))
+              (while tail
+                (setq rev (cons (car tail) (cons (cadr tail) rev))
+                      tail (cddr tail)))
+              (if root
+                  (add-text-properties 0 size rev new)
+                (let ((node (nelisp--tp-node size nil)))
+                  (nelisp--tp-add-props rev node)
+                  (nelisp--tp-set-intervals new node)))))))
       new)))
 
 (defun nelisp--tp-apply-mutation (operation object root start end payload value)
@@ -22140,7 +22146,14 @@ POSITION and OBJECT must be variables; OBJECT is rebound."
             (lo nelisp--tp-vs) (hi nelisp--tp-ve))
         ;; Validation leaves its offsets unchanged for an empty range.
         (unless (= (nelisp--w202-position start) (nelisp--w202-position end))
-          (let ((result (nelisp--tp-apply-mutation operation object root lo hi payload value)))
+          (let ((result
+                 (if (and (eq operation 'put) (null root) (stringp object)
+                          (= lo 0) (= hi (length object)))
+                     (progn
+                       (nelisp--tp-set-intervals
+                        object (nelisp--tp-node hi (list payload value)))
+                       nil)
+                   (nelisp--tp-apply-mutation operation object root lo hi payload value))))
             (when (and (stringp object)
                        (fboundp 'emacs-buffer-builtins--mirror-string-mutation))
               (emacs-buffer-builtins--mirror-string-mutation operation object lo hi payload value))
@@ -24361,23 +24374,45 @@ and write it, and a spawned child inherits its current (possibly
     (defvar nelisp--initial-environment (copy-sequence process-environment)
       "List of \"VAR=VALUE\" strings of the environment this process started with.")))
 
+(defun nelisp--getenv-entry (variable env)
+  "Return the first entry for VARIABLE in ENV, including a bare entry.
+Compare the stored bytes, as GNU getenv_internal_1 does."
+  (let ((size (string-bytes variable))
+        (match nil))
+    (while (and (consp env) (not match))
+      (let ((entry (car env)))
+        (when (stringp entry)
+          (let ((bytes (string-bytes entry)))
+            (when (and (>= bytes size)
+                       (or (= bytes size) (= (string-byte entry size) ?=)))
+              (let ((index 0))
+                (while (and (< index size)
+                            (= (string-byte entry index)
+                               (string-byte variable index)))
+                  (setq index (1+ index)))
+                (when (= index size)
+                  (setq match entry)))))))
+      (setq env (cdr env)))
+    match))
+
+(defun nelisp--getenv-value (variable entry)
+  "Return the value from a matching environment ENTRY, or nil if masked."
+  (unless (= (string-bytes variable) (string-bytes entry))
+    (let* ((size (if (multibyte-string-p entry)
+                     (length (string-as-multibyte variable))
+                   (string-bytes variable)))
+           (value (substring-no-properties entry (1+ size))))
+      (if (multibyte-string-p value)
+          value
+        (let ((decoded (string-as-multibyte value)))
+          ;; GNU make_string preserves the original bytes if they contain
+          ;; an invalid multibyte sequence.
+          (if (= (string-bytes decoded) (string-bytes value)) decoded value))))))
+
 (defun nelisp--getenv-in (variable env)
-  "Return the value of VARIABLE in the \"VAR=VALUE\" list ENV, or nil.
-GNU semantics: the first entry naming VARIABLE wins, \"VAR=VALUE\" gives
-VALUE, and a bare \"VAR\" entry means unset (nil)."
-  (let ((scan env)
-        (n (length variable))
-        (result nil)
-        (done nil))
-    (while (and scan (not done))
-      (let ((entry (car scan)))
-        (when (and (stringp entry) (>= (length entry) n)
-                   (string= (substring entry 0 n) variable))
-          (cond ((= (length entry) n) (setq done t))
-                ((= (aref entry n) 61)
-                 (setq result (substring entry (1+ n)) done t)))))
-      (setq scan (cdr scan)))
-    result))
+  "Return VARIABLE's value in ENV, or nil if absent or masked."
+  (let ((entry (nelisp--getenv-entry variable env)))
+    (and entry (nelisp--getenv-value variable entry))))
 (unless (fboundp 'getenv)
   (defun getenv (variable &optional _frame)
     "Return the value of environment variable VARIABLE, or nil if unset.
@@ -24420,6 +24455,8 @@ new entry is consed on front.  An unset variable is a bare \"VAR\" entry."
         (setq scan (cdr scan)))
       (unless found
         (setq process-environment (cons entry process-environment))))
+    (when (and (string= variable "TZ") (fboundp 'set-time-zone-rule))
+      (set-time-zone-rule value))
     value))
 ;; `process-environment' is a list of "VAR=VALUE" strings that backs
 ;; `getenv'/`setenv' (above) and is what a spawned child inherits, as in
@@ -24500,7 +24537,13 @@ start (Doc 243).  Keep the formulas in sync with the defvars of
           (setq acc (cons (concat (car (car cells)) "=" (cdr (car cells))) acc)
                 cells (cdr cells)))
         (setq process-environment (nreverse acc))
-        (setq nelisp--initial-environment (copy-sequence process-environment))))
+        (setq nelisp--initial-environment (copy-sequence process-environment))
+        (when (boundp 'initial-environment)
+          (setq initial-environment (copy-sequence process-environment)))))
+  (when (boundp 'nelisp--tf-local-zone)
+    (setq nelisp--tf-local-zone nil))
+  (when (boundp 'nelisp--empty-display-table-cache)
+    (setq nelisp--empty-display-table-cache nil))
   ;; Refresh the environment-keyed caches here, on the main thread: a registry
   ;; worker's first closure apply would otherwise write them, which the
   ;; mirror-mutation guard refuses.
@@ -26626,9 +26669,8 @@ on a DOS/Windows machine, it returns FILENAME in expanded form."
 (fset 'nelisp--tf-float-time #[257 "\300\1!\301\1@\2A\"\207" [nelisp--tf-spec nelisp--tf-frac-double] 5 "\n\n(fn TIME)"])
 (defvar nelisp--tf-zone-cache (make-hash-table :test 'equal))
 (defvar nelisp--tf-utc-zone (vector 0 (list 0 nil "GMT")))
-(defvar nelisp--tf-override nil "(TZENV . ZONE) set by `set-time-zone-rule'.")
-(defvar nelisp--tf-local-key 'unset)
-(defvar nelisp--tf-local-zone nil)
+(defvar nelisp--environment)
+(defvar nelisp--tf-local-zone nil "Current local zone, or nil until initialized from the startup environment.")
 (defvar nelisp--tf-mk-offset 0 "gnulib mktime's localtime_offset heuristic.")
 (defconst nelisp--tf-cum-days [0 31 59 90 120 151 181 212 243 273 304 334])
 (fset 'nelisp--tf-leap-p #[257 "\211\300\246\301U\205\26\0\211\302\246\301U?\206\26\0\211\303\246\301U\207" [4 0 100 400] 3 "\n\n(fn Y)"])
@@ -26657,9 +26699,9 @@ on a DOS/Windows machine, it returns FILENAME in expanded form."
 (fset 'nelisp--tf-pad2 #[257 "\211\300W\203\f\0\301\302\2!P\207\302\1!\207" [10 "0" number-to-string] 4 "\n\n(fn N)"])
 (fset 'nelisp--tf-zone #[257 "\211\204\7\0\302 \207\211\303=\204\23\0\211\304=\203\25\0\10\207\211\305=\203 \0\306\305\307\"\207\211;\203*\0\306\1\211\"\207\211\250\203N\0\211\310X\203N\0\211\311Y\203N\0\312\1\11\"\206\216\0\313\1\314\315\4\307\211#!\11#\207\211:\203\210\0\211@\211\250\205c\0\211\310X\205c\0\211\311Y\262\1\203\210\0\211A:\203\210\0\211A@\211;\204}\0\316\317\320\3D\"\210\315\2@\307\3#\306\1\211\"\207\316\321\322\3D\"\207" [nelisp--tf-utc-zone nelisp--tf-zone-cache nelisp--tf-local-zone t 0 wall nelisp--tf-cached nil 2305843009213693951 -2305843009213693952 gethash puthash nelisp--tf-posix nelisp--tf-offset-string signal wrong-type-argument stringp error "Invalid time zone specification"] 8 "Resolve ZONE (GNU tzlookup) to a zone object.\n\n(fn ZONE)"])
 (fset 'nelisp--tf-cached #[514 "\301\2\10\"\206\32\0\302\10!\303V\203\23\0\304\10!\210\305\2\306\3!\10#\207" [nelisp--tf-zone-cache gethash hash-table-count 200 clrhash puthash nelisp--tf-string-zone] 6 "\n\n(fn KEY TZ)"])
-(fset 'nelisp--tf-local-zone #[0 "\303\304!\10\203\21\0\10@\1\232\203\21\0\10A\207\11\305=\204\37\0\11\1\232\203\37\0\n\207\306\1\206%\0\307\2\"\22\211\21\n\207" [nelisp--tf-override nelisp--tf-local-key nelisp--tf-local-zone getenv "TZ" unset nelisp--tf-cached wall] 4])
+(fset 'nelisp--tf-local-zone #[0 "\10\206\25\0\302\303\11\"A\304\1\206\17\0\305\2\"\211\20\262\1\207" [nelisp--tf-local-zone nelisp--environment assoc "TZ" nelisp--tf-cached wall] 4])
 (unless (fboundp 'set-time-zone-rule)
-  (fset 'set-time-zone-rule #[257 "\301\302!\303\2\204\f\0\304\202\15\0\2!B\20\305\207" [nelisp--tf-override getenv "TZ" nelisp--tf-zone wall nil] 4 "Set the Emacs local time zone using TZ.\n\n(fn TZ)"]))
+  (fset 'set-time-zone-rule #[257 "\301\1\206\6\0\302!\20\303\207" [nelisp--tf-local-zone nelisp--tf-zone wall nil] 3 "Set the Emacs local time zone using TZ.\n\n(fn TZ)"]))
 (defconst nelisp--tf-d2 (let ((v (make-vector 100 nil)) (i 0)) (while (< i 100) (aset v i (concat (number-to-string (/ i 10)) (number-to-string (% i 10)))) (setq i (1+ i))) v))
 (defconst nelisp--tf-sp2 (let ((v (make-vector 100 nil)) (i 0)) (while (< i 100) (aset v i (if (< i 10) (concat " " (number-to-string i)) (aref nelisp--tf-d2 i))) (setq i (1+ i))) v))
 (defconst nelisp--tf-d3 (let ((v (make-vector 367 nil)) (i 0)) (while (< i 367) (aset v i (concat (if (< i 100) "0" "") (if (< i 10) "0" "") (number-to-string i))) (setq i (1+ i))) v))
@@ -28048,14 +28090,26 @@ reflects the table's current contents."
          (and (not (emacs-char-table--topology-node-p slot))
               (null (or slot (char-table-range table nil)))))))
 
-(defun nelisp--ascii-string-p (string)
-  "Return non-nil when every character of STRING is ASCII."
-  (if (multibyte-string-p string)
-      (= (string-bytes string) (length string))
-    (let ((i 0) (n (length string)))
-      (while (and (< i n) (< (aref string i) 128))
-        (setq i (1+ i)))
-      (= i n))))
+(defconst nelisp--empty-display-table-root (make-vector 64 nil))
+(defvar nelisp--empty-display-table-cache nil
+  "Last checked display table, the char-table mutation epoch, and the result.")
+
+(defun nelisp--display-table-empty-p (table)
+  "Return non-nil when TABLE has no display substitutions."
+  (let* ((epoch (+ nelisp--chartab-lisp-epoch (nelisp--char-table-epoch)))
+         (cached nelisp--empty-display-table-cache))
+    (if (and (eq table (car cached)) (eql epoch (cadr cached)))
+        (cddr cached)
+      (let ((empty
+             (and (fboundp 'emacs-char-table--owned-p)
+                  (emacs-char-table--owned-p table)
+                  (null (emacs-char-table--owner-cache table))
+                  (null (char-table-range table nil))
+                  (null (char-table-parent table))
+                  (equal (emacs-char-table--owner-root table)
+                         nelisp--empty-display-table-root))))
+        (setq nelisp--empty-display-table-cache (cons table (cons epoch empty)))
+        empty))))
 
 (defun nelisp--active-display-table ()
   "Return the current buffer's display table, or the standard one."
@@ -28112,11 +28166,14 @@ reflects the table's current contents."
   (unless (characterp char)
     (signal 'wrong-type-argument (list 'characterp char)))
   (let ((table (nelisp--active-display-table)))
-    (if (and table
-             (not (and (< char 128)
-                       (nelisp--display-table-ascii-plain-p table))))
-        (nelisp--display-char-width char table)
-      (nelisp--character-width char))))
+    (cond
+     ((and table
+           (not (nelisp--display-table-empty-p table))
+           (not (and (< char 128)
+                     (nelisp--display-table-ascii-plain-p table))))
+      (nelisp--display-char-width char table))
+     ((and (<= 32 char) (< char 127)) 1)
+     (t (nelisp--character-width char)))))
 
 (defun string-width (string &optional from to)
   "Return the display width of STRING (or its FROM..TO part) in columns."
@@ -28124,13 +28181,13 @@ reflects the table's current contents."
     (signal 'wrong-type-argument (list 'stringp string)))
   (when (or from to) (setq string (substring string from to)))
   (let ((table (nelisp--active-display-table)))
-    (or (and (null table) (not (boundp 'cjk-char-width-table-list))
-             (nelisp--string-width-fast string nelisp--format-width-ranges))
-        ;; ASCII widths ignore the CJK width tables, so an ASCII-only
-        ;; string needs only a display table without ASCII glyphs.
-        (and (or (null table) (nelisp--display-table-ascii-plain-p table))
-             (nelisp--ascii-string-p string)
-             (nelisp--string-width-fast string nelisp--format-width-ranges))
+    (when (and table (nelisp--display-table-empty-p table))
+      (setq table nil))
+    (or (and (or (null table) (nelisp--display-table-ascii-plain-p table))
+             (nelisp--string-width-fast
+              string nelisp--format-width-ranges
+              (cond (table t)
+                    ((boundp 'cjk-char-width-table-list) (or char-width-table t)))))
         (let ((index 0) (width 0))
           (while (< index (length string))
             (setq width (+ width (nelisp--display-char-width (aref string index) table))

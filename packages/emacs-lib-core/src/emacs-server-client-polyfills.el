@@ -124,28 +124,20 @@ Return nil for an invalid address.  OMIT-PORT suppresses port formatting."
     (defun set-buffer-multibyte (_flag) nil))
   (defun getenv-internal (variable &optional env)
     "Find VARIABLE in ENV, or in `process-environment'.
-An explicit environment list returns t for a negative entry."
+An explicit nonempty environment list returns t for a negative entry."
     (unless (stringp variable)
       (signal 'wrong-type-argument (list 'stringp variable)))
-    (let ((entries (if (listp env) env process-environment))
-          (negative (listp env))
-          (size (length variable))
-          (found nil)
-          (value nil))
-      ;; A nil ENV, like any non-list ENV, selects the process environment.
-      (unless env
-        (setq entries process-environment negative nil))
-      (while (and (consp entries) (not found))
-        (let ((entry (car entries)))
-          (when (and (stringp entry) (>= (length entry) size)
-                     (equal variable (substring entry 0 size)))
-            (cond
-             ((= (length entry) size)
-              (setq found t value (and negative t)))
-             ((= (aref entry size) ?=)
-              (setq found t value (substring entry (1+ size)))))))
-        (setq entries (cdr entries)))
-      value))
+    (let* ((explicit (consp env))
+           (entry (nelisp--getenv-entry variable (if explicit env process-environment))))
+      (cond
+       (entry (if (= (string-bytes variable) (string-bytes entry))
+                  explicit
+                (nelisp--getenv-value variable entry)))
+       ((and (not explicit) (string= variable "DISPLAY"))
+        (let ((display (frame-parameter env 'display)))
+          (if (stringp display)
+              (substring-no-properties display)
+            (nelisp--getenv-in variable initial-environment)))))))
 
   ;; --- file ops over the raw syscall surface ----------------------------
   (unless (fboundp 'delete-file)

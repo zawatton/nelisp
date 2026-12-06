@@ -14911,23 +14911,22 @@ argument (reachability + in-arena bounds checks).")
                (let* ((s (wf_arg_ptr args 0)))
                  (if (= (m5_forced_multibyte_p s) 1) 3 (nl_s1_case_string s tbl)))
              3)))))
-    ;; strings1: (nelisp--string-width-fast CHAR-OR-STRING RANGES) with RANGES
-    ;; the GNU width vector; nil declines (controls, tab, bad input).
+    ;; The optional TABLE selects live char-table slots for non-ASCII
+    ;; characters.  A non-table non-nil value limits the kernel to ASCII.
     ((:lit "nelisp--string-width-fast") :word .
-     (let* ((w (wf_arg_word args 0)) (wt (nl_val_tag w)))
+     (let* ((w (wf_arg_word args 0)) (wt (nl_val_tag w))
+            (table (wf_arg_word args 2))
+            (width-table (if (or (= table 0) (= table 3)) 0
+                           (if (= (bf_nemacs_char_table_owned_vector_p table) 1)
+                               table 1))))
        (if (= (nl_val_tag (wf_arg_word args 1)) 8)
-           (let* ((rv (wf_arg_ptr args 1)))
-             (if (= wt 2)
-                 (let* ((c (nl_word_payload w)))
-                   (if (< c 32) 3
-                     (if (< c 127) (wf_write_int_w 0 1)
-                       (if (< c 128) 3
-                         (if (> c 4194303) 3
-                           (wf_write_int_w 0 (nl_s1_w_lookup rv c)))))))
-               (if (= (m5_string_tag_p wt) 1)
-                   (let* ((r (nl_s1_w_string (wf_arg_ptr args 0) rv)))
-                     (if (< r 0) 3 (wf_write_int_w 0 r)))
-                 3)))
+           (let* ((rv (wf_arg_ptr args 1))
+                  (width (if (= wt 2)
+                             (nl_s1_w_char (nl_word_payload w) rv width-table env)
+                           (if (= (m5_string_tag_p wt) 1)
+                               (nl_s1_w_string (wf_arg_ptr args 0) rv width-table env)
+                             -1))))
+             (if (< width 0) 3 (wf_write_int_w 0 width)))
          3)))
     ;; strings1: (nelisp--base64-encode STRING LINE-BREAK PAD URL), GNU
     ;; base64_encode_1; nil for a multibyte string with non-ASCII text.
@@ -46148,7 +46147,7 @@ backtrace printer needed `m5_prin1' and its own transitive closure.")
       char-table-range cons elt eq equal make-bool-vector make-vector map-char-table
       mapcar mapc maphash member memq mod nelisp--arena-value-survival nelisp--assoc-raw
       nelisp--bind-local nelisp--char-table-set-slots nelisp--equal-leaf nelisp--float-word-half nelisp--format-simple
-      nelisp--fx-run nelisp--string-width-fast nelisp--native-pin-eq-slots nelisp--plist-get-eq
+      nelisp--fx-run nelisp--native-pin-eq-slots nelisp--plist-get-eq
       nelisp--plist-member-eq nelisp--raw-aref nelisp--sha256-bytes
       nelisp--syscall-path nelisp--syscall-pivot-root nelisp--syscall-stat-field
       nelisp--syscall-statx-buf nelisp-process-write
@@ -46161,7 +46160,8 @@ backtrace printer needed `m5_prin1' and its own transitive closure.")
       string=)
     ((2 . 3)
       try-completion all-completions test-completion assoc assoc-string gethash make-string wrf
-      nelisp-process-read-output nelisp-socket-connect nelisp-socket-listen plist-get)
+      nelisp-process-read-output nelisp-socket-connect nelisp-socket-listen plist-get
+      nelisp--string-width-fast)
     ((2 . 5)
       alist-get)
     ((2 . 4)
@@ -78377,23 +78377,37 @@ retains the checkout default. Application outputs still go to OUTPUT."
                  (seq (setq w (nl_word_payload (nl_vector_slot_word rv (+ slot 2))))
                       (setq lo hi))))))
          w)))
-    ;; Summed width of S, or -1 when a control character or malformed
-    ;; sequence needs the Lisp definition (tab-width and ctl-arrow).
-    (defun nl_s1_w_string (s rv)
+    ;; Return -1 for controls and table representations that need Lisp.
+    ;; For the normal owned char-table, consume its current slots directly
+    ;; so buffer-local tables and in-place edits are visible on every call.
+    (defun nl_s1_w_char (c rv table env)
+      (cond
+       ((< c 32) -1)
+       ((< c 127) 1)
+       ((or (= c 127) (> c 4194303) (= table 1)) -1)
+       ((= table 0) (nl_s1_w_lookup rv c))
+       (t
+        (let* ((value (nl_lct_owner_ref table c env)))
+          (if (= value 0) -1
+            (cond
+             ((= (nl_val_tag value) 0) (nl_s1_w_lookup rv c))
+             ((= (nl_val_tag value) 2)
+              (let ((width (nl_word_payload value)))
+                (if (<= width 1024) width -1)))
+             (t -1)))))))
+    ;; Sum the widths in a single byte walk, decoding each character once.
+    (defun nl_s1_w_string (s rv table env)
       (let* ((n (m5_strlen s)) (uni (m5_unibyte_tag_p (sexp-tag s))) (i 0) (w 0))
         (seq
          (while (< i n)
-           (let* ((b (m5_byte_at s i)))
-             (if (< b 128)
-                 (if (>= b 32)
-                     (if (< b 127)
-                         (seq (setq w (+ w 1)) (setq i (+ i 1)))
-                       (setq i (+ n 1)))
-                   (setq i (+ n 1)))
-               (if (= uni 1)
-                   (seq (setq w (+ w (nl_s1_w_lookup rv b))) (setq i (+ i 1)))
-                 (seq (setq w (+ w (nl_s1_w_lookup rv (nl_u8_decode s i))))
-                      (setq i (+ i (nl_u8_clen_at b))))))))
+           (let* ((b (m5_byte_at s i))
+                  (single (or (< b 128) (= uni 1)))
+                  (c (if single b (nl_u8_decode s i)))
+                  (width (nl_s1_w_char c rv table env)))
+             (if (< width 0)
+                 (setq i (+ n 1))
+               (seq (setq w (+ w width))
+                    (setq i (+ i (if single 1 (nl_u8_clen_at b))))))))
          (if (> i n) -1 w))))
     ;; base64 alphabet character for the 6-bit value V.
     (defun nl_s1_b64_ch (v url)
