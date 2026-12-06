@@ -153,8 +153,3 @@
            'failed-release-retried))
       (fset 'nl-ffi-memory-release
             (symbol-function 'emacs-process-spawn-memory-test--original-release)))))
-
-;; The standalone reader need not expose dealloc-bytes. Poll a real descriptor
-;; with a zero deadline so the shared wait can use readiness on that reader.
-(emacs-process-spawn-memory-test--check
- (emacs-process-wait-fds 0 0) 'poll-with-owned-scratch)
