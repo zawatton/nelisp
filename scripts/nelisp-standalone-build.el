@@ -5321,8 +5321,7 @@ it shares with cons and symbol blocks.")
       (defun nl_gc_mark_cons_payload (box)
         (if (= (if (< box (heap-read-u64 (data-addr nl_typed_alloc) 96)) 0
           (if (>= box (heap-read-u64 (data-addr nl_typed_alloc) 104)) 0 (nl_typed_find box))) 1) (nl_cons_mark_cell box)
-          (let* ((r (nl_gc_mark_image box)))
-            (if (>= r 0) r (nl_gc_mark_block box)))))
+          (nl_gc_mark_block box)))
       ;; ---- Doc 226 D9 symbol blocks, collector side ----
       ;; set_symbol_marked (alloc.c:4065) on a symbol_block cell: 1 = newly
       ;; marked.
@@ -5340,8 +5339,7 @@ it shares with cons and symbol blocks.")
       (defun nl_gc_mark_vbox (box)
         (if (> (if (< box (heap-read-u64 (data-addr nl_typed_alloc) 96)) 0
           (if (>= box (heap-read-u64 (data-addr nl_typed_alloc) 104)) 0 (nl_typed_find box))) 1) (nl_symbol_mark_cell box)
-          (let* ((r (nl_gc_mark_image box)))
-            (if (>= r 0) r (nl_gc_mark_block box)))))
+          (nl_gc_mark_block box)))
       ;; process_mark_stack's Lisp_Symbol case (alloc.c:6626): BOX's dedup
       ;; mark, then name, val, function and plist (+8..+32).  Every val
       ;; member is a WORD or an immediate (Doc 226 D9), so all four are
@@ -5580,17 +5578,18 @@ it shares with cons and symbol blocks.")
                      (if (= w -1)
                          (setq num_used (+ num_used 64))
                        (let* ((start (* i 64))
-                              (stop (+ start (if (< (- lim start) 64) (- lim start) 64)))
-                              (pos start))
-                         (while (< pos stop)
-                           (if (= (logand (sar w (- pos start)) 1) 0)
-                               (let ((c (+ cblk (* pos ,cell))))
-                                 (seq (setq this_free (+ this_free 1))
-                                      (ptr-write-u64 c 8 free)
-                                      (setq free c)
-                                      (ptr-write-u64 c 0 ,dead)))
+                              (cells (if (< (- lim start) 64) (- lim start) 64))
+                              (c (+ cblk (* start ,cell)))
+                              (end (+ c (* cells ,cell))))
+                         (while (< c end)
+                           (if (= (logand w 1) 0)
+                               (seq (setq this_free (+ this_free 1))
+                                    (ptr-write-u64 c 8 free)
+                                    (setq free c)
+                                    (ptr-write-u64 c 0 ,dead))
                              (setq num_used (+ num_used 1)))
-                           (setq pos (+ pos 1)))))
+                           (setq w (sar w 1))
+                           (setq c (+ c ,cell)))))
                      (ptr-write-u64 wa 0 0)))
                   (setq i (+ i 1)))
                 (setq lim ,n)
@@ -9860,10 +9859,7 @@ REPL-facing module it feeds."
               (nl_gc_mark_cons word)
             (if (= (logand word 7) 4)
                 (nl_gc_mark_string_word word)
-              (let* ((r (nl_gc_mark_image word)))
-                (if (>= r 0)
-                    (if (= r 0) 0 (nl_gc_mark_slot word))
-                  (if (= (nl_gc_mark_block word) 0) 0 (nl_gc_mark_slot word)))))))))
+              (if (= (nl_gc_mark_block word) 0) 0 (nl_gc_mark_slot word)))))))
     (defun nl_gc_mark_inline_words (owner offset n)
       (let* ((cap (nl_gc_block_elem_cap owner 8)) (i offset)
              (end (+ offset n)))
@@ -10252,21 +10248,25 @@ REPL-facing module it feeds."
       ;; the loop.  A precise cons WORD names a cons start, so neither the start bitmap nor a typed-block
       ;; lookup is consulted.  Any other cons (a heap cell, a legacy view) takes nl_gc_mark_cons_view.
       (if (= (logand sp 7) 2)
-          (let ((go 1))
+          (let* ((state (data-addr nl_typed_alloc))
+                 (lo (heap-read-u64 state 200))
+                 (hi (heap-read-u64 state 208))
+                 (marks (heap-read-u64 state 216))
+                 (go 1))
             (seq
              (while (= go 1)
                (seq
                 (setq go 0)
                 (let* ((box (- sp 2)))
-                  (if (< box (heap-read-u64 (data-addr nl_typed_alloc) 200)) (nl_gc_mark_cons_view sp)
-                    (if (>= box (heap-read-u64 (data-addr nl_typed_alloc) 208)) (nl_gc_mark_cons_view sp)
-                      (let* ((g (sar (- box (heap-read-u64 (data-addr nl_typed_alloc) 200)) 3))
+                  (if (< box lo) (nl_gc_mark_cons_view sp)
+                    (if (>= box hi) (nl_gc_mark_cons_view sp)
+                      (let* ((g (sar (- box lo) 3))
                              (wi (* (sar g 6) 8))
-                             (m (heap-read-u64 (heap-read-u64 (data-addr nl_typed_alloc) 216) wi))
+                             (m (heap-read-u64 marks wi))
                              (bit (shl 1 (logand g 63))))
                         (if (/= (logand m bit) 0) 0
                           (seq
-                           (ptr-write-u64 (heap-read-u64 (data-addr nl_typed_alloc) 216) wi (logior m bit))
+                           (ptr-write-u64 marks wi (logior m bit))
                            ;; A weak hash table (the hashtab line: the cons of its meta vector and its index) is
                            ;; chained for the end of the mark phase instead of being marked through.
                            ;; Only a Vector can be the meta of a weak table (kind 8 in the header byte): a symbol
@@ -10300,7 +10300,7 @@ REPL-facing module it feeds."
       ;; car is expanded and the cdr continues the loop.  A cons WORD inside the image is the
       ;; pdumper case, one bit in the mark bitmap (pdumper_marked_p, pdumper_set_marked); it
       ;; names a cons start, so neither the start bitmap nor a typed-block lookup is consulted.
-      (let ((go 1))
+      (let ((go 1) (typed-block 0))
         (seq (while (= go 1)
           (seq (setq go 0)
             (let* ((box (if (= (logand sp 7) 2) (- sp 2) (heap-read-u64 sp 8)))
@@ -10314,7 +10314,14 @@ REPL-facing module it feeds."
                                 (if (= (logand m bit) 0)
                                     (seq (ptr-write-u64 wa 0 (logior m bit)) 1)
                                   0))
-                            (nl_gc_mark_cons_payload box))
+                            (let ((block (logand box -32768)))
+                              (if (and (> typed-block 0) (= block typed-block))
+                                  (nl_cons_mark_cell box)
+                                (let ((mark (nl_gc_mark_cons_payload box)))
+                                  ;; Outside the image, mark 1 means a typed
+                                  ;; cell. An arena header mark returns 2.
+                                  (seq (if (= mark 1) (setq typed-block block) 0)
+                                       mark)))))
                         (seq (if (= (logand (heap-read-u64 (data-addr nl_gc_typed_state) 0) 3) 0) 0
                                  (nl_gc_typed_slot sp 7))
                              (nl_gc_mark_cons_payload box)))))
@@ -11856,7 +11863,8 @@ REPL-facing module it feeds."
     ;; Immediate value word W: an Int ((n<<2)|1) goes through
     ;; `nl_gc_pin_int_addr'; Nil/T and the rest are not references.
     (defun nl_gc_pin_imm_word (w)
-      (if (= (logand w 3) 1)
+      ;; A fixnum below 65536 cannot name memory accepted by the pin helper.
+      (if (and (>= w 262145) (= (logand w 3) 1))
           (nl_gc_pin_int_addr (sar w 2))
         0))
     (defun nl_gc_pin_int_addr (v)
