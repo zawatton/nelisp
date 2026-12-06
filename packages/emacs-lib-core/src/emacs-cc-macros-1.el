@@ -9,6 +9,7 @@
 (defvar disable-point-adjustment nil)
 (defvar global-disable-point-adjustment nil)
 (defvar emacs-command-loop--undo-point)
+(defvar emacs-command-loop--dispatching-p)
 
 (defun emacs-cc-macros-1--finish-command (buffer previous-point)
   "Perform the automatic-composition line scan after a macro command.
@@ -35,7 +36,9 @@ this lazily creates the buffer's newline cache.  Keep point unchanged."
 (defun emacs-cc-macros-1--execute-events (macro)
   "Dispatch MACRO through the shared key reader and command primitives."
   (let ((unread-command-events (append macro nil))
-        (prefix-arg nil))
+        (prefix-arg nil)
+        (emacs-command-loop--dispatching-p t))
+    (setq last-command nil real-last-command nil)
     (set-buffer (window-buffer (selected-window)))
     (while unread-command-events
       (set-buffer (window-buffer (selected-window)))
@@ -43,8 +46,9 @@ this lazily creates the buffer's newline cache.  Keep point unchanged."
       ;; without this `this-single-command-keys' (read by isearch's
       ;; pre-command hook) accumulates every key of the macro.
       (when (fboundp 'clear-this-command-keys) (clear-this-command-keys t))
-      (let* ((keys (read-key-sequence-vector nil))
-             (command (key-binding keys))
+      (let* ((read (emacs-command-loop--read-keys-vec nil t))
+             (keys (car read))
+             (command (cdr read))
              (buffer (current-buffer))
              (previous-point (point))
              (emacs-command-loop--undo-point (cons buffer previous-point)))
@@ -58,11 +62,25 @@ this lazily creates the buffer's newline cache.  Keep point unchanged."
         (setq this-command command real-this-command command
               last-command-event (aref keys (1- (length keys)))
               disable-point-adjustment nil)
-        (run-hooks 'pre-command-hook)
+        ;; GNU batch startup does not install the tooltip pre-hook.
+        ;; The shared image starts both batch and graphical sessions and
+        ;; can load either the bridge or the vendor's tooltip definition.
+        (when pre-command-hook
+          (if noninteractive
+              (unless (equal pre-command-hook '(tooltip-hide))
+                (run-hook-wrapped 'pre-command-hook
+                                  (lambda (hook)
+                                    (unless (eq hook 'tooltip-hide)
+                                      (funcall hook))
+                                    nil)))
+            (run-hooks 'pre-command-hook)))
         (when this-command (command-execute this-command))
         (run-hooks 'post-command-hook)
-        (setq last-command this-command)
-        (emacs-cc-macros-1--finish-command buffer previous-point)))))
+        (setq last-command this-command
+              real-last-command real-this-command)
+        (emacs-cc-macros-1--finish-command buffer previous-point)))
+    (setq this-command nil real-this-command nil)
+    (clear-this-command-keys t)))
 
 (unless (fboundp 'execute-kbd-macro)
   (defun execute-kbd-macro (macro &optional count loopfunc)

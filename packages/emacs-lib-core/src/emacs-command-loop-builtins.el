@@ -300,9 +300,8 @@ When RECORD-FLAG is non-nil, record the invocation in `command-history'.
 KEYS, when non-nil, must be a vector of invoking events."
     (unless (or (null keys) (vectorp keys))
       (signal 'wrong-type-argument (list 'vectorp keys)))
-    (unless (emacs-command-loop--commandp function)
-      (signal 'wrong-type-argument (list 'commandp function)))
-    (let* ((form (emacs-command-loop--interactive-form function))
+    (let* ((form (or (emacs-command-loop--command-form function)
+                     (signal 'wrong-type-argument (list 'commandp function))))
            (emacs-command-loop--current-prefix-arg current-prefix-arg)
            (args (emacs-command-loop--build-args (cadr form))))
       (unless (listp args)

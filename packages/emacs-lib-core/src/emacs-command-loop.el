@@ -2741,72 +2741,147 @@ No-op for entries that already hold a keymap (= host C builtins)."
                    (keymapp (symbol-value sym)))
         (set sym (make-sparse-keymap))))))
 
-(defun emacs-command-loop--translate-keys (vec &optional position)
-  "Apply input-decode / function-key / key-translation maps to VEC (Doc 06 A3).
-`key-translation-map' translates unconditionally; `input-decode-map' /
-`function-key-map' translate only a sequence that is not already command-bound.
-nil/unset maps are skipped.  Returns the (possibly translated) key vector."
-  (if (not (fboundp 'emacs-keymap-lookup-key))
-      vec
-    (let* ((v vec)
-           (lk (lambda (sym)
-                 (and (boundp sym)
-                      (fboundp 'keymapp)
-                      (keymapp (symbol-value sym))
-                      (let ((r (ignore-errors
-                                 (emacs-keymap-lookup-key (symbol-value sym) v))))
-                        (and (vectorp r) r))))))
-      (let ((tr (funcall lk 'key-translation-map)))
-        (when tr (setq v tr)))
-      (let ((bound (and (fboundp 'emacs-keymap-key-binding)
-                        (let ((b (emacs-keymap-key-binding v nil nil position)))
-                          (and b (not (and (fboundp 'emacs-keymap-keymapp)
-                                           (emacs-keymap-keymapp b))))))))
-        (unless bound
-          (let ((tr (or (funcall lk 'input-decode-map)
-                        (funcall lk 'function-key-map))))
-            (when tr (setq v tr)))))
-      v)))
+(defvar input-decode-map)
+(defvar function-key-map)
+(defvar local-function-key-map)
+(defvar key-translation-map)
+(defvar current-key-remap-sequence)
+(defvar emacs-command-loop--translation-callback-p nil)
 
-(defun emacs-command-loop--read-keys-vec (prompt)
-  "Read one complete key sequence as a vector of events.
-Walks the active keymap chain (= via `emacs-keymap-key-binding')
-after each event; if the lookup returns a keymap the sequence is a
-prefix and we keep reading; on a non-keymap binding (function /
-symbol / lambda / cons / nil) we stop and return the accumulated
-vector."
-  (let ((vec [])
+(defun emacs-command-loop--translation (map keys prompt start)
+  "Return a translated suffix of KEYS from MAP, or `prefix' if incomplete.
+Look for suffixes starting at START or later.  A replacement includes
+the unchanged leading events."
+  (when (and map (not (equal map '(keymap))) (keymapp map))
+    (let ((size (length keys))
+          binding)
+      (while (and (not binding) (< start size))
+        (let* ((suffix (if (= start 0) keys (substring keys start)))
+               (entry (lookup-key map suffix t)))
+          (when (and (symbolp entry) (fboundp entry))
+            (let ((definition (symbol-function entry)))
+              (when (or (stringp definition) (vectorp definition))
+                (setq entry definition))))
+          (cond
+           ((keymapp entry)
+            (setq binding 'prefix))
+           (t
+            (when (functionp entry)
+              (let ((current-key-remap-sequence (copy-sequence suffix)))
+                (setq emacs-command-loop--translation-callback-p t
+                      entry (funcall entry prompt))
+                (unless (or (null entry) (stringp entry) (vectorp entry))
+                  (error "Function returned invalid key sequence"))))
+            (if (or (vectorp entry) (stringp entry))
+                (setq binding
+                      (if (= start 0)
+                          (if (vectorp entry) entry (vconcat entry))
+                        (vconcat (substring keys 0 start) entry)))
+              (setq start (1+ start)))))))
+      binding)))
+
+(defun emacs-command-loop--binding-in-maps (keys maps)
+  "Resolve KEYS once using the supplied active MAPS."
+  (catch 'binding
+    (dolist (map maps)
+      (let ((binding (lookup-key map keys t)))
+        (when (and binding (not (numberp binding)))
+          (throw 'binding binding))))))
+
+(defun emacs-command-loop--translate-keys (keys &optional position)
+  "Apply each translation map in input, function, then key order.
+This entry point translates a complete KEYS vector."
+  (let* ((maps (emacs-keymap-active-maps-at position))
+         (binding (emacs-command-loop--binding-in-maps keys maps))
+         (result (emacs-command-loop--translate
+                  keys binding maps position nil (vector 0 0 0))))
+    (car result)))
+
+(defun emacs-command-loop--translate (keys binding maps position prompt cursors)
+  "Return (KEYS BINDING PENDING MAPS) for the current input event.
+CURSORS records where each map can resume after an earlier replacement.
+Keep the existing binding unless the vector changes or a callback runs."
+  (let ((phase 0)
+        (emacs-command-loop--translation-callback-p nil)
+        pending)
+    (while (and (< phase 3) (not pending))
+      (let* ((start (aref cursors phase))
+             (replacement
+              (cond
+               ((= phase 0)
+                (emacs-command-loop--translation
+                 (and (boundp 'input-decode-map) input-decode-map)
+                 keys prompt start))
+               ((= phase 1)
+                (when (memq binding '(nil undefined))
+                  (or (emacs-command-loop--translation
+                       (and (boundp 'local-function-key-map) local-function-key-map)
+                       keys prompt start)
+                      (emacs-command-loop--translation
+                       (and (boundp 'function-key-map) function-key-map)
+                       keys prompt start))))
+               (t
+                (emacs-command-loop--translation
+                 (and (boundp 'key-translation-map) key-translation-map)
+                 keys prompt start)))))
+        (when (vectorp replacement)
+          (let ((i 0))
+            (while (<= i phase)
+              (aset cursors i (length replacement))
+              (setq i (1+ i)))))
+        (when emacs-command-loop--translation-callback-p
+          (setq maps (emacs-keymap-active-maps-at position)))
+        (when (or emacs-command-loop--translation-callback-p
+                  (and (vectorp replacement) (not (equal keys replacement))))
+          (when (vectorp replacement) (setq keys replacement))
+          (setq binding (emacs-command-loop--binding-in-maps keys maps)
+                emacs-command-loop--translation-callback-p nil))
+        (setq pending (eq replacement 'prefix)
+              phase (1+ phase))))
+    (list keys binding pending maps)))
+
+(defun emacs-command-loop--read-keys-vec (prompt &optional dispatch)
+  "Read a complete key sequence and return its translated vector.
+With DISPATCH, return (KEYS . COMMAND), resolving command remapping before
+any command hooks run.  Compute active maps anew for each input event."
+  (let ((keys [])
         (done nil)
-        (position nil))
+        (position nil)
+        (original-keys emacs-command-loop--this-command-keys)
+        (original-events emacs-command-loop--this-command-key-events)
+        (cursors (vector 0 0 0))
+        binding maps translated)
     (setq emacs-command-loop--last-read-position nil)
     (while (not done)
-      (let* ((ev (emacs-command-loop-read-event prompt))
-             (area-position (and (= (length vec) 0)
-                                 (emacs-command-loop--mouse-area-position ev)))
-             (next (if area-position
-                       (vconcat (vector (car area-position)) vec (vector ev))
-                     (vconcat vec (vector ev)))))
+      (let* ((event (emacs-command-loop-read-event prompt))
+             (area-position (and (= (length keys) 0)
+                                 (emacs-command-loop--mouse-area-position event))))
         (when area-position
           (setq position (cdr area-position)
-                emacs-command-loop--last-read-position position))
-        (setq vec next)
-        (emacs-command-loop-record-key ev)
-        (let ((binding
-               (cond
-                ((fboundp 'emacs-keymap-key-binding)
-                 (emacs-keymap-key-binding vec nil nil position))
-                ((fboundp 'key-binding) (key-binding vec))
-                (t nil))))
-          (cond
-           ;; Prefix: a keymap binding means more events expected.
-           ((and binding
-                 (or (and (fboundp 'emacs-keymap-keymapp)
-                          (emacs-keymap-keymapp binding))
-                     (and (fboundp 'keymapp) (keymapp binding))))
-            nil)
-           (t
-            (setq done t))))))
-    vec))
+                emacs-command-loop--last-read-position position
+                keys (vector (car area-position))))
+        (setq keys (vconcat keys (vector event))
+              maps (emacs-keymap-active-maps-at position)
+              binding (emacs-command-loop--binding-in-maps keys maps))
+        (emacs-command-loop-record-key event)
+        (let ((result (emacs-command-loop--translate
+                       keys binding maps position prompt cursors)))
+          (unless (eq keys (car result))
+            (setq translated t))
+          (setq keys (car result)
+                binding (cadr result)
+                maps (nth 3 result)
+                done (not (or (nth 2 result) (keymapp binding)
+                              (= (length keys) 0)))))))
+    (when translated
+      (setq emacs-command-loop--this-command-keys original-keys
+            emacs-command-loop--this-command-key-events original-events)
+      (mapc #'emacs-command-loop-record-key keys))
+    (if dispatch
+        (cons keys (or (and binding maps (fboundp 'command-remapping)
+                            (command-remapping binding position maps))
+                       binding))
+      keys)))
 
 (defun emacs-command-loop-read-key-sequence (&optional prompt continue
                                                        _dont-downcase
@@ -2818,9 +2893,7 @@ ASCII char, else a vector.  Unless CONTINUE is non-nil the sequence
 starts a fresh `this-command-keys', as GNU's read_key_sequence does;
 `read-key' relies on that to detect its first key."
   (unless continue (emacs-command-loop-clear-this-command-keys))
-  (let ((vec (emacs-command-loop--translate-keys
-              (emacs-command-loop--read-keys-vec prompt)
-              emacs-command-loop--last-read-position)))
+  (let ((vec (emacs-command-loop--read-keys-vec prompt)))
     (if (emacs-command-loop--keys-stringable-p vec)
         (emacs-command-loop--vec->string vec)
       vec)))
@@ -2832,9 +2905,7 @@ starts a fresh `this-command-keys', as GNU's read_key_sequence does;
                                                               _cmd-loop)
   "Like `emacs-command-loop-read-key-sequence' but always vector."
   (unless continue (emacs-command-loop-clear-this-command-keys))
-  (emacs-command-loop--translate-keys
-   (emacs-command-loop--read-keys-vec prompt)
-   emacs-command-loop--last-read-position))
+  (emacs-command-loop--read-keys-vec prompt))
 
 ;;;; --- prefix-arg state (Phase B.3 placeholder, B.5 driver) ----------
 
@@ -2874,6 +2945,27 @@ Bound by `call-interactively' from `prefix-arg' before it dispatches.")
        (t 1))))
    (t 1)))
 
+(defvar emacs-command-loop--interactive-specs (make-hash-table :test 'equal)
+  "Parsed string interactive specifications, keyed by their contents.")
+
+(defun emacs-command-loop--parse-spec (spec)
+  "Return the cached (CODE . PROMPT) entries for string SPEC."
+  (let ((parsed (gethash spec emacs-command-loop--interactive-specs 'missing)))
+    (when (eq parsed 'missing)
+      (when (>= (hash-table-count emacs-command-loop--interactive-specs) 256)
+        (clrhash emacs-command-loop--interactive-specs))
+      (let ((start 0))
+        (while (and (< start (length spec))
+                    (memq (aref spec start) '(?* ?@ ?^)))
+          (setq start (1+ start)))
+        (setq parsed
+              (mapcar (lambda (line) (cons (aref line 0) (substring line 1)))
+                      (split-string (substring spec start) "\n" t))))
+      ;; Interactive strings can be mutated by Lisp.  Store an independent
+      ;; key so a changed string gets a fresh plan on its next invocation.
+      (puthash (copy-sequence spec) parsed emacs-command-loop--interactive-specs))
+    parsed))
+
 (defun emacs-command-loop--build-args (spec)
   "Build an args list from an interactive SPEC.
 
@@ -2885,21 +2977,17 @@ SPEC is the body of `(interactive ...)':
                   read-number).  Other codes signal.
 - list / form   → eval and return its result as the args list."
   (cond
-   ((null spec) nil)
+   ((or (null spec) (equal spec "")) nil)
+   ((equal spec "p")
+    (list (emacs-command-loop--prefix-numeric-value
+           emacs-command-loop--current-prefix-arg)))
+   ((equal spec "P") (list emacs-command-loop--current-prefix-arg))
    ((stringp spec)
-    ;; Doc 06 A4: strip leading command modifiers (`*' read-only check,
-    ;; `@' select-window, `^' shift-select); the MVP treats them as no-ops.
-    (let ((mi 0))
-      (while (and (< mi (length spec)) (memq (aref spec mi) '(?* ?@ ?^)))
-        (setq mi (1+ mi)))
-      (setq spec (substring spec mi)))
     (let ((args nil)
-          (lines (split-string spec "\n"))
           (rs (lambda (p) (if (fboundp 'read-string) (read-string p) ""))))
-      (dolist (line lines)
-        (when (> (length line) 0)
-          (let ((code (aref line 0))
-                (prompt (substring line 1)))
+      (dolist (entry (emacs-command-loop--parse-spec spec))
+        (let ((code (car entry))
+              (prompt (copy-sequence (cdr entry))))
             (cond
              ((eq code ?P)
               (push emacs-command-loop--current-prefix-arg args))
@@ -2972,7 +3060,7 @@ SPEC is the body of `(interactive ...)':
              ((eq code ?e) (push emacs-command-loop--last-input-event args))
              ((eq code ?i) (push nil args))
              (t (signal 'emacs-command-loop-error
-                        (list 'unsupported-interactive-code code)))))))
+                        (list 'unsupported-interactive-code code))))))
       (nreverse args)))
    ((or (consp spec) (functionp spec))
     (eval spec t))
@@ -3012,12 +3100,15 @@ loaded first."
            (car body))))
    (t nil)))
 
+(defun emacs-command-loop--command-form (function)
+  "Return FUNCTION's interactive form when FUNCTION is a command."
+  (when (or (and (symbolp function) (fboundp function))
+            (functionp function))
+    (emacs-command-loop--interactive-form function)))
+
 (defun emacs-command-loop--commandp (function)
   "Return non-nil when FUNCTION is an interactive command."
-  (and (or (and (symbolp function) (fboundp function))
-           (functionp function))
-       (emacs-command-loop--interactive-form function)
-       t))
+  (and (emacs-command-loop--command-form function) t))
 
 (defvar emacs-command-loop--undo-point nil
   "Buffer and point at the start of the current command, for undo records.")
@@ -3030,13 +3121,16 @@ Reads FUNCTION's interactive form, builds an arg list from the spec,
 binds `current-prefix-arg' from the pending `prefix-arg', dispatches
 the call, then promotes `this-command' to `last-command'."
   (ignore record-flag keys)
-  (unless (emacs-command-loop--commandp function)
-    (signal 'wrong-type-argument (list 'commandp function)))
+  (emacs-command-loop--invoke-command
+   function (emacs-command-loop--command-form function)))
+
+(defun emacs-command-loop--invoke-command (function form)
+  "Invoke FUNCTION with its resolved interactive FORM."
+  (unless form (signal 'wrong-type-argument (list 'commandp function)))
   (let* ((prefix (or emacs-command-loop--prefix-arg
                      (and (boundp 'prefix-arg) prefix-arg)))
          (emacs-command-loop--undo-point (or emacs-command-loop--undo-point
                                            (cons (current-buffer) (point))))
-         (form (emacs-command-loop--interactive-form function))
          (spec (and (consp form) (cadr form)))
          (emacs-command-loop--current-prefix-arg prefix)
          (current-prefix-arg emacs-command-loop--current-prefix-arg)
@@ -3082,7 +3176,7 @@ CMD may be:
 - anything else → wrong-type-argument
 
 RECORD-FLAG / KEYS / SPECIAL are accepted for API parity."
-  (ignore special)
+  (ignore record-flag keys special)
   (cond
    ((or (stringp cmd) (vectorp cmd))
     (let ((i 0) (n (length cmd)))
@@ -3092,9 +3186,8 @@ RECORD-FLAG / KEYS / SPECIAL are accepted for API parity."
                       (list (aref cmd i))))
         (setq i (1+ i)))
       nil))
-   ((emacs-command-loop--commandp cmd)
-    (emacs-command-loop-call-interactively cmd record-flag keys))
-   (t (signal 'wrong-type-argument (list 'commandp cmd)))))
+   (t (emacs-command-loop--invoke-command
+       cmd (emacs-command-loop--command-form cmd)))))
 
 ;;;; --- command-loop-1 driver (Phase B.4) -----------------------------
 
@@ -3190,13 +3283,13 @@ when a `special-event-map' binding was handled (Doc 06 B4)."
     (if (emacs-command-loop--maybe-run-special-event)
         'special-event
       (let* ((emacs-command-loop--dispatching-p t)
-             (vec (emacs-command-loop--read-keys-vec nil))
+             (read (emacs-command-loop--read-keys-vec nil t))
+             (vec (car read))
              ;; keyboard.c read_char clears an echo-area message once
              ;; input arrives, so it lasts only until the next key (the
              ;; key-dispatch path below does the same before its hooks).
              (_cleared (when (and live (fboundp 'message)) (message nil)))
-             (binding (emacs-command-loop--lookup-command
-                       vec emacs-command-loop--last-read-position)))
+             (binding (cdr read)))
         (cond
          ((or (and (fboundp 'emacs-keymap-keymapp)
                    (emacs-keymap-keymapp binding))
