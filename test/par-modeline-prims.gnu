@@ -11,7 +11,7 @@
 (set-time-zone-rule (wall nil t "JST-9"))
 (set-time-zone-rule ("JST-9" nil "+0900" "JST-9"))
 (set-time-zone-rule (19800 nil "+0530" "JST-9"))
-(string-properties ("abc" #("abc" 0 3 (face bold)) #("abc" 0 3 (help-echo "x" face bold)) #("abc" 1 3 (face italic))))
+(string-properties ("abc" #("abc" 0 3 (face bold)) #("abc" 0 3 (help-echo "x" face bold)) #("abc" 1 3 (face italic)) #("abc" 0 3 (face underline))))
 (empty-string-range #("abc" 1 3 (face italic)))
 (odd-properties wrong-number-of-arguments)
 (width-default ((1 2 0 8 2) 13 2))

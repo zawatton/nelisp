@@ -449,6 +449,21 @@ bootstrap, ahead of the bundled mode definitions that create abbrev tables."
   ;; bounded pass (itself at most 4 rounds) repairs those.
   (when (nemacs-runtime-image-preload--reconvert-native-rows)
     (nemacs-runtime-image-preload--retry-stale-fx))
+  ;; The string-property facades capture the prelude readers under private
+  ;; names. The native rows are keyed by the original GNU names.
+  (when (boundp 'nelisp-nc--table)
+    (dolist (pair '((get-text-property . emacs-buffer-builtins--native-get-text-property)
+                    (text-properties-at . emacs-buffer-builtins--native-text-properties-at)))
+      (let ((name (car pair)) (provider (cdr pair)))
+        (when (and (assq name nelisp-nc--table)
+                   (fboundp provider)
+                   (nemacs-runtime-image-preload--row-needs-convert-p provider))
+          (let ((facade (symbol-function name)))
+            (unwind-protect
+                (progn
+                  (fset name (symbol-function provider))
+                  (nemacs-runtime-image-preload--reconvert-row name))
+              (fset name facade)))))))
   (when (fboundp 'nelisp--aot-refresh-expander-rows)
     (nelisp--aot-refresh-expander-rows))
   ;; The incremental image bake reaches this exact completion boundary after

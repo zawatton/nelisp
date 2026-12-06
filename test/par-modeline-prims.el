@@ -52,9 +52,11 @@
 (let* ((source (copy-sequence "abc"))
        (styled (propertize source 'face 'bold))
        (decorated (propertize styled 'help-echo "x"))
-       (modified (copy-sequence "abc")))
+       (modified (copy-sequence "abc"))
+       (whole (copy-sequence "abc")))
   (put-text-property 1 3 'face 'italic modified)
-  (par-modeline-row 'string-properties (list source styled decorated modified))
+  (put-text-property 0 3 'face 'underline whole)
+  (par-modeline-row 'string-properties (list source styled decorated modified whole))
   (put-text-property 2 2 'face 'ignored modified)
   (par-modeline-row 'empty-string-range modified)
   (par-modeline-row 'odd-properties
