@@ -6,7 +6,10 @@
   (prin1 values)
   (terpri))
 
-(let* ((dir (make-temp-file "par-bytecomp-" t))
+(let* ((fixtures (expand-file-name "fixtures/bytecomp/"
+                                   (file-name-directory
+                                    (or load-file-name buffer-file-name))))
+       (dir (make-temp-file "par-bytecomp-" t))
        (doc (expand-file-name "a.el" dir))
        (skip (expand-file-name "skip.el" dir))
        (big (expand-file-name "big.el" dir))
@@ -14,8 +17,8 @@
        (documentation-dynamic-reload nil))
   (unwind-protect
       (progn
-        (copy-file "test/fixtures/bytecomp/a.el" doc)
-        (copy-file "test/fixtures/bytecomp/skip.el" skip)
+        (copy-file (expand-file-name "a.el" fixtures) doc)
+        (copy-file (expand-file-name "skip.el" fixtures) skip)
         (with-temp-file big
           (insert ";;; big.el --- Alist fixture -*- lexical-binding: t; -*-\n"
                   "(defvar bc-big-alist '(\n")
