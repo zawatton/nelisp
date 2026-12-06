@@ -22083,19 +22083,25 @@ POSITION and OBJECT must be variables; OBJECT is rebound."
 (unless (fboundp 'propertize)
   (defun propertize (string &rest properties)
     "Return a copy of STRING with PROPERTIES added (GNU Fpropertize)."
-    (unless (stringp string) (signal 'wrong-type-argument (list 'stringp string)))
-    (when (= (% (length properties) 2) 1)
+    (unless (= (% (length properties) 2) 0)
       (signal 'wrong-number-of-arguments (list 'propertize (1+ (length properties)))))
-    (let ((new (copy-sequence string)) (rev nil) (l properties))
-      (while l
-        (setq rev (cons (car l) (cons (car (cdr l)) rev)) l (cdr (cdr l))))
-      (if (and rev (> (length new) 0) (null (gethash new nelisp--tp-string-properties)))
-          ;; A string without intervals gets one interval over all of it, as
-          ;; `add-text-properties' would make it.
-          (let ((node (nelisp--tp-node (length new) nil)))
-            (nelisp--tp-add-props rev node)
-            (nelisp--tp-set-intervals new node))
-        (add-text-properties 0 (length new) rev new))
+    (unless (stringp string) (signal 'wrong-type-argument (list 'stringp string)))
+    (let* ((new (copy-sequence string))
+           (size (length new)))
+      (when (and properties (> size 0))
+        (let ((root (gethash new nelisp--tp-string-properties)))
+          (if (and (null root) (null (cddr properties)))
+              (nelisp--tp-set-intervals
+               new (nelisp--tp-node size (list (car properties) (cadr properties))))
+            (let ((rev nil) (tail properties))
+              (while tail
+                (setq rev (cons (car tail) (cons (cadr tail) rev))
+                      tail (cddr tail)))
+              (if root
+                  (add-text-properties 0 size rev new)
+                (let ((node (nelisp--tp-node size nil)))
+                  (nelisp--tp-add-props rev node)
+                  (nelisp--tp-set-intervals new node)))))))
       new)))
 
 (defun nelisp--tp-apply-mutation (operation object root start end payload value)
@@ -22140,7 +22146,14 @@ POSITION and OBJECT must be variables; OBJECT is rebound."
             (lo nelisp--tp-vs) (hi nelisp--tp-ve))
         ;; Validation leaves its offsets unchanged for an empty range.
         (unless (= (nelisp--w202-position start) (nelisp--w202-position end))
-          (let ((result (nelisp--tp-apply-mutation operation object root lo hi payload value)))
+          (let ((result
+                 (if (and (eq operation 'put) (null root) (stringp object)
+                          (= lo 0) (= hi (length object)))
+                     (progn
+                       (nelisp--tp-set-intervals
+                        object (nelisp--tp-node hi (list payload value)))
+                       nil)
+                   (nelisp--tp-apply-mutation operation object root lo hi payload value))))
             (when (and (stringp object)
                        (fboundp 'emacs-buffer-builtins--mirror-string-mutation))
               (emacs-buffer-builtins--mirror-string-mutation operation object lo hi payload value))

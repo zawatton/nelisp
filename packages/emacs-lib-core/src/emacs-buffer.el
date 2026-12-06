@@ -1751,8 +1751,10 @@ keeping string property state weakly keyed by string identity."
              (puthash string ext emacs-buffer--string-state))
            (setf (emacs-buffer--ext-text-props ext)
                  (pcase operation
-                   ('put (emacs-buffer--tp-add intervals start end payload))
-                   ('add (emacs-buffer--tp-add intervals start end payload))
+                   ((or 'put 'add)
+                    (if intervals
+                        (emacs-buffer--tp-add intervals start end payload)
+                      (list (emacs-buffer--tp-cell start end payload))))
                    ('remove (emacs-buffer--tp-remove
                              intervals start end
                              (emacs-buffer--keys-from-arg payload)))
@@ -2322,24 +2324,6 @@ Checks read-only text and shifts/expands text-property intervals."
         (emacs-buffer--insert-string-properties ext pos strings)
         (emacs-buffer--increment-ext-modified-tick ext)))))
 
-(defun emacs-buffer--propertize-around-advice (orig string &rest properties)
-  "Mirror a validated `propertize' result into the compatibility string store."
-  (let ((result (apply orig string properties)))
-    (when (gethash string emacs-buffer--string-state)
-      (emacs-buffer-string-text-property 'copy string result))
-    (when properties
-      (let ((end (length result)))
-        (when (> end 0)
-          (let ((ext (or (gethash result emacs-buffer--string-state)
-                         (puthash result (emacs-buffer--ext-make)
-                                  emacs-buffer--string-state))))
-            (emacs-buffer--set-ext-text-props
-             ext (emacs-buffer--tp-add (emacs-buffer--ext-text-props ext)
-                                       0 end properties))
-            (when (fboundp 'nelisp--string-mark-intervals)
-              (nelisp--string-mark-intervals result 'sidecar))))))
-    result))
-
 (defvar emacs-buffer-builtins--modification-hooks-seen)
 
 (defun emacs-buffer--native-insert-around-advice (orig &rest strings)
@@ -2716,9 +2700,25 @@ advice below can skip it.  Nil otherwise, or when BUFFER has no sidecar."
 ;; it is wrapped by a named function rather than :around advice, whose
 ;; dispatch cost about 5 us a call; the native is captured once.
 (defun emacs-buffer--propertize (string &rest properties)
-  "Native `propertize' that mirrors PROPERTIES into the string sidecar."
-  (apply #'emacs-buffer--propertize-around-advice
-         #'emacs-buffer--native-propertize string properties))
+  "Copy STRING with PROPERTIES and maintain the compatibility string runs."
+  (let ((result (apply #'emacs-buffer--native-propertize string properties)))
+    (when (gethash string emacs-buffer--string-state)
+      (emacs-buffer-string-text-property 'copy string result))
+    (when properties
+      (let ((end (length result)))
+        (when (> end 0)
+          (let ((ext (gethash result emacs-buffer--string-state)))
+            (if ext
+                (emacs-buffer--set-ext-text-props
+                 ext (emacs-buffer--tp-add (emacs-buffer--ext-text-props ext)
+                                           0 end properties))
+              (puthash result
+                       (emacs-buffer--ext-make
+                        :text-props (list (emacs-buffer--tp-cell 0 end properties)))
+                       emacs-buffer--string-state))
+            (when (fboundp 'nelisp--string-mark-intervals)
+              (nelisp--string-mark-intervals result 'sidecar))))))
+    result))
 
 (when (and (fboundp 'nelisp--buffer-multibyte-p)
            (fboundp 'propertize))
