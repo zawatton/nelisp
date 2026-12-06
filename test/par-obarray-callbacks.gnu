@@ -5,3 +5,4 @@
 (complete 2 ("par-Obarray-B-keeper" "par-obarray-a-keeper") "par-obarray-a-keeper")
 (private ("unrelated-keeper") immediate t)
 (interned t original-count 4)
+(global t nil t t early-exit)

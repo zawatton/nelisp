@@ -135,3 +135,5 @@ emacs-buffer-builtins--commit-native-property-change
 emacs-buffer-builtins--mutate-current-text-properties
 emacs-buffer-builtins--native-property-undo-records
 emacs-buffer-builtins--mutate-buffer-text-properties
+built-in-class-p
+nelisp--lh-var
