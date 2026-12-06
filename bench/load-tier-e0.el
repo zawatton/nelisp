@@ -61,6 +61,11 @@
           (while t (push (read (current-buffer)) forms))
         (end-of-file (nreverse forms))))))
 
+(defun load-tier-e0--expand (files)
+  (dolist (forms files)
+    (dolist (form forms)
+      (macroexpand-all form))))
+
 (defun load-tier-e0--native-row-p (name)
   (let* ((function (and (fboundp name) (symbol-function name)))
          (closure (and function (nelisp-nc--closure-list function)))
@@ -125,14 +130,13 @@
              (forms (mapcar (lambda (name)
                               (load-tier-e0--forms
                                (load-tier-e0--path name ".el" directory)))
-                            files))
-             (start (float-time)))
-        (dotimes (_ 2)
-          (dolist (file forms)
-            (dolist (form file)
-              (macroexpand-all form))))
-        (princ (format "expand %.6f %d\n" (- (float-time) start)
-                       (* 2 (apply #'+ (mapcar #'length forms))))))
+                            files)))
+        (load-tier-e0--expand forms)
+        (let ((start (float-time)))
+          (dotimes (_ 2)
+            (load-tier-e0--expand forms))
+          (princ (format "expand %.6f %d\n" (- (float-time) start)
+                         (* 2 (apply #'+ (mapcar #'length forms)))))))
       (require 'org)
       (with-temp-buffer
         (dotimes (index 30)
