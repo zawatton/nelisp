@@ -14,3 +14,8 @@ pe	500	473981
 native-fx	20000	3509
 # Face-heavy load row (gate hole, 2026-12-06): red-checked, r41b face advice shows 1724629 (+38%).
 df	1000	1247692
+# List workloads with byte-compiled callers.
+rd	1	38150621418
+ri	3	1953824832
+sf	3	956572786
+mc	10	376549963

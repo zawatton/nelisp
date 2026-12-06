@@ -102,6 +102,43 @@ load evaluates them.")
       (set-face-attribute f nil :foreground "red")
       (set-face-attribute f nil :underline t))))
 
+(defun selfgate-list-workload (n work input)
+  "Run a byte-compiled WORK with INPUT, N times."
+  (require 'bytecomp)
+  (let ((run (byte-compile work)))
+    (dotimes (_ n)
+      (setq selfgate-sink (funcall run input)))))
+
+(defun selfgate-rd (n)
+  "Remove equal duplicates from 3,000 strings."
+  (require 'cl-lib)
+  (selfgate-list-workload
+   n '(lambda (input) (cl-remove-duplicates input :test #'equal))
+   (let (input)
+     (dotimes (i 3000 input)
+       (push (format "selfgate-%04d" (% i 2900)) input)))))
+
+(defun selfgate-ri (n)
+  "Remove odd elements from a 100,000-element list."
+  (require 'cl-lib)
+  (selfgate-list-workload
+   n '(lambda (input) (cl-remove-if #'cl-oddp input))
+   (number-sequence 0 99999)))
+
+(defun selfgate-sf (n)
+  "Filter a 100,000-element list for odd elements."
+  (require 'cl-lib)
+  (require 'seq)
+  (selfgate-list-workload
+   n '(lambda (input) (seq-filter #'cl-oddp input))
+   (number-sequence 0 99999)))
+
+(defun selfgate-mc (n)
+  "Map 1+ over 100,000 elements and reverse the resulting list."
+  (selfgate-list-workload
+   n '(lambda (input) (nreverse (mapcar #'1+ input)))
+   (number-sequence 0 99999)))
+
 (defun selfgate-run ()
   "Run the row named by SELFGATE_ROW for SELFGATE_N iterations."
   (setq gc-cons-threshold most-positive-fixnum)
