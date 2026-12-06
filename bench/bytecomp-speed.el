@@ -84,3 +84,17 @@
                              (if (bc-speed-equal-files (concat gnu "c") (concat nl "c"))
                                  "yes" "no"))))))
       (delete-directory scratch t))))
+
+;; After bench/bytecomp-packages-fetch.sh, call this from either editor.
+;; On NeLisp, reinitialize the baked runtime before loading this driver.
+(defun bc-speed-doom-modeline (&optional directory)
+  "Compile Doom Modeline's segments from the downloaded release fixture."
+  (require 'seq)
+  (let* ((root (expand-file-name (or directory "build/bytecomp-packages")))
+         (packages (seq-filter #'file-directory-p (directory-files root t "^[^.]")))
+         (doom (car (file-expand-wildcards (expand-file-name "doom-modeline-v*" root))))
+         (icons (car (file-expand-wildcards (expand-file-name "nerd-icons.el-*/data" root))))
+         (load-path (append packages (and icons (list icons)) load-path)))
+    (unless (and doom icons)
+      (error "Fetch the release fixtures with bench/bytecomp-packages-fetch.sh"))
+    (bc-speed-compile (expand-file-name "doom-modeline-segments.el" doom))))
