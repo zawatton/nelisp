@@ -108,3 +108,16 @@ the boot index over free-list optimization for the fresh floor.
 
 The changes avoid modifying buffer text, marker, undo and interval
 scanners in the lane coordinated with the owner.
+
+## Evil load-boundary survivor cohort
+
+A fresh stock r58 process loaded Evil from the G0 bytecode distribution
+between two explicit collections. Automatic debt collection was
+inhibited by a maximal threshold. The arena had 1,519,352 surviving
+bytes of 21,251,864 present at GC entry. Typed pools retained 36,134 of
+387,770 new conses, 5,720 of 57,272 new string headers, 2,286 of
+2,454 new symbols, and seven of eight new floats. This estimates
+survival across the completed load boundary. The original Evil stress
+replay had only one collection and could not supply adjacent cohorts.
+
+[Survival rates across workloads](../../docs/design/251-stage-7-generational-gc.org)
