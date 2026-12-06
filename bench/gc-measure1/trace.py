@@ -5,6 +5,7 @@ import argparse
 import ctypes
 import json
 import os
+import re
 import signal
 import struct
 import subprocess
@@ -184,7 +185,44 @@ def page_faults(pid):
     return {"minor": int(fields[7]), "major": int(fields[9])}
 
 
-def trace(command, output, census, sweep_details):
+MAPPING_HEADER = re.compile(r"^([0-9a-f]+)-([0-9a-f]+)\s+(.*)$")
+MAPPING_METRICS = {"Rss", "Private_Clean", "Private_Dirty", "Shared_Clean",
+                   "Shared_Dirty", "Anonymous"}
+
+
+def image_smaps(pid, memory, symbols):
+    typed = symbols["nl_typed_alloc"]
+    image_lo, image_hi, marks, starts, size = words(memory, typed + 200, 5)
+    if not image_lo:
+        base, = words(memory, symbols["nl_arena_base"])
+        chunk, = words(memory, base + 704)
+        image_lo, = words(memory, chunk + 24)
+        image_hi, = words(memory, symbols["nl_gc_stats"] + 56)
+    ranges = {"image_arena": (image_lo, image_hi),
+              "image_marks": (marks, marks + size) if marks else (0, 0),
+              "image_starts": (starts, starts + size) if starts else (0, 0),
+              "image_string_headers": words(memory, symbols["nl_strings_state"] + 160, 2)}
+    mappings = []
+    with open(f"/proc/{pid}/smaps", encoding="ascii", errors="replace") as stream:
+        for line in stream:
+            header = MAPPING_HEADER.match(line)
+            if header:
+                lo, hi = (int(field, 16) for field in header.group(1, 2))
+                descriptor = header[3].split(maxsplit=4)
+                mapping = {"lo": lo, "hi": hi, "permissions": descriptor[0],
+                           "file_offset": int(descriptor[1], 16),
+                           "path": descriptor[4] if len(descriptor) == 5 else "",
+                           "overlap": [name for name, (a, b) in ranges.items()
+                                       if a < b and lo < b and a < hi]}
+                mappings.append(mapping)
+            else:
+                key, _, value = line.partition(":")
+                if key in MAPPING_METRICS:
+                    mapping[key] = int(value.split()[0])
+    return {"ranges": ranges, "mappings_kib": mappings}
+
+
+def trace(command, output, census, sweep_details, smaps=False):
     symbols = {}
     for line in subprocess.check_output(["nm", command[0]], text=True).splitlines():
         fields = line.split()
@@ -267,6 +305,7 @@ def trace(command, output, census, sweep_details):
                            + 48 * words(memory, typed + 440)[0]
                            + 8 * words(memory, float_state + 48)[0]
                            + words(memory, string_state + 88)[0] + policy[5])
+                maps_before = image_smaps(pid, memory, symbols) if smaps else None
                 before, fresh = arena(memory, symbols, census)
                 entry = {
                     "start_ns": stopped, "start_cpu_ns": cpu_clock(pid),
@@ -277,6 +316,8 @@ def trace(command, output, census, sweep_details):
                     "phases_ns": {}, "phases_cpu_ns": {}, "faults_before": page_faults(pid),
                     "sweep_detail": {},
                 }
+                if smaps:
+                    entry["smaps"] = {"before": maps_before}
                 if census:
                     fresh_counts = allocation_counters(memory, symbols)
                     fresh = {"arena": fresh, **cell_census(memory, symbols)}
@@ -286,6 +327,8 @@ def trace(command, output, census, sweep_details):
             elif entry is not None:
                 offset = stopped - entry["start_ns"] - excluded
                 cpu_offset = cpu_clock(pid) - entry["start_cpu_ns"]
+                if smaps and phase in ("precise", "sweep", "end"):
+                    entry["smaps"][phase] = image_smaps(pid, memory, symbols)
                 if phase == "end":
                     debt, limit, live, count = words(memory, symbols["nl_gc_stats"], 4)
                     if count != entry["number"]:
@@ -446,6 +489,7 @@ def trace_gnu(command, output):
 
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
+    parser.add_argument("--smaps", action="store_true", help="capture image VMA residency at GC phases")
     parser.add_argument("--gnu", action="store_true", help="trace GNU Emacs 31.1")
     parser.add_argument("--census", action="store_true", help="snapshot headered arena (separate pass)")
     parser.add_argument("--sweep-details", action="store_true",
@@ -459,7 +503,7 @@ def main():
     with open(args.output, "w", encoding="utf-8") as output:
         if args.gnu:
             return trace_gnu(args.command, output)
-        return trace(args.command, output, args.census, args.sweep_details)
+        return trace(args.command, output, args.census, args.sweep_details, args.smaps)
 
 
 if __name__ == "__main__":
