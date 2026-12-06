@@ -1512,43 +1512,68 @@ serviced as well unless JUST-THIS-ONE requests isolated dispatch."
         (setq live t)))
     live))
 
+(defvar emacs-process--wait-poll-storage nil
+  "Linux pollfd storage as (CAPACITY . POINTER), reused across waits.")
+
 (defun emacs-process-wait-fds (seconds input-fd &optional process just-this-one)
-  "Wait on live process/network fds and optional INPUT-FD for SECONDS.
+  "Wait on live process/network fds and INPUT-FD for SECONDS.
+INPUT-FD can be a single descriptor, a list of descriptors, or nil.
 Return t when an OS wait was performed, including a timeout.  A nil result
 asks the shared wait to use its raw delay on hosts without this syscall ABI.
-Linux x86-64 poll(2) storage is freed even when interrupted or unwound."
-  (when (and (eq system-type 'gnu/linux) (fboundp 'syscall-direct)
-             (fboundp 'alloc-bytes) (fboundp 'dealloc-bytes))
-    (let ((fds (and (integerp input-fd) (list input-fd))))
+Linux x86-64 poll(2) storage is retained for the next wait."
+  (when (and (eq system-type 'gnu/linux)
+             (string-prefix-p "x86_64" system-configuration)
+             (fboundp 'syscall-direct) (fboundp 'alloc-bytes)
+             (fboundp 'ptr-write-u32))
+    (let ((inputs (if (listp input-fd) input-fd (list input-fd)))
+          (fds nil) (recheck nil))
+      (dolist (fd inputs)
+        (when (and (integerp fd) (>= fd 0)) (push fd fds)))
       (dolist (target (if (and process just-this-one) (list process)
                        (emacs-process--native-live-processes)))
-        (when (and (emacs-process--native-process-p target)
-                   (memq (emacs-process--native-status-symbol target) '(run stop)))
-          (when (and (not (eq (emacs-process--native-metadata target :filter) t))
-                     (integerp (aref target 2)) (>= (aref target 2) 0))
-            (push (aref target 2) fds))
-          ;; Stderr can become ready without stdout.  It must wake the same
-          ;; shared wait even when the caller deliberately discards stdout.
-          (let ((fd (emacs-process--native-metadata target :stderr-fd)))
-            (when (and (integerp fd) (>= fd 0)) (push fd fds)))))
+        (when (emacs-process--native-process-p target)
+          (let ((status (emacs-process--native-status-symbol target)))
+            (cond
+             ((memq status '(run stop))
+              (when (and (not (eq (emacs-process--native-metadata target :filter) t))
+                         (integerp (aref target 2)) (>= (aref target 2) 0))
+                (push (aref target 2) fds))
+              ;; Stderr must wake the wait even with discarded stdout.
+              (let ((fd (emacs-process--native-metadata target :stderr-fd)))
+                (when (and (integerp fd) (>= fd 0)) (push fd fds))))
+             ((and (memq status '(exit signal))
+                   (not (emacs-process--native-metadata target :sentinel-fired)))
+              ;; The status check may have reaped a child after the caller
+              ;; last dispatched.  Return immediately so it can drain it.
+              (setq recheck t))))))
       (when (and just-this-one (vectorp process) (> (length process) 2)
                  (eq (aref process 0) :emacs-process-events)
                  (integerp (aref process 2)) (>= (aref process 2) 0))
         (push (aref process 2) fds))
       (when (and (fboundp 'emacs-process-events--all-fds) (not just-this-one))
         (setq fds (append (emacs-process-events--all-fds) fds)))
-      (let* ((count (length fds)) (size (max 8 (* count 8)))
-             (buf (alloc-bytes size 8)) (index 0))
-        (unwind-protect
-            (progn
-              (dolist (fd fds)
-                (ptr-write-u32 buf (* index 8) fd)
-                ;; events=POLLIN in the low short, revents=0 in the high short.
-                (ptr-write-u32 buf (+ (* index 8) 4) 1)
-                (setq index (1+ index)))
-              (syscall-direct 7 buf count (max 0 (ceiling (* seconds 1000))) 0 0 0))
-          (dealloc-bytes buf size 8)))
-      t)))
+      (or recheck
+          (when fds
+            (let* ((count (length fds))
+                   (capacity (or (car emacs-process--wait-poll-storage) 0))
+                   (index 0))
+              (when (> count capacity)
+                (setq capacity (max 16 count (* 2 capacity)))
+                (setq emacs-process--wait-poll-storage
+                      (cons capacity (alloc-bytes (* capacity 8) 8))))
+              (let ((buf (cdr emacs-process--wait-poll-storage)))
+                (dolist (fd fds)
+                  (ptr-write-u32 buf (* index 8) fd)
+                  ;; Set POLLIN and clear revents.  EOF/HUP is reported even
+                  ;; though it is not included in the requested events.
+                  (ptr-write-u32 buf (+ (* index 8) 4) 1)
+                  (setq index (1+ index)))
+                (let ((result (syscall-direct 7 buf count
+                                              (min 2147483647
+                                                   (max 0 (ceiling (* seconds 1000))))
+                                              0 0 0)))
+                  ;; An interrupted poll gives dispatch a chance to reap a child.
+                  (or (>= result 0) (= result -4))))))))))
 
 (defun emacs-process--native-accept-until (processes budget-ms)
   "Compatibility helper: service PROCESSES through the shared wait."

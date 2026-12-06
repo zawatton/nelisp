@@ -2416,8 +2416,9 @@ SECONDS is a timeout, or nil for an indefinite key wait.  INPUT-MODE is
 `sleep' (ignore input and wait the full timeout), or `process' (return on
 selected process activity).  Return (INPUT-PENDING . PROCESS-ACTIVITY).
 PROCESS selects the activity that ends a process wait; other processes are
-still serviced unless JUST-THIS-ONE is non-nil.  Callback-only frontends and
-child status transitions are checked at most 10 milliseconds apart."
+still serviced unless JUST-THIS-ONE is non-nil.  Input and process descriptors
+wake the OS wait.  Callback-only input and hosts without a descriptor wait
+are checked at most 10 milliseconds apart."
   ;; The former sleep provider reconciled cached terminal geometry before a
   ;; positive wait.  Keep that state transition even when poll handles the
   ;; delay, while zero-time input queries leave the cached geometry alone.
@@ -2426,6 +2427,8 @@ child status transitions are checked at most 10 milliseconds apart."
     (emacs-frame-builtins-reconcile-terminal-sizes))
   (let* ((deadline (and seconds (+ (float-time) (max 0 seconds))))
          (emacs-command-loop--waiting-for-input (memq input-mode '(read peek)))
+         (no-timers (or no-timers
+                        (and (eq input-mode 'process) (integerp just-this-one))))
          (done nil) (pending nil) (activity nil))
     (while (not done)
       (when (fboundp 'emacs-process-dispatch-pending)
@@ -2455,14 +2458,30 @@ child status transitions are checked at most 10 milliseconds apart."
                      (and (eq input-mode 'process) activity)
                      (and deadline (>= (float-time) deadline))))
       (unless done
-        (let ((slice (if deadline (min 0.01 (max 0 (- deadline (float-time)))) 0.01)))
-          (if (and (fboundp 'emacs-process-wait-fds)
-                   (emacs-process-wait-fds
-                    slice (and (memq input-mode '(read peek))
-                               emacs-command-loop-input-file-descriptor)
-                    process just-this-one))
-              nil
-            (emacs-command-loop--delay slice)))))
+        (let* ((input-fds (and emacs-command-loop--waiting-for-input
+                              emacs-command-loop-input-file-descriptor))
+               (delay (if deadline (max 0 (- deadline (float-time))) 0.01)))
+          (when emacs-command-loop--waiting-for-input
+            (when (and (boundp 'nelisp-gui-frontend--xcb)
+                       nelisp-gui-frontend--xcb
+                       (fboundp 'nelisp-gui-xcb-file-descriptor))
+              (let ((xcb-fd (nelisp-gui-xcb-file-descriptor nelisp-gui-frontend--xcb)))
+                (unless (listp input-fds) (setq input-fds (list input-fds)))
+                (unless (memq xcb-fd input-fds) (push xcb-fd input-fds)))
+              ;; XCB can have buffered events after draining the socket.
+              (when (and (boundp 'nelisp-gui-frontend--transport-pending)
+                         nelisp-gui-frontend--transport-pending)
+                (setq delay 0)))
+            ;; Keep bounded callback checks even when an fd can wake us early.
+            (setq delay (min delay 0.01)))
+          (when (and (not no-timers) (fboundp 'emacs-timer-next-delay)
+                     (or (and (boundp 'timer-list) timer-list)
+                         (and (boundp 'timer-idle-list) timer-idle-list)))
+            (setq delay (emacs-timer-next-delay delay)))
+          (when (> delay 0)
+            (unless (and (fboundp 'emacs-process-wait-fds)
+                         (emacs-process-wait-fds delay input-fds process just-this-one))
+              (emacs-command-loop--delay (min delay 0.01)))))))
     (cons (and pending t) activity)))
 
 (defun emacs-command-loop-input-pending-p (&optional check-timers)
