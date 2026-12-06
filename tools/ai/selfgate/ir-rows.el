@@ -164,6 +164,21 @@ defcustom and defun evaluation."
       (dotimes (i 6)
         (load (expand-file-name (format "sgsk%d.el" i) dir) nil t t)))))
 
+(defun selfgate-modeline-string-width (n)
+  "Measure the width of a mixed CJK and ASCII string."
+  (dotimes (_ n)
+    (setq selfgate-sink (string-width "漢字abc"))))
+
+(defun selfgate-modeline-char-width (n)
+  "Measure the width of one CJK character."
+  (dotimes (_ n)
+    (setq selfgate-sink (char-width ?漢))))
+
+(defun selfgate-modeline-propertize (n)
+  "Measure the length of a short string after adding a face."
+  (dotimes (_ n)
+    (setq selfgate-sink (length (propertize "abc" 'face 'bold)))))
+
 (defun selfgate-run ()
   "Run the row named by SELFGATE_ROW for SELFGATE_N iterations."
   (setq gc-cons-threshold most-positive-fixnum)
