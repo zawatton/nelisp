@@ -724,6 +724,9 @@ The backend SGR layer dispatches on the descriptor shape."
   "Return cheap stable face inputs for WINDOW's resolution cache.
 Face mutations advance `emacs-redisplay--face-generation'; do not query
 `face-attribute' here, since callers resolve many glyph faces per paint."
+  (when (and (boundp 'emacs-faces--invalidation-pending) emacs-faces--invalidation-pending
+             (fboundp 'emacs-faces-flush-pending-invalidation))
+    (emacs-faces-flush-pending-invalidation))
   (let* ((frame (or emacs-redisplay--face-frame
                     (and window (fboundp 'emacs-window-window-frame)
                          (emacs-window-window-frame window))
@@ -767,6 +770,9 @@ Face mutations advance `emacs-redisplay--face-generation'; do not query
 
 (defun emacs-redisplay--face-resolve-spec (spec depth seen)
   "Resolve SPEC through a rebuild-local or invalidation-scoped face cache."
+  (when (and (boundp 'emacs-faces--invalidation-pending) emacs-faces--invalidation-pending
+             (fboundp 'emacs-faces-flush-pending-invalidation))
+    (emacs-faces-flush-pending-invalidation))
   (let* ((cache (or emacs-redisplay--face-resolution-cache
                     emacs-redisplay--face-resolution-persistent-cache))
          (context-key (or emacs-redisplay--face-resolution-key
@@ -929,6 +935,9 @@ This API is the Phase 3.B.1 face-realize MVP per Doc 43 v2 §2.4."
   (cond
    ((null spec) nil)
    (t
+    (when (and (boundp 'emacs-faces--invalidation-pending) emacs-faces--invalidation-pending
+               (fboundp 'emacs-faces-flush-pending-invalidation))
+      (emacs-faces-flush-pending-invalidation))
     (let ((cached (gethash spec emacs-redisplay--face-cache 'miss)))
       (cond
        ((not (eq cached 'miss)) cached)

@@ -52,28 +52,53 @@
     "Clear the shared face realization cache."
     (clrhash emacs-redisplay--face-cache)))
 
+(defvar emacs-faces--invalidation-pending nil
+  "Non-nil when a face changed since the face caches were last flushed.")
+(defvar emacs-faces--pending-recalc nil
+  "Faces whose spec was recalculated since the last flush.")
+(defvar emacs-faces--pending-native nil
+  "(FACE . FRAME) pairs changed natively since the last flush.")
+
 (defun emacs-faces--face-spec-recalc-after (&rest args)
-  "Record the recalculated face spec and invalidate cached resolutions.
-ARGS is the argument list passed to `face-spec-recalc'."
-  (emacs-redisplay-face-cache-clear)
+  "Record that `face-spec-recalc' ran; the caches are flushed lazily.
+ARGS is the argument list passed to `face-spec-recalc'.  Loading a
+package can recalculate hundreds of faces, so this only records the
+face; `emacs-faces-flush-pending-invalidation' does the work once, at
+the next face resolution."
   (let ((face (car args)))
-    (when (and (symbolp face)
-               (boundp 'emacs-redisplay--face-recalculated-specs))
-      (puthash face (copy-tree (get face 'face-defface-spec))
-               emacs-redisplay--face-recalculated-specs))))
+    (when (symbolp face) (push face emacs-faces--pending-recalc)))
+  (setq emacs-faces--invalidation-pending t))
 
 (defun emacs-faces--native-attribute-after (&rest args)
-  "Record a low-level native face mutation and invalidate resolutions.
+  "Record a low-level native face mutation; the caches are flushed lazily.
 ARGS follows `internal-set-lisp-face-attribute': FACE, ATTRIBUTE,
 VALUE, and optionally FRAME."
-  (let ((face (nth 0 args))
-        (frame (or (nth 3 args)
-                   (and (fboundp 'selected-frame)
-                        (condition-case nil (selected-frame) (error nil))))))
-    (emacs-redisplay-face-cache-clear)
-    (when (and (symbolp face)
-               (boundp 'emacs-redisplay--face-native-changed))
-      (puthash (list face frame) t emacs-redisplay--face-native-changed))))
+  (let ((face (nth 0 args)))
+    (when (symbolp face)
+      (push (cons face (nth 3 args)) emacs-faces--pending-native)))
+  (setq emacs-faces--invalidation-pending t))
+
+(defun emacs-faces-flush-pending-invalidation ()
+  "Apply the face changes recorded since the last flush.
+Clears the face caches once and records the recalculated specs and the
+natively changed faces for the resolver."
+  (when emacs-faces--invalidation-pending
+    (let ((recalc emacs-faces--pending-recalc)
+          (native emacs-faces--pending-native))
+      (setq emacs-faces--invalidation-pending nil
+            emacs-faces--pending-recalc nil
+            emacs-faces--pending-native nil)
+      (emacs-redisplay-face-cache-clear)
+      (when (boundp 'emacs-redisplay--face-recalculated-specs)
+        (dolist (face recalc)
+          (puthash face (copy-tree (get face 'face-defface-spec))
+                   emacs-redisplay--face-recalculated-specs)))
+      (when (boundp 'emacs-redisplay--face-native-changed)
+        (let ((selected (and native (fboundp 'selected-frame)
+                             (condition-case nil (selected-frame) (error nil)))))
+          (dolist (entry native)
+            (puthash (list (car entry) (or (cdr entry) selected)) t
+                     emacs-redisplay--face-native-changed)))))))
 
 (defun emacs-faces--install-cache-invalidation-advice ()
   "Invalidate face caches at the two low-level mutation boundaries.
