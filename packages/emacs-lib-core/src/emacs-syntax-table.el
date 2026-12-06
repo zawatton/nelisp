@@ -393,13 +393,13 @@ Like GNU `char-syntax' this ignores `syntax-table' text properties."
                       (or emacs-syntax-table--standard-char-table
                           (emacs-syntax-table-standard))
                     (emacs-syntax-table-current))))
-         ;; The active table is always a syntax char-table, so its ASCII
-         ;; entries go through the native `aref' bridge (parent and default
-         ;; fallback included), as in `emacs-syntax-table--skip-syntaxes'.
-         ;; An explicit TABLE argument and non-ASCII chars take the full
-         ;; library lookup, which validates the table shape.
-         (entry (if (and (null table) (< char 128)
-                         emacs-char-table--fast-aref-p)
+         ;; The active table and the cached standard table are known
+         ;; syntax char-tables.  Casing passes its table explicitly on
+         ;; every character, so recognize the standard table by identity.
+         ;; Other explicit tables use the shape-checked library lookup.
+         (entry (if (and (< char 128) emacs-char-table--fast-aref-p
+                         (or (null table)
+                             (eq table emacs-syntax-table--standard-char-table)))
                     (aref tbl char)
                   (emacs-char-table-ref tbl char)))
          (code (cond ((consp entry) (car entry))
