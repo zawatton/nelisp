@@ -153,6 +153,17 @@ load evaluates them.")
     (dotimes (_ n)
       (setq selfgate-sink (json-serialize objects)))))
 
+(defun selfgate-sk (n)
+  "Load the six generated Japanese UTF-8 sources N times (source-load row).
+The fixture comes from gen-sk-fixture.py; lane-selfgate.sh generates it and
+names its directory in SELFGATE_SKDIR.  It stands in for loading an input
+method package from source: coding cookie detection, multibyte reading,
+defcustom and defun evaluation."
+  (let ((dir (getenv "SELFGATE_SKDIR")))
+    (dotimes (_ n)
+      (dotimes (i 6)
+        (load (expand-file-name (format "sgsk%d.el" i) dir) nil t t)))))
+
 (defun selfgate-run ()
   "Run the row named by SELFGATE_ROW for SELFGATE_N iterations."
   (setq gc-cons-threshold most-positive-fixnum)

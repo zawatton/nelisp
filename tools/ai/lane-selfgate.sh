@@ -22,7 +22,8 @@
 #            that passed on BASE_REF and fail here are reported as LOST
 #   size     make binary-size-ratchet
 #   unsafe   make unsafe-inventory
-#   ir       every row in tools/ai/selfgate/ir-baseline.tsv stays within
+#   ir       every row in tools/ai/selfgate/ir-baseline.tsv (row sk loads a
+#            generated Japanese UTF-8 source fixture) stays within
 #            +0.3% of its baseline Ir; every TARGET_ROW drops below baseline
 #
 # The receipt is written to bench/selfgate/receipt.txt.  Commit it alone, as
@@ -142,6 +143,9 @@ ir_once() {
       --eval "(progn (nemacs-runtime-dump-reinit) (load \"$PWD/tools/ai/selfgate/ir-rows.el\" nil t t) (selfgate-run))" \
       </dev/null 2>&1 ) | grep -a 'refs:' | awk '{gsub(",","",$NF); print $NF}'
 }
+# Row sk loads generated sources; generate them outside the measured process.
+export SELFGATE_SKDIR=$work/sk
+python3 tools/ai/selfgate/gen-sk-fixture.py "$SELFGATE_SKDIR" || fail "ir: could not generate the sk fixture"
 irtab=$work/ir.tsv; : > "$irtab"
 while IFS=$'\t' read -r row n baseline; do
   case "$row" in ''|'#'*) continue;; esac
