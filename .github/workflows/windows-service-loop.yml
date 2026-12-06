@@ -21,6 +21,12 @@ on:
         description: Collect aggregate connection retirement metrics (diagnostic only)
         type: boolean
         default: false
+      repro_mode:
+        description: Run tools/w32-socket-reap-repro.el in this mode instead of ERT (diagnostic only)
+        default: ''
+      repro_rounds:
+        description: Rounds per repro process
+        default: '20'
 
 jobs:
   loop:
@@ -57,6 +63,8 @@ jobs:
           PARALLEL: ${{ inputs.parallel }}
           TEST_SELECTOR: ${{ inputs.selector }}
           NELISP_SERVICE_RETIREMENT_METRICS: ${{ inputs.retirement_metrics && '1' || '' }}
+          REPRO_MODE: ${{ inputs.repro_mode }}
+          REPRO_ROUNDS: ${{ inputs.repro_rounds }}
         run: |
           set -u
           logdir="$RUNNER_TEMP/service-loop"
@@ -72,6 +80,15 @@ jobs:
             i=$1
             if ! ulimit -v 8388608; then
               echo 'fail memory-limit' >"$logdir/iter-$i.result"
+              return
+            fi
+            if [ -n "$REPRO_MODE" ]; then
+              if /usr/bin/timeout 600 emacs --batch -Q -l tools/w32-socket-reap-repro.el \
+                   -f w32-repro-main </dev/null >"$logdir/iter-$i.log" 2>&1; then
+                echo pass >"$logdir/iter-$i.result"
+              else
+                echo "fail rc=$?" >"$logdir/iter-$i.result"
+              fi
               return
             fi
             # /usr/bin/timeout: a bare `timeout' can be Windows' timeout.exe.
@@ -109,6 +126,9 @@ jobs:
             echo "::endgroup::"
           done
           echo "LOOP total=$total failed=$failed"
+          if [ -n "$REPRO_MODE" ]; then
+            cat "$logdir"/*.log | grep '^REPRO ' | awk '{for(i=2;i<=NF;i++){split($i,a,"=");if(a[1]!="mode")s[a[1]]+=a[2]}} END{printf "REPRO_TOTAL mode='"$REPRO_MODE"'"; for(k in s) printf " %s=%d",k,s[k]; print ""}'
+          fi
           [ "$failed" -eq 0 ]
 
       - name: Preserve service loop results
