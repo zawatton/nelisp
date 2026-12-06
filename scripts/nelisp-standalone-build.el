@@ -14379,14 +14379,7 @@ argument (reachability + in-arena bounds checks).")
     ;; --- list search hot paths ---
     ((:lit "memq")    :word . (wf_memq_w args 0))
     ((:lit "member")  :word . (wf_member_w args 0))
-    ((:lit "assq")    :word . (if (if (= (sexp-tag (wf_arg_ptr args 1)) 0) 1 (if (= (sexp-tag (wf_arg_ptr args 1)) 7) 1 0))
-                            (let* ((w (wf_assq_w args 0)))
-                              (if (= w 3)
-                                  (if (= (bf_proper_list_raw (wf_arg_ptr args 1)) 0)
-                                      (nl_abi_fail (bf_wrong_type_listp (wf_arg_ptr args 1)) 0)
-                                    3)
-                                w))
-                          (nl_abi_fail (bf_wrong_type_listp (wf_arg_ptr args 1)) 0)))
+    ((:lit "assq")    :word . (wf_assq_w args 0))
     ;; Segment G1: unlike the sibling arm above, `assoc' has an OPTIONAL
     ;; third TESTFN argument this equal-only walk cannot honour, so the
     ;; name itself dispatches on arg count/TESTFN-nil-ness first (see
@@ -22298,18 +22291,43 @@ eval applyfn.")
       (nl_abi_word_to_rc (wf_member_walk_w elt list 0) out))
     (defun wf_member_w (args _pad)
       (wf_member_walk_w (wf_arg_ptr args 0) (wf_arg_ptr args 1) 0))
-    (defun wf_assq_walk_w (key_ptr alist_ptr _pad)
-      (if (= (nl_val_tag alist_ptr) 7)
-          (let* ((pair_ptr (nl_cons_car_word alist_ptr)))
-            (if (= (if (= (nl_word_tag64 pair_ptr) 7)
-                       (bf_eq2 key_ptr (nl_cons_car_ptr pair_ptr))
-                     0)
-                   1)
-                pair_ptr
-              (wf_assq_walk_w key_ptr (nl_cons_cdr_word alist_ptr) 0)))
-        3))
+    (defun wf_assq_walk_w (key list _pad)
+      ;; Check the alist's spine on a miss. A matching pair can precede
+      ;; an improper tail or a cycle, just as in GNU Fassq.
+      (let* ((tail list) (checkpoint list) (span 2) (left 2)
+             (result 0) (running 1))
+        (seq
+         (while (= running 1)
+           (let* ((direct (= (logand tail 7) 2))
+                  (tag (if direct 7 (nl_val_tag tail))))
+             (cond
+              ((= tag 0) (seq (setq result 3) (setq running 0)))
+              ((/= tag 7)
+               (seq (bf_wrong_type_listp list) (setq running 0)))
+              (t
+               (let* ((cell (if direct (- tail 2) (heap-sexp-payload tail)))
+                      (pair (ptr-read-u64 cell 0))
+                      (candidate (if (= (logand pair 7) 2)
+                                     (ptr-read-u64 pair -2)
+                                   (if (= (nl_val_tag pair) 7)
+                                       (nl_cons_car_word pair)
+                                     0))))
+                 (if (and (/= candidate 0)
+                          (or (= key candidate) (= (bf_eq2 key candidate) 1)))
+                     (seq (setq result pair) (setq running 0))
+                   (seq
+                    (setq tail (ptr-read-u64 cell 8))
+                    (setq left (- left 1))
+                    (if (= left 0)
+                        (seq (setq span (* span 2))
+                             (setq left span)
+                             (setq checkpoint tail))
+                      (if (= tail checkpoint)
+                          (seq (bf_signal_circular_list tail) (setq running 0))
+                        0)))))))))
+         result)))
     (defun wf_assq_w (args _pad)
-      (wf_assq_walk_w (wf_arg_ptr args 0) (wf_arg_ptr args 1) 0))
+      (wf_assq_walk_w (wf_arg_word args 0) (wf_arg_word args 1) 0))
     ;; Doc 243: iterative, and the cdr is read as a WORD (`nl_cons_cdr_word')
     ;; so no box is materialised per element; a cons WORD is its own pointer.
     ;; Same answer as the recursive form: the first pair whose car is
@@ -27309,7 +27327,8 @@ bytes are written into a fresh 8-byte buffer instead."
             (if (= tag 1) (if (= w 7) 1 0)
               (if (= tag 2)
                   (if (= (logand w 3) 1) (if (= (nl_word_payload view) (sar w 2)) 1 0) 0)
-                0))))))
+                ;; Positioned nil and t can be EQ to their immediate forms.
+                (if (= tag 19) (bf_eq2 view w) 0)))))))
     (defun wf_bytecode_w_eqw (a b)
       ;; `eq' between words A and B.
       ;; vmfast: GNU EQ is BASE_EQ, one compare (lisp.h).  Identical words are
