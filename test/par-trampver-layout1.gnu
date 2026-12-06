@@ -7,6 +7,7 @@
 (missing-program file-missing)
 (lines ("one" "two") error)
 (make-process 7 t)
+(make-process-missing file-missing)
 (dominating t nil t)
 (file-exists-p t nil nil)
 (expand-file-name t t)

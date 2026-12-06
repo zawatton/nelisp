@@ -76,6 +76,13 @@
              (equal (buffer-string) (concat (directory-file-name root) "\n")))
             (delete-process process)))
         (par-trampver-layout1--row
+         'make-process-missing
+         (condition-case err
+             (make-process :name "trampver-missing"
+                           :command '("trampver-nonexistent-command")
+                           :connection-type 'pipe)
+           (file-missing (car err))))
+        (par-trampver-layout1--row
          'dominating (equal root (locate-dominating-file nested "marker"))
          (locate-dominating-file nested "trampver-nonexistent-marker")
          (equal root (locate-dominating-file nested
