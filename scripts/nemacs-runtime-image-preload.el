@@ -55,6 +55,10 @@
   (unless (boundp 'load-path)
     (defvar load-path nil))
   (setq nelisp-emacs-vendor-root (concat repo-root "/vendor"))
+  ;; The staging target installs the Lisp and omits the GNU C source tree.
+  ;; Keep an absolute, absent source path so repo probes do not run git at /.
+  (when (file-directory-p (concat repo-root "/share/emacs/31.1/lisp"))
+    (setq source-directory (concat repo-root "/share/emacs/31.1/source/")))
   (setq load-path
         (append (mapcar (lambda (path) (concat repo-root "/" path))
                         nemacs-runtime-image-package-load-paths)

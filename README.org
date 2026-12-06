@@ -743,6 +743,36 @@ make standalone-reader-test
 Build outputs land under =target/=, with
 =target/nelisp= as the primary no-Emacs runtime.
 
+*** Stage an installed batch runtime
+
+After building a standalone reader, stage a runtime in a fresh directory
+outside any Git working tree. Use GNU Emacs 31.1 to build the bundle and
+compile the staged Tramp libraries.
+
+#+begin_src sh
+stage=/absolute/path/to/nelisp-runtime
+make -f mk/emacs-lib.mk stage-runtime NEMACS_STAGE_DIR="$stage" \
+    NELISP_BIN=target/nelisp-dynamic EMACS="emacs-31.1 --batch"
+
+NEMACS_HOME="$stage" NELISP_HOME="$stage" \
+    NEMACS_NELISP="$stage/target/nelisp" \
+    NEMACS_RUNTIME_DUMP="$stage/build/nemacs-runtime.dump" \
+    "$stage/bin/nemacs" --batch -Q \
+    --eval '(progn (require (quote trampver))
+                   (prin1 (list (locate-library "tramp")
+                                tramp-repository-branch tramp-repository-version))
+                   (terpri))'
+#+end_src
+
+The staged tree stores Lisp and bytecode under =share/emacs/31.1/lisp/=.
+The =vendor/emacs-lisp/= alias points into that directory for bootstrap
+compatibility. The bake records the staged library paths. At startup
+=nemacs-runtime-dump-reinit= resolves tree-local paths relative to the
+running binary. =NELISP_HOME= selects the reader tree and =NEMACS_HOME=
+selects the frontend's package and vendor paths. The staged launcher
+defaults both to its own tree. The checkout continues to support =bake-runtime-dump= for
+in-tree development.
+
 *** Historical standalone tarball deployment
 
 These are the earlier v1.0.1 packaging conventions. Neither the v1.0.1
