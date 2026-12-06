@@ -1,0 +1,206 @@
+# Base 9aab52f84 with binding commit de3a804c8, baked runtime after reinit.
+# Flycheck 7a6398ea, 862 forms, GNU Emacs 31.1, one pass, zero GC.
+# Native Callgrind interval excludes dependency loading and reading; totals GNU 178493869, NeLisp 1051012606.
+# Inclusive costs include nested edges. Recursive totals can exceed the full interval.
+# Lisp counts come from separate advice-instrumented processes. Absent rows show zero observed calls.
+engine	rank	function	self_Ir	inclusive_Ir	incoming_calls
+gnu	self	exec_byte_code	90343806	353051014	871
+gnu	self	exec_byte_code'2	28537751	57191265	11249
+gnu	self	unbind_to	4733982	6814051	72120
+gnu	self	eval_sub'2	4329351	878020457	44655
+gnu	self	Fassq	3981973	3981973	57709
+gnu	self	Fcons	3663078	3680798	167658
+gnu	self	specbind	3458884	4538221	70274
+gnu	self	styled_format	3082593	9871621	976
+gnu	self	funcall_subr	2508601	72308513	85147
+gnu	self	list_length	1923184	1923184	36536
+gnu	self	re_match_2_internal	1521853	1798630	1390
+gnu	self	plist_get	1275303	1275303	33121
+gnu	self	Fmemq	1252288	1252288	8400
+gnu	self	0x0000000000162880	1068701	1068701	73710
+gnu	self	funcall_subr'2	1021239	23923517	32321
+gnu	self	Fnconc	958936	990366	15934
+gnu	self	hash_find_with_hash	925751	925751	21972
+gnu	self	set_internal	900945	1476312	16065
+gnu	self	assq_no_quit	875192	875192	5848
+gnu	self	re_search_2	832327	2732960	2508
+gnu	self	Ffuncall'2	731246	24244656	12394
+gnu	self	funcall_lambda'2	687016	86093766	12335
+gnu	self	set_buffer_internal_2	662462	2134087	777
+gnu	self	lisp_string_width	620821	2278133	1239
+gnu	self	store_symval_forwarding	617162	617162	21600
+gnu	self	get_property_and_range	614949	685578	17569
+gnu	self	find_composition	562208	1247786	17569
+gnu	self	Fnreverse	551090	659928	16654
+gnu	self	funcall_general'2	536040	23513410	12394
+gnu	self	Fget	472770	2013650	15759
+gnu	inclusive	eval_sub'2	4329351	878020457	44655
+gnu	inclusive	Flet'2	233194	363753723	1187
+gnu	inclusive	exec_byte_code	90343806	353051014	871
+gnu	inclusive	Ffuncall	203149	239697789	3444
+gnu	inclusive	Fload	14	176583518	1
+gnu	inclusive	Feval_buffer	2419	176582714	1
+gnu	inclusive	readevalloop	474	176509957	1
+gnu	inclusive	readevalloop_eager_expand_eval.constprop.0	112	176446294	4
+gnu	inclusive	eval_sub	831	176386431	10
+gnu	inclusive	Flet	366	176265906	2
+gnu	inclusive	Fwhile	18203	176237414	2
+gnu	inclusive	funcall_lambda	37787	174662942	876
+gnu	inclusive	apply_lambda	65600	174545866	863
+gnu	inclusive	funcall_lambda'2	687016	86093766	12335
+gnu	inclusive	funcall_subr	2508601	72308513	85147
+gnu	inclusive	Fapply	310400	63040372	3293
+gnu	inclusive	funcall_general	147210	62911926	3443
+gnu	inclusive	exec_byte_code'2	28537751	57191265	11249
+gnu	inclusive	Ffuncall'2	731246	24244656	12394
+gnu	inclusive	funcall_subr'2	1021239	23923517	32321
+gnu	inclusive	funcall_general'2	536040	23513410	12394
+gnu	inclusive	styled_format	3082593	9871621	976
+gnu	inclusive	Fformat	1840	9055991	920
+gnu	inclusive	Ffunction	14248	8737314	198
+gnu	inclusive	Fmapcar	138710	7656149	2522
+gnu	inclusive	mapcar1	263742	7615249	2648
+gnu	inclusive	unbind_to	4733982	6814051	72120
+gnu	inclusive	Fapply'2	73049	6076630	958
+gnu	inclusive	Fprogn	9955	5207399	566
+gnu	inclusive	specbind	3458884	4538221	70274
+nelisp	self	wf_bytecode_w_fast_run	216007916	930350264	27918
+nelisp	self	wf_bytecode_w_fast_run'2	68552520	421379247	38566
+nelisp	self	m5_fx_run_body'2	58485277	2403236300	18767
+nelisp	self	m5_fx_call_subr_resolved	30480996	142480668	217061
+nelisp	self	m5_fx_run_body	21630510	404462293	8062
+nelisp	self	nl_n4_push_words	21625968	21811492	229381
+nelisp	self	wf_bytecode_execute_frame'2	21085180	437214768	26465
+nelisp	self	nl_directcall_invoke_id	17206049	40360013	266117
+nelisp	self	nl_word_data	16969120	16969120	240483
+nelisp	self	nl_subr_argv_call	15525084	92697503	142432
+nelisp	self	m5_fx_call_subr_any	12788742	69120125	94917
+nelisp	self	wf_bytecode_call_leaf	11574697	15370739	130881
+nelisp	self	wf_bytecode_call	10916994	681507948	60036
+nelisp	self	nl_root_frame	10853096	10853096	131906
+nelisp	self	nl_cons_alloc	10393541	10428069	253501
+nelisp	self	nl_directcall_id	10080625	10080625	70947
+nelisp	self	nl_directcall_run	8662184	31127804	109411
+nelisp	self	wf_bytecode_w_lean_bind	7981385	8480750	63868
+nelisp	self	nl_n4_apply_raw_w'2	7981081	1641678489	28164
+nelisp	self	nl_alloc_bytes	7922095	15004597	141481
+nelisp	self	nl_string_read64	7779596	7912178	368256
+nelisp	self	wf_bytecode_execute_frame	7432689	940612093	1954
+nelisp	self	nl_n4_finish_w	7343712	7344450	229490
+nelisp	self	nl_chunk_try_alloc	7074050	7074050	141481
+nelisp	self	wf_bytecode_w_function'2	6974930	334135488	39918
+nelisp	self	wf_bytecode_call'2	6329530	446533909	31943
+nelisp	self	m5_fx_env_ok	5951114	5951114	20862
+nelisp	self	nc_enter	5939876	5939876	63808
+nelisp	self	bf_eq2	5831929	6867898	68692
+nelisp	self	wf_bytecode_aux_frame	5697058	6363735	60607
+nelisp	inclusive	nelisp_eval_call_w'2	1586431	8991326698	25971
+nelisp	inclusive	nl_eval_inner_w'2	3811882	8989652707	25971
+nelisp	inclusive	nl_eval_inner_cons_w'2	3010658	8983464327	23236
+nelisp	inclusive	nl_sf_progn_eval_w'2	166572	3769602615	4533
+nelisp	inclusive	nl_sf_progn_w'2	338590	3763501488	2967
+nelisp	inclusive	0x000000000063456a	141614	3219740559	11
+nelisp	inclusive	m5_fx_run_body'2	58485277	2403236300	18767
+nelisp	inclusive	nl_eic_let_run_w'2	249705	2315458918	1214
+nelisp	inclusive	0x00000000005e15a4	320	2164203209	10
+nelisp	inclusive	nl_n4_apply_raw_w'2	7981081	1641678489	28164
+nelisp	inclusive	nl_apply_special_index_w'2	222551	1539507343	3427
+nelisp	inclusive	0x0000000000a7a9ea	304	1537045167	19
+nelisp	inclusive	0x00000000014c83ef	627	1537044863	19
+nelisp	inclusive	0x0000000001649724	469	1217482038	7
+nelisp	inclusive	0x000000000164922f	32	1210389589	8
+nelisp	inclusive	nc_call'2	2375253	1165023351	79037
+nelisp	inclusive	m5_fx_callout_resolve'2	4082186	1108884815	11699
+nelisp	inclusive	0x0000000001563420	36	1089788550	3
+nelisp	inclusive	0x000000000155bc6a	81	1089788514	3
+nelisp	inclusive	nc_subr_call'2	1911189	1073449252	23027
+nelisp	inclusive	0x00000000006261a1	50	1057925301	2
+nelisp	inclusive	0x00000000005dd75f	11	1043735612	1
+nelisp	inclusive	0x0000000000688229	11	1043735601	1
+nelisp	inclusive	0x000000000062b71e	29	1043735590	1
+nelisp	inclusive	0x00000000014c6501	7	1043735529	1
+nelisp	inclusive	0x000000000132eda2	1646	1043735522	1
+nelisp	inclusive	nelisp_eval_call_w	1387	1035779906	23
+nelisp	inclusive	nl_eval_inner_w	3390	1035778519	23
+nelisp	inclusive	nl_eval_inner_cons_w	3016	1035774140	21
+nelisp	inclusive	nl_n4_apply_raw_w	6442	1035588243	26
+
+Lisp_function	GNU	NeLisp_r55	GNU_with_bytecomp
+autoload-do-load	22078	22254	22090
+backquote-listify	817	1500	817
+backquote-process	2918	5550	2918
+cl--arglist-args	110	110	110
+cl--block-wrapper	29	0	29
+cl--block-wrapper--cmacro	19	3	19
+cl--builtin-type-p	8	8	8
+cl--compiler-macro-adjoin	1	1	1
+cl--compiler-macro-member	1	1	1
+cl--const-expr-p	4	4	4
+cl--defsubst-expand	29	29	29
+cl--do-&aux	11	11	11
+cl--do-arglist	61	61	61
+cl--expr-contains	355	355	355
+cl--make-slot-desc	21	21	21
+cl--make-usage-args	13	13	13
+cl--make-usage-var	4	4	4
+cl--pcase-mutually-exclusive-p	29	29	29
+cl--plist-to-alist	21	21	21
+cl--position	13	13	13
+cl--safe-expr-p	314	458	314
+cl--simple-expr-p	1	1	1
+cl--slet	65	70	65
+cl--slet*	61	61	61
+cl--struct-class-children-sym	0	4	0
+cl--struct-class-p	0	8	0
+cl--struct-class-parents	0	4	0
+cl--struct-get-class	12	12	12
+cl--struct-name-p	8	8	8
+cl--struct-register-child	4	4	4
+cl--transform-lambda	9	9	9
+function-get	10355	10594	10367
+gensym	163	163	163
+macroexp--all-clauses	970	990	970
+macroexp--all-forms	13609	13778	13615
+macroexp--compiler-macro	355	953	955
+macroexp--cons	3978	3734	3978
+macroexp--dynamic-variable-p	116	131	116
+macroexp--expand-all	30078	29959	30090
+macroexp--fgrep	14	14	14
+macroexp--obsolete-warning	26	26	26
+macroexp-compiling-p	42	42	42
+macroexp-const-p	186	186	186
+macroexp-copyable-p	384	384	384
+macroexp-if	207	198	207
+macroexp-let*	368	368	368
+macroexp-macroexpand	30069	29949	30081
+macroexp-parse-body	12	12	12
+macroexp-progn	241	215	241
+macroexp-quote	251	251	251
+macroexp-unprogn	258	250	258
+macroexp-warn-and-return	26	26	26
+macroexpand	11	10	11
+macroexpand--all-toplevel	2	0	2
+macroexpand-1	33280	33199	33292
+macroexpand-all	1067	928	1067
+pcase--and	3	2	3
+pcase--app-subst-match	396	388	396
+pcase--app-subst-rest	158	158	158
+pcase--eval	1	1	1
+pcase--expand	53	53	53
+pcase--expand-`	339	339	339
+pcase--funcall	241	241	241
+pcase--get-macroexpander	117	117	117
+pcase--if	220	211	220
+pcase--let*	23	23	23
+pcase--macroexpand	866	866	866
+pcase--match	749	749	749
+pcase--mutually-exclusive-p	29	29	29
+pcase--self-quoting-p	219	212	219
+pcase--small-branch-p	54	40	54
+pcase--split-equal	347	298	347
+pcase--split-match	1140	1016	1140
+pcase--split-pred	286	283	286
+pcase--split-rest	220	211	220
+pcase--trivial-upat-p	19	19	19
+pcase--u	273	264	273
+pcase--u1	906	883	906

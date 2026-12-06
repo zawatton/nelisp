@@ -50,7 +50,7 @@ final `.el' suffix with `.repl'.")
     "map.el"
     "json.el"
     "emacs-lisp/emacs-lisp/range.el"
-    "let-alist.el"
+    "emacs-lisp/emacs-lisp/let-alist.el"
     "emacs-lisp/emacs-lisp/thunk.el"
     "nl-ffi-memory.el"
     "nl-ffi-loader.el"
@@ -816,6 +816,9 @@ autoloads the macro expander, so preload these at the same bundle boundary.")
 
 (defconst nelisp-bootstrap--late-bytecode-libraries
   '("emacs-lisp/emacs-lisp/cl-macs.el"
+    ;; Preserve the compiled macro bodies when post-bootstrap replay loads
+    ;; easy-mmode again. In particular, the mode definers use backquote.
+    "emacs-lisp/emacs-lisp/easy-mmode.el"
     "emacs-lisp/progmodes/cc-engine.el"
     "emacs-lisp/net/ange-ftp.el"
     "emacs-lisp/wid-edit.el" "emacs-lisp/files.el"
