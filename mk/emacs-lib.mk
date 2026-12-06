@@ -2208,11 +2208,12 @@ stage-runtime:
 		NELISP_ROOT=. NELISP_BIN=target/nelisp EMACS="$(EMACS)" \
 		BUILD_DIR=build NEMACS_BOOTSTRAP_BUNDLE=build/nemacs-bootstrap.el \
 		NEMACS_RUNTIME_DUMP=build/nemacs-runtime.dump NELISP_BOOTSTRAP_VENDOR_DIR=
-	ulimit -s "$(NELISP_STACK_LIMIT)" 2>/dev/null || true; \
-	NELISP_HOME="$(abspath $(NEMACS_STAGE_DIR))" \
-		sh scripts/nemacs-runtime-exec.sh "$(abspath $(NEMACS_STAGE_DIR))/target/nelisp" "" \
-		"$(abspath $(NEMACS_STAGE_DIR))/build/nemacs-runtime.dump" 1 \
-		'(load "$(abspath test/emacs-lib/nemacs-stage-runtime-smoke.el)" nil t t)'
+	NEMACS_HOME="$(abspath $(NEMACS_STAGE_DIR))" NELISP_HOME="$(abspath $(NEMACS_STAGE_DIR))" \
+		NEMACS_NELISP="$(abspath $(NEMACS_STAGE_DIR))/target/nelisp" \
+		NEMACS_RUNTIME_DUMP="$(abspath $(NEMACS_STAGE_DIR))/build/nemacs-runtime.dump" \
+		NEMACS_NELISP_STACK="$(NELISP_STACK_LIMIT)" \
+		"$(abspath $(NEMACS_STAGE_DIR))/bin/nemacs" --batch -Q --no-banner \
+		-l "$(abspath $(NEMACS_STAGE_DIR))/test/emacs-lib/nemacs-stage-runtime-smoke.el"
 
 
 .PHONY: bake-terminal-runtime-dump

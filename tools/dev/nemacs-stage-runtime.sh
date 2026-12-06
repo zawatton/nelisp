@@ -21,7 +21,9 @@ done
 
 test -x "$binary"
 mkdir -- "$prefix"
-mkdir "$prefix/target"
+mkdir -p "$prefix/target" "$prefix/bin/emacs-lib"
+cp -p -- bin/nemacs "$prefix/bin/"
+cp -p -- bin/emacs-lib/nemacs "$prefix/bin/emacs-lib/"
 cp -p -- "$binary" "$prefix/target/nelisp"
 if [ -f "$binary.cold" ]; then
     cp -p -- "$binary.cold" "$prefix/target/nelisp.cold"
