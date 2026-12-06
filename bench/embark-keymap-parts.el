@@ -5,6 +5,8 @@
 ;; EMBARK_IR_N.  Load a pcf-ir-request provider for Callgrind measurements.
 ;; Subtract an N=0 run with the same settings.  For string-tail and
 ;; vector-tail, EMBARK_MAP_SIZE is the number of preceding sparse entries.
+;; For substitute-leaf, it is the number of nonmatching ordinary bindings.
+;; Compare size 1 with size 0 to isolate a single callback.
 
 (declare-function pcf-ir-request nil (phase))
 (defvar text-mode-map)
@@ -18,6 +20,7 @@
          (n (string-to-number (or (getenv "EMBARK_IR_N") "1000")))
          (size (string-to-number (or (getenv "EMBARK_MAP_SIZE") "0")))
          (map (make-sparse-keymap))
+         (scan (make-sparse-keymap))
          (text "C-c a")
          (prefixes "\\(A-\\)?\\(C-\\)?\\(H-\\)?\\(M-\\)?\\(S-\\)?\\(s-\\)?")
          (prefix-regexp (concat "\\`" prefixes))
@@ -30,6 +33,8 @@
             ("vector-tail" (lambda () (define-key map [?a] 'ignore)))
             ("substitute" (lambda () (substitute-key-definition
                                        'backward-sentence 'ignore map global-map)))
+            ("substitute-leaf" (lambda () (substitute-key-definition
+                                            'backward-sentence 'ignore map scan)))
             ("menu" (lambda () (easy-menu-do-define nil map nil
                                                    '("Actions" ["Run" ignore t]))))
             ("key-description" (lambda () (key-description [3 ?a])))
@@ -48,6 +53,9 @@
       (define-key map [?a] 'ignore)
       (dotimes (offset size)
         (define-key map (vector (+ 256 offset)) 'ignore)))
+    (when (equal row "substitute-leaf")
+      (dotimes (offset size)
+        (define-key scan (vector (+ 256 offset)) 'forward-char)))
     (set-match-data saved)
     (let ((start (current-time)))
       (when marker (pcf-ir-request 0))
