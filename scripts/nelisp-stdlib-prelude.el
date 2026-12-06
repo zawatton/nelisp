@@ -3321,6 +3321,13 @@ Return (FROM . TO).  STR, START, and END are used only for the
        ((= n1 n2) t)
        ((< n1 n2) (- (1+ n)))
        (t (1+ n))))))))
+(defun nelisp--compare-case-context ()
+  "Return the prepared upcase table and buffer multibyte flag for comparison."
+  (let ((table (nelisp--case-prepare-table)))
+    (when table
+      (cons (nelisp-casetab--get-extra-slot table 0)
+            (nelisp--case-multibyte-p)))))
+
 (defun nelisp--alist-get-slow (key alist &optional default _remove testfn)
   "Delegate of the native `alist-get' for a TESTFN other than nil, `eq' or `equal'.
 subr.el: (cdr (assq/assoc KEY ALIST [TESTFN])) or DEFAULT; REMOVE is ignored."
