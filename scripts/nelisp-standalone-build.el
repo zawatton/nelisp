@@ -31276,9 +31276,12 @@ bytes are written into a fresh 8-byte buffer instead."
                                   initial-frame initial-maxargs
                                   (- initial-argc initial-maxargs) (+ (wf_bytecode_scratch curfp) 96))
                                  (nl_val_clone_into (+ (wf_bytecode_scratch curfp) 96) dst))
-                          ;; Like the word and frame paths, construct a fresh
-                          ;; &rest spine even when apply supplied the input list.
-                          (ptr-write-u64 dst 0 (wf_bytecode_copy_arg_tail env arg-cursor))))
+                          ;; The evaluator supplies a private argument spine
+                          ;; for calls and syntax tails for macro expansion.
+                          ;; Explicit apply detaches its caller's spread list.
+                          (if (= arg-index 0)
+                              (nl_val_clone_into arg-cursor dst)
+                            (ptr-write-u64 dst 0 arg-cursor))))
                     (ptr-write-u64 dst 0 3))
                 (if (< arg-index initial-argc)
                     (if (> initial-words 0)
@@ -68823,11 +68826,12 @@ patches operate on the same combiner-apply source.  Keeps lisp/ pristine."
               (setq hops (+ hops 1)))))
      cycle)))
 
-(defun nl_apply_spread_w (rest)
-  ;; GNU Fapply (eval.c:2803-2870): REST is (A1 ... An LIST); answers the list
-  ;; (A1 ... An . LIST), a fresh spine for A1 .. An that shares LIST.
+(defun nl_apply_spread_w (rest copy-tail)
+  ;; GNU Fapply (eval.c:2803-2870): REST is (A1 ... An LIST).
+  ;; The list-based bytecode entry can use its argument spine as a rest
+  ;; binding. Give that entry its own copy of the caller's spread list.
   ;; Allocation only, so nothing collects.
-  (let* ((cur rest) (result 3) (last 0) (cell 0))
+  (let* ((cur rest) (result 3) (last 0) (cell 0) (tail 3))
     (seq
      (while (if (= (nl_val_tag cur) 7) (= (nl_val_tag (nl_cons_cdr_word cur)) 7) 0)
        (seq (setq cell (nelisp_cons_construct_w (nl_cons_car_word cur) 3 0))
@@ -68835,8 +68839,10 @@ patches operate on the same combiner-apply source.  Keeps lisp/ pristine."
               (ptr-write-u64 (+ (nl_word_payload last) 8) 0 (nl_word_canon cell)))
             (setq last cell)
             (setq cur (nl_cons_cdr_word cur))))
-     (if (= last 0) (nl_cons_car_word cur)
-       (seq (ptr-write-u64 (+ (nl_word_payload last) 8) 0 (nl_word_canon (nl_cons_car_word cur)))
+     (setq tail (nl_cons_car_word cur))
+     (if (= copy-tail 0) 0 (setq tail (wf_bytecode_copy_arg_tail 0 tail)))
+     (if (= last 0) tail
+       (seq (ptr-write-u64 (+ (nl_word_payload last) 8) 0 (nl_word_canon tail))
             result)))))
 
 (defun nl_apply_do_apply_w (args env _pad)
@@ -68869,7 +68875,15 @@ patches operate on the same combiner-apply source.  Keeps lisp/ pristine."
            (if (/= (nl_val_tag end) 0)
                (nl_abi_fail (bf_wrong_type_listp (wf_word_view end)) 0)
              (nl_n4_named_apply_w name function
-                                  (nl_apply_spread_w rest) env 0))))))))))))
+                                  (nl_apply_spread_w
+                                   rest
+                                   (if (= (nl_val_tag function) 17)
+                                       (let* ((template (nl_record_slot_word function 0)))
+                                         (if (= (wf_bytecode_w_tag template) 2)
+                                             (logand (wf_bytecode_w_int template) 128)
+                                           0))
+                                     0))
+                                  env 0))))))))))))
 
 (defun nl_apply_do_funcall_w (args env _pad)
   ;; GNU Ffuncall (eval.c:3185-3215): the function and the argument list are

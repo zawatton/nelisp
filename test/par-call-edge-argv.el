@@ -39,6 +39,7 @@
        (byte (byte-compile '(lambda (x &optional y &rest tail) (list x y tail))))
        (mutate (byte-compile '(lambda (_head &rest tail) (setcar tail 'changed) tail)))
        (spread (list 2 3))
+       (eval-spread (list 4 5))
        (cycle (list 2)))
   (setcdr cycle cycle)
   (prin1 (list (funcall invoke byte 1 nil)
@@ -46,6 +47,9 @@
                (funcall invoke byte 1 '(2 3 4))
                (funcall invoke #'+ 1 '(2 3))
                (list (funcall invoke mutate 1 spread) spread)
+               (list (eval (list 'apply (list 'quote mutate) 1
+                                 (list 'quote eval-spread)) t)
+                     eval-spread)
                (condition-case err (funcall invoke byte 1 '(2 . 3)) (error (car err)))
                (condition-case err (funcall invoke byte 1 cycle) (error (car err)))))
   (terpri))

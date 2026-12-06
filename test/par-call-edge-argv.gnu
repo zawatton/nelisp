@@ -1,5 +1,5 @@
 ((original 0 optional (rest)) (advised original 1 optional (rest)) (original 2 optional (rest)) (replacement 3 optional (rest)) (replacement 4 optional (rest)) (advised 5))
-((1 nil nil) (1 2 nil) (1 2 (3 4)) 6 ((changed 3) (2 3)) wrong-type-argument circular-list)
+((1 nil nil) (1 2 nil) (1 2 (3 4)) 6 ((changed 3) (2 3)) ((changed 5) (4 5)) wrong-type-argument circular-list)
 (par-call-edge-argv-alias)
 (throw t)
 (par-call-edge-argv-alias)
