@@ -38,3 +38,13 @@
 (setq gc-cons-threshold par-gc-post-hook-old-threshold
       gc-cons-percentage par-gc-post-hook-old-percentage)
 (remove-hook 'post-gc-hook #'par-gc-post-hook-count)
+
+;; An explicit call has an ordinary Lisp return boundary. A nonlocal exit
+;; from the hook must reach the surrounding catch.
+(let ((post-gc-hook (list (lambda () (throw 'par-gc-post-hook-exit 'escaped)))))
+  (prin1 (list 'explicit-nonlocal
+               (eq (catch 'par-gc-post-hook-exit
+                     (garbage-collect)
+                     'returned)
+                   'escaped)))
+  (terpri))
