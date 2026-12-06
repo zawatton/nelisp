@@ -28312,7 +28312,8 @@ reflects the table's current contents."
   (let ((table (nelisp--active-display-table)))
     (when (and table (nelisp--display-table-empty-p table))
       (setq table nil))
-    (or (and (or (null table) (nelisp--display-table-ascii-plain-p table))
+    (or (and (null table) (nelisp--string-width-fast string nil))
+        (and (or (null table) (nelisp--display-table-ascii-plain-p table))
              (nelisp--string-width-fast
               string nelisp--format-width-ranges
               (cond (table t)

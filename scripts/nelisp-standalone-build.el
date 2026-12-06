@@ -14908,19 +14908,27 @@ argument (reachability + in-arena bounds checks).")
     ;; characters.  A non-table non-nil value limits the kernel to ASCII.
     ((:lit "nelisp--string-width-fast") :word .
      (let* ((w (wf_arg_word args 0)) (wt (nl_val_tag w))
-            (table (wf_arg_word args 2))
-            (width-table (if (or (= table 0) (= table 3)) 0
-                           (if (= (bf_nemacs_char_table_owned_vector_p table) 1)
-                               table 1))))
-       (if (= (nl_val_tag (wf_arg_word args 1)) 8)
-           (let* ((rv (wf_arg_ptr args 1))
+            (ranges (wf_arg_word args 1)))
+       (cond
+        ;; With no range table, count printable ASCII bytes on a string
+        ;; without intervals. Legacy string views take the usual path.
+        ((and (= ranges 3) (= (logand w 7) 4)
+              (= (ptr-read-u64 (- w 4) 16) 0))
+         (let ((width (nl_s1_w_printable_ascii (wf_arg_ptr args 0))))
+           (if (< width 0) 3 (wf_write_int_w 0 width))))
+        ((= (nl_val_tag ranges) 8)
+           (let* ((table (wf_arg_word args 2))
+                  (width-table (if (or (= table 0) (= table 3)) 0
+                                 (if (= (bf_nemacs_char_table_owned_vector_p table) 1)
+                                     table 1)))
+                  (rv (wf_arg_ptr args 1))
                   (width (if (= wt 2)
                              (nl_s1_w_char (nl_word_payload w) rv width-table env)
                            (if (= (m5_string_tag_p wt) 1)
                                (nl_s1_w_string (wf_arg_ptr args 0) rv width-table env)
                              -1))))
-             (if (< width 0) 3 (wf_write_int_w 0 width)))
-         3)))
+             (if (< width 0) 3 (wf_write_int_w 0 width))))
+        (t 3))))
     ;; strings1: (nelisp--base64-encode STRING LINE-BREAK PAD URL), GNU
     ;; base64_encode_1; nil for a multibyte string with non-ASCII text.
     ((:lit "nelisp--base64-encode") :word .
@@ -78427,6 +78435,15 @@ retains the checkout default. Application outputs still go to OUTPUT."
               (let ((width (nl_word_payload value)))
                 (if (<= width 1024) width -1)))
              (t -1)))))))
+    (defun nl_s1_w_printable_ascii (s)
+      (let* ((n (m5_strlen s)) (bytes (nl_bi_strptr s)) (i 0) (width n))
+        (seq
+         (while (< i n)
+           (let ((byte (ptr-read-u8 bytes i)))
+             (if (or (< byte 32) (>= byte 127))
+                 (seq (setq width -1) (setq i n))
+               (setq i (+ i 1)))))
+         width)))
     ;; Sum the widths in a single byte walk, decoding each character once.
     (defun nl_s1_w_string (s rv table env)
       (let* ((n (m5_strlen s)) (uni (m5_unibyte_tag_p (sexp-tag s))) (i 0) (w 0))
