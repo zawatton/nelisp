@@ -3483,6 +3483,34 @@ With ARG zero, exchange the object at point with the one at the mark."
 (defvar emacs-edit--line-goal-column nil
   "Display column retained across consecutive vertical motion commands.")
 
+(declare-function emacs-redisplay--ovly-prop "emacs-redisplay" (overlay prop))
+(declare-function emacs-redisplay-move-point-vertically
+  "emacs-redisplay" (column count))
+
+(defun emacs-edit--visible-display-decoration-p ()
+  "Whether the selected GUI window contains display or string overlays."
+  (let* ((window (and (fboundp 'emacs-window-selected-window)
+                      (emacs-window-selected-window)))
+         (start (and window (fboundp 'emacs-window-window-start)
+                     (emacs-window-window-start window)))
+         (end (and window (fboundp 'emacs-window-window-end)
+                   (emacs-window-window-end window nil)))
+         (buffer (current-buffer)))
+    (and (integerp start) (integerp end) (> end start)
+         (or (and (fboundp 'emacs-redisplay--trace-display-property-p)
+                  (emacs-redisplay--trace-display-property-p buffer start end))
+             (let ((overlays (and (fboundp 'overlays-in)
+                                  (overlays-in start end)))
+                   found)
+               (while (and overlays (not found))
+                 (let ((overlay (car overlays)))
+                   (when (or (emacs-redisplay--ovly-prop overlay 'display)
+                             (emacs-redisplay--ovly-prop overlay 'before-string)
+                             (emacs-redisplay--ovly-prop overlay 'after-string))
+                     (setq found t)))
+                 (setq overlays (cdr overlays)))
+               found)))))
+
 (defun emacs-edit-next-line (&optional n)
   "Move N display lines while preserving the current or explicit goal column.
 The standalone `vertical-motion' primitive owns display-line traversal."
@@ -3496,22 +3524,45 @@ The standalone `vertical-motion' primitive owns display-line traversal."
          ;; GUI standard buffers use the same display-matrix vertical motion
          ;; as GNU, including visual-line and image overlay rows.  The Lisp
          ;; visibility walker remains for NeLisp's legacy buffer substrate.
-         (native-display-motion-p
-          (and (fboundp 'nelisp-gui-frontend--paint)
-               (fboundp 'vertical-motion)
-               (fboundp 'emacs-redisplay--standard-buffer-p)
-               (emacs-redisplay--standard-buffer-p (current-buffer))))
-         (display-motion-p
-          (and (fboundp 'nelisp-gui-frontend--paint)
+         (invisible-motion-p
+          (and (not noninteractive)
                (fboundp 'emacs-redisplay--move-by-visible-lines)
-               (not native-display-motion-p)))
+               (or (and (boundp 'line-move-ignore-invisible)
+                        line-move-ignore-invisible)
+                   (and (boundp 'selective-display)
+                        (integerp selective-display)))))
+         (matrix-display-motion-p
+          (and (fboundp 'nelisp-gui-frontend--paint)
+               (fboundp 'emacs-redisplay-move-point-vertically)
+               (fboundp 'emacs-redisplay--standard-buffer-p)
+               (emacs-redisplay--standard-buffer-p (current-buffer))
+               (or (not invisible-motion-p)
+                   (emacs-edit--visible-display-decoration-p))))
+         (matrix-moved
+          (and matrix-display-motion-p
+               (emacs-redisplay-move-point-vertically column n)))
+         (display-motion-p
+          ;; The logical-line walker handles folded standard buffers only
+          ;; when the painted matrix has no target row, and legacy buffers
+          ;; that do not use the GUI matrix at all.
+          (and invisible-motion-p
+               (fboundp 'nelisp-gui-frontend--paint)
+               (fboundp 'emacs-redisplay--move-by-visible-lines)
+               (not matrix-moved)))
          (moved
           (cond
+           (matrix-moved matrix-moved)
            (display-motion-p
             (let* ((buffer (current-buffer))
                    (old-point (point))
+                   ;; The visible-line walker counts newline boundaries.  A
+                   ;; backward move must begin at this logical line's start,
+                   ;; or a nonzero goal column makes it select this same line.
+                   (origin (if (< n 0)
+                               (save-excursion (line-beginning-position))
+                             old-point))
                    (target (emacs-redisplay--move-by-visible-lines
-                            buffer old-point n))
+                            buffer origin n))
                    (target-hidden
                     (and (integerp target) (< n 0)
                          (fboundp 'emacs-redisplay--point-hidden-p)
@@ -3524,27 +3575,27 @@ The standalone `vertical-motion' primitive owns display-line traversal."
                          (> target (point-min))
                          (= (char-before target) ?\n)
                          (fboundp 'emacs-redisplay--position-at-line-start-p)
-                         (emacs-redisplay--position-at-line-start-p buffer target)))
-                   (hidden-boundary (or target-hidden hidden-eob-newline)))
+                         (emacs-redisplay--position-at-line-start-p buffer target))))
               (if (integerp target)
                   (progn
                     ;; A newline boundary may be the first hidden position.
                     ;; At hidden EOB GNU also keeps point on the newline just
                     ;; before the final visible line; otherwise the next insert
                     ;; lands one character too far and forces a full recenter.
-                    (goto-char (if hidden-eob-newline
-                                   (1- target)
-                                 (if target-hidden (max (point-min) (1- target))
-                                   target)))
-                    (unless hidden-boundary (move-to-column column))
+                    (goto-char
+                     (cond
+                      (hidden-eob-newline (1- target))
+                      (target-hidden
+                       (save-excursion
+                         (goto-char (max (point-min) (1- target)))
+                         (line-beginning-position)))
+                      (t target)))
+                    (unless hidden-eob-newline (move-to-column column))
                     n)
                 (let ((left (forward-line n)))
                   (move-to-column column) (- n left)))))
-           ((or native-display-motion-p (not noninteractive))
-            (or (and native-display-motion-p
-                     (fboundp 'emacs-redisplay-move-point-vertically)
-                     (emacs-redisplay-move-point-vertically column n))
-                (vertical-motion (cons column n))))
+           ((or matrix-display-motion-p (not noninteractive))
+            (vertical-motion (cons column n)))
            (t
             (let ((left (forward-line n)))
               (move-to-column column) (- n left))))))

@@ -52,6 +52,47 @@
     "Clear the shared face realization cache."
     (clrhash emacs-redisplay--face-cache)))
 
+(defun emacs-faces--face-spec-recalc-after (&rest args)
+  "Record the recalculated face spec and invalidate cached resolutions.
+ARGS is the argument list passed to `face-spec-recalc'."
+  (emacs-redisplay-face-cache-clear)
+  (let ((face (car args)))
+    (when (and (symbolp face)
+               (boundp 'emacs-redisplay--face-recalculated-specs))
+      (puthash face (copy-tree (get face 'face-defface-spec))
+               emacs-redisplay--face-recalculated-specs))))
+
+(defun emacs-faces--native-attribute-after (&rest args)
+  "Record a low-level native face mutation and invalidate resolutions.
+ARGS follows `internal-set-lisp-face-attribute': FACE, ATTRIBUTE,
+VALUE, and optionally FRAME."
+  (let ((face (nth 0 args))
+        (frame (or (nth 3 args)
+                   (and (fboundp 'selected-frame)
+                        (condition-case nil (selected-frame) (error nil))))))
+    (emacs-redisplay-face-cache-clear)
+    (when (and (symbolp face)
+               (boundp 'emacs-redisplay--face-native-changed))
+      (puthash (list face frame) t emacs-redisplay--face-native-changed))))
+
+(defun emacs-faces--install-cache-invalidation-advice ()
+  "Invalidate face caches at the two low-level mutation boundaries.
+The public `set-face-attribute' row is pinned in the bake and must not
+be advised; these two lower-level functions are not pinned providers."
+  (dolist (entry '((face-spec-recalc . emacs-faces--face-spec-recalc-after)
+                   (internal-set-lisp-face-attribute
+                    . emacs-faces--native-attribute-after)))
+    (let ((function (car entry))
+          (advice (cdr entry)))
+      (when (and (fboundp function) (fboundp 'advice-add)
+                 (or (not (fboundp 'advice-member-p))
+                     (not (advice-member-p advice function))))
+        (advice-add function :after advice)))))
+
+(emacs-faces--install-cache-invalidation-advice)
+(with-eval-after-load 'faces
+  (emacs-faces--install-cache-invalidation-advice))
+
 (define-error 'emacs-faces-error "Face error")
 
 ;;;; --- predicates / lifecycle -----------------------------------------
@@ -102,7 +143,7 @@ no-op; existing attributes are preserved."
   "Return the active theme face spec for FACE, or nil."
   (let ((settings (get face 'theme-face))
         spec)
-    (dolist (theme custom-enabled-themes)
+    (dolist (theme (append custom-enabled-themes '(user)))
       (when (and (null spec) (assq theme settings))
         (setq spec (cdr (assq theme settings)))))
     spec))

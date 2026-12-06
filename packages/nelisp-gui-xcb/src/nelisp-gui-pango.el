@@ -1256,6 +1256,9 @@ argument mappings and encoding four doubles for every row/cursor rectangle."
                                 (pixel-size (and glyph
                                                  (emacs-redisplay-glyph-pixel-size glyph))))
                            (when (or pixel-size
+                                     ;; The generic row path skips display specs while
+                                     ;; grouping, so it would leave this glyph unconsumed.
+                                     (and glyph (emacs-redisplay-glyph-display-spec glyph))
                                      (and advance
                                           (or (/= advance (* span nelisp-gui-pango-cell-width))
                                               (and family

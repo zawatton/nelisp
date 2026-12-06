@@ -1092,60 +1092,70 @@ Maps the bitmap symbol to a plist of its declared geometry.")
 (defvar emacs-frame--standard-fringe-faces (make-hash-table :test 'eq)
   "Faces for standard fringe bitmaps when they have no custom definition.")
 
-(unless (fboundp 'define-fringe-bitmap)
-  (defun define-fringe-bitmap (bitmap bits &optional height width align)
-    "Register BITMAP as a fringe bitmap built from BITS and return BITMAP.
-BITS must be a string or vector.  HEIGHT defaults to the length of BITS.
-WIDTH defaults to 8 and must be an integer from 1 to 16.
-ALIGN is nil, `top', `center', `bottom', or a list (ALIGN PERIODIC).
-HEIGHT, WIDTH and ALIGN are recorded for the display backend."
-    (unless (symbolp bitmap)
-      (signal 'wrong-type-argument (list 'symbolp bitmap)))
-    (unless (or (stringp bits) (vectorp bits))
-      (signal 'wrong-type-argument (list 'arrayp bits)))
-    (unless (or (null height) (fixnump height))
-      (signal 'wrong-type-argument (list 'fixnump height)))
-    (unless (or (null width) (fixnump width))
-      (signal 'wrong-type-argument (list 'fixnump width)))
-    (when (and width (or (< width 1) (> width 16)))
-      (signal 'args-out-of-range (list width "Width must be from 1 to 16")))
-    (unless (memq (if (consp align) (car align) align)
-                  '(nil top center bottom))
-      (error "Bad align argument"))
-    (puthash bitmap
-             (list :bits bits :height height :width width :align align)
-             emacs-frame--fringe-bitmaps)
-    bitmap))
+(defun emacs-frame--fallback-define-fringe-bitmap (bitmap bits &optional height width align)
+  "Register BITMAP as a fringe bitmap built from BITS and return BITMAP.
+HEIGHT defaults to the length of BITS; WIDTH defaults to 8 and must be
+between 1 and 16.  ALIGN is nil, `top', `center', `bottom', or a list
+(ALIGN PERIODIC)."
+  (unless (symbolp bitmap)
+    (signal 'wrong-type-argument (list 'symbolp bitmap)))
+  (unless (or (stringp bits) (vectorp bits))
+    (signal 'wrong-type-argument (list 'arrayp bits)))
+  (unless (or (null height) (fixnump height))
+    (signal 'wrong-type-argument (list 'fixnump height)))
+  (unless (or (null width) (fixnump width))
+    (signal 'wrong-type-argument (list 'fixnump width)))
+  (when (and width (or (< width 1) (> width 16)))
+    (signal 'args-out-of-range (list width "Width must be from 1 to 16")))
+  (unless (memq (if (consp align) (car align) align)
+                '(nil top center bottom))
+    (error "Bad align argument"))
+  (puthash bitmap (list :bits bits :height height :width width :align align)
+           emacs-frame--fringe-bitmaps)
+  bitmap)
 
-(unless (fboundp 'destroy-fringe-bitmap)
-  (defun destroy-fringe-bitmap (bitmap)
-    "Forget the fringe bitmap BITMAP."
-    (unless (symbolp bitmap)
-      (signal 'wrong-type-argument (list 'symbolp bitmap)))
-    (remhash bitmap emacs-frame--fringe-bitmaps)
-    nil))
+(defun emacs-frame--fallback-destroy-fringe-bitmap (bitmap)
+  "Forget the fringe bitmap BITMAP."
+  (unless (symbolp bitmap)
+    (signal 'wrong-type-argument (list 'symbolp bitmap)))
+  (remhash bitmap emacs-frame--fringe-bitmaps)
+  nil)
 
-(unless (fboundp 'fringe-bitmap-p)
-  (defun fringe-bitmap-p (object)
-    "Return non-nil when OBJECT names a registered fringe bitmap."
-    (and (symbolp object)
-         (gethash object emacs-frame--fringe-bitmaps)
-         t)))
+(defun emacs-frame--fallback-fringe-bitmap-p (object)
+  "Return non-nil when OBJECT names a registered fringe bitmap."
+  (and (symbolp object) (gethash object emacs-frame--fringe-bitmaps) t))
 
-(unless (fboundp 'set-fringe-bitmap-face)
-  (defun set-fringe-bitmap-face (bitmap &optional face)
-    "Record FACE as the face used to draw the fringe bitmap BITMAP."
-    (unless (symbolp bitmap)
-      (signal 'wrong-type-argument (list 'symbolp bitmap)))
-    (let ((entry (gethash bitmap emacs-frame--fringe-bitmaps)))
-      (cond
-       (entry
-        (puthash bitmap (plist-put entry :face face)
-                 emacs-frame--fringe-bitmaps))
-       ((memq bitmap emacs-frame--standard-fringe-bitmaps)
-        (puthash bitmap face emacs-frame--standard-fringe-faces))
-       (t (error "Undefined fringe bitmap"))))
-    nil))
+(defun emacs-frame--fallback-set-fringe-bitmap-face (bitmap &optional face)
+  "Record FACE as the face used to draw the fringe bitmap BITMAP."
+  (unless (symbolp bitmap)
+    (signal 'wrong-type-argument (list 'symbolp bitmap)))
+  (let ((entry (gethash bitmap emacs-frame--fringe-bitmaps)))
+    (cond
+     (entry
+      (puthash bitmap (plist-put entry :face face) emacs-frame--fringe-bitmaps))
+     ((memq bitmap emacs-frame--standard-fringe-bitmaps)
+      (puthash bitmap face emacs-frame--standard-fringe-faces))
+     (t (error "Undefined fringe bitmap"))))
+  nil)
+
+(when (or (not (fboundp 'define-fringe-bitmap))
+          (fboundp 'nelisp--write-stdout-bytes))
+  (defalias 'define-fringe-bitmap
+    #'emacs-frame--fallback-define-fringe-bitmap))
+
+(when (or (not (fboundp 'destroy-fringe-bitmap))
+          (fboundp 'nelisp--write-stdout-bytes))
+  (defalias 'destroy-fringe-bitmap
+    #'emacs-frame--fallback-destroy-fringe-bitmap))
+
+(when (or (not (fboundp 'fringe-bitmap-p))
+          (fboundp 'nelisp--write-stdout-bytes))
+  (defalias 'fringe-bitmap-p #'emacs-frame--fallback-fringe-bitmap-p))
+
+(when (or (not (fboundp 'set-fringe-bitmap-face))
+          (fboundp 'nelisp--write-stdout-bytes))
+  (defalias 'set-fringe-bitmap-face
+    #'emacs-frame--fallback-set-fringe-bitmap-face))
 
 (provide 'emacs-frame)
 
