@@ -5,9 +5,14 @@
 ;; Set LOAD_TIER_FILE to one library name for an isolated compile.
 ;; For timing, run in fresh batch processes with LOAD_TIER_ACTION=measure,
 ;; LOAD_TIER_SUITE=core or packages and LOAD_TIER_SUFFIX=.el or .elc.
+;; Native-enabled GNU can also use LOAD_TIER_ACTION=compile-native and .eln.
 ;; Stage LOAD_TIER_DIR from vendor/emacs-lisp and include org-loaddefs.el
 ;; and org-version.el beside org.el in both input and output directories.
 ;; The core suite measures post-startup reloads.
+
+(defvar nelisp--fx-table)
+(defvar org-inhibit-startup)
+(declare-function nelisp-nc--closure-list "../scripts/nelisp-fxir-native-install" (fn))
 
 (defconst load-tier-e0--core
   '("subr" "cl-lib" "cl-macs" "custom" "subr-x" "rx"))
@@ -18,8 +23,11 @@
 (defun load-tier-e0--path (name suffix directory)
   (expand-file-name (concat name suffix) directory))
 
-(defun load-tier-e0--compile (directory output)
-  (require 'bytecomp)
+(defun load-tier-e0--compile (directory output native)
+  (if native
+      (unless (and (fboundp 'native-comp-available-p) (native-comp-available-p))
+        (error "Native compilation is unavailable"))
+    (require 'bytecomp))
   (let* ((names (append load-tier-e0--core load-tier-e0--packages))
          (selected (getenv "LOAD_TIER_FILE"))
          (byte-compile-dest-file-function
@@ -32,9 +40,12 @@
       (setq names (list selected)))
     (dolist (name names)
       (condition-case err
-          (princ (format "compile %s %S\n"
-                         name (byte-compile-file
-                               (load-tier-e0--path name ".el" directory))))
+          (let* ((source (load-tier-e0--path name ".el" directory))
+                 (result (if native
+                             (native-compile source
+                                             (load-tier-e0--path name ".eln" output))
+                           (byte-compile-file source))))
+            (princ (format "compile %s %S\n" name result)))
         (error (princ (format "compile-error %s %S\n" name err)))))))
 
 (defun load-tier-e0--forms (path)
@@ -66,13 +77,13 @@
         (nreverse pins)))))
 
 (defun load-tier-e0--measure (directory output names suffix)
-  (unless (member suffix '(".el" ".elc"))
-    (error "Expected LOAD_TIER_SUFFIX=.el or .elc"))
+  (unless (member suffix '(".el" ".elc" ".eln"))
+    (error "Expected LOAD_TIER_SUFFIX=.el, .elc, or .eln"))
   (let ((paths (mapcar (lambda (name)
                          (load-tier-e0--path name suffix
                                             (if (equal suffix ".el") directory output)))
                        names))
-        (load-no-native t)
+        (load-no-native (not (equal suffix ".eln")))
         (load-prefer-newer (equal suffix ".el"))
         (gc-cons-threshold most-positive-fixnum)
         (total 0.0)
@@ -135,7 +146,8 @@
 (let ((directory (getenv "LOAD_TIER_DIR"))
       (output (getenv "LOAD_TIER_OUTPUT")))
   (pcase (getenv "LOAD_TIER_ACTION")
-    ("compile" (load-tier-e0--compile directory output))
+    ("compile" (load-tier-e0--compile directory output nil))
+    ("compile-native" (load-tier-e0--compile directory output t))
     ("measure"
      (load-tier-e0--measure directory output
                             (pcase (getenv "LOAD_TIER_SUITE")
@@ -143,6 +155,6 @@
                               ("packages" load-tier-e0--packages)
                               (_ (error "Expected LOAD_TIER_SUITE=core or packages")))
                             (getenv "LOAD_TIER_SUFFIX")))
-    (_ (error "Expected LOAD_TIER_ACTION=compile or measure"))))
+    (_ (error "Expected LOAD_TIER_ACTION=compile, compile-native, or measure"))))
 
 ;;; load-tier-e0.el ends here
