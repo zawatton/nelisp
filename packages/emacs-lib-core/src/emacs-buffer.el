@@ -2699,29 +2699,28 @@ advice below can skip it.  Nil otherwise, or when BUFFER has no sidecar."
 ;; function, so later insertion can preserve the ranges.  Like `substring',
 ;; it is wrapped by a named function rather than :around advice, whose
 ;; dispatch cost about 5 us a call; the native is captured once.
-(defun emacs-buffer--store-initial-string-properties (string end properties)
-  "Record the first sidecar property interval for STRING."
-  (puthash string
-           (emacs-buffer--ext-make
-            :text-props (list (emacs-buffer--tp-cell 0 end properties)))
-           emacs-buffer--string-state)
-  (when (fboundp 'nelisp--string-mark-intervals)
-    (nelisp--string-mark-intervals string 'sidecar)))
+(defun emacs-buffer--propertize-single (string properties)
+  "Copy plain STRING and attach the sole property pair PROPERTIES."
+  (let* ((result (emacs-buffer--native-copy-sequence string))
+         (end (length result)))
+    (when (> end 0)
+      (nelisp--tp-set-intervals
+       result (nelisp--tp-node end (list (car properties) (cadr properties))))
+      (puthash result
+               (emacs-buffer--ext-make
+                :text-props (list (emacs-buffer--tp-cell 0 end properties)))
+               emacs-buffer--string-state)
+      (when (fboundp 'nelisp--string-mark-intervals)
+        (nelisp--string-mark-intervals result 'sidecar)))
+    result))
 
 (defun emacs-buffer--propertize (string &rest properties)
   "Copy STRING with PROPERTIES and maintain the compatibility string runs."
-  (if (and properties (null (cddr properties)) (cdr properties)
-           (stringp string)
-           (boundp 'nelisp--tp-string-properties)
+  (if (and (consp (cdr properties)) (null (cddr properties))
+           (stringp string) (boundp 'nelisp--tp-string-properties)
            (not (gethash string nelisp--tp-string-properties))
            (not (gethash string emacs-buffer--string-state)))
-      (let* ((result (emacs-buffer--native-copy-sequence string))
-             (end (length result)))
-        (when (> end 0)
-          (nelisp--tp-set-intervals
-           result (nelisp--tp-node end (list (car properties) (cadr properties))))
-          (emacs-buffer--store-initial-string-properties result end properties))
-        result)
+      (emacs-buffer--propertize-single string properties)
     (let ((result (apply #'emacs-buffer--native-propertize string properties)))
       (when (gethash string emacs-buffer--string-state)
         (emacs-buffer-string-text-property 'copy string result))
@@ -2730,13 +2729,15 @@ advice below can skip it.  Nil otherwise, or when BUFFER has no sidecar."
           (when (> end 0)
             (let ((ext (gethash result emacs-buffer--string-state)))
               (if ext
-                  (progn
-                    (emacs-buffer--set-ext-text-props
-                     ext (emacs-buffer--tp-add (emacs-buffer--ext-text-props ext)
-                                               0 end properties))
-                    (when (fboundp 'nelisp--string-mark-intervals)
-                      (nelisp--string-mark-intervals result 'sidecar)))
-                (emacs-buffer--store-initial-string-properties result end properties))))))
+                  (emacs-buffer--set-ext-text-props
+                   ext (emacs-buffer--tp-add (emacs-buffer--ext-text-props ext)
+                                             0 end properties))
+                (puthash result
+                         (emacs-buffer--ext-make
+                          :text-props (list (emacs-buffer--tp-cell 0 end properties)))
+                         emacs-buffer--string-state))
+              (when (fboundp 'nelisp--string-mark-intervals)
+                (nelisp--string-mark-intervals result 'sidecar))))))
       result)))
 
 (when (and (fboundp 'nelisp--buffer-multibyte-p)
