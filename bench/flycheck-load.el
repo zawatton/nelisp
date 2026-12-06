@@ -65,6 +65,21 @@
           (princ (format "forms\tall\t%.9f\t%d\n"
                          (apply #'+ (mapcar (lambda (row) (nth 2 row)) rows))
                          index))
+          (let ((kinds (make-hash-table :test 'eq)) names)
+            (dolist (row rows)
+              (let* ((kind (nth 1 row))
+                     (total (gethash kind kinds)))
+                (unless total
+                  (setq total (cons 0 0.0))
+                  (puthash kind total kinds)
+                  (push kind names))
+                (setcar total (1+ (car total)))
+                (setcdr total (+ (cdr total) (nth 2 row)))))
+            (dolist (kind (sort names (lambda (a b)
+                                       (string< (symbol-name a) (symbol-name b)))))
+              (let ((total (gethash kind kinds)))
+                (princ (format "form-kind\t%s\t%.9f\t%d\n"
+                               kind (cdr total) (car total))))))
           (setq rows (sort rows (lambda (a b) (> (nth 2 a) (nth 2 b)))))
           (dotimes (_ (min 20 index))
             (let ((row (pop rows)))
