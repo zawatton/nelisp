@@ -2,6 +2,7 @@
 (stdout 7 "outerr")
 (stderr 7 "out" "err")
 (discard-stderr 0 "out")
+(capture-environment 0 "none:first")
 (discard 7 nil "")
 (discard-asynchronously t)
 (larger-than-pipe 0 131072)

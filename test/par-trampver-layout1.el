@@ -36,6 +36,14 @@
           (let ((status (call-process shell nil '(t nil) nil "-c"
                                       "printf err >&2 && printf out")))
             (par-trampver-layout1--row 'discard-stderr status (buffer-string))))
+        (let ((process-environment
+               (append '("TRAMPVER_PAR_UNSET" "TRAMPVER_PAR_UNSET=wrong"
+                         "TRAMPVER_PAR_SET=first" "TRAMPVER_PAR_SET=second")
+                       process-environment)))
+          (with-temp-buffer
+            (let ((status (call-process shell nil t nil "-c"
+                                        "printf '%s:%s' \"${TRAMPVER_PAR_UNSET-none}\" \"$TRAMPVER_PAR_SET\"")))
+              (par-trampver-layout1--row 'capture-environment status (buffer-string)))))
         (with-temp-buffer
           (par-trampver-layout1--row 'discard
                                    (call-process shell nil nil nil "-c" command)
