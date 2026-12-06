@@ -530,12 +530,25 @@
           (if (> next 4194303) -1
             (nelisp_reader_escape_digits
              src (+ at 1) n radix cap exact next (+ count 1))))))
+    ;; An octal escape starts with FIRST and may consume two more digits.
+    ;; GNU's byte compiler emits these for byte-code strings, so keep the
+    ;; bounded walk out of the general radix and overflow decoder.
+    (defun nelisp_reader_escape_octal (src at n first)
+      (let* ((data (str-data-ptr src))
+             (next (+ at 1))
+             (limit (if (< (+ at 3) n) (+ at 3) n))
+             (value (- first 48)))
+        (seq
+         (while (and (< next limit)
+                     (= (logand (- (ptr-byte-at data next) 48) -8) 0))
+           (seq (setq value (+ (* value 8) (- (ptr-byte-at data next) 48)))
+                (setq next (+ next 1))))
+         (nelisp_reader_escape_pack
+          next value (if (and (>= value 128) (<= value 255)) 1 0)))))
     (defun nelisp_reader_escape_numeric (src at n selector)
-      (let* ((start (if (and (>= selector 48) (<= selector 55)) at (+ at 1)))
+      (let* ((start (+ at 1))
              (packed
               (cond
-               ((and (>= selector 48) (<= selector 55))
-                (nelisp_reader_escape_digits src start n 8 3 0 0 0))
                ((= selector 120)
                 (nelisp_reader_escape_digits src start n 16 n 0 0 0))
                ((or (= selector 117) (= selector 85))
@@ -565,8 +578,7 @@
                 (nelisp_reader_escape_pack
                  next code
                  (if (and (>= code 128) (<= code 255)
-                          (or (and (>= selector 48) (<= selector 55))
-                              (and (= selector 120) (< (- next start) 3))))
+                          (= selector 120) (< (- next start) 3))
                      1 0))))))))
     (defun nelisp_reader_escape_plain (src at n)
       (let* ((b (str-byte-at src at)) (width (nelisp_reader_utf8_width b)))
@@ -591,9 +603,10 @@
         ;; `\' before a multibyte character is that character (GNU
         ;; `read_char_escape' default arm): `?\‘' is #x2018, not its lead byte.
         (if (or (= escaped 0) (>= b 128)) (nelisp_reader_escape_plain src at n)
-          (if (or (and (>= b 48) (<= b 55))
-                  (= b 120) (= b 117) (= b 85) (= b 78))
-              (nelisp_reader_escape_numeric src at n b)
+          (if (and (>= b 48) (<= b 55))
+              (nelisp_reader_escape_octal src at n b)
+            (if (or (= b 120) (= b 117) (= b 85) (= b 78))
+                (nelisp_reader_escape_numeric src at n b)
             ;; `?\<newline>' is an error in GNU (`read_char_escape'), also as
             ;; the target of a modifier prefix; decline it to the interpreted
             ;; reader.  A string's own `\<newline>' never gets here.
@@ -603,7 +616,7 @@
                (cond ((= b 97) 7) ((= b 98) 8) ((= b 100) 127)
                      ((= b 101) 27) ((= b 102) 12) ((= b 110) 10)
                      ((= b 114) 13) ((= b 115) 32) ((= b 116) 9)
-                     ((= b 118) 11) (t b)) 0))))))
+                     ((= b 118) 11) (t b)) 0)))))))
     (defun nelisp_reader_escape_resolve (packed mods control mode)
       (if (< packed 0) -1
         (let* ((next (/ packed 4294967296))
@@ -1435,9 +1448,8 @@
             (if (= (str-byte-at str-ptr (+ cursor 2)) 40)
                 (nelisp_reader_emit_triple cursor-out-slot cursor 11)
               (nelisp_reader_emit_error cursor-out-slot (+ cursor 2)))))
-         ;; `#^[' / `#^^[' -> char-table/sub-char-table bracket.  Parser
-         ;; currently materialises these as vector literals so generated
-         ;; vendor char-table data can pass through the standalone reader.
+         ;; `#^[' / `#^^[' -> char-table/sub-char-table bracket.  The parser
+         ;; can distinguish them by the consumed prefix.
          ((= (str-byte-at str-ptr (+ cursor 1)) 94)
           (if (>= (+ cursor 2) n)
               (nelisp_reader_emit_error cursor-out-slot (+ cursor 2))

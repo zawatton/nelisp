@@ -982,19 +982,23 @@ consulted; a file without one is loaded with dynamic binding (nil)."
   (defconst emacs-load--native-read-probe-window-sizes '(512 2048 8192 32768)
     "Byte windows to try before falling back to the source boundary scanner.")
 
-  (defun emacs-load--native-read-one (source pos len &optional byte-source)
+  (defun emacs-load--native-read-one (source pos len &optional byte-source validated)
     "Read one form from SOURCE at POS, returning (FORM . BYTE-END) or nil.
 With BYTE-SOURCE, SOURCE is unibyte and the reader validates each byte
 window in place.  It returns t for bytes that require conversion.  Read
 such a window as multibyte and recover its byte end from the consumed
-prefix."
-    (let ((windows emacs-load--native-read-probe-window-sizes)
+prefix.  VALIDATED says that the whole byte source is valid external
+UTF-8 and contains no literal `#$' reader syntax."
+    (let ((windows (if (and validated (> (- len pos) 32768))
+                       (append emacs-load--native-read-probe-window-sizes
+                               (list (- len pos)))
+                     emacs-load--native-read-probe-window-sizes))
           result)
       (while (and windows (not result))
         (let* ((window-end (min len (+ pos (car windows))))
                (raw (and byte-source
                          (nelisp--read-all-from-string-native
-                          source pos window-end t)))
+                          source pos window-end (if validated 2 t))))
                (slice (when (or (not byte-source) (eq raw t))
                         (emacs-load--reader-slice source pos window-end)))
                (end (if slice (length slice) window-end))
@@ -1178,7 +1182,12 @@ scan unchanged."
           (count 0)
           (nelisp--load-file-local-specials nil)
           (native-probe-available (fboundp 'nelisp--read-all-from-string-native))
-          (byte-source (not (multibyte-string-p source))))
+          (byte-source (not (multibyte-string-p source)))
+          ;; The source is private to this load. Check the byte encoding and
+          ;; whether the reader needs load-file-name once for the whole file.
+          (validated (and (fboundp 'nelisp--load-external-utf8-p)
+                          (not (string-search "#$" source))
+                          (nelisp--load-external-utf8-p source))))
       (while (let ((before pos))
                (setq pos (nelisp--load-skip-space-and-comments source pos))
                ;; A generated bundle concatenates many files; GNU would load
@@ -1190,7 +1199,7 @@ scan unchanged."
                (< pos len))
         (let ((probe (and native-probe-available
                            (emacs-load--native-read-one
-                            source pos len byte-source))))
+                            source pos len byte-source validated))))
           (cond
            (probe
             (setq last
@@ -4165,7 +4174,8 @@ loader's defalias rewrites or native artifact compilation.  Top-level
                 (progn
                   (when (< next-hash position)
                     (setq next-hash (or (string-search "#^" source position) limit)))
-                  ;; The native parser treats char-table syntax as a vector.
+                  ;; This recovery probe uses the generic reader, which
+                  ;; leaves char-table syntax as vectors.
                   (if (and native (>= next-hash (cdr native)))
                       native
                     (condition-case nil

@@ -1078,7 +1078,11 @@
    ((= kind 8) (nelisp_reader_p_wrap_w str-ptr cursor-slot 0 slot-pool depth 100))
    ((= kind 9) (nelisp_reader_p_wrap_w str-ptr cursor-slot 0 slot-pool depth 102))
    ((= kind 11) (nelisp_reader_p_parse_sharps_paren_w str-ptr cursor-slot 0 slot-pool depth 0))
-   ((= kind 12) (nelisp_reader_p_parse_vector_w str-ptr cursor-slot 0 slot-pool depth 0))
+   ((= kind 12)
+    (let* ((context (nelisp_reader_p_slot slot-pool (nelisp_reader_p_pool_cap))))
+      (if (= (heap-read-u64 context 16) 0)
+          (nelisp_reader_p_parse_vector_w str-ptr cursor-slot 0 slot-pool depth 0)
+        (nelisp_reader_p_parse_chartab_w str-ptr cursor-slot slot-pool depth context))))
    ((= kind 13) (nelisp_reader_p_parse_propertized_string_w str-ptr cursor-slot 0 slot-pool depth))
    ((= kind 14) (nelisp_reader_p_parse_bool_vector_w str-ptr cursor-slot 0 slot-pool depth))
    ((= kind 15) (nelisp_reader_p_parse_byte_code_w str-ptr cursor-slot 0 slot-pool depth))
@@ -1614,6 +1618,155 @@
               (setq cur (nl_cons_cdr_word cur)) (setq i (+ i 1)))
             object))))))
 
+    ;; The compiled loader has the library's typed topology available. Keep
+    ;; depth and minimum in a temporary record until its parent slot is known.
+    ;; Cache the converted node there when an ASCII slot and the tree share it.
+    (defun nelisp_reader_p_chartab_raw_p (object brand)
+      (if (= (nl_val_tag object) 12)
+          (if (= (record-slot-count object) 2)
+              (= (nl_record_type_word object) brand) 0)
+        0))
+
+    (defun nelisp_reader_p_chartab_node_w (raw-node level base brand)
+      (let* ((raw (nl_record_slot_word raw-node 0))
+             (depth (nl_vector_slot_word raw 0))
+             (minimum (nl_vector_slot_word raw 1))
+             (size (if (= level 1) 16 (if (= level 2) 32 128)))
+             (span (if (= level 1) 4096 (if (= level 2) 128 1))))
+        (if (and (<= level 3) (= (vector-len raw) (+ size 2))
+                 (= depth (nl_imm_int level)) (= minimum (nl_imm_int base)))
+            (let* ((cached (nl_record_slot_word raw-node 1)))
+              (if (/= cached 3) cached
+                (let* ((slots (nelisp_reader_p_chartab_slots_w
+                               raw 2 size level base span brand)))
+                  (if (= slots 0) 0
+                    (let* ((node (alloc-bytes 32 8)))
+                      (seq
+                       (record-make brand 1 node)
+                       (record-slot-set node 0 slots)
+                       (record-slot-set raw-node 1 node)
+                       (nl_word_canon node)))))))
+          0)))
+
+    (defun nelisp_reader_p_chartab_slots_w (raw start size level base span brand)
+      (let* ((result (nl_w_vector_make size 0)) (index 0) (ok 1))
+        (seq
+         (while (and (< index size) (= ok 1))
+           (let* ((entry (nl_vector_slot_word raw (+ start index)))
+                  (value (if (= (nelisp_reader_p_chartab_raw_p entry brand) 1)
+                             (nelisp_reader_p_chartab_node_w
+                              entry (+ level 1) (+ base (* index span)) brand)
+                           entry)))
+             (if (= value 0) (setq ok 0)
+               (seq (vector-slot-set result index value)
+                    (setq index (+ index 1))))))
+         (if (= ok 1) result 0))))
+
+    (defun nelisp_reader_p_chartab_node_child (node index brand)
+      (if (= (nl_val_tag node) 12)
+          (if (and (= (record-slot-count node) 1)
+                   (= (nl_record_type_word node) brand))
+              (nl_vector_slot_word (nl_record_slot_word node 0) index) node)
+        node))
+
+    (defun nelisp_reader_p_chartab_tag_w ()
+      (let* ((buf (alloc-bytes 24 8)))
+        (seq
+         (ptr-write-u64 buf 0 8314596459537116461)
+         (ptr-write-u64 buf 8 7022287688261198637)
+         (ptr-write-u64 buf 16 6646882)
+         (nl_alloc_symbol_w buf 19 0))))
+
+    (defun nelisp_reader_p_chartab_owner_tag_w ()
+      (let* ((buf (alloc-bytes 32 8)))
+        (seq
+         (ptr-write-u64 buf 0 7521905776250678629)
+         (ptr-write-u64 buf 8 7308324466015957601)
+         (ptr-write-u64 buf 16 3274791404176354605)
+         (ptr-write-u64 buf 24 435744240755)
+         (nl_alloc_symbol_w buf 29 0))))
+
+    (defun nelisp_reader_p_chartab_stale_w ()
+      (let* ((buf (alloc-bytes 32 8)))
+        (seq
+         (ptr-write-u64 buf 0 7521905776250678629)
+         (ptr-write-u64 buf 8 7308324466015957601)
+         (ptr-write-u64 buf 16 3271139870175866157)
+         (ptr-write-u64 buf 24 126879364178290)
+         (nl_alloc_symbol_w buf 30 0))))
+
+    (defun nelisp_reader_p_chartab_finish_w (raw brand)
+      (if (< (vector-len raw) 68) 0
+        (let* ((root (nelisp_reader_p_chartab_slots_w raw 4 64 0 0 65536 brand))
+               (ascii (nl_vector_slot_word raw 3))
+               (cache (if (= (nelisp_reader_p_chartab_raw_p ascii brand) 1)
+                          (nelisp_reader_p_chartab_node_w ascii 3 0 brand) ascii)))
+          (if (or (= root 0) (= cache 0)) 0
+            (let* ((mirror (nl_w_vector_make 256 0))
+                   (second (nelisp_reader_p_chartab_node_child
+                            (nelisp_reader_p_chartab_node_child
+                             (nl_vector_slot_word root 0) 0 brand)
+                            1 brand))
+                   (extra (nl_w_vector_make (- (vector-len raw) 68) 0))
+                   (table (nl_w_vector_make 8 0))
+                   (owner (alloc-bytes 32 8))
+                   (index 0))
+              (seq
+               (while (< index 128)
+                 (seq
+                  (vector-slot-set mirror index
+                    (nelisp_reader_p_chartab_node_child cache index brand))
+                  (vector-slot-set mirror (+ index 128)
+                    (nelisp_reader_p_chartab_node_child second index brand))
+                  (setq index (+ index 1))))
+               (setq index 68)
+               (while (< index (vector-len raw))
+                 (seq (vector-slot-set extra (- index 68) (nl_vector_slot_word raw index))
+                      (setq index (+ index 1))))
+               (record-make (nelisp_reader_p_chartab_owner_tag_w) 3 owner)
+               (record-slot-set owner 0 root)
+               (record-slot-set owner 1 cache)
+               (record-slot-set owner 2 (nl_imm_int 2))
+               (vector-slot-set table 0 (nelisp_reader_p_chartab_tag_w))
+               (vector-slot-set table 1 (nl_vector_slot_word raw 2))
+               (vector-slot-set table 2 (nl_vector_slot_word raw 0))
+               (vector-slot-set table 3 (nl_vector_slot_word raw 1))
+               (vector-slot-set table 4 mirror)
+               (vector-slot-set table 5 (nelisp_reader_p_chartab_stale_w))
+               (vector-slot-set table 6 extra)
+               (vector-slot-set table 7 owner)
+               table))))))
+
+    (defun nelisp_reader_p_parse_chartab_w (src cursor pool depth context)
+      (let* ((end (heap-sexp-payload cursor))
+             (nested (heap-read-u64 context 8))
+             (sub (= (str-byte-at src (- end 3)) 94))
+             (brand (if (= nested 0)
+                        (nl_lct_brand_lookup (heap-read-u64 context 16))
+                      (nl_lct_brand_word (heap-read-u64 context 16)))))
+        (if (or (and (= sub 1) (= nested 0))
+                (= brand 0) (= brand 2)
+                (/= (nl_val_tag brand) 16))
+            (nl_abi_fail (nelisp_reader_p_fail_syntax src) 0)
+          (seq
+           (ptr-write-u64 context 8 (+ nested 1))
+           (let* ((raw (nelisp_reader_p_parse_vector_w src cursor 0 pool depth 0)))
+             (seq
+              (ptr-write-u64 context 8 nested)
+              (if (or (= raw 0) (= raw 2)) 0
+                (let* ((value
+                        (if (= sub 1)
+                            (if (< (vector-len raw) 2) 0
+                              (let* ((node (alloc-bytes 32 8)))
+                                (seq (record-make brand 2 node)
+                                     (record-slot-set node 0 raw)
+                                     (record-slot-set node 1 3)
+                                     (nl_word_canon node))))
+                          (nelisp_reader_p_chartab_finish_w raw brand))))
+                  (if (= value 0)
+                      (nl_abi_fail (nelisp_reader_p_fail_syntax src) 0)
+                    value)))))))))
+
     ;; ===========================================================
     ;; Compiled-function literal (`#[ARGDESC CODE CONSTANTS DEPTH ...]').
     ;; A generic record is allocated and filled while still tag 12, then
@@ -1688,9 +1841,9 @@
        str-ptr cursor-slot result-slot slot-pool depth load-file-name-slot))
     ;; Doc 215: produce the WORD directly; legacy callers retain their slot ABI.
     (defun nelisp_reader_parse_one_with_load_file_name_w
-        (str-ptr cursor-slot _pad slot-pool depth load-file-name-word)
+        (str-ptr cursor-slot load-env slot-pool depth load-file-name-word)
       (nelisp_reader_parse_one_with_context_w
-       str-ptr cursor-slot 0 slot-pool depth load-file-name-word))
+       str-ptr cursor-slot load-env slot-pool depth load-file-name-word))
 
     (defun nelisp_reader_parse_one_with_context
         (str-ptr cursor-slot result-slot slot-pool depth context-slot)
@@ -1705,12 +1858,16 @@
            (if (= w 0) -1
              (if (= w 2) 2 (seq (nl_abi_word_to_rc w result-slot) 1)))))))
     ;; Doc 215: parsed values are WORDs throughout the recursive reader.
-    (defun nelisp_reader_parse_one_with_context_w (str-ptr cursor-slot _pad slot-pool depth context-word)
+    (defun nelisp_reader_parse_one_with_context_w (str-ptr cursor-slot load-env slot-pool depth context-word)
   (let* ((pool-cap (nelisp_reader_p_pool_cap)) (parse-cap (- pool-cap 1)) (w 0)
          (context-pool-slot (nelisp_reader_p_slot slot-pool parse-cap)))
     (if (< pool-cap 16) (nl_abi_fail (nelisp_reader_p_fail_syntax str-ptr) 0)
       (seq
        (nelisp_reader_p_word_slot_set context-pool-slot (if (= context-word 0) 3 context-word))
+       ;; Keep the optional loader environment and literal nesting counter
+       ;; beside the filename word. Neither survives this parse.
+       (ptr-write-u64 context-pool-slot 8 0)
+       (ptr-write-u64 context-pool-slot 16 load-env)
        (ptr-write-u64 268436448 0 parse-cap)
        (ptr-write-u64 (nelisp_reader_p_slot slot-pool 3) 0 0)
        (ptr-write-u64 (nelisp_reader_p_slot slot-pool 3) 8 0)
@@ -1747,6 +1904,8 @@
                               (setq jobs (nl_cons_cdr_word jobs)))))))) 0)
             (setq table (heap-read-u64 header 8))
             (dealloc-bytes table (+ 32 (* 16 (+ (heap-read-u64 table 8) 1))) 8))))
+       (ptr-write-u64 context-pool-slot 8 0)
+       (ptr-write-u64 context-pool-slot 16 0)
        (nelisp_reader_p_clear_used slot-pool parse-cap)
        (ptr-write-u64 268436448 0 pool-cap) w)))))
 
@@ -1769,9 +1928,8 @@ Kind 3 LBracket drives the vector parser (Doc 116 §116.B+ —
 `cons_list_len_walk').  Kind 11 materialises Emacs hash-table reader
 literals in the `#s(hash-table ... data (...))' shape used by generated
 vendor data files; other record literals still surface as parse errors.
-Kind 12 preserves `#^[...]' / `#^^[...]' char-table printer literals as
-plain vectors until the standalone runtime grows a dedicated char-table
-representation.
+Kind 12 constructs typed char-tables for compiled file loads.  Other
+reader clients still receive a plain vector and may choose a fallback.
 Doc 122 §122.G unlocks kind 21 Float by routing the payload bytes
 through the `nl_str_to_float' extern (= `str::parse::<f64>()' with
 direct `Sexp::Float' write into RESULT-SLOT).

@@ -73,9 +73,9 @@ Functions registered for FEATURE in `after-load-alist' run each time."
     (setq features (cons feature features)))
   (when subfeatures
     (put feature 'subfeatures subfeatures))
-  (if (fboundp 'nelisp--lh-attach-once)
+  (if (fboundp 'nelisp--lh-attach)
       ;; The runtime keys `current-load-list' by the file being loaded.
-      (nelisp--lh-attach-once (cons 'provide feature))
+      (nelisp--lh-attach (cons 'provide feature))
     (setq current-load-list (cons (cons 'provide feature) current-load-list)))
   (mapc #'funcall (cdr (assq feature after-load-alist)))
   feature)
