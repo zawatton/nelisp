@@ -153,3 +153,38 @@
            'failed-release-retried))
       (fset 'nl-ffi-memory-release
             (symbol-function 'emacs-process-spawn-memory-test--original-release)))))
+
+;; A child must not inherit the reader's blocked signals. Read the mask
+;; with an executable that does not change it before opening /proc/self.
+(let ((owner (nl-ffi-memory-allocate 16)))
+  (unwind-protect
+      (let* ((pointer (nl-ffi-memory-address owner))
+             (saved (+ pointer 8)))
+        (ptr-write-u64 pointer 0 #x200) ; SIGUSR1
+        (emacs-process-spawn-memory-test--check
+         (zerop (syscall-direct 14 0 pointer saved 8 0 0)) 'set-parent-mask)
+        (unwind-protect
+            (progn
+              (with-temp-buffer
+                (emacs-process-spawn-memory-test--check
+                 (and (zerop (call-process "/bin/cat" nil t nil "/proc/self/status"))
+                      (string-match-p "SigBlk:[ \t]+0000000000000000" (buffer-string)))
+                 'sync-child-mask))
+              (let (output done)
+                (let ((child
+                       (make-process
+                        :name "check-child-mask" :command '("/bin/cat" "/proc/self/status")
+                        :connection-type 'pipe
+                        :filter (lambda (_ text) (setq output (concat output text)))
+                        :sentinel (lambda (_ _event) (setq done t))))
+                      (deadline (+ (float-time) 5)))
+                  (unwind-protect
+                      (progn
+                        (while (and (not done) (< (float-time) deadline))
+                          (accept-process-output child 0.05))
+                        (emacs-process-spawn-memory-test--check
+                         (and done (string-match-p "SigBlk:[ \t]+0000000000000000" output))
+                         'pipe-child-mask))
+                    (delete-process child)))))
+          (syscall-direct 14 2 saved 0 8 0 0)))
+    (nl-ffi-memory-release owner)))
