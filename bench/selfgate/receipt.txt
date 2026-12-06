@@ -1,10 +1,10 @@
 selfgate-receipt v1
 status: PASS
-tree: eab7c6aa03cc6a91d153e0cb78026a05ce4ae558
-commit: 1bd9ecde7a7f6fdb78d9a4722007143f1fcfb7dc
-base: a5ed498cec300e6e38e2dbe840d78dd750276dbe
+tree: 2f1059182a0e845f5d3c6ad6efe48dccc0434038
+commit: 80f23cbffcab1cc1ef24c710789859ecb107ba52
+base: e31a4b3d92c35b042ced855da808bba1e179144a
 targets: none
-date: 2026-12-06T13:52Z
+date: 2026-12-06T14:29Z
 ok vendor
 ok rust
 ok pins
@@ -12,14 +12,15 @@ ok goldens (0 checked with GNU Emacs 31.1)
 ok par (ROWS=264 MATCH=261)
 ok size (payload 12142245, base 12142181, delta 64)
 ok unsafe (4 <= base 4)
-ir rows: mapc -0.02% la +0.00% vp -0.08% hp -0.07% sm +0.00% dv -0.08% fa -0.00% sl -0.05% pe -0.13% 
+ir rows: mapc -0.02% la -0.00% vp +0.00% hp +0.00% sm -0.01% dv -0.06% fa -0.01% sl +0.00% pe -0.14% df +0.00% 
 ir-table:
-  mapc	81227	81212	-0.02
-  la	63457	63460	+0.00
-  vp	1305	1304	-0.08
-  hp	1339	1338	-0.07
-  sm	17393	17393	+0.00
-  dv	8579	8572	-0.08
-  fa	145404	145397	-0.00
-  sl	1926	1925	-0.05
-  pe	473981	473372	-0.13
+  mapc	81227	81210	-0.02
+  la	63457	63455	-0.00
+  vp	1305	1305	+0.00
+  hp	1339	1339	+0.00
+  sm	17393	17392	-0.01
+  dv	8579	8574	-0.06
+  fa	145404	145394	-0.01
+  sl	1926	1926	+0.00
+  pe	473981	473322	-0.14
+  df	1247692	1247715	+0.00
