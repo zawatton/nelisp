@@ -55370,11 +55370,6 @@ resolved fine.  Same feature, different answer per entry point."
     "vendor/emacs-lisp/button.el"
     '(button-category-symbol define-button-type))
    "(put 'button 'button-category-symbol 'default-button)\n"
-   ;; `cl-lib.el' calls `function-get', which checks possible autoload forms.
-   ;; `autoloadp' is a GNU subr.el defsubst, so stage its exact pinned form.
-   "\n;; --- GNU Emacs 31.1 subr.el: autoloadp ---\n"
-   (nelisp-standalone--vendor-function-source
-    "vendor/staged-emacs-lisp/subr.el" 'autoloadp)
    ;; GNU subr.el's function-get follows symbol function aliases while
    ;; checking function properties. Stage its exact pinned definition.
    "\n;; --- GNU Emacs 31.1 subr.el: function-get ---\n"
