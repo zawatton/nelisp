@@ -21463,6 +21463,8 @@ This affects only `prin1'.")
              (or (nelisp--prn-interpreted-p cur)
                  (nelisp--prn-hash-table-p cur)
                  (and (eq (car cur) 'builtin) (consp (cdr cur)))
+                 (and nelisp--prn-substitutions
+                      (stringp (gethash cur nelisp--prn-substitutions)))
                  (and print-circle
                    (let ((entry (gethash cur nelisp--prn-circle-table)))
                      (and entry (> (aref entry 0) 1))))))
@@ -21685,6 +21687,9 @@ claimed to match, only the shape."
 (defvar nelisp--prn-call-cache nil
   "Identity print memo owned by one complete canonical serialization.")
 (defvar print-circle nil)
+(defvar print-continuous-numbering nil)
+(defvar print-number-table nil)
+(defvar nelisp--prn-substitutions nil)
 (defvar nelisp--prn-active nil)
 (defvar nelisp--prn-circle-table nil)
 (defvar nelisp--prn-circle-next 0)
@@ -21741,7 +21746,9 @@ projection per cell and one slot vector per function for this print call."
   (let ((work (list obj)))
     (while work
       (setq obj (car work) work (cdr work))
-      (when (nelisp--prn-graph-p obj)
+      (when (and (nelisp--prn-graph-p obj)
+                 (not (and nelisp--prn-substitutions
+                           (stringp (gethash obj nelisp--prn-substitutions)))))
        (let ((entry (gethash obj nelisp--prn-circle-table)))
         (if entry
             (progn
@@ -21823,6 +21830,9 @@ without the `charset' property, `plain' to print the string without intervals."
       (nelisp--prn-object obj escape depth)
     (if (not nelisp--prn-active)
         (let ((nelisp--prn-circle-table (and print-circle (make-hash-table :test 'eq)))
+              (nelisp--prn-substitutions
+               (and print-circle print-continuous-numbering
+                    (hash-table-p print-number-table) print-number-table))
               (nelisp--prn-circle-next 0)
               (nelisp--prn-slot-table (make-hash-table :test 'eq))
               (nelisp--prn-env-table (make-hash-table :test 'eq))
@@ -21831,10 +21841,13 @@ without the `charset' property, `plain' to print the string without intervals."
           (nelisp--prn-labelled obj escape depth))
       (nelisp--prn-labelled obj escape depth))))
 (defun nelisp--prn-labelled (obj escape depth)
-  (let* ((entry (and print-circle (gethash obj nelisp--prn-circle-table)))
+  (let* ((literal (and nelisp--prn-substitutions
+                       (gethash obj nelisp--prn-substitutions)))
+         (entry (and print-circle (gethash obj nelisp--prn-circle-table)))
          (label (and entry (> (aref entry 0) 1)))
          (active (and (not print-circle) (memq obj nelisp--prn-active))))
     (cond
+     ((stringp literal) literal)
      (active (concat "#" (number-to-string (1- (length active)))))
      ((and label (aref entry 2))
       (concat "#" (number-to-string (aref entry 1)) "#"))
