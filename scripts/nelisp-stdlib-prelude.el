@@ -31384,14 +31384,13 @@ With ENSURE, print only when the stream is not at the start of a line."
 
 (defvar nelisp--running-post-gc-hook nil)
 
-(defun nelisp--gc-after-collect (snapshot)
+(defun nelisp--run-post-gc-hook ()
   (when (and post-gc-hook (not nelisp--running-post-gc-hook))
     (let ((nelisp--running-post-gc-hook t)
           (gc-cons-threshold most-positive-fixnum))
       (condition-case err
           (run-hooks 'post-gc-hook)
-        (error (message "Error in post-gc-hook: %S" err)))))
-  (nelisp--gc-statistics snapshot))
+        (error (message "Error in post-gc-hook: %S" err))))))
 
 ;; N2 clauses 1/3: byte erasure and representation mutation require tagged
 ;; storage access. Public validation, property policy and the nil result are

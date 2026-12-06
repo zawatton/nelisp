@@ -11261,8 +11261,9 @@ REPL-facing module it feeds."
     ;; wakes the next logical-debt poll.
     ;; Before the Lisp policy starts, keep the legacy 64 MiB backstop.
     (defun nl_gc_budget_refill ()
+      (nl_gc_budget_refill_for (nl_gc_debt_now)))
+    (defun nl_gc_budget_refill_for (debt)
       (let* ((st (data-addr nl_gc_stats))
-             (debt (nl_gc_debt_now))
              (rem (if (= (nl_gc_policy_active) 1)
                       (+ 1 (- (heap-read-u64 st 8) (nl_gc_policy_debt)))
                     (if (< (heap-read-u64 st 24) 2)
@@ -11305,10 +11306,7 @@ REPL-facing module it feeds."
          (ptr-write-u64 (data-addr nl_gc_stats) 8 (nl_gc_debt_limit_for live)))
        (ptr-write-u64 (data-addr nl_gc_stats) 32
                       (+ (heap-read-u64 (data-addr nl_gc_stats) 32) (nl_gc_debt_now)))
-       (ptr-write-u64 (data-addr nl_gc_stats) 0 0)
-       (ptr-write-u64 (data-addr nl_gc_until_base) 0 0)
-       (ptr-write-u64 (data-addr nl_gc_until) 0 0)
-       (nl_gc_budget_refill)
+       (nl_gc_budget_refill_for 0)
        0))
     (defun nl_gc_debt_rearm ()
       (seq
@@ -13500,6 +13498,43 @@ REPL-facing module it feeds."
             (nl_gc_collect_recorded_mark_sweep mode)
             (ptr-write-u64 (data-addr nl_gc_loop_ctx) 24 0))))))
     ;; Mid-form collections use recorded frames and the conservative scan.
+    (defun nl_gc_post_hook_due ()
+      (< (heap-read-u64 (data-addr nl_gc_policy) 64)
+         (heap-read-u64 (data-addr nl_gc_stats) 24)))
+    (defun nl_gc_run_post_hook (env)
+      ;; Collection already increments the native completion counter.
+      ;; The foreground drains the gap after reopening the allocator.
+      (if (and (> env 0) (= (nl_gc_post_hook_due) 1)
+               (= (heap-read-u64 (data-addr nl_thread_parallel_ctx) 16) 0))
+          (let* ((p (data-addr nl_gc_policy))
+                 (hook (nl_env_lookup_val_w 'post-gc-hook env 0)))
+            (while (= (nl_gc_post_hook_due) 1)
+              (let* ((enabled (and (/= hook 2) (/= (nl_val_tag hook) 0)))
+                     (next (if (= enabled 1) (+ (heap-read-u64 p 64) 1)
+                             (heap-read-u64 (data-addr nl_gc_stats) 24))))
+                (seq (ptr-write-u64 p 64 next)
+                     (if (= enabled 1)
+                         (extern-call bf_n2_call_lisp_post_gc_w 3 env 0) 0)))))
+        0)
+      0)
+    (defun nl_gc_post_hook_result (word env)
+      (if (and (> env 0) (= (nl_gc_post_hook_due) 1))
+          (let* ((mark (nl_root_mark env)) (root (nl_root_word env)))
+            (seq (ptr-write-u64 root 0 word)
+                 (nl_gc_run_post_hook env)
+                 (setq word (heap-read-u64 root 0))
+                 (nl_root_release env mark)))
+        0)
+      word)
+    (defun nl_gc_run_recorded_post_hook ()
+      (let ((context (data-addr nl_gc_loop_ctx)))
+        (let ((depth (heap-read-u64 context 0)))
+          (if (> depth 0)
+              ;; The caller's VM/evaluator continuation is still recorded.
+              ;; The parked worker path must not re-enter Lisp here.
+              (nl_gc_run_post_hook
+               (heap-read-u64 context (+ 64 (* (- depth 1) 56))))
+            0))))
     (defun nl_gc_midform_collect_now ()
       (let ((before (ptr-read-u64 (data-addr nl_gc_stats) 24)))
         (seq
@@ -13518,7 +13553,9 @@ REPL-facing module it feeds."
            0)
          (nl_gc_growth_rearm)
          (ptr-write-u64 (data-addr nl_gc_loop_ctx) 32
-                        (+ (ptr-read-u64 (data-addr nl_gc_loop_ctx) 32) 1)))))
+                        (+ (ptr-read-u64 (data-addr nl_gc_loop_ctx) 32) 1))
+         (if (> (heap-read-u64 (data-addr nl_gc_stats) 24) before)
+             (nl_gc_run_recorded_post_hook) 0))))
     (defun nl_gc_debt_gate_due ()
       (if (< (heap-read-u64 (data-addr nl_gc_stats) 24) 2)
           (if (< (nl_gc_debt_now) 67108864) 0 1)
@@ -13669,11 +13706,17 @@ REPL-facing module it feeds."
     ;; directly and keep full pool slot marking.
     (defun nl_gc_collect_form_boundary (ctx result out pool src cursor bsym)
       (let* ((cap (nl_gc_pool_cap))
+             (before (heap-read-u64 (data-addr nl_gc_stats) 24))
              (live 0))
         (seq
          (ptr-write-u64 268436448 0 0)
          (setq live (nl_gc_collect ctx result out pool src cursor bsym))
          (ptr-write-u64 268436448 0 cap)
+         (if (> (heap-read-u64 (data-addr nl_gc_stats) 24) before)
+             (let ((pushed (nl_gc_ctx_push ctx result out pool src cursor bsym)))
+               (seq (if (= pushed 1) (nl_gc_run_post_hook ctx) 0)
+                    (if (= pushed 1) (nl_gc_ctx_pop) 0)))
+           0)
          live))))
   "Tracing mark-sweep GC for the headered standalone arena.  See the
 preceding commentary for box layouts, root set, and the soundness
@@ -17018,6 +17061,8 @@ list groups retain the original leaves/default exactly."
           (nl_imm_int (nl_gc_area_make))
         (nl_imm_int (nl_string_header_p (logxor (nl_word_payload (wf_arg_word args 1)) 1537228672809129301)))))
     (defun bf_debug_switch_w (args env)
+      (nl_gc_post_hook_result (bf_debug_switch_inner_w args env) env))
+    (defun bf_debug_switch_inner_w (args env)
       (if (if (= (wf_argval args 0) 85) 1 (if (= (wf_argval args 0) 86) 1
                                             (if (>= (wf_argval args 0) 90) (<= (wf_argval args 0) 99) 0)))
           (nl_debug_switch_hi_w args)
@@ -20796,8 +20841,9 @@ the same way `nelisp_eval_call' already reaches into `reader-gc.o'."
            (vector-slot-set (nl_cons_car_word args-word) i
                             (wf_write_int_w 0 (heap-read-u64 state (+ 32 (* i 8)))))
            (setq i (+ i 1)))
-         (let* ((word (bf_n2_call_lisp_gc_w args-word env 0)))
-           (seq (nl_root_release env mark) word)))))))
+         (let ((word (bf_n2_call_lisp_gc_w args-word env 0)))
+           (seq (nl_root_release env mark)
+                (nl_gc_post_hook_result word env))))))))
     (defun bf_size_census_block (hdr acc)
       (let ((bt (nl_hdr_bt hdr))
             (mark (nl_hdr_mark hdr)))
@@ -46317,7 +46363,8 @@ avoiding a second name lookup on healthy calls."
                          '(nl_abi_fail (nl_cons_stash_void_function env symbol-word) 0)))))))
         `(defun ,(car entry) (args env out)
            (nl_abi_word_to_rc (,word-name args env 0) out)))))
-   '((bf_n2_call_lisp_gc . "nelisp--gc-after-collect")
+   '((bf_n2_call_lisp_gc . "nelisp--gc-statistics")
+     (bf_n2_call_lisp_post_gc . "nelisp--run-post-gc-hook")
      (bf_n2_call_lisp_equal . "nelisp--equal-reference")
      ;; Doc 225 S3: `aset' on a char-table runs GNU's char_table_set in Lisp.
      (bf_n2_call_lisp_char_table_aset . "nelisp--char-table-aset")
@@ -61858,7 +61905,7 @@ gets no native definitions and is gated by
      ;; gate, restore the prior free-list flag, and return 1 only if the current
      ;; chunk is still the snapshotted chunk (no racy growth path was reached).
      '(defun nl_thread_gc_inhibit_begin () (ptr-write-u64 (data-addr nl_gc_loop_ctx) 24 1))
-     '(defun nl_thread_gc_inhibit_impl_w (args _pad)
+     '(defun nl_thread_gc_inhibit_impl_w (args env)
         (let* ((requested (wf_argval args 0)))
           (if (= requested 0)
               (if (= (heap-read-u64 (data-addr nl_thread_parallel_ctx) 16) 1)
@@ -61883,6 +61930,7 @@ gets no native definitions and is gated by
                      ;; registry reset; entries need not be individually
                      ;; scrubbed because the count is the publication bound.
                      (nl_thread_registry_clear)
+                     (extern-call nl_gc_run_post_hook env)
                      (wf_write_int_w 0 same)))
                 (seq (wf_write_int_w 0 0)))
             (if (= (heap-read-u64 (data-addr nl_thread_parallel_ctx) 16) 1)
@@ -61933,7 +61981,7 @@ target the same installed names signal catchable
          `((:lit "nelisp-thread-join") :word .
            (nl_thread_join_impl_w args env 0))
          `((:lit "nelisp-thread-gc-inhibit") :word .
-           (nl_thread_gc_inhibit_impl_w args 0)))
+           (nl_thread_gc_inhibit_impl_w args env)))
       (let ((sig (list :word 'seq
                        (nelisp-standalone--applyfn-unsupported-primitive-form) 0)))
         (mapcar (lambda (nm) (cons (list :lit nm) sig)) names)))))
@@ -65451,6 +65499,9 @@ correctly."
                              (- end (heap-read-u64 268435568 0)))
             0))
         (ptr-write-u64 (data-addr nl_gc_policy) 24 1)
+        ;; Collections during boot precede user hook installation.
+        (ptr-write-u64 (data-addr nl_gc_policy) 64
+                       (heap-read-u64 (data-addr nl_gc_stats) 24))
         (nl_gc_policy_reset)
         (ptr-write-u64 (data-addr nl_gc_stats) 8 (nl_gc_policy_limit 0))
         (nl_gc_budget_refill)
