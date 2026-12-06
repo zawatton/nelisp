@@ -7,6 +7,8 @@
 (missing-program file-missing)
 (lines ("one" "two") error)
 (make-process 7 t)
+(make-process-filter "first" t t 7)
+(make-process-filter "firs!" t t 7)
 (make-process-missing file-missing)
 (dominating t nil t)
 (file-exists-p t nil nil)

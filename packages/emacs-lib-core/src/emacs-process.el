@@ -504,14 +504,14 @@ explicit deletion, retaining NUL bytes and the requested buffer boundary."
   "Dispatch observed transitions without making a stop terminal."
   (let* ((status (emacs-process--native-status-symbol process))
          (events (emacs-process--native-metadata process :pending-status-events))
-         (sentinel (emacs-process--native-metadata process :sentinel))
          (observed nil))
     ;; The native poller may reap a terminal wait itself. Cover that path,
     ;; while POSIX reference waits preserve every stop/continue transition.
     (when (and (null events) (memq status '(exit signal))
                (not (emacs-process--native-metadata process :sentinel-fired)))
       (setq events (list (cons status (aref process 4)))))
-    (emacs-process--native-set-metadata process :pending-status-events nil)
+    (when (emacs-process--native-metadata process :pending-status-events)
+      (emacs-process--native-set-metadata process :pending-status-events nil))
     (dolist (entry events)
       (let* ((state (car entry)) (code (cdr entry))
              (event (cond ((memq state '(stop signal))
@@ -580,13 +580,8 @@ explicit deletion, retaining NUL bytes and the requested buffer boundary."
                (ready (and event (nth 0 event)))
                (exited (and event (nth 1 event))))
           (when (or (null event)
-                    (and (integerp ready) (not (= ready 0))))
-            (when (emacs-process--native-drain-output process)
-              (setq observed t)))
-          (when (or (and (integerp exited) (not (= exited 0)))
-                    (and (null event)
-                         (not (eq (emacs-process--native-status-symbol process)
-                                  'run))))
+                    (and (integerp ready) (not (= ready 0)))
+                    (and (integerp exited) (not (= exited 0))))
             (when (emacs-process--native-drain-output process)
               (setq observed t)))
           (when (emacs-process--native-drain-stderr process)
@@ -1514,40 +1509,49 @@ serviced as well unless JUST-THIS-ONE requests isolated dispatch."
 
 (defun emacs-process-wait-fds (seconds input-fd &optional process just-this-one)
   "Wait on live process/network fds and optional INPUT-FD for SECONDS.
-Return t when an OS wait was performed, including a timeout.  A nil result
-asks the shared wait to use its raw delay on hosts without this syscall ABI.
+Return t after polling or if an exit event is ready for dispatch.  A nil
+result asks the shared wait to use its raw delay without this syscall ABI.
 Linux x86-64 poll(2) storage is freed even when interrupted or unwound."
   (when (and (eq system-type 'gnu/linux) (fboundp 'syscall-direct)
              (fboundp 'alloc-bytes) (fboundp 'dealloc-bytes))
-    (let ((fds (and (integerp input-fd) (list input-fd))))
+    (let ((fds (and (integerp input-fd) (list input-fd)))
+          (pending-exit nil))
       (dolist (target (if (and process just-this-one) (list process)
-                       (emacs-process--native-live-processes)))
-        (when (and (emacs-process--native-process-p target)
-                   (memq (emacs-process--native-status-symbol target) '(run stop)))
-          (when (and (not (eq (emacs-process--native-metadata target :filter) t))
-                     (integerp (aref target 2)) (>= (aref target 2) 0))
-            (push (aref target 2) fds))
-          ;; Stderr can become ready without stdout.  It must wake the same
-          ;; shared wait even when the caller deliberately discards stdout.
-          (let ((fd (emacs-process--native-metadata target :stderr-fd)))
-            (when (and (integerp fd) (>= fd 0)) (push fd fds)))))
+                        (emacs-process--native-live-processes)))
+        (when (emacs-process--native-process-p target)
+          ;; A child can exit after dispatch and before this fd scan. Let
+          ;; dispatch deliver the terminal event without a timeout-only poll.
+          (if (memq (aref target 3) '(0 4))
+              (progn
+                (when (and (not (eq (emacs-process--native-metadata target :filter) t))
+                           (integerp (aref target 2)) (>= (aref target 2) 0))
+                  (push (aref target 2) fds))
+                ;; Stderr can become ready without stdout.  It must wake the same
+                ;; shared wait even when the caller deliberately discards stdout.
+                (let ((fd (emacs-process--native-metadata target :stderr-fd)))
+                  (when (and (integerp fd) (>= fd 0)) (push fd fds))))
+            (when (and (memq (aref target 3) '(1 2))
+                       (emacs-process--native-metadata-cell target)
+                       (not (emacs-process--native-metadata target :sentinel-fired)))
+              (setq pending-exit t)))))
       (when (and just-this-one (vectorp process) (> (length process) 2)
                  (eq (aref process 0) :emacs-process-events)
                  (integerp (aref process 2)) (>= (aref process 2) 0))
         (push (aref process 2) fds))
       (when (and (fboundp 'emacs-process-events--all-fds) (not just-this-one))
         (setq fds (append (emacs-process-events--all-fds) fds)))
-      (let* ((count (length fds)) (size (max 8 (* count 8)))
-             (buf (alloc-bytes size 8)) (index 0))
-        (unwind-protect
-            (progn
-              (dolist (fd fds)
-                (ptr-write-u32 buf (* index 8) fd)
-                ;; events=POLLIN in the low short, revents=0 in the high short.
-                (ptr-write-u32 buf (+ (* index 8) 4) 1)
-                (setq index (1+ index)))
-              (syscall-direct 7 buf count (max 0 (ceiling (* seconds 1000))) 0 0 0))
-          (dealloc-bytes buf size 8)))
+      (unless pending-exit
+        (let* ((count (length fds)) (size (max 8 (* count 8)))
+               (buf (alloc-bytes size 8)) (index 0))
+          (unwind-protect
+              (progn
+                (dolist (fd fds)
+                  (ptr-write-u32 buf (* index 8) fd)
+                  ;; events=POLLIN in the low short, revents=0 in the high short.
+                  (ptr-write-u32 buf (+ (* index 8) 4) 1)
+                  (setq index (1+ index)))
+                (syscall-direct 7 buf count (max 0 (ceiling (* seconds 1000))) 0 0 0))
+            (dealloc-bytes buf size 8))))
       t)))
 
 (defun emacs-process--native-accept-until (processes budget-ms)

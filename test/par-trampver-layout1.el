@@ -75,6 +75,33 @@
              'make-process (process-exit-status process)
              (equal (buffer-string) (concat (directory-file-name root) "\n")))
             (delete-process process)))
+        (let* ((entry (copy-sequence "TRAMPVER_PAR_ENV=first"))
+               (process-environment (cons entry process-environment)))
+          (dotimes (_ 2)
+            (let (output events)
+              (with-temp-buffer
+                (let ((process
+                       (make-process
+                        :name "trampver-filter" :connection-type 'pipe
+                        :command (list shell "-c"
+                                       "read ready; printf %s \"$TRAMPVER_PAR_ENV\"; printf error >&2; exit 7")
+                        :stderr (current-buffer)
+                        :filter (lambda (_process text) (setq output (concat output text)))
+                        :sentinel (lambda (_process event) (push event events))))
+                      (deadline (+ (float-time) 5)))
+                  (unwind-protect
+                      (progn
+                        (process-send-string process "ready\n")
+                        (while (and (or (null events) (= (buffer-size) 0))
+                                    (< (float-time) deadline))
+                          (accept-process-output nil 0.02))
+                        (par-trampver-layout1--row
+                         'make-process-filter output
+                         (string-prefix-p "error" (buffer-string))
+                         (equal events '("exited abnormally with code 7\n"))
+                         (process-exit-status process)))
+                    (delete-process process)))))
+            (aset entry (1- (length entry)) ?!)))
         (par-trampver-layout1--row
          'make-process-missing
          (condition-case err

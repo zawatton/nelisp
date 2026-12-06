@@ -90,6 +90,87 @@ or environment string separately.  The dynamic owner list bounds lifetime."
         (push (concat "PWD=" (directory-file-name directory)) environment))
       (nreverse environment))))
 
+(defvar emacs-process-posix--pipe-environment nil
+  "Snapshot of the last pipe environment and its UTF-8 serialization.")
+
+(defun emacs-process-posix--pipe-envp (directory)
+  "Marshal the environment for DIRECTORY into the current spawn arena."
+  (if (not (fboundp 'ptr-write-bytes))
+      (emacs-process-posix--string-vector
+       (emacs-process-posix--environment directory))
+    (unless (and emacs-process-posix--pipe-environment
+                 (equal directory (aref emacs-process-posix--pipe-environment 0))
+                 (equal process-environment
+                        (aref emacs-process-posix--pipe-environment 1)))
+      (let* ((encoded (mapcar (lambda (text) (encode-coding-string text 'utf-8-unix t))
+                              (emacs-process-posix--environment directory)))
+             (offset 0)
+             offsets)
+        (dolist (bytes encoded)
+          (push offset offsets)
+          (setq offset (+ offset (length bytes) 1)))
+        (setq emacs-process-posix--pipe-environment
+              (vector (and directory (copy-sequence directory))
+                      (mapcar (lambda (entry)
+                                (if (stringp entry) (copy-sequence entry) entry))
+                              process-environment)
+                      (concat (mapconcat #'identity encoded "\0") "\0")
+                      (nreverse offsets)))))
+    (let* ((bytes (aref emacs-process-posix--pipe-environment 2))
+           (offsets (aref emacs-process-posix--pipe-environment 3))
+           (storage (emacs-process-posix--allocate (length bytes)))
+           (envp (emacs-process-posix--allocate (* 8 (1+ (length offsets)))))
+           (slot 0))
+      (ptr-write-bytes storage bytes)
+      (dolist (offset offsets)
+        (ptr-write-u64 envp slot (+ storage offset))
+        (setq slot (+ slot 8)))
+      (ptr-write-u64 envp slot 0)
+      envp)))
+
+(defvar emacs-process-posix--pipe-symbols nil
+  "Pipe spawn functions resolved for the current cold-boot environment.")
+
+(defun emacs-process-posix--libc-pipe (path argv envp cwd input output error-output)
+  "Launch a session leader with the supplied descriptors, or decline."
+  (when (and (string-prefix-p "x86_64" system-configuration)
+             (fboundp 'ptr-call) (boundp 'nelisp--initial-environment)
+             (>= input 3) (>= output 3) (>= error-output 3))
+    (unless (eq (car emacs-process-posix--pipe-symbols) nelisp--initial-environment)
+      (setq emacs-process-posix--pipe-symbols
+            (cons nelisp--initial-environment
+                  (ignore-errors
+                    (require 'nl-ffi)
+                    (let* ((lib (nl-ffi--dlopen "libc.so.6"))
+                           (functions
+                            (mapcar (lambda (name) (nl-ffi--dlsym lib name))
+                                    '("posix_spawn" "posix_spawn_file_actions_init"
+                                      "posix_spawn_file_actions_destroy"
+                                      "posix_spawn_file_actions_adddup2"
+                                      "posix_spawn_file_actions_addchdir_np"
+                                      "posix_spawnattr_init" "posix_spawnattr_destroy"
+                                      "posix_spawnattr_setflags"))))
+                      (unless (memq 0 functions) (vconcat functions)))))))
+    (when-let* ((fn (cdr emacs-process-posix--pipe-symbols)))
+      (let ((pid (emacs-process-posix--allocate 8))
+            ;; Aligned storage for the glibc x86-64 spawn structs.
+            (actions (emacs-process-posix--allocate 80))
+            (attrs (emacs-process-posix--allocate 512)))
+        (when (= 0 (ptr-call (aref fn 1) actions 0 0 0 0 0))
+          (unwind-protect
+              (when (= 0 (ptr-call (aref fn 5) attrs 0 0 0 0 0))
+                (unwind-protect
+                    (when (and (= 0 (ptr-call (aref fn 7) attrs #x80 0 0 0 0))
+                               (= 0 (ptr-call (aref fn 3) actions input 0 0 0 0))
+                               (= 0 (ptr-call (aref fn 3) actions output 1 0 0 0))
+                               (= 0 (ptr-call (aref fn 3) actions error-output 2 0 0 0))
+                               (or (null cwd)
+                                   (= 0 (ptr-call (aref fn 4) actions cwd 0 0 0 0)))
+                               (= 0 (ptr-call (aref fn 0) pid path actions attrs argv envp)))
+                      (ptr-read-u32 pid 0))
+                  (ptr-call (aref fn 6) attrs 0 0 0 0 0)))
+            (ptr-call (aref fn 2) actions 0 0 0 0 0)))))))
+
 (defun emacs-process-posix-spawn-pty (command &optional separate-stderr directory)
   "Create a controlling PTY using the existing raw OS primitives."
   (unless (eq system-type 'gnu/linux) (error "PTY spawn is qualified only on Linux"))
@@ -184,30 +265,33 @@ or environment string separately.  The dynamic owner list bounds lifetime."
   (let ((emacs-process-posix--spawn-memory nil)
         (emacs-process-posix--spawn-arena nil)
         (error-read -1) (error-write -1) (handed-off nil))
+    ;; pipe2 sets O_CLOEXEC so posix_spawn only needs the three dup2 actions.
     (unwind-protect
       (progn
         (when separate-stderr
           (let ((word (emacs-process-posix--allocate 8)))
-            (unless (= (syscall-direct 22 word 0 0 0 0 0) 0)
+            (unless (= (syscall-direct 293 word #x80000 0 0 0 0) 0)
               (error "Cannot create stderr pipe"))
             (let ((pair (ptr-read-u64 word 0)))
               (setq error-read (logand pair #xffffffff) error-write (ash pair -32)))))
       (let* ((out (emacs-process-posix--allocate 8)) (in (emacs-process-posix--allocate 8))
-             (path (emacs-process-posix--cstring (car command)))
              (argv (emacs-process-posix--string-vector command))
+             (path (ptr-read-u64 argv 0))
              (cwd (emacs-process-posix--cwd-pointer directory))
-             (envp (emacs-process-posix--string-vector
-                    (emacs-process-posix--environment directory))))
-        (unless (= (syscall-direct 22 out 0 0 0 0 0) 0) (error "Cannot create output pipe"))
+             (envp (emacs-process-posix--pipe-envp directory)))
+        (unless (= (syscall-direct 293 out #x80000 0 0 0 0) 0) (error "Cannot create output pipe"))
         (let* ((pair (ptr-read-u64 out 0))
                (readfd (logand pair #xffffffff)) (writefd (ash pair -32)))
-          (unless (= (syscall-direct 22 in 0 0 0 0 0) 0)
+          (unless (= (syscall-direct 293 in #x80000 0 0 0 0) 0)
             (syscall-direct 3 readfd 0 0 0 0 0)
             (syscall-direct 3 writefd 0 0 0 0 0)
             (error "Cannot create input pipe"))
           (let* ((pair (ptr-read-u64 in 0))
                  (child-input (logand pair #xffffffff)) (parent-input (ash pair -32))
-                 (pid (syscall-direct 57 0 0 0 0 0 0)))
+                 (pid (or (emacs-process-posix--libc-pipe
+                           path argv envp cwd child-input writefd
+                           (if separate-stderr error-write writefd))
+                          (syscall-direct 57 0 0 0 0 0 0))))
             (cond
              ((< pid 0)
               (dolist (fd (list readfd writefd child-input parent-input))
