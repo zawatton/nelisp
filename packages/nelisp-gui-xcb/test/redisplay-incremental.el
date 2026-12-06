@@ -1903,6 +1903,11 @@ mutation under the same face name)."
               ((symbol-function 'nl-ffi-memory-address) (lambda (owner) (aref owner 1)))
               ((symbol-function 'nl-ffi-memory-release)
                (lambda (owner) (push (aref owner 1) released)))
+              ((symbol-function 'ptr-write-bytes)
+               (lambda (p raw)
+                 (dotimes (i (length raw))
+                   (puthash (cons p i) (aref raw i) bytes))
+                 (length raw)))
               ((symbol-function 'ptr-write-u8)
                (lambda (p offset value) (puthash (cons p offset) value bytes)))
               ((symbol-function 'nl-ffi-libffi-u32)
@@ -2469,3 +2474,212 @@ parse_tool_bar_item), so Cut/Copy follow the region without a rebuild."
     (setq runs (nreverse runs))
     (should (equal '("ab" " " "cd") (mapcar #'car runs)))
     (should (equal '(0 8 18 72) (nthcdr 1 (nth 1 runs))))))
+
+(defvar gui-incremental--mode-line-frame-eval-count 0)
+
+(ert-deftest gui-incremental/cursor-up-redisplay-evaluates-mode-line-once-per-frame ()
+  "A cursor-up matrix update and its paint reuse one :eval result."
+  (gui-incremental--world
+   (let* ((buffer (generate-new-buffer " *mode-line-frame-eval*"))
+          (window (emacs-window-selected-window))
+          (handle (emacs-redisplay-init))
+          (gui-incremental--mode-line-frame-eval-count 0)
+          (emacs-redisplay-paint-mode-line-p t)
+          branches)
+     (unwind-protect
+         (progn
+           (with-current-buffer buffer
+             (insert "first\nsecond\nthird\nfourth\n")
+             (setq-local mode-line-format
+                         '(:eval
+                           (number-to-string
+                            (cl-incf gui-incremental--mode-line-frame-eval-count))))
+             (goto-char (point-max)))
+           (emacs-window-set-window-buffer window buffer)
+           (emacs-window-set-window-start window 1)
+           (emacs-window-set-window-point
+            window (with-current-buffer buffer (point-max)))
+           (cl-letf (((symbol-function 'emacs-redisplay--window-xcb-p)
+                      (lambda (_window) t)))
+             ;; Establish the previous painted matrix, then count only the
+             ;; cursor-up redisplay and the matching paint redisplay.
+             (emacs-redisplay-redisplay-window handle window)
+             (setq gui-incremental--mode-line-frame-eval-count 0)
+             (with-current-buffer buffer
+               (goto-char (point-max))
+               (forward-line -1))
+             (emacs-window-set-window-point
+              window (with-current-buffer buffer (point)))
+             (let ((emacs-redisplay-window-branch-hook
+                    (list (lambda (_window branch) (push branch branches)))))
+               (emacs-redisplay-redisplay-window handle window)
+               (should (= 1 gui-incremental--mode-line-frame-eval-count))
+               (should (memq 'cursor branches))
+               ;; Paint can refresh the window end between its cursor check
+               ;; and matrix request. It still belongs to this same frame.
+               (let ((end (emacs-window-window-parameter
+                           window 'emacs-redisplay-window-end)))
+                 (emacs-window-set-window-parameter
+                  window 'emacs-redisplay-window-end (1+ (or end 1))))
+               (emacs-redisplay-redisplay-window handle window)
+               (should (= 1 gui-incremental--mode-line-frame-eval-count)))))
+       (when (buffer-live-p buffer) (kill-buffer buffer))))))
+
+(ert-deftest gui-incremental/frame-line-cache-uses-cursor-point ()
+  "A cursor snapshot remains reusable after WINDOW's stored point catches up."
+  (gui-incremental--world
+   (let* ((buffer (generate-new-buffer " *mode-line-cursor-point-cache*"))
+          (window (emacs-window-selected-window))
+          (emacs-redisplay--xcb-window-p t)
+          (emacs-redisplay--frame-line-span-cache nil)
+          (gui-incremental--mode-line-frame-eval-count 0))
+     (unwind-protect
+         (progn
+           (with-current-buffer buffer
+             (insert "first line\nsecond line\n")
+             (setq-local mode-line-format
+                         '(:eval
+                           (number-to-string
+                            (cl-incf gui-incremental--mode-line-frame-eval-count)))))
+           (emacs-window-set-window-buffer window buffer)
+           (emacs-window-set-window-start window 1)
+           (emacs-window-set-window-point window 1)
+           (let ((first (emacs-redisplay--snapshot-line-spans
+                         window buffer 80 nil 8)))
+             (should (= 1 gui-incremental--mode-line-frame-eval-count))
+             (emacs-window-set-window-point window 8)
+             (should
+              (equal first (emacs-redisplay--snapshot-line-spans
+                            window buffer 80)))
+             (should (= 1 gui-incremental--mode-line-frame-eval-count))))
+       (when (buffer-live-p buffer) (kill-buffer buffer))))))
+
+(defvar nelisp-gui-pango--mode-line-run nil)
+
+(ert-deftest gui-incremental/pango-reuses-shaped-mode-line-run-across-frames ()
+  "Full paints may clear row layouts without reshaping a stable mode run."
+  (let* ((renderer (make-vector 15 nil))
+         (nelisp-gui-pango--mode-line-run t)
+         (nelisp-gui-pango-font "Default")
+         (nelisp-gui-pango--default-font "Default")
+         (nelisp-gui-pango--realized-font-size 12.0)
+         (shape-count 0)
+         (layout-count 0))
+    (aset renderer 2 'base-layout)
+    (aset renderer 3 'font-description)
+    (aset renderer 11 (make-vector 4 nil))
+    (aset renderer 14 (vector (make-hash-table :test #'equal) 0))
+    (cl-letf (((symbol-function 'nelisp-gui-pango--font-family-runs)
+               (lambda (&rest _) nil))
+              ((symbol-function 'nelisp-gui-pango--font)
+               (lambda (&rest _) 'font-description))
+              ((symbol-function 'nelisp-gui-pango--text)
+               (lambda (&rest _) (setq shape-count (1+ shape-count))))
+              ((symbol-function 'nelisp-gui-pango--set-font-family-runs)
+               (lambda (&rest _) nil))
+              ((symbol-function 'nelisp-gui-pango--families)
+               (lambda (&rest _) nil))
+              ((symbol-function 'nelisp-gui-pango--size)
+               (lambda (&rest _) '(12 . 24)))
+              ((symbol-function 'nelisp-gui-xcb-call)
+               (lambda (name &rest _args)
+                 (pcase name
+                   ("pango_layout_copy"
+                    (setq layout-count (1+ layout-count))
+                    (intern (format "r42-layout-%d" layout-count)))
+                   ("pango_layout_get_unknown_glyphs_count" 0)
+                   ("pango_layout_get_baseline" 12288)
+                   ((or "pango_layout_set_font_description" "g_object_unref") nil)
+                   (_ (ert-fail (format "unexpected Pango call: %s" name)))))))
+      (nelisp-gui-pango--layout renderer "stable mode" nil 0 17)
+      (should (= 1 shape-count))
+      ;; The normal full-paint clear releases origin layouts. The independent
+      ;; mode-line content cache must retain its own layout reference.
+      (nelisp-gui-pango--clear-layouts renderer)
+      (nelisp-gui-pango--layout renderer "stable mode" nil 24 0)
+      (should (= 1 shape-count)))))
+
+(ert-deftest gui-incremental/source-insert-rebuilds-only-the-changed-line ()
+  "A safe single-character insert retokenizes its source line only."
+  (gui-incremental--world
+   (let ((buffer (generate-new-buffer " *redisplay-source-insert-cache*"))
+         (window (emacs-window-selected-window))
+         (build-lengths nil)
+         (original-build (symbol-function 'emacs-redisplay--source-entries-build)))
+     (unwind-protect
+         (progn
+           (with-current-buffer buffer
+             (insert "alpha row\nbeta gamma delta\nthird row\nfourth row\nfifth row\n")
+             (goto-char (+ (point-min) 17)))
+           (emacs-window-set-window-buffer window buffer)
+           (cl-letf (((symbol-function 'emacs-redisplay--standard-buffer-p)
+                      (lambda (_buffer) t))
+                     ((symbol-function 'emacs-redisplay--source-entries-build)
+                      (lambda (window text start end width buffer overlays)
+                        (push (length text) build-lengths)
+                        (funcall original-build window text start end width buffer overlays))))
+             (let* ((start 1)
+                    (old-end (with-current-buffer buffer (point-max)))
+                    (old-text (with-current-buffer buffer
+                                (buffer-substring-no-properties start old-end)))
+                    (old-rows (emacs-redisplay--source-entries
+                               window old-text start old-end 8 buffer nil)))
+               (setq build-lengths nil)
+               (with-current-buffer buffer (insert "X"))
+               (let* ((end (with-current-buffer buffer (point-max)))
+                      (text (with-current-buffer buffer
+                              (buffer-substring-no-properties start end)))
+                      (incremental (emacs-redisplay--source-entries
+                                    window text start end 8 buffer nil))
+                      (incremental-lengths (nreverse build-lengths)))
+                 (should old-rows)
+                 (should (= (length incremental-lengths) 1))
+                 (should (< (car incremental-lengths) (length text)))
+                 (emacs-window-set-window-parameter
+                  window 'emacs-redisplay-source-cache nil)
+                 (let ((full (emacs-redisplay--source-entries
+                              window text start end 8 buffer nil)))
+                   (should (= (length incremental) (length full)))
+                   (cl-loop for actual in incremental
+                            for expected in full
+                            for actual-delta = (or (nth 5 actual) 0)
+                            do
+                            (should
+                             (equal (list (nth 1 actual) (nth 2 actual)
+                                          (nth 3 actual) (nth 4 actual)
+                                          (nth 6 actual) (nth 7 actual)
+                                          (nth 8 actual))
+                                    (list (nth 1 expected) (nth 2 expected)
+                                          (nth 3 expected) (nth 4 expected)
+                                          (nth 6 expected) (nth 7 expected)
+                                          (nth 8 expected))))
+                            (should
+                             (equal
+                              (emacs-redisplay--row-input-key
+                               (car actual) (- (nth 1 actual) actual-delta))
+                              (emacs-redisplay--row-input-key
+                               (car expected) (nth 1 expected))))))))))
+       (when (buffer-live-p buffer) (kill-buffer buffer))))))
+
+(ert-deftest gui-incremental/mode-line-glyph-cache-reuses-spans ()
+  "Repeated cursor spans reuse their fixed-width glyph vector."
+  (let ((emacs-redisplay--formatted-line-glyph-cache
+         (make-hash-table :test #'equal))
+        (emacs-redisplay--face-generation 10)
+        (calls 0))
+    (cl-letf (((symbol-function 'emacs-redisplay--format-line-glyphs)
+               (lambda (&rest _args)
+                 (setq calls (1+ calls))
+                 (vector calls))))
+      (let* ((spans '(("line 4" . mode-line)))
+             (first (emacs-redisplay--cached-format-line-glyphs
+                     "ignored" nil 80 'mode-line spans))
+             (second (emacs-redisplay--cached-format-line-glyphs
+                      "ignored" nil 80 'mode-line spans)))
+        (should (= calls 1))
+        (should (eq first second))
+        (let ((emacs-redisplay--face-generation 11))
+          (should-not (eq first
+                          (emacs-redisplay--cached-format-line-glyphs
+                           "ignored" nil 80 'mode-line spans)))
+          (should (= calls 2)))))))
