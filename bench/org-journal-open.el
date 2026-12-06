@@ -1,7 +1,10 @@
 ;;; org-journal-open.el --- Open a synthetic journal -*- lexical-binding: t; -*-
 ;; Generate with bench/org-journal-generate.py --startup.  Set ORG_JOURNAL
-;; to the absolute path and ORG_JOURNAL_ROW to visit, mode, phases,
-;; cache, whole, or whole-warm.
+;; to the absolute path, ORG_JOURNAL_ELC_DIR to the absolute path of
+;; compiled GNU 31.1 Org libraries, and ORG_JOURNAL_ROW to visit, mode, phases,
+;; cache, whole, or whole-warm.  Use the Org directory from the GNU 31.1
+;; installation.  Its sibling gnus directory supplies mm-url for ol-eww
+;; when the runtime does not ship it.
 ;; Run each row in a fresh process.  Load this file, then call
 ;; (org-journal-open-run) from a separate --eval form.
 ;;
@@ -128,8 +131,22 @@
     (when (eq name org-journal-open--checkpoint)
       (setq org-journal-open--occurrence (1- org-journal-open--occurrence))
       (when (zerop org-journal-open--occurrence)
-        (throw 'org-journal-open-checkpoint (org-journal-open--snapshot))))
+        (org-journal-open--snapshot)
+        (org-journal-open--check-bytecode)
+        (throw 'org-journal-open-checkpoint nil)))
     result))
+
+(defun org-journal-open--check-bytecode ()
+  (let ((directory (file-name-as-directory
+                    (file-truename (getenv "ORG_JOURNAL_ELC_DIR")))))
+    (dolist (function '(org-mode org-element-at-point org-element-type
+                        org-element--cache-key org-element-property-raw))
+      (let ((file (symbol-file function 'defun)))
+        (unless (and file (string-suffix-p ".elc" file)
+                     (equal directory (file-name-directory (file-truename file)))
+                     (byte-code-function-p (symbol-function function)))
+          (error "Expected Org bytecode from %s for %S, got %S"
+                 directory function file))))))
 
 (defun org-journal-open--mode (path row check)
   (require 'org)
@@ -157,9 +174,11 @@
             (insert-file-contents path)
             (goto-char (point-min))
             (catch 'org-journal-open-checkpoint
-              (let ((start (float-time)))
-                (org-mode)
+              (let ((elapsed (let ((start (float-time)))
+                               (org-mode)
+                               (- (float-time) start))))
                 (unless font-lock-mode (error "Font-lock did not start"))
+                (org-journal-open--check-bytecode)
                 (cond
                  (org-journal-open--checkpoint
                   (error "Startup did not call %s" org-journal-open--checkpoint))
@@ -168,10 +187,10 @@
                   (prin1 (nreverse org-journal-open--phase-times))
                   (terpri))
                  ((equal row "cache")
-                  (setq start (float-time))
-                  (org-journal-open--elements)
-                  (org-journal-open--elapsed 'cache start))
-                 (t (org-journal-open--elapsed 'mode start)))))))
+                  (let ((start (float-time)))
+                    (org-journal-open--elements)
+                    (org-journal-open--elapsed 'cache start)))
+                 (t (prin1 (list 'mode elapsed)) (terpri)))))))
       (dolist (entry wrappers)
         (advice-remove (car entry) (cdr entry))))))
 
@@ -185,7 +204,17 @@
          (check (getenv "ORG_JOURNAL_CHECK"))
          (enable-local-variables nil)
          (enable-dir-local-variables nil)
-         (global-font-lock-mode nil))
+         (global-font-lock-mode nil)
+         (elc-dir (getenv "ORG_JOURNAL_ELC_DIR"))
+         (gnus-dir (and elc-dir
+                        (expand-file-name "../gnus" (file-name-as-directory elc-dir))))
+         (load-path (if elc-dir (cons elc-dir load-path) load-path)))
+    (when (and gnus-dir (file-readable-p (expand-file-name "mm-url.elc" gnus-dir)))
+      (setq load-path (append load-path (list gnus-dir))))
+    (unless (or (equal row "visit")
+                (and elc-dir (file-name-absolute-p elc-dir)
+                     (file-readable-p (expand-file-name "org.elc" elc-dir))))
+      (error "Set ORG_JOURNAL_ELC_DIR to the compiled Org directory"))
     (cond
      ((member row '("mode" "phases" "cache"))
       (org-journal-open--mode path row check))
@@ -203,6 +232,7 @@
             (error "Unexpected mode for %s: %s" row major-mode))
           (when (and (eq major-mode 'org-mode) (not font-lock-mode))
             (error "Font-lock did not start"))
+          (unless visit-only (org-journal-open--check-bytecode))
           (cond
            ((and check (eq major-mode 'org-mode)) (org-journal-open--snapshot))
            (check (prin1 (list major-mode (buffer-size))) (terpri))
