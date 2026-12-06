@@ -289,10 +289,9 @@ Reverse enumeration leaves RESOLVE-FILTERS nil, as GNU get_keyelt does."
     ;; Fresh sparse maps typically have a long run of ordinary bindings.
     ;; Stop at any entry that can affect the insertion point or inheritance.
     (unless string-event
-      (let (entry head)
+      (let (head)
         (while (and (consp tail)
-                    (consp (setq entry (car tail)))
-                    (setq head (car entry))
+                    (setq head (car-safe (car tail)))
                     (not (eq head 'keymap))
                     (not (eq head :emacs-keymap-parent))
                     (not (eq head t))
