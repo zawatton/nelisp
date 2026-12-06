@@ -44,6 +44,15 @@ for stock r58. Unsafe inventory was 3,834 versus 3,836 unquoted and
 8,323 versus 8,325 quoted. The repository's absolute unsafe gate was
 already above its checked-in limit on r58.
 
+The removal build matched all 273 stock r58 parity outputs under a
+forced poll plus trailing explicit collection, except for the intended
+explicit-hook row inherited from the r56 port. Its new large-threshold
+row matched GNU. All runs used fresh reader processes. The 53 GC verify
+and hook ERT cases passed on the GNU host. The repository standalone soak
+survived 600 seconds under the 8 GiB virtual limit and completed 456
+batches. VmHWM reached 70,060 KiB. Sampled RSS rose from 65,180 to
+66,620 KiB. This fixture stayed far below the address-space limit.
+
 ## First-collection residency
 
 Heap conses and other dumped objects already use a separate mark bitmap.
