@@ -31259,23 +31259,18 @@ Text after the value is not examined; the caller decides whether it is an error.
     ok))
 
 (defun nelisp--jq (str)
-  "Return STR as a JSON string literal."
-  (if (and (nelisp--json-ascii-stop str 0)
-           (not (nelisp--jf-plain-string-p str)))
-      (nelisp--w302-json-quote str)
-    (concat "\"" str "\"")))
+  "Return STR as a JSON string literal in UTF-8 bytes."
+  ;; The serializer returns bytes. Keep quoted keys and values in that
+  ;; representation so assembling the pieces does not promote ASCII fragments.
+  (string-as-unibyte
+   (if (and (nelisp--json-ascii-stop str 0)
+            (not (nelisp--jf-plain-string-p str)))
+       (nelisp--w302-json-quote str)
+     (concat "\"" str "\""))))
 
 (defun nelisp--jc (pieces)
   "Concatenate the reversed piece list PIECES."
-  (let ((l (nreverse pieces)))
-    (if (< (length l) 20000)
-        (apply #'concat l)
-      (let ((chunks nil) (n 0) (part nil))
-        (while l
-          (setq part (cons (car l) part) n (1+ n) l (cdr l))
-          (when (or (null l) (>= n 10000))
-            (setq chunks (cons (apply #'concat (nreverse part)) chunks) part nil n 0)))
-        (apply #'concat (nreverse chunks))))))
+  (apply #'concat (nreverse pieces)))
 
 (defun nelisp--jk (key plist ctx)
   "Return the quoted key text (with colon) for symbol KEY, memoised in CTX."
