@@ -5814,10 +5814,8 @@ forward from LO to that comment's start; NEXT is where scanning stopped.")
   "Start of the comment that ends just before POS, or nil.
 GNU's `back_comment' guesses backward from the ender; this parses
 forward from LO instead and remembers the comments it passes, so a
-backward scan pays for one forward pass per buffer text.  The memo is
-dropped on every top-level backward scan while
-`parse-sexp-lookup-properties' is set, since properties can change
-without the text changing."
+backward scan pays for one forward pass per buffer text and syntax.
+`nelisp--syntax-prepare-comment-cache' checks mutations before reusing it."
   (let ((c nelisp--syntax-comment-spans))
     (unless (and c (eq (aref c 0) text) (eq (aref c 1) table)
                  (eql (aref c 2) lo) (eql (aref c 3) hi)
@@ -5849,11 +5847,30 @@ without the text changing."
       (aset c 4 p)
       (gethash pos ends))))
 
+(defvar nelisp--syntax-comment-key nil
+  "Buffer, property tick and char-table epoch of the backward comment memo.")
+
+(defun nelisp--syntax-prepare-comment-cache ()
+  "Invalidate the backward comment memo when its inputs may have changed."
+  (let* ((buffer nelisp--current-buffer)
+         (lookup parse-sexp-lookup-properties)
+         (tick (and lookup (buffer-modified-tick buffer)))
+         (epoch (+ nelisp--chartab-lisp-epoch (nelisp--char-table-epoch)))
+         (key nelisp--syntax-comment-key))
+    ;; Overlay properties and their placement can change without changing the
+    ;; buffer's tick.  In that case reuse the memo only within this scan.
+    (unless (and (eq buffer (car key)) (eql tick (cadr key))
+                 (eql epoch (cddr key))
+                 (not (and lookup (nelisp-buffer-overlays buffer))))
+      (setq nelisp--syntax-comment-key (cons buffer (cons tick epoch))
+            nelisp--syntax-comment-spans nil))))
+
 (defun nelisp--cc03-scan-args (from count &optional depth)
   "Validate scan arguments and clamp FROM to the accessible buffer."
   (dolist (value (list from count (or depth 0)))
     (unless (integerp value) (signal 'wrong-type-argument (list 'fixnump value))))
-  (when parse-sexp-lookup-properties (setq nelisp--syntax-comment-spans nil))
+  (when (and (< count 0) parse-sexp-ignore-comments)
+    (nelisp--syntax-prepare-comment-cache))
   (max (point-min) (min (point-max) from)))
 
 (defun nelisp--cc03-scan-lists-forward (from count depth)
@@ -5953,7 +5970,10 @@ without the text changing."
          (comment (setq pos comment))
          ((memq class '(?\s ?\' ?. ?< ?> ?!)) (setq pos (+ pos step)))
          ((eq class (if (> step 0) ?\( ?\)))
-          (setq result (scan-lists pos step 0) done t))
+          (setq result (if (> step 0)
+                           (nelisp--cc03-scan-lists-forward pos 1 0)
+                         (nelisp--cc03-scan-lists-backward pos 1 0))
+                done t))
          ((eq class (if (> step 0) ?\) ?\())
           (signal 'scan-error (list "Containing expression ends prematurely" at (if (> step 0) (1+ at) at))))
          ((eq class ?\")
