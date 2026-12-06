@@ -4,7 +4,8 @@
 ;; same LOAD_TIER_DIR for both engines and separate LOAD_TIER_OUTPUT dirs.
 ;; Set LOAD_TIER_FILE to one library name for an isolated compile.
 ;; For timing, run in fresh batch processes with LOAD_TIER_ACTION=measure,
-;; LOAD_TIER_SUITE=core or packages and LOAD_TIER_SUFFIX=.el or .elc.
+;; LOAD_TIER_SUITE=core, packages, or baseline and LOAD_TIER_SUFFIX=.el or .elc.
+;; The baseline runs the steady-state workloads without explicit reloads.
 ;; Native-enabled GNU can also use LOAD_TIER_ACTION=compile-native and .eln.
 ;; LOAD_TIER_OMIT can drop one library from the timing cohort.
 ;; In NeLisp, use the baked runtime after nemacs-runtime-dump-reinit and set
@@ -182,7 +183,8 @@
                             (pcase (getenv "LOAD_TIER_SUITE")
                               ("core" load-tier-e0--core)
                               ("packages" load-tier-e0--packages)
-                              (_ (error "Expected LOAD_TIER_SUITE=core or packages")))
+                              ("baseline" nil)
+                              (_ (error "Expected LOAD_TIER_SUITE=core, packages, or baseline")))
                             (getenv "LOAD_TIER_SUFFIX")))
     (_ (error "Expected LOAD_TIER_ACTION=compile, compile-native, or measure"))))
 
