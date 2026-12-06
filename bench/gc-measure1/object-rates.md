@@ -141,6 +141,29 @@ also called outside the cons walker. Image costs recur in the dead arm.
    inferred composite cost, including indexing, sweeping and page
    release. It is not an isolated sweep measurement.
 
+## Pause options for a 4 GiB garbage-heavy heap
+
+For the synthetic mostly-dead-vector shape, extrapolating the 504 ms
+detailed 3 GiB trace by another 190 ms gives a rough 690 ms full pause
+at 4 GiB. Scaling the timed sweep subphases by 4/3 gives the following
+ranking by the pause remaining. These are optimistic bounds for that
+shape. Every option still needs to account for indexing, marking,
+postponed work, and a reserve for allocation between slices.
+
+| Change in order of pause reduction | Estimated remaining pause at 4 GiB |
+|---|---:|
+| Slice or defer the entire sweep, including discard | About 490 ms before scheduling and mutator-assist overhead |
+| Defer empty-page return, keeping sweep synchronous | About 540 ms if discard moves off the GC critical path |
+| Reduce per-object sweep and free linking, retaining synchronous page return | At least about 640 ms even if the rest of measured sweep work were eliminated |
+| Keep synchronous page return and current sweep | About 690 ms. Returning pages reduces RSS and consumes pause time |
+
+An image region only removes its own reachable traversal and associated
+index work. In the supplied GUI event the 66–86 ms floor caps that saving
+at about 4% of the 2 s pause. In a live-dense shape, faster marking or
+slicing the mark has greater leverage than the dead-vector ranking.
+The GUI's private object mix and page-residency history are unknown, so
+these synthetic timings cannot predict its 4 GiB pause.
+
 ## Internal trigger and hook
 
 The native polling candidates are bytecode and interpreter loop safepoints

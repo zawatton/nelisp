@@ -57,6 +57,9 @@ Local branch `cloud/gc-post-hook-auto` at `75997bd3b` tests delivery
 from rooted native safepoints. Its own rebuilt dump produced 10 hook
 calls for 10 allocation-triggered collections and 3 for 3 pressure-triggered
 collections at a maximal Lisp threshold. The same explicit row passed.
+The prototype matched the 270 forced parity fixtures and passed the
+120-second standalone soak (91 batches, 66,628 KiB sampled peak RSS).
+Its speed rows were not part of the instruction-count qualification.
 The prototype reader was 35,199,048 bytes with the same unsafe counts as
 r56. It has no delivery path for a collection while a parallel section is
 active. The measured mark/sweep candidate has the explicit fix only.
@@ -68,6 +71,8 @@ was −0.000025% (`skip-then-list`). The largest reduction was −0.01595%
 (`subr-x.el` buffer stream). The separate 50-library top-level evaluator
 row ran 29,379,275,865 to 29,372,287,012 instructions (−0.02379%).
 Both runs completed after increasing the initial profiling timeout.
+An additional sequential Cachegrind pair reproduced the direction
+at −0.00730%.
 
 ## Explicit pause floor
 
