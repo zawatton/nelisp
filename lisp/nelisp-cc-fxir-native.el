@@ -545,12 +545,20 @@ form, needed by the guarded (redefinable) primitives."
                                                   (if (= (logand ,a 7) 6) (nc_pred6 58 ,a) 0)))))
       ;; Bnot: nil is the word 3 (or a legacy view); every other direct word is not nil.
       ((or `(null . 1) `(not . 1)) `(if (= ,a 3) 7 (if (/= (logand ,a 7) 0) 3 0)))
-      ;; Beq: identical words are eq; distinct immediates or two distinct
-      ;; direct conses are not. Other representations retain the VM's word
-      ;; `eq' (`wf_bytecode_w_eqw'). Direct cons WORDs own pointer identity.
-      (`(eq . 2) `(if (= ,a ,b) 7 (if (= (logand (logand ,a ,b) 1) 1) 3
-                                     (if (if (= (logand ,a 7) 2) (= (logand ,b 7) 2) 0) 3
-                                       (if (= (wf_bytecode_w_eqw ,a ,b) 1) 7 3)))))
+      ;; Beq: identical words, different immediates and different direct
+      ;; conses are decided by identity. An immediate cannot be one of the
+      ;; ordinary symbol objects (kinds 4 and 16). Keep positioned symbols
+      ;; and legacy views in the word helper so their identity is preserved.
+      (`(eq . 2)
+       `(if (= ,a ,b) 7
+          (if (if (= (logand ,a 1) 1)
+                  (if (= (logand ,b 1) 1) 1
+                    (if (and (= (logand ,b 7) 6) (>= ,b 4096))
+                        (let* ((kind (logand (ptr-read-u8 (- ,b 6) 0) 63)))
+                          (or (= kind 4) (= kind 16)))
+                      0))
+                (if (= (logand ,a 7) 2) (= (logand ,b 7) 2) 0))
+              3 (if (= (wf_bytecode_w_eqw ,a ,b) 1) 7 3))))
       (`(integerp . 1) `(if (= (logand ,a 3) 1) 7 (if (= (logand ,a 1) 1) 3
                                                     (if (= (logand ,a 7) 6) (nc_pred6 168 ,a)
                                                       (if (= (logand ,a 7) 0) 0 3)))))
