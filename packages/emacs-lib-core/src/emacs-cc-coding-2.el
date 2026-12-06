@@ -45,12 +45,16 @@
   (cond
    ((string-prefix-p (unibyte-string #xff #xfe) bytes) 'utf-16le-with-signature)
    ((string-prefix-p (unibyte-string #xfe #xff) bytes) 'utf-16be-with-signature)
-   ((string-match-p "\e\\(?:[$][@B]\\|[(][BJ]\\)" bytes) 'iso-2022-7bit)
+   ((and (string-search (unibyte-string 27) bytes)
+         (string-match-p "\e\\(?:[$][@B]\\|[(][BJ]\\)" bytes))
+    'iso-2022-7bit)
    ((string-search (unibyte-string 0) bytes) 'no-conversion)
-   ((not (string-match-p "[^\0-\177]" bytes)) 'undecided)
-   ;; Invalid bytes occupy two internal bytes after conversion. A valid
-   ;; UTF-8 sequence keeps its byte length.
-   ((= (length bytes) (string-bytes (string-as-multibyte bytes))) 'utf-8)
+   ((not (emacs-cc-coding--escape-or-8bit-p bytes)) 'undecided)
+   ((if (fboundp 'nelisp--load-external-utf8-p)
+        (nelisp--load-external-utf8-p bytes)
+      ;; Invalid bytes occupy two internal bytes after conversion.
+      (= (length bytes) (string-bytes (string-as-multibyte bytes))))
+    'utf-8)
    ((emacs-cc-coding--sjis-p bytes) 'japanese-shift-jis)
    (t 'iso-latin-1)))
 

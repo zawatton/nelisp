@@ -1723,6 +1723,46 @@ Comments, escaped backslashes and symbol names remain literal source text."
 
   (defvar set-auto-coding-for-load)
 
+  (defvar emacs-load--standard-auto-coding-rules nil
+    "Auto-coding rules recorded after Mule has initialized.")
+
+  (defun emacs-load--record-auto-coding-rules ()
+    "Remember Mule's rules when the relevant variables are available."
+    (when (and (boundp 'auto-coding-alist) (boundp 'auto-coding-regexp-alist)
+               (boundp 'auto-coding-functions)
+               (eq set-auto-coding-function 'set-auto-coding))
+      (setq emacs-load--standard-auto-coding-rules
+            (list auto-coding-alist auto-coding-regexp-alist auto-coding-functions))))
+
+  (if (featurep 'mule)
+      (emacs-load--record-auto-coding-rules)
+    (with-eval-after-load 'mule (emacs-load--record-auto-coding-rules)))
+
+  (defun emacs-load--source-cookie (path source)
+    "Return the auto-coding selection for raw SOURCE at PATH."
+    (when (string-suffix-p ".gz" path) (setq path (substring path 0 -3)))
+    (let ((rules emacs-load--standard-auto-coding-rules))
+      (unless (and rules
+                   (eq set-auto-coding-function 'set-auto-coding)
+                   (eq auto-coding-alist (car rules))
+                   (eq auto-coding-regexp-alist (nth 1 rules))
+                   (eq auto-coding-functions (nth 2 rules))
+                   (string-suffix-p ".el" path)
+                   ;; The standard .el rules have no filename match.
+                   ;; The XML and HTML tests need a tag.  Local variables
+                   ;; can still supply a coding in the head or the tail.
+                   (let* ((size (length source))
+                          (head (downcase (substring source 0 (min 1024 size))))
+                          (tail (downcase (substring source (max 0 (- size 3072))))))
+                     (not (or (emacs-load--artifact-string-search "coding:" head 0)
+                              (emacs-load--artifact-string-search "unibyte:" head 0)
+                              (emacs-load--artifact-string-search
+                               "enable-character-translation:" head 0)
+                              (string-match-p "\\`[[:space:]]*<" head)
+                              (emacs-load--artifact-string-search "local variables:" tail 0)
+                              (string-prefix-p (unibyte-string #xef #xbb #xbf) source)))))
+        (emacs-cc-coding--file-cookie path source))))
+
   (defun emacs-load--decode-source (source path)
     "Decode external source bytes while preserving the loader's byte indexing."
     ;; Ordinary ASCII source needs no conversion. A custom selector still
@@ -1730,14 +1770,11 @@ Comments, escaped backslashes and symbol names remain literal source text."
     (if (and (memq set-auto-coding-function '(nil set-auto-coding))
              (not coding-system-for-read)
              (not (emacs-cc-coding--escape-or-8bit-p source))
-             (not (emacs-load--artifact-string-search "\r" source 0))
-             (not (emacs-load--artifact-string-search "\0" source 0)))
+             (not (emacs-load--artifact-string-search "\r" source 0)))
         source
       (let* ((set-auto-coding-for-load t)
              (coding (or coding-system-for-read
-                         (emacs-cc-coding--file-cookie
-                          (if (string-suffix-p ".gz" path) (substring path 0 -3) path)
-                          source)
+                         (emacs-load--source-cookie path source)
                          (emacs-cc-coding--detect-bytes source))))
         (if (and (memq (coding-system-base coding) '(utf-8 undecided prefer-utf-8))
                  (not (emacs-load--artifact-string-search "\r" source 0)))
