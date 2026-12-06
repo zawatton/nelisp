@@ -80,6 +80,42 @@ load evaluates them.")
   (dotimes (_ n)
     (dolist (f selfgate-forms) (eval f t))))
 
+(defun selfgate-rd (n)
+  "Remove duplicates from 3000 strings with 300 distinct values."
+  (require 'cl-seq)
+  (let ((strings nil))
+    (dotimes (i 3000)
+      (push (number-to-string (% i 300)) strings))
+    (dotimes (_ n)
+      (setq selfgate-sink (cl-remove-duplicates strings :test #'equal)))))
+
+(defun selfgate-mi (n)
+  "Instantiate a two-slot class N times."
+  (require 'eieio)
+  (eval '(defclass selfgate-mi-object ()
+           ((first :initarg :first :initform 0)
+            (second :initarg :second :initform 1)))
+        t)
+  (make-instance 'selfgate-mi-object :first 2)
+  (dotimes (_ n)
+    (setq selfgate-sink (make-instance 'selfgate-mi-object :first 2))))
+
+(defun selfgate-ad-original (value)
+  "Return VALUE through the advised function cell."
+  value)
+
+(defun selfgate-ad-around (original value)
+  "Call ORIGINAL with VALUE."
+  (funcall original value))
+
+(defun selfgate-ad (n)
+  "Call a function with one around advice N times."
+  (advice-add 'selfgate-ad-original :around #'selfgate-ad-around)
+  (unwind-protect
+      (dotimes (_ n)
+        (setq selfgate-sink (selfgate-ad-original 1)))
+    (advice-remove 'selfgate-ad-original #'selfgate-ad-around)))
+
 (defun selfgate-run ()
   "Run the row named by SELFGATE_ROW for SELFGATE_N iterations."
   (setq gc-cons-threshold most-positive-fixnum)
