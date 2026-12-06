@@ -31,3 +31,5 @@ fetch magnars/dash.el 2.20.0
 fetch magnars/s.el 1.13.1
 fetch rejeep/f.el v0.21.0
 fetch emacs-compat/compat 31.1.0.0
+fetch emacsorphanage/anzu 0.67
+fetch tarsius/minions v1.2.2

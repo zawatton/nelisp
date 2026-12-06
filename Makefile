@@ -5110,6 +5110,10 @@ build/nelisp-emacs-magit-bridge-bundle.el build/nelisp-emacs-org-bridge-bundle.e
 nemacs-library-gate:
 	$(MAKE) -f mk/emacs-lib.mk $@ NELISP_ROOT=.
 
+.PHONY: bytecomp-survey
+bytecomp-survey:
+	EMACS="$(EMACS)" bench/bytecomp-survey.sh
+
 .PHONY: doc211-api-ownership doc211-api-inventory doc211-api-consumer-smoke
 doc211-api-ownership:
 	$(MAKE) pkg-graph
