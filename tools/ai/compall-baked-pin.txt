@@ -137,3 +137,12 @@ emacs-buffer-builtins--native-property-undo-records
 emacs-buffer-builtins--mutate-buffer-text-properties
 built-in-class-p
 nelisp--lh-var
+# EIEIO slot and method setup, rx translation and owned character tables.
+cl--slot-descriptor-name
+cl--generic-make-function
+rx--translate-form
+rx--translate-or
+rx--collect-or-strings
+emacs-char-table--topology-ref
+emacs-char-table--topology-node-p
+emacs-char-table--owner-ref-and-range
