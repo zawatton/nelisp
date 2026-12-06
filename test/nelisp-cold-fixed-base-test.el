@@ -6,7 +6,7 @@
 ;; region are reserved at fixed bases with MAP_FIXED_NOREPLACE and a
 ;; kernel-chosen fallback, the writer pre-biases the image to those bases,
 ;; the loader maps the content without relocating when the bases match, the
-;; force-relocate switch is read, and only trailer version 5 is accepted.
+;; force-relocate switch is read, and only trailer version 6 is accepted.
 
 ;;; Code:
 
@@ -98,18 +98,18 @@ target-neutral stubs of the same name)."
     (should (nelisp-cold-fixed-base-test--has
              ld "(nl_cold_force_reloc_p)" "(nl_cold_move_intern)"))))
 
-(ert-deftest nelisp-cold-fixed-base-requires-trailer-version-5 ()
+(ert-deftest nelisp-cold-fixed-base-requires-trailer-version-6 ()
   (let ((tv (nelisp-cold-fixed-base-test--defun "nl_cold_trailer_valid_p"))
         (ld (nelisp-cold-fixed-base-test--defun "nl_cold_load_arena"))
         (f (nelisp-cold-fixed-base-test--file)))
     (should (nelisp-cold-fixed-base-test--has
-             tv "(/= (heap-read-u64 trl 8) ,(if (nelisp-standalone--cold-v5-p) 5 4))"))
+             tv "(/= (heap-read-u64 trl 8) ,(if (nelisp-standalone--cold-v5-p) 6 4))"))
     (should (nelisp-cold-fixed-base-test--has
              ld "(/= (heap-read-u64 ib0 64) 893539667)" "(/= fco 5120)" "(/= fixi oldib)"
-             "(liveonly (if (= (heap-read-u64 trl 8) 5) 1 0))"))
+             "nl_cold_index_read" "nl_cold_index_publish"))
     (should (nelisp-cold-fixed-base-test--has
              f "(defun nelisp-standalone--cold-v5-p ()" "'linux-x86_64"
-             "not a complete version 5 packed image"))))
+             "not a complete version 6 packed image"))))
 
 (provide 'nelisp-cold-fixed-base-test)
 ;;; nelisp-cold-fixed-base-test.el ends here

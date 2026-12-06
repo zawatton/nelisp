@@ -3635,7 +3635,7 @@ calls between renamed contract bodies stay within the original generation."
            (form-named
             (lambda (name)
               (cl-find name forms :key #'cadr :test #'eq)))
-           (helper 'nl_gc_coalesce_and_rebuild_freelist)
+           (helper 'nl_gc_sweep_merge_chunks)
            (helper-original
             (nelisp-standalone--runtime-reload-gc-original helper))
            (contract-original

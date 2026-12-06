@@ -188,7 +188,7 @@ with open(sys.argv[1], "wb") as f:
     f.write(hdr + tbl + region)
 PY
 
-expect_fatal t4 "$bad_reloc" 'cold-load rejected (\(invalid relocation table\|not a complete version 5 packed image\)'
+expect_fatal t4 "$bad_reloc" 'cold-load rejected (\(invalid relocation table\|not a complete version 6 packed image\)'
 echo "PASS t4: out-of-range relocation-table entry rejected with diagnostic, fatal exit 1"
 
 # ---------------------------------------------------------------------
@@ -206,19 +206,19 @@ with open(sys.argv[1], "wb") as f:
     f.write(hdr + b"\x00" * 64)
 PY
 check_t5() {
-  expect_fatal "$1" "$2" 'cold-load rejected (\(build digest mismatch\|not a complete version 5 packed image\)'
+  expect_fatal "$1" "$2" 'cold-load rejected (\(build digest mismatch\|not a complete version 6 packed image\)'
 }
 check_t5 t5a "$no_trailer"
 if [[ -f "$binary.cold" ]]; then
-  # The v5 trailer (magic, version 5, 32-byte digest) sits before the
-  # trailing relocation bytes, so locate it instead of using file offsets.
+  # The v6 trailer (magic, version 6, 32-byte digest) sits before the
+  # relocation bytes and start index, so locate it instead of using file offsets.
   bad_digest="$work/bad-digest.bin"
   cp "$binary.cold" "$bad_digest"
   trailer_off="$(python3 - "$bad_digest" <<'PY'
 import struct, sys
 with open(sys.argv[1], "r+b") as f:
     d = f.read()
-    i = d.rfind(struct.pack("<QQ", 1195655758, 5))
+    i = d.rfind(struct.pack("<QQ", 1195655758, 6))
     if i < 0:
         print(-1); sys.exit(0)
     f.seek(i + 20); f.write(bytes([d[i + 20] ^ 0xff]))
@@ -231,6 +231,18 @@ PY
   truncate -s "$trailer_off" "$work/no-trailer-real.bin"
   check_t5 t5c "$work/no-trailer-real.bin"
   echo "PASS t5: missing/incorrect build-digest trailer rejected (synthetic, flipped digest, truncated)"
+  bad_index="$work/bad-start-index.bin"
+  cp "$binary.cold" "$bad_index"
+  python3 - "$bad_index" <<'PYCODE'
+import sys
+with open(sys.argv[1], "r+b") as stream:
+    stream.seek(-9, 2)
+    value = stream.read(1)
+    stream.seek(-9, 2)
+    stream.write(bytes([value[0] ^ 1]))
+PYCODE
+  expect_fatal t6 "$bad_index" 'cold-load rejected'
+  echo "PASS t6: a damaged start bitmap is rejected before use"
 else
   echo "PASS t5a: header without trailer rejected (real image absent, 5b/5c skipped)"
 fi
