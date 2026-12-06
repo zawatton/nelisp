@@ -9,6 +9,7 @@ from statistics import median
 
 KINDS = ("cons", "string16", "string128", "string2048", "vector8", "vector64",
          "record", "hash", "symbol", "marker", "overlay")
+OBJECTS_PER_SAMPLE = {"cons": 4, "interval": 2}
 
 
 def phases(runtime, event):
@@ -33,7 +34,7 @@ def paired(prefix, runtime, kind):
         occupied = int(rows[-1][-1]) - int(rows[-2][-1])
     else:
         occupied = sample["sweep_live_bytes"] - baseline["sweep_live_bytes"]
-    count = int(rows[-1][2]) * (4 if kind == "cons" else 1)
+    count = int(rows[-1][2]) * OBJECTS_PER_SAMPLE.get(kind, 1)
     return count, occupied, mark1 - mark0, sweep1 - sweep0
 
 

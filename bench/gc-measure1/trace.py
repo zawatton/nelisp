@@ -234,6 +234,11 @@ def trace(command, output, census, sweep_details, smaps=False):
         probe_points["nl_os_discard_free_pages"] = "discard"
         probe_points["nl_gc_sweep_link_run"] = "relink"
         return_phases.update(discard="discard_end", relink="relink_end")
+        for symbol in ("nl_sweep_conses", "nl_sweep_symbols", "nl_sweep_floats",
+                       "nl_gc_clear_freelist_buckets"):
+            probe_points[symbol] = symbol
+            if symbol != "nl_gc_clear_freelist_buckets":
+                return_phases[symbol] = symbol + "_end"
     missing = (probe_points.keys() | {"nl_arena_base", "nl_gc_stats", "nl_gc_policy", "nl_typed_alloc", "nl_float_state", "nl_strings_state"}) - symbols.keys()
     if missing:
         raise RuntimeError(f"Missing reader symbols: {sorted(missing)}")
