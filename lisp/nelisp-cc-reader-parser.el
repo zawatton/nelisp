@@ -1737,6 +1737,52 @@
                (vector-slot-set table 7 owner)
                table))))))
 
+    ;; A subtable's serialized depth fixes its vector size. Fill it directly
+    ;; instead of building and re-walking a temporary list of all its slots.
+    ;; Sparse GNU tables contain long runs of ordinary nil tokens.
+    (defun nelisp_reader_p_chartab_subvector_w (src cursor pool depth)
+      (let* ((level (+ depth 1))
+             (item-depth (+ level 1)))
+        (if (= (nelisp_reader_p_depth_ok_p pool level) 0) 0
+          (let* ((first (nelisp_reader_p_parse_at_w src cursor 0 pool item-depth))
+                 (size (cond ((= first (nl_imm_int 1)) 18)
+                             ((= first (nl_imm_int 2)) 34)
+                             ((= first (nl_imm_int 3)) 130)
+                             (t 0))))
+            (if (= size 0) 0
+              (let* ((values (nl_w_vector_make size 0))
+                     (data (str-data-ptr src))
+                     (limit (str-len src))
+                     (at (sexp-int-unwrap cursor))
+                     (index 1) (ok 1))
+                (seq
+                 (nelisp_reader_p_word_slot_set
+                  (nelisp_reader_p_slot pool (nelisp_reader_p_head_idx level)) values)
+                 (vector-slot-set values 0 first)
+                 (while (and (= ok 1) (< index size))
+                   (seq
+                    (setq at (nelisp_reader_skip_ws_p data at limit))
+                    (if (and (< (+ at 3) limit)
+                             (= (ptr-byte-at data at) 110)
+                             (= (ptr-byte-at data (+ at 1)) 105)
+                             (= (ptr-byte-at data (+ at 2)) 108)
+                             (= (nelisp_reader_is_atom_term
+                                 (ptr-byte-at data (+ at 3))) 1))
+                        (setq at (+ at 3))
+                      (seq
+                       (sexp-int-make cursor at)
+                       (let* ((item (nelisp_reader_p_parse_at_w
+                                     src cursor 0 pool item-depth)))
+                         (if (or (= item 0) (= item 2))
+                             (setq ok 0)
+                           (vector-slot-set values index item)))
+                       (setq at (sexp-int-unwrap cursor))))
+                    (setq index (+ index 1))))
+                 (setq at (nelisp_reader_skip_ws_p data at limit))
+                 (if (and (= ok 1) (< at limit) (= (ptr-byte-at data at) 93))
+                     (seq (sexp-int-make cursor (+ at 1)) values)
+                   0))))))))
+
     (defun nelisp_reader_p_parse_chartab_w (src cursor pool depth context)
       (let* ((end (heap-sexp-payload cursor))
              (nested (heap-read-u64 context 8))
@@ -1750,7 +1796,9 @@
             (nl_abi_fail (nelisp_reader_p_fail_syntax src) 0)
           (seq
            (ptr-write-u64 context 8 (+ nested 1))
-           (let* ((raw (nelisp_reader_p_parse_vector_w src cursor 0 pool depth 0)))
+           (let* ((raw (if (= sub 1)
+                           (nelisp_reader_p_chartab_subvector_w src cursor pool depth)
+                         (nelisp_reader_p_parse_vector_w src cursor 0 pool depth 0))))
              (seq
               (ptr-write-u64 context 8 nested)
               (if (or (= raw 0) (= raw 2)) 0

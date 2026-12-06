@@ -128,6 +128,32 @@
              (char-table-extra-slot loaded 1)
              (aref loaded ?a) (aref loaded #x1280) (aref loaded #x21100)))
       (terpri))
+    (let ((literal (replace-regexp-in-string
+                    "4352 inherited nil" "4352 nilish n\\il"
+                    par-load-machinery-chartab-literal t t)))
+      (write-region
+       (concat ";ELC\037\000\000\000\n;;; Compiled\n;;; in Emacs version 31.1\n"
+               "(setq par-load-machinery-chartab '" literal ")\n")
+       nil file nil 'silent)
+      (load file nil t t)
+      (let ((parent (char-table-parent par-load-machinery-chartab)))
+        (prin1 (list 'subtable-atom-boundaries
+                     (aref parent #x1100) (aref parent #x1101)))
+        (terpri)))
+    (let ((previous par-load-machinery-chartab)
+          (literal (replace-regexp-in-string
+                    "4352 inherited nil" "4352 inherited nil nil"
+                    par-load-machinery-chartab-literal t t)))
+      (write-region
+       (concat ";ELC\037\000\000\000\n;;; Compiled\n;;; in Emacs version 31.1\n"
+               "(setq par-load-machinery-chartab '" literal ")\n")
+       nil file nil 'silent)
+      (prin1 (list 'invalid-subtable-size
+                   (condition-case nil (progn (load file nil t t) nil)
+                     (error t))
+                   (eq previous par-load-machinery-chartab)))
+      (terpri))
+    (setq par-load-machinery-chartab table)
     (write-region
      ";ELC\037\000\000\000\n;;; Compiled\n;;; in Emacs version 31.1\n(setq par-load-machinery-chartab '#^[nil])\n"
      nil file nil 'silent)
