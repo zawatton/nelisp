@@ -381,6 +381,7 @@
 
 (ert-deftest emacs-redisplay-test-face-cache-invalidates-public-mutations-and-is-bounded ()
   "Face mutations invalidate resolution entries and the persistent table is bounded."
+  (emacs-faces-ensure-invalidation-advice)
   (let ((emacs-redisplay--face-resolution-cache nil)
         (emacs-redisplay--face-resolution-key nil)
         (emacs-redisplay--face-resolution-persistent-cache
@@ -464,6 +465,7 @@
 
 (ert-deftest emacs-redisplay-test-face-cache-follows-defface-spec-recalc ()
   "Replacing face-defface-spec and recalculating refreshes cached attrs."
+  (emacs-faces-ensure-invalidation-advice)
   (should (fboundp 'face-spec-recalc))
   (let ((face 'r39-recalc-face))
     (unless (facep face) (make-face face))
@@ -485,6 +487,7 @@
   "A direct low-level face mutator advances the cache generation once the
 pending invalidation is flushed (it is flushed lazily, at the next face
 resolution)."
+  (emacs-faces-ensure-invalidation-advice)
   (should (fboundp 'internal-set-lisp-face-attribute))
   (let ((face 'r39-native-face))
     (should (equal

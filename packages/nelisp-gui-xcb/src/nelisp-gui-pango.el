@@ -2104,6 +2104,9 @@ is kept; only an unset (nil or 0) width becomes the frame's realized one."
                (fboundp (nth 1 entry)))
       (nelisp-gui-pango--install-query
        (nth 0 entry) (symbol-function (nth 1 entry)) (nth 2 entry))))
+  ;; Face-cache invalidation is only needed once a GUI frame exists.
+  (when (fboundp 'emacs-faces-ensure-invalidation-advice)
+    (emacs-faces-ensure-invalidation-advice))
   (dolist (entry '((set-face-attribute . nelisp-gui-pango--face-font-changed)
                    (set-frame-font . nelisp-gui-pango--set-frame-font-changed)
                    (face-spec-recalc . nelisp-gui-pango--face-font-changed)
