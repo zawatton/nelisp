@@ -959,6 +959,8 @@ WORD, m5_fx_word_ptr for a non-symbol pointer WORD that is not a view).")
 
 (defconst nelisp-standalone--fx-cons-filter-bits 20
   "Index width for the FX cons watch filter.")
+(defconst nelisp-standalone--fx-cons-filter-multiplier -4658895280553007687
+  "Mixer for the cons filter, distinct from the FX dependency bucket hash.")
 
 (defun nelisp-standalone--driver-bss-size ()
   "Return driver BSS size including roots, loader state and catch head."
@@ -45942,7 +45944,7 @@ set, which lacks the reader-only `nl_os_write_stderr')."
       (error "Missing intrinsic WORD dispatch arm: %s" name)))
   (let* ((helper-groups
           (cons `((defun nl_fx_cons_filter_index (address)
-                    (shr (* (shr address 4) -7046029254386353131)
+                    (shr (* (shr address 4) ,nelisp-standalone--fx-cons-filter-multiplier)
                          ,(- 64 nelisp-standalone--fx-cons-filter-bits))))
                 helper-groups))
          (specialize (and (not default-form) (not (getenv "NELISP_T104_FLAT_DISPATCH"))))
@@ -53482,7 +53484,7 @@ platform.ps1' both pass on Windows 11 x86_64 with this body linked in
             ;; nl_fx_cons_filter_index. Arena-aligned blocks otherwise put
             ;; unrelated conses with the same low bits in the same slot.
             (nelisp-asm-x86_64-emit-bytes buf (unibyte-string #x48 #xc1 #xe8 4))
-            (nelisp-asm-x86_64-mov-imm64 buf 'rdx -7046029254386353131)
+            (nelisp-asm-x86_64-mov-imm64 buf 'rdx nelisp-standalone--fx-cons-filter-multiplier)
             ;; imul rax,rdx; shr rax,shift; lea rdx,[rip+nl_fx_cons_filter].
             (nelisp-asm-x86_64-emit-bytes
              buf (unibyte-string #x48 #x0f #xaf #xc2 #x48 #xc1 #xe8
