@@ -1656,6 +1656,7 @@ GNU subr.el: `defvar' followed by `make-variable-buffer-local'.
     (and (consp object) (eq 'autoload (car object))))
   ;; GNU's defsubst sets these properties on the public symbol.
   (put 'autoloadp 'side-effect-free 'error-free)
+  (put 'autoloadp 'speed -1)
   (put 'autoloadp 'byte-optimizer 'byte-compile-inline-expand))
 
 ;; Doc 143 worklist A (WRITE): delq/delete were void in the reader runtime

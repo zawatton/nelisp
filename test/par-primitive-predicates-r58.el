@@ -40,6 +40,7 @@
 
 (prin1 (list (get 'autoloadp 'side-effect-free)
              (get 'autoloadp 'byte-optimizer)
+             (get 'autoloadp 'speed)
              (get 'macrop 'side-effect-free)))
 (terpri)
 
