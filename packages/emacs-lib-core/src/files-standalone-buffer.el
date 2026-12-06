@@ -749,29 +749,10 @@ With RAW, return the on-disk bytes as a unibyte string."
     (nelisp--syscall-read-file filename raw))
    ((and files--native-insert-file-contents files--native-buffer-string)
     (with-temp-buffer
-      (funcall files--native-insert-file-contents filename)
+      (let ((coding-system-for-read (if raw 'no-conversion coding-system-for-read)))
+        (funcall files--native-insert-file-contents filename))
       (funcall files--native-buffer-string)))
    (t nil)))
-
-(defun files--coding-converter (coding)
-  "Return the string converter for file coding CODING."
-  (if (memq coding '(emacs-internal utf-8-emacs utf-8-emacs-unix))
-      ;; Both use Emacs's internal UTF-8 byte representation, including
-      ;; the raw-byte characters. Keep CODING itself for the file metadata.
-      'utf-8-unix
-    coding))
-
-(defun files--decode-file-bytes (bytes coding)
-  "Decode BYTES according to the file's CODING."
-  (if (memq coding '(euc-jis-2004 euc-jisx0213))
-      (condition-case err
-          (decode-coding-string bytes coding)
-        (coding-system-error
-         ;; EUC-JIS-2004 keeps ASCII bytes unchanged.
-         (if (string-match-p "[^[:ascii:]]" bytes)
-             (signal (car err) (cdr err))
-           (emacs-cc-coding-3--eol-decode (string-as-multibyte bytes) nil))))
-    (decode-coding-string bytes (files--coding-converter coding))))
 
 (defun files--visit-file-direct (filename)
   "Make the current buffer visit FILENAME as fileio.c's VISIT argument does.
@@ -805,8 +786,7 @@ renaming, local-variable resets and hooks), which callers such as
                           (null (and (boundp 'buffer-undo-list) buffer-undo-list))
                           (= (point-min) (point-max))
                           (= (buffer-size) 0)))
-         (raw (or coding beg end (not enable-multibyte-characters)))
-         (text (files--read-file-text filename raw))
+         (text (files--read-file-text filename t))
          (pos (point)))
     (unless text
       (when visit (files--visit-file-direct filename))
@@ -817,19 +797,32 @@ renaming, local-variable resets and hooks), which callers such as
              (from (min (truncate (or beg 0)) size))
              (to (max from (min (truncate (or end size)) size))))
         (setq text (substring text from to))))
-    ;; GNU decodes with `undecided': pure ASCII stays `undecided', and the
-    ;; UTF-8 text this reader accepts is detected as `utf-8'.  A unibyte
-    ;; buffer receives `raw-text', and a partial read detects no EOL type.
-    (setq last-coding-system-used
+    (setq coding
           (or coding
-              (cond ((not enable-multibyte-characters)
-                     (if (or beg end) 'raw-text 'raw-text-unix))
-                    ((or beg end)
-                     (if (string-match-p "[^[:ascii:]]" text) 'utf-8 'undecided))
-                    ((string-match-p "[^[:ascii:]]" text) 'utf-8-unix)
-                    (t 'undecided-unix))))
-    (when (and raw enable-multibyte-characters (not (eq coding 'no-conversion)))
-      (setq text (files--decode-file-bytes text (or coding 'utf-8-unix))))
+              (emacs-cc-coding--file-cookie filename text)
+              (let ((entry (find-operation-coding-system
+                            'insert-file-contents filename visit beg end replace)))
+                (if (consp entry) (car entry) entry))
+              'undecided))
+    (when (eq coding 'auto-save-coding) (setq coding 'utf-8-emacs-unix))
+    (let* ((eol-type (coding-system-eol-type coding))
+           (detect (memq (coding-system-base coding) '(undecided prefer-utf-8)))
+           (fixed (and (integerp eol-type) (aref [unix dos mac] eol-type)))
+           (eol (or fixed
+                    (unless inhibit-eol-conversion
+                      (emacs-cc-coding--eol-in-string text)))))
+      (unless enable-multibyte-characters
+        (setq coding (if (eq coding 'no-conversion) coding 'raw-text)
+              detect nil))
+      (when detect
+        (let ((found (emacs-cc-coding--detect-bytes text)))
+          (unless (eq found 'undecided) (setq coding found))))
+      (let* ((utf16 (eq (coding-system-type coding) 'utf-16))
+             (used (if (and eol (not utf16))
+                       (or (coding-system-change-eol-conversion coding eol) coding)
+                     coding)))
+        (setq text (decode-coding-string text used))
+        (unless utf16 (setq last-coding-system-used used))))
     (when replace
       (delete-region (point-min) (point-max)))
     (let ((start (point)))
@@ -840,12 +833,12 @@ renaming, local-variable resets and hooks), which callers such as
           (when empty-undo (setq buffer-undo-list nil))
           (let ((used last-coding-system-used))
             (files--visit-file-direct filename)
-            (setq last-coding-system-used used)
-            (when (and coding (not (fboundp 'after-insert-file-set-coding)))
-              (setq buffer-file-coding-system used)))
+            (setq last-coding-system-used used))
           (set-buffer-modified-p nil))
         ;; GNU fileio.c `insert-file-contents' always lets mule.el record the
         ;; detected coding as the buffer's file coding system.
+        (unless (fboundp 'after-insert-file-set-coding)
+          (setq buffer-file-coding-system last-coding-system-used))
         (when (fboundp 'after-insert-file-set-coding)
           ;; fileio.c runs the format hooks with point at the start of the
           ;; inserted text; a non-nil result must be a count of characters
@@ -1002,7 +995,7 @@ path is resolved component by component the way open(2) does."
         (setq last-coding-system-used coding
               text (if (eq coding 'no-conversion)
                        (string-as-unibyte text)
-                     (encode-coding-string text (files--coding-converter coding))))))
+                     (encode-coding-string text coding)))))
     (prog1 (files--write-file-text filename text append visit lockname
                                    mustbenew)
       ;; GNU fileio.c `write_region': a VISIT of t or a file name makes
@@ -1038,7 +1031,7 @@ path is resolved component by component the way open(2) does."
             (string-as-unibyte
              (emacs-cc-coding-3--eol-encode text
                                             (if (eq coding 'utf-8-dos) 'dos 'mac))))
-           (t (encode-coding-string text (files--coding-converter coding))))))
+           (t (encode-coding-string text coding)))))
     (setq last-coding-system-used coding)
     (let ((lock-handler (and (not (equal lockname filename))
                              (find-file-name-handler lockname 'lock-file))))
