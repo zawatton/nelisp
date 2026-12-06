@@ -1023,18 +1023,18 @@ Only inspect cons-cell links; leave elements and the input cells untouched."
   "Validate LIST's spine and apply its match registers in GNU element order.
 The captured setter remains the storage backend.  On an invalid element,
 restore the committed prefix and the untouched old suffix before signaling."
-  ;; A string match with one capture saves four ordinary positions.  When
-  ;; both pairs are already normalized, pass the original proper list to
-  ;; the backend.  There are no markers for RESEAT to detach.
-  (if (and (consp list)
-           (let* ((second (cdr list))
-                  (third (and (consp second) (cdr second)))
-                  (fourth (and (consp third) (cdr third))))
-             (and (consp fourth) (null (cdr fourth))
-                  (fixnump (car list)) (>= (car list) 0)
-                  (fixnump (car second))
-                  (fixnump (car third)) (>= (car third) 0)
-                  (fixnump (car fourth)))))
+  ;; Empty snapshots and two normalized integer register pairs need no
+  ;; normalization. There are no markers for RESEAT to detach.
+  (if (or (null list)
+          (and (consp list)
+               (let* ((second (cdr list))
+                      (third (and (consp second) (cdr second)))
+                      (fourth (and (consp third) (cdr third))))
+                 (and (consp fourth) (null (cdr fourth))
+                      (fixnump (car list)) (>= (car list) 0)
+                      (fixnump (car second))
+                      (fixnump (car third)) (>= (car third) 0)
+                      (fixnump (car fourth))))))
       (funcall emacs-stub--set-match-data-spine-owner list nil)
     (condition-case err
         (emacs-stub--finite-match-data-spine list)
