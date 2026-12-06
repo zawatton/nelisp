@@ -13,3 +13,6 @@ nil
 dense-command
 (t nil ignore meta multibyte meta-i)
 nil
+[3 97]
+[3 97]
+(nil [3 97])

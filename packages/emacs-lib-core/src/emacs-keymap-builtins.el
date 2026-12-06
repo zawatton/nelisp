@@ -248,8 +248,9 @@ Reverse enumeration leaves RESOLVE-FILTERS nil, as GNU get_keyelt does."
 (defun emacs-keymap-builtins--store-binding (keymap event def remove)
   "Store DEF for EVENT in KEYMAP, or delete its own binding for REMOVE."
   ;; Keep the mutation bookkeeping in the pinned scalar store.
-  (setq emacs-keymap--where-is-cache nil
-        emacs-keymap-mutation-epoch (1+ emacs-keymap-mutation-epoch))
+  (when emacs-keymap--where-is-cache
+    (setq emacs-keymap--where-is-cache nil))
+  (setq emacs-keymap-mutation-epoch (1+ emacs-keymap-mutation-epoch))
   ;; GNU copies the leading cons of a menu definition before storing it.
   (when (and (consp def)
              (or (eq (car def) 'menu-item) (stringp (car def))))
@@ -264,7 +265,8 @@ Reverse enumeration leaves RESOLVE-FILTERS nil, as GNU get_keyelt does."
            (not (and (eq event t) (vectorp (cdr first)))))
       (if remove
           (setcdr keymap (cdr tail))
-        (setcdr first def)))
+        (unless (eq (cdr first) def)
+          (setcdr first def))))
      ((and (null tail) (fixnump event))
       (unless remove
         (setcdr keymap (list (cons event def)))))
@@ -287,9 +289,10 @@ Reverse enumeration leaves RESOLVE-FILTERS nil, as GNU get_keyelt does."
     ;; Fresh sparse maps typically have a long run of ordinary bindings.
     ;; Stop at any entry that can affect the insertion point or inheritance.
     (unless string-event
-      (let (head)
+      (let (entry head)
         (while (and (consp tail)
-                    (setq head (car-safe (car tail)))
+                    (consp (setq entry (car tail)))
+                    (setq head (car entry))
                     (not (eq head 'keymap))
                     (not (eq head :emacs-keymap-parent))
                     (not (eq head t))
@@ -403,7 +406,7 @@ Reverse enumeration leaves RESOLVE-FILTERS nil, as GNU get_keyelt does."
         ;; which distinguishes unibyte Meta bytes from multibyte characters.
         (if (if vector-key
                 (and (characterp first) (characterp second))
-              (< (logior first second) 128))
+              (and (< first 128) (< second 128)))
             (let* ((tail (cdr keymap))
                    (cell (and (consp tail) (car tail)))
                    (prefix (and (consp cell) (eq (car cell) first) (cdr cell))))
@@ -907,9 +910,9 @@ to its legacy spelling.  This handoff is idempotent."
     (let* ((cell (if (and binding (symbolp binding))
                      (symbol-function binding)
                    binding))
-           (map (cond ((eq (car-safe cell) 'keymap) cell)
-                      ((and cell (or (symbolp cell)
-                                     (eq (car-safe cell) 'autoload)))
+           (head (and (consp cell) (car cell)))
+           (map (cond ((eq head 'keymap) cell)
+                      ((and cell (or (eq head 'autoload) (symbolp cell)))
                        (emacs-keymap--get-keymap binding 'classify)))))
       (when (consp map)
         (let* ((seen (aref state 2))
@@ -1237,7 +1240,11 @@ SORT-FIRST delegates event ordering to `map-keymap-sorted'."
   (if sort-first
       (map-keymap-sorted function keymap)
     (emacs-keymap-builtins--map-walk
-     function (emacs-keymap-builtins--require-keymap keymap t) nil)))
+     function
+     (if (and (consp keymap) (eq (car keymap) 'keymap))
+         keymap
+       (emacs-keymap-builtins--require-keymap keymap t))
+     nil)))
 
 (when (emacs-keymap-builtins--install-function-p 'map-keymap)
   (defalias 'map-keymap #'emacs-keymap-builtins--map-keymap))
