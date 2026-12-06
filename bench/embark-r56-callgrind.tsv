@@ -1,0 +1,2420 @@
+benchmark_group	benchmark	engine	ordering	rank	function	calls_per_operation	self_Ir_per_operation	inclusive_Ir_per_operation
+gate	dv	r56	total		(measured region)			32218.505
+gate	dv	r56	inclusive	1	nl_n4_named_apply_w	1.000	155.000	63270.320
+gate	dv	r56	inclusive	2	nc_call	36.017	992.497	36613.268
+gate	dv	r56	inclusive	3	wf_bytecode_w_fast_run	0.003	390.485	32217.930
+gate	dv	r56	inclusive	4	wf_bytecode_call	1.000	294.000	31777.445
+gate	dv	r56	inclusive	5	nl_apply_function_w	1.000	22.000	31119.815
+gate	dv	r56	inclusive	6	nl_n4_apply_raw_w	1.000	381.000	30896.815
+gate	dv	r56	inclusive	7	nl_apply_closure_or_lambda_w	1.000	212.000	30153.815
+gate	dv	r56	inclusive	8	nl_apply_lambda_fx_w	1.000	67.000	29825.815
+gate	dv	r56	inclusive	9	m5_fx_apply_w	1.000	410.000	28766.965
+gate	dv	r56	inclusive	10	nc_run	1.010	75.757	28311.755
+gate	dv	r56	inclusive	11	emacs-keymap-builtins--define-key [nc_4200]	1.000	1183.830	28185.847
+gate	dv	r56	inclusive	12	m5_fx_call_subr_any	36.017	6001.055	22133.528
+gate	dv	r56	inclusive	13	m5_fx_subr_argv	25.008	2250.695	13732.257
+gate	dv	r56	inclusive	14	nc_subr_call	2.002	158.185	13487.243
+gate	dv	r56	inclusive	15	nc_call1	22.000	638.000	13139.140
+gate	dv	r56	inclusive	16	emacs-keymap-builtins--store-binding [nc_d_12012]	0.998	89.775	13033.335
+gate	dv	r56	inclusive	17	m5_fx_native_callout_prepared	1.000	134.268	12947.275
+gate	dv	r56	inclusive	18	m5_fx_native_callout_row	1.000	130.000	12638.710
+gate	dv	r56	inclusive	19	emacs-keymap-builtins--store-binding [nc_4210]	1.002	758.920	12421.177
+gate	dv	r56	inclusive	20	nc_call2	13.005	416.160	11376.388
+gate	dv	r56	self	1	m5_fx_call_subr_any	36.017	6001.055	22133.528
+gate	dv	r56	self	2	nl_subr_argv_call	25.038	2729.088	7811.360
+gate	dv	r56	self	3	nl_n4_push_words	26.055	2371.005	2371.005
+gate	dv	r56	self	4	m5_fx_subr_argv	25.008	2250.695	13732.257
+gate	dv	r56	self	5	nl_directcall_invoke_id	33.055	1705.330	1954.330
+gate	dv	r56	self	6	emacs-keymap-builtins--define-key [nc_4200]	1.000	1183.830	28185.847
+gate	dv	r56	self	7	nc_call	36.017	992.497	36613.268
+gate	dv	r56	self	8	nl_alloc_bytes	14.992	839.580	1589.205
+gate	dv	r56	self	9	nl_n4_finish_w	26.055	833.760	833.760
+gate	dv	r56	self	10	emacs-keymap-builtins--store-binding [nc_4210]	1.002	758.920	12421.177
+gate	dv	r56	self	11	nl_chunk_try_alloc	14.992	749.625	749.625
+gate	dv	r56	self	12	bf_eq2	9.995	691.893	739.867
+gate	dv	r56	self	13	m5_fx_word_ptr	22.988	687.555	2865.745
+gate	dv	r56	self	14	nc_call1	22.000	638.000	13139.140
+gate	dv	r56	self	15	m5_fx_env_ok	1.022	634.580	634.580
+gate	dv	r56	self	16	nl_subr_argv_arity_p	25.038	600.895	600.895
+gate	dv	r56	self	17	nl_sexp_clone_into	14.992	589.770	589.770
+gate	dv	r56	self	18	nl_apply_builtin_frame_leaf_66_w	9.990	465.530	3533.035
+gate	dv	r56	self	19	nc_call2	13.005	416.160	11376.388
+gate	dv	r56	self	20	m5_fx_apply_w	1.000	410.000	28766.965
+gate	dv	final	total		(measured region)			7812.188
+gate	dv	final	inclusive	1	nl_n4_named_apply_w	1.000	155.000	14457.685
+gate	dv	final	inclusive	2	wf_bytecode_w_fast_run	0.003	390.485	7811.613
+gate	dv	final	inclusive	3	wf_bytecode_call	1.000	294.000	7371.127
+gate	dv	final	inclusive	4	nl_apply_function_w	1.000	22.000	6713.498
+gate	dv	final	inclusive	5	nl_n4_apply_raw_w	1.000	381.000	6490.498
+gate	dv	final	inclusive	6	nl_apply_closure_or_lambda_w	1.000	212.000	5747.498
+gate	dv	final	inclusive	7	nl_apply_lambda_fx_w	1.000	67.000	5419.498
+gate	dv	final	inclusive	8	m5_fx_apply_w	1.000	410.000	4360.705
+gate	dv	final	inclusive	9	nc_run	1.010	75.757	3885.492
+gate	dv	final	inclusive	10	emacs-keymap-builtins--define-key [nc_4200]	1.000	1186.960	3779.593
+gate	dv	final	inclusive	11	emacs-keymap-builtins--store-binding [nc_d_4212]	0.998	237.405	1770.562
+gate	dv	final	inclusive	12	emacs-keymap-builtins--store-binding [nc_4212]	1.002	770.447	1533.385
+gate	dv	final	inclusive	13	m5_fx_env_ok	1.022	634.580	634.580
+gate	dv	final	inclusive	14	m5_fx_inner_lookup	1.000	99.000	357.793
+gate	dv	final	inclusive	15	nc_late_special_p	10.015	300.450	300.450
+gate	dv	final	inclusive	16	nc_globals	1.002	58.145	276.690
+gate	dv	final	inclusive	17	m5_fx_run_body	0.007	29.683	240.945
+gate	dv	final	inclusive	18	wf_bytecode_w_cons2	3.000	99.000	222.630
+gate	dv	final	inclusive	19	nc_enter	2.018	219.597	219.597
+gate	dv	final	inclusive	20	m5_fx_globals_run	1.002	143.357	218.545
+gate	dv	final	self	1	emacs-keymap-builtins--define-key [nc_4200]	1.000	1186.960	3779.593
+gate	dv	final	self	2	emacs-keymap-builtins--store-binding [nc_4212]	1.002	770.447	1533.385
+gate	dv	final	self	3	m5_fx_env_ok	1.022	634.580	634.580
+gate	dv	final	self	4	m5_fx_apply_w	1.000	410.000	4360.705
+gate	dv	final	self	5	wf_bytecode_w_fast_run	0.003	390.485	7811.613
+gate	dv	final	self	6	nl_n4_apply_raw_w	1.000	381.000	6490.498
+gate	dv	final	self	7	nc_late_special_p	10.015	300.450	300.450
+gate	dv	final	self	8	wf_bytecode_call	1.000	294.000	7371.127
+gate	dv	final	self	9	emacs-keymap-builtins--store-binding [nc_d_4212]	0.998	237.405	1770.562
+gate	dv	final	self	10	nc_enter	2.018	219.597	219.597
+gate	dv	final	self	11	nl_apply_closure_or_lambda_w	1.000	212.000	5747.498
+gate	dv	final	self	12	nl_n4_named_apply_w	1.000	155.000	14457.685
+gate	dv	final	self	13	nc_list_words	1.000	149.000	149.000
+gate	dv	final	self	14	m5_fx_globals_run	1.002	143.357	218.545
+gate	dv	final	self	15	nl_cons_alloc	3.020	123.820	124.450
+gate	dv	final	self	16	wf_bytecode_w_eqw	2.002	110.123	110.123
+gate	dv	final	self	17	nl_cons_car_ptr	3.000	104.000	104.000
+gate	dv	final	self	18	nl_word_data	1.000	101.000	101.000
+gate	dv	final	self	19	m5_fx_inner_lookup	1.000	99.000	357.793
+gate	dv	final	self	20	wf_bytecode_w_cons2	3.000	99.000	222.630
+gate	dv	GNU 31.1	total		(measured region)			984.100
+gate	dv	GNU 31.1	inclusive	1	funcall_subr	1.000	73.000	709.077
+gate	dv	GNU 31.1	inclusive	2	Fdefine_key	1.000	141.018	636.077
+gate	dv	GNU 31.1	inclusive	3	access_keymap_1	1.000	129.852	277.575
+gate	dv	GNU 31.1	inclusive	4	get_keymap	4.995	180.775	190.750
+gate	dv	GNU 31.1	inclusive	5	store_in_keymap	1.002	86.155	86.415
+gate	dv	GNU 31.1	inclusive	6	Faref	2.000	46.000	46.000
+gate	dv	GNU 31.1	inclusive	7	get_keyelt	1.000	24.973	24.973
+gate	dv	GNU 31.1	inclusive	8	possibly_translate_key_sequence	1.000	17.000	17.000
+gate	dv	GNU 31.1	inclusive	9	indirect_function	0.998	9.975	9.975
+gate	dv	GNU 31.1	inclusive	10	Fcons	0.013	0.325	0.325
+gate	dv	GNU 31.1	inclusive	11	list1	0.003	0.005	0.070
+gate	dv	GNU 31.1	self	1	get_keymap	4.995	180.775	190.750
+gate	dv	GNU 31.1	self	2	Fdefine_key	1.000	141.018	636.077
+gate	dv	GNU 31.1	self	3	access_keymap_1	1.000	129.852	277.575
+gate	dv	GNU 31.1	self	4	store_in_keymap	1.002	86.155	86.415
+gate	dv	GNU 31.1	self	5	funcall_subr	1.000	73.000	709.077
+gate	dv	GNU 31.1	self	6	Faref	2.000	46.000	46.000
+gate	dv	GNU 31.1	self	7	get_keyelt	1.000	24.973	24.973
+gate	dv	GNU 31.1	self	8	possibly_translate_key_sequence	1.000	17.000	17.000
+gate	dv	GNU 31.1	self	9	indirect_function	0.998	9.975	9.975
+gate	dv	GNU 31.1	self	10	Fcons	0.013	0.325	0.325
+gate	dv	GNU 31.1	self	11	list1	0.003	0.005	0.070
+gate	dn	r56	total		(measured region)			769252.588
+gate	dn	r56	inclusive	1	nl_n4_named_apply_w	21.000	3268.000	1509074.462
+gate	dn	r56	inclusive	2	nc_call	746.000	20742.000	841316.455
+gate	dn	r56	inclusive	3	wf_bytecode_w_fast_run	0.080	10262.417	769239.223
+gate	dn	r56	inclusive	4	wf_bytecode_call	21.000	6138.000	754766.805
+gate	dn	r56	inclusive	5	nl_apply_function_w	21.000	462.000	741249.875
+gate	dn	r56	inclusive	6	nl_n4_apply_raw_w	21.000	8001.000	736553.875
+gate	dn	r56	inclusive	7	nl_apply_closure_or_lambda_w	21.000	4452.000	720950.875
+gate	dn	r56	inclusive	8	nl_apply_lambda_fx_w	21.000	1407.000	714062.875
+gate	dn	r56	inclusive	9	m5_fx_apply_w	21.000	8434.000	691843.175
+gate	dn	r56	inclusive	10	nc_run	21.008	1563.600	681764.150
+gate	dn	r56	self	1	m5_fx_call_subr_any	746.000	123576.020	418124.005
+gate	dn	r56	self	2	emacs-keymap-builtins--store-alist [nc_12017]	19.000	64182.000	125476.155
+gate	dn	r56	self	3	nl_subr_argv_call	477.000	51993.000	133660.445
+gate	dn	r56	self	4	nl_n4_push_words	523.000	47593.000	47593.000
+gate	dn	r56	self	5	m5_fx_subr_argv	465.000	41440.000	241095.445
+gate	dn	r56	self	6	nl_directcall_invoke_id	683.000	35073.000	40053.000
+gate	dn	r56	self	7	emacs-keymap-builtins--define-key [nc_4200]	20.000	23612.000	678942.427
+gate	dn	r56	self	8	wf_bytecode_w_eqw	380.000	20900.000	20900.000
+gate	dn	r56	self	9	nc_call	746.000	20742.000	841316.455
+gate	dn	r56	self	10	nl_n4_finish_w	523.000	16736.000	16736.000
+gate	dn	final	total		(measured region)			287735.247
+gate	dn	final	inclusive	1	nl_n4_named_apply_w	21.000	3268.000	546039.152
+gate	dn	final	inclusive	2	wf_bytecode_w_fast_run	0.080	10262.417	287721.883
+gate	dn	final	inclusive	3	wf_bytecode_call	21.000	6138.000	273249.465
+gate	dn	final	inclusive	4	nl_apply_function_w	21.000	462.000	259731.905
+gate	dn	final	inclusive	5	nl_n4_apply_raw_w	21.000	8001.000	255035.905
+gate	dn	final	inclusive	6	nl_apply_closure_or_lambda_w	21.000	4452.000	239432.905
+gate	dn	final	inclusive	7	nl_apply_lambda_fx_w	21.000	1407.000	232544.905
+gate	dn	final	inclusive	8	m5_fx_apply_w	21.000	8434.000	210325.263
+gate	dn	final	inclusive	9	nc_run	21.008	1563.600	200226.865
+gate	dn	final	inclusive	10	emacs-keymap-builtins--define-key [nc_4200]	20.000	23724.000	197425.150
+gate	dn	final	self	1	emacs-keymap-builtins--store-alist [nc_4211]	19.000	45752.000	86154.673
+gate	dn	final	self	2	emacs-keymap-builtins--define-key [nc_4200]	20.000	23724.000	197425.150
+gate	dn	final	self	3	emacs-keymap-builtins--store-binding [nc_4212]	21.000	17204.022	128277.760
+gate	dn	final	self	4	m5_fx_env_ok	21.025	13116.140	13116.140
+gate	dn	final	self	5	m5_fx_run_body	4.000	12123.635	52002.250
+gate	dn	final	self	6	m5_fx_call_subr_any	66.000	10638.000	19364.040
+gate	dn	final	self	7	wf_bytecode_w_fast_run	0.080	10262.417	287721.883
+gate	dn	final	self	8	nc_late_special_p	320.000	9600.000	9600.000
+gate	dn	final	self	9	nc_enter	85.000	8685.000	8685.000
+gate	dn	final	self	10	m5_fx_apply_w	21.000	8434.000	210325.263
+gate	dn	GNU 31.1	total		(measured region)			27443.635
+gate	dn	GNU 31.1	inclusive	1	funcall_subr	21.000	1507.000	20892.893
+gate	dn	GNU 31.1	inclusive	2	Fdefine_key	20.000	2827.000	19353.893
+gate	dn	GNU 31.1	inclusive	3	store_in_keymap	21.000	7387.000	8488.892
+gate	dn	GNU 31.1	inclusive	4	access_keymap_1	20.000	2541.000	5390.000
+gate	dn	GNU 31.1	inclusive	5	get_keymap	98.000	3530.000	3720.000
+gate	dn	GNU 31.1	inclusive	6	Fcons	44.000	1144.900	1153.892
+gate	dn	GNU 31.1	inclusive	7	Faref	40.000	920.000	920.000
+gate	dn	GNU 31.1	inclusive	8	get_keyelt	20.000	489.000	489.000
+gate	dn	GNU 31.1	inclusive	9	possibly_translate_key_sequence	20.000	340.000	340.000
+gate	dn	GNU 31.1	inclusive	10	indirect_function	19.000	190.000	190.000
+gate	dn	GNU 31.1	self	1	store_in_keymap	21.000	7387.000	8488.892
+gate	dn	GNU 31.1	self	2	get_keymap	98.000	3530.000	3720.000
+gate	dn	GNU 31.1	self	3	Fdefine_key	20.000	2827.000	19353.893
+gate	dn	GNU 31.1	self	4	access_keymap_1	20.000	2541.000	5390.000
+gate	dn	GNU 31.1	self	5	funcall_subr	21.000	1507.000	20892.893
+gate	dn	GNU 31.1	self	6	Fcons	44.000	1144.900	1153.892
+gate	dn	GNU 31.1	self	7	Faref	40.000	920.000	920.000
+gate	dn	GNU 31.1	self	8	get_keyelt	20.000	489.000	489.000
+gate	dn	GNU 31.1	self	9	possibly_translate_key_sequence	20.000	340.000	340.000
+gate	dn	GNU 31.1	self	10	indirect_function	19.000	190.000	190.000
+gate	dp	r56	total		(measured region)			821769.895
+gate	dp	r56	inclusive	1	nl_n4_named_apply_w	21.000	3268.000	1572261.952
+gate	dp	r56	inclusive	2	nc_call	760.000	21130.000	857686.265
+gate	dp	r56	inclusive	3	wf_bytecode_execute_frame	2.000	931.365	823761.895
+gate	dp	r56	inclusive	4	wf_bytecode_w_fast_run	2.080	11194.417	822458.530
+gate	dp	r56	inclusive	5	wf_bytecode_call	22.000	6365.240	807004.113
+gate	dp	r56	inclusive	6	nl_apply_function_w	21.000	462.000	751920.057
+gate	dp	r56	inclusive	7	nl_n4_apply_raw_w	21.000	8001.000	747224.057
+gate	dp	r56	inclusive	8	nl_apply_closure_or_lambda_w	21.000	4452.000	731621.057
+gate	dp	r56	inclusive	9	nl_apply_lambda_fx_w	21.000	1407.000	724733.057
+gate	dp	r56	inclusive	10	m5_fx_apply_w	21.000	8434.000	702513.358
+gate	dp	r56	self	1	m5_fx_call_subr_any	760.000	125831.020	424362.560
+gate	dp	r56	self	2	emacs-keymap-builtins--store-alist [nc_12017]	20.000	65363.000	128960.962
+gate	dp	r56	self	3	nl_subr_argv_call	507.000	55263.000	141131.535
+gate	dp	r56	self	4	nl_n4_push_words	565.000	51415.000	51415.000
+gate	dp	r56	self	5	m5_fx_subr_argv	472.000	42052.000	244099.000
+gate	dp	r56	self	6	nl_directcall_invoke_id	725.000	37357.000	42568.000
+gate	dp	r56	self	7	m5_fx_run_body	8.000	28331.765	153398.467
+gate	dp	r56	self	8	emacs-keymap-builtins--define-key [nc_4200]	20.000	23694.000	689612.610
+gate	dp	r56	self	9	wf_bytecode_w_eqw	386.000	21202.000	21268.000
+gate	dp	r56	self	10	nc_call	760.000	21130.000	857686.265
+gate	dp	final	total		(measured region)			328585.833
+gate	dp	final	inclusive	1	nl_n4_named_apply_w	21.000	3268.000	593535.108
+gate	dp	final	inclusive	2	wf_bytecode_execute_frame	2.000	931.365	330577.833
+gate	dp	final	inclusive	3	wf_bytecode_w_fast_run	2.080	11194.417	329274.468
+gate	dp	final	inclusive	4	wf_bytecode_call	22.000	6365.240	313820.050
+gate	dp	final	inclusive	5	nl_apply_function_w	21.000	462.000	266377.275
+gate	dp	final	inclusive	6	nl_n4_apply_raw_w	21.000	8001.000	261681.275
+gate	dp	final	inclusive	7	nl_apply_closure_or_lambda_w	21.000	4452.000	246078.275
+gate	dp	final	inclusive	8	nl_apply_lambda_fx_w	21.000	1407.000	239190.275
+gate	dp	final	inclusive	9	m5_fx_apply_w	21.000	8434.000	216970.633
+gate	dp	final	inclusive	10	nc_run	20.015	1501.200	205635.008
+gate	dp	final	self	1	emacs-keymap-builtins--store-alist [nc_4211]	20.000	47021.000	89810.450
+gate	dp	final	self	2	m5_fx_run_body	7.000	23845.732	117111.562
+gate	dp	final	self	3	emacs-keymap-builtins--define-key [nc_4200]	20.000	23792.000	204070.520
+gate	dp	final	self	4	emacs-keymap-builtins--store-binding [nc_4212]	21.000	17189.022	129542.958
+gate	dp	final	self	5	m5_fx_env_ok	21.032	13121.360	13121.360
+gate	dp	final	self	6	m5_fx_call_subr_any	75.000	12051.000	22672.592
+gate	dp	final	self	7	wf_bytecode_w_fast_run	2.080	11194.417	329274.468
+gate	dp	final	self	8	nc_late_special_p	332.000	9960.000	9960.000
+gate	dp	final	self	9	nc_enter	91.000	9211.000	9211.000
+gate	dp	final	self	10	m5_fx_apply_w	21.000	8434.000	216970.633
+gate	dp	GNU 31.1	total		(measured region)			28729.635
+gate	dp	GNU 31.1	inclusive	1	funcall_subr	22.000	1537.000	22035.893
+gate	dp	GNU 31.1	inclusive	2	Fdefine_key	20.000	2827.000	20054.893
+gate	dp	GNU 31.1	inclusive	3	store_in_keymap	21.000	7408.000	8509.892
+gate	dp	GNU 31.1	inclusive	4	access_keymap_1	20.000	2601.000	6070.000
+gate	dp	GNU 31.1	inclusive	5	get_keymap	106.000	4144.000	4654.000
+gate	dp	GNU 31.1	inclusive	6	Fcons	44.000	1144.900	1153.892
+gate	dp	GNU 31.1	inclusive	7	Faref	40.000	920.000	920.000
+gate	dp	GNU 31.1	inclusive	8	indirect_function	41.000	510.000	510.000
+gate	dp	GNU 31.1	inclusive	9	get_keyelt	20.000	489.000	489.000
+gate	dp	GNU 31.1	inclusive	10	Fset_keymap_parent	1.000	57.000	412.000
+gate	dp	GNU 31.1	self	1	store_in_keymap	21.000	7408.000	8509.892
+gate	dp	GNU 31.1	self	2	get_keymap	106.000	4144.000	4654.000
+gate	dp	GNU 31.1	self	3	Fdefine_key	20.000	2827.000	20054.893
+gate	dp	GNU 31.1	self	4	access_keymap_1	20.000	2601.000	6070.000
+gate	dp	GNU 31.1	self	5	funcall_subr	22.000	1537.000	22035.893
+gate	dp	GNU 31.1	self	6	Fcons	44.000	1144.900	1153.892
+gate	dp	GNU 31.1	self	7	Faref	40.000	920.000	920.000
+gate	dp	GNU 31.1	self	8	indirect_function	41.000	510.000	510.000
+gate	dp	GNU 31.1	self	9	get_keyelt	20.000	489.000	489.000
+gate	dp	GNU 31.1	self	10	possibly_translate_key_sequence	20.000	340.000	340.000
+gate	ks	r56	total		(measured region)			739661.438
+gate	ks	r56	inclusive	1	m5_fx_native_callout_row	35.977	4728.945	1133456.708
+gate	ks	r56	inclusive	2	nl_n4_named_apply_w	9.000	1408.000	810940.552
+gate	ks	r56	inclusive	3	wf_bytecode_execute_frame	2.000	892.575	743263.438
+gate	ks	r56	inclusive	4	wf_bytecode_w_fast_run	2.002	1158.505	741966.863
+gate	ks	r56	inclusive	5	wf_bytecode_call	4.000	936.242	740606.505
+gate	ks	r56	inclusive	6	keymap-set [nc_4291]	1.000	216.023	734489.585
+gate	ks	r56	inclusive	7	nc_call	212.005	6056.505	726664.147
+gate	ks	r56	inclusive	8	nc_subr_call	30.005	2481.430	478715.422
+gate	ks	r56	inclusive	9	key-parse [nc_d_4288]	1.000	237.988	453300.380
+gate	ks	r56	inclusive	10	key-parse [nc_4288]	1.000	4422.000	453033.615
+gate	ks	r56	self	1	m5_fx_run_body	16.000	55519.700	165914.830
+gate	ks	r56	self	2	m5_fx_call_subr_any	212.005	30599.380	176647.145
+gate	ks	r56	self	3	nlre--nat-sm [nc_4710]	23.000	27522.838	217834.835
+gate	ks	r56	self	4	nc_enter	218.000	22018.000	22018.000
+gate	ks	r56	self	5	nl_gv_fast	460.000	20999.000	20999.000
+gate	ks	r56	self	6	nl_directcall_invoke_id	250.000	18098.000	52164.000
+gate	ks	r56	self	7	nl_n4_push_words	196.005	17836.455	17836.455
+gate	ks	r56	self	8	nl_subr_argv_call	150.000	16350.000	106693.068
+gate	ks	r56	self	9	nlre--sm-quick [nc_4731]	21.000	16065.000	48804.000
+gate	ks	r56	self	10	nlre--nat-cache-entry [nc_4692]	21.000	15602.840	61531.493
+gate	ks	final	total		(measured region)			717844.200
+gate	ks	final	inclusive	1	m5_fx_native_callout_row	35.977	4728.945	1098216.735
+gate	ks	final	inclusive	2	nl_n4_named_apply_w	9.000	1408.000	788942.050
+gate	ks	final	inclusive	3	wf_bytecode_execute_frame	2.000	892.575	721446.200
+gate	ks	final	inclusive	4	wf_bytecode_w_fast_run	2.002	1158.485	720149.625
+gate	ks	final	inclusive	5	wf_bytecode_call	4.000	936.242	718791.140
+gate	ks	final	inclusive	6	keymap-set [nc_4295]	1.000	216.023	712674.225
+gate	ks	final	inclusive	7	nc_call	179.005	5145.505	669749.060
+gate	ks	final	inclusive	8	nc_subr_call	28.005	2333.430	464301.715
+gate	ks	final	inclusive	9	key-parse [nc_d_4292]	1.000	237.988	453210.653
+gate	ks	final	inclusive	10	key-parse [nc_4292]	1.000	4422.000	452943.888
+gate	ks	final	self	1	m5_fx_run_body	16.000	55519.700	152412.383
+gate	ks	final	self	2	nlre--nat-sm [nc_4714]	23.000	27522.838	217834.835
+gate	ks	final	self	3	m5_fx_call_subr_any	179.005	25063.380	156688.105
+gate	ks	final	self	4	nc_enter	218.000	22018.000	22018.000
+gate	ks	final	self	5	nl_gv_fast	460.000	20999.000	20999.000
+gate	ks	final	self	6	nl_directcall_invoke_id	220.000	16670.000	50368.000
+gate	ks	final	self	7	nlre--sm-quick [nc_4735]	21.000	16065.000	48804.000
+gate	ks	final	self	8	nl_n4_push_words	172.005	15652.455	15652.455
+gate	ks	final	self	9	nlre--nat-cache-entry [nc_4696]	21.000	15602.840	61531.493
+gate	ks	final	self	10	wf_bytecode_w_varref	460.000	15360.000	44983.000
+gate	ks	GNU 31.1	total		(measured region)			51920.707
+gate	ks	GNU 31.1	inclusive	1	funcall_lambda	2.000	86.000	52886.707
+gate	ks	GNU 31.1	inclusive	2	exec_byte_code	2.000	13286.315	52800.707
+gate	ks	GNU 31.1	inclusive	3	funcall_subr	41.000	2279.000	32079.717
+gate	ks	GNU 31.1	inclusive	4	Fstring_match	25.000	125.000	25744.210
+gate	ks	GNU 31.1	inclusive	5	string_match_1	25.000	2845.000	25619.210
+gate	ks	GNU 31.1	inclusive	6	re_search	25.000	300.000	11741.785
+gate	ks	GNU 31.1	inclusive	7	re_search_2	25.000	2894.420	11441.785
+gate	ks	GNU 31.1	inclusive	8	compile_pattern	25.000	5771.150	9104.425
+gate	ks	GNU 31.1	inclusive	9	re_match_2_internal	9.000	6397.220	7690.620
+gate	ks	GNU 31.1	inclusive	10	unbind_to	37.000	1996.000	3407.000
+gate	ks	GNU 31.1	self	1	exec_byte_code	2.000	13286.315	52800.707
+gate	ks	GNU 31.1	self	2	re_match_2_internal	9.000	6397.220	7690.620
+gate	ks	GNU 31.1	self	3	compile_pattern	25.000	5771.150	9104.425
+gate	ks	GNU 31.1	self	4	re_search_2	25.000	2894.420	11441.785
+gate	ks	GNU 31.1	self	5	string_match_1	25.000	2845.000	25619.210
+gate	ks	GNU 31.1	self	6	funcall_subr	41.000	2279.000	32079.717
+gate	ks	GNU 31.1	self	7	unbind_to	37.000	1996.000	3407.000
+gate	ks	GNU 31.1	self	8	Fstring_equal	32.992	1484.662	2080.555
+gate	ks	GNU 31.1	self	9	internal_equal_1	40.992	1478.783	1499.963
+gate	ks	GNU 31.1	self	10	assq_no_quit	2.000	1258.000	1258.000
+gate	vv	r56	total		(measured region)			32582.717
+gate	vv	r56	inclusive	1	nl_n4_named_apply_w	1.000	155.000	63998.745
+gate	vv	r56	inclusive	2	nc_call	36.020	1002.670	36352.732
+gate	vv	r56	inclusive	3	wf_bytecode_w_fast_run	0.003	390.485	32582.143
+gate	vv	r56	inclusive	4	wf_bytecode_call	1.000	294.000	32141.658
+gate	vv	r56	inclusive	5	nl_apply_function_w	1.000	22.000	31484.028
+gate	vv	r56	inclusive	6	nl_n4_apply_raw_w	1.000	381.000	31261.028
+gate	vv	r56	inclusive	7	nl_apply_closure_or_lambda_w	1.000	212.000	30518.028
+gate	vv	r56	inclusive	8	nl_apply_lambda_fx_w	1.000	67.000	30190.028
+gate	vv	r56	inclusive	9	m5_fx_apply_w	1.000	410.000	29131.178
+gate	vv	r56	inclusive	10	nc_run	1.010	75.757	28675.967
+gate	vv	r56	self	1	m5_fx_call_subr_any	36.020	5949.245	21121.717
+gate	vv	r56	self	2	nl_subr_argv_call	23.038	2511.088	7251.360
+gate	vv	r56	self	3	nl_n4_push_words	25.058	2280.233	2280.233
+gate	vv	r56	self	4	m5_fx_subr_argv	23.008	2078.695	12706.257
+gate	vv	r56	self	5	nl_directcall_invoke_id	33.055	1705.330	1956.330
+gate	vv	r56	self	6	emacs-keymap-builtins--define-key [nc_4200]	1.000	1175.830	28550.060
+gate	vv	r56	self	7	nc_call	36.020	1002.670	36352.732
+gate	vv	r56	self	8	nl_n4_finish_w	25.058	801.840	801.840
+gate	vv	r56	self	9	nl_alloc_bytes	13.992	783.580	1483.205
+gate	vv	r56	self	10	emacs-keymap-builtins--store-binding [nc_4210]	1.002	758.920	12421.177
+gate	vv	final	total		(measured region)			9317.400
+gate	vv	final	inclusive	1	nl_n4_named_apply_w	1.000	155.000	17468.110
+gate	vv	final	inclusive	2	wf_bytecode_w_fast_run	0.003	390.485	9316.825
+gate	vv	final	inclusive	3	wf_bytecode_call	1.000	294.000	8876.340
+gate	vv	final	inclusive	4	nl_apply_function_w	1.000	22.000	8218.710
+gate	vv	final	inclusive	5	nl_n4_apply_raw_w	1.000	381.000	7995.710
+gate	vv	final	inclusive	6	nl_apply_closure_or_lambda_w	1.000	212.000	7252.710
+gate	vv	final	inclusive	7	nl_apply_lambda_fx_w	1.000	67.000	6924.710
+gate	vv	final	inclusive	8	m5_fx_apply_w	1.000	410.000	5865.917
+gate	vv	final	inclusive	9	nc_run	1.010	75.757	5390.705
+gate	vv	final	inclusive	10	emacs-keymap-builtins--define-key [nc_4200]	1.000	1267.960	5284.805
+gate	vv	final	self	1	emacs-keymap-builtins--define-key [nc_4200]	1.000	1267.960	5284.805
+gate	vv	final	self	2	emacs-keymap-builtins--store-binding [nc_4212]	1.002	770.447	1533.385
+gate	vv	final	self	3	m5_fx_env_ok	1.022	634.580	634.580
+gate	vv	final	self	4	m5_fx_apply_w	1.000	410.000	5865.917
+gate	vv	final	self	5	nc_enter	4.018	397.598	397.598
+gate	vv	final	self	6	wf_bytecode_w_fast_run	0.003	390.485	9316.825
+gate	vv	final	self	7	nl_n4_apply_raw_w	1.000	381.000	7995.710
+gate	vv	final	self	8	characterp [nc_d_4124]	2.000	363.570	1522.560
+gate	vv	final	self	9	characterp [nc_4124]	2.002	363.442	541.665
+gate	vv	final	self	10	nc_late_special_p	10.015	300.450	300.450
+gate	vv	GNU 31.1	total		(measured region)			1002.100
+gate	vv	GNU 31.1	inclusive	1	funcall_subr	1.000	73.000	727.077
+gate	vv	GNU 31.1	inclusive	2	Fdefine_key	1.000	137.018	654.077
+gate	vv	GNU 31.1	inclusive	3	access_keymap_1	1.000	129.852	277.575
+gate	vv	GNU 31.1	inclusive	4	get_keymap	4.995	180.775	190.750
+gate	vv	GNU 31.1	inclusive	5	store_in_keymap	1.002	86.155	86.415
+gate	vv	GNU 31.1	inclusive	6	Faref	2.000	62.000	62.000
+gate	vv	GNU 31.1	inclusive	7	get_keyelt	1.000	24.973	24.973
+gate	vv	GNU 31.1	inclusive	8	possibly_translate_key_sequence	1.000	23.000	23.000
+gate	vv	GNU 31.1	inclusive	9	indirect_function	0.998	9.975	9.975
+gate	vv	GNU 31.1	inclusive	10	Fcons	0.013	0.325	0.325
+gate	vv	GNU 31.1	self	1	get_keymap	4.995	180.775	190.750
+gate	vv	GNU 31.1	self	2	Fdefine_key	1.000	137.018	654.077
+gate	vv	GNU 31.1	self	3	access_keymap_1	1.000	129.852	277.575
+gate	vv	GNU 31.1	self	4	store_in_keymap	1.002	86.155	86.415
+gate	vv	GNU 31.1	self	5	funcall_subr	1.000	73.000	727.077
+gate	vv	GNU 31.1	self	6	Faref	2.000	62.000	62.000
+gate	vv	GNU 31.1	self	7	get_keyelt	1.000	24.973	24.973
+gate	vv	GNU 31.1	self	8	possibly_translate_key_sequence	1.000	23.000	23.000
+gate	vv	GNU 31.1	self	9	indirect_function	0.998	9.975	9.975
+gate	vv	GNU 31.1	self	10	Fcons	0.013	0.325	0.325
+gate	vn	r56	total		(measured region)			776492.927
+gate	vn	r56	inclusive	1	nl_n4_named_apply_w	21.000	3268.000	1523555.143
+gate	vn	r56	inclusive	2	nc_call	746.003	20942.173	836019.047
+gate	vn	r56	inclusive	3	wf_bytecode_w_fast_run	0.080	10262.417	776479.562
+gate	vn	r56	inclusive	4	wf_bytecode_call	21.000	6138.000	762007.145
+gate	vn	r56	inclusive	5	nl_apply_function_w	21.000	462.000	748490.215
+gate	vn	r56	inclusive	6	nl_n4_apply_raw_w	21.000	8001.000	743794.215
+gate	vn	r56	inclusive	7	nl_apply_closure_or_lambda_w	21.000	4452.000	728191.215
+gate	vn	r56	inclusive	8	nl_apply_lambda_fx_w	21.000	1407.000	721303.215
+gate	vn	r56	inclusive	9	m5_fx_apply_w	21.000	8434.000	699083.515
+gate	vn	r56	inclusive	10	nc_run	21.008	1563.600	689004.490
+gate	vn	r56	self	1	m5_fx_call_subr_any	746.003	122536.190	397882.323
+gate	vn	r56	self	2	emacs-keymap-builtins--store-alist [nc_12017]	19.000	64182.000	125476.155
+gate	vn	r56	self	3	nl_subr_argv_call	437.000	47633.000	122460.445
+gate	vn	r56	self	4	nl_n4_push_words	503.002	45773.228	45773.228
+gate	vn	r56	self	5	m5_fx_subr_argv	425.000	38000.000	220575.445
+gate	vn	r56	self	6	nl_directcall_invoke_id	683.000	35073.000	40093.000
+gate	vn	r56	self	7	emacs-keymap-builtins--define-key [nc_4200]	20.000	23452.000	686182.767
+gate	vn	r56	self	8	nc_call	746.003	20942.173	836019.047
+gate	vn	r56	self	9	wf_bytecode_w_eqw	380.000	20900.000	20900.000
+gate	vn	r56	self	10	emacs-keymap-builtins--store-binding [nc_4210]	21.000	16393.022	343319.138
+gate	vn	final	total		(measured region)			317797.460
+gate	vn	final	inclusive	1	nl_n4_named_apply_w	21.000	3268.000	606163.578
+gate	vn	final	inclusive	2	wf_bytecode_w_fast_run	0.080	10262.417	317784.095
+gate	vn	final	inclusive	3	wf_bytecode_call	21.000	6138.000	303311.677
+gate	vn	final	inclusive	4	nl_apply_function_w	21.000	462.000	289794.117
+gate	vn	final	inclusive	5	nl_n4_apply_raw_w	21.000	8001.000	285098.117
+gate	vn	final	inclusive	6	nl_apply_closure_or_lambda_w	21.000	4452.000	269495.117
+gate	vn	final	inclusive	7	nl_apply_lambda_fx_w	21.000	1407.000	262607.117
+gate	vn	final	inclusive	8	m5_fx_apply_w	21.000	8434.000	240387.475
+gate	vn	final	inclusive	9	nc_run	21.008	1563.600	230289.078
+gate	vn	final	inclusive	10	emacs-keymap-builtins--define-key [nc_4200]	20.000	25344.000	227487.362
+gate	vn	final	self	1	emacs-keymap-builtins--store-alist [nc_4211]	19.000	45752.000	86154.673
+gate	vn	final	self	2	emacs-keymap-builtins--define-key [nc_4200]	20.000	25344.000	227487.362
+gate	vn	final	self	3	emacs-keymap-builtins--store-binding [nc_4212]	21.000	17204.022	128277.760
+gate	vn	final	self	4	m5_fx_env_ok	21.025	13116.140	13116.140
+gate	vn	final	self	5	nc_enter	125.000	12245.000	12245.000
+gate	vn	final	self	6	m5_fx_call_subr_any	86.002	12158.190	20884.230
+gate	vn	final	self	7	m5_fx_run_body	4.000	12123.603	51991.700
+gate	vn	final	self	8	characterp [nc_4124]	60.000	10800.000	16140.000
+gate	vn	final	self	9	wf_bytecode_w_fast_run	0.080	10262.417	317784.095
+gate	vn	final	self	10	nc_late_special_p	320.000	9600.000	9600.000
+gate	vn	GNU 31.1	total		(measured region)			27803.635
+gate	vn	GNU 31.1	inclusive	1	funcall_subr	21.000	1507.000	21252.893
+gate	vn	GNU 31.1	inclusive	2	Fdefine_key	20.000	2747.000	19713.893
+gate	vn	GNU 31.1	inclusive	3	store_in_keymap	21.000	7387.000	8488.892
+gate	vn	GNU 31.1	inclusive	4	access_keymap_1	20.000	2541.000	5390.000
+gate	vn	GNU 31.1	inclusive	5	get_keymap	98.000	3530.000	3720.000
+gate	vn	GNU 31.1	inclusive	6	Faref	40.000	1240.000	1240.000
+gate	vn	GNU 31.1	inclusive	7	Fcons	44.000	1144.900	1153.892
+gate	vn	GNU 31.1	inclusive	8	get_keyelt	20.000	489.000	489.000
+gate	vn	GNU 31.1	inclusive	9	possibly_translate_key_sequence	20.000	460.000	460.000
+gate	vn	GNU 31.1	inclusive	10	indirect_function	19.000	190.000	190.000
+gate	vn	GNU 31.1	self	1	store_in_keymap	21.000	7387.000	8488.892
+gate	vn	GNU 31.1	self	2	get_keymap	98.000	3530.000	3720.000
+gate	vn	GNU 31.1	self	3	Fdefine_key	20.000	2747.000	19713.893
+gate	vn	GNU 31.1	self	4	access_keymap_1	20.000	2541.000	5390.000
+gate	vn	GNU 31.1	self	5	funcall_subr	21.000	1507.000	21252.893
+gate	vn	GNU 31.1	self	6	Faref	40.000	1240.000	1240.000
+gate	vn	GNU 31.1	self	7	Fcons	44.000	1144.900	1153.892
+gate	vn	GNU 31.1	self	8	get_keyelt	20.000	489.000	489.000
+gate	vn	GNU 31.1	self	9	possibly_translate_key_sequence	20.000	460.000	460.000
+gate	vn	GNU 31.1	self	10	indirect_function	19.000	190.000	190.000
+gate	vp	r56	total		(measured region)			829010.235
+gate	vp	r56	inclusive	1	nl_n4_named_apply_w	21.000	3268.000	1586742.633
+gate	vp	r56	inclusive	2	nc_call	760.003	21330.173	852387.785
+gate	vp	r56	inclusive	3	wf_bytecode_execute_frame	2.000	931.365	831002.235
+gate	vp	r56	inclusive	4	wf_bytecode_w_fast_run	2.080	11194.417	829698.870
+gate	vp	r56	inclusive	5	wf_bytecode_call	22.000	6365.240	814244.453
+gate	vp	r56	inclusive	6	nl_apply_function_w	21.000	462.000	759160.397
+gate	vp	r56	inclusive	7	nl_n4_apply_raw_w	21.000	8001.000	754464.397
+gate	vp	r56	inclusive	8	nl_apply_closure_or_lambda_w	21.000	4452.000	738861.397
+gate	vp	r56	inclusive	9	nl_apply_lambda_fx_w	21.000	1407.000	731973.397
+gate	vp	r56	inclusive	10	m5_fx_apply_w	21.000	8434.000	709753.698
+gate	vp	r56	self	1	m5_fx_call_subr_any	760.003	124791.190	404120.878
+gate	vp	r56	self	2	emacs-keymap-builtins--store-alist [nc_12017]	20.000	65363.000	128960.962
+gate	vp	r56	self	3	nl_subr_argv_call	467.000	50903.000	129931.535
+gate	vp	r56	self	4	nl_n4_push_words	545.003	49595.228	49595.228
+gate	vp	r56	self	5	m5_fx_subr_argv	432.000	38612.000	223579.000
+gate	vp	r56	self	6	nl_directcall_invoke_id	725.000	37357.000	42608.000
+gate	vp	r56	self	7	m5_fx_run_body	8.000	28331.732	153386.348
+gate	vp	r56	self	8	emacs-keymap-builtins--define-key [nc_4200]	20.000	23534.000	696852.950
+gate	vp	r56	self	9	nc_call	760.003	21330.173	852387.785
+gate	vp	r56	self	10	wf_bytecode_w_eqw	386.000	21202.000	21268.000
+gate	vp	final	total		(measured region)			358648.045
+gate	vp	final	inclusive	1	nl_n4_named_apply_w	21.000	3268.000	653659.532
+gate	vp	final	inclusive	2	wf_bytecode_execute_frame	2.000	931.365	360640.045
+gate	vp	final	inclusive	3	wf_bytecode_w_fast_run	2.080	11194.417	359336.680
+gate	vp	final	inclusive	4	wf_bytecode_call	22.000	6365.240	343882.263
+gate	vp	final	inclusive	5	nl_apply_function_w	21.000	462.000	296439.487
+gate	vp	final	inclusive	6	nl_n4_apply_raw_w	21.000	8001.000	291743.487
+gate	vp	final	inclusive	7	nl_apply_closure_or_lambda_w	21.000	4452.000	276140.487
+gate	vp	final	inclusive	8	nl_apply_lambda_fx_w	21.000	1407.000	269252.487
+gate	vp	final	inclusive	9	m5_fx_apply_w	21.000	8434.000	247032.845
+gate	vp	final	inclusive	10	nc_run	20.015	1501.200	235697.220
+gate	vp	final	self	1	emacs-keymap-builtins--store-alist [nc_4211]	20.000	47021.000	89810.450
+gate	vp	final	self	2	emacs-keymap-builtins--define-key [nc_4200]	20.000	25412.000	234132.733
+gate	vp	final	self	3	m5_fx_run_body	7.000	23845.700	117101.012
+gate	vp	final	self	4	emacs-keymap-builtins--store-binding [nc_4212]	21.000	17189.022	129542.958
+gate	vp	final	self	5	m5_fx_call_subr_any	95.002	13571.190	24192.783
+gate	vp	final	self	6	m5_fx_env_ok	21.032	13121.360	13121.360
+gate	vp	final	self	7	nc_enter	131.000	12771.000	12771.000
+gate	vp	final	self	8	wf_bytecode_w_fast_run	2.080	11194.417	359336.680
+gate	vp	final	self	9	characterp [nc_4124]	61.000	10977.000	16406.000
+gate	vp	final	self	10	nc_late_special_p	332.000	9960.000	9960.000
+gate	vp	GNU 31.1	total		(measured region)			29089.635
+gate	vp	GNU 31.1	inclusive	1	funcall_subr	22.000	1537.000	22395.893
+gate	vp	GNU 31.1	inclusive	2	Fdefine_key	20.000	2747.000	20414.893
+gate	vp	GNU 31.1	inclusive	3	store_in_keymap	21.000	7408.000	8509.892
+gate	vp	GNU 31.1	inclusive	4	access_keymap_1	20.000	2601.000	6070.000
+gate	vp	GNU 31.1	inclusive	5	get_keymap	106.000	4144.000	4654.000
+gate	vp	GNU 31.1	inclusive	6	Faref	40.000	1240.000	1240.000
+gate	vp	GNU 31.1	inclusive	7	Fcons	44.000	1144.900	1153.892
+gate	vp	GNU 31.1	inclusive	8	indirect_function	41.000	510.000	510.000
+gate	vp	GNU 31.1	inclusive	9	get_keyelt	20.000	489.000	489.000
+gate	vp	GNU 31.1	inclusive	10	possibly_translate_key_sequence	20.000	460.000	460.000
+gate	vp	GNU 31.1	self	1	store_in_keymap	21.000	7408.000	8509.892
+gate	vp	GNU 31.1	self	2	get_keymap	106.000	4144.000	4654.000
+gate	vp	GNU 31.1	self	3	Fdefine_key	20.000	2747.000	20414.893
+gate	vp	GNU 31.1	self	4	access_keymap_1	20.000	2601.000	6070.000
+gate	vp	GNU 31.1	self	5	funcall_subr	22.000	1537.000	22395.893
+gate	vp	GNU 31.1	self	6	Faref	40.000	1240.000	1240.000
+gate	vp	GNU 31.1	self	7	Fcons	44.000	1144.900	1153.892
+gate	vp	GNU 31.1	self	8	indirect_function	41.000	510.000	510.000
+gate	vp	GNU 31.1	self	9	get_keyelt	20.000	489.000	489.000
+gate	vp	GNU 31.1	self	10	possibly_translate_key_sequence	20.000	460.000	460.000
+seeded	valid	r56	total		(measured region)			228201.772
+seeded	valid	r56	inclusive	1	nelisp_eval_call_w	5.206	317.556	1143534.476
+seeded	valid	r56	inclusive	2	nl_eval_inner_w	5.206	810.449	1143216.920
+seeded	valid	r56	inclusive	3	nl_eval_inner_cons_w	5.134	798.390	1142289.759
+seeded	valid	r56	inclusive	4	nl_eic_let_run_w	1.003	235.900	454260.292
+seeded	valid	r56	inclusive	5	m5_fx_native_callout_row	7.947	1033.225	265291.551
+seeded	valid	r56	inclusive	6	m5_fx_run_body	3.986	22781.298	249960.763
+seeded	valid	r56	inclusive	7	nl_sf_progn_w	0.011	1.703	230971.479
+seeded	valid	r56	inclusive	8	nl_sf_progn_eval_w	0.026	0.934	230968.763
+seeded	valid	r56	inclusive	9	m5_fx_callout_prepared	6.018	744.224	224823.328
+seeded	valid	r56	inclusive	10	nl_eic_funcall_words	1.000	107.735	212480.772
+seeded	valid	r56	inclusive	11	key-valid-p [nc_4289]	1.000	1729.473	208501.549
+seeded	valid	r56	inclusive	12	m5_fx_call_words	0.948	128.973	200050.285
+seeded	valid	r56	inclusive	13	m5_fx_call_words_entry	0.953	134.322	199986.374
+seeded	valid	r56	inclusive	14	nc_call	61.083	1689.331	156147.794
+seeded	valid	r56	inclusive	15	nc_subr_call	4.005	326.418	100936.276
+seeded	valid	r56	inclusive	16	m5_fx_native_callout_prepared	3.002	509.199	79675.048
+seeded	valid	r56	inclusive	17	nlre--string-match-entry [nc_d_4733]	3.000	773.992	57116.418
+seeded	valid	r56	inclusive	18	nlre--string-match-entry [nc_4733]	3.000	1723.000	56338.571
+seeded	valid	r56	inclusive	19	m5_fx_call_subr_any	61.083	9521.582	53459.999
+seeded	valid	r56	inclusive	20	nlre--nat-sm [nc_d_4710]	3.000	713.992	44250.412
+seeded	valid	r56	self	1	m5_fx_run_body	3.986	22781.298	249960.763
+seeded	valid	r56	self	2	m5_fx_call_subr_any	61.083	9521.582	53459.999
+seeded	valid	r56	self	3	m5_fx_call_subr_resolved	42.290	5862.302	16980.796
+seeded	valid	r56	self	4	nl_directcall_invoke_id	85.332	5340.174	12297.620
+seeded	valid	r56	self	5	nlre--nat-publish [nc_4705]	2.000	5031.000	16680.000
+seeded	valid	r56	self	6	nl_subr_argv_call	45.213	4928.253	30748.419
+seeded	valid	r56	self	7	nc_enter	49.038	4704.288	4704.288
+seeded	valid	r56	self	8	nl_n4_push_words	56.218	4500.879	4500.879
+seeded	valid	r56	self	9	m5_rx_run	3.000	4430.000	4430.000
+seeded	valid	r56	self	10	nl_gv_fast	87.098	4091.503	4091.503
+seeded	valid	r56	self	11	nelisp_frame_stack_find_walk_bucket_m	17.218	3849.821	3850.506
+seeded	valid	r56	self	12	nlre--nat-sm [nc_4710]	3.000	3647.000	43532.381
+seeded	valid	r56	self	13	nelisp_frame_stack_find_in_frame_m	25.850	3467.945	7318.451
+seeded	valid	r56	self	14	nl_alloc_bytes	61.135	3423.560	6480.310
+seeded	valid	r56	self	15	nl_capture_filter_contains	29.853	3357.370	3889.640
+seeded	valid	r56	self	16	nelisp_frame_stack_find_kind_descend_m	2.878	3259.637	13670.916
+seeded	valid	r56	self	17	m5_fx_subr_argv	30.045	3103.892	34460.372
+seeded	valid	r56	self	18	nl_chunk_try_alloc	61.135	3056.750	3056.750
+seeded	valid	r56	self	19	nl_lex_walk	7.952	3029.685	3029.685
+seeded	valid	r56	self	20	nc_late_special_p	95.080	2856.400	2856.400
+seeded	valid	final	total		(measured region)			228199.520
+seeded	valid	final	inclusive	1	nelisp_eval_call_w	5.206	317.556	1143533.957
+seeded	valid	final	inclusive	2	nl_eval_inner_w	5.206	810.449	1143216.401
+seeded	valid	final	inclusive	3	nl_eval_inner_cons_w	5.134	798.390	1142289.240
+seeded	valid	final	inclusive	4	nl_eic_let_run_w	1.003	235.900	454258.408
+seeded	valid	final	inclusive	5	m5_fx_native_callout_row	7.947	1033.225	265290.806
+seeded	valid	final	inclusive	6	m5_fx_run_body	3.986	22781.298	249968.723
+seeded	valid	final	inclusive	7	nl_sf_progn_w	0.011	1.703	230974.733
+seeded	valid	final	inclusive	8	nl_sf_progn_eval_w	0.026	0.934	230972.016
+seeded	valid	final	inclusive	9	m5_fx_callout_prepared	6.018	744.224	224824.190
+seeded	valid	final	inclusive	10	nl_eic_funcall_words	1.000	107.735	212478.520
+seeded	valid	final	inclusive	11	key-valid-p [nc_4293]	1.000	1729.473	208498.041
+seeded	valid	final	inclusive	12	m5_fx_call_words	0.948	128.973	200047.666
+seeded	valid	final	inclusive	13	m5_fx_call_words_entry	0.953	134.322	199983.755
+seeded	valid	final	inclusive	14	nc_call	61.083	1689.331	156145.573
+seeded	valid	final	inclusive	15	nc_subr_call	4.005	326.418	100938.514
+seeded	valid	final	inclusive	16	m5_fx_native_callout_prepared	3.002	509.199	79677.170
+seeded	valid	final	inclusive	17	nlre--string-match-entry [nc_d_4737]	3.000	773.992	57115.533
+seeded	valid	final	inclusive	18	nlre--string-match-entry [nc_4737]	3.000	1723.000	56338.288
+seeded	valid	final	inclusive	19	m5_fx_call_subr_any	61.083	9521.582	53456.104
+seeded	valid	final	inclusive	20	nlre--nat-sm [nc_d_4714]	3.000	713.992	44249.973
+seeded	valid	final	self	1	m5_fx_run_body	3.986	22781.298	249968.723
+seeded	valid	final	self	2	m5_fx_call_subr_any	61.083	9521.582	53456.104
+seeded	valid	final	self	3	m5_fx_call_subr_resolved	42.290	5862.302	16984.612
+seeded	valid	final	self	4	nl_directcall_invoke_id	85.332	5340.174	12297.527
+seeded	valid	final	self	5	nlre--nat-publish [nc_4709]	2.000	5031.000	16680.000
+seeded	valid	final	self	6	nl_subr_argv_call	45.213	4928.253	30778.163
+seeded	valid	final	self	7	nc_enter	49.038	4704.288	4704.288
+seeded	valid	final	self	8	nl_n4_push_words	56.218	4500.879	4500.879
+seeded	valid	final	self	9	m5_rx_run	3.000	4430.000	4430.000
+seeded	valid	final	self	10	nl_gv_fast	87.098	4091.503	4091.503
+seeded	valid	final	self	11	nelisp_frame_stack_find_walk_bucket_m	17.218	3849.821	3850.506
+seeded	valid	final	self	12	nlre--nat-sm [nc_4714]	3.000	3647.000	43532.243
+seeded	valid	final	self	13	nelisp_frame_stack_find_in_frame_m	25.850	3467.945	7318.451
+seeded	valid	final	self	14	nl_alloc_bytes	61.135	3423.560	6480.310
+seeded	valid	final	self	15	nl_capture_filter_contains	29.853	3357.370	3889.640
+seeded	valid	final	self	16	nelisp_frame_stack_find_kind_descend_m	2.878	3259.637	13670.916
+seeded	valid	final	self	17	m5_fx_subr_argv	30.045	3103.892	34490.116
+seeded	valid	final	self	18	nl_chunk_try_alloc	61.135	3056.750	3056.750
+seeded	valid	final	self	19	nl_lex_walk	7.952	3029.685	3029.685
+seeded	valid	final	self	20	nc_late_special_p	95.080	2856.400	2856.400
+seeded	valid	GNU 31.1	total		(measured region)			19497.947
+seeded	valid	GNU 31.1	inclusive	1	eval_sub	12.000	983.000	93259.000
+seeded	valid	GNU 31.1	inclusive	2	funcall_lambda	3.000	171.000	72966.053
+seeded	valid	GNU 31.1	inclusive	3	exec_byte_code	2.000	4327.000	55817.473
+seeded	valid	GNU 31.1	inclusive	4	Flet	1.000	142.000	37854.893
+seeded	valid	GNU 31.1	inclusive	5	Ffuncall	2.000	118.000	37320.527
+seeded	valid	GNU 31.1	inclusive	6	funcall_general	2.000	84.000	37202.527
+seeded	valid	GNU 31.1	inclusive	7	apply_lambda	1.000	76.000	35993.527
+seeded	valid	GNU 31.1	inclusive	8	funcall_subr	10.000	475.000	8947.866
+seeded	valid	GNU 31.1	inclusive	9	Fstring_match	5.000	25.000	7601.287
+seeded	valid	GNU 31.1	inclusive	10	string_match_1	5.000	721.000	7576.287
+seeded	valid	GNU 31.1	inclusive	11	re_search	5.000	60.000	5328.928
+seeded	valid	GNU 31.1	inclusive	12	re_search_2	5.000	554.140	5268.928
+seeded	valid	GNU 31.1	inclusive	13	re_match_2_internal	4.000	4011.073	4542.540
+seeded	valid	GNU 31.1	inclusive	14	unbind_to	13.000	724.000	1752.000
+seeded	valid	GNU 31.1	inclusive	15	Fsubstring	4.000	243.000	1393.737
+seeded	valid	GNU 31.1	inclusive	16	specbind	3.000	193.000	1248.589
+seeded	valid	GNU 31.1	inclusive	17	set_internal	5.000	322.000	1108.000
+seeded	valid	GNU 31.1	inclusive	18	compile_pattern	5.000	534.675	1072.358
+seeded	valid	GNU 31.1	inclusive	19	bcall0	1.000	7.000	666.000
+seeded	valid	GNU 31.1	inclusive	20	assq_no_quit	1.001	629.524	629.524
+seeded	valid	GNU 31.1	self	1	exec_byte_code	2.000	4327.000	55817.473
+seeded	valid	GNU 31.1	self	2	re_match_2_internal	4.000	4011.073	4542.540
+seeded	valid	GNU 31.1	self	3	eval_sub	12.000	983.000	93259.000
+seeded	valid	GNU 31.1	self	4	unbind_to	13.000	724.000	1752.000
+seeded	valid	GNU 31.1	self	5	string_match_1	5.000	721.000	7576.287
+seeded	valid	GNU 31.1	self	6	assq_no_quit	1.001	629.524	629.524
+seeded	valid	GNU 31.1	self	7	re_search_2	5.000	554.140	5268.928
+seeded	valid	GNU 31.1	self	8	compile_pattern	5.000	534.675	1072.358
+seeded	valid	GNU 31.1	self	9	funcall_subr	10.000	475.000	8947.866
+seeded	valid	GNU 31.1	self	10	list_length	8.000	372.000	372.000
+seeded	valid	GNU 31.1	self	11	set_internal	5.000	322.000	1108.000
+seeded	valid	GNU 31.1	self	12	Fassq	6.000	299.000	299.000
+seeded	valid	GNU 31.1	self	13	validate_interval_range	4.000	264.000	320.000
+seeded	valid	GNU 31.1	self	14	Fsubstring	4.000	243.000	1393.737
+seeded	valid	GNU 31.1	self	15	Fstring_equal	4.997	224.887	292.852
+seeded	valid	GNU 31.1	self	16	execute_charset	5.002	209.082	209.082
+seeded	valid	GNU 31.1	self	17	allocate_string_data	4.003	208.243	209.683
+seeded	valid	GNU 31.1	self	18	Fcons	8.000	208.150	209.590
+seeded	valid	GNU 31.1	self	19	specbind	3.000	193.000	1248.589
+seeded	valid	GNU 31.1	self	20	store_symval_forwarding	6.001	174.024	174.024
+seeded	parse	r56	total		(measured region)			463891.057
+seeded	parse	r56	inclusive	1	nelisp_eval_call_w	5.206	317.556	2334199.679
+seeded	parse	r56	inclusive	2	nl_eval_inner_w	5.206	810.449	2333882.123
+seeded	parse	r56	inclusive	3	nl_eval_inner_cons_w	5.134	798.390	2332954.962
+seeded	parse	r56	inclusive	4	nl_eic_let_run_w	1.003	235.900	925637.705
+seeded	parse	r56	inclusive	5	m5_fx_native_callout_row	23.051	2996.608	680636.970
+seeded	parse	r56	inclusive	6	m5_fx_run_body	5.986	24825.298	477828.433
+seeded	parse	r56	inclusive	7	nl_sf_progn_w	0.011	1.703	466658.711
+seeded	parse	r56	inclusive	8	nl_sf_progn_eval_w	0.026	0.934	466655.994
+seeded	parse	r56	inclusive	9	nl_eic_funcall_words	1.000	107.735	448169.847
+seeded	parse	r56	inclusive	10	m5_fx_callout_prepared	6.018	744.224	448099.994
+seeded	parse	r56	inclusive	11	key-parse [nc_4288]	1.000	4422.472	444191.405
+seeded	parse	r56	inclusive	12	m5_fx_call_words	0.948	128.973	423517.331
+seeded	parse	r56	inclusive	13	m5_fx_call_words_entry	0.953	134.322	423450.895
+seeded	parse	r56	inclusive	14	nc_call	105.191	3051.552	403782.617
+seeded	parse	r56	inclusive	15	nc_subr_call	21.113	1763.525	301568.185
+seeded	parse	r56	inclusive	16	m5_fx_native_callout_prepared	20.111	3015.024	278871.035
+seeded	parse	r56	inclusive	17	nlre--string-match-entry [nc_d_4733]	20.000	2589.940	270386.059
+seeded	parse	r56	inclusive	18	nlre--string-match-entry [nc_4733]	20.000	11403.070	258563.059
+seeded	parse	r56	inclusive	19	nlre-string-match [nc_d_4743]	20.000	4759.992	192119.022
+seeded	parse	r56	inclusive	20	nlre-string-match [nc_4743]	20.000	5100.000	187355.733
+seeded	parse	r56	self	1	m5_fx_run_body	5.986	24825.298	477828.433
+seeded	parse	r56	self	2	nlre--nat-sm [nc_4710]	20.000	23876.000	172731.701
+seeded	parse	r56	self	3	nl_gv_fast	363.098	16376.503	16376.503
+seeded	parse	r56	self	4	nc_enter	158.038	16289.288	16289.288
+seeded	parse	r56	self	5	nlre--nat-cache-entry [nc_4692]	19.000	14117.000	55020.793
+seeded	parse	r56	self	6	nlre--sm-quick [nc_4731]	18.000	13770.000	41541.885
+seeded	parse	r56	self	7	m5_fx_call_subr_any	105.191	13613.822	98990.698
+seeded	parse	r56	self	8	wf_bytecode_w_varref	363.093	12205.893	36030.117
+seeded	parse	r56	self	9	nlre--string-match-entry [nc_4733]	20.000	11403.070	258563.059
+seeded	parse	r56	self	10	nl_directcall_invoke_id	113.332	9520.174	32376.399
+seeded	parse	r56	self	11	nl_ht_fast_find	41.014	9246.370	15939.536
+seeded	parse	r56	self	12	nc_late_special_p	289.080	8678.400	8678.400
+seeded	parse	r56	self	13	nl_n4_push_words	101.327	8109.546	8109.546
+seeded	parse	r56	self	14	nl_subr_argv_call	73.213	7980.253	66737.033
+seeded	parse	r56	self	15	nl_alloc_bytes	137.135	7679.560	14536.310
+seeded	parse	r56	self	16	nl_bi_strlen	152.003	6878.177	6878.177
+seeded	parse	r56	self	17	nl_chunk_try_alloc	137.135	6856.750	6856.750
+seeded	parse	r56	self	18	m5_fx_call_subr_resolved	46.290	6546.302	19041.107
+seeded	parse	r56	self	19	m5_fx_subr_argv	56.045	6499.892	76716.985
+seeded	parse	r56	self	20	m5_rx_scan	20.000	6135.000	9634.000
+seeded	parse	final	total		(measured region)			463892.258
+seeded	parse	final	inclusive	1	nelisp_eval_call_w	5.206	317.556	2334222.572
+seeded	parse	final	inclusive	2	nl_eval_inner_w	5.206	810.449	2333905.017
+seeded	parse	final	inclusive	3	nl_eval_inner_cons_w	5.134	798.390	2332977.856
+seeded	parse	final	inclusive	4	nl_eic_let_run_w	1.003	235.900	925644.114
+seeded	parse	final	inclusive	5	m5_fx_native_callout_row	23.051	2996.608	680636.392
+seeded	parse	final	inclusive	6	m5_fx_run_body	5.986	24825.298	477835.301
+seeded	parse	final	inclusive	7	nl_sf_progn_w	0.011	1.703	466667.798
+seeded	parse	final	inclusive	8	nl_sf_progn_eval_w	0.026	0.934	466665.082
+seeded	parse	final	inclusive	9	nl_eic_funcall_words	1.000	107.735	448170.838
+seeded	parse	final	inclusive	10	m5_fx_callout_prepared	6.018	744.224	448100.843
+seeded	parse	final	inclusive	11	key-parse [nc_4292]	1.000	4422.472	444190.048
+seeded	parse	final	inclusive	12	m5_fx_call_words	0.948	128.973	423516.162
+seeded	parse	final	inclusive	13	m5_fx_call_words_entry	0.953	134.322	423449.726
+seeded	parse	final	inclusive	14	nc_call	105.191	3051.552	403780.215
+seeded	parse	final	inclusive	15	nc_subr_call	21.113	1763.525	301567.005
+seeded	parse	final	inclusive	16	m5_fx_native_callout_prepared	20.111	3015.024	278870.602
+seeded	parse	final	inclusive	17	nlre--string-match-entry [nc_d_4737]	20.000	2589.940	270385.733
+seeded	parse	final	inclusive	18	nlre--string-match-entry [nc_4737]	20.000	11403.070	258562.494
+seeded	parse	final	inclusive	19	nlre-string-match [nc_d_4747]	20.000	4759.992	192118.457
+seeded	parse	final	inclusive	20	nlre-string-match [nc_4747]	20.000	5100.000	187355.010
+seeded	parse	final	self	1	m5_fx_run_body	5.986	24825.298	477835.301
+seeded	parse	final	self	2	nlre--nat-sm [nc_4714]	20.000	23876.000	172731.280
+seeded	parse	final	self	3	nl_gv_fast	363.098	16376.503	16376.503
+seeded	parse	final	self	4	nc_enter	158.038	16289.288	16289.288
+seeded	parse	final	self	5	nlre--nat-cache-entry [nc_4696]	19.000	14117.000	55020.793
+seeded	parse	final	self	6	nlre--sm-quick [nc_4735]	18.000	13770.000	41541.885
+seeded	parse	final	self	7	m5_fx_call_subr_any	105.191	13613.822	98989.663
+seeded	parse	final	self	8	wf_bytecode_w_varref	363.093	12205.893	36030.117
+seeded	parse	final	self	9	nlre--string-match-entry [nc_4737]	20.000	11403.070	258562.494
+seeded	parse	final	self	10	nl_directcall_invoke_id	113.332	9520.174	32376.826
+seeded	parse	final	self	11	nl_ht_fast_find	41.014	9246.588	15939.948
+seeded	parse	final	self	12	nc_late_special_p	289.080	8678.400	8678.400
+seeded	parse	final	self	13	nl_n4_push_words	101.327	8109.546	8109.546
+seeded	parse	final	self	14	nl_subr_argv_call	73.213	7980.253	66737.033
+seeded	parse	final	self	15	nl_alloc_bytes	137.135	7679.560	14536.310
+seeded	parse	final	self	16	nl_bi_strlen	152.003	6878.177	6878.177
+seeded	parse	final	self	17	nl_chunk_try_alloc	137.135	6856.750	6856.750
+seeded	parse	final	self	18	m5_fx_call_subr_resolved	46.290	6546.302	19043.003
+seeded	parse	final	self	19	m5_fx_subr_argv	56.045	6499.892	76716.985
+seeded	parse	final	self	20	m5_rx_scan	20.000	6135.000	9634.000
+seeded	parse	GNU 31.1	total		(measured region)			36253.539
+seeded	parse	GNU 31.1	inclusive	1	eval_sub	12.000	983.000	177036.889
+seeded	parse	GNU 31.1	inclusive	2	funcall_lambda	3.000	171.000	139988.350
+seeded	parse	GNU 31.1	inclusive	3	exec_byte_code	2.000	7853.000	106084.214
+seeded	parse	GNU 31.1	inclusive	4	Flet	1.000	142.000	71366.078
+seeded	parse	GNU 31.1	inclusive	5	Ffuncall	2.000	118.000	70831.675
+seeded	parse	GNU 31.1	inclusive	6	funcall_general	2.000	84.000	70713.675
+seeded	parse	GNU 31.1	inclusive	7	apply_lambda	1.000	76.000	69504.675
+seeded	parse	GNU 31.1	inclusive	8	funcall_subr	29.000	1684.000	21693.647
+seeded	parse	GNU 31.1	inclusive	9	Fstring_match	20.000	100.000	17247.255
+seeded	parse	GNU 31.1	inclusive	10	string_match_1	20.000	2124.000	17147.255
+seeded	parse	GNU 31.1	inclusive	11	compile_pattern	20.000	4335.477	7134.004
+seeded	parse	GNU 31.1	inclusive	12	re_search	20.000	240.000	6415.251
+seeded	parse	GNU 31.1	inclusive	13	re_search_2	20.000	2340.467	6175.251
+seeded	parse	GNU 31.1	inclusive	14	re_match_2_internal	5.000	2386.037	3147.079
+seeded	parse	GNU 31.1	inclusive	15	unbind_to	28.000	1540.000	2601.000
+seeded	parse	GNU 31.1	inclusive	16	Fstring_equal	27.991	1259.588	1787.420
+seeded	parse	GNU 31.1	inclusive	17	Fsubstring	5.000	306.000	1762.545
+seeded	parse	GNU 31.1	inclusive	18	internal_equal_1	35.992	1333.758	1354.943
+seeded	parse	GNU 31.1	inclusive	19	specbind	3.000	193.000	1248.589
+seeded	parse	GNU 31.1	inclusive	20	Fassoc	2.000	578.000	1222.000
+seeded	parse	GNU 31.1	self	1	exec_byte_code	2.000	7853.000	106084.214
+seeded	parse	GNU 31.1	self	2	compile_pattern	20.000	4335.477	7134.004
+seeded	parse	GNU 31.1	self	3	re_match_2_internal	5.000	2386.037	3147.079
+seeded	parse	GNU 31.1	self	4	re_search_2	20.000	2340.467	6175.251
+seeded	parse	GNU 31.1	self	5	string_match_1	20.000	2124.000	17147.255
+seeded	parse	GNU 31.1	self	6	funcall_subr	29.000	1684.000	21693.647
+seeded	parse	GNU 31.1	self	7	unbind_to	28.000	1540.000	2601.000
+seeded	parse	GNU 31.1	self	8	internal_equal_1	35.992	1333.758	1354.943
+seeded	parse	GNU 31.1	self	9	Fstring_equal	27.991	1259.588	1787.420
+seeded	parse	GNU 31.1	self	10	eval_sub	12.000	983.000	177036.889
+seeded	parse	GNU 31.1	self	11	RE_SETUP_SYNTAX_TABLE_FOR_OBJECT	20.000	680.000	680.000
+seeded	parse	GNU 31.1	self	12	assq_no_quit	1.001	629.524	629.524
+seeded	parse	GNU 31.1	self	13	Fassoc	2.000	578.000	1222.000
+seeded	parse	GNU 31.1	self	14	0x0000000000162120	28.991	549.018	549.018
+seeded	parse	GNU 31.1	self	15	execute_charset	9.000	405.000	405.000
+seeded	parse	GNU 31.1	self	16	list_length	9.000	403.000	403.000
+seeded	parse	GNU 31.1	self	17	Fassq	7.000	353.000	353.000
+seeded	parse	GNU 31.1	self	18	validate_interval_range	5.000	330.000	400.000
+seeded	parse	GNU 31.1	self	19	record_unwind_protect_ptr	25.000	325.000	325.000
+seeded	parse	GNU 31.1	self	20	set_internal	5.000	322.000	1108.000
+seeded	restore	r56	total		(measured region)			49019.735
+seeded	restore	r56	inclusive	1	nelisp_eval_call_w	5.155	314.455	240362.912
+seeded	restore	r56	inclusive	2	nl_eval_inner_w	5.155	807.325	240048.457
+seeded	restore	r56	inclusive	3	nl_eval_inner_cons_w	5.135	798.464	239130.492
+seeded	restore	r56	inclusive	4	nl_eic_let_run_w	1.003	235.900	96181.483
+seeded	restore	r56	inclusive	5	nl_sf_progn_w	0.011	1.703	52359.813
+seeded	restore	r56	inclusive	6	nl_sf_progn_eval_w	0.026	0.934	52357.097
+seeded	restore	r56	inclusive	7	m5_fx_callout_prepared	2.036	275.592	48921.127
+seeded	restore	r56	inclusive	8	m5_fx_native_callout_row	1.958	254.583	48301.605
+seeded	restore	r56	inclusive	9	nc_call	25.125	688.425	35055.012
+seeded	restore	r56	inclusive	10	nl_eic_funcall_words	1.000	117.302	33298.525
+seeded	restore	r56	self	1	m5_fx_call_subr_any	25.125	3691.001	13320.483
+seeded	restore	r56	self	2	nelisp_frame_local_special_walk	3.035	2292.650	5003.253
+seeded	restore	r56	self	3	nl_capture_filter_contains	24.163	1826.760	1829.860
+seeded	restore	r56	self	4	vconcat [nc_4847]	1.004	1516.496	9160.189
+seeded	restore	r56	self	5	fixnump [nc_d_4265]	6.005	1429.182	9407.125
+seeded	restore	r56	self	6	emacs-stub--set-match-data-spine-adapter [nc_4244]	1.001	1332.548	29151.675
+seeded	restore	r56	self	7	nlre--set-match-data-entry [nc_4725]	1.001	1187.056	20249.534
+seeded	restore	r56	self	8	nc_enter	13.058	1141.958	1141.958
+seeded	restore	r56	self	9	fixnump [nc_4265]	6.007	1129.161	7975.118
+seeded	restore	r56	self	10	nl_directcall_invoke_id	15.426	1128.894	2686.406
+seeded	restore	final	total		(measured region)			49021.206
+seeded	restore	final	inclusive	1	nelisp_eval_call_w	5.155	314.455	240387.848
+seeded	restore	final	inclusive	2	nl_eval_inner_w	5.155	807.325	240073.392
+seeded	restore	final	inclusive	3	nl_eval_inner_cons_w	5.135	798.464	239155.428
+seeded	restore	final	inclusive	4	nl_eic_let_run_w	1.003	235.900	96187.845
+seeded	restore	final	inclusive	5	nl_sf_progn_w	0.011	1.703	52368.163
+seeded	restore	final	inclusive	6	nl_sf_progn_eval_w	0.026	0.934	52365.447
+seeded	restore	final	inclusive	7	m5_fx_callout_prepared	2.036	275.592	48922.018
+seeded	restore	final	inclusive	8	m5_fx_native_callout_row	1.958	254.583	48301.815
+seeded	restore	final	inclusive	9	nc_call	25.125	688.425	35055.497
+seeded	restore	final	inclusive	10	nl_eic_funcall_words	1.000	117.302	33300.206
+seeded	restore	final	self	1	m5_fx_call_subr_any	25.125	3691.001	13321.323
+seeded	restore	final	self	2	nelisp_frame_local_special_walk	3.035	2292.650	5003.253
+seeded	restore	final	self	3	nl_capture_filter_contains	24.163	1826.760	1829.860
+seeded	restore	final	self	4	vconcat [nc_4851]	1.004	1516.496	9159.559
+seeded	restore	final	self	5	fixnump [nc_d_4269]	6.005	1429.182	9406.560
+seeded	restore	final	self	6	emacs-stub--set-match-data-spine-adapter [nc_4248]	1.001	1332.548	29151.320
+seeded	restore	final	self	7	nlre--set-match-data-entry [nc_4729]	1.001	1187.056	20249.744
+seeded	restore	final	self	8	nc_enter	13.058	1141.958	1141.958
+seeded	restore	final	self	9	fixnump [nc_4269]	6.007	1129.161	7975.118
+seeded	restore	final	self	10	nl_directcall_invoke_id	15.426	1128.894	2686.518
+seeded	restore	GNU 31.1	total		(measured region)			3581.364
+seeded	restore	GNU 31.1	inclusive	1	eval_sub	13.000	1081.000	10229.728
+seeded	restore	GNU 31.1	inclusive	2	Flet	1.000	142.000	6021.728
+seeded	restore	GNU 31.1	inclusive	3	Ffuncall	1.000	59.000	4828.364
+seeded	restore	GNU 31.1	inclusive	4	funcall_general	1.000	42.000	4769.364
+seeded	restore	GNU 31.1	inclusive	5	funcall_lambda	1.000	85.000	1146.000
+seeded	restore	GNU 31.1	inclusive	6	list_length	8.000	398.000	398.000
+seeded	restore	GNU 31.1	inclusive	7	unbind_to	2.000	134.000	398.000
+seeded	restore	GNU 31.1	inclusive	8	Fassq	8.000	380.000	380.000
+seeded	restore	GNU 31.1	inclusive	9	specbind	2.000	134.000	366.000
+seeded	restore	GNU 31.1	inclusive	10	Fsetq	1.000	43.000	364.000
+seeded	restore	GNU 31.1	self	1	eval_sub	13.000	1081.000	10229.728
+seeded	restore	GNU 31.1	self	2	list_length	8.000	398.000	398.000
+seeded	restore	GNU 31.1	self	3	Fassq	8.000	380.000	380.000
+seeded	restore	GNU 31.1	self	4	set_internal	4.000	220.000	336.000
+seeded	restore	GNU 31.1	self	5	Fmemq	1.000	163.000	163.000
+seeded	restore	GNU 31.1	self	6	Fset_match_data	1.000	160.000	265.000
+seeded	restore	GNU 31.1	self	7	Flet	1.000	142.000	6021.728
+seeded	restore	GNU 31.1	self	8	specbind	2.000	134.000	366.000
+seeded	restore	GNU 31.1	self	9	unbind_to	2.000	134.000	398.000
+seeded	restore	GNU 31.1	self	10	store_symval_forwarding	4.000	116.000	116.000
+parts	string-tail-0	r56	total		(measured region)			25057.188
+parts	string-tail-0	r56	inclusive	1	wf_bytecode_execute_frame	1.000	420.368	49159.790
+parts	string-tail-0	r56	inclusive	2	wf_bytecode_w_fast_run	1.002	653.217	48545.423
+parts	string-tail-0	r56	inclusive	3	wf_bytecode_call	2.000	388.000	47821.205
+parts	string-tail-0	r56	inclusive	4	nl_n4_named_apply_w	1.000	155.000	47449.160
+parts	string-tail-0	r56	inclusive	5	nc_call	24.000	668.000	28940.000
+parts	string-tail-0	r56	inclusive	6	wf_bytecode_w_function	1.000	197.000	24609.603
+parts	string-tail-0	r56	inclusive	7	nl_apply_function_w	1.000	22.000	22459.972
+parts	string-tail-0	r56	inclusive	8	nl_n4_apply_raw_w	1.000	381.000	22236.972
+parts	string-tail-0	r56	inclusive	9	nl_apply_closure_or_lambda_w	1.000	212.000	21493.972
+parts	string-tail-0	r56	inclusive	10	nl_apply_lambda_fx_w	1.000	67.000	21165.972
+parts	string-tail-0	r56	self	1	m5_fx_call_subr_any	24.000	3933.000	14955.000
+parts	string-tail-0	r56	self	2	nl_subr_argv_call	17.000	1853.000	5431.000
+parts	string-tail-0	r56	self	3	nl_n4_push_words	18.000	1638.000	1638.000
+parts	string-tail-0	r56	self	4	m5_fx_subr_argv	17.000	1532.000	9462.000
+parts	string-tail-0	r56	self	5	nl_directcall_invoke_id	21.000	1057.000	1243.000
+parts	string-tail-0	r56	self	6	emacs-keymap-builtins--store-binding [nc_4210]	1.000	757.000	12392.000
+parts	string-tail-0	r56	self	7	emacs-keymap-builtins--define-key [nc_4200]	1.000	729.000	19526.972
+parts	string-tail-0	r56	self	8	nc_call	24.000	668.000	28940.000
+parts	string-tail-0	r56	self	9	wf_bytecode_w_fast_run	1.002	653.217	48545.423
+parts	string-tail-0	r56	self	10	m5_fx_env_ok	1.002	625.560	625.560
+parts	string-tail-0	final	total		(measured region)			8522.188
+parts	string-tail-0	final	inclusive	1	wf_bytecode_execute_frame	1.000	420.368	16089.790
+parts	string-tail-0	final	inclusive	2	wf_bytecode_w_fast_run	1.002	653.217	15475.423
+parts	string-tail-0	final	inclusive	3	wf_bytecode_call	2.000	388.000	14751.205
+parts	string-tail-0	final	inclusive	4	nl_n4_named_apply_w	1.000	155.000	14379.160
+parts	string-tail-0	final	inclusive	5	wf_bytecode_w_function	1.000	197.000	8074.602
+parts	string-tail-0	final	inclusive	6	nl_apply_function_w	1.000	22.000	5924.972
+parts	string-tail-0	final	inclusive	7	nl_n4_apply_raw_w	1.000	381.000	5701.972
+parts	string-tail-0	final	inclusive	8	nl_apply_closure_or_lambda_w	1.000	212.000	4958.972
+parts	string-tail-0	final	inclusive	9	nl_apply_lambda_fx_w	1.000	67.000	4630.972
+parts	string-tail-0	final	inclusive	10	m5_fx_apply_w	1.000	410.000	3572.972
+parts	string-tail-0	final	self	1	emacs-keymap-builtins--define-key [nc_4200]	1.000	796.000	2991.972
+parts	string-tail-0	final	self	2	emacs-keymap-builtins--store-binding [nc_4212]	1.000	768.000	1512.000
+parts	string-tail-0	final	self	3	wf_bytecode_w_fast_run	1.002	653.217	15475.423
+parts	string-tail-0	final	self	4	m5_fx_env_ok	1.002	625.560	625.560
+parts	string-tail-0	final	self	5	wf_bytecode_execute_frame	1.000	420.368	16089.790
+parts	string-tail-0	final	self	6	m5_fx_apply_w	1.000	410.000	3572.972
+parts	string-tail-0	final	self	7	wf_bytecode_call	2.000	388.000	14751.205
+parts	string-tail-0	final	self	8	nl_n4_apply_raw_w	1.000	381.000	5701.972
+parts	string-tail-0	final	self	9	emacs-keymap-builtins--store-binding [nc_d_4212]	1.000	237.988	1784.973
+parts	string-tail-0	final	self	10	wf_bytecode_literal_value_w	1.000	228.000	281.000
+parts	string-tail-0	GNU 31.1	total		(measured region)			781.023
+parts	string-tail-0	GNU 31.1	inclusive	1	funcall_subr	1.000	73.000	323.000
+parts	string-tail-0	GNU 31.1	inclusive	2	Fdefine_key	1.000	90.000	250.000
+parts	string-tail-0	GNU 31.1	inclusive	3	store_in_keymap	1.000	86.000	86.000
+parts	string-tail-0	GNU 31.1	inclusive	4	get_keymap	1.000	34.000	34.000
+parts	string-tail-0	GNU 31.1	inclusive	5	Faref	1.000	23.000	23.000
+parts	string-tail-0	GNU 31.1	inclusive	6	possibly_translate_key_sequence	1.000	17.000	17.000
+parts	string-tail-0	GNU 31.1	self	1	Fdefine_key	1.000	90.000	250.000
+parts	string-tail-0	GNU 31.1	self	2	store_in_keymap	1.000	86.000	86.000
+parts	string-tail-0	GNU 31.1	self	3	funcall_subr	1.000	73.000	323.000
+parts	string-tail-0	GNU 31.1	self	4	get_keymap	1.000	34.000	34.000
+parts	string-tail-0	GNU 31.1	self	5	Faref	1.000	23.000	23.000
+parts	string-tail-0	GNU 31.1	self	6	possibly_translate_key_sequence	1.000	17.000	17.000
+parts	string-tail-16	r56	total		(measured region)			31350.675
+parts	string-tail-16	r56	inclusive	1	wf_bytecode_execute_frame	1.000	420.368	61746.765
+parts	string-tail-16	r56	inclusive	2	wf_bytecode_w_fast_run	1.002	653.217	61132.397
+parts	string-tail-16	r56	inclusive	3	wf_bytecode_call	2.000	388.000	60408.180
+parts	string-tail-16	r56	inclusive	4	nl_n4_named_apply_w	1.000	155.000	60036.135
+parts	string-tail-16	r56	inclusive	5	nc_call	22.000	614.000	32932.488
+parts	string-tail-16	r56	inclusive	6	wf_bytecode_w_function	1.000	197.000	30903.090
+parts	string-tail-16	r56	inclusive	7	nl_apply_function_w	1.000	22.000	28753.460
+parts	string-tail-16	r56	inclusive	8	nl_n4_apply_raw_w	1.000	381.000	28530.460
+parts	string-tail-16	r56	inclusive	9	nl_apply_closure_or_lambda_w	1.000	212.000	27787.460
+parts	string-tail-16	r56	inclusive	10	nl_apply_lambda_fx_w	1.000	67.000	27459.460
+parts	string-tail-16	r56	self	1	emacs-keymap-builtins--store-alist [nc_12017]	1.000	5388.000	8363.000
+parts	string-tail-16	r56	self	2	m5_fx_call_subr_any	22.000	3581.000	12708.000
+parts	string-tail-16	r56	self	3	wf_bytecode_w_eqw	36.000	1980.000	1980.000
+parts	string-tail-16	r56	self	4	nl_subr_argv_call	15.000	1635.000	4116.000
+parts	string-tail-16	r56	self	5	nl_n4_push_words	16.000	1456.000	1456.000
+parts	string-tail-16	r56	self	6	m5_fx_subr_argv	15.000	1330.000	7651.000
+parts	string-tail-16	r56	self	7	nl_directcall_invoke_id	19.000	973.000	1159.000
+parts	string-tail-16	r56	self	8	emacs-keymap-builtins--store-binding [nc_4210]	1.000	783.000	18685.487
+parts	string-tail-16	r56	self	9	emacs-keymap-builtins--define-key [nc_4200]	1.000	729.000	25820.460
+parts	string-tail-16	r56	self	10	wf_bytecode_w_fast_run	1.002	653.217	61132.397
+parts	string-tail-16	final	total		(measured region)			13590.192
+parts	string-tail-16	final	inclusive	1	wf_bytecode_execute_frame	1.000	420.368	26225.800
+parts	string-tail-16	final	inclusive	2	wf_bytecode_w_fast_run	1.002	653.217	25611.432
+parts	string-tail-16	final	inclusive	3	wf_bytecode_call	2.000	388.000	24887.215
+parts	string-tail-16	final	inclusive	4	nl_n4_named_apply_w	1.000	155.000	24515.170
+parts	string-tail-16	final	inclusive	5	wf_bytecode_w_function	1.000	197.000	13142.608
+parts	string-tail-16	final	inclusive	6	nl_apply_function_w	1.000	22.000	10992.978
+parts	string-tail-16	final	inclusive	7	nl_n4_apply_raw_w	1.000	381.000	10769.978
+parts	string-tail-16	final	inclusive	8	nl_apply_closure_or_lambda_w	1.000	212.000	10026.978
+parts	string-tail-16	final	inclusive	9	nl_apply_lambda_fx_w	1.000	67.000	9698.978
+parts	string-tail-16	final	inclusive	10	m5_fx_apply_w	1.000	410.000	8640.978
+parts	string-tail-16	final	self	1	emacs-keymap-builtins--store-alist [nc_4211]	1.000	3700.000	4805.000
+parts	string-tail-16	final	self	2	emacs-keymap-builtins--store-binding [nc_4212]	1.000	814.000	6580.005
+parts	string-tail-16	final	self	3	emacs-keymap-builtins--define-key [nc_4200]	1.000	796.000	8059.977
+parts	string-tail-16	final	self	4	wf_bytecode_w_fast_run	1.002	653.217	25611.432
+parts	string-tail-16	final	self	5	m5_fx_env_ok	1.005	627.120	627.120
+parts	string-tail-16	final	self	6	wf_bytecode_execute_frame	1.000	420.368	26225.800
+parts	string-tail-16	final	self	7	nc_enter	4.000	412.000	412.000
+parts	string-tail-16	final	self	8	m5_fx_apply_w	1.000	410.000	8640.978
+parts	string-tail-16	final	self	9	nc_late_special_p	13.000	390.000	390.000
+parts	string-tail-16	final	self	10	wf_bytecode_call	2.000	388.000	24887.215
+parts	string-tail-16	GNU 31.1	total		(measured region)			1261.023
+parts	string-tail-16	GNU 31.1	inclusive	1	funcall_subr	1.000	73.000	803.000
+parts	string-tail-16	GNU 31.1	inclusive	2	Fdefine_key	1.000	90.000	730.000
+parts	string-tail-16	GNU 31.1	inclusive	3	store_in_keymap	1.000	566.000	566.000
+parts	string-tail-16	GNU 31.1	inclusive	4	get_keymap	1.000	34.000	34.000
+parts	string-tail-16	GNU 31.1	inclusive	5	Faref	1.000	23.000	23.000
+parts	string-tail-16	GNU 31.1	inclusive	6	possibly_translate_key_sequence	1.000	17.000	17.000
+parts	string-tail-16	GNU 31.1	self	1	store_in_keymap	1.000	566.000	566.000
+parts	string-tail-16	GNU 31.1	self	2	Fdefine_key	1.000	90.000	730.000
+parts	string-tail-16	GNU 31.1	self	3	funcall_subr	1.000	73.000	803.000
+parts	string-tail-16	GNU 31.1	self	4	get_keymap	1.000	34.000	34.000
+parts	string-tail-16	GNU 31.1	self	5	Faref	1.000	23.000	23.000
+parts	string-tail-16	GNU 31.1	self	6	possibly_translate_key_sequence	1.000	17.000	17.000
+parts	string-tail-64	r56	total		(measured region)			48822.675
+parts	string-tail-64	r56	inclusive	1	wf_bytecode_execute_frame	1.000	420.368	96690.765
+parts	string-tail-64	r56	inclusive	2	wf_bytecode_w_fast_run	1.002	653.217	96076.398
+parts	string-tail-64	r56	inclusive	3	wf_bytecode_call	2.000	388.000	95352.180
+parts	string-tail-64	r56	inclusive	4	nl_n4_named_apply_w	1.000	155.000	94980.135
+parts	string-tail-64	r56	inclusive	5	nc_call	22.000	614.000	50404.488
+parts	string-tail-64	r56	inclusive	6	wf_bytecode_w_function	1.000	197.000	48375.090
+parts	string-tail-64	r56	inclusive	7	nl_apply_function_w	1.000	22.000	46225.460
+parts	string-tail-64	r56	inclusive	8	nl_n4_apply_raw_w	1.000	381.000	46002.460
+parts	string-tail-64	r56	inclusive	9	nl_apply_closure_or_lambda_w	1.000	212.000	45259.460
+parts	string-tail-64	r56	inclusive	10	nl_apply_lambda_fx_w	1.000	67.000	44931.460
+parts	string-tail-64	r56	self	1	emacs-keymap-builtins--store-alist [nc_12017]	1.000	17580.000	25835.000
+parts	string-tail-64	r56	self	2	wf_bytecode_w_eqw	132.000	7260.000	7260.000
+parts	string-tail-64	r56	self	3	m5_fx_call_subr_any	22.000	3581.000	12708.000
+parts	string-tail-64	r56	self	4	nl_subr_argv_call	15.000	1635.000	4116.000
+parts	string-tail-64	r56	self	5	nl_n4_push_words	16.000	1456.000	1456.000
+parts	string-tail-64	r56	self	6	m5_fx_subr_argv	15.000	1330.000	7651.000
+parts	string-tail-64	r56	self	7	nl_directcall_invoke_id	19.000	973.000	1159.000
+parts	string-tail-64	r56	self	8	emacs-keymap-builtins--store-binding [nc_4210]	1.000	783.000	36157.488
+parts	string-tail-64	r56	self	9	emacs-keymap-builtins--define-key [nc_4200]	1.000	729.000	43292.460
+parts	string-tail-64	r56	self	10	wf_bytecode_w_fast_run	1.002	653.217	96076.398
+parts	string-tail-64	final	total		(measured region)			21077.562
+parts	string-tail-64	final	inclusive	1	wf_bytecode_execute_frame	1.000	420.368	41200.540
+parts	string-tail-64	final	inclusive	2	wf_bytecode_w_fast_run	1.002	653.217	40586.173
+parts	string-tail-64	final	inclusive	3	wf_bytecode_call	2.000	388.000	39861.955
+parts	string-tail-64	final	inclusive	4	nl_n4_named_apply_w	1.000	155.000	39490.540
+parts	string-tail-64	final	inclusive	5	wf_bytecode_w_function	1.000	197.000	20629.978
+parts	string-tail-64	final	inclusive	6	nl_apply_function_w	1.000	22.000	18480.978
+parts	string-tail-64	final	inclusive	7	nl_n4_apply_raw_w	1.000	381.000	18257.978
+parts	string-tail-64	final	inclusive	8	nl_apply_closure_or_lambda_w	1.000	212.000	17514.978
+parts	string-tail-64	final	inclusive	9	nl_apply_lambda_fx_w	1.000	67.000	17186.978
+parts	string-tail-64	final	inclusive	10	m5_fx_apply_w	1.000	410.000	16128.978
+parts	string-tail-64	final	self	1	emacs-keymap-builtins--store-alist [nc_4211]	1.000	11188.000	12293.000
+parts	string-tail-64	final	self	2	emacs-keymap-builtins--store-binding [nc_4212]	1.000	814.000	14068.005
+parts	string-tail-64	final	self	3	emacs-keymap-builtins--define-key [nc_4200]	1.000	796.000	15547.978
+parts	string-tail-64	final	self	4	wf_bytecode_w_fast_run	1.002	653.217	40586.173
+parts	string-tail-64	final	self	5	m5_fx_env_ok	1.005	627.120	627.120
+parts	string-tail-64	final	self	6	wf_bytecode_execute_frame	1.000	420.368	41200.540
+parts	string-tail-64	final	self	7	nc_enter	4.000	412.000	412.000
+parts	string-tail-64	final	self	8	m5_fx_apply_w	1.000	410.000	16128.978
+parts	string-tail-64	final	self	9	nc_late_special_p	13.000	390.000	390.000
+parts	string-tail-64	final	self	10	wf_bytecode_call	2.000	388.000	39861.955
+parts	string-tail-64	GNU 31.1	total		(measured region)			2701.023
+parts	string-tail-64	GNU 31.1	inclusive	1	funcall_subr	1.000	73.000	2243.000
+parts	string-tail-64	GNU 31.1	inclusive	2	Fdefine_key	1.000	90.000	2170.000
+parts	string-tail-64	GNU 31.1	inclusive	3	store_in_keymap	1.000	2006.000	2006.000
+parts	string-tail-64	GNU 31.1	inclusive	4	get_keymap	1.000	34.000	34.000
+parts	string-tail-64	GNU 31.1	inclusive	5	Faref	1.000	23.000	23.000
+parts	string-tail-64	GNU 31.1	inclusive	6	possibly_translate_key_sequence	1.000	17.000	17.000
+parts	string-tail-64	GNU 31.1	self	1	store_in_keymap	1.000	2006.000	2006.000
+parts	string-tail-64	GNU 31.1	self	2	Fdefine_key	1.000	90.000	2170.000
+parts	string-tail-64	GNU 31.1	self	3	funcall_subr	1.000	73.000	2243.000
+parts	string-tail-64	GNU 31.1	self	4	get_keymap	1.000	34.000	34.000
+parts	string-tail-64	GNU 31.1	self	5	Faref	1.000	23.000	23.000
+parts	string-tail-64	GNU 31.1	self	6	possibly_translate_key_sequence	1.000	17.000	17.000
+parts	string-tail-256	r56	total		(measured region)			118710.675
+parts	string-tail-256	r56	inclusive	1	wf_bytecode_execute_frame	1.000	420.368	236466.765
+parts	string-tail-256	r56	inclusive	2	wf_bytecode_w_fast_run	1.002	653.217	235852.397
+parts	string-tail-256	r56	inclusive	3	wf_bytecode_call	2.000	388.000	235128.180
+parts	string-tail-256	r56	inclusive	4	nl_n4_named_apply_w	1.000	155.000	234756.135
+parts	string-tail-256	r56	inclusive	5	nc_call	22.000	614.000	120292.488
+parts	string-tail-256	r56	inclusive	6	wf_bytecode_w_function	1.000	197.000	118263.090
+parts	string-tail-256	r56	inclusive	7	nl_apply_function_w	1.000	22.000	116113.460
+parts	string-tail-256	r56	inclusive	8	nl_n4_apply_raw_w	1.000	381.000	115890.460
+parts	string-tail-256	r56	inclusive	9	nl_apply_closure_or_lambda_w	1.000	212.000	115147.460
+parts	string-tail-256	r56	inclusive	10	nl_apply_lambda_fx_w	1.000	67.000	114819.460
+parts	string-tail-256	r56	self	1	emacs-keymap-builtins--store-alist [nc_12017]	1.000	66348.000	95723.000
+parts	string-tail-256	r56	self	2	wf_bytecode_w_eqw	516.000	28380.000	28380.000
+parts	string-tail-256	r56	self	3	m5_fx_call_subr_any	22.000	3581.000	12708.000
+parts	string-tail-256	r56	self	4	nl_subr_argv_call	15.000	1635.000	4116.000
+parts	string-tail-256	r56	self	5	nl_n4_push_words	16.000	1456.000	1456.000
+parts	string-tail-256	r56	self	6	m5_fx_subr_argv	15.000	1330.000	7651.000
+parts	string-tail-256	r56	self	7	nl_directcall_invoke_id	19.000	973.000	1159.000
+parts	string-tail-256	r56	self	8	emacs-keymap-builtins--store-binding [nc_4210]	1.000	783.000	106045.488
+parts	string-tail-256	r56	self	9	emacs-keymap-builtins--define-key [nc_4200]	1.000	729.000	113180.460
+parts	string-tail-256	r56	self	10	wf_bytecode_w_fast_run	1.002	653.217	235852.397
+parts	string-tail-256	final	total		(measured region)			51030.192
+parts	string-tail-256	final	inclusive	1	wf_bytecode_execute_frame	1.000	420.368	101105.800
+parts	string-tail-256	final	inclusive	2	wf_bytecode_w_fast_run	1.002	653.217	100491.432
+parts	string-tail-256	final	inclusive	3	wf_bytecode_call	2.000	388.000	99767.215
+parts	string-tail-256	final	inclusive	4	nl_n4_named_apply_w	1.000	155.000	99395.170
+parts	string-tail-256	final	inclusive	5	wf_bytecode_w_function	1.000	197.000	50582.607
+parts	string-tail-256	final	inclusive	6	nl_apply_function_w	1.000	22.000	48432.978
+parts	string-tail-256	final	inclusive	7	nl_n4_apply_raw_w	1.000	381.000	48209.978
+parts	string-tail-256	final	inclusive	8	nl_apply_closure_or_lambda_w	1.000	212.000	47466.978
+parts	string-tail-256	final	inclusive	9	nl_apply_lambda_fx_w	1.000	67.000	47138.978
+parts	string-tail-256	final	inclusive	10	m5_fx_apply_w	1.000	410.000	46080.978
+parts	string-tail-256	final	self	1	emacs-keymap-builtins--store-alist [nc_4211]	1.000	41140.000	42245.000
+parts	string-tail-256	final	self	2	emacs-keymap-builtins--store-binding [nc_4212]	1.000	814.000	44020.005
+parts	string-tail-256	final	self	3	emacs-keymap-builtins--define-key [nc_4200]	1.000	796.000	45499.978
+parts	string-tail-256	final	self	4	wf_bytecode_w_fast_run	1.002	653.217	100491.432
+parts	string-tail-256	final	self	5	m5_fx_env_ok	1.005	627.120	627.120
+parts	string-tail-256	final	self	6	wf_bytecode_execute_frame	1.000	420.368	101105.800
+parts	string-tail-256	final	self	7	nc_enter	4.000	412.000	412.000
+parts	string-tail-256	final	self	8	m5_fx_apply_w	1.000	410.000	46080.978
+parts	string-tail-256	final	self	9	nc_late_special_p	13.000	390.000	390.000
+parts	string-tail-256	final	self	10	wf_bytecode_call	2.000	388.000	99767.215
+parts	string-tail-256	GNU 31.1	total		(measured region)			8461.022
+parts	string-tail-256	GNU 31.1	inclusive	1	funcall_subr	1.000	73.000	8003.000
+parts	string-tail-256	GNU 31.1	inclusive	2	Fdefine_key	1.000	90.000	7930.000
+parts	string-tail-256	GNU 31.1	inclusive	3	store_in_keymap	1.000	7766.000	7766.000
+parts	string-tail-256	GNU 31.1	inclusive	4	get_keymap	1.000	34.000	34.000
+parts	string-tail-256	GNU 31.1	inclusive	5	Faref	1.000	23.000	23.000
+parts	string-tail-256	GNU 31.1	inclusive	6	possibly_translate_key_sequence	1.000	17.000	17.000
+parts	string-tail-256	GNU 31.1	self	1	store_in_keymap	1.000	7766.000	7766.000
+parts	string-tail-256	GNU 31.1	self	2	Fdefine_key	1.000	90.000	7930.000
+parts	string-tail-256	GNU 31.1	self	3	funcall_subr	1.000	73.000	8003.000
+parts	string-tail-256	GNU 31.1	self	4	get_keymap	1.000	34.000	34.000
+parts	string-tail-256	GNU 31.1	self	5	Faref	1.000	23.000	23.000
+parts	string-tail-256	GNU 31.1	self	6	possibly_translate_key_sequence	1.000	17.000	17.000
+parts	vector-tail-0	r56	total		(measured region)			25681.188
+parts	vector-tail-0	r56	inclusive	1	wf_bytecode_execute_frame	1.000	420.368	50407.790
+parts	vector-tail-0	r56	inclusive	2	wf_bytecode_w_fast_run	1.002	653.217	49793.423
+parts	vector-tail-0	r56	inclusive	3	wf_bytecode_call	2.000	388.000	49069.205
+parts	vector-tail-0	r56	inclusive	4	nl_n4_named_apply_w	1.000	155.000	48697.160
+parts	vector-tail-0	r56	inclusive	5	nc_call	26.000	722.000	29432.000
+parts	vector-tail-0	r56	inclusive	6	wf_bytecode_w_function	1.000	197.000	25233.603
+parts	vector-tail-0	r56	inclusive	7	nl_apply_function_w	1.000	22.000	23083.972
+parts	vector-tail-0	r56	inclusive	8	nl_n4_apply_raw_w	1.000	381.000	22860.972
+parts	vector-tail-0	r56	inclusive	9	nl_apply_closure_or_lambda_w	1.000	212.000	22117.972
+parts	vector-tail-0	r56	inclusive	10	nl_apply_lambda_fx_w	1.000	67.000	21789.972
+parts	vector-tail-0	r56	self	1	m5_fx_call_subr_any	26.000	4236.000	15393.000
+parts	vector-tail-0	r56	self	2	nl_subr_argv_call	17.000	1853.000	5376.000
+parts	vector-tail-0	r56	self	3	nl_n4_push_words	18.000	1638.000	1638.000
+parts	vector-tail-0	r56	self	4	m5_fx_subr_argv	17.000	1532.000	9407.000
+parts	vector-tail-0	r56	self	5	nl_directcall_invoke_id	22.000	1098.000	1286.000
+parts	vector-tail-0	r56	self	6	emacs-keymap-builtins--define-key [nc_4200]	1.000	800.000	20150.972
+parts	vector-tail-0	r56	self	7	emacs-keymap-builtins--store-binding [nc_4210]	1.000	757.000	12392.000
+parts	vector-tail-0	r56	self	8	nc_call	26.000	722.000	29432.000
+parts	vector-tail-0	r56	self	9	wf_bytecode_w_fast_run	1.002	653.217	49793.423
+parts	vector-tail-0	r56	self	10	m5_fx_env_ok	1.002	625.560	625.560
+parts	vector-tail-0	final	total		(measured region)			8653.188
+parts	vector-tail-0	final	inclusive	1	wf_bytecode_execute_frame	1.000	420.368	16351.790
+parts	vector-tail-0	final	inclusive	2	wf_bytecode_w_fast_run	1.002	653.217	15737.423
+parts	vector-tail-0	final	inclusive	3	wf_bytecode_call	2.000	388.000	15013.205
+parts	vector-tail-0	final	inclusive	4	nl_n4_named_apply_w	1.000	155.000	14641.160
+parts	vector-tail-0	final	inclusive	5	wf_bytecode_w_function	1.000	197.000	8205.603
+parts	vector-tail-0	final	inclusive	6	nl_apply_function_w	1.000	22.000	6055.972
+parts	vector-tail-0	final	inclusive	7	nl_n4_apply_raw_w	1.000	381.000	5832.972
+parts	vector-tail-0	final	inclusive	8	nl_apply_closure_or_lambda_w	1.000	212.000	5089.972
+parts	vector-tail-0	final	inclusive	9	nl_apply_lambda_fx_w	1.000	67.000	4761.972
+parts	vector-tail-0	final	inclusive	10	m5_fx_apply_w	1.000	410.000	3703.972
+parts	vector-tail-0	final	self	1	emacs-keymap-builtins--define-key [nc_4200]	1.000	973.000	3122.972
+parts	vector-tail-0	final	self	2	emacs-keymap-builtins--store-binding [nc_4212]	1.000	768.000	1512.000
+parts	vector-tail-0	final	self	3	wf_bytecode_w_fast_run	1.002	653.217	15737.423
+parts	vector-tail-0	final	self	4	m5_fx_env_ok	1.002	625.560	625.560
+parts	vector-tail-0	final	self	5	wf_bytecode_execute_frame	1.000	420.368	16351.790
+parts	vector-tail-0	final	self	6	m5_fx_apply_w	1.000	410.000	3703.972
+parts	vector-tail-0	final	self	7	wf_bytecode_call	2.000	388.000	15013.205
+parts	vector-tail-0	final	self	8	nl_n4_apply_raw_w	1.000	381.000	5832.972
+parts	vector-tail-0	final	self	9	emacs-keymap-builtins--store-binding [nc_d_4212]	1.000	237.988	1784.973
+parts	vector-tail-0	final	self	10	wf_bytecode_literal_value_w	1.000	228.000	281.000
+parts	vector-tail-0	GNU 31.1	total		(measured region)			795.023
+parts	vector-tail-0	GNU 31.1	inclusive	1	funcall_subr	1.000	73.000	337.000
+parts	vector-tail-0	GNU 31.1	inclusive	2	Fdefine_key	1.000	86.000	264.000
+parts	vector-tail-0	GNU 31.1	inclusive	3	store_in_keymap	1.000	86.000	86.000
+parts	vector-tail-0	GNU 31.1	inclusive	4	get_keymap	1.000	34.000	34.000
+parts	vector-tail-0	GNU 31.1	inclusive	5	Faref	1.000	31.000	31.000
+parts	vector-tail-0	GNU 31.1	inclusive	6	possibly_translate_key_sequence	1.000	27.000	27.000
+parts	vector-tail-0	GNU 31.1	self	1	Fdefine_key	1.000	86.000	264.000
+parts	vector-tail-0	GNU 31.1	self	2	store_in_keymap	1.000	86.000	86.000
+parts	vector-tail-0	GNU 31.1	self	3	funcall_subr	1.000	73.000	337.000
+parts	vector-tail-0	GNU 31.1	self	4	get_keymap	1.000	34.000	34.000
+parts	vector-tail-0	GNU 31.1	self	5	Faref	1.000	31.000	31.000
+parts	vector-tail-0	GNU 31.1	self	6	possibly_translate_key_sequence	1.000	27.000	27.000
+parts	vector-tail-16	r56	total		(measured region)			31974.675
+parts	vector-tail-16	r56	inclusive	1	wf_bytecode_execute_frame	1.000	420.368	62994.765
+parts	vector-tail-16	r56	inclusive	2	wf_bytecode_w_fast_run	1.002	653.217	62380.397
+parts	vector-tail-16	r56	inclusive	3	wf_bytecode_call	2.000	388.000	61656.180
+parts	vector-tail-16	r56	inclusive	4	nl_n4_named_apply_w	1.000	155.000	61284.135
+parts	vector-tail-16	r56	inclusive	5	nc_call	24.000	668.000	33424.488
+parts	vector-tail-16	r56	inclusive	6	wf_bytecode_w_function	1.000	197.000	31527.090
+parts	vector-tail-16	r56	inclusive	7	nl_apply_function_w	1.000	22.000	29377.460
+parts	vector-tail-16	r56	inclusive	8	nl_n4_apply_raw_w	1.000	381.000	29154.460
+parts	vector-tail-16	r56	inclusive	9	nl_apply_closure_or_lambda_w	1.000	212.000	28411.460
+parts	vector-tail-16	r56	inclusive	10	nl_apply_lambda_fx_w	1.000	67.000	28083.460
+parts	vector-tail-16	r56	self	1	emacs-keymap-builtins--store-alist [nc_12017]	1.000	5388.000	8363.000
+parts	vector-tail-16	r56	self	2	m5_fx_call_subr_any	24.000	3884.000	13146.000
+parts	vector-tail-16	r56	self	3	wf_bytecode_w_eqw	36.000	1980.000	1980.000
+parts	vector-tail-16	r56	self	4	nl_subr_argv_call	15.000	1635.000	4061.000
+parts	vector-tail-16	r56	self	5	nl_n4_push_words	16.000	1456.000	1456.000
+parts	vector-tail-16	r56	self	6	m5_fx_subr_argv	15.000	1330.000	7596.000
+parts	vector-tail-16	r56	self	7	nl_directcall_invoke_id	20.000	1014.000	1202.000
+parts	vector-tail-16	r56	self	8	emacs-keymap-builtins--define-key [nc_4200]	1.000	800.000	26444.460
+parts	vector-tail-16	r56	self	9	emacs-keymap-builtins--store-binding [nc_4210]	1.000	783.000	18685.487
+parts	vector-tail-16	r56	self	10	nc_call	24.000	668.000	33424.488
+parts	vector-tail-16	final	total		(measured region)			13721.192
+parts	vector-tail-16	final	inclusive	1	wf_bytecode_execute_frame	1.000	420.368	26487.800
+parts	vector-tail-16	final	inclusive	2	wf_bytecode_w_fast_run	1.002	653.217	25873.432
+parts	vector-tail-16	final	inclusive	3	wf_bytecode_call	2.000	388.000	25149.215
+parts	vector-tail-16	final	inclusive	4	nl_n4_named_apply_w	1.000	155.000	24777.170
+parts	vector-tail-16	final	inclusive	5	wf_bytecode_w_function	1.000	197.000	13273.608
+parts	vector-tail-16	final	inclusive	6	nl_apply_function_w	1.000	22.000	11123.978
+parts	vector-tail-16	final	inclusive	7	nl_n4_apply_raw_w	1.000	381.000	10900.978
+parts	vector-tail-16	final	inclusive	8	nl_apply_closure_or_lambda_w	1.000	212.000	10157.978
+parts	vector-tail-16	final	inclusive	9	nl_apply_lambda_fx_w	1.000	67.000	9829.978
+parts	vector-tail-16	final	inclusive	10	m5_fx_apply_w	1.000	410.000	8771.978
+parts	vector-tail-16	final	self	1	emacs-keymap-builtins--store-alist [nc_4211]	1.000	3700.000	4805.000
+parts	vector-tail-16	final	self	2	emacs-keymap-builtins--define-key [nc_4200]	1.000	973.000	8190.977
+parts	vector-tail-16	final	self	3	emacs-keymap-builtins--store-binding [nc_4212]	1.000	814.000	6580.005
+parts	vector-tail-16	final	self	4	wf_bytecode_w_fast_run	1.002	653.217	25873.432
+parts	vector-tail-16	final	self	5	m5_fx_env_ok	1.005	627.120	627.120
+parts	vector-tail-16	final	self	6	wf_bytecode_execute_frame	1.000	420.368	26487.800
+parts	vector-tail-16	final	self	7	nc_enter	4.000	412.000	412.000
+parts	vector-tail-16	final	self	8	m5_fx_apply_w	1.000	410.000	8771.978
+parts	vector-tail-16	final	self	9	nc_late_special_p	13.000	390.000	390.000
+parts	vector-tail-16	final	self	10	wf_bytecode_call	2.000	388.000	25149.215
+parts	vector-tail-16	GNU 31.1	total		(measured region)			1275.023
+parts	vector-tail-16	GNU 31.1	inclusive	1	funcall_subr	1.000	73.000	817.000
+parts	vector-tail-16	GNU 31.1	inclusive	2	Fdefine_key	1.000	86.000	744.000
+parts	vector-tail-16	GNU 31.1	inclusive	3	store_in_keymap	1.000	566.000	566.000
+parts	vector-tail-16	GNU 31.1	inclusive	4	get_keymap	1.000	34.000	34.000
+parts	vector-tail-16	GNU 31.1	inclusive	5	Faref	1.000	31.000	31.000
+parts	vector-tail-16	GNU 31.1	inclusive	6	possibly_translate_key_sequence	1.000	27.000	27.000
+parts	vector-tail-16	GNU 31.1	self	1	store_in_keymap	1.000	566.000	566.000
+parts	vector-tail-16	GNU 31.1	self	2	Fdefine_key	1.000	86.000	744.000
+parts	vector-tail-16	GNU 31.1	self	3	funcall_subr	1.000	73.000	817.000
+parts	vector-tail-16	GNU 31.1	self	4	get_keymap	1.000	34.000	34.000
+parts	vector-tail-16	GNU 31.1	self	5	Faref	1.000	31.000	31.000
+parts	vector-tail-16	GNU 31.1	self	6	possibly_translate_key_sequence	1.000	27.000	27.000
+parts	vector-tail-64	r56	total		(measured region)			49446.675
+parts	vector-tail-64	r56	inclusive	1	wf_bytecode_execute_frame	1.000	420.368	97938.765
+parts	vector-tail-64	r56	inclusive	2	wf_bytecode_w_fast_run	1.002	653.217	97324.398
+parts	vector-tail-64	r56	inclusive	3	wf_bytecode_call	2.000	388.000	96600.180
+parts	vector-tail-64	r56	inclusive	4	nl_n4_named_apply_w	1.000	155.000	96228.135
+parts	vector-tail-64	r56	inclusive	5	nc_call	24.000	668.000	50896.488
+parts	vector-tail-64	r56	inclusive	6	wf_bytecode_w_function	1.000	197.000	48999.090
+parts	vector-tail-64	r56	inclusive	7	nl_apply_function_w	1.000	22.000	46849.460
+parts	vector-tail-64	r56	inclusive	8	nl_n4_apply_raw_w	1.000	381.000	46626.460
+parts	vector-tail-64	r56	inclusive	9	nl_apply_closure_or_lambda_w	1.000	212.000	45883.460
+parts	vector-tail-64	r56	inclusive	10	nl_apply_lambda_fx_w	1.000	67.000	45555.460
+parts	vector-tail-64	r56	self	1	emacs-keymap-builtins--store-alist [nc_12017]	1.000	17580.000	25835.000
+parts	vector-tail-64	r56	self	2	wf_bytecode_w_eqw	132.000	7260.000	7260.000
+parts	vector-tail-64	r56	self	3	m5_fx_call_subr_any	24.000	3884.000	13146.000
+parts	vector-tail-64	r56	self	4	nl_subr_argv_call	15.000	1635.000	4061.000
+parts	vector-tail-64	r56	self	5	nl_n4_push_words	16.000	1456.000	1456.000
+parts	vector-tail-64	r56	self	6	m5_fx_subr_argv	15.000	1330.000	7596.000
+parts	vector-tail-64	r56	self	7	nl_directcall_invoke_id	20.000	1014.000	1202.000
+parts	vector-tail-64	r56	self	8	emacs-keymap-builtins--define-key [nc_4200]	1.000	800.000	43916.460
+parts	vector-tail-64	r56	self	9	emacs-keymap-builtins--store-binding [nc_4210]	1.000	783.000	36157.488
+parts	vector-tail-64	r56	self	10	nc_call	24.000	668.000	50896.488
+parts	vector-tail-64	final	total		(measured region)			21208.562
+parts	vector-tail-64	final	inclusive	1	wf_bytecode_execute_frame	1.000	420.368	41462.540
+parts	vector-tail-64	final	inclusive	2	wf_bytecode_w_fast_run	1.002	653.217	40848.173
+parts	vector-tail-64	final	inclusive	3	wf_bytecode_call	2.000	388.000	40123.955
+parts	vector-tail-64	final	inclusive	4	nl_n4_named_apply_w	1.000	155.000	39752.540
+parts	vector-tail-64	final	inclusive	5	wf_bytecode_w_function	1.000	197.000	20760.978
+parts	vector-tail-64	final	inclusive	6	nl_apply_function_w	1.000	22.000	18611.978
+parts	vector-tail-64	final	inclusive	7	nl_n4_apply_raw_w	1.000	381.000	18388.978
+parts	vector-tail-64	final	inclusive	8	nl_apply_closure_or_lambda_w	1.000	212.000	17645.978
+parts	vector-tail-64	final	inclusive	9	nl_apply_lambda_fx_w	1.000	67.000	17317.978
+parts	vector-tail-64	final	inclusive	10	m5_fx_apply_w	1.000	410.000	16259.978
+parts	vector-tail-64	final	self	1	emacs-keymap-builtins--store-alist [nc_4211]	1.000	11188.000	12293.000
+parts	vector-tail-64	final	self	2	emacs-keymap-builtins--define-key [nc_4200]	1.000	973.000	15678.978
+parts	vector-tail-64	final	self	3	emacs-keymap-builtins--store-binding [nc_4212]	1.000	814.000	14068.005
+parts	vector-tail-64	final	self	4	wf_bytecode_w_fast_run	1.002	653.217	40848.173
+parts	vector-tail-64	final	self	5	m5_fx_env_ok	1.005	627.120	627.120
+parts	vector-tail-64	final	self	6	wf_bytecode_execute_frame	1.000	420.368	41462.540
+parts	vector-tail-64	final	self	7	nc_enter	4.000	412.000	412.000
+parts	vector-tail-64	final	self	8	m5_fx_apply_w	1.000	410.000	16259.978
+parts	vector-tail-64	final	self	9	nc_late_special_p	13.000	390.000	390.000
+parts	vector-tail-64	final	self	10	wf_bytecode_call	2.000	388.000	40123.955
+parts	vector-tail-64	GNU 31.1	total		(measured region)			2715.023
+parts	vector-tail-64	GNU 31.1	inclusive	1	funcall_subr	1.000	73.000	2257.000
+parts	vector-tail-64	GNU 31.1	inclusive	2	Fdefine_key	1.000	86.000	2184.000
+parts	vector-tail-64	GNU 31.1	inclusive	3	store_in_keymap	1.000	2006.000	2006.000
+parts	vector-tail-64	GNU 31.1	inclusive	4	get_keymap	1.000	34.000	34.000
+parts	vector-tail-64	GNU 31.1	inclusive	5	Faref	1.000	31.000	31.000
+parts	vector-tail-64	GNU 31.1	inclusive	6	possibly_translate_key_sequence	1.000	27.000	27.000
+parts	vector-tail-64	GNU 31.1	self	1	store_in_keymap	1.000	2006.000	2006.000
+parts	vector-tail-64	GNU 31.1	self	2	Fdefine_key	1.000	86.000	2184.000
+parts	vector-tail-64	GNU 31.1	self	3	funcall_subr	1.000	73.000	2257.000
+parts	vector-tail-64	GNU 31.1	self	4	get_keymap	1.000	34.000	34.000
+parts	vector-tail-64	GNU 31.1	self	5	Faref	1.000	31.000	31.000
+parts	vector-tail-64	GNU 31.1	self	6	possibly_translate_key_sequence	1.000	27.000	27.000
+parts	vector-tail-256	r56	total		(measured region)			119334.675
+parts	vector-tail-256	r56	inclusive	1	wf_bytecode_execute_frame	1.000	420.368	237714.765
+parts	vector-tail-256	r56	inclusive	2	wf_bytecode_w_fast_run	1.002	653.217	237100.397
+parts	vector-tail-256	r56	inclusive	3	wf_bytecode_call	2.000	388.000	236376.180
+parts	vector-tail-256	r56	inclusive	4	nl_n4_named_apply_w	1.000	155.000	236004.135
+parts	vector-tail-256	r56	inclusive	5	nc_call	24.000	668.000	120784.488
+parts	vector-tail-256	r56	inclusive	6	wf_bytecode_w_function	1.000	197.000	118887.090
+parts	vector-tail-256	r56	inclusive	7	nl_apply_function_w	1.000	22.000	116737.460
+parts	vector-tail-256	r56	inclusive	8	nl_n4_apply_raw_w	1.000	381.000	116514.460
+parts	vector-tail-256	r56	inclusive	9	nl_apply_closure_or_lambda_w	1.000	212.000	115771.460
+parts	vector-tail-256	r56	inclusive	10	nl_apply_lambda_fx_w	1.000	67.000	115443.460
+parts	vector-tail-256	r56	self	1	emacs-keymap-builtins--store-alist [nc_12017]	1.000	66348.000	95723.000
+parts	vector-tail-256	r56	self	2	wf_bytecode_w_eqw	516.000	28380.000	28380.000
+parts	vector-tail-256	r56	self	3	m5_fx_call_subr_any	24.000	3884.000	13146.000
+parts	vector-tail-256	r56	self	4	nl_subr_argv_call	15.000	1635.000	4061.000
+parts	vector-tail-256	r56	self	5	nl_n4_push_words	16.000	1456.000	1456.000
+parts	vector-tail-256	r56	self	6	m5_fx_subr_argv	15.000	1330.000	7596.000
+parts	vector-tail-256	r56	self	7	nl_directcall_invoke_id	20.000	1014.000	1202.000
+parts	vector-tail-256	r56	self	8	emacs-keymap-builtins--define-key [nc_4200]	1.000	800.000	113804.460
+parts	vector-tail-256	r56	self	9	emacs-keymap-builtins--store-binding [nc_4210]	1.000	783.000	106045.488
+parts	vector-tail-256	r56	self	10	nc_call	24.000	668.000	120784.488
+parts	vector-tail-256	final	total		(measured region)			51161.192
+parts	vector-tail-256	final	inclusive	1	wf_bytecode_execute_frame	1.000	420.368	101367.800
+parts	vector-tail-256	final	inclusive	2	wf_bytecode_w_fast_run	1.002	653.217	100753.432
+parts	vector-tail-256	final	inclusive	3	wf_bytecode_call	2.000	388.000	100029.215
+parts	vector-tail-256	final	inclusive	4	nl_n4_named_apply_w	1.000	155.000	99657.170
+parts	vector-tail-256	final	inclusive	5	wf_bytecode_w_function	1.000	197.000	50713.607
+parts	vector-tail-256	final	inclusive	6	nl_apply_function_w	1.000	22.000	48563.978
+parts	vector-tail-256	final	inclusive	7	nl_n4_apply_raw_w	1.000	381.000	48340.978
+parts	vector-tail-256	final	inclusive	8	nl_apply_closure_or_lambda_w	1.000	212.000	47597.978
+parts	vector-tail-256	final	inclusive	9	nl_apply_lambda_fx_w	1.000	67.000	47269.978
+parts	vector-tail-256	final	inclusive	10	m5_fx_apply_w	1.000	410.000	46211.978
+parts	vector-tail-256	final	self	1	emacs-keymap-builtins--store-alist [nc_4211]	1.000	41140.000	42245.000
+parts	vector-tail-256	final	self	2	emacs-keymap-builtins--define-key [nc_4200]	1.000	973.000	45630.978
+parts	vector-tail-256	final	self	3	emacs-keymap-builtins--store-binding [nc_4212]	1.000	814.000	44020.005
+parts	vector-tail-256	final	self	4	wf_bytecode_w_fast_run	1.002	653.217	100753.432
+parts	vector-tail-256	final	self	5	m5_fx_env_ok	1.005	627.120	627.120
+parts	vector-tail-256	final	self	6	wf_bytecode_execute_frame	1.000	420.368	101367.800
+parts	vector-tail-256	final	self	7	nc_enter	4.000	412.000	412.000
+parts	vector-tail-256	final	self	8	m5_fx_apply_w	1.000	410.000	46211.978
+parts	vector-tail-256	final	self	9	nc_late_special_p	13.000	390.000	390.000
+parts	vector-tail-256	final	self	10	wf_bytecode_call	2.000	388.000	100029.215
+parts	vector-tail-256	GNU 31.1	total		(measured region)			8475.022
+parts	vector-tail-256	GNU 31.1	inclusive	1	funcall_subr	1.000	73.000	8017.000
+parts	vector-tail-256	GNU 31.1	inclusive	2	Fdefine_key	1.000	86.000	7944.000
+parts	vector-tail-256	GNU 31.1	inclusive	3	store_in_keymap	1.000	7766.000	7766.000
+parts	vector-tail-256	GNU 31.1	inclusive	4	get_keymap	1.000	34.000	34.000
+parts	vector-tail-256	GNU 31.1	inclusive	5	Faref	1.000	31.000	31.000
+parts	vector-tail-256	GNU 31.1	inclusive	6	possibly_translate_key_sequence	1.000	27.000	27.000
+parts	vector-tail-256	GNU 31.1	self	1	store_in_keymap	1.000	7766.000	7766.000
+parts	vector-tail-256	GNU 31.1	self	2	Fdefine_key	1.000	86.000	7944.000
+parts	vector-tail-256	GNU 31.1	self	3	funcall_subr	1.000	73.000	8017.000
+parts	vector-tail-256	GNU 31.1	self	4	get_keymap	1.000	34.000	34.000
+parts	vector-tail-256	GNU 31.1	self	5	Faref	1.000	31.000	31.000
+parts	vector-tail-256	GNU 31.1	self	6	possibly_translate_key_sequence	1.000	27.000	27.000
+parts	substitute	r56	total		(measured region)			50905228.750
+parts	substitute	r56	inclusive	1	nc_call	12831.625	519848.625	672939822.500
+parts	substitute	r56	inclusive	2	nc_subr_call	11129.875	921047.750	490995741.125
+parts	substitute	r56	inclusive	3	m5_fx_native_callout_row	5572.125	724420.250	475648363.250
+parts	substitute	r56	inclusive	4	nc_call3	1989.250	75591.500	321116454.625
+parts	substitute	r56	inclusive	5	m5_fx_native_callout_prepared	7491.750	859940.000	299340652.875
+parts	substitute	r56	inclusive	6	nc_run	2092.875	155534.125	211020082.750
+parts	substitute	r56	inclusive	7	nc_builtin_call	3638.125	280638.875	190600485.250
+parts	substitute	r56	inclusive	8	nc_funcall	2054.000	141726.000	189753774.375
+parts	substitute	r56	inclusive	9	m5_fx_funcall_site	2054.000	133510.000	189575076.375
+parts	substitute	r56	inclusive	10	m5_fx_funcall_site_slow	2088.000	493388.000	189362834.375
+parts	substitute	r56	self	1	m5_fx_run_body	3698.375	4547798.375	151884454.625
+parts	substitute	r56	self	2	m5_fx_run_cap_cells_w	233.000	2625157.000	16766295.375
+parts	substitute	r56	self	3	m5_fx_cap_find_cell	575.000	2481125.000	2481125.000
+parts	substitute	r56	self	4	m5_fx_cap_env_match	233.000	2175288.000	2175288.000
+parts	substitute	r56	self	5	wf_bytecode_execute_frame	3317.000	1522464.000	104860223.500
+parts	substitute	r56	self	6	m5_fx_env_ok	3850.000	1455576.000	1455576.000
+parts	substitute	r56	self	7	nl_n4_push_words	15501.500	1410636.500	1410636.500
+parts	substitute	r56	self	8	m5_fx_call_subr_any	12831.625	1252225.625	1888090.750
+parts	substitute	r56	self	9	substitute-key-definition-key [nc_4832]	1664.000	1107045.000	139083961.000
+parts	substitute	r56	self	10	nl_root_frame	16084.250	1106880.500	1106880.500
+parts	substitute	final	total		(measured region)			50881777.250
+parts	substitute	final	inclusive	1	nc_call	12796.875	518890.375	672504828.125
+parts	substitute	final	inclusive	2	nc_subr_call	11127.875	920891.000	490659123.375
+parts	substitute	final	inclusive	3	m5_fx_native_callout_row	5571.250	724306.500	475339867.625
+parts	substitute	final	inclusive	4	nc_call3	1989.250	75591.500	320998157.250
+parts	substitute	final	inclusive	5	m5_fx_native_callout_prepared	7490.875	859822.750	299099001.625
+parts	substitute	final	inclusive	6	nc_run	2092.875	155534.125	210892954.500
+parts	substitute	final	inclusive	7	nc_builtin_call	3637.000	280559.000	190505695.750
+parts	substitute	final	inclusive	8	nc_funcall	2054.000	141726.000	189659433.750
+parts	substitute	final	inclusive	9	m5_fx_funcall_site	2054.000	133510.000	189480735.750
+parts	substitute	final	inclusive	10	m5_fx_funcall_site_slow	2088.000	493388.000	189268493.750
+parts	substitute	final	self	1	m5_fx_run_body	3698.375	4547798.375	151835476.625
+parts	substitute	final	self	2	m5_fx_run_cap_cells_w	233.000	2625157.000	16766128.625
+parts	substitute	final	self	3	m5_fx_cap_find_cell	575.000	2481125.000	2481125.000
+parts	substitute	final	self	4	m5_fx_cap_env_match	233.000	2175288.000	2175288.000
+parts	substitute	final	self	5	wf_bytecode_execute_frame	3317.000	1522464.000	104813320.500
+parts	substitute	final	self	6	m5_fx_env_ok	3850.000	1455576.000	1455576.000
+parts	substitute	final	self	7	nl_n4_push_words	15477.500	1408452.500	1408452.500
+parts	substitute	final	self	8	m5_fx_call_subr_any	12796.875	1246397.375	1867092.250
+parts	substitute	final	self	9	substitute-key-definition-key [nc_4836]	1664.000	1107045.000	139036659.500
+parts	substitute	final	self	10	nl_root_frame	16084.250	1106880.500	1106880.500
+parts	substitute	GNU 31.1	total		(measured region)			4440037.375
+parts	substitute	GNU 31.1	inclusive	1	funcall_lambda	1635.000	70305.000	19700660.375
+parts	substitute	GNU 31.1	inclusive	2	exec_byte_code	1635.000	2438527.750	19630355.375
+parts	substitute	GNU 31.1	inclusive	3	funcall_subr	5500.875	213918.375	17120768.125
+parts	substitute	GNU 31.1	inclusive	4	Fmap_keymap	125.000	1625.000	15650402.125
+parts	substitute	GNU 31.1	inclusive	5	map_keymap	125.000	6750.000	15648777.125
+parts	substitute	GNU 31.1	inclusive	6	map_keymap_internal	125.000	53537.000	15628152.125
+parts	substitute	GNU 31.1	inclusive	7	map_keymap_call	1635.000	14715.000	15440473.000
+parts	substitute	GNU 31.1	inclusive	8	Ffuncall	1635.000	96465.000	15425758.000
+parts	substitute	GNU 31.1	inclusive	9	funcall_general	1635.000	68670.000	15329293.000
+parts	substitute	GNU 31.1	inclusive	10	map_sub_char_table	12.000	29944.000	7908264.000
+parts	substitute	GNU 31.1	self	1	exec_byte_code	1635.000	2438527.750	19630355.375
+parts	substitute	GNU 31.1	self	2	case_character_impl	1388.000	239608.000	239608.000
+parts	substitute	GNU 31.1	self	3	funcall_subr	5500.875	213918.375	17120768.125
+parts	substitute	GNU 31.1	self	4	get_keymap	4646.750	204599.750	241887.500
+parts	substitute	GNU 31.1	self	5	Flookup_key	124.000	180693.375	1046262.875
+parts	substitute	GNU 31.1	self	6	plist_get	2688.000	121376.000	121376.000
+parts	substitute	GNU 31.1	self	7	Ffuncall	1635.000	96465.000	15425758.000
+parts	substitute	GNU 31.1	self	8	funcall_lambda	1635.000	70305.000	19700660.375
+parts	substitute	GNU 31.1	self	9	funcall_general	1635.000	68670.000	15329293.000
+parts	substitute	GNU 31.1	self	10	indirect_function	5097.375	63131.750	63131.750
+parts	menu	r56	total		(measured region)			388180.362
+parts	menu	r56	inclusive	1	nl_eval_inner_w	60.413	8561.875	3120260.462
+parts	menu	r56	inclusive	2	nelisp_eval_call_w	60.413	3685.162	2735765.263
+parts	menu	r56	inclusive	3	nl_eval_inner_cons_w	50.875	7036.262	2708373.725
+parts	menu	r56	inclusive	4	nl_n4_apply_raw_w	5.312	1286.888	1445211.900
+parts	menu	r56	inclusive	5	nl_sf_progn_w	13.488	1468.175	1170364.113
+parts	menu	r56	inclusive	6	nl_sf_progn_eval_w	19.425	708.625	1168135.250
+parts	menu	r56	inclusive	7	nl_eic_let_run_w	4.213	1285.188	977755.912
+parts	menu	r56	inclusive	8	m5_fx_run_body	11.912	39058.312	914360.850
+parts	menu	r56	inclusive	9	nl_n4_named_apply_w	4.062	630.362	882554.662
+parts	menu	r56	inclusive	10	wf_bytecode_execute_frame	3.075	1443.838	782342.250
+parts	menu	r56	self	1	m5_fx_run_body	11.912	39058.312	914360.850
+parts	menu	r56	self	2	nelisp_frame_stack_find_walk_bucket_m	25.938	18836.500	22677.638
+parts	menu	r56	self	3	m5_fx_call_subr_resolved	104.463	15004.737	54940.488
+parts	menu	r56	self	4	nl_capture_filter_contains	92.725	9953.700	11371.950
+parts	menu	r56	self	5	nl_eval_inner_w	60.413	8561.875	3120260.462
+parts	menu	r56	self	6	nl_n4_push_words	91.500	8497.612	8499.250
+parts	menu	r56	self	7	nl_subr_argv_call	77.938	8495.188	26600.600
+parts	menu	r56	self	8	nelisp_frame_local_special_walk	33.900	7747.575	16465.600
+parts	menu	r56	self	9	nl_directcall_invoke_id	124.350	7539.913	21105.725
+parts	menu	r56	self	10	nl_lex_walk	57.850	7362.675	7362.675
+parts	menu	final	total		(measured region)			368577.287
+parts	menu	final	inclusive	1	nl_eval_inner_w	60.413	8561.875	2963212.375
+parts	menu	final	inclusive	2	nelisp_eval_call_w	60.413	3685.162	2598320.250
+parts	menu	final	inclusive	3	nl_eval_inner_cons_w	50.875	7036.262	2570928.712
+parts	menu	final	inclusive	4	nl_n4_apply_raw_w	5.312	1286.888	1386595.800
+parts	menu	final	inclusive	5	nl_sf_progn_w	13.488	1468.175	1091654.288
+parts	menu	final	inclusive	6	nl_sf_progn_eval_w	19.425	708.625	1089425.425
+parts	menu	final	inclusive	7	nl_eic_let_run_w	4.213	1285.188	918836.650
+parts	menu	final	inclusive	8	m5_fx_run_body	11.912	39058.312	901466.887
+parts	menu	final	inclusive	9	nl_n4_named_apply_w	4.062	630.362	843439.887
+parts	menu	final	inclusive	10	wf_bytecode_execute_frame	3.075	1443.838	743128.225
+parts	menu	final	self	1	m5_fx_run_body	11.912	39058.312	901466.887
+parts	menu	final	self	2	nelisp_frame_stack_find_walk_bucket_m	25.938	18836.500	22677.638
+parts	menu	final	self	3	m5_fx_call_subr_resolved	104.463	15004.737	55026.338
+parts	menu	final	self	4	nl_capture_filter_contains	92.725	9953.700	11371.950
+parts	menu	final	self	5	nl_eval_inner_w	60.413	8561.875	2963212.375
+parts	menu	final	self	6	nelisp_frame_local_special_walk	33.900	7747.575	16465.600
+parts	menu	final	self	7	nl_lex_walk	57.850	7362.675	7362.675
+parts	menu	final	self	8	nl_val_clone_into	209.400	7093.137	12787.337
+parts	menu	final	self	9	nl_eval_inner_cons_w	50.875	7036.262	2570928.712
+parts	menu	final	self	10	nl_n4_push_words	71.463	6674.200	6675.837
+parts	menu	GNU 31.1	total		(measured region)			10742.375
+parts	menu	GNU 31.1	inclusive	1	funcall_lambda	1.012	43.538	11900.825
+parts	menu	GNU 31.1	inclusive	2	exec_byte_code	1.012	3814.438	11857.288
+parts	menu	GNU 31.1	inclusive	3	funcall_subr	8.100	328.225	5943.587
+parts	menu	GNU 31.1	inclusive	4	Fdefine_key	1.000	151.088	3265.512
+parts	menu	GNU 31.1	inclusive	5	Fdowncase	1.000	3.000	1781.050
+parts	menu	GNU 31.1	inclusive	6	casify_object	1.000	146.000	1778.050
+parts	menu	GNU 31.1	inclusive	7	Fmapcar	1.000	55.000	1447.275
+parts	menu	GNU 31.1	inclusive	8	reorder_modifiers	2.013	26.163	1401.825
+parts	menu	GNU 31.1	inclusive	9	Fget	10.050	301.500	1381.088
+parts	menu	GNU 31.1	inclusive	10	mapcar1	1.012	50.550	1317.112
+parts	menu	GNU 31.1	self	1	exec_byte_code	1.012	3814.438	11857.288
+parts	menu	GNU 31.1	self	2	case_character_impl	7.000	1232.000	1232.000
+parts	menu	GNU 31.1	self	3	plist_get	20.100	808.237	808.237
+parts	menu	GNU 31.1	self	4	internal_equal_1	11.000	495.000	495.000
+parts	menu	GNU 31.1	self	5	Fassoc	2.000	424.000	884.000
+parts	menu	GNU 31.1	self	6	Fassq	11.050	380.350	380.350
+parts	menu	GNU 31.1	self	7	funcall_subr	8.100	328.225	5943.587
+parts	menu	GNU 31.1	self	8	Fget	10.050	301.500	1381.088
+parts	menu	GNU 31.1	self	9	Fcons	11.250	292.150	292.150
+parts	menu	GNU 31.1	self	10	get_keymap	5.975	213.875	223.750
+parts	key-description	r56	total		(measured region)			106767.277
+parts	key-description	r56	inclusive	1	m5_fx_run_body	5.973	27589.577	336488.633
+parts	key-description	r56	inclusive	2	nl_n4_apply_raw_w	1.105	207.215	243320.297
+parts	key-description	r56	inclusive	3	nl_eval_inner_w	0.920	127.855	234890.603
+parts	key-description	r56	inclusive	4	m5_fx_callout_resolve	0.795	252.760	133046.203
+parts	key-description	r56	inclusive	5	nl_n4_named_apply_w	1.022	158.643	132891.290
+parts	key-description	r56	inclusive	6	nelisp_eval_call_w	0.920	56.120	128179.445
+parts	key-description	r56	inclusive	7	nl_eval_inner_cons_w	0.748	105.545	127924.360
+parts	key-description	r56	inclusive	8	m5_fx_callout_prepared	10.203	1630.095	125520.045
+parts	key-description	r56	inclusive	9	wf_bytecode_execute_frame	2.285	995.987	110570.870
+parts	key-description	r56	inclusive	10	wf_bytecode_w_fast_run	0.405	2167.023	109140.710
+parts	key-description	r56	self	1	m5_fx_run_body	5.973	27589.577	336488.633
+parts	key-description	r56	self	2	m5_fx_call_subr_resolved	66.668	9184.660	48044.092
+parts	key-description	r56	self	3	nl_n4_push_words	46.578	4276.773	4276.773
+parts	key-description	r56	self	4	nl_subr_argv_call	35.765	3898.385	29686.630
+parts	key-description	r56	self	5	nl_alloc_bytes	52.907	2962.747	5608.900
+parts	key-description	r56	self	6	nl_directcall_invoke_id	51.740	2717.445	4446.352
+parts	key-description	r56	self	7	m5_fx_call_subr_any	16.438	2694.818	6542.502
+parts	key-description	r56	self	8	nl_chunk_try_alloc	52.907	2645.375	2645.375
+parts	key-description	r56	self	9	nreverse [nc_4744]	3.123	2539.945	3256.140
+parts	key-description	r56	self	10	wf_bytecode_w_fast_run	0.405	2167.023	109140.710
+parts	key-description	final	total		(measured region)			90441.530
+parts	key-description	final	inclusive	1	m5_fx_run_body	3.973	15274.577	284437.710
+parts	key-description	final	inclusive	2	nl_eval_inner_w	0.920	127.855	218634.612
+parts	key-description	final	inclusive	3	nl_n4_apply_raw_w	1.105	207.215	210678.103
+parts	key-description	final	inclusive	4	m5_fx_callout_resolve	0.795	252.845	133067.967
+parts	key-description	final	inclusive	5	nelisp_eval_call_w	0.920	56.120	128249.202
+parts	key-description	final	inclusive	6	nl_eval_inner_cons_w	0.748	105.545	127994.117
+parts	key-description	final	inclusive	7	nl_n4_named_apply_w	1.022	158.643	116574.542
+parts	key-description	final	inclusive	8	m5_fx_callout_prepared	10.203	1416.630	109242.375
+parts	key-description	final	inclusive	9	wf_bytecode_execute_frame	2.285	995.987	94243.750
+parts	key-description	final	inclusive	10	wf_bytecode_w_fast_run	0.405	2167.023	92813.590
+parts	key-description	final	self	1	m5_fx_run_body	3.973	15274.577	284437.710
+parts	key-description	final	self	2	m5_fx_call_subr_resolved	40.667	5164.660	25160.075
+parts	key-description	final	self	3	m5_fx_call_subr_any	22.438	3490.818	21768.910
+parts	key-description	final	self	4	nl_n4_push_words	37.578	3457.773	3457.773
+parts	key-description	final	self	5	emacs-keymap-builtins--describe-event [nc_4201]	2.000	3064.045	19402.005
+parts	key-description	final	self	6	nl_subr_argv_call	26.765	2917.385	27719.000
+parts	key-description	final	self	7	nl_alloc_bytes	49.907	2794.747	5290.900
+parts	key-description	final	self	8	nreverse [nc_4748]	3.123	2539.945	3256.140
+parts	key-description	final	self	9	nl_chunk_try_alloc	49.907	2495.375	2495.375
+parts	key-description	final	self	10	wf_bytecode_w_fast_run	0.405	2167.023	92813.590
+parts	key-description	GNU 31.1	total		(measured region)			1900.950
+parts	key-description	GNU 31.1	inclusive	1	funcall_subr	1.000	58.000	1468.928
+parts	key-description	GNU 31.1	inclusive	2	Fkey_description	1.000	188.000	1410.928
+parts	key-description	GNU 31.1	inclusive	3	Fsingle_key_description	2.000	86.000	538.485
+parts	key-description	GNU 31.1	inclusive	4	Fconcat	1.000	1.000	453.370
+parts	key-description	GNU 31.1	inclusive	5	concat_to_string	1.000	292.000	452.370
+parts	key-description	GNU 31.1	inclusive	6	make_specified_string	2.000	96.000	358.485
+parts	key-description	GNU 31.1	inclusive	7	allocate_string_data	4.000	208.113	209.718
+parts	key-description	GNU 31.1	inclusive	8	make_string	1.000	24.000	200.072
+parts	key-description	GNU 31.1	inclusive	9	allocate_string	4.000	69.770	149.210
+parts	key-description	GNU 31.1	inclusive	10	make_unibyte_string	1.000	37.000	142.072
+parts	key-description	GNU 31.1	self	1	concat_to_string	1.000	292.000	452.370
+parts	key-description	GNU 31.1	self	2	allocate_string_data	4.000	208.113	209.718
+parts	key-description	GNU 31.1	self	3	Fkey_description	1.000	188.000	1410.928
+parts	key-description	GNU 31.1	self	4	make_specified_string	2.000	96.000	358.485
+parts	key-description	GNU 31.1	self	5	push_key_description	2.000	94.000	94.000
+parts	key-description	GNU 31.1	self	6	Fsingle_key_description	2.000	86.000	538.485
+parts	key-description	GNU 31.1	self	7	0x0000000000162880	5.000	79.000	79.000
+parts	key-description	GNU 31.1	self	8	allocate_string	4.000	69.770	149.210
+parts	key-description	GNU 31.1	self	9	funcall_subr	1.000	58.000	1468.928
+parts	key-description	GNU 31.1	self	10	multibyte_chars_in_text	2.000	50.000	50.000
+parts	define-keymap	r56	total		(measured region)			1272605.100
+parts	define-keymap	r56	inclusive	1	m5_fx_native_callout_row	68.862	9004.225	1890649.525
+parts	define-keymap	r56	inclusive	2	m5_fx_run_body	23.000	127274.812	1614500.137
+parts	define-keymap	r56	inclusive	3	m5_fx_callout_prepared	42.000	5444.775	1438341.525
+parts	define-keymap	r56	inclusive	4	nl_n4_named_apply_w	8.000	1240.000	1340251.425
+parts	define-keymap	r56	inclusive	5	nc_call	381.075	10906.975	1321723.312
+parts	define-keymap	r56	inclusive	6	wf_bytecode_execute_frame	8.000	3620.000	1283793.100
+parts	define-keymap	r56	inclusive	7	wf_bytecode_w_fast_run	8.000	3586.000	1278621.100
+parts	define-keymap	r56	inclusive	8	wf_bytecode_call	5.000	1132.188	1274785.100
+parts	define-keymap	r56	inclusive	9	m5_fx_call_words_entry	1.012	142.863	1271636.225
+parts	define-keymap	r56	inclusive	10	keymap-set [nc_4291]	2.000	432.113	1241629.700
+parts	define-keymap	r56	self	1	m5_fx_run_body	23.000	127274.812	1614500.137
+parts	define-keymap	r56	self	2	m5_fx_call_subr_any	381.075	54977.700	302843.425
+parts	define-keymap	r56	self	3	nlre--nat-sm [nc_4710]	36.000	42976.000	341564.225
+parts	define-keymap	r56	self	4	nc_enter	369.000	36977.000	36977.000
+parts	define-keymap	r56	self	5	nl_n4_push_words	391.075	35587.825	35587.825
+parts	define-keymap	r56	self	6	nl_gv_fast	741.000	33667.000	33667.000
+parts	define-keymap	r56	self	7	m5_fx_call_subr_resolved	243.000	33581.000	98117.000
+parts	define-keymap	r56	self	8	nl_directcall_invoke_id	481.000	32443.263	83367.800
+parts	define-keymap	r56	self	9	nl_subr_argv_call	297.000	32373.000	182640.862
+parts	define-keymap	r56	self	10	nlre--sm-quick [nc_4731]	33.000	25245.000	76974.800
+parts	define-keymap	final	total		(measured region)			1227711.712
+parts	define-keymap	final	inclusive	1	m5_fx_native_callout_row	68.862	9004.225	1816383.625
+parts	define-keymap	final	inclusive	2	m5_fx_run_body	23.000	127274.812	1539869.913
+parts	define-keymap	final	inclusive	3	m5_fx_callout_prepared	42.000	5444.775	1364069.575
+parts	define-keymap	final	inclusive	4	nl_n4_named_apply_w	8.000	1240.000	1295351.712
+parts	define-keymap	final	inclusive	5	wf_bytecode_execute_frame	8.000	3620.000	1238899.712
+parts	define-keymap	final	inclusive	6	wf_bytecode_w_fast_run	8.000	3586.000	1233727.712
+parts	define-keymap	final	inclusive	7	wf_bytecode_call	5.000	1132.188	1229891.712
+parts	define-keymap	final	inclusive	8	m5_fx_call_words_entry	1.012	142.863	1226738.038
+parts	define-keymap	final	inclusive	9	nc_call	312.075	9003.975	1202252.250
+parts	define-keymap	final	inclusive	10	keymap-set [nc_4295]	2.000	432.113	1196731.538
+parts	define-keymap	final	self	1	m5_fx_run_body	23.000	127274.812	1539869.913
+parts	define-keymap	final	self	2	m5_fx_call_subr_any	312.075	43547.700	261713.975
+parts	define-keymap	final	self	3	nlre--nat-sm [nc_4714]	36.000	42976.000	341568.463
+parts	define-keymap	final	self	4	nc_enter	369.000	36977.000	36977.000
+parts	define-keymap	final	self	5	nl_gv_fast	741.000	33667.000	33667.000
+parts	define-keymap	final	self	6	m5_fx_call_subr_resolved	243.000	33581.000	98135.900
+parts	define-keymap	final	self	7	nl_n4_push_words	342.075	31128.825	31128.825
+parts	define-keymap	final	self	8	nl_directcall_invoke_id	420.000	29448.263	79954.800
+parts	define-keymap	final	self	9	nl_subr_argv_call	248.000	27032.000	169108.650
+parts	define-keymap	final	self	10	nlre--sm-quick [nc_4735]	33.000	25245.000	76974.800
+parts	define-keymap	GNU 31.1	total		(measured region)			87969.637
+parts	define-keymap	GNU 31.1	inclusive	1	funcall_lambda	4.000	172.000	90201.637
+parts	define-keymap	GNU 31.1	inclusive	2	exec_byte_code	4.000	23864.450	90029.637
+parts	define-keymap	GNU 31.1	inclusive	3	funcall_subr	67.000	3629.000	52679.762
+parts	define-keymap	GNU 31.1	inclusive	4	Fstring_match	39.000	195.000	41168.450
+parts	define-keymap	GNU 31.1	inclusive	5	string_match_1	39.000	4367.000	40973.450
+parts	define-keymap	GNU 31.1	inclusive	6	re_search	39.000	468.000	18731.312
+parts	define-keymap	GNU 31.1	inclusive	7	re_search_2	39.000	4572.800	18263.312
+parts	define-keymap	GNU 31.1	inclusive	8	compile_pattern	39.000	9464.462	14881.138
+parts	define-keymap	GNU 31.1	inclusive	9	re_match_2_internal	14.000	10139.650	12201.288
+parts	define-keymap	GNU 31.1	inclusive	10	unbind_to	59.000	3197.000	6285.000
+parts	define-keymap	GNU 31.1	self	1	exec_byte_code	4.000	23864.450	90029.637
+parts	define-keymap	GNU 31.1	self	2	re_match_2_internal	14.000	10139.650	12201.288
+parts	define-keymap	GNU 31.1	self	3	compile_pattern	39.000	9464.462	14881.138
+parts	define-keymap	GNU 31.1	self	4	re_search_2	39.000	4572.800	18263.312
+parts	define-keymap	GNU 31.1	self	5	string_match_1	39.000	4367.000	40973.450
+parts	define-keymap	GNU 31.1	self	6	funcall_subr	67.000	3629.000	52679.762
+parts	define-keymap	GNU 31.1	self	7	unbind_to	59.000	3197.000	6285.000
+parts	define-keymap	GNU 31.1	self	8	assq_no_quit	4.000	2516.000	2516.000
+parts	define-keymap	GNU 31.1	self	9	internal_equal_1	63.825	2311.925	2354.375
+parts	define-keymap	GNU 31.1	self	10	Fstring_equal	50.812	2286.562	3249.088
+parts	copy-keymap	r56	total		(measured region)			194341.228
+parts	copy-keymap	r56	inclusive	1	nl_n3_eval_bind_pairs	102.000	14037.000	1128217.470
+parts	copy-keymap	r56	inclusive	2	m5_fx_run_body	10.140	18728.248	768221.920
+parts	copy-keymap	r56	inclusive	3	nl_n4_apply_raw_w	3.040	723.500	514466.768
+parts	copy-keymap	r56	inclusive	4	m5_fx_callout_prepared	19.270	2957.517	435358.360
+parts	copy-keymap	r56	inclusive	5	nl_eval_inner_w	3.283	509.665	262428.323
+parts	copy-keymap	r56	inclusive	6	nl_n4_named_apply_w	0.030	4.860	200465.630
+parts	copy-keymap	r56	inclusive	7	wf_bytecode_execute_frame	0.040	21.490	194683.978
+parts	copy-keymap	r56	inclusive	8	wf_bytecode_w_fast_run	0.045	1009.295	194647.885
+parts	copy-keymap	r56	inclusive	9	wf_bytecode_function_w	0.003	0.087	194345.402
+parts	copy-keymap	r56	inclusive	10	wf_bytecode_function_result_w	0.003	0.495	194345.075
+parts	copy-keymap	r56	self	1	nl_capture_local_names_w	6.000	25617.000	32858.445
+parts	copy-keymap	r56	self	2	m5_fx_run_body	10.140	18728.248	768221.920
+parts	copy-keymap	r56	self	3	nl_n3_eval_bind_pairs	102.000	14037.000	1128217.470
+parts	copy-keymap	r56	self	4	nelisp_frame_local_prepend_fresh	99.130	10408.650	41654.190
+parts	copy-keymap	r56	self	5	nl_cons_alloc	222.743	9132.442	9163.025
+parts	copy-keymap	r56	self	6	nl_val_clone_into	326.303	8239.330	8880.970
+parts	copy-keymap	r56	self	7	nl_alloc_bytes	131.567	7367.780	13946.155
+parts	copy-keymap	r56	self	8	m5_fx_call_subr_resolved	57.780	7172.877	173944.070
+parts	copy-keymap	r56	self	9	nl_chunk_try_alloc	131.567	6578.375	6578.375
+parts	copy-keymap	r56	self	10	nl_n4_push_words	48.303	4399.467	4399.467
+parts	copy-keymap	final	total		(measured region)			78597.492
+parts	copy-keymap	final	inclusive	1	nl_n4_apply_raw_w	0.040	9.500	162254.598
+parts	copy-keymap	final	inclusive	2	m5_fx_run_body	4.140	11096.118	154074.402
+parts	copy-keymap	final	inclusive	3	m5_fx_callout_prepared	10.270	1397.155	113223.152
+parts	copy-keymap	final	inclusive	4	m5_fx_native_callout_row	10.010	1457.190	109809.023
+parts	copy-keymap	final	inclusive	5	nl_eval_inner_w	0.282	38.665	103443.773
+parts	copy-keymap	final	inclusive	6	emacs-keymap-copy-keymap [nc_4224]	3.000	648.112	101587.143
+parts	copy-keymap	final	inclusive	7	nl_n4_named_apply_w	0.030	4.860	83569.473
+parts	copy-keymap	final	inclusive	8	nc_call	9.357	252.877	81954.080
+parts	copy-keymap	final	inclusive	9	nl_subr_argv_call	22.085	2407.265	81850.732
+parts	copy-keymap	final	inclusive	10	m5_fx_call_subr_any	9.357	1515.533	81519.492
+parts	copy-keymap	final	self	1	m5_fx_run_body	4.140	11096.118	154074.402
+parts	copy-keymap	final	self	2	nc_make_closure	3.000	10815.000	19191.170
+parts	copy-keymap	final	self	3	m5_fx_call_subr_resolved	39.780	5156.877	14516.185
+parts	copy-keymap	final	self	4	nl_cons_alloc	117.743	4827.443	4844.502
+parts	copy-keymap	final	self	5	nelisp_cons_construct_w	114.405	3666.970	8548.830
+parts	copy-keymap	final	self	6	nl_n4_push_words	36.303	3307.468	3307.468
+parts	copy-keymap	final	self	7	wf_mapcar_fx_call	3.000	2487.000	73140.160
+parts	copy-keymap	final	self	8	nl_subr_argv_call	22.085	2407.265	81850.732
+parts	copy-keymap	final	self	9	nl_directcall_invoke_id	35.780	1999.805	2766.150
+parts	copy-keymap	final	self	10	m5_fx_shape_match	2.033	1894.080	1894.080
+parts	copy-keymap	GNU 31.1	total		(measured region)			2614.843
+parts	copy-keymap	GNU 31.1	inclusive	1	copy_keymap_1	4.000	472.000	5335.273
+parts	copy-keymap	GNU 31.1	inclusive	2	copy_keymap_item	9.000	406.000	4099.170
+parts	copy-keymap	GNU 31.1	inclusive	3	funcall_subr	1.000	29.000	2173.820
+parts	copy-keymap	GNU 31.1	inclusive	4	Fcopy_keymap	1.000	2.000	2144.820
+parts	copy-keymap	GNU 31.1	inclusive	5	Fcons	42.000	1092.830	1100.820
+parts	copy-keymap	GNU 31.1	inclusive	6	list1	14.000	28.000	391.965
+parts	copy-keymap	GNU 31.1	inclusive	7	get_keymap	4.000	136.000	136.000
+parts	copy-keymap	GNU 31.1	inclusive	8	lisp_align_malloc	0.020	0.575	7.990
+parts	copy-keymap	GNU 31.1	inclusive	9	mem_insert.isra.0	0.020	2.995	7.415
+parts	copy-keymap	GNU 31.1	inclusive	10	malloc	0.020	0.860	3.917
+parts	copy-keymap	GNU 31.1	self	1	Fcons	42.000	1092.830	1100.820
+parts	copy-keymap	GNU 31.1	self	2	copy_keymap_1	4.000	472.000	5335.273
+parts	copy-keymap	GNU 31.1	self	3	copy_keymap_item	9.000	406.000	4099.170
+parts	copy-keymap	GNU 31.1	self	4	get_keymap	4.000	136.000	136.000
+parts	copy-keymap	GNU 31.1	self	5	funcall_subr	1.000	29.000	2173.820
+parts	copy-keymap	GNU 31.1	self	6	list1	14.000	28.000	391.965
+parts	copy-keymap	GNU 31.1	self	7	mem_insert.isra.0	0.020	2.995	7.415
+parts	copy-keymap	GNU 31.1	self	8	0x00000000000a0fe0	0.020	2.908	3.058
+parts	copy-keymap	GNU 31.1	self	9	Fcopy_keymap	1.000	2.000	2144.820
+parts	copy-keymap	GNU 31.1	self	10	malloc	0.020	0.860	3.917
+parts	set-keymap-parent	r56	total		(measured region)			49711.768
+parts	set-keymap-parent	r56	inclusive	1	wf_bytecode_execute_frame	3.998	1796.220	101454.460
+parts	set-keymap-parent	r56	inclusive	2	wf_bytecode_w_fast_run	4.000	1737.340	98910.705
+parts	set-keymap-parent	r56	inclusive	3	wf_bytecode_call	2.000	321.240	97102.365
+parts	set-keymap-parent	r56	inclusive	4	m5_fx_run_body	4.000	15548.875	86138.482
+parts	set-keymap-parent	r56	inclusive	5	wf_bytecode_w_function	3.998	760.530	52813.223
+parts	set-keymap-parent	r56	inclusive	6	m5_fx_callout_prepared	12.998	1663.085	51174.887
+parts	set-keymap-parent	r56	inclusive	7	m5_fx_call_words_entry	1.000	141.000	47441.482
+parts	set-keymap-parent	r56	inclusive	8	m5_fx_call_subr_resolved	39.983	5547.405	16838.522
+parts	set-keymap-parent	r56	inclusive	9	nl_subr_argv_call	26.990	2941.910	7135.927
+parts	set-keymap-parent	r56	inclusive	10	m5_fx_native_callout_row	4.995	649.350	6075.985
+parts	set-keymap-parent	r56	self	1	m5_fx_run_body	4.000	15548.875	86138.482
+parts	set-keymap-parent	r56	self	2	m5_fx_call_subr_resolved	39.983	5547.405	16838.522
+parts	set-keymap-parent	r56	self	3	nl_n4_push_words	38.987	3547.863	3547.863
+parts	set-keymap-parent	r56	self	4	nl_subr_argv_call	26.990	2941.910	7135.927
+parts	set-keymap-parent	r56	self	5	wf_bytecode_execute_frame	3.998	1796.220	101454.460
+parts	set-keymap-parent	r56	self	6	wf_bytecode_w_fast_run	4.000	1737.340	98910.705
+parts	set-keymap-parent	r56	self	7	nl_directcall_invoke_id	33.985	1705.135	1831.030
+parts	set-keymap-parent	r56	self	8	m5_fx_callout_prepared	12.998	1663.085	51174.887
+parts	set-keymap-parent	r56	self	9	nl_n4_finish_w	38.987	1247.600	1247.600
+parts	set-keymap-parent	r56	self	10	m5_fx_call_subr_any	6.000	1008.000	3276.000
+parts	set-keymap-parent	final	total		(measured region)			36112.230
+parts	set-keymap-parent	final	inclusive	1	wf_bytecode_execute_frame	3.000	1338.368	73261.875
+parts	set-keymap-parent	final	inclusive	2	wf_bytecode_w_fast_run	3.002	1387.217	71361.508
+parts	set-keymap-parent	final	inclusive	3	wf_bytecode_call	2.000	321.240	69903.290
+parts	set-keymap-parent	final	inclusive	4	m5_fx_run_body	3.000	9751.130	53533.522
+parts	set-keymap-parent	final	inclusive	5	wf_bytecode_w_function	3.000	573.000	38032.645
+parts	set-keymap-parent	final	inclusive	6	m5_fx_call_words_entry	1.000	141.000	33841.973
+parts	set-keymap-parent	final	inclusive	7	m5_fx_callout_prepared	8.000	944.962	33149.780
+parts	set-keymap-parent	final	inclusive	8	m5_fx_native_callout_row	3.993	519.025	10743.558
+parts	set-keymap-parent	final	inclusive	9	m5_fx_call_subr_resolved	22.000	2991.000	8980.000
+parts	set-keymap-parent	final	inclusive	10	nc_call	9.000	253.080	6176.180
+parts	set-keymap-parent	final	self	1	m5_fx_run_body	3.000	9751.130	53533.522
+parts	set-keymap-parent	final	self	2	m5_fx_call_subr_resolved	22.000	2991.000	8980.000
+parts	set-keymap-parent	final	self	3	nl_n4_push_words	26.000	2366.000	2366.000
+parts	set-keymap-parent	final	self	4	nl_subr_argv_call	17.000	1853.000	4243.000
+parts	set-keymap-parent	final	self	5	m5_fx_call_subr_any	9.000	1478.000	4092.630
+parts	set-keymap-parent	final	self	6	wf_bytecode_w_fast_run	3.002	1387.217	71361.508
+parts	set-keymap-parent	final	self	7	wf_bytecode_execute_frame	3.000	1338.368	73261.875
+parts	set-keymap-parent	final	self	8	nl_directcall_invoke_id	24.000	1196.000	1280.000
+parts	set-keymap-parent	final	self	9	m5_fx_callout_prepared	8.000	944.962	33149.780
+parts	set-keymap-parent	final	self	10	nl_n4_finish_w	26.000	832.000	832.000
+parts	set-keymap-parent	GNU 31.1	total		(measured region)			935.923
+parts	set-keymap-parent	GNU 31.1	inclusive	1	funcall_subr	1.000	30.000	481.900
+parts	set-keymap-parent	GNU 31.1	inclusive	2	Fset_keymap_parent	1.000	62.985	451.900
+parts	set-keymap-parent	GNU 31.1	inclusive	3	get_keymap	8.998	327.915	347.915
+parts	set-keymap-parent	GNU 31.1	inclusive	4	keymap_parent	1.000	41.000	230.000
+parts	set-keymap-parent	GNU 31.1	inclusive	5	indirect_function	2.000	20.000	20.000
+parts	set-keymap-parent	GNU 31.1	self	1	get_keymap	8.998	327.915	347.915
+parts	set-keymap-parent	GNU 31.1	self	2	Fset_keymap_parent	1.000	62.985	451.900
+parts	set-keymap-parent	GNU 31.1	self	3	keymap_parent	1.000	41.000	230.000
+parts	set-keymap-parent	GNU 31.1	self	4	funcall_subr	1.000	30.000	481.900
+parts	set-keymap-parent	GNU 31.1	self	5	indirect_function	2.000	20.000	20.000
+parts	key-valid-p	r56	total		(measured region)			202844.432
+parts	key-valid-p	r56	inclusive	1	wf_bytecode_execute_frame	2.000	866.367	406535.280
+parts	key-valid-p	r56	inclusive	2	wf_bytecode_w_fast_run	2.002	942.217	405280.912
+parts	key-valid-p	r56	inclusive	3	wf_bytecode_call	3.000	546.242	404217.695
+parts	key-valid-p	r56	inclusive	4	m5_fx_native_callout_row	7.985	1038.200	267509.320
+parts	key-valid-p	r56	inclusive	5	nl_n4_named_apply_w	2.000	310.000	219755.698
+parts	key-valid-p	r56	inclusive	6	wf_bytecode_w_function	2.000	385.000	204385.848
+parts	key-valid-p	r56	inclusive	7	key-valid-p [nc_4289]	1.000	1729.023	200403.270
+parts	key-valid-p	r56	inclusive	8	nc_call	61.000	1687.080	157445.203
+parts	key-valid-p	r56	inclusive	9	nc_subr_call	4.000	326.002	101900.275
+parts	key-valid-p	r56	inclusive	10	m5_fx_native_callout_prepared	3.000	508.808	80404.725
+parts	key-valid-p	r56	self	1	m5_fx_run_body	3.000	22116.097	48041.348
+parts	key-valid-p	r56	self	2	m5_fx_call_subr_any	61.000	9510.000	53763.548
+parts	key-valid-p	r56	self	3	m5_fx_call_subr_resolved	41.000	5781.000	16948.630
+parts	key-valid-p	r56	self	4	nl_directcall_invoke_id	85.000	5320.052	12292.360
+parts	key-valid-p	r56	self	5	nlre--nat-publish [nc_4705]	2.000	5031.000	16713.630
+parts	key-valid-p	r56	self	6	nl_n4_push_words	55.000	5005.000	5005.000
+parts	key-valid-p	r56	self	7	nl_subr_argv_call	45.000	4905.000	30741.630
+parts	key-valid-p	r56	self	8	nc_enter	49.000	4701.000	4701.000
+parts	key-valid-p	r56	self	9	m5_rx_run	3.000	4430.000	4430.000
+parts	key-valid-p	r56	self	10	nl_gv_fast	87.000	4087.000	4087.000
+parts	key-valid-p	final	total		(measured region)			202842.582
+parts	key-valid-p	final	inclusive	1	wf_bytecode_execute_frame	2.000	866.367	406531.580
+parts	key-valid-p	final	inclusive	2	wf_bytecode_w_fast_run	2.002	942.217	405277.213
+parts	key-valid-p	final	inclusive	3	wf_bytecode_call	3.000	546.242	404213.995
+parts	key-valid-p	final	inclusive	4	m5_fx_native_callout_row	7.985	1038.200	267511.463
+parts	key-valid-p	final	inclusive	5	nl_n4_named_apply_w	2.000	310.000	219752.582
+parts	key-valid-p	final	inclusive	6	wf_bytecode_w_function	2.000	385.000	204383.997
+parts	key-valid-p	final	inclusive	7	key-valid-p [nc_4293]	1.000	1729.023	200401.365
+parts	key-valid-p	final	inclusive	8	nc_call	61.000	1687.080	157444.040
+parts	key-valid-p	final	inclusive	9	nc_subr_call	4.000	326.002	101901.220
+parts	key-valid-p	final	inclusive	10	m5_fx_native_callout_prepared	3.000	508.808	80405.135
+parts	key-valid-p	final	self	1	m5_fx_run_body	3.000	22116.097	48040.912
+parts	key-valid-p	final	self	2	m5_fx_call_subr_any	61.000	9510.000	53762.287
+parts	key-valid-p	final	self	3	m5_fx_call_subr_resolved	41.000	5781.000	16949.890
+parts	key-valid-p	final	self	4	nl_directcall_invoke_id	85.000	5320.052	12292.360
+parts	key-valid-p	final	self	5	nlre--nat-publish [nc_4709]	2.000	5031.000	16713.630
+parts	key-valid-p	final	self	6	nl_n4_push_words	55.000	5005.000	5005.000
+parts	key-valid-p	final	self	7	nl_subr_argv_call	45.000	4905.000	30713.612
+parts	key-valid-p	final	self	8	nc_enter	49.000	4701.000	4701.000
+parts	key-valid-p	final	self	9	m5_rx_run	3.000	4430.000	4430.000
+parts	key-valid-p	final	self	10	nl_gv_fast	87.000	4087.000	4087.000
+parts	key-valid-p	GNU 31.1	total		(measured region)			16744.940
+parts	key-valid-p	GNU 31.1	inclusive	1	funcall_lambda	1.000	43.000	17302.940
+parts	key-valid-p	GNU 31.1	inclusive	2	exec_byte_code	1.000	4748.135	17259.940
+parts	key-valid-p	GNU 31.1	inclusive	3	funcall_subr	10.000	475.000	8963.090
+parts	key-valid-p	GNU 31.1	inclusive	4	Fstring_match	5.000	25.000	7616.085
+parts	key-valid-p	GNU 31.1	inclusive	5	string_match_1	5.000	721.000	7591.085
+parts	key-valid-p	GNU 31.1	inclusive	6	re_search	5.000	60.000	5334.785
+parts	key-valid-p	GNU 31.1	inclusive	7	re_search_2	5.000	554.420	5274.785
+parts	key-valid-p	GNU 31.1	inclusive	8	re_match_2_internal	4.000	4011.220	4543.620
+parts	key-valid-p	GNU 31.1	inclusive	9	Fsubstring	4.000	243.000	1396.715
+parts	key-valid-p	GNU 31.1	inclusive	10	unbind_to	11.000	590.000	1354.000
+parts	key-valid-p	GNU 31.1	self	1	exec_byte_code	1.000	4748.135	17259.940
+parts	key-valid-p	GNU 31.1	self	2	re_match_2_internal	4.000	4011.220	4543.620
+parts	key-valid-p	GNU 31.1	self	3	string_match_1	5.000	721.000	7591.085
+parts	key-valid-p	GNU 31.1	self	4	assq_no_quit	1.000	629.000	629.000
+parts	key-valid-p	GNU 31.1	self	5	unbind_to	11.000	590.000	1354.000
+parts	key-valid-p	GNU 31.1	self	6	re_search_2	5.000	554.420	5274.785
+parts	key-valid-p	GNU 31.1	self	7	compile_pattern	5.000	536.025	1081.300
+parts	key-valid-p	GNU 31.1	self	8	funcall_subr	10.000	475.000	8963.090
+parts	key-valid-p	GNU 31.1	self	9	validate_interval_range	4.000	264.000	320.000
+parts	key-valid-p	GNU 31.1	self	10	Fsubstring	4.000	243.000	1396.715
+parts	key-parse	r56	total		(measured region)			442090.932
+parts	key-parse	r56	inclusive	1	wf_bytecode_execute_frame	2.000	866.367	885028.280
+parts	key-parse	r56	inclusive	2	wf_bytecode_w_fast_run	2.002	942.217	883773.912
+parts	key-parse	r56	inclusive	3	wf_bytecode_call	3.000	546.242	882710.695
+parts	key-parse	r56	inclusive	4	m5_fx_native_callout_row	24.985	3248.050	724382.600
+parts	key-parse	r56	inclusive	5	nl_n4_named_apply_w	2.000	310.000	459002.198
+parts	key-parse	r56	inclusive	6	wf_bytecode_w_function	2.000	385.000	443632.347
+parts	key-parse	r56	inclusive	7	key-parse [nc_4288]	1.000	4422.023	439649.715
+parts	key-parse	r56	inclusive	8	nc_call	107.013	3120.023	432362.862
+parts	key-parse	r56	inclusive	9	nc_subr_call	23.012	1923.068	329162.282
+parts	key-parse	r56	inclusive	10	m5_fx_native_callout_prepared	22.012	3269.060	306074.085
+parts	key-parse	r56	self	1	m5_fx_run_body	5.000	24160.097	52465.238
+parts	key-parse	r56	self	2	nlre--nat-sm [nc_4710]	20.000	23876.000	174092.628
+parts	key-parse	r56	self	3	nl_gv_fast	363.000	16372.000	16372.000
+parts	key-parse	r56	self	4	nc_enter	158.000	16286.000	16286.000
+parts	key-parse	r56	self	5	nlre--nat-cache-entry [nc_4692]	19.000	14117.000	55496.765
+parts	key-parse	r56	self	6	nlre--sm-quick [nc_4731]	18.000	13770.000	41577.655
+parts	key-parse	r56	self	7	m5_fx_call_subr_any	107.013	13746.950	99704.617
+parts	key-parse	r56	self	8	wf_bytecode_w_varref	363.000	12203.000	36023.000
+parts	key-parse	r56	self	9	nlre--string-match-entry [nc_4733]	20.000	11386.000	261471.780
+parts	key-parse	r56	self	10	nl_directcall_invoke_id	113.000	9500.052	32371.655
+parts	key-parse	final	total		(measured region)			442093.872
+parts	key-parse	final	inclusive	1	wf_bytecode_execute_frame	2.000	866.367	885033.257
+parts	key-parse	final	inclusive	2	wf_bytecode_w_fast_run	2.002	942.217	883778.890
+parts	key-parse	final	inclusive	3	wf_bytecode_call	3.000	546.242	882715.672
+parts	key-parse	final	inclusive	4	m5_fx_native_callout_row	24.985	3248.050	724390.380
+parts	key-parse	final	inclusive	5	nl_n4_named_apply_w	2.000	310.000	459003.872
+parts	key-parse	final	inclusive	6	wf_bytecode_w_function	2.000	385.000	443634.385
+parts	key-parse	final	inclusive	7	key-parse [nc_4292]	1.000	4422.023	439651.753
+parts	key-parse	final	inclusive	8	nc_call	107.013	3120.023	432368.745
+parts	key-parse	final	inclusive	9	nc_subr_call	23.012	1923.068	329164.095
+parts	key-parse	final	inclusive	10	m5_fx_native_callout_prepared	22.012	3269.060	306073.245
+parts	key-parse	final	self	1	m5_fx_run_body	5.000	24160.097	52461.745
+parts	key-parse	final	self	2	nlre--nat-sm [nc_4714]	20.000	23876.000	174093.475
+parts	key-parse	final	self	3	nl_gv_fast	363.000	16372.000	16372.000
+parts	key-parse	final	self	4	nc_enter	158.000	16286.000	16286.000
+parts	key-parse	final	self	5	nlre--nat-cache-entry [nc_4696]	19.000	14117.000	55497.613
+parts	key-parse	final	self	6	nlre--sm-quick [nc_4735]	18.000	13770.000	41577.655
+parts	key-parse	final	self	7	m5_fx_call_subr_any	107.013	13746.950	99707.137
+parts	key-parse	final	self	8	wf_bytecode_w_varref	363.000	12203.000	36023.000
+parts	key-parse	final	self	9	nlre--string-match-entry [nc_4737]	20.000	11386.000	261473.043
+parts	key-parse	final	self	10	nl_directcall_invoke_id	113.000	9500.052	32371.655
+parts	key-parse	GNU 31.1	total		(measured region)			33522.853
+parts	key-parse	GNU 31.1	inclusive	1	funcall_lambda	1.000	43.000	34080.853
+parts	key-parse	GNU 31.1	inclusive	2	exec_byte_code	1.000	8274.202	34037.853
+parts	key-parse	GNU 31.1	inclusive	3	funcall_subr	29.000	1684.000	21734.222
+parts	key-parse	GNU 31.1	inclusive	4	Fstring_match	20.000	100.000	17287.923
+parts	key-parse	GNU 31.1	inclusive	5	string_match_1	20.000	2124.000	17187.923
+parts	key-parse	GNU 31.1	inclusive	6	compile_pattern	20.000	4338.528	7158.170
+parts	key-parse	GNU 31.1	inclusive	7	re_search	20.000	240.000	6431.752
+parts	key-parse	GNU 31.1	inclusive	8	re_search_2	20.000	2341.400	6191.752
+parts	key-parse	GNU 31.1	inclusive	9	re_match_2_internal	5.000	2386.110	3147.238
+parts	key-parse	GNU 31.1	inclusive	10	unbind_to	26.000	1406.000	2203.000
+parts	key-parse	GNU 31.1	self	1	exec_byte_code	1.000	8274.202	34037.853
+parts	key-parse	GNU 31.1	self	2	compile_pattern	20.000	4338.528	7158.170
+parts	key-parse	GNU 31.1	self	3	re_match_2_internal	5.000	2386.110	3147.238
+parts	key-parse	GNU 31.1	self	4	re_search_2	20.000	2341.400	6191.752
+parts	key-parse	GNU 31.1	self	5	string_match_1	20.000	2124.000	17187.923
+parts	key-parse	GNU 31.1	self	6	funcall_subr	29.000	1684.000	21734.222
+parts	key-parse	GNU 31.1	self	7	unbind_to	26.000	1406.000	2203.000
+parts	key-parse	GNU 31.1	self	8	internal_equal_1	35.975	1333.275	1354.455
+parts	key-parse	GNU 31.1	self	9	Fstring_equal	27.980	1259.100	1785.755
+parts	key-parse	GNU 31.1	self	10	RE_SETUP_SYNTAX_TABLE_FOR_OBJECT	20.000	680.000	680.000
+parts	anchored-match	r56	total		(measured region)			13162.830
+parts	anchored-match	r56	inclusive	1	wf_bytecode_execute_frame	1.000	420.368	25371.075
+parts	anchored-match	r56	inclusive	2	wf_bytecode_w_fast_run	1.002	721.217	24740.708
+parts	anchored-match	r56	inclusive	3	wf_bytecode_call	2.000	320.243	23948.490
+parts	anchored-match	r56	inclusive	4	wf_bytecode_w_function	1.000	197.000	12715.245
+parts	anchored-match	r56	inclusive	5	m5_fx_native_callout_row	0.998	129.675	10736.093
+parts	anchored-match	r56	inclusive	6	nlre--string-match-entry [nc_4733]	1.000	605.023	10591.740
+parts	anchored-match	r56	inclusive	7	nlre--nat-sm [nc_d_4710]	1.000	237.988	7047.983
+parts	anchored-match	r56	inclusive	8	nlre--nat-sm [nc_4710]	1.000	1118.960	6778.440
+parts	anchored-match	r56	inclusive	9	nc_call	1.000	27.000	3948.000
+parts	anchored-match	r56	inclusive	10	m5_fx_call_subr_any	1.000	119.000	3921.000
+parts	anchored-match	r56	self	1	m5_rx_run	1.000	1787.000	1787.000
+parts	anchored-match	r56	self	2	nlre--nat-sm [nc_4710]	1.000	1118.960	6778.440
+parts	anchored-match	r56	self	3	nlre--sm-quick [nc_4731]	1.000	765.000	2393.360
+parts	anchored-match	r56	self	4	wf_bytecode_w_fast_run	1.002	721.217	24740.708
+parts	anchored-match	r56	self	5	nlre--string-match-entry [nc_4733]	1.000	605.023	10591.740
+parts	anchored-match	r56	self	6	nl_gv_fast	11.002	480.140	480.140
+parts	anchored-match	r56	self	7	wf_bytecode_execute_frame	1.000	420.368	25371.075
+parts	anchored-match	r56	self	8	wf_bytecode_w_varref	11.002	391.077	1263.217
+parts	anchored-match	r56	self	9	nl_bi_strlen	8.010	367.530	367.530
+parts	anchored-match	r56	self	10	nc_enter	3.005	331.505	331.505
+parts	anchored-match	final	total		(measured region)			13164.337
+parts	anchored-match	final	inclusive	1	wf_bytecode_execute_frame	1.000	420.368	25374.090
+parts	anchored-match	final	inclusive	2	wf_bytecode_w_fast_run	1.002	721.217	24743.722
+parts	anchored-match	final	inclusive	3	wf_bytecode_call	2.000	320.243	23951.505
+parts	anchored-match	final	inclusive	4	wf_bytecode_w_function	1.000	197.000	12716.753
+parts	anchored-match	final	inclusive	5	m5_fx_native_callout_row	0.998	129.675	10736.093
+parts	anchored-match	final	inclusive	6	nlre--string-match-entry [nc_4737]	1.000	605.023	10592.530
+parts	anchored-match	final	inclusive	7	nlre--nat-sm [nc_d_4714]	1.000	237.988	7048.773
+parts	anchored-match	final	inclusive	8	nlre--nat-sm [nc_4714]	1.000	1118.960	6779.288
+parts	anchored-match	final	inclusive	9	nc_call	1.000	27.000	3948.000
+parts	anchored-match	final	inclusive	10	m5_fx_call_subr_any	1.000	119.000	3921.000
+parts	anchored-match	final	self	1	m5_rx_run	1.000	1787.000	1787.000
+parts	anchored-match	final	self	2	nlre--nat-sm [nc_4714]	1.000	1118.960	6779.288
+parts	anchored-match	final	self	3	nlre--sm-quick [nc_4735]	1.000	765.000	2393.360
+parts	anchored-match	final	self	4	wf_bytecode_w_fast_run	1.002	721.217	24743.722
+parts	anchored-match	final	self	5	nlre--string-match-entry [nc_4737]	1.000	605.023	10592.530
+parts	anchored-match	final	self	6	nl_gv_fast	11.002	480.140	480.140
+parts	anchored-match	final	self	7	wf_bytecode_execute_frame	1.000	420.368	25374.090
+parts	anchored-match	final	self	8	wf_bytecode_w_varref	11.002	391.077	1263.217
+parts	anchored-match	final	self	9	nl_bi_strlen	8.010	367.530	367.530
+parts	anchored-match	final	self	10	nc_enter	3.005	331.505	331.505
+parts	anchored-match	GNU 31.1	total		(measured region)			2392.645
+parts	anchored-match	GNU 31.1	inclusive	1	funcall_subr	1.000	33.000	1879.622
+parts	anchored-match	GNU 31.1	inclusive	2	Fstring_match	1.000	5.000	1846.622
+parts	anchored-match	GNU 31.1	inclusive	3	string_match_1	1.000	90.000	1841.622
+parts	anchored-match	GNU 31.1	inclusive	4	re_search	1.000	12.000	1477.082
+parts	anchored-match	GNU 31.1	inclusive	5	re_search_2	1.000	116.140	1465.082
+parts	anchored-match	GNU 31.1	inclusive	6	re_match_2_internal	1.000	1020.220	1309.620
+parts	anchored-match	GNU 31.1	inclusive	7	execute_charset	5.005	209.245	209.245
+parts	anchored-match	GNU 31.1	inclusive	8	compile_pattern	1.000	84.750	198.540
+parts	anchored-match	GNU 31.1	inclusive	9	unbind_to	2.000	106.000	111.000
+parts	anchored-match	GNU 31.1	inclusive	10	Fstring_equal	0.998	44.888	68.828
+parts	anchored-match	GNU 31.1	self	1	re_match_2_internal	1.000	1020.220	1309.620
+parts	anchored-match	GNU 31.1	self	2	execute_charset	5.005	209.245	209.245
+parts	anchored-match	GNU 31.1	self	3	re_search_2	1.000	116.140	1465.082
+parts	anchored-match	GNU 31.1	self	4	unbind_to	2.000	106.000	111.000
+parts	anchored-match	GNU 31.1	self	5	string_match_1	1.000	90.000	1841.622
+parts	anchored-match	GNU 31.1	self	6	compile_pattern	1.000	84.750	198.540
+parts	anchored-match	GNU 31.1	self	7	Fstring_equal	0.998	44.888	68.828
+parts	anchored-match	GNU 31.1	self	8	RE_SETUP_SYNTAX_TABLE_FOR_OBJECT	1.000	34.000	34.000
+parts	anchored-match	GNU 31.1	self	9	funcall_subr	1.000	33.000	1879.622
+parts	anchored-match	GNU 31.1	self	10	internal_equal_1	0.998	28.927	28.927
+parts	split-string	r56	total		(measured region)			15455.510
+parts	split-string	r56	inclusive	1	wf_bytecode_execute_frame	1.000	420.368	29956.435
+parts	split-string	r56	inclusive	2	wf_bytecode_w_fast_run	1.002	634.217	29346.068
+parts	split-string	r56	inclusive	3	wf_bytecode_call	2.000	320.243	28640.850
+parts	split-string	r56	inclusive	4	wf_bytecode_w_function	1.000	197.000	15007.925
+parts	split-string	r56	inclusive	5	m5_fx_native_callout_row	0.998	129.675	13203.097
+parts	split-string	r56	inclusive	6	split-string [nc_4807]	1.000	419.022	12992.885
+parts	split-string	r56	inclusive	7	nelisp--split-string-literal [nc_d_4472]	1.000	237.988	11316.085
+parts	split-string	r56	inclusive	8	nelisp--split-string-literal [nc_4472]	1.000	774.000	11049.110
+parts	split-string	r56	inclusive	9	nc_call	8.000	216.000	6650.110
+parts	split-string	r56	inclusive	10	m5_fx_call_subr_any	8.000	1198.000	6434.110
+parts	split-string	r56	self	1	m5_fx_call_subr_any	8.000	1198.000	6434.110
+parts	split-string	r56	self	2	nelisp--split-string-literal [nc_4472]	1.000	774.000	11049.110
+parts	split-string	r56	self	3	nreverse [nc_4744]	1.000	750.000	974.000
+parts	split-string	r56	self	4	wf_bytecode_w_fast_run	1.002	634.217	29346.068
+parts	split-string	r56	self	5	string-search [nc_4821]	2.000	590.000	5430.000
+parts	split-string	r56	self	6	nc_enter	6.000	566.000	566.000
+parts	split-string	r56	self	7	string-search [nc_d_4821]	2.000	536.000	6016.000
+parts	split-string	r56	self	8	nl_directcall_id	4.000	502.000	502.000
+parts	split-string	r56	self	9	nl_directcall_invoke_id	8.000	424.000	798.000
+parts	split-string	r56	self	10	wf_bytecode_execute_frame	1.000	420.368	29956.435
+parts	split-string	final	total		(measured region)			15455.150
+parts	split-string	final	inclusive	1	wf_bytecode_execute_frame	1.000	420.368	29955.715
+parts	split-string	final	inclusive	2	wf_bytecode_w_fast_run	1.002	634.217	29345.347
+parts	split-string	final	inclusive	3	wf_bytecode_call	2.000	320.243	28640.130
+parts	split-string	final	inclusive	4	wf_bytecode_w_function	1.000	197.000	15007.565
+parts	split-string	final	inclusive	5	m5_fx_native_callout_row	0.998	129.675	13203.097
+parts	split-string	final	inclusive	6	split-string [nc_4811]	1.000	419.022	12991.622
+parts	split-string	final	inclusive	7	nelisp--split-string-literal [nc_d_4476]	1.000	237.988	11316.085
+parts	split-string	final	inclusive	8	nelisp--split-string-literal [nc_4476]	1.000	774.000	11049.110
+parts	split-string	final	inclusive	9	nc_call	8.000	216.000	6650.110
+parts	split-string	final	inclusive	10	m5_fx_call_subr_any	8.000	1198.000	6434.110
+parts	split-string	final	self	1	m5_fx_call_subr_any	8.000	1198.000	6434.110
+parts	split-string	final	self	2	nelisp--split-string-literal [nc_4476]	1.000	774.000	11049.110
+parts	split-string	final	self	3	nreverse [nc_4748]	1.000	750.000	974.000
+parts	split-string	final	self	4	wf_bytecode_w_fast_run	1.002	634.217	29345.347
+parts	split-string	final	self	5	string-search [nc_4825]	2.000	590.000	5430.000
+parts	split-string	final	self	6	nc_enter	6.000	566.000	566.000
+parts	split-string	final	self	7	string-search [nc_d_4825]	2.000	536.000	6016.000
+parts	split-string	final	self	8	nl_directcall_id	4.000	502.000	502.000
+parts	split-string	final	self	9	nl_directcall_invoke_id	8.000	424.000	798.000
+parts	split-string	final	self	10	wf_bytecode_execute_frame	1.000	420.368	29955.715
+parts	split-string	GNU 31.1	total		(measured region)			4570.710
+parts	split-string	GNU 31.1	inclusive	1	funcall_subr	2.000	146.000	1704.945
+parts	split-string	GNU 31.1	inclusive	2	Fstring_match	2.000	10.000	1558.945
+parts	split-string	GNU 31.1	inclusive	3	string_match_1	2.000	285.000	1548.945
+parts	split-string	GNU 31.1	inclusive	4	Fsubstring	2.000	121.000	709.768
+parts	split-string	GNU 31.1	inclusive	5	re_search	2.000	24.000	696.390
+parts	split-string	GNU 31.1	inclusive	6	re_search_2	2.000	250.140	672.390
+parts	split-string	GNU 31.1	inclusive	7	compile_pattern	2.000	180.750	389.555
+parts	split-string	GNU 31.1	inclusive	8	re_match_2_internal	1.000	285.000	354.000
+parts	split-string	GNU 31.1	inclusive	9	make_specified_string	2.000	84.000	298.767
+parts	split-string	GNU 31.1	inclusive	10	copy_text_properties	2.000	56.000	216.000
+parts	split-string	GNU 31.1	self	1	re_match_2_internal	1.000	285.000	354.000
+parts	split-string	GNU 31.1	self	2	string_match_1	2.000	285.000	1548.945
+parts	split-string	GNU 31.1	self	3	re_search_2	2.000	250.140	672.390
+parts	split-string	GNU 31.1	self	4	compile_pattern	2.000	180.750	389.555
+parts	split-string	GNU 31.1	self	5	unbind_to	3.000	159.000	166.000
+parts	split-string	GNU 31.1	self	6	funcall_subr	2.000	146.000	1704.945
+parts	split-string	GNU 31.1	self	7	validate_interval_range	2.000	132.000	160.000
+parts	split-string	GNU 31.1	self	8	Fsubstring	2.000	121.000	709.768
+parts	split-string	GNU 31.1	self	9	allocate_string_data	2.002	104.205	105.330
+parts	split-string	GNU 31.1	self	10	Fstring_equal	1.998	89.888	107.865
+parts	prefix-concat	r56	total		(measured region)			2236.815
+parts	prefix-concat	r56	inclusive	1	wf_bytecode_execute_frame	1.000	420.368	3519.045
+parts	prefix-concat	r56	inclusive	2	wf_bytecode_w_fast_run	1.002	541.217	2912.677
+parts	prefix-concat	r56	inclusive	3	wf_bytecode_call	1.000	94.000	1883.230
+parts	prefix-concat	r56	inclusive	4	wf_bytecode_w_function	1.000	197.000	1789.230
+parts	prefix-concat	r56	inclusive	5	nl_directcall_text_run	1.000	276.000	467.230
+parts	prefix-concat	r56	inclusive	6	wf_bytecode_try_jit_frame_w	1.000	29.000	310.000
+parts	prefix-concat	r56	inclusive	7	wf_bytecode_literal_value_w	1.000	228.000	281.000
+parts	prefix-concat	r56	inclusive	8	nl_string_new	1.000	188.477	191.230
+parts	prefix-concat	r56	inclusive	9	nl_root_frame	2.000	128.000	128.000
+parts	prefix-concat	r56	inclusive	10	nl_bi_strlen	1.000	53.000	53.000
+parts	prefix-concat	r56	self	1	wf_bytecode_w_fast_run	1.002	541.217	2912.677
+parts	prefix-concat	r56	self	2	wf_bytecode_execute_frame	1.000	420.368	3519.045
+parts	prefix-concat	r56	self	3	nl_directcall_text_run	1.000	276.000	467.230
+parts	prefix-concat	r56	self	4	wf_bytecode_literal_value_w	1.000	228.000	281.000
+parts	prefix-concat	r56	self	5	wf_bytecode_w_function	1.000	197.000	1789.230
+parts	prefix-concat	r56	self	6	nl_string_new	1.000	188.477	191.230
+parts	prefix-concat	r56	self	7	nl_root_frame	2.000	128.000	128.000
+parts	prefix-concat	r56	self	8	wf_bytecode_call	1.000	94.000	1883.230
+parts	prefix-concat	r56	self	9	nl_bi_strlen	1.000	53.000	53.000
+parts	prefix-concat	r56	self	10	wf_bytecode_try_jit_frame_w	1.000	29.000	310.000
+parts	prefix-concat	final	total		(measured region)			2236.815
+parts	prefix-concat	final	inclusive	1	wf_bytecode_execute_frame	1.000	420.368	3519.045
+parts	prefix-concat	final	inclusive	2	wf_bytecode_w_fast_run	1.002	541.217	2912.677
+parts	prefix-concat	final	inclusive	3	wf_bytecode_call	1.000	94.000	1883.230
+parts	prefix-concat	final	inclusive	4	wf_bytecode_w_function	1.000	197.000	1789.230
+parts	prefix-concat	final	inclusive	5	nl_directcall_text_run	1.000	276.000	467.230
+parts	prefix-concat	final	inclusive	6	wf_bytecode_try_jit_frame_w	1.000	29.000	310.000
+parts	prefix-concat	final	inclusive	7	wf_bytecode_literal_value_w	1.000	228.000	281.000
+parts	prefix-concat	final	inclusive	8	nl_string_new	1.000	188.477	191.230
+parts	prefix-concat	final	inclusive	9	nl_root_frame	2.000	128.000	128.000
+parts	prefix-concat	final	inclusive	10	nl_bi_strlen	1.000	53.000	53.000
+parts	prefix-concat	final	self	1	wf_bytecode_w_fast_run	1.002	541.217	2912.677
+parts	prefix-concat	final	self	2	wf_bytecode_execute_frame	1.000	420.368	3519.045
+parts	prefix-concat	final	self	3	nl_directcall_text_run	1.000	276.000	467.230
+parts	prefix-concat	final	self	4	wf_bytecode_literal_value_w	1.000	228.000	281.000
+parts	prefix-concat	final	self	5	wf_bytecode_w_function	1.000	197.000	1789.230
+parts	prefix-concat	final	self	6	nl_string_new	1.000	188.477	191.230
+parts	prefix-concat	final	self	7	nl_root_frame	2.000	128.000	128.000
+parts	prefix-concat	final	self	8	wf_bytecode_call	1.000	94.000	1883.230
+parts	prefix-concat	final	self	9	nl_bi_strlen	1.000	53.000	53.000
+parts	prefix-concat	final	self	10	wf_bytecode_try_jit_frame_w	1.000	29.000	310.000
+parts	prefix-concat	GNU 31.1	total		(measured region)			695.285
+parts	prefix-concat	GNU 31.1	inclusive	1	Fconcat	1.000	1.000	334.262
+parts	prefix-concat	GNU 31.1	inclusive	2	concat_to_string	1.000	186.000	333.262
+parts	prefix-concat	GNU 31.1	inclusive	3	make_uninit_string	1.000	25.000	119.263
+parts	prefix-concat	GNU 31.1	inclusive	4	allocate_string_data	1.000	52.112	54.072
+parts	prefix-concat	GNU 31.1	inclusive	5	allocate_string	1.000	17.442	40.190
+parts	prefix-concat	GNU 31.1	inclusive	6	0x0000000000162880	2.000	28.000	28.000
+parts	prefix-concat	GNU 31.1	inclusive	7	lisp_malloc	0.040	1.025	24.707
+parts	prefix-concat	GNU 31.1	inclusive	8	malloc	0.072	3.095	18.035
+parts	prefix-concat	GNU 31.1	inclusive	9	0x00000000000a0fe0	0.072	14.110	14.940
+parts	prefix-concat	GNU 31.1	inclusive	10	mem_insert.isra.0	0.033	4.825	13.890
+parts	prefix-concat	GNU 31.1	self	1	concat_to_string	1.000	186.000	333.262
+parts	prefix-concat	GNU 31.1	self	2	allocate_string_data	1.000	52.112	54.072
+parts	prefix-concat	GNU 31.1	self	3	0x0000000000162880	2.000	28.000	28.000
+parts	prefix-concat	GNU 31.1	self	4	make_uninit_string	1.000	25.000	119.263
+parts	prefix-concat	GNU 31.1	self	5	allocate_string	1.000	17.442	40.190
+parts	prefix-concat	GNU 31.1	self	6	0x00000000000a0fe0	0.072	14.110	14.940
+parts	prefix-concat	GNU 31.1	self	7	mem_insert.isra.0	0.033	4.825	13.890
+parts	prefix-concat	GNU 31.1	self	8	malloc	0.072	3.095	18.035
+parts	prefix-concat	GNU 31.1	self	9	lisp_malloc	0.040	1.025	24.707
+parts	prefix-concat	GNU 31.1	self	10	Fconcat	1.000	1.000	334.262
+parts	prefix-match	r56	total		(measured region)			24313.635
+parts	prefix-match	r56	inclusive	1	wf_bytecode_execute_frame	1.000	420.368	47672.685
+parts	prefix-match	r56	inclusive	2	wf_bytecode_w_fast_run	1.002	634.217	47062.317
+parts	prefix-match	r56	inclusive	3	wf_bytecode_call	2.000	320.243	46357.100
+parts	prefix-match	r56	inclusive	4	wf_bytecode_w_function	1.000	197.000	23866.050
+parts	prefix-match	r56	inclusive	5	m5_fx_native_callout_row	0.998	129.675	21954.607
+parts	prefix-match	r56	inclusive	6	nlre--string-match-entry [nc_4733]	1.000	550.023	21849.545
+parts	prefix-match	r56	inclusive	7	nlre-string-match [nc_d_4743]	1.000	237.988	18203.522
+parts	prefix-match	r56	inclusive	8	nlre-string-match [nc_4743]	1.000	255.000	17934.943
+parts	prefix-match	r56	inclusive	9	nlre--nat-sm [nc_d_4710]	1.000	237.988	17441.943
+parts	prefix-match	r56	inclusive	10	nlre--nat-sm [nc_4710]	1.000	1279.960	17172.400
+parts	prefix-match	r56	self	1	nlre--nat-publish [nc_4705]	1.000	2678.000	9780.630
+parts	prefix-match	r56	self	2	m5_rx_run	1.000	1343.000	1343.000
+parts	prefix-match	r56	self	3	nlre--nat-sm [nc_4710]	1.000	1279.960	17172.400
+parts	prefix-match	r56	self	4	m5_fx_call_subr_any	6.000	1142.000	9247.630
+parts	prefix-match	r56	self	5	nl_gv_fast	17.003	790.140	790.140
+parts	prefix-match	r56	self	6	nlre--sm-quick [nc_4731]	1.000	765.000	2523.625
+parts	prefix-match	r56	self	7	m5_rx_scan	1.000	759.000	2151.000
+parts	prefix-match	r56	self	8	nl_sexp_clone_into	10.000	720.000	720.000
+parts	prefix-match	r56	self	9	wf_bytecode_w_fast_run	1.002	634.217	47062.317
+parts	prefix-match	r56	self	10	nc_late_special_p	21.003	630.075	630.075
+parts	prefix-match	final	total		(measured region)			24315.615
+parts	prefix-match	final	inclusive	1	wf_bytecode_execute_frame	1.000	420.368	47676.645
+parts	prefix-match	final	inclusive	2	wf_bytecode_w_fast_run	1.002	634.217	47066.277
+parts	prefix-match	final	inclusive	3	wf_bytecode_call	2.000	320.243	46361.060
+parts	prefix-match	final	inclusive	4	wf_bytecode_w_function	1.000	197.000	23868.030
+parts	prefix-match	final	inclusive	5	m5_fx_native_callout_row	0.998	129.675	21954.607
+parts	prefix-match	final	inclusive	6	nlre--string-match-entry [nc_4737]	1.000	550.023	21850.807
+parts	prefix-match	final	inclusive	7	nlre-string-match [nc_d_4747]	1.000	237.988	18204.785
+parts	prefix-match	final	inclusive	8	nlre-string-match [nc_4747]	1.000	255.000	17935.732
+parts	prefix-match	final	inclusive	9	nlre--nat-sm [nc_d_4714]	1.000	237.988	17442.732
+parts	prefix-match	final	inclusive	10	nlre--nat-sm [nc_4714]	1.000	1279.960	17173.248
+parts	prefix-match	final	self	1	nlre--nat-publish [nc_4709]	1.000	2678.000	9780.630
+parts	prefix-match	final	self	2	m5_rx_run	1.000	1343.000	1343.000
+parts	prefix-match	final	self	3	nlre--nat-sm [nc_4714]	1.000	1279.960	17173.248
+parts	prefix-match	final	self	4	m5_fx_call_subr_any	6.000	1142.000	9247.630
+parts	prefix-match	final	self	5	nl_gv_fast	17.003	790.140	790.140
+parts	prefix-match	final	self	6	nlre--sm-quick [nc_4735]	1.000	765.000	2523.625
+parts	prefix-match	final	self	7	m5_rx_scan	1.000	759.000	2151.000
+parts	prefix-match	final	self	8	nl_sexp_clone_into	10.000	720.000	720.000
+parts	prefix-match	final	self	9	wf_bytecode_w_fast_run	1.002	634.217	47066.277
+parts	prefix-match	final	self	10	nc_late_special_p	21.003	630.075	630.075
+parts	prefix-match	GNU 31.1	total		(measured region)			2589.750
+parts	prefix-match	GNU 31.1	inclusive	1	funcall_subr	1.000	68.000	2144.727
+parts	prefix-match	GNU 31.1	inclusive	2	Fstring_match	1.000	5.000	2076.727
+parts	prefix-match	GNU 31.1	inclusive	3	string_match_1	1.000	178.000	2071.727
+parts	prefix-match	GNU 31.1	inclusive	4	re_search	1.000	12.000	1577.312
+parts	prefix-match	GNU 31.1	inclusive	5	re_search_2	1.000	94.140	1565.312
+parts	prefix-match	GNU 31.1	inclusive	6	re_match_2_internal	1.000	1349.000	1436.000
+parts	prefix-match	GNU 31.1	inclusive	7	compile_pattern	1.000	90.750	208.415
+parts	prefix-match	GNU 31.1	inclusive	8	unbind_to	2.000	106.000	111.000
+parts	prefix-match	GNU 31.1	inclusive	9	Fstring_equal	0.998	44.888	60.847
+parts	prefix-match	GNU 31.1	inclusive	10	string_byte_to_char	5.000	40.000	40.000
+parts	prefix-match	GNU 31.1	self	1	re_match_2_internal	1.000	1349.000	1436.000
+parts	prefix-match	GNU 31.1	self	2	string_match_1	1.000	178.000	2071.727
+parts	prefix-match	GNU 31.1	self	3	unbind_to	2.000	106.000	111.000
+parts	prefix-match	GNU 31.1	self	4	re_search_2	1.000	94.140	1565.312
+parts	prefix-match	GNU 31.1	self	5	compile_pattern	1.000	90.750	208.415
+parts	prefix-match	GNU 31.1	self	6	funcall_subr	1.000	68.000	2144.727
+parts	prefix-match	GNU 31.1	self	7	Fstring_equal	0.998	44.888	60.847
+parts	prefix-match	GNU 31.1	self	8	string_byte_to_char	5.000	40.000	40.000
+parts	prefix-match	GNU 31.1	self	9	RE_SETUP_SYNTAX_TABLE_FOR_OBJECT	1.000	34.000	34.000
+parts	prefix-match	GNU 31.1	self	10	internal_equal_1	0.998	28.927	28.927
+parts	save-match-data	r56	total		(measured region)			75510.400
+parts	save-match-data	r56	inclusive	1	nl_n4_apply_raw_w	2.000	438.000	185450.693
+parts	save-match-data	r56	inclusive	2	nl_n4_named_apply_w	2.000	351.000	110291.292
+parts	save-match-data	r56	inclusive	3	wf_bytecode_execute_frame	2.000	1468.608	108412.292
+parts	save-match-data	r56	inclusive	4	wf_bytecode_function_w	1.000	35.000	107306.292
+parts	save-match-data	r56	inclusive	5	wf_bytecode_function_result_w	1.000	190.000	107175.292
+parts	save-match-data	r56	inclusive	6	wf_bytecode_w_fast_run	4.003	2089.290	106303.685
+parts	save-match-data	r56	inclusive	7	m5_fx_native_callout_row	6.985	908.050	90592.705
+parts	save-match-data	r56	inclusive	8	nc_call	26.000	722.000	71949.155
+parts	save-match-data	r56	inclusive	9	wf_bytecode_call	4.000	949.485	71857.503
+parts	save-match-data	r56	inclusive	10	nc_subr_call	2.000	158.000	57755.525
+parts	save-match-data	r56	self	1	m5_fx_run_body	1.000	17526.097	36021.978
+parts	save-match-data	r56	self	2	m5_fx_call_subr_resolved	31.000	4471.000	11195.260
+parts	save-match-data	r56	self	3	m5_fx_call_subr_any	26.000	3750.000	13471.630
+parts	save-match-data	r56	self	4	nl_n4_push_words	30.000	2766.000	2766.000
+parts	save-match-data	r56	self	5	nl_directcall_invoke_id	43.000	2577.000	4237.000
+parts	save-match-data	r56	self	6	nl_subr_argv_call	21.000	2289.000	5438.000
+parts	save-match-data	r56	self	7	wf_bytecode_w_fast_run	4.003	2089.290	106303.685
+parts	save-match-data	r56	self	8	nreverse [nc_4744]	2.000	1829.023	2305.023
+parts	save-match-data	r56	self	9	nc_enter	18.000	1590.000	1590.000
+parts	save-match-data	r56	self	10	vconcat [nc_4847]	1.000	1502.000	9217.788
+parts	save-match-data	final	total		(measured region)			75509.120
+parts	save-match-data	final	inclusive	1	nl_n4_apply_raw_w	2.000	438.000	185448.133
+parts	save-match-data	final	inclusive	2	nl_n4_named_apply_w	2.000	351.000	110290.012
+parts	save-match-data	final	inclusive	3	wf_bytecode_execute_frame	2.000	1468.608	108411.012
+parts	save-match-data	final	inclusive	4	wf_bytecode_function_w	1.000	35.000	107305.012
+parts	save-match-data	final	inclusive	5	wf_bytecode_function_result_w	1.000	190.000	107174.012
+parts	save-match-data	final	inclusive	6	wf_bytecode_w_fast_run	4.003	2089.290	106302.405
+parts	save-match-data	final	inclusive	7	m5_fx_native_callout_row	6.985	908.050	90592.705
+parts	save-match-data	final	inclusive	8	nc_call	26.000	722.000	71947.460
+parts	save-match-data	final	inclusive	9	wf_bytecode_call	4.000	949.485	71856.223
+parts	save-match-data	final	inclusive	10	nc_subr_call	2.000	158.000	57753.830
+parts	save-match-data	final	self	1	m5_fx_run_body	1.000	17526.097	36020.283
+parts	save-match-data	final	self	2	m5_fx_call_subr_resolved	31.000	4471.000	11195.260
+parts	save-match-data	final	self	3	m5_fx_call_subr_any	26.000	3750.000	13471.630
+parts	save-match-data	final	self	4	nl_n4_push_words	30.000	2766.000	2766.000
+parts	save-match-data	final	self	5	nl_directcall_invoke_id	43.000	2577.000	4237.000
+parts	save-match-data	final	self	6	nl_subr_argv_call	21.000	2289.000	5438.000
+parts	save-match-data	final	self	7	wf_bytecode_w_fast_run	4.003	2089.290	106302.405
+parts	save-match-data	final	self	8	nreverse [nc_4748]	2.000	1829.023	2305.023
+parts	save-match-data	final	self	9	nc_enter	18.000	1590.000	1590.000
+parts	save-match-data	final	self	10	vconcat [nc_4851]	1.000	1502.000	9217.788
+parts	save-match-data	GNU 31.1	total		(measured region)			2012.638
+parts	save-match-data	GNU 31.1	inclusive	1	funcall_lambda	1.000	43.000	2570.637
+parts	save-match-data	GNU 31.1	inclusive	2	exec_byte_code	1.000	812.023	2527.637
+parts	save-match-data	GNU 31.1	inclusive	3	funcall_subr	3.000	102.000	951.615
+parts	save-match-data	GNU 31.1	inclusive	4	unbind_to	1.000	56.000	722.000
+parts	save-match-data	GNU 31.1	inclusive	5	bcall0	1.000	7.000	666.000
+parts	save-match-data	GNU 31.1	inclusive	6	Ffuncall	1.000	59.000	659.000
+parts	save-match-data	GNU 31.1	inclusive	7	funcall_general	1.000	42.000	600.000
+parts	save-match-data	GNU 31.1	inclusive	8	Fmatch_data	1.000	165.000	306.930
+parts	save-match-data	GNU 31.1	inclusive	9	Fmake_closure	1.000	75.000	277.685
+parts	save-match-data	GNU 31.1	inclusive	10	Fset_match_data	1.000	160.000	265.000
+parts	save-match-data	GNU 31.1	self	1	exec_byte_code	1.000	812.023	2527.637
+parts	save-match-data	GNU 31.1	self	2	Fmatch_data	1.000	165.000	306.930
+parts	save-match-data	GNU 31.1	self	3	Fset_match_data	1.000	160.000	265.000
+parts	save-match-data	GNU 31.1	self	4	allocate_vectorlike	2.000	126.485	169.685
+parts	save-match-data	GNU 31.1	self	5	Fcons	4.000	103.930	103.930
+parts	save-match-data	GNU 31.1	self	6	funcall_subr	3.000	102.000	951.615
+parts	save-match-data	GNU 31.1	self	7	list_length	1.000	77.000	77.000
+parts	save-match-data	GNU 31.1	self	8	Fmake_closure	1.000	75.000	277.685
+parts	save-match-data	GNU 31.1	self	9	Ffuncall	1.000	59.000	659.000
+parts	save-match-data	GNU 31.1	self	10	unbind_to	1.000	56.000	722.000
+mode	c-mode-base-map	r56	total		(measured region)			364967138.000
+mode	c-mode-base-map	r56	inclusive	1	nc_call	92060.000	3710744.000	4802231204.000
+mode	c-mode-base-map	r56	inclusive	2	nc_subr_call	79018.000	6540124.000	3496184031.000
+mode	c-mode-base-map	r56	inclusive	3	m5_fx_native_callout_row	40095.000	5216822.000	3381898030.000
+mode	c-mode-base-map	r56	inclusive	4	nc_call3	13922.000	529036.000	2279559053.000
+mode	c-mode-base-map	r56	inclusive	5	m5_fx_native_callout_prepared	53511.000	6162447.000	2134285409.000
+mode	c-mode-base-map	r56	inclusive	6	m5_fx_callout_resolve	13865.000	3177956.000	1652456343.000
+mode	c-mode-base-map	r56	inclusive	7	nl_n4_apply_raw_w	15359.000	4838487.000	1584005314.000
+mode	c-mode-base-map	r56	inclusive	8	m5_fx_call_list	15270.000	2360338.000	1573756664.000
+mode	c-mode-base-map	r56	inclusive	9	nc_run	14778.000	1098106.000	1522253029.000
+mode	c-mode-base-map	r56	inclusive	10	m5_fx_run_body	25954.000	32179578.000	1446907663.000
+mode	c-mode-base-map	r56	self	1	m5_fx_run_body	25954.000	32179578.000	1446907663.000
+mode	c-mode-base-map	r56	self	2	m5_fx_run_cap_cells_w	1631.000	18376099.000	118658338.000
+mode	c-mode-base-map	r56	self	3	m5_fx_cap_find_cell	4025.000	17367875.000	17367875.000
+mode	c-mode-base-map	r56	self	4	m5_fx_cap_env_match	1631.000	15227016.000	15227016.000
+mode	c-mode-base-map	r56	self	5	wf_bytecode_execute_frame	23261.000	10677871.000	386428906.000
+mode	c-mode-base-map	r56	self	6	nl_n4_push_words	110894.000	10534930.000	10534930.000
+mode	c-mode-base-map	r56	self	7	m5_fx_env_ok	27030.000	10223081.000	10223081.000
+mode	c-mode-base-map	r56	self	8	m5_fx_call_subr_any	92060.000	9049759.000	13943585.000
+mode	c-mode-base-map	r56	self	9	nl_root_frame	112844.000	7768324.000	7768324.000
+mode	c-mode-base-map	r56	self	10	substitute-key-definition-key [nc_4832]	11648.000	7749704.000	989369364.000
+mode	c-mode-base-map	final	total		(measured region)			364128702.000
+mode	c-mode-base-map	final	inclusive	1	nc_call	90907.000	3679035.000	4799466023.000
+mode	c-mode-base-map	final	inclusive	2	nc_subr_call	78957.000	6535453.000	3494468733.000
+mode	c-mode-base-map	final	inclusive	3	m5_fx_native_callout_row	40075.000	5214222.000	3380322744.000
+mode	c-mode-base-map	final	inclusive	4	nc_call3	13922.000	529036.000	2279044840.000
+mode	c-mode-base-map	final	inclusive	5	m5_fx_native_callout_prepared	53495.000	6160154.000	2132961064.000
+mode	c-mode-base-map	final	inclusive	6	m5_fx_callout_resolve	13864.000	3177715.000	1651249530.000
+mode	c-mode-base-map	final	inclusive	7	nl_n4_apply_raw_w	15359.000	4838487.000	1582137806.000
+mode	c-mode-base-map	final	inclusive	8	m5_fx_call_list	15270.000	2360338.000	1572622861.000
+mode	c-mode-base-map	final	inclusive	9	nc_run	14779.000	1098186.000	1520994489.000
+mode	c-mode-base-map	final	inclusive	10	m5_fx_run_body	25953.000	32175079.000	1445589332.000
+mode	c-mode-base-map	final	self	1	m5_fx_run_body	25953.000	32175079.000	1445589332.000
+mode	c-mode-base-map	final	self	2	m5_fx_run_cap_cells_w	1631.000	18376099.000	118653688.000
+mode	c-mode-base-map	final	self	3	m5_fx_cap_find_cell	4025.000	17367875.000	17367875.000
+mode	c-mode-base-map	final	self	4	m5_fx_cap_env_match	1631.000	15227016.000	15227016.000
+mode	c-mode-base-map	final	self	5	wf_bytecode_execute_frame	23261.000	10677871.000	385590470.000
+mode	c-mode-base-map	final	self	6	nl_n4_push_words	110079.000	10457505.000	10457505.000
+mode	c-mode-base-map	final	self	7	m5_fx_env_ok	27030.000	10223081.000	10223081.000
+mode	c-mode-base-map	final	self	8	m5_fx_call_subr_any	90907.000	8857214.000	13259982.000
+mode	c-mode-base-map	final	self	9	nl_root_frame	112843.000	7768210.000	7768210.000
+mode	c-mode-base-map	final	self	10	substitute-key-definition-key [nc_4836]	11648.000	7749704.000	989171060.000
+mode	c-mode-base-map	GNU 31.1	total		(measured region)			31923092.000
+mode	c-mode-base-map	GNU 31.1	inclusive	1	funcall_general	11445.000	480690.000	141824947.000
+mode	c-mode-base-map	GNU 31.1	inclusive	2	funcall_lambda	11446.000	492173.000	141345019.000
+mode	c-mode-base-map	GNU 31.1	inclusive	3	exec_byte_code	11446.000	17077548.000	140848681.000
+mode	c-mode-base-map	GNU 31.1	inclusive	4	eval_sub	12.000	870.000	127692591.000
+mode	c-mode-base-map	GNU 31.1	inclusive	5	funcall_subr	38565.000	1500812.000	123273251.000
+mode	c-mode-base-map	GNU 31.1	inclusive	6	Fmap_keymap	875.000	11375.000	112149625.000
+mode	c-mode-base-map	GNU 31.1	inclusive	7	map_keymap	875.000	47250.000	112138250.000
+mode	c-mode-base-map	GNU 31.1	inclusive	8	map_keymap_internal	875.000	374759.000	111993875.000
+mode	c-mode-base-map	GNU 31.1	inclusive	9	map_keymap_call	11445.000	103005.000	110680115.000
+mode	c-mode-base-map	GNU 31.1	inclusive	10	Ffuncall	11445.000	675255.000	110577110.000
+mode	c-mode-base-map	GNU 31.1	self	1	exec_byte_code	11446.000	17077548.000	140848681.000
+mode	c-mode-base-map	GNU 31.1	self	2	get_keymap	40945.000	1849957.000	2205456.000
+mode	c-mode-base-map	GNU 31.1	self	3	case_character_impl	9716.000	1677256.000	1677256.000
+mode	c-mode-base-map	GNU 31.1	self	4	funcall_subr	38565.000	1500812.000	123273251.000
+mode	c-mode-base-map	GNU 31.1	self	5	Flookup_key	868.000	1264822.000	8088849.000
+mode	c-mode-base-map	GNU 31.1	self	6	plist_get	18864.000	851460.000	851460.000
+mode	c-mode-base-map	GNU 31.1	self	7	Ffuncall	11445.000	675255.000	110577110.000
+mode	c-mode-base-map	GNU 31.1	self	8	access_keymap_1	2800.000	556003.000	3028349.000
+mode	c-mode-base-map	GNU 31.1	self	9	indirect_function	43779.000	536458.000	536458.000
+mode	c-mode-base-map	GNU 31.1	self	10	funcall_lambda	11446.000	492173.000	141345019.000
+mode	c-c-menu	r56	total		(measured region)			5755955.000
+mode	c-c-menu	r56	inclusive	1	nl_eval_inner_w	250.000	35262.000	70438620.000
+mode	c-c-menu	r56	inclusive	2	nelisp_eval_call_w	250.000	15250.000	64697915.000
+mode	c-c-menu	r56	inclusive	3	nl_eval_inner_cons_w	209.000	27177.000	64585469.000
+mode	c-c-menu	r56	inclusive	4	nl_n4_apply_raw_w	145.000	44357.000	28407489.000
+mode	c-c-menu	r56	inclusive	5	nl_sf_progn_w	38.000	4396.000	22692435.000
+mode	c-c-menu	r56	inclusive	6	nl_sf_progn_eval_w	60.000	2194.000	22685657.000
+mode	c-c-menu	r56	inclusive	7	m5_fx_run_body	357.000	774254.000	22326285.000
+mode	c-c-menu	r56	inclusive	8	nl_apply_closure_or_lambda_w	53.000	11236.000	20651134.000
+mode	c-c-menu	r56	inclusive	9	nl_apply_lambda_fx_w	53.000	3812.000	20633750.000
+mode	c-c-menu	r56	inclusive	10	nl_eic_builtin_rest_w	17.000	2396.000	19501864.000
+mode	c-c-menu	r56	self	1	m5_fx_run_body	357.000	774254.000	22326285.000
+mode	c-c-menu	r56	self	2	m5_fx_call_subr_resolved	1844.000	218369.000	1493037.000
+mode	c-c-menu	r56	self	3	nl_ht_key_hash	2813.000	179502.000	1408447.000
+mode	c-c-menu	r56	self	4	nl_n4_push_words	1793.000	167855.000	171523.000
+mode	c-c-menu	r56	self	5	nelisp_frame_stack_find_walk_bucket_m	238.000	149267.000	165669.000
+mode	c-c-menu	r56	self	6	m5_fx_call_subr_any	815.000	123947.000	510705.000
+mode	c-c-menu	r56	self	7	nl_directcall_invoke_id	1970.000	123623.000	827189.000
+mode	c-c-menu	r56	self	8	nl_subr_argv_call	1076.000	117284.000	601178.000
+mode	c-c-menu	r56	self	9	nl_ht_hash_words	741.000	114291.000	114291.000
+mode	c-c-menu	r56	self	10	wf_bytecode_w_fast_run	143.000	106398.000	9052165.000
+mode	c-c-menu	final	total		(measured region)			5490895.000
+mode	c-c-menu	final	inclusive	1	nl_eval_inner_w	250.000	35262.000	67259562.000
+mode	c-c-menu	final	inclusive	2	nelisp_eval_call_w	250.000	15250.000	61783917.000
+mode	c-c-menu	final	inclusive	3	nl_eval_inner_cons_w	209.000	27177.000	61671471.000
+mode	c-c-menu	final	inclusive	4	nl_n4_apply_raw_w	145.000	44357.000	26973811.000
+mode	c-c-menu	final	inclusive	5	nl_sf_progn_w	38.000	4396.000	21595852.000
+mode	c-c-menu	final	inclusive	6	nl_sf_progn_eval_w	60.000	2194.000	21589074.000
+mode	c-c-menu	final	inclusive	7	m5_fx_run_body	309.000	748958.000	20838670.000
+mode	c-c-menu	final	inclusive	8	nl_apply_closure_or_lambda_w	53.000	11236.000	19723174.000
+mode	c-c-menu	final	inclusive	9	nl_apply_lambda_fx_w	53.000	3812.000	19705790.000
+mode	c-c-menu	final	inclusive	10	nl_eic_builtin_rest_w	17.000	2396.000	18573016.000
+mode	c-c-menu	final	self	1	m5_fx_run_body	309.000	748958.000	20838670.000
+mode	c-c-menu	final	self	2	m5_fx_call_subr_resolved	1844.000	218369.000	1494772.000
+mode	c-c-menu	final	self	3	nl_ht_key_hash	2813.000	179502.000	1408447.000
+mode	c-c-menu	final	self	4	nl_n4_push_words	1671.000	156361.000	160029.000
+mode	c-c-menu	final	self	5	nelisp_frame_stack_find_walk_bucket_m	238.000	149267.000	165669.000
+mode	c-c-menu	final	self	6	nl_directcall_invoke_id	1838.000	115797.000	811598.000
+mode	c-c-menu	final	self	7	nl_ht_hash_words	741.000	114291.000	114291.000
+mode	c-c-menu	final	self	8	nl_subr_argv_call	1002.000	109218.000	574233.000
+mode	c-c-menu	final	self	9	wf_bytecode_w_fast_run	143.000	106398.000	8305789.000
+mode	c-c-menu	final	self	10	m5_fx_call_subr_any	680.000	103723.000	435955.000
+mode	c-c-menu	GNU 31.1	total		(measured region)			242830.000
+mode	c-c-menu	GNU 31.1	inclusive	1	eval_sub	16.000	1424.000	983873.000
+mode	c-c-menu	GNU 31.1	inclusive	2	funcall_general	62.000	2788.000	584464.000
+mode	c-c-menu	GNU 31.1	inclusive	3	funcall_lambda	61.000	2618.000	582368.000
+mode	c-c-menu	GNU 31.1	inclusive	4	exec_byte_code	61.000	122470.000	575486.000
+mode	c-c-menu	GNU 31.1	inclusive	5	Feval	3.000	69.000	491998.000
+mode	c-c-menu	GNU 31.1	inclusive	6	funcall_subr	277.000	9861.000	438078.000
+mode	c-c-menu	GNU 31.1	inclusive	7	Ffuncall	62.000	3370.000	345004.000
+mode	c-c-menu	GNU 31.1	inclusive	8	mapcar1	30.000	1901.000	341849.000
+mode	c-c-menu	GNU 31.1	inclusive	9	Fmapcar	5.000	275.000	314586.000
+mode	c-c-menu	GNU 31.1	inclusive	10	Fif	1.000	15.000	244109.000
+mode	c-c-menu	GNU 31.1	self	1	exec_byte_code	61.000	122470.000	575486.000
+mode	c-c-menu	GNU 31.1	self	2	sxhash_obj	417.000	18085.000	45146.000
+mode	c-c-menu	GNU 31.1	self	3	funcall_subr	277.000	9861.000	438078.000
+mode	c-c-menu	GNU 31.1	self	4	Fcons	251.000	6526.000	6526.000
+mode	c-c-menu	GNU 31.1	self	5	Fmemq	31.000	4440.000	4440.000
+mode	c-c-menu	GNU 31.1	self	6	allocate_vectorlike	57.000	4414.000	5901.000
+mode	c-c-menu	GNU 31.1	self	7	styled_format	5.000	4297.000	12262.000
+mode	c-c-menu	GNU 31.1	self	8	hash_put	25.000	3664.000	5006.000
+mode	c-c-menu	GNU 31.1	self	9	Ffuncall	62.000	3370.000	345004.000
+mode	c-c-menu	GNU 31.1	self	10	unbind_to	35.000	3284.000	4469.000
+mode	org-agenda-mode-map-commands	r56	total		(measured region)			57241422.000
+mode	org-agenda-mode-map-commands	r56	inclusive	1	nc_call	14501.000	567531.000	691844066.000
+mode	org-agenda-mode-map-commands	r56	inclusive	2	nc_subr_call	11354.000	939285.000	440411319.000
+mode	org-agenda-mode-map-commands	r56	inclusive	3	m5_fx_native_callout_row	5809.000	756650.000	379199466.000
+mode	org-agenda-mode-map-commands	r56	inclusive	4	nc_run	2179.000	161765.000	328031056.000
+mode	org-agenda-mode-map-commands	r56	inclusive	5	nc_call3	1997.000	75886.000	327434882.000
+mode	org-agenda-mode-map-commands	r56	inclusive	6	m5_fx_callout_resolve	2042.000	477978.000	306912913.000
+mode	org-agenda-mode-map-commands	r56	inclusive	7	m5_fx_callout	1952.000	302715.000	248080008.000
+mode	org-agenda-mode-map-commands	r56	inclusive	8	m5_fx_native_callout_prepared	7661.000	884458.000	245313885.000
+mode	org-agenda-mode-map-commands	r56	inclusive	9	nl_n4_apply_raw_w	2369.000	737457.000	241002210.000
+mode	org-agenda-mode-map-commands	r56	inclusive	10	m5_fx_call_list	2230.000	345931.000	234610780.000
+mode	org-agenda-mode-map-commands	r56	self	1	m5_fx_run_body	3782.000	5273564.000	219156530.000
+mode	org-agenda-mode-map-commands	r56	self	2	m5_fx_run_cap_cells_w	233.000	2625157.000	17092112.000
+mode	org-agenda-mode-map-commands	r56	self	3	m5_fx_cap_find_cell	575.000	2481125.000	2481125.000
+mode	org-agenda-mode-map-commands	r56	self	4	m5_fx_cap_env_match	233.000	2175288.000	2175288.000
+mode	org-agenda-mode-map-commands	r56	self	5	nl_n4_push_words	18033.000	1713135.000	1713135.000
+mode	org-agenda-mode-map-commands	r56	self	6	wf_bytecode_execute_frame	3318.000	1523125.000	60282579.000
+mode	org-agenda-mode-map-commands	r56	self	7	m5_fx_call_subr_any	14501.000	1517767.000	2785208.000
+mode	org-agenda-mode-map-commands	r56	self	8	m5_fx_env_ok	3986.000	1504631.000	1504631.000
+mode	org-agenda-mode-map-commands	r56	self	9	m5_fx_call_subr_resolved	13817.000	1254352.000	3309313.000
+mode	org-agenda-mode-map-commands	r56	self	10	nl_root_frame	16445.000	1133622.000	1133622.000
+mode	org-agenda-mode-map-commands	final	total		(measured region)			56262907.000
+mode	org-agenda-mode-map-commands	final	inclusive	1	nc_call	13181.000	530991.000	689004124.000
+mode	org-agenda-mode-map-commands	final	inclusive	2	nc_subr_call	11264.000	932325.000	438823870.000
+mode	org-agenda-mode-map-commands	final	inclusive	3	m5_fx_native_callout_row	5779.000	752750.000	377730566.000
+mode	org-agenda-mode-map-commands	final	inclusive	4	nc_call3	1997.000	75886.000	326939209.000
+mode	org-agenda-mode-map-commands	final	inclusive	5	nc_run	2179.000	161765.000	326529644.000
+mode	org-agenda-mode-map-commands	final	inclusive	6	m5_fx_callout_resolve	2042.000	477978.000	305483371.000
+mode	org-agenda-mode-map-commands	final	inclusive	7	m5_fx_callout	1952.000	302715.000	247640060.000
+mode	org-agenda-mode-map-commands	final	inclusive	8	m5_fx_native_callout_prepared	7631.000	880438.000	244025477.000
+mode	org-agenda-mode-map-commands	final	inclusive	9	nl_n4_apply_raw_w	2369.000	737457.000	238850022.000
+mode	org-agenda-mode-map-commands	final	inclusive	10	m5_fx_call_list	2230.000	345931.000	233336571.000
+mode	org-agenda-mode-map-commands	final	self	1	m5_fx_run_body	3782.000	5273564.000	217697553.000
+mode	org-agenda-mode-map-commands	final	self	2	m5_fx_run_cap_cells_w	233.000	2625157.000	17061837.000
+mode	org-agenda-mode-map-commands	final	self	3	m5_fx_cap_find_cell	575.000	2481125.000	2481125.000
+mode	org-agenda-mode-map-commands	final	self	4	m5_fx_cap_env_match	233.000	2175288.000	2175288.000
+mode	org-agenda-mode-map-commands	final	self	5	nl_n4_push_words	17086.000	1623170.000	1623170.000
+mode	org-agenda-mode-map-commands	final	self	6	wf_bytecode_execute_frame	3318.000	1523125.000	59304064.000
+mode	org-agenda-mode-map-commands	final	self	7	m5_fx_env_ok	3986.000	1504631.000	1504631.000
+mode	org-agenda-mode-map-commands	final	self	8	m5_fx_call_subr_any	13181.000	1300816.000	2009203.000
+mode	org-agenda-mode-map-commands	final	self	9	m5_fx_call_subr_resolved	13817.000	1254352.000	3309313.000
+mode	org-agenda-mode-map-commands	final	self	10	nl_root_frame	16445.000	1133622.000	1133622.000
+mode	org-agenda-mode-map-commands	GNU 31.1	total		(measured region)			4995262.000
+mode	org-agenda-mode-map-commands	GNU 31.1	inclusive	1	funcall_general	1635.000	68670.000	21802985.000
+mode	org-agenda-mode-map-commands	GNU 31.1	inclusive	2	funcall_lambda	1636.000	70343.000	21735077.000
+mode	org-agenda-mode-map-commands	GNU 31.1	inclusive	3	exec_byte_code	1636.000	2467937.000	21660384.000
+mode	org-agenda-mode-map-commands	GNU 31.1	inclusive	4	eval_sub	12.000	870.000	19981271.000
+mode	org-agenda-mode-map-commands	GNU 31.1	inclusive	5	funcall_subr	5532.000	217037.000	19120824.000
+mode	org-agenda-mode-map-commands	GNU 31.1	inclusive	6	Fmap_keymap	125.000	1625.000	17128833.000
+mode	org-agenda-mode-map-commands	GNU 31.1	inclusive	7	map_keymap	125.000	6750.000	17127208.000
+mode	org-agenda-mode-map-commands	GNU 31.1	inclusive	8	map_keymap_internal	125.000	53537.000	17106583.000
+mode	org-agenda-mode-map-commands	GNU 31.1	inclusive	9	map_keymap_call	1635.000	14715.000	16918903.000
+mode	org-agenda-mode-map-commands	GNU 31.1	inclusive	10	Ffuncall	1635.000	96465.000	16904188.000
+mode	org-agenda-mode-map-commands	GNU 31.1	self	1	exec_byte_code	1636.000	2467937.000	21660384.000
+mode	org-agenda-mode-map-commands	GNU 31.1	self	2	get_keymap	7155.000	322781.000	376261.000
+mode	org-agenda-mode-map-commands	GNU 31.1	self	3	plist_get	5002.000	239674.000	239674.000
+mode	org-agenda-mode-map-commands	GNU 31.1	self	4	case_character_impl	1388.000	239608.000	239608.000
+mode	org-agenda-mode-map-commands	GNU 31.1	self	5	funcall_subr	5532.000	217037.000	19120824.000
+mode	org-agenda-mode-map-commands	GNU 31.1	self	6	Flookup_key	124.000	180565.000	1445716.000
+mode	org-agenda-mode-map-commands	GNU 31.1	self	7	access_keymap_1	679.000	125802.000	731211.000
+mode	org-agenda-mode-map-commands	GNU 31.1	self	8	Ffuncall	1635.000	96465.000	16904188.000
+mode	org-agenda-mode-map-commands	GNU 31.1	self	9	Fassq	2678.000	87004.000	87004.000
+mode	org-agenda-mode-map-commands	GNU 31.1	self	10	indirect_function	6713.000	79260.000	79260.000
+mode	org-agenda-mode-map-date-commands	r56	total		(measured region)			116507283.000
+mode	org-agenda-mode-map-date-commands	r56	inclusive	1	nc_call	27518.000	1094934.000	1513054603.000
+mode	org-agenda-mode-map-date-commands	r56	inclusive	2	nc_subr_call	22734.000	1881372.000	1048026537.000
+mode	org-agenda-mode-map-date-commands	r56	inclusive	3	m5_fx_native_callout_row	11602.000	1510128.000	974855292.000
+mode	org-agenda-mode-map-date-commands	r56	inclusive	4	nc_call3	3980.000	151240.000	701295352.000
+mode	org-agenda-mode-map-date-commands	r56	inclusive	5	m5_fx_native_callout_prepared	15403.000	1776235.000	626202696.000
+mode	org-agenda-mode-map-date-commands	r56	inclusive	6	nc_run	4291.000	318705.000	578080903.000
+mode	org-agenda-mode-map-date-commands	r56	inclusive	7	m5_fx_callout_resolve	3980.000	915038.000	575888980.000
+mode	org-agenda-mode-map-date-commands	r56	inclusive	8	nl_n4_apply_raw_w	4458.000	1406985.000	502093231.000
+mode	org-agenda-mode-map-date-commands	r56	inclusive	9	m5_fx_call_list	4375.000	676473.000	496094652.000
+mode	org-agenda-mode-map-date-commands	r56	inclusive	10	m5_fx_callout	3894.000	603725.000	459285569.000
+mode	org-agenda-mode-map-date-commands	r56	self	1	m5_fx_run_body	7431.000	9334846.000	452397946.000
+mode	org-agenda-mode-map-date-commands	r56	self	2	m5_fx_run_cap_cells_w	466.000	5250314.000	36058660.000
+mode	org-agenda-mode-map-date-commands	r56	self	3	m5_fx_cap_find_cell	1150.000	4962250.000	4962250.000
+mode	org-agenda-mode-map-date-commands	r56	self	4	wf_bytecode_w_eqw	90108.000	4668124.000	5370404.000
+mode	org-agenda-mode-map-date-commands	r56	self	5	m5_fx_cap_env_match	466.000	4350576.000	4350576.000
+mode	org-agenda-mode-map-date-commands	r56	self	6	emacs-keymap-builtins--access-keymap [nc_4199]	430.000	3752310.000	10773340.000
+mode	org-agenda-mode-map-date-commands	r56	self	7	nl_n4_push_words	32800.000	3116000.000	3116000.000
+mode	org-agenda-mode-map-date-commands	r56	self	8	wf_bytecode_execute_frame	6633.000	3044684.000	122589022.000
+mode	org-agenda-mode-map-date-commands	r56	self	9	m5_fx_env_ok	7799.000	2958835.000	2958835.000
+mode	org-agenda-mode-map-date-commands	r56	self	10	m5_fx_call_subr_any	27518.000	2780204.000	4647563.000
+mode	org-agenda-mode-map-date-commands	final	total		(measured region)			115147156.000
+mode	org-agenda-mode-map-date-commands	final	inclusive	1	nc_call	26199.000	1058281.000	1509508748.000
+mode	org-agenda-mode-map-date-commands	final	inclusive	2	nc_subr_call	22630.000	1873226.000	1045622515.000
+mode	org-agenda-mode-map-date-commands	final	inclusive	3	m5_fx_native_callout_row	11557.000	1504278.000	972493778.000
+mode	org-agenda-mode-map-date-commands	final	inclusive	4	nc_call3	3980.000	151240.000	700924309.000
+mode	org-agenda-mode-map-date-commands	final	inclusive	5	m5_fx_native_callout_prepared	15358.000	1770205.000	624014232.000
+mode	org-agenda-mode-map-date-commands	final	inclusive	6	nc_run	4291.000	318705.000	576390635.000
+mode	org-agenda-mode-map-date-commands	final	inclusive	7	m5_fx_callout_resolve	3980.000	915038.000	574188480.000
+mode	org-agenda-mode-map-date-commands	final	inclusive	8	nl_n4_apply_raw_w	4458.000	1406985.000	499252352.000
+mode	org-agenda-mode-map-date-commands	final	inclusive	9	m5_fx_call_list	4375.000	676473.000	494488994.000
+mode	org-agenda-mode-map-date-commands	final	inclusive	10	m5_fx_callout	3894.000	603725.000	458955191.000
+mode	org-agenda-mode-map-date-commands	final	self	1	m5_fx_run_body	7431.000	9334846.000	450776851.000
+mode	org-agenda-mode-map-date-commands	final	self	2	m5_fx_run_cap_cells_w	466.000	5250314.000	36056913.000
+mode	org-agenda-mode-map-date-commands	final	self	3	m5_fx_cap_find_cell	1150.000	4962250.000	4962250.000
+mode	org-agenda-mode-map-date-commands	final	self	4	wf_bytecode_w_eqw	85240.000	4400376.000	5102656.000
+mode	org-agenda-mode-map-date-commands	final	self	5	m5_fx_cap_env_match	466.000	4350576.000	4350576.000
+mode	org-agenda-mode-map-date-commands	final	self	6	emacs-keymap-builtins--access-keymap [nc_4199]	430.000	3752310.000	10773391.000
+mode	org-agenda-mode-map-date-commands	final	self	7	wf_bytecode_execute_frame	6633.000	3044684.000	121228895.000
+mode	org-agenda-mode-map-date-commands	final	self	8	nl_n4_push_words	31840.000	3024800.000	3024800.000
+mode	org-agenda-mode-map-date-commands	final	self	9	m5_fx_env_ok	7799.000	2958835.000	2958835.000
+mode	org-agenda-mode-map-date-commands	final	self	10	m5_fx_call_subr_any	26199.000	2564011.000	3872761.000
+mode	org-agenda-mode-map-date-commands	GNU 31.1	total		(measured region)			15502017.000
+mode	org-agenda-mode-map-date-commands	GNU 31.1	inclusive	1	funcall_general	3270.000	137340.000	68447635.000
+mode	org-agenda-mode-map-date-commands	GNU 31.1	inclusive	2	funcall_lambda	3271.000	140648.000	68311057.000
+mode	org-agenda-mode-map-date-commands	GNU 31.1	inclusive	3	exec_byte_code	3271.000	4909172.000	68166106.000
+mode	org-agenda-mode-map-date-commands	GNU 31.1	inclusive	4	funcall_subr	11027.000	431019.000	63114451.000
+mode	org-agenda-mode-map-date-commands	GNU 31.1	inclusive	5	eval_sub	12.000	870.000	62008291.000
+mode	org-agenda-mode-map-date-commands	GNU 31.1	inclusive	6	Fmap_keymap	250.000	3250.000	53587838.000
+mode	org-agenda-mode-map-date-commands	GNU 31.1	inclusive	7	map_keymap	250.000	13500.000	53584588.000
+mode	org-agenda-mode-map-date-commands	GNU 31.1	inclusive	8	map_keymap_internal	250.000	107074.000	53543338.000
+mode	org-agenda-mode-map-date-commands	GNU 31.1	inclusive	9	map_keymap_call	3270.000	29430.000	53167978.000
+mode	org-agenda-mode-map-date-commands	GNU 31.1	inclusive	10	Ffuncall	3270.000	192930.000	53138548.000
+mode	org-agenda-mode-map-date-commands	GNU 31.1	self	1	exec_byte_code	3271.000	4909172.000	68166106.000
+mode	org-agenda-mode-map-date-commands	GNU 31.1	self	2	get_keymap	67756.000	3629240.000	4266902.000
+mode	org-agenda-mode-map-date-commands	GNU 31.1	self	3	access_keymap_1	1498.000	2228181.000	7039693.000
+mode	org-agenda-mode-map-date-commands	GNU 31.1	self	4	indirect_function	66501.000	689324.000	689324.000
+mode	org-agenda-mode-map-date-commands	GNU 31.1	self	5	plist_get	10660.000	508984.000	508984.000
+mode	org-agenda-mode-map-date-commands	GNU 31.1	self	6	case_character_impl	2712.000	468240.000	468240.000
+mode	org-agenda-mode-map-date-commands	GNU 31.1	self	7	funcall_subr	11027.000	431019.000	63114451.000
+mode	org-agenda-mode-map-date-commands	GNU 31.1	self	8	Flookup_key	248.000	359204.000	8455121.000
+mode	org-agenda-mode-map-date-commands	GNU 31.1	self	9	Ffuncall	3270.000	192930.000	53138548.000
+mode	org-agenda-mode-map-date-commands	GNU 31.1	self	10	Fassq	5673.000	181481.000	181481.000
+mode	org-agenda-mode-map-clock-commands	r56	total		(measured region)			4785407.000
+mode	org-agenda-mode-map-clock-commands	r56	inclusive	1	nl_n4_apply_raw_w	80.000	24183.000	10797273.000
+mode	org-agenda-mode-map-clock-commands	r56	inclusive	2	nl_eval_inner_w	88.000	13621.000	10286962.000
+mode	org-agenda-mode-map-clock-commands	r56	inclusive	3	m5_fx_run_body	58.000	490999.000	9956819.000
+mode	org-agenda-mode-map-clock-commands	r56	inclusive	4	m5_fx_callout_resolve	28.000	11598.000	6414710.000
+mode	org-agenda-mode-map-clock-commands	r56	inclusive	5	m5_fx_call_list	18.000	3077.000	6098184.000
+mode	org-agenda-mode-map-clock-commands	r56	inclusive	6	nl_apply_closure_or_lambda_w	55.000	11660.000	5955459.000
+mode	org-agenda-mode-map-clock-commands	r56	inclusive	7	nl_apply_lambda_fx_w	55.000	4062.000	5937419.000
+mode	org-agenda-mode-map-clock-commands	r56	inclusive	8	m5_fx_apply_w	42.000	16728.000	5508305.000
+mode	org-agenda-mode-map-clock-commands	r56	inclusive	9	nelisp_eval_call_w	88.000	5368.000	5506923.000
+mode	org-agenda-mode-map-clock-commands	r56	inclusive	10	nl_eval_inner_cons_w	86.000	12440.000	5485304.000
+mode	org-agenda-mode-map-clock-commands	r56	self	1	emacs-keymap-builtins--store-alist [nc_12017]	38.000	691756.000	1098624.000
+mode	org-agenda-mode-map-clock-commands	r56	self	2	emacs-keymap--tail-state [nc_4198]	26.000	576532.000	913571.000
+mode	org-agenda-mode-map-clock-commands	r56	self	3	m5_fx_run_body	58.000	490999.000	9956819.000
+mode	org-agenda-mode-map-clock-commands	r56	self	4	wf_bytecode_w_eqw	8296.000	432664.000	528166.000
+mode	org-agenda-mode-map-clock-commands	r56	self	5	m5_fx_call_subr_resolved	1360.000	201198.000	634575.000
+mode	org-agenda-mode-map-clock-commands	r56	self	6	m5_fx_call_subr_any	1077.000	177190.000	599695.000
+mode	org-agenda-mode-map-clock-commands	r56	self	7	nl_subr_argv_call	1437.000	156633.000	413045.000
+mode	org-agenda-mode-map-clock-commands	r56	self	8	nl_n4_push_words	1647.000	156465.000	156465.000
+mode	org-agenda-mode-map-clock-commands	r56	self	9	bf_eq2	1681.000	112464.000	113872.000
+mode	org-agenda-mode-map-clock-commands	r56	self	10	nl_directcall_invoke_id	2004.000	109174.000	126181.000
+mode	org-agenda-mode-map-clock-commands	final	total		(measured region)			3800294.000
+mode	org-agenda-mode-map-clock-commands	final	inclusive	1	nl_n4_apply_raw_w	80.000	24183.000	8827561.000
+mode	org-agenda-mode-map-clock-commands	final	inclusive	2	m5_fx_run_body	58.000	490999.000	8768253.000
+mode	org-agenda-mode-map-clock-commands	final	inclusive	3	nl_eval_inner_w	88.000	13621.000	8316736.000
+mode	org-agenda-mode-map-clock-commands	final	inclusive	4	m5_fx_callout_resolve	28.000	11598.000	5419739.000
+mode	org-agenda-mode-map-clock-commands	final	inclusive	5	m5_fx_call_list	18.000	3077.000	5113585.000
+mode	org-agenda-mode-map-clock-commands	final	inclusive	6	nl_apply_closure_or_lambda_w	55.000	11660.000	4970860.000
+mode	org-agenda-mode-map-clock-commands	final	inclusive	7	nl_apply_lambda_fx_w	55.000	4062.000	4952820.000
+mode	org-agenda-mode-map-clock-commands	final	inclusive	8	m5_fx_apply_w	42.000	16728.000	4523540.000
+mode	org-agenda-mode-map-clock-commands	final	inclusive	9	nelisp_eval_call_w	88.000	5368.000	4521810.000
+mode	org-agenda-mode-map-clock-commands	final	inclusive	10	nl_eval_inner_cons_w	86.000	12440.000	4500191.000
+mode	org-agenda-mode-map-clock-commands	final	self	1	emacs-keymap--tail-state [nc_4198]	26.000	576532.000	913571.000
+mode	org-agenda-mode-map-clock-commands	final	self	2	emacs-keymap-builtins--store-alist [nc_4211]	38.000	492986.000	668874.000
+mode	org-agenda-mode-map-clock-commands	final	self	3	m5_fx_run_body	58.000	490999.000	8768253.000
+mode	org-agenda-mode-map-clock-commands	final	self	4	m5_fx_call_subr_resolved	1360.000	201198.000	634575.000
+mode	org-agenda-mode-map-clock-commands	final	self	5	wf_bytecode_w_eqw	4007.000	196691.000	292193.000
+mode	org-agenda-mode-map-clock-commands	final	self	6	nc_late_special_p	3618.000	108592.000	108592.000
+mode	org-agenda-mode-map-clock-commands	final	self	7	bf_eq2	1508.000	100023.000	100483.000
+mode	org-agenda-mode-map-clock-commands	final	self	8	nl_n4_push_words	1031.000	97945.000	97945.000
+mode	org-agenda-mode-map-clock-commands	final	self	9	nl_subr_argv_call	843.000	91887.000	249161.000
+mode	org-agenda-mode-map-clock-commands	final	self	10	nl_directcall_invoke_id	1255.000	70889.000	80728.000
+mode	org-agenda-mode-map-clock-commands	GNU 31.1	total		(measured region)			308002.000
+mode	org-agenda-mode-map-clock-commands	GNU 31.1	inclusive	1	eval_sub	12.000	870.000	1232231.000
+mode	org-agenda-mode-map-clock-commands	GNU 31.1	inclusive	2	Feval	1.000	23.000	613744.000
+mode	org-agenda-mode-map-clock-commands	GNU 31.1	inclusive	3	Fif	1.000	15.000	309281.000
+mode	org-agenda-mode-map-clock-commands	GNU 31.1	inclusive	4	apply_lambda	1.000	76.000	308910.000
+mode	org-agenda-mode-map-clock-commands	GNU 31.1	inclusive	5	Fbyte_code	1.000	39.000	304971.000
+mode	org-agenda-mode-map-clock-commands	GNU 31.1	inclusive	6	exec_byte_code	1.000	24776.000	304436.000
+mode	org-agenda-mode-map-clock-commands	GNU 31.1	inclusive	7	funcall_subr	38.000	2774.000	279660.000
+mode	org-agenda-mode-map-clock-commands	GNU 31.1	inclusive	8	Fdefine_key	38.000	4882.000	276886.000
+mode	org-agenda-mode-map-clock-commands	GNU 31.1	inclusive	9	access_keymap_1	27.000	61679.000	170834.000
+mode	org-agenda-mode-map-clock-commands	GNU 31.1	inclusive	10	get_keymap	1718.000	93315.000	109315.000
+mode	org-agenda-mode-map-clock-commands	GNU 31.1	self	1	get_keymap	1718.000	93315.000	109315.000
+mode	org-agenda-mode-map-clock-commands	GNU 31.1	self	2	store_in_keymap	39.000	79789.000	87783.000
+mode	org-agenda-mode-map-clock-commands	GNU 31.1	self	3	access_keymap_1	27.000	61679.000	170834.000
+mode	org-agenda-mode-map-clock-commands	GNU 31.1	self	4	exec_byte_code	1.000	24776.000	304436.000
+mode	org-agenda-mode-map-clock-commands	GNU 31.1	self	5	indirect_function	1600.000	16000.000	16000.000
+mode	org-agenda-mode-map-clock-commands	GNU 31.1	self	6	plist_get	124.000	5180.000	5180.000
+mode	org-agenda-mode-map-clock-commands	GNU 31.1	self	7	Fdefine_key	38.000	4882.000	276886.000
+mode	org-agenda-mode-map-clock-commands	GNU 31.1	self	8	funcall_subr	38.000	2774.000	279660.000
+mode	org-agenda-mode-map-clock-commands	GNU 31.1	self	9	internal_equal_1	50.000	2300.000	2300.000
+mode	org-agenda-mode-map-clock-commands	GNU 31.1	self	10	Fassq	65.000	2185.000	2185.000
+mode	org-agenda-menu	r56	total		(measured region)			18790031.000
+mode	org-agenda-menu	r56	inclusive	1	nl_eval_inner_w	641.000	90803.000	267021388.000
+mode	org-agenda-menu	r56	inclusive	2	nelisp_eval_call_w	641.000	39101.000	248270458.000
+mode	org-agenda-menu	r56	inclusive	3	nl_eval_inner_cons_w	539.000	69836.000	247941696.000
+mode	org-agenda-menu	r56	inclusive	4	nl_n4_apply_raw_w	537.000	170462.000	109166738.000
+mode	org-agenda-menu	r56	inclusive	5	nl_sf_progn_w	126.000	13475.000	95074819.000
+mode	org-agenda-menu	r56	inclusive	6	nl_sf_progn_eval_w	178.000	6544.000	95054185.000
+mode	org-agenda-menu	r56	inclusive	7	m5_fx_run_body	1434.000	3134431.000	92386985.000
+mode	org-agenda-menu	r56	inclusive	8	nl_apply_closure_or_lambda_w	196.000	41552.000	82616735.000
+mode	org-agenda-menu	r56	inclusive	9	nl_apply_lambda_fx_w	196.000	13712.000	82552447.000
+mode	org-agenda-menu	r56	inclusive	10	nl_eic_builtin_rest_w	40.000	5596.000	61503495.000
+mode	org-agenda-menu	r56	self	1	m5_fx_run_body	1434.000	3134431.000	92386985.000
+mode	org-agenda-menu	r56	self	2	m5_fx_call_subr_resolved	7506.000	890115.000	4824274.000
+mode	org-agenda-menu	r56	self	3	nl_n4_push_words	5990.000	559482.000	573106.000
+mode	org-agenda-menu	r56	self	4	nelisp_frame_stack_find_walk_bucket_m	686.000	535689.000	595657.000
+mode	org-agenda-menu	r56	self	5	nl_directcall_invoke_id	6140.000	390269.000	1928278.000
+mode	org-agenda-menu	r56	self	6	nl_subr_argv_call	3187.000	347383.000	2266379.000
+mode	org-agenda-menu	r56	self	7	m5_fx_callout_prepared	2399.000	305308.000	47610876.000
+mode	org-agenda-menu	r56	self	8	wf_bytecode_w_fast_run	463.000	284654.000	13192667.000
+mode	org-agenda-menu	r56	self	9	nl_alloc_bytes	4886.000	273500.000	518420.000
+mode	org-agenda-menu	r56	self	10	nl_root_frame	3309.000	266050.000	266050.000
+mode	org-agenda-menu	final	total		(measured region)			17807905.000
+mode	org-agenda-menu	final	inclusive	1	nl_eval_inner_w	641.000	90803.000	252838711.000
+mode	org-agenda-menu	final	inclusive	2	nelisp_eval_call_w	641.000	39101.000	235069907.000
+mode	org-agenda-menu	final	inclusive	3	nl_eval_inner_cons_w	539.000	69836.000	234741145.000
+mode	org-agenda-menu	final	inclusive	4	nl_n4_apply_raw_w	537.000	170462.000	102851528.000
+mode	org-agenda-menu	final	inclusive	5	nl_sf_progn_w	126.000	13475.000	89922012.000
+mode	org-agenda-menu	final	inclusive	6	nl_sf_progn_eval_w	178.000	6544.000	89901378.000
+mode	org-agenda-menu	final	inclusive	7	m5_fx_run_body	1226.000	3024815.000	85836706.000
+mode	org-agenda-menu	final	inclusive	8	nl_apply_closure_or_lambda_w	196.000	41552.000	78246634.000
+mode	org-agenda-menu	final	inclusive	9	nl_apply_lambda_fx_w	196.000	13712.000	78182346.000
+mode	org-agenda-menu	final	inclusive	10	nl_eic_builtin_rest_w	40.000	5596.000	58113781.000
+mode	org-agenda-menu	final	self	1	m5_fx_run_body	1226.000	3024815.000	85836706.000
+mode	org-agenda-menu	final	self	2	m5_fx_call_subr_resolved	7506.000	890115.000	4822207.000
+mode	org-agenda-menu	final	self	3	nelisp_frame_stack_find_walk_bucket_m	686.000	535689.000	595657.000
+mode	org-agenda-menu	final	self	4	nl_n4_push_words	5557.000	518763.000	532387.000
+mode	org-agenda-menu	final	self	5	nl_directcall_invoke_id	5698.000	363115.000	1860197.000
+mode	org-agenda-menu	final	self	6	nl_subr_argv_call	2962.000	322858.000	2173807.000
+mode	org-agenda-menu	final	self	7	m5_fx_callout_prepared	2399.000	305308.000	43074320.000
+mode	org-agenda-menu	final	self	8	wf_bytecode_w_fast_run	463.000	284654.000	11265903.000
+mode	org-agenda-menu	final	self	9	nl_alloc_bytes	4673.000	261572.000	495842.000
+mode	org-agenda-menu	final	self	10	nl_root_frame	3101.000	252322.000	252322.000
+mode	org-agenda-menu	GNU 31.1	total		(measured region)			1024541.000
+mode	org-agenda-menu	GNU 31.1	inclusive	1	eval_sub	19.000	1833.000	4117233.000
+mode	org-agenda-menu	GNU 31.1	inclusive	2	funcall_lambda	238.000	10229.000	3850464.000
+mode	org-agenda-menu	GNU 31.1	inclusive	3	funcall_general	239.000	10818.000	2839520.000
+mode	org-agenda-menu	GNU 31.1	inclusive	4	exec_byte_code	237.000	512533.000	2814970.000
+mode	org-agenda-menu	GNU 31.1	inclusive	5	funcall_subr	1097.000	40083.000	2238110.000
+mode	org-agenda-menu	GNU 31.1	inclusive	6	Feval	4.000	92.000	2059719.000
+mode	org-agenda-menu	GNU 31.1	inclusive	7	apply_lambda	2.000	188.000	2047225.000
+mode	org-agenda-menu	GNU 31.1	inclusive	8	Ffuncall	239.000	12853.000	1827832.000
+mode	org-agenda-menu	GNU 31.1	inclusive	9	mapcar1	121.000	7544.000	1827792.000
+mode	org-agenda-menu	GNU 31.1	inclusive	10	Fmapcar	17.000	935.000	1721209.000
+mode	org-agenda-menu	GNU 31.1	self	1	exec_byte_code	237.000	512533.000	2814970.000
+mode	org-agenda-menu	GNU 31.1	self	2	sxhash_obj	2136.000	92256.000	234246.000
+mode	org-agenda-menu	GNU 31.1	self	3	funcall_subr	1097.000	40083.000	2238110.000
+mode	org-agenda-menu	GNU 31.1	self	4	Fcons	934.000	24284.000	24284.000
+mode	org-agenda-menu	GNU 31.1	self	5	Fmemq	140.000	23133.000	23133.000
+mode	org-agenda-menu	GNU 31.1	self	6	re_match_2_internal	14.000	17399.000	23439.000
+mode	org-agenda-menu	GNU 31.1	self	7	allocate_vectorlike	215.000	15208.000	21085.000
+mode	org-agenda-menu	GNU 31.1	self	8	hash_char_array	559.000	14565.000	14565.000
+mode	org-agenda-menu	GNU 31.1	self	9	hash_put	104.000	14445.000	21054.000
+mode	org-agenda-menu	GNU 31.1	self	10	unbind_to	157.000	14039.000	15817.000
