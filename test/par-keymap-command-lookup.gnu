@@ -1,0 +1,6 @@
+(composed component-command parent-command child-command t nil)
+(default nil default-command)
+(translation [tab] [9] nil)
+(active nil t nil t t t)
+(transient t)
+(remap backward-char)

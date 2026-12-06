@@ -24,6 +24,7 @@ emacs-buffer-builtins--restore-restriction-state
 emacs-keymap-builtins--where-is-map
 emacs-stub--indirect-function
 emacs-keymap--tail-state
+emacs-keymap--lookup-state
 emacs-keymap-builtins--key-events
 emacs-load--directory-prefix
 emacs-load--find-local
