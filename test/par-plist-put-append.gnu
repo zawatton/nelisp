@@ -1,0 +1,6 @@
+(append t t (:enabled t) (:command nil :modes (lisp-mode) :parser ignore :enabled t))
+(replace t (:enabled t) (:command nil :modes (emacs-lisp-mode) :parser ignore :enabled t))
+(predicate t ("Command" ignore))
+(dotted-hit t (:command "tool" . dotted))
+(dotted-miss (wrong-type-argument plistp (:command "tool" . dotted)) (:command "tool" . dotted))
+(empty (:enabled t) odd (wrong-type-argument plistp (:command)))
