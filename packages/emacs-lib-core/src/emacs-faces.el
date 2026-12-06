@@ -114,9 +114,22 @@ be advised; these two lower-level functions are not pinned providers."
                      (not (advice-member-p advice function))))
         (advice-add function :after advice)))))
 
-(emacs-faces--install-cache-invalidation-advice)
-(with-eval-after-load 'faces
-  (emacs-faces--install-cache-invalidation-advice))
+;; The advice is installed when the first GUI frame is set up, not at load
+;; time.  Package loading in batch and terminal sessions can call the face
+;; mutators thousands of times, and even a trivial advice costs measurable
+;; time there.  In the GUI the frame exists before the user's init runs,
+;; so init's face definitions are still recorded.
+(defvar emacs-faces--advice-installed nil
+  "Non-nil once the face-cache invalidation advice is installed.")
+
+(defun emacs-faces-ensure-invalidation-advice ()
+  "Install the invalidation advice once and flush the face caches.
+Face changes made before this point were not recorded, so the caches
+are flushed once at the next face resolution."
+  (unless emacs-faces--advice-installed
+    (setq emacs-faces--advice-installed t)
+    (emacs-faces--install-cache-invalidation-advice)
+    (setq emacs-faces--invalidation-pending t)))
 
 (define-error 'emacs-faces-error "Face error")
 
