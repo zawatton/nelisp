@@ -149,3 +149,11 @@ rx--collect-or-strings
 emacs-char-table--topology-ref
 emacs-char-table--topology-node-p
 emacs-char-table--owner-ref-and-range
+
+# Keymap mutation, copying and description
+emacs-keymap-builtins--store-alist
+emacs-keymap-copy-keymap
+set-keymap-parent
+emacs-keymap-set-keymap-parent
+key-description
+emacs-keymap-builtins--describe-event

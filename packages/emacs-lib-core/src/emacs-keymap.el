@@ -245,11 +245,9 @@ strings, integers) are returned as-is (= shared)."
                    (progn
                      (emacs-char-table-map
                       (lambda (key binding)
-                        (emacs-char-table-set-range
-                         copy key
-                         (if (emacs-keymap-keymapp binding)
-                             (emacs-keymap-copy-keymap binding)
-                           binding)))
+                        (when (emacs-keymap-keymapp binding)
+                          (emacs-char-table-set-range
+                           copy key (emacs-keymap-copy-keymap binding))))
                       copy)
                      copy)
                  (emacs-char-table-copy
