@@ -1,0 +1,141 @@
+;;; load-tier-e0.el --- Measure exact source and bytecode loads -*- lexical-binding: t; -*-
+
+;; Prepare by loading this driver with LOAD_TIER_ACTION=compile, using the
+;; same LOAD_TIER_DIR for both engines and separate LOAD_TIER_OUTPUT dirs.
+;; Set LOAD_TIER_FILE to one library name for an isolated compile.
+;; For timing, run in fresh batch processes with LOAD_TIER_ACTION=measure,
+;; LOAD_TIER_SUITE=core or packages and LOAD_TIER_SUFFIX=.el or .elc.
+;; Stage LOAD_TIER_DIR from vendor/emacs-lisp and include org-loaddefs.el
+;; and org-version.el beside org.el in both input and output directories.
+;; The core suite measures post-startup reloads.
+
+(defconst load-tier-e0--core
+  '("subr" "cl-lib" "cl-macs" "custom" "subr-x" "rx"))
+
+(defconst load-tier-e0--packages
+  '("calendar" "ibuffer" "package" "python" "vc" "org" "org-agenda"))
+
+(defun load-tier-e0--path (name suffix directory)
+  (expand-file-name (concat name suffix) directory))
+
+(defun load-tier-e0--compile (directory output)
+  (require 'bytecomp)
+  (let* ((names (append load-tier-e0--core load-tier-e0--packages))
+         (selected (getenv "LOAD_TIER_FILE"))
+         (byte-compile-dest-file-function
+         (lambda (file)
+           (expand-file-name (concat (file-name-nondirectory file) "c") output)))
+         (inhibit-modification-hooks t))
+    (when selected
+      (unless (member selected names)
+        (error "Unknown load-tier library %s" selected))
+      (setq names (list selected)))
+    (dolist (name names)
+      (condition-case err
+          (princ (format "compile %s %S\n"
+                         name (byte-compile-file
+                               (load-tier-e0--path name ".el" directory))))
+        (error (princ (format "compile-error %s %S\n" name err)))))))
+
+(defun load-tier-e0--forms (path)
+  (with-temp-buffer
+    (insert-file-contents path)
+    (goto-char (point-min))
+    (let (forms)
+      (condition-case nil
+          (while t (push (read (current-buffer)) forms))
+        (end-of-file (nreverse forms))))))
+
+(defun load-tier-e0--native-row-p (name)
+  (let* ((function (and (fboundp name) (symbol-function name)))
+         (closure (and function (nelisp-nc--closure-list function)))
+         (row (and (eq (car-safe closure) 'closure)
+                   (gethash (nthcdr 3 closure) nelisp--fx-table))))
+    (and (vectorp row) (integerp (aref row 1)) (<= (aref row 1) -16))))
+
+(defun load-tier-e0--active-pins ()
+  (when (and (fboundp 'nelisp-nc--closure-list) (getenv "LOAD_TIER_PINS"))
+    (with-temp-buffer
+      (insert-file-contents (getenv "LOAD_TIER_PINS"))
+      (let (pins)
+        (dolist (line (split-string (buffer-string) "\n" t))
+          (unless (string-prefix-p "#" line)
+            (let ((name (intern line)))
+              (when (load-tier-e0--native-row-p name)
+                (push name pins)))))
+        (nreverse pins)))))
+
+(defun load-tier-e0--measure (directory output names suffix)
+  (unless (member suffix '(".el" ".elc"))
+    (error "Expected LOAD_TIER_SUFFIX=.el or .elc"))
+  (let ((paths (mapcar (lambda (name)
+                         (load-tier-e0--path name suffix
+                                            (if (equal suffix ".el") directory output)))
+                       names))
+        (load-no-native t)
+        (load-prefer-newer (equal suffix ".el"))
+        (gc-cons-threshold most-positive-fixnum)
+        (total 0.0)
+        (pins (load-tier-e0--active-pins))
+        failed)
+    (while paths
+      (let ((name (pop names))
+            (path (pop paths))
+            (start (float-time)))
+        (condition-case err
+            (progn
+              (load path nil t t)
+              (let ((elapsed (- (float-time) start)))
+                (setq total (+ total elapsed))
+                (princ (format "load %s %.6f\n" name elapsed))))
+          (error (setq failed t)
+                 (princ (format "load-error %s %S\n" name err))))))
+    (when pins
+      (let (lost)
+        (dolist (name pins)
+          (unless (load-tier-e0--native-row-p name)
+            (push name lost)))
+        (princ (format "pins-before %d pins-lost %S\n"
+                       (length pins) (nreverse lost)))))
+    (unless failed
+      (princ (format "load-total %.6f\n" total))
+      (require 'macroexp)
+      (let* ((files '("rx" "cl-macs" "ibuffer"))
+             (forms (mapcar (lambda (name)
+                              (load-tier-e0--forms
+                               (load-tier-e0--path name ".el" directory)))
+                            files))
+             (start (float-time)))
+        (dotimes (_ 2)
+          (dolist (file forms)
+            (dolist (form file)
+              (macroexpand-all form))))
+        (princ (format "expand %.6f %d\n" (- (float-time) start)
+                       (* 2 (apply #'+ (mapcar #'length forms))))))
+      (require 'org)
+      (with-temp-buffer
+        (dotimes (index 30)
+          (insert (format "* TODO Heading %d :tag:\nA *bold* [[https://example.org][link]].\n"
+                          index)))
+        (let ((org-inhibit-startup t))
+          (org-mode))
+        (let ((start (float-time)))
+          (dotimes (_ 5)
+            (font-lock-flush)
+            (font-lock-ensure))
+          (princ (format "org-fontify %.6f\n" (- (float-time) start))))))))
+
+(let ((directory (getenv "LOAD_TIER_DIR"))
+      (output (getenv "LOAD_TIER_OUTPUT")))
+  (pcase (getenv "LOAD_TIER_ACTION")
+    ("compile" (load-tier-e0--compile directory output))
+    ("measure"
+     (load-tier-e0--measure directory output
+                            (pcase (getenv "LOAD_TIER_SUITE")
+                              ("core" load-tier-e0--core)
+                              ("packages" load-tier-e0--packages)
+                              (_ (error "Expected LOAD_TIER_SUITE=core or packages")))
+                            (getenv "LOAD_TIER_SUFFIX")))
+    (_ (error "Expected LOAD_TIER_ACTION=compile or measure"))))
+
+;;; load-tier-e0.el ends here
