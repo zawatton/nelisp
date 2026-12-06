@@ -6,7 +6,8 @@
 ;; The environment variables SELFGATE_ROW and SELFGATE_N select the row.
 ;; Rows must not depend on the user's files or configuration, or on the
 ;; environment: the file row uses the fixed system directory /usr, so its
-;; cost does not change with TMPDIR or the checkout path.
+;; cost does not change with TMPDIR.  The file row also binds its own
+;; default-directory so the checkout path is never scanned for handlers.
 
 (defvar selfgate-sink nil)
 (defvar selfgate-path "/usr/share/foo/bar.el")
@@ -40,7 +41,8 @@
 
 (defun selfgate-fa (n)
   "file-attributes of an existing directory."
-  (dotimes (_ n) (setq selfgate-sink (file-attributes selfgate-dir))))
+  (let ((default-directory "/usr/"))
+    (dotimes (_ n) (setq selfgate-sink (file-attributes selfgate-dir)))))
 
 (defun selfgate-dv (n)
   "define-key with a vector key into a sparse keymap."

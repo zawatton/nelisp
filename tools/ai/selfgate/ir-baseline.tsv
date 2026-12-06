@@ -6,7 +6,8 @@ vp	20000	1305
 hp	20000	1339
 sm	2000	17393
 dv	2000	8579
-fa	2000	145404
+# fa uses /usr/ as default-directory. Measured on r58 with the fixed fixture.
+fa	2000	144329
 # Gate-hole rows (mechanism 4): special-let was +46% against the 2026-10-25 build, and pre-read eval went 1.61 -> 1.86 s, with no row catching either.
 sl	20000	1926
 pe	500	473981
