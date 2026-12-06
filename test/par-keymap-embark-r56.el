@@ -1,0 +1,52 @@
+;;; par-keymap-embark-r56.el --- Sparse tail, menu and copy parity -*- lexical-binding: t; -*-
+
+(require 'easymenu)
+
+(let ((map (make-sparse-keymap))
+      (parent (make-sparse-keymap))
+      (key (kbd "a")))
+  (define-key map key 'old)
+  (dotimes (i 64)
+    (define-key map (vector (+ i 256)) 'ignore))
+  (define-key parent key 'inherited)
+  (set-keymap-parent map parent)
+  (define-key map key 'new)
+  (prin1 (list (lookup-key map [97]) (eq (keymap-parent map) parent)))
+  (terpri)
+  (define-key map [97] nil)
+  (prin1 (lookup-key map key))
+  (terpri)
+  (define-key map key nil t)
+  (prin1 (lookup-key map key))
+  (terpri))
+
+(let* ((map (make-keymap))
+       (nested (make-sparse-keymap)))
+  (define-key nested [?b] 'old)
+  (define-key map [?a] nested)
+  (define-key map [?z] 'ignore)
+  (let ((copy (copy-keymap map)))
+    (define-key copy [?a ?b] 'new)
+    (prin1 (list (lookup-key map [?a ?b])
+                 (lookup-key copy [?a ?b])
+                 (lookup-key copy [?z]))))
+  (terpri))
+
+(with-temp-buffer
+  (let ((case-fold-search t)
+        (table (copy-sequence (standard-case-table))))
+    (set-char-table-range table ?X ?q)
+    (set-case-table table)
+    (prin1 (list (char-equal ?X ?q) (char-equal ?x ?q)
+                 (let ((case-fold-search nil)) (char-equal ?X ?q))))
+    (terpri)))
+
+(let ((menu (easy-menu-create-menu "Actions" '(["Run" ignore t] ["Stop" keyboard-quit t])))
+      rows)
+  (map-keymap (lambda (event binding)
+               (push (list event (nth 1 binding) (nth 2 binding)) rows))
+             menu)
+  (prin1 (nreverse rows))
+  (terpri))
+
+;;; par-keymap-embark-r56.el ends here
