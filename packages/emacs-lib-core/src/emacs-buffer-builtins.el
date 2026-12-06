@@ -1820,7 +1820,8 @@ property is used.  A matching cons with non-nil cdr requests ellipses."
           (cond
            ((eq target :native) nil)
            ((stringp target)
-           (gethash target emacs-buffer--string-state))
+            (unless (boundp 'nelisp--tp-string-properties)
+              (gethash target emacs-buffer--string-state)))
            ((and target (not (eq target :string-or-unsupported)))
             (gethash target emacs-buffer--state)))))
     ;; gnu562: an unmanaged string or buffer answers the native value, so its
@@ -1859,11 +1860,9 @@ property is used.  A matching cons with non-nil cdr requests ellipses."
   (if more
       (signal 'wrong-number-of-arguments
               (list 'get-text-property (+ 3 (length more))))
-    (if (and (stringp object) (boundp 'nelisp--tp-string-properties))
-        (emacs-buffer-builtins--native-get-text-property position prop object)
-      (emacs-buffer-builtins--get-text-property-around
-       #'emacs-buffer-builtins--native-get-text-property
-       position prop object))))
+    (emacs-buffer-builtins--get-text-property-around
+     #'emacs-buffer-builtins--native-get-text-property
+     position prop object)))
 
 (when (and (fboundp 'nelisp--buffer-multibyte-p)
            (fboundp 'get-text-property))
@@ -1885,7 +1884,8 @@ property is used.  A matching cons with non-nil cdr requests ellipses."
              (managed
               (cond
                ((stringp target)
-                (gethash target emacs-buffer--string-state))
+                (unless (boundp 'nelisp--tp-string-properties)
+                  (gethash target emacs-buffer--string-state)))
                ;; A native buffer's intervals are authoritative and keep
                ;; GNU's plist order (newly added properties first); the
                ;; sidecar mirror does not, and costs O(intervals) a read.
@@ -1909,10 +1909,8 @@ property is used.  A matching cons with non-nil cdr requests ellipses."
   (if more
       (signal 'wrong-number-of-arguments
               (list 'text-properties-at (+ 2 (length more))))
-    (if (and (stringp object) (boundp 'nelisp--tp-string-properties))
-        (emacs-buffer-builtins--native-text-properties-at position object)
-      (emacs-buffer-builtins--text-properties-at-around
-       #'emacs-buffer-builtins--native-text-properties-at position object))))
+    (emacs-buffer-builtins--text-properties-at-around
+     #'emacs-buffer-builtins--native-text-properties-at position object)))
 
 (when (and (fboundp 'nelisp--buffer-multibyte-p)
            (fboundp 'text-properties-at))

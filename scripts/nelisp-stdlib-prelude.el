@@ -7228,7 +7228,7 @@ FRESH buffer (the old `(t seq)' arm returned the same object, so a following
 
 (defun nelisp--copy-sequence-other (sequence)
   (cond
-   ((stringp sequence) (concat sequence))
+   ((stringp sequence) (nelisp--copy-sequence-reference sequence))
    ((fboundp 'emacs-buffer--native-copy-sequence)
     (emacs-buffer--copy-sequence sequence))
    ;; The char-table package is loaded before the buffer copy adapter.
