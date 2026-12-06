@@ -44669,11 +44669,15 @@ into that constant unconditionally is what broke every aarch64 build."
     ((:lit "nelisp--clear-string-bytes") :word . (bf_clear_string_bytes_w args env 0))
     ;; Lisp_String.intervals marker (Doc 227). The core interval tree and the
     ;; editor sidecar independently mark header+16. Readers only test zero.
-    ;; Legacy views have no header and use their normal property-copy path.
+    ;; An ABI view can refer to the same header as a tagged string. Mark
+    ;; that owner too, so printers see the intervals when the string escapes.
     ((:lit "nelisp--string-mark-intervals") :word .
-     (let* ((value (wf_arg_word args 0)) (flag (wf_arg_word args 1)))
-       (seq (if (= (logand value 7) 4)
-                (let* ((h (- value 4)) (old (ptr-read-u64 h 16)))
+     (let* ((value (wf_arg_word args 0)) (flag (wf_arg_word args 1))
+            (h (if (= (logand value 7) 4) (- value 4)
+                 (if (and (/= value 0) (= (logand value 7) 0))
+                     (nl_string_view_header value) 0))))
+       (seq (if (/= h 0)
+                (let* ((old (ptr-read-u64 h 16)))
                   (ptr-write-u64 h 16
                     (if (= (nl_val_tag flag) 0) (logand old -2)
                       (if (if (= (nl_val_tag flag) 4) (= (sexp-name-eq flag "sidecar") 1) 0)
