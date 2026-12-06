@@ -65,3 +65,32 @@
     (insert "0123456789")
     (prin1 (list (funcall runner) (point-min) (point-max)))
     (terpri)))
+
+(let* ((modern (byte-compile '(lambda (buffer) (save-current-buffer (set-buffer buffer)))))
+       (bytes (copy-sequence (aref modern 1)))
+       (other (generate-new-buffer " *par-buffer-scope-legacy*" t)))
+  (unwind-protect
+      (with-temp-buffer
+        (let ((original (current-buffer)))
+          (unless (= (aref bytes 0) 114)
+            (error "Buffer fixture did not emit save-current-buffer"))
+          ;; GNU still accepts the save-current-buffer opcode used up to v19.
+          (aset bytes 0 97)
+          (let ((legacy (make-byte-code (aref modern 0) bytes (aref modern 2) (aref modern 3))))
+            (prin1 (list (eq (funcall legacy other) other)
+                         (eq (current-buffer) original)))
+            (terpri))))
+    (kill-buffer other)))
+
+(let* ((body '(progn (set-buffer other) (throw 'par-buffer-scope 'spilled)))
+       (other (generate-new-buffer " *par-buffer-scope-spill*" t)))
+  (dotimes (_ 30)
+    (setq body (list 'save-current-buffer body)))
+  (let ((runner (byte-compile (list 'lambda '(other) body))))
+    (unwind-protect
+        (with-temp-buffer
+          (let ((original (current-buffer)))
+            (prin1 (list (catch 'par-buffer-scope (funcall runner other))
+                         (eq (current-buffer) original)))
+            (terpri)))
+      (kill-buffer other))))

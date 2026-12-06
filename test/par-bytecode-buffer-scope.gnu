@@ -11,3 +11,5 @@
 (arith-error t t (5 2 9))
 (arith-error t nil nil)
 (((2 9) 2 9) 1 11)
+(t t)
+(spilled t)

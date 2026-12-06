@@ -975,9 +975,8 @@ WORD, m5_fx_word_ptr for a non-symbol pointer WORD that is not a view).")
      64
      ;; `nl_gc_conserv_seen': the stack words the conservative scan has taken (256 direct-mapped words).
      2048
-     ;; bufnative `nl_buf_cache': the cached symbol object of `nelisp--current-buffer' and its
-     ;; compaction epoch (two u64), placed where `nl_cold_chunk0_domain' began; the symbols that
-     ;; are addressed from the end of the BSS move with it.
+     ;; `nl_buf_cache': current buffer and opcode owner symbol objects at
+     ;; offsets 0 and 16, with their shared compaction epoch at offset 8.
      24
      ;; `nl_boot_phase' (Doc 235): CLOCK_MONOTONIC ns at BOOT_ENTRY (+0),
      ;; BOOT_STATE_RESTORED (+8), BOOT_REINIT_COMPLETE (+16) and the boot kind
@@ -26275,14 +26274,13 @@ bytes are written into a fresh 8-byte buffer instead."
                   (setq n (- n 1)))))
          0)))
     (defun wf_bytecode_unwind_push (env aux kind payload)
-      ;; Cleanup is {fixnum 1, PAYLOAD} in the in-place specpdl. Other
-      ;; events retain the list ABI used by the binding-link walkers.
-      (if (= kind 1)
+      ;; Lisp cleanups and buffer scopes fit the in-place specpdl.
+      (if (or (= kind 1) (>= kind 4))
           (let* ((count (sar (ptr-read-u64 aux 96) 2)))
             (seq
              (if (>= count 24) (seq (wf_bytecode_w_aux_spill env aux) (setq count 0)) 0)
              (let* ((slot (+ aux (+ 104 (* count 16)))))
-               (seq (ptr-write-u64 slot 0 5)
+               (seq (ptr-write-u64 slot 0 (+ (shl kind 2) 1))
                     (ptr-write-u64 slot 8 payload)
                     (ptr-write-u64 aux 96 (+ (shl (+ count 1) 2) 1))
                     0))))
@@ -26292,15 +26290,21 @@ bytes are written into a fresh 8-byte buffer instead."
                              (wf_bytecode_w_cons2 (+ (shl kind 2) 1) payload)
                              (ptr-read-u64 aux 8)))
          0)))
+    (defun wf_bytecode_cleanup_kind_p (word)
+      (or (= word 5) (= word 17) (= word 21) (= word 25)))
     (defun wf_bytecode_unwind_inline_cleanup (env aux slot)
       ;; The cleanup runs after the event ceases to be visible to binding
       ;; walkers. The temporary AUX word keeps its payload rooted across GC.
+      (let* ((word (ptr-read-u64 slot 0)))
       (seq (ptr-write-u64 aux 72 (ptr-read-u64 slot 8))
            (ptr-write-u64 slot 0 3)
            (ptr-write-u64 slot 8 3)
            (ptr-write-u64 aux 96 (- (ptr-read-u64 aux 96) 4))
-           (let* ((rc (wf_bytecode_unwind_cleanup env (ptr-read-u64 aux 72))))
-             (seq (ptr-write-u64 aux 72 3) rc))))
+           (let* ((rc (if (= word 5)
+                          (wf_bytecode_unwind_cleanup env (ptr-read-u64 aux 72))
+                        (wf_bytecode_unwind_buffer_scope env (sar word 2)
+                                                       (ptr-read-u64 aux 72)))))
+             (seq (ptr-write-u64 aux 72 3) rc)))))
     (defun wf_bytecode_unwind_cleanup (env cleanup)
       (let* ((flag (ptr-read-u64 268435472 0)))
         (if (= flag 0)
@@ -26376,6 +26380,51 @@ bytes are written into a fresh 8-byte buffer instead."
                1
              (seq (ptr-write-u64 (+ mem (* first 8)) 0 r) 0))))))
     (defun wf_bytecode_save_state (env aux opcode)
+      (let* ((buffer (nl_buf_current env))
+             (owners (nl_buf_opcode_owners env)))
+        (if (and (/= buffer 0) (/= owners 0)
+                 (= (nl_buf_opcode_owned owners 0) 1))
+            (let* ((kind (if (= opcode 138) 5 (if (= opcode 140) 6 4)))
+                   (state (if (= kind 4) buffer
+                            (if (= kind 5)
+                                (nl_apply_function_w (nl_vector_slot_word owners 7) 3 env 0)
+                              (if (= (ptr-read-u64 buffer 58) 3) buffer
+                                (nl_apply_function_w (nl_vector_slot_word owners 9) 3 env 0))))))
+              (if (= state 0) 1 (wf_bytecode_unwind_push env aux kind state)))
+          (seq
+           (if (and (/= buffer 0) (= owners 0))
+               (nl_buf_opcode_owner_symbol) 0)
+           (wf_bytecode_save_state_reference env aux opcode)))))
+    (defun wf_bytecode_unwind_buffer_scope (env kind state)
+      (let* ((owners (nl_buf_opcode_owners env))
+             (provider (if (/= owners 0) owners
+                          (bf_dynamic_lookup_w env 'nelisp--bytecode-buffer-owners 0)))
+             (fn (nl_vector_slot_word provider (if (= kind 4) 6 (if (= kind 5) 8 10)))))
+        (if (and (/= owners 0)
+            (or (and (= kind 4)
+                     (= (nl_buf_opcode_plain_value (nl_vector_slot_word provider 4) state) 1)
+                     (= (nl_buf_opcode_plain_value (nl_vector_slot_word provider 5) state) 1))
+                (and (= kind 6) (= (logand state 7) 6)
+                     (= (nl_val_tag state) 12) (= (ptr-read-u64 state 58) 3))))
+            0
+          (wf_bytecode_unwind_scope_call env fn state))))
+    (defun wf_bytecode_unwind_scope_call (env fn state)
+      (let* ((flag (heap-read-u64 268435472 0)))
+        (if (= flag 0)
+            (if (= (nl_apply_function_w fn (wf_bytecode_w_cons2 state 3) env 0) 0) 1 0)
+          (let* ((mark (nl_root_mark env)) (saved (nl_exit_save env)))
+            (if (= saved 0)
+                (seq (nl_root_release env mark) (wf_bytecode_root_exhausted))
+              (seq
+               (ptr-write-u64 268435472 0 0)
+               (let* ((rc (if (= (nl_apply_function_w
+                                  fn (wf_bytecode_w_cons2 state 3) env 0) 0) 1 0)))
+                 (seq
+                  (if (= rc 0)
+                      (seq (nl_exit_restore saved) (ptr-write-u64 268435472 0 flag)) 0)
+                  (nl_root_release env mark)
+                  rc))))))))
+    (defun wf_bytecode_save_state_reference (env aux opcode)
       ;; The interpreter and native frame policy use the SAME Lisp factory
       ;; (the value of `nelisp-bytecode-cleanup-factory'), called with the
       ;; opcode; the cleanup it answers becomes an unwind event.  No buffer,
@@ -26446,7 +26495,7 @@ bytes are written into a fresh 8-byte buffer instead."
          ;; w3spec: the in-place records are newer than every list event.
          (while (if (= go 1) (> (ptr-read-u64 aux 96) 1) 0)
            (let* ((slot (+ aux (+ 88 (* (sar (ptr-read-u64 aux 96) 2) 16)))))
-             (if (= (ptr-read-u64 slot 0) 5)
+             (if (= (wf_bytecode_cleanup_kind_p (ptr-read-u64 slot 0)) 1)
                  (if (= (wf_bytecode_unwind_inline_cleanup env aux slot) 0) 0
                    (seq (setq rc 1) (setq go 0)))
                (setq left (- left (m5_fx_pop_event env aux left))))))
@@ -26479,7 +26528,11 @@ bytes are written into a fresh 8-byte buffer instead."
                                       env (nl_cons_cdr_word event)) 0)
                                   0
                                 (seq (setq rc 1) (setq go 0)))
-                            (seq (setq rc 1) (setq go 0))))))))))))
+                            (if (and (>= kind 4) (<= kind 6))
+                                (if (= (wf_bytecode_unwind_buffer_scope
+                                        env kind (nl_cons_cdr_word event)) 0) 0
+                                  (seq (setq rc 1) (setq go 0)))
+                              (seq (setq rc 1) (setq go 0)))))))))))))
          ;; The popped event roots cleanup arguments only while this step
          ;; dispatches it. Remaining events stay on UNWINDS; a completed
          ;; event must not retain its saved value in the activation's AUX.
@@ -30132,7 +30185,9 @@ bytes are written into a fresh 8-byte buffer instead."
                                                      (count (sar (ptr-read-u64 ctx 96) 2))
                                                      (slot (+ ctx (+ 88 (* count 16)))))
                                                 (if (if (= b 1)
-                                                        (if (> count 0) (= (ptr-read-u64 slot 0) 5) 0) 0)
+                                                        (if (> count 0)
+                                                            (wf_bytecode_cleanup_kind_p (ptr-read-u64 slot 0)) 0)
+                                                      0)
                                                     (if (= (wf_bytecode_unwind_inline_cleanup env ctx slot) 0)
                                                         (setq pc (+ pc a 1))
                                                       (seq (setq failed 1) (setq go 0)))
@@ -30605,7 +30660,17 @@ bytes are written into a fresh 8-byte buffer instead."
                                                (seq (setq pc (+ pc 1)))
                                              (seq (setq failed 1)
                                                   (setq go 0)))))
-                                      (if (= a 0) (setq go 0)
+                                      (if (= a 0)
+                                          (cond
+                                           ((and (= raw 112) (< sp depth)
+                                                 (= (nl_buf_opcode_select_or_current
+                                                     env (+ mem (* sp 8)) 0) 0))
+                                            (seq (setq sp (+ sp 1)) (setq pc (+ pc 1))))
+                                           ((and (= raw 113) (> sp 0)
+                                                 (= (nl_buf_opcode_select_or_current
+                                                     env (+ mem (* (- sp 1) 8)) 1) 0))
+                                            (setq pc (+ pc 1)))
+                                           (t (setq go 0)))
                                         (seq
                                          (setq b (cond ((or (= raw 119) (= raw 124) (= raw 125)) 2)
                                                        ((or (= raw 98) (= raw 99) (= raw 102)
@@ -31949,7 +32014,10 @@ bytes are written into a fresh 8-byte buffer instead."
                       ;; folding them into the list (wf_bytecode_w_aux_unwinds would cons).
                       (let* ((count (sar (ptr-read-u64 aux 96) 2))
                              (event (+ aux (+ 88 (* count 16)))))
-                        (if (if (= operand 1) (if (> count 0) (= (ptr-read-u64 event 0) 5) 0) 0)
+                        (if (if (= operand 1)
+                                (if (> count 0)
+                                    (wf_bytecode_cleanup_kind_p (ptr-read-u64 event 0)) 0)
+                              0)
                             (if (= (wf_bytecode_unwind_inline_cleanup env aux event) 0) 0
                               (setq done 4))
                           (if (if (> operand 0) (= (wf_bytecode_w_fast_unbind env aux operand) 0) 0)
