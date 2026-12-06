@@ -1,0 +1,7 @@
+(string-properties #("abc" 0 3 (face (:foreground "cyan" :weight bold))) #("abc" 0 1 (help-echo "source" face italic) 1 2 (help-echo "source" face underline) 2 3 (help-echo "source" face italic)))
+(duplicate-face #("abc" 0 3 (face (:foreground "cyan" :weight bold))))
+(clock (("18:59" "18:59") ("01:59" "01:59") ("03:00" "03:00") ("01:59" "01:59") ("01:00" "01:00")))
+(clock-copy "x3:59" "23:59")
+(width 3 6 3 2)
+(width-with-display-table 4 2)
+(truncate "abcd" "bcd" "abc.." "abc…" #("abcdef" 3 6 (display "…")) ".." #("abcd" 0 4 (face bold)))

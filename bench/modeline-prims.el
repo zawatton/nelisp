@@ -61,6 +61,8 @@
     (decode-time (decode-time modeline-prims-time))
     (current-time-zone (current-time-zone))
     (propertize (propertize "abc" 'face 'bold))
+    (propertize-face-plist
+     (propertize "abc" 'face '(:foreground "cyan" :weight bold)))
     (propertize-three
      (propertize "abc" 'face 'bold 'help-echo "x" 'mouse-face 'highlight))
     (put-string-property (put-text-property 0 3 'face 'bold (copy-sequence "abc")))
