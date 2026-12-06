@@ -201,6 +201,9 @@ Binary size and unsafe inventory impact remain unmeasured until concrete
 barrier insertion sites are audited. The current box layouts are fixed
 for the mark/sweep phase.
 
+The [mark/sweep candidate report](mark-sweep-candidate.md) records the
+follow-up measurements and test results.
+
 ## Replay
 
 Compile `types.el` with GNU 31.1 and set `G0_TYPES_ELC` to the resulting

@@ -287,9 +287,10 @@ reduce the rate at which that heap accumulates.
 | Incremental mark and/or lazy sweep | With a modest fixed mutator-assist budget, it can cap the long mark slices in the 1–2 GiB live rows. It shifts work over time and can add barrier, rescan and synchronization costs. At 3 GiB dead, deferring only the measured discard work would move about 117 ms out of that detailed pause and leave about 387 ms. Deferring all sweep would still leave about 349 ms in that run. |
 | Generational copying | Strongest throughput ceiling on the high-churn workloads is the fraction of wall spent in GC, about 20–26% in the 0.1 load and fontification traces. Actual gains depend on remembered-edge scan, promotion, mature collections and the copying cost on survivors. On a multi-GiB idle full collection it still needs a mature-heap plan. |
 
-If `cloud/rc-drop1` removes 8 bytes from affected boxes, B/iteration,
-objects per GiB and the image or mutable-heap proportion can all change.
-Rebase the byte and RSS slopes on that layout before using them as gates.
+`cloud/rc-drop1` closed without the layout change. Removing eight bytes
+from affected boxes in a future change would alter bytes per iteration,
+objects per GiB, and the image or mutable-heap proportion. Re-measure
+the byte and RSS slopes if that layout changes.
 Doc 146 orders refcount removal and tagged-immediate representation before
 the moving-collector stage. A non-moving image can be useful independently
 of copying. Its age/owner checks still have to reflect the actual object
