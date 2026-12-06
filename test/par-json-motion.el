@@ -32,9 +32,37 @@
              entries)
          value)))))
 
-(par-json-motion-row "invalid Unicode escape"
-                     (condition-case e (json-read-from-string "\"\\u12xz\"")
-                       (json-string-escape (car e))))
+(par-json-motion-row "literal and escaped text"
+                     (let ((result (json-read-from-string
+                                    "[\"日本語😀\",\"\\u65e5\\u672c\\u8a9e\\ud83d\\ude00\",\"\\\"\\\\\\t\\n\"]")))
+                       (list (aref result 0) (aref result 1)
+                             (string-to-list (aref result 2)))))
+
+(dolist (test '(("invalid Unicode escape" . "\"\\u12xz\"")
+                ("unknown escape" . "\"\\q\"")
+                ("literal control character" . "\"a\nb\"")
+                ("unterminated string" . "\"a")
+                ("missing colon" . "{\"a\" 1}")
+                ("missing comma" . "{\"a\":1 \"b\":2}")
+                ("invalid nested value" . "{\"a\":[1,truX]}")))
+  (par-json-motion-row (car test)
+                       (condition-case e (json-read-from-string (cdr test))
+                         (error e))))
+
+;; Exercise both the function cell and GNU 31.1's BconcatN with one operand.
+(dolist (concat-list (list (symbol-function 'concat)
+                           (make-byte-code 257 (unibyte-string 137 176 1 135) [] 2)))
+  (dolist (chars '((0 65 127) (65 128) (65 . 66) (65 nil) (65 -1)))
+    (par-json-motion-row
+     "concat character list"
+     (condition-case e
+         (let ((string (funcall concat-list chars)))
+           (list (string-to-list string) (multibyte-string-p string)))
+       (error e))))
+  (dolist (length '(128 129))
+    (let ((string (funcall concat-list (make-list length ?x))))
+      (par-json-motion-row "concat list length"
+                           (list (length string) (multibyte-string-p string))))))
 
 ;; The compiled lambda executes Bforward_char even when its argument is nil.
 (let ((step (make-byte-code 257 (unibyte-string 137 117 135) [] 2)))

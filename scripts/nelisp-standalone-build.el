@@ -14687,7 +14687,8 @@ argument (reachability + in-arena bounds checks).")
                                               (if (or (= forced 1) (>= cp 128)) 0 1)))))
              (nl_abi_fail (bf_wrong_type_characterp (wf_arg_ptr args 1)) 0))
          (nl_abi_fail (bf_wrong_type_named (wf_arg_ptr args 0) 7887331704299284599 112 0 9) 0))))
-    ((:lit "concat")           :word . (let* ((fast (wf_concat_strings_w args env)))
+    ((:lit "concat")           :word . (let* ((strings (wf_concat_strings_w args env))
+                                             (fast (if (= strings 0) (wf_concat_ascii_list_w args) strings)))
                                    (if (/= fast 0) fast
                                      (let* ((why (m5_concat_first_bad_kind args)))
                                                (if (= why 0)
@@ -22681,6 +22682,35 @@ eval applyfn.")
                               (setq cur3 (nl_cons_cdr_word cur3)))))
                      (if (= props 0) word
                        (wf_string_props_finish_w word args env 0))))))))))))
+    ;; GNU concat_to_string allocates the destination at its final size.
+    ;; A single short proper list of ASCII characters needs no promotion or
+    ;; interval copying. Decline other inputs to the full sequence path,
+    ;; which also reports the offending argument for invalid inputs.
+    (defun wf_concat_ascii_list_w (args)
+      (let* ((list (nl_cons_car_word args)))
+        (if (and (= (logand list 7) 2) (= (nl_cons_cdr_word args) 3))
+            (let* ((cur list) (size 0))
+              (seq
+               (while (and (< size 128) (= (logand cur 7) 2))
+                 (let* ((cell (- cur 2)) (ch (ptr-read-u64 cell 0)))
+                   (if (and (= (logand ch 3) 1) (>= ch 1) (<= ch 509))
+                       (seq (setq size (+ size 1)) (setq cur (ptr-read-u64 cell 8)))
+                     (setq cur 0))))
+               (if (= cur 3)
+                   (let* ((word (nl_string_new 0 size 1)))
+                     (if (= word 0) 0
+                       (let* ((dst (ptr-read-u64 (- word 4) 24))
+                              (cur2 list) (i 0))
+                         (seq
+                          (while (< i size)
+                            (let* ((cell (- cur2 2)))
+                              (seq
+                               (ptr-write-u8 dst i (sar (ptr-read-u64 cell 0) 2))
+                               (setq cur2 (ptr-read-u64 cell 8))
+                               (setq i (+ i 1)))))
+                          word))))
+                 0)))
+          0)))
     ;; GNU Fsubstring (fns.c:1577-1668) for the common call: a string, fixnum
     ;; indices inside it, and text whose characters are its bytes (unibyte, or
     ;; multibyte ASCII). One allocation, one copy, then copy_text_properties
@@ -26783,19 +26813,22 @@ bytes are written into a fresh 8-byte buffer instead."
                    0))
           (bf_wrong_type_listp list))))
     (defun wf_bytecode_concat2 (args out)
-      (let* ((why (m5_concat_first_bad_kind args)))
-        (if (= why 0)
-            (let* ((all-unibyte (m5_concat_all_unibyte_p args)))
-                (let* ((ms (wf_bytecode_w_builder)))
-                  (seq (m5_make_builder ms 16 all-unibyte)
-                       (m5_concat_walk ms args)
-                       (m5_finish_string ms out (- 1 all-unibyte)) 0)))
-          (let* ((bad (wf_bytecode_concat_bad args out)))
-            (if (= why 1)
-                (bf_wrong_type_sequencep bad)
-              (if (= why 2)
-                  (bf_wrong_type_listp bad)
-                (bf_wrong_type_characterp bad)))))))
+      (let* ((fast (wf_concat_ascii_list_w args)))
+        (if (/= fast 0)
+            (nl_abi_word_to_rc fast out)
+          (let* ((why (m5_concat_first_bad_kind args)))
+            (if (= why 0)
+                (let* ((all-unibyte (m5_concat_all_unibyte_p args)))
+                  (let* ((ms (wf_bytecode_w_builder)))
+                    (seq (m5_make_builder ms 16 all-unibyte)
+                         (m5_concat_walk ms args)
+                         (m5_finish_string ms out (- 1 all-unibyte)) 0)))
+              (let* ((bad (wf_bytecode_concat_bad args out)))
+                (if (= why 1)
+                    (bf_wrong_type_sequencep bad)
+                  (if (= why 2)
+                      (bf_wrong_type_listp bad)
+                    (bf_wrong_type_characterp bad)))))))))
     (defun wf_bytecode_concat_bad (cur scratch)
       ;; The offending element of the first bad `concat' argument, as a view
       ;; (`m5_concat_arg_ptr' answers a borrowed view inside the argument).

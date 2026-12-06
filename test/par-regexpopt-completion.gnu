@@ -1,6 +1,8 @@
 (case-fold ("Foo" "cat" "Foo" ("Ab" "aC") t nil))
 (alist ("ab" ("abc" "abd") ("abc" "abd" "ab") 2 nil))
 (saved-tail ("alpha" "albert"))
+(single-wide-prefix (((233 45 119 105 100 101)) ((233 45 114 97 119) (4194281 45 98 121 116 101 56)) ((233 45 114 97 119) (4194281 45 98 121 116 101 56)) ((128512 102 97 99 101)) nil))
+(predicate-mutates-wide-prefix ((233 120) (246 120)))
 (hash-table ("Alpha" ("Alpha") accepted))
 (obarray ("Alpha" ("Alpha") accepted))
 (paren-and-keep-order (("\\<\\(de\\(?:lta\\|m\\)\\|[]afghé^-]\\)\\>" "\\_<\\(de\\(?:lta\\|m\\)\\|[]afghé^-]\\)\\_>" "\\(?:de\\(?:lta\\|m\\)\\|[]afghé^-]\\)") t ((1 . b) (1 . d) (2 . a) (2 . c))))
