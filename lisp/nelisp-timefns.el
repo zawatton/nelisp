@@ -891,6 +891,8 @@ PAD is ?0 (zero), ?_ (space), ?- (none), ?+ (sign) or ?z (default ZERO_PAD)."
       s)))
 
 (defvar nelisp--tf-plan-cache (make-hash-table :test 'equal))
+(defvar nelisp--tf-clock-plan nil
+  "Shared plan for the two plain hour-and-minute formats.")
 
 (defconst nelisp--tf-ycache (make-vector 9000 nil))
 
@@ -1038,7 +1040,12 @@ PAD is ?0 (zero), ?_ (space), ?- (none), ?+ (sign) or ?z (default ZERO_PAD)."
   (or (gethash fmt nelisp--tf-plan-cache)
       (progn
         (when (> (hash-table-count nelisp--tf-plan-cache) 256) (clrhash nelisp--tf-plan-cache))
-        (puthash fmt (nelisp--tf-parse-format fmt) nelisp--tf-plan-cache))))
+        (puthash fmt
+                 (if (or (equal fmt "%H:%M") (equal fmt "%R"))
+                     (or nelisp--tf-clock-plan
+                         (setq nelisp--tf-clock-plan (nelisp--tf-parse-format "%H:%M")))
+                   (nelisp--tf-parse-format fmt))
+                 nelisp--tf-plan-cache))))
 
 (defun nelisp--tf-directive (e w lt secs nsec info up0 yr-spec)
   (let* ((c (aref e 0)) (pad (aref e 1)) (up (or up0 (aref e 3))) (chg (aref e 4))
@@ -1164,17 +1171,18 @@ PAD is ?0 (zero), ?_ (space), ?- (none), ?+ (sign) or ?z (default ZERO_PAD)."
       (signal 'wrong-type-argument (list 'stringp format-string)))
     (let* ((ts (if (integerp time) nil (nelisp--tf-timespec time)))
            (secs (if ts (car ts) time)) (nsec (if ts (cdr ts) 0))
-           (z (nelisp--tf-zone zone)))
+           (z (nelisp--tf-zone zone))
+           (plan (nelisp--tf-plan format-string)))
       ;; %H:%M and %R only need the local seconds within the day.
       ;; Keep the full civil-date overflow checks for extreme dates.
-      (if (and (<= -1000000000000 secs 1000000000000)
-               (or (equal format-string "%H:%M") (equal format-string "%R")))
+      (if (and plan (eq plan nelisp--tf-clock-plan)
+               (<= -1000000000000 secs 1000000000000))
           (let* ((info (if (eq (aref z 0) 0) (aref z 1) (nelisp--tf-info z secs)))
                  (sod (nelisp--tf-md (+ secs (car info)) 86400)))
             (concat (aref nelisp--tf-d2 (/ sod 3600)) ":"
                     (aref nelisp--tf-d2 (% (/ sod 60) 60))))
         (let ((lt (nelisp--tf-localtime secs z)))
-          (nelisp--tf-run (nelisp--tf-plan format-string) lt secs nsec (nth 7 lt) nil ?z -1))))))
+          (nelisp--tf-run plan lt secs nsec (nth 7 lt) nil ?z -1))))))
 
 (unless (fboundp 'current-time-string)
   (defun current-time-string (&optional specified-time zone)
