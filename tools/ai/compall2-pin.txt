@@ -1,4 +1,6 @@
 macroexpand--all-toplevel
+read
+read-from-string
 nelisp-point
 nelisp-point-min
 nelisp-point-max

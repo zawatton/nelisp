@@ -92,11 +92,18 @@
            (source (cond ((eq stream 'buffer) (current-buffer))
                          ((eq stream 'marker) (copy-marker (point-min)))
                          (t stream)))
-           (start (float-time))
-           (result (read-speed-whole source text (equal read-speed-mode "verify"))))
-      (if (equal read-speed-mode "verify")
-          result
-        (list (- (float-time) start) result)))))
+           (verify (equal read-speed-mode "verify")))
+      (if verify
+          (read-speed-whole source text t)
+        ;; Warm the selected stream's entry point and buffer text cache.
+        (if (eq source 'string)
+            (read-from-string text)
+          (read source)
+          (goto-char (point-min))
+          (when (markerp source) (set-marker source (point-min))))
+        (let* ((start (float-time))
+               (count (read-speed-whole source text nil)))
+          (list (- (float-time) start) count))))))
 
 (defun read-speed-run ()
   (let ((gc-cons-threshold most-positive-fixnum)
@@ -107,6 +114,7 @@
         (when (or (null read-speed-row) (equal read-speed-row name))
           (if (equal read-speed-mode "verify")
               (push (cons name (read-from-string text)) reference)
+            (read-from-string text)
             (let ((start (float-time)))
               (dotimes (_ count) (read-from-string text))
               (princ (format "%s %.3f us\n" name (/ (* 1e6 (- (float-time) start)) count))))))))

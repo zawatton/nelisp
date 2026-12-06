@@ -23790,60 +23790,9 @@ from the top-level empty read that callers turn into `end-of-file' or nil."
                 (intern (nelisp--rd-symbol-unescape raw-tok)) i)))
            e)))))))
 
-(unless (fboundp 'read-from-string)
-  ;; PERF (Doc 201 §6.9 item 5): this is `nelisp--rd-one', a reader written
-  ;; in interpreted Elisp, and on the standalone it charges roughly a basic
-  ;; operation per character -- 26.410s for 9114 bytes of nested conses,
-  ;; where the NATIVE parser that drives `load' reads the same input in
-  ;; 0.003s with an identical result.  Ninety-odd call sites in this tree
-  ;; use it.
-  ;;
-  ;; It is NOT rerouted here, because the native reader
-  ;; (`nelisp--read-all-from-string-native') answers a list of forms and no
-  ;; position, and this function's contract is `(FORM . END-INDEX)' -- the
-  ;; index is what callers iterate on.  Guessing it (last non-whitespace
-  ;; character, say) would be wrong the moment a comment follows the form,
-  ;; and a silently wrong index is worse than a slow correct one.
-  ;;
-  ;; If you do not need the index, `read' already takes the native path, and
-  ;; `load' has always used it.  The real fix is a native single-form
-  ;; builtin that returns the cursor as well: `bf_read_all_from_string_native'
-  ;; (scripts/nelisp-standalone-build.el) already drives
-  ;; `nelisp_reader_parse_one' with a cursor slot whose position sits at
-  ;; offset 8, so the parser side of that exists and only the Sexp-level
-  ;; `(FORM . INDEX)' return and its dispatch arm are missing.
-  (defun read-from-string (string &optional start end)
-    (nelisp--check-string string)
-    (when start (unless (integerp start) (signal 'wrong-type-argument (list 'integerp start))))
-    (when end (unless (integerp end) (signal 'wrong-type-argument (list 'integerp end))))
-    (when (or (and end (> end (length string)))
-              (and start (> start (length string))))
-      (signal 'args-out-of-range (list string start end)))
-    (let ((given start))
-      (when (and start (< start 0))
-        (setq start (+ (length string) start))
-        (when (< start 0)
-          (signal 'args-out-of-range (list string given end)))))
-    (let* ((base (or start 0))
-           (s (if (or start end) (substring string base (or end (length string))) string))
-           (r (nelisp--rd-read-one s 0 (length s))))
-      ;; Nothing but whitespace is `end-of-file' in Emacs, not a nil value at
-      ;; position 0.  Answering (nil . 0) means a caller reading forms in a
-      ;; loop never learns it reached the end, and reads nil for ever.
-      (when (and (null (car r)) (>= (cdr r) (length s))
-                 (>= (nelisp--rd-skip-ws s 0 (length s)) (length s))
-                 (not nelisp--rd-skip-nil))
-        (signal 'end-of-file nil))
-      (cons (car r) (+ base (cdr r))))))
-
 ;; ---- `read' stream dispatch beyond a plain string (GNU parity) -------
 ;;
-;; Both `read' installations below used to accept ONLY a string, `nil',
-;; or a function -- and even `nil'/function fell through to a bare
-;; "only string streams supported" `error'.  This one `defun' (not one
-;; per shape -- binary-size-ratchet) covers buffer/marker/function/
-;; `t'-or-nil (elisp manual, `Input Streams'); each `read' keeps its own
-;; string fast path.  Buffer/marker reuse the native single-form
+;; Buffer and marker streams reuse the native single-form
 ;; `read-from-string' (START offset) rather than copying a substring,
 ;; and advance point (buffer) or the marker itself, not point (marker).
 ;; EOF data differs (Emacs 31.1 probe): `(end-of-file BUFFER)' for a
@@ -23939,18 +23888,16 @@ reader."
     res))
 
 (defvar nelisp--rd-hint nil
-  "Reader cursor hint (STRING NCHARS HDR) for the last large buffer text read.
-HDR is (START CHAR . BYTE): the native reader takes it in place of START, and
-CHAR/BYTE is a char/byte position pair valid for STRING only (it is dropped
-whenever STRING is not `eq' to the memoized text).")
+  "Reader cursor hint (STRING START CHAR . BYTE) for the last large buffer read.
+The native reader takes (START CHAR . BYTE) in place of START.
+CHAR and BYTE refer to STRING and are reset when its identity changes.")
 
-(defun nelisp--read-buffer-form (buf start end lo)
+(defun nelisp--read-buffer-form (buf start end)
   "Read one form from BUF's text between 0-based START and END.
-END nil means the end of the text; LO is the index where the accessible
-portion starts (lines and columns are counted from it).  Returns
+END nil means the end of the text.  Returns
 \(FORM . END-INDEX) like
 `read-from-string'; nil when the text ends before a complete form; or
-\[close INDEX LINE COLUMN] for a stray closing bracket, INDEX being the
+\[close INDEX] for a stray closing bracket, INDEX being the
 bracket's index.  BUF's whole-buffer text is memoized per edit tick, so
 a caller reading form after form never re-copies the buffer; the native
 single-form reader then seeks START through the shared char<->byte
@@ -23968,57 +23915,61 @@ are reported the way GNU does, and the rest takes `read-from-string'."
          ;; A large text read in full gets a char/byte cursor hint kept in a
          ;; Lisp object (`nelisp--rd-hint'), because the native cursor cache
          ;; is cleared by every collection and would rescan from byte 0.
-         (h (and (null end)
-                 (let ((c nelisp--rd-hint))
-                   (if (and c (eq (car c) full))
-                       c
-                     (let ((n (length full)))
-                       (and (>= n 2048)
-                            (setq nelisp--rd-hint
-                                  (cons full (cons n (cons 0 (cons 0 0)))))))))))
-         (end (if h (car (cdr h)) (or end (length full))))
+         (len (or end (nelisp-buffer-len buf)))
+         (hint (and (null end) (>= len 2048)
+                    (cdr (if (eq (car nelisp--rd-hint) full)
+                             nelisp--rd-hint
+                           (setq nelisp--rd-hint (cons full (cons 0 (cons 0 0))))))))
+         (end len)
          (r (and read-circle (not nelisp--rd-positioning) (<= start end)
                  (fboundp 'nelisp--read-all-from-string-native)
                  (nelisp--read-all-from-string-native
                   full
-                  (if h
-                      (let ((hdr (cdr (cdr h))))
+                  (if hint
+                      (progn
                         ;; Backward seek: restart the cursor from the top.
-                        (when (< start (car (cdr hdr)))
-                          (setcar (cdr hdr) 0)
-                          (setcdr (cdr hdr) 0))
-                        (setcar hdr start)
-                        hdr)
+                        (when (< start (car (cdr hint)))
+                          (setcar (cdr hint) 0)
+                          (setcdr (cdr hint) 0))
+                        (setcar hint start)
+                        hint)
                     start)
                   end))))
     (or r
         (let ((kind (nelisp--read-buffer-scan full start end)))
           (cond
            ((null kind) nil)
-           ((consp kind)
-            (let* ((idx (cdr kind)) (line 1) (bol lo) (k lo))
-              (while (< k idx)
-                (when (= (aref full k) 10) (setq line (1+ line) bol (1+ k)))
-                (setq k (1+ k)))
-              (vector 'close idx line (1+ (- idx bol)))))
+           ((consp kind) (vector 'close (cdr kind)))
            (t (let ((nelisp--rd-error-index nil))
                 (condition-case err
                     (read-from-string full start end)
                   (end-of-file nil)
-                  ;; A closing bracket the interpreted reader rejected (for
-                  ;; instance `(a . )') is reported like a stray one, at the
-                  ;; bracket's line and column.
+                  ;; A closing bracket rejected inside a form, for example
+                  ;; `(a . )', has the same position rules as a stray one.
                   (invalid-read-syntax
                    (if (and nelisp--rd-error-index
                             (member (cadr err) '(")" "]")))
-                       (let* ((idx (+ start nelisp--rd-error-index))
-                              (line 1) (bol lo) (k lo))
-                         (while (< k idx)
-                           (when (= (aref full k) 10)
-                             (setq line (1+ line) bol (1+ k)))
-                           (setq k (1+ k)))
-                         (vector 'close idx line (1+ (- idx bol))))
+                       (vector 'close (+ start nelisp--rd-error-index))
                      (signal (car err) (cdr err))))))))))))
+
+(defun nelisp--read-buffer-close-error (buf index)
+  "Return GNU's error data for the stray bracket at INDEX in BUF."
+  (with-current-buffer buf
+    (let ((text (nelisp-buffer-string buf))
+          (i (1- (point-min)))
+          (line 1)
+          (column 0)
+          (tab (if (and (integerp tab-width) (> tab-width 0)) tab-width 8)))
+      ;; GNU uses the display column after consuming the bracket.  A unit
+      ;; separator in a skipped docstring can occupy two display columns.
+      (while (<= i index)
+        (let ((char (aref text i)))
+          (cond
+           ((= char 10) (setq line (1+ line) column 0))
+           ((= char 9) (setq column (+ column (- tab (% column tab)))))
+           (t (setq column (+ column (char-width char))))))
+        (setq i (1+ i)))
+      (list (if (= (aref text index) 41) ")" "]") line column))))
 
 (defun nelisp--read-dispatch (stream)
   "Resolve STREAM for `read', every shape but a plain string."
@@ -24035,8 +23986,7 @@ are reported the way GNU does, and the rest takes `read-from-string'."
            (start (1- (or pend (1+ (nelisp-buffer-blen stream)))))
            (ne (nelisp-buffer-narrow-end stream))
            (end (and ne (1- ne)))
-           (ns (nelisp-buffer-narrow-start stream))
-           (r (nelisp--read-buffer-form stream start end (if ns (1- ns) 0))))
+           (r (nelisp--read-buffer-form stream start end)))
       (cond
        ((null r)
         (setf (nelisp-buffer-pend stream) (or ne (1+ (nelisp-buffer-size stream))))
@@ -24044,9 +23994,7 @@ are reported the way GNU does, and the rest takes `read-from-string'."
        ((vectorp r)
         (setf (nelisp-buffer-pend stream) (+ 2 (aref r 1)))
         (signal 'invalid-read-syntax
-                (list (if (= (aref (nelisp-buffer-string stream) (aref r 1)) 41)
-                          ")" "]")
-                      (aref r 2) (aref r 3))))
+                (nelisp--read-buffer-close-error stream (aref r 1))))
        (t (setf (nelisp-buffer-pend stream) (1+ (cdr r)))
           (car r)))))
    ((nelisp-marker-p stream)
@@ -24055,8 +24003,7 @@ are reported the way GNU does, and the rest takes `read-from-string'."
       (let* ((start (1- (nelisp-marker-position stream)))
              (ne (nelisp-buffer-narrow-end mbuf))
              (end (and ne (1- ne)))
-             (ns (nelisp-buffer-narrow-start mbuf))
-             (r (nelisp--read-buffer-form mbuf start end (if ns (1- ns) 0))))
+             (r (nelisp--read-buffer-form mbuf start end)))
         (cond
          ((null r)
           (setf (nelisp-marker-position stream)
@@ -24102,88 +24049,58 @@ are reported the way GNU does, and the rest takes `read-from-string'."
                   (concat nelisp--stdin-read-pending chunk)))))))
    (t (signal (if (symbolp stream) 'void-function 'invalid-function) (list stream)))))
 
+(defun nelisp--read-from-string-fallback (string start end)
+  "Read STRING between normalized START and END with the Lisp reader."
+  (let* ((text (if (and (= start 0) (= end (length string)))
+                   string
+                 (substring string start end)))
+         (limit (length text))
+         (result (nelisp--rd-read-one text 0 limit)))
+    (when (and (null (car result)) (>= (cdr result) limit)
+               (>= (nelisp--rd-skip-ws text 0 limit) limit)
+               (not nelisp--rd-skip-nil))
+      (signal 'end-of-file nil))
+    (cons (car result) (+ start (cdr result)))))
+
+(unless (fboundp 'read-from-string)
+  (defun read-from-string (string &optional start end)
+    "Read one Lisp object from STRING between START and END.
+Return (OBJECT . INDEX), where INDEX is the next character position."
+    (if nelisp--rd-positioning
+        (nelisp--positioning-read-from-string string start end)
+      (let ((base (or start 0)) len)
+        (if (and (null end) (stringp string) (fixnump base) (>= base 0)
+                 (<= base (setq len (length string))))
+            (or (and read-circle (fboundp 'nelisp--read-all-from-string-native)
+                     (nelisp--read-all-from-string-native string base len))
+                (nelisp--read-from-string-fallback string base len))
+          (nelisp--check-string string)
+          (let ((len (or len (length string))))
+            (when start
+              (unless (integerp start)
+                (signal 'wrong-type-argument (list 'integerp start))))
+            (when end
+              (unless (integerp end)
+                (signal 'wrong-type-argument (list 'integerp end))))
+            (when (or (> base len) (and end (> end len)))
+              (signal 'args-out-of-range (list string start end)))
+            (when (< base 0)
+              (setq base (+ len base))
+              (when (< base 0)
+                (signal 'args-out-of-range (list string start end))))
+            (let ((limit (if end (if (< end 0) (+ len end) end) len)))
+              (or (and read-circle (<= base limit)
+                       (fboundp 'nelisp--read-all-from-string-native)
+                       (nelisp--read-all-from-string-native string base limit))
+                  (nelisp--read-from-string-fallback string base limit)))))))))
+
 (unless (fboundp 'read)
   (defun read (&optional stream)
-    (let ((s (or stream standard-input)))
-      (if (stringp s)
-          ;; PERF (Doc 201 §6.9 item 5): `read-from-string' below is
-          ;; `nelisp--rd-one', a reader written in interpreted Elisp, and on
-          ;; the standalone it costs a basic operation per character.  The
-          ;; SAME parser that drives `load' is also exposed to Lisp as
-          ;; `nelisp--read-all-from-string-native'.  Measured on 9114 bytes of
-          ;; nested conses: 26.410s through `read-from-string', 0.003s through
-          ;; the native reader, identical results.
-          ;;
-          ;; `read' can take that path exactly, because it answers the FIRST
-          ;; form and discards the position -- which is the one part of
-          ;; `read-from-string''s contract the bulk reader cannot supply, and
-          ;; the reason that function is left alone (see its own comment).
-          ;; An empty or all-whitespace string reads as no forms at all, where
-          ;; `read' owes an `end-of-file' signal, so that case falls through
-          ;; to the Elisp path rather than being special-cased twice.
-          (let ((forms (and (fboundp 'nelisp--read-all-from-string-native)
-                            (nelisp--read-all-from-string-native s))))
-            (if forms (car forms) (car (read-from-string s))))
-        (nelisp--read-dispatch s)))))
-
-;; The standalone-only builtin's optional START/END mode is the native
-;; single-form entry point that the guarded legacy definitions above could
-;; not use when their namespace baseline was written.  Install it without
-;; changing those public definition shapes; host Emacs never has this private
-;; builtin and therefore retains its own functions.
-(when (fboundp 'nelisp--read-all-from-string-native)
-  (fset 'read-from-string
-        (lambda (string &optional start end)
-         (if nelisp--rd-positioning
-             (nelisp--positioning-read-from-string string start end)
-         ;; Fast path for the common `(read-from-string STRING [START])': the
-         ;; validation below costs about as much interpreted as a short form
-         ;; costs to parse.  Anything unusual or declined takes the full path.
-         (or (and read-circle (stringp string) (null end)
-                  (let ((len (length string)) (st (or start 0)))
-                    (and (integerp st) (>= st 0) (<= st len)
-                         (nelisp--read-all-from-string-native string st len))))
-          (progn
-          (nelisp--check-string string)
-          (when start
-            (unless (integerp start)
-              (signal 'wrong-type-argument (list 'integerp start))))
-          (when end
-            (unless (integerp end)
-              (signal 'wrong-type-argument (list 'integerp end))))
-          (when (or (and end (> end (length string)))
-                    (and start (> start (length string))))
-            (signal 'args-out-of-range (list string start end)))
-          (let ((given start))
-            (when (and start (< start 0))
-              (setq start (+ (length string) start))
-              (when (< start 0)
-                (signal 'args-out-of-range (list string given end)))))
-          (let* ((base (or start 0))
-                 (limit (if end
-                            (if (< end 0) (+ (length string) end) end)
-                          (length string)))
-                 (native (and read-circle (<= base limit)
-                              (nelisp--read-all-from-string-native
-                               string base limit))))
-            (if native
-                native
-              (let* ((s (if (or start end)
-                            (substring string base (or end (length string)))
-                          string))
-                     (r (nelisp--rd-read-one s 0 (length s))))
-                (when (and (null (car r)) (>= (cdr r) (length s))
-                           (>= (nelisp--rd-skip-ws s 0 (length s))
-                               (length s))
-                           (not nelisp--rd-skip-nil))
-                  (signal 'end-of-file nil))
-                (cons (car r) (+ base (cdr r)))))))))))
-  (fset 'read
-        (lambda (&optional stream)
-          (let ((s (or stream standard-input)))
-            (if (stringp s)
-                (car (read-from-string s))
-              (nelisp--read-dispatch s))))))
+    "Read one Lisp object from STREAM, which defaults to `standard-input'."
+    (let ((source (or stream standard-input)))
+      (if (stringp source)
+          (car (read-from-string source))
+        (nelisp--read-dispatch source)))))
 
 ;; ---- `read-string' / `read-from-minibuffer' batch semantics ----------
 ;;
