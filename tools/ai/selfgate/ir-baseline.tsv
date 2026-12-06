@@ -18,7 +18,8 @@ bs	1	1873565036
 pp	8	281513483
 fs	1	1558398917
 fl	1	5840700899
-# JSON: medians of three fresh Callgrind pairs on r58, pinned to CPU 4.
-# jp range 343385258..343389669; js range 177417501..177420755 (both <0.002%).
-jp	3	343386711
-js	3	177418184
+# JSON: medians of three fresh Callgrind pairs on r64 (60aabfa71).
+# jp range 199852536..199855338.
+# js range 112287031..112290254.
+jp	3	199852767
+js	3	112287757
