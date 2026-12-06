@@ -387,36 +387,23 @@
     (let ((generation emacs-redisplay--face-generation))
       (emacs-faces-set-attribute 'r38-cache-face nil :foreground "blue")
       (should (> emacs-redisplay--face-generation generation)))
-    (when (fboundp 'face-spec-set)
-      (should (advice-member-p
-               #'emacs-faces-builtins--invalidate-redisplay-face-cache
-               'face-spec-set))
-      (let ((generation emacs-redisplay--face-generation))
-        (face-spec-set 'r38-cache-face '((t (:foreground "green"))))
-        (should (> emacs-redisplay--face-generation generation))))
-    (when (fboundp 'set-face-attribute)
-      (should (advice-member-p
-               #'emacs-faces-builtins--invalidate-redisplay-face-cache
-               'set-face-attribute))
-      (unless (facep 'r38-public-cache-face)
-        (make-face 'r38-public-cache-face))
-      (let ((generation emacs-redisplay--face-generation))
-        (set-face-attribute 'r38-public-cache-face nil :foreground "yellow")
-        (should (> emacs-redisplay--face-generation generation))))
-    (dolist (function '(custom-theme-set-faces enable-theme disable-theme
-                        load-theme))
+    ;; Face mutators are not advised: the bake pins some of them (for
+    ;; example `set-face-attribute') as native rows, and advice would change
+    ;; their definitions.  Invalidation comes from the face substrate itself
+    ;; and from the cache key, which includes `face-remapping-alist'.
+    (dolist (function '(set-face-attribute face-spec-set custom-theme-set-faces
+                        enable-theme disable-theme load-theme))
       (when (fboundp function)
-        (should (advice-member-p
-                 #'emacs-faces-builtins--invalidate-redisplay-face-cache
-                 function))))
-    (when (require 'face-remap nil t)
-      (let ((generation emacs-redisplay--face-generation)
-            cookie)
-        (setq cookie (face-remap-add-relative 'default '(:height 1.1)))
-        (should (> emacs-redisplay--face-generation generation))
-        (setq generation emacs-redisplay--face-generation)
-        (face-remap-remove-relative cookie)
-        (should (> emacs-redisplay--face-generation generation))))
+        (should-not (advice-member-p
+                     'emacs-faces-builtins--invalidate-redisplay-face-cache
+                     function))))
+    (with-temp-buffer
+      (setq-local face-remapping-alist (list (list 'default :height 1.0)))
+      (let ((key (emacs-redisplay--face-resolution-context-key)))
+        ;; An in-place change, as `face-remap-add-relative' makes, must
+        ;; change the key too.
+        (setcdr (car face-remapping-alist) (list :height 1.3))
+        (should-not (equal key (emacs-redisplay--face-resolution-context-key)))))
     (with-temp-buffer
       (setq-local face-remapping-alist nil)
       (let ((key (emacs-redisplay--face-resolution-context-key)))

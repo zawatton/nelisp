@@ -35,33 +35,6 @@
 
 (require 'emacs-faces)
 
-(defun emacs-faces-builtins--invalidate-redisplay-face-cache (&rest _args)
-  "Invalidate cached face resolution after a public face API mutation."
-  (when (fboundp 'emacs-redisplay-face-cache-clear)
-    (emacs-redisplay-face-cache-clear)))
-
-(defun emacs-faces-builtins--install-cache-invalidation-advice ()
-  "Advise public face-spec and remapping mutators when they are available."
-  (dolist (function '(set-face-attribute set-face-foreground
-                      set-face-background face-spec-set
-                      custom-theme-set-faces enable-theme disable-theme
-                      load-theme
-                      face-remap-add-relative face-remap-remove-relative
-                      face-remap-reset-base face-remap-set-base))
-    (when (and (fboundp function) (fboundp 'advice-add)
-               (or (not (fboundp 'advice-member-p))
-                   (not (advice-member-p
-                         #'emacs-faces-builtins--invalidate-redisplay-face-cache
-                         function))))
-      (advice-add function :after
-                  #'emacs-faces-builtins--invalidate-redisplay-face-cache))))
-
-(emacs-faces-builtins--install-cache-invalidation-advice)
-(with-eval-after-load 'faces
-  (emacs-faces-builtins--install-cache-invalidation-advice))
-(with-eval-after-load 'face-remap
-  (emacs-faces-builtins--install-cache-invalidation-advice))
-
 ;;;; --- predicates / lifecycle ----------------------------------------
 
 (defun emacs-faces-builtins--install-function-p (symbol)
@@ -128,10 +101,6 @@
     (when (and (not (eq symbol target))
                (emacs-faces-builtins--install-function-p symbol))
       (defalias symbol target))))
-
-;; Public mutators above are bridged here; install their cache invalidation
-;; advice after the aliases exist as well as after optional face libraries load.
-(emacs-faces-builtins--install-cache-invalidation-advice)
 
 ;;;; --- defface macro -------------------------------------------------
 
