@@ -82,11 +82,15 @@
                            :command '("trampver-nonexistent-command")
                            :connection-type 'pipe)
            (file-missing (car err))))
-        (par-trampver-layout1--row
-         'dominating (equal root (locate-dominating-file nested "marker"))
-         (locate-dominating-file nested "trampver-nonexistent-marker")
-         (equal root (locate-dominating-file nested
-                                            (lambda (dir) (equal dir root)))))
+        (let* ((absolute-root (expand-file-name root))
+               (found (locate-dominating-file nested "marker"))
+               (matched (locate-dominating-file
+                         nested (lambda (dir)
+                                  (equal (expand-file-name dir) absolute-root)))))
+          (par-trampver-layout1--row
+           'dominating (and found (equal (expand-file-name found) absolute-root))
+           (locate-dominating-file nested "trampver-nonexistent-marker")
+           (and matched (equal (expand-file-name matched) absolute-root))))
         (par-trampver-layout1--row
          'file-exists-p (file-exists-p (concat root "marker"))
          (file-exists-p (concat root "missing"))
