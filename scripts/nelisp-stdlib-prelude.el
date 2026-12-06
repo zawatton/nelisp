@@ -12418,12 +12418,23 @@ constructor if they ever disagree."
       (setq nelisp-buffer--order (cons buf nelisp-buffer--order))
       buf)))
 
-(defun nelisp-get-buffer-create (name)
-  "Return the buffer named NAME, creating it if absent."
+(defun nelisp-get-buffer-create (name &optional public inhibit-hooks)
+  "Return the buffer named NAME, creating it if absent.
+For PUBLIC calls, install INHIBIT-HOOKS and run the creation hook."
   (or (gethash name nelisp-buffer--registry)
-      (let ((buf (nelisp-buffer--new name)))
+      (let* ((publish (fboundp 'emacs-buffer-builtins--publish-native-buffer-directory))
+             (directory (and publish (boundp 'default-directory) default-directory))
+             (buf (nelisp-buffer--new name)))
         (puthash name buf nelisp-buffer--registry)
         (setq nelisp-buffer--order (cons buf nelisp-buffer--order))
+        (when (fboundp 'nelisp-buffer--inherit-dir)
+          (nelisp-buffer--inherit-dir buf default-directory))
+        (when (stringp directory)
+          (emacs-buffer-builtins--publish-native-buffer-directory buf directory))
+        (when public
+          (if inhibit-hooks
+              (puthash buf t nelisp-buffer--inhibited-hooks)
+            (run-hooks 'buffer-list-update-hook)))
         buf)))
 
 (defun nelisp-get-buffer (name)
@@ -14676,12 +14687,7 @@ under `narrow-to-region' both answer the narrowed bound)."
      ((stringp buffer-or-name)
       (when (= (length buffer-or-name) 0)
         (signal 'error (list "Empty string for buffer name is not allowed")))
-      (if inhibit-buffer-hooks
-          (or (nelisp-get-buffer buffer-or-name)
-              (let ((buffer (nelisp-get-buffer-create buffer-or-name)))
-                (puthash buffer t nelisp-buffer--inhibited-hooks)
-                buffer))
-        (nelisp-get-buffer-create buffer-or-name)))
+      (nelisp-get-buffer-create buffer-or-name t inhibit-buffer-hooks))
      (t (signal 'wrong-type-argument (list 'stringp buffer-or-name))))))
 ;; feat/standalone-agent-compat: `generate-new-buffer-name' is a real Emacs
 ;; primitive (buffer.c), not a `subr-x'/library function, so the agent host
@@ -19188,12 +19194,6 @@ nil, matching the honest answer for every variable here.
     (fset 'nelisp-generate-new-buffer
           (lambda (name)
             (nelisp-buffer--inherit-dir (funcall old name) default-directory))))
-  (let ((old (symbol-function 'nelisp-get-buffer-create)))
-    (fset 'nelisp-get-buffer-create
-          (lambda (name)
-            (if (gethash name nelisp-buffer--registry)
-                (funcall old name)
-              (nelisp-buffer--inherit-dir (funcall old name) default-directory)))))
   ;; Buffers that already exist (*scratch*, ...) are local too.
   (dolist (buf (copy-sequence nelisp-buffer--order))
     (when (buffer-live-p buf)

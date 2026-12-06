@@ -2601,23 +2601,11 @@ of that buffer then hit their `(t (signal \\='wrong-type-argument
            (nelisp-ec-buffer-name buffer-or-name))
           (t " *unnamed*"))))))
 
-;; The native constructor owns buffer identity, while this shared boundary
-;; supplies GNU's caller-directory inheritance for fresh buffers only.
-(when (and (fboundp 'nelisp--write-stdout-bytes)
-           (fboundp 'nelisp-get-buffer-create))
-  (defun emacs-buffer-builtins--inherit-native-buffer-directory
-      (original buffer-or-name &rest args)
-    "Copy the caller's directory when ORIGINAL creates a new buffer."
-    (let ((existing (get-buffer buffer-or-name))
-          (directory (and (boundp 'default-directory) default-directory)))
-      (let ((buffer (apply original buffer-or-name args)))
-        (when (and (not existing) (stringp directory))
-          (emacs-buffer-builtins--call-emacs-buffer
-           #'emacs-buffer-set-buffer-local-value
-           (list 'default-directory buffer directory)))
-        buffer)))
-  (advice-add 'nelisp-get-buffer-create :around
-              #'emacs-buffer-builtins--inherit-native-buffer-directory))
+(defun emacs-buffer-builtins--publish-native-buffer-directory (buffer directory)
+  "Publish a newly allocated native BUFFER's inherited DIRECTORY."
+  (emacs-buffer-builtins--call-emacs-buffer
+   #'emacs-buffer-set-buffer-local-value
+   (list 'default-directory buffer directory)))
 
 (when (emacs-buffer-builtins--install-function-p 'buffer-list)
   (defun buffer-list (&optional frame)
