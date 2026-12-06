@@ -13,3 +13,4 @@
 (file-name-directory "/a/b/" nil wrong-type-argument)
 (directory-file-name "/a/b" "/" "//" wrong-type-argument)
 (file-handlers t "/trampver-handler:expanded" "/trampver-handler:directory/" "/trampver-handler:directory")
+(completion-handler "/trampver-handler:expanded")

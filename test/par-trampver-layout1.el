@@ -107,3 +107,9 @@
    (expand-file-name path)
    (file-name-directory path)
    (directory-file-name path)))
+
+;; A Tramp completion-style handler can match before the path has a colon.
+(let ((file-name-handler-alist
+       '(("\\(?:\\`/\\)\\(trampver-completion\\)\\'" . par-trampver-layout1--handler))))
+  (par-trampver-layout1--row
+   'completion-handler (expand-file-name "/trampver-completion")))

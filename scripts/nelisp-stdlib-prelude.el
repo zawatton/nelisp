@@ -2669,11 +2669,18 @@ With UNQUOTED, the caller has ruled out a leading `/:' in the names."
   "Whether the validated handlers include the standard EPA entry.")
 
 (defun nelisp--non-remote-file-name-p (name)
-  (or (= (length name) 0)
-      (not (eq (aref name 0) ?/))
-      (let ((slash (nelisp--string-search "/" name 1))
-            (colon (nelisp--string-search ":" name 1)))
-        (and slash (or (null colon) (> colon slash))))))
+  (let ((size (length name))
+        (i 1))
+    (or (= size 0)
+        (not (eq (aref name 0) ?/))
+        (progn
+          ;; Only the first component matters. A single-component absolute
+          ;; name can still match a Tramp completion handler.
+          (while (and (< i size)
+                      (let ((char (aref name i)))
+                        (and (not (eq char ?/)) (not (eq char ?:)))))
+            (setq i (1+ i)))
+          (and (< i size) (eq (aref name i) ?/))))))
 
 (defun nelisp--local-path-misses-remote-handlers-p (filename operation &optional other third)
   "Return non-nil if no handler can handle FILENAME for any supplied operation."
