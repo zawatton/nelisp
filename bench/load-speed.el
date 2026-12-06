@@ -6,6 +6,8 @@
 ;; Set LOAD_SPEED_REPEATS to change the sample count (default 5).
 ;; Set LOAD_SPEED_DUMP to use a dump other than build/nemacs-runtime.dump.
 ;; LOAD_SPEED_DIR preserves the generated fixtures when supplied.
+;; tiny.elc is the mean per load over 1,000 iterations in each fresh process.
+;; All other rows measure the first load (50 consecutive files for vendor-mix).
 
 (require 'bytecomp)
 
@@ -13,18 +15,19 @@
   (expand-file-name ".." (file-name-directory load-file-name)))
 
 (defconst load-speed--rows
-  '("vendor-mix" "empty.el" "empty.elc" "triv.el" "triv.elc" "data.el" "data.elc"
-    "funs.el" "funs.elc" "org-macs.el" "org-compat.elc" "whitespace.el"))
+  '("vendor-mix" "tiny.elc" "empty.el" "empty.elc" "triv.el" "triv.elc" "data.el" "data.elc"
+    "funs.el" "funs.elc" "org-macs.el" "org-compat.elc" "whitespace.el"
+    "char-table.elc" "char-fold.elc"))
 
 ;; Ordinary vendored libraries with a mix of definitions, options, and
 ;; constant data.  The order keeps selected dependencies before their users.
 (defconst load-speed--mix
-  '(ansi-color ansi-osc avoid bs color completion-preview dabbrev delsel
+  '(ansi-color ansi-osc avoid bs char-fold color completion-preview dabbrev delsel
     dirtrack disp-table display-fill-column-indicator display-line-numbers
     dom ecomplete editorconfig-fnmatch elec-pair emacs-lock env epg-config
     ezimage face-remap files-x format-spec hex-util hi-lock hl-line iimage
     imenu ls-lisp mb-depth midnight minibuf-eldef misc novice paren
-    password-cache pulse rect repeat rot13 scroll-lock skeleton sort soundex
+    password-cache pulse rect repeat rot13 skeleton sort soundex
     tabify tempo time-stamp type-break windmove xdg))
 
 (defun load-speed--vendor-directory ()
@@ -58,6 +61,24 @@
                              i i i))))))
       (let ((byte-compile-warnings '(not free-vars)))
         (load-speed--compile file))))
+  (let ((file (expand-file-name "tiny.el" directory)))
+    (with-temp-file file
+      (insert ";;; -*- lexical-binding: t; -*-\n"
+              "(setq ld-tiny-value 1)\n"
+              "(setq ld-tiny-value 2)\n"))
+    (let ((byte-compile-warnings '(not free-vars)))
+      (load-speed--compile file)))
+  (let ((table (make-char-table nil))
+        (file (expand-file-name "char-table.el" directory))
+        (print-circle t))
+    (dotimes (i 3000)
+      (set-char-table-range table (+ #x1000 (* i 3))
+                            (format "文字テーブル-%04d" i)))
+    (with-temp-file file
+      (insert ";;; -*- lexical-binding: t; -*-\n(defvar ld-char-table '")
+      (prin1 table (current-buffer))
+      (insert ")\n"))
+    (load-speed--compile file))
   (let ((load-path (cons (load-speed--vendor-directory) load-path)))
     (dolist (name '("org-macs.el" "org-compat.el"))
       (copy-file (expand-file-name name (load-speed--vendor-directory))
@@ -76,6 +97,8 @@
         (copy-file (expand-file-name basename vendor) destination t)
         (load-speed--compile destination)
         (push (concat destination "c") compiled)))
+    (copy-file (expand-file-name "char-fold.elc" mix-directory)
+               (expand-file-name "char-fold.elc" directory) t)
     (with-temp-file (expand-file-name "vendor-mix" directory)
       (prin1 (nreverse compiled) (current-buffer)))))
 
@@ -85,7 +108,7 @@
     (with-temp-file file
       (insert
        ";;; -*- lexical-binding: t; -*-\n"
-       "(defvar load-garbage-collect-interval)\n"
+       "(defvar load-garbage-collect-interval)\n(defvar load-no-native)\n"
        "(defun load-speed--measure ()
 (let* ((file (getenv \"LOAD_SPEED_FILE\"))
        (mode (getenv \"LOAD_SPEED_MODE\"))
@@ -100,6 +123,7 @@
        (iterations (string-to-number (or (getenv \"LOAD_SPEED_ITERATIONS\") \"1\")))
        (gc-cons-threshold most-positive-fixnum)
        (load-garbage-collect-interval nil)
+       (load-no-native t)
        forms start)
   (cond
    ((equal (file-name-nondirectory file) \"org-macs.el\")
@@ -151,11 +175,13 @@
 
 (defun load-speed--sample (command driver file mode)
   (let ((process-environment (copy-sequence process-environment))
-        (gnu (equal (cadr command) "-Q")))
+        (gnu (equal (cadr command) "-Q"))
+        ;; Amortize the timing driver and exercise fixed reload bookkeeping.
+        (iterations (if (equal (file-name-nondirectory file) "tiny.elc") 1000 1)))
     (setenv "LOAD_SPEED_FILE" file)
     (setenv "LOAD_SPEED_MODE" mode)
     (setenv "LOAD_SPEED_VENDOR" (load-speed--vendor-directory))
-    (setenv "LOAD_SPEED_ITERATIONS" "1")
+    (setenv "LOAD_SPEED_ITERATIONS" (number-to-string iterations))
     (with-temp-buffer
       (let* ((dump (and (not gnu)
                         (or (getenv "LOAD_SPEED_DUMP")
@@ -172,7 +198,7 @@
                      (re-search-forward "^LOAD-SPEED \\([0-9.]+\\) \\([0-9]+\\)$" nil t))
           (error "%s %s %s failed (%S): %s"
                  (car command) file mode status (buffer-string)))
-        (cons (string-to-number (match-string 1))
+        (cons (/ (string-to-number (match-string 1)) iterations)
               (string-to-number (match-string 2)))))))
 
 (defun load-speed--median (samples)
