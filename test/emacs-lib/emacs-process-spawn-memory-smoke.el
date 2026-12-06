@@ -44,19 +44,27 @@
 ;; real child environment bytes, not merely successful execution of cat.
 (fset 'emacs-process-spawn-memory-test--original-vector
       (symbol-function 'emacs-process-posix--string-vector))
+(fset 'emacs-process-spawn-memory-test--original-envp
+      (symbol-function 'emacs-process-posix--pipe-envp))
 (defvar emacs-process-spawn-memory-test--calls 0)
 (defvar emacs-process-spawn-memory-test--owners nil)
 (defvar emacs-process-spawn-memory-test--inject-error nil)
+(defun emacs-process-spawn-memory-test--observe ()
+  (setq emacs-process-spawn-memory-test--owners emacs-process-posix--spawn-memory)
+  (garbage-collect)
+  (when emacs-process-spawn-memory-test--inject-error
+    (error "spawn-memory: injected before fork")))
 (defun emacs-process-posix--string-vector (strings)
   (let ((pointer (emacs-process-spawn-memory-test--original-vector strings)))
     (setq emacs-process-spawn-memory-test--calls
           (1+ emacs-process-spawn-memory-test--calls))
     (when (= emacs-process-spawn-memory-test--calls 2)
-      (setq emacs-process-spawn-memory-test--owners
-            emacs-process-posix--spawn-memory)
-      (garbage-collect)
-      (when emacs-process-spawn-memory-test--inject-error
-        (error "spawn-memory: injected before fork")))
+      (emacs-process-spawn-memory-test--observe))
+    pointer))
+(defun emacs-process-posix--pipe-envp (directory)
+  (let ((pointer (emacs-process-spawn-memory-test--original-envp directory)))
+    (when (= emacs-process-spawn-memory-test--calls 1)
+      (emacs-process-spawn-memory-test--observe))
     pointer))
 
 (unwind-protect
@@ -104,7 +112,9 @@
            (= fd-count (length (directory-files "/proc/self/fd")))
            (list connection 'error-fd-release)))))
   (fset 'emacs-process-posix--string-vector
-        (symbol-function 'emacs-process-spawn-memory-test--original-vector)))
+        (symbol-function 'emacs-process-spawn-memory-test--original-vector))
+  (fset 'emacs-process-posix--pipe-envp
+        (symbol-function 'emacs-process-spawn-memory-test--original-envp)))
 
 ;; A large argv spans multiple mappings.  A failed munmap must leave exactly
 ;; that owner retryable and still release every other mapping.
