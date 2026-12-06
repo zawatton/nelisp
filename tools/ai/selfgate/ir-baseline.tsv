@@ -10,3 +10,8 @@ fa	2000	145404
 # Gate-hole rows (mechanism 4): special-let was +46% against the 2026-10-25 build, and pre-read eval went 1.61 -> 1.86 s, with no row catching either.
 sl	20000	1926
 pe	500	473981
+# Syntax rows measured with Callgrind 3.24.0, max repeat spread under 0.001%.
+bs	1	1873565036
+pp	8	281513483
+fs	1	1558398917
+fl	1	5840700899

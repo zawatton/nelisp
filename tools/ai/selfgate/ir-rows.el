@@ -80,6 +80,50 @@ load evaluates them.")
   (dotimes (_ n)
     (dolist (f selfgate-forms) (eval f t))))
 
+(defun selfgate-syntax-buffer (count)
+  "Populate the current Emacs Lisp buffer with COUNT generated defuns."
+  (dotimes (i count)
+    (insert (format "(defun selfgate-f%03d (x)\n  ;; Sample comment.\n  (if x (list x \"text\") nil))\n" i)))
+  (emacs-lisp-mode))
+
+(defun selfgate-bs (n)
+  "Move backward one sexp from the end of a 100-defun buffer."
+  (with-temp-buffer
+    (selfgate-syntax-buffer 100)
+    (let ((parse-sexp-lookup-properties t))
+      (dotimes (_ n)
+        (goto-char (point-max))
+        (backward-sexp)))))
+
+(defun selfgate-pp (n)
+  "Parse a generated 8 KB Emacs Lisp buffer."
+  (with-temp-buffer
+    (selfgate-syntax-buffer 108)
+    (dotimes (_ n)
+      (setq selfgate-sink (parse-partial-sexp (point-min) (point-max))))))
+
+(defun selfgate-fs (n)
+  "Walk a generated 8 KB Emacs Lisp buffer one forward sexp at a time."
+  (with-temp-buffer
+    (selfgate-syntax-buffer 108)
+    (dotimes (_ n)
+      (goto-char (point-min))
+      (dotimes (_ 108) (forward-sexp)))))
+
+(defun selfgate-fl (n)
+  "Fontify a generated 8 KB Emacs Lisp buffer from scratch."
+  (with-temp-buffer
+    (dotimes (i 8)
+      (insert (format "(defun selfgate-fontify-%d (x)\n  ;; Sample comment.\n  (list \"text\"\n" i))
+      (dotimes (_ 53)
+        (insert "   (1+ (min x 9))\n"))
+      (insert "   ))\n"))
+    (emacs-lisp-mode)
+    (dotimes (_ n)
+      (setq font-lock-fontified nil)
+      (syntax-ppss-flush-cache (point-min))
+      (font-lock-ensure))))
+
 (defun selfgate-run ()
   "Run the row named by SELFGATE_ROW for SELFGATE_N iterations."
   (setq gc-cons-threshold most-positive-fixnum)
