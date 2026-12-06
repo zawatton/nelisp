@@ -1653,7 +1653,10 @@ GNU subr.el: `defvar' followed by `make-variable-buffer-local'.
 (unless (fboundp 'autoloadp)
   (defun autoloadp (object)
     "Non-nil if OBJECT is an autoload."
-    (and (consp object) (eq 'autoload (car object)))))
+    (and (consp object) (eq 'autoload (car object))))
+  ;; GNU's defsubst sets these properties on the public symbol.
+  (put 'autoloadp 'side-effect-free 'error-free)
+  (put 'autoloadp 'byte-optimizer 'byte-compile-inline-expand))
 
 ;; Doc 143 worklist A (WRITE): delq/delete were void in the reader runtime
 ;; (not in source).  List forms (the dominant use); rebuild semantics.
@@ -28631,7 +28634,8 @@ Return a non-symbol OBJECT itself. Signal an error for cyclic aliases."
         (let ((head (car definition)))
           (or (eq 'macro head)
               (and (eq 'autoload head)
-                   (memq (nth 4 definition) '(macro t)))))))))
+                   (memq (nth 4 definition) '(macro t))))))))
+  (put 'macrop 'side-effect-free t))
 
 ;; `func-arity' is a core introspection primitive in GNU Emacs, but the
 ;; standalone reader has no function metadata beyond its callable shape.

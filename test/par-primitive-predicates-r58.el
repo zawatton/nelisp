@@ -38,6 +38,11 @@
                        autoload-macro old-autoload-macro)))
   (terpri))
 
+(prin1 (list (get 'autoloadp 'side-effect-free)
+             (get 'autoloadp 'byte-optimizer)
+             (get 'macrop 'side-effect-free)))
+(terpri)
+
 ;; GNU supplies these as builtins or source definitions. Exercise the
 ;; candidate's registration without selecting a nondefault execution tier.
 (prin1 (or (not (boundp 'nelisp--fx-table))
