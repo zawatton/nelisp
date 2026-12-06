@@ -114,6 +114,7 @@
     (unless failed
       (princ (format "load-total %.6f\n" total))
       (require 'macroexp)
+      (require 'ibuffer)
       (let* ((files '("rx" "cl-macs" "ibuffer"))
              (forms (mapcar (lambda (name)
                               (load-tier-e0--forms
