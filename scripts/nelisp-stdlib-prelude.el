@@ -796,12 +796,24 @@ customize `jka-compr-load-suffixes' rather than the present variable."))
     (nelisp--check-string needle)
     (nelisp--check-string haystack)
     (when start
-      (unless (integerp start) (signal 'wrong-type-argument (list 'fixnump start)))
+      (unless (fixnump start) (signal 'wrong-type-argument (list 'fixnump start)))
       (when (or (< start 0) (> start (length haystack)))
         (signal 'args-out-of-range (list start))))
     (let ((nl (length needle)) (hl (length haystack)) (i (or start 0)) (found nil))
       (cond
        ((= nl 0) i)
+       ((> nl (- hl i)) nil)
+       ((and (multibyte-string-p haystack) (not (multibyte-string-p needle)))
+        (string-search (string-to-multibyte needle) haystack i))
+       ((and (not (multibyte-string-p haystack)) (multibyte-string-p needle))
+        ;; GNU can search the unibyte haystack only if every needle
+        ;; character has a byte representation.
+        (let ((j 0))
+          (while (and (< j nl)
+                      (let ((ch (aref needle j)))
+                        (or (< ch 128) (>= ch #x3fff80))))
+            (setq j (1+ j)))
+          (and (= j nl) (string-search (string-to-unibyte needle) haystack i))))
        ;; Unibyte on both sides: byte index == char index, so the native
        ;; scanner answers directly (one call instead of an O(n*m) walk of
        ;; interpreted `substring'/`string=' allocations).
@@ -31652,8 +31664,8 @@ function cell remains a special-form object; ordinary advice cannot wrap it."
 ;; the bytecode providers freeze `upcase'/`downcase' (F2 U2b below); the Lisp
 ;; core `nelisp--case-object' remains the reference and the fallback.  MODE is 0 for
 ;; downcase and 1 for upcase.  The native answer is used only when it is exact
-;; (ASCII char or ASCII-only string, a case table with its derived slots,
-;; every ASCII entry mapping inside ASCII, no text properties on the string);
+;; (ASCII mappings or unchanged Han characters, a prepared case table,
+;; and no text properties on the string);
 ;; this is also the call a case-region implementation can make per character
 ;; or per string: (nelisp--casify-simple OBJECT MODE ACTION).
 (defun nelisp--casify-simple (object mode action)

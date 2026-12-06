@@ -1,0 +1,10 @@
+;;; par-string-aset-r58.el --- string cursor and mutation error parity -*- lexical-binding: t; -*-
+(let* ((raw (unibyte-string 255))
+       (mixed (concat "漢a" (string-to-multibyte raw) "字")))
+  (dolist (s (list mixed raw))
+    (prin1 (condition-case e (aset s (length s) 'bad)
+             (error (list (car e) (if (stringp (cadr e)) (append (cadr e) nil) (cadr e)) (caddr e)))))
+    (terpri))
+  (prin1 (list (aref mixed 3) (aset mixed 1 ?b)
+               (aref mixed 0) (aref mixed 1) (aref mixed 2) (aref mixed 3)))
+  (terpri))

@@ -14888,8 +14888,8 @@ argument (reachability + in-arena bounds checks).")
                     (mut-str-finalize sb sb) sb)))
            3)))
     ;; strings1: (nelisp--casify-fast OBJECT MODE TABLE), MODE 0 downcase / 1
-    ;; upcase.  An ASCII char or ASCII-only string mapped through the simple
-    ;; case table; nil sends the caller to the Lisp casify core.
+    ;; upcase. ASCII and unchanged Han characters use the live simple case
+    ;; table. A nil result sends other mappings to the Lisp casify core.
     ((:lit "nelisp--casify-fast") :word .
      (let* ((w (wf_arg_word args 0)) (wt (nl_val_tag w)) (mode (wf_argval args 1))
             (tbl (nl_s1_case_table (wf_arg_word args 2) mode)))
@@ -14901,8 +14901,7 @@ argument (reachability + in-arena bounds checks).")
                    (let* ((m (nl_s1_case_map tbl c)))
                      (if (< m 0) 3 (wf_write_int_w 0 m))))))
            (if (= (m5_string_tag_p wt) 1)
-               (let* ((s (wf_arg_ptr args 0)))
-                 (if (= (m5_forced_multibyte_p s) 1) 3 (nl_s1_case_string s tbl)))
+               (nl_s1_case_string (wf_arg_ptr args 0) tbl)
              3)))))
     ;; The optional TABLE selects live char-table slots for non-ASCII
     ;; characters.  A non-table non-nil value limits the kernel to ASCII.
@@ -23954,9 +23953,16 @@ eval applyfn.")
                    (start2 (wf_arg_word args 4)) (end2 (wf_arg_word args 5))
                    (optional (wf_arg_word args 6))
                    (fold (if (= optional 0) 3 optional))
-                   (fast (if (and (= start1 3) (= end1 3)
-                                  (= start2 3) (= end2 3) (= fold 3))
-                             (bf_compare_strings_ascii_w first second) 0)))
+                   (fast (if (and (or (= start1 3) (= start1 1)) (= end1 3)
+                                  (or (= start2 3) (= start2 1)) (= end2 3) (= fold 3))
+                             (let ((bytes (nl_bi_strlen first)))
+                               (if (and (>= bytes 64) (= bytes (nl_bi_strlen second))
+                                        (= (m5_unibyte_tag_p (nl_val_tag first))
+                                           (m5_unibyte_tag_p (nl_val_tag second)))
+                                        (= (m5_streq_bytes first second 0 bytes) 1))
+                                   7
+                                 (bf_compare_strings_ascii_w first second)))
+                           0)))
               (if (/= fast 0) fast
                 (bf_compare_strings_checked_w args env
                   first start1 end1 second start2 end2 fold)))))))
@@ -33520,12 +33526,6 @@ bytes are written into a fresh 8-byte buffer instead."
     ;; also signals the errors.
     (defun m5_ascii_only_p (p)
       (m5_ascii_bytes_p p 0 (m5_strlen p)))
-    (defun m5_count_chars (p from to)
-      (let* ((i from) (c 0))
-        (seq (while (< i to)
-               (seq (if (= (logand (m5_byte_at p i) 192) 128) 0 (setq c (+ c 1)))
-                    (setq i (+ i 1))))
-             c)))
     (defun m5_string_search_chars (needle hay startp)
       (let* ((nt (sexp-tag needle)) (ht (sexp-tag hay))
              (st (sexp-tag startp)))
@@ -33548,7 +33548,11 @@ bytes are written into a fresh 8-byte buffer instead."
                             (let* ((ib (m5_string_search hay needle sb)))
                               (if (< ib 0) -1
                                 (if (= huni 1) ib
-                                  (+ s (m5_count_chars hay sb ib)))))))))))))))))
+                                  (let* ((data (nl_bi_strptr hay)))
+                                    (if (< (- hnb ib) (- ib sb))
+                                        (- (nl_str_charlen_c hay)
+                                           (nl_string_char_count (+ data ib) (- hnb ib)))
+                                      (+ s (nl_string_char_count (+ data sb) (- ib sb))))))))))))))))))))
 ;; ---- Word VM (tools/ai/eval-core-progress.org) ----
     ;; Runs an instruction vector from `nelisp--fx-compile' with every value
     ;; a runtime WORD (int (n<<2)|1, nil 3, t 7, else a pointer to a 32-byte
@@ -35927,24 +35931,8 @@ bytes are written into a fresh 8-byte buffer instead."
         (while (> k 0)
           (seq (setq j (nl_u8_back_one p j)) (setq k (- k 1))))
         j))
-    ;; Forward walk from (BI,C) to TARGET, fused with the aref-style bounds
-    ;; check (TARGET must have a byte AFTER it, i.e. TARGET < true char
-    ;; length): -1 if TARGET turns out to be out of range, else the byte
-    ;; offset.  Replaces the old separate `nl_str_charlen' + `nl_u8_cidx_byte'
-    ;; pair (two full-string passes) with one pass bounded by the walk
-    ;; actually needed, whether starting from scratch or from the cache.
-    (defun nl_u8_cidx_byte_bounded (p bi n c target)
-      (let* ((bb bi) (cc c) (go 1))
-        (while (= go 1)
-          (if (>= cc target) (setq go 0)
-            (if (>= bb n) (setq go -1)
-              (seq (setq bb (+ bb (nl_u8_clen_at (m5_byte_at p bb))))
-                   (setq cc (+ cc 1))))))
-        (if (= go -1) -1
-          (if (< bb n) bb -1))))
-    ;; Same walk, but TARGET may legitimately equal the true char length
-    ;; (one-past-the-end): the shape `substring''s FROM/TO indices need.
-    ;; -1 only when TARGET exceeds the true char length.
+    ;; Translate a character index, including the one-past-end index
+    ;; accepted by substring. Return -1 if TARGET exceeds the length.
     (defun nl_u8_cidx_byte_bounded_incl (p bi n c target)
       (let* ((bb bi) (cc c) (go 1) (dp (nl_bi_strptr p)))
         (while (= go 1)
@@ -36076,32 +36064,11 @@ bytes are written into a fresh 8-byte buffer instead."
       (if (< byte-off 0) byte-off
         (seq (nl_aref_cache_store bufptr nb (+ (* target 4294967296) byte-off))
              byte-off)))
-    ;; Char index TARGET -> byte offset for a tag-5 Str, O(1) amortized
-    ;; for sequential/near-sequential access.  SX is the Sexp (any copy of
-    ;; it -- only its ptr/nb identify the cache row); NB is SX's byte
-    ;; length.  A cache miss (-1 from the lookup) is unambiguous -- unlike
-    ;; a per-Sexp (0,0) seed, it can never be confused with a genuinely
-    ;; validated char index 0 -- so TARGET=0 needs no special case: the
-    ;; bounded walker below already answers correctly from a cold start
-    ;; (zero steps, then checks NB > 0).
+    ;; Aref and aset can share substring's cursor and walk. Only a
+    ;; dereference rejects the valid one-past-end offset.
     (defun nl_str_aref_byte_off (sx nb target)
-      (let* ((bufptr (heap-read-u64 sx 16))
-             (packed (nl_aref_cache_lookup bufptr nb)))
-        (if (< packed 0)
-            (nl_str_aref_commit bufptr nb target
-              (nl_u8_cidx_byte_bounded sx 0 nb 0 target))
-          (let* ((c-char (/ packed 4294967296)) (c-byte (mod packed 4294967296)))
-            (if (= target c-char) (if (< c-byte nb) c-byte -1)
-              (if (> target c-char)
-                  (nl_str_aref_commit bufptr nb target
-                    (nl_u8_cidx_byte_bounded sx c-byte nb c-char target))
-                (if (<= (- c-char target) target)
-                    (nl_str_aref_commit bufptr nb target
-                      (nl_u8_walk_back sx c-byte (- c-char target)))
-                  (nl_str_aref_commit bufptr nb target
-                    (nl_u8_cidx_byte_bounded sx 0 nb 0 target)))))))))
-    ;; Same cache row, `substring''s inclusive semantics (TARGET may equal
-    ;; the true char length -- one-past-the-end, a valid FROM/TO).
+      (let ((offset (nl_str_sub_byte_off sx nb target)))
+        (if (< offset nb) offset -1)))
     (defun nl_str_sub_byte_off (sx nb target)
       (let* ((bufptr (heap-read-u64 sx 16))
              (packed (nl_aref_cache_lookup bufptr nb)))
@@ -39381,17 +39348,17 @@ bytes are written into a fresh 8-byte buffer instead."
         (if (= rc 0) (seq (wf_copy32 out val) 0) rc)))
     ;; Doc 215 builtin word ABI: bf_aset_unibyte_string_w returns the result WORD (0 = signal stashed); bf_aset_unibyte_string keeps the (rc, OUT) ABI.
     (defun bf_aset_unibyte_string_status (arr idx idx-slot val)
-      (if (= (nl_word_tag64 val) 2)
-          (let* ((cp (nl_word_payload val)))
-            (if (if (< cp 0) 1 (if (> cp 4194303) 1 0))
-                (bf_wrong_type_characterp val)
-              (if (if (< idx 0) 1 (if (< idx (bf_str_len arr)) 0 1))
-                  (bf_args_out_of_range arr idx-slot)
+      (if (or (< idx 0) (>= idx (bf_str_len arr)))
+          (bf_args_out_of_range arr idx-slot)
+        (if (= (nl_word_tag64 val) 2)
+            (let ((cp (nl_word_payload val)))
+              (if (or (< cp 0) (> cp 4194303))
+                  (bf_wrong_type_characterp val)
                 (if (> cp 255)
                     (seq (bf_aset_fixed_width_rejected_w 0) 1)
                   (seq (nl_aref_cache_invalidate (bf_str_ptr arr))
-                       (bf_aset_string_write_status arr idx val))))))
-        (bf_wrong_type_characterp val)))
+                       (bf_aset_string_write_status arr idx val)))))
+          (bf_wrong_type_characterp val))))
     (defun bf_aset_unibyte_string_w (arr idx idx-slot val _pad)
       (if (= (bf_aset_unibyte_string_status arr idx idx-slot val) 0) val 0))
     (defun bf_aset_unibyte_string (arr idx idx-slot val out)
@@ -39403,25 +39370,24 @@ bytes are written into a fresh 8-byte buffer instead."
     ;; `bf_aref_checked' comment for why tag 6 is left as-is.
     ;; Doc 215 builtin word ABI: bf_aset_multibyte_string_w returns the result WORD (0 = signal stashed); bf_aset_multibyte_string keeps the (rc, OUT) ABI.
     (defun bf_aset_multibyte_string_status (arr idx idx-slot val)
-      (if (= (nl_word_tag64 val) 2)
-          (let* ((cp (nl_word_payload val)))
-            (if (if (< cp 0) 1 (if (> cp 4194303) 1 0))
-                (bf_wrong_type_characterp val)
-              (if (< idx 0)
-                  (bf_args_out_of_range arr idx-slot)
-                (let* ((byte-idx
-                        (if (= (sexp-tag arr) 5)
-                            (nl_str_aref_byte_off arr (bf_str_len arr) idx)
-                          (if (< idx (nl_str_charlen arr))
-                              (nl_u8_cidx_byte arr 0 (bf_str_len arr) 0 idx) -1))))
-                  (if (< byte-idx 0)
-                      (bf_args_out_of_range arr idx-slot)
-                    (if (> cp 127)
-                        (seq (bf_aset_fixed_width_rejected_w 1) 1)
-                      (if (>= (m5_byte_at arr byte-idx) 128)
-                          (seq (bf_aset_fixed_width_rejected_w 2) 1)
-                        (bf_aset_string_write_status arr byte-idx val))))))))
-        (bf_wrong_type_characterp val)))
+      (let ((byte-idx
+             (if (< idx 0) -1
+               (if (= (sexp-tag arr) 5)
+                   (nl_str_aref_byte_off arr (bf_str_len arr) idx)
+                 (if (< idx (nl_str_charlen arr))
+                     (nl_u8_cidx_byte arr 0 (bf_str_len arr) 0 idx) -1)))))
+        (if (< byte-idx 0)
+            (bf_args_out_of_range arr idx-slot)
+          (if (= (nl_word_tag64 val) 2)
+              (let ((cp (nl_word_payload val)))
+                (if (or (< cp 0) (> cp 4194303))
+                    (bf_wrong_type_characterp val)
+                  (if (> cp 127)
+                      (seq (bf_aset_fixed_width_rejected_w 1) 1)
+                    (if (>= (m5_byte_at arr byte-idx) 128)
+                        (seq (bf_aset_fixed_width_rejected_w 2) 1)
+                      (bf_aset_string_write_status arr byte-idx val)))))
+            (bf_wrong_type_characterp val)))))
     (defun bf_aset_multibyte_string_w (arr idx idx-slot val _pad)
       (if (= (bf_aset_multibyte_string_status arr idx idx-slot val) 0) val 0))
     (defun bf_aset_multibyte_string (arr idx idx-slot val out)
@@ -78372,30 +78338,39 @@ retains the checkout default. Application outputs still go to OUTPUT."
                 (if (= mode 0) tb 0))
             0)
         0))
-    ;; Simple mapping of ASCII char C through TBL, as
-    ;; `nelisp--case-simple-character': a non-negative integer entry wins, any
-    ;; other entry leaves C alone.  -1 declines (entry outside ASCII).
+    ;; ASCII-to-ASCII mappings and fixed points in the Han block are
+    ;; independent of Unicode's full and contextual casing rules.
     (defun nl_s1_case_map (tbl c)
       (let* ((w (nl_char_table_get_raw_w tbl c 0)) (tg (nl_val_tag w)))
         (if (= tg 2)
             (let* ((p (nl_word_payload w)))
-              (if (< p 0) c (if (< p 128) p -1)))
+              (if (< p 0) c
+                (if (< c 128) (if (< p 128) p -1)
+                  (if (= p c) c -1))))
           (if (= tg 13) -1 c))))
-    ;; New string with every byte of ASCII-only S mapped through TBL, or nil.
     (defun nl_s1_case_string (s tbl)
       (let* ((n (m5_strlen s)) (sb (alloc-bytes 32 8)) (i 0)
-             (bad (if (= n 0) 1 0)))
+             (uni (m5_unibyte_tag_p (sexp-tag s)))
+             (multibyte (m5_forced_multibyte_p s))
+             (ok (if (= n 0) 0 1)))
         (seq
-         (m5_make_builder sb (+ n 1) (m5_unibyte_tag_p (sexp-tag s)))
-         (while (< i n)
+         (m5_make_builder sb (+ n 1) uni)
+         (while (and (= ok 1) (< i n))
            (let* ((b (m5_byte_at s i)))
-             (if (>= b 128)
-                 (seq (setq bad 1) (setq i n))
-               (let* ((m (nl_s1_case_map tbl b)))
-                 (if (< m 0)
-                     (seq (setq bad 1) (setq i n))
-                   (seq (mut-str-push-byte sb m) (setq i (+ i 1))))))))
-         (if (= bad 1) 3 (seq (mut-str-finalize sb sb) sb)))))
+             (if (< b 128)
+                 (let ((mapped (nl_s1_case_map tbl b)))
+                   (if (< mapped 0) (setq ok 0)
+                     (seq (mut-str-push-byte sb mapped) (setq i (+ i 1)))))
+               (if (= uni 1) (setq ok 0)
+                 (let ((c (nl_u8_decode s i)))
+                   (if (and (>= c 13312) (<= c 40959)
+                            (= (nl_s1_case_map tbl c) c))
+                       (seq (nl_u8_encode sb c) (setq multibyte 1)
+                            (setq i (+ i 3)))
+                     (setq ok 0)))))))
+         (if (= ok 0) 3
+           (if (= multibyte 1) (m5_finish_string_w sb 0 1)
+             (seq (mut-str-finalize sb sb) sb))))))
     ;; Display width of char C from the GNU range vector RV (lo hi width ...).
     (defun nl_s1_w_lookup (rv c)
       (let* ((lo 0) (hi (/ (vector-len rv) 3)) (w 1))
