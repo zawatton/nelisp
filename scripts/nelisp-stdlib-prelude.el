@@ -7315,19 +7315,20 @@ Doc 22 A6: arrays are iterated by index."
   ;; what is left over: (plist-put '(1 2 . 3) 1 X) finds its key at the head
   ;; and answers (1 X . 3), while (plist-put '(1) 100 32) runs out mid-pair
   ;; and signals `plistp' naming the whole plist.
-  (let ((cur plist) (tail nil))
+  ;; Keep the last pair visited, as in GNU's plist_put. A missing key
+  ;; can then be appended without walking the plist again.
+  (let ((cur plist) (tail nil) previous)
     (while (and (consp cur) (consp (cdr cur)) (not tail))
       (if (if predicate (funcall predicate (car cur) key) (eq (car cur) key))
           (setq tail cur)
-        (setq cur (cdr (cdr cur)))))
+        (setq previous cur
+              cur (cdr (cdr cur)))))
     (cond
      (tail (setcar (cdr tail) value) plist)
      ((not (null cur)) (signal 'wrong-type-argument (list 'plistp plist)))
      ((null plist) (cons key (cons value nil)))
-     (t (let ((end plist))
-          (while (cdr (cdr end)) (setq end (cdr (cdr end))))
-          (setcdr (cdr end) (cons key (cons value nil)))
-          plist)))))
+     (t (setcdr (cdr previous) (cons key (cons value nil)))
+        plist))))
 
 ;; --- Wave-2 (C): symbol plists (put/get) -------------------------------
 ;; reprs: `symbol-plist', `setplist', `get' and `put' are natives over the plist
