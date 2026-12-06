@@ -1199,6 +1199,19 @@ hook does not lose the record."
                    (> (point) beg))
           (files--record-insert beg (point) unmodified))))))
 
+(defun emacs-buffer-builtins--insert-char-inherit-p ()
+  "Return non-nil if insertion needs the inheriting implementation."
+  (let ((root (nelisp-buffer-text-properties nelisp--current-buffer)))
+    (or (and root
+             (let ((offset (1- (point))))
+               ;; Sticky properties outside the accessible portion also count.
+               (or (nelisp--tp-plist-at offset root)
+                   (nelisp--tp-plist-at (1- offset) root))))
+        ;; Inheriting inserts reach the Lisp edit path, which publishes to
+        ;; indirect siblings.  The plain native leaf doesn't publish.
+        (and emacs-buffer-builtins--indirect-made
+             (emacs-buffer-builtins--indirect-family nelisp--current-buffer)))))
+
 (defun emacs-buffer-builtins--public-insert-char (orig char &optional count inherit)
   "Run ORIG (`insert-char') with change hooks."
   ;; editfns.c Finsert_char: CHECK_CHARACTER, then CHECK_FIXNUM on COUNT.
@@ -1208,7 +1221,14 @@ hook does not lose the record."
     (emacs-buffer-builtins--barf-if-buffer-read-only (point)))
   (cond ((not (and (characterp char) (or (null count) (integerp count))))
          (funcall orig char count inherit))
-        ((or (emacs-buffer-builtins--public-quiet-p) (<= (or count 1) 0))
+        ((emacs-buffer-builtins--public-quiet-p)
+         (setq inherit (and inherit emacs-buffer-builtins--indirect-made
+                            (emacs-buffer-builtins--indirect-family nelisp--current-buffer)))
+         (if inhibit-modification-hooks
+             (emacs-buffer-builtins--insert-char-recording orig char count inherit)
+           (let ((inhibit-modification-hooks t))
+             (emacs-buffer-builtins--insert-char-recording orig char count inherit))))
+        ((<= (or count 1) 0)
          (let ((inhibit-modification-hooks t))
            (emacs-buffer-builtins--insert-char-recording orig char count inherit)))
         (t
@@ -1227,7 +1247,8 @@ hook does not lose the record."
                 pt pt k
                 (lambda ()
                   (prog1 (emacs-buffer-builtins--insert-char-recording
-                          orig char k inherit)
+                          orig char k
+                          (and inherit (emacs-buffer-builtins--insert-char-inherit-p)))
                     (emacs-buffer-builtins--insert-char-properties
                      (current-buffer) pt k))))
                (setq n (- n k))))
