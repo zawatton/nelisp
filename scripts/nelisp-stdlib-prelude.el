@@ -5695,19 +5695,52 @@ INITIAL crosses literal text and substituted match groups."
 (defvar parse-sexp-lookup-properties nil)
 (defconst nelisp--syntax-code-classes " .w_()'\"$\\/<>@!|"
   "Class character of each raw syntax code 0-15 (`string-to-syntax').")
+(defvar nelisp--syntax-property-cache nil
+  "Last [BUFFER TICK MIN MAX RESULT] from a syntax-property census.")
+
+(defun nelisp-syntax-table-properties-p (&optional include-overlays)
+  "Return non-nil if accessible text may have `syntax-table' properties.
+With INCLUDE-OVERLAYS, also return non-nil if the buffer has overlays.
+The common empty-store check and repeated queries at the same modification
+tick are constant-time.  Following a change, inspect property intervals.
+Categories, aliases and defaults can give syntax to other properties."
+  (let ((buffer nelisp--current-buffer))
+    (cond
+     ((and include-overlays (nelisp-buffer-overlays buffer)) t)
+     ((nelisp-ov--native-properties-empty-p
+       (or (and (fboundp 'buffer-base-buffer) (buffer-base-buffer buffer)) buffer))
+      nil)
+     ((or (and (boundp 'default-text-properties)
+               (memq 'syntax-table default-text-properties))
+          (and (boundp 'char-property-alias-alist)
+               (assq 'syntax-table char-property-alias-alist)))
+      'defaults)
+     (t
+      (let ((lo (point-min)) (hi (point-max))
+            (tick (buffer-modified-tick buffer))
+            (cached nelisp--syntax-property-cache))
+        (if (and cached (eq (aref cached 0) buffer)
+                 (= (aref cached 1) tick)
+                 (= (aref cached 2) lo) (= (aref cached 3) hi))
+            (aref cached 4)
+          (let ((pos lo) found)
+            (while (and (< pos hi) (not (eq found 'category)))
+              (let ((plist (text-properties-at pos)))
+                (cond ((plist-member plist 'category) (setq found 'category))
+                      ((plist-member plist 'syntax-table) (setq found t))))
+              (setq pos (next-property-change pos nil hi)))
+            (setq nelisp--syntax-property-cache (vector buffer tick lo hi found))
+            found)))))))
+
 (defun nelisp--syntax-class-at (table text pos)
   "Class char at buffer position POS: its `syntax-table' text property
 when that names a class, else TABLE's entry for the character (TEXT is
 the buffer string)."
-  (let ((prop (cond ((fboundp 'get-char-property)
-                     (get-char-property pos 'syntax-table))
-                    ;; The bare runtime has text properties but no overlays.
-                    ((fboundp 'get-text-property)
-                     (get-text-property pos 'syntax-table)))))
+  (let ((prop (get-text-property pos 'syntax-table)))
     (cond
      ((and (consp prop) (integerp (car prop))
-           (< (logand (car prop) 65535) 13))
-      (aref nelisp--syntax-code-classes (logand (car prop) 65535)))
+           (< (logand (car prop) 255) 16))
+      (aref nelisp--syntax-code-classes (logand (car prop) 255)))
      ((and prop (not (consp prop)) (nelisp--syntax-table-object-p prop))
       (nelisp--syntax-lookup prop (aref text (1- pos))))
      (t (nelisp--syntax-lookup table (aref text (1- pos)))))))
@@ -5732,10 +5765,7 @@ the buffer string)."
   "Flag bits at buffer position POS, honouring a `syntax-table' property
 like `nelisp--syntax-class-at'."
   (let ((prop (and parse-sexp-lookup-properties
-                   (cond ((fboundp 'get-char-property)
-                          (get-char-property pos 'syntax-table))
-                         ((fboundp 'get-text-property)
-                          (get-text-property pos 'syntax-table))))))
+                   (get-text-property pos 'syntax-table))))
     (cond
      ((and (consp prop) (integerp (car prop))) (logand (ash (car prop) -16) 255))
      ((and prop (not (consp prop)) (nelisp--syntax-table-object-p prop))
@@ -5858,9 +5888,11 @@ backward scan pays for one forward pass per buffer text and syntax.
          (epoch (+ nelisp--chartab-lisp-epoch (nelisp--char-table-epoch)))
          (key nelisp--syntax-comment-key))
     ;; Overlay properties and their placement can change without changing the
-    ;; buffer's tick.  In that case reuse the memo only within this scan.
+    ;; buffer's tick.  The same is true of inherited text properties.
+    ;; In those cases reuse the memo only within this scan.
     (unless (and (eq buffer (car key)) (eql tick (cadr key))
                  (eql epoch (cddr key))
+                 (not (memq lookup '(category defaults)))
                  (not (and lookup (nelisp-buffer-overlays buffer))))
       (setq nelisp--syntax-comment-key (cons buffer (cons tick epoch))
             nelisp--syntax-comment-spans nil))))
@@ -5877,7 +5909,7 @@ backward scan pays for one forward pass per buffer text and syntax.
   "Scan COUNT lists forward with initial DEPTH, tracking error positions."
   (let* ((v (nelisp--pps-decode nil)) (pos from) (start from)
          (hi (point-max)) (text (nelisp-buffer-string nelisp--current-buffer))
-         (table (nelisp--syntax-current-table)) (minimum (min 0 depth))
+         (table (syntax-table)) (minimum (min 0 depth))
          (flagged (and parse-sexp-ignore-comments (nelisp--syntax-flagged table)))
          (stopped nil))
     (aset v 0 depth)
@@ -5892,7 +5924,7 @@ backward scan pays for one forward pass per buffer text and syntax.
             (if skip
                 (setq pos skip)
               (when (and (= (aref v 0) 0) (not blocked)
-                         (memq class '(?\( ?\")))
+                         (memq class '(?\( ?\" ?|)))
                 (setq start pos))
               (nelisp--pps-advance v pos text table)
               (setq pos (1+ pos))
@@ -5919,7 +5951,7 @@ backward scan pays for one forward pass per buffer text and syntax.
   (let* ((pos from) (start from) (level depth) (minimum (min 0 depth))
          (lo (point-min)) (hi (point-max))
          (text (nelisp-buffer-string nelisp--current-buffer))
-         (table (nelisp--syntax-current-table)) (stopped nil)
+         (table (syntax-table)) (stopped nil)
          (flagged (and parse-sexp-ignore-comments (nelisp--syntax-flagged table))))
     (while (and (> count 0) (not stopped))
       (let ((found nil))
@@ -5931,13 +5963,16 @@ backward scan pays for one forward pass per buffer text and syntax.
             (setq pos (or comment (1- pos)))
             (unless (or comment (nelisp--cc03-escaped-p text pos lo table))
               (let ((class (if parse-sexp-lookup-properties (nelisp--syntax-class-at table text pos) (nelisp--syntax-lookup table (aref text (1- pos))))))
-                (when (and (= level 0) (memq class '(?\) ?\"))) (setq start pos))
+                (when (and (= level 0) (memq class '(?\) ?\" ?|))) (setq start pos))
                 (cond
-                 ((eq class ?\")
+                 ((memq class '(?\" ?|))
                   (let ((quote (aref text (1- pos))) (closed nil))
                     (while (and (> pos lo) (not closed))
                       (setq pos (1- pos))
-                      (when (and (= (aref text (1- pos)) quote)
+                      (when (and (if (eq class ?|)
+                                     (eq (nelisp--syntax-class table text pos) ?|)
+                                   (and (= (aref text (1- pos)) quote)
+                                        (eq (nelisp--syntax-class table text pos) ?\")))
                                  (not (nelisp--cc03-escaped-p text pos lo table)))
                         (setq closed t)))
                     (unless closed (signal 'scan-error (list "Unbalanced parentheses" start pos)))))
@@ -5976,12 +6011,15 @@ backward scan pays for one forward pass per buffer text and syntax.
                 done t))
          ((eq class (if (> step 0) ?\) ?\())
           (signal 'scan-error (list "Containing expression ends prematurely" at (if (> step 0) (1+ at) at))))
-         ((eq class ?\")
+         ((memq class '(?\" ?|))
           (let ((quote (aref text (1- at))) (start at) (closed nil))
             (setq pos (+ pos step))
             (while (and (not closed) (if (> step 0) (< pos hi) (> pos lo)))
               (setq at (if (> step 0) pos (1- pos)))
-              (when (and (= (aref text (1- at)) quote)
+              (when (and (if (eq class ?|)
+                             (eq (nelisp--syntax-class table text at) ?|)
+                           (and (= (aref text (1- at)) quote)
+                                (eq (nelisp--syntax-class table text at) ?\")))
                          (not (nelisp--cc03-escaped-p text at lo table)))
                 (setq closed t))
               (setq pos (+ pos step)))
@@ -18215,13 +18253,16 @@ active syntax table; see the PERF block comment above."
      ((aref v 6) (aset v 6 nil) (aset v 7 nil))
      (incom (when (eq class ?>) (aset v 5 nil) (aset v 4 nil)))
      (instr
-      (cond ((eq class ?\\) (aset v 6 t))
-            ((eq ch instr) (aset v 3 nil) (aset v 4 nil))))
+      (cond ((memq class '(?\\ ?/)) (aset v 6 t))
+            ((if (eq instr t) (eq class ?|)
+                 (and (eq class ?\") (eq ch instr)))
+            (aset v 3 nil) (aset v 4 nil))))
      (t
       (aset v 7 nil)
       (cond
-       ((eq class ?\\) (aset v 6 t))
-       ((eq class ?\") (aset v 3 ch) (aset v 4 pos))
+       ((memq class '(?\\ ?/)) (aset v 6 t))
+       ((memq class '(?\" ?|))
+        (aset v 3 (if (eq class ?|) t ch)) (aset v 4 pos))
        ((eq class ?<) (aset v 5 t) (aset v 4 pos))
        ((eq class ?\() (aset v 0 (1+ depth)) (aset v 2 (cons pos stack)))
        ((eq class ?\))
@@ -18341,10 +18382,12 @@ above this section: does not skip parens inside strings/comments."
   (unless (integerp from) (signal 'wrong-type-argument (list 'fixnump from)))
   (unless (integerp count) (signal 'wrong-type-argument (list 'fixnump count)))
   (unless (integerp depth) (signal 'wrong-type-argument (list 'fixnump depth)))
-  (setq from (nelisp--cc03-scan-args from count depth))
-  (cond ((> count 0) (nelisp--cc03-scan-lists-forward from count depth))
-        ((< count 0) (nelisp--cc03-scan-lists-backward from (- count) depth))
-        (t from))))
+  (let ((parse-sexp-lookup-properties
+         (and parse-sexp-lookup-properties (nelisp-syntax-table-properties-p))))
+    (setq from (nelisp--cc03-scan-args from count depth))
+    (cond ((> count 0) (nelisp--cc03-scan-lists-forward from count depth))
+          ((< count 0) (nelisp--cc03-scan-lists-backward from (- count) depth))
+          (t from)))))
 
 (defun nelisp--scan-string-forward (pos)
   "Position just after the string starting at POS (its opening quote),
@@ -18447,15 +18490,17 @@ block comment above this section on backward scanning's limitation."
 (unless (fboundp 'scan-sexps)
   (defun scan-sexps (from count)
   "Scan COUNT balanced expressions from FROM, returning nil at a boundary."
-  (setq from (nelisp--cc03-scan-args from count))
-  (let* ((pos from) (direction (if (< count 0) -1 1))
-         (left (abs count)) (lo (point-min)) (hi (point-max))
-         (text (nelisp-buffer-string nelisp--current-buffer))
-         (table (nelisp--syntax-current-table)))
-    (while (and pos (> left 0))
-      (setq pos (nelisp--cc03-scan-sexp pos direction text table lo hi)
-            left (1- left)))
-    pos)))
+  (let ((parse-sexp-lookup-properties
+         (and parse-sexp-lookup-properties (nelisp-syntax-table-properties-p))))
+    (setq from (nelisp--cc03-scan-args from count))
+    (let* ((pos from) (direction (if (< count 0) -1 1))
+           (left (abs count)) (lo (point-min)) (hi (point-max))
+           (text (nelisp-buffer-string nelisp--current-buffer))
+           (table (syntax-table)))
+      (while (and pos (> left 0))
+        (setq pos (nelisp--cc03-scan-sexp pos direction text table lo hi)
+              left (1- left)))
+      pos))))
 
 (unless (fboundp 'forward-sexp)
   (defun forward-sexp (&optional n)
