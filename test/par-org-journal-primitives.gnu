@@ -1,0 +1,5 @@
+(string (1 3 nil nil 1 3) (1 3 nil nil 1 3))
+(buffer (2 4 nil nil 2 4 buffer) t nil t)
+(preserved t)
+(skip 2 1 2 -3 2 1 2 -3 2 1 2 -3 0 2 2 0 1 0)
+(byte8 0 -1 1 0 1 0 0 -1)

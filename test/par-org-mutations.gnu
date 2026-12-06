@@ -1,0 +1,5 @@
+((1 2) (2 6) (2 6) (2 9) (6 9) (6 9) (6 11) (9 11) (11 17))
+((1 2) (2 4) (2 6) (4 6) (4 8) (6 8) (6 12) (8 12) (8 12) (12 18))
+(nil t t t nil nil t t t nil)
+(t nil nil t)
+((nil nil 4) (nil t 4) (nil t 4) (split t 5) (nil t 12) (nil t 12) (nil nil 12) (nil nil 12))
