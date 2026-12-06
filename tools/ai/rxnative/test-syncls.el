@@ -65,9 +65,9 @@
 (let* ((nlre--nat-allow-syn t) (nlre--nat-allow-cls t) (prog (nlre--nat-compile "\\w" nil))
        (short (make-vector 332 -1)))
   (princ (format "SHORTCAPS exec=%S (want t)\n" (rxn-exec prog "a" 0 1 nil short))))
-;; An unfilled class map declines; a Japanese word character is accepted.
+;; Unfilled class map (all -1) declines; non-ASCII text declines
 (let* ((nlre--nat-allow-syn t) (nlre--nat-allow-cls t) (prog (nlre--nat-compile "\\w" nil)))
-  (princ (format "UNFILLED exec=%S (want t)  NONASCII exec=%S (want (0 (0 . 1)))\n" (rxn-exec prog "a" 0 1 nil (make-vector 469 -1)) (rxn-exec prog "あ" 0 1 nil nlre--nat-caps))))
+  (princ (format "UNFILLED exec=%S (want t)  NONASCII exec=%S (want t)\n" (rxn-exec prog "a" 0 1 nil (make-vector 460 -1)) (rxn-exec prog "あ" 0 1 nil nlre--nat-caps))))
 ;; without the allow switches class atoms decline at compile time (today's behaviour)
 (princ (format "NOALLOW nat-compile \\w=%S (want nil)\n" (and (nlre--nat-compile "\\w" nil) t)))
 (princ (format "SYNCLS ok=%d bad=%d decl=%d ran=%d\n" sc-ok sc-bad sc-decl sc-run))

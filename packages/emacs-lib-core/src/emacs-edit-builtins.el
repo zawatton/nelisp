@@ -2943,16 +2943,14 @@ nil, in which case SET is its category set."
     matched))
 
 (defun emacs-edit--word-boundary-p (position)
-  "Return whether adjacent word characters separate at POSITION."
-  (emacs-edit--word-boundary-between-p (char-before position) (char-after position)))
-
-(defun emacs-edit--word-boundary-between-p (left right)
-  "Return whether adjacent word characters LEFT and RIGHT separate.
-In GNU `word_boundary_p' (category.c), `word-separating-categories'
-can split a word within a script, and `word-combining-categories'
-can join a word across scripts."
-  (let ((lcode (emacs-edit--word-data-code left))
-        (rcode (emacs-edit--word-data-code right)))
+  "Return whether adjacent word characters separate at POSITION.
+GNU `word_boundary_p' (syntax.c): within one script only
+`word-separating-categories' break a word; across scripts a break is
+the rule unless `word-combining-categories' matches."
+  (let* ((left (char-before position))
+         (right (char-after position))
+         (lcode (emacs-edit--word-data-code left))
+         (rcode (emacs-edit--word-data-code right)))
     (cond
      ;; ASCII is all one script (latin) with none of the categories the
      ;; default separating pairs name, so two ASCII characters never break.
