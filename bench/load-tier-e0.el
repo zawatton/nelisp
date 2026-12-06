@@ -119,11 +119,15 @@
                           index)))
         (let ((org-inhibit-startup t))
           (org-mode))
+        ;; Batch mode can leave font-lock-mode off, making flush a no-op.
+        (font-lock-ensure)
         (let ((start (float-time)))
           (dotimes (_ 5)
-            (font-lock-flush)
-            (font-lock-ensure))
-          (princ (format "org-fontify %.6f\n" (- (float-time) start))))))))
+            (font-lock-fontify-region (point-min) (point-max)))
+          (let ((elapsed (- (float-time) start)))
+            (unless (get-text-property (point-min) 'face)
+              (error "Org heading has no face after fontification"))
+            (princ (format "org-fontify %.6f\n" elapsed))))))))
 
 (let ((directory (getenv "LOAD_TIER_DIR"))
       (output (getenv "LOAD_TIER_OUTPUT")))
