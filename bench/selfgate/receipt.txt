@@ -1,0 +1,38 @@
+selfgate-receipt v1
+status: PASS
+tree: 4949e0fa3c6e12c7cfde9a915145f7c4b8167cc1
+commit: ce29554cfe1589899f276a1b333738dcd3ac8b47
+base: cd6e90d50105907aab9fc9f01fe3d1e9d2ca53bf
+targets: wtb blv dfv wlp
+date: 2026-12-06T23:46Z
+ok vendor
+ok rust
+ok pins
+ok goldens (4 checked with GNU Emacs 31.1)
+ok par (ROWS=271 MATCH=268)
+ok size (payload 12102151, base 12142181, delta -40030)
+ok unsafe (4 <= base 4)
+ir rows: mapc -0.02% la -0.04% vp +0.00% hp +0.00% sm -0.01% dv -0.07% fa -0.00% sl +0.00% pe -0.13% df -0.10% bs -72.68% pp -49.00% fs -51.96% fl -62.73% jp -21.34% js -21.10% sk -0.68% wtb -23.69% blv -28.36% dfv -6.11% wlp -64.54% to -20.33% 
+ir-table:
+  mapc	81227	81212	-0.02
+  la	63457	63431	-0.04
+  vp	1305	1305	+0.00
+  hp	1339	1339	+0.00
+  sm	17393	17391	-0.01
+  dv	8579	8573	-0.07
+  fa	144329	144325	-0.00
+  sl	1926	1926	+0.00
+  pe	473981	473346	-0.13
+  df	1247692	1246400	-0.10
+  bs	1873565036	511923212	-72.68
+  pp	281513483	143584172	-49.00
+  fs	1558398917	748591054	-51.96
+  fl	5840700899	2176782569	-62.73
+  jp	199852767	157202780	-21.34
+  js	112287757	88594758	-21.10
+  sk	889100921	883037733	-0.68
+  wtb	2054483	1567877	-23.69
+  blv	20658	14800	-28.36
+  dfv	13778	12936	-6.11
+  wlp	34460	12221	-64.54
+  to	9915	7899	-20.33
