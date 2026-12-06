@@ -1738,13 +1738,6 @@ Comments, escaped backslashes and symbol names remain literal source text."
       (emacs-load--record-auto-coding-rules)
     (with-eval-after-load 'mule (emacs-load--record-auto-coding-rules)))
 
-  (defun emacs-load--fold-coding-cookie-sample (source start end)
-    "Fold ASCII letters in the SOURCE byte window START to END."
-    (let ((sample (substring source start end)))
-      (or (and (fboundp 'nelisp--ascii-downcase)
-               (nelisp--ascii-downcase (string-as-multibyte sample)))
-          (downcase sample))))
-
   (defun emacs-load--source-cookie (path source)
     "Return the auto-coding selection for raw SOURCE at PATH."
     (when (string-suffix-p ".gz" path) (setq path (substring path 0 -3)))
@@ -1759,10 +1752,8 @@ Comments, escaped backslashes and symbol names remain literal source text."
                    ;; The XML and HTML tests need a tag.  Local variables
                    ;; can still supply a coding in the head or the tail.
                    (let* ((size (length source))
-                          (head (emacs-load--fold-coding-cookie-sample
-                                 source 0 (min 1024 size)))
-                          (tail (emacs-load--fold-coding-cookie-sample
-                                 source (max 0 (- size 3072)) size)))
+                          (head (downcase (substring source 0 (min 1024 size))))
+                          (tail (downcase (substring source (max 0 (- size 3072))))))
                      (not (or (emacs-load--artifact-string-search "coding:" head 0)
                               (emacs-load--artifact-string-search "unibyte:" head 0)
                               (emacs-load--artifact-string-search
