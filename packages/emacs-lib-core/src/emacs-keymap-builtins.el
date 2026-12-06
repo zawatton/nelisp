@@ -292,10 +292,11 @@ Reverse enumeration leaves RESOLVE-FILTERS nil, as GNU get_keyelt does."
       (let (head)
         (while (and (consp tail)
                     (setq head (car-safe (car tail)))
-                    (not (eq head 'keymap))
-                    (not (eq head :emacs-keymap-parent))
-                    (not (eq head t))
-                    (not (eq head event)))
+                    (not (eq head event))
+                    (or (integerp head)
+                        (and (not (eq head 'keymap))
+                             (not (eq head :emacs-keymap-parent))
+                             (not (eq head t)))))
           (setq previous tail tail (cdr tail)))))
     ;; Like store_in_keymap, stop at the first applicable binding and
     ;; keep the last table in front of any newly inserted alist entry.
