@@ -63245,21 +63245,19 @@ Keep this source-only boundary usable by Windows preflight and host controls."
                         starts
                       (seq (nl_os_free_chunk starts (+ size 4096)) 0))))))))
           ;; Publish the side index only after loader validation succeeds.
-          ;; The image is live-only, so there is exactly one occupied run.
+          ;; The image is live-only, so it has no hole runs.
           (defun nl_cold_index_publish (starts ds span)
             (let* ((st (data-addr nl_typed_alloc))
                    (size (nl_cold_index_bytes span))
                    (marks (nl_os_alloc_chunk size)))
               (if (= marks 0) 0
-                (if (= (nl_boot_add_run st ds (+ ds span)) 0)
-                    (seq (nl_os_free_chunk marks size) 0)
-                  (seq (ptr-write-u64 st 200 ds)
-                       (ptr-write-u64 st 208 (+ ds span))
-                       (ptr-write-u64 st 216 marks)
-                       (ptr-write-u64 st 224 starts)
-                       (ptr-write-u64 st 232 size)
-                       (ptr-write-u64 st 240 span)
-                       1)))))
+                (seq (ptr-write-u64 st 200 ds)
+                     (ptr-write-u64 st 208 (+ ds span))
+                     (ptr-write-u64 st 216 marks)
+                     (ptr-write-u64 st 224 starts)
+                     (ptr-write-u64 st 232 size)
+                     (ptr-write-u64 st 240 span)
+                     1))))
           (defun nl_cold_bias_file (cpath tbl tlen ctotal)
             (let ((fd (syscall-direct 2 cpath 2 0 0 0 0)))
               (if (< fd 0) 0
