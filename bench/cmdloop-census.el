@@ -14,6 +14,9 @@
 
 (declare-function emacs-command-loop--read-keys-vec "emacs-command-loop" (prompt))
 (declare-function emacs-command-loop--translate-keys "emacs-command-loop" (keys &optional position))
+(declare-function emacs-command-loop--translate "emacs-command-loop"
+                  (keys binding maps position prompt cursors))
+(declare-function emacs-keymap-active-maps-at "emacs-keymap" (&optional position))
 (declare-function emacs-command-loop--build-args "emacs-command-loop" (spec))
 (declare-function emacs-command-loop--undo-before-command "emacs-command-loop" ())
 (declare-function emacs-command-loop-set-this-command "emacs-command-loop" (command))
@@ -90,6 +93,13 @@
                                real-this-command 'self-insert-command
                                last-command-event ?a
                                last-command this-command)))
+    (when (fboundp 'emacs-command-loop--translate)
+      (let ((maps (emacs-keymap-active-maps-at))
+            (binding (key-binding keys)))
+        (cmdloop-census-row shape 'translate-with-binding n
+                           (lambda ()
+                             (emacs-command-loop--translate
+                              keys binding maps nil nil (vector 0 0 0))))))
     (let ((previous-point (1- (point)))
           (buffer (current-buffer)))
       (dolist (entry
@@ -123,7 +133,8 @@
 (defun cmdloop-census-trace (shape keys n)
   (let ((symbols '(emacs-command-loop-read-event
                    emacs-command-loop--read-keys-vec
-                   emacs-command-loop--translate-keys
+                   emacs-command-loop--translate-keys emacs-command-loop--translate
+                   emacs-command-loop--binding-in-maps
                    emacs-keymap-lookup-key emacs-keymap-key-binding
                    key-binding current-active-maps emacs-keymap-active-maps-at
                    emacs-command-loop-record-key

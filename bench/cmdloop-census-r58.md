@@ -177,3 +177,93 @@ partial-inventory, and unsafe-inventory. Its mutation gate was
 interrupted so the baseline tree and binary could be used for image
 bakes. The gate restored its injected source change. This census
 changes only the report and its benchmark driver.
+
+## After the command-loop and batch-message changes
+
+The after build uses Lisp from `55eb976b3`. Five fresh-process trials
+ran GNU 31.1, r58, and the after image in sequence on CPU 4 with the
+same byte-compiled driver. The r58 and after images used the same
+static reader executable. The figures below are medians in
+microseconds per command, including both input events in each
+`C-c a` command. These new paired r58 measurements used the same
+campaign as the after figures.
+
+| Hooks | Key sequence | r58 | After | GNU 31.1 | Change from r58 |
+| --- | --- | ---: | ---: | ---: | ---: |
+| Default | `a` | 1,375.04 | 679.21 | 13.83 | -50.6% |
+| Default | `C-c a` | 1,475.69 | 803.91 | 17.24 | -45.5% |
+| Empty | `a` | 1,173.16 | 631.67 | 13.30 | -46.2% |
+| Empty | `C-c a` | 1,375.28 | 785.56 | 17.01 | -42.9% |
+
+### Per-stage timing after the change
+
+These isolated rows are inclusive and overlap. The event row consumes
+one queued event. The merged reader includes lookup and translation.
+The translation row with a known binding uses active maps prepared
+outside the timer and includes checking the three maps. GNU times
+are available for the corresponding public calls.
+
+| Operation | After plain | GNU plain | After prefix | GNU prefix |
+| --- | ---: | ---: | ---: | ---: |
+| Read one event | 6.92 | 0.11 | 4.95 | 0.10 |
+| Read key sequence vector | 187.22 | 4.86 | 383.43 | 8.44 |
+| Merged key reader | 188.98 | — | 400.42 | — |
+| Translation with binding supplied | 22.73 | — | 45.21 | — |
+| Translation wrapper, including a binding lookup | 152.84 | — | 172.17 | — |
+| Direct lookup in key-translation-map | 153.72 | — | 154.75 | — |
+| Public key-binding | 103.21 | 2.07 | 102.65 | 3.10 |
+| Current active maps | 86.41 | 0.37 | 82.54 | 0.38 |
+| Record event plus clear keys | 5.19 | — | 5.02 | — |
+| Clear keys | 0.20 | — | 0.20 | — |
+| Command execute, `p` | 16.04 | 0.53 | 15.70 | 0.52 |
+| Call interactively, `p` | 13.56 | 0.31 | 12.94 | 0.34 |
+| Call interactively, no arguments | 10.58 | 0.20 | 9.47 | 0.20 |
+| Build arguments, `p` | 1.73 | — | 1.83 | — |
+| Self-insert body | 181.61 | 0.83 | 199.68 | 0.84 |
+| Command execute, self-insert | 217.80 | 2.47 | 239.01 | 2.18 |
+| Call interactively, self-insert | 214.41 | 1.88 | 292.13 | 2.07 |
+| Pre-command hook, empty | 0.89 | 0.07 | 0.63 | 0.05 |
+| Post-command hook, empty | 0.62 | 0.05 | 0.61 | 0.05 |
+| Pre-command hook, one callback | 1.66 | 0.07 | 1.67 | 0.07 |
+| Post-command hook, one callback | 1.77 | 0.07 | 1.55 | 0.07 |
+| Insert plus undo boundary | 156.87 | 0.46 | 161.34 | 0.44 |
+| Insert control | 124.73 | 0.38 | 141.89 | 0.38 |
+| Undo-before-command helper | 22.48 | — | 21.89 | — |
+| Direct command variable writes | 0.23 | 0.07 | 0.20 | 0.07 |
+| Set this-command helper | 0.48 | — | 0.47 | — |
+| Finish command bookkeeping | 0.81 | — | 0.80 | — |
+| Finish macro composition | 39.27 | — | 41.88 | — |
+
+The default-hook trace ran 300 commands per shape with Lisp wrappers.
+Call counts are exact for calls through the named definitions, and
+inclusive times include wrapper overhead.
+
+| Traced operation | Plain calls | Prefix calls | Plain µs/command | Prefix µs/command |
+| --- | ---: | ---: | ---: | ---: |
+| Read event | 300 | 600 | 11.27 | 27.99 |
+| Record event | 300 | 600 | 17.16 | 41.84 |
+| Find active maps | 300 | 600 | 165.84 | 286.56 |
+| Resolve a binding in active maps | 300 | 600 | 24.27 | 56.19 |
+| Translate current event | 300 | 600 | 34.70 | 105.59 |
+| Command execute | 300 | 300 | 417.60 | 440.68 |
+| Call interactively | 300 | 300 | 403.84 | 420.32 |
+| Build interactive arguments | 300 | 300 | 8.15 | 40.05 |
+| Self-insert | 300 | 300 | 342.93 | 328.73 |
+| Tooltip pre-command callback | 300 | 300 | 82.17 | 75.99 |
+| Message | 300 | 300 | 47.25 | 39.42 |
+| Finish macro composition | 300 | 300 | 85.39 | 78.69 |
+
+### Batch message contract
+
+All registered pre-command callbacks run during macro dispatch. The
+default NeLisp trace still calls `tooltip-hide` and `message` once per
+command, with zero stderr bytes for three inserts. The batch-message
+par row checks the return values against GNU and rejects writes of an
+empty line through NeLisp's stderr writer. The only NeLisp stderr line
+in that row is the nonempty control message.
+
+Explicit `(message "")` and `(message "%s" "")` each emit one LF on
+both GNU 31.1 builds tested here. The requested NeLisp batch behavior
+suppresses those two empty strings and preserves the nonempty control.
+GNU's default batch macro emits no stderr because it does not install
+the tooltip pre-command callback.
