@@ -15,6 +15,7 @@ mkdir -p "$out"
 bench=$PWD/bench/gc-measure1
 export G0_CPU=${G0_CPU:-0} G0_THRESHOLD=800000 G0_PERCENTAGE=0.1
 export G0_ITERATIONS=6000000 G0_TIER_TRACE=1
+unset EMACSLOADPATH NELISP_LOAD_PATH EMACS_SERVER_FILE
 ulimit -v 8388608
 
 run_one() (
@@ -32,15 +33,24 @@ run_one() (
         floor|floor-loaded)
             fresh=$(mktemp -d)
             trap 'rm -rf "$fresh"' EXIT
-            export HOME=$fresh XDG_CONFIG_HOME=$fresh NELISP_HOME=$PWD
+            export HOME=$fresh XDG_CONFIG_HOME=$fresh XDG_CACHE_HOME=$fresh
+            export XDG_DATA_HOME=$fresh NELISP_HOME=$PWD
             if [[ $mode == gnu ]]; then
                 launch=("${EMACS:-emacs}" -Q --batch)
             else
                 launch=("$G0_BIN" --cold-load-from "$G0_DUMP" --eval '(nemacs-runtime-dump-reinit)')
             fi
             if [[ $row == floor-loaded ]]; then
-                launch+=(-L "$G0_EVIL" -L "$G0_GOTO_CHG"
-                         --eval "(progn (require 'org) (require 'evil))")
+                launch+=(--eval "(progn
+                  (setq load-path
+                        (append (list (getenv \"G0_EVIL\") (getenv \"G0_GOTO_CHG\")
+                                      (expand-file-name \"org\" (getenv \"G0_GNU_LISP\")))
+                                load-path))
+                  (dolist (feature '(org evil))
+                    (let ((file (locate-library (symbol-name feature))))
+                      (unless (and file (string-suffix-p \".elc\" file))
+                        (error \"Expected an .elc for %S, found %S\" feature file))
+                      (require feature file))))")
             fi
             taskset -c "$G0_CPU" "${launch[@]}" --eval                 '(let ((before gc-elapsed) (count gcs-done)) (garbage-collect) (princ (format "G0-FLOOR %d %.9f\n" (- gcs-done count) (- gc-elapsed before))))'                 </dev/null >"$label.log" 2>"$label.err"
             grep -q '^G0-FLOOR 1 ' "$label.log"
@@ -54,7 +64,8 @@ run_one() (
         idle-replay)
             fresh=$(mktemp -d)
             trap 'rm -rf "$fresh"' EXIT
-            export HOME=$fresh XDG_CONFIG_HOME=$fresh NELISP_HOME=$PWD
+            export HOME=$fresh XDG_CONFIG_HOME=$fresh XDG_CACHE_HOME=$fresh
+            export XDG_DATA_HOME=$fresh NELISP_HOME=$PWD
             if [[ $mode == gnu ]]; then
                 launch=("${EMACS:-emacs}" -Q --batch)
             else
@@ -66,13 +77,14 @@ run_one() (
     esac
 )
 
+read -r -a workload_rows <<< "${G0_ROWS:-floor floor-loaded cons6m heap-1536-2560 heap-3072-1024 idle-replay}"
 for ((run=1; run<=${G0_SAMPLES:-3}; ++run)); do
     if ((run % 2)); then
         roles=(base mark-sweep combined gnu)
     else
         roles=(gnu combined mark-sweep base)
     fi
-    for row in floor floor-loaded cons6m heap-1536-2560 heap-3072-1024 idle-replay; do
+    for row in "${workload_rows[@]}"; do
         for role in "${roles[@]}"; do
             rc=0
             run_one "$role" "$row" "$run" 2>>"$out/runner.err" || rc=$?
