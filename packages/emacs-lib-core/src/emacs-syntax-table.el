@@ -782,23 +782,25 @@ comments.  Whitespace is skipped only while looking for the next comment."
     (and (emacs-char-table-p object)
          (eq (emacs-char-table-subtype object) 'syntax-table))))
 
+(defconst emacs-syntax-table--code-designators
+  (vconcat emacs-syntax-table--code-spec)
+  "Vector of the designators indexed by raw syntax class.")
+
 (when (emacs-syntax-table--install-function-p 'char-syntax)
   (defun char-syntax (char)
     "Return the syntax class designator character for CHAR (current table)."
     (if (and (integerp char) (<= 0 char) (< char 128)
              emacs-char-table--fast-aref-p)
-        (aref emacs-syntax-table--code-spec
-              (logand (let ((entry (aref (or emacs-syntax-table--current
-                                             (if (and (fboundp 'nelisp--repr)
-                                                      (not (boundp emacs-syntax-table--local-key)))
-                                                 (or emacs-syntax-table--standard-char-table
-                                                     (emacs-syntax-table-standard))
-                                               (emacs-syntax-table-current)))
-                                         char)))
-                        (cond ((consp entry) (car entry))
-                              ((integerp entry) entry)
-                              (t 0)))
-                      255))
+        ;; The native bridge uses the live buffer-local variable cell.
+        (let* ((table (or emacs-syntax-table--current
+                          (and (boundp emacs-syntax-table--local-key)
+                               (symbol-value emacs-syntax-table--local-key))
+                          emacs-syntax-table--standard-char-table
+                          (emacs-syntax-table-standard)))
+               (entry (aref table char))
+               (code (if (consp entry) (car entry)
+                       (if (integerp entry) entry 0))))
+          (aref emacs-syntax-table--code-designators (logand code 255)))
       (emacs-syntax-table-char-syntax char)))
   ;; gnu562: recognized by the prelude's `capitalize' / `upcase-initials'
   ;; fast path, which then fetches the current table once per string.
