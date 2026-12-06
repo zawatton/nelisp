@@ -163,8 +163,17 @@
       (list (ash ticks -16) (logand ticks 65535) 0 0)
     (let* ((seconds (nelisp--tf-fdiv ticks hz))
            (remainder (- ticks (* seconds hz)))
-           (fraction (if (= remainder 0) 0
-                       (nelisp--tf-muldiv remainder 1000000000000 hz))))
+           (fraction
+            (cond
+             ((or (eq hz 1000000000000) (= remainder 0)) remainder)
+             ;; A double's frequency is a power of two.  Cancel the
+             ;; 2^12 factor of a trillion without Euclid's algorithm.
+             ((and (nelisp--tf-fix hz) (= (logand hz 4095) 0))
+              (let ((denom (/ hz 4096)))
+                (if (= (% remainder denom) 0)
+                    (* (/ remainder denom) 244140625)
+                  (nelisp--tf-fdiv (* remainder 244140625) denom))))
+             (t (nelisp--tf-muldiv remainder 1000000000000 hz)))))
       (list (ash seconds -16) (logand seconds 65535)
             (/ fraction 1000000) (% fraction 1000000)))))
 
