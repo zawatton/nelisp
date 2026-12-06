@@ -19,6 +19,7 @@
 (require 'json)
 (require 'standalone-source-normalize)
 (require 'nelisp-vendor-source)
+(require 'nelisp-bootstrap-bytecomp-metadata)
 
 (defvar nelisp-bootstrap-output-file
   (expand-file-name "build/nemacs-bootstrap.el"
@@ -1918,6 +1919,8 @@ strings or comments, and calls with any non-literal argument, are kept."
      version-separator version-regexp-alist version-to-list
      version-list-< version-list-= version-list-<= version-list-not-zero
      version< version<= version=
+     with-selected-window internal--before-with-selected-window
+     internal--after-with-selected-window
      add-to-ordered-list member-ignore-case shell-quote-argument
      define-prefix-command suppress-keymap global-set-key global-key-binding
      local-set-key global-unset-key local-unset-key
@@ -2108,6 +2111,12 @@ strings or comments, and calls with any non-literal argument, are kept."
       (dolist (file files)
         (nelisp-bootstrap--insert-bundle-member file))
       (insert "\n(if (fboundp 'nelisp--lh-segment) (nelisp--lh-segment nil))\n")
+      (let ((print-circle t)
+            (print-escape-newlines t)
+            (print-escape-control-characters t)
+            (print-escape-nonascii t))
+        (dolist (form (nelisp-bootstrap--bytecomp-metadata-forms))
+          (insert (prin1-to-string form) "\n")))
       (nelisp-bootstrap--validate-provider-bundle-buffer
        provider provider-start provider-offset files)
       (nelisp-bootstrap--validate-ffi-publication-buffer files)

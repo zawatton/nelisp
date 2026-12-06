@@ -1446,6 +1446,9 @@ storage — not an arena reservation."
     (list (nelisp-link-symbol "nl_positioned_cells"
                               (+ (nelisp-standalone--catch-head-offset) 8 128 32 56 96 512 16 128 32)
                               :section 'bss :bind 'global :type 'object))
+    (list (nelisp-link-symbol "nl_print_circle_cell"
+                              (+ (nelisp-standalone--catch-head-offset) 8 128 32 56 96 512 16 128 48)
+                              :section 'bss :bind 'global :type 'object))
     (list (nelisp-link-symbol "nl_gc_conserv_seen"
                               (+ (nelisp-standalone--catch-head-offset) 8 128 32 56 96 512 16 128 64)
                               :section 'bss :bind 'global :type 'object))
@@ -37590,6 +37593,17 @@ bytes are written into a fresh 8-byte buffer instead."
                         (if (= tag 7) (bf_pf_cons ms o esc depth st)
                           (if (= tag 8) (bf_pf_vec ms o esc depth st)
                             0))))))))))))
+    (defun bf_pf_reset_numbering (env)
+      ;; GNU format uses the Lisp printer for %S and non-text %s. A
+      ;; successful native rendering must reset the same shared counter.
+      (let* ((cell (heap-read-u64 (data-addr nl_print_circle_cell) 0)))
+        (if (= cell 0) 0
+          (if (= (nl_ent_plain_value cell) 1) 0
+            (if (or (= (bf_pf_nv (nl_env_lookup_val_w 'print-continuous-numbering env 0)) 1)
+                    (= (bf_pf_nv (nl_env_lookup_val_w 'print-number-table env 0)) 1))
+                (seq (nl_ent_set cell 0 1)
+                     (nl_sb_set env 'print-number-table 3) 0)
+              0)))))
     (defun bf_pf_top (ms a esc env st)
       (if (= (bf_pf_vars_ok env st) 0) 0
         ;; Tick budget: bounds the work spent before declining circular data
@@ -37599,7 +37613,14 @@ bytes are written into a fresh 8-byte buffer instead."
         ;; a circular list within tens of milliseconds.
         (seq (ptr-write-u64 st 0 16777216)
              (ptr-write-u64 st 16 0)
-             (bf_pf_obj ms a esc 0 st))))
+             (let* ((result (bf_pf_obj ms a esc 0 st)))
+               (if (and (= result 1)
+                        (or (= esc 1)
+                            (let* ((tag (nl_val_tag a)))
+                              (and (/= (m5_string_tag_p tag) 1)
+                                   (/= tag 0) (/= tag 1) (/= tag 4) (/= tag 16)))))
+                   (bf_pf_reset_numbering env) 0)
+               result))))
     ;; Print A into a fresh string (esc 1 = prin1, 0 = princ), or 0.
     (defun bf_fx_render (a esc env st)
       (let ((sb (alloc-bytes 32 8)))
@@ -41832,6 +41853,11 @@ bytes are written into a fresh 8-byte buffer instead."
          (ptr-write-u64 bytes 16 25970)
          (ptr-write-u64 (data-addr nl_positioned_cells) 8
                         (nl_gc_install_variable env bytes 18 3 3 0))
+         (ptr-write-u64 bytes 0 3255381746650998126)
+         (ptr-write-u64 bytes 8 7165905831784772208)
+         (ptr-write-u64 bytes 16 32783474333934956)
+         (ptr-write-u64 (data-addr nl_print_circle_cell) 0
+                        (nl_gc_install_variable env bytes 23 1 1 1))
          (nl_gc_vars_init env)
          0)))
     ;; 1 when SYM names a FORWARDED symbol (an object with a descriptor).

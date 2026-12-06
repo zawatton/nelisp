@@ -6297,7 +6297,7 @@ path, which asks for a NUMBER first and only then for an integer."
 
 ;; Doc 143: purecopy (no pure space -> identity), destructive nconc (setcdr),
 ;; princ/terpri (via the wired printer + nelisp--write-stdout-bytes).
-(defun purecopy (x) x)
+(fset 'purecopy 'identity)
 ;; A non-cons argument becomes the tail rather than being skipped.  Emacs
 ;; allows it as the LAST argument and that is the dotted-tail idiom:
 ;; `(nconc (list 1 2) 3)' is (1 2 . 3).  This dropped it silently and
@@ -21706,6 +21706,22 @@ projection per cell and one slot vector per function for this print call."
         (while (< i (length slots))
           (aset slots i (aref obj i))
           (setq i (1+ i)))
+        ;; An embedded bytecode constant can come from a library loaded
+        ;; with lazy docs. Keep offsets for this output file, but make
+        ;; foreign closure docs independent of the library's build path.
+        (when (and nelisp--prn-substitutions
+                   (boundp 'byte-compile--\#$)
+                   (equal (gethash byte-compile--\#$ nelisp--prn-substitutions) "#$")
+                   (byte-code-function-p obj) (> i 4))
+          (let ((doc (aref slots 4)))
+            (when (and (consp doc) (stringp (car doc)) (integerp (cdr doc))
+                       (not (eq (car doc) byte-compile--\#$))
+                       (or (and (boundp 'emacs-load--baked-docstrings)
+                                emacs-load--baked-docstrings
+                                (gethash doc emacs-load--baked-docstrings))
+                           (file-readable-p (car doc))))
+              (let ((literal (get-doc-string doc)))
+                (when (stringp literal) (aset slots 4 literal))))))
         (when (and nelisp--prn-env-table (nelisp--prn-interpreted-p obj))
           (let ((env (aref slots 2)) (raw (nth 1 (nelisp--closure-cons obj))))
             (while (consp env)
@@ -21741,49 +21757,65 @@ projection per cell and one slot vector per function for this print call."
                 (and (fboundp 'markerp) (markerp obj))
                 (and (fboundp 'overlayp) (overlayp obj))
                 (and (fboundp 'bool-vector-p) (bool-vector-p obj))))))
+(defun nelisp--prn-gensym-p (object)
+  (and (symbolp object)
+       (not (eq (intern-soft (symbol-name object)) object))))
+
+(defun nelisp--prn-assign-label (object entry)
+  (setq nelisp--prn-circle-next (1+ nelisp--prn-circle-next))
+  (aset entry 1 nelisp--prn-circle-next)
+  (when nelisp--prn-substitutions
+    (puthash object (- nelisp--prn-circle-next) nelisp--prn-substitutions)))
+
 (defun nelisp--prn-scan (obj)
   "Count shared objects, traversing function slots before the cons case."
   (let ((work (list obj)))
     (while work
       (setq obj (car work) work (cdr work))
-      (when (and (nelisp--prn-graph-p obj)
-                 (not (and nelisp--prn-substitutions
-                           (stringp (gethash obj nelisp--prn-substitutions)))))
-       (let ((entry (gethash obj nelisp--prn-circle-table)))
-        (if entry
-            (progn
-              (when (= (aref entry 0) 1)
-                (setq nelisp--prn-circle-next (1+ nelisp--prn-circle-next))
-                (aset entry 1 nelisp--prn-circle-next))
+      (let* ((gensym (and (bound-and-true-p print-gensym) (nelisp--prn-gensym-p obj)))
+             (saved (and nelisp--prn-substitutions
+                         (gethash obj nelisp--prn-substitutions))))
+        (when (and (or gensym (nelisp--prn-graph-p obj)) (not (stringp saved)))
+          (let ((entry (gethash obj nelisp--prn-circle-table)))
+            (cond
+             (entry
+              (unless (aref entry 1)
+                (nelisp--prn-assign-label obj entry))
               (aset entry 0 (1+ (aref entry 0))))
-        (puthash obj (vector 1 nil nil) nelisp--prn-circle-table)
-        (cond
-         ((or (nelisp--prn-interpreted-p obj) (byte-code-function-p obj))
-          (let* ((slots (nelisp--prn-function-slots obj)) (i (length slots)))
-            (while (> i 0)
-              (setq i (1- i) work (cons (aref slots i) work)))))
-         ((nelisp--prn-hash-table-p obj)
-          (maphash (lambda (key value)
-                     (setq work (cons key (cons value work)))) obj))
-         ((consp obj)
-          (setq work (cons (car obj) (cons (cdr obj) work))))
-         ((and (fboundp 'nelisp--native-sub-char-table-p)
-               (fboundp 'nelisp--native-sub-char-table-slot)
-               (nelisp--native-sub-char-table-p obj))
-          (let ((contents (nelisp--native-sub-char-table-slot obj 2)))
-            (when (vectorp contents)
-              (let ((i (length contents)))
-                (while (> i 0)
-                  (setq i (1- i) work (cons (aref contents i) work)))))))
-         ((vectorp obj)
-          (let ((i (length obj)))
-            (while (> i 0)
-              (setq i (1- i) work (cons (aref obj i) work)))))
-         ((recordp obj)
-          (let ((i (1- (nelisp--record-length obj))))
-            (while (> i 0)
-              (setq i (1- i) work (cons (nelisp--record-ref obj i) work))))
-          (setq work (cons (nelisp--record-type obj) work))))))))))
+             ((and (integerp saved) (/= saved 0))
+              (puthash obj (vector 2 (abs saved) (> saved 0)) nelisp--prn-circle-table))
+             (t
+              (setq entry (vector 1 nil nil))
+              (puthash obj entry nelisp--prn-circle-table)
+              (when (and gensym print-continuous-numbering)
+                (nelisp--prn-assign-label obj entry))
+              (cond
+               ((or (nelisp--prn-interpreted-p obj) (byte-code-function-p obj))
+		(let* ((slots (nelisp--prn-function-slots obj)) (i (length slots)))
+		  (while (> i 0)
+		    (setq i (1- i) work (cons (aref slots i) work)))))
+               ((nelisp--prn-hash-table-p obj)
+		(maphash (lambda (key value)
+			   (setq work (cons key (cons value work)))) obj))
+               ((consp obj)
+		(setq work (cons (car obj) (cons (cdr obj) work))))
+               ((and (fboundp 'nelisp--native-sub-char-table-p)
+		     (fboundp 'nelisp--native-sub-char-table-slot)
+		     (nelisp--native-sub-char-table-p obj))
+		(let ((contents (nelisp--native-sub-char-table-slot obj 2)))
+		  (when (vectorp contents)
+		    (let ((i (length contents)))
+                      (while (> i 0)
+			(setq i (1- i) work (cons (aref contents i) work)))))))
+               ((vectorp obj)
+		(let ((i (length obj)))
+		  (while (> i 0)
+		    (setq i (1- i) work (cons (aref obj i) work)))))
+               ((recordp obj)
+		(let ((i (1- (nelisp--record-length obj))))
+		  (while (> i 0)
+		    (setq i (1- i) work (cons (nelisp--record-ref obj i) work))))
+		(setq work (cons (nelisp--record-type obj) work))))))))))))
 (defun nelisp--prn-charset-mode (obj root)
   "GNU print_prune_string_charset: nil to print every interval, `strip' to print
 without the `charset' property, `plain' to print the string without intervals."
@@ -21826,25 +21858,31 @@ without the `charset' property, `plain' to print the string without intervals."
            nil))
         (concat out ")")))))
 (defun nelisp--prn-to-string (obj escape &optional depth)
-  (if (not (nelisp--prn-graph-p obj))
+  (unless nelisp--prn-active
+    (unless (and print-continuous-numbering print-number-table)
+      (setq nelisp--prn-circle-next 0 print-number-table nil)))
+  (if (not (or (nelisp--prn-graph-p obj)
+               (and print-circle (bound-and-true-p print-gensym)
+                    (nelisp--prn-gensym-p obj))))
       (nelisp--prn-object obj escape depth)
     (if (not nelisp--prn-active)
         (let ((nelisp--prn-circle-table (and print-circle (make-hash-table :test 'eq)))
-              (nelisp--prn-substitutions
-               (and print-circle print-continuous-numbering
-                    (hash-table-p print-number-table) print-number-table))
-              (nelisp--prn-circle-next 0)
               (nelisp--prn-slot-table (make-hash-table :test 'eq))
               (nelisp--prn-env-table (make-hash-table :test 'eq))
               (nelisp--prn-call-cache (and (not print-circle) nelisp--prn-call-cache)))
-          (when print-circle (nelisp--prn-scan obj))
-          (nelisp--prn-labelled obj escape depth))
+          (when (and print-circle print-continuous-numbering (null print-number-table))
+            (setq print-number-table (make-hash-table :test 'eq)))
+          (let ((nelisp--prn-substitutions
+                 (and print-circle print-continuous-numbering
+                      (hash-table-p print-number-table) print-number-table)))
+            (when print-circle (nelisp--prn-scan obj))
+            (nelisp--prn-labelled obj escape depth)))
       (nelisp--prn-labelled obj escape depth))))
 (defun nelisp--prn-labelled (obj escape depth)
   (let* ((literal (and nelisp--prn-substitutions
                        (gethash obj nelisp--prn-substitutions)))
          (entry (and print-circle (gethash obj nelisp--prn-circle-table)))
-         (label (and entry (> (aref entry 0) 1)))
+         (label (and entry (aref entry 1)))
          (active (and (not print-circle) (memq obj nelisp--prn-active))))
     (cond
      ((stringp literal) literal)
@@ -21852,7 +21890,10 @@ without the `charset' property, `plain' to print the string without intervals."
      ((and label (aref entry 2))
       (concat "#" (number-to-string (aref entry 1)) "#"))
      (t
-      (when label (aset entry 2 t))
+      (when label
+        (aset entry 2 t)
+        (when nelisp--prn-substitutions
+          (puthash obj label nelisp--prn-substitutions)))
       (let* ((nelisp--prn-active (cons obj nelisp--prn-active))
              (text (nelisp--prn-object obj escape depth)))
         (if label (concat "#" (number-to-string (aref entry 1)) "=" text)
@@ -21885,7 +21926,10 @@ without the `charset' property, `plain' to print the string without intervals."
    ((floatp obj)   (nelisp--prn-float obj))
    ((symbolp obj)
     (if escape
-        (nelisp--prn-symbol-escaped (symbol-name obj))
+        (let ((name (nelisp--prn-symbol-escaped (symbol-name obj))))
+          (if (and (bound-and-true-p print-gensym) (nelisp--prn-gensym-p obj))
+              (concat "#:" name)
+            name))
       (symbol-name obj)))
    ((stringp obj)
     (let ((root (gethash obj nelisp--tp-string-properties)))
@@ -28852,6 +28896,11 @@ sat at/after that position (elisp manual, `Output Streams'); else stdout."
 
 (defun princ (object &optional stream)
   "Print OBJECT with no quoting to STREAM or `standard-output' (Doc 22 A9)."
+  (when (and (> nelisp--prn-circle-next 0)
+             (not (and print-continuous-numbering print-number-table))
+             (or (not (stringp object))
+                 (gethash object nelisp--tp-string-properties)))
+    (setq nelisp--prn-circle-next 0 print-number-table nil))
   (when (and stream (not (nelisp--valid-print-stream-p stream)))
     (signal (if (symbolp stream) 'void-function 'invalid-function)
             (list stream)))

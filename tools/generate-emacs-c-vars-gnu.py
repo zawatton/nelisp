@@ -63,8 +63,12 @@ def conv(e, kind):
 ok, skipped = [], []
 # Read-only in GNU (make_symbol_constant): never assign them.
 constants = set()
+not_special = set()
 for t in text.values():
     constants.update(re.findall(r'make_symbol_constant\s*\(\s*intern_c_string\s*\(\s*"([^"]+)"', t))
+    not_special.update(re.findall(
+        r'XBARE_SYMBOL\s*\(\s*intern\s*\(\s*"([^"]+)"\s*\)\s*\)'
+        r'->u\.s\.declared_special\s*=\s*false', t))
 defvar_re = re.compile(r'DEFVAR_(LISP|LISP_NOPRO|INT|BOOL|PER_BUFFER|KBOARD)\s*\(\s*"([^"]+)"\s*,\s*([^,]+?)\s*,', re.S)
 buf = text.get(os.path.join(SRC, 'buffer.c'), '')
 # integer-width is declared by syms_of_alloc but initialized by init_bignum.
@@ -110,10 +114,14 @@ with open(OUT, 'w') as o:
             ";; (src/*.c DEFVAR_* and their syms_of_* initial values; DEFVAR_PER_BUFFER defaults from\n"
             ";; buffer.c's buffer_defaults).  Do not edit by hand.  Each variable gets GNU's C initial\n"
             ";; value unless the NeLisp substrate already binds it; Lisp files set the rest as in GNU.\n"
-            ";; Every C DEFVAR is special in GNU, so a variable the substrate already binds is still\n"
+            ";; A C DEFVAR is normally special in GNU, so a variable the substrate already binds is still\n"
             ";; declared special; otherwise a lexical `let' of it would not reach called functions.\n\n")
     for n, v, bl in res:
         en = re.sub(r'([^A-Za-z0-9+*/_<>=:!?.%&~^@-])', r'\\\1', n)
+        if n in not_special:
+            o.write(f"(unless (boundp '{en}) (set '{en} {v}))\n")
+            o.write(f"(internal-make-var-non-special '{en})\n")
+            continue
         if n == 'w32-use-full-screen-buffer':
             o.write(";; w32 builds only: frame.el's `display-mouse-p' reads (boundp ...) as\n"
                     ";; \"a w32 console has a mouse\", so defining it elsewhere enables dialogs on a tty.\n"

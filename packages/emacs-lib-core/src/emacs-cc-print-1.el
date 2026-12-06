@@ -451,6 +451,9 @@ The closure for managed strings lives in
 `emacs-cc-print-1--prin1-to-string-managed': on the standalone VM a
 function that builds a closure over its arguments runs several times
 slower even when it takes the other branch."
+  (when (and (> nelisp--prn-circle-next 0)
+             (not (and print-continuous-numbering print-number-table)))
+    (setq nelisp--prn-circle-next 0 print-number-table nil))
   ;; The tagged printer checks the interval marker on each string it emits.
   ;; A successful result also rules out objects needing the sidecar pass,
   ;; so a plain list or vector need only be traversed by the printer.

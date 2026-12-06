@@ -3,7 +3,7 @@
 ;; (src/*.c DEFVAR_* and their syms_of_* initial values; DEFVAR_PER_BUFFER defaults from
 ;; buffer.c's buffer_defaults).  Do not edit by hand.  Each variable gets GNU's C initial
 ;; value unless the NeLisp substrate already binds it; Lisp files set the rest as in GNU.
-;; Every C DEFVAR is special in GNU, so a variable the substrate already binds is still
+;; A C DEFVAR is normally special in GNU, so a variable the substrate already binds is still
 ;; declared special; otherwise a lexical `let' of it would not reach called functions.
 
 (if (boundp 'abbrev-mode) (internal--define-uninitialized-variable 'abbrev-mode) (condition-case nil (defvar abbrev-mode nil) (error nil)))
@@ -704,7 +704,8 @@
 (if (boundp 'user-init-file) (internal--define-uninitialized-variable 'user-init-file) (condition-case nil (defvar user-init-file nil) (error nil)))
 (if (boundp 'user-login-name) (internal--define-uninitialized-variable 'user-login-name) (condition-case nil (defvar user-login-name nil) (error nil)))
 (if (boundp 'user-real-login-name) (internal--define-uninitialized-variable 'user-real-login-name) (condition-case nil (defvar user-real-login-name nil) (error nil)))
-(if (boundp 'values) (internal--define-uninitialized-variable 'values) (condition-case nil (defvar values nil) (error nil)))
+(unless (boundp 'values) (set 'values nil))
+(internal-make-var-non-special 'values)
 (if (boundp 'vector-cells-consed) (internal--define-uninitialized-variable 'vector-cells-consed) (condition-case nil (defvar vector-cells-consed 0) (error nil)))
 (if (boundp 'vertical-centering-font-regexp) (internal--define-uninitialized-variable 'vertical-centering-font-regexp) (condition-case nil (defvar vertical-centering-font-regexp nil) (error nil)))
 (if (boundp 'vertical-scroll-bar) (internal--define-uninitialized-variable 'vertical-scroll-bar) (condition-case nil (defvar vertical-scroll-bar t) (error nil)))

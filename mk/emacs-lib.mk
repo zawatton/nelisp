@@ -2096,6 +2096,7 @@ $(NEMACS_BOOTSTRAP_BUNDLE).elc-inputs: nemacs-bootstrap-elc-force
 	@$(call NELISP_BOOTSTRAP_RECORD_ELC,$@)
 
 $(NEMACS_BOOTSTRAP_BUNDLE): scripts/build-nelisp-bootstrap.el scripts/standalone-source-normalize.el src/nelisp-vendor-source.el \
+		scripts/nelisp-bootstrap-bytecomp-metadata.el \
 		scripts/nelisp-prelude-bytecode.el lisp/nelisp-stdlib-regexp.el lisp/nelisp-fxir-native-data.el \
 		test/nelisp-prelude-bytecode-parity-fixtures.tsv \
 		$(NELISP_BOOTSTRAP_VENDOR_ROOT)/staged-emacs-lisp/subr.el $(NELISP_EMACS_API_SRC_FILES) $(NELISP_BOOTSTRAP_VENDOR_INPUTS) \
