@@ -144,7 +144,7 @@ load evaluates them.")
     (dotimes (_ n)
       (setq selfgate-sink (json-parse-string text)))))
 
-(defun selfgate-js (n)
+(defun selfgate-json-serialize (n)
   "Serialize a vector of 2,000 two-key alists."
   (let ((objects (vconcat
                   (mapcar (lambda (i) (list (cons 'id i)
@@ -152,6 +152,47 @@ load evaluates them.")
                           (number-sequence 1 2000)))))
     (dotimes (_ n)
       (setq selfgate-sink (json-serialize objects)))))
+
+(defun selfgate-indent-line (n lines mode indent header body statement trailer column)
+  "Indent the penultimate line of a generated LINES-line buffer N times."
+  (with-temp-buffer
+    (insert header)
+    (dotimes (_ (- lines 3))
+      (insert body))
+    (let ((target (point)))
+      (insert statement "\n" trailer "\n")
+      (funcall mode)
+      (setq indent-tabs-mode nil)
+      (dotimes (i n)
+        (goto-char target)
+        (when (> i 0)
+          (delete-horizontal-space))
+        (funcall indent)
+        (unless (= (current-indentation) column)
+          (error "Unexpected indentation in %s" mode))))))
+
+(defun selfgate-py (n &optional lines)
+  "Indent one Python statement in a generated 140-line buffer."
+  (require 'python)
+  (let ((python-indent-guess-indent-offset nil))
+    (selfgate-indent-line n (or lines 140) #'python-mode #'python-indent-line
+                          "def sample():\n" "    value = call(1)  # sample\n"
+                          "return value" "# end" 4)))
+
+(defun selfgate-js (n &optional lines)
+  "Indent one JavaScript statement in a generated 140-line buffer."
+  (require 'js)
+  (selfgate-indent-line n (or lines 140) #'js-mode #'js-indent-line
+                        "function sample() {\n" "    value = call(1); // sample\n"
+                        "return value;" "}" 4))
+
+(defun selfgate-cc (n &optional lines)
+  "Indent one C statement in a generated 140-line buffer."
+  (require 'cc-mode)
+  (let ((c-default-style "gnu"))
+    (selfgate-indent-line n (or lines 140) #'c-mode #'c-indent-line
+                          "int sample(void) {\n" "  value = call(1); /* sample */\n"
+                          "return value;" "}" 2)))
 
 (defun selfgate-sk (n)
   "Load the six generated Japanese UTF-8 sources N times (source-load row).

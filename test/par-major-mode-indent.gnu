@@ -1,0 +1,6 @@
+(python-mode 0 4 4 "    return value")
+(python-mode top-level 0 0)
+(js-mode 0 4 4 "    return value;")
+(js-mode top-level 0 0)
+(c-mode 0 2 2 "  return value;")
+(c-mode top-level 0 0)
