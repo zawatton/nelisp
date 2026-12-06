@@ -804,6 +804,17 @@ Use =TRAMPVER_DELAY=.03 TRAMPVER_WAIT=.05 TRAMPVER_TIMER=.002= to measure
 timer dispatch during a blocked wait. For syscall durations, trace
 =poll,ppoll,pselect6,wait4,clone,clone3,fork,execve= with =strace -f -ttt -T=.
 
+For the direct-spawn and registry rows, point =R58_PUBLIC_REPO= at a
+clean checkout of =octocat/Spoon-Knife=. Set =R58_ROW= and load
+=bench/trampver-r58.el= using the batch invocations above. Available rows
+include =call-true=, =call-current=, =call-buffer=, =call-sleep=,
+=make-pipe=, =make-sleep=, =process-lines=, =repository-branch=,
+=vc-git-state=, =find-file-vc=, =find-file-no-vc=, and =accept-dead=.
+The last row retains 150 exited handles before timing the zero-time wait.
+Use =R58_COLD=1 R58_COUNT=1= with =call-true= to time the first call in
+each fresh dump. For the file visit rows, each engine visits =README.md=
+first and then times the visit to =index.html=.
+
 *** Historical standalone tarball deployment
 
 These are the earlier v1.0.1 packaging conventions. Neither the v1.0.1
