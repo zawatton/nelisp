@@ -36865,7 +36865,17 @@ bytes are written into a fresh 8-byte buffer instead."
               (setq prefix (wf_obarray_prefix (heap-read-u64 roots 16)))
               (setq n (if (= prefix 3) 0 (nl_bi_strlen prefix)))
               (setq bytes (if (= n 0) 0 (nl_bi_strptr prefix)))
-              (while (if (= rc 0) (if (= base 0) 0 (< slot end)) 0)
+              ;; Between callbacks the unfiltered walk can skip empty groups
+              ;; of slots exactly as initial-obarray completion does. Scan
+              ;; again after each callback so table mutations remain live.
+              (while (if (= rc 0)
+                         (if (= base 0) 0
+                           (seq
+                            (if (= filter 3)
+                                (setq slot (wf_obarray_next_match slot end 0 0 0))
+                              0)
+                            (< slot end)))
+                       0)
                 (let* ((len (ptr-read-u64 slot 0)))
                   (seq
                    (if (if (= len 0) 0
@@ -38915,13 +38925,18 @@ bytes are written into a fresh 8-byte buffer instead."
     ;; (KEY VAL) at the end.  Answers the resulting plist WORD, or 0 after a stashed
     ;; `plistp' (malformed tail) or `circular-list' signal.
     (defun nl_pl_put_w (plist key keyw val)
-      (let* ((cur plist) (slow plist) (prev 3) (tick 0) (stop 0) (res 0))
+      (let* ((cur plist) (slow plist) (prev 3) (tick 0) (stop 0) (res 0)
+             (canonical-key (wf_bytecode_w_canon_p keyw)))
         (seq
          (while (= stop 0)
            (if (= (nl_val_tag cur) 7)
                (let* ((rest (nl_cons_cdr_word cur)))
                  (if (= (nl_val_tag rest) 7)
-                     (if (= (bf_eq2 (nl_cons_car_ptr cur) key) 1)
+                     (if (let* ((item (nl_cons_car_word cur)))
+                           (if (if (= canonical-key 1)
+                                   (= (wf_bytecode_w_canon_p item) 1) 0)
+                               (= item keyw)
+                             (= (bf_eq2 (nl_cons_car_ptr cur) key) 1)))
                          (seq (wf_dirty_fx_object rest) (cons-set-car rest val) (setq res plist) (setq stop 1))
                        (seq (setq prev cur)
                             (setq cur (nl_cons_cdr_word rest))
@@ -38949,9 +38964,14 @@ bytes are written into a fresh 8-byte buffer instead."
           (seq (wf_dirty_escape) (nl_ent_set entry 2 (wf_arg_word args 1))
                (nl_g4arm_copy_w 0 (wf_arg_word args 1))))))
     (defun bf_get_w (args env _pad)
-      (let* ((entry (nl_pl_entry env (wf_arg_word args 0) 0)))
-        (if (= entry -1) (bf_n2_call_lisp_get_slow_w args env 0)
-          (if (= entry 0) 3 (nl_pl_get_w (nl_pl_read entry) (wf_arg_ptr args 1))))))
+      ;; Function calls can use the same canonical-symbol accessor as the
+      ;; bytecode get opcode. Noncanonical objects still need the Lisp checks.
+      (let* ((symbol (wf_arg_word args 0))
+             (found (wf_bytecode_w_get_fast symbol (wf_arg_word args 1))))
+        (if (/= found 0) found
+          (let* ((entry (nl_pl_entry env symbol 0)))
+            (if (= entry -1) (bf_n2_call_lisp_get_slow_w args env 0)
+              (if (= entry 0) 3 (nl_pl_get_w (nl_pl_read entry) (wf_arg_ptr args 1))))))))
     (defun bf_put_w (args env _pad)
       (let* ((entry (nl_pl_entry env (wf_arg_word args 0) 1)))
         (if (if (= entry -1) 1 (= entry 0)) (bf_n2_call_lisp_put_slow_w args env 0)

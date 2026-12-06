@@ -43,3 +43,19 @@
     (prin1 (list 'interned (and (intern-soft "par-obarray-new" obarray) t)
                  'original-count (length (delete "par-obarray-new" visited))))
     (terpri)))
+
+;; Walk the initial obarray through empty slots and an uninterned symbol.
+(let ((live (intern "par-obarray-global-live"))
+      (uninterned (make-symbol "par-obarray-global-live"))
+      seen-live seen-uninterned seen-nil seen-t)
+  (mapatoms (lambda (symbol)
+              (cond ((eq symbol live) (setq seen-live t))
+                    ((eq symbol uninterned) (setq seen-uninterned t))
+                    ((null symbol) (setq seen-nil t))
+                    ((eq symbol t) (setq seen-t t)))))
+  (prin1 (list 'global seen-live seen-uninterned seen-nil seen-t
+               (catch 'found
+                 (mapatoms (lambda (symbol)
+                             (when (eq symbol live) (throw 'found 'early-exit))))
+                 'missing)))
+  (terpri))
