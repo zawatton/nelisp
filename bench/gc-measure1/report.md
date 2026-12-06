@@ -45,9 +45,10 @@ artifacts in every arm.
 - Pauses are index entry through completed sweep and policy rearm,
   immediately before the collector publishes the updated elapsed value.
   The tracer subtracts time spent handling its stops. Public GC totals
-  and GC shares come from plain runs, or from a timing trace for a row
-  with no plain equivalent. The full census is a separate, heavier pass
-  and its public wall and GC times are omitted from comparisons.
+  and GC shares in the workload table come from the timing traces.
+  The threshold comparison and explicit pause-floor results use plain
+  runs. The full census is a separate, heavier pass and its public
+  wall and GC times are omitted from comparisons.
 - [Collection receipts](collections.csv) include timing passes and the
   separate heap census. Arena span is the sum of used chunk extents and
   can include holes. Reserved bytes are mappings, and sweep-live bytes
