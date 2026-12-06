@@ -216,6 +216,12 @@ inspecting a literal lambda / closure body."
       (put function 'emacs-eval--autoload-thunk-object nil))
     definition))
 
+(unless (fboundp 'autoloadp)
+  (defun autoloadp (object)
+    "Return non-nil when OBJECT is an autoload object."
+    (or (and (consp object) (eq (car object) 'autoload))
+        (emacs-eval--autoload-thunk-p object))))
+
 (defun nelisp--defalias-late (symbol definition &optional docstring)
   "Install SYMBOL as a late-bound alias for DEFINITION."
   (ignore docstring)

@@ -1650,15 +1650,6 @@ GNU subr.el: `defvar' followed by `make-variable-buffer-local'.
   "Return the cdr of OBJECT if it is a cons cell, otherwise nil."
   (if (consp object) (cdr object) nil))
 
-(unless (fboundp 'autoloadp)
-  (defun autoloadp (object)
-    "Non-nil if OBJECT is an autoload."
-    (and (consp object) (eq 'autoload (car object))))
-  ;; GNU's defsubst sets these properties on the public symbol.
-  (put 'autoloadp 'side-effect-free 'error-free)
-  (put 'autoloadp 'speed -1)
-  (put 'autoloadp 'byte-optimizer 'byte-compile-inline-expand))
-
 ;; Doc 143 worklist A (WRITE): delq/delete were void in the reader runtime
 ;; (not in source).  List forms (the dominant use); rebuild semantics.
 (defun delq (elt list)
@@ -28630,13 +28621,8 @@ Return a non-symbol OBJECT itself. Signal an error for cyclic aliases."
 (unless (fboundp 'macrop)
   (defun macrop (object)
     "Non-nil if and only if OBJECT is a macro."
-    (let ((definition (if (symbolp object) (indirect-function object) object)))
-      (when (consp definition)
-        (let ((head (car definition)))
-          (or (eq 'macro head)
-              (and (eq 'autoload head)
-                   (memq (nth 4 definition) '(macro t))))))))
-  (put 'macrop 'side-effect-free t))
+    (let ((def (indirect-function object)))
+      (and (consp def) (eq (car def) 'macro) t))))
 
 ;; `func-arity' is a core introspection primitive in GNU Emacs, but the
 ;; standalone reader has no function metadata beyond its callable shape.

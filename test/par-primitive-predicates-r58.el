@@ -44,11 +44,7 @@
              (get 'macrop 'side-effect-free)))
 (terpri)
 
-;; GNU supplies these as builtins or source definitions. Exercise the
-;; candidate's registration without selecting a nondefault execution tier.
-(prin1 (or (not (boundp 'nelisp--fx-table))
-           (and (not (fboundp 'emacs-stub--indirect-function))
-                (not (byte-code-function-p (symbol-function 'car-safe)))
-                (not (byte-code-function-p (symbol-function 'cdr-safe)))
-                (not (byte-code-function-p (symbol-function 'macrop))))))
+(prin1 (list (byte-code-function-p (symbol-function 'macrop))
+             (file-name-nondirectory (or (symbol-file 'macrop 'defun) ""))
+             (not (fboundp 'emacs-stub--indirect-function))))
 (terpri)

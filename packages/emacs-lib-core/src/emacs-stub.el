@@ -514,7 +514,6 @@ primitive replacements just because they use the same symbol name.")
 (unless (fboundp 'special-form-p)
   (defun special-form-p (object) (ignore object) nil))
 
-
 (unless (fboundp 'symbol-value)
   (defun symbol-value (symbol)
     (if (boundp symbol)

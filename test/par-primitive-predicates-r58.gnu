@@ -3,4 +3,4 @@
 (t t nil nil (cyclic-function-indirection t))
 (nil nil nil (macro t) t nil (macro t) (t))
 (error-free byte-compile-inline-expand -1 t)
-t
+(t "subr.elc" t)

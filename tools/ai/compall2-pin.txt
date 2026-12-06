@@ -1,6 +1,3 @@
-car-safe
-cdr-safe
-autoloadp
 macrop
 macroexpand--all-toplevel
 read
