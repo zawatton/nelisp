@@ -33,3 +33,8 @@
 (par-json-serialize-case invalid-surrogate (json-serialize (string #xd800)))
 (par-json-serialize-case float-output
   (let ((float-output-format "%.2f")) (json-serialize 1.23456)))
+(par-json-serialize-case large-unicode-output
+  (let* ((value (propertize "é😀" 'face 'bold))
+         (text (json-serialize (make-vector 20000 value))))
+    (list (length text) (multibyte-string-p text)
+          (get-text-property 2 'face text) (secure-hash 'sha256 text))))

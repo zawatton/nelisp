@@ -10,3 +10,4 @@
 (invalid-unibyte ((wrong-type-argument json-value-p "Á©") "Wrong type argument: json-value-p, \"\\351\""))
 (invalid-surrogate ((wrong-type-argument json-value-p "í €") "Wrong type argument: json-value-p, \"í €\""))
 (float-output "1.23456")
+(large-unicode-output (180001 nil nil "28300fc9040a3ffa0e09a4b7c110f76b63426f7264cae135b65d940d42d917c0"))
