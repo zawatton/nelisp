@@ -189,6 +189,12 @@ defcustom and defun evaluation."
   (dotimes (_ n)
     (setq selfgate-sink (window-live-p (selected-window)))))
 
+(defun selfgate-to (n)
+  "Read the type of an ordinary record."
+  (let ((object (record 'selfgate-record 1)))
+    (dotimes (_ n)
+      (setq selfgate-sink (type-of object)))))
+
 (defun selfgate-run ()
   "Run the row named by SELFGATE_ROW for SELFGATE_N iterations."
   (setq gc-cons-threshold most-positive-fixnum)

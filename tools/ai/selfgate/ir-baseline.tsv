@@ -30,3 +30,5 @@ wtb	2000	2054483
 blv	20000	20658
 dfv	20000	13778
 wlp	20000	34460
+# Ordinary record type-of on r67, with the row loaded from source.
+to	20000	9915

@@ -101,7 +101,7 @@
 
 ;;; Window struct
 
-(cl-defstruct (emacs-window
+(nelisp-ec--defstruct (emacs-window
                (:constructor emacs-window--make)
                (:copier      emacs-window--copy-shallow)
                (:predicate   emacs-window-p))
@@ -1405,7 +1405,7 @@ The list format is compatible with Emacs: each entry is
 
 ;;; D'. window-configuration
 
-(cl-defstruct (emacs-window-configuration
+(nelisp-ec--defstruct (emacs-window-configuration
                (:constructor emacs-window-configuration--make)
                (:copier      nil)
                (:predicate   emacs-window-configuration-p))

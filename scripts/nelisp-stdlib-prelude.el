@@ -28623,34 +28623,7 @@ argument end extends over right padding (textprop.c:2123)."
 
 (unless (fboundp 'type-of)
   (defun type-of (x)
-    "Return a symbol naming the primitive type of X (Doc 22 A13).
-Callable conses report `function'/`subr'; otherwise composed from the
-native predicates.
-
-A hash table and a record both fell through to the final catchall
-below and misreported `cons' -- measured directly, not assumed: this
-substrate's hash tables are internally a tagged cons (`consp'/`listp'
-both answer t for one, `car' exposes the internal `[hash-table ...]'
-vector), so the plain `(consp x) 'cons)' branch below already caught
-them before this fix and had to be pre-empted, not merely supplemented
--- and a record's `consp' is nil, so it fell all the way to the final
-`(t 'cons)' default with nothing catching it earlier either.  The
-record branch returns `(aref x 0)', matching Emacs 31.1's own
-`Ftype_of' (verified: `(type-of (record 'foo 1))' -> `foo', and
-`(type-of (record 42 1))' -> `42' -- a non-symbol first slot is
-returned verbatim), except that a first slot which is itself a record
-of more than one slot -- a class object -- yields that record's slot 1,
-the class name (`(type-of (record (record 'cls 'myname) 1))' ->
-`myname', `(type-of (record (record 'cls) 1))' -> `#s(cls)').
-Records are tested first: `recordp' is native from the start, nothing
-earlier in the chain answers t for a record, and record types are what
-struct predicates ask about most.
-`cl-type-of' does not exist in this runtime (verified: `fboundp' is
-nil), so there is nothing else to update for that name."
-    ;; libcomp: GNU `Ftype_of' is one switch on the tag; the common
-    ;; immediate types are tested first here, before the tests that call
-    ;; out (char-table, hash table, function kinds).  None of them is a
-    ;; char-table, record or hash table (a hash table is a tagged cons).
+    "Return X's basic GNU Emacs type, or the name stored in a record."
     (cond
      ((null x) 'symbol)
      ((stringp x) 'string)
@@ -28662,11 +28635,25 @@ nil), so there is nothing else to update for that name."
      ;; library call (about 3 us of the former 4.8 us for a buffer).  The
      ;; only record char-table is the bootstrap syntax table, and a record
      ;; is never a native sub-char-table.
-     ((nelisp--native-recordp x)
-      (let ((ty (aref x 0)))
-        (cond ((and (eq ty 'nelisp--syntax-table) (char-table-p x)) 'char-table)
-              ((and (nelisp--native-recordp ty) (> (length ty) 1)) (aref ty 1))
-              (t ty))))
+     ;; A short, explicit mapping leaves ordinary record names and class
+     ;; objects alone. The record slots retain their internal tags.
+     ((recordp x)
+      (let ((tag (aref x 0)))
+        (cond
+         ((symbolp tag)
+          (or (cdr (assq tag '((nelisp-buffer . buffer)
+                              (nelisp-ec-buffer . buffer)
+                              (emacs-window . window)
+                              (emacs-frame . frame)
+                              (nelisp-marker . marker)
+                              (nelisp-marker-ins . marker)
+                              (nelisp-overlay . overlay)
+                              (emacs-window-configuration . window-configuration))))
+              (if (and (eq tag 'nelisp--syntax-table) (char-table-p x))
+                  'char-table
+                tag)))
+         ((and (recordp tag) (> (length tag) 1)) (aref tag 1))
+         (t tag))))
      ;; No char-table is a cons or a float (a library char-table is a
      ;; vector, a native one an opaque object); `char-table-p' is a library
      ;; call (about 1.5 us).
@@ -28680,15 +28667,28 @@ nil), so there is nothing else to update for that name."
      ;; A Lisp primitive (a marked closure) reports as the subr it stands for.
      ((nelisp--lisp-primitive-p x) 'subr)
      ((nelisp--closure-p x) 'interpreted-function)
-     ((and (consp x) (eq (car x) 'builtin)) 'subr)
+     ((consp x)
+      (let ((tag (car x)))
+        (cond
+         ((eq tag 'builtin) 'subr)
+         ((memq tag '(emacs-cc-font-2--font-spec font-spec)) 'font-spec)
+         ((eq (car-safe tag) 'nemacs-frame) 'frame)
+         (t 'cons))))
      ((and (fboundp 'subrp) (subrp x)) 'subr)
-     ((consp x) 'cons)
      ((symbolp x) 'symbol)
      ((symbol-with-pos-p x) 'symbol-with-pos)
      ((stringp x) 'string)
      ((integerp x) 'integer)
      ((floatp x) 'float)
-     ((vectorp x) 'vector)
+     ((vectorp x)
+      (let ((tag (and (> (length x) 0) (aref x 0))))
+        (cond
+         ((memq tag '(font-spec font-entity font-object)) tag)
+         ((eq tag 'emacs-server-client-polyfills-terminal) 'terminal)
+         ((memq tag '(nelisp-buffer-pipe emacs-process-fallback network-process
+                       pipe-process :emacs-process-events #x70726f63))
+          (if (processp x) 'process 'vector))
+         (t 'vector))))
      ((and (fboundp 'bool-vector-p) (bool-vector-p x)) 'bool-vector)
      (t 'cons))))
 
