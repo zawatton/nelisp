@@ -1938,7 +1938,7 @@ strings or comments, and calls with any non-literal argument, are kept."
     ;; Publish the Custom metadata needed during bootstrap.  The complete
     ;; generated autoload table remains available through the vendor path.
     ("vendor/emacs-lisp/loaddefs.el"
-     customize-package-emacs-version-alist
+     customize-package-emacs-version-alist no-byte-compile
      calendar treesit-install-language-grammar
      cvs-examine cvs-status cvs-quickdir
      cvs-dired-action cvs-dired-use-hook cvs-dired-noselect))

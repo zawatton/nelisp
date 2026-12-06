@@ -68,8 +68,8 @@
 
 (defun nelisp-vendor-source--form-name (form)
   "Return the static function name defined or aliased by FORM.
-For `defalias', `autoload' and single-variable `setq', index only
-a literal symbol name."
+For `defalias', `autoload', single-variable `setq' and safe file-local
+variable declarations, index only a literal symbol name."
   (pcase (car-safe form)
     ((or 'defun 'defsubst 'defmacro 'defvar 'defconst 'defcustom 'pcase-defmacro
          'define-derived-mode)
@@ -86,6 +86,11 @@ a literal symbol name."
         ((and (consp name) (eq (car name) 'quote)
               (symbolp (cadr name)))
          (cadr name)))))
+    ('put
+     (when (equal (caddr form) '(quote safe-local-variable))
+       (let ((name (cadr form)))
+         (and (eq (car-safe name) 'quote) (symbolp (cadr name))
+              (cadr name)))))
     ('setq
      (and (= (length form) 3)
           (symbolp (cadr form))
