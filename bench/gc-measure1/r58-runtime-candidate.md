@@ -37,6 +37,25 @@ The warm loaded and cons medians moved down in the replay. The
 fresh wall median moved up, with a lower maximum, and the stable
 fresh-image Ir gain is small.
 
+## What the dumped objects explain
+
+The stock r58 FLAT payload has 2,220,983 headers in 101,306,776
+bytes. A dump walker counted 1,960,152 blocks of 24 bytes, the
+serialized size of an ordinary cons. Block size alone does not
+identify the Lisp type. Charging those blocks the measured r58
+short-list rate of 34.75 ns per cons gives 68.1 ms. Charging that
+rate to the whole image gives 77.2 ms. This puts the traversal in
+the range of the owner's 66–86 ms floor. The estimate leaves out
+mixed-type rates, index construction, roots and sweep, and does
+not explain the 112 ms mark phases measured on this host by itself.
+
+GNU Emacs 31.1 does traverse reachable hot dumped objects, such as
+conses and mutable vectors. In `src/alloc.c`, `cons_marked_p` and
+`set_cons_marked` use side marks for dumped conses. The vector path
+checks the cold address range before reading the header of a dumped
+bool vector, and the float path skips dumped cold floats. GNU clears dump side
+marks in `gc_sweep` and does not sweep that dumped object storage.
+
 The type results use CPU phase deltas from three matched warm-floor
 runs per arm. The cons rate counts cells. A closure includes its
 captured cons. The interval fixture subtracts a matched plain string
