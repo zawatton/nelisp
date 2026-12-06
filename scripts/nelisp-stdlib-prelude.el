@@ -12944,16 +12944,22 @@ The character before POS sits at POS - 2 in the 0-based text."
         (when (> pos start)
           (aset m 2 (if (> pos end) (- pos delta) start)))))))
 
-(defun nelisp-buffer--deletion-marker-adjustments (buffer from to)
-  "Return undo adjustments for markers in BUFFER between FROM and TO."
-  (let (records)
+(defvar nelisp--delete-marker-undo nil
+  "Buffer requesting undo marker records, then the records from its deletion.")
+
+(defun nelisp-buffer--deletion-marker-adjustments (buffer from to &optional shift)
+  "Return undo adjustments for markers in BUFFER between FROM and TO.
+When SHIFT is non-nil, also adjust the markers for that deletion."
+  (let ((length (- to from)) records)
     (nelisp-buffer--do-markers (marker buffer)
       (let ((pos (aref marker 2)))
         (when (<= from pos to)
           (let ((back (- (if (eq (aref marker 0) 'nelisp-marker-ins) to from)
                          pos)))
             (unless (= back 0)
-              (push (cons marker back) records))))))
+              (push (cons marker back) records))))
+        (when (and shift (> pos from))
+          (aset marker 2 (if (> pos to) (- pos length) from)))))
     records))
 
 (defun nelisp-buffer--shift-text-properties-on-insert (buf at len)
@@ -13114,7 +13120,10 @@ properties to maintain (`nelisp-insert' with a string does those).  The bookkeep
       (setf (nelisp-buffer-tick b)
             (+ (nelisp-buffer-tick b) (nelisp--case-modiff-ticks delta)))
       (when (nelisp-buffer-markers b)
-        (nelisp-buffer--shift-markers-on-delete b s e))
+        (if (eq b nelisp--delete-marker-undo)
+            (setq nelisp--delete-marker-undo
+                  (nelisp-buffer--deletion-marker-adjustments b s e t))
+          (nelisp-buffer--shift-markers-on-delete b s e)))
       (when ovt
         (nelisp-buffer--shift-overlays-on-delete b s e))
       (when (nelisp-buffer-text-properties b)

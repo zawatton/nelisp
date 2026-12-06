@@ -249,6 +249,9 @@ native buffer family and this bridge must not replace it.")
 (defvar emacs-buffer-builtins--indirect-families (make-hash-table :test 'eq)
   "Base buffer to buffers sharing its text, including the base itself.")
 
+(defvar emacs-buffer-builtins--indirect-insert-owner nil
+  "Buffer whose public insert is responsible for moving its siblings.")
+
 (defun emacs-buffer-builtins--indirect-family (buffer)
   "Return BUFFER's shared-text family, or nil for an ordinary buffer."
   (let* ((ext (gethash buffer emacs-buffer--state))
@@ -392,7 +395,9 @@ the standalone VM runs such a function several times slower."
          (marker-length (and marker-insert-p (stringp (car args))
                             (length (car args))))
          (family (emacs-buffer-builtins--indirect-family buffer)))
-    (if (not family)
+    (if (or (not family)
+            (and (eq operation 'insert)
+                 (eq buffer emacs-buffer-builtins--indirect-insert-owner)))
         (prog1 (apply orig args)
           (when (buffer-live-p buffer)
             (when (and marker-length (> marker-length 0)
@@ -696,11 +701,16 @@ called directly."
         (if (null peers)
             (prog1 (apply #'emacs-buffer-builtins--unshared-insert args)
               (emacs-buffer-builtins--share-current-text))
-          (let ((start (point)) (size (buffer-size)))
-            (prog1 (apply #'emacs-buffer-builtins--unshared-insert args)
-              (emacs-buffer-builtins--adjust-peers
-               peers 'insert start start (- (buffer-size) size))
-              (emacs-buffer-builtins--share-current-text)))))))
+          (let ((start (point)) (size (buffer-size))
+                (emacs-buffer-builtins--indirect-insert-owner (current-buffer)))
+            ;; The raw insert may fall back to the advised Lisp edit.  Only
+            ;; this outer operation publishes, even if a later arg errors.
+            (unwind-protect
+                (apply #'emacs-buffer-builtins--unshared-insert args)
+              (let ((added (- (buffer-size) size)))
+                (when (> added 0)
+                  (emacs-buffer-builtins--adjust-peers peers 'insert start start added)
+                  (emacs-buffer-builtins--share-current-text)))))))))
   (defun emacs-buffer-builtins--shared-insert-before-markers (&rest args)
     "`insert-before-markers' that publishes the edit to indirect siblings.
 Its native body reaches `nelisp-insert-before-markers', which already moves
@@ -1127,23 +1137,32 @@ insdel.c insert_from_string_before_markers records undo like `insert'."
     (if (eq buffer-undo-list t)
         (funcall orig start end)
       (emacs-buffer-builtins--deletion-recording
-       beg finish (lambda () (funcall orig start end))))))
+       beg finish (lambda () (funcall orig start end)) t))))
 
-(defun emacs-buffer-builtins--deletion-recording (beg end thunk)
+(defun emacs-buffer-builtins--deletion-recording (beg end thunk &optional shift-records)
   "Run THUNK, the primitive deletion of BEG..END, and record it for undo.
 Callers run this inside the change protocol, between `before-change-functions'
 and `after-change-functions', as del_range_2 calls record_delete: the text,
 point and markers are those after the before hooks, and an error in an after
-hook does not lose the record."
+hook does not lose the record.  SHIFT-RECORDS means THUNK can record marker
+adjustments as it shifts the native buffer's markers."
   (if (or (not (boundp 'buffer-undo-list)) (eq buffer-undo-list t)
           (not (fboundp 'files--record-delete)) (>= beg end))
       (funcall thunk)
     (let* ((string (buffer-substring beg end))
            (point-before (point))
            (unmodified (not (buffer-modified-p)))
-           (markers (files--deletion-marker-adjustments beg end))
+           (capture (and shift-records
+                         (nelisp-buffer-markers nelisp--current-buffer)
+                         nelisp--current-buffer))
+           (markers (unless shift-records (files--deletion-marker-adjustments beg end)))
            (undo-before buffer-undo-list)
-           (result (funcall thunk)))
+           (result (if capture
+                       (let ((nelisp--delete-marker-undo capture))
+                         (prog1 (funcall thunk)
+                           (unless (eq nelisp--delete-marker-undo capture)
+                             (setq markers nelisp--delete-marker-undo))))
+                     (funcall thunk))))
       ;; Only the primitive ran between the two reads (no hooks), so a moved
       ;; head means the primitive recorded this deletion itself.
       (when (eq buffer-undo-list undo-before)
