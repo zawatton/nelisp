@@ -234,8 +234,26 @@ PY
   bad_index="$work/bad-start-index.bin"
   cp "$binary.cold" "$bad_index"
   python3 - "$bad_index" <<'PYCODE'
+import struct
 import sys
-with open(sys.argv[1], "r+b") as stream:
+from pathlib import Path
+
+path = Path(sys.argv[1])
+data = path.read_bytes()
+span, = struct.unpack_from("<Q", data, 8)
+bitmap_size = (((span >> 6) + 16 + 65535) // 65536) * 65536
+expected = bytearray(bitmap_size)
+cursor = 0
+while cursor < span:
+    size, = struct.unpack_from("<Q", data, 5120 + cursor)
+    if size < 16 or size % 8 or cursor + size > span:
+        raise SystemExit(f"invalid emitted header at offset {cursor}")
+    granule = (cursor + 8) // 8
+    expected[granule // 8] |= 1 << (granule % 8)
+    cursor += size
+if expected != data[-bitmap_size - 8:-8]:
+    raise SystemExit("persisted start bitmap disagrees with emitted headers")
+with path.open("r+b") as stream:
     stream.seek(-9, 2)
     value = stream.read(1)
     stream.seek(-9, 2)
