@@ -139,8 +139,6 @@ A `message' in between, or a new command, starts a new echo text."
 (when (fboundp 'nl-ffi-call)
   (defvar print-quoted t))
 (defvar print-gensym nil)
-(defvar print-continuous-numbering nil)
-(defvar print-number-table nil)
 (defvar print-charset-text-property 'default)
 (defvar print-unreadable-function nil)
 (when (fboundp 'nl-ffi-call)
