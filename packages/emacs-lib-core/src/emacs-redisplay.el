@@ -2656,11 +2656,14 @@ identification, help echo and mouse maps).")
 (defvar emacs-redisplay--trace-public-fn-index-table :unloaded)
 
 (defun emacs-redisplay--trace-public-fn-index (function)
-  "Return FUNCTION's index in the fixed public function list, or -1."
+  "Return FUNCTION's index in the fixed public function list, or -1.
+The list is read once from the file named by the environment variable
+NELISP_REDISPLAY_TRACE_FNS, one function name per line.  Without it,
+every index is -1."
   (when (eq emacs-redisplay--trace-public-fn-index-table :unloaded)
     (let ((table (make-hash-table :test #'equal))
-          (path "/dev/shm/claude-luna-undo/r37/public-fns.txt"))
-      (when (file-readable-p path)
+          (path (getenv "NELISP_REDISPLAY_TRACE_FNS")))
+      (when (and path (> (length path) 0) (file-readable-p path))
         (with-temp-buffer
           (insert-file-contents path)
           (goto-char (point-min))
