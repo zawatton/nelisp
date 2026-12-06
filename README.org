@@ -813,7 +813,7 @@ include =call-true=, =call-current=, =call-buffer=, =call-sleep=,
 The last row retains 150 exited handles before timing the zero-time wait.
 Use =R58_COLD=1 R58_COUNT=1= with =call-true= to time the first call in
 each fresh dump. For the file visit rows, each engine visits =README.md=
-first and then times the visit to =index.html=.
+first and then times the visit to =index.html= in Fundamental mode.
 
 *** Historical standalone tarball deployment
 
