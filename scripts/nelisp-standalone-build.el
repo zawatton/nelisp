@@ -14904,11 +14904,16 @@ argument (reachability + in-arena bounds checks).")
                (let* ((s (wf_arg_ptr args 0)))
                  (if (= (m5_forced_multibyte_p s) 1) 3 (nl_s1_case_string s tbl)))
              3)))))
-    ;; The optional TABLE selects live char-table slots for non-ASCII
-    ;; characters.  A non-table non-nil value limits the kernel to ASCII.
+    ;; The optional TABLE selects live char-table slots for non-ASCII.
+    ;; BINDINGS asks for the live width table and declines display overrides.
     ((:lit "nelisp--string-width-fast") :word .
      (let* ((w (wf_arg_word args 0)) (wt (nl_val_tag w))
-            (ranges (wf_arg_word args 1)))
+            (ranges (wf_arg_word args 1))
+            (optional (nl_cons_cdr_word (nl_cons_cdr_word args)))
+            (third (if (and (/= optional 0) (= (nl_val_tag optional) 7))
+                       optional 3))
+            (fourth (nl_cons_cdr_word third))
+            (bindings (if (= fourth 0) 3 (nl_cons_car_word fourth))))
        (cond
         ;; With no range table, count printable ASCII bytes on a string
         ;; without intervals. Legacy string views take the usual path.
@@ -14917,17 +14922,20 @@ argument (reachability + in-arena bounds checks).")
          (let ((width (nl_s1_w_printable_ascii (wf_arg_ptr args 0))))
            (if (< width 0) 3 (wf_write_int_w 0 width))))
         ((= (nl_val_tag ranges) 8)
-           (let* ((table (wf_arg_word args 2))
-                  (width-table (if (or (= table 0) (= table 3)) 0
-                                 (if (= (bf_nemacs_char_table_owned_vector_p table) 1)
-                                     table 1)))
-                  (rv (wf_arg_ptr args 1))
-                  (width (if (= wt 2)
-                             (nl_s1_w_char (nl_word_payload w) rv width-table env)
-                           (if (= (m5_string_tag_p wt) 1)
-                               (nl_s1_w_string (wf_arg_ptr args 0) rv width-table env)
-                             -1))))
-             (if (< width 0) 3 (wf_write_int_w 0 width))))
+         (let* ((table (if (and (/= bindings 0) (= (nl_val_tag bindings) 8))
+                           (nl_s1_w_live_table bindings env)
+                         (nl_cons_car_word third))))
+           (if (= table -1) 3
+             (let* ((width-table (if (or (= table 0) (= table 3)) 0
+                                   (if (= (bf_nemacs_char_table_owned_vector_p table) 1)
+                                       table 1)))
+                    (rv (wf_arg_ptr args 1))
+                    (width (if (= wt 2)
+                               (nl_s1_w_char (nl_word_payload w) rv width-table env)
+                             (if (= (m5_string_tag_p wt) 1)
+                                 (nl_s1_w_string (wf_arg_ptr args 0) rv width-table env)
+                               -1))))
+               (if (< width 0) 3 (wf_write_int_w 0 width))))))
         (t 3))))
     ;; strings1: (nelisp--base64-encode STRING LINE-BREAK PAD URL), GNU
     ;; base64_encode_1; nil for a multibyte string with non-ASCII text.
@@ -46211,12 +46219,11 @@ backtrace printer needed `m5_prin1' and its own transitive closure.")
       string=)
     ((2 . 3)
       try-completion all-completions test-completion assoc assoc-string gethash make-string wrf
-      nelisp-process-read-output nelisp-socket-connect nelisp-socket-listen plist-get
-      nelisp--string-width-fast)
+      nelisp-process-read-output nelisp-socket-connect nelisp-socket-listen plist-get)
     ((2 . 5)
       alist-get)
     ((2 . 4)
-      nelisp--readdir-scan-raw)
+      nelisp--readdir-scan-raw nelisp--string-width-fast)
     ((3 . 3)
       nelisp--local-file-test nelisp--region-u8-set nelisp--region-i64-set
       nelisp--make-native-sub-char-table
@@ -78443,6 +78450,44 @@ retains the checkout default. Application outputs still go to OUTPUT."
               (let ((width (nl_word_payload value)))
                 (if (<= width 1024) width -1)))
              (t -1)))))))
+    (defun nl_s1_w_bound_value (bindings index env)
+      (let* ((symbol (nl_vector_slot_word bindings index))
+             (tag (nl_val_tag symbol)))
+        (if (or (= tag 4) (= tag 16))
+            (nl_sym_find_value_w env symbol 0)
+          0)))
+    ;; The startup standard display table is allocated but empty.
+    ;; Inspect its actual slots so in-place edits take effect immediately.
+    (defun nl_s1_w_empty_display_p (table)
+      (if (or (= table 2) (= table 3)) 1
+        (if (or (= table 0) (= (bf_nemacs_char_table_owned_vector_p table) 0)) 0
+          (if (or (/= (nl_vector_slot_word table 2) 3)
+                  (/= (nl_vector_slot_word table 3) 3)) 0
+            (let* ((state (nl_lct_owner_state table)))
+              (if (= state 0) 0
+                (if (/= (nl_record_slot_word state 1) 3) 0
+                  (let* ((root (nl_record_slot_word state 0)))
+                    (if (or (/= (nl_val_tag root) 8)
+                            (/= (nl_vector_length root) 64)) 0
+                      (let* ((slots (+ (nl_word_payload root) 8)) (i 0))
+                        (seq
+                         (while (and (< i 64) (= (ptr-read-u64 slots (* i 8)) 3))
+                           (setq i (+ i 1)))
+                         (if (= i 64) 1 0))))))))))))
+    (defun nl_s1_w_live_table (bindings env)
+      (if (/= (nl_vector_length bindings) 4) -1
+        (let* ((buffer (nl_s1_w_bound_value bindings 0 env))
+               (standard (nl_s1_w_bound_value bindings 1 env)))
+          (if (or (and (/= buffer 2) (/= buffer 3))
+                  (= (nl_s1_w_empty_display_p standard) 0))
+              -1
+            (let* ((cjk (nl_s1_w_bound_value bindings 2 env)))
+              (if (= cjk 2) 3
+                (if (= cjk 0) -1
+                  (let* ((table (nl_s1_w_bound_value bindings 3 env)))
+                    (cond ((or (= table 2) (= table 0)) -1)
+                          ((= table 3) 7)
+                          (t table))))))))))
     (defun nl_s1_w_printable_ascii (s)
       (let* ((n (m5_strlen s)) (bytes (nl_bi_strptr s)) (i 0) (width n))
         (seq

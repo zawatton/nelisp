@@ -28287,19 +28287,25 @@ reflects the table's current contents."
           width)
       (nelisp--character-width char))))
 
+(defconst nelisp--width-bindings
+  [buffer-display-table standard-display-table cjk-char-width-table-list char-width-table]
+  "Bindings read by the native width kernel before using the fallback policy.")
+
 (defun char-width (char)
   "Return the number of columns CHAR occupies when displayed."
   (unless (characterp char)
     (signal 'wrong-type-argument (list 'characterp char)))
-  (let ((table (nelisp--active-display-table)))
-    (cond
-     ((and table
-           (not (nelisp--display-table-empty-p table))
-           (not (and (< char 128)
-                     (nelisp--display-table-ascii-plain-p table))))
-      (nelisp--display-char-width char table))
-     ((and (<= 32 char) (< char 127)) 1)
-     (t (nelisp--character-width char)))))
+  (or (nelisp--string-width-fast char nelisp--format-width-ranges nil
+                                 nelisp--width-bindings)
+      (let ((table (nelisp--active-display-table)))
+        (cond
+         ((and table
+               (not (nelisp--display-table-empty-p table))
+               (not (and (< char 128)
+                         (nelisp--display-table-ascii-plain-p table))))
+          (nelisp--display-char-width char table))
+         ((and (<= 32 char) (< char 127)) 1)
+         (t (nelisp--character-width char))))))
 
 (defun string-width (string &optional from to)
   "Return the display width of STRING (or its FROM..TO part) in columns."
