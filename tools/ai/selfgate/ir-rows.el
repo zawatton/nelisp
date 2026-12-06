@@ -80,6 +80,18 @@ load evaluates them.")
   (dotimes (_ n)
     (dolist (f selfgate-forms) (eval f t))))
 
+(defun fxc-undef2 (x) (fxc-nothere2 x))
+(defun fxc-nothere2 (x) (+ x 1))
+
+(defun selfgate-native-fx (n)
+  "Call a prepared FX closure from the baked fxc-undef2 native row."
+  (nelisp--fx-register 'fxc-undef2)
+  (unless (nelisp-nc-select 'fxc-undef2 'native)
+    (error "Missing fxc-undef2 native row"))
+  (nelisp--fx-register 'fxc-nothere2)
+  (dotimes (_ 8) (fxc-undef2 7))
+  (dotimes (_ n) (setq selfgate-sink (fxc-undef2 7))))
+
 (defun selfgate-run ()
   "Run the row named by SELFGATE_ROW for SELFGATE_N iterations."
   (setq gc-cons-threshold most-positive-fixnum)
