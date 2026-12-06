@@ -136,6 +136,23 @@ load evaluates them.")
       (syntax-ppss-flush-cache (point-min))
       (font-lock-ensure))))
 
+(defun selfgate-jp (n)
+  "Parse a JSON array of 2,000 small objects."
+  (let ((text (concat "[" (mapconcat #'identity
+                                    (make-list 2000 "{\"id\":42,\"name\":\"a small object\"}")
+                                    ",") "]")))
+    (dotimes (_ n)
+      (setq selfgate-sink (json-parse-string text)))))
+
+(defun selfgate-js (n)
+  "Serialize a vector of 2,000 two-key alists."
+  (let ((objects (vconcat
+                  (mapcar (lambda (i) (list (cons 'id i)
+                                           (cons 'name "a small object")))
+                          (number-sequence 1 2000)))))
+    (dotimes (_ n)
+      (setq selfgate-sink (json-serialize objects)))))
+
 (defun selfgate-run ()
   "Run the row named by SELFGATE_ROW for SELFGATE_N iterations."
   (setq gc-cons-threshold most-positive-fixnum)
