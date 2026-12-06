@@ -25,8 +25,14 @@
                 (set-buffer-multibyte (multibyte-string-p subject))
                 (insert subject)
                 (goto-char (point-min))
-                (let ((hit (re-search-forward regexp (point-max) t)))
-                  (prin1 (and hit (list hit (match-beginning 0) (match-end 0)))))))))
+                (when (and ascii (fboundp 'nlre--nat-anchored-program))
+                  (let ((entry (nlre--nat-anchored-program regexp case-fold-search t)))
+                    (unless (and entry (= 0 (logand (aref (car entry) 8) 32)))
+                      (error "ASCII POSIX lookup prepared wide classes: %S" regexp))))
+                (let ((at (looking-at regexp))
+                      (hit (re-search-forward regexp (point-max) t)))
+                  (prin1 (list at (and hit (list hit (match-beginning 0)
+                                                (match-end 0))))))))))
         (terpri)))))
 
 ;; Space and word ASCII bitmaps depend on the syntax table. Switching the

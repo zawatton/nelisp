@@ -2765,7 +2765,8 @@ an ASCII literal are tested with the same canonical ASCII set bitmap."
      ((and (eq tag :set) (not (nlre--nat-wide-set-p node)))
       (let* ((map (nlre--nat-set-map node))
              (wide (nlre--nat-set-hf node map)))
-        (unless (and wide nlre--nat-allow-cls)
+        (unless (and wide nlre--nat-allow-cls
+                     (not (eq nlre--nat-allow-cls 'ascii)))
           (let ((classes (nth 3 node)))
             (when (or (member "space" classes) (member "word" classes))
               (setq nlre--nat-syntax-bitmap t)))
@@ -3640,12 +3641,21 @@ EAGER permits a first-search snapshot."
 (defvar nlre--nat-anchored-programs (make-hash-table :test 'equal))
 (defvar nlre--nat-anchored-programs-fold (make-hash-table :test 'equal))
 
-(defun nlre--nat-anchored-program (regexp fold)
-  "Look up a program with all anchored matcher opcodes enabled."
+(defvar nlre--nat-anchored-ascii (make-hash-table :test 'equal))
+(defvar nlre--nat-anchored-ascii-fold (make-hash-table :test 'equal))
+
+(defun nlre--nat-anchored-program (regexp fold &optional ascii)
+  "Look up a program with all anchored matcher opcodes enabled.
+ASCII means the caller's buffer has one byte per character. Prefer
+bitmap-only sets in that case, declining if a high byte matters."
   (if nlre--nat-cls-enable
-      (nlre--nat-cache-entry
-       regexp (if fold nlre--nat-anchored-programs-fold nlre--nat-anchored-programs)
-       fold nil t 'any)
+      (if ascii
+          (nlre--nat-cache-entry
+           regexp (if fold nlre--nat-anchored-ascii-fold nlre--nat-anchored-ascii)
+           fold nil t 'ascii)
+        (nlre--nat-cache-entry
+         regexp (if fold nlre--nat-anchored-programs-fold nlre--nat-anchored-programs)
+         fold nil t 'any))
     (nlre--nat-program-syn regexp fold)))
 
 (defvar nlre--nat-bol-rejection nil
@@ -3657,7 +3667,9 @@ EAGER permits a first-search snapshot."
     (if (or (null buffer) (not (stringp regexp))
             (not (nlre--nat-layout-ok buffer)) search-spaces-regexp)
         t
-      (let* ((entry (nlre--nat-anchored-program regexp (and case-fold-search t)))
+      (let* ((entry (nlre--nat-anchored-program
+                     regexp (and case-fold-search t)
+                     (= (aref buffer 14) (aref buffer 18))))
              (narrowed (or (aref buffer 7) (aref buffer 8)))
              (program (car entry))
              (base (or (aref buffer 7) 1))
@@ -4335,7 +4347,8 @@ Use the whole accessible slice so a search bound cannot masquerade as ZV."
             (and (null (aref buffer 7)) (null (aref buffer 8))))
         t
       (let* ((fold (and case-fold-search t))
-             (entry (nlre--nat-anchored-program regexp fold)))
+             (entry (nlre--nat-anchored-program
+                     regexp fold (= (aref buffer 14) (aref buffer 18)))))
         (if (or (null entry)
                 (and (/= 0 (logand (aref (car entry) 8) 16))
                      (not (nlre--nat-class-properties-safe-p 0)))
