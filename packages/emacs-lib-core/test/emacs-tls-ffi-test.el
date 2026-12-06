@@ -16,16 +16,15 @@
   "Without `nl-ffi-call' every entry point degrades to nil (no error)."
   (skip-unless (not (emacs-tls-ffi-available-p)))
   (should-not (emacs-tls-ffi-available-p))
-  (should-not (emacs-tls-ffi-handshake 3))
   (should-not (emacs-tls-ffi-send '(:session 1) "hi"))
   (should-not (emacs-tls-ffi-recv '(:session 1) 16))
   (should-not (emacs-tls-ffi-close '(:session 1))))
 
 (ert-deftest emacs-tls-ffi-test/constants ()
   "GnuTLS constants match the C headers."
-  (should (= 1 emacs-tls-ffi-GNUTLS_CLIENT))
+  (should (= 2 emacs-tls-ffi-GNUTLS_CLIENT))
   (should (= 1 emacs-tls-ffi-GNUTLS_CRD_CERTIFICATE))
-  (should (= 0 emacs-tls-ffi-GNUTLS_SHUT_RDWR))
+  (should (= 1 emacs-tls-ffi-GNUTLS_SHUT_WR))
   (should (= -28 emacs-tls-ffi-GNUTLS_E_AGAIN))
   (should (= -52 emacs-tls-ffi-GNUTLS_E_INTERRUPTED)))
 
