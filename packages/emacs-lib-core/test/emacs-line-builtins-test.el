@@ -21,6 +21,7 @@
 
 (require 'ert)
 (require 'emacs-line-builtins)
+(require 'emacs-cc-indent-1)
 (require 'emacs-cc-search-1)
 (require 'cl-lib)
 
@@ -120,11 +121,110 @@
     ;; a=1 l=2 p=3 h=4 a=5 \n=6 b=7 e=8 t=9 a=10 \n=11 g=12 a=13 m=14 m=15 a=16
     (should (= 1 (emacs-line--bol-pos 1)))
     (should (= 1 (emacs-line--bol-pos 3)))
+    (should (= 1 (emacs-line--bol-pos 6)))
+    (should (= 7 (emacs-line--bol-pos 7)))
     (should (= 6 (emacs-line--eol-pos 3)))
     (should (= 7 (emacs-line--bol-pos 8)))
     (should (= 11 (emacs-line--eol-pos 8)))
     (should (= 12 (emacs-line--bol-pos 14)))
     (should (= 17 (emacs-line--eol-pos 14)))))
+
+(ert-deftest emacs-line-builtins-test/bol-scan-reads-bounded-backward-chunks ()
+  "A deep BOL lookup never copies more than one bounded suffix chunk."
+  (emacs-line-builtins-test--with-fresh-buffer
+      (concat (make-string 10000 ?a) "\né漢\nx")
+    (let ((original-substring (symbol-function 'nelisp-ec-buffer-substring))
+          (max-requested 0)
+          (requests 0))
+      (cl-letf (((symbol-function 'nelisp-ec-buffer-substring)
+                 (lambda (start end)
+                   (setq requests (1+ requests)
+                         max-requested
+                         (max max-requested (- end start)))
+                   (funcall original-substring start end))))
+        ;; At the second newline, multibyte characters still count as one
+        ;; buffer position each, and the preceding newline sets this BOL.
+        (should (= 10002 (emacs-line--bol-pos 10004)))
+        (should (<= max-requested emacs-line--bol-scan-chunk-size))
+        (should (= requests 1))
+        ;; A long line with no newline walks back in bounded pieces to bob.
+        (setq requests 0 max-requested 0)
+        (should (= 1 (emacs-line--bol-pos 10001)))
+        (should (> requests 1))
+        (should (<= max-requested emacs-line--bol-scan-chunk-size))))))
+
+(ert-deftest emacs-line-builtins-test/eol-scan-reads-bounded-forward-chunks ()
+  "A long EOL lookup copies only bounded forward chunks."
+  (emacs-line-builtins-test--with-fresh-buffer
+      (concat "é漢" (make-string 10000 ?a) "\nend")
+    (let ((original-substring (symbol-function 'nelisp-ec-buffer-substring))
+          (max-requested 0)
+          (requests 0))
+      (cl-letf (((symbol-function 'nelisp-ec-buffer-substring)
+                 (lambda (start end)
+                   (setq requests (1+ requests)
+                         max-requested
+                         (max max-requested (- end start)))
+                   (funcall original-substring start end))))
+        (should (= 10003 (emacs-line--eol-pos 1)))
+        (should (> requests 1))
+        (should (<= max-requested emacs-line--bol-scan-chunk-size))))))
+
+(ert-deftest emacs-line-builtins-test/vertical-motion-walks-only-nearby-lines ()
+  "No-wrap vertical motion is local, bounded, and respects narrowing."
+  (with-temp-buffer
+    (insert (apply #'concat (make-list 4000 "x\n")))
+    (goto-char (point-max))
+    (let ((original-before (symbol-function 'char-before))
+          (original-after (symbol-function 'char-after))
+          (char-reads 0))
+      (cl-letf (((symbol-function 'char-before)
+                 (lambda (&optional position)
+                   (setq char-reads (1+ char-reads))
+                   (funcall original-before position)))
+                ((symbol-function 'char-after)
+                 (lambda (&optional position)
+                   (setq char-reads (1+ char-reads))
+                   (funcall original-after position)))
+                ((symbol-function 'buffer-substring-no-properties)
+                 (lambda (&rest _args)
+                   (error "vertical motion must not copy the buffer"))))
+        (should (= -1 (emacs-cc-indent-1--vertical-motion -1)))
+        (should (= (- (point-max) 2) (point)))
+        (should (< char-reads 20))))
+    (erase-buffer)
+    (insert "first\né漢\nlast\n")
+    (goto-char 7)
+    (should (= 1 (emacs-cc-indent-1--vertical-motion 1)))
+    (should (= 10 (point)))
+    (should (= -1 (emacs-cc-indent-1--vertical-motion -1)))
+    (should (= 7 (point)))
+    (save-restriction
+      (narrow-to-region 7 (point-max))
+      (goto-char (point-max))
+      (should (= -1 (emacs-cc-indent-1--vertical-motion -1)))
+      (should (= 10 (point)))
+      (should (= -1 (emacs-cc-indent-1--vertical-motion -1)))
+      (should (= (point-min) (point)))
+      (should (= 0 (emacs-cc-indent-1--vertical-motion -1))))))
+
+(ert-deftest emacs-line-builtins-test/vertical-motion-clamps-at-bounds ()
+  "No-wrap vertical motion returns only the lines actually traversed."
+  (with-temp-buffer
+    (insert "a\nb")
+    (goto-char (point-min))
+    (should (= 0 (emacs-cc-indent-1--vertical-motion -2)))
+    (should (= 1 (emacs-cc-indent-1--vertical-motion 4)))
+    (should (= (point-max) (point)))))
+
+(ert-deftest emacs-line-builtins-test/vertical-motion-preserves-optional-column ()
+  "Display-path column hints select the corresponding character column."
+  (with-temp-buffer
+    (insert "abc\nxyz")
+    (goto-char 5)
+    (let ((noninteractive nil))
+      (should (= -1 (emacs-cc-indent-1--vertical-motion (cons 2 -1))))
+      (should (= 3 (point))))))
 
 ;;;; C. Polyfill body bobp / eobp via lambda (= bypasses host shadow)
 

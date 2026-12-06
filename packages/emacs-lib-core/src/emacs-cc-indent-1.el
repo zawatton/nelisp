@@ -53,41 +53,73 @@ See GNU Emacs `compute-motion' for the argument semantics."
               (when (= v 0) (setq prev h))))))
       (list pos h v prev contin))))
 
+(defun emacs-cc-indent-1--line-start (&optional position)
+  "Return the current narrowed buffer's line start at POSITION.
+When POSITION is omitted, use point."
+  (save-excursion
+    (when position (goto-char position))
+    (let ((minimum (point-min)))
+      (while (and (> (point) minimum) (not (eq (char-before) ?\n)))
+        (backward-char 1))
+      (point))))
+
+(defun emacs-cc-indent-1--vertical-motion (lines &optional cur-col)
+  "Move point by LINES no-wrap lines and return the number traversed.
+CUR-COL is accepted for compatibility but does not affect destinations."
+  (let* ((cols (and (consp lines) (car lines)))
+         (n (if (consp lines) (cdr lines) lines))
+         (minimum (point-min))
+         (maximum (point-max))
+         (start (emacs-cc-indent-1--line-start))
+         (remaining (abs (if (integerp n) n
+                           (signal 'wrong-type-argument (list 'fixnump n)))))
+         (moved 0)
+         (column 0)
+         end)
+    ;; The fallback maps each buffer line to one screen line without wrapping.
+    ;; Visit only the lines traversed instead of copying and rescanning the
+    ;; entire narrowed buffer.
+    (ignore cur-col)
+    (if (< n 0)
+        (while (> remaining 0)
+          ;; Step over the separator before finding the previous line's BOL.
+          (if (<= start minimum)
+              (setq remaining 0)
+            (goto-char (1- start))
+            (setq start (emacs-cc-indent-1--line-start)
+                  moved (1- moved)
+                  remaining (1- remaining))))
+      (while (> remaining 0)
+        (goto-char start)
+        (while (and (< (point) maximum) (not (eq (char-after) ?\n)))
+          (forward-char 1))
+        (if (and (< (point) maximum) (eq (char-after) ?\n))
+            (progn
+              (forward-char 1)
+              (setq start (point)
+                    moved (1+ moved)
+                    remaining (1- remaining)))
+          (setq start maximum remaining 0))))
+    (goto-char start)
+    ;; GNU uses COLS only in the display path; preserve the fallback's
+    ;; interactive character-width stepping when a column is supplied.
+    (when (and cols (not noninteractive)) (setq column cols))
+    (setq end (save-excursion
+                (while (and (< (point) maximum) (not (eq (char-after) ?\n)))
+                  (forward-char 1))
+                (point)))
+    (let ((col 0))
+      (while (and (< (point) end) (< col column))
+        (setq col (+ col (max 1 (or (and (fboundp 'char-width)
+                                        (char-width (char-after))) 1))))
+        (forward-char 1)))
+    moved))
+
 (unless (fboundp 'vertical-motion)
   (defun vertical-motion (&rest args)
     "Move point by LINES screen lines and return the number traversed."
     (unless (and (<= 1 (length args)) (<= (length args) 3))
       (signal 'wrong-number-of-arguments (list 'vertical-motion (length args))))
-    (let* ((lines (car args))
-           (cur-col (nth 2 args))
-           (cols (and (consp lines) (car lines)))
-           (n (if (consp lines) (cdr lines) lines))
-           (text (emacs-cc-indent-1--text))
-           (origin (point))
-           (lc (emacs-cc-indent-1--line-col text (- origin (point-min))))
-           (target-line (+ (car lc) (if (integerp n) n (signal 'wrong-type-argument (list 'fixnump n)))))
-           (line 0) (idx 0) (start 0) (end 0) (col 0)
-           (found nil))
-      ;; This fallback maps each buffer line to one screen line.  CUR-COL is a
-      ;; source-position hint and cannot select a different destination column
-      ;; in this no-wrap model; integer LINES always targets the line start.
-      (ignore cur-col)
-      (while (and (<= idx (length text)) (not found))
-        (setq start idx)
-        (while (and (< idx (length text)) (/= (aref text idx) ?\n)) (setq idx (1+ idx)))
-        (setq end idx)
-        (when (= line target-line) (setq found t))
-        (if (< idx (length text)) (setq idx (1+ idx) line (1+ line))
-          (setq idx (1+ idx))))
-      (unless found (setq start (if (< target-line 0) 0 (length text)) end start))
-      ;; GNU's noninteractive implementation delegates to `vmotion' with only
-      ;; N LINES, so the optional COLS value is used only by its display path.
-      (when (and cols (not noninteractive)) (setq col cols))
-      (let ((p start) (c 0))
-        (while (and (< p end) (< c col))
-          (setq c (+ c (max 1 (or (and (fboundp 'char-width) (char-width (aref text p))) 1))) p (1+ p)))
-        (goto-char (+ (point-min) p)))
-      (- (car (emacs-cc-indent-1--line-col text (- (point) (point-min))))
-         (car lc)))))
+    (emacs-cc-indent-1--vertical-motion (car args) (nth 2 args))))
 
 (provide 'emacs-cc-indent-1)

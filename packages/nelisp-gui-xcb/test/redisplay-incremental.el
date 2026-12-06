@@ -6,7 +6,12 @@
 (require 'nelisp-gui-frontend)
 (require 'emacs-frame-builtins)
 (require 'emacs-edit-builtins)
+(require 'emacs-command-loop)
 (defvar nelisp-gui-frontend--renderer)
+
+(ert-deftest gui-incremental/string-columns-fast-ascii-preserves-wide-and-combining-chars ()
+  (should (= 9 (emacs-frame-pixels-string-columns "abc\n12\t3" 8)))
+  (should (= 5 (emacs-frame-pixels-string-columns (concat "a" (string #x301) "日本")))))
 
 (ert-deftest gui-incremental/startup-redisplay-uses-row-damage ()
   (let ((nelisp-gui-frontend--in-loop nil)
@@ -111,6 +116,136 @@
     (should (equal [nil nil nil]
                    (emacs-redisplay-glyph-matrix-dirty-set matrix)))))
 
+(ert-deftest gui-incremental/pango-keeps-an-unchanged-text-inset-write-free ()
+  (let ((inset 8) (writes 0))
+    (cl-letf (((symbol-function 'emacs-window-window-parameter)
+               (lambda (_window parameter)
+                 (and (eq parameter 'text-pixel-inset) inset)))
+              ((symbol-function 'emacs-window-set-window-parameter)
+               (lambda (_window _parameter value)
+                 (setq writes (1+ writes) inset value))))
+      (nelisp-gui-pango--set-window-text-pixel-inset 'window 8)
+      (should (= writes 0))
+      (nelisp-gui-pango--set-window-text-pixel-inset 'window 9)
+      (should (= writes 1))
+      (should (= inset 9)))))
+
+(ert-deftest gui-incremental/pango-resizes-window-row-cache-between-paints ()
+  (let* ((renderer (make-vector 11 nil))
+         (old-cache (make-vector 34 nil))
+         (old-row (vector :row))
+         (fingerprint (vector :same)))
+    (aset old-cache 0 old-row)
+    (aset renderer 8 (list (cons 'window old-cache)))
+    ;; Growing adds empty slots without discarding valid rows.  Shrinking then
+    ;; reuses the larger cache, so a folded matrix does not force a full walk.
+    (let* ((first-paint (nelisp-gui-pango--window-row-cache
+                         renderer 'window 34))
+           (second-paint (nelisp-gui-pango--window-row-cache
+                          renderer 'window 36))
+           (grown-cache (aref second-paint 0))
+           (third-paint (nelisp-gui-pango--window-row-cache
+                         renderer 'window 34)))
+      (should-not (aref first-paint 1))
+      (should (eq old-cache (aref first-paint 0)))
+      (should (aref second-paint 1))
+      (should (= 36 (length grown-cache)))
+      (should-not (eq old-cache grown-cache))
+      (should (eq old-row (aref grown-cache 0)))
+      (should (null (aref grown-cache 35)))
+      (should (eq grown-cache (cdr (assq 'window (aref renderer 8)))))
+      (should-not (aref third-paint 1))
+      (should (eq grown-cache (aref third-paint 0)))
+      (should
+       (nelisp-gui-pango--skip-unchanged-rows-p
+        nil (aref third-paint 1) (assq 'window (aref renderer 8))
+        fingerprint fingerprint [nil nil] nil 36 34)))))
+
+(ert-deftest gui-incremental/pango-short-paint-skips-clean-matrices-with-stationary-cursor ()
+  (let ((fingerprint (vector :same)))
+    (should (nelisp-gui-pango--dirty-set-empty-p [nil nil]))
+    (should-not (nelisp-gui-pango--dirty-set-empty-p [nil t]))
+    (should (nelisp-gui-pango--skip-unchanged-rows-p
+             nil nil '(window . rows) fingerprint fingerprint [nil nil] nil 3 3))
+    (should-not (nelisp-gui-pango--skip-unchanged-rows-p
+                 t nil '(window . rows) fingerprint fingerprint [nil nil] nil 3 3))
+    (should-not (nelisp-gui-pango--skip-unchanged-rows-p
+                 nil nil '(window . rows) fingerprint (vector :changed) [nil nil] nil 3 3))
+    (should-not (nelisp-gui-pango--skip-unchanged-rows-p
+                 nil nil '(window . rows) fingerprint fingerprint [nil t] nil 3 3))
+    (let ((dirty (make-bool-vector 3 nil)))
+      (should (nelisp-gui-pango--dirty-set-empty-p dirty))
+      (aset dirty 1 t)
+      (should-not (nelisp-gui-pango--dirty-set-empty-p dirty))
+      (should-not
+       (nelisp-gui-pango--skip-unchanged-rows-p
+        nil nil '(window . rows) fingerprint fingerprint dirty nil 3 3)))
+    (should (nelisp-gui-pango--skip-unchanged-rows-p
+             nil t '(window . rows) fingerprint fingerprint [nil nil] nil 3 3))
+    (should-not (nelisp-gui-pango--skip-unchanged-rows-p
+                 nil nil '(window . rows) fingerprint fingerprint [nil nil] t 3 3))
+    (should-not (nelisp-gui-pango--skip-unchanged-rows-p
+                 nil nil nil fingerprint fingerprint [nil nil] nil 3 3))))
+
+(ert-deftest gui-incremental/pango-cursor-only-paint-scans-damaged-rows ()
+  (let ((old (make-vector 24 :same))
+        (new (make-vector 24 :same))
+        (dirty (make-bool-vector 3 nil)))
+    (aset old 2 10)
+    (aset old 7 10)
+    (aset old 23 10)
+    (aset new 2 11)
+    (aset new 7 11)
+    (aset new 23 11)
+    (should
+     (nelisp-gui-pango--cursor-only-row-scan-p
+      nil old new dirty t [(:row) (:row) (:row)] 3))
+    (should (nelisp-gui-pango--dirty-set-empty-p dirty))
+    (aset dirty 1 t)
+    (should-not (nelisp-gui-pango--dirty-set-empty-p dirty))
+    (should
+     (nelisp-gui-pango--cursor-only-row-scan-p
+      nil old new dirty t [(:row) (:row) (:row)] 3))
+    (should
+     (nelisp-gui-pango--cursor-only-row-scan-p
+      nil old new [nil nil nil] t [(:row) (:row) (:row)] 3))
+    (should-not
+     (nelisp-gui-pango--cursor-only-row-scan-p
+      nil old new [nil nil nil] nil [(:row) (:row) (:row)] 3))
+    (should-not
+     (nelisp-gui-pango--cursor-only-row-scan-p
+      nil old new [nil nil nil] t [(:row) nil (:row)] 3))
+    (aset new 4 :changed)
+    (should-not
+     (nelisp-gui-pango--cursor-only-row-scan-p
+      nil old new [nil nil nil] t [(:row) (:row) (:row)] 3))))
+
+(ert-deftest gui-incremental/pango-reuses-scene-only-with-no-pending-redraw ()
+  (let ((previous (list (list (list (list 'window nil nil)) nil nil nil)
+                        nil nil nil)))
+    (should (nelisp-gui-pango--reuse-scene-p
+             previous '(window) nil nil))
+    (should-not (nelisp-gui-pango--reuse-scene-p
+                 previous '(window) t nil))
+    (should-not (nelisp-gui-pango--reuse-scene-p
+                 previous '(window) nil t))
+    (should-not (nelisp-gui-pango--reuse-scene-p
+                 previous '(other-window) nil nil))
+    (should-not (nelisp-gui-pango--reuse-scene-p
+                 nil '(window) nil nil))))
+
+(ert-deftest gui-incremental/pango-reuses-saved-clean-matrix-fingerprint ()
+  (let ((nelisp-gui-pango--matrix-fingerprints nil)
+        (renderer (vector :renderer))
+        (matrix-fingerprint (vector :same)))
+    (nelisp-gui-pango--save-matrix-fingerprints
+     renderer (list (cons 'window matrix-fingerprint)))
+    (let ((saved (nelisp-gui-pango--cached-matrix-fingerprint renderer 'window)))
+      (nelisp-gui-pango--save-matrix-fingerprints
+       renderer (list (cons 'window saved)))
+      (should (eq saved
+                  (nelisp-gui-pango--cached-matrix-fingerprint renderer 'window))))))
+
 (ert-deftest gui-incremental/pango-metric-row-coalesces-equal-runs ()
   (let* ((nelisp-gui-pango-cell-width 8)
          (nelisp-gui-pango-font "Default")
@@ -176,6 +311,66 @@
                            (car cursor)))))
        (kill-buffer buffer)))))
 
+(ert-deftest gui-incremental/word-wrapped-visible-continuation-insert-rebuilds-only-one-row ()
+  (gui-incremental--world
+   (let* ((buffer (generate-new-buffer " *word-wrapped-visible-continuation*"))
+          (window (emacs-window-selected-window))
+          (handle (emacs-redisplay-init))
+          (insert-point 90)
+          old-fingerprint sizes)
+     (unwind-protect
+         (progn
+           (with-current-buffer buffer
+             (insert (make-string 100 ?a))
+             (setq-local word-wrap t mode-line-format nil
+                         font-lock-mode t jit-lock-mode t)
+             (goto-char insert-point))
+           (emacs-window-set-window-buffer window buffer)
+           (emacs-window-set-window-start window 1)
+           ;; Model the command-loop boundary where buffer point has moved
+           ;; but the selected window still stores an older position.
+           (emacs-window-set-window-point window (+ insert-point 5))
+           (let* ((matrix (emacs-redisplay-redisplay-window handle window))
+                  (cursor (emacs-redisplay-glyph-matrix-cursor matrix))
+                  (row (aref (emacs-redisplay-glyph-matrix-rows matrix)
+                             (car cursor))))
+             (setq old-fingerprint
+                   (copy-sequence (emacs-redisplay-glyph-matrix-fingerprint matrix)))
+             (should (emacs-redisplay-glyph-row-continuation-p row)))
+           ;; The command loop has advanced buffer point, but has not yet
+           ;; synchronized the selected window's stored point.
+           (with-current-buffer buffer (goto-char insert-point) (insert "x"))
+           (cl-letf (((symbol-function 'emacs-redisplay--snapshot-fingerprint)
+                      (let ((original (symbol-function 'emacs-redisplay--snapshot-fingerprint)))
+                        (lambda (&rest args)
+                          (let ((fingerprint (apply original args)))
+                            ;; Model the extra character-tick advance observed
+                            ;; when font lock decorates the inserted glyph.
+                            (when (= (aref fingerprint 1)
+                                     (1+ (aref old-fingerprint 1)))
+                              (aset fingerprint 5 (+ (aref old-fingerprint 5) 2))
+                              (aset fingerprint 39 (+ (aref old-fingerprint 39) 3)))
+                            fingerprint))))
+                     ((symbol-function 'emacs-redisplay--display-tokens)
+                      (let ((original (symbol-function 'emacs-redisplay--display-tokens)))
+                        (lambda (text &rest args)
+                          (push (length text) sizes)
+                          (apply original text args))))
+                     ((symbol-function 'emacs-redisplay--redisplay-window-rebuild)
+                      (lambda (&rest _) (ert-fail "wrapped continuation insert rebuilt the window"))))
+             (emacs-redisplay-redisplay-window handle window))
+           (should sizes)
+           (should (<= (apply #'max sizes) 32))
+           (should (= (1+ insert-point) (emacs-window-window-point window)))
+           (let* ((matrix (emacs-redisplay-glyph-matrix handle window))
+                  (cursor (emacs-redisplay-glyph-matrix-cursor matrix))
+                  (row (aref (emacs-redisplay-glyph-matrix-rows matrix)
+                             (car cursor))))
+             (should (string-match-p "x" (emacs-redisplay-glyph-row-text row)))
+             (should (aref (emacs-redisplay-glyph-matrix-dirty-set matrix)
+                           (car cursor)))))
+       (kill-buffer buffer)))))
+
 
 (ert-deftest gui-incremental/hidden-insert-shifts-rows-without-layout ()
   (let* ((buffer (generate-new-buffer " *hidden-insert*"))
@@ -189,6 +384,14 @@
                         mode-line-format nil
                         font-lock-mode t jit-lock-mode t)
             (put-text-property 1 8 'invisible 'outline)
+            ;; Model font-lock/JIT decorating the inserted character in the
+            ;; command loop.  The property update can advance the character
+            ;; tick by one more than the insertion itself.
+            (add-hook 'after-change-functions
+                      (lambda (begin end _old-length)
+                        (when (= (- end begin) 1)
+                          (put-text-property begin end 'invisible 'outline)))
+                      nil t)
             (goto-char 4))
           (emacs-window-set-window-buffer window buffer)
           (emacs-window-set-window-start window 1)
@@ -211,17 +414,200 @@
             (should row)
             (should (equal "...end" (emacs-redisplay-glyph-row-text row)))
             (with-current-buffer buffer (goto-char 4) (insert "x") (put-text-property 4 5 'invisible 'outline))
-            (emacs-window-set-window-point window 5)
+            ;; Leave the selected window point stale as it can be at the
+            ;; command-loop boundary; the hidden fast path must sync it.
+            (set-buffer buffer)
             (cl-letf (((symbol-function 'emacs-redisplay--redisplay-window-rebuild)
                        (lambda (&rest _) (ert-fail "hidden insert rebuilt the window"))))
               (emacs-redisplay-redisplay-window handle window))
             (should (equal "...end" (emacs-redisplay-glyph-row-text row)))
+            (should (= 5 (emacs-window-window-point window)))
             (should (= start (emacs-redisplay-glyph-row-start-pos row)))
             (should (= (1+ end) (emacs-redisplay-glyph-row-end-pos row)))
             (should (= (1+ last-position)
                        (emacs-redisplay--effective-buf-pos
                         row (aref glyphs (1- used)))))))
       (kill-buffer buffer))))
+
+(ert-deftest gui-incremental/cursor-only-line-spans-compare-rendered-values ()
+  (let* ((mode-spans (list (cons "mode" 'mode-line)))
+         (header-spans nil)
+         (old (list mode-spans header-spans "mode" "" nil nil))
+         (same (list mode-spans header-spans "mode" "" 'new-key 'new-key))
+         (equal-but-distinct
+          (list (list (cons "mode" 'mode-line)) header-spans "mode" "" nil nil)))
+    (should (emacs-redisplay--cursor-only-line-spans-unchanged-p old same))
+    (should
+     (emacs-redisplay--cursor-only-line-spans-unchanged-p
+      old equal-but-distinct))))
+
+(ert-deftest gui-incremental/hidden-insert-command-loop-path-shifts-rows ()
+  (let* ((buffer (generate-new-buffer " *hidden-insert-command-loop*"))
+         (window (emacs-window-selected-window))
+         (handle (emacs-redisplay-init))
+         (emacs-command-loop--unread-events nil)
+         (emacs-command-loop-input-poll-function nil)
+         (unread-command-events nil)
+         (pre-command-hook nil)
+         (post-command-hook nil)
+         (local-map (emacs-keymap-make-sparse-keymap))
+         (old-fingerprint nil)
+         (guard-called nil)
+         (guard-result nil)
+         (guard (symbol-function 'emacs-redisplay--hidden-insert-only-p)))
+    (unwind-protect
+        (progn
+          (with-current-buffer buffer
+            (insert "hidden\nend")
+            (setq-local buffer-invisibility-spec '((outline . t))
+                        mode-line-format nil
+                        font-lock-mode t jit-lock-mode t)
+            (put-text-property 1 8 'invisible 'outline)
+            (goto-char 4))
+          (emacs-window-set-window-buffer window buffer)
+          (emacs-window-set-window-start window 1)
+          (emacs-window-set-window-point window 4)
+          (setq old-fingerprint
+                (copy-sequence
+                 (emacs-redisplay-glyph-matrix-fingerprint
+                  (emacs-redisplay-redisplay-window handle window))))
+          (emacs-keymap-define-key local-map "x" 'self-insert-command)
+          (with-current-buffer buffer
+            (setq emacs-keymap-local-map local-map)
+            (goto-char 4))
+          (emacs-command-loop-reset)
+          (with-current-buffer buffer
+            (should (eq 'self-insert-command
+                        (emacs-command-loop--lookup-command [?x])))
+            (emacs-command-loop-feed-events ?x)
+            (emacs-command-loop-step))
+          (should (= 5 (with-current-buffer buffer (point))))
+          (should (emacs-redisplay--point-hidden-p buffer 4))
+          (should (emacs-redisplay--point-hidden-p buffer 5))
+          (cl-letf (((symbol-function 'emacs-redisplay--hidden-insert-only-p)
+                     (lambda (&rest args)
+                       (setq guard-called t
+                            guard-result (apply guard args))
+                      (let ((old (nth 3 args)) (new (nth 4 args)))
+                        guard-result)))
+                    ((symbol-function 'emacs-redisplay--snapshot-fingerprint)
+                     (let ((original (symbol-function 'emacs-redisplay--snapshot-fingerprint)))
+                       (lambda (&rest args)
+                         (let ((fingerprint (apply original args)))
+                           ;; Reproduce the real-config guard-20 trace: the
+                           ;; buffer tick advances twice while the character
+                           ;; tick advances once for a command-loop insertion.
+                           (when (and (= (aref fingerprint 1)
+                                         (1+ (aref old-fingerprint 1)))
+                                      (> (length fingerprint) 39))
+                             (aset fingerprint 5 (+ (aref old-fingerprint 5) 2))
+                             (aset fingerprint 39 (+ (aref old-fingerprint 39) 1)))
+                           fingerprint))))
+                    ((symbol-function 'emacs-redisplay--redisplay-window-rebuild)
+                     (lambda (&rest _) (ert-fail "command-loop hidden insert rebuilt"))))
+            (emacs-redisplay-redisplay-window handle window))
+          (should guard-called)
+          (should guard-result)
+          (should (= 5 (emacs-window-window-point window))))
+      (emacs-command-loop-reset)
+      (kill-buffer buffer))))
+
+(ert-deftest gui-incremental/org-visible-heading-at-fold-boundary-reuses-rows ()
+  (require 'org)
+  (let* ((buffer (generate-new-buffer " *org-visible-fold-boundary*"))
+         (window (emacs-window-selected-window))
+         (handle (emacs-redisplay-init))
+         (visible-point nil))
+    (unwind-protect
+        (progn
+          (with-current-buffer buffer
+            (insert "* Visible parent heading\n")
+            (insert "** Folded child heading\n")
+            (dotimes (_ 8) (insert "Public hidden body text.\n"))
+            (insert "* Visible next heading\n")
+            (org-mode)
+            (org-show-all)
+            (goto-char (point-min))
+            (org-cycle)
+            (goto-char (point-min))
+            (search-forward "* Visible parent heading")
+            (setq visible-point (1- (point))))
+          (emacs-window-set-window-buffer window buffer)
+          (set-buffer buffer)
+          (goto-char visible-point)
+          (emacs-window-set-window-start window 1)
+          (emacs-window-set-window-point window visible-point)
+          (let* ((matrix (emacs-redisplay-redisplay-window handle window))
+                 (rows (emacs-redisplay-glyph-matrix-rows matrix))
+                 (unchanged-index
+                  (cl-loop for index below (length rows)
+                           when (string-match-p
+                                 "Visible next heading"
+                                 (emacs-redisplay-glyph-row-text (aref rows index)))
+                           return index))
+                 (unchanged-row (and unchanged-index (aref rows unchanged-index)))
+                 (unchanged-text (and unchanged-row
+                                      (emacs-redisplay-glyph-row-text unchanged-row))))
+            (should-not (emacs-redisplay--point-hidden-p buffer visible-point))
+            (should (string-match-p "Visible parent heading"
+                                    (emacs-redisplay-glyph-row-text (aref rows 0))))
+            (should unchanged-index)
+            (should (> unchanged-index 0))
+            (with-current-buffer buffer
+              (goto-char visible-point)
+              (insert "x")
+              (goto-char (1+ visible-point)))
+            (emacs-window-set-window-point window (1+ visible-point))
+            (cl-letf (((symbol-function 'emacs-redisplay--redisplay-window-rebuild)
+                       (lambda (&rest _) (ert-fail "Visible folded-boundary insert rebuilt rows"))))
+              (should (eq matrix (emacs-redisplay-redisplay-window handle window))))
+            (should (string-match-p "Visible parent headinxg"
+                                    (emacs-redisplay-glyph-row-text (aref rows 0))))
+            (should (eq unchanged-row (aref rows unchanged-index)))
+            (should (equal unchanged-text
+                           (emacs-redisplay-glyph-row-text unchanged-row)))))
+      (when (buffer-live-p buffer) (kill-buffer buffer)))))
+
+(ert-deftest gui-incremental/org-folded-boundary-insert-reuses-visible-rows ()
+  (require 'org)
+  (let* ((buffer (generate-new-buffer " *org-folded-boundary*"))
+         (window (emacs-window-selected-window))
+         (handle (emacs-redisplay-init))
+         (hidden-point nil))
+    (unwind-protect
+        (progn
+          (with-current-buffer buffer
+            (insert "* Visible parent heading\n")
+            (insert "** Folded child heading\n")
+            (dotimes (_ 8) (insert "Public hidden body text.\n"))
+            (insert "* Visible next heading\n")
+            (org-mode)
+            (org-show-all)
+            (goto-char (point-min))
+            (org-cycle)
+            (goto-char (point-min))
+            (search-forward "** Folded child heading")
+            (backward-char (length "** Folded child heading"))
+            (setq hidden-point (point)))
+          (emacs-window-set-window-buffer window buffer)
+          (emacs-window-set-window-start window 1)
+          (emacs-window-set-window-point window hidden-point)
+          (let* ((matrix (emacs-redisplay-redisplay-window handle window))
+                 (rows (emacs-redisplay-glyph-matrix-rows matrix))
+                 (visible-row (aref rows 0))
+                 (visible-text (emacs-redisplay-glyph-row-text visible-row)))
+            (should (emacs-redisplay--point-hidden-p buffer hidden-point))
+            (should (string-match-p "Visible parent heading" visible-text))
+            (with-current-buffer buffer
+              (goto-char hidden-point)
+              (insert "x"))
+            (emacs-window-set-window-point window (1+ hidden-point))
+            (cl-letf (((symbol-function 'emacs-redisplay--redisplay-window-rebuild)
+                       (lambda (&rest _) (ert-fail "Org folded-boundary insert rebuilt rows"))))
+              (should (eq matrix (emacs-redisplay-redisplay-window handle window))))
+            (should (equal visible-text (emacs-redisplay-glyph-row-text visible-row)))
+            (should (emacs-redisplay--point-hidden-p buffer (1+ hidden-point)))))
+      (when (buffer-live-p buffer) (kill-buffer buffer)))))
 
 (ert-deftest gui-incremental/pango-row-coalesces-wide-equal-face-glyphs ()
   (let* ((nelisp-gui-pango-cell-width 8)
@@ -451,6 +837,166 @@
                           mode-line-format (current-buffer))))
           (should (emacs-redisplay--mode-line-point-values-equal-p
                    nil (current-buffer) 2 6 80)))))))
+
+(ert-deftest gui-incremental/dynamic-mode-line-point-analysis-is-cached ()
+  (with-temp-buffer
+    (let ((format '(:eval (point)))
+          (calls 0)
+          (original (symbol-function 'emacs-redisplay--mode-line-point-codes)))
+      (cl-letf (((symbol-function 'emacs-redisplay--mode-line-point-codes)
+                 (lambda (&rest args)
+                   (setq calls (1+ calls))
+                   (apply original args))))
+        (should (eq :dynamic
+                    (emacs-redisplay--mode-line-point-codes-cached
+                     format (current-buffer))))
+        (should (eq :dynamic
+                    (emacs-redisplay--mode-line-point-codes-cached
+                     format (current-buffer))))
+        (should (= calls 1))
+        ;; A changed format still requires fresh structural analysis.
+        (should (equal '(?p)
+                       (emacs-redisplay--mode-line-point-codes-cached
+                        "%p" (current-buffer))))
+        (should (= calls 2))))))
+
+(ert-deftest gui-incremental/plain-mode-line-literal-fast-path-skips-span-walker ()
+  (with-temp-buffer
+    (insert "literal buffer")
+    (let ((window 'test-window) (noninteractive nil)) 
+      (cl-letf (((symbol-function 'emacs-window-selected-window)
+                 (lambda () window))
+                ((symbol-function 'window-live-p)
+                 (lambda (candidate) (eq candidate window)))
+                ((symbol-function 'emacs-redisplay--ml-spans)
+                 (lambda (&rest _) (ert-fail "plain literal used the span walker"))))
+        (should (equal "Org"
+                       (emacs-redisplay-format-mode-line
+                        (copy-sequence "Org") nil window (current-buffer))))))))
+
+(ert-deftest gui-incremental/plain-line-number-format-keeps-mode-line-properties ()
+  (with-temp-buffer
+    (insert "first\nsecond\nthird")
+    (goto-char (point-min))
+    (forward-line 1)
+    (let ((window 'test-window) (noninteractive nil))
+      (cl-letf (((symbol-function 'emacs-window-selected-window)
+                 (lambda () window))
+                ((symbol-function 'window-live-p)
+                 (lambda (candidate) (eq candidate window)))
+                ((symbol-function 'emacs-redisplay--ml-line)
+                 (lambda (_buffer) 2)))
+        (let ((text (emacs-redisplay-format-mode-line
+                     "%l" nil window (current-buffer))))
+          (should (equal "2" text))
+          (should (= 1 (get-text-property 0 'mode-line-elt-no text))))
+        (let ((plain (emacs-redisplay-format-mode-line
+                      "%l" 1 window (current-buffer))))
+          (should (equal "2" plain))
+          (should-not (text-properties-at 0 plain)))))))
+
+(defvar minor-mode-alist)
+(defvar mode-line-collapse-minor-modes)
+(defvar mode-line-minor-mode-keymap)
+
+(ert-deftest gui-incremental/mode-line-minor-mode-eval-skips-empty-hidden-format ()
+  (load "bindings" nil t)
+  (let ((minor-mode-alist '((r33-test-mode " R33")))
+        (mode-line-collapse-minor-modes nil)
+        (format-calls 0) result)
+    ;; With no collapsed modes, the built-in's nested formatter call only
+    ;; proves that its hidden-mode list is empty.
+    (cl-letf (((symbol-function 'format-mode-line)
+               (lambda (&rest _)
+                 (setq format-calls (1+ format-calls)) "")))
+      (setq result (emacs-redisplay--ml-eval-known-form
+                    '(mode-line--minor-modes))))
+    (should (= format-calls 0))
+    (should (equal (car result) ""))
+    (should (eq (car (cadr result)) :propertize))
+    (should-not (nth 2 result))))
+
+(ert-deftest gui-incremental/fontconfig-family-cache-keys-character-and-copies-values ()
+  (let ((features (cons 'emacs-font-ffi features))
+        (nelisp-gui-pango--fontconfig-family-cache (make-hash-table :test #'equal))
+        (match-calls 0))
+    (cl-letf (((symbol-function 'require) (lambda (&rest _) t))
+              ((symbol-function 'emacs-font-ffi-fontconfig-match)
+               (lambda (&rest _)
+                 (setq match-calls (1+ match-calls))
+                 (list :family "Monospace"))))
+      (let ((first (nelisp-gui-pango--fontconfig-family "mono" ?M))
+            (second (nelisp-gui-pango--fontconfig-family "mono" ?M)))
+        (should (equal first "Monospace"))
+        (should (equal second "Monospace"))
+        (should-not (eq first second))
+        (should (= match-calls 1)))
+      (nelisp-gui-pango--fontconfig-family "mono" ?W)
+      (should (= match-calls 2)))))
+
+(ert-deftest gui-incremental/pango-caches-window-font-height-by-face-inputs ()
+  (let ((nelisp-gui-pango--window-font-height-cache
+         (make-hash-table :test #'eq))
+        (window (selected-window))
+        (calls 0))
+    (cl-letf (((symbol-function 'nelisp-gui-pango--gui-frame-p) (lambda (_frame) t)))
+      (let ((original (lambda (&rest _)
+                        (setq calls (1+ calls)) 28)))
+        (should (= 28 (nelisp-gui-pango--window-font-height-cached
+                       original nil 'mode-line)))
+        (should (= 28 (nelisp-gui-pango--window-font-height-cached
+                       original nil 'mode-line)))
+        (should (= 1 calls))
+        (nelisp-gui-pango--clear-window-font-height-cache)
+        (should (= 28 (nelisp-gui-pango--window-font-height-cached
+                       original nil 'mode-line)))
+        (should (= 2 calls))
+        (should (= 28 (nelisp-gui-pango--window-font-height-cached
+                       original nil 'default)))
+        (should (= 3 calls))))))
+
+(ert-deftest gui-incremental/font-info-vector-caches-pango-metrics-defensively ()
+  (let ((nelisp-gui-pango--font-info-cache (make-hash-table :test #'equal))
+        (metric-calls 0))
+    (cl-letf (((symbol-function 'nelisp-gui-pango--fontconfig-family)
+               (lambda (family &optional _) family))
+              ((symbol-function 'nelisp-gui-pango--layout-font-metrics)
+               (lambda (&rest _)
+                 (setq metric-calls (1+ metric-calls))
+                 '(8 16 12 "monospace"))))
+      (let* ((first (nelisp-gui-pango--font-info-vector
+                     "-*-monospace" "monospace" 13.0 400 0))
+             (second (nelisp-gui-pango--font-info-vector
+                      "-*-monospace" "monospace" 13.0 400 0)))
+        (should (= metric-calls 1))
+        (should-not (eq first second))
+        (aset first 0 "mutated")
+        (aset (aref first 0) 0 ?X)
+        (setcar (aref first 13) 'mutated)
+        (should (equal (aref second 0) "-*-monospace"))
+        (should (equal (car (aref second 13)) 'opentype))
+        (nelisp-gui-pango--font-info-vector
+         "-*-monospace" "monospace" 14.0 400 0)
+        (should (= metric-calls 2))))))
+
+(ert-deftest gui-incremental/mode-line-line-cache-tracks-nearby-positions-and-edits ()
+  (with-temp-buffer
+    (insert "a\nb\nc")
+    (let ((emacs-redisplay--mode-line-window nil))
+      (goto-char 5)
+      (should (= 3 (emacs-redisplay--ml-line (current-buffer))))
+      (goto-char 3)
+      (should (= 2 (emacs-redisplay--ml-line (current-buffer))))
+      ;; An insertion before the cached point shifts its line index locally.
+      (goto-char 5)
+      (insert "\n")
+      (goto-char 6)
+      (should (= 4 (emacs-redisplay--ml-line (current-buffer))))
+      ;; Removing that newline must update the cached point and line again.
+      (goto-char 5)
+      (delete-char 1)
+      (goto-char 5)
+      (should (= 3 (emacs-redisplay--ml-line (current-buffer)))))))
 
 (ert-deftest gui-incremental/vertical-motion-uses-painted-row-glyphs ()
   (with-temp-buffer
@@ -868,6 +1414,12 @@
                  (nelisp-gui-pango--mini-preflight-pixel-width
                   80 nil t nil))))))
 
+(ert-deftest gui-incremental/mini-preflight-skips-an-unchanged-one-line-mini-window ()
+  (should-not (nelisp-gui-pango--mini-resize-needed-p nil nil 1))
+  (should (nelisp-gui-pango--mini-resize-needed-p t nil 1))
+  (should (nelisp-gui-pango--mini-resize-needed-p nil "prompt" 1))
+  (should (nelisp-gui-pango--mini-resize-needed-p nil nil 2)))
+
 (defun nelisp-gui-test--rects-match-bitmap-p (bitmap rects x y width height)
   "Whether RECTS exactly cover the visible bitmap pixels within the clip."
   (let* ((origin-x (+ x (/ (- width 8) 2)))
@@ -1086,7 +1638,9 @@
          (should cells)
          (setq draws nil)
          (nelisp-gui-pango-paint r h)
-         (should (equal draws '(0)))
+         (should-not draws)
+         (should (equal '(0 . 0) (emacs-redisplay-glyph-matrix-cursor
+                                   (emacs-redisplay-glyph-matrix h w))))
          (should (eq cells (aref (aref (cdr (assq (emacs-window-id w) (aref r 8))) 1) 1))))
        (setq draws nil)
        (emacs-window-set-window-point w 7)
@@ -1187,7 +1741,7 @@
      (should (equal " tty-mode custom"
                     (mapconcat #'car (emacs-redisplay-mode-line-spans w 80 1) ""))))))
 
-(ert-deftest gui-incremental/dynamic-mode-line-evaluates-once-per-pass ()
+(ert-deftest gui-incremental/dynamic-mode-line-evaluates-on-input-changes ()
   (gui-incremental--world
    (let* ((b (generate-new-buffer " *incremental-eval*"))
           (w (emacs-window-selected-window)) (h (emacs-redisplay-init))
@@ -1206,9 +1760,10 @@
              (with-current-buffer b (goto-char (point-max)) (insert "x"))
              (emacs-redisplay-redisplay-window h w)
              (should (= calls 2))
-             ;; An unchanged buffer still evaluates arbitrary :eval forms.
+             ;; Unchanged inputs reuse the prior dynamic format; explicit
+             ;; invalidation or another input change evaluates it again.
              (emacs-redisplay-redisplay-window h w)
-             (should (= calls 3))
+             (should (= calls 2))
              (let* ((m (emacs-redisplay-glyph-matrix h w))
                     (row (aref (emacs-redisplay-glyph-matrix-rows m)
                                (1- (emacs-redisplay-glyph-matrix-height m)))))
@@ -1833,3 +2388,59 @@ parse_tool_bar_item), so Cut/Copy follow the region without a rebuild."
                    (list nil 22.5 27))))
         (should (= 27 (emacs-frame-pixels-default-line-height)))
         (should (= 1 metrics))))))
+
+(defvar gui-incremental--format-eval-counter 0)
+
+(ert-deftest gui-incremental/format-mode-line-evaluates-every-call ()
+  "Public mode-line formatting evaluates every :eval form on each call."
+  (let* ((buffer (generate-new-buffer " *gui-mode-line-freshness*"))
+         (window (selected-window))
+         (gui-incremental--format-eval-counter 0)
+         (format '((:eval
+                   (number-to-string
+                    (cl-incf gui-incremental--format-eval-counter)))))
+         (noninteractive nil))
+    (unwind-protect
+        (cl-letf (((symbol-function 'emacs-window-selected-window)
+                   (lambda () window))
+                  ((symbol-function 'emacs-window-window-buffer)
+                   (lambda (&optional _window) buffer))
+                  ((symbol-function 'emacs-window-window-frame)
+                   (lambda (&optional _window) nil))
+                  ((symbol-function 'emacs-window-window-parameter)
+                   (lambda (&rest _args) nil))
+                  ((symbol-function 'format-mode-line)
+                   (lambda (format &optional face win buf)
+                     (emacs-redisplay-format-mode-line
+                      format face (or win window) (or buf buffer)))))
+          (let ((first (format-mode-line format nil window buffer))
+                second)
+            (setq second (format-mode-line format nil window buffer))
+            (should (equal first "1"))
+            (should (equal second "2"))
+            (should-not (equal first second))))
+      (when (buffer-live-p buffer) (kill-buffer buffer)))))
+
+(ert-deftest gui-incremental/trace-includes-numeric-paint-breakdown ()
+  (let* ((path (make-temp-name
+                (expand-file-name "redisplay-trace-" temporary-file-directory)))
+         (record (list 'short nil nil 0 0 0.0 0.0 0.0 0.0 nil
+                       0 0 0 0 nil 0 0 0 1.5 2.5 -1 3 nil nil
+                       (list (list 0 1 1 '(1 23) 2.0 9))
+                       23.0 24.0 25.0 26.0 27.0 28.0 29.0 30.0 24 1 2))
+         (fields [1.0 2.0 3.0 4.0 5.0 6.0 7.0 8.0 9.0 10.0 11.0
+                  12 13 800 600 15.0 16.0 17.0 18.0 19.0 20.0 21.0 22.0]))
+    (unwind-protect
+        (progn
+          (emacs-redisplay--trace-write path record 20.0 0 fields)
+          (with-temp-buffer
+            (insert-file-contents path)
+            (should
+             (search-forward
+              "scene_ms=1.000 mode_eval_ms=1.500 mode_paint_ms=2.000 header_eval_ms=2.500 header_paint_ms=3.000 toolbar_ms=4.000 menu_bar_ms=5.000 fringes_ms=6.000 scrollbar_ms=7.000 echo_ms=8.000 text_rows_ms=9.000 cursor_ms=10.000 flush_ms=11.000 upload_bytes=12 upload_rects=13 frame_width=800 frame_height=600 shape_row=-1 shape_code=3"
+              nil t))
+            (should
+             (search-forward
+              "mode_constructs=0:1:1:1.23:2.000 ml_fn=1.23/9 clear_ms=15.000 window_setup_ms=16.000 matrix_save_ms=17.000 damage_consume_ms=18.000 menu_ms=19.000 tooltip_ms=20.000 paint_other_ms=21.000 matrix_ms=22.000 fingerprint_ms=23.000 short_check_ms=24.000 cursor_check_ms=25.000 cursor_lines_ms=26.000 cursor_lookup_ms=27.000 cursor_hidden_ms=28.000 cursor_inputs_ms=29.000 cursor_spans_ms=30.000 cursor_guard_ms=0.000 cursor_refresh_ms=0.000 cursor_update_ms=0.000 cursor_other_ms=0.000 gc_ms=0.000 gc_count=0 hi_site=24 hi_btick=1 hi_ctick=2"
+              nil t))))
+      (when (file-exists-p path) (delete-file path)))))
