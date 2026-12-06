@@ -1046,6 +1046,8 @@
 (internal--define-uninitialized-variable 'system-name)
 (internal--define-uninitialized-variable 'system-type)
 (internal--define-uninitialized-variable 'tab-bar-button-margin)
+(defvar tab-bar-button-margin 1
+  "Pixel margin around tab-bar buttons, matching GNU's C default.")
 (internal--define-uninitialized-variable 'tab-bar-button-relief)
 (internal--define-uninitialized-variable 'text-property-default-nonsticky)
 (internal--define-uninitialized-variable 'tool-bar-button-margin)

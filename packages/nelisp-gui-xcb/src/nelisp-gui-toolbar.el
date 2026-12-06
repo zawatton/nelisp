@@ -687,8 +687,7 @@ Refresh its process-local hit rectangles and return the native pixel height."
                                cr 0.0 (float top))
           (nelisp-gui-xcb-call "cairo_scale" [:void :pointer :double :double]
                                cr (float scale) (float scale))
-          (nelisp-gui-xcb-call "gtk_widget_draw" [:void :pointer :pointer]
-                               (aref state 1) cr)
+          (nelisp-gui-xcb-widget-draw (aref state 1) cr)
           (nelisp-gui-xcb-call "cairo_restore" [:void :pointer] cr))))))
 
 (defvar nelisp-gui-toolbar--hover nil
