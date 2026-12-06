@@ -171,12 +171,11 @@
 
   (unless (fboundp 'nl-ffi-write-bytes-at)
     (defun nl-ffi-write-bytes-at (ptr off str)
-    "Write STR's bytes at PTR+OFF (no trailing NUL; buffer pre-zeroed)."
-    (let ((i 0)
-          (n (length str)))
-      (while (< i n)
-        (nl-ffi-shim--poke-u8 ptr (+ off i) (aref str i))
-        (setq i (1+ i))))))
+      "Copy STR's raw bytes at byte offset OFF in live owned buffer PTR.
+Copy internal UTF-8 for a multibyte string.  Append no terminator."
+      (nl-ffi-shim--check-range ptr off (string-bytes str))
+      (ptr-write-bytes (+ ptr off) str)
+      nil))
 
   (unless (fboundp 'nl-ffi-write-bytes)
     (defun nl-ffi-write-bytes (ptr str)

@@ -307,20 +307,46 @@ A bare-symbol slot value (legacy) is widened to (SYM . SYM)."
 Provided so the eventloop can build pollfd arrays."
   (emacs-process-events--get process 2))
 
+(defun emacs-process-events--send-socket (process fd string)
+  "Send STRING to PROCESS's nonblocking socket FD using byte offsets."
+  (let ((size (string-bytes string))
+        (offset 0)
+        (chunk string))
+    (while (< offset size)
+      (let ((sent (condition-case err
+                      (nelisp-socket-send fd chunk)
+                    (nelisp-socket-error (cadr err)))))
+        (cond
+         ((> sent 0)
+          (setq offset (+ offset sent))
+          (when (< offset size)
+            ;; A short write can stop inside a multibyte character.  Bound
+            ;; subsequent slices so that flow control never copies the
+            ;; entire remaining payload on every retry.
+            (when (multibyte-string-p string)
+              (setq string
+                    (with-suppressed-warnings ((obsolete string-as-unibyte))
+                      (string-as-unibyte string))))
+            (setq chunk (substring string offset (min size (+ offset 65536))))))
+         ((= sent -4))                  ; EINTR: retry the same bytes.
+         ((= sent -11)                  ; EAGAIN: wait for socket capacity.
+          ;; Dispatch reads and process changes during backpressure, as
+          ;; filters can supply input or close the process recursively.
+          (accept-process-output nil 0)
+          (unless (equal fd (process-id-fd process))
+            (signal 'file-error '("process-send-string: peer closed connection")))
+          (nelisp-socket-poll fd t 10))
+         ((zerop sent)
+          (signal 'file-error '("process-send-string: peer closed connection")))
+         (t
+          (signal 'file-error
+                  (list (format "process-send-string: errno=%d" (- sent))))))))))
+
 (when emacs-process-events--standalone-p
 
   (defun process-send-string (process string)
-    "Polyfill: send STRING to PROCESS via libc `send'.
-Loops on partial writes / EAGAIN until all bytes are accepted by
-the kernel.  Returns nil; signals on hard error (= ECONNRESET / EPIPE).
-
-Perf (2026-05-12): the common case is that `send(2)' accepts the
-whole STRING in one syscall (UNIX socket buffer is ~200 kB).  The
-prior unconditional `(substring string i n)' allocation on every
-iteration cost ~3 s on 20 kB payloads in NeLisp standalone because
-the runtime's `substring' walks/copies the source byte-by-byte.
-Fast-path: when no bytes have been sent yet, pass STRING in as-is;
-only fall through to `substring' on the rare partial-write retry."
+    "Send STRING to PROCESS, waiting for space under backpressure.
+Return nil after writing the whole string, or signal on a hard error."
     (unless (stringp string)
       (signal 'wrong-type-argument (list 'stringp string)))
     (setq process (emacs-process-events--resolve-process process))
@@ -331,28 +357,28 @@ only fall through to `substring' on the rare partial-write retry."
     (setq string (emacs-process-events--encode-input
                   string (emacs-process-events--get process 9)))
     (let ((fd (process-id-fd process))
-          (pipe (memq (emacs-process-events--get process 3) '(pipe pipe-process)))
-          (i 0)
-          (n (length string)))
-      (while (< i n)
-        (let* ((chunk (if (= i 0) string (substring string i n)))
-               (sent (if pipe (emacs-network-ffi--write fd chunk)
-                       (emacs-network-ffi--send fd chunk 0))))
-          (cond
-           ((and (integerp sent) (> sent 0)) (setq i (+ i sent)))
-           ((and (integerp sent) (zerop sent))
-            (signal 'file-error
-                    (list "process-send-string: peer closed connection")))
-           (t
-            (let ((errno (emacs-network-ffi--errno)))
+          (pipe (memq (emacs-process-events--get process 3) '(pipe pipe-process))))
+      (if (and (not pipe) (fboundp 'nelisp-socket-send) (fboundp 'nelisp-socket-poll))
+          (emacs-process-events--send-socket process fd string)
+        (let ((i 0)
+              (n (length string)))
+          (while (< i n)
+            (let* ((chunk (if (= i 0) string (substring string i n)))
+                   (sent (if pipe (emacs-network-ffi--write fd chunk)
+                           (emacs-network-ffi--send fd chunk 0))))
               (cond
-               ((or (= errno emacs-network-ffi-EAGAIN)
-                    (= errno emacs-network-ffi-EINTR))
-                (when (fboundp 'sit-for) (sit-for 0.001)))
-               (t (signal 'file-error
-                          (list (format "process-send-string: errno=%d"
-                                        errno))))))))))
-      nil))
+               ((and (integerp sent) (> sent 0)) (setq i (+ i sent)))
+               ((and (integerp sent) (zerop sent))
+                (signal 'file-error
+                        (list "process-send-string: peer closed connection")))
+               (t
+                (let ((errno (emacs-network-ffi--errno)))
+                  (cond
+                   ((or (= errno emacs-network-ffi-EAGAIN)
+                        (= errno emacs-network-ffi-EINTR))
+                    (when (fboundp 'sit-for) (sit-for 0.001)))
+                   (t (signal 'file-error
+                              (list (format "process-send-string: errno=%d" errno))))))))))))))
 
   (defun process-send-region (process start end)
     "Send the current buffer's region to PROCESS."
