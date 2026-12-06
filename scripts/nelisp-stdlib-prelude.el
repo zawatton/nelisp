@@ -22186,16 +22186,11 @@ POSITION and OBJECT must be variables; OBJECT is rebound."
 
 (defun nelisp--tp-apply-mutation (operation object root start end payload value)
   "Apply OPERATION over validated offsets START..END in OBJECT."
-  (when (and (not (stringp object))
-             (if (eq operation 'put)
-                 (memq payload '(syntax-table category))
-               (and (memq operation '(add set))
-                    (or (memq 'syntax-table payload) (memq 'category payload)))))
-    ;; Mark before writing; after a partial mutation conservative fallback
-    ;; remains valid. A missing interval tree is checked by the reader.
-    (nelisp--tp-note-syntax-properties object))
   (cond
    ((eq operation 'set)
+    (when (and (or (memq 'syntax-table payload) (memq 'category payload))
+               (not (stringp object)))
+      (nelisp--tp-note-syntax-properties object))
     (when (or root payload)
       (if (and (stringp object) (null payload)
                (= start 0) (= end (length object)))
@@ -22211,7 +22206,7 @@ POSITION and OBJECT must be variables; OBJECT is rebound."
         (remhash (nelisp--tp-syntax-owner object) nelisp--tp-syntax-properties))
       t))
    (t
-    (let ((remove-p (memq operation '(remove remove-list))))
+    (let ((remove-p (or (eq operation 'remove) (eq operation 'remove-list))))
       (when (or root (not remove-p))
         (let* ((tree (or root (nelisp--tp-node
                                (if (stringp object) (length object)
@@ -22219,7 +22214,18 @@ POSITION and OBJECT must be variables; OBJECT is rebound."
                (result (if remove-p
                            (nelisp--tp-remove tree start end payload (eq operation 'remove))
                          (nelisp--tp-add tree start end
-                                         (if (eq operation 'put) (list payload value) payload)))))
+                                         (if (eq operation 'put)
+                                             (progn
+                                               (when (and (or (eq payload 'syntax-table)
+                                                              (eq payload 'category))
+                                                          (not (stringp object)))
+                                                 (nelisp--tp-note-syntax-properties object))
+                                               (list payload value))
+                                           (when (and (or (memq 'syntax-table payload)
+                                                          (memq 'category payload))
+                                                      (not (stringp object)))
+                                             (nelisp--tp-note-syntax-properties object))
+                                           payload)))))
           (unless (eq (car result) root)
             (nelisp--tp-set-intervals object (car result)))
           (and (not (eq operation 'put)) (cdr result))))))))
