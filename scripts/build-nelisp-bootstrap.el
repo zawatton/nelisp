@@ -1910,7 +1910,7 @@ strings or comments, and calls with any non-literal argument, are kept."
   '(;; Full subr.el installs the global keymap using the C-side
     ;; use-global-map entry point, published later in this bundle.
     ("vendor/staged-emacs-lisp/subr.el"
-     delete-consecutive-dups rassq-delete-all
+     delete-consecutive-dups rassq-delete-all macrop
      replace-buffer-contents subregexp-context-p
      definition-prefixes register-definition-prefixes
      derived-mode-set-parent derived-mode-add-parents derived-mode--flush

@@ -1,7 +1,3 @@
-car-safe
-cdr-safe
-autoloadp
-macrop
 macroexpand--all-toplevel
 read
 read-from-string
@@ -270,7 +266,7 @@ nelisp-itree-remove
 nelisp--compare-strings-1
 substitute-key-definition-key
 emacs-keymap-builtins--where-is-map
-indirect-function
+emacs-stub--indirect-function
 nlre--nat-words-string
 nelisp--lh-fun
 nelisp--file-name-needs-normalization-p

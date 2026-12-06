@@ -514,6 +514,8 @@ primitive replacements just because they use the same symbol name.")
 (unless (fboundp 'special-form-p)
   (defun special-form-p (object) (ignore object) nil))
 
+(unless (fboundp 'macrop)
+  (defun macrop (object) (ignore object) nil))
 
 (unless (fboundp 'symbol-value)
   (defun symbol-value (symbol)
@@ -871,6 +873,26 @@ Empty elements become nil, meaning `default-directory'."
               ((and (consp f) (eq (car f) 'macro))
                (help-function-arglist (cdr f)))
               (t nil))))))
+
+(defun emacs-stub--indirect-function (object)
+  "Resolve OBJECT's function aliases, detecting cycles in linear time."
+  (let ((original object) (slow object) (advance nil))
+    (while (and object (symbolp object))
+      (setq object (symbol-function object))
+      (when advance
+        (setq slow (and slow (symbolp slow) (symbol-function slow))))
+      (setq advance (not advance))
+      (when (and object (eq object slow))
+        (signal 'cyclic-function-indirection (list original))))
+    object))
+
+(when (fboundp 'nl-ffi-call)
+  (when (or (not (boundp 'emacs-version))
+            (emacs-stub--install-function-p 'indirect-function))
+    (defun indirect-function (object &optional noerror)
+      "Return OBJECT's ultimate function definition."
+      (ignore noerror)
+      (emacs-stub--indirect-function object))))
 
 (unless (fboundp 'advice--p)
   (defun advice--p (object)
@@ -3899,15 +3921,32 @@ EOL is 0, 1, 2 or `detect'; DECODE selects the direction."
 ;; host, delegate to the native primitive for every other input so real
 ;; symbols keep native behaviour.
 ;;
-;; Keep these compatibility checks on standalone NeLisp. The host already
-;; handles nil and the standalone prelude owns indirect-function.
+;; Guarded to the standalone NeLisp runtime only (`(fboundp
+;; 'nelisp--eval-source-string)', the same marker `emacs-parity-cc.el' uses
+;; as `emacs-parity-cc--standalone-p' -- NOT `(not (boundp 'emacs-version))':
+;; standalone NeLisp binds `emacs-version' too, to "30.1", for host-version
+;; compatibility probes elsewhere in this file, so that check alone does not
+;; distinguish standalone from host here): host Emacs's own `fboundp' /
+;; `macrop' / `commandp' / `indirect-function' do not have this bug, so this
+;; must stay a no-op there rather than adding an elisp indirection to four
+;; extremely hot primitives (dev/nelisp-emacs-lib CLAUDE.md: "Host Emacs
+;; should remain safe to load. Avoid global overrides except in guarded
+;; compatibility layers.").
 (when (fboundp 'nelisp--eval-source-string)
   (defvar emacs-stub--native-fboundp (symbol-function 'fboundp)
     "The native `fboundp' primitive, before the nil-input parity wrap below.")
+  (defvar emacs-stub--native-macrop (symbol-function 'macrop)
+    "The native `macrop' primitive, before the nil-input parity wrap below.")
   (defvar emacs-stub--native-commandp (symbol-function 'commandp)
     "The native `commandp' primitive, before the nil-input parity wrap below.")
+  (defvar emacs-stub--native-indirect-function (symbol-function 'indirect-function)
+    "The native `indirect-function' primitive, before the nil-input parity
+wrap below.")
+
   (when (and (functionp emacs-stub--native-fboundp)
-             (functionp emacs-stub--native-commandp))
+             (functionp emacs-stub--native-macrop)
+             (functionp emacs-stub--native-commandp)
+             (functionp emacs-stub--native-indirect-function))
 
     ;; gnu562: each wrapper only where the native primitive still gets nil
     ;; wrong.  A wrapper the native already matches costs an extra call on
@@ -3919,6 +3958,13 @@ Matches host Emacs for SYMBOL = nil (nil's function cell is void, so this
 is nil, not an error); delegates to the native primitive otherwise."
         (if (null symbol) nil (funcall emacs-stub--native-fboundp symbol))))
 
+    (when (condition-case nil (funcall emacs-stub--native-macrop nil) (error t))
+      (defun macrop (object)
+        "Return non-nil if OBJECT is a macro.
+Matches host Emacs for OBJECT = nil (nil is not a macro); delegates to the
+native primitive otherwise."
+        (if (null object) nil (funcall emacs-stub--native-macrop object))))
+
     (when (condition-case nil (funcall emacs-stub--native-commandp nil) (error t))
       (defun commandp (function &optional for-call-interactively)
         "Return non-nil if FUNCTION is a command.
@@ -3926,4 +3972,10 @@ Matches host Emacs for FUNCTION = nil (nil is not a command); delegates to
 the native primitive otherwise."
         (if (null function)
             nil
-          (funcall emacs-stub--native-commandp function for-call-interactively))))))
+          (funcall emacs-stub--native-commandp function for-call-interactively))))
+
+    (defun indirect-function (object &optional noerror)
+      "Return the function OBJECT ultimately refers to, following aliases.
+The obsolete NOERROR argument is accepted and ignored."
+      (ignore noerror)
+      (emacs-stub--indirect-function object))))
