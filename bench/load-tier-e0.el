@@ -62,7 +62,7 @@
           (unless (string-prefix-p "#" line)
             (let ((name (intern line)))
               (when (load-tier-e0--native-row-p name)
-                (push name pins)))))
+                (push (cons name (symbol-function name)) pins)))))
         (nreverse pins)))))
 
 (defun load-tier-e0--measure (directory output names suffix)
@@ -91,12 +91,15 @@
           (error (setq failed t)
                  (princ (format "load-error %s %S\n" name err))))))
     (when pins
-      (let (lost)
-        (dolist (name pins)
-          (unless (load-tier-e0--native-row-p name)
-            (push name lost)))
-        (princ (format "pins-before %d pins-lost %S\n"
-                       (length pins) (nreverse lost)))))
+      (let (replaced missing)
+        (dolist (pin pins)
+          (let ((name (car pin)))
+            (unless (load-tier-e0--native-row-p name)
+              (if (and (fboundp name) (eq (symbol-function name) (cdr pin)))
+                  (push name missing)
+                (push name replaced)))))
+        (princ (format "pins-before %d pins-replaced %S pins-missing-row %S\n"
+                       (length pins) (nreverse replaced) (nreverse missing)))))
     (unless failed
       (princ (format "load-total %.6f\n" total))
       (require 'macroexp)
