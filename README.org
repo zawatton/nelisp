@@ -773,6 +773,37 @@ selects the frontend's package and vendor paths. The staged launcher
 defaults both to its own tree. The checkout continues to support =bake-runtime-dump= for
 in-tree development.
 
+*** Measure subprocess startup
+
+Run one fresh batch process per sample from the checkout. Compare an
+in-tree baked reader and GNU Emacs 31.1 with the same HOME, PATH and Git
+configuration. The startup workload uses the public VC, process and
+executable discovery APIs. It runs two checker commands and performs two
+Git queries of the kind a diff indicator needs.
+
+#+begin_src sh
+NELISP_HOME="$PWD" target/nelisp-dynamic --cold-load-from build/nemacs-runtime.dump \
+    --eval '(progn (nemacs-runtime-dump-reinit)
+                   (load (expand-file-name "bench/trampver-spawn-startup.el")
+                         nil t t)
+                   (kill-emacs 0))'
+emacs-31.1 -Q --batch -l bench/trampver-spawn-startup.el
+#+end_src
+
+For child counts, repeat with =TRAMPVER_TRACE=1= under
+=strace -f -e trace=execve,execveat,write= and count child PIDs with a
+successful exec between =TRAMPVER-START= and =TRAMPVER-END=. Time without
+tracing. The reported total includes Lisp work and child waits and
+excludes runtime initialization and fixture creation.
+
+For per-process phases, substitute =bench/trampver-spawn-phases.el=.
+=TRAMPVER_PHASES=1= adds inclusive NeLisp provider times, which overlap
+with each other. =TRAMPVER_FORK=1= selects the Lisp-syscall fork fallback
+on NeLisp and =TRAMPVER_OUTPUT=1= exercises a filter with actual output.
+Use =TRAMPVER_DELAY=.03 TRAMPVER_WAIT=.05 TRAMPVER_TIMER=.002= to measure
+timer dispatch during a blocked wait. For syscall durations, trace
+=poll,ppoll,pselect6,wait4,clone,clone3,fork,execve= with =strace -f -ttt -T=.
+
 *** Historical standalone tarball deployment
 
 These are the earlier v1.0.1 packaging conventions. Neither the v1.0.1
