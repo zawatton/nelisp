@@ -308,18 +308,16 @@ bootstrap, ahead of the bundled mode definitions that create abbrev tables."
       (dolist (symbol emacs-redisplay--mode-line-placeholders)
         (makunbound symbol))
       (setq emacs-redisplay--mode-line-placeholders nil))
-    ;; Keep the reader's environment store and the byte-compiled GNU
-    ;; accessors.  Interpreting the accessors changes the error datum when
-    ;; an attribute list has an improper tail.
-    (let ((pins (cond
-                 ((equal library "emacs-lisp/env.el") '(getenv setenv))
-                 ((equal library "emacs-lisp/files.el")
+    ;; Keep the byte-compiled GNU file accessors.  Interpreting them
+    ;; changes the error datum when an attribute list has an improper tail.
+    ;; env.el supplies the public environment API over getenv-internal.
+    (let ((pins (when (equal library "emacs-lisp/files.el")
                   '(file-attribute-type file-attribute-link-number
                     file-attribute-user-id file-attribute-group-id
                     file-attribute-access-time file-attribute-modification-time
                     file-attribute-status-change-time file-attribute-size
                     file-attribute-modes file-attribute-inode-number
-                    file-attribute-device-number file-attribute-file-identifier))))
+                    file-attribute-device-number file-attribute-identifier)))
           saved)
       (dolist (name pins)
         (when (fboundp name)

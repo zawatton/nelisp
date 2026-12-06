@@ -344,3 +344,6 @@ nelisp-ov--next-boundary
 nelisp-ov--previous-boundary
 get-char-property-and-overlay
 nelisp-ov--window-buffer
+# Bytewise environment lookup used by boot and the baked GNU API.
+nelisp--getenv-entry
+nelisp--getenv-value

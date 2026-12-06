@@ -321,9 +321,9 @@
 
 (defvar nelisp--tf-zone-cache (make-hash-table :test 'equal))
 (defvar nelisp--tf-utc-zone (vector 0 (list 0 nil "GMT")))
-(defvar nelisp--tf-override nil "(TZENV . ZONE) set by `set-time-zone-rule'.")
-(defvar nelisp--tf-local-key 'unset)
-(defvar nelisp--tf-local-zone nil)
+(defvar nelisp--environment)
+(defvar nelisp--tf-local-zone nil
+  "Current local zone, or nil until initialized from the startup environment.")
 (defvar nelisp--tf-mk-offset 0 "gnulib mktime's localtime_offset heuristic.")
 
 ;;; -- calendar --------------------------------------------------------------
@@ -694,19 +694,17 @@ Like glibc compute_change, years <= 1970 are based on 1970-01-01."
         (puthash key (nelisp--tf-string-zone tz) nelisp--tf-zone-cache))))
 
 (defun nelisp--tf-local-zone ()
-  (let ((tz (getenv "TZ")))
-    (cond
-     ((and nelisp--tf-override (equal (car nelisp--tf-override) tz)) (cdr nelisp--tf-override))
-     ((and (not (eq nelisp--tf-local-key 'unset)) (equal nelisp--tf-local-key tz)) nelisp--tf-local-zone)
-     (t (setq nelisp--tf-local-zone (nelisp--tf-cached (or tz 'wall) tz)
-              nelisp--tf-local-key tz)
-        nelisp--tf-local-zone))))
+  (or nelisp--tf-local-zone
+      ;; Only the OS startup environment supplies the initial rule.  A
+      ;; dynamic binding or a Lisp mutation of process-environment is local
+      ;; to getenv and subprocesses, just as it is in GNU Emacs.
+      (let ((tz (cdr (assoc "TZ" nelisp--environment))))
+        (setq nelisp--tf-local-zone (nelisp--tf-cached (or tz 'wall) tz)))))
 
 (unless (fboundp 'set-time-zone-rule)
   (defun set-time-zone-rule (tz)
     "Set the Emacs local time zone using TZ."
-    (setq nelisp--tf-override
-          (cons (getenv "TZ") (nelisp--tf-zone (if (null tz) 'wall tz))))
+    (setq nelisp--tf-local-zone (nelisp--tf-zone (or tz 'wall)))
     nil))
 
 ;;; tf-fmt.el --- decode-time, encode-time, format-time-string  -*- lexical-binding: t; -*-
