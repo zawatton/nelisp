@@ -711,8 +711,7 @@ HEIGHT is the item's pixel height; the label is centred in it."
 (defun nelisp-gui-menu-paint (renderer)
   "Render the active shared menu-bar map and the open shared popup."
   (setq nelisp-gui-menu--boxes nil)
-  (let ((frame (emacs-frame-selected-frame))
-        (menu-bar-start (and nelisp-gui-pango--trace-fields (float-time))))
+  (let ((frame (emacs-frame-selected-frame)))
     (when (> (emacs-frame-menu-bar-lines frame) 0)
       (if (numberp (nelisp-gui-menu-bar-layout
                     (emacs-frame-frame-pixel-width frame)))
@@ -723,8 +722,7 @@ HEIGHT is the item's pixel height; the label is centred in it."
               (nelisp-gui-menu--draw renderer (car item) (* col nelisp-gui-pango-cell-width) 0
                                      width (nth 1 item) (nth 2 item)
                                      (nelisp-gui-menu--bar-height))
-              (setq col (+ col width)))))))
-    (nelisp-gui-pango--trace-add-ms 4 menu-bar-start))
+              (setq col (+ col width))))))))
   (when nelisp-gui-menu--dropdowns
     (nelisp-gui-menu--dropdowns-paint renderer))
   (when (and nelisp-gui-menu--popup (not (eq (car nelisp-gui-menu--popup) 'gtk)))

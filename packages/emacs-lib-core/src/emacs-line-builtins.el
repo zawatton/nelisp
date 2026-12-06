@@ -56,9 +56,6 @@ matching the standalone predicate in `emacs-char-table.el'."
       (get symbol 'emacs-stub-bulk)
       (not (fboundp symbol))))
 
-(defconst emacs-line--bol-scan-chunk-size 256
-  "Maximum number of characters copied per backward BOL scan chunk.")
-
 (defun emacs-line--bol-pos (&optional pos)
   "Return position of beginning of line containing POS (default = point).
 Does not move point."
@@ -66,18 +63,15 @@ Does not move point."
          (bm (nelisp-ec-point-min)))
     (if (<= p bm)
         bm
-      (let ((end p)
-            (found nil))
-        (while (and (> end bm) (null found))
-          (let* ((start (max bm (- end emacs-line--bol-scan-chunk-size)))
-                 (text (nelisp-ec-buffer-substring start end))
-                 (i (1- (length text))))
-            (while (and (>= i 0) (null found))
-              (when (eq (aref text i) ?\n)
-                (setq found (+ start i 1)))
-              (setq i (1- i)))
-            (setq end start)))
-        (or found bm)))))
+      (let* ((s (nelisp-ec-buffer-substring bm p))
+             (n (length s))
+             (i (- n 1))
+             (found nil))
+        (while (and (>= i 0) (null found))
+          (when (eq (aref s i) ?\n)
+            (setq found i))
+          (setq i (- i 1)))
+        (if found (+ bm found 1) bm)))))
 
 (defun emacs-line--eol-pos (&optional pos)
   "Return position of end of line containing POS (= just before \\n or
@@ -86,19 +80,15 @@ point-max).  Does not move point."
          (em (nelisp-ec-point-max)))
     (if (>= p em)
         em
-      (let ((start p)
-            (found nil))
-        (while (and (< start em) (null found))
-          (let* ((end (min em (+ start emacs-line--bol-scan-chunk-size)))
-                 (text (nelisp-ec-buffer-substring start end))
-                 (length (length text))
-                 (i 0))
-            (while (and (< i length) (null found))
-              (when (eq (aref text i) ?\n)
-                (setq found (+ start i)))
-              (setq i (1+ i)))
-            (setq start end)))
-        (or found em)))))
+      (let* ((s (nelisp-ec-buffer-substring p em))
+             (n (length s))
+             (i 0)
+             (found nil))
+        (while (and (< i n) (null found))
+          (when (eq (aref s i) ?\n)
+            (setq found i))
+          (setq i (+ i 1)))
+        (if found (+ p found) em)))))
 
 ;;;###autoload
 (defun emacs-line-eol-pos (&optional pos)
