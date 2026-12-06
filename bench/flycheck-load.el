@@ -5,20 +5,23 @@
 ;;   target/nelisp-dynamic --cold-load-from build/nemacs-runtime.dump \
 ;;     --eval '(nemacs-runtime-dump-reinit)' --load bench/flycheck-load.el
 ;;
-;; Use a fresh process per FLYCHECK_LOAD_MODE: require (default), forms,
-;; callees, read-buffer, read-string, or parity. Set FLYCHECK_LOAD_DIR to
-;; override the fixture directory. FLYCHECK_LOAD_NO_GC=1 raises the GC
-;; threshold. FLYCHECK_LOAD_PROFILE names a NeLisp profiler report for the
-;; selected workload (require and reader modes). FLYCHECK_LOAD_CALLEES is
-;; an optional space-separated list of additional functions to time in callees
-;; mode. Compare the parity lines from independent runs with diff.
+;; Use a fresh process per FLYCHECK_LOAD_MODE: require (default), eval,
+;; forms, callees, or parity. Both eval and forms pre-read the compiled
+;; file. Eval times the batch together and forms reports per-form costs.
+;; Set FLYCHECK_LOAD_DIR to override the fixture directory.
+;; FLYCHECK_LOAD_NO_GC=1 raises the GC threshold. FLYCHECK_LOAD_PROFILE names
+;; a NeLisp profiler report for the require or eval workload.
+;; FLYCHECK_LOAD_CALLEES is an optional space-separated list of additional
+;; functions to time in callees mode. These rows only count calls made
+;; while the Flycheck fixture is the current load file.
+;; Compare the parity lines from independent runs with diff.
 
 (defconst flycheck-load--dependencies
   '(let-alist compile jka-compr pcase seq subr-x cl-lib tabulated-list
     easymenu rx help-mode find-func json ansi-color))
 
 (defconst flycheck-load--callees
-  '(custom-declare-variable custom-declare-face easy-menu-add-item
+  '(custom-declare-variable custom-declare-group custom-declare-face easy-menu-add-item
     define-key flycheck-define-command-checker flycheck-define-generic-checker))
 
 (defun flycheck-load--seconds (kind name start &optional count)
@@ -42,68 +45,64 @@
         (nelisp-profiler-stop)
         (nelisp-profiler-report report)))))
 
-(defun flycheck-load--read-buffer (file &optional evaluate)
+(defun flycheck-load--forms (file)
   (with-temp-buffer
     (set-buffer-multibyte nil)
     (insert-file-contents-literally file)
     (goto-char (point-min))
-    (if evaluate
-        (let ((load-file-name file)
-              (load-in-progress t)
-              (index 0)
-              rows form)
-          (while (setq form (condition-case nil (list (read (current-buffer)))
-                              (end-of-file nil)))
-            (let* ((value (car form))
-                   (kind (if (consp value) (car value) 'byte-code))
-                   (start (float-time)))
-              (eval value t)
-              (push (list (setq index (1+ index)) kind (- (float-time) start))
-                    rows)))
-          (unless (featurep 'flycheck)
-            (error "Form replay did not provide flycheck"))
-          (princ (format "forms\tall\t%.9f\t%d\n"
-                         (apply #'+ (mapcar (lambda (row) (nth 2 row)) rows))
-                         index))
-          (let ((kinds (make-hash-table :test 'eq)) names)
-            (dolist (row rows)
-              (let* ((kind (nth 1 row))
-                     (total (gethash kind kinds)))
-                (unless total
-                  (setq total (cons 0 0.0))
-                  (puthash kind total kinds)
-                  (push kind names))
-                (setcar total (1+ (car total)))
-                (setcdr total (+ (cdr total) (nth 2 row)))))
-            (dolist (kind (sort names (lambda (a b)
-                                       (string< (symbol-name a) (symbol-name b)))))
-              (let ((total (gethash kind kinds)))
-                (princ (format "form-kind\t%s\t%.9f\t%d\n"
-                               kind (cdr total) (car total))))))
-          (setq rows (sort rows (lambda (a b) (> (nth 2 a) (nth 2 b)))))
-          (dotimes (_ (min 20 index))
-            (let ((row (pop rows)))
-              (princ (apply #'format "form\t%d\t%s\t%.9f\n" row)))))
-      (flycheck-load--with-profile
-       (lambda ()
-         (let ((start (float-time)) (count 0))
-           (condition-case nil
-               (while t (read (current-buffer)) (setq count (1+ count)))
-             (end-of-file (flycheck-load--seconds "read" "buffer" start count)))))))))
+    (let (forms)
+      (condition-case nil
+          (while t (push (read (current-buffer)) forms))
+        (end-of-file (nreverse forms))))))
 
-(defun flycheck-load--read-string (file)
-  (let ((input (with-temp-buffer
-                 (set-buffer-multibyte nil)
-                 (insert-file-contents-literally file)
-                 (buffer-string))))
+(defun flycheck-load--eval (file)
+  (let ((forms (flycheck-load--forms file)))
     (flycheck-load--with-profile
      (lambda ()
-       (let ((start (float-time)) (position 0) (count 0))
-         (condition-case nil
-             (while t
-               (setq position (cdr (read-from-string input position))
-                     count (1+ count)))
-           (end-of-file (flycheck-load--seconds "read" "string" start count))))))))
+       (let ((load-file-name file)
+             (load-in-progress t)
+             (start (float-time)))
+         (dolist (form forms) (eval form t))
+         (flycheck-load--seconds "eval" 'flycheck start (length forms)))))
+    (unless (featurep 'flycheck)
+      (error "Form replay did not provide flycheck"))))
+
+(defun flycheck-load--measure-forms (file)
+  (let ((forms (flycheck-load--forms file))
+        (load-file-name file)
+        (load-in-progress t)
+        (index 0)
+        rows)
+    (dolist (form forms)
+      (let* ((kind (if (consp form) (car form) 'byte-code))
+             (start (float-time)))
+        (eval form t)
+        (push (list (setq index (1+ index)) kind (- (float-time) start))
+              rows)))
+    (unless (featurep 'flycheck)
+      (error "Form replay did not provide flycheck"))
+    (princ (format "forms\tall\t%.9f\t%d\n"
+                   (apply #'+ (mapcar (lambda (row) (nth 2 row)) rows))
+                   index))
+    (let ((kinds (make-hash-table :test 'eq)) names)
+      (dolist (row rows)
+        (let* ((kind (nth 1 row))
+               (total (gethash kind kinds)))
+          (unless total
+            (setq total (cons 0 0.0))
+            (puthash kind total kinds)
+            (push kind names))
+          (setcar total (1+ (car total)))
+          (setcdr total (+ (cdr total) (nth 2 row)))))
+      (dolist (kind (sort names (lambda (a b)
+                                 (string< (symbol-name a) (symbol-name b)))))
+        (let ((total (gethash kind kinds)))
+          (princ (format "form-kind\t%s\t%.9f\t%d\n"
+                         kind (cdr total) (car total))))))
+    (setq rows (sort rows (lambda (a b) (> (nth 2 a) (nth 2 b)))))
+    (dotimes (_ (min 20 index))
+      (let ((row (pop rows)))
+        (princ (apply #'format "form\t%d\t%s\t%.9f\n" row))))))
 
 (defun flycheck-load--measure-callees (file)
   (let ((names (append flycheck-load--callees
@@ -116,12 +115,14 @@
             (let* ((stat (cons 0 0.0))
                    (wrapper
                     (lambda (function &rest args)
-                      (let* ((start (float-time))
-                             (result (apply function args))
-                             (elapsed (- (float-time) start)))
-                        (setcar stat (1+ (car stat)))
-                        (setcdr stat (+ (cdr stat) elapsed))
-                        result))))
+                      (if (equal load-file-name file)
+                          (let* ((start (float-time))
+                                 (result (apply function args))
+                                 (elapsed (- (float-time) start)))
+                            (setcar stat (1+ (car stat)))
+                            (setcdr stat (+ (cdr stat) elapsed))
+                            result)
+                        (apply function args)))))
               (advice-add name :around wrapper)
               (push (list name wrapper stat) installed)))
           (flycheck-load--require file)
@@ -207,21 +208,19 @@
                             gc-cons-threshold)))
   (unless (file-readable-p file)
     (error "Run bench/flycheck-fetch.sh to prepare %s" file))
-  (unless (member mode '("read-buffer" "read-string"))
-    (dolist (feature flycheck-load--dependencies)
-      (if (and (equal mode "require") (memq feature '(let-alist find-func)))
-          (if (featurep feature)
-              (princ (format "preloaded\t%s\n" feature))
-            (let ((start (float-time)))
-              (require feature)
-              (flycheck-load--seconds "require" feature start)))
-        (require feature))))
+  (dolist (feature flycheck-load--dependencies)
+    (if (and (equal mode "require") (memq feature '(let-alist find-func)))
+        (if (featurep feature)
+            (princ (format "preloaded\t%s\n" feature))
+          (let ((start (float-time)))
+            (require feature)
+            (flycheck-load--seconds "require" feature start)))
+      (require feature)))
   (cond
    ((equal mode "require")
     (flycheck-load--with-profile (lambda () (flycheck-load--require file))))
-   ((equal mode "forms") (flycheck-load--read-buffer file t))
+   ((equal mode "eval") (flycheck-load--eval file))
+   ((equal mode "forms") (flycheck-load--measure-forms file))
    ((equal mode "callees") (flycheck-load--measure-callees file))
-   ((equal mode "read-buffer") (flycheck-load--read-buffer file))
-   ((equal mode "read-string") (flycheck-load--read-string file))
    ((equal mode "parity") (flycheck-load--parity file))
    (t (error "Unknown FLYCHECK_LOAD_MODE %s" mode))))
