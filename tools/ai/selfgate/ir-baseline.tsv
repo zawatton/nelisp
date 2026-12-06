@@ -12,3 +12,5 @@ sl	20000	1926
 pe	500	473981
 # Native-row dispatch to a prepared FX closure.
 native-fx	20000	3509
+# Face-heavy load row (gate hole, 2026-12-06): red-checked, r41b face advice shows 1724629 (+38%).
+df	1000	1247692

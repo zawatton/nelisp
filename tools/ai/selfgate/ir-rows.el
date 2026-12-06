@@ -91,6 +91,16 @@ load evaluates them.")
   (nelisp--fx-register 'fxc-nothere2)
   (dotimes (_ 8) (fxc-undef2 7))
   (dotimes (_ n) (setq selfgate-sink (fxc-undef2 7))))
+;; Face-heavy package load (gate hole found 2026-12-06: face-mutator advice
+;; added 0.68% Ir to a ddskk source load and no row saw it).
+(defvar selfgate-face-counter 0)
+(defun selfgate-df (n)
+  "Define a fresh face and set two attributes on it, N times."
+  (dotimes (_ n)
+    (let ((f (intern (format "selfgate-face-%d" (setq selfgate-face-counter (1+ selfgate-face-counter))))))
+      (custom-declare-face f '((t :weight bold)) "Self-gate face." :group 'faces)
+      (set-face-attribute f nil :foreground "red")
+      (set-face-attribute f nil :underline t))))
 
 (defun selfgate-run ()
   "Run the row named by SELFGATE_ROW for SELFGATE_N iterations."

@@ -114,7 +114,11 @@ fi
 # The repository ratchets can already be red on the base (stale baselines),
 # so the lane is judged against the base's measured values, recorded in
 # tools/ai/selfgate/size-unsafe-baseline.tsv: payload bytes and the number of
-# files outside the unsafe kernel.  Any increase fails.
+# files outside the unsafe kernel.  The binary embeds the build-tree path
+# (about 35 times) and the git-describe version, and sections pad in 64-byte
+# steps, so the same source built in another directory moves the payload by
+# +-64 bytes.  The size check therefore allows 128 bytes (two padding steps)
+# over the base; the delta is always printed.  An unsafe increase fails.
 make -s binary-size-ratchet > "$work/size.log" 2>&1
 payload=$(grep -o 'payload (total minus .text) is [0-9]*' "$work/size.log" | grep -o '[0-9]*$' | head -1)
 make -s unsafe-inventory > "$work/unsafe.log" 2>&1
@@ -124,8 +128,8 @@ bpay=$(awk -F'\t' '$1=="payload"{print $2}' tools/ai/selfgate/size-unsafe-baseli
 bunsafe=$(awk -F'\t' '$1=="unsafe-files"{print $2}' tools/ai/selfgate/size-unsafe-baseline.tsv)
 if [ -z "$payload" ]; then
   if grep -q -i 'pass\|ok' "$work/size.log"; then note "ok size (ratchet passes)"; else fail "size: could not read the payload ($(tail -1 "$work/size.log" | cut -c1-100))"; fi
-elif [ "$payload" -gt "$bpay" ]; then fail "size: payload $payload bytes > base $bpay"
-else note "ok size (payload $payload <= base $bpay)"; fi
+elif [ "$payload" -gt $((bpay + 128)) ]; then fail "size: payload $payload bytes > base $bpay + 128"
+else note "ok size (payload $payload, base $bpay, delta $((payload - bpay)))"; fi
 if [ -z "$ufiles" ]; then fail "unsafe: could not read the inventory ($(tail -1 "$work/unsafe.log" | cut -c1-100))"
 elif [ "$ufiles" -gt "$bunsafe" ]; then fail "unsafe: $ufiles files outside the kernel > base $bunsafe"
 else note "ok unsafe ($ufiles <= base $bunsafe)"; fi
