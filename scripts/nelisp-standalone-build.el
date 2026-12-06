@@ -47288,62 +47288,84 @@ the shared implementations preserve all handlers within the metadata bound."
           (if (and (= (ptr-read-u8 data next) 46)
                    (or (= end length) (= (ptr-read-u8 data end) 47)))
               1 0))))
-    (defun nl_expand_clean_file_name_w (path base)
-      (if (or (/= (logand path 7) 4) (/= (logand base 7) 4)) 3
+    (defun nl_file_test_cpath_w (cpath directory)
+      (if (= (nl_word_tag64 directory) 0)
+          (if (= (nl_os_syscall_path_int 21 cpath 0) 0) 7 3)
+        (let* ((buf (frame-alloc-or-heap 144))
+               (status (nl_os_stat_path cpath buf)))
+          (if (and (>= status 0)
+                   (= (logand (heap-read-u64 buf 24) 61440) 16384))
+              7 3))))
+    (defun nl_file_name_join_bytes (base base-length name name-length dest prefix)
+      (seq
+       (nl_string_copy_bytes base dest base-length)
+       (if (> prefix base-length) (ptr-write-u8 dest base-length 47) 0)
+       (nl_string_copy_bytes name (+ dest prefix) name-length)))
+    ;; MODE is zero for expansion, or the Lisp directory flag for an OS test.
+    ;; The test can join a relative path in temporary storage without ever
+    ;; making a Lisp string. A fixnum means decline; nil means the OS said no.
+    (defun nl_expand_clean_file_name_or_test_w (path base mode)
+      (let ((decline (if (= mode 0) 3 (wf_write_int_w 0 1))))
+        (if (or (/= (logand path 7) 4) (/= (logand base 7) 4))
+            decline
           (let* ((ph (- path 4)) (bh (- base 4))
                  (pb (ptr-read-u64 ph 8)) (bb (ptr-read-u64 bh 8))
-                 (unibyte (if (< pb 0) 1 0))
+                 (unibyte (if (< bb 0) 1 0))
+                 (mixed (if (= (if (< pb 0) 1 0) unibyte) 0 1))
                  (pn (if (< pb 0) (ptr-read-u64 ph 0) pb))
                  (bn (if (< bb 0) (ptr-read-u64 bh 0) bb))
                  (pd (ptr-read-u64 ph 24)) (bd (ptr-read-u64 bh 24)))
-            (if (or (= pn 0) (= bn 0) (/= unibyte (if (< bb 0) 1 0))
-                    (/= (ptr-read-u8 bd 0) 47))
-                3
+            (if (or (= pn 0) (= bn 0) (/= (ptr-read-u8 bd 0) 47)
+                    (and (= mixed 1)
+                         (or (= (wf_cmpl_ascii_p pd pn) 0)
+                             (= (wf_cmpl_ascii_p bd bn) 0))))
+                decline
               (let* ((first (ptr-read-u8 pd 0)))
                 (if (or (= first 126)
                         (= (nl_file_name_clean_p pd pn) 0)
                         (= (nl_file_name_clean_p bd bn) 0))
-                    3
-                  (if (= first 47) path
-                    ;; Properties can be carried by concat through the Lisp
-                    ;; route. Keep that route for strings with intervals.
+                    decline
+                  (if (= first 47)
+                      (cond
+                       ((/= mode 0) (nl_file_test_cpath_w pd mode))
+                       ((= mixed 0) path)
+                       ;; GNU coerces an all-ASCII name to BASE's representation.
+                       ((/= (ptr-read-u64 ph 16) 0) decline)
+                       (t (nl_string_new pd pn unibyte)))
+                    ;; Preserve the Lisp route for concatenating intervals.
                     (if (or (/= (ptr-read-u64 ph 16) 0)
                             (/= (ptr-read-u64 bh 16) 0))
-                        3
+                        decline
                       (let* ((prefix (+ bn (if (= (ptr-read-u8 bd (- bn 1)) 47) 0 1)))
-                             (length (+ prefix pn))
-                             (result (nl_string_new 0 length unibyte)))
-                        (if (= result 0) 0
-                          (let* ((header (- result 4))
-                                 (bytes (ptr-read-u64 header 24)))
-                            (seq
-                             (if (= unibyte 0)
-                                 (ptr-write-u64
-                                  header 0
-                                  (+ (ptr-read-u64 ph 0) (ptr-read-u64 bh 0)
-                                     (- prefix bn))) 0)
-                             (nl_string_copy_bytes bd bytes bn)
-                             (if (> prefix bn) (ptr-write-u8 bytes bn 47) 0)
-                             (nl_string_copy_bytes pd (+ bytes prefix) pn)
-                             result))))))))))))
+                             (length (+ prefix pn)))
+                        (if (and (/= mode 0) (< length 4096))
+                            (let ((bytes (frame-alloc-or-heap 4096)))
+                              (seq
+                               (nl_file_name_join_bytes bd bn pd pn bytes prefix)
+                               (ptr-write-u8 bytes length 0)
+                               (nl_file_test_cpath_w bytes mode)))
+                          (let ((result (nl_string_new 0 length unibyte)))
+                            (if (= result 0) 0
+                              (let* ((header (- result 4))
+                                     (bytes (ptr-read-u64 header 24)))
+                                (seq
+                                 (if (= unibyte 0)
+                                     (ptr-write-u64
+                                      header 0
+                                      (+ (ptr-read-u64 ph 0) (ptr-read-u64 bh 0)
+                                         (- prefix bn))) 0)
+                                 (nl_file_name_join_bytes bd bn pd pn bytes prefix)
+                                 (if (= mode 0) result
+                                   (nl_file_test_cpath_w bytes mode)))))))))))))))))
+    (defun nl_expand_clean_file_name_w (path base)
+      (nl_expand_clean_file_name_or_test_w path base 0))
     (defun nl_bi_expand_clean_file_name_w (args _pad)
       (nl_expand_clean_file_name_w (wf_arg_word args 0) (wf_arg_word args 1)))
-    ;; A fixnum is the decline marker; nil means the OS answered no.
     (defun nl_bi_local_file_test_w (args _pad)
       (nl_local_file_test_words (wf_arg_word args 0) (wf_arg_word args 1)
                                 (wf_arg_word args 2)))
     (defun nl_local_file_test_words (name base directory)
-      (let* ((path (nl_expand_clean_file_name_w name base)))
-        (if (= path 0) 0
-          (if (= path 3) (wf_write_int_w 0 1)
-            (let* ((cpath (ptr-read-u64 (- path 4) 24)))
-              (if (= (nl_word_tag64 directory) 0)
-                  (if (= (nl_os_syscall_path_int 21 cpath 0) 0) 7 3)
-                (let* ((buf (frame-alloc-or-heap 144))
-                       (status (nl_os_stat_path cpath buf)))
-                  (if (and (>= status 0)
-                           (= (logand (heap-read-u64 buf 24) 61440) 16384))
-                      7 3))))))))
+      (nl_expand_clean_file_name_or_test_w name base directory))
     (defun nl_bi_make_cpath (sx)
       (let* ((n (nl_bi_strlen sx))
              (path (alloc-bytes (+ n 1) 1)))

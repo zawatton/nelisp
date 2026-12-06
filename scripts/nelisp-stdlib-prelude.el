@@ -2631,11 +2631,13 @@ the interpreted `string-search', which costs ~5ms per call here."
 (defun nelisp--file-name-quoted-posix-p (name)
   (and (> (length name) 1) (eq (aref name 0) ?/) (eq (aref name 1) ?:)))
 
-(defun nelisp--file-name-compression-excluded-p (operation)
+(defun nelisp--file-name-compression-excluded-p (operation &optional other third)
   (let ((ops (get 'jka-compr-handler 'operations)))
     (and (equal ops '(byte-compiler-base-file-name write-region
                        insert-file-contents file-local-copy load))
-         (not (memq operation ops)))))
+         (not (memq operation ops))
+         (not (and other (memq other ops)))
+         (not (and third (memq third ops))))))
 
 (defun nelisp--file-name-handler-possible-p (operation &optional unquoted)
   "Return non-nil if OPERATION may require a file name handler.
@@ -2673,8 +2675,8 @@ With UNQUOTED, the caller has ruled out a leading `/:' in the names."
             (colon (nelisp--string-search ":" name 1)))
         (and slash (or (null colon) (> colon slash))))))
 
-(defun nelisp--local-path-misses-remote-handlers-p (filename operation &optional other)
-  "Return non-nil if no handler can handle FILENAME for OPERATION or OTHER."
+(defun nelisp--local-path-misses-remote-handlers-p (filename operation &optional other third)
+  "Return non-nil if no handler can handle FILENAME for any supplied operation."
   (and (consp file-name-handler-alist)
        (nelisp--non-remote-file-name-p filename)
        (or (equal file-name-handler-alist nelisp--remote-file-name-handlers)
@@ -2696,6 +2698,9 @@ With UNQUOTED, the caller has ruled out a leading `/:' in the names."
                                    (and (eq handler 'epa-file-handler)
                                         (equal pattern "\\.gpg\\(~\\|\\.~[0-9]+~\\)?\\'")
                                         (setq encryption t))
+                                   ;; The GNU batch Tramp autoload pattern
+                                   ;; requires a colon in the first component.
+                                   (equal pattern "\\`/\\(?:-\\|[^/:|]\\{2,\\}\\):")
                                    (eq (emacs-load--classify-handler-regexp pattern) 'remote)))
                           (setq snapshot (cons (cons (copy-sequence pattern) handler) snapshot)
                                 tail (cdr tail))
@@ -2708,13 +2713,12 @@ With UNQUOTED, the caller has ruled out a leading `/:' in the names."
        (or (null nelisp--remote-file-name-encryption)
            (let ((ops (get 'epa-file-handler 'operations)))
              (and ops (not (memq operation ops))
-                  (not (and other (memq other ops))))))
+                  (not (and other (memq other ops)))
+                  (not (and third (memq third ops))))))
        (or (null nelisp--remote-file-name-compression)
            (and (equal nelisp--remote-file-name-compression
                        nelisp--file-name-handler-compression-regexp)
-                (nelisp--file-name-compression-excluded-p operation)
-                (or (null other)
-                    (nelisp--file-name-compression-excluded-p other))))))
+                (nelisp--file-name-compression-excluded-p operation other third)))))
 
 (defun nelisp--find-file-name-handler (filename operation)
   "Find FILENAME's handler for OPERATION, preserving match data."
@@ -2990,12 +2994,12 @@ components lexically, without following symbolic links."
        (nelisp--local-file-name-operation-p path base 'expand-file-name)
        (nelisp--expand-clean-file-name path base)))
 
-(defun nelisp--local-file-name-operation-p (path base operation)
-  "Whether PATH and BASE can bypass filename handlers for OPERATION."
+(defun nelisp--local-file-name-operation-p (path base operation &optional other)
+  "Whether expansion and the supplied operations can bypass filename handlers."
   (or (null file-name-handler-alist)
       (and (not search-spaces-regexp) (stringp path) (stringp base)
            (nelisp--local-path-misses-remote-handlers-p
-            base 'expand-file-name operation)
+            base 'expand-file-name operation other)
            (nelisp--non-remote-file-name-p path))))
 
 (defun nelisp--expand-file-name-dispatch (path base)
@@ -24447,7 +24451,15 @@ VALUE, and a bare \"VAR\" entry means unset (nil)."
   (defun getenv (variable &optional _frame)
     "Return the value of environment variable VARIABLE, or nil if unset.
 Reads `process-environment', so a `let'-bound value is honoured."
-    (nelisp--getenv-in variable process-environment)))
+    (let ((value (nelisp--getenv-in variable process-environment)))
+      ;; GNU env.el decodes the returned bytes in multibyte buffers.
+      ;; The filename expander reads HOME directly from process-environment.
+      (if (and value enable-multibyte-characters
+               (not (multibyte-string-p value))
+               (boundp 'locale-coding-system)
+               (fboundp 'decode-coding-string))
+          (decode-coding-string value locale-coding-system)
+        value))))
 ;; GNU emacs.c main: text_quoting_flag = using_utf8 ().  A cold image froze
 ;; this value at build time; `nelisp-standalone--cold-boot-reinit-source'
 ;; re-derives it on every boot (keep in sync).
@@ -25095,8 +25107,9 @@ processors not available."
     "Return the attributes of FILENAME, or nil if it cannot be expanded or read."
     (let* ((native (and (eq system-type 'gnu/linux)
                         (fboundp 'nelisp--file-attribute-list)))
-           (fast (if (and native (null file-name-handler-alist)
-                          (stringp default-directory))
+           (fast (if (and native (stringp default-directory)
+                          (nelisp--local-file-name-operation-p
+                           filename default-directory 'file-attributes))
                      (nelisp--file-attribute-list filename default-directory)
                    1)))
       (if (not (eq fast 1))
@@ -25584,12 +25597,17 @@ Include dot entries. FULL requests absolute names; NOSORT returns entries
 in reverse enumeration order, as GNU's directory reader accumulates them."
       (when (or match count)
         (nelisp--w101-directory-arguments directory match count))
-      (let* ((path (nelisp--expand-file-name-internal directory nil))
-             (handler (and file-name-handler-alist
+      (let* ((local (and (not (eq system-type 'windows-nt))
+                         (nelisp--local-file-name-operation-p
+                          directory default-directory 'directory-files
+                          'directory-file-name)
+                         (nelisp--expand-clean-file-name directory default-directory)))
+             (path (or local (nelisp--expand-file-name-internal directory nil)))
+             (handler (and (not local) file-name-handler-alist
                            (find-file-name-handler path 'directory-files))))
         (if handler
             (funcall handler 'directory-files path full match nosort count)
-          (let* ((dir-handler (and file-name-handler-alist
+          (let* ((dir-handler (and (not local) file-name-handler-alist
                                    (find-file-name-handler path 'directory-file-name)))
                  (dirfile (cond (dir-handler
                                  (let ((name (funcall dir-handler 'directory-file-name path)))

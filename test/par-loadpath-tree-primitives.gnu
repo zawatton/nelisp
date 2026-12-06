@@ -1,0 +1,12 @@
+(".x/" t t t ("." ".."))
+("plain/" t t t ("." ".." "file.el"))
+(".x" t t t ("." ".."))
+("plain" t t t ("." ".." "file.el"))
+("link" t t "plain" ("." ".." "file.el"))
+("broken" nil nil "absent" file-missing)
+("café" t t t ("." ".."))
+("absent" nil nil nil file-missing)
+("plain/file.el" nil t nil file-error)
+(t "/root" t ("~nelisp-no-such-user" nil nil nil file-missing))
+(par-loadpath-tree-handler "/handled/dir" (handled file-directory-p) (handled file-exists-p) (handled file-attributes) (handled directory-files))
+nil
