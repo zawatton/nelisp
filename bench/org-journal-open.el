@@ -2,7 +2,7 @@
 ;; Generate with bench/org-journal-generate.py --startup.  Set ORG_JOURNAL
 ;; to the absolute path, ORG_JOURNAL_ELC_DIR to the absolute path of
 ;; compiled GNU 31.1 Org libraries, and ORG_JOURNAL_ROW to visit, mode, phases,
-;; cache, whole, or whole-warm.  Use the Org directory from the GNU 31.1
+;; cache, fontify, whole, or whole-warm.  Use the Org directory from the GNU 31.1
 ;; installation.  Its sibling gnus directory supplies mm-url for ol-eww
 ;; when the runtime does not ship it.
 ;; Run each row in a fresh process.  Load this file, then call
@@ -13,6 +13,8 @@
 ;; phases: time the actual startup calls inside the mode row.  Set
 ;; ORG_JOURNAL_PHASE to a function name to instrument only that sub-phase.
 ;; cache: time 200 fixed-position parser queries after mode startup.
+;; fontify: time full fontification on 300 generated sections with links,
+;; emphasis, subheadings, and lists.  This row generates its own text.
 ;; whole: ordinary find-file-noselect, including autoload and mode setup.
 ;; whole-warm: the same visit after requiring Org outside the timer.
 ;;
@@ -198,9 +200,31 @@
   (prin1 (list row (- (float-time) start)))
   (terpri))
 
+(defun org-journal-open--fontify ()
+  (require 'org)
+  (let ((org-startup-folded nil)
+        (org-startup-with-inline-images nil))
+    (with-temp-buffer
+      (dotimes (index 300)
+        (insert (format "* Heading %d\n[[https://example.org/%d][Link]] *bold* /italic/\n** Subheading %d\n- list item\n"
+                        index index index)))
+      (org-mode)
+      (org-journal-open--check-bytecode)
+      (let ((start (float-time)))
+        (font-lock-ensure)
+        (let ((elapsed (- (float-time) start)))
+          (goto-char (point-min))
+          (search-forward "*bold*")
+          (let ((face (get-text-property (- (point) 3) 'face)))
+            (unless (or (eq face 'bold) (and (listp face) (memq 'bold face)))
+              (error "Font Lock did not highlight emphasis")))
+          (prin1 (list 'fontify elapsed))
+          (terpri))))))
+
 (defun org-journal-open-run ()
-  (let* ((path (or (getenv "ORG_JOURNAL") (error "Set ORG_JOURNAL")))
-         (row (or (getenv "ORG_JOURNAL_ROW") "whole"))
+  (let* ((row (or (getenv "ORG_JOURNAL_ROW") "whole"))
+         (path (or (getenv "ORG_JOURNAL") (equal row "fontify")
+                   (error "Set ORG_JOURNAL")))
          (check (getenv "ORG_JOURNAL_CHECK"))
          (enable-local-variables nil)
          (enable-dir-local-variables nil)
@@ -216,6 +240,7 @@
                      (file-readable-p (expand-file-name "org.elc" elc-dir))))
       (error "Set ORG_JOURNAL_ELC_DIR to the compiled Org directory"))
     (cond
+     ((equal row "fontify") (org-journal-open--fontify))
      ((member row '("mode" "phases" "cache"))
       (org-journal-open--mode path row check))
      ((member row '("visit" "whole" "whole-warm"))
