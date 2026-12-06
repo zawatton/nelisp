@@ -277,7 +277,10 @@ override this to return nil when a key arrives)."
         (let* ((nd (nelisp-async-core--next-deadline))
                (gap (if nd (min remain (max 0.0 (- nd (nelisp-async-core--now))))
                       remain)))
-          (nelisp-async-core--nanosleep (if (> gap 0) gap remain))
+          ;; The timer can become due between dispatch and calculating GAP.
+          ;; In that case dispatch again before making any blocking wait.
+          (when (> gap 0)
+            (nelisp-async-core--nanosleep gap))
           (nelisp-async-core--fire-due (nelisp-async-core--now))
           (setq remain (- end (nelisp-async-core--now)))))))
   t)
