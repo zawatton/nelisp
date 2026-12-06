@@ -2198,6 +2198,23 @@ $(NEMACS_RUNTIME_IMAGE): $(NEMACS_RUNTIME_IMAGE).key
 .PHONY: bake-runtime-dump
 bake-runtime-dump: $(NEMACS_RUNTIME_DUMP)
 
+# Use a fresh prefix so a previous stage cannot retain stale Lisp or bytecode.
+# The on-disk runtime tree layout matches NELISP_HOME and dump relocation.
+NEMACS_STAGE_DIR ?=
+.PHONY: stage-runtime
+stage-runtime:
+	sh tools/dev/nemacs-stage-runtime.sh "$(NEMACS_STAGE_DIR)" "$(NELISP_BIN)" $(EMACS)
+	$(MAKE) -C "$(NEMACS_STAGE_DIR)" -f mk/emacs-lib.mk bake-runtime-dump \
+		NELISP_ROOT=. NELISP_BIN=target/nelisp EMACS="$(EMACS)" \
+		BUILD_DIR=build NEMACS_BOOTSTRAP_BUNDLE=build/nemacs-bootstrap.el \
+		NEMACS_RUNTIME_DUMP=build/nemacs-runtime.dump NELISP_BOOTSTRAP_VENDOR_DIR=
+	ulimit -s "$(NELISP_STACK_LIMIT)" 2>/dev/null || true; \
+	NELISP_HOME="$(abspath $(NEMACS_STAGE_DIR))" \
+		sh scripts/nemacs-runtime-exec.sh "$(abspath $(NEMACS_STAGE_DIR))/target/nelisp" "" \
+		"$(abspath $(NEMACS_STAGE_DIR))/build/nemacs-runtime.dump" 1 \
+		'(load "$(abspath test/emacs-lib/nemacs-stage-runtime-smoke.el)" nil t t)'
+
+
 .PHONY: bake-terminal-runtime-dump
 bake-terminal-runtime-dump: $(NEMACS_TERMINAL_RUNTIME_DUMP)
 
