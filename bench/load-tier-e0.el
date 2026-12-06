@@ -24,10 +24,10 @@
   (expand-file-name (concat name suffix) directory))
 
 (defun load-tier-e0--compile (directory output native)
-  (if native
-      (unless (and (fboundp 'native-comp-available-p) (native-comp-available-p))
-        (error "Native compilation is unavailable"))
-    (require 'bytecomp))
+  (when native
+    (unless (and (fboundp 'native-comp-available-p) (native-comp-available-p))
+      (error "Native compilation is unavailable")))
+  (require 'bytecomp)
   (let* ((names (append load-tier-e0--core load-tier-e0--packages))
          (selected (getenv "LOAD_TIER_FILE"))
          (byte-compile-dest-file-function
