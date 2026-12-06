@@ -8,9 +8,7 @@ emacs-load--symbolic-macro-alias-p
 emacs-load--eval-elc
 emacs-load--elc-skip-blocks
 emacs-load--periodic-gc
-emacs-keymap-builtins--define-key
 emacs-keymap-builtins--single-event
-emacs-keymap-builtins--store-binding
 emacs-keymap-builtins--require-keymap
 require
 emacs-keymap-builtins--where-is-visit

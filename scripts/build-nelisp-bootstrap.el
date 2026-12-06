@@ -50,7 +50,7 @@ final `.el' suffix with `.repl'.")
     "map.el"
     "json.el"
     "emacs-lisp/emacs-lisp/range.el"
-    "let-alist.el"
+    "emacs-lisp/emacs-lisp/let-alist.el"
     "emacs-lisp/emacs-lisp/thunk.el"
     "nl-ffi-memory.el"
     "nl-ffi-loader.el"
