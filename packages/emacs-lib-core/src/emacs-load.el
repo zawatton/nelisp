@@ -1745,40 +1745,75 @@ Comments, escaped backslashes and symbol names remain literal source text."
                (nelisp--ascii-downcase (string-as-multibyte sample)))
           (downcase sample))))
 
+  (defun emacs-load--standard-source-cookie-rules-p (path)
+    "Return non-nil when the built-in auto-coding rules apply to PATH."
+    (let ((rules emacs-load--standard-auto-coding-rules))
+      (and rules
+           (eq set-auto-coding-function 'set-auto-coding)
+           (eq auto-coding-alist (car rules))
+           (eq auto-coding-regexp-alist (nth 1 rules))
+           (eq auto-coding-functions (nth 2 rules))
+           (string-suffix-p ".el" path))))
+
+  (defconst emacs-load--utf8-modeline
+    (concat "\\`[ \t]*"
+            "\\(?:lexical-binding:[ \t]*\\(?:nil\\|t\\)[ \t]*;[ \t]*\\)?"
+            "coding:[ \t]*utf-8\\(?:-unix\\)?[ \t]*"
+            "\\(?:;[ \t]*\\(?:lexical-binding:[ \t]*\\(?:nil\\|t\\)[ \t]*\\)?\\)?"
+            "-[*]-")
+    "Recognize an ordinary UTF-8 cookie without other Mule directives.")
+
+  (defun emacs-load--utf8-modeline-p (source path)
+    "Recognize a first-line UTF-8 cookie in raw SOURCE for PATH."
+    (and (> (length source) 0)
+         (= (aref source 0) ?\;)
+         (emacs-load--standard-source-cookie-rules-p path)
+         (let* ((head (substring source 0 (min 1024 (length source))))
+                (line-end (or (emacs-load--artifact-string-search "\n" head 0)
+                              (length head)))
+                (start (emacs-load--artifact-string-search "-*-" head 0))
+                (end (and start
+                          (emacs-load--artifact-string-search "-*-" head (+ start 3))))
+                (case-fold-search nil))
+           (and end (< end line-end)
+                (string-match-p emacs-load--utf8-modeline
+                                (substring head (+ start 3) (+ end 3)))
+                ;; Obsolete tail directives can override a head cookie.
+                (let ((tail (emacs-load--fold-coding-cookie-sample
+                             source (max 0 (- (length source) 3072)) (length source))))
+                  (not (or (emacs-load--artifact-string-search "unibyte" tail 0)
+                           (emacs-load--artifact-string-search
+                            "enable-character-translation" tail 0))))))))
+
   (defun emacs-load--source-cookie (path source)
     "Return the auto-coding selection for raw SOURCE at PATH."
     (when (string-suffix-p ".gz" path) (setq path (substring path 0 -3)))
-    (let ((rules emacs-load--standard-auto-coding-rules))
-      (unless (and rules
-                   (eq set-auto-coding-function 'set-auto-coding)
-                   (eq auto-coding-alist (car rules))
-                   (eq auto-coding-regexp-alist (nth 1 rules))
-                   (eq auto-coding-functions (nth 2 rules))
-                   (string-suffix-p ".el" path)
-                   ;; The standard .el rules have no filename match.
-                   ;; The XML and HTML tests need a tag.  Local variables
-                   ;; can still supply a coding in the head or the tail.
-                   (let* ((size (length source))
-                          (head (emacs-load--fold-coding-cookie-sample
-                                 source 0 (min 1024 size)))
-                          (tail (emacs-load--fold-coding-cookie-sample
-                                 source (max 0 (- size 3072)) size)))
-                     (not (or (emacs-load--artifact-string-search "coding:" head 0)
-                              (emacs-load--artifact-string-search "unibyte:" head 0)
-                              (emacs-load--artifact-string-search
-                               "enable-character-translation:" head 0)
-                              (string-match-p "\\`[[:space:]]*<" head)
-                              (emacs-load--artifact-string-search "local variables:" tail 0)
-                              (string-prefix-p (unibyte-string #xef #xbb #xbf) source)))))
-        (emacs-cc-coding--file-cookie path source))))
+    (unless (and (emacs-load--standard-source-cookie-rules-p path)
+             ;; The standard .el rules have no filename match.
+             ;; The XML and HTML tests need a tag.  Local variables
+             ;; can still supply a coding in the head or the tail.
+             (let* ((size (length source))
+                    (head (emacs-load--fold-coding-cookie-sample
+                           source 0 (min 1024 size)))
+                    (tail (emacs-load--fold-coding-cookie-sample
+                           source (max 0 (- size 3072)) size)))
+               (not (or (emacs-load--artifact-string-search "coding:" head 0)
+                        (emacs-load--artifact-string-search "unibyte:" head 0)
+                        (emacs-load--artifact-string-search
+                         "enable-character-translation:" head 0)
+                        (string-match-p "\\`[[:space:]]*<" head)
+                        (emacs-load--artifact-string-search "local variables:" tail 0)
+                        (string-prefix-p (unibyte-string #xef #xbb #xbf) source)))))
+      (emacs-cc-coding--file-cookie path source)))
 
   (defun emacs-load--decode-source (source path)
     "Decode external source bytes while preserving the loader's byte indexing."
-    ;; Ordinary ASCII source needs no conversion. A custom selector still
-    ;; gets to inspect it. Compiled files never enter this function.
-    (if (and (memq set-auto-coding-function '(nil set-auto-coding))
-             (not coding-system-for-read)
-             (not (emacs-cc-coding--escape-or-8bit-p source))
+    ;; Leave external UTF-8 bytes for the reader's existing validation.
+    ;; A custom selector still gets to inspect the source.
+    (if (and (not coding-system-for-read)
+             (memq set-auto-coding-function '(nil set-auto-coding))
+             (or (not (emacs-cc-coding--escape-or-8bit-p source))
+                 (emacs-load--utf8-modeline-p source path))
              (not (emacs-load--artifact-string-search "\r" source 0)))
         source
       (let* ((set-auto-coding-for-load t)
