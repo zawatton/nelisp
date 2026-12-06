@@ -28312,20 +28312,21 @@ reflects the table's current contents."
   (unless (stringp string)
     (signal 'wrong-type-argument (list 'stringp string)))
   (when (or from to) (setq string (substring string from to)))
-  (let ((table (nelisp--active-display-table)))
-    (when (and table (nelisp--display-table-empty-p table))
-      (setq table nil))
-    (or (and (null table) (nelisp--string-width-fast string nil))
-        (and (or (null table) (nelisp--display-table-ascii-plain-p table))
-             (nelisp--string-width-fast
-              string nelisp--format-width-ranges
-              (cond (table t)
-                    ((boundp 'cjk-char-width-table-list) (or char-width-table t)))))
-        (let ((index 0) (width 0))
-          (while (< index (length string))
-            (setq width (+ width (nelisp--display-char-width (aref string index) table))
-                  index (1+ index)))
-          width))))
+  (or (nelisp--string-width-fast string nelisp--format-width-ranges nil
+                                 nelisp--width-bindings)
+      (let ((table (nelisp--active-display-table)))
+        (when (and table (nelisp--display-table-empty-p table))
+          (setq table nil))
+        (or (and (or (null table) (nelisp--display-table-ascii-plain-p table))
+                 (nelisp--string-width-fast
+                  string nelisp--format-width-ranges
+                  (cond (table t)
+                        ((boundp 'cjk-char-width-table-list) (or char-width-table t)))))
+            (let ((index 0) (width 0))
+              (while (< index (length string))
+                (setq width (+ width (nelisp--display-char-width (aref string index) table))
+                      index (1+ index)))
+              width)))))
 
 (defun nelisp--format-char-width (char)
   "GNU CHARACTER_WIDTH for the default standalone display policy."
