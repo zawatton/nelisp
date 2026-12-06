@@ -46361,7 +46361,7 @@ avoiding a second name lookup on healthy calls."
                          '(nl_abi_fail (nl_cons_stash_void_function env symbol-word) 0)))))))
         `(defun ,(car entry) (args env out)
            (nl_abi_word_to_rc (,word-name args env 0) out)))))
-   '((bf_n2_call_lisp_gc . "nelisp--gc-statistics")
+   '((bf_n2_call_lisp_gc . "nelisp--gc-after-collect")
      (bf_n2_call_lisp_equal . "nelisp--equal-reference")
      ;; Doc 225 S3: `aset' on a char-table runs GNU's char_table_set in Lisp.
      (bf_n2_call_lisp_char_table_aset . "nelisp--char-table-aset")
