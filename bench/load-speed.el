@@ -86,7 +86,8 @@
       (insert
        ";;; -*- lexical-binding: t; -*-\n"
        "(defvar load-garbage-collect-interval)\n"
-       "(let* ((file (getenv \"LOAD_SPEED_FILE\"))
+       "(defun load-speed--measure ()
+(let* ((file (getenv \"LOAD_SPEED_FILE\"))
        (mode (getenv \"LOAD_SPEED_MODE\"))
        (load-path (cons (getenv \"LOAD_SPEED_VENDOR\") load-path))
        (mix (equal (file-name-nondirectory file) \"vendor-mix\"))
@@ -128,7 +129,7 @@
     (setq forms (nreverse forms)))
   (let ((count (apply #'+ (mapcar (lambda (input) (length (cdr input))) forms))))
     ;; Warm the clock and the eval entry point before either timed region.
-    (float-time)
+    (setq start (float-time))
     (eval nil t)
     (if (equal mode \"eval\")
         (let ((load-in-progress t))
@@ -142,10 +143,11 @@
         (dotimes (_ iterations)
           (dolist (input files) (load input nil t t)))))
     (princ (format \"LOAD-SPEED %.6f %d\\n\"
-                   (* 1000 (- (float-time) start)) count))))
-(kill-emacs 0)
+                   (* 1000 (- (float-time) start)) count)))))
 "))
-    file))
+    ;; The driver must not expand its own loops inside the timed interval.
+    (load-speed--compile file)
+    (byte-compile-dest-file file)))
 
 (defun load-speed--sample (command driver file mode)
   (let ((process-environment (copy-sequence process-environment))
@@ -160,9 +162,9 @@
                             (expand-file-name "build/nemacs-runtime.dump" load-speed--root))))
              (args (append (cdr command)
                            (if gnu
-                               (list "-l" driver)
+                               (list "-l" driver "-f" "load-speed--measure")
                              (list "--cold-load-from" dump "--eval"
-                                   (format "(progn (nemacs-runtime-dump-reinit) (load %S nil t t))"
+                                   (format "(progn (nemacs-runtime-dump-reinit) (load %S nil t t) (load-speed--measure) (kill-emacs 0))"
                                            driver)))))
              (status (apply #'call-process (car command) nil (list t t) nil args)))
         (goto-char (point-min))
