@@ -22210,8 +22210,11 @@ POSITION and OBJECT must be variables; OBJECT is rebound."
 (unless (fboundp 'propertize)
   (defun propertize (string &rest properties)
     "Return a copy of STRING with PROPERTIES added (GNU Fpropertize)."
-    (unless (= (% (length properties) 2) 0)
-      (signal 'wrong-number-of-arguments (list 'propertize (1+ (length properties)))))
+    (let ((tail (cdr properties)))
+      (when (or (and properties (null tail))
+                (and (cdr tail) (= (% (length properties) 2) 1)))
+        (signal 'wrong-number-of-arguments
+                (list 'propertize (1+ (length properties))))))
     (unless (stringp string) (signal 'wrong-type-argument (list 'stringp string)))
     (let* ((new (copy-sequence string))
            (size (length new)))
