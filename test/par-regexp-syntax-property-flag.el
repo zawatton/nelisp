@@ -1,0 +1,32 @@
+;;; par-regexp-syntax-property-flag.el --- Positional syntax mutations -*- lexical-binding: t; -*-
+
+(with-temp-buffer
+  (insert "  x")
+  (let ((parse-sexp-lookup-properties t)
+        (case-fold-search nil))
+    (put-text-property 1 2 'face 'bold)
+    (goto-char (point-min))
+    (when (fboundp 'nelisp--tp-may-have-syntax-properties-p)
+      (when (nelisp--tp-may-have-syntax-properties-p (current-buffer))
+        (error "A face property marked the buffer for syntax fallback")))
+    (prin1 (list (looking-at "\\s-+") (save-excursion (re-search-forward "\\s-+" nil t))))
+    (terpri)
+    (dolist (writer '(put add set insert))
+      (let ((descriptor (string-to-syntax " ")))
+        (pcase writer
+          ('put (put-text-property 3 4 'syntax-table descriptor))
+          ('add (add-text-properties 3 4 (list 'syntax-table descriptor)))
+          ('set (set-text-properties 3 4 (list 'syntax-table descriptor)))
+          ('insert (goto-char (point-max))
+                   (insert (propertize "_" 'syntax-table descriptor))))
+        (when (fboundp 'nelisp--tp-may-have-syntax-properties-p)
+          (unless (nelisp--tp-may-have-syntax-properties-p (current-buffer))
+            (error "Syntax mutation was missed by %s" writer)))
+        ;; POSIX classes use the syntax table independently of text properties.
+        (goto-char (point-min))
+        (prin1 (list writer (re-search-forward "[[:space:]]+" nil t)))
+        (terpri)
+        (set-text-properties 1 (point-max) nil)
+        (when (and (fboundp 'nelisp--tp-may-have-syntax-properties-p)
+                   (nelisp--tp-may-have-syntax-properties-p (current-buffer)))
+          (error "Replacing all properties left a syntax flag"))))))

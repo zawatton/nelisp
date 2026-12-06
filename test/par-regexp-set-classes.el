@@ -72,16 +72,36 @@
   (terpri))
 
 (with-temp-buffer
-  (insert "a7")
-  (put-text-property 1 2 'syntax-table (string-to-syntax " "))
-  (goto-char (point-min))
+  (insert "abx cd")
+  (put-text-property 3 4 'syntax-table (string-to-syntax " "))
+  (put-text-property 4 5 'syntax-table (string-to-syntax "w"))
+  (dolist (parse-sexp-lookup-properties '(nil t))
+    (dolist (pattern '("[[:space:]]" "[[:word:]]" "[^[:space:]]"
+                       "\\s-" "\\sw" "\\w" "\\W" "\\_<" "\\_>"
+                       "\\b" "\\B" "\\<" "\\>"))
+      (goto-char 3)
+      (let* ((forward (re-search-forward pattern nil t))
+             (span (and forward (butlast (match-data t)))))
+        (goto-char 3)
+        (let ((anchored (looking-at pattern)))
+          (goto-char 6)
+          (let ((backward (re-search-backward pattern nil t)))
+            (prin1 (list parse-sexp-lookup-properties pattern span
+                         (and anchored t) backward))
+            (terpri))))))
+  ;; Restriction edges still provide the correct boundary context.
   (let ((parse-sexp-lookup-properties t))
-    (prin1 (list 'syntax-property-guard
-                 (if (fboundp 'nelisp--rx-exec)
-                     (let ((entry (nlre--nat-program-cls
-                                   "[[:space:]a-z0-9]+" case-fold-search)))
-                       (and entry (not (nlre--nat-cls-ensure entry))))
-                   (not (null (get-text-property 1 'syntax-table))))))
+    (save-restriction
+      (narrow-to-region 3 5)
+      (goto-char (point-min))
+      (prin1 (list 'narrowed-syntax (looking-at "\\s-")
+                   (re-search-forward "\\sw" nil t)))
+      (terpri)))
+  ;; A face interval cannot influence the class of otherwise unchanged text.
+  (set-text-properties 3 5 '(face bold))
+  (let ((parse-sexp-lookup-properties t))
+    (goto-char 3)
+    (prin1 (list 'face-only (looking-at "\\sw") (re-search-forward "\\s-" nil t)))
     (terpri)))
 
 (let ((plain (copy-syntax-table))
@@ -99,4 +119,37 @@
            (match-data t))
          (with-syntax-table plain
            (string-match-p pattern "!"))))
+  (terpri))
+
+;; A probe for the entire short literal must also honor case, bounds and
+;; mismatches after the first byte.
+(dolist (case-fold-search '(nil t))
+  (dolist (text '("bar" "BaR" "ba" "abaz" "日本BaR" "先bar"))
+    (let ((start (string-match "bar" text)))
+      (prin1 (list 'short-literal case-fold-search text start
+                   (and start (match-data t))))
+      (terpri))))
+(with-temp-buffer
+  (insert "abAr")
+  (let ((case-fold-search t))
+    (goto-char 1)
+    (prin1 (list 'literal-bound (re-search-forward "bar" 4 t)
+                 (re-search-forward "bar" 5 t)
+                 (butlast (match-data t))))
+    (terpri)))
+(with-temp-buffer
+  (let ((table (copy-syntax-table))
+        (parse-sexp-lookup-properties t))
+    (modify-syntax-entry ?日 " " table)
+    (insert "a日x")
+    (put-text-property 2 3 'syntax-table table)
+    (goto-char 1)
+    (prin1 (list 'syntax-table-property (re-search-forward "\\s-" nil t)
+                 (re-search-forward "\\sw" nil t)))
+    (terpri)))
+(let ((parse-sexp-lookup-properties t)
+      (subject (propertize "xx" 'syntax-table (string-to-syntax "."))))
+  (prin1 (list 'string-syntax-property
+               (string-match-p "\\w" subject) (string-match-p "\\s." subject)
+               (string-match-p "[[:word:]]" subject)))
   (terpri))

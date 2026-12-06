@@ -28,33 +28,78 @@
 
 (defun rxn-alen (op) (cond ((= op 1) 2) ((= op 2) 3) ((= op 3) 1) (t 34)))
 
-(defun rxn-bnd (tp n pos op sm)
-  "Mirror of m5_rx_bnd: 1 holds, 0 fails, -2 decline.  SM holds the syntax map at 204+C."
-  (let* ((bb (if (= pos 0) -1 (aref tp (1- pos))))
-         (ab (if (>= pos n) -1 (aref tp pos))))
-    (cond
-     ((and (>= op 18) (<= op 19) (or (< bb 0) (< ab 0))) (if (= op 18) 1 0))
-     ((or (>= bb 128) (>= ab 128)) -2)
-     (t (let* ((wb (if (< bb 0) 0 (aref sm (+ 204 bb)))) (wa (if (< ab 0) 0 (aref sm (+ 204 ab))))
-               (b1 (if (< op 20) (if (= wb 1) 1 0) (if (> wb 0) 1 0)))
-               (a1 (if (< op 20) (if (= wa 1) 1 0) (if (> wa 0) 1 0))))
-          (cond ((or (= op 16) (= op 20)) (if (and (= a1 1) (= b1 0)) 1 0))
-                ((or (= op 17) (= op 21)) (if (and (= b1 1) (= a1 0)) 1 0))
-                ((= op 18) (if (= b1 a1) 0 1))
-                (t (if (= b1 a1) 1 0))))))))
+(defun rxn-width (byte)
+  (cond ((< byte 128) 1) ((< byte 224) 2) ((< byte 240) 3)
+        ((< byte 248) 4) (t 5)))
 
-;; Mirror of m5_rx_cls: SYNCLS MASK NEG at byte POS.  The class code of byte B is
-;; read from the map at SM slot 332+B (tagged ints in the build, plain here).
-;; 1 holds, 0 fails, -2 declines (byte >= 128, code outside 0..15 or unfilled).
-(defun rxn-cls (tp pos lim mask neg sm)
+(defun rxn-character (tp pos)
+  (let ((byte (aref tp pos)))
+    (if (< byte 128) byte
+      (aref (decode-coding-string
+             (apply #'unibyte-string
+                    (append (cl-subseq tp pos (+ pos (rxn-width byte))) nil))
+             'emacs-internal) 0))))
+
+(defun rxn-syntax (sm character)
+  (cond ((null character) 0)
+        ((< character 128) (aref sm (+ 332 character)))
+        (t (nlre--nat-cls-code (or (aref sm 461) t) character))))
+
+(defun rxn-bnd (tp n pos op sm uni)
+  "Reference assertion, using GNU's word-category test for two word characters."
+  (if (and (memq op '(18 19)) (or (= pos 0) (= pos n)))
+      (if (= op 18) 1 0)
+    (let* ((previous (1- pos))
+           (high (or (and (>= previous 0) (>= (aref tp previous) 128))
+                     (and (< pos n) (>= (aref tp pos) 128)))))
+      (if (and uni high) -2
+        (while (and (>= previous 0) (= (logand (aref tp previous) 192) 128))
+          (setq previous (1- previous)))
+        (let* ((left (and (>= previous 0) (rxn-character tp previous)))
+               (right (and (< pos n) (rxn-character tp pos)))
+               (before (rxn-syntax sm left))
+               (after (rxn-syntax sm right))
+               (word-only (< op 20))
+               (b (or (= before 2) (and (not word-only) (= before 3))))
+               (a (or (= after 2) (and (not word-only) (= after 3))))
+               (separate (and word-only b a (or (>= left 256) (>= right 256))
+                              (eq (string-match-p "\\b" (string left right) 1) 1))))
+          (cond ((memq op '(16 20)) (if (and a (or (not b) separate)) 1 0))
+                ((memq op '(17 21)) (if (and b (or (not a) separate)) 1 0))
+                ((= op 18) (if (or (not (eq b a)) separate) 1 0))
+                (t (if (and (eq b a) (not separate)) 1 0))))))))
+
+(defun rxn-cls (tp pos lim mask neg sm uni)
   (if (>= pos lim) 0
-    (let ((b (aref tp pos)))
-      (if (>= b 128) -2
-        (let ((cls (aref sm (+ 332 b))))
-          (if (or (< cls 0) (>= cls 16)) -2
-            (let ((m mask) (k cls))
-              (while (> k 0) (setq m (/ m 2) k (1- k)))
-              (if (= (- m (* (/ m 2) 2)) neg) 0 1))))))))
+    (let* ((byte (aref tp pos)) (width (rxn-width byte)))
+      (if (and (>= byte 128) (or uni (> (+ pos width) lim))) -2
+        (let ((code (rxn-syntax sm (rxn-character tp pos))))
+          (if (or (< code 0) (>= code 16)) -2
+            (if (= (logand 1 (ash mask (- code))) neg) 0 width)))))))
+
+(defun rxn-setwide (w prog tp pc pos lim uni fold)
+  (if (>= pos lim) 0
+    (let* ((byte (aref tp pos)) (width (rxn-width byte)))
+      (cond
+       ((< byte 128) (aref prog (+ (* (+ pc 4) 4) byte)))
+       ((or uni (> (+ pos width) lim)) -2)
+       (t
+        (let* ((original (rxn-character tp pos))
+               (nlre--fold fold)
+               (nlre--translate-table nil)
+               (c (nlre--fold-char original)))
+          (if (< c 128)
+              (if (= (aref prog (+ (* (+ pc 4) 4) c)) 1) width 0)
+            (let* ((mask (aref w (1+ pc)))
+                   (hit (cl-some (lambda (entry)
+                                   (and (/= 0 (logand mask (cdr entry)))
+                                        (nlre--posix-match-p (car entry) c nil original)))
+                                 nlre--nat-wide-class-bits)))
+              (dotimes (i (aref w (+ pc 3)))
+                (let ((offset (+ pc 36 (* 2 i))))
+                  (when (<= (aref w offset) c (aref w (1+ offset)))
+                    (setq hit t))))
+              (if (= (if hit 1 0) (aref w (+ pc 2))) 0 width)))))))))
 
 (defun rxn-run (w prog tp n lim pc0 pos0 regs &optional sm uni)
   "Run from PC0 at POS0; return end byte, -1 no match, -2 decline."
@@ -148,11 +193,11 @@
                        (if (= st -2) (setq res -2)
                          (setq pos (+ pos k) pc nxt))))))
            ((and (>= op 16) (<= op 21))
-            (let ((r (rxn-bnd tp n pos op sm)))
+            (let ((r (rxn-bnd tp n pos op sm uni)))
               (cond ((= r 1) (setq pc (1+ pc))) ((= r 0) (setq failing t)) (t (setq res -2)))))
            ((= op 22)
-            (let ((r (rxn-cls tp pos lim (aref w (+ pc 1)) (aref w (+ pc 2)) sm)))
-              (cond ((= r 1) (setq pos (1+ pos) pc (+ pc 3))) ((= r 0) (setq failing t)) (t (setq res -2)))))
+            (let ((r (rxn-cls tp pos lim (aref w (+ pc 1)) (aref w (+ pc 2)) sm uni)))
+              (cond ((> r 0) (setq pos (+ pos r) pc (+ pc 3))) ((= r 0) (setq failing t)) (t (setq res -2)))))
            ((= op 23)
             (let ((i pos) (end (min lim (+ pos (aref w (+ pc 2)))))
                   (byte (aref w (1+ pc))))
@@ -181,6 +226,11 @@
                        (setq failing t))
                       ((and (not uni) (<= 128 b) (< b 192)) (setq res -2))
                       (t (setq pos (+ pos width) pc (+ pc 33)))))))
+           ((= op 26)
+            (let ((r (rxn-setwide w prog tp pc pos lim uni fold)))
+              (cond ((> r 0) (setq pos (+ pos r) pc (+ pc 36 (* 2 (aref w (+ pc 3))))))
+                    ((= r 0) (setq failing t))
+                    (t (setq res -2)))))
            (t (setq res -2))))))
     res))
 
@@ -195,8 +245,8 @@
          (regs (make-vector (max nreg 2) -1))
          (i sb) (found nil) (res -3) (done nil))
     (when (and (/= 0 (logand flags 8)) uni) (setq done t res -2))
-    (when (and (/= 0 (logand flags 16)) (or (null sm) (< (length sm) 332))) (setq done t res -2))
-    (when (and (/= 0 (logand flags 32)) (or (null sm) (< (length sm) 460))) (setq done t res -2))
+    (when (and (/= 0 (logand flags 16)) (or (null sm) (< (length sm) 469))) (setq done t res -2))
+    (when (and (/= 0 (logand flags 32)) (or (null sm) (< (length sm) 469))) (setq done t res -2))
     (when (and (/= 0 (logand flags 1)) (> sb 0)) (setq done t))
     (while (and (not done) (<= i lb))
       (let ((skip nil))
@@ -215,7 +265,8 @@
           (cond ((>= res 0) (setq found t done t))
                 ((= res -2) (setq done t))))
         (when (or anchored (/= 0 (logand flags 1))) (setq done t))
-        (unless done (setq i (1+ i)))))
+        (unless done
+          (setq i (+ i (if (or uni (>= i n)) 1 (rxn-width (aref tp i))))))))
     (cond
      ((= res -2) t)
      ((not found) nil)

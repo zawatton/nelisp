@@ -1,0 +1,5 @@
+(t 3)
+(put 3)
+(add 3)
+(set 3)
+(insert 3)

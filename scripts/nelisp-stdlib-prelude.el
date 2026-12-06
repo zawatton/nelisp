@@ -11081,8 +11081,9 @@ for a killed buffer: `marker-buffer' of such a marker answers nil)."
 ;; Tree slots: 0 root, 1 otick (the offset tick), 2 size, 3 flags,
 ;; 4 the secondary tree ordered by overlay end.  A maximum-end summary
 ;; on the primary tree cannot answer a successor query on arbitrary ends.
-;; The secondary tree stores point intervals, so gaps shift their keys
-;; with the same endpoint advancement rules as the primary tree.
+;; The secondary tree is built on the first query that needs the order
+;; of ends. It stores point intervals, so gaps shift their keys with the
+;; same endpoint advancement rules as the primary tree.
 ;; FLAGS records that some overlay of the tree has had a front-advance start (2),
 ;; one of the three modification hook properties (1) or `evaporate' (4); a
 ;; `category' property sets 1 and 4.  Without them the corresponding scans below
@@ -11740,25 +11741,37 @@ for a killed buffer: `marker-buffer' of such a marker answers nil)."
          (or (/= 0 (logand (nelisp-itree-flags tree) bit))
              (and (boundp 'char-property-alias-alist) char-property-alias-alist)))))
 
+(defun nelisp-ov--add-end (ends ov end)
+  (let* ((rear (nelisp-itn-rear-advance (nelisp-ov--node ov)))
+         (node (or (nelisp-ov--end-node ov)
+                   (vector nil nil nil nil -1 -1 0 0 0 nil rear rear))))
+    (setf (nelisp-ov--end-node ov) node)
+    (when rear
+      (setf (nelisp-itree-flags ends) 2))
+    (nelisp-itree-insert ends node end end)))
+
+(defun nelisp-ov--ensure-end-index (tree)
+  "Return TREE's secondary index, building it from current overlay ends."
+  (or (nelisp-itree-ends tree)
+      (let ((ends (nelisp-itree--make))
+            (iterator (nelisp-itree--iter-start tree -1 most-positive-fixnum 3))
+            node)
+        (while (setq node (nelisp-itree--iter-next iterator))
+          (nelisp-ov--add-end ends (nelisp-itn-ov node) (nelisp-itn-end node)))
+        (setf (nelisp-itree-ends tree) ends))))
+
 (defun nelisp-ov--add (b ov begin end)
   "add_buffer_overlay."
-  (let* ((tree (nelisp-buffer-overlays b))
-         (node (nelisp-ov--node ov))
-         (rear (nelisp-itn-rear-advance node))
-         (end-node (or (nelisp-ov--end-node ov)
-                       (vector nil nil nil nil -1 -1 0 0 0 nil rear rear))))
+  (let ((tree (nelisp-buffer-overlays b))
+        (node (nelisp-ov--node ov)))
     (unless tree
       (setq tree (nelisp-itree--make))
-      (setf (nelisp-itree-ends tree) (nelisp-itree--make))
       (setf (nelisp-buffer-overlays b) tree))
-    (setf (nelisp-ov--end-node ov) end-node)
     (setf (nelisp-ov--buffer ov) b)
     (nelisp-itree-insert tree node begin end)
-    (let ((ends (nelisp-itree-ends tree)))
-      (when rear
-        (setf (nelisp-itree-flags ends) 2))
-      (nelisp-itree-insert ends end-node end end))
-    (let ((fl (logior (if (nelisp-itn-front-advance (nelisp-ov--node ov)) 2 0)
+    (when (nelisp-itree-ends tree)
+      (nelisp-ov--add-end (nelisp-itree-ends tree) ov end))
+    (let ((fl (logior (if (nelisp-itn-front-advance node) 2 0)
                       (nelisp-ov--plist-flags (nelisp-ov--plist ov)))))
       (unless (= fl 0)
         (setf (nelisp-itree-flags tree) (logior (nelisp-itree-flags tree) fl))))))
@@ -11768,10 +11781,11 @@ for a killed buffer: `marker-buffer' of such a marker answers nil)."
   (let ((tree (nelisp-buffer-overlays b)))
     (nelisp-itree--validate tree (nelisp-ov--node ov))
     (nelisp-itree-remove tree (nelisp-ov--node ov))
-    (let ((ends (nelisp-itree-ends tree))
-          (end-node (nelisp-ov--end-node ov)))
-      (nelisp-itree--validate ends end-node)
-      (nelisp-itree-remove ends end-node))
+    (let ((ends (nelisp-itree-ends tree)))
+      (when ends
+        (let ((end-node (nelisp-ov--end-node ov)))
+          (nelisp-itree--validate ends end-node)
+          (nelisp-itree-remove ends end-node))))
     (setf (nelisp-ov--buffer ov) nil)
     (when (= (nelisp-itree-size tree) 0)
       (setf (nelisp-buffer-overlays b) nil))))
@@ -11872,8 +11886,9 @@ for a killed buffer: `marker-buffer' of such a marker answers nil)."
               (nelisp-ov--add buffer ov n-beg n-end))
           (let ((tree (nelisp-buffer-overlays buffer)))
             (nelisp-itree-set-region tree (nelisp-ov--node ov) n-beg n-end)
-            (nelisp-itree-set-region (nelisp-itree-ends tree)
-                                    (nelisp-ov--end-node ov) n-end n-end)))
+            (when (nelisp-itree-ends tree)
+              (nelisp-itree-set-region (nelisp-itree-ends tree)
+                                      (nelisp-ov--end-node ov) n-end n-end))))
         (when (and (= n-beg n-end) (nelisp-ov--get ov 'evaporate))
           (nelisp-ov--delete ov))
         ov))))
@@ -12071,9 +12086,10 @@ The caller can bind these slots before its first native call."
   (let ((tree (nelisp-buffer-overlays b))
         (next (or (nelisp-buffer-narrow-end b) (1+ (nelisp-buffer-len b)))))
     (when (and tree (< pos next))
-      (setq next (nelisp-ov--next-boundary (nelisp-itree-root tree) pos next)
-            next (nelisp-ov--next-boundary
-                  (nelisp-itree-root (nelisp-itree-ends tree)) pos next)))
+      (setq next (nelisp-ov--next-boundary (nelisp-itree-root tree) pos next))
+      (when (> next (1+ pos))
+        (setq next (nelisp-ov--next-boundary
+                    (nelisp-itree-root (nelisp-ov--ensure-end-index tree)) pos next))))
     next))
 
 (defun nelisp-ov--previous-change (b pos)
@@ -12081,9 +12097,10 @@ The caller can bind these slots before its first native call."
   (let ((tree (nelisp-buffer-overlays b))
         (prev (or (nelisp-buffer-narrow-start b) 1)))
     (when (and tree (< prev pos))
-      (setq prev (nelisp-ov--previous-boundary (nelisp-itree-root tree) pos prev)
-            prev (nelisp-ov--previous-boundary
-                  (nelisp-itree-root (nelisp-itree-ends tree)) pos prev)))
+      (setq prev (nelisp-ov--previous-boundary (nelisp-itree-root tree) pos prev))
+      (when (< prev (1- pos))
+        (setq prev (nelisp-ov--previous-boundary
+                    (nelisp-itree-root (nelisp-ov--ensure-end-index tree)) pos prev))))
     prev))
 
 ;; Buffer edits.  `nelisp-ov--inhibit-adjust' is bound by the callers that
@@ -12097,7 +12114,8 @@ The caller can bind these slots before its first native call."
     (let ((tree (nelisp-buffer-overlays b)))
       (when tree
         (nelisp-itree-insert-gap tree pos length before-markers)
-        (nelisp-itree-insert-gap (nelisp-itree-ends tree) pos length before-markers)))))
+        (when (nelisp-itree-ends tree)
+          (nelisp-itree-insert-gap (nelisp-itree-ends tree) pos length before-markers))))))
 
 (defun nelisp-ov--adjust-delete (b pos length)
   "adjust_overlays_for_delete: close the gap, then drop the empty `evaporate' overlays at POS."
@@ -12105,7 +12123,8 @@ The caller can bind these slots before its first native call."
     (let ((tree (nelisp-buffer-overlays b)))
       (when tree
         (nelisp-itree-delete-gap tree pos length)
-        (nelisp-itree-delete-gap (nelisp-itree-ends tree) pos length)
+        (when (nelisp-itree-ends tree)
+          (nelisp-itree-delete-gap (nelisp-itree-ends tree) pos length))
         (setq tree (nelisp-buffer-overlays b))
         (when (and tree (nelisp-ov--scan-p b 4))
           (let ((hit nil)
@@ -12995,6 +13014,10 @@ not inherit, `insert-and-inherit' does."
           (src (setq root (nelisp--tp-node size nil))))
     (when (and root src)
       (setq root (nelisp--tp-graft root pos src n inherit)))
+    (when (and src
+               (or (text-property-not-all 0 n 'syntax-table nil text)
+                   (text-property-not-all 0 n 'category nil text)))
+      (nelisp--tp-note-syntax-properties b))
     (setf (nelisp-buffer-text-properties b) root)))
 
 (unless (fboundp 'insert-and-inherit)
@@ -13319,6 +13342,26 @@ properties to maintain (`nelisp-insert' with a string does those).  The bookkeep
 
 (defvar nelisp--tp-string-properties (make-hash-table :test 'eq :weakness 'key)
   "STRING (by identity) -> the root of its text-property interval tree.")
+
+(defvar nelisp--tp-syntax-properties (make-hash-table :test 'eq :weakness 'key)
+  "Buffers whose text may carry syntax-table or category properties.")
+
+(defun nelisp--tp-syntax-owner (buffer)
+  "Return the buffer owning BUFFER's shared text properties."
+  (or (and (boundp 'emacs-buffer-builtins--indirect-made)
+           emacs-buffer-builtins--indirect-made (buffer-base-buffer buffer))
+      buffer))
+
+(defun nelisp--tp-note-syntax-properties (buffer)
+  "Mark BUFFER's text as possibly having positional syntax properties."
+  (puthash (nelisp--tp-syntax-owner buffer) t nelisp--tp-syntax-properties))
+
+(defun nelisp--tp-may-have-syntax-properties-p (buffer)
+  "Return non-nil if BUFFER needs a positional syntax property scan."
+  (or (gethash (nelisp--tp-syntax-owner buffer) nelisp--tp-syntax-properties)
+      (and (boundp 'default-text-properties) default-text-properties)
+      (and (boundp 'char-property-alias-alist)
+           (assq 'syntax-table char-property-alias-alist))))
 
 ;; GNU fns.c:951-1021 (concat_to_string) tests string_intervals (arg) inside
 ;; its native copy loop and calls add_text_properties_from_list only for a
@@ -13803,52 +13846,66 @@ no interval it does not change).  Return (NEW-ROOT . CHANGED)."
     (let* ((first-lacks (not (nelisp--tp-has-all props (aref first 3))))
            (last-lacks (if (eq first last) first-lacks
                          (not (nelisp--tp-has-all props (aref last 3))))))
-      (when (and first-lacks (< fs s)) (setq root (nelisp--tp-cut root s)))
-      (when (and last-lacks (> le e)) (setq root (nelisp--tp-cut root e))))
-    (if (null (cdr (cdr props)))
-        ;; One property (put-text-property): no loop over PROPS.
-        (let ((sym (car props)) (val (car (cdr props))))
-          (nelisp--tp-do-span (nd st root s e stop)
-            (let ((tail (aref nd 3)))
-              (while (and (consp tail) (not (eq (car tail) sym)))
-                (setq tail (cdr (cdr tail))))
-              (if (consp tail)
-                  (unless (eq val (car (cdr tail)))
-                    (setcar (cdr tail) val)
-                    (setq changed t))
-                (aset nd 3 (cons sym (cons val (aref nd 3))))
-                (setq changed t)))))
-      (nelisp--tp-do-span (nd st root s e stop)
-        (let ((p props))
-          (while (consp p)
-            (let ((sym (car p)) (val (car (cdr p))) (tail (aref nd 3)))
-              (while (and (consp tail) (not (eq (car tail) sym)))
-                (setq tail (cdr (cdr tail))))
-              (if (consp tail)
-                  (unless (eq val (car (cdr tail)))
-                    (setcar (cdr tail) val)
-                    (setq changed t))
-                (aset nd 3 (cons sym (cons val (aref nd 3))))
-                (setq changed t)))
-            (setq p (cdr (cdr p)))))))
-    (cons root changed)))
+      (cond
+       ((and (eq first last) (not first-lacks)) (cons root nil))
+       ((and (eq first last) (= fs s) (= le e))
+        ;; The existing interval already has the requested edges.
+        (cons root (nelisp--tp-add-props props first)))
+       (t
+	(when (and first-lacks (< fs s)) (setq root (nelisp--tp-cut root s)))
+	(when (and last-lacks (> le e)) (setq root (nelisp--tp-cut root e)))
+	(if (null (cdr (cdr props)))
+            ;; One property (put-text-property): no loop over PROPS.
+            (let ((sym (car props)) (val (car (cdr props))))
+              (nelisp--tp-do-span (nd st root s e stop)
+				  (let ((tail (aref nd 3)))
+				    (while (and (consp tail) (not (eq (car tail) sym)))
+				      (setq tail (cdr (cdr tail))))
+				    (if (consp tail)
+					(unless (eq val (car (cdr tail)))
+					  (setcar (cdr tail) val)
+					  (setq changed t))
+				      (aset nd 3 (cons sym (cons val (aref nd 3))))
+				      (setq changed t)))))
+	  (nelisp--tp-do-span (nd st root s e stop)
+			      (let ((p props))
+				(while (consp p)
+				  (let ((sym (car p)) (val (car (cdr p))) (tail (aref nd 3)))
+				    (while (and (consp tail) (not (eq (car tail) sym)))
+				      (setq tail (cdr (cdr tail))))
+				    (if (consp tail)
+					(unless (eq val (car (cdr tail)))
+					  (setcar (cdr tail) val)
+					  (setq changed t))
+				      (aset nd 3 (cons sym (cons val (aref nd 3))))
+				      (setq changed t)))
+				  (setq p (cdr (cdr p)))))))
+        (cons root changed))))))
 
 (defun nelisp--tp-remove (root s e keys plistp)
   "GNU Fremove_text_properties on the tree ROOT over [S, E).  KEYS is a plist
 when PLISTP, else a list of properties.  Return (NEW-ROOT . CHANGED)."
   (let ((changed nil) (first nil) (fs 0) (last nil) (ls 0) (e1 (1- e)) (le 0))
     (nelisp--tp-locate root s first fs)
-    (nelisp--tp-locate root e1 last ls)
+    (if (< e1 (+ fs (aref first 2)))
+        (setq last first ls fs)
+      (nelisp--tp-locate root e1 last ls))
     (setq le (+ ls (aref last 2)))
     (let* ((first-has (nelisp--tp-has-some keys (aref first 3) plistp))
            (last-has (if (eq first last) first-has
                        (nelisp--tp-has-some keys (aref last 3) plistp))))
-      (when (and first-has (< fs s)) (setq root (nelisp--tp-cut root s)))
-      (when (and last-has (> le e)) (setq root (nelisp--tp-cut root e))))
-    (nelisp--tp-do-span (nd st root s e stop)
-      (when (nelisp--tp-remove-props keys plistp nd)
-        (setq changed t)))
-    (cons root changed)))
+      (cond
+       ((and (eq first last) (not first-has)) (cons root nil))
+       ((and (eq first last) (= fs s) (= le e))
+        (cons root (nelisp--tp-remove-props keys plistp first)))
+       (t
+        (when (and first-has (< fs s)) (setq root (nelisp--tp-cut root s)))
+        (when (and last-has (> le e)) (setq root (nelisp--tp-cut root e)))
+        (nelisp--tp-do-span (nd st root s e stop)
+          (when (nelisp--tp-remove-props keys plistp nd)
+            (setq changed t)))
+        (cons root changed))))))
+
 
 (defun nelisp--tp-set (root s e props)
   "GNU set_text_properties_1: [S, E) of ROOT becomes one interval with a copy of PROPS."
@@ -16493,32 +16550,35 @@ POSITIVE-MULTIBYTE applies GNU's leading-byte filter to non-ASCII ranges."
                (t (nlre--posix-class-p item ch))))))
     hit))
 
+(defvar nelisp--motion-skip-unibyte-cache (make-hash-table :test 'equal))
+(defvar nelisp--motion-skip-multibyte-cache (make-hash-table :test 'equal))
+
 (defun nelisp--motion-skip-table (spec)
   "Return (NEGATE TABLE REST CLASSES MULTIBYTE) for SPEC.
 TABLE is the static ASCII bitmap, REST contains the full parsed set,
-and CLASSES contains the dynamic class names. Cache the last spec."
-  (let ((cached (get 'nelisp--motion-skip-table 'last))
-        (multibyte (multibyte-string-p spec)))
-    (if (and cached (equal (car cached) spec)
-             (eq multibyte (nth 4 (cdr cached))))
-        (cdr cached)
-      (let* ((parsed (nelisp--motion-parse-skip-spec spec))
-             (table (make-string 128 0))
-             (set (cdr parsed))
-             (classes nil)
-             (hit nil))
-        (while set
-          (let ((item (car set)))
-            (cond
-             ((stringp item) (push item classes))
-             ((consp item)
-              (let ((c (car item)) (hi (min (cdr item) 127)))
-                (while (<= c hi) (aset table c 1) (setq c (1+ c)))))
-             ((< item 128) (aset table item 1))))
-          (setq set (cdr set)))
-        (setq hit (list (car parsed) table (cdr parsed) classes multibyte))
-        (put 'nelisp--motion-skip-table 'last (cons (copy-sequence spec) hit))
-        hit))))
+and CLASSES contains the dynamic class names."
+  (let* ((multibyte (multibyte-string-p spec))
+         (cache (if multibyte nelisp--motion-skip-multibyte-cache
+                  nelisp--motion-skip-unibyte-cache)))
+    (or (gethash spec cache)
+        (let* ((parsed (nelisp--motion-parse-skip-spec spec))
+               (table (make-string 128 0))
+               (set (cdr parsed))
+               (classes nil))
+          (while set
+            (let ((item (car set)))
+              (cond
+               ((stringp item) (push item classes))
+               ((consp item)
+                (let ((c (car item)) (hi (min (cdr item) 127)))
+                  (while (<= c hi) (aset table c 1) (setq c (1+ c)))))
+               ((< item 128) (aset table item 1))))
+            (setq set (cdr set)))
+          (let ((entry (list (car parsed) table (cdr parsed) classes multibyte)))
+            ;; Callers can mutate SPEC.  Keep a private key for each parse.
+            (when (>= (hash-table-count cache) 32) (clrhash cache))
+            (puthash (copy-sequence spec) entry cache)
+            entry)))))
 
 (defun nelisp--motion-skip-limit (limit edge)
   "Resolve LIMIT to an integer position, using EDGE if nil."
@@ -22126,6 +22186,14 @@ POSITION and OBJECT must be variables; OBJECT is rebound."
 
 (defun nelisp--tp-apply-mutation (operation object root start end payload value)
   "Apply OPERATION over validated offsets START..END in OBJECT."
+  (when (and (not (stringp object))
+             (if (eq operation 'put)
+                 (memq payload '(syntax-table category))
+               (and (memq operation '(add set))
+                    (or (memq 'syntax-table payload) (memq 'category payload)))))
+    ;; Mark before writing; after a partial mutation conservative fallback
+    ;; remains valid. A missing interval tree is checked by the reader.
+    (nelisp--tp-note-syntax-properties object))
   (cond
    ((eq operation 'set)
     (when (or root payload)
@@ -22137,6 +22205,10 @@ POSITION and OBJECT must be variables; OBJECT is rebound."
                                          (if (stringp object) (length object)
                                            (nelisp--tp-blen object)) nil))
                                start end payload)))
+      (when (and (not (stringp object))
+                 (= start 0) (= end (nelisp--tp-blen object))
+                 (not (or (memq 'syntax-table payload) (memq 'category payload))))
+        (remhash (nelisp--tp-syntax-owner object) nelisp--tp-syntax-properties))
       t))
    (t
     (let ((remove-p (memq operation '(remove remove-list))))
