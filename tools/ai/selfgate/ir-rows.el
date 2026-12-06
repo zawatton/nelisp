@@ -164,6 +164,44 @@ defcustom and defun evaluation."
       (dotimes (i 6)
         (load (expand-file-name (format "sgsk%d.el" i) dir) nil t t)))))
 
+(defun selfgate-cs (n)
+  "Look up the syntax of an ASCII letter."
+  (dotimes (_ n)
+    (setq selfgate-sink (char-syntax ?a)))
+  (when (> n 0)
+    (unless (eq selfgate-sink ?w) (error "Unexpected char-syntax"))))
+
+(defun selfgate-fw (n)
+  "Move forward one word from the beginning of a short buffer."
+  (with-temp-buffer
+    (insert "hello world foo bar baz ")
+    (dotimes (_ n)
+      (goto-char (point-min))
+      (setq selfgate-sink (forward-word 1)))
+    (when (> n 0)
+      (unless (and selfgate-sink (= (point) 6)) (error "Unexpected forward-word")))))
+
+(defun selfgate-bw (n)
+  "Move backward one word from the end of a short buffer."
+  (with-temp-buffer
+    (insert "hello world foo bar baz ")
+    (dotimes (_ n)
+      (goto-char (point-max))
+      (setq selfgate-sink (backward-word 1)))
+    (when (> n 0)
+      (unless (and selfgate-sink (= (point) 21)) (error "Unexpected backward-word")))))
+
+(defun selfgate-cap (n)
+  "Capitalize a short string both with and without lowercasing its interiors."
+  (let (capitalized initials)
+    (dotimes (_ n)
+      (setq capitalized (capitalize "hello world foo bar")
+            initials (upcase-initials "hello world foo bar")))
+    (when (> n 0)
+      (unless (and (equal capitalized "Hello World Foo Bar")
+                   (equal initials "Hello World Foo Bar"))
+        (error "Unexpected capitalization")))))
+
 (defun selfgate-run ()
   "Run the row named by SELFGATE_ROW for SELFGATE_N iterations."
   (setq gc-cons-threshold most-positive-fixnum)
