@@ -347,3 +347,7 @@ nelisp-ov--window-buffer
 # Bytewise environment lookup used by boot and the baked GNU API.
 nelisp--getenv-entry
 nelisp--getenv-value
+# Display-width dispatch in the standalone prelude.
+char-width
+nelisp--active-display-table
+nelisp--display-table-empty-p

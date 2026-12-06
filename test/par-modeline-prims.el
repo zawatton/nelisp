@@ -74,5 +74,16 @@
     (setq-local char-width-table table)
     (setq-local tab-width 4)
     (setq-local ctl-arrow nil)
-    (par-modeline-row 'width-buffer-local (par-modeline-widths))))
+    (par-modeline-row 'width-buffer-local (par-modeline-widths))
+    (set-char-table-range table ?日 5)
+    (par-modeline-row 'width-table-mutated
+                      (list (char-width ?日) (string-width "日本語")))))
 (par-modeline-row 'width-restored (par-modeline-widths))
+
+(let ((buffer-display-table (make-display-table)))
+  (let ((before (list (char-width ?日) (string-width "日"))))
+    (aset buffer-display-table ?日 [?x ?y ?z])
+    (let ((mapped (list (char-width ?日) (string-width "日"))))
+      (aset buffer-display-table ?日 nil)
+      (par-modeline-row 'display-table-mutated
+                        (list before mapped (list (char-width ?日) (string-width "日")))))))

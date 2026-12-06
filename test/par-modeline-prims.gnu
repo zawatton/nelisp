@@ -16,4 +16,6 @@
 (odd-properties wrong-number-of-arguments)
 (width-default ((1 2 0 8 2) 13 2))
 (width-buffer-local ((1 3 0 4 4) 12 3))
+(width-table-mutated (5 9))
 (width-restored ((1 2 0 8 2) 13 2))
+(display-table-mutated ((2 2) (3 3) (2 2)))

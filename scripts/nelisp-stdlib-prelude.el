@@ -24542,6 +24542,8 @@ start (Doc 243).  Keep the formulas in sync with the defvars of
           (setq initial-environment (copy-sequence process-environment)))))
   (when (boundp 'nelisp--tf-local-zone)
     (setq nelisp--tf-local-zone nil))
+  (when (boundp 'nelisp--empty-display-table-cache)
+    (setq nelisp--empty-display-table-cache nil))
   ;; Refresh the environment-keyed caches here, on the main thread: a registry
   ;; worker's first closure apply would otherwise write them, which the
   ;; mirror-mutation guard refuses.
@@ -28088,14 +28090,26 @@ reflects the table's current contents."
          (and (not (emacs-char-table--topology-node-p slot))
               (null (or slot (char-table-range table nil)))))))
 
-(defun nelisp--ascii-string-p (string)
-  "Return non-nil when every character of STRING is ASCII."
-  (if (multibyte-string-p string)
-      (= (string-bytes string) (length string))
-    (let ((i 0) (n (length string)))
-      (while (and (< i n) (< (aref string i) 128))
-        (setq i (1+ i)))
-      (= i n))))
+(defconst nelisp--empty-display-table-root (make-vector 64 nil))
+(defvar nelisp--empty-display-table-cache nil
+  "Last checked display table, the char-table mutation epoch, and the result.")
+
+(defun nelisp--display-table-empty-p (table)
+  "Return non-nil when TABLE has no display substitutions."
+  (let* ((epoch (+ nelisp--chartab-lisp-epoch (nelisp--char-table-epoch)))
+         (cached nelisp--empty-display-table-cache))
+    (if (and (eq table (car cached)) (eql epoch (cadr cached)))
+        (cddr cached)
+      (let ((empty
+             (and (fboundp 'emacs-char-table--owned-p)
+                  (emacs-char-table--owned-p table)
+                  (null (emacs-char-table--owner-cache table))
+                  (null (char-table-range table nil))
+                  (null (char-table-parent table))
+                  (equal (emacs-char-table--owner-root table)
+                         nelisp--empty-display-table-root))))
+        (setq nelisp--empty-display-table-cache (cons table (cons epoch empty)))
+        empty))))
 
 (defun nelisp--active-display-table ()
   "Return the current buffer's display table, or the standard one."
@@ -28152,11 +28166,14 @@ reflects the table's current contents."
   (unless (characterp char)
     (signal 'wrong-type-argument (list 'characterp char)))
   (let ((table (nelisp--active-display-table)))
-    (if (and table
-             (not (and (< char 128)
-                       (nelisp--display-table-ascii-plain-p table))))
-        (nelisp--display-char-width char table)
-      (nelisp--character-width char))))
+    (cond
+     ((and table
+           (not (nelisp--display-table-empty-p table))
+           (not (and (< char 128)
+                     (nelisp--display-table-ascii-plain-p table))))
+      (nelisp--display-char-width char table))
+     ((and (<= 32 char) (< char 127)) 1)
+     (t (nelisp--character-width char)))))
 
 (defun string-width (string &optional from to)
   "Return the display width of STRING (or its FROM..TO part) in columns."
@@ -28164,13 +28181,13 @@ reflects the table's current contents."
     (signal 'wrong-type-argument (list 'stringp string)))
   (when (or from to) (setq string (substring string from to)))
   (let ((table (nelisp--active-display-table)))
-    (or (and (null table) (not (boundp 'cjk-char-width-table-list))
-             (nelisp--string-width-fast string nelisp--format-width-ranges))
-        ;; ASCII widths ignore the CJK width tables, so an ASCII-only
-        ;; string needs only a display table without ASCII glyphs.
-        (and (or (null table) (nelisp--display-table-ascii-plain-p table))
-             (nelisp--ascii-string-p string)
-             (nelisp--string-width-fast string nelisp--format-width-ranges))
+    (when (and table (nelisp--display-table-empty-p table))
+      (setq table nil))
+    (or (and (or (null table) (nelisp--display-table-ascii-plain-p table))
+             (nelisp--string-width-fast
+              string nelisp--format-width-ranges
+              (cond (table t)
+                    ((boundp 'cjk-char-width-table-list) (or char-width-table t)))))
         (let ((index 0) (width 0))
           (while (< index (length string))
             (setq width (+ width (nelisp--display-char-width (aref string index) table))
