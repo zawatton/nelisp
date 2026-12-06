@@ -68,6 +68,22 @@
       (should (eq (sit-for 0.1) t))
       (should fired))))
 
+(ert-deftest nelisp-async-sit-for-services-deadline-crossed-before-sleep ()
+  (let ((now 0.0) (deadline 0.01) fired)
+    (cl-letf (((symbol-function 'nelisp-async-core--now)
+               (lambda () now))
+              ((symbol-function 'nelisp-async-core--fire-due)
+               (lambda (sample)
+                 (cond ((= sample 0.0) (setq now 0.02))
+                       (deadline (setq fired sample deadline nil)))))
+              ((symbol-function 'nelisp-async-core--next-deadline)
+               (lambda () deadline))
+              ((symbol-function 'nelisp-async-core--nanosleep)
+               (lambda (seconds) (setq now (+ now seconds)))))
+      (should (nelisp-async-core-sit-for 0.05))
+      (should (= fired 0.02))
+      (should (= now 0.05)))))
+
 (ert-deftest nelisp-async-run-stops-on-main-quit ()
   (skip-unless (fboundp 'alloc-bytes))
   ;; A timer sends a quit; the driver returns the actor's terminal status.
