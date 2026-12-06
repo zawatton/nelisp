@@ -2052,15 +2052,19 @@ CHANGE-CHECKED means preparation has already committed to notifying a change."
 (defun emacs-buffer-builtins--mirror-string-mutation
     (operation string start end payload value)
   "Keep managed string runs in sync with their native intervals."
-  (when (eq operation 'remove-list)
-    (let ((properties nil))
-      (while (consp payload)
-        (push (car payload) properties)
-        (push nil properties)
-        (setq payload (cdr payload)))
-      (setq operation 'remove payload (nreverse properties))))
-  (emacs-buffer-builtins--call-string-property
-   operation string start end payload value))
+  (if (and (eq operation 'put) (= start 0) (= end (length string))
+           (boundp 'emacs-buffer--string-state)
+           (not (gethash string emacs-buffer--string-state)))
+      (emacs-buffer--store-initial-string-properties string end (list payload value))
+    (when (eq operation 'remove-list)
+      (let ((properties nil))
+        (while (consp payload)
+          (push (car payload) properties)
+          (push nil properties)
+          (setq payload (cdr payload)))
+        (setq operation 'remove payload (nreverse properties))))
+    (emacs-buffer-builtins--call-string-property
+     operation string start end payload value)))
 
 (defun emacs-buffer-builtins-text-properties-at (pos &optional object)
   "Return all text properties at POS in buffer or string OBJECT."
