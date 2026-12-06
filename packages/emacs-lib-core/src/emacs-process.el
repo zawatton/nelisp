@@ -1526,7 +1526,7 @@ Return t after polling or if an exit event is ready for dispatch.  A nil
 result asks the shared wait to use its raw delay without this syscall ABI.
 Linux x86-64 poll(2) storage is freed even when interrupted or unwound."
   (when (and (eq system-type 'gnu/linux) (fboundp 'syscall-direct)
-             (fboundp 'alloc-bytes) (fboundp 'dealloc-bytes))
+             (string-prefix-p "x86_64" system-configuration))
     (let ((fds (and (integerp input-fd) (list input-fd)))
           (pending-exit nil))
       (dolist (target (if (and process just-this-one) (list process)
@@ -1554,17 +1554,24 @@ Linux x86-64 poll(2) storage is freed even when interrupted or unwound."
       (when (and (fboundp 'emacs-process-events--all-fds) (not just-this-one))
         (setq fds (append (emacs-process-events--all-fds) fds)))
       (unless pending-exit
-        (let* ((count (length fds)) (size (max 8 (* count 8)))
-               (buf (alloc-bytes size 8)) (index 0))
-          (unwind-protect
-              (progn
-                (dolist (fd fds)
-                  (ptr-write-u32 buf (* index 8) fd)
-                  ;; events=POLLIN in the low short, revents=0 in the high short.
-                  (ptr-write-u32 buf (+ (* index 8) 4) 1)
-                  (setq index (1+ index)))
-                (syscall-direct 7 buf count (max 0 (ceiling (* seconds 1000))) 0 0 0))
-            (dealloc-bytes buf size 8))))
+        (let ((count (length fds))
+              (timeout (max 0 (ceiling (* seconds 1000)))))
+          (if (zerop count)
+              (syscall-direct 7 0 0 timeout 0 0 0)
+            ;; The standalone reader supplies allocation without a matching
+            ;; deallocator. Use owned external scratch for the poll array.
+            (require 'nl-ffi-memory)
+            (let* ((owner (nl-ffi-memory-allocate (* count 8)))
+                   (buf (nl-ffi-memory-address owner)) (offset 0))
+              (unwind-protect
+                  (progn
+                    (dolist (fd fds)
+                      (ptr-write-u32 buf offset fd)
+                      ;; events=POLLIN in the low short, revents=0 in the high short.
+                      (ptr-write-u32 buf (+ offset 4) 1)
+                      (setq offset (+ offset 8)))
+                    (syscall-direct 7 buf count timeout 0 0 0))
+                (nl-ffi-memory-release owner))))))
       t)))
 
 (defun emacs-process--native-accept-until (processes budget-ms)
