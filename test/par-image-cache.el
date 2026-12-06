@@ -1,0 +1,28 @@
+;;; -*- lexical-binding: t; -*-
+;; Computed oracle. Headers can be cached without any GUI decoder.
+(let* ((file (make-temp-file "nelisp-image-cache"))
+       (spec (list 'image :type 'pbm :file file))
+       (other (list 'image :type 'pbm :data "P4\n3 4\n")))
+  (unwind-protect
+      (progn
+        (clear-image-cache t)
+        (write-region "P4\n8 1\n" nil file nil 'silent)
+        (princ (format "first %S %S\n" (image-size spec t) (> (image-cache-size) 0)))
+        (write-region "P4\n9 2\n" nil file nil 'silent)
+        (princ (format "hit %S\n" (image-size (copy-tree spec) t)))
+        (image-flush spec)
+        (princ (format "flushed %S\n" (image-size spec t)))
+        (image-size other t)
+        (clear-image-cache file)
+        (let ((remaining (image-cache-size)))
+          (princ (format "filtered %S\n" (and (> remaining 0)
+                                              (equal (image-size other t) '(3 . 4))
+                                              (= remaining (image-cache-size))))))
+        (clear-image-cache)
+        (princ (format "selected %S\n" (image-cache-size)))
+        (dotimes (i 140)
+          (image-size (list 'image :type 'pbm :data (format "P4\n%d 1\n" (+ 10 i))) t))
+        (princ (format "bounded %S\n" (< (image-cache-size) (* 140 128))))
+        (clear-image-cache t)
+        (princ (format "all %S\n" (image-cache-size))))
+    (delete-file file)))

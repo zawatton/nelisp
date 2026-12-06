@@ -8,45 +8,104 @@
                (progn (when (eq (car tail) :type) (setq type (cadr tail)))
                       (setq tail (cddr tail)))
              (setq valid nil)))
-         (and valid (memq type '(png jpeg gif tiff xpm svg pbm
+         (and valid (memq type '(png jpeg gif tiff xpm xbm svg pbm
                                       imagemagick postscript))))))
 (defun emacs-cc-image-1--display-error ()
   (signal 'error '("Window system frame should be used")))
+(defconst emacs-cc-image-1--cache-entry-limit 128)
+(defconst emacs-cc-image-1--cache-byte-limit (* 32 1024 1024))
+(defvar emacs-cc-image-1--cache nil)
+(defvar emacs-cc-image-1--cache-order nil
+  "Cache keys in insertion order, most recent first.")
+(defvar emacs-cc-image-1--cache-bytes 0)
+
+(defun emacs-cc-image-1--frame-key (frame)
+  (let ((actual (or frame (selected-frame))))
+    (if (emacs-frame-p actual) (emacs-frame-id actual) actual)))
+
+(defun emacs-cc-image-1--cache-key (spec frame kind)
+  (let* ((frame (or frame (selected-frame)))
+         (properties (cdr spec))
+         (file (plist-get properties :file)))
+    (list (emacs-cc-image-1--frame-key frame)
+          (frame-parameter frame 'foreground-color)
+          (frame-parameter frame 'background-color)
+          (emacs-cc-image-1--scale properties frame)
+          (when (stringp file) (expand-file-name (emacs-cc-image-1--file file)))
+          spec kind)))
+
+(defun emacs-cc-image-1--cache-get (key)
+  (when emacs-cc-image-1--cache
+    (car (gethash key emacs-cc-image-1--cache))))
+
+(defun emacs-cc-image-1--cache-remove (key)
+  (let ((entry (gethash key emacs-cc-image-1--cache)))
+    (when entry
+      (setq emacs-cc-image-1--cache-bytes (- emacs-cc-image-1--cache-bytes (cdr entry))
+            emacs-cc-image-1--cache-order (delete key emacs-cc-image-1--cache-order))
+      (remhash key emacs-cc-image-1--cache))))
+
+(defun emacs-cc-image-1--cache-put (key value payload-bytes)
+  (let* ((data (plist-get (cdr (nth 5 key)) :data))
+         (bytes (+ 128 payload-bytes (if (stringp data) (string-bytes data) 0))))
+    (when (<= bytes emacs-cc-image-1--cache-byte-limit)
+      (unless emacs-cc-image-1--cache
+        (setq emacs-cc-image-1--cache (make-hash-table :test 'equal)))
+      (emacs-cc-image-1--cache-remove key)
+      (while (or (>= (hash-table-count emacs-cc-image-1--cache)
+                     emacs-cc-image-1--cache-entry-limit)
+                 (> (+ emacs-cc-image-1--cache-bytes bytes)
+                    emacs-cc-image-1--cache-byte-limit))
+        (emacs-cc-image-1--cache-remove (car (last emacs-cc-image-1--cache-order))))
+      (let ((saved-key (copy-tree key)))
+        (when (stringp data)
+          (plist-put (cdr (nth 5 saved-key)) :data (copy-sequence data)))
+        (puthash saved-key (cons value bytes) emacs-cc-image-1--cache)
+        (push saved-key emacs-cc-image-1--cache-order)
+        (setq emacs-cc-image-1--cache-bytes (+ emacs-cc-image-1--cache-bytes bytes)))))
+  value)
+
 (unless (fboundp 'clear-image-cache)
   (defun clear-image-cache (&optional filter animation-filter)
-    "Clear the image and animation caches.
-FILTER nil or a frame means clear all images in the selected frame.
-FILTER t means clear the image caches of all frames.
-Anything else means clear only those images that refer to FILTER,
-which is then usually a filename.
-
-This function also clears the image animation cache.
-ANIMATION-FILTER nil means clear all animation cache entries.
-Otherwise, clear the image spec eq to ANIMATION-FILTER only
-from the animation cache, and do not clear any image caches.
-This can help reduce memory usage after an animation is stopped
-but the image is still displayed."
+    "Clear image cache entries for FILTER.
+With a frame or nil, clear that frame or the selected frame.
+With t, clear all frames.  A filename clears matching file-backed images.
+ANIMATION-FILTER, when supplied, clears only matching animation entries."
     (when animation-filter
       (unless (consp animation-filter)
         (signal 'wrong-type-argument (list 'consp animation-filter))))
-    (if (or (null filter) (eq filter t))
-        (emacs-cc-image-1--display-error)
-      nil)))
+    (let ((frame-key (when (or (null filter) (framep filter))
+                       (emacs-cc-image-1--frame-key filter)))
+          (filename (when (stringp filter) (expand-file-name filter))))
+      (dolist (key emacs-cc-image-1--cache-order)
+        (when (cond
+               (animation-filter
+                (and (eq (nth 6 key) 'animation) (equal animation-filter (nth 5 key))))
+               ((eq filter t) t)
+               (frame-key (equal frame-key (car key)))
+               (filename (or (equal filename (nth 4 key))
+                             (equal filter (plist-get (cdr (nth 5 key)) :file))))
+               ((eq filter 'auto) (eq (plist-get (cdr (nth 5 key)) :scale) 'default)))
+          (emacs-cc-image-1--cache-remove key))))
+    nil))
+
 (unless (fboundp 'image-cache-size)
-  (defun image-cache-size () "Return the size of the image cache." 0))
+  (defun image-cache-size ()
+    "Return the estimated retained bytes in all frame image caches."
+    emacs-cc-image-1--cache-bytes))
+
 (unless (fboundp 'image-flush)
   (defun image-flush (spec &optional frame)
-    "Flush the image with specification SPEC on frame FRAME.
-This removes the image from the Emacs image cache.  If SPEC specifies
-an image file, the next redisplay of this image will read from the
-current contents of that file.
-
-FRAME nil or omitted means use the selected frame.
-FRAME t means refresh the image on all frames."
-    (ignore frame)
+    "Evict all cached values for image SPEC on FRAME.
+FRAME nil means the selected frame, and t means all frames."
     (unless (emacs-cc-image-1--valid-spec-p spec)
       (signal 'error '("Invalid image specification")))
-    (emacs-cc-image-1--display-error)))
+    (let ((frame-key (unless (eq frame t) (emacs-cc-image-1--frame-key frame))))
+      (dolist (key emacs-cc-image-1--cache-order)
+        (when (and (or (eq frame t) (equal frame-key (car key)))
+                   (equal spec (nth 5 key)))
+          (emacs-cc-image-1--cache-remove key))))
+    nil))
 (unless (fboundp 'image-mask-p)
   (defun image-mask-p (spec &optional frame)
     "Return t if image SPEC has a mask bitmap.
@@ -266,7 +325,10 @@ canonical character units on FRAME (default the selected frame)."
       (unless (and (consp spec) (eq (car spec) 'image)
                    (memq type emacs-cc-image-1--header-types))
         (signal 'error '("Invalid image specification")))
-      (let ((header (emacs-cc-image-1--header spec)))
+      (let* ((key (emacs-cc-image-1--cache-key spec frame 'header))
+             (header (or (emacs-cc-image-1--cache-get key)
+                         (let ((size (emacs-cc-image-1--header spec)))
+                           (when size (emacs-cc-image-1--cache-put key size 0))))))
         (unless header
           (error "Cannot determine %s image dimensions" type))
         (let* ((size (emacs-cc-image-1--dimensions header properties frame))
