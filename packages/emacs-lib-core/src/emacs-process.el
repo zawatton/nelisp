@@ -1024,8 +1024,8 @@ This is the standalone-reader path that gives `call-process' real output
 capture: the synchronous `nelisp-process-call-process' facade only
 returns an exit code and leaks the child's stdout to the parent.
 
-INFILE and a changed CWD use an argv-only shell wrapper. The child gets
-EOF on its stdin pipe whenever there is no input file.
+The Linux pipe path sets the working directory and descriptors at spawn.
+An argv-only shell wrapper handles input files, stderr files, and fallback.
 
 On Linux x86-64 use a blocking pipe and drain it before waiting, so the
 child can write more than the pipe capacity. Other platforms use their
@@ -1040,17 +1040,30 @@ existing wait and drain order."
                          (and (equal directory (getenv "PWD"))
                               (equal directory (nelisp--syscall-readlink "/proc/self/cwd")))))
                   nil cwd))
-         (command (emacs-process--call-process-command
-                   program infile destination args cwd))
          (raw (or (emacs-process--call-process-target-file destination)
                   (memq coding-system-for-read '(no-conversion binary))))
-         (proc (apply #'nelisp-process-start command)))
+         (stderr (emacs-process--call-process-stderr-destination destination))
+         (direct (and (not infile) (not (stringp stderr))
+                      (eq system-type 'gnu/linux)
+                      (string-prefix-p "x86_64" system-configuration)
+                      (fboundp 'ptr-call)
+                      (fboundp 'emacs-process-posix-spawn-capture)
+                      (emacs-process-posix-spawn-capture
+                       program args cwd
+                       (or (not destination)
+                           (and (emacs-process--destination-list-p destination)
+                                (not (eq (car destination) :file))
+                                (not stderr))))))
+         (proc (or direct (apply #'nelisp-process-start
+                                 (emacs-process--call-process-command
+                                  program infile destination args cwd)))))
     (unwind-protect
         (progn
-          (when (fboundp 'nelisp-process-close-stdin)
+          (when (and (not direct) (fboundp 'nelisp-process-close-stdin))
             (nelisp-process-close-stdin proc))
           (let* ((blocking
-                  (and (eq system-type 'gnu/linux)
+                  (or direct
+                      (and (eq system-type 'gnu/linux)
                        (string-prefix-p "x86_64" system-configuration)
                        (emacs-process--native-process-p proc)
                        (let* ((fd (aref proc 2))
@@ -1058,7 +1071,7 @@ existing wait and drain order."
                          ;; fcntl(F_GETFL), then F_SETFL without O_NONBLOCK.
                          (and (>= flags 0)
                               (= 0 (syscall-direct
-                                    72 fd 4 (logand flags (lognot 2048)) 0 0 0))))))
+                                    72 fd 4 (logand flags (lognot 2048)) 0 0 0)))))))
                  (rc (unless blocking (nelisp-process-wait proc)))
                  (chunks nil)
                  chunk)

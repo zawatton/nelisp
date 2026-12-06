@@ -33,6 +33,10 @@
             (insert-file-contents stderr)
             (par-trampver-layout1--row 'stderr status stdout (buffer-string))))
         (with-temp-buffer
+          (let ((status (call-process shell nil '(t nil) nil "-c"
+                                      "printf err >&2 && printf out")))
+            (par-trampver-layout1--row 'discard-stderr status (buffer-string))))
+        (with-temp-buffer
           (par-trampver-layout1--row 'discard
                                    (call-process shell nil nil nil "-c" command)
                                    (call-process shell nil 0 nil "-c" command)

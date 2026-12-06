@@ -131,8 +131,8 @@ or environment string separately.  The dynamic owner list bounds lifetime."
 (defvar emacs-process-posix--pipe-symbols nil
   "Pipe spawn functions resolved for the current cold-boot environment.")
 
-(defun emacs-process-posix--libc-pipe (path argv envp cwd input output error-output)
-  "Launch a session leader with the supplied descriptors, or decline."
+(defun emacs-process-posix--libc-pipe (path argv envp cwd input output error-output session)
+  "Launch a child with the supplied descriptors, optionally in a new SESSION."
   (when (and (string-prefix-p "x86_64" system-configuration)
              (fboundp 'ptr-call) (boundp 'nelisp--initial-environment)
              (>= input 3) (>= output 3) (>= error-output 3))
@@ -155,20 +155,21 @@ or environment string separately.  The dynamic owner list bounds lifetime."
       (let ((pid (emacs-process-posix--allocate 8))
             ;; Aligned storage for the glibc x86-64 spawn structs.
             (actions (emacs-process-posix--allocate 80))
-            (attrs (emacs-process-posix--allocate 512)))
+            (attrs (and session (emacs-process-posix--allocate 512))))
         (when (= 0 (ptr-call (aref fn 1) actions 0 0 0 0 0))
           (unwind-protect
-              (when (= 0 (ptr-call (aref fn 5) attrs 0 0 0 0 0))
+              (when (or (not session) (= 0 (ptr-call (aref fn 5) attrs 0 0 0 0 0)))
                 (unwind-protect
-                    (when (and (= 0 (ptr-call (aref fn 7) attrs #x80 0 0 0 0))
+                    (when (and (or (not session)
+                                   (= 0 (ptr-call (aref fn 7) attrs #x80 0 0 0 0)))
                                (= 0 (ptr-call (aref fn 3) actions input 0 0 0 0))
                                (= 0 (ptr-call (aref fn 3) actions output 1 0 0 0))
                                (= 0 (ptr-call (aref fn 3) actions error-output 2 0 0 0))
                                (or (null cwd)
                                    (= 0 (ptr-call (aref fn 4) actions cwd 0 0 0 0)))
-                               (= 0 (ptr-call (aref fn 0) pid path actions attrs argv envp)))
+                               (= 0 (ptr-call (aref fn 0) pid path actions (or attrs 0) argv envp)))
                       (ptr-read-u32 pid 0))
-                  (ptr-call (aref fn 6) attrs 0 0 0 0 0)))
+                  (when session (ptr-call (aref fn 6) attrs 0 0 0 0 0))))
             (ptr-call (aref fn 2) actions 0 0 0 0 0)))))))
 
 (defun emacs-process-posix-spawn-pty (command &optional separate-stderr directory)
@@ -290,7 +291,7 @@ or environment string separately.  The dynamic owner list bounds lifetime."
                  (child-input (logand pair #xffffffff)) (parent-input (ash pair -32))
                  (pid (or (emacs-process-posix--libc-pipe
                            path argv envp cwd child-input writefd
-                           (if separate-stderr error-write writefd))
+                           (if separate-stderr error-write writefd) t)
                           (syscall-direct 57 0 0 0 0 0 0))))
             (cond
              ((< pid 0)
@@ -329,6 +330,36 @@ or environment string separately.  The dynamic owner list bounds lifetime."
         (syscall-direct 3 error-read 0 0 0 0 0))
       ;; MAP_PRIVATE mappings remain valid in the child until exec/exit.
       ;; The parent releases every scratch/string owner, including errors.
+      (emacs-process-posix--release-memory emacs-process-posix--spawn-memory))))
+
+(defun emacs-process-posix-spawn-capture (program args directory discard-stderr)
+  "Spawn PROGRAM with a blocking stdout pipe and return its process vector.
+Stdin reads /dev/null.  Stderr shares stdout unless DISCARD-STDERR is non-nil."
+  (emacs-process-posix--retry-memory-releases)
+  (let ((emacs-process-posix--spawn-memory nil)
+        (emacs-process-posix--spawn-arena nil)
+        (input -1) (reader -1) (writer -1) (started nil))
+    (unwind-protect
+        (let* ((pipe (emacs-process-posix--allocate 8))
+               (null-path (emacs-process-posix--cstring "/dev/null")))
+          ;; O_RDWR | O_CLOEXEC, since stderr may share this descriptor.
+          (setq input (syscall-direct 2 null-path #x80002 0 0 0 0))
+          (when (and (>= input 3) (= (syscall-direct 293 pipe #x80000 0 0 0 0) 0))
+            (let ((fds (ptr-read-u64 pipe 0)))
+              (setq reader (logand fds #xffffffff) writer (ash fds -32)))
+            (let* ((argv (emacs-process-posix--string-vector (cons program args)))
+                   (cwd (emacs-process-posix--cwd-pointer directory))
+                   (envp (emacs-process-posix--pipe-envp directory))
+                   (pid (emacs-process-posix--libc-pipe
+                         (ptr-read-u64 argv 0) argv envp cwd input writer
+                         (if discard-stderr input writer) nil)))
+              (when pid
+                (setq started t)
+                (vector 1886547811 pid reader 0 0 -1)))))
+      (when (>= input 0) (syscall-direct 3 input 0 0 0 0 0))
+      (when (>= writer 0) (syscall-direct 3 writer 0 0 0 0 0))
+      (when (and (not started) (>= reader 0))
+        (syscall-direct 3 reader 0 0 0 0 0))
       (emacs-process-posix--release-memory emacs-process-posix--spawn-memory))))
 
 (defvar emacs-process-posix--discard-symbols nil
