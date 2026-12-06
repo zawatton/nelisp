@@ -21379,7 +21379,9 @@ eval applyfn.")
                               (if (= tg 10) (logand (nl_ht_bv_hash p) 1073741823)
                                 (if (= tg 12) (wf_sxh_rec p depth)
                                   (if (= tg 9) (logand (nl_ht_ct_hash p 3) 1073741823)
-                                    0))))))))))))))))
+                                    (if (and (= tg 19) (= (nl_positioned_flag 0) 1))
+                                        (wf_sxh (nl_word_payload p) depth)
+                                      0)))))))))))))))))
     ;; Doc 201 §6.17: `eql' = `eq', plus same-type numbers by value.  Fixnum
     ;; and Float payloads are inline and already compared by value/bits in
     ;; `bf_eq2', so only Bignum(13) needs the value compare here.
@@ -21734,7 +21736,9 @@ eval applyfn.")
                     (if (= tag 12) (nl_ht_rec_hash key_ptr depth)
                       (if (= tag 10) (nl_ht_bv_hash key_ptr)
                         (if (= tag 9) (nl_ht_ct_hash key_ptr depth)
-                          tag)))))))))))))
+                          (if (and (= tag 19) (= (nl_positioned_flag 0) 1))
+                              (nl_ht_key_hash (nl_word_payload key_ptr) depth)
+                            tag))))))))))))))
     (defun nl_ht_key_hash_stable_p (key_ptr depth)
       (let* ((tag (heap-sexp-tag-word key_ptr)))
         (if (= tag 0)
@@ -43280,7 +43284,11 @@ bytes are written into a fresh 8-byte buffer instead."
                            (if (= tg 13) 13 5)
                          (+ (sar (nl_word_data p) 3)
                             (* 31 (nl_word_length p))))
-                     (sar (nl_word_payload p) 3))))))))
+                     ;; Match bf_eq2: positioned keys share the bare
+                     ;; symbol's hash while symbol positions are enabled.
+                     (if (and (= tg 19) (= (nl_positioned_flag 0) 1))
+                         (bf_identity_hash (nl_word_payload p))
+                       (sar (nl_word_payload p) 3)))))))))
          1073741823)))))))
     ;; core1: `sxhash-eql' = `sxhash-equal' for numbers, the identity hash otherwise.
     (defun wf_sxh_eql (w p)
