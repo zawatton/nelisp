@@ -14438,6 +14438,7 @@ argument (reachability + in-arena bounds checks).")
     ((:lit "nth")        :word . (wf_nth_w args 0))
     ((:lit "nthcdr")     :word . (wf_nthcdr_w args 0))
     ((:lit "last")       :word . (wf_last_w args 0))
+    ((:lit "nelisp--nconc-tail") :word . (wf_nconc_tail_w (wf_arg_word args 0)))
     ((:lit "butlast")    :word . (wf_butlast_w args 0))
     ((:lit "append")     :word . (wf_append_w args env 0))
     ((:lit "plist-get")  :word . (wf_plist_get_dispatch_w args env 0))
@@ -22450,6 +22451,31 @@ eval applyfn.")
       (if (= (heap-sexp-tag-word p) 7)
           (wf_safe_length (nl_cons_cdr_ptr p) (+ acc 1))
         acc))
+    ;; GNU Fnconc uses FOR_EACH_TAIL to find the link to update, including
+    ;; the last cons of a dotted list. Walk the tagged cdr slots once.
+    (defun wf_nconc_tail_w (list)
+      (if (/= (nl_val_tag list) 7)
+          (nl_abi_fail (bf_wrong_type_consp (wf_word_view list)) 0)
+        (let* ((cur list) (checkpoint list) (span 2) (left 2)
+               (tail 3) (done 0))
+          (seq
+           (while (= done 0)
+             (seq
+              (setq tail cur)
+              (setq cur (nl_cons_cdr_word cur))
+              (if (if (= (logand cur 7) 2) 1 (= (nl_val_tag cur) 7))
+                  (seq
+                   (setq left (- left 1))
+                   (if (= left 0)
+                       (seq (setq span (* span 2)) (setq left span) (setq checkpoint cur))
+                     (if (if (= cur checkpoint) 1
+                           (if (= (logand cur 7) 2)
+                               (if (= (logand checkpoint 7) 2) 0
+                                 (bf_plist_cons_identity_w cur checkpoint))
+                             (bf_plist_cons_identity_w cur checkpoint)))
+                         (setq done 2) 0)))
+                (setq done 1))))
+           (if (= done 2) (nl_abi_fail (bf_signal_circular_list cur) 0) tail)))))
     (defun wf_last_w (args _pad)
       (let* ((argc (m5_list_len args 0))
              (list_ptr (wf_arg_ptr args 0))
@@ -36866,26 +36892,26 @@ bytes are written into a fresh 8-byte buffer instead."
               (setq n (if (= prefix 3) 0 (nl_bi_strlen prefix)))
               (setq bytes (if (= n 0) 0 (nl_bi_strptr prefix)))
               (while (if (= rc 0) (if (= base 0) 0 (< slot end)) 0)
-                (let* ((len (ptr-read-u64 slot 0)))
-                  (seq
-                   (if (if (= len 0) 0
-                         (if (/= (logand len 4611686018427387904) 0) 0
-                           (if (= (nl_intern_slot_unbound_marker_p slot) 1) 0
-                             (if (= n 0) 1
-                               (if (<= len n) 0
-                                 (let* ((buf (ptr-read-u64 slot 8)))
-                                   (if (/= (ptr-read-u8 bytes 0) (ptr-read-u8 buf 0)) 0
-                                     (wf_obarray_bytes_equal_p bytes buf n))))))))
-                       (seq
-                        (setq rc (wf_obarray_call
-                                  (wf_obarray_symbol (ptr-read-u64 slot 8) (- len 1) roots)
-                                  roots env kind))
-                        (if (= filter 3) 0
-                          (seq (setq prefix (wf_obarray_prefix (heap-read-u64 roots 16)))
-                               (setq n (if (= prefix 3) 0 (nl_bi_strlen prefix)))
-                               (setq bytes (if (= n 0) 0 (nl_bi_strptr prefix))))))
-                     0)
-                   (setq slot (+ slot 16)))))))
+                (seq
+                 ;; Skip vacant groups without materializing symbols, keeping
+                 ;; slot order and re-reading the filter after each callback.
+                 (setq slot (wf_obarray_next_match
+                             slot end bytes n (if (= n 0) 0 (ptr-read-u8 bytes 0))))
+                 (if (< slot end)
+                     (seq
+                      (if (= (nl_intern_slot_unbound_marker_p slot) 0)
+                          (seq
+                           (setq rc (wf_obarray_call
+                                     (wf_obarray_symbol (ptr-read-u64 slot 8)
+                                                       (- (ptr-read-u64 slot 0) 1) roots)
+                                     roots env kind))
+                           (if (= filter 3) 0
+                             (seq (setq prefix (wf_obarray_prefix (heap-read-u64 roots 16)))
+                                  (setq n (if (= prefix 3) 0 (nl_bi_strlen prefix)))
+                                  (setq bytes (if (= n 0) 0 (nl_bi_strptr prefix))))))
+                        0)
+                      (setq slot (+ slot 16)))
+                   0)))))
            (nl_root_release env mark)
            (if (= rc 0) 3 0)))))
     ;; OBARRAY argument of `intern' / `intern-soft'.  This runtime has one
@@ -44975,7 +45001,7 @@ the name path costs time, never an answer)."
     "byte-code" "byte-code-function-p" "make-byte-code" "fetch-bytecode" "make-closure"
     "arrayp" "sequencep" "bufferp" "markerp"
     "vectorp" "listp" "nlistp" "zerop" "set" "makunbound" "symbol-value" "symbol-function" "fboundp" "functionp" "boundp" "featurep" "provide" "require"
-    "symbol-name" "bare-symbol" "intern" "intern-soft" "make-symbol" "nelisp--intern-lookup" "nelisp--intern-table-symbols"
+    "symbol-name" "bare-symbol" "intern" "intern-soft" "make-symbol" "nelisp--intern-lookup" "nelisp--intern-table-symbols" "nelisp--nconc-tail"
     "nelisp--symbol-position-op"
     "nelisp--format-simple" "unibyte-string"
     "make-vector" "vector" "make-bool-vector" "bool-vector" "bool-vector-p"
@@ -45996,6 +46022,7 @@ backtrace printer needed `m5_prin1' and its own transitive closure.")
       buffer-size forward-line forward-word char-after char-before line-beginning-position line-end-position pos-bol pos-eol
       exit float-time nelisp--exit-process)
     ((0 . 3) nelisp--intern-table-symbols)
+    ((1 . 1) nelisp--nconc-tail)
     ((1 . 2) nelisp--profiler-control)
     ((0 . many)
       * + - append bool-vector concat fetch-bytecode insert list logand logior logxor
@@ -53366,7 +53393,7 @@ value (matches the binary's M8 read+eval-loop driver)."
     "byte-code" "byte-code-function-p" "make-byte-code" "fetch-bytecode" "make-closure"
     "arrayp" "sequencep" "bufferp" "markerp"
     "vectorp" "listp" "nlistp" "zerop" "set" "makunbound" "symbol-value" "symbol-function" "fboundp" "functionp" "boundp" "featurep" "provide" "require"
-    "symbol-name" "bare-symbol" "intern" "intern-soft" "make-symbol" "nelisp--intern-lookup" "nelisp--intern-table-symbols"
+    "symbol-name" "bare-symbol" "intern" "intern-soft" "make-symbol" "nelisp--intern-lookup" "nelisp--intern-table-symbols" "nelisp--nconc-tail"
     "nelisp--symbol-position-op"
     "nelisp--format-simple" "unibyte-string"
     "nelisp--native-subr-create" "nelisp--native-subr-live-count"
