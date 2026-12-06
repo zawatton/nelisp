@@ -42286,7 +42286,7 @@ bytes are written into a fresh 8-byte buffer instead."
             (ptr-write-u64 view 16 data)
             (ptr-write-u64 view 24 end)
             (let* ((form (nelisp_reader_parse_one_with_load_file_name_w
-                          view cursor env pool 0 (bf_read_load_file_name_w env 0))))
+                          view cursor env pool 0 3)))
               (if (and (/= form 0) (/= form 2)
                        (= (bf_read_one_native_compatible_p
                            src start (heap-sexp-payload cursor) 2) 1))
@@ -42905,6 +42905,24 @@ bytes are written into a fresh 8-byte buffer instead."
     ;; Scan the string body starting at AT (just past the opening quote).
     ;; Returns the byte offset just past the closing quote, END for an
     ;; unterminated string, or -1 when an escape needs the fallback reader.
+    (defun bf_read_one_string_control_word_p (word _pad)
+      ;; A zero byte after XOR marks a quote or backslash. The high bits
+      ;; detect zero bytes without testing each lane separately.
+      (let* ((quote-bytes (logxor word 2459565876494606882))
+             (slash-bytes (logxor word 6655295901103053916))
+             (ones 72340172838076673))
+        (logand
+         (logior (logand (- quote-bytes ones) (logxor quote-bytes -1))
+                 (logand (- slash-bytes ones) (logxor slash-bytes -1)))
+         -9187201950435737472)))
+    (defun bf_read_one_scan_compiled_string (src data at end)
+      (let* ((scan at))
+        (seq
+         (while (and (<= (+ scan 8) end)
+                     (= (bf_read_one_string_control_word_p
+                         (heap-read-u64 (+ data scan) 0) 0) 0))
+           (setq scan (+ scan 8)))
+         (bf_read_one_scan_string src data scan end))))
     (defun bf_read_one_scan_string (src data at end)
       (let* ((res 0))
         (seq
@@ -42937,7 +42955,9 @@ bytes are written into a fresh 8-byte buffer instead."
               ;; flip the string/code parity for the rest of the form and
               ;; decline forms whose comments merely contained `\\S').
               ((= byte 34)
-               (let* ((nx (bf_read_one_scan_string src data (+ at 1) end)))
+               (let* ((nx (if (= compiled 2)
+                              (bf_read_one_scan_compiled_string src data (+ at 1) end)
+                            (bf_read_one_scan_string src data (+ at 1) end))))
                  (if (< nx 0)
                      (setq ok 0)
                    (setq at nx))))
@@ -44690,6 +44710,7 @@ into that constant unconditionally is what broke every aarch64 build."
     ((:lit "load")        :word . (bf_load_w args env 0))
     ((:lit "nelisp--eval-source-string") :word . (bf_eval_source_string_w args env 0))
     ((:lit "nelisp--syscall-read-file") :word . (nl_bi_read_file_maybe_raw_w args 0))
+    ((:lit "nelisp--load-read-exact") :word . (nl_bi_load_read_exact_w args 0))
     ((:lit "nl-write-file") :word . (nl_bi_write_file_t_w args 0))
     ((:lit "nelisp--syscall-path") :word . (nl_bi_syscall_path_w args 0))
     ((:lit "nelisp--syscall-path2") :word . (nl_bi_syscall_path2_w args 0))
@@ -46143,6 +46164,7 @@ backtrace printer needed `m5_prin1' and its own transitive closure.")
       nelisp-socket-close nelisp-socket-connect-error nelisp-thread-atomic-read
       nelisp-thread-gc-inhibit nelisp-thread-shared-alloc nl--int-token-p
       nl--read-float-token nl--read-int nl-nanosleep nlistp not null number-to-string
+      nelisp--load-read-exact
       numberp read-stdin-bytes recordp sin slen special-form-p string-as-multibyte
       string-as-unibyte string-bytes string-make-multibyte string-make-unibyte
       string-to-char string-to-multibyte string-to-unibyte stringp subrp sxhash-eq
@@ -47562,7 +47584,10 @@ the shared implementations preserve all handlers within the metadata bound."
     ;; buffer is probed with a one-byte read -- 0 is end of file, any
     ;; byte means more data, so the buffer doubles and the read continues.
     ;; Doc 215 word ABI: the string WORD read so far.  The tail call stays a tail call.
-    (defun nl_bi_rf_read_loop_w (fd buf pos cap _pad)
+    (defun nl_bi_rf_result_w (buf len raw _pad)
+      (if (= raw 1) (nl_alloc_unibyte_str_w buf len 0)
+        (nl_alloc_str_w buf len 0)))
+    (defun nl_bi_rf_read_loop_w (fd buf pos cap raw)
       (let* ((room (- cap pos))
              (n (if (< room 1) 0 (nl_os_read_file_handle fd (+ buf pos) room))))
         (if (< n 1)
@@ -47570,14 +47595,14 @@ the shared implementations preserve all handlers within the metadata bound."
             ;; read matches how the single-read form behaved on a late error.
             ;; A full buffer (room < 1) is not EOF yet: see `nl_bi_rf_grow_w'.
             (if (< room 1)
-                (nl_bi_rf_grow_w fd buf pos cap 0)
-              (nl_alloc_str_w buf pos 0))
-          (nl_bi_rf_read_loop_w fd buf (+ pos n) cap 0))))
-    (defun nl_bi_rf_grow_w (fd buf pos cap _pad)
+                (nl_bi_rf_grow_w fd buf pos cap raw)
+              (nl_bi_rf_result_w buf pos raw 0))
+          (nl_bi_rf_read_loop_w fd buf (+ pos n) cap raw))))
+    (defun nl_bi_rf_grow_w (fd buf pos cap raw)
       (let* ((probe (alloc-bytes 8 1))
              (n (nl_os_read_file_handle fd probe 1)))
         (if (< n 1)
-            (nl_alloc_str_w buf pos 0)
+            (nl_bi_rf_result_w buf pos raw 0)
           (let* ((cap2 (* cap 2))
                  (nbuf (alloc-bytes cap2 1)))
             (if (= nbuf 0)
@@ -47585,11 +47610,11 @@ the shared implementations preserve all handlers within the metadata bound."
               (seq
                (nl_bi_rf_copy4k buf nbuf pos)
                (ptr-write-u8 nbuf pos (heap-read-u8 probe 0))
-               (nl_bi_rf_read_loop_w fd nbuf (+ pos 1) cap2 0)))))))
+               (nl_bi_rf_read_loop_w fd nbuf (+ pos 1) cap2 raw)))))))
     ;; The stat buffer only supplies a size hint.  Read directly into the
     ;; sized buffer, leaving a byte for EOF.  A missing or stale size is
     ;; handled by the same read-to-EOF loop and grow path.
-    (defun nl_bi_read_file_w (args _pad)
+    (defun nl_bi_read_file_w (args raw)
       (let* ((cpath (nl_bi_make_cpath (wf_arg_ptr args 0)))
              (fd (nl_os_open_read cpath)))
         (if (< fd 0) 3
@@ -47600,36 +47625,45 @@ the shared implementations preserve all handlers within the metadata bound."
                  (buf (alloc-bytes cap 1)))
             (if (= buf 0)
                 (seq (nl_os_close_handle fd) (wf_bytecode_root_exhausted) 0)
-              (let ((word (nl_bi_rf_read_loop_w fd buf 0 cap 0)))
+              (let ((word (nl_bi_rf_read_loop_w fd buf 0 cap raw)))
                 (seq (nl_os_close_handle fd) word)))))))
     (defun nl_bi_read_file (args out)
       (nl_abi_word_to_rc (nl_bi_read_file_w args 0) out))
-    ;; Optional RAW tags the unchanged OS bytes as unibyte.  Both public
-    ;; names use this entry: the prelude aliases syscall-read-file to rdf.
-    ;; Source loaders still use nl_bi_read_file's default text result.
-    ;; string-as-unibyte cannot recover arbitrary bytes from a text tag:
-    ;; C0/C1 are internal byte8 escapes and consume the next file byte.
-    ;; Doc 215 word ABI: result WORD, 0 after the signal is stashed.
-    ;; The result of `nl_bi_read_file_w' is a canonical String WORD (header + 4).  Its representation
-    ;; belongs to the header: a multibyte read (some byte in 80..BF is a continuation byte, so the byte-count
-    ;; heuristic of `nl_alloc_str_w' chose multibyte) is made unibyte by rewriting the fresh header -- size =
-    ;; the byte count, size_byte = -1 -- as the reader does for a fresh token.  This used to write 14 at
-    ;; word + 0, a legacy view's tag byte, which on a canonical String is a byte inside `size' and left
-    ;; size_byte alone: RAW had no effect, and `insert-file-contents-literally' of any file with a byte in
-    ;; 80..BF (every UTF-8 text with a non-ASCII character, every binary file) signalled args-out-of-range or
-    ;; inserted decoded characters instead of bytes.
+    ;; The exact loader already checked spelling and handlers. Test and
+    ;; size the file using its open descriptor, then read that descriptor.
+    ;; The Lisp caller restricts this entry to Linux x86-64.
+    (defun nl_bi_load_read_exact_w (args _pad)
+      (let* ((file (wf_arg_ptr args 0)))
+        (if (= (m5_string_tag_p (nl_val_tag file)) 0)
+            (nl_abi_fail (bf_wrong_type_stringp file) 0)
+          (nl_bi_load_read_exact_file_w file 0))))
+    (defun nl_bi_load_read_exact_file_w (file _pad)
+      (let* ((path (nl_bi_make_cpath file))
+             (fd (syscall-direct 2 path 524288 0 0 0 0))) ; O_CLOEXEC
+        (if (< fd 0) 3
+          (let* ((stat (alloc-bytes 144 8)) (word 3))
+            (seq
+             (if (and (> stat 0)
+                      (= 0 (syscall-direct 5 fd stat 0 0 0 0))
+                      (= (logand (heap-read-u32 stat 24) 61440) 32768))
+                 (let* ((size (heap-read-u64 stat 48))
+                        (cap (if (or (< size 4096) (> size 17179869184))
+                                 4096 (+ size 1)))
+                        (buf (alloc-bytes cap 1)))
+                   (if (= buf 0)
+                       (seq (wf_bytecode_root_exhausted) (setq word 0))
+                     (setq word (nl_bi_rf_read_loop_w fd buf 0 cap 1))))
+               0)
+             (nl_os_close_handle fd)
+             word)))))
+    ;; Literal loads and insert-file-contents-literally need the original
+    ;; OS bytes. Select unibyte allocation before counting characters.
     (defun nl_bi_read_file_maybe_raw_w (args _pad)
-  (let* ((word (nl_bi_read_file_w args 0)))
-    (seq
-     (if (and (/= word 0) (/= word 2))
-         (if (= (nl_val_tag (nl_cons_cdr_word args)) 7)
-             (if (/= (nl_val_tag (wf_arg_word args 1)) 0)
-                 (if (= (nl_val_tag word) 5)
-                     (let* ((s (- word 4)) (bytes (nl_string_nbytes s)))
-                       (seq (ptr-write-u64 s 0 bytes)
-                            (ptr-write-u64 s 8 -1)))
-                   0) 0) 0) 0)
-     word)))
+      (nl_bi_read_file_w
+       args
+       (if (and (= (nl_val_tag (nl_cons_cdr_word args)) 7)
+                (/= (nl_val_tag (wf_arg_word args 1)) 0))
+           1 0)))
     ;; Doc 215 word ABI: result WORD, 0 after the signal is stashed.
     (defun nl_bi_slen_w (args _pad)
       (seq
@@ -53448,7 +53482,8 @@ value (matches the binary's M8 read+eval-loop driver)."
     ;; M7 file I/O
     "wrf" "rdf" "slen" "load" "str-count-nl" "str-line-start" "str-kv-line"
     "str-filter-prefix-lines" "nl-nanosleep"
-    "nelisp--eval-source-string" "nelisp--syscall-read-file" "nl-write-file"
+    "nelisp--eval-source-string" "nelisp--syscall-read-file" "nelisp--load-read-exact"
+    "nl-write-file"
     "nelisp--syscall-path" "nelisp--syscall-path2" "nelisp--syscall-path-int"
     "nelisp--syscall-stat-field" "nelisp--syscall-stat-buf"
     "nelisp--syscall-lstat-buf" "nelisp--syscall-readlink"

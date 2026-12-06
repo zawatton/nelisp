@@ -37,6 +37,7 @@
 (declare-function nelisp--read-all-from-string-native "nelisp-standalone"
                   (source &optional start end encoding))
 (declare-function nelisp--load-external-utf8-p "nelisp-standalone" (source))
+(declare-function nelisp--load-read-exact "nelisp-standalone" (file))
 (declare-function emacs-load--elc-decode "emacs-load" (bytes))
 (declare-function emacs-load--elc-read-slice "emacs-load" (source start end))
 (declare-function emacs-load--elc-read-fallback "emacs-load"
@@ -989,10 +990,9 @@ window in place.  It returns t for bytes that require conversion.  Read
 such a window as multibyte and recover its byte end from the consumed
 prefix.  VALIDATED says that the whole byte source is valid external
 UTF-8 and contains no literal `#$' reader syntax."
-    (let ((windows (if (and validated (> (- len pos) 32768))
-                       (append emacs-load--native-read-probe-window-sizes
-                               (list (- len pos)))
-                     emacs-load--native-read-probe-window-sizes))
+    (let ((windows (or emacs-load--native-read-probe-window-sizes
+                       (and validated (> (- len pos) 32768)
+                            (list (- len pos)))))
           result)
       (while (and windows (not result))
         (let* ((window-end (min len (+ pos (car windows))))
@@ -1018,7 +1018,11 @@ UTF-8 and contains no literal `#$' reader syntax."
                               window-end
                             (+ pos (length (string-as-unibyte
                                             (substring slice 0 next)))))))))
-          (setq windows (and (< window-end len) (cdr windows)))))
+          (setq windows
+                (and (not result) (< window-end len)
+                     (or (cdr windows)
+                         (and validated (> (- len pos) 32768)
+                              (list (- len pos))))))))
       result))
 
   (defvar emacs-load--source-single-form-p nil
@@ -1183,6 +1187,11 @@ scan unchanged."
           (nelisp--load-file-local-specials nil)
           (native-probe-available (fboundp 'nelisp--read-all-from-string-native))
           (byte-source (not (multibyte-string-p source)))
+          ;; Escaped symbol spellings can still require structural rewriting.
+          ;; Reader fallbacks retain their existing per-form checks.
+          (rewrite (or (string-search "defalias" source)
+                       (string-search "cc-provide" source)
+                       (string-search "\\" source)))
           ;; The source is private to this load. Check the byte encoding and
           ;; whether the reader needs load-file-name once for the whole file.
           (validated (and (fboundp 'nelisp--load-external-utf8-p)
@@ -1204,7 +1213,9 @@ scan unchanged."
            (probe
             (setq last
                   (nelisp--load-eval-one-form
-                   (nelisp--load-rewrite-defalias-form (car probe))))
+                   (if rewrite
+                       (nelisp--load-rewrite-defalias-form (car probe))
+                     (car probe))))
             (setq pos (cdr probe)))
            (native-probe-available
             ;; The native reader declined the form starting at POS.  Scan its
@@ -4011,8 +4022,10 @@ optimization candidate; keep the normal load path on the fast reader."
   (defvar load-prefer-newer nil
     "Non-nil means loading prefers the newest suffix in a search directory.")
 
-  (defvar bytecomp-version-regexp
-    "^;;;.\\(in Emacs version\\|bytecomp version FSF\\)"
+  (defconst emacs-load--default-bytecomp-version-regexp
+    "^;;;.\\(in Emacs version\\|bytecomp version FSF\\)")
+
+  (defvar bytecomp-version-regexp emacs-load--default-bytecomp-version-regexp
     "Pattern identifying a compiled-file header safe for the reader.")
 
   (defun emacs-load--elc-version (source)
@@ -4023,11 +4036,19 @@ comment is the safety check; GNU does not impose a numeric version cap."
     (if (= (length source) 0)
         1
       (let* ((header (substring source 0 (min 512 (length source))))
-             (newline (string-search "\n" header))
-             (case-fold-search t))
+             (newline (string-search "\n" header)))
         (if (and newline
-                 (string-match-p bytecomp-version-regexp
-                                 (substring header newline)))
+                 ;; This literal is a match of the default GNU header
+                 ;; regexp within the same bounded buffer.
+                 (or (and (string-prefix-p ";ELC" header)
+                          (equal bytecomp-version-regexp
+                                 emacs-load--default-bytecomp-version-regexp)
+                          (or (not (boundp 'search-spaces-regexp))
+                              (null search-spaces-regexp))
+                          (string-search "\n;;; in Emacs version" header newline))
+                     (let ((case-fold-search t))
+                       (string-match-p bytecomp-version-regexp
+                                       (substring header newline)))))
             (if (> newline 4) (aref header 4) 1)
           0))))
 
@@ -4271,11 +4292,14 @@ When UNIBYTE is non-nil, return the unquoted bytes."
                  (bytes (emacs-load--elc-unquote-doc source pos end)))
             (if unibyte bytes (car (emacs-load--elc-decode bytes))))))))))
 
-  (defun nelisp--load-resolved-file (resolved noerror)
+  (defun nelisp--load-resolved-file (resolved noerror &optional bytes)
     "Load exact absolute RESOLVED path, honoring NOERROR for open failures.
 A successful load files RESOLVED in `load-history' and runs its
-after-load forms, as GNU `load' does (lread.c build_load_history)."
-    (let ((result (nelisp--load-resolved-file-1 resolved noerror)))
+after-load forms, as GNU `load' does (lread.c build_load_history).
+BYTES, when supplied, is the raw content of the already opened file."
+    (let ((result (if bytes
+                      (nelisp--load-resolved-file-1 resolved noerror bytes)
+                    (nelisp--load-resolved-file-1 resolved noerror))))
       (when (and result (fboundp 'nelisp--after-load-feature))
         (if (memq result '(:compiled :source))
             (do-after-load-evaluation resolved)
@@ -4286,10 +4310,10 @@ after-load forms, as GNU `load' does (lread.c build_load_history)."
                    (assoc load-file-name nelisp--lh-parked))
           (nelisp--lh-select load-file-name)))
       (and result t)))
-  (defun nelisp--load-resolved-file-1 (resolved noerror)
-    "Load exact absolute RESOLVED path, honoring NOERROR for open failures."
+  (defun nelisp--load-resolved-file-1 (resolved noerror &optional bytes)
+    "Load exact absolute RESOLVED path, optionally from raw BYTES."
     (cond
-     ((not (emacs-load--regular-file-p resolved))
+     ((not (or bytes (emacs-load--regular-file-p resolved)))
       (if noerror nil
         (signal 'file-error (list "Cannot open load file" resolved))))
      (t
@@ -4297,7 +4321,7 @@ after-load forms, as GNU `load' does (lread.c build_load_history)."
                                 (string-suffix-p ".elc.gz" resolved)))
              ;; GNU can recognize a compiled header in a file of any name.
              ;; Read the bytes once before deciding how to decode them.
-             (source (emacs-load--read-file-string resolved t))
+             (source (or bytes (emacs-load--read-file-string resolved t)))
              ;; As in GNU Fload, publish the resolved init file before
              ;; executing it, including when evaluation subsequently fails.
              (_init-file (when (and source (eq user-init-file t))
@@ -4911,6 +4935,27 @@ access modes."
                               (if (memq 'readable predicate) 4 0))))
     (locate-file-internal filename path suffixes predicate))
 
+  (defun emacs-load--read-exact-local-file (file)
+    "Read canonical absolute FILE when the no-suffix lookup can open it directly.
+Otherwise return nil and let the normal resolver handle FILE."
+    (when (and (string-prefix-p "/" file)
+               (not (string-suffix-p ".gz" file))
+               (eq system-type 'gnu/linux)
+               (fboundp 'nelisp--load-read-exact)
+               (fboundp 'nelisp--target-arch-code)
+               (= (nelisp--target-arch-code) 0)
+               (or (null load-path) (consp load-path))
+               (not (and (boundp 'load-path-filter-function)
+                         (functionp load-path-filter-function)))
+               (emacs-load--absolute-local-p
+                file
+                (when (consp load-path)
+                  (let ((directory (car load-path)))
+                    (if (and (stringp directory) (not (equal directory "")))
+                        directory default-directory)))
+                nil))
+      (nelisp--load-read-exact file)))
+
   (defun load (file &optional noerror nomessage nosuffix must-suffix)
     "Resolve FILE through `load-path' and execute it."
     (unless (stringp file)
@@ -4922,19 +4967,22 @@ access modes."
                          (condition-case nil (substitute-in-file-name file)
                            (error nil))
                        (substitute-in-file-name file)))
-               (magic (vector nil))
-               (resolved (and file
-                              (emacs-load--resolve-file file nosuffix must-suffix magic))))
-          (cond
-           (resolved
-            (let ((handler (and (aref magic 0)
-                                (find-file-name-handler resolved
-                                                        (if (equal file resolved) 'load t)))))
-              (if handler
-                  (funcall handler 'load resolved noerror nomessage t)
-                (nelisp--load-resolved-file resolved noerror))))
-           (noerror nil)
-           (t (signal 'file-error (list "Cannot open load file" file))))))))
+               (bytes (and nosuffix file (emacs-load--read-exact-local-file file))))
+          (if bytes
+              (nelisp--load-resolved-file (substring-no-properties file) noerror bytes)
+            (let* ((magic (vector nil))
+                   (resolved (and file
+                                  (emacs-load--resolve-file file nosuffix must-suffix magic))))
+              (cond
+               (resolved
+                (let ((handler (and (aref magic 0)
+                                    (find-file-name-handler resolved
+                                                            (if (equal file resolved) 'load t)))))
+                  (if handler
+                      (funcall handler 'load resolved noerror nomessage t)
+                    (nelisp--load-resolved-file resolved noerror))))
+               (noerror nil)
+               (t (signal 'file-error (list "Cannot open load file" file))))))))))
 
 (defun load-file (file)
   "Execute exactly FILE after absolute-name expansion.
