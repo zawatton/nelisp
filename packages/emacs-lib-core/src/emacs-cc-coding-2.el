@@ -4,83 +4,14 @@
 (defvar process-coding-system-alist nil)
 (defvar network-coding-system-alist nil)
 
-(defvar set-auto-coding-function)
-(defvar inhibit-eol-conversion)
-
-(defun emacs-cc-coding--eol-in-string (text)
-  "Return the EOL convention observed in TEXT, or nil without a newline."
-  (cond ((and (string-match-p "\r\n" text)
-              (not (string-match-p "\\(?:[^\r]\\|\\`\\)\n\\|\r\\(?:[^\n]\\|\\'\\)" text)))
-         'dos)
-        ((string-match-p "\n" text) 'unix)
-        ((string-match-p "\r" text) 'mac)))
-
-(defun emacs-cc-coding--sjis-p (bytes)
-  "Return non-nil when BYTES can be detected as Shift JIS."
-  (let ((i 0) (size (length bytes)) (valid t) (pair nil))
-    (while (and valid (< i size))
-      (let ((byte (aref bytes i)))
-        (setq i (1+ i))
-        (cond
-         ((or (< byte #x80) (<= #xa1 byte #xdf)))
-         ((and (or (<= #x81 byte #x9f) (<= #xe0 byte #xef))
-               (< i size)
-               (<= #x40 (aref bytes i) #xfc) (/= (aref bytes i) #x7f))
-          (setq pair t i (1+ i)))
-         (t (setq valid nil)))))
-    (and valid pair)))
-
-(defconst emacs-cc-coding--escape (string-to-multibyte "\e"))
-
-(defun emacs-cc-coding--escape-or-8bit-p (bytes)
-  "Return non-nil if unibyte BYTES contain ESC or an eight-bit byte."
-  ;; The mixed-representation native search declines (returns t) if a
-  ;; unibyte haystack contains an eight-bit byte.
-  (if (and (fboundp 'nelisp--string-search-chars) (not (multibyte-string-p bytes)))
-      (nelisp--string-search-chars emacs-cc-coding--escape bytes nil)
-    (string-match-p "[^[:ascii:]]\\|\e" bytes)))
-
-(defun emacs-cc-coding--detect-bytes (bytes)
-  "Detect the character encoding of raw file BYTES."
-  (cond
-   ((string-prefix-p (unibyte-string #xff #xfe) bytes) 'utf-16le-with-signature)
-   ((string-prefix-p (unibyte-string #xfe #xff) bytes) 'utf-16be-with-signature)
-   ((and (string-search (unibyte-string 27) bytes)
-         (string-match-p "\e\\(?:[$][@B]\\|[(][BJ]\\)" bytes))
-    'iso-2022-7bit)
-   ((string-search (unibyte-string 0) bytes) 'no-conversion)
-   ((not (emacs-cc-coding--escape-or-8bit-p bytes)) 'undecided)
-   ((if (fboundp 'nelisp--load-external-utf8-p)
-        (nelisp--load-external-utf8-p bytes)
-      ;; Invalid bytes occupy two internal bytes after conversion.
-      (= (length bytes) (string-bytes (string-as-multibyte bytes))))
-    'utf-8)
-   ((emacs-cc-coding--sjis-p bytes) 'japanese-shift-jis)
-   (t 'iso-latin-1)))
-
 (unless (fboundp 'detect-coding-string)
   (defun detect-coding-string (string &optional highest)
     "Detect coding system of the text in STRING."
     (unless (stringp string) (signal 'wrong-type-argument (list 'stringp string)))
-    (let* ((bytes (string-as-unibyte string))
-           (coding (emacs-cc-coding--detect-bytes bytes))
-           (eol (unless inhibit-eol-conversion (emacs-cc-coding--eol-in-string bytes))))
-      (when eol (setq coding (coding-system-change-eol-conversion coding eol)))
+    (let ((coding (cond ((string-match-p "\r\n" string) 'undecided-dos)
+                        ((string-match-p "\r" string) 'undecided-mac)
+                        (t 'undecided))))
       (if highest coding (list coding)))))
-
-(defun emacs-cc-coding--file-cookie (filename bytes)
-  "Call the automatic coding selector on a sample of raw file BYTES."
-  (when (and set-auto-coding-function (> (length bytes) 0))
-    (let* ((size (length bytes))
-           (sample (if (> size 4096)
-                       (concat (substring bytes 0 1024) (substring bytes (- size 3072)))
-                     bytes)))
-      (save-match-data
-        (with-temp-buffer
-          (set-buffer-multibyte nil)
-          (insert sample)
-          (goto-char (point-min))
-          (funcall set-auto-coding-function filename (length sample)))))))
 
 (unless (fboundp 'encode-big5-char)
   (defun encode-big5-char (ch)
@@ -121,22 +52,13 @@
                          (and (boundp 'process-coding-system-alist) process-coding-system-alist))
                         ((eq operation 'open-network-stream)
                          (and (boundp 'network-coding-system-alist) network-coding-system-alist))))
-           (entry (and (stringp target)
-                       (catch 'match
-                         (dolist (pair alist)
-                           (when (and (consp pair) (stringp (car pair))
-                                      (string-match-p (car pair) target))
-                             (throw 'match pair)))))))
+           (entry (and (stringp target) (assoc-if (lambda (re) (string-match-p re target)) alist))))
       (unless (memq operation '(insert-file-contents write-region call-process call-process-region start-process open-network-stream))
         (error "Invalid first argument"))
       (let ((value (cdr entry)))
-        (when (and (symbolp value) (not (coding-system-p value)) (fboundp value))
-          (setq value (funcall value args)))
-        (cond ((consp value) value)
-              ((and value (symbolp value) (coding-system-p value))
-               (cons value value))
-              ((and (not entry) (memq operation '(insert-file-contents write-region)))
-               '(undecided)))))))
+        (if entry
+            (if (functionp value) (funcall value args) value)
+          (when (memq operation '(insert-file-contents write-region)) '(undecided)))))))
 
 (unless (fboundp 'read-coding-system)
   (defun read-coding-system (prompt &optional default-coding-system)

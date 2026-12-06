@@ -1721,66 +1721,6 @@ Comments, escaped backslashes and symbol names remain literal source text."
         (push (substring source start len) out)
         (apply #'concat (nreverse out)))))
 
-  (defvar set-auto-coding-for-load)
-
-  (defvar emacs-load--standard-auto-coding-rules nil
-    "Auto-coding rules recorded after Mule has initialized.")
-
-  (defun emacs-load--record-auto-coding-rules ()
-    "Remember Mule's rules when the relevant variables are available."
-    (when (and (boundp 'auto-coding-alist) (boundp 'auto-coding-regexp-alist)
-               (boundp 'auto-coding-functions)
-               (eq set-auto-coding-function 'set-auto-coding))
-      (setq emacs-load--standard-auto-coding-rules
-            (list auto-coding-alist auto-coding-regexp-alist auto-coding-functions))))
-
-  (if (featurep 'mule)
-      (emacs-load--record-auto-coding-rules)
-    (with-eval-after-load 'mule (emacs-load--record-auto-coding-rules)))
-
-  (defun emacs-load--source-cookie (path source)
-    "Return the auto-coding selection for raw SOURCE at PATH."
-    (when (string-suffix-p ".gz" path) (setq path (substring path 0 -3)))
-    (let ((rules emacs-load--standard-auto-coding-rules))
-      (unless (and rules
-                   (eq set-auto-coding-function 'set-auto-coding)
-                   (eq auto-coding-alist (car rules))
-                   (eq auto-coding-regexp-alist (nth 1 rules))
-                   (eq auto-coding-functions (nth 2 rules))
-                   (string-suffix-p ".el" path)
-                   ;; The standard .el rules have no filename match.
-                   ;; The XML and HTML tests need a tag.  Local variables
-                   ;; can still supply a coding in the head or the tail.
-                   (let* ((size (length source))
-                          (head (downcase (substring source 0 (min 1024 size))))
-                          (tail (downcase (substring source (max 0 (- size 3072))))))
-                     (not (or (emacs-load--artifact-string-search "coding:" head 0)
-                              (emacs-load--artifact-string-search "unibyte:" head 0)
-                              (emacs-load--artifact-string-search
-                               "enable-character-translation:" head 0)
-                              (string-match-p "\\`[[:space:]]*<" head)
-                              (emacs-load--artifact-string-search "local variables:" tail 0)
-                              (string-prefix-p (unibyte-string #xef #xbb #xbf) source)))))
-        (emacs-cc-coding--file-cookie path source))))
-
-  (defun emacs-load--decode-source (source path)
-    "Decode external source bytes while preserving the loader's byte indexing."
-    ;; Ordinary ASCII source needs no conversion. A custom selector still
-    ;; gets to inspect it. Compiled files never enter this function.
-    (if (and (memq set-auto-coding-function '(nil set-auto-coding))
-             (not coding-system-for-read)
-             (not (emacs-cc-coding--escape-or-8bit-p source))
-             (not (emacs-load--artifact-string-search "\r" source 0)))
-        source
-      (let* ((set-auto-coding-for-load t)
-             (coding (or coding-system-for-read
-                         (emacs-load--source-cookie path source)
-                         (emacs-cc-coding--detect-bytes source))))
-        (if (and (memq (coding-system-base coding) '(utf-8 undecided prefer-utf-8))
-                 (not (emacs-load--artifact-string-search "\r" source 0)))
-            source
-          (emacs-load--byte-indexed-source (decode-coding-string source coding))))))
-
   (defun emacs-load--read-file-string (path &optional literal)
     "Return PATH source as a string, decoding gzip load representations.
 Return nil when unreadable.  The direct file reader bypasses GNU file
@@ -4366,10 +4306,8 @@ after-load forms, as GNU `load' does (lread.c build_load_history)."
              (compiled (and version (or compiled-path (> version 1))))
              (base (and (stringp source) (not compiled)
                         (file-name-nondirectory resolved)))
-             (lexical-binding
-              (and (stringp source) (not compiled)
-                   (emacs-load--source-lexical-binding-p
-                    (setq source (emacs-load--decode-source source resolved)))))
+             (lexical-binding (and (stringp source) (not compiled)
+                                   (emacs-load--source-lexical-binding-p source)))
              (source (if (and (stringp source) (not compiled))
                          (emacs-load--rewrite-named-unicode-escapes
                           ;; The cookie above can follow a script header.  The
@@ -4972,22 +4910,6 @@ access modes."
                               (if (memq 'writable predicate) 2 0)
                               (if (memq 'readable predicate) 4 0))))
     (locate-file-internal filename path suffixes predicate))
-
-  (defun load-with-code-conversion (fullname file &optional noerror _nomessage eval-function)
-    "Execute FULLNAME, decoding source according to its file coding.
-When supplied, EVAL-FUNCTION receives a buffer of decoded text and FILE."
-    (if (not eval-function)
-        (nelisp--load-resolved-file fullname noerror)
-      (if (not (file-readable-p fullname))
-          (unless noerror (signal 'file-error (list "Cannot open load file" file)))
-        (let ((load-file-name fullname)
-              (load-true-file-name fullname)
-              (load-in-progress t)
-              (set-auto-coding-for-load t))
-          (with-temp-buffer
-            (insert-file-contents fullname)
-            (funcall eval-function (current-buffer) file)))
-        t)))
 
   (defun load (file &optional noerror nomessage nosuffix must-suffix)
     "Resolve FILE through `load-path' and execute it."
