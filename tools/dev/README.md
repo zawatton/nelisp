@@ -219,3 +219,74 @@ whether a row changed between two images (run it once per image and diff).
 - Non-defun top-level forms are assigned to units by index; reordering them re-assigns.  Documented, not changed.
 - Not done here: the stale rows (bf_identity_hash . 2) and (nelisp_apply_function_w . 5) live in
   tools/dev/applyfn-chunk-map.el on lane/split and are fixed there with A2.
+
+## Symbolizing perf and Callgrind reports
+
+Build the unstripped Linux binary with `make standalone-reader`. Keep
+`target/nelisp` and `target/nelisp-symbols.tsv` together when saving a
+profile. For a variant build, the sidecar is named by appending `-symbols.tsv`
+to the executable path. Pass that path with `nelisp-symbolize --symbols FILE`.
+A cached build also regenerates the sidecar.
+
+The map describes static machine-code entries. A numbered `nc_ID` is a
+`native-row`, regardless of whether the original definition came from FX
+or GNU bytecode. Generic FX and bytecode providers share machine-code
+entry points across Lisp functions, so their existing symbols (for example,
+`m5_fx_apply_w` and `wf_bytecode_call`) identify the engine. `nc_d_ID`
+is a guarded direct-call thunk for a known row. `nc_call` and
+`nc_call0` through `nc_call3` dispatch to a callee selected at runtime.
+
+The r58 install table accounts for all 944 numbered entries. A scan for
+rows starting with `(` after whitespace misses the opening entries of
+three quoted lists: `nc_4096` (`:documentation`), `nc_1000` (`fxc-setq0`),
+and `nc_12000` (`nelisp--load-eval-source-incremental`). The registry
+generates `nc_12043` as the `abs` negative-control row.
+
+With GNU Emacs 31.1 vendor `.elc` companions in place, bake the runtime
+dump with `make -f mk/emacs-lib.mk bake-runtime-dump`. Run these commands
+from the repository root in Bash. The workload checks that Org loaded
+from `org.elc`.
+
+```bash
+export NELISP_HOME="$PWD"
+workload='(progn
+  (nemacs-runtime-dump-reinit)
+  (require (quote org))
+  (unless (assoc (expand-file-name "vendor/emacs-lisp/org/org.elc"
+                                   (getenv "NELISP_HOME")) load-history)
+    (error "Expected Org to load from org.elc"))
+  (kill-emacs 0))'
+run=(target/nelisp --cold-load-from build/nemacs-runtime.dump --eval "$workload")
+
+perf record -e cycles:u --call-graph=fp -o target/perf.data -- "${run[@]}"
+perf report -i target/perf.data --stdio | tools/dev/nelisp-symbolize
+
+valgrind --tool=callgrind --callgrind-out-file=target/callgrind.org "${run[@]}"
+callgrind_annotate --tree=both target/callgrind.org |
+  tools/dev/nelisp-symbolize --callgrind-binary target/nelisp
+```
+
+Some Callgrind versions print addresses for the static NeLisp ELF.
+`--callgrind-binary` resolves those addresses with GNU `addr2line` using
+the matching executable. Use it for reports from this static build.
+
+To count named samples, use `perf report -i target/perf.data --stdio
+--no-children --show-nr-samples --percent-limit 0 --sort dso,symbol`.
+Sum the sample counts once per sampled symbol. A bare `nc_ID` or
+`nc_d_ID` counts once it has a Lisp name. Named machine-code functions
+such as `wf_bytecode_call` and `nc_call3` count in both reports. Include
+unresolved addresses in the denominator. Callgrind's `Ir` column counts
+instructions.
+
+On Linux x86-64 r58, `nc_1000`, `wf_bytecode_call`, `nl_apply_function_w`
+and `m5_fx_apply_w` start with `push %rbp; mov %rsp,%rbp`. To inspect
+one entry, run `objdump -d --disassemble=nc_1000 target/nelisp`. The
+prologue appeared at 6,337 of 6,655 disassembly labels with the
+`nc_`, `nl_`, `wf_`, `bf_` or `m5_` prefix. Ten entries without that
+prologue in this sweep were `nl_hex_nibble`, `nl_runtime_image_eval_prefix`,
+`nl_runtime_image_eval_suffix`, `nl_runtime_image_success_suffix`,
+`nl_audit_fast_sh_path`, `nl_runtime_image_dump_prefix`,
+`nl_runtime_image_dump_suffix`, `nl_cli_eval_prefix`, `nl_cli_eval_suffix`
+and `nl_cli_version_text`. Frame-pointer call chains can stop at an entry
+that omits the frame. The Cloud run was denied access to `perf_event_open`
+even for the `cpu-clock:u` software event.

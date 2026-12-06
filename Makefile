@@ -607,7 +607,7 @@ standalone-eval-clean:
 # key); NELISP_STANDALONE_FORCE_REBUILD=1 always builds.  The target crosses
 # the make boundary as an argument, exactly as the old assignment prefix did.
 standalone-reader:
-	bash tools/nelisp-standalone-reader-build.sh --target '$(STANDALONE_GATE_TARGET)' -- \
+	bash tools/nelisp-standalone-reader-build.sh --symbols --target '$(STANDALONE_GATE_TARGET)' -- \
 	  $(NELISP_BUILD_EMACS) --batch -Q -L lisp -L src -L scripts \
 	  --eval '(setq load-prefer-newer t)' \
 	  -l nelisp-standalone-build -f nelisp-standalone-build-reader

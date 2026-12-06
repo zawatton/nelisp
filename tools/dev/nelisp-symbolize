@@ -1,0 +1,100 @@
+#!/usr/bin/env python3
+"""Add Lisp names and execution tiers to NeLisp profile reports."""
+
+# SPDX-License-Identifier: GPL-3.0-or-later
+
+import argparse
+from contextlib import nullcontext
+from functools import cache
+import re
+import subprocess
+import sys
+from pathlib import Path
+
+SYMBOL_NAME = r"nc_(?:[0-9]+|d_[0-9]+|call[0-9]*)"
+SYMBOL = re.compile(rf"(?<![\w./-])({SYMBOL_NAME})(?![\w./-])(?:\+0x[0-9a-fA-F]+|'[0-9]+)?")
+
+
+CALLGRIND_ADDRESS = re.compile(r"\?\?\?:(0x[0-9a-fA-F]+)(?=(?:'[0-9]+)? (?:\([0-9,]+x\) )?\[\?\?\?\])")
+
+
+def read_symbols(path):
+    symbols = {}
+    with path.open(encoding="utf-8") as stream:
+        if stream.readline().rstrip("\n") != "symbol\tlisp-name\ttier":
+            raise ValueError(f"{path}: invalid TSV header")
+        for line_number, line in enumerate(stream, 2):
+            fields = line.rstrip("\n").split("\t")
+            if (
+                len(fields) != 3
+                or not re.fullmatch(SYMBOL_NAME, fields[0])
+                or not fields[2]
+                or fields[0] in symbols
+            ):
+                raise ValueError(f"{path}:{line_number}: invalid or duplicate symbol row")
+            symbol, name, tier = fields
+            symbols[symbol] = " ".join(part for part in (name, f"[{tier}]") if part)
+    return symbols
+
+
+def symbolize(symbols, resolver):
+    @cache
+    def resolve(address):
+        try:
+            resolver.stdin.write(address + "\n")
+            resolver.stdin.flush()
+        except BrokenPipeError as error:
+            raise ValueError("addr2line exited while resolving Callgrind addresses") from error
+        name = resolver.stdout.readline().rstrip("\n")
+        if not resolver.stdout.readline():
+            raise ValueError("addr2line exited while resolving Callgrind addresses")
+        return name
+
+    def replace_address(match):
+        name = resolve(match[1])
+        return f"???:{name}" if name != "??" else match[0]
+
+    def annotate(match):
+        label = symbols.get(match[1])
+        return f"{match[0]} {label}" if label is not None else match[0]
+
+    for line in sys.stdin:
+        if resolver is not None:
+            line = CALLGRIND_ADDRESS.sub(replace_address, line)
+        sys.stdout.write(SYMBOL.sub(annotate, line))
+    sys.stdout.flush()
+
+
+def main():
+    parser = argparse.ArgumentParser(description=__doc__)
+    parser.add_argument(
+        "--symbols", type=Path, default=Path("target/nelisp-symbols.tsv"),
+        help="TSV from the profiled build (default: %(default)s)",
+    )
+    parser.add_argument(
+        "--callgrind-binary", type=Path,
+        help="resolve unknown Callgrind addresses against this static executable with addr2line",
+    )
+    args = parser.parse_args()
+    try:
+        symbols = read_symbols(args.symbols)
+        if args.callgrind_binary is None:
+            resolver = nullcontext()
+        else:
+            if not args.callgrind_binary.is_file():
+                parser.error(f"binary not found: {args.callgrind_binary}")
+            resolver = subprocess.Popen(
+                ["addr2line", "-f", "-e", str(args.callgrind_binary)],
+                stdin=subprocess.PIPE, stdout=subprocess.PIPE, text=True,
+            )
+        with resolver as process:
+            symbolize(symbols, process)
+    except BrokenPipeError:
+        # A downstream pager or head can close the pipe early.
+        sys.stdout = None
+    except (OSError, ValueError) as error:
+        parser.exit(1, f"{parser.prog}: {error}\n")
+
+
+if __name__ == "__main__":
+    main()

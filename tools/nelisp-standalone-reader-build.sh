@@ -1,7 +1,7 @@
 #!/usr/bin/env bash
 # Skip `make standalone-reader' ONLY when provably nothing it depends on changed.
 #
-# usage: tools/nelisp-standalone-reader-build.sh [--status] --target TARGET -- BUILD-COMMAND...
+# usage: tools/nelisp-standalone-reader-build.sh [--status] [--symbols] --target TARGET -- BUILD-COMMAND...
 #
 # Run from the repository root.  BUILD-COMMAND is the exact command the build
 # used to run (host Emacs plus arguments); this script exports
@@ -54,10 +54,11 @@ set -u
 
 STAMP_FORMAT=1
 MODE=build
+SYMBOLS=0
 
 die_usage() {
   echo "nelisp-standalone-reader-build: $1" >&2
-  echo "usage: $0 [--status] --target TARGET -- BUILD-COMMAND..." >&2
+  echo "usage: $0 [--status] [--symbols] --target TARGET -- BUILD-COMMAND..." >&2
   exit 2
 }
 
@@ -65,6 +66,7 @@ TARGET=
 while [ $# -gt 0 ]; do
   case "$1" in
     --status) MODE=status; shift ;;
+    --symbols) SYMBOLS=1; shift ;;
     --target) [ $# -ge 2 ] || die_usage "--target needs a value"; TARGET=$2; shift 2 ;;
     --) shift; break ;;
     *) die_usage "unknown argument: $1" ;;
@@ -132,6 +134,18 @@ resolve_output() {
     windows-aarch64) OUT=$PWD/target/nelisp-aarch64.exe ;;
     *) WHY="target '$TARGET' has no known output path"; return 1 ;;
   esac
+}
+
+# The profile map is derived from the host-side install table. It is
+# independent of the binary stamp and can be regenerated on a cache hit.
+write_symbols() {
+  [ "$MODE" = build ] && [ "$SYMBOLS" = 1 ] && [ -f "$OUT" ] || return 0
+  NELISP_SYMBOLS_OUTPUT="$OUT-symbols.tsv" "$EMACS_AS_GIVEN" --batch -Q \
+    -L lisp -L src -L scripts --eval '(setq load-prefer-newer t)' \
+    -l tools/dev/nelisp-symbols.el -f nelisp-symbols-write || {
+    rm -f "$OUT-symbols.tsv"
+    return 1
+  }
 }
 
 # ---- the key ----------------------------------------------------------------
@@ -437,7 +451,8 @@ fi
 
 if [ -z "$REASON" ]; then
   echo "standalone-reader: up to date (key ${KEY:0:12}, output sha256 ${s_out:0:12})"
-  exit 0
+  write_symbols
+  exit $?
 fi
 
 if [ "$MODE" = status ]; then
@@ -458,6 +473,7 @@ fi
 "${CMD[@]}"
 rc=$?
 [ "$rc" -eq 0 ] || exit "$rc"
+write_symbols || exit $?
 [ "$STAMPABLE" = 1 ] || exit 0
 
 if [ ! -f "$OUT" ]; then
