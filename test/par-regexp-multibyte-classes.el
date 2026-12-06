@@ -53,3 +53,31 @@
                          (string-match regexp text 1)
                          (match-string 0 text)))
             (terpri)))))))
+
+;; POSIX sets read the buffer syntax table, even where position-dependent
+;; syntax disagrees. Mixed programs must still check the position's properties.
+(dolist (text '("aX" "日X"))
+  (with-temp-buffer
+    (insert "!" text "!")
+    (narrow-to-region 2 (1- (point-max)))
+    (let ((parse-sexp-lookup-properties t)
+          (case-fold-search nil))
+      (put-text-property 2 3 'syntax-table (string-to-syntax " "))
+      (dolist (pattern '("[[:space:]]" "[^[:space:]]" "[[:word:]]"))
+        (when (fboundp 'nlre--nat-anchored-program)
+          (let ((entry (nlre--nat-anchored-program pattern nil)))
+            (unless (and entry (nlre--nat-entry-ready entry))
+              (error "Pure character set declined: %s" pattern))))
+        (goto-char (point-min))
+        (let ((at (looking-at pattern))
+              (found (re-search-forward pattern (point-max) t)))
+          (prin1 (list text pattern at found
+                       (and found (list (match-beginning 0) (match-end 0)))))
+          (terpri)))
+      (dolist (pattern '("[[:word:]]\\s-" "\\<[[:word:]]"))
+        (when (fboundp 'nlre--nat-anchored-program)
+          (let ((entry (nlre--nat-anchored-program pattern nil)))
+            (unless (and entry (not (nlre--nat-entry-ready entry)))
+              (error "Positional syntax guard was skipped: %s" pattern))))
+        (prin1 (list text pattern 'position-dependent))
+        (terpri)))))

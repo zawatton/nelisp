@@ -2605,6 +2605,8 @@ an ASCII literal are tested with the same canonical ASCII set bitmap."
 (defvar nlre--nat-allow-cls nil
   "Non-nil while compiling for a caller that also fills the class map.")
 (defvar nlre--nat-needs-cls nil)
+(defvar nlre--nat-position-syntax nil
+  "Non-nil while compiling a syntax atom that reads positional syntax.")
 (defvar nlre--nat-syntax-bitmap nil
   "Non-nil when the native program has a syntax-dependent ASCII bitmap.")
 (defvar nlre--nat-set-maps nil)
@@ -2850,7 +2852,7 @@ an ASCII literal are tested with the same canonical ASCII set bitmap."
       (apply #'nlre--nat-emit (nlre--nat-atom-words node)))
      ((memq tag '(:word :syntax))
       (unless (and nlre--nat-allow-syn nlre--nat-allow-cls) (nlre--nat-decline))
-      (setq nlre--nat-needs-cls t)
+      (setq nlre--nat-needs-cls t nlre--nat-position-syntax t)
       (nlre--nat-emit 22 (nlre--nat-cls-mask node)
                       (if (nth (if (eq tag :word) 1 2) node) 1 0)))
      ((eq tag :wordedge) (unless nlre--nat-allow-syn (nlre--nat-decline)) (setq nlre--nat-needs-syn t) (nlre--nat-emit (if (nth 1 node) 17 16)))
@@ -3084,6 +3086,7 @@ an ASCII literal are tested with the same canonical ASCII set bitmap."
              (nlre--nat-nonascii nil)
              (nlre--nat-needs-syn nil)
              (nlre--nat-needs-cls nil)
+             (nlre--nat-position-syntax nil)
              (nlre--nat-syntax-bitmap nil)
              (nlre--syntax-table nil)
              (nlre--nat-set-maps nil)
@@ -3106,7 +3109,12 @@ an ASCII literal are tested with the same canonical ASCII set bitmap."
           (setq flags (logior flags 256)))
         (when nlre--nat-nonascii (setq flags (logior flags 8)))
         (when nlre--nat-needs-syn (setq flags (logior flags 16)))
-        (when nlre--nat-needs-cls (setq flags (logior flags 32)))
+        (when nlre--nat-needs-cls
+          (setq flags (logior flags 32))
+          ;; GNU charset tests use BUFFER_SYNTAX. Syntax atoms and
+          ;; boundary assertions also read syntax at the match position.
+          (unless (or nlre--nat-needs-syn nlre--nat-position-syntax)
+            (setq flags (logior flags 512))))
         (when nlre--nat-syntax-bitmap (setq flags (logior flags 64)))
         (when (eq (car-safe (car top)) :bos) (setq flags (logior flags 1)))
         (let ((words (append (list (+ (* 2 nlre--nat-ng) nlre--nat-nloops)
@@ -3410,13 +3418,14 @@ char-table was written, so a raw `aset' on a syntax table is seen.")
 
 (defun nlre--nat-cls-ensure (entry)
   "Ready the syntax maps ENTRY's program reads; nil when it must not run natively."
-  (let ((fl (aref (car entry) 8)))
+  (let* ((program (car entry)) (flags (aref program 8)))
     (and (>= (length nlre--nat-caps) 460)
-         (nlre--nat-class-properties-safe-p fl)
+         (or (/= 0 (logand (aref program 9) 2))
+             (nlre--nat-class-properties-safe-p flags))
          (progn
            ;; Only word boundary assertions consult script and category
            ;; rules. Class atoms and wide sets use the syntax maps alone.
-           (when (/= 0 (logand fl 16)) (nlre--nat-check-word-categories))
+           (when (/= 0 (logand flags 16)) (nlre--nat-check-word-categories))
            (nlre--nat-cls-fill)
            t))))
 
