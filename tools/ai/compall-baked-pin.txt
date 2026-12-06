@@ -140,3 +140,12 @@ nelisp--lh-var
 # GNU environment API and its runtime lookup provider.
 getenv
 getenv-internal
+# EIEIO slot and method setup, rx translation and owned character tables.
+cl--slot-descriptor-name
+cl--generic-make-function
+rx--translate-form
+rx--translate-or
+rx--collect-or-strings
+emacs-char-table--topology-ref
+emacs-char-table--topology-node-p
+emacs-char-table--owner-ref-and-range
