@@ -63,16 +63,12 @@ the underlying NeLisp runtime has no native property-cell.")
   "Recognize the initial obarray, prelude obarrays and obarrays with bucket state."
   (or (and (boundp 'nelisp--initial-obarray) object
            (eq object nelisp--initial-obarray))
-      (emacs-symbol--table-obarray-p object)))
-
-(defun emacs-symbol--table-obarray-p (object)
-  "Non-nil when OBJECT is an obarray record backed by a name hash table."
-  (and (recordp object)
-       (memq (nelisp--record-length object) '(3 4))
-       (eq (nelisp--record-type object) 'obarray)
-       (eq (nelisp--record-ref object 0) nelisp--obarray-marker)
-       (hash-table-p (nelisp--record-ref object 1))
-       (eq (hash-table-test (nelisp--record-ref object 1)) 'equal)))
+      (and (recordp object)
+           (memq (nelisp--record-length object) '(3 4))
+           (eq (nelisp--record-type object) 'obarray)
+           (eq (nelisp--record-ref object 0) nelisp--obarray-marker)
+           (let ((table (nelisp--record-ref object 1)))
+             (and (hash-table-p table) (eq (hash-table-test table) 'equal))))))
 
 (defun emacs-symbol--make-obarray (&rest arguments)
   "Allocate a standalone obarray, retaining GNU's bucket size hint."
@@ -101,12 +97,12 @@ the underlying NeLisp runtime has no native property-cell.")
       (when (eq array 0)
         (setq array (emacs-symbol--make-obarray 0))
         (aset object 0 array)))
-    (unless (emacs-symbol--table-obarray-p array)
+    (unless (emacs-symbol--obarray-p array)
       (signal 'wrong-type-argument (list 'obarrayp object)))
     array))
 
 (defun emacs-symbol--obarray-table (object)
-  "Return OBJECT's name table, accepting prelude and legacy obarrays."
+  "Return OBJECT's name table or the initial obarray's native table marker."
   (nelisp--record-ref (emacs-symbol--obarray-object object) 1))
 
 (defun emacs-symbol--obarray-state (array)
@@ -210,33 +206,36 @@ growth of the same names reuse it.  Only such names are cached, so two
   "Intern NAME in OBARRAY, maintaining its name table and bucket chains."
   (unless (stringp name)
     (signal 'wrong-type-argument (list 'stringp name)))
-  (let* ((array (emacs-symbol--obarray-object obarray))
-         (table (nelisp--record-ref array 1))
-         (symbol (gethash name table)))
-    (or symbol
-        (let ((fresh (make-symbol name))
-              (state (emacs-symbol--obarray-state array)))
-          (when state
-            (let* ((buckets (aref state 1))
-                   (index (emacs-symbol--bucket-index name (aref state 0))))
-              (aset buckets index (cons fresh (aref buckets index)))))
-          (puthash name fresh table)
-          (when (and state (> (hash-table-count table) (length (aref state 1))))
-            (emacs-symbol--grow-obarray state))
-          fresh))))
+  (let ((array (emacs-symbol--obarray-object obarray)))
+    (if (eq array nelisp--initial-obarray)
+        (nelisp--native-intern name array)
+      (let* ((table (nelisp--record-ref array 1))
+             (symbol (gethash name table)))
+        (or symbol
+            (let ((fresh (make-symbol name))
+                  (state (emacs-symbol--obarray-state array)))
+              (when state
+                (let* ((buckets (aref state 1))
+                       (index (emacs-symbol--bucket-index name (aref state 0))))
+                  (aset buckets index (cons fresh (aref buckets index)))))
+              (puthash name fresh table)
+              (when (and state (> (hash-table-count table) (length (aref state 1))))
+                (emacs-symbol--grow-obarray state))
+              fresh))))))
 
 (defun emacs-symbol--unintern (&rest arguments)
   "Remove a name or identical symbol, keeping bucket chains synchronized."
-  (unless (and arguments (<= (length arguments) 2))
+  (unless (= (length arguments) 2)
     (signal 'wrong-number-of-arguments (list 'unintern (length arguments))))
-  (let ((name (car arguments)) (obarray (cadr arguments)))
-    (if (null obarray)
-        (progn
-          (nelisp--obarray-name name)
-          (signal 'unsupported-feature '(global-unintern)))
-      (let* ((array (emacs-symbol--obarray-object obarray))
-             (table (nelisp--record-ref array 1))
-             (key (nelisp--obarray-name name)) (found (gethash key table)))
+  (let* ((name (car arguments))
+         (array (emacs-symbol--obarray-object (or (cadr arguments) obarray))))
+    (when (symbol-with-pos-p name)
+      (setq name (bare-symbol name)))
+    (if (eq array nelisp--initial-obarray)
+        (nelisp--unintern-slow name array)
+      (let* ((table (nelisp--record-ref array 1))
+             (key (nelisp--obarray-name name))
+             (found (gethash key table)))
         (when (and found (or (stringp name) (eq found name)))
           (let ((state (emacs-symbol--obarray-state array)))
             (when state
@@ -252,8 +251,11 @@ growth of the same names reuse it.  Only such names are cached, so two
     (signal 'wrong-number-of-arguments
             (list 'obarray-clear (length arguments))))
   (let ((obarray (car arguments)))
-    (unless (emacs-symbol--table-obarray-p obarray)
+    (unless (emacs-symbol--obarray-p obarray)
       (signal 'wrong-type-argument (list 'obarrayp obarray)))
+    ;; The initial record's marker stands for the native intern store.
+    (when (eq obarray nelisp--initial-obarray)
+      (signal 'unsupported-feature '(global-obarray-clear)))
     (let ((state (emacs-symbol--obarray-state obarray)))
       (clrhash (nelisp--record-ref obarray 1))
       (when state
