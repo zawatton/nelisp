@@ -2763,9 +2763,13 @@ an ASCII literal are tested with the same canonical ASCII set bitmap."
             (list 2 (if (<= c ?Z) (+ c 32) c) (if (>= c ?a) (- c 32) c))
           (list 1 c))))
      ((and (eq tag :set) (not (nlre--nat-wide-set-p node)))
-      (let ((map (nlre--nat-set-map node)))
-        (unless (nlre--nat-set-hf node map)
-          (cons 4 (cons 0 (nlre--nat-pack map))))))
+      (let* ((map (nlre--nat-set-map node))
+             (wide (nlre--nat-set-hf node map)))
+        (unless (and wide nlre--nat-allow-cls)
+          (let ((classes (nth 3 node)))
+            (when (or (member "space" classes) (member "word" classes))
+              (setq nlre--nat-syntax-bitmap t)))
+          (cons 4 (cons (if wide 1 0) (nlre--nat-pack map))))))
      (t nil))))
 
 (defun nlre--nat-new-loop ()
@@ -2844,10 +2848,13 @@ an ASCII literal are tested with the same canonical ASCII set bitmap."
      ((nlre--nat-wide-set-p node)
       (apply #'nlre--nat-emit 24 (nlre--nat-pack (nlre--nat-set-map node))))
      ((eq tag :set)
-      (let ((map (nlre--nat-set-map node)))
-        (if (nlre--nat-set-hf node map)
-            (nlre--nat-emit-wide-set node map)
-          (apply #'nlre--nat-emit 4 0 (nlre--nat-pack map)))))
+      ;; The ordinary program uses the ASCII bitmap and declines on a high
+      ;; byte only when it could affect the answer. The full program handles
+      ;; that case without making ASCII searches prepare the Unicode tables.
+      (let ((words (nlre--nat-atom-words node)))
+        (if words
+            (apply #'nlre--nat-emit words)
+          (nlre--nat-emit-wide-set node (nlre--nat-set-map node)))))
      ((eq tag :lit)
       (apply #'nlre--nat-emit (nlre--nat-atom-words node)))
      ((memq tag '(:word :syntax))
@@ -3165,8 +3172,10 @@ word-boundary table for multibyte matching.")
   ;; A raw char-table write leaves that bitmap cached.  A syntax-table
   ;; switch or modify-syntax-entry invalidates it.
   (or (= (length entry) 3)
-      (and (= (aref entry 3) nlre--syntax-cache-generation)
-           (eq (aref entry 4) (nlre--nat-syntax-key)))))
+      (progn
+        (nlre--install-syntax-cache-hook)
+        (and (= (aref entry 3) nlre--syntax-cache-generation)
+             (eq (aref entry 4) (nlre--nat-syntax-key))))))
 
 (defun nlre--nat-cache-entry (re table fold literal syntax classes)
   "Return the native cache entry for RE from TABLE.
@@ -3196,7 +3205,9 @@ An entry is [TABLE PRIVATE-PATTERN ANSWER ...]; nil ANSWER records a decline."
                               (nlre--nat-syntax-key))
                     (vector table key answer)))
             (puthash key cached table)))
-        (setq nlre--nat-last cached)
+        ;; The plain entry points use this last-pattern slot without
+        ;; consulting syntax state. Keep syntax-keyed entries in TABLE only.
+        (setq nlre--nat-last (and (= (length cached) 3) cached))
         (aref cached 2)))))
 
 (defun nlre--nat-program (re fold literal)
@@ -4324,9 +4335,7 @@ Use the whole accessible slice so a search bound cannot masquerade as ZV."
             (and (null (aref buffer 7)) (null (aref buffer 8))))
         t
       (let* ((fold (and case-fold-search t))
-             (entry (if at-point (nlre--nat-anchored-program regexp fold)
-                      (or (nlre--nat-program-syn regexp fold)
-                          (and nlre--nat-cls-enable (nlre--nat-program-cls regexp fold))))))
+             (entry (nlre--nat-anchored-program regexp fold)))
         (if (or (null entry)
                 (and (/= 0 (logand (aref (car entry) 8) 16))
                      (not (nlre--nat-class-properties-safe-p 0)))
