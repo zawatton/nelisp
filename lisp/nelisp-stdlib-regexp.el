@@ -3027,10 +3027,14 @@ an ASCII literal are tested with the same canonical ASCII set bitmap."
       (setq i (1+ i)))
     (and (or ascii (multibyte-string-p pat)) (> n 0)
      (catch 'nlre--nat-decline
+      ;; Syntax-dependent native bitmaps still need the invalidation hook.
+      (nlre--install-syntax-cache-hook)
       (let* ((nlre--fold fold) (nlre--translate-table nil)
-             (compiled (nlre--compiled-pattern pat))
-             (ast (aref compiled 0))
-             (nlre--nat-ng (aref compiled 1))
+             (nlre--syntax-table nil)
+             ;; Parse directly. The Lisp matcher builds its own plans
+             ;; if the native compiler or executor declines.
+             (ast (nlre--parse (nlre--expand-search-spaces pat search-spaces-regexp)))
+             (nlre--nat-ng (1+ (min nlre--gcount 255)))
              (nlre--nat-code (make-vector nlre--nat-max-words 0))
              (nlre--nat-pc nlre--nat-header)
              (nlre--nat-nloops 0)
@@ -3040,7 +3044,6 @@ an ASCII literal are tested with the same canonical ASCII set bitmap."
              (nlre--nat-needs-syn nil)
              (nlre--nat-needs-cls nil)
              (nlre--nat-syntax-bitmap nil)
-             (nlre--syntax-table nil)
              (nlre--nat-set-maps nil)
              (nlre--nat-pattern pat)
              (fm (make-vector 128 0))
