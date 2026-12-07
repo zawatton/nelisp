@@ -66,3 +66,6 @@ cb	20000	681
 fx	20000	0
 sps	2000	110637
 aca	1	533716534
+modeline-string-width	2000	20827
+modeline-char-width	2000	21152
+modeline-propertize	2000	111455
