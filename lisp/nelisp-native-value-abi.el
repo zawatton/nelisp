@@ -1,6 +1,12 @@
 ;;; nelisp-native-value-abi.el --- Prepared native value ABI  -*- lexical-binding: t; -*-
 ;; SPDX-License-Identifier: GPL-3.0-or-later
 
+(defconst nelisp-value-layout-version 1
+  "Version of NeLisp's Lisp value tags and object layouts.
+Increment this version when a Doc 252 stage changes a tag or object
+layout, and at stage 7.  Native compilation uses it as an input to the
+NeLisp .eln ABI hash.")
+
 (defconst nelisp-native-value-abi--preparation-id
   "nelisp-native-value-word-v3-preparation"
   "Artifact ID for opt-in fixtures using the current WORD encoding.")
