@@ -447,7 +447,7 @@ slower even when it takes the other branch."
 
 (defun emacs-cc-print-1--render-fallback (orig object noescape overrides)
   "Render OBJECT with ORIG, preserving managed string properties."
-  (if (or noescape overrides (boundp 'nelisp--tp-string-properties)
+  (if (or noescape overrides
           (not (fboundp 'emacs-buffer-string-text-property)))
       (emacs-cc-print-1--call-native orig object noescape overrides)
     (let ((strings (if (stringp object)
@@ -634,8 +634,7 @@ The underlying printer already reads dynamically bound print variables."
       (emacs-cc-print-1--prin1-with-overrides orig object stream overrides))
      ((and dest (not (eq dest t)) (nelisp--valid-print-stream-p dest))
       (emacs-cc-print-1--print-to-stream object dest nil))
-     ((or (boundp 'nelisp--tp-string-properties)
-          (not (fboundp 'emacs-buffer-string-text-property)))
+     ((not (fboundp 'emacs-buffer-string-text-property))
       (funcall orig object stream overrides))
      (t
       (let ((strings (if (stringp object)
