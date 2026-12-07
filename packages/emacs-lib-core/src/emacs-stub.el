@@ -1168,6 +1168,9 @@ Preserve GNU's host primitive and never wrap a later owner or this adapter."
 
 (emacs-stub--install-set-match-data-spine-adapter)
 
+(unless (fboundp 'store-match-data)
+  (defalias 'store-match-data #'set-match-data))
+
 (unless (fboundp 'function-get)
   (defun function-get (f prop &optional _autoload)
     "Polyfill: value of F's function property PROP, following defalias chains.

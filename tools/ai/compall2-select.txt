@@ -262,7 +262,6 @@ nelisp--obarray-name
 nelisp--syscall-stat
 directory-files-and-attributes
 nelisp-buffer--take-spare-store
-nelisp-delete-region
 nelisp--unicode-full-index
 nlre--seq-nodes
 nelisp--leading-run

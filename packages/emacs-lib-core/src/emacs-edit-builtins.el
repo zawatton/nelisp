@@ -126,7 +126,7 @@ minor-mode in real Emacs).  Set to t / nil; richer values like
 `overwrite-mode-binary' are deferred."))
 
 (unless (boundp 'line-move-ignore-invisible)
-  (defvar line-move-ignore-invisible nil
+  (defvar line-move-ignore-invisible t
     "Non-nil means line motion ignores invisible text."))
 
 (unless (boundp 'auto-fill-inhibit-regexp)
@@ -441,7 +441,7 @@ Track E.2: captures the deleted text and records it on
     "Phase E placeholder: list of killed strings, most recent first."))
 
 (unless (boundp 'kill-ring-max)
-  (defvar kill-ring-max 60
+  (defvar kill-ring-max 120
     "Phase E placeholder: maximum length of `kill-ring'."))
 
 (unless (boundp 'kill-ring-yank-pointer)

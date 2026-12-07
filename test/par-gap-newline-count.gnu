@@ -1,0 +1,8 @@
+(full 2 4 4)
+(narrowed 2 3 2 2 2)
+(motion 9 4 0 9)
+(edited 5 5)
+(cr-only 1 1)
+(index 4167 4151 4184 4150 100)
+(other-buffer 4167 4)
+(index-edited 4134 4171 4154 200)

@@ -382,18 +382,23 @@ defcustom and defun evaluation."
     (funcall loop 2)
     (funcall loop n)))
 
-(defun selfgate-dgm (n)
-  "Evaluate fresh CL generic definitions and eql-specialized methods."
-  (require 'cl-generic)
-  (let ((forms nil))
-    (dotimes (i 101)
-      (let ((name (intern (format "selfgate-dgm-method-%d" i))))
-        (push `(progn (cl-defgeneric ,name (value))
-                      (cl-defmethod ,name ((value (eql 5))) value))
-              forms)))
-    (eval (pop forms) t)
+(defun selfgate-sps (n)
+  "Take a short slice of a 3,000-character string with 30 face runs."
+  (let ((string (make-string 3000 ?x)))
+    (dotimes (i 30)
+      (put-text-property (* i 100) (+ (* i 100) 60) 'face 'bold string))
+    (let ((step (byte-compile (lambda (source) (substring source 15 25)))))
+      (dotimes (_ n)
+        (setq selfgate-sink (funcall step string))))))
+
+(defun selfgate-aca (n)
+  "Apply ANSI colors to one 600-line string."
+  (require 'ansi-color)
+  (let ((string (apply #'concat (make-list 600 "\e[31mred\e[0m plain\n")))
+        (step (byte-compile (lambda (source) (ansi-color-apply source)))))
     (dotimes (_ n)
-      (setq selfgate-sink (eval (pop forms) t)))))
+      (let ((ansi-color-context nil))
+        (setq selfgate-sink (funcall step string))))))
 
 (defun selfgate-run ()
   "Run the row named by SELFGATE_ROW for SELFGATE_N iterations."

@@ -13868,7 +13868,9 @@ argument (reachability + in-arena bounds checks).")
     ;; throw actually originated is still recorded (its own push already
     ;; happened, its own pop has not).  A shallower, re-propagating call to
     ;; this same function later in the unwind sees has-snapshot already 1
-    ;; and skips, so the FIRST (innermost) capture wins.
+    ;; and skips, so the first (innermost) capture for that exit wins.
+    ;; Raising a new exit invalidates the snapshot of a replaced exit,
+    ;; including when an unwind cleanup interrupts propagation.
     ;; A signal/throw that a handler CONSUMES must not keep its snapshot:
     ;; otherwise a later, unrelated uncaught error in the same top-level
     ;; form is reported with the handled error's frames (seen as
@@ -13899,7 +13901,9 @@ argument (reachability + in-arena bounds checks).")
          (nl_bt_capture_frames_from state start n 0)
          0)))
     (defun nl_bt_maybe_capture (env rc)
-      (if (= rc 0) 0
+      ;; A nonzero status is also used by internal fallback paths.  Only
+      ;; capture when an actual signal or throw is pending.
+      (if (or (= rc 0) (= (heap-read-u64 268435472 0) 0)) 0
         (if (= (heap-read-u64 (data-addr nl_bt_snapshot) 0) 1) 0
           (nl_bt_capture_now env))))
     ;; Doc 180 Phase 2 item 3: render the captured snapshot.  A frame's own
