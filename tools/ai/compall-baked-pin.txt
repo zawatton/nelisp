@@ -155,3 +155,4 @@ emacs-keymap-builtins--store-alist
 emacs-keymap-copy-keymap
 emacs-keymap-set-keymap-parent
 emacs-keymap-builtins--describe-event
+custom-declare-variable
