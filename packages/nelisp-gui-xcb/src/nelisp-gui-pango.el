@@ -154,7 +154,7 @@ Clear the owned cache on capacity pressure; plain typing reuses its layouts.")
         (ptr-write-u8 p n 0)
         (nelisp-gui-xcb-call "pango_layout_set_text" [:void :pointer :pointer :sint32] layout p n)))))
 
-(defun nelisp-gui-pango--font-family-runs (text &optional font-family rules rules-known-p)
+(defun nelisp-gui-pango--font-family-runs-untraced (text &optional font-family rules rules-known-p)
   "Return TEXT's configured font families as UTF-8 byte ranges."
   (if font-family
       (list (vector font-family 0 (length (encode-coding-string text 'utf-8))))
@@ -187,6 +187,14 @@ Clear the owned cache on capacity pressure; plain typing reuses its layouts.")
             (puthash key (copy-tree runs) nelisp-gui-pango--font-family-run-cache))
           runs)))))
 
+
+(defun nelisp-gui-pango--font-family-runs (text &optional font-family rules rules-known-p)
+  "Return configured font families and time fontset fallback work."
+  (let ((started (and nelisp-gui-pango--trace-fields (float-time))))
+    (unwind-protect
+        (nelisp-gui-pango--font-family-runs-untraced
+         text font-family rules rules-known-p)
+      (nelisp-gui-pango--trace-add-ms 23 started))))
 (defun nelisp-gui-pango--set-font-family-runs (layout runs)
   "Install owned Pango font-family attributes for LAYOUT from RUNS."
   (let ((attrs (and runs
@@ -230,7 +238,7 @@ Clear the owned cache on capacity pressure; plain typing reuses its layouts.")
     (when (boundp 'nelisp-gui-frontend--paint-needed)
       (setq nelisp-gui-frontend--paint-needed t))))
 
-(defun nelisp-gui-pango--size (layout &optional renderer)
+(defun nelisp-gui-pango--size-untraced (layout &optional renderer)
   "Read LAYOUT size into reusable renderer storage, or a transient owner."
   (let ((o (or (and renderer (aref renderer 13)) (nl-ffi-memory-allocate 8))))
     (when renderer (aset renderer 13 o))
@@ -241,6 +249,13 @@ Clear the owned cache on capacity pressure; plain typing reuses its layouts.")
           (cons (nl-ffi-libffi-u32 p 0) (nl-ffi-libffi-u32 p 4)))
       (unless renderer (nl-ffi-memory-release o)))))
 
+
+(defun nelisp-gui-pango--size (layout &optional renderer)
+  "Read LAYOUT size and record the shaping/query time while tracing."
+  (let ((started (and nelisp-gui-pango--trace-fields (float-time))))
+    (unwind-protect
+        (nelisp-gui-pango--size-untraced layout renderer)
+      (nelisp-gui-pango--trace-add-ms 24 started))))
 (defun nelisp-gui-pango--cell-metrics (layout &optional renderer)
   "Return average ASCII cell width and line height for LAYOUT."
   (nelisp-gui-pango--text layout nelisp-gui-pango--metric-sample renderer)
@@ -2592,7 +2607,7 @@ lazily with shared glyph rows.  Expose/resize and menu changes force repaint."
                (vector 0.0 0.0 0.0 0.0 0.0 0.0 0.0 0.0 0.0 0.0 0.0
                        0 0 (emacs-frame-frame-pixel-width frame)
                        (emacs-frame-frame-pixel-height frame)
-                       0.0 0.0 0.0 0.0 0.0 0.0 0.0 0.0)))
+                       0.0 0.0 0.0 0.0 0.0 0.0 0.0 0.0 0.0 0.0)))
         nelisp-gui-pango--trace-paint-start
         (and (getenv "NELISP_REDISPLAY_TRACE") (float-time))
         nelisp-gui-pango--trace-runs-shaped 0)

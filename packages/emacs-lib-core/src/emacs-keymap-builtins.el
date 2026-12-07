@@ -1123,11 +1123,15 @@ documentation links use ORIGINAL."
                       (setq next (1+ end))
                       (if keys
                           (if no-face (key-description keys)
-                            (help--key-description-fontified keys))
-                        (let ((description (concat "M-x " (symbol-name command))))
-                          (if no-face description
-                            (propertize description 'face 'help-key-binding
-                                        'font-lock-face 'help-key-binding))))))
+                            (propertize (key-description keys)
+                                        'face 'help-key-binding
+                                        'font-lock-face 'help-key-binding))
+                        (let ((name (symbol-name command)))
+                          (if no-face (concat "M-x " name)
+                            (concat (propertize "M-x " 'font-lock-face 'help-key-binding
+                                                'face 'help-key-binding)
+                                    (propertize name 'font-lock-face 'help-key-binding
+                                                'face 'help-key-binding)))))))
                    ((and (eq escape ?=) (< (1+ next) length))
                     (setq next (+ next 2))
                     (substring string (- next 1) next))

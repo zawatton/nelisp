@@ -119,6 +119,40 @@ Returns the target position."
 
 ;;;; --- standard-name facade -----------------------------------------
 
+(defun emacs-imenu--with-syntax-checkpoints (original patterns)
+  "Seed syntax checkpoints for GNU's backward Elisp index scan.
+Without nearby checkpoints the scan repeatedly parses large overlapping
+ranges and exhausts the indexing deadline before it reaches the earlier
+definitions.  Limit this to the standard Elisp patterns and syntax table."
+  (if (or (< (buffer-size) 16000)
+          (not imenu-generic-skip-comments-and-strings)
+          imenu-syntax-alist syntax-ppss-table
+          (not (derived-mode-p 'emacs-lisp-mode))
+          (not (eq patterns lisp-imenu-generic-expression)))
+      (funcall original patterns)
+    (let ((syntax-ppss-wide nil)
+          (syntax-ppss-narrow nil)
+          (syntax-ppss-narrow-start nil)
+          (syntax-ppss-max-span 160))
+      ;; GNU copies the syntax table before scanning.  With no Imenu
+      ;; overrides, its copy and the current table give the same states.
+      ;; Keep these checkpoints private to this scan.
+      (save-excursion
+        (syntax-propertize (point-max))
+        (let ((position (point-min))
+              (state nil)
+              checkpoints)
+          (while (< (+ position syntax-ppss-max-span) (point-max))
+            (let ((next (+ position syntax-ppss-max-span)))
+              (setq state (parse-partial-sexp position next nil nil state)
+                    position next)
+              (push (cons position state) checkpoints)))
+          (setcdr (syntax-ppss--data) checkpoints)))
+      (funcall original patterns))))
+
+(with-eval-after-load 'imenu
+  (advice-add 'imenu--generic-function :around #'emacs-imenu--with-syntax-checkpoints))
+
 (provide 'emacs-imenu)
 
 ;;; emacs-imenu.el ends here

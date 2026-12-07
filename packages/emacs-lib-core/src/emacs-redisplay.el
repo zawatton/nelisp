@@ -387,6 +387,17 @@ host Emacs.")
 
 (defvar emacs-redisplay--face-generation 0)
 
+(defvar emacs-redisplay--line-face-generation 0
+  "Generation for mode/header-line faces, which do not affect text glyphs.")
+
+(defvar emacs-redisplay--visible-text-face-windows
+  (make-hash-table :test #'eq)
+  "Per-window face sets currently used by visible buffer glyphs.")
+
+(defvar emacs-redisplay--visible-line-face-windows
+  (make-hash-table :test #'eq)
+  "Per-window face sets currently used by visible mode/header lines.")
+
 (defvar emacs-redisplay--face-cache (make-hash-table :test 'equal)
   "Memoization cache: raw face spec → realized attribute alist.")
 
@@ -770,6 +781,143 @@ Face mutations advance `emacs-redisplay--face-generation'; do not query
           frame-font remapping
           frame)))
 
+(defun emacs-redisplay--face-inheritance-spec (face)
+  "Return FACE's inheritance spec through the lightweight face registry."
+  (let* ((attrs (and (boundp 'emacs-redisplay--face-registry)
+                     (gethash face emacs-redisplay--face-registry)))
+         (inherit (and attrs (plist-get attrs :inherit))))
+    (or inherit
+        (and (fboundp 'emacs-faces-attribute)
+             (let ((value (condition-case nil
+                              (emacs-faces-attribute face :inherit)
+                            (error 'unspecified))))
+               (unless (eq value 'unspecified) value))))))
+
+(defun emacs-redisplay--face-spec-symbols (spec &optional seen)
+  "Return face symbols in SPEC and its inheritance chain.
+SEEN prevents loops in cyclic face inheritance."
+  (cond
+   ((and (symbolp spec) spec)
+    (if (memq spec seen)
+        nil
+      (let ((inherit (emacs-redisplay--face-inheritance-spec spec)))
+        (cons spec
+              (emacs-redisplay--face-spec-symbols
+               inherit (cons spec seen))))))
+   ((and (consp spec) (keywordp (car spec)))
+    (emacs-redisplay--face-spec-symbols (plist-get spec :inherit) seen))
+   ((consp spec)
+    (let (faces)
+      (dolist (piece spec)
+        (dolist (face (emacs-redisplay--face-spec-symbols piece seen))
+          (unless (memq face faces) (push face faces))))
+      (nreverse faces)))
+   (t nil)))
+
+(defun emacs-redisplay--remember-visible-text-faces (window matrix)
+  "Record face symbols used by text glyphs in WINDOW's MATRIX."
+  (let ((faces (make-hash-table :test #'eq))
+        (line-faces (make-hash-table :test #'eq))
+        (seen-text-specs (make-hash-table :test #'equal))
+        (seen-line-specs (make-hash-table :test #'equal))
+        (rows (and matrix (emacs-redisplay-glyph-matrix-rows matrix))))
+    (when rows
+      (dotimes (row-index (length rows))
+        (let* ((row (aref rows row-index))
+               (start (emacs-redisplay-glyph-row-start-pos row))
+               (end (emacs-redisplay-glyph-row-end-pos row))
+               (glyphs (emacs-redisplay-glyph-row-glyphs row))
+               (used (emacs-redisplay-glyph-row-used row)))
+          (let* ((text-row-p (and (integerp start) (integerp end)))
+                 (seen-specs (if text-row-p seen-text-specs seen-line-specs))
+                 (face-set (if text-row-p faces line-faces)))
+            (dotimes (column used)
+              (let ((glyph (aref glyphs column)))
+                (when glyph
+                  (let ((spec (or (emacs-redisplay-glyph-face glyph)
+                                  'default)))
+                    (unless (gethash spec seen-specs)
+                      (puthash spec t seen-specs)
+                      (dolist (face
+                               (emacs-redisplay--face-spec-symbols spec))
+                        (puthash face t face-set)))))))))))
+    (puthash window faces emacs-redisplay--visible-text-face-windows)
+    (puthash window line-faces emacs-redisplay--visible-line-face-windows)
+    faces))
+
+(defun emacs-redisplay--face-spec-depends-on-any-p (spec faces &optional seen)
+  "Return non-nil when SPEC resolves through a face in FACES."
+  (cond
+   ((and (symbolp spec) spec)
+    (or (memq spec faces)
+        (and (not (memq spec seen))
+             (emacs-redisplay--face-spec-depends-on-any-p
+              (emacs-redisplay--face-inheritance-spec spec)
+              faces (cons spec seen)))))
+   ((and (consp spec) (keywordp (car spec)))
+    (emacs-redisplay--face-spec-depends-on-any-p
+     (plist-get spec :inherit) faces seen))
+   ((consp spec)
+    (cl-some (lambda (piece)
+               (emacs-redisplay--face-spec-depends-on-any-p
+                piece faces seen))
+             spec))
+   (t nil)))
+
+(defun emacs-redisplay--face-cache-prune (table faces &optional key-kind)
+  "Remove cached results in TABLE that depend on FACES.
+KEY-KIND is `resolution' for resolver keys or `pixel' for font keys."
+  (when (hash-table-p table)
+    (let (stale)
+      (maphash
+       (lambda (key _value)
+         (when (emacs-redisplay--face-spec-depends-on-any-p
+                (pcase key-kind
+                  ('resolution (car key))
+                  ('pixel (nth 1 key))
+                  (_ key))
+                faces)
+           (push key stale)))
+       table)
+      (dolist (key stale) (remhash key table)))))
+
+(defun emacs-redisplay--face-used-by-visible-text-p (face)
+  "Return non-nil when FACE is used by any currently visible text glyph."
+  (let ((used nil))
+    (maphash
+     (lambda (_window faces)
+       (when (and (not used) (gethash face faces))
+         (setq used t)))
+     emacs-redisplay--visible-text-face-windows)
+    used))
+
+(defun emacs-redisplay--face-used-by-visible-line-p (face)
+  "Return non-nil when FACE is used by a visible mode or header line."
+  (let ((used nil))
+    (maphash
+     (lambda (_window faces)
+       (when (and (not used) (gethash face faces))
+         (setq used t)))
+     emacs-redisplay--visible-line-face-windows)
+    used))
+
+(defun emacs-redisplay-face-cache-invalidate-faces (faces)
+  "Invalidate caches for FACES without flushing unrelated text glyphs."
+  (cond
+   ((or (null faces)
+        (cl-some #'emacs-redisplay--face-used-by-visible-text-p faces))
+    (emacs-redisplay-face-cache-clear))
+   (t
+    (when (cl-some #'emacs-redisplay--face-used-by-visible-line-p faces)
+      (setq emacs-redisplay--line-face-generation
+            (1+ emacs-redisplay--line-face-generation)))
+    (emacs-redisplay--face-cache-prune emacs-redisplay--face-cache faces)
+    (emacs-redisplay--face-cache-prune
+     emacs-redisplay--face-resolution-persistent-cache faces 'resolution)
+    (emacs-redisplay--face-cache-prune
+     emacs-redisplay--pixel-font-cache faces 'pixel)
+    0)))
+
 (defun emacs-redisplay--face-resolve-spec (spec depth seen)
   "Resolve SPEC through a rebuild-local or invalidation-scoped face cache."
   (when (and (boundp 'emacs-faces--invalidation-pending) emacs-faces--invalidation-pending
@@ -915,7 +1063,7 @@ attribute survives normalization."
             out))
     (nreverse out)))
 
-(defun emacs-redisplay-realize-face (spec)
+(defun emacs-redisplay--realize-face-untraced (spec)
   "Realize face SPEC into a backend-ready SGR attribute alist.
 
 Accepts:
@@ -959,6 +1107,11 @@ This API is the Phase 3.B.1 face-realize MVP per Doc 43 v2 §2.4."
           (puthash spec alist emacs-redisplay--face-cache)
           alist)))))))
 
+
+(defun emacs-redisplay-realize-face (spec)
+  "Realize SPEC and account for its builder time when tracing."
+  (emacs-redisplay--trace-builder-time 1
+    (emacs-redisplay--realize-face-untraced spec)))
 (defun emacs-redisplay-defface (name attr-plist)
   "Register face NAME with ATTR-PLIST in the local face registry.
 The same name registered via upstream `nelisp-face-define' takes
@@ -1001,7 +1154,9 @@ mutation."
     (clrhash emacs-redisplay--face-cache)
     (clrhash emacs-redisplay--face-resolution-persistent-cache)
     (clrhash emacs-redisplay--face-native-changed)
-    (setq emacs-redisplay--face-generation (1+ emacs-redisplay--face-generation))
+    (setq emacs-redisplay--face-generation (1+ emacs-redisplay--face-generation)
+          emacs-redisplay--line-face-generation
+          (1+ emacs-redisplay--line-face-generation))
     n))
 
 ;;; Optional NeLisp upstream API bridges (graceful fallback)
@@ -3774,7 +3929,7 @@ return FALLBACK-FACE (= the overlay's `face' property)."
                   (get-text-property idx 'face string))))
     (or own fallback-face)))
 
-(defun emacs-redisplay--emit-overlay-string (str overlay used col width
+(defun emacs-redisplay--emit-overlay-string-untraced (str overlay used col width
                                                  anchor-pos)
   "Emit STRING as glyphs into USED starting at COL, clipped to WIDTH.
 Each glyph receives the overlay's face (or the string's own face
@@ -3821,6 +3976,12 @@ after emission (= COL when WIDTH is exhausted before any char)."
       (setq i (1+ i)))
     col))
 
+
+(defun emacs-redisplay--emit-overlay-string (str overlay used col width anchor-pos)
+  "Emit an overlay string and account for its builder time when tracing."
+  (emacs-redisplay--trace-builder-time 2
+    (emacs-redisplay--emit-overlay-string-untraced
+     str overlay used col width anchor-pos)))
 (defun emacs-redisplay--emit-before-strings (overlays pos used col width)
   "Emit all overlay before-strings at POS and return the new COL."
   (let ((out col))
@@ -4172,6 +4333,7 @@ answer depends only on CHAR, FACE, the face generation and the GUI font
 configuration, all of which are part of the key.")
 
 (defvar emacs-redisplay--pixel-font-cache-key nil)
+(defvar emacs-redisplay--pixel-font-cache-config-change-count 0)
 
 (defun emacs-redisplay--measure-pixel-font (char &optional face buffer)
   "Return (ADVANCE . FAMILY) for CHAR from the active realized GUI font.
@@ -4179,9 +4341,7 @@ This is enabled only while a graphical pixel renderer builds its matrix;
 all other redisplay paths retain their cell-based behavior.  Results are
 memoized per face generation and font configuration."
   (when emacs-redisplay--pixel-cell-width
-    (let ((config (list emacs-redisplay--face-generation
-                        (and (boundp 'emacs-cc-xfaces-1-change-tick)
-                             emacs-cc-xfaces-1-change-tick)
+      (let ((config (list emacs-redisplay--face-generation
                         (and (boundp 'emacs-cc-font-1--cache-generation)
                              emacs-cc-font-1--cache-generation)
                         (and (boundp 'nelisp-gui-pango--realized-font-size)
@@ -4197,9 +4357,11 @@ memoized per face generation and font configuration."
                         (and (boundp 'nelisp-gui-pango-dpi) nelisp-gui-pango-dpi))))
       (unless (equal config emacs-redisplay--pixel-font-cache-key)
         (clrhash emacs-redisplay--pixel-font-cache)
-        (setq emacs-redisplay--pixel-font-cache-key config))
-      (let* ((key (list char face buffer))
-             (rebuild-key (list char face buffer))
+        (setq emacs-redisplay--pixel-font-cache-key config
+              emacs-redisplay--pixel-font-cache-config-change-count
+              (1+ emacs-redisplay--pixel-font-cache-config-change-count)))
+      (let* ((key (list char face))
+             (rebuild-key (list char face))
              (rebuild-cached
               (and emacs-redisplay--rebuild-pixel-font-cache
                    (gethash rebuild-key emacs-redisplay--rebuild-pixel-font-cache
@@ -4277,7 +4439,8 @@ memoized per face generation and font configuration."
                (nelisp-gui-pango-font-size size)
                (font (and (not face-advance) (not styled) (= size renderer-size)
                           (equal requested-family nelisp-gui-pango-font)
-                          (font-at 0 nil (string char))))
+                          (emacs-redisplay--trace-builder-time 0
+                            (font-at 0 nil (string char)))))
                (advance (or face-advance (and font (font-get font :advance))))
                (family (or (and face-advance requested-family)
                            (and font (font-get font :family)))))
@@ -5304,7 +5467,7 @@ helpers) so the matrix is dropped and a fresh rebuild is forced."
             (and (fboundp 'window-hscroll)
                  (condition-case nil (window-hscroll window) (error 0)))
             ;; Appended so existing private fingerprint indices stay stable.
-            buf-chars-tick)))
+            buf-chars-tick emacs-redisplay--line-face-generation)))
 
 (defun emacs-redisplay--mode-line-point-independent-eval-p (form)
   "Whether a known built-in mode-line FORM cannot depend on point."
@@ -5761,7 +5924,7 @@ Opaque values read by :eval forms are refreshed by `force-mode-line-update'."
 
 (defun emacs-redisplay--cached-line-span-glyphs (span buffer width face)
   "Return cached glyph cells for SPAN, shaping it only when its inputs change."
-  (let* ((key (list width face emacs-redisplay--face-generation span))
+  (let* ((key (list width face emacs-redisplay--line-face-generation span))
          (cached (gethash key emacs-redisplay--formatted-line-span-glyph-cache
                           :missing)))
     (if (not (eq cached :missing))
@@ -5827,7 +5990,7 @@ LINE-POINT, when supplied, is the cursor point being installed by redisplay."
             (emacs-window-window-start window) buffer-state
             (emacs-window-window-parameter
              window 'emacs-redisplay-mode-line-generation)
-            emacs-redisplay--face-generation
+            emacs-redisplay--line-face-generation
             (eq window (emacs-window-selected-window)))))
 
 (defun emacs-redisplay--frame-line-span-cache-get (window key)
@@ -5851,7 +6014,7 @@ LINE-POINT, when supplied, is the cursor point being installed by redisplay."
   "Reuse formatted line glyphs for unchanged evaluated SPANS."
   (if (null spans)
       (emacs-redisplay--format-line-glyphs format buffer width face)
-    (let* ((key (list width face emacs-redisplay--face-generation spans))
+    (let* ((key (list width face emacs-redisplay--line-face-generation spans))
            (cached (gethash key emacs-redisplay--formatted-line-glyph-cache :missing)))
       (if (not (eq cached :missing))
           cached
@@ -6431,7 +6594,7 @@ shape rejection after those preconditions pass."
              (face (if (eq window (emacs-window-selected-window))
                        'mode-line 'mode-line-inactive))
              (spans (car line-spans))
-             (key (list :mode spans face emacs-redisplay--face-generation)))
+             (key (list :mode spans face emacs-redisplay--line-face-generation)))
         (unless (equal key (aref cache r))
           (emacs-redisplay--fill-row
            row (emacs-redisplay--cached-format-line-glyphs
@@ -6442,7 +6605,7 @@ shape rejection after those preconditions pass."
     (when header-p
       (let* ((row (aref rows 0)) (old-hash (emacs-redisplay-glyph-row-hash row))
              (spans (cadr line-spans))
-             (key (list :header spans emacs-redisplay--face-generation)))
+             (key (list :header spans emacs-redisplay--line-face-generation)))
         (unless (equal key (aref cache 0))
           (emacs-redisplay--fill-row
            row (emacs-redisplay--cached-format-line-glyphs
@@ -6460,6 +6623,18 @@ shape rejection after those preconditions pass."
 (defvar emacs-redisplay--trace-rebuild-ms 0.0)
 (defvar emacs-redisplay--trace-font-lock-ms 0.0)
 (defvar emacs-redisplay--trace-overlay-ms 0.0)
+(defvar emacs-redisplay--trace-builder-details [0.0 0.0 0.0])
+
+(defmacro emacs-redisplay--trace-builder-time (index &rest body)
+  "Accumulate elapsed milliseconds in builder-detail slot INDEX around BODY."
+  (declare (indent 1) (debug t))
+  `(if emacs-redisplay--trace-enabled
+       (let ((started (float-time)))
+         (unwind-protect (progn ,@body)
+           (aset emacs-redisplay--trace-builder-details ,index
+                 (+ (aref emacs-redisplay--trace-builder-details ,index)
+                    (* 1000.0 (- (float-time) started))))))
+     (progn ,@body)))
 (defvar emacs-redisplay--trace-overlay-count 0)
 (defvar emacs-redisplay--trace-variable-height nil)
 (defvar emacs-redisplay--trace-overlay-mask 0)
@@ -6526,9 +6701,9 @@ shape rejection after those preconditions pass."
   "Append one privacy-safe numeric RECORD line to PATH."
   (let* ((fields (or paint-fields [0.0 0.0 0.0 0.0 0.0 0.0 0.0 0.0
                                   0.0 0.0 0.0 0 0 0 0
-                                  0.0 0.0 0.0 0.0 0.0 0.0 0.0 0.0]))
+                                  0.0 0.0 0.0 0.0 0.0 0.0 0.0 0.0 0.0 0.0]))
          (line
-          (format "branch=%s reject=%s diff=%s rows=%d/%d shaped=%d rebuild_ms=%.3f builder_ms=%.3f font_ms=%.3f overlay_ms=%.3f paint_ms=%.3f scene_ms=%.3f mode_eval_ms=%.3f mode_paint_ms=%.3f header_eval_ms=%.3f header_paint_ms=%.3f toolbar_ms=%.3f menu_bar_ms=%.3f fringes_ms=%.3f scrollbar_ms=%.3f echo_ms=%.3f text_rows_ms=%.3f cursor_ms=%.3f flush_ms=%.3f upload_bytes=%d upload_rects=%d frame_width=%d frame_height=%d shape_row=%d shape_code=%d variable=%d overlays=%d faces=%d prefix=%d ovmask=%d display=%d hidden=%d insert=%d remap=%d mode_key_ms=%.3f header_key_ms=%.3f mode_constructs=%s ml_fn=%s clear_ms=%.3f window_setup_ms=%.3f matrix_save_ms=%.3f damage_consume_ms=%.3f menu_ms=%.3f tooltip_ms=%.3f paint_other_ms=%.3f matrix_ms=%.3f fingerprint_ms=%.3f short_check_ms=%.3f cursor_check_ms=%.3f cursor_lines_ms=%.3f cursor_lookup_ms=%.3f cursor_hidden_ms=%.3f cursor_inputs_ms=%.3f cursor_spans_ms=%.3f cursor_guard_ms=%.3f cursor_refresh_ms=%.3f cursor_update_ms=%.3f cursor_other_ms=%.3f gc_ms=%.3f gc_count=%d hi_site=%d hi_btick=%d hi_ctick=%d\n"
+          (format "branch=%s reject=%s diff=%s rows=%d/%d shaped=%d rebuild_ms=%.3f builder_ms=%.3f font_ms=%.3f overlay_ms=%.3f paint_ms=%.3f scene_ms=%.3f mode_eval_ms=%.3f mode_paint_ms=%.3f header_eval_ms=%.3f header_paint_ms=%.3f toolbar_ms=%.3f menu_bar_ms=%.3f fringes_ms=%.3f scrollbar_ms=%.3f echo_ms=%.3f text_rows_ms=%.3f cursor_ms=%.3f flush_ms=%.3f upload_bytes=%d upload_rects=%d frame_width=%d frame_height=%d shape_row=%d shape_code=%d variable=%d overlays=%d faces=%d prefix=%d ovmask=%d display=%d hidden=%d insert=%d remap=%d mode_key_ms=%.3f header_key_ms=%.3f mode_constructs=%s ml_fn=%s clear_ms=%.3f window_setup_ms=%.3f matrix_save_ms=%.3f damage_consume_ms=%.3f menu_ms=%.3f tooltip_ms=%.3f paint_other_ms=%.3f matrix_ms=%.3f fingerprint_ms=%.3f short_check_ms=%.3f cursor_check_ms=%.3f cursor_lines_ms=%.3f cursor_lookup_ms=%.3f cursor_hidden_ms=%.3f cursor_inputs_ms=%.3f cursor_spans_ms=%.3f cursor_guard_ms=%.3f cursor_refresh_ms=%.3f cursor_update_ms=%.3f cursor_other_ms=%.3f gc_ms=%.3f gc_count=%d hi_site=%d hi_btick=%d hi_ctick=%d font_lookup_ms=%.3f face_realize_ms=%.3f overlay_string_ms=%.3f fallback_ms=%.3f shaping_ms=%.3f face_generation=%d font_cache_entries=%d font_cache_resets=%d\n"
                   (nth 0 record) (or (nth 1 record) "-")
                   (or (mapconcat #'number-to-string (nth 2 record) ",") "-")
                   (nth 3 record) (nth 4 record) (or shaped 0)
@@ -6559,7 +6734,14 @@ shape rejection after those preconditions pass."
                   (or (nth 38 record) 0.0) (or (nth 39 record) 0.0)
                   (or (nth 40 record) 0.0) (or (nth 41 record) 0)
                   (or (nth 33 record) 0) (or (nth 34 record) 0)
-                  (or (nth 35 record) 0))))
+                  (or (nth 35 record) 0)
+                  (or (aref (or (nth 42 record) [0.0 0.0 0.0]) 0) 0.0)
+                  (or (aref (or (nth 42 record) [0.0 0.0 0.0]) 1) 0.0)
+                  (or (aref (or (nth 42 record) [0.0 0.0 0.0]) 2) 0.0)
+                  (or (aref fields 23) 0.0) (or (aref fields 24) 0.0)
+                  emacs-redisplay--face-generation
+                  (hash-table-count emacs-redisplay--pixel-font-cache)
+                  emacs-redisplay--pixel-font-cache-config-change-count)))
     (condition-case nil
         (write-region line nil path t 'silent)
       (error nil))))
@@ -6693,6 +6875,7 @@ face registry) must invoke
          (emacs-redisplay--trace-rebuild-ms 0.0)
          (emacs-redisplay--trace-font-lock-ms 0.0)
          (emacs-redisplay--trace-overlay-ms 0.0)
+         (emacs-redisplay--trace-builder-details (vector 0.0 0.0 0.0))
          (emacs-redisplay--trace-overlay-count 0)
          (emacs-redisplay--trace-variable-height nil)
          (emacs-redisplay--trace-overlay-mask 0)
@@ -7133,7 +7316,8 @@ face registry) must invoke
                              emacs-redisplay--trace-cursor-update-ms
                              emacs-redisplay--trace-cursor-other-ms
                              emacs-redisplay--trace-gc-ms
-                             emacs-redisplay--trace-gc-count)))
+                             emacs-redisplay--trace-gc-count
+                             emacs-redisplay--trace-builder-details)))
           (emacs-redisplay--trace-pending window record)))
       result)))
 
@@ -9312,9 +9496,9 @@ one lazy position shift. The viewport end remains a simple source shift."
                  (mode-face (if (eq window (emacs-window-selected-window))
                                 'mode-line 'mode-line-inactive))
                  (mode-key (list :mode (car spans) mode-face
-                                 emacs-redisplay--face-generation))
+                                 emacs-redisplay--line-face-generation))
                  (header-key (list :header (cadr spans)
-                                   emacs-redisplay--face-generation)))
+                                   emacs-redisplay--line-face-generation)))
             (aset new-fp 23 spans)
             (when mode-p
               (let* ((index (1- height)) (row (aref rows index))
@@ -9666,7 +9850,7 @@ replacement ranges render once, and overlay strings contribute to row width."
       (let* ((r (1- height)) (row (aref rows r)) (old-hash (emacs-redisplay-glyph-row-hash row))
              (spans (car (aref new-fp 23)))
              (face (if (eq window (emacs-window-selected-window)) 'mode-line 'mode-line-inactive))
-             (key (list :mode spans face emacs-redisplay--face-generation)))
+             (key (list :mode spans face emacs-redisplay--line-face-generation)))
         (unless (and (not fresh-matrix-p) (equal key (aref cache r)))
           (emacs-redisplay--fill-row row
                                      (emacs-redisplay--cached-format-line-glyphs
@@ -9678,7 +9862,7 @@ replacement ranges render once, and overlay strings contribute to row width."
     (when header-p
       (let* ((row (aref rows 0)) (old-hash (emacs-redisplay-glyph-row-hash row))
              (spans (cadr (aref new-fp 23)))
-             (key (list :header spans emacs-redisplay--face-generation)))
+             (key (list :header spans emacs-redisplay--line-face-generation)))
         (unless (and (not fresh-matrix-p) (equal key (aref cache 0)))
           (emacs-redisplay--fill-row row
                                      (emacs-redisplay--cached-format-line-glyphs
@@ -9721,6 +9905,7 @@ replacement ranges render once, and overlay strings contribute to row width."
     (setf (emacs-redisplay-glyph-matrix-cursor matrix)
           (emacs-redisplay--cursor-for-point matrix point)
           (emacs-redisplay-glyph-matrix-fingerprint matrix) new-fp)
+    (emacs-redisplay--remember-visible-text-faces window matrix)
     matrix))
 
 (defun emacs-redisplay--cursor-for-point (matrix point)
