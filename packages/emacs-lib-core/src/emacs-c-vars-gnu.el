@@ -1068,5 +1068,168 @@
 (when (char-table-p auto-fill-chars) (aset auto-fill-chars ?\s t))
 (when (char-table-p auto-fill-chars) (aset auto-fill-chars ?\n t))
 
+;; GNU 31.1 defaults needed by cus-start.el.  These include computed C
+;; initializers and C variables from backend sources outside the generator.
+(defvar report-emacs-bug-address "bug-gnu-emacs@gnu.org"
+  "Address of mailing list for GNU Emacs bugs.")
+
+(defvar hourglass-delay 1
+  "Seconds to wait before displaying an hourglass pointer when Emacs is busy.")
+
+(defvar tool-bar-max-label-size 14
+  "Maximum number of characters a label can have to be shown.
+The tool bar style must also show labels for this to have any effect, see
+`tool-bar-style'.")
+
+(defvar x-bitmap-file-path '("/usr/include/X11/bitmaps")
+  "List of directories to search for window system bitmap files.")
+
+(defvar dos-keypad-mode #x75
+  "Controls what key code is returned by a key in the numeric keypad.
+The `numlock ON' action is only taken if no modifier keys are pressed.
+The value is an integer constructed by adding the following bits together:
+
+  0x00	Digit key returns digit    (if numlock ON)
+  0x01	Digit key returns kp-digit (if numlock ON)
+  0x02	Digit key returns M-digit  (if numlock ON)
+  0x03	Digit key returns edit key (if numlock ON)
+
+  0x00	Grey key returns char      (if numlock ON)
+  0x04	Grey key returns kp-key    (if numlock ON)
+
+  0x00	Digit key returns digit    (if numlock OFF)
+  0x10	Digit key returns kp-digit (if numlock OFF)
+  0x20	Digit key returns M-digit  (if numlock OFF)
+  0x30	Digit key returns edit key (if numlock OFF)
+
+  0x00	Grey key returns char      (if numlock OFF)
+  0x40	Grey key returns kp-key    (if numlock OFF)
+
+  0x200	ALT-0..ALT-9 in top-row produces shifted codes.")
+
+(defvar dos-unsupported-char-glyph 127
+  "Glyph to display instead of chars not supported by current codepage.
+This variable is used only by MS-DOS terminals.")
+
+(defvar ns-control-modifier 'control
+  "This variable describes the behavior of the control key.
+Either SYMBOL, describing the behavior for any event,
+or (:ordinary SYMBOL :function SYMBOL :mouse SYMBOL), describing behavior
+separately for ordinary keys, function keys, and mouse events.
+
+Each SYMBOL is `control', `meta', `alt', `super', `hyper' or `none'.
+If `none', the key is ignored by Emacs and retains its standard meaning.")
+
+(defvar ns-right-control-modifier 'left
+  "This variable describes the behavior of the right control key.
+Either SYMBOL, describing the behavior for any event,
+or (:ordinary SYMBOL :function SYMBOL :mouse SYMBOL), describing behavior
+separately for ordinary keys, function keys, and mouse events.
+It can also be `left' to use the value of `ns-control-modifier' instead.
+
+Each SYMBOL is `control', `meta', `alt', `super', `hyper' or `none'.
+If `none', the key is ignored by Emacs and retains its standard meaning.")
+
+(defvar ns-command-modifier (if (featurep 'gnustep) 'meta 'super)
+  "This variable describes the behavior of the command key.
+Either SYMBOL, describing the behavior for any event,
+or (:ordinary SYMBOL :function SYMBOL :mouse SYMBOL), describing behavior
+separately for ordinary keys, function keys, and mouse events.
+
+Each SYMBOL is `control', `meta', `alt', `super', `hyper' or `none'.
+If `none', the key is ignored by Emacs and retains its standard meaning.")
+
+(defvar ns-right-command-modifier 'left
+  "This variable describes the behavior of the right command key.
+Either SYMBOL, describing the behavior for any event,
+or (:ordinary SYMBOL :function SYMBOL :mouse SYMBOL), describing behavior
+separately for ordinary keys, function keys, and mouse events.
+It can also be `left' to use the value of `ns-command-modifier' instead.
+
+Each SYMBOL is `control', `meta', `alt', `super', `hyper' or `none'.
+If `none', the key is ignored by Emacs and retains its standard meaning.")
+
+(defvar ns-alternate-modifier 'meta
+  "This variable describes the behavior of the alternate or option key.
+Either SYMBOL, describing the behavior for any event,
+or (:ordinary SYMBOL :function SYMBOL :mouse SYMBOL), describing behavior
+separately for ordinary keys, function keys, and mouse events.
+
+Each SYMBOL is `control', `meta', `alt', `super', `hyper' or `none'.
+If `none', the key is ignored by Emacs and retains its standard meaning.")
+
+(defvar ns-right-alternate-modifier 'left
+  "This variable describes the behavior of the right alternate or option key.
+Either SYMBOL, describing the behavior for any event,
+or (:ordinary SYMBOL :function SYMBOL :mouse SYMBOL), describing behavior
+separately for ordinary keys, function keys, and mouse events.
+It can also be `left' to use the value of `ns-alternate-modifier' instead.
+
+Each SYMBOL is `control', `meta', `alt', `super', `hyper' or `none'.
+If `none', the key is ignored by Emacs and retains its standard meaning.")
+
+(defvar ns-function-modifier 'none
+  "This variable describes the behavior of the function (fn) key.
+Either SYMBOL, describing the behavior for any event,
+or (:ordinary SYMBOL :function SYMBOL :mouse SYMBOL), describing behavior
+separately for ordinary keys, function keys, and mouse events.
+
+Each SYMBOL is `control', `meta', `alt', `super', `hyper' or `none'.
+If `none', the key is ignored by Emacs and retains its standard meaning.")
+
+(defvar ns-antialias-text t
+  "Non-nil (the default) means to render text antialiased.")
+
+(defvar ns-auto-hide-menu-bar nil
+  "Non-nil means that the menu bar is hidden, but appears when the mouse is near.
+Only works on Mac OS X.")
+
+(defvar ns-confirm-quit nil
+  "Whether to confirm application quit using dialog.")
+
+(defvar ns-use-native-fullscreen t
+  "Non-nil means to use native fullscreen on Mac OS X 10.7 and later.
+Nil means use fullscreen the old (< 10.7) way.  The old way works better with
+multiple monitors, but lacks tool bar.  This variable is ignored on
+Mac OS X < 10.7.  Default is t.")
+
+(defvar ns-use-fullscreen-animation nil
+  "Non-nil means use animation on non-native fullscreen.
+For native fullscreen, this does nothing.
+Default is nil.")
+
+(defvar ns-use-srgb-colorspace t
+  "Non-nil means to use sRGB colorspace on Mac OS X 10.7 and later.
+Note that this does not apply to images.
+This variable is ignored on Mac OS X < 10.7 and GNUstep.")
+
+(defvar ns-scroll-event-delta-factor 1.0
+  "A factor to apply to pixel deltas reported in scroll events.
+ This is only effective for pixel deltas generated from touch pads or
+ mice with smooth scrolling capability.")
+
+(defvar ns-click-through t
+  "Whether to pass activation clicks through to Emacs.
+When nil, if Emacs is not focused, the click that focuses Emacs will not
+be interpreted as a common.  If t, it will be.  For example, when nil,
+if Emacs is inactive, two clicks are needed to move point: the first to
+activate Emacs and the second to activate the mouse-1 binding.  When t,
+only a single click is needed.")
+
+;; The toolkit Lisp files make these names aliases of the C variable.
+(defvaralias 'x-gtk-use-system-tooltips 'use-system-tooltips
+  "Whether to use the toolkit to display tooltips.
+This option is only meaningful when Emacs is built with GTK+, NS or Haiku
+windowing support, and, if it's non-nil (the default), it results in
+tooltips that look like those displayed by other GTK+/NS/Haiku programs,
+but will not be able to display text properties inside tooltip text.")
+
+(defvaralias 'haiku-use-system-tooltips 'use-system-tooltips
+  "Whether to use the toolkit to display tooltips.
+This option is only meaningful when Emacs is built with GTK+, NS or Haiku
+windowing support, and, if it's non-nil (the default), it results in
+tooltips that look like those displayed by other GTK+/NS/Haiku programs,
+but will not be able to display text properties inside tooltip text.")
+
 (provide 'emacs-c-vars-gnu)
 ;;; emacs-c-vars-gnu.el ends here

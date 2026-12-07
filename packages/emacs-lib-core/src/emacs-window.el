@@ -101,7 +101,7 @@
 
 ;;; Window struct
 
-(cl-defstruct (emacs-window
+(nelisp-ec--defstruct (emacs-window
                (:constructor emacs-window--make)
                (:copier      emacs-window--copy-shallow)
                (:predicate   emacs-window-p))
@@ -1405,7 +1405,7 @@ The list format is compatible with Emacs: each entry is
 
 ;;; D'. window-configuration
 
-(cl-defstruct (emacs-window-configuration
+(nelisp-ec--defstruct (emacs-window-configuration
                (:constructor emacs-window-configuration--make)
                (:copier      nil)
                (:predicate   emacs-window-configuration-p))
@@ -1647,14 +1647,22 @@ Emacs 24+ alias of `emacs-window-split-window-vertically'."
 Emacs 24+ alias of `emacs-window-split-window-horizontally'."
   (emacs-window-split-window nil size 'right))
 
+(defmacro emacs-window--record-slot (window slot)
+  "Access WINDOW's SLOT after its exact record type has been checked."
+  `(aref ,window ,(cl-struct-slot-offset 'emacs-window slot)))
+
 ;;;###autoload
 (defun emacs-window-window-live-p (window)
   "Return non-nil iff WINDOW is a live leaf window.
 Internal split nodes return nil — only leaf windows that display a
 buffer are \"live\" in the Emacs sense."
-  (and (emacs-window-p window)
-       (emacs-window-leaf-p window)
-       (not (emacs-window-deleted-p window))))
+  (and (recordp window)
+       (if (eq (aref window 0) 'emacs-window)
+           (and (emacs-window--record-slot window leaf-p)
+                (not (emacs-window--record-slot window deleted-p)))
+         (and (emacs-window-p window)
+              (emacs-window-leaf-p window)
+              (not (emacs-window-deleted-p window))))))
 
 ;;;###autoload
 (defun emacs-window-window-valid-p (window)

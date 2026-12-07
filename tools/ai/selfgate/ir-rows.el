@@ -6,7 +6,8 @@
 ;; The environment variables SELFGATE_ROW and SELFGATE_N select the row.
 ;; Rows must not depend on the user's files or configuration, or on the
 ;; environment: the file row uses the fixed system directory /usr, so its
-;; cost does not change with TMPDIR or the checkout path.
+;; cost does not change with TMPDIR.  The file row also binds its own
+;; default-directory so the checkout path is never scanned for handlers.
 
 (defvar selfgate-sink nil)
 (defvar selfgate-path "/usr/share/foo/bar.el")
@@ -25,6 +26,15 @@
   "Literal string-match on a short string."
   (dotimes (_ n) (setq selfgate-sink (string-match "bar" selfgate-path))))
 
+(defun selfgate-spp (n)
+  "Case-sensitive prefix check on short strings."
+  (dotimes (_ n) (setq selfgate-sink (string-prefix-p "foo" "foobar"))))
+
+(defun selfgate-cmps (n)
+  "Compare short strings with case folding, including a multibyte character."
+  (dotimes (_ n)
+    (setq selfgate-sink (compare-strings "FÖO" 0 nil "fööbar" 0 3 t))))
+
 (defun selfgate-mapc (n)
   "mapc #'car over a 300-element alist."
   (dotimes (_ n) (setq selfgate-sink (mapc #'car selfgate-alist))))
@@ -40,7 +50,8 @@
 
 (defun selfgate-fa (n)
   "file-attributes of an existing directory."
-  (dotimes (_ n) (setq selfgate-sink (file-attributes selfgate-dir))))
+  (let ((default-directory "/usr/"))
+    (dotimes (_ n) (setq selfgate-sink (file-attributes selfgate-dir)))))
 
 (defun selfgate-dv (n)
   "define-key with a vector key into a sparse keymap."
@@ -80,41 +91,296 @@ load evaluates them.")
   (dotimes (_ n)
     (dolist (f selfgate-forms) (eval f t))))
 
-(defun selfgate-rd (n)
-  "Remove duplicates from 3000 strings with 300 distinct values."
-  (require 'cl-seq)
-  (let ((strings nil))
-    (dotimes (i 3000)
-      (push (number-to-string (% i 300)) strings))
-    (dotimes (_ n)
-      (setq selfgate-sink (cl-remove-duplicates strings :test #'equal)))))
+(defun fxc-undef2 (x) (fxc-nothere2 x))
+(defun fxc-nothere2 (x) (+ x 1))
 
-(defun selfgate-mi (n)
-  "Instantiate a two-slot class N times."
-  (require 'eieio)
-  (eval '(defclass selfgate-mi-object ()
-           ((first :initarg :first :initform 0)
-            (second :initarg :second :initform 1)))
-        t)
-  (make-instance 'selfgate-mi-object :first 2)
+(defun selfgate-native-fx (n)
+  "Call a prepared FX closure from the baked fxc-undef2 native row."
+  (nelisp--fx-register 'fxc-undef2)
+  (unless (nelisp-nc-select 'fxc-undef2 'native)
+    (error "Missing fxc-undef2 native row"))
+  (nelisp--fx-register 'fxc-nothere2)
+  (dotimes (_ 8) (fxc-undef2 7))
+  (dotimes (_ n) (setq selfgate-sink (fxc-undef2 7))))
+;; Face-heavy package load (gate hole found 2026-12-06: face-mutator advice
+;; added 0.68% Ir to a ddskk source load and no row saw it).
+(defvar selfgate-face-counter 0)
+(defun selfgate-df (n)
+  "Define a fresh face and set two attributes on it, N times."
   (dotimes (_ n)
-    (setq selfgate-sink (make-instance 'selfgate-mi-object :first 2))))
+    (let ((f (intern (format "selfgate-face-%d" (setq selfgate-face-counter (1+ selfgate-face-counter))))))
+      (custom-declare-face f '((t :weight bold)) "Self-gate face." :group 'faces)
+      (set-face-attribute f nil :foreground "red")
+      (set-face-attribute f nil :underline t))))
+(defun selfgate-syntax-buffer (count)
+  "Populate the current Emacs Lisp buffer with COUNT generated defuns."
+  (dotimes (i count)
+    (insert (format "(defun selfgate-f%03d (x)\n  ;; Sample comment.\n  (if x (list x \"text\") nil))\n" i)))
+  (emacs-lisp-mode))
 
-(defun selfgate-ad-original (value)
-  "Return VALUE through the advised function cell."
-  value)
-
-(defun selfgate-ad-around (original value)
-  "Call ORIGINAL with VALUE."
-  (funcall original value))
-
-(defun selfgate-ad (n)
-  "Call a function with one around advice N times."
-  (advice-add 'selfgate-ad-original :around #'selfgate-ad-around)
-  (unwind-protect
+(defun selfgate-bs (n)
+  "Move backward one sexp from the end of a 100-defun buffer."
+  (with-temp-buffer
+    (selfgate-syntax-buffer 100)
+    (let ((parse-sexp-lookup-properties t))
       (dotimes (_ n)
-        (setq selfgate-sink (selfgate-ad-original 1)))
-    (advice-remove 'selfgate-ad-original #'selfgate-ad-around)))
+        (goto-char (point-max))
+        (backward-sexp)))))
+
+(defun selfgate-pp (n)
+  "Parse a generated 8 KB Emacs Lisp buffer."
+  (with-temp-buffer
+    (selfgate-syntax-buffer 108)
+    (dotimes (_ n)
+      (setq selfgate-sink (parse-partial-sexp (point-min) (point-max))))))
+
+(defun selfgate-fs (n)
+  "Walk a generated 8 KB Emacs Lisp buffer one forward sexp at a time."
+  (with-temp-buffer
+    (selfgate-syntax-buffer 108)
+    (dotimes (_ n)
+      (goto-char (point-min))
+      (dotimes (_ 108) (forward-sexp)))))
+
+(defun selfgate-fl (n)
+  "Fontify a generated 8 KB Emacs Lisp buffer from scratch."
+  (with-temp-buffer
+    (dotimes (i 8)
+      (insert (format "(defun selfgate-fontify-%d (x)\n  ;; Sample comment.\n  (list \"text\"\n" i))
+      (dotimes (_ 53)
+        (insert "   (1+ (min x 9))\n"))
+      (insert "   ))\n"))
+    (emacs-lisp-mode)
+    (dotimes (_ n)
+      (setq font-lock-fontified nil)
+      (syntax-ppss-flush-cache (point-min))
+      (font-lock-ensure))))
+
+(defun selfgate-jp (n)
+  "Parse a JSON array of 2,000 small objects."
+  (let ((text (concat "[" (mapconcat #'identity
+                                    (make-list 2000 "{\"id\":42,\"name\":\"a small object\"}")
+                                    ",") "]")))
+    (dotimes (_ n)
+      (setq selfgate-sink (json-parse-string text)))))
+
+(defun selfgate-js (n)
+  "Serialize a vector of 2,000 two-key alists."
+  (let ((objects (vconcat
+                  (mapcar (lambda (i) (list (cons 'id i)
+                                           (cons 'name "a small object")))
+                          (number-sequence 1 2000)))))
+    (dotimes (_ n)
+      (setq selfgate-sink (json-serialize objects)))))
+
+(defun selfgate-sk (n)
+  "Load the six generated Japanese UTF-8 sources N times (source-load row).
+The fixture comes from gen-sk-fixture.py; lane-selfgate.sh generates it and
+names its directory in SELFGATE_SKDIR.  It stands in for loading an input
+method package from source: coding cookie detection, multibyte reading,
+defcustom and defun evaluation."
+  (let ((dir (getenv "SELFGATE_SKDIR")))
+    (dotimes (_ n)
+      (dotimes (i 6)
+        (load (expand-file-name (format "sgsk%d.el" i) dir) nil t t)))))
+
+(defun selfgate-cs (n)
+  "Look up the syntax of an ASCII letter."
+  (dotimes (_ n)
+    (setq selfgate-sink (char-syntax ?a)))
+  (when (> n 0)
+    (unless (eq selfgate-sink ?w) (error "Unexpected char-syntax"))))
+
+(defun selfgate-fw (n)
+  "Move forward one word from the beginning of a short buffer."
+  (with-temp-buffer
+    (insert "hello world foo bar baz ")
+    (dotimes (_ n)
+      (goto-char (point-min))
+      (setq selfgate-sink (forward-word 1)))
+    (when (> n 0)
+      (unless (and selfgate-sink (= (point) 6)) (error "Unexpected forward-word")))))
+
+(defun selfgate-bw (n)
+  "Move backward one word from the end of a short buffer."
+  (with-temp-buffer
+    (insert "hello world foo bar baz ")
+    (dotimes (_ n)
+      (goto-char (point-max))
+      (setq selfgate-sink (backward-word 1)))
+    (when (> n 0)
+      (unless (and selfgate-sink (= (point) 21)) (error "Unexpected backward-word")))))
+
+(defun selfgate-cap (n)
+  "Capitalize a short string both with and without lowercasing its interiors."
+  (let (capitalized initials)
+    (dotimes (_ n)
+      (setq capitalized (capitalize "hello world foo bar")
+            initials (upcase-initials "hello world foo bar")))
+    (when (> n 0)
+      (unless (and (equal capitalized "Hello World Foo Bar")
+                   (equal initials "Hello World Foo Bar"))
+        (error "Unexpected capitalization")))))
+(defun selfgate-wtb (n)
+  "Create, use, and kill a temporary buffer."
+  (dotimes (_ n)
+    (setq selfgate-sink
+          (with-temp-buffer (insert "x") (buffer-size)))))
+
+(defun selfgate-blv (n)
+  "Read a buffer-local value from another buffer."
+  (with-temp-buffer
+    (setq-local fill-column 70)
+    (let ((buffer (current-buffer)))
+      (with-temp-buffer
+        (dotimes (_ n)
+          (setq selfgate-sink (buffer-local-value 'fill-column buffer)))))))
+
+(defun selfgate-dfv (n)
+  "Read the default of a buffer-local variable."
+  (dotimes (_ n)
+    (setq selfgate-sink (default-value 'fill-column))))
+
+(defun selfgate-wlp (n)
+  "Check the selected window's liveness."
+  (dotimes (_ n)
+    (setq selfgate-sink (window-live-p (selected-window)))))
+
+(defun selfgate-to (n)
+  "Read the type of an ordinary record."
+  (let ((object (record 'selfgate-record 1)))
+    (dotimes (_ n)
+      (setq selfgate-sink (type-of object)))))
+
+(defun selfgate-csv (n)
+  "Set fill-column through Customize N times after one warm-up call."
+  (customize-set-variable 'fill-column 70)
+  (dotimes (_ n)
+    (customize-set-variable 'fill-column 70))
+  (unless (= (default-value 'fill-column) 70)
+    (error "Customize did not set the default fill-column")))
+
+(defun selfgate-gcp (n)
+  "Look up the general category of an ASCII lowercase letter."
+  (unless (eq (get-char-code-property ?a 'general-category) 'Ll)
+    (error "Unexpected general category"))
+  (dotimes (i n)
+    (setq selfgate-sink (get-char-code-property (+ ?a (% i 26)) 'general-category)))
+  (when (> n 0)
+    (unless (eq selfgate-sink 'Ll) (error "Unexpected general category"))))
+
+(defun selfgate-cup (n)
+  "Test the Unicode case of an ASCII uppercase letter."
+  (unless (char-uppercase-p ?A) (error "Unexpected uppercase predicate"))
+  (dotimes (i n)
+    (setq selfgate-sink (char-uppercase-p (+ ?A (% i 26)))))
+  (when (> n 0)
+    (unless selfgate-sink (error "Unexpected uppercase predicate"))))
+
+(defun selfgate-ucj (n)
+  "Uppercase a fullwidth Latin character."
+  (dotimes (i n)
+    (setq selfgate-sink (upcase (+ ?ａ (% i 26)))))
+  (when (> n 0)
+    (unless (= selfgate-sink (+ ?Ａ (% (1- n) 26)))
+      (error "Unexpected fullwidth uppercase character"))))
+
+(defun selfgate-pbs (n)
+  "Print a small mixed list to an erased buffer N times."
+  (with-temp-buffer
+    (let ((buffer (current-buffer))
+          (object '(a b 1 "s" (c . d))))
+      (dotimes (_ n)
+        (erase-buffer)
+        (setq selfgate-sink (prin1 object buffer))))))
+
+(defun selfgate-pbb (n)
+  "Print a 500-element nested list to an erased buffer N times."
+  (with-temp-buffer
+    (let ((buffer (current-buffer))
+          (object (make-list 500 '(a b 1 "s" (c . d)))))
+      (dotimes (_ n)
+        (erase-buffer)
+        (setq selfgate-sink (prin1 object buffer))))))
+
+(defun selfgate-list-workload (n work input)
+  "Run a byte-compiled WORK with INPUT, N times."
+  (require 'bytecomp)
+  (let ((run (byte-compile work)))
+    (dotimes (_ n)
+      (setq selfgate-sink (funcall run input)))))
+
+(defun selfgate-rd (n)
+  "Remove equal duplicates from 3,000 strings."
+  (require 'cl-lib)
+  (selfgate-list-workload
+   n '(lambda (input) (cl-remove-duplicates input :test #'equal))
+   (let (input)
+     (dotimes (i 3000 input)
+       (push (format "selfgate-%04d" (% i 2900)) input)))))
+
+(defun selfgate-ri (n)
+  "Remove odd elements from a 100,000-element list."
+  (require 'cl-lib)
+  (selfgate-list-workload
+   n '(lambda (input) (cl-remove-if #'cl-oddp input))
+   (number-sequence 0 99999)))
+
+(defun selfgate-sf (n)
+  "Filter a 100,000-element list for odd elements."
+  (require 'cl-lib)
+  (require 'seq)
+  (selfgate-list-workload
+   n '(lambda (input) (seq-filter #'cl-oddp input))
+   (number-sequence 0 99999)))
+
+(defun selfgate-mc (n)
+  "Map 1+ over 100,000 elements and reverse the resulting list."
+  (selfgate-list-workload
+   n '(lambda (input) (nreverse (mapcar #'1+ input)))
+   (number-sequence 0 99999)))
+
+(defun selfgate-ac (n)
+  "Call the symbol alias for the Lisp buffer-size provider from bytecode."
+  (let ((loop (byte-compile
+               '(lambda (count)
+                  (while (> count 0)
+                    (setq selfgate-sink (buffer-size) count (1- count)))))))
+    (funcall loop 2)
+    (funcall loop n)))
+
+(defun selfgate-ap (n)
+  "Spread a run-time argument list to the variadic addition subr."
+  (let ((loop (byte-compile
+               '(lambda (count)
+                  (while (> count 0)
+                    (setq selfgate-sink
+                          (apply selfgate-apply-function selfgate-apply-arguments)
+                          count (1- count)))))))
+    (funcall loop 2)
+    (funcall loop n)))
+
+(defun selfgate-cb (n)
+  "Read the current buffer through the bytecode opcode."
+  (let ((loop (byte-compile
+               '(lambda (count)
+                  (while (> count 0)
+                    (setq selfgate-sink (current-buffer) count (1- count)))))))
+    (funcall loop 2)
+    (funcall loop n)))
+
+(defun selfgate-fx (n)
+  "Call a prepared function between writes to a separate FX countdown."
+  (eval '(defun selfgate-fx-callee (arg) (identity arg)) t)
+  (nelisp--fx-register 'selfgate-fx-callee)
+  (let ((loop (byte-compile
+               '(lambda (count)
+                  (while (> count 0)
+                    (puthash selfgate-fx-countdown-key 63 nelisp--fx-table)
+                    (setq selfgate-sink (selfgate-fx-callee count)
+                          count (1- count)))))))
+    (funcall loop 2)
+    (funcall loop n)))
 
 (defun selfgate-run ()
   "Run the row named by SELFGATE_ROW for SELFGATE_N iterations."

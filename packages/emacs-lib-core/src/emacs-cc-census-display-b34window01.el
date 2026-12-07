@@ -17,17 +17,19 @@
   (let* ((target (emacs-cc-census-display-b34window01--frame frame))
          (entry (and (emacs-frame-p target)
                      (assq 'minibuffer-window (emacs-frame-parameters target))))
-         (window (cdr entry)))
+         (window (cdr entry))
+         (valid (and window (window-valid-p window))))
     ;; The frame object may not carry parameters (stub frames), so the
     ;; selected frame's window is also cached in `emacs-minibuffer--window'.
     ;; GNU has exactly one minibuffer window per frame.
-    (when (and (not (and window (window-valid-p window)))
+    (when (and (not valid)
                (eq target (selected-frame))
                (boundp 'emacs-minibuffer--window)
                (emacs-window-p emacs-minibuffer--window)
                (window-valid-p emacs-minibuffer--window))
-      (setq window emacs-minibuffer--window))
-    (unless (and window (window-valid-p window))
+      (setq window emacs-minibuffer--window
+            valid t))
+    (unless valid
       (let ((root (or (and (emacs-frame-p target)
                            (emacs-frame-root-window target))
                       (and (eq target (selected-frame))
