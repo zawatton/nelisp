@@ -400,6 +400,17 @@ defcustom and defun evaluation."
       (let ((ansi-color-context nil))
         (setq selfgate-sink (funcall step string))))))
 
+(defun selfgate-fxw (n)
+  "Make the first 64 calls to each of three dump-resident functions."
+  (dolist (name '(cl-delete help-function-arglist rx--generate-alt))
+    (unless (and (fboundp name) (not (autoloadp (symbol-function name))))
+      (error "Missing dump function %S" name)))
+  (dotimes (_ n)
+    (dotimes (_ 64)
+      (setq selfgate-sink (cl-delete 'b (list 'a 'b 'c)))
+      (setq selfgate-sink (help-function-arglist '(lambda (x &optional y) x)))
+      (setq selfgate-sink (rx--generate-alt nil '((97 . 99)) nil)))))
+
 (defun selfgate-run ()
   "Run the row named by SELFGATE_ROW for SELFGATE_N iterations."
   (setq gc-cons-threshold most-positive-fixnum)

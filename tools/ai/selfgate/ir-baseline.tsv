@@ -66,3 +66,5 @@ cb	20000	681
 fx	20000	0
 sps	2000	110637
 aca	1	533716534
+# First 64 calls to each of three dump-resident functions, measured on r81.
+fxw	1	164205928
