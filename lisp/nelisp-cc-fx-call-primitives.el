@@ -1209,8 +1209,8 @@
     ;; GNU-exact ASCII case only; every other case answers -3 (nothing written) and the builtin
     ;; delegates to the Lisp reference `nelisp--forward-word-reference'.
     ;; The value word of the variable number K of the gate list (symbol interned from its name).
-    (defun nl_fw_gate (env k)
-      (let* ((buf (alloc-bytes 48 8)) (view (alloc-bytes 32 8))
+    (defun nl_fw_gate (env k buf)
+      (let* ((view (+ buf 48))
              (n (if (= k 0) (seq (ptr-write-u64 (+ buf 0) 0 7310236533904269680) (ptr-write-u64 (+ buf 8) 0 8460978849292578936) (ptr-write-u64 (+ buf 16) 0 8243118316935196016) (ptr-write-u64 (+ buf 24) 0 1936025972) 28)
             (if (= k 1) (seq (ptr-write-u64 (+ buf 0) 0 7955940190356402039) (ptr-write-u64 (+ buf 8) 0 8315102200509852771) (ptr-write-u64 (+ buf 16) 0 495623102819) 21)
             (if (= k 2) (seq (ptr-write-u64 (+ buf 0) 0 8245940479580858726) (ptr-write-u64 (+ buf 8) 0 7017855570009009508) (ptr-write-u64 (+ buf 16) 0 8386668381598480754) (ptr-write-u64 (+ buf 24) 0 7809911855420174185) (ptr-write-u64 (+ buf 32) 0 101) 33)
@@ -1243,21 +1243,23 @@
     ;; The gates of the native scan: 0 with the syntax table written at OUT+0 and the
     ;; find-word-boundary-function-table (or 0 when nil) at OUT+8, else -3 (the Lisp reference's).
     (defun nl_fw_gates (env out)
-      (if (= (nl_fw_nilvoid (nl_fw_gate env 0)) 0) -3
-        (if (= (nl_fw_nilvoid (nl_fw_gate env 1)) 0) -3
-          (if (= (nl_fw_nilvoid (nl_fw_gate env 7)) 0) -3
-            (if (= (nl_fw_nilvoid (nl_fw_gate env 8)) 0) -3
-              (if (= (nl_fw_nilvoid (nl_fw_gate env 9)) 0) -3
-                (if (= (nl_fw_sepdefault (nl_fw_gate env 3)) 0) -3
-                  (let* ((ft (nl_fw_gate env 2)) (cur (nl_fw_gate env 4)) (loc (nl_fw_gate env 5)))
-                    (if (if (= (nl_fw_nilvoid ft) 0) (= (nl_fw_owned_tbl ft) 0) 0) -3
-                      (let* ((tbl (if (= (nl_fw_nilvoid cur) 0) cur
-                                    (if (= (nl_fw_nilvoid loc) 0) loc
-                                      (nl_fw_gate env 6)))))
-                        (if (= (nl_fw_owned_tbl tbl) 0) -3
-                          (seq (ptr-write-u64 out 0 tbl)
-                               (ptr-write-u64 out 8 (if (= (nl_fw_nilvoid ft) 1) 0 ft))
-                               0))))))))))))
+      ;; Each lookup consumes its name view before returning the live value.
+      (let* ((scratch (alloc-bytes 80 8)))
+        (if (= (nl_fw_nilvoid (nl_fw_gate env 0 scratch)) 0) -3
+          (if (= (nl_fw_nilvoid (nl_fw_gate env 1 scratch)) 0) -3
+            (if (= (nl_fw_nilvoid (nl_fw_gate env 7 scratch)) 0) -3
+              (if (= (nl_fw_nilvoid (nl_fw_gate env 8 scratch)) 0) -3
+                (if (= (nl_fw_nilvoid (nl_fw_gate env 9 scratch)) 0) -3
+                  (if (= (nl_fw_sepdefault (nl_fw_gate env 3 scratch)) 0) -3
+                    (let* ((ft (nl_fw_gate env 2 scratch)) (cur (nl_fw_gate env 4 scratch)) (loc (nl_fw_gate env 5 scratch)))
+                      (if (if (= (nl_fw_nilvoid ft) 0) (= (nl_fw_owned_tbl ft) 0) 0) -3
+                        (let* ((tbl (if (= (nl_fw_nilvoid cur) 0) cur
+                                      (if (= (nl_fw_nilvoid loc) 0) loc
+                                        (nl_fw_gate env 6 scratch)))))
+                          (if (= (nl_fw_owned_tbl tbl) 0) -3
+                            (seq (ptr-write-u64 out 0 tbl)
+                                 (ptr-write-u64 out 8 (if (= (nl_fw_nilvoid ft) 1) 0 ft))
+                                 0)))))))))))))
     ;; 1 when C (< 128) has word syntax in the owned syntax table TBL (CONT its 128-slot node
     ;; contents or 0), 0 when not, -1 when the entry is not understood.  The class is the low
     ;; byte of the entry's code (a cons (CODE . MATCH) or an integer); an entry nil (no default,
@@ -1532,6 +1534,7 @@
              (let* ((obj (nl_buf_symobj view)))
                (if (= obj 0) 0
                  (seq (ptr-write-u64 (data-addr nl_buf_cache) 0 obj)
+                      (ptr-write-u64 (data-addr nl_buf_cache) 16 0)
                       (ptr-write-u64 (data-addr nl_buf_cache) 8 (heap-read-u64 (data-addr nl_mxcache_epoch) 0))
                       obj))))))
     
@@ -1558,6 +1561,84 @@
                               0)
                           0)
                       0)))))))))
+    (defun nl_buf_opcode_owner_symbol ()
+      ;; The current-buffer read has already checked the cache's epoch.
+      (let* ((cache (data-addr nl_buf_cache))
+             (obj (ptr-read-u64 cache 16)))
+        (if (/= obj 0) obj
+          (let* ((name (alloc-bytes 32 1)) (view (alloc-bytes 32 8)))
+            (seq
+             ;; nelisp--bytecode-buffer-owners
+             (ptr-write-u64 name 0 3255381746650998126)
+             (ptr-write-u64 name 8 7306086968196364642)
+             (ptr-write-u64 name 16 3274791369531810349)
+             (ptr-write-u64 name 24 126935165204335)
+             (nl_alloc_symbol name 30 view)
+             (setq obj (nl_buf_symobj view))
+             (ptr-write-u64 cache 16 obj)
+             obj)))))
+    (defun nl_buf_opcode_owned (owners index)
+      (let* ((entry (nl_vector_slot_word owners index))
+             (expected (nl_vector_slot_word owners (+ index 1))))
+        (if (= (nl_val_tag entry) 4)
+            (if (= (logand entry 7) 6)
+                (= (ptr-read-u64 entry 18) expected) 0)
+          (if (= (nl_val_tag entry) 12)
+              (= (nl_record_slot_word entry 1) expected) 0))))
+    (defun nl_buf_opcode_plain_p (sym)
+      (and (= (logand sym 7) 6)
+           (= (logand (ptr-read-u64 sym -6) 36671) 4)))
+    (defun nl_buf_opcode_plain_value (sym buffer)
+      (and (= (nl_buf_opcode_plain_p sym) 1)
+           (= (ptr-read-u64 sym 10) buffer)))
+    (defun nl_buf_opcode_owners (env)
+      (let* ((cache (data-addr nl_buf_cache))
+             (owner (ptr-read-u64 cache 16))
+             (value
+              (if (and (/= owner 0)
+                       (= (ptr-read-u64 cache 8)
+                          (ptr-read-u64 (data-addr nl_mxcache_epoch) 0)))
+                  (nl_gv_fast env owner) 0)))
+        (if (and (/= value 0) (= (nl_val_tag value) 8) (= (nl_vector_length value) 12))
+            value 0)))
+    (defun nl_buf_opcode_select (env owners slot current)
+      (let* ((next (ptr-read-u64 slot 0))
+             (primary (nl_vector_slot_word owners 4))
+             (ambient (nl_vector_slot_word owners 5)))
+        ;; Same plain-write restrictions as Bvarset. Repeated selections
+        ;; must still notify watchers on any non-plain tracker.
+        (if (and (= (nl_buf_opcode_owned owners 2) 1)
+                 (= (nl_buf_opcode_plain_p primary) 1)
+                 (= (nl_buf_opcode_plain_p ambient) 1))
+            (if (and (= next current) (= (ptr-read-u64 ambient 10) next))
+                0
+              (if (and (= (logand next 7) 6) (= (nl_val_tag next) 12)
+                       (>= (nl_record_length next) 20))
+                  (let* ((registry (nl_gv_fast env (nl_vector_slot_word owners 11)))
+                         (name (ptr-read-u64 next 10)))
+                    (if (and (= (logand name 7) 4)
+                             (= (nl_directcall_hash_get_leaf_w name registry 3) next))
+                        (seq (wf_dirty_escape)
+                             (ptr-write-u64 primary 10 next)
+                             (ptr-write-u64 ambient 10 next) 0)
+                      1))
+                1))
+          1)))
+    (defun nl_buf_opcode_select_or_current (env slot setp)
+      (let* ((buffer (nl_buf_current env))
+             (owner (ptr-read-u64 (data-addr nl_buf_cache) 16)))
+        (if (= buffer 0) 1
+          ;; Leave the first operation to the ordinary path after refilling
+          ;; the cache. The current-buffer word is not kept across allocation.
+          (if (= owner 0) (seq (nl_buf_opcode_owner_symbol) 1)
+          (let* ((owners (nl_buf_opcode_owners env)))
+            (if (/= owners 0)
+                (if (= setp 0)
+                    (if (= (nl_buf_opcode_owned owners 0) 1)
+                        (seq (ptr-write-u64 slot 0 buffer) 0)
+                      1)
+                  (nl_buf_opcode_select env owners slot buffer))
+              1))))))
     ;; Bforward_char's in-range path. Point is a character position;
     ;; the gap and cached character/byte pair are independent of it.
     ;; Decline before changing point when Lisp must signal an error.

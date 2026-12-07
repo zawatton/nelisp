@@ -83,18 +83,20 @@
            "EC-LEAK-CONTROL PASS\n"
          "EC-LEAK-CONTROL FAIL\n"))
 
-;; One buffer type after bootstrap.
+;; One buffer representation after bootstrap. The public `type-of' names
+;; both native and compatibility buffer records `buffer'.
 (let ((rows
        (list
-        (cons "current-buffer" (type-of (current-buffer)))
-        (cons "get-buffer-create" (type-of (get-buffer-create " *ec-sweep*")))
-        (cons "generate-new-buffer" (type-of (generate-new-buffer "ec-sweep")))
-        (cons "with-temp-buffer" (with-temp-buffer (type-of (current-buffer))))
+        (cons "current-buffer" (aref (current-buffer) 0))
+        (cons "get-buffer-create" (aref (get-buffer-create " *ec-sweep*") 0))
+        (cons "generate-new-buffer" (aref (generate-new-buffer "ec-sweep") 0))
+        (cons "with-temp-buffer" (with-temp-buffer (aref (current-buffer) 0)))
         (cons "save-excursion+set-buffer"
               (save-excursion (set-buffer (get-buffer-create " *ec-sweep*"))
-                              (type-of (current-buffer))))
+                              (aref (current-buffer) 0)))
         (cons "buffer-list" (let ((types (delete-dups
-                                          (mapcar #'type-of (buffer-list)))))
+                                          (mapcar (lambda (buffer) (aref buffer 0))
+                                                  (buffer-list)))))
                               (if (cdr types) types (car types)))))))
   (dolist (row rows)
     (princ (format "BUFFER-TYPE\t%s\t%S\n" (car row) (cdr row))))

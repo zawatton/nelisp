@@ -126,7 +126,7 @@ minor-mode in real Emacs).  Set to t / nil; richer values like
 `overwrite-mode-binary' are deferred."))
 
 (unless (boundp 'line-move-ignore-invisible)
-  (defvar line-move-ignore-invisible nil
+  (defvar line-move-ignore-invisible t
     "Non-nil means line motion ignores invisible text."))
 
 (unless (boundp 'auto-fill-inhibit-regexp)
@@ -441,7 +441,7 @@ Track E.2: captures the deleted text and records it on
     "Phase E placeholder: list of killed strings, most recent first."))
 
 (unless (boundp 'kill-ring-max)
-  (defvar kill-ring-max 60
+  (defvar kill-ring-max 120
     "Phase E placeholder: maximum length of `kill-ring'."))
 
 (unless (boundp 'kill-ring-yank-pointer)
@@ -2947,30 +2947,27 @@ nil, in which case SET is its category set."
 GNU `word_boundary_p' (syntax.c): within one script only
 `word-separating-categories' break a word; across scripts a break is
 the rule unless `word-combining-categories' matches."
-  (let* ((left (char-before position))
-         (right (char-after position))
-         (lcode (emacs-edit--word-data-code left))
-         (rcode (emacs-edit--word-data-code right)))
-    (cond
-     ;; ASCII is all one script (latin) with none of the categories the
-     ;; default separating pairs name, so two ASCII characters never break.
-     ((and (< left 128) (< right 128)
-           (equal word-separating-categories '((?H . ?K))))
-      nil)
-     ;; Generated GNU data: script identity and categories are exact.
-     ((and lcode rcode)
-      (if (= (ash lcode -4) (ash rcode -4))
-          (emacs-edit--word-category-match-p left right word-separating-categories)
-        (not (emacs-edit--word-category-match-p left right word-combining-categories))))
-     ;; No data: use the runtime tables when they are populated.
-     ((and (boundp 'char-script-table) (char-table-p char-script-table)
-           (fboundp 'char-category-set)
-           (not (get 'char-category-set 'emacs-stub-bulk))
-           (aref char-script-table left))
-      (if (eq (aref char-script-table left) (aref char-script-table right))
-          (emacs-edit--word-category-match-p left right word-separating-categories)
-        (not (emacs-edit--word-category-match-p left right word-combining-categories))))
-     (t nil))))
+  (let ((left (char-before position))
+        (right (char-after position)))
+    ;; ASCII is one script with neither of the default separating categories.
+    (unless (and (< left 128) (< right 128)
+                 (equal word-separating-categories '((?H . ?K))))
+      (let ((lcode (emacs-edit--word-data-code left))
+            (rcode (emacs-edit--word-data-code right)))
+        (cond
+         ;; Generated GNU data: script identity and categories are exact.
+         ((and lcode rcode)
+          (if (= (ash lcode -4) (ash rcode -4))
+              (emacs-edit--word-category-match-p left right word-separating-categories)
+            (not (emacs-edit--word-category-match-p left right word-combining-categories))))
+         ;; No data: use the runtime tables when they are populated.
+         ((and (boundp 'char-script-table) (char-table-p char-script-table)
+               (fboundp 'char-category-set)
+               (not (get 'char-category-set 'emacs-stub-bulk))
+               (aref char-script-table left))
+          (if (eq (aref char-script-table left) (aref char-script-table right))
+              (emacs-edit--word-category-match-p left right word-separating-categories)
+            (not (emacs-edit--word-category-match-p left right word-combining-categories)))))))))
 
 (defun emacs-edit--word-no-fields-p ()
   "Return non-nil when the current buffer cannot have fields.

@@ -136,6 +136,18 @@ elif [ "$ufiles" -gt "$bunsafe" ]; then fail "unsafe: $ufiles files outside the 
 else note "ok unsafe ($ufiles <= base $bunsafe)"; fi
 
 # --- ir -------------------------------------------------------------------
+case " $targets " in
+  *" spp "*)
+    if taskset -c "${cpus%%[,-]*}" target/nelisp --cold-load-from build/nemacs-runtime.dump \
+        --eval "(progn (nemacs-runtime-dump-reinit)
+                       (unless (byte-code-function-p (symbol-function 'string-prefix-p))
+                         (error \"Expected baked string-prefix-p bytecode\"))
+                       (kill-emacs 0))" </dev/null; then
+      note "ok spp tier (bytecode)"
+    else
+      fail "spp tier: expected baked string-prefix-p bytecode"
+    fi ;;
+esac
 ir_once() {
   ( ulimit -v 8388608; SELFGATE_ROW=$1 SELFGATE_N=$2 taskset -c "${cpus%%[,-]*}" \
       valgrind --tool=callgrind --callgrind-out-file=/dev/null target/nelisp \

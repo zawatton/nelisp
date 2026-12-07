@@ -499,7 +499,8 @@ NEWNAME must be a nonempty string."
                            #'nelisp-kill-buffer))
                (inhibit-hooks (and (boundp 'nelisp-buffer--inhibited-hooks)
                                    (gethash target nelisp-buffer--inhibited-hooks)))
-               (result nil))
+               (result nil)
+               (killed nil))
           (unwind-protect
               (progn
                 (unless inhibit-hooks (set-buffer target))
@@ -568,7 +569,7 @@ NEWNAME must be a nonempty string."
                                   (if (not (emacs-fileio--buffer-live-p target))
                                       t
                                     (emacs-fileio--forget-buffer-state target)
-                                    (funcall raw-kill target))))))))))
+                                    (setq killed (funcall raw-kill target)))))))))))
             ;; Do not let cleanup replace a query or hook error.
             (condition-case nil
                 (if (emacs-fileio--buffer-live-p caller)
@@ -584,6 +585,8 @@ NEWNAME must be a nonempty string."
                     (when (emacs-fileio--buffer-live-p alternate)
                       (set-buffer alternate))))
               (error nil)))
+          (when (and killed (not inhibit-hooks))
+            (run-hooks 'buffer-list-update-hook))
           result))
        (emacs-fileio--primitive-kill-buffer
         (emacs-fileio--forget-buffer-state target)

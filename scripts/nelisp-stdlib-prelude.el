@@ -3319,6 +3319,13 @@ Return (FROM . TO).  STR, START, and END are used only for the
        ((= n1 n2) t)
        ((< n1 n2) (- (1+ n)))
        (t (1+ n))))))))
+(defun nelisp--compare-case-context ()
+  "Return the prepared upcase table and buffer multibyte flag for comparison."
+  (let ((table (nelisp--case-prepare-table)))
+    (when table
+      (cons (nelisp-casetab--get-extra-slot table 0)
+            (nelisp--case-multibyte-p)))))
+
 (defun nelisp--alist-get-slow (key alist &optional default _remove testfn)
   "Delegate of the native `alist-get' for a TESTFN other than nil, `eq' or `equal'.
 subr.el: (cdr (assq/assoc KEY ALIST [TESTFN])) or DEFAULT; REMOVE is ignored."
@@ -12417,12 +12424,23 @@ constructor if they ever disagree."
       (setq nelisp-buffer--order (cons buf nelisp-buffer--order))
       buf)))
 
-(defun nelisp-get-buffer-create (name)
-  "Return the buffer named NAME, creating it if absent."
+(defun nelisp-get-buffer-create (name &optional public inhibit-hooks)
+  "Return the buffer named NAME, creating it if absent.
+For PUBLIC calls, install INHIBIT-HOOKS and run the creation hook."
   (or (gethash name nelisp-buffer--registry)
-      (let ((buf (nelisp-buffer--new name)))
+      (let* ((publish (fboundp 'emacs-buffer-builtins--publish-native-buffer-directory))
+             (directory (and publish (boundp 'default-directory) default-directory))
+             (buf (nelisp-buffer--new name)))
         (puthash name buf nelisp-buffer--registry)
         (setq nelisp-buffer--order (cons buf nelisp-buffer--order))
+        (when (fboundp 'nelisp-buffer--inherit-dir)
+          (nelisp-buffer--inherit-dir buf default-directory))
+        (when (stringp directory)
+          (emacs-buffer-builtins--publish-native-buffer-directory buf directory))
+        (when public
+          (if inhibit-hooks
+              (puthash buf t nelisp-buffer--inhibited-hooks)
+            (run-hooks 'buffer-list-update-hook)))
         buf)))
 
 (defun nelisp-get-buffer (name)
@@ -13043,6 +13061,24 @@ The character before POS sits at POS - 2 in the 0-based text."
         (when (> pos start)
           (aset m 2 (if (> pos end) (- pos delta) start)))))))
 
+(defvar nelisp--delete-marker-undo nil
+  "Buffer requesting undo marker records, then the records from its deletion.")
+
+(defun nelisp-buffer--deletion-marker-adjustments (buffer from to &optional shift)
+  "Return undo adjustments for markers in BUFFER between FROM and TO.
+When SHIFT is non-nil, also adjust the markers for that deletion."
+  (let ((length (- to from)) records)
+    (nelisp-buffer--do-markers (marker buffer)
+      (let ((pos (aref marker 2)))
+        (when (<= from pos to)
+          (let ((back (- (if (eq (aref marker 0) 'nelisp-marker-ins) to from)
+                         pos)))
+            (unless (= back 0)
+              (push (cons marker back) records))))
+        (when (and shift (> pos from))
+          (aset marker 2 (if (> pos to) (- pos length) from)))))
+    records))
+
 (defun nelisp-buffer--shift-text-properties-on-insert (buf at len)
   "Grow B's intervals for LEN characters inserted at 1-based AT, the new text
 inheriting by stickiness (GNU offset_intervals)."
@@ -13201,7 +13237,10 @@ properties to maintain (`nelisp-insert' with a string does those).  The bookkeep
       (setf (nelisp-buffer-tick b)
             (+ (nelisp-buffer-tick b) (nelisp--case-modiff-ticks delta)))
       (when (nelisp-buffer-markers b)
-        (nelisp-buffer--shift-markers-on-delete b s e))
+        (if (eq b nelisp--delete-marker-undo)
+            (setq nelisp--delete-marker-undo
+                  (nelisp-buffer--deletion-marker-adjustments b s e t))
+          (nelisp-buffer--shift-markers-on-delete b s e)))
       (when ovt
         (nelisp-buffer--shift-overlays-on-delete b s e))
       (when (nelisp-buffer-text-properties b)
@@ -14675,12 +14714,7 @@ under `narrow-to-region' both answer the narrowed bound)."
      ((stringp buffer-or-name)
       (when (= (length buffer-or-name) 0)
         (signal 'error (list "Empty string for buffer name is not allowed")))
-      (if inhibit-buffer-hooks
-          (or (nelisp-get-buffer buffer-or-name)
-              (let ((buffer (nelisp-get-buffer-create buffer-or-name)))
-                (puthash buffer t nelisp-buffer--inhibited-hooks)
-                buffer))
-        (nelisp-get-buffer-create buffer-or-name)))
+      (nelisp-get-buffer-create buffer-or-name t inhibit-buffer-hooks))
      (t (signal 'wrong-type-argument (list 'stringp buffer-or-name))))))
 ;; feat/standalone-agent-compat: `generate-new-buffer-name' is a real Emacs
 ;; primitive (buffer.c), not a `subr-x'/library function, so the agent host
@@ -19187,12 +19221,6 @@ nil, matching the honest answer for every variable here.
     (fset 'nelisp-generate-new-buffer
           (lambda (name)
             (nelisp-buffer--inherit-dir (funcall old name) default-directory))))
-  (let ((old (symbol-function 'nelisp-get-buffer-create)))
-    (fset 'nelisp-get-buffer-create
-          (lambda (name)
-            (if (gethash name nelisp-buffer--registry)
-                (funcall old name)
-              (nelisp-buffer--inherit-dir (funcall old name) default-directory)))))
   ;; Buffers that already exist (*scratch*, ...) are local too.
   (dolist (buf (copy-sequence nelisp-buffer--order))
     (when (buffer-live-p buf)
@@ -19378,28 +19406,82 @@ The saved point is a marker that follows edits in the original buffer."
              (progn ,@body)
            (nelisp--restore-excursion ,m))))))
 
+(defconst nelisp--line-index-stride 8192
+  "Maximum character distance between line-index checkpoints.")
+
+(defvar nelisp--line-index-cache (make-hash-table :test 'eq :weakness 'key)
+  "Per-buffer newline prefixes, valid for one character modification tick.")
+
+(defun nelisp--line-index-prefix (buffer offset)
+  "Count newlines before 0-based OFFSET in BUFFER using sparse checkpoints."
+  (let* ((stride nelisp--line-index-stride)
+         (tick (buffer-chars-modified-tick buffer))
+         (state (gethash buffer nelisp--line-index-cache))
+         (fresh (not (and state (eql tick (aref state 0))))))
+    (when fresh
+      (setq state (vector tick (make-vector (1+ (/ (nelisp-buffer-len buffer) stride)) 0)
+                          0 0 0))
+      (puthash buffer state nelisp--line-index-cache))
+    (let* ((near (aref state 3))
+           (count
+            (cond
+             (fresh (nelisp--gb-count-nl buffer 0 offset))
+             ((<= (abs (- offset near)) 256)
+                (if (< offset near)
+                    (- (aref state 4) (nelisp--gb-count-nl buffer offset near))
+                  (+ (aref state 4) (nelisp--gb-count-nl buffer near offset))))
+             (t
+              (let* ((prefixes (aref state 1))
+                     (checkpoint (/ offset stride))
+                     (filled (aref state 2))
+                     (end (* filled stride)))
+                (while (< filled checkpoint)
+                  (let ((next (+ end stride)))
+                    (aset prefixes (1+ filled)
+                          (+ (aref prefixes filled) (nelisp--gb-count-nl buffer end next)))
+                    (setq filled (1+ filled) end next)))
+                (aset state 2 filled)
+                (+ (aref prefixes checkpoint)
+                   (nelisp--gb-count-nl buffer (* checkpoint stride) offset)))))))
+      (aset state 3 offset)
+      (aset state 4 count)
+      count)))
+
+(defun nelisp--count-buffer-newlines (buffer lo hi)
+  "Count newlines between validated 1-based positions LO and HI."
+  (let ((start (1- lo)) (end (1- hi)))
+    (if (<= (- end start) nelisp--line-index-stride)
+        (nelisp--gb-count-nl buffer start end)
+      (- (nelisp--line-index-prefix buffer end)
+         (if (= start 0) 0 (nelisp--line-index-prefix buffer start))))))
+
+(defun nelisp-buffer-newline-count-between (beg end &optional buffer)
+  "Count newline characters in the half-open range [BEG, END) of BUFFER.
+BUFFER defaults to the current buffer.  Positions are 1-based character
+positions and can lie outside the accessible portion.  Point is unchanged."
+  (let* ((buf (or buffer nelisp--current-buffer))
+         (limit (1+ (nelisp-buffer-len buf))))
+    (unless (and (integerp beg) (integerp end) (<= 1 beg end limit))
+      (signal 'args-out-of-range (list beg end)))
+    (nelisp--count-buffer-newlines buf beg end)))
+
+(defun nelisp-buffer-line-index (buffer pos &optional widen)
+  "Return the 1-based line at POS in BUFFER without moving point.
+Without WIDEN, count from the accessible beginning and clamp POS to
+the accessible portion.  With WIDEN, count from the start of the buffer.
+For the first visible line, pass the window's start as POS."
+  (let ((lo (if widen 1 (nelisp-point-min buffer)))
+        (hi (if widen (1+ (nelisp-buffer-len buffer)) (nelisp-point-max buffer))))
+    (1+ (nelisp--count-buffer-newlines buffer lo (max lo (min pos hi))))))
+
 (defun nelisp--line-number-at (pos buf)
-  "1-based line number of POS in BUF, counting newlines from
-`point-min' (this substrate has no buffer narrowing, so that is also
-the absolute count Emacs's own ABSOLUTE argument would give -- probed
-against Emacs 30.1: on buffer text \"a\\nb\\nc\", position 3 (the `b')
-is line 2)."
+  "Return the 1-based line number of accessible POS in BUF.
+Count from BUF's accessible beginning without moving point."
   (let* ((lo (nelisp-point-min buf))
-         (hi (nelisp-point-max buf))
-         (target pos)
-         (nelisp--current-buffer buf)
-         (n 1))
-    (unless (and (>= target lo) (<= target hi))
-      (signal 'args-out-of-range (list target lo hi)))
-    ;; Materialize the prefix once and count its newlines with the
-    ;; standalone's native byte scanner.  `search-forward' reconstructs the
-    ;; whole buffer substring on every match, while a Lisp loop still pays
-    ;; interpreted overhead per character.  The substring ends before POS,
-    ;; so a newline at POS remains part of the current line.
-    (let* ((text (nelisp-buffer-substring lo target buf))
-           (count (str-count-nl text (string-bytes text))))
-      (setq n (+ n count)))
-    n))
+         (hi (nelisp-point-max buf)))
+    (unless (<= lo pos hi)
+      (signal 'args-out-of-range (list pos lo hi)))
+    (1+ (nelisp--count-buffer-newlines buf lo pos))))
 
 (unless (fboundp 'line-number-at-pos)
   (defun line-number-at-pos (&optional pos absolute)
@@ -19415,8 +19497,7 @@ is line 2)."
         (setq position (min position (nelisp-point-max buf))))
       (if (<= position start)
           1
-        (let ((text (nelisp-buffer-substring start position buf)))
-          (1+ (str-count-nl text (string-bytes text))))))))
+        (1+ (nelisp--count-buffer-newlines buf start position))))))
 
 ;; A FIFTH name, not in Doc 204 §3 P5's own table: found the same way
 ;; that table's own four were found -- running `nl-parens-check-file'
@@ -28628,34 +28709,7 @@ argument end extends over right padding (textprop.c:2123)."
 
 (unless (fboundp 'type-of)
   (defun type-of (x)
-    "Return a symbol naming the primitive type of X (Doc 22 A13).
-Callable conses report `function'/`subr'; otherwise composed from the
-native predicates.
-
-A hash table and a record both fell through to the final catchall
-below and misreported `cons' -- measured directly, not assumed: this
-substrate's hash tables are internally a tagged cons (`consp'/`listp'
-both answer t for one, `car' exposes the internal `[hash-table ...]'
-vector), so the plain `(consp x) 'cons)' branch below already caught
-them before this fix and had to be pre-empted, not merely supplemented
--- and a record's `consp' is nil, so it fell all the way to the final
-`(t 'cons)' default with nothing catching it earlier either.  The
-record branch returns `(aref x 0)', matching Emacs 31.1's own
-`Ftype_of' (verified: `(type-of (record 'foo 1))' -> `foo', and
-`(type-of (record 42 1))' -> `42' -- a non-symbol first slot is
-returned verbatim), except that a first slot which is itself a record
-of more than one slot -- a class object -- yields that record's slot 1,
-the class name (`(type-of (record (record 'cls 'myname) 1))' ->
-`myname', `(type-of (record (record 'cls) 1))' -> `#s(cls)').
-Records are tested first: `recordp' is native from the start, nothing
-earlier in the chain answers t for a record, and record types are what
-struct predicates ask about most.
-`cl-type-of' does not exist in this runtime (verified: `fboundp' is
-nil), so there is nothing else to update for that name."
-    ;; libcomp: GNU `Ftype_of' is one switch on the tag; the common
-    ;; immediate types are tested first here, before the tests that call
-    ;; out (char-table, hash table, function kinds).  None of them is a
-    ;; char-table, record or hash table (a hash table is a tagged cons).
+    "Return X's basic GNU Emacs type, or the name stored in a record."
     (cond
      ((null x) 'symbol)
      ((stringp x) 'string)
@@ -28667,11 +28721,25 @@ nil), so there is nothing else to update for that name."
      ;; library call (about 3 us of the former 4.8 us for a buffer).  The
      ;; only record char-table is the bootstrap syntax table, and a record
      ;; is never a native sub-char-table.
-     ((nelisp--native-recordp x)
-      (let ((ty (aref x 0)))
-        (cond ((and (eq ty 'nelisp--syntax-table) (char-table-p x)) 'char-table)
-              ((and (nelisp--native-recordp ty) (> (length ty) 1)) (aref ty 1))
-              (t ty))))
+     ;; A short, explicit mapping leaves ordinary record names and class
+     ;; objects alone. The record slots retain their internal tags.
+     ((recordp x)
+      (let ((tag (aref x 0)))
+        (cond
+         ((symbolp tag)
+          (or (cdr (assq tag '((nelisp-buffer . buffer)
+                              (nelisp-ec-buffer . buffer)
+                              (emacs-window . window)
+                              (emacs-frame . frame)
+                              (nelisp-marker . marker)
+                              (nelisp-marker-ins . marker)
+                              (nelisp-overlay . overlay)
+                              (emacs-window-configuration . window-configuration))))
+              (if (and (eq tag 'nelisp--syntax-table) (char-table-p x))
+                  'char-table
+                tag)))
+         ((and (recordp tag) (> (length tag) 1)) (aref tag 1))
+         (t tag))))
      ;; No char-table is a cons or a float (a library char-table is a
      ;; vector, a native one an opaque object); `char-table-p' is a library
      ;; call (about 1.5 us).
@@ -28685,15 +28753,28 @@ nil), so there is nothing else to update for that name."
      ;; A Lisp primitive (a marked closure) reports as the subr it stands for.
      ((nelisp--lisp-primitive-p x) 'subr)
      ((nelisp--closure-p x) 'interpreted-function)
-     ((and (consp x) (eq (car x) 'builtin)) 'subr)
+     ((consp x)
+      (let ((tag (car x)))
+        (cond
+         ((eq tag 'builtin) 'subr)
+         ((memq tag '(emacs-cc-font-2--font-spec font-spec)) 'font-spec)
+         ((eq (car-safe tag) 'nemacs-frame) 'frame)
+         (t 'cons))))
      ((and (fboundp 'subrp) (subrp x)) 'subr)
-     ((consp x) 'cons)
      ((symbolp x) 'symbol)
      ((symbol-with-pos-p x) 'symbol-with-pos)
      ((stringp x) 'string)
      ((integerp x) 'integer)
      ((floatp x) 'float)
-     ((vectorp x) 'vector)
+     ((vectorp x)
+      (let ((tag (and (> (length x) 0) (aref x 0))))
+        (cond
+         ((memq tag '(font-spec font-entity font-object)) tag)
+         ((eq tag 'emacs-server-client-polyfills-terminal) 'terminal)
+         ((memq tag '(nelisp-buffer-pipe emacs-process-fallback network-process
+                       pipe-process :emacs-process-events #x70726f63))
+          (if (processp x) 'process 'vector))
+         (t 'vector))))
      ((and (fboundp 'bool-vector-p) (bool-vector-p x)) 'bool-vector)
      (t 'cons))))
 
@@ -31779,12 +31860,12 @@ function cell remains a special-form object; ordinary advice cannot wrap it."
     (when (= result -32)
       (signal 'file-error (list "Write error" "Broken pipe" filename)))
     (>= result 0)))
-;; strings1: ASCII fast path for `upcase'/`downcase'.  Defined before
+;; Native simple path for `upcase'/`downcase'.  Defined before
 ;; the bytecode providers freeze `upcase'/`downcase' (F2 U2b below); the Lisp
 ;; core `nelisp--case-object' remains the reference and the fallback.  MODE is 0 for
 ;; downcase and 1 for upcase.  The native answer is used only when it is exact
-;; (ASCII char or ASCII-only string, a case table with its derived slots,
-;; every ASCII entry mapping inside ASCII, no text properties on the string);
+;; (a prepared case table, a character independent of the buffer's byte
+;; conversion or an ASCII-only string with ASCII mappings and no properties);
 ;; this is also the call a case-region implementation can make per character
 ;; or per string: (nelisp--casify-simple OBJECT MODE ACTION).
 (defun nelisp--casify-simple (object mode action)
@@ -32247,6 +32328,15 @@ function cell remains a special-form object; ordinary advice cannot wrap it."
         (setq tail (cdr tail))))
     (setq i (1+ i)))
   (unless (and set-cell current-cell) (error "Missing runtime buffer function cells"))
+  (set 'nelisp--bytecode-buffer-owners
+       (vector current-cell current-value set-cell set-value
+               'nelisp--current-buffer 'nelisp-buffer--current
+               (symbol-function 'nelisp--restore-current-buffer)
+               (symbol-function 'point-marker)
+               (symbol-function 'nelisp--restore-excursion)
+               (symbol-function 'nelisp--save-restriction)
+               (symbol-function 'nelisp--restore-restriction)
+               'nelisp-buffer--registry))
   (let ((functions (nelisp-bytecode-buffer-bridge set-cell current-cell set-value current-value)))
     (fset 'nelisp--buffer-runtime-owned-p (nth 0 functions))
     (fset 'nelisp--bytecode-current-buffer (nth 1 functions))
