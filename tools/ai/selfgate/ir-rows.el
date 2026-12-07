@@ -349,9 +349,6 @@ defcustom and defun evaluation."
     (funcall loop 2)
     (funcall loop n)))
 
-(defvar selfgate-apply-function (symbol-function '+))
-(defvar selfgate-apply-arguments '(1 2))
-
 (defun selfgate-ap (n)
   "Spread a run-time argument list to the variadic addition subr."
   (let ((loop (byte-compile
@@ -372,9 +369,6 @@ defcustom and defun evaluation."
     (funcall loop 2)
     (funcall loop n)))
 
-(defvar nelisp--fx-table)
-(defvar selfgate-fx-countdown-key (list 'selfgate-fx-countdown))
-
 (defun selfgate-fx (n)
   "Call a prepared function between writes to a separate FX countdown."
   (eval '(defun selfgate-fx-callee (arg) (identity arg)) t)
@@ -387,6 +381,24 @@ defcustom and defun evaluation."
                           count (1- count)))))))
     (funcall loop 2)
     (funcall loop n)))
+
+(defun selfgate-sps (n)
+  "Take a short slice of a 3,000-character string with 30 face runs."
+  (let ((string (make-string 3000 ?x)))
+    (dotimes (i 30)
+      (put-text-property (* i 100) (+ (* i 100) 60) 'face 'bold string))
+    (let ((step (byte-compile (lambda (source) (substring source 15 25)))))
+      (dotimes (_ n)
+        (setq selfgate-sink (funcall step string))))))
+
+(defun selfgate-aca (n)
+  "Apply ANSI colors to one 600-line string."
+  (require 'ansi-color)
+  (let ((string (apply #'concat (make-list 600 "\e[31mred\e[0m plain\n")))
+        (step (byte-compile (lambda (source) (ansi-color-apply source)))))
+    (dotimes (_ n)
+      (let ((ansi-color-context nil))
+        (setq selfgate-sink (funcall step string))))))
 
 (defun selfgate-fne (n)
   "Read the final extension of a multi-dot absolute file name."
