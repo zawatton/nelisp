@@ -42,3 +42,9 @@ dfv	20000	13778
 wlp	20000	34460
 # Ordinary record type-of on r67, with the row loaded from source.
 to	20000	9915
+# Buffer printers on r70 (bebee0c0c), Callgrind 3.24.0.
+# Medians of three fresh N=0/N=iterations pairs.
+# pbs repeat range 1476364..1476371.
+pbs	1000	1476366
+# pbb repeat range 352307840..352308835.
+pbb	10	352308058
