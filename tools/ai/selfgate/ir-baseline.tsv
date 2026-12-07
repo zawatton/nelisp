@@ -42,3 +42,11 @@ dfv	20000	13778
 wlp	20000	34460
 # Ordinary record type-of on r67, with the row loaded from source.
 to	20000	9915
+# Character properties and case on r70 (bebee0c0c), Callgrind 3.24.0.
+# Medians of three fresh N=0/N=20000 pairs, pinned per row.
+# gcp repeat range 142611..142612.
+gcp	20000	142611
+# cup repeat range 97102..97102.
+cup	20000	97102
+# ucj repeat range 55699..55699.
+ucj	20000	55699

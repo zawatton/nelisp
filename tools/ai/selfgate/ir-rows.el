@@ -232,6 +232,31 @@ defcustom and defun evaluation."
     (dotimes (_ n)
       (setq selfgate-sink (type-of object)))))
 
+(defun selfgate-gcp (n)
+  "Look up the general category of an ASCII lowercase letter."
+  (unless (eq (get-char-code-property ?a 'general-category) 'Ll)
+    (error "Unexpected general category"))
+  (dotimes (i n)
+    (setq selfgate-sink (get-char-code-property (+ ?a (% i 26)) 'general-category)))
+  (when (> n 0)
+    (unless (eq selfgate-sink 'Ll) (error "Unexpected general category"))))
+
+(defun selfgate-cup (n)
+  "Test the Unicode case of an ASCII uppercase letter."
+  (unless (char-uppercase-p ?A) (error "Unexpected uppercase predicate"))
+  (dotimes (i n)
+    (setq selfgate-sink (char-uppercase-p (+ ?A (% i 26)))))
+  (when (> n 0)
+    (unless selfgate-sink (error "Unexpected uppercase predicate"))))
+
+(defun selfgate-ucj (n)
+  "Uppercase a fullwidth Latin character."
+  (dotimes (i n)
+    (setq selfgate-sink (upcase (+ ?ａ (% i 26)))))
+  (when (> n 0)
+    (unless (= selfgate-sink (+ ?Ａ (% (1- n) 26)))
+      (error "Unexpected fullwidth uppercase character"))))
+
 (defun selfgate-run ()
   "Run the row named by SELFGATE_ROW for SELFGATE_N iterations."
   (setq gc-cons-threshold most-positive-fixnum)
