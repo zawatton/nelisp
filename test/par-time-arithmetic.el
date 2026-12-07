@@ -1,0 +1,41 @@
+;;; par-time-arithmetic.el --- GNU timestamp arithmetic parity -*- lexical-binding: t; -*-
+
+(defun par-time-arithmetic-result (operation a b)
+  (condition-case err
+      (funcall operation a b)
+    (error (list (car err) (error-message-string err)))))
+
+(defun par-time-arithmetic-row (label a b)
+  (prin1 (list label current-time-list
+               (par-time-arithmetic-result 'time-add a b)
+               (par-time-arithmetic-result 'time-subtract a b)))
+  (terpri))
+
+(let ((forms '((list2 (26700 12345) (-3 65000))
+               (list4 (26700 12345 678901 234000) (26700 12000 0 0))
+               (float -0.125 3.5)
+               (ticks (-12345 . 7) (521 . 1000000000000)))))
+  (dolist (current-time-list '(t nil))
+    (dolist (left forms)
+      (dolist (right forms)
+        (par-time-arithmetic-row (list (car left) (car right))
+                                 (nth 1 left) (nth 2 right))))
+    (dolist (example '((add-premise (26700 12345 678901 234000) (0 1 0 0))
+                       (negative-borrow (-26700 0 0 0) (0 0 0 1))
+                       (negative-exact (-26700 0 0 0) (0 1 0 0))
+                       (overflowing-components (0 -1 -1000001 2000002) (0 65537 1 -3))
+                       (wide-seconds (1208925819614629174706177 65535 999999 999999)
+                                     (0 0 0 1))
+                       (two-wide-rates (18446744073709551672 . 9223372036854775837)
+                                       (-18446744073709551670 . 9223372036854775837))
+                       (mixed-wide-rates (-18446744073709551717 . 9223372036854775837)
+                                         (123456789123456789123456789 . 1208925819614629174706189))
+                       (dotted-list (0 59 . 123) (0 0 1))
+                       (invalid-frequency (123 . 0) (0 0))
+                       (invalid-seconds (0 invalid) (0 0))
+                       (invalid-subseconds (0 0 0 1.5) (0 0))))
+      (apply #'par-time-arithmetic-row example))
+    (prin1 (list 'identical current-time-list
+                 (time-subtract nil nil)
+                 (time-subtract 'invalid 'invalid)))
+    (terpri)))
