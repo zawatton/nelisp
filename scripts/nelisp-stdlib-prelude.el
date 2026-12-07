@@ -34595,8 +34595,10 @@ are skipped.")
               ;; A symbol in the function cell can still refer to a macro.
               (let ((installed (symbol-function name)))
                 (when (or (symbolp installed) (eq (car-safe installed) 'macro))
-                  (nelisp--fx-check-macro name)))
-              (nelisp--fx-defer name)
+                  (nelisp--fx-check-macro name))
+                ;; Byte-code functions have no Lisp closure body to register.
+                (unless (byte-code-function-p installed)
+                  (nelisp--fx-defer name)))
               (nelisp--fx-retry-waiters name)
               (condition-case nil (nelisp--fx-retry-errored) (error nil)))))))
 
