@@ -25,6 +25,10 @@ bs	1	502382005
 pp	8	142666468
 fs	1	735736734
 fl	1	2133033227
+# Partial syntax scans on r85 (33596025b), Callgrind 3.24.0.
+# Two fresh N=0/N=4 pairs per row; repeat spread: pps 0.009%, ppc 0.001%.
+pps	4	442895187
+ppc	4	677027941
 # JSON: medians of three fresh Callgrind pairs on r64 (60aabfa71).
 # jp range 199852536..199855338.
 # js range 112287031..112290254.

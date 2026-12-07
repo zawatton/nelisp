@@ -159,6 +159,45 @@ load evaluates them.")
     (dotimes (_ n)
       (setq selfgate-sink (parse-partial-sexp (point-min) (point-max))))))
 
+(defconst selfgate-pps-line
+  "(defun syntax-sample (x) (list \"sample text\" (1+ (min x 9)))) ; trailing sample comment...\n")
+
+(defun selfgate-pps-buffer ()
+  (emacs-lisp-mode)
+  (dotimes (_ 300) (insert selfgate-pps-line)))
+
+(defun selfgate-pps (n)
+  "Check the depth after parsing a 27 KB Emacs Lisp fixture."
+  (with-temp-buffer
+    (selfgate-pps-buffer)
+    (let ((step (byte-compile
+                 '(lambda ()
+                    (nth 0 (parse-partial-sexp 1 (point-max)))))))
+      (unless (eql (funcall step) 0)
+        (error "Unexpected parse-partial-sexp warm-up depth"))
+      (dotimes (_ n)
+        (unless (eql (funcall step) 0)
+          (error "Unexpected parse-partial-sexp depth"))))))
+
+(defun selfgate-ppc (n)
+  "Check successive syntax-ppss states at 20 positions in the fixture."
+  (with-temp-buffer
+    (selfgate-pps-buffer)
+    (let ((positions nil)
+          (step (byte-compile
+                 '(lambda (positions)
+                    (dolist (position positions)
+                      (unless (eql (car (syntax-ppss position)) 0)
+                        (error "Unexpected syntax-ppss depth")))))))
+      (dotimes (i 20)
+        (push (+ (point-min) (* (1+ i) 15 (length selfgate-pps-line)))
+              positions))
+      (setq positions (nreverse positions))
+      (funcall step positions)
+      (dotimes (_ n)
+        (syntax-ppss-flush-cache (point-min))
+        (funcall step positions)))))
+
 (defun selfgate-fs (n)
   "Walk a generated 8 KB Emacs Lisp buffer one forward sexp at a time."
   (with-temp-buffer
