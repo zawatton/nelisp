@@ -1327,42 +1327,52 @@ returning from code that may call the callback."
          (index (max 0 (/ (- from base) width)))
          (char (+ base (* width index)))
          (end (min to (1- (+ base (* width (length slots))))))
+         (last (/ (- end base) width))
          (default (emacs-char-table--raw-ref table emacs-char-table--i-default)))
     (while (<= char end)
-      (let ((entry (if native (nelisp--raw-aref slots index) (aref slots index)))
-            (next (+ char width)))
-        (cond
-         ((and entry (> width 1) (emacs-char-table--topology-node-p entry))
-          (let ((children (aref entry 1)))
-            (when (>= to next)
-              (setcdr range (1- next)))
-            (setq value (emacs-char-table--map-owned-slots
-                         function table children char (/ width (length children))
-                         range value data)))
-          (setcdr range to)
-          (setq default (emacs-char-table--raw-ref table emacs-char-table--i-default)))
-         (t
-          (setq entry (or entry default))
-          (unless (eq value entry)
-            (let ((parent (and (null value)
-                               (emacs-char-table--raw-ref
-                                table emacs-char-table--i-parent))))
-              (when parent
-                (setcdr range (1- char))
-                (setq value (emacs-char-table--map-owned-parent
-                             function parent range data))
-                (setq default (emacs-char-table--raw-ref
-                               table emacs-char-table--i-default)))
-              (when (and value (or (null parent) (not (eq value entry))))
-                (setcdr range (1- char))
-                (emacs-char-table--map-owned-call function range value data)
-                (setq default (emacs-char-table--raw-ref
-                               table emacs-char-table--i-default))))
-            (setq value entry)
-            (setcar range char)
-            (setcdr range to))))
-        (setq index (1+ index)
-              char next)))
+      (let ((entry (if native (nelisp--raw-aref slots index) (aref slots index))))
+        (if (or entry default value)
+            (let ((next (+ char width)))
+              (cond
+               ((and entry (> width 1) (emacs-char-table--topology-node-p entry))
+                (let ((children (aref entry 1)))
+                  (when (>= to next)
+                    (setcdr range (1- next)))
+                  (setq value (emacs-char-table--map-owned-slots
+                               function table children char (/ width (length children))
+                               range value data)))
+                (setcdr range to)
+                (setq default (emacs-char-table--raw-ref table emacs-char-table--i-default)))
+               (t
+                (setq entry (or entry default))
+                (unless (eq value entry)
+                  (let ((parent (and (null value)
+                                     (emacs-char-table--raw-ref
+                                      table emacs-char-table--i-parent))))
+                    (when parent
+                      (setcdr range (1- char))
+                      (setq value (emacs-char-table--map-owned-parent
+                                   function parent range data))
+                      (setq default (emacs-char-table--raw-ref
+                                     table emacs-char-table--i-default)))
+                    (when (and value (or (null parent) (not (eq value entry))))
+                      (setcdr range (1- char))
+                      (emacs-char-table--map-owned-call function range value data)
+                      (setq default (emacs-char-table--raw-ref
+                                     table emacs-char-table--i-default))))
+                  (setq value entry)
+                  (setcar range char)
+                  (setcdr range to))))
+              (setq index (1+ index)
+                    char next))
+          ;; A nil slot cannot end a pending nil run or call the mapper.
+          ;; Scan only slot indices until traversal can observe a change.
+          (setq index (1+ index))
+          (while (and (<= index last)
+                      (not (if native (nelisp--raw-aref slots index)
+                             (aref slots index))))
+            (setq index (1+ index)))
+          (setq char (+ base (* width index))))))
     value))
 
 (defun emacs-char-table--map-owned (function table &optional data)
