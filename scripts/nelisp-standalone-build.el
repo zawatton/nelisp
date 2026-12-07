@@ -37026,6 +37026,31 @@ bytes are written into a fresh 8-byte buffer instead."
            (if (if (> (nl_vector_length filter) 1)
                    (/= (nl_vector_slot_word filter 1) 3) 0)
                256 0))))
+    ;; The unfiltered walk visits the same slots in the same order. Check
+    ;; aligned groups once so a live slot does not cause the remaining group
+    ;; to be re-read as a series of overlapping groups.
+    (defun wf_obarray_next_symbol_slot (slot end)
+      (let* ((match end))
+        (seq
+         (while (< slot end)
+           (if (if (= (logand slot 127) 0)
+                   (if (<= (+ slot 128) end)
+                       (= (logior
+                           (logior (ptr-read-u64 slot 0) (ptr-read-u64 slot 16))
+                           (logior
+                            (logior (ptr-read-u64 slot 32) (ptr-read-u64 slot 48))
+                            (logior
+                             (logior (ptr-read-u64 slot 64) (ptr-read-u64 slot 80))
+                             (logior (ptr-read-u64 slot 96) (ptr-read-u64 slot 112)))))
+                          0)
+                     0)
+                 0)
+               (setq slot (+ slot 128))
+             (let* ((len (ptr-read-u64 slot 0)))
+               (if (if (> len 0) (= (logand len 4611686018427387904) 0) 0)
+                   (seq (setq match slot) (setq slot end))
+                 (setq slot (+ slot 16))))))
+         match)))
     ;; Every vacant group skips four slots. This leaf scan keeps the raw
     ;; cursor separate from the result builder and runs without a safepoint.
     (defun wf_obarray_next_match (slot end bytes n first)
@@ -37194,7 +37219,9 @@ bytes are written into a fresh 8-byte buffer instead."
                 (seq
                  ;; Skip vacant groups without materializing symbols, keeping
                  ;; slot order and re-reading the filter after each callback.
-                 (setq slot (wf_obarray_next_match slot end bytes n first))
+                 (setq slot (if (= filter 3)
+                                (wf_obarray_next_symbol_slot slot end)
+                              (wf_obarray_next_match slot end bytes n first)))
                  (if (< slot end)
                      (seq
                       (if (= (nl_intern_slot_unbound_marker_p slot) 0)
