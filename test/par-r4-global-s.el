@@ -4,6 +4,12 @@
   (prin1 (list 'initially-bound name (boundp name)))
   (terpri))
 
-(defvar s 'par-r4-initial-value)
+(defvar s "0123456789abcdefghijklmnopqrstuvwxyz")
 (prin1 (list 'after-defvar (symbol-value 's)))
 (terpri)
+
+(let ((compiled (byte-compile (lambda () (substring s 15 25)))))
+  (prin1 (list 'compiled-substring
+               (condition-case err (funcall compiled)
+                 (error err))))
+  (terpri))

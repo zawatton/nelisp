@@ -2,4 +2,5 @@
 (initially-bound sym nil)
 (initially-bound needed nil)
 (initially-bound output nil)
-(after-defvar par-r4-initial-value)
+(after-defvar "0123456789abcdefghijklmnopqrstuvwxyz")
+(compiled-substring "fghijklmno")
