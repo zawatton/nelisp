@@ -1,0 +1,86 @@
+selfgate-receipt v1
+status: FAIL
+tree: d45101291e3b1ddfced5e6c1cdfa2d1c20c63178
+commit: 213c741cdfb370840e463c15aab436b8a8344340
+base: 33596025bf6adbb61297f56bc4f5026072367859
+targets: rmj rmj4 rcj
+date: 2026-12-07T22:38Z
+ok vendor
+ok rust
+ok pins
+ok goldens (1 checked with GNU Emacs 31.1)
+ok par (ROWS=302 MATCH=299)
+ok size (payload 12116711, base 12142181, delta -25470)
+ok unsafe (4 <= base 4)
+FAIL ir: fa +0.31% (139644 vs 139208 Ir), limit +0.3%
+FAIL ir: aca +24.71% (654296887 vs 524673650 Ir), limit +0.3%
+FAIL ir: dcl +41.52% (3260541 vs 2303864 Ir), limit +0.3%
+FAIL ir: dcl-eval +72.79% (5161232 vs 2987053 Ir), limit +0.3%
+ir rows: mapc +0.00% la -0.16% vp +0.00% hp +0.00% sm -0.45% dv -0.05% fa +0.31% sl +0.00% pe -0.06% native-fx +0.00% df -0.09% rd +0.00% ri +0.02% sf +0.00% mc -0.00% bs -0.16% pp -0.10% fs -0.14% fl +0.01% jp +0.00% js -0.01% sk -0.46% cs +0.00% fw -0.21% bw -0.20% cap +0.02% wtb +0.00% blv +0.00% dfv +0.01% wlp +0.00% to +0.00% spp +0.01% cmps -0.03% csv +0.22% gcp -0.01% cup -0.01% ucj +0.01% pbs -0.04% pbb -0.04% ac +0.00% ap -0.05% cb +0.00% fx -0.02% sps -2.29% aca +24.71% apr -0.27% fne -0.07% smf -2.77% smg -1.96% dcl +41.52% dcl-eval +72.79% dcl-elc -8.32% rmj -99.43% rmj4 -99.43% rcj -20.43%
+ir-table:
+  mapc	81191	81195	+0.00
+  la	62850	62752	-0.16
+  vp	1302	1302	+0.00
+  hp	1339	1339	+0.00
+  sm	13176	13117	-0.45
+  dv	8395	8391	-0.05
+  fa	139208	139644	+0.31
+  sl	1918	1918	+0.00
+  pe	465503	465227	-0.06
+  native-fx	3389	3389	+0.00
+  df	1216962	1215854	-0.09
+  rd	37574712133	37575040472	+0.00
+  ri	1917238250	1917528359	+0.02
+  sf	766080541	766086524	+0.00
+  mc	363147799	363147648	-0.00
+  bs	502382005	501585955	-0.16
+  pp	142666468	142518622	-0.10
+  fs	735736734	734698282	-0.14
+  fl	2133033227	2133184656	+0.01
+  jp	152304750	152308161	+0.00
+  js	84919765	84915498	-0.01
+  sk	862568025	858589731	-0.46
+  cs	14796	14796	+0.00
+  fw	39681	39599	-0.21
+  bw	40003	39923	-0.20
+  cap	788641	788766	+0.02
+  wtb	1498736	1498749	+0.00
+  blv	14539	14539	+0.00
+  dfv	12894	12895	+0.01
+  wlp	12065	12065	+0.00
+  to	7843	7843	+0.00
+  spp	11209	11210	+0.01
+  cmps	52813	52798	-0.03
+  csv	148973	149308	+0.22
+  gcp	41211	41207	-0.01
+  cup	47305	47302	-0.01
+  ucj	8013	8014	+0.01
+  pbs	676509	676208	-0.04
+  pbb	12760288	12754621	-0.04
+  ac	7096	7096	+0.00
+  ap	2049	2048	-0.05
+  cb	681	681	+0.00
+  fx	4024	4023	-0.02
+  sps	110651	108122	-2.29
+  aca	524673650	654296887	+24.71
+  apr	11499765	11468654	-0.27
+  fne	83554	83494	-0.07
+  smf	14540	14137	-2.77
+  smg	21839	21410	-1.96
+  dcl	2303864	3260541	+41.52
+  dcl-eval	2987053	5161232	+72.79
+  dcl-elc	325889623	298788507	-8.32
+  rmj	5515639486	31553886	-99.43
+  rmj4	22063694271	126042870	-99.43
+  rcj	46015994	36616847	-20.43
+
+notes:
+  Untouched r85 control commit 33596025bf6adbb61297f56bc4f5026072367859
+  Control instruction runs used CPU 1 and candidate runs used CPU 0.
+  row	pinned baseline Ir	untouched base Ir	candidate Ir
+  fa	139208	139638	139644
+  aca	524673650	654126857	654296887
+  dcl	2303864	3260894	3260541
+  dcl-eval	2987053	5161667	5161232
+  Matched-file csv check used the same generated cus-edit.elc on untouched r85.
+  csv retest measured 149047 Ir on r85 and 149308 Ir on the candidate.
