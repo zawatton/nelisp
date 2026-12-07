@@ -66,3 +66,5 @@ cb	20000	681
 fx	20000	0
 sps	2000	110637
 aca	1	533716534
+# file-name-extension, measured on untouched r81 (5d500caaa), Callgrind 3.24.0.
+fne	4000	173518
