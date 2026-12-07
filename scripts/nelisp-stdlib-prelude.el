@@ -31781,12 +31781,12 @@ function cell remains a special-form object; ordinary advice cannot wrap it."
     (when (= result -32)
       (signal 'file-error (list "Write error" "Broken pipe" filename)))
     (>= result 0)))
-;; strings1: ASCII fast path for `upcase'/`downcase'.  Defined before
+;; Native simple path for `upcase'/`downcase'.  Defined before
 ;; the bytecode providers freeze `upcase'/`downcase' (F2 U2b below); the Lisp
 ;; core `nelisp--case-object' remains the reference and the fallback.  MODE is 0 for
 ;; downcase and 1 for upcase.  The native answer is used only when it is exact
-;; (ASCII char or ASCII-only string, a case table with its derived slots,
-;; every ASCII entry mapping inside ASCII, no text properties on the string);
+;; (a prepared case table, a character independent of the buffer's byte
+;; conversion or an ASCII-only string with ASCII mappings and no properties);
 ;; this is also the call a case-region implementation can make per character
 ;; or per string: (nelisp--casify-simple OBJECT MODE ACTION).
 (defun nelisp--casify-simple (object mode action)

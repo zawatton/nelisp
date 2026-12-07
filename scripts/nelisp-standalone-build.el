@@ -14887,23 +14887,29 @@ argument (reachability + in-arena bounds checks).")
                              (setq i (+ i 1)))))
                     (mut-str-finalize sb sb) sb)))
            3)))
+    ((:lit "nelisp--unicode-property-ref") :word .
+     (let* ((table (wf_arg_word args 0))
+            (value (nl_lct_unicode_property_ref table (wf_arg_word args 1) env)))
+       (if (= value 0) table value)))
     ;; strings1: (nelisp--casify-fast OBJECT MODE TABLE), MODE 0 downcase / 1
-    ;; upcase.  An ASCII char or ASCII-only string mapped through the simple
-    ;; case table; nil sends the caller to the Lisp casify core.
+    ;; upcase.  A character or ASCII-only string mapped through the live
+    ;; simple case table; nil sends the caller to the Lisp casify core.
     ((:lit "nelisp--casify-fast") :word .
      (let* ((w (wf_arg_word args 0)) (wt (nl_val_tag w)) (mode (wf_argval args 1))
-            (tbl (nl_s1_case_table (wf_arg_word args 2) mode)))
-       (if (= tbl 0) 3
-         (if (= wt 2)
-             (let* ((c (nl_word_payload w)))
-               (if (< c 0) 3
-                 (if (> c 127) 3
-                   (let* ((m (nl_s1_case_map tbl c)))
-                     (if (< m 0) 3 (wf_write_int_w 0 m))))))
-           (if (= (m5_string_tag_p wt) 1)
-               (let* ((s (wf_arg_ptr args 0)))
-                 (if (= (m5_forced_multibyte_p s) 1) 3 (nl_s1_case_string s tbl)))
-             3)))))
+            (table (wf_arg_word args 2)))
+       (if (and (= wt 2) (>= (nl_word_payload w) 256))
+           (nl_s1_case_wide (nl_word_payload w) mode table env)
+         (let* ((tbl (nl_s1_case_table table mode)))
+           (if (= tbl 0) 3
+             (if (= wt 2)
+                 (let* ((c (nl_word_payload w)))
+                   (if (or (< c 0) (> c 127)) 3
+                     (let* ((m (nl_s1_case_map tbl c)))
+                       (if (< m 0) 3 (wf_write_int_w 0 m)))))
+               (if (= (m5_string_tag_p wt) 1)
+                   (let* ((s (wf_arg_ptr args 0)))
+                     (if (= (m5_forced_multibyte_p s) 1) 3 (nl_s1_case_string s tbl)))
+                 3)))))))
     ;; The optional TABLE selects live char-table slots for non-ASCII
     ;; characters.  A non-table non-nil value limits the kernel to ASCII.
     ((:lit "nelisp--string-width-fast") :word .
@@ -39728,6 +39734,28 @@ bytes are written into a fresh 8-byte buffer instead."
                               (nl_lct_owner_ref_depth parent c (+ depth 1) env)
                             0))))))))))))
     (defun nl_lct_owner_ref (ct c env) (nl_lct_owner_ref_depth ct c 0 env))
+    ;; Read the property and its decoder directly from owned table slots.
+    ;; Zero declines to Lisp for other representations, invalid arguments,
+    ;; and compressed leaves that still need to be expanded.
+    (defun nl_lct_unicode_property_ref (table char env)
+      (if (and (= (nl_val_tag char) 2)
+               (= (nl_ct_char_ok (nl_word_payload char)) 1)
+               (= (bf_nemacs_char_table_owned_vector_p table) 1)
+               (= (nl_lct_uniprop_p table) 1))
+          (let* ((extra (nl_vector_slot_word table 6)))
+            (if (and (= (nl_val_tag extra) 8) (= (vector-len extra) 5))
+                (let* ((value (nl_lct_owner_ref table (nl_word_payload char) env)))
+                  (if (and (/= value 0) (= (nl_val_tag value) 2)
+                           (= (nl_vector_slot_word extra 1) (nl_imm_int 0)))
+                      (let* ((values (nl_vector_slot_word extra 4))
+                             (index (nl_word_payload value)))
+                        (if (and (= (nl_val_tag values) 8) (>= index 0)
+                                 (< index (vector-len values)))
+                            (nl_vector_slot_word values index)
+                          value))
+                    value))
+              0))
+        0))
     (defun nl_lct_owner_set_try (ct c val env)
       (if (= (nl_ct_char_ok c) 0) 0
         (let* ((state (nl_lct_owner_state ct)))
@@ -46202,7 +46230,7 @@ backtrace printer needed `m5_prin1' and its own transitive closure.")
       nl--nthcdr nl-write-file nth nthcdr ptr-read-bytes ptr-read-u32 ptr-read-u64
       ptr-read-u8 ptr-write-bytes rassoc remhash set set-char-table-parent setcar setcdr
       rassq str-count-nl str-filter-prefix-lines str-kv-line str-line-start string-byte string<
-      string=)
+      string= nelisp--unicode-property-ref)
     ((2 . 3)
       try-completion all-completions test-completion assoc assoc-string gethash make-string wrf
       nelisp-process-read-output nelisp-socket-connect nelisp-socket-listen plist-get
@@ -53540,7 +53568,8 @@ value (matches the binary's M8 read+eval-loop driver)."
     "nelisp--native-pin-copy" "nelisp--native-pin-copy-v2"
     "nelisp--native-pin-eq-slots"
     "nelisp--symbol-global-cell-p"
-    "nelisp--native-runtime-contract-word")
+    "nelisp--native-runtime-contract-word"
+    "nelisp--unicode-property-ref")
     (when (nelisp-standalone--runtime-reload-enabled-p)
       '("nelisp--native-runtime-symbol-addr"))
     (when (nelisp-standalone--census-p)
@@ -78395,6 +78424,41 @@ retains the checkout default. Application outputs still go to OUTPUT."
             (let* ((p (nl_word_payload w)))
               (if (< p 0) c (if (< p 128) p -1)))
           (if (= tg 13) -1 c))))
+    ;; Select the simple map using the live table's derived slots.  Inspect
+    ;; the table layout once, then read the canonicalization and upcase
+    ;; slots directly.  A nil canonicalization slot needs the Lisp repair.
+    (defun nl_s1_case_wide_table (table mode)
+      (if (= (nl_val_tag table) 9)
+          (if (= (nl_val_tag (nl_s1_ext_word table 1)) 0) 3
+            (if (= mode 1) (nl_s1_ext_word table 0) table))
+        (if (= (bf_nemacs_char_table_owned_vector_p table) 1)
+            (let* ((extra (nl_vector_slot_word table 6)))
+              (if (and (= (nl_val_tag extra) 8) (> (vector-len extra) 1)
+                       (/= (nl_val_tag (nl_vector_slot_word extra 1)) 0))
+                  (if (= mode 1) (nl_vector_slot_word extra 0) table)
+                3))
+          3)))
+    ;; Numeric casing for characters independent of the buffer's multibyte
+    ;; flag (casefiddle.c:248).  Keep modifier bits and use the live slots,
+    ;; including any edits since set-case-table.  Nil declines to Lisp.
+    (defun nl_s1_case_wide (object mode table env)
+      (let* ((c (logand object 4194303)))
+        (if (or (> object 264241152) (< c 256) (> mode 1) (< mode 0))
+            3
+          (let* ((mapping (nl_s1_case_wide_table table mode))
+                 (value (if (= (nl_val_tag mapping) 9)
+                            (nl_ct_get_box_w (nl_word_payload mapping) c 0)
+                          (if (= (bf_nemacs_char_table_owned_vector_p mapping) 1)
+                              (nl_lct_owner_ref mapping c env)
+                            0))))
+            (if (= value 0) 3
+              (let* ((tag (nl_val_tag value)))
+                (if (= tag 2)
+                    (let* ((mapped (nl_word_payload value)))
+                      (if (> mapped 4194303) 3
+                        (wf_write_int_w 0 (logior (logand object 264241152)
+                                                  (if (< mapped 0) c mapped)))))
+                  (if (= tag 13) 3 (wf_write_int_w 0 object)))))))))
     ;; New string with every byte of ASCII-only S mapped through TBL, or nil.
     (defun nl_s1_case_string (s tbl)
       (let* ((n (m5_strlen s)) (sb (alloc-bytes 32 8)) (i 0)
