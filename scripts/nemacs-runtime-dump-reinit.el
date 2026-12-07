@@ -186,7 +186,10 @@ the Lisp watcher registry."
     ;; Shared providers are owned by their native-row or library build.
     ;; A pinned reinit helper must keep its source closure even in the seed
     ;; dump, before compall has generated its row.
-    (dolist (name '(nemacs-runtime-dump-reinit--standard-search-p
+    ;; The default hook path makes several dynamic calls from its existing
+    ;; Lisp provider. Bytecode runs that dispatch more cheaply in the dump.
+    (dolist (name '(add-hook
+                    nemacs-runtime-dump-reinit--standard-search-p
                     nemacs-runtime-dump-reinit--normalize-path
                     nemacs-runtime-dump-reinit--relocate
                     nemacs-runtime-dump-reinit--relocate-tree
@@ -198,10 +201,11 @@ the Lisp watcher registry."
              (record (and body (boundp 'nelisp--fx-table)
                           (gethash body nelisp--fx-table))))
         (unless (or (member (symbol-name name) pinned)
-                    (and (vectorp record) (<= (aref record 1) -16))
+                    (and (not (eq name 'add-hook))
+                         (vectorp record) (<= (aref record 1) -16))
                     (subrp fn) (byte-code-function-p fn)
                     (byte-code-function-p (byte-compile name)))
-          (error "Failed to byte-compile runtime startup function %S" name))))
+          (error "Failed to byte-compile runtime function %S" name))))
     ;; The byte compiler creates a log buffer even for a successful bake.
     ;; Drop its directory binding before killing it so that cold file tests
     ;; do not have to walk an extra buffer-local cell.
