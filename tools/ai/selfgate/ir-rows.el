@@ -102,6 +102,18 @@ load evaluates them.")
   (nelisp--fx-register 'fxc-nothere2)
   (dotimes (_ 8) (fxc-undef2 7))
   (dotimes (_ n) (setq selfgate-sink (fxc-undef2 7))))
+(defun selfgate-cdv (n)
+  "Declare N fresh Custom variables of type integer."
+  (dotimes (_ n)
+    (custom-declare-variable (make-symbol "selfgate-custom-variable")
+                             42 "Self-gate variable." :type 'integer)))
+
+(defun selfgate-cdf (n)
+  "Declare N fresh Custom faces."
+  (dotimes (_ n)
+    (custom-declare-face (make-symbol "selfgate-custom-face")
+                         '((t :weight bold)) "Self-gate face.")))
+
 ;; Face-heavy package load (gate hole found 2026-12-06: face-mutator advice
 ;; added 0.68% Ir to a ddskk source load and no row saw it).
 (defvar selfgate-face-counter 0)

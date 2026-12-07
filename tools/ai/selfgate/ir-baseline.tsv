@@ -64,3 +64,6 @@ ac	20000	7095
 ap	20000	0
 cb	20000	681
 fx	20000	0
+# Fresh Custom declarations measured on the baked r78 runtime.
+cdv	2000	173315
+cdf	2000	747491
