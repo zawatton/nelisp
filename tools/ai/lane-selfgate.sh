@@ -158,6 +158,13 @@ ir_once() {
 # Row sk loads generated sources; generate them outside the measured process.
 export SELFGATE_SKDIR=$work/sk
 python3 tools/ai/selfgate/gen-sk-fixture.py "$SELFGATE_SKDIR" || fail "ir: could not generate the sk fixture"
+# Compile the library lookup fixture outside the measured process.
+export SELFGATE_LFFDIR=$work/lff
+export SELFGATE_LFFDRIVER=$PWD/bench/load-find-files.el
+mkdir -p "$work/lff-home" "$work/lff-tmp"
+HOME="$work/lff-home" TMPDIR="$work/lff-tmp" \
+  python3 tools/ai/selfgate/gen-lff-fixture.py "$SELFGATE_LFFDIR" --emacs "$emacs" \
+  || fail "ir: could not generate the lff fixture"
 irtab=$work/ir.tsv; : > "$irtab"
 while IFS=$'\t' read -r row n baseline; do
   case "$row" in ''|'#'*) continue;; esac

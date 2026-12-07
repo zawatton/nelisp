@@ -400,6 +400,13 @@ defcustom and defun evaluation."
       (let ((ansi-color-context nil))
         (setq selfgate-sink (funcall step string))))))
 
+(defun selfgate-lff (n)
+  "Locate the fixture's 300 library names N times without evaluating them."
+  (load (getenv "SELFGATE_LFFDRIVER") nil t t)
+  (let ((layout (lff-read-layout (getenv "SELFGATE_LFFDIR"))))
+    (dotimes (_ n)
+      (lff-run layout t))))
+
 (defun selfgate-run ()
   "Run the row named by SELFGATE_ROW for SELFGATE_N iterations."
   (setq gc-cons-threshold most-positive-fixnum)
