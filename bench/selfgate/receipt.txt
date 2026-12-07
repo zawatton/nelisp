@@ -1,0 +1,72 @@
+selfgate-receipt v1
+status: PASS
+tree: ea904a1d2f9d274be6a88e714f153df41edb0c5e
+commit: a895147dabfb7b54db8720cac60d6feb6d7076dd
+base: 5d500caaa88086483afdfb2bdbab4cb268a9a0f5
+targets: trl apr rhk
+date: 2026-12-07T16:15Z
+ok vendor
+ok rust
+ok pins
+ok goldens (1 checked with GNU Emacs 31.1)
+ok par (ROWS=297 MATCH=294)
+ok size (payload 12113663, base 12142181, delta -28518)
+ok unsafe (4 <= base 4)
+ir rows: mapc -0.00% la -0.22% vp +0.00% hp +0.00% sm +0.01% dv -0.13% fa +0.28% sl +0.00% pe +0.00% native-fx +0.00% df -0.03% rd +0.00% ri -0.07% sf +0.01% mc -0.00% bs -0.03% pp -0.00% fs -0.02% fl +0.00% jp +0.00% js -0.10% sk -0.55% cs +0.00% fw -0.19% bw -0.18% cap -0.04% wtb +0.01% blv +0.00% dfv +0.00% wlp +0.00% to +0.00% spp +0.00% cmps +0.07% csv +0.06% gcp -0.10% cup -0.09% ucj +0.02% pbs -0.14% pbb -0.06% ac +0.00% ap -nan% cb +0.00% fx -nan% sps -0.23% aca -0.34% trl -0.73% apr -89.21% rhk -11.29% 
+ir-table:
+  mapc	81195	81194	-0.00
+  la	62848	62710	-0.22
+  vp	1302	1302	+0.00
+  hp	1339	1339	+0.00
+  sm	17171	17172	+0.01
+  dv	8394	8383	-0.13
+  fa	139209	139601	+0.28
+  sl	1918	1918	+0.00
+  pe	465704	465714	+0.00
+  native-fx	3389	3389	+0.00
+  df	1216855	1216441	-0.03
+  rd	37574721655	37574749617	+0.00
+  ri	1917237329	1915974163	-0.07
+  sf	766082586	766136204	+0.01
+  mc	363148136	363148032	-0.00
+  bs	502383296	502219226	-0.03
+  pp	142666100	142662652	-0.00
+  fs	735686631	735509274	-0.02
+  fl	2132669770	2132718108	+0.00
+  jp	152308500	152309951	+0.00
+  js	85007100	84924509	-0.10
+  sk	862091784	857328530	-0.55
+  cs	14639	14639	+0.00
+  fw	39518	39444	-0.19
+  bw	39840	39768	-0.18
+  cap	788701	788349	-0.04
+  wtb	1498009	1498167	+0.01
+  blv	14539	14539	+0.00
+  dfv	12782	12782	+0.00
+  wlp	12065	12065	+0.00
+  to	7843	7843	+0.00
+  spp	11210	11210	+0.00
+  cmps	52816	52852	+0.07
+  csv	148922	149010	+0.06
+  gcp	41211	41168	-0.10
+  cup	47305	47263	-0.09
+  ucj	8013	8015	+0.02
+  pbs	672562	671651	-0.14
+  pbb	12635870	12628176	-0.06
+  ac	7096	7096	+0.00
+  ap	0	0	-nan
+  cb	681	681	+0.00
+  fx	0	0	-nan
+  sps	110637	110387	-0.23
+  aca	533716534	531927420	-0.34
+  trl	272756530	270778777	-0.73
+  apr	657705754	70968756	-89.21
+  rhk	214337	190135	-11.29
+
+notes:
+  untouched base control: 5d500caaa88086483afdfb2bdbab4cb268a9a0f5 (FAIL)
+  The control size check skipped the copied binary because its timestamp preceded the checkout.
+  A separate size check on the same binary measured 12108455 payload bytes.
+  row	pinned baseline Ir	untouched base Ir	candidate Ir
+  ap	0	0	0	Both fixtures abort with void-variable. These are recorded counts.
+  fx	0	0	0	Both fixtures abort with void-variable. These are recorded counts.
