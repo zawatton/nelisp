@@ -47346,10 +47346,18 @@ the shared implementations preserve all handlers within the metadata bound."
 (defconst nelisp-standalone--fileio-forms-part1
   '(
     (defun nl_bi_strptr (sx0)
-      (let* ((sx (nl_str_target sx0)) (tag (sexp-tag sx)))
-        (if (or (= tag 6) (= tag 15))
-            (heap-read-u64 (heap-sexp-payload sx) 8)
-          (heap-sexp-data sx))))
+      (let* ((sx (nl_str_target sx0)))
+        ;; A canonical string already carries the backing header address.
+        (if (= (logand sx 7) 4)
+            (heap-read-u64 (- sx 4) 24)
+          (let* ((tag (sexp-tag sx)))
+            (cond
+             ((or (= tag 6) (= tag 15))
+              (heap-read-u64 (heap-sexp-payload sx) 8))
+             ;; Aligned immutable string views carry their data pointer at +16.
+             ((and (= (logand sx 7) 0) (or (= tag 5) (= tag 14)))
+              (heap-read-u64 sx 16))
+             (t (heap-sexp-data sx)))))))
     (defun nl_bi_strlen (sx0)
       (let* ((sx (nl_str_target sx0)) (tag (sexp-tag sx)))
         (if (or (= tag 6) (= tag 15))
@@ -52239,10 +52247,18 @@ outside it needs; copied rather than the whole block pulled in."
         '(defun nl_os_write_stderr (ptr len)
            (syscall-direct 1 2 ptr len 0 0 0))))
     (defun nl_bi_strptr (sx0)
-      (let* ((sx (nl_str_target sx0)) (tag (sexp-tag sx)))
-        (if (or (= tag 6) (= tag 15))
-            (heap-read-u64 (heap-sexp-payload sx) 8)
-          (heap-sexp-data sx))))
+      (let* ((sx (nl_str_target sx0)))
+        ;; A canonical string already carries the backing header address.
+        (if (= (logand sx 7) 4)
+            (heap-read-u64 (- sx 4) 24)
+          (let* ((tag (sexp-tag sx)))
+            (cond
+             ((or (= tag 6) (= tag 15))
+              (heap-read-u64 (heap-sexp-payload sx) 8))
+             ;; Aligned immutable string views carry their data pointer at +16.
+             ((and (= (logand sx 7) 0) (or (= tag 5) (= tag 14)))
+              (heap-read-u64 sx 16))
+             (t (heap-sexp-data sx)))))))
     (defun nl_bi_strlen (sx0)
       (let* ((sx (nl_str_target sx0)) (tag (sexp-tag sx)))
         (if (or (= tag 6) (= tag 15))
