@@ -34591,7 +34591,11 @@ are skipped.")
         (lambda (name def)
           (prog1 (nelisp--fx-plain-afset name def)
             (when (and (symbolp name) (nelisp--fx-active-p))
-              (nelisp--fx-check-macro name)
+              ;; The defalias hook can install a different definition.
+              ;; A symbol in the function cell can still refer to a macro.
+              (let ((installed (symbol-function name)))
+                (when (or (symbolp installed) (eq (car-safe installed) 'macro))
+                  (nelisp--fx-check-macro name)))
               (nelisp--fx-defer name)
               (nelisp--fx-retry-waiters name)
               (condition-case nil (nelisp--fx-retry-errored) (error nil)))))))
