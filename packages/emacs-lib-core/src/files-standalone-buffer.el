@@ -660,20 +660,10 @@ The `car' test keeps repeated edits of one buffer O(1)."
 ;; nothing.
 (defun files--deletion-marker-adjustments (from to)
   "Return GNU's (MARKER . ADJUSTMENT) records for markers in FROM..TO."
-  (let (records)
-    (when (and (fboundp 'nelisp-buffer--marker-table) (fboundp 'nelisp-buffer--ambient))
-      (let ((table (condition-case nil
-                       (nelisp-buffer--marker-table (nelisp-buffer--ambient nil))
-                     (error nil))))
-        (when (hash-table-p table)
-          (maphash (lambda (m _)
-                     (let ((pos (and (markerp m) (marker-position m))))
-                       (when (and pos (<= from pos to))
-                         (let ((adjustment (- (if (marker-insertion-type m) to from) pos)))
-                           (unless (= adjustment 0)
-                             (push (cons m adjustment) records))))))
-                   table))))
-    records))
+  (when (fboundp 'nelisp-buffer--deletion-marker-adjustments)
+    (let ((buffer (nelisp-buffer--ambient nil)))
+      (when buffer
+        (nelisp-buffer--deletion-marker-adjustments buffer from to)))))
 
 (defun files--record-delete (beg string point-before unmodified markers)
   "Record deletion of STRING from BEG, as undo.c record_delete does.
