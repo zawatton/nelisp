@@ -136,13 +136,13 @@ primitive to distinguish standalone execution from host Emacs."
         (setq ch (1+ ch))))
     probe))
 
-(defun emacs-minibuffer-builtins--update-obarray-filter (filter string fold-enabled)
+(defun emacs-minibuffer-builtins--update-obarray-filter (filter string)
   "Update FILTER from STRING and the active completion case settings."
   (let* ((prefix (let ((case-fold-search nil))
                    (unless (string-match-p "[^\000-\177]" string) string)))
          ;; Fold only when the current upcase table agrees with the native
          ;; ASCII filter. Non-ASCII name bytes still go to compare-strings.
-         (fold (and fold-enabled prefix completion-ignore-case
+         (fold (and prefix completion-ignore-case
                     (fboundp 'nelisp--casify-fast)
                     (equal (nelisp--casify-fast
                             emacs-minibuffer-builtins--ascii-case-probe
@@ -156,7 +156,7 @@ primitive to distinguish standalone execution from host Emacs."
   (let* ((length (length string))
          (initial (eq collection nelisp--initial-obarray))
          (filter (emacs-minibuffer-builtins--update-obarray-filter
-                  (vector nil nil) string initial))
+                  (vector nil nil) string))
          (stop (make-symbol "completion-stop"))
          matches best common multiple)
     (catch stop
@@ -196,7 +196,7 @@ primitive to distinguish standalone execution from host Emacs."
              ;; A predicate can change the case settings or mutate STRING.
              (when (and predicate (> length 0))
                (emacs-minibuffer-builtins--update-obarray-filter
-                filter string initial)))))
+                filter string)))))
        collection filter))
     (if try
         (and best (if (and (not multiple) (equal best string)) t

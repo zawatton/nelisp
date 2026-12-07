@@ -4057,7 +4057,7 @@ another symbol with the same name is not deleted.
 (defun nelisp--walk-obarray (function array &optional filter)
   "Walk the live symbols of ARRAY with FUNCTION.
 FILTER is a vector containing a byte prefix or nil. Its optional second
-slot enables the standard case-folded prefix check for the initial obarray.
+slot enables the standard case-folded prefix check.
 Filtered private walks advance before the callback for completion."
   (if (eq array nelisp--initial-obarray)
       (nelisp--intern-table-symbols function filter)
