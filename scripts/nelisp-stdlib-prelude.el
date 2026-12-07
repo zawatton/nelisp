@@ -7551,27 +7551,47 @@ Doc 22 A6: arrays are iterated by index."
       (puthash (car entry) (cdr entry) indices))
     indices))
 
-;; GNU font.c's `weight_table' / `slant_table' / `width_table' (the name
-;; lists only; this runtime never resolves a name to its numeric strength,
-;; since nothing here selects real fonts).  Used by `internal-set-lisp-
-;; face-attribute' to validate `:weight' / `:slant' / `:width'.
+;; GNU font.c's weight, slant and width names, used to validate face
+;; attributes.
+(defun nelisp--font-style-name-table (names)
+  "Return a membership table for the font style NAMES."
+  (let ((table (make-hash-table :test 'equal)))
+    (dolist (name names table)
+      (puthash name t table))))
+
 (defconst nelisp--font-weight-names
-  '("thin" "ultra-light" "ultralight" "extra-light" "extralight" "light"
-    "semi-light" "semilight" "demilight" "regular" "normal" "unspecified"
-    "book" "medium" "semi-bold" "semibold" "demibold" "demi-bold" "demi"
-    "bold" "extra-bold" "extrabold" "ultra-bold" "ultrabold" "black" "heavy"
-    "ultra-heavy" "ultraheavy"))
+  (nelisp--font-style-name-table
+   '("thin" "ultra-light" "ultralight" "extra-light" "extralight" "light"
+     "semi-light" "semilight" "demilight" "regular" "normal" "unspecified"
+     "book" "medium" "semi-bold" "semibold" "demibold" "demi-bold" "demi"
+     "bold" "extra-bold" "extrabold" "ultra-bold" "ultrabold" "black" "heavy"
+     "ultra-heavy" "ultraheavy")))
+
 (defconst nelisp--font-slant-names
-  '("reverse-oblique" "ro" "reverse-italic" "ri" "normal" "r" "unspecified"
-    "italic" "i" "ot" "oblique" "o"))
+  (nelisp--font-style-name-table
+   '("reverse-oblique" "ro" "reverse-italic" "ri" "normal" "r" "unspecified"
+     "italic" "i" "ot" "oblique" "o")))
+
 (defconst nelisp--font-width-names
-  '("ultra-condensed" "ultracondensed" "extra-condensed" "extracondensed"
-    "condensed" "compressed" "narrow" "semi-condensed" "semicondensed"
-    "demicondensed" "normal" "medium" "regular" "unspecified"
-    "semi-expanded" "semiexpanded" "demiexpanded" "expanded"
-    "extra-expanded" "extraexpanded" "ultra-expanded" "ultraexpanded" "wide"))
+  (nelisp--font-style-name-table
+   '("ultra-condensed" "ultracondensed" "extra-condensed" "extracondensed"
+     "condensed" "compressed" "narrow" "semi-condensed" "semicondensed"
+     "demicondensed" "normal" "medium" "regular" "unspecified"
+     "semi-expanded" "semiexpanded" "demiexpanded" "expanded"
+     "extra-expanded" "extraexpanded" "ultra-expanded" "ultraexpanded" "wide")))
+
 (defun nelisp--font-style-name-valid-p (names value)
-  (and (symbolp value) value (member (symbol-name value) names) t))
+  (when (and value (symbolp value))
+    (let ((name (symbol-name value)))
+      (or (gethash name names)
+          ;; font_style_to_value falls back to an ASCII comparison of
+          ;; the NUL-terminated symbol names.
+          (let ((folded (substring name 0 (string-search "\0" name))))
+            (dotimes (i (length folded))
+              (let ((char (aref folded i)))
+                (when (<= ?A char ?Z)
+                  (aset folded i (+ char (- ?a ?A))))))
+            (gethash folded names))))))
 
 (defun nelisp--check-live-frame (frame)
   "Signal like GNU's `CHECK_LIVE_FRAME' (src/frame.h), whose `CHECK_TYPE'
