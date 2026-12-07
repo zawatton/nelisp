@@ -36,6 +36,25 @@ configure-time feature list, so it is empty, as for a minimal build."))
 (unless (boundp 'system-configuration-options)
   (defvar system-configuration-options ""
     "GNU configure options used to build this runtime; none for standalone."))
+;; Native compiler settings visible before the compiler library is loaded.
+(defvar comp-native-version-dir "31.1-ba35c031")
+(defvar native-comp-eln-load-path)
+(defvar nelisp--default-eln-load-path nil)
+
+(defun nelisp--initialize-native-cache-path ()
+  "Initialize native compiler settings for this process."
+  (unless (eq (indirect-variable 'native-comp-deferred-compilation)
+              'native-comp-jit-compilation)
+    (defvaralias 'native-comp-deferred-compilation 'native-comp-jit-compilation))
+  (when (or (not (boundp 'native-comp-eln-load-path))
+            (eq native-comp-eln-load-path nelisp--default-eln-load-path))
+    (setq nelisp--default-eln-load-path
+          (list (expand-file-name "eln-cache/" (or (bound-and-true-p user-emacs-directory)
+                                                    "~/.emacs.d/"))
+                (expand-file-name "../native-lisp/" (or (bound-and-true-p data-directory)
+                                                       default-directory)))
+          native-comp-eln-load-path nelisp--default-eln-load-path)))
+
 ;; treesit.c supplies the registry before Lisp mode autoloads populate it.
 ;; The library bootstrap has no mode registrations yet.  GNU treesit.el's
 ;; Custom type reads this registry whenever the real parser is available.

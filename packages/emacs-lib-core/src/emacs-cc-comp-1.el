@@ -1,23 +1,8 @@
 ;;; emacs-cc-comp-1.el --- Native compilation primitives -*- lexical-binding: t; -*-
 
 (defvar comp-ctxt)
-(defvar comp-native-version-dir "31.1-ba35c031")
-(defvar native-comp-eln-load-path)
-(defvar emacs-cc-comp-1--default-eln-load-path nil)
-
-(defun emacs-cc-comp-1--initialize-cache-path ()
-  "Initialize the cache list from this process's directory defaults."
-  (when (or (not (boundp 'native-comp-eln-load-path))
-            (eq native-comp-eln-load-path emacs-cc-comp-1--default-eln-load-path))
-    (setq emacs-cc-comp-1--default-eln-load-path
-          (list (expand-file-name "eln-cache/" (or (bound-and-true-p user-emacs-directory)
-                                                    "~/.emacs.d/"))
-                (expand-file-name "../native-lisp/" (or (bound-and-true-p data-directory)
-                                                       default-directory)))
-          native-comp-eln-load-path emacs-cc-comp-1--default-eln-load-path)))
-
-(emacs-cc-comp-1--initialize-cache-path)
-(defvaralias 'native-comp-deferred-compilation 'native-comp-jit-compilation)
+(require 'emacs-parity-core-vars)
+(nelisp--initialize-native-cache-path)
 
 (defun emacs-cc-comp-1--writable-cache-root-p (path)
   "Whether PATH or its closest existing parent is writable.
@@ -38,7 +23,8 @@ Compute whether a cache root could be created without creating it."
     (require 'nelisp-comp-backend)
     (nelisp-comp-backend-write comp-ctxt filename)))
 
-(unless (fboundp 'comp-el-to-eln-filename)
+(when (or (not (fboundp 'comp-el-to-eln-filename))
+          (autoloadp (symbol-function 'comp-el-to-eln-filename)))
   (defun comp-el-to-eln-filename (filename &optional base-dir)
     "Return the absolute native artifact name for FILENAME.
 Compute the cache path without creating directories or files."
