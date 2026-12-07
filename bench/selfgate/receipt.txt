@@ -1,0 +1,71 @@
+selfgate-receipt v1
+status: FAIL
+tree: a6c15064f6a69ea26524e1dc7b99c6b1605d2591
+commit: 6ca6d7c15fc36bf0ad4e9067b685eb61c27bbf4f
+base: 5d500caaa88086483afdfb2bdbab4cb268a9a0f5
+targets: rxs rxo
+date: 2026-12-07T14:42Z
+ok vendor
+ok rust
+ok pins
+ok goldens (2 checked with GNU Emacs 31.1)
+ok par (ROWS=298 MATCH=295)
+ok size (payload 12109095, base 12142181, delta -33086)
+ok unsafe (4 <= base 4)
+FAIL ir: fa +0.31% (139639 vs 139209 Ir), limit +0.3%
+ir rows: mapc -0.00% la -0.11% vp -0.08% hp -0.07% sm -0.73% dv -0.01% fa +0.31% sl -0.05% pe -0.04% native-fx +0.00% df -0.01% rd -0.00% ri +0.00% sf +0.01% mc +0.00% bs -0.06% pp -0.03% fs -0.03% fl -1.22% jp -0.04% js -0.06% sk -0.24% cs +0.00% fw -0.21% bw -0.19% cap -0.06% wtb -0.01% blv +0.00% dfv +0.00% wlp +0.00% to +0.00% spp -0.01% cmps +0.08% csv +0.18% gcp -0.01% cup -0.01% ucj +0.00% pbs -0.13% pbb -0.05% ac -0.01% ap -inf% cb -0.15% fx -nan% sps -0.33% aca -0.18% rxc -37.72% amf -99.80% rxs -0.38% rxo -5.23% 
+ir-table:
+  mapc	81195	81194	-0.00
+  la	62848	62782	-0.11
+  vp	1302	1301	-0.08
+  hp	1339	1338	-0.07
+  sm	17171	17045	-0.73
+  dv	8394	8393	-0.01
+  fa	139209	139639	+0.31
+  sl	1918	1917	-0.05
+  pe	465704	465532	-0.04
+  native-fx	3389	3389	+0.00
+  df	1216855	1216768	-0.01
+  rd	37574721655	37574603287	-0.00
+  ri	1917237329	1917282844	+0.00
+  sf	766082586	766141966	+0.01
+  mc	363148136	363148637	+0.00
+  bs	502383296	502083473	-0.06
+  pp	142666100	142627460	-0.03
+  fs	735686631	735437981	-0.03
+  fl	2132669770	2106740260	-1.22
+  jp	152308500	152253880	-0.04
+  js	85007100	84954944	-0.06
+  sk	862091784	859996553	-0.24
+  cs	14639	14639	+0.00
+  fw	39518	39434	-0.21
+  bw	39840	39763	-0.19
+  cap	788701	788241	-0.06
+  wtb	1498009	1497818	-0.01
+  blv	14539	14539	+0.00
+  dfv	12782	12782	+0.00
+  wlp	12065	12065	+0.00
+  to	7843	7843	+0.00
+  spp	11210	11209	-0.01
+  cmps	52816	52856	+0.08
+  csv	148922	149190	+0.18
+  gcp	41211	41207	-0.01
+  cup	47305	47302	-0.01
+  ucj	8013	8013	+0.00
+  pbs	672562	671699	-0.13
+  pbb	12635870	12629761	-0.05
+  ac	7096	7095	-0.01
+  ap	0	-1	-inf
+  cb	681	680	-0.15
+  fx	0	0	-nan
+  sps	110637	110276	-0.33
+  aca	533716534	532748421	-0.18
+  rxc	3003971	1870732	-37.72
+  amf	1835447599	3739581	-99.80
+  rxs	396007	394502	-0.38
+  rxo	1024875	971235	-5.23
+notes:
+  Coordinator control rule (2026-12-08).
+  Untouched local control: 5d500caaa88086483afdfb2bdbab4cb268a9a0f5 (Callgrind 3.24.0, CPU 4).
+  row	pinned baseline Ir	untouched base Ir	candidate Ir
+  fa	139209	139638	139639
