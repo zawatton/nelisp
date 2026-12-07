@@ -67,9 +67,10 @@ fx	20000	0
 sps	2000	110642
 aca	1	533947750
 
-# List removal misses on r76 (8759eb567), Callgrind 3.24.0.
-# Medians and ranges of three fresh N=0/N=iterations pairs.
-# dq repeat range 3038306..3038347.
-dq	100	3038346
-# adq repeat range 11452001..11452221.
-adq	50	11452142
+# List removal and package load on r79 (a3c0f9c93), Callgrind 3.24.0.
+# dq repeat range 3059307..3059363.
+dq	100	3059321
+# adq repeat range 11232799..11233011.
+adq	50	11232815
+# dql repeat range 834834066..834841835.
+dql	1	834841770

@@ -417,6 +417,16 @@ defcustom and defun evaluation."
     (when (and (> n 0) (/= (length selfgate-sink) 3000))
       (error "Unexpected assq-delete-all result"))))
 
+(defconst selfgate-dql-directory (file-name-directory load-file-name))
+
+(defun selfgate-dql (n)
+  "Load short-list hook initialization in a fresh process when N is one."
+  (when (> n 0)
+    (let ((load-path (cons selfgate-dql-directory load-path)))
+      (require 'dql-fixture "dql-fixture.el"))
+    (unless (= selfgate-dql-count 128)
+      (error "Short-list fixture did not finish initialization"))))
+
 (defun selfgate-run ()
   "Run the row named by SELFGATE_ROW for SELFGATE_N iterations."
   (setq gc-cons-threshold most-positive-fixnum)
