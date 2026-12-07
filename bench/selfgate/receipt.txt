@@ -1,0 +1,84 @@
+selfgate-receipt v1
+status: FAIL
+tree: a56c02833f08e91f4a0a8617e0492dc55d05bf9b
+commit: f708fef110714291154425721e675298cf1b3edc
+base: 5d500caaa88086483afdfb2bdbab4cb268a9a0f5
+targets: dcl-elc dcl dcl-eval
+date: 2026-12-07T16:21Z
+ok vendor
+ok rust
+ok pins
+ok goldens (2 checked with GNU Emacs 31.1)
+ok par (ROWS=298 MATCH=295)
+ok size (payload 12108455, base 12142181, delta -33726)
+ok unsafe (4 <= base 4)
+FAIL ir: fa +0.31% (139642 vs 139209 Ir), limit +0.3%
+FAIL ir: cs +1.07% (14796 vs 14639 Ir), limit +0.3%
+FAIL ir: dfv +0.88% (12894 vs 12782 Ir), limit +0.3%
+FAIL ir: csv +39.32% (207482 vs 148922 Ir), limit +0.3%
+FAIL ir: pbs +0.54% (676205 vs 672562 Ir), limit +0.3%
+FAIL ir: pbb +0.95% (12756066 vs 12635870 Ir), limit +0.3%
+FAIL ir: aca +23.96% (661609979 vs 533716534 Ir), limit +0.3%
+ir rows: mapc -0.00% la -0.05% vp +0.00% hp +0.00% sm +0.00% dv +0.05% fa +0.31% sl +0.00% pe -0.02% native-fx +0.00% df -0.09% rd +0.00% ri +0.02% sf +0.00% mc -0.00% bs -0.16% pp -0.10% fs -0.13% fl -0.03% jp -0.00% js -0.01% sk -0.56% cs +1.07% fw +0.22% bw +0.22% cap +0.03% wtb +0.05% blv +0.00% dfv +0.88% wlp +0.00% to +0.00% spp +0.00% cmps -0.06% csv +39.32% gcp -0.01% cup -0.01% ucj +0.00% pbs +0.54% pbb +0.95% ac +0.00% ap +0.05% cb -0.15% fx +0.02% sps -2.17% aca +23.96% dcl -4.31% dcl-eval -2.86% dcl-elc -7.35% 
+ir-table:
+  mapc	81195	81193	-0.00
+  la	62848	62816	-0.05
+  vp	1302	1302	+0.00
+  hp	1339	1339	+0.00
+  sm	17171	17171	+0.00
+  dv	8394	8398	+0.05
+  fa	139209	139642	+0.31
+  sl	1918	1918	+0.00
+  pe	465704	465596	-0.02
+  native-fx	3389	3389	+0.00
+  df	1216855	1215759	-0.09
+  rd	37574721655	37575057055	+0.00
+  ri	1917237329	1917530646	+0.02
+  sf	766082586	766083497	+0.00
+  mc	363148136	363147007	-0.00
+  bs	502383296	501593712	-0.16
+  pp	142666100	142518156	-0.10
+  fs	735686631	734721218	-0.13
+  fl	2132669770	2132003590	-0.03
+  jp	152308500	152304692	-0.00
+  js	85007100	85002397	-0.01
+  sk	862091784	857271926	-0.56
+  cs	14639	14796	+1.07
+  fw	39518	39606	+0.22
+  bw	39840	39929	+0.22
+  cap	788701	788916	+0.03
+  wtb	1498009	1498705	+0.05
+  blv	14539	14539	+0.00
+  dfv	12782	12894	+0.88
+  wlp	12065	12065	+0.00
+  to	7843	7843	+0.00
+  spp	11210	11210	+0.00
+  cmps	52816	52786	-0.06
+  csv	148922	207482	+39.32
+  gcp	41211	41207	-0.01
+  cup	47305	47302	-0.01
+  ucj	8013	8013	+0.00
+  pbs	672562	676205	+0.54
+  pbb	12635870	12756066	+0.95
+  ac	7096	7096	+0.00
+  ap	2048	2049	+0.05
+  cb	681	680	-0.15
+  fx	4023	4024	+0.02
+  sps	110637	108233	-2.17
+  aca	533716534	661609979	+23.96
+  dcl	3725688	3565117	-4.31
+  dcl-eval	5628477	5467292	-2.86
+  dcl-elc	375586642	347962370	-7.35
+
+notes:
+  Coordinator rule (2026-12-08). Callgrind 3.24.0 on untouched r81 reader and dump.
+  Control and candidate used the same r81 reader, checkout path, fixtures, and pins. The candidate dump was rebaked with the staged copier.
+  The stock r81 harness was also run. Cross-runs isolated its setup differences.
+  row	pinned baseline Ir	untouched base Ir	candidate Ir
+  fa	139209	139637	139642
+  cs	14639	14797	14796
+  dfv	12782	12894	12894
+  csv	148922	207992	207482
+  pbs	672562	676271	676205
+  pbb	12635870	12757824	12756066
+  aca	533716534	661355045	661609979
