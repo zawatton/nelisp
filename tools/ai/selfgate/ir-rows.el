@@ -382,6 +382,37 @@ defcustom and defun evaluation."
     (funcall loop 2)
     (funcall loop n)))
 
+(defconst selfgate-class-slots
+  '((a :initarg :a :initform 1)
+    (b :initarg :b :initform 2)
+    (c :initarg :c :initform 3)
+    (d :initarg :d :initform 4)
+    (e :initarg :e :initform 5)
+    (f :initarg :f :initform 6)
+    (g :initarg :g :initform 7)
+    (h :initarg :h :initform 8)))
+
+(defun selfgate-dcl (n)
+  "Execute a byte-compiled eight-slot defclass N times."
+  (require 'eieio)
+  (require 'bytecomp)
+  (let ((define (byte-compile
+                 `(lambda () (defclass selfgate-dcl-class ()
+                               ,selfgate-class-slots)))))
+    (dotimes (_ n) (funcall define)))
+  (when (> n 0)
+    (unless (= (length (eieio-class-slots 'selfgate-dcl-class)) 8)
+      (error "Unexpected byte-compiled class slots"))))
+
+(defun selfgate-dcl-eval (n)
+  "Eval a pre-read eight-slot defclass N times, including macro expansion."
+  (require 'eieio)
+  (let ((form `(defclass selfgate-dcl-eval-class () ,selfgate-class-slots)))
+    (dotimes (_ n) (eval form t)))
+  (when (> n 0)
+    (unless (= (length (eieio-class-slots 'selfgate-dcl-eval-class)) 8)
+      (error "Unexpected interpreted class slots"))))
+
 (defun selfgate-run ()
   "Run the row named by SELFGATE_ROW for SELFGATE_N iterations."
   (setq gc-cons-threshold most-positive-fixnum)
