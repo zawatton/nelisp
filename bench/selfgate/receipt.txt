@@ -1,52 +1,77 @@
 selfgate-receipt v1
-status: PASS
-tree: ad5ccde0f4d793bb10f3d177ecaa8c795b086574
-commit: fce170a29828263ccb7007dc59de45420bfc23b4
-base: 8759eb56732d4f19cddd65434843553607af64eb
-targets: sk dq adq
-date: 2026-12-07T07:10Z
+status: FAIL
+tree: 62bc05c45ee8d8c6b409a2780068a93a147fce22
+commit: 7901c264925b124e276f99e6ac2795b13fa00251
+base: 5d500caaa88086483afdfb2bdbab4cb268a9a0f5
+targets: dq adq dql
+date: 2026-12-07T15:55Z
 ok vendor
 ok rust
 ok pins
-ok goldens (1 checked with GNU Emacs 31.1)
-ok par (ROWS=282 MATCH=279)
-ok size (payload 12103887, base 12142181, delta -38294)
+ok goldens (2 checked with GNU Emacs 31.1)
+ok par (ROWS=297 MATCH=294)
+ok size (payload 12112527, base 12142181, delta -29654)
 ok unsafe (4 <= base 4)
-ir rows: mapc -0.02% la -0.49% vp -0.08% hp +0.00% sm -1.20% dv -0.29% fa -2.15% sl -0.05% pe -1.01% df -0.08% bs -72.84% pp -49.08% fs -52.27% fl -62.88% jp -23.37% js -23.06% sk -2.69% cs -7.98% fw -10.53% bw -10.46% cap -6.28% wtb -25.36% blv -28.38% dfv -6.27% wlp -64.61% to -20.33% spp -68.35% cmps -77.47% csv -99.18% gcp -70.89% cup -48.41% ucj -85.55% pbs -53.85% pbb -96.37% dq -97.58% adq -12.45% 
+FAIL ir: fa +0.31% (139640 vs 139209 Ir), limit +0.3%
+ir rows: mapc -0.00% la -0.01% vp +0.00% hp +0.00% sm -0.03% dv +0.00% fa +0.31% sl +0.00% pe -1.18% native-fx +0.00% df -0.00% rd +0.00% ri +0.00% sf -5.18% mc -0.00% bs +0.00% pp -0.00% fs +0.01% fl +0.00% jp +0.00% js -0.11% sk -0.34% cs +0.00% fw -0.20% bw -0.20% cap +0.01% wtb -1.15% blv +0.00% dfv +0.00% wlp +0.00% to +0.00% spp +0.00% cmps +0.08% csv -3.24% gcp -0.01% cup -0.01% ucj +0.00% pbs -0.12% pbb -0.05% ac +0.00% ap -nan% cb +0.00% fx -nan% sps +0.15% aca -0.07% dq -97.86% adq -12.67% dql -2.17% 
 ir-table:
-  mapc	81227	81211	-0.02
-  la	63457	63147	-0.49
-  vp	1305	1304	-0.08
+  mapc	81195	81192	-0.00
+  la	62848	62843	-0.01
+  vp	1302	1302	+0.00
   hp	1339	1339	+0.00
-  sm	17393	17185	-1.20
-  dv	8579	8554	-0.29
-  fa	144329	141231	-2.15
-  sl	1926	1925	-0.05
-  pe	473981	469212	-1.01
-  df	1247692	1246754	-0.08
-  bs	1873565036	508811367	-72.84
-  pp	281513483	143350714	-49.08
-  fs	1558398917	743752888	-52.27
-  fl	5840700899	2168217488	-62.88
-  jp	199852767	153149655	-23.37
-  js	112287757	86391189	-23.06
-  sk	889100921	865223194	-2.69
-  cs	15987	14711	-7.98
-  fw	44394	39719	-10.53
-  bw	44715	40037	-10.46
-  cap	850278	796877	-6.28
-  wtb	2054483	1533553	-25.36
-  blv	20658	14796	-28.38
-  dfv	13778	12914	-6.27
-  wlp	34460	12196	-64.61
-  to	9915	7899	-20.33
-  spp	35572	11260	-68.35
-  cmps	237796	53581	-77.47
-  csv	17609635	144618	-99.18
-  gcp	142611	41508	-70.89
-  cup	97102	50093	-48.41
-  ucj	55699	8047	-85.55
-  pbs	1476366	681412	-53.85
-  pbb	352308058	12796226	-96.37
-  dq	3038346	73613	-97.58
-  adq	11452142	10026007	-12.45
+  sm	17171	17166	-0.03
+  dv	8394	8394	+0.00
+  fa	139209	139640	+0.31
+  sl	1918	1918	+0.00
+  pe	465704	460208	-1.18
+  native-fx	3389	3389	+0.00
+  df	1216855	1216837	-0.00
+  rd	37574721655	37574754338	+0.00
+  ri	1917237329	1917279996	+0.00
+  sf	766082586	726372683	-5.18
+  mc	363148136	363147146	-0.00
+  bs	502383296	502388177	+0.00
+  pp	142666100	142664211	-0.00
+  fs	735686631	735727633	+0.01
+  fl	2132669770	2132694749	+0.00
+  jp	152308500	152309525	+0.00
+  js	85007100	84916805	-0.11
+  sk	862091784	859129395	-0.34
+  cs	14639	14639	+0.00
+  fw	39518	39439	-0.20
+  bw	39840	39762	-0.20
+  cap	788701	788759	+0.01
+  wtb	1498009	1480839	-1.15
+  blv	14539	14539	+0.00
+  dfv	12782	12782	+0.00
+  wlp	12065	12065	+0.00
+  to	7843	7843	+0.00
+  spp	11210	11210	+0.00
+  cmps	52816	52857	+0.08
+  csv	148922	144091	-3.24
+  gcp	41211	41207	-0.01
+  cup	47305	47301	-0.01
+  ucj	8013	8013	+0.00
+  pbs	672562	671762	-0.12
+  pbb	12635870	12629114	-0.05
+  ac	7096	7096	+0.00
+  ap	0	0	-nan
+  cb	681	681	+0.00
+  fx	0	0	-nan
+  sps	110637	110799	+0.15
+  aca	533716534	533343344	-0.07
+  dq	3059321	65384	-97.86
+  adq	11232815	9809727	-12.67
+  dql	834841770	816759838	-2.17
+
+notes:
+  Coordinator rule (2026-12-08). The control used the untouched r81 binary
+  and runtime dump with the same self-gate and row definitions.
+  Row    Pinned baseline Ir    Untouched r81 Ir    Candidate Ir
+  fa                 139209             139638          139640
+
+  Candidate fa is +0.0014% against the local r81 control. No measured
+  row exceeds the control by more than +0.3%.
+  ap and fx abort on both builds with void-variable errors, so their
+  gate deltas are not measurements. Their pinned/control/candidate
+  gate values are 0/-1/0 for ap and 0/0/0 for fx.
