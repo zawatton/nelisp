@@ -3423,12 +3423,14 @@ PUBLIC allows keeping a whole-match-only result in its packed form."
                               (setq nlre--nat-scratch (make-string 3200000 0))))))
             (cond
              ((or inhibit-modify (eq result t) (null result)) result)
-             ((and public (= (cdr entry) 1) (fixnump result))
-              ;; The native result already holds both character positions.
-              ;; This value can survive later uses of the matcher scratch.
-              (unless (eq nlre--last-caps result)
-                (setq nlre--last-caps result))
-              (ash result -31))
+             ((and public (= (cdr entry) 1))
+              ;; With captures enabled, native success both writes register
+              ;; zero and returns its span packed into a fixnum. Read the
+              ;; start before publishing, which can run variable watchers.
+              (let ((position (aref nlre--nat-caps 0)))
+                (unless (eq nlre--last-caps result)
+                  (setq nlre--last-caps result))
+                position))
              (t (nlre--nat-publish (cdr entry) 0)))))))))
 
 (defun nlre--nat-buffer-text (b &optional eager)
@@ -4736,17 +4738,19 @@ regexp syntax in them."
         (when (or (< start (- 0 (length s))) (> start (length s)))
           (signal 'args-out-of-range (list s start)))
         (when (< start 0) (setq start (+ (length s) start))))
-      ;; Writing a special variable costs about two microseconds, so write
-      ;; only what the match changed.
-      (if inhibit-modify
-          (let ((result (if nlre--nat-have (nlre--nat-sm re s start nil t) t)))
-            (if (eq result t)
-                (let ((nlre--last-caps nlre--last-caps)
-                      (nlre--last-buffer nlre--last-buffer))
-                  (nlre-string-match-lisp re s start))
-              result))
-        (prog1 (nlre-string-match re s start nil t)
-          (when nlre--last-buffer (setq nlre--last-buffer nil)))))))
+      (let ((result (if nlre--nat-have
+                        (nlre--nat-sm re s start nil inhibit-modify t)
+                      t)))
+        (when (eq result t)
+          (setq result
+                (if inhibit-modify
+                    (let ((nlre--last-caps nlre--last-caps)
+                          (nlre--last-buffer nlre--last-buffer))
+                      (nlre-string-match-lisp re s start))
+                  (nlre-string-match-lisp re s start))))
+        (unless inhibit-modify
+          (when nlre--last-buffer (setq nlre--last-buffer nil)))
+        result))))
 
 (defun nlre--string-match-p-entry (re s &optional start)
   (nlre--string-match-entry re s start t))
