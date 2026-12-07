@@ -85,6 +85,7 @@ buffer was unwound into that buffer's local value."
 
 (cl-defstruct (emacs-buffer--ext
                (:constructor emacs-buffer--ext-make)
+               (:constructor emacs-buffer--string-ext (text-props))
                (:copier nil)
                (:predicate emacs-buffer--ext-p))
   "Extended per-buffer state held outside the `nelisp-ec-buffer' struct.
@@ -199,6 +200,52 @@ explicit `kill-buffer' callers should remove the entry via
   "Weak identity table from strings to `emacs-buffer--ext' property state.
 The interval representation is shared with buffers; string intervals use
 zero-based half-open ranges.")
+
+(defvar emacs-buffer--string-run-indices
+  (make-hash-table :test 'eq :weakness 'key)
+  "Map string property states to counts and vectors of ordered run cursors.")
+
+(defun emacs-buffer--set-string-runs (ext intervals)
+  "Replace EXT's string intervals and discard cursors into the old list."
+  (remhash ext emacs-buffer--string-run-indices)
+  (emacs-buffer--set-ext-text-props ext intervals))
+
+(defun emacs-buffer--string-index-push (index cursor)
+  "Append CURSOR to the growable cursor vector in INDEX."
+  (let ((count (car index)) (cursors (cdr index)))
+    (when (= count (length cursors))
+      (setq cursors (vconcat cursors (make-vector count nil)))
+      (setcdr index cursors))
+    (aset cursors count cursor)
+    (setcar index (1+ count))))
+
+(defun emacs-buffer--string-run-index (ext intervals)
+  "Return EXT's index over the sorted INTERVALS, rebuilding it if needed."
+  (or (gethash ext emacs-buffer--string-run-indices)
+      (let ((index (cons 0 (make-vector 8 nil))))
+        (while intervals
+          (emacs-buffer--string-index-push index intervals)
+          (setq intervals (cdr intervals)))
+        (puthash ext index emacs-buffer--string-run-indices))))
+
+(defun emacs-buffer--string-runs-from (ext intervals start)
+  "Seek the first interval of EXT whose end is greater than START."
+  (if (< start (cadar intervals))
+      intervals
+    (let* ((index (emacs-buffer--string-run-index ext intervals))
+           (cursors (cdr index))
+           (last (aref cursors (1- (car index)))))
+      (cond
+       ((>= start (cadar last)) nil)
+       ((>= start (caar last)) last)
+       (t
+        (let ((lo 0) (hi (1- (car index))))
+          (while (< lo hi)
+            (let ((middle (/ (+ lo hi) 2)))
+              (if (< start (cadar (aref cursors middle)))
+                  (setq hi middle)
+                (setq lo (1+ middle)))))
+          (aref cursors lo)))))))
 
 (defvar emacs-buffer--indirect-base-by-name (make-hash-table :test 'equal)
   "Hash indirect buffer name -> base buffer.
@@ -1723,13 +1770,14 @@ keeping string property state weakly keyed by string identity."
            (let ((copy-ext (or (gethash destination emacs-buffer--string-state)
                                (puthash destination (emacs-buffer--ext-make)
                                         emacs-buffer--string-state))))
-             (setf (emacs-buffer--ext-text-props copy-ext)
-                   (mapcar (lambda (cell)
-                             (emacs-buffer--tp-cell
-                              (emacs-buffer--tp-start cell)
-                              (emacs-buffer--tp-end cell)
-                              (copy-sequence (emacs-buffer--tp-plist cell))))
-                           intervals))
+             (emacs-buffer--set-string-runs
+              copy-ext
+              (mapcar (lambda (cell)
+                        (emacs-buffer--tp-cell
+                         (emacs-buffer--tp-start cell)
+                         (emacs-buffer--tp-end cell)
+                         (copy-sequence (emacs-buffer--tp-plist cell))))
+                      intervals))
              (when (fboundp 'nelisp--string-mark-intervals)
                (nelisp--string-mark-intervals destination 'sidecar))))
          destination))
@@ -1749,18 +1797,21 @@ keeping string property state weakly keyed by string identity."
            (unless ext
              (setq ext (emacs-buffer--ext-make))
              (puthash string ext emacs-buffer--string-state))
-           (setf (emacs-buffer--ext-text-props ext)
-                 (pcase operation
-                   ((or 'put 'add)
-                    (if intervals
-                        (emacs-buffer--tp-add intervals start end payload)
-                      (list (emacs-buffer--tp-cell start end payload))))
-                   ('remove (emacs-buffer--tp-remove
-                             intervals start end
-                             (emacs-buffer--keys-from-arg payload)))
-                   ('set (if (null payload)
-                             (emacs-buffer--tp-clip intervals start end)
-                             (emacs-buffer--tp-merge intervals start end payload)))))
+           (pcase operation
+             ((or 'put 'add)
+              (emacs-buffer--set-string-runs
+               ext (if intervals
+                       (emacs-buffer--tp-add intervals start end payload)
+                     (list (emacs-buffer--tp-cell start end payload)))))
+             ('remove
+              (emacs-buffer--set-string-runs
+               ext (emacs-buffer--tp-remove intervals start end
+                                            (emacs-buffer--keys-from-arg payload))))
+             ('set
+              (emacs-buffer--set-string-runs
+               ext (if (null payload)
+                       (emacs-buffer--tp-clip intervals start end)
+                     (emacs-buffer--tp-merge intervals start end payload)))))
            (when (fboundp 'nelisp--string-mark-intervals)
              (nelisp--string-mark-intervals string 'sidecar)))
          nil))
@@ -2377,20 +2428,10 @@ Checks read-only text and shifts/expands text-property intervals."
         native
       (emacs-buffer--current))))
 
-(defun emacs-buffer--copy-runs-to-string (string runs start end)
-  "Copy RUNS overlapping source interval [START, END) into STRING."
-  (dolist (run runs)
-    (let ((lo (max start (nth 0 run)))
-          (hi (min end (nth 1 run))))
-      (when (< lo hi)
-        (emacs-buffer-string-text-property
-         'add string (- lo start) (- hi start) (nth 2 run)))))
-  string)
-
 (defun emacs-buffer--copy-buffer-properties-to-string (buffer start end string)
   "Copy BUF's sidecar properties over [START, END) into STRING."
   ;; gnu562: walk the intervals directly, in order, adding each one that
-  ;; overlaps [START, END) as `emacs-buffer--copy-runs-to-string' would,
+  ;; overlaps [START, END),
   ;; without first rebuilding every interval as a run list (a substring
   ;; with no property in range paid ~30 us for that).
   (if (emacs-buffer--native-buffer-p buffer)
@@ -2514,15 +2555,30 @@ with sidecar text properties gets them copied to the result."
       result)))
 
 (defun emacs-buffer--substring-copy-sidecar (result string from to)
-  (when (and (stringp string) (stringp result)
-             (gethash string emacs-buffer--string-state))
-    (let* ((length (length string))
-           (start (or from 0))
-           (lo (if (< start 0) (+ length start) start))
-           (raw-end (or to length))
-           (hi (if (< raw-end 0) (+ length raw-end) raw-end)))
-      (emacs-buffer--copy-runs-to-string
-       result (emacs-buffer-string-text-property 'runs string) lo hi))))
+  (let* ((source (and (stringp string) (stringp result)
+                      (gethash string emacs-buffer--string-state)))
+         (intervals (and source (emacs-buffer--ext-text-props source))))
+    (when intervals
+      (let* ((start (or from 0))
+             (lo (if (< start 0) (+ (length string) start) start))
+             (hi (cond ((null to) (length string))
+                       ((< to 0) (+ (length string) to))
+                       (t to)))
+             (clipped nil))
+        (when (< lo hi)
+          (setq intervals (emacs-buffer--string-runs-from source intervals lo))
+          (while (and intervals (< (caar intervals) hi))
+            (let ((cell (car intervals)))
+              (push (emacs-buffer--tp-cell (- (max lo (car cell)) lo)
+                                           (- (min hi (cadr cell)) lo)
+                                           (copy-sequence (cddr cell)))
+                    clipped))
+            (setq intervals (cdr intervals)))
+          (when clipped
+            (puthash result (emacs-buffer--string-ext (nreverse clipped))
+                     emacs-buffer--string-state)
+            (when (fboundp 'nelisp--string-mark-intervals)
+              (nelisp--string-mark-intervals result 'sidecar))))))))
 
 (defun emacs-buffer--substring (string &optional from to &rest more)
   "Native `substring' that keeps STRING's clipped sidecar runs."
@@ -2709,7 +2765,7 @@ advice below can skip it.  Nil otherwise, or when BUFFER has no sidecar."
         (when (> end 0)
           (let ((ext (gethash result emacs-buffer--string-state)))
             (if ext
-                (emacs-buffer--set-ext-text-props
+                (emacs-buffer--set-string-runs
                  ext (emacs-buffer--tp-add (emacs-buffer--ext-text-props ext)
                                            0 end properties))
               (puthash result
