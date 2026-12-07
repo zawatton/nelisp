@@ -42,3 +42,8 @@ dfv	20000	13778
 wlp	20000	34460
 # Ordinary record type-of on r67, with the row loaded from source.
 to	20000	9915
+# List timestamp arithmetic on r70 (bebee0c0c), medians of three Callgrind 3.24.0 pairs.
+# tadd repeat range 941102..941106.
+tadd	2000	941103
+# tsub repeat range 98831..98837.
+tsub	2000	98832

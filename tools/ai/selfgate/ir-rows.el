@@ -238,5 +238,26 @@ defcustom and defun evaluation."
   (funcall (intern (concat "selfgate-" (getenv "SELFGATE_ROW")))
            (string-to-number (getenv "SELFGATE_N"))))
 
+(defun selfgate-tadd (n)
+  "Add a list4 timestamp and a one-second list4 timestamp."
+  (let ((current-time-list t))
+    (dotimes (_ n)
+      (setq selfgate-sink
+            (time-add '(26700 12345 678901 234000) '(0 1 0 0))))
+    (when (> n 0)
+      (unless (equal selfgate-sink '(26700 12346 678901 234000))
+        (error "Unexpected time-add result")))))
+
+(defun selfgate-tsub (n)
+  "Subtract two list4 timestamps with nearby seconds."
+  (let ((current-time-list t))
+    (dotimes (_ n)
+      (setq selfgate-sink
+            (time-subtract '(26700 12345 678901 234000)
+                           '(26700 12000 0 0))))
+    (when (> n 0)
+      (unless (equal selfgate-sink '(0 345 678901 234000))
+        (error "Unexpected time-subtract result")))))
+
 (provide 'ir-rows)
 ;;; ir-rows.el ends here
