@@ -66,3 +66,8 @@ cb	20000	681
 fx	20000	0
 sps	2000	110637
 aca	1	533716534
+# Tramp rows on r81 (5d500caaa), Callgrind 3.24.0, three fresh alternating N=0/N=iterations pairs.
+# Per-call ranges: trl 272756361..272756953, apr 657705387..657706835, rhk 214335..214339.
+trl	5	272756530
+apr	5	657705754
+rhk	2000	214337
