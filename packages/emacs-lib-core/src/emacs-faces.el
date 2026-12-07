@@ -58,6 +58,8 @@
   "Faces whose spec was recalculated since the last flush.")
 (defvar emacs-faces--pending-native nil
   "(FACE . FRAME) pairs changed natively since the last flush.")
+(defconst emacs-faces--unknown-native-value
+  (make-symbol "emacs-faces-unknown-native-value"))
 
 (defun emacs-faces--face-spec-recalc-after (&rest args)
   "Record that `face-spec-recalc' ran; the caches are flushed lazily.
@@ -78,6 +80,81 @@ VALUE, and optionally FRAME."
       (push (cons face (nth 3 args)) emacs-faces--pending-native)))
   (setq emacs-faces--invalidation-pending t))
 
+(defun emacs-faces--native-attribute-snapshot (face attribute frame)
+  "Return FACE's native ATTRIBUTE values on FRAME, or the unknown sentinel."
+  (let* ((targets (if (eq frame 0) (cons t (frame-list)) (list frame)))
+         (snapshot
+          (mapcar (lambda (target)
+                    (cons target
+                          (condition-case nil
+                              (internal-get-lisp-face-attribute
+                               face attribute target)
+                            (error emacs-faces--unknown-native-value))))
+                  targets)))
+    (if (cl-some (lambda (entry)
+                   (eq (cdr entry) emacs-faces--unknown-native-value))
+                 snapshot)
+        emacs-faces--unknown-native-value
+      snapshot)))
+
+(defun emacs-faces--face-visible-p (face variable)
+  "Whether FACE appears in any per-window set named by VARIABLE."
+  (let ((windows (and (boundp variable) (symbol-value variable)))
+        visible)
+    (when (hash-table-p windows)
+      (maphash (lambda (_window faces)
+                 (when (and (hash-table-p faces) (gethash face faces))
+                   (setq visible t)))
+               windows))
+    visible))
+
+(defun emacs-faces--native-attribute-around (original face attribute value
+                                                     &optional frame)
+  "Record FACE only when setting ATTRIBUTE changes its native value.
+ORIGINAL is `internal-set-lisp-face-attribute'.  FRAME 0 snapshots the
+global value and all live frames.  Once a real mutation is pending, later
+ setters join that invalidation batch without taking redundant snapshots."
+  (if (or emacs-faces--invalidation-pending
+          (not (or (eq face 'cursor)
+                   (emacs-faces--face-visible-p
+                    face 'emacs-redisplay--visible-text-face-windows)
+                   (emacs-faces--face-visible-p
+                    face 'emacs-redisplay--visible-line-face-windows))))
+      (let ((result (funcall original face attribute value frame)))
+        (emacs-faces--native-attribute-after face attribute value frame)
+        result)
+    (let* ((comparable (and (not (get face 'face-alias))
+                            (fboundp 'internal-get-lisp-face-attribute)))
+           (before
+            (if comparable
+                (emacs-faces--native-attribute-snapshot
+                 face attribute frame)
+              emacs-faces--unknown-native-value))
+           (result (funcall original face attribute value frame))
+           (after
+            (if comparable
+                (emacs-faces--native-attribute-snapshot
+                 face attribute frame)
+              emacs-faces--unknown-native-value)))
+      (unless (and comparable
+                   (not (eq before emacs-faces--unknown-native-value))
+                   (not (eq after emacs-faces--unknown-native-value))
+                   (equal before after))
+        (emacs-faces--native-attribute-after face attribute value frame))
+      result)))
+
+(defun emacs-faces--native-copy-after (&rest args)
+  "Record the destination face changed by a low-level face copy.
+ARGS follows `internal-copy-lisp-face': SOURCE, DESTINATION, FRAME,
+and optionally NEW-FRAME."
+  (let ((face (nth 1 args))
+        (frame (if (eq (nth 2 args) t)
+                   t
+                 (or (nth 3 args) (nth 2 args)))))
+    (when (symbolp face)
+      (push (cons face frame) emacs-faces--pending-native)))
+  (setq emacs-faces--invalidation-pending t))
+
 (defun emacs-faces-flush-pending-invalidation ()
   "Apply the face changes recorded since the last flush.
 Clears the face caches once and records the recalculated specs and the
@@ -88,7 +165,11 @@ natively changed faces for the resolver."
       (setq emacs-faces--invalidation-pending nil
             emacs-faces--pending-recalc nil
             emacs-faces--pending-native nil)
-      (emacs-redisplay-face-cache-clear)
+      (if (fboundp 'emacs-redisplay-face-cache-invalidate-faces)
+          (emacs-redisplay-face-cache-invalidate-faces
+           (delete-dups
+            (append recalc (mapcar #'car native))))
+        (emacs-redisplay-face-cache-clear))
       (when (boundp 'emacs-redisplay--face-recalculated-specs)
         (dolist (face recalc)
           (puthash face (copy-tree (get face 'face-defface-spec))
@@ -101,18 +182,20 @@ natively changed faces for the resolver."
                      emacs-redisplay--face-native-changed)))))))
 
 (defun emacs-faces--install-cache-invalidation-advice ()
-  "Invalidate face caches at the two low-level mutation boundaries.
+  "Invalidate face caches at the low-level mutation boundaries.
 The public `set-face-attribute' row is pinned in the bake and must not
-be advised; these two lower-level functions are not pinned providers."
-  (dolist (entry '((face-spec-recalc . emacs-faces--face-spec-recalc-after)
+be advised; these lower-level functions are not pinned providers."
+  (dolist (entry '((face-spec-recalc emacs-faces--face-spec-recalc-after :after)
                    (internal-set-lisp-face-attribute
-                    . emacs-faces--native-attribute-after)))
-    (let ((function (car entry))
-          (advice (cdr entry)))
+                    emacs-faces--native-attribute-around :around)
+                   (internal-copy-lisp-face emacs-faces--native-copy-after :after)))
+    (let ((function (nth 0 entry))
+          (advice (nth 1 entry))
+          (where (nth 2 entry)))
       (when (and (fboundp function) (fboundp 'advice-add)
                  (or (not (fboundp 'advice-member-p))
                      (not (advice-member-p advice function))))
-        (advice-add function :after advice)))))
+        (advice-add function where advice)))))
 
 ;; The advice is installed when the first GUI frame is set up, not at load
 ;; time.  Package loading in batch and terminal sessions can call the face
@@ -238,6 +321,8 @@ lookups via `emacs-redisplay-realize-face' see the new state."
   (unless (zerop (mod (length props) 2))
     (signal 'emacs-faces-error
             (list 'odd-length-attribute-list props)))
+  (when emacs-faces--invalidation-pending
+    (emacs-faces-flush-pending-invalidation))
   (emacs-faces-make-face face)
   (let ((plist (gethash face emacs-redisplay--face-registry)))
     (while props
@@ -246,7 +331,9 @@ lookups via `emacs-redisplay-realize-face' see the new state."
         (setq plist (plist-put plist k v)))
       (setq props (cddr props)))
     (puthash face plist emacs-redisplay--face-registry)
-    (emacs-redisplay-face-cache-clear)
+    (if (fboundp 'emacs-redisplay-face-cache-invalidate-faces)
+        (emacs-redisplay-face-cache-invalidate-faces (list face))
+      (emacs-redisplay-face-cache-clear))
     face))
 
 ;;;; --- convenience accessors -----------------------------------------
