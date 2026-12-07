@@ -340,6 +340,48 @@ defcustom and defun evaluation."
    n '(lambda (input) (nreverse (mapcar #'1+ input)))
    (number-sequence 0 99999)))
 
+(defun selfgate-ac (n)
+  "Call the symbol alias for the Lisp buffer-size provider from bytecode."
+  (let ((loop (byte-compile
+               '(lambda (count)
+                  (while (> count 0)
+                    (setq selfgate-sink (buffer-size) count (1- count)))))))
+    (funcall loop 2)
+    (funcall loop n)))
+
+(defun selfgate-ap (n)
+  "Spread a run-time argument list to the variadic addition subr."
+  (let ((loop (byte-compile
+               '(lambda (count)
+                  (while (> count 0)
+                    (setq selfgate-sink
+                          (apply selfgate-apply-function selfgate-apply-arguments)
+                          count (1- count)))))))
+    (funcall loop 2)
+    (funcall loop n)))
+
+(defun selfgate-cb (n)
+  "Read the current buffer through the bytecode opcode."
+  (let ((loop (byte-compile
+               '(lambda (count)
+                  (while (> count 0)
+                    (setq selfgate-sink (current-buffer) count (1- count)))))))
+    (funcall loop 2)
+    (funcall loop n)))
+
+(defun selfgate-fx (n)
+  "Call a prepared function between writes to a separate FX countdown."
+  (eval '(defun selfgate-fx-callee (arg) (identity arg)) t)
+  (nelisp--fx-register 'selfgate-fx-callee)
+  (let ((loop (byte-compile
+               '(lambda (count)
+                  (while (> count 0)
+                    (puthash selfgate-fx-countdown-key 63 nelisp--fx-table)
+                    (setq selfgate-sink (selfgate-fx-callee count)
+                          count (1- count)))))))
+    (funcall loop 2)
+    (funcall loop n)))
+
 (defun selfgate-run ()
   "Run the row named by SELFGATE_ROW for SELFGATE_N iterations."
   (setq gc-cons-threshold most-positive-fixnum)

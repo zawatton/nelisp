@@ -32249,6 +32249,15 @@ function cell remains a special-form object; ordinary advice cannot wrap it."
         (setq tail (cdr tail))))
     (setq i (1+ i)))
   (unless (and set-cell current-cell) (error "Missing runtime buffer function cells"))
+  (set 'nelisp--bytecode-buffer-owners
+       (vector current-cell current-value set-cell set-value
+               'nelisp--current-buffer 'nelisp-buffer--current
+               (symbol-function 'nelisp--restore-current-buffer)
+               (symbol-function 'point-marker)
+               (symbol-function 'nelisp--restore-excursion)
+               (symbol-function 'nelisp--save-restriction)
+               (symbol-function 'nelisp--restore-restriction)
+               'nelisp-buffer--registry))
   (let ((functions (nelisp-bytecode-buffer-bridge set-cell current-cell set-value current-value)))
     (fset 'nelisp--buffer-runtime-owned-p (nth 0 functions))
     (fset 'nelisp--bytecode-current-buffer (nth 1 functions))
