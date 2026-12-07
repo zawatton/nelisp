@@ -1650,17 +1650,28 @@ GNU subr.el: `defvar' followed by `make-variable-buffer-local'.
   "Return the cdr of OBJECT if it is a cons cell, otherwise nil."
   (if (consp object) (cdr object) nil))
 
-;; Doc 143 worklist A (WRITE): delq/delete were void in the reader runtime
-;; (not in source).  List forms (the dominant use); rebuild semantics.
 (defun delq (elt list)
-  (unless (listp list) (signal 'wrong-type-argument (list 'listp list)))
-  (unless (proper-list-p list) (signal 'wrong-type-argument (list 'listp list)))
-  (let ((acc nil))
-    (while list
-      (if (not (eq (car list) elt))
-          (setq acc (cons (car list) acc)))
-      (setq list (cdr list)))
-    (nreverse acc)))
+  "Delete members of LIST that are `eq' to ELT and return the resulting list.
+Leading matches are skipped.  Subsequent matches are unlinked in place.
+Use the returned head to account for any matches at the front."
+  ;; Use the general memq primitive to validate the spine on a miss.
+  (when (funcall (symbol-function 'memq) elt list)
+    (let ((tail list) previous (checkpoint list) (span 2) (remaining 2))
+      (while (consp tail)
+        (let ((next (cdr tail)))
+          (if (eq elt (car tail))
+              (if previous (setcdr previous next) (setq list next))
+            (setq previous tail))
+          (setq tail next))
+        ;; Match GNU's Brent checkpoints while walking the original spine.
+        (setq remaining (1- remaining))
+        (if (= remaining 0)
+            (setq span (* span 2) remaining span checkpoint tail)
+          (when (eq tail checkpoint)
+            (signal 'circular-list (list tail)))))
+      ;; GNU signals after the walk, so earlier mutations remain visible.
+      (when tail (signal 'wrong-type-argument (list 'listp list)))))
+  list)
 
 ;; `delete' is destructive in Emacs: it rewrites the list in place and the
 ;; caller's variable sees the removal.  This built a fresh list, so
