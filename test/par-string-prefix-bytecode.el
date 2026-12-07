@@ -1,6 +1,6 @@
-;;; par-string-prefix-bytecode.el --- Vendored prefix tier and behavior -*- lexical-binding: t; -*-
+;;; par-string-prefix-bytecode.el --- Vendored prefix compilation and behavior -*- lexical-binding: t; -*-
 
-(prin1 (list 'bytecode (byte-code-function-p (symbol-function 'string-prefix-p))))
+(prin1 (list 'compiled (compiled-function-p (symbol-function 'string-prefix-p))))
 (terpri)
 (prin1 (list 'prefix
              (string-prefix-p "foo" "foobar")
