@@ -4086,6 +4086,11 @@ Filtered private walks advance before the callback for completion."
                (or (and (subrp matcher) (equal (subr-name matcher) "string-match"))
                    (and matcher
                         (eq matcher (symbol-function 'nlre--string-match-entry)))))
+             ;; A string-match miss can still clear the buffer match context.
+             (or (not (boundp 'nlre--last-buffer))
+                 (not nlre--last-buffer)
+                 (and (boundp 'inhibit-changing-match-data)
+                      inhibit-changing-match-data))
              (stringp regexp) (> (length regexp) 2)
              (= (aref regexp 0) ?\\)
              (= (aref regexp 1) ?`)
