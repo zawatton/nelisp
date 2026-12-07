@@ -507,6 +507,28 @@ defcustom and defun evaluation."
                 (error "Unexpected class fixture after compiled load")))))
       (delete-directory directory t))))
 
+(defun selfgate-completion-table ()
+  "Generate a 5,000-element list with prefix hits, flex-only hits and misses."
+  (let (table)
+    (dotimes (i 5000 (nreverse table))
+      (push (format "%s%04d"
+                    (aref ["foo-alpha-bar-" "foo-beta-qux-"
+                           "foo-alpine-bureau-" "quux-"] (% i 4))
+                    i)
+            table))))
+
+(defun selfgate-cpt (n)
+  "Find the common prefix in a 5,000-element completion list."
+  (let ((table (selfgate-completion-table)))
+    (dotimes (_ n)
+      (setq selfgate-sink (try-completion "foo-al" table)))))
+
+(defun selfgate-cpl (n)
+  "Return all prefix matches from a 5,000-element completion list."
+  (let ((table (selfgate-completion-table)))
+    (dotimes (_ n)
+      (setq selfgate-sink (all-completions "foo-al" table)))))
+
 (defun selfgate-run ()
   "Run the row named by SELFGATE_ROW for SELFGATE_N iterations."
   (setq gc-cons-threshold most-positive-fixnum)
