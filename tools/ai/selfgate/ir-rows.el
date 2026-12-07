@@ -274,6 +274,24 @@ defcustom and defun evaluation."
     (unless (= selfgate-sink (+ ?Ａ (% (1- n) 26)))
       (error "Unexpected fullwidth uppercase character"))))
 
+(defun selfgate-pbs (n)
+  "Print a small mixed list to an erased buffer N times."
+  (with-temp-buffer
+    (let ((buffer (current-buffer))
+          (object '(a b 1 "s" (c . d))))
+      (dotimes (_ n)
+        (erase-buffer)
+        (setq selfgate-sink (prin1 object buffer))))))
+
+(defun selfgate-pbb (n)
+  "Print a 500-element nested list to an erased buffer N times."
+  (with-temp-buffer
+    (let ((buffer (current-buffer))
+          (object (make-list 500 '(a b 1 "s" (c . d)))))
+      (dotimes (_ n)
+        (erase-buffer)
+        (setq selfgate-sink (prin1 object buffer))))))
+
 (defun selfgate-run ()
   "Run the row named by SELFGATE_ROW for SELFGATE_N iterations."
   (setq gc-cons-threshold most-positive-fixnum)
