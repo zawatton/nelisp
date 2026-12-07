@@ -340,9 +340,6 @@ defcustom and defun evaluation."
    n '(lambda (input) (nreverse (mapcar #'1+ input)))
    (number-sequence 0 99999)))
 
-(defvar selfgate-apply-function (symbol-function '+))
-(defvar selfgate-apply-arguments '(1 2))
-
 (defun selfgate-ac (n)
   "Call the symbol alias for the Lisp buffer-size provider from bytecode."
   (let ((loop (byte-compile
@@ -351,6 +348,9 @@ defcustom and defun evaluation."
                     (setq selfgate-sink (buffer-size) count (1- count)))))))
     (funcall loop 2)
     (funcall loop n)))
+
+(defvar selfgate-apply-function (symbol-function '+))
+(defvar selfgate-apply-arguments '(1 2))
 
 (defun selfgate-ap (n)
   "Spread a run-time argument list to the variadic addition subr."
@@ -387,6 +387,24 @@ defcustom and defun evaluation."
                           count (1- count)))))))
     (funcall loop 2)
     (funcall loop n)))
+
+(defun selfgate-sps (n)
+  "Take a short slice of a 3,000-character string with 30 face runs."
+  (let ((string (make-string 3000 ?x)))
+    (dotimes (i 30)
+      (put-text-property (* i 100) (+ (* i 100) 60) 'face 'bold string))
+    (let ((step (byte-compile (lambda (source) (substring source 15 25)))))
+      (dotimes (_ n)
+        (setq selfgate-sink (funcall step string))))))
+
+(defun selfgate-aca (n)
+  "Apply ANSI colors to one 600-line string."
+  (require 'ansi-color)
+  (let ((string (apply #'concat (make-list 600 "\e[31mred\e[0m plain\n")))
+        (step (byte-compile (lambda (source) (ansi-color-apply source)))))
+    (dotimes (_ n)
+      (let ((ansi-color-context nil))
+        (setq selfgate-sink (funcall step string))))))
 
 (defconst selfgate-class-slots
   '((a :initarg :a :initform 1)

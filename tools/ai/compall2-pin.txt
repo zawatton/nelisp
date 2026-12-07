@@ -351,3 +351,5 @@ nelisp--getenv-value
 char-width
 nelisp--active-display-table
 nelisp--display-table-empty-p
+nelisp-buffer--shift-markers-on-delete
+nelisp-buffer--deletion-marker-adjustments

@@ -1,0 +1,23 @@
+;;; -*- lexical-binding: t; -*-
+(require 'ansi-color)
+
+(let ((text (copy-sequence "a雪bcdefghi")))
+  (put-text-property 1 4 'face 'bold text)
+  (put-text-property 5 8 'face 'italic text)
+  (prin1 (list (format "%S" (substring text 2 7))
+               (format "%S" (substring text -5 -1))
+               (format "%S" (substring text 4 5))
+               (format "%S" (concat "!" (substring text 2 7) "?"))
+               (format "%S" (copy-sequence text))))
+  (terpri)
+  (let ((copy (copy-sequence text)))
+    (put-text-property 8 10 'face 'underline text)
+    (put-text-property 0 2 'face 'shadow copy)
+    (prin1 (list (format "%S" text) (format "%S" copy)))
+    (terpri)))
+
+(let* ((ansi-color-context nil)
+       (input (apply #'concat (make-list 100 "\e[31mred\e[0m plain\n")))
+       (output (ansi-color-apply input)))
+  (prin1 (list (format "%S" output)))
+  (terpri))
