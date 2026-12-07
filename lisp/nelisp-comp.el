@@ -25,8 +25,6 @@ The emitter independently uses the ordered imports of its GNU ABI profile.")
   "Primitive name to original arity, for the native compiler.")
 
 (defvar comp-abi-hash "ba35c031")
-(defvar comp-native-version-dir "31.1-ba35c031")
-(defvar native-comp-eln-load-path '("../native-lisp/"))
 (defvar comp-deferred-pending-h (make-hash-table :test 'eq))
 (defvar comp-eln-to-el-h (make-hash-table :test 'equal))
 (defvar comp-installed-trampolines-h (make-hash-table))

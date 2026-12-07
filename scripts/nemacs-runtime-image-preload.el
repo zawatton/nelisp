@@ -439,6 +439,9 @@ bootstrap, ahead of the bundled mode definitions that create abbrev tables."
     (let ((settings (nreverse custom-delayed-init-variables))
           (custom-delayed-init-variables t))
       (mapc #'custom-reevaluate-setting settings)))
+  (require 'emacs-cc-comp-1)
+  ;; GNU loadup publishes this option even when no trampolines have run.
+  (setq native-comp-enable-subr-trampolines t)
   ;; Source loading uses the GNU bytecode for file-name-sans-extension.
   ;; Only install the literal scan for the extension query.
   (defalias 'file-name-extension #'files--file-name-extension)
