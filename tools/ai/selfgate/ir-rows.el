@@ -400,6 +400,40 @@ defcustom and defun evaluation."
       (let ((ansi-color-context nil))
         (setq selfgate-sink (funcall step string))))))
 
+(defvar selfgate-hook nil)
+
+(defun selfgate-adh (n)
+  "Add the same 50 distinct functions to a hook in rotation."
+  (let ((step (byte-compile
+               '(lambda (i)
+                  (add-hook 'selfgate-hook (intern (format "pmh%d" (% i 50))))))))
+    (unless (byte-code-function-p step) (error "Expected byte-compiled hook step"))
+    (set-default 'selfgate-hook nil)
+    (dotimes (i n) (funcall step i))
+    (let ((count (min n 50))
+          (value (default-value 'selfgate-hook)))
+      (unless (and (= (length value) count)
+                   (or (= count 0)
+                       (and (eq (car value) (intern (format "pmh%d" (1- count))))
+                            (eq (car (last value)) 'pmh0))))
+        (error "Unexpected hook after add-hook")))))
+
+(defun selfgate-aleq (n)
+  "Update existing entries in a 300-entry string-keyed alist."
+  (let ((alist (mapcar (lambda (i) (cons (format "k%d" i) -1))
+                       (number-sequence 0 299)))
+        (step (byte-compile
+               '(lambda (i alist)
+                  (setf (alist-get (format "k%d" (% i 300)) alist nil nil #'equal)
+                        i)))))
+    (unless (byte-code-function-p step) (error "Expected byte-compiled alist step"))
+    (dotimes (i n) (funcall step i alist))
+    (when (> n 0)
+      (unless (and (= (length alist) 300)
+                   (= (alist-get (format "k%d" (% (1- n) 300)) alist nil nil #'equal)
+                      (1- n)))
+        (error "Unexpected alist after setf")))))
+
 (defun selfgate-run ()
   "Run the row named by SELFGATE_ROW for SELFGATE_N iterations."
   (setq gc-cons-threshold most-positive-fixnum)

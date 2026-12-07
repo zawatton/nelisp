@@ -66,3 +66,8 @@ cb	20000	681
 fx	20000	0
 sps	2000	110637
 aca	1	533716534
+
+# Callgrind 3.24.0 on r81 (5d500caaa), medians of three fresh pairs.
+# adh range 101856..101856, aleq range 129634..129637.
+adh	2000	101856
+aleq	1200	129635
