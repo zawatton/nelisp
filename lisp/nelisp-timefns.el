@@ -47,7 +47,7 @@
 (defmacro nelisp--tf-abs (x)
   `(let ((tf-x ,x)) (if (< tf-x 0) (- tf-x) tf-x)))
 
-;;;; ---- big-integer helpers (native bignum division stops at 2^31) -------
+;;;; ---- integer helpers -------------------------------------------------
 (defun nelisp--tf-bitlen (a)
   (let ((k 0))
     (while (> a 0) (setq a (ash a -30) k (+ k 30)))
@@ -55,18 +55,10 @@
 
 (defun nelisp--tf-fdiv (n d)
   "floor (N / D) for integer N and positive integer D, any size."
-  (cond
-   ((and (nelisp--tf-fix n) (nelisp--tf-fix d)) (nelisp--tf-fl n d))
-   ((nelisp--tf-fix n) (if (< n 0) -1 0))
-   ((<= d 2147483648) (floor n d))
-   ;; D a power of two (float timestamps): an arithmetic shift is the floor.
-   ((= (logand d (1- d)) 0) (ash n (- 1 (nelisp--tf-ilen d))))
-   (t (let* ((neg (< n 0)) (a (abs n)) (q 0) (r 0) (i (nelisp--tf-bitlen a)))
-        (while (> i 0)
-          (setq i (1- i))
-          (setq r (+ r r (logand (ash a (- i)) 1)) q (+ q q))
-          (when (>= r d) (setq r (- r d) q (1+ q))))
-        (if neg (if (= r 0) (- q) (- (1+ q))) q)))))
+  (if (< n 0)
+      ;; Shift by one before truncating so exact multiples round correctly.
+      (1- (/ (1+ n) d))
+    (/ n d)))
 
 (defun nelisp--tf-fmod (n d)
   (if (and (nelisp--tf-fix n) (nelisp--tf-fix d)) (nelisp--tf-md n d)
@@ -171,7 +163,9 @@
   (and (integerp hz) (> hz 0) (<= hz 1000000000000) (= (% 1000000000000 hz) 0)))
 
 (defun nelisp--tf-list4 (ticks hz)
-  (let* ((q (nelisp--tf-muldiv ticks 1000000000000 hz))
+  (let* ((q (if (= hz 1000000000000)
+                ticks
+              (nelisp--tf-muldiv ticks 1000000000000 hz)))
          (rest (nelisp--tf-fdiv q 1000000000000))
          (full (- q (* rest 1000000000000))))
     (list (if (nelisp--tf-fix rest) (nelisp--tf-fl rest 65536) (floor rest 65536)) (if (nelisp--tf-fix rest) (nelisp--tf-md rest 65536) (mod rest 65536)) (/ full 1000000) (% full 1000000))))
