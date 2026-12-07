@@ -1654,8 +1654,8 @@ GNU subr.el: `defvar' followed by `make-variable-buffer-local'.
   "Delete members of LIST that are `eq' to ELT and return the resulting list.
 Leading matches are skipped.  Subsequent matches are unlinked in place.
 Use the returned head to account for any matches at the front."
-  ;; Use the general memq primitive to validate the spine on a miss.
-  (when (funcall (symbol-function 'memq) elt list)
+  ;; On a miss, memq validates the spine and there is nothing to unlink.
+  (when (memq elt list)
     (let ((tail list) previous (checkpoint list) (span 2) (remaining 2))
       (while (consp tail)
         (let ((next (cdr tail)))
