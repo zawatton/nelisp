@@ -152,7 +152,9 @@ target, configuration, and ordered import signatures. The inputs in
 =emacs-parity-core-vars.el= are ASCII. Each import is serialized as
 =SLOT:NAME(MIN . MAX)=. Today, revision =nelisp-eln-leaf-1= and the sole
 import =1030:comp--register-subr(7 . 7)= produce =aed4d609=. The directory
-is =eln-cache/31.1-aed4d609/=, and the same hash appears in the unit's
+is =nelisp/eln-cache/31.1-aed4d609/= under =user-emacs-directory=.
+The extra parent keeps GNU's cache prune command from deleting NeLisp
+files. The same hash appears in the unit's
 =freloc_hash_blob=. Bump the revision when an incompatible representation
 or layout changes, including the transition coordinated with Doc 252
 stage 7. Keep the GNU basename and source/path digests. The pinned

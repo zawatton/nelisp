@@ -62,7 +62,8 @@ configure-time feature list, so it is empty, as for a minimal build."))
   (when (or (not (boundp 'native-comp-eln-load-path))
             (eq native-comp-eln-load-path nelisp--default-eln-load-path))
     (setq nelisp--default-eln-load-path
-          (list (expand-file-name "eln-cache/" (or (bound-and-true-p user-emacs-directory)
+          ;; GNU prunes unfamiliar ABI directories inside its own root.
+          (list (expand-file-name "nelisp/eln-cache/" (or (bound-and-true-p user-emacs-directory)
                                                     "~/.emacs.d/"))
                 (expand-file-name "../native-lisp/" (or (bound-and-true-p data-directory)
                                                        default-directory)))
