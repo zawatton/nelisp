@@ -1,0 +1,75 @@
+selfgate-receipt v1
+status: FAIL
+tree: 152fd959cbfd4e700a3167c2237524b30cdea071
+commit: ea64c3ec74379b35af863e6b23e2aaedec07d2ea
+base: 740a74d5fa58731e70fd815282cbd60ce90e434f
+targets: trl rhk
+date: 2026-12-07T17:07Z
+ok vendor
+ok rust
+ok pins
+ok goldens (1 checked with GNU Emacs 31.1)
+ok par (ROWS=300 MATCH=297)
+ok size (payload 12115215, base 12142181, delta -26966)
+ok unsafe (4 <= base 4)
+FAIL ir: fa +0.37% (139718 vs 139207 Ir), limit +0.3%
+ir rows: mapc +0.00% la -0.24% vp +0.00% hp +0.00% sm -0.03% dv -0.13% fa +0.37% sl +0.05% pe -0.24% native-fx +0.03% df -0.05% rd +0.00% ri -0.07% sf +0.01% mc +0.00% bs -0.03% pp -0.00% fs -0.03% fl -0.00% jp -0.00% js +0.00% sk -0.65% cs +0.00% fw -0.20% bw -0.18% cap -0.06% wtb -0.04% blv +0.00% dfv +0.00% wlp +0.01% to +0.00% spp +0.00% cmps -0.00% csv -0.22% gcp -0.10% cup -0.09% ucj +0.01% pbs -0.06% pbb -0.08% ac +0.00% ap -nan% cb +0.15% fx -nan% sps -0.11% aca -0.59% apr -0.34% fne -0.02% smf -0.01% smg +0.00% trl -0.79% rhk -11.29% 
+ir-table:
+  mapc	81194	81197	+0.00
+  la	62849	62701	-0.24
+  vp	1302	1302	+0.00
+  hp	1339	1339	+0.00
+  sm	13176	13172	-0.03
+  dv	8389	8378	-0.13
+  fa	139207	139718	+0.37
+  sl	1917	1918	+0.05
+  pe	466625	465504	-0.24
+  native-fx	3388	3389	+0.03
+  df	1216983	1216379	-0.05
+  rd	37574714090	37574738501	+0.00
+  ri	1917241408	1915972375	-0.07
+  sf	766084436	766141443	+0.01
+  mc	363147391	363147959	+0.00
+  bs	502369522	502205405	-0.03
+  pp	142664122	142660961	-0.00
+  fs	735686790	735502590	-0.03
+  fl	2132751489	2132646073	-0.00
+  jp	152310122	152305468	-0.00
+  js	84916804	84917419	+0.00
+  sk	862994263	857358879	-0.65
+  cs	14639	14639	+0.00
+  fw	39519	39439	-0.20
+  bw	39839	39767	-0.18
+  cap	788692	788228	-0.06
+  wtb	1498815	1498175	-0.04
+  blv	14539	14539	+0.00
+  dfv	12782	12782	+0.00
+  wlp	12064	12065	+0.01
+  to	7843	7843	+0.00
+  spp	11210	11210	+0.00
+  cmps	52811	52809	-0.00
+  csv	149159	148825	-0.22
+  gcp	41211	41168	-0.10
+  cup	47305	47262	-0.09
+  ucj	8013	8014	+0.01
+  pbs	672001	671626	-0.06
+  pbb	12637472	12627442	-0.08
+  ac	7096	7096	+0.00
+  ap	0	0	-nan
+  cb	680	681	+0.15
+  fx	0	0	-nan
+  sps	110493	110369	-0.11
+  aca	523909167	520800611	-0.59
+  apr	11498610	11459687	-0.34
+  fne	83555	83535	-0.02
+  smf	14540	14539	-0.01
+  smg	21840	21840	+0.00
+  trl	272798831	270637895	-0.79
+  rhk	214334	190134	-11.29
+
+notes:
+  untouched base control: 740a74d5fa58731e70fd815282cbd60ce90e434f (FAIL)
+  row	pinned baseline Ir	untouched base Ir	candidate Ir
+  ap	0	0	0	Both fixtures abort with void-variable. These recorded counts do not measure the fixture.
+  fa	139207	139632	139718
+  fx	0	0	0	Both fixtures abort with void-variable. These recorded counts do not measure the fixture.
