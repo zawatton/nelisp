@@ -60,7 +60,7 @@ configure-time feature list, so it is empty, as for a minimal build."))
 (defun nelisp--initialize-eln-abi ()
   "Snapshot the runtime ABI before any user Lisp can advise its primitives."
   (unless nelisp--eln-abi-hash
-    (require 'nelisp-sexp-layout)
+    (require 'nelisp-native-value-abi)
     (let (primitives)
       (mapatoms
        (lambda (symbol)
@@ -72,7 +72,7 @@ configure-time feature list, so it is empty, as for a minimal build."))
                              (car arity) (cdr arity))
                      primitives))))))
       (setq nelisp--eln-abi-inputs
-            (list nelisp--eln-abi-revision nelisp-value-layout-version
+            (list nelisp--eln-abi-revision (number-to-string nelisp-value-layout-version)
                   (mapcar (lambda (entry) (format "%d:%s" (car entry) (cdr entry)))
                           nelisp--eln-abi-imports)
                   emacs-version system-configuration

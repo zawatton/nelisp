@@ -1,6 +1,6 @@
 ;;; nelisp-native-template.el --- Ordinary linear rooted compiler -*- lexical-binding: t; -*-
 ;; SPDX-License-Identifier: GPL-3.0-or-later
-(require 'nelisp-sexp-layout)
+(require 'nelisp-native-value-abi)
 (require 'cl-lib)
 (require 'nelisp-native-template-stencils)
 (require 'nelisp-native-template-pin)

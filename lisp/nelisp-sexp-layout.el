@@ -17,9 +17,6 @@
 
 ;;; Code:
 
-(defconst nelisp-value-layout-version "nelisp-word-v1"
-  "Native value layout revision.  Bump on Doc 252 tag or object layout changes.")
-
 ;; ---------------------------------------------------------------------------
 ;; Variant tag bytes (= the discriminant at offset 0).
 ;; ---------------------------------------------------------------------------

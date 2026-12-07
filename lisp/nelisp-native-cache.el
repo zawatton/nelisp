@@ -18,7 +18,7 @@
 (require 'nelisp-bytecode-native-rooted-cfg-contract)
 (require 'nelisp-bytecode-native-rooted-cfg-safe-contract)
 (require 'nelisp-runtime-reload-abi)
-(require 'nelisp-sexp-layout)
+(require 'nelisp-native-value-abi)
 (require 'nelisp-native-template)
 
 (defvar nelisp-bytecode-runtime-dialect-id)
@@ -59,7 +59,7 @@
     nelisp-bytecode-native-arithmetic-lowering nelisp-native-optimization-guard-v1
     nelisp-bytecode-native-guarded-lowering nelisp-bytecode-native-call1-layout
     nelisp-runtime-reload-abi nelisp-asm-x86_64 nelisp-asm-arm64
-    nelisp-elf-write nelisp-sexp-layout
+    nelisp-elf-write nelisp-sexp-layout nelisp-native-value-abi
     ;; These compile-path dependencies also affect the generated artifact.
     nelisp-hash-custom nelisp-bytecode-native-switch nelisp-bytecode-cleanup nelisp-native-frame-v2 nelisp-native-funcall-v2 nelisp-bytecode-native-rooted-cfg-constructor-contract))
 (defvar nelisp-native-cache--build-source-identity nil
