@@ -15565,7 +15565,13 @@ list groups retain the original leaves/default exactly."
       (if (= n 0) (nl_cons_car_ptr args) (wf_arg_ptr (nl_cons_cdr_word args) (- n 1))))
     ;; The argument list owns this WORD; no temporary view may escape it.
     (defun wf_arg_word (args n)
-      (if (= n 0) (nl_cons_car_word args) (wf_arg_word (nl_cons_cdr_word args) (- n 1))))
+      (if (= n 0)
+          (if (= (logand args 7) 2) (heap-read-u64 (- args 2) 0)
+            (nl_cons_car_word args))
+        (wf_arg_word
+         (if (= (logand args 7) 2) (heap-read-u64 (- args 2) 8)
+           (nl_cons_cdr_word args))
+         (- n 1))))
     ;; Emacs type-checks every argument to an arithmetic operator and signals
     ;; `number-or-marker-p' for the first one that is not a number.  Nothing
     ;; here did, so a non-number was read through `wf_argval' as whatever
