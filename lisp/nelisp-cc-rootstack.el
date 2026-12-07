@@ -185,6 +185,8 @@
            (if (= (logand data 7) 0)
                (extern-call nl_val_clone_into data (+ (data-addr nl_exit_values) 8))
              (ptr-write-u64 (data-addr nl_exit_values) 8 data))
+           ;; A new signal supersedes any previous unwinding snapshot.
+           (ptr-write-u64 (data-addr nl_bt_snapshot) 0 0)
            (ptr-write-u64 268435472 0 1)
            (atomic-fetch-add 268435544 1)
            0))
@@ -193,6 +195,7 @@
     (defun nl_exit_raise_w (kind tag val)
       (seq (extern-call nl_val_clone_into tag (data-addr nl_exit_values))
            (extern-call nl_val_clone_into val (+ (data-addr nl_exit_values) 8))
+           (ptr-write-u64 (data-addr nl_bt_snapshot) 0 0)
            (ptr-write-u64 268435472 0 kind)
            (atomic-fetch-add 268435544 1)
            0))
