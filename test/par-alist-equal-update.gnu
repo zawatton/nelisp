@@ -1,0 +1,7 @@
+(equal t 1 missing)
+(update (("new" . 5) ignored ("k" . 4) ("k" . 2) ("other" . 3)) 4 2)
+(remove (("new" . 5) ignored ("k" . 2) ("other" . 3)) 2)
+(custom-get 2 (("abc" "d") ("def" "d")))
+(custom-set (ignored ("abc" . 1) ("def" . 9) ("DEF" . 3)) (("abc" "d") ("def" "d")))
+(custom-miss missing)
+(redefined-equal (("one" . 1) ("two" . 7)))

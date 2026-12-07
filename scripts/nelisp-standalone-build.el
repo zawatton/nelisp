@@ -23268,7 +23268,15 @@ eval applyfn.")
                                  (if (= id 1) 1 (if (>= id 105) (<= id 110) 0))
                                0)
                              (nl_directcall_fast_run id (+ roots 32) argc (+ roots 24))
-                           -4))
+                           ;; The live cell and leaf policy are already checked.
+                           ;; For built-in equal, compare the rooted arguments
+                           ;; here and avoid the generic primitive dispatcher.
+                           (if (= id 123)
+                               (let* ((r (wf_eqd (ptr-read-u64 roots 32)
+                                                (ptr-read-u64 roots 40) 0)))
+                                 (if (= r 2) -3
+                                   (seq (ptr-write-u64 roots 24 (if (= r 1) 7 3)) 0)))
+                             -4)))
                    (st (if (= fast -4)
                            (nl_directcall_run id (+ roots 32) argc (+ roots 24) env)
                          fast)))

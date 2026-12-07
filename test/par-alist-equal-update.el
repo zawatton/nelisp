@@ -1,0 +1,43 @@
+;;; par-alist-equal-update.el --- Explicit alist predicates -*- lexical-binding: t; -*-
+
+(let* ((first (cons (copy-sequence "k") 1))
+       (second (cons (copy-sequence "k") 2))
+       (alist (list 'ignored first second (cons "other" 3)))
+       (key (copy-sequence "k")))
+  (prin1 (list 'equal (eq first (assoc key alist #'equal))
+               (alist-get key alist nil nil #'equal)
+               (alist-get "K" alist 'missing nil #'equal)))
+  (terpri)
+  (setf (alist-get key alist nil nil #'equal) 4)
+  (setf (alist-get "new" alist nil nil #'equal) 5)
+  (prin1 (list 'update alist (cdr first) (cdr second)))
+  (terpri)
+  (setf (alist-get key alist nil t #'equal) nil)
+  (prin1 (list 'remove alist (alist-get key alist nil nil #'equal)))
+  (terpri))
+
+(let* (calls
+       (alist (list 'ignored (cons "abc" 1) (cons "def" 2) (cons "DEF" 3)))
+       (test (lambda (entry query)
+               (push (list entry query) calls)
+               (and (string= query "d") (string-prefix-p query entry)))))
+  (prin1 (list 'custom-get (alist-get "d" alist 'missing nil test)
+               (reverse calls)))
+  (terpri)
+  (setq calls nil)
+  (setf (alist-get "d" alist nil nil test) 9)
+  (prin1 (list 'custom-set alist (reverse calls)))
+  (terpri)
+  (prin1 (list 'custom-miss (alist-get "D" alist 'missing nil test)))
+  (terpri))
+
+(let ((original (symbol-function 'equal))
+      (alist (list (cons "one" 1) (cons "two" 2))))
+  (unwind-protect
+      (progn
+        (fset 'equal (lambda (entry query)
+                       (and (string= entry "two") (string= query "alias"))))
+        (setf (alist-get "alias" alist nil nil #'equal) 7))
+    (fset 'equal original))
+  (prin1 (list 'redefined-equal alist))
+  (terpri))
