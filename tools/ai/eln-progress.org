@@ -425,6 +425,6 @@ pending
 pending
 #+NOTE: Exercise synchronous subprocess finalization and concurrent async workers using target/nelisp. Verify exit status, diagnostics, cleanup, deferred load, cache hits and misses, and failed writes preserving valid output. Compare logical cache names with GNU and verify compiled primitive calls see newly installed trampolines. Run representative vendor files through the normal driver.
 
-** S11.7 Future stage 6: share GNU 31.1 libgccjit artifacts and cache
-pending
-#+NOTE: Start the feasibility survey after stage 1b. Verify the Doc 252 USE_LSB_TAG word encoding, GNU object layouts, exact freloc imports and relocation vectors, and GNU metadata/load/trampoline semantics. Retain NeLisp's private ABI hash until compatibility with the selected GNU producer build has been demonstrated. This is outside stages 1–5 and their done criterion.
+** S11.7 Shared GNU artifacts — WITHDRAWN (owner 2026-12-08)
+WITHDRAWN (owner 2026-12-08)
+#+NOTE: GNU ELNs inline GNU object layouts and depend on a build-specific GNU ABI hash. NeLisp permanently uses its own ABI hash and cache subdirectory while retaining GNU's filename and directory layout. Stages 1–5 are unchanged.
