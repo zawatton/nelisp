@@ -36948,6 +36948,31 @@ bytes are written into a fresh 8-byte buffer instead."
         (let* ((n (nl_bi_strlen prefix)))
           (if (> n len) 0
             (if (= (wf_cmpl_common (nl_bi_strptr prefix) bytes n 0) n) 1 0)))))
+    (defun wf_obarray_fold_prefix_p (filter)
+      (if (= filter 3) 0
+        (if (< (nl_vector_length filter) 2) 0
+          (if (= (nl_vector_slot_word filter 1) 3) 0 1))))
+    ;; Only the standard Unicode case table admits this mode. An ASCII
+    ;; mismatch disproves the prefix. A non-ASCII byte in the necessary
+    ;; window instead delegates the symbol to the full regexp matcher.
+    (defun wf_obarray_fold_match_p (prefix bytes n)
+      (let* ((i 0) (ok 1))
+        (seq
+         (while (< i n)
+           (let* ((c (ptr-read-u8 bytes i)))
+             (if (>= c 128) (setq i n)
+               (if (= (wf_cmpl_fold c) (wf_cmpl_fold (ptr-read-u8 prefix i)))
+                   (setq i (+ i 1))
+                 (seq (setq ok 0) (setq i n))))))
+         ok)))
+    (defun wf_obarray_filter_p (filter name len)
+      (let* ((prefix (wf_obarray_prefix filter))
+             (bytes (nl_bi_strptr name)))
+        (if (if (= prefix 3) 1 (= (wf_obarray_fold_prefix_p filter) 0))
+            (wf_obarray_prefix_p prefix bytes len)
+          (let* ((n (nl_bi_strlen prefix)))
+            (if (> n len) 0
+              (wf_obarray_fold_match_p (nl_bi_strptr prefix) bytes n))))))
     (defun wf_obarray_vector_min_p (word n)
       (if (= (nl_val_tag word) 8)
           (if (>= (nl_vector_length word) n) 1 0)
@@ -37041,6 +37066,17 @@ bytes are written into a fresh 8-byte buffer instead."
                       (seq (setq match slot) (setq slot end))
                     (setq slot (+ slot 16))))
               0)))
+         match)))
+    (defun wf_obarray_next_folded_match (slot end prefix n)
+      (let* ((match end))
+        (seq
+         (while (< slot end)
+           (let* ((len (ptr-read-u64 slot 0)))
+             (if (if (<= len n) 0
+                   (if (/= (logand len 4611686018427387904) 0) 0
+                     (= (wf_obarray_fold_match_p prefix (ptr-read-u64 slot 8) n) 1)))
+                 (seq (setq match slot) (setq slot end))
+               (setq slot (+ slot 16)))))
          match)))
     ;; The initial obarray, case-sensitive and without a predicate or regexps.
     ;; Name representations must agree for a non-ASCII byte prefix. Use the same slot order as mapatoms. Root
@@ -37149,7 +37185,7 @@ bytes are written into a fresh 8-byte buffer instead."
       (let* ((base (ptr-read-u64 268436288 0))
              (slot base) (end (+ base 16777216))
              (mark (nl_root_mark env)) (roots (nl_root_frame env 16))
-             (kind 0) (rc 0) (prefix 3) (n 0) (bytes 0))
+             (kind 0) (rc 0) (prefix 3) (n 0) (bytes 0) (fold 0))
         (if (= roots 0) (seq (wf_bytecode_root_exhausted) 0)
           (seq
            (ptr-write-u64 roots 0 (nl_cl_unwrap (nl_word_canon function)))
@@ -37163,23 +37199,26 @@ bytes are written into a fresh 8-byte buffer instead."
               (ptr-write-u64 roots 72 (alloc-bytes 32 8))
               (if (if (= filter 3) 1
                       (let* ((name (nl_symbol_name_immediate_w env 0 0)))
-                        (wf_obarray_prefix_p (wf_obarray_prefix (heap-read-u64 roots 16)) (nl_bi_strptr name) 3)))
+                        (wf_obarray_filter_p (heap-read-u64 roots 16) name 3)))
                   (setq rc (wf_obarray_call 3 roots env kind)) 0)
               (if (= rc 0)
                   (if (if (= filter 3) 1
                           (let* ((name (nl_symbol_name_immediate_w env 1 0)))
-                            (wf_obarray_prefix_p (wf_obarray_prefix (heap-read-u64 roots 16)) (nl_bi_strptr name) 1)))
+                            (wf_obarray_filter_p (heap-read-u64 roots 16) name 1)))
                       (setq rc (wf_obarray_call 7 roots env kind)) 0)
                 0)
               (setq prefix (wf_obarray_prefix (heap-read-u64 roots 16)))
+              (setq fold (wf_obarray_fold_prefix_p (heap-read-u64 roots 16)))
               (setq n (if (= prefix 3) 0 (nl_bi_strlen prefix)))
               (setq bytes (if (= n 0) 0 (nl_bi_strptr prefix)))
               (while (if (= rc 0) (if (= base 0) 0 (< slot end)) 0)
                 (seq
                  ;; Skip vacant groups without materializing symbols, keeping
                  ;; slot order and re-reading the filter after each callback.
-                 (setq slot (wf_obarray_next_match
-                             slot end bytes n (if (= n 0) 0 (ptr-read-u8 bytes 0))))
+                 (setq slot (if (if (= n 0) 0 (= fold 1))
+                                (wf_obarray_next_folded_match slot end bytes n)
+                              (wf_obarray_next_match
+                               slot end bytes n (if (= n 0) 0 (ptr-read-u8 bytes 0)))))
                  (if (< slot end)
                      (seq
                       (if (= (nl_intern_slot_unbound_marker_p slot) 0)
@@ -37190,6 +37229,7 @@ bytes are written into a fresh 8-byte buffer instead."
                                      roots env kind))
                            (if (= filter 3) 0
                              (seq (setq prefix (wf_obarray_prefix (heap-read-u64 roots 16)))
+                                  (setq fold (wf_obarray_fold_prefix_p (heap-read-u64 roots 16)))
                                   (setq n (if (= prefix 3) 0 (nl_bi_strlen prefix)))
                                   (setq bytes (if (= n 0) 0 (nl_bi_strptr prefix))))))
                         0)
@@ -54020,8 +54060,10 @@ listing it would make the load-path lie about what is reachable."
     "vendor/staged-emacs-lisp/subr.el"
     '(number-sequence ensure-list flatten-tree))
    "\n;; --- GNU Emacs 31.1 subr.el: apropos-internal (GNU ert.el) ---\n"
-   (nelisp-standalone--vendor-function-source
-    "vendor/staged-emacs-lisp/subr.el" 'apropos-internal)
+   (cl-letf (((get 'mapatoms 'compiler-macro)
+              #'nelisp-standalone--apropos-map-compiler-macro))
+     (nelisp-standalone--vendor-function-source
+      "vendor/staged-emacs-lisp/subr.el" 'apropos-internal))
    "\n;; --- GNU Emacs 31.1 subr.el: save-window-excursion, plusp et al. (GNU ert.el) ---\n"
    (nelisp-vendor-source-forms
     "vendor/staged-emacs-lisp/subr.el"
@@ -55949,6 +55991,17 @@ caller at once and broke the JIT ledger's S1.3/S3.5/S5.8/S6.16-21/S7.6."
   (concat
    "\n;; --- GNU Emacs 31.1 faces.el (whole file) ---\n"
    (nelisp-vendor-source-whole-file "vendor/staged-emacs-lisp/faces.el")))
+
+(defun nelisp-standalone--apropos-map-compiler-macro (form &rest _args)
+  "Lower the pinned apropos walk in FORM during vendor byte compilation."
+  (if (equal form
+             '(mapatoms
+               (lambda (symbol)
+                 (when (and (string-match regexp (symbol-name symbol))
+                            (or (not predicate) (funcall predicate symbol)))
+                   (push symbol found)))))
+      (list 'nelisp--apropos-walk (cadr form) 'regexp)
+    form))
 
 (defconst nelisp-standalone--vendor-bytecode-defuns
   '(("vendor/staged-emacs-lisp/subr.el"

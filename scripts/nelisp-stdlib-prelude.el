@@ -4056,8 +4056,9 @@ another symbol with the same name is not deleted.
   (defun intern-soft (name &optional obarray) (nelisp--intern-soft-slow name obarray)))
 (defun nelisp--walk-obarray (function array &optional filter)
   "Walk the live symbols of ARRAY with FUNCTION.
-FILTER is a vector containing a byte prefix or nil. Completion advances
-before the callback, while mapatoms advances afterward."
+FILTER is a vector containing a byte prefix or nil. Its optional second
+slot enables the standard case-folded prefix check for the initial obarray.
+Filtered private walks advance before the callback for completion."
   (if (eq array nelisp--initial-obarray)
       (nelisp--intern-table-symbols function filter)
     (let* ((table (nelisp--obarray-table array))
@@ -4073,6 +4074,51 @@ before the callback, while mapatoms advances afterward."
 (defun mapatoms (function &optional array)
   "Call FUNCTION on every symbol in ARRAY, which defaults to `obarray'."
   (nelisp--walk-obarray function (or array obarray)))
+
+(defvar nelisp--apropos-mapatoms-owner (symbol-function 'mapatoms))
+
+(defun nelisp--apropos-filter (regexp)
+  "Return the byte prefix and fold flag for a provably literal REGEXP."
+  ;; This intentionally admits only a complete ASCII literal after the
+  ;; absolute-start anchor. In particular, an alternation, quantifier or
+  ;; escape anywhere in the tail goes through the original walk.
+  (when (and (let ((matcher (symbol-function 'string-match)))
+               (or (and (subrp matcher) (equal (subr-name matcher) "string-match"))
+                   (and matcher
+                        (eq matcher (symbol-function 'nlre--string-match-entry)))))
+             (stringp regexp) (> (length regexp) 2)
+             (= (aref regexp 0) ?\\)
+             (= (aref regexp 1) ?`)
+             (or (not case-fold-search)
+                 (and (fboundp 'nlre--current-translate-table)
+                      (not (nlre--current-translate-table)))))
+    (let ((i 2) (n (length regexp)))
+      (while (and (< i n)
+                  (let ((c (aref regexp i)))
+                    (or (<= ?a c ?z) (<= ?A c ?Z) (<= ?0 c ?9)
+                        (= c ?-) (= c ?_))))
+        (setq i (1+ i)))
+      (when (= i n)
+        (vector (substring regexp 2) case-fold-search)))))
+
+(defun nelisp--apropos-walk (callback regexp)
+  "Run the vendored apropos CALLBACK, with a proven prefix when available."
+  (let ((filter (and (eq obarray nelisp--initial-obarray)
+                     (let ((walker (symbol-function 'mapatoms)))
+                       (or (eq walker nelisp--apropos-mapatoms-owner)
+                           (and (subrp walker) (equal (subr-name walker) "mapatoms"))))
+                     (nelisp--apropos-filter regexp))))
+    (if (not filter)
+        (mapatoms callback)
+      (nelisp--walk-obarray
+       (lambda (symbol)
+         (funcall callback symbol)
+         ;; The predicate may change the regexp, case table, folding or
+         ;; string-match. Refresh the request before the next slot.
+         (let ((next (nelisp--apropos-filter regexp)))
+           (aset filter 0 (and next (aref next 0)))
+           (aset filter 1 (and next (aref next 1)))))
+       obarray filter))))
 
 (unless (fboundp 'vconcat)
   (defun vconcat (&rest seqs)
