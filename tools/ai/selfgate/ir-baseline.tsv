@@ -74,3 +74,10 @@ aca	1	533716534
 rxc	200	3003971
 # amf range 1835447512..1835453055.
 amf	1	1835447599
+
+# Loading-time regexp construction on r81 (5d500caaa), Callgrind 3.24.0.
+# Medians of three fresh N=0/N=iterations pairs.
+# rxs range 396005..396013.
+rxs	500	396007
+# rxo range 1024875..1024902.
+rxo	500	1024875

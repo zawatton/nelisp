@@ -432,6 +432,38 @@ defcustom and defun evaluation."
     (when (= n 1)
       (funcall step patterns))))
 
+(defun selfgate-rxs (n)
+  "Build N distinct mixed alternations with the GNU rx translator."
+  (require 'rx)
+  (require 'bytecomp)
+  (let ((step (byte-compile
+               '(lambda (i)
+                  (rx-to-string
+                   (list 'or "foo" (format "b%d" i) "baz" '(+ digit)) t))))
+        result)
+    (dotimes (i n)
+      (setq result (funcall step i)))
+    (when (and (> n 0)
+               (not (equal result
+                           (format "foo\\|b%d\\|baz\\|[[:digit:]]+" (1- n)))))
+      (error "Unexpected rx-to-string result"))))
+
+(defun selfgate-rxo (n)
+  "Build N distinct literal alternations with GNU regexp-opt."
+  (require 'regexp-opt)
+  (require 'bytecomp)
+  (let ((step (byte-compile
+               '(lambda (i)
+                  (regexp-opt
+                   (list (format "a%d" i) "foo" "bar" "baz" "quux" "frob")))))
+        result)
+    (dotimes (i n)
+      (setq result (funcall step i)))
+    (when (and (> n 0)
+               (not (equal result
+                           (format "\\(?:a%d\\|ba[rz]\\|f\\(?:oo\\|rob\\)\\|quux\\)" (1- n)))))
+      (error "Unexpected regexp-opt result"))))
+
 (defun selfgate-run ()
   "Run the row named by SELFGATE_ROW for SELFGATE_N iterations."
   (setq gc-cons-threshold most-positive-fixnum)
