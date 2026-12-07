@@ -1,0 +1,93 @@
+selfgate-receipt v1
+status: FAIL
+tree: 2edcd2ab7499beb4c2ba72119e31ab89a1c3677d
+commit: 5d56a78ae6f594237c115177575c1dbb009daec4
+base: d0024a5644b3df04a2a6ac9f3321895c4616cee2
+targets: dcl-elc
+date: 2026-12-07T18:58Z
+ok vendor
+ok rust
+ok pins
+ok goldens (0 checked with GNU Emacs 31.1)
+ok par (ROWS=301 MATCH=298)
+ok size (payload 12113703, base 12142181, delta -28478)
+ok unsafe (4 <= base 4)
+FAIL ir: fa +0.31% (139636 vs 139208 Ir), limit +0.3%
+FAIL ir: aca +24.79% (653637735 vs 523811131 Ir), limit +0.3%
+FAIL ir: dcl +41.71% (3260701 vs 2301010 Ir), limit +0.3%
+FAIL ir: dcl-eval +72.92% (5161340 vs 2984825 Ir), limit +0.3%
+ir rows: mapc +0.00% la -0.03% vp +0.00% hp +0.00% sm -0.01% dv +0.00% fa +0.31% sl +0.00% pe -0.03% native-fx +0.00% df -0.10% rd +0.00% ri +0.02% sf +0.00% mc -0.00% bs -0.15% pp -0.10% fs -0.14% fl -0.04% jp +0.00% js -0.01% sk -0.59% cs +0.00% fw -0.18% bw -0.19% cap +0.02% wtb -0.00% blv +0.00% dfv +0.00% wlp +0.00% to +0.00% spp +0.00% cmps +0.17% csv +0.02% gcp -0.01% cup -0.01% ucj +0.00% pbs -0.04% pbb -0.02% ac +0.00% ap +0.00% cb +0.00% fx +0.02% sps -2.12% aca +24.79% apr -0.27% fne -0.02% smf -2.41% smg -1.61% dcl +41.71% dcl-eval +72.92% dcl-elc -8.33% 
+ir-table:
+  mapc	81194	81198	+0.00
+  la	62847	62826	-0.03
+  vp	1302	1302	+0.00
+  hp	1339	1339	+0.00
+  sm	13175	13174	-0.01
+  dv	8396	8396	+0.00
+  fa	139208	139636	+0.31
+  sl	1918	1918	+0.00
+  pe	465477	465328	-0.03
+  native-fx	3389	3389	+0.00
+  df	1216965	1215751	-0.10
+  rd	37574716058	37575047192	+0.00
+  ri	1917239700	1917531704	+0.02
+  sf	766084459	766086022	+0.00
+  mc	363147916	363146920	-0.00
+  bs	502365274	501586666	-0.15
+  pp	142663814	142517727	-0.10
+  fs	735703564	734694265	-0.14
+  fl	2133016260	2132186088	-0.04
+  jp	152307955	152311540	+0.00
+  js	84919349	84914457	-0.01
+  sk	862413653	857312383	-0.59
+  cs	14796	14796	+0.00
+  fw	39673	39600	-0.18
+  bw	40000	39924	-0.19
+  cap	788646	788769	+0.02
+  wtb	1498734	1498696	-0.00
+  blv	14539	14539	+0.00
+  dfv	12894	12894	+0.00
+  wlp	12065	12065	+0.00
+  to	7843	7843	+0.00
+  spp	11210	11210	+0.00
+  cmps	52812	52900	+0.17
+  csv	148991	149020	+0.02
+  gcp	41211	41207	-0.01
+  cup	47305	47301	-0.01
+  ucj	8013	8013	+0.00
+  pbs	676503	676253	-0.04
+  pbb	12759126	12756116	-0.02
+  ac	7096	7096	+0.00
+  ap	2049	2049	+0.00
+  cb	681	681	+0.00
+  fx	4023	4024	+0.02
+  sps	110548	108204	-2.12
+  aca	523811131	653637735	+24.79
+  apr	11499305	11468310	-0.27
+  fne	83552	83537	-0.02
+  smf	14539	14189	-2.41
+  smg	21839	21488	-1.61
+  dcl	2301010	3260701	+41.71
+  dcl-eval	2984825	5161340	+72.92
+  dcl-elc	325868714	298736067	-8.33
+
+notes:
+  Untouched r84 and the candidate used byte-identical ir-rows.el files and the same reader binary.
+  Rows failing the pinned gate on both runs
+  row	pinned baseline Ir	untouched r84 Ir	candidate Ir
+  fa	139208	139633	139636
+  aca	523811131	653637739	653637735
+  dcl	2301010	3564945	3260701
+  dcl-eval	2984825	5466357	5161340
+  dcl paired control / candidate Ir were 3564945 / 3260701.
+  dcl-eval paired control / candidate Ir were 5466357 / 5161340.
+  dcl-elc paired control / candidate Ir were 347947658 / 298736067.
+  The final gate used the same reader and baked heap for both builds. The on-demand GNU EIEIO splice was the only runtime artifact replaced after the control.
+  A separate-image trial moved sps from 108203 to 109720 Ir. A same-image splice-only check measured 108036 and 108042 Ir, and the full final gate was rerun on the matched image.
+  Same-image splice-only dcl-elc used 347970948 / 298751372 Ir.
+  Same-image splice-only transient.elc used 1543781746 / 1531395923 Ir.
+  GNU 31.1 class-definition and keyed cl-member goldens matched, and the six negative controls detected their changes.
+  Exclusive r84 Callgrind Ir per iteration, dcl / dcl-elc
+    FX interpreter: 966619 / 53677360
+    FX resolved subroutine calls: 300283 / 21607935
+    GNU bytecode VM loop: 79379 / 19730028
