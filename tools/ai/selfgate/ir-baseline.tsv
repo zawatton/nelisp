@@ -65,3 +65,5 @@ ac	20000	7095
 ap	20000	2049
 cb	20000	681
 fx	20000	4024
+# Final file-name extension measured on r78 before the extension change.
+fne	4000	173521
