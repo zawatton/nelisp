@@ -170,8 +170,44 @@ the Lisp watcher registry."
       (put 'system-name 'nemacs-cached-value name)))
   t)
 
+(defun nemacs-runtime-dump-reinit--warm-font-lock-regexps (fold)
+  "Compile literal font-lock matchers already loaded, with case FOLD."
+  (mapatoms
+   (lambda (name)
+     (when (and (string-search "-font-lock-keywords" (symbol-name name))
+                (boundp name))
+       (let ((keywords (symbol-value name)))
+         (while (consp keywords)
+           (let* ((keyword (pop keywords))
+                  (matcher (if (consp keyword) (car keyword) keyword)))
+             (when (stringp matcher)
+               ;; Syntax assertions read the live buffer map during a search.
+               ;; Function matchers and evaluated keyword forms run in the mode.
+               (condition-case nil
+                   (nlre--nat-program-syn matcher fold)
+                 (invalid-regexp nil))))))))))
+
+(defun nemacs-runtime-dump-reinit--warm-mode-regexps ()
+  "Populate the regexp caches with mode patterns already in the image."
+  (with-temp-buffer
+    (let ((search-spaces-regexp nil))
+      (dolist (fold '(nil t))
+        (let ((case-fold-search fold))
+          (dolist (entry auto-mode-alist)
+            (when (stringp (car entry))
+              (string-match-p (car entry) "")))
+          (dolist (entry interpreter-mode-alist)
+            (string-match-p (concat "\\`" (car entry) "\\'") ""))
+          (nemacs-runtime-dump-reinit--warm-font-lock-regexps fold)))
+      ;; Magic mode rules can also be predicates. Leave those for set-auto-mode.
+      (save-match-data
+        (let ((case-fold-search nil))
+          (dolist (entry magic-mode-alist)
+            (when (stringp (car entry))
+              (looking-at (car entry)))))))))
+
 (defun nemacs-runtime-dump-reinit-prepare (root)
-  "Byte-compile reinit helpers and record the load path for ROOT."
+  "Byte-compile reinit helpers, record the load path, and warm mode regexps."
   (require 'bytecomp)
   (let ((pin-file (expand-file-name "tools/ai/compall-baked-pin.txt" root))
         (had-log (get-buffer byte-compile-log-buffer))
@@ -210,7 +246,8 @@ the Lisp watcher registry."
         (when log
           (with-current-buffer log (kill-local-variable 'default-directory))
           (kill-buffer log)))))
-  (nemacs-runtime-dump-reinit--record-load-path root))
+  (nemacs-runtime-dump-reinit--record-load-path root)
+  (nemacs-runtime-dump-reinit--warm-mode-regexps))
 
 (defun nemacs-runtime-dump-reinit--record-load-path (root)
   "Record the baked load path and its relocation matches for ROOT."
