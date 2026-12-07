@@ -19,7 +19,24 @@
 (require 'ert)
 (require 'cl-lib)
 (require 'nelisp-artifact)
+(require 'nelisp-native-value-abi)
 (load (expand-file-name "lisp/nelisp-native-load.el") nil t)
+
+(ert-deftest nelisp-native-load-value-abi-preparation-id ()
+  (let* ((contract (nelisp-native-value-abi-preparation-contract))
+         (id (plist-get contract :id)))
+    (should (nelisp-native-value-abi-preparation-id-matches-p id))
+    (should-not (nelisp-native-value-abi-preparation-id-matches-p nil))
+    (should-not (nelisp-native-value-abi-preparation-id-matches-p
+                 (nelisp-native-load--runtime-abi-v2)))
+    (should-not (nelisp-native-value-abi-preparation-id-matches-p
+                 nelisp-native-value-abi--activation-id))
+    (aset id 0 ?X)
+    (aset (caar (plist-get contract :exports)) 0 ?X)
+    (should (equal (plist-get (nelisp-native-value-abi-preparation-contract)
+                              :exports)
+                   '(("nc_run" text 7) ("nl_native_call_word_v3" text 6))))
+    (should-not (nelisp-native-value-abi-preparation-id-matches-p id))))
 
 (defun nelisp-native-load-test--script (feature)
   "Load FEATURE from scripts/, once.
