@@ -146,19 +146,30 @@ by =comp-subr-list=, with callable signatures accounted for. Include
 length-prefixed =_blob= exports or corresponding accessor functions.
 The first NeLisp profile targets Linux x86-64 with ELF64 little-endian,
 SysV calling convention, GNU v12 object words and NeLisp registration
-unit v1. Following GNU =hash_native_abi=, take the first eight lowercase
-hex digits of MD5 over the concatenated ABI revision, API version,
-target, configuration, and ordered import signatures. The inputs in
-=emacs-parity-core-vars.el= are ASCII. Each import is serialized as
-=SLOT:NAME(MIN . MAX)=. Today, revision =nelisp-eln-leaf-1= and the sole
-import =1030:comp--register-subr(7 . 7)= produce =aed4d609=. The directory
-is =nelisp/eln-cache/31.1-aed4d609/= under =user-emacs-directory=.
-The extra parent keeps GNU's cache prune command from deleting NeLisp
-files. The same hash appears in the unit's
-=freloc_hash_blob=. Bump the revision when an incompatible representation
-or layout changes, including the transition coordinated with Doc 252
-stage 7. Keep the GNU basename and source/path digests. The pinned
-=ba35c031= ABI remains available to the private GNU-fixture tooling.
+unit v1. Following GNU =hash_native_abi=, the dump takes the first eight
+lowercase hex digits of MD5 over the ELN ABI revision, NeLisp value
+layout revision, =emacs-version=, =system-configuration=, ABI build
+options, ordered runtime import signatures, and primitive signatures.
+NUL separates fields and signatures. The registration leaf currently
+imports =1030:comp--register-subr(7 . 7)=. The primitive input enumerates
+canonical runtime subrs by name using a stable lexical sort independent
+of obarray traversal and excludes aliases. =emacs-parity-core-vars.el=
+owns the snapshot and hash function.
+
+The directory is =nelisp/eln-cache/<version>-<hash>/= under
+=user-emacs-directory=. The extra parent protects NeLisp files from
+GNU cache pruning. The same hash appears in =freloc_hash_blob=.
+Bump the ELN ABI revision when the emitted calling convention changes.
+Bump =nelisp-value-layout-version= on Doc 252 tag or object layout
+changes, including stage 7. The pinned =ba35c031= ABI remains
+available to private GNU-fixture tooling.
+
+=nelisp-native-cache= stores internal rooted-CFG artifacts. Its SHA-256
+keys keep compiler source, function identity, running executable digest
+and runtime contracts distinct from the public ELN ABI. Both keys
+include the value layout revision. A runtime ABI change affecting the
+ELN calling convention or imports changes the ELN producer hash and
+also invalidates the rooted-CFG cache via its executable or contracts.
 Validate both ABI identity and supported runtime imports before entering
 machine code. See
 [[https://github.com/emacs-mirror/emacs/blob/emacs-31.1/src/comp.c#L470-L489][export names]],

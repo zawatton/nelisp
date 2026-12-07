@@ -156,7 +156,8 @@ Keep the incoming argument in RDI while every expression result uses RAX."
 (defun nelisp-eln-emitter--nelisp-profile ()
   "Return the leaf producer profile for NeLisp's public compiler."
   (require 'emacs-parity-core-vars)
-  (list :producer-version "31.1"
+  (nelisp--initialize-eln-abi)
+  (list :producer-version emacs-version
         :target nelisp--eln-abi-target
         :abi-hash nelisp--eln-abi-hash
         :register-subr-slot (caar nelisp--eln-abi-imports)))

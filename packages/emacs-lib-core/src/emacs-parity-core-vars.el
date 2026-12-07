@@ -42,15 +42,47 @@ configure-time feature list, so it is empty, as for a minimal build."))
 (defconst nelisp--eln-abi-configuration
   "ELF64-LE;SysV;GNU-word-tags-v12;registration-unit-v1")
 (defconst nelisp--eln-abi-imports '((1030 . "comp--register-subr(7 . 7)")))
-(defconst nelisp--eln-abi-hash
-  (substring (md5 (concat nelisp--eln-abi-revision
-                          "31.1" nelisp--eln-abi-target nelisp--eln-abi-configuration
-                          (mapconcat (lambda (entry)
-                                       (format "%d:%s" (car entry) (cdr entry)))
-                                     nelisp--eln-abi-imports "")))
-             0 8))
-(defvar comp-abi-hash nelisp--eln-abi-hash)
-(defvar comp-native-version-dir (concat "31.1-" nelisp--eln-abi-hash))
+(defvar nelisp--eln-abi-hash nil)
+(defvar nelisp--eln-abi-inputs nil)
+(defvar comp-abi-hash)
+(defvar comp-native-version-dir)
+(defvar nelisp-value-layout-version)
+
+(defun nelisp--eln-version-directory (abi layout imports version configuration
+                                          options primitives)
+  "Hash the producer ABI, preserving the order of IMPORTS and PRIMITIVES."
+  (let ((hash (md5 (concat abi "\0" layout "\0" version "\0"
+                           configuration "\0" options "\0"
+                           (mapconcat #'identity imports "\0") "\0\0"
+                           (mapconcat #'identity primitives "\0")))))
+    (concat version "-" (substring hash 0 8))))
+
+(defun nelisp--initialize-eln-abi ()
+  "Snapshot the runtime ABI before any user Lisp can advise its primitives."
+  (unless nelisp--eln-abi-hash
+    (require 'nelisp-sexp-layout)
+    (let (primitives)
+      (mapatoms
+       (lambda (symbol)
+         (let ((function (symbol-function symbol)))
+           (when (and (subr-primitive-p function)
+                      (equal (symbol-name symbol) (subr-name function)))
+             (let ((arity (subr-arity function)))
+               (push (format "%s(%s . %s)" (symbol-name symbol)
+                             (car arity) (cdr arity))
+                     primitives))))))
+      (setq nelisp--eln-abi-inputs
+            (list nelisp--eln-abi-revision nelisp-value-layout-version
+                  (mapcar (lambda (entry) (format "%d:%s" (car entry) (cdr entry)))
+                          nelisp--eln-abi-imports)
+                  emacs-version system-configuration
+                  (concat system-configuration-options ";" nelisp--eln-abi-configuration)
+                  (sort primitives #'string<))
+            comp-native-version-dir (apply #'nelisp--eln-version-directory
+                                           nelisp--eln-abi-inputs)
+            nelisp--eln-abi-hash (substring comp-native-version-dir -8)
+            comp-abi-hash nelisp--eln-abi-hash))))
+
 (defvar native-comp-eln-load-path)
 (defvar nelisp--default-eln-load-path nil)
 

@@ -1,6 +1,7 @@
 ;;; nelisp-comp.el --- Runtime bridge for GNU comp.el -*- lexical-binding: t; -*-
 
 (require 'emacs-parity-core-vars)
+(nelisp--initialize-eln-abi)
 (require 'emacs-cc-comp-1)
 (require 'emacs-cc-comp-2)
 (require 'emacs-cc-command-modes-1)

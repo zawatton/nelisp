@@ -28,6 +28,7 @@ LATE-LOAD has to be non-nil when loading for deferred compilation."
       (when late-load
         (signal 'native-lisp-load-failed (list filename "Late load is unsupported")))
       (require 'emacs-parity-core-vars)
+      (nelisp--initialize-eln-abi)
       (require 'nelisp-eln-registration)
       ;; Admit the complete unit before changing any existing definition.
       (let* ((load-file-name filename)

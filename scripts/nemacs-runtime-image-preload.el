@@ -439,6 +439,7 @@ bootstrap, ahead of the bundled mode definitions that create abbrev tables."
     (let ((settings (nreverse custom-delayed-init-variables))
           (custom-delayed-init-variables t))
       (mapc #'custom-reevaluate-setting settings)))
+  (nelisp--initialize-eln-abi)
   (nelisp--initialize-native-cache-path)
   (autoload 'comp-el-to-eln-filename "emacs-cc-comp-1")
   ;; GNU loadup publishes this option even when no trampolines have run.

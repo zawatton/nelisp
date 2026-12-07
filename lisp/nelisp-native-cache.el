@@ -18,6 +18,7 @@
 (require 'nelisp-bytecode-native-rooted-cfg-contract)
 (require 'nelisp-bytecode-native-rooted-cfg-safe-contract)
 (require 'nelisp-runtime-reload-abi)
+(require 'nelisp-sexp-layout)
 (require 'nelisp-native-template)
 
 (defvar nelisp-bytecode-runtime-dialect-id)
@@ -137,7 +138,8 @@ Without this an A/B run could be served the other setting's artifact."
 (defun nelisp-native-cache--abi-components ()
   "Return every runtime ABI component required by the cache protocol."
   (append
-   (list (nelisp-native-cache--compiler-flags)
+   (list nelisp-value-layout-version
+         (nelisp-native-cache--compiler-flags)
          (nelisp-native-load-running-binary-sha256)
         (nelisp-native-load--raw-v2-contract-hash)
         nelisp-bytecode-native-rooted-cfg-contract-version
