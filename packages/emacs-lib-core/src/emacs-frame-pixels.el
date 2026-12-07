@@ -384,6 +384,19 @@ selection, or buffer-local state is changed."
         copy)
     cell))
 
+(defun emacs-frame-pixels--cell-at-position (window position cells)
+  "Return the first visible cell for WINDOW containing POSITION in CELLS."
+  (catch 'found
+    (dolist (cell cells)
+      (let ((text (nth 8 cell)))
+        (when (and (eq window (car cell))
+                   (integerp (nth 1 cell))
+                   (stringp text)
+                   (>= position (nth 1 cell))
+                   (< position (+ (nth 1 cell) (length text))))
+          (throw 'found cell))))
+    nil))
+
 (defun emacs-frame-pixels-posn-at-point (&optional position window)
   "Return the first visible glyph containing POSITION, or nil."
   (let* ((window (or window (emacs-window-selected-window)))
@@ -394,7 +407,12 @@ selection, or buffer-local state is changed."
          (fresh-cell
           (and live-gui-handle
                (condition-case nil
-                   (emacs-frame-pixels-query :cell-at-point window position)
+                   (or (emacs-frame-pixels-query :cell-at-point window position)
+                       ;; The direct lookup can miss the renderer's exclusive
+                       ;; end boundary although its current row map has the
+                       ;; glyph.  Use that map as the compatibility fallback.
+                       (emacs-frame-pixels--cell-at-position
+                        window position (emacs-frame-pixels-query :cells)))
                  (error nil)))))
     (if live-gui-handle
         (when fresh-cell
@@ -656,6 +674,17 @@ frame cell grid."
 (defun emacs-frame-pixels-install-builtins ()
   "Install explicit GUI compatibility shims only in standalone NeLisp."
   (when (fboundp 'nelisp--write-stdout-bytes)
+    ;; These fallback C primitives may have been present as startup stubs
+    ;; before the standalone marker was installed.  Replace them only now,
+    ;; after the GUI frontend has initialized the shared frame substrate.
+    (when (fboundp 'emacs-frame--fallback-define-fringe-bitmap)
+      (defalias 'define-fringe-bitmap
+        #'emacs-frame--fallback-define-fringe-bitmap)
+      (defalias 'destroy-fringe-bitmap
+        #'emacs-frame--fallback-destroy-fringe-bitmap)
+      (defalias 'fringe-bitmap-p #'emacs-frame--fallback-fringe-bitmap-p)
+      (defalias 'set-fringe-bitmap-face
+        #'emacs-frame--fallback-set-fringe-bitmap-face))
     (defalias 'frame-char-width #'emacs-frame-frame-char-width)
     (defalias 'frame-char-height #'emacs-frame-frame-char-height)
     (defalias 'default-line-height #'emacs-frame-pixels-default-line-height)

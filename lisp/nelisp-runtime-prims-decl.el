@@ -128,6 +128,7 @@
                  (nelisp--apply-lambda-inner (captured formals body args))
                  (nelisp--apply-builtin-dispatch)
                  (nelisp--casify-fast)
+                 (nelisp--unicode-property-ref)
                  (nelisp--format-float-body)
                  (nelisp--concat-ints)
                  (nelisp--make-mut-string)

@@ -8,6 +8,7 @@
 (require 'emacs-edit-builtins)
 (require 'emacs-command-loop)
 (defvar nelisp-gui-frontend--renderer)
+(defvar org-fold-core-style)
 
 (ert-deftest gui-incremental/string-columns-fast-ascii-preserves-wide-and-combining-chars ()
   (should (= 9 (emacs-frame-pixels-string-columns "abc\n12\t3" 8)))
@@ -1903,6 +1904,11 @@ mutation under the same face name)."
               ((symbol-function 'nl-ffi-memory-address) (lambda (owner) (aref owner 1)))
               ((symbol-function 'nl-ffi-memory-release)
                (lambda (owner) (push (aref owner 1) released)))
+              ((symbol-function 'ptr-write-bytes)
+               (lambda (p raw)
+                 (dotimes (i (length raw))
+                   (puthash (cons p i) (aref raw i) bytes))
+                 (length raw)))
               ((symbol-function 'ptr-write-u8)
                (lambda (p offset value) (puthash (cons p offset) value bytes)))
               ((symbol-function 'nl-ffi-libffi-u32)
@@ -2444,3 +2450,1080 @@ parse_tool_bar_item), so Cut/Copy follow the region without a rebuild."
               "mode_constructs=0:1:1:1.23:2.000 ml_fn=1.23/9 clear_ms=15.000 window_setup_ms=16.000 matrix_save_ms=17.000 damage_consume_ms=18.000 menu_ms=19.000 tooltip_ms=20.000 paint_other_ms=21.000 matrix_ms=22.000 fingerprint_ms=23.000 short_check_ms=24.000 cursor_check_ms=25.000 cursor_lines_ms=26.000 cursor_lookup_ms=27.000 cursor_hidden_ms=28.000 cursor_inputs_ms=29.000 cursor_spans_ms=30.000 cursor_guard_ms=0.000 cursor_refresh_ms=0.000 cursor_update_ms=0.000 cursor_other_ms=0.000 gc_ms=0.000 gc_count=0 hi_site=24 hi_btick=1 hi_ctick=2"
               nil t))))
       (when (file-exists-p path) (delete-file path)))))
+
+
+(ert-deftest gui-incremental/pango-display-space-row-always-advances ()
+  "Pango consumes cell-integral display glyphs instead of revisiting them."
+  (let* ((nelisp-gui-pango-cell-width 9)
+         (a (emacs-redisplay--make-glyph :char ?a))
+         (b (emacs-redisplay--make-glyph :char ?b))
+         (space (emacs-redisplay--make-glyph
+                 :char ?\s :width 8 :display-spec '(space :align-to 10)
+                 :pixel-advance 72))
+         (c (emacs-redisplay--make-glyph :char ?c))
+         (d (emacs-redisplay--make-glyph :char ?d))
+         (glyphs (vector a b space nil nil nil nil nil nil nil c d))
+         (row (emacs-redisplay--make-glyph-row :glyphs glyphs :used 12))
+         runs)
+    (with-timeout (1 (ert-fail "Pango row did not consume an aligned display space"))
+      (cl-letf (((symbol-function 'nelisp-gui-pango--pixel-truncation-marker-p)
+                 (lambda (_glyph) nil))
+                ((symbol-function 'nelisp-gui-pango-run)
+                 (lambda (_renderer text _face left _top cells pixel-offset advance _family _size)
+                   (push (list text left cells pixel-offset advance) runs))))
+        (nelisp-gui-pango-row nil row 0 0 12)))
+    (setq runs (nreverse runs))
+    (should (equal '("ab" " " "cd") (mapcar #'car runs)))
+    (should (equal '(0 8 18 72) (nthcdr 1 (nth 1 runs))))))
+
+(defvar gui-incremental--mode-line-frame-eval-count 0)
+
+(ert-deftest gui-incremental/cursor-up-redisplay-evaluates-mode-line-once-per-frame ()
+  "A cursor-up matrix update and its paint reuse one :eval result."
+  (gui-incremental--world
+   (let* ((buffer (generate-new-buffer " *mode-line-frame-eval*"))
+          (window (emacs-window-selected-window))
+          (handle (emacs-redisplay-init))
+          (gui-incremental--mode-line-frame-eval-count 0)
+          (emacs-redisplay-paint-mode-line-p t)
+          branches)
+     (unwind-protect
+         (progn
+           (with-current-buffer buffer
+             (insert "first\nsecond\nthird\nfourth\n")
+             (setq-local mode-line-format
+                         '(:eval
+                           (number-to-string
+                            (cl-incf gui-incremental--mode-line-frame-eval-count))))
+             (goto-char (point-max)))
+           (emacs-window-set-window-buffer window buffer)
+           (emacs-window-set-window-start window 1)
+           (emacs-window-set-window-point
+            window (with-current-buffer buffer (point-max)))
+           (cl-letf (((symbol-function 'emacs-redisplay--window-xcb-p)
+                      (lambda (_window) t)))
+             ;; Establish the previous painted matrix, then count only the
+             ;; cursor-up redisplay and the matching paint redisplay.
+             (emacs-redisplay-redisplay-window handle window)
+             (setq gui-incremental--mode-line-frame-eval-count 0)
+             (with-current-buffer buffer
+               (goto-char (point-max))
+               (forward-line -1))
+             (emacs-window-set-window-point
+              window (with-current-buffer buffer (point)))
+             (let ((emacs-redisplay-window-branch-hook
+                    (list (lambda (_window branch) (push branch branches)))))
+               (emacs-redisplay-redisplay-window handle window)
+               (should (= 1 gui-incremental--mode-line-frame-eval-count))
+               (should (memq 'cursor branches))
+               ;; Paint can refresh the window end between its cursor check
+               ;; and matrix request. It still belongs to this same frame.
+               (let ((end (emacs-window-window-parameter
+                           window 'emacs-redisplay-window-end)))
+                 (emacs-window-set-window-parameter
+                  window 'emacs-redisplay-window-end (1+ (or end 1))))
+               (emacs-redisplay-redisplay-window handle window)
+               (should (= 1 gui-incremental--mode-line-frame-eval-count)))))
+       (when (buffer-live-p buffer) (kill-buffer buffer))))))
+
+(ert-deftest gui-incremental/font-lock-spanning-edit-matches-full-rebuild ()
+  "Edits that extend a string's font-lock syntax keep following rows equal."
+  (gui-incremental--world
+   (let* ((buffer (generate-new-buffer " *r43-font-lock-splice*"))
+          (window (emacs-window-selected-window))
+          (handle (emacs-redisplay-init))
+          (branches nil)
+          (emacs-redisplay-paint-mode-line-p nil)
+          (emacs-redisplay-window-branch-hook
+           (lambda (_window branch) (push branch branches))))
+     (unwind-protect
+         (progn
+           (setf (emacs-window-total-cols window) 40
+                 (emacs-window-total-lines window) 8)
+           (with-current-buffer buffer
+             (insert "(defun r43-sample ()\n  \"opening\n  middle\n  closing\"\n  (message \"tail\")\n")
+             (dotimes (index 15)
+               (insert (format "  (message \"row-%02d\")\n" index)))
+             (emacs-lisp-mode)
+             (font-lock-mode 1)
+             (jit-lock-mode -1)
+             (setq-local mode-line-format nil header-line-format nil)
+             (goto-char (point-min)))
+           (emacs-window-set-window-buffer window buffer)
+           (emacs-window-set-window-start window 1)
+           (emacs-window-set-window-point window 1)
+           (let ((matrix (emacs-redisplay-redisplay-window handle window)))
+             (setq branches nil)
+             (with-current-buffer buffer
+               (goto-char (point-min))
+               (search-forward "closing\"")
+               (backward-char 1)
+               (delete-char 1))
+             (emacs-window-set-window-point
+              window (with-current-buffer buffer (point)))
+             (setq matrix (emacs-redisplay-redisplay-window handle window))
+             (should (memq (car branches) '(incremental rebuild)))
+             (setq branches nil
+                   matrix (gui-incremental--force-full-equivalent
+                           handle window buffer matrix))
+             (should (eq (car branches) 'rebuild))))
+       (when (buffer-live-p buffer) (kill-buffer buffer))))))
+
+(ert-deftest gui-incremental/org-folded-and-adjacent-edits-match-full-rebuild ()
+  "Edits in a folded body and beside its heading agree with full layout."
+  (require 'org)
+  (gui-incremental--world
+   (let* ((buffer (generate-new-buffer " *r43-org-fold-splice*"))
+          (window (emacs-window-selected-window))
+          (handle (emacs-redisplay-init))
+          (branches nil)
+          (emacs-redisplay-paint-mode-line-p nil)
+          (emacs-redisplay-window-branch-hook
+           (lambda (_window branch) (push branch branches))))
+     (unwind-protect
+         (progn
+           (setf (emacs-window-total-cols window) 40
+                 (emacs-window-total-lines window) 8)
+           (with-current-buffer buffer
+             (insert "* Parent heading\n** Folded child heading\n")
+             (dotimes (index 10)
+               (insert (format "Hidden body row %02d.\n" index)))
+             (insert "* Next heading\n")
+             (org-mode)
+             (org-show-all)
+             (goto-char (point-min))
+             (org-cycle)
+             (goto-char (point-min))
+             (setq-local mode-line-format nil header-line-format nil))
+           (emacs-window-set-window-buffer window buffer)
+           (emacs-window-set-window-start window 1)
+           (emacs-window-set-window-point window 1)
+           (let ((matrix (emacs-redisplay-redisplay-window handle window)))
+             (setq branches nil)
+             (with-current-buffer buffer
+               (goto-char (point-min))
+               (search-forward "Hidden body row 04")
+               (backward-char (length "Hidden body row 04"))
+               (insert "X"))
+             (emacs-window-set-window-point
+              window (with-current-buffer buffer (point)))
+             (setq matrix (emacs-redisplay-redisplay-window handle window))
+             (should (memq (car branches) '(hidden-insert incremental rebuild)))
+             (setq branches nil
+                   matrix (gui-incremental--force-full-equivalent
+                           handle window buffer matrix))
+             (should (eq (car branches) 'rebuild))
+             (setq branches nil)
+             (with-current-buffer buffer
+               (goto-char (point-min))
+               (search-forward "Parent heading")
+               (insert "X"))
+             (emacs-window-set-window-point
+              window (with-current-buffer buffer (point)))
+             (setq matrix (emacs-redisplay-redisplay-window handle window))
+             (should (memq (car branches) '(incremental rebuild)))
+             (setq branches nil
+                   matrix (gui-incremental--force-full-equivalent
+                           handle window buffer matrix))
+             (should (eq (car branches) 'rebuild))))
+       (when (buffer-live-p buffer) (kill-buffer buffer))))))
+
+(ert-deftest gui-incremental/window-start-and-end-edits-match-full-rebuild ()
+  "Edits on viewport edges take the safe path and match a full layout."
+  (gui-incremental--world
+   (let* ((buffer (generate-new-buffer " *r43-window-edge-splice*"))
+          (window (emacs-window-selected-window))
+          (handle (emacs-redisplay-init))
+          (branches nil)
+          (emacs-redisplay-paint-mode-line-p nil)
+          (emacs-redisplay-window-branch-hook
+           (lambda (_window branch) (push branch branches))))
+     (unwind-protect
+         (progn
+           (setf (emacs-window-total-cols window) 32
+                 (emacs-window-total-lines window) 8)
+           (with-current-buffer buffer
+             (dotimes (index 24)
+               (insert (format "edge-%02d alpha beta\n" index)))
+             (setq mode-line-format nil header-line-format nil
+                   font-lock-mode t jit-lock-mode t)
+             (buffer-enable-undo)
+             (goto-char (point-min)))
+           (emacs-window-set-window-buffer window buffer)
+           (emacs-window-set-window-start window 1)
+           (emacs-window-set-window-point window 1)
+           (let ((matrix (emacs-redisplay-redisplay-window handle window)))
+             (setq branches nil)
+             (with-current-buffer buffer
+               (goto-char (point-min))
+               (insert "S"))
+             (emacs-window-set-window-point window 2)
+             (setq matrix (emacs-redisplay-redisplay-window handle window))
+             (should (memq (car branches) '(visible-insert rebuild)))
+             (setq branches nil
+                   matrix (gui-incremental--force-full-equivalent
+                           handle window buffer matrix))
+             (should (eq (car branches) 'rebuild))
+             (setq branches nil)
+             (let ((edge (emacs-window-window-parameter
+                          window 'emacs-redisplay-window-end)))
+               (with-current-buffer buffer
+                 (goto-char edge)
+                 (insert "E"))
+               (emacs-window-set-window-point window (1+ edge)))
+             (setq matrix (emacs-redisplay-redisplay-window handle window))
+             (should (eq (car branches) 'rebuild))
+             (setq branches nil
+                   matrix (gui-incremental--force-full-equivalent
+                           handle window buffer matrix))
+             (should (eq (car branches) 'rebuild))))
+       (when (buffer-live-p buffer) (kill-buffer buffer))))))
+
+(ert-deftest gui-incremental/frame-line-cache-uses-cursor-point ()
+  "A cursor snapshot remains reusable after WINDOW's stored point catches up."
+  (gui-incremental--world
+   (let* ((buffer (generate-new-buffer " *mode-line-cursor-point-cache*"))
+          (window (emacs-window-selected-window))
+          (emacs-redisplay--xcb-window-p t)
+          (emacs-redisplay--frame-line-span-cache nil)
+          (gui-incremental--mode-line-frame-eval-count 0))
+     (unwind-protect
+         (progn
+           (with-current-buffer buffer
+             (insert "first line\nsecond line\n")
+             (setq-local mode-line-format
+                         '(:eval
+                           (number-to-string
+                            (cl-incf gui-incremental--mode-line-frame-eval-count)))))
+           (emacs-window-set-window-buffer window buffer)
+           (emacs-window-set-window-start window 1)
+           (emacs-window-set-window-point window 1)
+           (let ((first (emacs-redisplay--snapshot-line-spans
+                         window buffer 80 nil 8)))
+             (should (= 1 gui-incremental--mode-line-frame-eval-count))
+             (emacs-window-set-window-point window 8)
+             (should
+              (equal first (emacs-redisplay--snapshot-line-spans
+                            window buffer 80)))
+             (should (= 1 gui-incremental--mode-line-frame-eval-count))))
+       (when (buffer-live-p buffer) (kill-buffer buffer))))))
+
+(defvar nelisp-gui-pango--mode-line-run nil)
+
+(ert-deftest gui-incremental/pango-reuses-shaped-mode-line-run-across-frames ()
+  "Full paints may clear row layouts without reshaping a stable mode run."
+  (let* ((renderer (make-vector 15 nil))
+         (nelisp-gui-pango--mode-line-run t)
+         (nelisp-gui-pango-font "Default")
+         (nelisp-gui-pango--default-font "Default")
+         (nelisp-gui-pango--realized-font-size 12.0)
+         (shape-count 0)
+         (layout-count 0))
+    (aset renderer 2 'base-layout)
+    (aset renderer 3 'font-description)
+    (aset renderer 11 (make-vector 4 nil))
+    (aset renderer 14 (vector (make-hash-table :test #'equal) 0))
+    (cl-letf (((symbol-function 'nelisp-gui-pango--font-family-runs)
+               (lambda (&rest _) nil))
+              ((symbol-function 'nelisp-gui-pango--font)
+               (lambda (&rest _) 'font-description))
+              ((symbol-function 'nelisp-gui-pango--text)
+               (lambda (&rest _) (setq shape-count (1+ shape-count))))
+              ((symbol-function 'nelisp-gui-pango--set-font-family-runs)
+               (lambda (&rest _) nil))
+              ((symbol-function 'nelisp-gui-pango--families)
+               (lambda (&rest _) nil))
+              ((symbol-function 'nelisp-gui-pango--size)
+               (lambda (&rest _) '(12 . 24)))
+              ((symbol-function 'nelisp-gui-xcb-call)
+               (lambda (name &rest _args)
+                 (pcase name
+                   ("pango_layout_copy"
+                    (setq layout-count (1+ layout-count))
+                    (intern (format "r42-layout-%d" layout-count)))
+                   ("pango_layout_get_unknown_glyphs_count" 0)
+                   ("pango_layout_get_baseline" 12288)
+                   ((or "pango_layout_set_font_description" "g_object_unref") nil)
+                   (_ (ert-fail (format "unexpected Pango call: %s" name)))))))
+      (nelisp-gui-pango--layout renderer "stable mode" nil 0 17)
+      (should (= 1 shape-count))
+      ;; The normal full-paint clear releases origin layouts. The independent
+      ;; mode-line content cache must retain its own layout reference.
+      (nelisp-gui-pango--clear-layouts renderer)
+      (nelisp-gui-pango--layout renderer "stable mode" nil 24 0)
+      (should (= 1 shape-count)))))
+
+(ert-deftest gui-incremental/source-insert-rebuilds-only-the-changed-line ()
+  "A safe single-character insert retokenizes its source line only."
+  (gui-incremental--world
+   (let ((buffer (generate-new-buffer " *redisplay-source-insert-cache*"))
+         (window (emacs-window-selected-window))
+         (build-lengths nil)
+         (original-build (symbol-function 'emacs-redisplay--source-entries-build)))
+     (unwind-protect
+         (progn
+           (with-current-buffer buffer
+             (insert "alpha row\nbeta gamma delta\nthird row\nfourth row\nfifth row\n")
+             (goto-char (+ (point-min) 17)))
+           (emacs-window-set-window-buffer window buffer)
+           (cl-letf (((symbol-function 'emacs-redisplay--standard-buffer-p)
+                      (lambda (_buffer) t))
+                     ((symbol-function 'emacs-redisplay--source-entries-build)
+                      (lambda (window text start end width buffer overlays)
+                        (push (length text) build-lengths)
+                        (funcall original-build window text start end width buffer overlays))))
+             (let* ((start 1)
+                    (old-end (with-current-buffer buffer (point-max)))
+                    (old-text (with-current-buffer buffer
+                                (buffer-substring-no-properties start old-end)))
+                    (old-rows (emacs-redisplay--source-entries
+                               window old-text start old-end 8 buffer nil)))
+               (setq build-lengths nil)
+               (with-current-buffer buffer (insert "X"))
+               (let* ((end (with-current-buffer buffer (point-max)))
+                      (text (with-current-buffer buffer
+                              (buffer-substring-no-properties start end)))
+                      (incremental (emacs-redisplay--source-entries
+                                    window text start end 8 buffer nil))
+                      (incremental-lengths (nreverse build-lengths)))
+                 (should old-rows)
+                 (should (= (length incremental-lengths) 1))
+                 (should (< (car incremental-lengths) (length text)))
+                 (emacs-window-set-window-parameter
+                  window 'emacs-redisplay-source-cache nil)
+                 (let ((full (emacs-redisplay--source-entries
+                              window text start end 8 buffer nil)))
+                   (should (= (length incremental) (length full)))
+                   (cl-loop for actual in incremental
+                            for expected in full
+                            for actual-delta = (or (nth 5 actual) 0)
+                            do
+                            (should
+                             (equal (list (nth 1 actual) (nth 2 actual)
+                                          (nth 3 actual) (nth 4 actual)
+                                          (nth 6 actual) (nth 7 actual)
+                                          (nth 8 actual))
+                                    (list (nth 1 expected) (nth 2 expected)
+                                          (nth 3 expected) (nth 4 expected)
+                                          (nth 6 expected) (nth 7 expected)
+                                          (nth 8 expected))))
+                            (should
+                             (equal
+                              (emacs-redisplay--row-input-key
+                               (car actual) (- (nth 1 actual) actual-delta))
+                              (emacs-redisplay--row-input-key
+                               (car expected) (nth 1 expected))))))))))
+       (when (buffer-live-p buffer) (kill-buffer buffer))))))
+
+(ert-deftest gui-incremental/mode-line-glyph-cache-reuses-spans ()
+  "Repeated lines reuse the row, and changed runs reshape only their spans."
+  (let ((emacs-redisplay--formatted-line-glyph-cache
+         (make-hash-table :test #'equal))
+        (emacs-redisplay--formatted-line-span-glyph-cache
+         (make-hash-table :test #'equal))
+        (emacs-redisplay--face-generation 10)
+        (calls 0))
+    (let ((original (symbol-function 'emacs-redisplay--format-line-span-glyphs)))
+      (cl-letf (((symbol-function 'emacs-redisplay--format-line-span-glyphs)
+                 (lambda (&rest args)
+                   (setq calls (1+ calls))
+                   (apply original args))))
+        (let* ((spans '(("prefix " . mode-line) ("10" . mode-line)
+                        (" suffix" . mode-line)))
+               (first (emacs-redisplay--cached-format-line-glyphs
+                       "ignored" nil 80 'mode-line spans))
+               (again (emacs-redisplay--cached-format-line-glyphs
+                       "ignored" nil 80 'mode-line spans))
+               (reference (emacs-redisplay--format-line-glyphs
+                           "ignored" nil 80 'mode-line spans)))
+          (should (= calls 3))
+          (should (eq first again))
+          (should
+           (equal
+            (mapcar (lambda (glyph)
+                      (and glyph
+                           (list (emacs-redisplay-glyph-char glyph)
+                                 (emacs-redisplay-glyph-width glyph)
+                                 (emacs-redisplay-glyph-face glyph)
+                                 (emacs-redisplay-glyph-realized-face glyph)
+                                 (emacs-redisplay-glyph-mouse-face glyph))))
+                    (append first nil))
+            (mapcar (lambda (glyph)
+                      (and glyph
+                           (list (emacs-redisplay-glyph-char glyph)
+                                 (emacs-redisplay-glyph-width glyph)
+                                 (emacs-redisplay-glyph-face glyph)
+                                 (emacs-redisplay-glyph-realized-face glyph)
+                                 (emacs-redisplay-glyph-mouse-face glyph))))
+                    (append reference nil))))
+          (let* ((changed '(("prefix " . mode-line) ("9" . mode-line)
+                            (" suffix" . mode-line)))
+                 (updated (emacs-redisplay--cached-format-line-glyphs
+                           "ignored" nil 80 'mode-line changed))
+                 (updated-again (emacs-redisplay--cached-format-line-glyphs
+                                "ignored" nil 80 'mode-line changed)))
+            (should (= calls 4))
+            (should (eq updated updated-again))
+            (should-not (eq first updated))
+            (let ((emacs-redisplay--face-generation 11))
+              (should-not
+               (eq updated
+                   (emacs-redisplay--cached-format-line-glyphs
+                    "ignored" nil 80 'mode-line changed)))
+              (should (= calls 7)))))))))
+
+(defun gui-incremental--row-signatures (matrix)
+  "Return row text, faces, and absolute source positions from MATRIX."
+  (cl-loop for row across (emacs-redisplay-glyph-matrix-rows matrix)
+           collect
+           (list (emacs-redisplay-glyph-row-text row)
+                 (emacs-redisplay-glyph-row-start-pos row)
+                 (emacs-redisplay-glyph-row-end-pos row)
+                 (emacs-redisplay-glyph-row-continuation-p row)
+                 (cl-loop for index below (emacs-redisplay-glyph-row-used row)
+                          for glyph = (aref (emacs-redisplay-glyph-row-glyphs row)
+                                            index)
+                          collect
+                          (and glyph
+                               (list (emacs-redisplay-glyph-char glyph)
+                                     (emacs-redisplay-glyph-realized-face glyph)
+                                     (emacs-redisplay--effective-buf-pos row glyph)
+                                     (emacs-redisplay-glyph-width glyph)
+                                     (emacs-redisplay-glyph-display-spec glyph)))))))
+
+(defun gui-incremental--force-full-equivalent (handle window buffer matrix)
+  "Force a full rebuild and assert that MATRIX's visible rows are unchanged."
+  (let ((incremental (gui-incremental--row-signatures matrix)))
+    (emacs-redisplay-mark-window-dirty handle window)
+    (emacs-window-set-window-parameter
+     window 'emacs-redisplay-source-cache nil)
+    (with-current-buffer buffer
+      (setq emacs-redisplay--edit-region nil))
+    (let ((full (emacs-redisplay-redisplay-window handle window)))
+      (should (equal incremental (gui-incremental--row-signatures full)))
+      full)))
+
+(ert-deftest gui-incremental/edited-matrix-matches-forced-full-rebuild ()
+  "Bounded edits preserve the same rows as an independent full rebuild."
+  (gui-incremental--world
+   (let* ((buffer (generate-new-buffer " *r43-incremental-equivalence*"))
+          (window (emacs-window-selected-window))
+          (handle (emacs-redisplay-init))
+          (branches nil)
+          (emacs-redisplay-paint-mode-line-p nil)
+          (emacs-redisplay-window-branch-hook
+           (lambda (_window branch) (push branch branches))))
+     (unwind-protect
+         (progn
+           (setf (emacs-window-total-cols window) 32
+                 (emacs-window-total-lines window) 8)
+           (with-current-buffer buffer
+             (dotimes (index 24)
+               (insert (format "row-%02d alpha beta gamma\n" index)))
+             (setq mode-line-format nil header-line-format nil
+                   font-lock-mode t jit-lock-mode t)
+             (buffer-enable-undo)
+             (setq buffer-undo-list nil)
+             (goto-char (point-min)))
+           (emacs-window-set-window-buffer window buffer)
+           (emacs-window-set-window-start window 1)
+           (emacs-window-set-window-point window 1)
+           (let ((matrix (emacs-redisplay-redisplay-window handle window)))
+             (should (eq (car branches) 'rebuild))
+             (setq branches nil)
+             (let ((edit-position
+                    (with-current-buffer buffer
+                      (goto-char (point-min))
+                      (forward-line 3)
+                      (forward-char 4)
+                      (point))))
+               (with-current-buffer buffer
+                 (goto-char edit-position)
+                 (insert "X"))
+               (emacs-window-set-window-point window (1+ edit-position))
+               (setq matrix (emacs-redisplay-redisplay-window handle window))
+               (should (eq (car branches) 'incremental))
+               (setq branches nil
+                     matrix (gui-incremental--force-full-equivalent
+                             handle window buffer matrix))
+               (should (eq (car branches) 'rebuild))
+               (setq branches nil)
+               (with-current-buffer buffer
+                 (goto-char edit-position)
+                 (delete-char 1))
+               (emacs-window-set-window-point window edit-position)
+               (setq matrix (emacs-redisplay-redisplay-window handle window))
+               (should (eq (car branches) 'incremental))
+               (setq branches nil
+                     matrix (gui-incremental--force-full-equivalent
+                             handle window buffer matrix))
+               (should (eq (car branches) 'rebuild))
+               ;; Newline edits and a three-line paste change the visual row
+               ;; count, so they must take the guarded full path and agree.
+               (let ((newline-position
+                      (with-current-buffer buffer
+                        (goto-char (point-min))
+                        (forward-line 5)
+                        (forward-char 6)
+                        (point))))
+                 (setq branches nil)
+                 (with-current-buffer buffer
+                   (goto-char newline-position)
+                   (insert "\n"))
+                 (emacs-window-set-window-point window (1+ newline-position))
+                 (setq matrix (emacs-redisplay-redisplay-window handle window))
+                 (should (eq (car branches) 'rebuild))
+                 (setq branches nil
+                       matrix (gui-incremental--force-full-equivalent
+                               handle window buffer matrix))
+                 (should (eq (car branches) 'rebuild))
+                 (setq branches nil)
+                 (with-current-buffer buffer
+                   (goto-char newline-position)
+                   (delete-char 1))
+                 (emacs-window-set-window-point window newline-position)
+                 (setq matrix (emacs-redisplay-redisplay-window handle window))
+                 (should (eq (car branches) 'rebuild))
+                 (setq branches nil
+                       matrix (gui-incremental--force-full-equivalent
+                               handle window buffer matrix))
+                 (should (eq (car branches) 'rebuild)))
+               (let ((paste-position
+                      (with-current-buffer buffer
+                        (goto-char (point-min))
+                        (forward-line 8)
+                        (forward-char 4)
+                        (point))))
+                 (setq branches nil)
+                 (with-current-buffer buffer
+                   (goto-char paste-position)
+                   (insert "three\nline\npaste"))
+                 (emacs-window-set-window-point window (+ paste-position 16))
+                 (setq matrix (emacs-redisplay-redisplay-window handle window))
+                 (should (eq (car branches) 'rebuild))
+                 (setq branches nil
+                       matrix (gui-incremental--force-full-equivalent
+                               handle window buffer matrix))
+                 (should (eq (car branches) 'rebuild)))
+               ;; Undo is another ordinary bounded edit and must converge to
+               ;; the same rows after a forced full layout.
+               (let ((undo-position
+                      (with-current-buffer buffer
+                        (goto-char (point-min))
+                        (forward-line 11)
+                        (forward-char 3)
+                        (point))))
+                 (setq branches nil)
+                 (with-current-buffer buffer
+                   (undo-boundary)
+                   (goto-char undo-position)
+                   (insert "U")
+                   (undo-boundary))
+                 (emacs-window-set-window-point window (1+ undo-position))
+                 (setq matrix (emacs-redisplay-redisplay-window handle window))
+                 (should (eq (car branches) 'incremental))
+                 (setq branches nil
+                       matrix (gui-incremental--force-full-equivalent
+                               handle window buffer matrix))
+                 (should (eq (car branches) 'rebuild))
+                 (setq branches nil)
+                 (with-current-buffer buffer
+                   (undo-boundary)
+                   (undo 1)
+                   (undo-boundary))
+                 (emacs-window-set-window-point window undo-position)
+                 (setq matrix (emacs-redisplay-redisplay-window handle window))
+                 (should (memq (car branches) '(incremental rebuild)))
+                 (setq branches nil
+                       matrix (gui-incremental--force-full-equivalent
+                               handle window buffer matrix))
+                 (should (eq (car branches) 'rebuild)))
+               ;; Text display properties and overlay before-strings decorate
+               ;; only the dirty source slice; their glyph rows still match a
+               ;; fresh viewport layout.
+               (emacs-window-set-window-start window 1)
+               (emacs-window-set-window-point window 1)
+               (emacs-redisplay-mark-window-dirty handle window)
+               (setq branches nil
+                     matrix (emacs-redisplay-redisplay-window handle window))
+               (should (eq (car branches) 'rebuild))
+               (let ((display-position
+                      (with-current-buffer buffer
+                        (goto-char (point-min))
+                        (forward-line 4)
+                        (forward-char 4)
+                        (point))))
+                 (with-current-buffer buffer
+                   (put-text-property display-position (1+ display-position)
+                                      'display "D"))
+                 (emacs-redisplay-mark-window-dirty handle window)
+                 (setq branches nil
+                       matrix (emacs-redisplay-redisplay-window handle window))
+                 (should (eq (car branches) 'rebuild))
+                 (setq branches nil)
+                 (with-current-buffer buffer
+                   (goto-char (+ display-position 2))
+                   (insert "Y"))
+                 (emacs-window-set-window-point window (+ display-position 3))
+                 (setq matrix (emacs-redisplay-redisplay-window handle window))
+                 (should (eq (car branches) 'incremental))
+                 (setq branches nil
+                       matrix (gui-incremental--force-full-equivalent
+                               handle window buffer matrix))
+                 (should (eq (car branches) 'rebuild)))
+               (let* ((overlay-position
+                       (with-current-buffer buffer
+                         (goto-char (point-min))
+                         (forward-line 6)
+                         (forward-char 3)
+                         (point)))
+                      (overlay (make-overlay overlay-position
+                                             (+ overlay-position 5) buffer)))
+                 (overlay-put overlay 'before-string
+                              (propertize "<" 'face 'bold))
+                 (emacs-redisplay-mark-window-dirty handle window)
+                 (setq branches nil
+                       matrix (emacs-redisplay-redisplay-window handle window))
+                 (should (eq (car branches) 'rebuild))
+                 (setq branches nil)
+                 (with-current-buffer buffer
+                   (goto-char (+ overlay-position 2))
+                   (insert "Z"))
+                 (emacs-window-set-window-point window (+ overlay-position 3))
+                 (setq matrix (emacs-redisplay-redisplay-window handle window))
+                 (should (eq (car branches) 'incremental))
+                 (setq branches nil
+                       matrix (gui-incremental--force-full-equivalent
+                               handle window buffer matrix))
+                 (should (eq (car branches) 'rebuild))))))
+       (when (buffer-live-p buffer) (kill-buffer buffer))))))
+
+(ert-deftest gui-incremental/r44-org-folded-row-aligned-edits-match-full-rebuild ()
+  "Edits in, before, and after an Org row spanning hidden text stay equivalent."
+  (require 'org)
+  (dolist (style '(overlays text-properties))
+    (gui-incremental--world
+     (let* ((buffer (generate-new-buffer " *r44-org-row-splice*"))
+            (window (emacs-window-selected-window))
+            (handle (emacs-redisplay-init))
+            (branches nil)
+            (emacs-redisplay-paint-mode-line-p nil)
+            (emacs-redisplay-window-branch-hook
+             (lambda (_window branch) (push branch branches))))
+       (unwind-protect
+           (progn
+             (setf (emacs-window-total-cols window) 32
+                   (emacs-window-total-lines window) 12)
+             (with-current-buffer buffer
+               (insert "* Intro\n* Context\n* Parent title\n** Folded target\n")
+               (dotimes (index 12)
+                 (insert (format "Hidden body row %02d.\n" index)))
+               (insert "* After folded body\n")
+               (dotimes (index 12)
+                 (insert (format "* Tail %02d\n" index)))
+               (let ((org-fold-core-style style))
+                 (org-mode))
+               (org-show-all)
+               (setq-local mode-line-format nil header-line-format nil)
+               (goto-char (point-min))
+               (search-forward "** Folded target")
+               (beginning-of-line)
+               (org-cycle)
+               (buffer-enable-undo)
+               (setq buffer-undo-list nil)
+               (goto-char (point-min)))
+             (emacs-window-set-window-buffer window buffer)
+             (emacs-window-set-window-start window 1)
+             (emacs-window-set-window-point window 1)
+             (let* ((matrix (emacs-redisplay-redisplay-window handle window))
+                    (body-start (with-current-buffer buffer
+                                  (save-excursion
+                                    (goto-char (point-min))
+                                    (search-forward "Hidden body row 00")
+                                    (match-beginning 0))))
+                    (fold-row
+                     (cl-find-if
+                      (lambda (row)
+                        (string-match-p "Folded target"
+                                        (emacs-redisplay-glyph-row-text row)))
+                      (append (emacs-redisplay-glyph-matrix-rows matrix) nil))))
+               (should (get-char-property body-start 'invisible buffer))
+               (should fold-row)
+               (should (> (emacs-redisplay-glyph-row-end-pos fold-row)
+                          body-start))
+               (let ((edit-position
+                      (with-current-buffer buffer
+                        (save-excursion
+                          (goto-char (point-min))
+                          (search-forward "Folded target")
+                          (- (point) (length "target"))))))
+                 (setq branches nil)
+                 (with-current-buffer buffer
+                   (goto-char edit-position)
+                   (undo-boundary)
+                   (insert "X")
+                   (undo-boundary))
+                 (emacs-window-set-window-point
+                  window (with-current-buffer buffer (point)))
+                 (setq matrix (emacs-redisplay-redisplay-window handle window))
+                 (should (memq (car branches) '(visible-insert incremental rebuild)))
+                 (setq branches nil
+                       matrix (gui-incremental--force-full-equivalent
+                               handle window buffer matrix))
+                 (should (eq (car branches) 'rebuild))
+                 (setq branches nil)
+                 (with-current-buffer buffer
+                   (goto-char edit-position)
+                   (undo-boundary)
+                   (undo 1)
+                   (undo-boundary))
+                 (emacs-window-set-window-point
+                  window (with-current-buffer buffer (point)))
+                 (setq matrix (emacs-redisplay-redisplay-window handle window))
+                 (should (memq (car branches) '(incremental rebuild)))
+                 (setq branches nil
+                       matrix (gui-incremental--force-full-equivalent
+                               handle window buffer matrix))
+                 (should (eq (car branches) 'rebuild))
+                 ;; Deleting visible text in the folded heading must exercise
+                 ;; the row-aligned incremental splice rather than IR:9.
+                 (setq branches nil)
+                 (with-current-buffer buffer
+                   (goto-char edit-position)
+                   (delete-char 1))
+                 (emacs-window-set-window-point
+                  window (with-current-buffer buffer (point)))
+                 (setq matrix (emacs-redisplay-redisplay-window handle window))
+                 (should (eq (car branches) 'incremental))
+                 (setq branches nil
+                       matrix (gui-incremental--force-full-equivalent
+                               handle window buffer matrix))
+                 (should (eq (car branches) 'rebuild)))
+               (dolist (heading '("After folded body" "Parent title"))
+                 (setq branches nil)
+                 (let ((position
+                        (with-current-buffer buffer
+                          (save-excursion
+                            (goto-char (point-min))
+                            (search-forward heading)
+                            (- (point) (length heading))))))
+                   (with-current-buffer buffer
+                     (goto-char position)
+                     (insert "X"))
+                   (emacs-window-set-window-point
+                    window (with-current-buffer buffer (point)))
+                   (setq matrix (emacs-redisplay-redisplay-window handle window))
+                   (should (memq (car branches) '(incremental rebuild)))
+                   (setq branches nil
+                         matrix (gui-incremental--force-full-equivalent
+                                 handle window buffer matrix))
+                   (should (eq (car branches) 'rebuild))))))
+         (when (buffer-live-p buffer) (kill-buffer buffer)))))))
+
+(ert-deftest gui-incremental/r44-org-heading-end-newline-edits-and-undo-match-full-rebuild ()
+  "Newline insertion, deletion, and undo at a folded heading end match full layout."
+  (require 'org)
+  (dolist (style '(overlays text-properties))
+    (gui-incremental--world
+     (let* ((buffer (generate-new-buffer " *r44-org-newline-splice*"))
+            (window (emacs-window-selected-window))
+            (handle (emacs-redisplay-init))
+            (branches nil)
+            (emacs-redisplay-window-branch-hook
+             (lambda (_window branch) (push branch branches))))
+       (unwind-protect
+           (progn
+             (setf (emacs-window-total-cols window) 32
+                   (emacs-window-total-lines window) 12)
+             (with-current-buffer buffer
+               (insert "* Intro\n* Parent\n** Folded target\n")
+               (dotimes (index 8)
+                 (insert (format "Hidden newline body %02d.\n" index)))
+               (insert "* After\n* Tail one\n* Tail two\n* Tail three\n")
+               (dotimes (index 20)
+                 (insert (format "* Tail extra %02d\n" index)))
+               (let ((org-fold-core-style style))
+                 (org-mode))
+               (org-show-all)
+               (setq-local mode-line-format nil header-line-format nil
+                           font-lock-mode nil jit-lock-mode nil)
+               (goto-char (point-min))
+               (search-forward "** Folded target")
+               (beginning-of-line)
+               (org-cycle)
+               (buffer-enable-undo)
+               (setq buffer-undo-list nil)
+               (goto-char (point-min)))
+             (emacs-window-set-window-buffer window buffer)
+             (emacs-window-set-window-start window 1)
+             (emacs-window-set-window-point window 1)
+             (let* ((matrix (emacs-redisplay-redisplay-window handle window))
+                    (newline-position
+                     (with-current-buffer buffer
+                       (save-excursion
+                         (goto-char (point-min))
+                         (search-forward "Folded target")
+                         (line-end-position)))))
+               (setq branches nil)
+               (with-current-buffer buffer
+                 (goto-char newline-position)
+                 (undo-boundary)
+                 (insert "\n")
+                 (undo-boundary))
+               (emacs-window-set-window-point window 1)
+               (setq matrix (emacs-redisplay-redisplay-window handle window))
+               (should (memq (car branches) '(incremental rebuild)))
+               (setq branches nil
+                     matrix (gui-incremental--force-full-equivalent
+                             handle window buffer matrix))
+               (should (eq (car branches) 'rebuild))
+               (setq branches nil)
+               (with-current-buffer buffer
+                 (goto-char newline-position)
+                 (undo-boundary)
+                 (delete-char 1)
+                 (undo-boundary))
+               (emacs-window-set-window-point window 1)
+               (setq matrix (emacs-redisplay-redisplay-window handle window))
+               (should (memq (car branches) '(incremental rebuild)))
+               (setq branches nil
+                     matrix (gui-incremental--force-full-equivalent
+                             handle window buffer matrix))
+               (should (eq (car branches) 'rebuild))
+               (setq branches nil)
+               (with-current-buffer buffer
+                 (undo-boundary)
+                 (undo 1)
+                 (undo-boundary))
+               (emacs-window-set-window-point window 1)
+               (setq matrix (emacs-redisplay-redisplay-window handle window))
+               (should (memq (car branches) '(incremental rebuild)))
+               (setq branches nil
+                     matrix (gui-incremental--force-full-equivalent
+                             handle window buffer matrix))
+               (should (eq (car branches) 'rebuild))))
+         (when (buffer-live-p buffer) (kill-buffer buffer)))))))
+
+(ert-deftest gui-incremental/r44-outline-overlay-ellipsis-row-matches-full-rebuild ()
+  "Outline ellipsis rows and adjacent edits match a full layout."
+  (require 'outline)
+  (gui-incremental--world
+   (let* ((buffer (generate-new-buffer " *r44-outline-row-splice*"))
+          (window (emacs-window-selected-window))
+          (handle (emacs-redisplay-init))
+          (branches nil)
+          (emacs-redisplay-window-branch-hook
+           (lambda (_window branch) (push branch branches))))
+     (unwind-protect
+         (progn
+           (setf (emacs-window-total-cols window) 32
+                 (emacs-window-total-lines window) 10)
+           (with-current-buffer buffer
+             (insert "* Intro\n* Parent\n* Folded outline\n")
+             (dotimes (index 8)
+               (insert (format "Hidden outline row %02d.\n" index)))
+             (insert "* After outline\n* Tail one\n* Tail two\n* Tail three\n")
+             (outline-mode)
+             (setq-local outline-ellipsis "..."
+                         buffer-invisibility-spec '((outline . t))
+                         mode-line-format nil header-line-format nil)
+             (let ((body-start (save-excursion
+                                 (goto-char (point-min))
+                                 (search-forward "Hidden outline row 00")
+                                 (match-beginning 0))))
+               (overlay-put (make-overlay body-start (point-max) buffer)
+                            'invisible 'outline))
+             (goto-char (point-min)))
+           (emacs-window-set-window-buffer window buffer)
+           (emacs-window-set-window-start window 1)
+           (emacs-window-set-window-point window 1)
+           (let* ((matrix (emacs-redisplay-redisplay-window handle window))
+                  (body-start
+                   (with-current-buffer buffer
+                     (save-excursion
+                       (goto-char (point-min))
+                       (search-forward "Hidden outline row 00")
+                       (match-beginning 0))))
+                  (row-texts
+                   (mapcar #'emacs-redisplay-glyph-row-text
+                           (append (emacs-redisplay-glyph-matrix-rows matrix) nil))))
+             (should (get-char-property body-start 'invisible buffer))
+             (should (cl-some (lambda (text) (string-match-p "\\.\\.\\." text))
+                              row-texts))
+             (let ((edit-position
+                    (with-current-buffer buffer
+                      (save-excursion
+                        (goto-char (point-min))
+                        (search-forward "Folded outline")
+                        (- (point) (length "outline"))))))
+               (setq branches nil)
+               (with-current-buffer buffer
+                 (goto-char edit-position)
+                 (delete-char 1))
+               (emacs-window-set-window-point
+                window (with-current-buffer buffer (point)))
+               (setq matrix (emacs-redisplay-redisplay-window handle window))
+               (should (eq (car branches) 'incremental))
+               (setq branches nil
+                     matrix (gui-incremental--force-full-equivalent
+                             handle window buffer matrix))
+               (should (eq (car branches) 'rebuild)))))
+       (when (buffer-live-p buffer) (kill-buffer buffer))))))
+
+(ert-deftest gui-incremental/r44-wrapped-line-next-to-fold-matches-full-rebuild ()
+  "A long wrapped line beside a fold keeps its source rows equivalent."
+  (require 'org)
+  (gui-incremental--world
+   (let* ((buffer (generate-new-buffer " *r44-wrapped-fold-row*"))
+          (window (emacs-window-selected-window))
+          (handle (emacs-redisplay-init))
+          (branches nil)
+          (emacs-redisplay-window-branch-hook
+           (lambda (_window branch) (push branch branches))))
+     (unwind-protect
+         (progn
+           (setf (emacs-window-total-cols window) 80
+                 (emacs-window-total-lines window) 12)
+           (with-current-buffer buffer
+             (insert "* Intro\n* Context\n"
+                     (mapconcat #'identity
+                                (make-list 3 "This long visible line wraps over multiple rows next to a fold")
+                                " ")
+                     "\n* Folded target\n")
+             (dotimes (index 8)
+               (insert (format "Hidden wrapped-fold body %02d.\n" index)))
+             (insert "* After fold\n* Tail one\n* Tail two\n* Tail three\n")
+             (let ((org-fold-core-style 'overlays))
+               (org-mode))
+             (org-show-all)
+             (setq-local word-wrap t truncate-lines nil
+                         mode-line-format nil header-line-format nil)
+             (goto-char (point-min))
+             (search-forward "* Folded target")
+             (beginning-of-line)
+             (org-cycle)
+             (goto-char (point-min)))
+           (emacs-window-set-window-buffer window buffer)
+           (emacs-window-set-window-start window 1)
+           (emacs-window-set-window-point window 1)
+           (let* ((matrix (emacs-redisplay-redisplay-window handle window))
+                  (rows (emacs-redisplay-glyph-matrix-rows matrix)))
+             (should (cl-some #'emacs-redisplay-glyph-row-continuation-p
+                              (append rows nil)))
+             (let ((edit-position
+                    (with-current-buffer buffer
+                      (save-excursion
+                        (goto-char (point-min))
+                        (search-forward "long visible line")
+                        (- (point) (length "visible"))))))
+               (setq branches nil)
+               (with-current-buffer buffer
+                 (goto-char edit-position)
+                 (insert "X"))
+               (emacs-window-set-window-point
+                window (with-current-buffer buffer (point)))
+               (setq matrix (emacs-redisplay-redisplay-window handle window))
+               (should (memq (car branches) '(incremental rebuild)))
+               (setq branches nil
+                     matrix (gui-incremental--force-full-equivalent
+                             handle window buffer matrix))
+               (should (eq (car branches) 'rebuild)))))
+       (when (buffer-live-p buffer) (kill-buffer buffer))))))
+
+(ert-deftest gui-incremental/r45-org-folded-heading-end-space-delete-undo-match-full ()
+  "A plain space beside either Org fold style uses row alignment."
+  (require 'org)
+  (dolist (style '(overlays text-properties))
+    (gui-incremental--world
+     (let* ((buffer (generate-new-buffer " *r45-org-heading-end*"))
+            (window (emacs-window-selected-window))
+            (handle (emacs-redisplay-init))
+            (branches nil)
+            (emacs-redisplay-paint-mode-line-p nil)
+            (emacs-redisplay-window-branch-hook
+             (lambda (_window branch) (push branch branches))))
+       (unwind-protect
+           (progn
+             (setf (emacs-window-total-cols window) 48
+                   (emacs-window-total-lines window) 12)
+             (with-current-buffer buffer
+               (insert "* Intro\n* Parent\n** Folded heading end\n")
+               (dotimes (index 10)
+                 (insert (format "Hidden heading body %02d.\n" index)))
+               (insert "* Tail one\n* Tail two\n* Tail three\n")
+               (let ((org-fold-core-style style)) (org-mode))
+               (org-show-all)
+               (setq-local mode-line-format nil header-line-format nil
+                           font-lock-mode nil jit-lock-mode nil)
+               (goto-char (point-min))
+               (search-forward "** Folded heading end")
+               (beginning-of-line)
+               (org-cycle)
+               (buffer-enable-undo)
+               (setq buffer-undo-list nil))
+             (emacs-window-set-window-buffer window buffer)
+             (emacs-window-set-window-start window 1)
+             (emacs-window-set-window-point window 1)
+             (let* ((matrix (emacs-redisplay-redisplay-window handle window))
+                    (edit-position
+                     (with-current-buffer buffer
+                       (save-excursion
+                         (goto-char (point-min))
+                         (search-forward "** Folded heading end")
+                         (line-end-position)))))
+               (with-current-buffer buffer
+                 (should (= (char-before edit-position) ?d))
+                 (should (eq (char-after edit-position) ?\n))
+                 (undo-boundary)
+                 (goto-char edit-position)
+                 (insert " ")
+                 (undo-boundary))
+               (emacs-window-set-window-point
+                window (with-current-buffer buffer (point)))
+               (setq branches nil)
+               (cl-letf (((symbol-function 'emacs-redisplay--hidden-insert-only-p)
+                          (lambda (&rest _) nil))
+                         ((symbol-function 'emacs-redisplay--visible-row-insert-only-p)
+                          (lambda (&rest _) nil)))
+                 (setq matrix (emacs-redisplay-redisplay-window handle window)))
+               (should (eq (car branches) 'incremental))
+               (setq branches nil
+                     matrix (gui-incremental--force-full-equivalent
+                             handle window buffer matrix))
+               (should (eq (car branches) 'rebuild))
+               (with-current-buffer buffer
+                 (goto-char (1+ edit-position))
+                 (undo-boundary)
+                 (delete-char -1)
+                 (undo-boundary))
+               (emacs-window-set-window-point
+                window (with-current-buffer buffer (point)))
+               (setq branches nil)
+               (cl-letf (((symbol-function 'emacs-redisplay--hidden-insert-only-p)
+                          (lambda (&rest _) nil))
+                         ((symbol-function 'emacs-redisplay--visible-row-insert-only-p)
+                          (lambda (&rest _) nil)))
+                 (setq matrix (emacs-redisplay-redisplay-window handle window)))
+               (should (eq (car branches) 'incremental))
+               (setq branches nil
+                     matrix (gui-incremental--force-full-equivalent
+                             handle window buffer matrix))
+               (should (eq (car branches) 'rebuild))
+               (with-current-buffer buffer
+                 (undo-boundary)
+                 (undo 1)
+                 (undo-boundary))
+               (emacs-window-set-window-point
+                window (with-current-buffer buffer (point)))
+               (setq branches nil)
+               (cl-letf (((symbol-function 'emacs-redisplay--hidden-insert-only-p)
+                          (lambda (&rest _) nil))
+                         ((symbol-function 'emacs-redisplay--visible-row-insert-only-p)
+                          (lambda (&rest _) nil)))
+                 (setq matrix (emacs-redisplay-redisplay-window handle window)))
+               (should (eq (car branches) 'incremental))
+               (setq branches nil
+                     matrix (gui-incremental--force-full-equivalent
+                             handle window buffer matrix))
+               (should (eq (car branches) 'rebuild))))
+         (when (buffer-live-p buffer) (kill-buffer buffer)))))))

@@ -1209,8 +1209,8 @@
     ;; GNU-exact ASCII case only; every other case answers -3 (nothing written) and the builtin
     ;; delegates to the Lisp reference `nelisp--forward-word-reference'.
     ;; The value word of the variable number K of the gate list (symbol interned from its name).
-    (defun nl_fw_gate (env k)
-      (let* ((buf (alloc-bytes 48 8)) (view (alloc-bytes 32 8))
+    (defun nl_fw_gate (env k buf)
+      (let* ((view (+ buf 48))
              (n (if (= k 0) (seq (ptr-write-u64 (+ buf 0) 0 7310236533904269680) (ptr-write-u64 (+ buf 8) 0 8460978849292578936) (ptr-write-u64 (+ buf 16) 0 8243118316935196016) (ptr-write-u64 (+ buf 24) 0 1936025972) 28)
             (if (= k 1) (seq (ptr-write-u64 (+ buf 0) 0 7955940190356402039) (ptr-write-u64 (+ buf 8) 0 8315102200509852771) (ptr-write-u64 (+ buf 16) 0 495623102819) 21)
             (if (= k 2) (seq (ptr-write-u64 (+ buf 0) 0 8245940479580858726) (ptr-write-u64 (+ buf 8) 0 7017855570009009508) (ptr-write-u64 (+ buf 16) 0 8386668381598480754) (ptr-write-u64 (+ buf 24) 0 7809911855420174185) (ptr-write-u64 (+ buf 32) 0 101) 33)
@@ -1243,21 +1243,23 @@
     ;; The gates of the native scan: 0 with the syntax table written at OUT+0 and the
     ;; find-word-boundary-function-table (or 0 when nil) at OUT+8, else -3 (the Lisp reference's).
     (defun nl_fw_gates (env out)
-      (if (= (nl_fw_nilvoid (nl_fw_gate env 0)) 0) -3
-        (if (= (nl_fw_nilvoid (nl_fw_gate env 1)) 0) -3
-          (if (= (nl_fw_nilvoid (nl_fw_gate env 7)) 0) -3
-            (if (= (nl_fw_nilvoid (nl_fw_gate env 8)) 0) -3
-              (if (= (nl_fw_nilvoid (nl_fw_gate env 9)) 0) -3
-                (if (= (nl_fw_sepdefault (nl_fw_gate env 3)) 0) -3
-                  (let* ((ft (nl_fw_gate env 2)) (cur (nl_fw_gate env 4)) (loc (nl_fw_gate env 5)))
-                    (if (if (= (nl_fw_nilvoid ft) 0) (= (nl_fw_owned_tbl ft) 0) 0) -3
-                      (let* ((tbl (if (= (nl_fw_nilvoid cur) 0) cur
-                                    (if (= (nl_fw_nilvoid loc) 0) loc
-                                      (nl_fw_gate env 6)))))
-                        (if (= (nl_fw_owned_tbl tbl) 0) -3
-                          (seq (ptr-write-u64 out 0 tbl)
-                               (ptr-write-u64 out 8 (if (= (nl_fw_nilvoid ft) 1) 0 ft))
-                               0))))))))))))
+      ;; Each lookup consumes its name view before returning the live value.
+      (let* ((scratch (alloc-bytes 80 8)))
+        (if (= (nl_fw_nilvoid (nl_fw_gate env 0 scratch)) 0) -3
+          (if (= (nl_fw_nilvoid (nl_fw_gate env 1 scratch)) 0) -3
+            (if (= (nl_fw_nilvoid (nl_fw_gate env 7 scratch)) 0) -3
+              (if (= (nl_fw_nilvoid (nl_fw_gate env 8 scratch)) 0) -3
+                (if (= (nl_fw_nilvoid (nl_fw_gate env 9 scratch)) 0) -3
+                  (if (= (nl_fw_sepdefault (nl_fw_gate env 3 scratch)) 0) -3
+                    (let* ((ft (nl_fw_gate env 2 scratch)) (cur (nl_fw_gate env 4 scratch)) (loc (nl_fw_gate env 5 scratch)))
+                      (if (if (= (nl_fw_nilvoid ft) 0) (= (nl_fw_owned_tbl ft) 0) 0) -3
+                        (let* ((tbl (if (= (nl_fw_nilvoid cur) 0) cur
+                                      (if (= (nl_fw_nilvoid loc) 0) loc
+                                        (nl_fw_gate env 6 scratch)))))
+                          (if (= (nl_fw_owned_tbl tbl) 0) -3
+                            (seq (ptr-write-u64 out 0 tbl)
+                                 (ptr-write-u64 out 8 (if (= (nl_fw_nilvoid ft) 1) 0 ft))
+                                 0)))))))))))))
     ;; 1 when C (< 128) has word syntax in the owned syntax table TBL (CONT its 128-slot node
     ;; contents or 0), 0 when not, -1 when the entry is not understood.  The class is the low
     ;; byte of the entry's code (a cons (CODE . MATCH) or an integer); an entry nil (no default,
