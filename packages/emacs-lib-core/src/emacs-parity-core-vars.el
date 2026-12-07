@@ -44,9 +44,9 @@ configure-time feature list, so it is empty, as for a minimal build."))
 (defconst nelisp--eln-abi-imports '((1030 . "comp--register-subr(7 . 7)")))
 (defvar nelisp--eln-abi-hash nil)
 (defvar nelisp--eln-abi-inputs nil)
-(defvar comp-abi-hash)
-(defvar comp-native-version-dir)
-(defvar nelisp-value-layout-version)
+;; Initializers keep dump-wide lexical declarations out of unrelated closures.
+(defvar comp-abi-hash nil)
+(defvar comp-native-version-dir nil)
 
 (defun nelisp--eln-version-directory (abi layout imports version configuration
                                           options primitives)
@@ -83,7 +83,7 @@ configure-time feature list, so it is empty, as for a minimal build."))
             nelisp--eln-abi-hash (substring comp-native-version-dir -8)
             comp-abi-hash nelisp--eln-abi-hash))))
 
-(defvar native-comp-eln-load-path)
+(defvar native-comp-eln-load-path nil)
 (defvar nelisp--default-eln-load-path nil)
 
 (defun nelisp--initialize-native-cache-path ()
