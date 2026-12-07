@@ -38,6 +38,22 @@
                    '(("nc_run" text 7) ("nl_native_call_word_v3" text 6))))
     (should-not (nelisp-native-value-abi-preparation-id-matches-p id))))
 
+(ert-deftest nelisp-native-load-preparation-manifest-abi-admission ()
+  (let* ((id (plist-get (nelisp-native-value-abi-preparation-contract) :id))
+         (manifest (list :runtime-abi id
+                         :native (list :raw-abi id :text-base64 ""
+                                       :exports '((:name "fixture"))))))
+    (should (nelisp-native-load-preparation-manifest-abi-p manifest))
+    (should-not (nelisp-native-load-preparation-manifest-abi-p
+                 (list :runtime-abi id)))
+    (should-not (nelisp-native-load-preparation-manifest-abi-p
+                 (plist-put (copy-sequence manifest) :runtime-abi
+                            (nelisp-native-load--runtime-abi-v2))))
+    (let ((problem (should-error
+                    (nelisp-native-load--raw-v2-trusted-decode manifest "fixture"))))
+      (should (equal (cadr problem)
+                     "nelisp-native-load: trusted target/ABI refused")))))
+
 (defun nelisp-native-load-test--script (feature)
   "Load FEATURE from scripts/, once.
 
