@@ -1,0 +1,74 @@
+selfgate-receipt v1
+status: FAIL
+tree: 77557ed17059ea88de38fb5c267fd09e0519e632
+commit: 36cd51f86a2885cddc29c9ea9b20f5d2ebcd2f15
+base: 5d500caaa88086483afdfb2bdbab4cb268a9a0f5
+targets: adh aleq
+date: 2026-12-07T15:11Z
+ok vendor
+ok rust
+ok pins
+ok goldens (2 checked with GNU Emacs 31.1)
+ok par (ROWS=298 MATCH=295)
+ok size (payload 12108263, base 12142181, delta -33918)
+ok unsafe (4 <= base 4)
+FAIL ir: fa +0.31% (139637 vs 139209 Ir), limit +0.3%
+FAIL ir: csv +39.08% (207115 vs 148922 Ir), limit +0.3%
+FAIL ir: aca +24.22% (662976655 vs 533716534 Ir), limit +0.3%
+ir rows: mapc +0.00% la -0.03% vp +0.00% hp +0.00% sm +0.01% dv +0.02% fa +0.31% sl -0.05% pe +0.12% native-fx +0.00% df -0.10% rd +0.00% ri +0.02% sf -0.00% mc -0.00% bs -0.15% pp -0.10% fs -0.13% fl -0.04% jp +0.00% js -0.00% sk -0.44% cs +0.00% fw -0.19% bw -0.18% cap -0.06% wtb +0.01% blv +0.00% dfv +0.01% wlp +0.00% to +0.00% spp +0.00% cmps -0.06% csv +39.08% gcp -0.01% cup -0.01% ucj +0.00% pbs -0.12% pbb -0.00% ac +0.00% ap -nan% cb +0.00% fx -nan% sps -1.60% aca +24.22% adh -10.61% aleq -4.64%
+ir-table:
+  mapc	81195	81195	+0.00
+  la	62848	62828	-0.03
+  vp	1302	1302	+0.00
+  hp	1339	1339	+0.00
+  sm	17171	17173	+0.01
+  dv	8394	8396	+0.02
+  fa	139209	139637	+0.31
+  sl	1918	1917	-0.05
+  pe	465704	466263	+0.12
+  native-fx	3389	3389	+0.00
+  df	1216855	1215687	-0.10
+  rd	37574721655	37575062495	+0.00
+  ri	1917237329	1917534173	+0.02
+  sf	766082586	766082414	-0.00
+  mc	363148136	363147130	-0.00
+  bs	502383296	501621250	-0.15
+  pp	142666100	142522119	-0.10
+  fs	735686631	734750327	-0.13
+  fl	2132669770	2131875489	-0.04
+  jp	152308500	152309676	+0.00
+  js	85007100	85005307	-0.00
+  sk	862091784	858288571	-0.44
+  cs	14639	14639	+0.00
+  fw	39518	39443	-0.19
+  bw	39840	39769	-0.18
+  cap	788701	788253	-0.06
+  wtb	1498009	1498103	+0.01
+  blv	14539	14539	+0.00
+  dfv	12782	12783	+0.01
+  wlp	12065	12065	+0.00
+  to	7843	7843	+0.00
+  spp	11210	11210	+0.00
+  cmps	52816	52784	-0.06
+  csv	148922	207115	+39.08
+  gcp	41211	41207	-0.01
+  cup	47305	47302	-0.01
+  ucj	8013	8013	+0.00
+  pbs	672562	671757	-0.12
+  pbb	12635870	12635776	-0.00
+  ac	7096	7096	+0.00
+  ap	0	0	-nan
+  cb	681	681	+0.00
+  fx	0	0	-nan
+  sps	110637	108867	-1.60
+  aca	533716534	662976655	+24.22
+  adh	101856	91050	-10.61
+  aleq	129635	123616	-4.64
+notes:
+  Untouched control 5d500caaa88086483afdfb2bdbab4cb268a9a0f5 on the same cloud host with Callgrind 3.24.0.
+  The control used a separate worktree and the saved r81 reader and runtime dump.
+  Each listed row failed its pinned cap on both builds.
+  row	pinned baseline Ir	untouched base Ir	candidate Ir	change vs untouched base
+  fa	139209	139636	139637	+0.001%
+  csv	148922	207105	207115	+0.005%
+  aca	533716534	663540438	662976655	-0.085%
