@@ -34,6 +34,13 @@
 (require 'emacs-frame-pixels)
 (require 'emacs-faces-builtins)
 
+(defvar emacs-redisplay--line-face-generation 0)
+(defvar emacs-cc-xfaces-1-change-tick 0)
+(defvar emacs-redisplay--visible-text-face-windows
+  (make-hash-table :test #'eq))
+(defvar emacs-redisplay--visible-line-face-windows
+  (make-hash-table :test #'eq))
+
 (declare-function face-remap-add-relative "face-remap" (face &rest specs))
 (declare-function face-remap-remove-relative "face-remap" (cookie))
 
@@ -386,7 +393,14 @@
         (emacs-redisplay--face-resolution-key nil)
         (emacs-redisplay--face-resolution-persistent-cache
          (make-hash-table :test #'equal))
-        (emacs-redisplay--face-generation 0))
+        (emacs-redisplay--face-generation 0)
+        (emacs-redisplay--visible-text-face-windows
+         (make-hash-table :test #'eq)))
+    (let ((visible (make-hash-table :test #'eq)))
+      (puthash 'r38-cache-face t visible)
+      (puthash 'r38-public-cache-face t visible)
+      (puthash 'r38-visible-window visible
+               emacs-redisplay--visible-text-face-windows))
     (emacs-faces-set-attribute 'r38-cache-face nil :foreground "red")
     (let ((generation emacs-redisplay--face-generation))
       (emacs-faces-set-attribute 'r38-cache-face nil :foreground "blue")
@@ -427,6 +441,195 @@
     (should (<= (hash-table-count
                  emacs-redisplay--face-resolution-persistent-cache)
                 emacs-redisplay--face-resolution-cache-limit))))
+
+(ert-deftest emacs-redisplay-test-unused-face-mutation-keeps-text-caches-warm ()
+  "Cursor and unused-face changes leave visible text-face caches intact."
+  (let* ((used-face 'r50-used-text-face)
+         (unused-face 'r50-unused-text-face)
+         (resolution-key (list used-face 0 nil 'r50-context))
+         (font-key (list ?a used-face nil))
+         (emacs-redisplay--face-generation 10)
+         (emacs-redisplay--line-face-generation 20)
+         (emacs-redisplay--face-cache (make-hash-table :test #'equal))
+         (emacs-redisplay--face-resolution-persistent-cache
+          (make-hash-table :test #'equal))
+         (emacs-redisplay--pixel-font-cache (make-hash-table :test #'equal))
+         (emacs-redisplay--visible-text-face-windows
+          (make-hash-table :test #'eq))
+         (emacs-redisplay--visible-line-face-windows
+          (make-hash-table :test #'eq))
+         (emacs-faces--invalidation-pending nil)
+         (emacs-faces--pending-recalc nil)
+         (emacs-faces--pending-native nil))
+    (unless (facep unused-face) (make-face unused-face))
+    (emacs-faces-ensure-invalidation-advice)
+    (emacs-faces-flush-pending-invalidation)
+    (when (fboundp 'set-cursor-color)
+      (cl-letf (((symbol-function 'modify-frame-parameters)
+                 (lambda (&rest _args) nil)))
+        (set-cursor-color "red")))
+    (emacs-faces-flush-pending-invalidation)
+    (puthash used-face '(:foreground . red) emacs-redisplay--face-cache)
+    (puthash 'cursor '(:background . red) emacs-redisplay--face-cache)
+    (puthash resolution-key '(:foreground red)
+             emacs-redisplay--face-resolution-persistent-cache)
+    (puthash (list 'cursor 0 nil 'r50-context) '(:background red)
+             emacs-redisplay--face-resolution-persistent-cache)
+    (puthash font-key '(8 . "monospace") emacs-redisplay--pixel-font-cache)
+    (puthash (list ?a 'cursor nil) '(8 . "monospace")
+             emacs-redisplay--pixel-font-cache)
+    (let ((visible (make-hash-table :test #'eq)))
+      (puthash used-face t visible)
+      (puthash 'r50-visible-window visible
+               emacs-redisplay--visible-text-face-windows))
+    (let ((generation emacs-redisplay--face-generation)
+          (line-generation emacs-redisplay--line-face-generation))
+      (when (fboundp 'set-cursor-color)
+        (cl-letf (((symbol-function 'modify-frame-parameters)
+                   (lambda (&rest _args) nil)))
+          (set-cursor-color "red")))
+      (should (= emacs-redisplay--face-generation generation))
+      (should (= emacs-redisplay--line-face-generation line-generation))
+      (should (equal (gethash used-face emacs-redisplay--face-cache)
+                     '(:foreground . red)))
+      (should (equal (gethash 'cursor emacs-redisplay--face-cache)
+                     '(:background . red)))
+      (should (gethash resolution-key
+                       emacs-redisplay--face-resolution-persistent-cache))
+      (should (gethash (list 'cursor 0 nil 'r50-context)
+                       emacs-redisplay--face-resolution-persistent-cache))
+      (should (gethash font-key emacs-redisplay--pixel-font-cache))
+      (should (gethash (list ?a 'cursor nil)
+                       emacs-redisplay--pixel-font-cache)))
+    (let ((generation emacs-redisplay--face-generation)
+          (line-generation emacs-redisplay--line-face-generation)
+          (face-count (hash-table-count emacs-redisplay--face-cache))
+          (resolution-count
+           (hash-table-count emacs-redisplay--face-resolution-persistent-cache))
+          (font-count (hash-table-count emacs-redisplay--pixel-font-cache)))
+      (when (fboundp 'set-face-attribute)
+        (let ((current
+               (internal-get-lisp-face-attribute 'cursor :background nil)))
+          (set-face-attribute 'cursor nil :background
+                              (if (equal current "red") "blue" "red")))
+        (emacs-faces-flush-pending-invalidation)
+        (should (= emacs-redisplay--face-generation generation))
+        (when (fboundp 'emacs-redisplay-face-cache-invalidate-faces)
+          (should (= emacs-redisplay--line-face-generation line-generation)))
+        (should-not (gethash 'cursor emacs-redisplay--face-cache))
+        (should-not (gethash (list 'cursor 0 nil 'r50-context)
+                             emacs-redisplay--face-resolution-persistent-cache))
+        (should-not (gethash (list ?a 'cursor nil)
+                             emacs-redisplay--pixel-font-cache))
+        (should (gethash used-face emacs-redisplay--face-cache))
+        (should (gethash resolution-key
+                         emacs-redisplay--face-resolution-persistent-cache))
+        (should (gethash font-key emacs-redisplay--pixel-font-cache))
+        (set-face-attribute unused-face nil :foreground "orange")
+        (emacs-faces-flush-pending-invalidation))
+      (should (= emacs-redisplay--face-generation generation))
+      (when (fboundp 'emacs-redisplay-face-cache-invalidate-faces)
+        (should (= emacs-redisplay--line-face-generation line-generation)))
+      (should (= (1- face-count) (hash-table-count emacs-redisplay--face-cache)))
+      (should (= (1- resolution-count)
+                 (hash-table-count emacs-redisplay--face-resolution-persistent-cache)))
+      (should (= (1- font-count) (hash-table-count emacs-redisplay--pixel-font-cache)))
+      (should (gethash used-face emacs-redisplay--face-cache))
+      (should (gethash resolution-key
+                       emacs-redisplay--face-resolution-persistent-cache))
+      (should (gethash font-key emacs-redisplay--pixel-font-cache)))
+    (let ((generation emacs-redisplay--face-generation))
+      (emacs-faces-set-attribute used-face nil :foreground "blue")
+      (should (> emacs-redisplay--face-generation generation))
+      (should-not (gethash used-face emacs-redisplay--face-cache))
+      (should-not (gethash resolution-key
+                           emacs-redisplay--face-resolution-persistent-cache)))))
+
+(ert-deftest emacs-redisplay-test-visible-text-face-set-tracks-inheritance ()
+  "The text-face use set includes inherited faces and excludes the mode line."
+  (let* ((parent 'r50-visible-parent-face)
+         (child 'r50-visible-child-face)
+         (line-face 'r50-visible-line-face)
+         (window 'r50-face-window)
+         (text-glyph (emacs-redisplay--make-glyph :char ?x :face child))
+         (line-glyph (emacs-redisplay--make-glyph :char ?m :face line-face))
+         (text-row (emacs-redisplay--make-glyph-row
+                    :glyphs (vector text-glyph) :used 1
+                    :start-pos 1 :end-pos 2))
+         (line-row (emacs-redisplay--make-glyph-row
+                    :glyphs (vector line-glyph) :used 1))
+         (matrix (emacs-redisplay--make-glyph-matrix
+                  :rows (vector text-row line-row) :height 2 :width 1))
+         (emacs-redisplay--visible-text-face-windows
+          (make-hash-table :test #'eq))
+         (emacs-redisplay--visible-line-face-windows
+          (make-hash-table :test #'eq))
+         (emacs-redisplay--face-generation 10)
+         (emacs-redisplay--line-face-generation 20))
+    (emacs-faces-set-attribute child nil :inherit parent)
+    (emacs-redisplay--remember-visible-text-faces window matrix)
+    (let ((faces (gethash window emacs-redisplay--visible-text-face-windows)))
+      (should (gethash child faces))
+      (should (gethash parent faces))
+      (should-not (gethash line-face faces)))
+    (should (emacs-redisplay--face-used-by-visible-line-p line-face))
+    (let ((generation emacs-redisplay--face-generation)
+          (line-generation emacs-redisplay--line-face-generation))
+      (emacs-faces-set-attribute line-face nil :foreground "blue")
+      (should (= emacs-redisplay--face-generation generation))
+      (should (> emacs-redisplay--line-face-generation line-generation)))))
+
+(ert-deftest emacs-redisplay-test-unrelated-native-face-tick-keeps-font-cache-warm ()
+  "An unrelated native face change does not discard cached text metrics."
+  (let ((emacs-redisplay--face-generation 10)
+        (emacs-redisplay--pixel-cell-width 8)
+        (emacs-redisplay--pixel-font-cache (make-hash-table :test #'equal))
+        (emacs-redisplay--pixel-font-cache-key nil)
+        (emacs-cc-xfaces-1-change-tick 1)
+        (measure-count 0))
+    (cl-letf (((symbol-function 'emacs-redisplay--measure-pixel-font-1)
+               (lambda (_char _face _buffer)
+                 (setq measure-count (1+ measure-count))
+                 '(8 . "monospace")))
+              ((symbol-function 'emacs-redisplay--face-resolution-context-key)
+               (lambda (&optional _window) nil)))
+      (should (equal '(8 . "monospace")
+                     (emacs-redisplay--measure-pixel-font ?a 'default)))
+      (setq emacs-cc-xfaces-1-change-tick
+            (1+ emacs-cc-xfaces-1-change-tick))
+      (should (equal '(8 . "monospace")
+                     (emacs-redisplay--measure-pixel-font ?a 'default)))
+      (should (= measure-count 1)))))
+
+(ert-deftest emacs-redisplay-test-pixel-font-cache-shares-equivalent-buffers ()
+  "Font metrics share across buffers with the same face remapping."
+  (require 'face-remap)
+  (let* ((first (generate-new-buffer " *r50-font-cache-first*"))
+         (second (generate-new-buffer " *r50-font-cache-second*"))
+         (emacs-redisplay--face-generation 10)
+         (emacs-redisplay--pixel-cell-width 8)
+         (emacs-redisplay--pixel-font-cache (make-hash-table :test #'equal))
+         (emacs-redisplay--pixel-font-cache-key nil)
+         (emacs-redisplay--pixel-font-cache-config-change-count 0)
+         (measure-count 0))
+    (unwind-protect
+        (cl-letf (((symbol-function 'emacs-redisplay--measure-pixel-font-1)
+                   (lambda (_char _face _buffer)
+                     (setq measure-count (1+ measure-count))
+                     '(8 . "monospace"))))
+          (should (equal '(8 . "monospace")
+                         (emacs-redisplay--measure-pixel-font ?a 'default first)))
+          (should (equal '(8 . "monospace")
+                         (emacs-redisplay--measure-pixel-font ?a 'default second)))
+          (should (= measure-count 1))
+          (with-current-buffer second
+            (setq-local face-remapping-alist '((default (:height 1.2)))))
+          (should (equal '(8 . "monospace")
+                         (emacs-redisplay--measure-pixel-font ?a 'default second)))
+          (should (= measure-count 2))
+          (should (= emacs-redisplay--pixel-font-cache-config-change-count 2)))
+      (when (buffer-live-p first) (kill-buffer first))
+      (when (buffer-live-p second) (kill-buffer second)))))
 
 (defun emacs-redisplay-test--prime-cache-face (face)
   "Register FACE in red, clear old resolutions, and return its cached attrs."
@@ -489,7 +692,13 @@ pending invalidation is flushed (it is flushed lazily, at the next face
 resolution)."
   (emacs-faces-ensure-invalidation-advice)
   (should (fboundp 'internal-set-lisp-face-attribute))
-  (let ((face 'r39-native-face))
+  (let ((face 'r39-native-face)
+        (emacs-redisplay--visible-text-face-windows
+         (make-hash-table :test #'eq)))
+    (let ((visible (make-hash-table :test #'eq)))
+      (puthash face t visible)
+      (puthash 'r39-visible-window visible
+               emacs-redisplay--visible-text-face-windows))
     (should (equal
              (plist-get (emacs-redisplay-test--prime-cache-face face)
                        :foreground)
@@ -502,6 +711,167 @@ resolution)."
              (plist-get (emacs-redisplay--face-resolve-spec face 0 nil)
                        :foreground)
              "orange"))))
+
+(ert-deftest emacs-redisplay-test-native-copy-face-invalidates-used-face ()
+  "Copying a face records its destination for selective cache invalidation."
+  (emacs-faces-ensure-invalidation-advice)
+  (should (fboundp 'internal-copy-lisp-face))
+  (let ((source 'r50-native-copy-source)
+        (destination 'r50-native-copy-destination)
+        (emacs-redisplay--visible-text-face-windows
+         (make-hash-table :test #'eq)))
+    (unless (facep source) (make-face source))
+    (unless (facep destination) (make-face destination))
+    (emacs-faces-flush-pending-invalidation)
+    (let ((visible (make-hash-table :test #'eq)))
+      (puthash destination t visible)
+      (puthash 'r50-copy-visible-window visible
+               emacs-redisplay--visible-text-face-windows))
+    (let ((generation emacs-redisplay--face-generation))
+      (internal-copy-lisp-face source destination (selected-frame) nil)
+      (emacs-faces-flush-pending-invalidation)
+      (should (> emacs-redisplay--face-generation generation)))))
+
+(ert-deftest emacs-redisplay-test-native-same-face-attribute-keeps-generation ()
+  "Setting an already equal native face value leaves text caches warm."
+  (emacs-faces-ensure-invalidation-advice)
+  (let ((face 'r50-same-native-face)
+        (emacs-redisplay--visible-text-face-windows
+         (make-hash-table :test #'eq)))
+    (unless (facep face) (make-face face))
+    (set-face-attribute face nil :foreground "orange")
+    (emacs-faces-flush-pending-invalidation)
+    (let ((visible (make-hash-table :test #'eq)))
+      (puthash face t visible)
+      (puthash 'r50-same-face-visible-window visible
+               emacs-redisplay--visible-text-face-windows))
+    (let ((generation emacs-redisplay--face-generation)
+          (line-generation emacs-redisplay--line-face-generation))
+      (set-face-attribute face nil :foreground "orange")
+      (emacs-faces-flush-pending-invalidation)
+      (should (= emacs-redisplay--face-generation generation))
+      (should (= emacs-redisplay--line-face-generation line-generation)))))
+
+(ert-deftest emacs-redisplay-test-native-setter-skips-cold-cache-snapshot ()
+  "A cold native setter records invalidation without reading frame attributes."
+  (let ((emacs-redisplay--face-cache (make-hash-table :test #'equal))
+        (emacs-redisplay--face-resolution-cache nil)
+        (emacs-redisplay--face-resolution-persistent-cache
+         (make-hash-table :test #'equal))
+        (emacs-redisplay--pixel-font-cache (make-hash-table :test #'equal))
+        (emacs-faces--invalidation-pending nil)
+        (emacs-faces--pending-native nil)
+        (face 'r51-cold-native-face))
+    (cl-letf (((symbol-function 'emacs-faces--native-attribute-snapshot)
+               (lambda (&rest _args)
+                 (ert-fail "cold cache should skip native attribute snapshots"))))
+      (should (eq 'called
+                  (emacs-faces--native-attribute-around
+                   (lambda (&rest _args) 'called)
+                   face :foreground "orange" nil)))
+      (should emacs-faces--invalidation-pending)
+      (should (equal emacs-faces--pending-native
+                     (list (cons face nil)))))))
+
+(ert-deftest emacs-redisplay-test-pending-native-batch-skips-snapshot ()
+  "A setter joins an existing mutation batch without another frame scan."
+  (let ((face 'r51-batched-native-face)
+        (emacs-redisplay--visible-text-face-windows
+         (make-hash-table :test #'eq))
+        (emacs-redisplay--visible-line-face-windows
+         (make-hash-table :test #'eq))
+        (emacs-redisplay--face-cache (make-hash-table :test #'equal))
+        (emacs-redisplay--face-resolution-cache nil)
+        (emacs-redisplay--face-resolution-persistent-cache
+         (make-hash-table :test #'equal))
+        (emacs-redisplay--pixel-font-cache (make-hash-table :test #'equal))
+        (emacs-faces--invalidation-pending t)
+        (emacs-faces--pending-native nil))
+    (let ((visible (make-hash-table :test #'eq)))
+      (puthash face t visible)
+      (puthash 'r51-batched-visible-window visible
+               emacs-redisplay--visible-text-face-windows))
+    (cl-letf (((symbol-function 'emacs-faces--native-attribute-snapshot)
+               (lambda (&rest _args)
+                 (ert-fail "pending batch should skip frame snapshots"))))
+      (should (eq 'called
+                  (emacs-faces--native-attribute-around
+                   (lambda (&rest _args) 'called)
+                   face :foreground "orange" nil)))
+      (should (equal emacs-faces--pending-native
+                     (list (cons face nil))))
+      (should emacs-faces--invalidation-pending))))
+
+(ert-deftest emacs-redisplay-test-noop-cursor-native-setter-keeps-caches ()
+  "A no-op cursor mutation checks native values before invalidating caches."
+  (let* ((face-cache (make-hash-table :test #'equal))
+         (resolution-cache (make-hash-table :test #'equal))
+         (font-cache (make-hash-table :test #'equal))
+         (emacs-redisplay--face-cache face-cache)
+         (emacs-redisplay--face-resolution-cache nil)
+         (emacs-redisplay--face-resolution-persistent-cache resolution-cache)
+         (emacs-redisplay--pixel-font-cache font-cache)
+         (emacs-redisplay--visible-text-face-windows
+          (make-hash-table :test #'eq))
+         (emacs-redisplay--visible-line-face-windows
+          (make-hash-table :test #'eq))
+         (emacs-faces--invalidation-pending nil)
+         (emacs-faces--pending-native nil)
+         (snapshot-count 0))
+    (puthash 'cursor '(:background . red) face-cache)
+    (puthash '(cursor 0 nil r51-context) '(:background red) resolution-cache)
+    (puthash '(?x cursor nil) '(8 . "monospace") font-cache)
+    (cl-letf (((symbol-function 'emacs-faces--native-attribute-snapshot)
+               (lambda (&rest _args)
+                 (setq snapshot-count (1+ snapshot-count))
+                 'same-native-value)))
+      (should (eq 'called
+                  (emacs-faces--native-attribute-around
+                   (lambda (&rest _args) 'called)
+                   'cursor :background "red" nil)))
+      (should (= snapshot-count 2))
+      (should-not emacs-faces--invalidation-pending)
+      (emacs-faces-flush-pending-invalidation))
+    (should (gethash 'cursor face-cache))
+    (should (gethash '(cursor 0 nil r51-context) resolution-cache))
+    (should (gethash '(?x cursor nil) font-cache))))
+
+(ert-deftest emacs-redisplay-test-native-unseen-face-skips-snapshot ()
+  "A non-visible face invalidates only its own entries without frame snapshots."
+  (let* ((face 'r51-unseen-native-face)
+         (used-face 'r51-visible-native-face)
+         (visible (make-hash-table :test #'eq))
+         (text-faces (make-hash-table :test #'eq))
+         (emacs-redisplay--visible-text-face-windows text-faces)
+         (emacs-redisplay--visible-line-face-windows (make-hash-table :test #'eq))
+         (emacs-redisplay--face-cache (make-hash-table :test #'equal))
+         (emacs-redisplay--face-resolution-cache nil)
+         (emacs-redisplay--face-resolution-persistent-cache
+          (make-hash-table :test #'equal))
+         (emacs-redisplay--pixel-font-cache (make-hash-table :test #'equal))
+         (emacs-faces--invalidation-pending nil)
+         (emacs-faces--pending-native nil)
+         (emacs-redisplay--face-generation 10))
+    (puthash used-face t visible)
+    (puthash 'r51-visible-window visible text-faces)
+    (puthash used-face '(:foreground . red) emacs-redisplay--face-cache)
+    (puthash (list used-face 0 nil) '(:foreground red)
+             emacs-redisplay--face-resolution-persistent-cache)
+    (puthash (list ?x used-face) '(8 . "monospace")
+             emacs-redisplay--pixel-font-cache)
+    (cl-letf (((symbol-function 'emacs-faces--native-attribute-snapshot)
+               (lambda (&rest _args)
+                 (ert-fail "non-visible face should skip frame snapshots"))))
+      (should (eq 'called
+                  (emacs-faces--native-attribute-around
+                   (lambda (&rest _args) 'called)
+                   face :foreground "orange" nil)))
+      (emacs-faces-flush-pending-invalidation))
+    (should (= emacs-redisplay--face-generation 10))
+    (should (= (hash-table-count emacs-redisplay--face-cache) 1))
+    (should (= (hash-table-count
+                emacs-redisplay--face-resolution-persistent-cache) 1))
+    (should (= (hash-table-count emacs-redisplay--pixel-font-cache) 1))))
 
 (defun emacs-redisplay-test--pinned-native-rows ()
   "Return baked native row names supplied by the test harness.

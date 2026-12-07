@@ -340,6 +340,66 @@ defcustom and defun evaluation."
    n '(lambda (input) (nreverse (mapcar #'1+ input)))
    (number-sequence 0 99999)))
 
+(defun selfgate-ac (n)
+  "Call the symbol alias for the Lisp buffer-size provider from bytecode."
+  (let ((loop (byte-compile
+               '(lambda (count)
+                  (while (> count 0)
+                    (setq selfgate-sink (buffer-size) count (1- count)))))))
+    (funcall loop 2)
+    (funcall loop n)))
+
+(defun selfgate-ap (n)
+  "Spread a run-time argument list to the variadic addition subr."
+  (let ((loop (byte-compile
+               '(lambda (count)
+                  (while (> count 0)
+                    (setq selfgate-sink
+                          (apply selfgate-apply-function selfgate-apply-arguments)
+                          count (1- count)))))))
+    (funcall loop 2)
+    (funcall loop n)))
+
+(defun selfgate-cb (n)
+  "Read the current buffer through the bytecode opcode."
+  (let ((loop (byte-compile
+               '(lambda (count)
+                  (while (> count 0)
+                    (setq selfgate-sink (current-buffer) count (1- count)))))))
+    (funcall loop 2)
+    (funcall loop n)))
+
+(defun selfgate-fx (n)
+  "Call a prepared function between writes to a separate FX countdown."
+  (eval '(defun selfgate-fx-callee (arg) (identity arg)) t)
+  (nelisp--fx-register 'selfgate-fx-callee)
+  (let ((loop (byte-compile
+               '(lambda (count)
+                  (while (> count 0)
+                    (puthash selfgate-fx-countdown-key 63 nelisp--fx-table)
+                    (setq selfgate-sink (selfgate-fx-callee count)
+                          count (1- count)))))))
+    (funcall loop 2)
+    (funcall loop n)))
+
+(defun selfgate-sps (n)
+  "Take a short slice of a 3,000-character string with 30 face runs."
+  (let ((string (make-string 3000 ?x)))
+    (dotimes (i 30)
+      (put-text-property (* i 100) (+ (* i 100) 60) 'face 'bold string))
+    (let ((step (byte-compile (lambda (source) (substring source 15 25)))))
+      (dotimes (_ n)
+        (setq selfgate-sink (funcall step string))))))
+
+(defun selfgate-aca (n)
+  "Apply ANSI colors to one 600-line string."
+  (require 'ansi-color)
+  (let ((string (apply #'concat (make-list 600 "\e[31mred\e[0m plain\n")))
+        (step (byte-compile (lambda (source) (ansi-color-apply source)))))
+    (dotimes (_ n)
+      (let ((ansi-color-context nil))
+        (setq selfgate-sink (funcall step string))))))
+
 (defun selfgate-rxc (n)
   "Compile N distinct literal alternations and check their first match."
   (require 'bytecomp)

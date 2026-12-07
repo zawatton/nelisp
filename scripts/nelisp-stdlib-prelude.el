@@ -13062,6 +13062,24 @@ The character before POS sits at POS - 2 in the 0-based text."
         (when (> pos start)
           (aset m 2 (if (> pos end) (- pos delta) start)))))))
 
+(defvar nelisp--delete-marker-undo nil
+  "Buffer requesting undo marker records, then the records from its deletion.")
+
+(defun nelisp-buffer--deletion-marker-adjustments (buffer from to &optional shift)
+  "Return undo adjustments for markers in BUFFER between FROM and TO.
+When SHIFT is non-nil, also adjust the markers for that deletion."
+  (let ((length (- to from)) records)
+    (nelisp-buffer--do-markers (marker buffer)
+      (let ((pos (aref marker 2)))
+        (when (<= from pos to)
+          (let ((back (- (if (eq (aref marker 0) 'nelisp-marker-ins) to from)
+                         pos)))
+            (unless (= back 0)
+              (push (cons marker back) records))))
+        (when (and shift (> pos from))
+          (aset marker 2 (if (> pos to) (- pos length) from)))))
+    records))
+
 (defun nelisp-buffer--shift-text-properties-on-insert (buf at len)
   "Grow B's intervals for LEN characters inserted at 1-based AT, the new text
 inheriting by stickiness (GNU offset_intervals)."
@@ -13220,7 +13238,10 @@ properties to maintain (`nelisp-insert' with a string does those).  The bookkeep
       (setf (nelisp-buffer-tick b)
             (+ (nelisp-buffer-tick b) (nelisp--case-modiff-ticks delta)))
       (when (nelisp-buffer-markers b)
-        (nelisp-buffer--shift-markers-on-delete b s e))
+        (if (eq b nelisp--delete-marker-undo)
+            (setq nelisp--delete-marker-undo
+                  (nelisp-buffer--deletion-marker-adjustments b s e t))
+          (nelisp-buffer--shift-markers-on-delete b s e)))
       (when ovt
         (nelisp-buffer--shift-overlays-on-delete b s e))
       (when (nelisp-buffer-text-properties b)
@@ -19386,28 +19407,82 @@ The saved point is a marker that follows edits in the original buffer."
              (progn ,@body)
            (nelisp--restore-excursion ,m))))))
 
+(defconst nelisp--line-index-stride 8192
+  "Maximum character distance between line-index checkpoints.")
+
+(defvar nelisp--line-index-cache (make-hash-table :test 'eq :weakness 'key)
+  "Per-buffer newline prefixes, valid for one character modification tick.")
+
+(defun nelisp--line-index-prefix (buffer offset)
+  "Count newlines before 0-based OFFSET in BUFFER using sparse checkpoints."
+  (let* ((stride nelisp--line-index-stride)
+         (tick (buffer-chars-modified-tick buffer))
+         (state (gethash buffer nelisp--line-index-cache))
+         (fresh (not (and state (eql tick (aref state 0))))))
+    (when fresh
+      (setq state (vector tick (make-vector (1+ (/ (nelisp-buffer-len buffer) stride)) 0)
+                          0 0 0))
+      (puthash buffer state nelisp--line-index-cache))
+    (let* ((near (aref state 3))
+           (count
+            (cond
+             (fresh (nelisp--gb-count-nl buffer 0 offset))
+             ((<= (abs (- offset near)) 256)
+                (if (< offset near)
+                    (- (aref state 4) (nelisp--gb-count-nl buffer offset near))
+                  (+ (aref state 4) (nelisp--gb-count-nl buffer near offset))))
+             (t
+              (let* ((prefixes (aref state 1))
+                     (checkpoint (/ offset stride))
+                     (filled (aref state 2))
+                     (end (* filled stride)))
+                (while (< filled checkpoint)
+                  (let ((next (+ end stride)))
+                    (aset prefixes (1+ filled)
+                          (+ (aref prefixes filled) (nelisp--gb-count-nl buffer end next)))
+                    (setq filled (1+ filled) end next)))
+                (aset state 2 filled)
+                (+ (aref prefixes checkpoint)
+                   (nelisp--gb-count-nl buffer (* checkpoint stride) offset)))))))
+      (aset state 3 offset)
+      (aset state 4 count)
+      count)))
+
+(defun nelisp--count-buffer-newlines (buffer lo hi)
+  "Count newlines between validated 1-based positions LO and HI."
+  (let ((start (1- lo)) (end (1- hi)))
+    (if (<= (- end start) nelisp--line-index-stride)
+        (nelisp--gb-count-nl buffer start end)
+      (- (nelisp--line-index-prefix buffer end)
+         (if (= start 0) 0 (nelisp--line-index-prefix buffer start))))))
+
+(defun nelisp-buffer-newline-count-between (beg end &optional buffer)
+  "Count newline characters in the half-open range [BEG, END) of BUFFER.
+BUFFER defaults to the current buffer.  Positions are 1-based character
+positions and can lie outside the accessible portion.  Point is unchanged."
+  (let* ((buf (or buffer nelisp--current-buffer))
+         (limit (1+ (nelisp-buffer-len buf))))
+    (unless (and (integerp beg) (integerp end) (<= 1 beg end limit))
+      (signal 'args-out-of-range (list beg end)))
+    (nelisp--count-buffer-newlines buf beg end)))
+
+(defun nelisp-buffer-line-index (buffer pos &optional widen)
+  "Return the 1-based line at POS in BUFFER without moving point.
+Without WIDEN, count from the accessible beginning and clamp POS to
+the accessible portion.  With WIDEN, count from the start of the buffer.
+For the first visible line, pass the window's start as POS."
+  (let ((lo (if widen 1 (nelisp-point-min buffer)))
+        (hi (if widen (1+ (nelisp-buffer-len buffer)) (nelisp-point-max buffer))))
+    (1+ (nelisp--count-buffer-newlines buffer lo (max lo (min pos hi))))))
+
 (defun nelisp--line-number-at (pos buf)
-  "1-based line number of POS in BUF, counting newlines from
-`point-min' (this substrate has no buffer narrowing, so that is also
-the absolute count Emacs's own ABSOLUTE argument would give -- probed
-against Emacs 30.1: on buffer text \"a\\nb\\nc\", position 3 (the `b')
-is line 2)."
+  "Return the 1-based line number of accessible POS in BUF.
+Count from BUF's accessible beginning without moving point."
   (let* ((lo (nelisp-point-min buf))
-         (hi (nelisp-point-max buf))
-         (target pos)
-         (nelisp--current-buffer buf)
-         (n 1))
-    (unless (and (>= target lo) (<= target hi))
-      (signal 'args-out-of-range (list target lo hi)))
-    ;; Materialize the prefix once and count its newlines with the
-    ;; standalone's native byte scanner.  `search-forward' reconstructs the
-    ;; whole buffer substring on every match, while a Lisp loop still pays
-    ;; interpreted overhead per character.  The substring ends before POS,
-    ;; so a newline at POS remains part of the current line.
-    (let* ((text (nelisp-buffer-substring lo target buf))
-           (count (str-count-nl text (string-bytes text))))
-      (setq n (+ n count)))
-    n))
+         (hi (nelisp-point-max buf)))
+    (unless (<= lo pos hi)
+      (signal 'args-out-of-range (list pos lo hi)))
+    (1+ (nelisp--count-buffer-newlines buf lo pos))))
 
 (unless (fboundp 'line-number-at-pos)
   (defun line-number-at-pos (&optional pos absolute)
@@ -19423,8 +19498,7 @@ is line 2)."
         (setq position (min position (nelisp-point-max buf))))
       (if (<= position start)
           1
-        (let ((text (nelisp-buffer-substring start position buf)))
-          (1+ (str-count-nl text (string-bytes text))))))))
+        (1+ (nelisp--count-buffer-newlines buf start position))))))
 
 ;; A FIFTH name, not in Doc 204 §3 P5's own table: found the same way
 ;; that table's own four were found -- running `nl-parens-check-file'
@@ -32249,6 +32323,15 @@ function cell remains a special-form object; ordinary advice cannot wrap it."
         (setq tail (cdr tail))))
     (setq i (1+ i)))
   (unless (and set-cell current-cell) (error "Missing runtime buffer function cells"))
+  (set 'nelisp--bytecode-buffer-owners
+       (vector current-cell current-value set-cell set-value
+               'nelisp--current-buffer 'nelisp-buffer--current
+               (symbol-function 'nelisp--restore-current-buffer)
+               (symbol-function 'point-marker)
+               (symbol-function 'nelisp--restore-excursion)
+               (symbol-function 'nelisp--save-restriction)
+               (symbol-function 'nelisp--restore-restriction)
+               'nelisp-buffer--registry))
   (let ((functions (nelisp-bytecode-buffer-bridge set-cell current-cell set-value current-value)))
     (fset 'nelisp--buffer-runtime-owned-p (nth 0 functions))
     (fset 'nelisp--bytecode-current-buffer (nth 1 functions))

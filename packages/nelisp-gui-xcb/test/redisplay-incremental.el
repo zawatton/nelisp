@@ -2433,9 +2433,12 @@ parse_tool_bar_item), so Cut/Copy follow the region without a rebuild."
          (record (list 'short nil nil 0 0 0.0 0.0 0.0 0.0 nil
                        0 0 0 0 nil 0 0 0 1.5 2.5 -1 3 nil nil
                        (list (list 0 1 1 '(1 23) 2.0 9))
-                       23.0 24.0 25.0 26.0 27.0 28.0 29.0 30.0 24 1 2))
+                       23.0 24.0 25.0 26.0 27.0 28.0 29.0 30.0 24 1 2
+                       0.0 0.0 0.0 0.0 0.0 0
+                       [31.0 32.0 33.0]))
          (fields [1.0 2.0 3.0 4.0 5.0 6.0 7.0 8.0 9.0 10.0 11.0
-                  12 13 800 600 15.0 16.0 17.0 18.0 19.0 20.0 21.0 22.0]))
+                  12 13 800 600 15.0 16.0 17.0 18.0 19.0 20.0 21.0 22.0
+                  23.0 24.0]))
     (unwind-protect
         (progn
           (emacs-redisplay--trace-write path record 20.0 0 fields)
@@ -2448,6 +2451,14 @@ parse_tool_bar_item), so Cut/Copy follow the region without a rebuild."
             (should
              (search-forward
               "mode_constructs=0:1:1:1.23:2.000 ml_fn=1.23/9 clear_ms=15.000 window_setup_ms=16.000 matrix_save_ms=17.000 damage_consume_ms=18.000 menu_ms=19.000 tooltip_ms=20.000 paint_other_ms=21.000 matrix_ms=22.000 fingerprint_ms=23.000 short_check_ms=24.000 cursor_check_ms=25.000 cursor_lines_ms=26.000 cursor_lookup_ms=27.000 cursor_hidden_ms=28.000 cursor_inputs_ms=29.000 cursor_spans_ms=30.000 cursor_guard_ms=0.000 cursor_refresh_ms=0.000 cursor_update_ms=0.000 cursor_other_ms=0.000 gc_ms=0.000 gc_count=0 hi_site=24 hi_btick=1 hi_ctick=2"
+              nil t))
+            (should
+             (search-forward
+              "font_lookup_ms=31.000 face_realize_ms=32.000 overlay_string_ms=33.000 fallback_ms=23.000 shaping_ms=24.000"
+              nil t))
+            (should
+             (re-search-forward
+              "face_generation=[0-9]+ font_cache_entries=[0-9]+ font_cache_resets=[0-9]+"
               nil t))))
       (when (file-exists-p path) (delete-file path)))))
 
@@ -2822,6 +2833,7 @@ parse_tool_bar_item), so Cut/Copy follow the region without a rebuild."
         (emacs-redisplay--formatted-line-span-glyph-cache
          (make-hash-table :test #'equal))
         (emacs-redisplay--face-generation 10)
+        (emacs-redisplay--line-face-generation 10)
         (calls 0))
     (let ((original (symbol-function 'emacs-redisplay--format-line-span-glyphs)))
       (cl-letf (((symbol-function 'emacs-redisplay--format-line-span-glyphs)
@@ -2865,7 +2877,7 @@ parse_tool_bar_item), so Cut/Copy follow the region without a rebuild."
             (should (= calls 4))
             (should (eq updated updated-again))
             (should-not (eq first updated))
-            (let ((emacs-redisplay--face-generation 11))
+            (let ((emacs-redisplay--line-face-generation 11))
               (should-not
                (eq updated
                    (emacs-redisplay--cached-format-line-glyphs
