@@ -77,6 +77,14 @@
               (par-pps-at (point-max))))
           '(nil t)))
 
+(par-pps-case property-runs "a <<語>> z"
+  (let ((fence (string-to-syntax "|"))
+        (parse-sexp-lookup-properties t))
+    (put-text-property 3 4 'syntax-table fence)
+    (put-text-property 4 6 'face 'bold)
+    (put-text-property 7 8 'syntax-table fence)
+    (par-pps-samples 2 4 7 8 (point-max))))
+
 (par-pps-case multibyte "(日本語 \"λ😀\" é)"
   (par-pps-samples 4 9 10 (point-max)))
 

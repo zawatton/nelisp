@@ -7,5 +7,6 @@
 (resume ((2 6 nil 34 nil t 0 nil 7 (1 6) 9) (14 (2 6 nil nil nil nil 2 nil nil (1 6) nil)) (22 (0 nil 1 nil nil nil 0 nil nil nil nil)) (22 (-2 nil 17 nil nil nil -2 nil nil nil nil))))
 (stopping ((7 (2 6 nil nil nil nil 0 nil nil (3 6) nil)) (3 (0 nil nil nil nil nil 0 nil nil nil nil)) (12 (0 nil 3 nil t nil 0 nil 11 nil nil)) (15 (0 nil nil nil nil nil 0 nil nil nil nil)) (17 (0 nil nil 34 nil nil 0 nil 16 nil nil))))
 (property ((8 (0 nil 1 nil nil nil 0 nil nil nil nil)) (8 (1 1 2 88 nil nil 0 nil 4 (1) nil))))
+(property-runs ((2 (0 nil 1 nil nil nil 0 nil nil nil nil)) (4 (0 nil 1 t nil nil 0 nil 3 nil nil)) (7 (0 nil 1 t nil nil 0 nil 3 nil nil)) (8 (0 nil 3 nil nil nil 0 nil nil nil nil)) (10 (0 nil 9 nil nil nil 0 nil nil nil nil))))
 (multibyte ((4 (1 1 2 nil nil nil 0 nil nil (1) nil)) (9 (1 1 2 34 nil nil 0 nil 6 (1) nil)) (10 (1 1 6 nil nil nil 0 nil nil (1) nil)) (13 (0 nil 1 nil nil nil 0 nil nil nil nil))))
 (nested-pair (((2 (0 nil nil nil nil nil 0 nil nil nil 589825)) (3 (0 nil nil nil 1 nil 0 nil 1 nil nil)) (6 (0 nil nil nil 1 nil 0 nil 1 nil 589825)) (7 (0 nil nil nil 2 nil 0 nil 1 nil nil)) (9 (0 nil nil nil 2 nil 0 nil 1 nil 4587521)) (10 (0 nil nil nil 1 nil 0 nil 1 nil nil)) (14 (0 nil nil nil nil nil 0 nil nil nil nil)) (18 (0 nil 15 nil nil nil 0 nil nil nil nil))) (18 (0 nil 15 nil nil nil 0 nil nil nil nil))))

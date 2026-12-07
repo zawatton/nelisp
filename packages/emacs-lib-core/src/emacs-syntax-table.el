@@ -512,10 +512,12 @@ nesting, escapes and continuation states use the raw syntax flag bits."
           (and parse-sexp-lookup-properties
                (or buffer (not (fboundp 'nelisp-syntax-table-properties-p))
                    (nelisp-syntax-table-properties-p))))
-         (plain-limit (and (not parse-sexp-lookup-properties)
-                           (if nelisp--syntax-propertize-limit
-                               (min n (- nelisp--syntax-propertize-limit offset))
-                             n)))
+         (propertize-end (if nelisp--syntax-propertize-limit
+                             (min n (- nelisp--syntax-propertize-limit offset))
+                           n))
+         (property-end (if parse-sexp-lookup-properties i propertize-end))
+         (plain-limit (and (not parse-sexp-lookup-properties) property-end))
+         syntax-property
          (ascii (emacs-syntax-table--parse-ascii-codes tbl))
          (depth (if (integerp (nth 0 state)) (nth 0 state) 0))
          (mindepth depth)
@@ -535,23 +537,34 @@ nesting, escapes and continuation states use the raw syntax flag bits."
          done ch abs raw code pending start-pair end-pair pair-nested)
     (while (and (< i n) (not done))
       (setq abs (+ offset i))
-      (when (and nelisp--syntax-propertize-limit
-                 (>= abs nelisp--syntax-propertize-limit))
-        (nelisp--syntax-propertize-at abs)
-        (setq ascii (emacs-syntax-table--parse-ascii-codes tbl)
-              plain-limit (and (not parse-sexp-lookup-properties)
-                               (if nelisp--syntax-propertize-limit
-                                   (min n (- nelisp--syntax-propertize-limit offset))
-                                 n))))
+      (when (>= i property-end)
+        (when (>= i propertize-end)
+          (nelisp--syntax-propertize-at abs)
+          (setq ascii (emacs-syntax-table--parse-ascii-codes tbl)
+                propertize-end
+                (if nelisp--syntax-propertize-limit
+                    (min n (- nelisp--syntax-propertize-limit offset))
+                  n)))
+        ;; An effective syntax property is constant within a text-property
+        ;; interval.  The propertizer can change it at the next boundary.
+        (let ((limit (+ offset propertize-end)))
+          (setq syntax-property
+                (and parse-sexp-lookup-properties
+                     (if buffer
+                         (emacs-buffer-get-text-property abs 'syntax-table buffer)
+                       (get-text-property abs 'syntax-table)))
+                property-end
+                (if parse-sexp-lookup-properties
+                    (- (if buffer
+                           (emacs-buffer-next-property-change abs buffer limit)
+                         (next-property-change abs nil limit))
+                       offset)
+                  propertize-end)
+                plain-limit (and (null syntax-property) property-end))))
       (setq ch (aref region i)
-            raw (if (and (not parse-sexp-lookup-properties) (< ch 128))
+            raw (if (and (null syntax-property) (< ch 128))
                     (aref ascii ch)
-                  (emacs-syntax-table--parse-code
-                   tbl ascii ch
-                   (and parse-sexp-lookup-properties
-                        (if buffer
-                            (emacs-buffer-get-text-property abs 'syntax-table buffer)
-                          (get-text-property abs 'syntax-table)))))
+                  (emacs-syntax-table--parse-code tbl ascii ch syntax-property))
             code (logand raw 255)
             pending quoted-syntax
             quoted-syntax nil
