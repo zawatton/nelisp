@@ -11,6 +11,7 @@
 (declare-function nelisp--rx-exec "ext:nelisp-runtime")
 (declare-function nelisp--string-search-chars "ext:nelisp-runtime")
 (declare-function nelisp--closure-cons "ext:nelisp-runtime")
+(declare-function nelisp--walk-obarray "ext:nelisp-runtime" (function array &optional filter))
 (declare-function nelisp--function-epoch "ext:nelisp-runtime")
 (declare-function nelisp-buffer-blen "ext:nelisp-runtime")
 (declare-function nelisp-buffer-len "ext:nelisp-runtime")
@@ -24,6 +25,7 @@
 (defvar nelisp-casetab--native-extra)
 (defvar nelisp-casetab--native-range)
 (defvar nelisp--current-buffer)
+(defvar nelisp--initial-obarray)
 (defvar nlre--last-buffer)
 (defvar nlre--last-caps)
 (defvar inhibit-changing-match-data)
@@ -4652,6 +4654,46 @@ regexp syntax in them."
       (aset plan 0 key)
       (puthash key plan nlre--sm-plans))
     plan))
+
+(defun nlre--apropos-filter (regexp filter)
+  "Refresh FILTER's native obarray prefix for REGEXP."
+  (aset filter 0
+        (when (and (stringp regexp) (not search-spaces-regexp)
+                   (not nlre--cap-track)
+                   ;; Even a miss can switch match data from buffer to string.
+                   (or (not nlre--last-buffer) inhibit-changing-match-data)
+                   (> (length regexp) 2)
+                   (eq (aref regexp 0) ?\\)
+                   (eq (aref regexp 1) ?`)
+                   (nlre--sm-plain-p regexp 2))
+          (if (not case-fold-search)
+              (substring-no-properties regexp 2)
+            (let ((table (nlre--current-translate-table)))
+              (when (or (not table) (aref table 3))
+                (nlre--ascii-fold-text (substring-no-properties regexp 2 3)))))))
+  (aset filter 1 case-fold-search))
+
+(unless (fboundp 'apropos-internal)
+  (defun apropos-internal (regexp &optional predicate)
+    "Return symbols whose names match REGEXP, sorted by name.
+When PREDICATE is non-nil, call it with each matching symbol and
+keep only those for which it returns non-nil."
+    (let ((filter (and (eq obarray nelisp--initial-obarray) (vector nil nil)))
+          found)
+      (when filter (nlre--apropos-filter regexp filter))
+      (nelisp--walk-obarray
+       (lambda (symbol)
+         (let* ((buffer-match (and filter nlre--last-buffer))
+                (matched (string-match regexp (symbol-name symbol))))
+           (when (and matched (or (not predicate) (funcall predicate symbol)))
+             (push symbol found))
+           ;; Predicates can mutate the regexp or change the matching context.
+           ;; Resume filtering once a string match has cleared buffer match data.
+           (when (and filter (or (and matched predicate)
+                                 (and buffer-match (not nlre--last-buffer))))
+             (nlre--apropos-filter regexp filter))))
+       obarray filter)
+      (sort found #'string-lessp))))
 
 (defun nlre--sm-prefix (literal string fold)
   "Return nil for mismatch, t for a non-ASCII byte, or the matching length."

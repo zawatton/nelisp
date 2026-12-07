@@ -37017,6 +37017,15 @@ bytes are written into a fresh 8-byte buffer instead."
                        (setq ok 0)))
                  (setq ok 0)))))
          ok)))
+    ;; An apropos filter may include a second slot requesting ASCII folding
+    ;; of its one leading byte. A non-ASCII byte cannot be rejected here.
+    ;; Completion and the ordinary walk keep their exact byte comparisons.
+    (defun wf_obarray_filter_first (filter bytes n)
+      (if (= n 0) 0
+        (+ (ptr-read-u8 bytes 0)
+           (if (if (> (nl_vector_length filter) 1)
+                   (/= (nl_vector_slot_word filter 1) 3) 0)
+               256 0))))
     ;; Every vacant group skips four slots. This leaf scan keeps the raw
     ;; cursor separate from the result builder and runs without a safepoint.
     (defun wf_obarray_next_match (slot end bytes n first)
@@ -37037,8 +37046,13 @@ bytes are written into a fresh 8-byte buffer instead."
                         (if (/= (logand len 4611686018427387904) 0) 0
                           (let* ((buf (ptr-read-u64 slot 8)))
                             (if (= n 0) 1
-                              (if (/= (ptr-read-u8 buf 0) first) 0
-                                (= (wf_obarray_bytes_equal_p bytes buf n) 1))))))
+                              (if (> first 255)
+                                  (let ((ch (ptr-read-u8 buf 0)))
+                                    (if (>= ch 128) 1
+                                      (= (if (and (>= ch 65) (<= ch 90)) (+ ch 32) ch)
+                                         (- first 256))))
+                                (if (/= (ptr-read-u8 buf 0) first) 0
+                                  (= (wf_obarray_bytes_equal_p bytes buf n) 1)))))))
                       (seq (setq match slot) (setq slot end))
                     (setq slot (+ slot 16))))
               0)))
@@ -37150,7 +37164,7 @@ bytes are written into a fresh 8-byte buffer instead."
       (let* ((base (ptr-read-u64 268436288 0))
              (slot base) (end (+ base 16777216))
              (mark (nl_root_mark env)) (roots (nl_root_frame env 16))
-             (kind 0) (rc 0) (prefix 3) (n 0) (bytes 0))
+             (kind 0) (rc 0) (prefix 3) (n 0) (bytes 0) (first 0))
         (if (= roots 0) (seq (wf_bytecode_root_exhausted) 0)
           (seq
            (ptr-write-u64 roots 0 (nl_cl_unwrap (nl_word_canon function)))
@@ -37175,12 +37189,12 @@ bytes are written into a fresh 8-byte buffer instead."
               (setq prefix (wf_obarray_prefix (heap-read-u64 roots 16)))
               (setq n (if (= prefix 3) 0 (nl_bi_strlen prefix)))
               (setq bytes (if (= n 0) 0 (nl_bi_strptr prefix)))
+              (setq first (wf_obarray_filter_first filter bytes n))
               (while (if (= rc 0) (if (= base 0) 0 (< slot end)) 0)
                 (seq
                  ;; Skip vacant groups without materializing symbols, keeping
                  ;; slot order and re-reading the filter after each callback.
-                 (setq slot (wf_obarray_next_match
-                             slot end bytes n (if (= n 0) 0 (ptr-read-u8 bytes 0))))
+                 (setq slot (wf_obarray_next_match slot end bytes n first))
                  (if (< slot end)
                      (seq
                       (if (= (nl_intern_slot_unbound_marker_p slot) 0)
@@ -37192,7 +37206,8 @@ bytes are written into a fresh 8-byte buffer instead."
                            (if (= filter 3) 0
                              (seq (setq prefix (wf_obarray_prefix (heap-read-u64 roots 16)))
                                   (setq n (if (= prefix 3) 0 (nl_bi_strlen prefix)))
-                                  (setq bytes (if (= n 0) 0 (nl_bi_strptr prefix))))))
+                                  (setq bytes (if (= n 0) 0 (nl_bi_strptr prefix)))
+                                  (setq first (wf_obarray_filter_first filter bytes n)))))
                         0)
                       (setq slot (+ slot 16)))
                    0)))))
@@ -54020,9 +54035,6 @@ listing it would make the load-path lie about what is reachable."
    (nelisp-vendor-source-forms
     "vendor/staged-emacs-lisp/subr.el"
     '(number-sequence ensure-list flatten-tree))
-   "\n;; --- GNU Emacs 31.1 subr.el: apropos-internal (GNU ert.el) ---\n"
-   (nelisp-standalone--vendor-function-source
-    "vendor/staged-emacs-lisp/subr.el" 'apropos-internal)
    "\n;; --- GNU Emacs 31.1 subr.el: save-window-excursion, plusp et al. (GNU ert.el) ---\n"
    (nelisp-vendor-source-forms
     "vendor/staged-emacs-lisp/subr.el"
@@ -55955,7 +55967,7 @@ caller at once and broke the JIT ledger's S1.3/S3.5/S5.8/S6.16-21/S7.6."
   '(("vendor/staged-emacs-lisp/subr.el"
      function-get assoc-default assoc-delete-all assq-delete-all
      add-to-list define-symbol-prop locate-library do-after-load-evaluation
-     apropos-internal string-prefix-p))
+     string-prefix-p))
   "Embedded genuine vendor definitions compiled with host GNU byte code.
 Each entry is (RELATIVE-FILE NAME...).  A listed definition goes through the
 same `nelisp-prelude-bytecode-transform' gates as a prelude defun (opcode
