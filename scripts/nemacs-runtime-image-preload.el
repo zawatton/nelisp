@@ -393,26 +393,6 @@ bootstrap, ahead of the bundled mode definitions that create abbrev tables."
   (nemacs-runtime-image-load-bootstrap repo-root bootstrap-file)
   (nemacs-runtime-image-finish-batch-preload repo-root))
 
-(defun nemacs-runtime-image-preload--compile-advice-prototypes (file)
-  "Compile the GNU advice prototypes from verified source FILE."
-  (let* ((initializer
-          (with-temp-buffer
-            (insert-file-contents file)
-            (goto-char (point-min))
-            (unless (re-search-forward "^(defvar advice--how-alist\\_>" nil t)
-              (error "Missing GNU advice prototype initializer in %s" file))
-            (goto-char (match-beginning 0))
-            (nth 2 (read (current-buffer)))))
-         (lexical-binding t)
-         (prototypes (funcall (byte-compile (list 'lambda nil initializer)))))
-    (unless (and (equal (mapcar #'car prototypes) (mapcar #'car advice--how-alist))
-                 (cl-every (lambda (entry)
-                             (and (byte-code-function-p (cadr entry))
-                                  (eq (oclosure-type (cadr entry)) 'advice)))
-                           prototypes))
-      (error "Could not compile GNU advice prototypes"))
-    (setq advice--how-alist prototypes)))
-
 (defun nemacs-runtime-image-preload--vendor-bytecode (repo-root)
   "Byte-compile eligible GNU definitions after their source has initialized."
   (let* ((directory (expand-file-name "vendor/emacs-lisp/emacs-lisp/" repo-root))
@@ -475,9 +455,7 @@ bootstrap, ahead of the bundled mode definitions that create abbrev tables."
                     (fset name compiled)))))))))
     ;; GNU cl-generic selects this compiler when its file loads as bytecode.
     ;; Use it for new dispatchers once the bootstrap compiler is available.
-    (setq cl--generic-compiler #'byte-compile)
-    (nemacs-runtime-image-preload--compile-advice-prototypes
-     (expand-file-name "nadvice.el" directory))))
+    (setq cl--generic-compiler #'byte-compile)))
 
 (defun nemacs-runtime-image-finish-batch-preload (repo-root)
   "Install the batch libraries and bridges after the bootstrap has loaded."
