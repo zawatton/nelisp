@@ -42,3 +42,6 @@ dfv	20000	13778
 wlp	20000	34460
 # Ordinary record type-of on r67, with the row loaded from source.
 to	20000	9915
+# Warm customize-set-variable on r70 (bebee0c0c), Callgrind 3.24.0.
+# Median of three fresh N=0/N=200 pairs, range 17609610..17609654.
+csv	200	17609635
