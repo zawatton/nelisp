@@ -896,6 +896,41 @@ RELATIVE is its logical name in the bundle.  DIRECTORY is the output root."
         (let ((load-path (append package-paths load-path)))
           (compile-members core))))))
 
+(defun nelisp-bootstrap--write-eieio-bytecode-splice (directory)
+  "Stage the GNU inherited-slot copier in DIRECTORY for first-use loading."
+  (require 'nelisp-prelude-bytecode)
+  (let* ((relative "emacs-lisp/emacs-lisp/eieio-core.el")
+         (file (nelisp-bootstrap--vendor-source-file relative))
+         (name 'eieio-copy-parents-into-subclass)
+         (source (with-temp-buffer (insert-file-contents file) (buffer-string)))
+         (compiled (assq name (nelisp-prelude-bytecode-vendor-compile-functions
+                               source file nil)))
+         (transformed (nelisp-prelude-bytecode-transform
+                       source file nil t (list compiled) t))
+         (find-definition
+          (lambda (text head)
+            (cl-find-if (lambda (span)
+                          (let ((form (nth 2 span)))
+                            (and (eq (car-safe form) head)
+                                 (if (eq head 'defun) (eq (cadr form) name)
+                                   (equal (cadr form) (list 'quote name))))))
+                        (nelisp-prelude-bytecode-top-level-spans text))))
+         (source-span (funcall find-definition source 'defun))
+         (baked-span (funcall find-definition (car transformed) 'prog1)))
+    (unless (and source-span baked-span (= (nth 1 transformed) 1))
+      (error "Could not compile the GNU inherited-slot copier"))
+    (let ((print-escape-control-characters t)
+          (print-escape-newlines t)
+          (print-escape-nonascii t)
+          (print-length nil)
+          (print-level nil))
+      (with-temp-file (expand-file-name "eieio-core-splice" directory)
+        (let* ((definition (nth 2 (nth 2 baked-span)))
+               (replacement (prin1-to-string (cons 'defalias (cdr definition)))))
+          (prin1 (list (secure-hash 'sha256 source)
+                       (car source-span) (cadr source-span) replacement)
+                 (current-buffer)))))))
+
 (defun nelisp-bootstrap--prepare-bytecode (files directory)
   "Compile eligible bundle FILES into DIRECTORY in a fresh GNU 31.1 process.
 Use each original file's lexical-binding cookie and compile-time macros."
@@ -2050,7 +2085,8 @@ strings or comments, and calls with any non-literal argument, are kept."
   (let ((nelisp-bootstrap--bytecode-directory
          (and files (equal emacs-version "31.1") (concat output ".bytecode"))))
     (when nelisp-bootstrap--bytecode-directory
-      (nelisp-bootstrap--prepare-bytecode files nelisp-bootstrap--bytecode-directory))
+      (nelisp-bootstrap--prepare-bytecode files nelisp-bootstrap--bytecode-directory)
+      (nelisp-bootstrap--write-eieio-bytecode-splice nelisp-bootstrap--bytecode-directory))
     (nelisp-bootstrap--write-bundle-1 files output)))
 
 (defun nelisp-bootstrap--write-bundle-1 (files output)

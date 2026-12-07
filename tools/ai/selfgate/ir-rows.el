@@ -438,6 +438,75 @@ defcustom and defun evaluation."
   (dotimes (_ n)
     (setq selfgate-sink (file-name-extension "/a/b/foo.tar.gz"))))
 
+(defvar selfgate-apply-function (symbol-function '+))
+
+(defvar selfgate-apply-arguments '(1 2))
+
+(defvar nelisp--fx-table)
+
+(defvar selfgate-fx-countdown-key (list 'selfgate-fx-countdown))
+
+(defconst selfgate-class-slots
+  '((a :initarg :a :initform 1)
+    (b :initarg :b :initform 2)
+    (c :initarg :c :initform 3)
+    (d :initarg :d :initform 4)
+    (e :initarg :e :initform 5)
+    (f :initarg :f :initform 6)
+    (g :initarg :g :initform 7)
+    (h :initarg :h :initform 8)))
+
+(defun selfgate-dcl (n)
+  "Execute a byte-compiled eight-slot defclass N times."
+  (require 'eieio)
+  (require 'bytecomp)
+  (let ((define (byte-compile
+                 `(lambda () (defclass selfgate-dcl-class ()
+                               ,selfgate-class-slots)))))
+    (dotimes (_ n) (funcall define)))
+  (when (> n 0)
+    (unless (= (length (eieio-class-slots 'selfgate-dcl-class)) 8)
+      (error "Unexpected byte-compiled class slots"))))
+
+(defun selfgate-dcl-eval (n)
+  "Eval a pre-read eight-slot defclass N times, including macro expansion."
+  (require 'eieio)
+  (let ((form `(defclass selfgate-dcl-eval-class () ,selfgate-class-slots)))
+    (dotimes (_ n) (eval form t)))
+  (when (> n 0)
+    (unless (= (length (eieio-class-slots 'selfgate-dcl-eval-class)) 8)
+      (error "Unexpected interpreted class slots"))))
+
+(defconst selfgate-dcl-fixture
+  (expand-file-name "dcl-fixture.el" (file-name-directory load-file-name)))
+
+(defun selfgate-dcl-elc-prepare (directory)
+  "Compile the class fixture in DIRECTORY and return its absolute .elc name."
+  (require 'eieio)
+  (require 'bytecomp)
+  (let* ((source (expand-file-name "dcl-fixture.el" directory))
+         (compiled (concat source "c")))
+    (copy-file selfgate-dcl-fixture source)
+    (unless (and (byte-compile-file source) (file-readable-p compiled))
+      (error "Couldn't compile the class fixture"))
+    compiled))
+
+(defun selfgate-dcl-elc (n)
+  "Load the byte-compiled ten-class fixture N times."
+  (let ((directory (make-temp-file "selfgate-dcl-" t)))
+    (unwind-protect
+        (let ((compiled (selfgate-dcl-elc-prepare directory)))
+          (dotimes (_ n) (load compiled nil t t))
+          (when (> n 0)
+            (let ((object (make-instance 'selfgate-dcl-fixture-prefix)))
+              (unless (and (equal (symbol-file 'selfgate-dcl-fixture-prefix
+                                               'define-type)
+                                  compiled)
+                           (equal (slot-value object 'command-label) "command")
+                           (eq (slot-value object 'prefix-state) 'prefix))
+                (error "Unexpected class fixture after compiled load")))))
+      (delete-directory directory t))))
+
 (defun selfgate-run ()
   "Run the row named by SELFGATE_ROW for SELFGATE_N iterations."
   (setq gc-cons-threshold most-positive-fixnum)

@@ -1,0 +1,7 @@
+(tail t (first second))
+(key-only t)
+(miss nil)
+(duplicate t)
+(test-not t)
+(dotted-tail wrong-type-argument)
+(callback-error arith-error)
