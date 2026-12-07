@@ -55406,8 +55406,12 @@ resolved fine.  Same feature, different answer per entry point."
    "\n;; --- GNU Emacs 31.1 subr.el: string helpers ---\n"
    (nelisp-vendor-source-forms
     "vendor/staged-emacs-lisp/subr.el"
-    '(string-trim-left string-trim-right string-trim
-      string-prefix-p string-suffix-p string-to-list string-to-vector))
+    '(string-trim-left string-trim-right string-trim))
+   (nelisp-standalone--vendor-function-source
+    "vendor/staged-emacs-lisp/subr.el" 'string-prefix-p)
+   (nelisp-vendor-source-forms
+    "vendor/staged-emacs-lisp/subr.el"
+    '(string-suffix-p string-to-list string-to-vector))
    "\n;; --- GNU Emacs 31.1 subr.el: pure predicates and callbacks ---\n"
    (nelisp-vendor-source-forms
     "vendor/staged-emacs-lisp/subr.el"
@@ -55691,7 +55695,7 @@ caller at once and broke the JIT ledger's S1.3/S3.5/S5.8/S6.16-21/S7.6."
   '(("vendor/staged-emacs-lisp/subr.el"
      function-get assoc-default assoc-delete-all assq-delete-all
      add-to-list define-symbol-prop locate-library do-after-load-evaluation
-     apropos-internal))
+     apropos-internal string-prefix-p))
   "Embedded genuine vendor definitions compiled with host GNU byte code.
 Each entry is (RELATIVE-FILE NAME...).  A listed definition goes through the
 same `nelisp-prelude-bytecode-transform' gates as a prelude defun (opcode
