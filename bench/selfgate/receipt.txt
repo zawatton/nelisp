@@ -1,0 +1,68 @@
+selfgate-receipt v1
+status: FAIL
+tree: bd26da824018f5e8902b514211746a1530091e13
+commit: 1f983ab458d00129aa2c56f05ee315622e2f1ad4
+base: 5d500caaa88086483afdfb2bdbab4cb268a9a0f5
+targets: dvr dcn
+date: 2026-12-07T16:04Z
+ok vendor
+ok rust
+ok pins
+ok goldens (1 checked with GNU Emacs 31.1)
+ok par (ROWS=297 MATCH=294)
+ok size (payload 12110495, base 12142181, delta -31686)
+ok unsafe (4 <= base 4)
+FAIL ir: fa +0.31% (139639 vs 139209 Ir), limit +0.3%
+ir rows: mapc +0.00% la -0.01% vp +0.00% hp +0.00% sm -0.01% dv -0.01% fa +0.31% sl +0.00% dvr -1.50% dcn -1.77% pe -0.08% native-fx -0.03% df -0.01% rd +0.00% ri +0.00% sf +0.01% mc -0.00% bs +0.00% pp -0.00% fs +0.01% fl +0.00% jp -0.00% js -0.00% sk -0.28% cs +0.00% fw -0.20% bw -0.15% cap +0.05% wtb +0.01% blv +0.00% dfv +0.00% wlp +0.00% to +0.00% spp +0.00% cmps +0.08% csv -0.09% gcp -0.01% cup -0.01% ucj +0.00% pbs -0.13% pbb -0.05% ac +0.00% ap -nan% cb +0.00% fx -nan% sps -0.10% aca +0.05% 
+ir-table:
+  mapc	81195	81196	+0.00
+  la	62848	62843	-0.01
+  vp	1302	1302	+0.00
+  hp	1339	1339	+0.00
+  sm	17171	17170	-0.01
+  dv	8394	8393	-0.01
+  fa	139209	139639	+0.31
+  sl	1918	1918	+0.00
+  dvr	19499	19206	-1.50
+  dcn	19720	19370	-1.77
+  pe	465704	465324	-0.08
+  native-fx	3389	3388	-0.03
+  df	1216855	1216785	-0.01
+  rd	37574721655	37574755901	+0.00
+  ri	1917237329	1917279009	+0.00
+  sf	766082586	766142753	+0.01
+  mc	363148136	363147366	-0.00
+  bs	502383296	502401966	+0.00
+  pp	142666100	142665280	-0.00
+  fs	735686631	735748812	+0.01
+  fl	2132669770	2132755048	+0.00
+  jp	152308500	152308117	-0.00
+  js	85007100	85005709	-0.00
+  sk	862091784	859701608	-0.28
+  cs	14639	14639	+0.00
+  fw	39518	39437	-0.20
+  bw	39840	39781	-0.15
+  cap	788701	789086	+0.05
+  wtb	1498009	1498098	+0.01
+  blv	14539	14539	+0.00
+  dfv	12782	12782	+0.00
+  wlp	12065	12065	+0.00
+  to	7843	7843	+0.00
+  spp	11210	11210	+0.00
+  cmps	52816	52858	+0.08
+  csv	148922	148795	-0.09
+  gcp	41211	41206	-0.01
+  cup	47305	47301	-0.01
+  ucj	8013	8013	+0.00
+  pbs	672562	671693	-0.13
+  pbb	12635870	12629683	-0.05
+  ac	7096	7096	+0.00
+  ap	0	0	-nan
+  cb	681	681	+0.00
+  fx	0	0	-nan
+  sps	110637	110522	-0.10
+  aca	533716534	534000152	+0.05
+notes:
+  Coordinator rule 2026-12-08. All listed rows also fail on the untouched base.
+  row	pinned-baseline-Ir	untouched-base-Ir	candidate-Ir
+  fa	139209	139634	139639
