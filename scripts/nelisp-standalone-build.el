@@ -22119,10 +22119,9 @@ eval applyfn.")
                 (let* ((ib (+ index 2)) (pb (+ pairs 2)) (hb (+ hashes 2)) (nb (+ next 2))
                        (hash (if (= mode 0) (nl_ht_key_hash key 8) (nl_ht_identity_key_hash key mode)))
                        (i (sar (ptr-read-u64 ib (* 8 (nl_ht_hash_index hash (sar (ptr-read-u64 (- ib 8) 0) 8)))) 2))
-                       ;; DK: an `equal' lookup of a direct string key, compared
-                       ;; against direct string entries by header (no tag,
-                       ;; length or data-pointer calls per probe).
-                       (dk (if (= mode 0) (if (= (logand key 7) 4) 1 0) 0))
+                       ;; DK: a direct string key. Use the header comparison
+                       ;; for `equal', and the object WORD for `eq' and `eql'.
+                       (dk (if (= (logand key 7) 4) (if (= mode 0) 1 2) 0))
                        (found -1))
                   (seq
                    (while (and (>= i 0) (< found 0))
@@ -22133,7 +22132,9 @@ eval applyfn.")
                               (if (= (logand other 7) 4)
                                   (setq r (if (= hash (sar (ptr-read-u64 hb (* 8 i)) 2))
                                               (nl_ht_dstr_eq (- key 4) (- other 4))
-                                            0)))))
+                                            0)))
+                            (if (and (= dk 2) (= (logand other 7) 4))
+                                (setq r 0))))
                         (if (= r 2)
                             (cond
                              ;; Two different symbol objects cannot be equal
