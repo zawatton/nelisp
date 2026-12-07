@@ -2489,13 +2489,27 @@ Return end-pos or nil."
 
 (defun nlre--match-star (x rest s pos n)
   "Greedy star of atom/group X then REST."
-  (if (memq (car x) '(:lit :any :set :word :space :syntax))
+  (if (memq (car x) '(:lit :any :set :word :space :syntax :category))
       (let ((end pos) next result
             (exclusive (nlre--mutually-exclusive-p x rest)))
         ;; Fixed-width atoms have no captures or internal alternatives.
         ;; Retain every possible split unless the first continuation
         ;; character provably cannot be consumed by the repeated atom.
-        (while (setq next (nlre--match-atom1 x s end n)) (setq end next))
+        (if (eq (car x) :category)
+            ;; Consume the run using the same live category table. Character
+            ;; codes are already validated by reading them from the string.
+            (let ((table (category-table))
+                  (category (nth 1 x))
+                  (negated (nth 2 x))
+                  (unibyte (not (multibyte-string-p s))))
+              (while (and (nlre--can-consume-p end n)
+                          (let* ((char (aref s end))
+                                 (key (if (and unibyte (>= char 128))
+                                          (+ #x3fff00 char)
+                                        char)))
+                            (not (eq (aref (aref table key) category) negated))))
+                (setq end (1+ end))))
+          (while (setq next (nlre--match-atom1 x s end n)) (setq end next)))
         (setq result (nlre--match-list rest s end n))
         (unless exclusive
           (while (and (not result) (> end pos))
