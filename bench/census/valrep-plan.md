@@ -152,6 +152,24 @@ Each numbered stage is a review unit and can contain separately gated commits. T
 
 Completion requires zero Lisp value round trips through legacy views, zero live legacy boxes or tags, and one 64-bit Lisp value at all runtime ownership boundaries. A C integer, pointer, or float still crosses a typed marshalling boundary when a foreign signature requires it. No such conversion creates a second internal Lisp value layout. Use the Doc 252 low-three-bit classes 000 symbol, 010/110 fixnum, 011 cons, 100 string, 101 vectorlike, and 111 float. Reserve 001 for non-value status and keep status outside published roots. Nil and t are pinned symbol offsets 0 and 48. Keep GNU's signed 62-bit fixnum range and promote overflow to bignum. Apply the same classification to literals, roots, and serialized words. Audit zero initialization and existing 0/2 failure and decline sentinels before activation.
 
+### Value layout version
+
+`nelisp-value-layout-version` in `lisp/nelisp-native-value-abi.el` is the
+single version for value tags and object layouts. Version 1 identifies
+the current WORD encoding and object layouts. The native-comp lane
+(parity-r4) includes this constant in NeLisp's `.eln` ABI hash. Each
+incompatible hash selects a separate cache directory. The loader must
+reject incompatible artifacts even when loaded by explicit path.
+
+| Stage | Version bump |
+|---|---|
+| 1–4 | Bump when a stage changes actual value tags or object layouts. Rooted-word routing and entry-point ABI work using the same layouts leave the version as is. |
+| 5. Heap boxes and legacy tags | Bump when a new object layout or tag becomes effective. If the change is prepared here and activated at stage 9, bump at stage 9. |
+| 6. Dump and cold image | Bump if the stage changes an object layout or tag. Changes limited to serialization use the image format version. |
+| 7. `.eln` | Bump at the stage-7 cutover, including when the runtime tags and object layouts are still unchanged. Regenerate the ABI hash and verify that an old artifact is rejected. |
+| 8. FFI marshalling | Bump if the stage changes an object layout or tag. Signature-only changes use the external ABI version. |
+| 9. GC mark and activation | Bump in the activation commit alongside the tag map, image ID and native value ABI ID. Rebuild the affected native artifacts and images. |
+
 ## Owner decisions required before implementation
 
 | Stage / contract | What breaks | Proposed migration |
