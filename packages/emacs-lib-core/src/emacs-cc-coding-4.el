@@ -32,13 +32,13 @@
   "Coding attribute vector -> its 256-entry `charset-valids' vector.")
 
 (defun emacs-cc-coding-4--attrs (coding)
-  "Return the attribute vector of CODING when its type is `charset', or nil."
+  "Return the attribute vector of CODING for charset and UTF-16 converters, or nil."
   (and (symbolp coding) coding
        (boundp 'emacs-cc-coding--hash)
        (let ((spec (gethash coding emacs-cc-coding--hash)))
          (and spec
               (let ((attrs (aref spec 0)))
-                (and (eq (emacs-cc-coding-4--attr attrs 'type) 'charset) attrs))))))
+                (and (memq (emacs-cc-coding-4--attr attrs 'type) '(charset utf-16)) attrs))))))
 
 (defun emacs-cc-coding-4--dim (id)
   (emacs-cc-coding-4--cs (emacs-cc-charset--from-id id) 'dimension))
@@ -231,6 +231,80 @@ DOS enables the decoder's lookahead after a source CR byte."
         (aref type (cond ((eq eol 'dos) 1) ((eq eol 'mac) 2) (t 0)))
       coding)))
 
+(defun emacs-cc-coding-4--utf-16-unit (first second little)
+  (if little (+ first (ash second 8)) (+ (ash first 8) second)))
+
+(defun emacs-cc-coding-4--utf-16-decode (string coding attrs)
+  (let* ((bytes (string-as-unibyte string))
+         (size (length bytes))
+         (bom (emacs-cc-coding-4--attr attrs 'utf-bom))
+         (little (eq (emacs-cc-coding-4--attr attrs 'utf-16-endian) 'little))
+         (index 0)
+         chars)
+    (when (and bom (>= size 2))
+      (let ((signature (emacs-cc-coding-4--utf-16-unit
+                        (aref bytes 0) (aref bytes 1) nil)))
+        (when (consp bom)
+          (cond ((= signature #xFFFE)
+                 (setq little t coding (car bom)))
+                ((= signature #xFEFF)
+                 (setq little nil coding (cdr bom)))))
+        (when (= signature (if little #xFFFE #xFEFF))
+          (setq index 2))))
+    (while (< (1+ index) size)
+      (let* ((first (aref bytes index))
+             (second (aref bytes (1+ index)))
+             (unit (emacs-cc-coding-4--utf-16-unit first second little))
+             (low (and (<= #xD800 unit #xDBFF) (< (+ index 3) size)
+                       (emacs-cc-coding-4--utf-16-unit
+                        (aref bytes (+ index 2)) (aref bytes (+ index 3)) little))))
+        (setq index (+ index 2))
+        (cond ((and low (<= #xDC00 low #xDFFF))
+               (push (+ #x10000 (ash (- unit #xD800) 10) (- low #xDC00)) chars)
+               (setq index (+ index 2)))
+              ((<= #xD800 unit #xDFFF)
+               (push (+ #x3FFF00 first) chars)
+               (push (+ #x3FFF00 second) chars))
+              (t (push unit chars)))))
+    (when (< index size)
+      (push (+ #x3FFF00 (aref bytes index)) chars))
+    (cons coding (nreverse chars))))
+
+(defun emacs-cc-coding-4--utf-16-encode (string coding attrs)
+  (let* ((little (eq (emacs-cc-coding-4--attr attrs 'utf-16-endian) 'little))
+         (eol (emacs-cc-coding-4--eol coding))
+         (text (emacs-cc-coding-3--eol-encode string eol))
+         (bytes nil))
+    (when (emacs-cc-coding-4--attr attrs 'utf-bom)
+      (setq bytes (if little (list #xFE #xFF) (list #xFF #xFE))))
+    (dolist (char (string-to-list text))
+      (if (>= char #x3FFF80)
+          (push (- char #x3FFF00) bytes)
+        (dolist (unit (cond ((< char #x10000) (list char))
+                            ((<= char #x10FFFF)
+                             (let ((offset (- char #x10000)))
+                               (list (+ #xD800 (ash offset -10))
+                                     (+ #xDC00 (logand offset #x3FF)))))
+                            (t (list #xFFFD))))
+          (let ((low (logand unit 255)) (high (ash unit -8)))
+            (push (if little low high) bytes)
+            (push (if little high low) bytes)))))
+    (apply #'unibyte-string (nreverse bytes))))
+
+(defun emacs-cc-coding-4--decode-registered (string coding attrs nocopy buffer)
+  (if (eq (emacs-cc-coding-4--attr attrs 'type) 'charset)
+      (let ((result (emacs-cc-coding-4--decode string coding attrs nocopy buffer)))
+        (setq last-coding-system-used
+              (emacs-cc-coding-4--eol-name coding (cdr result)))
+        (car result))
+    (let* ((result (emacs-cc-coding-4--utf-16-decode string coding attrs))
+           (chars (cdr result))
+           (eol (or (emacs-cc-coding-4--eol coding)
+                    (emacs-cc-coding-4--detect-eol chars))))
+      (setq last-coding-system-used (emacs-cc-coding-4--eol-name (car result) eol))
+      (emacs-cc-coding-3--eol-decode
+       (string-to-multibyte (apply #'string chars)) eol))))
+
 (when (and (fboundp 'nelisp--repr) (fboundp 'decode-coding-string))
   (unless (fboundp 'emacs-cc-coding-4--decode-next)
     (defalias 'emacs-cc-coding-4--decode-next
@@ -243,10 +317,8 @@ DOS enables the decoder's lookahead after a source CR byte."
       (if (not attrs)
           (apply #'emacs-cc-coding-4--decode-next string coding-system rest)
         (let* ((buffer (nth 1 rest))
-               (res (emacs-cc-coding-4--decode string coding-system attrs (car rest) buffer))
-               (text (car res)))
-          (setq last-coding-system-used
-                (emacs-cc-coding-4--eol-name coding-system (cdr res)))
+               (text (emacs-cc-coding-4--decode-registered
+                      string coding-system attrs (car rest) buffer)))
           (if (not buffer)
               text
             (with-current-buffer buffer
@@ -258,7 +330,9 @@ DOS enables the decoder's lookahead after a source CR byte."
       (if (not attrs)
           (apply #'emacs-cc-coding-4--encode-next string coding-system rest)
         (let ((buffer (nth 1 rest))
-              (bytes (emacs-cc-coding-4--encode string coding-system attrs)))
+              (bytes (if (eq (emacs-cc-coding-4--attr attrs 'type) 'utf-16)
+                         (emacs-cc-coding-4--utf-16-encode string coding-system attrs)
+                       (emacs-cc-coding-4--encode string coding-system attrs))))
           (setq last-coding-system-used coding-system)
           (if (not buffer)
               bytes

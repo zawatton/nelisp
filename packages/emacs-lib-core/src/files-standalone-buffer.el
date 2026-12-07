@@ -787,15 +787,7 @@ With RAW, return the on-disk bytes as a unibyte string."
 
 (defun files--decode-file-bytes (bytes coding)
   "Decode BYTES according to the file's CODING."
-  (if (memq coding '(euc-jis-2004 euc-jisx0213))
-      (condition-case err
-          (decode-coding-string bytes coding)
-        (coding-system-error
-         ;; EUC-JIS-2004 keeps ASCII bytes unchanged.
-         (if (string-match-p "[^[:ascii:]]" bytes)
-             (signal (car err) (cdr err))
-           (emacs-cc-coding-3--eol-decode (string-as-multibyte bytes) nil))))
-    (decode-coding-string bytes (files--coding-converter coding))))
+  (decode-coding-string bytes (files--coding-converter coding)))
 
 (defun files--visit-file-direct (filename)
   "Make the current buffer visit FILENAME as fileio.c's VISIT argument does.

@@ -77,6 +77,7 @@ to the string and treated as in `substring'."
     (cp932 . cp932) (japanese-cp932 . cp932)
     (euc-jp . euc) (japanese-iso-8bit . euc) (euc-japan . euc)
     (euc-japan-1990 . euc)
+    (euc-jis-2004 . euc-2004) (euc-jisx0213 . euc-2004)
     (iso-2022-jp . jis7) (junet . jis7))
   "Japanese coding system names (GNU 31.1 aliases) and their codec family.")
 
@@ -88,7 +89,8 @@ to the string and treated as in `substring'."
 ;; that GNU registers routes to the right engine.
 (defconst emacs-cc-coding-3--japanese-bases
   '((japanese-shift-jis . sjis) (japanese-cp932 . cp932)
-    (japanese-iso-8bit . euc) (iso-2022-jp . jis7))
+    (japanese-iso-8bit . euc) (euc-jis-2004 . euc-2004)
+    (iso-2022-jp . jis7))
   "Registered base coding system -> codec family.")
 
 (defvar emacs-cc-coding-3--spec-cache-aliases nil
@@ -240,47 +242,110 @@ EOL is `unix', `dos', `mac' or nil when the name has no EOL suffix."
       (funcall flush-euc) (funcall flush-ascii))
     (apply #'concat (nreverse chunks))))
 
-(defun emacs-cc-coding-3--japanese-decode (string spec)
+(defun emacs-cc-coding-3--euc-planes (family)
+  (if (eq family 'euc-2004)
+      '(japanese-jisx0213.2004-1 . japanese-jisx0213-2)
+    '(japanese-jisx0208 . japanese-jisx0212)))
+
+(defun emacs-cc-coding-3--euc-decode (bytes family eol)
+  (let* ((planes (emacs-cc-coding-3--euc-planes family))
+         (position 0)
+         (charset nil)
+         (run-start 0)
+         chars runs)
+    (while bytes
+      (let* ((byte (pop bytes))
+             (first (car bytes))
+             (second (cadr bytes))
+             (source
+              (cond ((and (= byte #x8E) first (<= #xA1 first #xFE))
+                     'katakana-jisx0201)
+                    ((and (= byte #x8F) first second
+                          (<= #xA1 first #xFE) (<= #xA1 second #xFE))
+                     (cdr planes))
+                    ((and (<= #xA1 byte #xFE) first (<= #xA1 first #xFE))
+                     (car planes))))
+             (code (cond ((eq source 'katakana-jisx0201) (- first #x80))
+                         ((eq source (cdr planes))
+                          (+ (ash (- first #x80) 8) (- second #x80)))
+                         (source (+ (ash (- byte #x80) 8) (- first #x80)))))
+             (char (and source (decode-char source code))))
+        (cond
+         (char
+          (setq bytes (if (eq source (cdr planes)) (cddr bytes) (cdr bytes)))
+          (unless (eq charset source)
+            (when charset (push (list run-start position charset) runs))
+            (setq charset source run-start position)))
+         ((< byte 128)
+          (setq char byte)
+          (when (and (= byte ?\r)
+                     (or (eq eol 'mac) (and (eq eol 'dos) (eq first ?\n))))
+            (setq char ?\n)
+            (when (eq eol 'dos) (pop bytes))))
+         (t (setq char (+ #x3FFF00 byte))))
+        (push char chars)
+        (setq position (1+ position))))
+    (when charset (push (list run-start position charset) runs))
+    (let ((text (string-to-multibyte (apply #'string (nreverse chars)))))
+      (dolist (run runs)
+        (put-text-property (car run) (cadr run) 'charset (nth 2 run) text))
+      text)))
+
+(defun emacs-cc-coding-3--euc-encode-char (char family)
+  (let* ((planes (emacs-cc-coding-3--euc-planes family))
+         (kana (encode-char char 'katakana-jisx0201))
+         (plane-one (and (not kana) (encode-char char (car planes))))
+         (plane-two (and (not kana) (not plane-one)
+                         (encode-char char (cdr planes)))))
+    (cond (kana (list #x8E (+ kana #x80)))
+          (plane-one (list (+ (ash plane-one -8) #x80)
+                           (+ (logand plane-one 255) #x80)))
+          (plane-two (list #x8F (+ (ash plane-two -8) #x80)
+                           (+ (logand plane-two 255) #x80))))))
+
+(defun emacs-cc-coding-3--japanese-decode (string coding spec)
   "Decode STRING with the Japanese coding SPEC (FAMILY . EOL)."
-  (require 'nelisp-coding)
   (let* ((bytes (emacs-cc-coding-3--bytes string))
          (family (car spec))
-         (text (cond
-                ((eq family 'jis7) (emacs-cc-coding-3--jis7-decode bytes))
-                ((eq family 'euc)
-                 (plist-get (nelisp-coding-euc-jp-decode bytes) :string))
-                (t (plist-get (nelisp-coding-shift-jis-decode bytes) :string)))))
-    (emacs-cc-coding-3--eol-decode text (cdr spec))))
+         (eol (or (and inhibit-eol-conversion 'unix) (cdr spec))))
+    (if (memq family '(euc euc-2004))
+        (let* ((detected (emacs-cc-coding-4--detect-eol bytes))
+               (text (emacs-cc-coding-3--euc-decode bytes family
+                                                    (or eol detected))))
+          (setq last-coding-system-used
+                (emacs-cc-coding-4--eol-name
+                 coding
+                 (or eol (and (or (not (eq detected 'unix))
+                                  (seq-some (lambda (byte) (>= byte 128)) bytes))
+                              detected))))
+          text)
+      (require 'nelisp-coding)
+      (emacs-cc-coding-3--eol-decode
+       (if (eq family 'jis7)
+           (emacs-cc-coding-3--jis7-decode bytes)
+         (plist-get (nelisp-coding-shift-jis-decode bytes) :string))
+       eol))))
 
-(defun emacs-cc-coding-3--japanese-encode (string spec)
+(defun emacs-cc-coding-3--japanese-encode (string coding spec)
   "Encode STRING with the Japanese coding SPEC (FAMILY . EOL)."
-  (require 'nelisp-coding)
   (let* ((family (car spec))
-         (text (emacs-cc-coding-3--eol-encode string (cdr spec)))
+         (text (emacs-cc-coding-3--eol-encode
+                string (unless inhibit-eol-conversion (cdr spec))))
          (bytes nil))
+    (unless (memq family '(euc euc-2004)) (require 'nelisp-coding))
     (if (eq family 'jis7)
         (setq bytes (emacs-cc-coding-3--jis7-encode text))
       (dolist (char (string-to-list text))
         (let ((b (cond ((< char 128) (list char))
-                       ((eq family 'euc) (emacs-cc-coding-3--euc-char char))
+                       ((>= char #x3FFF80) (list (- char #x3FFF00)))
+                       ((memq family '(euc euc-2004))
+                        (emacs-cc-coding-3--euc-encode-char char family))
                        (t (emacs-cc-coding-3--sjis-char char family)))))
           (setq bytes (append (reverse (or b (list 32))) bytes))))
       (setq bytes (nreverse bytes)))
+    (when (memq family '(euc euc-2004))
+      (setq last-coding-system-used coding))
     (emacs-cc-coding-3--unibyte bytes)))
-
-(defun emacs-cc-coding-3--advice-decode (original string coding &rest rest)
-  "Around advice for `decode-coding-string' handling Japanese systems."
-  (let ((spec (and (stringp string) (emacs-cc-coding-3--japanese-spec coding))))
-    (if spec
-        (emacs-cc-coding-3--japanese-decode string spec)
-      (apply original string coding rest))))
-
-(defun emacs-cc-coding-3--advice-encode (original string coding &rest rest)
-  "Around advice for `encode-coding-string' handling Japanese systems."
-  (let ((spec (and (stringp string) (emacs-cc-coding-3--japanese-spec coding))))
-    (if spec
-        (emacs-cc-coding-3--japanese-encode string spec)
-      (apply original string coding rest))))
 
 ;; gnu562: installed as named wrappers over the previous definitions, not as
 ;; :around advice; advice dispatch cost about 10 us per call on top of the
@@ -295,13 +360,23 @@ EOL is `unix', `dos', `mac' or nil when the name has no EOL suffix."
     "`decode-coding-string' with the Japanese systems of this file."
     (let ((spec (and (stringp string) (emacs-cc-coding-3--japanese-spec coding))))
       (if spec
-          (emacs-cc-coding-3--japanese-decode string spec)
+          (let ((result (emacs-cc-coding-3--japanese-decode string coding spec))
+                (buffer (nth 1 rest)))
+            (if (not buffer)
+                result
+              (with-current-buffer buffer (save-excursion (insert result)))
+              (length result)))
         (apply #'emacs-cc-coding-3--decode-next string coding rest))))
   (defun emacs-cc-coding-3--encode-coding-string (string coding &rest rest)
     "`encode-coding-string' with the Japanese systems of this file."
     (let ((spec (and (stringp string) (emacs-cc-coding-3--japanese-spec coding))))
       (if spec
-          (emacs-cc-coding-3--japanese-encode string spec)
+          (let ((result (emacs-cc-coding-3--japanese-encode string coding spec))
+                (buffer (nth 1 rest)))
+            (if (not buffer)
+                result
+              (with-current-buffer buffer (save-excursion (insert result)))
+              (length result)))
         (apply #'emacs-cc-coding-3--encode-next string coding rest))))
   (defalias 'decode-coding-string #'emacs-cc-coding-3--decode-coding-string)
   (defalias 'encode-coding-string #'emacs-cc-coding-3--encode-coding-string))
