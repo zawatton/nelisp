@@ -29337,7 +29337,25 @@ error.  See `add-hook' for what a hook's value may be.
 
 (fn &rest HOOKS)"
     (dolist (hook hooks)
-      (nelisp--run-hook-value (if (boundp hook) (symbol-value hook) nil) nil 'all hook))
+      (let ((value (and (boundp hook) (symbol-value hook))))
+        (cond
+         ((null value))
+         ((not (nelisp--hook-list-p value)) (funcall value))
+         (t
+          (while (consp value)
+            (let ((function (car value)))
+              (if (eq function t)
+                  (let ((global (default-value hook)))
+                    (cond
+                     ((null global))
+                     ((not (nelisp--hook-list-p global)) (funcall global))
+                     (t
+                      (while (consp global)
+                        (let ((function (car global)))
+                          (unless (eq function t) (funcall function)))
+                        (setq global (cdr global))))))
+                (funcall function)))
+            (setq value (cdr value)))))))
     nil))
 
 (unless (fboundp 'run-hook-with-args)
