@@ -340,6 +340,38 @@ defcustom and defun evaluation."
    n '(lambda (input) (nreverse (mapcar #'1+ input)))
    (number-sequence 0 99999)))
 
+(defun selfgate-rxc (n)
+  "Compile N distinct literal alternations and check their first match."
+  (require 'bytecomp)
+  (let ((step (byte-compile
+               '(lambda (i)
+                  (unless (eq 1 (string-match
+                                 (format "\\.\\(xq%d\\|yq%d\\|zq\\)\\'" i i)
+                                 "a.zq"))
+                    (error "Unexpected literal alternation result"))))))
+    (dotimes (i n)
+      (funcall step i))))
+
+(defconst selfgate-amf-fixture
+  (expand-file-name "regexp-auto-mode-patterns.sexp"
+                    (file-name-directory load-file-name)))
+
+(defun selfgate-amf (n)
+  "Measure a single first pass over the GNU default mode patterns."
+  (unless (memq n '(0 1))
+    (error "The amf row takes zero or one pass"))
+  (require 'bytecomp)
+  (let ((patterns (with-temp-buffer
+                    (insert-file-contents selfgate-amf-fixture)
+                    (read (current-buffer))))
+        (step (byte-compile
+               '(lambda (patterns)
+                  (dolist (pattern patterns)
+                    (when (string-match pattern "a.xyz")
+                      (error "Unexpected auto-mode-alist match")))))))
+    (when (= n 1)
+      (funcall step patterns))))
+
 (defun selfgate-run ()
   "Run the row named by SELFGATE_ROW for SELFGATE_N iterations."
   (setq gc-cons-threshold most-positive-fixnum)

@@ -60,3 +60,11 @@ cup	20000	49694
 ucj	20000	8013
 pbs	1000	675248
 pbb	10	12650278
+
+# Cold regexp compilation on r77 (a0436c8e0), Callgrind 3.24.0.
+
+# Medians of three fresh N=0/N=iterations pairs.
+# rxc range 3003964..3003973.
+rxc	200	3003971
+# amf range 1835447512..1835453055.
+amf	1	1835447599
