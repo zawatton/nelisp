@@ -14,3 +14,4 @@
 ("/日本/élève.資料" "資料" ".資料" "/日本/élève" "élève" "/日本/élève.new")
 (match-data-preserved t)
 (buffer-match-data-preserved t)
+("x" "/virtual:/" t)

@@ -439,6 +439,12 @@ bootstrap, ahead of the bundled mode definitions that create abbrev tables."
     (let ((settings (nreverse custom-delayed-init-variables))
           (custom-delayed-init-variables t))
       (mapc #'custom-reevaluate-setting settings)))
+  ;; The GNU basename and extension-replacement callers stay in bytecode.
+  ;; Both dispatch through the shared literal suffix scan.
+  (setq files--gnu-file-name-sans-extension
+        (symbol-function 'file-name-sans-extension))
+  (defalias 'file-name-extension #'files--file-name-extension)
+  (defalias 'file-name-sans-extension #'files--file-name-sans-extension)
   ;; The tab buttons search `image-load-path' while the library loads.
   (nemacs-runtime-image-preload--load-source-file
    (nemacs-runtime-image-preload--gnu-file repo-root "emacs-lisp/tab-line.el"))
