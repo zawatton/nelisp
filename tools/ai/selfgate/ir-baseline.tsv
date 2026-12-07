@@ -80,3 +80,9 @@ dcl-elc	1	325889623
 cpt	10	33306953
 # cpl range 26057458..26057874.
 cpl	10	26057735
+
+# Obarray completion on r85 (33596025b), three fresh Callgrind 3.24.0 pairs.
+# cic range 7593750829..7593754403.
+cic	1	7593752209
+# cob range 1071632582..1071633874.
+cob	1	1071632585
