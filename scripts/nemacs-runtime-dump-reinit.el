@@ -171,7 +171,7 @@ the Lisp watcher registry."
   t)
 
 (defun nemacs-runtime-dump-reinit-prepare (root)
-  "Byte-compile startup and syntax functions, and record the load path for ROOT."
+  "Byte-compile reinit helpers and record the load path for ROOT."
   (require 'bytecomp)
   (let ((pin-file (expand-file-name "tools/ai/compall-baked-pin.txt" root))
         (had-log (get-buffer byte-compile-log-buffer))
@@ -186,10 +186,7 @@ the Lisp watcher registry."
     ;; Shared providers are owned by their native-row or library build.
     ;; A pinned reinit helper must keep its source closure even in the seed
     ;; dump, before compall has generated its row.
-    ;; Stage the syntax scanner once.  Running its loop as bytecode
-    ;; avoids the FX interpreter's per-character generic calls.
-    (dolist (name '(emacs-syntax-table-parse-partial-sexp
-                    nemacs-runtime-dump-reinit--standard-search-p
+    (dolist (name '(nemacs-runtime-dump-reinit--standard-search-p
                     nemacs-runtime-dump-reinit--normalize-path
                     nemacs-runtime-dump-reinit--relocate
                     nemacs-runtime-dump-reinit--relocate-tree
@@ -204,7 +201,7 @@ the Lisp watcher registry."
                     (and (vectorp record) (<= (aref record 1) -16))
                     (subrp fn) (byte-code-function-p fn)
                     (byte-code-function-p (byte-compile name)))
-          (error "Failed to byte-compile runtime function %S" name))))
+          (error "Failed to byte-compile runtime startup function %S" name))))
     ;; The byte compiler creates a log buffer even for a successful bake.
     ;; Drop its directory binding before killing it so that cold file tests
     ;; do not have to walk an extra buffer-local cell.
