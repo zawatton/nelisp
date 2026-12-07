@@ -17663,8 +17663,10 @@ list groups retain the original leaves/default exactly."
     ;; watched address saturates the bucket and keeps the combined mask.
     ;; Entries do not root objects, and address reuse is conservative.
     (defun nl_fx_dependency_address (address)
-      (let* ((hash (* (shr address 3) -7046029254386353131)))
-        (+ (data-addr nl_fx_dependencies) (* (shr hash 47) 32))))
+      ;; Finish the byte offset before loading the table base so the
+      ;; inlined address computation need not spill the intermediate hash.
+      (+ (* (shr (* (shr address 3) -7046029254386353131) 47) 32)
+         (data-addr nl_fx_dependencies)))
     (defun nl_fx_dependency_matches (address mask)
       (let* ((slot (nl_fx_dependency_address address))
              (first (ptr-read-u64 slot 0)))
