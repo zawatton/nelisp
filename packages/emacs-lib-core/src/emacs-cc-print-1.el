@@ -64,12 +64,17 @@ A `message' in between, or a new command, starts a new echo text."
   "Native `princ' that notes batch printing to stdout."
   (when more
     (signal 'wrong-number-of-arguments (list 'princ (+ 2 (length more)))))
-  (if (emacs-cc-print-1--echo-stream-p printcharfun)
-      (progn (emacs-cc-print-1--echo-append
-              (if (stringp object) object (prin1-to-string object t)))
-             object)
-    (prog1 (emacs-cc-print-1--native-princ object printcharfun)
-      (emacs-cc-print-1--note-stdout printcharfun))))
+  (let ((dest (or printcharfun standard-output)))
+    (cond
+     ((emacs-cc-print-1--echo-stream-p printcharfun)
+      (emacs-cc-print-1--echo-append
+       (if (stringp object) object (prin1-to-string object t)))
+      object)
+     ((and dest (not (eq dest t)) (nelisp--valid-print-stream-p dest))
+      (emacs-cc-print-1--print-to-stream object dest t))
+     (t
+      (prog1 (emacs-cc-print-1--native-princ object printcharfun)
+        (emacs-cc-print-1--note-stdout printcharfun))))))
 
 (defun emacs-cc-print-1--prin1-stdout
     (object &optional printcharfun overrides &rest more)
@@ -93,14 +98,8 @@ A `message' in between, or a new command, starts a new echo text."
      ((emacs-cc-print-1--echo-stream-p printcharfun)
       (emacs-cc-print-1--echo-append (concat "\n" (prin1-to-string object) "\n"))
       object)
-     ((bufferp dest)
-        ;; GNU prints into a buffer through one PRINTPREPARE/PRINTFINISH
-        ;; pair: the newline, the object and the newline are one insertion
-        ;; at that buffer's point (one change notification, not three).
-        (progn
-          (let ((text (concat "\n" (prin1-to-string object) "\n")))
-            (with-current-buffer dest (insert text)))
-          object))
+     ((and dest (not (eq dest t)) (nelisp--valid-print-stream-p dest))
+      (emacs-cc-print-1--print-to-stream object dest nil t))
      (t
       (prog1 (emacs-cc-print-1--native-print object printcharfun)
         (emacs-cc-print-1--note-stdout printcharfun))))))
@@ -119,18 +118,6 @@ A `message' in between, or a new command, starts a new echo text."
           t))
     (prog1 (emacs-cc-print-1--native-terpri printcharfun ensure)
       (emacs-cc-print-1--note-stdout printcharfun))))
-
-(when (and (boundp 'noninteractive) noninteractive
-           (fboundp 'nelisp--write-stdout-bytes))
-  (unless (fboundp 'emacs-cc-print-1--native-princ)
-    (defalias 'emacs-cc-print-1--native-princ (symbol-function 'princ))
-    (defalias 'emacs-cc-print-1--native-prin1 (symbol-function 'prin1))
-    (defalias 'emacs-cc-print-1--native-print (symbol-function 'print))
-    (defalias 'emacs-cc-print-1--native-terpri (symbol-function 'terpri)))
-  (defalias 'princ (symbol-function 'emacs-cc-print-1--princ))
-  (defalias 'prin1 (symbol-function 'emacs-cc-print-1--prin1-stdout))
-  (defalias 'print (symbol-function 'emacs-cc-print-1--print))
-  (defalias 'terpri (symbol-function 'emacs-cc-print-1--terpri)))
 
 (defvar emacs-cc-print-1--debugging-output-file nil)
 (defvar print-circle nil)
@@ -456,30 +443,123 @@ slower even when it takes the other branch."
   ;; so a plain list or vector need only be traversed by the printer.
   (or (and (not noescape) (not overrides)
            (nelisp--native-format "%S" object))
-      (if (or noescape overrides
-              (not (fboundp 'emacs-buffer-string-text-property)))
+      (emacs-cc-print-1--render-fallback orig object noescape overrides)))
+
+(defun emacs-cc-print-1--render-fallback (orig object noescape overrides)
+  "Render OBJECT with ORIG, preserving managed string properties."
+  (if (or noescape overrides
+          (not (fboundp 'emacs-buffer-string-text-property)))
+      (emacs-cc-print-1--call-native orig object noescape overrides)
+    (let ((strings (if (stringp object)
+                       (list object)
+                     (emacs-cc-print-1--collect-strings object)))
+          (managed nil))
+      (while strings
+        (when (emacs-buffer-string-text-property 'runs (car strings))
+          (setq managed t))
+        (setq strings (cdr strings)))
+      (if (not managed)
           (emacs-cc-print-1--call-native orig object noescape overrides)
-        (let ((strings (if (stringp object)
-                           (list object)
-                         (emacs-cc-print-1--collect-strings object)))
-              (managed nil))
-          (while strings
-            (when (emacs-buffer-string-text-property 'runs (car strings))
-              (setq managed t))
-            (setq strings (cdr strings)))
-          (if (not managed)
-              (emacs-cc-print-1--call-native orig object noescape overrides)
-            (emacs-cc-print-1--prin1-to-string-managed
-             orig object noescape overrides))))))
+        (emacs-cc-print-1--prin1-to-string-managed
+         orig object noescape overrides)))))
+
+(defun emacs-cc-print-1--render-general (object &optional noescape _overrides)
+  "Render OBJECT through the general printer with NOESCAPE."
+  (nelisp--prn-to-string object (not noescape)))
+
+(defun emacs-cc-print-1--escape-byte8 (text)
+  "Escape the raw bytes in TEXT for a stream with `print-escape-nonascii'."
+  (let ((unibyte (unibyte-string-p text))
+        (start 0)
+        (parts nil))
+    (dotimes (index (length text))
+      (let ((char (aref text index)))
+        (when (>= char (if unibyte 128 #x3fff80))
+          (push (substring text start index) parts)
+          (push (format "\\%03o" (if unibyte char (- char #x3fff00))) parts)
+          (setq start (1+ index)))))
+    (if parts
+        (apply #'concat (nreverse (cons (substring text start) parts)))
+      text)))
+
+(defvar emacs-cc-print-1--function-stream nil
+  "Non-nil while rendering unquoted data for a character callback.")
+
+(defun emacs-cc-print-1--stream-text (object buffer noescape newlines)
+  "Render OBJECT for BUFFER, or for a function when BUFFER is nil."
+  (let* ((multibyte (and buffer (nelisp--buffer-multibyte-p buffer)))
+         (escape-nonascii (or print-escape-nonascii multibyte))
+         (unibyte-buffer (and buffer (not multibyte)))
+         (raw-quoted (and (not noescape) (not escape-nonascii)))
+         (template (cond (noescape "%s") (newlines "\n%S\n") (t "%S")))
+         ;; %S already escapes unibyte high bytes, and %s declines them.
+         ;; A quoted string for a unibyte buffer also needs hex escapes
+         ;; for multibyte characters, so use the native ASCII check there.
+         (text (if (and unibyte-buffer (not noescape))
+                   (let ((print-escape-multibyte t))
+                     (nelisp--native-format template object))
+                 (nelisp--native-format template object))))
+    ;; %S escapes unibyte high bytes as octal. When the stream accepts
+    ;; those bytes, a backslash in the native result requires the general
+    ;; renderer to distinguish octal byte escapes from literal backslashes.
+    (if (and text (or (not raw-quoted) (not (nelisp--string-search "\\" text 0))))
+        text
+      (let* ((print-length (and (integerp print-length)
+                                (>= print-length 0) print-length))
+             (print-level (and (integerp print-level) print-level))
+             (print-escape-nonascii escape-nonascii)
+             (print-escape-multibyte (or print-escape-multibyte unibyte-buffer))
+             (nelisp--prn-stdout raw-quoted)
+             (emacs-cc-print-1--function-stream (and noescape (not buffer)))
+             (rendered (emacs-cc-print-1--render-fallback
+                        #'emacs-cc-print-1--render-general object noescape nil)))
+        (cond
+         (newlines (concat "\n" rendered "\n"))
+         ((and noescape buffer print-escape-nonascii)
+          (emacs-cc-print-1--escape-byte8 rendered))
+         (t rendered))))))
+
+(defun emacs-cc-print-1--print-to-stream (object stream noescape &optional newlines)
+  "Print OBJECT to STREAM, with NOESCAPE and optional surrounding NEWLINES."
+  (let ((buffer (cond ((bufferp stream) stream)
+                      ((markerp stream)
+                       (or (marker-buffer stream)
+                           (error "Marker does not point anywhere"))))))
+    (if buffer
+        ;; GNU emits both newlines and the object in one insertion for
+        ;; buffer and marker streams, with one change notification.
+        (save-current-buffer
+          (unless (eq buffer (current-buffer))
+            (set-buffer buffer))
+          (unless (eq buffer stream)
+            (let ((position (marker-position stream)))
+              (unless (<= (point-min) position (point-max))
+                (signal 'error
+                        (list "Marker is outside the accessible part of the buffer"
+                              stream)))))
+          (nelisp--emit-to-stream
+           (emacs-cc-print-1--stream-text object buffer noescape newlines)
+           stream))
+      (save-current-buffer
+        ;; The first callback can affect settings used to print OBJECT.
+        (when newlines (funcall stream ?\n))
+        (nelisp--emit-to-stream
+         (emacs-cc-print-1--stream-text object nil noescape nil)
+         stream)
+        (when newlines (funcall stream ?\n))))
+    object))
 
 (defun emacs-cc-print-1--prn-to-string-around
     (orig object escape &optional depth)
-  "Print dead buffers as the literal killed-buffer marker.
-Delegate every other value and all printer options to ORIG."
-  (if (and (bufferp object)
-           (not (buffer-live-p object)))
-      "#<killed buffer>"
-    (funcall orig object escape depth)))
+  "Adapt the rendering of dead buffers and unibyte callback text."
+  (cond
+   ((and (bufferp object) (not (buffer-live-p object))) "#<killed buffer>")
+   ((and emacs-cc-print-1--function-stream (not escape)
+         (stringp object) (unibyte-string-p object))
+    ;; GNU passes the numeric value of each unibyte character to a
+    ;; function. Promote those values before concatenating with Unicode.
+    (mapconcat #'char-to-string object ""))
+   (t (funcall orig object escape depth))))
 
 (defun emacs-cc-print-1--prin1-with-overrides (orig object stream overrides)
   "Print OBJECT to STREAM with call-local OVERRIDES using ORIG.
@@ -535,34 +615,40 @@ The underlying printer already reads dynamically bound print variables."
       (funcall orig object stream nil))
     ;; GNU ignores non-integer limits and negative lengths.  Normalize
     ;; only while rendering so output callbacks still see the given values.
-    (let ((text (let ((print-length (and (integerp print-length)
-                                         (>= print-length 0) print-length))
-                      (print-level (and (integerp print-level) print-level)))
-                  (prin1-to-string object))))
-      (princ text stream)
-      object)))
+    (let ((dest (or stream standard-output)))
+      (if (and dest (not (eq dest t)) (nelisp--valid-print-stream-p dest))
+          (emacs-cc-print-1--print-to-stream object dest nil)
+        (let ((text (let ((print-length (and (integerp print-length)
+                                              (>= print-length 0) print-length))
+                          (print-level (and (integerp print-level) print-level)))
+                      (prin1-to-string object))))
+          (princ text stream)
+          object)))))
 
 (defun emacs-cc-print-1--prin1-around
     (orig object &optional stream overrides)
   "Preserve managed string properties when printing OBJECT to STREAM."
-  (cond
-   (overrides
-    (emacs-cc-print-1--prin1-with-overrides orig object stream overrides))
-   ((not (fboundp 'emacs-buffer-string-text-property))
-    (funcall orig object stream overrides))
-   (t
-    (let ((strings (if (stringp object)
-                       (list object)
-                     (emacs-cc-print-1--collect-strings object)))
-          (managed nil))
-      (while strings
-        (when (emacs-buffer-string-text-property 'runs (car strings))
-          (setq managed t))
-        (setq strings (cdr strings)))
-      (if (not managed)
-          (funcall orig object stream overrides)
-        (princ (prin1-to-string object nil overrides) stream)
-        object)))))
+  (let ((dest (or stream standard-output)))
+    (cond
+     (overrides
+      (emacs-cc-print-1--prin1-with-overrides orig object stream overrides))
+     ((and dest (not (eq dest t)) (nelisp--valid-print-stream-p dest))
+      (emacs-cc-print-1--print-to-stream object dest nil))
+     ((not (fboundp 'emacs-buffer-string-text-property))
+      (funcall orig object stream overrides))
+     (t
+      (let ((strings (if (stringp object)
+                         (list object)
+                       (emacs-cc-print-1--collect-strings object)))
+            (managed nil))
+        (while strings
+          (when (emacs-buffer-string-text-property 'runs (car strings))
+            (setq managed t))
+          (setq strings (cdr strings)))
+        (if (not managed)
+            (funcall orig object stream overrides)
+          (princ (prin1-to-string object nil overrides) stream)
+          object))))))
 
 (defun emacs-cc-print-1--prin1-to-string
     (object &optional noescape overrides &rest more)
@@ -585,7 +671,19 @@ The underlying printer already reads dynamically bound print variables."
   (emacs-cc-print-1--prin1-around
    #'emacs-cc-print-1--prin1-inner object stream overrides))
 
-;; Same named-wrapper scheme as the stdout tracking above.
+;; Install the wrappers after all rendering helpers have been defined.
+(when (and (boundp 'noninteractive) noninteractive
+           (fboundp 'nelisp--write-stdout-bytes))
+  (unless (fboundp 'emacs-cc-print-1--native-princ)
+    (defalias 'emacs-cc-print-1--native-princ (symbol-function 'princ))
+    (defalias 'emacs-cc-print-1--native-prin1 (symbol-function 'prin1))
+    (defalias 'emacs-cc-print-1--native-print (symbol-function 'print))
+    (defalias 'emacs-cc-print-1--native-terpri (symbol-function 'terpri)))
+  (defalias 'princ (symbol-function 'emacs-cc-print-1--princ))
+  (defalias 'prin1 (symbol-function 'emacs-cc-print-1--prin1-stdout))
+  (defalias 'print (symbol-function 'emacs-cc-print-1--print))
+  (defalias 'terpri (symbol-function 'emacs-cc-print-1--terpri)))
+
 (when (and (fboundp 'nelisp--buffer-multibyte-p)
            (fboundp 'prin1-to-string))
   (unless (fboundp 'emacs-cc-print-1--native-prin1-to-string)
