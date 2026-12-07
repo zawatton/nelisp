@@ -439,6 +439,9 @@ bootstrap, ahead of the bundled mode definitions that create abbrev tables."
     (let ((settings (nreverse custom-delayed-init-variables))
           (custom-delayed-init-variables t))
       (mapc #'custom-reevaluate-setting settings)))
+  ;; Source loading uses the GNU bytecode for file-name-sans-extension.
+  ;; Only install the literal scan for the extension query.
+  (defalias 'file-name-extension #'files--file-name-extension)
   ;; The tab buttons search `image-load-path' while the library loads.
   (nemacs-runtime-image-preload--load-source-file
    (nemacs-runtime-image-preload--gnu-file repo-root "emacs-lisp/tab-line.el"))

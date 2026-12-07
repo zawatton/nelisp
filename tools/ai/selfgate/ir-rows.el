@@ -26,6 +26,31 @@
   "Literal string-match on a short string."
   (dotimes (_ n) (setq selfgate-sink (string-match "bar" selfgate-path))))
 
+(defun selfgate-string-match-workload (n regexp string expected registers)
+  "Measure warm matches through a byte-compiled caller."
+  (let ((case-fold-search t)
+        (step (byte-compile '(lambda (pattern subject)
+                              (string-match pattern subject)))))
+    (unless (and (eql (funcall step regexp string) expected)
+                 (equal (match-data t) registers))
+      (error "Unexpected string-match warm-up result"))
+    (dotimes (_ n)
+      (setq selfgate-sink (funcall step regexp string)))
+    (when (> n 0)
+      (unless (and (eql selfgate-sink expected)
+                   (equal (match-data t) registers))
+        (error "Unexpected string-match result")))))
+
+(defun selfgate-smf (n)
+  "Match a cached filename suffix."
+  (selfgate-string-match-workload n "\\.elc\\'" "foo.elc" 3 '(3 7)))
+
+(defun selfgate-smg (n)
+  "Match a cached filename pattern with two capture groups."
+  (selfgate-string-match-workload
+   n "\\`[a-z]+-\\([0-9]+\\)\\.\\(el\\|elc\\)\\'"
+   "foo-12.elc" 0 '(0 10 4 6 7 10)))
+
 (defun selfgate-spp (n)
   "Case-sensitive prefix check on short strings."
   (dotimes (_ n) (setq selfgate-sink (string-prefix-p "foo" "foobar"))))
@@ -399,6 +424,29 @@ defcustom and defun evaluation."
     (dotimes (_ n)
       (let ((ansi-color-context nil))
         (setq selfgate-sink (funcall step string))))))
+
+(defun selfgate-apr (n)
+  "Find the Tramp compatibility functions once per iteration."
+  (require 'tramp)
+  (let ((step (byte-compile
+               (lambda () (apropos-internal "\\`tramp-compat-" #'functionp)))))
+    (dotimes (_ n)
+      (setq selfgate-sink (funcall step)))))
+
+(defun selfgate-fne (n)
+  "Read the final extension of a multi-dot absolute file name."
+  (dotimes (_ n)
+    (setq selfgate-sink (file-name-extension "/a/b/foo.tar.gz"))))
+
+(defun selfgate-trl (n)
+  "Reload Tramp N times."
+  (load (expand-file-name "tools/ai/selfgate/ir-tramp-rows.el") nil t t)
+  (selfgate-tramp-reload n))
+
+(defun selfgate-rhk (n)
+  "Run a hook with 30 property-setting lambdas N times."
+  (load (expand-file-name "tools/ai/selfgate/ir-tramp-rows.el") nil t t)
+  (selfgate-tramp-run-hooks n))
 
 (defun selfgate-run ()
   "Run the row named by SELFGATE_ROW for SELFGATE_N iterations."

@@ -149,14 +149,10 @@ case " $targets " in
     fi ;;
 esac
 ir_once() {
-  local tramp_rows=""
-  case "$1" in
-    trl|apr|rhk) tramp_rows=" (load \"$PWD/tools/ai/selfgate/ir-tramp-rows.el\" nil t t)" ;;
-  esac
   ( ulimit -v 8388608; SELFGATE_ROW=$1 SELFGATE_N=$2 taskset -c "${cpus%%[,-]*}" \
       valgrind --tool=callgrind --callgrind-out-file=/dev/null target/nelisp \
       --cold-load-from build/nemacs-runtime.dump \
-      --eval "(progn (nemacs-runtime-dump-reinit) (load \"$PWD/tools/ai/selfgate/ir-rows.el\" nil t t)$tramp_rows (selfgate-run))" \
+      --eval "(progn (nemacs-runtime-dump-reinit) (load \"$PWD/tools/ai/selfgate/ir-rows.el\" nil t t) (selfgate-run))" \
       </dev/null 2>&1 ) | grep -a 'refs:' | awk '{gsub(",","",$NF); print $NF}'
 }
 # Row sk loads generated sources; generate them outside the measured process.
