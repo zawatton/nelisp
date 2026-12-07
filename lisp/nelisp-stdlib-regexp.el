@@ -4167,7 +4167,7 @@ MAX-END bounds match consumption; anchors still see all of STRING."
       (aset caps 0 (cons pos end))
       caps)))
 
-(defvar nlre--window-first 256
+(defvar nlre--window-first 272
   "Characters of buffer text a windowed search first copies past its start.")
 (defvar nlre--window-growth 8
   "Factor by which a windowed search widens its window after a miss.")
