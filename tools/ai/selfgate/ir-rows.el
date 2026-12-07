@@ -407,6 +407,19 @@ defcustom and defun evaluation."
     (dotimes (_ n)
       (lff-run layout t))))
 
+(defun selfgate-dgm (n)
+  "Evaluate fresh CL generic definitions and eql-specialized methods."
+  (require 'cl-generic)
+  (let ((forms nil))
+    (dotimes (i 101)
+      (let ((name (intern (format "selfgate-dgm-method-%d" i))))
+        (push `(progn (cl-defgeneric ,name (value))
+                      (cl-defmethod ,name ((value (eql 5))) value))
+              forms)))
+    (eval (pop forms) t)
+    (dotimes (_ n)
+      (setq selfgate-sink (eval (pop forms) t)))))
+
 (defun selfgate-run ()
   "Run the row named by SELFGATE_ROW for SELFGATE_N iterations."
   (setq gc-cons-threshold most-positive-fixnum)
