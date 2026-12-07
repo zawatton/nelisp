@@ -20,15 +20,15 @@ fs	1	1558398917
 fl	1	5840700899
 # JSON: medians of three fresh Callgrind pairs on r64 (60aabfa71).
 # jp range 199852536..199855338.
-# json-serialize range 112287031..112290254.
+# js range 112287031..112290254.
 jp	3	199852767
-json-serialize	3	112287757
+js	3	112287757
 sk	1	889100921
 # Major-mode indentation on r67 (cd6e90d50), Callgrind 3.24.0.
 # Each baseline is the median of three fresh one-iteration/zero-iteration pairs.
-# py range 1111730439..1111735211.
-py	1	1111734660
-# js range 1267739892..1267742972.
-js	1	1267742750
-# cc range 7069504741..7069510388.
-cc	1	7069506410
+# ipy range 1111730439..1111735211.
+ipy	1	1111734660
+# ijs range 1267739892..1267742972.
+ijs	1	1267742750
+# icc range 7069504741..7069510388.
+icc	1	7069506410

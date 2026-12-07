@@ -144,7 +144,7 @@ load evaluates them.")
     (dotimes (_ n)
       (setq selfgate-sink (json-parse-string text)))))
 
-(defun selfgate-json-serialize (n)
+(defun selfgate-js (n)
   "Serialize a vector of 2,000 two-key alists."
   (let ((objects (vconcat
                   (mapcar (lambda (i) (list (cons 'id i)
@@ -171,7 +171,7 @@ load evaluates them.")
         (unless (= (current-indentation) column)
           (error "Unexpected indentation in %s" mode))))))
 
-(defun selfgate-py (n &optional lines)
+(defun selfgate-ipy (n &optional lines)
   "Indent one Python statement in a generated 140-line buffer."
   (require 'python)
   (let ((python-indent-guess-indent-offset nil))
@@ -179,14 +179,14 @@ load evaluates them.")
                           "def sample():\n" "    value = call(1)  # sample\n"
                           "return value" "# end" 4)))
 
-(defun selfgate-js (n &optional lines)
+(defun selfgate-ijs (n &optional lines)
   "Indent one JavaScript statement in a generated 140-line buffer."
   (require 'js)
   (selfgate-indent-line n (or lines 140) #'js-mode #'js-indent-line
                         "function sample() {\n" "    value = call(1); // sample\n"
                         "return value;" "}" 4))
 
-(defun selfgate-cc (n &optional lines)
+(defun selfgate-icc (n &optional lines)
   "Indent one C statement in a generated 140-line buffer."
   (require 'cc-mode)
   (let ((c-default-style "gnu"))
