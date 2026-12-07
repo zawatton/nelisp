@@ -26,6 +26,31 @@
   "Literal string-match on a short string."
   (dotimes (_ n) (setq selfgate-sink (string-match "bar" selfgate-path))))
 
+(defun selfgate-string-match-workload (n regexp string expected registers)
+  "Measure warm matches through a byte-compiled caller."
+  (let ((case-fold-search t)
+        (step (byte-compile '(lambda (pattern subject)
+                              (string-match pattern subject)))))
+    (unless (and (eql (funcall step regexp string) expected)
+                 (equal (match-data t) registers))
+      (error "Unexpected string-match warm-up result"))
+    (dotimes (_ n)
+      (setq selfgate-sink (funcall step regexp string)))
+    (when (> n 0)
+      (unless (and (eql selfgate-sink expected)
+                   (equal (match-data t) registers))
+        (error "Unexpected string-match result")))))
+
+(defun selfgate-smf (n)
+  "Match a cached filename suffix."
+  (selfgate-string-match-workload n "\\.elc\\'" "foo.elc" 3 '(3 7)))
+
+(defun selfgate-smg (n)
+  "Match a cached filename pattern with two capture groups."
+  (selfgate-string-match-workload
+   n "\\`[a-z]+-\\([0-9]+\\)\\.\\(el\\|elc\\)\\'"
+   "foo-12.elc" 0 '(0 10 4 6 7 10)))
+
 (defun selfgate-spp (n)
   "Case-sensitive prefix check on short strings."
   (dotimes (_ n) (setq selfgate-sink (string-prefix-p "foo" "foobar"))))

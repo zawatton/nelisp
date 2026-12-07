@@ -66,3 +66,10 @@ cb	20000	681
 fx	20000	0
 sps	2000	110637
 aca	1	533716534
+
+# Cached string matches on r81 (5d500caaa), Callgrind 3.24.0.
+# Three fresh N=0/N=20000 pairs per row, with a byte-compiled match step.
+# smf repeat range 18182.15..18182.40.
+smf	20000	18182
+# smg repeat range 22009.25..22009.60.
+smg	20000	22009
