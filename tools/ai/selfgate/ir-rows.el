@@ -91,6 +91,17 @@ load evaluates them.")
   (dotimes (_ n)
     (dolist (f selfgate-forms) (eval f t))))
 
+(defun fxc-undef2 (x) (fxc-nothere2 x))
+(defun fxc-nothere2 (x) (+ x 1))
+
+(defun selfgate-native-fx (n)
+  "Call a prepared FX closure from the baked fxc-undef2 native row."
+  (nelisp--fx-register 'fxc-undef2)
+  (unless (nelisp-nc-select 'fxc-undef2 'native)
+    (error "Missing fxc-undef2 native row"))
+  (nelisp--fx-register 'fxc-nothere2)
+  (dotimes (_ 8) (fxc-undef2 7))
+  (dotimes (_ n) (setq selfgate-sink (fxc-undef2 7))))
 ;; Face-heavy package load (gate hole found 2026-12-06: face-mutator advice
 ;; added 0.68% Ir to a ddskk source load and no row saw it).
 (defvar selfgate-face-counter 0)
@@ -291,6 +302,43 @@ defcustom and defun evaluation."
       (dotimes (_ n)
         (erase-buffer)
         (setq selfgate-sink (prin1 object buffer))))))
+
+(defun selfgate-list-workload (n work input)
+  "Run a byte-compiled WORK with INPUT, N times."
+  (require 'bytecomp)
+  (let ((run (byte-compile work)))
+    (dotimes (_ n)
+      (setq selfgate-sink (funcall run input)))))
+
+(defun selfgate-rd (n)
+  "Remove equal duplicates from 3,000 strings."
+  (require 'cl-lib)
+  (selfgate-list-workload
+   n '(lambda (input) (cl-remove-duplicates input :test #'equal))
+   (let (input)
+     (dotimes (i 3000 input)
+       (push (format "selfgate-%04d" (% i 2900)) input)))))
+
+(defun selfgate-ri (n)
+  "Remove odd elements from a 100,000-element list."
+  (require 'cl-lib)
+  (selfgate-list-workload
+   n '(lambda (input) (cl-remove-if #'cl-oddp input))
+   (number-sequence 0 99999)))
+
+(defun selfgate-sf (n)
+  "Filter a 100,000-element list for odd elements."
+  (require 'cl-lib)
+  (require 'seq)
+  (selfgate-list-workload
+   n '(lambda (input) (seq-filter #'cl-oddp input))
+   (number-sequence 0 99999)))
+
+(defun selfgate-mc (n)
+  "Map 1+ over 100,000 elements and reverse the resulting list."
+  (selfgate-list-workload
+   n '(lambda (input) (nreverse (mapcar #'1+ input)))
+   (number-sequence 0 99999)))
 
 (defun selfgate-run ()
   "Run the row named by SELFGATE_ROW for SELFGATE_N iterations."
