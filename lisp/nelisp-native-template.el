@@ -1,5 +1,6 @@
 ;;; nelisp-native-template.el --- Ordinary linear rooted compiler -*- lexical-binding: t; -*-
 ;; SPDX-License-Identifier: GPL-3.0-or-later
+(require 'nelisp-sexp-layout)
 (require 'cl-lib)
 (require 'nelisp-native-template-stencils)
 (require 'nelisp-native-template-pin)
@@ -112,6 +113,7 @@
                (list (let ((binary (nelisp-native-load-running-binary-sha256)))
                        (unless (and (stringp binary) (= 64 (length binary)))
                          (error "Template running binary identity unavailable")) binary)
+                     nelisp-value-layout-version
                      (nelisp-native-template-stencil-abi)
                      nelisp-native-template-library-sha256
                      nelisp-native-template-current-compiler-source-key
