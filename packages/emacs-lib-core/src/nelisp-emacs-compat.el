@@ -70,9 +70,23 @@
 (require 'nelisp-regex)
 (require 'nelisp-text-buffer)
 
+(defmacro nelisp-ec--defstruct (&rest specification)
+  "Define a record whose internal tag differs from its public type name."
+  (cl-labels ((use-record-tags (form)
+                (cond
+                 ((atom form) form)
+                 ((and (eq (car form) 'memq)
+                       (eq (car-safe (cadr form)) 'type-of))
+                  (let ((object (cadr (cadr form))))
+                    `(and (recordp ,object)
+                          (memq (aref ,object 0) ,(nth 2 form)))))
+                 (t (cons (use-record-tags (car form))
+                          (use-record-tags (cdr form)))))))
+    (use-record-tags (macroexpand-1 (cons 'cl-defstruct specification)))))
+
 ;;; defstruct: buffer (Layer 2, wraps Layer 0 text-buffer)
 
-(cl-defstruct (nelisp-ec-buffer
+(nelisp-ec--defstruct (nelisp-ec-buffer
                (:constructor nelisp-ec-buffer--make-raw)
                (:copier nil)
                (:predicate nelisp-ec-buffer-p))

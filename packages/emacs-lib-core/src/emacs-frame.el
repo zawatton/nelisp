@@ -80,6 +80,7 @@
 ;;; Code:
 
 (require 'cl-lib)
+(require 'nelisp-emacs-compat)
 
 ;;; Errors
 
@@ -110,7 +111,7 @@
 
 ;;; Frame struct
 
-(cl-defstruct (emacs-frame
+(nelisp-ec--defstruct (emacs-frame
                (:constructor emacs-frame--make)
                (:copier      emacs-frame--copy-shallow)
                (:predicate   emacs-frame-p))

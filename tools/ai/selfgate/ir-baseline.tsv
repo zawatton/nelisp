@@ -34,3 +34,11 @@ fw	1000	44394
 bw	1000	44715
 # cap repeat range 850278..850282.
 cap	1000	850278
+# Buffer lifecycle and accessors on r67 (cd6e90d50), three Callgrind 3.24.0 pairs.
+# wtb range 2054483..2054486; each accessor's three runs agree exactly.
+wtb	2000	2054483
+blv	20000	20658
+dfv	20000	13778
+wlp	20000	34460
+# Ordinary record type-of on r67, with the row loaded from source.
+to	20000	9915
