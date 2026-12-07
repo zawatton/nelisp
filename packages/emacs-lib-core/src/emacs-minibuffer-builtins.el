@@ -201,22 +201,14 @@ primitive to distinguish standalone execution from host Emacs."
     (when (and match (emacs-minibuffer-builtins--obarray-regexps-p string))
       (if predicate (funcall predicate (car match)) t))))
 
+;; Keep the primitive behind list completion independent of rebinding
+;; the public compare-strings function, as it is in GNU minibuf.c.
+(defalias 'emacs-minibuffer-builtins--compare-prefix-range
+  (symbol-function 'compare-strings))
+
 (defun emacs-minibuffer-builtins--list-prefix-p (prefix name limit)
   "Check LIMIT characters of PREFIX against NAME without folding case."
-  (when (<= limit (length name))
-    (let* ((prefix-wide (multibyte-string-p prefix))
-           (name-wide (multibyte-string-p name))
-           (raw-prefix (and name-wide (not prefix-wide)))
-           (raw-name (and prefix-wide (not name-wide)))
-           (i 0))
-      (while (and (< i limit)
-                  (let ((a (aref prefix i)) (b (aref name i)))
-                    ;; GNU compare-strings promotes high unibyte characters
-                    ;; to raw byte characters when the other string is wide.
-                    (eq (if (and raw-prefix (>= a 128)) (+ a #x3fff00) a)
-                        (if (and raw-name (>= b 128)) (+ b #x3fff00) b))))
-        (setq i (1+ i)))
-      (= i limit))))
+  (eq t (emacs-minibuffer-builtins--compare-prefix-range prefix 0 limit name 0 limit)))
 
 (defun emacs-minibuffer-builtins--plain-list-completions (string collection predicate)
   "Collect the names completing STRING in the list COLLECTION, in reverse order."
