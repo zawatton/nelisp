@@ -4,6 +4,8 @@
 
 (require 'emacs-char-table)
 
+(declare-function nelisp--unicode-property-ref "ext:nelisp-runtime" (table char))
+
 (defun emacs-cc-chartab-1--optimize-owned-table (char-table test)
   "Optimize CHAR-TABLE with TEST when it has the owned topology."
   (when (emacs-char-table--owned-p char-table)
@@ -131,11 +133,16 @@ the Lisp functions shipped in the generated tables."
     (error "Invalid Unicode property table")))
 
 (defun emacs-cc-chartab-1--get (table char)
-  (emacs-cc-chartab-1--check-unicode-table table char)
-  (let ((value (aref table char)))
-    (if (eq (char-table-extra-slot table 1) 0)
-        (emacs-cc-chartab-1--decode (char-table-extra-slot table 4) value)
-      value)))
+  (let ((value (if (fboundp 'nelisp--unicode-property-ref)
+                   (nelisp--unicode-property-ref table char)
+                 table)))
+    (if (not (eq value table))
+        value
+      (emacs-cc-chartab-1--check-unicode-table table char)
+      (setq value (aref table char))
+      (if (eq (char-table-extra-slot table 1) 0)
+          (emacs-cc-chartab-1--decode (char-table-extra-slot table 4) value)
+        value))))
 
 (defun emacs-cc-chartab-1--encode (table value)
   (let ((encoder (char-table-extra-slot table 2)))

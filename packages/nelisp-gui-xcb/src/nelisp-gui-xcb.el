@@ -22,9 +22,15 @@
 ;; No live native pointer is installed while loading/baking this file.
 
 (declare-function ptr-read-u8 "ext:nelisp-runtime" (pointer offset))
+(declare-function ptr-read-u32 "ext:nelisp-runtime" (pointer offset))
 (declare-function ptr-read-u64 "ext:nelisp-runtime" (pointer offset))
 (declare-function syscall-direct "ext:nelisp-runtime"
                   (number a b c d e f))
+;; GNU defines this C variable with the value 1.  It is bound here rather
+;; than in emacs-c-vars-gnu.el, which is compiled into the binary, so that
+;; the GUI tab bar works without growing the binary payload.
+(defvar tab-bar-button-margin 1)
+
 (defvar nelisp-gui-xcb--calls (make-hash-table :test 'eq)
   "Process-local prepared scalar calls; never populated at image build time.")
 
@@ -126,6 +132,31 @@ and unsupported scalar signatures continue through the original provider."
                                       (or (nth 2 args) 0) (or (nth 3 args) 0)
                                       (or (nth 4 args) 0) (or (nth 5 args) 0)))))
         (if (eq (aref signature 0) :void) nil result)))))
+
+(defun nelisp-gui-xcb-widget-draw (widget cairo)
+  "Draw mapped GTK WIDGET into CAIRO after its parent has allocated it.
+GTK3 rejects `gtk_widget_draw' while a widget still has a pending allocation.
+Resolve the parent's resize first, then require a visible mapped allocation."
+  (when (and (integerp widget) (> widget 0))
+    (let ((allocation (nl-ffi-memory-allocate 16)))
+      (unwind-protect
+          (let* ((parent (nelisp-gui-xcb-call "gtk_widget_get_parent"
+                                              [:pointer :pointer] widget))
+                 (p (nl-ffi-memory-address allocation)))
+            (when (and (integerp parent) (> parent 0))
+              (nelisp-gui-xcb-call "gtk_container_check_resize" [:void :pointer] parent))
+            (nelisp-gui-xcb-call "gtk_widget_get_allocation" [:void :pointer :pointer]
+                                 widget p)
+            (when (and (= 1 (nelisp-gui-xcb-call "gtk_widget_get_visible"
+                                                 [:sint32 :pointer] widget))
+                       (= 1 (nelisp-gui-xcb-call "gtk_widget_get_mapped"
+                                                 [:sint32 :pointer] widget))
+                       (> (ptr-read-u32 p 8) 0)
+                       (> (ptr-read-u32 p 12) 0))
+              (nelisp-gui-xcb-call "gtk_widget_draw" [:void :pointer :pointer]
+                                   widget cairo)
+              t))
+        (nl-ffi-memory-release allocation)))))
 
 (defun nelisp-gui-xcb-bytes-number (bytes offset count)
   (let ((n 0))
