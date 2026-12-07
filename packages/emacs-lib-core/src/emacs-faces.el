@@ -52,6 +52,85 @@
     "Clear the shared face realization cache."
     (clrhash emacs-redisplay--face-cache)))
 
+(defvar emacs-faces--invalidation-pending nil
+  "Non-nil when a face changed since the face caches were last flushed.")
+(defvar emacs-faces--pending-recalc nil
+  "Faces whose spec was recalculated since the last flush.")
+(defvar emacs-faces--pending-native nil
+  "(FACE . FRAME) pairs changed natively since the last flush.")
+
+(defun emacs-faces--face-spec-recalc-after (&rest args)
+  "Record that `face-spec-recalc' ran; the caches are flushed lazily.
+ARGS is the argument list passed to `face-spec-recalc'.  Loading a
+package can recalculate hundreds of faces, so this only records the
+face; `emacs-faces-flush-pending-invalidation' does the work once, at
+the next face resolution."
+  (let ((face (car args)))
+    (when (symbolp face) (push face emacs-faces--pending-recalc)))
+  (setq emacs-faces--invalidation-pending t))
+
+(defun emacs-faces--native-attribute-after (&rest args)
+  "Record a low-level native face mutation; the caches are flushed lazily.
+ARGS follows `internal-set-lisp-face-attribute': FACE, ATTRIBUTE,
+VALUE, and optionally FRAME."
+  (let ((face (nth 0 args)))
+    (when (symbolp face)
+      (push (cons face (nth 3 args)) emacs-faces--pending-native)))
+  (setq emacs-faces--invalidation-pending t))
+
+(defun emacs-faces-flush-pending-invalidation ()
+  "Apply the face changes recorded since the last flush.
+Clears the face caches once and records the recalculated specs and the
+natively changed faces for the resolver."
+  (when emacs-faces--invalidation-pending
+    (let ((recalc emacs-faces--pending-recalc)
+          (native emacs-faces--pending-native))
+      (setq emacs-faces--invalidation-pending nil
+            emacs-faces--pending-recalc nil
+            emacs-faces--pending-native nil)
+      (emacs-redisplay-face-cache-clear)
+      (when (boundp 'emacs-redisplay--face-recalculated-specs)
+        (dolist (face recalc)
+          (puthash face (copy-tree (get face 'face-defface-spec))
+                   emacs-redisplay--face-recalculated-specs)))
+      (when (boundp 'emacs-redisplay--face-native-changed)
+        (let ((selected (and native (fboundp 'selected-frame)
+                             (condition-case nil (selected-frame) (error nil)))))
+          (dolist (entry native)
+            (puthash (list (car entry) (or (cdr entry) selected)) t
+                     emacs-redisplay--face-native-changed)))))))
+
+(defun emacs-faces--install-cache-invalidation-advice ()
+  "Invalidate face caches at the two low-level mutation boundaries.
+The public `set-face-attribute' row is pinned in the bake and must not
+be advised; these two lower-level functions are not pinned providers."
+  (dolist (entry '((face-spec-recalc . emacs-faces--face-spec-recalc-after)
+                   (internal-set-lisp-face-attribute
+                    . emacs-faces--native-attribute-after)))
+    (let ((function (car entry))
+          (advice (cdr entry)))
+      (when (and (fboundp function) (fboundp 'advice-add)
+                 (or (not (fboundp 'advice-member-p))
+                     (not (advice-member-p advice function))))
+        (advice-add function :after advice)))))
+
+;; The advice is installed when the first GUI frame is set up, not at load
+;; time.  Package loading in batch and terminal sessions can call the face
+;; mutators thousands of times, and even a trivial advice costs measurable
+;; time there.  In the GUI the frame exists before the user's init runs,
+;; so init's face definitions are still recorded.
+(defvar emacs-faces--advice-installed nil
+  "Non-nil once the face-cache invalidation advice is installed.")
+
+(defun emacs-faces-ensure-invalidation-advice ()
+  "Install the invalidation advice once and flush the face caches.
+Face changes made before this point were not recorded, so the caches
+are flushed once at the next face resolution."
+  (unless emacs-faces--advice-installed
+    (setq emacs-faces--advice-installed t)
+    (emacs-faces--install-cache-invalidation-advice)
+    (setq emacs-faces--invalidation-pending t)))
+
 (define-error 'emacs-faces-error "Face error")
 
 ;;;; --- predicates / lifecycle -----------------------------------------
@@ -102,7 +181,7 @@ no-op; existing attributes are preserved."
   "Return the active theme face spec for FACE, or nil."
   (let ((settings (get face 'theme-face))
         spec)
-    (dolist (theme custom-enabled-themes)
+    (dolist (theme (append custom-enabled-themes '(user)))
       (when (and (null spec) (assq theme settings))
         (setq spec (cdr (assq theme settings)))))
     spec))

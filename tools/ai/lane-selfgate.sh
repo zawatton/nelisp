@@ -22,7 +22,8 @@
 #            that passed on BASE_REF and fail here are reported as LOST
 #   size     make binary-size-ratchet
 #   unsafe   make unsafe-inventory
-#   ir       every row in tools/ai/selfgate/ir-baseline.tsv stays within
+#   ir       every row in tools/ai/selfgate/ir-baseline.tsv (row sk loads a
+#            generated Japanese UTF-8 source fixture) stays within
 #            +0.3% of its baseline Ir; every TARGET_ROW drops below baseline
 #
 # The receipt is written to bench/selfgate/receipt.txt.  Commit it alone, as
@@ -114,7 +115,11 @@ fi
 # The repository ratchets can already be red on the base (stale baselines),
 # so the lane is judged against the base's measured values, recorded in
 # tools/ai/selfgate/size-unsafe-baseline.tsv: payload bytes and the number of
-# files outside the unsafe kernel.  Any increase fails.
+# files outside the unsafe kernel.  The binary embeds the build-tree path
+# (about 35 times) and the git-describe version, and sections pad in 64-byte
+# steps, so the same source built in another directory moves the payload by
+# +-64 bytes.  The size check therefore allows 128 bytes (two padding steps)
+# over the base; the delta is always printed.  An unsafe increase fails.
 make -s binary-size-ratchet > "$work/size.log" 2>&1
 payload=$(grep -o 'payload (total minus .text) is [0-9]*' "$work/size.log" | grep -o '[0-9]*$' | head -1)
 make -s unsafe-inventory > "$work/unsafe.log" 2>&1
@@ -124,13 +129,25 @@ bpay=$(awk -F'\t' '$1=="payload"{print $2}' tools/ai/selfgate/size-unsafe-baseli
 bunsafe=$(awk -F'\t' '$1=="unsafe-files"{print $2}' tools/ai/selfgate/size-unsafe-baseline.tsv)
 if [ -z "$payload" ]; then
   if grep -q -i 'pass\|ok' "$work/size.log"; then note "ok size (ratchet passes)"; else fail "size: could not read the payload ($(tail -1 "$work/size.log" | cut -c1-100))"; fi
-elif [ "$payload" -gt "$bpay" ]; then fail "size: payload $payload bytes > base $bpay"
-else note "ok size (payload $payload <= base $bpay)"; fi
+elif [ "$payload" -gt $((bpay + 128)) ]; then fail "size: payload $payload bytes > base $bpay + 128"
+else note "ok size (payload $payload, base $bpay, delta $((payload - bpay)))"; fi
 if [ -z "$ufiles" ]; then fail "unsafe: could not read the inventory ($(tail -1 "$work/unsafe.log" | cut -c1-100))"
 elif [ "$ufiles" -gt "$bunsafe" ]; then fail "unsafe: $ufiles files outside the kernel > base $bunsafe"
 else note "ok unsafe ($ufiles <= base $bunsafe)"; fi
 
 # --- ir -------------------------------------------------------------------
+case " $targets " in
+  *" spp "*)
+    if taskset -c "${cpus%%[,-]*}" target/nelisp --cold-load-from build/nemacs-runtime.dump \
+        --eval "(progn (nemacs-runtime-dump-reinit)
+                       (unless (byte-code-function-p (symbol-function 'string-prefix-p))
+                         (error \"Expected baked string-prefix-p bytecode\"))
+                       (kill-emacs 0))" </dev/null; then
+      note "ok spp tier (bytecode)"
+    else
+      fail "spp tier: expected baked string-prefix-p bytecode"
+    fi ;;
+esac
 ir_once() {
   ( ulimit -v 8388608; SELFGATE_ROW=$1 SELFGATE_N=$2 taskset -c "${cpus%%[,-]*}" \
       valgrind --tool=callgrind --callgrind-out-file=/dev/null target/nelisp \
@@ -138,6 +155,9 @@ ir_once() {
       --eval "(progn (nemacs-runtime-dump-reinit) (load \"$PWD/tools/ai/selfgate/ir-rows.el\" nil t t) (selfgate-run))" \
       </dev/null 2>&1 ) | grep -a 'refs:' | awk '{gsub(",","",$NF); print $NF}'
 }
+# Row sk loads generated sources; generate them outside the measured process.
+export SELFGATE_SKDIR=$work/sk
+python3 tools/ai/selfgate/gen-sk-fixture.py "$SELFGATE_SKDIR" || fail "ir: could not generate the sk fixture"
 irtab=$work/ir.tsv; : > "$irtab"
 while IFS=$'\t' read -r row n baseline; do
   case "$row" in ''|'#'*) continue;; esac

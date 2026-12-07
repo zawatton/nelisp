@@ -67,7 +67,14 @@
     ;; 32B view into a FRESH box (one per call -> no shared-scratch
     ;; clobber when results are held live).
     (defun nl_vector_slot_ptr (sexp-ptr idx)
-      (let ((word (nl_vector_slot_word sexp-ptr idx)))
+      (let* ((class (logand sexp-ptr 7))
+             (word (cond
+                    ;; Direct vectorlike words already identify the backing object.
+                    ((= class 6)
+                     (heap-read-u64 (+ (- sexp-ptr 6) (* idx 8)) 8))
+                    ((= class 0)
+                     (heap-read-u64 (+ (heap-read-u64 sexp-ptr 8) (* idx 8)) 8))
+                    (t (nl_vector_slot_word sexp-ptr idx)))))
         (if (= (logand word 1) 0)
             ;; Semantic accessors accept the canonical vectorlike WORD.
             ;; Keep it intact instead of allocating a compatibility view.

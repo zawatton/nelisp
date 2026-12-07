@@ -274,8 +274,7 @@
       (nelisp-gui-xcb-call "cairo_save" [:void :pointer] cr)
       (nelisp-gui-xcb-call "cairo_translate" [:void :pointer :double :double]
                            cr (float (nth 1 box)) (float (nth 2 box)))
-      (nelisp-gui-xcb-call "gtk_widget_draw" [:void :pointer :pointer]
-                           (aref state 1) cr)
+      (nelisp-gui-xcb-widget-draw (aref state 1) cr)
       (nelisp-gui-xcb-call "cairo_restore" [:void :pointer] cr)))
   nelisp-gui-scrollbar--boxes)
 

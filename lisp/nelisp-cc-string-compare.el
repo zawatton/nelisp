@@ -23,16 +23,26 @@
          (if (and (>= ca 128) (>= cb 128))
              (m5_string_compare_range a 0 (m5_length a) b 0 (m5_length b) 0)
            (if (/= ca cb) (- ca cb) (- la lb))))))
-    (defun m5_string_compare_range (a sa ea b sb eb flags)
-      ;; Signed one-based mismatch index, zero for equal ranges. FLAGS bit 0
-      ;; promotes mixed unibyte characters for compare-strings; bit 1 folds
-      ;; ASCII case. The caller declines non-ASCII folding before any effect.
+    (defun m5_string_compare_upcase (table c unibyte-buffer)
+      (let* ((as-byte (if (< c 256) unibyte-buffer 0))
+             (key (if (and (= as-byte 1) (>= c 128)) (+ c 4194048) c))
+             (word (nl_char_table_get_raw_w table key 0))
+             (mapped (if (= (nl_val_tag word) 2) (nl_word_payload word) -1)))
+        (if (or (< mapped 0) (= mapped key)) c
+          (if (and (= as-byte 1) (>= mapped 128)) (logand mapped 255) mapped))))
+    (defun m5_string_compare_range (a sa ea b sb eb context)
+      ;; Signed one-based mismatch index, zero for equal ranges. CONTEXT 0
+      ;; preserves string-lessp ordering, 1 promotes raw bytes, and a case
+      ;; context cons also folds unequal characters through its upcase table.
       (let* ((ua (m5_unibyte_tag_p (heap-read-u64 a 0)))
              (ub (m5_unibyte_tag_p (heap-read-u64 b 0)))
              (pa (nl_bi_strptr a)) (pb (nl_bi_strptr b))
              (ia (if (= ua 1) sa (nl_u8_cidx_byte a 0 (m5_strlen a) 0 sa)))
              (ib (if (= ub 1) sb (nl_u8_cidx_byte b 0 (m5_strlen b) 0 sb)))
-             (na (- ea sa)) (nb (- eb sb)) (i 0) (r 0) (ca 0) (cb 0))
+             (na (- ea sa)) (nb (- eb sb)) (i 0) (r 0) (ca 0) (cb 0)
+             (upcase-table (if (> context 1) (nl_cons_car_word context) 0))
+             (unibyte-buffer (if (> context 1)
+                                 (if (= (nl_cons_cdr_word context) 3) 1 0) 0)))
         (seq
          (while (and (= r 0) (and (< i na) (< i nb)))
            (seq
@@ -44,12 +54,12 @@
             (if (= ub 1) (setq ib (+ ib 1))
               (seq (setq ib (+ ib (nl_u8_clen_at cb)))
                    (if (>= cb 128) (setq cb (nl_u8_decode b (- ib (nl_u8_clen_at cb)))) 0)))
-            (if (and (/= (logand flags 1) 0) (/= ua ub))
+            (if (/= context 0)
                 (seq (if (and (= ua 1) (>= ca 128)) (setq ca (+ ca 4194048)) 0)
                      (if (and (= ub 1) (>= cb 128)) (setq cb (+ cb 4194048)) 0)) 0)
-            (if (/= (logand flags 2) 0)
-                (seq (if (and (>= ca 97) (<= ca 122)) (setq ca (- ca 32)) 0)
-                     (if (and (>= cb 97) (<= cb 122)) (setq cb (- cb 32)) 0)) 0)
+            (if (and (/= upcase-table 0) (/= ca cb))
+                (seq (setq ca (m5_string_compare_upcase upcase-table ca unibyte-buffer))
+                     (setq cb (m5_string_compare_upcase upcase-table cb unibyte-buffer))) 0)
             (if (< ca cb) (setq r (- 0 (+ i 1)))
               (if (> ca cb) (setq r (+ i 1)) 0))
             (setq i (+ i 1))))
@@ -107,8 +117,7 @@
                        (let* ((r (if (= mode 0) (m5_string_order_words a b)
                                    (if (= mode 1) (m5_string_order_words b a)
                                      (m5_string_compare_range a sa ea b sb
-                                       (if (= mode 4) la eb)
-                                       (if (= (nl_val_tag fold) 0) 1 3))))))
+                                       (if (= mode 4) la eb) 1)))))
                          (if (= mode 3) (if (= r 0) 7 (+ (shl r 2) 1))
                            (if (= mode 4) (if (= r 0) 7 3)
                              (if (< r 0) 7 3))))))))))

@@ -88,7 +88,9 @@ operations; the symbol object itself never reaches Lisp."
       (let ((entry (nelisp-buffer-local--legacy-entry variable create)))
         (and entry (> (length entry) 6) (nelisp--record-ref entry 5)))
     (unless (symbolp variable) (signal 'wrong-type-argument (list 'symbolp variable)))
-    (let ((name (indirect-variable variable)))
+    ;; Reading slot 5 through the globals operation already follows aliases.
+    ;; Creation also needs the canonical name to validate and install the slot.
+    (let ((name (if create (indirect-variable variable) variable)))
       (when (and create (or (memq name '(nil t)) (keywordp name)
                             (nelisp--env-globals-op 'variable-entry-slot name 3)))
         (signal 'setting-constant (list variable)))
@@ -234,7 +236,15 @@ change the native multibyte table."
   (defvar enable-multibyte-characters t)
   (fset 'make-local-variable #'nelisp-buffer-local-make)
   (fset 'local-variable-p #'nelisp-buffer-local-p)
-  (fset 'default-value (lambda (variable) (nelisp-buffer-local-default 'symbol-value variable)))
+  (fset 'default-value
+        (lambda (variable)
+          (if (and (symbolp variable)
+                   (not (memq variable '(nil t)))
+                   (not (keywordp variable))
+                   (boundp 'nelisp--native-variable-aliases)
+                   nelisp--native-variable-aliases)
+              (nelisp--env-globals-op 'variable-default-value variable)
+            (nelisp-buffer-local-default 'symbol-value variable))))
   (fset 'default-boundp (lambda (variable) (nelisp-buffer-local-default 'boundp variable)))
   (fset 'set-default (lambda (variable value) (nelisp-buffer-local-default 'set variable value)))
   (fset 'kill-local-variable #'nelisp-buffer-local-kill))
