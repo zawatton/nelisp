@@ -1,0 +1,26 @@
+;;; par-primitive-advice-isolation.el --- Lisp primitive implementation calls -*- lexical-binding: t; -*-
+
+(dolist (primitive '(car cdr))
+  (let* ((head (symbol-function 'car))
+         (marker (copy-sequence "marker"))
+         (argument (cons 'direct 'tail))
+         (calls 0)
+         (observer (lambda (original cell)
+                     (when (and (consp cell)
+                                (or (eq cell argument)
+                                    (eq (funcall head cell) marker)))
+                       (setq calls (1+ calls)))
+                     (funcall original cell)))
+         format-value internal-calls direct-value direct-calls)
+    (advice-add primitive :around observer)
+    (unwind-protect
+        (progn
+          (setq calls 0)
+          (setq format-value (format "%1$-8S %.2f" marker 1.2)
+                internal-calls calls)
+          (setq calls 0)
+          (setq direct-value (funcall (symbol-function primitive) argument)
+                direct-calls calls))
+      (advice-remove primitive observer))
+    (prin1 (list primitive format-value internal-calls direct-value direct-calls))
+    (terpri)))
