@@ -42,3 +42,8 @@ dfv	20000	13778
 wlp	20000	34460
 # Ordinary record type-of on r67, with the row loaded from source.
 to	20000	9915
+
+# String comparisons measured on r67 (cd6e90d50), Callgrind 3.24.0.
+# Three fresh pairs per row: spp 35572..35572; cmps 237796..237797.
+spp	20000	35572
+cmps	2000	237796

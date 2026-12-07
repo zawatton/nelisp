@@ -23918,19 +23918,28 @@ eval applyfn.")
                  (from2 (bf_compare_strings_bound start2 len2 0))
                  (to2 (bf_compare_strings_bound end2 len2 1)))
             (if (= (bf_compare_strings_range_p second start2 end2 from2 to2 len2) 0) 0
-              (if (/= (nl_val_tag fold) 0)
-                  ;; The current buffer case table is prepared by the Lisp
-                  ;; case-conversion implementation when folding is requested.
-                  (nl_argframe_list_only
-                   (wf_slow_named_w args env 3255381746650998126 3271146467178147683
-                                    3275075077941654643 49 25))
-                (let* ((r (m5_string_compare_range first from1 to1 second from2 to2 1)))
-                  (if (= r 0) 7 (wf_write_int_w 0 r)))))))))
-    (defun bf_compare_strings_ascii_w (first second)
-      ;; With default bounds, equal ASCII bytes are equal characters.
-      ;; An encountered non-ASCII byte requires the character iterator.
+              (if (= (nl_val_tag fold) 0)
+                  (let* ((fast (if (and (= from1 0) (= from2 0))
+                                   (bf_compare_strings_ascii_w first to1 second to2) 0)))
+                    (if (/= fast 0) fast
+                      (let* ((r (m5_string_compare_range first from1 to1 second from2 to2 1)))
+                        (if (= r 0) 7 (wf_write_int_w 0 r)))))
+                (nl_argframe_list_only
+                 (let* ((context (wf_slow_named_w 3 env 3255381746650998126
+                                                 3271146467178147683 7957688113213694307
+                                                 1954047348 28)))
+                   (if (= context 0) 0
+                     (if (and (= (nl_val_tag context) 7)
+                              (= (nl_val_tag (nl_cons_car_word context)) 9))
+                         (let* ((r (m5_string_compare_range first from1 to1 second from2 to2 context)))
+                           (if (= r 0) 7 (wf_write_int_w 0 r)))
+                       ;; Keep the reference for bootstrap and old sparse tables.
+                       (wf_slow_named_w args env 3255381746650998126 3271146467178147683
+                                        3275075077941654643 49 25)))))))))))
+    (defun bf_compare_strings_ascii_w (first n second m)
+      ;; For ranges starting at zero, bytes and character positions agree
+      ;; until either string presents a non-ASCII byte.
       (let* ((p (nl_bi_strptr first)) (q (nl_bi_strptr second))
-             (n (nl_bi_strlen first)) (m (nl_bi_strlen second))
              (limit (if (< n m) n m))
              (i 0) (a 0) (b 0))
         (seq
@@ -23956,7 +23965,8 @@ eval applyfn.")
                    (fold (if (= optional 0) 3 optional))
                    (fast (if (and (= start1 3) (= end1 3)
                                   (= start2 3) (= end2 3) (= fold 3))
-                             (bf_compare_strings_ascii_w first second) 0)))
+                             (bf_compare_strings_ascii_w first (nl_bi_strlen first)
+                                                         second (nl_bi_strlen second)) 0)))
               (if (/= fast 0) fast
                 (bf_compare_strings_checked_w args env
                   first start1 end1 second start2 end2 fold)))))))
