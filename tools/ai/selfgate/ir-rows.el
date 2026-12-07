@@ -400,6 +400,51 @@ defcustom and defun evaluation."
       (let ((ansi-color-context nil))
         (setq selfgate-sink (funcall step string))))))
 
+(defconst selfgate-fill-text
+  (concat "This public fixture uses ordinary prose so the filler must find several natural breaks. "
+          "The second sentence gives the paragraph enough words to wrap across several lines. "
+          "The third sentence keeps the text long enough to test where a final shorter line can begin cleanly."))
+
+(defun selfgate-fil (n)
+  "Fill a fresh paragraph at column 70 and check its line count."
+  (unless (fboundp 'fill-region) (load "fill" nil t))
+  (require 'bytecomp)
+  (let ((step (byte-compile
+               (lambda (text)
+                 (with-temp-buffer
+                   (let ((fill-column 70) (sentence-end-double-space t))
+                     (insert text)
+                     (fill-region (point-min) (point-max))
+                     (count-lines (point-min) (point-max))))))))
+    (unless (byte-code-function-p step)
+      (error "Expected byte-compiled fil step"))
+    (setq selfgate-sink (funcall step selfgate-fill-text))
+    (dotimes (_ n)
+      (setq selfgate-sink (funcall step selfgate-fill-text)))
+    (unless (= selfgate-sink 4)
+      (error "Unexpected filled line count: %S" selfgate-sink))))
+
+(defun selfgate-dmm (n)
+  "Expand and evaluate one minor-mode definition with a three-line docstring."
+  (unless (fboundp 'fill-region) (load "fill" nil t))
+  (require 'easy-mmode)
+  (require 'bytecomp)
+  (let ((form '(define-minor-mode selfgate-fixture-mode
+                 "Toggle the fixture mode.
+This mode demonstrates a generated docstring.
+It uses ordinary prose and a public fixture."))
+        (step (byte-compile (lambda (definition)
+                              (eval (macroexpand-1 definition) t)))))
+    (unless (byte-code-function-p step)
+      (error "Expected byte-compiled dmm step"))
+    (funcall step form)
+    (dotimes (_ n)
+      (funcall step form))
+    (setq selfgate-sink (documentation 'selfgate-fixture-mode t))
+    (unless (and (string-prefix-p "Toggle the fixture mode." selfgate-sink)
+                 (string-search "ARG" selfgate-sink))
+      (error "Unexpected generated docstring: %S" selfgate-sink))))
+
 (defun selfgate-run ()
   "Run the row named by SELFGATE_ROW for SELFGATE_N iterations."
   (setq gc-cons-threshold most-positive-fixnum)

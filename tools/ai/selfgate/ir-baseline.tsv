@@ -66,3 +66,9 @@ cb	20000	681
 fx	20000	0
 sps	2000	110637
 aca	1	533716534
+# Paragraph filling on r81 (5d500caaa), Callgrind 3.24.0, CPU 0.
+# Byte-compiled steps, medians of three fresh N=0/N=32 pairs.
+# fil repeat range 99681024..99681327.
+fil	32	99681130
+# dmm repeat range 58751911..58752837.
+dmm	32	58752270
