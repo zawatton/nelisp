@@ -241,6 +241,14 @@ defcustom and defun evaluation."
     (dotimes (_ n)
       (setq selfgate-sink (type-of object)))))
 
+(defun selfgate-csv (n)
+  "Set fill-column through Customize N times after one warm-up call."
+  (customize-set-variable 'fill-column 70)
+  (dotimes (_ n)
+    (customize-set-variable 'fill-column 70))
+  (unless (= (default-value 'fill-column) 70)
+    (error "Customize did not set the default fill-column")))
+
 (defun selfgate-run ()
   "Run the row named by SELFGATE_ROW for SELFGATE_N iterations."
   (setq gc-cons-threshold most-positive-fixnum)
