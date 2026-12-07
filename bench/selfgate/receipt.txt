@@ -1,10 +1,10 @@
 selfgate-receipt v1
 status: FAIL
-tree: 9d159d135afb3f0dec77bfacbdc97055bd100475
-commit: 630b6bb448a56b10b7367e6af8b955340928d0d1
+tree: 8b5c4d81c1b56523f8a1349551af4a140854f57f
+commit: d53375d0e6805b17025d025522bae7f176710c84
 base: 5d500caaa88086483afdfb2bdbab4cb268a9a0f5
 targets: apr
-date: 2026-12-07T14:35Z
+date: 2026-12-07T15:04Z
 ok vendor
 ok rust
 ok pins
@@ -12,54 +12,56 @@ ok goldens (1 checked with GNU Emacs 31.1)
 ok par (ROWS=297 MATCH=294)
 ok size (payload 12114471, base 12142181, delta -27710)
 ok unsafe (4 <= base 4)
-FAIL ir: fa +0.31% (139637 vs 139209 Ir), limit +0.3%
-FAIL ir: csv +39.04% (207066 vs 148922 Ir), limit +0.3%
-FAIL ir: aca +23.86% (661065633 vs 533716534 Ir), limit +0.3%
-ir rows: mapc +0.00% la -0.03% vp +0.00% hp +0.00% sm +0.00% dv +0.00% fa +0.31% sl +0.00% pe +0.01% native-fx -0.03% df -0.09% rd +0.00% ri +0.02% sf -0.00% mc -0.00% bs -0.16% pp -0.10% fs -0.13% fl -0.04% jp +0.03% js -0.11% sk -0.44% cs +0.01% fw +0.08% bw +0.08% cap -0.04% wtb +0.03% blv +0.01% dfv +0.00% wlp +0.00% to +0.00% spp +0.00% cmps +0.04% csv +39.04% gcp +0.00% cup +0.00% ucj +0.00% pbs -0.06% pbb +0.05% ac +0.00% ap -nan% cb +0.00% fx -nan% sps -2.25% aca +23.86% apr -98.32% 
+FAIL ir: fa +0.31% (139639 vs 139209 Ir), limit +0.3%
+FAIL ir: aca +24.02% (661916301 vs 533716534 Ir), limit +0.3%
+ir rows: mapc +0.01% la -0.04% vp +0.00% hp +0.00% sm +0.01% dv +0.01% fa +0.31% sl +0.00% pe +0.01% native-fx +0.00% df -0.08% rd +0.00% ri +0.02% sf +0.00% mc -0.00% bs -0.16% pp -0.10% fs -0.13% fl -0.04% jp +0.00% js -0.11% sk -0.40% cs +0.00% fw +0.06% bw +0.06% cap +0.00% wtb +0.03% blv +0.00% dfv +0.00% wlp +0.00% to +0.00% spp +0.00% cmps +0.04% csv -0.05% gcp +0.00% cup +0.00% ucj +0.00% pbs -0.07% pbb +0.06% ac +0.00% ap -nan% cb +0.00% fx -nan% sps -2.26% aca +24.02% apr -98.32% 
+note fa audit: untreated r81 (5d500caaa) 139638 Ir/call, branch gate 139639 Ir/call, pinned 139209. An earlier same-environment pair measured 139637 Ir/call on both builds.
+note aca audit: untreated r81 measured 663211008 Ir/call on this host, against the 533716534 pin.
+note csv audit: paired Callgrind traces before the build fix measured 207256 Ir/call on r81 and 207055 on the branch. Neither entered the apropos or obarray walker.
 ir-table:
-  mapc	81195	81196	+0.00
-  la	62848	62827	-0.03
+  mapc	81195	81200	+0.01
+  la	62848	62825	-0.04
   vp	1302	1302	+0.00
   hp	1339	1339	+0.00
-  sm	17171	17171	+0.00
-  dv	8394	8394	+0.00
-  fa	139209	139637	+0.31
+  sm	17171	17172	+0.01
+  dv	8394	8395	+0.01
+  fa	139209	139639	+0.31
   sl	1918	1918	+0.00
-  pe	465704	465735	+0.01
-  native-fx	3389	3388	-0.03
-  df	1216855	1215818	-0.09
-  rd	37574721655	37575058324	+0.00
-  ri	1917237329	1917525849	+0.02
-  sf	766082586	766081896	-0.00
-  mc	363148136	363147601	-0.00
-  bs	502383296	501572514	-0.16
-  pp	142666100	142516717	-0.10
-  fs	735686631	734697241	-0.13
-  fl	2132669770	2131888395	-0.04
-  jp	152308500	152358265	+0.03
-  js	85007100	84916930	-0.11
-  sk	862091784	858277664	-0.44
-  cs	14639	14640	+0.01
-  fw	39518	39548	+0.08
-  bw	39840	39872	+0.08
-  cap	788701	788353	-0.04
-  wtb	1498009	1498415	+0.03
-  blv	14539	14540	+0.01
+  pe	465704	465739	+0.01
+  native-fx	3389	3389	+0.00
+  df	1216855	1215828	-0.08
+  rd	37574721655	37575066607	+0.00
+  ri	1917237329	1917532678	+0.02
+  sf	766082586	766082882	+0.00
+  mc	363148136	363147868	-0.00
+  bs	502383296	501598121	-0.16
+  pp	142666100	142517732	-0.10
+  fs	735686631	734697177	-0.13
+  fl	2132669770	2131913426	-0.04
+  jp	152308500	152312128	+0.00
+  js	85007100	84915645	-0.11
+  sk	862091784	858672883	-0.40
+  cs	14639	14639	+0.00
+  fw	39518	39542	+0.06
+  bw	39840	39865	+0.06
+  cap	788701	788720	+0.00
+  wtb	1498009	1498397	+0.03
+  blv	14539	14539	+0.00
   dfv	12782	12782	+0.00
   wlp	12065	12065	+0.00
   to	7843	7843	+0.00
   spp	11210	11210	+0.00
-  cmps	52816	52836	+0.04
-  csv	148922	207066	+39.04
+  cmps	52816	52835	+0.04
+  csv	148922	148849	-0.05
   gcp	41211	41212	+0.00
-  cup	47305	47307	+0.00
+  cup	47305	47306	+0.00
   ucj	8013	8013	+0.00
-  pbs	672562	672136	-0.06
-  pbb	12635870	12641871	+0.05
+  pbs	672562	672119	-0.07
+  pbb	12635870	12643153	+0.06
   ac	7096	7096	+0.00
   ap	0	0	-nan
   cb	681	681	+0.00
   fx	0	0	-nan
-  sps	110637	108144	-2.25
-  aca	533716534	661065633	+23.86
-  apr	676245826	11365953	-98.32
+  sps	110637	108142	-2.26
+  aca	533716534	661916301	+24.02
+  apr	676245826	11365934	-98.32
