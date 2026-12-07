@@ -35,7 +35,7 @@
     (aset (caar (plist-get contract :exports)) 0 ?X)
     (should (equal (plist-get (nelisp-native-value-abi-preparation-contract)
                               :exports)
-                   '(("nc_run" text 7) ("nl_native_call_word_v3" text 6))))
+                   '(("nc_run_words_v3" text 6) ("nl_native_call_word_v3" text 6))))
     (should-not (nelisp-native-value-abi-preparation-id-matches-p id))))
 
 (ert-deftest nelisp-native-load-preparation-manifest-abi-admission ()

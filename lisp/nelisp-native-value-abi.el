@@ -10,7 +10,7 @@
   "Artifact ID reserved for the coordinated value-layout activation.")
 
 (defconst nelisp-native-value-abi--exports
-  '(("nc_run" text 7)
+  '(("nc_run_words_v3" text 6)
     ("nl_native_call_word_v3" text 6))
   "Value-bearing entry points in the new native row ABI.
 This inventory describes the planned contract, including the WORD provider
