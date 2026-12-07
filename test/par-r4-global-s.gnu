@@ -1,0 +1,5 @@
+(initially-bound s nil)
+(initially-bound sym nil)
+(initially-bound needed nil)
+(initially-bound output nil)
+(after-defvar par-r4-initial-value)
