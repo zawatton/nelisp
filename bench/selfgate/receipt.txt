@@ -1,0 +1,76 @@
+selfgate-receipt v1
+status: FAIL
+tree: a26ac13b643abe9f47ef1c9198106ca163e083b4
+commit: 60d3d7883a979c956dc2ccd615811369ab36747f
+base: 5d500caaa88086483afdfb2bdbab4cb268a9a0f5
+targets: smf smg
+date: 2026-12-07T15:36Z
+ok vendor
+ok rust
+ok pins
+ok goldens (1 checked with GNU Emacs 31.1)
+ok par (ROWS=297 MATCH=294)
+ok size (payload 12111655, base 12142181, delta -30526)
+ok unsafe (4 <= base 4)
+FAIL ir: fa +0.31% (139639 vs 139209 Ir), limit +0.3%
+FAIL ir: csv +39.04% (207055 vs 148922 Ir), limit +0.3%
+FAIL ir: aca +22.68% (654753625 vs 533716534 Ir), limit +0.3%
+ir rows: mapc +0.00% la -0.03% vp +0.00% hp +0.00% sm -23.27% dv -0.06% fa +0.31% sl +0.00% pe -0.10% native-fx -0.03% df -0.09% rd +0.00% ri +0.01% sf +0.01% mc -0.00% bs -0.16% pp -0.10% fs -0.13% fl -0.04% jp -0.00% js -0.00% sk -0.44% cs +0.00% fw -0.17% bw -0.18% cap -0.04% wtb +0.01% blv +0.00% dfv +0.00% wlp +0.00% to +0.00% spp +0.00% cmps -0.02% csv +39.04% gcp -0.01% cup -0.01% ucj +0.00% pbs -0.02% pbb -0.01% ac -0.01% ap -nan% cb +0.00% fx -nan% sps -2.30% aca +22.68% smf -21.96% smg -2.36%
+ir-table:
+  mapc	81195	81195	+0.00
+  la	62848	62827	-0.03
+  vp	1302	1302	+0.00
+  hp	1339	1339	+0.00
+  sm	17171	13176	-23.27
+  dv	8394	8389	-0.06
+  fa	139209	139639	+0.31
+  sl	1918	1918	+0.00
+  pe	465704	465226	-0.10
+  native-fx	3389	3388	-0.03
+  df	1216855	1215699	-0.09
+  rd	37574721655	37575046118	+0.00
+  ri	1917237329	1917500937	+0.01
+  sf	766082586	766142361	+0.01
+  mc	363148136	363147458	-0.00
+  bs	502383296	501589849	-0.16
+  pp	142666100	142517764	-0.10
+  fs	735686631	734709621	-0.13
+  fl	2132669770	2131753708	-0.04
+  jp	152308500	152308161	-0.00
+  js	85007100	85003585	-0.00
+  sk	862091784	858316543	-0.44
+  cs	14639	14639	+0.00
+  fw	39518	39449	-0.17
+  bw	39840	39768	-0.18
+  cap	788701	788354	-0.04
+  wtb	1498009	1498099	+0.01
+  blv	14539	14539	+0.00
+  dfv	12782	12782	+0.00
+  wlp	12065	12065	+0.00
+  to	7843	7843	+0.00
+  spp	11210	11210	+0.00
+  cmps	52816	52803	-0.02
+  csv	148922	207055	+39.04
+  gcp	41211	41207	-0.01
+  cup	47305	47301	-0.01
+  ucj	8013	8013	+0.00
+  pbs	672562	672397	-0.02
+  pbb	12635870	12634615	-0.01
+  ac	7096	7095	-0.01
+  ap	0	0	-nan
+  cb	681	681	+0.00
+  fx	0	0	-nan
+  sps	110637	108088	-2.30
+  aca	533716534	654753625	+22.68
+  smf	18182	14189	-21.96
+  smg	22009	21489	-2.36
+
+notes:
+  Untouched r81 control commit 5d500caaa88086483afdfb2bdbab4cb268a9a0f5
+  The control used CPU 1 during rd and the closing portion of the gate to avoid CPU contention.
+  row	pinned baseline Ir	untouched base Ir	candidate Ir
+  fa	139209	139638	139639
+  csv	148922	207022	207055
+  aca	533716534	662066609	654753625
+  ap aborted on both builds before the measured loop with void-variable (selfgate-apply-function).
+  fx aborted on both builds before the measured loop with void-variable (selfgate-fx-countdown-key).
