@@ -349,6 +349,9 @@ defcustom and defun evaluation."
     (funcall loop 2)
     (funcall loop n)))
 
+(defvar selfgate-apply-function (symbol-function '+))
+(defvar selfgate-apply-arguments '(1 2))
+
 (defun selfgate-ap (n)
   "Spread a run-time argument list to the variadic addition subr."
   (let ((loop (byte-compile
@@ -368,6 +371,9 @@ defcustom and defun evaluation."
                     (setq selfgate-sink (current-buffer) count (1- count)))))))
     (funcall loop 2)
     (funcall loop n)))
+
+(defvar nelisp--fx-table)
+(defvar selfgate-fx-countdown-key (list 'selfgate-fx-countdown))
 
 (defun selfgate-fx (n)
   "Call a prepared function between writes to a separate FX countdown."

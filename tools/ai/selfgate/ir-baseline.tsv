@@ -61,6 +61,7 @@ ucj	20000	8013
 pbs	1000	670836
 pbb	10	12637150
 ac	20000	7095
-ap	20000	0
+# ap and fx remeasured on the r78 control with the original fixtures.
+ap	20000	2049
 cb	20000	681
-fx	20000	0
+fx	20000	4024
