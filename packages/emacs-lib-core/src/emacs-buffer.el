@@ -247,6 +247,19 @@ zero-based half-open ranges.")
                 (setq lo (1+ middle)))))
           (aref cursors lo)))))))
 
+(defun emacs-buffer--add-string-run (ext intervals start end plist)
+  "Update EXT, appending directly when the new run follows INTERVALS."
+  (if (null intervals)
+      (emacs-buffer--set-ext-text-props ext (list (emacs-buffer--tp-cell start end plist)))
+    (let* ((index (emacs-buffer--string-run-index ext intervals))
+           (last (aref (cdr index) (1- (car index)))))
+      (if (>= start (cadar last))
+          (let ((cursor (list (emacs-buffer--tp-cell start end plist))))
+            (emacs-buffer--string-index-push index cursor)
+            (setcdr last cursor))
+        (emacs-buffer--set-string-runs
+         ext (emacs-buffer--tp-add intervals start end plist))))))
+
 (defvar emacs-buffer--indirect-base-by-name (make-hash-table :test 'equal)
   "Hash indirect buffer name -> base buffer.
 This complements `emacs-buffer--state' for runtimes where the current buffer
@@ -1799,10 +1812,7 @@ keeping string property state weakly keyed by string identity."
              (puthash string ext emacs-buffer--string-state))
            (pcase operation
              ((or 'put 'add)
-              (emacs-buffer--set-string-runs
-               ext (if intervals
-                       (emacs-buffer--tp-add intervals start end payload)
-                     (list (emacs-buffer--tp-cell start end payload)))))
+              (emacs-buffer--add-string-run ext intervals start end payload))
              ('remove
               (emacs-buffer--set-string-runs
                ext (emacs-buffer--tp-remove intervals start end
