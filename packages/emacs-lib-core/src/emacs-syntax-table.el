@@ -512,6 +512,10 @@ nesting, escapes and continuation states use the raw syntax flag bits."
           (and parse-sexp-lookup-properties
                (or buffer (not (fboundp 'nelisp-syntax-table-properties-p))
                    (nelisp-syntax-table-properties-p))))
+         (plain-limit (and (not parse-sexp-lookup-properties)
+                           (if nelisp--syntax-propertize-limit
+                               (min n (- nelisp--syntax-propertize-limit offset))
+                             n)))
          (ascii (emacs-syntax-table--parse-ascii-codes tbl))
          (depth (if (integerp (nth 0 state)) (nth 0 state) 0))
          (mindepth depth)
@@ -534,7 +538,11 @@ nesting, escapes and continuation states use the raw syntax flag bits."
       (when (and nelisp--syntax-propertize-limit
                  (>= abs nelisp--syntax-propertize-limit))
         (nelisp--syntax-propertize-at abs)
-        (setq ascii (emacs-syntax-table--parse-ascii-codes tbl)))
+        (setq ascii (emacs-syntax-table--parse-ascii-codes tbl)
+              plain-limit (and (not parse-sexp-lookup-properties)
+                               (if nelisp--syntax-propertize-limit
+                                   (min n (- nelisp--syntax-propertize-limit offset))
+                                 n))))
       (setq ch (aref region i)
             raw (if (and (not parse-sexp-lookup-properties) (< ch 128))
                     (aref ascii ch)
@@ -557,6 +565,16 @@ nesting, escapes and continuation states use the raw syntax flag bits."
        ((and afterq (or (not incomment) comment-escape))
         (setq afterq nil quoted-syntax nil)
         (unless (or instr incomment tok-start) (setq tok-start abs)))
+       ((and plain-limit (or instr incomment) (< raw 7))
+        ;; ASCII characters in these classes cannot end the current
+        ;; string or comment, and cannot start an escape or comment pair.
+        (setq afterq nil)
+        (let ((next (1+ i)))
+          (while (and (< next plain-limit)
+                      (let ((c (aref region next)))
+                        (and (< c 128) (< (aref ascii c) 7))))
+            (setq next (1+ next)))
+          (setq i (1- next))))
        (instr
         (cond
          ((memq code '(9 10)) (setq afterq t quoted-syntax raw))
@@ -653,7 +671,15 @@ nesting, escapes and continuation states use the raw syntax flag bits."
           (when (and targetdepth (= depth targetdepth))
             (setq stop-pos (1+ abs) done t)))
          ((memq code '(2 3))
-          (unless tok-start (setq tok-start abs)))
+          (unless tok-start (setq tok-start abs))
+          (when (and plain-limit (< raw 16))
+            (let ((next (1+ i)))
+              (while (and (< next plain-limit)
+                          (let ((c (aref region next)))
+                            (and (< c 128)
+                                 (memq (aref ascii c) '(2 3 6)))))
+                (setq next (1+ next)))
+              (setq i (1- next)))))
          ((and (= code 6) tok-start))
          (t
           (when (integerp tok-start) (setq last-sexp tok-start last-start tok-start))
