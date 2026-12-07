@@ -66,3 +66,7 @@ cb	20000	681
 fx	20000	0
 sps	2000	110637
 aca	1	533716534
+
+# Face attributes on r81 (5d500caaa), Callgrind 3.24.0.
+sfa	2000	309502
+fss	2000	705624

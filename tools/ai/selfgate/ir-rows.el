@@ -400,6 +400,31 @@ defcustom and defun evaluation."
       (let ((ansi-color-context nil))
         (setq selfgate-sink (funcall step string))))))
 
+(defun selfgate-face-workload (n work)
+  "Run byte-compiled face WORK N times, checking its weight result."
+  (require 'bytecomp)
+  (let ((step (byte-compile work)))
+    (unless (and (byte-code-function-p step) (eq (funcall step) 'bold))
+      (error "Face benchmark did not return bold from bytecode"))
+    (dotimes (_ n)
+      (setq selfgate-sink (funcall step)))))
+
+(defun selfgate-sfa (n)
+  "Set and read attributes of a face."
+  (selfgate-face-workload
+   n '(lambda ()
+        (make-face 'p8-face)
+        (set-face-attribute 'p8-face nil
+                            :foreground "red" :weight 'bold :slant 'italic)
+        (face-attribute 'p8-face :weight))))
+
+(defun selfgate-fss (n)
+  "Set a face spec and read the resulting face weight."
+  (selfgate-face-workload
+   n '(lambda ()
+        (face-spec-set 'p8-face2 '((t (:foreground "blue" :weight bold))))
+        (face-attribute 'p8-face2 :weight nil t))))
+
 (defun selfgate-run ()
   "Run the row named by SELFGATE_ROW for SELFGATE_N iterations."
   (setq gc-cons-threshold most-positive-fixnum)
