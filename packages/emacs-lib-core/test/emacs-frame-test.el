@@ -16,10 +16,12 @@
 (require 'cl-lib)
 (require 'emacs-frame)
 (require 'emacs-frame-pixels)
+(require 'emacs-frame-builtins)
 ;; Bound dynamically by the mini-window tests below; emacs-minibuffer.el
 ;; is not loaded here, so declare them special.
 (defvar emacs-minibuffer--window)
 (defvar emacs-minibuffer--depth)
+(defvar nelisp-gui-frontend--redisplay)
 
 ;;; Fresh-world fixture
 
@@ -345,6 +347,43 @@
       (should (emacs-frame-capability-p 'frame-create))
       (should (emacs-frame-capability-p 'frame-resize))
       (should-not (emacs-frame-capability-p 'truecolor)))))
+
+(ert-deftest emacs-frame-pixels-posn-at-point-falls-back-to-visible-cells ()
+  (let* ((window (emacs-window--make-leaf nil 80 5))
+         (cell (list window 1 20 30 8 16 2 3 "abc" 2)))
+    (let ((nelisp-gui-frontend--redisplay t))
+      (cl-letf (((symbol-function 'emacs-window-selected-window)
+                 (lambda () window))
+                ((symbol-function 'emacs-frame-pixels-query)
+                 (lambda (operation &rest _args)
+                   (pcase operation
+                     (:cell-at-point nil)
+                     (:cells (list cell))
+                     (:row-y-correction 0))))
+                ((symbol-function 'emacs-frame-pixels-cell-posn)
+                 (lambda (candidate &rest _args) candidate)))
+        (should (eq cell (emacs-frame-pixels-posn-at-point 2 window)))))))
+
+(ert-deftest emacs-frame-builtins-xcb-edges-use-shared-pixel-geometry ()
+  (emacs-frame-test--with-fresh-world
+    (let ((frame (emacs-frame-selected-frame)))
+      (emacs-frame-set-frame-position frame 12 23)
+      (should (equal '(12 23 652 407)
+                     (emacs-frame-builtins--xcb-frame-edges frame 'inner-edges)))
+      (should-error (emacs-frame-builtins--xcb-frame-edges frame 'bad-edge-type)))))
+
+(ert-deftest emacs-frame-tab-bar-button-margin-has-gnu-default ()
+  (should (boundp 'tab-bar-button-margin))
+  (should (= tab-bar-button-margin 1)))
+
+(ert-deftest emacs-frame-fringe-bitmap-registration-is-queryable ()
+  (let ((bitmap 'emacs-frame-test--bitmap))
+    (unwind-protect
+        (progn
+          (define-fringe-bitmap bitmap [255 0] 2 8 'center)
+          (should (fringe-bitmap-p bitmap)))
+      (when (fboundp 'destroy-fringe-bitmap)
+        (destroy-fringe-bitmap bitmap)))))
 
 (provide 'emacs-frame-test)
 ;;; emacs-frame-test.el ends here

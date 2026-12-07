@@ -63,32 +63,129 @@ When POSITION is omitted, use point."
         (backward-char 1))
       (point))))
 
+(defun emacs-cc-indent-1--invisible-position-p (position)
+  "Return non-nil when POSITION is hidden by text or an overlay."
+  (or (and (fboundp 'emacs-redisplay--invisible-at-p)
+           (emacs-redisplay--invisible-at-p
+            position (current-buffer)
+            (and (fboundp 'overlays-at) (overlays-at position))))
+      (and (fboundp 'invisible-p) (invisible-p position))))
+
+(defun emacs-cc-indent-1--invisibility-boundary (position backward limit)
+  "Return the nearest invisibility boundary from POSITION toward LIMIT."
+  (let ((overlays (and (fboundp 'overlays-at) (overlays-at position)))
+        boundary)
+    (dolist (overlay overlays)
+      (when (overlay-get overlay 'invisible)
+        (let ((candidate (if backward
+                             (overlay-start overlay)
+                           (overlay-end overlay))))
+          (when candidate
+            (if backward
+                (when (and (< candidate position) (>= candidate limit)
+                           (or (null boundary) (> candidate boundary)))
+                  (setq boundary candidate))
+              (when (and (> candidate position) (<= candidate limit)
+                         (or (null boundary) (< candidate boundary)))
+                (setq boundary candidate)))))))
+    (or boundary
+        (and (fboundp 'emacs-redisplay--invisibility-boundary)
+             (emacs-redisplay--invisibility-boundary
+              position (current-buffer) backward limit))
+        (if backward
+            (or (and (fboundp 'previous-single-property-change)
+                     (previous-single-property-change
+                      position 'invisible nil limit))
+                (and (fboundp 'previous-overlay-change)
+                     (previous-overlay-change position))
+                limit)
+          (or (and (fboundp 'next-single-property-change)
+                   (next-single-property-change position 'invisible nil limit))
+              (and (fboundp 'next-overlay-change)
+                   (next-overlay-change position))
+              limit)))))
+
+(defun emacs-cc-indent-1--visible-line-step (position direction minimum maximum)
+  "Return the next visible logical line position from POSITION in DIRECTION."
+  (save-excursion
+    (goto-char position)
+    (let ((candidate
+           (if (< direction 0)
+               (if (<= position minimum)
+                   minimum
+                 (goto-char (1- position))
+                 (emacs-cc-indent-1--line-start))
+             (goto-char position)
+             (while (and (< (point) maximum) (not (eq (char-after) ?\n)))
+               (forward-char 1))
+             (if (and (< (point) maximum) (eq (char-after) ?\n))
+                 (1+ (point))
+               nil))))
+      (while (and (integerp candidate)
+                  (if (< direction 0) (> candidate minimum)
+                    (< candidate maximum))
+                  (emacs-cc-indent-1--invisible-position-p candidate))
+        (let ((boundary
+               (emacs-cc-indent-1--invisibility-boundary
+                candidate (< direction 0)
+                (if (< direction 0) minimum maximum))))
+          (if (< direction 0)
+              (setq candidate
+                    (emacs-cc-indent-1--line-start
+                     (max minimum (min maximum (1- (min candidate boundary))))))
+            (setq candidate
+                  (max candidate
+                       (min maximum (if (> boundary candidate)
+                                        boundary (1+ candidate))))))))
+      candidate)))
+
 (defun emacs-cc-indent-1--vertical-motion (lines &optional cur-col)
-  "Move point by LINES no-wrap lines and return the number traversed.
-CUR-COL is accepted for compatibility but does not affect destinations."
+  "Move point by LINES displayed lines and return the number traversed.
+Use the GUI row matrix when available, and skip hidden runs when requested."
   (let* ((cols (and (consp lines) (car lines)))
          (n (if (consp lines) (cdr lines) lines))
          (minimum (point-min))
          (maximum (point-max))
-         (start (emacs-cc-indent-1--line-start))
+         (line-start (emacs-cc-indent-1--line-start))
          (remaining (abs (if (integerp n) n
                            (signal 'wrong-type-argument (list 'fixnump n)))))
-         (moved 0)
-         (column 0)
+         (column (or cols cur-col (current-column)))
+         (display-moved
+          (and (not noninteractive)
+               (bound-and-true-p line-move-visual)
+               (fboundp 'emacs-redisplay-move-point-vertically)
+               (emacs-redisplay-move-point-vertically column n)))
+         (display-motion-p (and display-moved t))
+         (start (if display-motion-p (point) line-start))
+         (moved (or display-moved 0))
          end)
-    ;; The fallback maps each buffer line to one screen line without wrapping.
-    ;; Visit only the lines traversed instead of copying and rescanning the
-    ;; entire narrowed buffer.
-    (ignore cur-col)
-    (if (< n 0)
+    (cond
+     (display-motion-p nil)
+     ((and (/= n 0)
+           (or (and (boundp 'line-move-ignore-invisible)
+                    line-move-ignore-invisible)
+               (and (boundp 'selective-display)
+                    (integerp selective-display))))
+      (let ((direction (if (< n 0) -1 1)))
         (while (> remaining 0)
-          ;; Step over the separator before finding the previous line's BOL.
-          (if (<= start minimum)
-              (setq remaining 0)
-            (goto-char (1- start))
-            (setq start (emacs-cc-indent-1--line-start)
-                  moved (1- moved)
-                  remaining (1- remaining))))
+          (let ((next (emacs-cc-indent-1--visible-line-step
+                       start direction minimum maximum)))
+            (if (or (null next) (= next start))
+                (setq start (if next next maximum)
+                      remaining 0)
+              (setq start next
+                    moved (+ moved direction)
+                    remaining (1- remaining)))))))
+     ((< n 0)
+      (while (> remaining 0)
+        ;; Step over the separator before finding the previous line's BOL.
+        (if (<= start minimum)
+            (setq remaining 0)
+          (goto-char (1- start))
+          (setq start (emacs-cc-indent-1--line-start)
+                moved (1- moved)
+                remaining (1- remaining)))))
+     (t
       (while (> remaining 0)
         (goto-char start)
         (while (and (< (point) maximum) (not (eq (char-after) ?\n)))
@@ -99,20 +196,20 @@ CUR-COL is accepted for compatibility but does not affect destinations."
               (setq start (point)
                     moved (1+ moved)
                     remaining (1- remaining)))
-          (setq start maximum remaining 0))))
+          (setq start maximum remaining 0)))))
     (goto-char start)
-    ;; GNU uses COLS only in the display path; preserve the fallback's
-    ;; interactive character-width stepping when a column is supplied.
-    (when (and cols (not noninteractive)) (setq column cols))
-    (setq end (save-excursion
-                (while (and (< (point) maximum) (not (eq (char-after) ?\n)))
-                  (forward-char 1))
-                (point)))
-    (let ((col 0))
-      (while (and (< (point) end) (< col column))
-        (setq col (+ col (max 1 (or (and (fboundp 'char-width)
-                                        (char-width (char-after))) 1))))
-        (forward-char 1)))
+    ;; The headless fallback treats a requested column as character columns.
+    (when (and (not display-motion-p)
+               (or cols cur-col) (not noninteractive))
+      (setq end (save-excursion
+                  (while (and (< (point) maximum) (not (eq (char-after) ?\n)))
+                    (forward-char 1))
+                  (point)))
+      (let ((col 0))
+        (while (and (< (point) end) (< col column))
+          (setq col (+ col (max 1 (or (and (fboundp 'char-width)
+                                          (char-width (char-after))) 1))))
+          (forward-char 1))))
     moved))
 
 (unless (fboundp 'vertical-motion)

@@ -259,41 +259,37 @@
       ;; Every non-view representation is already a storable word.
       (if (/= (logand src_slot 7) 0)
           (seq (ptr-write-u64 dst_word_ptr 0 src_slot) src_slot)
-        (if (/= (nl_string_view_header src_slot) 0)
-            (let ((word (nl_string_from_view src_slot)))
-              (seq (ptr-write-u64 dst_word_ptr 0 word) word))
-          (let ((tag (heap-read-u8 src_slot 0)))
-            (if (if (= tag 7)
-                    ;; A special-form definition keeps a marker (13108) in
-                    ;; its view's data word (nl_apply_do_fset); such a view
-                    ;; stays a legacy box so the marker survives.  Any
-                    ;; other word there is stale slot content.
-                    (/= (heap-read-u64 src_slot 16) 13108) 0)
-                ;; Doc 216 S2.1: a cons is stored as its payload | 2 (GNU's
-                ;; Lisp_Cons tag), never as another 32-byte header alias.
-                (let ((word (+ (heap-read-u64 src_slot 8) 2)))
-                  (nl_vl_prog2 (ptr-write-u64 dst_word_ptr 0 word) word))
-            (if (or (= tag 8) (= tag 9) (= tag 12) (= tag 17) (= tag 18) (= tag 22) (= tag 23) (= tag 24))
-                (let* ((box (heap-read-u64 src_slot 8)) (word (+ box 6)))
-                  (nl_vl_prog2
-                   (and (ptr-write-u64 box 0
-                         (+ (logand (heap-read-u64 box 0) -64) tag))
-                        (ptr-write-u64 dst_word_ptr 0 word)) word))
-              ;; Doc 226 D9: an uninterned symbol's view holds its object's
-              ;; backing address; the stored WORD is the object.
-              (if (if (= tag 16) (> (heap-read-u64 src_slot 8) 65535) 0)
-                  (let ((word (+ (heap-read-u64 src_slot 8) 6)))
-                    (nl_vl_prog2 (ptr-write-u64 dst_word_ptr 0 word) word))
-                ;; Doc 226 D9 stage 3.2: an interned symbol that has its
-                ;; object is stored as the object's WORD, as GNU's Lisp_Object
-                ;; is the pointer to the struct Lisp_Symbol.  A view without
-                ;; an object (no mirror yet, a plain overflow name) stays a box.
-                (if (= tag 4)
-                    (let ((word (extern-call nl_symview_object src_slot)))
-                      (if (= word 0)
-                          (nl_val_clone_legacy src_slot dst_word_ptr)
-                        (nl_vl_prog2 (ptr-write-u64 dst_word_ptr 0 word) word)))
-                  (nl_val_clone_legacy src_slot dst_word_ptr))))))))))
+        (let ((tag (heap-read-u8 src_slot 0)))
+          (cond
+           ;; A symbol view with an object stores that object's WORD.
+           ((= tag 4)
+            (let ((word (extern-call nl_symview_object src_slot)))
+              (if (= word 0)
+                  (nl_val_clone_legacy src_slot dst_word_ptr)
+                (nl_vl_prog2 (ptr-write-u64 dst_word_ptr 0 word) word))))
+           ;; A special-form definition's view keeps its marker.
+           ((and (= tag 7) (/= (heap-read-u64 src_slot 16) 13108))
+            (let ((word (+ (heap-read-u64 src_slot 8) 2)))
+              (nl_vl_prog2 (ptr-write-u64 dst_word_ptr 0 word) word)))
+           ((or (= tag 8) (= tag 9) (= tag 12) (= tag 17) (= tag 18)
+                (= tag 22) (= tag 23) (= tag 24))
+            (let* ((box (heap-read-u64 src_slot 8)) (word (+ box 6)))
+              (nl_vl_prog2
+               (and (ptr-write-u64 box 0
+                                   (+ (logand (heap-read-u64 box 0) -64) tag))
+                    (ptr-write-u64 dst_word_ptr 0 word)) word)))
+           ;; An uninterned symbol view can also hold its object's address.
+           ((and (= tag 16) (> (heap-read-u64 src_slot 8) 65535))
+            (let ((word (+ (heap-read-u64 src_slot 8) 6)))
+              (nl_vl_prog2 (ptr-write-u64 dst_word_ptr 0 word) word)))
+           ((or (= tag 5) (= tag 14))
+            (let ((header (nl_string_view_header src_slot)))
+              (if (= header 0)
+                  (nl_val_clone_legacy src_slot dst_word_ptr)
+                ;; Reuse the canonical header recovered from the view.
+                (let ((word (+ header 4)))
+                  (seq (ptr-write-u64 dst_word_ptr 0 word) word)))))
+           (t (nl_val_clone_legacy src_slot dst_word_ptr)))))))
   "AOT source for the Doc 147 Phase 0 word<->slot keystone helpers.
 
 Six-entry `(seq DEFUN ...)' manifest:

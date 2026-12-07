@@ -43,6 +43,23 @@
 
 (require 'emacs-frame)
 
+;; GNU's `frame-edges' dispatches the X window system case to this helper.
+;; The standalone XCB frame model already tracks its inner rectangle, so
+;; expose that geometry instead of leaving the GNU dispatcher unresolved.
+(defun emacs-frame-builtins--xcb-frame-edges (&optional frame type)
+  "Return XCB FRAME edges from its shared pixel geometry."
+  (unless (memq type '(nil native-edges outer-edges inner-edges))
+    (signal 'error (list "Invalid frame edge type" type)))
+  (let* ((f (emacs-frame--get frame))
+         (left (emacs-frame-left f))
+         (top (emacs-frame-top f)))
+    (list left top
+          (+ left (emacs-frame-frame-pixel-width f))
+          (+ top (emacs-frame-frame-pixel-height f)))))
+
+(when (and (fboundp 'nelisp--write-stdout-bytes) (not (fboundp 'x-frame-edges)))
+  (defalias 'x-frame-edges #'emacs-frame-builtins--xcb-frame-edges))
+
 ;; Retain host frame queries when standalone `emacs-frame' records are
 ;; published.  Public wrappers dispatch shared records through the existing
 ;; model and native GNU frames through these saved function cells.

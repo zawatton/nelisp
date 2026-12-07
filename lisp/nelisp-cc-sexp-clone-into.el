@@ -171,45 +171,45 @@
           (seq (ptr-write-u64 dst_ptr 0 1) (ptr-write-u64 dst_ptr 8 0)
                (ptr-write-u64 dst_ptr 16 0) (ptr-write-u64 dst_ptr 24 0) dst_ptr))))
     (defun nl_sexp_clone_into (src dst_ptr)
-  (let*
-      ((header
-	(if (= (logand src 7) 4) (- src 4)
-	  (if (= (logand src 7) 0) (nl_string_view_header src) 0))))
-    (if (/= header 0) (nl_string_store_view (+ header 4) dst_ptr)
-      (if (= (logand src 1) 1) (nl_sci_store_imm src dst_ptr)
-        (if (= (logand src 7) 2)
-            ;; Doc 216 S2.1: a direct cons WORD (payload | 2) as a view.
-            (nl_sci_prog2
-             (and (ptr-write-u64 dst_ptr 0 7)
-                  (ptr-write-u64 dst_ptr 8 (- src 2))
-                  (ptr-write-u64 dst_ptr 16 0)
-                  (ptr-write-u64 dst_ptr 24 0)) dst_ptr)
-        (if (= (logand src 7) 6)
-            (let ((base (- src 6)))
-              ;; Doc 226 D9: a symbol object's view also carries its name.
-              (if (or (= (logand (heap-read-u8 base 0) 63) 4)
-                      (= (logand (heap-read-u8 base 0) 63) 16))
-                  (nl_sym_view_into src dst_ptr)
-                (nl_sci_prog2
-                 (and (ptr-write-u64 dst_ptr 0 (logand (heap-read-u8 base 0) 63))
-                      ;; Doc 216 S5: the view of a float carries its bits, the
-                      ;; view of a Bignum its sign, the address of its limbs
-                      ;; (box + 8) and their count.
-                      (ptr-write-u64 dst_ptr 8 (if (= (logand (heap-read-u8 base 0) 63) 3)
-                                                   (heap-read-u64 base 8)
-                                                 (if (= (logand (heap-read-u8 base 0) 63) 13)
-                                                     (logand (shr (heap-read-u64 base 0) 6) 1)
-                                                   base)))
-                      ;; A Cell's view carries N3's pair-backed flag in word 16.
-                      (ptr-write-u64 dst_ptr 16 (if (= (logand (heap-read-u8 base 0) 63) 13)
-                                                    (+ base 8)
-                                                  (if (= (logand (heap-read-u8 base 0) 63) 11)
-                                                      (if (= (logand (shr (heap-read-u64 base 0) 8) 1) 1)
-                                                          13107 0)
-                                                    0)))
-                      (ptr-write-u64 dst_ptr 24 (if (= (logand (heap-read-u8 base 0) 63) 13)
-                                                    (shr (heap-read-u64 base 0) 8) 0))) dst_ptr)))
-          (nl_sci_dispatch src dst_ptr (heap-read-u8 src 0)))))))))
+      (let* ((class (logand src 7)))
+        (cond
+         ((= class 0)
+          (let* ((tag (heap-read-u8 src 0))
+                 (header (if (or (= tag 5) (= tag 14))
+                             (nl_string_view_header src)
+                           0)))
+            (if (/= header 0) (nl_string_store_view (+ header 4) dst_ptr)
+              (nl_sci_dispatch src dst_ptr tag))))
+         ((= class 4)
+          (nl_string_store_view src dst_ptr))
+         ((= class 2)
+          (seq (ptr-write-u64 dst_ptr 0 7)
+               (ptr-write-u64 dst_ptr 8 (- src 2))
+               (ptr-write-u64 dst_ptr 16 0)
+               (ptr-write-u64 dst_ptr 24 0)
+               dst_ptr))
+         ((= class 6)
+          (let* ((base (- src 6))
+                 (kind (logand (heap-read-u8 base 0) 63)))
+            (if (or (= kind 4) (= kind 16)) (nl_sym_view_into src dst_ptr)
+              (seq
+               (ptr-write-u64 dst_ptr 0 kind)
+               ;; Float and bignum views expose the scalar or limb data.
+               (ptr-write-u64 dst_ptr 8
+                              (cond ((= kind 3) (heap-read-u64 base 8))
+                                    ((= kind 13) (logand (shr (heap-read-u64 base 0) 6) 1))
+                                    (t base)))
+               (ptr-write-u64 dst_ptr 16
+                              (cond ((= kind 13) (+ base 8))
+                                    ;; Pair-backed cells carry the N3 marker.
+                                    ((= kind 11)
+                                     (if (= (logand (shr (heap-read-u64 base 0) 8) 1) 1)
+                                         13107 0))
+                                    (t 0)))
+               (ptr-write-u64 dst_ptr 24
+                              (if (= kind 13) (shr (heap-read-u64 base 0) 8) 0))
+               dst_ptr))))
+         (t (nl_sci_store_imm src dst_ptr))))))
   "AOT source for nl_sexp_clone_into.
 
 Re-provides the deleted Rust clone entry point from
