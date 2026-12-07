@@ -74,3 +74,12 @@ smg	20000	21839
 dcl	200	2303864
 dcl-eval	200	2987053
 dcl-elc	1	325889623
+
+# Multibyte buffer searches on r85 (33596025b), Callgrind 3.24.0.
+# Two fresh N=0/N=1 pairs per row, with a byte-compiled search step.
+# rmj repeat range 5515637104..5515641868.
+rmj	1	5515639486
+# rmj4 repeat range 22063691425..22063697117.
+rmj4	1	22063694271
+# rcj repeat range 46014561..46017427.
+rcj	1	46015994

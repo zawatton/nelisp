@@ -507,6 +507,45 @@ defcustom and defun evaluation."
                 (error "Unexpected class fixture after compiled load")))))
       (delete-directory directory t))))
 
+(defun selfgate-multibyte-search (n lines line regexp matches-per-line)
+  "Search a fixed multibyte buffer N times through a byte-compiled step."
+  (let ((case-fold-search t)
+        (step (byte-compile
+               '(lambda (pattern)
+                  (goto-char 1)
+                  (let ((matches 0))
+                    (while (re-search-forward pattern nil t)
+                      (setq matches (1+ matches)))
+                    matches)))))
+    (with-temp-buffer
+      (set-buffer-multibyte t)
+      (dotimes (_ lines) (insert line "\n"))
+      ;; Warm the regexp before either trip count.
+      (goto-char 1)
+      (unless (re-search-forward regexp nil t)
+        (error "Unexpected multibyte search warm-up result"))
+      (dotimes (_ n)
+        (setq selfgate-sink (funcall step regexp)))
+      (when (> n 0)
+        (unless (= selfgate-sink (* lines matches-per-line))
+          (error "Unexpected multibyte match count: %S" selfgate-sink))))))
+
+(defun selfgate-rmj (n)
+  "Search for hiragana runs in 200 lines of Japanese text."
+  (selfgate-multibyte-search
+   n 200 "吾輩は猫である。名前はまだ無い。どこで生れたかとんと見当がつかぬ。"
+   "[ぁ-ん]+" 7))
+
+(defun selfgate-rmj4 (n)
+  "Search for hiragana runs in 800 lines of Japanese text."
+  (selfgate-multibyte-search
+   n 800 "吾輩は猫である。名前はまだ無い。どこで生れたかとんと見当がつかぬ。"
+   "[ぁ-ん]+" 7))
+
+(defun selfgate-rcj (n)
+  "Search for a Japanese-category run followed by 日本語."
+  (selfgate-multibyte-search n 32 "あいう日本語 abc 日本語。" "\\cj+日本語" 1))
+
 (defun selfgate-run ()
   "Run the row named by SELFGATE_ROW for SELFGATE_N iterations."
   (setq gc-cons-threshold most-positive-fixnum)
