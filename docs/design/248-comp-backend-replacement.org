@@ -238,6 +238,31 @@ cache reuse, and JIT of loaded bytecode. There is no throughput target
 relative to GNU native code. Use native-enabled GNU 31.1 for public parity
 goldens. Test each runtime's native execution with its own ABI.
 
+* Future stage 6: shared GNU artifacts
+
+Run a feasibility survey after stage 1b. A shared cache is outside the
+stage 1–5 acceptance above. Retain the private hash until NeLisp can
+load GNU 31.1 libgccjit units directly and compatibility is proven for
+the specific GNU producer build. Only then switch to its shared hash.
+
+Validate all of the following together:
+
+- GNU =Lisp_Object= words under =USE_LSB_TAG=: symbol 0, fixnum 2/6,
+  cons 3, string 4, vectorlike 5, float 7, and nil at symbol offset 0.
+  These tags already match the Doc 252 target.
+- Native memory layouts for cons, string, symbol, vectorlike header,
+  float and subr, including alignment and GC ownership.
+- Exact freloc import order and calling conventions, data relocations,
+  and the =d_reloc= and =d_reloc_eph= constant vectors.
+- GNU metadata and the public load and trampoline protocols, including
+  =native-elisp-load= and =comp--install-trampoline=.
+
+This slice introduces no alternate object layouts. It uses the existing
+GNU-format leaf adapter and its checked object-word conversions. Its
+unit admits a named leaf with a single authenticated registration
+import. That restricted ABI gets a distinct hash until full GNU
+object-layout and import compatibility can be verified.
+
 * First-slice implementation
 
 On the Linux x86-64 dynamic reader, =(require 'nelisp-comp)= loads the
