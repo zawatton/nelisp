@@ -2718,7 +2718,8 @@ an ASCII literal are tested with the same canonical ASCII set bitmap."
         (if (and nlre--nat-fold (nlre--nat-letter-p c))
             (list 2 (if (<= c ?Z) (+ c 32) c) (if (>= c ?a) (- c 32) c))
           (list 1 c))))
-     ((and (eq tag :set) (not (nlre--nat-wide-set-p node)))
+     ((and (eq tag :set) (not (nlre--nat-wide-set-p node))
+           (not (nlre--nat-unicode-range node)))
       (when (and (not nlre--nat-allow-cls)
                  (or (member "space" (nth 3 node)) (member "word" (nth 3 node))))
         (nlre--nat-decline))
@@ -2792,9 +2793,30 @@ an ASCII literal are tested with the same canonical ASCII set bitmap."
     (aset map ?\n 0)
     (nlre--nat-pack map)))
 
+(defun nlre--nat-unicode-range (node)
+  "Return a single wide Unicode range native matching can compare directly."
+  (when (and (eq (car node) :set) (null (nth 3 node)))
+    (let* ((ranges (nth 2 node)) (range (car ranges))
+           (lo (car range)) (hi (cdr range)))
+      (when (and range (null (cdr ranges)) (<= 128 lo hi #x10ffff)
+                 ;; Under default folding these whole intervals have no
+                 ;; case partners. Keep ranges with other translations on
+                 ;; the table-aware matcher.
+                 (or (not nlre--nat-fold)
+                     (<= #x3041 lo hi #x3096)
+                     (<= #x3400 lo hi #x4dbf)
+                     (<= #x4e00 lo hi #x9fff)
+                     (<= #xac00 lo hi #xd7a3)
+                     (<= #x20000 lo hi #x2fa1f)))
+        range))))
+
 (defun nlre--nat-node (node)
-  (let ((tag (car node)))
+  (let* ((tag (car node))
+         (range (and (eq tag :set) (nlre--nat-unicode-range node))))
     (cond
+     (range
+      (setq nlre--nat-nonascii t)
+      (nlre--nat-emit 26 (car range) (cdr range) (if (nth 1 node) 1 0)))
      ((and (eq tag :lit) (integerp (nth 1 node)) (>= (nth 1 node) 128))
       (nlre--nat-emit-char (nth 1 node)))
      ((eq tag :any)
