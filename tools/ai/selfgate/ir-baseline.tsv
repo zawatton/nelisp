@@ -61,8 +61,14 @@ ucj	20000	8013
 pbs	1000	672562
 pbb	10	12635870
 ac	20000	7096
-ap	20000	0
+ap	20000	2048
 cb	20000	681
-fx	20000	0
+fx	20000	4023
 sps	2000	110637
 aca	1	533716534
+
+# Class definition on r81 (5d500caaa), median of three Callgrind 3.24.0 pairs.
+# dcl-elc uses one load so the fixture classes are freshly defined.
+dcl	200	3725688
+dcl-eval	200	5628477
+dcl-elc	1	375586642
