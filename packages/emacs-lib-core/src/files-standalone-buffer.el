@@ -186,7 +186,6 @@ placeholder must not be captured as \"native\" here either.")
 
 (defvar nlre--last-buffer)
 (defvar nlre--last-caps)
-(defvar files--gnu-file-name-sans-extension)
 
 (defun files--last-extension-dot (name)
   "Return the final extension dot in the versionless basename NAME."
@@ -197,18 +196,17 @@ placeholder must not be captured as \"native\" here either.")
             dot (string-search "." name (1+ dot))))
     (and last (> last 0) last)))
 
-(defun files--file-name-extension-1 (filename period strip)
+(defun files--file-name-extension-1 (filename period)
   (let* ((name (file-name-sans-versions (file-name-nondirectory filename)))
          (dot (files--last-extension-dot name)))
-    (if strip
-        (if dot
-            (concat (file-name-directory filename) (substring name 0 dot))
-          filename)
-      (if dot
-          (substring name (if period dot (1+ dot)))
-        (and period "")))))
+    (if dot
+        (substring name (if period dot (1+ dot)))
+      (and period ""))))
 
-(defun files--file-name-extension-operation (filename period strip)
+(defun files--file-name-extension (filename &optional period)
+  "Return the final extension of FILENAME after stripping backup versions.
+Include the dot when PERIOD is non-nil.  Without an extension, return
+nil by default or the empty string when PERIOD is non-nil."
   ;; Bind the engine's registers for string matches. Copy a capture vector
   ;; before exposing it to the operations invoked by a filename handler.
   ;; Buffer matches need marker-backed restoration if a handler edits text.
@@ -217,23 +215,8 @@ placeholder must not be captured as \"native\" here either.")
             (nlre--last-caps (if (vectorp nlre--last-caps)
                                  (copy-sequence nlre--last-caps)
                                nlre--last-caps)))
-        (files--file-name-extension-1 filename period strip))
-    (save-match-data (files--file-name-extension-1 filename period strip))))
-
-(defun files--file-name-extension (filename &optional period)
-  "Return the final extension of FILENAME after stripping backup versions.
-Include the dot when PERIOD is non-nil.  Without an extension, return
-nil by default or the empty string when PERIOD is non-nil."
-  (files--file-name-extension-operation filename period nil))
-
-(defun files--file-name-sans-extension (filename)
-  "Return FILENAME without its final extension or associated backup version."
-  ;; GNU calls the directory handler between matching the suffix and reading
-  ;; match-beginning. Preserve that ordering and the handler's match data.
-  (if (and (files--file-name-handler-alist-active-p 'file-name-directory)
-           (find-file-name-handler filename 'file-name-directory))
-      (funcall files--gnu-file-name-sans-extension filename)
-    (files--file-name-extension-operation filename nil t)))
+        (files--file-name-extension-1 filename period))
+    (save-match-data (files--file-name-extension-1 filename period))))
 
 (defun files--buffer-key (&optional buffer)
   "Return BUFFER or the current buffer when buffer primitives exist."
