@@ -1,50 +1,50 @@
 # row	iterations	baseline Ir per call on origin/lane/speed-base-r58 (r58 binary, rows loaded from source).
 # Repeat runs agree within 1 Ir.  Small rows use 20000 iterations so the per-call noise stays under 0.1%.
-mapc	2000	81194
+mapc	2000	81197
 la	2000	62843
 vp	20000	1302
 hp	20000	1339
-sm	2000	17166
-dv	2000	8398
+sm	2000	17172
+dv	2000	8393
 # fa uses /usr/ as default-directory. Measured on r58 with the fixed fixture.
-fa	2000	139209
+fa	2000	139214
 # Gate-hole rows (mechanism 4): special-let was +46% against the 2026-10-25 build, and pre-read eval went 1.61 -> 1.86 s, with no row catching either.
-sl	20000	1917
-pe	500	465739
+sl	20000	1918
+pe	500	465802
 # Native-row dispatch to a prepared FX closure.
 native-fx	20000	3389
 # Face-heavy load row (gate hole, 2026-12-06): red-checked, r41b face advice shows 1724629 (+38%).
-df	1000	1216937
+df	1000	1216879
 # List workloads with byte-compiled callers.
-rd	1	37574725800
-ri	3	1917239555
-sf	3	766078889
-mc	10	363148336
+rd	1	37574727559
+ri	3	1917237617
+sf	3	766082165
+mc	10	363147505
 # Syntax rows measured with Callgrind 3.24.0, max repeat spread under 0.001%.
-bs	1	502389787
-pp	8	142665192
-fs	1	735712205
-fl	1	2132629080
+bs	1	502393923
+pp	8	142663996
+fs	1	735699587
+fl	1	2132614269
 # JSON: medians of three fresh Callgrind pairs on r64 (60aabfa71).
 # jp range 199852536..199855338.
 # js range 112287031..112290254.
-jp	3	152310187
-js	3	85009021
-sk	1	862180211
+jp	3	152311268
+js	3	85009632
+sk	1	862755934
 # Word syntax on r67 (cd6e90d50), Callgrind 3.24.0.
 # Medians of three fresh N=0/N=iterations pairs, pinned to CPU 0.
 # cs repeat range 15987..15987.
 cs	20000	14639
 # fw repeat range 44388..44397.
-fw	1000	39512
+fw	1000	39513
 # bw repeat range 44712..44717.
-bw	1000	39850
+bw	1000	39845
 # cap repeat range 850278..850282.
-cap	1000	788856
+cap	1000	788650
 # Buffer lifecycle and accessors on r67 (cd6e90d50), three Callgrind 3.24.0 pairs.
 # wtb range 2054483..2054486; each accessor's three runs agree exactly.
-wtb	2000	1497956
-blv	20000	14540
+wtb	2000	1498005
+blv	20000	14539
 dfv	20000	12782
 wlp	20000	12065
 # Ordinary record type-of on r67, with the row loaded from source.
@@ -54,15 +54,15 @@ to	20000	7843
 # Three fresh pairs per row: spp 35572..35572; cmps 237796..237797.
 spp	20000	11210
 cmps	2000	52809
-csv	200	148706
+csv	200	148811
 gcp	20000	41211
 cup	20000	47305
 ucj	20000	8013
-pbs	1000	671894
-pbb	10	12635828
-ac	20000	7096
+pbs	1000	671896
+pbb	10	12636697
+ac	20000	7095
 ap	20000	0
-cb	20000	680
-fx	20000	0
-sps	2000	110642
-aca	1	533947750
+cb	20000	681
+fx	20000	-1
+sps	2000	111328
+aca	1	533232053
