@@ -27779,6 +27779,16 @@ NUL.  Emacs signals for every one of those."
 
 ;; `format' is the native subr (GNU Fformat); it calls this function for the calls the
 ;; native layer declines (width, precision, flags, %S, floats, errors).
+;; Lisp implementations of primitive operations can capture primitive
+;; function cells before user advice is installed.  Use these aliases for
+;; implementation calls, leaving public calls and callbacks on normal dispatch.
+(defmacro nelisp--define-primitive-alias (name primitive)
+  `(defalias ',name (symbol-function ',primitive)))
+
+(nelisp--define-primitive-alias nelisp--primitive-car car)
+(nelisp--define-primitive-alias nelisp--primitive-cdr cdr)
+(nelisp--define-primitive-alias nelisp--primitive-nthcdr nthcdr)
+
 (defun nelisp--format-slow (template &rest args)
   "Format TEMPLATE with ARGS honoring %[flags][width][.prec]conv (Doc 22 A7).
 Plain directives with matching arguments take the native fast path
@@ -27804,9 +27814,12 @@ final multibyte promotion."
              (not (gethash template nelisp--tp-string-properties)))
     (let ((n (length template)) (i 0) (pieces nil) (argp args)
           (multibyte (multibyte-string-p template)) (ok t))
-      (dolist (argument args)
-        (when (and (stringp argument) (multibyte-string-p argument))
-          (setq multibyte t)))
+      (let ((tail args))
+        (while tail
+          (let ((argument (nelisp--primitive-car tail)))
+            (when (and (stringp argument) (multibyte-string-p argument))
+              (setq multibyte t)))
+          (setq tail (nelisp--primitive-cdr tail))))
       (while (and ok (< i n))
         (let ((pct (string-search "%" template i)))
           (if (null pct)
@@ -27818,7 +27831,7 @@ final multibyte promotion."
                   (while (and (< k n) (nelisp--digit-char-p (aref template k)))
                     (setq p (+ (* p 10) (- (aref template k) 48)) k (1+ k)))
                   (setq prec p j k c (and (< k n) (aref template k)))))
-              (let ((arg (car argp)) (piece nil))
+              (let ((arg (nelisp--primitive-car argp)) (piece nil))
                 (cond
                  ((null c) (setq ok nil))
                  ((and (= c 37) (not prec)) (setq piece "%"))
@@ -27838,7 +27851,7 @@ final multibyte promotion."
                                                  c (or prec 6))))
                  (t (setq ok nil)))
                 (when piece
-                  (unless (= c 37) (setq argp (cdr argp)))
+                  (unless (= c 37) (setq argp (nelisp--primitive-cdr argp)))
                   (when (multibyte-string-p piece) (setq multibyte t))
                   (setq pieces (cons piece pieces)
                         i (1+ j))))))))
@@ -28511,8 +28524,8 @@ argument end extends over right padding (textprop.c:2123)."
               ;; keys.  Preserve that observable plist order as well as values.
               (let ((combined (copy-sequence (nth 2 iv))) (tail props))
                 (while tail
-                  (unless (plist-member combined (car tail))
-                    (setq combined (append combined (list (car tail) (cadr tail)))))
+                  (unless (plist-member combined (nelisp--primitive-car tail))
+                    (setq combined (append combined (list (nelisp--primitive-car tail) (nelisp--primitive-car (nelisp--primitive-cdr tail))))))
                   (setq tail (cddr tail)))
                 (set-text-properties (+ start lo) (+ start hi) combined body))))))))
   body)
@@ -28526,14 +28539,17 @@ argument end extends over right padding (textprop.c:2123)."
   (nelisp--check-string template)
   (if (and (string= template "%s") args
            (not (gethash template nelisp--tp-string-properties)))
-      (nelisp--format-princ (car args))
+      (nelisp--format-princ (nelisp--primitive-car args))
   (let ((n (length template)) (i 0) (out "") (argp args)
         (multibyte (multibyte-string-p template)))
     ;; GNU editfns.c:3525 considers even unused string arguments before
     ;; rendering; a conversion can additionally promote its own result.
-    (dolist (argument args)
-      (when (and (stringp argument) (multibyte-string-p argument))
-        (setq multibyte t)))
+    (let ((tail args))
+      (while tail
+        (let ((argument (nelisp--primitive-car tail)))
+          (when (and (stringp argument) (multibyte-string-p argument))
+            (setq multibyte t)))
+        (setq tail (nelisp--primitive-cdr tail))))
     (while (< i n)
       (let ((ch (aref template i)))
         (if (= ch 37)                   ; ?%
@@ -28547,7 +28563,7 @@ argument end extends over right padding (textprop.c:2123)."
                 (while (and (< end n) (nelisp--digit-char-p (aref template end)))
                   (setq number (+ (* number 10) (- (aref template end) 48)) end (1+ end)))
                 (when (and (> end j) (< end n) (= (aref template end) 36))
-                  (setq j (1+ end) argp (if (= number 0) (cons template args) (nthcdr (1- number) args)))))
+                  (setq j (1+ end) argp (if (= number 0) (cons template args) (nelisp--primitive-nthcdr (1- number) args)))))
               (while (and scan (< j n))
                 (let ((c (aref template j)))
                   (cond
@@ -28593,7 +28609,7 @@ argument end extends over right padding (textprop.c:2123)."
                     (signal 'error
                             (list (concat "Invalid format operation %"
                                           (char-to-string conv)))))
-                    (let* ((arg (nelisp--format-check-arg conv (car argp) multibyte))
+                    (let* ((arg (nelisp--format-check-arg conv (nelisp--primitive-car argp) multibyte))
                            (body (if (and (numberp arg)
                                           (or (= conv 102) (= conv 70)   ; f F
                                               (= conv 101) (= conv 69)   ; e E
@@ -28625,7 +28641,7 @@ argument end extends over right padding (textprop.c:2123)."
                                                      (or (symbolp arg) (> arg 127)))))
                            (source-body (and (or (= conv 115) (and (= conv 99) text-conversion)) body))
                            (leading-pad 0))
-                      (setq argp (cdr argp))
+                      (setq argp (nelisp--primitive-cdr argp))
                       ;; GNU retries after a conversion first promotes output.
                       ;; This also governs the Symbol/%c retry corner case.
                       (when (multibyte-string-p body) (setq multibyte t))
@@ -28659,8 +28675,8 @@ argument end extends over right padding (textprop.c:2123)."
                                        (concat body ".")))))
                       ;; Measuring only matters when a precision can truncate.
                       (let ((measure (and text-conversion prec (nelisp--format-string-width body prec))))
-                        (when (and measure (< (car measure) (length body)))
-                          (setq body (substring body 0 (car measure)))))
+                        (when (and measure (< (nelisp--primitive-car measure) (length body)))
+                          (setq body (substring body 0 (nelisp--primitive-car measure)))))
                       ;; `#' is the alternate form, and it reaches only o/x/X
                       ;; here: Emacs writes "0xa" / "0XFF" / "010", omits the
                       ;; prefix for a zero value, and puts it AFTER the sign
