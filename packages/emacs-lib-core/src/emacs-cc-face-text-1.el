@@ -1,11 +1,10 @@
 ;;; emacs-cc-face-text-1.el --- Face text-property compatibility -*- lexical-binding: t; -*-
 
-(defun emacs-cc-face-text-1--combine (face old append present)
-  "Combine FACE with OLD, respecting APPEND and property PRESENT."
+(defun emacs-cc-face-text-1--combine (face old append)
+  "Combine FACE with the existing face OLD, respecting APPEND."
   (cond
-   ((not present) face)
-   ((and (atom old) (eq face old)) old)
-   ((consp old)
+   ((eq face old) old)
+   ((and (consp old) (not (keywordp (car old))))
     (if append (append old (list face)) (cons face old)))
    (append (list old face))
    (t (list face old))))
@@ -43,12 +42,15 @@
           (setq start end end old-start)))
       (let ((position start))
         (while (< position end)
-          (let* ((next (or (next-property-change position object end) end))
-                 (properties (text-properties-at position object))
-                 (present (plist-member properties 'face))
-                 (old (get-text-property position 'face object))
-                 (value (emacs-cc-face-text-1--combine
-                         face old append present)))
+          (let* ((next (if (and (integerp position) (integerp end)
+                                 (= (1+ position) end))
+                            end
+                          (or (next-property-change position object end) end)))
+                 (present (plist-member (text-properties-at position object) 'face))
+                 (value (if present
+                            (emacs-cc-face-text-1--combine
+                             face (cadr present) append)
+                          face)))
             (put-text-property position next 'face value object)
             (setq position next))))
       nil)))

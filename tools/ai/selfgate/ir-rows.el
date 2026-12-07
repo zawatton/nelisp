@@ -507,6 +507,47 @@ defcustom and defun evaluation."
                 (error "Unexpected class fixture after compiled load")))))
       (delete-directory directory t))))
 
+(defun selfgate-completion-table ()
+  "Generate a 5,000-element list with prefix hits, flex-only hits and misses."
+  (let (table)
+    (dotimes (i 5000 (nreverse table))
+      (push (format "%s%04d"
+                    (aref ["foo-alpha-bar-" "foo-beta-qux-"
+                           "foo-alpine-bureau-" "quux-"] (% i 4))
+                    i)
+            table))))
+
+(defun selfgate-cpt (n)
+  "Find the common prefix in a 5,000-element completion list."
+  (let ((table (selfgate-completion-table)))
+    (dotimes (_ n)
+      (setq selfgate-sink (try-completion "foo-al" table)))))
+
+(defun selfgate-cpl (n)
+  "Return all prefix matches from a 5,000-element completion list."
+  (let ((table (selfgate-completion-table)))
+    (dotimes (_ n)
+      (setq selfgate-sink (all-completions "foo-al" table)))))
+
+(defun selfgate-cic (n)
+  "Collect case-insensitive command-name completions in the initial obarray."
+  (let ((completion-ignore-case t))
+    (dotimes (_ n)
+      (setq selfgate-sink
+            (and (member "forward-word" (all-completions "forward-wo" obarray)) t)))))
+
+(defun selfgate-cob (n)
+  "Complete against a 5,000-symbol private obarray in both case settings."
+  (let ((table (obarray-make)))
+    (dotimes (i 5000)
+      (intern (concat "sym-" (number-to-string i)) table))
+    (dotimes (_ n)
+      (setq selfgate-sink
+            (cons (let ((completion-ignore-case nil))
+                    (length (all-completions "sym-1" table)))
+                  (let ((completion-ignore-case t))
+                    (length (all-completions "sym-1" table))))))))
+
 (defun selfgate-run ()
   "Run the row named by SELFGATE_ROW for SELFGATE_N iterations."
   (setq gc-cons-threshold most-positive-fixnum)

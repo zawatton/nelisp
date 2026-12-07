@@ -37169,12 +37169,13 @@ bytes are written into a fresh 8-byte buffer instead."
                        (seq (ptr-write-u64 roots 8 (nl_vector_slot_word buckets i))
                             (setq i (+ i 1))))))
                (let* ((symbol (nl_cons_car_word chain))
-                      (prefix (wf_obarray_prefix (heap-read-u64 roots 16)))
+                      (filter (heap-read-u64 roots 16))
+                      (prefix (wf_obarray_prefix filter))
                       (name (if (= prefix 3) 0 (nl_symbol_name_fast symbol))))
                  (seq
                   (if (= before 1) (ptr-write-u64 roots 8 (nl_cons_cdr_word chain)) 0)
                   (if (if (= name 0) 1
-                        (wf_obarray_prefix_p prefix (nl_bi_strptr name) (nl_bi_strlen name)))
+                        (wf_obarray_filter_p filter name (nl_bi_strlen name)))
                       (setq rc (wf_obarray_call symbol roots env kind))
                     0)
                   (if (= before 0)
