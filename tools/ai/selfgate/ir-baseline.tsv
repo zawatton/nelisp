@@ -53,3 +53,7 @@ cup	20000	97102
 ucj	20000	55699
 pbs	1000	1476366
 pbb	10	352308058
+
+# Propertied-string slices and ANSI color on r76 (8759eb567), Callgrind.
+sps	2000	711678
+aca	1	18172158364
