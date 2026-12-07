@@ -2673,9 +2673,9 @@ With UNQUOTED, the caller has ruled out a leading `/:' in the names."
       (not (eq (aref name 0) ?/))
       ;; A single-component absolute name may match a Tramp completion
       ;; handler. A colon only matters before the next slash.
-      (let ((slash (string-search "/" name 1)))
+      (let ((slash (nelisp--string-search "/" name 1)))
         (when slash
-          (let ((colon (string-search ":" name 1)))
+          (let ((colon (nelisp--string-search ":" name 1)))
             (or (not colon) (< slash colon)))))))
 
 (defun nelisp--local-path-misses-remote-handlers-p (filename operation &optional other third)
