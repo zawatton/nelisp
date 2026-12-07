@@ -3423,12 +3423,14 @@ PUBLIC allows keeping a whole-match-only result in its packed form."
                               (setq nlre--nat-scratch (make-string 3200000 0))))))
             (cond
              ((or inhibit-modify (eq result t) (null result)) result)
-             ((and public (= (cdr entry) 1) (fixnump result))
-              ;; The native result already holds both character positions.
-              ;; This value can survive later uses of the matcher scratch.
-              (unless (eq nlre--last-caps result)
-                (setq nlre--last-caps result))
-              (ash result -31))
+             ((and public (= (cdr entry) 1))
+              ;; With captures enabled, native success both writes register
+              ;; zero and returns its span packed into a fixnum. Read the
+              ;; start before publishing, which can run variable watchers.
+              (let ((position (aref nlre--nat-caps 0)))
+                (unless (eq nlre--last-caps result)
+                  (setq nlre--last-caps result))
+                position))
              (t (nlre--nat-publish (cdr entry) 0)))))))))
 
 (defun nlre--nat-buffer-text (b &optional eager)
