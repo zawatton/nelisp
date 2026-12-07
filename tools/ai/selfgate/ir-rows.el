@@ -91,6 +91,17 @@ load evaluates them.")
   (dotimes (_ n)
     (dolist (f selfgate-forms) (eval f t))))
 
+(defun fxc-undef2 (x) (fxc-nothere2 x))
+(defun fxc-nothere2 (x) (+ x 1))
+
+(defun selfgate-native-fx (n)
+  "Call a prepared FX closure from the baked fxc-undef2 native row."
+  (nelisp--fx-register 'fxc-undef2)
+  (unless (nelisp-nc-select 'fxc-undef2 'native)
+    (error "Missing fxc-undef2 native row"))
+  (nelisp--fx-register 'fxc-nothere2)
+  (dotimes (_ 8) (fxc-undef2 7))
+  (dotimes (_ n) (setq selfgate-sink (fxc-undef2 7))))
 ;; Face-heavy package load (gate hole found 2026-12-06: face-mutator advice
 ;; added 0.68% Ir to a ddskk source load and no row saw it).
 (defvar selfgate-face-counter 0)
@@ -291,6 +302,103 @@ defcustom and defun evaluation."
       (dotimes (_ n)
         (erase-buffer)
         (setq selfgate-sink (prin1 object buffer))))))
+
+(defun selfgate-list-workload (n work input)
+  "Run a byte-compiled WORK with INPUT, N times."
+  (require 'bytecomp)
+  (let ((run (byte-compile work)))
+    (dotimes (_ n)
+      (setq selfgate-sink (funcall run input)))))
+
+(defun selfgate-rd (n)
+  "Remove equal duplicates from 3,000 strings."
+  (require 'cl-lib)
+  (selfgate-list-workload
+   n '(lambda (input) (cl-remove-duplicates input :test #'equal))
+   (let (input)
+     (dotimes (i 3000 input)
+       (push (format "selfgate-%04d" (% i 2900)) input)))))
+
+(defun selfgate-ri (n)
+  "Remove odd elements from a 100,000-element list."
+  (require 'cl-lib)
+  (selfgate-list-workload
+   n '(lambda (input) (cl-remove-if #'cl-oddp input))
+   (number-sequence 0 99999)))
+
+(defun selfgate-sf (n)
+  "Filter a 100,000-element list for odd elements."
+  (require 'cl-lib)
+  (require 'seq)
+  (selfgate-list-workload
+   n '(lambda (input) (seq-filter #'cl-oddp input))
+   (number-sequence 0 99999)))
+
+(defun selfgate-mc (n)
+  "Map 1+ over 100,000 elements and reverse the resulting list."
+  (selfgate-list-workload
+   n '(lambda (input) (nreverse (mapcar #'1+ input)))
+   (number-sequence 0 99999)))
+
+(defun selfgate-ac (n)
+  "Call the symbol alias for the Lisp buffer-size provider from bytecode."
+  (let ((loop (byte-compile
+               '(lambda (count)
+                  (while (> count 0)
+                    (setq selfgate-sink (buffer-size) count (1- count)))))))
+    (funcall loop 2)
+    (funcall loop n)))
+
+(defun selfgate-ap (n)
+  "Spread a run-time argument list to the variadic addition subr."
+  (let ((loop (byte-compile
+               '(lambda (count)
+                  (while (> count 0)
+                    (setq selfgate-sink
+                          (apply selfgate-apply-function selfgate-apply-arguments)
+                          count (1- count)))))))
+    (funcall loop 2)
+    (funcall loop n)))
+
+(defun selfgate-cb (n)
+  "Read the current buffer through the bytecode opcode."
+  (let ((loop (byte-compile
+               '(lambda (count)
+                  (while (> count 0)
+                    (setq selfgate-sink (current-buffer) count (1- count)))))))
+    (funcall loop 2)
+    (funcall loop n)))
+
+(defun selfgate-fx (n)
+  "Call a prepared function between writes to a separate FX countdown."
+  (eval '(defun selfgate-fx-callee (arg) (identity arg)) t)
+  (nelisp--fx-register 'selfgate-fx-callee)
+  (let ((loop (byte-compile
+               '(lambda (count)
+                  (while (> count 0)
+                    (puthash selfgate-fx-countdown-key 63 nelisp--fx-table)
+                    (setq selfgate-sink (selfgate-fx-callee count)
+                          count (1- count)))))))
+    (funcall loop 2)
+    (funcall loop n)))
+
+(defun selfgate-sps (n)
+  "Take a short slice of a 3,000-character string with 30 face runs."
+  (let ((string (make-string 3000 ?x)))
+    (dotimes (i 30)
+      (put-text-property (* i 100) (+ (* i 100) 60) 'face 'bold string))
+    (let ((step (byte-compile (lambda (source) (substring source 15 25)))))
+      (dotimes (_ n)
+        (setq selfgate-sink (funcall step string))))))
+
+(defun selfgate-aca (n)
+  "Apply ANSI colors to one 600-line string."
+  (require 'ansi-color)
+  (let ((string (apply #'concat (make-list 600 "\e[31mred\e[0m plain\n")))
+        (step (byte-compile (lambda (source) (ansi-color-apply source)))))
+    (dotimes (_ n)
+      (let ((ansi-color-context nil))
+        (setq selfgate-sink (funcall step string))))))
 
 (defun selfgate-dq (n)
   "Run `delq' with an absent fixnum in a 3,000-element list."
