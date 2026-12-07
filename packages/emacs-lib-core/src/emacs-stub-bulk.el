@@ -312,21 +312,14 @@ Forwarder to `forward-char' with negated count."
     line-spacing load-dangerous-libraries load-file-name load-file-rep-suffixes load-history load-path load-suffixes macro-declarations-alist
     macroexpand-all-environment macroexp--dynvars mail-user-agent major-mode--suspended menu-prompting
     messages-buffer-max-lines minibuffer-auto-raise minibuffer-local-map minibuffer-scroll-window minor-mode-alist minor-mode-map-alist mode-line-mode-menu
-    most-negative-fixnum most-positive-fixnum native-comp-deferred-compilation native-comp-enable-subr-trampolines native-comp-jit-compilation needed noninteractive obarray
-    operating-system-release output overriding-local-map overriding-terminal-local-map parse-sexp-lookup-properties pending-undo-list post-self-insert-hook print-escape-newlines
-    print-gensym print-quoted print-unreadable-function purify-flag redisplay-dont-pause s set-variable-value-history
-    shell-file-name standard-output sym symbols-with-pos-enabled syntax-propertize-function system-type temp-buffer-show-function text-conversion-style
+    most-negative-fixnum most-positive-fixnum native-comp-deferred-compilation native-comp-enable-subr-trampolines native-comp-jit-compilation noninteractive obarray
+    operating-system-release overriding-local-map overriding-terminal-local-map parse-sexp-lookup-properties pending-undo-list post-self-insert-hook print-escape-newlines
+    print-gensym print-quoted print-unreadable-function purify-flag redisplay-dont-pause set-variable-value-history
+    shell-file-name standard-output symbols-with-pos-enabled syntax-propertize-function system-type temp-buffer-show-function text-conversion-style
     translation-table-for-input undo-in-progress values vertical-scroll-bar
     x-gtk-use-window-move yank-transform-functions)))
   (dolist (--s-- --stub-defvars--)
-    ;; `s', `sym', `needed' and `output' are not Emacs special variables;
-    ;; they are listed only for vendored code that leaks free references
-    ;; on the NeLisp runtime.  On a host Emacs, making them special would
-    ;; turn every later `(lambda (s) ...)' in the same process into a
-    ;; "Lexical argument shadows the dynamic variable" byte-compile error.
-    (unless (or (boundp --s--)
-                (and (not (fboundp 'nl-ffi-call))
-                     (memq --s-- '(s sym needed output))))
+    (unless (boundp --s--)
       ;; Constructed `defvar', not `set': every name in this list is a
       ;; real dynamic (special) variable in Emacs, and vendor code
       ;; let-binds many of them expecting other functions to observe the
@@ -337,13 +330,7 @@ Forwarder to `forward-char' with negated count."
       ;; the buffer read-only check still sees the global nil --
       ;; exactly the `default-process-coding-system' defect class the
       ;; magit bridge documented, recurring here for every name below.
-      ;; gnu562: `s', `sym', `needed' and `output' only get a global value.
-      ;; Declaring them special made every later `(lambda (s) ...)' and
-      ;; `(let ((s ...)))' bind dynamically, unlike GNU, and kept each such
-      ;; body off the VM.  A free reference still reads the nil value.
-      (if (memq --s-- '(s sym needed output))
-          (set --s-- nil)
-        (eval (list 'defvar --s-- nil) t)))))
+      (eval (list 'defvar --s-- nil) t))))
 
 ;; These runtime limits are read arithmetically by vendored libraries such as
 ;; cc-defs.el.  They need real Emacs defaults rather than the nil placeholder
