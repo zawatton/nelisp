@@ -400,6 +400,14 @@ defcustom and defun evaluation."
       (let ((ansi-color-context nil))
         (setq selfgate-sink (funcall step string))))))
 
+(defun selfgate-apr (n)
+  "Find the Tramp compatibility functions once per iteration."
+  (require 'tramp)
+  (let ((step (byte-compile
+               (lambda () (apropos-internal "\\`tramp-compat-" #'functionp)))))
+    (dotimes (_ n)
+      (setq selfgate-sink (funcall step)))))
+
 (defun selfgate-run ()
   "Run the row named by SELFGATE_ROW for SELFGATE_N iterations."
   (setq gc-cons-threshold most-positive-fixnum)
