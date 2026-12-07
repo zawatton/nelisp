@@ -79389,12 +79389,18 @@ retains the checkout default. Application outputs still go to OUTPUT."
              (if (= capw 3) cs
                (let* ((ce (m5_rx_cp tp huni found cs endb)))
                  (if (> ce 1073741823) -2
-                   (let* ((g 0) (header (nl_word_payload capw)) (base (+ header 8)))
+                   (let* ((g 1) (header (nl_word_payload capw)) (base (+ header 8)))
                      (seq
                       (wf_dirty_fx_vector_header (ptr-read-u64 header 0))
+                      ;; The packed result and register zero use the same
+                      ;; character positions. Count the whole span once.
+                      (if (> ng 0)
+                          (seq (ptr-write-u64 base 0 (nl_imm_int cs))
+                               (ptr-write-u64 base 8 (nl_imm_int ce)))
+                        0)
                       (while (< g ng)
-                        (let* ((s (if (= g 0) found (ptr-read-u64 (+ rb (* (* 2 g) 8)) 0)))
-                               (e (if (= g 0) endb (ptr-read-u64 (+ rb (* (+ (* 2 g) 1) 8)) 0))))
+                        (let* ((s (ptr-read-u64 (+ rb (* (* 2 g) 8)) 0))
+                               (e (ptr-read-u64 (+ rb (* (+ (* 2 g) 1) 8)) 0)))
                           (seq (ptr-write-u64 (+ base (* (* 2 g) 8)) 0
                                               (nl_imm_int (if (< s 0) -1 (if (< e 0) -1 (m5_rx_cp tp huni found cs s)))))
                                (ptr-write-u64 (+ base (* (+ (* 2 g) 1) 8)) 0
