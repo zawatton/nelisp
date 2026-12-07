@@ -36956,7 +36956,8 @@ bytes are written into a fresh 8-byte buffer instead."
       (nl_abi_fail (bf_wrong_type_named word 31651020411200886 0 0 7) 0))
     ;; Intern-arena buffers carry their mirror index in the preceding
     ;; word. Read the canonical object directly, without a symbol view,
-    ;; on the usual path. Reload the mirror after calls into Lisp.
+    ;; on the usual path. The tag check proves the name slot lives in a typed
+    ;; symbol, so read it directly. Reload the mirror after calls into Lisp.
     (defun wf_obarray_symbol (buf len roots)
       (let* ((mirror (nl_symcells_mirror))
              (index (logand (ptr-read-u64 (- buf 8) 0) 4294967295))
@@ -36968,7 +36969,7 @@ bytes are written into a fresh 8-byte buffer instead."
                       (if (>= index (nl_vector_length cells)) 0
                         (nl_vector_slot_word cells index))))))))
         (if (if (<= symbol 1) 0
-              (if (= (logand symbol 7) 6) (/= (heap-read-u64 (- symbol 6) 8) 3) 0))
+              (if (= (logand symbol 7) 6) (/= (ptr-read-u64 (- symbol 6) 8) 3) 0))
             symbol
           (let* ((view (heap-read-u64 roots 72)))
             (seq
