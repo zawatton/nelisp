@@ -3,6 +3,8 @@
 ;;; Code:
 
 (defvar nelisp-eln-registration-isolated-namespace)
+(defvar nelisp-eln-metadata-expected-abi-hash)
+(defvar nelisp--eln-abi-hash)
 
 (unless (fboundp 'native-elisp-load)
   (defun native-elisp-load (filename &optional late-load)
@@ -25,9 +27,11 @@ LATE-LOAD has to be non-nil when loading for deferred compilation."
         (equal (buffer-string) (unibyte-string 127 ?E ?L ?F)))
       (when late-load
         (signal 'native-lisp-load-failed (list filename "Late load is unsupported")))
+      (require 'emacs-parity-core-vars)
       (require 'nelisp-eln-registration)
       ;; Admit the complete unit before changing any existing definition.
       (let* ((load-file-name filename)
+             (nelisp-eln-metadata-expected-abi-hash nelisp--eln-abi-hash)
              (nelisp-eln-registration-isolated-namespace
               (nelisp-eln-registration-make-isolated-namespace))
              (registration (nelisp-eln-registration-load filename))

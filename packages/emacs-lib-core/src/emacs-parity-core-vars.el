@@ -37,7 +37,20 @@ configure-time feature list, so it is empty, as for a minimal build."))
   (defvar system-configuration-options ""
     "GNU configure options used to build this runtime; none for standalone."))
 ;; Native compiler settings visible before the compiler library is loaded.
-(defvar comp-native-version-dir "31.1-ba35c031")
+(defconst nelisp--eln-abi-revision "nelisp-eln-leaf-1")
+(defconst nelisp--eln-abi-target "x86_64-linux")
+(defconst nelisp--eln-abi-configuration
+  "ELF64-LE;SysV;GNU-word-tags-v12;registration-unit-v1")
+(defconst nelisp--eln-abi-imports '((1030 . "comp--register-subr(7 . 7)")))
+(defconst nelisp--eln-abi-hash
+  (substring (md5 (concat nelisp--eln-abi-revision
+                          "31.1" nelisp--eln-abi-target nelisp--eln-abi-configuration
+                          (mapconcat (lambda (entry)
+                                       (format "%d:%s" (car entry) (cdr entry)))
+                                     nelisp--eln-abi-imports "")))
+             0 8))
+(defvar comp-abi-hash nelisp--eln-abi-hash)
+(defvar comp-native-version-dir (concat "31.1-" nelisp--eln-abi-hash))
 (defvar native-comp-eln-load-path)
 (defvar nelisp--default-eln-load-path nil)
 

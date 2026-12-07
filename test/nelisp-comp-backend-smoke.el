@@ -1,22 +1,17 @@
 ;;; nelisp-comp-backend-smoke.el --- S11 leaf publication -*- lexical-binding: t; -*-
 
 ;; Run with NELISP_COMP_TEST_ELN set to an absolute output path.  NeLisp
-;; needs the dynamic reader and an artifact image.  A native-enabled GNU
-;; process with the pinned ABI can run this file against that same output.
+;; needs the dynamic reader and an artifact image.
 
 (defun nelisp-comp-smoke-constant ()
   17)
 
 (let ((output (getenv "NELISP_COMP_TEST_ELN")))
   (unless output (error "Set NELISP_COMP_TEST_ELN"))
-  (let ((function
-         (if (fboundp 'nelisp--native-subr-arity)
-             (progn
-               (require 'nelisp-comp)
-               (let ((comp-running-batch-compilation t))
-                 (native-compile 'nelisp-comp-smoke-constant output)))
-           (require 'comp)
-           (unless (and (native-comp-available-p)
+  (require 'nelisp-comp)
+  (let ((function (let ((comp-running-batch-compilation t))
+                    (native-compile 'nelisp-comp-smoke-constant output))))
+    (unless (and (native-comp-available-p)
                         (equal comp-abi-hash "ba35c031"))
              (error "GNU Emacs does not match the ELN producer profile"))
            (native-elisp-load output))))

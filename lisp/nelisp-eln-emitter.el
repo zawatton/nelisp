@@ -153,12 +153,18 @@ Keep the incoming argument in RDI while every expression result uses RAX."
     (_ (error "ELN emitter: unsupported expression IR kind %S"
               (nelisp-aot-compiler--ir-kind node)))))
 
+(defun nelisp-eln-emitter--nelisp-profile ()
+  "Return the leaf producer profile for NeLisp's public compiler."
+  (require 'emacs-parity-core-vars)
+  (list :producer-version "31.1"
+        :target nelisp--eln-abi-target
+        :abi-hash nelisp--eln-abi-hash
+        :register-subr-slot (caar nelisp--eln-abi-imports)))
+
 (defun nelisp-eln-emitter--profile-p (profile)
-  "Validate PROFILE against the one pinned GNU producer ABI."
-  (and (equal (plist-get profile :producer-version) "31.1")
-       (equal (plist-get profile :target) "x86_64-linux")
-       (equal (plist-get profile :abi-hash) "ba35c031")
-       (= (plist-get profile :register-subr-slot) 1030)))
+  "Validate PROFILE against the profiles supported by the leaf emitter."
+  (or (equal profile nelisp-eln-emitter-gnu31-profile)
+      (equal profile (nelisp-eln-emitter--nelisp-profile))))
 
 (defun nelisp-eln-emitter--validate-ir (ir)
   "Return (NAME ARITY KIND VALUE) for the supported AOT defun leaf IR."
@@ -206,9 +212,8 @@ Keep the incoming argument in RDI while every expression result uses RAX."
       (error "ELN emitter: unsupported AOT leaf IR shape")))))
 
 (defun nelisp-eln-emitter-write-ir (ir output &optional profile docs)
-  "Emit supported AOT defun IR as a genuine GNU 31.1 .eln at OUTPUT.
-The pinned PROFILE must describe GNU Emacs 31.1 x86_64-linux with ABI
-hash ba35c031.  The output contains an ELF ET_DYN, real comp static
+  "Emit supported AOT defun IR as a real .eln at OUTPUT.
+PROFILE selects an x86-64 leaf ABI.  The output contains ELF ET_DYN and comp static
 metadata, the registered native subr, and top_level_run.  No Host Emacs
 compiler is invoked.  OUTPUT must not already exist.  DOCS is the
 optional one-entry vector of native function documentation."
@@ -228,7 +233,7 @@ optional one-entry vector of native function documentation."
          (eph (nelisp-eln-emitter--static-object
                (vector 0 name c-name '(0 nil nil))))
          (reloc (nelisp-eln-emitter--static-object [nil]))
-         (hash (nelisp-eln-emitter--static-object "ba35c031"))
+         (hash (nelisp-eln-emitter--static-object (plist-get abi :abi-hash)))
          (quality (nelisp-eln-emitter--static-object
                    '((native-comp-speed . 2)
                      (native-comp-debug . 0))))

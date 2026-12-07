@@ -1,5 +1,6 @@
 ;;; nelisp-comp.el --- Runtime bridge for GNU comp.el -*- lexical-binding: t; -*-
 
+(require 'emacs-parity-core-vars)
 (require 'emacs-cc-comp-1)
 (require 'emacs-cc-comp-2)
 (require 'emacs-cc-command-modes-1)
@@ -24,7 +25,6 @@ The emitter independently uses the ordered imports of its GNU ABI profile.")
     arities)
   "Primitive name to original arity, for the native compiler.")
 
-(defvar comp-abi-hash "ba35c031")
 (defvar comp-deferred-pending-h (make-hash-table :test 'eq))
 (defvar comp-eln-to-el-h (make-hash-table :test 'equal))
 (defvar comp-installed-trampolines-h (make-hash-table))
