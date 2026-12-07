@@ -292,6 +292,23 @@ defcustom and defun evaluation."
         (erase-buffer)
         (setq selfgate-sink (prin1 object buffer))))))
 
+(defun selfgate-dq (n)
+  "Run `delq' with an absent fixnum in a 3,000-element list."
+  (let ((items (number-sequence 1 3000)))
+    (dotimes (_ n)
+      (setq selfgate-sink (delq -1 items)))
+    (when (and (> n 0) (/= (length selfgate-sink) 3000))
+      (error "Unexpected delq result"))))
+
+(defun selfgate-adq (n)
+  "Run `assq-delete-all' with an absent fixnum in a 3,000-entry alist."
+  (let ((items (mapcar (lambda (key) (cons key key))
+                       (number-sequence 1 3000))))
+    (dotimes (_ n)
+      (setq selfgate-sink (assq-delete-all -1 items)))
+    (when (and (> n 0) (/= (length selfgate-sink) 3000))
+      (error "Unexpected assq-delete-all result"))))
+
 (defun selfgate-run ()
   "Run the row named by SELFGATE_ROW for SELFGATE_N iterations."
   (setq gc-cons-threshold most-positive-fixnum)
