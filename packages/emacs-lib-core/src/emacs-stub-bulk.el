@@ -261,7 +261,7 @@ Forwarder to `forward-char' with negated count."
     set-syntax-table set-temporary-overlay-map set-text-conversion-style set-text-properties set-visited-file-name set-window-buffer
     set-window-configuration set-window-parameter set-window-point set-window-start shell
     signal single-key-description skip-chars-backward skip-chars-forward sort
-    special-variable-p standard-case-table standard-syntax-table start-file-process store-match-data string string-as-multibyte string-as-unibyte
+    special-variable-p standard-case-table standard-syntax-table start-file-process string string-as-multibyte string-as-unibyte
     string-equal string-lessp string-make-multibyte string-make-unibyte string-match stringp string-search string-split
     string-to-multibyte string-to-number string-to-unibyte string-width substitute-quotes substring substring-no-properties switch-to-buffer sxhash sxhash-equal symbol-function
     symbol-name symbolp symbol-plist symbol-value syntax-ppss-flush-cache syntax-propertize syntax-table take
