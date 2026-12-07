@@ -1,0 +1,73 @@
+selfgate-receipt v1
+status: FAIL
+tree: ef1ae435c31aeec45edd82e3d6a54ed8b94e3704
+commit: 0311dabf098fc120224d2ea63c2802776822c92c
+base: 4b8570303b847eb259f48a73fd1174ede13b0b3f
+targets: dfa
+date: 2026-12-07T09:29Z
+ok vendor
+ok rust
+ok pins
+ok goldens (3 checked with GNU Emacs 31.1)
+ok par (ROWS=288 MATCH=285)
+ok size (payload 12104423, base 12142181, delta -37758)
+ok unsafe (4 <= base 4)
+FAIL ir: fa +0.31% (139640 vs 139210 Ir), limit +0.3%
+FAIL ir: csv +39.45% (207371 vs 148703 Ir), limit +0.3%
+ir rows: mapc +0.00% la -0.05% vp -0.08% hp +0.00% sm +0.02% dv -0.05% fa +0.31% sl +0.00% pe -3.25% native-fx +0.00% df -0.10% rd +0.00% ri +0.01% sf +0.01% mc -0.00% bs -0.15% pp -0.10% fs -0.13% fl -0.04% jp +0.00% js -0.00% sk -0.95% cs +0.00% fw -0.20% bw -0.19% cap +0.03% wtb -0.00% blv +0.00% dfv +0.00% wlp +0.00% to -0.01% spp +0.00% cmps -0.05% csv +39.45% gcp -0.01% cup -0.01% ucj +0.00% pbs -0.06% pbb -0.03% ac +0.00% ap -nan% cb +0.00% fx -nan% dfa -22.70% dvr +0.02% 
+ir-table:
+  mapc	81194	81196	+0.00
+  la	62848	62816	-0.05
+  vp	1302	1301	-0.08
+  hp	1339	1339	+0.00
+  sm	17168	17172	+0.02
+  dv	8395	8391	-0.05
+  fa	139210	139640	+0.31
+  sl	1918	1918	+0.00
+  pe	465885	450755	-3.25
+  native-fx	3389	3389	+0.00
+  df	1216914	1215708	-0.10
+  rd	37574724305	37575055831	+0.00
+  ri	1917236698	1917501997	+0.01
+  sf	766077992	766141398	+0.01
+  mc	363147505	363146999	-0.00
+  bs	502354297	501609130	-0.15
+  pp	142666535	142519525	-0.10
+  fs	735700522	734735851	-0.13
+  fl	2132854329	2132063542	-0.04
+  jp	152306471	152309898	+0.00
+  js	85009055	85004902	-0.00
+  sk	862455307	854262240	-0.95
+  cs	14639	14639	+0.00
+  fw	39521	39442	-0.20
+  bw	39842	39765	-0.19
+  cap	788329	788558	+0.03
+  wtb	1518826	1518780	-0.00
+  blv	14540	14540	+0.00
+  dfv	12782	12782	+0.00
+  wlp	12065	12065	+0.00
+  to	7843	7842	-0.01
+  spp	11210	11210	+0.00
+  cmps	52813	52786	-0.05
+  csv	148703	207371	+39.45
+  gcp	41211	41207	-0.01
+  cup	47305	47302	-0.01
+  ucj	8013	8013	+0.00
+  pbs	670836	670467	-0.06
+  pbb	12637150	12633931	-0.03
+  ac	7095	7095	+0.00
+  ap	0	0	-nan
+  cb	681	681	+0.00
+  fx	0	0	-nan
+  dfa	82081	63448	-22.70
+  dvr	30896	30901	+0.02
+
+notes:
+  Coordinator rule 2026-12-08. Untouched r78 control ran the same self-gate without targets.
+  Ir per iteration (pinned baseline / untouched base / candidate):
+  csv: 148703 / 207243 / 207371 (+0.0618% vs untouched base)
+  fa: 139210 / 139637 / 139640 (+0.0021% vs untouched base)
+  ap and fx abort in both unmodified gate runs because of missing r78 fixtures.
+  Their reported 0 / 0 / 0 counts are invalid. With the fixtures restored for
+  separate diagnostic runs, base and candidate were both 2049 Ir for ap
+  and 4024 Ir for fx.
