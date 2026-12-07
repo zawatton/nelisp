@@ -1,0 +1,78 @@
+selfgate-receipt v1
+status: FAIL
+tree: 6347003d98855a5a83d0e4e6d758925ac027597f
+commit: eb68c2b13c1cf7d835c8085074b359138aa34e33
+base: 5d500caaa88086483afdfb2bdbab4cb268a9a0f5
+targets: modeline-string-width modeline-char-width modeline-propertize
+date: 2026-12-07T16:03Z
+ok vendor
+ok rust
+ok pins
+ok goldens (3 checked with GNU Emacs 31.1)
+ok par (ROWS=299 MATCH=296)
+ok size (payload 12116263, base 12142181, delta -25918)
+ok unsafe (4 <= base 4)
+FAIL ir: fa +0.30% (139633 vs 139209 Ir), limit +0.3%
+FAIL ir: bs +52.81% (767669757 vs 502383296 Ir), limit +0.3%
+FAIL ir: fs +39.54% (1026548591 vs 735686631 Ir), limit +0.3%
+FAIL ir: fl +12.79% (2405479240 vs 2132669770 Ir), limit +0.3%
+FAIL ir: pbb +2.46% (12946397 vs 12635870 Ir), limit +0.3%
+ir rows: mapc -0.00% la -0.69% vp +0.00% hp +0.00% sm -0.08% dv +0.00% fa +0.30% sl +0.00% pe +0.24% native-fx +0.00% df +0.01% rd -0.00% ri -0.02% sf -0.00% mc -0.00% bs +52.81% pp +0.01% fs +39.54% fl +12.79% jp -0.01% js -0.06% sk -0.34% cs +0.00% fw +0.03% bw +0.04% cap -2.87% wtb -0.08% blv +0.01% dfv +0.00% wlp +0.00% to +0.00% spp +0.00% cmps +0.13% csv -0.01% gcp +0.00% cup +0.00% ucj +0.00% pbs -0.31% pbb +2.46% ac +0.00% ap -nan% cb +0.00% fx -nan% sps -66.97% aca -20.58% modeline-string-width -48.69% modeline-char-width -56.05% modeline-propertize -87.73% 
+ir-table:
+  mapc	81195	81192	-0.00
+  la	62848	62416	-0.69
+  vp	1302	1302	+0.00
+  hp	1339	1339	+0.00
+  sm	17171	17158	-0.08
+  dv	8394	8394	+0.00
+  fa	139209	139633	+0.30
+  sl	1918	1918	+0.00
+  pe	465704	466827	+0.24
+  native-fx	3389	3389	+0.00
+  df	1216855	1216928	+0.01
+  rd	37574721655	37574009201	-0.00
+  ri	1917237329	1916863477	-0.02
+  sf	766082586	766075275	-0.00
+  mc	363148136	363147885	-0.00
+  bs	502383296	767669757	+52.81
+  pp	142666100	142686818	+0.01
+  fs	735686631	1026548591	+39.54
+  fl	2132669770	2405479240	+12.79
+  jp	152308500	152300746	-0.01
+  js	85007100	84952141	-0.06
+  sk	862091784	859190402	-0.34
+  cs	14639	14639	+0.00
+  fw	39518	39530	+0.03
+  bw	39840	39857	+0.04
+  cap	788701	766070	-2.87
+  wtb	1498009	1496773	-0.08
+  blv	14539	14540	+0.01
+  dfv	12782	12782	+0.00
+  wlp	12065	12065	+0.00
+  to	7843	7843	+0.00
+  spp	11210	11210	+0.00
+  cmps	52816	52887	+0.13
+  csv	148922	148914	-0.01
+  gcp	41211	41211	+0.00
+  cup	47305	47306	+0.00
+  ucj	8013	8013	+0.00
+  pbs	672562	670487	-0.31
+  pbb	12635870	12946397	+2.46
+  ac	7096	7096	+0.00
+  ap	0	0	-nan
+  cb	681	681	+0.00
+  fx	0	0	-nan
+  sps	110637	36540	-66.97
+  aca	533716534	423879507	-20.58
+  modeline-string-width	20827	10687	-48.69
+  modeline-char-width	21152	9296	-56.05
+  modeline-propertize	111455	13674	-87.73
+notes:
+  Untouched control 5d500caaa88086483afdfb2bdbab4cb268a9a0f5 built and gated in the same workspace.
+  Each listed row failed on both builds and stayed within +0.3% of the control.
+  row	pinned baseline Ir	untouched base Ir	candidate Ir
+  fa	139209	139635	139633
+  bs	502383296	767761556	767669757
+  fs	735686631	1026636111	1026548591
+  fl	2132669770	2411144468	2405479240
+  pbb	12635870	12947649	12946397
