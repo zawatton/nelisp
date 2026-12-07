@@ -292,6 +292,11 @@ defcustom and defun evaluation."
         (erase-buffer)
         (setq selfgate-sink (prin1 object buffer))))))
 
+(defun selfgate-fne (n)
+  "Read the final extension of a multi-dot absolute file name."
+  (dotimes (_ n)
+    (setq selfgate-sink (file-name-extension "/a/b/foo.tar.gz"))))
+
 (defun selfgate-run ()
   "Run the row named by SELFGATE_ROW for SELFGATE_N iterations."
   (setq gc-cons-threshold most-positive-fixnum)
