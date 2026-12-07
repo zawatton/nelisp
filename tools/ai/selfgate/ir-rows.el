@@ -340,6 +340,9 @@ defcustom and defun evaluation."
    n '(lambda (input) (nreverse (mapcar #'1+ input)))
    (number-sequence 0 99999)))
 
+(defvar selfgate-apply-function (symbol-function '+))
+(defvar selfgate-apply-arguments '(1 2))
+
 (defun selfgate-ac (n)
   "Call the symbol alias for the Lisp buffer-size provider from bytecode."
   (let ((loop (byte-compile
@@ -368,6 +371,9 @@ defcustom and defun evaluation."
                     (setq selfgate-sink (current-buffer) count (1- count)))))))
     (funcall loop 2)
     (funcall loop n)))
+
+(defvar nelisp--fx-table)
+(defvar selfgate-fx-countdown-key (list 'selfgate-fx-countdown))
 
 (defun selfgate-fx (n)
   "Call a prepared function between writes to a separate FX countdown."

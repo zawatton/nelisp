@@ -61,9 +61,9 @@ ucj	20000	8013
 pbs	1000	670836
 pbb	10	12637150
 ac	20000	7095
-ap	20000	0
+ap	20000	2049
 cb	20000	681
-fx	20000	0
+fx	20000	4024
 
 # Eight-slot class definition on r78 (4b8570303), Callgrind 3.24.0.
 # Median of three fresh N=0/N=200 pairs.
