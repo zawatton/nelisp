@@ -1017,8 +1017,8 @@ WORD, m5_fx_word_ptr for a non-symbol pointer WORD that is not a view).")
      4194304
      ;; Prepared FX structural mutation epoch.
      8
-     ;; FX table pair indices, 512 two-way buckets.
-     8192
+     ;; Direct-mapped FX table pair indices, 4096 unsigned words.
+     32768
      ;; Process-local native row addresses indexed by native row id.
      65536
      ;; Profiler: mapping, active EvalCtx, startup report path and driver EvalCtx.
@@ -1485,27 +1485,27 @@ storage — not an arena reservation."
     (list (nelisp-link-symbol "nl_fx_cons_filter"
                               (- (nelisp-standalone--driver-bss-size)
                                  (ash 1 nelisp-standalone--fx-cons-filter-bits)
-                                 16 4194304 8 8192 65536 184
+                                 16 4194304 8 32768 65536 184
                                  (if (eq (nelisp-standalone-arena-rewrite-target) 'windows-x86_64)
                                      160 0))
                               :section 'bss :bind 'global :type 'object))
     (list (nelisp-link-symbol "nl_fx_watched_table"
-                              (- (nelisp-standalone--driver-bss-size) 16 4194304 8 8192 65536 184
+                              (- (nelisp-standalone--driver-bss-size) 16 4194304 8 32768 65536 184
                                  (if (eq (nelisp-standalone-arena-rewrite-target) 'windows-x86_64)
                                      160 0))
                               :section 'bss :bind 'global :type 'object))
     (list (nelisp-link-symbol "nl_fx_dependencies"
-                              (- (nelisp-standalone--driver-bss-size) 4194304 8 8192 65536 184
+                              (- (nelisp-standalone--driver-bss-size) 4194304 8 32768 65536 184
                                  (if (eq (nelisp-standalone-arena-rewrite-target) 'windows-x86_64)
                                      160 0))
                               :section 'bss :bind 'global :type 'object))
     (list (nelisp-link-symbol "nl_fx_mutation_epoch"
-                              (- (nelisp-standalone--driver-bss-size) 8 8192 65536 184
+                              (- (nelisp-standalone--driver-bss-size) 8 32768 65536 184
                                  (if (eq (nelisp-standalone-arena-rewrite-target) 'windows-x86_64)
                                      160 0))
                               :section 'bss :bind 'global :type 'object))
     (list (nelisp-link-symbol "nl_fx_pair_cache"
-                              (- (nelisp-standalone--driver-bss-size) 8192 65536 184
+                              (- (nelisp-standalone--driver-bss-size) 32768 65536 184
                                  (if (eq (nelisp-standalone-arena-rewrite-target) 'windows-x86_64)
                                      160 0))
                               :section 'bss :bind 'global :type 'object))
@@ -35934,16 +35934,16 @@ bytes are written into a fresh 8-byte buffer instead."
            (if (= (bf_hash_table_p_raw val) 1)
                (nl_fx_tbl_entry_put (nelisp_mirror_lookup_entry (+ env 0) sym))
              0)))))
-    ;; Each bucket holds two pair indices, with zero meaning no hint. A
-    ;; second way lets alternating closures share a bucket without repeatedly
-    ;; probing the hash table. Both ways validate the body in the current
-    ;; pairs vector, so GC, table replacement and slot reuse stay safe.
+    ;; Each hint is an index, with zero meaning no hint. Read the current
+    ;; pairs vector and verify the exact body before reading its value. This
+    ;; handles removal, slot reuse, table replacement and moving GC without
+    ;; keeping either the key or the record alive in the cache.
     (defun nl_fx_table_value (body tbl)
       (let* ((meta (if (= (logand tbl 7) 6) (ptr-read-u64 tbl 2) 0))
              (mode (if (= (logand meta 7) 6) (ptr-read-u64 meta 42) 0)))
         (if (if (= (logand body 7) 2) (or (= mode -407) (= mode -411)) 0)
             (let* ((slot (+ (data-addr nl_fx_pair_cache)
-                            (* (logand (logxor (shr body 4) (shr body 13)) 511) 16)))
+                            (* (logand (logxor (shr body 4) (shr body 13)) 4095) 8)))
                    (index (ptr-read-u64 slot 0))
                    (pairs (ptr-read-u64 meta 90)))
               (if (if (and (> index 0) (= (logand pairs 7) 6))
@@ -35955,23 +35955,10 @@ bytes are written into a fresh 8-byte buffer instead."
                 (nl_fx_table_value_miss body tbl slot)))
           (nl_fx_table_value_miss body tbl 0))))
     (defun nl_fx_table_value_miss (body tbl slot)
-      (let* ((index (if (= slot 0) 0 (ptr-read-u64 slot 8)))
-             (meta (if (> index 0) (ptr-read-u64 tbl 2) 0))
-             (pairs (if (= (logand meta 7) 6) (ptr-read-u64 meta 90) 0))
-             (key (if (and (= (logand pairs 7) 6)
-                           (<= (* index 2) (sar (ptr-read-u64 (- pairs 6) 0) 8)))
-                      (+ (+ pairs 2) (* (- index 1) 16))
-                    0)))
-        (if (and (/= key 0) (= (ptr-read-u64 key 0) body))
-            (seq (ptr-write-u64 slot 8 (ptr-read-u64 slot 0))
-                 (ptr-write-u64 slot 0 index)
-                 (ptr-read-u64 key 8))
-          (let* ((entry (nl_ht_find_in tbl body)))
-            (if (= entry 0) 2
-              (seq (if (= slot 0) 0
-                       (seq (ptr-write-u64 slot 8 (ptr-read-u64 slot 0))
-                            (ptr-write-u64 slot 0 entry)))
-                   (nl_ht_entry_value tbl entry)))))))
+      (let* ((entry (nl_ht_find_in tbl body)))
+        (if (= entry 0) 2
+          (seq (if (= slot 0) 0 (ptr-write-u64 slot 0 entry))
+               (nl_ht_entry_value tbl entry)))))
     ;; TBL: the table's WORD (a durable box pointer), or 0.
     (defun nl_fx_lookup_in (body env tbl _pad)
       (if (= tbl 0) 0
