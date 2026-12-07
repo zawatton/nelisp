@@ -382,6 +382,24 @@ defcustom and defun evaluation."
     (funcall loop 2)
     (funcall loop n)))
 
+(defun selfgate-dfa (n)
+  "Install the same byte-code definition under N fresh names."
+  (let ((definition (byte-compile '(lambda (x) (1+ x))))
+        (step (byte-compile
+               '(lambda (i definition)
+                  (eval (list 'defalias
+                              (list 'quote (intern (format "selfgate-dfa-%d" i)))
+                              (list 'quote definition))
+                        t)))))
+    (dotimes (i n) (funcall step i definition))))
+
+(defun selfgate-dvr (n)
+  "Evaluate a defvar for each of N fresh names."
+  (let ((step (byte-compile
+               '(lambda (i)
+                  (eval (list 'defvar (intern (format "selfgate-dvr-%d" i)) 1) t)))))
+    (dotimes (i n) (funcall step i))))
+
 (defun selfgate-run ()
   "Run the row named by SELFGATE_ROW for SELFGATE_N iterations."
   (setq gc-cons-threshold most-positive-fixnum)

@@ -64,3 +64,7 @@ ac	20000	7095
 ap	20000	0
 cb	20000	681
 fx	20000	0
+
+# Definition workloads on r78 (4b8570303), median of three Callgrind 3.24.0 pairs.
+dfa	1000	82081
+dvr	1000	30896
