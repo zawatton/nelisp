@@ -47,14 +47,15 @@
       '(macroexp--cons macroexp--all-forms macroexpand-1 macroexp--all-clauses
         macroexp-macroexpand macroexp--expand-all function-get
         backquote-process backquote-listify byte-run--parse-body defun
-        macroexp--compiler-macro pcase--expand pcase--u gv-get)))
+        macroexp--compiler-macro pcase--expand pcase--u gv-get assoc-delete-all)))
   "Functions the build tries to translate, in id order.
 Names in `nelisp-aot-bytecode-subr-names' come from the staged GNU subr.el, the
 others from vendor macroexp.el.
 NELISP_AOT_LIST (comma separated, possibly empty) overrides it for measurements.")
 
 (defconst nelisp-aot-bytecode-subr-names
-  '(function-get backquote-process backquote-listify byte-run--parse-body defun)
+  '(function-get backquote-process backquote-listify byte-run--parse-body defun
+    assoc-delete-all)
   "Build-list functions whose bytecode object comes from the staged subr.el
 or the baked backquote provider (see
 `nelisp-aot-bytecode-subr-source-function').
@@ -129,7 +130,7 @@ The refused function stays on the VM."
 ;; Opcode classes.
 (defconst nelisp-aot--ops-1 '(1 2 3 4 5 8 9 10 11 12 13 16 17 18 19 20 21 24 25 26 27 28 29
                               32 33 34 35 36 37 40 41 42 43 44 45 48 56 57 58 59 60 61 62 64 65 66
-                              67 68 69 70 71 75 78 83 84 85 86 87 88 89 135 136 137 154 158 159 162 163 164 166 183)
+                              67 68 69 70 71 75 78 83 84 85 86 87 88 89 135 136 137 154 158 159 161 162 163 164 166 183)
   "Supported single-byte opcodes (constants >= 192 are added in the decoder).")
 
 (defun nelisp-aot--decode (code)
@@ -214,7 +215,7 @@ block leaders, deepest stack, the condition-case region of each pc
                 (setq sp (1- sp)))
                ((memq op '(64 65 57 58 59 60 75 83 84 159 162 163 71))
                 (when (< sp 1) (nelisp-aot--refuse "unary underflow")))
-               ((memq op '(66 61 56 85 86 87 88 89 158 164 62 78 154 166))
+               ((memq op '(66 61 56 85 86 87 88 89 158 161 164 62 78 154 166))
                 (when (< sp 2) (nelisp-aot--refuse "binary underflow")) (setq sp (1- sp)))
                ((or (<= 67 op 70) (= op 175))
                 (let ((k (if (= op 175) arg (- op 66))))
@@ -455,6 +456,15 @@ autoload-do-load in the second.  Set once by `nelisp-aot-bytecode--objects'
                               (setq ,(x top) 3)
                             (seq (bf_wrong_type_listp (wf_bytecode_w_view w (alloc-bytes 32 8)))
                                  ,failf)))))
+                   t))
+             ((= op 161)
+              (add `(let* ((cell ,(x (- sp 2))) (value ,(x top)))
+                      (if (= (wf_bytecode_w_consp cell) 1)
+                          (seq (wf_dirty_fx_cdr cell)
+                               (ptr-write-u64 (nl_word_payload cell) 8 value)
+                               (setq ,(x (- sp 2)) value))
+                        (seq (bf_wrong_type_consp (wf_bytecode_w_view cell (alloc-bytes 32 8)))
+                             ,failf)))
                    t))
              ((memq op '(162 163))
               (add `(let* ((w ,(x top)))

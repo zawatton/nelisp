@@ -51,7 +51,7 @@ but is reached through `apply' paths that bypass the AOT hook, so no entry is re
 (defvar aot-smoke-names
   '(macroexp--cons macroexp--all-forms macroexpand-1 macroexp--all-clauses
     macroexp-macroexpand macroexp--expand-all function-get
-    backquote-process backquote-listify byte-run--parse-body defun))
+    backquote-process backquote-listify byte-run--parse-body defun assoc-delete-all))
 
 ;; The table vector is captured once so the helpers keep working while the
 ;; variable is detached.
@@ -135,7 +135,10 @@ but is reached through `apply' paths that bypass the AOT hook, so no entry is re
   (list (mapcar (lambda (f) (aot-smoke-wrap (lambda () (funcall aot-smoke-c-forms f)))) aot-smoke-forms)
         (mapcar (lambda (c) (aot-smoke-wrap (lambda () (funcall aot-smoke-c-clauses c)))) aot-smoke-clauses)
         (mapcar (lambda (f) (aot-smoke-wrap (lambda () (funcall aot-smoke-c-m1 f)))) aot-smoke-m1-forms)
-        (mapcar (lambda (f) (aot-smoke-wrap (lambda () (macroexpand-all f)))) aot-smoke-all-forms)))
+        (mapcar (lambda (f) (aot-smoke-wrap (lambda () (macroexpand-all f)))) aot-smoke-all-forms)
+        ;; A middle match exercises the translated setcdr opcode.
+        (let ((items (list (cons 'a 1) (cons 'b 2) (cons 'c 3))))
+          (list (assq-delete-all 'b items) items))))
 (defun aot-smoke-vm-result ()
   (aot-smoke-disable)
   (prog1 (aot-smoke-run-all) (aot-smoke-enable)))

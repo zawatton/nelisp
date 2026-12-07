@@ -55441,8 +55441,6 @@ resolved fine.  Same feature, different answer per entry point."
    "\n;; --- GNU Emacs 31.1 subr.el: function-get ---\n"
    (nelisp-standalone--vendor-function-source
     "vendor/staged-emacs-lisp/subr.el" 'function-get)
-   ;; AOT rows defined by staged subr.el (function-get) install here, then the table is sealed.
-   (nelisp-aot-bytecode-late-install-source)
    ;; Association helpers are exact GNU forms shared with the source evaluator.
    "\n;; --- GNU Emacs 31.1 subr.el: association-list helpers ---\n"
    (nelisp-standalone--vendor-function-source
@@ -55451,6 +55449,8 @@ resolved fine.  Same feature, different answer per entry point."
     "vendor/staged-emacs-lisp/subr.el" 'assoc-delete-all)
    (nelisp-standalone--vendor-function-source
     "vendor/staged-emacs-lisp/subr.el" 'assq-delete-all)
+   ;; Install the AOT rows from staged subr.el once their bytecode is live.
+   (nelisp-aot-bytecode-late-install-source)
    ;; `alist-get' is deliberately not staged: it is a reader builtin (native
    ;; arm), and defining GNU's Lisp copy here shadowed that arm in the image.
    ;; GNU conditional-binding macros use these exact helper forms. Do not
@@ -55800,15 +55800,15 @@ prelude adoption gates accept them."
          relative-file function-name text)
       text)))
 
-;; The AOT translator compiles the staged subr.el rows (`function-get') from the
+;; The AOT translator compiles the staged subr.el rows from the
 ;; exact boot text this build compiles, so its install guard sees `equal' objects.
 ;; Each name is a literal call so `nelisp-staged-handler-guard' can read it.
 (setq nelisp-aot-bytecode-subr-source-function
       (lambda (name)
         (pcase name
-          ('function-get
+          ((or 'function-get 'assoc-delete-all)
            (nelisp-standalone--vendor-function-source
-            "vendor/staged-emacs-lisp/subr.el" 'function-get))
+            "vendor/staged-emacs-lisp/subr.el" name))
           ;; The baked backquote provider text: the install guard compares the live
           ;; objects to the ones compiled from exactly this text.
           ('backquote-process (nelisp-boot-image-provider 'backquote))
