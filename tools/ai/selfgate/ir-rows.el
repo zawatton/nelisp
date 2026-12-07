@@ -26,6 +26,10 @@
   "Literal string-match on a short string."
   (dotimes (_ n) (setq selfgate-sink (string-match "bar" selfgate-path))))
 
+(defun selfgate-spp (n)
+  "Case-sensitive prefix check on short strings."
+  (dotimes (_ n) (setq selfgate-sink (string-prefix-p "foo" "foobar"))))
+
 (defun selfgate-mapc (n)
   "mapc #'car over a 300-element alist."
   (dotimes (_ n) (setq selfgate-sink (mapc #'car selfgate-alist))))

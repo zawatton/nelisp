@@ -42,3 +42,7 @@ dfv	20000	13778
 wlp	20000	34460
 # Ordinary record type-of on r67, with the row loaded from source.
 to	20000	9915
+
+# Prefix check on r69 (42e7c4af3), three fresh Callgrind 3.24.0 pairs.
+# Repeat range 35572..35573 Ir/call.
+spp	20000	35573
