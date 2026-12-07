@@ -18,7 +18,8 @@ Use \\[par-r4-help-command] to run this command."
   (terpri))
 
 (let ((map (make-sparse-keymap))
-      (help-window-select nil))
+      (help-window-select nil)
+      (text-quoting-style 'grave))
   (define-key map (kbd "C-c h") #'par-r4-help-command)
   (with-temp-buffer
     (use-local-map map)
