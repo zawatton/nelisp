@@ -71,3 +71,7 @@ apr	10	11498610
 fne	4000	83555
 smf	20000	14540
 smg	20000	21840
+# Tramp rows on r83 (740a74d5f), Callgrind 3.24.0, three fresh alternating N=0/N=iterations pairs.
+# Per-call ranges: trl 272797773..272800185, rhk 214332..214338.
+trl	5	272798831
+rhk	2000	214334
