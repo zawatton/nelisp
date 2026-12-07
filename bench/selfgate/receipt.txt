@@ -1,0 +1,36 @@
+selfgate-receipt v1
+status: PASS
+tree: d8980045450a751cd176d6f1583d7cdd6bae5318
+commit: 3f13c5c94d2f00e8d755f070258a9b898deea679
+base: cd6e90d50105907aab9fc9f01fe3d1e9d2ca53bf
+targets: modeline-string-width modeline-char-width modeline-propertize
+date: 2026-12-07T00:21Z
+ok vendor
+ok rust
+ok pins
+ok goldens (3 checked with GNU Emacs 31.1)
+ok par (ROWS=270 MATCH=267)
+ok size (payload 12108047, base 12142181, delta -34134)
+ok unsafe (4 <= base 4)
+ir rows: mapc -0.02% la -0.66% vp +0.00% hp -0.07% sm -0.10% dv -0.03% fa -0.00% sl +0.00% pe -0.14% df -0.00% bs -58.22% pp -48.95% fs -32.92% fl -57.80% jp -21.35% js -21.20% sk -0.20% modeline-string-width -48.57% modeline-char-width -56.25% modeline-propertize -88.09% 
+ir-table:
+  mapc	81227	81211	-0.02
+  la	63457	63039	-0.66
+  vp	1305	1305	+0.00
+  hp	1339	1338	-0.07
+  sm	17393	17376	-0.10
+  dv	8579	8576	-0.03
+  fa	144329	144323	-0.00
+  sl	1926	1926	+0.00
+  pe	473981	473331	-0.14
+  df	1247692	1247657	-0.00
+  bs	1873565036	782706322	-58.22
+  pp	281513483	143709767	-48.95
+  fs	1558398917	1045375478	-32.92
+  fl	5840700899	2464555397	-57.80
+  jp	199852767	157189488	-21.35
+  js	112287757	88485218	-21.20
+  sk	889100921	887363212	-0.20
+  modeline-string-width	21777	11200	-48.57
+  modeline-char-width	21899	9580	-56.25
+  modeline-propertize	114390	13619	-88.09
