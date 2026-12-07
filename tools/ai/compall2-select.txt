@@ -8,7 +8,7 @@ string-distance
 string-version-lessp
 nelisp--char-width-ref
 nelisp--case-string-fast
-delq
+nelisp--delq-splice
 nelisp--case-region
 nelisp--process-id
 secure-hash

@@ -759,7 +759,7 @@ the value."
 ;; (test/nelisp-prelude-bytecode-parity-fixtures.tsv) whose body is a
 ;; single small expression.
 (defconst nelisp-prelude-bytecode-lexical-defuns
-  '(identity purecopy car-safe cdr-safe markerp obarrayp int-to-string
+  '(identity purecopy car-safe cdr-safe delq markerp obarrayp int-to-string
     decoded-time-minute decoded-time-second
     file-attribute-modification-time file-attribute-size
     nelisp--record-type nelisp--record-ref nelisp--prn-float

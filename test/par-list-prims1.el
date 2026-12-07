@@ -17,6 +17,9 @@
     (par-list-prims1-report function test (list items result))))
 
 (dolist (function '(delq remq))
+  (par-list-prims1-case function 'empty 1 nil)
+  (par-list-prims1-case function 'singleton-hit 1 (list 1))
+  (par-list-prims1-case function 'singleton-miss 1 (list 2))
   (par-list-prims1-case function 'first 1 (list 1 2 3))
   (par-list-prims1-case function 'middle 2 (list 1 2 3))
   (par-list-prims1-case function 'last 3 (list 1 2 3))

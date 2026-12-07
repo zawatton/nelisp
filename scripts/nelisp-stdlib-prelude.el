@@ -1650,28 +1650,51 @@ GNU subr.el: `defvar' followed by `make-variable-buffer-local'.
   "Return the cdr of OBJECT if it is a cons cell, otherwise nil."
   (if (consp object) (cdr object) nil))
 
+(defun nelisp--delq-splice (elt list)
+  "Splice matches for ELT from LIST after finding the first match."
+  (let ((tail list) previous (checkpoint list) (span 2) (remaining 2))
+    (while (consp tail)
+      (let ((next (cdr tail)))
+        (if (eq elt (car tail))
+            (if previous (setcdr previous next) (setq list next))
+          (setq previous tail))
+        (setq tail next))
+      ;; Match GNU's Brent checkpoints while walking the original spine.
+      (setq remaining (1- remaining))
+      (if (= remaining 0)
+          (setq span (* span 2) remaining span checkpoint tail)
+        (when (eq tail checkpoint)
+          (signal 'circular-list (list tail)))))
+    ;; GNU signals after the walk, so earlier mutations remain visible.
+    (when tail (signal 'wrong-type-argument (list 'listp list))))
+  list)
+
+;; Bake the short-list entry as lexical bytecode.  The native splice
+;; worker owns longer, dotted, and circular spines after a match.
 (defun delq (elt list)
   "Delete members of LIST that are `eq' to ELT and return the resulting list.
 Leading matches are skipped.  Subsequent matches are unlinked in place.
 Use the returned head to account for any matches at the front."
-  ;; On a miss, memq validates the spine and there is nothing to unlink.
-  (when (memq elt list)
-    (let ((tail list) previous (checkpoint list) (span 2) (remaining 2))
-      (while (consp tail)
-        (let ((next (cdr tail)))
-          (if (eq elt (car tail))
-              (if previous (setcdr previous next) (setq list next))
-            (setq previous tail))
-          (setq tail next))
-        ;; Match GNU's Brent checkpoints while walking the original spine.
-        (setq remaining (1- remaining))
-        (if (= remaining 0)
-            (setq span (* span 2) remaining span checkpoint tail)
-          (when (eq tail checkpoint)
-            (signal 'circular-list (list tail)))))
-      ;; GNU signals after the walk, so earlier mutations remain visible.
-      (when tail (signal 'wrong-type-argument (list 'listp list)))))
-  list)
+  (cond
+   ((null list) nil)
+   ((and (consp list) (null (cdr list)))
+    (unless (eq elt (car list)) list))
+   ;; On a miss, memq validates the spine and there is nothing to unlink.
+   ((memq elt list)
+    (let* ((second (cdr list))
+           (third (and (consp second) (cdr second))))
+      (if (and (consp second)
+               (or (null third) (and (consp third) (null (cdr third)))))
+          (let ((tail list) previous)
+            (while tail
+              (let ((next (cdr tail)))
+                (if (eq elt (car tail))
+                    (if previous (setcdr previous next) (setq list next))
+                  (setq previous tail))
+                (setq tail next)))
+            list)
+        (nelisp--delq-splice elt list))))
+   (t list)))
 
 ;; `delete' is destructive in Emacs: it rewrites the list in place and the
 ;; caller's variable sees the removal.  This built a fresh list, so

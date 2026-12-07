@@ -1,8 +1,9 @@
 ;;; par-native-eq-symbol.el --- Native eq against an ordinary symbol -*- lexical-binding: t; -*-
 
 (when (fboundp 'nelisp-nc-select)
-  (unless (nelisp-nc-select 'delq 'native)
-    (error "Missing delq native row")))
+  (unless (and (byte-code-function-p (symbol-function 'delq))
+               (nelisp-nc-select 'nelisp--delq-splice 'native))
+    (error "Expected lexical delq entry with a native splice worker")))
 
 (let* ((exclude (make-symbol "exclude"))
        (other (make-symbol "exclude"))
