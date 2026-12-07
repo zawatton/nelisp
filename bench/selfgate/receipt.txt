@@ -1,0 +1,82 @@
+selfgate-receipt v1
+status: FAIL
+tree: 7279da0a0e36350a70bf66b6ef20bfa942d390da
+commit: 39a23722808651162984892f84591bc65863112b
+base: 33596025bf6adbb61297f56bc4f5026072367859
+targets: pps ppc
+date: 2026-12-07T23:12Z
+ok vendor
+ok rust
+ok pins
+ok goldens (2 checked with GNU Emacs 31.1)
+ok par (ROWS=303 MATCH=300)
+ok size (payload 12113703, base 12142181, delta -28478)
+ok unsafe (4 <= base 4)
+FAIL ir: fa +0.31% (139638 vs 139208 Ir), limit +0.3%
+FAIL ir: aca +24.73% (654412252 vs 524673650 Ir), limit +0.3%
+FAIL ir: dcl +41.53% (3260642 vs 2303864 Ir), limit +0.3%
+FAIL ir: dcl-eval +72.80% (5161615 vs 2987053 Ir), limit +0.3%
+ir rows: mapc +0.01% la -0.05% vp +0.00% hp +0.00% sm +0.01% dv -0.02% fa +0.31% sl +0.00% pe -0.06% native-fx +0.00% df -0.10% rd +0.00% ri +0.02% sf +0.00% mc -0.00% bs -0.16% pp -46.05% fs -0.14% fl -6.31% pps -54.95% ppc -54.88% jp +0.03% js -0.00% sk -0.62% cs +0.00% fw -0.21% bw -0.22% cap +0.04% wtb -0.00% blv +0.00% dfv +0.00% wlp +0.00% to +0.00% spp +0.01% cmps -0.05% csv +0.05% gcp -0.01% cup -0.01% ucj +0.00% pbs -0.04% pbb -0.04% ac +0.00% ap -0.05% cb +0.00% fx +0.00% sps -2.25% aca +24.73% apr -0.28% fne -0.02% smf -2.41% smg -1.61% dcl +41.53% dcl-eval +72.80% dcl-elc -8.31% 
+ir-table:
+  mapc	81191	81196	+0.01
+  la	62850	62820	-0.05
+  vp	1302	1302	+0.00
+  hp	1339	1339	+0.00
+  sm	13176	13177	+0.01
+  dv	8395	8393	-0.02
+  fa	139208	139638	+0.31
+  sl	1918	1918	+0.00
+  pe	465503	465219	-0.06
+  native-fx	3389	3389	+0.00
+  df	1216962	1215732	-0.10
+  rd	37574712133	37575046760	+0.00
+  ri	1917238250	1917530691	+0.02
+  sf	766080541	766082318	+0.00
+  mc	363147799	363146874	-0.00
+  bs	502382005	501582674	-0.16
+  pp	142666468	76966270	-46.05
+  fs	735736734	734713453	-0.14
+  fl	2133033227	1998355289	-6.31
+  pps	442895187	199504371	-54.95
+  ppc	677027941	305454043	-54.88
+  jp	152304750	152353714	+0.03
+  js	84919765	84916557	-0.00
+  sk	862568025	857235958	-0.62
+  cs	14796	14796	+0.00
+  fw	39681	39599	-0.21
+  bw	40003	39914	-0.22
+  cap	788641	788923	+0.04
+  wtb	1498736	1498695	-0.00
+  blv	14539	14539	+0.00
+  dfv	12894	12894	+0.00
+  wlp	12065	12065	+0.00
+  to	7843	7843	+0.00
+  spp	11209	11210	+0.01
+  cmps	52813	52785	-0.05
+  csv	148973	149051	+0.05
+  gcp	41211	41207	-0.01
+  cup	47305	47302	-0.01
+  ucj	8013	8013	+0.00
+  pbs	676509	676225	-0.04
+  pbb	12760288	12755676	-0.04
+  ac	7096	7096	+0.00
+  ap	2049	2048	-0.05
+  cb	681	681	+0.00
+  fx	4024	4024	+0.00
+  sps	110651	108165	-2.25
+  aca	524673650	654412252	+24.73
+  apr	11499765	11467201	-0.28
+  fne	83554	83538	-0.02
+  smf	14540	14189	-2.41
+  smg	21839	21488	-1.61
+  dcl	2303864	3260642	+41.53
+  dcl-eval	2987053	5161615	+72.80
+  dcl-elc	325889623	298798991	-8.31
+notes:
+  Matched untouched 33596025b control on the same Cloud machine.
+  Pinned baseline / untouched base / candidate Ir
+  fa: 139208 / 139642 / 139638 (-0.003% vs untouched)
+  aca: 524673650 / 653887983 / 654412252 (+0.080% vs untouched)
+  dcl: 2303864 / 3260733 / 3260642 (-0.003% vs untouched)
+  dcl-eval: 2987053 / 5161553 / 5161615 (+0.001% vs untouched)
+  The control substrate fixture passed on replay after supplying the generated GNU text-mode.elc.
