@@ -408,6 +408,11 @@ defcustom and defun evaluation."
     (dotimes (_ n)
       (setq selfgate-sink (funcall step)))))
 
+(defun selfgate-fne (n)
+  "Read the final extension of a multi-dot absolute file name."
+  (dotimes (_ n)
+    (setq selfgate-sink (file-name-extension "/a/b/foo.tar.gz"))))
+
 (defun selfgate-run ()
   "Run the row named by SELFGATE_ROW for SELFGATE_N iterations."
   (setq gc-cons-threshold most-positive-fixnum)
