@@ -264,8 +264,10 @@ compiler plan.
 
 On the Linux x86-64 dynamic reader, =(require 'nelisp-comp)= loads the
 unmodified GNU front end with NeLisp's runtime primitive arities and
-compiler state. Compilation in a =comp-running-batch-compilation= binding
-uses the in-process backend. The adapter validates the finalized
+compiler state. The bridge checks that the GNU driver can emit a private
+leaf artifact, load it and call the registered native function before it
+advertises availability. After that check, synchronous finalization uses
+the in-process backend. The adapter validates the finalized
 registration and leaf instructions and uses the existing ELF writer for
 one lexical zero-argument function returning a nonnegative 29-bit fixnum.
 The output is built next to the destination and installed through GNU's

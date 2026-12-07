@@ -9,8 +9,9 @@
 (let ((output (getenv "NELISP_COMP_TEST_ELN")))
   (unless output (error "Set NELISP_COMP_TEST_ELN"))
   (require 'nelisp-comp)
-  (let ((function (let ((comp-running-batch-compilation t))
-                    (native-compile 'nelisp-comp-smoke-constant output))))
+  (unless (native-comp-available-p)
+    (error "NeLisp failed its native compiler capability check"))
+  (let ((function (native-compile 'nelisp-comp-smoke-constant output)))
     (unless (and (subrp function)
                  (native-comp-function-p function)
                  (eq function (symbol-function 'nelisp-comp-smoke-constant))
@@ -21,8 +22,7 @@
     (unless (eql 17 (funcall function))
       (error "Native code disappeared during collection")))
   (when (fboundp 'nelisp--native-subr-arity)
-    (let ((comp-running-batch-compilation t)
-          (before (with-temp-buffer
+    (let ((before (with-temp-buffer
                     (insert-file-contents-literally output)
                     (secure-hash 'sha256 (current-buffer)))))
       (unless (eq 'native-ice
