@@ -6971,34 +6971,21 @@ quotes in OBJECTS are preserved.
   "Signal an error with a message made by `format-message'."
   (signal 'error (list (apply #'format-message string args))))
 
-;; CASE-FOLD was accepted and ignored -- the parameter was even named
-;; `_case-fold' to say so -- so `(assoc-string "ABC" (list "abc") t)'
-;; answered nil where Emacs answers "abc".  A caller that asked for a
-;; case-insensitive lookup got a case-sensitive one and no indication.
-;; Folding is `downcase', so it reaches as far as `downcase' does: ASCII
-;; today, which is where this was failing anyway.
+;; GNU minibuf.c compares symbols by name and folds with the same
+;; character-by-character uppercase conversion as `compare-strings'.
 (defun nelisp--assoc-string-slow (key alist &optional case-fold)
-  (unless (listp alist) (setq alist nil))
-  (let* ((k0 (cond ((symbolp key) (symbol-name key))
-                   ((stringp key) key)
-                   (t nil)))
-         (k (and k0 (if case-fold (downcase k0) k0)))
-         (found nil))
-    (while (and (consp alist) (not found))
+  (when (symbolp key) (setq key (symbol-name key)))
+  (let (match)
+    (while (consp alist)
       (let* ((entry (car alist))
-             (ek (if (consp entry) (car entry) entry))
-             (eks0 (cond ((symbolp ek) (symbol-name ek))
-                         ((stringp ek) ek)
-                         (t nil)))
-             (eks (and eks0 (if case-fold (downcase eks0) eks0))))
-        (when (and eks (null k))
-          (signal 'wrong-type-argument (list 'stringp key)))
-        (if (and eks k (string= k eks))
-            (setq found entry)
+             (name (if (consp entry) (car entry) entry)))
+        (when (symbolp name) (setq name (symbol-name name)))
+        (if (and (stringp name)
+                 (eq (compare-strings name nil nil key nil nil case-fold) t))
+            (setq match entry alist nil)
           (setq alist (cdr alist)))))
-    found))
-;; core1: the native `assoc-string' handles a string KEY without CASE-FOLD and
-;; delegates every other call here.
+    match))
+;; The native `assoc-string' delegates unsupported shapes here.
 (unless (fboundp 'assoc-string)
   (defun assoc-string (key alist &optional case-fold)
     (nelisp--assoc-string-slow key alist case-fold)))

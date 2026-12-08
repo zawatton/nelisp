@@ -98,3 +98,6 @@ cdf	300	884573
 cdl	20	158452978
 trl	5	273074885
 rhk	2000	214336
+# Warm alternating UTF-8/Japanese, byte-compiled caller. Untouched r95, Callgrind 3.24.0.
+# Median of three N=0/N=200 pairs, 16389987..16390042 Ir per switch.
+sle	200	16390008
