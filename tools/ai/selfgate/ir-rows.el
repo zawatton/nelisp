@@ -779,5 +779,48 @@ defcustom and defun evaluation."
       (unless (equal selfgate-sink '(0 345 678901 234000))
         (error "Unexpected time-subtract result")))))
 
+;; Register the fixture functions only for these rows.
+(when (member (getenv "SELFGATE_ROW") '("ld400" "ld1"))
+  (defun selfgate-compiled-load (n definitions)
+    (let ((file (make-temp-file "selfgate-load-" nil ".elc"))
+          (coding-system-for-write 'no-conversion))
+      (unwind-protect
+          (progn
+            (with-temp-buffer
+              (insert ";ELC\037\0\0\0\n;;; Compiled\n;;; in Emacs version 31.1\n")
+              (if definitions
+                  ;; Emit the byte compiler's definition and doc reference
+                  ;; without interning the functions during fixture setup.
+                  (dotimes (index 400)
+                    (let ((doc (format "Doc %d.\n\n(fn X)\037" index)))
+                      (insert (format "\n#@%d " (1+ (length doc))))
+                      (let ((offset (1- (point))))
+                        (insert doc
+                                (format "\n(defalias 'selfgate-ld400-f%d #[257 \"\\211\\300\\\\\\207\" [%d] 3 (#$ . %d)])\n"
+                                        index index offset)))))
+                (insert "(defvar selfgate-ld1-v 1)\n"))
+              (write-region (point-min) (point-max) file nil 'silent))
+            (dotimes (_ n)
+              (unless (load file nil t t)
+                (error "Could not load %s" file)))
+            (when (> n 0)
+              (unless (if definitions
+                          (let ((name (intern-soft "selfgate-ld400-f399")))
+                            (and name (byte-code-function-p (symbol-function name))
+                                 (= (funcall name 2) 401)))
+                        (equal (symbol-value (intern "selfgate-ld1-v")) 1))
+                (error "Missing compiled definition from %s" file))))
+        (delete-file file)))
+    (princ "COMPILED-LOAD-COMPLETE\n"))
+
+  (defun selfgate-ld400 (n)
+    "Load a fresh file of 400 compiled functions once per process."
+    (unless (<= 0 n 1) (error "ld400 requires a fresh process per load"))
+    (selfgate-compiled-load n t))
+
+  (defun selfgate-ld1 (n)
+    "Load a one-form compiled file N times."
+    (selfgate-compiled-load n nil)))
+
 (provide 'ir-rows)
 ;;; ir-rows.el ends here
