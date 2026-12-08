@@ -165,6 +165,7 @@ ir_once() {
   # editing the arms conflicted at every merge).  The arms are older rows.
   [ -f "$PWD/tools/ai/selfgate/ir-$1-row.el" ] && extra=" (load \"$PWD/tools/ai/selfgate/ir-$1-row.el\" nil t t)"
   case "$1" in
+    mle) extra=" (load \"$PWD/tools/ai/selfgate/ir-mle-row.el\" nil t t)" ;;
     maw) extra=" (load \"$PWD/tools/ai/selfgate/ir-maw-row.el\" nil t t)" ;;
     eld) extra=" (load \"$PWD/tools/ai/selfgate/ir-eld-row.el\" nil t t)" ;;
     tbi) extra=" (load \"$PWD/tools/ai/selfgate/ir-tbi-row.el\" nil t t)" ;;
