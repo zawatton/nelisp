@@ -1,0 +1,126 @@
+selfgate-receipt v1
+status: FAIL
+tree: 4e0a04fd9c8448b58fd910d2924c2f7b89386f2d
+commit: c7ed3057c9d2e3815d5307526d8921a6f6588e90
+base: dac47b4df3d97170c462e678d2ab7206058dc383
+targets: none
+date: 2026-12-08T23:41Z
+ok vendor
+ok rust
+ok pins
+ok goldens (5 checked with GNU Emacs 31.1)
+ok par (ROWS=350 MATCH=347)
+ok size (payload 12121047, base 12142181, delta -21134)
+ok unsafe (4 <= base 4)
+FAIL ir: fa +0.31% (136182 vs 135755 Ir), limit +0.3%
+FAIL ir: cmdp +0.77% (20614944 vs 20456951 Ir), limit +0.3%
+ir rows: mapc +0.00% la +0.04% vp +0.08% hp +0.00% sm -0.02% dv +0.01% fa +0.31% sl +0.00% pe -0.09% native-fx +0.00% df +0.01% rd +0.00% ri +0.00% sf +0.01% mc +0.00% bs -0.08% pp -0.07% fs -0.03% fl -0.02% jp -0.01% js +0.05% sk -0.37% cs +0.00% fw -0.17% bw -0.22% cap +0.02% wtb +0.01% blv +0.00% dfv +0.00% wlp +0.00% to +0.01% spp +0.00% cmps +0.17% csv +0.14% gcp -0.01% cup -0.01% ucj +0.00% pbs -0.02% pbb -0.07% ac +0.00% ap +0.00% cb +0.00% fx +0.02% sps +0.03% aca +0.19% apr +0.00% fne -0.02% smf +0.01% smg +0.00% dcl -0.01% dcl-eval -0.00% dcl-elc -0.02% tadd +0.01% tsub +0.01% cpt +0.04% cpl +0.01% cic -0.15% cob +0.00% rmj -0.02% rmj4 -0.00% rcj -0.04% pps -0.01% ppc +0.02% dvr +0.00% dcn -0.01% sfa +0.00% fss -0.01% fxw -1.03% tbi -0.01% fxi -0.16% ad +0.00% cdv +0.15% cdf +0.00% cdl -0.11% trl -0.16% rhk +0.00% efd +0.06% dfr -3.70% sle +0.02% eld -0.37% cdr +0.14% md5l +0.01% maw -0.01% cmdp +0.77% fsx -0.00% mle +0.01%
+ir-table:
+  mapc	81192	81194	+0.00
+  la	62462	62486	+0.04
+  vp	1301	1302	+0.08
+  hp	1341	1341	+0.00
+  sm	12894	12892	-0.02
+  dv	8393	8394	+0.01
+  fa	135755	136182	+0.31
+  sl	1918	1918	+0.00
+  pe	463181	462764	-0.09
+  native-fx	3389	3389	+0.00
+  df	614190	614224	+0.01
+  rd	37574718148	37574723509	+0.00
+  ri	1897128849	1897157014	+0.00
+  sf	766075206	766142103	+0.01
+  mc	363147760	363147774	+0.00
+  bs	97607914	97527788	-0.08
+  pp	14984346	14973537	-0.07
+  fs	241884174	241803148	-0.03
+  fl	1288754813	1288507510	-0.02
+  jp	151513671	151504253	-0.01
+  js	84960258	85006913	+0.05
+  sk	794302294	791368093	-0.37
+  cs	14796	14796	+0.00
+  fw	39676	39609	-0.17
+  bw	40009	39922	-0.22
+  cap	788500	788629	+0.02
+  wtb	1468998	1469194	+0.01
+  blv	14541	14541	+0.00
+  dfv	12894	12894	+0.00
+  wlp	12065	12065	+0.00
+  to	7844	7845	+0.01
+  spp	11211	11211	+0.00
+  cmps	51454	51541	+0.17
+  csv	125596	125766	+0.14
+  gcp	41190	41186	-0.01
+  cup	47285	47281	-0.01
+  ucj	8001	8001	+0.00
+  pbs	676477	676327	-0.02
+  pbb	12767458	12759155	-0.07
+  ac	7094	7094	+0.00
+  ap	2049	2049	+0.00
+  cb	680	680	+0.00
+  fx	4023	4024	+0.02
+  sps	99698	99723	+0.03
+  aca	479974354	480904663	+0.19
+  apr	10769002	10769417	+0.00
+  fne	82086	82066	-0.02
+  smf	14263	14264	+0.01
+  smg	21533	21533	+0.00
+  dcl	2184428	2184189	-0.01
+  dcl-eval	2870738	2870697	-0.00
+  dcl-elc	309940135	309879386	-0.02
+  tadd	85338	85345	+0.01
+  tsub	81447	81454	+0.01
+  cpt	26107722	26117695	+0.04
+  cpl	18866399	18867439	+0.01
+  cic	9408258	9394598	-0.15
+  cob	405628817	405639605	+0.00
+  rmj	31248841	31242306	-0.02
+  rmj4	124873219	124870225	-0.00
+  rcj	36580272	36567439	-0.04
+  pps	30742600	30739743	-0.01
+  ppc	61805597	61817215	+0.02
+  dvr	19287	19287	+0.00
+  dcn	19389	19388	-0.01
+  sfa	162089	162096	+0.00
+  fss	445668	445618	-0.01
+  fxw	23621809	23378497	-1.03
+  tbi	16045666	16043940	-0.01
+  fxi	196232447	195912784	-0.16
+  ad	45213	45214	+0.00
+  cdv	125135	125322	+0.15
+  cdf	562199	562203	+0.00
+  cdl	126397560	126263530	-0.11
+  trl	264981676	264560848	-0.16
+  rhk	190070	190072	+0.00
+  efd	262698	262859	+0.06
+  dfr	1033407	995201	-3.70
+  sle	5336617	5337938	+0.02
+  eld	15418755	15361171	-0.37
+  cdr	119801	119970	+0.14
+  md5l	42575492	42579073	+0.01
+  maw	52891904	52889053	-0.01
+  cmdp	20456951	20614944	+0.77
+  fsx	644568316	644550259	-0.00
+  mle	8366549	8367347	+0.01
+notes:
+  All instruction counts compared with an untouched r101 reader and dump.
+  86 rows within +0.3% of the control. Largest increase csv +0.209%.
+  row	pinned Ir	untouched r101 Ir	candidate Ir
+  cmdp	20456951	20617143	20614944
+  fa	135755	136180	136182
+  jp	151513671	151503923	151504253
+  sps	99698	99690	99723
+  The constant-leaf capability inspects at most 4097 bytes of a plain local .el file, reading forms without evaluating them or loading the compiler. Other shapes immediately retain bytecode.
+  Workers follow GNU comp--effective-async-max-jobs (0 means half the available CPUs). Linux x86-64 workers run at nice 10 from launch.
+  The public availability result stays nil in the parent. Workers verify the leaf privately within their own temporary directory. There is no probe stamp.
+  Both readers used fresh temporary HOME and user-emacs-directory directories with a private cache. Sources and config trees matched their snapshots after completion and SIGKILL, except for the finished ELN under eln-cache/<ABI>/. Job and probe files were in temporary-file-directory and cleaned up.
+  Untouched r101 rejected capability.
+  Untouched r101 rejected internal-error.
+  Untouched r101 rejected queue.
+  Untouched r101 rejected cleanup.
+  Dynamic candidate passed capability.
+  Dynamic candidate passed internal-error.
+  Dynamic candidate passed queue.
+  Dynamic candidate passed responsive.
+  Dynamic candidate passed cleanup.
+  Dynamic candidate passed the broken probe.
