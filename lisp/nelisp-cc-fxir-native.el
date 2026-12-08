@@ -2154,8 +2154,11 @@ caller).")
          (print-level nil)
          (case-fold-search nil)
          (text (prin1-to-string (list (nth 3 row) (nth 4 row) (nth 5 row)))))
-    ;; A tilde can only introduce an abbreviation in a packed record.
-    (if (or (< (length text) 2500) (string-search "~" text))
+    ;; Large records provide most of the binary savings.  Keep short rows
+    ;; directly readable because deferred registration may read them on a
+    ;; function's first use.  A tilde introduces an abbreviation only in
+    ;; packed records.
+    (if (or (< (length text) 5000) (string-search "~" text))
         text
       (let* ((tokens nelisp-cc-fxir-native--install-tokens)
              (packed
