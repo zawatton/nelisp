@@ -115,12 +115,23 @@ primitive to distinguish standalone execution from host Emacs."
     (not (consp patterns))))
 
 (defun emacs-minibuffer-builtins--obarray-completions (string collection predicate try)
-  (let ((result (if (and (eq collection nelisp--initial-obarray)
-                         (null predicate)
-                         (null completion-ignore-case)
-                         (null completion-regexp-list))
-                    (nelisp--intern-table-symbols string (if try 1 t))
-                  1)))
+  (let ((result
+         (cond
+          ((and (eq collection nelisp--initial-obarray)
+                (null predicate) (null completion-ignore-case)
+                (null completion-regexp-list))
+           (nelisp--intern-table-symbols string (if try 1 t)))
+          ((and (not try) (null predicate) (null completion-regexp-list)
+                (not (eq collection nelisp--initial-obarray))
+                (recordp collection))
+           (let* ((state (emacs-symbol--obarray-state collection))
+                  (fold (and state completion-ignore-case
+                             (aref (emacs-minibuffer-builtins--update-obarray-filter
+                                    (vector nil nil) string) 1))))
+             (if (and state (or fold (not completion-ignore-case)))
+                 (nelisp--intern-table-symbols string 2 (cons state fold))
+               1)))
+          (t 1))))
     (if (eq result 1)
         (emacs-minibuffer-builtins--obarray-completions-slow string collection predicate try)
       result)))

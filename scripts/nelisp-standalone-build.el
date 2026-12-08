@@ -37141,6 +37141,59 @@ bytes are written into a fresh 8-byte buffer instead."
                                     (if (= try 0) (wf_cmpl_nreverse (heap-read-u64 roots 16))
                                       (wf_cmpl_try_result roots st env))))))
                    (seq (nl_root_release env mark) answer)))))))))
+    ;; Match an ASCII prefix against a private bucket's stored name.
+    ;; A folded match can be provisional when a high byte was encountered.
+    ;; In that case return 2 and let Lisp compare characters and case tables.
+    (defun wf_obarray_private_match (prefix n name fold)
+      (let* ((bytes (nl_bi_strptr name)))
+        (if (< (nl_bi_strlen name) n) 0
+          (if (= fold 0)
+              (wf_obarray_bytes_equal_p prefix bytes n)
+            (if (= (wf_obarray_fold_match_p prefix bytes n) 0) 0
+              (if (= (wf_cmpl_ascii_p bytes n) 1) 1 2))))))
+    ;; Collect directly from private buckets in mapatoms order. With no user
+    ;; calls in the walk, a decline (fixnum 1) can safely restart in Lisp.
+    (defun wf_obarray_private_complete_w (string request env)
+      (if (/= (nl_val_tag request) 7) 5
+        (let* ((state (nl_cons_car_word request))
+               (fold (if (= (nl_val_tag (nl_cons_cdr_word request)) 0) 0 1))
+               (n (nl_bi_strlen string))
+               (bytes (nl_bi_strptr string)))
+          (if (or (= (wf_obarray_vector_min_p state 2) 0)
+                  (= (wf_cmpl_ascii_p bytes n) 0)) 5
+            (let* ((buckets (nl_vector_slot_word state 1)))
+              (if (= (wf_obarray_vector_min_p buckets 0) 0) 5
+                (let* ((mark (nl_root_mark env)) (roots (nl_root_frame env 4))
+                       (count (nl_vector_length buckets)) (i 0) (status 0))
+                  (if (= roots 0) (seq (wf_bytecode_root_exhausted) 0)
+                    (seq
+                     (ptr-write-u64 roots 0 buckets)
+                     (ptr-write-u64 roots 16 string)
+                     (ptr-write-u64 roots 24 3)
+                     (while (and (= status 0) (< i count))
+                       (seq
+                        (ptr-write-u64 roots 8
+                                       (nl_vector_slot_word (heap-read-u64 roots 0) i))
+                        (while (and (= status 0)
+                                    (= (nl_val_tag (heap-read-u64 roots 8)) 7))
+                          (let* ((chain (heap-read-u64 roots 8))
+                                 (name (nl_symbol_name_fast (nl_cons_car_word chain)))
+                                 (match (if (= name 0) 2
+                                          (wf_obarray_private_match bytes n name fold))))
+                            (seq
+                             (ptr-write-u64 roots 8 (nl_cons_cdr_word chain))
+                             (if (= match 2) (setq status 1)
+                               (if (= match 1)
+                                   (seq
+                                    (ptr-write-u64 roots 24
+                                      (nelisp_cons_construct_w name (heap-read-u64 roots 24) 0))
+                                    (setq bytes (nl_bi_strptr (heap-read-u64 roots 16))))
+                                 0)))))
+                        (setq i (+ i 1))))
+                     (let* ((answer (if (= status 0)
+                                        (wf_cmpl_nreverse (heap-read-u64 roots 24))
+                                      5)))
+                       (seq (nl_root_release env mark) answer)))))))))))
     (defun wf_obarray_call (symbol roots env kind)
       (seq
        (ptr-write-u64 roots 32 symbol)
@@ -44825,7 +44878,8 @@ into that constant unconditionally is what broke every aarch64 build."
     ;; slot pointer).  Backs the elisp `intern-soft' (lisp/nelisp-stdlib-misc.el).
     ((:lit "nelisp--intern-lookup") :word . (bf_intern_soft_w (wf_arg_ptr args 0) 0))
     ;; No argument: snapshot. String alone: prefix snapshot. String with
-    ;; t or 1: initial-obarray all- or try-completion. Otherwise: callback
+    ;; t or 1: initial-obarray all- or try-completion. String with 2 and
+    ;; (STATE . FOLD): private-obarray all-completions. Otherwise: callback
     ;; with optional mutable prefix filter and private bucket state.
     ((:lit "nelisp--intern-table-symbols") :word .
      (if (= (nl_val_tag args) 0) (bf_intern_table_symbols_w 3)
@@ -44833,7 +44887,10 @@ into that constant unconditionally is what broke every aarch64 build."
            (let* ((mode (wf_arg_word args 1)))
              (if (= mode 7) (wf_obarray_complete_w (wf_arg_word args 0) 0 env)
                (if (= mode 5) (wf_obarray_complete_w (wf_arg_word args 0) 1 env)
-                 (bf_intern_table_symbols_w (wf_arg_word args 0)))))
+                 (if (= mode 9)
+                     (wf_obarray_private_complete_w (wf_arg_word args 0)
+                                                    (wf_arg_word args 2) env)
+                   (bf_intern_table_symbols_w (wf_arg_word args 0))))))
          (let* ((f (wf_arg_word args 1)) (s (wf_arg_word args 2))
                 (filter (if (= f 0) 3 f)) (state (if (= s 0) 3 s)))
            (if (if (= filter 3) 0 (= (wf_obarray_vector_min_p filter 1) 0))
