@@ -51,16 +51,8 @@ The emitter independently uses the ordered imports of its GNU ABI profile.")
     (unwind-protect
         ;; This private check precedes publishing the availability feature.
         (cl-letf (((symbol-function 'comp-ensure-native-compiler) #'ignore))
-          (let* ((source (expand-file-name "probe.el" directory))
-                 (output-directory (progn
-                                     (write-region "(defun nelisp-comp--probe-leaf () 17)\n"
-                                                   nil source nil 'silent)
-                                     (setq output (comp-el-to-eln-filename
-                                                   source (car native-comp-eln-load-path)))
-                                     (file-name-directory output)))
-                 (function (progn
-                             (make-directory output-directory t)
-                             (native-compile 'nelisp-comp--probe-leaf output))))
+          (let* ((path (setq output (expand-file-name "probe.eln" directory)))
+                 (function (native-compile 'nelisp-comp--probe-leaf path)))
             (and (native-comp-function-p function)
                  (eq function (symbol-function 'nelisp-comp--probe-leaf))
                  (eql 17 (funcall function)))))
@@ -75,21 +67,23 @@ The emitter independently uses the ordered imports of its GNU ABI profile.")
 
 (defun nelisp-comp--record-probe ()
   (let* ((stamp (nelisp--native-probe-stamp))
-         (temporary (make-temp-file (concat stamp "."))))
+         (temporary (make-temp-file "nelisp-probe-stamp-")))
     (unwind-protect
         (rename-file temporary stamp t)
       (when (file-exists-p temporary) (delete-file temporary)))))
 
-;; The NeLisp emitter can finalize in-process. Worker startup and deferred
-;; load are separate stages. The default static reader cannot admit ELNs.
-(when (or (native-comp-available-p)
-          (and (nelisp--native-loader-p)
-               (executable-find "ld")
-               (condition-case nil (nelisp-comp--probe) (error nil))
-               (progn
-                 (condition-case nil (nelisp-comp--record-probe) (file-error nil))
-                 t)))
-  (advice-add 'comp--final :around #'nelisp-comp--final-in-process)
-  (provide 'native-compile))
+(defun nelisp-comp--initialize-backend ()
+  "Enable the backend after a successful probe in a compiler worker."
+  (when (or (native-comp-available-p)
+            (and (nelisp--native-loader-p)
+                 (executable-find "ld")
+                 (condition-case nil (nelisp-comp--probe) (error nil))
+                 (progn
+                   (condition-case nil (nelisp-comp--record-probe) (file-error nil))
+                   t)))
+    (provide 'native-compile)
+    t))
+
+(advice-add 'comp--final :around #'nelisp-comp--final-in-process)
 
 (provide 'nelisp-comp)
