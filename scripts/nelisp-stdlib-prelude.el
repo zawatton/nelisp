@@ -26608,6 +26608,8 @@ the suggested string to use instead.  See
     (nelisp--env-globals-op 'variable-declare-special symbol)
     (when doc
       (put symbol 'variable-documentation doc))
+    (when (fboundp 'nelisp--lh-var)
+      (nelisp--lh-var symbol))
     nil))
 (unless (fboundp 'internal-make-var-non-special)
   (defun internal-make-var-non-special (symbol)
