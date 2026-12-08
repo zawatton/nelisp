@@ -28,7 +28,6 @@ The emitter independently uses the ordered imports of its GNU ABI profile.")
     arities)
   "Primitive name to original arity, for the native compiler.")
 
-(defvar comp-deferred-pending-h (make-hash-table :test 'eq))
 (defvar comp-eln-to-el-h (make-hash-table :test 'equal))
 (defvar comp-installed-trampolines-h (make-hash-table))
 (defvar native-comp-enable-subr-trampolines nil)
