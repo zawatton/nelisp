@@ -242,10 +242,11 @@ Tramp, Flycheck and Eat loads.")
     ;; Shared providers are owned by their native-row or library build.
     ;; A pinned reinit helper must keep its source closure even in the seed
     ;; dump, before compall has generated its row.
-    ;; The default Custom setter runs for every fresh option. Keep its
-    ;; existing provider but avoid reinterpreting its global-cell checks.
+    ;; Custom declarations repeatedly call these helpers during init. Compile
+    ;; their existing providers before dumping the runtime.
     (dolist (name '(set-default-toplevel-value
                     custom-add-to-group
+                    custom-handle-keyword
                     custom-initialize-reset
                     nemacs-runtime-dump-reinit--standard-search-p
                     nemacs-runtime-dump-reinit--normalize-path
