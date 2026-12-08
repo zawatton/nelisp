@@ -193,18 +193,14 @@
               (when (gethash name entries) (error "ELN LIMPLE: repeated export"))
               (nelisp-eln-limple--initializers unit plan)
               (puthash name (list plan address) entries)))
-          (let* ((top (gethash "top_level_run" entries))
-                 (imports (alloc-bytes (* 8 (length nelisp-eln-limple-code-imports)) 8))
-                 (nelisp-eln-limple--loading-unit unit))
+          (let ((top (gethash "top_level_run" entries))
+                (nelisp-eln-limple--loading-unit unit))
             (unless (and top (= (plist-get (car top) :minimum) 1)
                          (= (plist-get (car top) :maximum) 1))
               (error "ELN LIMPLE: invalid top-level arity"))
-            (cl-loop for name in nelisp-eln-limple-code-imports
-                     for offset from 0 by 8
-                     do (ptr-write-u64 imports offset
-                                       (nelisp-native-load--symbol-addr name)))
-            (setf (nelisp-eln-limple--unit-imports unit) imports)
-            (ptr-write-u64 link 0 imports)
+            (setf (nelisp-eln-limple--unit-imports unit)
+                  (nelisp-eln-registration--install-rooted-imports
+                   link nelisp-eln-limple-code-imports))
             (nelisp-eln-limple--prepare-lambdas unit (car top))
             (let ((function (nelisp-eln-limple--subr
                              unit "top_level_run" 'top-level-run 1 1 '(nil nil nil))))
