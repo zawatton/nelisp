@@ -3525,7 +3525,7 @@ keeps this off the packed result.)"
 (defun nlre--nat-sm (regexp string start max-end inhibit-modify &optional public)
   "Run a plain native string match, returning t if the engine declines.
 INHIBIT-MODIFY requests only the start and leaves the registers untouched.
-PUBLIC allows keeping a whole-match-only result in its packed form."
+PUBLIC enables live syntax assertions and packed whole-match results."
   (let ((fold (and case-fold-search t)))
     (if (or search-spaces-regexp nlre--cap-track
             (and fold
@@ -3545,7 +3545,9 @@ PUBLIC allows keeping a whole-match-only result in its packed form."
                         (aref last 2)
                       (nlre--nat-cache-entry regexp table fold nil nil nil))))
         (if (null entry)
-            (nlre--nat-sm-assertions regexp string start max-end fold inhibit-modify)
+            (if public
+                (nlre--nat-sm-assertions regexp string start max-end fold inhibit-modify)
+              t)
           (let* ((n (length string))
                  (limit (if max-end (max 0 (min n max-end)) n))
                  (result (nelisp--rx-exec
