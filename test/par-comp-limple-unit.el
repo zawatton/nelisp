@@ -30,7 +30,8 @@
                   "(defun par-limple-sum (xs) (let ((sum 0))\n"
                   "  (while xs (setq sum (+ sum (car xs)) xs (cdr xs))) sum))\n"
                   "(defun par-limple-shared () '(#1=(shared value) #1#))\n"
-                  "(defalias 'par-limple-anon (lambda (x) (list x 'anon)))\n"
+                  "(defalias 'par-limple-anon (lambda (x) \"Return X and a tag.\"\n"
+                  "  (interactive \"p\") (list x 'anon)))\n"
                   "(provide 'par-limple-ordinary)\n"))
         (native-compile input output)
         (native-elisp-load output)
@@ -44,6 +45,8 @@
                par-limple-value (get 'par-limple-value 'par-limple-property)
                (string-prefix-p "Return VALUE." (documentation 'par-limple-id))
                (interactive-form 'par-limple-id)
+               (string-prefix-p "Return X and a tag." (documentation 'par-limple-anon))
+               (interactive-form 'par-limple-anon)
                (par-limple-id 'identity)
                (par-limple-opt 1) (par-limple-opt 1 2)
                (par-limple-rest 'a) (par-limple-rest 'a 'b 'c 'd)
