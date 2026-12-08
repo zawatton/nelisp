@@ -72009,6 +72009,7 @@ cell (an alias, save-excursion ...), by the name of the special-form object."
     ("recordp" 126) ("hash-table-p" 127) ("arrayp" 128) ("sequencep" 129)
     ("bufferp" 130) ("markerp" 131)
     ("nelisp--local-file-test" 132) ("nelisp--expand-clean-file-name" 133)
+    ("nelisp--rx-exec" 134)
     ;; bufnative: the buffer read path (WORD bodies in `nl_buf_leaf_run').
     ("point" 40) ("point-min" 41) ("point-max" 42) ("goto-char" 43)
     ("buffer-size" 45) ("bobp" 46) ("eobp" 47) ("narrow-to-region" 48) ("widen" 49)
@@ -72257,7 +72258,7 @@ remains the reference. No production hit/fallback counters are emitted."
         ;; consume values only, and neither bind a variable nor call Lisp.
         ;; Both callers validate the live definition and its arity first.
         (if (if (or (and (>= id 90) (<= id 102))
-                    (and (>= id 126) (<= id 131)))
+                    (and (>= id 126) (or (<= id 131) (= id 134))))
                 (if (= id 100) (= argc 2) 1) 0)
             (let* ((state (ptr-read-u64 env 176)))
               (if (if (= state 0) 1 (>= (ptr-read-u64 state 0) 32768)) 2
@@ -72265,7 +72266,7 @@ remains the reference. No production hit/fallback counters are emitted."
                         (cond
                          ((= id 101) (nl_directcall_hash_get base argc result env))
                          ((= id 102) (nl_directcall_hash_run id base argc result env))
-                         ((or (= id 90) (= id 91) (= id 93))
+                         ((or (= id 90) (= id 91) (= id 93) (= id 134))
                           (nl_directcall_run id base argc result env))
                          (t (let* ((a (ptr-read-u64 base 0))
                                    (b (if (> argc 1) (ptr-read-u64 base 8) 3))
@@ -72486,7 +72487,7 @@ remains the reference. No production hit/fallback counters are emitted."
         ;; dispatcher before running Lisp. Debugger policy still applies.
         (if (or (= id 1) (= id 88)
                 (and (>= id 90) (<= id 102))
-                (and (>= id 123) (<= id 133))) 1 0))
+                (and (>= id 123) (<= id 134))) 1 0))
       (defun nl_directcall_run (id base argc result env)
         (cond
          ;; Reuse the file helpers' word bodies. A zero result declines to
@@ -72536,8 +72537,17 @@ remains the reference. No production hit/fallback counters are emitted."
          ((or (= id 1) (and (>= id 105) (<= id 111)))
           (nl_directcall_callback_run id base argc result))
          ((>= id 126)
-          (let* ((word (nl_directcall_leaf_value id (ptr-read-u64 base 0) 3 env)))
-            (if (= word 0) -3 (m5_fx_take word result))))
+          (if (= id 134)
+              ;; The descriptor checks arity before reaching this leaf.
+              ;; Use the same body as the ordinary argument-array entry.
+              (m5_fx_take
+               ,(nelisp-argframe-lower
+                 (cddr (assoc '(:lit "nelisp--rx-exec")
+                              nelisp-standalone--applyfn-dispatch-table))
+                 'base 7)
+               result)
+            (let* ((word (nl_directcall_leaf_value id (ptr-read-u64 base 0) 3 env)))
+              (if (= word 0) -3 (m5_fx_take word result)))))
          ((>= id 112) (nl_directcall_alloc_run id base argc result))
          ((if (= id 27) (= argc 2) 0)
           (let* ((a (ptr-read-u64 base 0)) (b (ptr-read-u64 base 8)))
@@ -73058,7 +73068,7 @@ remains the reference. No production hit/fallback counters are emitted."
         (if (/= (logand (heap-read-u64 env 112)
                         (if (= (nl_directcall_readonly_p id) 1) 2097152 3145728)) 0) 2
            (if (if (and (/= (ptr-read-u64 (data-addr nl_prof_state) 8) env)
-                        (or (<= id 114) (= id 116) (and (>= id 122) (<= id 133))))
+                        (or (<= id 114) (= id 116) (and (>= id 122) (<= id 134))))
                    (if (= (heap-read-u64 env 176) 0) 0
                      (< (heap-read-u64 (heap-read-u64 env 176) 0) 32768))
                  0)
