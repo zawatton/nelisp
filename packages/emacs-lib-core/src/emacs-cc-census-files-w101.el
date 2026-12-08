@@ -26,31 +26,17 @@
           (setq resolved candidate))))
     resolved))
 
-(defun emacs-cc-census-files-w101--file-md5 (path)
-  "Hash PATH as raw bytes, without decoding it through a Lisp buffer."
-  (with-temp-buffer
-    ;; Use standard input so unusual file names do not escape the digest.
-    (unless (equal (call-process "md5sum" path t nil) 0)
-      (signal 'file-notify-error (list "hashing failed" path)))
-    (substring (buffer-string) 0 8)))
-
 (defun emacs-cc-census-files-w101--contents-hash (path compressed)
   "Return the first eight MD5 digits of PATH's optionally COMPRESSED contents."
   (condition-case nil
-      (if (not compressed)
-          (emacs-cc-census-files-w101--file-md5 path)
-        (let ((temporary (make-temp-file "nelisp-eln-contents-")))
-          (unwind-protect
-              (progn
-                ;; The process adapter redirects a string destination directly
-                ;; to a file, preserving bytes that the text reader would decode.
-                ;; Limitation: gzip reads concatenated members, whereas GNU's
-                ;; zlib decoder stops after the first member and ignores its tail.
-                (unless (equal (call-process "gzip" nil temporary nil
-                                            "-cd" "--" path) 0)
-                  (signal 'file-notify-error (list "hashing failed" path)))
-                (emacs-cc-census-files-w101--file-md5 temporary))
-            (delete-file temporary))))
+      (let ((bytes (nelisp--syscall-read-file path t)))
+        (unless bytes (signal 'file-error (list path)))
+        (when compressed
+          (require 'nelisp-deflate)
+          (setq bytes (nelisp-deflate-first-stream bytes)))
+        ;; Use the in-process MD5 implementation: secure-hash delegates
+        ;; large inputs to md5sum when it can find the executable.
+        (substring (nelisp--md5-hex bytes) 0 8))
     (error (signal 'file-notify-error (list "hashing failed" path)))))
 
 (unless (fboundp 'comp-el-to-eln-rel-filename)
