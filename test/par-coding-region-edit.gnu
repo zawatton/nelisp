@@ -6,3 +6,5 @@
 (markers 2 4 2)
 (empty decode-coding-region 0 (1) ((1 . 1) ("" . -1) (t . 0)) t 1)
 (empty encode-coding-region 0 (1) (("" . -1) (t . 0)) t 1)
+(hook-edits decode-coding-region 2 "0xbc9")
+(hook-edits encode-coding-region 2 "0xbc9")

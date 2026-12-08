@@ -10688,29 +10688,44 @@ NeLisp uses `intern' (= the standalone runtime has no
     "Map CODING-SYSTEM to the prelude string converter's accepted name."
     (if (eq coding-system 'raw-text) 'utf-8 coding-system)))
 
-(unless (fboundp 'nelisp--coding-region-emit)
-  (defun nelisp--coding-region-emit (converted start end destination encodep source)
-    "Write CONVERTED to DESTINATION from SOURCE at START..END."
-    (cond
-     ((eq destination t) converted)
-     ((and (or (null destination) (eq destination nelisp--current-buffer))
-           (fboundp 'emacs-buffer-builtins--coding-replace))
-      (emacs-buffer-builtins--coding-replace start end source converted encodep))
-     ((bufferp destination)
-      (with-current-buffer destination
-        (if (fboundp 'emacs-buffer-builtins--coding-insert)
-            (emacs-buffer-builtins--coding-insert converted)
-          (let ((pos (point)))
-            (insert converted)
-            (goto-char pos))))
-      (length converted))
-     (t
-      (delete-region start end)
-      (goto-char start)
-      (insert converted)
-      (length converted)))))
-
 (defvar last-coding-system-used nil)
+
+(defun nelisp--coding-region-string (source coding encodep)
+  "Return a cons of converted SOURCE and the precise coding system used."
+  (or (and (fboundp 'emacs-cc-coding--utf-8-region)
+           (emacs-cc-coding--utf-8-region source coding encodep))
+      (let ((last-coding-system-used coding))
+        (cons (if encodep
+                  (encode-coding-string source (nelisp--coding-region-alias coding))
+                (decode-coding-string (string-as-unibyte source)
+                                      (nelisp--coding-region-alias coding)))
+              last-coding-system-used))))
+
+(defun nelisp--coding-region-buffer-text (conversion buffer encodep)
+  "Return CONVERSION's text in the representation BUFFER receives."
+  (let ((text (car conversion)))
+    (if (and (not encodep) (not (nelisp--buffer-multibyte-p buffer)))
+        (string-as-unibyte text)
+      text)))
+
+(defun nelisp--coding-region-emit (conversion start end destination encodep source coding)
+  "Write CONVERSION to DESTINATION from SOURCE at START..END."
+  (cond
+   ((and (or (null destination) (eq destination nelisp--current-buffer))
+         (fboundp 'emacs-buffer-builtins--coding-replace))
+    (emacs-buffer-builtins--coding-replace start end source conversion encodep coding))
+   ((bufferp destination)
+    (with-current-buffer destination
+      (let ((text (nelisp--coding-region-buffer-text conversion destination encodep)))
+        (if (fboundp 'emacs-buffer-builtins--coding-insert)
+            (emacs-buffer-builtins--coding-insert text)
+          (let ((pos (point)))
+            (insert text)
+            (goto-char pos))))))
+   (t
+    (delete-region start end)
+    (goto-char start)
+    (insert (nelisp--coding-region-buffer-text conversion nelisp--current-buffer encodep)))))
 
 (defun nelisp--coding-region-convert (start end coding destination encodep)
   "Convert START..END with CODING and write the result to DESTINATION."
@@ -10722,31 +10737,11 @@ NeLisp uses `intern' (= the standalone runtime has no
   (unless (or (null destination) (eq destination t) (bufferp destination))
     (signal 'wrong-type-argument (list 'bufferp destination)))
   (let* ((source (buffer-substring-no-properties start end))
-         (utf-8 (and (fboundp 'emacs-cc-coding--utf-8-region)
-                     (emacs-cc-coding--utf-8-region source coding encodep)))
-         (used (or (cdr utf-8) coding))
-         (converted
-          (if utf-8
-              (car utf-8)
-            (let ((last-coding-system-used coding))
-              (prog1
-                  (if encodep
-                      (encode-coding-string source (nelisp--coding-region-alias coding))
-                    (decode-coding-string (string-as-unibyte source)
-                                          (nelisp--coding-region-alias coding)))
-                (setq used last-coding-system-used))))))
-    (prog1
-        (if (and (not encodep) (not (eq destination t))
-                 (not (nelisp--buffer-multibyte-p
-                       (or destination nelisp--current-buffer))))
-            (progn
-              ;; A unibyte buffer receives the internal bytes, but the
-              ;; return value counts decoded characters.
-              (nelisp--coding-region-emit (string-as-unibyte converted)
-                                         start end destination nil source)
-              (length converted))
-          (nelisp--coding-region-emit converted start end destination encodep source))
-      (setq last-coding-system-used used))))
+         (conversion (nelisp--coding-region-string source coding encodep)))
+    (unless (eq destination t)
+      (nelisp--coding-region-emit conversion start end destination encodep source coding))
+    (setq last-coding-system-used (cdr conversion))
+    (if (eq destination t) (car conversion) (length (car conversion)))))
 
 (unless (fboundp 'decode-coding-region)
   (defun decode-coding-region (start end coding-system &optional destination)

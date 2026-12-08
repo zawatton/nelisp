@@ -55,3 +55,13 @@
       (prin1 (list 'empty function length events buffer-undo-list
                    (buffer-modified-p) (- (buffer-chars-modified-tick) tick))))
     (terpri)))
+
+(dolist (function '(decode-coding-region encode-coding-region))
+  (with-temp-buffer
+    (insert "0abc9")
+    (goto-char 4)
+    (let ((before-change-functions
+           (list (lambda (_beg _end) (subst-char-in-region 2 5 ?a ?x)))))
+      (funcall function 2 5 'utf-8)
+      (prin1 (list 'hook-edits function (point) (buffer-string))))
+    (terpri)))

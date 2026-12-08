@@ -855,7 +855,8 @@ collected ones with (OVERLAY t START END LENDEL)."
 (defun emacs-buffer-builtins--public-change (beg end new-length thunk &optional property-change)
   "Run THUNK, one primitive change of BEG..END inserting NEW-LENGTH chars,
 with GNU's modification notifications in GNU's order.  THUNK runs with
-`inhibit-modification-hooks' t, so inner layers do not notify again."
+`inhibit-modification-hooks' t, so inner layers do not notify again.
+If NEW-LENGTH is nil, take the insertion length from THUNK's result."
   (let ((overlays (nelisp-buffer-overlays nelisp--current-buffer))
         (old-length (- end beg)))
     (when (nelisp-buffer-text-properties nelisp--current-buffer)
@@ -879,7 +880,8 @@ with GNU's modification notifications in GNU's order.  THUNK runs with
                      (with-current-buffer buffer
                        (or (< beg (point-min)) (> end (point-max))))))
           (signal 'args-out-of-range (list beg end)))
-        (prog1 (let ((inhibit-modification-hooks t)) (funcall thunk))
+        (let ((result (let ((inhibit-modification-hooks t)) (funcall thunk))))
+          (unless new-length (setq new-length result))
           (if (and combine-after-change-calls (null before-change-functions)
                    (not (nelisp-buffer-overlays nelisp--current-buffer)))
               (progn
@@ -917,7 +919,8 @@ with GNU's modification notifications in GNU's order.  THUNK runs with
                    beg (+ beg new-length) t old-length))
                 (when (= old-length 0)
                   (emacs-buffer-builtins--report-interval-modification
-                   beg (+ beg new-length)))))))))))
+                   beg (+ beg new-length))))))
+          result)))))
 
 (defmacro emacs-buffer-builtins--public-quiet-p ()
   "Non-nil when an edit now has nothing to notify and nothing to verify:
@@ -930,14 +933,15 @@ property intervals and no pending insert hooks."
                  (null (nelisp-buffer-overlays nelisp--current-buffer))))
         (null (nelisp-buffer-text-properties nelisp--current-buffer))))
 
-(defun emacs-buffer-builtins--coding-replace (start end source text encodep)
-  "Replace START..END with TEXT as a single coding conversion."
+(defun emacs-buffer-builtins--coding-replace (start end source conversion encodep coding)
+  "Replace START..END with CONVERSION of SOURCE, updating it after hooks."
   (let* ((start (emacs-buffer-builtins--public-position start))
          (end (emacs-buffer-builtins--public-position end))
          (beg (min start end))
          (end (max start end))
          (buffer nelisp--current-buffer)
          (saved-point (point))
+         (text (nelisp--coding-region-buffer-text conversion buffer encodep))
          (length (length text)))
     (if (and (< beg end)
              (eq buffer-undo-list t)
@@ -961,6 +965,7 @@ property intervals and no pending insert hooks."
           (goto-char beg)
           (emacs-buffer-builtins--insert-next text))
       (let ((deactivate-mark deactivate-mark)
+            (tick (nelisp-buffer-tick buffer))
             boundary-markers)
         (nelisp-buffer--do-markers (marker buffer)
           (let ((advances (eq (aref marker 0) 'nelisp-marker-ins)))
@@ -969,8 +974,16 @@ property intervals and no pending insert hooks."
         (unless encodep (goto-char beg))
         (emacs-buffer-builtins--barf-if-buffer-read-only beg end)
         (emacs-buffer-builtins--public-change
-         beg end length
+         beg end nil
          (lambda ()
+           ;; GNU prepares the change before it reads the source bytes.
+           (unless (= tick (nelisp-buffer-tick buffer))
+             (let ((updated (nelisp--coding-region-string
+                             (buffer-substring-no-properties beg end) coding encodep)))
+               (setcar conversion (car updated))
+               (setcdr conversion (cdr updated))
+               (setq text (nelisp--coding-region-buffer-text conversion buffer encodep)
+                     length (length text))))
            (if (< beg end)
                (delete-region beg end)
              (files--record-delete beg "" (point) (not (buffer-modified-p)) nil t)
@@ -980,7 +993,8 @@ property intervals and no pending insert hooks."
            (if (> length 0)
                (insert text)
              (unless encodep (files--record-insert beg beg nil t)))
-           (goto-char beg))
+           (goto-char beg)
+           length)
          t)
         (dolist (entry boundary-markers)
           (when (eq (marker-buffer (car entry)) buffer)
