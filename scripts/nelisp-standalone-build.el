@@ -34387,12 +34387,15 @@ bytes are written into a fresh 8-byte buffer instead."
     (defun m5_fx_watch_address (address mask)
       (let* ((slot (nl_fx_dependency_address address))
              (first (ptr-read-u64 slot 0)))
-        ;; Ignore watch bits outside MASK, but compare the whole address.
-        ;; Keep insertion and overflow on the slow path so refreshing a
-        ;; prepared entry does not need their frame and saved registers.
-        (if (= (logand first (logior -8 mask)) (logior address mask))
-            0
-          (m5_fx_watch_address_slow slot address mask first))))
+        ;; A known address with the requested bits already has its filter
+        ;; bits set. This also holds for the second way of a saturated bucket:
+        ;; its old mask is included in the combined mask stored in FIRST.
+        ;; Keep insertion and overflow on the cold path.
+        (let* ((mask-with-address (logior -8 mask))
+               (wanted (logior address mask)))
+          (if (= (logand first mask-with-address) wanted) 0
+            (if (= (logand (ptr-read-u64 slot 8) mask-with-address) wanted) 0
+              (m5_fx_watch_address_slow slot address mask first))))))
     (defun m5_fx_watch_object (object)
       (if (and (/= object 0) (= (logand object 1) 0))
           (let* ((address (nl_word_payload object)))
@@ -36986,7 +36989,8 @@ bytes are written into a fresh 8-byte buffer instead."
       (nl_abi_fail (bf_wrong_type_named word 31651020411200886 0 0 7) 0))
     ;; Intern-arena buffers carry their mirror index in the preceding
     ;; word. Read the canonical object directly, without a symbol view,
-    ;; on the usual path. Reload the mirror after calls into Lisp.
+    ;; on the usual path. The tag check proves the name slot lives in a typed
+    ;; symbol, so read it directly. Reload the mirror after calls into Lisp.
     (defun wf_obarray_symbol (buf len roots)
       (let* ((mirror (nl_symcells_mirror))
              (index (logand (ptr-read-u64 (- buf 8) 0) 4294967295))
@@ -36998,7 +37002,7 @@ bytes are written into a fresh 8-byte buffer instead."
                       (if (>= index (nl_vector_length cells)) 0
                         (nl_vector_slot_word cells index))))))))
         (if (if (<= symbol 1) 0
-              (if (= (logand symbol 7) 6) (/= (heap-read-u64 (- symbol 6) 8) 3) 0))
+              (if (= (logand symbol 7) 6) (/= (ptr-read-u64 (- symbol 6) 8) 3) 0))
             symbol
           (let* ((view (heap-read-u64 roots 72)))
             (seq
@@ -37046,6 +37050,31 @@ bytes are written into a fresh 8-byte buffer instead."
                        (setq ok 0)))
                  (setq ok 0)))))
          ok)))
+    ;; The unfiltered walk visits the same slots in the same order. Check
+    ;; aligned groups once so a live slot does not cause the remaining group
+    ;; to be re-read as a series of overlapping groups.
+    (defun wf_obarray_next_symbol_slot (slot end)
+      (let* ((match end))
+        (seq
+         (while (< slot end)
+           (if (if (= (logand slot 127) 0)
+                   (if (<= (+ slot 128) end)
+                       (= (logior
+                           (logior (ptr-read-u64 slot 0) (ptr-read-u64 slot 16))
+                           (logior
+                            (logior (ptr-read-u64 slot 32) (ptr-read-u64 slot 48))
+                            (logior
+                             (logior (ptr-read-u64 slot 64) (ptr-read-u64 slot 80))
+                             (logior (ptr-read-u64 slot 96) (ptr-read-u64 slot 112)))))
+                          0)
+                     0)
+                 0)
+               (setq slot (+ slot 128))
+             (let* ((len (ptr-read-u64 slot 0)))
+               (if (if (> len 0) (= (logand len 4611686018427387904) 0) 0)
+                   (seq (setq match slot) (setq slot end))
+                 (setq slot (+ slot 16))))))
+         match)))
     ;; Every vacant group skips four slots. This leaf scan keeps the raw
     ;; cursor separate from the result builder and runs without a safepoint.
     (defun wf_obarray_next_match (slot end bytes n first)
@@ -37221,10 +37250,12 @@ bytes are written into a fresh 8-byte buffer instead."
                 (seq
                  ;; Skip vacant groups without materializing symbols, keeping
                  ;; slot order and re-reading the filter after each callback.
-                 (setq slot (if (if (= n 0) 0 (= fold 1))
-                                (wf_obarray_next_folded_match slot end bytes n)
-                              (wf_obarray_next_match
-                               slot end bytes n (if (= n 0) 0 (ptr-read-u8 bytes 0)))))
+                 (setq slot (cond
+                             ((= filter 3) (wf_obarray_next_symbol_slot slot end))
+                             ((if (= n 0) 0 (= fold 1))
+                              (wf_obarray_next_folded_match slot end bytes n))
+                             (t (wf_obarray_next_match
+                                 slot end bytes n (if (= n 0) 0 (ptr-read-u8 bytes 0))))))
                  (if (< slot end)
                      (seq
                       (if (= (nl_intern_slot_unbound_marker_p slot) 0)

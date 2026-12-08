@@ -705,6 +705,16 @@ defcustom and defun evaluation."
     (when (and (> n 0) (not (eq selfgate-sink 3)))
       (error "Unexpected assoc-default result"))))
 
+(defun selfgate-trl (n)
+  "Reload Tramp N times."
+  (load (expand-file-name "tools/ai/selfgate/ir-tramp-rows.el") nil t t)
+  (funcall (intern "selfgate-tramp-reload") n))
+
+(defun selfgate-rhk (n)
+  "Run a hook with 30 property-setting lambdas N times."
+  (load (expand-file-name "tools/ai/selfgate/ir-tramp-rows.el") nil t t)
+  (funcall (intern "selfgate-tramp-run-hooks") n))
+
 (defun selfgate-run ()
   "Run the row named by SELFGATE_ROW for SELFGATE_N iterations."
   (setq gc-cons-threshold most-positive-fixnum)
