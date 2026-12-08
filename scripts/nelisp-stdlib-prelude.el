@@ -4062,7 +4062,7 @@ FILTER is a vector containing a byte prefix or nil. Its optional second
 slot enables the standard case-folded prefix check.
 Filtered private walks advance before the callback for completion."
   (if (eq array nelisp--initial-obarray)
-      (nelisp--intern-table-symbols function filter)
+      (nelisp--intern-table-symbols function filter nil)
     (let* ((table (nelisp--obarray-table array))
            ;; Validation adopts a legacy vector before its first slot is read.
            (object (if (vectorp array) (aref array 0) array))

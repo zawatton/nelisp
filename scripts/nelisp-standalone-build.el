@@ -23343,86 +23343,82 @@ eval applyfn.")
     ;; root mark taken before the fast loop ran).  0 done (the value in ROOTS+24), 1 a
     ;; signal is stashed, 2 not handled (nothing was run).
     (defun wf_cb_lean_call (target roots argc env pre)
-      (if (< (record-slot-count target) 4) 2
-        (let* ((rp (+ (nl_word_payload target) 16))
-               (dw (ptr-read-u64 rp 0))
-               (code (ptr-read-u64 rp 8))
-               (sw (ptr-read-u64 rp 24)))
-          (if (if (/= (logand dw 3) 1) 1
-                (if (/= (logand sw 3) 1) 1
-                  (if (/= (logand code 7) 4) 1
-                    (if (> argc 2) 0
-                      (if (= argc 0) 1 (/= (logand (heap-read-u64 env 112) 4) 0))))))
-              2
-            (let* ((template (sar dw 2))
-                   (rest (if (= (logand template 128) 0) 0 1))
-                   (maxargs (/ template 256))
-                   (depth (sar sw 2))
-                   (slots (+ maxargs rest)))
-              (if (if (< template 0) 1
-                    (if (> maxargs 127) 1
-                      (if (< argc (logand template 127)) 1
-                        (if (> argc maxargs) 1
-                          (if (> slots depth) 1
-                            (if (> depth 131063) 1
-                              (/= (ptr-read-u64 (+ pre 40) 0) (+ depth 7))))))))
-                  2
-                (let* ((cb-n (ptr-read-u64 (- code 4) 8))
-                       (code-len (if (< cb-n 0)
-                                     (logand (ptr-read-u64 (- code 4) 0) 9223372036854775807)
-                                   cb-n)))
-                  (if (if (< code-len 1) 1 (> code-len 2147483647)) 2
-                    (let* ((constants (ptr-read-u64 rp 16))
-                           (code-data (ptr-read-u64 (- code 4) 24))
-                           (mem (+ pre 64))
-                           (foot (+ mem (* (+ depth 1) 8)))
-                           (k 0)
-                           ;; A physical byte load: `heap-read-u8' at a constant offset 0
-                           ;; lowers to an `nl_string_read64' call.
-                           (first-op (ptr-read-u8 code-data 0)))
-                      (seq
-                       (ptr-write-u64 pre 0 3) (ptr-write-u64 pre 8 3)
-                       (ptr-write-u64 pre 16 3) (ptr-write-u64 pre 24 3)
-                       (ptr-write-u64 foot 0 3) (ptr-write-u64 foot 8 3)
-                       (ptr-write-u64 foot 16 3) (ptr-write-u64 foot 24 code)
-                       (ptr-write-u64 foot 32 constants) (ptr-write-u64 foot 40 3)
-                       (while (< k argc)
-                         (seq (ptr-write-u64 mem (* k 8) (heap-read-u64 roots (+ 32 (* k 8))))
-                              (setq k (+ k 1))))
-                       (while (<= k depth)
-                         (seq (ptr-write-u64 mem (* k 8) 3) (setq k (+ k 1))))
-                       (if (= first-op 135)
-                           ;; Breturn first: TOP is the last parameter slot.
-                           (seq (ptr-write-u64 roots 24 (heap-read-u64 mem (* (- slots 1) 8))) 0)
-                         (let* ((mark (nl_root_mark env))
-                                ;; The starter set of `wf_bytecode_execute_frame' (keep in step).
-                                (state (if (= (if (< first-op 64)
-                                                  (if (/= (logand -1943304068122279937 (shl 1 first-op)) 0) 1 0)
-                                                (if (< first-op 128)
-                                                    (if (/= (logand 2146960515 (shl 1 (- first-op 64))) 0) 1 0)
-                                                  (if (< first-op 192)
-                                                      (if (/= (logand 55169526056108926 (shl 1 (- first-op 128))) 0) 1 0)
-                                                    1))) 1)
-                                           (wf_bytecode_w_fast_run code-data code-len mem depth
-                                                                   (+ (nl_word_payload constants) 8)
-                                                                   (vector-len constants) 0 slots env pre)
-                                         slots))
-                                (pc (if (< state 0) code-len (sar state 17)))
-                                (sp (logand state 131071)))
-                           (if (if (< state 0) 0
-                                 (if (/= (sar (ptr-read-u64 pre 8) 2) mem) 0
-                                   (if (>= (sar (ptr-read-u64 pre 0) 2) 255) 0
-                                     (if (>= pc code-len) 0
-                                       (if (/= (heap-read-u8 code-data pc) 135) 0
-                                         (if (< sp 1) 0
-                                           (= (ptr-read-u64 foot 40) 3)))))))
-                               (seq (ptr-write-u64 roots 24 (heap-read-u64 mem (* (- sp 1) 8)))
-                                    (ptr-write-u64 pre 16 3)
-                                    (nl_root_release env mark)
-                                    0)
-                             (wf_bytecode_execute_frame code constants depth env 0 mark argc
-                                                        maxargs rest (- -2 state) (+ roots 32)
-                                                        (+ roots 24) 0 pre))))))))))))))
+      (let* ((payload (nl_word_payload target)))
+        (if (< (sar (ptr-read-u64 payload 0) 8) 4) 2
+          (let* ((rp (+ payload 16))
+                 (dw (ptr-read-u64 rp 0))
+                 (code (ptr-read-u64 rp 8))
+                 (sw (ptr-read-u64 rp 24)))
+            (if (or (/= (logand dw 3) 1) (/= (logand sw 3) 1)
+                    (/= (logand code 7) 4) (< argc 1) (> argc 2)
+                    (/= (logand (heap-read-u64 env 112) 4) 0))
+                2
+              (let* ((template (sar dw 2))
+                     (rest (logand (shr template 7) 1))
+                     (maxargs (sar template 8))
+                     (depth (sar sw 2))
+                     (slots (+ maxargs rest)))
+                (if (or (< template 0) (> maxargs 127)
+                        (< argc (logand template 127)) (> argc maxargs)
+                        (> slots depth) (> depth 131063)
+                        (/= (ptr-read-u64 pre 40) (+ depth 7)))
+                    2
+                  (let* ((cb-n (ptr-read-u64 (- code 4) 8))
+                         (code-len (if (< cb-n 0)
+                                       (logand (ptr-read-u64 (- code 4) 0) 9223372036854775807)
+                                     cb-n)))
+                    (if (or (< code-len 1) (> code-len 2147483647)) 2
+                      (let* ((code-data (ptr-read-u64 (- code 4) 24))
+                             (first-op (ptr-read-u8 code-data 0)))
+                        (if (= first-op 135)
+                            ;; Breturn first: TOP is the last parameter slot.
+                            (seq (ptr-write-u64 roots 24
+                                                (if (= slots argc)
+                                                    (ptr-read-u64 roots (+ 24 (* argc 8))) 3))
+                                 0)
+                          (let* ((constants (ptr-read-u64 rp 16))
+                                 (mem (+ pre 64))
+                                 (foot (+ mem (* (+ depth 1) 8)))
+                                 (k argc))
+                            (seq
+                             (ptr-write-u64 pre 0 3) (ptr-write-u64 pre 8 3)
+                             (ptr-write-u64 pre 16 3) (ptr-write-u64 pre 24 3)
+                             (ptr-write-u64 foot 0 3) (ptr-write-u64 foot 8 3)
+                             (ptr-write-u64 foot 16 3) (ptr-write-u64 foot 24 code)
+                             (ptr-write-u64 foot 32 constants) (ptr-write-u64 foot 40 3)
+                             (ptr-write-u64 mem 0 (ptr-read-u64 roots 32))
+                             (if (= argc 2)
+                                 (ptr-write-u64 mem 8 (ptr-read-u64 roots 40)) 0)
+                             (while (<= k depth)
+                               (seq (ptr-write-u64 mem (* k 8) 3) (setq k (+ k 1))))
+                             (let* ((mark (nl_root_mark env))
+                                    ;; The starter set of `wf_bytecode_execute_frame' (keep in step).
+                                    (state (if (= (if (< first-op 64)
+                                                      (if (/= (logand -1943304068122279937 (shl 1 first-op)) 0) 1 0)
+                                                    (if (< first-op 128)
+                                                        (if (/= (logand 2146960515 (shl 1 (- first-op 64))) 0) 1 0)
+                                                      (if (< first-op 192)
+                                                          (if (/= (logand 55169526056108926 (shl 1 (- first-op 128))) 0) 1 0)
+                                                        1))) 1)
+                                               (wf_bytecode_w_fast_run code-data code-len mem depth
+                                                                       (+ (nl_word_payload constants) 8)
+                                                                       (vector-len constants) 0 slots env pre)
+                                             slots))
+                                    (pc (if (< state 0) code-len (sar state 17)))
+                                    (sp (logand state 131071)))
+                               (if (and (>= state 0)
+                                        (= (sar (ptr-read-u64 pre 8) 2) mem)
+                                        (< (sar (ptr-read-u64 pre 0) 2) 255)
+                                        (< pc code-len) (>= sp 1)
+                                        (= (ptr-read-u8 code-data pc) 135)
+                                        (= (ptr-read-u64 foot 40) 3))
+                                   (seq (ptr-write-u64 roots 24 (heap-read-u64 mem (* (- sp 1) 8)))
+                                        (ptr-write-u64 pre 16 3)
+                                        (nl_root_release env mark)
+                                        0)
+                                 (wf_bytecode_execute_frame code constants depth env 0 mark argc
+                                                            maxargs rest (- -2 state) (+ roots 32)
+                                                            (+ roots 24) 0 pre))))))))))))))))
     (defun wf_maphash_w (args env)
       ;; GNU DOHASH_SAFE (fns.c): per trip read the current size and the
       ;; key_and_value / index vectors, skip an unused index, call.  maphx:
@@ -44873,22 +44869,24 @@ into that constant unconditionally is what broke every aarch64 build."
     ;; slot pointer).  Backs the elisp `intern-soft' (lisp/nelisp-stdlib-misc.el).
     ((:lit "nelisp--intern-lookup") :word . (bf_intern_soft_w (wf_arg_ptr args 0) 0))
     ;; No argument: snapshot. String alone: prefix snapshot. String with
-    ;; t or 1: initial-obarray all- or try-completion. Otherwise: callback
-    ;; with optional mutable prefix filter and private bucket state.
+    ;; t or 1: initial-obarray all- or try-completion. Three arguments:
+    ;; callback (even if invalid), mutable prefix filter, and private state.
     ((:lit "nelisp--intern-table-symbols") :word .
      (if (= (nl_val_tag args) 0) (bf_intern_table_symbols_w 3)
-       (if (= (m5_string_tag_p (nl_val_tag (wf_arg_word args 0))) 1)
-           (let* ((mode (wf_arg_word args 1)))
-             (if (= mode 7) (wf_obarray_complete_w (wf_arg_word args 0) 0 env)
-               (if (= mode 5) (wf_obarray_complete_w (wf_arg_word args 0) 1 env)
-                 (bf_intern_table_symbols_w (wf_arg_word args 0)))))
-         (let* ((f (wf_arg_word args 1)) (s (wf_arg_word args 2))
-                (filter (if (= f 0) 3 f)) (state (if (= s 0) 3 s)))
-           (if (if (= filter 3) 0 (= (wf_obarray_vector_min_p filter 1) 0))
-               (wf_obarray_bad_vector filter)
-             (if (if (= state 3) 0 (= (wf_obarray_vector_min_p state 2) 0))
-                 (wf_obarray_bad_vector state)
-               (wf_map_intern_table_w (wf_arg_word args 0) filter state env)))))))
+       (let* ((first (wf_arg_word args 0))
+              (second (wf_arg_word args 1))
+              (third (wf_arg_word args 2)))
+         (if (and (= third 0) (= (m5_string_tag_p (nl_val_tag first)) 1))
+             (if (= second 7) (wf_obarray_complete_w first 0 env)
+               (if (= second 5) (wf_obarray_complete_w first 1 env)
+                 (bf_intern_table_symbols_w first)))
+           (let* ((filter (if (= second 0) 3 second))
+                  (state (if (= third 0) 3 third)))
+             (if (and (/= filter 3) (= (wf_obarray_vector_min_p filter 1) 0))
+                 (wf_obarray_bad_vector filter)
+               (if (and (/= state 3) (= (wf_obarray_vector_min_p state 2) 0))
+                   (wf_obarray_bad_vector state)
+                 (wf_map_intern_table_w first filter state env))))))))
     ;; nelisp--format-simple TEMPLATE ARGS: the finished string when the
     ;; native formatter is known to agree with the prelude `format' layer
     ;; for this call, else nil (see `bf_format_simple').  Called by the
