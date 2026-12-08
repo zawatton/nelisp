@@ -98,3 +98,5 @@ cdf	300	884573
 cdl	20	158452978
 trl	5	273074885
 rhk	2000	214336
+# Fresh declarations in groups of 20, measured on r95 (a3293f7f0), Callgrind 3.24.0.
+cdr	4000	152001
