@@ -18,6 +18,8 @@
 
 (defvar nelisp-comp-async--timer nil)
 (defvar nelisp-comp-async--active nil)
+(defvar comp--no-native-compile (make-hash-table :test 'equal))
+(defvar comp-no-native-file-h (make-hash-table :test 'equal))
 
 (defun nelisp-comp-async--schedule ()
   (unless (or nelisp-comp-async--timer nelisp-comp-async--active)
@@ -37,7 +39,7 @@
 
 (defun nelisp-comp-async--compile (source load)
   (condition-case err
-      (if (not (native-comp-available-p))
+      (if (not (progn (require 'nelisp-comp) (native-comp-available-p)))
           (progn
             (puthash source 'unavailable comp-no-native-file-h)
             (nelisp-comp-async--warn source "native compilation unavailable"))
@@ -68,7 +70,6 @@
 
 (defun nelisp-comp-async--enqueue (enqueue &rest arguments)
   "Use GNU's selection and queue with the in-process NeLisp worker."
-  (require 'nelisp-comp)
   (cl-letf (((symbol-function 'comp--run-async-workers)
              #'nelisp-comp-async--schedule)
             ;; Selection can enqueue fallbacks even when the probe failed.
