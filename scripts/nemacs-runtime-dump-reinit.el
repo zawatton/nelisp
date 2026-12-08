@@ -245,6 +245,7 @@ Tramp, Flycheck and Eat loads.")
     ;; The default Custom setter runs for every fresh option. Keep its
     ;; existing provider but avoid reinterpreting its global-cell checks.
     (dolist (name '(set-default-toplevel-value
+                    custom-add-to-group
                     custom-initialize-reset
                     nemacs-runtime-dump-reinit--standard-search-p
                     nemacs-runtime-dump-reinit--normalize-path
