@@ -8,3 +8,4 @@
 (empty encode-coding-region 0 (1) (("" . -1) (t . 0)) t 1)
 (hook-edits decode-coding-region 2 "0xbc9")
 (hook-edits encode-coding-region 2 "0xbc9")
+(inhibited-overlay 1 1)

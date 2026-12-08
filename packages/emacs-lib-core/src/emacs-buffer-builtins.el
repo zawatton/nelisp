@@ -953,6 +953,10 @@ property intervals and no pending insert hooks."
              (not (nelisp-buffer-markers buffer))
              (emacs-buffer-builtins--public-quiet-p))
         (if (and (> length 0) (= (nelisp-buffer-blen buffer) (1- end))
+                 ;; Inhibiting notifications still leaves overlay positions
+                 ;; subject to the deletion and insertion.
+                 (or (not inhibit-modification-hooks)
+                     (not (nelisp-buffer-overlays buffer)))
                  (string= source text))
             ;; The gap is already in place and the bytes are unchanged.
             ;; Count the deletion and insertion even in this case.

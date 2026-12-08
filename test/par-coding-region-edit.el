@@ -65,3 +65,11 @@
       (funcall function 2 5 'utf-8)
       (prin1 (list 'hook-edits function (point) (buffer-string))))
     (terpri)))
+
+(with-temp-buffer
+  (insert "abc")
+  (let ((overlay (make-overlay 1 4))
+        (inhibit-modification-hooks t))
+    (decode-coding-region 1 4 'utf-8)
+    (prin1 (list 'inhibited-overlay (overlay-start overlay) (overlay-end overlay)))
+    (terpri)))
