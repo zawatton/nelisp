@@ -31,8 +31,6 @@ The emitter independently uses the ordered imports of its GNU ABI profile.")
 (defvar comp-deferred-pending-h (make-hash-table :test 'eq))
 (defvar comp-eln-to-el-h (make-hash-table :test 'equal))
 (defvar comp-installed-trampolines-h (make-hash-table))
-(defvar comp-no-native-file-h (make-hash-table :test 'equal))
-(defvar comp--no-native-compile (make-hash-table :test 'equal))
 (defvar native-comp-enable-subr-trampolines nil)
 (defvar comp-loaded-comp-units-h (make-hash-table :test 'equal :weakness 'value))
 (defvar comp-file-preloaded-p nil)
@@ -75,16 +73,22 @@ The emitter independently uses the ordered imports of its GNU ABI profile.")
   (let ((comp-running-batch-compilation t))
     (apply final arguments)))
 
+(defun nelisp-comp--record-probe ()
+  (let* ((stamp (nelisp--native-probe-stamp))
+         (temporary (make-temp-file (concat stamp "."))))
+    (unwind-protect
+        (rename-file temporary stamp t)
+      (when (file-exists-p temporary) (delete-file temporary)))))
+
 ;; The NeLisp emitter can finalize in-process. Worker startup and deferred
 ;; load are separate stages. The default static reader cannot admit ELNs.
-(when (and (eq system-type 'gnu/linux)
-           (string-prefix-p "x86_64" system-configuration)
-           (fboundp 'nelisp--native-subr-create)
-           (fboundp 'nl-ffi-call)
-           (executable-find "ld")
-           (condition-case nil
-               (nelisp-comp--probe)
-             (error nil)))
+(when (or (native-comp-available-p)
+          (and (nelisp--native-loader-p)
+               (executable-find "ld")
+               (condition-case nil (nelisp-comp--probe) (error nil))
+               (progn
+                 (condition-case nil (nelisp-comp--record-probe) (file-error nil))
+                 t)))
   (advice-add 'comp--final :around #'nelisp-comp--final-in-process)
   (provide 'native-compile))
 

@@ -21125,7 +21125,9 @@ If FUNC is a function alias, return the function alias chain."
 (unless (fboundp 'native-comp-available-p)
   (defun native-comp-available-p ()
     "Return non-nil if native compilation support is built-in."
-    (featurep 'native-compile)))
+    (or (featurep 'native-compile)
+        (and (fboundp 'nelisp--native-probe-stamped-p)
+             (nelisp--native-probe-stamped-p)))))
 ;; GNU 31.1 subr.el error-object accessors (verbatim, guarded); GNU ert.el's
 ;; `should-error' calls `error-has-type-p'.
 (unless (fboundp 'error-type-p)
