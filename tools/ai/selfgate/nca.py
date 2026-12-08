@@ -15,7 +15,7 @@ NO_CACHE = "Cannot find suitable directory for output in"
 def measure(command, reinit, writable):
     with tempfile.TemporaryDirectory(prefix="nca-") as home:
         source = Path(home, "nca.el")
-        source.write_text("(defun nca-leaf () 17)\n;" + "x" * (512 * 1024) + "\n")
+        source.write_text("(defun nca-leaf () 17)\n;".ljust(338_195, "x") + "\n")
         cache = Path(home, "cache")
         cache.mkdir(mode=0o755 if writable else 0o555)
         if os.access(cache, os.W_OK) != writable:

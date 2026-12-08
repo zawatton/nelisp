@@ -34,9 +34,10 @@
         (when compressed
           (require 'nelisp-deflate)
           (setq bytes (nelisp-deflate-first-stream bytes)))
-        ;; Use the in-process MD5 implementation: secure-hash delegates
-        ;; large inputs to md5sum when it can find the executable.
-        (substring (nelisp--md5-hex bytes) 0 8))
+        (substring (if (fboundp 'nelisp--md5-bytes)
+                       (secure-hash 'md5 bytes)
+                     (nelisp--md5-hex bytes))
+                   0 8))
     (error (signal 'file-notify-error (list "hashing failed" path)))))
 
 (unless (fboundp 'comp-el-to-eln-rel-filename)

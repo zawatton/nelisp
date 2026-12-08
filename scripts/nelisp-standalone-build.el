@@ -234,6 +234,7 @@ Records in `nelisp-standalone--toolchain-elc-status' which copy is used."
 (require 'nelisp-cc-fxir-native)
 (require 'nelisp-cc-sort)
 (require 'nelisp-cc-number-order)
+(require 'nelisp-cc-jit-secure-hash-ext)
 (require 'nelisp-cc-variable-alias-public)
 (require 'nelisp-aot-compiler)
 (require 'nelisp-static-linker)
@@ -14861,6 +14862,7 @@ argument (reachability + in-arena bounds checks).")
     ((:lit "nelisp--sha256") :word . (let ((sb (alloc-bytes 32 8))) (seq (m5_make_builder sb 64 1)
                                       (m5_sha256 sb (wf_arg_ptr args 0))
                                       (mut-str-finalize sb sb) sb)))
+    ((:lit "nelisp--md5-bytes") :word . (m5_md5_bytes (wf_arg_ptr args 0)))
     ;; Digest LEN bytes at an ADDRESS.  `nelisp--sha256' takes a string and
     ;; hashes its internal UTF-8, so it agrees with other implementations on
     ;; ASCII and disagrees on any byte over 127 -- which makes it unusable
@@ -33043,6 +33045,25 @@ bytes are written into a fresh 8-byte buffer instead."
              (msg (alloc-bytes padlen 1)))
         (seq (m5_sha_copy_ptr msg src len)
              (m5_sha256_run ms msg len padlen))))
+    ;; Raw unibyte bytes and ordinary internal UTF-8 are already in the
+    ;; encoding used by MD5. Return nil for escaped eight-bit characters;
+    ;; the Lisp caller uses the coding system for those uncommon strings.
+    (defun m5_md5_bytes (str)
+      (if (= (m5_string_tag_p (sexp-tag str)) 0)
+          (nl_abi_fail (bf_wrong_type_stringp str) 0)
+        (let* ((bytes (nl_bi_strptr str)) (len (m5_strlen str))
+               (i (if (= (m5_unibyte_tag_p (sexp-tag str)) 1) len 0))
+               (escaped 0))
+          (seq
+           (while (and (< i len) (= escaped 0))
+             (let* ((byte (heap-read-u8 bytes i)))
+               (if (= (logand byte 254) 192)
+                   (setq escaped 1)
+                 (setq i (+ i 1)))))
+           (if (= escaped 1) 3
+             (let* ((work (alloc-bytes 784 8)) (hex (alloc-bytes 32 1)))
+               (seq (nl_md5_compute bytes len hex work)
+                    (nl_string_new hex 32 1))))))))
     ;; ---- m5_string_search: native substring search (byte compare, no
     ;; per-position allocation).  Backs `nelisp--string-search'; replaces the
     ;; interpreted O(n*m)-with-`substring'-allocation scans that dominate the
@@ -46294,7 +46315,15 @@ set, which lacks the reader-only `nl_os_write_stderr')."
 ;; externs), so `make standalone-eval-test' stays green.
 (setq nelisp-standalone--applyfn-m5-helpers
       (append nelisp-standalone--applyfn-m5-helpers
-              (cdr nelisp-cc-fx-call-primitives--source)))
+              (cdr nelisp-cc-fx-call-primitives--source)
+              (cl-remove-if-not
+               (lambda (form)
+                 (let ((name (cadr form)))
+                   (or (memq name '(nl_h32_mask nl_h32_shr))
+                       (and (symbolp name)
+                            (string-prefix-p "nl_md5_" (symbol-name name))
+                            (not (memq name '(nl_md5_run nl_md5_run_buf nl_md5_run_hex)))))))
+               (cdr nelisp-cc-jit-secure-hash-ext--source))))
 
 (setq nelisp-standalone--applyfn-core-helpers
       (append nelisp-standalone--applyfn-core-helpers
@@ -46531,7 +46560,7 @@ backtrace printer needed `m5_prin1' and its own transitive closure.")
       nelisp--native-callsite-symbol-addr
       nelisp--native-runtime-symbol-addr nelisp--native-subr-arity
       nelisp--native-subr-live-count nelisp--native-symbol-addr nelisp--record-expand
-      nelisp--push-captured nelisp--repr nelisp--set-use-elisp-apply nelisp--sha256
+      nelisp--push-captured nelisp--repr nelisp--set-use-elisp-apply nelisp--sha256 nelisp--md5-bytes
       nelisp--symbol-global-cell-p nelisp--syscall-lstat-buf nelisp--syscall-readlink
       nelisp--syscall-stat-buf nelisp--syscall-unshare nelisp--write-stderr-line
       nelisp--write-stdout-bytes nelisp-process-close-stdin
@@ -53846,7 +53875,7 @@ value (matches the binary's M8 read+eval-loop driver)."
     "string-as-unibyte" "string-to-unibyte" "string-make-unibyte"
     "string-as-multibyte" "string-to-multibyte" "string-make-multibyte"
     "char-to-string" "string-to-char" "number-to-string" "string-to-number" "format"
-    "nelisp--repr" "nelisp--json-encode" "nelisp--sha256" "nelisp--sha256-bytes" "nelisp--string-search" "nelisp--string-search-chars" "nelisp--rx-exec" "nelisp--ascii-downcase" "nelisp--casify-fast" "nelisp--string-width-fast" "nelisp--base64-encode" "nelisp--base64-decode" "nelisp--fx-run" "nelisp--arena-stats" "nelisp--gc-pressure" "garbage-collect"
+    "nelisp--repr" "nelisp--json-encode" "nelisp--sha256" "nelisp--md5-bytes" "nelisp--sha256-bytes" "nelisp--string-search" "nelisp--string-search-chars" "nelisp--rx-exec" "nelisp--ascii-downcase" "nelisp--casify-fast" "nelisp--string-width-fast" "nelisp--base64-encode" "nelisp--base64-decode" "nelisp--fx-run" "nelisp--arena-stats" "nelisp--gc-pressure" "garbage-collect"
     "nelisp--fmt-float" "nelisp--clear-string-bytes" "nelisp--string-mark-intervals" "nelisp--native-substring" "nelisp--native-format" "nelisp--equal-leaf" "nelisp--build-digest"
     "nelisp--debug-switch" "nelisp--gc-diag" "nelisp--arena-force-grow-smoke" "nelisp--size-census" "nelisp--arena-walk-verify"
     "nelisp--alloc-check-report"
