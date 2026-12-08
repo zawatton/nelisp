@@ -6,7 +6,15 @@
 (require 'nelisp-native-poll)
 
 (defvar nelisp-eln-limple--loading-unit nil)
+(defvar nelisp-eln-limple--documentation (make-hash-table :test 'eq :weakness 'key))
 (defvar nelisp--command-implementation-specs)
+
+(defun nelisp-eln-limple--subr-documentation (original function)
+  (let ((doc (gethash function nelisp-eln-limple--documentation t)))
+    (if (eq doc t) (funcall original function) doc)))
+
+(advice-add 'internal-subr-documentation :around
+            #'nelisp-eln-limple--subr-documentation)
 
 (cl-defstruct (nelisp-eln-limple--unit (:constructor nelisp-eln-limple--make-unit))
   handle persistent ephemeral docs plans lambdas imports)
@@ -94,16 +102,17 @@
           (setq nelisp--command-implementation-specs
                 (make-hash-table :test 'eq :weakness 'key)))
         (puthash function (nth 1 rest) nelisp--command-implementation-specs))
+      (when (natnump (car rest))
+        (puthash function (aref (nelisp-eln-limple--unit-docs unit) (car rest))
+                 nelisp-eln-limple--documentation))
       function)))
 
 (defun nelisp-eln-limple-register-subr (name export min max _type rest unit)
   (unless (and (eq unit nelisp-eln-limple--loading-unit)
                (not (member export '("top_level_run" "late_top_level_run"))))
     (error "ELN LIMPLE: invalid registration owner"))
-  (let* ((function (nelisp-eln-limple--subr unit export name min max rest))
-         (doc (and (natnump (car rest))
-                   (aref (nelisp-eln-limple--unit-docs unit) (car rest)))))
-    (defalias name function doc)
+  (let ((function (nelisp-eln-limple--subr unit export name min max rest)))
+    (defalias name function)
     (put name 'interactive-form (nth 1 rest))
     (put name 'command-modes (nth 2 rest))
     function))
