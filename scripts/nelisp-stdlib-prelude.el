@@ -17,6 +17,9 @@
           (setq nelisp--autoload-queue
                 (cons (list 'function symbol (symbol-function symbol))
                       nelisp--autoload-queue)))
+        ;; Attach the definition before any advice sees `current-load-list'.
+        (if (and (boundp 'nelisp--lh-seg) (or load-file-name nelisp--lh-seg))
+            (nelisp--lh-fun symbol))
         ;; GNU Fdefalias: a `defalias-fset-function' (nadvice keeps advice
         ;; added before the definition this way) installs DEFINITION.
         (let ((hook (and (symbolp symbol)
@@ -24,10 +27,6 @@
           (if hook
               (funcall hook symbol definition)
             (fset symbol definition)))
-        ;; GNU Fdefalias attaches (defun . SYMBOL) to load-history while a
-        ;; file loads; outside a load this is one variable test.
-        (if (and (boundp 'nelisp--lh-seg) (or load-file-name nelisp--lh-seg))
-            (nelisp--lh-fun symbol))
         symbol))
 (fset 'provide
       (lambda (feature)
