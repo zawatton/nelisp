@@ -1,7 +1,10 @@
 ;;; nelisp-comp.el --- Runtime bridge for GNU comp.el -*- lexical-binding: t; -*-
 
+(require 'emacs-parity-core-vars)
+(nelisp--initialize-eln-abi)
 (require 'emacs-cc-comp-1)
 (require 'emacs-cc-comp-2)
+(require 'emacs-cc-print-1)
 (require 'emacs-cc-command-modes-1)
 (require 'emacs-cc-census-other-w301)
 (require 'emacs-cc-fns-2)
@@ -24,9 +27,6 @@ The emitter independently uses the ordered imports of its GNU ABI profile.")
     arities)
   "Primitive name to original arity, for the native compiler.")
 
-(defvar comp-abi-hash "ba35c031")
-(defvar comp-native-version-dir "31.1-ba35c031")
-(defvar native-comp-eln-load-path '("../native-lisp/"))
 (defvar comp-deferred-pending-h (make-hash-table :test 'eq))
 (defvar comp-eln-to-el-h (make-hash-table :test 'equal))
 (defvar comp-installed-trampolines-h (make-hash-table))
@@ -40,17 +40,41 @@ The emitter independently uses the ordered imports of its GNU ABI profile.")
 
 (require 'comp)
 
-;; Worker startup and deferred load are separate compiler stages.
+(defun nelisp-comp--probe-leaf ()
+  17)
+
+(defun nelisp-comp--probe ()
+  "Verify that the GNU driver can emit, register and call a native leaf."
+  (let ((original (symbol-function 'nelisp-comp--probe-leaf))
+        (directory (make-temp-file "nelisp-comp-probe-" t))
+        (comp-running-batch-compilation t))
+    (unwind-protect
+        ;; This private check precedes publishing the availability feature.
+        (cl-letf (((symbol-function 'comp-ensure-native-compiler) #'ignore))
+          (let ((function (native-compile 'nelisp-comp--probe-leaf
+                                          (expand-file-name "probe.eln" directory))))
+            (and (native-comp-function-p function)
+                 (eq function (symbol-function 'nelisp-comp--probe-leaf))
+                 (eql 17 (funcall function)))))
+      (fset 'nelisp-comp--probe-leaf original)
+      (delete-directory directory t))))
+
+(defun nelisp-comp--final-in-process (final &rest arguments)
+  "Run FINAL in-process with the NeLisp backend."
+  (let ((comp-running-batch-compilation t))
+    (apply final arguments)))
+
+;; The NeLisp emitter can finalize in-process. Worker startup and deferred
+;; load are separate stages. The default static reader cannot admit ELNs.
 (when (and (eq system-type 'gnu/linux)
            (string-prefix-p "x86_64" system-configuration)
            (fboundp 'nelisp--native-subr-create)
            (fboundp 'nl-ffi-call)
            (executable-find "ld")
            (condition-case nil
-               (let ((handle (nl-ffi-call "dlopen" 0 2)))
-                 (and (integerp handle) (not (zerop handle))
-                      (eql (nl-ffi-call "dlclose" handle) 0)))
-             (nelisp-unsupported-primitive nil)))
+               (nelisp-comp--probe)
+             (error nil)))
+  (advice-add 'comp--final :around #'nelisp-comp--final-in-process)
   (provide 'native-compile))
 
 (provide 'nelisp-comp)

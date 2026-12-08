@@ -139,6 +139,8 @@ the Lisp watcher registry."
     (emacs-parity-misc--watcher-flag))
   (nemacs-runtime-dump-reinit--relocate-load-path)
   (nemacs-runtime-dump-reinit--relocate-tree)
+  (when (fboundp 'nelisp--initialize-native-cache-path)
+    (nelisp--initialize-native-cache-path))
   ;; files.el caches the HOME regexp in `abbreviated-home-dir' on first
   ;; use; the image holds the bake-time HOME.  GNU's startup clears it for
   ;; each process (startup.el), so `abbreviate-file-name' sees this HOME.

@@ -1017,8 +1017,8 @@ WORD, m5_fx_word_ptr for a non-symbol pointer WORD that is not a view).")
      4194304
      ;; Prepared FX structural mutation epoch.
      8
-     ;; Direct-mapped FX table pair indices, 512 unsigned words.
-     4096
+     ;; Direct-mapped FX table pair indices, 1024 unsigned words.
+     8192
      ;; Process-local native row addresses indexed by native row id.
      65536
      ;; Profiler: mapping, active EvalCtx, startup report path and driver EvalCtx.
@@ -1485,27 +1485,27 @@ storage — not an arena reservation."
     (list (nelisp-link-symbol "nl_fx_cons_filter"
                               (- (nelisp-standalone--driver-bss-size)
                                  (ash 1 nelisp-standalone--fx-cons-filter-bits)
-                                 16 4194304 8 4096 65536 184
+                                 16 4194304 8 8192 65536 184
                                  (if (eq (nelisp-standalone-arena-rewrite-target) 'windows-x86_64)
                                      160 0))
                               :section 'bss :bind 'global :type 'object))
     (list (nelisp-link-symbol "nl_fx_watched_table"
-                              (- (nelisp-standalone--driver-bss-size) 16 4194304 8 4096 65536 184
+                              (- (nelisp-standalone--driver-bss-size) 16 4194304 8 8192 65536 184
                                  (if (eq (nelisp-standalone-arena-rewrite-target) 'windows-x86_64)
                                      160 0))
                               :section 'bss :bind 'global :type 'object))
     (list (nelisp-link-symbol "nl_fx_dependencies"
-                              (- (nelisp-standalone--driver-bss-size) 4194304 8 4096 65536 184
+                              (- (nelisp-standalone--driver-bss-size) 4194304 8 8192 65536 184
                                  (if (eq (nelisp-standalone-arena-rewrite-target) 'windows-x86_64)
                                      160 0))
                               :section 'bss :bind 'global :type 'object))
     (list (nelisp-link-symbol "nl_fx_mutation_epoch"
-                              (- (nelisp-standalone--driver-bss-size) 8 4096 65536 184
+                              (- (nelisp-standalone--driver-bss-size) 8 8192 65536 184
                                  (if (eq (nelisp-standalone-arena-rewrite-target) 'windows-x86_64)
                                      160 0))
                               :section 'bss :bind 'global :type 'object))
     (list (nelisp-link-symbol "nl_fx_pair_cache"
-                              (- (nelisp-standalone--driver-bss-size) 4096 65536 184
+                              (- (nelisp-standalone--driver-bss-size) 8192 65536 184
                                  (if (eq (nelisp-standalone-arena-rewrite-target) 'windows-x86_64)
                                      160 0))
                               :section 'bss :bind 'global :type 'object))
@@ -2396,7 +2396,7 @@ root evidence are bounded.")
   "Largest body, in cons cells, that is inlined.")
 
 (defconst nelisp-standalone--cold-inline-boundaries
-  '(nl_abi_fail nl_alloc_bytes_slow nl_alloc_large_fast)
+  '(nl_abi_fail nl_alloc_bytes_slow nl_alloc_large_fast m5_fx_watch_address_slow)
   "Cold helpers retained as calls by every inliner.
 Duplicating error and allocation slow paths enlarges their hot callers'
 frames and code without improving the successful small-request path.")
@@ -34372,22 +34372,28 @@ bytes are written into a fresh 8-byte buffer instead."
                    (ptr-write-u64 slot 0
                                   (logior (logand (logior first second third fourth) 3)
                                           mask 4))))))))
+    (defun m5_fx_watch_address_slow (slot address mask first)
+      (if (or (= first 0) (= (logand first -8) address))
+          (seq (m5_fx_watch_cons_filter address mask)
+               (ptr-write-u64 slot 0 (logior address first mask)))
+        (if (/= (logand first 4) 0)
+            (seq (m5_fx_watch_cons_filter address mask)
+                 (ptr-write-u64 slot 0 (logior first mask)))
+          (let* ((second (ptr-read-u64 slot 8)))
+            (if (or (= second 0) (= (logand second -8) address))
+                (if (= (logand second mask) mask) 0
+                  (seq (m5_fx_watch_cons_filter address mask)
+                       (ptr-write-u64 slot 8 (logior address second mask))))
+              (m5_fx_watch_collision slot address mask first second))))))
     (defun m5_fx_watch_address (address mask)
       (let* ((slot (nl_fx_dependency_address address))
              (first (ptr-read-u64 slot 0)))
-        (if (or (= first 0) (= (logand first -8) address))
-            (if (= (logand first mask) mask) 0
-              (seq (m5_fx_watch_cons_filter address mask)
-                   (ptr-write-u64 slot 0 (logior address first mask))))
-          (if (/= (logand first 4) 0)
-              (seq (m5_fx_watch_cons_filter address mask)
-                   (ptr-write-u64 slot 0 (logior first mask)))
-            (let* ((second (ptr-read-u64 slot 8)))
-              (if (or (= second 0) (= (logand second -8) address))
-                  (if (= (logand second mask) mask) 0
-                    (seq (m5_fx_watch_cons_filter address mask)
-                         (ptr-write-u64 slot 8 (logior address second mask))))
-                (m5_fx_watch_collision slot address mask first second)))))))
+        ;; Ignore watch bits outside MASK, but compare the whole address.
+        ;; Keep insertion and overflow on the slow path so refreshing a
+        ;; prepared entry does not need their frame and saved registers.
+        (if (= (logand first (logior -8 mask)) (logior address mask))
+            0
+          (m5_fx_watch_address_slow slot address mask first))))
     (defun m5_fx_watch_object (object)
       (if (and (/= object 0) (= (logand object 1) 0))
           (let* ((address (nl_word_payload object)))
@@ -35943,7 +35949,7 @@ bytes are written into a fresh 8-byte buffer instead."
              (mode (if (= (logand meta 7) 6) (ptr-read-u64 meta 42) 0)))
         (if (if (= (logand body 7) 2) (or (= mode -407) (= mode -411)) 0)
             (let* ((slot (+ (data-addr nl_fx_pair_cache)
-                            (* (logand (logxor (shr body 4) (shr body 13)) 511) 8)))
+                            (* (logand (logxor (shr body 4) (shr body 13)) 1023) 8)))
                    (index (ptr-read-u64 slot 0))
                    (pairs (ptr-read-u64 meta 90)))
               (if (if (and (> index 0) (= (logand pairs 7) 6))
