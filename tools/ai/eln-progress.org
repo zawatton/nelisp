@@ -421,6 +421,77 @@ and =seq.el= reach it and have one and six handler sites, respectively.
 The =rx.el= run with GNU bytecode compiler companions also reaches the
 hook. The lowering census depends on resolving the =subr-x.el= collision.
 
+The built-in =equal= hash table held two entries for distinct byte-code
+functions for which =equal= and =equal-including-properties= both
+returned t. The custom relocation comparator coalesced them. The
+compiler-local structural lambda tables repaired the assertion, and
+=subr-x.el= now reaches the hook. The counts below use that repair for
+=subr-x.el=, the r100 reader for all files, and GNU 31.1 bytecode
+companions of the same compiler sources for =subr-x.el=, =cl-seq.el=
+and =rx.el=.
+
+| Outer operator or call form | subr-x | ring | seq | cl-seq | rx |
+|----------------------------+--------+------+-----+--------+----|
+| assume                     |    251 |  129 | 192 |   1736 | 1140 |
+| call                       |    134 |   38 | 120 |    346 | 148 |
+| callref                    |     11 |    0 |  14 |      1 |   4 |
+| comment                    |    325 |  138 | 371 |   1527 | 1109 |
+| cond-jump                  |     77 |   28 |  69 |    525 | 400 |
+| fetch-handler              |      0 |    1 |   6 |      0 |   0 |
+| inc-args                   |      3 |    0 |   6 |    129 |   3 |
+| jump                       |    157 |   69 | 210 |   1041 | 553 |
+| phi                        |    251 |  114 | 208 |   1761 | 645 |
+| pop-handler                |      0 |    1 |   6 |      0 |   0 |
+| push-handler               |      0 |    1 |   6 |      0 |   0 |
+| return                     |     59 |   30 | 118 |    107 | 240 |
+| set                        |    713 |  366 | 703 |   3415 | 2140 |
+| set-args-to-local          |      3 |    0 |   6 |    129 |   3 |
+| set-par-to-local           |     58 |   41 | 159 |     26 | 121 |
+| set-rest-args-to-local     |      6 |    0 |   5 |     59 |   5 |
+| setimm                     |    236 |   66 | 305 |    550 | 596 |
+| unreachable                |      2 |    0 |   5 |      1 |   0 |
+| call incl. nested          |    374 |  143 | 300 |   1911 | 971 |
+| callref incl. nested       |    118 |   63 | 178 |    326 | 291 |
+| direct-call incl. nested   |      1 |    0 |   0 |      0 |  20 |
+
+No =direct-callref= or =cond-jump-narg-leq= occurs in these five files.
+Operand occurrences include 22,950 unconstrained frame mvars, 1,099
+unconstrained mvars without a physical slot, and 8,097 known mvars.
+The known values comprise 5,069 symbols, 932 conses, 1,269 integers,
+627 strings, 98 byte-code functions and two hash tables. There are no
+=scratch= mvars. Other operands include 10,880 conses, 6,256 symbols,
+3,626 strings, 679 integers, 53 byte-code functions and two hash
+tables. The raw counts include labels and analysis operands.
+
+| Function shape or top-level call | subr-x | ring | seq | cl-seq | rx |
+|----------------------------------+--------+------+-----+--------+----|
+| Fixed arity                      |     26 |   20 |  78 |     13 | 80 |
+| Fixed with optional arguments    |      8 |    3 |  13 |      1 |  1 |
+| Nargs with rest                  |      6 |    0 |   5 |     59 |  5 |
+| Nargs with optional only         |      0 |    0 |   0 |      0 |  0 |
+| Dynamic binding                  |      0 |    0 |   0 |      0 |  0 |
+| top_level_run register-subr      |     16 |   22 |  15 |     64 | 63 |
+| top_level_run register-lambda    |     23 |    1 |  81 |      9 | 23 |
+| top_level_run eval               |     40 |    2 |  14 |     68 | 24 |
+
+The =eval= calls carry byte-code forms, =defalias=, =defvar=,
+=defconst=, =provide=, =require=, =put=, =cl--define-derived-type= and
+=make-obsolete-variable=. The counts include top-level entries for
+operators and operands, and exclude them for function shapes and
+coverage. The synchronous run requests only =top_level_run=.
+
+| Cumulative operators for a body           | subr-x/40 | ring/23 | seq/96 | cl-seq/73 | rx/86 | Total/318 |
+|-------------------------------------------+-----------+---------+--------+-----------+-------+-----------|
+| Moves, fixed arguments, branches, returns |         0 |       1 |      0 |         0 |     0 |         1 |
+| Plus nargs operators                      |         0 |       1 |      0 |         0 |     0 |         1 |
+| Plus call and callref                     |        39 |      22 |     90 |        73 |    83 |       307 |
+| Plus direct calls                         |        40 |      22 |     90 |        73 |    86 |       311 |
+| Plus handlers                             |        40 |      23 |     96 |        73 |    86 |       318 |
+
+Operator coverage treats =phi=, =comment= and =assume= as no-ops and
+counts nested calls as well as outer operators. It is a body census.
+Whole-unit compilation and callable imports still need verification.
+
 ** S11.2 A one-defun file emits a genuine NeLisp .eln and loads via the public API
 pending
 #+NOTE: Compile a fixed-arity identity or constant through vendor comp.el with an explicit output path. Load each runtime's own artifact, assert native function identity, check the result, and verify malformed or unsupported IR leaves the previous output intact. Record the behavioral par row and its differing pre-fix transcript.
