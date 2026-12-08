@@ -1013,8 +1013,8 @@ WORD, m5_fx_word_ptr for a non-symbol pointer WORD that is not a view).")
      (ash 1 nelisp-standalone--fx-cons-filter-bits)
      ;; FX table storage validated and watched for a structural epoch.
      16
-     ;; Addresses and write masks for objects used by prepared FX entries.
-     4194304
+     ;; Four ways in each of 2^18 FX dependency watch buckets.
+     8388608
      ;; Prepared FX structural mutation epoch.
      8
      ;; Direct-mapped FX table pair indices, 1024 unsigned words.
@@ -1485,17 +1485,17 @@ storage — not an arena reservation."
     (list (nelisp-link-symbol "nl_fx_cons_filter"
                               (- (nelisp-standalone--driver-bss-size)
                                  (ash 1 nelisp-standalone--fx-cons-filter-bits)
-                                 16 4194304 8 8192 65536 184
+                                 16 8388608 8 8192 65536 184
                                  (if (eq (nelisp-standalone-arena-rewrite-target) 'windows-x86_64)
                                      160 0))
                               :section 'bss :bind 'global :type 'object))
     (list (nelisp-link-symbol "nl_fx_watched_table"
-                              (- (nelisp-standalone--driver-bss-size) 16 4194304 8 8192 65536 184
+                              (- (nelisp-standalone--driver-bss-size) 16 8388608 8 8192 65536 184
                                  (if (eq (nelisp-standalone-arena-rewrite-target) 'windows-x86_64)
                                      160 0))
                               :section 'bss :bind 'global :type 'object))
     (list (nelisp-link-symbol "nl_fx_dependencies"
-                              (- (nelisp-standalone--driver-bss-size) 4194304 8 8192 65536 184
+                              (- (nelisp-standalone--driver-bss-size) 8388608 8 8192 65536 184
                                  (if (eq (nelisp-standalone-arena-rewrite-target) 'windows-x86_64)
                                      160 0))
                               :section 'bss :bind 'global :type 'object))
@@ -17661,7 +17661,7 @@ list groups retain the original leaves/default exactly."
     ;; Entries do not root objects, and address reuse is conservative.
     (defun nl_fx_dependency_address (address)
       (let* ((hash (* (shr address 3) -7046029254386353131)))
-        (+ (data-addr nl_fx_dependencies) (* (shr hash 47) 32))))
+        (+ (data-addr nl_fx_dependencies) (* (shr hash 46) 32))))
     (defun nl_fx_dependency_matches (address mask)
       (let* ((slot (nl_fx_dependency_address address))
              (first (ptr-read-u64 slot 0)))
