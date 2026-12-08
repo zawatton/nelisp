@@ -110,5 +110,5 @@ fsx	1	644568316
 mle	100	8366549
 # Native-comp workloads measured as GNU 31.1 bytecode on the untouched r100
 # reader. Callgrind 3.24.0, fresh N=0/N=3 processes pinned to CPU 2.
-ncfib	3	177845792
-nclst	3	3706012
+ncfib	3	177844662
+nclst	3	3706044
