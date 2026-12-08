@@ -91,7 +91,7 @@ sfa	2000	286147
 fss	2000	667911
 fxw	1	30381694
 tbi	100	36088528
-# Custom declaration rows on r91 (22460195a), Callgrind 3.24.0.
-cdv	300	266310
-cdf	300	907424
-cdl	20	159782491
+# Custom declaration rows measured on untouched r93 (2f3b7665b), Callgrind 3.24.0.
+cdv	300	266750
+cdf	300	884573
+cdl	20	158452978
