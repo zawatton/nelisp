@@ -66,14 +66,15 @@
     (should (boundp sym))))
 
 (ert-deftest emacs-command-loop-builtins-test/forward-char-has-gnu-command-spec ()
-  ;; `forward-char' is a native command in GNU 31.1.  The standalone
-  ;; interactive-form adapter uses symbol properties for native commands.
+  ;; `forward-char' has the GNU interactive spec even through a saved
+  ;; function object rather than its name.
   (should (equal (cadr (assq 'forward-char
                              emacs-command-loop-builtins--c-command-specs))
                  "^p"))
-  (should (equal (get 'forward-char 'interactive-form)
+  (should (equal (interactive-form 'forward-char) '(interactive "^p")))
+  (should (equal (interactive-form (symbol-function 'forward-char))
                  '(interactive "^p")))
-  (should (emacs-command-loop--commandp 'forward-char)))
+  (should (commandp 'forward-char t)))
 
 ;;;; B. feed-events + read-event roundtrip (FIFO)
 
