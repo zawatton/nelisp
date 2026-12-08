@@ -10681,24 +10681,16 @@ NeLisp uses `intern' (= the standalone runtime has no
 (defconst nelisp--coding-region-systems
   '(utf-8 utf-8-unix latin-1 binary no-conversion us-ascii undecided
     prefer-utf-8 raw-text)
-  "Coding systems `decode-coding-region'/`encode-coding-region' accept.
-Same list `decode-coding-string'/`encode-coding-string' accept, plus
-`raw-text' -- see the block comment above for why it is not added to
-those two functions' own lists instead.")
+  "Coding systems supported before the editor coding registry loads.")
 
 (unless (fboundp 'nelisp--coding-region-alias)
   (defun nelisp--coding-region-alias (coding-system)
-    "Real CODING-SYSTEM to hand to `decode-coding-string'/`encode-coding-
-string', which do not accept `raw-text' themselves; see the block
-comment above `nelisp--coding-region-systems'."
+    "Map CODING-SYSTEM to the prelude string converter's accepted name."
     (if (eq coding-system 'raw-text) 'utf-8 coding-system)))
 
 (unless (fboundp 'nelisp--coding-region-emit)
   (defun nelisp--coding-region-emit (converted start end destination encodep source)
-    "Common DESTINATION handling for `decode-coding-region'/`encode-
-coding-region', once CONVERTED (the decoded or encoded text) is known.
-See the block comment above `nelisp--coding-region-systems' for the
-DESTINATION contract."
+    "Write CONVERTED to DESTINATION from SOURCE at START..END."
     (cond
      ((eq destination t) converted)
      ((and (or (null destination) (eq destination nelisp--current-buffer))
@@ -10706,9 +10698,11 @@ DESTINATION contract."
       (emacs-buffer-builtins--coding-replace start end source converted encodep))
      ((bufferp destination)
       (with-current-buffer destination
-        (let ((pos (point)))
-          (insert converted)
-          (goto-char pos)))
+        (if (fboundp 'emacs-buffer-builtins--coding-insert)
+            (emacs-buffer-builtins--coding-insert converted)
+          (let ((pos (point)))
+            (insert converted)
+            (goto-char pos))))
       (length converted))
      (t
       (delete-region start end)
@@ -10716,38 +10710,57 @@ DESTINATION contract."
       (insert converted)
       (length converted)))))
 
+(defvar last-coding-system-used nil)
+
+(defun nelisp--coding-region-convert (start end coding destination encodep)
+  "Convert START..END with CODING and write the result to DESTINATION."
+  (nelisp--check-symbol coding)
+  (setq coding (or coding 'no-conversion))
+  (unless (or (memq coding nelisp--coding-region-systems)
+              (and (fboundp 'coding-system-p) (coding-system-p coding)))
+    (signal 'coding-system-error (list coding)))
+  (unless (or (null destination) (eq destination t) (bufferp destination))
+    (signal 'wrong-type-argument (list 'bufferp destination)))
+  (let* ((source (buffer-substring-no-properties start end))
+         (utf-8 (and (fboundp 'emacs-cc-coding--utf-8-region)
+                     (emacs-cc-coding--utf-8-region source coding encodep)))
+         (used (or (cdr utf-8) coding))
+         (converted
+          (if utf-8
+              (car utf-8)
+            (let ((last-coding-system-used coding))
+              (prog1
+                  (if encodep
+                      (encode-coding-string source (nelisp--coding-region-alias coding))
+                    (decode-coding-string (string-as-unibyte source)
+                                          (nelisp--coding-region-alias coding)))
+                (setq used last-coding-system-used))))))
+    (prog1
+        (if (and (not encodep) (not (eq destination t))
+                 (not (nelisp--buffer-multibyte-p
+                       (or destination nelisp--current-buffer))))
+            (progn
+              ;; A unibyte buffer receives the internal bytes, but the
+              ;; return value counts decoded characters.
+              (nelisp--coding-region-emit (string-as-unibyte converted)
+                                         start end destination nil source)
+              (length converted))
+          (nelisp--coding-region-emit converted start end destination encodep source))
+      (setq last-coding-system-used used))))
+
 (unless (fboundp 'decode-coding-region)
   (defun decode-coding-region (start end coding-system &optional destination)
     "Decode START..END, a byte run, as CODING-SYSTEM into characters.
 With DESTINATION t, return a string.  With a buffer destination,
 insert into that buffer at point.  With nil, replace the region."
-    (nelisp--check-symbol coding-system)
-    (unless (memq coding-system nelisp--coding-region-systems)
-      (signal 'coding-system-error (list coding-system)))
-    (let* ((raw (buffer-substring-no-properties start end))
-           (bytes (if (fboundp 'string-as-unibyte) (string-as-unibyte raw) raw))
-           (decoded (decode-coding-string
-                     bytes (nelisp--coding-region-alias coding-system))))
-      (if (and (or (null destination) (eq destination nelisp--current-buffer))
-               (not (nelisp--buffer-multibyte-p nelisp--current-buffer)))
-          (progn
-            (nelisp--coding-region-emit (string-as-unibyte decoded)
-                                       start end destination nil raw)
-            (length decoded))
-        (nelisp--coding-region-emit decoded start end destination nil raw)))))
+    (nelisp--coding-region-convert start end coding-system destination nil)))
 
 (unless (fboundp 'encode-coding-region)
   (defun encode-coding-region (start end coding-system &optional destination)
     "Encode START..END, a run of characters, as CODING-SYSTEM into bytes.
-
-(fn START END CODING-SYSTEM &optional DESTINATION)"
-    (nelisp--check-symbol coding-system)
-    (unless (memq coding-system nelisp--coding-region-systems)
-      (signal 'coding-system-error (list coding-system)))
-    (let* ((text (buffer-substring-no-properties start end))
-           (encoded (encode-coding-string
-                     text (nelisp--coding-region-alias coding-system))))
-      (nelisp--coding-region-emit encoded start end destination t text))))
+With DESTINATION t, return a string.  With a buffer destination,
+insert into that buffer at point.  With nil, replace the region."
+    (nelisp--coding-region-convert start end coding-system destination t)))
 
 ;; `bufferp' used to be a permanent, unconditional `nil' here (Doc 188
 ;; §1.4 -- "no Sexp is a buffer" was true before this file had a buffer

@@ -100,3 +100,6 @@ trl	5	271304693
 rhk	2000	190141
 efd	4000	263118
 dfr	150	40
+
+# dcr uses a fixed ASCII line. Measured on untouched r96, Valgrind 3.24.0.
+dcr	600	450381

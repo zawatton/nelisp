@@ -179,6 +179,59 @@ function `define-coding-system'."
              (null (check-coding-system x)))
     (signal 'wrong-type-argument (list 'coding-system-p x))))
 
+(defun emacs-cc-coding--region-eol (text)
+  "Return the subsidiary index selected by coding.c's decode_eol."
+  (let ((cr (string-search "\r" text))
+        (lf (string-search "\n" text)))
+    (cond
+     ((null cr) (and lf 0))
+     ((null lf) 2)
+     (t
+      ;; A bare LF selects Unix.  CRLF with stray CRs selects DOS.
+      (while (and lf (> lf 0) (= (aref text (1- lf)) ?\r))
+        (setq lf (string-search "\n" text (1+ lf))))
+      (if lf 0 1)))))
+
+(defun emacs-cc-coding--utf-8-region (text coding encodep)
+  "Convert plain UTF-8 TEXT and return (RESULT . CODING-USED).
+Read the current registry entry, including any redefined alias."
+  (let* ((spec (emacs-cc-coding--get-spec coding))
+         (attrs (aref spec 0)))
+    (when (and (eq (emacs-cc-coding--attr attrs type) 'utf-8)
+               (null (emacs-cc-coding--attr attrs utf-bom))
+               (null (if encodep (emacs-cc-coding--attr attrs pre-write)
+                       (emacs-cc-coding--attr attrs post-read)))
+               (or (not enable-character-translation)
+                   (null (if encodep
+                             (or (emacs-cc-coding--attr attrs encode-tbl)
+                                 standard-translation-table-for-encode)
+                           (or (emacs-cc-coding--attr attrs decode-tbl)
+                               standard-translation-table-for-decode)))))
+      (let* ((eol (aref spec 2))
+             (index (and (vectorp eol) (not encodep) (not inhibit-eol-conversion)
+                         (emacs-cc-coding--region-eol text))))
+        (when index
+          (setq coding (aref eol index)
+                eol (aref [unix dos mac] index)))
+        (unless inhibit-eol-conversion
+          (cond ((eq eol 'dos)
+                 (setq text (if encodep (string-replace "\n" "\r\n" text)
+                              (string-replace "\r\n" "\n" text))))
+                ((eq eol 'mac)
+                 (setq text (if encodep (string-replace "\n" "\r" text)
+                              (string-replace "\r" "\n" text))))))
+        (cons
+         (cond
+          (encodep (string-as-unibyte text))
+          ;; Multibyte ASCII already has the decoded representation.
+          ;; This is the identity case of coding.c's check_ascii path.
+          ((and (not disable-ascii-optimization)
+                (emacs-cc-coding--attr attrs ascii-compat)
+                (multibyte-string-p text) (= (length text) (string-bytes text)))
+           text)
+          (t (string-as-multibyte (string-as-unibyte text))))
+         coding)))))
+
 (defun emacs-cc-coding--make-subsidiaries (base)
   "Port of `make_subsidiaries'."
   (let ((name (symbol-name base)))
