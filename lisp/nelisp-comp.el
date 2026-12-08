@@ -2,6 +2,7 @@
 
 (require 'emacs-parity-core-vars)
 (nelisp--initialize-eln-abi)
+(nelisp--initialize-native-cache-path)
 (require 'emacs-cc-comp-1)
 (require 'emacs-cc-comp-2)
 (require 'emacs-cc-print-1)
@@ -47,16 +48,26 @@ The emitter independently uses the ordered imports of its GNU ABI profile.")
   "Verify that the GNU driver can emit, register and call a native leaf."
   (let ((original (symbol-function 'nelisp-comp--probe-leaf))
         (directory (make-temp-file "nelisp-comp-probe-" t))
-        (comp-running-batch-compilation t))
+        (comp-running-batch-compilation t)
+        output)
     (unwind-protect
         ;; This private check precedes publishing the availability feature.
         (cl-letf (((symbol-function 'comp-ensure-native-compiler) #'ignore))
-          (let ((function (native-compile 'nelisp-comp--probe-leaf
-                                          (expand-file-name "probe.eln" directory))))
+          (let* ((source (expand-file-name "probe.el" directory))
+                 (output-directory (progn
+                                     (write-region "(defun nelisp-comp--probe-leaf () 17)\n"
+                                                   nil source nil 'silent)
+                                     (setq output (comp-el-to-eln-filename
+                                                   source (car native-comp-eln-load-path)))
+                                     (file-name-directory output)))
+                 (function (progn
+                             (make-directory output-directory t)
+                             (native-compile 'nelisp-comp--probe-leaf output))))
             (and (native-comp-function-p function)
                  (eq function (symbol-function 'nelisp-comp--probe-leaf))
                  (eql 17 (funcall function)))))
       (fset 'nelisp-comp--probe-leaf original)
+      (when (and output (file-exists-p output)) (delete-file output))
       (delete-directory directory t))))
 
 (defun nelisp-comp--final-in-process (final &rest arguments)
