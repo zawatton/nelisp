@@ -1326,8 +1326,8 @@ image startup."
   (unless (fboundp 'emacs-frame--runtime-live-p)
     (fset 'emacs-frame--runtime-live-p
           #'(lambda (object)
-             (and (emacs-frame--runtime-frame-object-p object)
-                  (not (emacs-frame--runtime-ref object 'dead))))))
+             (and (memq object emacs-frame--runtime-registry)
+                  (not (cdr (assq 'dead object)))))))
   (unless (fboundp 'emacs-frame--runtime-make-frame-object)
     (fset 'emacs-frame--runtime-make-frame-object
           #'(lambda (&optional parameters)

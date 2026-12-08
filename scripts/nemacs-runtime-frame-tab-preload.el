@@ -147,9 +147,9 @@
 
 (fset 'emacs-frame--runtime-live-p
       #'(lambda (object)
-         (if (emacs-frame--runtime-frame-object-p object)
-             (if (emacs-frame--runtime-ref object 'dead) nil t)
-           nil)))
+         ;; Registry membership establishes identity before inspecting slots.
+         (and (memq object emacs-frame--runtime-registry)
+              (not (cdr (assq 'dead object))))))
 
 (fset 'emacs-frame--runtime-put-parameter
       #'(lambda (frame key value)
