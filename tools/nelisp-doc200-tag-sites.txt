@@ -298,6 +298,13 @@ scripts/nelisp-standalone-build.el	bf_aset_multibyte_string_status	tag-test-sexp
 scripts/nelisp-standalone-build.el	bf_builtin_subr_arity_w	unresolved-numeric	0	pending	Added after the last ledger refresh; not yet audited.
 scripts/nelisp-standalone-build.el	bf_builtin_subr_arity_w	unresolved-numeric	1	pending	Added after the last ledger refresh; not yet audited.
 scripts/nelisp-standalone-build.el	bf_clear_string_bytes_w	tag-test-bound-sym	0	pending	Added after the last ledger refresh; not yet audited.
+scripts/nelisp-standalone-build.el	bf_commandp_docstring_p	unresolved-numeric	0	walked	Recognizes a string doc slot, including layouts 5, 6, 14, and 15.
+scripts/nelisp-standalone-build.el	bf_commandp_docstring_p	unresolved-numeric	1	walked	Recognizes a string doc slot, including layouts 5, 6, 14, and 15.
+scripts/nelisp-standalone-build.el	bf_commandp_docstring_p	unresolved-numeric	2	walked	Recognizes the string car of a doc reference, including layouts 5, 6, 14, and 15.
+scripts/nelisp-standalone-build.el	bf_commandp_docstring_p	unresolved-numeric	3	walked	Recognizes the string car of a doc reference, including layouts 5, 6, 14, and 15.
+scripts/nelisp-standalone-build.el	bf_commandp_tagged_w	unresolved-numeric	0	walked	Recognizes a string keyboard macro, including layouts 5, 6, 14, and 15.
+scripts/nelisp-standalone-build.el	bf_commandp_tagged_w	unresolved-numeric	1	walked	Recognizes a string keyboard macro, including layouts 5, 6, 14, and 15.
+scripts/nelisp-standalone-build.el	bf_commandp_tagged_w	unresolved-numeric	2	n-a	The size comparison tests whether the byte-code interactive slot exists.
 scripts/nelisp-standalone-build.el	bf_debug_switch_w	unresolved-numeric	0	pending	Added after the last ledger refresh; not yet audited.
 scripts/nelisp-standalone-build.el	bf_debug_switch_w	unresolved-numeric	1	pending	Added after the last ledger refresh; not yet audited.
 scripts/nelisp-standalone-build.el	bf_elt_checked_w	unresolved-numeric	0	pending	Added after the last ledger refresh; not yet audited.
