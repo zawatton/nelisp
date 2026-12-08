@@ -4,3 +4,4 @@
 (hash ("Alpha" "ALPINE") (("Alpha" 1) ("ALPINE" 2)) 1)
 (custom nil)
 (ascii-boundaries ("par-cic-ascii-A" "par-cic-ascii-a") ("par-cic-ascii-Z" "par-cic-ascii-z") ("par-cic-ascii-@") ("par-cic-ascii-["))
+(initial-after-unintern t ("PAR-CIC-SLOTS-First" "par-cic-slots-last"))
