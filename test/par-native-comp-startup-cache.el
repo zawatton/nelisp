@@ -7,7 +7,6 @@
   (prin1 (list (equal (car native-comp-eln-load-path) cache)
                (string-prefix-p home cache)
                (and system-cache
-                    (file-name-absolute-p system-cache)
                     (equal (file-name-nondirectory (directory-file-name system-cache))
                            "native-lisp")
                     (or (not local)

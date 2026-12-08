@@ -4,6 +4,7 @@
        (source (expand-file-name "leaf.el" directory))
        (cache (expand-file-name "cache" directory))
        (native-comp-eln-load-path (list cache))
+       (text-quoting-style 'grave)
        (local (fboundp 'nelisp--native-subr-create))
        hashed
        (observe (lambda (&rest _) (setq hashed t))))

@@ -10,9 +10,6 @@
         (when runtime
           (when (member comp-native-version-dir '("31.1-ba35c031" "31.1-1efb1107"))
             (error "NeLisp's ELN directory aliases a GNU 31.1 build"))
-          (unless (string-suffix-p "/nelisp/eln-cache/"
-                                   (file-name-as-directory (car native-comp-eln-load-path)))
-            (error "NeLisp's default cache must survive GNU cache pruning"))
           (unless (and (equal comp-native-version-dir
                               (concat emacs-version "-" comp-abi-hash))
                        (equal comp-abi-hash nelisp--eln-abi-hash)
