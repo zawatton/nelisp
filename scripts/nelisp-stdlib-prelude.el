@@ -719,14 +719,33 @@ times, so `(exp -1.0e6)' took ~1.44e6 iterations and `(exp -1.0e9)' ~1.44e9
 ;; plain `equal' -- it additionally requires the same property plist
 ;; (compared with `equal', not `eq': this is the user-facing predicate,
 ;; not the interval-merge internals) at every position.
+(defun nelisp--equal-property-tree-p (a b seen)
+  "Compare properties inside structurally equal objects A and B."
+  (cond
+   ((eq a b) t)
+   ((stringp a)
+    (or (and (null (gethash a nelisp--tp-string-properties))
+             (null (gethash b nelisp--tp-string-properties)))
+        (nelisp--tp-strings-equal a b)))
+   ((or (consp a) (vectorp a) (byte-code-function-p a) (recordp a))
+    (let* ((seen (or seen (make-hash-table :test 'eq)))
+           (previous (gethash a seen)))
+      (or (memq b previous)
+          (progn
+            (puthash a (cons b previous) seen)
+            (if (consp a)
+                (and (nelisp--equal-property-tree-p (car a) (car b) seen)
+                     (nelisp--equal-property-tree-p (cdr a) (cdr b) seen))
+              (let ((index 0) (size (length a)) (same t))
+                (while (and same (< index size))
+                  (setq same (nelisp--equal-property-tree-p (aref a index) (aref b index) seen)
+                        index (1+ index)))
+                same))))))
+   (t t)))
+
 (unless (fboundp 'equal-including-properties)
   (defun equal-including-properties (a b)
-    (and (equal a b)
-         (if (and (stringp a) (stringp b))
-             (or (and (null (gethash a nelisp--tp-string-properties))
-                      (null (gethash b nelisp--tp-string-properties)))
-                 (nelisp--tp-strings-equal a b))
-           t))))
+    (and (equal a b) (nelisp--equal-property-tree-p a b nil))))
 ;; lread.c DEFVAR (initial value ("") at lread.c:5666).  GNU
 ;; jka-cmpr-hook.el adds ".gz"; a nil start would leave only ".gz".
 (unless (boundp 'load-file-rep-suffixes)
@@ -4062,15 +4081,16 @@ FILTER is a vector containing a byte prefix or nil. Its optional second
 slot enables the standard case-folded prefix check.
 Filtered private walks advance before the callback for completion."
   (if (eq array nelisp--initial-obarray)
-      (nelisp--intern-table-symbols function filter)
+      (nelisp--intern-table-symbols function filter nil)
     (let* ((table (nelisp--obarray-table array))
            ;; Validation adopts a legacy vector before its first slot is read.
            (object (if (vectorp array) (aref array 0) array))
            (state (when (= (nelisp--record-length object) 4)
                     (nelisp--record-ref object 2))))
-      (if state
-          (nelisp--intern-table-symbols function filter state)
-        (maphash (lambda (_name symbol) (funcall function symbol)) table))))
+      (cond ((eq object nelisp--initial-obarray)
+             (nelisp--intern-table-symbols function filter nil))
+            (state (nelisp--intern-table-symbols function filter state))
+            (t (maphash (lambda (_name symbol) (funcall function symbol)) table)))))
   nil)
 
 (defun mapatoms (function &optional array)
@@ -6971,34 +6991,21 @@ quotes in OBJECTS are preserved.
   "Signal an error with a message made by `format-message'."
   (signal 'error (list (apply #'format-message string args))))
 
-;; CASE-FOLD was accepted and ignored -- the parameter was even named
-;; `_case-fold' to say so -- so `(assoc-string "ABC" (list "abc") t)'
-;; answered nil where Emacs answers "abc".  A caller that asked for a
-;; case-insensitive lookup got a case-sensitive one and no indication.
-;; Folding is `downcase', so it reaches as far as `downcase' does: ASCII
-;; today, which is where this was failing anyway.
+;; GNU minibuf.c compares symbols by name and folds with the same
+;; character-by-character uppercase conversion as `compare-strings'.
 (defun nelisp--assoc-string-slow (key alist &optional case-fold)
-  (unless (listp alist) (setq alist nil))
-  (let* ((k0 (cond ((symbolp key) (symbol-name key))
-                   ((stringp key) key)
-                   (t nil)))
-         (k (and k0 (if case-fold (downcase k0) k0)))
-         (found nil))
-    (while (and (consp alist) (not found))
+  (when (symbolp key) (setq key (symbol-name key)))
+  (let (match)
+    (while (consp alist)
       (let* ((entry (car alist))
-             (ek (if (consp entry) (car entry) entry))
-             (eks0 (cond ((symbolp ek) (symbol-name ek))
-                         ((stringp ek) ek)
-                         (t nil)))
-             (eks (and eks0 (if case-fold (downcase eks0) eks0))))
-        (when (and eks (null k))
-          (signal 'wrong-type-argument (list 'stringp key)))
-        (if (and eks k (string= k eks))
-            (setq found entry)
+             (name (if (consp entry) (car entry) entry)))
+        (when (symbolp name) (setq name (symbol-name name)))
+        (if (and (stringp name)
+                 (eq (compare-strings name nil nil key nil nil case-fold) t))
+            (setq match entry alist nil)
           (setq alist (cdr alist)))))
-    found))
-;; core1: the native `assoc-string' handles a string KEY without CASE-FOLD and
-;; delegates every other call here.
+    match))
+;; The native `assoc-string' delegates unsupported shapes here.
 (unless (fboundp 'assoc-string)
   (defun assoc-string (key alist &optional case-fold)
     (nelisp--assoc-string-slow key alist case-fold)))
@@ -10295,38 +10302,50 @@ replacing the elements in the beginning of the constant-vector."
         (nelisp--closure-make
          (cons 'closure (cons (if (consp env) (reverse env) env)
                               (cons args forms))))))))
-;; GNU Emacs 31.1 data.c `Finteractive_form', translated: the
-;; `interactive-form' property along a symbol chain first, then the
-;; function object itself.  An interpreted closure's slot 5 (see
-;; `make-interpreted-closure' above) holds the spec, or [SPEC MODES].
-;; Builtins here carry no interactive specs.
+;; GNU C commands implemented by the editor port can provide their
+;; interactive specs separately from their bodies.  Use the actual function
+;; object so fset, aliases and callers holding a saved definition agree.
+(defvar nelisp--command-implementation-specs nil)
+
+(defun nelisp--command-implementation-spec (function)
+  (and nelisp--command-implementation-specs
+       (gethash function nelisp--command-implementation-specs)))
+
+(defun nelisp--command-oclosure-p (function)
+  (and (> (length function) 4)
+       (let ((doc (aref function 4)))
+         (not (or (null doc) (stringp doc) (fixnump doc)
+                  (and (consp doc) (stringp (car doc)) (fixnump (cdr doc))))))))
+
+;; GNU Emacs 31.1 data.c Finteractive_form.
 (unless (fboundp 'interactive-form)
   (defun interactive-form (cmd)
-    "Return the interactive form of CMD or nil if none.
-If CMD is not a command, the return value is nil.
-Value, if non-nil, is a list (interactive SPEC)."
-    (if (null (indirect-function cmd))
-        nil
-      (let ((fun cmd) (prop nil))
-        (while (and fun (symbolp fun) (null prop))
-          (setq prop (get fun 'interactive-form))
-          (unless prop (setq fun (symbol-function fun))))
-        (cond
-         (prop prop)
-         ((or (interpreted-function-p fun)
-              (and (fboundp 'byte-code-function-p)
-                   (byte-code-function-p fun)))
-          (when (> (length fun) 5)
-            (let ((form (aref fun 5)))
-              (list 'interactive (if (vectorp form) (aref form 0) form)))))
-         ((eq (car-safe fun) 'autoload)
-          (interactive-form (autoload-do-load fun cmd nil)))
-         ((eq (car-safe fun) 'lambda)
-          (let ((spec (assq 'interactive (cdr (cdr fun)))))
-            (if (null (cdr (cdr spec)))
-                spec
-              (list 'interactive (car (cdr spec))))))
-         (t nil))))))
+    "Return the interactive form of CMD, or nil if none."
+    (let ((fun (indirect-function cmd)))
+      (when fun
+        (let ((name cmd) prop)
+          (while (and (symbolp name) (null prop))
+            (setq prop (get name 'interactive-form)
+                  name (symbol-function name)))
+          (or prop
+              (nelisp--command-implementation-spec fun)
+              (cond
+               ((or (nelisp--closure-p fun) (byte-code-function-p fun))
+                (cond
+                 ((> (length fun) 5)
+                  (let ((form (aref fun 5)))
+                    (list 'interactive (if (vectorp form) (aref form 0) form))))
+                 ((and (nelisp--command-oclosure-p fun)
+                       (fboundp 'oclosure-interactive-form))
+                  (oclosure-interactive-form fun))))
+               ((eq (car-safe fun) 'autoload)
+                (interactive-form (autoload-do-load fun cmd nil)))
+               ((eq (car-safe fun) 'lambda)
+                (let ((spec (assq 'interactive (cdr (cdr fun)))))
+                  (if (null (cdr (cdr spec)))
+                      spec
+                    (list 'interactive (car (cdr spec)))))))))))))
+
 ;; GNU Emacs 31.1 simple.el `function-documentation' is a `cl-defgeneric'
 ;; whose only built-in methods are for OClosure accessors and
 ;; `cconv--interactive-helper', neither of which exists here; this is its
@@ -10551,10 +10570,7 @@ NeLisp uses `intern' (= the standalone runtime has no
     (when (and (symbolp def) def (eq def sym))
       (signal 'cyclic-function-indirection (list sym)))
     (nelisp--check-symbol sym)
-    (if (and (symbolp def) (not (fboundp def)))
-        (eval (list 'defun sym '(&rest args)
-                    (list 'apply (list 'quote def) 'args)))
-      (fset sym def))
+    (fset sym def)
     sym))
 (defvar nelisp--load-vendor-defalias-base nil)
 
@@ -13823,10 +13839,20 @@ BASE is the offset of N.  Stop at the first non-nil answer of FN and return it."
 
 (defun nelisp--tp-build (nodes)
   "A balanced tree from the list NODES of fresh childless nodes, in order, in O(n)."
-  (let* ((n (length nodes)) (v (make-vector n nil)) (i 0) (l nodes) (maxd 1) (k n))
-    (while l (aset v i (car l)) (setq i (1+ i) l (cdr l)))
-    (while (> k 0) (setq maxd (1+ maxd) k (/ k 2)))
-    (nelisp--tp-build-range v 0 n 0 maxd (/ 2147483647 (1+ maxd)))))
+  (cond
+   ((null nodes) nil)
+   ((null (cdr nodes))
+    ;; The single childless node is already the tree. Use the same
+    ;; priority as build-range at depth zero with maxd = 2.
+    (let ((node (car nodes)) (band (/ 2147483647 3)))
+      (setq nelisp--tp-seed (% (* nelisp--tp-seed 48271) 2147483647))
+      (aset node 5 (+ (* 2 band) (% nelisp--tp-seed band)))
+      node))
+   (t
+    (let* ((n (length nodes)) (v (make-vector n nil)) (i 0) (l nodes) (maxd 1) (k n))
+      (while l (aset v i (car l)) (setq i (1+ i) l (cdr l)))
+      (while (> k 0) (setq maxd (1+ maxd) k (/ k 2)))
+      (nelisp--tp-build-range v 0 n 0 maxd (/ 2147483647 (1+ maxd)))))))
 
 (defun nelisp--tp-pad (root total)
   "Return ROOT adjusted to cover exactly TOTAL characters (nil when TOTAL <= 0)."
@@ -21132,7 +21158,9 @@ If FUNC is a function alias, return the function alias chain."
 (unless (fboundp 'native-comp-available-p)
   (defun native-comp-available-p ()
     "Return non-nil if native compilation support is built-in."
-    (featurep 'native-compile)))
+    (or (featurep 'native-compile)
+        (and (fboundp 'nelisp--native-probe-stamped-p)
+             (nelisp--native-probe-stamped-p)))))
 ;; GNU 31.1 subr.el error-object accessors (verbatim, guarded); GNU ert.el's
 ;; `should-error' calls `error-has-type-p'.
 (unless (fboundp 'error-type-p)
@@ -29073,30 +29101,50 @@ function with `&rest' args, or `unevalled' for a special form."
     (if (subrp subr) (func-arity subr)
       (signal 'wrong-type-argument (list 'subrp subr)))))
 
+;; GNU Emacs 31.1 eval.c Fcommandp.  Unlike interactive-form, this
+;; predicate must never load an autoload or construct an interactive spec.
+(defun nelisp--commandp-reference (function &optional for-call-interactively)
+  (let ((fun (indirect-function function))
+        oclosure)
+    (cond
+     ((null fun) nil)
+     ((or (stringp fun) (vectorp fun)) (null for-call-interactively))
+     ((or (nelisp--closure-p fun) (byte-code-function-p fun))
+      (if (> (length fun) 5)
+          t
+        (setq oclosure (nelisp--command-oclosure-p fun))
+        (nelisp--commandp-no-slot function fun oclosure)))
+     ((eq (car-safe fun) 'lambda)
+      (and (assq 'interactive (cdr-safe (cdr fun))) t))
+     ((eq (car-safe fun) 'autoload)
+      (or (and (nth 3 fun) t)
+          (nelisp--commandp-no-slot function fun nil)))
+     ((subrp fun) (nelisp--commandp-no-slot function fun nil)))))
+
+(defun nelisp--commandp-no-slot (original function oclosure)
+  (or (and (nelisp--command-implementation-spec function) t)
+      (progn
+        (while (and original (symbolp original))
+          (when (get original 'interactive-form)
+            (error "Found an 'interactive-form' property!"))
+          (setq original (symbol-function original)))
+        (and oclosure (interactive-form function) t))))
+
+(defconst nelisp--commandp-keys [interactive-form interactive lambda autoload])
+
 (unless (fboundp 'commandp)
   (defun commandp (function &optional for-call-interactively)
-    "Non-nil if FUNCTION makes provisions for interactive calling.
-This means it contains a description for how to read arguments to give
-it.  The value is nil for an invalid function or a symbol with no
-function definition.
-
-Interactively callable functions include strings and vectors (treated
-as keyboard macros) and lambda-expressions that contain a top-level
-call to `interactive'.  Also, a symbol satisfies `commandp' if its
-function definition does so.
-
-If the optional argument FOR-CALL-INTERACTIVELY is non-nil, then
-strings and vectors are not accepted."
-    (let ((fun (indirect-function function)))
-      (cond
-       ((null fun) nil)
-       ((or (stringp fun) (vectorp fun)) (and (not for-call-interactively) t))
-       ((nelisp--closure-p fun)
-        (and (assq 'interactive (cdr (cdr (cdr (nelisp--closure-cons fun))))) t))
-       ((not (consp fun)) nil)
-       ((eq (car fun) 'lambda) (and (assq 'interactive (cdr (cdr fun))) t))
-       ((eq (car fun) 'closure) (and (assq 'interactive (cdr (cdr (cdr fun)))) t))
-       (t nil)))))
+    "Return non-nil if FUNCTION makes provisions for interactive calling.
+A symbol is a command if its function definition is a command.
+If FOR-CALL-INTERACTIVELY is non-nil, exclude keyboard macros."
+    (let ((answer (if (fboundp 'nelisp--commandp-tagged)
+                      (nelisp--commandp-tagged function for-call-interactively
+                                               nelisp--command-implementation-specs
+                                               nelisp--commandp-keys)
+                    0)))
+      (if (eq answer 0)
+          (nelisp--commandp-reference function for-call-interactively)
+        answer))))
 
 ;; ---- Doc 22 reader-core gap fix A9 + with-output-to-string ----
 ;;
@@ -29942,12 +29990,16 @@ START and END select the text.  BINARY requests a unibyte digest."
       (error "Invalid algorithm arg: %s" algorithm))
     ;; GNU hashes a multibyte text's encoded bytes; eight-bit raw-byte
     ;; chars (#x3FFF80..#x3FFFFF) encode back to their single bytes.
-    (when (multibyte-string-p text)
+    (when (and (multibyte-string-p text)
+               (not (and (eq algorithm 'md5) (fboundp 'nelisp--md5-bytes))))
       (setq text (encode-coding-string text 'utf-8-unix)))
     (let ((digest
            (cond
             ((and (eq algorithm 'sha256) (fboundp 'nelisp--sha256))
              (nelisp--sha256 text))
+            ((and (eq algorithm 'md5) (fboundp 'nelisp--md5-bytes))
+             (or (nelisp--md5-bytes text)
+                 (nelisp--md5-bytes (encode-coding-string text 'utf-8-unix))))
             ;; The Lisp MD5 costs ~4 us/byte (2 s for org-persist's hash of a
             ;; 1 MB journal, GNU 0.03 s); large inputs go to the md5sum helper
             ;; the other algorithms already use, short ones avoid the spawn.

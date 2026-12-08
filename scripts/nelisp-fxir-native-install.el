@@ -72,11 +72,19 @@ code reads the live symbol operands from its record at execution time."
 ;; reversed capture layout, and the shared (ARGS . BODY) tail. The tail keeps
 ;; the weak FX-table key alive across dump and reload. Runtime capture entries
 ;; are either argument indices or bare declaration symbols.
-(defun nelisp-nc--prepare-lambda (node code bindings)
-  "Prepare NODE's lambda form with BINDINGS from its live CODE vector."
-  (let* ((operand (cadr (nth 3 node)))
+(defun nelisp--fx-marker-lambda (tail env)
+  "Instantiate a prepared closure with TAIL and declaration-only ENV."
+  (nelisp--closure-make (cons 'closure (cons (copy-sequence env) tail))))
+
+(defun nelisp-nc--prepare-lambda (node code bindings marker-only)
+  "Prepare NODE's lambda form with BINDINGS from its live CODE vector.
+With MARKER-ONLY, the call site has no binding cells and can copy its
+prepared declaration environment directly."
+  (let* ((site (cadr node))
+         (operand (cadr (nth 3 node)))
+         (environment (cadr (nth 4 node)))
          (form (aref code operand))
-         (env (aref code (cadr (nth 4 node)))))
+         (env (aref code environment)))
     (unless (vectorp form)
       (let* ((cells (mapcar (lambda (name) (cons name nil)) bindings))
              (lambda-form (cadr form))
@@ -96,24 +104,49 @@ code reads the live symbol operands from its record at execution time."
             (when (vectorp record)
               (let ((body-code (aref record 0)))
                 (nelisp-nc--prepare-closures (gethash body-code nelisp--fx-ir-table)
-                                            body-code))
-              (aset code operand
-                    (vector 'nelisp--fx-closure-template form layout (cddr closure) 'closure)))))))))
+                                            body-code marker-only))
+              (if marker-only
+                  (progn
+                    ;; Materialize the constructor now so the restored image
+                    ;; doesn't compile it on the first call.
+                    (nelisp--fx-register 'nelisp--fx-marker-lambda)
+                    (aset code operand (cddr closure))
+                    (aset code environment (nth 1 closure))
+                    (aset code site (vector 'nelisp--fx-marker-lambda nil nil nil nil nil)))
+                (aset code operand
+                      (vector 'nelisp--fx-closure-template form layout (cddr closure) 'closure))))))))))
 
-(defun nelisp-nc--prepare-closures (ir code)
-  "Prepare lambda templates at the closure construction sites in IR."
+(defun nelisp-nc--prepare-closures (ir code &optional marker-only)
+  "Prepare lambda templates at the closure construction sites in IR.
+With MARKER-ONLY, prepare only closures without captured bindings."
   (when (consp ir)
     (when (eq (car ir) :call)
       (let ((site (aref code (cadr ir))))
         (when (and (vectorp site) (= (length site) 6)
                    (eq (aref site 0) 'nelisp--fx-lambda)
                    (eq (car-safe (nth 3 ir)) :const)
-                   (eq (car-safe (nth 4 ir)) :const))
+                   (eq (car-safe (nth 4 ir)) :const)
+                   (or (not marker-only) (null (aref site 5))))
           (condition-case nil
-              (nelisp-nc--prepare-lambda ir code (aref site 5))
+              (nelisp-nc--prepare-lambda ir code (aref site 5) marker-only)
             (error nil)))))
     (dolist (child ir)
-      (nelisp-nc--prepare-closures child code))))
+      (nelisp-nc--prepare-closures child code marker-only))))
+
+(defun nelisp-nc--prepare-warm-closures (fn record)
+  "Prepare declaration-only closures in FN's dump-resident VM RECORD."
+  (let ((code (aref record 0)))
+    (when (and (>= (aref record 1) 0)
+               (seq-some (lambda (op)
+                           (and (vectorp op) (= (length op) 6)
+                                (eq (aref op 0) 'nelisp--fx-lambda)
+                                (null (aref op 5))))
+                         code))
+      (let ((compiled (nelisp-nc--recompile fn)))
+        (when (and (nth 2 compiled)
+                   (= (aref record 1) (cadr compiled))
+                   (nelisp-nc--code-same-p (car compiled) code))
+          (nelisp-nc--prepare-closures (nth 2 compiled) code t))))))
 
 (defun nelisp-nc--callees (ir code)
   "Callee names of IR's call nodes in walk order, read from CODE."

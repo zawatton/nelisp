@@ -86,6 +86,29 @@ configure-time feature list, so it is empty, as for a minimal build."))
 (defvar native-comp-eln-load-path nil)
 (defvar nelisp--default-eln-load-path nil)
 
+(defun nelisp--native-probe-stamp ()
+  "Return the stamp path for the active NeLisp ABI and cache."
+  (let ((root (car native-comp-eln-load-path)))
+    (when (and comp-native-version-dir root)
+      (let ((directory (expand-file-name root invocation-directory)))
+        (expand-file-name ".nelisp-probe-v1"
+                          (expand-file-name comp-native-version-dir directory))))))
+
+(defun nelisp--native-loader-p ()
+  ;; Both readers publish nl-ffi-call, but only the dynamic reader runs it.
+  (and (eq system-type 'gnu/linux)
+       (string-prefix-p "x86_64" system-configuration)
+       (fboundp 'nelisp--native-subr-create)
+       (condition-case nil (progn (nl-ffi-call "dlerror") t)
+         (error nil))))
+
+(defun nelisp--native-probe-stamped-p ()
+  "Check for a successful probe without loading the compiler."
+  (condition-case nil
+      (let ((stamp (nelisp--native-probe-stamp)))
+        (and stamp (file-regular-p stamp) (nelisp--native-loader-p)))
+    (error nil)))
+
 (defun nelisp--initialize-native-cache-path ()
   "Initialize native compiler settings for this process."
   (unless (eq (indirect-variable 'native-comp-deferred-compilation)
@@ -94,11 +117,12 @@ configure-time feature list, so it is empty, as for a minimal build."))
   (when (or (not (boundp 'native-comp-eln-load-path))
             (eq native-comp-eln-load-path nelisp--default-eln-load-path))
     (setq nelisp--default-eln-load-path
-          ;; GNU prunes unfamiliar ABI directories inside its own root.
-          (list (expand-file-name "nelisp/eln-cache/" (or (bound-and-true-p user-emacs-directory)
-                                                    "~/.emacs.d/"))
-                (expand-file-name "../native-lisp/" (or (bound-and-true-p data-directory)
-                                                       default-directory)))
+          (list (expand-file-name "eln-cache/" (or (bound-and-true-p user-emacs-directory)
+                                                  "~/.emacs.d/"))
+                (let ((tree (expand-file-name "../vendor/" invocation-directory)))
+                  (if (file-directory-p tree)
+                      (expand-file-name "native-lisp/" tree)
+                    (expand-file-name "../native-lisp/" invocation-directory))))
           native-comp-eln-load-path nelisp--default-eln-load-path)))
 
 ;; treesit.c supplies the registry before Lisp mode autoloads populate it.

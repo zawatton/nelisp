@@ -281,8 +281,7 @@ BATCH-P is the noninteractive bit normally set by emacs.c."
            (gui-startup (and initial-window-system
                              (memq frontend '(xcb win32))))
            (original-init-loader
-            (and gui-startup
-                 (fboundp 'startup--load-user-init-file)
+            (and (fboundp 'startup--load-user-init-file)
                  (symbol-function 'startup--load-user-init-file)))
            (original-rescale-predicate
             (and gui-startup
@@ -301,7 +300,11 @@ BATCH-P is the noninteractive bit normally set by emacs.c."
             (when original-init-loader
               (fset 'startup--load-user-init-file
                     (lambda (filename-function &optional alternate-filename-function load-defaults)
-                      (when load-defaults
+                      ;; GNU has now parsed --init-directory. Refresh the
+                      ;; default cache before evaluating either init file.
+                      (when (fboundp 'nelisp--initialize-native-cache-path)
+                        (nelisp--initialize-native-cache-path))
+                      (when (and gui-startup load-defaults)
                         (nemacs-gnu-startup--publish-frame-kind)
                         (when xcb-startup
                           (nemacs-gnu-startup--set-xcb-fringe-defaults

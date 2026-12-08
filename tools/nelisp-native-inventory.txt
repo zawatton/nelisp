@@ -154,6 +154,7 @@ string-to-number	native-review	No classification row; review against Doc 211 §6
 format	native-review	No classification row; review against Doc 211 §6.
 nelisp--repr	native-review	No classification row; review against Doc 211 §6.
 nelisp--json-encode	native-review	No classification row; review against Doc 211 §6.
+nelisp--md5-bytes	clause-3	Hash existing raw string storage through the shared AOT MD5 byte kernel. Lisp fallback: nelisp--md5-hex.
 nelisp--sha256	native-review	No classification row; review against Doc 211 §6.
 nelisp--sha256-bytes	native-review	No classification row; review against Doc 211 §6.
 nelisp--string-search	native-review	No classification row; review against Doc 211 §6.
@@ -414,3 +415,4 @@ nelisp--file-attribute-list	native-must-stay	Clauses 1 and 3: lstat, read its ra
 nelisp--profiler-control	native-must-stay	Clause 2: control and snapshot the evaluator activation recorder. Lisp facade in lisp/nelisp-profiler.el.
 compare-strings	native-must-stay	Clause 1: direct string byte and character storage access; case-folding reference nelisp--compare-strings-1
 copy-sequence	native-must-stay	Clause 1: shallow vector allocation and tagged slot access; reference nelisp--copy-sequence-reference
+nelisp--commandp-tagged	native-review	Clause 1: read live tagged function cells and interactive slots without constructing an interactive form. Lisp reference nelisp--commandp-reference in scripts/nelisp-stdlib-prelude.el.

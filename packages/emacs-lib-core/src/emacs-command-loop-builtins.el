@@ -170,36 +170,8 @@ Host Emacs keeps its native `kill-emacs'.  This helper is installed as
     (emacs-command-loop-read-key-sequence-vector
      prompt continue-echo dont-downcase-last can-return-switch-frame cmd-loop)))
 
-;; The fixed reader does not expose GNU 31 nadvice oclosure metadata.
-;; Keep its ordinary recognition, adding the shared advice composition path.
-(defvar emacs-command-loop-builtins--native-commandp nil)
-(when (fboundp 'nelisp--write-stdout-bytes)
-  (unless emacs-command-loop--native-interactive-form
-    (setq emacs-command-loop--native-interactive-form
-          (symbol-function 'interactive-form)))
-  (unless emacs-command-loop-builtins--native-commandp
-    (setq emacs-command-loop-builtins--native-commandp (symbol-function 'commandp)))
-  (defalias 'interactive-form #'emacs-command-loop--interactive-form)
-  (defun commandp (object &optional for-call-interactively)
-    "Recognize commands, including GNU nadvice's composed interactive spec."
-    (let ((definition (if (symbolp object)
-                          (ignore-errors (indirect-function object))
-                        object)))
-      (if (and (consp definition) (eq (car definition) 'autoload))
-          ;; eval.c Fcommandp: an autoload is a command when its
-          ;; INTERACTIVE element is non-nil; the file is not loaded.
-          (and (nth 3 definition) t)
-        (or (funcall emacs-command-loop-builtins--native-commandp
-                     object for-call-interactively)
-            (emacs-command-loop--commandp object))))))
-
-;; GNU defines these commands in C with an `interactive' spec.  The native
-;; and polyfilled definitions here carry no spec, so `commandp' and
-;; `call-interactively' rejected them.  A symbol's `interactive-form'
-;; property is what `interactive-form' consults for a function without an
-;; inline spec.  Table generated from GNU Emacs 31.1:
-;;   (dolist (n NAMES) (cadr (interactive-form n)))  ; C primitives only
-;; A name that already has an `interactive-form' property is left alone.
+;; Interactive specs for GNU C commands whose editor-port implementations
+;; do not embed a spec. Extracted from GNU Emacs 31.1 with `interactive-form'.
 (defconst emacs-command-loop-builtins--c-command-specs
   '(
     (abort-minibuffers "")
@@ -287,11 +259,15 @@ Host Emacs keeps its native `kill-emacs'.  This helper is installed as
     )
   "GNU 31.1 interactive specs of commands implemented in C.")
 
-(dolist (entry emacs-command-loop-builtins--c-command-specs)
-  ;; The property does not depend on when the definition is installed, so
-  ;; this is independent of file load order.
-  (unless (get (car entry) 'interactive-form)
-    (put (car entry) 'interactive-form (list 'interactive (cadr entry)))))
+(defun emacs-command-loop-builtins--register-command-specs ()
+  "Attach GNU C interactive specs to the installed editor implementations."
+  (unless nelisp--command-implementation-specs
+    (setq nelisp--command-implementation-specs (make-hash-table :test 'eq)))
+  (dolist (entry emacs-command-loop-builtins--c-command-specs)
+    (let ((fun (indirect-function (car entry))))
+      (when (and fun (not (autoloadp fun)))
+        (puthash fun (list 'interactive (cadr entry))
+                 nelisp--command-implementation-specs)))))
 
 (when (emacs-command-loop-builtins--install-function-p 'call-interactively)
   (defun call-interactively (function &optional record-flag keys)
@@ -300,9 +276,9 @@ When RECORD-FLAG is non-nil, record the invocation in `command-history'.
 KEYS, when non-nil, must be a vector of invoking events."
     (unless (or (null keys) (vectorp keys))
       (signal 'wrong-type-argument (list 'vectorp keys)))
-    (unless (emacs-command-loop--commandp function)
+    (unless (commandp function t)
       (signal 'wrong-type-argument (list 'commandp function)))
-    (let* ((form (emacs-command-loop--interactive-form function))
+    (let* ((form (interactive-form function))
            (emacs-command-loop--current-prefix-arg current-prefix-arg)
            (args (emacs-command-loop--build-args (cadr form))))
       (unless (listp args)
@@ -533,6 +509,9 @@ by `C-u') -> its car; anything else -> 1."
      ((integerp arg) arg)
      ((consp arg) (car arg))
      (t 1))))
+
+(when (boundp 'nelisp--command-implementation-specs)
+  (emacs-command-loop-builtins--register-command-specs))
 
 (provide 'emacs-command-loop-builtins)
 

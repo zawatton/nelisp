@@ -1,0 +1,1 @@
+(compiled-defvar-doc 0 ((19 "Fresh documentation." t) (13 "New documentation." t)) (par-eld-doc--existing par-eld-doc--existing par-eld-doc--fresh :file) (par-eld-doc--fresh par-eld-doc--existing par-eld-doc--existing))

@@ -143,50 +143,6 @@ nil mirrors real Emacs, where `interactive' is a no-op outside
 body form (pre-expansion), so command-ness is preserved."
     nil))
 
-(unless (fboundp 'interactive-form)
-  (defun emacs-eval--lambda-interactive-form (function)
-    "Return FUNCTION's leading `(interactive ...)' form, or nil."
-    (let ((body (cond
-                 ((and (consp function) (eq (car function) 'lambda))
-                  (cdr (cdr function)))
-                 ((and (consp function) (eq (car function) 'closure))
-                  (cdr (cdr (cdr function))))
-                 (t nil))))
-      (when (and body
-                 (stringp (car body)))
-        (setq body (cdr body)))
-      (and (consp (car body))
-           (eq (car (car body)) 'interactive)
-           (car body))))
-
-  (defun interactive-form (function)
-    "Return FUNCTION's interactive spec, or nil.
-This standalone polyfill first checks symbol metadata installed by
-macro fallbacks such as `define-minor-mode', then falls back to
-inspecting a literal lambda / closure body."
-    (cond
-     ((symbolp function)
-      (or (get function 'interactive-form)
-          (and (fboundp function)
-               (interactive-form (symbol-function function)))))
-     ((and (consp function)
-           (eq (car function) 'autoload))
-      (and (car (cdr (cdr (cdr function))))
-           (list 'interactive)))
-     (t
-      (emacs-eval--lambda-interactive-form function)))))
-
-(unless (fboundp 'commandp)
-  (defun commandp (function &optional _for-call-interactively)
-    "Return non-nil when FUNCTION is interactively callable."
-    (cond
-     ((symbolp function)
-      (and (fboundp function)
-           (or (interactive-form function)
-               (commandp (symbol-function function)))))
-     (t
-      (and (interactive-form function) t)))))
-
 (defun emacs-eval--autoload-thunk-p (object)
   "Return non-nil when OBJECT is this file's autoload thunk."
   (and (consp object)
@@ -225,15 +181,9 @@ inspecting a literal lambda / closure body."
 (defun nelisp--defalias-late (symbol definition &optional docstring)
   "Install SYMBOL as a late-bound alias for DEFINITION."
   (ignore docstring)
-  (if (and (symbolp definition)
-           (not (fboundp definition)))
-      (eval (list 'defun symbol '(&rest args)
-                  (list 'apply (list 'quote definition) 'args)))
-    (fset symbol definition)
-    ;; GNU `defalias' records (defun . SYMBOL) in load-history; the `defun'
-    ;; branch above already does through `nl-afset'.
-    (if (and (boundp 'nelisp--lh-seg) (or load-file-name nelisp--lh-seg))
-        (nelisp--lh-fun symbol)))
+  (fset symbol definition)
+  (when (and (boundp 'nelisp--lh-seg) (or load-file-name nelisp--lh-seg))
+    (nelisp--lh-fun symbol))
   symbol)
 
 ;; Public entry point for the load-time rewriter in `emacs-load.el'.
