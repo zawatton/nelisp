@@ -6,3 +6,4 @@
 (fence t 9)
 (property nil nil 1)
 (property t t 13)
+(mismatched-nesting nil 14)
