@@ -172,6 +172,31 @@ the Lisp watcher registry."
       (put 'system-name 'nemacs-cached-value name)))
   t)
 
+(defconst nemacs-runtime-dump--batch-fx-names
+  '(cl-delete help-function-arglist rx--generate-alt
+    rx--parse-any rx--string-to-intervals rx--condense-intervals
+    rx--reduce-to-char-alt rx--char-alt-union rx--interval-set-union)
+  "Dump-resident first-call compiles traced on public batch workloads.
+The sample loads cl-lib, rx, help, files, cl-extra, help-fns, find-func
+and tabulated-list, then exercises list deletion, argument help and rx
+character alternatives.")
+
+(defun nemacs-runtime-dump--warm-batch-fx ()
+  "Prepare and retain the batch profile's FX records in this image."
+  (when (and (fboundp 'nelisp--fx-register)
+             (nelisp--fx-active-p))
+    (let ((before (nelisp--fx-count)))
+      (dolist (name nemacs-runtime-dump--batch-fx-names)
+        (let* ((fn (and (fboundp name)
+                        (nelisp--closure-cons (symbol-function name))))
+               (body (and (eq (car-safe fn) 'closure) (nthcdr 3 fn))))
+          (when (and body (null (gethash body nelisp--fx-table)))
+            (nelisp--fx-register name)
+            (when (vectorp (gethash body nelisp--fx-table))
+              (remhash body nelisp--fx-pending)))))
+      (when (> (nelisp--fx-count) before)
+        (garbage-collect)))))
+
 (defun nemacs-runtime-dump-reinit-prepare (root)
   "Byte-compile reinit helpers and record the load path for ROOT."
   (require 'bytecomp)
@@ -212,6 +237,7 @@ the Lisp watcher registry."
         (when log
           (with-current-buffer log (kill-local-variable 'default-directory))
           (kill-buffer log)))))
+  (nemacs-runtime-dump--warm-batch-fx)
   (nemacs-runtime-dump-reinit--record-load-path root))
 
 (defun nemacs-runtime-dump-reinit--record-load-path (root)
