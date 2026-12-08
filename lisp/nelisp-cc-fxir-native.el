@@ -1299,6 +1299,9 @@ the normal lowerer retains every live guard and checked-region verifier."
     ;; A malformed preflight cannot establish untransformed provenance.
     (error t)))
 
+(defvar nelisp-cc-fxir-native--word-only nil
+  "Generate rows for the opt-in native value ABI preparation unit.")
+
 (defun nelisp-cc-fxir-native--defun (row &optional body-factory)
   "Generate nc_ID for ROW, optionally replacing only its lowered body.
 BODY-FACTORY receives the original lowering after frame sizing facts are set."
@@ -1353,11 +1356,13 @@ BODY-FACTORY receives the original lowering after frame sizing facts are set."
            (when (>= rest 0)
              (list (cons nil `(if (> n ,rest)
                                   (setq ,(nelisp-cc-fxir-native--local rest)
-                                        (if (/= argw 0) (m5_fx_slot_list (+ argw (* ,rest 8)) (- n ,rest))
-                                          (m5_fx_list_copy (nc_nthcdr args ,rest) 0)))
+                                        ,(let ((words `(m5_fx_slot_list (+ argw (* ,rest 8)) (- n ,rest))))
+                                           (if nelisp-cc-fxir-native--word-only words
+                                             `(if (/= argw 0) ,words
+                                                (m5_fx_list_copy (nc_nthcdr args ,rest) 0)))))
                                 0))))
            ;; A list of arguments (the apply route): its words into the window.
-           (when (> nfixed 0)
+           (when (and (> nfixed 0) (not nelisp-cc-fxir-native--word-only))
              (list (cons t `(if (= argw 0)
                                 (seq ,nelisp-cc-fxir-native--ensure
                                      (if (= mem 0) (setq st -4)
@@ -1399,8 +1404,12 @@ BODY-FACTORY receives the original lowering after frame sizing facts are set."
                  (seq
                   ,(nelisp-cc-fxir-native--block
                     (append entry (car emitted-body)
-                            (list (cons nil `(if (= wout 0) (nl_abi_word_to_rc ,(cdr emitted-body) out)
-                                               (ptr-write-u64 wout 0 ,(cdr emitted-body)))))))
+                            (list (cons nil
+                                        (if nelisp-cc-fxir-native--word-only
+                                            `(ptr-write-u64 wout 0 ,(cdr emitted-body))
+                                          `(if (= wout 0)
+                                               (nl_abi_word_to_rc ,(cdr emitted-body) out)
+                                             (ptr-write-u64 wout 0 ,(cdr emitted-body))))))))
                   ;; One exit: bindings still held (a call failed) are undone.
                   (if (> nb 0) (nc_unbind_n env nb) 0)
                   (if (= (heap-read-u64 (data-addr nl_thread_registry) 0) 0)
@@ -2048,6 +2057,17 @@ inline compiler gave its local variables hygienic names."
                   (seq (if (= (ptr-read-u64 (data-addr nl_prof_state) 8) env)
                            (nl_prof_tier env 3) 0)
                        (call-ptr entry code env out args nparams argw wout)))))))))))
+
+(defun nelisp-cc-fxir-native-preparation-source ()
+  "Generate a separate unit whose rows accept rooted argument and result WORDs."
+  (let ((nelisp-cc-fxir-native--word-only t))
+    (append (nelisp-cc-fxir-native-source)
+            '((defun nc_run_words_v3 (id code env nparams argw wout)
+                (if (or (< nparams 0) (> nparams 65535)
+                        (= wout 0) (and (> nparams 0) (= argw 0)))
+                    -3
+                  ;; OUT=0 leaves the existing row entry proof enabled.
+                  (nc_run id code env 0 0 nparams argw wout)))))))
 
 (defconst nelisp-cc-fxir-native--source (nelisp-cc-fxir-native-source)
   "WORD-ABI AOT lowering of the harvested prelude closures (its own unit).")

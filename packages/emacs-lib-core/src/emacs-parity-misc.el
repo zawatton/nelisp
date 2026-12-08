@@ -42,10 +42,6 @@
 ;; binding changes; buffer-local providers supply WHERE. See the definitions
 ;; below for recursion suppression and callback error behavior.
 ;;
-;; `native-compile-async' is provided below as an explicit, graceful "native
-;; compilation unavailable" no-op that returns nil (it is not a placeholder for
-;; missing behaviour -- there simply is no native compiler in this runtime).
-
 ;;; Code:
 
 ;;;; --- tiny shared dependencies --------------------------------------
@@ -375,18 +371,6 @@ Return a reordered plist."
         (setq connection-local-criteria-alist
               (cons (cons criteria (delete-dups profiles))
                     connection-local-criteria-alist))))))
-
-;;;; --- native compilation (explicit "unavailable" graceful no-op) ----
-
-;; This runtime has no native compiler.  Rather than leave `native-compile-async'
-;; void (a caught error), we define it to do nothing and return nil -- the same
-;; observable result as an Emacs where `native-comp-available-p' is nil.
-(unless (fboundp 'native-compile-async)
-  (defun native-compile-async (_files &optional _recursively _load _selector)
-    "Native compilation is unavailable in this runtime; do nothing.
-Accepts the stock signature FILES &optional RECURSIVELY LOAD SELECTOR and
-returns nil (no asynchronous compilation is scheduled)."
-    nil))
 
 ;;;; --- data.c: add-variable-watcher / remove-variable-watcher /
 ;;;;             get-variable-watchers (T62 + T63) -------------------

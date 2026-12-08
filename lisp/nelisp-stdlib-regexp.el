@@ -2489,13 +2489,27 @@ Return end-pos or nil."
 
 (defun nlre--match-star (x rest s pos n)
   "Greedy star of atom/group X then REST."
-  (if (memq (car x) '(:lit :any :set :word :space :syntax))
+  (if (memq (car x) '(:lit :any :set :word :space :syntax :category))
       (let ((end pos) next result
             (exclusive (nlre--mutually-exclusive-p x rest)))
         ;; Fixed-width atoms have no captures or internal alternatives.
         ;; Retain every possible split unless the first continuation
         ;; character provably cannot be consumed by the repeated atom.
-        (while (setq next (nlre--match-atom1 x s end n)) (setq end next))
+        (if (eq (car x) :category)
+            ;; Consume the run using the same live category table. Character
+            ;; codes are already validated by reading them from the string.
+            (let ((table (category-table))
+                  (category (nth 1 x))
+                  (negated (nth 2 x))
+                  (unibyte (not (multibyte-string-p s))))
+              (while (and (nlre--can-consume-p end n)
+                          (let* ((char (aref s end))
+                                 (key (if (and unibyte (>= char 128))
+                                          (+ #x3fff00 char)
+                                        char)))
+                            (not (eq (aref (aref table key) category) negated))))
+                (setq end (1+ end))))
+          (while (setq next (nlre--match-atom1 x s end n)) (setq end next)))
         (setq result (nlre--match-list rest s end n))
         (unless exclusive
           (while (and (not result) (> end pos))
@@ -2718,7 +2732,8 @@ an ASCII literal are tested with the same canonical ASCII set bitmap."
         (if (and nlre--nat-fold (nlre--nat-letter-p c))
             (list 2 (if (<= c ?Z) (+ c 32) c) (if (>= c ?a) (- c 32) c))
           (list 1 c))))
-     ((and (eq tag :set) (not (nlre--nat-wide-set-p node)))
+     ((and (eq tag :set) (not (nlre--nat-wide-set-p node))
+           (not (nlre--nat-unicode-range node)))
       (when (and (not nlre--nat-allow-cls)
                  (or (member "space" (nth 3 node)) (member "word" (nth 3 node))))
         (nlre--nat-decline))
@@ -2792,9 +2807,30 @@ an ASCII literal are tested with the same canonical ASCII set bitmap."
     (aset map ?\n 0)
     (nlre--nat-pack map)))
 
+(defun nlre--nat-unicode-range (node)
+  "Return a single wide Unicode range native matching can compare directly."
+  (when (and (eq (car node) :set) (null (nth 3 node)))
+    (let* ((ranges (nth 2 node)) (range (car ranges))
+           (lo (car range)) (hi (cdr range)))
+      (when (and range (null (cdr ranges)) (<= 128 lo hi #x10ffff)
+                 ;; Under default folding these whole intervals have no
+                 ;; case partners. Keep ranges with other translations on
+                 ;; the table-aware matcher.
+                 (or (not nlre--nat-fold)
+                     (<= #x3041 lo hi #x3096)
+                     (<= #x3400 lo hi #x4dbf)
+                     (<= #x4e00 lo hi #x9fff)
+                     (<= #xac00 lo hi #xd7a3)
+                     (<= #x20000 lo hi #x2fa1f)))
+        range))))
+
 (defun nlre--nat-node (node)
-  (let ((tag (car node)))
+  (let* ((tag (car node))
+         (range (and (eq tag :set) (nlre--nat-unicode-range node))))
     (cond
+     (range
+      (setq nlre--nat-nonascii t)
+      (nlre--nat-emit 26 (car range) (cdr range) (if (nth 1 node) 1 0)))
      ((and (eq tag :lit) (integerp (nth 1 node)) (>= (nth 1 node) 128))
       (nlre--nat-emit-char (nth 1 node)))
      ((eq tag :any)
@@ -3423,12 +3459,14 @@ PUBLIC allows keeping a whole-match-only result in its packed form."
                               (setq nlre--nat-scratch (make-string 3200000 0))))))
             (cond
              ((or inhibit-modify (eq result t) (null result)) result)
-             ((and public (= (cdr entry) 1) (fixnump result))
-              ;; The native result already holds both character positions.
-              ;; This value can survive later uses of the matcher scratch.
-              (unless (eq nlre--last-caps result)
-                (setq nlre--last-caps result))
-              (ash result -31))
+             ((and public (= (cdr entry) 1))
+              ;; With captures enabled, native success both writes register
+              ;; zero and returns its span packed into a fixnum. Read the
+              ;; start before publishing, which can run variable watchers.
+              (let ((position (aref nlre--nat-caps 0)))
+                (unless (eq nlre--last-caps result)
+                  (setq nlre--last-caps result))
+                position))
              (t (nlre--nat-publish (cdr entry) 0)))))))))
 
 (defun nlre--nat-buffer-text (b &optional eager)
@@ -4736,17 +4774,19 @@ regexp syntax in them."
         (when (or (< start (- 0 (length s))) (> start (length s)))
           (signal 'args-out-of-range (list s start)))
         (when (< start 0) (setq start (+ (length s) start))))
-      ;; Writing a special variable costs about two microseconds, so write
-      ;; only what the match changed.
-      (if inhibit-modify
-          (let ((result (if nlre--nat-have (nlre--nat-sm re s start nil t) t)))
-            (if (eq result t)
-                (let ((nlre--last-caps nlre--last-caps)
-                      (nlre--last-buffer nlre--last-buffer))
-                  (nlre-string-match-lisp re s start))
-              result))
-        (prog1 (nlre-string-match re s start nil t)
-          (when nlre--last-buffer (setq nlre--last-buffer nil)))))))
+      (let ((result (if nlre--nat-have
+                        (nlre--nat-sm re s start nil inhibit-modify t)
+                      t)))
+        (when (eq result t)
+          (setq result
+                (if inhibit-modify
+                    (let ((nlre--last-caps nlre--last-caps)
+                          (nlre--last-buffer nlre--last-buffer))
+                      (nlre-string-match-lisp re s start))
+                  (nlre-string-match-lisp re s start))))
+        (unless inhibit-modify
+          (when nlre--last-buffer (setq nlre--last-buffer nil)))
+        result))))
 
 (defun nlre--string-match-p-entry (re s &optional start)
   (nlre--string-match-entry re s start t))

@@ -1017,8 +1017,8 @@ WORD, m5_fx_word_ptr for a non-symbol pointer WORD that is not a view).")
      4194304
      ;; Prepared FX structural mutation epoch.
      8
-     ;; Direct-mapped FX table pair indices, 512 unsigned words.
-     4096
+     ;; Direct-mapped FX table pair indices, 1024 unsigned words.
+     8192
      ;; Process-local native row addresses indexed by native row id.
      65536
      ;; Profiler: mapping, active EvalCtx, startup report path and driver EvalCtx.
@@ -1485,27 +1485,27 @@ storage — not an arena reservation."
     (list (nelisp-link-symbol "nl_fx_cons_filter"
                               (- (nelisp-standalone--driver-bss-size)
                                  (ash 1 nelisp-standalone--fx-cons-filter-bits)
-                                 16 4194304 8 4096 65536 184
+                                 16 4194304 8 8192 65536 184
                                  (if (eq (nelisp-standalone-arena-rewrite-target) 'windows-x86_64)
                                      160 0))
                               :section 'bss :bind 'global :type 'object))
     (list (nelisp-link-symbol "nl_fx_watched_table"
-                              (- (nelisp-standalone--driver-bss-size) 16 4194304 8 4096 65536 184
+                              (- (nelisp-standalone--driver-bss-size) 16 4194304 8 8192 65536 184
                                  (if (eq (nelisp-standalone-arena-rewrite-target) 'windows-x86_64)
                                      160 0))
                               :section 'bss :bind 'global :type 'object))
     (list (nelisp-link-symbol "nl_fx_dependencies"
-                              (- (nelisp-standalone--driver-bss-size) 4194304 8 4096 65536 184
+                              (- (nelisp-standalone--driver-bss-size) 4194304 8 8192 65536 184
                                  (if (eq (nelisp-standalone-arena-rewrite-target) 'windows-x86_64)
                                      160 0))
                               :section 'bss :bind 'global :type 'object))
     (list (nelisp-link-symbol "nl_fx_mutation_epoch"
-                              (- (nelisp-standalone--driver-bss-size) 8 4096 65536 184
+                              (- (nelisp-standalone--driver-bss-size) 8 8192 65536 184
                                  (if (eq (nelisp-standalone-arena-rewrite-target) 'windows-x86_64)
                                      160 0))
                               :section 'bss :bind 'global :type 'object))
     (list (nelisp-link-symbol "nl_fx_pair_cache"
-                              (- (nelisp-standalone--driver-bss-size) 4096 65536 184
+                              (- (nelisp-standalone--driver-bss-size) 8192 65536 184
                                  (if (eq (nelisp-standalone-arena-rewrite-target) 'windows-x86_64)
                                      160 0))
                               :section 'bss :bind 'global :type 'object))
@@ -2396,7 +2396,7 @@ root evidence are bounded.")
   "Largest body, in cons cells, that is inlined.")
 
 (defconst nelisp-standalone--cold-inline-boundaries
-  '(nl_abi_fail nl_alloc_bytes_slow nl_alloc_large_fast)
+  '(nl_abi_fail nl_alloc_bytes_slow nl_alloc_large_fast m5_fx_watch_address_slow)
   "Cold helpers retained as calls by every inliner.
 Duplicating error and allocation slow paths enlarges their hot callers'
 frames and code without improving the successful small-request path.")
@@ -34372,22 +34372,28 @@ bytes are written into a fresh 8-byte buffer instead."
                    (ptr-write-u64 slot 0
                                   (logior (logand (logior first second third fourth) 3)
                                           mask 4))))))))
+    (defun m5_fx_watch_address_slow (slot address mask first)
+      (if (or (= first 0) (= (logand first -8) address))
+          (seq (m5_fx_watch_cons_filter address mask)
+               (ptr-write-u64 slot 0 (logior address first mask)))
+        (if (/= (logand first 4) 0)
+            (seq (m5_fx_watch_cons_filter address mask)
+                 (ptr-write-u64 slot 0 (logior first mask)))
+          (let* ((second (ptr-read-u64 slot 8)))
+            (if (or (= second 0) (= (logand second -8) address))
+                (if (= (logand second mask) mask) 0
+                  (seq (m5_fx_watch_cons_filter address mask)
+                       (ptr-write-u64 slot 8 (logior address second mask))))
+              (m5_fx_watch_collision slot address mask first second))))))
     (defun m5_fx_watch_address (address mask)
       (let* ((slot (nl_fx_dependency_address address))
              (first (ptr-read-u64 slot 0)))
-        (if (or (= first 0) (= (logand first -8) address))
-            (if (= (logand first mask) mask) 0
-              (seq (m5_fx_watch_cons_filter address mask)
-                   (ptr-write-u64 slot 0 (logior address first mask))))
-          (if (/= (logand first 4) 0)
-              (seq (m5_fx_watch_cons_filter address mask)
-                   (ptr-write-u64 slot 0 (logior first mask)))
-            (let* ((second (ptr-read-u64 slot 8)))
-              (if (or (= second 0) (= (logand second -8) address))
-                  (if (= (logand second mask) mask) 0
-                    (seq (m5_fx_watch_cons_filter address mask)
-                         (ptr-write-u64 slot 8 (logior address second mask))))
-                (m5_fx_watch_collision slot address mask first second)))))))
+        ;; Ignore watch bits outside MASK, but compare the whole address.
+        ;; Keep insertion and overflow on the slow path so refreshing a
+        ;; prepared entry does not need their frame and saved registers.
+        (if (= (logand first (logior -8 mask)) (logior address mask))
+            0
+          (m5_fx_watch_address_slow slot address mask first))))
     (defun m5_fx_watch_object (object)
       (if (and (/= object 0) (= (logand object 1) 0))
           (let* ((address (nl_word_payload object)))
@@ -35943,7 +35949,7 @@ bytes are written into a fresh 8-byte buffer instead."
              (mode (if (= (logand meta 7) 6) (ptr-read-u64 meta 42) 0)))
         (if (if (= (logand body 7) 2) (or (= mode -407) (= mode -411)) 0)
             (let* ((slot (+ (data-addr nl_fx_pair_cache)
-                            (* (logand (logxor (shr body 4) (shr body 13)) 511) 8)))
+                            (* (logand (logxor (shr body 4) (shr body 13)) 1023) 8)))
                    (index (ptr-read-u64 slot 0))
                    (pairs (ptr-read-u64 meta 90)))
               (if (if (and (> index 0) (= (logand pairs 7) 6))
@@ -36948,6 +36954,31 @@ bytes are written into a fresh 8-byte buffer instead."
         (let* ((n (nl_bi_strlen prefix)))
           (if (> n len) 0
             (if (= (wf_cmpl_common (nl_bi_strptr prefix) bytes n 0) n) 1 0)))))
+    (defun wf_obarray_fold_prefix_p (filter)
+      (if (= filter 3) 0
+        (if (< (nl_vector_length filter) 2) 0
+          (if (= (nl_vector_slot_word filter 1) 3) 0 1))))
+    ;; Only the standard Unicode case table admits this mode. An ASCII
+    ;; mismatch disproves the prefix. A non-ASCII byte in the necessary
+    ;; window instead delegates the symbol to the full regexp matcher.
+    (defun wf_obarray_fold_match_p (prefix bytes n)
+      (let* ((i 0) (ok 1))
+        (seq
+         (while (< i n)
+           (let* ((c (ptr-read-u8 bytes i)))
+             (if (>= c 128) (setq i n)
+               (if (= (wf_cmpl_fold c) (wf_cmpl_fold (ptr-read-u8 prefix i)))
+                   (setq i (+ i 1))
+                 (seq (setq ok 0) (setq i n))))))
+         ok)))
+    (defun wf_obarray_filter_p (filter name len)
+      (let* ((prefix (wf_obarray_prefix filter))
+             (bytes (nl_bi_strptr name)))
+        (if (if (= prefix 3) 1 (= (wf_obarray_fold_prefix_p filter) 0))
+            (wf_obarray_prefix_p prefix bytes len)
+          (let* ((n (nl_bi_strlen prefix)))
+            (if (> n len) 0
+              (wf_obarray_fold_match_p (nl_bi_strptr prefix) bytes n))))))
     (defun wf_obarray_vector_min_p (word n)
       (if (= (nl_val_tag word) 8)
           (if (>= (nl_vector_length word) n) 1 0)
@@ -37042,6 +37073,17 @@ bytes are written into a fresh 8-byte buffer instead."
                     (setq slot (+ slot 16))))
               0)))
          match)))
+    (defun wf_obarray_next_folded_match (slot end prefix n)
+      (let* ((match end))
+        (seq
+         (while (< slot end)
+           (let* ((len (ptr-read-u64 slot 0)))
+             (if (if (<= len n) 0
+                   (if (/= (logand len 4611686018427387904) 0) 0
+                     (= (wf_obarray_fold_match_p prefix (ptr-read-u64 slot 8) n) 1)))
+                 (seq (setq match slot) (setq slot end))
+               (setq slot (+ slot 16)))))
+         match)))
     ;; The initial obarray, case-sensitive and without a predicate or regexps.
     ;; Name representations must agree for a non-ASCII byte prefix. Use the same slot order as mapatoms. Root
     ;; the request and output once; rejected slots never touch Lisp words.
@@ -37133,12 +37175,13 @@ bytes are written into a fresh 8-byte buffer instead."
                        (seq (ptr-write-u64 roots 8 (nl_vector_slot_word buckets i))
                             (setq i (+ i 1))))))
                (let* ((symbol (nl_cons_car_word chain))
-                      (prefix (wf_obarray_prefix (heap-read-u64 roots 16)))
+                      (filter (heap-read-u64 roots 16))
+                      (prefix (wf_obarray_prefix filter))
                       (name (if (= prefix 3) 0 (nl_symbol_name_fast symbol))))
                  (seq
                   (if (= before 1) (ptr-write-u64 roots 8 (nl_cons_cdr_word chain)) 0)
                   (if (if (= name 0) 1
-                        (wf_obarray_prefix_p prefix (nl_bi_strptr name) (nl_bi_strlen name)))
+                        (wf_obarray_filter_p filter name (nl_bi_strlen name)))
                       (setq rc (wf_obarray_call symbol roots env kind))
                     0)
                   (if (= before 0)
@@ -37149,7 +37192,7 @@ bytes are written into a fresh 8-byte buffer instead."
       (let* ((base (ptr-read-u64 268436288 0))
              (slot base) (end (+ base 16777216))
              (mark (nl_root_mark env)) (roots (nl_root_frame env 16))
-             (kind 0) (rc 0) (prefix 3) (n 0) (bytes 0))
+             (kind 0) (rc 0) (prefix 3) (n 0) (bytes 0) (fold 0))
         (if (= roots 0) (seq (wf_bytecode_root_exhausted) 0)
           (seq
            (ptr-write-u64 roots 0 (nl_cl_unwrap (nl_word_canon function)))
@@ -37163,23 +37206,26 @@ bytes are written into a fresh 8-byte buffer instead."
               (ptr-write-u64 roots 72 (alloc-bytes 32 8))
               (if (if (= filter 3) 1
                       (let* ((name (nl_symbol_name_immediate_w env 0 0)))
-                        (wf_obarray_prefix_p (wf_obarray_prefix (heap-read-u64 roots 16)) (nl_bi_strptr name) 3)))
+                        (wf_obarray_filter_p (heap-read-u64 roots 16) name 3)))
                   (setq rc (wf_obarray_call 3 roots env kind)) 0)
               (if (= rc 0)
                   (if (if (= filter 3) 1
                           (let* ((name (nl_symbol_name_immediate_w env 1 0)))
-                            (wf_obarray_prefix_p (wf_obarray_prefix (heap-read-u64 roots 16)) (nl_bi_strptr name) 1)))
+                            (wf_obarray_filter_p (heap-read-u64 roots 16) name 1)))
                       (setq rc (wf_obarray_call 7 roots env kind)) 0)
                 0)
               (setq prefix (wf_obarray_prefix (heap-read-u64 roots 16)))
+              (setq fold (wf_obarray_fold_prefix_p (heap-read-u64 roots 16)))
               (setq n (if (= prefix 3) 0 (nl_bi_strlen prefix)))
               (setq bytes (if (= n 0) 0 (nl_bi_strptr prefix)))
               (while (if (= rc 0) (if (= base 0) 0 (< slot end)) 0)
                 (seq
                  ;; Skip vacant groups without materializing symbols, keeping
                  ;; slot order and re-reading the filter after each callback.
-                 (setq slot (wf_obarray_next_match
-                             slot end bytes n (if (= n 0) 0 (ptr-read-u8 bytes 0))))
+                 (setq slot (if (if (= n 0) 0 (= fold 1))
+                                (wf_obarray_next_folded_match slot end bytes n)
+                              (wf_obarray_next_match
+                               slot end bytes n (if (= n 0) 0 (ptr-read-u8 bytes 0)))))
                  (if (< slot end)
                      (seq
                       (if (= (nl_intern_slot_unbound_marker_p slot) 0)
@@ -37190,6 +37236,7 @@ bytes are written into a fresh 8-byte buffer instead."
                                      roots env kind))
                            (if (= filter 3) 0
                              (seq (setq prefix (wf_obarray_prefix (heap-read-u64 roots 16)))
+                                  (setq fold (wf_obarray_fold_prefix_p (heap-read-u64 roots 16)))
                                   (setq n (if (= prefix 3) 0 (nl_bi_strlen prefix)))
                                   (setq bytes (if (= n 0) 0 (nl_bi_strptr prefix))))))
                         0)
@@ -54020,8 +54067,10 @@ listing it would make the load-path lie about what is reachable."
     "vendor/staged-emacs-lisp/subr.el"
     '(number-sequence ensure-list flatten-tree))
    "\n;; --- GNU Emacs 31.1 subr.el: apropos-internal (GNU ert.el) ---\n"
-   (nelisp-standalone--vendor-function-source
-    "vendor/staged-emacs-lisp/subr.el" 'apropos-internal)
+   (cl-letf (((get 'mapatoms 'compiler-macro)
+              #'nelisp-standalone--apropos-map-compiler-macro))
+     (nelisp-standalone--vendor-function-source
+      "vendor/staged-emacs-lisp/subr.el" 'apropos-internal))
    "\n;; --- GNU Emacs 31.1 subr.el: save-window-excursion, plusp et al. (GNU ert.el) ---\n"
    (nelisp-vendor-source-forms
     "vendor/staged-emacs-lisp/subr.el"
@@ -55949,6 +55998,17 @@ caller at once and broke the JIT ledger's S1.3/S3.5/S5.8/S6.16-21/S7.6."
   (concat
    "\n;; --- GNU Emacs 31.1 faces.el (whole file) ---\n"
    (nelisp-vendor-source-whole-file "vendor/staged-emacs-lisp/faces.el")))
+
+(defun nelisp-standalone--apropos-map-compiler-macro (form &rest _args)
+  "Lower the pinned apropos walk in FORM during vendor byte compilation."
+  (if (equal form
+             '(mapatoms
+               (lambda (symbol)
+                 (when (and (string-match regexp (symbol-name symbol))
+                            (or (not predicate) (funcall predicate symbol)))
+                   (push symbol found)))))
+      (list 'nelisp--apropos-walk (cadr form) 'regexp)
+    form))
 
 (defconst nelisp-standalone--vendor-bytecode-defuns
   '(("vendor/staged-emacs-lisp/subr.el"
@@ -79138,7 +79198,21 @@ retains the checkout default. Application outputs still go to OUTPUT."
                                                            (setq res -2)
                                                          (seq (setq pos (+ pos width))
                                                               (setq pc (+ pc 33)))))))
-                                               (setq res -2)))))))))))))))))))))
+                                                 (if (= op 26)
+                                                     (if (>= pos lim) (setq failing 1)
+                                                       (let* ((b (heap-read-u8 tp pos)))
+                                                         (if (if (>= b 128) (< b 192) 0)
+                                                             (setq failing 1)
+                                                           (let* ((decoded (nl_gb_dec tp pos lim))
+                                                                  (ch (sar decoded 3))
+                                                                  (hit (if (>= ch (m5_rx_w pp (+ pc 1)))
+                                                                           (<= ch (m5_rx_w pp (+ pc 2))) 0))
+                                                                  (negated (m5_rx_w pp (+ pc 3))))
+                                                             (if (if (< decoded 0) 1 (= hit negated))
+                                                                 (setq failing 1)
+                                                               (seq (setq pos (+ pos (logand decoded 7)))
+                                                                    (setq pc (+ pc 4))))))))
+                                                   (setq res -2))))))))))))))))))))))
          res)))
     ;; PROG hay START LIMIT FLAGS(1 = only at START) CAPVEC SCRATCH; see above.
     ;; Negative LIM encodes one less than the negated backward start bound.
@@ -79322,12 +79396,18 @@ retains the checkout default. Application outputs still go to OUTPUT."
              (if (= capw 3) cs
                (let* ((ce (m5_rx_cp tp huni found cs endb)))
                  (if (> ce 1073741823) -2
-                   (let* ((g 0) (header (nl_word_payload capw)) (base (+ header 8)))
+                   (let* ((g 1) (header (nl_word_payload capw)) (base (+ header 8)))
                      (seq
                       (wf_dirty_fx_vector_header (ptr-read-u64 header 0))
+                      ;; The packed result and register zero use the same
+                      ;; character positions. Count the whole span once.
+                      (if (> ng 0)
+                          (seq (ptr-write-u64 base 0 (nl_imm_int cs))
+                               (ptr-write-u64 base 8 (nl_imm_int ce)))
+                        0)
                       (while (< g ng)
-                        (let* ((s (if (= g 0) found (ptr-read-u64 (+ rb (* (* 2 g) 8)) 0)))
-                               (e (if (= g 0) endb (ptr-read-u64 (+ rb (* (+ (* 2 g) 1) 8)) 0))))
+                        (let* ((s (ptr-read-u64 (+ rb (* (* 2 g) 8)) 0))
+                               (e (ptr-read-u64 (+ rb (* (+ (* 2 g) 1) 8)) 0)))
                           (seq (ptr-write-u64 (+ base (* (* 2 g) 8)) 0
                                               (nl_imm_int (if (< s 0) -1 (if (< e 0) -1 (m5_rx_cp tp huni found cs s)))))
                                (ptr-write-u64 (+ base (* (+ (* 2 g) 1) 8)) 0

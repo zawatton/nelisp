@@ -403,15 +403,15 @@ pending
 
 #+NOTE: First slice: =test/par-comp-limple.el= reaches finalized LIMPLE for =(lambda (x) (1+ x))= through =native-compile=. GNU 31.1 and NeLisp agree on fixed arity, the call and return instructions, top-level registration instructions, and the sampled finalized relocations. The reference build has no native compiler, so the test supplies its C-side arity table and context hooks for this comparison. Unbinding the NeLisp bridge table yields =(void-variable comp-subr-arities-h)=. The pre-fix symbol-macro walker yields =(void-variable instruction)= on the isolated macro row. The reinitialized Nemacs dump also needs its generalized-place expander to see local macros. Its pre-fix expansion calls an undefined =(setf operand)= function. Reloading the changed Lisp makes the local-place row and full front-end row agree with GNU.
 
-** S11.2 A one-defun file emits a genuine .eln and executes on both runtimes
+** S11.2 A one-defun file emits a genuine NeLisp .eln and loads via the public API
 pending
-#+NOTE: Compile a fixed-arity identity or constant through vendor comp.el with an explicit output path. Load the same file on GNU and NeLisp, assert native function identity, check the result, and verify malformed or unsupported IR leaves the previous output intact. Record the behavioral par row and its differing pre-fix transcript.
+#+NOTE: Compile a fixed-arity identity or constant through vendor comp.el with an explicit output path. Load each runtime's own artifact, assert native function identity, check the result, and verify malformed or unsupported IR leaves the previous output intact. Record the behavioral par row and its differing pre-fix transcript.
 
-#+NOTE: First slice: the dynamic reader emits and loads a named nullary fixnum constant via =native-compile= with an explicit output path. =test/nelisp-comp-backend-smoke.el= checks native subr identity, result after collection, and preservation of the output when the backend rejects =1+=. Before isolated admission, publication rejected the existing source definition. Before the signed descriptor sentinel fix, registration rejected the unibyte name descriptor. The source-file driver and same-artifact execution on a native-enabled GNU 31.1 with ABI =ba35c031= remain unverified.
+#+NOTE: First slice: the dynamic reader emits and loads a named nullary fixnum constant via =native-compile= with an explicit output path. =test/nelisp-comp-backend-smoke.el= checks native subr identity, result after collection, and preservation of the output when the backend rejects =1+=. Before isolated admission, publication rejected the existing source definition. Before the signed descriptor sentinel fix, registration rejected the unibyte name descriptor. The source-file driver remains unverified. Sharing GNU artifacts belongs to S11.7.
 
 ** S11.3 Primitive calls and anonymous native compilation work end to end
 pending
-#+NOTE: Compile and invoke (lambda (x) (1+ x)) through the public entry point. Verify native identity, fixnum overflow, float and invalid argument behavior. Exercise anonymous registration and repeated calls after GC. Load an explicitly named output artifact on matching GNU 31.1 and compare results.
+#+NOTE: Compile and invoke (lambda (x) (1+ x)) through the public entry point. Verify native identity, fixnum overflow, float and invalid argument behavior. Exercise anonymous registration and repeated calls after GC. Compile and load each runtime's own artifact and compare results.
 
 ** S11.4 General CFG, calling conventions and relocation lifetimes match GNU
 pending
@@ -419,8 +419,12 @@ pending
 
 ** S11.5 Nonlocal exits and GC roots survive generated handler frames
 pending
-#+NOTE: Emit catch and condition-case fixtures and verify normal exit, matching and nonmatching exits, nested handlers and unwind cleanup, GC across suspension, and restoration of handler chain and roots. Run the same emitted artifacts on both runtimes.
+#+NOTE: Emit catch and condition-case fixtures and verify normal exit, matching and nonmatching exits, nested handlers and unwind cleanup, GC across suspension, and restoration of handler chain and roots. Run equivalent source fixtures on both runtimes with their respective ABI artifacts.
 
 ** S11.6 GNU workers, cache handling and primitive trampolines run unchanged
 pending
 #+NOTE: Exercise synchronous subprocess finalization and concurrent async workers using target/nelisp. Verify exit status, diagnostics, cleanup, deferred load, cache hits and misses, and failed writes preserving valid output. Compare logical cache names with GNU and verify compiled primitive calls see newly installed trampolines. Run representative vendor files through the normal driver.
+
+** S11.7 Shared GNU artifacts — WITHDRAWN (owner 2026-12-08)
+WITHDRAWN (owner 2026-12-08)
+#+NOTE: GNU ELNs inline GNU object layouts and depend on a build-specific GNU ABI hash. NeLisp permanently uses its own ABI hash and cache subdirectory while retaining GNU's filename and directory layout. Stages 1–5 are unchanged.

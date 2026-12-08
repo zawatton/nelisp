@@ -809,7 +809,8 @@ autoloads the macro expander, so preload these at the same bundle boundary.")
 (defconst nelisp-bootstrap--compiled-core-members
   '("src/emacs-buffer.el" "src/emacs-command-loop.el"
     "src/emacs-redisplay.el" "src/emacs-undo.el" "src/emacs-window.el"
-    "src/emacs-minibuffer.el" "src/emacs-help.el" "src/emacs-help-gui.el"
+    "src/emacs-minibuffer.el" "src/emacs-cc-minibuf-1.el"
+    "src/emacs-cc-face-text-1.el" "src/emacs-help.el" "src/emacs-help-gui.el"
     "src/emacs-frame.el" "src/emacs-info.el" "src/emacs-process-events.el"
     "src/emacs-shell-command.el" "src/emacs-fileio-gui.el")
   "Core package members admitted to the compiled bootstrap.")
@@ -897,6 +898,58 @@ RELATIVE is its logical name in the bundle.  DIRECTORY is the output root."
         (compile-members vendor)
         (let ((load-path (append package-paths load-path)))
           (compile-members core))))))
+
+(defun nelisp-bootstrap--write-eieio-bytecode-splice (directory)
+  "Stage GNU EIEIO slot helpers in DIRECTORY for first-use loading."
+  (require 'nelisp-prelude-bytecode)
+  (let* ((relative "emacs-lisp/emacs-lisp/eieio-core.el")
+         (file (nelisp-bootstrap--vendor-source-file relative))
+         (names '(eieio--add-new-slot eieio-copy-parents-into-subclass))
+         (source (with-temp-buffer (insert-file-contents file) (buffer-string)))
+         (compiled (nelisp-prelude-bytecode-vendor-compile-functions
+                    source file nil))
+         (transformed (nelisp-prelude-bytecode-transform
+                       source file nil t
+                       (mapcar (lambda (name) (assq name compiled)) names) t))
+         (source-spans (nelisp-prelude-bytecode-top-level-spans source))
+         (baked-spans (nelisp-prelude-bytecode-top-level-spans (car transformed)))
+         (print-escape-control-characters t)
+         (print-escape-newlines t)
+         (print-escape-nonascii t)
+         (print-length nil)
+         (print-level nil)
+         (splices nil))
+    (unless (= (nth 1 transformed) (length names))
+      (error "Could not compile all GNU EIEIO slot helpers"))
+    (dolist (name names)
+      (let* ((source-span
+              (cl-find-if (lambda (span)
+                            (let ((form (nth 2 span)))
+                              (and (eq (car-safe form) 'defun)
+                                   (eq (cadr form) name))))
+                          source-spans))
+             (baked-span
+              (cl-find-if (lambda (span)
+                            (let ((form (nth 2 span)))
+                              (and (eq (car-safe form) 'prog1)
+                                   (equal (cadr form) (list 'quote name)))))
+                          baked-spans)))
+        (unless (and source-span baked-span)
+          (error "Could not compile GNU EIEIO helper %s" name))
+        (let* ((definition (nth 2 (nth 2 baked-span)))
+               (replacement (prin1-to-string (cons 'defalias (cdr definition)))))
+          (push (list (car source-span) (cadr source-span) replacement) splices))))
+    ;; Keep the text between the two definitions in its original position.
+    (pcase-let* ((`((,first-start ,first-end ,first-replacement)
+                   (,last-start ,last-end ,last-replacement))
+                 (nreverse splices))
+                (replacement (concat first-replacement
+                                     (substring source first-end last-start)
+                                     last-replacement)))
+      (with-temp-file (expand-file-name "eieio-core-splice" directory)
+        (prin1 (list (secure-hash 'sha256 source)
+                     first-start last-end replacement)
+               (current-buffer))))))
 
 (defun nelisp-bootstrap--prepare-bytecode (files directory)
   "Compile eligible bundle FILES into DIRECTORY in a fresh GNU 31.1 process.
@@ -2052,7 +2105,8 @@ strings or comments, and calls with any non-literal argument, are kept."
   (let ((nelisp-bootstrap--bytecode-directory
          (and files (equal emacs-version "31.1") (concat output ".bytecode"))))
     (when nelisp-bootstrap--bytecode-directory
-      (nelisp-bootstrap--prepare-bytecode files nelisp-bootstrap--bytecode-directory))
+      (nelisp-bootstrap--prepare-bytecode files nelisp-bootstrap--bytecode-directory)
+      (nelisp-bootstrap--write-eieio-bytecode-splice nelisp-bootstrap--bytecode-directory))
     (nelisp-bootstrap--write-bundle-1 files output)))
 
 (defun nelisp-bootstrap--write-bundle-1 (files output)
