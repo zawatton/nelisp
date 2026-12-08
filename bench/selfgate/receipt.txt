@@ -1,0 +1,107 @@
+selfgate-receipt v1
+status: FAIL
+tree: a531f41a8e7c23d0b81f36f0f0ecef25ea98915a
+commit: c30bb47dfc564ba5a5a17d7e026240f800b9d298
+base: a3293f7f01da754794b6427217612b81294d78d8
+targets: eld
+date: 2026-12-08T12:54Z
+ok vendor
+ok rust
+ok pins
+ok goldens (2 checked with GNU Emacs 31.1)
+ok par (ROWS=327 MATCH=324)
+ok size (payload 12126279, base 12142181, delta -15902)
+ok unsafe (3 <= base 4)
+FAIL ir: fa +0.31% (136315 vs 135887 Ir), limit +0.3%
+FAIL ir: sps +0.64% (108488 vs 107795 Ir), limit +0.3%
+ir rows: mapc +0.00% la +0.01% vp -0.08% hp +0.07% sm +0.02% dv +0.02% fa +0.31% sl +0.00% pe -0.18% native-fx +0.00% df -26.71% rd +0.00% ri +0.00% sf +0.01% mc -0.00% bs -0.01% pp -0.01% fs -0.00% fl +0.00% jp +0.07% js -0.00% sk -5.08% cs +0.00% fw -0.18% bw -0.20% cap -0.03% wtb -0.01% blv +0.00% dfv +0.00% wlp +0.01% to +0.00% spp +0.01% cmps +0.16% csv -12.93% gcp -0.01% cup -0.01% ucj +0.00% pbs +0.18% pbb -0.03% ac +0.00% ap +0.05% cb +0.00% fx +0.02% sps +0.64% aca +0.18% apr -0.32% fne -0.02% smf +0.00% smg +0.00% dcl -0.01% dcl-eval -0.01% dcl-elc +0.03% tadd -0.00% tsub -0.01% cpt -0.00% cpl -0.03% cic -0.79% cob +0.01% rmj -0.03% rmj4 -0.01% rcj -0.02% pps -0.02% ppc +0.00% dvr +0.09% dcn +0.09% sfa +0.00% fss -0.00% fxw -0.92% tbi +0.00% fxi -0.13% ad +0.00% cdv -39.79% cdf -27.70% cdl -13.93% trl -1.38% rhk -11.29% eld -19.02% 
+ir-table:
+  mapc	81194	81195	+0.00
+  la	62558	62563	+0.01
+  vp	1302	1301	-0.08
+  hp	1340	1341	+0.07
+  sm	12902	12904	+0.02
+  dv	8393	8395	+0.02
+  fa	135887	136315	+0.31
+  sl	1918	1918	+0.00
+  pe	463590	462776	-0.18
+  native-fx	3389	3389	+0.00
+  df	984793	721773	-26.71
+  rd	37574684519	37574724322	+0.00
+  ri	1897127048	1897159478	+0.00
+  sf	766076549	766141414	+0.01
+  mc	363148212	363147669	-0.00
+  bs	502394734	502347794	-0.01
+  pp	77111520	77105738	-0.01
+  fs	735650197	735641371	-0.00
+  fl	1999492098	1999519050	+0.00
+  jp	151396919	151500165	+0.07
+  js	84916797	84914916	-0.00
+  sk	860138809	816441990	-5.08
+  cs	14796	14796	+0.00
+  fw	39676	39603	-0.18
+  bw	40005	39925	-0.20
+  cap	788812	788577	-0.03
+  wtb	1499909	1499788	-0.01
+  blv	14541	14541	+0.00
+  dfv	12894	12894	+0.00
+  wlp	12065	12066	+0.01
+  to	7845	7845	+0.00
+  spp	11209	11210	+0.01
+  cmps	51479	51563	+0.16
+  csv	144122	125492	-12.93
+  gcp	41210	41206	-0.01
+  cup	47304	47301	-0.01
+  ucj	8013	8013	+0.00
+  pbs	676436	677645	+0.18
+  pbb	12757903	12753814	-0.03
+  ac	7098	7098	+0.00
+  ap	2048	2049	+0.05
+  cb	681	681	+0.00
+  fx	4023	4024	+0.02
+  sps	107795	108488	+0.64
+  aca	488635103	489520692	+0.18
+  apr	11499094	11462363	-0.32
+  fne	82071	82053	-0.02
+  smf	14272	14272	+0.00
+  smg	21545	21545	+0.00
+  dcl	2190548	2190403	-0.01
+  dcl-eval	2872694	2872323	-0.01
+  dcl-elc	309883274	309985938	+0.03
+  tadd	85341	85340	-0.00
+  tsub	81450	81445	-0.01
+  cpt	26138046	26137295	-0.00
+  cpl	18894341	18888711	-0.03
+  cic	10193977	10113882	-0.79
+  cob	405944009	405977409	+0.01
+  rmj	31261211	31252565	-0.03
+  rmj4	124830893	124820005	-0.01
+  rcj	36612224	36604790	-0.02
+  pps	199504001	199468561	-0.02
+  ppc	305348936	305350342	+0.00
+  dvr	19269	19287	+0.09
+  dcn	19371	19389	+0.09
+  sfa	203123	203123	+0.00
+  fss	508038	508033	-0.00
+  fxw	30373962	30094441	-0.92
+  tbi	16072812	16073465	+0.00
+  fxi	214384103	214100859	-0.13
+  ad	45261	45261	+0.00
+  cdv	266750	160610	-39.79
+  cdf	884573	639557	-27.70
+  cdl	158452978	136376020	-13.93
+  trl	273074885	269295901	-1.38
+  rhk	214336	190137	-11.29
+  eld	19001003	15386711	-19.02
+notes:
+  Control: untouched a3293f7f0 on the same cloud machine, Callgrind 3.24.0.
+  eld adds 50 defuns and checks that the generated .elc installed both kinds of definition.
+  The base eld runs counted 1981383725 Ir at N=0 and 2931433907 Ir at N=50.
+  The documentation parity row fails on r95 with two calls to the rebound put.
+  The history parity row fails before the history commit by omitting the inner definition.
+  Largest increase against local r95 among the other rows: +0.152% (cmps).
+  row	pinned Ir	untouched r95 Ir	candidate Ir	comparison
+  fa	135887	136320	136315	pin
+  sps	107795	108430	108488	pin
+  eld	19001003	19001003	15386711	target
+  eld after the documentation commit: 17198785 Ir/load.
