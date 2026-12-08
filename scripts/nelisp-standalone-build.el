@@ -79369,11 +79369,11 @@ retains the checkout default. Application outputs still go to OUTPUT."
                                                ;; All skipped bytes are ASCII.
                                                (seq (setq start (+ start (- first sb)))
                                                     (setq sb first))) 0))
-                                       (m5_rx_scan pp tp hay start sb
+                                       (m5_rx_scan pp tp hnb start sb
                                                    (if (>= lower 0) sb lb)
                                                    flags capw sc
                                                    (if (if (< lower 0) (/= r 0) 0) -2 lower)
-                                                   r data))))))))))))))))))))))
+                                                   r data huni))))))))))))))))))))))
     ;; Compare the packed literal probe right to left. END is the position
     ;; after the last byte of the probe. Only byte-indexed subjects use it.
     (defun m5_rx_probe (tp end count bytes fold)
@@ -79410,10 +79410,8 @@ retains the checkout default. Application outputs still go to OUTPUT."
        (while (if (< i limit) (< (heap-read-u8 tp i) 128) 0)
          (setq i (+ i 1)))
        i))
-    (defun m5_rx_scan (pp tp hay start sb lb flags capw sc lower r data)
+    (defun m5_rx_scan (pp tp hnb start sb lb flags capw sc lower r data huni)
       (let* ((rb sc)
-             (hnb (m5_strlen hay))
-             (huni (if (= (m5_unibyte_tag_p (sexp-tag hay)) 1) 1 (if (= hnb (/ flags 2)) 1 0)))
              (nreg (m5_rx_w pp 0)) (ng (m5_rx_w pp 1)) (pflags (m5_rx_w pp 2))
              (i sb) (c start) (back (if (>= lower 0) 1 0))
              (done 0) (found -1) (endb 0) (rr 0) (j 0)
