@@ -5792,6 +5792,26 @@ Categories, aliases and defaults can give syntax to other properties."
             (setq nelisp--syntax-property-cache (vector buffer tick lo hi found))
             found)))))))
 
+(defvar nelisp--syntax-plain-ascii nil
+  "Resolved ASCII descriptors for the ordinary text of the current scan.")
+
+(defvar nelisp--syntax-scan-ascii-cache nil
+  "Last [TABLE EPOCH DESCRIPTORS] used by a syntax scanner.")
+
+(defun nelisp--syntax-scan-ascii (table)
+  "Return a cached vector of TABLE's inherited ASCII descriptors."
+  (let* ((epoch (+ nelisp--chartab-lisp-epoch (nelisp--char-table-epoch)))
+         (cache nelisp--syntax-scan-ascii-cache))
+    (if (and cache (eq (aref cache 0) table) (= (aref cache 1) epoch))
+        (aref cache 2)
+      (let ((entries (and (fboundp 'emacs-char-table-ascii-values)
+                          (emacs-char-table-ascii-values table))))
+        (unless entries
+          (setq entries (make-vector 128 nil))
+          (dotimes (ch 128) (aset entries ch (aref table ch))))
+        (setq nelisp--syntax-scan-ascii-cache (vector table epoch entries))
+        entries))))
+
 (defun nelisp--syntax-class-at (table text pos)
   "Class char at buffer position POS: its `syntax-table' text property
 when that names a class, else TABLE's entry for the character (TEXT is
@@ -5841,7 +5861,11 @@ the buffer string)."
     (when (and nelisp--syntax-propertize-limit
                (<= nelisp--syntax-propertize-limit pos))
       (error "internal--syntax-propertize did not move syntax-propertize--done")))
-  (setq parse-sexp-lookup-properties (nelisp-syntax-table-properties-p)))
+  (setq parse-sexp-lookup-properties (nelisp-syntax-table-properties-p))
+  (when nelisp--syntax-plain-ascii
+    (setq nelisp--syntax-plain-ascii
+          (and (not parse-sexp-lookup-properties)
+               (nelisp--syntax-scan-ascii (syntax-table))))))
 
 (defun nelisp--syntax-class (table text pos)
   "Class char at buffer position POS (TEXT is the buffer string)."
@@ -5850,7 +5874,12 @@ the buffer string)."
     (nelisp--syntax-propertize-at pos))
   (if parse-sexp-lookup-properties
       (nelisp--syntax-class-at table text pos)
-    (nelisp--syntax-lookup table (aref text (1- pos)))))
+    (let* ((ch (aref text (1- pos)))
+           (entry (if (and nelisp--syntax-plain-ascii (< ch 128))
+                      (aref nelisp--syntax-plain-ascii ch)
+                    (aref table ch))))
+      (aref nelisp--syntax-code-classes
+            (if (consp entry) (logand (car entry) 255) 0)))))
 
 (defun nelisp--syntax-flags-at (table text pos)
   "Flag bits at buffer position POS, honouring a `syntax-table' property
@@ -5864,7 +5893,12 @@ like `nelisp--syntax-class-at'."
      ((and (consp prop) (integerp (car prop))) (logand (ash (car prop) -16) 255))
      ((and prop (not (consp prop)) (nelisp--syntax-table-object-p prop))
       (nelisp--syntax-flags prop (aref text (1- pos))))
-     (t (nelisp--syntax-flags table (aref text (1- pos)))))))
+     (t
+      (let* ((ch (aref text (1- pos)))
+             (entry (if (and nelisp--syntax-plain-ascii (< ch 128))
+                        (aref nelisp--syntax-plain-ascii ch)
+                      (aref table ch))))
+        (if (consp entry) (logand (ash (car entry) -16) 255) 0))))))
 
 (defun nelisp--syntax-flagged (table)
   "Non-nil if a position may carry comment flags.  Scanners ask once per
@@ -18532,7 +18566,10 @@ above this section: does not skip parens inside strings/comments."
   (unless (integerp depth) (signal 'wrong-type-argument (list 'fixnump depth)))
   (let* ((nelisp--syntax-propertize-limit (nelisp--syntax-pending-propertize))
          (parse-sexp-lookup-properties
-          (and parse-sexp-lookup-properties (nelisp-syntax-table-properties-p))))
+          (and parse-sexp-lookup-properties (nelisp-syntax-table-properties-p)))
+         (nelisp--syntax-plain-ascii
+          (and (not parse-sexp-lookup-properties)
+               (nelisp--syntax-scan-ascii (syntax-table)))))
     (setq from (nelisp--cc03-scan-args from count depth))
     (cond ((> count 0) (nelisp--cc03-scan-lists-forward from count depth))
           ((< count 0) (nelisp--cc03-scan-lists-backward from (- count) depth))
@@ -18641,7 +18678,10 @@ block comment above this section on backward scanning's limitation."
   "Scan COUNT balanced expressions from FROM, returning nil at a boundary."
   (let* ((nelisp--syntax-propertize-limit (nelisp--syntax-pending-propertize))
          (parse-sexp-lookup-properties
-          (and parse-sexp-lookup-properties (nelisp-syntax-table-properties-p))))
+          (and parse-sexp-lookup-properties (nelisp-syntax-table-properties-p)))
+         (nelisp--syntax-plain-ascii
+          (and (not parse-sexp-lookup-properties)
+               (nelisp--syntax-scan-ascii (syntax-table)))))
     (setq from (nelisp--cc03-scan-args from count))
     (let* ((pos from) (direction (if (< count 0) -1 1))
            (left (abs count)) (lo (point-min)) (hi (point-max))

@@ -353,3 +353,13 @@ nelisp--active-display-table
 nelisp--display-table-empty-p
 nelisp-buffer--shift-markers-on-delete
 nelisp-buffer--deletion-marker-adjustments
+nelisp--cc03-scan-sexp
+nelisp--cc03-scan-lists-forward
+nelisp--cc03-scan-lists-backward
+nelisp--syntax-class
+nelisp--syntax-flags-at
+nelisp--pps-advance
+nelisp--syntax-comment-start
+nelisp--syntax-comment-end
+nelisp--syntax-skip-comment
+nelisp--syntax-comment-before
