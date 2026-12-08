@@ -100,5 +100,5 @@ trl	5	271304693
 rhk	2000	190141
 efd	4000	263118
 dfr	150	40
-# Easy Menu, measured on untouched r95 with Callgrind 3.24.0.
-emc	2000	210310
+# Easy Menu, measured on untouched r96 with Callgrind 3.24.0.
+emc	2000	210316
