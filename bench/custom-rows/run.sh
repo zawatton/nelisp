@@ -3,9 +3,9 @@
 set -euo pipefail
 cd "$(dirname "$0")/../.."
 engine=${1:?expected gnu or nelisp}
-row=${2:?expected cdv, cdf or cdl}
+row=${2:?expected cdv, cdr, cdf or cdl}
 count=${3:?expected iteration count}
-[[ $row =~ ^(cdv|cdf|cdl)$ && $count =~ ^[0-9]+$ ]]
+[[ $row =~ ^(cdv|cdr|cdf|cdl)$ && $count =~ ^[0-9]+$ ]]
 work=$(mktemp -d)
 trap 'rm -rf "$work"' EXIT
 export HOME="$work/home" TMPDIR="$work/tmp" LC_ALL=C

@@ -38,6 +38,20 @@
                 (list par-custom-existing par-custom-prebound par-custom-first par-custom-second
                       par-custom-default par-custom-changed
                       (reverse par-custom-events)))
+(par-custom-row
+ 'delayed
+ (let ((custom-delayed-init-variables nil)
+       (option (make-symbol "par-custom-delayed")))
+   (custom-declare-variable option 23 "Delayed setting."
+                            :type 'integer :initialize #'custom-initialize-delay)
+   (when (equal (getenv "PAR_CUSTOM_MUTATION") "delayed")
+     (setq custom-delayed-init-variables nil))
+   (let ((pending (list (boundp option)
+                        (eq (car custom-delayed-init-variables) option)
+                        (get option 'standard-value))))
+     (let ((custom-delayed-init-variables t))
+       (custom-initialize-delay option 23))
+     (list pending (default-value option)))))
 (setq par-custom-events nil)
 (custom-set-variables '(par-custom-second 12) '(par-custom-first 11))
 (par-custom-row 'set-after (reverse par-custom-events))

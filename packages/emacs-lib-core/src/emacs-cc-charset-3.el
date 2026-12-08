@@ -374,32 +374,58 @@ FUNCTION is called with two arguments: RANGE (FROM . TO) and ARG."
     (mapcar (lambda (id) (emacs-cc-charset--name (emacs-cc-charset--from-id id)))
             emacs-cc-charset--ordered)))
 
-(defun set-charset-priority (&rest charsets)
-  "Assign higher priority to the charsets given as arguments."
-  (when (null charsets)
-    (signal 'wrong-number-of-arguments (list 'set-charset-priority 0)))
-  (let ((old-list (copy-sequence emacs-cc-charset--ordered)) (new-head nil) l2022 lmule)
-    (dolist (c charsets)
+(defvar emacs-cc-charset--priority-charset-count nil
+  "Number of registered charsets when the filtered priority lists were ordered.")
+
+(defun emacs-cc-charset--reprioritize-sublist (sublist preferred)
+  "Move the IDs in reverse-priority PREFERRED to the front of SUBLIST."
+  (let ((tail (copy-sequence sublist)) head)
+    (dolist (id preferred)
+      (when (memq id tail)
+        (setq tail (delq id tail))
+        (push id head)))
+    (nconc head tail)))
+
+(defun set-charset-priority (charset &rest charsets)
+  "Assign higher priority to the charsets given as arguments.
+usage: (set-charset-priority &rest charsets)"
+  (let ((old-list (copy-sequence emacs-cc-charset--ordered))
+        (ordered-sublists (eql emacs-cc-charset--priority-charset-count
+                               emacs-cc-charset--used))
+        new-head l2022 lmule)
+    (dolist (c (cons charset charsets))
       (let ((id (emacs-cc-charset--check-id c)))
         (when (memq id old-list)
           (setq old-list (delq id old-list))
-          (setq new-head (cons id new-head)))))
+          (push id new-head))))
     (setq emacs-cc-charset--non-preferred-head old-list)
+    ;; Both filtered lists follow the full order after a priority update.
+    ;; Registration can append to those lists while inserting elsewhere in
+    ;; the full order, so reconstruct them once after new registrations.
+    (when ordered-sublists
+      (setq l2022 (emacs-cc-charset--reprioritize-sublist emacs-cc-charset--iso-2022-list new-head)
+            lmule (emacs-cc-charset--reprioritize-sublist emacs-cc-charset--mule-list new-head)))
     (setq emacs-cc-charset--ordered (nconc (nreverse new-head) old-list))
+    (unless ordered-sublists
+      (dolist (id emacs-cc-charset--ordered)
+        (when (memq id emacs-cc-charset--iso-2022-list) (push id l2022))
+        (when (memq id emacs-cc-charset--mule-list) (push id lmule)))
+      (setq l2022 (nreverse l2022)
+            lmule (nreverse lmule)))
     (setq emacs-cc-charset--tick (1+ emacs-cc-charset--tick))
     (setq emacs-cc-charset--id-unibyte -1)
-    (dolist (id emacs-cc-charset--ordered)
-      (when (memq id emacs-cc-charset--iso-2022-list) (push id l2022))
-      (when (memq id emacs-cc-charset--mule-list) (push id lmule))
-      (when (< emacs-cc-charset--id-unibyte 0)
-        (let ((cs (emacs-cc-charset--from-id id)))
+    (let ((tail emacs-cc-charset--ordered))
+      (while (and tail (< emacs-cc-charset--id-unibyte 0))
+        (let* ((id (pop tail))
+               (cs (emacs-cc-charset--from-id id)))
           (when (and (= (emacs-cc-charset--cs cs dimension) 1)
                      (emacs-cc-charset--cs cs ascii-compat)
                      (progn (emacs-cc-charset--ensure-ranges cs)
                             (>= (emacs-cc-charset--cs cs max-char) #x80)))
             (setq emacs-cc-charset--id-unibyte id)))))
-    (setq emacs-cc-charset--iso-2022-list (nreverse l2022))
-    (setq emacs-cc-charset--mule-list (nreverse lmule))
+    (setq emacs-cc-charset--iso-2022-list l2022
+          emacs-cc-charset--mule-list lmule
+          emacs-cc-charset--priority-charset-count emacs-cc-charset--used)
     (when (< emacs-cc-charset--id-unibyte 0)
       (setq emacs-cc-charset--id-unibyte emacs-cc-charset--id-iso-8859-1))
     nil))
@@ -441,6 +467,7 @@ FUNCTION is called with two arguments: RANGE (FROM . TO) and ARG."
       emacs-cc-charset--hash (make-hash-table :test 'eq)
       emacs-cc-charset--iso (make-vector 768 -1) emacs-cc-charset--mule (make-vector 256 -1)
       emacs-cc-charset--ordered nil emacs-cc-charset--non-preferred-head nil
+      emacs-cc-charset--priority-charset-count nil
       emacs-cc-charset--iso-2022-list nil emacs-cc-charset--mule-list nil
       emacs-cc-charset--unify-table nil
       emacs-cc-charset--work nil charset-list nil)
