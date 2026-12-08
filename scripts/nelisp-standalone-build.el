@@ -37108,12 +37108,24 @@ bytes are written into a fresh 8-byte buffer instead."
       (let* ((match end))
         (seq
          (while (< slot end)
-           (let* ((len (ptr-read-u64 slot 0)))
-             (if (if (<= len n) 0
-                   (if (/= (logand len 4611686018427387904) 0) 0
-                     (= (wf_obarray_fold_match_p prefix (ptr-read-u64 slot 8) n) 1)))
-                 (seq (setq match slot) (setq slot end))
-               (setq slot (+ slot 16)))))
+           (seq
+            ;; Like the case-sensitive scan, advance over vacant groups
+            ;; without calling back into Lisp or touching a live slot.
+            (while (if (<= (+ slot 64) end)
+                       (= (logior (ptr-read-u64 slot 0)
+                                   (logior (ptr-read-u64 slot 16)
+                                           (logior (ptr-read-u64 slot 32)
+                                                   (ptr-read-u64 slot 48)))) 0)
+                     0)
+              (setq slot (+ slot 64)))
+            (if (< slot end)
+                (let* ((len (ptr-read-u64 slot 0)))
+                  (if (if (<= len n) 0
+                        (if (/= (logand len 4611686018427387904) 0) 0
+                          (= (wf_obarray_fold_match_p prefix (ptr-read-u64 slot 8) n) 1)))
+                      (seq (setq match slot) (setq slot end))
+                    (setq slot (+ slot 16))))
+              0)))
          match)))
     ;; The initial obarray, case-sensitive and without a predicate or regexps.
     ;; Name representations must agree for a non-ASCII byte prefix. Use the same slot order as mapatoms. Root

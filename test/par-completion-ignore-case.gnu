@@ -3,3 +3,4 @@
 (alist ("Alpha" "ALPINE") (("Alpha" . 1) ("ALPINE" . 2)) "ALP" 1)
 (hash ("Alpha" "ALPINE") (("Alpha" 1) ("ALPINE" 2)) 1)
 (custom nil)
+(initial-after-unintern t ("PAR-CIC-SLOTS-First" "par-cic-slots-last"))
