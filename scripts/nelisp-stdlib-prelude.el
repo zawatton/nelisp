@@ -13823,10 +13823,20 @@ BASE is the offset of N.  Stop at the first non-nil answer of FN and return it."
 
 (defun nelisp--tp-build (nodes)
   "A balanced tree from the list NODES of fresh childless nodes, in order, in O(n)."
-  (let* ((n (length nodes)) (v (make-vector n nil)) (i 0) (l nodes) (maxd 1) (k n))
-    (while l (aset v i (car l)) (setq i (1+ i) l (cdr l)))
-    (while (> k 0) (setq maxd (1+ maxd) k (/ k 2)))
-    (nelisp--tp-build-range v 0 n 0 maxd (/ 2147483647 (1+ maxd)))))
+  (cond
+   ((null nodes) nil)
+   ((null (cdr nodes))
+    ;; The single childless node is already the tree. Use the same
+    ;; priority as build-range at depth zero with maxd = 2.
+    (let ((node (car nodes)) (band (/ 2147483647 3)))
+      (setq nelisp--tp-seed (% (* nelisp--tp-seed 48271) 2147483647))
+      (aset node 5 (+ (* 2 band) (% nelisp--tp-seed band)))
+      node))
+   (t
+    (let* ((n (length nodes)) (v (make-vector n nil)) (i 0) (l nodes) (maxd 1) (k n))
+      (while l (aset v i (car l)) (setq i (1+ i) l (cdr l)))
+      (while (> k 0) (setq maxd (1+ maxd) k (/ k 2)))
+      (nelisp--tp-build-range v 0 n 0 maxd (/ 2147483647 (1+ maxd)))))))
 
 (defun nelisp--tp-pad (root total)
   "Return ROOT adjusted to cover exactly TOTAL characters (nil when TOTAL <= 0)."
