@@ -85,5 +85,6 @@ rmj4	1	126032563
 rcj	1	36606602
 pps	4	199504344
 ppc	4	305387768
-lff	1	546820945
-dgm	100	4702337
+# Loader regression rows measured on r91 with GNU 31.1 vendor bytecode.
+lff	1	548622263
+dgm	100	4683196
