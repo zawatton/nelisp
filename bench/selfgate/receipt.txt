@@ -1,0 +1,122 @@
+selfgate-receipt v1
+status: FAIL
+tree: 843617c6d1bd644b2c6345dd0d1fee90e94bbca5
+commit: acc0e8afe65636df69029d8344515a03b255353d
+base: 76bd2750bcd63d0671edf89e743f076698c46753
+targets: none
+date: 2026-12-08T23:30Z
+ok vendor
+ok rust
+ok pins
+ok goldens (0 checked with GNU Emacs 31.1)
+FAIL par: rows failing that pass on the base: par-fxenv
+ok bare boot (bare-cl-subseq bare-compile-nelc bare-compile-neln)
+ok size (payload 12120791, base 12142181, delta -21390)
+ok unsafe (4 <= base 4)
+FAIL ir: fa +0.31% (136178 vs 135753 Ir), limit +0.3%
+FAIL ir: cmdp +0.78% (20622360 vs 20462595 Ir), limit +0.3%
+ir rows: mapc +0.00% la +0.03% vp +0.08% hp +0.00% sm -0.01% dv +0.01% fa +0.31% sl +0.05% pe -0.01% native-fx +0.00% df +0.00% rd +0.00% ri +0.00% sf +0.01% mc -0.00% bs -0.09% pp -0.08% fs -0.04% fl -0.02% jp -0.00% js +0.11% sk -0.38% cs +0.01% fw -0.17% bw -0.24% cap +0.05% wtb +0.01% blv +0.01% dfv +0.01% wlp +0.00% to -0.01% spp +0.00% cmps +0.17% csv +0.20% gcp -0.01% cup -0.01% ucj +0.00% pbs -0.02% pbb -0.06% ac -0.01% ap -0.05% cb +0.00% fx -0.02% sps -0.03% aca +0.17% apr -0.00% fne -0.02% smf +0.00% smg +0.00% dcl -0.02% dcl-eval -0.00% dcl-elc +0.04% tadd +0.00% tsub +0.01% cpt +0.04% cpl +0.05% cic +0.02% cob +0.00% rmj +0.01% rmj4 -0.00% rcj -0.01% pps -0.00% ppc -0.01% dvr +0.00% dcn +0.01% sfa -0.00% fss -0.02% fxw -1.02% tbi -0.00% fxi -0.13% ad -0.00% cdv +0.05% cdf +0.01% cdl -0.11% trl -0.17% rhk -0.00% efd +0.06% dfr -3.89% sle -0.04% eld -0.38% cdr +0.07% md5l +0.00% maw -0.00% cmdp +0.78% fsx -0.03%
+ir-table:
+  mapc	81195	81198	+0.00
+  la	62459	62477	+0.03
+  vp	1301	1302	+0.08
+  hp	1341	1341	+0.00
+  sm	12893	12892	-0.01
+  dv	8390	8391	+0.01
+  fa	135753	136178	+0.31
+  sl	1917	1918	+0.05
+  pe	462822	462791	-0.01
+  native-fx	3389	3389	+0.00
+  df	614166	614174	+0.00
+  rd	37574712613	37574719387	+0.00
+  ri	1897128878	1897160548	+0.00
+  sf	766075660	766145544	+0.01
+  mc	363147914	363147361	-0.00
+  bs	97473277	97388215	-0.09
+  pp	15018059	15006597	-0.08
+  fs	242176872	242083672	-0.04
+  fl	1288478332	1288170686	-0.02
+  jp	151505832	151503178	-0.00
+  js	84913969	85008283	+0.11
+  sk	794290576	791298988	-0.38
+  cs	14796	14797	+0.01
+  fw	39673	39604	-0.17
+  bw	40019	39923	-0.24
+  cap	788662	789055	+0.05
+  wtb	1468986	1469190	+0.01
+  blv	14541	14542	+0.01
+  dfv	12894	12895	+0.01
+  wlp	12065	12065	+0.00
+  to	7845	7844	-0.01
+  spp	11211	11211	+0.00
+  cmps	51453	51541	+0.17
+  csv	125465	125716	+0.20
+  gcp	41191	41187	-0.01
+  cup	47285	47281	-0.01
+  ucj	8001	8001	+0.00
+  pbs	676432	676326	-0.02
+  pbb	12767266	12759271	-0.06
+  ac	7094	7093	-0.01
+  ap	2049	2048	-0.05
+  cb	681	681	+0.00
+  fx	4024	4023	-0.02
+  sps	99694	99669	-0.03
+  aca	479992961	480794990	+0.17
+  apr	10977432	10977231	-0.00
+  fne	82084	82066	-0.02
+  smf	14264	14264	+0.00
+  smg	21533	21533	+0.00
+  dcl	2184504	2184104	-0.02
+  dcl-eval	2870772	2870682	-0.00
+  dcl-elc	309745101	309873280	+0.04
+  tadd	85339	85341	+0.00
+  tsub	81444	81454	+0.01
+  cpt	26107853	26117644	+0.04
+  cpl	18858592	18867908	+0.05
+  cic	9686108	9688494	+0.02
+  cob	405624407	405638993	+0.00
+  rmj	31185744	31188987	+0.01
+  rmj4	124580882	124577319	-0.00
+  rcj	36577654	36575763	-0.01
+  pps	30749467	30748191	-0.00
+  ppc	61822384	61815438	-0.01
+  dvr	19287	19287	+0.00
+  dcn	19388	19389	+0.01
+  sfa	162096	162095	-0.00
+  fss	445662	445570	-0.02
+  fxw	23619037	23377873	-1.02
+  tbi	16046231	16045772	-0.00
+  fxi	196193350	195931308	-0.13
+  ad	45214	45213	-0.00
+  cdv	125138	125201	+0.05
+  cdf	562173	562210	+0.01
+  cdl	126397043	126254988	-0.11
+  trl	264983744	264525449	-0.17
+  rhk	190078	190069	-0.00
+  efd	262681	262839	+0.06
+  dfr	1033386	993238	-3.89
+  sle	5338260	5336274	-0.04
+  eld	15415948	15357157	-0.38
+  cdr	119791	119874	+0.07
+  md5l	42581444	42581749	+0.00
+  maw	52893875	52893754	-0.00
+  cmdp	20462595	20622360	+0.78
+  fsx	644579052	644392980	-0.03
+
+Control notes
+
+Untouched r100 (76bd2750b) and the candidate ran the no-target gate using
+GNU Emacs 31.1 and Callgrind 3.24.0 in the same Cloud environment.
+All 85 instruction rows were within +0.3% of the untouched control.
+The largest increase against that control was +0.12345% (csv).
+
+| Row | Pinned | Untouched r100 | Candidate | Ir vs untouched r100 |
+| --- | --- | --- | --- | --- |
+| par-fxenv P2 | t (ratio < 1.5) | t in full gate, nil in 6/48 repeats, 1,701,628,409 Ir | nil in full gate, nil in 4/48 repeats, 1,701,633,793 Ir | +0.00032% |
+| fa | 135,753 Ir/call | 136,182 Ir/call | 136,178 Ir/call | -0.00294% |
+| cmdp | 20,462,595 Ir/call | 20,615,728 Ir/call | 20,622,360 Ir/call | +0.03217% |
+
+P2 compares wall-clock durations of two equivalent closures. The same
+fixture was rerun with four interleaved base/candidate pairs sharing one
+CPU. P2 instruction counts subtract the fixture prefix from the complete
+fixture on each build. The other 19 par-fxenv checks matched GNU.
