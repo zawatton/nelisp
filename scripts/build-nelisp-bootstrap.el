@@ -2030,6 +2030,25 @@ strings or comments, and calls with any non-literal argument, are kept."
           (unless (search-forward original end t)
             (error "GNU custom-add-to-group lookup changed in %s" file))
           (replace-match replacement t t))
+        ;; Keep the theme update on bytecode. The generic FX interpreter
+        ;; otherwise rechecks cons dependency records on each Custom setter
+        ;; call, with a cost sensitive to the baked heap layout.
+        (let* ((theme-source
+                (nelisp-vendor-source-forms
+                 "vendor/staged-emacs-lisp/custom.el" '(custom-push-theme) file))
+               (fixtures (nelisp-prelude-bytecode-read-parity-fixtures
+                          (expand-file-name "test/nelisp-prelude-bytecode-parity-fixtures.tsv"
+                                            nelisp-bootstrap-repo-root)))
+               (compiled (nelisp-prelude-bytecode-transform theme-source rel fixtures)))
+          (when (= (nth 1 compiled) 1)
+            (let* ((form (car (read-from-string (car compiled))))
+                   (definition (nth 2 form))
+                   ;; Like the source defun, record the definition in load history.
+                   (replacement (prin1-to-string (cons 'defalias (cdr definition)))))
+              (goto-char start)
+              (unless (search-forward (string-trim-right theme-source) nil t)
+                (error "GNU custom-push-theme is missing from %s" file))
+              (replace-match replacement t t))))
         (goto-char (point-max))))
      ((equal rel "vendor/emacs-lisp/startup.el")
       (let* ((name 'normal-top-level-add-subdirs-to-load-path)
