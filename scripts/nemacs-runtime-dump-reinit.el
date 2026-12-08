@@ -251,7 +251,9 @@ Tramp, Flycheck and Eat loads.")
                     ;; The GNU constructor dynamically binds the keys seen in
                     ;; each menu. Compile its existing closure, including
                     ;; that binding and the captured filter, for the byte VM.
-                    easy-menu-create-menu))
+                    easy-menu-create-menu
+                    ;; mapcar calls this on each item, including cache hits.
+                    easy-menu-convert-item))
       (let* ((fn (symbol-function name))
              (body (and (fboundp 'nelisp--closure-cons)
                         (nthcdr 3 (nelisp--closure-cons fn))))

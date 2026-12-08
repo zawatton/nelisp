@@ -34,3 +34,16 @@
 (prin1 (list :invisible (easy-menu-create-menu "Invisible"
                                                '(:visible nil ["P Gone" ignore t]))))
 (terpri)
+
+(let* ((spec '(["P Same" ignore t]
+               ("P Nested" ["P Child" ignore t])
+               ["P Same" keyboard-quit :help "Duplicate label"]))
+       (first (easy-menu-create-menu "Cache" spec))
+       (second (easy-menu-create-menu "Cache" (copy-tree spec t))))
+  (prin1 (list :cache (byte-code-function-p (symbol-function 'easy-menu-convert-item))
+               (eq first second)
+               (eq (nth 2 first) (nth 2 second))
+               (eq (nth 3 first) (nth 3 second))
+               (equal (nth 4 first) (nth 4 second))
+               (car (nth 4 first))))
+  (terpri))
