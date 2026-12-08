@@ -1,6 +1,7 @@
 ;;; par-startup-reinit1.el --- runtime dump relocation and path helpers -*- lexical-binding: t; -*-
 
 (defvar invocation-directory)
+(defvar native-comp-enable-subr-trampolines)
 (defvar nemacs-runtime-dump-reinit--bake-root)
 (defvar nemacs-runtime-dump-reinit--lisp-subdirectories)
 
@@ -10,7 +11,9 @@
         nil t t))
 
 (defun par-startup-reinit1--row (name paths expected)
-  (let ((load-path paths))
+  ;; GNU's system-name trampoline would need comp-run from the real load path.
+  (let ((load-path paths)
+        (native-comp-enable-subr-trampolines nil))
     (nemacs-runtime-dump-reinit)
     (prin1 (list name (equal load-path expected)
                  (equal load-path (reverse expected))))
