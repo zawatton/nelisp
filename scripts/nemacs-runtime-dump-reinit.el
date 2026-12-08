@@ -227,7 +227,7 @@ Tramp, Flycheck and Eat loads.")
         (garbage-collect)))))
 
 (defun nemacs-runtime-dump-reinit-prepare (root)
-  "Byte-compile reinit helpers and record the load path for ROOT."
+  "Byte-compile startup functions and record the load path for ROOT."
   (require 'bytecomp)
   (let ((pin-file (expand-file-name "tools/ai/compall-baked-pin.txt" root))
         (had-log (get-buffer byte-compile-log-buffer))
@@ -247,7 +247,11 @@ Tramp, Flycheck and Eat loads.")
                     nemacs-runtime-dump-reinit--relocate
                     nemacs-runtime-dump-reinit--relocate-tree
                     nemacs-runtime-dump-reinit--relocate-load-path
-                    nemacs-runtime-dump-reinit))
+                    nemacs-runtime-dump-reinit
+                    ;; The GNU constructor dynamically binds the keys seen in
+                    ;; each menu. Compile its existing closure, including
+                    ;; that binding and the captured filter, for the byte VM.
+                    easy-menu-create-menu))
       (let* ((fn (symbol-function name))
              (body (and (fboundp 'nelisp--closure-cons)
                         (nthcdr 3 (nelisp--closure-cons fn))))
