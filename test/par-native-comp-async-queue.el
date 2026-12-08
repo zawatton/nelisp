@@ -17,6 +17,14 @@
        (local (fboundp 'nelisp--native-subr-create))
        (broken (equal (getenv "NELISP_TEST_BREAK_ELN_PROBE") "1"))
        (require-native (equal (getenv "NELISP_TEST_REQUIRE_ELN") "1"))
+       (break-loader
+        (lambda (command)
+          (append (butlast command)
+                  (list (prin1-to-string
+                         `(progn
+                            (require 'emacs-cc-comp-2)
+                            (advice-add 'native-elisp-load :override #'ignore)
+                            ,(read (car (last command)))))))))
        ;; Check the loader and linker directly.  Availability and the
        ;; async outputs are both under test, so neither is the oracle.
        (expected (or (not local)
@@ -38,8 +46,7 @@
             (insert ";;; -*- lexical-binding: t; -*-\n"
                     "(defun par-async-" (file-name-base file) " () 17)\n")))
         (when (and local broken)
-          (require 'emacs-cc-comp-2)
-          (advice-add 'native-elisp-load :override #'ignore))
+          (advice-add 'nelisp-comp-async--command :filter-return break-loader))
         (let* ((list-result (native-compile-async (list a b) nil))
                (directory-result (native-compile-async tree nil))
                (tree-result (native-compile-async tree t))
@@ -83,5 +90,5 @@
                        (null comp-files-queue)))
           (terpri)))
     (when (and local broken)
-      (advice-remove 'native-elisp-load #'ignore))
+      (advice-remove 'nelisp-comp-async--command break-loader))
     (delete-directory root t)))
