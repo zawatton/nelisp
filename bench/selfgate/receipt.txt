@@ -1,0 +1,112 @@
+selfgate-receipt v1
+status: FAIL
+tree: 8f93f3e60ad1ab5e2ae484c6d422762787ddd3ad
+commit: df80550a144c709609aa65f2792dfbf4fa3ab5a7
+base: 431f77b5d71ded84baafd5a75a19bb8ed0772b07
+targets: sm smf smg ad
+date: 2026-12-08T09:01Z
+ok vendor
+ok rust
+ok pins
+ok goldens (1 checked with GNU Emacs 31.1)
+FAIL par: rows failing that pass on the base: par-fx-warm-dump
+ok size (payload 12119567, base 12142181, delta -22614)
+ok unsafe (4 <= base 4)
+FAIL ir: aca +26.90% (639219638 vs 503718649 Ir), limit +0.3%
+FAIL ir: dcl +42.00% (3259787 vs 2295604 Ir), limit +0.3%
+FAIL ir: dcl-eval +73.21% (5159076 vs 2978424 Ir), limit +0.3%
+FAIL ir: cic +0.36% (10538133 vs 10500270 Ir), limit +0.3%
+FAIL ir: dvr +inf% (18932 vs 0 Ir), limit +0.3%
+FAIL ir: dcn +inf% (19034 vs 0 Ir), limit +0.3%
+FAIL ir: fxw +128.37% (69381896 vs 30381694 Ir), limit +0.3%
+ir rows: mapc -0.00% la -0.39% vp +0.00% hp +0.15% sm -1.65% dv +0.04% fa +0.01% sl +0.00% pe -0.14% native-fx +0.00% df -0.10% rd +0.00% ri +0.00% sf +0.00% mc -0.00% bs -0.15% pp -0.19% fs -0.14% fl -0.04% jp -0.00% js +0.06% sk -0.54% cs +0.01% fw -0.22% bw -0.20% cap -0.03% wtb +0.08% blv +0.01% dfv +0.00% wlp +0.00% to +0.03% spp +0.00% cmps +0.02% csv -0.19% gcp -0.01% cup -0.01% ucj +0.00% pbs -0.00% pbb -0.01% ac +0.03% ap +0.00% cb +0.00% fx +0.00% sps -1.38% aca +26.90% apr -0.27% fne -0.30% smf -3.92% smg -2.61% dcl +42.00% dcl-eval +73.21% dcl-elc -7.65% tadd -0.00% tsub -0.00% cpt -0.01% cpl -0.01% cic +0.36% cob +0.00% rmj -0.92% rmj4 -0.95% rcj -0.04% pps +0.02% ppc -0.00% dvr +inf% dcn +inf% sfa -0.13% fss -0.07% fxw +128.37% ad -1.42%
+ir-table:
+  mapc	81197	81193	-0.00
+  la	62777	62535	-0.39
+  vp	1302	1302	+0.00
+  hp	1339	1341	+0.15
+  sm	13120	12903	-1.65
+  dv	8394	8397	+0.04
+  fa	139202	139209	+0.01
+  sl	1918	1918	+0.00
+  pe	463178	462544	-0.14
+  native-fx	3389	3389	+0.00
+  df	1191828	1190633	-0.10
+  rd	37574688284	37575016576	+0.00
+  ri	1900032607	1900077264	+0.00
+  sf	766073808	766081895	+0.00
+  mc	363148177	363148033	-0.00
+  bs	502323274	501546231	-0.15
+  pp	77105875	76962181	-0.19
+  fs	735627625	734621642	-0.14
+  fl	1999714202	1998914784	-0.04
+  jp	151450189	151447293	-0.00
+  js	84958038	85005338	+0.06
+  sk	861448467	856811447	-0.54
+  cs	14796	14797	+0.01
+  fw	39688	39602	-0.22
+  bw	40010	39929	-0.20
+  cap	789056	788788	-0.03
+  wtb	1498743	1499959	+0.08
+  blv	14539	14541	+0.01
+  dfv	12894	12894	+0.00
+  wlp	12065	12065	+0.00
+  to	7843	7845	+0.03
+  spp	11210	11210	+0.00
+  cmps	52809	52821	+0.02
+  csv	145034	144755	-0.19
+  gcp	41210	41206	-0.01
+  cup	47305	47301	-0.01
+  ucj	8013	8013	+0.00
+  pbs	676294	676275	-0.00
+  pbb	12760043	12758680	-0.01
+  ac	7096	7098	+0.03
+  ap	2049	2049	+0.00
+  cb	681	681	+0.00
+  fx	4024	4024	+0.00
+  sps	108307	106812	-1.38
+  aca	503718649	639219638	+26.90
+  apr	11499948	11468795	-0.27
+  fne	83505	83256	-0.30
+  smf	14488	13920	-3.92
+  smg	21761	21194	-2.61
+  dcl	2295604	3259787	+42.00
+  dcl-eval	2978424	5159076	+73.21
+  dcl-elc	322818590	298114899	-7.65
+  tadd	85343	85342	-0.00
+  tsub	81453	81449	-0.00
+  cpt	26138487	26136636	-0.01
+  cpl	18890931	18888846	-0.01
+  cic	10500270	10538133	+0.36
+  cob	408535955	408547695	+0.00
+  rmj	31545172	31253895	-0.92
+  rmj4	126031345	124832298	-0.95
+  rcj	36624643	36609892	-0.04
+  pps	199470627	199501631	+0.02
+  ppc	305399838	305395284	-0.00
+  dvr	0	18932	+inf
+  dcn	0	19034	+inf
+  sfa	286147	285764	-0.13
+  fss	667911	667473	-0.07
+  fxw	30381694	69381896	+128.37
+  ad	45572	44924	-1.42
+
+notes:
+  Untouched r92 runtime 431f77b5d71ded84baafd5a75a19bb8ed0772b07.
+  Callgrind ran on CPU 1 for the control and CPU 0 for the candidate.
+  row	pinned baseline Ir	untouched base Ir	candidate Ir
+  Both runs reported FAIL par: rows failing that pass on the base: par-fx-warm-dump.
+  aca	503718649	639718905	639219638
+  dcl	2295604	3259567	3259787
+  dcl-eval	2978424	5159003	5159076
+  dvr	0	18933	18932
+  dcn	0	19033	19034
+  fxw	30381694	69371697	69381896
+  Blocking candidate-only failure, outside the waiver rule.
+  cic	10500270	10518018	10538133
+  cic is +0.191% versus local r92 and fails the pinned threshold.
+  Three paired rechecks on CPU 2:
+  cic control 10513887, 10513521, 10512227
+  cic candidate 10540056, 10543711, 10532638
+  A separate Callgrind pair attributed the increase mainly to
+  hash-table reindexing and hashing in the completion workload.
