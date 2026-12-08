@@ -111,8 +111,8 @@ VALUE, and optionally FRAME."
 (defun emacs-faces--native-attribute-around (original face attribute value
                                                      &optional frame)
   "Record FACE only when setting ATTRIBUTE changes its native value.
-ORIGINAL is `internal-set-lisp-face-attribute'.  FRAME 0 snapshots the
-global value and all live frames.  Once a real mutation is pending, later
+ORIGINAL is the low-level face setter.  FRAME 0 snapshots the global
+value and all live frames.  Once a real mutation is pending, later
  setters join that invalidation batch without taking redundant snapshots."
   (if (or emacs-faces--invalidation-pending
           (not (or (eq face 'cursor)
@@ -185,8 +185,12 @@ natively changed faces for the resolver."
   "Invalidate face caches at the low-level mutation boundaries.
 The public `set-face-attribute' row is pinned in the bake and must not
 be advised; these lower-level functions are not pinned providers."
-  (dolist (entry '((face-spec-recalc emacs-faces--face-spec-recalc-after :after)
-                   (internal-set-lisp-face-attribute
+  ;; In NeLisp the worker handles each frame separately.  Record every
+  ;; successful write, even if a later frame in a broadcast signals.
+  (dolist (entry `((face-spec-recalc emacs-faces--face-spec-recalc-after :after)
+                   (,(if (fboundp 'emacs-cc-xfaces-1--set-attribute)
+                         'emacs-cc-xfaces-1--set-attribute
+                       'internal-set-lisp-face-attribute)
                     emacs-faces--native-attribute-around :around)
                    (internal-copy-lisp-face emacs-faces--native-copy-after :after)))
     (let ((function (nth 0 entry))

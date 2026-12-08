@@ -810,7 +810,8 @@ autoloads the macro expander, so preload these at the same bundle boundary.")
   '("src/emacs-buffer.el" "src/emacs-command-loop.el"
     "src/emacs-redisplay.el" "src/emacs-undo.el" "src/emacs-window.el"
     "src/emacs-minibuffer.el" "src/emacs-cc-minibuf-1.el"
-    "src/emacs-cc-face-text-1.el" "src/emacs-help.el" "src/emacs-help-gui.el"
+    "src/emacs-cc-face-text-1.el" "src/emacs-cc-xfaces-1.el"
+    "src/emacs-help.el" "src/emacs-help-gui.el"
     "src/emacs-frame.el" "src/emacs-info.el" "src/emacs-process-events.el"
     "src/emacs-shell-command.el" "src/emacs-fileio-gui.el")
   "Core package members admitted to the compiled bootstrap.")
