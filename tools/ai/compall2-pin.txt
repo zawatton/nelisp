@@ -363,3 +363,4 @@ nelisp--syntax-comment-start
 nelisp--syntax-comment-end
 nelisp--syntax-skip-comment
 nelisp--syntax-comment-before
+nelisp--forward-comment-1

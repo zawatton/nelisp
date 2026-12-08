@@ -776,27 +776,34 @@ BACKWARD supplies the target point for GNU's backward fence matching."
          (t (setq cursor (1+ cursor))))))
     (cons cursor (= depth 0))))
 
+(declare-function nelisp--forward-comment-1 nil (buf hi pos &optional table))
+
 (defun emacs-syntax-table-forward-comment (count)
   "Skip COUNT comments in the current buffer, returning t on completion.
 Use the current syntax table, including paired, fenced, styled and nested
 comments.  Whitespace is skipped only while looking for the next comment."
   (unless (integerp count)
     (signal 'wrong-type-argument (list 'fixnump count)))
-  (let ((remaining (abs count)) (pos (point)) (lo (point-min))
-        (hi (point-max)) (done nil))
+  (let* ((remaining (abs count)) (pos (point)) (lo (point-min))
+         (hi (point-max)) (done nil)
+         (buffer (and (> count 0) (fboundp 'nelisp--forward-comment-1)
+                      (fboundp 'nelisp-buffer-p)
+                      (nelisp-buffer-p (current-buffer)) (current-buffer)))
+         (table (and buffer (emacs-syntax-table-current))))
     (while (and (> remaining 0) (not done))
       (if (>= count 0)
-          (progn
-            (while (and (< pos hi)
-                        (memq (logand (emacs-syntax-table--entry-at pos) 255)
-                              '(0 12)))
-              (setq pos (1+ pos)))
-            (let ((start (emacs-syntax-table--comment-start pos hi)))
-              (if (not start) (setq done t)
-                (let ((result (emacs-syntax-table--skip-comment pos hi start)))
-                  (setq pos (car result))
-                  (if (cdr result) (setq remaining (1- remaining))
-                    (setq done t))))))
+          (let ((result
+                 (if buffer
+                     (nelisp--forward-comment-1 buffer hi pos table)
+                   (while (and (< pos hi)
+                               (memq (logand (emacs-syntax-table--entry-at pos) 255)
+                                     '(0 12)))
+                     (setq pos (1+ pos)))
+                   (let ((start (emacs-syntax-table--comment-start pos hi)))
+                     (when start (emacs-syntax-table--skip-comment pos hi start))))))
+            (when result (setq pos (car result)))
+            (if (cdr result) (setq remaining (1- remaining))
+              (setq done t)))
         ;; Find a completed comment ending at point or in its trailing
         ;; whitespace.  GNU backward motion can begin inside a string or a
         ;; nested comment, so do not exclude candidates based on outer parse

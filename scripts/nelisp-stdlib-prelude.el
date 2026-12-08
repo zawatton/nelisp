@@ -18703,45 +18703,56 @@ list's close paren."
       (nelisp-goto-char (scan-sexps (nelisp-point buf) (or n 1)) buf))
     nil))
 
-(defun nelisp--forward-comment-1 (buf hi pos)
-  "From POS, skip whitespace, then -- if a comment follows -- skip that
-comment too, through its terminating newline.  Return (NEWPOS . SAW-P).
-
-Doc 205 P2: the leading loop accepts class `?>' as well as `?\\s'.  In the
-Emacs-Lisp syntax table a newline is class `?>' (comment-ender), NOT
-whitespace -- measured on both runtimes, which agree: space 32, tab 32,
-newline 62, `;' 60.  Testing only `?\\s' meant a buffer ending in a
-newline left point one short of `point-max', so `eobp' stayed nil, the
-caller's `while' ran once more and `read' hit `end-of-file'.  That is
-exactly how `nelisp-standalone--project-source' failed once Doc 205 P1's
-bridges let it get that far.
-
-Deciding by class rather than by comparing the character to `?\\n' is a
-judgement, not a measurement: both spellings match host Emacs 30.1 on all
-eight cases in the table (spaces-only, newline-only, trailing-newline,
-comment-only, comment+space, space-then-comment, at-end, two-comments).
-A syntax table that re-classes the newline should carry this predicate
-with it, which a literal `?\\n' would not.
-
-Accepting `?>' here does not disturb the comment-terminator loop below:
-that loop is only entered after a `?<' has been found, so a leading
-comment-ender is consumed as whitespace and a terminating one still ends
-its comment.
-
-`(< p hi)' is a contract, not a nicety -- `nelisp--motion-char-at'
-answers nil past the end and `nelisp--syntax-lookup' signals on nil."
-  (let ((p pos) (saw nil)
-        (text (nelisp-buffer-string buf)) (table (nelisp--syntax-current-table)))
-    (while (and (< p hi)
-                (let ((cl (if parse-sexp-lookup-properties (nelisp--syntax-class-at table text p) (nelisp--syntax-lookup table (aref text (1- p))))))
-                  (or (eq cl ?\s) (eq cl ?>))))
-      (setq p (1+ p)))
-    (when (and (< p hi) (eq (if parse-sexp-lookup-properties (nelisp--syntax-class-at table text p) (nelisp--syntax-lookup table (aref text (1- p)))) ?<))
-      (setq saw t)
-      (while (and (< p hi) (not (eq (if parse-sexp-lookup-properties (nelisp--syntax-class-at table text p) (nelisp--syntax-lookup table (aref text (1- p)))) ?>)))
-        (setq p (1+ p)))
-      (when (< p hi) (setq p (1+ p))))
-    (cons p saw)))
+(defun nelisp--forward-comment-1 (buf hi pos &optional table)
+  "Skip whitespace and one comment from POS in BUF, up to HI.
+Return (POSITION . FOUND), where FOUND is non-nil for a complete comment.
+A syntax-table property is constant within its text-property interval."
+  (let* ((p pos) (saw nil) (done nil)
+         (text (nelisp-buffer-string buf))
+         (table (or table (syntax-table)))
+         (ascii (nelisp--syntax-scan-ascii table))
+         (nelisp--syntax-plain-ascii ascii)
+         (nelisp--syntax-propertize-limit nil)
+         (property-end (if parse-sexp-lookup-properties p hi))
+         property)
+    (while (and (< p hi) (not done))
+      (when (>= p property-end)
+        (setq property (get-text-property p 'syntax-table)
+              property-end (next-property-change p nil hi)))
+      (let* ((ch (aref text (1- p)))
+             (entry (cond
+                     ((and (consp property) (integerp (car property))
+                           (< (logand (car property) 255) 16))
+                      property)
+                     ((and property (not (consp property))
+                           (nelisp--syntax-table-object-p property))
+                      (aref property ch))
+                     ((< ch 128) (aref ascii ch))
+                     (t (aref table ch))))
+             (raw (if (consp entry) (car entry) 0))
+             (class (logand raw 255))
+             (start (and (not saw)
+                         (or (= class 14) (>= raw 65536))
+                         (nelisp--syntax-comment-start table text p hi))))
+        ;; The common single-character style-a comment stays on the
+        ;; interval-based loop.  Delimiter flags and fences use the same
+        ;; boundaries as the sexp scanners.
+        (cond
+         (start
+          (let ((end (nelisp--syntax-comment-end table text (+ p (car start))
+                                                 hi (cadr start) (cddr start))))
+            (setq p (or end hi) saw end done t)))
+         ((and saw (>= raw 65536))
+          (let ((end (nelisp--syntax-comment-end table text p hi 0 nil)))
+            (setq p (or end hi) saw end done t)))
+         (saw
+          (setq p (1+ p) done (= class 12)))
+         ((or (= class 0) (and (= class 12) (= ch ?\n)))
+          (setq p (1+ p)))
+         ((= class 11)
+          (setq p (1+ p) saw t))
+         (t (setq done t)))))
+    (cons p (and saw done))))
 
 (unless (fboundp 'forward-comment)
   (defun forward-comment (count)
