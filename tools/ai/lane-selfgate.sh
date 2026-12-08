@@ -180,9 +180,8 @@ ir_once() {
       --eval "(progn (nemacs-runtime-dump-reinit) (load \"$PWD/tools/ai/selfgate/ir-rows.el\" nil t t)$extra (selfgate-run))" \
       </dev/null 2>&1 ) | awk -v row="$1" '
       /^ELD-COMPLETE$/ { complete = 1 }
-      /^COMPILED-LOAD-COMPLETE$/ { complete = 1 }
       /refs:/ { gsub(",", "", $NF); refs = $NF }
-      END { if ((row != "eld" && row != "ld400" && row != "ld1") || complete) print refs }'
+      END { if (row != "eld" || complete) print refs }'
 }
 # Row sk loads generated sources; generate them outside the measured process.
 export SELFGATE_SKDIR=$work/sk

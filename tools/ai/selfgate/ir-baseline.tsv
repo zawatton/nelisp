@@ -108,6 +108,7 @@ maw	20	52891904
 cmdp	10	20456951
 fsx	1	644568316
 mle	100	8366549
-# First compiled definitions and one-form loads, measured on untouched r101.
-ld400	1	54514560
-ld1	50	1285144
+# Compiled load and Transient require, measured on untouched r101 (31513329d).
+ld400	1	54517651
+ld1	50	1284420
+rqtr	1	4368149894
