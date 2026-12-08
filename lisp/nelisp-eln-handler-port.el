@@ -172,9 +172,10 @@ chain never reaches a landing."
     (dolist (record popped)
       (when (nelisp-eln-handler-substrate-block-live-p (plist-get record :block))
         (nelisp-eln-handler-substrate-release-block (plist-get record :block))))
-    (dolist (block (plist-get frame :landed-blocks))
-      (when (nelisp-eln-handler-substrate-block-live-p block)
-        (nelisp-eln-handler-substrate-release-block block)))
+    (dolist (record (plist-get frame :landed-blocks))
+      (let ((block (plist-get record :block)))
+        (when (nelisp-eln-handler-substrate-block-live-p block)
+          (nelisp-eln-handler-substrate-release-block block))))
     (nelisp-eln-handler-port--frame-put frame :landed-blocks nil)
     (nelisp-eln-handler-port--frame-put frame :native-handlers remaining)
     remaining))
@@ -203,7 +204,10 @@ condition list or catch tag."
       (nelisp-eln-handler-port--frame-put
        frame :native-handlers
        (cons (list :block block :type type :tag tag :tag-word tag-word
-                   :pdlcount pdlcount :sp (plist-get frame :entry-sp))
+                   :pdlcount pdlcount :sp (plist-get frame :entry-sp)
+                   ;; Subsequent safepoints replace the current map.  Keep
+                   ;; this continuation's snapshot until its block retires.
+                   :roots (plist-get frame :safepoint-roots))
              records))
       (nelisp-eln-handler-port--set-handlerlist block)
       block)))
@@ -430,7 +434,7 @@ native frame is resumed by its bridge before reaching this boundary."
     (nelisp-eln-handler-port--set-handlerlist block)
     (nelisp-eln-handler-port--frame-put frame :native-handlers rest)
     (nelisp-eln-handler-port--frame-put
-     frame :landed-blocks (cons block (plist-get frame :landed-blocks)))
+     frame :landed-blocks (cons target (plist-get frame :landed-blocks)))
     (nelisp-eln-handler-port--frame-put
      frame :handler-landings (1+ (or (plist-get frame :handler-landings) 0)))
     (let ((resume (nelisp-eln-handler-port--resume-block))
@@ -534,9 +538,10 @@ native code should have left it (a handler unpopped, or a moved head)."
     (dolist (record records)
       (when (nelisp-eln-handler-substrate-block-live-p (plist-get record :block))
         (nelisp-eln-handler-substrate-release-block (plist-get record :block))))
-    (dolist (block (plist-get frame :landed-blocks))
-      (when (nelisp-eln-handler-substrate-block-live-p block)
-        (nelisp-eln-handler-substrate-release-block block)))
+    (dolist (record (plist-get frame :landed-blocks))
+      (let ((block (plist-get record :block)))
+        (when (nelisp-eln-handler-substrate-block-live-p block)
+          (nelisp-eln-handler-substrate-release-block block))))
     (dolist (block (plist-get frame :dummy-blocks))
       (when (nelisp-eln-handler-substrate-block-live-p block)
         (nelisp-eln-handler-substrate-release-block block)))

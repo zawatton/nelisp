@@ -484,7 +484,7 @@ throw is captured from the runtime stash while it passes this function's
           (nelisp-eln-callable-import--suppressed-answer frame descriptor))
       ;; Doc 210 S9: capture this callback's adapter stack pointer before
       ;; anything can call back into native code and overwrite it.
-      (when (plist-get frame :handler-range)
+      (when (or (plist-get frame :handler-range) (plist-get frame :root-maps))
         (setq frame (nelisp-eln-callable-import--frame-put
                      frame :entry-sp
                      (nelisp-eln-callable-import--handler-hook
@@ -662,7 +662,7 @@ list, removing each only after its own release succeeded (as
 
 (defun nelisp-eln-callable-import--call-unary
     (capability implementation argument &optional convention arity constants
-                ports extra-arguments handler-options)
+                ports extra-arguments handler-options root-maps)
   "Call authenticated tail-import CAPABILITY with ARGUMENT via IMPLEMENTATION.
 EXTRA-ARGUMENTS, when non-nil, lists further Lisp arguments passed after
 ARGUMENT (a binary multi-import body; see
@@ -687,7 +687,9 @@ CONDITION_CASE handlers (Doc 210 S9): a plist naming the loaded artifact
 \(:handle HANDLE) whose `_setjmp' binding and handler chain are verified
 first.  The activation's port for `push_handler' mints the handlers, the
 dispatcher offers matching errors to them, and the activation retires
-fail-closed if a handler is left unpopped."
+fail-closed if a handler is left unpopped.
+ROOT-MAPS is the admitted vector of safepoint maps.  Each entry is a vector
+of physical slot IDs in the order the emitter packs them for the root port."
   (unless (fboundp 'nelisp-native-load--symbol-addr)
     (require 'nelisp-native-load))
   (when nelisp-eln-callable-import--pending-cleanups
@@ -737,6 +739,7 @@ fail-closed if a handler is left unpopped."
                                    :arity (or arity 1)
                                    :constants constants
                                    :ports ports
+                                   :root-maps root-maps :safepoint-roots nil
                                    :result-activations nil
                                    :argument-activation argument-activation
                                    :result-unit result-unit)
