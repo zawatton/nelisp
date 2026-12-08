@@ -49,6 +49,7 @@
          (argv (split-string (or (nelisp--syscall-read-file "/proc/self/cmdline" t) "")
                              "\0" t))
          (dump (cadr (member "--cold-load-from" argv)))
+         (program (expand-file-name "worker.el" directory))
          (form `(progn
                   (when (fboundp 'nemacs-runtime-dump-reinit)
                     (nemacs-runtime-dump-reinit))
@@ -58,20 +59,41 @@
                                             ',native-comp-eln-load-path
                                             ,native-comp-always-compile))))
     (unless binary (error "Cannot locate the current NeLisp executable"))
+    (let ((coding-system-for-write 'utf-8-unix)
+          (print-length nil)
+          (print-level nil))
+      (with-temp-file program
+        (insert ";;; -*- lexical-binding: t; coding: utf-8-unix -*-\n")
+        (prin1 form (current-buffer))
+        (terpri (current-buffer))))
     (append (list binary)
             (when dump
               (list "--cold-load-from"
                     (expand-file-name dump (nelisp--syscall-readlink "/proc/self/cwd"))))
-            (list "--eval" (prin1-to-string form)))))
+            (list "-l" program))))
 
-(defun nelisp-comp-async--cleanup (directory buffer)
+(defun nelisp-comp-async--exit-diagnostic (process stderr)
+  "Describe a worker that exited before reporting its outcome."
+  (let ((status (format "worker exited with status %s" (process-exit-status process))))
+    (with-current-buffer stderr
+      (save-excursion
+        (goto-char (point-min))
+        (forward-line 3)
+        (let ((end (min (point) (+ (point-min) 1024))))
+          (if (= end (point-min)) status
+            (concat status ": "
+                    (string-trim-right
+                     (buffer-substring-no-properties (point-min) end)))))))))
+
+(defun nelisp-comp-async--cleanup (directory buffer stderr)
   (when (buffer-live-p buffer) (kill-buffer buffer))
+  (when (buffer-live-p stderr) (kill-buffer stderr))
   (when (file-directory-p directory) (delete-directory directory t)))
 
 (defun nelisp-comp-async--done (process _event)
   (when-let ((job (and (not (process-live-p process))
                       (gethash process nelisp-comp-async--workers))))
-    (pcase-let ((`(,file ,load ,directory ,buffer) job))
+    (pcase-let ((`(,file ,load ,directory ,buffer ,stderr) job))
       (remhash process nelisp-comp-async--workers)
       (remhash file comp-async-compilations)
       (unwind-protect
@@ -87,7 +109,7 @@
                       file (format "%s %s"
                                    (if (eq status 'compiled) "compiled to" "using cached")
                                    output))
-                     (comp--accept-and-process-async-output process)
+                     (nelisp-comp-async--report-output process buffer stderr)
                      (when (and load output)
                        (require 'emacs-cc-comp-2)
                        (native-elisp-load output (eq load 'late))))
@@ -95,15 +117,21 @@
                     (`(failed ,reason) (nelisp-comp-async--fallback file reason t))
                     (_
                      (nelisp-comp-async--fallback
-                      file (if (and (buffer-live-p buffer) (> (buffer-size buffer) 0))
-                               (with-current-buffer buffer (buffer-string))
-                             (format "worker exited with status %s and no result"
-                                     (process-exit-status process)))
-                      t))))
+                      file (nelisp-comp-async--exit-diagnostic process stderr))
+                     (nelisp-comp-async--report-output process buffer stderr))))
               (error (nelisp-comp-async--fallback file (error-message-string err))))
             (run-hook-with-args 'native-comp-async-cu-done-functions file))
-        (nelisp-comp-async--cleanup directory buffer)
+        (nelisp-comp-async--cleanup directory buffer stderr)
         (nelisp-comp-async--schedule)))))
+
+(defun nelisp-comp-async--report-output (process buffer stderr)
+  ;; GNU's scanner expects both streams in the process buffer. Keep them
+  ;; separate until the sentinel so launch diagnostics can quote stderr.
+  (with-current-buffer buffer
+    (goto-char (point-max))
+    (unless (bolp) (insert "\n"))
+    (insert-buffer-substring stderr))
+  (comp--accept-and-process-async-output process))
 
 (defun nelisp-comp-async--shutdown ()
   (setq nelisp-comp-async--stopping t)
@@ -111,33 +139,35 @@
   (maphash (lambda (process job)
              (set-process-sentinel process #'ignore)
              (when (process-live-p process) (delete-process process))
-             (nelisp-comp-async--cleanup (nth 2 job) (nth 3 job)))
+             (apply #'nelisp-comp-async--cleanup (cddr job)))
            nelisp-comp-async--workers)
   (clrhash nelisp-comp-async--workers))
 
 (defun nelisp-comp-async--start (file load)
   (let ((source (expand-file-name file))
-        directory buffer process)
+        directory buffer stderr process)
     (unwind-protect
         (progn
           (let ((cache (file-name-directory (nelisp--native-probe-stamp))))
             (make-directory cache t)
             (setq directory (make-temp-file (expand-file-name ".worker-" cache) t)))
-          (setq buffer (generate-new-buffer " *nelisp-native-worker*"))
+          (setq buffer (generate-new-buffer " *nelisp-native-worker*")
+                stderr (generate-new-buffer " *nelisp-native-worker-stderr*"))
           (let ((default-directory invocation-directory))
             ;; The generic process facade can fall back to a synchronous
             ;; call. Async native compilation must never take that route.
             (setq process (emacs-process--native-start
                            "nelisp-native-compile" buffer
                            (nelisp-comp-async--command source load directory)
-                           nil #'nelisp-comp-async--done)))
+                           nil #'nelisp-comp-async--done nil stderr)))
           (unless process (error "Native asynchronous process start is unavailable"))
           (set-process-query-on-exit-flag process nil)
           (puthash file process comp-async-compilations)
-          (puthash process (list file load directory buffer) nelisp-comp-async--workers)
+          (puthash process (list file load directory buffer stderr)
+                   nelisp-comp-async--workers)
           (nelisp-comp-async--log file "compiling"))
       (unless process
-        (when directory (nelisp-comp-async--cleanup directory buffer))))))
+        (when directory (nelisp-comp-async--cleanup directory buffer stderr))))))
 
 (defun nelisp-comp-async--step ()
   (setq nelisp-comp-async--timer nil)
