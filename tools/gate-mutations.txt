@@ -731,7 +731,7 @@ standalone-reader-winpath-smoke|scripts/nelisp-stdlib-prelude.el|s#(concat b "/"
 # GREEN restored:
 #   [defvar-alloc-smoke] PASS: per-form=108 budget=200 keep-ok=t
 #     const-ok=t pass=t
-standalone-reader-defvar-alloc-smoke|scripts/nelisp-standalone-build.el|s/(bf_defconst_install env name_ptr val_slot out)/(if (= (nelisp_mirror_is_bound (+ env 0) name_ptr (+ env 64)) 1) (seq (nl_sexp_clone_into name_ptr out) 0) (bf_defconst_install env name_ptr val_slot out))/|defconst adopts defvar's boundp gate and stops overwriting an already-bound value
+standalone-reader-defvar-alloc-smoke|scripts/nelisp-standalone-build.el|s/(bf_set_defvar_value_w env sym val 0 2)/(if (= (nelisp_mirror_is_bound (+ env 0) sym (+ env 64)) 1) sym (bf_set_defvar_value_w env sym val 0 2))/|defconst adopts defvar's boundp gate and stops overwriting an already-bound value
 # 2026-11-02: `standalone-reader-alloc-bytes-int-root-smoke' polices
 # `nl_gc_pin_int_addr'.  The injection makes the helper's first guard true
 # for every address, so no integer pins its block -- the defect as it was

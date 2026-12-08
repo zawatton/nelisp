@@ -1,6 +1,17 @@
 ;;; emacs-cc-comp-1.el --- Native compilation primitives -*- lexical-binding: t; -*-
 
 (defvar comp-ctxt)
+(require 'emacs-parity-core-vars)
+(nelisp--initialize-native-cache-path)
+
+(defun emacs-cc-comp-1--writable-cache-root-p (path)
+  "Whether PATH or its closest existing parent is writable.
+Compute whether a cache root could be created without creating it."
+  (let ((directory (expand-file-name path invocation-directory)))
+    (while (not (file-exists-p directory))
+      (setq directory
+            (file-name-directory (directory-file-name directory))))
+    (and (file-directory-p directory) (file-writable-p directory))))
 
 (unless (fboundp 'comp--compile-ctxt-to-file0)
   (defun comp--compile-ctxt-to-file0 (filename)
@@ -12,15 +23,29 @@
     (require 'nelisp-comp-backend)
     (nelisp-comp-backend-write comp-ctxt filename)))
 
-(unless (fboundp 'comp-el-to-eln-filename)
+(when (or (not (fboundp 'comp-el-to-eln-filename))
+          (autoloadp (symbol-function 'comp-el-to-eln-filename)))
   (defun comp-el-to-eln-filename (filename &optional base-dir)
-    "Return the absolute .eln file name for source FILENAME.
-FILENAME must exist and be readable."
-    (unless (stringp filename) (signal 'wrong-type-argument (list 'stringp filename)))
-    (when base-dir (unless (stringp base-dir) (signal 'wrong-type-argument (list 'stringp base-dir))))
-    (unless (file-readable-p filename)
-      (signal 'file-notify-error (list "hashing failed" (file-name-directory (expand-file-name filename)))))
-    (signal 'error (list "Cannot find suitable directory for output in ‘native-comp-eln-load-path’."))))
+    "Return the absolute native artifact name for FILENAME.
+Compute the cache path without creating directories or files."
+    (let ((relative (comp-el-to-eln-rel-filename filename)))
+      (unless base-dir
+        (let ((paths native-comp-eln-load-path))
+          (while (and paths (not base-dir))
+            (when (emacs-cc-comp-1--writable-cache-root-p (car paths))
+              (setq base-dir (car paths)))
+            (setq paths (cdr paths)))))
+      (unless base-dir
+        (error "Cannot find suitable directory for output in `native-comp-eln-load-path'."))
+      (let* ((root (expand-file-name base-dir invocation-directory))
+             (directory (expand-file-name comp-native-version-dir root))
+             (preloaded (getenv "LISP_PRELOADED")))
+        (when (or (bound-and-true-p comp-file-preloaded-p)
+                  (and preloaded
+                       (member (file-name-base filename)
+                               (mapcar #'file-name-base (split-string preloaded)))))
+          (setq directory (expand-file-name "preloaded" directory)))
+        (expand-file-name relative directory)))))
 
 (unless (fboundp 'comp--init-ctxt)
   (defun comp--init-ctxt () "Initialize the native compiler context. Return t on success." t))

@@ -1,0 +1,31 @@
+;;; par-fx-init-warm.el --- Init profile FX records -*- lexical-binding: t; -*-
+
+(require 'cl-seq)
+(require 'easymenu)
+(require 'rx)
+
+(when (and (fboundp 'nemacs-runtime-dump-reinit)
+           (boundp 'nelisp--fx-table))
+  (dolist (name '(cl-position easy-menu-name-match rx--to-expr))
+    (let ((fn (nelisp--closure-cons (symbol-function name))))
+      (unless (and (eq (car-safe fn) 'closure)
+                   (vectorp (gethash (nthcdr 3 fn) nelisp--fx-table)))
+        (error "Missing baked init FX record for %S" name)))))
+
+(defun par-fx-init-menu-match ()
+  (easy-menu-name-match 'item '(item . "Item")))
+
+(prin1 (list (cl-position 'b '(a b c))
+             (par-fx-init-menu-match)
+             (rx--to-expr '(or "a" "b"))))
+(terpri)
+
+(let ((original (symbol-function 'easy-menu-name-match)))
+  (unwind-protect
+      (progn
+        (fset 'easy-menu-name-match (lambda (_name _item) 'replacement))
+        (prin1 (list (par-fx-init-menu-match) (par-fx-init-menu-match)))
+        (terpri))
+    (fset 'easy-menu-name-match original)))
+(prin1 (list (par-fx-init-menu-match)))
+(terpri)

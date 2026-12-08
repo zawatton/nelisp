@@ -149,15 +149,41 @@ case " $targets " in
     fi ;;
 esac
 ir_once() {
+  case "$1" in
+    cdv|cdf|cdl)
+      local output
+      output=$(SELFGATE_EMACS="$emacs" CUSTOM_ROWS_CPU="${cpus%%[,-]*}" \
+        CUSTOM_ROWS_IR_DIR="$work/custom" bench/custom-rows/run.sh nelisp "$1" "$2" 2>&1) || return
+      printf '%s\n' "$output" | awk '/I   refs:/ {gsub(",", "", $NF); print $NF}'
+      return ;;
+  esac
+  local extra=
+  # Loading more fixture definitions changes FX registration and disturbs
+  # unrelated rows. Load additional fixtures only for their own rows.
+  case "$1" in
+    tbi) extra=" (load \"$PWD/tools/ai/selfgate/ir-tbi-row.el\" nil t t)" ;;
+    dvr|dcn) extra=" (load \"$PWD/tools/ai/selfgate/ir-definer-rows.el\" nil t t)" ;;
+  esac
   ( ulimit -v 8388608; SELFGATE_ROW=$1 SELFGATE_N=$2 taskset -c "${cpus%%[,-]*}" \
       valgrind --tool=callgrind --callgrind-out-file=/dev/null target/nelisp \
       --cold-load-from build/nemacs-runtime.dump \
-      --eval "(progn (nemacs-runtime-dump-reinit) (load \"$PWD/tools/ai/selfgate/ir-rows.el\" nil t t) (selfgate-run))" \
+      --eval "(progn (nemacs-runtime-dump-reinit) (load \"$PWD/tools/ai/selfgate/ir-rows.el\" nil t t)$extra (selfgate-run))" \
       </dev/null 2>&1 ) | grep -a 'refs:' | awk '{gsub(",","",$NF); print $NF}'
 }
 # Row sk loads generated sources; generate them outside the measured process.
 export SELFGATE_SKDIR=$work/sk
 python3 tools/ai/selfgate/gen-sk-fixture.py "$SELFGATE_SKDIR" || fail "ir: could not generate the sk fixture"
+export SELFGATE_DFRDIR=$work/dfr
+python3 - "$SELFGATE_DFRDIR" <<'PY' || fail "ir: could not generate the dfr fixture"
+from pathlib import Path
+import sys
+
+directory = Path(sys.argv[1])
+directory.mkdir()
+for index in range(300):
+    extension = "el" if index % 2 == 0 else "elc"
+    (directory / f"file-{index:03d}.{extension}").touch()
+PY
 irtab=$work/ir.tsv; : > "$irtab"
 while IFS=$'\t' read -r row n baseline; do
   case "$row" in ''|'#'*) continue;; esac
