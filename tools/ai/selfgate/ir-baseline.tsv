@@ -100,3 +100,6 @@ trl	5	271304693
 rhk	2000	190141
 efd	4000	263118
 dfr	150	40
+# Warm byte-compiled caller on r96 (eb40f7150), Callgrind 3.24.0.
+# CPU 1, three N=0/N=100 pairs: 15429257..15429348 Ir per entry.
+mle	100	15429266
