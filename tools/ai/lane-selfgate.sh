@@ -149,6 +149,14 @@ case " $targets " in
     fi ;;
 esac
 ir_once() {
+  case "$1" in
+    cdv|cdf|cdl)
+      local output
+      output=$(SELFGATE_EMACS="$emacs" CUSTOM_ROWS_CPU="${cpus%%[,-]*}" \
+        CUSTOM_ROWS_IR_DIR="$work/custom" bench/custom-rows/run.sh nelisp "$1" "$2" 2>&1) || return
+      printf '%s\n' "$output" | awk '/I   refs:/ {gsub(",", "", $NF); print $NF}'
+      return ;;
+  esac
   local extra=
   # Loading more fixture definitions changes FX registration and disturbs
   # unrelated rows. Load additional fixtures only for their own rows.
