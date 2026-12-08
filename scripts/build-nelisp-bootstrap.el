@@ -2011,6 +2011,26 @@ strings or comments, and calls with any non-literal argument, are kept."
     (cond
      ((assoc rel nelisp-bootstrap--early-gnu-definitions)
       (insert (nelisp-bootstrap--early-gnu-source file rel)))
+     ((equal rel "vendor/emacs-lisp/custom.el")
+      (let* ((source (string-trim-right
+                      (nelisp-vendor-source-forms
+                       "vendor/staged-emacs-lisp/custom.el" '(custom-add-to-group) file)))
+             (original "(unless (member entry members)")
+             ;; A symbol absent from the alist cannot have an equal entry.
+             ;; Keep structural matching for other keys and for repeated
+             ;; symbols, which may have been registered with another widget.
+             (replacement
+              "(unless (and (or (not (symbolp option)) (assq option members))
+                 (member entry members))"))
+        (insert-file-contents file)
+        (unless (search-forward source nil t)
+          (error "GNU custom-add-to-group is missing from %s" file))
+        (let ((end (point)))
+          (goto-char (- end (length source)))
+          (unless (search-forward original end t)
+            (error "GNU custom-add-to-group lookup changed in %s" file))
+          (replace-match replacement t t))
+        (goto-char (point-max))))
      ((equal rel "vendor/emacs-lisp/startup.el")
       (let* ((name 'normal-top-level-add-subdirs-to-load-path)
              (source (nelisp-vendor-source-forms rel (list name) file))
