@@ -1,0 +1,117 @@
+selfgate-receipt v1
+status: FAIL
+tree: 10437452780e97ab6c114c3d3beb36dd72854c35
+commit: ba51b9240bfb74cbb99615490bd272e1b9abc60f
+base: a3293f7f01da754794b6427217612b81294d78d8
+targets: emc
+date: 2026-12-08T12:50Z
+ok vendor
+ok rust
+ok pins
+ok goldens (1 checked with GNU Emacs 31.1)
+ok par (ROWS=326 MATCH=323)
+ok size (payload 12124655, base 12142181, delta -17526)
+ok unsafe (3 <= base 4)
+FAIL ir: fa +0.32% (136316 vs 135887 Ir), limit +0.3%
+FAIL ir: aca +27.86% (624746546 vs 488635103 Ir), limit +0.3%
+FAIL ir: dcl +43.99% (3154241 vs 2190548 Ir), limit +0.3%
+FAIL ir: dcl-eval +75.90% (5052972 vs 2872694 Ir), limit +0.3%
+FAIL ir: tbi +1.12% (16252149 vs 16072812 Ir), limit +0.3%
+ir rows: mapc +0.00% la -0.02% vp +0.00% hp +0.07% sm +0.01% dv +0.01% fa +0.32% sl +0.00% pe -0.11% native-fx +0.00% df -26.71% rd +0.00% ri +0.00% sf +0.01% mc -0.00% bs -0.17% pp -0.20% fs -0.14% fl -0.03% jp +0.07% js -0.00% sk -5.33% cs +0.00% fw -0.19% bw -0.21% cap +0.02% wtb +0.00% blv +0.00% dfv +0.00% wlp +0.00% to +0.00% spp +0.01% cmps +0.10% csv -12.85% gcp -0.01% cup -0.01% ucj +0.00% pbs -0.03% pbb -0.02% ac +0.00% ap +0.00% cb +0.00% fx +0.02% sps -1.59% aca +27.86% apr -0.60% fne -0.02% smf -2.47% smg -1.63% dcl +43.99% dcl-eval +75.90% dcl-elc -13.33% tadd +0.00% tsub -0.00% cpt -0.01% cpl -0.04% cic -0.37% cob +0.00% rmj -0.05% rmj4 -0.00% rcj -0.02% pps +0.00% ppc +0.02% dvr -1.75% dcn -1.74% sfa -0.17% fss -0.08% fxw -14.31% tbi +1.12% fxi -8.47% ad -0.74% cdv -39.90% cdf -27.74% cdl -13.97% trl -100.00% rhk -11.45% emc -81.81%
+ir-table:
+  mapc	81194	81197	+0.00
+  la	62558	62543	-0.02
+  vp	1302	1302	+0.00
+  hp	1340	1341	+0.07
+  sm	12902	12903	+0.01
+  dv	8393	8394	+0.01
+  fa	135887	136316	+0.32
+  sl	1918	1918	+0.00
+  pe	463590	463072	-0.11
+  native-fx	3389	3389	+0.00
+  df	984793	721750	-26.71
+  rd	37574684519	37575036734	+0.00
+  ri	1897127048	1897159063	+0.00
+  sf	766076549	766117686	+0.01
+  mc	363148212	363147645	-0.00
+  bs	502394734	501553841	-0.17
+  pp	77111520	76958821	-0.20
+  fs	735650197	734618680	-0.14
+  fl	1999492098	1998937322	-0.03
+  jp	151396919	151500892	+0.07
+  js	84916797	84914337	-0.00
+  sk	860138809	814277962	-5.33
+  cs	14796	14796	+0.00
+  fw	39676	39600	-0.19
+  bw	40005	39921	-0.21
+  cap	788812	788996	+0.02
+  wtb	1499909	1499973	+0.00
+  blv	14541	14541	+0.00
+  dfv	12894	12894	+0.00
+  wlp	12065	12065	+0.00
+  to	7845	7845	+0.00
+  spp	11209	11210	+0.01
+  cmps	51479	51528	+0.10
+  csv	144122	125609	-12.85
+  gcp	41210	41206	-0.01
+  cup	47304	47301	-0.01
+  ucj	8013	8013	+0.00
+  pbs	676436	676221	-0.03
+  pbb	12757903	12755877	-0.02
+  ac	7098	7098	+0.00
+  ap	2048	2048	+0.00
+  cb	681	681	+0.00
+  fx	4023	4024	+0.02
+  sps	107795	106082	-1.59
+  aca	488635103	624746546	+27.86
+  apr	11499094	11429721	-0.60
+  fne	82071	82052	-0.02
+  smf	14272	13920	-2.47
+  smg	21545	21193	-1.63
+  dcl	2190548	3154241	+43.99
+  dcl-eval	2872694	5052972	+75.90
+  dcl-elc	309883274	268580743	-13.33
+  tadd	85341	85341	+0.00
+  tsub	81450	81448	-0.00
+  cpt	26138046	26135919	-0.01
+  cpl	18894341	18887658	-0.04
+  cic	10193977	10156222	-0.37
+  cob	405944009	405948151	+0.00
+  rmj	31261211	31245891	-0.05
+  rmj4	124830893	124826323	-0.00
+  rcj	36612224	36603450	-0.02
+  pps	199504001	199504118	+0.00
+  ppc	305348936	305408460	+0.02
+  dvr	19269	18932	-1.75
+  dcn	19371	19033	-1.74
+  sfa	203123	202784	-0.17
+  fss	508038	507656	-0.08
+  fxw	30373962	26028228	-14.31
+  tbi	16072812	16252149	+1.12
+  fxi	214384103	196227288	-8.47
+  ad	45261	44924	-0.74
+  cdv	266750	160324	-39.90
+  cdf	884573	639228	-27.74
+  cdl	158452978	136322353	-13.97
+  trl	273074885	-997	-100.00
+  rhk	214336	189800	-11.45
+  emc	210310	38257	-81.81
+
+notes:
+  Untouched r95 control on the same Cloud CPU, checkout path and Callgrind 3.24.0.
+  row	pinned Ir	untouched r95 Ir	candidate Ir	candidate vs control
+  aca	488635103	624775739	624746546	-0.0047%
+  dcl	2190548	3154313	3154241	-0.0023%
+  dcl-eval	2872694	5052709	5052972	+0.0052%
+  emc	210310	210310	38257	-81.8092%
+  fa	135887	136318	136316	-0.0015%
+  tbi	16072812	16250773	16252149	+0.0085%
+  trl	273074885	263089803	263065028	-0.0094%
+  The default trl invocations abort with Expected byte-compiled Tramp (raw deltas 194 and -997).
+  The table uses the completed trl reruns with GNU 31.1 tramp.elc on both load paths.
+  Largest increase vs untouched r95 across 76 other measured rows: cic +0.1172%.
+  emc was measured separately on the untouched r95 build using the new fixture.
+  The detached r95 run with the GNU .elc fixtures matched 322/325 parity rows
+  and measured a 12124655-byte payload. The candidate matched 323/326 with
+  the same three known parity misses and the same payload.
+  Both new parity checks differ on the immediately preceding bake.
