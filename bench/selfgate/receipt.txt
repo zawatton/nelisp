@@ -1,0 +1,109 @@
+selfgate-receipt v1
+status: FAIL
+tree: d9cdb0fba86b2d455f054a18374a07a112d574d9
+commit: 0a475facca936f6fbb69311ebce07560486f6ee1
+base: a3293f7f01da754794b6427217612b81294d78d8
+targets: cdr
+date: 2026-12-08T12:27Z
+ok vendor
+ok rust
+ok pins
+ok goldens (1 checked with GNU Emacs 31.1)
+ok par (ROWS=325 MATCH=322)
+ok size (payload 12124783, base 12142181, delta -17398)
+ok unsafe (3 <= base 4)
+FAIL ir: fa +0.31% (136315 vs 135887 Ir), limit +0.3%
+FAIL ir: aca +27.88% (624876725 vs 488635103 Ir), limit +0.3%
+FAIL ir: dcl +43.99% (3154255 vs 2190548 Ir), limit +0.3%
+FAIL ir: dcl-eval +75.88% (5052431 vs 2872694 Ir), limit +0.3%
+FAIL ir: tbi +1.10% (16249714 vs 16072812 Ir), limit +0.3%
+ir rows: mapc -0.00% la -0.02% vp +0.00% hp +0.07% sm +0.02% dv +0.07% fa +0.31% sl +0.00% pe -0.21% native-fx +0.00% df -28.15% rd +0.00% ri +0.00% sf +0.01% mc -0.00% bs -0.17% pp -0.20% fs -0.14% fl -0.02% jp +0.07% js -0.00% sk -8.26% cs +0.01% fw -0.19% bw -0.19% cap -0.03% wtb +0.00% blv +0.00% dfv +0.00% wlp +0.00% to +0.00% spp +0.01% cmps +0.08% csv -12.84% gcp -0.01% cup -0.01% ucj +0.00% pbs -0.03% pbb -0.01% ac +0.00% ap +0.05% cb +0.00% fx +0.02% sps -1.57% aca +27.88% apr -0.67% fne -0.02% smf -2.47% smg -1.63% dcl +43.99% dcl-eval +75.88% dcl-elc -13.33% tadd -0.00% tsub -0.00% cpt -0.00% cpl -0.03% cic -0.46% cob +0.00% rmj -0.06% rmj4 -0.01% rcj -0.05% pps -0.00% ppc +0.02% dvr -1.75% dcn -1.74% sfa -0.17% fss -0.08% fxw -7.00% tbi +1.10% fxi -7.39% ad -0.74% cdv -53.20% cdf -28.48% cdl -17.63% trl -100.00% rhk -11.45% cdr -21.39%
+ir-table:
+  mapc	81194	81193	-0.00
+  la	62558	62543	-0.02
+  vp	1302	1302	+0.00
+  hp	1340	1341	+0.07
+  sm	12902	12905	+0.02
+  dv	8393	8399	+0.07
+  fa	135887	136315	+0.31
+  sl	1918	1918	+0.00
+  pe	463590	462635	-0.21
+  native-fx	3389	3389	+0.00
+  df	984793	707549	-28.15
+  rd	37574684519	37575034398	+0.00
+  ri	1897127048	1897127723	+0.00
+  sf	766076549	766148849	+0.01
+  mc	363148212	363147477	-0.00
+  bs	502394734	501547458	-0.17
+  pp	77111520	76960262	-0.20
+  fs	735650197	734625421	-0.14
+  fl	1999492098	1999189944	-0.02
+  jp	151396919	151499988	+0.07
+  js	84916797	84915386	-0.00
+  sk	860138809	789068759	-8.26
+  cs	14796	14797	+0.01
+  fw	39676	39601	-0.19
+  bw	40005	39930	-0.19
+  cap	788812	788584	-0.03
+  wtb	1499909	1499963	+0.00
+  blv	14541	14541	+0.00
+  dfv	12894	12894	+0.00
+  wlp	12065	12065	+0.00
+  to	7845	7845	+0.00
+  spp	11209	11210	+0.01
+  cmps	51479	51521	+0.08
+  csv	144122	125617	-12.84
+  gcp	41210	41206	-0.01
+  cup	47304	47301	-0.01
+  ucj	8013	8013	+0.00
+  pbs	676436	676226	-0.03
+  pbb	12757903	12756121	-0.01
+  ac	7098	7098	+0.00
+  ap	2048	2049	+0.05
+  cb	681	681	+0.00
+  fx	4023	4024	+0.02
+  sps	107795	106107	-1.57
+  aca	488635103	624876725	+27.88
+  apr	11499094	11421865	-0.67
+  fne	82071	82052	-0.02
+  smf	14272	13920	-2.47
+  smg	21545	21194	-1.63
+  dcl	2190548	3154255	+43.99
+  dcl-eval	2872694	5052431	+75.88
+  dcl-elc	309883274	268561198	-13.33
+  tadd	85341	85338	-0.00
+  tsub	81450	81449	-0.00
+  cpt	26138046	26137619	-0.00
+  cpl	18894341	18888018	-0.03
+  cic	10193977	10146606	-0.46
+  cob	405944009	405944621	+0.00
+  rmj	31261211	31241666	-0.06
+  rmj4	124830893	124819537	-0.01
+  rcj	36612224	36594927	-0.05
+  pps	199504001	199502820	-0.00
+  ppc	305348936	305397632	+0.02
+  dvr	19269	18932	-1.75
+  dcn	19371	19033	-1.74
+  sfa	203123	202783	-0.17
+  fss	508038	507653	-0.08
+  fxw	30373962	28248325	-7.00
+  tbi	16072812	16249714	+1.10
+  fxi	214384103	198538286	-7.39
+  ad	45261	44924	-0.74
+  cdv	266750	124837	-53.20
+  cdf	884573	632637	-28.48
+  cdl	158452978	130513907	-17.63
+  trl	273074885	-864	-100.00
+  rhk	214336	189800	-11.45
+  cdr	152001	119483	-21.39
+
+notes:
+  Control uses the untouched a3293f7f0 binary and runtime dump. The control par-fxenv timing assertion passed all three isolated repeats. The full candidate parity gate passed.
+  Local Ir waivers (row, pinned Ir, untouched r95 Ir, candidate Ir, candidate vs control):
+    aca	488635103	625558083	624876725	-0.1089%
+    dcl	2190548	3154282	3154255	-0.0009%
+    dcl-eval	2872694	5052996	5052431	-0.0112%
+    fa	135887	136315	136315	+0.0000%
+    tbi	16072812	16249939	16249714	-0.0014%
+  cic passed its pinned limit. The initial cross-checkout pair was 10113216 versus 10146606 Ir (+0.3302%). The identical-checkout-path repeats gave 10112612/10141182 (+0.2825%), 10119640/10139705 (+0.1983%) and 10128751/10142484 (+0.1356%), base/candidate respectively. The two 16-trip repeats were within +0.02%. The control comparison for cic uses the matched-path repeats.
+  Focused cdr probes (Ir per declaration): untouched 152000, setter 144955, reset initializer 135787, group insertion 125611, keyword dispatch 119472.
