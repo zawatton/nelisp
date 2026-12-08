@@ -3,6 +3,8 @@
 (require 'comp-run)
 
 (let* ((root (make-temp-file "par-native-large-path-" t))
+       (process-environment (copy-sequence process-environment))
+       (user-emacs-directory (file-name-as-directory root))
        (source (expand-file-name "leaf.el" root))
        (cache (expand-file-name "cache" root))
        (native-comp-eln-load-path (list cache))
@@ -23,6 +25,7 @@
        (native-comp-async-all-done-hook (list (lambda () (setq done t)))))
   (unwind-protect
       (progn
+        (setenv "HOME" root)
         (unless (> (let ((print-length nil) (print-level nil))
                      (length (prin1-to-string load-path)))
                    200000)

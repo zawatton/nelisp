@@ -4,6 +4,8 @@
 (require 'comp)
 
 (let* ((root (make-temp-file "par-native-async-" t))
+       (process-environment (copy-sequence process-environment))
+       (user-emacs-directory (file-name-as-directory root))
        (cache (expand-file-name "eln-cache" root))
        (tree (expand-file-name "tree" root))
        (nested (expand-file-name "nested" tree))
@@ -43,6 +45,7 @@
        (deadline (+ (float-time) 120)))
   (unwind-protect
       (progn
+        (setenv "HOME" root)
         (make-directory nested t)
         (dolist (file (list a b c d))
           (with-temp-file file
