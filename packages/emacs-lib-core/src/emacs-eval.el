@@ -225,15 +225,9 @@ inspecting a literal lambda / closure body."
 (defun nelisp--defalias-late (symbol definition &optional docstring)
   "Install SYMBOL as a late-bound alias for DEFINITION."
   (ignore docstring)
-  (if (and (symbolp definition)
-           (not (fboundp definition)))
-      (eval (list 'defun symbol '(&rest args)
-                  (list 'apply (list 'quote definition) 'args)))
-    (fset symbol definition)
-    ;; GNU `defalias' records (defun . SYMBOL) in load-history; the `defun'
-    ;; branch above already does through `nl-afset'.
-    (if (and (boundp 'nelisp--lh-seg) (or load-file-name nelisp--lh-seg))
-        (nelisp--lh-fun symbol)))
+  (fset symbol definition)
+  (when (and (boundp 'nelisp--lh-seg) (or load-file-name nelisp--lh-seg))
+    (nelisp--lh-fun symbol))
   symbol)
 
 ;; Public entry point for the load-time rewriter in `emacs-load.el'.
