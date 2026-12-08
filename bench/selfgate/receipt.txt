@@ -1,0 +1,107 @@
+selfgate-receipt v1
+status: FAIL
+tree: f6593db6e244f38236431263d7ad44b637a92646
+commit: 2c479891c1389c8f1512e91e8c01a25305bc166a
+base: 2f3b7665b27ff37cc6e4e6e86d89d02488025570
+targets: cdv cdf cdl
+date: 2026-12-08T09:13Z
+ok vendor
+ok rust
+ok pins
+ok goldens (1 checked with GNU Emacs 31.1)
+ok par (ROWS=317 MATCH=314)
+ok size (payload 12124239, base 12142181, delta -17942)
+ok unsafe (4 <= base 4)
+FAIL ir: csv +0.38% (145582 vs 145034 Ir), limit +0.3%
+FAIL ir: aca +26.56% (637522298 vs 503718649 Ir), limit +0.3%
+FAIL ir: dcl +41.99% (3259426 vs 2295604 Ir), limit +0.3%
+FAIL ir: dcl-eval +73.21% (5159072 vs 2978424 Ir), limit +0.3%
+FAIL ir: dvr +inf% (18932 vs 0 Ir), limit +0.3%
+FAIL ir: dcn +inf% (19033 vs 0 Ir), limit +0.3%
+ir rows: mapc -0.00% la -0.04% vp +0.00% hp +0.00% sm +0.00% dv +0.02% fa -1.76% sl +0.00% pe -0.11% native-fx +0.00% df -22.12% rd +0.00% ri +0.00% sf +0.01% mc -0.00% bs -0.16% pp -0.19% fs -0.15% fl +0.02% jp +0.10% js +0.05% sk -5.52% cs +0.01% fw -0.22% bw -0.22% cap -0.06% wtb +0.00% blv +0.00% dfv +0.00% wlp +0.00% to +0.00% spp +0.00% cmps +0.01% csv +0.38% gcp -0.01% cup -0.01% ucj +0.00% pbs -0.03% pbb -0.05% ac +0.00% ap +0.00% cb +0.00% fx +0.00% sps -2.45% aca +26.56% apr -0.35% fne -0.30% smf -2.43% smg -1.61% dcl +41.99% dcl-eval +73.21% dcl-elc -7.69% tadd -0.00% tsub -0.00% cpt -0.00% cpl -0.02% cic +0.29% cob -0.00% rmj +0.02% rmj4 +0.00% rcj -0.04% pps +0.02% ppc -0.02% dvr +inf% dcn +inf% sfa -0.13% fss -0.07% fxw -6.98% tbi -54.93% cdv -39.34% cdf -8.55% cdl -9.01%
+ir-table:
+  mapc	81197	81193	-0.00
+  la	62777	62755	-0.04
+  vp	1302	1302	+0.00
+  hp	1339	1339	+0.00
+  sm	13120	13120	+0.00
+  dv	8394	8396	+0.02
+  fa	139202	136752	-1.76
+  sl	1918	1918	+0.00
+  pe	463178	462681	-0.11
+  native-fx	3389	3389	+0.00
+  df	1191828	928204	-22.12
+  rd	37574688284	37575016002	+0.00
+  ri	1900032607	1900041492	+0.00
+  sf	766073808	766147915	+0.01
+  mc	363148177	363147354	-0.00
+  bs	502323274	501519414	-0.16
+  pp	77105875	76956080	-0.19
+  fs	735627625	734539428	-0.15
+  fl	1999714202	2000157762	+0.02
+  jp	151450189	151599099	+0.10
+  js	84958038	84997371	+0.05
+  sk	861448467	813884362	-5.52
+  cs	14796	14797	+0.01
+  fw	39688	39599	-0.22
+  bw	40010	39922	-0.22
+  cap	789056	788550	-0.06
+  wtb	1498743	1498806	+0.00
+  blv	14539	14539	+0.00
+  dfv	12894	12894	+0.00
+  wlp	12065	12065	+0.00
+  to	7843	7843	+0.00
+  spp	11210	11210	+0.00
+  cmps	52809	52815	+0.01
+  csv	145034	145582	+0.38
+  gcp	41210	41206	-0.01
+  cup	47305	47300	-0.01
+  ucj	8013	8013	+0.00
+  pbs	676294	676066	-0.03
+  pbb	12760043	12753502	-0.05
+  ac	7096	7096	+0.00
+  ap	2049	2049	+0.00
+  cb	681	681	+0.00
+  fx	4024	4024	+0.00
+  sps	108307	105657	-2.45
+  aca	503718649	637522298	+26.56
+  apr	11499948	11460152	-0.35
+  fne	83505	83257	-0.30
+  smf	14488	14136	-2.43
+  smg	21761	21410	-1.61
+  dcl	2295604	3259426	+41.99
+  dcl-eval	2978424	5159072	+73.21
+  dcl-elc	322818590	297986271	-7.69
+  tadd	85343	85339	-0.00
+  tsub	81453	81449	-0.00
+  cpt	26138487	26137789	-0.00
+  cpl	18890931	18886852	-0.02
+  cic	10500270	10531052	+0.29
+  cob	408535955	408535185	-0.00
+  rmj	31545172	31550657	+0.02
+  rmj4	126031345	126034647	+0.00
+  rcj	36624643	36609683	-0.04
+  pps	199470627	199503255	+0.02
+  ppc	305399838	305351874	-0.02
+  dvr	0	18932	+inf
+  dcn	0	19033	+inf
+  sfa	286147	285766	-0.13
+  fss	667911	667471	-0.07
+  fxw	30381694	28260134	-6.98
+  tbi	36088528	16263824	-54.93
+  cdv	266750	161806	-39.34
+  cdf	884573	808922	-8.55
+  cdl	158452978	144175944	-9.01
+
+notes:
+  Untouched r93 control was independently built and baked at 2f3b7665b.
+  The three Custom targets use a separate measurement of that same r93 build.
+  Control-matched failures (row, pinned Ir, untouched r93 Ir, candidate Ir, candidate vs control):
+    aca	503718649	638142845	637522298	-0.0972%
+    dcl	2295604	3259447	3259426	-0.0006%
+    dcl-eval	2978424	5158814	5159072	+0.0050%
+    dcn	0	19033	19033	+0.0000%
+    dvr	0	18932	18932	+0.0000%
+  Integration blocker (row, pinned Ir, untouched r93 Ir, candidate Ir, candidate vs control):
+    csv	145034	144427	145582	+0.7997%
+  A same-checkout-path repeat measured 144418 Ir on r93 and 145617 Ir on the candidate. Most of the difference was in m5_fx_watch_address_slow.
