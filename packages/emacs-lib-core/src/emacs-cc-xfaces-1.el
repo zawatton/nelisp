@@ -145,7 +145,12 @@
     "Return FRAME's face table, initializing it from new-frame defaults."
     ;; Like decode_live_frame in xfaces.c, nil selects a live frame.
     (if frame
-        (unless (frame-live-p frame)
+        ;; The runtime's alist frames have a boolean liveness check.
+        ;; This is CHECK_LIVE_FRAME, so we do not need the backend lookup
+        ;; that the public predicate performs for its return value.
+        (unless (if (and (consp frame) (fboundp 'emacs-frame--runtime-live-p))
+                    (emacs-frame--runtime-live-p frame)
+                  (frame-live-p frame))
           (signal 'wrong-type-argument (list 'frame-live-p frame)))
       (setq frame (or (selected-frame)
                       (nelisp--check-live-frame nil))))
