@@ -161,4 +161,3 @@ emacs-syntax-table--skip-syntaxes
 emacs-syntax-table--parse-interval
 emacs-syntax-table--parse-comment-action
 emacs-syntax-table--parse-ascii-run
-emacs-syntax-table--parse-stop-before-p

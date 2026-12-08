@@ -499,11 +499,6 @@ Like GNU `char-syntax' this ignores `syntax-table' text properties."
     (setq next (1+ next)))
   next)
 
-(defun emacs-syntax-table--parse-stop-before-p (code tok-start)
-  "Return non-nil if CODE starts an expression after TOK-START."
-  (or (memq code '(4 7 15))
-      (and (not tok-start) (memq code '(2 3 9 10)))))
-
 (defun emacs-syntax-table--parse-interval
     (region ascii tbl syntax-property offset end n scan
      comment-escape targetdepth stopbefore commentstop)
@@ -585,7 +580,9 @@ Like GNU `char-syntax' this ignores `syntax-table' text properties."
         (when (integerp tok-start)
           (setq last-sexp tok-start last-start tok-start))
         (setq tok-start nil))
-       ((and stopbefore (emacs-syntax-table--parse-stop-before-p code tok-start))
+       ((and stopbefore
+             (or (memq code '(4 7 15))
+                 (and (not tok-start) (memq code '(2 3 9 10)))))
         (setq done abs quoted-syntax pending))
        (t
         (cond
