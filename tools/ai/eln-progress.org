@@ -421,6 +421,32 @@ and =seq.el= reach it and have one and six handler sites, respectively.
 The =rx.el= run with GNU bytecode compiler companions also reaches the
 hook. The lowering census depends on resolving the =subr-x.el= collision.
 
+The NeLisp comparison falls through at
+=scripts/nelisp-standalone-build.el:21242= in =wf_key_eq_depth=.
+=nl_ht_key_match= sends built-in =equal= tables through =wf_key_eq=
+and that comparator has no structural byte-code-function case.
+
+#+begin_src emacs-lisp
+(let ((a (make-byte-code 0 (unibyte-string 192 135) [x] 1))
+      (b (make-byte-code 0 (unibyte-string 192 135) [x] 1))
+      (table (make-hash-table :test 'equal)))
+  (puthash a 1 table)
+  (puthash b 2 table)
+  (list (eq a b) (equal a b)
+        (equal-including-properties a b) (hash-table-count table)))
+#+end_src
+
+This returns =(nil t t 2)= on the r100 reader. GNU 31.1 returns
+=(nil t t 1)=. The compiler bridge uses the existing custom hash
+table path to give its lambda maps GNU's equality without changing
+the general hash-table path.
+
+The parity row =test/par-comp-subr-x-census.el= initializes the compiler
+and invokes =native-compile= on a fresh copy of the verbatim source.
+The untouched r100 reader prints
+=(subr-x-finalized cl-assertion-failed (null (gethash idx reverse-h)))=.
+The fixed bridge and native-enabled GNU 31.1 print =(subr-x-finalized t)=.
+
 The built-in =equal= hash table held two entries for distinct byte-code
 functions for which =equal= and =equal-including-properties= both
 returned t. The custom relocation comparator coalesced them. The
@@ -456,7 +482,7 @@ and =rx.el=.
 
 No =direct-callref= or =cond-jump-narg-leq= occurs in these five files.
 Operand occurrences include 22,950 unconstrained frame mvars, 1,099
-unconstrained mvars without a physical slot, and 8,097 known mvars.
+unconstrained mvars without a physical slot, and 7,997 known mvars.
 The known values comprise 5,069 symbols, 932 conses, 1,269 integers,
 627 strings, 98 byte-code functions and two hash tables. There are no
 =scratch= mvars. Other operands include 10,880 conses, 6,256 symbols,
