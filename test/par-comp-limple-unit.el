@@ -30,6 +30,7 @@
                   "(defun par-limple-sum (xs) (let ((sum 0))\n"
                   "  (while xs (setq sum (+ sum (car xs)) xs (cdr xs))) sum))\n"
                   "(defun par-limple-shared () '(#1=(shared value) #1#))\n"
+                  "(defun par-limple-call (fn arg) (funcall fn arg))\n"
                   "(defalias 'par-limple-anon (lambda (x) \"Return X and a tag.\"\n"
                   "  (interactive \"p\") (list x 'anon)))\n"
                   "(provide 'par-limple-ordinary)\n"))
@@ -54,6 +55,9 @@
                (par-limple-wide 1 2 3 4 5 6 7 8 9 10)
                (par-limple-sum '(1 4 15 42))
                (let ((items (par-limple-shared))) (eq (car items) (cadr items)))
+               (condition-case data (par-limple-call 'car 1) (wrong-type-argument data))
+               (catch 'par-limple-tag
+                 (par-limple-call (lambda (x) (throw 'par-limple-tag x)) 'caught))
                (par-limple-anon 7)))
         (terpri)
         (when nelisp
