@@ -48,6 +48,7 @@ for test in files:
     else:
         if dump is None:
             raise SystemExit('dump required for NeLisp')
+        env['NELISP_PAR_DUMP'] = str(dump)
         form = f'(progn (nemacs-runtime-dump-reinit) (load {json.dumps(str(test.resolve()))} nil t t t) (terpri) (princ "NEMLSPAR-END\\n") (kill-emacs 0))'
         cmd = [str(binary), '--cold-load-from', str(dump), '--eval', form]
     stdout_path = outdir / (name + '.out')
