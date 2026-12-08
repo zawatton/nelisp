@@ -175,11 +175,32 @@ the Lisp watcher registry."
 (defconst nemacs-runtime-dump--batch-fx-names
   '(cl-delete help-function-arglist rx--generate-alt
     rx--parse-any rx--string-to-intervals rx--condense-intervals
-    rx--reduce-to-char-alt rx--char-alt-union rx--interval-set-union)
+    rx--reduce-to-char-alt rx--char-alt-union rx--interval-set-union
+    ;; Bodies from the public package init census on r92.
+    advice--add-function advice--copy advice--make advice--normalize
+    advice--normalize-place advice--tweak cl--generic-build-combined-method
+    cl--generic-isnot-nnm-p cl--generic-lambda cl--generic-method-qualifiers
+    cl--generic-options--inliner cl--slot-descriptor-props--inliner
+    cl--struct-class-children-sym cl--struct-class-parents
+    cl-generic--method-qualifier-p cl-ldiff cl-member cl-position
+    cl-slot-descriptor-p custom-add-link custom-declare-face easy-menu-binding
+    easy-menu-define-key easy-menu-get-map easy-menu-name-match
+    easy-mmode-pretty-mode-name eldoc--supported-p
+    emacs-keymap-builtins--description-events emacs-keymap-keymap-prompt
+    emacs-load--artifact-source-char-at
+    emacs-load--artifact-source-skip-ws-comments
+    emacs-process-posix-spawn-discard files--last-extension-dot make-list
+    mode-line-eol-desc mode-line-frame-control mode-line-window-control
+    nelisp--apropos-filter nelisp--compare-case-context
+    nelisp--ucs-prime-gnu-names run-mode-hooks rx--atomic-regexp rx--enclose
+    rx--interval-set-complement rx--normalize-char-pattern rx--pcase-transform
+    rx--to-expr rx-to-string ucs-names unibyte-char-to-multibyte)
   "Dump-resident first-call compiles traced on public batch workloads.
 The sample loads cl-lib, rx, help, files, cl-extra, help-fns, find-func
 and tabulated-list, then exercises list deletion, argument help and rx
-character alternatives.")
+character alternatives.  The init profile adds original dumped bodies
+seen during public Org, Evil, Magit Section, Transient, CC Mode, Python,
+Tramp, Flycheck and Eat loads.")
 
 (defun nemacs-runtime-dump--warm-batch-fx ()
   "Prepare and retain the batch profile's FX records in this image."
@@ -189,11 +210,19 @@ character alternatives.")
       (dolist (name nemacs-runtime-dump--batch-fx-names)
         (let* ((fn (and (fboundp name)
                         (nelisp--closure-cons (symbol-function name))))
-               (body (and (eq (car-safe fn) 'closure) (nthcdr 3 fn))))
-          (when (and body (null (gethash body nelisp--fx-table)))
+               (body (and (eq (car-safe fn) 'closure) (nthcdr 3 fn)))
+               (state (and body (gethash body nelisp--fx-table))))
+          (when (and body (or (null state) (integerp state)))
+            ;; A dump may hold a named closure partway through its countdown.
+            ;; Registration expects a vacant slot. Preserve the original
+            ;; admission state if the compiler declines the body at bake time.
+            (when state (remhash body nelisp--fx-table))
             (nelisp--fx-register name)
-            (when (vectorp (gethash body nelisp--fx-table))
-              (remhash body nelisp--fx-pending)))))
+            (cond
+             ((vectorp (gethash body nelisp--fx-table))
+              (remhash body nelisp--fx-pending))
+             (state (puthash body state nelisp--fx-table))
+             (t (remhash body nelisp--fx-table))))))
       (when (> (nelisp--fx-count) before)
         (garbage-collect)))))
 
