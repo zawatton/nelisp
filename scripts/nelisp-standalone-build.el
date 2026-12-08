@@ -962,6 +962,12 @@ WORD, m5_fx_word_ptr for a non-symbol pointer WORD that is not a view).")
 (defconst nelisp-standalone--fx-cons-filter-multiplier -4658895280553007687
   "Mixer for the cons filter, distinct from the FX dependency bucket hash.")
 
+(defconst nelisp-standalone--fx-pair-cache-slots 4096
+  "Number of direct-mapped hints for FX table pair indices.")
+
+(defconst nelisp-standalone--fx-pair-cache-bytes
+  (* 8 nelisp-standalone--fx-pair-cache-slots))
+
 (defun nelisp-standalone--driver-bss-size ()
   "Return driver BSS size including roots, loader state and catch head."
   (+ (nelisp-standalone--catch-head-offset) 8 128 32 56 96
@@ -1017,8 +1023,8 @@ WORD, m5_fx_word_ptr for a non-symbol pointer WORD that is not a view).")
      4194304
      ;; Prepared FX structural mutation epoch.
      8
-     ;; Direct-mapped FX table pair indices, 1024 unsigned words.
-     8192
+     ;; Direct-mapped FX table pair indices (one unsigned word per slot).
+     nelisp-standalone--fx-pair-cache-bytes
      ;; Process-local native row addresses indexed by native row id.
      65536
      ;; Profiler: mapping, active EvalCtx, startup report path and driver EvalCtx.
@@ -1485,27 +1491,27 @@ storage — not an arena reservation."
     (list (nelisp-link-symbol "nl_fx_cons_filter"
                               (- (nelisp-standalone--driver-bss-size)
                                  (ash 1 nelisp-standalone--fx-cons-filter-bits)
-                                 16 4194304 8 8192 65536 184
+                                 16 4194304 8 nelisp-standalone--fx-pair-cache-bytes 65536 184
                                  (if (eq (nelisp-standalone-arena-rewrite-target) 'windows-x86_64)
                                      160 0))
                               :section 'bss :bind 'global :type 'object))
     (list (nelisp-link-symbol "nl_fx_watched_table"
-                              (- (nelisp-standalone--driver-bss-size) 16 4194304 8 8192 65536 184
+                              (- (nelisp-standalone--driver-bss-size) 16 4194304 8 nelisp-standalone--fx-pair-cache-bytes 65536 184
                                  (if (eq (nelisp-standalone-arena-rewrite-target) 'windows-x86_64)
                                      160 0))
                               :section 'bss :bind 'global :type 'object))
     (list (nelisp-link-symbol "nl_fx_dependencies"
-                              (- (nelisp-standalone--driver-bss-size) 4194304 8 8192 65536 184
+                              (- (nelisp-standalone--driver-bss-size) 4194304 8 nelisp-standalone--fx-pair-cache-bytes 65536 184
                                  (if (eq (nelisp-standalone-arena-rewrite-target) 'windows-x86_64)
                                      160 0))
                               :section 'bss :bind 'global :type 'object))
     (list (nelisp-link-symbol "nl_fx_mutation_epoch"
-                              (- (nelisp-standalone--driver-bss-size) 8 8192 65536 184
+                              (- (nelisp-standalone--driver-bss-size) 8 nelisp-standalone--fx-pair-cache-bytes 65536 184
                                  (if (eq (nelisp-standalone-arena-rewrite-target) 'windows-x86_64)
                                      160 0))
                               :section 'bss :bind 'global :type 'object))
     (list (nelisp-link-symbol "nl_fx_pair_cache"
-                              (- (nelisp-standalone--driver-bss-size) 8192 65536 184
+                              (- (nelisp-standalone--driver-bss-size) nelisp-standalone--fx-pair-cache-bytes 65536 184
                                  (if (eq (nelisp-standalone-arena-rewrite-target) 'windows-x86_64)
                                      160 0))
                               :section 'bss :bind 'global :type 'object))
@@ -32209,7 +32215,7 @@ bytes are written into a fresh 8-byte buffer instead."
 ;; M5 string + format helpers.  Reader-only: mut-str / str-len / str-byte-at ops
 ;; lower to extern calls present only in the reader manifest.
 (defconst nelisp-standalone--applyfn-m5-helpers
-  '((defun m5_strlen (src_ptr)
+  `((defun m5_strlen (src_ptr)
       (nl_bi_strlen src_ptr))
     (defun m5_byte_at (src_ptr i)
       (heap-read-u8 (nl_bi_strptr src_ptr) i))
@@ -35949,7 +35955,9 @@ bytes are written into a fresh 8-byte buffer instead."
              (mode (if (= (logand meta 7) 6) (ptr-read-u64 meta 42) 0)))
         (if (if (= (logand body 7) 2) (or (= mode -407) (= mode -411)) 0)
             (let* ((slot (+ (data-addr nl_fx_pair_cache)
-                            (* (logand (logxor (shr body 4) (shr body 13)) 1023) 8)))
+                            (* (logand (logxor (shr body 4) (shr body 13))
+                                       ,(1- nelisp-standalone--fx-pair-cache-slots))
+                               8)))
                    (index (ptr-read-u64 slot 0))
                    (pairs (ptr-read-u64 meta 90)))
               (if (if (and (> index 0) (= (logand pairs 7) 6))
