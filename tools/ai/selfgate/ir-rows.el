@@ -651,6 +651,17 @@ defcustom and defun evaluation."
         (face-spec-set 'p8-face2 '((t (:foreground "blue" :weight bold))))
         (face-attribute 'p8-face2 :weight nil t))))
 
+(defun selfgate-fxw (n)
+  "Make the first 64 calls to each of three dump-resident functions."
+  (dolist (name '(cl-delete help-function-arglist rx--generate-alt))
+    (unless (and (fboundp name) (not (autoloadp (symbol-function name))))
+      (error "Missing dump function %S" name)))
+  (dotimes (_ n)
+    (dotimes (_ 64)
+      (setq selfgate-sink (cl-delete 'b (list 'a 'b 'c)))
+      (setq selfgate-sink (help-function-arglist '(lambda (x &optional y) x)))
+      (setq selfgate-sink (rx--generate-alt nil '((97 . 99)) nil)))))
+
 (defun selfgate-run ()
   "Run the row named by SELFGATE_ROW for SELFGATE_N iterations."
   (setq gc-cons-threshold most-positive-fixnum)
