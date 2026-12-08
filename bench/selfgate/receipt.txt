@@ -1,0 +1,126 @@
+selfgate-receipt v1
+status: FAIL
+tree: ac8a847795b6fe6bf66b9e5175cdf549c56e34cd
+commit: 4e73731c63b2f931b279dab55ad5a1662b3edb39
+base: 5e3b1686ab87e17b78b6a13100fdaa5da98d0a9d
+targets: md5l
+date: 2026-12-08T16:25Z
+ok vendor
+ok rust
+ok pins
+ok goldens (5 checked with GNU Emacs 31.1)
+ok par (ROWS=339 MATCH=336)
+ok size (payload 12133903, base 12142181, delta -8278)
+ok unsafe (4 <= base 4)
+FAIL ir: fa +0.32% (136317 vs 135885 Ir), limit +0.3%
+ir rows: mapc +0.01% la +0.07% vp +0.00% hp +0.07% sm +0.00% dv -0.05% fa +0.32% sl +0.00% pe +0.07% native-fx +0.00% df +0.00% rd +0.00% ri +0.00% sf +0.01% mc +0.00% bs -0.01% pp -0.01% fs -0.01% fl -0.02% jp +0.00% js -0.16% sk -0.38% cs +0.00% fw -0.19% bw -0.21% cap -0.00% wtb +0.01% blv +0.01% dfv +0.00% wlp +0.00% to +0.01% spp +0.01% cmps +0.17% csv +0.04% gcp -0.01% cup -0.01% ucj +0.00% pbs -0.03% pbb -0.06% ac -0.01% ap +0.00% cb +0.15% fx +0.00% sps +0.11% aca +0.19% apr +0.00% fne -0.02% smf +0.00% smg +0.00% dcl -0.02% dcl-eval -0.01% dcl-elc +0.05% tadd +0.00% tsub +0.01% cpt +0.00% cpl -0.01% cic +0.06% cob +0.01% rmj -0.02% rmj4 +0.01% rcj -0.01% pps -0.02% ppc -0.00% dvr +0.01% dcn +0.00% sfa +0.00% fss +0.00% fxw -0.98% tbi -0.03% fxi -0.15% ad +0.00% cdv +0.02% cdf +0.00% cdl -0.13% trl -0.16% rhk +0.00% efd +0.05% dfr -3.68% sle +0.02% eld -0.36% cdr -0.00% md5l -99.35%
+ir-table:
+  mapc	81191	81196	+0.01
+  la	62509	62551	+0.07
+  vp	1302	1302	+0.00
+  hp	1340	1341	+0.07
+  sm	12902	12902	+0.00
+  dv	8399	8395	-0.05
+  fa	135885	136317	+0.32
+  sl	1918	1918	+0.00
+  pe	462816	463154	+0.07
+  native-fx	3389	3389	+0.00
+  df	614189	614216	+0.00
+  rd	37574710026	37574722148	+0.00
+  ri	1897129091	1897156504	+0.00
+  sf	766081039	766142979	+0.01
+  mc	363147848	363148892	+0.00
+  bs	502417668	502347806	-0.01
+  pp	77114069	77103544	-0.01
+  fs	735690282	735620332	-0.01
+  fl	2001025733	2000723985	-0.02
+  jp	151501796	151502294	+0.00
+  js	85051216	84915403	-0.16
+  sk	794394092	791387371	-0.38
+  cs	14796	14796	+0.00
+  fw	39680	39605	-0.19
+  bw	40006	39923	-0.21
+  cap	788812	788791	-0.00
+  wtb	1469213	1469354	+0.01
+  blv	14541	14542	+0.01
+  dfv	12894	12894	+0.00
+  wlp	12065	12065	+0.00
+  to	7844	7845	+0.01
+  spp	11210	11211	+0.01
+  cmps	51475	51565	+0.17
+  csv	125478	125533	+0.04
+  gcp	41210	41207	-0.01
+  cup	47304	47301	-0.01
+  ucj	8013	8013	+0.00
+  pbs	676518	676314	-0.03
+  pbb	12760980	12753307	-0.06
+  ac	7098	7097	-0.01
+  ap	2049	2049	+0.00
+  cb	680	681	+0.15
+  fx	4024	4024	+0.00
+  sps	99722	99831	+0.11
+  aca	480148388	481080474	+0.19
+  apr	11462661	11462714	+0.00
+  fne	82072	82053	-0.02
+  smf	14272	14272	+0.00
+  smg	21545	21546	+0.00
+  dcl	2189714	2189270	-0.02
+  dcl-eval	2871352	2871169	-0.01
+  dcl-elc	309874683	310020812	+0.05
+  tadd	85339	85340	+0.00
+  tsub	81448	81454	+0.01
+  cpt	26137206	26137545	+0.00
+  cpl	18889129	18887744	-0.01
+  cic	10111982	10117584	+0.06
+  cob	405931575	405984806	+0.01
+  rmj	31254899	31247500	-0.02
+  rmj4	124822347	124828874	+0.01
+  rcj	36607067	36603807	-0.01
+  pps	199505580	199467105	-0.02
+  ppc	305344650	305340226	-0.00
+  dvr	19287	19288	+0.01
+  dcn	19389	19389	+0.00
+  sfa	162098	162101	+0.00
+  fss	445707	445707	+0.00
+  fxw	30389642	30092731	-0.98
+  tbi	16070510	16066219	-0.03
+  fxi	208528185	208206767	-0.15
+  ad	45261	45261	+0.00
+  cdv	125163	125186	+0.02
+  cdf	562199	562226	+0.00
+  cdl	126404248	126241912	-0.13
+  trl	268588323	268165293	-0.16
+  rhk	190135	190139	+0.00
+  efd	262773	262905	+0.05
+  dfr	1033405	995367	-3.68
+  sle	5336294	5337613	+0.02
+  eld	15417224	15361758	-0.36
+  cdr	119812	119810	-0.00
+  md5l	6625739170	42747598	-99.35
+notes:
+  All instruction counts compared with an untouched r98 reader and dump.
+  82 rows within +0.3% of the control. Largest increase cb +0.147%.
+  md5l was measured separately on the untouched r98 reader, with the same row fixture.
+  row	pinned Ir	untouched r98 Ir	candidate Ir
+  fa	135885	136320	136317
+  jp	151501796	151504162	151502294
+  md5l	6625739170	6625739170	42747598
+  sps	99722	99812	99831
+  Benchmark 5e3b1686a
+  nca unwritable: GNU 20.36 ms, NeLisp 951.22 ms, 46.73x (7 fresh processes each)
+  nca writable: GNU 46.00 ms, NeLisp 814.19 ms, 17.70x (7 fresh processes each)
+  Benchmark 0acc784e1
+  nca unwritable: GNU 16.05 ms, NeLisp 20.38 ms, 1.27x (7 fresh processes each)
+  nca writable: GNU 36.29 ms, NeLisp 21.85 ms, 0.60x (7 fresh processes each)
+  Final-tree enqueue benchmark for 4e73731c6:
+  nca unwritable: GNU 15.86 ms, NeLisp 22.31 ms, 1.41x (7 fresh processes each)
+  nca writable: GNU 54.79 ms, NeLisp 23.57 ms, 0.43x (7 fresh processes each)
+  A 20-file directory took 23.03 ms with an unwritable cache and 28.82 ms with a writable cache.
+  On untouched r98, a profiled 512 KiB read-only enqueue took 1093.31 ms, including 1069.13 ms of source MD5 and 15.57 ms loading comp-run.
+  The unwritable-cache fixture rejected source hashing on untouched r98.
+  The runtime derived the user cache for --init-directory and the installation cache after relocation.
+  positive matched
+  broken matched
+  responsive matched
+  Fresh HOME startup timer 18.47 ms, compiler unloaded
+  Unsupported form and malformed file logged without a window split
