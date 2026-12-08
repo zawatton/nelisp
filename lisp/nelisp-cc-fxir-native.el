@@ -2142,20 +2142,41 @@ already has a nontrapping scalar compiler lowering.  Unknown syntax declines."
 direct-call wrappers (inlined, each would copy its callee's entry into every
 caller).")
 
+(defconst nelisp-cc-fxir-native--install-tokens
+  ["(:late-ref " "(:call " "(:const " "(:slot " "(:late-bind " "(:inline "
+   "(:late-set " "(:seq " "(:varref " "(:store " "(:let " "(:and "
+   "(:setslot " "(:while " "(:varbind " "(:unwind-protect "]
+  "Common prefixes in the printed installation records.")
+
+(defun nelisp-cc-fxir-native--install-row-text (row)
+  "Serialize ROW, abbreviating common IR prefixes in large records."
+  (let* ((print-length nil)
+         (print-level nil)
+         (case-fold-search nil)
+         (text (prin1-to-string (list (nth 3 row) (nth 4 row) (nth 5 row)))))
+    ;; A tilde can only introduce an abbreviation in a packed record.
+    (if (or (< (length text) 2500) (string-search "~" text))
+        text
+      (let* ((tokens nelisp-cc-fxir-native--install-tokens)
+             (packed
+              (replace-regexp-in-string
+               (regexp-opt (append tokens nil))
+               (lambda (token) (string ?~ (+ ?a (cl-position token tokens :test #'equal))))
+               text t t)))
+        (concat "~" packed)))))
+
 (defun nelisp-cc-fxir-native-install-table-source ()
-  "Source text of `nelisp-nc--table' for the boot image: (NAME ID TEXT [:mutant]).
-TEXT is the printed (CALLEES IR ARITY) the install pass compares a record
-with; `nelisp-nc--row' reads it when a registration of NAME is checked.
-compall2: as one string per row the table is a few hundred leaf objects
-for the collector, not the cons trees of every row's fxir (live for the
-whole session, they made every full collection slower)."
-  (format "(defconst nelisp-nc--table '%S)\n"
-          (mapcar (lambda (r)
-                    (append (list (nth 0 r) (nth 1 r)
-                                  (let ((print-length nil) (print-level nil))
-                                    (prin1-to-string (list (nth 3 r) (nth 4 r) (nth 5 r)))))
-                            (and (nth 6 r) (list (nth 6 r)))))
-                  (nelisp-cc-fxir-native-all-rows))))
+  "Source text of the native install table and its abbreviation dictionary.
+Each row is (NAME ID TEXT [:mutant]).  TEXT stores (CALLEES IR ARITY)
+as a string to keep the install data off the collector's cons walk."
+  (let ((print-length nil) (print-level nil))
+    (format "(defconst nelisp-nc--install-tokens %S)\n(defconst nelisp-nc--table '%S)\n"
+            nelisp-cc-fxir-native--install-tokens
+            (mapcar (lambda (r)
+                      (append (list (nth 0 r) (nth 1 r)
+                                    (nelisp-cc-fxir-native--install-row-text r))
+                              (and (nth 6 r) (list (nth 6 r)))))
+                    (nelisp-cc-fxir-native-all-rows)))))
 
 ;; Stage 1 (doc 231): static call-cost census.  Diagnostic only; nothing on
 ;; the lowering path calls it.
