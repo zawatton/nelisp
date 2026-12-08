@@ -237,6 +237,20 @@
       (let ((value (aref attributes index)))
         (if (eq value :ignore-defface) 'unspecified value))))
 
+  (defun emacs-cc-xfaces-1--set-attribute (face attr value &optional frame)
+    "Set ATTR on one FRAME or the defaults for an already resolved FACE."
+    (setq emacs-cc-xfaces-1-change-tick (1+ emacs-cc-xfaces-1-change-tick))
+    (let* ((store (unless (eq frame t) (emacs-cc-xfaces-1--frame-store frame)))
+           (lface (if store (gethash face store)
+                    (cdr (gethash face face--new-frame-defaults)))))
+      (unless lface
+        (if store
+            (setq lface (internal-make-lisp-face face (or frame (selected-frame))))
+          (signal 'error (list "Invalid face" face))))
+      (when (and (eq frame t) (eq value 'unspecified))
+        (setq value :ignore-defface))
+      (nelisp--set-lface-attribute face lface attr value store)))
+
   (defun internal-set-lisp-face-attribute (face attr value &optional frame)
     "Set FACE's ATTR on FRAME; t sets defaults, 0 sets defaults and frames."
     (unless (symbolp face)
@@ -245,25 +259,14 @@
       (signal 'wrong-type-argument (list 'symbolp attr)))
     (when (get face 'face-alias)
       (setq face (nelisp--resolve-face-name face t)))
-    ;; Like xfaces.c's face_change, tell caches keyed on faces that a
-    ;; face attribute changed.
-    (setq emacs-cc-xfaces-1-change-tick (1+ emacs-cc-xfaces-1-change-tick))
     (if (eq frame 0)
         (progn
-          (internal-set-lisp-face-attribute face attr value t)
+          (setq emacs-cc-xfaces-1-change-tick (1+ emacs-cc-xfaces-1-change-tick))
+          (emacs-cc-xfaces-1--set-attribute face attr value t)
           (dolist (target (frame-list))
-            (internal-set-lisp-face-attribute face attr value target))
+            (emacs-cc-xfaces-1--set-attribute face attr value target))
           face)
-      (let* ((store (unless (eq frame t) (emacs-cc-xfaces-1--frame-store frame)))
-             (lface (if store (gethash face store)
-                      (cdr (gethash face face--new-frame-defaults)))))
-        (unless lface
-          (if store
-              (setq lface (internal-make-lisp-face face (or frame (selected-frame))))
-            (signal 'error (list "Invalid face" face))))
-        (when (and (eq frame t) (eq value 'unspecified))
-          (setq value :ignore-defface))
-        (nelisp--set-lface-attribute face lface attr value store))))
+      (emacs-cc-xfaces-1--set-attribute face attr value frame)))
 
   (defun internal-copy-lisp-face (from to frame new-frame)
     "Copy FROM on FRAME into TO on NEW-FRAME, preserving independent stores."
