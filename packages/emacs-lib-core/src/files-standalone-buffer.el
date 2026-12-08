@@ -2087,7 +2087,8 @@ ignored.  Signals `file-error' on kernel failure (rc < 0)."
       (let ((rc (nelisp--syscall-path files--syscall-rmdir
                                       (files--expand-file-name directory))))
         (when (< rc 0)
-          (signal 'file-error (list "Removing directory" directory rc)))))
+          (files--signal-file-error "Removing directory" rc
+                                    (list (files--expand-file-name directory))))))
      (t
       (signal 'file-error
               (list "delete-directory unavailable (no nelisp--syscall-path)"
@@ -2101,35 +2102,20 @@ Signals `file-error' on kernel failure (rc < 0).  OK-IF-ALREADY-EXISTS is
 ignored -- rename(2) overwrites an existing NEWNAME (unless it is a
 non-empty directory)."
     (if (fboundp 'nelisp--syscall-path2)
-        (let ((rc (nelisp--syscall-path2 files--syscall-rename
-                                         (files--expand-file-name file)
-                                         (files--expand-file-name newname))))
+        (let* ((source (files--expand-file-name file))
+               (target (files--expand-file-name newname))
+               (rc (nelisp--syscall-path2 files--syscall-rename source target)))
           (when (< rc 0)
-            (signal 'file-error (list "Renaming" file newname rc))))
+            (files--signal-file-error "Renaming" rc (list source target))))
       (signal 'file-error
               (list "rename-file unavailable (no nelisp--syscall-path2)" file)))
     nil))
 
+(declare-function nelisp--signal-file-errno "nelisp-stdlib-prelude" (operation status paths))
+
 (defun files--signal-file-error (operation rc names)
   "Signal a file error for OPERATION, negative errno RC, and NAMES."
-  (let ((message (cond
-                  ((= rc -1) "Operation not permitted")
-                  ((= rc -2) "No such file or directory")
-                  ((= rc -5) "Input/output error")
-                  ((= rc -13) "Permission denied")
-                  ((= rc -17) "File exists")
-                  ((= rc -18) "Invalid cross-device link")
-                  ((= rc -20) "Not a directory")
-                  ((= rc -21) "Is a directory")
-                  ((= rc -22) "Invalid argument")
-                  ((= rc -28) "No space left on device")
-                  ((= rc -30) "Read-only file system")
-                  ((= rc -31) "Too many links")
-                  ((= rc -36) "File name too long")
-                  ((= rc -40) "Too many levels of symbolic links")
-                  (t (format "Unknown error %d" (- rc))))))
-    (signal (if (memq rc '(-2 -20)) 'file-missing 'file-error)
-            (append (list operation message) names))))
+  (nelisp--signal-file-errno operation rc names))
 
 (defun files--create-link (syscall target name overwrite operation action)
   "Create a link using SYSCALL, replacing NAME only when OVERWRITE permits.
