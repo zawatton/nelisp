@@ -414,8 +414,14 @@
            (emacs-frame--runtime-set target 'visible nil)
            target)))
 
-(fset 'raise-frame '(lambda (&optional frame) (emacs-frame--runtime-get frame)))
-(fset 'lower-frame '(lambda (&optional frame) (emacs-frame--runtime-get frame)))
+(fset 'raise-frame
+      '(lambda (&optional frame)
+         (interactive "")
+         (emacs-frame--runtime-get frame)))
+(fset 'lower-frame
+      '(lambda (&optional frame)
+         (interactive "")
+         (emacs-frame--runtime-get frame)))
 
 (fset 'select-frame
       #'(lambda (frame &optional norecord)

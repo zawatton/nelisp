@@ -65,3 +65,9 @@
                      (commandp 'par-commandp-saved-subr)))
         (terpri))
     (fset 'delete-region original)))
+
+(let ((commands '(delete-process lower-frame raise-frame)))
+  (prin1 (list 'command-objects
+               (mapcar (lambda (symbol) (commandp (symbol-function symbol) t))
+                       commands)))
+  (terpri))

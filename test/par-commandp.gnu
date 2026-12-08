@@ -4,3 +4,4 @@
 (property error (interactive))
 (oclosure t t)
 (rebound-subr nil t t)
+(command-objects (t t t))

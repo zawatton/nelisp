@@ -1560,10 +1560,12 @@ image startup."
   (unless (fboundp 'raise-frame)
     (fset 'raise-frame
           #'(lambda (&optional frame)
+             (interactive "")
              (emacs-frame--runtime-get frame))))
   (unless (fboundp 'lower-frame)
     (fset 'lower-frame
           #'(lambda (&optional frame)
+             (interactive "")
              (emacs-frame--runtime-get frame))))
   (unless (fboundp 'select-frame)
     (fset 'select-frame
