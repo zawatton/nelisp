@@ -161,6 +161,7 @@ ir_once() {
   # Loading more fixture definitions changes FX registration and disturbs
   # unrelated rows. Load additional fixtures only for their own rows.
   case "$1" in
+    eld) extra=" (load \"$PWD/tools/ai/selfgate/ir-eld-row.el\" nil t t)" ;;
     tbi) extra=" (load \"$PWD/tools/ai/selfgate/ir-tbi-row.el\" nil t t)" ;;
     dvr|dcn) extra=" (load \"$PWD/tools/ai/selfgate/ir-definer-rows.el\" nil t t)" ;;
   esac
@@ -168,7 +169,10 @@ ir_once() {
       valgrind --tool=callgrind --callgrind-out-file=/dev/null target/nelisp \
       --cold-load-from build/nemacs-runtime.dump \
       --eval "(progn (nemacs-runtime-dump-reinit) (load \"$PWD/tools/ai/selfgate/ir-rows.el\" nil t t)$extra (selfgate-run))" \
-      </dev/null 2>&1 ) | grep -a 'refs:' | awk '{gsub(",","",$NF); print $NF}'
+      </dev/null 2>&1 ) | awk -v row="$1" '
+      /^ELD-COMPLETE$/ { complete = 1 }
+      /refs:/ { gsub(",", "", $NF); refs = $NF }
+      END { if (row != "eld" || complete) print refs }'
 }
 # Row sk loads generated sources; generate them outside the measured process.
 export SELFGATE_SKDIR=$work/sk
