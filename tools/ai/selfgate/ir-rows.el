@@ -626,6 +626,42 @@ defcustom and defun evaluation."
   "Search for a Japanese-category run followed by 日本語."
   (selfgate-multibyte-search n 32 "あいう日本語 abc 日本語。" "\\cj+日本語" 1))
 
+(defun selfgate-face-workload (n work)
+  "Run byte-compiled face WORK N times, checking its weight result."
+  (require 'bytecomp)
+  (let ((step (byte-compile work)))
+    (unless (and (byte-code-function-p step) (eq (funcall step) 'bold))
+      (error "Face benchmark did not return bold from bytecode"))
+    (dotimes (_ n)
+      (setq selfgate-sink (funcall step)))))
+
+(defun selfgate-sfa (n)
+  "Set and read attributes of a face."
+  (selfgate-face-workload
+   n '(lambda ()
+        (make-face 'p8-face)
+        (set-face-attribute 'p8-face nil
+                            :foreground "red" :weight 'bold :slant 'italic)
+        (face-attribute 'p8-face :weight))))
+
+(defun selfgate-fss (n)
+  "Set a face spec and read the resulting face weight."
+  (selfgate-face-workload
+   n '(lambda ()
+        (face-spec-set 'p8-face2 '((t (:foreground "blue" :weight bold))))
+        (face-attribute 'p8-face2 :weight nil t))))
+
+(defun selfgate-fxw (n)
+  "Make the first 64 calls to each of three dump-resident functions."
+  (dolist (name '(cl-delete help-function-arglist rx--generate-alt))
+    (unless (and (fboundp name) (not (autoloadp (symbol-function name))))
+      (error "Missing dump function %S" name)))
+  (dotimes (_ n)
+    (dotimes (_ 64)
+      (setq selfgate-sink (cl-delete 'b (list 'a 'b 'c)))
+      (setq selfgate-sink (help-function-arglist '(lambda (x &optional y) x)))
+      (setq selfgate-sink (rx--generate-alt nil '((97 . 99)) nil)))))
+
 (defun selfgate-run ()
   "Run the row named by SELFGATE_ROW for SELFGATE_N iterations."
   (setq gc-cons-threshold most-positive-fixnum)
