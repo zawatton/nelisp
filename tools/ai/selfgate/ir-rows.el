@@ -662,6 +662,15 @@ defcustom and defun evaluation."
       (setq selfgate-sink (help-function-arglist '(lambda (x &optional y) x)))
       (setq selfgate-sink (rx--generate-alt nil '((97 . 99)) nil)))))
 
+(defun selfgate-efd (n)
+  "Expand a relative file name containing a parent component."
+  (dotimes (_ n)
+    (setq selfgate-sink
+          (expand-file-name "sub/../dir/file.el" "/usr/share/emacs/site-lisp/")))
+  (when (> n 0)
+    (unless (equal selfgate-sink "/usr/share/emacs/site-lisp/dir/file.el")
+      (error "Unexpected expanded path"))))
+
 (defun selfgate-run ()
   "Run the row named by SELFGATE_ROW for SELFGATE_N iterations."
   (setq gc-cons-threshold most-positive-fixnum)

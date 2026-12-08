@@ -90,3 +90,5 @@ dcn	20000	0
 sfa	2000	286147
 fss	2000	667911
 fxw	1	30381694
+# efd measured on r92 (431f77b5d), Callgrind 3.24.0.
+efd	4000	523611

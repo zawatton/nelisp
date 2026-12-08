@@ -2801,31 +2801,28 @@ With UNQUOTED, the caller has ruled out a leading `/:' in the names."
                                (eq (aref name (- end 3)) ?/)))))))))
 
 (defun nelisp--normalize-absolute-file-name (name)
-  ;; Track the written prefix in reverse, including its separators.
-  ;; This preserves GNU's double-root and above-root semantics as well
-  ;; as a terminal slash, even when a dot component consumed a separator.
-  (let ((len (length name)) (i 0) out)
-    (while (< i len)
-      (let* ((c (aref name i))
-             (next (and (eq c ?/) (< (1+ i) len) (aref name (1+ i)))))
+  ;; Keep each component with its preceding slash.  A parent component
+  ;; drops one piece, including a standalone slash at a double root.
+  (let ((len (length name)) (start 0) pieces)
+    (while (< start len)
+      (let* ((slash (eq (aref name start) ?/))
+             (body (if slash (1+ start) start))
+             (end (or (string-search "/" name body) len))
+             (size (- end body)))
         (cond
-         ((and (eq next ?.) (or (= (+ i 2) len) (eq (aref name (+ i 2)) ?/)))
-          (setq i (+ i 2))
-          (when (and (null out) (= i len))
-            (push ?/ out)))
-         ((and out (eq next ?.) (< (+ i 2) len) (eq (aref name (+ i 2)) ?.)
-               (or (= (+ i 3) len) (eq (aref name (+ i 3)) ?/)))
-          (while (and out (not (eq (car out) ?/)))
-            (setq out (cdr out)))
-          (setq out (cdr out) i (+ i 3))
-          (when (and (null out) (= i len))
-            (push ?/ out)))
-         ((and (eq next ?/)
-               (or (> i 0) (and (< 2 len) (eq (aref name 2) ?/))))
-          (setq i (1+ i)))
-         (t (push c out) (setq i (1+ i))))))
-    (setq out (nreverse out))
-    (if (multibyte-string-p name) (concat out) (apply #'unibyte-string out))))
+         ((and slash (= size 0) (< end len)
+               (or (> start 0) (and (< 2 len) (eq (aref name 2) ?/)))))
+         ((and slash (= size 1) (eq (aref name body) ?.))
+          (when (and (null pieces) (= end len))
+            (push (substring-no-properties name start body) pieces)))
+         ((and slash pieces (= size 2) (eq (aref name body) ?.)
+               (eq (aref name (1+ body)) ?.))
+          (pop pieces)
+          (when (and (null pieces) (= end len))
+            (push (substring-no-properties name start body) pieces)))
+         (t (push (substring-no-properties name start end) pieces)))
+        (setq start end)))
+    (apply #'concat (nreverse pieces))))
 
 (defun nelisp--file-name-trim-directory (directory)
   ;; GNU keeps the double root, including when trimming a home prefix.
@@ -2873,30 +2870,33 @@ With UNQUOTED, the caller has ruled out a leading `/:' in the names."
 (defun nelisp--expand-file-name-posix (name base)
   (cond
    ((nelisp--file-name-absolute-posix-p name) name)
-   ((and (> (length name) 0) (eq (aref name 0) ?~))
-    (let* ((end (or (string-search "/" name) (length name)))
-           (home (if (= end 1)
-                     (or (nelisp--file-name-environment-home)
-                         (and (fboundp 'user-uid)
-                              (nelisp--file-name-user-home (user-uid)))
-                         "/")
-                   (nelisp--file-name-user-home (substring name 1 end)))))
-      (if home
-          (let ((prefix (nelisp--file-name-trim-directory home)))
-            (unless (nelisp--file-name-absolute-posix-p prefix)
-              (let ((cwd (and (fboundp 'nelisp--syscall-readlink)
-                              (nelisp--syscall-readlink "/proc/self/cwd"))))
-                (setq prefix
-                      (nelisp--file-name-trim-directory
-                       (concat (or cwd "") "/" prefix)))))
-            (if (= end (length name)) (substring-no-properties prefix)
-              (concat prefix (substring name end))))
-        (concat (if (eq (aref base (1- (length base))) ?/) base (concat base "/"))
-                name))))
+   ((and (> (length name) 0) (eq (aref name 0) ?~)
+         (let* ((end (or (string-search "/" name) (length name)))
+                (home (if (= end 1)
+                          (or (nelisp--file-name-environment-home)
+                              (and (fboundp 'user-uid)
+                                   (nelisp--file-name-user-home (user-uid)))
+                              "/")
+                        (nelisp--file-name-user-home (substring name 1 end)))))
+           (when home
+             (let ((prefix (nelisp--file-name-trim-directory home)))
+               (unless (nelisp--file-name-absolute-posix-p prefix)
+                 (let ((cwd (and (fboundp 'nelisp--syscall-readlink)
+                                 (nelisp--syscall-readlink "/proc/self/cwd"))))
+                   (setq prefix
+                         (nelisp--file-name-trim-directory
+                          (concat (or cwd "") "/" prefix)))))
+               (if (= end (length name)) (substring-no-properties prefix)
+                 (concat prefix (substring name end))))))))
    ((= (length name) 0) (nelisp--file-name-trim-directory base))
    ((= (length base) 0) (concat "./" name))
-   ((eq (aref base (1- (length base))) ?/) (concat base name))
-   (t (concat base "/" name))))
+   (t
+    ;; Trim the base before joining, so an all-slash base keeps its
+    ;; double root just as it does when NAME is empty.
+    (let* ((base (nelisp--file-name-trim-directory base))
+           (end (length base)))
+      (if (eq (aref base (1- end)) ?/) (concat base name)
+        (concat base "/" name))))))
 
 (defun nelisp--expand-file-name-handler (handler name base)
   (let ((result (funcall handler 'expand-file-name name base)))
