@@ -75,11 +75,15 @@ Compute the cache path without creating directories or files."
 (unless (fboundp 'comp--register-lambda)
   (defun comp--register-lambda (&rest args)
     "Register anonymous lambda during the load phase."
-    (signal 'wrong-number-of-arguments (list 'comp--register-lambda (length args)))))
+    (if (and (= (length args) 6) (bound-and-true-p nelisp-eln-limple--loading-unit))
+        (apply #'nelisp-eln-limple-register-lambda args)
+      (signal 'wrong-number-of-arguments (list 'comp--register-lambda (length args))))))
 (unless (fboundp 'comp--register-subr)
   (defun comp--register-subr (&rest args)
     "Register exported subr during the load phase."
-    (signal 'wrong-number-of-arguments (list 'comp--register-subr (length args)))))
+    (if (and (= (length args) 7) (bound-and-true-p nelisp-eln-limple--loading-unit))
+        (apply #'nelisp-eln-limple-register-subr args)
+      (signal 'wrong-number-of-arguments (list 'comp--register-subr (length args))))))
 (unless (fboundp 'comp--release-ctxt)
   (defun comp--release-ctxt () "Release the native compiler context." t))
 (unless (fboundp 'comp--subr-signature)

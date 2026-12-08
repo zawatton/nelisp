@@ -3451,6 +3451,14 @@ S7.6 pin-end fixture."
                                 (plist-get objects-snapshot :pending-cleanups))
           :inconsistencies (nreverse problems))))
 
+(defconst nelisp-eln-registration-limple-plan-blob "nelisp_limple_functions_blob")
+
+(defun nelisp-eln-registration-limple-file-p (path)
+  "Check whether PATH exports a NeLisp LIMPLE unit description."
+  (let* ((bytes (nelisp-eln-system-loader--read-file path))
+         (elf (nelisp-eln-system-loader--file-symbols path bytes)))
+    (gethash nelisp-eln-registration-limple-plan-blob (plist-get elf :symbols))))
+
 (defun nelisp-eln-registration-load (path)
   "Load PATH's admitted scalar .eln module and retain its registered callable.
 When `nelisp-eln-registration-isolated-namespace' is non-nil, publish the

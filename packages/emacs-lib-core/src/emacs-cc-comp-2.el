@@ -30,18 +30,22 @@ LATE-LOAD has to be non-nil when loading for deferred compilation."
       (require 'emacs-parity-core-vars)
       (nelisp--initialize-eln-abi)
       (require 'nelisp-eln-registration)
-      ;; Admit the complete unit before changing any existing definition.
-      (let* ((load-file-name filename)
-             (nelisp-eln-metadata-expected-abi-hash nelisp--eln-abi-hash)
-             (nelisp-eln-registration-isolated-namespace
-              (nelisp-eln-registration-make-isolated-namespace))
-             (registration (nelisp-eln-registration-load filename))
-             (first (plist-get registration :callable))
-             (second (plist-get registration :callable2)))
-        (defalias (plist-get registration :name) first)
-        (when second
-          (defalias (plist-get registration :name2) second))
-        (or second first)))
+      (let ((load-file-name filename)
+            (nelisp-eln-metadata-expected-abi-hash nelisp--eln-abi-hash))
+        (if (nelisp-eln-registration-limple-file-p filename)
+            (progn
+              (require 'emacs-cc-comp-1)
+              (require 'nelisp-eln-limple)
+              (nelisp-eln-limple-load filename))
+          (let* ((nelisp-eln-registration-isolated-namespace
+                  (nelisp-eln-registration-make-isolated-namespace))
+                 (registration (nelisp-eln-registration-load filename))
+                 (first (plist-get registration :callable))
+                 (second (plist-get registration :callable2)))
+            (defalias (plist-get registration :name) first)
+            (when second
+              (defalias (plist-get registration :name2) second))
+            (or second first)))))
      (t
       (signal 'native-lisp-load-failed
               (list filename (concat filename ": file too short")))))))
