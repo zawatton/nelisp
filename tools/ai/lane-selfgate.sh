@@ -160,6 +160,10 @@ ir_once() {
   local extra=
   # Loading more fixture definitions changes FX registration and disturbs
   # unrelated rows. Load additional fixtures only for their own rows.
+  # A new row's fixture goes in tools/ai/selfgate/ir-ROW-row.el and is loaded
+  # here for that row only; do not add a case arm below for it (parallel lanes
+  # editing the arms conflicted at every merge).  The arms are older rows.
+  [ -f "$PWD/tools/ai/selfgate/ir-$1-row.el" ] && extra=" (load \"$PWD/tools/ai/selfgate/ir-$1-row.el\" nil t t)"
   case "$1" in
     mle) extra=" (load \"$PWD/tools/ai/selfgate/ir-mle-row.el\" nil t t)" ;;
     maw) extra=" (load \"$PWD/tools/ai/selfgate/ir-maw-row.el\" nil t t)" ;;
