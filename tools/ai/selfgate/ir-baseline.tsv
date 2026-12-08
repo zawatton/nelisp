@@ -90,3 +90,5 @@ dcn	20000	0
 sfa	2000	286147
 fss	2000	667911
 fxw	1	30381694
+# First 64 calls to 20 dump-resident init-hot functions, measured on r92.
+fxi	1	416129619
