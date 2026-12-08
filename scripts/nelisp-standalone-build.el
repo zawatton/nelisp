@@ -1017,7 +1017,7 @@ WORD, m5_fx_word_ptr for a non-symbol pointer WORD that is not a view).")
      4194304
      ;; Prepared FX structural mutation epoch.
      8
-     ;; FX table pair indices, 512 primary and 512 alternate words.
+     ;; Direct-mapped FX table pair indices, 1024 unsigned words.
      8192
      ;; Process-local native row addresses indexed by native row id.
      65536
@@ -2396,8 +2396,7 @@ root evidence are bounded.")
   "Largest body, in cons cells, that is inlined.")
 
 (defconst nelisp-standalone--cold-inline-boundaries
-  '(nl_abi_fail nl_alloc_bytes_slow nl_alloc_large_fast
-    nl_fx_table_value_collision nl_fx_table_value_miss)
+  '(nl_abi_fail nl_alloc_bytes_slow nl_alloc_large_fast m5_fx_watch_address_slow)
   "Cold helpers retained as calls by every inliner.
 Duplicating error and allocation slow paths enlarges their hot callers'
 frames and code without improving the successful small-request path.")
@@ -4212,15 +4211,11 @@ can only make the key MORE discriminating -- a cache miss, never a wrong hit."
   "Emit a definer's canonical result, retaining physical mutation inputs."
   (let* ((name (nth 1 form)) (params (nth 2 form))
          (out (nth 2 params)) (named (memq name '(nl_sf_defun nl_sf_defmacro nl_sf_defvar nl_sf_defconst)))
-         (body (cons 'progn (nthcdr 3 form)))
-         (selector-scratch nil))
+         (body (cons 'progn (nthcdr 3 form))))
     (cl-labels
         ((walk (x)
            (cond
             ((not (consp x)) x)
-            ((and (eq (car x) 'bf_defvar_init_mode) (eq (nth 3 x) out))
-             (setq selector-scratch t)
-             `(bf_defvar_init_mode ,(nth 1 x) ,(nth 2 x) selector-scratch))
             ((and named (eq (car x) 'let*)
                   (equal (car (cadr x)) '(name_ptr (nl_cons_car_ptr args))))
              `(let* ((name-word (nl_cons_car_word args))
@@ -4258,11 +4253,10 @@ can only make the key MORE discriminating -- a cache miss, never a wrong hit."
             (t `(seq ,x 0)))))
       (setq body (walk body))
       (setq body (tail body))
-      ;; defvar's bound/default selector uses a physical lookup scratch only.
       (when (has-out body) (error "definer still references OUT: %s" name))
       (list 'defun (intern (format "%s_w" name))
             (mapcar (lambda (p) (cond ((eq p out) '_pad) ((eq p '_pad) '_pad1) (t p))) params)
-            (if selector-scratch `(let* ((selector-scratch (alloc-bytes 32 8))) ,body) body)))))
+            body))))
 
 (defun nelisp-standalone--abi-box-split-defun (form kind)
   "FORM (defun F PARAMS . BODY) as (F_w ADAPTER);
@@ -15177,7 +15171,7 @@ static id is in that range, a range test where the chain compared names.")
                    nelisp-standalone--static-symbol-extras
                    nelisp-argframe-static-symbol-suffix
                    '("error-conditions" "error-message"
-                     "nelisp--copy-reversed-string")))
+                     "nelisp--copy-reversed-string" "risky-local-variable")))
       (when (and (stringp name) (not (member name '("nil" "t")))
                  (<= (length (encode-coding-string name 'utf-8 t)) 120)
                  (not (gethash name seen)))
@@ -15244,14 +15238,16 @@ static id is in that range, a range test where the chain compared names.")
   (let ((forms nil) (sid 0))
     (dolist (name (nelisp-standalone--static-symbols))
       (setq sid (1+ sid))
-      (let* ((bytes (encode-coding-string name 'utf-8 t)) (len (length bytes)) (off 0))
-        (while (< off len)
-          (let ((chunk 0))
-            (dotimes (k (min 8 (- len off)))
-              (setq chunk (logior chunk (ash (aref bytes (+ off k)) (* 8 k)))))
-            (push `(ptr-write-u64 (+ buf ,off) 0 ,chunk) forms))
-          (setq off (+ off 8)))
-        (push `(nl_sym_init_one buf ,len ,sid scratch) forms)))
+      ;; Assign this property id on first use to keep boot interning order.
+      (unless (equal name "risky-local-variable")
+        (let* ((bytes (encode-coding-string name 'utf-8 t)) (len (length bytes)) (off 0))
+          (while (< off len)
+            (let ((chunk 0))
+              (dotimes (k (min 8 (- len off)))
+                (setq chunk (logior chunk (ash (aref bytes (+ off k)) (* 8 k)))))
+              (push `(ptr-write-u64 (+ buf ,off) 0 ,chunk) forms))
+            (setq off (+ off 8)))
+          (push `(nl_sym_init_one buf ,len ,sid scratch) forms))))
     `(defun nl_static_syms_init ()
        (let* ((buf (alloc-bytes 128 1)) (scratch (alloc-bytes 32 8)))
          (seq ,@(nreverse forms) 0)))))
@@ -22119,9 +22115,10 @@ eval applyfn.")
                 (let* ((ib (+ index 2)) (pb (+ pairs 2)) (hb (+ hashes 2)) (nb (+ next 2))
                        (hash (if (= mode 0) (nl_ht_key_hash key 8) (nl_ht_identity_key_hash key mode)))
                        (i (sar (ptr-read-u64 ib (* 8 (nl_ht_hash_index hash (sar (ptr-read-u64 (- ib 8) 0) 8)))) 2))
-                       ;; DK: a direct string key. Use the header comparison
-                       ;; for `equal', and the object WORD for `eq' and `eql'.
-                       (dk (if (= (logand key 7) 4) (if (= mode 0) 1 2) 0))
+                       ;; DK: an `equal' lookup of a direct string key, compared
+                       ;; against direct string entries by header (no tag,
+                       ;; length or data-pointer calls per probe).
+                       (dk (if (= mode 0) (if (= (logand key 7) 4) 1 0) 0))
                        (found -1))
                   (seq
                    (while (and (>= i 0) (< found 0))
@@ -22132,9 +22129,7 @@ eval applyfn.")
                               (if (= (logand other 7) 4)
                                   (setq r (if (= hash (sar (ptr-read-u64 hb (* 8 i)) 2))
                                               (nl_ht_dstr_eq (- key 4) (- other 4))
-                                            0)))
-                            (if (and (= dk 2) (= (logand other 7) 4))
-                                (setq r 0))))
+                                            0)))))
                         (if (= r 2)
                             (cond
                              ;; Two different symbol objects cannot be equal
@@ -34374,22 +34369,28 @@ bytes are written into a fresh 8-byte buffer instead."
                    (ptr-write-u64 slot 0
                                   (logior (logand (logior first second third fourth) 3)
                                           mask 4))))))))
+    (defun m5_fx_watch_address_slow (slot address mask first)
+      (if (or (= first 0) (= (logand first -8) address))
+          (seq (m5_fx_watch_cons_filter address mask)
+               (ptr-write-u64 slot 0 (logior address first mask)))
+        (if (/= (logand first 4) 0)
+            (seq (m5_fx_watch_cons_filter address mask)
+                 (ptr-write-u64 slot 0 (logior first mask)))
+          (let* ((second (ptr-read-u64 slot 8)))
+            (if (or (= second 0) (= (logand second -8) address))
+                (if (= (logand second mask) mask) 0
+                  (seq (m5_fx_watch_cons_filter address mask)
+                       (ptr-write-u64 slot 8 (logior address second mask))))
+              (m5_fx_watch_collision slot address mask first second))))))
     (defun m5_fx_watch_address (address mask)
       (let* ((slot (nl_fx_dependency_address address))
              (first (ptr-read-u64 slot 0)))
-        (if (or (= first 0) (= (logand first -8) address))
-            (if (= (logand first mask) mask) 0
-              (seq (m5_fx_watch_cons_filter address mask)
-                   (ptr-write-u64 slot 0 (logior address first mask))))
-          (if (/= (logand first 4) 0)
-              (seq (m5_fx_watch_cons_filter address mask)
-                   (ptr-write-u64 slot 0 (logior first mask)))
-            (let* ((second (ptr-read-u64 slot 8)))
-              (if (or (= second 0) (= (logand second -8) address))
-                  (if (= (logand second mask) mask) 0
-                    (seq (m5_fx_watch_cons_filter address mask)
-                         (ptr-write-u64 slot 8 (logior address second mask))))
-                (m5_fx_watch_collision slot address mask first second)))))))
+        ;; Ignore watch bits outside MASK, but compare the whole address.
+        ;; Keep insertion and overflow on the slow path so refreshing a
+        ;; prepared entry does not need their frame and saved registers.
+        (if (= (logand first (logior -8 mask)) (logior address mask))
+            0
+          (m5_fx_watch_address_slow slot address mask first))))
     (defun m5_fx_watch_object (object)
       (if (and (/= object 0) (= (logand object 1) 0))
           (let* ((address (nl_word_payload object)))
@@ -35945,7 +35946,7 @@ bytes are written into a fresh 8-byte buffer instead."
              (mode (if (= (logand meta 7) 6) (ptr-read-u64 meta 42) 0)))
         (if (if (= (logand body 7) 2) (or (= mode -407) (= mode -411)) 0)
             (let* ((slot (+ (data-addr nl_fx_pair_cache)
-                            (* (logand (logxor (shr body 4) (shr body 13)) 511) 8)))
+                            (* (logand (logxor (shr body 4) (shr body 13)) 1023) 8)))
                    (index (ptr-read-u64 slot 0))
                    (pairs (ptr-read-u64 meta 90)))
               (if (if (and (> index 0) (= (logand pairs 7) 6))
@@ -35953,25 +35954,13 @@ bytes are written into a fresh 8-byte buffer instead."
                     0)
                   (let* ((key (+ (+ pairs 2) (* (- index 1) 16))))
                     (if (= (ptr-read-u64 key 0) body) (ptr-read-u64 key 8)
-                      (nl_fx_table_value_collision body tbl slot pairs)))
+                      (nl_fx_table_value_miss body tbl slot)))
                 (nl_fx_table_value_miss body tbl slot)))
           (nl_fx_table_value_miss body tbl 0))))
-    ;; Keep an alternate hint when two hot bodies share a primary slot.
-    ;; As on the primary path, the index only hints at a live, exact key.
-    (defun nl_fx_table_value_collision (body tbl slot pairs)
-      (let* ((index (ptr-read-u64 slot 4096)))
-        (if (and (> index 0)
-                 (<= (* index 2) (sar (ptr-read-u64 (- pairs 6) 0) 8)))
-            (let* ((key (+ (+ pairs 2) (* (- index 1) 16))))
-              (if (= (ptr-read-u64 key 0) body) (ptr-read-u64 key 8)
-                (nl_fx_table_value_miss body tbl slot)))
-          (nl_fx_table_value_miss body tbl slot))))
     (defun nl_fx_table_value_miss (body tbl slot)
       (let* ((entry (nl_ht_find_in tbl body)))
         (if (= entry 0) 2
-          (seq (if (= slot 0) 0
-                   (seq (ptr-write-u64 slot 4096 (ptr-read-u64 slot 0))
-                        (ptr-write-u64 slot 0 entry)))
+          (seq (if (= slot 0) 0 (ptr-write-u64 slot 0 entry))
                (nl_ht_entry_value tbl entry)))))
     ;; TBL: the table's WORD (a durable box pointer), or 0.
     (defun nl_fx_lookup_in (body env tbl _pad)
@@ -37209,12 +37198,13 @@ bytes are written into a fresh 8-byte buffer instead."
                        (seq (ptr-write-u64 roots 8 (nl_vector_slot_word buckets i))
                             (setq i (+ i 1))))))
                (let* ((symbol (nl_cons_car_word chain))
-                      (prefix (wf_obarray_prefix (heap-read-u64 roots 16)))
+                      (filter (heap-read-u64 roots 16))
+                      (prefix (wf_obarray_prefix filter))
                       (name (if (= prefix 3) 0 (nl_symbol_name_fast symbol))))
                  (seq
                   (if (= before 1) (ptr-write-u64 roots 8 (nl_cons_cdr_word chain)) 0)
                   (if (if (= name 0) 1
-                        (wf_obarray_prefix_p prefix (nl_bi_strptr name) (nl_bi_strlen name)))
+                        (wf_obarray_filter_p filter name (nl_bi_strlen name)))
                       (setq rc (wf_obarray_call symbol roots env kind))
                     0)
                   (if (= before 0)
@@ -40996,12 +40986,12 @@ bytes are written into a fresh 8-byte buffer instead."
              (nl_ent_w entry 0))))))
     (defun bf_declare_special (env name)
       (if (or (= (sexp-tag name) 4) (= (sexp-tag name) 16))
-          (let* ((table (bf_special_registry env 1)) (value (alloc-bytes 32 8)))
+          (let* ((table (bf_special_registry env 1)))
             (if (= table 0) 1
-              (seq (wf_write_t value) (wf_dirty)
+              (seq (wf_dirty)
                    (bf_fx_special_bump env)
                    (nl_sym_set_special env name 1)
-                   (nl_ht_put_values name value table value))))
+                   (if (= (nl_ht_put_values_w name 7 table 0) 0) 1 0))))
         (bf_wrong_type_symbolp name)))
     ;; GNU lisp.h:786 declared_special, one bit of the symbol: Fdefvar,
     ;; Fdefconst and Fdefvaralias set it, internal-make-var-non-special
@@ -41773,16 +41763,17 @@ bytes are written into a fresh 8-byte buffer instead."
          found)))
     (defun nl_ps_outer_saved (env sym)
       (nl_ps_outer_saved_select env sym 0))
-    (defun bf_defvar_init_mode (env sym scratch)
+    (defun bf_defvar_init_mode (env sym _pad)
       ;; A void current binding is initialized in place. Otherwise defvar
       ;; consults the outermost save, unlike public default-value/set-default.
-      (if (/= (bf_dynamic_lookup env sym scratch) 0) 2
+      (let* ((current (bf_dynamic_lookup_w env sym 0)))
+        (if (or (= current 0) (= current 2)) 2
         (let* ((saved (nl_ps_outer_saved env sym)))
           (if (/= saved 0)
               (if (= (wf_bytecode_w_unbound_p env
                       (if (= (nl_val_tag saved) 8) (nl_vector_slot_word saved 1)
                         (nl_cons_cdr_word saved))) 1) 3 0)
-            (if (= (nelisp_mirror_is_bound (+ env 0) sym (+ env 64)) 1) 0 1)))))
+            (if (= (nelisp_mirror_is_bound (+ env 0) sym (+ env 64)) 1) 0 1))))))
     (defun bf_set_defvar_value_w (env sym val _pad mode)
       (if (= mode 3)
           ;; The initializer may reenter and collect. Reacquire the live save.
@@ -50365,94 +50356,110 @@ from the patched combiner-cons (see `nelisp-standalone--patch-combiner-cons').")
           0))))
   "Native `defvar' / `defconst' docstring installation.")
 
-(defconst nelisp-standalone--sf-defconst
-  '(defun nl_sf_defconst (args env out _pad)
-     ;; (defconst NAME VALUE [DOC]) -> evaluate VALUE, set NAME to it
-     ;; unconditionally, return NAME.
-     ;;
-     ;; PERF (cold-start hand-off, 2026-08-30): same fix as `nl_sf_defvar'
-     ;; above -- the previous body synthesised `(set (quote NAME) VALUE)' as
-     ;; a fresh cons tree (2 interned symbols, 5 cons cells) and re-entered
-     ;; the interpreter on it for EVERY call.  `set' itself
-     ;; (`bf_set') is allocation-free, calling `nl_env_set_value' directly;
-     ;; this now does the same.
-     (if (= (sexp-tag args) 7)
-         (let* ((name_ptr (nl_cons_car_ptr args))
-                (rest_ptr (nl_cons_cdr_word args)))
-           (if (= (sexp-tag rest_ptr) 7)
-               (if (or (or (= (sexp-tag name_ptr) 4) (= (sexp-tag name_ptr) 16))
-                       (or (= (sexp-tag name_ptr) 0) (= (sexp-tag name_ptr) 1)))
-                   ;; GNU defconst stores DOC before evaluating VALUE.
-                   (let* ((doc_rc (nl_sf_var_doc_maybe name_ptr rest_ptr env)))
-                     (if (= doc_rc 0)
-                         (seq
-                         (bf_lh_note env name_ptr 3255381746650998126 125762920081516)
-                         (let* ((val_ptr (nl_cons_car_ptr rest_ptr))
-                                (val_slot (alloc-bytes 32 8))
-                                (rc (nelisp_eval_call val_ptr env val_slot)))
-                           (if (= rc 0)
-                               (bf_defconst_install env name_ptr val_slot out)
-                             rc)))
-                       doc_rc))
-                 (bf_wrong_type_symbolp name_ptr))
-             ;; no VALUE: just yield NAME
-             (seq (nl_sexp_clone_into name_ptr out) 0)))
-       1)))
-
-(defconst nelisp-standalone--sf-defvar
-  '(defun nl_sf_defvar (args env out _pad)
-     ;; (defvar NAME [VALUE [DOC]]).  With VALUE: if NAME is already bound,
-     ;; yield NAME unchanged; otherwise evaluate VALUE and set NAME to it,
-     ;; then yield NAME.  Without VALUE: declare only, yield NAME.
-     ;;
-     ;; PERF (cold-start hand-off, 2026-08-30): the previous body synthesised
-     ;; `(if (boundp (quote NAME)) nil (set (quote NAME) VALUE))' as a fresh
-     ;; cons tree and re-entered the interpreter on it -- interning 5 new
-     ;; symbols (if/boundp/set/quote x2) and building 9 cons cells on EVERY
-     ;; call, since `defcustom' is a plain macro to `defvar'
-     ;; (nelisp-stdlib-prelude.el).  Measured directly via the nl_alloc_diag
-     ;; bucket/bump counters (`(nelisp--debug-switch 24)'): ~1600
-     ;; nl_alloc_bytes_uncheck calls per top-level `defvar' form on a
-     ;; synthetic 500-form load, dwarfing the ~14 calls/op measured for a
-     ;; bare `(+ 1 1)'.  `boundp'/`set' themselves are allocation-free
-     ;; (`bf_boundp'/`bf_set' above call `nelisp_mirror_is_bound'/
-     ;; `nl_env_set_value' directly) -- this now does the same, skipping the
-     ;; AST synthesis and recursive eval entirely.  Same observable
-     ;; semantics: VALUE is evaluated (and may itself allocate/signal)
-     ;; exactly when NAME was unbound, never otherwise.
-     (if (= (sexp-tag args) 7)
-         (let* ((name_ptr (nl_cons_car_ptr args))
-                (rest_ptr (nl_cons_cdr_word args)))
-           (if (= (sexp-tag rest_ptr) 7)
-               ;; nil, t and a keyword are bound to themselves and declared special from the
-               ;; start (GNU defvar, eval.c: Fdefault_boundp is t, so the value form is not
-               ;; evaluated and nothing is set): only the symbol comes back.
-               (if (if (< (sexp-tag name_ptr) 2) 1 (= (bf_keyword_raw name_ptr) 1))
-                   (seq (nl_sexp_clone_into name_ptr out) 0)
-               (let* ((declaration_rc (bf_declare_special env name_ptr))
-                      ;; GNU defvar stores DOC first
-                      ;; (internal--define-uninitialized-variable), also when
-                      ;; NAME is already bound and VALUE is not evaluated.
-                      (doc_rc (if (= declaration_rc 0)
-                                  (nl_sf_var_doc_maybe name_ptr rest_ptr env)
-                                declaration_rc)))
-                 (if (= doc_rc 0)
-                     (seq
-                     ;; GNU records NAME in load-history, bound or not.
-                     (bf_lh_note env name_ptr 3255381746650998126 125762920081516)
-                     (let* ((mode (bf_defvar_init_mode env name_ptr out)))
-                       (if (= mode 0)
-                         (seq (nl_sexp_clone_into name_ptr out) 0)
-                       (let* ((val_ptr (nl_cons_car_ptr rest_ptr))
-                              (val_slot (alloc-bytes 32 8))
-                              (rc (nelisp_eval_call val_ptr env val_slot)))
-                         (if (= rc 0)
-                             (bf_set_defvar_value env name_ptr val_slot out mode)
-                           rc)))))
-                   doc_rc)))
-             ;; No VALUE: affect the current lexical environment only.
-             (bf_declare_local_value env name_ptr out)))
-       1)))
+(defconst nelisp-standalone--sf-definers
+  `((defun nl_sf_definer_with_value_w (kind name rest env)
+      ;; NAME and REST survive Lisp invoked by documentation and load history.
+      ;; The initializer result stays in the same word frame while it is installed.
+      (let* ((mark (nl_root_mark env))
+             (roots (nl_root_frame env 3)))
+        (if (= roots 0)
+            (nl_cons_root_finish env mark (seq (wf_bytecode_root_exhausted) 0))
+          (seq
+           (ptr-write-u64 roots 0 name)
+           (ptr-write-u64 roots 8 rest)
+           (nl_cons_root_finish env mark
+             (nl_sf_definer_install_w kind roots env))))))
+    (defun nl_sf_defconst_risky_key (env)
+      ;; Borrow the scratch view only until it has been canonicalized.
+      (let* ((view (nl_call_scratch env)))
+        (seq
+         (sexp-write-symbol-lit view "risky-local-variable")
+         (let* ((key (nl_symobj_of view)))
+           (if (and (= (logand key 7) 6)
+                    (= (logand (ptr-read-u64 (- key 6) 0) 63) 4))
+               (let* ((meta (ptr-read-u64 (- key 6) 40)))
+                 (if (= (logand (shr meta 20) 4095) 0)
+                     (ptr-write-u64 (- key 6) 40
+                       (logior meta ,(ash (nelisp-standalone--sid "risky-local-variable") 20)))
+                   0))
+             0)
+           (nl_word_clone key)))))
+    (defun nl_sf_defconst_risky_head_p (name)
+      ;; Like GNU's pinned Qrisky_local_variable, the static id denotes the
+      ;; default-obarray symbol, not another symbol with the same spelling.
+      (if (= (nl_so_p name) 1)
+          (let* ((plist (nl_ent_w name 2)))
+            (if (= (logand plist 7) 2)
+                (let* ((value (ptr-read-u64 plist 6)))
+                  (if (and (= (logand value 7) 2)
+                           (= (ptr-read-u64 (- value 2) 0) 7))
+                      (= ,(nelisp-standalone--sid-read-form
+                           '(ptr-read-u64 (- plist 2) 0))
+                         ,(nelisp-standalone--sid "risky-local-variable"))
+                    0))
+              0))
+        0))
+    (defun nl_sf_defconst_mark_risky_w (roots env)
+      (let* ((name (ptr-read-u64 roots 0)))
+        (if (= (nl_sf_defconst_risky_head_p name) 1) name
+          (nl_sf_defconst_mark_risky_slow_w roots env))))
+    (defun nl_sf_defconst_mark_risky_slow_w (roots env)
+      (let* ((key (nl_sf_defconst_risky_key env))
+             (name (ptr-read-u64 roots 0)))
+        (if (= (wf_bytecode_w_get_fast name key) 7) name
+          (let* ((entry (nl_pl_entry env name 1))
+                 (plist (nl_pl_read entry))
+                 (new (nl_pl_put_w plist key key 7)))
+            (if (= new 0) 0
+              (seq
+               (if (= new plist) 0
+                 (seq (wf_dirty_escape)
+                      (nl_ent_set (nl_pl_entry env (ptr-read-u64 roots 0) 1) 2 new)))
+               (ptr-read-u64 roots 0)))))))
+    (defun nl_sf_definer_install_w (kind roots env)
+      (let* ((declared (if (= kind 0) (bf_declare_special env (ptr-read-u64 roots 0)) 0))
+             (doc (if (= declared 0)
+                      (nl_sf_var_doc_maybe (ptr-read-u64 roots 0) (ptr-read-u64 roots 8) env)
+                    declared)))
+        (if (/= doc 0) 0
+          (seq
+           (bf_lh_note env (ptr-read-u64 roots 0) 3255381746650998126 125762920081516)
+           (let* ((mode (if (= kind 0) (bf_defvar_init_mode env (ptr-read-u64 roots 0) 0) 2)))
+             (if (= mode 0) (ptr-read-u64 roots 0)
+               (let* ((value (nelisp_eval_call_w (nl_cons_car_word (ptr-read-u64 roots 8)) env 0)))
+                 (if (= value 0) 0
+                   (seq
+                    (ptr-write-u64 roots 16 value)
+                    (if (= kind 0)
+                        (bf_set_defvar_value_w env (ptr-read-u64 roots 0)
+                                               (ptr-read-u64 roots 16) 0 mode)
+                      (if (= (bf_defconst_install_w env (ptr-read-u64 roots 0)
+                                                   (ptr-read-u64 roots 16) 0) 0)
+                          0
+                        (nl_sf_defconst_mark_risky_w roots env))))))))))))
+    (defun nl_sf_defvar_w (args env _pad _pad1)
+      (if (= (sexp-tag args) 7)
+          (let* ((name (nl_cons_car_word args)) (rest (nl_cons_cdr_word args)))
+            (if (= (nl_val_tag rest) 7)
+                (if (or (< (nl_val_tag name) 2) (= (bf_keyword_raw name) 1)) name
+                  (nl_sf_definer_with_value_w 0 name rest env))
+              (bf_declare_local_value_w env name 0)))
+        0))
+    (defun nl_sf_defconst_w (args env _pad _pad1)
+      (if (= (sexp-tag args) 7)
+          (let* ((name (nl_cons_car_word args)) (rest (nl_cons_cdr_word args)))
+            (if (= (nl_val_tag rest) 7)
+                (let* ((tag (nl_val_tag name)))
+                  (if (or (= tag 4) (= tag 16) (< tag 2))
+                      (nl_sf_definer_with_value_w 1 name rest env)
+                    (nl_abi_fail (bf_wrong_type_symbolp (wf_word_view name)) 0)))
+              name))
+        0))
+    (defun nl_sf_defvar (args env out _pad)
+      (nl_abi_word_to_rc (nl_sf_defvar_w args env 0 0) out))
+    (defun nl_sf_defconst (args env out _pad)
+      (nl_abi_word_to_rc (nl_sf_defconst_w args env 0 0) out)))
+  "Rooted word entries and slot adapters for the two variable definers.")
 
 ;; `defalias' / `defmacro' / `cl-defun' for the reader's native evaluator.
 ;; Same synthesis-and-eval shape as defun/defvar/defconst.  u64 packings:
@@ -51099,8 +51106,8 @@ Keeps lisp/ pristine (mirrors `--patch-combiner-apply')."
                 (push nelisp-standalone--sp-eq-defconst out)
                 (dolist (helper nelisp-standalone--sf-var-doc)
                   (push helper out))
-                (push nelisp-standalone--sf-defvar out)
-                (push nelisp-standalone--sf-defconst out)
+                (dolist (handler nelisp-standalone--sf-definers)
+                  (push handler out))
                 (push nelisp-standalone--sp-eq-defalias out)
                 (push nelisp-standalone--sp-eq-defvaralias out)
                 (push nelisp-standalone--sp-eq-defmacro out)
@@ -79233,7 +79240,21 @@ retains the checkout default. Application outputs still go to OUTPUT."
                                                            (setq res -2)
                                                          (seq (setq pos (+ pos width))
                                                               (setq pc (+ pc 33)))))))
-                                               (setq res -2)))))))))))))))))))))
+                                                 (if (= op 26)
+                                                     (if (>= pos lim) (setq failing 1)
+                                                       (let* ((b (heap-read-u8 tp pos)))
+                                                         (if (if (>= b 128) (< b 192) 0)
+                                                             (setq failing 1)
+                                                           (let* ((decoded (nl_gb_dec tp pos lim))
+                                                                  (ch (sar decoded 3))
+                                                                  (hit (if (>= ch (m5_rx_w pp (+ pc 1)))
+                                                                           (<= ch (m5_rx_w pp (+ pc 2))) 0))
+                                                                  (negated (m5_rx_w pp (+ pc 3))))
+                                                             (if (if (< decoded 0) 1 (= hit negated))
+                                                                 (setq failing 1)
+                                                               (seq (setq pos (+ pos (logand decoded 7)))
+                                                                    (setq pc (+ pc 4))))))))
+                                                   (setq res -2))))))))))))))))))))))
          res)))
     ;; PROG hay START LIMIT FLAGS(1 = only at START) CAPVEC SCRATCH; see above.
     ;; Negative LIM encodes one less than the negated backward start bound.
@@ -79417,12 +79438,18 @@ retains the checkout default. Application outputs still go to OUTPUT."
              (if (= capw 3) cs
                (let* ((ce (m5_rx_cp tp huni found cs endb)))
                  (if (> ce 1073741823) -2
-                   (let* ((g 0) (header (nl_word_payload capw)) (base (+ header 8)))
+                   (let* ((g 1) (header (nl_word_payload capw)) (base (+ header 8)))
                      (seq
                       (wf_dirty_fx_vector_header (ptr-read-u64 header 0))
+                      ;; The packed result and register zero use the same
+                      ;; character positions. Count the whole span once.
+                      (if (> ng 0)
+                          (seq (ptr-write-u64 base 0 (nl_imm_int cs))
+                               (ptr-write-u64 base 8 (nl_imm_int ce)))
+                        0)
                       (while (< g ng)
-                        (let* ((s (if (= g 0) found (ptr-read-u64 (+ rb (* (* 2 g) 8)) 0)))
-                               (e (if (= g 0) endb (ptr-read-u64 (+ rb (* (+ (* 2 g) 1) 8)) 0))))
+                        (let* ((s (ptr-read-u64 (+ rb (* (* 2 g) 8)) 0))
+                               (e (ptr-read-u64 (+ rb (* (+ (* 2 g) 1) 8)) 0)))
                           (seq (ptr-write-u64 (+ base (* (* 2 g) 8)) 0
                                               (nl_imm_int (if (< s 0) -1 (if (< e 0) -1 (m5_rx_cp tp huni found cs s)))))
                                (ptr-write-u64 (+ base (* (+ (* 2 g) 1) 8)) 0

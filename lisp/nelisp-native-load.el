@@ -2843,7 +2843,7 @@ not its import table. Reject every other local relocation encoding."
           (plist-put result :relocs (nreverse remaining))))))
 
   (defun nelisp-native-load-raw-v2-compile-file
-      (source-path artifact-path &optional build-id binary-sha256 call1-template rooted-stack-spec conditional-spec rooted-branch-spec rooted-branch-join-spec rooted-cfg-spec safe-v3-spec validation-receiver source-snapshot cache-only)
+      (source-path artifact-path &optional build-id binary-sha256 call1-template rooted-stack-spec conditional-spec rooted-branch-spec rooted-branch-join-spec rooted-cfg-spec safe-v3-spec validation-receiver source-snapshot cache-only value-abi-id)
     "Compile a complete GC/arena SOURCE-PATH to v2 ARTIFACT-PATH.
 
 The source is a snapshot of ordinary raw `defun' forms.  The canonical
@@ -2863,9 +2863,17 @@ object, its print digest and validator identity after output publication.
 SOURCE-SNAPSHOT is internal: (FORMS . SOURCE-BYTES) from the emitter, avoiding
 file reading and parsing while retaining identical source provenance.
 CACHE-ONLY is internal to the private rooted-CFG cache: return the manifest
-without publishing an intermediate artifact.  The cache owns publication."
+without publishing an intermediate artifact.  The cache owns publication.
+VALUE-ABI-ID opts into a standalone preparation fixture.  Such artifacts
+carry the preparation ID in both ABI fields and are refused by the active
+v2 loader.  Omitting it emits the production contract."
     (defvar nelisp-aot-compiler--runtime-entry-params)
     (defvar nelisp-native-load--serialization-receiver)
+    (when value-abi-id
+      (require 'nelisp-native-value-abi)
+      (when (or cache-only
+                (not (nelisp-native-value-abi-preparation-id-matches-p value-abi-id)))
+        (error "nelisp-native-load: invalid preparation artifact ABI")))
     ;; The complete collector is deeper than the host's default evaluation
     ;; budget. Match the ordinary standalone compiler locally; source/spec,
     ;; import, size and relocation validation below retain their own bounds.
@@ -3380,7 +3388,7 @@ without publishing an intermediate artifact.  The cache owns publication."
                 (list :format nelisp-native-load-raw-artifact-format-v2
                       :kind 'raw-runtime
                       :runtime-kind 'gc-arena
-                      :runtime-abi (nelisp-native-load--runtime-abi-v2)
+                      :runtime-abi (or value-abi-id (nelisp-native-load--runtime-abi-v2))
                       :layout-id layout :arch nelisp-native-load-raw-supported-arch
                       :build-id build :binary-sha256 binary
                       :source (expand-file-name source-path)
@@ -3400,7 +3408,7 @@ without publishing an intermediate artifact.  The cache owns publication."
                       (nelisp-native-load--raw-v2-import-contract-hash
                        resolver-symbols)
                       :native
-                      (list :raw-abi (nelisp-native-load--runtime-abi-v2)
+                      (list :raw-abi (or value-abi-id (nelisp-native-load--runtime-abi-v2))
                             :object-format 'nelisp-aot-raw-unit-v2
                             :text-size text-size
                             :text-base64 (base64-encode-string text t)
@@ -4688,6 +4696,16 @@ followed by the 24 contract entry addresses in ABI order."
 The wire representation and authenticated bytes remain unchanged."
   (concat (substring unsigned 0 -1) " :artifact-sha256 "
           (prin1-to-string digest) ")"))
+
+(defun nelisp-native-load-preparation-manifest-abi-p (manifest)
+  "Return non-nil when MANIFEST carries both preparation ABI IDs.
+This checks artifact identity for preparation tooling.  Executable admission
+continues to require the production ABI and its full semantic checks."
+  (require 'nelisp-native-value-abi)
+  (and (nelisp-native-value-abi-preparation-id-matches-p
+        (plist-get manifest :runtime-abi))
+       (nelisp-native-value-abi-preparation-id-matches-p
+        (plist-get (nelisp-native-load--raw-native manifest) :raw-abi))))
 
 (defun nelisp-native-load--raw-v2-trusted-decode (manifest name)
   "Decode MANIFEST, checking memory safety independently of semantic admission."

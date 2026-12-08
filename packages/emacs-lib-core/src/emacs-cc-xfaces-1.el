@@ -143,12 +143,12 @@
 
   (defun emacs-cc-xfaces-1--frame-store (frame)
     "Return FRAME's face table, initializing it from new-frame defaults."
+    ;; Like decode_live_frame in xfaces.c, nil selects a live frame.
     (if frame
-        (nelisp--check-live-frame frame)
-      (setq frame (selected-frame))
-      (unless (eq (symbol-function 'nelisp--check-live-frame)
-                  'emacs-frame-builtins--check-live-frame)
-        (nelisp--check-live-frame frame)))
+        (unless (frame-live-p frame)
+          (signal 'wrong-type-argument (list 'frame-live-p frame)))
+      (setq frame (or (selected-frame)
+                      (nelisp--check-live-frame nil))))
     (or (gethash frame emacs-cc-xfaces-1--frame-stores)
         (let ((store (make-hash-table :test 'eq)))
           (maphash (lambda (name entry)

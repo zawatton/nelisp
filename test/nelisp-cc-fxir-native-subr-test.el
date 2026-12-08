@@ -61,6 +61,18 @@
       (walk form))
     (nreverse acc)))
 
+(ert-deftest nfns-preparation-keeps-arguments-and-result-as-words ()
+  (let* ((row '(fixture 901 2 nil (:body (:slot 0)) (0 1 1)))
+         (ordinary (nelisp-cc-fxir-native--defun row))
+         (prepared (let ((nelisp-cc-fxir-native--word-only t))
+                     (nelisp-cc-fxir-native--defun row))))
+    (dolist (legacy '(nc_list_words nc_nthcdr nl_abi_word_to_rc))
+      (should (nfns--find ordinary legacy))
+      (should-not (nfns--find prepared legacy)))
+    (should (nfns--find prepared 'm5_fx_slot_list))
+    (should (member '(ptr-write-u64 wout 0 l0)
+                    (nfns--find prepared 'ptr-write-u64)))))
+
 (ert-deftest nfns-lowering-shape ()
   (dolist (c nfns-cases)
     (let* ((low (nfns--run c)) (stmts (car low)) (all (list stmts (cdr low))))
