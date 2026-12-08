@@ -1047,6 +1047,8 @@ vector is shared and must not be modified."
             emacs-syntax-table--skip-last-map map)
       map)))
 
+(declare-function nelisp--syntax-scan-ascii nil (table))
+
 (defun emacs-syntax-table--skip-syntaxes (forward syntax limit)
   "GNU `skip_syntaxes': skip classes in SYNTAX from point, return the distance."
   (unless (stringp syntax)
@@ -1061,7 +1063,7 @@ vector is shared and must not be modified."
     (setq limit (max lo (min hi limit)))
     (if (if forward (>= start limit) (<= start limit))
         0
-      (let ((map (emacs-syntax-table--skip-fastmap syntax))
+      (let* ((map (emacs-syntax-table--skip-fastmap syntax))
             ;; Same result as `emacs-syntax-table-current' with the
             ;; standalone no-buffer-local-table shortcut inlined.
             (table (or emacs-syntax-table--current
@@ -1072,6 +1074,8 @@ vector is shared and must not be modified."
                          (emacs-syntax-table-current))))
             (plsp (and (boundp 'parse-sexp-lookup-properties)
                        parse-sexp-lookup-properties))
+            (ascii (and (not plsp) (fboundp 'nelisp--syntax-scan-ascii)
+                        (nelisp--syntax-scan-ascii table)))
             (pos start) (c nil) (e nil))
         ;; A raw entry is (CODE . MATCHING-CHAR) with flags in CODE's high
         ;; bits; anything else counts as class 0.
@@ -1079,17 +1083,17 @@ vector is shared and must not be modified."
             (while (and (< pos limit)
                         (progn
                           (setq c (char-after pos))
-                          (setq e (if plsp
-                                      (emacs-syntax-table--skip-prop-entry table pos c)
-                                    (aref table c)))
+                          (setq e (cond (plsp (emacs-syntax-table--skip-prop-entry table pos c))
+                                          ((and ascii (< c 128)) (aref ascii c))
+                                          (t (aref table c))))
                           (aref map (if (consp e) (logand (car e) 255) 0))))
               (setq pos (1+ pos)))
           (while (and (> pos limit)
                       (progn
                         (setq c (char-after (1- pos)))
-                        (setq e (if plsp
-                                    (emacs-syntax-table--skip-prop-entry table (1- pos) c)
-                                  (aref table c)))
+                        (setq e (cond (plsp (emacs-syntax-table--skip-prop-entry table (1- pos) c))
+                                        ((and ascii (< c 128)) (aref ascii c))
+                                        (t (aref table c))))
                         (aref map (if (consp e) (logand (car e) 255) 0))))
             (setq pos (1- pos))))
         (goto-char pos)

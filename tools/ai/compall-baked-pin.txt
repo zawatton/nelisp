@@ -157,3 +157,4 @@ emacs-keymap-set-keymap-parent
 emacs-keymap-builtins--describe-event
 custom-declare-variable
 emacs-syntax-table-parse-partial-sexp
+emacs-syntax-table--skip-syntaxes
