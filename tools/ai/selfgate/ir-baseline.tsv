@@ -1,49 +1,49 @@
 # row	iterations	baseline Ir per call on origin/lane/speed-base-r58 (r58 binary, rows loaded from source).
 # Repeat runs agree within 1 Ir.  Small rows use 20000 iterations so the per-call noise stays under 0.1%.
 mapc	2000	81195
-la	2000	62515
-vp	20000	1302
+la	2000	62459
+vp	20000	1301
 hp	20000	1341
-sm	2000	12903
-dv	2000	8395
+sm	2000	12893
+dv	2000	8390
 # fa uses /usr/ as default-directory. Measured on r58 with the fixed fixture.
-fa	2000	135884
+fa	2000	135753
 # Gate-hole rows (mechanism 4): special-let was +46% against the 2026-10-25 build, and pre-read eval went 1.61 -> 1.86 s, with no row catching either.
-sl	20000	1918
-pe	500	462844
+sl	20000	1917
+pe	500	462822
 # Native-row dispatch to a prepared FX closure.
 native-fx	20000	3389
 # Face-heavy load row (gate hole, 2026-12-06): red-checked, r41b face advice shows 1724629 (+38%).
-df	1000	614298
+df	1000	614166
 # List workloads with byte-compiled callers.
-rd	1	37574713539
-ri	3	1897127714
-sf	3	766076050
-mc	10	363147940
+rd	1	37574712613
+ri	3	1897128878
+sf	3	766075660
+mc	10	363147914
 # Syntax rows measured with Callgrind 3.24.0, max repeat spread under 0.001%.
-bs	1	502398294
-pp	8	77113399
-fs	1	735669750
-fl	1	2001128157
+bs	1	97473277
+pp	8	15018059
+fs	1	242176872
+fl	1	1288478332
 # JSON: medians of three fresh Callgrind pairs on r64 (60aabfa71).
 # jp range 199852536..199855338.
 # js range 112287031..112290254.
-jp	3	151499381
-js	3	84939985
-sk	1	794487054
+jp	3	151505832
+js	3	84913969
+sk	1	794290576
 # Word syntax on r67 (cd6e90d50), Callgrind 3.24.0.
 # Medians of three fresh N=0/N=iterations pairs, pinned to CPU 0.
 # cs repeat range 15987..15987.
 cs	20000	14796
 # fw repeat range 44388..44397.
-fw	1000	39688
+fw	1000	39673
 # bw repeat range 44712..44717.
-bw	1000	40001
+bw	1000	40019
 # cap repeat range 850278..850282.
-cap	1000	789101
+cap	1000	788662
 # Buffer lifecycle and accessors on r67 (cd6e90d50), three Callgrind 3.24.0 pairs.
 # wtb range 2054483..2054486; each accessor's three runs agree exactly.
-wtb	2000	1469250
+wtb	2000	1468986
 blv	20000	14541
 dfv	20000	12894
 wlp	20000	12065
@@ -52,58 +52,58 @@ to	20000	7845
 
 # String comparisons measured on r67 (cd6e90d50), Callgrind 3.24.0.
 # Three fresh pairs per row: spp 35572..35572; cmps 237796..237797.
-spp	20000	11210
-cmps	2000	51479
-csv	200	125568
-gcp	20000	41211
-cup	20000	47305
-ucj	20000	8013
-pbs	1000	676493
-pbb	10	12761458
-ac	20000	7098
+spp	20000	11211
+cmps	2000	51453
+csv	200	125465
+gcp	20000	41191
+cup	20000	47285
+ucj	20000	8001
+pbs	1000	676432
+pbb	10	12767266
+ac	20000	7094
 ap	20000	2049
 cb	20000	681
 fx	20000	4024
-sps	2000	99763
-aca	1	480070503
+sps	2000	99694
+aca	1	479992961
 # Tramp loaded, byte-compiled apropos caller on r81 (5d500caaa).
-apr	10	10976943
-fne	4000	82122
-smf	20000	14272
-smg	20000	21546
-dcl	200	2184724
-dcl-eval	200	2871076
-dcl-elc	1	309765027
-tadd	2000	85340
-tsub	2000	81446
-cpt	10	26126895
-cpl	10	18887501
-cic	1	9690930
-cob	1	405637491
-rmj	1	31249329
-rmj4	1	124831044
-rcj	1	36612477
-pps	4	199540874
-ppc	4	305315708
+apr	10	10977432
+fne	4000	82084
+smf	20000	14264
+smg	20000	21533
+dcl	200	2184504
+dcl-eval	200	2870772
+dcl-elc	1	309745101
+tadd	2000	85339
+tsub	2000	81444
+cpt	10	26107853
+cpl	10	18858592
+cic	1	9686108
+cob	1	405624407
+rmj	1	31185744
+rmj4	1	124580882
+rcj	1	36577654
+pps	4	30749467
+ppc	4	61822384
 dvr	20000	19287
-dcn	20000	19389
-sfa	2000	162137
-fss	2000	445713
-fxw	1	23629621
-tbi	100	16069945
-fxi	1	196264911
-ad	20000	45261
-cdv	300	125296
-cdf	300	562264
-cdl	20	126433013
-trl	5	265012466
-rhk	2000	190077
-efd	4000	262787
-dfr	150	1033578
-sle	200	5337912
-eld	50	15418569
-cdr	4000	119943
-md5l	3	42586402
-maw	20	52885239
-cmdp	10	20459082
-fsx	1	1999587595
+dcn	20000	19388
+sfa	2000	162096
+fss	2000	445662
+fxw	1	23619037
+tbi	100	16046231
+fxi	1	196193350
+ad	20000	45214
+cdv	300	125138
+cdf	300	562173
+cdl	20	126397043
+trl	5	264983744
+rhk	2000	190078
+efd	4000	262681
+dfr	150	1033386
+sle	200	5338260
+eld	50	15415948
+cdr	4000	119791
+md5l	3	42581444
+maw	20	52893875
+cmdp	10	20462595
+fsx	1	644579052
