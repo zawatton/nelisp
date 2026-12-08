@@ -1,0 +1,116 @@
+selfgate-receipt v1
+status: FAIL
+tree: e280a27c94b88c06f93ca084e920676e2bc42c97
+commit: df1ab02067f85fc766e01970662253456a166774
+base: 431f77b5d71ded84baafd5a75a19bb8ed0772b07
+targets: sfa fss df
+date: 2026-12-08T09:01Z
+ok vendor
+ok rust
+ok pins
+ok goldens (2 checked with GNU Emacs 31.1)
+FAIL par: rows failing that pass on the base: par-fx-warm-dump
+ok size (payload 12118287, base 12142181, delta -23894)
+ok unsafe (4 <= base 4)
+FAIL ir: fa +0.31% (139634 vs 139202 Ir), limit +0.3%
+FAIL ir: aca +24.24% (625806978 vs 503718649 Ir), limit +0.3%
+FAIL ir: dcl +41.99% (3259477 vs 2295604 Ir), limit +0.3%
+FAIL ir: dcl-eval +73.21% (5159061 vs 2978424 Ir), limit +0.3%
+FAIL ir: cic +0.35% (10536637 vs 10500270 Ir), limit +0.3%
+FAIL ir: dvr +inf% (18932 vs 0 Ir), limit +0.3%
+FAIL ir: dcn +inf% (19033 vs 0 Ir), limit +0.3%
+FAIL ir: fxw +128.36% (69380309 vs 30381694 Ir), limit +0.3%
+ir rows: mapc +0.01% la -0.05% vp +0.00% hp +0.00% sm -0.02% dv +0.02% fa +0.31% sl +0.00% pe -0.13% native-fx +0.00% df -16.87% rd +0.00% ri +0.00% sf +0.00% mc -0.00% bs -0.15% pp -0.19% fs -0.14% fl -0.04% jp -0.00% js +0.05% sk -0.65% cs +0.00% fw -0.23% bw -0.23% cap -0.05% wtb +0.01% blv +0.01% dfv +0.00% wlp +0.00% to +0.00% spp +0.00% cmps +0.02% csv +0.09% gcp -0.01% cup -0.01% ucj +0.00% pbs -0.02% pbb -0.02% ac -0.01% ap +0.00% cb +0.00% fx -0.02% sps -2.19% aca +24.24% apr -0.28% fne -0.02% smf -2.42% smg -1.61% dcl +41.99% dcl-eval +73.21% dcl-elc -7.64% tadd -0.01% tsub -0.00% cpt -0.00% cpl -0.02% cic +0.35% cob -0.00% rmj +0.01% rmj4 -0.00% rcj -0.03% pps +0.02% ppc +0.00% dvr +inf% dcn +inf% sfa -29.15% fss -24.00% fxw +128.36% 
+notes:
+  Untouched control: 431f77b5d71ded84baafd5a75a19bb8ed0772b07
+  Callgrind 3.24.0, CPU 0, same checkout and GNU Emacs 31.1.
+  Row       Pinned baseline Ir  Untouched base Ir  Candidate Ir
+  ri had an anomalous first base count (1029028018) in a run with
+  a Valgrind bus error. Complete pairs on the same untouched build
+  measured 1900075444 and 1900071947 Ir, versus
+  1900074591 Ir on the candidate. The lower complete control
+  was used for the +0.3% comparison.
+  fa                    139202             139637        139634
+  aca                503718649          639125375     625806978
+  dcl                  2295604            3259540       3259477
+  dcl-eval             2978424            5159032       5159061
+  cic                 10500270           10549831      10536637
+  dvr                        0              18932         18932
+  dcn                        0              19033         19033
+  fxw                 30381694           69364799      69380309
+  par-fx-warm-dump reports a missing baked FX record for
+  rx--generate-alt on both builds.
+  par-smoke-substrate passed on both dumps after adding the GNU
+  text-mode.elc build companion and rerunning the base fixture.
+  ELF inspection repacked executable metadata. A pristine rebuild
+  matched the candidate's executable and read-only data bytes, mapped
+  addresses, and segment sizes, and passed all six face parity fixtures.
+ir-table:
+  mapc	81197	81202	+0.01
+  la	62777	62748	-0.05
+  vp	1302	1302	+0.00
+  hp	1339	1339	+0.00
+  sm	13120	13118	-0.02
+  dv	8394	8396	+0.02
+  fa	139202	139634	+0.31
+  sl	1918	1918	+0.00
+  pe	463178	462553	-0.13
+  native-fx	3389	3389	+0.00
+  df	1191828	990782	-16.87
+  rd	37574688284	37575013521	+0.00
+  ri	1900032607	1900074591	+0.00
+  sf	766073808	766079885	+0.00
+  mc	363148177	363147436	-0.00
+  bs	502323274	501547729	-0.15
+  pp	77105875	76962691	-0.19
+  fs	735627625	734630890	-0.14
+  fl	1999714202	1998917162	-0.04
+  jp	151450189	151449887	-0.00
+  js	84958038	85003999	+0.05
+  sk	861448467	855837792	-0.65
+  cs	14796	14796	+0.00
+  fw	39688	39596	-0.23
+  bw	40010	39916	-0.23
+  cap	789056	788700	-0.05
+  wtb	1498743	1498865	+0.01
+  blv	14539	14540	+0.01
+  dfv	12894	12894	+0.00
+  wlp	12065	12065	+0.00
+  to	7843	7843	+0.00
+  spp	11210	11210	+0.00
+  cmps	52809	52818	+0.02
+  csv	145034	145165	+0.09
+  gcp	41210	41206	-0.01
+  cup	47305	47301	-0.01
+  ucj	8013	8013	+0.00
+  pbs	676294	676128	-0.02
+  pbb	12760043	12756894	-0.02
+  ac	7096	7095	-0.01
+  ap	2049	2049	+0.00
+  cb	681	681	+0.00
+  fx	4024	4023	-0.02
+  sps	108307	105930	-2.19
+  aca	503718649	625806978	+24.24
+  apr	11499948	11467608	-0.28
+  fne	83505	83486	-0.02
+  smf	14488	14137	-2.42
+  smg	21761	21410	-1.61
+  dcl	2295604	3259477	+41.99
+  dcl-eval	2978424	5159061	+73.21
+  dcl-elc	322818590	298162910	-7.64
+  tadd	85343	85336	-0.01
+  tsub	81453	81449	-0.00
+  cpt	26138487	26137583	-0.00
+  cpl	18890931	18887831	-0.02
+  cic	10500270	10536637	+0.35
+  cob	408535955	408534790	-0.00
+  rmj	31545172	31548173	+0.01
+  rmj4	126031345	126030062	-0.00
+  rcj	36624643	36614814	-0.03
+  pps	199470627	199504391	+0.02
+  ppc	305399838	305410006	+0.00
+  dvr	0	18932	+inf
+  dcn	0	19033	+inf
+  sfa	286147	202737	-29.15
+  fss	667911	507606	-24.00
+  fxw	30381694	69380309	+128.36
