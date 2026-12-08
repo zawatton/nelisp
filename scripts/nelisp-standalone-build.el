@@ -2402,7 +2402,8 @@ root evidence are bounded.")
   "Largest body, in cons cells, that is inlined.")
 
 (defconst nelisp-standalone--cold-inline-boundaries
-  '(nl_abi_fail nl_alloc_bytes_slow nl_alloc_large_fast m5_fx_watch_address_slow)
+  '(nl_abi_fail nl_alloc_bytes_slow nl_alloc_large_fast m5_fx_watch_address_slow
+    nl_fx_table_value_miss)
   "Cold helpers retained as calls by every inliner.
 Duplicating error and allocation slow paths enlarges their hot callers'
 frames and code without improving the successful small-request path.")
@@ -35951,23 +35952,26 @@ bytes are written into a fresh 8-byte buffer instead."
     ;; handles removal, slot reuse, table replacement and moving GC without
     ;; keeping either the key or the record alive in the cache.
     (defun nl_fx_table_value (body tbl)
-      (let* ((meta (if (= (logand tbl 7) 6) (ptr-read-u64 tbl 2) 0))
-             (mode (if (= (logand meta 7) 6) (ptr-read-u64 meta 42) 0)))
-        (if (if (= (logand body 7) 2) (or (= mode -407) (= mode -411)) 0)
-            (let* ((slot (+ (data-addr nl_fx_pair_cache)
-                            (* (logand (logxor (shr body 4) (shr body 13))
-                                       ,(1- nelisp-standalone--fx-pair-cache-slots))
-                               8)))
-                   (index (ptr-read-u64 slot 0))
-                   (pairs (ptr-read-u64 meta 90)))
-              (if (if (and (> index 0) (= (logand pairs 7) 6))
-                      (<= (* index 2) (sar (ptr-read-u64 (- pairs 6) 0) 8))
-                    0)
-                  (let* ((key (+ (+ pairs 2) (* (- index 1) 16))))
-                    (if (= (ptr-read-u64 key 0) body) (ptr-read-u64 key 8)
-                      (nl_fx_table_value_miss body tbl slot)))
-                (nl_fx_table_value_miss body tbl slot)))
-          (nl_fx_table_value_miss body tbl 0))))
+      (if (and (= (logand body 7) 2) (= (logand tbl 7) 6))
+          (let* ((meta (ptr-read-u64 tbl 2)))
+            (if (and (= (logand meta 7) 6)
+                     (let* ((mode (ptr-read-u64 meta 42)))
+                       (or (= mode -407) (= mode -411))))
+                (let* ((slot (+ (data-addr nl_fx_pair_cache)
+                                (logand (logxor (shr body 1) (shr body 10))
+                                        ,(* 8 (1- nelisp-standalone--fx-pair-cache-slots)))))
+                       (index (ptr-read-u64 slot 0))
+                       (pairs (ptr-read-u64 meta 90)))
+                  ;; The vector header encodes the slot count above bit 7.
+                  ;; Each pair occupies two slots, and INDEX is one-based.
+                  (if (and (> index 0) (= (logand pairs 7) 6)
+                           (<= index (sar (ptr-read-u64 pairs -6) 9)))
+                      (let* ((end (+ pairs (* index 16))))
+                        (if (= (ptr-read-u64 end -14) body) (ptr-read-u64 end -6)
+                          (nl_fx_table_value_miss body tbl slot)))
+                    (nl_fx_table_value_miss body tbl slot)))
+              (nl_fx_table_value_miss body tbl 0)))
+        (nl_fx_table_value_miss body tbl 0)))
     (defun nl_fx_table_value_miss (body tbl slot)
       (let* ((entry (nl_ht_find_in tbl body)))
         (if (= entry 0) 2
