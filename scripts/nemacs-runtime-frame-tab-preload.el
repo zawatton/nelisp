@@ -283,15 +283,19 @@
       #'(lambda ()
          (emacs-frame--runtime-ensure-initial)))
 
-(fset 'frame-list
+(fset 'emacs-frame--runtime-frame-list
       #'(lambda ()
-         (emacs-frame--runtime-ensure-initial)
-         (let ((live nil))
-           (dolist (frame emacs-frame--runtime-registry)
-             (if (emacs-frame--runtime-live-p frame)
-                 (setq live (append live (list frame)))
-               nil))
-           live)))
+          "Return a fresh list of live runtime frames in registry order."
+          (let ((selected (emacs-frame--runtime-ensure-initial))
+                (frames emacs-frame--runtime-registry)
+                live)
+            (if (and (eq (car frames) selected) (null (cdr frames)))
+                (list selected)
+              (dolist (frame frames (nreverse live))
+                (unless (cdr (assq 'dead frame))
+                  (push frame live)))))))
+
+(defalias 'frame-list #'emacs-frame--runtime-frame-list)
 
 (fset 'make-frame
       #'(lambda (&optional parameters)
