@@ -579,7 +579,8 @@ Like GNU `char-syntax' this ignores `syntax-table' text properties."
               comment-style (emacs-syntax-table--parse-comment-style raw pending)
               incomment (if (= (logand (logior raw pending) 4194304) 0) t 1))
         (when commentstop (setq done (1+ abs))))
-       ((and (/= (logand raw 1048576) 0)
+       ((and (>= raw 1048576)
+             (/= (logand raw 1048576) 0)
              (not (and tok-start (memq code '(2 3 6 9 10)))))
         (when (integerp tok-start)
           (setq last-sexp tok-start last-start tok-start))
@@ -624,7 +625,7 @@ Like GNU `char-syntax' this ignores `syntax-table' text properties."
          (t
           (when (integerp tok-start) (setq last-sexp tok-start last-start tok-start))
           (setq tok-start nil)))))
-      (when (and (not done) (not incomment) (not afterq)
+      (when (and (>= raw 65536) (not done) (not incomment) (not afterq)
                  (not start-pair) (/= (logand raw 327680) 0))
         (setq quoted-syntax raw))
       (unless done (setq i (1+ i))))
