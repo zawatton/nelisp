@@ -4319,18 +4319,19 @@ after-load forms, as GNU `load' does (lread.c build_load_history)."
   (defun nelisp--load-resolved-source (source resolved)
     "Prepare and evaluate Lisp source read from RESOLVED."
     (let* ((base (file-name-nondirectory resolved))
-           (eieio-splice
-            (and (equal base "eieio-core.el")
+           (splice
+            (and (member base '("eieio-core.el" "cl-seq.el"))
                  (bound-and-true-p nelisp-bootstrap-bytecode-directory)
                  (let ((data (emacs-load--read-file-string
-                              (expand-file-name "eieio-core-splice"
+                              (expand-file-name (concat (file-name-sans-extension base)
+                                                        "-splice")
                                                 nelisp-bootstrap-bytecode-directory))))
                    (and data (car (read-from-string data))))))
-           (source (if (and eieio-splice
-                            (equal (secure-hash 'sha256 source) (car eieio-splice)))
-                       (concat (substring source 0 (nth 1 eieio-splice))
-                               (nth 3 eieio-splice)
-                               (substring source (nth 2 eieio-splice)))
+           (source (if (and splice
+                            (equal (secure-hash 'sha256 source) (car splice)))
+                       (concat (substring source 0 (nth 1 splice))
+                               (nth 3 splice)
+                               (substring source (nth 2 splice)))
                      source))
            (lexical-binding (emacs-load--source-lexical-binding-p source))
            (source
