@@ -29,3 +29,20 @@
     (fset 'easy-menu-name-match original)))
 (prin1 (list (par-fx-init-menu-match)))
 (terpri)
+
+(defun par-fx-init-adjust (number)
+  (1+ number))
+
+(let ((original (symbol-function 'par-fx-init-adjust))
+      (replacement (eval '(lambda (number) (1- number)) t)))
+  (dotimes (i 80)
+    (unless (and (= (par-fx-init-adjust i) (1+ i))
+                 (= (funcall replacement i) (1- i)))
+      (error "Unexpected result while warming the two closure bodies")))
+  (unwind-protect
+      (progn
+        (fset 'par-fx-init-adjust replacement)
+        (prin1 (list 'warm-closure-rebind
+                     (funcall original 80) (par-fx-init-adjust 80)))
+        (terpri))
+    (fset 'par-fx-init-adjust original)))

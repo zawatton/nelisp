@@ -35950,8 +35950,11 @@ bytes are written into a fresh 8-byte buffer instead."
       (let* ((meta (if (= (logand tbl 7) 6) (ptr-read-u64 tbl 2) 0))
              (mode (if (= (logand meta 7) 6) (ptr-read-u64 meta 42) 0)))
         (if (if (= (logand body 7) 2) (or (= mode -407) (= mode -411)) 0)
+            ;; Fold the 64 KiB region number into the 12 slot bits from
+            ;; within the region. Overlapping the slices caused recurring
+            ;; eviction between hot bodies in different regions.
             (let* ((slot (+ (data-addr nl_fx_pair_cache)
-                            (* (logand (logxor (shr body 4) (shr body 13)) 4095) 8)))
+                            (* (logand (logxor (shr body 4) (shr body 16)) 4095) 8)))
                    (index (ptr-read-u64 slot 0))
                    (pairs (ptr-read-u64 meta 90)))
               (if (if (and (> index 0) (= (logand pairs 7) 6))
