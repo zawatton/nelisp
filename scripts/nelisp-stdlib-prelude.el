@@ -719,14 +719,33 @@ times, so `(exp -1.0e6)' took ~1.44e6 iterations and `(exp -1.0e9)' ~1.44e9
 ;; plain `equal' -- it additionally requires the same property plist
 ;; (compared with `equal', not `eq': this is the user-facing predicate,
 ;; not the interval-merge internals) at every position.
+(defun nelisp--equal-property-tree-p (a b seen)
+  "Compare properties inside structurally equal objects A and B."
+  (cond
+   ((eq a b) t)
+   ((stringp a)
+    (or (and (null (gethash a nelisp--tp-string-properties))
+             (null (gethash b nelisp--tp-string-properties)))
+        (nelisp--tp-strings-equal a b)))
+   ((or (consp a) (vectorp a) (byte-code-function-p a) (recordp a))
+    (let* ((seen (or seen (make-hash-table :test 'eq)))
+           (previous (gethash a seen)))
+      (or (memq b previous)
+          (progn
+            (puthash a (cons b previous) seen)
+            (if (consp a)
+                (and (nelisp--equal-property-tree-p (car a) (car b) seen)
+                     (nelisp--equal-property-tree-p (cdr a) (cdr b) seen))
+              (let ((index 0) (size (length a)) (same t))
+                (while (and same (< index size))
+                  (setq same (nelisp--equal-property-tree-p (aref a index) (aref b index) seen)
+                        index (1+ index)))
+                same))))))
+   (t t)))
+
 (unless (fboundp 'equal-including-properties)
   (defun equal-including-properties (a b)
-    (and (equal a b)
-         (if (and (stringp a) (stringp b))
-             (or (and (null (gethash a nelisp--tp-string-properties))
-                      (null (gethash b nelisp--tp-string-properties)))
-                 (nelisp--tp-strings-equal a b))
-           t))))
+    (and (equal a b) (nelisp--equal-property-tree-p a b nil))))
 ;; lread.c DEFVAR (initial value ("") at lread.c:5666).  GNU
 ;; jka-cmpr-hook.el adds ".gz"; a nil start would leave only ".gz".
 (unless (boundp 'load-file-rep-suffixes)
