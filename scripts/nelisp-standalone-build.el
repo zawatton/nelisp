@@ -69529,7 +69529,8 @@ patches operate on the same combiner-apply source.  Keeps lisp/ pristine."
                             (setq j (+ j 1))))
                       (wf_word_store_out dst (nl_rooted_vector_word init 2)))))
                 (setq i (+ i 1)))
-              (let ((status (call-ptr entry env ticket arity count 0 0)))
+              (let ((status (call-ptr entry env ticket arity count
+                                      (if (= (vector-len d) 11) argc 0) 0)))
                 (if (and (>= status 512) (< status (+ 512 count)))
                     ;; The raw-v2 result slot expires with TICKET. Construct
                     ;; an owned result object before releasing it; the object
@@ -69553,7 +69554,8 @@ patches operate on the same combiner-apply source.  Keeps lisp/ pristine."
   (let* ((d (wf_arg_ptr args 0)) (name (wf_arg_ptr args 1))
          (module (wf_arg_word args 2)) (valid 1) (i 0))
     (if (or (/= (sexp-tag d) 8)
-            (and (/= (vector-len d) 9) (/= (vector-len d) 10))
+            (and (/= (vector-len d) 9) (/= (vector-len d) 10)
+                 (/= (vector-len d) 11))
             (/= (sexp-tag name) 4) (/= (sexp-tag module) 2))
         (nl_apply_stash_invalid_function env d)
       (seq
@@ -69569,7 +69571,9 @@ patches operate on the same combiner-apply source.  Keeps lisp/ pristine."
                 (count (nl_word_payload (nl_vector_slot_word d 4)))
                 (inits (vector-ref-ptr d 5)) (constants (vector-ref-ptr d 6))
                 (exit (nl_vector_slot_word d 7)))
-           (if (or (and (/= counter 0)
+           (if (or (and (= (vector-len d) 11)
+                        (/= (sexp-tag (nl_vector_slot_word d 10)) 1))
+                   (and (/= counter 0)
                         (if (/= (sexp-tag counter) 8) 1
                           (if (/= (vector-len counter) 2) 1
                             (/= (sexp-tag (nl_vector_slot_word counter 0)) 4))))
