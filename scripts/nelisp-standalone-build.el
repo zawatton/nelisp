@@ -35983,9 +35983,26 @@ bytes are written into a fresh 8-byte buffer instead."
                     0)
                   (let* ((key (+ (+ pairs 2) (* (- index 1) 16))))
                     (if (= (ptr-read-u64 key 0) body) (ptr-read-u64 key 8)
-                      (nl_fx_table_value_miss body tbl slot)))
+                      (nl_fx_table_collision body tbl slot pairs index)))
                 (nl_fx_table_value_miss body tbl slot)))
           (nl_fx_table_value_miss body tbl 0))))
+    ;; Probe the other half of the cache only on a collision. A body and its
+    ;; colliding neighbor can then keep separate hints without adding work
+    ;; to a direct hit or rooting either body.
+    (defun nl_fx_table_collision (body tbl slot pairs displaced)
+      (let* ((base (data-addr nl_fx_pair_cache))
+             (alternate (+ base (logxor (- slot base) 4096)))
+             (index (ptr-read-u64 alternate 0))
+             (key (if (and (> index 0)
+                           (<= (* index 2) (sar (ptr-read-u64 (- pairs 6) 0) 8)))
+                      (+ (+ pairs 2) (* (- index 1) 16)) 0)))
+        (if (and (/= key 0) (= (ptr-read-u64 key 0) body))
+            (ptr-read-u64 key 8)
+          (let* ((entry (nl_ht_find_in tbl body)))
+            (if (= entry 0) 2
+              (seq (ptr-write-u64 alternate 0 displaced)
+                   (ptr-write-u64 slot 0 entry)
+                   (nl_ht_entry_value tbl entry)))))))
     (defun nl_fx_table_value_miss (body tbl slot)
       (let* ((entry (nl_ht_find_in tbl body)))
         (if (= entry 0) 2
