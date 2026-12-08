@@ -1,110 +1,110 @@
 # row	iterations	baseline Ir per call on origin/lane/speed-base-r58 (r58 binary, rows loaded from source).
 # Repeat runs agree within 1 Ir.  Small rows use 20000 iterations so the per-call noise stays under 0.1%.
-mapc	2000	81195
-la	2000	62459
+mapc	2000	81192
+la	2000	62462
 vp	20000	1301
 hp	20000	1341
-sm	2000	12893
-dv	2000	8390
+sm	2000	12894
+dv	2000	8393
 # fa uses /usr/ as default-directory. Measured on r58 with the fixed fixture.
-fa	2000	135753
+fa	2000	135755
 # Gate-hole rows (mechanism 4): special-let was +46% against the 2026-10-25 build, and pre-read eval went 1.61 -> 1.86 s, with no row catching either.
-sl	20000	1917
-pe	500	462822
+sl	20000	1918
+pe	500	463181
 # Native-row dispatch to a prepared FX closure.
 native-fx	20000	3389
 # Face-heavy load row (gate hole, 2026-12-06): red-checked, r41b face advice shows 1724629 (+38%).
-df	1000	614166
+df	1000	614190
 # List workloads with byte-compiled callers.
-rd	1	37574712613
-ri	3	1897128878
-sf	3	766075660
-mc	10	363147914
+rd	1	37574718148
+ri	3	1897128849
+sf	3	766075206
+mc	10	363147760
 # Syntax rows measured with Callgrind 3.24.0, max repeat spread under 0.001%.
-bs	1	97473277
-pp	8	15018059
-fs	1	242176872
-fl	1	1288478332
+bs	1	97607914
+pp	8	14984346
+fs	1	241884174
+fl	1	1288754813
 # JSON: medians of three fresh Callgrind pairs on r64 (60aabfa71).
 # jp range 199852536..199855338.
 # js range 112287031..112290254.
-jp	3	151505832
-js	3	84913969
-sk	1	794290576
+jp	3	151513671
+js	3	84960258
+sk	1	794302294
 # Word syntax on r67 (cd6e90d50), Callgrind 3.24.0.
 # Medians of three fresh N=0/N=iterations pairs, pinned to CPU 0.
 # cs repeat range 15987..15987.
 cs	20000	14796
 # fw repeat range 44388..44397.
-fw	1000	39673
+fw	1000	39676
 # bw repeat range 44712..44717.
-bw	1000	40019
+bw	1000	40009
 # cap repeat range 850278..850282.
-cap	1000	788662
+cap	1000	788500
 # Buffer lifecycle and accessors on r67 (cd6e90d50), three Callgrind 3.24.0 pairs.
 # wtb range 2054483..2054486; each accessor's three runs agree exactly.
-wtb	2000	1468986
+wtb	2000	1468998
 blv	20000	14541
 dfv	20000	12894
 wlp	20000	12065
 # Ordinary record type-of on r67, with the row loaded from source.
-to	20000	7845
+to	20000	7844
 
 # String comparisons measured on r67 (cd6e90d50), Callgrind 3.24.0.
 # Three fresh pairs per row: spp 35572..35572; cmps 237796..237797.
 spp	20000	11211
-cmps	2000	51453
-csv	200	125465
-gcp	20000	41191
+cmps	2000	51454
+csv	200	125596
+gcp	20000	41190
 cup	20000	47285
 ucj	20000	8001
-pbs	1000	676432
-pbb	10	12767266
+pbs	1000	676477
+pbb	10	12767458
 ac	20000	7094
 ap	20000	2049
-cb	20000	681
-fx	20000	4024
-sps	2000	99694
-aca	1	479992961
+cb	20000	680
+fx	20000	4023
+sps	2000	99698
+aca	1	479974354
 # Tramp loaded, byte-compiled apropos caller on r81 (5d500caaa).
-apr	10	10977432
-fne	4000	82084
-smf	20000	14264
+apr	10	10769002
+fne	4000	82086
+smf	20000	14263
 smg	20000	21533
-dcl	200	2184504
-dcl-eval	200	2870772
-dcl-elc	1	309745101
-tadd	2000	85339
-tsub	2000	81444
-cpt	10	26107853
-cpl	10	18858592
-cic	1	9686108
-cob	1	405624407
-rmj	1	31185744
-rmj4	1	124580882
-rcj	1	36577654
-pps	4	30749467
-ppc	4	61822384
+dcl	200	2184428
+dcl-eval	200	2870738
+dcl-elc	1	309940135
+tadd	2000	85338
+tsub	2000	81447
+cpt	10	26107722
+cpl	10	18866399
+cic	1	9408258
+cob	1	405628817
+rmj	1	31248841
+rmj4	1	124873219
+rcj	1	36580272
+pps	4	30742600
+ppc	4	61805597
 dvr	20000	19287
-dcn	20000	19388
-sfa	2000	162096
-fss	2000	445662
-fxw	1	23619037
-tbi	100	16046231
-fxi	1	196193350
-ad	20000	45214
-cdv	300	125138
-cdf	300	562173
-cdl	20	126397043
-trl	5	264983744
-rhk	2000	190078
-efd	4000	262681
-dfr	150	1033386
-sle	200	5338260
-eld	50	15415948
-cdr	4000	119791
-md5l	3	42581444
-maw	20	52893875
-cmdp	10	20462595
-fsx	1	644579052
-mle	100	15429266
+dcn	20000	19389
+sfa	2000	162089
+fss	2000	445668
+fxw	1	23621809
+tbi	100	16045666
+fxi	1	196232447
+ad	20000	45213
+cdv	300	125135
+cdf	300	562199
+cdl	20	126397560
+trl	5	264981676
+rhk	2000	190070
+efd	4000	262698
+dfr	150	1033407
+sle	200	5336617
+eld	50	15418755
+cdr	4000	119801
+md5l	3	42575492
+maw	20	52891904
+cmdp	10	20456951
+fsx	1	644568316
+mle	100	8366549
