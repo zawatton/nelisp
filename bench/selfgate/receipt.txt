@@ -1,0 +1,116 @@
+selfgate-receipt v1
+status: FAIL
+tree: 50e7845b9ab701d35f90c0a44221fc4e0dd404ae
+commit: d98cf57061d1c4e5b59da1131d3b4a30faebe2e5
+base: 7bc61ea6bfb8a349b77972e1790af7b9e842c89a
+targets: none
+date: 2026-12-08T21:24Z
+ok vendor
+ok rust
+ok pins
+ok goldens (2 checked with GNU Emacs 31.1)
+ok par (ROWS=345 MATCH=342)
+ok size (payload 12140647, base 12142181, delta -1534)
+ok unsafe (4 <= base 4)
+FAIL ir: fa +0.32% (136318 vs 135884 Ir), limit +0.3%
+FAIL ir: cmdp +0.75% (20612910 vs 20459082 Ir), limit +0.3%
+ir rows: mapc +0.00% la +0.05% vp +0.00% hp +0.00% sm -0.01% dv +0.05% fa +0.32% sl +0.00% pe -0.03% native-fx +0.00% df +0.02% rd +0.00% ri +0.00% sf +0.01% mc +0.00% bs -0.01% pp -0.01% fs -0.01% fl -0.01% jp +0.01% js -0.03% sk -0.41% cs +0.00% fw -0.23% bw -0.19% cap -0.04% wtb +0.01% blv +0.00% dfv +0.00% wlp +0.00% to +0.00% spp +0.01% cmps +0.17% csv +0.18% gcp -0.01% cup -0.01% ucj +0.00% pbs -0.02% pbb -0.07% ac +0.00% ap +0.00% cb +0.00% fx +0.00% sps +0.07% aca +0.23% apr +0.01% fne -0.02% smf +0.00% smg -0.00% dcl -0.01% dcl-eval -0.01% dcl-elc -0.02% tadd +0.00% tsub +0.00% cpt +0.04% cpl +0.01% cic +0.07% cob +0.01% rmj +0.01% rmj4 -0.01% rcj -0.02% pps +0.00% ppc +0.02% dvr +0.00% dcn -0.01% sfa +0.00% fss +0.01% fxw -1.10% tbi -0.01% fxi -0.15% ad +0.00% cdv -0.00% cdf +0.03% cdl -0.12% trl -0.18% rhk +0.00% efd +0.05% dfr -3.69% sle +0.02% eld -0.37% cdr +0.02% md5l -0.01% maw +0.00% cmdp +0.75%
+ir-table:
+  mapc	81195	81196	+0.00
+  la	62515	62544	+0.05
+  vp	1302	1302	+0.00
+  hp	1341	1341	+0.00
+  sm	12903	12902	-0.01
+  dv	8395	8399	+0.05
+  fa	135884	136318	+0.32
+  sl	1918	1918	+0.00
+  pe	462844	462712	-0.03
+  native-fx	3389	3389	+0.00
+  df	614298	614426	+0.02
+  rd	37574713539	37574719467	+0.00
+  ri	1897127714	1897140896	+0.00
+  sf	766076050	766139998	+0.01
+  mc	363147940	363148328	+0.00
+  bs	502398294	502343444	-0.01
+  pp	77113399	77103009	-0.01
+  fs	735669750	735588008	-0.01
+  fl	2001128157	2000840856	-0.01
+  jp	151499381	151510395	+0.01
+  js	84939985	84916302	-0.03
+  sk	794487054	791245930	-0.41
+  cs	14796	14796	+0.00
+  fw	39688	39596	-0.23
+  bw	40001	39924	-0.19
+  cap	789101	788798	-0.04
+  wtb	1469250	1469326	+0.01
+  blv	14541	14541	+0.00
+  dfv	12894	12894	+0.00
+  wlp	12065	12065	+0.00
+  to	7845	7845	+0.00
+  spp	11210	11211	+0.01
+  cmps	51479	51565	+0.17
+  csv	125568	125788	+0.18
+  gcp	41211	41206	-0.01
+  cup	47305	47301	-0.01
+  ucj	8013	8013	+0.00
+  pbs	676493	676335	-0.02
+  pbb	12761458	12752675	-0.07
+  ac	7098	7098	+0.00
+  ap	2049	2049	+0.00
+  cb	681	681	+0.00
+  fx	4024	4024	+0.00
+  sps	99763	99836	+0.07
+  aca	480070503	481186591	+0.23
+  apr	10976943	10978116	+0.01
+  fne	82122	82102	-0.02
+  smf	14272	14272	+0.00
+  smg	21546	21545	-0.00
+  dcl	2184724	2184531	-0.01
+  dcl-eval	2871076	2870687	-0.01
+  dcl-elc	309765027	309706076	-0.02
+  tadd	85340	85341	+0.00
+  tsub	81446	81448	+0.00
+  cpt	26126895	26137928	+0.04
+  cpl	18887501	18888494	+0.01
+  cic	9690930	9698000	+0.07
+  cob	405637491	405667133	+0.01
+  rmj	31249329	31252222	+0.01
+  rmj4	124831044	124821556	-0.01
+  rcj	36612477	36604182	-0.02
+  pps	199540874	199541057	+0.00
+  ppc	305315708	305374770	+0.02
+  dvr	19287	19287	+0.00
+  dcn	19389	19388	-0.01
+  sfa	162137	162142	+0.00
+  fss	445713	445743	+0.01
+  fxw	23629621	23370825	-1.10
+  tbi	16069945	16067648	-0.01
+  fxi	196264911	195978055	-0.15
+  ad	45261	45262	+0.00
+  cdv	125296	125294	-0.00
+  cdf	562264	562419	+0.03
+  cdl	126433013	126281150	-0.12
+  trl	265012466	264531578	-0.18
+  rhk	190077	190079	+0.00
+  efd	262787	262914	+0.05
+  dfr	1033578	995415	-3.69
+  sle	5337912	5338958	+0.02
+  eld	15418569	15361322	-0.37
+  cdr	119943	119962	+0.02
+  md5l	42586402	42582315	-0.01
+  maw	52885239	52885508	+0.00
+  cmdp	20459082	20612910	+0.75
+notes:
+  All instruction counts compared with an untouched r99 reader and dump.
+  84 rows within +0.3% of the control. Largest increase cic +0.113%.
+  row	pinned Ir	untouched r99 Ir	candidate Ir
+  cmdp	20459082	20611336	20612910
+  fa	135884	136319	136318
+  jp	151499381	151500367	151510395
+  sps	99763	99811	99836
+  Untouched r99 reproduced status 127 with the 200 KB load-path fixture.
+  Both async fixtures bound HOME and user-emacs-directory to their fresh temporary root.
+  The long-path fixture compiled into TMPDIR/par-native-large-path-*/cache/<comp-native-version-dir>/, removed with the fixture root.
+  Verified ELN: /tmp/r99-native-workers.Ejseax/fixed/tmp/par-native-large-path-350089-1/cache/31.1-7b69f105/leaf-08ac32a3-3305a296.eln
+  The dynamic candidate produced a loadable ELN with the same fixture; intact and broken probe cases also matched.
+  A forced missing executable logged status 127 and its execve diagnostic; warning reports used the GNU native-compiler :warning level with silent display suppression.
