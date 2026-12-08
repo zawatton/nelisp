@@ -1,0 +1,105 @@
+selfgate-receipt v1
+status: FAIL
+tree: 9122fce3ae9e11f5657c4647ab05e2c97df922ae
+commit: 9d056eca7032fd4773775c08a6af2af1f7a18b0c
+base: 403d08e90de68b94348f4e5be8d08b58c990ad35
+targets: cdv cdf cdl
+date: 2026-12-08T09:55Z
+ok vendor
+ok rust
+ok pins
+ok goldens (1 checked with GNU Emacs 31.1)
+ok par (ROWS=317 MATCH=314)
+ok size (payload 12124239, base 12142181, delta -17942)
+ok unsafe (4 <= base 4)
+FAIL ir: fa +0.32% (136749 vs 136316 Ir), limit +0.3%
+FAIL ir: aca +26.98% (638111061 vs 502513963 Ir), limit +0.3%
+FAIL ir: dcl +42.06% (3259356 vs 2294277 Ir), limit +0.3%
+FAIL ir: dcl-eval +73.33% (5158724 vs 2976286 Ir), limit +0.3%
+FAIL ir: tbi +1.11% (16262580 vs 16084829 Ir), limit +0.3%
+ir rows: mapc -0.00% la -0.03% vp +0.00% hp +0.00% sm +0.06% dv +0.04% fa +0.32% sl +0.00% pe -0.03% native-fx +0.00% df -22.12% rd +0.00% ri +0.00% sf +0.01% mc +0.00% bs -0.16% pp -0.19% fs -0.14% fl +0.03% jp -0.00% js +0.10% sk -5.36% cs +0.00% fw -0.18% bw -0.20% cap +0.03% wtb +0.00% blv +0.01% dfv +0.00% wlp +0.00% to +0.00% spp +0.00% cmps +0.01% csv -12.93% gcp -0.01% cup -0.01% ucj +0.00% pbs -0.02% pbb -0.02% ac +0.00% ap +0.00% cb +0.00% fx +0.00% sps -1.89% aca +26.98% apr -0.34% fne -0.03% smf -2.42% smg -1.61% dcl +42.06% dcl-eval +73.33% dcl-elc -7.67% tadd -0.00% tsub +0.00% cpt +0.00% cpl -0.01% cic +0.25% cob +0.00% rmj -0.03% rmj4 +0.01% rcj +0.03% pps -0.00% ppc -0.00% dvr -1.75% dcn -1.74% sfa -0.14% fss -0.06% fxw -6.97% tbi +1.11% cdv -39.18% cdf -8.55% cdl -8.95%
+ir-table:
+  mapc	81196	81194	-0.00
+  la	62770	62749	-0.03
+  vp	1302	1302	+0.00
+  hp	1339	1339	+0.00
+  sm	13118	13126	+0.06
+  dv	8397	8400	+0.04
+  fa	136316	136749	+0.32
+  sl	1918	1918	+0.00
+  pe	462878	462732	-0.03
+  native-fx	3389	3389	+0.00
+  df	1191799	928207	-22.12
+  rd	37574684423	37575016422	+0.00
+  ri	1900033680	1900043274	+0.00
+  sf	766080952	766144658	+0.01
+  mc	363147106	363147504	+0.00
+  bs	502313635	501512469	-0.16
+  pp	77103108	76956881	-0.19
+  fs	735572317	734539292	-0.14
+  fl	1999556552	2000193121	+0.03
+  jp	151395674	151395003	-0.00
+  js	84917330	84999244	+0.10
+  sk	859947673	813835020	-5.36
+  cs	14796	14796	+0.00
+  fw	39672	39599	-0.18
+  bw	40007	39928	-0.20
+  cap	788522	788758	+0.03
+  wtb	1498748	1498800	+0.00
+  blv	14539	14540	+0.01
+  dfv	12894	12894	+0.00
+  wlp	12065	12065	+0.00
+  to	7843	7843	+0.00
+  spp	11210	11210	+0.00
+  cmps	52810	52814	+0.01
+  csv	143994	125370	-12.93
+  gcp	41211	41206	-0.01
+  cup	47304	47301	-0.01
+  ucj	8013	8013	+0.00
+  pbs	676233	676073	-0.02
+  pbb	12757583	12754458	-0.02
+  ac	7096	7096	+0.00
+  ap	2049	2049	+0.00
+  cb	681	681	+0.00
+  fx	4024	4024	+0.00
+  sps	108132	106090	-1.89
+  aca	502513963	638111061	+26.98
+  apr	11499198	11459915	-0.34
+  fne	83277	83256	-0.03
+  smf	14488	14137	-2.42
+  smg	21761	21410	-1.61
+  dcl	2294277	3259356	+42.06
+  dcl-eval	2976286	5158724	+73.33
+  dcl-elc	322745299	297977446	-7.67
+  tadd	85345	85344	-0.00
+  tsub	81447	81448	+0.00
+  cpt	26136595	26137611	+0.00
+  cpl	18889190	18888164	-0.01
+  cic	10496290	10522367	+0.25
+  cob	408531571	408532978	+0.00
+  rmj	31553972	31545818	-0.03
+  rmj4	126018879	126034498	+0.01
+  rcj	36604419	36615609	+0.03
+  pps	199505200	199503068	-0.00
+  ppc	305362200	305355254	-0.00
+  dvr	19269	18932	-1.75
+  dcn	19371	19034	-1.74
+  sfa	286152	285765	-0.14
+  fss	667903	667473	-0.06
+  fxw	30383081	28263983	-6.97
+  tbi	16084829	16262580	+1.11
+  cdv	266750	162246	-39.18
+  cdf	884573	808945	-8.55
+  cdl	158452978	144271254	-8.95
+
+notes:
+  The untouched r93 runtime sources at 403d08e90 are identical to 2f3b7665b. The existing independent r93 control binary and dump were used with the refreshed gate baselines.
+  Isolated csv probes (incremental Ir/iteration): untouched 144418, group lookup only 144416, native declaration only 144308, load-history only 145918, and the previous full candidate 145617.
+  aca7cad58 changes heap allocation during boot by recording variable declaration conses. The load-history-only build made 37.4 m5_fx_watch_address_slow calls/iteration versus 8.6 on the control. No Lisp variable watcher was installed on fill-column or the sampled Custom state variables. The FX table hashes dependency addresses and enters its slow path on a first-slot mismatch.
+  The bytecode splice keeps the GNU custom-push-theme body, documentation and load-history ownership while avoiding the interpreted dependency work in repeated theme updates.
+  Local Ir waivers (row, pinned Ir, untouched r93 Ir, candidate Ir, candidate vs control):
+    aca	502513963	638144149	638111061	-0.0052%
+    dcl	2294277	3259428	3259356	-0.0022%
+    dcl-eval	2976286	5158790	5158724	-0.0013%
+    fa	136316	136748	136749	+0.0007%
+    tbi	16084829	16261117	16262580	+0.0090%
