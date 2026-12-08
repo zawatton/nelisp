@@ -194,7 +194,10 @@ the Lisp watcher registry."
     nelisp--apropos-filter nelisp--compare-case-context
     nelisp--ucs-prime-gnu-names run-mode-hooks rx--atomic-regexp rx--enclose
     rx--interval-set-complement rx--normalize-char-pattern rx--pcase-transform
-    rx--to-expr rx-to-string ucs-names unibyte-char-to-multibyte)
+    rx--to-expr rx-to-string ucs-names unibyte-char-to-multibyte
+    ;; Original dumped bodies still compiling in public init and fxi on r95.
+    emacs-cc-coding-3--japanese-spec emacs-cc-coding-4--attrs
+    emacs-cc-coding-4--attr window-parameter)
   "Dump-resident first-call compiles traced on public batch workloads.
 The sample loads cl-lib, rx, help, files, cl-extra, help-fns, find-func
 and tabulated-list, then exercises list deletion, argument help and rx

@@ -1,0 +1,188 @@
+# r95 a3293f7f0. Fresh processes and the same baked runtime dump for init, fxw and fxi.
+# Public package revisions match fx-init-r92.tsv. No user configuration.
+# FX rows record compile attempts, including anonymous bodies, with inclusive wall milliseconds.
+# Runtime lookup for every event: nelisp--fx-table, keyed by the closure body.
+# GUI name source: nelisp--fx-warm-names in scripts/nelisp-stdlib-prelude.el, available from bootstrap.
+# Batch name source: nemacs-runtime-dump--batch-fx-names in scripts/nemacs-runtime-dump-reinit.el, loaded in the final reinit bake stage.
+# Final reinit bake: 3.42 s; it runs nemacs-runtime-dump-reinit-prepare, which applies the batch profile before image serialization.
+# Both variables were present before any benchmark or package require. PROFILE-READS records reads by the warm-list consumers during each workload.
+# BEFORE columns: tag, name, GUI membership, batch membership, cold FX state.
+# FX columns: tag, name, dump function, GUI membership, batch membership, original dump body, cold FX state, compile ms.
+# Workload init
+PROFILE	gui	nelisp--fx-warm-names	483	nil
+PROFILE	batch	nemacs-runtime-dump--batch-fx-names	59	/workspace/nelisp/scripts/nemacs-runtime-dump-reinit.el
+BEFORE	cl-delete	no	yes	prepared
+BEFORE	help-function-arglist	no	yes	prepared
+BEFORE	rx--generate-alt	no	yes	prepared
+BEFORE	rx--parse-any	no	yes	prepared
+BEFORE	rx--string-to-intervals	no	yes	prepared
+BEFORE	rx--condense-intervals	no	yes	prepared
+BEFORE	rx--reduce-to-char-alt	no	yes	prepared
+BEFORE	rx--char-alt-union	no	yes	prepared
+BEFORE	rx--interval-set-union	no	yes	prepared
+BEFORE	advice--add-function	no	yes	prepared
+BEFORE	advice--copy	no	yes	prepared
+BEFORE	advice--make	no	yes	prepared
+BEFORE	advice--normalize	no	yes	prepared
+BEFORE	advice--normalize-place	no	yes	prepared
+BEFORE	advice--tweak	no	yes	prepared
+BEFORE	cl--generic-build-combined-method	no	yes	prepared
+BEFORE	cl--generic-isnot-nnm-p	no	yes	prepared
+BEFORE	cl--generic-lambda	no	yes	prepared
+BEFORE	cl--generic-method-qualifiers	no	yes	prepared
+BEFORE	cl--generic-options--inliner	no	yes	prepared
+BEFORE	cl--slot-descriptor-props--inliner	no	yes	prepared
+BEFORE	cl--struct-class-children-sym	no	yes	prepared
+BEFORE	cl--struct-class-parents	no	yes	prepared
+BEFORE	cl-generic--method-qualifier-p	no	yes	prepared
+BEFORE	cl-ldiff	no	yes	prepared
+BEFORE	cl-member	no	yes	prepared
+BEFORE	cl-position	no	yes	prepared
+BEFORE	cl-slot-descriptor-p	no	yes	prepared
+BEFORE	custom-add-link	no	yes	prepared
+BEFORE	custom-declare-face	no	yes	prepared
+BEFORE	easy-menu-binding	no	yes	prepared
+BEFORE	easy-menu-define-key	no	yes	prepared
+BEFORE	easy-menu-get-map	no	yes	absent
+BEFORE	easy-menu-name-match	no	yes	prepared
+BEFORE	easy-mmode-pretty-mode-name	no	yes	prepared
+BEFORE	eldoc--supported-p	no	yes	prepared
+BEFORE	emacs-keymap-builtins--description-events	no	yes	prepared
+BEFORE	emacs-keymap-keymap-prompt	no	yes	prepared
+BEFORE	emacs-load--artifact-source-char-at	no	yes	prepared
+BEFORE	emacs-load--artifact-source-skip-ws-comments	no	yes	prepared
+BEFORE	emacs-process-posix-spawn-discard	no	yes	prepared
+BEFORE	files--last-extension-dot	no	yes	prepared
+BEFORE	make-list	no	yes	prepared
+BEFORE	mode-line-eol-desc	no	yes	prepared
+BEFORE	mode-line-frame-control	no	yes	prepared
+BEFORE	mode-line-window-control	no	yes	prepared
+BEFORE	nelisp--apropos-filter	no	yes	prepared
+BEFORE	nelisp--compare-case-context	no	yes	prepared
+BEFORE	nelisp--ucs-prime-gnu-names	no	yes	prepared
+BEFORE	run-mode-hooks	no	yes	prepared
+BEFORE	rx--atomic-regexp	no	yes	prepared
+BEFORE	rx--enclose	no	yes	prepared
+BEFORE	rx--interval-set-complement	no	yes	prepared
+BEFORE	rx--normalize-char-pattern	no	yes	absent
+BEFORE	rx--pcase-transform	no	yes	prepared
+BEFORE	rx--to-expr	no	yes	prepared
+BEFORE	rx-to-string	no	yes	prepared
+BEFORE	ucs-names	no	yes	prepared
+BEFORE	unibyte-char-to-multibyte	no	yes	prepared
+PACKAGE	org	ok
+PACKAGE	evil	ok
+PACKAGE	magit-section	ok
+PACKAGE	transient	ok
+PACKAGE	cc-mode	ok
+PACKAGE	python	ok
+PACKAGE	tramp	ok
+PACKAGE	flycheck	ok
+PACKAGE	eat	ok
+PROFILE-READS	none
+FX	rx--normalize-char-pattern	yes	no	yes	yes	absent	0.5810
+FX	<lambda>	no	no	no	no	unknown	0.1559
+FX	<lambda>	no	no	no	no	unknown	0.1609
+FX	<lambda>	no	no	no	no	unknown	0.6371
+FX	<lambda>	no	no	no	no	unknown	0.2999
+FX	evil-set-toggle-key	no	no	no	no	unknown	1.0750
+FX	<lambda>	no	no	no	no	unknown	0.6671
+FX	evil-update-pending-maps	no	no	no	no	unknown	1.1060
+FX	<lambda>	no	no	no	no	unknown	0.2649
+FX	<lambda>	no	no	no	no	unknown	0.2501
+FX	evil-add-command-properties	no	no	no	no	unknown	0.9890
+FX	evil-interactive-form	no	no	no	no	unknown	0.8700
+FX	evil-concatenate-interactive-forms	no	no	no	no	unknown	1.3599
+FX	evil-concat-plists	no	no	no	no	unknown	0.6731
+FX	<lambda>	no	no	no	no	unknown	2.1632
+FX	evil-interactive-string	no	no	no	no	unknown	2.0411
+FX	evil-match-interactive-code	no	no	no	no	unknown	1.0810
+FX	evil-set-command-properties	no	no	no	no	unknown	0.7830
+FX	<lambda>	no	no	no	no	unknown	3.2048
+FX	<lambda>	no	no	no	no	unknown	1.5681
+FX	<lambda>	no	no	no	no	unknown	2.0518
+FX	<lambda>	no	no	no	no	unknown	1.7719
+FX	<lambda>	no	no	no	no	unknown	0.2038
+FX	<lambda>	no	no	no	no	unknown	3.6399
+FX	evil-ex-define-cmd	no	no	no	no	unknown	1.5500
+FX	evil-define-key*	no	no	no	no	unknown	1.7929
+FX	evil-state-property	no	no	no	no	unknown	1.3041
+FX	evil-command-properties	no	no	no	no	unknown	0.1888
+FX	evil-run-pending-custom-initialize	no	no	no	no	unknown	0.5970
+FX	evil-select-search-module	no	no	no	no	unknown	0.7889
+FX	evil-set-visual-newline-commands	no	no	no	no	unknown	0.7989
+FX	evil-declare-motion	no	no	no	no	unknown	0.1650
+FX	evil-set-custom-state-maps	no	no	no	no	unknown	0.7339
+FX	evil-update-insert-state-bindings	no	no	no	no	unknown	0.8910
+FX	<lambda>	no	no	no	no	unknown	0.1731
+FX	<lambda>	no	no	no	no	unknown	0.9658
+FX	<lambda>	no	no	no	no	unknown	0.1891
+FX	<lambda>	no	no	no	no	unknown	0.3760
+FX	<lambda>	no	no	no	no	unknown	1.5960
+FX	llama--collect	no	no	no	no	unknown	3.6170
+FX	<lambda>	no	no	no	no	unknown	2.0990
+FX	<lambda>	no	no	no	no	unknown	0.4129
+FX	<lambda>	no	no	no	no	unknown	0.2081
+FX	<lambda>	no	no	no	no	unknown	0.6080
+FX	<lambda>	no	no	no	no	unknown	1.0538
+FX	all-completions@llama	no	no	no	no	unknown	0.5400
+FX	<lambda>	no	no	no	no	unknown	0.2491
+FX	easy-menu-get-map	yes	no	yes	yes	absent	1.5831
+FX	evil-normalize-keymaps	no	no	no	no	unknown	2.7590
+FX	evil-initialize-local-keymaps	no	no	no	no	unknown	0.6890
+FX	<lambda>	no	no	no	no	unknown	0.2730
+FX	flycheck-define-generic-checker	no	no	no	no	unknown	6.4840
+FX	<lambda>	no	no	no	no	unknown	0.2341
+FX	flycheck-register-option-var	no	no	no	no	unknown	1.3020
+FX	flycheck--checker-property-name	no	no	no	no	unknown	0.2129
+FX	flycheck-define-command-checker	no	no	no	no	unknown	4.7431
+FX	flycheck--rx-expand	no	no	no	no	unknown	2.0530
+FX	<lambda>	no	no	no	no	unknown	0.2139
+FX	flycheck-command-argument-p	no	no	no	no	unknown	5.1811
+FX	<lambda>	no	no	no	no	unknown	0.7520
+FX	flycheck-checker-get	no	no	no	no	unknown	0.1640
+FX	flycheck-register-config-file-var	no	no	no	no	unknown	0.9170
+FX	flycheck-rx-to-string	no	no	no	no	unknown	0.1740
+FX	<lambda>	no	no	no	no	unknown	0.1810
+FX	flycheck-current-load-file	no	no	no	no	unknown	0.8731
+FX	<lambda>	no	no	no	no	unknown	2.4581
+FX	<lambda>	no	no	no	no	unknown	0.4520
+FX	flycheck-checker-executable-variable	no	no	no	no	unknown	0.1490
+FX	<lambda>	no	no	no	no	unknown	0.2089
+FX	<lambda>	no	no	no	no	unknown	0.4830
+FX	flycheck-validate-next-checker	no	no	no	no	unknown	1.1780
+FX	flycheck-define-project-checker	no	no	no	no	unknown	1.2360
+FX	flycheck--python-fallback	no	no	no	no	unknown	1.0509
+FX	emacs-cc-coding-4--attrs	yes	no	no	yes	countdown	0.4780
+FX	emacs-cc-coding-4--attr	yes	no	no	yes	countdown	0.2310
+FX	emacs-cc-coding-3--japanese-spec	yes	no	no	yes	countdown	1.0328
+FX	<lambda>	no	no	no	no	unknown	0.3631
+FX	eat--t-term-p--inliner	no	no	no	no	unknown	0.7460
+FX	eat--t-cur-p--inliner	no	no	no	no	unknown	0.6671
+FX	eat--t-term-parser-state--inliner	no	no	no	no	unknown	0.8490
+FX	eat--t-disp-p--inliner	no	no	no	no	unknown	0.4830
+FX	eat-term-make-keymap	no	no	no	no	unknown	8.7249
+FX	<lambda>	no	no	no	no	unknown	13.2520
+# Workload fxw
+PROFILE	gui	nelisp--fx-warm-names	483	nil
+PROFILE	batch	nemacs-runtime-dump--batch-fx-names	59	/workspace/nelisp/scripts/nemacs-runtime-dump-reinit.el
+PROFILE-READS	none
+FX	selfgate-fxw	no	no	no	no	unknown	1.2262
+FX	<lambda>	no	no	no	no	unknown	0.1361
+FX	<lambda>	no	no	no	no	unknown	0.1321
+FX	<lambda>	no	no	no	no	unknown	0.4730
+# Workload fxi
+PROFILE	gui	nelisp--fx-warm-names	483	nil
+PROFILE	batch	nemacs-runtime-dump--batch-fx-names	59	/workspace/nelisp/scripts/nemacs-runtime-dump-reinit.el
+PROFILE-READS	none
+FX	selfgate-fxi	no	no	no	no	unknown	3.2179
+FX	easy-menu-get-map	yes	no	yes	yes	absent	2.6469
+FX	<lambda>	no	no	no	no	unknown	2.8141
+FX	rx--normalize-char-pattern	yes	no	yes	yes	absent	0.8509
+FX	window-parameter	yes	no	no	yes	countdown	0.7911
+FX	window-dedicated-p	yes	no	no	yes	absent	0.2069
+FX	emacs-cc-census-display-b34window02--get	yes	no	no	yes	absent	0.7110
+FX	<lambda>	no	no	no	no	unknown	0.5200
+FX	<lambda>	no	no	no	no	unknown	0.1781
+FX	<lambda>	no	no	no	no	unknown	0.3338
+FX	<lambda>	no	no	no	no	unknown	0.9649
