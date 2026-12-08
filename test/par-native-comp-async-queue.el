@@ -19,12 +19,15 @@
        (require-native (equal (getenv "NELISP_TEST_REQUIRE_ELN") "1"))
        (break-loader
         (lambda (command)
-          (append (butlast command)
-                  (list (prin1-to-string
-                         `(progn
-                            (require 'emacs-cc-comp-2)
-                            (advice-add 'native-elisp-load :override #'ignore)
-                            ,(read (car (last command)))))))))
+          (let ((program (car (last command))))
+            (with-temp-buffer
+              (insert-file-contents program)
+              (goto-char (point-min))
+              (forward-line 1)
+              (insert "(require 'emacs-cc-comp-2)\n"
+                      "(advice-add 'native-elisp-load :override #'ignore)\n")
+              (write-region nil nil program nil 'silent)))
+          command))
        ;; Check the loader and linker directly.  Availability and the
        ;; async outputs are both under test, so neither is the oracle.
        (expected (or (not local)
