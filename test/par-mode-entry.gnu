@@ -1,0 +1,7 @@
+(edit-hooks emacs-lisp-mode nil nil nil nil)
+(edit-hooks lisp-data-mode nil nil nil nil)
+(edit-hooks text-mode nil nil nil nil)
+(mode-hooks ((before-mode fundamental-mode "old") (after-body emacs-lisp-mode ";") (prog-mode emacs-lisp-mode ";") (lisp-data-mode emacs-lisp-mode ";") (emacs-lisp-mode emacs-lisp-mode ";") (after-mode emacs-lisp-mode ";")))
+(mode-locals emacs-lisp-mode t t t t (lisp-el-font-lock-keywords lisp-el-font-lock-keywords-1 lisp-el-font-lock-keywords-2 elisp-semantic-font-lock-keywords) t elisp-mode-syntax-propertize)
+(user-edit-hooks ((before 1 1) (after 1 3 0) (before 1 2) (after 1 1 1)) "b")
+(full-buffer-search 6013 nil 6013 6002 "123")

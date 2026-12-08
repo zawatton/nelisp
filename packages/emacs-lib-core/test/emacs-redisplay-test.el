@@ -3951,28 +3951,20 @@ buffer char at the overlay's start position."
                           nil buffer (point-max) 80 28 14))))))
       (when (buffer-live-p buffer) (kill-buffer buffer)))))
 
-(ert-deftest emacs-redisplay-test-major-mode-change-precompiles-hot-paths ()
-  "Redisplay paths are registered after a major mode has loaded."
-  (let ((calls 0) (prime-calls 0))
-    (should (memq #'emacs-redisplay--precompile-after-major-mode-change
-                  after-change-major-mode-hook))
-    (dolist (function '(emacs-redisplay--buffer-substring
-                        emacs-redisplay--overlays-in
-                        emacs-redisplay--plain-source-p
-                        emacs-redisplay--ml-install-newline-tracking
-                        emacs-redisplay--ml-prime-newline-index
-                        emacs-redisplay--ml-line
-                        emacs-redisplay--ml-column
-                        emacs-redisplay--ml-spans
-                        emacs-redisplay--ml-spans-walk))
-      (should (memq function emacs-redisplay--hot-path-functions)))
-    (cl-letf (((symbol-function 'emacs-redisplay--precompile-hot-path-functions)
-               (lambda () (setq calls (1+ calls))))
-              ((symbol-function 'emacs-redisplay--ml-prime-newline-index)
-               (lambda () (setq prime-calls (1+ prime-calls)))))
-      (emacs-redisplay--precompile-after-major-mode-change))
-    (should (= 1 calls))
-    (should (= 1 prime-calls))))
+(ert-deftest emacs-redisplay-test-major-mode-change-leaves-fx-registration-alone ()
+  "Keep load-time registration for the redisplay paths used on first paint."
+  (dolist (function '(emacs-redisplay--buffer-substring
+                      emacs-redisplay--overlays-in
+                      emacs-redisplay--plain-source-p
+                      emacs-redisplay--ml-install-newline-tracking
+                      emacs-redisplay--ml-line
+                      emacs-redisplay--ml-column
+                      emacs-redisplay--ml-spans
+                      emacs-redisplay--ml-spans-walk))
+    (should (memq function emacs-redisplay--hot-path-functions)))
+  (cl-letf (((symbol-function 'emacs-redisplay--precompile-hot-path-functions)
+             (lambda () (error "Unexpected FX registration on mode entry"))))
+    (with-temp-buffer (emacs-lisp-mode))))
 
 (ert-deftest emacs-redisplay-test-mode-line-eob-newline-count-tracks-edits ()
   "Mode-line EOB line numbers use the edit-maintained newline total."
@@ -3980,7 +3972,6 @@ buffer char at the overlay's start position."
     (unwind-protect
         (with-current-buffer buffer
           (insert "one\ntwo\n")
-          (emacs-redisplay--ml-prime-newline-index)
           (goto-char (point-max))
           (should (= 3 (emacs-redisplay--ml-line buffer)))
           (should (= 2 emacs-redisplay--ml-newline-total))
@@ -4060,13 +4051,16 @@ buffer char at the overlay's start position."
       (when (buffer-live-p buffer) (kill-buffer buffer)))))
 
 (ert-deftest emacs-redisplay-test-mode-line-newline-hooks-install-on-demand ()
-  "The edit-maintained %l index installs hooks only in queried buffers."
+  "Major-mode entry leaves tracking to the first redisplay query."
   (let ((buffer (generate-new-buffer " *redisplay-line-index-hooks-test*")))
     (unwind-protect
         (with-current-buffer buffer
+          (emacs-lisp-mode)
           (should-not emacs-redisplay--ml-newline-tracking-installed)
           (should-not (memq #'emacs-redisplay--ml-newline-before-change
                             before-change-functions))
+          (should-not (memq #'emacs-redisplay--ml-newline-after-change
+                            after-change-functions))
           (should (= 1 (emacs-redisplay--ml-line buffer)))
           (should emacs-redisplay--ml-newline-tracking-installed)
           (should (memq #'emacs-redisplay--ml-newline-before-change
