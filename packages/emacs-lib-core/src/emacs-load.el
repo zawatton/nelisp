@@ -4294,132 +4294,131 @@ after-load forms, as GNU `load' does (lread.c build_load_history)."
       (if noerror nil
         (signal 'file-error (list "Cannot open load file" resolved))))
      (t
-      (let* ((compiled-path (or (string-suffix-p ".elc" resolved)
-                                (string-suffix-p ".elc.gz" resolved)))
+      (let* ((elc-path (string-suffix-p ".elc" resolved))
              ;; GNU can recognize a compiled header in a file of any name.
              ;; Read the bytes once before deciding how to decode them.
-             (source (emacs-load--read-file-string resolved t))
+             (source (if (and elc-path (fboundp 'nelisp--syscall-read-file))
+                         ;; The raw reader already returns the unibyte form
+                         ;; used for compiled source and its doc offsets.
+                         (nelisp--syscall-read-file resolved t)
+                       (emacs-load--read-file-string resolved t)))
              ;; As in GNU Fload, publish the resolved init file before
              ;; executing it, including when evaluation subsequently fails.
              (_init-file (when (and source (eq user-init-file t))
                            (setq user-init-file resolved)))
              (version (and (stringp source) (emacs-load--elc-version source)))
-             (compiled (and version (or compiled-path (> version 1))))
-             (base (and (stringp source) (not compiled)
-                        (file-name-nondirectory resolved)))
-             (eieio-splice
-              (and (equal base "eieio-core.el")
-                   (bound-and-true-p nelisp-bootstrap-bytecode-directory)
-                   (let ((data (emacs-load--read-file-string
-                                (expand-file-name "eieio-core-splice"
-                                                  nelisp-bootstrap-bytecode-directory))))
-                     (and data (car (read-from-string data))))))
-             (source (if (and eieio-splice
-                              (equal (secure-hash 'sha256 source) (car eieio-splice)))
-                         (concat (substring source 0 (nth 1 eieio-splice))
-                                 (nth 3 eieio-splice)
-                                 (substring source (nth 2 eieio-splice)))
-                       source))
-             (lexical-binding (and (stringp source) (not compiled)
-                                   (emacs-load--source-lexical-binding-p source)))
-             (source (if (and (stringp source) (not compiled))
-                         (emacs-load--rewrite-named-unicode-escapes
-                          ;; The cookie above can follow a script header.  The
-                          ;; reader starts after that header, as in GNU load.
-                          (if (string-prefix-p "#!" source)
-                              (let ((newline (string-search "\n" source)))
-                                (substring source (if newline
-                                                      (1+ newline)
-                                                    (length source))))
-                            source))
-                       source))
-             (source (if (and (stringp source) (not compiled)
-                               (not emacs-load--propertized-string-reader-native-p))
-                         (emacs-load--rewrite-propertized-string-literals
-                          source)
-                       source))
-             (source (if (and (stringp source) (not compiled)
-                               (not emacs-load--labeled-object-reader-native-p))
-                         (emacs-load--rewrite-labeled-object-references
-                          source)
-                       source))
-             (source (if (and (stringp source) (not compiled)
-                               (not emacs-load--escaped-modifier-char-literal-reader-native-p))
-                         (emacs-load--rewrite-escaped-modifier-char-literals
-                          source)
-                       source))
-             (source (if (and (stringp source) (not compiled)
-                              (not emacs-load--escaped-unicode-source-reader-native-p))
-                         (emacs-load--rewrite-escaped-unicode-character-literals source)
-                       source))
-             (artifact (and (not compiled) emacs-load-auto-native-compile
-                            (stringp source)
-                            (not (string-prefix-p "cc-" base))
-                            (emacs-load--artifact-load-or-compile
-                             resolved source))))
-        (if artifact
-            t
-          (cond
-           ((null source)
-            (if noerror nil
-              (signal 'file-error (list "read error" resolved))))
-           (compiled (emacs-load--eval-elc source resolved version))
-           (t
-            ;; `cc-provide' is a compile-time wrapper around `provide', but
-            ;; NeLisp's fast source evaluator bare-aborts on that form head.
-            ;; Normalize the sole runtime form before handing off the source.
-            (when (and (>= (length resolved) 10)
-                       (string= (substring resolved (- (length resolved) 10))
-                                "cc-defs.el"))
-              (let ((tail-start (max 0 (- (length source) 256))))
-                (setq source
+             (compiled (and version (or elc-path (> version 1)
+                                        (string-suffix-p ".elc.gz" resolved)))))
+        (cond
+         ((null source)
+          (if noerror nil
+            (signal 'file-error (list "read error" resolved))))
+         (compiled (emacs-load--eval-elc source resolved version))
+         (t (nelisp--load-resolved-source source resolved)))))))
+
+  (defun nelisp--load-resolved-source (source resolved)
+    "Prepare and evaluate Lisp source read from RESOLVED."
+    (let* ((base (file-name-nondirectory resolved))
+           (eieio-splice
+            (and (equal base "eieio-core.el")
+                 (bound-and-true-p nelisp-bootstrap-bytecode-directory)
+                 (let ((data (emacs-load--read-file-string
+                              (expand-file-name "eieio-core-splice"
+                                                nelisp-bootstrap-bytecode-directory))))
+                   (and data (car (read-from-string data))))))
+           (source (if (and eieio-splice
+                            (equal (secure-hash 'sha256 source) (car eieio-splice)))
+                       (concat (substring source 0 (nth 1 eieio-splice))
+                               (nth 3 eieio-splice)
+                               (substring source (nth 2 eieio-splice)))
+                     source))
+           (lexical-binding (emacs-load--source-lexical-binding-p source))
+           (source
+            (emacs-load--rewrite-named-unicode-escapes
+             ;; The cookie above can follow a script header.  The
+             ;; reader starts after that header, as in GNU load.
+             (if (string-prefix-p "#!" source)
+                 (let ((newline (string-search "\n" source)))
+                   (substring source (if newline
+                                         (1+ newline)
+                                       (length source))))
+               source)))
+           (source (if (not emacs-load--propertized-string-reader-native-p)
+                       (emacs-load--rewrite-propertized-string-literals
+                        source)
+                     source))
+           (source (if (not emacs-load--labeled-object-reader-native-p)
+                       (emacs-load--rewrite-labeled-object-references
+                        source)
+                     source))
+           (source (if (not emacs-load--escaped-modifier-char-literal-reader-native-p)
+                       (emacs-load--rewrite-escaped-modifier-char-literals
+                        source)
+                     source))
+           (source (if (not emacs-load--escaped-unicode-source-reader-native-p)
+                       (emacs-load--rewrite-escaped-unicode-character-literals source)
+                     source))
+           (artifact (and emacs-load-auto-native-compile
+                          (not (string-prefix-p "cc-" base))
+                          (emacs-load--artifact-load-or-compile
+                           resolved source))))
+      (if artifact
+          t
+        ;; `cc-provide' is a compile-time wrapper around `provide', but
+        ;; NeLisp's fast source evaluator bare-aborts on that form head.
+        ;; Normalize the sole runtime form before handing off the source.
+        (when (and (>= (length resolved) 10)
+                   (string= (substring resolved (- (length resolved) 10))
+                            "cc-defs.el"))
+          (let ((tail-start (max 0 (- (length source) 256))))
+            (setq source
+                  (concat
+                   (substring source 0 tail-start)
+                   (emacs-load--replace-source-literal "(cc-provide 'cc-defs)"
+                                                       "(provide 'cc-defs)"
+                                                       (substring source tail-start))))))
+        ;; Preserve a distinct source key for the CC Mode language
+        ;; constants when the bootstrap evaluator uses one shared key.
+        ;; For cc-defs.el, install c-get-current-file before returning
+        ;; so subsequent calls consult this marker.
+        (when (string-prefix-p "cc-" (file-name-sans-extension base))
+          (let* ((base (file-name-sans-extension base))
+                 (cc-redef
+                  (if (string= base "cc-defs")
                       (concat
-                       (substring source 0 tail-start)
-                       (emacs-load--replace-source-literal "(cc-provide 'cc-defs)"
-                                       "(provide 'cc-defs)"
-                                       (substring source tail-start))))))
-            ;; Preserve a distinct source key for the CC Mode language
-            ;; constants when the bootstrap evaluator uses one shared key.
-            ;; For cc-defs.el, install c-get-current-file before returning
-            ;; so subsequent calls consult this marker.
-            (when (string-prefix-p "cc-" (file-name-sans-extension base))
-              (let* ((base (file-name-sans-extension base))
-                     (cc-redef
-                      (if (string= base "cc-defs")
-                          (concat
-                           "\n(defun c-get-current-file ()"
-                           " (let* ((c-or-l (cc-bytecomp-compiling-or-loading))"
-                           "        (file (cond ((eq c-or-l 'loading) load-file-name)"
-                           "                    ((eq c-or-l 'compiling) byte-compile-dest-file)"
-                           "                    ((null c-or-l) (buffer-file-name)))))"
-                           "   (setq file (or file load-file-name nelisp--cc-replay-file \"cc-lang-replay\"))"
-                           "   (and file (file-name-sans-extension (file-name-nondirectory file)))))")
-                        "")))
-                (setq source
-                      (concat
-                       "(push nelisp--cc-replay-file nelisp--cc-replay-file-stack)"
-                       "(setq nelisp--cc-replay-file "
-                       (prin1-to-string base) ")\n"
-                       source
-                       cc-redef
-                       "\n(setq nelisp--cc-replay-file"
-                       " (pop nelisp--cc-replay-file-stack))"))))
-            ;; Start with this file's history selected so GNU Lisp can push
-            ;; directly onto current-load-list from the first form.
-            (let ((loader (nelisp--load-source-loader source))
-                  (load-file-name resolved)
-                  (load-true-file-name resolved)
-                  (load-in-progress t)
-                  (current-load-list (list resolved))
-                  (nelisp--lh-file resolved)
-                  (nelisp--lh-parked nil)
-                  (nelisp--lh-seg nil))
-              (funcall loader source)
-              ;; Publish only after a successful read/eval loop. Dynamic
-              ;; bindings restore the caller's history on errors and throws.
-              (when (fboundp 'nelisp--lh-record)
-                (nelisp--lh-record resolved (cdr (nreverse current-load-list))))
-              :source))))))))
+                       "\n(defun c-get-current-file ()"
+                       " (let* ((c-or-l (cc-bytecomp-compiling-or-loading))"
+                       "        (file (cond ((eq c-or-l 'loading) load-file-name)"
+                       "                    ((eq c-or-l 'compiling) byte-compile-dest-file)"
+                       "                    ((null c-or-l) (buffer-file-name)))))"
+                       "   (setq file (or file load-file-name nelisp--cc-replay-file \"cc-lang-replay\"))"
+                       "   (and file (file-name-sans-extension (file-name-nondirectory file)))))")
+                    "")))
+            (setq source
+                  (concat
+                   "(push nelisp--cc-replay-file nelisp--cc-replay-file-stack)"
+                   "(setq nelisp--cc-replay-file "
+                   (prin1-to-string base) ")\n"
+                   source
+                   cc-redef
+                   "\n(setq nelisp--cc-replay-file"
+                   " (pop nelisp--cc-replay-file-stack))"))))
+        ;; Start with this file's history selected so GNU Lisp can push
+        ;; directly onto current-load-list from the first form.
+        (let ((loader (nelisp--load-source-loader source))
+              (load-file-name resolved)
+              (load-true-file-name resolved)
+              (load-in-progress t)
+              (current-load-list (list resolved))
+              (nelisp--lh-file resolved)
+              (nelisp--lh-parked nil)
+              (nelisp--lh-seg nil))
+          (funcall loader source)
+          ;; Publish only after a successful read/eval loop. Dynamic
+          ;; bindings restore the caller's history on errors and throws.
+          (when (fboundp 'nelisp--lh-record)
+            (nelisp--lh-record resolved (cdr (nreverse current-load-list))))
+          :source))))
 
   (defun emacs-load--candidate-suffixes (file nosuffix must-suffix)
     "Return GNU load suffixes for FILE, NOSUFFIX and MUST-SUFFIX."
