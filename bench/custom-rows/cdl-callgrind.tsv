@@ -76,10 +76,10 @@ delta_Ir	nelisp_Ir	gnu_Ir	object	function	source
 6601455	6601455	0	nelisp	nl_root_reserve	lisp/nelisp-cc-rootstack.el:439
 6556951	6556951	0	nelisp	nl_subr_argv_arity_p	scripts/nelisp-standalone-build.el:72305
 6495013	6495013	0	nelisp	nl_directcall_id	scripts/nelisp-standalone-build.el:72141
-6426180	6426180	0	nelisp	nc_4195	???:0
+6426180	6426180	0	nelisp	nc_4195	lisp/nelisp-fxir-native-data.el:116
 6399183	6399183	0	nelisp	nl_val_clone_legacy	lisp/nelisp-cc-val-load.el:156
 6308652	6308652	0	nelisp	nelisp_frame_list_prepend	lisp/nelisp-cc-frame-bind.el:397
-6168277	6168277	0	nelisp	nl_sf_progn_w	lisp/nelisp-cc-sf-progn.el:74
+6168277	6168277	0	nelisp	nl_sf_progn_w	scripts/nelisp-standalone-build.el:51529
 6158070	6158070	0	nelisp	nl_frame_stack_push	scripts/nelisp-standalone-build.el:69711
 6009300	6009300	0	nelisp	nl_sb_worker_p	scripts/nelisp-standalone-build.el:70913
 5888613	5888613	0	nelisp	m5_fx_watch_code	scripts/nelisp-standalone-build.el:34448
@@ -140,7 +140,7 @@ delta_Ir	nelisp_Ir	gnu_Ir	object	function	source
 2989106	2989106	0	nelisp	nl_cons_cdr_ptr	lisp/nelisp-cc-jit-cons-cdr-ptr.el:37
 2987224	2987224	0	nelisp	bf_identity_hash	scripts/nelisp-standalone-build.el:43554
 2961437	2961437	0	nelisp	nl_n3_pop_names	scripts/nelisp-standalone-build.el:67016
-2943480	2943480	0	nelisp	nelisp_frame_pop	lisp/nelisp-cc-frame-pop.el:112
+2943480	2943480	0	nelisp	nelisp_frame_pop	scripts/nelisp-standalone-build.el:51532
 2941760	2941760	0	nelisp	bf_read_one_scan_string	scripts/nelisp-standalone-build.el:43197
 2938743	2938743	0	nelisp	nl_bi_strptr	scripts/nelisp-standalone-build.el:47627
 2935633	2935633	0	nelisp	nl_sf_progn_eval_w	lisp/nelisp-cc-sf-progn.el:59
@@ -169,8 +169,8 @@ delta_Ir	nelisp_Ir	gnu_Ir	object	function	source
 2378040	2378040	0	nelisp	nelisp_reader_string_body_p	lisp/nelisp-cc-reader-lexer.el:983
 2376960	2376960	0	nelisp	nelisp_reader_string_push_raw_byte	lisp/nelisp-cc-reader-lexer.el:924
 2365569	2365569	0	nelisp	m5_fx_slot_list	scripts/nelisp-standalone-build.el:35224
-2362698	2362698	0	nelisp	nl_apply_list_nth	???:0
-2349432	2349432	0	nelisp	nl_bind_frame_fast	???:0
+2362698	2362698	0	nelisp	nl_apply_list_nth	lisp/nelisp-cc-evalport-combiner-apply.el:7
+2349432	2349432	0	nelisp	nl_bind_frame_fast	lisp/nelisp-cc-evalport-env-leaves-bind.el:4
 2318730	2318730	0	nelisp	nc_late_special_p	lisp/nelisp-cc-fxir-native.el:1484
 2276922	2276922	0	nelisp	nelisp_frame_chain_has_name	lisp/nelisp-cc-frame-stack-find.el:522
 2273680	2273680	0	nelisp	nl_apply_builtin_frame_leaf_368_w	???:0
@@ -185,7 +185,7 @@ delta_Ir	nelisp_Ir	gnu_Ir	object	function	source
 2053786	2053786	0	nelisp	nl_root_reserve_or_scratch	lisp/nelisp-cc-rootstack.el:427
 2029912	2029912	0	nelisp	nl_cons_car_word	scripts/nelisp-standalone-build.el:7294
 2028544	2028544	0	nelisp	nl_subr_desc	scripts/nelisp-standalone-build.el:71947
-2013020	2013020	0	nelisp	nc_4786	scripts/nelisp-stdlib-prelude.el:29397
+2013020	2013020	0	nelisp	nc_4786	scripts/nelisp-stdlib-prelude.el:29395
 2005976	2005976	0	nelisp	nelisp_frame_list_update	lisp/nelisp-cc-frame-bind.el:364
 2003776	2003776	0	nelisp	nc_call2	lisp/nelisp-cc-fxir-native.el:1758
 1975230	1975230	0	nelisp	nelisp_frame_stack_ensure_capacity_unchecked	lisp/nelisp-cc-frame-ensure-capacity.el:170
@@ -196,7 +196,7 @@ delta_Ir	nelisp_Ir	gnu_Ir	object	function	source
 1894080	1894080	0	nelisp	nl_consbox_set_cdr	lisp/nelisp-cc-nlconsbox-set-cdr.el:44
 1863305	1863305	0	nelisp	nl_symname_probe	lisp/nelisp-cc-nlstr-direct-ops.el:265
 1857590	1857590	0	nelisp	wf_bytecode_w_memq_fast	scripts/nelisp-standalone-build.el:27476
-1779773	1779773	0	nelisp	nc_4471	scripts/nelisp-stdlib-prelude.el:29363
+1779773	1779773	0	nelisp	nc_4471	scripts/nelisp-stdlib-prelude.el:29361
 1766624	1766624	0	nelisp	m5_fx_call_words_entry	scripts/nelisp-standalone-build.el:35243
 1734745	1734745	0	nelisp	nl_apply_builtin_frame_leaf_238_w	???:0
 1728328	1728328	0	nelisp	nl_intern_write_sexp	lisp/nelisp-cc-nlstr-direct-ops.el:557
@@ -266,7 +266,7 @@ delta_Ir	nelisp_Ir	gnu_Ir	object	function	source
 918864	918864	0	nelisp	bf_boundp_fast_w	scripts/nelisp-standalone-build.el:41170
 914806	914806	0	nelisp	nl_eic_funcall_words	scripts/nelisp-standalone-build.el:71684
 914220	914220	0	nelisp	nl_fx_tbl_entry	scripts/nelisp-standalone-build.el:12696
-896211	896211	0	nelisp	nl_logic_bind_local	???:0
+896211	896211	0	nelisp	nl_logic_bind_local	lisp/nelisp-cc-evalport-env-leaves-logic.el:4
 893469	893469	0	nelisp	nl_call_scratch	scripts/nelisp-standalone-build.el:70433
 887722	887722	0	nelisp	nc_unbind_to	lisp/nelisp-cc-fxir-native.el:1471
 885276	885276	0	nelisp	m5_fx_funcall_value	scripts/nelisp-standalone-build.el:46822
@@ -296,7 +296,7 @@ delta_Ir	nelisp_Ir	gnu_Ir	object	function	source
 738024	738024	0	nelisp	nl_eval_arg_list_w	lisp/nelisp-cc-evalport-combiner-arglist.el:15
 734010	734010	0	nelisp	nl_env_set_value	scripts/nelisp-standalone-build.el:67136
 732205	732205	0	nelisp	nl_ht_find_index	scripts/nelisp-standalone-build.el:21941
-721812	721812	0	nelisp	nl_apply_list_len	???:0
+721812	721812	0	nelisp	nl_apply_list_len	lisp/nelisp-cc-evalport-combiner-apply.el:7
 715005	715005	0	nelisp	nl_ht_reindex	scripts/nelisp-standalone-build.el:21872
 708114	708114	0	nelisp	nl_alloc_cell	lisp/nelisp-cc-nlcell-alloc.el:85
 706415	706415	0	nelisp	m5_fx_builtin_name	scripts/nelisp-standalone-build.el:47197
@@ -328,7 +328,7 @@ delta_Ir	nelisp_Ir	gnu_Ir	object	function	source
 556460	556460	0	nelisp	nelisp_reader_dispatch	lisp/nelisp-cc-reader-lexer.el:1547
 553221	553221	0	nelisp	m5_fx_cap_rec	scripts/nelisp-standalone-build.el:34690
 552347	552347	0	nelisp	m5_fx_site_rec	scripts/nelisp-standalone-build.el:34176
-549963	549963	0	nelisp	nl_bf_bind_sym	???:0
+549963	549963	0	nelisp	nl_bf_bind_sym	lisp/nelisp-cc-evalport-env-leaves-bind.el:4
 547264	547264	0	nelisp	nl_eic_let_hybrid_ok	scripts/nelisp-standalone-build.el:74164
 544000	544000	0	nelisp	m5_fx_call_words	scripts/nelisp-standalone-build.el:35239
 532690	532690	0	nelisp	nl_bf_pc_args_step	lisp/nelisp-cc-bf-precompute.el:88
@@ -358,7 +358,7 @@ delta_Ir	nelisp_Ir	gnu_Ir	object	function	source
 432000	432000	0	nelisp	nl_stash_void_variable	lisp/nelisp-cc-eval-inner.el:86
 428000	428000	0	nelisp	wf_bytecode_condition_property	scripts/nelisp-standalone-build.el:26644
 411640	411640	0	nelisp	nl_symcell_reserve	lisp/nelisp-cc-mirror-lookup-entry.el:252
-399636	399636	0	nelisp	nl_bf_bind_rest_tail	???:0
+399636	399636	0	nelisp	nl_bf_bind_rest_tail	lisp/nelisp-cc-evalport-env-leaves-bind.el:4
 392610	392610	0	nelisp	nelisp_env_set_value_name_ok	lisp/nelisp-cc-env-set-value.el:355
 387300	387300	0	nelisp	nl_frame_push_sym1_ptr	scripts/nelisp-standalone-build.el:8086
 387300	387300	0	nelisp	nl_frame_push_sym0_ptr	scripts/nelisp-standalone-build.el:8085
@@ -389,7 +389,7 @@ delta_Ir	nelisp_Ir	gnu_Ir	object	function	source
 311368	311368	0	nelisp	nl_intern_slot_of	scripts/nelisp-standalone-build.el:7862
 310000	310000	0	nelisp	bf_plist_cons_identity	scripts/nelisp-standalone-build.el:43472
 302251	302251	0	nelisp	nl_apply_builtin_frame_leaf_307_w	???:0
-300266	300266	0	nelisp	nl_push_and_bind	???:0
+300266	300266	0	nelisp	nl_push_and_bind	lisp/nelisp-cc-evalport-env-leaves-frame.el:40
 300197	300197	0	nelisp	nl_fx_table_value	scripts/nelisp-standalone-build.el:35947
 290132	290132	0	nelisp	m5_fx_cap_env_match	scripts/nelisp-standalone-build.el:34661
 289692	289692	0	nelisp	nl_alloc_vector_uninit	lisp/nelisp-cc-nlvector-alloc.el:17
@@ -401,7 +401,7 @@ delta_Ir	nelisp_Ir	gnu_Ir	object	function	source
 280260	280260	0	nelisp	nelisp_reader_p_reset_scratch	lisp/nelisp-cc-reader-parser.el:783
 280000	280000	0	nelisp	nelisp_mirror_set_value_or_insert_dispatch	lisp/nelisp-cc-mirror-set-value-or-insert.el:70
 279000	279000	0	nelisp	nc_globals	lisp/nelisp-cc-fxir-native.el:1942
-276000	276000	0	nelisp	nl_apply_build_setop_scratch	???:0
+276000	276000	0	nelisp	nl_apply_build_setop_scratch	lisp/nelisp-cc-evalport-combiner-apply.el:7
 272280	272280	0	nelisp	nelisp_env_entry_slot_tag	lisp/nelisp-cc-env-lookup-value.el:80
 271188	271188	0	nelisp	nl_symbol_alloc	scripts/nelisp-standalone-build.el:4957
 271080	271080	0	nelisp	nl_symcell_assign	lisp/nelisp-cc-nlstr-direct-ops.el:1037
@@ -419,7 +419,7 @@ delta_Ir	nelisp_Ir	gnu_Ir	object	function	source
 213108	213108	0	nelisp	nl_bf_args_nth_ptr	lisp/nelisp-cc-bf-args-nth-ptr.el:103
 212257	212257	0	nelisp	nl_frame_set_flags	lisp/nelisp-cc-frame-stack-find.el:436
 211080	211080	0	nelisp	nl_apply_builtin_frame_leaf_67_w	???:0
-209479	209479	0	nelisp	nl_sym_name_eq_imm	???:0
+209479	209479	0	nelisp	nl_sym_name_eq_imm	lisp/nelisp-cc-evalport-combiner-cons.el:5
 202480	202480	0	nelisp	nl_ent_ptr	scripts/nelisp-standalone-build.el:8002
 201300	201300	0	nelisp	nelisp_env_alias_slot_candidate	lisp/nelisp-cc-env-lookup-value.el:97
 200000	200000	0	nelisp	bf_sig_copy32	scripts/nelisp-standalone-build.el:19141
@@ -648,7 +648,7 @@ delta_Ir	nelisp_Ir	gnu_Ir	object	function	source
 10160	10160	0	nelisp	nc_4401	scripts/nelisp-stdlib-prelude.el:24653
 10120	10120	0	nelisp	nc_4379	scripts/nelisp-stdlib-prelude.el:2993
 9950	9950	0	nelisp	nl_n4_veneer_p	scripts/nelisp-standalone-build.el:70447
-9740	9740	0	nelisp	nc_4484	???:0
+9740	9740	0	nelisp	nc_4484	lisp/nelisp-fxir-native-data.el:405
 9711	9711	0	nelisp	nl_n4_push	scripts/nelisp-standalone-build.el:70460
 9658	9658	0	nelisp	nc_d_4383	???:0
 9648	9648	0	nelisp	nc_d_4749	???:0
@@ -668,7 +668,7 @@ delta_Ir	nelisp_Ir	gnu_Ir	object	function	source
 8834	8834	0	nelisp	bf_fmt_ascii_write	scripts/nelisp-standalone-build.el:37476
 8815	8815	0	nelisp	nc_desc_call	lisp/nelisp-cc-fxir-native.el:1674
 8780	8780	0	nelisp	nc_4233	packages/emacs-lib-core/src/emacs-load.el:4752
-8736	8736	0	nelisp	nl_apply_name_eq_closure	???:0
+8736	8736	0	nelisp	nl_apply_name_eq_closure	lisp/nelisp-cc-evalport-combiner-apply.el:7
 8620	8620	0	nelisp	nc_4282	packages/emacs-lib-core/src/emacs-server-client-polyfills.el:125
 8520	8520	0	nelisp	bf_compare_strings_bound	scripts/nelisp-standalone-build.el:23933
 8310	8310	0	nelisp	wf_bytecode_unwind_step	scripts/nelisp-standalone-build.el:26503
@@ -690,7 +690,7 @@ delta_Ir	nelisp_Ir	gnu_Ir	object	function	source
 6287	6287	0	nelisp	bf_nemacs_char_table_owned_vector_p	scripts/nelisp-standalone-build.el:39793
 6126	6126	0	nelisp	bf_nemacs_char_table_vector_p	scripts/nelisp-standalone-build.el:39782
 5727	5727	0	nelisp	wf_concat_strings_w__af0	???:0
-5691	5691	0	nelisp	nc_4784	scripts/nelisp-stdlib-prelude.el:29408
+5691	5691	0	nelisp	nc_4784	scripts/nelisp-stdlib-prelude.el:29406
 5628	5628	0	nelisp	nc_d_4838	???:0
 5600	5600	0	nelisp	nc_4423	scripts/nelisp-standalone-build.el:55899
 5585	5585	0	nelisp	nl_fx_lookup	scripts/nelisp-standalone-build.el:35918
@@ -753,14 +753,14 @@ delta_Ir	nelisp_Ir	gnu_Ir	object	function	source
 3145	3145	0	nelisp	nl_sf_or_walk_w	scripts/nelisp-standalone-build.el:50743
 3120	3120	0	nelisp	m5_concat_one	scripts/nelisp-standalone-build.el:36575
 3060	3060	0	nelisp	m5_finish_string_w	scripts/nelisp-standalone-build.el:32242
-2990	2990	0	nelisp	nl_bf_bind_opt_walk	???:0
+2990	2990	0	nelisp	nl_bf_bind_opt_walk	lisp/nelisp-cc-evalport-env-leaves-bind.el:4
 2989	2989	0	nelisp	wf_mapcar_reverse_copy	scripts/nelisp-standalone-build.el:23046
 2960	2960	0	nelisp	nc_4251	scripts/nelisp-stdlib-prelude.el:10570
 2960	2960	0	nelisp	nl_bignum_shr_bits_loop	scripts/nelisp-standalone-build.el:44160
 2960	2960	0	nelisp	nl_bignum_ash_right_w	scripts/nelisp-standalone-build.el:44170
 2839	2839	0	nelisp	nl_string_copy_bytes	lisp/nelisp-cc-string-blocks.el:242
 2832	2832	0	nelisp	bf_markerp_value_w	scripts/nelisp-standalone-build.el:72229
-2760	2760	0	nelisp	nc_4821	packages/emacs-lib-core/src/emacs-search-builtins.el:119
+2760	2760	0	nelisp	nc_4821	packages/emacs-lib-core/src/nemacs-runtime-stdlib-extra.el:34
 2580	2580	0	nelisp	nc_4256	scripts/nelisp-stdlib-prelude.el:2987
 2568	2568	0	nelisp	nelisp_env_lookup_function_raw_w	scripts/nelisp-standalone-build.el:72210
 2520	2520	0	nelisp	m5_concat_first_bad_kind__af0	???:0
@@ -798,7 +798,7 @@ delta_Ir	nelisp_Ir	gnu_Ir	object	function	source
 1748	1748	0	nelisp	wf_aot_call	scripts/nelisp-aot-bytecode.el:1688
 1680	1680	0	nelisp	nl_os_interpreted_syscall	scripts/nelisp-standalone-build.el:62328
 1680	1680	0	nelisp	wf_numeric_has_marker__af0	???:0
-1640	1640	0	nelisp	nl_sp_eq_lit	???:0
+1640	1640	0	nelisp	nl_sp_eq_lit	lisp/nelisp-cc-evalport-combiner-cons.el:5
 1640	1640	0	nelisp	nl_apply_builtin_frame_leaf_170_w	???:0
 1612	1612	0	nelisp	bf_fmt_loop_w	scripts/nelisp-standalone-build.el:37418
 1590	1590	0	nelisp	nc_4779	vendor/emacs-lisp/subr.el:1164
@@ -847,7 +847,7 @@ delta_Ir	nelisp_Ir	gnu_Ir	object	function	source
 924	924	0	nelisp	nl_os_close_handle	scripts/nelisp-standalone-build.el:62436
 920	920	0	nelisp	nl_apply_builtin_frame_leaf_360_w	???:0
 900	900	0	nelisp	nl_expand_clean_file_name_w	scripts/nelisp-standalone-build.el:47765
-896	896	0	nelisp	nl_sf_condition_case_w	lisp/nelisp-cc-sf-condition-case.el:207
+896	896	0	nelisp	nl_sf_condition_case_w	scripts/nelisp-standalone-build.el:51528
 884	884	0	nelisp	nl_apply_builtin_frame_sid_w	scripts/nelisp-standalone-build.el:46171
 880	880	0	nelisp	m5_count_builder	scripts/nelisp-standalone-build.el:32307
 880	880	0	nelisp	nl_apply_builtin_frame_leaf_448_w	???:0
@@ -924,9 +924,9 @@ delta_Ir	nelisp_Ir	gnu_Ir	object	function	source
 260	260	0	nelisp	nl_ht_hash_index	scripts/nelisp-standalone-build.el:21862
 260	260	0	nelisp	nl_ht_hash	scripts/nelisp-standalone-build.el:21860
 255	255	0	nelisp	bf_intern_find_w	scripts/nelisp-standalone-build.el:36869
-254	254	0	nelisp	nl_sf_lambda_w	lisp/nelisp-cc-sf-lambda.el:91
+254	254	0	nelisp	nl_sf_lambda_w	scripts/nelisp-standalone-build.el:51527
 252	252	0	nelisp	nl_apply_builtin_frame_leaf_366_w	???:0
-250	250	0	nelisp	nc_4470	scripts/nelisp-stdlib-prelude.el:29351
+250	250	0	nelisp	nc_4470	scripts/nelisp-stdlib-prelude.el:29349
 249	249	0	nelisp	nl_apply_builtin_frame_leaf_180_w	???:0
 240	240	0	nelisp	nl_ct_head_slot	scripts/nelisp-standalone-build.el:49804
 240	240	0	nelisp	nl_block_total	scripts/nelisp-standalone-build.el:6608
@@ -943,7 +943,7 @@ delta_Ir	nelisp_Ir	gnu_Ir	object	function	source
 217	217	0	nelisp	wf_dirty_fx_vector	scripts/nelisp-standalone-build.el:17690
 216	216	0	nelisp	nl_root_words	scripts/nelisp-standalone-build.el:7374
 209	209	0	nelisp	bf_arrayp_raw	scripts/nelisp-standalone-build.el:40698
-206	206	0	nelisp	nc_4406	scripts/nelisp-stdlib-prelude.el:29239
+206	206	0	nelisp	nc_4406	scripts/nelisp-stdlib-prelude.el:29237
 206	206	0	nelisp	wf_mapcar_w__af0	???:0
 205	205	0	nelisp	nl_apply_builtin_frame_leaf_61_w	???:0
 200	200	0	nelisp	nl_target_arch_code	scripts/nelisp-standalone-build.el:60338

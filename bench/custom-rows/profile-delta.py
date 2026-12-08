@@ -40,7 +40,7 @@ def read_profile(path, symbols=None):
     return counts
 
 
-def native_symbols(binary):
+def native_symbols(binary, root):
     """Recover names and Lisp generator locations for the standalone ELF."""
     names = {}
     for line in subprocess.check_output(["nm", "-n", str(binary)], text=True).splitlines():
@@ -49,19 +49,18 @@ def native_symbols(binary):
             address, _, name = fields
             names["0x" + address] = name
     sources = {}
-    root = Path(__file__).resolve().parents[2]
     definition = re.compile(r"\((?:defun|defmacro) ([^\s()]+)")
     for directory in ("scripts", "lisp", "src", "packages", "vendor/emacs-lisp"):
         for path in (root / directory).rglob("*.el"):
             for number, line in enumerate(path.read_text(errors="replace").splitlines(), 1):
-                match = definition.search(line)
-                if match and match[1] not in sources:
-                    sources[match[1]] = (str(path.relative_to(root)), number)
-    row_table = root / "lisp/nelisp-fxir-native-data.el"
-    row_names = {f"nc_{row_id}": name for name, row_id in
-                 re.findall(r"(?m)^\s*'?(?:\(\s*)?\(([^\s()]+) (\d+) \d+ \(",
-                            row_table.read_text())}
-    return {address: (name, *sources.get(row_names.get(name, name), ("???", 0)))
+                for match in definition.finditer(line):
+                    sources.setdefault(match[1], (str(path.relative_to(root)), number))
+    row_table = "lisp/nelisp-fxir-native-data.el"
+    for number, line in enumerate((root / row_table).read_text().splitlines(), 1):
+        row = re.match(r"\s*\(([^\s()]+) (\d+) \d+ \(", line)
+        if row:
+            sources[f"nc_{row[2]}"] = sources.get(row[1], (row_table, number))
+    return {address: (name, *sources.get(name, ("???", 0)))
             for address, name in names.items()}
 
 
@@ -71,8 +70,12 @@ def main():
     parser.add_argument("row", choices=["cdv", "cdf", "cdl"])
     parser.add_argument("count", type=int)
     parser.add_argument("--nelisp-binary", type=Path)
+    parser.add_argument("--source-root", type=Path,
+                        default=Path(__file__).resolve().parents[2],
+                        help="NeLisp checkout used to build the profiled binary")
     args = parser.parse_args()
-    symbols = native_symbols(args.nelisp_binary) if args.nelisp_binary else None
+    symbols = (native_symbols(args.nelisp_binary, args.source_root)
+               if args.nelisp_binary else None)
 
     def profile(engine, count):
         return read_profile(args.directory / f"{engine}-{args.row}-{count}",
