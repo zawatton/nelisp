@@ -36680,6 +36680,9 @@ bytes are written into a fresh 8-byte buffer instead."
 ;; the stock `eq' arm compares value@8 -> `(eq 'a 'b)' truthy, breaking
 ;; assq/memq/plist).
 ;; ===================================================================
+(defconst nelisp-standalone--compiled-load-flag 2
+  "Bit 1 of EvalCtx+112 while evaluating a compiled load stream.")
+
 (defconst nelisp-standalone--applyfn-bf-helpers
   `(;; symbol-name str-bytes -> Symbol(tag4).  A Str (tag5) keeps ptr@16/len@24,
     ;; a MutStr (tag6) wraps NlStr* @8 with ptr@8/len@16.  nl_alloc_symbol takes
@@ -41354,6 +41357,32 @@ bytes are written into a fresh 8-byte buffer instead."
            (nl_alloc_symbol buf 14 fn)
            (bf_apply_named_1 env fn arg ignored)
            0))))
+    (defun bf_lh_attach_stream_var (env name)
+      ;; The full loader binds both nelisp--lh-file and current-load-list.
+      ;; GNU's LOADHIST_ATTACH pushes directly on that list even if Lisp
+      ;; changes load-file-name. Segmented bootstrap loads still select lists.
+      (let* ((view (nl_call_scratch env)))
+        (seq
+         (sexp-write-symbol-lit view "nelisp--lh-file")
+         (let* ((file (nl_sym_find_value_w env (nl_symobj_of view) 0)))
+           (if (or (= file 0) (= file 2) (= file 3)
+                   (= (bf_lh_seg_active env) 1))
+               0
+             (seq
+              (sexp-write-symbol-lit view "current-load-list")
+              (let* ((symbol (nl_symobj_of view))
+                     (entries (nl_sym_find_value_w env symbol 0)))
+                (if (or (= entries 0) (= entries 2)) 0
+                  (seq
+                   (bf_set_dynamic_value env symbol
+                     (nelisp_cons_construct_w name entries 0))
+                   1)))))))))
+    (defun bf_lh_note_var (env name)
+      (if (if (= (logand (heap-read-u64 env 112)
+                         ,nelisp-standalone--compiled-load-flag) 0)
+              1 (= (bf_lh_attach_stream_var env name) 0))
+          (bf_lh_note env name 3255381746650998126 125762920081516)
+        0))
     (defun bf_apply_named_1 (env sym arg out)
       ;; Apply the function named SYM to the one argument ARG (a view that the
       ;; caller keeps alive): 0 with OUT untouched when SYM has no function.
@@ -42684,7 +42713,10 @@ bytes are written into a fresh 8-byte buffer instead."
          (result (alloc-bytes 32 8)) (out (alloc-bytes 32 8))
          (statew (nelisp_cons_construct_w 3 3 0))
          (prevcap (heap-read-u64 268436448 0))
-         (saved (logand (heap-read-u64 env 112) 2097152)))
+         ;; The stream uses dynamic evaluation. Keep load bookkeeping
+         ;; distinct from that mode, which ordinary `eval' also uses.
+         (saved (logand (heap-read-u64 env 112)
+                        ,(logior 2097152 nelisp-standalone--compiled-load-flag))))
     (seq
      (wf_write_nil bsym) (wf_write_nil result) (wf_write_nil out)
      (ptr-write-u64 268435624 0 0)
@@ -42692,14 +42724,18 @@ bytes are written into a fresh 8-byte buffer instead."
      (ptr-write-u64 state 0 statew)
      (ptr-write-u64 268436448 0 cap)
      (if (= compiled 1)
-         (ptr-write-u64 env 112 (logior (heap-read-u64 env 112) 2097152))
+         (ptr-write-u64 env 112
+                        (logior (heap-read-u64 env 112)
+                                ,(logior 2097152 nelisp-standalone--compiled-load-flag)))
        0)
      (let* ((word (bf_eval_source_string_loop_w
                    src cursor result pool env out bsym statew compiled)))
        (seq
         (if (= compiled 1)
             (ptr-write-u64 env 112
-                           (logior (logand (heap-read-u64 env 112) -2097153) saved))
+                           (logior (logand (heap-read-u64 env 112)
+                                           ,(lognot (logior 2097152 nelisp-standalone--compiled-load-flag)))
+                                   saved))
           0)
         (if (/= word 0) (wf_dirty) 0)
         (ptr-write-u64 268436448 0 prevcap)
@@ -50413,7 +50449,7 @@ from the patched combiner-cons (see `nelisp-standalone--patch-combiner-cons').")
                     declared)))
         (if (/= doc 0) 0
           (seq
-           (bf_lh_note env (ptr-read-u64 roots 0) 3255381746650998126 125762920081516)
+           (bf_lh_note_var env (ptr-read-u64 roots 0))
            (let* ((mode (if (= kind 0) (bf_defvar_init_mode env (ptr-read-u64 roots 0) 0) 2)))
              (if (= mode 0) (ptr-read-u64 roots 0)
                (let* ((value (nelisp_eval_call_w (nl_cons_car_word (ptr-read-u64 roots 8)) env 0)))
