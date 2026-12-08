@@ -34,8 +34,7 @@ CONTROLS = {
         emacs-command-loop--real-this-command cmd))
 """,
     'advice': """
-(fset 'interactive-form emacs-command-loop--native-interactive-form)
-(fset 'commandp emacs-command-loop-builtins--native-commandp)
+(fset 'oclosure-interactive-form (lambda (&rest _) nil))
 """,
     'event': """
 (defun event-basic-type (event) event)

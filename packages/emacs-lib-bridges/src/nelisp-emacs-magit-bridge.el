@@ -1731,21 +1731,12 @@ non-symbol definition."
         (nreverse aliases)))))
 
 (defun nelisp-emacs-magit-bridge--ensure-autoload-runtime ()
-  "Ensure autoload/command predicates exist for transient suffix init."
+  "Ensure the autoload predicate exists for transient suffix init."
   (unless (fboundp 'autoloadp)
     (defun autoloadp (object)
       "Return non-nil when OBJECT is an autoload form."
       (and (consp object)
-           (eq (car object) 'autoload))))
-  (unless (fboundp 'commandp)
-    (defun commandp (object &optional for-call-interactively)
-      "Return non-nil when OBJECT names or is a callable command.
-FOR-CALL-INTERACTIVELY is accepted for Emacs API parity."
-      (ignore for-call-interactively)
-      (cond
-       ((symbolp object) (fboundp object))
-       ((functionp object) t)
-       (t nil)))))
+           (eq (car object) 'autoload)))))
 
 (defun nelisp-emacs-magit-bridge--ensure-sxhash-eq ()
   "Ensure `sxhash-eq' exists for EIEIO/transient hash-table helpers.

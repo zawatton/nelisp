@@ -1,0 +1,6 @@
+(counts 10 8)
+(by-symbol (nil t t t nil nil nil t t t t nil t t nil t nil))
+(objects t nil nil nil nil)
+(property error (interactive))
+(oclosure t t)
+(rebound-subr nil t t)

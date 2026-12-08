@@ -10295,38 +10295,50 @@ replacing the elements in the beginning of the constant-vector."
         (nelisp--closure-make
          (cons 'closure (cons (if (consp env) (reverse env) env)
                               (cons args forms))))))))
-;; GNU Emacs 31.1 data.c `Finteractive_form', translated: the
-;; `interactive-form' property along a symbol chain first, then the
-;; function object itself.  An interpreted closure's slot 5 (see
-;; `make-interpreted-closure' above) holds the spec, or [SPEC MODES].
-;; Builtins here carry no interactive specs.
+;; GNU C commands implemented by the editor port can provide their
+;; interactive specs separately from their bodies.  Use the actual function
+;; object so fset, aliases and callers holding a saved definition agree.
+(defvar nelisp--command-implementation-specs nil)
+
+(defun nelisp--command-implementation-spec (function)
+  (and nelisp--command-implementation-specs
+       (gethash function nelisp--command-implementation-specs)))
+
+(defun nelisp--command-oclosure-p (function)
+  (and (> (length function) 4)
+       (let ((doc (aref function 4)))
+         (not (or (null doc) (stringp doc) (fixnump doc)
+                  (and (consp doc) (stringp (car doc)) (fixnump (cdr doc))))))))
+
+;; GNU Emacs 31.1 data.c Finteractive_form.
 (unless (fboundp 'interactive-form)
   (defun interactive-form (cmd)
-    "Return the interactive form of CMD or nil if none.
-If CMD is not a command, the return value is nil.
-Value, if non-nil, is a list (interactive SPEC)."
-    (if (null (indirect-function cmd))
-        nil
-      (let ((fun cmd) (prop nil))
-        (while (and fun (symbolp fun) (null prop))
-          (setq prop (get fun 'interactive-form))
-          (unless prop (setq fun (symbol-function fun))))
-        (cond
-         (prop prop)
-         ((or (interpreted-function-p fun)
-              (and (fboundp 'byte-code-function-p)
-                   (byte-code-function-p fun)))
-          (when (> (length fun) 5)
-            (let ((form (aref fun 5)))
-              (list 'interactive (if (vectorp form) (aref form 0) form)))))
-         ((eq (car-safe fun) 'autoload)
-          (interactive-form (autoload-do-load fun cmd nil)))
-         ((eq (car-safe fun) 'lambda)
-          (let ((spec (assq 'interactive (cdr (cdr fun)))))
-            (if (null (cdr (cdr spec)))
-                spec
-              (list 'interactive (car (cdr spec))))))
-         (t nil))))))
+    "Return the interactive form of CMD, or nil if none."
+    (let ((fun (indirect-function cmd)))
+      (when fun
+        (let ((name cmd) prop)
+          (while (and (symbolp name) (null prop))
+            (setq prop (get name 'interactive-form)
+                  name (symbol-function name)))
+          (or prop
+              (nelisp--command-implementation-spec fun)
+              (cond
+               ((or (nelisp--closure-p fun) (byte-code-function-p fun))
+                (cond
+                 ((> (length fun) 5)
+                  (let ((form (aref fun 5)))
+                    (list 'interactive (if (vectorp form) (aref form 0) form))))
+                 ((and (nelisp--command-oclosure-p fun)
+                       (fboundp 'oclosure-interactive-form))
+                  (oclosure-interactive-form fun))))
+               ((eq (car-safe fun) 'autoload)
+                (interactive-form (autoload-do-load fun cmd nil)))
+               ((eq (car-safe fun) 'lambda)
+                (let ((spec (assq 'interactive (cdr (cdr fun)))))
+                  (if (null (cdr (cdr spec)))
+                      spec
+                    (list 'interactive (car (cdr spec)))))))))))))
+
 ;; GNU Emacs 31.1 simple.el `function-documentation' is a `cl-defgeneric'
 ;; whose only built-in methods are for OClosure accessors and
 ;; `cconv--interactive-helper', neither of which exists here; this is its
@@ -29073,30 +29085,41 @@ function with `&rest' args, or `unevalled' for a special form."
     (if (subrp subr) (func-arity subr)
       (signal 'wrong-type-argument (list 'subrp subr)))))
 
+;; GNU Emacs 31.1 eval.c Fcommandp.  Unlike interactive-form, this
+;; predicate must never load an autoload or construct an interactive spec.
+(defun nelisp--commandp-reference (function &optional for-call-interactively)
+  (let ((fun (indirect-function function))
+        oclosure)
+    (cond
+     ((null fun) nil)
+     ((or (stringp fun) (vectorp fun)) (null for-call-interactively))
+     ((or (nelisp--closure-p fun) (byte-code-function-p fun))
+      (if (> (length fun) 5)
+          t
+        (setq oclosure (nelisp--command-oclosure-p fun))
+        (nelisp--commandp-no-slot function fun oclosure)))
+     ((eq (car-safe fun) 'lambda)
+      (and (assq 'interactive (cdr-safe (cdr fun))) t))
+     ((eq (car-safe fun) 'autoload)
+      (or (and (nth 3 fun) t)
+          (nelisp--commandp-no-slot function fun nil)))
+     ((subrp fun) (nelisp--commandp-no-slot function fun nil)))))
+
+(defun nelisp--commandp-no-slot (original function oclosure)
+  (or (and (nelisp--command-implementation-spec function) t)
+      (progn
+        (while (and original (symbolp original))
+          (when (get original 'interactive-form)
+            (error "Found an 'interactive-form' property!"))
+          (setq original (symbol-function original)))
+        (and oclosure (interactive-form function) t))))
+
 (unless (fboundp 'commandp)
   (defun commandp (function &optional for-call-interactively)
-    "Non-nil if FUNCTION makes provisions for interactive calling.
-This means it contains a description for how to read arguments to give
-it.  The value is nil for an invalid function or a symbol with no
-function definition.
-
-Interactively callable functions include strings and vectors (treated
-as keyboard macros) and lambda-expressions that contain a top-level
-call to `interactive'.  Also, a symbol satisfies `commandp' if its
-function definition does so.
-
-If the optional argument FOR-CALL-INTERACTIVELY is non-nil, then
-strings and vectors are not accepted."
-    (let ((fun (indirect-function function)))
-      (cond
-       ((null fun) nil)
-       ((or (stringp fun) (vectorp fun)) (and (not for-call-interactively) t))
-       ((nelisp--closure-p fun)
-        (and (assq 'interactive (cdr (cdr (cdr (nelisp--closure-cons fun))))) t))
-       ((not (consp fun)) nil)
-       ((eq (car fun) 'lambda) (and (assq 'interactive (cdr (cdr fun))) t))
-       ((eq (car fun) 'closure) (and (assq 'interactive (cdr (cdr (cdr fun)))) t))
-       (t nil)))))
+    "Return non-nil if FUNCTION makes provisions for interactive calling.
+A symbol is a command if its function definition is a command.
+If FOR-CALL-INTERACTIVELY is non-nil, exclude keyboard macros."
+    (nelisp--commandp-reference function for-call-interactively)))
 
 ;; ---- Doc 22 reader-core gap fix A9 + with-output-to-string ----
 ;;
