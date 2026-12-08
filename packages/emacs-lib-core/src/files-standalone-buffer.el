@@ -184,6 +184,40 @@ placeholder must not be captured as \"native\" here either.")
         (directory-file-name path)
       path)))
 
+(defvar nlre--last-buffer)
+(defvar nlre--last-caps)
+
+(defun files--last-extension-dot (name)
+  "Return the final extension dot in the versionless basename NAME."
+  (let ((dot (string-search "." name))
+        last)
+    (while dot
+      (setq last dot
+            dot (string-search "." name (1+ dot))))
+    (and last (> last 0) last)))
+
+(defun files--file-name-extension-1 (filename period)
+  (let* ((name (file-name-sans-versions (file-name-nondirectory filename)))
+         (dot (files--last-extension-dot name)))
+    (if dot
+        (substring name (if period dot (1+ dot)))
+      (and period ""))))
+
+(defun files--file-name-extension (filename &optional period)
+  "Return the final extension of FILENAME after stripping backup versions.
+Include the dot when PERIOD is non-nil.  Without an extension, return
+nil by default or the empty string when PERIOD is non-nil."
+  ;; Bind the engine's registers for string matches. Copy a capture vector
+  ;; before exposing it to the operations invoked by a filename handler.
+  ;; Buffer matches need marker-backed restoration if a handler edits text.
+  (if (null nlre--last-buffer)
+      (let ((nlre--last-buffer nil)
+            (nlre--last-caps (if (vectorp nlre--last-caps)
+                                 (copy-sequence nlre--last-caps)
+                               nlre--last-caps)))
+        (files--file-name-extension-1 filename period))
+    (save-match-data (files--file-name-extension-1 filename period))))
+
 (defun files--buffer-key (&optional buffer)
   "Return BUFFER or the current buffer when buffer primitives exist."
   (or buffer

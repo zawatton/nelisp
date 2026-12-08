@@ -9,8 +9,9 @@ compiler driver and cache policy in the verbatim copies under
 =vendor/emacs-lisp/emacs-lisp/=. Lower the finalized context supplied by
 =comp--final1=. Use the instruction encoders and object-writing machinery
 under the AOT/FX compiler and =nelisp-eln-emitter.el=. The artifact is a
-genuine GNU native compilation unit as specified in Doc 206. Its ABI is
-specific to the GNU build and target, even within Emacs 31.1.
+real ELF native compilation unit using the GNU file and metadata layout
+described in Doc 206. NeLisp owns its producer ABI and cache namespace.
+The GNU 31.1 default build supports native compilation and is the API oracle.
 
 =emacs-cc-comp-1.el= and =emacs-cc-comp-2.el= already own compatibility
 entry points, and =emacs-cc-census-files-w101.el= owns the relative
@@ -143,10 +144,32 @@ by =comp-subr-list=, with callable signatures accounted for. Include
 =freloc_hash=, =text_data_reloc=, =text_data_reloc_eph=,
 =text_data_fdoc= and =text_optim_qly= as GNU static objects. GNU reads the
 length-prefixed =_blob= exports or corresponding accessor functions.
-The current emitter pins Linux x86-64 and =ba35c031=, including
-registration slot 1030. A producer profile needs the matching ordered
-imports, tags, structure layout and hash. GNU hashes the ABI revision,
-version, configuration, configuration options and primitive signatures.
+The first NeLisp profile targets Linux x86-64 with ELF64 little-endian,
+SysV calling convention, GNU v12 object words and NeLisp registration
+unit v1. Following GNU =hash_native_abi=, the dump takes the first eight
+lowercase hex digits of MD5 over the ELN ABI revision, NeLisp value
+layout revision, =emacs-version=, =system-configuration=, ABI build
+options, ordered runtime import signatures, and primitive signatures.
+NUL separates fields and signatures. The registration leaf currently
+imports =1030:comp--register-subr(7 . 7)=. The primitive input enumerates
+canonical runtime subrs by name using a stable lexical sort independent
+of obarray traversal and excludes aliases. =emacs-parity-core-vars.el=
+owns the snapshot and hash function.
+
+The directory is =nelisp/eln-cache/<version>-<hash>/= under
+=user-emacs-directory=. The extra parent protects NeLisp files from
+GNU cache pruning. The same hash appears in =freloc_hash_blob=.
+Bump the ELN ABI revision when the emitted calling convention changes.
+Bump =nelisp-value-layout-version= on Doc 252 tag or object layout
+changes, including stage 7. The pinned =ba35c031= ABI remains
+available to private GNU-fixture tooling.
+
+=nelisp-native-cache= stores internal rooted-CFG artifacts. Its SHA-256
+keys keep compiler source, function identity, running executable digest
+and runtime contracts distinct from the public ELN ABI. Both keys
+include the value layout revision. A runtime ABI change affecting the
+ELN calling convention or imports changes the ELN producer hash and
+also invalidates the rooted-CFG cache via its executable or contracts.
 Validate both ABI identity and supported runtime imports before entering
 machine code. See
 [[https://github.com/emacs-mirror/emacs/blob/emacs-31.1/src/comp.c#L470-L489][export names]],
@@ -211,22 +234,40 @@ on ABI profile, source hashing, cache roots and output replacement.
 * Stages
 
 The acceptance criteria are tracked as S11 in
-[[file:../../tools/ai/eln-progress.org][the ELN ledger]]. Start with unchanged
-front-end admission. Then emit and load one named fixed-arity definition
-with an explicit output path in batch mode. Add primitive calls and
-anonymous functions, followed by the general CFG/argument ABI, data
-relocation and GC cases, handlers, and finally workers/cache/trampolines.
-For behavioral fixes, use a =test/par-*.el= row and GNU 31.1 =.gnu=
-golden, with a pre-fix run that differs. Also require native-function
-identity and execution of the same artifact on both runtimes, with no
-bytecode fallback. Reject unsupported shapes until their stage passes.
+[[file:../../tools/ai/eln-progress.org][the ELN ledger]]. Sequence
+the production ABI transition with Doc 252 stage 7.
+
+| Stage | Acceptance |
+|-------+------------|
+| 1a | GNU driver and public settings. Distinct NeLisp ABI hash and cache namespace. |
+| 1b | Normal GNU entry point emits and loads a real native leaf. Advertise support only after a compile and load succeeds. |
+| 2 | Load =.eln= by name, select it in place of =.elc=, and reuse the cache across processes. |
+| 3 | Lower general LIMPLE, including arguments, primitive imports and anonymous functions. |
+| 4 | Support handlers, safepoints, and traced roots through GC and nonlocal exits. |
+| 5 | Use the GNU worker queue, JIT already-loaded =.elc= files and support trampolines. |
+
+Done means real machine code behind the GNU APIs, working native load and
+cache reuse, and JIT of loaded bytecode. There is no throughput target
+relative to GNU native code. Use native-enabled GNU 31.1 for public parity
+goldens. Test each runtime's native execution with its own ABI.
+
+* Shared GNU artifacts — WITHDRAWN (owner 2026-12-08)
+
+NeLisp permanently owns its ABI hash and cache subdirectory. GNU's
+compiled code inlines GNU object layouts, and GNU's ABI hash varies
+by build. Those constraints would tie NeLisp's implementation and
+performance to a particular GNU build. The GNU filename convention
+and directory layout still apply. Stages 1–5 remain the production
+compiler plan.
 
 * First-slice implementation
 
 On the Linux x86-64 dynamic reader, =(require 'nelisp-comp)= loads the
 unmodified GNU front end with NeLisp's runtime primitive arities and
-compiler state. Compilation in a =comp-running-batch-compilation= binding
-uses the in-process backend. The adapter validates the finalized
+compiler state. The bridge checks that the GNU driver can emit a private
+leaf artifact, load it and call the registered native function before it
+advertises availability. After that check, synchronous finalization uses
+the in-process backend. The adapter validates the finalized
 registration and leaf instructions and uses the existing ELF writer for
 one lexical zero-argument function returning a nonnegative 29-bit fixnum.
 The output is built next to the destination and installed through GNU's
@@ -238,8 +279,7 @@ GNU 31.1. =test/nelisp-comp-backend-smoke.el= checks native identity and
 execution of a named constant on NeLisp, including a call after GC and
 a rejected compilation that preserves the output. Primitive imports,
 general identity arguments, deferred loading and worker startup remain
-open. Cross-runtime load verification requires a native-enabled GNU
-31.1 build with the pinned =ba35c031= profile.
+open. GNU and NeLisp artifacts are tested against their respective loaders.
 
 * Pre-implementation evidence and blockers
 
@@ -268,12 +308,6 @@ reached. The generated bootstrap bundle also failed to bake a runtime
 dump at =lookup-key= during =substitute-key-definition= with
 =(wrong-type-argument stringp [f1])=. The artifact image did not provide
 =nemacs-runtime-dump-reinit= and was used for the focused diagnostic only.
-
-The installed GNU 31.1 reference reports nil from
-=native-comp-available-p= and rejects =native-compile= because it was
-built without native compilation. Verify native publication and
-execution with a native-enabled GNU 31.1 build matching the producer
-profile. Keep all S11 criteria open until those runs exist.
 
 The build installed a fresh executable before its 300-second timeout.
 With that executable, a bare source load of the vendor compiler reached

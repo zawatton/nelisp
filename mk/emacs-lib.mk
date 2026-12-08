@@ -2082,6 +2082,13 @@ NELISP_CONSUMER_VENDOR_INPUTS = $(shell find vendor/compat vendor/cond-let vendo
 
 build-nelisp-bootstrap: $(NEMACS_BOOTSTRAP_BUNDLE)
 
+# Keep GNU Customize lazy, with the bytecode that normal load lookup
+# prefers over source. The bootstrap bundle does not compile lazy members.
+NELISP_LAZY_GNU_BYTECODE := $(addprefix $(NELISP_BOOTSTRAP_VENDOR_ROOT)/emacs-lisp/,cus-edit.elc)
+
+$(NELISP_LAZY_GNU_BYTECODE): %.elc: %.el
+	$(EMACS) -Q -f batch-byte-compile "$<"
+
 # The generator chooses source or bytecode before emitting each member.
 # Track additions and removals even when a restored companion has an old mtime.
 .PHONY: nemacs-bootstrap-elc-force
@@ -2091,7 +2098,7 @@ NELISP_BOOTSTRAP_RECORD_ELC = tmp="$(1).$$$$"; \
 	done | LC_ALL=C sort > "$$tmp"; \
 	if cmp -s "$$tmp" "$(1)"; then rm -f "$$tmp"; else mv -f "$$tmp" "$(1)"; fi
 
-$(NEMACS_BOOTSTRAP_BUNDLE).elc-inputs: nemacs-bootstrap-elc-force
+$(NEMACS_BOOTSTRAP_BUNDLE).elc-inputs: nemacs-bootstrap-elc-force $(NELISP_LAZY_GNU_BYTECODE)
 	@mkdir -p "$(@D)"
 	@$(call NELISP_BOOTSTRAP_RECORD_ELC,$@)
 

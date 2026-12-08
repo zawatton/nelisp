@@ -91,9 +91,12 @@
                 ((symbol-function 'wf_bytecode_w_int) (lambda (p) (ash p -2)))
                 ((symbol-function 'nelisp_symbol_key_equal) (lambda (a b) (if (= a b) 1 0)))
                 ((symbol-function 'bf_dynamic_lookup) (lambda (&rest _) 0))
+                ((symbol-function 'bf_dynamic_lookup_w) (lambda (&rest _) 3))
                 ((symbol-function 'wf_bytecode_w_unbound_p) (lambda (_env w) (if (= w 99) 1 0)))
                 ((symbol-function 'nelisp_mirror_is_bound) (lambda (&rest _) 1))
-                ((symbol-function 'wf_dirty) (lambda () 0)) ((symbol-function 'nl_word_clone) #'identity)
+                ((symbol-function 'wf_dirty) (lambda () 0))
+                ((symbol-function 'wf_dirty_escape) (lambda () 0))
+                ((symbol-function 'nl_word_clone) #'identity)
                 ((symbol-function 'vector-slot-set) (lambda (p n v) (aset (obj p) n v) 0))
                 ((symbol-function 'cons-set-cdr) (lambda (p v) (setcdr (obj p) v) 0)))
         (unwind-protect

@@ -96,7 +96,8 @@
          (temporary (expand-file-name "unit.eln" directory)))
     (unwind-protect
         (progn
-          (nelisp-eln-emitter-write-ir ir temporary nil
+          (nelisp-eln-emitter-write-ir ir temporary
+                                       (nelisp-eln-emitter--nelisp-profile)
                                        (comp-ctxt-function-docs context))
           (comp-delete-or-replace-file filename temporary)
           filename)

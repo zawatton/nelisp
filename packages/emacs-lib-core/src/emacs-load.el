@@ -32,6 +32,7 @@
 (defvar nelisp--lh-seg)
 (declare-function nelisp--lh-record "nelisp-standalone" (file entries))
 (declare-function nelisp--lh-select "nelisp-standalone" (file))
+(defvar nelisp-bootstrap-bytecode-directory)
 
 (declare-function nelisp--rd-read-one "nelisp-stdlib-prelude" (string start end))
 (declare-function nelisp--read-all-from-string-native "nelisp-standalone"
@@ -4306,6 +4307,19 @@ after-load forms, as GNU `load' does (lread.c build_load_history)."
              (compiled (and version (or compiled-path (> version 1))))
              (base (and (stringp source) (not compiled)
                         (file-name-nondirectory resolved)))
+             (eieio-splice
+              (and (equal base "eieio-core.el")
+                   (bound-and-true-p nelisp-bootstrap-bytecode-directory)
+                   (let ((data (emacs-load--read-file-string
+                                (expand-file-name "eieio-core-splice"
+                                                  nelisp-bootstrap-bytecode-directory))))
+                     (and data (car (read-from-string data))))))
+             (source (if (and eieio-splice
+                              (equal (secure-hash 'sha256 source) (car eieio-splice)))
+                         (concat (substring source 0 (nth 1 eieio-splice))
+                                 (nth 3 eieio-splice)
+                                 (substring source (nth 2 eieio-splice)))
+                       source))
              (lexical-binding (and (stringp source) (not compiled)
                                    (emacs-load--source-lexical-binding-p source)))
              (source (if (and (stringp source) (not compiled))

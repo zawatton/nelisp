@@ -125,20 +125,46 @@ primitive to distinguish standalone execution from host Emacs."
         (emacs-minibuffer-builtins--obarray-completions-slow string collection predicate try)
       result)))
 
+(defconst emacs-minibuffer-builtins--ascii-case-probe
+  (apply #'unibyte-string (number-sequence 0 127)))
+
+(defconst emacs-minibuffer-builtins--ascii-uppercase-probe
+  (let ((probe (copy-sequence emacs-minibuffer-builtins--ascii-case-probe)))
+    (let ((ch ?a))
+      (while (<= ch ?z)
+        (aset probe ch (- ch 32))
+        (setq ch (1+ ch))))
+    probe))
+
+(defun emacs-minibuffer-builtins--update-obarray-filter (filter string)
+  "Update FILTER from STRING and the active completion case settings."
+  (let* ((prefix (let ((case-fold-search nil))
+                   (unless (string-match-p "[^\000-\177]" string) string)))
+         ;; Fold only when the current upcase table agrees with the native
+         ;; ASCII filter. Non-ASCII name bytes still go to compare-strings.
+         (fold (and prefix completion-ignore-case
+                    (fboundp 'nelisp--casify-fast)
+                    (equal (nelisp--casify-fast
+                            emacs-minibuffer-builtins--ascii-case-probe
+                            1 (current-case-table))
+                           emacs-minibuffer-builtins--ascii-uppercase-probe))))
+    (aset filter 0 (and (or fold (not completion-ignore-case)) prefix))
+    (aset filter 1 fold)
+    filter))
+
 (defun emacs-minibuffer-builtins--obarray-completions-slow (string collection predicate try)
   (let* ((length (length string))
          (initial (eq collection nelisp--initial-obarray))
-         ;; Non-ASCII and case tables require compare-strings.
-         (prefix (let ((case-fold-search nil))
-                   (unless (string-match-p "[^\000-\177]" string) string)))
-         (filter (vector (and (not completion-ignore-case) prefix)))
+         (filter (emacs-minibuffer-builtins--update-obarray-filter
+                  (vector nil nil) string))
          (stop (make-symbol "completion-stop"))
          matches best common multiple)
     (catch stop
       (nelisp--walk-obarray
        (lambda (symbol)
          (let ((name (symbol-name symbol)))
-           (when (and (or (and initial (aref filter 0))
+           (when (and (or (zerop length)
+                          (and initial (aref filter 0) (not (aref filter 1)))
                           (and (>= (length name) length)
                                (eq t (compare-strings name 0 length string 0 nil
                                                       completion-ignore-case))))
@@ -167,12 +193,10 @@ primitive to distinguish standalone execution from host Emacs."
                    (setq common shared)
                    (when (and multiple (<= common length) (not completion-ignore-case))
                      (throw stop nil))))))
-             ;; Predicates may change completion-ignore-case even when they
-             ;; reject the current symbol.
-             (when predicate
-               (let ((next-prefix (and (not completion-ignore-case) prefix)))
-                 (unless (eq (aref filter 0) next-prefix)
-                   (aset filter 0 next-prefix)))))))
+             ;; A predicate can change the case settings or mutate STRING.
+             (when (and predicate (> length 0))
+               (emacs-minibuffer-builtins--update-obarray-filter
+                filter string)))))
        collection filter))
     (if try
         (and best (if (and (not multiple) (equal best string)) t
@@ -201,22 +225,14 @@ primitive to distinguish standalone execution from host Emacs."
     (when (and match (emacs-minibuffer-builtins--obarray-regexps-p string))
       (if predicate (funcall predicate (car match)) t))))
 
+;; Keep the primitive behind list completion independent of rebinding
+;; the public compare-strings function, as it is in GNU minibuf.c.
+(defalias 'emacs-minibuffer-builtins--compare-prefix-range
+  (symbol-function 'compare-strings))
+
 (defun emacs-minibuffer-builtins--list-prefix-p (prefix name limit)
   "Check LIMIT characters of PREFIX against NAME without folding case."
-  (when (<= limit (length name))
-    (let* ((prefix-wide (multibyte-string-p prefix))
-           (name-wide (multibyte-string-p name))
-           (raw-prefix (and name-wide (not prefix-wide)))
-           (raw-name (and prefix-wide (not name-wide)))
-           (i 0))
-      (while (and (< i limit)
-                  (let ((a (aref prefix i)) (b (aref name i)))
-                    ;; GNU compare-strings promotes high unibyte characters
-                    ;; to raw byte characters when the other string is wide.
-                    (eq (if (and raw-prefix (>= a 128)) (+ a #x3fff00) a)
-                        (if (and raw-name (>= b 128)) (+ b #x3fff00) b))))
-        (setq i (1+ i)))
-      (= i limit))))
+  (eq t (emacs-minibuffer-builtins--compare-prefix-range prefix 0 limit name 0 limit)))
 
 (defun emacs-minibuffer-builtins--plain-list-completions (string collection predicate)
   "Collect the names completing STRING in the list COLLECTION, in reverse order."

@@ -26,6 +26,31 @@
   "Literal string-match on a short string."
   (dotimes (_ n) (setq selfgate-sink (string-match "bar" selfgate-path))))
 
+(defun selfgate-string-match-workload (n regexp string expected registers)
+  "Measure warm matches through a byte-compiled caller."
+  (let ((case-fold-search t)
+        (step (byte-compile '(lambda (pattern subject)
+                              (string-match pattern subject)))))
+    (unless (and (eql (funcall step regexp string) expected)
+                 (equal (match-data t) registers))
+      (error "Unexpected string-match warm-up result"))
+    (dotimes (_ n)
+      (setq selfgate-sink (funcall step regexp string)))
+    (when (> n 0)
+      (unless (and (eql selfgate-sink expected)
+                   (equal (match-data t) registers))
+        (error "Unexpected string-match result")))))
+
+(defun selfgate-smf (n)
+  "Match a cached filename suffix."
+  (selfgate-string-match-workload n "\\.elc\\'" "foo.elc" 3 '(3 7)))
+
+(defun selfgate-smg (n)
+  "Match a cached filename pattern with two capture groups."
+  (selfgate-string-match-workload
+   n "\\`[a-z]+-\\([0-9]+\\)\\.\\(el\\|elc\\)\\'"
+   "foo-12.elc" 0 '(0 10 4 6 7 10)))
+
 (defun selfgate-spp (n)
   "Case-sensitive prefix check on short strings."
   (dotimes (_ n) (setq selfgate-sink (string-prefix-p "foo" "foobar"))))
@@ -133,6 +158,45 @@ load evaluates them.")
     (selfgate-syntax-buffer 108)
     (dotimes (_ n)
       (setq selfgate-sink (parse-partial-sexp (point-min) (point-max))))))
+
+(defconst selfgate-pps-line
+  "(defun syntax-sample (x) (list \"sample text\" (1+ (min x 9)))) ; trailing sample comment...\n")
+
+(defun selfgate-pps-buffer ()
+  (emacs-lisp-mode)
+  (dotimes (_ 300) (insert selfgate-pps-line)))
+
+(defun selfgate-pps (n)
+  "Check the depth after parsing a 27 KB Emacs Lisp fixture."
+  (with-temp-buffer
+    (selfgate-pps-buffer)
+    (let ((step (byte-compile
+                 '(lambda ()
+                    (nth 0 (parse-partial-sexp 1 (point-max)))))))
+      (unless (eql (funcall step) 0)
+        (error "Unexpected parse-partial-sexp warm-up depth"))
+      (dotimes (_ n)
+        (unless (eql (funcall step) 0)
+          (error "Unexpected parse-partial-sexp depth"))))))
+
+(defun selfgate-ppc (n)
+  "Check successive syntax-ppss states at 20 positions in the fixture."
+  (with-temp-buffer
+    (selfgate-pps-buffer)
+    (let ((positions nil)
+          (step (byte-compile
+                 '(lambda (positions)
+                    (dolist (position positions)
+                      (unless (eql (car (syntax-ppss position)) 0)
+                        (error "Unexpected syntax-ppss depth")))))))
+      (dotimes (i 20)
+        (push (+ (point-min) (* (1+ i) 15 (length selfgate-pps-line)))
+              positions))
+      (setq positions (nreverse positions))
+      (funcall step positions)
+      (dotimes (_ n)
+        (syntax-ppss-flush-cache (point-min))
+        (funcall step positions)))))
 
 (defun selfgate-fs (n)
   "Walk a generated 8 KB Emacs Lisp buffer one forward sexp at a time."
@@ -400,6 +464,204 @@ defcustom and defun evaluation."
       (let ((ansi-color-context nil))
         (setq selfgate-sink (funcall step string))))))
 
+(defun selfgate-apr (n)
+  "Find the Tramp compatibility functions once per iteration."
+  (require 'tramp)
+  (let ((step (byte-compile
+               (lambda () (apropos-internal "\\`tramp-compat-" #'functionp)))))
+    (dotimes (_ n)
+      (setq selfgate-sink (funcall step)))))
+
+(defun selfgate-fne (n)
+  "Read the final extension of a multi-dot absolute file name."
+  (dotimes (_ n)
+    (setq selfgate-sink (file-name-extension "/a/b/foo.tar.gz"))))
+
+(defvar selfgate-apply-function (symbol-function '+))
+
+(defvar selfgate-apply-arguments '(1 2))
+
+(defvar nelisp--fx-table)
+
+(defvar selfgate-fx-countdown-key (list 'selfgate-fx-countdown))
+
+(defconst selfgate-class-slots
+  '((a :initarg :a :initform 1)
+    (b :initarg :b :initform 2)
+    (c :initarg :c :initform 3)
+    (d :initarg :d :initform 4)
+    (e :initarg :e :initform 5)
+    (f :initarg :f :initform 6)
+    (g :initarg :g :initform 7)
+    (h :initarg :h :initform 8)))
+
+(defun selfgate-dcl (n)
+  "Execute a byte-compiled eight-slot defclass N times."
+  (require 'eieio)
+  (require 'bytecomp)
+  (let ((define (byte-compile
+                 `(lambda () (defclass selfgate-dcl-class ()
+                               ,selfgate-class-slots)))))
+    (dotimes (_ n) (funcall define)))
+  (when (> n 0)
+    (unless (= (length (eieio-class-slots 'selfgate-dcl-class)) 8)
+      (error "Unexpected byte-compiled class slots"))))
+
+(defun selfgate-dcl-eval (n)
+  "Eval a pre-read eight-slot defclass N times, including macro expansion."
+  (require 'eieio)
+  (let ((form `(defclass selfgate-dcl-eval-class () ,selfgate-class-slots)))
+    (dotimes (_ n) (eval form t)))
+  (when (> n 0)
+    (unless (= (length (eieio-class-slots 'selfgate-dcl-eval-class)) 8)
+      (error "Unexpected interpreted class slots"))))
+
+(defconst selfgate-dcl-fixture
+  (expand-file-name "dcl-fixture.el" (file-name-directory load-file-name)))
+
+(defun selfgate-dcl-elc-prepare (directory)
+  "Compile the class fixture in DIRECTORY and return its absolute .elc name."
+  (require 'eieio)
+  (require 'bytecomp)
+  (let* ((source (expand-file-name "dcl-fixture.el" directory))
+         (compiled (concat source "c")))
+    (copy-file selfgate-dcl-fixture source)
+    (unless (and (byte-compile-file source) (file-readable-p compiled))
+      (error "Couldn't compile the class fixture"))
+    compiled))
+
+(defun selfgate-dcl-elc (n)
+  "Load the byte-compiled ten-class fixture N times."
+  (let ((directory (make-temp-file "selfgate-dcl-" t)))
+    (unwind-protect
+        (let ((compiled (selfgate-dcl-elc-prepare directory)))
+          (dotimes (_ n) (load compiled nil t t))
+          (when (> n 0)
+            (let ((object (make-instance 'selfgate-dcl-fixture-prefix)))
+              (unless (and (equal (symbol-file 'selfgate-dcl-fixture-prefix
+                                               'define-type)
+                                  compiled)
+                           (equal (slot-value object 'command-label) "command")
+                           (eq (slot-value object 'prefix-state) 'prefix))
+                (error "Unexpected class fixture after compiled load")))))
+      (delete-directory directory t))))
+
+(defun selfgate-completion-table ()
+  "Generate a 5,000-element list with prefix hits, flex-only hits and misses."
+  (let (table)
+    (dotimes (i 5000 (nreverse table))
+      (push (format "%s%04d"
+                    (aref ["foo-alpha-bar-" "foo-beta-qux-"
+                           "foo-alpine-bureau-" "quux-"] (% i 4))
+                    i)
+            table))))
+
+(defun selfgate-cpt (n)
+  "Find the common prefix in a 5,000-element completion list."
+  (let ((table (selfgate-completion-table)))
+    (dotimes (_ n)
+      (setq selfgate-sink (try-completion "foo-al" table)))))
+
+(defun selfgate-cpl (n)
+  "Return all prefix matches from a 5,000-element completion list."
+  (let ((table (selfgate-completion-table)))
+    (dotimes (_ n)
+      (setq selfgate-sink (all-completions "foo-al" table)))))
+
+(defun selfgate-cic (n)
+  "Collect case-insensitive command-name completions in the initial obarray."
+  (let ((completion-ignore-case t))
+    (dotimes (_ n)
+      (setq selfgate-sink
+            (and (member "forward-word" (all-completions "forward-wo" obarray)) t)))))
+
+(defun selfgate-cob (n)
+  "Complete against a 5,000-symbol private obarray in both case settings."
+  (let ((table (obarray-make)))
+    (dotimes (i 5000)
+      (intern (concat "sym-" (number-to-string i)) table))
+    (dotimes (_ n)
+      (setq selfgate-sink
+            (cons (let ((completion-ignore-case nil))
+                    (length (all-completions "sym-1" table)))
+                  (let ((completion-ignore-case t))
+                    (length (all-completions "sym-1" table))))))))
+
+(defun selfgate-multibyte-search (n lines line regexp matches-per-line)
+  "Search a fixed multibyte buffer N times through a byte-compiled step."
+  (let ((case-fold-search t)
+        (step (byte-compile
+               '(lambda (pattern)
+                  (goto-char 1)
+                  (let ((matches 0))
+                    (while (re-search-forward pattern nil t)
+                      (setq matches (1+ matches)))
+                    matches)))))
+    (with-temp-buffer
+      (set-buffer-multibyte t)
+      (dotimes (_ lines) (insert line "\n"))
+      ;; Warm the regexp before either trip count.
+      (goto-char 1)
+      (unless (re-search-forward regexp nil t)
+        (error "Unexpected multibyte search warm-up result"))
+      (dotimes (_ n)
+        (setq selfgate-sink (funcall step regexp)))
+      (when (> n 0)
+        (unless (= selfgate-sink (* lines matches-per-line))
+          (error "Unexpected multibyte match count: %S" selfgate-sink))))))
+
+(defun selfgate-rmj (n)
+  "Search for hiragana runs in 200 lines of Japanese text."
+  (selfgate-multibyte-search
+   n 200 "吾輩は猫である。名前はまだ無い。どこで生れたかとんと見当がつかぬ。"
+   "[ぁ-ん]+" 7))
+
+(defun selfgate-rmj4 (n)
+  "Search for hiragana runs in 800 lines of Japanese text."
+  (selfgate-multibyte-search
+   n 800 "吾輩は猫である。名前はまだ無い。どこで生れたかとんと見当がつかぬ。"
+   "[ぁ-ん]+" 7))
+
+(defun selfgate-rcj (n)
+  "Search for a Japanese-category run followed by 日本語."
+  (selfgate-multibyte-search n 32 "あいう日本語 abc 日本語。" "\\cj+日本語" 1))
+
+(defun selfgate-face-workload (n work)
+  "Run byte-compiled face WORK N times, checking its weight result."
+  (require 'bytecomp)
+  (let ((step (byte-compile work)))
+    (unless (and (byte-code-function-p step) (eq (funcall step) 'bold))
+      (error "Face benchmark did not return bold from bytecode"))
+    (dotimes (_ n)
+      (setq selfgate-sink (funcall step)))))
+
+(defun selfgate-sfa (n)
+  "Set and read attributes of a face."
+  (selfgate-face-workload
+   n '(lambda ()
+        (make-face 'p8-face)
+        (set-face-attribute 'p8-face nil
+                            :foreground "red" :weight 'bold :slant 'italic)
+        (face-attribute 'p8-face :weight))))
+
+(defun selfgate-fss (n)
+  "Set a face spec and read the resulting face weight."
+  (selfgate-face-workload
+   n '(lambda ()
+        (face-spec-set 'p8-face2 '((t (:foreground "blue" :weight bold))))
+        (face-attribute 'p8-face2 :weight nil t))))
+
+(defun selfgate-fxw (n)
+  "Make the first 64 calls to each of three dump-resident functions."
+  (dolist (name '(cl-delete help-function-arglist rx--generate-alt))
+    (unless (and (fboundp name) (not (autoloadp (symbol-function name))))
+      (error "Missing dump function %S" name)))
+  (dotimes (_ n)
+    (dotimes (_ 64)
+      (setq selfgate-sink (cl-delete 'b (list 'a 'b 'c)))
+      (setq selfgate-sink (help-function-arglist '(lambda (x &optional y) x)))
+      (setq selfgate-sink (rx--generate-alt nil '((97 . 99)) nil)))))
+
 (defun selfgate-tbi (n)
   "Copy the public File menu's find-file item into a toolbar map."
   (require 'tool-bar)
@@ -422,6 +684,27 @@ defcustom and defun evaluation."
   (setq gc-cons-threshold most-positive-fixnum)
   (funcall (intern (concat "selfgate-" (getenv "SELFGATE_ROW")))
            (string-to-number (getenv "SELFGATE_N"))))
+
+(defun selfgate-tadd (n)
+  "Add a list4 timestamp and a one-second list4 timestamp."
+  (let ((current-time-list t))
+    (dotimes (_ n)
+      (setq selfgate-sink
+            (time-add '(26700 12345 678901 234000) '(0 1 0 0))))
+    (when (> n 0)
+      (unless (equal selfgate-sink '(26700 12346 678901 234000))
+        (error "Unexpected time-add result")))))
+
+(defun selfgate-tsub (n)
+  "Subtract two list4 timestamps with nearby seconds."
+  (let ((current-time-list t))
+    (dotimes (_ n)
+      (setq selfgate-sink
+            (time-subtract '(26700 12345 678901 234000)
+                           '(26700 12000 0 0))))
+    (when (> n 0)
+      (unless (equal selfgate-sink '(0 345 678901 234000))
+        (error "Unexpected time-subtract result")))))
 
 (provide 'ir-rows)
 ;;; ir-rows.el ends here

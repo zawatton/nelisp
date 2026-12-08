@@ -4058,8 +4058,9 @@ another symbol with the same name is not deleted.
   (defun intern-soft (name &optional obarray) (nelisp--intern-soft-slow name obarray)))
 (defun nelisp--walk-obarray (function array &optional filter)
   "Walk the live symbols of ARRAY with FUNCTION.
-FILTER is a vector containing a byte prefix or nil. Completion advances
-before the callback, while mapatoms advances afterward."
+FILTER is a vector containing a byte prefix or nil. Its optional second
+slot enables the standard case-folded prefix check.
+Filtered private walks advance before the callback for completion."
   (if (eq array nelisp--initial-obarray)
       (nelisp--intern-table-symbols function filter)
     (let* ((table (nelisp--obarray-table array))
@@ -4075,6 +4076,51 @@ before the callback, while mapatoms advances afterward."
 (defun mapatoms (function &optional array)
   "Call FUNCTION on every symbol in ARRAY, which defaults to `obarray'."
   (nelisp--walk-obarray function (or array obarray)))
+
+(defvar nelisp--apropos-mapatoms-owner (symbol-function 'mapatoms))
+
+(defun nelisp--apropos-filter (regexp)
+  "Return the byte prefix and fold flag for a provably literal REGEXP."
+  ;; This intentionally admits only a complete ASCII literal after the
+  ;; absolute-start anchor. In particular, an alternation, quantifier or
+  ;; escape anywhere in the tail goes through the original walk.
+  (when (and (let ((matcher (symbol-function 'string-match)))
+               (or (and (subrp matcher) (equal (subr-name matcher) "string-match"))
+                   (and matcher
+                        (eq matcher (symbol-function 'nlre--string-match-entry)))))
+             (stringp regexp) (> (length regexp) 2)
+             (= (aref regexp 0) ?\\)
+             (= (aref regexp 1) ?`)
+             (or (not case-fold-search)
+                 (and (fboundp 'nlre--current-translate-table)
+                      (not (nlre--current-translate-table)))))
+    (let ((i 2) (n (length regexp)))
+      (while (and (< i n)
+                  (let ((c (aref regexp i)))
+                    (or (<= ?a c ?z) (<= ?A c ?Z) (<= ?0 c ?9)
+                        (= c ?-) (= c ?_))))
+        (setq i (1+ i)))
+      (when (= i n)
+        (vector (substring regexp 2) case-fold-search)))))
+
+(defun nelisp--apropos-walk (callback regexp)
+  "Run the vendored apropos CALLBACK, with a proven prefix when available."
+  (let ((filter (and (eq obarray nelisp--initial-obarray)
+                     (let ((walker (symbol-function 'mapatoms)))
+                       (or (eq walker nelisp--apropos-mapatoms-owner)
+                           (and (subrp walker) (equal (subr-name walker) "mapatoms"))))
+                     (nelisp--apropos-filter regexp))))
+    (if (not filter)
+        (mapatoms callback)
+      (nelisp--walk-obarray
+       (lambda (symbol)
+         (funcall callback symbol)
+         ;; The predicate may change the regexp, case table, folding or
+         ;; string-match. Refresh the request before the next slot.
+         (let ((next (nelisp--apropos-filter regexp)))
+           (aset filter 0 (and next (aref next 0)))
+           (aset filter 1 (and next (aref next 1)))))
+       obarray filter))))
 
 (unless (fboundp 'vconcat)
   (defun vconcat (&rest seqs)
@@ -7553,27 +7599,47 @@ Doc 22 A6: arrays are iterated by index."
       (puthash (car entry) (cdr entry) indices))
     indices))
 
-;; GNU font.c's `weight_table' / `slant_table' / `width_table' (the name
-;; lists only; this runtime never resolves a name to its numeric strength,
-;; since nothing here selects real fonts).  Used by `internal-set-lisp-
-;; face-attribute' to validate `:weight' / `:slant' / `:width'.
+;; GNU font.c's weight, slant and width names, used to validate face
+;; attributes.
+(defun nelisp--font-style-name-table (names)
+  "Return a membership table for the font style NAMES."
+  (let ((table (make-hash-table :test 'equal)))
+    (dolist (name names table)
+      (puthash name t table))))
+
 (defconst nelisp--font-weight-names
-  '("thin" "ultra-light" "ultralight" "extra-light" "extralight" "light"
-    "semi-light" "semilight" "demilight" "regular" "normal" "unspecified"
-    "book" "medium" "semi-bold" "semibold" "demibold" "demi-bold" "demi"
-    "bold" "extra-bold" "extrabold" "ultra-bold" "ultrabold" "black" "heavy"
-    "ultra-heavy" "ultraheavy"))
+  (nelisp--font-style-name-table
+   '("thin" "ultra-light" "ultralight" "extra-light" "extralight" "light"
+     "semi-light" "semilight" "demilight" "regular" "normal" "unspecified"
+     "book" "medium" "semi-bold" "semibold" "demibold" "demi-bold" "demi"
+     "bold" "extra-bold" "extrabold" "ultra-bold" "ultrabold" "black" "heavy"
+     "ultra-heavy" "ultraheavy")))
+
 (defconst nelisp--font-slant-names
-  '("reverse-oblique" "ro" "reverse-italic" "ri" "normal" "r" "unspecified"
-    "italic" "i" "ot" "oblique" "o"))
+  (nelisp--font-style-name-table
+   '("reverse-oblique" "ro" "reverse-italic" "ri" "normal" "r" "unspecified"
+     "italic" "i" "ot" "oblique" "o")))
+
 (defconst nelisp--font-width-names
-  '("ultra-condensed" "ultracondensed" "extra-condensed" "extracondensed"
-    "condensed" "compressed" "narrow" "semi-condensed" "semicondensed"
-    "demicondensed" "normal" "medium" "regular" "unspecified"
-    "semi-expanded" "semiexpanded" "demiexpanded" "expanded"
-    "extra-expanded" "extraexpanded" "ultra-expanded" "ultraexpanded" "wide"))
+  (nelisp--font-style-name-table
+   '("ultra-condensed" "ultracondensed" "extra-condensed" "extracondensed"
+     "condensed" "compressed" "narrow" "semi-condensed" "semicondensed"
+     "demicondensed" "normal" "medium" "regular" "unspecified"
+     "semi-expanded" "semiexpanded" "demiexpanded" "expanded"
+     "extra-expanded" "extraexpanded" "ultra-expanded" "ultraexpanded" "wide")))
+
 (defun nelisp--font-style-name-valid-p (names value)
-  (and (symbolp value) value (member (symbol-name value) names) t))
+  (when (and value (symbolp value))
+    (let ((name (symbol-name value)))
+      (or (gethash name names)
+          ;; font_style_to_value falls back to an ASCII comparison of
+          ;; the NUL-terminated symbol names.
+          (let ((folded (substring name 0 (string-search "\0" name))))
+            (dotimes (i (length folded))
+              (let ((char (aref folded i)))
+                (when (<= ?A char ?Z)
+                  (aset folded i (+ char (- ?a ?A))))))
+            (gethash folded names))))))
 
 (defun nelisp--check-live-frame (frame)
   "Signal like GNU's `CHECK_LIVE_FRAME' (src/frame.h), whose `CHECK_TYPE'
@@ -26848,7 +26914,7 @@ on a DOS/Windows machine, it returns FILENAME in expanded form."
 ;; interpreted implementation that supported 15 format directives.
 ;;; BEGIN GENERATED nelisp-timefns
 (fset 'nelisp--tf-bitlen #[257 "\300\1\300V\203\25\0\301\2\302\"\262\2\211\303\\\262\1\202\1\0\207" [0 ash -30 30] 5 "\n\n(fn A)"])
-(fset 'nelisp--tf-fdiv #[514 "\1\250\2030\0\1\300X\2030\0\1\301Y\2030\0\211\250\2030\0\211\300X\2030\0\211\301Y\2030\0\1\1\245\2\2\246\302W\203/\0S\207\207\1\250\203K\0\1\300X\203K\0\1\301Y\203K\0\1\302W\203I\0\303\207\302\207\211\304X\203V\0\305\2\2\"\207\306\1\211S\"\302U\203i\0\307\2\310\311\4!Z\"\207\1\302W\312\3!\302\211\313\3!\211\302V\203\243\0S\1\211\\\306\307\6\6\4[\"\310\"\\\262\2\2\211\\\262\3\1\6\6Y\203t\0\1\6\6Z\262\2\2T\262\3\202t\0\4\203\264\0\1\302U\203\260\0\2[\207\2T[\207\2\207" [2305843009213693951 -2305843009213693952 0 -1 2147483648 floor logand ash 1 nelisp--tf-ilen abs nelisp--tf-bitlen] 12 "floor (N / D) for integer N and positive integer D, any size.\n\n(fn N D)"])
+(fset 'nelisp--tf-fdiv #[514 "\1\300W\203\f\0\1T\1\245S\207\1\1\245\207" [0] 4 "floor (N / D) for integer N and positive integer D, any size.\n\n(fn N D)"])
 (fset 'nelisp--tf-fmod #[514 "\1\250\2030\0\1\300X\2030\0\1\301Y\2030\0\211\250\2030\0\211\300X\2030\0\211\301Y\2030\0\1\1\246\211\302W\203/\0\211\2\\\207\207\1\1\303\4\4\"_Z\207" [2305843009213693951 -2305843009213693952 0 nelisp--tf-fdiv] 7 "\n\n(fn N D)"])
 (fset 'nelisp--tf-muldiv #[771 "\1\250\2031\0\1\300X\2031\0\1\301Y\2031\0\211\250\2031\0\211\300X\2031\0\211\301Y\2031\0\302\2\2\"\303\4\4\3\245_\3\3\245\"\207\303\3\3_\2\"\207" [2305843009213693951 -2305843009213693952 nelisp--tf-gcd nelisp--tf-fdiv] 8 "floor (A * M / D) with M, D positive.\n\n(fn A M D)"])
 (fset 'nelisp--tf-gcd #[514 "\1\300W\203\13\0\1[\202\f\0\1\262\2\211\300W\203\25\0[\211\300U\204S\0\1\250\203C\0\1\301X\203C\0\1\302Y\203C\0\211\250\203C\0\211\301X\203C\0\211\302Y\203C\0\1\1\246\202K\0\1\1\303\4\4\"_Z\1\262\3\262\1\202\25\0\1\207" [0 2305843009213693951 -2305843009213693952 nelisp--tf-fdiv] 7 "\n\n(fn A B)"])
@@ -26859,7 +26925,7 @@ on a DOS/Windows machine, it returns FILENAME in expanded form."
 (fset 'nelisp--tf-timespec #[257 "\300\1!\211@\1A\211\301=\203\21\0\1\302B\207\211\303=\203C\0\1\250\2037\0\1\304X\2037\0\1\305Y\2037\0\1\303\245\2\303\246\302W\203;\0S\202;\0\306\2\303\"\211\3\2\303_ZB\207\307\2\303\3#\211\250\203h\0\211\304X\203h\0\211\305Y\203h\0\211\303\245\1\303\246\302W\203l\0S\202l\0\306\1\303\"\211\2\2\303_ZB\207" [nelisp--tf-spec 1 0 1000000000 2305843009213693951 -2305843009213693952 floor nelisp--tf-muldiv] 10 "Return (SEC . NSEC) for TIME (GNU lisp_time_argument).\n\n(fn TIME)"])
 (fset 'nelisp--tf-seconds #[257 "\211\250\203\6\0\207\211:\203)\0\211A:\203)\0\211@\1A@\1\250\203 \0\211\250\204#\0\300 \210\1\301_\1\\\207\302\1!\303\1@\2A\"\207" [nelisp--tf-bad-spec 65536 nelisp--tf-spec nelisp--tf-fdiv] 5 "Whole seconds of TIME (GNU lisp_seconds_argument); sub-second parts unchecked.\n\n(fn TIME)"])
 (fset 'nelisp--tf-trillion-factor-p #[257 "\211\250\205\26\0\211\300V\205\26\0\211\301X\205\26\0\301\1\246\300U\207" [0 1000000000000] 3 "\n\n(fn HZ)"])
-(fset 'nelisp--tf-list4 #[514 "\300\2\301\3#\302\1\301\"\1\1\301_Z\1\250\203.\0\1\303X\203.\0\1\304Y\203.\0\1\305\245\2\305\246\306W\2032\0S\2022\0\307\2\305\"\2\250\203T\0\2\303X\203T\0\2\304Y\203T\0\2\305\246\211\306W\203X\0\211\305\\\262\1\202X\0\310\3\305\"\2\311\245\3\311\246F\207" [nelisp--tf-muldiv 1000000000000 nelisp--tf-fdiv 2305843009213693951 -2305843009213693952 65536 0 floor mod 1000000] 10 "\n\n(fn TICKS HZ)"])
+(fset 'nelisp--tf-list4 #[514 "\211\300U\203\n\0\1\202\17\0\301\2\300\3#\302\1\300\"\1\1\300_Z\1\250\2038\0\1\303X\2038\0\1\304Y\2038\0\1\305\245\2\305\246\306W\203<\0S\202<\0\307\2\305\"\2\250\203^\0\2\303X\203^\0\2\304Y\203^\0\2\305\246\211\306W\203b\0\211\305\\\262\1\202b\0\310\3\305\"\2\311\245\3\311\246F\207" [1000000000000 nelisp--tf-muldiv nelisp--tf-fdiv 2305843009213693951 -2305843009213693952 65536 0 floor mod 1000000] 10 "\n\n(fn TICKS HZ)"])
 (fset 'nelisp--tf-arith #[771 "\301\3!\301\3!\1@\2A\2@\3A\302\211\303\5\4\"\203,\0\210\3\6\10\203$\0\5\4Z\202'\0\5\4\\\262\2\202\220\0\304\5\4\"\305\6\6\2\"\305\5\3\"\1\6\6_\6\f\203N\0\1\6\n_\3\6\11_Z\202W\0\1\6\n_\3\6\11_\\\6\11\6\10^\304\2\4\"\211\306V\203\211\0\305\3\2\"\262\3\305\4\2\"\262\4\3\2W\203\211\0\305\2[\5\"[\3\1_\262\4\4\1_\262\5\210\2\262\11\266\3\266\204\211\306=\203\230\0\1\207\10\203\274\0\6\n:\203\251\0\6\nA:\203\274\0\6\11:\203\266\0\6\11A:\203\274\0\307\1!\204\300\0\1\1B\207\310\2\2\"\207" [current-time-list nelisp--tf-spec nil eql nelisp--tf-gcd nelisp--tf-fdiv 1 nelisp--tf-trillion-factor-p nelisp--tf-list4] 21 "\n\n(fn A B SUBTRACT)"])
 (unless (fboundp 'time-add)
   (fset 'time-add #[514 "\300\2\2\301#\207" [nelisp--tf-arith nil] 6 "Return the sum of two time values A and B, as a time value.\n\n(fn A B)"]))
@@ -27735,6 +27801,16 @@ NUL.  Emacs signals for every one of those."
 
 ;; `format' is the native subr (GNU Fformat); it calls this function for the calls the
 ;; native layer declines (width, precision, flags, %S, floats, errors).
+;; Lisp implementations of primitive operations can capture primitive
+;; function cells before user advice is installed.  Use these aliases for
+;; implementation calls, leaving public calls and callbacks on normal dispatch.
+(defmacro nelisp--define-primitive-alias (name primitive)
+  `(defalias ',name (symbol-function ',primitive)))
+
+(nelisp--define-primitive-alias nelisp--primitive-car car)
+(nelisp--define-primitive-alias nelisp--primitive-cdr cdr)
+(nelisp--define-primitive-alias nelisp--primitive-nthcdr nthcdr)
+
 (defun nelisp--format-slow (template &rest args)
   "Format TEMPLATE with ARGS honoring %[flags][width][.prec]conv (Doc 22 A7).
 Plain directives with matching arguments take the native fast path
@@ -27760,9 +27836,12 @@ final multibyte promotion."
              (not (gethash template nelisp--tp-string-properties)))
     (let ((n (length template)) (i 0) (pieces nil) (argp args)
           (multibyte (multibyte-string-p template)) (ok t))
-      (dolist (argument args)
-        (when (and (stringp argument) (multibyte-string-p argument))
-          (setq multibyte t)))
+      (let ((tail args))
+        (while tail
+          (let ((argument (nelisp--primitive-car tail)))
+            (when (and (stringp argument) (multibyte-string-p argument))
+              (setq multibyte t)))
+          (setq tail (nelisp--primitive-cdr tail))))
       (while (and ok (< i n))
         (let ((pct (string-search "%" template i)))
           (if (null pct)
@@ -27774,7 +27853,7 @@ final multibyte promotion."
                   (while (and (< k n) (nelisp--digit-char-p (aref template k)))
                     (setq p (+ (* p 10) (- (aref template k) 48)) k (1+ k)))
                   (setq prec p j k c (and (< k n) (aref template k)))))
-              (let ((arg (car argp)) (piece nil))
+              (let ((arg (nelisp--primitive-car argp)) (piece nil))
                 (cond
                  ((null c) (setq ok nil))
                  ((and (= c 37) (not prec)) (setq piece "%"))
@@ -27794,7 +27873,7 @@ final multibyte promotion."
                                                  c (or prec 6))))
                  (t (setq ok nil)))
                 (when piece
-                  (unless (= c 37) (setq argp (cdr argp)))
+                  (unless (= c 37) (setq argp (nelisp--primitive-cdr argp)))
                   (when (multibyte-string-p piece) (setq multibyte t))
                   (setq pieces (cons piece pieces)
                         i (1+ j))))))))
@@ -28467,8 +28546,8 @@ argument end extends over right padding (textprop.c:2123)."
               ;; keys.  Preserve that observable plist order as well as values.
               (let ((combined (copy-sequence (nth 2 iv))) (tail props))
                 (while tail
-                  (unless (plist-member combined (car tail))
-                    (setq combined (append combined (list (car tail) (cadr tail)))))
+                  (unless (plist-member combined (nelisp--primitive-car tail))
+                    (setq combined (append combined (list (nelisp--primitive-car tail) (nelisp--primitive-car (nelisp--primitive-cdr tail))))))
                   (setq tail (cddr tail)))
                 (set-text-properties (+ start lo) (+ start hi) combined body))))))))
   body)
@@ -28482,14 +28561,17 @@ argument end extends over right padding (textprop.c:2123)."
   (nelisp--check-string template)
   (if (and (string= template "%s") args
            (not (gethash template nelisp--tp-string-properties)))
-      (nelisp--format-princ (car args))
+      (nelisp--format-princ (nelisp--primitive-car args))
   (let ((n (length template)) (i 0) (out "") (argp args)
         (multibyte (multibyte-string-p template)))
     ;; GNU editfns.c:3525 considers even unused string arguments before
     ;; rendering; a conversion can additionally promote its own result.
-    (dolist (argument args)
-      (when (and (stringp argument) (multibyte-string-p argument))
-        (setq multibyte t)))
+    (let ((tail args))
+      (while tail
+        (let ((argument (nelisp--primitive-car tail)))
+          (when (and (stringp argument) (multibyte-string-p argument))
+            (setq multibyte t)))
+        (setq tail (nelisp--primitive-cdr tail))))
     (while (< i n)
       (let ((ch (aref template i)))
         (if (= ch 37)                   ; ?%
@@ -28503,7 +28585,7 @@ argument end extends over right padding (textprop.c:2123)."
                 (while (and (< end n) (nelisp--digit-char-p (aref template end)))
                   (setq number (+ (* number 10) (- (aref template end) 48)) end (1+ end)))
                 (when (and (> end j) (< end n) (= (aref template end) 36))
-                  (setq j (1+ end) argp (if (= number 0) (cons template args) (nthcdr (1- number) args)))))
+                  (setq j (1+ end) argp (if (= number 0) (cons template args) (nelisp--primitive-nthcdr (1- number) args)))))
               (while (and scan (< j n))
                 (let ((c (aref template j)))
                   (cond
@@ -28549,7 +28631,7 @@ argument end extends over right padding (textprop.c:2123)."
                     (signal 'error
                             (list (concat "Invalid format operation %"
                                           (char-to-string conv)))))
-                    (let* ((arg (nelisp--format-check-arg conv (car argp) multibyte))
+                    (let* ((arg (nelisp--format-check-arg conv (nelisp--primitive-car argp) multibyte))
                            (body (if (and (numberp arg)
                                           (or (= conv 102) (= conv 70)   ; f F
                                               (= conv 101) (= conv 69)   ; e E
@@ -28581,7 +28663,7 @@ argument end extends over right padding (textprop.c:2123)."
                                                      (or (symbolp arg) (> arg 127)))))
                            (source-body (and (or (= conv 115) (and (= conv 99) text-conversion)) body))
                            (leading-pad 0))
-                      (setq argp (cdr argp))
+                      (setq argp (nelisp--primitive-cdr argp))
                       ;; GNU retries after a conversion first promotes output.
                       ;; This also governs the Symbol/%c retry corner case.
                       (when (multibyte-string-p body) (setq multibyte t))
@@ -28615,8 +28697,8 @@ argument end extends over right padding (textprop.c:2123)."
                                        (concat body ".")))))
                       ;; Measuring only matters when a precision can truncate.
                       (let ((measure (and text-conversion prec (nelisp--format-string-width body prec))))
-                        (when (and measure (< (car measure) (length body)))
-                          (setq body (substring body 0 (car measure)))))
+                        (when (and measure (< (nelisp--primitive-car measure) (length body)))
+                          (setq body (substring body 0 (nelisp--primitive-car measure)))))
                       ;; `#' is the alternate form, and it reaches only o/x/X
                       ;; here: Emacs writes "0xa" / "0XFF" / "010", omits the
                       ;; prefix for a zero value, and puts it AFTER the sign
