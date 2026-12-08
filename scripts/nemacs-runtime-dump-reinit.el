@@ -227,7 +227,7 @@ Tramp, Flycheck and Eat loads.")
         (garbage-collect)))))
 
 (defun nemacs-runtime-dump-reinit-prepare (root)
-  "Byte-compile reinit helpers and record the load path for ROOT."
+  "Byte-compile runtime helpers and record the load path for ROOT."
   (require 'bytecomp)
   (let ((pin-file (expand-file-name "tools/ai/compall-baked-pin.txt" root))
         (had-log (get-buffer byte-compile-log-buffer))
@@ -242,7 +242,10 @@ Tramp, Flycheck and Eat loads.")
     ;; Shared providers are owned by their native-row or library build.
     ;; A pinned reinit helper must keep its source closure even in the seed
     ;; dump, before compall has generated its row.
-    (dolist (name '(nemacs-runtime-dump-reinit--standard-search-p
+    ;; The default Custom setter runs for every fresh option. Keep its
+    ;; existing provider but avoid reinterpreting its global-cell checks.
+    (dolist (name '(set-default-toplevel-value
+                    nemacs-runtime-dump-reinit--standard-search-p
                     nemacs-runtime-dump-reinit--normalize-path
                     nemacs-runtime-dump-reinit--relocate
                     nemacs-runtime-dump-reinit--relocate-tree
