@@ -140,13 +140,30 @@
     (unless (or comp-files-queue (> (hash-table-count nelisp-comp-async--workers) 0))
       (run-hooks 'native-comp-async-all-done-hook))))
 
-(defun nelisp-comp-async--enqueue (enqueue &rest arguments)
+(defun nelisp-comp-async--enqueue (enqueue files &optional recursively load selector)
   "Use GNU's selection and queue with child NeLisp workers."
-  (cl-letf (((symbol-function 'comp--run-async-workers)
-             #'nelisp-comp-async--schedule)
-            ;; Selection can enqueue fallbacks even when the probe failed.
-            ((symbol-function 'comp-ensure-native-compiler) #'ignore))
-    (apply enqueue arguments)))
+  (require 'emacs-cc-comp-1)
+  (let ((output-name (symbol-function 'comp-el-to-eln-filename)))
+    (when (functionp selector)
+      (let ((select selector))
+        (setq selector
+              (lambda (file)
+                ;; A caller's predicate can use the public filename API.
+                (cl-letf (((symbol-function 'comp-el-to-eln-filename) output-name))
+                  (funcall select file))))))
+    (cl-letf (((symbol-function 'comp--run-async-workers)
+               #'nelisp-comp-async--schedule)
+              ;; Selection can enqueue fallbacks even when the probe failed.
+              ((symbol-function 'comp-ensure-native-compiler) #'ignore)
+              ((symbol-function 'comp-el-to-eln-filename)
+               (lambda (file)
+                 ;; Let GNU create and check the directory before enqueueing.
+                 ;; The worker resolves and checks the exact output file.
+                 (if (file-readable-p file)
+                     (file-name-as-directory
+                      (emacs-cc-comp-1--output-directory file nil))
+                   (funcall output-name file)))))
+      (funcall enqueue files recursively load selector))))
 
 (when (fboundp 'nelisp--native-subr-create)
   (advice-add 'native--compile-async :around #'nelisp-comp-async--enqueue))

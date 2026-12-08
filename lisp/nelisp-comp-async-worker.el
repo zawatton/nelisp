@@ -22,6 +22,8 @@
               (if (not (progn (require 'nelisp-comp) (nelisp-comp--initialize-backend)))
                   '(fallback "native compilation unavailable")
                 (let ((output (comp-el-to-eln-filename source)))
+                  (unless (file-writable-p output)
+                    (error "Cannot write %s; skipping." output))
                   (when (or always-compile load (file-newer-than-file-p source output))
                     (native-compile source output))
                   (list 'ok output)))
