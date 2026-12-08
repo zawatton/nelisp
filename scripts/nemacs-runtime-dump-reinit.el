@@ -11,122 +11,68 @@
 (defvar invocation-directory)
 (defvar system-name)
 
-(defvar nemacs-runtime-dump-reinit--tree-variables
-  '(data-directory doc-directory charset-map-path image-load-path
-    widget-image-directory tutorial-directory
-    nelisp-standalone--backquote-file)
-  "Variables whose values hold paths into the tree the image was baked in.")
+(defvar nemacs-runtime-dump-reinit--bake-root nil
+  "Absolute directory prefix of the tree in which the dump was baked.")
 
-(defun nemacs-runtime-dump-reinit--relocate (value old new)
-  "Return VALUE with the directory prefix OLD replaced by NEW.
-VALUE is a string or a list of strings; anything else is returned as is."
+(defvar nemacs-runtime-dump-reinit--lisp-subdirectories nil
+  "Relative directories from the baked `load-path' that existed at bake time.")
+
+(defconst nemacs-runtime-dump-reinit--tree-variables
+  '(source-directory data-directory doc-directory lisp-directory exec-directory
+    charset-map-path image-load-path widget-image-directory tutorial-directory
+    nelisp-emacs-vendor-root nelisp-bootstrap-bytecode-directory
+    emacs-foundation--load-directory emacs-stub--load-directory
+    nelisp-standalone--backquote-file nemacs-runtime-image-preload--script-directory
+    nelisp--file-name-clean-absolute)
+  "Variables whose values can hold Lisp or data paths into the bake tree.")
+
+(defun nemacs-runtime-dump-reinit--relocate (path old new)
+  "Replace the directory prefix OLD with NEW in PATH."
   (cond
-   ((and (stringp value) (string-prefix-p old value))
-    (concat new (substring value (length old))))
-   ((and (consp value) (proper-list-p value))
-    (mapcar (lambda (v) (nemacs-runtime-dump-reinit--relocate v old new))
-            value))
-   (t value)))
+   ((not (stringp path)) path)
+   ((string-prefix-p old path) (concat new (substring path (length old))))
+   ((equal path (directory-file-name old)) (directory-file-name new))
+   (t path)))
+
+(defun nemacs-runtime-dump-reinit--invocation-root ()
+  "Return the tree above `invocation-directory' if its Lisp layout matches."
+  (when (and (boundp 'invocation-directory) (stringp invocation-directory)
+             nemacs-runtime-dump-reinit--lisp-subdirectories)
+    (let ((root (file-name-directory
+                 (directory-file-name (expand-file-name invocation-directory)))))
+      (when root
+        (or (and (equal root nemacs-runtime-dump-reinit--bake-root) root)
+            (catch 'missing
+              (dolist (dir nemacs-runtime-dump-reinit--lisp-subdirectories)
+                (unless (file-directory-p (concat root dir))
+                  (throw 'missing nil)))
+              root))))))
 
 (defun nemacs-runtime-dump-reinit--relocate-tree ()
-  "Point baked etc/ paths at the tree this process runs from.
-The image records the bake tree in `data-directory' and friends (GNU
-computes them per process in callproc.c init_callproc).  The running
-tree is the one whose vendored backquote.el is on `load-path'; EMACSDATA
-and EMACSDOC override, as in GNU."
-  (let* ((bq (and (boundp 'data-directory) (stringp data-directory)
-                  (locate-library "backquote")))
-         (new-etc (and bq (expand-file-name
-                           "../../emacs-etc/" (file-name-directory bq))))
-         (old-etc (and (stringp data-directory)
-                       (file-name-as-directory data-directory))))
-    (when (and new-etc old-etc (file-directory-p new-etc)
-               (not (string= new-etc old-etc))
-               (string-suffix-p "/vendor/emacs-etc/" old-etc))
-      (let ((old-root (substring old-etc 0 (- (length old-etc)
-                                              (length "vendor/emacs-etc/"))))
-            (new-root (substring new-etc 0 (- (length new-etc)
-                                              (length "vendor/emacs-etc/")))))
+  "Rebase the dump's Lisp and data paths for this process.
+NELISP_HOME takes precedence over a matching tree above the executable.
+EMACSDATA and EMACSDOC override the chosen data and documentation paths."
+  (let* ((old nemacs-runtime-dump-reinit--bake-root)
+         (home (getenv "NELISP_HOME"))
+         (new (and old
+                   (or (and home (> (length home) 0) (file-directory-p home)
+                            (file-name-as-directory (expand-file-name home)))
+                       (nemacs-runtime-dump-reinit--invocation-root)))))
+    (when (and new (not (equal new old)))
+      (let ((relocate (lambda (path)
+                        (nemacs-runtime-dump-reinit--relocate path old new))))
+        (setq load-path (mapcar relocate load-path))
         (dolist (var nemacs-runtime-dump-reinit--tree-variables)
           (when (boundp var)
-            (set-default var (nemacs-runtime-dump-reinit--relocate
-                              (default-value var) old-root new-root))))))
-    (let ((data (getenv "EMACSDATA")) (doc (getenv "EMACSDOC")))
-      (when (and data (> (length data) 0))
-        (setq data-directory (file-name-as-directory data)))
-      (when (and doc (> (length doc) 0) (boundp 'doc-directory))
-        (setq doc-directory (file-name-as-directory doc))))))
-
-(defvar nemacs-runtime-dump-reinit--local-path nil
-  "Pair of the bake root and a snapshot of its unique tree-local load path.")
-
-(defconst nemacs-runtime-dump-reinit--path-pattern
-  (concat "\\`\\(.*?/\\)\\(lisp\\|src\\|scripts\\|standalone-compat"
-          "\\|packages/[^/]+/[^/]+\\|vendor/.+?\\)/?\\'"))
-
-(defvar nemacs-runtime-dump-reinit--path-matches nil
-  "Group 2 bounds for each entry in the baked load path.")
-(defvar nemacs-runtime-dump-reinit--path-fold nil
-  "Value of `case-fold-search' used to compute the baked matches.")
-
-(defun nemacs-runtime-dump-reinit--standard-search-p ()
-  "Return non-nil when the relocation pattern uses ordinary regexp semantics."
-  (and (not search-spaces-regexp)
-       (not inhibit-changing-match-data)
-       (or (not case-fold-search)
-           (and (fboundp 'nlre--current-translate-table)
-                (not (nlre--current-translate-table))))))
-
-(defun nemacs-runtime-dump-reinit--normalize-path (path)
-  "Use forward slashes in PATH."
-  (if (string-search "\\" path) (subst-char-in-string ?\\ ?/ path) path))
-
-(defun nemacs-runtime-dump-reinit--relocate-load-path ()
-  "Point `load-path' entries of another NeLisp tree at the running tree.
-The reader binary records the load path of the tree it was built in; a
-reader built elsewhere and installed here would otherwise search (and
-load from) that tree first, and every lookup would scan both.  The
-running tree is the parent of `invocation-directory' (TREE/target/)."
-  (when (and (boundp 'invocation-directory) (stringp invocation-directory)
-             (boundp 'load-path))
-    (let* ((invoked-from (nemacs-runtime-dump-reinit--normalize-path invocation-directory))
-           (root (file-name-directory (directory-file-name invoked-from)))
-           (bake-root (car nemacs-runtime-dump-reinit--local-path))
-           (pattern nemacs-runtime-dump-reinit--path-pattern))
-      (when (file-directory-p (expand-file-name "packages" root))
-        (let ((baked (and bake-root
-                          (equal load-path (cdr nemacs-runtime-dump-reinit--local-path)))))
-          (unless (and baked (equal root bake-root))
-            ;; Disjoint roots guarantee that every entry in the snapshot is foreign.
-            (let* ((plan (when (and baked nemacs-runtime-dump-reinit--path-matches
-                                    (not (string-prefix-p root bake-root))
-                                    (not (string-prefix-p bake-root root))
-                                    (eq case-fold-search nemacs-runtime-dump-reinit--path-fold)
-                                    (nemacs-runtime-dump-reinit--standard-search-p))
-                           nemacs-runtime-dump-reinit--path-matches))
-                   (cached plan)
-                   (last nil)
-                   (result nil))
-              (dolist (entry load-path)
-                (let* ((candidate
-                        (if cached
-                            (let ((bounds (pop plan)))
-                              (when bounds
-                                (setq last entry)
-                                (concat root (substring entry (car bounds) (cdr bounds)))))
-                          (when (stringp entry)
-                            (let ((path (nemacs-runtime-dump-reinit--normalize-path entry)))
-                              (when (and (not (string-prefix-p root path))
-                                         (string-match pattern path))
-                                (concat root (match-string 2 path)))))))
-                       (mapped (if (and candidate (file-directory-p candidate))
-                                   candidate entry)))
-                  (unless (member mapped result)
-                    (push mapped result))))
-              ;; Keep the match data from the last matching baked entry,
-              ;; as when every entry goes through the regexp.
-              (when last (string-match pattern last))
-              (setq load-path (nreverse result)))))))))
+            (let ((value (default-value var)))
+              (set-default var (if (and (consp value) (proper-list-p value))
+                                   (mapcar relocate value)
+                                 (funcall relocate value)))))))))
+  (let ((data (getenv "EMACSDATA")) (doc (getenv "EMACSDOC")))
+    (when (and data (> (length data) 0))
+      (setq data-directory (file-name-as-directory data)))
+    (when (and doc (> (length doc) 0) (boundp 'doc-directory))
+      (setq doc-directory (file-name-as-directory doc)))))
 
 (defun nemacs-runtime-dump-reinit ()
   "Re-initialize per-process state that a saved heap froze.
@@ -137,7 +83,6 @@ the Lisp watcher registry."
                   (number-to-string (float-time))))
   (when (fboundp 'emacs-parity-misc--watcher-flag)
     (emacs-parity-misc--watcher-flag))
-  (nemacs-runtime-dump-reinit--relocate-load-path)
   (nemacs-runtime-dump-reinit--relocate-tree)
   (when (fboundp 'nelisp--initialize-native-cache-path)
     (nelisp--initialize-native-cache-path))
@@ -254,11 +199,9 @@ Tramp, Flycheck and Eat loads.")
                     custom-add-to-group
                     custom-handle-keyword
                     custom-initialize-reset
-                    nemacs-runtime-dump-reinit--standard-search-p
-                    nemacs-runtime-dump-reinit--normalize-path
+                    nemacs-runtime-dump-reinit--invocation-root
                     nemacs-runtime-dump-reinit--relocate
                     nemacs-runtime-dump-reinit--relocate-tree
-                    nemacs-runtime-dump-reinit--relocate-load-path
                     nemacs-runtime-dump-reinit))
       (let* ((fn (symbol-function name))
              (body (and (fboundp 'nelisp--closure-cons)
@@ -282,34 +225,14 @@ Tramp, Flycheck and Eat loads.")
   (nemacs-runtime-dump-reinit--record-load-path root))
 
 (defun nemacs-runtime-dump-reinit--record-load-path (root)
-  "Record the baked load path and its relocation matches for ROOT."
-  (let ((root (file-name-as-directory
-               (nemacs-runtime-dump-reinit--normalize-path root)))
-        (seen nil))
-    (setq nemacs-runtime-dump-reinit--local-path
-          (when (catch 'invalid
-                  (dolist (entry load-path)
-                    (when (or (not (stringp entry))
-                              (not (string-prefix-p root entry))
-                              (member entry seen))
-                      (throw 'invalid nil))
-                    (push entry seen))
-                  t)
-            ;; Keep the snapshot independent of destructive edits to load-path.
-            (cons root (mapcar #'copy-sequence load-path))))
-    (setq nemacs-runtime-dump-reinit--path-fold case-fold-search
-          nemacs-runtime-dump-reinit--path-matches
-          (when (and nemacs-runtime-dump-reinit--local-path
-                     (nemacs-runtime-dump-reinit--standard-search-p))
-            (save-match-data
-              (catch 'invalid
-                (let (matches)
-                  (dolist (entry load-path)
-                    (when (string-search "\\" entry)
-                      (throw 'invalid nil))
-                    (push (when (string-match nemacs-runtime-dump-reinit--path-pattern entry)
-                            (cons (match-beginning 2) (match-end 2)))
-                          matches))
-                  (nreverse matches))))))))
+  "Record ROOT and the Lisp directories an inferred installation must have."
+  (let ((prefix (file-name-as-directory (expand-file-name root)))
+        (directories nil))
+    (dolist (entry load-path)
+      (when (and (stringp entry) (string-prefix-p prefix entry)
+                 (file-directory-p entry))
+        (push (substring entry (length prefix)) directories)))
+    (setq nemacs-runtime-dump-reinit--bake-root prefix
+          nemacs-runtime-dump-reinit--lisp-subdirectories (nreverse directories))))
 
 (provide 'nemacs-runtime-dump-reinit)
