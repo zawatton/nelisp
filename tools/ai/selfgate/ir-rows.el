@@ -665,12 +665,12 @@ defcustom and defun evaluation."
 (defun selfgate-trl (n)
   "Reload Tramp N times."
   (load (expand-file-name "tools/ai/selfgate/ir-tramp-rows.el") nil t t)
-  (selfgate-tramp-reload n))
+  (funcall (intern "selfgate-tramp-reload") n))
 
 (defun selfgate-rhk (n)
   "Run a hook with 30 property-setting lambdas N times."
   (load (expand-file-name "tools/ai/selfgate/ir-tramp-rows.el") nil t t)
-  (selfgate-tramp-run-hooks n))
+  (funcall (intern "selfgate-tramp-run-hooks") n))
 
 (defun selfgate-run ()
   "Run the row named by SELFGATE_ROW for SELFGATE_N iterations."
