@@ -34387,12 +34387,15 @@ bytes are written into a fresh 8-byte buffer instead."
     (defun m5_fx_watch_address (address mask)
       (let* ((slot (nl_fx_dependency_address address))
              (first (ptr-read-u64 slot 0)))
-        ;; Ignore watch bits outside MASK, but compare the whole address.
-        ;; Keep insertion and overflow on the slow path so refreshing a
-        ;; prepared entry does not need their frame and saved registers.
-        (if (= (logand first (logior -8 mask)) (logior address mask))
-            0
-          (m5_fx_watch_address_slow slot address mask first))))
+        ;; A known address with the requested bits already has its filter
+        ;; bits set. This also holds for the second way of a saturated bucket:
+        ;; its old mask is included in the combined mask stored in FIRST.
+        ;; Keep insertion and overflow on the cold path.
+        (let* ((mask-with-address (logior -8 mask))
+               (wanted (logior address mask)))
+          (if (= (logand first mask-with-address) wanted) 0
+            (if (= (logand (ptr-read-u64 slot 8) mask-with-address) wanted) 0
+              (m5_fx_watch_address_slow slot address mask first))))))
     (defun m5_fx_watch_object (object)
       (if (and (/= object 0) (= (logand object 1) 0))
           (let* ((address (nl_word_payload object)))
