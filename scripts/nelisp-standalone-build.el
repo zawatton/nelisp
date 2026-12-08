@@ -1013,12 +1013,12 @@ WORD, m5_fx_word_ptr for a non-symbol pointer WORD that is not a view).")
      (ash 1 nelisp-standalone--fx-cons-filter-bits)
      ;; FX table storage validated and watched for a structural epoch.
      16
-     ;; Four ways in each of 2^18 FX dependency watch buckets.
-     8388608
+     ;; Addresses and write masks for objects used by prepared FX entries.
+     4194304
      ;; Prepared FX structural mutation epoch.
      8
-     ;; Direct-mapped FX table pair indices, 1024 unsigned words.
-     8192
+     ;; Direct-mapped FX table pair indices, 4096 unsigned words.
+     32768
      ;; Process-local native row addresses indexed by native row id.
      65536
      ;; Profiler: mapping, active EvalCtx, startup report path and driver EvalCtx.
@@ -1485,27 +1485,27 @@ storage — not an arena reservation."
     (list (nelisp-link-symbol "nl_fx_cons_filter"
                               (- (nelisp-standalone--driver-bss-size)
                                  (ash 1 nelisp-standalone--fx-cons-filter-bits)
-                                 16 8388608 8 8192 65536 184
+                                 16 4194304 8 32768 65536 184
                                  (if (eq (nelisp-standalone-arena-rewrite-target) 'windows-x86_64)
                                      160 0))
                               :section 'bss :bind 'global :type 'object))
     (list (nelisp-link-symbol "nl_fx_watched_table"
-                              (- (nelisp-standalone--driver-bss-size) 16 8388608 8 8192 65536 184
+                              (- (nelisp-standalone--driver-bss-size) 16 4194304 8 32768 65536 184
                                  (if (eq (nelisp-standalone-arena-rewrite-target) 'windows-x86_64)
                                      160 0))
                               :section 'bss :bind 'global :type 'object))
     (list (nelisp-link-symbol "nl_fx_dependencies"
-                              (- (nelisp-standalone--driver-bss-size) 8388608 8 8192 65536 184
+                              (- (nelisp-standalone--driver-bss-size) 4194304 8 32768 65536 184
                                  (if (eq (nelisp-standalone-arena-rewrite-target) 'windows-x86_64)
                                      160 0))
                               :section 'bss :bind 'global :type 'object))
     (list (nelisp-link-symbol "nl_fx_mutation_epoch"
-                              (- (nelisp-standalone--driver-bss-size) 8 8192 65536 184
+                              (- (nelisp-standalone--driver-bss-size) 8 32768 65536 184
                                  (if (eq (nelisp-standalone-arena-rewrite-target) 'windows-x86_64)
                                      160 0))
                               :section 'bss :bind 'global :type 'object))
     (list (nelisp-link-symbol "nl_fx_pair_cache"
-                              (- (nelisp-standalone--driver-bss-size) 8192 65536 184
+                              (- (nelisp-standalone--driver-bss-size) 32768 65536 184
                                  (if (eq (nelisp-standalone-arena-rewrite-target) 'windows-x86_64)
                                      160 0))
                               :section 'bss :bind 'global :type 'object))
@@ -17660,8 +17660,10 @@ list groups retain the original leaves/default exactly."
     ;; watched address saturates the bucket and keeps the combined mask.
     ;; Entries do not root objects, and address reuse is conservative.
     (defun nl_fx_dependency_address (address)
-      (let* ((hash (* (shr address 3) -7046029254386353131)))
-        (+ (data-addr nl_fx_dependencies) (* (shr hash 46) 32))))
+      ;; Finish the byte offset before loading the table base so the
+      ;; inlined address computation need not spill the intermediate hash.
+      (+ (* (shr (* (shr address 3) -7046029254386353131) 47) 32)
+         (data-addr nl_fx_dependencies)))
     (defun nl_fx_dependency_matches (address mask)
       (let* ((slot (nl_fx_dependency_address address))
              (first (ptr-read-u64 slot 0)))
@@ -35946,7 +35948,7 @@ bytes are written into a fresh 8-byte buffer instead."
              (mode (if (= (logand meta 7) 6) (ptr-read-u64 meta 42) 0)))
         (if (if (= (logand body 7) 2) (or (= mode -407) (= mode -411)) 0)
             (let* ((slot (+ (data-addr nl_fx_pair_cache)
-                            (* (logand (logxor (shr body 4) (shr body 13)) 1023) 8)))
+                            (* (logand (logxor (shr body 4) (shr body 13)) 4095) 8)))
                    (index (ptr-read-u64 slot 0))
                    (pairs (ptr-read-u64 meta 90)))
               (if (if (and (> index 0) (= (logand pairs 7) 6))
