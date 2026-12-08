@@ -85,3 +85,7 @@ rmj4	1	126032563
 rcj	1	36606602
 pps	4	199504344
 ppc	4	305387768
+# Custom declaration rows on r91 (22460195a), Callgrind 3.24.0.
+cdv	300	266310
+cdf	300	907424
+cdl	20	159782491

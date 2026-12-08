@@ -149,6 +149,14 @@ case " $targets " in
     fi ;;
 esac
 ir_once() {
+  case "$1" in
+    cdv|cdf|cdl)
+      local output
+      output=$(SELFGATE_EMACS="$emacs" CUSTOM_ROWS_CPU="${cpus%%[,-]*}" \
+        CUSTOM_ROWS_IR_DIR="$work/custom" bench/custom-rows/run.sh nelisp "$1" "$2" 2>&1) || return
+      printf '%s\n' "$output" | awk '/I   refs:/ {gsub(",", "", $NF); print $NF}'
+      return ;;
+  esac
   ( ulimit -v 8388608; SELFGATE_ROW=$1 SELFGATE_N=$2 taskset -c "${cpus%%[,-]*}" \
       valgrind --tool=callgrind --callgrind-out-file=/dev/null target/nelisp \
       --cold-load-from build/nemacs-runtime.dump \
