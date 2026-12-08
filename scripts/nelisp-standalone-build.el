@@ -50322,59 +50322,27 @@ from the patched combiner-cons (see `nelisp-standalone--patch-combiner-cons').")
   '(defun nl_sp_eq_defconst (name_ptr)
      (nl_sp_eq_lit name_ptr 8 8391171955409446244 0)))
 
-;; GNU Fdefvar / Fdefconst store a non-nil DOCSTRING as the symbol's
-;; `variable-documentation' property (also when defvar finds the variable
-;; already bound).  Only a call with a DOC argument pays for the synthesised
-;; (put (quote NAME) (quote variable-documentation) (quote DOC)).  Each symbol
-;; and nil tail gets its own slot: `nelisp_cons_construct' copies the 32-byte
-;; Sexp without a refcount bump, so a slot must not be shared.
+;; GNU eval.c calls Fput directly, including for an already-bound variable.
+;; Pass evaluated arguments to the same property writer as Lisp `put'.
 (defconst nelisp-standalone--sf-var-doc
-  '((defun nl_sf_var_doc (name_ptr doc_ptr env)
-      (let* ((pbuf (alloc-bytes 8 1)) (put_sym (alloc-bytes 32 8))
-             (qbuf1 (alloc-bytes 8 1)) (quote1 (alloc-bytes 32 8))
-             (qbuf2 (alloc-bytes 8 1)) (quote2 (alloc-bytes 32 8))
-             (qbuf3 (alloc-bytes 8 1)) (quote3 (alloc-bytes 32 8))
-             (vbuf (alloc-bytes 24 1)) (vd_sym (alloc-bytes 32 8))
-             (name_clone (alloc-bytes 32 8)) (doc_clone (alloc-bytes 32 8))
-             (nil1 (alloc-bytes 32 8)) (nil2 (alloc-bytes 32 8))
-             (nil3 (alloc-bytes 32 8)) (nil4 (alloc-bytes 32 8))
-             (l1 (alloc-bytes 32 8)) (q1 (alloc-bytes 32 8))
-             (l2 (alloc-bytes 32 8)) (q2 (alloc-bytes 32 8))
-             (l3 (alloc-bytes 32 8)) (q3 (alloc-bytes 32 8))
-             (a3 (alloc-bytes 32 8)) (a2 (alloc-bytes 32 8))
-             (a1 (alloc-bytes 32 8)) (form (alloc-bytes 32 8))
-             (scratch (alloc-bytes 32 8)))
+  '((defun nl_sf_var_doc (name doc env)
+      (let* ((bytes (alloc-bytes 24 1)))
         (seq
-         (ptr-write-u64 pbuf 0 7632240) (nl_alloc_symbol pbuf 3 put_sym)
-         (ptr-write-u64 qbuf1 0 435745158513) (nl_alloc_symbol qbuf1 5 quote1)
-         (ptr-write-u64 qbuf2 0 435745158513) (nl_alloc_symbol qbuf2 5 quote2)
-         (ptr-write-u64 qbuf3 0 435745158513) (nl_alloc_symbol qbuf3 5 quote3)
-         ;; "variable-documentation"
-         (ptr-write-u64 vbuf 0 7308324465835925878)
-         (ptr-write-u64 vbuf 8 7954884667766694957)
-         (ptr-write-u64 vbuf 16 121424789660020)
-         (nl_alloc_symbol vbuf 22 vd_sym)
-         (nl_sexp_clone_into name_ptr name_clone)
-         (nl_sexp_clone_into doc_ptr doc_clone)
-         (nl_cons_write_nil nil1) (nl_cons_write_nil nil2)
-         (nl_cons_write_nil nil3) (nl_cons_write_nil nil4)
-         (nelisp_cons_construct name_clone nil1 l1)
-         (nelisp_cons_construct quote1 l1 q1)
-         (nelisp_cons_construct vd_sym nil2 l2)
-         (nelisp_cons_construct quote2 l2 q2)
-         (nelisp_cons_construct doc_clone nil3 l3)
-         (nelisp_cons_construct quote3 l3 q3)
-         (nelisp_cons_construct q3 nil4 a3)
-         (nelisp_cons_construct q2 a3 a2)
-         (nelisp_cons_construct q1 a2 a1)
-         (nelisp_cons_construct put_sym a1 form)
-         (nelisp_eval_call form env scratch))))
-    (defun nl_sf_var_doc_maybe (name_ptr rest_ptr env)
-      ;; REST_PTR is (VALUE [DOC]); store DOC when it is present and non-nil.
-      (let* ((tl (nl_cons_cdr_word rest_ptr)))
-        (if (= (sexp-tag tl) 7)
-            (let* ((doc (nl_cons_car_ptr tl)))
-              (if (= (sexp-tag doc) 0) 0 (nl_sf_var_doc name_ptr doc env)))
+         (ptr-write-u64 bytes 0 7308324465835925878)
+         (ptr-write-u64 bytes 8 7954884667766694957)
+         (ptr-write-u64 bytes 16 121424789660020)
+         ;; variable-documentation, interned in the initial obarray.
+         (let* ((property (nl_symobj_of (nl_alloc_symbol_w bytes 22 0)))
+                (args (nelisp_cons_construct_w name
+                       (nelisp_cons_construct_w property
+                        (nelisp_cons_construct_w doc 3 0) 0) 0)))
+           (if (= (bf_put_w args env 0) 0) 1 0)))))
+    (defun nl_sf_var_doc_maybe (name rest env)
+      ;; REST is (VALUE [DOC]); GNU does not clear the property for nil DOC.
+      (let* ((tail (nl_cons_cdr_word rest)))
+        (if (= (nl_val_tag tail) 7)
+            (let* ((doc (nl_cons_car_word tail)))
+              (if (= (nl_val_tag doc) 0) 0 (nl_sf_var_doc name doc env)))
           0))))
   "Native `defvar' / `defconst' docstring installation.")
 
