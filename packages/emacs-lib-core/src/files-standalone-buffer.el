@@ -662,9 +662,10 @@ The `car' test keeps repeated edits of one buffer O(1)."
              (not (eq (car-safe undo-auto--undoably-changed-buffers) (current-buffer))))
     (condition-case nil (undo-auto--undoable-change) (error nil))))
 
-(defun files--record-insert (beg end unmodified)
-  "Record insertion from BEG to END, preserving UNMODIFIED state for undo."
-  (when (and (< beg end) (not (eq buffer-undo-list t)))
+(defun files--record-insert (beg end unmodified &optional record-empty)
+  "Record insertion from BEG to END, preserving UNMODIFIED state for undo.
+With RECORD-EMPTY, include an empty insertion, as in decode_coding."
+  (when (and (not (eq buffer-undo-list t)) (or (< beg end) record-empty))
     (files--note-undoable-change)
     ;; Do not let one buffer's history become another buffer's default.
     (unless (local-variable-p 'buffer-undo-list)
@@ -699,11 +700,12 @@ The `car' test keeps repeated edits of one buffer O(1)."
       (when buffer
         (nelisp-buffer--deletion-marker-adjustments buffer from to)))))
 
-(defun files--record-delete (beg string point-before unmodified markers)
+(defun files--record-delete (beg string point-before unmodified markers &optional record-empty)
   "Record deletion of STRING from BEG, as undo.c record_delete does.
 POINT-BEFORE is point before the deletion; MARKERS are the marker
-adjustment records captured before it."
-  (when (and (> (length string) 0) (not (eq buffer-undo-list t)))
+adjustment records captured before it.  RECORD-EMPTY records an empty
+deletion, as in del_range_2."
+  (when (and (not (eq buffer-undo-list t)) (or (> (length string) 0) record-empty))
     (files--note-undoable-change)
     (unless (local-variable-p 'buffer-undo-list)
       (make-local-variable 'buffer-undo-list))

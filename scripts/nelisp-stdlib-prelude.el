@@ -10676,91 +10676,8 @@ NeLisp uses `intern' (= the standalone runtime has no
     ;; `aref' answers a codepoint.
     (if (fboundp 'string-as-multibyte) (string-as-multibyte str) str)))
 
-;; feat/standalone-agent-segC-prelude item 3: `decode-coding-region'/
-;; `encode-coding-region' were `void-function' (4 census failures for
-;; the decode side).  Built directly on the two STRING functions just
-;; above -- callable here even though `buffer-substring'/`delete-
-;; region'/`insert'/`goto-char'/`with-current-buffer' are all defined
-;; later in this same file: none of those names are called until this
-;; `defun''s body actually runs, well after the whole file has finished
-;; loading, so the forward reference is not a problem (same as every
-;; other case in this file where a helper is used before its own
-;; `defun' further down).  `raw-text' is accepted here (aliased to
-;; `utf-8' before delegating) even though `decode-coding-string'/
-;; `encode-coding-string' deliberately do NOT accept it (see that
-;; function's own comment: its `coding-system-base' differs from
-;; `utf-8', so widening THEIR accept list would misrepresent what THEY
-;; do) -- every coding either function already accepts decodes/encodes
-;; identically regardless (this runtime's strings are always already
-;; UTF-8 bytes), so aliasing it here rather than there keeps that
-;; function's own contract undisturbed while still answering the batch-
-;; honest, `raw-text'-shaped question `decode-coding-region'/`encode-
-;; coding-region' are actually asked (Doc 205's running theme, applied
-;; consistently with the literal byte semantics item 1 gives buffers).
-;; DESTINATION handling matches Emacs exactly (verified against 31.1):
-;; nil replaces START..END in the current buffer and returns the
-;; length; a buffer argument inserts AFTER POINT in that buffer WITHOUT
-;; moving its point, leaves the current buffer's START..END untouched,
-;; and returns the length; `t' returns the converted text as a string
-;; and touches no buffer at all.
-;;
-;; NOT Emacs-faithful, on purpose, in two ways -- both already true of
-;; `decode-coding-string'/`encode-coding-string' before this change,
-;; so this is inherited scope, not new scope:
-;;   (1) `no-conversion'/`raw-text' genuinely mean "do not decode" in
-;;       real Emacs -- verified against 31.1, `(decode-coding-region
-;;       START END 'raw-text)' leaves the buffer's bytes untouched and
-;;       still answers the WOULD-BE decoded length.  This runtime
-;;       decodes them exactly like `utf-8' instead (same simplification
-;;       `decode-coding-string' already made for `no-conversion'/
-;;       `binary'/`us-ascii', predating this change), because
-;;       distinguishing "keep as bytes" from "decode" is not useful to
-;;       the one real caller shape here (an agent reading a file it
-;;       already knows is text) and duplicating a genuine pass-through
-;;       path was judged not worth it for this segment.
-;;   (2) Real Emacs additionally has a "raw 8-bit" pseudo-character
-;;       representation (code = `#x3FFF00' + the byte, so byte #xC3
-;;       reads back as 4194243 -- corrected here from an earlier,
-;;       wrong #x3FFF80 guess in this same comment, verified against
-;;       31.1 by direct arithmetic on a measured reproducer) for a byte
-;;       >= #x80 living inside an otherwise-multibyte string/buffer --
-;;       verified against 31.1: encoding a decoded MULTIBYTE buffer's
-;;       text answers those pseudo-codepoints as its OWN characters
-;;       first (`(with-temp-buffer (insert "é") (encode-coding-region
-;;       (point-min) (point-max) 'utf-8) (append (buffer-string) nil))'
-;;       -> `(4194243 4194217)'), not the plain UTF-8 byte pair this
-;;       runtime answers (195 169) -- this runtime has no such scheme
-;;       at all (see item 1's own report: buffer content is always a
-;;       plain sequence of integers, decoded or raw, never tagged) and
-;;       reproducing it would mean changing what a buffer position CAN
-;;       hold, not adding a check next to `decode-coding-region' --
-;;       judged out of reach for this segment and left as this
-;;       documented, measured gap rather than a half-built pseudo-
-;;       scheme that would mislead a caller into thinking raw bytes and
-;;       decoded characters are distinguishable here when they are not.
-;;
-;;       Doc D1 item 3 DOES close the other half of this same
-;;       observation: `decode-coding-region' on a genuinely UNIBYTE
-;;       buffer (`(set-buffer-multibyte nil)') with DESTINATION nil is,
-;;       in real Emacs, a bytes-on-the-page NO-OP -- a unibyte buffer
-;;       cannot hold a multibyte character at all, so Emacs's own
-;;       insert-time unibyte coercion re-encodes the just-decoded
-;;       character straight back to its original byte, even though the
-;;       return value still reports the would-be-decoded length
-;;       (verified against 31.1: 6 UTF-8 bytes decode to a reported
-;;       length of 3, buffer content unchanged).  `decode-coding-region'
-;;       below now checks the buffer's declared multibyte flag (Doc D1
-;;       item 2's `nelisp--buffer-multibyte-p') and skips the
-;;       buffer-mutating half of `nelisp--coding-region-emit' when the
-;;       buffer is unibyte and DESTINATION is nil, returning the
-;;       decoded length without touching the buffer -- exactly the case
-;;       the agent's own code (`insert-file-contents-literally' into an
-;;       explicitly-unibyte buffer, then `decode-coding-region') uses.
-;;       A DESTINATION of `t' or a buffer is untouched by this fix (see
-;;       the DESTINATION contract above); `encode-coding-region' is
-;;       likewise untouched, since it already answers plain bytes
-;;       regardless of the buffer's flag and this fix does not change
-;;       that fact.
+;; The reader can convert a small set of coding systems before the editor
+;; libraries have initialized the GNU coding registry.
 (defconst nelisp--coding-region-systems
   '(utf-8 utf-8-unix latin-1 binary no-conversion us-ascii undecided
     prefer-utf-8 raw-text)
@@ -10769,11 +10686,6 @@ Same list `decode-coding-string'/`encode-coding-string' accept, plus
 `raw-text' -- see the block comment above for why it is not added to
 those two functions' own lists instead.")
 
-;; Guarded like `nelisp--check-symbol'/`nelisp--check-string' above
-;; ("byte-identical to the prelude copy so `make ns-gate' polices the
-;; two"): these three names are also mirrored, byte-identical, in
-;; `lisp/nelisp-stdlib-misc.el', and the guard is what lets either copy
-;; load first without a spurious redefinition.
 (unless (fboundp 'nelisp--coding-region-alias)
   (defun nelisp--coding-region-alias (coding-system)
     "Real CODING-SYSTEM to hand to `decode-coding-string'/`encode-coding-
@@ -10782,13 +10694,16 @@ comment above `nelisp--coding-region-systems'."
     (if (eq coding-system 'raw-text) 'utf-8 coding-system)))
 
 (unless (fboundp 'nelisp--coding-region-emit)
-  (defun nelisp--coding-region-emit (converted start end destination)
+  (defun nelisp--coding-region-emit (converted start end destination encodep source)
     "Common DESTINATION handling for `decode-coding-region'/`encode-
 coding-region', once CONVERTED (the decoded or encoded text) is known.
 See the block comment above `nelisp--coding-region-systems' for the
-exact, Emacs-31.1-verified DESTINATION contract."
+DESTINATION contract."
     (cond
      ((eq destination t) converted)
+     ((and (or (null destination) (eq destination nelisp--current-buffer))
+           (fboundp 'emacs-buffer-builtins--coding-replace))
+      (emacs-buffer-builtins--coding-replace start end source converted encodep))
      ((bufferp destination)
       (with-current-buffer destination
         (let ((pos (point)))
@@ -10804,29 +10719,22 @@ exact, Emacs-31.1-verified DESTINATION contract."
 (unless (fboundp 'decode-coding-region)
   (defun decode-coding-region (start end coding-system &optional destination)
     "Decode START..END, a byte run, as CODING-SYSTEM into characters.
-
-Doc D1 item 3: when DESTINATION is nil and the current buffer is
-declared unibyte (`nelisp--buffer-multibyte-p', Doc D1 item 2), this is
-a NO-OP on the buffer's bytes, matching Emacs 31.1 exactly (a unibyte
-buffer cannot hold a multibyte character, so Emacs's own insert-time
-coercion converts each decoded character straight back to its original
-byte) -- only the return value reports the would-be decoded length.
-See the block comment above `nelisp--coding-region-systems' for the
-full, measured account of what this substrate does and does not
-reproduce of Emacs's coding-region/buffer-multibyte interaction.
-
-(fn START END CODING-SYSTEM &optional DESTINATION)"
+With DESTINATION t, return a string.  With a buffer destination,
+insert into that buffer at point.  With nil, replace the region."
     (nelisp--check-symbol coding-system)
     (unless (memq coding-system nelisp--coding-region-systems)
       (signal 'coding-system-error (list coding-system)))
-    (let* ((raw (buffer-substring start end))
+    (let* ((raw (buffer-substring-no-properties start end))
            (bytes (if (fboundp 'string-as-unibyte) (string-as-unibyte raw) raw))
            (decoded (decode-coding-string
                      bytes (nelisp--coding-region-alias coding-system))))
-      (if (and (null destination)
+      (if (and (or (null destination) (eq destination nelisp--current-buffer))
                (not (nelisp--buffer-multibyte-p nelisp--current-buffer)))
-          (length decoded)
-        (nelisp--coding-region-emit decoded start end destination)))))
+          (progn
+            (nelisp--coding-region-emit (string-as-unibyte decoded)
+                                       start end destination nil raw)
+            (length decoded))
+        (nelisp--coding-region-emit decoded start end destination nil raw)))))
 
 (unless (fboundp 'encode-coding-region)
   (defun encode-coding-region (start end coding-system &optional destination)
@@ -10836,10 +10744,10 @@ reproduce of Emacs's coding-region/buffer-multibyte interaction.
     (nelisp--check-symbol coding-system)
     (unless (memq coding-system nelisp--coding-region-systems)
       (signal 'coding-system-error (list coding-system)))
-    (let* ((text (buffer-substring start end))
+    (let* ((text (buffer-substring-no-properties start end))
            (encoded (encode-coding-string
                      text (nelisp--coding-region-alias coding-system))))
-      (nelisp--coding-region-emit encoded start end destination))))
+      (nelisp--coding-region-emit encoded start end destination t text))))
 
 ;; `bufferp' used to be a permanent, unconditional `nil' here (Doc 188
 ;; §1.4 -- "no Sexp is a buffer" was true before this file had a buffer

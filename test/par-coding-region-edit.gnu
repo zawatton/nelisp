@@ -1,0 +1,8 @@
+(decode-coding-region 3 4 nil ((before 1 4 1) (after 1 4 3 1)) ((1 . 4) (#("abc" 0 1 (par-property t)) . 1)))
+(decode-coding-region 3 1 nil ((before 1 4 1) (after 1 4 3 1)) ((1 . 4) (#("abc" 0 1 (par-property t)) . 1)))
+(encode-coding-region 3 4 nil ((before 1 4 4) (after 1 4 3 1)) ((1 . 4) (#("abc" 0 1 (par-property t)) . -1)))
+(encode-coding-region 3 1 nil ((before 1 4 2) (after 1 4 3 1)) ((1 . 4) (#("abc" 0 1 (par-property t)) . 1)))
+(quiet 25 2 "abcdefghijklmnopqrstuvwxyz" t 10)
+(markers 2 4 2)
+(empty decode-coding-region 0 (1) ((1 . 1) ("" . -1) (t . 0)) t 1)
+(empty encode-coding-region 0 (1) (("" . -1) (t . 0)) t 1)
