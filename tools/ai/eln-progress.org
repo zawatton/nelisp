@@ -403,6 +403,24 @@ pending
 
 #+NOTE: First slice: =test/par-comp-limple.el= reaches finalized LIMPLE for =(lambda (x) (1+ x))= through =native-compile=. GNU 31.1 and NeLisp agree on fixed arity, the call and return instructions, top-level registration instructions, and the sampled finalized relocations. The reference build has no native compiler, so the test supplies its C-side arity table and context hooks for this comparison. Unbinding the NeLisp bridge table yields =(void-variable comp-subr-arities-h)=. The pre-fix symbol-macro walker yields =(void-variable instruction)= on the isolated macro row. The reinitialized Nemacs dump also needs its generalized-place expander to see local macros. Its pre-fix expansion calls an undefined =(setf operand)= function. Reloading the changed Lisp makes the local-place row and full front-end row agree with GNU.
 
+
+*** Stage 3 slice 1 census on r100
+
+The corpus is GNU Emacs 31.1 tag commit =a360712c9d27=. Start the
+r100 Linux x86-64 dynamic reader with the reinitialized runtime dump, use
+fresh HOME, user-emacs-directory and native-comp-eln-load-path, load
+=tools/ai/comp-limple-census.el= and call =nelisp-comp-census= with a
+source pathname. It captures the context at the back-end hook inside
+=comp--final1=, after relocation finalization.
+
+On r100, =subr-x.el= fails in =comp--finalize-relocs= with
+=(cl-assertion-failed ((null (gethash idx reverse-h)) ...))=. The same
+assertion fails when the compiler runs the bytecode companions of its
+unchanged GNU Lisp files. This happens before the backend hook. =ring.el=
+and =seq.el= reach it and have one and six handler sites, respectively.
+The =rx.el= run with GNU bytecode compiler companions also reaches the
+hook. The lowering census depends on resolving the =subr-x.el= collision.
+
 ** S11.2 A one-defun file emits a genuine NeLisp .eln and loads via the public API
 pending
 #+NOTE: Compile a fixed-arity identity or constant through vendor comp.el with an explicit output path. Load each runtime's own artifact, assert native function identity, check the result, and verify malformed or unsupported IR leaves the previous output intact. Record the behavioral par row and its differing pre-fix transcript.
