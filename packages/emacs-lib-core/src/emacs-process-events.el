@@ -820,6 +820,7 @@ re-evaluated, and also runs when the facade has not loaded yet."
   (put 'delete-process 'emacs-process-events--event-owner (symbol-function 'delete-process))
   (fset 'delete-process
         '(lambda (&optional process)
+           (interactive (list 'message))
            (setq process
                  (if (and (stringp process)
                           (not (get-process process))
