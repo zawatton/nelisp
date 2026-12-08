@@ -458,109 +458,32 @@ Like GNU `char-syntax' this ignores `syntax-table' text properties."
                        (logand (lsh (logior primary secondary) -22) 2))))
     (unless (= style 0) style)))
 
-(defun emacs-syntax-table-parse-partial-sexp
-    (from to &optional buffer table state targetdepth stopbefore commentstop)
-  "Scan BUFFER from FROM to TO and return an Emacs parse-partial-sexp state.
-
-The returned list mirrors the upstream 11-element state: (DEPTH
-INNERMOST-START LAST-SEXP-START IN-STRING IN-COMMENT AFTER-QUOTE MIN-DEPTH
-COMMENT-STYLE COMMENT-OR-STRING-START OPEN-PAREN-POSITIONS INTERNAL).  IN-STRING
-is the opening quote character (or nil); OPEN-PAREN-POSITIONS is outermost
-first.  Classification uses TABLE (default the current syntax table).  When
-STATE (a value from a previous call) is given, parsing resumes from it.  When
-TARGETDEPTH is non-nil scanning stops once the paren depth becomes equal to it;
-when STOPBEFORE is non-nil scanning stops before the start of the next sexp.
-Point is moved to the stop position (TO when neither limit fires).
-Single and two-character comments, generic delimiters, comment styles,
-nesting, escapes and continuation states use the raw syntax flag bits."
-  (dolist (pos (list from to))
-    (unless (or (integerp pos) (markerp pos))
-      (signal 'wrong-type-argument (list 'integer-or-marker-p pos))))
-  (when (markerp from) (setq from (marker-position from)))
-  (when (markerp to) (setq to (marker-position to)))
-  (when (and targetdepth (not (integerp targetdepth)))
-    (signal 'wrong-type-argument (list 'fixnump targetdepth)))
-  (unless (listp state)
-    (signal 'wrong-type-argument (list 'listp state)))
-  (let ((lo (if buffer
-                (let ((nelisp-ec--current-buffer buffer)) (nelisp-ec-point-min))
-              (point-min)))
-        (hi (if buffer
-                (let ((nelisp-ec--current-buffer buffer)) (nelisp-ec-point-max))
-              (point-max))))
-    (when (or (< from lo) (> from hi) (< to lo) (> to hi))
-      (signal 'args-out-of-range (list (or buffer (current-buffer)) from to))))
-  (let* ((tbl (or table (emacs-syntax-table-current)))
-         ;; Native buffers already cache the full plain text.  Font-lock
-         ;; usually stops before TO, so slicing here copies an unscanned tail.
-         (text (and (null buffer)
-                    (fboundp 'nelisp-buffer-p)
-                    (nelisp-buffer-p (current-buffer))
-                    (nelisp-buffer-string (current-buffer))))
-         (region (or text
-                     (if buffer
-                         (let ((nelisp-ec--current-buffer buffer))
-                           (nelisp-ec-buffer-substring from (max from to)))
-                       (buffer-substring-no-properties from (max from to)))))
-         (i (if text (1- from) 0))
-         (n (+ i (- (max from to) from)))
-         (offset (- from i))
-         (nelisp--syntax-propertize-limit
-          (and text (fboundp 'nelisp--syntax-pending-propertize)
-               (nelisp--syntax-pending-propertize)))
-         (parse-sexp-lookup-properties
-          (and parse-sexp-lookup-properties
-               (or buffer (not (fboundp 'nelisp-syntax-table-properties-p))
-                   (nelisp-syntax-table-properties-p))))
-         (propertize-end (if nelisp--syntax-propertize-limit
-                             (min n (- nelisp--syntax-propertize-limit offset))
-                           n))
-         (property-end (if parse-sexp-lookup-properties i propertize-end))
-         (plain-limit (and (not parse-sexp-lookup-properties) property-end))
-         syntax-property
-         (ascii (emacs-syntax-table--parse-ascii-codes tbl))
-         (depth (if (integerp (nth 0 state)) (nth 0 state) 0))
-         (mindepth depth)
-         (open (reverse (nth 9 state)))
-         (instr (nth 3 state))
-         (incomment (nth 4 state))
-         (comment-style (nth 7 state))
-         (afterq (nth 5 state))
-         (last-sexp nil)
-         (last-start nil)
-         (comment-escape (bound-and-true-p comment-end-can-be-escaped))
-         (scstart (nth 8 state))
-         (tok-start (and afterq (not instr) 'continuation))
-         (quoted-syntax (let ((syntax (nth 10 state)))
-                          (and (integerp syntax) syntax)))
-         (stop-pos (max from to))
-         done ch abs raw code pending start-pair end-pair pair-nested)
-    (while (and (< i n) (not done))
+;; SCAN holds the cursor and continuation state shared by the interval loops.
+;; In order: index, depth, minimum depth, open parens, string, comment, style,
+;; after-quote, last sexp, last start, literal start, token start, pending
+;; syntax, stop position and stop flag.
+(defun emacs-syntax-table--parse-expression
+    (region ascii tbl syntax-property offset end scan targetdepth stopbefore commentstop)
+  "Scan ordinary expression text in the current syntax interval."
+  (let ((i (aref scan 0))
+        (depth (aref scan 1))
+        (mindepth (aref scan 2))
+        (open (aref scan 3))
+        (instr (aref scan 4))
+        (incomment (aref scan 5))
+        (comment-style (aref scan 6))
+        (afterq (aref scan 7))
+        (last-sexp (aref scan 8))
+        (last-start (aref scan 9))
+        (scstart (aref scan 10))
+        (tok-start (aref scan 11))
+        (quoted-syntax (aref scan 12))
+        (stop-pos (aref scan 13))
+        (done (aref scan 14))
+        (plain-limit (and (null syntax-property) end))
+        ch abs raw code pending start-pair pair-nested)
+    (while (and (< i end) (not done) (not (or instr incomment)))
       (setq abs (+ offset i))
-      (when (>= i property-end)
-        (when (>= i propertize-end)
-          (nelisp--syntax-propertize-at abs)
-          (setq ascii (emacs-syntax-table--parse-ascii-codes tbl)
-                propertize-end
-                (if nelisp--syntax-propertize-limit
-                    (min n (- nelisp--syntax-propertize-limit offset))
-                  n)))
-        ;; An effective syntax property is constant within a text-property
-        ;; interval.  The propertizer can change it at the next boundary.
-        (let ((limit (+ offset propertize-end)))
-          (setq syntax-property
-                (and parse-sexp-lookup-properties
-                     (if buffer
-                         (emacs-buffer-get-text-property abs 'syntax-table buffer)
-                       (get-text-property abs 'syntax-table)))
-                property-end
-                (if parse-sexp-lookup-properties
-                    (- (if buffer
-                           (emacs-buffer-next-property-change abs buffer limit)
-                         (next-property-change abs nil limit))
-                       offset)
-                  propertize-end)
-                plain-limit (and (null syntax-property) property-end))))
       (setq ch (aref region i)
             raw (if (and (null syntax-property) (< ch 128))
                     (aref ascii ch)
@@ -570,65 +493,12 @@ nesting, escapes and continuation states use the raw syntax flag bits."
             quoted-syntax nil
             start-pair (and pending (/= (logand pending 65536) 0)
                             (/= (logand raw 131072) 0))
-            end-pair (and incomment pending (/= (logand pending 262144) 0)
-                          (/= (logand raw 524288) 0))
-            pair-nested (and (or start-pair end-pair)
+            pair-nested (and start-pair
                              (/= (logand (logior raw pending) 4194304) 0)))
       (cond
-       ((and afterq (or (not incomment) comment-escape))
+       (afterq
         (setq afterq nil quoted-syntax nil)
-        (unless (or instr incomment tok-start) (setq tok-start abs)))
-       ((and plain-limit (or instr incomment) (< raw 7))
-        ;; ASCII characters in these classes cannot end the current
-        ;; string or comment, and cannot start an escape or comment pair.
-        (setq afterq nil)
-        (let ((next (1+ i)))
-          (while (and (< next plain-limit)
-                      (let ((c (aref region next)))
-                        (and (< c 128) (< (aref ascii c) 7))))
-            (setq next (1+ next)))
-          (setq i (1- next))))
-       (instr
-        (cond
-         ((memq code '(9 10)) (setq afterq t quoted-syntax raw))
-         ((if (eq instr t) (= code 15) (and (= code 7) (eq ch instr)))
-          (setq instr nil scstart nil last-sexp last-start)
-          (when (eq commentstop 'syntax-table)
-            (setq stop-pos (1+ abs) done t)))))
-       (incomment
-        (setq afterq nil)
-        (cond
-         ((or (and (eq comment-style 'syntax-table) (= code 14))
-              (and end-pair
-                   (eq pair-nested (integerp incomment))
-                   (eq (emacs-syntax-table--parse-comment-style pending raw)
-                       comment-style))
-              (and (= code 12)
-                   (eq (/= (logand raw 4194304) 0) (integerp incomment))
-                   (eq (emacs-syntax-table--parse-comment-style raw 0)
-                       comment-style)))
-          (if (and (integerp incomment) (> incomment 1))
-              (setq incomment (1- incomment))
-            (setq incomment nil scstart nil comment-style nil raw 0)
-            (when (eq commentstop 'syntax-table)
-              (setq stop-pos (1+ abs) done t))))
-         ((and (integerp incomment)
-               (or (and start-pair pair-nested
-                        (eq (emacs-syntax-table--parse-comment-style raw pending)
-                            comment-style))
-                   (and (= code 11)
-                        (/= (logand raw 4194304) 0)
-                        (eq (emacs-syntax-table--parse-comment-style raw 0)
-                            comment-style))))
-          (setq incomment (1+ incomment)))
-         ((memq code '(9 10))
-          ;; GNU exposes a trailing escape in the continuation even when
-          ;; ordinary escapes cannot protect comment delimiters.
-          (when (or comment-escape (= (1+ i) n))
-            (setq afterq t quoted-syntax raw)))
-         ((or (/= (logand raw 262144) 0)
-              (and (integerp incomment) (/= (logand raw 65536) 0)))
-          (setq quoted-syntax raw))))
+        (unless tok-start (setq tok-start abs)))
        (start-pair
         ;; syntax.c scan_sexps_forward looks ahead from a comment-start
         ;; first character, so an open paren that begins "{-" never
@@ -701,14 +571,253 @@ nesting, escapes and continuation states use the raw syntax flag bits."
                  (not start-pair) (/= (logand raw 327680) 0))
         (setq quoted-syntax raw))
       (unless done (setq i (1+ i))))
-    (when (and (integerp tok-start) (not instr) (not incomment)
-               (not afterq) (not done))
-      (setq last-sexp tok-start))
-    (if buffer
-        (let ((nelisp-ec--current-buffer buffer)) (nelisp-ec-goto-char stop-pos))
-      (goto-char stop-pos))
-    (list depth (car open) last-sexp instr incomment afterq mindepth
-          comment-style scstart (reverse open) quoted-syntax)))
+    (aset scan 0 i)
+    (aset scan 1 depth)
+    (aset scan 2 mindepth)
+    (aset scan 3 open)
+    (aset scan 4 instr)
+    (aset scan 5 incomment)
+    (aset scan 6 comment-style)
+    (aset scan 7 afterq)
+    (aset scan 8 last-sexp)
+    (aset scan 9 last-start)
+    (aset scan 10 scstart)
+    (aset scan 11 tok-start)
+    (aset scan 12 quoted-syntax)
+    (aset scan 13 stop-pos)
+    (aset scan 14 done)))
+
+(defun emacs-syntax-table--parse-literal
+    (region ascii tbl syntax-property offset end n scan comment-escape commentstop)
+  "Scan a string or comment in the current syntax interval."
+  (let ((i (aref scan 0))
+        (instr (aref scan 4))
+        (incomment (aref scan 5))
+        (comment-style (aref scan 6))
+        (afterq (aref scan 7))
+        (last-sexp (aref scan 8))
+        (scstart (aref scan 10))
+        (quoted-syntax (aref scan 12))
+        (stop-pos (aref scan 13))
+        (done (aref scan 14))
+        (last-start (aref scan 9))
+        (plain-limit (and (null syntax-property) end))
+        ch abs raw code pending start-pair end-pair pair-nested)
+    (while (and (< i end) (not done) (or instr incomment))
+      (setq abs (+ offset i))
+      (setq ch (aref region i)
+            raw (if (and (null syntax-property) (< ch 128))
+                    (aref ascii ch)
+                  (emacs-syntax-table--parse-code tbl ascii ch syntax-property))
+            code (logand raw 255)
+            pending quoted-syntax
+            quoted-syntax nil
+            start-pair (and pending (/= (logand pending 65536) 0)
+                            (/= (logand raw 131072) 0))
+            end-pair (and incomment pending (/= (logand pending 262144) 0)
+                          (/= (logand raw 524288) 0))
+            pair-nested (and (or start-pair end-pair)
+                             (/= (logand (logior raw pending) 4194304) 0)))
+      (cond
+       ((and afterq (or (not incomment) comment-escape))
+        (setq afterq nil quoted-syntax nil))
+       ((and plain-limit (< raw 7))
+        ;; ASCII characters in these classes cannot end the current
+        ;; string or comment, and cannot start an escape or comment pair.
+        (setq afterq nil)
+        (let ((next (1+ i)))
+          (while (and (< next plain-limit)
+                      (let ((c (aref region next)))
+                        (and (< c 128) (< (aref ascii c) 7))))
+            (setq next (1+ next)))
+          (setq i (1- next))))
+       (instr
+        (cond
+         ((memq code '(9 10)) (setq afterq t quoted-syntax raw))
+         ((if (eq instr t) (= code 15) (and (= code 7) (eq ch instr)))
+          (setq instr nil scstart nil last-sexp last-start)
+          (when (eq commentstop 'syntax-table)
+            (setq stop-pos (1+ abs) done t)))))
+       (incomment
+        (setq afterq nil)
+        (cond
+         ((or (and (eq comment-style 'syntax-table) (= code 14))
+              (and end-pair
+                   (eq pair-nested (integerp incomment))
+                   (eq (emacs-syntax-table--parse-comment-style pending raw)
+                       comment-style))
+              (and (= code 12)
+                   (eq (/= (logand raw 4194304) 0) (integerp incomment))
+                   (eq (emacs-syntax-table--parse-comment-style raw 0)
+                       comment-style)))
+          (if (and (integerp incomment) (> incomment 1))
+              (setq incomment (1- incomment))
+            (setq incomment nil scstart nil comment-style nil raw 0)
+            (when (eq commentstop 'syntax-table)
+              (setq stop-pos (1+ abs) done t))))
+         ((and (integerp incomment)
+               (or (and start-pair pair-nested
+                        (eq (emacs-syntax-table--parse-comment-style raw pending)
+                            comment-style))
+                   (and (= code 11)
+                        (/= (logand raw 4194304) 0)
+                        (eq (emacs-syntax-table--parse-comment-style raw 0)
+                            comment-style))))
+          (setq incomment (1+ incomment)))
+         ((memq code '(9 10))
+          ;; GNU exposes a trailing escape in the continuation even when
+          ;; ordinary escapes cannot protect comment delimiters.
+          (when (or comment-escape (= (1+ i) n))
+            (setq afterq t quoted-syntax raw)))
+         ((or (/= (logand raw 262144) 0)
+              (and (integerp incomment) (/= (logand raw 65536) 0)))
+          (setq quoted-syntax raw)))))
+      (when (and (>= raw 65536) (not done) (not incomment) (not afterq)
+                 (not start-pair) (/= (logand raw 327680) 0))
+        (setq quoted-syntax raw))
+      (unless done (setq i (1+ i))))
+    (aset scan 0 i)
+    (aset scan 4 instr)
+    (aset scan 5 incomment)
+    (aset scan 6 comment-style)
+    (aset scan 7 afterq)
+    (aset scan 8 last-sexp)
+    (aset scan 10 scstart)
+    (aset scan 12 quoted-syntax)
+    (aset scan 13 stop-pos)
+    (aset scan 14 done)))
+
+(defun emacs-syntax-table-parse-partial-sexp
+    (from to &optional buffer table state targetdepth stopbefore commentstop)
+  "Scan BUFFER from FROM to TO and return an Emacs parse-partial-sexp state.
+
+The returned list mirrors the upstream 11-element state: (DEPTH
+INNERMOST-START LAST-SEXP-START IN-STRING IN-COMMENT AFTER-QUOTE MIN-DEPTH
+COMMENT-STYLE COMMENT-OR-STRING-START OPEN-PAREN-POSITIONS INTERNAL).  IN-STRING
+is the opening quote character (or nil); OPEN-PAREN-POSITIONS is outermost
+first.  Classification uses TABLE (default the current syntax table).  When
+STATE (a value from a previous call) is given, parsing resumes from it.  When
+TARGETDEPTH is non-nil scanning stops once the paren depth becomes equal to it;
+when STOPBEFORE is non-nil scanning stops before the start of the next sexp.
+Point is moved to the stop position (TO when neither limit fires).
+Single and two-character comments, generic delimiters, comment styles,
+nesting, escapes and continuation states use the raw syntax flag bits."
+  (dolist (pos (list from to))
+    (unless (or (integerp pos) (markerp pos))
+      (signal 'wrong-type-argument (list 'integer-or-marker-p pos))))
+  (when (markerp from) (setq from (marker-position from)))
+  (when (markerp to) (setq to (marker-position to)))
+  (when (and targetdepth (not (integerp targetdepth)))
+    (signal 'wrong-type-argument (list 'fixnump targetdepth)))
+  (unless (listp state)
+    (signal 'wrong-type-argument (list 'listp state)))
+  (let ((lo (if buffer
+                (let ((nelisp-ec--current-buffer buffer)) (nelisp-ec-point-min))
+              (point-min)))
+        (hi (if buffer
+                (let ((nelisp-ec--current-buffer buffer)) (nelisp-ec-point-max))
+              (point-max))))
+    (when (or (< from lo) (> from hi) (< to lo) (> to hi))
+      (signal 'args-out-of-range (list (or buffer (current-buffer)) from to))))
+  (let* ((tbl (or table (emacs-syntax-table-current)))
+         ;; Native buffers already cache the full plain text.  Font-lock
+         ;; usually stops before TO, so slicing here copies an unscanned tail.
+         (text (and (null buffer)
+                    (fboundp 'nelisp-buffer-p)
+                    (nelisp-buffer-p (current-buffer))
+                    (nelisp-buffer-string (current-buffer))))
+         (region (or text
+                     (if buffer
+                         (let ((nelisp-ec--current-buffer buffer))
+                           (nelisp-ec-buffer-substring from (max from to)))
+                       (buffer-substring-no-properties from (max from to)))))
+         (i (if text (1- from) 0))
+         (n (+ i (- (max from to) from)))
+         (offset (- from i))
+         (nelisp--syntax-propertize-limit
+          (and text (fboundp 'nelisp--syntax-pending-propertize)
+               (nelisp--syntax-pending-propertize)))
+         (parse-sexp-lookup-properties
+          (and parse-sexp-lookup-properties
+               (or buffer (not (fboundp 'nelisp-syntax-table-properties-p))
+                   (nelisp-syntax-table-properties-p))))
+         (propertize-end (if nelisp--syntax-propertize-limit
+                             (min n (- nelisp--syntax-propertize-limit offset))
+                           n))
+         (property-end (if parse-sexp-lookup-properties i propertize-end))
+         syntax-property
+         (ascii (emacs-syntax-table--parse-ascii-codes tbl))
+         (depth (if (integerp (nth 0 state)) (nth 0 state) 0))
+         (mindepth depth)
+         (open (reverse (nth 9 state)))
+         (instr (nth 3 state))
+         (incomment (nth 4 state))
+         (comment-style (nth 7 state))
+         (afterq (nth 5 state))
+         (last-sexp nil)
+         (last-start nil)
+         (comment-escape (bound-and-true-p comment-end-can-be-escaped))
+         (scstart (nth 8 state))
+         (tok-start (and afterq (not instr) 'continuation))
+         (quoted-syntax (let ((syntax (nth 10 state)))
+                          (and (integerp syntax) syntax)))
+         (stop-pos (max from to))
+         (scan (vector i depth mindepth open instr incomment comment-style
+                       afterq last-sexp last-start scstart tok-start
+                       quoted-syntax stop-pos nil))
+         abs)
+    (while (and (< i n)
+        (not (aref scan 14)))
+      (setq abs (+ offset i))
+      (when (>= i property-end)
+        (when (>= i propertize-end)
+          (nelisp--syntax-propertize-at abs)
+          (setq ascii (emacs-syntax-table--parse-ascii-codes tbl)
+                propertize-end
+                (if nelisp--syntax-propertize-limit
+                    (min n (- nelisp--syntax-propertize-limit offset))
+                  n)))
+        ;; An effective syntax property is constant within a text-property
+        ;; interval.  The propertizer can change it at the next boundary.
+        (let ((limit (+ offset propertize-end)))
+          (setq syntax-property
+                (and parse-sexp-lookup-properties
+                     (if buffer
+                         (emacs-buffer-get-text-property abs 'syntax-table buffer)
+                       (get-text-property abs 'syntax-table)))
+                property-end
+                (if parse-sexp-lookup-properties
+                    (- (if buffer
+                           (emacs-buffer-next-property-change abs buffer limit)
+                         (next-property-change abs nil limit))
+                       offset)
+                  propertize-end))))
+      ;; Scan until a syntax interval ends, point must stop, or we switch
+      ;; between ordinary expressions and a string or comment body.
+      (if (or (aref scan 4) (aref scan 5))
+          (emacs-syntax-table--parse-literal
+           region ascii tbl syntax-property offset property-end n scan
+           comment-escape commentstop)
+        (emacs-syntax-table--parse-expression
+         region ascii tbl syntax-property offset property-end scan
+         targetdepth stopbefore commentstop))
+      (setq i (aref scan 0)))
+    (let ((tok-start (aref scan 11))
+          (stop-pos (aref scan 13)))
+      (when (and (integerp tok-start)
+        (not (aref scan 4))
+        (not (aref scan 5))
+                 (not (aref scan 7))
+        (not (aref scan 14)))
+        (aset scan 8 tok-start))
+      (if buffer
+          (let ((nelisp-ec--current-buffer buffer)) (nelisp-ec-goto-char stop-pos))
+        (goto-char stop-pos))
+      (list (aref scan 1)
+        (car (aref scan 3)) (aref scan 8) (aref scan 4)
+            (aref scan 5) (aref scan 7) (aref scan 2) (aref scan 6)
+            (aref scan 10)
+        (reverse (aref scan 3)) (aref scan 12)))))
 
 (defun emacs-syntax-table--entry-at (pos)
   "Return the raw syntax code at POS in the current buffer."

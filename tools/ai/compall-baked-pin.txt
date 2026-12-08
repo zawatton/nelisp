@@ -158,3 +158,5 @@ emacs-keymap-builtins--describe-event
 custom-declare-variable
 emacs-syntax-table-parse-partial-sexp
 emacs-syntax-table--skip-syntaxes
+emacs-syntax-table--parse-expression
+emacs-syntax-table--parse-literal
