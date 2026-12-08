@@ -65,23 +65,12 @@ The emitter independently uses the ordered imports of its GNU ABI profile.")
   (let ((comp-running-batch-compilation t))
     (apply final arguments)))
 
-(defun nelisp-comp--record-probe ()
-  (let* ((stamp (nelisp--native-probe-stamp))
-         (temporary (make-temp-file "nelisp-probe-stamp-")))
-    (unwind-protect
-        (rename-file temporary stamp t)
-      (when (file-exists-p temporary) (delete-file temporary)))))
-
 (defun nelisp-comp--initialize-backend ()
   "Enable the backend after a successful probe in a compiler worker."
   (when (or (native-comp-available-p)
-            (nelisp--native-probe-stamped-p)
             (and (nelisp--native-loader-p)
                  (executable-find "ld")
-                 (condition-case nil (nelisp-comp--probe) (error nil))
-                 (progn
-                   (condition-case nil (nelisp-comp--record-probe) (file-error nil))
-                   t)))
+                 (condition-case nil (nelisp-comp--probe) (error nil))))
     (provide 'native-compile)
     t))
 

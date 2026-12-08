@@ -26,7 +26,7 @@
                     (signal 'file-error (list "Cannot write output" output)))
                   (if (or always-compile load (file-newer-than-file-p source output))
                       (progn
-                        (native-compile source output)
+                        (native-compile source (expand-file-name "unit.eln" directory))
                         (list 'compiled output))
                     (list 'cached output))))
             (error

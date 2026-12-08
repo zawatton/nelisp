@@ -135,6 +135,22 @@
   (when (buffer-live-p stderr) (kill-buffer stderr))
   (when (file-directory-p directory) (delete-directory directory t)))
 
+(defun nelisp-comp-async--publish (directory output)
+  "Install the worker's finished artifact at OUTPUT."
+  (let ((artifact (expand-file-name "unit.eln" directory)))
+    (condition-case err
+        (rename-file artifact output t)
+      (file-error
+       (unless (memq -18 (cdr err)) (signal (car err) (cdr err)))
+       ;; The temp directory and cache can be on different mounts. Stage
+       ;; a copy of the finished ELN beside its destination so replacing
+       ;; a previously loaded file still uses an atomic rename.
+       (let ((staged (make-temp-file (expand-file-name ".install-" (file-name-directory output))
+                                     nil ".eln")))
+         (unwind-protect
+             (progn (copy-file artifact staged t) (rename-file staged output t))
+           (when (file-exists-p staged) (delete-file staged))))))))
+
 (defun nelisp-comp-async--done (process _event)
   (when-let ((job (and (not (process-live-p process))
                       (gethash process nelisp-comp-async--workers))))
@@ -149,6 +165,8 @@
                                     (read (nelisp--syscall-read-file result-path t)))))
                   (pcase result
                     (`(,(and status (or 'compiled 'cached)) ,output)
+                     (when (eq status 'compiled)
+                       (nelisp-comp-async--publish directory output))
                      (remhash (expand-file-name file) comp-no-native-file-h)
                      (nelisp-comp-async--log
                       file (format "%s %s"
@@ -193,9 +211,7 @@
         directory buffer stderr process)
     (unwind-protect
         (progn
-          (let ((cache (file-name-directory (nelisp--native-probe-stamp))))
-            (make-directory cache t)
-            (setq directory (make-temp-file (expand-file-name ".worker-" cache) t)))
+          (setq directory (make-temp-file "nelisp-comp-worker-" t))
           (setq buffer (generate-new-buffer " *nelisp-native-worker*")
                 stderr (generate-new-buffer " *nelisp-native-worker-stderr*"))
           (let ((default-directory invocation-directory))
