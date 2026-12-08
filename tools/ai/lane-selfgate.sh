@@ -161,6 +161,7 @@ ir_once() {
   # Loading more fixture definitions changes FX registration and disturbs
   # unrelated rows. Load additional fixtures only for their own rows.
   case "$1" in
+    maw) extra=" (load \"$PWD/tools/ai/selfgate/ir-maw-row.el\" nil t t)" ;;
     eld) extra=" (load \"$PWD/tools/ai/selfgate/ir-eld-row.el\" nil t t)" ;;
     tbi) extra=" (load \"$PWD/tools/ai/selfgate/ir-tbi-row.el\" nil t t)" ;;
     sle) extra=" (load \"$PWD/tools/ai/selfgate/ir-sle-row.el\" nil t t)" ;;

@@ -240,8 +240,18 @@ growth of the same names reuse it.  Only such names are cached, so two
           (let ((state (emacs-symbol--obarray-state array)))
             (when state
               (let* ((buckets (aref state 1))
-                     (index (emacs-symbol--bucket-index key (aref state 0))))
-                (aset buckets index (delq found (aref buckets index))))))
+                     (index (emacs-symbol--bucket-index key (aref state 0)))
+                     (chain (aref buckets index))
+                     previous)
+                (while (and chain (not (eq found (car chain))))
+                  (setq previous chain
+                        chain (cdr chain)))
+                (when chain
+                  ;; Like GNU unintern, change the incoming link and leave
+                  ;; the removed symbol's link available to an active walk.
+                  (if previous
+                      (setcdr previous (cdr chain))
+                    (aset buckets index (cdr chain)))))))
           (remhash key table)
           t)))))
 
