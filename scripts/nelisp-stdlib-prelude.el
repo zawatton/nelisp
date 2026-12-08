@@ -5976,36 +5976,44 @@ GNU's `back_comment' guesses backward from the ender; this parses
 forward from LO instead and remembers the comments it passes, so a
 backward scan pays for one forward pass per buffer text and syntax.
 `nelisp--syntax-prepare-comment-cache' checks mutations before reusing it."
-  (let ((c nelisp--syntax-comment-spans))
-    (unless (and c (eq (aref c 0) text) (eq (aref c 1) table)
-                 (eql (aref c 2) lo) (eql (aref c 3) hi)
-                 (eq (aref c 6) parse-sexp-lookup-properties))
-      (setq c (vector text table lo hi lo (make-hash-table :test 'eql)
-                      parse-sexp-lookup-properties)
-            nelisp--syntax-comment-spans c))
-    (let ((p (aref c 4)) (ends (aref c 5)) (flagged (nelisp--syntax-flagged table)))
-      (while (< p pos)
-        (let* ((class (nelisp--syntax-class table text p))
-               (e (and (or flagged (memq class '(?< ?!)))
-                       (nelisp--syntax-skip-comment table text p hi))))
-          (if e
-              (progn (puthash e p ends) (setq p e))
-            (progn
-              (cond
-               ((memq class '(?\" ?|))
-                (let ((term (aref text (1- p))) (closed nil))
-                  (setq p (1+ p))
-                  (while (and (not closed) (< p hi))
-                    (let ((k (nelisp--syntax-class table text p)))
-                      (cond ((memq k '(?\\ ?/)) (setq p (+ p 2)))
-                            ((if (eq class ?|) (eq k ?|) (eq (aref text (1- p)) term))
-                             (setq closed t p (1+ p)))
-                            (t (setq p (1+ p))))))
-                  (unless closed (setq p hi))))
-               ((memq class '(?\\ ?/)) (setq p (+ p 2)))
-               (t (setq p (1+ p))))))))
-      (aset c 4 p)
-      (gethash pos ends))))
+  ;; An unterminated comment may be in the memo at HI.  Elsewhere only
+  ;; a single-character end, a fence, or the second half of an end pair
+  ;; can match.  Avoid rebuilding the memo after font-lock property edits
+  ;; when the character before point cannot end a comment.
+  (unless (and parse-sexp-lookup-properties (< pos hi) (> pos lo)
+               (let ((at (1- pos)))
+                 (and (not (memq (nelisp--syntax-class table text at) '(?> ?!)))
+                      (= (logand (nelisp--syntax-flags-at table text at) 8) 0))))
+    (let ((c nelisp--syntax-comment-spans))
+      (unless (and c (eq (aref c 0) text) (eq (aref c 1) table)
+                   (eql (aref c 2) lo) (eql (aref c 3) hi)
+                   (eq (aref c 6) parse-sexp-lookup-properties))
+        (setq c (vector text table lo hi lo (make-hash-table :test 'eql)
+                        parse-sexp-lookup-properties)
+              nelisp--syntax-comment-spans c))
+      (let ((p (aref c 4)) (ends (aref c 5)) (flagged (nelisp--syntax-flagged table)))
+        (while (< p pos)
+          (let* ((class (nelisp--syntax-class table text p))
+                 (e (and (or flagged (memq class '(?< ?!)))
+                         (nelisp--syntax-skip-comment table text p hi))))
+            (if e
+                (progn (puthash e p ends) (setq p e))
+              (progn
+                (cond
+                 ((memq class '(?\" ?|))
+                  (let ((term (aref text (1- p))) (closed nil))
+                    (setq p (1+ p))
+                    (while (and (not closed) (< p hi))
+                      (let ((k (nelisp--syntax-class table text p)))
+                        (cond ((memq k '(?\\ ?/)) (setq p (+ p 2)))
+                              ((if (eq class ?|) (eq k ?|) (eq (aref text (1- p)) term))
+                               (setq closed t p (1+ p)))
+                              (t (setq p (1+ p))))))
+                    (unless closed (setq p hi))))
+                 ((memq class '(?\\ ?/)) (setq p (+ p 2)))
+                 (t (setq p (1+ p))))))))
+        (aset c 4 p)
+        (gethash pos ends)))))
 
 (defvar nelisp--syntax-comment-key nil
   "Buffer, property tick and char-table epoch of the backward comment memo.")
