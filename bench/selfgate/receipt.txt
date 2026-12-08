@@ -1,0 +1,121 @@
+selfgate-receipt v1
+status: FAIL
+tree: 6faec145b55fe2b60715170bcbb595d60cdfcb61
+commit: d218708ea8ccc2b95706c6b67ca3d717d4833949
+base: eb40f71501321790acb5e01a6d3eee5368ce579e
+targets: none
+date: 2026-12-08T13:43Z
+ok vendor
+ok rust
+ok pins
+ok goldens (6 checked with GNU Emacs 31.1)
+ok par (ROWS=330 MATCH=327)
+ok size (payload 12134111, base 12142181, delta -8070)
+ok unsafe (4 <= base 4)
+FAIL ir: fa +0.31% (136314 vs 135887 Ir), limit +0.3%
+FAIL ir: dfr +2488485.00% (995434 vs 40 Ir), limit +0.3%
+ir rows: mapc +0.00% la -0.03% vp +0.00% hp +0.00% sm -0.01% dv +0.04% fa +0.31% sl +0.00% pe -0.04% native-fx +0.00% df +0.01% rd +0.00% ri -0.00% sf +0.01% mc -0.00% bs -0.01% pp +0.22% fs +0.19% fl +0.05% jp +0.03% js +0.08% sk -0.43% cs +0.00% fw -0.19% bw -0.21% cap -0.01% wtb +0.01% blv -0.01% dfv +0.00% wlp +0.00% to +0.00% spp +0.00% cmps +0.16% csv -0.01% gcp -0.01% cup +0.15% ucj +0.00% pbs +0.19% pbb -0.06% ac +0.00% ap +0.00% cb +0.00% fx +0.00% sps -7.80% aca -0.69% apr +0.01% fne -0.03% smf +0.00% smg +0.00% dcl +0.00% dcl-eval -0.00% dcl-elc -0.05% tadd +0.00% tsub -0.00% cpt +0.00% cpl -0.00% cic -0.03% cob +0.01% rmj +0.01% rmj4 +0.00% rcj +0.02% pps +0.00% ppc +0.00% dvr +0.00% dcn +0.00% sfa +0.02% fss +0.04% fxw -0.97% tbi -0.02% fxi -0.15% ad +0.00% cdv +0.06% cdf +0.02% cdl -0.06% trl -0.15% rhk -0.00% efd -0.08% dfr +2488485.00%
+ir-table:
+  mapc	81195	81196	+0.00
+  la	62560	62544	-0.03
+  vp	1302	1302	+0.00
+  hp	1341	1341	+0.00
+  sm	12903	12902	-0.01
+  dv	8399	8402	+0.04
+  fa	135887	136314	+0.31
+  sl	1918	1918	+0.00
+  pe	463236	463047	-0.04
+  native-fx	3389	3389	+0.00
+  df	721745	721825	+0.01
+  rd	37574708378	37574721168	+0.00
+  ri	1897129011	1897124015	-0.00
+  sf	766071990	766144378	+0.01
+  mc	363148112	363147229	-0.00
+  bs	502412444	502351547	-0.01
+  pp	77114888	77286311	+0.22
+  fs	735686385	737066123	+0.19
+  fl	1999463139	2000480692	+0.05
+  jp	151449623	151500543	+0.03
+  js	84933465	85004359	+0.08
+  sk	819227928	815670841	-0.43
+  cs	14796	14796	+0.00
+  fw	39682	39607	-0.19
+  bw	40008	39925	-0.21
+  cap	788663	788581	-0.01
+  wtb	1499831	1499910	+0.01
+  blv	14542	14541	-0.01
+  dfv	12894	12894	+0.00
+  wlp	12065	12065	+0.00
+  to	7845	7845	+0.00
+  spp	11210	11210	+0.00
+  cmps	51479	51563	+0.16
+  csv	125530	125516	-0.01
+  gcp	41211	41206	-0.01
+  cup	47305	47374	+0.15
+  ucj	8013	8013	+0.00
+  pbs	676514	677769	+0.19
+  pbb	12760850	12752960	-0.06
+  ac	7098	7098	+0.00
+  ap	2049	2049	+0.00
+  cb	681	681	+0.00
+  fx	4024	4024	+0.00
+  sps	108281	99837	-7.80
+  aca	489472781	486091401	-0.69
+  apr	11462059	11463618	+0.01
+  fne	82075	82052	-0.03
+  smf	14272	14272	+0.00
+  smg	21545	21545	+0.00
+  dcl	2189165	2189170	+0.00
+  dcl-eval	2870920	2870857	-0.00
+  dcl-elc	309995913	309826325	-0.05
+  tadd	85340	85341	+0.00
+  tsub	81449	81447	-0.00
+  cpt	26137662	26138248	+0.00
+  cpl	18889066	18888657	-0.00
+  cic	10118267	10115307	-0.03
+  cob	405937857	405966508	+0.01
+  rmj	31247020	31251471	+0.01
+  rmj4	124823469	124825204	+0.00
+  rcj	36600215	36606442	+0.02
+  pps	199503437	199503521	+0.00
+  ppc	305342642	305349440	+0.00
+  dvr	19269	19269	+0.00
+  dcn	19370	19370	+0.00
+  sfa	203075	203123	+0.02
+  fss	507905	508085	+0.04
+  fxw	30383387	30089469	-0.97
+  tbi	16073347	16070301	-0.02
+  fxi	214465268	214135938	-0.15
+  ad	45261	45262	+0.00
+  cdv	160571	160660	+0.06
+  cdf	639529	639629	+0.02
+  cdl	136357854	136275030	-0.06
+  trl	271304693	270889532	-0.15
+  rhk	190141	190136	-0.00
+  efd	263118	262920	-0.08
+  dfr	40	995434	+2488485.00
+notes:
+  Control measured on untouched r96 in this environment.
+  All 78 instruction-count rows within +0.3% of the control. Largest increase fs +0.194%.
+  row	pinned Ir	untouched r96 Ir	candidate Ir	candidate result
+  aca	489472781	490476398	486091401	PASS
+  cic	10118267	10120014	10115307	PASS
+  dcl	2189165	2189296	2189170	PASS
+  dcl-eval	2870920	2871127	2870857	PASS
+  dfr	40	995434	995434	FAIL
+  fa	135887	136318	136314	FAIL
+  fxw	30383387	30092927	30089469	PASS
+  jp	151449623	151448726	151500543	PASS
+  sps	108281	108354	99837	PASS
+  row	GNU golden	untouched r96 parity	candidate parity
+  par-fx-warm-dump	match	PASS	PASS
+  sps recovery target is 107950 Ir (coordinator r94); coordinator r95 measured 108289 Ir.
+  Local sps profiles measured 105842 Ir on r94 and 106495 Ir on r95 with r94’s baked interval seed.
+  The source slice visited four interval nodes on r94 and six on r95 with the same substring hook.
+  positive matched
+  broken matched
+  responsive matched
+  nca GNU 28.48 ms, NeLisp 19.58 ms, 0.69x (7 fresh processes each)
+  Fresh HOME startup timer 15.63 ms, compiler unloaded
+  The filename golden failed on untouched r96 under restricted process state and for compressed fixtures.
+  The dynamic reader logged an unsupported synthetic function without a warnings buffer and cleaned worker and probe directories after completion and cancellation.
