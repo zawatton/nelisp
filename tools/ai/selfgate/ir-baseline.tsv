@@ -90,3 +90,7 @@ dcn	20000	0
 sfa	2000	286147
 fss	2000	667911
 fxw	1	30381694
+# Tramp rows on r92 (431f77b5d), Callgrind 3.24.0, three fresh alternating N=0/N=iterations pairs.
+# Per-call ranges: trl 273075897..273077678, rhk 214333..214337.
+trl	5	273076662
+rhk	2000	214334
