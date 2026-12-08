@@ -20,6 +20,7 @@
 #   par      every par row runs against the baked runtime dump and matches
 #            its .gnu golden (tools/ai/selfgate/run-par-dump-rows.py); rows
 #            that passed on BASE_REF and fail here are reported as LOST
+#   bare     cl-subseq and both artifact compiler kinds in a fresh bare boot
 #   size     make binary-size-ratchet
 #   unsafe   make unsafe-inventory
 #   ir       every row in tools/ai/selfgate/ir-baseline.tsv (row sk loads a
@@ -109,6 +110,14 @@ EOF
   lost=$(comm -23 <(echo $bad | tr ' ' '\n' | sort -u | sed '/^$/d') <(echo $known | tr ' ' '\n' | sort -u))
   if [ -n "$lost" ]; then fail "par: rows failing that pass on the base: $(echo $lost)"
   else note "ok par ($(tail -1 "$work/par.log"))"; fi
+fi
+
+# --- bare boot ------------------------------------------------------------
+if bash tools/ai/selfgate/run-bare-boot-rows.sh "$PWD" "$PWD/target/nelisp" > "$work/bare.log" 2>&1; then
+  note "ok bare boot ($(awk '/^PASS / { print $2 }' "$work/bare.log" | paste -sd ' '))"
+else
+  fail "bare boot: $(awk '/^FAIL / { print $2 }' "$work/bare.log" | paste -sd ' ')"
+  cat "$work/bare.log" >&2
 fi
 
 # --- size and unsafe ------------------------------------------------------

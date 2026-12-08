@@ -12,6 +12,7 @@
 ;; Declared special so the version-pin test can dynamically bind it even
 ;; when `nelisp-cli' (which `defvar's it with a value) is not loaded.
 (defvar nelisp--cli-version)
+(defvar nelisp-aot-compiler--runtime-entry-params)
 (declare-function nelisp-cli-main "nelisp-cli" (argv))
 
 (ert-deftest nelisp-artifact/write-pair-post-commit-cleanup-failure-is-success ()
@@ -921,8 +922,9 @@ compile."
   "Opportunistic `.neln' compile preserves coverage when batch compile fails."
   (let* ((forms '((defun opp-mixed-a (x) (+ x 1))
                   (defun opp-mixed-b (x) (unsupported-native x))))
+         (nelisp-aot-compiler--runtime-entry-params nil)
          (link-count 0)
-         (probe-count 0)
+         (probe-entry-modes nil)
          (native nil))
     (cl-letf (((symbol-function 'nelisp-artifact--ensure-native-compiler)
                (lambda () t))
@@ -944,7 +946,7 @@ compile."
                          :extern-symbols nil))))
               ((symbol-function 'nelisp-aot-compile-to-object)
                (lambda (form path &rest _args)
-                 (setq probe-count (1+ probe-count))
+                 (push nelisp-aot-compiler--runtime-entry-params probe-entry-modes)
                  (if (eq (nth 1 form) 'opp-mixed-a)
                      (write-region "OBJ" nil path nil 'silent)
                    (error "unsupported"))))
@@ -955,7 +957,7 @@ compile."
             (nelisp-artifact--native-compile-section
              forms nil 'opportunistic))
       (should (= link-count 2))
-      (should (= probe-count 2))
+      (should (equal probe-entry-modes '(t t)))
       (should (equal (plist-get native :symbols) '("opp-mixed-a")))
       (should (equal nelisp-artifact--last-native-compile-report
                      '((:name "opp-mixed-a" :native t)
