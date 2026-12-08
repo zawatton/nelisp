@@ -1048,6 +1048,7 @@ vector is shared and must not be modified."
       map)))
 
 (declare-function nelisp--syntax-scan-ascii nil (table))
+(declare-function nelisp-syntax-table-properties-p nil (&optional include-overlays))
 
 (defun emacs-syntax-table--skip-syntaxes (forward syntax limit)
   "GNU `skip_syntaxes': skip classes in SYNTAX from point, return the distance."
@@ -1072,8 +1073,15 @@ vector is shared and must not be modified."
                            (or emacs-syntax-table--standard-char-table
                                (emacs-syntax-table-standard))
                          (emacs-syntax-table-current))))
+            (buffer (and (fboundp 'nelisp-buffer-p) (current-buffer)))
+            (text (and buffer (nelisp-buffer-p buffer) (nelisp-buffer-string buffer)))
             (plsp (and (boundp 'parse-sexp-lookup-properties)
-                       parse-sexp-lookup-properties))
+                       parse-sexp-lookup-properties
+                       (or (not text)
+                           (bound-and-true-p default-text-properties)
+                           (bound-and-true-p char-property-alias-alist)
+                           (not (fboundp 'nelisp-syntax-table-properties-p))
+                           (nelisp-syntax-table-properties-p t))))
             (ascii (and (not plsp) (fboundp 'nelisp--syntax-scan-ascii)
                         (nelisp--syntax-scan-ascii table)))
             (pos start) (c nil) (e nil))
@@ -1082,7 +1090,7 @@ vector is shared and must not be modified."
         (if forward
             (while (and (< pos limit)
                         (progn
-                          (setq c (char-after pos))
+                          (setq c (if text (aref text (1- pos)) (char-after pos)))
                           (setq e (cond (plsp (emacs-syntax-table--skip-prop-entry table pos c))
                                           ((and ascii (< c 128)) (aref ascii c))
                                           (t (aref table c))))
@@ -1090,7 +1098,7 @@ vector is shared and must not be modified."
               (setq pos (1+ pos)))
           (while (and (> pos limit)
                       (progn
-                        (setq c (char-after (1- pos)))
+                        (setq c (if text (aref text (- pos 2)) (char-after (1- pos))))
                         (setq e (cond (plsp (emacs-syntax-table--skip-prop-entry table (1- pos) c))
                                         ((and ascii (< c 128)) (aref ascii c))
                                         (t (aref table c))))
