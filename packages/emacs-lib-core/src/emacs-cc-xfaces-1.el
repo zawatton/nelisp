@@ -263,7 +263,10 @@
         (progn
           (setq emacs-cc-xfaces-1-change-tick (1+ emacs-cc-xfaces-1-change-tick))
           (emacs-cc-xfaces-1--set-attribute face attr value t)
-          (dolist (target (frame-list))
+          ;; GNU's xfaces.c walks the internal frame list directly.
+          (dolist (target (if (fboundp 'emacs-frame--runtime-frame-list)
+                              (emacs-frame--runtime-frame-list)
+                            (frame-list)))
             (emacs-cc-xfaces-1--set-attribute face attr value target))
           face)
       (emacs-cc-xfaces-1--set-attribute face attr value frame)))
