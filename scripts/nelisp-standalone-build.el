@@ -49849,7 +49849,7 @@ before feat/windows-spawn; Windows targets get a CreateProcessW spawn-model
     ;; leaves that word free after the result at +128..159.  Main evaluation
     ;; uses a dedicated zero-filled BSS word, outside the GC arena.
     (defun nl_ct_head_slot (env)
-      (if (= (if (= (heap-read-u64 (data-addr nl_thread_registry) 0) 0) 0 (nl_thread_registry_find env)) 0)
+      (if (= (if (= (ptr-read-u64 (data-addr nl_thread_registry) 0) 0) 0 (nl_thread_registry_find env)) 0)
           (data-addr nl_catch_head)
         (+ env 160)))
     ;; Each link is a registered root slot tagged as an integer: payload +8
@@ -49857,21 +49857,20 @@ before feat/windows-spawn; Windows targets get a CreateProcessW spawn-model
     ;; collector ignores those integer metadata words, while the separately
     ;; registered tag remains live.  No arena scratch link survives a GC.
     (defun nl_ct_target_p (node tagw)
-      ;; GNU deliberately forbids throwing to nil, including catch nil.
-      ;; Doc 216 S6.2: NODE+16 is the catch's tag -- a WORD for a
-      ;; special-form catch, a 32-byte tag slot for a bytecode or native one.
-      (if (if (= (sexp-tag tagw) 0) 1 (= node 0)) 0
-        (if (= (nl_ct_tag_eq_w (heap-read-u64 node 16) tagw) 1) 1
-          (nl_ct_target_p (heap-read-u64 node 8) tagw))))
-    ;; EQ on two tags, each a WORD or a 32-byte tag slot: the same WORD,
-    ;; else the view comparison of `nl_ct_tag_eq' with each side as a view
-    ;; (`nl_val_load' materializes an immediate, direct cons or vectorlike
-    ;; into scratch), so a bytecode catch's fixnum view matches a throw's
-    ;; fixnum WORD and symbol views compare by symbol.
+      ;; Fthrow (eval.c) excludes bare nil once, then searches by EQ.
+      ;; NODE is a raw handler record. Its tag can be a WORD or a rooted view.
+      (if (= (sexp-tag tagw) 0) 0
+        (let* ((cursor node) (found 0))
+          (seq
+           (while (and (/= cursor 0) (= found 0))
+             (if (= (wf_bytecode_w_eqw (ptr-read-u64 cursor 16) tagw) 1)
+                 (setq found 1)
+               (setq cursor (ptr-read-u64 cursor 8))))
+           found))))
+    ;; The existing WORD EQ also understands legacy tag views and honors
+    ;; `symbols-with-pos-enabled' when comparing a positioned catch tag.
     (defun nl_ct_tag_eq_w (a b)
-      (if (= a b) 1
-        (nl_ct_tag_eq (nl_val_load a (alloc-bytes 32 8))
-                      (nl_val_load b (alloc-bytes 32 8)))))
+      (wf_bytecode_w_eqw a b))
     ;; Shared raw-v1 handler ABI for evaluator, VM and U8b native code.
     ;; Push: ENV, rooted TAG_SLOT, integer metadata root NODE (32 bytes).
     ;; Pop: ENV, NODE in strict LIFO order, before releasing either root.
@@ -49979,7 +49978,7 @@ before feat/windows-spawn; Windows targets get a CreateProcessW spawn-model
     ;; Fthrow (eval.c): the innermost catch for TAGW, else (no-catch TAG
     ;; VALUE).  Answers 1: an exit or a signal is stashed.
     (defun nl_ct_throw_words (env tagw valw)
-      (if (= (nl_ct_target_p (heap-read-u64 (nl_ct_head_slot env) 0) tagw) 0)
+      (if (= (nl_ct_target_p (ptr-read-u64 (nl_ct_head_slot env) 0) tagw) 0)
           (nl_ct_no_catch env tagw valw)
         (seq (nl_exit_raise_w 2 tagw valw) 1)))
     (defun nl_ct_throw_after_tag (tagw args env roots)
@@ -50011,55 +50010,6 @@ before feat/windows-spawn; Windows targets get a CreateProcessW spawn-model
     (defun nl_sf_throw (args env out _pad)
       (nl_abi_word_to_rc (nl_sf_throw_w args env 0 0) out))
     ;;================= CATCH =================
-    ;; Generic `eq' tag-match helper.  `nl_ct_catch_check_tag' used to reuse
-    ;; `nelisp_eq_symbol' for the tag comparison, but that primitive
-    ;; tag-checks BOTH operands as `Sexp::Symbol' (tag 4) and unconditionally
-    ;; returns "not equal" whenever either side isn't a Symbol box.  `t' and
-    ;; `nil' are NOT Symbol boxes in this runtime -- they self-evaluate to the
-    ;; dedicated `Sexp::T' (tag 1) / `Sexp::Nil' (tag 0) singletons -- so
-    ;; `(catch t (throw t ...))' / `(catch nil (throw nil ...))' always
-    ;; mismatched and fell through to the top-level `no-catch' handler.
-    ;; `nl_ct_tag_eq' mirrors the full `nl_sexp_eq' tag-dispatch (see
-    ;; `nelisp-cc-sexp-eq--source' in lisp/nelisp-cc-sexp-eq.el) inline, using
-    ;; the same `sexp-tag'/`symbol-eq'/`str-eq'/`sexp-int-unwrap'/
-    ;; `sexp-payload-ptr' grammar ops already used elsewhere in this file, so
-    ;; every catch tag type (nil/t/int/float/symbol/str/boxed) compares
-    ;; correctly.  Arity 2 (even), no `extern-call' -- matches this unit's
-    ;; calling convention.
-    (defun nl_ct_tag_eq (a b)
-      (if (= (sexp-tag a) (sexp-tag b))
-          (if (= (sexp-tag a) 2)
-              (if (= (sexp-int-unwrap a) (sexp-int-unwrap b)) 1 0)
-            (if (= (sexp-tag a) 4)
-                (symbol-eq a b)
-              ;; Doc 201 §6.17: a string tag matches by identity (buffer
-              ;; pointer + length, the `bf_eq2' test), not by contents -- a
-              ;; `throw' to an equal-but-distinct string has no catcher in
-              ;; Emacs and signals `no-catch'.
-              (if (= (sexp-tag a) 5)
-                  (if (= (heap-sexp-length a) (heap-sexp-length b))
-                      (if (= (heap-sexp-length a) 0)
-                          1
-                        (if (= (heap-sexp-data a) (heap-sexp-data b)) 1 0))
-                    0)
-                (if (= (sexp-tag a) 14)
-                    (if (= (heap-sexp-length a) (heap-sexp-length b))
-                        (if (= (heap-sexp-length a) 0)
-                            1
-                          (if (= (heap-sexp-data a) (heap-sexp-data b)) 1 0))
-                      0)
-                (if (= (sexp-tag a) 3)
-                    (if (= (sexp-int-unwrap a) (sexp-int-unwrap b)) 1 0)
-                  (if (= (sexp-tag a) 0)
-                      1
-                    (if (= (sexp-tag a) 1)
-                        1
-                      ;; sexp-payload-ptr is Cons-only; other boxed tags
-                      ;; must use the same identity words as VM bf_eq2.
-                      (if (= (sexp-tag a) 13)
-                          (if (= (heap-sexp-data a) (heap-sexp-data b)) 1 0)
-                        (if (= (heap-sexp-payload a) (heap-sexp-payload b)) 1 0)))))))))
-        0))
     ;; The thrown value owns a fresh box before the reused stash is cleared.
     ;; Boxed atoms are valid WORDs too; retain their physical representation
     ;; rather than decoding the copied box into an immediate. No safepoint
@@ -50090,9 +50040,8 @@ before feat/windows-spawn; Windows targets get a CreateProcessW spawn-model
     ;; body), through the legacy adapter.
     ;; TAG_SLOT holds the evaluated catch tag for the whole body evaluation, so
     ;; it has to be a GC root.  As an `alloc-bytes' scratch a collection inside
-    ;; the body freed it, `nl_ct_tag_eq' then compared a `throw' against a
-    ;; blanked slot and answered no-match, and the throw escaped its own
-    ;; `catch' as `no-catch' -- no crash, just a wrong answer.
+    ;; the body freed it. The comparison then read a blanked slot and the
+    ;; throw escaped its own `catch' as `no-catch'.
     (defun nl_sf_catch_run_w (args env node root_mark)
       ;; NODE is the catch's three-WORD frame (`nl_ct_active_prepare_w').
       (nl_ct_root_finish

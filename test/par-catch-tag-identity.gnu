@@ -1,0 +1,5 @@
+(nil :value no-catch no-catch no-catch (:outer :value) :value)
+(t :value :value :value :value (:outer :value) :value)
+(nil :value no-catch no-catch no-catch (:outer :value) :value)
+(t :value :value :value :value (:outer :value) :value)
+(no-catch :value no-catch :value no-catch)

@@ -426,7 +426,6 @@ scripts/nelisp-standalone-build.el	nl_compact_rw_legacy_slot	unresolved-numeric	
 scripts/nelisp-standalone-build.el	nl_compact_rw_slot	unresolved-numeric	0	pending	Added after the last ledger refresh; not yet audited. Earlier rows for this function (tag-test-bound-sym, walked) went stale when its tag-test shape changed; re-audit.
 scripts/nelisp-standalone-build.el	nl_compact_rw_word	unresolved-numeric	0	pending	Added after the last ledger refresh; not yet audited.
 scripts/nelisp-standalone-build.el	nl_compact_unpin_root	unresolved-numeric	0	n-a	This compares GC header mark-state 5 for a pinned root, not a Sexp tag.
-scripts/nelisp-standalone-build.el	nl_ct_tag_eq	tag-test-sexp-tag	0	walked	Read this Sexp string dispatch and added the applicable layout-identical tag-14/tag-15 arm(s).
 scripts/nelisp-standalone-build.el	nl_directcall_id	unresolved-numeric	0	pending	Added after the last ledger refresh; not yet audited.
 scripts/nelisp-standalone-build.el	nl_directcall_id	unresolved-numeric	1	pending	Added after the last ledger refresh; not yet audited.
 scripts/nelisp-standalone-build.el	nl_directcall_id	unresolved-numeric	2	pending	Added after the last ledger refresh; not yet audited.

@@ -148,6 +148,11 @@ case " $targets " in
       fail "spp tier: expected baked string-prefix-p bytecode"
     fi ;;
 esac
+ir_profile() {
+  ( ulimit -v 8388608; SELFGATE_ROW=$1 SELFGATE_N=$2 taskset -c "${cpus%%[,-]*}" \
+      valgrind --tool=callgrind --callgrind-out-file=/dev/null target/nelisp \
+      --cold-load-from build/nemacs-runtime.dump --eval "$3" </dev/null 2>&1 )
+}
 ir_once() {
   case "$1" in
     cdv|cdf|cdl)
@@ -163,12 +168,21 @@ ir_once() {
   case "$1" in
     tbi) extra=" (load \"$PWD/tools/ai/selfgate/ir-tbi-row.el\" nil t t)" ;;
     dvr|dcn) extra=" (load \"$PWD/tools/ai/selfgate/ir-definer-rows.el\" nil t t)" ;;
+    oep)
+      export SELFGATE_OEPDIR=$work/oep
+      mkdir -p "$SELFGATE_OEPDIR" || return
+      extra=" (load \"$PWD/tools/ai/selfgate/ir-org-rows.el\" nil t t)" ;;
   esac
-  ( ulimit -v 8388608; SELFGATE_ROW=$1 SELFGATE_N=$2 taskset -c "${cpus%%[,-]*}" \
-      valgrind --tool=callgrind --callgrind-out-file=/dev/null target/nelisp \
-      --cold-load-from build/nemacs-runtime.dump \
-      --eval "(progn (nemacs-runtime-dump-reinit) (load \"$PWD/tools/ai/selfgate/ir-rows.el\" nil t t)$extra (selfgate-run))" \
-      </dev/null 2>&1 ) | grep -a 'refs:' | awk '{gsub(",","",$NF); print $NF}'
+  local form="(progn (nemacs-runtime-dump-reinit) (load \"$PWD/tools/ai/selfgate/ir-rows.el\" nil t t)$extra (selfgate-run))"
+  {
+    if [ "$1" = oep ]; then
+      local output
+      output=$(ir_profile "$1" "$2" "$form") || return
+      printf '%s\n' "$output"
+    else
+      ir_profile "$1" "$2" "$form"
+    fi
+  } | grep -a 'refs:' | awk '{gsub(",","",$NF); print $NF}'
 }
 # Row sk loads generated sources; generate them outside the measured process.
 export SELFGATE_SKDIR=$work/sk

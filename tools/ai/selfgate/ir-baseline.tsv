@@ -100,3 +100,5 @@ trl	5	271304693
 rhk	2000	190141
 efd	4000	263118
 dfr	150	40
+# Org parse, measured on untouched eb40f7150 with the byte-compiled step.
+oep	5	381886973
