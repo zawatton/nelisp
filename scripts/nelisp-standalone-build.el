@@ -79110,6 +79110,18 @@ retains the checkout default. Application outputs still go to OUTPUT."
     ;; byte FOUND = character CS; HUNI 1 means one byte per character.
     (defun m5_rx_cp (tp huni found cs p)
       (if (= huni 1) p (+ cs (nl_gb_leads tp found p))))
+    ;; Width of a match at POS for [^[:ascii:]] (CLASS 0) or
+    ;; [[:nonascii:]] (CLASS 1).  The latter excludes raw 8-bit bytes.
+    (defun m5_rx_high_width (tp pos lim huni class)
+      (if (>= pos lim) 0
+        (let* ((b (heap-read-u8 tp pos)))
+          (if (< b 128) 0
+            (if (= huni 1) (if (= class 0) 1 0)
+              (if (< b 192) 0
+                (let* ((decoded (nl_gb_dec tp pos lim)))
+                  (if (< decoded 0) -2
+                    (if (if (= class 0) 0 (>= (sar decoded 3) 4194176))
+                        0 (logand decoded 7))))))))))
     ;; Run the program from word PC0 at byte POS0.  Answers the end byte, -1
     ;; (no match here; the registers are restored) or -2 (decline).
     (defun m5_rx_run (pp tp n lim pc0 pos0 sc sm huni)
@@ -79285,7 +79297,16 @@ retains the checkout default. Application outputs still go to OUTPUT."
                                                                  (setq failing 1)
                                                                (seq (setq pos (+ pos (logand decoded 7)))
                                                                     (setq pc (+ pc 4))))))))
-                                                   (setq res -2))))))))))))))))))))))
+                                                   (if (= op 27)
+                                                       (let* ((width (m5_rx_high_width
+                                                                      tp pos lim huni
+                                                                      (m5_rx_w pp (+ pc 1)))))
+                                                         (if (> width 0)
+                                                             (seq (setq pos (+ pos width))
+                                                                  (setq pc (+ pc 2)))
+                                                           (if (= width 0) (setq failing 1)
+                                                             (setq res -2))))
+                                                     (setq res -2)))))))))))))))))))))))
          res)))
     ;; PROG hay START LIMIT FLAGS(1 = only at START) CAPVEC SCRATCH; see above.
     ;; Negative LIM encodes one less than the negated backward start bound.
@@ -79342,6 +79363,12 @@ retains the checkout default. Application outputs still go to OUTPUT."
                                     (if (> lb hnb) -2
                                       (seq
                                        (if (= data 0) 0 (nl_gb_cache r start sb))
+                                       (if (= (logand pflags 512) 0) 0
+                                         (if (if (< lower 0) (= (logand flags 1) 0) 0)
+                                             (let* ((first (m5_rx_next_high tp sb lb)))
+                                               ;; All skipped bytes are ASCII.
+                                               (seq (setq start (+ start (- first sb)))
+                                                    (setq sb first))) 0))
                                        (m5_rx_scan pp tp hay start sb
                                                    (if (>= lower 0) sb lb)
                                                    flags capw sc
@@ -79374,6 +79401,15 @@ retains the checkout default. Application outputs still go to OUTPUT."
        (while (if (< i limit) (/= (heap-read-u8 tp i) 10) 0)
          (setq i (+ i 1)))
        (+ i 1)))
+    ;; Scan a bounded span eight bytes at a time up to its first high bit.
+    (defun m5_rx_next_high (tp i limit)
+      (seq
+       (while (if (<= (+ i 8) limit)
+                  (= (logand (ptr-read-u64 tp i) -9187201950435737472) 0) 0)
+         (setq i (+ i 8)))
+       (while (if (< i limit) (< (heap-read-u8 tp i) 128) 0)
+         (setq i (+ i 1)))
+       i))
     (defun m5_rx_scan (pp tp hay start sb lb flags capw sc lower r data)
       (let* ((rb sc)
              (hnb (m5_strlen hay))

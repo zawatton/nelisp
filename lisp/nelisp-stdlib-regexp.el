@@ -2636,7 +2636,7 @@ an ASCII literal are tested with the same canonical ASCII set bitmap."
 ;;   [0] total registers  [1] groups  [2] flags (1 anchored at \=`, 2 first-byte
 ;;   map usable, 4 fold, 8 non-ASCII literal (text must be multibyte), 16 uses
 ;;   the syntax map, 128 proved ASCII starts except simple fold partners,
-;;   256 BOL prefix starts only with ASCII)
+;;   256 BOL prefix starts only with ASCII, 512 single negated ASCII class)
 ;;   [3] entry word  [4] literal probe  [5..36] first map
 ;;   [37..] code.
 ;; The probe stores up to three required ASCII bytes (low 24 bits), their
@@ -2663,6 +2663,8 @@ an ASCII literal are tested with the same canonical ASCII set bitmap."
 ;; 24 WIDE-SET m0..m31 (128 bytes) consumes a character outside an ASCII set.
 ;; It uses normal branch backtracking, whose offsets are character boundaries.
 ;; 25 DOT-STAR consumes to newline or bound and backtracks by characters.
+;; 26 UNICODE-RANGE LO HI NEG matches a character in (or outside) a range.
+;; 27 HIGH-CLASS CLASS matches [^[:ascii:]] (0) or [[:nonascii:]] (1).
 (defvar nlre--nat-code nil)
 (defvar nlre--nat-pc 0)
 (defvar nlre--nat-ng 1)
@@ -2785,6 +2787,12 @@ an ASCII literal are tested with the same canonical ASCII set bitmap."
            (let ((map (nlre--nat-set-map node)))
              (and (= 1 (aref map ?k)) (= 1 (aref map ?s)))))))
 
+(defun nlre--nat-high-class (node)
+  "Return the native operand for a set containing only a non-ASCII class."
+  (when (and (eq (car node) :set) (null (nth 2 node)))
+    (cond ((and (nth 1 node) (equal (nth 3 node) '("ascii"))) 0)
+          ((and (not (nth 1 node)) (equal (nth 3 node) '("nonascii"))) 1))))
+
 (defun nlre--nat-atom-words (node)
   "Return the program words of single-character NODE, or nil."
   (let ((tag (car node)))
@@ -2796,7 +2804,8 @@ an ASCII literal are tested with the same canonical ASCII set bitmap."
             (list 2 (if (<= c ?Z) (+ c 32) c) (if (>= c ?a) (- c 32) c))
           (list 1 c))))
      ((and (eq tag :set) (not (nlre--nat-wide-set-p node))
-           (not (nlre--nat-unicode-range node)))
+           (not (nlre--nat-unicode-range node))
+           (null (nlre--nat-high-class node)))
       (when (and (not nlre--nat-allow-cls)
                  (or (member "space" (nth 3 node)) (member "word" (nth 3 node))))
         (nlre--nat-decline))
@@ -2889,8 +2898,10 @@ an ASCII literal are tested with the same canonical ASCII set bitmap."
 
 (defun nlre--nat-node (node)
   (let* ((tag (car node))
-         (range (and (eq tag :set) (nlre--nat-unicode-range node))))
+         (range (and (eq tag :set) (nlre--nat-unicode-range node)))
+         (high-class (nlre--nat-high-class node)))
     (cond
+     (high-class (nlre--nat-emit 27 high-class))
      (range
       (setq nlre--nat-nonascii t)
       (nlre--nat-emit 26 (car range) (cdr range) (if (nth 1 node) 1 0)))
@@ -3148,6 +3159,11 @@ an ASCII literal are tested with the same canonical ASCII set bitmap."
         (when (> nlre--nat-ng 100) (nlre--nat-decline))
         (nlre--nat-node ast)
         (nlre--nat-emit 0)
+        ;; This program is exactly one negated ASCII class and ACCEPT.
+        (when (and (= nlre--nat-pc (+ nlre--nat-header 3))
+                   (= (aref nlre--nat-code nlre--nat-header) 27)
+                   (= (aref nlre--nat-code (1+ nlre--nat-header)) 0))
+          (setq flags (logior flags 512)))
         (unless (nlre--nat-first-node ast fm)
           (setq flags (logior flags 2))
           ;; A broad first map cannot skip high bytes. Reuse the portable
