@@ -1,9 +1,25 @@
-;;; nelisp-comp-backend.el --- Lower finalized GNU LIMPLE leaves -*- lexical-binding: t; -*-
+;;; nelisp-comp-backend.el --- Lower finalized GNU LIMPLE units -*- lexical-binding: t; -*-
 
 (require 'comp)
 (require 'nelisp-eln-emitter)
 (require 'nelisp-comp-limple)
 (require 'nelisp-eln-limple-code)
+
+(defvar nelisp-comp-backend--operator-lowerers nil)
+
+;; Each (OPERATOR . LOWERER) calls LOWERER with the complete source
+;; instruction, including OPERATOR. LOWERER returns one machine-plan
+;; instruction, or nil for an annotation. The function, block and frame
+;; bindings in nelisp-comp-limple.el are active. Use its value, local and
+;; label helpers to resolve operands. A new plan instruction also needs a
+;; matching validator and encoder in nelisp-eln-limple-code--extensions.
+(dolist (operator '(setimm set call callref direct-call direct-callref
+                    jump cond-jump cond-jump-narg-leq return unreachable
+                    set-par-to-local set-args-to-local set-rest-args-to-local
+                    inc-args comment assume phi))
+  (unless (assq operator nelisp-comp-backend--operator-lowerers)
+    (push (cons operator #'nelisp-comp-limple--ordinary-insn)
+          nelisp-comp-backend--operator-lowerers)))
 
 (defun nelisp-comp-backend--instructions (block)
   "Return instructions in BLOCK, omitting analysis annotations."

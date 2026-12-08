@@ -1,6 +1,7 @@
 ;;; nelisp-comp-limple.el --- Normalize finalized GNU LIMPLE -*- lexical-binding: t; -*-
 
 (require 'comp)
+(require 'nelisp-eln-limple-code)
 
 (defconst nelisp-comp-limple--runtime-helpers
   '(push_handler pop_handler fetch_handler setjmp specbind helper_unbind_n
@@ -20,6 +21,7 @@
 (defvar nelisp-comp-limple--constants)
 (defvar nelisp-comp-limple--relocations)
 (defvar nelisp-comp-limple--call-width)
+(defvar nelisp-comp-backend--operator-lowerers)
 
 (defun nelisp-comp-limple--error (reason)
   (signal 'native-ice
@@ -92,8 +94,13 @@
             (mapcar #'nelisp-comp-limple--value arguments)))))
 
 (defun nelisp-comp-limple--insn (instruction)
-  (let ((nelisp-comp-limple--instruction instruction))
-    (pcase instruction
+  (let ((nelisp-comp-limple--instruction instruction)
+        (lower (cdr (assq (car instruction) nelisp-comp-backend--operator-lowerers))))
+    (unless lower (nelisp-comp-limple--error "Unsupported LIMPLE instruction"))
+    (funcall lower instruction)))
+
+(defun nelisp-comp-limple--ordinary-insn (instruction)
+  (pcase instruction
       ('(inc-args) '(advance))
       (`(set-par-to-local ,dst ,index)
        (unless (and (natnump index) (< index nelisp-comp-limple--arity))
@@ -143,14 +150,13 @@
       (`(return ,value) (list 'return (nelisp-comp-limple--value value)))
       ('(unreachable) (list 'return (nelisp-comp-limple--constant nil)))
       (`(,(or 'comment 'assume 'phi) . ,_) nil)
-      (_ (nelisp-comp-limple--error "Unsupported LIMPLE instruction")))))
+      (_ (nelisp-comp-limple--error "Unsupported LIMPLE instruction"))))
 
 (defun nelisp-comp-limple--block (label block)
   (let ((nelisp-comp-limple--block label)
         (instructions (delq nil (mapcar #'nelisp-comp-limple--insn
                                          (comp-block-insns block)))))
-    (unless (memq (caar (last instructions))
-                  '(jump branch-nil branch-eq branch-nargs return))
+    (unless (nelisp-eln-limple-code-terminator-p (caar (last instructions)))
       (nelisp-comp-limple--error "LIMPLE block has no terminating edge"))
     (cons label instructions)))
 
@@ -160,7 +166,10 @@
         (nelisp-comp-limple--instruction nil))
     (unless (comp-func-l-p function)
       (nelisp-comp-limple--error "Dynamic LIMPLE function is unsupported"))
-    (when (comp-func-has-non-local function)
+    (when (and (comp-func-has-non-local function)
+               (not (cl-every
+                     (lambda (op) (assq op nelisp-comp-backend--operator-lowerers))
+                     '(push-handler pop-handler fetch-handler))))
       (nelisp-comp-limple--error "LIMPLE function needs nonlocal exit handlers"))
     (let* ((args (comp-func-l-args function))
            (minimum (comp-args-base-min args))

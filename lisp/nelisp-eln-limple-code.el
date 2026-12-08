@@ -6,6 +6,17 @@
 (defconst nelisp-eln-limple-code-imports
   '("nl_root_pin_slot_v2" "nl_native_funcall_v2" "nl_native_poll_v2"))
 
+(defvar nelisp-eln-limple-code--extensions nil)
+
+;; Entries are (OPERATOR :validate VALIDATE :emit EMIT :terminator BOOL).
+;; VALIDATE takes (PLAN INSTRUCTION SLOT-P EDGE-P) and must approve the
+;; operands for both compilation and file admission. EMIT takes (BUFFER
+;; PLAN INSTRUCTION EXIT-LABEL FAULT-LABEL) and appends deterministic bytes.
+(defun nelisp-eln-limple-code-terminator-p (operator)
+  (or (memq operator '(return jump branch-nil branch-eq branch-nargs))
+      (plist-get (cdr (assq operator nelisp-eln-limple-code--extensions))
+                 :terminator)))
+
 (defun nelisp-eln-limple-code--slot-rax (buffer slot word store)
   ;; RAX transfers one word to or from the boxed root at RBX+32*SLOT.
   (nelisp-asm-x86_64-emit-bytes
@@ -91,7 +102,12 @@
        (nelisp-asm-x86_64-mov-reg-mem-disp8 buffer 'rax 'r14 (* 8 word))
        (nelisp-eln-limple-code--slot-rax buffer dst word t)))
     (`(rest ,dst)
-     (nelisp-eln-limple-code--move buffer dst (plist-get plan :arity)))))
+     (nelisp-eln-limple-code--move buffer dst (plist-get plan :arity)))
+    (_ (let ((emit (plist-get
+                    (cdr (assq (car instruction) nelisp-eln-limple-code--extensions))
+                    :emit)))
+         (unless emit (error "ELN LIMPLE: missing machine encoder"))
+         (funcall emit buffer plan instruction exit fault)))))
 
 (defun nelisp-eln-limple-code--validate (plan)
   "Check PLAN's frame bounds, instructions and control flow."
@@ -129,8 +145,7 @@
                  unless
                  (and (< size 65536) (proper-list-p insn)
                       (eq (null tail)
-                          (and (memq (car insn)
-                                     '(return jump branch-nil branch-eq branch-nargs)) t))
+                          (and (nelisp-eln-limple-code-terminator-p (car insn)) t))
                       (pcase insn
                         (`(move ,a ,b) (and (slot a) (slot b)))
                         (`(invoke ,dst ,callee ,args)
@@ -149,7 +164,12 @@
                          (and nargs (natnump n) (< n arity) (edge yes) (edge no)))
                         ('(advance) nargs)
                         (`(argument ,a) (and nargs (slot a)))
-                        (`(rest ,a) (and rest (slot a)))))
+                        (`(rest ,a) (and rest (slot a)))
+                        (_ (let ((validate
+                                  (plist-get (cdr (assq (car insn)
+                                                       nelisp-eln-limple-code--extensions))
+                                             :validate)))
+                             (and validate (funcall validate plan insn #'slot #'edge))))))
                  do (error "ELN LIMPLE: invalid machine operand in %s" name))))))
 
 (defun nelisp-eln-limple-code-function (plan)
