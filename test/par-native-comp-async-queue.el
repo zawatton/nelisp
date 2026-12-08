@@ -63,6 +63,11 @@
           (unless (eq available expected)
             (error "Availability %S differs from expected %S" available expected))
           (dolist (file (list a b c d))
+            (when local
+              (with-current-buffer comp-async-buffer-name
+                (let ((message (if expected "compiled to " "retaining Lisp code (")))
+                  (unless (string-search (concat file ": " message) (buffer-string))
+                    (error "Missing worker outcome in the async log for %s" file)))))
             (let* ((relative (comp-el-to-eln-rel-filename file))
                    (output (expand-file-name relative
                                             (expand-file-name comp-native-version-dir cache))))

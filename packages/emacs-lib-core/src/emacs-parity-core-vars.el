@@ -117,11 +117,12 @@ configure-time feature list, so it is empty, as for a minimal build."))
   (when (or (not (boundp 'native-comp-eln-load-path))
             (eq native-comp-eln-load-path nelisp--default-eln-load-path))
     (setq nelisp--default-eln-load-path
-          ;; GNU prunes unfamiliar ABI directories inside its own root.
-          (list (expand-file-name "nelisp/eln-cache/" (or (bound-and-true-p user-emacs-directory)
-                                                    "~/.emacs.d/"))
-                (expand-file-name "../native-lisp/" (or (bound-and-true-p data-directory)
-                                                       default-directory)))
+          (list (expand-file-name "eln-cache/" (or (bound-and-true-p user-emacs-directory)
+                                                  "~/.emacs.d/"))
+                (let ((tree (expand-file-name "../vendor/" invocation-directory)))
+                  (if (file-directory-p tree)
+                      (expand-file-name "native-lisp/" tree)
+                    (expand-file-name "../native-lisp/" invocation-directory))))
           native-comp-eln-load-path nelisp--default-eln-load-path)))
 
 ;; treesit.c supplies the registry before Lisp mode autoloads populate it.

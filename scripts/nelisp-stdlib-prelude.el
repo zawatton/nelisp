@@ -29960,12 +29960,16 @@ START and END select the text.  BINARY requests a unibyte digest."
       (error "Invalid algorithm arg: %s" algorithm))
     ;; GNU hashes a multibyte text's encoded bytes; eight-bit raw-byte
     ;; chars (#x3FFF80..#x3FFFFF) encode back to their single bytes.
-    (when (multibyte-string-p text)
+    (when (and (multibyte-string-p text)
+               (not (and (eq algorithm 'md5) (fboundp 'nelisp--md5-bytes))))
       (setq text (encode-coding-string text 'utf-8-unix)))
     (let ((digest
            (cond
             ((and (eq algorithm 'sha256) (fboundp 'nelisp--sha256))
              (nelisp--sha256 text))
+            ((and (eq algorithm 'md5) (fboundp 'nelisp--md5-bytes))
+             (or (nelisp--md5-bytes text)
+                 (nelisp--md5-bytes (encode-coding-string text 'utf-8-unix))))
             ;; The Lisp MD5 costs ~4 us/byte (2 s for org-persist's hash of a
             ;; 1 MB journal, GNU 0.03 s); large inputs go to the md5sum helper
             ;; the other algorithms already use, short ones avoid the spawn.
