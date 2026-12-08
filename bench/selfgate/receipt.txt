@@ -1,0 +1,109 @@
+selfgate-receipt v1
+status: FAIL
+tree: 579fea511cb9dc568132d783f3968aad2257ea3d
+commit: 50126b09df371d388372181ab95db4cd2337cba3
+base: a3293f7f01da754794b6427217612b81294d78d8
+targets: none
+date: 2026-12-08T12:48Z
+ok vendor
+ok rust
+ok pins
+ok goldens (4 checked with GNU Emacs 31.1)
+ok par (ROWS=328 MATCH=325)
+ok size (payload 12129711, base 12142181, delta -12470)
+ok unsafe (4 <= base 4)
+FAIL ir: fa +0.32% (136322 vs 135887 Ir), limit +0.3%
+ir rows: mapc +0.00% la -0.03% vp +0.00% hp +0.07% sm -0.02% dv +0.10% fa +0.32% sl +0.00% pe -0.12% native-fx -0.03% df -26.72% rd +0.00% ri -0.00% sf +0.01% mc -0.00% bs -0.01% pp +0.23% fs -0.01% fl -0.01% jp +0.07% js -0.00% sk -5.18% cs +0.01% fw -0.20% bw -0.20% cap +0.03% wtb -0.00% blv +0.00% dfv +0.00% wlp +0.00% to +0.00% spp +0.01% cmps +0.17% csv -12.75% gcp -0.01% cup -0.01% ucj +0.00% pbs +0.18% pbb -0.04% ac +0.00% ap +0.05% cb +0.00% fx +0.02% sps -7.38% aca -0.49% apr -0.32% fne -0.02% smf +0.00% smg +0.00% dcl -0.06% dcl-eval -0.06% dcl-elc -0.04% tadd +0.01% tsub +0.00% cpt -0.00% cpl -0.03% cic -0.65% cob +0.01% rmj -0.05% rmj4 -0.00% rcj +0.01% pps +0.02% ppc +0.00% dvr +0.00% dcn -0.01% sfa -0.02% fss -0.03% fxw -0.91% tbi -0.01% fxi -0.13% ad +0.00% cdv -39.78% cdf -27.70% cdl -14.01% trl -0.82% rhk -11.29%
+ir-table:
+  mapc	81194	81195	+0.00
+  la	62558	62539	-0.03
+  vp	1302	1302	+0.00
+  hp	1340	1341	+0.07
+  sm	12902	12899	-0.02
+  dv	8393	8401	+0.10
+  fa	135887	136322	+0.32
+  sl	1918	1918	+0.00
+  pe	463590	463050	-0.12
+  native-fx	3389	3388	-0.03
+  df	984793	721679	-26.72
+  rd	37574684519	37574712126	+0.00
+  ri	1897127048	1897122620	-0.00
+  sf	766076549	766143807	+0.01
+  mc	363148212	363148193	-0.00
+  bs	502394734	502349189	-0.01
+  pp	77111520	77286749	+0.23
+  fs	735650197	735599972	-0.01
+  fl	1999492098	1999252981	-0.01
+  jp	151396919	151500809	+0.07
+  js	84916797	84914263	-0.00
+  sk	860138809	815614086	-5.18
+  cs	14796	14797	+0.01
+  fw	39676	39596	-0.20
+  bw	40005	39923	-0.20
+  cap	788812	789054	+0.03
+  wtb	1499909	1499836	-0.00
+  blv	14541	14541	+0.00
+  dfv	12894	12894	+0.00
+  wlp	12065	12065	+0.00
+  to	7845	7845	+0.00
+  spp	11209	11210	+0.01
+  cmps	51479	51567	+0.17
+  csv	144122	125751	-12.75
+  gcp	41210	41206	-0.01
+  cup	47304	47301	-0.01
+  ucj	8013	8013	+0.00
+  pbs	676436	677647	+0.18
+  pbb	12757903	12752592	-0.04
+  ac	7098	7098	+0.00
+  ap	2048	2049	+0.05
+  cb	681	681	+0.00
+  fx	4023	4024	+0.02
+  sps	107795	99845	-7.38
+  aca	488635103	486252640	-0.49
+  apr	11499094	11461729	-0.32
+  fne	82071	82052	-0.02
+  smf	14272	14272	+0.00
+  smg	21545	21545	+0.00
+  dcl	2190548	2189199	-0.06
+  dcl-eval	2872694	2870861	-0.06
+  dcl-elc	309883274	309760421	-0.04
+  tadd	85341	85347	+0.01
+  tsub	81450	81450	+0.00
+  cpt	26138046	26138013	-0.00
+  cpl	18894341	18888751	-0.03
+  cic	10193977	10128017	-0.65
+  cob	405944009	405977373	+0.01
+  rmj	31261211	31245718	-0.05
+  rmj4	124830893	124826329	-0.00
+  rcj	36612224	36617546	+0.01
+  pps	199504001	199539060	+0.02
+  ppc	305348936	305357017	+0.00
+  dvr	19269	19269	+0.00
+  dcn	19371	19370	-0.01
+  sfa	203123	203075	-0.02
+  fss	508038	507897	-0.03
+  fxw	30373962	30096605	-0.91
+  tbi	16072812	16071348	-0.01
+  fxi	214384103	214108892	-0.13
+  ad	45261	45262	+0.00
+  cdv	266750	160638	-39.78
+  cdf	884573	639515	-27.70
+  cdl	158452978	136250109	-14.01
+  trl	273074885	270828159	-0.82
+  rhk	214336	190134	-11.29
+notes:
+  Control measured on untouched r95 in this environment.
+  row	pinned Ir	untouched r95 Ir	candidate Ir	candidate result
+  aca	488635103	491192798	486252640	PASS
+  cic	10193977	10120104	10128017	PASS
+  dcl	2190548	2190441	2189199	PASS
+  dcl-eval	2872694	2872376	2870861	PASS
+  fa	135887	136314	136322	FAIL
+  fxw	30373962	30090174	30096605	PASS
+  sps	107795	108399	99845	PASS
+  row	GNU golden	untouched r95 parity	candidate parity
+  par-fx-warm-dump	match	PASS	PASS
+  sps recovery target is 107950 Ir (coordinator r94); coordinator r95 measured 108289 Ir.
+  Local sps profiles measured 105842 Ir on r94 and 106495 Ir on r95 with r94’s baked interval seed.
+  The source slice visited four interval nodes on r94 and six on r95 with the same substring hook.
+  Provisional r95 verification. The r96 pin was unavailable on origin at publication.
