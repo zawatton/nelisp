@@ -21,7 +21,7 @@
 (defvar nelisp-comp-async--workers (make-hash-table :test 'eq))
 (defvar comp--no-native-compile (make-hash-table :test 'equal))
 (defvar comp-no-native-file-h (make-hash-table :test 'equal))
-(defvar comp-deferred-pending-h (make-hash-table :test 'eq))
+(defvar comp-deferred-pending-h)
 (defvar nelisp-comp-async--deferred (make-hash-table :test 'equal))
 
 (defun nelisp-comp-async--queue-late (source)

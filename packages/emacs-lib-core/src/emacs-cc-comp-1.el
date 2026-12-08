@@ -1,6 +1,7 @@
 ;;; emacs-cc-comp-1.el --- Native compilation primitives -*- lexical-binding: t; -*-
 
 (defvar comp-ctxt)
+(defvar comp-deferred-pending-h (make-hash-table :test 'eq))
 (require 'emacs-parity-core-vars)
 (nelisp--initialize-native-cache-path)
 
@@ -61,7 +62,15 @@ Compute the cache path without creating directories or files."
 (unless (fboundp 'comp--late-register-subr)
   (defun comp--late-register-subr (&rest args)
     "Register exported subr during the load phase."
-    (signal 'wrong-number-of-arguments (list 'comp--late-register-subr (length args)))))
+    (unless (= (length args) 7)
+      (signal 'wrong-number-of-arguments (list 'comp--late-register-subr (length args))))
+    (let* ((name (car args))
+           (pending (gethash name comp-deferred-pending-h)))
+      (unwind-protect
+          (when (and pending (equal (symbol-function name) pending))
+            (apply #'comp--register-subr args))
+        (remhash name comp-deferred-pending-h)))
+    nil))
 (unless (fboundp 'comp-libgccjit-version)
   (defun comp-libgccjit-version () "Return libgccjit version in use."
     (if (and (boundp 'native-comp-compiler-version)
@@ -79,7 +88,20 @@ Compute the cache path without creating directories or files."
 (unless (fboundp 'comp--register-subr)
   (defun comp--register-subr (&rest args)
     "Register exported subr during the load phase."
-    (signal 'wrong-number-of-arguments (list 'comp--register-subr (length args)))))
+    (unless (= (length args) 7)
+      (signal 'wrong-number-of-arguments (list 'comp--register-subr (length args))))
+    ;; The admitted NeLisp unit already holds constructed callables. Its
+    ;; registration metadata was checked before entering the publication phase.
+    (let* ((name (car args))
+           (unit (nth 6 args))
+           (callable (cond ((eq name (plist-get unit :name))
+                            (plist-get unit :callable))
+                           ((eq name (plist-get unit :name2))
+                            (plist-get unit :callable2)))))
+      (unless (native-comp-function-p callable)
+        (signal 'native-lisp-file-inconsistent (list name)))
+      (defalias name callable)
+      callable)))
 (unless (fboundp 'comp--release-ctxt)
   (defun comp--release-ctxt () "Release the native compiler context." t))
 (unless (fboundp 'comp--subr-signature)
