@@ -523,6 +523,10 @@ bootstrap, ahead of the bundled mode definitions that create abbrev tables."
     (let ((settings (nreverse custom-delayed-init-variables))
           (custom-delayed-init-variables t))
       (mapc #'custom-reevaluate-setting settings)))
+  ;; Publish the selected bytecode tiers before initializing native metadata
+  ;; and running the final FX repair passes.
+  (when (fboundp 'nelisp--closure-cons)
+    (nemacs-runtime-image-preload--vendor-bytecode repo-root))
   (nelisp--initialize-eln-abi)
   (nelisp--initialize-native-cache-path)
   (autoload 'comp-el-to-eln-filename "emacs-cc-comp-1")
@@ -566,8 +570,6 @@ bootstrap, ahead of the bundled mode definitions that create abbrev tables."
   ;; GNU mule-cmds loads and before the dump or any user init is written/run.
   (when (fboundp 'nelisp--ucs-record-gnu-functions)
     (nelisp--ucs-record-gnu-functions (symbol-file 'ucs-names 'defun)))
-  (when (fboundp 'nelisp--closure-cons)
-    (nemacs-runtime-image-preload--vendor-bytecode repo-root))
   (setq load-path (nemacs-runtime-image--deduplicate-load-path load-path))
   t)
 
