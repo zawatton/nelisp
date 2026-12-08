@@ -2,6 +2,7 @@
 
 (defvar comp-ctxt)
 (defvar comp-deferred-pending-h (make-hash-table :test 'eq))
+(defvar comp-installed-trampolines-h (make-hash-table :test 'eq))
 (require 'emacs-parity-core-vars)
 (nelisp--initialize-native-cache-path)
 
@@ -58,7 +59,11 @@ Compute the cache path without creating directories or files."
   (defun comp--install-trampoline (subr-name trampoline)
     "Install a TRAMPOLINE for primitive SUBR-NAME."
     (unless (symbolp subr-name) (signal 'wrong-type-argument (list 'symbolp subr-name)))
-    (unless (subrp trampoline) (signal 'wrong-type-argument (list 'subrp trampoline))) t))
+    (unless (subrp trampoline) (signal 'wrong-type-argument (list 'subrp trampoline)))
+    (unless (subrp (symbol-function subr-name))
+      (signal 'wrong-type-argument (list 'subrp (symbol-function subr-name))))
+    (puthash subr-name trampoline comp-installed-trampolines-h)
+    t))
 (unless (fboundp 'comp--late-register-subr)
   (defun comp--late-register-subr (&rest args)
     "Register exported subr during the load phase."

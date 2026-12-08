@@ -29,8 +29,6 @@ The emitter independently uses the ordered imports of its GNU ABI profile.")
   "Primitive name to original arity, for the native compiler.")
 
 (defvar comp-eln-to-el-h (make-hash-table :test 'equal))
-(defvar comp-installed-trampolines-h (make-hash-table))
-(defvar native-comp-enable-subr-trampolines nil)
 (defvar comp-loaded-comp-units-h (make-hash-table :test 'equal :weakness 'value))
 (defvar comp-file-preloaded-p nil)
 (defvar comp-sanitizer-active nil)

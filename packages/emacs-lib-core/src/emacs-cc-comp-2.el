@@ -6,6 +6,17 @@
 (defvar nelisp-eln-metadata-expected-abi-hash)
 (defvar nelisp--eln-abi-hash)
 
+(defun nelisp--load-eln-registration (filename)
+  "Admit FILENAME and return its exports in an isolated namespace."
+  (require 'emacs-parity-core-vars)
+  (nelisp--initialize-eln-abi)
+  (require 'nelisp-eln-registration)
+  (let ((load-file-name filename)
+        (nelisp-eln-metadata-expected-abi-hash nelisp--eln-abi-hash)
+        (nelisp-eln-registration-isolated-namespace
+         (nelisp-eln-registration-make-isolated-namespace)))
+    (nelisp-eln-registration-load filename)))
+
 (unless (fboundp 'native-elisp-load)
   (defun native-elisp-load (filename &optional late-load)
     "Load native elisp code FILENAME.
@@ -25,15 +36,9 @@ LATE-LOAD has to be non-nil when loading for deferred compilation."
         (set-buffer-multibyte nil)
         (insert-file-contents-literally filename nil 0 4)
         (equal (buffer-string) (unibyte-string 127 ?E ?L ?F)))
-      (require 'emacs-parity-core-vars)
-      (nelisp--initialize-eln-abi)
-      (require 'nelisp-eln-registration)
       ;; Admit the complete unit before changing any existing definition.
       (let* ((load-file-name filename)
-             (nelisp-eln-metadata-expected-abi-hash nelisp--eln-abi-hash)
-             (nelisp-eln-registration-isolated-namespace
-              (nelisp-eln-registration-make-isolated-namespace))
-             (registration (nelisp-eln-registration-load filename))
+             (registration (nelisp--load-eln-registration filename))
              (first (plist-get registration :callable))
              (second (plist-get registration :callable2)))
         (if late-load
