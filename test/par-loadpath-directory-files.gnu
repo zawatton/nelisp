@@ -1,0 +1,7 @@
+(match (".el" "double-double.el" "first.el" "line\nbreak.el" "z.el" "é.el") t t nil (1 2 1 2))
+(mutable-match 6 ("a.EL"))
+(spaces ("foo bar.el" "foo-bar.el"))
+(backreference ("double-double.el"))
+(invalid invalid-regexp wholenump)
+(internal-matcher (".el" "double-double.el" "first.el" "line\nbreak.el" "z.el" "é.el"))
+(directory-handler (directory-files "/virtual:dir" t 42 t -1))

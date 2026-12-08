@@ -671,6 +671,15 @@ defcustom and defun evaluation."
     (unless (equal selfgate-sink "/usr/share/emacs/site-lisp/dir/file.el")
       (error "Unexpected expanded path"))))
 
+(defun selfgate-dfr (n)
+  "List Elisp sources in a fixed directory of 300 files."
+  (let ((directory (getenv "SELFGATE_DFRDIR")))
+    (dotimes (_ n)
+      (setq selfgate-sink (directory-files directory nil "\\.el\\'")))
+    (when (> n 0)
+      (unless (= (length selfgate-sink) 150)
+        (error "Unexpected directory match count")))))
+
 (defun selfgate-run ()
   "Run the row named by SELFGATE_ROW for SELFGATE_N iterations."
   (setq gc-cons-threshold most-positive-fixnum)

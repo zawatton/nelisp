@@ -164,6 +164,17 @@ ir_once() {
 # Row sk loads generated sources; generate them outside the measured process.
 export SELFGATE_SKDIR=$work/sk
 python3 tools/ai/selfgate/gen-sk-fixture.py "$SELFGATE_SKDIR" || fail "ir: could not generate the sk fixture"
+export SELFGATE_DFRDIR=$work/dfr
+python3 - "$SELFGATE_DFRDIR" <<'PY' || fail "ir: could not generate the dfr fixture"
+from pathlib import Path
+import sys
+
+directory = Path(sys.argv[1])
+directory.mkdir()
+for index in range(300):
+    extension = "el" if index % 2 == 0 else "elc"
+    (directory / f"file-{index:03d}.{extension}").touch()
+PY
 irtab=$work/ir.tsv; : > "$irtab"
 while IFS=$'\t' read -r row n baseline; do
   case "$row" in ''|'#'*) continue;; esac
