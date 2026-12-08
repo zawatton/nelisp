@@ -10563,10 +10563,7 @@ NeLisp uses `intern' (= the standalone runtime has no
     (when (and (symbolp def) def (eq def sym))
       (signal 'cyclic-function-indirection (list sym)))
     (nelisp--check-symbol sym)
-    (if (and (symbolp def) (not (fboundp def)))
-        (eval (list 'defun sym '(&rest args)
-                    (list 'apply (list 'quote def) 'args)))
-      (fset sym def))
+    (fset sym def)
     sym))
 (defvar nelisp--load-vendor-defalias-base nil)
 

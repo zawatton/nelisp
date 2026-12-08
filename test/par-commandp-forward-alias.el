@@ -19,3 +19,12 @@
         (prin1 (list 'redefined (commandp 'par-commandp-forward)))
         (terpri))
     (delete-file file)))
+
+;; Compiled files call the defalias function cell instead of going through
+;; the source-loader rewrite.
+(funcall (symbol-function 'defalias)
+         'par-commandp-compiled-forward 'par-commandp-compiled-target)
+(fset 'par-commandp-compiled-target (lambda () (interactive)))
+(prin1 (list 'compiled-forward (symbol-function 'par-commandp-compiled-forward)
+             (commandp 'par-commandp-compiled-forward)))
+(terpri)
