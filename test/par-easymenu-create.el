@@ -2,8 +2,8 @@
 
 (require 'easymenu)
 
-(prin1 (list :constructor-bytecode
-             (byte-code-function-p (symbol-function 'easy-menu-create-menu))))
+(prin1 (list :constructor-compiled
+             (compiled-function-p (symbol-function 'easy-menu-create-menu))))
 (terpri)
 
 (let ((spec '(["P Run" ignore :active par-enabled :help "Run it"]
@@ -40,7 +40,7 @@
                ["P Same" keyboard-quit :help "Duplicate label"]))
        (first (easy-menu-create-menu "Cache" spec))
        (second (easy-menu-create-menu "Cache" (copy-tree spec t))))
-  (prin1 (list :cache (byte-code-function-p (symbol-function 'easy-menu-convert-item))
+  (prin1 (list :cache (compiled-function-p (symbol-function 'easy-menu-convert-item))
                (eq first second)
                (eq (nth 2 first) (nth 2 second))
                (eq (nth 3 first) (nth 3 second))
