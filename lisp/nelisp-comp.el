@@ -39,6 +39,20 @@ The emitter independently uses the ordered imports of its GNU ABI profile.")
 
 (require 'comp)
 
+(define-hash-table-test 'nelisp-comp--lambda-equal #'equal #'sxhash-equal)
+
+(defun nelisp-comp--prepare-lambda-tables (&rest _)
+  "Use structural byte-function keys throughout the current GNU context."
+  ;; The standalone `equal' hash-table fast path compares byte-code
+  ;; functions by identity.  Relocations already use a custom comparator
+  ;; with structural equality, so two byte functions can share a relocation
+  ;; cell while still having separate registration fixups.  Route the two
+  ;; lambda tables through Lisp `equal' from the start of LAP spilling.
+  (setf (comp-ctxt-byte-func-to-func-h comp-ctxt)
+        (make-hash-table :test 'nelisp-comp--lambda-equal)
+        (comp-ctxt-lambda-fixups-h comp-ctxt)
+        (make-hash-table :test 'nelisp-comp--lambda-equal)))
+
 (defun nelisp-comp--probe-leaf ()
   17)
 
@@ -84,6 +98,7 @@ The emitter independently uses the ordered imports of its GNU ABI profile.")
     (provide 'native-compile)
     t))
 
+(advice-add 'comp--spill-lap :before #'nelisp-comp--prepare-lambda-tables)
 (advice-add 'comp--final :around #'nelisp-comp--final-in-process)
 
 (provide 'nelisp-comp)
