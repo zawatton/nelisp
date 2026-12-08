@@ -7,8 +7,10 @@
   '(push_handler pop_handler fetch_handler setjmp specbind helper_unbind_n
     record_unwind_current_buffer record_unwind_protect_excursion
     record_unwind_protect record_unwind_protect_ptr record_unwind_protect_int
-    save_restriction save_restriction_save unwind_to_catch
-    set_internal internal_set_lisp_symbol)
+    helper_save_restriction helper_unwind_protect helper_sanitizer_assert
+    helper_PSEUDOVECTOR_TYPEP_XUNTAG helper_GET_SYMBOL_WITH_POSITION
+    save_restriction save_restriction_save unwind_to_catch slow_eq
+    maybe_gc maybe_quit set_internal internal_set_lisp_symbol)
   "Compiler helper calls that need an explicit NeLisp implementation.")
 
 (defvar nelisp-comp-limple--function)
@@ -34,18 +36,20 @@
   "Return a rooted reference to OBJECT through the finalized relocations."
   (let* ((location
           (catch 'location
-            (dolist (entry (list (cons 'persistent
-                                       (comp-ctxt-d-default
-                                        nelisp-comp-limple--context))
-                                 (cons 'ephemeral
-                                       (comp-ctxt-d-ephemeral
-                                        nelisp-comp-limple--context))))
+            (dolist (entry
+                     (cons (cons 'persistent
+                                 (comp-ctxt-d-default nelisp-comp-limple--context))
+                           (when (eq (comp-func-name nelisp-comp-limple--function)
+                                     'top-level-run)
+                             (list (cons 'ephemeral
+                                         (comp-ctxt-d-ephemeral
+                                          nelisp-comp-limple--context))))))
               (let ((index (gethash object (comp-data-container-idx (cdr entry)))))
                 (when (integerp index)
                   (throw 'location (cons (car entry) index)))))))
          (key (or location (cons 'literal object))))
-    ;; Lambda relocation indexes are finalized after the containers.  The
-    ;; symbol of a generic callee likewise need not be an original constant.
+    ;; Lambda indexes and compiler-supplied fixnums and symbols can be
+    ;; literals. An ordinary function can outlive the ephemeral container.
     (unless (or location (fixnump object) (symbolp object))
       (nelisp-comp-limple--error "Constant has no materializable relocation"))
     (nelisp-comp-limple--relocation-root key)))
