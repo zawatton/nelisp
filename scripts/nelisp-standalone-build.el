@@ -37008,12 +37008,18 @@ bytes are written into a fresh 8-byte buffer instead."
       (let* ((mirror (nl_symcells_mirror))
              (index (logand (ptr-read-u64 (- buf 8) 0) 4294967295))
              (symbol
-              (if (if (= mirror 0) 1 (if (= (logand mirror 1) 1) 1 (= index 0))) 0
-                (let* ((table (nl_record_slot_word mirror 0)))
-                  (if (< (nl_record_length table) 4) 0
-                    (let* ((cells (nl_record_slot_word table 3)))
-                      (if (>= index (nl_vector_length cells)) 0
-                        (nl_vector_slot_word cells index))))))))
+              ;; The attached mirror is a tagged record, including after
+              ;; dump relocation. Its hidden and absent states have other tags.
+              (if (or (= index 0) (/= (logand mirror 7) 6)) 0
+                (let* ((word (ptr-read-u64 (- mirror 6) 16))
+                       (table (if (= (logand word 7) 6)
+                                  (- word 6) (nl_word_payload word))))
+                  (if (< (sar (ptr-read-u64 table 0) 8) 4) 0
+                    (let* ((word (ptr-read-u64 table 40))
+                           (cells (if (= (logand word 7) 6)
+                                      (- word 6) (nl_word_payload word))))
+                      (if (>= index (sar (ptr-read-u64 cells 0) 8)) 0
+                        (ptr-read-u64 cells (+ 8 (* index 8))))))))))
         (if (if (<= symbol 1) 0
               (if (= (logand symbol 7) 6) (/= (ptr-read-u64 (- symbol 6) 8) 3) 0))
             symbol

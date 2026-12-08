@@ -4068,9 +4068,10 @@ Filtered private walks advance before the callback for completion."
            (object (if (vectorp array) (aref array 0) array))
            (state (when (= (nelisp--record-length object) 4)
                     (nelisp--record-ref object 2))))
-      (if state
-          (nelisp--intern-table-symbols function filter state)
-        (maphash (lambda (_name symbol) (funcall function symbol)) table))))
+      (cond ((eq object nelisp--initial-obarray)
+             (nelisp--intern-table-symbols function filter nil))
+            (state (nelisp--intern-table-symbols function filter state))
+            (t (maphash (lambda (_name symbol) (funcall function symbol)) table)))))
   nil)
 
 (defun mapatoms (function &optional array)
