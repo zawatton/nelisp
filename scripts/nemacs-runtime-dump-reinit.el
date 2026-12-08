@@ -194,7 +194,10 @@ the Lisp watcher registry."
     nelisp--apropos-filter nelisp--compare-case-context
     nelisp--ucs-prime-gnu-names run-mode-hooks rx--atomic-regexp rx--enclose
     rx--interval-set-complement rx--normalize-char-pattern rx--pcase-transform
-    rx--to-expr rx-to-string ucs-names unibyte-char-to-multibyte)
+    rx--to-expr rx-to-string ucs-names unibyte-char-to-multibyte
+    ;; Original dumped bodies still compiling in public init and fxi on r95.
+    emacs-cc-coding-3--japanese-spec emacs-cc-coding-4--attrs
+    emacs-cc-coding-4--attr window-parameter)
   "Dump-resident first-call compiles traced on public batch workloads.
 The sample loads cl-lib, rx, help, files, cl-extra, help-fns, find-func
 and tabulated-list, then exercises list deletion, argument help and rx
@@ -227,7 +230,7 @@ Tramp, Flycheck and Eat loads.")
         (garbage-collect)))))
 
 (defun nemacs-runtime-dump-reinit-prepare (root)
-  "Byte-compile reinit helpers and record the load path for ROOT."
+  "Byte-compile runtime helpers and record the load path for ROOT."
   (require 'bytecomp)
   (let ((pin-file (expand-file-name "tools/ai/compall-baked-pin.txt" root))
         (had-log (get-buffer byte-compile-log-buffer))
@@ -242,7 +245,13 @@ Tramp, Flycheck and Eat loads.")
     ;; Shared providers are owned by their native-row or library build.
     ;; A pinned reinit helper must keep its source closure even in the seed
     ;; dump, before compall has generated its row.
-    (dolist (name '(nemacs-runtime-dump-reinit--standard-search-p
+    ;; Custom declarations repeatedly call these helpers during init. Compile
+    ;; their existing providers before dumping the runtime.
+    (dolist (name '(set-default-toplevel-value
+                    custom-add-to-group
+                    custom-handle-keyword
+                    custom-initialize-reset
+                    nemacs-runtime-dump-reinit--standard-search-p
                     nemacs-runtime-dump-reinit--normalize-path
                     nemacs-runtime-dump-reinit--relocate
                     nemacs-runtime-dump-reinit--relocate-tree

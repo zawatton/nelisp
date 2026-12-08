@@ -147,9 +147,9 @@
 
 (fset 'emacs-frame--runtime-live-p
       #'(lambda (object)
-         (if (emacs-frame--runtime-frame-object-p object)
-             (if (emacs-frame--runtime-ref object 'dead) nil t)
-           nil)))
+         ;; Registry membership establishes identity before inspecting slots.
+         (and (memq object emacs-frame--runtime-registry)
+              (not (cdr (assq 'dead object))))))
 
 (fset 'emacs-frame--runtime-put-parameter
       #'(lambda (frame key value)
@@ -283,15 +283,19 @@
       #'(lambda ()
          (emacs-frame--runtime-ensure-initial)))
 
-(fset 'frame-list
+(fset 'emacs-frame--runtime-frame-list
       #'(lambda ()
-         (emacs-frame--runtime-ensure-initial)
-         (let ((live nil))
-           (dolist (frame emacs-frame--runtime-registry)
-             (if (emacs-frame--runtime-live-p frame)
-                 (setq live (append live (list frame)))
-               nil))
-           live)))
+          "Return a fresh list of live runtime frames in registry order."
+          (let ((selected (emacs-frame--runtime-ensure-initial))
+                (frames emacs-frame--runtime-registry)
+                live)
+            (if (and (eq (car frames) selected) (null (cdr frames)))
+                (list selected)
+              (dolist (frame frames (nreverse live))
+                (unless (cdr (assq 'dead frame))
+                  (push frame live)))))))
+
+(defalias 'frame-list #'emacs-frame--runtime-frame-list)
 
 (fset 'make-frame
       #'(lambda (&optional parameters)

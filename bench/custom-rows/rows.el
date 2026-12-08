@@ -17,6 +17,13 @@
         (custom-declare-variable
          (intern (format "pm-cv-%d" (setq pm-i (1+ pm-i))))
          1 "Doc." :type 'integer :group 'pm-grp)))
+    ((eq row 'cdr)
+     '(lambda ()
+        (let ((i pm-i))
+          (setq pm-i (1+ pm-i))
+          (custom-declare-variable
+           (intern (format "pm-v-%d" i)) 1 "Doc." :type 'integer
+           :group (intern (format "pm-g-%d" (/ i 20)))))))
     ((eq row 'cdf)
      '(lambda ()
         (custom-declare-face
@@ -64,6 +71,16 @@
                  (equal (get result 'standard-value) '(1))
                  (eq (default-value result) 1)
                  (= (length (get 'pm-grp 'custom-group)) n)))
+           ((eq row 'cdr)
+            (let* ((i (1- n))
+                   (group (intern (format "pm-g-%d" (/ i 20))))
+                   (members (get group 'custom-group)))
+              (and (eq result (intern (format "pm-v-%d" i)))
+                   (eq (default-value result) 1)
+                   (equal (get result 'standard-value) '(1))
+                   (eq (get result 'custom-type) 'integer)
+                   (= (length members) (1+ (% i 20)))
+                   (equal (car (last members)) (list result 'custom-variable)))))
            ((eq row 'cdf)
             (and (eq result (intern (format "pm-face-%d" n)))
                  (equal (get result 'face-defface-spec) custom-rows-face-spec)
