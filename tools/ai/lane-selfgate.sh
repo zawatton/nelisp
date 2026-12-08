@@ -150,7 +150,7 @@ case " $targets " in
 esac
 ir_once() {
   case "$1" in
-    cdv|cdf|cdl)
+    cdv|cdr|cdf|cdl)
       local output
       output=$(SELFGATE_EMACS="$emacs" CUSTOM_ROWS_CPU="${cpus%%[,-]*}" \
         CUSTOM_ROWS_IR_DIR="$work/custom" bench/custom-rows/run.sh nelisp "$1" "$2" 2>&1) || return
@@ -161,14 +161,22 @@ ir_once() {
   # Loading more fixture definitions changes FX registration and disturbs
   # unrelated rows. Load additional fixtures only for their own rows.
   case "$1" in
+    maw) extra=" (load \"$PWD/tools/ai/selfgate/ir-maw-row.el\" nil t t)" ;;
+    eld) extra=" (load \"$PWD/tools/ai/selfgate/ir-eld-row.el\" nil t t)" ;;
     tbi) extra=" (load \"$PWD/tools/ai/selfgate/ir-tbi-row.el\" nil t t)" ;;
+    sle) extra=" (load \"$PWD/tools/ai/selfgate/ir-sle-row.el\" nil t t)" ;;
+    md5l) extra=" (load \"$PWD/tools/ai/selfgate/ir-md5l-row.el\" nil t t)" ;;
     dvr|dcn) extra=" (load \"$PWD/tools/ai/selfgate/ir-definer-rows.el\" nil t t)" ;;
+    cmdp) extra=" (load \"$PWD/tools/ai/selfgate/ir-commandp-row.el\" nil t t)" ;;
   esac
   ( ulimit -v 8388608; SELFGATE_ROW=$1 SELFGATE_N=$2 taskset -c "${cpus%%[,-]*}" \
       valgrind --tool=callgrind --callgrind-out-file=/dev/null target/nelisp \
       --cold-load-from build/nemacs-runtime.dump \
       --eval "(progn (nemacs-runtime-dump-reinit) (load \"$PWD/tools/ai/selfgate/ir-rows.el\" nil t t)$extra (selfgate-run))" \
-      </dev/null 2>&1 ) | grep -a 'refs:' | awk '{gsub(",","",$NF); print $NF}'
+      </dev/null 2>&1 ) | awk -v row="$1" '
+      /^ELD-COMPLETE$/ { complete = 1 }
+      /refs:/ { gsub(",", "", $NF); refs = $NF }
+      END { if (row != "eld" || complete) print refs }'
 }
 # Row sk loads generated sources; generate them outside the measured process.
 export SELFGATE_SKDIR=$work/sk

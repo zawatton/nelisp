@@ -456,6 +456,7 @@ bootstrap, ahead of the bundled mode definitions that create abbrev tables."
   (advice-add 'substitute-command-keys :around
               #'emacs-keymap-builtins--substitute-command-keys)
   (nemacs-runtime-image-preload--reassert-process-bridge)
+  (emacs-command-loop-builtins--register-command-specs)
   (nemacs-runtime-image-preload--retry-stale-fx)
   ;; The reconvert compiles can record a fresh `none' behind them; one more
   ;; bounded pass (itself at most 4 rounds) repairs those.
@@ -1326,8 +1327,8 @@ image startup."
   (unless (fboundp 'emacs-frame--runtime-live-p)
     (fset 'emacs-frame--runtime-live-p
           #'(lambda (object)
-             (and (emacs-frame--runtime-frame-object-p object)
-                  (not (emacs-frame--runtime-ref object 'dead))))))
+             (and (memq object emacs-frame--runtime-registry)
+                  (not (cdr (assq 'dead object)))))))
   (unless (fboundp 'emacs-frame--runtime-make-frame-object)
     (fset 'emacs-frame--runtime-make-frame-object
           #'(lambda (&optional parameters)
@@ -1559,10 +1560,12 @@ image startup."
   (unless (fboundp 'raise-frame)
     (fset 'raise-frame
           #'(lambda (&optional frame)
+             (interactive "")
              (emacs-frame--runtime-get frame))))
   (unless (fboundp 'lower-frame)
     (fset 'lower-frame
           #'(lambda (&optional frame)
+             (interactive "")
              (emacs-frame--runtime-get frame))))
   (unless (fboundp 'select-frame)
     (fset 'select-frame

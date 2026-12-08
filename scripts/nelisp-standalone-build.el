@@ -234,6 +234,7 @@ Records in `nelisp-standalone--toolchain-elc-status' which copy is used."
 (require 'nelisp-cc-fxir-native)
 (require 'nelisp-cc-sort)
 (require 'nelisp-cc-number-order)
+(require 'nelisp-cc-jit-secure-hash-ext)
 (require 'nelisp-cc-variable-alias-public)
 (require 'nelisp-aot-compiler)
 (require 'nelisp-static-linker)
@@ -14861,6 +14862,7 @@ argument (reachability + in-arena bounds checks).")
     ((:lit "nelisp--sha256") :word . (let ((sb (alloc-bytes 32 8))) (seq (m5_make_builder sb 64 1)
                                       (m5_sha256 sb (wf_arg_ptr args 0))
                                       (mut-str-finalize sb sb) sb)))
+    ((:lit "nelisp--md5-bytes") :word . (m5_md5_bytes (wf_arg_ptr args 0)))
     ;; Digest LEN bytes at an ADDRESS.  `nelisp--sha256' takes a string and
     ;; hashes its internal UTF-8, so it agrees with other implementations on
     ;; ASCII and disagrees on any byte over 127 -- which makes it unusable
@@ -22962,12 +22964,9 @@ eval applyfn.")
               (if (= x 3)
                   (if (> argc 2) (wf_arg_word args 2) 3)
                 (nl_cons_cdr_word x)))))))
-    ;; core1: `assoc-string' (minibuf.c Fassoc_string) for a string KEY and a
-    ;; nil/omitted CASE-FOLD: the first element (or car of a cons element)
-    ;; that is a string equal to KEY.  A symbol element, a symbol or other KEY,
-    ;; a CASE-FOLD, or a string of different unibyteness that did not match
-    ;; (the one place byte equality and char equality can differ) delegates
-    ;; the whole call to `nelisp--assoc-string-slow'.  0 from the walk means delegate.
+    ;; `assoc-string' (minibuf.c Fassoc_string) for a string KEY.  The
+    ;; case-sensitive walk compares bytes; mixed unibyteness and symbols
+    ;; delegate to the Lisp reference.  0 from a walk means delegate.
     (defun wf_assoc_string_walk_w (kp al unib)
       (if (= (nl_val_tag al) 7)
           (let* ((e (nl_cons_car_word al))
@@ -22981,6 +22980,20 @@ eval applyfn.")
               (if (if (= tc 4) 1 (if (= tc 0) 1 (if (= tc 1) 1 (= tc 16)))) 0
                 (wf_assoc_string_walk_w kp (nl_cons_cdr_word al) unib))))
         3))
+    (defun wf_assoc_string_fold_walk_w (key len alist context)
+      (if (= (nl_val_tag alist) 7)
+          (let* ((entry (nl_cons_car_word alist))
+                 (name (if (= (nl_val_tag entry) 7)
+                           (nl_cons_car_word entry) entry))
+                 (tag (nl_val_tag name)))
+            (if (= (m5_string_tag_p tag) 1)
+                (if (and (= (m5_length name) len)
+                         (= (m5_string_compare_range name 0 len key 0 len context) 0))
+                    entry
+                  (wf_assoc_string_fold_walk_w key len (nl_cons_cdr_word alist) context))
+              (if (or (= tag 4) (= tag 0) (= tag 1) (= tag 16)) 0
+                (wf_assoc_string_fold_walk_w key len (nl_cons_cdr_word alist) context))))
+        3))
     (defun wf_assoc_string_slow_w (args env _pad)
       (let* ((buf (alloc-bytes 32 1)) (sym_slot (alloc-bytes 32 8)))
         (seq (ptr-write-u64 buf 0 3255381746650998126) (ptr-write-u64 (+ buf 8) 0 8391100435816215393) (ptr-write-u64 (+ buf 16) 0 8028918874540763506) (ptr-write-u64 (+ buf 24) 0 119) (nl_alloc_symbol buf 25 sym_slot)
@@ -22990,12 +23003,25 @@ eval applyfn.")
               (nl_abi_fail (nl_cons_stash_void_function env sym_slot) 0))))))
     (defun wf_assoc_string_w (args env _pad)
       (let* ((argc (m5_list_len args 0)) (k (wf_arg_word args 0)) (tk (nl_val_tag k)))
-        (if (if (= (m5_string_tag_p tk) 1)
-                (if (<= argc 2) 1 (= (nl_val_tag (wf_arg_word args 2)) 0))
-              0)
-            (let* ((r (wf_assoc_string_walk_w k (wf_arg_word args 1) (m5_unibyte_tag_p tk))))
-              (if (= r 0) (wf_assoc_string_slow_w args env 0) r))
-          (wf_assoc_string_slow_w args env 0))))
+        (if (= (m5_string_tag_p tk) 0)
+            (wf_assoc_string_slow_w args env 0)
+          (let* ((alist (wf_arg_word args 1)))
+            (if (or (<= argc 2) (= (nl_val_tag (wf_arg_word args 2)) 0))
+                (let* ((r (wf_assoc_string_walk_w k alist (m5_unibyte_tag_p tk))))
+                  (if (= r 0) (wf_assoc_string_slow_w args env 0) r))
+              (if (/= (nl_val_tag alist) 7) 3
+                (nl_argframe_list_only
+                 ;; Prepare the same case table as `compare-strings' once
+                 ;; for the whole walk.  The walk itself does not allocate.
+                 (let* ((context (wf_slow_named_w 3 env 3255381746650998126
+                                                 3271146467178147683 7957688113213694307
+                                                 1954047348 28)))
+                   (if (= context 0) 0
+                     (let* ((r (if (and (= (nl_val_tag context) 7)
+                                        (= (nl_val_tag (nl_cons_car_word context)) 9))
+                                   (wf_assoc_string_fold_walk_w k (m5_length k) alist context)
+                                 0)))
+                       (if (= r 0) (wf_assoc_string_slow_w args env 0) r)))))))))))
     ;; --- plist-get: fast path (PREDICATE omitted, nil, or the symbol
     ;; `eq') reuses the existing `nelisp--plist-get-eq' native raw walk;
     ;; a genuine callable PREDICATE delegates to `nelisp--plist-get-slow'
@@ -23343,86 +23369,82 @@ eval applyfn.")
     ;; root mark taken before the fast loop ran).  0 done (the value in ROOTS+24), 1 a
     ;; signal is stashed, 2 not handled (nothing was run).
     (defun wf_cb_lean_call (target roots argc env pre)
-      (if (< (record-slot-count target) 4) 2
-        (let* ((rp (+ (nl_word_payload target) 16))
-               (dw (ptr-read-u64 rp 0))
-               (code (ptr-read-u64 rp 8))
-               (sw (ptr-read-u64 rp 24)))
-          (if (if (/= (logand dw 3) 1) 1
-                (if (/= (logand sw 3) 1) 1
-                  (if (/= (logand code 7) 4) 1
-                    (if (> argc 2) 0
-                      (if (= argc 0) 1 (/= (logand (heap-read-u64 env 112) 4) 0))))))
-              2
-            (let* ((template (sar dw 2))
-                   (rest (if (= (logand template 128) 0) 0 1))
-                   (maxargs (/ template 256))
-                   (depth (sar sw 2))
-                   (slots (+ maxargs rest)))
-              (if (if (< template 0) 1
-                    (if (> maxargs 127) 1
-                      (if (< argc (logand template 127)) 1
-                        (if (> argc maxargs) 1
-                          (if (> slots depth) 1
-                            (if (> depth 131063) 1
-                              (/= (ptr-read-u64 (+ pre 40) 0) (+ depth 7))))))))
-                  2
-                (let* ((cb-n (ptr-read-u64 (- code 4) 8))
-                       (code-len (if (< cb-n 0)
-                                     (logand (ptr-read-u64 (- code 4) 0) 9223372036854775807)
-                                   cb-n)))
-                  (if (if (< code-len 1) 1 (> code-len 2147483647)) 2
-                    (let* ((constants (ptr-read-u64 rp 16))
-                           (code-data (ptr-read-u64 (- code 4) 24))
-                           (mem (+ pre 64))
-                           (foot (+ mem (* (+ depth 1) 8)))
-                           (k 0)
-                           ;; A physical byte load: `heap-read-u8' at a constant offset 0
-                           ;; lowers to an `nl_string_read64' call.
-                           (first-op (ptr-read-u8 code-data 0)))
-                      (seq
-                       (ptr-write-u64 pre 0 3) (ptr-write-u64 pre 8 3)
-                       (ptr-write-u64 pre 16 3) (ptr-write-u64 pre 24 3)
-                       (ptr-write-u64 foot 0 3) (ptr-write-u64 foot 8 3)
-                       (ptr-write-u64 foot 16 3) (ptr-write-u64 foot 24 code)
-                       (ptr-write-u64 foot 32 constants) (ptr-write-u64 foot 40 3)
-                       (while (< k argc)
-                         (seq (ptr-write-u64 mem (* k 8) (heap-read-u64 roots (+ 32 (* k 8))))
-                              (setq k (+ k 1))))
-                       (while (<= k depth)
-                         (seq (ptr-write-u64 mem (* k 8) 3) (setq k (+ k 1))))
-                       (if (= first-op 135)
-                           ;; Breturn first: TOP is the last parameter slot.
-                           (seq (ptr-write-u64 roots 24 (heap-read-u64 mem (* (- slots 1) 8))) 0)
-                         (let* ((mark (nl_root_mark env))
-                                ;; The starter set of `wf_bytecode_execute_frame' (keep in step).
-                                (state (if (= (if (< first-op 64)
-                                                  (if (/= (logand -1943304068122279937 (shl 1 first-op)) 0) 1 0)
-                                                (if (< first-op 128)
-                                                    (if (/= (logand 2146960515 (shl 1 (- first-op 64))) 0) 1 0)
-                                                  (if (< first-op 192)
-                                                      (if (/= (logand 55169526056108926 (shl 1 (- first-op 128))) 0) 1 0)
-                                                    1))) 1)
-                                           (wf_bytecode_w_fast_run code-data code-len mem depth
-                                                                   (+ (nl_word_payload constants) 8)
-                                                                   (vector-len constants) 0 slots env pre)
-                                         slots))
-                                (pc (if (< state 0) code-len (sar state 17)))
-                                (sp (logand state 131071)))
-                           (if (if (< state 0) 0
-                                 (if (/= (sar (ptr-read-u64 pre 8) 2) mem) 0
-                                   (if (>= (sar (ptr-read-u64 pre 0) 2) 255) 0
-                                     (if (>= pc code-len) 0
-                                       (if (/= (heap-read-u8 code-data pc) 135) 0
-                                         (if (< sp 1) 0
-                                           (= (ptr-read-u64 foot 40) 3)))))))
-                               (seq (ptr-write-u64 roots 24 (heap-read-u64 mem (* (- sp 1) 8)))
-                                    (ptr-write-u64 pre 16 3)
-                                    (nl_root_release env mark)
-                                    0)
-                             (wf_bytecode_execute_frame code constants depth env 0 mark argc
-                                                        maxargs rest (- -2 state) (+ roots 32)
-                                                        (+ roots 24) 0 pre))))))))))))))
+      (let* ((payload (nl_word_payload target)))
+        (if (< (sar (ptr-read-u64 payload 0) 8) 4) 2
+          (let* ((rp (+ payload 16))
+                 (dw (ptr-read-u64 rp 0))
+                 (code (ptr-read-u64 rp 8))
+                 (sw (ptr-read-u64 rp 24)))
+            (if (or (/= (logand dw 3) 1) (/= (logand sw 3) 1)
+                    (/= (logand code 7) 4) (< argc 1) (> argc 2)
+                    (/= (logand (heap-read-u64 env 112) 4) 0))
+                2
+              (let* ((template (sar dw 2))
+                     (rest (logand (shr template 7) 1))
+                     (maxargs (sar template 8))
+                     (depth (sar sw 2))
+                     (slots (+ maxargs rest)))
+                (if (or (< template 0) (> maxargs 127)
+                        (< argc (logand template 127)) (> argc maxargs)
+                        (> slots depth) (> depth 131063)
+                        (/= (ptr-read-u64 pre 40) (+ depth 7)))
+                    2
+                  (let* ((cb-n (ptr-read-u64 (- code 4) 8))
+                         (code-len (if (< cb-n 0)
+                                       (logand (ptr-read-u64 (- code 4) 0) 9223372036854775807)
+                                     cb-n)))
+                    (if (or (< code-len 1) (> code-len 2147483647)) 2
+                      (let* ((code-data (ptr-read-u64 (- code 4) 24))
+                             (first-op (ptr-read-u8 code-data 0)))
+                        (if (= first-op 135)
+                            ;; Breturn first: TOP is the last parameter slot.
+                            (seq (ptr-write-u64 roots 24
+                                                (if (= slots argc)
+                                                    (ptr-read-u64 roots (+ 24 (* argc 8))) 3))
+                                 0)
+                          (let* ((constants (ptr-read-u64 rp 16))
+                                 (mem (+ pre 64))
+                                 (foot (+ mem (* (+ depth 1) 8)))
+                                 (k argc))
+                            (seq
+                             (ptr-write-u64 pre 0 3) (ptr-write-u64 pre 8 3)
+                             (ptr-write-u64 pre 16 3) (ptr-write-u64 pre 24 3)
+                             (ptr-write-u64 foot 0 3) (ptr-write-u64 foot 8 3)
+                             (ptr-write-u64 foot 16 3) (ptr-write-u64 foot 24 code)
+                             (ptr-write-u64 foot 32 constants) (ptr-write-u64 foot 40 3)
+                             (ptr-write-u64 mem 0 (ptr-read-u64 roots 32))
+                             (if (= argc 2)
+                                 (ptr-write-u64 mem 8 (ptr-read-u64 roots 40)) 0)
+                             (while (<= k depth)
+                               (seq (ptr-write-u64 mem (* k 8) 3) (setq k (+ k 1))))
+                             (let* ((mark (nl_root_mark env))
+                                    ;; The starter set of `wf_bytecode_execute_frame' (keep in step).
+                                    (state (if (= (if (< first-op 64)
+                                                      (if (/= (logand -1943304068122279937 (shl 1 first-op)) 0) 1 0)
+                                                    (if (< first-op 128)
+                                                        (if (/= (logand 2146960515 (shl 1 (- first-op 64))) 0) 1 0)
+                                                      (if (< first-op 192)
+                                                          (if (/= (logand 55169526056108926 (shl 1 (- first-op 128))) 0) 1 0)
+                                                        1))) 1)
+                                               (wf_bytecode_w_fast_run code-data code-len mem depth
+                                                                       (+ (nl_word_payload constants) 8)
+                                                                       (vector-len constants) 0 slots env pre)
+                                             slots))
+                                    (pc (if (< state 0) code-len (sar state 17)))
+                                    (sp (logand state 131071)))
+                               (if (and (>= state 0)
+                                        (= (sar (ptr-read-u64 pre 8) 2) mem)
+                                        (< (sar (ptr-read-u64 pre 0) 2) 255)
+                                        (< pc code-len) (>= sp 1)
+                                        (= (ptr-read-u8 code-data pc) 135)
+                                        (= (ptr-read-u64 foot 40) 3))
+                                   (seq (ptr-write-u64 roots 24 (heap-read-u64 mem (* (- sp 1) 8)))
+                                        (ptr-write-u64 pre 16 3)
+                                        (nl_root_release env mark)
+                                        0)
+                                 (wf_bytecode_execute_frame code constants depth env 0 mark argc
+                                                            maxargs rest (- -2 state) (+ roots 32)
+                                                            (+ roots 24) 0 pre))))))))))))))))
     (defun wf_maphash_w (args env)
       ;; GNU DOHASH_SAFE (fns.c): per trip read the current size and the
       ;; key_and_value / index vectors, skip an unused index, call.  maphx:
@@ -33019,6 +33041,25 @@ bytes are written into a fresh 8-byte buffer instead."
              (msg (alloc-bytes padlen 1)))
         (seq (m5_sha_copy_ptr msg src len)
              (m5_sha256_run ms msg len padlen))))
+    ;; Raw unibyte bytes and ordinary internal UTF-8 are already in the
+    ;; encoding used by MD5. Return nil for escaped eight-bit characters;
+    ;; the Lisp caller uses the coding system for those uncommon strings.
+    (defun m5_md5_bytes (str)
+      (if (= (m5_string_tag_p (sexp-tag str)) 0)
+          (nl_abi_fail (bf_wrong_type_stringp str) 0)
+        (let* ((bytes (nl_bi_strptr str)) (len (m5_strlen str))
+               (i (if (= (m5_unibyte_tag_p (sexp-tag str)) 1) len 0))
+               (escaped 0))
+          (seq
+           (while (and (< i len) (= escaped 0))
+             (let* ((byte (heap-read-u8 bytes i)))
+               (if (= (logand byte 254) 192)
+                   (setq escaped 1)
+                 (setq i (+ i 1)))))
+           (if (= escaped 1) 3
+             (let* ((work (alloc-bytes 784 8)) (hex (alloc-bytes 32 1)))
+               (seq (nl_md5_compute bytes len hex work)
+                    (nl_string_new hex 32 1))))))))
     ;; ---- m5_string_search: native substring search (byte compare, no
     ;; per-position allocation).  Backs `nelisp--string-search'; replaces the
     ;; interpreted O(n*m)-with-`substring'-allocation scans that dominate the
@@ -35959,9 +36000,26 @@ bytes are written into a fresh 8-byte buffer instead."
                     0)
                   (let* ((key (+ (+ pairs 2) (* (- index 1) 16))))
                     (if (= (ptr-read-u64 key 0) body) (ptr-read-u64 key 8)
-                      (nl_fx_table_value_miss body tbl slot)))
+                      (nl_fx_table_collision body tbl slot pairs index)))
                 (nl_fx_table_value_miss body tbl slot)))
           (nl_fx_table_value_miss body tbl 0))))
+    ;; Probe the other half of the cache only on a collision. A body and its
+    ;; colliding neighbor can then keep separate hints without adding work
+    ;; to a direct hit or rooting either body.
+    (defun nl_fx_table_collision (body tbl slot pairs displaced)
+      (let* ((base (data-addr nl_fx_pair_cache))
+             (alternate (+ base (logxor (- slot base) 4096)))
+             (index (ptr-read-u64 alternate 0))
+             (key (if (and (> index 0)
+                           (<= (* index 2) (sar (ptr-read-u64 (- pairs 6) 0) 8)))
+                      (+ (+ pairs 2) (* (- index 1) 16)) 0)))
+        (if (and (/= key 0) (= (ptr-read-u64 key 0) body))
+            (ptr-read-u64 key 8)
+          (let* ((entry (nl_ht_find_in tbl body)))
+            (if (= entry 0) 2
+              (seq (ptr-write-u64 alternate 0 displaced)
+                   (ptr-write-u64 slot 0 entry)
+                   (nl_ht_entry_value tbl entry)))))))
     (defun nl_fx_table_value_miss (body tbl slot)
       (let* ((entry (nl_ht_find_in tbl body)))
         (if (= entry 0) 2
@@ -36663,6 +36721,9 @@ bytes are written into a fresh 8-byte buffer instead."
 ;; the stock `eq' arm compares value@8 -> `(eq 'a 'b)' truthy, breaking
 ;; assq/memq/plist).
 ;; ===================================================================
+(defconst nelisp-standalone--compiled-load-flag 2
+  "Bit 1 of EvalCtx+112 while evaluating a compiled load stream.")
+
 (defconst nelisp-standalone--applyfn-bf-helpers
   `(;; symbol-name str-bytes -> Symbol(tag4).  A Str (tag5) keeps ptr@16/len@24,
     ;; a MutStr (tag6) wraps NlStr* @8 with ptr@8/len@16.  nl_alloc_symbol takes
@@ -36969,9 +37030,15 @@ bytes are written into a fresh 8-byte buffer instead."
          (while (< i n)
            (let* ((c (ptr-read-u8 bytes i)))
              (if (>= c 128) (setq i n)
-               (if (= (wf_cmpl_fold c) (wf_cmpl_fold (ptr-read-u8 prefix i)))
-                   (setq i (+ i 1))
-                 (seq (setq ok 0) (setq i n))))))
+               (let* ((p (ptr-read-u8 prefix i)))
+                 ;; Only ASCII letters can differ by the case bit.
+                 (if (or (= c p)
+                         (if (= (logxor c p) 32)
+                             (let* ((lower (logior c 32)))
+                               (and (>= lower 97) (<= lower 122)))
+                           0))
+                     (setq i (+ i 1))
+                   (seq (setq ok 0) (setq i n)))))))
          ok)))
     (defun wf_obarray_filter_p (filter name len)
       (let* ((prefix (wf_obarray_prefix filter))
@@ -36995,12 +37062,18 @@ bytes are written into a fresh 8-byte buffer instead."
       (let* ((mirror (nl_symcells_mirror))
              (index (logand (ptr-read-u64 (- buf 8) 0) 4294967295))
              (symbol
-              (if (if (= mirror 0) 1 (if (= (logand mirror 1) 1) 1 (= index 0))) 0
-                (let* ((table (nl_record_slot_word mirror 0)))
-                  (if (< (nl_record_length table) 4) 0
-                    (let* ((cells (nl_record_slot_word table 3)))
-                      (if (>= index (nl_vector_length cells)) 0
-                        (nl_vector_slot_word cells index))))))))
+              ;; The attached mirror is a tagged record, including after
+              ;; dump relocation. Its hidden and absent states have other tags.
+              (if (or (= index 0) (/= (logand mirror 7) 6)) 0
+                (let* ((word (ptr-read-u64 (- mirror 6) 16))
+                       (table (if (= (logand word 7) 6)
+                                  (- word 6) (nl_word_payload word))))
+                  (if (< (sar (ptr-read-u64 table 0) 8) 4) 0
+                    (let* ((word (ptr-read-u64 table 40))
+                           (cells (if (= (logand word 7) 6)
+                                      (- word 6) (nl_word_payload word))))
+                      (if (>= index (sar (ptr-read-u64 cells 0) 8)) 0
+                        (ptr-read-u64 cells (+ 8 (* index 8))))))))))
         (if (if (<= symbol 1) 0
               (if (= (logand symbol 7) 6) (/= (ptr-read-u64 (- symbol 6) 8) 3) 0))
             symbol
@@ -40885,6 +40958,92 @@ bytes are written into a fresh 8-byte buffer instead."
                   (= (logand w 7) 0))
                 (if (= (wf_bytecode_w_unbound_p env w) 1) 3 w)
               w)))))
+    ;; Clause 1: inspect the live function cell and function object layout.
+    ;; 0 declines to the reference predicate before doing anything observable.
+    (defun bf_commandp_resolve_w (object env)
+      (let* ((fun object) (tag (nl_val_tag fun)) (hops 0))
+        (seq
+         (while (and (< hops 32) (or (= tag 4) (= tag 16)))
+           (seq (setq fun (bf_function_cell_w fun env))
+                (setq tag (nl_val_tag fun))
+                (setq hops (+ hops 1))))
+         (if (or (= tag 4) (= tag 16) (= tag 19)) 0 fun))))
+    (defun bf_commandp_docstring_p (doc)
+      (let* ((tag (nl_val_tag doc)))
+        (if (or (= tag 0) (= tag 2) (= tag 5) (= tag 6) (= tag 14) (= tag 15)) 1
+          (if (= tag 7)
+              (let* ((head (nl_val_tag (nl_cons_car_word doc))))
+                (and (or (= head 5) (= head 6) (= head 14) (= head 15))
+                     (= (nl_val_tag (nl_cons_cdr_word doc)) 2)))
+            0))))
+    (defun bf_commandp_no_slot_w (original fun specs property env)
+      ;; Lookup is by the installed object, including aliases. Unusual hash
+      ;; tables and public interactive-form properties go through Lisp.
+      (let* ((spec (if (= specs 3) 3
+                     (nl_directcall_hash_get_leaf_w fun specs 3))))
+        (if (= spec 0) 0
+          (if (/= spec 3) 7
+            (let* ((symbol original) (tag (nl_val_tag symbol)) (answer 3))
+              (seq
+               (while (and (= answer 3) (or (= tag 4) (= tag 16)))
+                 (if (= (wf_bytecode_w_get_fast symbol property) 3)
+                     (seq (setq symbol (bf_function_cell_w symbol env))
+                          (setq tag (nl_val_tag symbol)))
+                   (setq answer 0)))
+               answer))))))
+    (defun bf_commandp_cons_w (original fun specs keys env)
+      (let* ((head (nl_cons_car_word fun)))
+        (cond
+         ((= (wf_bytecode_w_eqw head (nl_vector_slot_word keys 3)) 1)
+          (let* ((flag (wf_bytecode_w_nth_fast 13 fun)))
+            (if (= flag 0) 0
+              (if (= flag 3)
+                  (bf_commandp_no_slot_w original fun specs (nl_vector_slot_word keys 0) env)
+                7))))
+         ((= (wf_bytecode_w_eqw head (nl_vector_slot_word keys 2)) 1)
+          (let* ((args (nl_cons_cdr_word fun))
+                 (body (if (= (nl_val_tag args) 7) (nl_cons_cdr_word args) 3))
+                 (form (wf_bytecode_w_assq_fast (nl_vector_slot_word keys 1) body)))
+            (if (= form 0) 0 (if (= form 3) 3 7))))
+         ((/= (m5_fx_builtin_name fun 0) 0)
+          (bf_commandp_no_slot_w original fun specs (nl_vector_slot_word keys 0) env))
+         (t 3))))
+    (defun bf_commandp_tagged_w (args env _pad)
+      (let* ((original (wf_arg_word args 0)) (keyboard (wf_arg_word args 1))
+             (specs (wf_arg_word args 2)) (keys (wf_arg_word args 3))
+             (fun (bf_commandp_resolve_w original env))
+             (answer
+              (if (or (= fun 0) (/= (nl_val_tag keys) 8)) 0
+                (if (/= (nl_vector_length keys) 4) 0
+                  (let* ((tag (nl_val_tag fun)))
+                    (cond
+                     ((or (= tag 5) (= tag 6) (= tag 8) (= tag 14) (= tag 15))
+                      (if (= keyboard 3) 7 3))
+                     ((= tag 17)
+                      (let* ((size (record-slot-count fun)))
+                        (if (> size 5) 7
+                          (if (and (> size 4)
+                                   (= (bf_commandp_docstring_p (nl_record_slot_word fun 4)) 0))
+                              0
+                            (bf_commandp_no_slot_w original fun specs (nl_vector_slot_word keys 0) env)))))
+                     ((= tag 23)
+                      (let* ((body (nl_cons_cdr_word (nl_closure_formals_tail (nl_cl_unwrap fun)))))
+                        (if (= (nl_closure_iform_p (nl_closure_after_doc body)) 1) 7
+                          (if (and (= (nl_closure_doc_p body) 1)
+                                   (= (bf_commandp_docstring_p (nl_closure_doc_value_w body 0)) 0))
+                              0
+                            (bf_commandp_no_slot_w original fun specs (nl_vector_slot_word keys 0) env)))))
+                     ((= tag 7) (bf_commandp_cons_w original fun specs keys env))
+                     ((= tag 20)
+                      (if (= (logand fun 7) 6)
+                          (bf_commandp_no_slot_w original (ptr-read-u64 (- fun 6) 8)
+                                                specs (nl_vector_slot_word keys 0) env)
+                        0))
+                     ((= tag 18)
+                      (bf_commandp_no_slot_w original fun specs (nl_vector_slot_word keys 0) env))
+                     (t 3)))))))
+        ;; Lisp fixnum zero distinguishes a decline from nil.
+        (if (= answer 0) 1 answer)))
     ;; GNU Ffunctionp inspects tagged callable objects and follows symbol
     ;; indirection without loading autoloads (native surface clauses 1, 2).
     ;; Carry one Brent checkpoint for aliases so malformed internal cycles
@@ -41337,6 +41496,32 @@ bytes are written into a fresh 8-byte buffer instead."
            (nl_alloc_symbol buf 14 fn)
            (bf_apply_named_1 env fn arg ignored)
            0))))
+    (defun bf_lh_attach_stream_var (env name)
+      ;; The full loader binds both nelisp--lh-file and current-load-list.
+      ;; GNU's LOADHIST_ATTACH pushes directly on that list even if Lisp
+      ;; changes load-file-name. Segmented bootstrap loads still select lists.
+      (let* ((view (nl_call_scratch env)))
+        (seq
+         (sexp-write-symbol-lit view "nelisp--lh-file")
+         (let* ((file (nl_sym_find_value_w env (nl_symobj_of view) 0)))
+           (if (or (= file 0) (= file 2) (= file 3)
+                   (= (bf_lh_seg_active env) 1))
+               0
+             (seq
+              (sexp-write-symbol-lit view "current-load-list")
+              (let* ((symbol (nl_symobj_of view))
+                     (entries (nl_sym_find_value_w env symbol 0)))
+                (if (or (= entries 0) (= entries 2)) 0
+                  (seq
+                   (bf_set_dynamic_value env symbol
+                     (nelisp_cons_construct_w name entries 0))
+                   1)))))))))
+    (defun bf_lh_note_var (env name)
+      (if (if (= (logand (heap-read-u64 env 112)
+                         ,nelisp-standalone--compiled-load-flag) 0)
+              1 (= (bf_lh_attach_stream_var env name) 0))
+          (bf_lh_note env name 3255381746650998126 125762920081516)
+        0))
     (defun bf_apply_named_1 (env sym arg out)
       ;; Apply the function named SYM to the one argument ARG (a view that the
       ;; caller keeps alive): 0 with OUT untouched when SYM has no function.
@@ -42667,7 +42852,10 @@ bytes are written into a fresh 8-byte buffer instead."
          (result (alloc-bytes 32 8)) (out (alloc-bytes 32 8))
          (statew (nelisp_cons_construct_w 3 3 0))
          (prevcap (heap-read-u64 268436448 0))
-         (saved (logand (heap-read-u64 env 112) 2097152)))
+         ;; The stream uses dynamic evaluation. Keep load bookkeeping
+         ;; distinct from that mode, which ordinary `eval' also uses.
+         (saved (logand (heap-read-u64 env 112)
+                        ,(logior 2097152 nelisp-standalone--compiled-load-flag))))
     (seq
      (wf_write_nil bsym) (wf_write_nil result) (wf_write_nil out)
      (ptr-write-u64 268435624 0 0)
@@ -42675,14 +42863,18 @@ bytes are written into a fresh 8-byte buffer instead."
      (ptr-write-u64 state 0 statew)
      (ptr-write-u64 268436448 0 cap)
      (if (= compiled 1)
-         (ptr-write-u64 env 112 (logior (heap-read-u64 env 112) 2097152))
+         (ptr-write-u64 env 112
+                        (logior (heap-read-u64 env 112)
+                                ,(logior 2097152 nelisp-standalone--compiled-load-flag)))
        0)
      (let* ((word (bf_eval_source_string_loop_w
                    src cursor result pool env out bsym statew compiled)))
        (seq
         (if (= compiled 1)
             (ptr-write-u64 env 112
-                           (logior (logand (heap-read-u64 env 112) -2097153) saved))
+                           (logior (logand (heap-read-u64 env 112)
+                                           ,(lognot (logior 2097152 nelisp-standalone--compiled-load-flag)))
+                                   saved))
           0)
         (if (/= word 0) (wf_dirty) 0)
         (ptr-write-u64 268436448 0 prevcap)
@@ -44620,6 +44812,7 @@ into that constant unconditionally is what broke every aarch64 build."
     ((:lit "consp")    :word . (if (= (heap-sexp-tag-word (wf_arg_word args 0)) 7) 7 3))
     ((:lit "atom")     :word . (if (= (heap-sexp-tag-word (wf_arg_word args 0)) 7) 3 7))
     ((:lit "functionp") :word . (bf_functionp_w args env 0))
+    ((:lit "nelisp--commandp-tagged") :word . (bf_commandp_tagged_w args env 0))
     ;; NativeSubr has its own tag; the legacy builtin cons remains accepted.
     ((:lit "subrp")    :word . (let* ((obj (wf_arg_ptr args 0)))
                            (if (= (sexp-tag obj) 18)
@@ -44856,22 +45049,24 @@ into that constant unconditionally is what broke every aarch64 build."
     ;; slot pointer).  Backs the elisp `intern-soft' (lisp/nelisp-stdlib-misc.el).
     ((:lit "nelisp--intern-lookup") :word . (bf_intern_soft_w (wf_arg_ptr args 0) 0))
     ;; No argument: snapshot. String alone: prefix snapshot. String with
-    ;; t or 1: initial-obarray all- or try-completion. Otherwise: callback
-    ;; with optional mutable prefix filter and private bucket state.
+    ;; t or 1: initial-obarray all- or try-completion. Three arguments:
+    ;; callback (even if invalid), mutable prefix filter, and private state.
     ((:lit "nelisp--intern-table-symbols") :word .
      (if (= (nl_val_tag args) 0) (bf_intern_table_symbols_w 3)
-       (if (= (m5_string_tag_p (nl_val_tag (wf_arg_word args 0))) 1)
-           (let* ((mode (wf_arg_word args 1)))
-             (if (= mode 7) (wf_obarray_complete_w (wf_arg_word args 0) 0 env)
-               (if (= mode 5) (wf_obarray_complete_w (wf_arg_word args 0) 1 env)
-                 (bf_intern_table_symbols_w (wf_arg_word args 0)))))
-         (let* ((f (wf_arg_word args 1)) (s (wf_arg_word args 2))
-                (filter (if (= f 0) 3 f)) (state (if (= s 0) 3 s)))
-           (if (if (= filter 3) 0 (= (wf_obarray_vector_min_p filter 1) 0))
-               (wf_obarray_bad_vector filter)
-             (if (if (= state 3) 0 (= (wf_obarray_vector_min_p state 2) 0))
-                 (wf_obarray_bad_vector state)
-               (wf_map_intern_table_w (wf_arg_word args 0) filter state env)))))))
+       (let* ((first (wf_arg_word args 0))
+              (second (wf_arg_word args 1))
+              (third (wf_arg_word args 2)))
+         (if (and (= third 0) (= (m5_string_tag_p (nl_val_tag first)) 1))
+             (if (= second 7) (wf_obarray_complete_w first 0 env)
+               (if (= second 5) (wf_obarray_complete_w first 1 env)
+                 (bf_intern_table_symbols_w first)))
+           (let* ((filter (if (= second 0) 3 second))
+                  (state (if (= third 0) 3 third)))
+             (if (and (/= filter 3) (= (wf_obarray_vector_min_p filter 1) 0))
+                 (wf_obarray_bad_vector filter)
+               (if (and (/= state 3) (= (wf_obarray_vector_min_p state 2) 0))
+                   (wf_obarray_bad_vector state)
+                 (wf_map_intern_table_w first filter state env))))))))
     ;; nelisp--format-simple TEMPLATE ARGS: the finished string when the
     ;; native formatter is known to agree with the prelude `format' layer
     ;; for this call, else nil (see `bf_format_simple').  Called by the
@@ -45397,6 +45592,7 @@ the name path costs time, never an answer)."
 (defconst nelisp-standalone--applyfn-bf-builtins
   '("consp" "atom" "subrp" "stringp" "symbolp" "symbol-with-pos-p" "integerp" "natnump" "numberp" "floatp" "sin" "cos" "tan" "asin" "acos" "atan" "exp" "log" "sqrt" "float" "logb" "ffloor" "fceiling" "ftruncate" "fround" "nelisp--pow" "sxhash-eq" "sxhash-equal" "sxhash-eql"
     "nelisp--float-word-half"
+    "nelisp--commandp-tagged"
     "nl--read-int" "nl--int-token-p" "nl--read-float-token" "nl--nthcdr"
     "byte-code" "byte-code-function-p" "make-byte-code" "fetch-bytecode" "make-closure"
     "arrayp" "sequencep" "bufferp" "markerp"
@@ -46217,7 +46413,15 @@ set, which lacks the reader-only `nl_os_write_stderr')."
 ;; externs), so `make standalone-eval-test' stays green.
 (setq nelisp-standalone--applyfn-m5-helpers
       (append nelisp-standalone--applyfn-m5-helpers
-              (cdr nelisp-cc-fx-call-primitives--source)))
+              (cdr nelisp-cc-fx-call-primitives--source)
+              (cl-remove-if-not
+               (lambda (form)
+                 (let ((name (cadr form)))
+                   (or (memq name '(nl_h32_mask nl_h32_shr))
+                       (and (symbolp name)
+                            (string-prefix-p "nl_md5_" (symbol-name name))
+                            (not (memq name '(nl_md5_run nl_md5_run_buf nl_md5_run_hex)))))))
+               (cdr nelisp-cc-jit-secure-hash-ext--source))))
 
 (setq nelisp-standalone--applyfn-core-helpers
       (append nelisp-standalone--applyfn-core-helpers
@@ -46454,7 +46658,7 @@ backtrace printer needed `m5_prin1' and its own transitive closure.")
       nelisp--native-callsite-symbol-addr
       nelisp--native-runtime-symbol-addr nelisp--native-subr-arity
       nelisp--native-subr-live-count nelisp--native-symbol-addr nelisp--record-expand
-      nelisp--push-captured nelisp--repr nelisp--set-use-elisp-apply nelisp--sha256
+      nelisp--push-captured nelisp--repr nelisp--set-use-elisp-apply nelisp--sha256 nelisp--md5-bytes
       nelisp--symbol-global-cell-p nelisp--syscall-lstat-buf nelisp--syscall-readlink
       nelisp--syscall-stat-buf nelisp--syscall-unshare nelisp--write-stderr-line
       nelisp--write-stdout-bytes nelisp-process-close-stdin
@@ -46532,7 +46736,8 @@ backtrace printer needed `m5_prin1' and its own transitive closure.")
     ((3 . 6)
       nelisp--native-subr-create)
     ((4 . 4)
-      nelisp--native-pin-copy-v2 nelisp--base64-encode nelisp--bv-binop nelisp--bv-count)
+      nelisp--native-pin-copy-v2 nelisp--base64-encode nelisp--bv-binop nelisp--bv-count
+      nelisp--commandp-tagged)
     ((4 . many)
       make-byte-code)
     ((5 . 5)
@@ -50321,59 +50526,27 @@ from the patched combiner-cons (see `nelisp-standalone--patch-combiner-cons').")
   '(defun nl_sp_eq_defconst (name_ptr)
      (nl_sp_eq_lit name_ptr 8 8391171955409446244 0)))
 
-;; GNU Fdefvar / Fdefconst store a non-nil DOCSTRING as the symbol's
-;; `variable-documentation' property (also when defvar finds the variable
-;; already bound).  Only a call with a DOC argument pays for the synthesised
-;; (put (quote NAME) (quote variable-documentation) (quote DOC)).  Each symbol
-;; and nil tail gets its own slot: `nelisp_cons_construct' copies the 32-byte
-;; Sexp without a refcount bump, so a slot must not be shared.
+;; GNU eval.c calls Fput directly, including for an already-bound variable.
+;; Pass evaluated arguments to the same property writer as Lisp `put'.
 (defconst nelisp-standalone--sf-var-doc
-  '((defun nl_sf_var_doc (name_ptr doc_ptr env)
-      (let* ((pbuf (alloc-bytes 8 1)) (put_sym (alloc-bytes 32 8))
-             (qbuf1 (alloc-bytes 8 1)) (quote1 (alloc-bytes 32 8))
-             (qbuf2 (alloc-bytes 8 1)) (quote2 (alloc-bytes 32 8))
-             (qbuf3 (alloc-bytes 8 1)) (quote3 (alloc-bytes 32 8))
-             (vbuf (alloc-bytes 24 1)) (vd_sym (alloc-bytes 32 8))
-             (name_clone (alloc-bytes 32 8)) (doc_clone (alloc-bytes 32 8))
-             (nil1 (alloc-bytes 32 8)) (nil2 (alloc-bytes 32 8))
-             (nil3 (alloc-bytes 32 8)) (nil4 (alloc-bytes 32 8))
-             (l1 (alloc-bytes 32 8)) (q1 (alloc-bytes 32 8))
-             (l2 (alloc-bytes 32 8)) (q2 (alloc-bytes 32 8))
-             (l3 (alloc-bytes 32 8)) (q3 (alloc-bytes 32 8))
-             (a3 (alloc-bytes 32 8)) (a2 (alloc-bytes 32 8))
-             (a1 (alloc-bytes 32 8)) (form (alloc-bytes 32 8))
-             (scratch (alloc-bytes 32 8)))
+  '((defun nl_sf_var_doc (name doc env)
+      (let* ((bytes (alloc-bytes 24 1)))
         (seq
-         (ptr-write-u64 pbuf 0 7632240) (nl_alloc_symbol pbuf 3 put_sym)
-         (ptr-write-u64 qbuf1 0 435745158513) (nl_alloc_symbol qbuf1 5 quote1)
-         (ptr-write-u64 qbuf2 0 435745158513) (nl_alloc_symbol qbuf2 5 quote2)
-         (ptr-write-u64 qbuf3 0 435745158513) (nl_alloc_symbol qbuf3 5 quote3)
-         ;; "variable-documentation"
-         (ptr-write-u64 vbuf 0 7308324465835925878)
-         (ptr-write-u64 vbuf 8 7954884667766694957)
-         (ptr-write-u64 vbuf 16 121424789660020)
-         (nl_alloc_symbol vbuf 22 vd_sym)
-         (nl_sexp_clone_into name_ptr name_clone)
-         (nl_sexp_clone_into doc_ptr doc_clone)
-         (nl_cons_write_nil nil1) (nl_cons_write_nil nil2)
-         (nl_cons_write_nil nil3) (nl_cons_write_nil nil4)
-         (nelisp_cons_construct name_clone nil1 l1)
-         (nelisp_cons_construct quote1 l1 q1)
-         (nelisp_cons_construct vd_sym nil2 l2)
-         (nelisp_cons_construct quote2 l2 q2)
-         (nelisp_cons_construct doc_clone nil3 l3)
-         (nelisp_cons_construct quote3 l3 q3)
-         (nelisp_cons_construct q3 nil4 a3)
-         (nelisp_cons_construct q2 a3 a2)
-         (nelisp_cons_construct q1 a2 a1)
-         (nelisp_cons_construct put_sym a1 form)
-         (nelisp_eval_call form env scratch))))
-    (defun nl_sf_var_doc_maybe (name_ptr rest_ptr env)
-      ;; REST_PTR is (VALUE [DOC]); store DOC when it is present and non-nil.
-      (let* ((tl (nl_cons_cdr_word rest_ptr)))
-        (if (= (sexp-tag tl) 7)
-            (let* ((doc (nl_cons_car_ptr tl)))
-              (if (= (sexp-tag doc) 0) 0 (nl_sf_var_doc name_ptr doc env)))
+         (ptr-write-u64 bytes 0 7308324465835925878)
+         (ptr-write-u64 bytes 8 7954884667766694957)
+         (ptr-write-u64 bytes 16 121424789660020)
+         ;; variable-documentation, interned in the initial obarray.
+         (let* ((property (nl_symobj_of (nl_alloc_symbol_w bytes 22 0)))
+                (args (nelisp_cons_construct_w name
+                       (nelisp_cons_construct_w property
+                        (nelisp_cons_construct_w doc 3 0) 0) 0)))
+           (if (= (bf_put_w args env 0) 0) 1 0)))))
+    (defun nl_sf_var_doc_maybe (name rest env)
+      ;; REST is (VALUE [DOC]); GNU does not clear the property for nil DOC.
+      (let* ((tail (nl_cons_cdr_word rest)))
+        (if (= (nl_val_tag tail) 7)
+            (let* ((doc (nl_cons_car_word tail)))
+              (if (= (nl_val_tag doc) 0) 0 (nl_sf_var_doc name doc env)))
           0))))
   "Native `defvar' / `defconst' docstring installation.")
 
@@ -50444,7 +50617,7 @@ from the patched combiner-cons (see `nelisp-standalone--patch-combiner-cons').")
                     declared)))
         (if (/= doc 0) 0
           (seq
-           (bf_lh_note env (ptr-read-u64 roots 0) 3255381746650998126 125762920081516)
+           (bf_lh_note_var env (ptr-read-u64 roots 0))
            (let* ((mode (if (= kind 0) (bf_defvar_init_mode env (ptr-read-u64 roots 0) 0) 2)))
              (if (= mode 0) (ptr-read-u64 roots 0)
                (let* ((value (nelisp_eval_call_w (nl_cons_car_word (ptr-read-u64 roots 8)) env 0)))
@@ -53801,7 +53974,7 @@ value (matches the binary's M8 read+eval-loop driver)."
     "string-as-unibyte" "string-to-unibyte" "string-make-unibyte"
     "string-as-multibyte" "string-to-multibyte" "string-make-multibyte"
     "char-to-string" "string-to-char" "number-to-string" "string-to-number" "format"
-    "nelisp--repr" "nelisp--json-encode" "nelisp--sha256" "nelisp--sha256-bytes" "nelisp--string-search" "nelisp--string-search-chars" "nelisp--rx-exec" "nelisp--ascii-downcase" "nelisp--casify-fast" "nelisp--string-width-fast" "nelisp--base64-encode" "nelisp--base64-decode" "nelisp--fx-run" "nelisp--arena-stats" "nelisp--gc-pressure" "garbage-collect"
+    "nelisp--repr" "nelisp--json-encode" "nelisp--sha256" "nelisp--md5-bytes" "nelisp--sha256-bytes" "nelisp--string-search" "nelisp--string-search-chars" "nelisp--rx-exec" "nelisp--ascii-downcase" "nelisp--casify-fast" "nelisp--string-width-fast" "nelisp--base64-encode" "nelisp--base64-decode" "nelisp--fx-run" "nelisp--arena-stats" "nelisp--gc-pressure" "garbage-collect"
     "nelisp--fmt-float" "nelisp--clear-string-bytes" "nelisp--string-mark-intervals" "nelisp--native-substring" "nelisp--native-format" "nelisp--equal-leaf" "nelisp--build-digest"
     "nelisp--debug-switch" "nelisp--gc-diag" "nelisp--arena-force-grow-smoke" "nelisp--size-census" "nelisp--arena-walk-verify"
     "nelisp--alloc-check-report"
@@ -53839,6 +54012,7 @@ value (matches the binary's M8 read+eval-loop driver)."
     ;; / signal-error (the names back the breadth arms in the reader applyfn).
     "consp" "atom" "subrp" "stringp" "symbolp" "symbol-with-pos-p" "integerp" "natnump" "numberp" "floatp" "sxhash-eq" "sxhash-equal" "sxhash-eql"
     "nl--read-int" "nl--int-token-p" "nl--read-float-token" "nl--nthcdr"
+    "nelisp--commandp-tagged"
     "byte-code" "byte-code-function-p" "make-byte-code" "fetch-bytecode" "make-closure"
     "arrayp" "sequencep" "bufferp" "markerp"
     "vectorp" "listp" "nlistp" "zerop" "set" "makunbound" "symbol-value" "symbol-function" "fboundp" "functionp" "boundp" "featurep" "provide" "require"

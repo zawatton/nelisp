@@ -67,7 +67,7 @@ def native_symbols(binary, root):
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("directory", type=Path)
-    parser.add_argument("row", choices=["cdv", "cdf", "cdl"])
+    parser.add_argument("row", choices=["cdv", "cdr", "cdf", "cdl"])
     parser.add_argument("count", type=int)
     parser.add_argument("--nelisp-binary", type=Path)
     parser.add_argument("--source-root", type=Path,

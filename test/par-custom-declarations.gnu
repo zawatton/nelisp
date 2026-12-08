@@ -2,6 +2,7 @@ metadata ((3) integer ((par-custom-existing custom-variable) (par-custom-preboun
 group-members ((option custom-variable) (option custom-face) ("option" custom-variable))
 custom-variable (t nil nil)
 initialize (17 19 5 7 8 9 ((par-custom-first 5) (initialize par-custom-second 7) (par-custom-second 7)))
+delayed ((nil t (23)) 23)
 set-after ((par-custom-first 11) (par-custom-second 12))
 face-spec (((((type tty)) :weight bold) (((type graphic)) :slant italic) (t :underline t)) ((((type tty)) :weight bold) (((type graphic)) :slant italic) (t :underline t)))
 tty (:weight bold)
