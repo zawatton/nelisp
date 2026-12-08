@@ -1,105 +1,105 @@
 # row	iterations	baseline Ir per call on origin/lane/speed-base-r58 (r58 binary, rows loaded from source).
 # Repeat runs agree within 1 Ir.  Small rows use 20000 iterations so the per-call noise stays under 0.1%.
-mapc	2000	81196
-la	2000	62515
+mapc	2000	81191
+la	2000	62509
 vp	20000	1302
-hp	20000	1341
-sm	2000	12903
-dv	2000	8395
+hp	20000	1340
+sm	2000	12902
+dv	2000	8399
 # fa uses /usr/ as default-directory. Measured on r58 with the fixed fixture.
-fa	2000	135892
+fa	2000	135885
 # Gate-hole rows (mechanism 4): special-let was +46% against the 2026-10-25 build, and pre-read eval went 1.61 -> 1.86 s, with no row catching either.
 sl	20000	1918
-pe	500	462992
+pe	500	462816
 # Native-row dispatch to a prepared FX closure.
 native-fx	20000	3389
 # Face-heavy load row (gate hole, 2026-12-06): red-checked, r41b face advice shows 1724629 (+38%).
-df	1000	614192
+df	1000	614189
 # List workloads with byte-compiled callers.
-rd	1	37574710666
-ri	3	1897131625
-sf	3	766074491
-mc	10	363147386
+rd	1	37574710026
+ri	3	1897129091
+sf	3	766081039
+mc	10	363147848
 # Syntax rows measured with Callgrind 3.24.0, max repeat spread under 0.001%.
-bs	1	502412527
-pp	8	77115741
-fs	1	735718092
-fl	1	2001284441
+bs	1	502417668
+pp	8	77114069
+fs	1	735690282
+fl	1	2001025733
 # JSON: medians of three fresh Callgrind pairs on r64 (60aabfa71).
 # jp range 199852536..199855338.
 # js range 112287031..112290254.
-jp	3	151448811
-js	3	84925257
-sk	1	794981634
+jp	3	151501796
+js	3	85051216
+sk	1	794394092
 # Word syntax on r67 (cd6e90d50), Callgrind 3.24.0.
 # Medians of three fresh N=0/N=iterations pairs, pinned to CPU 0.
 # cs repeat range 15987..15987.
 cs	20000	14796
 # fw repeat range 44388..44397.
-fw	1000	39674
+fw	1000	39680
 # bw repeat range 44712..44717.
-bw	1000	40011
+bw	1000	40006
 # cap repeat range 850278..850282.
-cap	1000	788975
+cap	1000	788812
 # Buffer lifecycle and accessors on r67 (cd6e90d50), three Callgrind 3.24.0 pairs.
 # wtb range 2054483..2054486; each accessor's three runs agree exactly.
-wtb	2000	1469165
+wtb	2000	1469213
 blv	20000	14541
 dfv	20000	12894
 wlp	20000	12065
 # Ordinary record type-of on r67, with the row loaded from source.
-to	20000	7845
+to	20000	7844
 
 # String comparisons measured on r67 (cd6e90d50), Callgrind 3.24.0.
 # Three fresh pairs per row: spp 35572..35572; cmps 237796..237797.
 spp	20000	11210
 cmps	2000	51475
-csv	200	125707
-gcp	20000	41211
-cup	20000	47305
+csv	200	125478
+gcp	20000	41210
+cup	20000	47304
 ucj	20000	8013
-pbs	1000	676452
-pbb	10	12762122
-ac	20000	7097
+pbs	1000	676518
+pbb	10	12760980
+ac	20000	7098
 ap	20000	2049
-cb	20000	681
+cb	20000	680
 fx	20000	4024
-sps	2000	108254
-aca	1	484280379
+sps	2000	99722
+aca	1	480148388
 # Tramp loaded, byte-compiled apropos caller on r81 (5d500caaa).
-apr	10	11463589
-fne	4000	82071
+apr	10	11462661
+fne	4000	82072
 smf	20000	14272
 smg	20000	21545
-dcl	200	2189180
-dcl-eval	200	2872063
-dcl-elc	1	310148723
-tadd	2000	85346
-tsub	2000	81449
-cpt	10	26137438
-cpl	10	18888786
-cic	1	10113536
-cob	1	405937547
-rmj	1	31249812
-rmj4	1	124820918
-rcj	1	36611558
-pps	4	199504263
-ppc	4	305320212
+dcl	200	2189714
+dcl-eval	200	2871352
+dcl-elc	1	309874683
+tadd	2000	85339
+tsub	2000	81448
+cpt	10	26137206
+cpl	10	18889129
+cic	1	10111982
+cob	1	405931575
+rmj	1	31254899
+rmj4	1	124822347
+rcj	1	36607067
+pps	4	199505580
+ppc	4	305344650
 dvr	20000	19287
-dcn	20000	19388
-sfa	2000	162094
-fss	2000	445575
-fxw	1	30389129
-tbi	100	16068289
-fxi	1	208539041
-ad	20000	45262
-cdv	300	125211
-cdf	300	562171
-cdl	20	126426811
-trl	5	268581952
-rhk	2000	190137
-efd	4000	262788
-dfr	150	1033520
-sle	200	5334958
-eld	50	15417855
-cdr	4000	119847
+dcn	20000	19389
+sfa	2000	162098
+fss	2000	445707
+fxw	1	30389642
+tbi	100	16070510
+fxi	1	208528185
+ad	20000	45261
+cdv	300	125163
+cdf	300	562199
+cdl	20	126404248
+trl	5	268588323
+rhk	2000	190135
+efd	4000	262773
+dfr	150	1033405
+sle	200	5336294
+eld	50	15417224
+cdr	4000	119812
