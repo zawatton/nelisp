@@ -719,14 +719,33 @@ times, so `(exp -1.0e6)' took ~1.44e6 iterations and `(exp -1.0e9)' ~1.44e9
 ;; plain `equal' -- it additionally requires the same property plist
 ;; (compared with `equal', not `eq': this is the user-facing predicate,
 ;; not the interval-merge internals) at every position.
+(defun nelisp--equal-property-tree-p (a b seen)
+  "Compare properties inside structurally equal objects A and B."
+  (cond
+   ((eq a b) t)
+   ((stringp a)
+    (or (and (null (gethash a nelisp--tp-string-properties))
+             (null (gethash b nelisp--tp-string-properties)))
+        (nelisp--tp-strings-equal a b)))
+   ((or (consp a) (vectorp a) (byte-code-function-p a) (recordp a))
+    (let* ((seen (or seen (make-hash-table :test 'eq)))
+           (previous (gethash a seen)))
+      (or (memq b previous)
+          (progn
+            (puthash a (cons b previous) seen)
+            (if (consp a)
+                (and (nelisp--equal-property-tree-p (car a) (car b) seen)
+                     (nelisp--equal-property-tree-p (cdr a) (cdr b) seen))
+              (let ((index 0) (size (length a)) (same t))
+                (while (and same (< index size))
+                  (setq same (nelisp--equal-property-tree-p (aref a index) (aref b index) seen)
+                        index (1+ index)))
+                same))))))
+   (t t)))
+
 (unless (fboundp 'equal-including-properties)
   (defun equal-including-properties (a b)
-    (and (equal a b)
-         (if (and (stringp a) (stringp b))
-             (or (and (null (gethash a nelisp--tp-string-properties))
-                      (null (gethash b nelisp--tp-string-properties)))
-                 (nelisp--tp-strings-equal a b))
-           t))))
+    (and (equal a b) (nelisp--equal-property-tree-p a b nil))))
 ;; lread.c DEFVAR (initial value ("") at lread.c:5666).  GNU
 ;; jka-cmpr-hook.el adds ".gz"; a nil start would leave only ".gz".
 (unless (boundp 'load-file-rep-suffixes)
@@ -6971,34 +6990,21 @@ quotes in OBJECTS are preserved.
   "Signal an error with a message made by `format-message'."
   (signal 'error (list (apply #'format-message string args))))
 
-;; CASE-FOLD was accepted and ignored -- the parameter was even named
-;; `_case-fold' to say so -- so `(assoc-string "ABC" (list "abc") t)'
-;; answered nil where Emacs answers "abc".  A caller that asked for a
-;; case-insensitive lookup got a case-sensitive one and no indication.
-;; Folding is `downcase', so it reaches as far as `downcase' does: ASCII
-;; today, which is where this was failing anyway.
+;; GNU minibuf.c compares symbols by name and folds with the same
+;; character-by-character uppercase conversion as `compare-strings'.
 (defun nelisp--assoc-string-slow (key alist &optional case-fold)
-  (unless (listp alist) (setq alist nil))
-  (let* ((k0 (cond ((symbolp key) (symbol-name key))
-                   ((stringp key) key)
-                   (t nil)))
-         (k (and k0 (if case-fold (downcase k0) k0)))
-         (found nil))
-    (while (and (consp alist) (not found))
+  (when (symbolp key) (setq key (symbol-name key)))
+  (let (match)
+    (while (consp alist)
       (let* ((entry (car alist))
-             (ek (if (consp entry) (car entry) entry))
-             (eks0 (cond ((symbolp ek) (symbol-name ek))
-                         ((stringp ek) ek)
-                         (t nil)))
-             (eks (and eks0 (if case-fold (downcase eks0) eks0))))
-        (when (and eks (null k))
-          (signal 'wrong-type-argument (list 'stringp key)))
-        (if (and eks k (string= k eks))
-            (setq found entry)
+             (name (if (consp entry) (car entry) entry)))
+        (when (symbolp name) (setq name (symbol-name name)))
+        (if (and (stringp name)
+                 (eq (compare-strings name nil nil key nil nil case-fold) t))
+            (setq match entry alist nil)
           (setq alist (cdr alist)))))
-    found))
-;; core1: the native `assoc-string' handles a string KEY without CASE-FOLD and
-;; delegates every other call here.
+    match))
+;; The native `assoc-string' delegates unsupported shapes here.
 (unless (fboundp 'assoc-string)
   (defun assoc-string (key alist &optional case-fold)
     (nelisp--assoc-string-slow key alist case-fold)))
@@ -13823,10 +13829,20 @@ BASE is the offset of N.  Stop at the first non-nil answer of FN and return it."
 
 (defun nelisp--tp-build (nodes)
   "A balanced tree from the list NODES of fresh childless nodes, in order, in O(n)."
-  (let* ((n (length nodes)) (v (make-vector n nil)) (i 0) (l nodes) (maxd 1) (k n))
-    (while l (aset v i (car l)) (setq i (1+ i) l (cdr l)))
-    (while (> k 0) (setq maxd (1+ maxd) k (/ k 2)))
-    (nelisp--tp-build-range v 0 n 0 maxd (/ 2147483647 (1+ maxd)))))
+  (cond
+   ((null nodes) nil)
+   ((null (cdr nodes))
+    ;; The single childless node is already the tree. Use the same
+    ;; priority as build-range at depth zero with maxd = 2.
+    (let ((node (car nodes)) (band (/ 2147483647 3)))
+      (setq nelisp--tp-seed (% (* nelisp--tp-seed 48271) 2147483647))
+      (aset node 5 (+ (* 2 band) (% nelisp--tp-seed band)))
+      node))
+   (t
+    (let* ((n (length nodes)) (v (make-vector n nil)) (i 0) (l nodes) (maxd 1) (k n))
+      (while l (aset v i (car l)) (setq i (1+ i) l (cdr l)))
+      (while (> k 0) (setq maxd (1+ maxd) k (/ k 2)))
+      (nelisp--tp-build-range v 0 n 0 maxd (/ 2147483647 (1+ maxd)))))))
 
 (defun nelisp--tp-pad (root total)
   "Return ROOT adjusted to cover exactly TOTAL characters (nil when TOTAL <= 0)."
@@ -21132,7 +21148,9 @@ If FUNC is a function alias, return the function alias chain."
 (unless (fboundp 'native-comp-available-p)
   (defun native-comp-available-p ()
     "Return non-nil if native compilation support is built-in."
-    (featurep 'native-compile)))
+    (or (featurep 'native-compile)
+        (and (fboundp 'nelisp--native-probe-stamped-p)
+             (nelisp--native-probe-stamped-p)))))
 ;; GNU 31.1 subr.el error-object accessors (verbatim, guarded); GNU ert.el's
 ;; `should-error' calls `error-has-type-p'.
 (unless (fboundp 'error-type-p)
