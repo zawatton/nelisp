@@ -75,6 +75,7 @@ The emitter independently uses the ordered imports of its GNU ABI profile.")
 (defun nelisp-comp--initialize-backend ()
   "Enable the backend after a successful probe in a compiler worker."
   (when (or (native-comp-available-p)
+            (nelisp--native-probe-stamped-p)
             (and (nelisp--native-loader-p)
                  (executable-find "ld")
                  (condition-case nil (nelisp-comp--probe) (error nil))

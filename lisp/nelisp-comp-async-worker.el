@@ -23,14 +23,17 @@
                   '(fallback "native compilation unavailable")
                 (let ((output (comp-el-to-eln-filename source)))
                   (unless (file-writable-p output)
-                    (error "Cannot write %s; skipping." output))
+                    (signal 'file-error (list "Cannot write output" output)))
                   (if (or always-compile load (file-newer-than-file-p source output))
                       (progn
                         (native-compile source output)
                         (list 'compiled output))
                     (list 'cached output))))
             (error
-             (list (if (eq (car err) 'native-ice) 'fallback 'failed)
+             (list (if (memq (car err) '(file-error file-missing permission-denied
+                                         invalid-read-syntax end-of-file))
+                       'failed
+                     'fallback)
                    (if (and (eq (car err) 'native-ice)
                             (equal (cadr err) "Unsupported LIMPLE for the ELN leaf emitter"))
                        "This form is not supported by the NeLisp native compiler yet"
