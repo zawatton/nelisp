@@ -662,6 +662,23 @@ defcustom and defun evaluation."
       (setq selfgate-sink (help-function-arglist '(lambda (x &optional y) x)))
       (setq selfgate-sink (rx--generate-alt nil '((97 . 99)) nil)))))
 
+(defun selfgate-ad (n)
+  "Find the third matching extension with a byte-compiled caller."
+  (let ((case-fold-search t)
+        (step (byte-compile
+               '(lambda ()
+                  (assoc-default "init.el"
+                                 '(("\\.py\\'" . 1)
+                                   ("\\.org\\'" . 2)
+                                   ("\\.el\\'" . 3))
+                                 #'string-match)))))
+    (unless (eq (funcall step) 3)
+      (error "Unexpected assoc-default warm-up result"))
+    (dotimes (_ n)
+      (setq selfgate-sink (funcall step)))
+    (when (and (> n 0) (not (eq selfgate-sink 3)))
+      (error "Unexpected assoc-default result"))))
+
 (defun selfgate-run ()
   "Run the row named by SELFGATE_ROW for SELFGATE_N iterations."
   (setq gc-cons-threshold most-positive-fixnum)
