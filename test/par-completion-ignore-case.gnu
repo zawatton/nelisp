@@ -3,3 +3,4 @@
 (alist ("Alpha" "ALPINE") (("Alpha" . 1) ("ALPINE" . 2)) "ALP" 1)
 (hash ("Alpha" "ALPINE") (("Alpha" 1) ("ALPINE" 2)) 1)
 (custom nil)
+(ascii-boundaries ("par-cic-ascii-A" "par-cic-ascii-a") ("par-cic-ascii-Z" "par-cic-ascii-z") ("par-cic-ascii-@") ("par-cic-ascii-["))
