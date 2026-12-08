@@ -1699,20 +1699,62 @@ timestamp folds to HIGH*65536+LOW."
         (/ (car time) d))))
    (t 0)))
 
+(declare-function nl-ffi-memory-allocate "nl-ffi-memory" (byte-count))
+(declare-function nl-ffi-memory-address "nl-ffi-memory" (owner))
+(declare-function nl-ffi-memory-release "nl-ffi-memory" (owner))
+(declare-function ptr-write-bytes "ext:nelisp-reader" (pointer bytes))
+(declare-function ptr-write-u64 "ext:nelisp-reader" (pointer offset value))
+(declare-function ptr-write-u8 "ext:nelisp-reader" (pointer offset value))
+(declare-function syscall-direct "ext:nelisp-reader" (number a0 a1 a2 a3 a4 a5))
+
+(defun files--set-file-times-nanoseconds (syscall filename time flag)
+  "Set FILENAME's timestamps with the Linux utimensat SYSCALL."
+  (require 'nl-ffi-memory)
+  (let* ((ticks (and time (car (time-convert time files--nsec-per-sec))))
+         (seconds (if time (floor ticks files--nsec-per-sec) 0))
+         ;; Linux UTIME_NOW asks the kernel to obtain the time.
+         (nanoseconds (if time (mod ticks files--nsec-per-sec) #x3FFFFFFF))
+         (bytes (string-as-unibyte filename))
+         (size (length bytes))
+         (memory (nl-ffi-memory-allocate (+ 33 size))))
+    (unwind-protect
+        (let* ((times (nl-ffi-memory-address memory))
+               (path (+ times 32)))
+          (ptr-write-u64 times 0 seconds)
+          (ptr-write-u64 times 8 nanoseconds)
+          (ptr-write-u64 times 16 seconds)
+          (ptr-write-u64 times 24 nanoseconds)
+          (ptr-write-bytes path bytes)
+          (ptr-write-u8 path size 0)
+          (syscall-direct syscall -100 path times
+                          (if (eq flag 'nofollow) #x100 0) 0 0))
+      (nl-ffi-memory-release memory))))
+
 (when (files--install-fallback-function-p 'set-file-times)
-  (defun set-file-times (filename &optional time _flag)
-    "Set the access and modification times of FILENAME to TIME (default now)
-via utimes(2).  Signals `file-error' on kernel failure (rc < 0)."
-    (if (fboundp 'nelisp--syscall-utimes)
-        (let* ((secs (files--time-to-seconds time))
-               (rc (nelisp--syscall-utimes (files--expand-file-name filename)
-                                           secs secs)))
+  (defun set-file-times (filename &optional time flag)
+    "Set FILENAME's access and modification times to TIME.
+TIME defaults to the current time.  FLAG of `nofollow' sets the times
+on a symbolic link itself.  Return t on success."
+    (let* ((path (files--expand-file-name filename))
+           (handler (find-file-name-handler path 'set-file-times))
+           ;; Linux uses different raw syscall numbers on the two targets.
+           (syscall (and (eq system-type 'gnu/linux)
+                         (fboundp 'syscall-direct)
+                         (cond ((string-prefix-p "x86_64" system-configuration) 280)
+                               ((string-prefix-p "aarch64" system-configuration) 88)))))
+      (if handler
+          (funcall handler 'set-file-times path time flag)
+        (let ((rc (cond
+                   (syscall (files--set-file-times-nanoseconds syscall path time flag))
+                   ((fboundp 'nelisp--syscall-utimes)
+                    (let ((seconds (files--time-to-seconds time)))
+                      (nelisp--syscall-utimes path seconds seconds)))
+                   (t (signal 'file-error
+                              (list "set-file-times unavailable" filename))))))
           (when (< rc 0)
-            (signal 'file-error (list "Setting file times" filename rc))))
-      (signal 'file-error
-              (list "set-file-times unavailable (no nelisp--syscall-utimes)"
-                    filename)))
-    t))
+            (signal 'file-error (list "Setting file times" path rc)))
+          t)))))
+
 (when (files--install-fallback-function-p 'char-before)
   (defun char-before (&optional pos)
     "Character before POS (or point) in the fallback current buffer, or nil."
