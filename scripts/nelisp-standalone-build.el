@@ -22962,12 +22962,9 @@ eval applyfn.")
               (if (= x 3)
                   (if (> argc 2) (wf_arg_word args 2) 3)
                 (nl_cons_cdr_word x)))))))
-    ;; core1: `assoc-string' (minibuf.c Fassoc_string) for a string KEY and a
-    ;; nil/omitted CASE-FOLD: the first element (or car of a cons element)
-    ;; that is a string equal to KEY.  A symbol element, a symbol or other KEY,
-    ;; a CASE-FOLD, or a string of different unibyteness that did not match
-    ;; (the one place byte equality and char equality can differ) delegates
-    ;; the whole call to `nelisp--assoc-string-slow'.  0 from the walk means delegate.
+    ;; `assoc-string' (minibuf.c Fassoc_string) for a string KEY.  The
+    ;; case-sensitive walk compares bytes; mixed unibyteness and symbols
+    ;; delegate to the Lisp reference.  0 from a walk means delegate.
     (defun wf_assoc_string_walk_w (kp al unib)
       (if (= (nl_val_tag al) 7)
           (let* ((e (nl_cons_car_word al))
@@ -22981,6 +22978,20 @@ eval applyfn.")
               (if (if (= tc 4) 1 (if (= tc 0) 1 (if (= tc 1) 1 (= tc 16)))) 0
                 (wf_assoc_string_walk_w kp (nl_cons_cdr_word al) unib))))
         3))
+    (defun wf_assoc_string_fold_walk_w (key len alist context)
+      (if (= (nl_val_tag alist) 7)
+          (let* ((entry (nl_cons_car_word alist))
+                 (name (if (= (nl_val_tag entry) 7)
+                           (nl_cons_car_word entry) entry))
+                 (tag (nl_val_tag name)))
+            (if (= (m5_string_tag_p tag) 1)
+                (if (and (= (m5_length name) len)
+                         (= (m5_string_compare_range name 0 len key 0 len context) 0))
+                    entry
+                  (wf_assoc_string_fold_walk_w key len (nl_cons_cdr_word alist) context))
+              (if (or (= tag 4) (= tag 0) (= tag 1) (= tag 16)) 0
+                (wf_assoc_string_fold_walk_w key len (nl_cons_cdr_word alist) context))))
+        3))
     (defun wf_assoc_string_slow_w (args env _pad)
       (let* ((buf (alloc-bytes 32 1)) (sym_slot (alloc-bytes 32 8)))
         (seq (ptr-write-u64 buf 0 3255381746650998126) (ptr-write-u64 (+ buf 8) 0 8391100435816215393) (ptr-write-u64 (+ buf 16) 0 8028918874540763506) (ptr-write-u64 (+ buf 24) 0 119) (nl_alloc_symbol buf 25 sym_slot)
@@ -22990,12 +23001,25 @@ eval applyfn.")
               (nl_abi_fail (nl_cons_stash_void_function env sym_slot) 0))))))
     (defun wf_assoc_string_w (args env _pad)
       (let* ((argc (m5_list_len args 0)) (k (wf_arg_word args 0)) (tk (nl_val_tag k)))
-        (if (if (= (m5_string_tag_p tk) 1)
-                (if (<= argc 2) 1 (= (nl_val_tag (wf_arg_word args 2)) 0))
-              0)
-            (let* ((r (wf_assoc_string_walk_w k (wf_arg_word args 1) (m5_unibyte_tag_p tk))))
-              (if (= r 0) (wf_assoc_string_slow_w args env 0) r))
-          (wf_assoc_string_slow_w args env 0))))
+        (if (= (m5_string_tag_p tk) 0)
+            (wf_assoc_string_slow_w args env 0)
+          (let* ((alist (wf_arg_word args 1)))
+            (if (or (<= argc 2) (= (nl_val_tag (wf_arg_word args 2)) 0))
+                (let* ((r (wf_assoc_string_walk_w k alist (m5_unibyte_tag_p tk))))
+                  (if (= r 0) (wf_assoc_string_slow_w args env 0) r))
+              (if (/= (nl_val_tag alist) 7) 3
+                (nl_argframe_list_only
+                 ;; Prepare the same case table as `compare-strings' once
+                 ;; for the whole walk.  The walk itself does not allocate.
+                 (let* ((context (wf_slow_named_w 3 env 3255381746650998126
+                                                 3271146467178147683 7957688113213694307
+                                                 1954047348 28)))
+                   (if (= context 0) 0
+                     (let* ((r (if (and (= (nl_val_tag context) 7)
+                                        (= (nl_val_tag (nl_cons_car_word context)) 9))
+                                   (wf_assoc_string_fold_walk_w k (m5_length k) alist context)
+                                 0)))
+                       (if (= r 0) (wf_assoc_string_slow_w args env 0) r)))))))))))
     ;; --- plist-get: fast path (PREDICATE omitted, nil, or the symbol
     ;; `eq') reuses the existing `nelisp--plist-get-eq' native raw walk;
     ;; a genuine callable PREDICATE delegates to `nelisp--plist-get-slow'
