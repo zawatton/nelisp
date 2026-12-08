@@ -150,7 +150,7 @@ case " $targets " in
 esac
 ir_once() {
   case "$1" in
-    cdv|cdf|cdl)
+    cdv|cdr|cdf|cdl)
       local output
       output=$(SELFGATE_EMACS="$emacs" CUSTOM_ROWS_CPU="${cpus%%[,-]*}" \
         CUSTOM_ROWS_IR_DIR="$work/custom" bench/custom-rows/run.sh nelisp "$1" "$2" 2>&1) || return
