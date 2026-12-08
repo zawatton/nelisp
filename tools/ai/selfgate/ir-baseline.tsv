@@ -100,3 +100,5 @@ trl	5	271304693
 rhk	2000	190141
 efd	4000	263118
 dfr	150	40
+# 300 forward-sexp calls, measured on untouched r96 in Cloud.
+fsx	1	1999587595
