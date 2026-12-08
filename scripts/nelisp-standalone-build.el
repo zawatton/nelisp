@@ -3787,7 +3787,12 @@ twice appears twice; readers keep the last occurrence of each unit."
          ;; `nl-ffi-call' extern sub-chain) nests far enough to blow the default
          ;; `max-lisp-eval-depth' (signals `excessive-lisp-nesting').  Raise it
          ;; for the whole compile so adding FFI symbols stays a one-row change.
-         (max-lisp-eval-depth (max max-lisp-eval-depth 5000))
+         (max-lisp-eval-depth
+          (max max-lisp-eval-depth
+               ;; The generated partial sexp scanner has a long control-flow
+               ;; sequence after lowering.  Its assembler walk needs more
+               ;; frames than the reader and FFI units.
+               (if (equal name "fxir-native.o") 12000 5000)))
          ;; Number the inliner's fresh variables from 0 in every unit, as
          ;; `nelisp-aot-compiler--label-counter' below: their names reach the
          ;; object (e.g. the context digest of a specialized helper's name), so
