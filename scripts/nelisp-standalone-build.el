@@ -46518,9 +46518,7 @@ backtrace printer needed `m5_prin1' and its own transitive closure.")
       nelisp-process-read-output nelisp-socket-connect nelisp-socket-listen plist-get
       nelisp--string-width-fast)
     ((2 . 5)
-      alist-get)
-    ((2 . 4)
-      nelisp--readdir-scan-raw)
+      alist-get nelisp--readdir-scan-raw)
     ((3 . 3)
       nelisp--local-file-test nelisp--region-u8-set nelisp--region-i64-set
       nelisp--make-native-sub-char-table
@@ -49594,10 +49592,22 @@ Other targets return nil, preserving their generated process source exactly."
              (nl_string_copy_bytes prefix data prefix-length)
              (nl_string_copy_bytes name (+ data prefix-length) length)
              word)))))
-    (defun nl_readdir_scan_raw_w (raw sep skip-dotdot prefix)
+    ;; SUFFIX is an ASCII literal. Match bytes at the end of the entry,
+    ;; before allocating a string or list cell for it.
+    (defun nl_readdir_suffix_p (bytes start end suffix length)
+      (let* ((pos (- end length)) (i 0))
+        (if (< pos start) 0
+          (seq
+           (while (and (< i length)
+                       (= (heap-read-u8 bytes (+ pos i)) (heap-read-u8 suffix i)))
+             (setq i (+ i 1)))
+           (if (= i length) 1 0)))))
+    (defun nl_readdir_scan_raw_w (raw sep skip-dotdot prefix suffix)
   (let* ((bytes (bf_str_ptr raw)) (len (bf_str_len raw))
          (name-offset (if (= prefix 0) 0 (nl_bi_strlen prefix)))
          (prefix-data (if (= prefix 0) 0 (nl_bi_strptr prefix)))
+         (suffix-length (if (= suffix 0) 0 (nl_bi_strlen suffix)))
+         (suffix-data (if (= suffix 0) 0 (nl_bi_strptr suffix)))
          (idx 0) (start 0) (head 3) (tail 0) (node 0))
     (seq
      (while (< idx len)
@@ -49605,8 +49615,10 @@ Other targets return nil, preserving their generated process source exactly."
         (if (= (heap-read-u8 bytes idx) sep)
             (let* ((n (- idx start)))
               (seq
-               (if (if (= skip-dotdot 0) 1
-                     (if (= (nl_readdir_dot_entry_p bytes start n) 1) 0 1))
+               (if (and (or (= suffix-length 0)
+                            (= (nl_readdir_suffix_p bytes start idx suffix-data suffix-length) 1))
+                        (or (= skip-dotdot 0)
+                            (= (nl_readdir_dot_entry_p bytes start n) 0)))
                    (seq (setq node
                               (nelisp_cons_construct_w
                                (if (= prefix 0)
@@ -49662,7 +49674,7 @@ Other targets return nil, preserving their generated process source exactly."
              (nl_readdir_sort_links_w names count views (+ views 32))
            3))))
     (defun nl_readdir_scan_raw (raw sep skip-dotdot out)
-      (nl_abi_word_to_rc (nl_readdir_scan_raw_w raw sep skip-dotdot 0) out))
+      (nl_abi_word_to_rc (nl_readdir_scan_raw_w raw sep skip-dotdot 0 0) out))
     ;; Doc 215 word ABI: result WORD, 0 after the signal is stashed.
     (defun nl_bi_readdir_scan_raw_w (args _pad)
       (seq
@@ -49675,12 +49687,16 @@ Other targets return nil, preserving their generated process source exactly."
              (rest3 (if (= (nl_word_tag64 rest2) 7) (nl_cons_cdr_word rest2) 3))
              (prefix (if (and (= (nl_word_tag64 rest3) 7)
                               (= (m5_string_tag_p (sexp-tag (wf_arg_ptr args 3))) 1))
-                         (wf_arg_ptr args 3) 0)))
+                         (wf_arg_ptr args 3) 0))
+             (rest4 (if (= (nl_word_tag64 rest3) 7) (nl_cons_cdr_word rest3) 3))
+             (suffix (if (and (= (nl_word_tag64 rest4) 7)
+                              (= (m5_string_tag_p (sexp-tag (wf_arg_ptr args 4))) 1))
+                         (wf_arg_ptr args 4) 0)))
         (nl_readdir_scan_raw_w
          (wf_arg_ptr args 0)
          (if (= nul-separated 1) 0 10)
          (nl_word_tag64 (wf_arg_word args 1))
-         prefix))
+         prefix suffix))
         ))
     ;; nelisp--syscall-utimes PATH ATIME MTIME: utimes(2) (syscall 235) -- set
     ;; the access + modification times to ATIME / MTIME (seconds; usec = 0).

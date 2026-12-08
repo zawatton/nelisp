@@ -1141,6 +1141,17 @@ matcher. These plans are never used with an installed canonical table."
         (nlre--suffix-plan-build
          (nlre--plan-seq (butlast nodes) ng) fold :suffix)))))
 
+(defun nlre--string-match-literal-suffix (regexp)
+  "Return the nonempty ASCII suffix equivalent to REGEXP, or nil."
+  (let ((plan (aref (nlre--compiled-pattern regexp) 2)))
+    (when (and plan (eq (aref plan 0) :suffix)
+               (null (aref plan 2)) (aref plan 8))
+      (let ((entries (aref plan 5)))
+        (when (and entries (null (cdr entries))
+                   (> (length (caar entries)) 0)
+                   (null (aref (cdar entries) 2)))
+          (caar entries))))))
+
 (defun nlre--greedy-suffix-plan (ast ng fold)
   "Plan exactly \\=` GROUP(.*) FINITE-SUFFIX \\=' without backtracking."
   (let ((nodes (and (eq (car ast) :seq) (nth 1 ast))))

@@ -479,7 +479,7 @@ a negative, and signalling there turned a limit into a failure."
   "Validate DIRECTORY, MATCH and COUNT in GNU's argument-check order."
   (unless (stringp directory)
     (signal 'wrong-type-argument (list 'stringp directory)))
-  (when (and count (or (not (integerp count)) (< count 0)))
+  (when (and count (or (not (fixnump count)) (< count 0)))
     (signal 'wrong-type-argument (list 'wholenump count)))
   (when (and match (not (stringp match)))
     (signal 'wrong-type-argument (list 'stringp match))))
@@ -2803,31 +2803,28 @@ With UNQUOTED, the caller has ruled out a leading `/:' in the names."
                                (eq (aref name (- end 3)) ?/)))))))))
 
 (defun nelisp--normalize-absolute-file-name (name)
-  ;; Track the written prefix in reverse, including its separators.
-  ;; This preserves GNU's double-root and above-root semantics as well
-  ;; as a terminal slash, even when a dot component consumed a separator.
-  (let ((len (length name)) (i 0) out)
-    (while (< i len)
-      (let* ((c (aref name i))
-             (next (and (eq c ?/) (< (1+ i) len) (aref name (1+ i)))))
+  ;; Keep each component with its preceding slash.  A parent component
+  ;; drops one piece, including a standalone slash at a double root.
+  (let ((len (length name)) (start 0) pieces)
+    (while (< start len)
+      (let* ((slash (eq (aref name start) ?/))
+             (body (if slash (1+ start) start))
+             (end (or (string-search "/" name body) len))
+             (size (- end body)))
         (cond
-         ((and (eq next ?.) (or (= (+ i 2) len) (eq (aref name (+ i 2)) ?/)))
-          (setq i (+ i 2))
-          (when (and (null out) (= i len))
-            (push ?/ out)))
-         ((and out (eq next ?.) (< (+ i 2) len) (eq (aref name (+ i 2)) ?.)
-               (or (= (+ i 3) len) (eq (aref name (+ i 3)) ?/)))
-          (while (and out (not (eq (car out) ?/)))
-            (setq out (cdr out)))
-          (setq out (cdr out) i (+ i 3))
-          (when (and (null out) (= i len))
-            (push ?/ out)))
-         ((and (eq next ?/)
-               (or (> i 0) (and (< 2 len) (eq (aref name 2) ?/))))
-          (setq i (1+ i)))
-         (t (push c out) (setq i (1+ i))))))
-    (setq out (nreverse out))
-    (if (multibyte-string-p name) (concat out) (apply #'unibyte-string out))))
+         ((and slash (= size 0) (< end len)
+               (or (> start 0) (and (< 2 len) (eq (aref name 2) ?/)))))
+         ((and slash (= size 1) (eq (aref name body) ?.))
+          (when (and (null pieces) (= end len))
+            (push (substring-no-properties name start body) pieces)))
+         ((and slash pieces (= size 2) (eq (aref name body) ?.)
+               (eq (aref name (1+ body)) ?.))
+          (pop pieces)
+          (when (and (null pieces) (= end len))
+            (push (substring-no-properties name start body) pieces)))
+         (t (push (substring-no-properties name start end) pieces)))
+        (setq start end)))
+    (apply #'concat (nreverse pieces))))
 
 (defun nelisp--file-name-trim-directory (directory)
   ;; GNU keeps the double root, including when trimming a home prefix.
@@ -2875,30 +2872,33 @@ With UNQUOTED, the caller has ruled out a leading `/:' in the names."
 (defun nelisp--expand-file-name-posix (name base)
   (cond
    ((nelisp--file-name-absolute-posix-p name) name)
-   ((and (> (length name) 0) (eq (aref name 0) ?~))
-    (let* ((end (or (string-search "/" name) (length name)))
-           (home (if (= end 1)
-                     (or (nelisp--file-name-environment-home)
-                         (and (fboundp 'user-uid)
-                              (nelisp--file-name-user-home (user-uid)))
-                         "/")
-                   (nelisp--file-name-user-home (substring name 1 end)))))
-      (if home
-          (let ((prefix (nelisp--file-name-trim-directory home)))
-            (unless (nelisp--file-name-absolute-posix-p prefix)
-              (let ((cwd (and (fboundp 'nelisp--syscall-readlink)
-                              (nelisp--syscall-readlink "/proc/self/cwd"))))
-                (setq prefix
-                      (nelisp--file-name-trim-directory
-                       (concat (or cwd "") "/" prefix)))))
-            (if (= end (length name)) (substring-no-properties prefix)
-              (concat prefix (substring name end))))
-        (concat (if (eq (aref base (1- (length base))) ?/) base (concat base "/"))
-                name))))
+   ((and (> (length name) 0) (eq (aref name 0) ?~)
+         (let* ((end (or (string-search "/" name) (length name)))
+                (home (if (= end 1)
+                          (or (nelisp--file-name-environment-home)
+                              (and (fboundp 'user-uid)
+                                   (nelisp--file-name-user-home (user-uid)))
+                              "/")
+                        (nelisp--file-name-user-home (substring name 1 end)))))
+           (when home
+             (let ((prefix (nelisp--file-name-trim-directory home)))
+               (unless (nelisp--file-name-absolute-posix-p prefix)
+                 (let ((cwd (and (fboundp 'nelisp--syscall-readlink)
+                                 (nelisp--syscall-readlink "/proc/self/cwd"))))
+                   (setq prefix
+                         (nelisp--file-name-trim-directory
+                          (concat (or cwd "") "/" prefix)))))
+               (if (= end (length name)) (substring-no-properties prefix)
+                 (concat prefix (substring name end))))))))
    ((= (length name) 0) (nelisp--file-name-trim-directory base))
    ((= (length base) 0) (concat "./" name))
-   ((eq (aref base (1- (length base))) ?/) (concat base name))
-   (t (concat base "/" name))))
+   (t
+    ;; Trim the base before joining, so an all-slash base keeps its
+    ;; double root just as it does when NAME is empty.
+    (let* ((base (nelisp--file-name-trim-directory base))
+           (end (length base)))
+      (if (eq (aref base (1- end)) ?/) (concat base name)
+        (concat base "/" name))))))
 
 (defun nelisp--expand-file-name-handler (handler name base)
   (let ((result (funcall handler 'expand-file-name name base)))
@@ -25189,7 +25189,7 @@ processors not available."
 ;; Callers pass a SKIP-DOTDOT argument: when non-nil, "." and ".." are
 ;; excluded (needed by directory-files).
 (unless (fboundp 'nelisp--readdir-scan-raw)
-  (defun nelisp--readdir-scan-raw (raw skip-dotdot &optional nul-separated prefix)
+  (defun nelisp--readdir-scan-raw (raw skip-dotdot &optional nul-separated prefix suffix)
     (let ((len (length raw))
           (idx 0)
           (start 0)
@@ -25198,7 +25198,8 @@ processors not available."
       (while (< idx len)
         (if (= (aref raw idx) separator)
             (let ((name (substring raw start idx)))
-              (unless (and skip-dotdot (or (equal name ".") (equal name "..")))
+              (when (and (or (null suffix) (string-suffix-p suffix name))
+                         (not (and skip-dotdot (or (equal name ".") (equal name "..")))))
                 (push (if prefix (concat prefix name) name) result))
               (setq start (1+ idx))))
         (setq idx (1+ idx)))
@@ -25777,7 +25778,8 @@ Keep the original precision rather than reducing a timestamp's frequency."
           (when (> idx 2) (substring match 2 idx)))))
     (defun nelisp--directory-files-candidates (raw match)
       "Return the names in RAW, in order, that MATCH could match."
-      (let ((head (and (fboundp 'nelisp--string-search)
+      (let ((head (and (not search-spaces-regexp)
+                       (fboundp 'nelisp--string-search)
                        ;; Raw search yields byte offsets, while substring
                        ;; indexes by character on decoded multibyte names.
                        (= (length raw) (string-bytes raw))
@@ -25851,8 +25853,6 @@ Keep the original precision rather than reducing a timestamp's frequency."
       "Return entries in DIRECTORY, filtered by MATCH and limited by COUNT.
 Include dot entries. FULL requests absolute names; NOSORT returns entries
 in reverse enumeration order, as GNU's directory reader accumulates them."
-      (when (or match count)
-        (nelisp--w101-directory-arguments directory match count))
       (let* ((local (and (not (eq system-type 'windows-nt))
                          (nelisp--local-file-name-operation-p
                           directory default-directory 'directory-files
@@ -25863,6 +25863,8 @@ in reverse enumeration order, as GNU's directory reader accumulates them."
                            (find-file-name-handler path 'directory-files))))
         (if handler
             (funcall handler 'directory-files path full match nosort count)
+          (when (or match count)
+            (nelisp--w101-directory-arguments path match count))
           (let* ((dir-handler (and (not local) file-name-handler-alist
                                    (find-file-name-handler path 'directory-file-name)))
                  (dirfile (cond (dir-handler
@@ -25878,27 +25880,36 @@ in reverse enumeration order, as GNU's directory reader accumulates them."
                  (out nil))
             (when (integerp raw)
               (nelisp--directory-files-error raw (if (< raw 0) dirfile path)))
-            (if (and (not (or match count))
-                     (or (not full) (nelisp--file-name-ascii-p path)))
-                (let* ((prefix (and full (nelisp--directory-files-prefix path t)))
-                       (names (nelisp--readdir-scan-raw raw nil t prefix)))
-                  (if nosort (nreverse names)
-                    (nelisp--directory-files-sort names)))
-              (when match
-                (nelisp--cc03-validate-regexp match)
-                (string-match-p match ""))
-              (let ((names (nelisp--directory-files-candidates raw match))
-                    (prefix (and full (nelisp--directory-files-prefix
-                                       path (nelisp--file-name-ascii-p path))))
-                    (remaining count) (case-fold-search nil))
-                (while (and names (or (null remaining) (> remaining 0)))
-                  (let ((name (car names)))
-                    (when (or (null match) (string-match-p match name))
-                      ;; Concatenate rather than expand so FULL preserves dot entries.
-                      (setq out (cons (if full (concat prefix name) name) out))
-                      (when remaining (setq remaining (1- remaining)))))
-                  (setq names (cdr names))))
-              (if nosort out (nelisp--directory-files-sort out)))))))))
+            (let ((suffix
+                   (when match
+                     (let ((case-fold-search nil))
+                       (nelisp--cc03-validate-regexp match)
+                       ;; A single ASCII suffix can be checked on the raw
+                       ;; entry bytes before allocating the file name.
+                       (nlre--string-match-literal-suffix match)))))
+              (if (and (or (null match) suffix) (null count)
+                       (or (not full) (nelisp--file-name-ascii-p path)))
+                  (let* ((prefix (and full (nelisp--directory-files-prefix path t)))
+                         (names (if suffix (nelisp--readdir-scan-raw raw nil t prefix suffix)
+                                  (nelisp--readdir-scan-raw raw nil t prefix))))
+                    (if nosort (nreverse names)
+                      (nelisp--directory-files-sort names)))
+                (let ((case-fold-search nil)
+                      (remaining count)
+                      (prefix (and full (nelisp--directory-files-prefix
+                                         path (nelisp--file-name-ascii-p path))))
+                      (names (if suffix (nelisp--readdir-scan-raw raw nil t nil suffix)
+                               (nelisp--directory-files-candidates raw match))))
+                  (when (and match (null suffix))
+                    (nlre--string-match-p-entry match ""))
+                  (while (and names (or (null remaining) (> remaining 0)))
+                    (let ((name (car names)))
+                      (when (or (null match) suffix (nlre--string-match-p-entry match name))
+                        ;; Concatenate to preserve dot entries in FULL results.
+                        (setq out (cons (if full (concat prefix name) name) out))
+                        (when remaining (setq remaining (1- remaining)))))
+                    (setq names (cdr names))))
+                (if nosort out (nelisp--directory-files-sort out))))))))))
 (unless (fboundp 'make-directory)
   ;; Three defects fixed together (v1.2.0 parity gap 4), because the first
   ;; two hid the third:
