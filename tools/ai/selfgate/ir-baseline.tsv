@@ -107,3 +107,7 @@ md5l	3	42581444
 maw	20	52893875
 cmdp	10	20462595
 fsx	1	644579052
+# Suffixless load of the native fixture on r100 (takes the .elc path).
+ldsw	40	1358011	verify
+# First suffixless .elc load on r101. Report the cold native cost alongside it.
+ldn1	1	1471627	report
