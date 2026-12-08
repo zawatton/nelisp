@@ -660,6 +660,14 @@ list, removing each only after its own release succeeded (as
   (unless remaining
       t)))
 
+(defun nelisp-eln-callable-import--unwind-frame (depth)
+  "Unwind the native frame to DEPTH even when a cleanup supersedes the exit."
+  (let ((leaked (- (nelisp-eln-runtime-services-specpdl-depth) depth)))
+    (when (> leaked 0)
+      (unwind-protect
+          (nelisp-eln-runtime-services-helper-unbind-n leaked)
+        (nelisp-eln-callable-import--unwind-frame depth)))))
+
 (defun nelisp-eln-callable-import--call-unary
     (capability implementation argument &optional convention arity constants
                 ports extra-arguments handler-options root-maps)
@@ -825,65 +833,53 @@ of physical slot IDs in the order the emitter packs them for the root port."
               )
           (error (setq failure err))
           (quit (setq failure err)))
-      ;; A specbind (freloc slot 12) genuine native code makes before
-      ;; calling back into Lisp has no native unwind_to path back to on
-      ;; a throw/signal that escapes past this whole native frame: the
-      ;; native machine code's own local unwind-protect/cleanup handlers
-      ;; never run, because the Lisp-level non-local exit unwinds only
-      ;; through Lisp `unwind-protect'/`let' forms, never through an
-      ;; opaque native call frame this bridge treats as a black box.
-      ;; Force it closed here, unconditionally, before any re-signal
-      ;; below, exactly as GNU's own `unbind_to' would if the native
-      ;; frame's cleanup had actually run.
-      (let ((leaked (- (nelisp-eln-runtime-services-specpdl-depth)
-                       entry-specpdl-depth)))
-        (when (> leaked 0)
-          (nelisp-eln-runtime-services-helper-unbind-n leaked)))
-      ;; Doc 210 S9: hand the handler chain back exactly as found, releasing
-      ;; every block; a handler left unpopped is a fail-closed error.
-      (when (and frame (or (plist-get frame :handler-range)
-                           (plist-get frame :dummy-blocks)))
-        (let ((current (car nelisp-eln-callable-import--frames)))
-          (when (and current
-                     (eq (plist-get current :argument-activation)
-                         argument-activation))
-            (setq frame current)))
-        (let ((retire-failure
-               (nelisp-eln-callable-import--handler-hook
-                #'nelisp-eln-handler-port-frame-retire frame)))
-          (when (and retire-failure (null failure))
-            (setq failure retire-failure))))
-      (when frame
-        (when (eq (car nelisp-eln-callable-import--frames) frame)
-          (setq nelisp-eln-callable-import--frames
-                (cdr nelisp-eln-callable-import--frames))))
-      (let ((bundle
-             (list :callback-token callback-token :pin-env pin-env
-                   :pin-marker pin-marker :state state :old-status old-status
-                   :frame frame
-                   :result-activation
-                   (and (null (plist-get frame :result-activations))
-                        (plist-get frame :result-activation))
-                   :result-activations
-                   (and (plist-get frame :result-activations)
-                        (list (plist-get frame :result-activations)))
-                   :handle-owners
-                   (and (plist-get frame :handle-owners)
-                        (list (plist-get frame :handle-owners)))
-                   :argument-activation argument-activation
-                   :result-unit result-unit :argument-unit argument-unit
-                   :raw-context context)))
-        (push bundle nelisp-eln-callable-import--pending-cleanups)
-        (unless (nelisp-eln-callable-import--retire bundle)
-          (setq cleanup-failure
-                (list 'nelisp-eln-callable-import-error
-                      (list 'cleanup-retained
-                            (length nelisp-eln-callable-import--pending-cleanups)))))
-        (when (and (null cleanup-failure)
-                   (eq (car nelisp-eln-callable-import--pending-cleanups)
-                       bundle))
-          (setq nelisp-eln-callable-import--pending-cleanups
-                (cdr nelisp-eln-callable-import--pending-cleanups)))))
+      (unwind-protect
+          (nelisp-eln-callable-import--unwind-frame entry-specpdl-depth)
+        ;; Doc 210 S9: hand the handler chain back exactly as found, releasing
+        ;; every block; a handler left unpopped is a fail-closed error.
+        (when (and frame (or (plist-get frame :handler-range)
+                             (plist-get frame :dummy-blocks)))
+          (let ((current (car nelisp-eln-callable-import--frames)))
+            (when (and current
+                       (eq (plist-get current :argument-activation)
+                           argument-activation))
+              (setq frame current)))
+          (let ((retire-failure
+                 (nelisp-eln-callable-import--handler-hook
+                  #'nelisp-eln-handler-port-frame-retire frame)))
+            (when (and retire-failure (null failure))
+              (setq failure retire-failure))))
+        (when frame
+          (when (eq (car nelisp-eln-callable-import--frames) frame)
+            (setq nelisp-eln-callable-import--frames
+                  (cdr nelisp-eln-callable-import--frames))))
+        (let ((bundle
+               (list :callback-token callback-token :pin-env pin-env
+                     :pin-marker pin-marker :state state :old-status old-status
+                     :frame frame
+                     :result-activation
+                     (and (null (plist-get frame :result-activations))
+                          (plist-get frame :result-activation))
+                     :result-activations
+                     (and (plist-get frame :result-activations)
+                          (list (plist-get frame :result-activations)))
+                     :handle-owners
+                     (and (plist-get frame :handle-owners)
+                          (list (plist-get frame :handle-owners)))
+                     :argument-activation argument-activation
+                     :result-unit result-unit :argument-unit argument-unit
+                     :raw-context context)))
+          (push bundle nelisp-eln-callable-import--pending-cleanups)
+          (unless (nelisp-eln-callable-import--retire bundle)
+            (setq cleanup-failure
+                  (list 'nelisp-eln-callable-import-error
+                        (list 'cleanup-retained
+                              (length nelisp-eln-callable-import--pending-cleanups)))))
+          (when (and (null cleanup-failure)
+                     (eq (car nelisp-eln-callable-import--pending-cleanups)
+                         bundle))
+            (setq nelisp-eln-callable-import--pending-cleanups
+                  (cdr nelisp-eln-callable-import--pending-cleanups))))))
     (if (and (null failure) cleanup-failure)
         (signal (car cleanup-failure) (cdr cleanup-failure))
       (nelisp-eln-callable-import--resume failure answer))))
