@@ -160,7 +160,7 @@ Keep the incoming argument in RDI while every expression result uses RAX."
   (list :producer-version emacs-version
         :target nelisp--eln-abi-target
         :abi-hash nelisp--eln-abi-hash
-        :register-subr-slot (caar nelisp--eln-abi-imports)))
+        :register-subr-slot (car (assq 1030 nelisp--eln-abi-imports))))
 
 (defun nelisp-eln-emitter--profile-p (profile)
   "Validate PROFILE against the profiles supported by the leaf emitter."
