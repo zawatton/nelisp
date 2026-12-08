@@ -28,12 +28,21 @@
     (setq nelisp-comp-async--timer (run-at-time 0.02 nil #'nelisp-comp-async--step)))
   nil)
 
-(defun nelisp-comp-async--fallback (file reason)
-  (puthash file reason comp-no-native-file-h)
+(defun nelisp-comp-async--log (file message)
   (with-current-buffer (get-buffer-create comp-async-buffer-name)
     (let ((inhibit-read-only t))
       (goto-char (point-max))
-      (insert (format "%s: retaining Lisp code (%s)\n" file reason)))))
+      (insert (format "%s: %s\n" file message)))))
+
+(defun nelisp-comp-async--fallback (file reason &optional report)
+  (puthash file reason comp-no-native-file-h)
+  (nelisp-comp-async--log file (format "retaining Lisp code (%s)" reason))
+  (when (and report native-comp-async-report-warnings-errors)
+    (let ((warning-suppress-types
+           (if (eq native-comp-async-report-warnings-errors 'silent)
+               (cons '(native-compiler) warning-suppress-types)
+             warning-suppress-types)))
+      (display-warning 'native-compiler (format "%s: %s" file reason)))))
 
 (defun nelisp-comp-async--command (source load directory)
   (let* ((binary (nelisp--syscall-readlink "/proc/self/exe"))
@@ -72,17 +81,25 @@
                        (result (and (file-readable-p result-path)
                                     (read (nelisp--syscall-read-file result-path t)))))
                   (pcase result
-                    (`(ok ,output)
+                    (`(,(and status (or 'compiled 'cached)) ,output)
                      (remhash file comp-no-native-file-h)
+                     (nelisp-comp-async--log
+                      file (format "%s %s"
+                                   (if (eq status 'compiled) "compiled to" "using cached")
+                                   output))
+                     (comp--accept-and-process-async-output process)
                      (when (and load output)
                        (require 'emacs-cc-comp-2)
                        (native-elisp-load output (eq load 'late))))
                     (`(fallback ,reason) (nelisp-comp-async--fallback file reason))
+                    (`(failed ,reason) (nelisp-comp-async--fallback file reason t))
                     (_
                      (nelisp-comp-async--fallback
-                      file (if (buffer-live-p buffer)
+                      file (if (and (buffer-live-p buffer) (> (buffer-size buffer) 0))
                                (with-current-buffer buffer (buffer-string))
-                             "worker exited without a result")))))
+                             (format "worker exited with status %s and no result"
+                                     (process-exit-status process)))
+                      t))))
               (error (nelisp-comp-async--fallback file (error-message-string err))))
             (run-hook-with-args 'native-comp-async-cu-done-functions file))
         (nelisp-comp-async--cleanup directory buffer)
@@ -117,7 +134,8 @@
           (unless process (error "Native asynchronous process start is unavailable"))
           (set-process-query-on-exit-flag process nil)
           (puthash file process comp-async-compilations)
-          (puthash process (list file load directory buffer) nelisp-comp-async--workers))
+          (puthash process (list file load directory buffer) nelisp-comp-async--workers)
+          (nelisp-comp-async--log file "compiling"))
       (unless process
         (when directory (nelisp-comp-async--cleanup directory buffer))))))
 
