@@ -286,6 +286,8 @@ callback's result, or else a view in the argument activation."
 (declare-function nelisp-eln-handler-port-entry-sp "nelisp-eln-handler-port" ())
 (declare-function nelisp-eln-handler-port-try-divert
   "nelisp-eln-handler-port" (frame failure))
+(declare-function nelisp-eln-handler-port-call-guarded
+  "nelisp-eln-handler-port" (frame thunk))
 (declare-function nelisp-eln-handler-port-frame-plist
   "nelisp-eln-handler-port" (capability options))
 (declare-function nelisp-eln-handler-port-frame-retire
@@ -306,6 +308,44 @@ CONDITION_CASE handler consumed it and the adapter will land in its pad, or
   (and (plist-get frame :handler-range)
        (nelisp-eln-callable-import--handler-hook
         #'nelisp-eln-handler-port-try-divert frame failure)))
+
+(defun nelisp-eln-callable-import--encode-result (frame value)
+  "Lease a GNU word for VALUE until FRAME retires."
+  (let* ((unit (plist-get frame :result-unit))
+         (word (nelisp-eln-objects-encode unit value))
+         (activation (nelisp-eln-objects-activation-acquire unit)))
+    (nelisp-eln-callable-import--frame-put
+     frame :result-activations (cons activation (plist-get frame :result-activations)))
+    (nelisp-eln-callable-import--frame-put frame :result-activation activation)
+    word))
+
+(defun nelisp-eln-callable-import--encode-handle (frame value)
+  "Lease an opaque GNU vector word for VALUE, usable only by Lisp ports."
+  (let* ((memory (nl-ffi-memory-allocate 16))
+         (address (nl-ffi-memory-address memory))
+         (word (+ address 5)))
+    (ptr-write-u64 address 0 0)
+    (ptr-write-u64 address 8 0)
+    (nelisp-eln-callable-import--frame-put
+     frame :handle-owners (cons memory (plist-get frame :handle-owners)))
+    (nelisp-eln-callable-import--frame-put
+     frame :handles (cons (cons word value) (plist-get frame :handles)))
+    word))
+
+(defun nelisp-eln-callable-import-encode-handler-value (frame value)
+  "Root and encode VALUE to be fetched by FRAME's landing pad.
+An unsupported object graph uses a port-only handle.  Admission must
+ensure that no machine operation depends on its concrete representation."
+  (or (car (rassq value (plist-get frame :constants)))
+      (car (rassq value (plist-get frame :handles)))
+      (condition-case nil
+          (nelisp-eln-callable-import--encode-result frame value)
+        (nelisp-eln-objects-unsupported
+         (nelisp-eln-callable-import--encode-handle frame value)))))
+
+(defun nelisp-eln-callable-import--answer-word (frame word)
+  (nelisp-eln-callable-import--frame-put frame :outcome :ok)
+  (cons (logand word #xffffffff) (logand (ash word -32) #xffffffff)))
 
 (defun nelisp-eln-callable-import--dispatch-port (descriptor frame)
   "Dispatch one slot-identifying port callback at DESCRIPTOR for FRAME.
@@ -354,72 +394,17 @@ bool in %al; `void' answers nothing (a zero pair)."
          (unless (and (integerp value) (<= 0 value) (< value 281474976710656))
            (signal 'nelisp-eln-callable-import-error
                    (list 'invalid-raw-result value)))
-         (setq frame (nelisp-eln-callable-import--frame-put
-                      frame :outcome :ok))
-         (cons (logand value #xffffffff) (logand (ash value -32) #xffffffff)))
+         (nelisp-eln-callable-import--answer-word frame value))
         ('lisp
-         (let* ((word (nelisp-eln-objects-encode
-                       (plist-get frame :result-unit) value))
-                (activation (nelisp-eln-objects-activation-acquire
-                             (plist-get frame :result-unit))))
-           (setq frame (nelisp-eln-callable-import--frame-put
-                        frame :result-activations
-                        (cons activation
-                              (plist-get frame :result-activations))))
-           (setq frame (nelisp-eln-callable-import--frame-put
-                        frame :result-activation activation))
-           (setq frame (nelisp-eln-callable-import--frame-put
-                        frame :outcome :ok))
-           (cons (logand word #xffffffff)
-                 (logand (ash word -32) #xffffffff))))
-        ;; An object that only ever flows on to other authenticated ports
-        ;; (an `Fmake_closure' result): native code gets a fresh, unique,
-        ;; never-dereferenced word backed by an owned poison block, and the
-        ;; frame remembers word -> object until the whole call retires.
-        ;; S6.11: like `handle', except that a nil result is answered as
-        ;; GNU's own nil word (0).  For a port whose result the exact body
-        ;; only tests for nil, passes on to a later port or returns: a
-        ;; non-nil object is never dereferenced, and nil-ness stays visible
-        ;; to the body's inline `test'.
+         (nelisp-eln-callable-import--answer-word
+          frame (nelisp-eln-callable-import--encode-result frame value)))
+        ;; An opaque result may flow through Lisp ports or be returned.
         ('handle-nil
-         (if (null value)
-             (progn
-               (setq frame (nelisp-eln-callable-import--frame-put
-                            frame :outcome :ok))
-               (cons 0 0))
-           (let* ((memory (nl-ffi-memory-allocate 16))
-                  (address (nl-ffi-memory-address memory))
-                  (word (+ address 5)))
-             (ptr-write-u64 address 0 0)
-             (ptr-write-u64 address 8 0)
-             (setq frame (nelisp-eln-callable-import--frame-put
-                          frame :handle-owners
-                          (cons memory (plist-get frame :handle-owners))))
-             (setq frame (nelisp-eln-callable-import--frame-put
-                          frame :handles
-                          (cons (cons word value)
-                                (plist-get frame :handles))))
-             (setq frame (nelisp-eln-callable-import--frame-put
-                          frame :outcome :ok))
-             (cons (logand word #xffffffff)
-                   (logand (ash word -32) #xffffffff)))))
+         (nelisp-eln-callable-import--answer-word
+          frame (if value (nelisp-eln-callable-import--encode-handle frame value) 0)))
         ('handle
-         (let* ((memory (nl-ffi-memory-allocate 16))
-                (address (nl-ffi-memory-address memory))
-                (word (+ address 5)))
-           (ptr-write-u64 address 0 0)
-           (ptr-write-u64 address 8 0)
-           (setq frame (nelisp-eln-callable-import--frame-put
-                        frame :handle-owners
-                        (cons memory (plist-get frame :handle-owners))))
-           (setq frame (nelisp-eln-callable-import--frame-put
-                        frame :handles
-                        (cons (cons word value)
-                              (plist-get frame :handles))))
-           (setq frame (nelisp-eln-callable-import--frame-put
-                        frame :outcome :ok))
-           (cons (logand word #xffffffff)
-                 (logand (ash word -32) #xffffffff))))
+         (nelisp-eln-callable-import--answer-word
+          frame (nelisp-eln-callable-import--encode-handle frame value)))
         (_ (signal 'nelisp-eln-callable-import-error
                    (list 'unsupported-port-return
                          (plist-get spec :return))))))))
@@ -463,7 +448,7 @@ call, answers the zero pair."
 
 (defun nelisp-eln-callable-import--record-failure (frame failure)
   "Handle FAILURE (an error or quit) trapped in a callback of FRAME.
-A failure a native CONDITION_CASE handler of FRAME matches is consumed and
+An exit a native handler of FRAME matches is consumed and
 answered with a normal pair (the adapter then lands in the handler's pad).
 Anything else is recorded as the frame's condition (Doc 207): the callback
 ABI requires a pair, and the outer bridge ignores it when the saved
@@ -512,8 +497,18 @@ throw is captured from the runtime stash while it passes this function's
                         (unless (and (integerp descriptor) (> descriptor 4096))
                           (signal 'nelisp-eln-callable-import-error
                                   (list 'invalid-descriptor)))
-                        (nelisp-eln-callable-import--dispatch-port
-                         descriptor frame))
+                        (if (plist-get frame :native-handlers)
+                            (let ((outcome
+                                   (nelisp-eln-callable-import--handler-hook
+                                    #'nelisp-eln-handler-port-call-guarded frame
+                                    (lambda ()
+                                      (nelisp-eln-callable-import--dispatch-port
+                                       descriptor frame)))))
+                              (if (eq (car outcome) :return)
+                                  (cdr outcome)
+                                (nelisp-eln-callable-import--record-failure
+                                 frame outcome)))
+                          (nelisp-eln-callable-import--dispatch-port descriptor frame)))
                     (let* ((words (nelisp-eln-callable-import--args
                                    descriptor (plist-get frame :convention)
                                    (plist-get frame :arity)))
