@@ -143,7 +143,7 @@
            (list 'branch-nil (nelisp-comp-limple--value right) yes no))
           (t
            (setq nelisp-comp-limple--call-width (max 2 nelisp-comp-limple--call-width))
-           (list 'branch-eq (nelisp-comp-limple--constant 'eq)
+           (list 'branch-eq (nelisp-comp-limple--relocation-root '(branch-eq))
                  (nelisp-comp-limple--value left) (nelisp-comp-limple--value right)
                  yes no)))))
       (`(cond-jump-narg-leq ,count ,yes ,no)

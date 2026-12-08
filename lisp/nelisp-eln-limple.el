@@ -45,6 +45,8 @@
 (defun nelisp-eln-limple--constant (unit binding)
   (pcase binding
     ('(poll) nil)
+    ;; LIMPLE's comparison edge is independent of the public function cell.
+    ('(branch-eq) '(builtin eq))
     (`(literal . ,value)
      (unless (or (symbolp value) (fixnump value))
        (error "ELN LIMPLE: invalid literal relocation"))
