@@ -55358,14 +55358,23 @@ published on every invocation. Keep this generator self-contained for source-onl
 		      (make-directory (file-name-directory report-path) t)
 		      (nelisp-prelude-bytecode-write-report report-path reports))
 		    (setq generated-reports reports)
-                    ;; Parsing the large loader map is itself compiler startup.
-                    ;; Keep its original bytecode and hash checks, but install
-                    ;; this entry only when native compilation/loading starts.
-                    (let ((native (and (bound-and-true-p nelisp-standalone--native-startup-lazy)
-                                       (assoc "nelisp-native-load.el" entries))))
+                    ;; Keep the native loader and LIMPLE encoder bytecode in
+                    ;; the authenticated, demand-loaded native companion.
+                    (let ((native
+                           (and (bound-and-true-p nelisp-standalone--native-startup-lazy)
+                                (cl-remove-if-not
+                                 (lambda (entry)
+                                   (member (car entry)
+                                           '("nelisp-native-load.el"
+                                             "nelisp-eln-limple.el"
+                                             "nelisp-eln-limple-code.el")))
+                                 entries))))
                       (setq nelisp-standalone--native-startup-bytecode-source
-                            (and native (format "(push '%S nelisp--core-bytecode-source-map)\n" native)))
-                      (setq entries (delete native entries)))
+                            (mapconcat
+                             (lambda (entry)
+                               (format "(push '%S nelisp--core-bytecode-source-map)\n" entry))
+                             native ""))
+                      (dolist (entry native) (setq entries (delq entry entries))))
 		    (concat
 		     ;; A plain `setq', not `defvar': a binary or cold image built from an
 		     ;; older tree already binds this map, and `defvar' would keep that
