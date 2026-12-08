@@ -506,9 +506,15 @@ Return nil, (:diverted) or (:failure ERROR)."
   (cond
    ((memq (car-safe failure) nelisp-eln-handler-port--not-catchable) nil)
    ((null (nelisp-eln-handler-port--records frame)) nil)
-   (t (condition-case err
-          (nelisp-eln-handler-port--divert frame failure)
-        (error (list :failure err))))))
+   (t (let ((head (nelisp-eln-handler-substrate-handlerlist)) verdict)
+        (unwind-protect
+            (setq verdict (condition-case err
+                              (nelisp-eln-handler-port--divert frame failure)
+                            (error (list :failure err))))
+          ;; On the deferred-exit path the still-running native body will
+          ;; execute its inline pops before its bridge resumes the exit.
+          (unless (eq (car-safe verdict) :diverted)
+            (nelisp-eln-handler-port--set-handlerlist head)))))))
 
 ;;;; Retirement ------------------------------------------------------
 
