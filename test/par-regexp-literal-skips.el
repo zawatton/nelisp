@@ -25,6 +25,18 @@
 
 (with-temp-buffer
   (let ((case-fold-search t))
+    (insert (make-string 4096 ?x) "éZQXJ zqxj")
+    (goto-char 1)
+    (let ((hit (re-search-forward "zqxj" nil t)))
+      (prin1 (list 'wide-buffer-forward hit (and hit (match-beginning 0))))
+      (terpri))
+    (goto-char (point-max))
+    (let ((hit (re-search-backward "zqxj" nil t)))
+      (prin1 (list 'wide-buffer-backward hit (and hit (match-end 0))))
+      (terpri))))
+
+(with-temp-buffer
+  (let ((case-fold-search t))
     (insert "日本\n(xxx skip)\n(DEFUN one)\n(DEFUN two)\n(aſcl first)\n(ascl second)\n")
     (goto-char 1)
     (let (hits)

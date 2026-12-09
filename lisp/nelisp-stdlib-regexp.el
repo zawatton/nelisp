@@ -3142,6 +3142,8 @@ an ASCII literal are tested with the same canonical ASCII set bitmap."
     (aset program 0 2)
     (aset program 4 1)
     (aset program 8 (if fold 6 2))
+    ;; Flag 1024 enables first-byte word skipping in forward buffer scans.
+    (aset program 9 4)
     (aset program 12 nlre--nat-header)
     ;; Write the literal opcodes directly into the unibyte program.
     (while (< index length)

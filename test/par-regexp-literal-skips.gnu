@@ -10,5 +10,7 @@
 (string t "nail" 51 (51 55))
 (bound nil nil 1)
 (within-bound 57 53 57)
+(wide-buffer-forward 4102 4098)
+(wide-buffer-backward 4103 4107)
 (line-prefix ((15 "one") (27 "two")))
 (wide-fold-prefix 65 "second")
