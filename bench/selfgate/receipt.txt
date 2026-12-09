@@ -1,0 +1,156 @@
+selfgate-receipt v1
+status: FAIL
+tree: 0440ada1d53d14213dc44817d99701c7b12f44be
+commit: 15fd9cc8d2e3007bef8d3be6a000e71639f73d56
+base: 31513329da5888471a5e2cc12e60d5f22805f9ac
+targets: none
+date: 2026-12-09T00:22Z
+ok vendor
+ok rust
+ok pins
+ok goldens (0 checked with GNU Emacs 31.1)
+ok par (ROWS=347 MATCH=344)
+ok size (payload 12121047, base 12142181, delta -21134)
+ok unsafe (4 <= base 4)
+FAIL ir: fa +0.31% (136178 vs 135755 Ir), limit +0.3%
+FAIL ir: aca +28.14% (615050304 vs 479974354 Ir), limit +0.3%
+FAIL ir: apr +0.78% (10852703 vs 10769002 Ir), limit +0.3%
+FAIL ir: dcl +44.16% (3149059 vs 2184428 Ir), limit +0.3%
+FAIL ir: dcl-eval +76.01% (5052736 vs 2870738 Ir), limit +0.3%
+FAIL ir: cic +0.98% (9499995 vs 9408258 Ir), limit +0.3%
+FAIL ir: tbi +1.09% (16219838 vs 16045666 Ir), limit +0.3%
+FAIL ir: maw +2.65% (54295689 vs 52891904 Ir), limit +0.3%
+ir rows: mapc +0.00% la +0.03% vp +0.00% hp +0.00% sm +0.03% dv -0.01% fa +0.31% sl -0.05% pe -0.12% native-fx +0.00% df +0.00% rd +0.00% ri -0.00% sf +0.01% mc +0.00% bs -1.47% pp -1.01% fs -0.40% fl -0.17% jp -0.01% js +0.05% sk -0.56% cs +0.00% fw -0.19% bw -0.22% cap +0.04% wtb +0.01% blv +0.00% dfv +0.00% wlp +0.00% to +0.01% spp +0.00% cmps +0.09% csv -0.08% gcp -0.01% cup -0.01% ucj +0.00% pbs -0.02% pbb -0.03% ac +0.00% ap -0.05% cb +0.15% fx +0.02% sps -2.30% aca +28.14% apr +0.78% fne -0.03% smf -2.45% smg -1.63% dcl +44.16% dcl-eval +76.01% dcl-elc -13.37% tadd +0.00% tsub +0.01% cpt +0.04% cpl +0.01% cic +0.98% cob -0.00% rmj -0.03% rmj4 -0.01% rcj -0.01% pps -0.01% ppc +0.09% dvr -1.75% dcn -1.74% sfa -0.21% fss -0.07% fxw -31.49% tbi +1.09% fxi -8.34% ad -0.75% cdv -0.20% cdf -0.05% cdl +0.01% trl -100.00% rhk -0.18% efd +0.05% dfr -2.93% sle +0.22% eld -0.05% cdr -0.22% md5l +0.01% maw +2.65% cmdp -0.93% fsx -0.00% mle +0.16%
+ir-table:
+  mapc	81192	81193	+0.00
+  la	62462	62482	+0.03
+  vp	1301	1301	+0.00
+  hp	1341	1341	+0.00
+  sm	12894	12898	+0.03
+  dv	8393	8392	-0.01
+  fa	135755	136178	+0.31
+  sl	1918	1917	-0.05
+  pe	463181	462648	-0.12
+  native-fx	3389	3389	+0.00
+  df	614190	614209	+0.00
+  rd	37574718148	37575046469	+0.00
+  ri	1897128849	1897128094	-0.00
+  sf	766075206	766146483	+0.01
+  mc	363147760	363147842	+0.00
+  bs	97607914	96175952	-1.47
+  pp	14984346	14832530	-1.01
+  fs	241884174	240926806	-0.40
+  fl	1288754813	1286579632	-0.17
+  jp	151513671	151503258	-0.01
+  js	84960258	85005546	+0.05
+  sk	794302294	789855203	-0.56
+  cs	14796	14796	+0.00
+  fw	39676	39602	-0.19
+  bw	40009	39922	-0.22
+  cap	788500	788843	+0.04
+  wtb	1468998	1469199	+0.01
+  blv	14541	14541	+0.00
+  dfv	12894	12894	+0.00
+  wlp	12065	12065	+0.00
+  to	7844	7845	+0.01
+  spp	11211	11211	+0.00
+  cmps	51454	51498	+0.09
+  csv	125596	125501	-0.08
+  gcp	41190	41187	-0.01
+  cup	47285	47281	-0.01
+  ucj	8001	8001	+0.00
+  pbs	676477	676375	-0.02
+  pbb	12767458	12763416	-0.03
+  ac	7094	7094	+0.00
+  ap	2049	2048	-0.05
+  cb	680	681	+0.15
+  fx	4023	4024	+0.02
+  sps	99698	97406	-2.30
+  aca	479974354	615050304	+28.14
+  apr	10769002	10852703	+0.78
+  fne	82086	82064	-0.03
+  smf	14263	13913	-2.45
+  smg	21533	21182	-1.63
+  dcl	2184428	3149059	+44.16
+  dcl-eval	2870738	5052736	+76.01
+  dcl-elc	309940135	268511219	-13.37
+  tadd	85338	85340	+0.00
+  tsub	81447	81452	+0.01
+  cpt	26107722	26118057	+0.04
+  cpl	18866399	18867793	+0.01
+  cic	9408258	9499995	+0.98
+  cob	405628817	405617505	-0.00
+  rmj	31248841	31238048	-0.03
+  rmj4	124873219	124864131	-0.01
+  rcj	36580272	36574932	-0.01
+  pps	30742600	30740691	-0.01
+  ppc	61805597	61859350	+0.09
+  dvr	19287	18950	-1.75
+  dcn	19389	19052	-1.74
+  sfa	162089	161756	-0.21
+  fss	445668	445374	-0.07
+  fxw	23621809	16183786	-31.49
+  tbi	16045666	16219838	+1.09
+  fxi	196232447	179876109	-8.34
+  ad	45213	44876	-0.75
+  cdv	125135	124885	-0.20
+  cdf	562199	561891	-0.05
+  cdl	126397560	126415342	+0.01
+  trl	264981676	444	-100.00
+  rhk	190070	189732	-0.18
+  efd	262698	262837	+0.05
+  dfr	1033407	1003138	-2.93
+  sle	5336617	5348358	+0.22
+  eld	15418755	15410382	-0.05
+  cdr	119801	119532	-0.22
+  md5l	42575492	42581872	+0.01
+  maw	52891904	54295689	+2.65
+  cmdp	20456951	20266789	-0.93
+  fsx	644568316	644567409	-0.00
+  mle	8366549	8380187	+0.16
+
+control-comparison: PASS (task environment-row rule)
+  Ran tools/ai/lane-selfgate.sh origin/lane/speed-base-r101 with no target rows
+  in the candidate and an untouched r101 checkout, using Valgrind 3.24.0.
+  The status and table above retain the self-gate script's raw output.
+  Tramp raw values: -718, 444.
+  Tramp confirmed values: 256662743, 256679027.
+  86 pairs. Over control: []. Candidate-only pinned failures: [].
+  Other failures: []. Candidate-only parity failures: [].
+  Largest increase over control: cb +0.147%.
+  row	pinned Ir	control Ir	candidate Ir	candidate vs control
+  cic	9408258	9496296	9499995	+0.039%
+  dcl	2184428	3149100	3149059	-0.001%
+  aca	479974354	615059101	615050304	-0.001%
+  fa	135755	136182	136178	-0.003%
+  dcl-eval	2870738	5052967	5052736	-0.005%
+  tbi	16045666	16221701	16219838	-0.011%
+  apr	10769002	10854113	10852703	-0.013%
+  maw	52891904	54303917	54295689	-0.015%
+  The trl fixture requires compiled Tramp. The raw runs stopped before the
+  workload and produced invalid instruction deltas. The matched rerun
+  used the same temporary tramp.elc overlay for both builds, verified the
+  GNU 31.1 source against both vendor trees, and required a completion
+  marker from each of the four fresh processes (zero and five iterations).
+  The control's first par-smoke-substrate run lacked generated text-mode.elc.
+  A focused rerun with bytecode from the matching GNU 31.1 source passed
+  18/18 on the control. The final candidate passed this row in the full gate.
+  The three parity mismatches (nested-env, nested-env2, startup) are shared
+  with r101. The final candidate has 344/347 parity rows matching GNU.
+  Supplemental instruction counts, control -> candidate:
+    DDSKK: 1244811895 -> 1245316995 (+0.041%)
+    SKK customization: 2140420737 -> 2140906711 (+0.023%)
+    User init: 1602803283 -> 1576374558 (-1.649%), matching startup trace
+  Stage 5 process tests: 6/6 on native-enabled GNU 31.1 and 6/6 on dynamic
+  NeLisp. The GNU interactive oracle is a foreground daemon. NeLisp runs
+  in a real controlling PTY via util-linux script. Each process has an
+  isolated HOME, user-emacs-directory and native compilation cache.
+  Untouched dynamic r101 passes batch and fails interactive, redefined,
+  deny, fallback and trampoline lookup. Direct late load fails on r101
+  and passes on the candidate, where it preserves unmarked definitions.
+  The six tests also pass in a detached integration with parity-r4b fu20
+  (c7ed3057c),
+  which rejects an unsupported source before spawning and logs it once.
+  Fresh batch and TTY startup leave comp, comp-run and nelisp-comp unloaded.
+  Native trampoline emission and native primitive relocations await the
+  general backend. Symbol dispatch uses the Lisp fallback today.
