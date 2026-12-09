@@ -1551,6 +1551,101 @@ collapsed as far as the reader's `expand-file-name' does."
         (funcall files--native-file-truename filename counter prev-dirs)
       (files--truename-walk (files--expand-file-name filename) 0))))
 
+(defvar files--truename-handler-snapshot nil
+  "Last validated handler snapshot and its first-component proof.")
+
+(defvar files--truename-tramp-completion nil
+  "The completion handler installed by Tramp itself.")
+
+(defun files--truename-prefix-handlers-local-p ()
+  "Check whether the validated handlers leave a local first component alone."
+  (unless (eq (car files--truename-handler-snapshot)
+              nelisp--remote-file-name-handlers)
+    (let ((entries nelisp--remote-file-name-handlers)
+          (safe t)
+          completion)
+      (while (and safe entries)
+        (let* ((entry (pop entries))
+               (regexp (car entry))
+               (handler (cdr entry)))
+          (setq safe
+                (or (equal regexp "\\`/:")
+                    (equal regexp "\\`/[^/:]+:[^/:]*:")
+                    (equal regexp "\\`/\\(?:-\\|[^/:|]\\{2,\\}\\):")
+                    (string-suffix-p "\\(?::\\)\\([^\n\r]*\\'\\)" regexp)
+                    (and (eq handler 'jka-compr-handler)
+                         (equal regexp nelisp--remote-file-name-compression))
+                    (and (eq handler 'epa-file-handler)
+                         (equal regexp "\\.gpg\\(~\\|\\.~[0-9]+~\\)?\\'"))
+                    (and (eq handler 'tramp-completion-file-name-handler)
+                         (setq completion t))))))
+      (setq files--truename-handler-snapshot
+            (cons nelisp--remote-file-name-handlers
+                  (and safe (if completion 'completion t))))))
+  (let ((proof (cdr files--truename-handler-snapshot)))
+    (and proof
+         (or (eq proof t)
+             (and (not (bound-and-true-p minibuffer-completing-file-name))
+                  files--truename-tramp-completion
+                  (eq files--truename-tramp-completion
+                      (symbol-function 'tramp-completion-file-name-handler)))))))
+
+(defun files--truename-existing-local (fallback filename &optional counter prev-dirs)
+  "Use the kernel's verified spelling of a plain, existing local FILENAME."
+  (or (and (null counter) (null prev-dirs)
+           ;; The short path also bounds the recursive depth of the GNU walk.
+           (stringp filename)
+           (< 2 (length filename) 198)
+           (eq (aref filename 0) ?/)
+           (not (eq (aref filename 1) ?/))
+           (not (eq (aref filename (1- (length filename))) ?/))
+           (nelisp--file-name-ascii-p filename)
+           (not (nelisp--string-search "\0" filename 0))
+           (not (nelisp--file-name-needs-normalization-p filename))
+           (stringp default-directory)
+           (nelisp--file-name-absolute-posix-p default-directory)
+           (not (nelisp--string-search "\0" default-directory 0))
+           (not search-spaces-regexp)
+           (or (null file-name-handler-alist)
+               (and (nelisp--local-path-misses-remote-handlers-p
+                     filename 'file-truename 'file-symlink-p 'expand-file-name)
+                    (nelisp--non-remote-file-name-p default-directory)
+                    (or (null nelisp--remote-file-name-encryption)
+                        (equal (get 'epa-file-handler 'operations)
+                               '(write-region insert-file-contents)))
+                    (files--truename-prefix-handlers-local-p)))
+           ;; O_PATH | O_CLOEXEC obtains a descriptor without opening the
+           ;; file for I/O.  Keep GNU's walk for links and unavailable paths.
+           (let ((fd (nelisp--syscall-path-int 2 filename #o12000000)))
+             (when (>= fd 0)
+               (let ((resolved
+                      (unwind-protect
+                          (nelisp--syscall-readlink (format "/proc/self/fd/%d" fd))
+                        (syscall-direct 3 fd 0 0 0 0 0))))
+                 (when (equal resolved filename)
+                   (if (multibyte-string-p filename)
+                       (string-to-multibyte resolved)
+                     (string-as-unibyte resolved)))))))
+      (funcall fallback filename counter prev-dirs)))
+
+(defvar files--truename-dispatcher nil
+  "Byte-compiled entry point installed around the GNU truename walk.")
+
+(defun files--install-truename-dispatcher ()
+  "Install the local fast path with the GNU calling convention."
+  (let ((original (symbol-function 'file-truename)))
+    (when (and (byte-code-function-p original)
+               (not (eq original files--truename-dispatcher)))
+      (let ((dispatcher
+             (byte-compile
+              `(lambda (filename &optional counter prev-dirs)
+                 ,(documentation original t)
+                 (files--truename-existing-local
+                  ',original filename counter prev-dirs)))))
+        (when (byte-code-function-p dispatcher)
+          (setq files--truename-dispatcher dispatcher)
+          (fset 'file-truename dispatcher))))))
+
 (defun files--toggle-case (str)
   "Return STR with the case of each ASCII letter toggled.
 Built with `concat'/`char-to-string' since reader strings are immutable."

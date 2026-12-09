@@ -25587,8 +25587,8 @@ bytes are written into a fresh 8-byte buffer instead."
                         (let* ((arena (heap-read-u64 (data-addr nl_arena_base) 0))
                                (exit-kind (heap-read-u64 arena 16)))
                           (if (or (= exit-kind 1) (= exit-kind 2))
-                              (seq (wf_bytecode_copy tag (+ arena 24))
-                                   (wf_bytecode_copy value (+ arena 56))
+                              (seq (wf_word_store_out tag (nl_exit_tag_w))
+                                   (wf_word_store_out value (nl_exit_val_w))
                                    (wf_write_int kind exit-kind)
                                    (ptr-write-u64 arena 16 0)
                                    (+ 1024 (+ r 1)))
@@ -25659,8 +25659,8 @@ bytes are written into a fresh 8-byte buffer instead."
                         (let* ((arena (heap-read-u64 (data-addr nl_arena_base) 0))
                                (exit-kind (heap-read-u64 arena 16)))
                           (if (or (= exit-kind 1) (= exit-kind 2))
-                              (seq (wf_bytecode_copy tag (+ arena 24))
-                                   (wf_bytecode_copy value (+ arena 56))
+                              (seq (wf_word_store_out tag (nl_exit_tag_w))
+                                   (wf_word_store_out value (nl_exit_val_w))
                                    (wf_write_int kind exit-kind)
                                    (ptr-write-u64 arena 16 0)
                                    (+ 1024 (+ r 1)))
@@ -55416,14 +55416,25 @@ published on every invocation. Keep this generator self-contained for source-onl
 		      (make-directory (file-name-directory report-path) t)
 		      (nelisp-prelude-bytecode-write-report report-path reports))
 		    (setq generated-reports reports)
-                    ;; Parsing the large loader map is itself compiler startup.
-                    ;; Keep its original bytecode and hash checks, but install
-                    ;; this entry only when native compilation/loading starts.
-                    (let ((native (and (bound-and-true-p nelisp-standalone--native-startup-lazy)
-                                       (assoc "nelisp-native-load.el" entries))))
+                    ;; The native companion owns the loader and ELN registration
+                    ;; bytecode, including LIMPLE's rooted registration helpers.
+                    ;; Keep their raw memory operations in the registration kernel.
+                    (let ((native
+                           (and (bound-and-true-p nelisp-standalone--native-startup-lazy)
+                                (cl-remove-if-not
+                                 (lambda (entry)
+                                   (member (car entry)
+                                           '("nelisp-native-load.el"
+                                             "nelisp-eln-registration.el"
+                                             "nelisp-eln-limple.el"
+                                             "nelisp-eln-limple-code.el")))
+                                 entries))))
                       (setq nelisp-standalone--native-startup-bytecode-source
-                            (and native (format "(push '%S nelisp--core-bytecode-source-map)\n" native)))
-                      (setq entries (delete native entries)))
+                            (mapconcat
+                             (lambda (entry)
+                               (format "(push '%S nelisp--core-bytecode-source-map)\n" entry))
+                             native ""))
+                      (dolist (entry native) (setq entries (delq entry entries))))
 		    (concat
 		     ;; A plain `setq', not `defvar': a binary or cold image built from an
 		     ;; older tree already binds this map, and `defvar' would keep that
@@ -56516,7 +56527,8 @@ publishes the same providers before dumping."
   (setq source
         (concat "(let ((nelisp-startup-template-only (equal (getenv \"NELISP_NATIVE_STARTUP_TIER\") \"template\")))\n"
                 nelisp-standalone--native-startup-bytecode-source source "\n)\n"))
-  (let* ((features (append '(nelisp-native-load nelisp-native-raw-file
+  (let* ((features (append '(nelisp-native-load nelisp-eln-registration
+                            nelisp-native-raw-file
                             nelisp-native-rooted-abi-proof
                             nelisp-native-compiler-runtime-proof
                             nelisp-native-compiler-f1-runtime-proof
@@ -59695,7 +59707,9 @@ one bounded copy loop. Other targets retain the original chunk defuns, using CHU
    '("nl_exit_values")
    ;; Step D (pending batch build): buffer leaves for native code, provided by
    ;; `nl_native_buf_leaf' in nelisp-cc-fx-call-primitives.  Appended.
-   '("nl_native_buf_leaf" "nl_native_buf_rec"))
+   '("nl_native_buf_leaf" "nl_native_buf_rec")
+   '("nl_native_unit_call_v2" "nl_native_limple_poll_due_v2"
+     "nl_native_limple_subr_v2" "nl_subr_argv_call"))
   "Runtime symbols the in-process loader can point a stub at.
 
 A stub is `movabs rax, ADDR; jmp rax', and ADDR comes from `data-addr',
@@ -69587,7 +69601,8 @@ patches operate on the same combiner-apply source.  Keeps lisp/ pristine."
                             (setq j (+ j 1))))
                       (wf_word_store_out dst (nl_rooted_vector_word init 2)))))
                 (setq i (+ i 1)))
-              (let ((status (call-ptr entry env ticket arity count 0 0)))
+              (let ((status (call-ptr entry env ticket arity count
+                                      (if (= (vector-len d) 11) argc 0) 0)))
                 (if (and (>= status 512) (< status (+ 512 count)))
                     ;; The raw-v2 result slot expires with TICKET. Construct
                     ;; an owned result object before releasing it; the object
@@ -69607,11 +69622,127 @@ patches operate on the same combiner-apply source.  Keeps lisp/ pristine."
 (defun nl_apply_rooted_subr_frame (func args packed-argc env out)
   (nl_abi_word_to_rc
    (nl_apply_rooted_subr_frame_w func args packed-argc env 0) out))
+
+(defun nl_native_limple_take_exit_v2 (out result)
+  (let* ((arena (ptr-read-u64 (data-addr nl_arena_base) 0))
+         (kind (ptr-read-u64 arena 16)))
+    (if (or (= kind 1) (= kind 2))
+        (seq (wf_write_int (+ out 32) kind)
+             (wf_word_store_out (+ out 64) (nl_exit_tag_w))
+             (wf_word_store_out (+ out 96) (nl_exit_val_w))
+             (ptr-write-u64 arena 16 0)
+             (+ 1025 result))
+      2)))
+
+(defun nl_native_limple_poll_due_v2 (env state scratch)
+  (if (= (ptr-read-u64 state 0) 8)
+      (if (= (sar (ptr-read-u64 (ptr-read-u64 state 8) 0) 8) 9)
+          (nl_native_poll_due_v2 env state scratch) 1)
+    1))
+
+;; Borrow the already-published boxed bank. Pack exactly one precise argv
+;; frame at this safepoint, with no intermediate boxed argument copies or
+;; per-operand pin authentication. The generated caller has guarded TARGET.
+(defun nl_native_limple_subr_v2 (env bank target indexes argc result)
+  (let* ((fn (ptr-read-u64 target 8))
+         (entry (ptr-read-u64 target 16))
+         (operator (ptr-read-u64 target 24))
+         (offset (ptr-read-u64 fn 10))
+         (legacy (ptr-read-u64 fn 2))
+         (name (nl_cons_car_word (nl_cons_cdr_word legacy)))
+         (mode (logand (ptr-read-u64 env 112) 3145728)))
+    (if (or (= (nl_subr_argv_arity_p fn offset argc) 0)
+            (and (/= mode 0)
+                 (or (/= mode 1048576)
+                     (and (= (symbol-name-eq name "intern") 0)
+                          (= (symbol-name-eq name "intern-soft") 0)))))
+        3
+      (let* ((mark (nl_root_mark env))
+             (roots (nl_root_frame env (+ argc 1))))
+        (if (= roots 0) 3
+          (let* ((argv (+ roots 8))
+                 (out (+ bank (* result 32)))
+                 (remaining indexes) (i 0))
+            (seq
+             (while (< i argc)
+               (nl_val_clone_into (+ bank (* (logand remaining 255) 32))
+                                  (+ argv (* i 8)))
+               (setq remaining (shr remaining 8))
+               (setq i (+ i 1)))
+             (let* ((frame (nl_n4_push_words env operator argv argc))
+                    (status
+                     (if (= frame 0) 3
+                       (let* ((word (call-ptr entry 0 legacy argv env name argc)))
+                         (if (= word 2)
+                             (seq (nl_n4_finish_w 3 env 0 frame) 3)
+                           (seq
+                            (if (= word 0) 0 (ptr-write-u64 roots 0 word))
+                            (setq word (nl_n4_finish_w word env 0 frame))
+                            (if (= word 0)
+                                (nl_native_limple_take_exit_v2 out result)
+                              (seq (ptr-write-u64 roots 0 word)
+                                   (wf_word_store_out out word) 0))))))))
+               (seq (nl_root_release env mark) status)))))))))
+
+;; The LIMPLE loader owns TARGET, which pairs an authenticated code entry
+;; with its registered subr. Generated callers check the live function WORD
+;; first. Arguments and all four result slots are in the active parent bank.
+(defun nl_native_unit_call_v2 (env parent target first argc result)
+  (let* ((control (data-addr nl_root_pin_control))
+         (top (ptr-read-u64 control 24))
+         (out (+ parent (* result 32))))
+    (if (or (= parent 0) (/= parent (ptr-read-u64 control 16))
+            (/= env (ptr-read-u64 control 8))
+            (< first 1) (< argc 0) (< result 1)
+            (> (+ out 128) top)
+            (> (+ parent (* (+ first argc) 32)) out))
+        2
+      (let* ((arity (ptr-read-u64 target 24))
+             (template (ptr-read-u64 target 48))
+             (args (+ parent (* first 32))))
+        (if (or (= template 0) (/= argc arity))
+            ;; Optional/nargs/rest preparation and per-frame mutable poll
+            ;; state use the existing activation path, after direct resolution.
+            (let ((word (nl_apply_rooted_subr_frame_w
+                         (ptr-read-u64 target 8) args argc env 0)))
+              (if (/= word 0)
+                  (seq (wf_word_store_out out word) 0)
+                (nl_native_limple_take_exit_v2 out result)))
+          (let* ((count (ptr-read-u64 target 32))
+                 (region (data-addr nl_root_pin_region))
+                 (next (+ top 32 (* count 32))))
+            (if (or (< count 1) (> count 255) (> next (+ region 524288))) 3
+              (let* ((child (nl_root_pin_begin_v2 env))
+                     (answer 2))
+                (if (= child 0) 3
+                  (let* ((base (+ top 32))
+                         (copy (ptr-read-u64 target 56))
+                         (entry (ptr-read-u64 target 16))
+                         (exit (ptr-read-u64 target 40)))
+                    ;; Use the loader's non-allocating memcpy to seed the
+                    ;; child bank. The parent holds operands and the unit
+                    ;; holds constants until the filled extent is published.
+                    (seq
+                     (call-ptr copy base template (* count 32) 0 0 0)
+                     (if (> argc 0)
+                         (call-ptr copy (+ base 32) args (* argc 32) 0 0 0) 0)
+                     (ptr-write-u64 control 24 next)
+                     (let ((status (call-ptr entry env child arity count argc base)))
+                       (if (and (>= status 512) (< status (+ 512 count)))
+                           (seq (call-ptr copy out (+ base (* (- status 512) 32)) 32 0 0 0)
+                                (setq answer 0))
+                         (if (= status (+ 1024 exit))
+                             (seq (call-ptr copy (+ out 32) (+ base (* exit 32)) 96 0 0 0)
+                                  (setq answer (+ 1025 result)))
+                           0)))
+                     (if (= (nl_root_pin_end_v2 env child) 1) answer 2))))))))))))
+
 (defun bf_make_rooted_subr (args out env)
   (let* ((d (wf_arg_ptr args 0)) (name (wf_arg_ptr args 1))
          (module (wf_arg_word args 2)) (valid 1) (i 0))
     (if (or (/= (sexp-tag d) 8)
-            (and (/= (vector-len d) 9) (/= (vector-len d) 10))
+            (and (/= (vector-len d) 9) (/= (vector-len d) 10)
+                 (/= (vector-len d) 11))
             (/= (sexp-tag name) 4) (/= (sexp-tag module) 2))
         (nl_apply_stash_invalid_function env d)
       (seq
@@ -69627,7 +69758,9 @@ patches operate on the same combiner-apply source.  Keeps lisp/ pristine."
                 (count (nl_word_payload (nl_vector_slot_word d 4)))
                 (inits (vector-ref-ptr d 5)) (constants (vector-ref-ptr d 6))
                 (exit (nl_vector_slot_word d 7)))
-           (if (or (and (/= counter 0)
+           (if (or (and (= (vector-len d) 11)
+                        (/= (sexp-tag (nl_vector_slot_word d 10)) 1))
+                   (and (/= counter 0)
                         (if (/= (sexp-tag counter) 8) 1
                           (if (/= (vector-len counter) 2) 1
                             (/= (sexp-tag (nl_vector_slot_word counter 0)) 4))))

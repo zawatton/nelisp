@@ -439,6 +439,16 @@ bootstrap, ahead of the bundled mode definitions that create abbrev tables."
     (let ((settings (nreverse custom-delayed-init-variables))
           (custom-delayed-init-variables t))
       (mapc #'custom-reevaluate-setting settings)))
+  ;; GNU files.el supplies the full truename walk.  On Linux the local
+  ;; fast path can verify an existing spelling with a path descriptor.
+  (when (and (eq system-type 'gnu/linux)
+             (fboundp 'nelisp--target-arch-code)
+             (= (nelisp--target-arch-code) 0))
+    (with-eval-after-load 'tramp
+      (setq files--truename-tramp-completion
+            (symbol-function 'tramp-completion-file-name-handler)))
+    (with-eval-after-load 'bytecomp
+      (files--install-truename-dispatcher)))
   (nelisp--initialize-eln-abi)
   (nelisp--initialize-native-cache-path)
   (autoload 'comp-el-to-eln-filename "emacs-cc-comp-1")
