@@ -1,0 +1,165 @@
+selfgate-receipt v1
+status: PASS
+tree: eaafed44a657f801d0e5d2b6f8fdb1c98a9aeb3a
+commit: 6100f6ca768dba599070cd0234950145a7774d27
+base: 31513329da5888471a5e2cc12e60d5f22805f9ac
+targets: ldsw
+date: 2026-12-09T00:11Z
+ok vendor
+ok rust
+ok pins
+ok goldens (1 checked with GNU Emacs 31.1)
+ok par (ROWS=348 MATCH=345)
+ok size (payload 12129870, base 12142181, delta -12311)
+ok unsafe (4 <= base 4)
+FAIL ir: fa +0.31% (136181 vs 135755 Ir), limit +0.3%
+FAIL ir: cmdp +0.75% (20609650 vs 20456951 Ir), limit +0.3%
+ir rows: mapc +0.01% la +0.04% vp +0.08% hp +0.00% sm +0.02% dv +0.01% fa +0.31% sl -0.05% pe -0.11% native-fx +0.00% df -0.01% rd -0.00% ri +0.00% sf +0.00% mc -0.00% bs -0.08% pp -0.07% fs -0.03% fl -0.03% jp -0.01% js +0.00% sk -0.25% cs +0.00% fw -0.17% bw -0.19% cap +0.00% wtb +0.00% blv +0.01% dfv +0.00% wlp +0.00% to +0.01% spp +0.00% cmps +0.00% csv +0.11% gcp -0.01% cup -0.01% ucj +0.00% pbs -0.03% pbb -0.04% ac +0.00% ap +0.00% cb +0.00% fx +0.02% sps +0.01% aca +0.17% apr +0.02% fne -0.02% smf +0.01% smg +0.00% dcl +0.00% dcl-eval -0.00% dcl-elc -0.06% tadd +0.01% tsub +0.00% cpt -0.00% cpl +0.00% cic -0.05% cob -0.00% rmj -0.01% rmj4 -0.00% rcj -0.02% pps -0.01% ppc +0.01% dvr +0.00% dcn -0.01% sfa +0.06% fss +0.00% fxw -1.02% tbi -0.00% fxi -0.15% ad +0.00% cdv +0.07% cdf -0.01% cdl +0.01% trl -0.15% rhk +0.00% efd +0.05% dfr -3.13% sle +0.01% eld +0.00% cdr +0.05% md5l +0.01% maw +0.05% cmdp +0.75% fsx -0.00% mle +0.01% ldsw -8.33% ldn1 +270173.35%
+ir-table:
+  mapc	81192	81198	+0.01
+  la	62462	62485	+0.04
+  vp	1301	1302	+0.08
+  hp	1341	1341	+0.00
+  sm	12894	12897	+0.02
+  dv	8393	8394	+0.01
+  fa	135755	136181	+0.31
+  sl	1918	1917	-0.05
+  pe	463181	462694	-0.11
+  native-fx	3389	3389	+0.00
+  df	614190	614155	-0.01
+  rd	37574718148	37574700644	-0.00
+  ri	1897128849	1897129490	+0.00
+  sf	766075206	766078274	+0.00
+  mc	363147760	363147544	-0.00
+  bs	97607914	97525182	-0.08
+  pp	14984346	14973787	-0.07
+  fs	241884174	241815116	-0.03
+  fl	1288754813	1288419281	-0.03
+  jp	151513671	151504064	-0.01
+  js	84960258	84962699	+0.00
+  sk	794302294	792282928	-0.25
+  cs	14796	14796	+0.00
+  fw	39676	39608	-0.17
+  bw	40009	39934	-0.19
+  cap	788500	788500	+0.00
+  wtb	1468998	1469002	+0.00
+  blv	14541	14542	+0.01
+  dfv	12894	12894	+0.00
+  wlp	12065	12065	+0.00
+  to	7844	7845	+0.01
+  spp	11211	11211	+0.00
+  cmps	51454	51455	+0.00
+  csv	125596	125730	+0.11
+  gcp	41190	41187	-0.01
+  cup	47285	47281	-0.01
+  ucj	8001	8001	+0.00
+  pbs	676477	676259	-0.03
+  pbb	12767458	12762363	-0.04
+  ac	7094	7094	+0.00
+  ap	2049	2049	+0.00
+  cb	680	680	+0.00
+  fx	4023	4024	+0.02
+  sps	99698	99709	+0.01
+  aca	479974354	480768275	+0.17
+  apr	10769002	10771420	+0.02
+  fne	82086	82066	-0.02
+  smf	14263	14264	+0.01
+  smg	21533	21533	+0.00
+  dcl	2184428	2184500	+0.00
+  dcl-eval	2870738	2870648	-0.00
+  dcl-elc	309940135	309751708	-0.06
+  tadd	85338	85345	+0.01
+  tsub	81447	81450	+0.00
+  cpt	26107722	26107409	-0.00
+  cpl	18866399	18867157	+0.00
+  cic	9408258	9403525	-0.05
+  cob	405628817	405618318	-0.00
+  rmj	31248841	31245182	-0.01
+  rmj4	124873219	124870218	-0.00
+  rcj	36580272	36571615	-0.02
+  pps	30742600	30738203	-0.01
+  ppc	61805597	61809884	+0.01
+  dvr	19287	19287	+0.00
+  dcn	19389	19388	-0.01
+  sfa	162089	162185	+0.06
+  fss	445668	445671	+0.00
+  fxw	23621809	23380972	-1.02
+  tbi	16045666	16045199	-0.00
+  fxi	196232447	195936429	-0.15
+  ad	45213	45213	+0.00
+  cdv	125135	125225	+0.07
+  cdf	562199	562153	-0.01
+  cdl	126397560	126414543	+0.01
+  trl	264981676	264578811	-0.15
+  rhk	190070	190073	+0.00
+  efd	262698	262819	+0.05
+  dfr	1033407	1001057	-3.13
+  sle	5336617	5337296	+0.01
+  eld	15418755	15419152	+0.00
+  cdr	119801	119862	+0.05
+  md5l	42575492	42580532	+0.01
+  maw	52891904	52917839	+0.05
+  cmdp	20456951	20609650	+0.75
+  fsx	644568316	644544330	-0.00
+  mle	8366549	8367341	+0.01
+  ldsw	1358011	1244953	-8.33
+  ldn1	1471627	3977415603	+270173.35
+notes:
+  Compared 86 existing Ir rows with untouched r101.
+  The r101 control reader was built at dac47b4df. The only change through 31513329d was
+  the shell harness loading fixture definitions for their own row. The control used that harness.
+  cdl had the largest increase versus the untouched full run at +0.0603%.
+  row	pinned Ir	untouched r101 Ir	candidate Ir	matched change	measurement
+  cmdp	20456951	20618176	20609650	-0.0414%	full runs
+  dcl-elc	309940135	309941497	309751708	-0.0612%	full runs
+  fa	135755	136187	136181	-0.0044%	full runs
+  sk	794302294	791944199	792282928	+0.0428%	full runs
+  raw-status: FAIL
+  Raw self-gate failed on the pinned values for cmdp, fa.
+  Each row also failed on untouched r101 and the candidate was within +0.3% of its control.
+  The environment-row decision is PASS with the matched controls above.
+  On r100 the suffixless and newer-ELN cases took the bytecode path and failed the new golden.
+  The candidate matched all six GNU Emacs 31.1 native-tier and .elc attribution cases.
+  Additional probes covered gzip, equal times, require, an empty index populated after a miss,
+  a mutated cache path, a same-mtime source edit, load-no-native, source and unit tables,
+  corrupt-ELN fallback, and a source named .el with an empty artifact stem.
+  Source-name hashing was skipped with no ABI directory, an empty directory and an unrelated artifact.
+  The warm interval with no ABI directory used 1439936 Ir/load.
+  The warm interval with empty ABI directory used 1530768 Ir/load.
+  The warm interval with ELN hit used 1111891 Ir/load.
+  Warm ldsw used 1244953 Ir/load versus 1358011 Ir/load on r100 (-8.33%).
+  First suffixless load ldn1 used 3977415603 Ir for native versus 1468854 Ir
+  for bytecode measured with the same row on r101 (1471627 Ir pinned).
+  The CPU 4 wall samples are in microseconds, with one load per fresh process.
+    Measured 1295 / 925 / 1222 for .elc.
+    Measured 858136 / 702358 / 772348 for native hit.
+    Measured 516658 / 666659 / 591627 for hit after Lisp preloads.
+  A cold-start change would need to bake the registration, metadata and template features and
+  their dependency closures, then profile and reduce artifact-specific verification and activation.
+    CPU 3 successive native loads in each fresh process used 576527 / 576785 / 526404 us for the first native artifact.
+    CPU 3 successive native loads in each fresh process used 41481 / 36672 / 37518 us for the second distinct artifact.
+    CPU 3 successive native loads in each fresh process used 529 / 553 / 540 us for the repeat of the second artifact.
+  The loader handles and admitted units are process-local. Preloading those Lisp features in a
+  fresh process still left hundreds of milliseconds of work on the first artifact.
+  With these Lisp features preloaded, the first hit still used 2694193520 Ir.
+  nelisp-load-eln-swap defaults to nil. Enabling swaps by default is a coordinator decision.
+  The opt-in replay measurements used untouched r101 as their control.
+    sk no-dir moved from 812191054 to 812643419 Ir (+0.0557%).
+    sk miss moved from 812202364 to 812679678 Ir (+0.0588%).
+    skk no-dir moved from 1202551680 to 1202802664 Ir (+0.0209%).
+    skk miss moved from 1202768789 to 1203009435 Ir (+0.0200%).
+    public-init no-dir moved from 7924131894 to 7921087640 Ir (-0.0384%).
+    public-init miss moved from 7924326716 to 7928498903 Ir (+0.0527%).
+    init no-dir moved from 720032064 to 733732782 Ir (+1.9028%).
+    init miss moved from 720262513 to 771402566 Ir (+7.1002%).
+    Public init with an unrelated artifact moved from 7910009181 to 7928191237 Ir (+0.2299%).
+  The earlier +1.356% synthetic replay had no ABI directory. It exercised 400 tiny bytecode
+  loads and no content hashes, so dispatch and suppression bookkeeping carried more weight
+  per file than in public-package init. The empty-directory synthetic replay also includes
+  live directory checks for 400 individually eligible suffixless loads.
+    With the swap disabled, synthetic init no-dir used 722920719 Ir (+0.4012%).
+    With the swap disabled, synthetic init miss used 723141418 Ir (+0.3997%).
+  r101-control reader sha256 415d3a418beacd5eb581d5bfd53e3b0252125bf9c6b16741d0538e7415ffd062
+  r101-control dump sha256 3be4c9fe90047748d51a006c8d96f9e00264d409de95b5a792ef7e045ba3e2ed
+  candidate reader sha256 6232742e0737c75fed16ccc5cdd0c0777fd69a582dd0fecbb430bc40de4f46f3
+  candidate dump sha256 44b7046dc0e00ab7f039397770ffa2fb4d31e6d14b397541a4112381ab4258b9
