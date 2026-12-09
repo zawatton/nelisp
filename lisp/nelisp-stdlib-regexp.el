@@ -4873,8 +4873,9 @@ regexp syntax in them."
           (cond ((and table (not (aref table 3))) t)
                 ((= (length s) 0) nil)
                 (t (let ((c (aref s 0)))
+                     ;; An ASCII hit has packed whole-match span [0, 1).
                      (or (>= c 128)
-                         (eq (aref (aref plan 2) c) ?1)))))))
+                         (and (eq (aref (aref plan 2) c) ?1) 1)))))))
        ((eq kind 3)
         (let* ((literal (aref plan 2))
                (start (funcall nlre--sm-search-function literal s 0)))
