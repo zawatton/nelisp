@@ -4944,10 +4944,7 @@ regexp syntax in them."
 
 (defun nlre--sm-quick (re s)
   "Return capture data, nil for a certain miss, or t to use the matcher."
-  (if (or (and case-fold-search
-               (not (and (> (length re) 2) (eq (aref re 0) ?\\)
-                         (eq (aref re 1) ?`))))
-          search-spaces-regexp nlre--cap-track)
+  (if (or search-spaces-regexp nlre--cap-track)
       t
     (let* ((plan (or (gethash re nlre--sm-plans) (nlre--sm-plan re)))
            (kind (aref plan 1)))
@@ -4966,7 +4963,7 @@ regexp syntax in them."
                      ;; An ASCII hit has packed whole-match span [0, 1).
                      (or (>= c 128)
                          (and (eq (aref (aref plan 2) c) ?1) 1)))))))
-       ((eq kind 3)
+       ((and (eq kind 3) (not case-fold-search))
         (let* ((literal (aref plan 2))
                (start (funcall nlre--sm-search-function literal s 0)))
           (cond ((null start) nil)
@@ -5002,7 +4999,11 @@ regexp syntax in them."
   (setq inhibit-modify (or inhibit-modify inhibit-changing-match-data))
   (unless (stringp re) (signal 'wrong-type-argument (list 'stringp re)))
   (unless (stringp s) (signal 'wrong-type-argument (list 'stringp s)))
-  (let ((quick (if start t (nlre--sm-quick re s))))
+  (let ((quick (if (or start
+                       (and case-fold-search
+                            (not (and (> (length re) 2) (eq (aref re 0) ?\\)
+                                      (eq (aref re 1) ?`)))))
+                   t (nlre--sm-quick re s))))
     (if (not (eq quick t))
         (let ((position (and (fixnump quick) (ash quick -31))))
           (unless inhibit-modify
