@@ -789,6 +789,18 @@ defcustom and defun evaluation."
       (unless (= (length selfgate-sink) 150)
         (error "Unexpected directory match count")))))
 
+(defun selfgate-gcf (n)
+  "Run N steady full collections after loading the public fixture."
+  (dolist (feature '(org org-agenda org-element tramp eshell gnus calendar
+                     cc-mode python js css-mode sgml-mode flymake project
+                     vc-git diff-mode dired-aux ibuffer erc rmail eww shr url
+                     ert cl-lib seq map subr-x rx))
+    (condition-case nil (require feature) (error nil)))
+  (garbage-collect)
+  (dotimes (_ n)
+    (garbage-collect))
+  (princ "IR-ROW-COMPLETE\n"))
+
 (defun selfgate-run ()
   "Run the row named by SELFGATE_ROW for SELFGATE_N iterations."
   (setq gc-cons-threshold most-positive-fixnum)

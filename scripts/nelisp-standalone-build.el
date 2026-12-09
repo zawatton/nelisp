@@ -10172,6 +10172,14 @@ REPL-facing module it feeds."
                             (setq i (+ i 1))))
                      0))
                 0))))))
+    (defun nl_gc_weak_mark_endpoint (word live image_start image_end)
+      ;; During the stopped fixed point, a live direct image endpoint
+      ;; already has its mark bit set. Other live representations may
+      ;; still need traversal (for example, a pinned arena block).
+      (if (and (= live 1) (= (logand word 3) 2)
+               (>= word image_start) (< word image_end))
+          0
+        (nl_gc_weak_mark_word word)))
     (defun nl_gc_weak_visit (box remove)
   ;; GNU sweep_weak_table holds raw vector data pointers throughout its
   ;; bucket walk. Decode each compact vector once, outside that walk.
@@ -10181,6 +10189,8 @@ REPL-facing module it feeds."
          (pairs_data (+ (nl_word_payload (heap-read-u64 m 96)) 8))
          (hash_data (+ (nl_word_payload (heap-read-u64 m 104)) 8))
          (next_data (+ (nl_word_payload (heap-read-u64 m 120)) 8))
+         (image_start (heap-read-u64 (data-addr nl_typed_alloc) 200))
+         (image_end (heap-read-u64 (data-addr nl_typed_alloc) 208))
          (n (vector-len index)) (bucket 0) (changed 0))
     (seq
      (while (< bucket n)
@@ -10190,12 +10200,17 @@ REPL-facing module it feeds."
                   (after (sar next_word 2))
                   (key (heap-read-u64 pairs_data (* i 16)))
                   (value (heap-read-u64 (+ pairs_data 8) (* i 16)))
-                  (keep (nl_gc_weak_keep mode (nl_gc_weak_survives key) (nl_gc_weak_survives value))))
+                  (key_live (nl_gc_weak_survives key))
+                  (value_live (nl_gc_weak_survives value))
+                  (keep (nl_gc_weak_keep mode key_live value_live)))
              (seq
               (if (= keep 1)
                   (seq (if (= remove 0)
-                           (seq (if (= (nl_gc_weak_mark_word key) 1) (setq changed 1) 0)
-                                (if (= (nl_gc_weak_mark_word value) 1) (setq changed 1) 0)) 0)
+                           (seq
+                            (if (= (nl_gc_weak_mark_endpoint key key_live image_start image_end) 1)
+                                (setq changed 1) 0)
+                            (if (= (nl_gc_weak_mark_endpoint value value_live image_start image_end) 1)
+                                (setq changed 1) 0)) 0)
                        (setq prev i))
                 (if (= remove 0) (setq prev i)
                   (seq
@@ -10242,49 +10257,44 @@ REPL-facing module it feeds."
              (nl_gc_weak_preserve_meta meta)
              (extern-call nl_gc_mark_block (nl_word_payload index)) 0)))
     (defun nl_gc_mark_cons (sp)
-      ;; GNU process_mark_stack, case Lisp_Cons, for a cons WORD in the image (the pdumper case): one bit in
-      ;; the mark bitmap (pdumper_marked_p, pdumper_set_marked), then the car is expanded and the cdr continues
-      ;; the loop.  A precise cons WORD names a cons start, so neither the start bitmap nor a typed-block
-      ;; lookup is consulted.  Any other cons (a heap cell, a legacy view) takes nl_gc_mark_cons_view.
+      ;; Trace an image cons spine in place. The stopped heap keeps the image
+      ;; bounds and side bitmap stable over the whole walk.
       (if (= (logand sp 7) 2)
-          (let ((go 1))
+          (let* ((start (heap-read-u64 (data-addr nl_typed_alloc) 200))
+                 (end (heap-read-u64 (data-addr nl_typed_alloc) 208))
+                 (marks (heap-read-u64 (data-addr nl_typed_alloc) 216))
+                 (word sp) (box (- sp 2)))
             (seq
-             (while (= go 1)
-               (seq
-                (setq go 0)
-                (let* ((box (- sp 2)))
-                  (if (< box (heap-read-u64 (data-addr nl_typed_alloc) 200)) (nl_gc_mark_cons_view sp)
-                    (if (>= box (heap-read-u64 (data-addr nl_typed_alloc) 208)) (nl_gc_mark_cons_view sp)
-                      (let* ((g (sar (- box (heap-read-u64 (data-addr nl_typed_alloc) 200)) 3))
-                             (wi (* (sar g 6) 8))
-                             (m (heap-read-u64 (heap-read-u64 (data-addr nl_typed_alloc) 216) wi))
-                             (bit (shl 1 (logand g 63))))
-                        (if (/= (logand m bit) 0) 0
-                          (seq
-                           (ptr-write-u64 (heap-read-u64 (data-addr nl_typed_alloc) 216) wi (logior m bit))
-                           ;; A weak hash table (the hashtab line: the cons of its meta vector and its index) is
-                           ;; chained for the end of the mark phase instead of being marked through.
-                           ;; Only a Vector can be the meta of a weak table (kind 8 in the header byte): a symbol
-                           ;; object or any other vectorlike car skips the call (95,000 calls, 4 M Ir a collection).
-                           ;; A car below 4096 is a sentinel, not an object, as `nl_gc_weak_table_mode' treats it.
-                           (if (let* ((cw (heap-read-u64 box 0)))
-                                 (if (= (logand cw 7) 6)
-                                     (if (>= cw 4096)
-                                         (if (= (logand (ptr-read-u8 (- cw 6) 0) 63) 8)
-                                             (> (nl_gc_weak_table_mode box) 0) 0)
-                                       0)
-                                   0))
-                               (nl_gc_weak_note_table box)
-                             (seq
-                              (nl_gc_mark_word (heap-read-u64 box 0))
-                              (let* ((dw (heap-read-u64 box 8)))
-                                (if (= (logand dw 1) 1) (nl_gc_pin_imm_word dw)
-                                  (if (= (logand dw 7) 2)
-                                      (seq (setq sp dw) (setq go 1))
-                                    ;; a String WORD (the strings line) is marked like a vectorlike one
-                                    (if (if (= (logand dw 7) 6) 1 (= (logand dw 7) 4)) (nl_gc_mark_word dw)
-                                      (nl_gc_mark_cdr_view dw)))))))))))))))
-             0))
+             (while (and (>= box start) (< box end))
+               (let* ((g (sar (- box start) 3))
+                      (wa (+ marks (sar g 3)))
+                      (bits (heap-read-u8 wa 0))
+                      (bit (shl 1 (logand g 7))))
+                 (seq
+                  (setq word
+                        (if (= (logand bits bit) 0)
+                            (seq
+                             (ptr-write-u8 wa 0 (logior bits bit))
+                             (let* ((car-word (heap-read-u64 box 0)))
+                               ;; The legacy weak table layout is a cons
+                               ;; whose car is its metadata vector.
+                               (if (and (= (logand car-word 7) 6)
+                                        (>= car-word 4096)
+                                        (= (logand (ptr-read-u8 (- car-word 6) 0) 63) 8)
+                                        (> (nl_gc_weak_table_mode box) 0))
+                                   (seq (nl_gc_weak_note_table box) 3)
+                                 (seq (nl_gc_mark_word car-word)
+                                      (heap-read-u64 box 8)))))
+                          3))
+                  (setq box (if (= (logand word 7) 2) (- word 2) 0)))))
+             ;; A marked or weak cons ends the spine with nil. Preserve the
+             ;; normal tracing paths for every other tail representation.
+             (if (= word 3) 0
+               (let ((tag (logand word 7)))
+                 (if (= tag 2) (nl_gc_mark_cons_view word)
+                   (if (= (logand word 1) 1) (nl_gc_pin_imm_word word)
+                     (if (or (= tag 6) (= tag 4)) (nl_gc_mark_word word)
+                       (nl_gc_mark_cdr_view word))))))))
         (nl_gc_mark_cons_view sp)))
     (defun nl_gc_mark_cdr_view (dw)
       ;; A cons cdr that is a legacy view: its own block first; a cons view continues the chain, any other view is a slot.
