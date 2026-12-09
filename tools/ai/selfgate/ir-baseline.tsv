@@ -140,3 +140,6 @@ rsr	3	252592781	verify
 rcjs	2000	314006	verify
 smd	2000	82564	verify
 gmd	2000	65019	verify
+
+# Fresh patterned compilation on the merged r106 base (d4bcb8d67).
+rfc	360	9983848	verify

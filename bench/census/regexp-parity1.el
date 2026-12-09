@@ -3,6 +3,36 @@
 (defvar regexp-parity-buffer)
 (defvar regexp-parity-text)
 (defvar regexp-parity-result)
+(defvar regexp-parity-fresh-inputs)
+
+(defun regexp-parity-prepare-fresh-inputs ()
+  "Construct the same regexp corpus before either timed count starts."
+  (let ((large-extension-set
+         (regexp-opt
+          '("adoc" "asm" "awk" "bash" "bib" "c" "cc" "cfg" "clj" "cmake"
+            "conf" "cpp" "cr" "cs" "css" "csv" "dart" "diff" "dockerfile" "edn"
+            "el" "elm" "erl" "ex" "fish" "go" "graphql" "h" "hpp" "hs"
+            "html" "ini" "java" "jl" "js" "json" "jsx" "kt" "less" "lisp"
+            "lua" "m" "md" "mk" "ml" "org" "patch" "php" "pl" "proto"
+            "py" "r" "rb" "rs" "rst" "scala" "scss" "sh" "sql" "svg"
+            "swift" "tex" "toml" "ts" "tsx" "txt" "vim" "xml" "yaml" "zig")))
+        (extensions (regexp-opt '("el" "elm" "erl" "ex" "fish" "go" "h" "hpp" "hs" "lua")))
+        (inputs (make-vector 361 nil)))
+    (dotimes (i (length inputs))
+      (let ((key (format "file%04d" i)))
+        (aset inputs i
+              (pcase (% i 3)
+                (0 (cons (concat "\\." (if (= i 360) large-extension-set extensions)
+                                 "-" key "\\'")
+                         (concat ".el-" key)))
+                (1 (cons (concat "\\`/" key "/\\(?:[Mm]akefile\\|"
+                                 "[Cc]onfig[._-][[:alnum:]_]+\\|"
+                                 "notes\\.\\(?:md\\|org\\)\\)\\'")
+                         (concat "/" key "/Config_test")))
+                (_ (cons (concat "\\`/\\(?:sftp\\|ssh\\|doas\\):[^:/]+@" key
+                                 ":[^:]+\\'")
+                         (concat "/ssh:user@" key ":/tmp/test.el")))))))
+    (setq regexp-parity-fresh-inputs inputs)))
 
 (defconst regexp-parity-workloads
   '(("P1" 3 30 298
@@ -40,9 +70,17 @@
     ("rcjs" 2000 20000 3 (string-match-p "\\cj+" "abc日本語テキストdef"))
     ("smd" 2000 20000 nil (set-match-data (list 1 3 1 2 2 3)))
     ("gmd" 2000 20000 (1 3 1 2 2 3)
-     (progn (string-match "\\(a\\)\\(b\\)" "xab") (match-data)))))
+     (progn (string-match "\\(a\\)\\(b\\)" "xab") (match-data)))
+    ("rfc" 36 360 0
+     (let* ((input (aref regexp-parity-fresh-inputs (1+ i)))
+            (start (string-match (car input) (cdr input))))
+       (unless (eq start 0)
+         (error "Fresh regexp %d did not match: %S" i input))
+       start))))
 
 (defun regexp-parity-prepare (row)
+  (when (equal row "rfc")
+    (regexp-parity-prepare-fresh-inputs))
   (when (member row '("P1" "P7" "P8" "P9" "rsr"))
     (setq regexp-parity-buffer (get-buffer-create "pm"))
     (with-current-buffer regexp-parity-buffer
