@@ -3037,7 +3037,8 @@ components lexically, without following symbolic links."
                                       nelisp--file-name-handler-compression-regexp)
                                (nelisp--file-name-compression-excluded-p
                                 'expand-file-name)))))
-             (copy-sequence (aref cached 2)))
+             ;; The normalized result has had its text properties removed.
+             (substring-no-properties (aref cached 2)))
         (nelisp--expand-file-name-internal path base))))
 
 (defun nelisp--expand-file-name-internal (path base)
