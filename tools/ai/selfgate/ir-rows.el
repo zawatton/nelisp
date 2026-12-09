@@ -743,6 +743,43 @@ defcustom and defun evaluation."
     (unless (equal selfgate-sink "/usr/share/emacs/site-lisp/dir/file.el")
       (error "Unexpected expanded path"))))
 
+;; Register these workloads only when selected, so their function cells
+;; cannot change the FX registration of unrelated rows.
+(when (equal (getenv "SELFGATE_ROW") "efh")
+  (defun selfgate-efh (n)
+    "Expand a relative name against a long, deep local base N times."
+    (require 'tramp)
+    (require 'epa-file)
+    (epa-file-enable)
+    (auto-compression-mode 1)
+    (let ((base "/usr/share/emacs/site-lisp/fname-handlers1/abcdefghijklmnopqrstuvwxyz0123456789/ABCDEFGHIJKLMNOPQRSTUVWXYZ0123456789/"))
+      (dotimes (_ n)
+        (setq selfgate-sink (expand-file-name "sub/../dir/file.el" base)))
+      (when (and (> n 0)
+                 (not (equal selfgate-sink (concat base "dir/file.el"))))
+        (error "Unexpected expanded path")))))
+
+(when (equal (getenv "SELFGATE_ROW") "ftr")
+  (defun selfgate-ftr (n)
+    "Resolve an existing file five directories deep N times."
+    (require 'tramp)
+    (require 'epa-file)
+    (epa-file-enable)
+    (auto-compression-mode 1)
+    (let* ((root (make-temp-file "selfgate-ftr-" t))
+           (directory (concat root "/a/b/c/d/e"))
+           (file (concat directory "/file.el")))
+      (unwind-protect
+          (progn
+            (make-directory directory t)
+            (write-region "" nil file nil 'silent)
+            (let ((expected (concat (file-truename root) "/a/b/c/d/e/file.el")))
+              (dotimes (_ n)
+                (setq selfgate-sink (file-truename file)))
+              (when (and (> n 0) (not (equal selfgate-sink expected)))
+                (error "Unexpected truename"))))
+        (delete-directory root t)))))
+
 (defun selfgate-dfr (n)
   "List Elisp sources in a fixed directory of 300 files."
   (let ((directory (getenv "SELFGATE_DFRDIR")))
