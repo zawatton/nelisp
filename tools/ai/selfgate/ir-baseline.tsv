@@ -121,3 +121,8 @@ ncfib	3	165723934
 nclst	3	2712465
 gcf	1	594744026	verify
 gct	1	235296299	verify
+# Syntax entry lane: r105 instructions on the public fixtures.
+stx	20000	39481	verify
+sta	20000	61942	verify
+ind	5	419588979	verify
+pind	1	5189755633	verify
