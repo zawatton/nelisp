@@ -21766,6 +21766,13 @@ gone rather than merely made faster."
   (defvar float-output-format nil
     "Format descriptor for printing floats, or nil for round-trip notation."))
 
+;; Start both the reader and the artifact runtime with GNU print.c defaults.
+(defvar print-quoted t)
+(defvar print-gensym nil)
+(defvar print-integers-as-characters nil)
+(defvar print-charset-text-property 'default)
+(defvar print-unreadable-function nil)
+
 (defun nelisp--prn-reader-macro-abbrev (lst escape &optional memo)
   (when (and print-quoted (consp lst) (symbolp (car lst))
              (consp (cdr lst)) (null (cdr (cdr lst))))
