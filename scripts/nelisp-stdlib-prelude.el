@@ -2887,27 +2887,34 @@ With UNQUOTED, the caller has ruled out a leading `/:' in the names."
                      (nth 5 (emacs-subr-extras--passwd user)))))
       (and home (nelisp--file-name-absolute-posix-p home) home))))
 
+(defun nelisp--expand-file-name-tilde (name)
+  "Replace the leading tilde in NAME using the environment or account database."
+  (let* ((end (or (string-search "/" name) (length name)))
+         (home (if (= end 1)
+                   (or (nelisp--file-name-environment-home)
+                       (and (fboundp 'user-uid)
+                            (nelisp--file-name-user-home (user-uid)))
+                       "/")
+                 (nelisp--file-name-user-home (substring name 1 end)))))
+    (when home
+      (let ((prefix (nelisp--file-name-trim-directory home)))
+        (unless (nelisp--file-name-absolute-posix-p prefix)
+          (let ((cwd (and (fboundp 'nelisp--syscall-readlink)
+                          (nelisp--syscall-readlink "/proc/self/cwd"))))
+            (setq prefix
+                  (nelisp--file-name-trim-directory
+                   (concat (or cwd "") "/" prefix)))))
+        (if (= end (length name)) (substring-no-properties prefix)
+          (concat prefix (substring name end)))))))
+
+(defun nelisp--file-name-tilde-p (name)
+  (and (stringp name) (> (length name) 0) (eq (aref name 0) ?~)))
+
 (defun nelisp--expand-file-name-posix (name base)
   (cond
    ((nelisp--file-name-absolute-posix-p name) name)
    ((and (> (length name) 0) (eq (aref name 0) ?~)
-         (let* ((end (or (string-search "/" name) (length name)))
-                (home (if (= end 1)
-                          (or (nelisp--file-name-environment-home)
-                              (and (fboundp 'user-uid)
-                                   (nelisp--file-name-user-home (user-uid)))
-                              "/")
-                        (nelisp--file-name-user-home (substring name 1 end)))))
-           (when home
-             (let ((prefix (nelisp--file-name-trim-directory home)))
-               (unless (nelisp--file-name-absolute-posix-p prefix)
-                 (let ((cwd (and (fboundp 'nelisp--syscall-readlink)
-                                 (nelisp--syscall-readlink "/proc/self/cwd"))))
-                   (setq prefix
-                         (nelisp--file-name-trim-directory
-                          (concat (or cwd "") "/" prefix)))))
-               (if (= end (length name)) (substring-no-properties prefix)
-                 (concat prefix (substring name end))))))))
+         (nelisp--expand-file-name-tilde name)))
    ((= (length name) 0) (nelisp--file-name-trim-directory base))
    ((= (length base) 0) (concat "./" name))
    (t
@@ -3038,11 +3045,60 @@ components lexically, without following symbolic links."
   (or (nelisp--expand-local-file-name path (or base default-directory))
       (nelisp--expand-file-name-dispatch path base)))
 
+(defvar nelisp--file-name-local-home-directory nil
+  "Last tilde directory, its clean expansion, and its HOME snapshot.")
+
 (defun nelisp--expand-local-file-name (path base)
   "Expand a clean path when the active handlers cannot affect expansion."
   (and (not (and (boundp 'system-type) (eq system-type 'windows-nt)))
        (nelisp--local-file-name-operation-p path base 'expand-file-name)
-       (nelisp--expand-clean-file-name path base)))
+       (or (nelisp--expand-clean-file-name path base)
+           ;; The cooked directory was checked before caching it. The raw
+           ;; path and handler registrations still need the proof above.
+           (let ((cached nelisp--file-name-local-home-directory))
+             (and cached (equal base (aref cached 0))
+                  (not (multibyte-string-p base))
+                  (boundp 'process-environment)
+                  (equal process-environment (aref cached 2))
+                  (nelisp--expand-clean-file-name path (aref cached 1))))
+           (nelisp--expand-local-home-file-name path base))))
+
+(defun nelisp--expand-local-tilde (name)
+  "Substitute a tilde in NAME when the result is a clean local name."
+  (when (and (not (multibyte-string-p name))
+             (not (nelisp--string-search "\0" name 0)))
+    (let ((expanded (nelisp--expand-file-name-tilde name)))
+      (and expanded
+           (not (multibyte-string-p expanded))
+           (not (nelisp--string-search "\0" expanded 0))
+           (not (nelisp--file-name-needs-normalization-p expanded))
+           (nelisp--non-remote-file-name-p expanded)
+           expanded))))
+
+(defun nelisp--expand-local-home-file-name (path directory)
+  "Expand a tilde in PATH or DIRECTORY after ruling out their raw handlers."
+  (when (stringp path)
+    (let* ((tilde-path (nelisp--file-name-tilde-p path))
+           (tilde-directory (nelisp--file-name-tilde-p directory))
+           (absolute (and tilde-directory (nelisp--expand-local-tilde directory)))
+           (home-environment nelisp--file-name-home-environment))
+      ;; A relative HOME is resolved against the process working directory,
+      ;; which can change in a child without any change to its environment.
+      (when (and absolute
+                 (or (= (length directory) 1) (eq (aref directory 1) ?/))
+                 (car home-environment)
+                 (nelisp--file-name-absolute-posix-p (cdr home-environment))
+                 (boundp 'process-environment)
+                 (equal process-environment (car home-environment)))
+        (setq nelisp--file-name-local-home-directory
+              (vector (copy-sequence directory) absolute
+                      (car home-environment))))
+      (when (and (or tilde-path tilde-directory) (or (not tilde-directory) absolute))
+        (or (nelisp--expand-clean-file-name
+             (if tilde-path (nelisp--expand-local-tilde path) path)
+             (or absolute directory "/"))
+            (and absolute (not tilde-path)
+                 (nelisp--expand-file-name-dispatch path absolute)))))))
 
 (defun nelisp--local-file-name-operation-p (path base operation &optional other)
   "Whether expansion and the supplied operations can bypass filename handlers."
@@ -3132,7 +3188,19 @@ components lexically, without following symbolic links."
                   (vector (copy-sequence path) (copy-sequence directory)
                           (copy-sequence name))))
           name)
-      (nelisp--expand-file-name-slow path base file-name-handler-alist))))
+      (or (and (eq first ?~) (or (null directory) (equal directory "/"))
+               (not (and (boundp 'system-type) (eq system-type 'windows-nt)))
+               (not (nelisp--string-search "\0" path 0))
+               (not search-spaces-regexp)
+               (nelisp--local-path-misses-remote-handlers-p path 'expand-file-name)
+               ;; Tramp completion can match the root and call expansion
+               ;; again with itself inhibited. Keep that handler dispatch.
+               (let* ((root (or directory "/"))
+                      (handler (find-file-name-handler root 'expand-file-name)))
+                 (if handler
+                     (nelisp--expand-file-name-handler handler path root)
+                   (nelisp--expand-local-home-file-name path root))))
+          (nelisp--expand-file-name-slow path base file-name-handler-alist)))))
 
 (defun nelisp--expand-file-name-general (path &optional base)
   ;; GNU fileio.c Fexpand_file_name: CHECK_STRING (name).
