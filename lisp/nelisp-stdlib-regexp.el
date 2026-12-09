@@ -3722,7 +3722,10 @@ EAGER permits a first-search snapshot."
                  (lim (if bound (min bound pmax) pmax))
                  (text (nlre--nat-forward-text b regexp entry pt lim)))
             (if (null text)
-                (if (and (> pt 1) (= (aref (car entry) (* 4 nlre--nat-header)) 9))
+                ;; A literal search can continue in windows after an edit.
+                ;; Retrying as a quoted regexp can copy the entire buffer.
+                (if (and (> pt 1)
+                         (or literal (= (aref (car entry) (* 4 nlre--nat-header)) 9)))
                     (nlre--nat-bsearch-window entry b pt lim regexp noerror)
                   t)
               (let ((r (progn
