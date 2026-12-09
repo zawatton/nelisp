@@ -226,7 +226,7 @@ not route through the standalone `float-time', which ignores its argument."
                  (not (time-less-p now (timer--time tm))))
         (setq fired (1+ fired))
         (let ((trace-id
-               (when (and (equal (getenv "NEMACS_FIRST_PAINT_TRACE") "1")
+               (when (and (bound-and-true-p nemacs-main--startup-trace-on)
                           (fboundp 'nemacs-main--startup-trace)
                           (boundp 'nelisp-gui-frontend--startup-paint-complete)
                           (not (symbol-value 'nelisp-gui-frontend--startup-paint-complete)))
@@ -272,7 +272,7 @@ misreading its slots."
               (aset tm 1 (+ now (aref tm 2)))
             (setq timer-list (delq tm timer-list)))
           (let ((trace-id
-                 (when (and (equal (getenv "NEMACS_FIRST_PAINT_TRACE") "1")
+                 (when (and (bound-and-true-p nemacs-main--startup-trace-on)
                             (fboundp 'nemacs-main--startup-trace)
                             (boundp 'nelisp-gui-frontend--startup-paint-complete)
                             (not (symbol-value 'nelisp-gui-frontend--startup-paint-complete)))
@@ -301,7 +301,7 @@ skipped rather than indexed with our private vector layout."
           (aset tm 6 t)
           (setq fired (1+ fired))
           (let ((trace-id
-                 (when (and (equal (getenv "NEMACS_FIRST_PAINT_TRACE") "1")
+                 (when (and (bound-and-true-p nemacs-main--startup-trace-on)
                             (fboundp 'nemacs-main--startup-trace)
                             (boundp 'nelisp-gui-frontend--startup-paint-complete)
                             (not (symbol-value 'nelisp-gui-frontend--startup-paint-complete)))

@@ -94,189 +94,17 @@ this file.  Recognised keys:
   :home        the nemacs tree root; `load-path' entries inherited from
                another tree are moved under it at startup.")
 
+(defvar nemacs-main--startup-trace-on nil
+  "Non-nil when NEMACS_FIRST_PAINT_TRACE=1 was set at startup.\nRead once by `nemacs-main--startup-timeline-reset', so hot paths avoid `getenv'.")
 (defvar nemacs-main--startup-timeline-origin nil)
 (defvar nemacs-main--startup-timeline-seen nil)
-(defvar nemacs-main--startup-census-baseline nil)
-(defvar nemacs-main--startup-census-feature-baseline nil)
-(defvar nemacs-main--startup-census-load-baseline nil)
-(defvar nemacs-main--startup-census-gc-baseline nil)
-(defvar nemacs-main--startup-census-gc-time-baseline nil)
-(defvar nemacs-main--startup-census-elapsed-baseline nil)
-
-(defun nemacs-main--startup-census-sample ()
-  "Return numeric first-paint census values in the fixed trace field order.
-The order is matrix ms, window setup ms, realized-face count,
-font-height entries, font-width entries, layout misses, feature loads,
-file loads, GC count/time, cached font-description realizations, and
-unique active fontset rules.  -1 means unavailable."
-  (let* ((paint-fields (and (boundp 'nelisp-gui-pango--trace-fields)
-                            (symbol-value 'nelisp-gui-pango--trace-fields)))
-         ;; The matrix/window trace slots hold completed stages.  Add the
-         ;; currently open stage only to this sample; never mutate the slots.
-         (trace-now (and (vectorp paint-fields) (float-time)))
-         (matrix-ms (if (and (vectorp paint-fields) (> (length paint-fields) 22))
-                        (+ (aref paint-fields 22)
-                           (let ((started
-                                  (and (boundp 'nelisp-gui-pango--startup-matrix-start)
-                                       (symbol-value 'nelisp-gui-pango--startup-matrix-start))))
-                             (if (numberp started)
-                                 (* 1000.0 (max 0.0 (- trace-now started)))
-                               0.0)))
-                      -1.0))
-         (window-ms (if (and (vectorp paint-fields) (> (length paint-fields) 16))
-                        (+ (aref paint-fields 16)
-                           (let ((started
-                                  (and (boundp 'nelisp-gui-pango--startup-window-setup-start)
-                                       (symbol-value 'nelisp-gui-pango--startup-window-setup-start))))
-                             (if (numberp started)
-                                 (* 1000.0 (max 0.0 (- trace-now started)))
-                               0.0)))
-                      -1.0))
-         (faces (if (and (boundp 'emacs-redisplay--face-cache)
-                         (hash-table-p (symbol-value 'emacs-redisplay--face-cache)))
-                    (hash-table-count (symbol-value 'emacs-redisplay--face-cache))
-                  -1))
-         (font-heights (if (and (boundp 'nelisp-gui-pango--font-height-cache)
-                                (hash-table-p (symbol-value 'nelisp-gui-pango--font-height-cache)))
-                           (hash-table-count (symbol-value 'nelisp-gui-pango--font-height-cache))
-                         -1))
-         (font-widths (if (and (boundp 'nelisp-gui-pango--font-width-cache)
-                               (hash-table-p (symbol-value 'nelisp-gui-pango--font-width-cache)))
-                          (hash-table-count (symbol-value 'nelisp-gui-pango--font-width-cache))
-                        -1))
-         (layouts (if (and (boundp 'nelisp-gui-pango--trace-runs-shaped)
-                           (integerp (symbol-value 'nelisp-gui-pango--trace-runs-shaped)))
-                      (symbol-value 'nelisp-gui-pango--trace-runs-shaped) -1)))
-    (vector matrix-ms window-ms faces font-heights font-widths layouts
-            (if (listp features) (length features) -1)
-            (if (listp load-history) (length load-history) -1)
-            (if (boundp 'gcs-done) (symbol-value 'gcs-done) -1)
-            (if (boundp 'gc-elapsed)
-                (* 1000.0 (symbol-value 'gc-elapsed)) -1.0)
-            (if (and (boundp 'nelisp-gui-pango--startup-font-realizations)
-                     (integerp (symbol-value 'nelisp-gui-pango--startup-font-realizations)))
-                (symbol-value 'nelisp-gui-pango--startup-font-realizations) -1)
-            (if (and (boundp 'nelisp-gui-pango--startup-fontset-rules)
-                     (listp (symbol-value 'nelisp-gui-pango--startup-fontset-rules)))
-                (length (symbol-value 'nelisp-gui-pango--startup-fontset-rules)) -1))))
-
-(defun nemacs-main--startup-census-fields (code elapsed)
-  "Return numeric census fields for boundary CODE at ELAPSED milliseconds."
-  (when (memq code '(PA LS L M0))
-    (let* ((sample (nemacs-main--startup-census-sample))
-           (start-p (memq code '(PA L)))
-           (baseline (symbol-value 'nemacs-main--startup-census-baseline))
-           (feature-base (symbol-value 'nemacs-main--startup-census-feature-baseline))
-           (load-base (or (symbol-value 'nemacs-main--startup-census-load-baseline) 0))
-           (gc-base (or (symbol-value 'nemacs-main--startup-census-gc-baseline) -1))
-           (gc-time-base (or (symbol-value 'nemacs-main--startup-census-gc-time-baseline) -1.0))
-           (span-ms (if (and (numberp (symbol-value 'nemacs-main--startup-census-elapsed-baseline))
-                             (numberp elapsed))
-                        (max 0 (- elapsed
-                                  (symbol-value 'nemacs-main--startup-census-elapsed-baseline)))
-                      -1))
-           (matrix-ms (if (and (not start-p) (vectorp baseline)
-                               (>= (length baseline) 1)
-                               (numberp (aref sample 0))
-                               (numberp (aref baseline 0))
-                               (>= (aref sample 0) 0) (>= (aref baseline 0) 0))
-                          (max 0 (- (aref sample 0) (aref baseline 0))) -1.0))
-           (window-ms (if (and (not start-p) (vectorp baseline)
-                               (> (length baseline) 1)
-                               (numberp (aref sample 1))
-                               (numberp (aref baseline 1))
-                               (>= (aref sample 1) 0) (>= (aref baseline 1) 0))
-                          (max 0 (- (aref sample 1) (aref baseline 1))) -1.0))
-           (face-count (if (and (not start-p) (vectorp baseline)
-                                (> (length baseline) 2)
-                                (>= (aref sample 2) 0) (>= (aref baseline 2) 0))
-                           (max 0 (- (aref sample 2) (aref baseline 2))) -1))
-           (height-delta (if (and (not start-p) (vectorp baseline)
-                                  (> (length baseline) 3)
-                                  (>= (aref sample 3) 0) (>= (aref baseline 3) 0))
-                             (max 0 (- (aref sample 3) (aref baseline 3))) -1))
-           (width-delta (if (and (not start-p) (vectorp baseline)
-                                 (> (length baseline) 4)
-                                 (>= (aref sample 4) 0) (>= (aref baseline 4) 0))
-                            (max 0 (- (aref sample 4) (aref baseline 4))) -1))
-           (layout-delta (if (and (not start-p) (vectorp baseline)
-                                  (> (length baseline) 5)
-                                  (>= (aref sample 5) 0) (>= (aref baseline 5) 0))
-                             (max 0 (- (aref sample 5) (aref baseline 5))) -1))
-           (font-realization-delta
-            (if (and (not start-p) (vectorp baseline) (> (length baseline) 10)
-                     (>= (aref sample 10) 0) (>= (aref baseline 10) 0))
-                (max 0 (- (aref sample 10) (aref baseline 10))) -1))
-           (fontset-rule-delta
-            (if (and (not start-p) (vectorp baseline) (> (length baseline) 11)
-                     (>= (aref sample 11) 0) (>= (aref baseline 11) 0))
-                (max 0 (- (aref sample 11) (aref baseline 11))) -1))
-           (features-now (if (listp features) features nil))
-           (feature-delta (if (and (not start-p) (vectorp baseline)
-                                   (> (length baseline) 6) (>= (aref baseline 6) 0))
-                              (let ((new 0))
-                                (dolist (feature features-now)
-                                  (unless (memq feature feature-base)
-                                    (setq new (1+ new))))
-                                new)
-                            (if (listp features) 0 -1)))
-           (load-delta (if (and (not start-p) (vectorp baseline)
-                                (> (length baseline) 7) (>= (aref baseline 7) 0)
-                                (>= (aref sample 7) 0))
-                           (max 0 (- (aref sample 7) load-base)) -1))
-           (gc-count (if (and (not start-p) (vectorp baseline)
-                              (> (length baseline) 8) (>= (aref sample 8) 0)
-                              (>= gc-base 0))
-                         (max 0 (- (aref sample 8) gc-base)) -1))
-           (gc-ms (if (and (not start-p) (vectorp baseline)
-                           (> (length baseline) 9) (>= (aref sample 9) 0)
-                           (>= gc-time-base 0))
-                      (max 0.0 (- (aref sample 9) gc-time-base)) -1.0))
-           ;; Child timings and GC can overlap the matrix interval.  This
-           ;; remainder subtracts the directly measured matrix stage only;
-           ;; unmeasured child time stays in the remainder and GC is reported
-           ;; as a cross-cutting subset.
-           (rest-ms (if (and (numberp span-ms) (>= span-ms 0)
-                             (>= matrix-ms 0) (>= window-ms 0) (>= gc-ms 0))
-                        (max 0.0 (- span-ms matrix-ms window-ms)) -1.0)))
-      ;; Pango resets these two accumulators when its first paint starts just
-      ;; after PA, so zero is the correct baseline for that first span.
-      (when (eq code 'PA)
-        (aset sample 0 0.0)
-        (aset sample 1 0.0)
-        (aset sample 5 0)
-        (aset sample 10 0)
-        (aset sample 11 0))
-      (when start-p
-        (set 'nemacs-main--startup-census-baseline sample)
-        (set 'nemacs-main--startup-census-feature-baseline features-now)
-        (set 'nemacs-main--startup-census-load-baseline
-             (if (>= (aref sample 7) 0) (aref sample 7) 0))
-        (set 'nemacs-main--startup-census-gc-baseline (aref sample 8))
-        (set 'nemacs-main--startup-census-gc-time-baseline (aref sample 9))
-        (set 'nemacs-main--startup-census-elapsed-baseline elapsed))
-      (when (memq code '(LS M0))
-        (set 'nemacs-main--startup-census-baseline sample))
-      (if start-p
-          nil
-        ;; Fixed fields: span-ms, window-setup-ms/count, matrix-ms/count,
-        ;; face-count/ms,
-        ;; cached-font-description-realization-count/ms,
-        ;; unique-active-fontset-rule-count,
-        ;; layout-count/ms, metric-count/ms,
-        ;; lazy-load/compile counts, GC count/ms, rest-ms.  -1 is unavailable.
-        (list span-ms window-ms -1 matrix-ms -1 face-count -1.0
-              font-realization-delta -1.0 fontset-rule-delta
-              layout-delta -1.0
-              (if (and (>= height-delta 0) (>= width-delta 0))
-                  (+ height-delta width-delta) -1)
-              -1.0 load-delta -1 feature-delta gc-count gc-ms rest-ms)))))
-
 (defun nemacs-main--startup-timeline-reset ()
   "Initialize the opt-in first-paint timeline for this process."
   (setq nemacs-main--startup-timeline-origin nil
-        nemacs-main--startup-timeline-seen nil)
-  (when (equal (getenv "NEMACS_FIRST_PAINT_TRACE") "1")
+        nemacs-main--startup-timeline-seen nil
+        nemacs-main--startup-trace-on
+        (equal (getenv "NEMACS_FIRST_PAINT_TRACE") "1"))
+  (when nemacs-main--startup-trace-on
     (let ((started-at (getenv "NEMACS_FIRST_PAINT_STARTED_AT")))
       (setq nemacs-main--startup-timeline-origin
             (if (and started-at (> (string-to-number started-at) 0))
@@ -286,24 +114,18 @@ unique active fontset rules.  -1 means unavailable."
   nil)
 
 (defun nemacs-main--startup-trace (code)
-  "Print the first occurrence of CODE and elapsed milliseconds to stderr.
-On PA, LS, L, and M0, append fixed numeric census fields."
-  (when (equal (getenv "NEMACS_FIRST_PAINT_TRACE") "1")
+  "Print the first occurrence of CODE and elapsed milliseconds to stderr."
+  (when (bound-and-true-p nemacs-main--startup-trace-on)
     (unless (hash-table-p nemacs-main--startup-timeline-seen)
       (setq nemacs-main--startup-timeline-origin (float-time)
             nemacs-main--startup-timeline-seen (make-hash-table :test 'eq)))
     (unless (gethash code nemacs-main--startup-timeline-seen)
       (puthash code t nemacs-main--startup-timeline-seen)
-      (let* ((elapsed (max 0 (round (* 1000.0
+      (princ (format "NEMACS-STARTUP|%s|%d\n" code
+                     (max 0 (round (* 1000.0
                                       (- (float-time)
                                          nemacs-main--startup-timeline-origin)))))
-             (fields (nemacs-main--startup-census-fields code elapsed)))
-        (princ (concat (format "NEMACS-STARTUP|%s|%d" code elapsed)
-                       (if fields
-                           (concat "|" (mapconcat #'number-to-string fields "|"))
-                         "")
-                       "\n")
-               'external-debugging-output))))
+             'external-debugging-output)))
   nil)
 
 (defun nemacs-main-option (key &optional default)

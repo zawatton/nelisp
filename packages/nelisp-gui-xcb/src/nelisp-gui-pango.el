@@ -1184,7 +1184,7 @@ argument mappings and encoding four doubles for every row/cursor rectangle."
                                    styled (if italic 2 nelisp-gui-pango--font-style))
               ;; This is a cached wrapper description realization, not a
               ;; claim that Pango opened or loaded a native font.
-              (when (equal (getenv "NEMACS_FIRST_PAINT_TRACE") "1")
+              (when (bound-and-true-p nemacs-main--startup-trace-on)
                 (setq nelisp-gui-pango--startup-font-realizations
                       (1+ nelisp-gui-pango--startup-font-realizations)))
               (aset cache index styled) styled))
@@ -1244,7 +1244,7 @@ argument mappings and encoding four doubles for every row/cursor rectangle."
                     nelisp-gui-pango--realized-font-size nelisp-gui-pango-dpi
                     rules pixel-advance font-family font-size))
          (entry (gethash key table)))
-    (when (and (equal (getenv "NEMACS_FIRST_PAINT_TRACE") "1") rules
+    (when (and (bound-and-true-p nemacs-main--startup-trace-on) rules
                (not (member rules nelisp-gui-pango--startup-fontset-rules)))
       ;; Count unique active rule values observed by this wrapper during the
       ;; paint; this is not a count of native fontset opens.
@@ -3568,7 +3568,7 @@ lazily with shared glyph rows.  Expose/resize and menu changes force repaint."
   (nelisp-gui-xcb-check (aref r 7))
   (setq nelisp-gui-pango--trace-fields
         (and (or (getenv "NELISP_REDISPLAY_TRACE")
-                 (equal (getenv "NEMACS_FIRST_PAINT_TRACE") "1"))
+                 (bound-and-true-p nemacs-main--startup-trace-on))
              (let ((frame (emacs-frame-selected-frame)))
                (vector 0.0 0.0 0.0 0.0 0.0 0.0 0.0 0.0 0.0 0.0 0.0
                        0 0 (emacs-frame-frame-pixel-width frame)
@@ -3577,10 +3577,10 @@ lazily with shared glyph rows.  Expose/resize and menu changes force repaint."
                        0 nil 0 0 0)))
         nelisp-gui-pango--trace-paint-start
         (and (or (getenv "NELISP_REDISPLAY_TRACE")
-                 (equal (getenv "NEMACS_FIRST_PAINT_TRACE") "1"))
+                 (bound-and-true-p nemacs-main--startup-trace-on))
              (float-time))
         nelisp-gui-pango--trace-runs-shaped 0)
-  (when (equal (getenv "NEMACS_FIRST_PAINT_TRACE") "1")
+  (when (bound-and-true-p nemacs-main--startup-trace-on)
     (setq nelisp-gui-pango--startup-font-realizations 0
           nelisp-gui-pango--startup-fontset-rules nil
           nelisp-gui-pango--startup-window-setup-start nil
@@ -3715,7 +3715,7 @@ lazily with shared glyph rows.  Expose/resize and menu changes force repaint."
         (let* ((window-setup-start
                 (and nelisp-gui-pango--trace-fields
                      (let ((started (float-time)))
-                       (when (equal (getenv "NEMACS_FIRST_PAINT_TRACE") "1")
+                       (when (bound-and-true-p nemacs-main--startup-trace-on)
                          (setq nelisp-gui-pango--startup-window-setup-start started))
                        started)))
                (window-scene (assq w window-scenes))
@@ -3758,7 +3758,7 @@ lazily with shared glyph rows.  Expose/resize and menu changes force repaint."
                     (let ((matrix-start
                            (and nelisp-gui-pango--trace-fields
                                 (let ((started (float-time)))
-                                  (when (equal (getenv "NEMACS_FIRST_PAINT_TRACE") "1")
+                                  (when (bound-and-true-p nemacs-main--startup-trace-on)
                                     (setq nelisp-gui-pango--startup-matrix-start started))
                                   started)))
                           (start (and (boundp 'nelisp-gui-frontend--timing)
@@ -3772,7 +3772,7 @@ lazily with shared glyph rows.  Expose/resize and menu changes force repaint."
                         (setq window-setup-start
                               (and nelisp-gui-pango--trace-fields (float-time)))
                         (when matrix-start
-                          (when (equal (getenv "NEMACS_FIRST_PAINT_TRACE") "1")
+                          (when (bound-and-true-p nemacs-main--startup-trace-on)
                             (setq nelisp-gui-pango--startup-window-setup-start
                                   window-setup-start)))
                         (when start

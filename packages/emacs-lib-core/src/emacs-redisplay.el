@@ -3016,7 +3016,7 @@ Build the index on first use and after character edits or narrowing."
 
 (defun emacs-redisplay--ml-line (buffer)
   "Line number at point in BUFFER (Doc 06 E2, %l)."
-  (when (and (equal (getenv "NEMACS_FIRST_PAINT_TRACE") "1")
+  (when (and (bound-and-true-p nemacs-main--startup-trace-on)
              (boundp 'nelisp-gui-frontend--startup-paint-complete)
              (not (symbol-value 'nelisp-gui-frontend--startup-paint-complete))
              (fboundp 'nemacs-main--startup-trace))
@@ -3092,7 +3092,7 @@ Build the index on first use and after character edits or narrowing."
                     (push query emacs-redisplay--ml-deferred-line-queries)))
               (emacs-redisplay--ml-line-cache-put
                window position line char-tick minimum)
-              (when (and (equal (getenv "NEMACS_FIRST_PAINT_TRACE") "1")
+              (when (and (bound-and-true-p nemacs-main--startup-trace-on)
                          (not emacs-redisplay--ml-count-is-gutter)
                          (fboundp 'nemacs-main--startup-trace))
                 (nemacs-main--startup-trace 'L)))
