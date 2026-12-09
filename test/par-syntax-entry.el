@@ -39,3 +39,23 @@
     (let ((inhibit-message t)) (indent-region (point-min) (point-max)))
     (prin1 (list 'elisp-indentation (buffer-size) (md5 (buffer-string))))
     (terpri)))
+
+(with-temp-buffer
+  (let ((parse-sexp-lookup-properties t)
+        (table (make-syntax-table)))
+    (set-syntax-table table)
+    (insert (make-string 200 ?\s) "(foo [bar] x)\n  ")
+    (let ((first (parse-partial-sexp 1 211))
+          (complete (parse-partial-sexp 1 (point-max)))
+          (earlier (parse-partial-sexp 1 207)))
+      (put-text-property 201 202 'syntax-table (string-to-syntax "."))
+      (let ((property (parse-partial-sexp 1 (point-max))))
+        (remove-text-properties 201 202 '(syntax-table nil))
+        (let ((restored (parse-partial-sexp 1 (point-max))))
+          (modify-syntax-entry ?\[ "w" table)
+          (let ((changed (parse-partial-sexp 1 (point-max))))
+            (goto-char 202)
+            (insert "(")
+            (prin1 (list 'parse-checkpoints first complete earlier property restored changed
+                         (parse-partial-sexp 1 (point-max))))
+            (terpri)))))))

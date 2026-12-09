@@ -628,6 +628,44 @@ Like GNU `char-syntax' this ignores `syntax-table' text properties."
     (vector i depth mindepth open instr incomment comment-style afterq
             last-sexp last-start scstart tok-start quoted-syntax done)))
 
+(defvar emacs-syntax-table--parse-prefix-cache nil
+  "Native buffer, text, ASCII table, lookup mode, property tick, escape mode,
+and the most recent raw prefix parser checkpoints.")
+
+(defun emacs-syntax-table--parse-checkpoints (text ascii lookup escape)
+  "Return the checkpoint vector for the current buffer snapshot."
+  (let* ((buffer (current-buffer))
+         (tick (and lookup (buffer-modified-tick buffer)))
+         (cache emacs-syntax-table--parse-prefix-cache))
+    (if (and cache
+             (eq (aref cache 0) buffer)
+             (eq (aref cache 1) text)
+             (eq (aref cache 2) ascii)
+             (eq (aref cache 3) lookup)
+             (eql (aref cache 4) tick)
+             (eq (aref cache 5) escape))
+        cache
+      (setq emacs-syntax-table--parse-prefix-cache
+            (vector buffer text ascii lookup tick escape (make-vector 8 nil) 0)))))
+
+(defun emacs-syntax-table--parse-checkpoint-before (cache n)
+  "Return the closest parser checkpoint in CACHE at or before index N."
+  (let ((entries (aref cache 6))
+        (best nil))
+    (dotimes (i (length entries))
+      (let ((entry (aref entries i)))
+        (when (and entry (<= (aref entry 0) n)
+                   (or (null best) (> (aref entry 0) (aref best 0))))
+          (setq best entry))))
+    best))
+
+(defun emacs-syntax-table--record-parse-checkpoint (cache checkpoint)
+  "Record raw parser CHECKPOINT in the bounded CACHE."
+  (let ((entries (aref cache 6))
+        (slot (aref cache 7)))
+    (aset entries slot checkpoint)
+    (aset cache 7 (% (1+ slot) (length entries)))))
+
 (defun emacs-syntax-table-parse-partial-sexp
     (from to &optional buffer table state targetdepth stopbefore commentstop)
   "Scan BUFFER from FROM to TO and return an Emacs parse-partial-sexp state.
@@ -705,7 +743,23 @@ nesting, escapes and continuation states use the raw syntax flag bits."
          (scan (vector i depth mindepth open instr incomment comment-style
                        afterq last-sexp last-start scstart tok-start
                        quoted-syntax nil))
+         ;; A complete scan from the accessible, unnarrowed beginning can
+         ;; reuse raw state without changing the caller-visible minimum depth
+         ;; or last-sexp fields.  Never cross pending propertization.
+         (cache (and text (= from 1) (> n 128)
+                     (not (or targetdepth stopbefore commentstop))
+                     ;; syntax-ppss can pass the neutral state at position 1.
+                     (or (null state)
+                         (equal state '(0 nil nil nil nil nil 0 nil nil nil nil)))
+                     (not (memq parse-sexp-lookup-properties '(category defaults)))
+                     (or (null nelisp--syntax-propertize-limit)
+                         (>= nelisp--syntax-propertize-limit to))
+                     (emacs-syntax-table--parse-checkpoints
+                      text ascii parse-sexp-lookup-properties comment-escape)))
+         (checkpoint (and cache (emacs-syntax-table--parse-checkpoint-before cache n)))
          abs)
+    (when checkpoint
+      (setq scan checkpoint i (aref checkpoint 0)))
     (while (and (< i n)
         (not (aref scan 13)))
       (setq abs (+ offset i))
@@ -736,19 +790,23 @@ nesting, escapes and continuation states use the raw syntax flag bits."
                   region ascii tbl syntax-property offset property-end n scan
                   comment-escape targetdepth stopbefore commentstop))
       (setq i (aref scan 0)))
-    (let ((tok-start (aref scan 11))
-          (stop-pos (or (aref scan 13) (max from to))))
-      (when (and (integerp tok-start)
-        (not (aref scan 4))
-        (not (aref scan 5))
-                 (not (aref scan 7))
-        (not (aref scan 13)))
-        (aset scan 8 tok-start))
+    ;; In an escaped or pending two-character construct, the cutoff itself
+    ;; can affect the continuation.  Leave those positions out of the cache.
+    (when (and cache (not (eq checkpoint scan))
+               (not (or (aref scan 7) (aref scan 12))))
+      (emacs-syntax-table--record-parse-checkpoint cache scan))
+    (let* ((tok-start (aref scan 11))
+           (stop-pos (or (aref scan 13) (max from to)))
+           (last-sexp (if (and (integerp tok-start)
+                               (not (or (aref scan 4) (aref scan 5)
+                                        (aref scan 7) (aref scan 13))))
+                          tok-start
+                        (aref scan 8))))
       (if buffer
           (let ((nelisp-ec--current-buffer buffer)) (nelisp-ec-goto-char stop-pos))
         (goto-char stop-pos))
       (list (aref scan 1)
-        (car (aref scan 3)) (aref scan 8) (aref scan 4)
+        (car (aref scan 3)) last-sexp (aref scan 4)
             (aref scan 5) (aref scan 7) (aref scan 2) (aref scan 6)
             (aref scan 10)
         (reverse (aref scan 3)) (aref scan 12)))))

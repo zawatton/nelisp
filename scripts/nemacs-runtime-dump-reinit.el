@@ -269,6 +269,9 @@ Tramp, Flycheck and Eat loads.")
                     emacs-syntax-table--backward-code
                     emacs-syntax-table--line-comment-before
                     emacs-syntax-table--backward-comment-1
+                    emacs-syntax-table--parse-checkpoints
+                    emacs-syntax-table--parse-checkpoint-before
+                    emacs-syntax-table--record-parse-checkpoint
                     nemacs-runtime-dump-reinit--standard-search-p
                     nemacs-runtime-dump-reinit--normalize-path
                     nemacs-runtime-dump-reinit--relocate
