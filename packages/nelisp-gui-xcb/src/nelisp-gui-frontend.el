@@ -406,14 +406,22 @@ accessors used by Pango; reload the full module only when it is not active."
                         "emacs-redisplay"))
       ;; The runtime dump already holds the full module's byte code; its
       ;; file loads in a fraction of the source's time and needs no
-      ;; first-call compilation.  Use it unless the source is newer.
-      (let ((elc (symbol-file 'emacs-redisplay--token-rows 'defun))
-            (src (locate-library "emacs-redisplay.el")))
-        (if (and (stringp elc)
-                 (string-suffix-p ".elc" elc)
-                 (equal (file-name-base elc) "emacs-redisplay")
-                 (file-exists-p elc)
-                 (or (null src) (file-newer-than-file-p elc src)))
+      ;; first-call compilation.  Take its path relative to the tree the
+      ;; source is found in, so a relocated package reads its own copy, and
+      ;; use it only when it is not older than that source.
+      (let* ((baked (symbol-file 'emacs-redisplay--token-rows 'defun))
+             (src (locate-library "emacs-redisplay.el"))
+             (root (and (stringp src)
+                        (string-match
+                         "/packages/emacs-lib-core/src/emacs-redisplay\\.el\\'" src)
+                        (substring src 0 (1+ (match-beginning 0)))))
+             (rel (and (stringp baked)
+                       (string-match
+                        "/\\(build/nemacs-bootstrap[^/]*/packages/emacs-lib-core/src/emacs-redisplay\\.elc\\)\\'"
+                        baked)
+                       (match-string 1 baked)))
+             (elc (and root rel (expand-file-name rel root))))
+        (if (and elc (file-exists-p elc) (file-newer-than-file-p elc src))
             (progn
               (load elc nil t t)
               (when (fboundp 'nemacs-main--startup-trace)
