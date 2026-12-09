@@ -15,7 +15,7 @@ emacs-31.1 -Q --batch -l bench/census/regexp-parity1.el -f regexp-parity-main
 
 target/nelisp --cold-load-from build/nemacs-runtime.dump --eval \
   '(progn (nemacs-runtime-dump-reinit)
-          (load "bench/census/regexp-parity1.el" nil t t)
+          (load (expand-file-name "bench/census/regexp-parity1.el") nil t t)
           (regexp-parity-main)
           (kill-emacs 0))'
 ```
