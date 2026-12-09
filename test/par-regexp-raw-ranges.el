@@ -27,4 +27,12 @@
                    (string-match mutable text)
                    (progn (aset mutable 1 130) (string-match mutable text))
                    (match-data t)))
+      (terpri))
+    (let* ((mixed "\\([ぁ-ん]+\\)\\([\200-\377]\\)")
+           (text (concat "xあい" (string-to-multibyte (unibyte-string 200)) "う")))
+      (prin1 (list 'mixed-ranges
+                   (string-match mixed text)
+                   (match-data t)
+                   (string-match-p mixed text 2)
+                   (string-match-p mixed text 3)))
       (terpri))))
