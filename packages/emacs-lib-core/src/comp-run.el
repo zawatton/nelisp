@@ -21,6 +21,51 @@
 (defvar nelisp-comp-async--workers (make-hash-table :test 'eq))
 (defvar comp--no-native-compile (make-hash-table :test 'equal))
 (defvar comp-no-native-file-h (make-hash-table :test 'equal))
+(defconst nelisp-comp-async--capability 'constant-leaf
+  "Compilation unit shape currently supported by the NeLisp worker.")
+
+(defun nelisp-comp-async--skip-unsupported (file)
+  "Return non-nil if FILE should stay on bytecode at the current capability."
+  (let ((key (expand-file-name file)))
+    (or (gethash key comp-no-native-file-h)
+        (pcase nelisp-comp-async--capability
+          ('constant-leaf
+           ;; Bound the work on the caller's thread. The current emitter can
+           ;; register only one nullary function returning a small integer.
+           (let ((attributes (and (not (file-remote-p key))
+                                  (string-suffix-p ".el" key)
+                                  (file-regular-p key)
+                                  (file-attributes key)))
+                 form extra)
+             (condition-case err
+                 (when (and attributes (<= (file-attribute-size attributes) 4096))
+                   (with-temp-buffer
+                     (insert-file-contents-literally key nil 0 4097)
+                     (when (<= (buffer-size) 4096)
+                       (goto-char (point-min))
+                       (while (progn
+                                (skip-chars-forward " \t\r\n\f")
+                                (while (eq (char-after) ?\;)
+                                  (forward-line 1)
+                                  (skip-chars-forward " \t\r\n\f"))
+                                (not (eobp)))
+                         (let ((next (read (current-buffer))))
+                           (if form (setq extra t) (setq form (list next))))))))
+               ((invalid-read-syntax end-of-file file-error)
+                (nelisp-comp-async--fallback
+                 key (concat "Error: " (error-message-string err)) t)))
+             (or (gethash key comp-no-native-file-h)
+                 (unless (and (not extra)
+                              (pcase (car form)
+                                ((or `(defun ,name nil ,value)
+                                     `(defun ,name nil ,(pred stringp) ,value))
+                                 (and (symbolp name) name
+                                      (string-match-p "\\`[A-Za-z_-][A-Za-z0-9_-]*\\'"
+                                                      (symbol-name name))
+                                      (integerp value) (<= 0 value #x1fffffff)))))
+                   (nelisp-comp-async--fallback
+                    key "native compiler cannot compile this file yet; using bytecode")
+                   t))))))))
 
 (defun nelisp-comp-async--schedule ()
   (unless (or nelisp-comp-async--timer nelisp-comp-async--stopping)
@@ -35,7 +80,7 @@
       (insert (format "%s: %s\n" file message)))))
 
 (defun nelisp-comp-async--fallback (file reason &optional report)
-  (puthash file reason comp-no-native-file-h)
+  (puthash (expand-file-name file) reason comp-no-native-file-h)
   (nelisp-comp-async--log file (format "retaining Lisp code (%s)" reason))
   (when (and report native-comp-async-report-warnings-errors)
     (let ((warning-suppress-types
@@ -90,6 +135,22 @@
   (when (buffer-live-p stderr) (kill-buffer stderr))
   (when (file-directory-p directory) (delete-directory directory t)))
 
+(defun nelisp-comp-async--publish (directory output)
+  "Install the worker's finished artifact at OUTPUT."
+  (let ((artifact (expand-file-name "unit.eln" directory)))
+    (condition-case err
+        (rename-file artifact output t)
+      (file-error
+       (unless (memq -18 (cdr err)) (signal (car err) (cdr err)))
+       ;; The temp directory and cache can be on different mounts. Stage
+       ;; a copy of the finished ELN beside its destination so replacing
+       ;; a previously loaded file still uses an atomic rename.
+       (let ((staged (make-temp-file (expand-file-name ".install-" (file-name-directory output))
+                                     nil ".eln")))
+         (unwind-protect
+             (progn (copy-file artifact staged t) (rename-file staged output t))
+           (when (file-exists-p staged) (delete-file staged))))))))
+
 (defun nelisp-comp-async--done (process _event)
   (when-let ((job (and (not (process-live-p process))
                       (gethash process nelisp-comp-async--workers))))
@@ -104,7 +165,9 @@
                                     (read (nelisp--syscall-read-file result-path t)))))
                   (pcase result
                     (`(,(and status (or 'compiled 'cached)) ,output)
-                     (remhash file comp-no-native-file-h)
+                     (when (eq status 'compiled)
+                       (nelisp-comp-async--publish directory output))
+                     (remhash (expand-file-name file) comp-no-native-file-h)
                      (nelisp-comp-async--log
                       file (format "%s %s"
                                    (if (eq status 'compiled) "compiled to" "using cached")
@@ -148,9 +211,7 @@
         directory buffer stderr process)
     (unwind-protect
         (progn
-          (let ((cache (file-name-directory (nelisp--native-probe-stamp))))
-            (make-directory cache t)
-            (setq directory (make-temp-file (expand-file-name ".worker-" cache) t)))
+          (setq directory (make-temp-file "nelisp-comp-worker-" t))
           (setq buffer (generate-new-buffer " *nelisp-native-worker*")
                 stderr (generate-new-buffer " *nelisp-native-worker-stderr*"))
           (let ((default-directory invocation-directory))
@@ -161,6 +222,10 @@
                            (nelisp-comp-async--command source load directory)
                            nil #'nelisp-comp-async--done nil stderr)))
           (unless process (error "Native asynchronous process start is unavailable"))
+          ;; Lower the child's priority during startup as well as compilation.
+          (when (and (eq system-type 'gnu/linux)
+                     (string-prefix-p "x86_64" system-configuration))
+            (syscall-direct 141 0 (process-id process) 10 0 0 0))
           (set-process-query-on-exit-flag process nil)
           (puthash file process comp-async-compilations)
           (puthash process (list file load directory buffer stderr)
@@ -171,9 +236,7 @@
 
 (defun nelisp-comp-async--step ()
   (setq nelisp-comp-async--timer nil)
-  (let ((max-jobs (if (native-comp-available-p)
-                      (max 1 (comp--effective-async-max-jobs))
-                    1)))
+  (let ((max-jobs (max 1 (comp--effective-async-max-jobs))))
     (when comp-files-queue
       (add-hook 'kill-emacs-hook #'nelisp-comp-async--shutdown))
     (when (and comp-files-queue (< (hash-table-count nelisp-comp-async--workers) max-jobs))
@@ -191,7 +254,8 @@
 (defun nelisp-comp-async--enqueue (enqueue files &optional recursively load selector)
   "Use GNU's selection and queue with child NeLisp workers."
   (require 'emacs-cc-comp-1)
-  (let ((output-name (symbol-function 'comp-el-to-eln-filename)))
+  (let ((output-name (symbol-function 'comp-el-to-eln-filename))
+        (skip (symbol-function 'native--compile-async-skip-p)))
     (when (functionp selector)
       (let ((select selector))
         (setq selector
@@ -203,6 +267,10 @@
                #'nelisp-comp-async--schedule)
               ;; Selection can enqueue fallbacks even when the probe failed.
               ((symbol-function 'comp-ensure-native-compiler) #'ignore)
+              ((symbol-function 'native--compile-async-skip-p)
+               (lambda (file load predicate)
+                 (or (funcall skip file load predicate)
+                     (nelisp-comp-async--skip-unsupported file))))
               ((symbol-function 'comp-el-to-eln-filename)
                (lambda (file)
                  ;; Let GNU create and check the directory before enqueueing.

@@ -4,6 +4,10 @@
 (require 'emacs-parity-core-vars)
 (nelisp--initialize-native-cache-path)
 
+(declare-function emacs-load--invalidate-eln-cache "emacs-load" (&optional file))
+(when (fboundp 'emacs-load--invalidate-eln-cache)
+  (add-hook 'native-comp-async-cu-done-functions #'emacs-load--invalidate-eln-cache))
+
 (defun emacs-cc-comp-1--writable-cache-root-p (path)
   "Whether PATH or its closest existing parent is writable.
 Compute whether a cache root could be created without creating it."
@@ -41,7 +45,9 @@ Compute whether a cache root could be created without creating it."
     ;; GNU checks the filename before consulting the context.
     (substring filename nil -4)
     (require 'nelisp-comp-backend)
-    (nelisp-comp-backend-write comp-ctxt filename)))
+    (prog1 (nelisp-comp-backend-write comp-ctxt filename)
+      (when (fboundp 'emacs-load--invalidate-eln-cache)
+        (emacs-load--invalidate-eln-cache)))))
 
 (when (or (not (fboundp 'comp-el-to-eln-filename))
           (autoloadp (symbol-function 'comp-el-to-eln-filename)))

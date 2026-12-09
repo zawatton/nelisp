@@ -17,6 +17,9 @@
           (setq nelisp--autoload-queue
                 (cons (list 'function symbol (symbol-function symbol))
                       nelisp--autoload-queue)))
+        ;; Attach the definition before any advice sees `current-load-list'.
+        (if (and (boundp 'nelisp--lh-seg) (or load-file-name nelisp--lh-seg))
+            (nelisp--lh-fun symbol))
         ;; GNU Fdefalias: a `defalias-fset-function' (nadvice keeps advice
         ;; added before the definition this way) installs DEFINITION.
         (let ((hook (and (symbolp symbol)
@@ -24,10 +27,6 @@
           (if hook
               (funcall hook symbol definition)
             (fset symbol definition)))
-        ;; GNU Fdefalias attaches (defun . SYMBOL) to load-history while a
-        ;; file loads; outside a load this is one variable test.
-        (if (and (boundp 'nelisp--lh-seg) (or load-file-name nelisp--lh-seg))
-            (nelisp--lh-fun symbol))
         symbol))
 (fset 'provide
       (lambda (feature)
@@ -21222,9 +21221,9 @@ If FUNC is a function alias, return the function alias chain."
 (unless (fboundp 'native-comp-available-p)
   (defun native-comp-available-p ()
     "Return non-nil if native compilation support is built-in."
-    (or (featurep 'native-compile)
-        (and (fboundp 'nelisp--native-probe-stamped-p)
-             (nelisp--native-probe-stamped-p)))))
+    ;; A leaf probe verifies the loader, but does not establish general
+    ;; compiler support. Only a compiler worker enables the GNU driver.
+    (featurep 'native-compile)))
 ;; GNU 31.1 subr.el error-object accessors (verbatim, guarded); GNU ert.el's
 ;; `should-error' calls `error-has-type-p'.
 (unless (fboundp 'error-type-p)
@@ -21768,6 +21767,13 @@ gone rather than merely made faster."
 (unless (boundp 'float-output-format)
   (defvar float-output-format nil
     "Format descriptor for printing floats, or nil for round-trip notation."))
+
+;; Start both the reader and the artifact runtime with GNU print.c defaults.
+(defvar print-quoted t)
+(defvar print-gensym nil)
+(defvar print-integers-as-characters nil)
+(defvar print-charset-text-property 'default)
+(defvar print-unreadable-function nil)
 
 (defun nelisp--prn-reader-macro-abbrev (lst escape &optional memo)
   (when (and print-quoted (consp lst) (symbolp (car lst))

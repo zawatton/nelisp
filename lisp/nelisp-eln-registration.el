@@ -3687,6 +3687,9 @@ but a handler-bearing proof is left untouched."
                         :d-reloc-address (plist-get preflight
                                                     :d-reloc-address)))
             (aset owner 12 (plist-get preflight :link-table))
+            ;; Publish the Lisp owner (including all metadata vectors in
+            ;; slot 7) before installing raw relocations.  The active owner
+            ;; traces ephemeral data even during callbacks in top_level_run.
             (setq nelisp-eln-registration--owners
                   (cons owner nelisp-eln-registration--owners)
                   nelisp-eln-registration--active-owner owner)
