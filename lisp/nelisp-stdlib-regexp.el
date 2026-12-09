@@ -2336,6 +2336,53 @@ when they do not invalidate the compiled cache."
           (aset caps (aref plan 2) (cons (1- n) n)))
         0))))
 
+(defvar nlre--string-boundary-context nil
+  "Non-nil while matching a public string in the Lisp matcher.")
+
+(defvar nlre--boundary-properties nil
+  "Whether the current public string match has position-dependent syntax.")
+
+(defun nlre--boundary-properties-p (string)
+  "Return non-nil when STRING has live syntax properties for this search."
+  (and (boundp 'parse-sexp-lookup-properties)
+       parse-sexp-lookup-properties
+       (text-property-not-all 0 (length string) 'syntax-table nil string)))
+
+(defun nlre--boundary-constituent-p (s pos char symbol)
+  "Whether CHAR at POS in S is a word or, with SYMBOL, a symbol constituent."
+  (let ((entry (and nlre--boundary-properties
+                    (boundp 'parse-sexp-lookup-properties)
+                    parse-sexp-lookup-properties
+                    (get-text-property pos 'syntax-table s))))
+    (if (and (consp entry) (integerp (car entry)))
+        (let ((code (logand (car entry) 255)))
+          (or (= code 2) (and symbol (= code 3))))
+      (if symbol (nlre--symbol-p char) (nlre--word-p char)))))
+
+(defun nlre--boundary-match (tag reverse s pos n)
+  "Check one boundary assertion at POS; return POS when it holds."
+  (let* ((symbol (eq tag :symedge))
+         (left (and (> pos 0) (aref s (1- pos))))
+         (right (and (< pos n) (aref s pos)))
+         (unibyte (not (multibyte-string-p s)))
+         (left (if (and unibyte left (>= left 128)) (+ #x3fff00 left) left))
+         (right (if (and unibyte right (>= right 128)) (+ #x3fff00 right) right))
+         (before (and left (nlre--boundary-constituent-p s (1- pos) left symbol)))
+         (after (and right (nlre--boundary-constituent-p s pos right symbol)))
+         ;; GNU only tests script/category separation between word
+         ;; constituents when at least one character is not a single byte.
+         (split (and (not symbol) before after
+                     (or (>= left 256) (>= right 256))
+                     (fboundp 'emacs-edit--word-boundary-between-p)
+                     (emacs-edit--word-boundary-between-p left right))))
+    (and (if (eq tag :wordb)
+             (let ((boundary (or (null left) (null right)
+                                 (not (eq before after)) split)))
+               (if reverse (not boundary) boundary))
+           (if reverse (and before (or (not after) split))
+             (and after (or (not before) split))))
+         pos)))
+
 (defun nlre--match-atom1 (node s pos n)
   "Match a single non-quantified atom NODE at POS; return end-pos or nil.
 Does NOT continue to any rest (used for one repetition)."
@@ -2370,22 +2417,28 @@ Does NOT continue to any rest (used for one repetition)."
              (if (nth 2 node) (not m) m))
            (1+ pos)))
      ((eq tag :wordedge)
-      (let ((before (and (> pos 0) (nlre--word-p (aref s (1- pos))) t))
-            (after (and (< pos n) (nlre--word-p (aref s pos)) t)))
-        (and (if (nth 1 node) (and before (not after)) (and after (not before)))
-             pos)))
+      (if nlre--string-boundary-context
+          (nlre--boundary-match tag (nth 1 node) s pos n)
+        (let ((before (and (> pos 0) (nlre--word-p (aref s (1- pos))) t))
+              (after (and (< pos n) (nlre--word-p (aref s pos)) t)))
+          (and (if (nth 1 node) (and before (not after)) (and after (not before)))
+               pos))))
      ((eq tag :symedge)
-      (let ((before (and (> pos 0) (nlre--symbol-p (aref s (1- pos))) t))
-            (after (and (< pos n) (nlre--symbol-p (aref s pos)) t)))
-        (and (if (nth 1 node) (and before (not after)) (and after (not before)))
-             pos)))
+      (if nlre--string-boundary-context
+          (nlre--boundary-match tag (nth 1 node) s pos n)
+        (let ((before (and (> pos 0) (nlre--symbol-p (aref s (1- pos))) t))
+              (after (and (< pos n) (nlre--symbol-p (aref s pos)) t)))
+          (and (if (nth 1 node) (and before (not after)) (and after (not before)))
+               pos))))
      ((eq tag :wordb)
-      (let* ((before (and (> pos 0) (nlre--word-p (aref s (1- pos))) t))
-             (after (and (< pos n) (nlre--word-p (aref s pos)) t))
-             ;; GNU regex-emacs.c:4972-4974 accepts both string edges,
-             ;; even when the adjoining character is not a word constituent.
-             (boundary (or (= pos 0) (= pos n) (not (eq before after)))))
-        (and (if (nth 1 node) (not boundary) boundary) pos)))
+      (if nlre--string-boundary-context
+          (nlre--boundary-match tag (nth 1 node) s pos n)
+        (let* ((before (and (> pos 0) (nlre--word-p (aref s (1- pos))) t))
+               (after (and (< pos n) (nlre--word-p (aref s pos)) t))
+               ;; GNU regex-emacs.c:4972-4974 accepts both string edges,
+               ;; even when the adjoining character is not a word constituent.
+               (boundary (or (= pos 0) (= pos n) (not (eq before after)))))
+          (and (if (nth 1 node) (not boundary) boundary) pos))))
      ((eq tag :backref)
       ;; Matches the text the numbered group last captured (fold-aware);
       ;; an unset group never matches, as in GNU.
@@ -2429,6 +2482,12 @@ Return end-pos or nil."
   (if (null nodes) pos
     (let* ((nd (car nodes)) (rest (cdr nodes)) (tag (car nd)))
       (cond
+       ((eq tag :lit)
+        (and (nlre--can-consume-p pos n)
+             (nlre--literal-char-equal-p
+              (nth 1 nd) nlre--pattern-multibyte
+              (aref s pos) (multibyte-string-p s))
+             (nlre--match-list rest s (1+ pos) n)))
        ((eq tag :star) (nlre--match-star (nth 1 nd) rest s pos n))
        ((eq tag :bounded)
         (or (and (> (nth 2 nd) 0)
@@ -2583,7 +2642,7 @@ an ASCII literal are tested with the same canonical ASCII set bitmap."
 ;;   [0] total registers  [1] groups  [2] flags (1 anchored at \=`, 2 first-byte
 ;;   map usable, 4 fold, 8 non-ASCII literal (text must be multibyte), 16 uses
 ;;   the syntax map, 128 proved ASCII starts except simple fold partners,
-;;   256 BOL prefix starts only with ASCII)
+;;   256 BOL prefix starts only with ASCII, 512 single negated ASCII class)
 ;;   [3] entry word  [4] literal probe  [5..36] first map
 ;;   [37..] code.
 ;; The probe stores up to three required ASCII bytes (low 24 bits), their
@@ -2596,9 +2655,8 @@ an ASCII literal are tested with the same canonical ASCII set bitmap."
 ;; \_<, 21 SYMEND \_> (zero width; GNU wordbeg/wordend/wordbound/notwordbound/
 ;; symbeg/symend, regex-emacs.c).  They read the syntax class of the two bytes
 ;; around the position from a 128-entry map held in the capture vector after
-;; the 204 capture slots (`nlre--nat-syn-ensure', called by the buffer routes
-;; right before the run; `nlre--nat-program' never compiles these ops); a
-;; non-ASCII neighbour makes the VM decline.  22 SYNCLS MASK NEG matches one
+;; the 204 capture slots (`nlre--nat-syn-ensure' fills the map before the run).
+;; A non-ASCII neighbour makes the VM decline.  22 SYNCLS MASK NEG matches one
 ;; character of an ASCII syntax class (\w \W \sC \SC): the class code 0..15
 ;; (GNU syntax.h order) of the byte is read from a second 128-entry map at caps
 ;; slots 332..459 (`nlre--nat-cls-fill'), it matches iff bit CODE of MASK
@@ -2611,6 +2669,8 @@ an ASCII literal are tested with the same canonical ASCII set bitmap."
 ;; 24 WIDE-SET m0..m31 (128 bytes) consumes a character outside an ASCII set.
 ;; It uses normal branch backtracking, whose offsets are character boundaries.
 ;; 25 DOT-STAR consumes to newline or bound and backtracks by characters.
+;; 26 UNICODE-RANGE LO HI NEG matches a character in (or outside) a range.
+;; 27 HIGH-CLASS CLASS matches [^[:ascii:]] (0) or [[:nonascii:]] (1).
 (defvar nlre--nat-code nil)
 (defvar nlre--nat-pc 0)
 (defvar nlre--nat-ng 1)
@@ -2733,6 +2793,12 @@ an ASCII literal are tested with the same canonical ASCII set bitmap."
            (let ((map (nlre--nat-set-map node)))
              (and (= 1 (aref map ?k)) (= 1 (aref map ?s)))))))
 
+(defun nlre--nat-high-class (node)
+  "Return the native operand for a set containing only a non-ASCII class."
+  (when (and (eq (car node) :set) (null (nth 2 node)))
+    (cond ((and (nth 1 node) (equal (nth 3 node) '("ascii"))) 0)
+          ((and (not (nth 1 node)) (equal (nth 3 node) '("nonascii"))) 1))))
+
 (defun nlre--nat-atom-words (node)
   "Return the program words of single-character NODE, or nil."
   (let ((tag (car node)))
@@ -2744,7 +2810,8 @@ an ASCII literal are tested with the same canonical ASCII set bitmap."
             (list 2 (if (<= c ?Z) (+ c 32) c) (if (>= c ?a) (- c 32) c))
           (list 1 c))))
      ((and (eq tag :set) (not (nlre--nat-wide-set-p node))
-           (not (nlre--nat-unicode-range node)))
+           (not (nlre--nat-unicode-range node))
+           (null (nlre--nat-high-class node)))
       (when (and (not nlre--nat-allow-cls)
                  (or (member "space" (nth 3 node)) (member "word" (nth 3 node))))
         (nlre--nat-decline))
@@ -2837,8 +2904,10 @@ an ASCII literal are tested with the same canonical ASCII set bitmap."
 
 (defun nlre--nat-node (node)
   (let* ((tag (car node))
-         (range (and (eq tag :set) (nlre--nat-unicode-range node))))
+         (range (and (eq tag :set) (nlre--nat-unicode-range node)))
+         (high-class (nlre--nat-high-class node)))
     (cond
+     (high-class (nlre--nat-emit 27 high-class))
      (range
       (setq nlre--nat-nonascii t)
       (nlre--nat-emit 26 (car range) (cdr range) (if (nth 1 node) 1 0)))
@@ -3096,6 +3165,11 @@ an ASCII literal are tested with the same canonical ASCII set bitmap."
         (when (> nlre--nat-ng 100) (nlre--nat-decline))
         (nlre--nat-node ast)
         (nlre--nat-emit 0)
+        ;; This program is exactly one negated ASCII class and ACCEPT.
+        (when (and (= nlre--nat-pc (+ nlre--nat-header 3))
+                   (= (aref nlre--nat-code nlre--nat-header) 27)
+                   (= (aref nlre--nat-code (1+ nlre--nat-header)) 0))
+          (setq flags (logior flags 512)))
         (unless (nlre--nat-first-node ast fm)
           (setq flags (logior flags 2))
           ;; A broad first map cannot skip high bytes. Reuse the portable
@@ -3201,11 +3275,8 @@ An entry is [TABLE PRIVATE-PATTERN ANSWER ...]; nil ANSWER records a decline."
         (aref last 2)
       (nlre--nat-cache-entry re table fold literal nil nil))))
 
-;; Programs with word and symbol assertions read the syntax map, which a caller must
-;; fill (`nlre--nat-syn-ensure') right before running them.  `nlre--nat-program'
-;; (the `string-match' route, whose harvested native rows must stay valid) never
-;; compiles them, so a syntax-dependent pattern there still runs the Lisp matcher;
-;; the buffer routes below compile through `nlre--nat-program-syn'.
+;; Word and symbol assertions read a live syntax map. Both buffer searches
+;; and the string assertion route fill the map before running these programs.
 (defvar nlre--nat-sprogs (make-hash-table :test 'equal)
   "Regexp -> (PROGRAM . GROUPS) or :no for the buffer routes, case-sensitive.")
 (defvar nlre--nat-sprogs-fold (make-hash-table :test 'equal)
@@ -3438,10 +3509,29 @@ keeps this off the packed result.)"
         (setq nlre--last-caps v)))
     (+ s offset)))
 
+(defun nlre--nat-sm-assertions (regexp string start max-end fold inhibit-modify)
+  "Run native string assertions against the live syntax map, or decline."
+  (let ((entry (and (nlre--pattern-syntax-dependent-p regexp)
+                    (nlre--nat-cache-entry
+                     regexp (if fold nlre--nat-sprogs-fold nlre--nat-sprogs)
+                     fold nil t nil))))
+    (if (or (null entry)
+            (and (boundp 'parse-sexp-lookup-properties)
+                 parse-sexp-lookup-properties
+                 (text-property-not-all 0 (length string) 'syntax-table nil string)))
+        t
+      (nlre--nat-syn-ensure)
+      (let* ((n (length string))
+             (limit (if max-end (max 0 (min n max-end)) n))
+             (result (nlre--nat-run entry string (or start 0) limit nil n)))
+        (cond ((or (null result) (eq result t)) result)
+              (inhibit-modify (aref nlre--nat-caps 0))
+              (t (nlre--nat-publish (cdr entry) 0)))))))
+
 (defun nlre--nat-sm (regexp string start max-end inhibit-modify &optional public)
   "Run a plain native string match, returning t if the engine declines.
 INHIBIT-MODIFY requests only the start and leaves the registers untouched.
-PUBLIC allows keeping a whole-match-only result in its packed form."
+PUBLIC enables live syntax assertions and packed whole-match results."
   (let ((fold (and case-fold-search t)))
     (if (or search-spaces-regexp nlre--cap-track
             (and fold
@@ -3460,7 +3550,10 @@ PUBLIC allows keeping a whole-match-only result in its packed form."
                              (equal regexp (aref last 1)))
                         (aref last 2)
                       (nlre--nat-cache-entry regexp table fold nil nil nil))))
-        (if (null entry) t
+        (if (null entry)
+            (if public
+                (nlre--nat-sm-assertions regexp string start max-end fold inhibit-modify)
+              t)
           (let* ((n (length string))
                  (limit (if max-end (max 0 (min n max-end)) n))
                  (result (nelisp--rx-exec
@@ -4770,6 +4863,12 @@ regexp syntax in them."
           (nlre-string-match-lisp regexp filename))
       answer)))
 
+(defun nlre--public-string-match-lisp (regexp string start)
+  "Match REGEXP on STRING, enabling live string boundary rules."
+  (let ((nlre--string-boundary-context t)
+        (nlre--boundary-properties (nlre--boundary-properties-p string)))
+    (nlre-string-match-lisp regexp string start)))
+
 (defun nlre--string-match-entry (re s &optional start inhibit-modify)
   (setq inhibit-modify (or inhibit-modify inhibit-changing-match-data))
   (unless (stringp re) (signal 'wrong-type-argument (list 'stringp re)))
@@ -4799,8 +4898,8 @@ regexp syntax in them."
                 (if inhibit-modify
                     (let ((nlre--last-caps nlre--last-caps)
                           (nlre--last-buffer nlre--last-buffer))
-                      (nlre-string-match-lisp re s start))
-                  (nlre-string-match-lisp re s start))))
+                      (nlre--public-string-match-lisp re s start))
+                  (nlre--public-string-match-lisp re s start))))
         (unless inhibit-modify
           (when nlre--last-buffer (setq nlre--last-buffer nil)))
         result))))
