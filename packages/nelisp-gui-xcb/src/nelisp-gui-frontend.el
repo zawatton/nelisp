@@ -1327,8 +1327,15 @@ Return non-nil when the frame is open."
             ;; full paint here re-renders (and fontifies) every window.
             (emacs-frame-pixels-install-builtins)
             (emacs-mouse-install-bindings nemacs-main--global-keymap)
-            (emacs-keymap-define-key nemacs-main--global-keymap [focus-in] 'emacs-frame-input-focus-in)
-            (emacs-keymap-define-key nemacs-main--global-keymap [focus-out] 'emacs-frame-input-focus-out)
+            ;; keyboard.c binds focus events in `special-event-map': they
+            ;; run without becoming a command, so they leave the echo area,
+            ;; `last-command' and the command hooks alone.
+            (let ((map (if (and (boundp 'special-event-map)
+                                (keymapp special-event-map))
+                           special-event-map
+                         nemacs-main--global-keymap)))
+              (emacs-keymap-define-key map [focus-in] 'emacs-frame-input-focus-in)
+              (emacs-keymap-define-key map [focus-out] 'emacs-frame-input-focus-out))
             ;; Test-only lifecycle hook. Real C-x C-c still uses production quit.
             (when (getenv "NELISP_GUI_TEST_EXIT_GROUP")
               (emacs-keymap-define-key nemacs-main--global-keymap [f12]
