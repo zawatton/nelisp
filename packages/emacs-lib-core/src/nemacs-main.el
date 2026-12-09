@@ -2704,7 +2704,10 @@ FACES limits the pass when the first visible viewport is being prepared."
   (emacs-init-load-command-features)
   (nemacs-main--init-keymap)
   (nemacs-main--add-frontend-directory)
-  (require nemacs-main-gui-frontend-feature)
+  ;; The build leaves byte code beside the frontend sources; never let a
+  ;; stale copy shadow an edited source.
+  (let ((load-prefer-newer t))
+    (require nemacs-main-gui-frontend-feature))
   (when (fboundp 'nelisp-gui-frontend-open)
     (nelisp-gui-frontend-open)))
 
