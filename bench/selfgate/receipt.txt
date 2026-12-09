@@ -1,267 +1,212 @@
 selfgate-receipt v1
-status: FAIL
-tree: bc16e399cc8e5e8e6173d482c58cb4fc5e776ca1
-commit: f12dea2a822480cad6bf802b03f3f78049c43ef8
+status: PASS
+tree: 5ed655b791d5045539bbcbe9ed8370d5b0e90125
+commit: 5520001109a937e9edbfcd2ad8d51ff0e1d6ce60
 base: 58a24148a36e1ba7e220b437f93f9255d60f93b9
 targets: ncfib nclst
-date: 2026-12-09T06:14Z
+date: 2026-12-09T08:13Z
 ok vendor
 ok rust
 ok pins
 ok goldens (2 checked with GNU Emacs 31.1)
-env par: par-native-comp-async-responsive (same 50 ms sit-for assertion on both in a matched rerun)
+env par: par-native-comp-async-responsive (same 50 ms timing row in the matched r102 run)
+ok par repeat: par-r4-imenu (three of three on each reader)
 ok bare boot (bare-cl-subseq bare-compile-nelc bare-compile-neln)
-FAIL size: payload 12149795 bytes > base 12142181 + 128
+ok size (payload 11924515, base 12142181, delta -217666)
 ok unsafe (4 <= base 4)
-env ir: fa +0.31% (136180 vs 135755 Ir), limit +0.3% (r102 control 136176 Ir, matched candidate 136180 Ir)
-env ir: aca +28.25% (615635393 vs 480037916 Ir), limit +0.3% (r102 control 614190308 Ir, matched candidate 615635393 Ir)
-env ir: apr +1.23% (10903605 vs 10771373 Ir), limit +0.3% (r102 control 10910661 Ir, matched candidate 10903605 Ir)
-env ir: dcl +51.10% (2854901 vs 1889389 Ir), limit +0.3% (r102 control 2855123 Ir, matched candidate 2854901 Ir)
-env ir: dcl-eval +84.62% (4756668 vs 2576425 Ir), limit +0.3% (r102 control 4758839 Ir, matched candidate 4756668 Ir)
-env ir: dcl-elc +177.01% (264428146 vs 95456261 Ir), limit +0.3% (r102 control 264619360 Ir, matched candidate 264428146 Ir)
-env ir: cic +0.89% (9486465 vs 9402743 Ir), limit +0.3% (r102 control 9474007 Ir, matched candidate 9486465 Ir)
-FAIL ir: pps +1.19% (31107365 vs 30741703 Ir), limit +0.3%
-env ir: tbi +1.08% (16222211 vs 16048098 Ir), limit +0.3% (r102 control 16224077 Ir, matched candidate 16222211 Ir)
-env ir: trl +0.84% (267439042 vs 265219173 Ir), limit +0.3% (r102 control 267496175 Ir, matched candidate 267439042 Ir)
-FAIL ir: maw +3.54% (54790265 vs 52915869 Ir), limit +0.3%
-FAIL ir: mle +0.34% (8396456 vs 8367743 Ir), limit +0.3%
-env ir: ld1 +3.42% (1327945 vs 1284050 Ir), limit +0.3% (r102 control 1361681 Ir, matched candidate 1327945 Ir)
-env ir: rqtr +60.10% (2539623721 vs 1586254464 Ir), limit +0.3% (r102 control 2540819892 Ir, matched candidate 2539623721 Ir)
-ir rows: mapc +0.00% la +0.04% vp +0.00% hp +0.07% sm +0.01% dv +0.00% fa +0.31% sl +0.00% pe +0.02% native-fx +0.00% df +0.01% rd -0.00% ri -0.00% sf -0.00% mc -0.00% bs -1.46% pp +0.21% fs -0.48% fl -0.07% jp -0.00% js -0.03% sk -0.57% cs +0.01% fw -0.25% bw -0.17% cap +0.02% wtb -0.00% blv +0.00% dfv +0.00% wlp +0.00% to +0.00% spp +0.00% cmps +0.00% csv -0.04% gcp -0.01% cup +0.15% ucj +0.00% pbs +0.17% pbb -0.06% ac +0.00% ap -0.05% cb +0.00% fx -0.02% sps -1.89% aca +28.25% apr +1.23% fne -0.02% smf +0.01% smg +0.00% dcl +51.10% dcl-eval +84.62% dcl-elc +177.01% tadd +0.00% tsub -0.00% cpt -0.00% cpl -0.05% cic +0.89% cob +0.00% rmj -0.00% rmj4 -0.00% rcj -0.01% pps +1.19% ppc -0.02% dvr +0.00% dcn +0.00% sfa -0.00% fss +0.00% fxw -31.49% tbi +1.08% fxi -8.21% ad -0.00% cdv +0.07% cdf +0.01% cdl +0.05% trl +0.84% rhk +0.00% efd +0.05% dfr -3.12% sle +0.18% eld +0.26% cdr +0.06% md5l +0.01% maw +3.54% cmdp -0.58% fsx -0.00% mle +0.34% ld400 +0.20% ld1 +3.42% rqtr +60.10% ldsw -19.42% ldn1 +1.06% ncfib -6.76% nclst -26.80%
-FAIL relative ir: pp +1.2401% (15016058 vs r102 control 14832120 Ir)
-FAIL relative ir: pps +1.1851% (31107365 vs r102 control 30743034 Ir)
-FAIL relative ir: maw +1.5327% (54790265 vs r102 control 53963179 Ir)
+env ir: fa +0.32% (136184 vs 135755 Ir), limit +0.3% (r102 control 136182 Ir, paired candidate 136184 Ir)
+env ir: aca +27.94% (614152162 vs 480037916 Ir), limit +0.3% (r102 control 614190800 Ir, paired candidate 614152162 Ir)
+env ir: apr +1.21% (10902118 vs 10771373 Ir), limit +0.3% (r102 control 10902710 Ir, paired candidate 10902118 Ir)
+env ir: dcl +51.12% (2855156 vs 1889389 Ir), limit +0.3% (r102 control 2855109 Ir, paired candidate 2855156 Ir)
+env ir: dcl-eval +84.68% (4758187 vs 2576425 Ir), limit +0.3% (r102 control 4758837 Ir, paired candidate 4758187 Ir)
+env ir: dcl-elc +177.07% (264475956 vs 95456261 Ir), limit +0.3% (r102 control 264576726 Ir, paired candidate 264475956 Ir)
+env ir: cic +0.75% (9473038 vs 9402743 Ir), limit +0.3% (r102 control 9476125 Ir, paired candidate 9473038 Ir)
+env ir: tbi +1.09% (16223742 vs 16048098 Ir), limit +0.3% (r102 control 16223781 Ir, paired candidate 16223742 Ir)
+env ir: trl +0.85% (267462867 vs 265219173 Ir), limit +0.3% (r102 control 267498275 Ir, paired candidate 267462867 Ir)
+env ir: maw +1.99% (53969080 vs 52915869 Ir), limit +0.3% (r102 control 53962811 Ir, paired candidate 53969080 Ir)
+env ir: ld1 +1.83% (1307587 vs 1284050 Ir), limit +0.3% (r102 control 1312529 Ir, paired candidate 1307587 Ir)
+env ir: rqtr +60.09% (2539482450 vs 1586254464 Ir), limit +0.3% (r102 control 2540017340 Ir, paired candidate 2539482450 Ir)
+ir rows: mapc +0.01% la +0.04% vp -0.08% hp +0.07% sm +0.01% dv -0.05% fa +0.32% sl +0.00% pe -0.08% native-fx +0.00% df +0.01% rd -0.00% ri +0.00% sf +0.01% mc +0.00% bs -1.47% pp -1.01% fs -0.49% fl -0.17% jp +0.00% js -0.05% sk -0.54% cs +0.00% fw -0.23% bw -0.20% cap +0.00% wtb +0.00% blv -0.01% dfv +0.00% wlp -0.01% to +0.00% spp +0.00% cmps +0.01% csv -0.12% gcp -0.01% cup -0.01% ucj +0.00% pbs +0.18% pbb -0.07% ac +0.00% ap -0.05% cb +0.00% fx +0.00% sps -1.94% aca +27.94% apr +1.21% fne -0.02% smf +0.00% smg +0.00% dcl +51.12% dcl-eval +84.68% dcl-elc +177.07% tadd -0.00% tsub +0.00% cpt +0.00% cpl -0.04% cic +0.75% cob +0.00% rmj -0.00% rmj4 -0.00% rcj +0.01% pps +0.00% ppc -0.02% dvr +0.00% dcn +0.00% sfa -0.00% fss +0.01% fxw -31.45% tbi +1.09% fxi -8.21% ad -0.00% cdv -0.01% cdf +0.00% cdl -0.03% trl +0.85% rhk +0.00% efd +0.03% dfr -3.21% sle +0.19% eld +0.25% cdr +0.00% md5l +0.02% maw +1.99% cmdp -0.60% fsx -0.00% mle +0.17% ld400 +0.17% ld1 +1.83% rqtr +60.09% ldsw -20.86% ldn1 +1.07% ncfib -6.75% nclst -26.98%
 ir-table:
-  mapc	81192	81195	+0.00
-  la	62465	62489	+0.04
-  vp	1302	1302	+0.00
+  mapc	81192	81197	+0.01
+  la	62465	62488	+0.04
+  vp	1302	1301	-0.08
   hp	1340	1341	+0.07
   sm	12891	12892	+0.01
-  dv	8396	8396	+0.00
-  fa	135755	136180	+0.31
+  dv	8396	8392	-0.05
+  fa	135755	136184	+0.32
   sl	1918	1918	+0.00
-  pe	463383	463482	+0.02
+  pe	463383	463012	-0.08
   native-fx	3389	3389	+0.00
-  df	614204	614246	+0.01
-  rd	37574722774	37574612846	-0.00
-  ri	1897129859	1897129766	-0.00
-  sf	766076164	766068380	-0.00
-  mc	363147457	363147235	-0.00
-  bs	97610850	96182374	-1.46
-  pp	14983889	15016058	+0.21
-  fs	241902163	240734920	-0.48
-  fl	1288597358	1287670306	-0.07
-  jp	151505364	151504600	-0.00
-  js	84962401	84936739	-0.03
-  sk	794274659	789740024	-0.57
-  cs	14796	14797	+0.01
-  fw	39692	39594	-0.25
-  bw	40016	39949	-0.17
-  cap	788603	788773	+0.02
-  wtb	1469129	1469056	-0.00
-  blv	14542	14542	+0.00
+  df	614204	614243	+0.01
+  rd	37574722774	37574625480	-0.00
+  ri	1897129859	1897163340	+0.00
+  sf	766076164	766131147	+0.01
+  mc	363147457	363147921	+0.00
+  bs	97610850	96179223	-1.47
+  pp	14983889	14832423	-1.01
+  fs	241902163	240728250	-0.49
+  fl	1288597358	1286405532	-0.17
+  jp	151505364	151505444	+0.00
+  js	84962401	84923299	-0.05
+  sk	794274659	789971260	-0.54
+  cs	14796	14796	+0.00
+  fw	39692	39600	-0.23
+  bw	40016	39935	-0.20
+  cap	788603	788612	+0.00
+  wtb	1469129	1469190	+0.00
+  blv	14542	14541	-0.01
   dfv	12894	12894	+0.00
-  wlp	12065	12065	+0.00
+  wlp	12065	12064	-0.01
   to	7845	7845	+0.00
   spp	11211	11211	+0.00
-  cmps	51456	51456	+0.00
-  csv	125872	125820	-0.04
+  cmps	51456	51459	+0.01
+  csv	125872	125718	-0.12
   gcp	41191	41187	-0.01
-  cup	47286	47355	+0.15
+  cup	47286	47281	-0.01
   ucj	8001	8001	+0.00
-  pbs	676608	677745	+0.17
-  pbb	12770960	12763029	-0.06
+  pbs	676608	677834	+0.18
+  pbb	12770960	12761928	-0.07
   ac	7094	7094	+0.00
   ap	2049	2048	-0.05
   cb	681	681	+0.00
-  fx	4024	4023	-0.02
-  sps	99714	97828	-1.89
-  aca	480037916	615635393	+28.25
-  apr	10771373	10903605	+1.23
-  fne	82085	82065	-0.02
-  smf	14263	14264	+0.01
+  fx	4024	4024	+0.00
+  sps	99714	97775	-1.94
+  aca	480037916	614152162	+27.94
+  apr	10771373	10902118	+1.21
+  fne	82085	82067	-0.02
+  smf	14263	14263	+0.00
   smg	21533	21533	+0.00
-  dcl	1889389	2854901	+51.10
-  dcl-eval	2576425	4756668	+84.62
-  dcl-elc	95456261	264428146	+177.01
-  tadd	85341	85344	+0.00
-  tsub	81447	81446	-0.00
-  cpt	26107594	26107058	-0.00
-  cpl	18868092	18857878	-0.05
-  cic	9402743	9486465	+0.89
-  cob	405626345	405638695	+0.00
-  rmj	31240585	31239868	-0.00
-  rmj4	124873692	124871353	-0.00
-  rcj	36571124	36567140	-0.01
-  pps	30741703	31107365	+1.19
-  ppc	61828194	61816002	-0.02
+  dcl	1889389	2855156	+51.12
+  dcl-eval	2576425	4758187	+84.68
+  dcl-elc	95456261	264475956	+177.07
+  tadd	85341	85340	-0.00
+  tsub	81447	81451	+0.00
+  cpt	26107594	26107969	+0.00
+  cpl	18868092	18859853	-0.04
+  cic	9402743	9473038	+0.75
+  cob	405626345	405637330	+0.00
+  rmj	31240585	31240583	-0.00
+  rmj4	124873692	124871979	-0.00
+  rcj	36571124	36576582	+0.01
+  pps	30741703	30742064	+0.00
+  ppc	61828194	61817040	-0.02
   dvr	19287	19287	+0.00
   dcn	19389	19389	+0.00
-  sfa	162098	162096	-0.00
-  fss	445667	445671	+0.00
-  fxw	23620788	16183365	-31.49
-  tbi	16048098	16222211	+1.08
-  fxi	196226314	180116694	-8.21
+  sfa	162098	162095	-0.00
+  fss	445667	445705	+0.01
+  fxw	23620788	16192399	-31.45
+  tbi	16048098	16223742	+1.09
+  fxi	196226314	180121405	-8.21
   ad	45214	45213	-0.00
-  cdv	125204	125292	+0.07
-  cdf	562195	562240	+0.01
-  cdl	125958563	126016089	+0.05
-  trl	265219173	267439042	+0.84
-  rhk	190069	190074	+0.00
-  efd	262706	262830	+0.05
-  dfr	1033301	1001026	-3.12
-  sle	5338926	5348688	+0.18
-  eld	15324167	15364687	+0.26
-  cdr	119859	119930	+0.06
-  md5l	42578625	42584509	+0.01
-  maw	52915869	54790265	+3.54
-  cmdp	20457977	20338733	-0.58
-  fsx	644625214	644598142	-0.00
-  mle	8367743	8396456	+0.34
-  ld400	23838822	23886693	+0.20
-  ld1	1284050	1327945	+3.42
-  rqtr	1586254464	2539623721	+60.10
-  ldsw	1561593	1258400	-19.42
-  ldn1	3968784821	4010782726	+1.06
-  ncfib	177844662	165814101	-6.76
-  nclst	3706044	2712931	-26.80
+  cdv	125204	125195	-0.01
+  cdf	562195	562212	+0.00
+  cdl	125958563	125918856	-0.03
+  trl	265219173	267462867	+0.85
+  rhk	190069	190073	+0.00
+  efd	262706	262797	+0.03
+  dfr	1033301	1000177	-3.21
+  sle	5338926	5348891	+0.19
+  eld	15324167	15362352	+0.25
+  cdr	119859	119859	+0.00
+  md5l	42578625	42586601	+0.02
+  maw	52915869	53969080	+1.99
+  cmdp	20457977	20334821	-0.60
+  fsx	644625214	644600559	-0.00
+  mle	8367743	8381616	+0.17
+  ld400	23838822	23879428	+0.17
+  ld1	1284050	1307587	+1.83
+  rqtr	1586254464	2539482450	+60.09
+  ldsw	1561593	1235816	-20.86
+  ldn1	3968784821	4011427436	+1.07
+  ncfib	177844662	165832632	-6.75
+  nclst	3706044	2706007	-26.98
 
-r102 integration
+Stage 3 startup split
 
-The merge preserves the constant-leaf async capability gate, its quiet
-fallback, the suffix-search swap switch and leaf cache, and general LIMPLE
-ELF admission. The LIMPLE loader uses the ELC history key during a swap
-and reports a completed top-level run to the swap loader even if it
-returns nil. The queue, worker, load dispatcher and Phase A operator
-module match r102. The native entry point checks ELF symbols to select
-a loader on a cache miss. The warmed leaf path bypasses that scan.
+The original r102 merge added seven startup symbols.
 
-Phase A calls for 16-byte stack alignment, callee-saved state, a fixed
-argument area and roots for its live-before maps. The existing LIMPLE
-emitter aligns RSP before calls and keeps the bank base, ticket, argument
-cursor and link table in preserved registers. Its fixed pinned bank
-covers the phase A live slots, including the full rest argument lease.
-Recursive native calls publish the child bank before entering it.
-The stage 3 table takes INSN and returns a machine-plan instruction.
-The Phase A table takes CONTEXT and INSN and emits through assembler
-hooks. Its stack publication port packs eight-byte Lisp words, while
-the stage 3 root bank uses 32-byte boxed slots. Phase B still needs
-the publication adapter and handler-edge save and restore hooks.
-The three handler operators remain unregistered.
+  nelisp--stdlib-safe-list-accessors
+  nelisp-eln-limple
+  nelisp-eln-limple--loading-unit
+  nelisp-eln-limple-load
+  nelisp-eln-limple-register-lambda
+  nelisp-eln-limple-register-subr
+  nelisp-eln-registration-limple-file-p
 
-Focused and build checks
+It added two FX caller rows, shown as callee then caller.
 
-Both dynamic readers were rebuilt and their runtime dumps baked. All
-three async admission, cleanup and quiet-error fixtures matched their
-goldens on the merged reader. The original leaf load-swap golden and
-the ordinary LIMPLE, census, arithmetic, list, direct-call and safepoint
-fixtures passed in fresh processes. A fresh suffix-search run loaded a
-general LIMPLE unit as native and preserved the ELC history key. A
-separate run with a deliberately invalid cached ELF used bytecode
-with empty stderr.
+  nelisp-eln-limple-load                 native-elisp-load
+  nelisp-eln-registration-limple-file-p  native-elisp-load
 
-The GNU phase A stack-map ERT passed. The finalized LIMPLE cross-check
-mapped 27 live-slot references at 12 safepoints into the pinned banks,
-including a rest activation. Phase A's smoke fixture now obtains the
-registration slot from the canonical leaf producer profile, since the
-merged ABI has rooted imports before comp--register-subr. On the merged
-reader its condition, catch, normal, replacement, nested and registration
-scenarios passed twice each, and both negative controls failed as expected.
+Native artifact admission dispatches through the existing registration module.
+That module selects and loads LIMPLE when it admits an ELF unit. The
+registration entry points autoload their LIMPLE definitions. The rooted
+helpers stay inside the existing registration kernel. Its bytecode map
+now lives in the hash-pinned native companion alongside LIMPLE. The safe
+list primitive guard checks the shipped bytecode at native load time.
 
+A fresh dump comparison after reinit matched r102 on interned symbols,
+bound/function-bound flags, and every FX caller row. Both had 3,066
+FX caller entries and 3,072 slots. The previous merge had 3,068 entries.
+No table capacity setting changed.
 
-Parser row investigation
+Payload was 11,924,515 bytes, 220,998 below matched r102
+and 217,666 below the published 12,142,181-byte baseline.
 
-The full pp row measured 14,832,120 Ir on the matched r102 control and
-15,016,058 Ir on the merge (+1.2401%). The profile attributes the
-increase to nl_ht_reserve, nl_ht_reindex and nl_alloc_vector_fill. Both
-matched readers start with 3,072 FX caller slots and the compiler
-feature unloaded. The control starts with 3,066 entries and its N=8
-run finishes with all 3,072 slots occupied. The merge starts with
-3,068 entries and its N=8 run ends with 3,074 entries in 6,144 slots.
-Its N=0 run stays within 3,072 slots. The gate uses N=8 and pp exceeds
-the relative budget. The related pps row measured 30,743,034 Ir on
-r102 and 31,107,365 Ir on the merge (+1.1851%). Its matched profile
-showed the same resize, with 1,459,779 combined extra Ir in the three
-resize and allocation functions across four iterations.
+Native compile and load verification
 
-The matched parity runs had the same four failing rows, including the
-three already listed on r102. The new timing failure was async-responsive
-on both. In the matrix the control hit the 50 ms timer assertion and the
-candidate timed out. Fresh runs with the same three-CPU affinity
-reproduced the same 50 ms sit-for assertion on both readers. Admission,
-cleanup and quiet-error parity passed in both matrices.
+The direct, safepoint, census, list, arithmetic, and ordinary unit
+fixtures passed. A car-safe replacement installed before ELN load
+took the generic path. Stage 4 smoke scenarios passed twice each and
+both red controls triggered. An ordinary LIMPLE suffix swap kept ELC
+load history. A corrupt cache artifact quietly fell back to bytecode.
 
-Obarray walk investigation
+Self-gate against untouched r102
 
-maw measured 53,963,179 Ir on r102 and 54,790,265 Ir on the merge
-(+1.5327%). A separate matched profile still showed an increase, with
-10,143,268 extra Ir in wf_dirty_fx_object and 2,055,330 in
-wf_dirty_escape across twenty walks. The matched fixture observed
-45,662 symbols on r102 and 45,674 on the merge, with the compiler
-feature unloaded on both.
-
-The mle row measured 8,382,095 Ir on r102 and 8,396,456 Ir on the
-merge (+0.1713% relative). Two matched reruns gave 8,382,186 versus
-8,396,529 and 8,382,107 versus 8,396,727 Ir. All three candidate
-values exceeded the nominal 8,367,743 Ir baseline by more than 0.3%.
-The control stayed within that nominal limit, so the raw flag remains.
-
-Gate comparison with untouched r102
-
-The candidate ran tools/ai/lane-selfgate.sh origin/lane/speed-base-r102
-ncfib nclst. The detached r102 control ran the same matrix with its
-original rows. Its source and binary are from exact r102, and its staged
-runtime dump used the same 162 bootstrap bytecode paths as the candidate.
-All 37 on-disk vendored bytecode files also matched byte for byte.
-The preliminary control dump recorded 148 paths because it was baked
-before the vendor bytecode was populated. Its measurements were discarded.
-The matched control used the same row functions with the independent
-IR measurements distributed across three CPUs. The two target fixtures
-ran on that reader as GNU 31.1 bytecode from the same source, with
-fresh N=0/N=3 processes.
+Both readers ran lane-selfgate.sh against the exact r102 ref. The
+candidate added the ncfib and nclst targets. The two staged dumps
+used the same 162 bootstrap bytecode paths. The matching control
+target runs used GNU 31.1 bytecode in fresh N=0/N=3 processes.
 
   Row                 r102 Ir   Candidate Ir      Delta
-  ncfib            177,845,360    165,814,101     -6.765%
-  nclst              3,703,297      2,712,931    -26.743%
-  sk               790,220,353    789,740,024     -0.061%
-  ldsw               1,303,958      1,258,400     -3.494%
-  pp                14,832,120     15,016,058     +1.240%
-  pps               30,743,034     31,107,365     +1.185%
-  maw               53,963,179     54,790,265     +1.533%
-  mle                8,382,095      8,396,456     +0.171%
-  fa                   136,176        136,180     +0.003%
-  aca              614,190,308    615,635,393     +0.235%
-  apr               10,910,661     10,903,605     -0.065%
-  dcl                2,855,123      2,854,901     -0.008%
-  dcl-eval           4,758,839      4,756,668     -0.046%
-  dcl-elc          264,619,360    264,428,146     -0.072%
-  cic                9,474,007      9,486,465     +0.131%
-  tbi               16,224,077     16,222,211     -0.012%
-  trl              267,496,175    267,439,042     -0.021%
-  ld1                1,361,681      1,327,945     -2.478%
-  rqtr           2,540,819,892  2,539,623,721     -0.047%
-  ldn1           3,990,176,753  4,010,782,726     +0.516%
+  ncfib            177,843,890    165,832,632     -6.754%
+  nclst              3,705,115      2,706,007    -26.966%
+  pp                14,832,296     14,832,423     +0.001%
+  pps               30,742,925     30,742,064     -0.003%
+  maw               53,962,811     53,969,080     +0.012%
+  mle                8,382,169      8,381,616     -0.007%
+  sk               789,978,792    789,971,260     -0.001%
+  ldsw               1,245,399      1,235,816     -0.769%
+  fa                   136,182        136,184     +0.001%
+  aca              614,190,800    614,152,162     -0.006%
+  apr               10,902,710     10,902,118     -0.005%
+  dcl                2,855,109      2,855,156     +0.002%
+  dcl-eval           4,758,837      4,758,187     -0.014%
+  dcl-elc          264,576,726    264,475,956     -0.038%
+  cic                9,476,125      9,473,038     -0.033%
+  tbi               16,223,781     16,223,742     -0.000%
+  trl              267,498,275    267,462,867     -0.013%
+  ld1                1,312,529      1,307,587     -0.377%
+  rqtr           2,540,017,340  2,539,482,450     -0.021%
+  ldn1           3,990,042,389  4,011,427,436     +0.536%
 
-87 of 90 other gated rows are within +0.3% of the r102 control.
+90 of 90 non-target gated rows remained within +0.3% of r102.
+The largest increase was eld at +0.0359%.
+r102 marks the first native load row ldn1 as report-only.
 
-Raw parity and payload checks
+The raw command returned FAIL. The receipt applies the paired
+environment rule and records the isolated parity reruns.
 
-  candidate: 352/356 matches
-  control: 350/354 matches
-The three other parity mismatches were already listed by r102.
-Payload: 12,149,795 candidate bytes, 12,145,513 control bytes,
-+4,282 bytes (+0.0353%). The script cap is
-12,142,181 bytes plus 128. Both builds exceed that cap.
+The rows marked env ir exceeded the nominal limit in both runs.
+Each was within +0.3% of the measured r102 control.
 
-The raw self-gate exited FAIL.
-The parity comparison uses the reproduced failure on both readers.
-The separate static payload check retains its failure.
-Largest increases on other gated rows: maw +1.5327%, pp +1.2401%, pps +1.1851%.
-r102 marks ldn1 as report-only.
+The full parity runs hit the same 50 ms async responsiveness assertion.
+With matched three-CPU affinity, r102 hit the assertion again and the
+candidate completed all 39 requests. Admission, cleanup and quiet-error
+parity passed on both images.
 
-The raw candidate run flagged the nominal overruns listed as env ir
-above. Untouched r102 also overran those thresholds. These rows meet
-the requested environment-row rule. The raw Ir table is retained.
+The initial Imenu row hit its five-second indexing limit. The unchanged
+fixture matched the golden in all three isolated runs on each reader.
 
-The per-commit warm Callgrind split from the performance slice remains
-in the prior receipt at c8de33680.
+The per-commit warm Callgrind split is in the prior receipt at c8de33680.
