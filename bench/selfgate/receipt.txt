@@ -1,210 +1,327 @@
 selfgate-receipt v1
 status: FAIL
-tree: 37b10460f2e1d73f7792a29956581d2b1bf635ac
-commit: ad93add3fd83916bd51b355e7258113bc62418df
-base: eb40f71501321790acb5e01a6d3eee5368ce579e
+tree: 05ee2f7ccbfb21e7a5df3a6a27f0bd48f7f72c9b
+commit: 78a304d1ab088448fd3a1df466448d3ba0ebf1e8
+base: 5baa1da7e03c875db726dbdc259444edcc8bffd2
 targets: none
-date: 2026-12-08T13:59Z
+date: 2026-12-09T16:47Z
 ok vendor
 ok rust
 ok pins
-ok goldens (6 checked with GNU Emacs 31.1)
-ok par (ROWS=330 MATCH=327)
-ok size (payload 12129327, base 12142181, delta -12854)
+ok goldens (9 checked with GNU Emacs 31.1)
+FAIL par: rows failing that pass on the base: par-comp-limple-unit par-comp-subr-x-census par-native-comp-async-responsive par-native-comp-load-swap
+ok bare boot (bare-cl-subseq bare-compile-nelc bare-compile-neln)
+ok size (payload 11935431, base 12142181, delta -206750)
 ok unsafe (4 <= base 4)
-FAIL ir: dv +0.40% (8433 vs 8399 Ir), limit +0.3%
-FAIL ir: fa +0.31% (136315 vs 135887 Ir), limit +0.3%
-FAIL ir: pbs +0.46% (679630 vs 676514 Ir), limit +0.3%
-FAIL ir: aca +27.42% (623700233 vs 489472781 Ir), limit +0.3%
-FAIL ir: dcl +44.11% (3154756 vs 2189165 Ir), limit +0.3%
-FAIL ir: dcl-eval +76.06% (5054498 vs 2870920 Ir), limit +0.3%
-FAIL ir: cic +0.39% (10157631 vs 10118267 Ir), limit +0.3%
-FAIL ir: cob +0.48% (407878704 vs 405937857 Ir), limit +0.3%
-FAIL ir: tbi +1.11% (16251442 vs 16073347 Ir), limit +0.3%
-FAIL ir: trl +0.48% (272614547 vs 271304693 Ir), limit +0.3%
-FAIL ir: dfr +2493995.00% (997638 vs 40 Ir), limit +0.3%
-ir rows: mapc +0.00% la -0.18% vp +0.00% hp -0.07% sm -0.02% dv +0.40% fa +0.31% sl +0.00% pe +0.03% native-fx +0.00% df -0.01% rd +0.00% ri +0.00% sf +0.00% mc -0.00% bs -0.17% pp -0.19% fs -0.13% fl -0.03% jp +0.01% js -0.02% sk -0.51% cs +0.00% fw -0.16% bw -0.14% cap -0.01% wtb +0.18% blv -0.01% dfv +0.00% wlp +0.00% to +0.00% spp +0.00% cmps +0.09% csv +0.25% gcp +0.17% cup +0.15% ucj +0.00% pbs +0.46% pbb +0.10% ac +0.00% ap +0.00% cb +0.00% fx -0.02% sps -2.81% aca +27.42% apr -0.25% fne +0.03% smf -2.46% smg -1.62% dcl +44.11% dcl-eval +76.06% dcl-elc -13.33% tadd +0.00% tsub -0.00% cpt +0.00% cpl -0.00% cic +0.39% cob +0.48% rmj +0.05% rmj4 -0.00% rcj +0.05% pps -0.02% ppc +0.03% dvr -1.75% dcn -1.73% sfa -0.16% fss -0.08% fxw -13.59% tbi +1.11% fxi -8.33% ad -0.74% cdv +0.12% cdf -0.06% cdl -0.40% trl +0.48% rhk -0.18% efd -0.28% dfr +2493995.00%
+FAIL ir: could not compile the ldsw fixture
+FAIL ir: dv +0.41% (8406 vs 8372 Ir), limit +0.3%
+FAIL ir: fa +0.31% (136255 vs 135830 Ir), limit +0.3%
+FAIL ir: csv +0.33% (125930 vs 125522 Ir), limit +0.3%
+FAIL ir: pbs +0.47% (679753 vs 676543 Ir), limit +0.3%
+FAIL ir: aca +27.85% (614409435 vs 480554955 Ir), limit +0.3%
+FAIL ir: dcl +51.20% (2856207 vs 1888969 Ir), limit +0.3%
+FAIL ir: dcl-eval +84.85% (4761256 vs 2575751 Ir), limit +0.3%
+FAIL ir: dcl-elc +177.44% (264857053 vs 95466229 Ir), limit +0.3%
+FAIL ir: cic +1.16% (9511271 vs 9402339 Ir), limit +0.3%
+FAIL ir: cob +0.48% (407558001 vs 405624425 Ir), limit +0.3%
+FAIL ir: tbi +1.09% (16221947 vs 16046758 Ir), limit +0.3%
+FAIL ir: trl +0.45% (266967543 vs 265763836 Ir), limit +0.3%
+FAIL ir: sle +0.39% (5358655 vs 5337820 Ir), limit +0.3%
+FAIL ir: maw +2.68% (54448071 vs 53029127 Ir), limit +0.3%
+FAIL ir: mle +0.30% (8391496 vs 8366002 Ir), limit +0.3%
+FAIL ir: rqtr +61.06% (2554824899 vs 1586210740 Ir), limit +0.3%
+FAIL ir: ldsw did not run
+FAIL ir: ldn1 did not run
+FAIL ir: ncfib did not run
+FAIL ir: nclst did not run
+FAIL ir: gcf +86.45% (1108893896 vs 594744026 Ir), limit +0.3%
+FAIL ir: gct +14.38% (269120722 vs 235296299 Ir), limit +0.3%
+ir rows: mapc -0.00% la -0.12% vp -0.08% hp +0.00% sm -0.01% dv +0.41% fa +0.31% sl -0.05% pe -0.05% native-fx +0.00% df -0.03% rd +0.00% ri -0.00% sf +0.01% mc -0.00% bs -1.46% pp -0.89% fs -0.35% fl -0.17% jp +0.00% js -0.04% sk -0.52% cs +0.00% fw -0.19% bw -0.15% cap +0.00% wtb +0.20% blv +0.00% dfv +0.00% wlp +0.00% to +0.01% spp -0.01% cmps +0.09% csv +0.33% gcp +0.17% cup +0.15% ucj -0.01% pbs +0.47% pbb +0.10% ac -0.01% ap +0.00% cb -0.15% fx +0.00% sps -3.01% aca +27.85% apr -0.23% fne +0.03% smf -2.47% smg -1.63% dcl +51.20% dcl-eval +84.85% dcl-elc +177.44% tadd +0.00% tsub +0.00% cpt +0.04% cpl -0.03% cic +1.16% cob +0.48% rmj -0.02% rmj4 -0.00% rcj -0.00% pps +0.01% ppc +0.11% dvr -1.75% dcn -1.74% sfa -0.21% fss -0.11% fxw -31.47% tbi +1.09% fxi -8.20% ad -0.75% cdv -0.21% cdf -0.09% cdl -0.54% trl +0.45% rhk -0.18% efd -0.02% efh -0.01% ftr -10.79% dfr -3.47% sle +0.39% eld -0.36% cdr -0.21% md5l +0.00% maw +2.68% cmdp -1.31% fsx +0.00% mle +0.30% ld400 -0.18% ld1 -4.06% rqtr +61.06% gcf +86.45% gct +14.38%
 ir-table:
-  mapc	81195	81196	+0.00
-  la	62560	62448	-0.18
-  vp	1302	1302	+0.00
-  hp	1341	1340	-0.07
-  sm	12903	12901	-0.02
-  dv	8399	8433	+0.40
-  fa	135887	136315	+0.31
-  sl	1918	1918	+0.00
-  pe	463236	463362	+0.03
-  native-fx	3389	3389	+0.00
-  df	721745	721699	-0.01
-  rd	37574708378	37575035255	+0.00
-  ri	1897129011	1897160254	+0.00
-  sf	766071990	766092640	+0.00
-  mc	363148112	363146794	-0.00
-  bs	502412444	501536723	-0.17
-  pp	77114888	76971392	-0.19
-  fs	735686385	734713626	-0.13
-  fl	1999463139	1998872455	-0.03
-  jp	151449623	151471747	+0.01
-  js	84933465	84918954	-0.02
-  sk	819227928	815085469	-0.51
-  cs	14796	14796	+0.00
-  fw	39682	39619	-0.16
-  bw	40008	39952	-0.14
-  cap	788663	788573	-0.01
-  wtb	1499831	1502516	+0.18
-  blv	14542	14541	-0.01
-  dfv	12894	12894	+0.00
-  wlp	12065	12065	+0.00
-  to	7845	7845	+0.00
-  spp	11210	11210	+0.00
-  cmps	51479	51523	+0.09
-  csv	125530	125849	+0.25
-  gcp	41211	41280	+0.17
-  cup	47305	47374	+0.15
-  ucj	8013	8013	+0.00
-  pbs	676514	679630	+0.46
-  pbb	12760850	12773139	+0.10
-  ac	7098	7098	+0.00
-  ap	2049	2049	+0.00
-  cb	681	681	+0.00
-  fx	4024	4023	-0.02
-  sps	108281	105234	-2.81
-  aca	489472781	623700233	+27.42
-  apr	11462059	11432959	-0.25
-  fne	82075	82097	+0.03
-  smf	14272	13921	-2.46
-  smg	21545	21195	-1.62
-  dcl	2189165	3154756	+44.11
-  dcl-eval	2870920	5054498	+76.06
-  dcl-elc	309995913	268671531	-13.33
-  tadd	85340	85340	+0.00
-  tsub	81449	81448	-0.00
-  cpt	26137662	26138296	+0.00
-  cpl	18889066	18888262	-0.00
-  cic	10118267	10157631	+0.39
-  cob	405937857	407878704	+0.48
-  rmj	31247020	31262811	+0.05
-  rmj4	124823469	124821531	-0.00
-  rcj	36600215	36617703	+0.05
-  pps	199503437	199473204	-0.02
-  ppc	305342642	305447286	+0.03
-  dvr	19269	18932	-1.75
-  dcn	19370	19034	-1.73
-  sfa	203075	202741	-0.16
-  fss	507905	507518	-0.08
-  fxw	30383387	26253723	-13.59
-  tbi	16073347	16251442	+1.11
-  fxi	214465268	196589863	-8.33
-  ad	45261	44924	-0.74
-  cdv	160571	160770	+0.12
-  cdf	639529	639167	-0.06
-  cdl	136357854	135805769	-0.40
-  trl	271304693	272614547	+0.48
-  rhk	190141	189803	-0.18
-  efd	263118	262370	-0.28
-  dfr	40	997638	+2493995.00
+  mapc	81175	81174	-0.00
+  la	62436	62360	-0.12
+  vp	1300	1299	-0.08
+  hp	1339	1339	+0.00
+  sm	12877	12876	-0.01
+  dv	8372	8406	+0.41
+  fa	135830	136255	+0.31
+  sl	1916	1915	-0.05
+  pe	463280	463035	-0.05
+  native-fx	3387	3387	+0.00
+  df	614233	614068	-0.03
+  rd	37574716976	37575073349	+0.00
+  ri	1897129836	1897127773	-0.00
+  sf	766074725	766140052	+0.01
+  mc	363143736	363143496	-0.00
+  bs	97609762	96184939	-1.46
+  pp	14984946	14851073	-0.89
+  fs	241907292	241064673	-0.35
+  fl	1288764297	1286543989	-0.17
+  jp	151497546	151504640	+0.00
+  js	84957818	84920039	-0.04
+  sk	794142481	789977953	-0.52
+  cs	14794	14794	+0.00
+  fw	39646	39570	-0.19
+  bw	39975	39915	-0.15
+  cap	788464	788478	+0.00
+  wtb	1469022	1471893	+0.20
+  blv	14539	14539	+0.00
+  dfv	12892	12892	+0.00
+  wlp	12063	12063	+0.00
+  to	7842	7843	+0.01
+  spp	11209	11208	-0.01
+  cmps	51431	51479	+0.09
+  csv	125522	125930	+0.33
+  gcp	41189	41258	+0.17
+  cup	47283	47353	+0.15
+  ucj	7999	7998	-0.01
+  pbs	676543	679753	+0.47
+  pbb	12765357	12778224	+0.10
+  ac	7092	7091	-0.01
+  ap	2046	2046	+0.00
+  cb	679	678	-0.15
+  fx	4022	4022	+0.00
+  sps	99696	96697	-3.01
+  aca	480554955	614409435	+27.85
+  apr	10776694	10752315	-0.23
+  fne	82071	82096	+0.03
+  smf	14262	13910	-2.47
+  smg	21531	21180	-1.63
+  dcl	1888969	2856207	+51.20
+  dcl-eval	2575751	4761256	+84.85
+  dcl-elc	95466229	264857053	+177.44
+  tadd	85319	85322	+0.00
+  tsub	81428	81430	+0.00
+  cpt	26103596	26112811	+0.04
+  cpl	18871310	18865350	-0.03
+  cic	9402339	9511271	+1.16
+  cob	405624425	407558001	+0.48
+  rmj	31246305	31240666	-0.02
+  rmj4	124874123	124868928	-0.00
+  rcj	36576777	36575481	-0.00
+  pps	30742962	30744759	+0.01
+  ppc	61820836	61887717	+0.11
+  dvr	19285	18948	-1.75
+  dcn	19386	19049	-1.74
+  sfa	162081	161736	-0.21
+  fss	445695	445213	-0.11
+  fxw	23603067	16175249	-31.47
+  tbi	16046758	16221947	+1.09
+  fxi	196230275	180138401	-8.20
+  ad	45211	44874	-0.75
+  cdv	125309	125040	-0.21
+  cdf	562247	561744	-0.09
+  cdl	125967844	125289012	-0.54
+  trl	265763836	266967543	+0.45
+  rhk	190051	189707	-0.18
+  efd	28802	28797	-0.02
+  efh	32881	32879	-0.01
+  ftr	121598	108483	-10.79
+  dfr	1033056	997158	-3.47
+  sle	5337820	5358655	+0.39
+  eld	15329044	15273749	-0.36
+  cdr	119928	119677	-0.21
+  md5l	42578839	42580909	+0.00
+  maw	53029127	54448071	+2.68
+  cmdp	20453126	20184573	-1.31
+  fsx	644569346	644584205	+0.00
+  mle	8366002	8391496	+0.30
+  ld400	23852366	23808807	-0.18
+  ld1	1287260	1234995	-4.06
+  rqtr	1586210740	2554824899	+61.06
+  gcf	594744026	1108893896	+86.45
+  gct	235296299	269120722	+14.38
 
-Untouched r96 control
-commit: eb40f71501321790acb5e01a6d3eee5368ce579e
-tree: cbdbddb71983939630fc55e4e901ab31436a9500
+GNU 31.1 correctness checks
+The candidate matches the EUC-JIS-2004 and full Org HTML goldens. An empty gen.org reproduces the startup failure on the base.
+Decoded characters match GNU on all 4,913 three-byte inputs checked. Charset metadata differs on 184 of those synthetic inputs, down from 2,054. Every input that previously matched still matches.
+The base registers EUC-JIS-2004. Decode dispatch falls through to a stub on the non-ASCII input. The existing lane provider fixes the dictionary load. The r105 follow-up preserves the octets of structurally valid but unmapped code units.
+The full Org exporter calls split-string on user-mail-address in org-html-format-spec. Existing lane changes initialize the mail address and supply the verbatim GNU mm-url library.
+The explicit nil mail-address control fails identically on GNU and the candidate.
+The separate source-only launcher probe failed in the elided expand-file-name provider on both builds. The launcher parity probes used the built runtime dump.
+Separate direct probes of ncfib and nclst failed with Native compilation benchmark backend unavailable on both static builds. The Callgrind invocations for these two rows were stopped, and the gate recorded them as did not run.
+The static Linux reader used by both gates reports nl-ffi-unavailable for dlopen. The optional dynamically linked reader enables that dispatcher.
+nelisp: uncaught error: in <eval>, top-level form #1 (byte 0, line 1): coding-system-error: (euc-jis-2004)
+nelisp: uncaught error: in <eval>, top-level form #1 (byte 0, line 1): wrong-type-argument: (stringp nil)
+Both goldens match the native-comp-enabled GNU Emacs 31.1 build. The EUC-JIS-2004 row also matches when run as native-compiled code.
+Both new fixtures and the prior coding, Org, startup identity and filesystem errno fixtures match GNU through bin/nemacs -Q --batch with the built runtime dump.
+
+Coding census
+Input E3 81 82, tested with decode-coding-string and insert-file-contents.
+Both operations returned normally on GNU Emacs 31.1 for all 1,071 registered names.
+258 registered names reported coding-system-error in decode-coding-string and coding-system-error in insert-file-contents.
+Base name	Affected registered names
+chinese-big5	big5, big5-dos, big5-mac, big5-unix, chinese-big5, chinese-big5-dos, chinese-big5-mac, chinese-big5-unix, cn-big5, cn-big5-dos, cn-big5-mac, cn-big5-unix, cp950, cp950-dos, cp950-mac, cp950-unix
+chinese-hz	chinese-hz, chinese-hz-dos, chinese-hz-mac, chinese-hz-unix, hz, hz-dos, hz-gb-2312, hz-gb-2312-dos, hz-gb-2312-mac, hz-gb-2312-unix, hz-mac, hz-unix
+chinese-iso-8bit	chinese-iso-8bit, chinese-iso-8bit-dos, chinese-iso-8bit-mac, chinese-iso-8bit-unix, cn-gb, cn-gb-2312, cn-gb-2312-dos, cn-gb-2312-mac, cn-gb-2312-unix, cn-gb-dos, cn-gb-mac, cn-gb-unix, euc-china, euc-china-dos, euc-china-mac, euc-china-unix, euc-cn, euc-cn-dos, euc-cn-mac, euc-cn-unix, gb2312, gb2312-dos, gb2312-mac, gb2312-unix
+compound-text	compound-text, compound-text-dos, compound-text-mac, compound-text-unix, ctext, ctext-dos, ctext-mac, ctext-unix, x-ctext, x-ctext-dos, x-ctext-mac, x-ctext-unix
+compound-text-with-extensions	compound-text-with-extensions, compound-text-with-extensions-dos, compound-text-with-extensions-mac, compound-text-with-extensions-unix, ctext-with-extensions, ctext-with-extensions-dos, ctext-with-extensions-mac, ctext-with-extensions-unix, x-ctext-with-extensions, x-ctext-with-extensions-dos, x-ctext-with-extensions-mac, x-ctext-with-extensions-unix
+ctext-no-compositions	ctext-no-compositions, ctext-no-compositions-dos, ctext-no-compositions-mac, ctext-no-compositions-unix
+emacs-mule	emacs-mule, emacs-mule-dos, emacs-mule-mac, emacs-mule-unix
+euc-tw	euc-taiwan, euc-taiwan-dos, euc-taiwan-mac, euc-taiwan-unix, euc-tw, euc-tw-dos, euc-tw-mac, euc-tw-unix
+eucjp-ms	eucjp-ms, eucjp-ms-dos, eucjp-ms-mac, eucjp-ms-unix
+in-is13194-devanagari	devanagari, devanagari-dos, devanagari-mac, devanagari-unix, in-is13194-devanagari, in-is13194-devanagari-dos, in-is13194-devanagari-mac, in-is13194-devanagari-unix
+iso-2022-7bit	iso-2022-7bit, iso-2022-7bit-dos, iso-2022-7bit-mac, iso-2022-7bit-unix
+iso-2022-7bit-lock	iso-2022-7bit-lock, iso-2022-7bit-lock-dos, iso-2022-7bit-lock-mac, iso-2022-7bit-lock-unix, iso-2022-int-1, iso-2022-int-1-dos, iso-2022-int-1-mac, iso-2022-int-1-unix
+iso-2022-7bit-lock-ss2	iso-2022-7bit-lock-ss2, iso-2022-7bit-lock-ss2-dos, iso-2022-7bit-lock-ss2-mac, iso-2022-7bit-lock-ss2-unix, iso-2022-cjk, iso-2022-cjk-dos, iso-2022-cjk-mac, iso-2022-cjk-unix
+iso-2022-7bit-ss2	iso-2022-7bit-ss2, iso-2022-7bit-ss2-dos, iso-2022-7bit-ss2-mac, iso-2022-7bit-ss2-unix
+iso-2022-8bit-ss2	iso-2022-8bit-ss2, iso-2022-8bit-ss2-dos, iso-2022-8bit-ss2-mac, iso-2022-8bit-ss2-unix
+iso-2022-cn	chinese-iso-7bit, chinese-iso-7bit-dos, chinese-iso-7bit-mac, chinese-iso-7bit-unix, iso-2022-cn, iso-2022-cn-dos, iso-2022-cn-mac, iso-2022-cn-unix
+iso-2022-cn-ext	iso-2022-cn-ext, iso-2022-cn-ext-dos, iso-2022-cn-ext-mac, iso-2022-cn-ext-unix
+iso-2022-jp-2	iso-2022-jp-2, iso-2022-jp-2-dos, iso-2022-jp-2-mac, iso-2022-jp-2-unix
+iso-2022-jp-2004	iso-2022-jp-2004, iso-2022-jp-2004-dos, iso-2022-jp-2004-mac, iso-2022-jp-2004-unix, iso-2022-jp-3, iso-2022-jp-3-dos, iso-2022-jp-3-mac, iso-2022-jp-3-unix
+iso-2022-kr	iso-2022-kr, iso-2022-kr-dos, iso-2022-kr-mac, iso-2022-kr-unix, korean-iso-7bit-lock, korean-iso-7bit-lock-dos, korean-iso-7bit-lock-mac, korean-iso-7bit-lock-unix
+japanese-iso-7bit-1978-irv	iso-2022-jp-1978-irv, iso-2022-jp-1978-irv-dos, iso-2022-jp-1978-irv-mac, iso-2022-jp-1978-irv-unix, japanese-iso-7bit-1978-irv, japanese-iso-7bit-1978-irv-dos, japanese-iso-7bit-1978-irv-mac, japanese-iso-7bit-1978-irv-unix, old-jis, old-jis-dos, old-jis-mac, old-jis-unix
+japanese-shift-jis-2004	japanese-shift-jis-2004, japanese-shift-jis-2004-dos, japanese-shift-jis-2004-mac, japanese-shift-jis-2004-unix, shift_jis-2004, shift_jis-2004-dos, shift_jis-2004-mac, shift_jis-2004-unix
+korean-iso-8bit	euc-korea, euc-korea-dos, euc-korea-mac, euc-korea-unix, euc-kr, euc-kr-dos, euc-kr-mac, euc-kr-unix, korean-iso-8bit, korean-iso-8bit-dos, korean-iso-8bit-mac, korean-iso-8bit-unix, ks_c_5601-1987, ks_c_5601-1987-dos, ks_c_5601-1987-mac, ks_c_5601-1987-unix
+no-conversion-multibyte	no-conversion-multibyte
+prefer-utf-8	prefer-utf-8-dos, prefer-utf-8-mac, prefer-utf-8-unix
+raw-text	raw-text, raw-text-dos, raw-text-mac, raw-text-unix
+tibetan-iso-8bit	tibetan, tibetan-dos, tibetan-iso-8bit, tibetan-iso-8bit-dos, tibetan-iso-8bit-mac, tibetan-iso-8bit-unix, tibetan-mac, tibetan-unix
+undecided	dos, mac, undecided-dos, undecided-mac, undecided-unix, unix
+utf-7	utf-7, utf-7-dos, utf-7-mac, utf-7-unix
+utf-7-imap	utf-7-imap, utf-7-imap-dos, utf-7-imap-mac, utf-7-imap-unix
+utf-8	cp65001, cp65001-dos, cp65001-mac, cp65001-unix, mule-utf-8, mule-utf-8-dos, mule-utf-8-mac, mule-utf-8-unix, utf-8-dos, utf-8-mac
+utf-8-auto	utf-8-auto, utf-8-auto-dos, utf-8-auto-mac, utf-8-auto-unix
+utf-8-emacs	utf-8-emacs-dos, utf-8-emacs-mac
+utf-8-with-signature	utf-8-with-signature, utf-8-with-signature-dos, utf-8-with-signature-mac, utf-8-with-signature-unix
+vietnamese-viqr	vietnamese-viqr, vietnamese-viqr-dos, vietnamese-viqr-mac, vietnamese-viqr-unix, viqr, viqr-dos, viqr-mac, viqr-unix
+3 registered names reported coding-system-error in decode-coding-string and ok in insert-file-contents.
+Base name	Affected registered names
+utf-8-emacs	emacs-internal, utf-8-emacs, utf-8-emacs-unix
+
+Filesystem errno checks carried forward from r99
+The par-r99-file-errno row covers EACCES, ENOENT and EEXIST through make-directory and make-directory-internal.
+delete-directory preserves rmdir failures. rename-file and make-symbolic-link preserve syscall failures. copy-file preserves source stat and destination open failures.
+The separate EROFS probe used a fresh public path on the read-only /sys mount and matched GNU 31.1.
+The requested EPERM mapping is permission-denied. GNU 31.1 itself maps only EACCES to that condition.
+
+Untouched r105 control
+commit: 5baa1da7e03c875db726dbdc259444edcc8bffd2
+tree: c851798c0b3623f50b2db2acd8c8fc33038f079e
 status: FAIL
-Separate build and runtime dump, same host and Valgrind release.
-Candidate and control use separate CPU affinities.
+Separate build and dump on the same host and Valgrind release.
+CPU affinities were 2-3 for the control and 0-1 for the candidate.
 ok vendor
 ok rust
 ok pins
 ok goldens (0 checked with GNU Emacs 31.1)
-ok par (ROWS=324 MATCH=321)
-ok size (payload 12129327, base 12142181, delta -12854)
+FAIL par: rows failing that pass on the base: par-comp-limple-unit par-comp-subr-x-census par-native-comp-async-responsive par-native-comp-load-swap
+ok bare boot (bare-cl-subseq bare-compile-nelc bare-compile-neln)
+ok size (payload 11923143, base 12142181, delta -219038)
 ok unsafe (4 <= base 4)
-FAIL ir: fa +0.32% (136317 vs 135887 Ir), limit +0.3%
-FAIL ir: aca +27.47% (623945094 vs 489472781 Ir), limit +0.3%
-FAIL ir: dcl +44.10% (3154657 vs 2189165 Ir), limit +0.3%
-FAIL ir: dcl-eval +76.04% (5053879 vs 2870920 Ir), limit +0.3%
-FAIL ir: cic +0.36% (10155099 vs 10118267 Ir), limit +0.3%
-FAIL ir: tbi +1.09% (16247766 vs 16073347 Ir), limit +0.3%
-FAIL ir: dfr +2493710.00% (997524 vs 40 Ir), limit +0.3%
-
-Original control trl reading (98 Ir) exited early because generated tramp.elc was missing.
-The separate untouched-source control rerun with GNU 31.1 bytecode completed both samples and measured 272497668 Ir.
-The comparison below uses the completed trl control.
+FAIL ir: could not compile the ldsw fixture
+FAIL ir: fa +0.31% (136251 vs 135830 Ir), limit +0.3%
+FAIL ir: aca +27.80% (614147716 vs 480554955 Ir), limit +0.3%
+FAIL ir: dcl +51.20% (2856153 vs 1888969 Ir), limit +0.3%
+FAIL ir: dcl-eval +84.80% (4759982 vs 2575751 Ir), limit +0.3%
+FAIL ir: dcl-elc +177.27% (264702238 vs 95466229 Ir), limit +0.3%
+FAIL ir: cic +1.11% (9506993 vs 9402339 Ir), limit +0.3%
+FAIL ir: tbi +1.08% (16219527 vs 16046758 Ir), limit +0.3%
+FAIL ir: trl +0.41% (266853113 vs 265763836 Ir), limit +0.3%
+FAIL ir: maw +2.63% (54421183 vs 53029127 Ir), limit +0.3%
+FAIL ir: rqtr +60.90% (2552148019 vs 1586210740 Ir), limit +0.3%
+FAIL ir: ldsw did not run
+FAIL ir: ldn1 did not run
+FAIL ir: ncfib did not run
+FAIL ir: nclst did not run
+FAIL ir: gcf +82.09% (1082986667 vs 594744026 Ir), limit +0.3%
+FAIL ir: gct +14.47% (269340119 vs 235296299 Ir), limit +0.3%
+Parity rows matched: candidate 359/366, control 350/357.
+Parity failures reproduced on both builds: par-comp-limple-unit, par-comp-subr-x-census, par-native-comp-async-responsive, par-native-comp-load-swap, par-nested-env, par-nested-env2, par-startup
+Candidate-only parity failures: none
 
 row	pinned Ir	control Ir	candidate Ir	candidate vs control
-mapc	81195	81194	81196	+0.002%
-la	62560	62448	62448	+0.000%
-vp	1302	1302	1302	+0.000%
-hp	1341	1341	1340	-0.075%
-sm	12903	12901	12901	+0.000%
-dv	8399	8397	8433	+0.429%
-fa	135887	136317	136315	-0.001%
-sl	1918	1917	1918	+0.052%
-pe	463236	462579	463362	+0.169%
-native-fx	3389	3389	3389	+0.000%
-df	721745	721674	721699	+0.003%
-rd	37574708378	37575052513	37575035255	-0.000%
-ri	1897129011	1897150040	1897160254	+0.001%
-sf	766071990	766119976	766092640	-0.004%
-mc	363148112	363147367	363146794	-0.000%
-bs	502412444	501571117	501536723	-0.007%
-pp	77114888	76961378	76971392	+0.013%
-fs	735686385	734651755	734713626	+0.008%
-fl	1999463139	1998752024	1998872455	+0.006%
-jp	151449623	151449470	151471747	+0.015%
-js	84933465	84918674	84918954	+0.000%
-sk	819227928	813898494	815085469	+0.146%
-cs	14796	14797	14796	-0.007%
-fw	39682	39603	39619	+0.040%
-bw	40008	39920	39952	+0.080%
-cap	788663	788734	788573	-0.020%
-wtb	1499831	1499871	1502516	+0.176%
-blv	14542	14541	14541	+0.000%
-dfv	12894	12894	12894	+0.000%
-wlp	12065	12065	12065	+0.000%
-to	7845	7845	7845	+0.000%
-spp	11210	11209	11210	+0.009%
-cmps	51479	51525	51523	-0.004%
-csv	125530	125712	125849	+0.109%
-gcp	41211	41207	41280	+0.177%
-cup	47305	47302	47374	+0.152%
-ucj	8013	8013	8013	+0.000%
-pbs	676514	676439	679630	+0.472%
-pbb	12760850	12759323	12773139	+0.108%
-ac	7098	7098	7098	+0.000%
-ap	2049	2049	2049	+0.000%
-cb	681	680	681	+0.147%
-fx	4024	4024	4023	-0.025%
-sps	108281	105347	105234	-0.107%
-aca	489472781	623945094	623700233	-0.039%
-apr	11462059	11431489	11432959	+0.013%
-fne	82075	82053	82097	+0.054%
-smf	14272	13921	13921	+0.000%
-smg	21545	21194	21195	+0.005%
-dcl	2189165	3154657	3154756	+0.003%
-dcl-eval	2870920	5053879	5054498	+0.012%
-dcl-elc	309995913	268609674	268671531	+0.023%
-tadd	85340	85344	85340	-0.005%
-tsub	81449	81448	81448	+0.000%
-cpt	26137662	26137656	26138296	+0.002%
-cpl	18889066	18889015	18888262	-0.004%
-cic	10118267	10155099	10157631	+0.025%
-cob	405937857	405942586	407878704	+0.477%
-rmj	31247020	31253561	31262811	+0.030%
-rmj4	124823469	124820863	124821531	+0.001%
-rcj	36600215	36608072	36617703	+0.026%
-pps	199503437	199542353	199473204	-0.035%
-ppc	305342642	305394657	305447286	+0.017%
-dvr	19269	18932	18932	+0.000%
-dcn	19370	19034	19034	+0.000%
-sfa	203075	202739	202741	+0.001%
-fss	507905	507519	507518	-0.000%
-fxw	30383387	26243488	26253723	+0.039%
-tbi	16073347	16247766	16251442	+0.023%
-fxi	214465268	196482988	196589863	+0.054%
-ad	45261	44924	44924	+0.000%
-cdv	160571	160281	160770	+0.305%
-cdf	639529	639172	639167	-0.001%
-cdl	136357854	135386281	135805769	+0.310%
-trl	271304693	272497668	272614547	+0.043%
-rhk	190141	189800	189803	+0.002%
-efd	263118	262363	262370	+0.003%
-dfr	40	997524	997638	+0.011%
+mapc	81175	81174	81174	+0.000%
+la	62436	62376	62360	-0.026%
+vp	1300	1300	1299	-0.077%
+hp	1339	1339	1339	+0.000%
+sm	12877	12871	12876	+0.039%
+dv	8372	8369	8406	+0.442%
+fa	135830	136251	136255	+0.003%
+sl	1916	1915	1915	+0.000%
+pe	463280	463396	463035	-0.078%
+native-fx	3387	3387	3387	+0.000%
+df	614233	614183	614068	-0.019%
+rd	37574716976	37575077656	37575073349	-0.000%
+ri	1897129836	1897142354	1897127773	-0.001%
+sf	766074725	766121576	766140052	+0.002%
+mc	363143736	363143313	363143496	+0.000%
+bs	97609762	96222732	96184939	-0.039%
+pp	14984946	14839389	14851073	+0.079%
+fs	241907292	240991705	241064673	+0.030%
+fl	1288764297	1286386677	1286543989	+0.012%
+jp	151497546	151504056	151504640	+0.000%
+js	84957818	84920308	84920039	-0.000%
+sk	794142481	788804069	789977953	+0.149%
+cs	14794	14794	14794	+0.000%
+fw	39646	39566	39570	+0.010%
+bw	39975	39895	39915	+0.050%
+cap	788464	788633	788478	-0.020%
+wtb	1469022	1469061	1471893	+0.193%
+blv	14539	14539	14539	+0.000%
+dfv	12892	12892	12892	+0.000%
+wlp	12063	12063	12063	+0.000%
+to	7842	7842	7843	+0.013%
+spp	11209	11209	11208	-0.009%
+cmps	51431	51480	51479	-0.002%
+csv	125522	125647	125930	+0.225%
+gcp	41189	41185	41258	+0.177%
+cup	47283	47279	47353	+0.157%
+ucj	7999	7999	7998	-0.013%
+pbs	676543	676450	679753	+0.488%
+pbb	12765357	12764130	12778224	+0.110%
+ac	7092	7091	7091	+0.000%
+ap	2046	2047	2046	-0.049%
+cb	679	679	678	-0.147%
+fx	4022	4022	4022	+0.000%
+sps	99696	96729	96697	-0.033%
+aca	480554955	614147716	614409435	+0.043%
+apr	10776694	10750732	10752315	+0.015%
+fne	82071	82054	82096	+0.051%
+smf	14262	13911	13910	-0.007%
+smg	21531	21180	21180	+0.000%
+dcl	1888969	2856153	2856207	+0.002%
+dcl-eval	2575751	4759982	4761256	+0.027%
+dcl-elc	95466229	264702238	264857053	+0.058%
+tadd	85319	85318	85322	+0.005%
+tsub	81428	81427	81430	+0.004%
+cpt	26103596	26112352	26112811	+0.002%
+cpl	18871310	18863652	18865350	+0.009%
+cic	9402339	9506993	9511271	+0.045%
+cob	405624425	405615245	407558001	+0.479%
+rmj	31246305	31240412	31240666	+0.001%
+rmj4	124874123	124875499	124868928	-0.005%
+rcj	36576777	36578993	36575481	-0.010%
+pps	30742962	30743261	30744759	+0.005%
+ppc	61820836	61861813	61887717	+0.042%
+dvr	19285	18948	18948	+0.000%
+dcn	19386	19049	19049	+0.000%
+sfa	162081	161740	161736	-0.002%
+fss	445695	445214	445213	-0.000%
+fxw	23603067	16171807	16175249	+0.021%
+tbi	16046758	16219527	16221947	+0.015%
+fxi	196230275	180091498	180138401	+0.026%
+ad	45211	44874	44874	+0.000%
+cdv	125309	124921	125040	+0.095%
+cdf	562247	561828	561744	-0.015%
+cdl	125967844	124927836	125289012	+0.289%
+trl	265763836	266853113	266967543	+0.043%
+rhk	190051	189713	189707	-0.003%
+efd	28802	28798	28797	-0.003%
+efh	32881	32878	32879	+0.003%
+ftr	121598	108499	108483	-0.015%
+dfr	1033056	997199	997158	-0.004%
+sle	5337820	5347524	5358655	+0.208%
+eld	15329044	15270171	15273749	+0.023%
+cdr	119928	119592	119677	+0.071%
+md5l	42578839	42587338	42580909	-0.015%
+maw	53029127	54421183	54448071	+0.049%
+cmdp	20453126	20185339	20184573	-0.004%
+fsx	644569346	644572655	644584205	+0.002%
+mle	8366002	8380503	8391496	+0.131%
+ld400	23852366	23805425	23808807	+0.014%
+ld1	1287260	1230333	1234995	+0.379%
+rqtr	1586210740	2552148019	2554824899	+0.105%
+gcf	594744026	1082986667	1108893896	+2.392%
+gct	235296299	269340119	269120722	-0.081%
