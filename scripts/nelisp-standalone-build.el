@@ -79608,13 +79608,15 @@ retains the checkout default. Application outputs still go to OUTPUT."
                                                ;; All skipped bytes are ASCII.
                                                (seq (setq start (+ start (- first sb)))
                                                     (setq sb first))) 0))
-                                       (m5_rx_scan pp tp hnb start sb
-                                                   (if (>= lower 0) sb lb)
-                                                   flags capw sc
-                                                   (if (if (< lower 0) (/= r 0) 0) -2 lower)
-                                                   r data huni))))))))))))))))))))))
+                                       (if (if (< lower 0) (if (/= r 0) (>= (- lb sb) 32) 0) 0)
+                                           (m5_rx_scan_buffer pp tp hnb start sb lb flags capw sc r data huni)
+                                         (m5_rx_scan pp tp hnb start sb
+                                                     (if (>= lower 0) sb lb)
+                                                     flags capw sc
+                                                     (if (if (< lower 0) (/= r 0) 0) -2 lower)
+                                                     r data huni)))))))))))))))))))))))
     ;; Compare the packed literal probe right to left. END is the position
-    ;; after the last byte of the probe.
+    ;; after the last byte of the probe. Only byte-indexed subjects use it.
     (defun m5_rx_probe (tp end count bytes fold)
       (let* ((pos end) (left count) (want bytes) (same 1))
         (seq
@@ -79666,6 +79668,34 @@ retains the checkout default. Application outputs still go to OUTPUT."
          (while (if (< i limit) (/= (logior (heap-read-u8 tp i) case-bit) byte) 0)
            (setq i (+ i 1)))
          i)))
+    ;; Long forward buffer scans can find each first-byte candidate before
+    ;; invoking the ordinary matcher at exactly that position. The live
+    ;; buffer supplies absolute character positions after a byte skip.
+    (defun m5_rx_scan_buffer (pp tp hnb start sb lb flags capw sc r data huni)
+      (let* ((entry (m5_rx_w pp 3))
+             (op (m5_rx_w pp entry))
+             (pflags (m5_rx_w pp 2))
+             (literal (if (and (= (logand flags 1) 0) (= (logand pflags 1) 0)
+                               (= (logand (m5_rx_w pp 4) 67108864) 0)
+                               (or (= huni 1) (/= data 0)))
+                          (if (= op 1)
+                              (let* ((byte (m5_rx_w pp (+ entry 1))))
+                                (if (< byte 128) byte -1))
+                            (if (= op 2)
+                                (let* ((byte (m5_rx_w pp (+ entry 1))))
+                                  (if (or (= byte 107) (= byte 115)) -1 (+ byte 256)))
+                              -1))
+                        -1)))
+        (if (< literal 0)
+            (m5_rx_scan pp tp hnb start sb lb flags capw sc -2 r data huni)
+          (let* ((i (m5_rx_next_literal tp sb lb literal)) (answer -1))
+            (seq
+             (while (and (< i lb) (= answer -1))
+               (seq
+                (setq answer (m5_rx_scan pp tp hnb start i lb (+ flags 1)
+                                        capw sc -2 r data huni))
+                (if (= answer -1) (setq i (m5_rx_next_literal tp (+ i 1) lb literal)) 0)))
+             answer)))))
     (defun m5_rx_scan (pp tp hnb start sb lb flags capw sc lower r data huni)
       (let* ((rb sc)
              (nreg (m5_rx_w pp 0)) (ng (m5_rx_w pp 1)) (pflags (m5_rx_w pp 2))
@@ -79674,26 +79704,14 @@ retains the checkout default. Application outputs still go to OUTPUT."
              (entry (m5_rx_w pp 3)) (first-op (m5_rx_w pp entry))
              (forward-bol (if (= lower -2) (= first-op 5) 0))
              (ascii-literal (if (= first-op 1) (< (m5_rx_w pp (+ entry 1)) 128) 0))
-             (probe (if (= huni 1) (m5_rx_w pp 4)
-                      (if (= forward-bol 1)
-                          (let* ((prefix (m5_rx_w pp 4)))
-                            (if (= (logand prefix 134217728) 0) 0 prefix))
-                        0)))
+             (probe (if (= huni 1) (m5_rx_w pp 4) 0))
              (probe-count (logand (/ probe 16777216) 3))
              (suffix (logand probe 67108864))
              (prefix-count (if (= suffix 0) probe-count 0))
              (fold (if (= (logand pflags 4) 0) 0 1))
              (sm (+ (nl_word_payload capw) 1640))
              (usef (if (= (logand pflags 2) 0) 0 1))
-             (anch (if (= (- flags (* (/ flags 2) 2)) 1) 1 (logand pflags 1)))
-             (literal (if (and (= lower -2) (= anch 0) (= usef 1)
-                               (= suffix 0) (>= (- lb sb) 32))
-                          (if (= ascii-literal 1) (m5_rx_w pp (+ entry 1))
-                            (if (= first-op 2)
-                                (let* ((byte (m5_rx_w pp (+ entry 1))))
-                                  (if (or (= byte 107) (= byte 115)) -1 (+ byte 256)))
-                              -1))
-                        -1)))
+             (anch (if (= (- flags (* (/ flags 2) 2)) 1) 1 (logand pflags 1))))
         (seq
          (if (= suffix 0) 0
            (if (if (< lb hnb) 1
@@ -79734,15 +79752,6 @@ retains the checkout default. Application outputs still go to OUTPUT."
                            (setq i (- i 1))))
                        (setq c (- c 1))))
               0)))
-         (while (if (>= literal 0) (= done 0) 0)
-           (seq
-            (setq i (m5_rx_next_literal tp i lb literal))
-            (if (>= i lb) (setq done 1)
-              (seq
-               (setq rr (m5_rx_run pp tp hnb lb entry i sc sm huni))
-               (if (>= rr 0) (seq (setq found i) (setq endb rr) (setq done 1))
-                 (if (= rr -2) (seq (setq found -2) (setq done 1))
-                   (setq i (+ i 1))))))))
          (while (if (= back 0) (= done 0) 0)
            (if (> i lb) (setq done 1)
              (if (if (= forward-bol 1) (if (> i 0) (/= (heap-read-u8 tp (- i 1)) 10) 0) 0)
@@ -79763,11 +79772,11 @@ retains the checkout default. Application outputs still go to OUTPUT."
                  (if (= skip 1)
                      (if (= anch 1) (setq done 1) (setq i (+ i 1)))
                    (seq (setq rr (if (= prefix-count 0)
-                                     (m5_rx_run pp tp hnb lb entry i sc sm huni)
+                                     (m5_rx_run pp tp hnb lb (+ entry forward-bol) i sc sm huni)
                                    (let* ((prefix-end (+ i prefix-count)))
                                      (if (> prefix-end lb) -1
                                        (if (= (m5_rx_probe tp prefix-end prefix-count probe fold) 0) -1
-                                         (m5_rx_run pp tp hnb lb entry i sc sm huni))))))
+                                         (m5_rx_run pp tp hnb lb (+ entry forward-bol) i sc sm huni))))))
                         (if (>= rr 0)
                             (seq (setq found i) (setq endb rr) (setq done 1))
                           (if (= rr -2) (seq (setq found -2) (setq done 1))

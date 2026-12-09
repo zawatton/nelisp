@@ -2640,8 +2640,7 @@ an ASCII literal are tested with the same canonical ASCII set bitmap."
 ;;   [3] entry word  [4] literal probe  [5..36] first map
 ;;   [37..] code.
 ;; The probe stores up to three required ASCII bytes (low 24 bits), their
-;; count (bits 24..25), whether they precede absolute EOS (bit 26), and
-;; whether a beginning-of-line prefix has only ASCII case equivalents (bit 27).
+;; count (bits 24..25), and whether they precede absolute EOS (bit 26).
 ;; Code: 0 MATCH, 1 CHAR c, 2 CHAR2 lc uc, 3 ANY, 4 SET hf m0..m31 (128 bytes),
 ;; 5 BOL, 6 EOL, 7 BOS, 8 EOS, 9 SAVE r, 10 SPLIT a b (try a, fail to b),
 ;; 11 JMP a, 12 LOOPSET k, 13 LOOPCHK k a (jump when no progress since
@@ -3116,7 +3115,6 @@ an ASCII literal are tested with the same canonical ASCII set bitmap."
   "Pack a required literal prefix or an absolute-end suffix of NODES."
   (let* ((tail (reverse nodes))
          (suffix (eq (caar tail) :eos))
-         (ascii-bol (and (not suffix) (eq (caar nodes) :bol)))
          (run (cond (suffix (cdr tail))
                     ((memq (caar nodes) '(:bos :bol)) (cdr nodes))
                     (t nodes)))
@@ -3125,12 +3123,11 @@ an ASCII literal are tested with the same canonical ASCII set bitmap."
                 (< (nth 1 (car run)) 128))
       (let ((c (nth 1 (car run))))
         (when (and fold (<= ?A c) (<= c ?Z)) (setq c (+ c 32)))
-        (when (and ascii-bol fold (memq c '(?k ?s))) (setq ascii-bol nil))
         (setq bytes (if suffix (+ bytes (* c shift)) (+ (* 256 bytes) c))
               count (1+ count) shift (* shift 256) run (cdr run))))
     ;; The existing first-byte map already checks a one-byte prefix.
     (if (or (> count 1) (and suffix (> count 0)))
-        (+ bytes (* count 16777216) (if suffix 67108864 0) (if ascii-bol 134217728 0))
+        (+ bytes (* count 16777216) (if suffix 67108864 0))
       0)))
 
 (defun nlre--nat-literal-program (pattern fold)
