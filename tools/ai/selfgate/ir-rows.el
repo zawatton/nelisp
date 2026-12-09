@@ -779,5 +779,42 @@ defcustom and defun evaluation."
       (unless (equal selfgate-sink '(0 345 678901 234000))
         (error "Unexpected time-subtract result")))))
 
+(defvar selfgate-native-comp-fixture)
+
+(defun selfgate-native-comp-workload (n name input expected)
+  "Measure NAME from a native unit or the explicit control bytecode."
+  (let* ((directory (make-temp-file "selfgate-native-comp-" t))
+         (home (getenv "HOME"))
+         (user-emacs-directory (file-name-as-directory
+                                (expand-file-name "emacs" directory)))
+         (native-comp-eln-load-path (list (expand-file-name "eln" directory)))
+         (file (getenv "SELFGATE_NC_WORKLOAD"))
+         (bytecode (equal (getenv "SELFGATE_NC_TIER") "bytecode")))
+    (unwind-protect
+        (progn
+          (setenv "HOME" (expand-file-name "home" directory))
+          (make-directory (getenv "HOME"))
+          (make-directory user-emacs-directory)
+          (make-directory (car native-comp-eln-load-path))
+          (unless file
+            (when bytecode (error "Missing bytecode control fixture"))
+            (require 'nelisp-comp)
+            (unless (nelisp-comp--initialize-backend)
+              (error "Native compilation benchmark backend unavailable"))
+            (setq file (native-compile selfgate-native-comp-fixture
+                                       (expand-file-name "workload.eln" directory))))
+          (if bytecode (load file nil t t) (native-elisp-load file))
+          (let ((function (symbol-function name)))
+            (unless (and (if bytecode (byte-code-function-p function)
+                           (subr-native-elisp-p function))
+                         (eql (funcall function input) expected))
+              (error "Unexpected native compilation benchmark tier or result"))
+            (dotimes (_ n)
+              (unless (eql (funcall function input) expected)
+                (error "Unexpected benchmark result for %S" name))))
+          (princ "NC-ROW-COMPLETE\n"))
+      (setenv "HOME" home)
+      (delete-directory directory t))))
+
 (provide 'ir-rows)
 ;;; ir-rows.el ends here

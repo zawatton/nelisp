@@ -41,10 +41,10 @@ other Emacs builds.")
     (comp_unit 64 8))
   "Disjoint GNU ELF data cells used by this registration unit.")
 
-(defun nelisp-eln-emitter--validate-data-layout ()
+(defun nelisp-eln-emitter--validate-data-layout (&optional layout)
   "Signal if exported writable data-cell ranges overlap."
   (let ((end 0))
-    (dolist (cell nelisp-eln-emitter--data-layout)
+    (dolist (cell (or layout nelisp-eln-emitter--data-layout))
       (let ((start (nth 1 cell)) (size (nth 2 cell)))
         (unless (and (= start end) (> size 0))
           (error "ELN emitter: invalid or overlapping data cell %S" cell))
@@ -160,7 +160,7 @@ Keep the incoming argument in RDI while every expression result uses RAX."
   (list :producer-version emacs-version
         :target nelisp--eln-abi-target
         :abi-hash nelisp--eln-abi-hash
-        :register-subr-slot (caar nelisp--eln-abi-imports)))
+        :register-subr-slot (car (assq 1030 nelisp--eln-abi-imports))))
 
 (defun nelisp-eln-emitter--profile-p (profile)
   "Validate PROFILE against the profiles supported by the leaf emitter."
@@ -212,12 +212,92 @@ Keep the incoming argument in RDI while every expression result uses RAX."
      (t
       (error "ELN emitter: unsupported AOT leaf IR shape")))))
 
+(defun nelisp-eln-emitter--link-unit (output text rodata data symbols relocs)
+  "Write and link one ELF unit at OUTPUT."
+  (let* ((output (expand-file-name output))
+         (dir (file-name-directory output))
+         (ld (or (executable-find "ld")
+                 (error "ELN emitter: GNU ld is required")))
+         object linked)
+    (when (file-exists-p output)
+      (error "ELN emitter: refusing to overwrite %s" output))
+    (unless (file-directory-p dir)
+      (error "ELN emitter: output directory does not exist: %s" dir))
+    (unwind-protect
+        (progn
+          (setq object (make-temp-file (expand-file-name ".nelisp-eln-unit-" dir))
+                linked (make-temp-file (expand-file-name ".nelisp-eln-linked-" dir)))
+          (nelisp-elf-write-binary
+           object
+           (list :e-type 'rel :machine 'x86_64
+                 :text text :rodata rodata :data data
+                 :symbols symbols :relocs relocs))
+          (with-temp-buffer
+            (unless (eq 0 (call-process ld nil t nil
+                                        "-shared" "-Bsymbolic" "-z" "noexecstack"
+                                        "--build-id=none"
+                                        "-o" linked object))
+              (error "ELN emitter: ld -shared failed: %s" (buffer-string))))
+          (rename-file linked output nil)
+          (setq linked nil)
+          output)
+      (when object (ignore-errors (delete-file object)))
+      (when linked (ignore-errors (delete-file linked))))))
+
+(defun nelisp-eln-emitter--section (entries section alignment type)
+  "Lay out entry bytes and their local relocations in SECTION.
+Each entry has the form (NAME BYTES RELOCS). Return bytes, symbols and
+relocations in section order."
+  (let ((offset 0) chunks symbols relocs)
+    (dolist (entry entries)
+      (let* ((name (nth 0 entry))
+             (bytes (nth 1 entry))
+             (padding (mod (- offset) alignment)))
+        (when (> padding 0)
+          (push (nelisp-eln-emitter--repeat-byte
+                 (if (eq section 'text) #x90 0) padding)
+                chunks)
+          (setq offset (+ offset padding)))
+        (push (list :name name :value offset :size (length bytes)
+                    :section section :bind 'global :type type)
+              symbols)
+        (dolist (reloc (nth 2 entry))
+          (push (plist-put (copy-sequence reloc) :offset
+                           (+ offset (plist-get reloc :offset)))
+                relocs))
+        (push bytes chunks)
+        (setq offset (+ offset (length bytes)))))
+    (list (apply #'concat (nreverse chunks))
+          (nreverse symbols) (nreverse relocs))))
+
+(defun nelisp-eln-emitter--write-unit (output functions blobs data-layout)
+  "Emit FUNCTIONS, static-object BLOBS and writable DATA-LAYOUT as an ELN.
+FUNCTIONS are (NAME BYTES RELOCS) entries. BLOBS are (NAME VALUE)
+entries in GNU static-object format. DATA-LAYOUT gives each exported
+writable object's symbol, offset in the data section, and byte size."
+  (let* ((text (nelisp-eln-emitter--section functions 'text 16 'func))
+         (rodata
+          (nelisp-eln-emitter--section
+           (mapcar (lambda (blob)
+                     (list (car blob)
+                           (nelisp-eln-emitter--static-object (cadr blob))))
+                   blobs)
+           'rodata 8 'object))
+         (size (nelisp-eln-emitter--validate-data-layout data-layout))
+         data-symbols)
+    (dolist (cell data-layout)
+      (push (list :name (symbol-name (car cell)) :value (nth 1 cell)
+                  :size (nth 2 cell) :section 'data :bind 'global :type 'object)
+            data-symbols))
+    (nelisp-eln-emitter--link-unit
+     output (car text) (car rodata) (make-string size 0)
+     (append (nth 1 text) (nreverse data-symbols) (nth 1 rodata))
+     (nth 2 text))))
+
 (defun nelisp-eln-emitter-write-ir (ir output &optional profile docs)
   "Emit supported AOT defun IR as a real .eln at OUTPUT.
-PROFILE selects an x86-64 leaf ABI.  The output contains ELF ET_DYN and comp static
-metadata, the registered native subr, and top_level_run.  No Host Emacs
-compiler is invoked.  OUTPUT must not already exist.  DOCS is the
-optional one-entry vector of native function documentation."
+PROFILE selects an x86-64 leaf ABI. DOCS is the optional one-entry vector
+of native function documentation."
   (let* ((abi (or profile nelisp-eln-emitter-gnu31-profile))
          (entry (nelisp-eln-emitter--validate-ir ir))
          (name (nth 0 entry))
@@ -225,116 +305,29 @@ optional one-entry vector of native function documentation."
          (kind (nth 2 entry))
          (value (nth 3 entry))
          (c-name (nelisp-eln-emitter--symbol-name name))
-         (output (expand-file-name output))
-         (dir (file-name-directory output))
-         (ld (or (executable-find "ld")
-                 (error "ELN emitter: GNU ld is required")))
-         (object nil)
-         (linked nil)
-         (eph (nelisp-eln-emitter--static-object
-               (vector 0 name c-name '(0 nil nil))))
-         (reloc (nelisp-eln-emitter--static-object [nil]))
-         (hash (nelisp-eln-emitter--static-object (plist-get abi :abi-hash)))
-         (quality (nelisp-eln-emitter--static-object
-                   '((native-comp-speed . 2)
-                     (native-comp-debug . 0))))
-         (fdoc (nelisp-eln-emitter--static-object (or docs [nil])))
-         (rodata "")
-         (blob-symbols nil)
-         (data (make-string 72 0))
-         (function-bytes (if (eq kind 'identity)
-                             (unibyte-string #x48 #x89 #xf8 #xc3)
-                           (if (eq kind 'expression)
-                               (concat value (unibyte-string #xc3))
-                             (nelisp-eln-emitter--bytecode value))))
-         (top-offset (* 16 (ceiling (length function-bytes) 16)))
          (top (nelisp-eln-emitter--top-level-code arity))
-         (text (concat function-bytes
-                       (nelisp-eln-emitter--repeat-byte
-                        #x90 (- top-offset (length function-bytes)))
-                       (car top)))
-         (relocs (cadr top))
-         (ro-offset 0)
-         (success nil))
+         (function-bytes
+          (pcase kind
+            ('identity (unibyte-string #x48 #x89 #xf8 #xc3))
+            ('expression (concat value (unibyte-string #xc3)))
+            (_ (nelisp-eln-emitter--bytecode value)))))
     (unless (nelisp-eln-emitter--profile-p abi)
       (error "ELN emitter: unsupported GNU ABI profile %S" abi))
-    (nelisp-eln-emitter--validate-data-layout)
-    (when (file-exists-p output)
-      (error "ELN emitter: refusing to overwrite %s" output))
-    (unless (file-directory-p dir)
-      (error "ELN emitter: output directory does not exist: %s" dir))
-    ;; Patch the top-level call's registration-table displacement from the
-    ;; profile's link-table slot.  The profile is hash-pinned above.
-    (let ((slot (plist-get abi :register-subr-slot)))
-      ;; The machine sequence carries 0x2030 for the pinned slot; fail if
-      ;; layout changes rather than silently emitting a different call.
-      (unless (= slot 1030)
-        (error "ELN emitter: unsupported registration slot %S" slot))
-      nil)
-    ;; Symbol offsets are explicit and .rodata blobs are namespaced exactly
-    ;; as comp.c's static-object convention requires.
-    (dolist (spec `(("freloc_hash_blob" ,hash)
-                    ("text_data_reloc_blob" ,reloc)
-                    ("text_data_reloc_eph_blob" ,eph)
-                    ("text_optim_qly_blob" ,quality)
-                    ("text_data_fdoc_blob" ,fdoc)))
-      (let* ((payload (cadr spec))
-             (padding (mod (- 8 (mod ro-offset 8)) 8)))
-        (when (> padding 0)
-          (setq rodata
-                (concat rodata (nelisp-eln-emitter--repeat-byte 0 padding))))
-        (setq ro-offset (+ ro-offset padding))
-        (push (list :name (car spec) :value ro-offset :size (length payload)
-                    :section 'rodata :bind 'global :type 'object)
-              blob-symbols)
-        (setq rodata (concat rodata payload))
-        (setq ro-offset (+ ro-offset (length payload)))))
-    (setq relocs (mapcar (lambda (rel)
-                           (plist-put rel :offset
-                                      (+ top-offset (plist-get rel :offset))))
-                         relocs))
-    (let* ((symbols
-            (append
-             (list (list :name c-name :value 0 :size (length function-bytes)
-                         :section 'text :bind 'global :type 'func)
-                   (list :name "top_level_run" :value top-offset
-                         :size (length (car top)) :section 'text
-                         :bind 'global :type 'func)
-                   (list :name "d_reloc" :value 0 :size 8
-                         :section 'data :bind 'global :type 'object)
-                   (list :name "d_reloc_eph" :value 8 :size 32
-                         :section 'data :bind 'global :type 'object)
-                   (list :name "current_thread_reloc" :value 40 :size 8
-                         :section 'data :bind 'global :type 'object)
-                   (list :name "f_symbols_with_pos_enabled_reloc" :value 48 :size 8
-                         :section 'data :bind 'global :type 'object)
-                   (list :name "freloc_link_table" :value 56 :size 8
-                         :section 'data :bind 'global :type 'object)
-                   (list :name "comp_unit" :value 64 :size 8
-                         :section 'data :bind 'global :type 'object))
-             (nreverse blob-symbols))))
-      (unwind-protect
-          (progn
-            (setq object (make-temp-file (expand-file-name ".nelisp-eln-unit-" dir))
-                  linked (make-temp-file (expand-file-name ".nelisp-eln-linked-" dir)))
-            (nelisp-elf-write-binary
-             object
-             (list :e-type 'rel :machine 'x86_64
-                   :text text :rodata rodata :data data
-                   :symbols symbols :relocs relocs))
-            (with-temp-buffer
-              (unless (eq 0 (call-process ld nil t nil
-                                          "-shared" "-Bsymbolic" "-z" "noexecstack"
-                                          "--build-id=none"
-                                          "-o" linked object))
-                (error "ELN emitter: ld -shared failed: %s"
-                       (buffer-string))))
-            (rename-file linked output nil)
-            (setq success t)
-            output)
-        (when object (ignore-errors (delete-file object)))
-        (when (and linked (not success))
-          (ignore-errors (delete-file linked)))))))
+    ;; The top-level template carries the displacement of the pinned slot.
+    (unless (= (plist-get abi :register-subr-slot) 1030)
+      (error "ELN emitter: unsupported registration slot %S"
+             (plist-get abi :register-subr-slot)))
+    (nelisp-eln-emitter--write-unit
+     output
+     (list (list c-name function-bytes)
+           (list "top_level_run" (car top) (cadr top)))
+     (list (list "freloc_hash_blob" (plist-get abi :abi-hash))
+           (list "text_data_reloc_blob" [nil])
+           (list "text_data_reloc_eph_blob" (vector 0 name c-name '(0 nil nil)))
+           (list "text_optim_qly_blob" '((native-comp-speed . 2)
+                                         (native-comp-debug . 0)))
+           (list "text_data_fdoc_blob" (or docs [nil])))
+     nelisp-eln-emitter--data-layout)))
 
 (provide 'nelisp-eln-emitter)
 

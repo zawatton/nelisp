@@ -237,13 +237,8 @@
     (princ (concat "NC4-PASS " scenario "\n"))))
 
 (when (equal (getenv "NC4_SCENARIO") "prepare")
-  (require 'emacs-parity-core-vars)
-  (nelisp--initialize-eln-abi)
+  (require 'nelisp-eln-emitter)
   (with-temp-file (getenv "NC4_PROFILE")
-    (prin1 (list :producer-version emacs-version
-                 :target nelisp--eln-abi-target
-                 :abi-hash nelisp--eln-abi-hash
-                 :register-subr-slot (caar nelisp--eln-abi-imports))
-           (current-buffer)))
+    (prin1 (nelisp-eln-emitter--nelisp-profile) (current-buffer)))
   (nelisp--arena-dump-image-stream (getenv "NC4_IMAGE"))
   (princ "NC4-PREPARED\n"))
