@@ -57,3 +57,25 @@ The coordinator's `premise-measure.sh` and CPUs 12/14 were unavailable in this c
 | P7 | 5,507 | 590.2 | 9.33× |
 | P8 | 1,951,637 | 407,832 | 4.79× |
 | P9 | 1,955,200 | 1,448,195 | 1.35× |
+
+## Everyday commands on r106
+
+The untouched control is `a2e390929` with dump SHA-1 `4f1b8f3c6bdbed217bb7d0a25484c80c926113cf`. The gate pins use `d4bcb8d67`, which merges r106 into the first regexp-parity1 push, with dump SHA-1 `e3faee90b80984207e398987e275dcc400f92464`. The existing `rcj` row searches a Japanese buffer for a category run followed by a literal. `rcjs` measures the short string category run. Both runtime builds found 298 literal replacements in the checked-in `subr.el` fixture.
+
+| Row | Trip count | Untouched r106 Ir/step | Merged base Ir/step |
+|---|---:|---:|---:|
+| `rsr` | 3 | 260,524,381 | 252,592,781 |
+| `rcjs` | 2,000 | 314,370 | 314,006 |
+| `smd` | 2,000 | 82,746 | 82,564 |
+| `gmd` | 2,000 | 65,202 | 65,019 |
+
+The following counts use Callgrind on untouched r106 and GNU 31.1. Each figure subtracts `N=0` from `N=1` for `rsr` and `N=100` for the shorter calls, then divides by N. The `rsr` first-step delta includes a collection and 154,863,775 exclusive Ir preparing its image index in `nl_boot_build`. The three-trip gate amortizes that cost. Inclusive edges below include their callees and overlap when one calls another.
+
+| Row | NeLisp Ir/step | GNU Ir/step | NeLisp route and cost centres | GNU cost centres |
+|---|---:|---:|---|---|
+| `rsr` | 863,410,665 | 6,442,732 | `nlre--nat-bsearch` (`lisp/nelisp-stdlib-regexp.el:3705`) falls back through `nlre--search-forward-entry-lisp` (`:5057`) after each edit. Searching takes 117,167,440 inclusive Ir inside that retry, with 299 calls to `nelisp-buffer-string` (`scripts/nelisp-stdlib-prelude.el:13174`) taking 93,412,824 inclusive Ir. `nl_gb_substring` (`lisp/nelisp-cc-fx-call-primitives.el:545`) takes 86,322,096 exclusive Ir across snapshots and match slices. `replace-match` (`scripts/nelisp-stdlib-prelude.el:19823`) takes 81,521,109 inclusive Ir. The low-level edit calls take 1,677,811 inclusive Ir in `nl_gb_delete_text` (`lisp/nelisp-cc-fx-call-primitives.el:843`) and 348,928 in `nl_gb_insert_run` (`:637`). | `Fsearch_forward` (`src/search.c:2218`) takes 4,207,551 inclusive Ir, including 1,157,753 exclusive Ir in `boyer_moore` (`:1762`). |
+| `rcjs` | 314,770 | 30,062 | The native VM declines category instructions. The portable scanner in `nlre--string-match-lisp-1` (`lisp/nelisp-stdlib-regexp.el:4016`) retries at successive start positions. `nlre--match-list` (`:2479`) uses 12,819 exclusive Ir and `nlre--match-atom1` (`:2386`) uses 5,891. Evaluator dispatch accounts for 27,456 exclusive Ir in `m5_fx_run_body` and 24,924 in `wf_bytecode_w_fast_run` (`scripts/nelisp-standalone-build.el`). | `re_search_2` (`src/regex-emacs.c:3408`) takes 26,725 inclusive Ir. Fastmap construction and category-table lookups dominate. |
+| `smd` | 82,789 | 1,274 | The three pairs miss the two-pair fast path in `emacs-stub--set-match-data-spine-adapter` (`packages/emacs-lib-core/src/emacs-stub.el:1022`), which takes 3,884 exclusive and 79,907 inclusive Ir. The storage backend `nlre--set-match-data-entry` (`lisp/nelisp-stdlib-regexp.el:5069`) takes 24,994 inclusive Ir. `nreverse` and `vconcat` take 2,345 and 1,696 exclusive Ir. | `Fset_match_data` (`src/search.c`) takes 201 exclusive and 356 inclusive Ir. |
+| `gmd` | 65,448 | 2,636 | The native matcher publishes three spans via `nlre--nat-publish` (`lisp/nelisp-stdlib-regexp.el:3541`, 2,025 exclusive Ir). `match-data` calls `nlre-match-data` (`:4279`) to flatten the registers and takes 47,870 inclusive Ir. `nreverse` accounts for 1,417 exclusive Ir. | `re_search_2` takes 908 inclusive Ir. `Fmatch_data` (`src/search.c`) uses 173 exclusive Ir. |
+
+On r106, the measured P5 and P6 calls still spend 1,201 and 584 exclusive Ir in `nlre--sm-quick` (`lisp/nelisp-stdlib-regexp.el:4912`), followed by 5,976 and 6,897 inclusive Ir in `nlre--nat-sm` (`:3578`). P7's second call still takes a full snapshot with 264,670 exclusive Ir in `nl_gb_substring`. P4 reaches a cached folded VM program. P3 on untouched r106 still enters the native compiler on each fresh pattern. The merged base already includes the first regexp-parity1 literal compiler shortcut.

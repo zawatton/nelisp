@@ -134,3 +134,9 @@ rxe	20000	11002	verify
 rxl	20000	31925	verify
 rxm	200	12226541	verify
 rxd	20	11387635	verify
+
+# Everyday regexp rows on d4bcb8d67 (r106 merged into the first regexp-parity1 push).
+rsr	3	252592781	verify
+rcjs	2000	314006	verify
+smd	2000	82564	verify
+gmd	2000	65019	verify
