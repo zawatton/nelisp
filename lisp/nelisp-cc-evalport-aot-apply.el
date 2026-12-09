@@ -89,24 +89,28 @@
 
 (defun nelisp-cc-evalport-aot-apply--provider (name evaluator)
   "Return the word-ABI provider NAME that hands (FN ARG...) to EVALUATOR."
-  `(defun ,name
-       (mirror frames fn argc _pad scratch
-               ,@(nelisp-cc-evalport-aot-builtin-calln--arg-syms))
-     (let* ((nil_slot (alloc-bytes 32 8))
-            (args_list (alloc-bytes 32 8))
-            ,@(let ((slots nil))
-                (dotimes (i (1- nelisp-cc-evalport-aot-builtin-calln--max-args))
-                  (push `(,(intern (format "c%d" (1+ i))) (alloc-bytes 32 8))
-                        slots))
-                (nreverse slots))
-            (whole (alloc-bytes 32 8)))
-       (seq
-        ,@(nelisp-cc-evalport-aot-builtin-calln--nil-writes 'nil_slot)
-        ,(nelisp-cc-evalport-aot-builtin-calln--dispatch)
-        (nelisp_cons_construct fn args_list whole)
-        ;; The evaluator's env is the mirror base (MIRROR); FRAMES is
-        ;; MIRROR + 32 and the unbound sentinel MIRROR + 64.
-        (,evaluator whole mirror 0)))))
+  (let ((args (nelisp-cc-evalport-aot-builtin-calln--arg-syms)))
+    `(defun ,name (mirror frames fn argc _pad scratch ,@args)
+       (let* ((mark (nl_root_mark mirror))
+              (roots (nl_root_frame mirror ,(+ 2 (length args))))
+              (list-slot (+ roots 8)))
+         (if (= roots 0) (nl_abi_fail (wf_bytecode_root_exhausted) 0)
+           (seq
+            (nl_val_clone_into fn roots)
+            ;; An invalid count retains the existing empty-argv behavior.
+            (if (and (>= argc 0) (<= argc ,(length args)))
+                (seq
+                 ,@(cl-loop for arg in args for index from 0
+                            collect `(if (> argc ,index)
+                                         (nl_val_clone_into ,arg (+ roots ,(* (+ index 2) 8)))
+                                       0))
+                 (ptr-write-u64 list-slot 0 (m5_fx_word_list (+ roots 16) argc argc 0)))
+              0)
+            (ptr-write-u64 list-slot 0
+              (nelisp_cons_construct_w (ptr-read-u64 roots 0)
+                                       (ptr-read-u64 list-slot 0) 0))
+            (nl_cons_root_finish mirror mark
+              (,evaluator (ptr-read-u64 list-slot 0) mirror 0))))))))
 
 (defconst nelisp-cc-evalport-aot-apply--source
   (let ((args (nelisp-cc-evalport-aot-builtin-calln--arg-syms))

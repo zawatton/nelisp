@@ -28338,7 +28338,7 @@ bytes are written into a fresh 8-byte buffer instead."
              (entry (nelisp_mirror_lookup_entry (+ env 0) name)))
         (seq (wf_dirty_escape)
              (if (= entry 0)
-                 (nl_sb_set env name (wf_bytecode_w_view saved (alloc-bytes 32 8)))
+                 (nl_sb_set env name saved)
                (wf_bytecode_w_lean_store entry saved))
              0))))
     ;; In-loop unbind of N lean events (dynfast).  Answers 0 when the N innermost
@@ -67117,7 +67117,7 @@ signalled abort it builds err_out=(TAG . VAL) from the M6 arena stash so
     (defun nl_n3_notify_restore_one (env item)
       ;; The caller has classified ITEM as the existing saved vector.
       ;; Notify only; frame pop still owns the subsequent actual restoration.
-      (nl_n3_notify env (vector-ref-ptr item 0) (vector-ref-ptr item 1) 3))
+      (nl_n3_notify env (nl_vector_slot_word item 0) (nl_vector_slot_word item 1) 3))
     (defun nl_thread_pop_localized (env names depth status)
       ;; The migrated vector is metadata, not an eventual shallow restore.
       ;; A failed watcher keeps its writes in the next owning default Cell.
@@ -70783,8 +70783,7 @@ of DEFUN-NAMES in the unit's source (for persistent-install escape sites)."
               (nl_cons_root_finish env mark
                (if (or (= fw 0) (= fw 2))
                    (nl_abi_fail 1 0)
-                 (nl_apply_function_w (wf_word_view fw) (heap-read-u64 root 0)
-                                      env 0)))))))))
+                 (nl_apply_function_w fw (heap-read-u64 root 0) env 0)))))))))
     ;; Doc 215 word ABI: W is the activation's result WORD (0 = signal).
     ;; w2bt: the pop is one load, one test and two memory operations; a flagged
     ;; record (debug-on-exit, +18) and a signal answer (W = 0) leave the hot body.
@@ -71069,42 +71068,41 @@ of DEFUN-NAMES in the unit's source (for persistent-install escape sites)."
           (if (> (nl_ent_n entry) 5)
               (if (= (nelisp_env_entry_slot_tag entry 5) 0) 1 0)
             1))))
-    ;; NAME and VALUE may be scratch views a lookup reuses, so they are
-    ;; copied before anything else runs.  No root-stack slot is reserved
-    ;; here: a parallel `let' keeps its not-yet-bound values just above the
-    ;; root-stack top while it binds them one by one, and a reservation
-    ;; overwrote the next binding's value (each variable got its
-    ;; predecessor's).  Scratch blocks, as the frame-cell binder uses.
     (defun nl_sb_bind (env frames name value)
       (if (or (= (nl_sb_worker_p env) 1)
                 (and (= (heap-read-u64 (data-addr nl_root_pin_control) 48) 2)
                      (= (atomic-fetch-add (data-addr nl_root_pin_control) 0) 1)
                      (= (heap-read-u64 (data-addr nl_root_pin_control) 8) env))) -1
-        (let* ((copies (alloc-bytes 64 8)))
-          (seq
-           (nl_sexp_clone_into name copies)
-           (let* ((saved (if (= (logand value 1) 1) value
-                          (seq (nl_sexp_clone_into value (+ copies 32))
-                               (+ copies 32)))))
-             (let* ((entry (nelisp_mirror_lookup_entry (+ env 0) copies)))
-               (if (= (nl_sb_plain_entry_p entry) 1)
-                   (nl_sb_bind_plain env frames copies saved entry)
-                 (if (= (nl_sym_redirect entry) 2)
-                     (let* ((address (alloc-bytes 8 8))
-                            (status (nelisp_env_variable_canonicalize
-                                     env frames entry copies address 0)))
-                       (if (/= status 0) -1
-                         (let* ((selected (heap-read-u64 address 0)))
-                           ;; SPECPDL_LET_LOCAL saves the selected buffer's
-                           ;; private cell. It remains the restore target if
-                           ;; the current buffer changes during the binding.
-                           (if (= selected copies)
-                               (nl_sb_bind_plain env frames copies saved entry)
-                             (let* ((local (nelisp_mirror_lookup_entry_owned env selected)))
-                               (if (and (/= local 0) (= (nl_sb_plain_entry_p local) 1))
-                                   (nl_sb_bind_plain env frames selected saved local)
-                                 -1))))))
-                   -1))))))))
+        ;; The word evaluator already keeps these operands in its root
+        ;; frame. Existing callers can still lend a reusable lookup view.
+        (if (and (/= (logand name 7) 0) (/= (logand value 7) 0))
+            (nl_sb_bind_saved env frames name value)
+          (let* ((copies (alloc-bytes 64 8)))
+            (seq (nl_sexp_clone_into name copies)
+                 (let* ((saved (if (= (logand value 1) 1) value
+                                (seq (nl_sexp_clone_into value (+ copies 32))
+                                     (+ copies 32)))))
+                   (nl_sb_bind_saved env frames copies saved)))))))
+    (defun nl_sb_bind_saved (env frames name value)
+      (let* ((entry (nelisp_mirror_lookup_entry (+ env 0) name)))
+        (cond
+         ((= (nl_sb_plain_entry_p entry) 1)
+          (nl_sb_bind_plain env frames name value entry))
+         ((= (nl_sym_redirect entry) 2)
+          (let* ((address (alloc-bytes 8 8))
+                 (status (nelisp_env_variable_canonicalize
+                          env frames entry name address 0)))
+            (if (/= status 0) -1
+              (let* ((selected (heap-read-u64 address 0)))
+                ;; SPECPDL_LET_LOCAL keeps the selected buffer's private
+                ;; cell as the restore target even if the buffer changes.
+                (if (= selected name)
+                    (nl_sb_bind_plain env frames name value entry)
+                  (let* ((local (nelisp_mirror_lookup_entry_owned env selected)))
+                    (if (and (/= local 0) (= (nl_sb_plain_entry_p local) 1))
+                        (nl_sb_bind_plain env frames selected value local)
+                      -1)))))))
+         (t -1))))
     (defun nl_sb_saved_default_match (item name buffer)
       ;; Shared query predicate; a private localized-default save has three slots.
       (if (and (= (nl_val_tag item) 8) (= (vector-len item) 3)
@@ -71257,16 +71255,12 @@ of DEFUN-NAMES in the unit's source (for persistent-install escape sites)."
                       (let* ((names (nelisp_frame_slot_raw_word fw 1)))
                         (if (= (logand names 1) 1) 0
                           (nl_sb_restore_list (- frames 32) names))))))))))))
-    ;; Write the mirror value slot in place when the entry exists.
-    ;; VAL may be an immediate WORD (from `nl_sb_restore_list'); the
-    ;; record setter stores one directly, and the rare no-entry path gets a
-    ;; materialised view since the lazy installer reads a 32-byte Sexp.
+    ;; The saved binding vector roots SYM and VAL. Both the existing cell
+    ;; and the lazy installer's vector setter can consume those WORDs.
     (defun nl_sb_set (env sym val)
       (let* ((entry (nelisp_mirror_lookup_entry (+ env 0) sym)))
         (if (= entry 0)
-            (nelisp_env_setv_mirror_lazy (+ env 0) sym
-              (if (= (logand val 1) 1) (nl_val_load val (alloc-bytes 32 8)) val)
-              (+ env 64))
+            (nelisp_env_setv_mirror_lazy (+ env 0) sym val (+ env 64))
           ;; Doc 226 D5/D9: the store converts or refuses a FORWARDED value
           ;; as GNU store_symval_forwarding does (data.c:1470); 1 after the
           ;; stashed signal.
@@ -71276,7 +71270,7 @@ of DEFUN-NAMES in the unit's source (for persistent-install escape sites)."
       ;; Return the existing setter status; list restore deliberately ignores it.
       (if (= (logand item 1) 1) 0
         (if (= (sexp-tag item) 8)
-            (nl_sb_set env (vector-ref-ptr item 0) (nl_vector_slot_word item 1))
+            (nl_sb_set env (nl_vector_slot_word item 0) (nl_vector_slot_word item 1))
           0)))
     (defun nl_sb_pop_saved_local (env aux)
       ;; UNWIRED restricted current-state path. 0 consumes one logical event
@@ -74449,10 +74443,8 @@ reached through its function cell would then skip its argument count silently."
         ;; the cell's own address: `ptr-read-u64', not the String-aware slot read).
         (let* ((direct (= (logand form 7) 2))
                (car-ptr (if direct (ptr-read-u64 (- form 2) 0) (extern-call nl_cons_car_word form)))
-               (cdr-ptr (if direct
-                            (let* ((d (ptr-read-u64 (- form 2) 8)))
-                              (if (= (logand d 7) 2) d (extern-call nl_cons_cdr_ptr form)))
-                          (extern-call nl_cons_cdr_ptr form)))
+               (cdr-ptr (if direct (ptr-read-u64 (- form 2) 8)
+                          (extern-call nl_cons_cdr_word form)))
                ;; record_in_backtrace (eval.c:2630): the activation record, written in
                ;; line (`nl_n4_push' for the first use and a full stack).
                (state (heap-read-u64 env 176))
