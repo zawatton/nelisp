@@ -8049,18 +8049,21 @@ it shares with cons and symbol blocks.")
       (if (= rc 0) object (nl_abi_fail rc 0)))
     ;; A lookup's legacy (status, private OUT box) as its word result.
 
-    ;; Doc 08 §8.16: symbol-name intern region.  A 64 MiB raw mmap (NOT a
+    ;; Doc 08 §8.16: symbol-name intern region.  A 65 MiB raw mmap (NOT a
     ;; chunk -> GC never walks it; interned buffers are permanent + invisible
     ;; to mark/sweep).  Control slots: +832 (268436288) = region base (0 =
     ;; disabled), +840 (268436296) = buffer bump.  Layout: [base, base+16MiB)
     ;; = open-addressing table (2^20 * 16 B), [base+16MiB, base+64MiB) = name
-    ;; buffer bump arena.  Both slots are in the rebase span so the chunk-arena
+    ;; buffer bump arena and the name cache.  [base+64MiB, base+65MiB)
+    ;; is one occupancy byte per table slot.  Images reconstruct occupancy
+    ;; from the intern records; these bytes are private to this mapping.
+    ;; Both control slots are in the rebase span so the chunk-arena
     ;; rewrite makes them nl_arena_base-relative; the 64MiB / 16MiB size
     ;; literals are < arena base so they stay literal.  Called from
     ;; `nl_arena_init' AFTER nl_arena_base is seeded.
     (defun nl_intern_region_init ()
-      (let ((rbase (let ((fx (nl_os_alloc_fixed 35185445830656 67108864)))
-                     (if (= fx 0) (syscall-direct 9 0 67108864 3 34 -1 0) fx))))
+      (let ((rbase (let ((fx (nl_os_alloc_fixed 35185445830656 68157440)))
+                     (if (= fx 0) (syscall-direct 9 0 68157440 3 34 -1 0) fx))))
         (if (< rbase 4096)
             0
           (seq
@@ -8406,7 +8409,7 @@ arm64 Linux has no legacy x86 numbering)."
 (defun nelisp-standalone--linux-aarch64-intern-region-init-form ()
   "Return arm64 Linux `nl_intern_region_init' (mmap=222)."
   '(defun nl_intern_region_init ()
-     (let ((rbase (syscall-direct 222 0 67108864 3 34 -1 0)))
+     (let ((rbase (syscall-direct 222 0 68157440 3 34 -1 0)))
        (if (< rbase 4096)
            0
          (seq
@@ -8430,7 +8433,7 @@ arm64 Linux has no legacy x86 numbering)."
 (defun nelisp-standalone--windows-intern-region-init-form ()
   "Return Windows `nl_intern_region_init' using VirtualAlloc(NULL, ...)."
   '(defun nl_intern_region_init ()
-     (let ((rbase (extern-call VirtualAlloc 0 67108864 12288 4)))
+     (let ((rbase (extern-call VirtualAlloc 0 68157440 12288 4)))
        (if (= rbase 0)
            0
          (seq
@@ -8580,7 +8583,7 @@ arm64 Linux has no legacy x86 numbering)."
 (defun nelisp-standalone--macos-intern-region-init-form ()
   "Return macOS `nl_intern_region_init' using Darwin mmap(NULL, ...)."
   '(defun nl_intern_region_init ()
-     (let ((rbase (syscall-direct 197 0 67108864 3 4098 -1 0)))
+     (let ((rbase (syscall-direct 197 0 68157440 3 4098 -1 0)))
        (if (< rbase 4096)
            0
          (seq
@@ -37136,31 +37139,28 @@ bytes are written into a fresh 8-byte buffer instead."
                        (setq ok 0)))
                  (setq ok 0)))))
          ok)))
-    ;; The unfiltered walk visits the same slots in the same order. Check
-    ;; aligned groups once so a live slot does not cause the remaining group
-    ;; to be re-read as a series of overlapping groups.
-    (defun wf_obarray_next_symbol_slot (slot end)
-      (let* ((match end))
+    ;; Read eight occupancy bytes at a time without touching the sparse
+    ;; name table.  Reload the current word on entry: the preceding callback
+    ;; may have interned or uninterned a name in this group.
+    (defun wf_obarray_next_symbol_slot (slot base end)
+      (let* ((index (+ base 67108864))
+             (offset (sar (- slot base) 4))
+             (group (logand offset -8))
+             (limit (sar (- end base) 4))
+             (word (logand (ptr-read-u64 index group)
+                          (shl -1 (* (logand offset 7) 8)))))
         (seq
-         (while (< slot end)
-           (if (if (= (logand slot 127) 0)
-                   (if (<= (+ slot 128) end)
-                       (= (logior
-                           (logior (ptr-read-u64 slot 0) (ptr-read-u64 slot 16))
-                           (logior
-                            (logior (ptr-read-u64 slot 32) (ptr-read-u64 slot 48))
-                            (logior
-                             (logior (ptr-read-u64 slot 64) (ptr-read-u64 slot 80))
-                             (logior (ptr-read-u64 slot 96) (ptr-read-u64 slot 112)))))
-                          0)
-                     0)
-                 0)
-               (setq slot (+ slot 128))
-             (let* ((len (ptr-read-u64 slot 0)))
-               (if (if (> len 0) (= (logand len 4611686018427387904) 0) 0)
-                   (seq (setq match slot) (setq slot end))
-                 (setq slot (+ slot 16))))))
-         match)))
+         (while (if (= word 0) (< (+ group 8) limit) 0)
+           (seq (setq group (+ group 8))
+                (setq word (ptr-read-u64 index group))))
+         (if (= word 0) end
+           (seq
+            (if (= (logand word 4294967295) 0)
+                (seq (setq group (+ group 4)) (setq word (sar word 32))) 0)
+            (if (= (logand word 65535) 0)
+                (seq (setq group (+ group 2)) (setq word (sar word 16))) 0)
+            (if (= (logand word 255) 0) (setq group (+ group 1)) 0)
+            (+ base (* group 16)))))))
     ;; Every vacant group skips four slots. This leaf scan keeps the raw
     ;; cursor separate from the result builder and runs without a safepoint.
     (defun wf_obarray_next_match (slot end bytes n first)
@@ -37243,7 +37243,9 @@ bytes are written into a fresh 8-byte buffer instead."
                  (setq bytes (nl_bi_strptr (heap-read-u64 roots 40)))
                  (while (if (= status 0) (if (= base 0) 0 (< slot end)) 0)
                    (seq
-                    (setq slot (wf_obarray_next_match slot end bytes n first))
+                    (setq slot (if (= n 0)
+                                   (wf_obarray_next_symbol_slot slot base end)
+                                 (wf_obarray_next_match slot end bytes n first)))
                     (if (< slot end)
                         (seq
                          (if (= (nl_intern_slot_unbound_marker_p slot) 1) 0
@@ -37349,7 +37351,7 @@ bytes are written into a fresh 8-byte buffer instead."
                  ;; Skip vacant groups without materializing symbols, keeping
                  ;; slot order and re-reading the filter after each callback.
                  (setq slot (cond
-                             ((= filter 3) (wf_obarray_next_symbol_slot slot end))
+                             ((= n 0) (wf_obarray_next_symbol_slot slot base end))
                              ((if (= n 0) 0 (= fold 1))
                               (wf_obarray_next_folded_match slot end bytes n))
                              (t (wf_obarray_next_match
@@ -63743,7 +63745,9 @@ Keep this source-only boundary usable by Windows preflight and host controls."
                             ;; i.e. what the former full-table walk did).
                             (ptr-write-u64 sl 8
                                            (if (= w0 0) (ptr-read-u64 r 16)
-                                             (+ (ptr-read-u64 r 16) (- ib oldib)))))))
+                                             (+ (ptr-read-u64 r 16) (- ib oldib))))
+                            (if (and (> w0 0) (= (logand w0 4611686018427387904) 0))
+                                (nl_intern_set_occupied ib sl 1) 0))))
                    (setq i (+ i 1))))))
            0)
          (nl_cold_zero scratch
@@ -63792,6 +63796,7 @@ Keep this source-only boundary usable by Windows preflight and host controls."
        (nl_cold_zero ds slen)
        (nl_cold_zero tbl (+ (* tlen 8) 64))
        (nl_cold_zero ib (if (< isz 64) 64 isz))
+       (nl_cold_zero (+ ib 67108864) 1048576)
        0))
     ;; The loader reads the image over chunk 0 from DS = base+1024 up, but the
     ;; startup code has already bump-allocated live objects there (the cursor
@@ -63925,7 +63930,7 @@ Keep this source-only boundary usable by Windows preflight and host controls."
           ;; NELISP_COLD_FORCE_RELOCATE=1: also give the intern region a
           ;; kernel-chosen base so both rebase deltas are non-zero.
           (defun nl_cold_move_intern ()
-            (let ((rb (syscall-direct 9 0 67108864 3 34 -1 0))
+            (let ((rb (syscall-direct 9 0 68157440 3 34 -1 0))
                   (b (heap-read-u64 (data-addr nl_arena_base) 0)))
               (if (< rb 4096) (nl_os_alloc_fail)
                 (seq (ptr-write-u64 (+ b 832) 0 rb)
