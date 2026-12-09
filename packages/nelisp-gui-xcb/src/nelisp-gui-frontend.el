@@ -58,6 +58,10 @@
 (defvar nemacs-main--single-key-cache nil)
 (defvar nemacs-main--single-key-cache-map nil)
 (defvar nelisp-gui-frontend--paint-needed t)
+(defvar nelisp-gui-frontend--startup-paint-complete nil
+  "Whether the first full GUI paint has returned from Pango.")
+(defvar nelisp-gui-frontend--startup-face-pass-complete nil
+  "Whether the full XCB face-spec pass ran after the first event-loop paint.")
 (defvar nelisp-gui-frontend--tool-bar-cache-dirty nil)
 (defvar nelisp-gui-frontend--logged-echo nil
   "Echo-area text last reported on the GUI diagnostic stream.")
@@ -663,18 +667,27 @@ gui_consider_frame_title, xfns.c x_set_name and x_set_title): the frame's
           (nelisp-gui-xcb-set-title nelisp-gui-frontend--xcb (substring-no-properties title))
         (error nil)))))
 
+(defun nelisp-gui-frontend--startup-trace (code)
+  "Forward fixed startup event CODE to the opt-in stderr timeline."
+  (when (fboundp 'nemacs-main--startup-trace)
+    (nemacs-main--startup-trace code)))
+
 (defun nelisp-gui-frontend--paint ()
+  (nelisp-gui-frontend--startup-trace 'PA)
   (nelisp-gui-frontend--update-title)
   (let ((collections (and nelisp-gui-frontend--timing (nelisp-gui-frontend--gc-counter)))
         (start (and nelisp-gui-frontend--timing (float-time)))
-        (redisplay-before nelisp-gui-frontend--timing-redisplay))
+        (redisplay-before nelisp-gui-frontend--timing-redisplay)
+        (first-display-paint (not nelisp-gui-frontend--startup-paint-complete)))
     (let* ((w (emacs-window-selected-window)) (buf (emacs-window-window-buffer w)))
       ;; Public window API synchronizes its cached point with the shared buffer.
       (when (eq buf (nelisp-ec-current-buffer))
         (emacs-window-set-window-point w (nelisp-ec-point)))
       (when (eq buf (current-buffer)) (set-window-point w (point)))
-      (let* ((families (nelisp-gui-pango-paint nelisp-gui-frontend--renderer
-                                               nelisp-gui-frontend--redisplay))
+      (let* ((families
+              (let ((emacs-redisplay--ml-defer-cold-count nil))
+                (nelisp-gui-pango-paint nelisp-gui-frontend--renderer
+                                        nelisp-gui-frontend--redisplay)))
              (m (or (emacs-redisplay-glyph-matrix
                      nelisp-gui-frontend--redisplay w)
                     (nelisp-gui-pango--redisplay-window-matrix
@@ -688,6 +701,13 @@ gui_consider_frame_title, xfns.c x_set_name and x_set_title): the frame's
         (when nelisp-gui-frontend--metrics-fixture
           (nelisp-gui-pango--ensure-cells nelisp-gui-frontend--renderer)
           (nelisp-gui-metrics-snapshot))
+        (when first-display-paint
+          (setq nelisp-gui-frontend--startup-paint-complete t)
+          (nelisp-gui-frontend--startup-trace 'P)
+          (let* ((frame (emacs-frame-selected-frame))
+                 (chrome (or (> (emacs-frame-menu-bar-lines frame) 0)
+                             (> (emacs-frame-tool-bar-pixel-height frame) 0))))
+            (nelisp-gui-frontend--startup-trace (if chrome 'C 'N))))
         (princ (format "GUI-PAINT|window=%d|point=%d|cursor=%S|families=%S|cairo=0|start=%d|popup=%S|\n"
                        (aref nelisp-gui-frontend--xcb 1) (nelisp-gui-frontend--point)
                        (and m (emacs-redisplay-glyph-matrix-cursor m)) families
@@ -700,7 +720,14 @@ gui_consider_frame_title, xfns.c x_set_name and x_set_title): the frame's
             (setq nelisp-gui-frontend--logged-echo echo)
             (princ (format "GUI-ECHO|text=%S|\n" (or echo ""))))))
       (setq nelisp-gui-frontend--paint-needed nil
-            nelisp-gui-frontend--paint-deadline nil))
+            nelisp-gui-frontend--paint-deadline nil)
+      (when (and first-display-paint
+                 (fboundp 'emacs-redisplay--ml-complete-deferred-line-counts)
+                 (emacs-redisplay--ml-complete-deferred-line-counts))
+        ;; This exact count runs after Cairo/XCB flushed the first frame. The
+        ;; normal startup repaint below picks up the corrected mode-line text.
+        (setq nelisp-gui-frontend--paint-needed t
+              nelisp-gui-pango-force-paint t)))
     (when start
       (when collections (setq nelisp-gui-frontend--timing-collections
                               (+ nelisp-gui-frontend--timing-collections
@@ -946,6 +973,7 @@ paints here.  Echo-area messages repaint at most every 0.2 s."
              (not (bound-and-true-p inhibit-redisplay))
              (not (plist-get nelisp-gui-frontend--state :failure))
              nelisp-gui-frontend--renderer)
+    (nelisp-gui-frontend--startup-trace 'SR)
     (let ((now (float-time)))
       ;; Echo-area messages repaint at most once a second, without forcing a
       ;; full repaint (GNU redraws only the echo area for `message').
@@ -962,6 +990,7 @@ paints here.  Echo-area messages repaint at most every 0.2 s."
   (unless (or nelisp-gui-frontend--painting
               (bound-and-true-p inhibit-redisplay)
               (plist-get nelisp-gui-frontend--state :failure))
+    (nelisp-gui-frontend--startup-trace 'RN)
     (if nelisp-gui-frontend--in-loop
         ;; redisplay_internal is also called from timers and process filters.
         ;; The Pango painter consumes row damage, so an unchanged follow-up
@@ -989,6 +1018,8 @@ window-system frame it will be displayed in (prompts, fonts, frame size).
 `nelisp-gui-frontend-run' calls it when startup did not.  Idempotent.
 Return non-nil when the frame is open."
   (unless nelisp-gui-frontend--state
+    (setq nelisp-gui-frontend--startup-paint-complete nil
+          nelisp-gui-frontend--startup-face-pass-complete nil)
     (nelisp-gui-frontend--prepare-redisplay)
     (let* ((frame (emacs-frame-selected-frame))
            (cols (emacs-frame-width frame)) (lines (emacs-frame-height frame))
@@ -1298,35 +1329,63 @@ Open the frame first unless startup already did (`nelisp-gui-frontend-open')."
         (condition-case err
             (progn
               (nelisp-gui-frontend-open)
-              (setq nelisp-gui-frontend--in-loop t)
-              (advice-remove 'message #'nelisp-gui-frontend--startup-redisplay)
               (setq failure (plist-get nelisp-gui-frontend--state :failure))
               (unless failure
-                ;; Mapping has already generated Expose/Focus events. Consume
-                ;; those before the first complete paint, so READY does not
-                ;; announce a frame with an obsolete full repaint queued.
-                ;; Startup notifications are a finite setup batch, not paced
-                ;; keyboard input. Let map/expose/focus reach the first paint.
-                (let ((nelisp-gui-frontend-maximum-pump-time 1.0))
-                  (nelisp-gui-frontend--pump))
-                (while (emacs-command-loop-pending-p) (nelisp-gui-frontend--timing-dispatch))
-                (nelisp-gui-frontend--paint)
-                (let ((buffer (emacs-window-window-buffer (emacs-window-selected-window))))
-                  (princ (format "GUI-STARTUP|buffer=%S|major=%S|mode=%S|\n"
-                                 (if (nelisp-ec-buffer-p buffer) (nelisp-ec-buffer-name buffer)
-                                   (buffer-name buffer))
-                                 major-mode mode-name)))
-                ;; Exercise external pointer lifetimes while fonts/layouts are
-                ;; active.  This is a test probe (the S3.2 gate asks for it):
-                ;; a full collection here cost ~9 s on every daily launch, and
-                ;; GNU does not collect before its first command loop.
+                ;; E marks entry to the startup pump/paint loop.  D marks
+                ;; when read-char-style dispatch becomes eligible below.
+                (nelisp-gui-frontend--startup-trace 'E)
                 (let ((collect (equal (getenv "NELISP_GUI_STARTUP_GC") "1")))
-                  (when collect
-                    (let ((start (and nelisp-gui-frontend--timing (float-time))))
-                      (garbage-collect)
-                      (when start
-                        (princ (format "GUI-GC-TIME|explicit=%.6f|\n" (- (float-time) start))))))
-                  (nelisp-gui-frontend--paint)
+                  ;; Mapping and the toolbar resize queue Expose/Focus events.
+                  ;; Drain only a short setup batch; queued keys remain
+                  ;; undispatched until after the complete startup frame.
+                  (let ((emacs-timer--defer-pending t))
+                    ;; Resolve the default toolbar's deferred geometry before
+                    ;; the first frame.  Its timer must not decide whether the
+                    ;; initial paint contains the toolbar.
+                    (nelisp-gui-frontend--realize-initial-toolbar
+                     (emacs-frame-selected-frame))
+                    (nelisp-gui-frontend--startup-trace 'B0)
+                    (let ((nelisp-gui-frontend-maximum-pump-time 0.05))
+                      (nelisp-gui-frontend--pump))
+                    (nelisp-gui-frontend--startup-trace 'B1)
+                    ;; GNU paints before read-char services due timers.  Keep
+                    ;; them pending through the first paint and its face fixup.
+                    (nelisp-gui-frontend--startup-trace 'LP)
+                    (nelisp-gui-frontend--paint)
+                    (unless nelisp-gui-frontend--startup-face-pass-complete
+                      (setq nelisp-gui-frontend--startup-face-pass-complete t)
+                      (when (and (fboundp 'nemacs-main--recalc-xcb-frame-face-specs)
+                                 (fboundp 'selected-frame)
+                                 (fboundp 'emacs-frame-selected-frame))
+                        (nelisp-gui-frontend--startup-trace 'FS)
+                        (nemacs-main--recalc-xcb-frame-face-specs
+                         (selected-frame) (emacs-frame-selected-frame))
+                        (nelisp-gui-frontend--startup-trace 'FE)
+                        (setq nelisp-gui-frontend--paint-needed t
+                              nelisp-gui-pango-force-paint t)))
+                    (let ((buffer (emacs-window-window-buffer
+                                   (emacs-window-selected-window))))
+                      (princ (format "GUI-STARTUP|buffer=%S|major=%S|mode=%S|\n"
+                                     (if (nelisp-ec-buffer-p buffer)
+                                         (nelisp-ec-buffer-name buffer)
+                                       (buffer-name buffer))
+                                     major-mode mode-name)))
+                    (when collect
+                      ;; Exercise external pointer lifetimes after the frame
+                      ;; is visible; this probe can collect for several seconds.
+                      (let ((start (and nelisp-gui-frontend--timing (float-time))))
+                        (garbage-collect)
+                        (when start
+                          (princ (format "GUI-GC-TIME|explicit=%.6f|\n"
+                                         (- (float-time) start))))))
+                    (nelisp-gui-frontend--paint))
+                  ;; E is the point where read-char-style dispatch begins:
+                  ;; the first complete frame is already flushed.
+                  (setq nelisp-gui-frontend--in-loop t)
+                  (advice-remove 'message #'nelisp-gui-frontend--startup-redisplay)
+                  (nelisp-gui-frontend--startup-trace 'D)
+                  (while (emacs-command-loop-pending-p)
+                    (nelisp-gui-frontend--timing-dispatch))
                   (princ (format "GUI-READY|backend=xcb|shared-loop=%S|gc=%d\n"
                                  (if (nelisp-gui-frontend--pure-buffer-p)
                                      'emacs-command-loop-key-dispatch-run-plan
