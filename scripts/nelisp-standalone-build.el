@@ -41007,7 +41007,13 @@ bytes are written into a fresh 8-byte buffer instead."
       ;; Lookup is by the installed object, including aliases. Unusual hash
       ;; tables and public interactive-form properties go through Lisp.
       (let* ((spec (if (= specs 3) 3
-                     (nl_directcall_hash_get_leaf_w fun specs 3))))
+                     (let* ((cached (nl_directcall_hash_get_leaf_w fun specs 3)))
+                       (if (/= cached 0) cached
+                         (if (if (= (bf_hash_table_p_raw specs) 1)
+                                 (= (nl_ht_custom_function_w specs 2) 3) 0)
+                             (let* ((entry (nl_ht_find_in specs fun)))
+                               (if (= entry 0) 3 (nl_ht_entry_value specs entry)))
+                           0))))))
         (if (= spec 0) 0
           (if (/= spec 3) 7
             (let* ((symbol original) (tag (nl_val_tag symbol)) (answer 3))
@@ -41035,42 +41041,58 @@ bytes are written into a fresh 8-byte buffer instead."
          ((/= (m5_fx_builtin_name fun 0) 0)
           (bf_commandp_no_slot_w original fun specs (nl_vector_slot_word keys 0) env))
          (t 3))))
-    (defun bf_commandp_tagged_w (args env _pad)
-      (let* ((original (wf_arg_word args 0)) (keyboard (wf_arg_word args 1))
-             (specs (wf_arg_word args 2)) (keys (wf_arg_word args 3))
+    ;; Pure classification shared with the obarray completion walker.
+    ;; Zero schedules the reference for OClosures and unusual function cells.
+    (defun bf_commandp_common_w (fun keyboard)
+      (if (= fun 0) 0
+        (let* ((tag (nl_val_tag fun)))
+          (cond
+           ((= tag 17) (if (> (record-slot-count fun) 5) 7 0))
+           ((or (= tag 5) (= tag 6) (= tag 8) (= tag 14) (= tag 15))
+            (if (or (= keyboard 0) (= keyboard 3)) 7 3))
+           ((or (= tag 7) (= tag 18) (= tag 20) (= tag 23)) 0)
+           (t 3)))))
+    (defun bf_commandp_detail_w (original fun specs keys env)
+      (if (or (= fun 0) (/= (nl_val_tag keys) 8)) 0
+        (if (/= (nl_vector_length keys) 4) 0
+          (let* ((tag (nl_val_tag fun)) (property (nl_vector_slot_word keys 0)))
+            (cond
+             ((= tag 17)
+              (if (and (> (record-slot-count fun) 4)
+                       (= (bf_commandp_docstring_p (nl_record_slot_word fun 4)) 0))
+                  0
+                (bf_commandp_no_slot_w original fun specs property env)))
+             ((= tag 23)
+              (let* ((body (nl_cons_cdr_word (nl_closure_formals_tail (nl_cl_unwrap fun)))))
+                (if (= (nl_closure_iform_p (nl_closure_after_doc body)) 1) 7
+                  (if (and (= (nl_closure_doc_p body) 1)
+                           (= (bf_commandp_docstring_p (nl_closure_doc_value_w body 0)) 0))
+                      0
+                    (bf_commandp_no_slot_w original fun specs property env)))))
+             ((= tag 7) (bf_commandp_cons_w original fun specs keys env))
+             ((= tag 20)
+              (if (= (logand fun 7) 6)
+                  (bf_commandp_no_slot_w original (ptr-read-u64 (- fun 6) 8)
+                                        specs property env)
+                0))
+             ((= tag 18) (bf_commandp_no_slot_w original fun specs property env))
+             (t 0))))))
+    (defun bf_commandp_w (args env _pad)
+      (let* ((original (wf_arg_word args 0))
              (fun (bf_commandp_resolve_w original env))
-             (answer
-              (if (or (= fun 0) (/= (nl_val_tag keys) 8)) 0
-                (if (/= (nl_vector_length keys) 4) 0
-                  (let* ((tag (nl_val_tag fun)))
-                    (cond
-                     ((or (= tag 5) (= tag 6) (= tag 8) (= tag 14) (= tag 15))
-                      (if (= keyboard 3) 7 3))
-                     ((= tag 17)
-                      (let* ((size (record-slot-count fun)))
-                        (if (> size 5) 7
-                          (if (and (> size 4)
-                                   (= (bf_commandp_docstring_p (nl_record_slot_word fun 4)) 0))
-                              0
-                            (bf_commandp_no_slot_w original fun specs (nl_vector_slot_word keys 0) env)))))
-                     ((= tag 23)
-                      (let* ((body (nl_cons_cdr_word (nl_closure_formals_tail (nl_cl_unwrap fun)))))
-                        (if (= (nl_closure_iform_p (nl_closure_after_doc body)) 1) 7
-                          (if (and (= (nl_closure_doc_p body) 1)
-                                   (= (bf_commandp_docstring_p (nl_closure_doc_value_w body 0)) 0))
-                              0
-                            (bf_commandp_no_slot_w original fun specs (nl_vector_slot_word keys 0) env)))))
-                     ((= tag 7) (bf_commandp_cons_w original fun specs keys env))
-                     ((= tag 20)
-                      (if (= (logand fun 7) 6)
-                          (bf_commandp_no_slot_w original (ptr-read-u64 (- fun 6) 8)
-                                                specs (nl_vector_slot_word keys 0) env)
-                        0))
-                     ((= tag 18)
-                      (bf_commandp_no_slot_w original fun specs (nl_vector_slot_word keys 0) env))
-                     (t 3)))))))
-        ;; Lisp fixnum zero distinguishes a decline from nil.
-        (if (= answer 0) 1 answer)))
+             (answer (bf_commandp_common_w fun (wf_arg_word args 1))))
+        (if (/= answer 0) answer
+          (let* ((view (nl_call_scratch env)))
+            (seq
+             (sexp-write-symbol-lit view "nelisp--command-implementation-specs")
+             (let* ((specs (nl_sym_find_value_w env view 0))
+                    (keys (wf_cmpl_var_w env 3255381746650998126 8098719394645765987
+                                        495957928749 21))
+                    (detail (bf_commandp_detail_w original fun specs keys env)))
+               (if (/= detail 0) detail
+                 ;; nelisp--commandp-reference
+                 (wf_slow_named_w args env 3255381746650998126 8098719394645765987
+                                  7954890096655036973 25955 26))))))))
     ;; GNU Ffunctionp inspects tagged callable objects and follows symbol
     ;; indirection without loading autoloads (native surface clauses 1, 2).
     ;; Carry one Brent checkpoint for aliases so malformed internal cycles
@@ -44881,7 +44903,7 @@ into that constant unconditionally is what broke every aarch64 build."
     ((:lit "consp")    :word . (if (= (heap-sexp-tag-word (wf_arg_word args 0)) 7) 7 3))
     ((:lit "atom")     :word . (if (= (heap-sexp-tag-word (wf_arg_word args 0)) 7) 3 7))
     ((:lit "functionp") :word . (bf_functionp_w args env 0))
-    ((:lit "nelisp--commandp-tagged") :word . (bf_commandp_tagged_w args env 0))
+    ((:lit "commandp") :word . (bf_commandp_w args env 0))
     ;; NativeSubr has its own tag; the legacy builtin cons remains accepted.
     ((:lit "subrp")    :word . (let* ((obj (wf_arg_ptr args 0)))
                            (if (= (sexp-tag obj) 18)
@@ -45661,7 +45683,7 @@ the name path costs time, never an answer)."
 (defconst nelisp-standalone--applyfn-bf-builtins
   '("consp" "atom" "subrp" "stringp" "symbolp" "symbol-with-pos-p" "integerp" "natnump" "numberp" "floatp" "sin" "cos" "tan" "asin" "acos" "atan" "exp" "log" "sqrt" "float" "logb" "ffloor" "fceiling" "ftruncate" "fround" "nelisp--pow" "sxhash-eq" "sxhash-equal" "sxhash-eql"
     "nelisp--float-word-half"
-    "nelisp--commandp-tagged"
+    "commandp"
     "nl--read-int" "nl--int-token-p" "nl--read-float-token" "nl--nthcdr"
     "byte-code" "byte-code-function-p" "make-byte-code" "fetch-bytecode" "make-closure"
     "arrayp" "sequencep" "bufferp" "markerp"
@@ -46743,7 +46765,7 @@ backtrace printer needed `m5_prin1' and its own transitive closure.")
       symbol-function symbol-name symbol-value symbol-with-pos-p symbolp thread-spawn
       unibyte-string-p vectorp zerop)
     ((1 . 2)
-      delete-char
+      commandp delete-char
       atan butlast ceiling eval featurep floor intern intern-soft last log make-char-table
       nelisp--debug-switch nelisp--gc-diag nelisp--eval-source-string
       nelisp--syscall-read-file nelisp-socket-accept
@@ -46805,8 +46827,7 @@ backtrace printer needed `m5_prin1' and its own transitive closure.")
     ((3 . 6)
       nelisp--native-subr-create)
     ((4 . 4)
-      nelisp--native-pin-copy-v2 nelisp--base64-encode nelisp--bv-binop nelisp--bv-count
-      nelisp--commandp-tagged)
+      nelisp--native-pin-copy-v2 nelisp--base64-encode nelisp--bv-binop nelisp--bv-count)
     ((4 . many)
       make-byte-code)
     ((5 . 5)
@@ -54087,7 +54108,7 @@ value (matches the binary's M8 read+eval-loop driver)."
     ;; / signal-error (the names back the breadth arms in the reader applyfn).
     "consp" "atom" "subrp" "stringp" "symbolp" "symbol-with-pos-p" "integerp" "natnump" "numberp" "floatp" "sxhash-eq" "sxhash-equal" "sxhash-eql"
     "nl--read-int" "nl--int-token-p" "nl--read-float-token" "nl--nthcdr"
-    "nelisp--commandp-tagged"
+    "commandp"
     "byte-code" "byte-code-function-p" "make-byte-code" "fetch-bytecode" "make-closure"
     "arrayp" "sequencep" "bufferp" "markerp"
     "vectorp" "listp" "nlistp" "zerop" "set" "makunbound" "symbol-value" "symbol-function" "fboundp" "functionp" "boundp" "featurep" "provide" "require"

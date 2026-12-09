@@ -29225,20 +29225,6 @@ function with `&rest' args, or `unevalled' for a special form."
 
 (defconst nelisp--commandp-keys [interactive-form interactive lambda autoload])
 
-(unless (fboundp 'commandp)
-  (defun commandp (function &optional for-call-interactively)
-    "Return non-nil if FUNCTION makes provisions for interactive calling.
-A symbol is a command if its function definition is a command.
-If FOR-CALL-INTERACTIVELY is non-nil, exclude keyboard macros."
-    (let ((answer (if (fboundp 'nelisp--commandp-tagged)
-                      (nelisp--commandp-tagged function for-call-interactively
-                                               nelisp--command-implementation-specs
-                                               nelisp--commandp-keys)
-                    0)))
-      (if (eq answer 0)
-          (nelisp--commandp-reference function for-call-interactively)
-        answer))))
-
 ;; ---- Doc 22 reader-core gap fix A9 + with-output-to-string ----
 ;;
 ;; native princ/prin1/terpri ignore a buffer/function STREAM and the
