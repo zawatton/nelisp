@@ -23,6 +23,7 @@
 (defvar nelisp-comp-limple--constants)
 (defvar nelisp-comp-limple--relocations)
 (defvar nelisp-comp-limple--call-width)
+(defvar nelisp-comp-limple--unit-targets)
 (defvar nelisp-comp-backend--operator-lowerers)
 
 (defun nelisp-comp-limple--error (reason)
@@ -82,16 +83,26 @@
   label)
 
 (defun nelisp-comp-limple--call (form destination)
-  (let ((callee (cadr form))
-        (arguments (cddr form)))
-    (unless (memq (car form) '(call callref))
-      (nelisp-comp-limple--error "Direct LIMPLE calls are unsupported"))
+  (let* ((direct (memq (car form) '(direct-call direct-callref)))
+         (callee (cadr form))
+         (arguments (cddr form))
+         (dynamic (and (eq callee 'funcall) (pop arguments)))
+         (name (cond
+                (direct (car (rassoc callee nelisp-comp-limple--unit-targets)))
+                ((and (comp-mvar-p dynamic) (comp-cstr-imm-vld-p dynamic))
+                 (comp-cstr-imm dynamic))
+                (dynamic nil)
+                (t callee)))
+         (unit-target (and name (cl-position name nelisp-comp-limple--unit-targets
+                                             :key #'car))))
+    (when (and direct (null unit-target))
+      (nelisp-comp-limple--error "Direct call has no unique named definition"))
     (unless (and (symbolp callee)
                  (not (memq callee nelisp-comp-limple--runtime-helpers)))
-      (nelisp-comp-limple--error "LIMPLE call needs an unsupported runtime helper"))
-    (let* ((dynamic (and (eq callee 'funcall) arguments))
-           (primitive
-            (when (and destination (not dynamic))
+      (unless (and direct unit-target)
+        (nelisp-comp-limple--error "LIMPLE call needs an unsupported runtime helper")))
+    (let* ((primitive
+            (when (and destination (not dynamic) (not unit-target))
               (cond
                ((eql (length arguments)
                      (cadr (assq callee nelisp-eln-limple-code--fixnum-operations)))
@@ -99,7 +110,9 @@
                ((and (= (length arguments) 1)
                      (memq callee nelisp-eln-limple-code--list-operations))
                 'list-op))))
-           (target (cond (dynamic (nelisp-comp-limple--value (pop arguments)))
+           (target (cond (unit-target
+                          (nelisp-comp-limple--relocation-root (cons 'literal name)))
+                         (dynamic (nelisp-comp-limple--value dynamic))
                          (primitive
                           (nelisp-comp-limple--relocation-root (cons 'primitive callee)))
                          (t (nelisp-comp-limple--constant callee)))))
@@ -109,7 +122,9 @@
         (pcase primitive
           ('fixnum (list 'fixnum callee destination target slots))
           ('list-op (list 'list-op callee destination target (car slots)))
-          (_ (list 'invoke destination target slots)))))))
+          (_ (if unit-target
+                 (list 'invoke-unit destination target slots unit-target)
+               (list 'invoke destination target slots))))))))
 
 (defun nelisp-comp-limple--insn (instruction)
   (let ((nelisp-comp-limple--instruction instruction)
@@ -219,18 +234,37 @@
               :minimum minimum :maximum (if rest -1 nonrest)
               :arity nelisp-comp-limple--arity :nargs nargs :rest rest
               :call call :result result :count count
+              :direct-entry (and (rassoc (comp-func-c-name function)
+                                          nelisp-comp-limple--unit-targets) t)
               :relocations (nreverse nelisp-comp-limple--relocations)
               :blocks (nreverse body))))))
 
 (defun nelisp-comp-limple-unit (context)
   "Return the machine lowering input for every function in finalized CONTEXT."
   (let ((nelisp-comp-limple--context context)
+        (nelisp-comp-limple--unit-targets nil)
+        (names (make-hash-table :test 'eq))
         functions)
     (when (comp-ctxt-with-late-load context)
       (signal 'native-ice '("LIMPLE late-load entries are unsupported")))
+    (maphash (lambda (export function)
+               (let ((name (comp-func-name function)))
+                 (when (and name (symbolp name)
+                            (eq name (intern-soft (symbol-name name)))
+                            (not (member export '("top_level_run" "late_top_level_run"))))
+                   (puthash name (if (gethash name names) t export) names))))
+             (comp-ctxt-funcs-h context))
+    (maphash (lambda (name export)
+               (when (stringp export)
+                 (push (cons name export) nelisp-comp-limple--unit-targets)))
+             names)
     (maphash (lambda (_export function)
                (push (nelisp-comp-limple--function function) functions))
              (comp-ctxt-funcs-h context))
+    (let ((top (cl-find "top_level_run" functions :key (lambda (plan) (plist-get plan :export))
+                        :test #'equal)))
+      (when top
+        (setcdr (last top) (list :unit-targets nelisp-comp-limple--unit-targets))))
     (list :functions (nreverse functions)
           :persistent (vconcat (comp-data-container-l (comp-ctxt-d-default context)))
           :ephemeral (vconcat (comp-data-container-l (comp-ctxt-d-ephemeral context)))

@@ -59646,7 +59646,8 @@ one bounded copy loop. Other targets retain the original chunk defuns, using CHU
    '("nl_exit_values")
    ;; Step D (pending batch build): buffer leaves for native code, provided by
    ;; `nl_native_buf_leaf' in nelisp-cc-fx-call-primitives.  Appended.
-   '("nl_native_buf_leaf" "nl_native_buf_rec"))
+   '("nl_native_buf_leaf" "nl_native_buf_rec")
+   '("nl_native_unit_call_v2"))
   "Runtime symbols the in-process loader can point a stub at.
 
 A stub is `movabs rax, ADDR; jmp rax', and ADDR comes from `data-addr',
@@ -69559,6 +69560,68 @@ patches operate on the same combiner-apply source.  Keeps lisp/ pristine."
 (defun nl_apply_rooted_subr_frame (func args packed-argc env out)
   (nl_abi_word_to_rc
    (nl_apply_rooted_subr_frame_w func args packed-argc env 0) out))
+
+;; The LIMPLE loader owns TARGET, which pairs an authenticated code entry
+;; with its registered subr. Generated callers check the live function WORD
+;; first. Arguments and all four result slots are in the active parent bank.
+(defun nl_native_unit_call_v2 (env parent target first argc result)
+  (let* ((control (data-addr nl_root_pin_control))
+         (top (ptr-read-u64 control 24))
+         (out (+ parent (* result 32))))
+    (if (or (= parent 0) (/= parent (ptr-read-u64 control 16))
+            (/= env (ptr-read-u64 control 8))
+            (< first 1) (< argc 0) (< result 1)
+            (> (+ out 128) top)
+            (> (+ parent (* (+ first argc) 32)) out))
+        2
+      (let* ((arity (ptr-read-u64 target 24))
+             (template (ptr-read-u64 target 48))
+             (args (+ parent (* first 32))))
+        (if (or (= template 0) (/= argc arity))
+            ;; Optional/nargs/rest preparation and per-frame mutable poll
+            ;; state use the existing activation path, after direct resolution.
+            (let ((word (nl_apply_rooted_subr_frame_w
+                         (ptr-read-u64 target 8) args argc env 0)))
+              (if (/= word 0)
+                  (seq (wf_word_store_out out word) 0)
+                (let* ((arena (heap-read-u64 (data-addr nl_arena_base) 0))
+                       (kind (heap-read-u64 arena 16)))
+                  (if (or (= kind 1) (= kind 2))
+                      (seq (wf_write_int (+ out 32) kind)
+                           (wf_word_store_out (+ out 64) (nl_exit_tag_w))
+                           (wf_word_store_out (+ out 96) (nl_exit_val_w))
+                           (ptr-write-u64 arena 16 0)
+                           (+ 1025 result))
+                    2))))
+          (let* ((count (ptr-read-u64 target 32))
+                 (region (data-addr nl_root_pin_region))
+                 (next (+ top 32 (* count 32))))
+            (if (or (< count 1) (> count 255) (> next (+ region 524288))) 3
+              (let* ((child (nl_root_pin_begin_v2 env))
+                     (answer 2))
+                (if (= child 0) 3
+                  (let* ((base (+ top 32))
+                         (copy (ptr-read-u64 target 56))
+                         (entry (ptr-read-u64 target 16))
+                         (exit (ptr-read-u64 target 40)))
+                    ;; Use the loader's non-allocating memcpy to seed the
+                    ;; child bank. The parent holds operands and the unit
+                    ;; holds constants until the filled extent is published.
+                    (seq
+                     (call-ptr copy base template (* count 32) 0 0 0)
+                     (if (> argc 0)
+                         (call-ptr copy (+ base 32) args (* argc 32) 0 0 0) 0)
+                     (ptr-write-u64 control 24 next)
+                     (let ((status (call-ptr entry env child arity count argc base)))
+                       (if (and (>= status 512) (< status (+ 512 count)))
+                           (seq (call-ptr copy out (+ base (* (- status 512) 32)) 32 0 0 0)
+                                (setq answer 0))
+                         (if (= status (+ 1024 exit))
+                             (seq (call-ptr copy (+ out 32) (+ base (* exit 32)) 96 0 0 0)
+                                  (setq answer (+ 1025 result)))
+                           0)))
+                     (if (= (nl_root_pin_end_v2 env child) 1) answer 2))))))))))))
+
 (defun bf_make_rooted_subr (args out env)
   (let* ((d (wf_arg_ptr args 0)) (name (wf_arg_ptr args 1))
          (module (wf_arg_word args 2)) (valid 1) (i 0))
