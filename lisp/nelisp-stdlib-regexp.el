@@ -4900,10 +4900,10 @@ regexp syntax in them."
 
 (defun nlre--sm-quick (re s)
   "Return capture data, nil for a certain miss, or t to use the matcher."
-  (if (or search-spaces-regexp nlre--cap-track
-          (and case-fold-search
+  (if (or (and case-fold-search
                (not (and (> (length re) 2) (eq (aref re 0) ?\\)
-                         (eq (aref re 1) ?`)))))
+                         (eq (aref re 1) ?`))))
+          search-spaces-regexp nlre--cap-track)
       t
     (let* ((plan (or (gethash re nlre--sm-plans) (nlre--sm-plan re)))
            (kind (aref plan 1)))
