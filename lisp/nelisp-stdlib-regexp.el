@@ -2958,8 +2958,11 @@ an ASCII literal are tested with the same canonical ASCII set bitmap."
     (cond
      (high-class (nlre--nat-emit 27 high-class))
      (range
-      (when (< (car range) #x3fff80) (setq nlre--nat-nonascii t))
-      (nlre--nat-emit 26 (car range) (cdr range) (if (nth 1 node) 1 0)))
+      ;; Byte8 ranges also decode unibyte subjects.
+      (let ((raw-byte (>= (car range) #x3fff80)))
+        (unless raw-byte (setq nlre--nat-nonascii t))
+        (nlre--nat-emit (if raw-byte 28 26)
+                        (car range) (cdr range) (if (nth 1 node) 1 0))))
      ((and (eq tag :lit) (integerp (nth 1 node)) (>= (nth 1 node) 128))
       (nlre--nat-emit-char (nth 1 node)))
      ((eq tag :any)
