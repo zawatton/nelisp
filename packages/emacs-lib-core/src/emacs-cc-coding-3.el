@@ -257,25 +257,42 @@ EOL is `unix', `dos', `mac' or nil when the name has no EOL suffix."
       (let* ((byte (pop bytes))
              (first (car bytes))
              (second (cadr bytes))
+             (plane-one (<= #xA1 byte #xFE))
+             (plane-two (and (= byte #x8F) first (>= first #xA0)))
              (source
-              (cond ((and (= byte #x8E) first (<= #xA1 first #xFE))
+              (cond ((and (= byte #x8E) first (>= first #xA0))
                      'katakana-jisx0201)
-                    ((and (= byte #x8F) first second
-                          (<= #xA1 first #xFE) (<= #xA1 second #xFE))
-                     (cdr planes))
-                    ((and (<= #xA1 byte #xFE) first (<= #xA1 first #xFE))
-                     (car planes))))
+                    ((and plane-two second) (cdr planes))
+                    ((and plane-one first) (car planes))))
+             (complete (cond ((eq source 'katakana-jisx0201) t)
+                             ((eq source (cdr planes)) (>= second #xA0))
+                             (source (>= first #xA0))))
              (code (cond ((eq source 'katakana-jisx0201) (- first #x80))
                          ((eq source (cdr planes))
                           (+ (ash (- first #x80) 8) (- second #x80)))
                          (source (+ (ash (- byte #x80) 8) (- first #x80)))))
-             (char (and source (decode-char source code))))
+             (char (and complete (decode-char source code))))
+        (cond
+         ((and source (not (eq charset source)))
+          (when charset (push (list run-start position charset) runs))
+          (setq charset source run-start position))
+         ((or (and (not first) (or plane-one (= byte #x8E) (= byte #x8F)))
+              (and plane-two (not second)))
+          ;; An incomplete tail is emitted outside the current charset run.
+          (when charset (push (list run-start position charset) runs))
+          (setq charset nil)))
         (cond
          (char
-          (setq bytes (if (eq source (cdr planes)) (cddr bytes) (cdr bytes)))
-          (unless (eq charset source)
-            (when charset (push (list run-start position charset) runs))
-            (setq charset source run-start position)))
+          (setq bytes (if (eq source (cdr planes)) (cddr bytes) (cdr bytes))))
+         (complete
+          ;; An unmapped code unit survives as raw bytes.  Its continuation
+          ;; bytes cannot start a new unit unless the sequence was malformed.
+          (push (+ #x3FFF00 byte) chars)
+          (setq byte (pop bytes) position (1+ position))
+          (when (eq source (cdr planes))
+            (push (+ #x3FFF00 byte) chars)
+            (setq byte (pop bytes) position (1+ position)))
+          (setq char (+ #x3FFF00 byte)))
          ((< byte 128)
           (setq char byte)
           (when (and (= byte ?\r)
