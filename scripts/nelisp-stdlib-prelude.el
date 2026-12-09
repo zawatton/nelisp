@@ -3062,10 +3062,8 @@ components lexically, without following symbolic links."
                   (boundp 'process-environment)
                   (equal process-environment (aref cached 2))
                   (nelisp--expand-clean-file-name path (aref cached 1))))
-           (and (or (and (stringp base) (> (length base) 0)
-                         (eq (aref base 0) ?~))
-                    (and (stringp path) (> (length path) 0)
-                         (eq (aref path 0) ?~)))
+           ;; The dispatcher already knows PATH's first character.
+           (and (stringp base) (eq (nelisp--string-search "~" base 0) 0)
                 (nelisp--expand-local-home-file-name path base)))))
 
 (defun nelisp--expand-local-tilde (name)
@@ -3205,6 +3203,10 @@ components lexically, without following symbolic links."
                  (if handler
                      (nelisp--expand-file-name-handler handler path root)
                    (nelisp--expand-local-home-file-name path root))))
+          (and (eq first ?~) (stringp directory) (not (equal directory "/"))
+               (not (and (boundp 'system-type) (eq system-type 'windows-nt)))
+               (nelisp--local-file-name-operation-p path directory 'expand-file-name)
+               (nelisp--expand-local-home-file-name path directory))
           (nelisp--expand-file-name-slow path base file-name-handler-alist)))))
 
 (defun nelisp--expand-file-name-general (path &optional base)
