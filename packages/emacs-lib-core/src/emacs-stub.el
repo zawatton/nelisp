@@ -1023,14 +1023,21 @@ Only inspect cons-cell links; leave elements and the input cells untouched."
   "Validate LIST's spine and apply its match registers in GNU element order.
 The captured setter remains the storage backend.  On an invalid element,
 restore the committed prefix and the untouched old suffix before signaling."
-  ;; Empty snapshots and two normalized integer register pairs need no
-  ;; normalization. There are no markers for RESEAT to detach.
+  ;; Empty snapshots and two or three normalized integer register pairs
+  ;; need no normalization. There are no markers for RESEAT to detach.
   (if (or (null list)
           (and (consp list)
                (let* ((second (cdr list))
                       (third (and (consp second) (cdr second)))
                       (fourth (and (consp third) (cdr third))))
-                 (and (consp fourth) (null (cdr fourth))
+                 (and (consp fourth)
+                      (let ((fifth (cdr fourth)))
+                        (or (null fifth)
+                            (and (consp fifth)
+                                 (let ((sixth (cdr fifth)))
+                                   (and (consp sixth) (null (cdr sixth))
+                                        (fixnump (car fifth)) (>= (car fifth) 0)
+                                        (fixnump (car sixth)))))))
                       (fixnump (car list)) (>= (car list) 0)
                       (fixnump (car second))
                       (fixnump (car third)) (>= (car third) 0)
