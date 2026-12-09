@@ -22,3 +22,8 @@
 (same-operation "/third")
 (other-operation "/second")
 (changed-operations "/third")
+(truename t)
+(truename-link t)
+(truename-existing t)
+(truename-plain-link t)
+(truename-parent-handler "/first/b/c/d/e/leaf.el")

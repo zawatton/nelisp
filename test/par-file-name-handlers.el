@@ -67,3 +67,30 @@
     (par-fnh-show 'other-operation (file-truename name)))
   (put 'par-fnh-second 'operations '(file-truename))
   (par-fnh-show 'changed-operations (expand-file-name name "/tmp/")))
+
+(let ((root (make-temp-file "par-fnh-" t)))
+  (unwind-protect
+      (let* ((base (concat root "/a/b/c/d/e/"))
+             (file (concat base "葉.el"))
+             (plain (concat base "leaf.el"))
+             (link (concat root "/link"))
+             (true (concat (file-truename root) "/a/b/c/d/e/葉.el")))
+        (make-directory base t)
+        (write-region "" nil file nil 'silent)
+        (write-region "" nil plain nil 'silent)
+        (make-symbolic-link "a/b/c/d/e" link)
+        (par-fnh-show 'truename (equal (file-truename file) true))
+        (par-fnh-show 'truename-link
+                      (equal (file-truename (concat link "/葉.el")) true))
+        (let ((canonical (concat (file-truename root) "/a/b/c/d/e/leaf.el")))
+          (par-fnh-show 'truename-existing (equal (file-truename plain) canonical))
+          (par-fnh-show 'truename-plain-link
+                        (equal (file-truename (concat link "/leaf.el")) canonical)))
+        (let* ((parent (concat root "/a"))
+               (file-name-handler-alist
+                (cons (cons (concat "\\`" (regexp-quote parent) "\\'")
+                            'par-fnh-first)
+                      file-name-handler-alist)))
+          (put 'par-fnh-first 'operations '(file-truename))
+          (par-fnh-show 'truename-parent-handler (file-truename plain))))
+    (delete-directory root t)))
