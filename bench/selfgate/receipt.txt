@@ -1,0 +1,162 @@
+selfgate-receipt v1
+status: FAIL
+tree: 30628e47e979ac802bb7577fbe68606e26442cb1
+commit: c2249a9e17b313945f4decb584c0dd16d1f98630
+base: af90c0045b78af79118ba54671327cc4e82b5363
+targets: gcf
+date: 2026-12-09T08:27Z
+ok vendor
+ok rust
+ok pins
+ok goldens (0 checked with GNU Emacs 31.1)
+FAIL par: rows failing that pass on the base: par-native-comp-async-responsive
+ok bare boot (bare-cl-subseq bare-compile-nelc bare-compile-neln)
+FAIL size: payload 12145523 bytes > base 12142181 + 128
+ok unsafe (4 <= base 4)
+FAIL ir: fa +0.31% (136180 vs 135755 Ir), limit +0.3%
+FAIL ir: aca +0.36% (481777942 vs 480033348 Ir), limit +0.3%
+FAIL ir: cmdp +0.76% (20612914 vs 20456654 Ir), limit +0.3%
+ir rows: mapc -0.00% la +0.05% vp +0.00% hp +0.00% sm -0.02% dv -0.02% fa +0.31% sl +0.00% pe -0.17% native-fx -0.03% df -0.00% rd -0.00% ri +0.00% sf +0.00% mc +0.00% bs -0.09% pp -0.06% fs -0.05% fl -0.03% jp +0.00% js +0.00% sk -0.66% cs +0.00% fw -0.21% bw -0.19% cap +0.01% wtb +0.00% blv +0.01% dfv +0.00% wlp +0.00% to +0.00% spp +0.00% cmps +0.02% csv +0.03% gcp -0.01% cup -0.01% ucj +0.00% pbs -0.03% pbb -0.07% ac +0.00% ap +0.00% cb +0.00% fx +0.00% sps +0.22% aca +0.36% apr +0.03% fne -0.02% smf -0.01% smg -0.00% dcl -0.00% dcl-eval -0.00% dcl-elc -0.07% tadd -0.01% tsub +0.00% cpt -0.00% cpl -0.03% cic -0.03% cob +0.00% rmj -0.01% rmj4 -0.00% rcj +0.03% pps -0.00% ppc -0.02% dvr +0.00% dcn -0.01% sfa +0.00% fss +0.01% fxw -1.03% tbi +0.01% fxi -0.14% ad +0.00% cdv -0.04% cdf +0.00% cdl -0.16% trl -0.25% rhk +0.00% efd +0.06% dfr -2.58% sle +0.01% eld -0.38% cdr -0.02% md5l -0.01% maw +0.02% cmdp +0.76% fsx -0.01% mle +0.00% ld400 -0.23% ld1 -4.46% rqtr -1.20% ldsw -29.37% ldn1 +0.23% gcf -2.66% 
+ir-table:
+  mapc	81195	81194	-0.00
+  la	62456	62490	+0.05
+  vp	1302	1302	+0.00
+  hp	1341	1341	+0.00
+  sm	12897	12895	-0.02
+  dv	8395	8393	-0.02
+  fa	135755	136180	+0.31
+  sl	1918	1918	+0.00
+  pe	463738	462944	-0.17
+  native-fx	3389	3388	-0.03
+  df	614218	614214	-0.00
+  rd	37574719049	37574694567	-0.00
+  ri	1897126396	1897129018	+0.00
+  sf	766075571	766077493	+0.00
+  mc	363147541	363148045	+0.00
+  bs	97609350	97524339	-0.09
+  pp	14984385	14974710	-0.06
+  fs	241928403	241810307	-0.05
+  fl	1288705085	1288362833	-0.03
+  jp	151503056	151505904	+0.00
+  js	84959027	84960547	+0.00
+  sk	794256292	789025010	-0.66
+  cs	14796	14796	+0.00
+  fw	39689	39607	-0.21
+  bw	40013	39938	-0.19
+  cap	788503	788605	+0.01
+  wtb	1469127	1469134	+0.00
+  blv	14541	14542	+0.01
+  dfv	12894	12894	+0.00
+  wlp	12065	12065	+0.00
+  to	7845	7845	+0.00
+  spp	11211	11211	+0.00
+  cmps	51451	51460	+0.02
+  csv	125783	125818	+0.03
+  gcp	41191	41187	-0.01
+  cup	47285	47281	-0.01
+  ucj	8001	8001	+0.00
+  pbs	676585	676349	-0.03
+  pbb	12771330	12762268	-0.07
+  ac	7094	7094	+0.00
+  ap	2049	2049	+0.00
+  cb	681	681	+0.00
+  fx	4024	4024	+0.00
+  sps	99701	99922	+0.22
+  aca	480033348	481777942	+0.36
+  apr	10779183	10782364	+0.03
+  fne	82085	82065	-0.02
+  smf	14264	14263	-0.01
+  smg	21534	21533	-0.00
+  dcl	1889438	1889351	-0.00
+  dcl-eval	2576578	2576485	-0.00
+  dcl-elc	95476370	95409705	-0.07
+  tadd	85344	85339	-0.01
+  tsub	81450	81454	+0.00
+  cpt	26108009	26107637	-0.00
+  cpl	18871255	18865519	-0.03
+  cic	9406195	9403443	-0.03
+  cob	405630727	405633413	+0.00
+  rmj	31241018	31238505	-0.01
+  rmj4	124879594	124879233	-0.00
+  rcj	36560721	36570191	+0.03
+  pps	30742404	30740968	-0.00
+  ppc	61819412	61809778	-0.02
+  dvr	19287	19287	+0.00
+  dcn	19389	19388	-0.01
+  sfa	162097	162099	+0.00
+  fss	445669	445718	+0.01
+  fxw	23624470	23381103	-1.03
+  tbi	16044902	16046883	+0.01
+  fxi	196201785	195920133	-0.14
+  ad	45214	45214	+0.00
+  cdv	125252	125206	-0.04
+  cdf	562172	562180	+0.00
+  cdl	125958302	125753943	-0.16
+  trl	265350872	264681068	-0.25
+  rhk	190072	190076	+0.00
+  efd	262711	262871	+0.06
+  dfr	1033286	1006593	-2.58
+  sle	5338122	5338710	+0.01
+  eld	15328481	15269700	-0.38
+  cdr	119895	119871	-0.02
+  md5l	42586409	42582328	-0.01
+  maw	53004411	53014474	+0.02
+  cmdp	20456654	20612914	+0.76
+  fsx	644632605	644571691	-0.01
+  mle	8366873	8367226	+0.00
+  ld400	23856642	23802074	-0.23
+  ld1	1287429	1230011	-4.46
+  rqtr	1586244364	1567140891	-1.20
+  ldsw	1561743	1103103	-29.37
+  ldn1	3968908255	3978136543	+0.23
+  gcf	664776111	647092814	-2.66
+
+Cloud control on untouched r104
+
+Both self-gates used the default TMPDIR and matched dynamic readers.
+The native async timeout and payload failure reproduced on the control.
+All candidate Ir exceptions to the pinned limits reproduced on the control.
+The largest increase over the final matched controls outside gcf was +0.205% (cic).
+
+| Row | Pinned | Untouched base | Candidate |
+|---|---:|---:|---:|
+| fa | 135755 | 136183 | 136180 |
+| aca | 480033348 | 480880561 | 481777942 |
+| cmdp | 20456654 | 20616867 | 20612914 |
+| ldsw | 1561743 | 1089937 | 1103103 |
+| par-native-comp-async-responsive | pass | fail | fail |
+| size (payload bytes) | 12142181 | 12145513 | 12145523 |
+| gcf | 664776111 | 663340806 | 647092814 |
+
+The full control gate cleared the pinned aca limit.
+All three fresh repeats of the untouched row exceeded it. Each candidate repeat cleared the limit.
+
+| aca sample | Pinned | Untouched base | Candidate |
+|---|---:|---:|---:|
+| 1 | 480033348 | 481649492 | 480957279 |
+| 2 | 480033348 | 481648591 | 480951183 |
+| 3 | 480033348 | 481655119 | 480955175 |
+
+The full ldsw gates compiled separate native fixtures. Both cleared the pinned budget, with the candidate 1.208% above the original untouched measurement.
+Three fresh pairs reused the same native fixture and kept the full n=0/n=40 measurement.
+
+| ldsw repeat | Pinned | Untouched base | Candidate |
+|---|---:|---:|---:|
+| 1 | 1561743 | 1103533 | 1103926 |
+| 2 | 1561743 | 1104013 | 1104158 |
+| 3 | 1561743 | 1103683 | 1103731 |
+
+Three additional Callgrind windows per reader and fixture agreed across fixture origins. The windows bracket a warmed load plus 40 measured loads, excluding startup.
+
+| ldsw fixture origin | Untouched base Ir (median) | Candidate Ir (median) |
+|---|---:|---:|
+| Untouched r104 | 46760109 | 46760965 |
+| Candidate | 46760109 | 46760965 |
+
+Paired wall time on CPU 4 with fresh processes and homes
+
+| Reader | Steady median (ms) | Steady range (ms) |
+|---|---:|---:|
+| GNU 31.1 native-comp | 26 | 25–27 |
+| Untouched r104 | 187 | 174–268 |
+| Candidate | 174.5 | 168–180 |
