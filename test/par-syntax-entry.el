@@ -59,3 +59,12 @@
             (prin1 (list 'parse-checkpoints first complete earlier property restored changed
                          (parse-partial-sexp 1 (point-max))))
             (terpri)))))))
+
+(with-temp-buffer
+  (insert (make-string 130 ?\s) "(" (make-string 180 ?\s) "x)")
+  (let* ((initial (parse-partial-sexp 1 140))
+         (middle (parse-partial-sexp 140 290 nil nil initial))
+         (end (parse-partial-sexp 140 (point-max) nil nil initial))
+         (earlier (parse-partial-sexp 140 280 nil nil initial)))
+    (prin1 (list 'resumed-checkpoints middle end earlier))
+    (terpri)))

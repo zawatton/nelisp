@@ -632,25 +632,33 @@ Like GNU `char-syntax' this ignores `syntax-table' text properties."
   "Native buffer, text, ASCII table, lookup mode, property tick, escape mode,
 and the most recent raw prefix parser checkpoints.")
 
-(defun emacs-syntax-table--parse-checkpoints (text ascii lookup escape)
-  "Return the checkpoint vector for the current buffer snapshot."
+(defun emacs-syntax-table--parse-checkpoints (text ascii lookup escape initial)
+  "Return checkpoints from INITIAL for the current buffer snapshot."
   (let* ((buffer (current-buffer))
          (tick (and lookup (buffer-modified-tick buffer)))
          (cache emacs-syntax-table--parse-prefix-cache))
-    (if (and cache
-             (eq (aref cache 0) buffer)
-             (eq (aref cache 1) text)
-             (eq (aref cache 2) ascii)
-             (eq (aref cache 3) lookup)
-             (eql (aref cache 4) tick)
-             (eq (aref cache 5) escape))
-        cache
-      (setq emacs-syntax-table--parse-prefix-cache
-            (vector buffer text ascii lookup tick escape (make-vector 8 nil) 0)))))
+    (unless (and cache
+                 (eq (aref cache 0) buffer)
+                 (eq (aref cache 1) text)
+                 (eq (aref cache 2) ascii)
+                 (eq (aref cache 3) lookup)
+                 (eql (aref cache 4) tick)
+                 (eq (aref cache 5) escape))
+      (setq cache (vector buffer text ascii lookup tick escape nil)
+            emacs-syntax-table--parse-prefix-cache cache))
+    (let* ((contexts (aref cache 6))
+           (checkpoints (cdr (assoc initial contexts))))
+      (unless checkpoints
+        (setq checkpoints (vector (make-vector 8 nil) 0)
+              contexts (cons (cons initial checkpoints) contexts))
+        (let ((last (nthcdr 3 contexts)))
+          (when last (setcdr last nil)))
+        (aset cache 6 contexts))
+      checkpoints)))
 
 (defun emacs-syntax-table--parse-checkpoint-before (cache n)
   "Return the closest parser checkpoint in CACHE at or before index N."
-  (let ((entries (aref cache 6))
+  (let ((entries (aref cache 0))
         (best nil))
     (dotimes (i (length entries))
       (let ((entry (aref entries i)))
@@ -661,10 +669,10 @@ and the most recent raw prefix parser checkpoints.")
 
 (defun emacs-syntax-table--record-parse-checkpoint (cache checkpoint)
   "Record raw parser CHECKPOINT in the bounded CACHE."
-  (let ((entries (aref cache 6))
-        (slot (aref cache 7)))
+  (let ((entries (aref cache 0))
+        (slot (aref cache 1)))
     (aset entries slot checkpoint)
-    (aset cache 7 (% (1+ slot) (length entries)))))
+    (aset cache 1 (% (1+ slot) (length entries)))))
 
 (defun emacs-syntax-table-parse-partial-sexp
     (from to &optional buffer table state targetdepth stopbefore commentstop)
@@ -743,19 +751,15 @@ nesting, escapes and continuation states use the raw syntax flag bits."
          (scan (vector i depth mindepth open instr incomment comment-style
                        afterq last-sexp last-start scstart tok-start
                        quoted-syntax nil))
-         ;; A complete scan from the accessible, unnarrowed beginning can
-         ;; reuse raw state without changing the caller-visible minimum depth
-         ;; or last-sexp fields.  Never cross pending propertization.
-         (cache (and text (= from 1) (> n 128)
+         ;; Keep the raw initial state as part of the key.  This also lets
+         ;; syntax-ppss reuse scans from one of its later checkpoints.
+         (cache (and text (> (- n i) 128)
                      (not (or targetdepth stopbefore commentstop))
-                     ;; syntax-ppss can pass the neutral state at position 1.
-                     (or (null state)
-                         (equal state '(0 nil nil nil nil nil 0 nil nil nil nil)))
                      (not (memq parse-sexp-lookup-properties '(category defaults)))
                      (or (null nelisp--syntax-propertize-limit)
                          (>= nelisp--syntax-propertize-limit to))
                      (emacs-syntax-table--parse-checkpoints
-                      text ascii parse-sexp-lookup-properties comment-escape)))
+                      text ascii parse-sexp-lookup-properties comment-escape scan)))
          (checkpoint (and cache (emacs-syntax-table--parse-checkpoint-before cache n)))
          abs)
     (when checkpoint
