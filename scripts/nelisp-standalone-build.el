@@ -59647,7 +59647,8 @@ one bounded copy loop. Other targets retain the original chunk defuns, using CHU
    ;; Step D (pending batch build): buffer leaves for native code, provided by
    ;; `nl_native_buf_leaf' in nelisp-cc-fx-call-primitives.  Appended.
    '("nl_native_buf_leaf" "nl_native_buf_rec")
-   '("nl_native_unit_call_v2"))
+   '("nl_native_unit_call_v2" "nl_native_limple_poll_due_v2"
+     "nl_native_limple_subr_v2" "nl_subr_argv_call"))
   "Runtime symbols the in-process loader can point a stub at.
 
 A stub is `movabs rax, ADDR; jmp rax', and ADDR comes from `data-addr',
@@ -69561,6 +69562,67 @@ patches operate on the same combiner-apply source.  Keeps lisp/ pristine."
   (nl_abi_word_to_rc
    (nl_apply_rooted_subr_frame_w func args packed-argc env 0) out))
 
+(defun nl_native_limple_take_exit_v2 (out result)
+  (let* ((arena (ptr-read-u64 (data-addr nl_arena_base) 0))
+         (kind (ptr-read-u64 arena 16)))
+    (if (or (= kind 1) (= kind 2))
+        (seq (wf_write_int (+ out 32) kind)
+             (wf_word_store_out (+ out 64) (nl_exit_tag_w))
+             (wf_word_store_out (+ out 96) (nl_exit_val_w))
+             (ptr-write-u64 arena 16 0)
+             (+ 1025 result))
+      2)))
+
+(defun nl_native_limple_poll_due_v2 (env state scratch)
+  (if (= (ptr-read-u64 state 0) 8)
+      (if (= (sar (ptr-read-u64 (ptr-read-u64 state 8) 0) 8) 9)
+          (nl_native_poll_due_v2 env state scratch) 1)
+    1))
+
+;; Borrow the already-published boxed bank. Pack exactly one precise argv
+;; frame at this safepoint, with no intermediate boxed argument copies or
+;; per-operand pin authentication. The generated caller has guarded TARGET.
+(defun nl_native_limple_subr_v2 (env bank target indexes argc result)
+  (let* ((fn (ptr-read-u64 target 8))
+         (entry (ptr-read-u64 target 16))
+         (operator (ptr-read-u64 target 24))
+         (offset (ptr-read-u64 fn 10))
+         (legacy (ptr-read-u64 fn 2))
+         (name (nl_cons_car_word (nl_cons_cdr_word legacy)))
+         (mode (logand (ptr-read-u64 env 112) 3145728)))
+    (if (or (= (nl_subr_argv_arity_p fn offset argc) 0)
+            (and (/= mode 0)
+                 (or (/= mode 1048576)
+                     (and (= (symbol-name-eq name "intern") 0)
+                          (= (symbol-name-eq name "intern-soft") 0)))))
+        3
+      (let* ((mark (nl_root_mark env))
+             (roots (nl_root_frame env (+ argc 1))))
+        (if (= roots 0) 3
+          (let* ((argv (+ roots 8))
+                 (out (+ bank (* result 32)))
+                 (remaining indexes) (i 0))
+            (seq
+             (while (< i argc)
+               (nl_val_clone_into (+ bank (* (logand remaining 255) 32))
+                                  (+ argv (* i 8)))
+               (setq remaining (shr remaining 8))
+               (setq i (+ i 1)))
+             (let* ((frame (nl_n4_push_words env operator argv argc))
+                    (status
+                     (if (= frame 0) 3
+                       (let* ((word (call-ptr entry 0 legacy argv env name argc)))
+                         (if (= word 2)
+                             (seq (nl_n4_finish_w 3 env 0 frame) 3)
+                           (seq
+                            (if (= word 0) 0 (ptr-write-u64 roots 0 word))
+                            (setq word (nl_n4_finish_w word env 0 frame))
+                            (if (= word 0)
+                                (nl_native_limple_take_exit_v2 out result)
+                              (seq (ptr-write-u64 roots 0 word)
+                                   (wf_word_store_out out word) 0))))))))
+               (seq (nl_root_release env mark) status)))))))))
+
 ;; The LIMPLE loader owns TARGET, which pairs an authenticated code entry
 ;; with its registered subr. Generated callers check the live function WORD
 ;; first. Arguments and all four result slots are in the active parent bank.
@@ -69584,15 +69646,7 @@ patches operate on the same combiner-apply source.  Keeps lisp/ pristine."
                          (ptr-read-u64 target 8) args argc env 0)))
               (if (/= word 0)
                   (seq (wf_word_store_out out word) 0)
-                (let* ((arena (heap-read-u64 (data-addr nl_arena_base) 0))
-                       (kind (heap-read-u64 arena 16)))
-                  (if (or (= kind 1) (= kind 2))
-                      (seq (wf_write_int (+ out 32) kind)
-                           (wf_word_store_out (+ out 64) (nl_exit_tag_w))
-                           (wf_word_store_out (+ out 96) (nl_exit_val_w))
-                           (ptr-write-u64 arena 16 0)
-                           (+ 1025 result))
-                    2))))
+                (nl_native_limple_take_exit_v2 out result)))
           (let* ((count (ptr-read-u64 target 32))
                  (region (data-addr nl_root_pin_region))
                  (next (+ top 32 (* count 32))))

@@ -3,6 +3,9 @@
 (require 'cl-lib)
 (require 'nelisp-asm-x86_64)
 
+;; The link table begins with these three ABI imports. The loader follows
+;; them with the primitive guards, same-unit targets, direct dispatcher,
+;; quiet poll, Subr dispatcher and cached Subr targets, in that order.
 (defconst nelisp-eln-limple-code-imports
   '("nl_root_pin_slot_v2" "nl_native_funcall_v2" "nl_native_poll_v2"))
 
@@ -21,6 +24,7 @@
   (* 16 (cl-position operation nelisp-eln-limple-code--guarded-operations)))
 
 (defvar nelisp-eln-limple-code--extensions nil)
+(defvar nelisp-eln-limple-code--wide-moves nil)
 
 ;; Entries are (OPERATOR :validate VALIDATE :emit EMIT :terminator BOOL).
 ;; VALIDATE takes (PLAN INSTRUCTION SLOT-P EDGE-P) and must approve the
@@ -39,9 +43,18 @@
 
 (defun nelisp-eln-limple-code--move (buffer destination source)
   (unless (= destination source)
-    (dotimes (word 4)
-      (nelisp-eln-limple-code--slot-rax buffer source word nil)
-      (nelisp-eln-limple-code--slot-rax buffer destination word t))))
+    (if nelisp-eln-limple-code--wide-moves
+        (dotimes (half 2)
+          ;; MOVDQU xmm0, [rbx+disp32] and the inverse store. A root is
+          ;; always 32 bytes and XMM0 is scratch in the SysV calling ABI.
+          (nelisp-asm-x86_64-emit-bytes
+           buffer (concat (unibyte-string #xf3 #x0f #x6f #x83)
+                          (nelisp-asm-x86_64--imm32-bytes (+ (* 32 source) (* 16 half)))
+                          (unibyte-string #xf3 #x0f #x7f #x83)
+                          (nelisp-asm-x86_64--imm32-bytes (+ (* 32 destination) (* 16 half))))))
+      (dotimes (word 4)
+        (nelisp-eln-limple-code--slot-rax buffer source word nil)
+        (nelisp-eln-limple-code--slot-rax buffer destination word t)))))
 
 (defun nelisp-eln-limple-code--import (buffer index)
   (nelisp-asm-x86_64-mov-reg-mem-disp8 buffer 'rax 'r15 (* 8 index))
@@ -109,6 +122,9 @@
 
 (defconst nelisp-eln-limple-code-unit-target-size 64
   "Bytes in a loader-owned direct call target.")
+
+(defconst nelisp-eln-limple-code-subr-target-size 32
+  "Bytes in a loader-owned cached Subr call target.")
 
 (defun nelisp-eln-limple-code--invoke-unit (buffer plan dst target args index exit)
   (let ((slow (make-symbol "unit-function-rebound"))
@@ -234,6 +250,63 @@
     (nelisp-eln-limple-code--invoke buffer plan dst target (list arg) exit)
     (nelisp-asm-x86_64-define-label buffer done)))
 
+(defun nelisp-eln-limple-code--invoke-subr (buffer plan dst target args index exit)
+  (let ((slow (make-symbol "uncached-function"))
+        (done (make-symbol "cached-call-result"))
+        (offset (* index nelisp-eln-limple-code-subr-target-size))
+        (packed 0)
+        (result (plist-get plan :result)))
+    (cl-loop for slot in args for bits from 0 by 8
+             do (setq packed (logior packed (ash slot bits))))
+    (nelisp-eln-limple-code--function-guard buffer offset slow 64)
+    (nelisp-asm-x86_64-mov-reg-reg buffer 'rdi 'r12)
+    (nelisp-asm-x86_64-mov-reg-reg buffer 'rsi 'rbx)
+    (nelisp-asm-x86_64-mov-reg-mem-disp8 buffer 'rdx 'r15 64)
+    (when (> offset 0) (nelisp-asm-x86_64-add-imm32 buffer 'rdx offset))
+    (nelisp-asm-x86_64-mov-imm64 buffer 'rcx packed)
+    (nelisp-asm-x86_64-mov-imm32 buffer 'r8 (length args))
+    (nelisp-asm-x86_64-mov-imm32 buffer 'r9 result)
+    (nelisp-eln-limple-code--import buffer 7)
+    (nelisp-asm-x86_64-cmp-imm32 buffer 'rax 3)
+    (nelisp-asm-x86_64-jz-rel32 buffer slow)
+    (nelisp-asm-x86_64-cmp-imm32 buffer 'rax 0)
+    (nelisp-asm-x86_64-jnz-rel32 buffer exit)
+    (when dst (nelisp-eln-limple-code--move buffer dst result))
+    (nelisp-asm-x86_64-jmp-rel32 buffer done)
+    (nelisp-asm-x86_64-define-label buffer slow)
+    (nelisp-eln-limple-code--invoke buffer plan dst target args exit)
+    (nelisp-asm-x86_64-define-label buffer done)))
+
+(defun nelisp-eln-limple-code--poll (buffer plan state kind tag value exit quiet)
+  (let ((normal (make-symbol "poll-continue"))
+        (result (plist-get plan :result)))
+    (when quiet
+      (let ((slow (make-symbol "poll-runtime")))
+        ;; The bank was authenticated at entry. A quiet check can borrow
+        ;; its slots directly and carries no temporary values across a call.
+        (nelisp-asm-x86_64-mov-reg-mem-disp8 buffer 'rax 'r15 48)
+        (nelisp-asm-x86_64-cmp-imm32 buffer 'rax 0)
+        (nelisp-asm-x86_64-jz-rel32 buffer slow)
+        (nelisp-asm-x86_64-mov-reg-reg buffer 'rdi 'r12)
+        (nelisp-asm-x86_64-mov-reg-reg buffer 'rsi 'rbx)
+        (nelisp-asm-x86_64-add-imm32 buffer 'rsi (* 32 state))
+        (nelisp-asm-x86_64-mov-reg-reg buffer 'rdx 'rbx)
+        (nelisp-asm-x86_64-add-imm32 buffer 'rdx (* 32 result))
+        (nelisp-asm-x86_64-call-reg buffer 'rax)
+        (nelisp-asm-x86_64-cmp-imm32 buffer 'rax 0)
+        (nelisp-asm-x86_64-jz-rel32 buffer normal)
+        (nelisp-asm-x86_64-define-label buffer slow)))
+    (nelisp-eln-limple-code--invoke buffer plan nil state nil exit 2)
+    (nelisp-eln-limple-code--slot-rax buffer result 0 nil)
+    (nelisp-asm-x86_64-cmp-imm32 buffer 'rax 0)
+    (nelisp-asm-x86_64-jz-rel32 buffer normal)
+    (nelisp-eln-limple-code--move buffer (+ result 1) kind)
+    (nelisp-eln-limple-code--move buffer (+ result 2) tag)
+    (nelisp-eln-limple-code--move buffer (+ result 3) value)
+    (nelisp-asm-x86_64-mov-imm32 buffer 'rax (+ 1025 result))
+    (nelisp-asm-x86_64-jmp-rel32 buffer exit)
+    (nelisp-asm-x86_64-define-label buffer normal)))
+
 (defun nelisp-eln-limple-code--instruction (buffer plan instruction exit fault)
   (pcase instruction
     (`(move ,dst ,src) (nelisp-eln-limple-code--move buffer dst src))
@@ -255,23 +328,15 @@
      (nelisp-eln-limple-code--invoke buffer plan dst callee args exit))
     (`(invoke-unit ,dst ,callee ,args ,index)
      (nelisp-eln-limple-code--invoke-unit buffer plan dst callee args index exit))
+    (`(invoke-subr ,dst ,callee ,args ,index)
+     (nelisp-eln-limple-code--invoke-subr buffer plan dst callee args index exit))
     (`(fixnum ,op ,dst ,callee ,args)
      (nelisp-eln-limple-code--fixnum buffer plan op dst callee args exit))
     (`(list-op ,op ,dst ,callee ,arg)
      (nelisp-eln-limple-code--list-operation buffer plan op dst callee arg exit))
-    (`(poll ,state ,kind ,tag ,value)
-     (nelisp-eln-limple-code--invoke buffer plan nil state nil exit 2)
-     (let ((normal (make-symbol "poll-continue"))
-           (result (plist-get plan :result)))
-       (nelisp-eln-limple-code--slot-rax buffer result 0 nil)
-       (nelisp-asm-x86_64-cmp-imm32 buffer 'rax 0)
-       (nelisp-asm-x86_64-jz-rel32 buffer normal)
-       (nelisp-eln-limple-code--move buffer (+ result 1) kind)
-       (nelisp-eln-limple-code--move buffer (+ result 2) tag)
-       (nelisp-eln-limple-code--move buffer (+ result 3) value)
-       (nelisp-asm-x86_64-mov-imm32 buffer 'rax (+ 1025 result))
-       (nelisp-asm-x86_64-jmp-rel32 buffer exit)
-       (nelisp-asm-x86_64-define-label buffer normal)))
+    (`(,(and (or 'poll 'poll-quiet) op) ,state ,kind ,tag ,value)
+     (nelisp-eln-limple-code--poll buffer plan state kind tag value exit
+                                  (eq op 'poll-quiet)))
     ('(advance) (nelisp-asm-x86_64-add-imm32 buffer 'r14 32))
     (`(argument ,dst)
      (nelisp-asm-x86_64-mov-reg-reg buffer 'rax 'rbx)
@@ -303,7 +368,10 @@
         (blocks (plist-get plan :blocks))
         (rest (plist-get plan :rest))
         (nargs (plist-get plan :nargs))
+        (relocs (plist-get plan :relocations))
         (labels (make-hash-table :test 'eq))
+        (quiet nil)
+        (extension nil)
         (size 0))
     (unless (and (stringp name) (> (length name) 0)
                  (not (string-match-p "[^a-zA-Z0-9_]" name))
@@ -320,6 +388,7 @@
         (error "ELN LIMPLE: invalid block"))
       (puthash (car block) t labels))
     (cl-flet ((slot (n) (and (natnump n) (< 0 n call)))
+              (destination (n) (and (natnump n) (< 0 n call) (not (assq n relocs))))
               (edge (label) (gethash label labels)))
       (dolist (block blocks)
         (cl-loop for (insn . tail) on (cdr block)
@@ -329,18 +398,23 @@
                       (eq (null tail)
                           (and (nelisp-eln-limple-code-terminator-p (car insn)) t))
                       (pcase insn
-                        (`(move ,a ,b) (and (slot a) (slot b)))
+                        (`(move ,a ,b) (and (destination a) (slot b)))
                         (`(invoke ,dst ,callee ,args)
-                         (and (or (null dst) (slot dst)) (slot callee)
+                         (and (or (null dst) (destination dst)) (slot callee)
                               (proper-list-p args) (< (length args) (- result call))
                               (cl-every #'slot args)))
                         (`(invoke-unit ,dst ,callee ,args ,index)
-                         (and (or (null dst) (slot dst)) (slot callee)
+                         (and (or (null dst) (destination dst)) (slot callee)
                               (proper-list-p args) (< (length args) (- result call))
                               (cl-every #'slot args) (natnump index) (< index 4096)))
+                        (`(invoke-subr ,dst ,callee ,args ,index)
+                         (and (or (null dst) (destination dst)) (slot callee)
+                              (proper-list-p args) (<= (length args) 7)
+                              (< (length args) (- result call))
+                              (cl-every #'slot args) (natnump index) (< index 4096)))
                         (`(fixnum ,op ,dst ,callee ,args)
-                         (and (slot dst) (slot callee) (proper-list-p args)
-                              (equal (cdr (assq callee (plist-get plan :relocations)))
+                         (and (destination dst) (slot callee) (proper-list-p args)
+                              (equal (cdr (assq callee relocs))
                                      (cons 'primitive op))
                               (eql (length args)
                                    (cadr (assq op nelisp-eln-limple-code--fixnum-operations)))
@@ -348,13 +422,17 @@
                               (cl-every #'slot args)))
                         (`(list-op ,op ,dst ,callee ,arg)
                          (and (memq op nelisp-eln-limple-code--list-operations)
-                              (slot dst) (slot callee) (slot arg)
-                              (equal (cdr (assq callee (plist-get plan :relocations)))
+                              (destination dst) (slot callee) (slot arg)
+                              (equal (cdr (assq callee relocs))
                                      (cons 'primitive op))
                               (> (- result call) 1)))
                         (`(return ,a) (slot a))
                         (`(poll ,state ,kind ,tag ,value)
                          (and (slot state) (slot kind) (slot tag) (slot value)))
+                        (`(poll-quiet ,state ,kind ,tag ,value)
+                         (setq quiet t)
+                         (and (slot state) (slot kind) (slot tag) (slot value)
+                              (equal (cdr (assq state relocs)) '(poll))))
                         (`(jump ,label) (edge label))
                         (`(branch-nil ,a ,yes ,no) (and (slot a) (edge yes) (edge no)))
                         (`(branch-eq ,callee ,a ,b ,yes ,no)
@@ -363,19 +441,23 @@
                         (`(branch-nargs ,n ,yes ,no)
                          (and nargs (natnump n) (< n arity) (edge yes) (edge no)))
                         ('(advance) nargs)
-                        (`(argument ,a) (and nargs (slot a)))
-                        (`(rest ,a) (and rest (slot a)))
-                        (_ (let ((validate
+                        (`(argument ,a) (and nargs (destination a)))
+                        (`(rest ,a) (and rest (destination a)))
+                        (_ (setq extension t)
+                           (let ((validate
                                   (plist-get (cdr (assq (car insn)
                                                        nelisp-eln-limple-code--extensions))
                                              :validate)))
                              (and validate (funcall validate plan insn #'slot #'edge))))))
-                 do (error "ELN LIMPLE: invalid machine operand in %s" name))))))
+                 do (error "ELN LIMPLE: invalid machine operand in %s" name))))
+    (when (and quiet extension)
+      (error "ELN LIMPLE: quiet poll shares a frame with extension instructions"))))
 
 (defun nelisp-eln-limple-code-function (plan)
   "Assemble the bounded x86-64 function described by PLAN."
   (nelisp-eln-limple-code--validate plan)
   (let ((buffer (nelisp-asm-x86_64-make-buffer))
+        (nelisp-eln-limple-code--wide-moves (plist-get plan :wide-moves))
         (exit (make-symbol "return"))
         (fault (make-symbol "fault")))
     ;; RBX keeps the traced frame base and R14 starts at its first argument.

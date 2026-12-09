@@ -24,6 +24,7 @@
 (defvar nelisp-comp-limple--relocations)
 (defvar nelisp-comp-limple--call-width)
 (defvar nelisp-comp-limple--unit-targets)
+(defvar nelisp-comp-limple--subr-targets)
 (defvar nelisp-comp-backend--operator-lowerers)
 
 (defun nelisp-comp-limple--error (reason)
@@ -97,6 +98,13 @@
                                              :key #'car))))
     (when (and direct (null unit-target))
       (nelisp-comp-limple--error "Direct call has no unique named definition"))
+    (when (eq (car form) 'direct-call)
+      (let* ((function (gethash callee (comp-ctxt-funcs-h nelisp-comp-limple--context)))
+             (args (and (comp-func-l-p function) (comp-func-l-args function))))
+        ;; GNU pads this form to the callee's maximum. Without the original
+        ;; argc, a rebound callee could receive arguments absent at the site.
+        (unless (and (comp-args-p args) (= (comp-args-min args) (comp-args-max args)))
+          (nelisp-comp-limple--error "Optional direct call has lost the original argument count"))))
     (unless (and (symbolp callee)
                  (not (memq callee nelisp-comp-limple--runtime-helpers)))
       (unless (and direct unit-target)
@@ -110,7 +118,14 @@
                ((and (= (length arguments) 1)
                      (memq callee nelisp-eln-limple-code--list-operations))
                 'list-op))))
-           (target (cond (unit-target
+           (subr
+            (when (and (not unit-target) (not primitive)
+                       name (symbolp name) (<= (length arguments) 7)
+                       (subr-primitive-p (symbol-function name)))
+              (or (gethash name nelisp-comp-limple--subr-targets)
+                  (puthash name (hash-table-count nelisp-comp-limple--subr-targets)
+                           nelisp-comp-limple--subr-targets))))
+           (target (cond ((or unit-target subr)
                           (nelisp-comp-limple--relocation-root (cons 'literal name)))
                          (dynamic (nelisp-comp-limple--value dynamic))
                          (primitive
@@ -122,9 +137,9 @@
         (pcase primitive
           ('fixnum (list 'fixnum callee destination target slots))
           ('list-op (list 'list-op callee destination target (car slots)))
-          (_ (if unit-target
-                 (list 'invoke-unit destination target slots unit-target)
-               (list 'invoke destination target slots))))))))
+          (_ (cond (unit-target (list 'invoke-unit destination target slots unit-target))
+                   (subr (list 'invoke-subr destination target slots subr))
+                   (t (list 'invoke destination target slots)))))))))
 
 (defun nelisp-comp-limple--insn (instruction)
   (let ((nelisp-comp-limple--instruction instruction)
@@ -155,7 +170,8 @@
              (list 'move slot (nelisp-comp-limple--value rhs))
            (nelisp-comp-limple--call rhs slot))))
       ('(call comp-maybe-gc-or-quit)
-       (list 'poll (nelisp-comp-limple--relocation-root '(poll))
+       (list (if (comp-func-has-non-local nelisp-comp-limple--function) 'poll 'poll-quiet)
+             (nelisp-comp-limple--relocation-root '(poll))
              (nelisp-comp-limple--constant 1)
              (nelisp-comp-limple--constant 'quit)
              (nelisp-comp-limple--constant nil)))
@@ -234,6 +250,7 @@
               :minimum minimum :maximum (if rest -1 nonrest)
               :arity nelisp-comp-limple--arity :nargs nargs :rest rest
               :call call :result result :count count
+              :wide-moves t
               :direct-entry (and (rassoc (comp-func-c-name function)
                                           nelisp-comp-limple--unit-targets) t)
               :relocations (nreverse nelisp-comp-limple--relocations)
@@ -243,6 +260,7 @@
   "Return the machine lowering input for every function in finalized CONTEXT."
   (let ((nelisp-comp-limple--context context)
         (nelisp-comp-limple--unit-targets nil)
+        (nelisp-comp-limple--subr-targets (make-hash-table :test 'eq))
         (names (make-hash-table :test 'eq))
         functions)
     (when (comp-ctxt-with-late-load context)
@@ -262,9 +280,12 @@
                (push (nelisp-comp-limple--function function) functions))
              (comp-ctxt-funcs-h context))
     (let ((top (cl-find "top_level_run" functions :key (lambda (plan) (plist-get plan :export))
-                        :test #'equal)))
+                        :test #'equal))
+          (subrs (make-vector (hash-table-count nelisp-comp-limple--subr-targets) nil)))
+      (maphash (lambda (name index) (aset subrs index name)) nelisp-comp-limple--subr-targets)
       (when top
-        (setcdr (last top) (list :unit-targets nelisp-comp-limple--unit-targets))))
+        (setcdr (last top) (list :unit-targets nelisp-comp-limple--unit-targets
+                                 :subr-targets subrs))))
     (list :functions (nreverse functions)
           :persistent (vconcat (comp-data-container-l (comp-ctxt-d-default context)))
           :ephemeral (vconcat (comp-data-container-l (comp-ctxt-d-ephemeral context)))
