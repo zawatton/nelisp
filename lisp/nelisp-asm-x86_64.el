@@ -1839,11 +1839,12 @@ left ZF=1."
     (nelisp-asm-x86_64-emit-fixup buf slot label)))
 
 (defconst nelisp-asm-x86_64--jcc-opcodes
-  '((je . #x84) (jne . #x85) (jl . #x8C) (jge . #x8D) (jle . #x8E) (jg . #x8F))
-  "Second opcode byte of the signed `Jcc rel32' forms (after 0x0F).")
+  '((jo . #x80) (je . #x84) (jne . #x85) (ja . #x87)
+    (jl . #x8C) (jge . #x8D) (jle . #x8E) (jg . #x8F))
+  "Second opcode byte of supported `Jcc rel32' forms (after 0x0F).")
 
 (defun nelisp-asm-x86_64-jcc-rel32 (buf cc label)
-  "Emit `Jcc rel32' for CC (je jne jl jge jle jg) with a fixup against LABEL.
+  "Emit `Jcc rel32' for CC (jo je jne ja jl jge jle jg) with a fixup against LABEL.
 Same 6-byte shape as `nelisp-asm-x86_64-jz-rel32'."
   (let ((op (or (cdr (assq cc nelisp-asm-x86_64--jcc-opcodes))
                 (error "nelisp-asm-x86_64-jcc-rel32: unknown condition %S" cc)))

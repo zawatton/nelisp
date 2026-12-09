@@ -6,6 +6,13 @@
 (defconst nelisp-eln-limple-code-imports
   '("nl_root_pin_slot_v2" "nl_native_funcall_v2" "nl_native_poll_v2"))
 
+(defconst nelisp-eln-limple-code--fixnum-operations
+  '((+ 2) (- 2) (1+ 1) (1- 1)
+    (< 2 setl) (> 2 setg) (<= 2 setle) (>= 2 setge) (= 2 sete) (eq 2 sete)))
+
+(defun nelisp-eln-limple-code--guard-offset (operation)
+  (* 16 (cl-position operation nelisp-eln-limple-code--fixnum-operations :key #'car)))
+
 (defvar nelisp-eln-limple-code--extensions nil)
 
 ;; Entries are (OPERATOR :validate VALIDATE :emit EMIT :terminator BOOL).
@@ -58,6 +65,74 @@
   (nelisp-asm-x86_64-jz-rel32 buffer yes)
   (nelisp-asm-x86_64-jmp-rel32 buffer no))
 
+(defun nelisp-eln-limple-code--write-scalar (buffer slot tag)
+  ;; A nil or t tag arrives in RAX. A fixnum arrives with its payload in RAX.
+  (when tag
+    (nelisp-eln-limple-code--slot-rax buffer slot 1 t)
+    (nelisp-asm-x86_64-mov-imm32 buffer 'rax tag))
+  (nelisp-eln-limple-code--slot-rax buffer slot 0 t)
+  (nelisp-asm-x86_64-xor-reg-reg buffer 'rax 'rax)
+  (cl-loop for word from (if tag 2 1) to 3
+           do (nelisp-eln-limple-code--slot-rax buffer slot word t)))
+
+(defun nelisp-eln-limple-code--fixnum-operands (buffer arguments slow)
+  ;; Check both boxed tags before reading the payloads. The first operand
+  ;; ends up in RAX for unary operations and in RDX for binary operations.
+  (dolist (argument arguments)
+    (nelisp-eln-limple-code--slot-rax buffer argument 0 nil)
+    (nelisp-asm-x86_64-cmp-imm32 buffer 'rax 2)
+    (nelisp-asm-x86_64-jnz-rel32 buffer slow))
+  (nelisp-eln-limple-code--slot-rax buffer (car arguments) 1 nil)
+  (when (cdr arguments)
+    (nelisp-asm-x86_64-mov-reg-reg buffer 'rdx 'rax)
+    (nelisp-eln-limple-code--slot-rax buffer (cadr arguments) 1 nil)))
+
+(defun nelisp-eln-limple-code--function-guard (buffer offset slow)
+  ;; The loader owns this table. Each pair contains a function cell address
+  ;; (zero when unavailable) and the exact rooted WORD it must still hold.
+  (nelisp-asm-x86_64-mov-reg-mem-disp8 buffer 'rdx 'r15 24)
+  (when (> offset 0) (nelisp-asm-x86_64-add-imm32 buffer 'rdx offset))
+  (nelisp-asm-x86_64-mov-reg-mem-disp8 buffer 'rax 'rdx 0)
+  (nelisp-asm-x86_64-cmp-imm32 buffer 'rax 0)
+  (nelisp-asm-x86_64-jz-rel32 buffer slow)
+  (nelisp-asm-x86_64-mov-reg-mem-disp8 buffer 'rax 'rax 0)
+  (nelisp-asm-x86_64-mov-reg-mem-disp8 buffer 'rdx 'rdx 8)
+  (nelisp-asm-x86_64-cmp-reg-reg buffer 'rax 'rdx)
+  (nelisp-asm-x86_64-jnz-rel32 buffer slow))
+
+(defun nelisp-eln-limple-code--fixnum (buffer plan op dst target args exit)
+  (let ((slow (make-symbol "non-fixnum-or-overflow"))
+        (done (make-symbol "fixnum-result"))
+        (comparison (nth 2 (assq op nelisp-eln-limple-code--fixnum-operations))))
+    (nelisp-eln-limple-code--function-guard buffer
+                                           (nelisp-eln-limple-code--guard-offset op)
+                                           slow)
+    (nelisp-eln-limple-code--fixnum-operands buffer args slow)
+    (if comparison
+        (progn
+          (nelisp-asm-x86_64-cmp-reg-reg buffer 'rdx 'rax)
+          (nelisp-asm-x86_64-setcc-al buffer comparison)
+          (nelisp-asm-x86_64-movzx-eax-al buffer)
+          (nelisp-eln-limple-code--write-scalar buffer dst nil))
+      (pcase op
+        ('+ (nelisp-asm-x86_64-add-reg-reg buffer 'rax 'rdx))
+        ('- (nelisp-asm-x86_64-sub-reg-reg buffer 'rdx 'rax)
+            (nelisp-asm-x86_64-mov-reg-reg buffer 'rax 'rdx))
+        ('1+ (nelisp-asm-x86_64-add-imm32 buffer 'rax 1))
+        ('1- (nelisp-asm-x86_64-sub-imm32 buffer 'rax 1)))
+      (nelisp-asm-x86_64-jcc-rel32 buffer 'jo slow)
+      ;; The payload must fit a signed 62-bit Lisp fixnum.
+      (nelisp-asm-x86_64-mov-reg-reg buffer 'rdx 'rax)
+      (nelisp-asm-x86_64-sar-reg-imm8 buffer 'rdx 61)
+      (nelisp-asm-x86_64-add-imm32 buffer 'rdx 1)
+      (nelisp-asm-x86_64-cmp-imm32 buffer 'rdx 1)
+      (nelisp-asm-x86_64-jcc-rel32 buffer 'ja slow)
+      (nelisp-eln-limple-code--write-scalar buffer dst 2))
+    (nelisp-asm-x86_64-jmp-rel32 buffer done)
+    (nelisp-asm-x86_64-define-label buffer slow)
+    (nelisp-eln-limple-code--invoke buffer plan dst target args exit)
+    (nelisp-asm-x86_64-define-label buffer done)))
+
 (defun nelisp-eln-limple-code--instruction (buffer plan instruction exit fault)
   (pcase instruction
     (`(move ,dst ,src) (nelisp-eln-limple-code--move buffer dst src))
@@ -77,6 +152,8 @@
      (nelisp-asm-x86_64-jmp-rel32 buffer no))
     (`(invoke ,dst ,callee ,args)
      (nelisp-eln-limple-code--invoke buffer plan dst callee args exit))
+    (`(fixnum ,op ,dst ,callee ,args)
+     (nelisp-eln-limple-code--fixnum buffer plan op dst callee args exit))
     (`(poll ,state ,kind ,tag ,value)
      (nelisp-eln-limple-code--invoke buffer plan nil state nil exit 2)
      (let ((normal (make-symbol "poll-continue"))
@@ -151,6 +228,14 @@
                         (`(invoke ,dst ,callee ,args)
                          (and (or (null dst) (slot dst)) (slot callee)
                               (proper-list-p args) (< (length args) (- result call))
+                              (cl-every #'slot args)))
+                        (`(fixnum ,op ,dst ,callee ,args)
+                         (and (slot dst) (slot callee) (proper-list-p args)
+                              (equal (cdr (assq callee (plist-get plan :relocations)))
+                                     (cons 'primitive op))
+                              (eql (length args)
+                                   (cadr (assq op nelisp-eln-limple-code--fixnum-operations)))
+                              (< (length args) (- result call))
                               (cl-every #'slot args)))
                         (`(return ,a) (slot a))
                         (`(poll ,state ,kind ,tag ,value)

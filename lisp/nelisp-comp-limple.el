@@ -89,13 +89,21 @@
     (unless (and (symbolp callee)
                  (not (memq callee nelisp-comp-limple--runtime-helpers)))
       (nelisp-comp-limple--error "LIMPLE call needs an unsupported runtime helper"))
-    (let ((target (if (and (eq callee 'funcall) arguments)
-                      (nelisp-comp-limple--value (pop arguments))
-                    (nelisp-comp-limple--constant callee))))
+    (let* ((dynamic (and (eq callee 'funcall) arguments))
+           (primitive
+            (and destination (not dynamic)
+                 (eql (length arguments)
+                      (cadr (assq callee nelisp-eln-limple-code--fixnum-operations)))))
+           (target (cond (dynamic (nelisp-comp-limple--value (pop arguments)))
+                         (primitive
+                          (nelisp-comp-limple--relocation-root (cons 'primitive callee)))
+                         (t (nelisp-comp-limple--constant callee)))))
       (setq nelisp-comp-limple--call-width
             (max nelisp-comp-limple--call-width (length arguments)))
-      (list 'invoke destination target
-            (mapcar #'nelisp-comp-limple--value arguments)))))
+      (let ((slots (mapcar #'nelisp-comp-limple--value arguments)))
+        (if primitive
+            (list 'fixnum callee destination target slots)
+          (list 'invoke destination target slots))))))
 
 (defun nelisp-comp-limple--insn (instruction)
   (let ((nelisp-comp-limple--instruction instruction)

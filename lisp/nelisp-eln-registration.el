@@ -3459,9 +3459,9 @@ S7.6 pin-end fixture."
          (elf (nelisp-eln-system-loader--file-symbols path bytes)))
     (gethash nelisp-eln-registration-limple-plan-blob (plist-get elf :symbols))))
 
-(defun nelisp-eln-registration--install-rooted-imports (link imports)
+(defun nelisp-eln-registration--install-rooted-imports (link imports &optional data)
   "Fill the authenticated LINK cell with a table of runtime IMPORTS."
-  (let* ((addresses (mapcar #'nelisp-native-load--symbol-addr imports))
+  (let* ((addresses (append (mapcar #'nelisp-native-load--symbol-addr imports) data))
          (table (alloc-bytes (* 8 (length addresses)) 8)))
     (cl-loop for address in addresses for offset from 0 by 8
              do (ptr-write-u64 table offset address))
