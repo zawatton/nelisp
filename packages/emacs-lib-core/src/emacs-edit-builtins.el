@@ -2942,32 +2942,34 @@ nil, in which case SET is its category set."
           (setq pairs (cdr pairs)))))
     matched))
 
+(defsubst emacs-edit--word-boundary-between-p (left right)
+  "Return whether the adjacent word characters LEFT and RIGHT separate.
+Word-separating categories apply within scripts and word-combining
+categories apply across scripts."
+  ;; ASCII is one script with neither of the default separating categories.
+  (unless (and (< left 128) (< right 128)
+               (equal word-separating-categories '((?H . ?K))))
+    (let ((lcode (emacs-edit--word-data-code left))
+          (rcode (emacs-edit--word-data-code right)))
+      (cond
+       ;; Generated GNU data: script identity and categories are exact.
+       ((and lcode rcode)
+        (if (= (ash lcode -4) (ash rcode -4))
+            (emacs-edit--word-category-match-p left right word-separating-categories)
+          (not (emacs-edit--word-category-match-p left right word-combining-categories))))
+       ;; No data: use the runtime tables when they are populated.
+       ((and (boundp 'char-script-table) (char-table-p char-script-table)
+             (fboundp 'char-category-set)
+             (not (get 'char-category-set 'emacs-stub-bulk))
+             (aref char-script-table left))
+        (if (eq (aref char-script-table left) (aref char-script-table right))
+            (emacs-edit--word-category-match-p left right word-separating-categories)
+          (not (emacs-edit--word-category-match-p left right word-combining-categories))))))))
+
 (defun emacs-edit--word-boundary-p (position)
-  "Return whether adjacent word characters separate at POSITION.
-GNU `word_boundary_p' (syntax.c): within one script only
-`word-separating-categories' break a word; across scripts a break is
-the rule unless `word-combining-categories' matches."
-  (let ((left (char-before position))
-        (right (char-after position)))
-    ;; ASCII is one script with neither of the default separating categories.
-    (unless (and (< left 128) (< right 128)
-                 (equal word-separating-categories '((?H . ?K))))
-      (let ((lcode (emacs-edit--word-data-code left))
-            (rcode (emacs-edit--word-data-code right)))
-        (cond
-         ;; Generated GNU data: script identity and categories are exact.
-         ((and lcode rcode)
-          (if (= (ash lcode -4) (ash rcode -4))
-              (emacs-edit--word-category-match-p left right word-separating-categories)
-            (not (emacs-edit--word-category-match-p left right word-combining-categories))))
-         ;; No data: use the runtime tables when they are populated.
-         ((and (boundp 'char-script-table) (char-table-p char-script-table)
-               (fboundp 'char-category-set)
-               (not (get 'char-category-set 'emacs-stub-bulk))
-               (aref char-script-table left))
-          (if (eq (aref char-script-table left) (aref char-script-table right))
-              (emacs-edit--word-category-match-p left right word-separating-categories)
-            (not (emacs-edit--word-category-match-p left right word-combining-categories)))))))))
+  "Return whether adjacent word characters separate at POSITION."
+  (emacs-edit--word-boundary-between-p (char-before position)
+                                       (char-after position)))
 
 (defun emacs-edit--word-no-fields-p ()
   "Return non-nil when the current buffer cannot have fields.

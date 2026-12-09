@@ -1,0 +1,31 @@
+;;; ir-regexp-syntax-rows.el --- Regexp assertion and class benchmarks -*- lexical-binding: t; -*-
+(defun selfgate-sbr (n)
+  "Find symbol-bounded occurrences in one hundred short source lines."
+  (let ((strings (let (lines)
+                   (dotimes (i 100)
+                     (push (format "str%d defun foo-bar-%d ;; x" i i) lines))
+                   lines))
+        (step (byte-compile
+               '(lambda (strings)
+                  (let ((hits 0))
+                    (dolist (s strings hits)
+                      (when (string-match-p "\\_<foo-[a-z]+\\_>" s)
+                        (setq hits (1+ hits)))))))))
+    (unless (eq (funcall step strings) 0)
+      (error "Unexpected symbol-boundary match count"))
+    (dotimes (_ n)
+      (setq selfgate-sink (funcall step strings)))
+    (when (and (> n 0) (not (eq selfgate-sink 0)))
+      (error "Unexpected symbol-boundary result"))))
+
+(defun selfgate-nas (n)
+  "Find the first non-ASCII character in a 338 KB string."
+  (let ((text (concat (make-string 100000 ?a) (string 12354)
+                      (make-string 238000 ?a)))
+        (step (byte-compile '(lambda (s) (string-match-p "[^[:ascii:]]" s)))))
+    (unless (eq (funcall step text) 100000)
+      (error "Unexpected non-ASCII position"))
+    (dotimes (_ n)
+      (setq selfgate-sink (funcall step text)))
+    (when (and (> n 0) (not (eq selfgate-sink 100000)))
+      (error "Unexpected non-ASCII scan result"))))
