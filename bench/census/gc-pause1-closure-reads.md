@@ -186,3 +186,57 @@ the originating file (`vendor/emacs-lisp/emacs-lisp/easymenu.el:270,279,296`).
 The probe found no top-level command symbols identifying an owner. The
 extra entries cannot all be assigned to NeLisp-internal files from this
 snapshot. Reusing converted items can also expose identity in keymaps.
+
+## Proposed stable identity for lazy bodies
+
+Keep the original body-head cons in the image as an anchor. Slot 0 continues
+to refer to the original closure form, and the formals cell continues to
+point to that anchor. Store the deferred graph in a side table keyed by
+anchor identity. Use the existing image representation for the table,
+bytes and Lisp reference fields. The weak body registries and prepared FX
+lookup can continue to use the same cons as their key. Closure wrappers
+that already share a body also share a single materialization.
+
+Store external Lisp references as traced fields of the descriptor. They
+include interned and uninterned symbols and any object the body shares
+with a captured environment, another exposed value, or native constants.
+Number the private conses and vectors in the encoded graph so repeated
+references and cycles can be reconstructed. A weak-key descriptor table
+keeps those external references reachable while the closure's anchor is
+live. The first materializer roots its temporary objects, builds the
+graph off to the side, then fills the existing anchor and removes the
+descriptor. An allocation error leaves the descriptor available for
+retry. Subsequent access returns the same conses, so destructive edits
+remain visible through aliases. Restrict a first implementation to
+single-threaded materialization under the evaluator's existing thread
+coordination and check it in a forked child as well.
+
+The encoder must prove that an elided cons or vector cannot already be
+reached independently. Keep any such object as an external reference.
+An anchor can stay deferred only while callers use it as a lookup key.
+The tree evaluator, FX first-call compilation, and any prepared FX path
+that reads syntax or installs watches for encoded nodes need a body before
+that operation. Existing compiled records that retain interior body
+addresses also need those objects preserved. Check those edges during
+eligibility analysis. The prepared lookup in `m5_fx_prepare_rec` can use
+the anchor before a branch that consumes source.
+
+`symbol-function` and `indirect-function` can return the existing wrapper.
+Force the body before exposing the underlying form through
+`nelisp--closure-cons`, or through closure array access, printing, or
+structural comparison. Advice, generics and byte compilation can use
+those accessors. Source mutation tests should cover shared bodies and
+shared literals after repeated access and collections. Parity checks
+should cover the printed form, `equal`, arity, documentation, advice and
+compiling a dumped function. Measure `fxw` with the existing prepared
+records and with a forced miss.
+
+Keying FX on each wrapper would require an additional identity rule for
+wrappers that currently share one body and its compiled variants. Those
+variants also distinguish capture shapes. The anchor preserves both
+relationships. Start eligibility analysis with interpreted closures that
+have no prepared record and whose unexposed source graph is disjoint
+from other roots. Try prepared closures once the analysis accounts for
+their code dependencies and proves the measured first-call path stays
+fast. This proposal needs a separate review before any change to
+GNU-visible closure representation.
