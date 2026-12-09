@@ -179,12 +179,16 @@
              (if (if (>= cc pos) (< cc hc) 0) (seq (setq hc cc) (setq hb cb)) 0)
              (if (= pos lc) lb
                (if (= pos hc) hb
-                 (nl_gb_cache r pos
-                              (if (<= (- pos lc) (- hc pos))
-                                  (if (< lb gb) (nl_gb_fwd d lb (- pos lc))
-                                    (- (nl_gb_fwd d (+ lb gapb) (- pos lc)) gapb))
-                                (if (<= hb gb) (nl_gb_bwd d hb (- hc pos))
-                                  (- (nl_gb_bwd d (+ hb gapb) (- hc pos)) gapb)))))))))))
+                 ;; Like marker.c, infer the byte offset when the bounding
+                 ;; interval has exactly one byte per character.
+                 (if (= (- hb lb) (- hc lc))
+                     (+ lb (- pos lc))
+                   (nl_gb_cache r pos
+                                (if (<= (- pos lc) (- hc pos))
+                                    (if (< lb gb) (nl_gb_fwd d lb (- pos lc))
+                                      (- (nl_gb_fwd d (+ lb gapb) (- pos lc)) gapb))
+                                  (if (<= hb gb) (nl_gb_bwd d hb (- hc pos))
+                                    (- (nl_gb_bwd d (+ hb gapb) (- hc pos)) gapb))))))))))))
     ;; buf_bytepos_to_charpos: the character index of the logical character boundary BPOS.
     (defun nl_gb_b2c (r d bpos)
       (let* ((len (sar (ptr-read-u64 r 120) 2)) (zb (sar (ptr-read-u64 r 152) 2)))

@@ -260,6 +260,12 @@ Tramp, Flycheck and Eat loads.")
                     custom-add-to-group
                     custom-handle-keyword
                     custom-initialize-reset
+                    emacs-syntax-table-current
+                    char-syntax
+                    syntax-after
+                    backward-prefix-chars
+                    nelisp--syntax-entry-at
+                    nelisp--syntax-char-quoted-p
                     nemacs-runtime-dump-reinit--standard-search-p
                     nemacs-runtime-dump-reinit--normalize-path
                     nemacs-runtime-dump-reinit--relocate
@@ -276,6 +282,7 @@ Tramp, Flycheck and Eat loads.")
                     (subrp fn) (byte-code-function-p fn)
                     (byte-code-function-p (byte-compile name)))
           (error "Failed to byte-compile runtime startup function %S" name))))
+    (emacs-syntax-table--publish-char-syntax)
     ;; The byte compiler creates a log buffer even for a successful bake.
     ;; Drop its directory binding before killing it so that cold file tests
     ;; do not have to walk an extra buffer-local cell.

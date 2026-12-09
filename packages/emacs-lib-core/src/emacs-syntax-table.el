@@ -262,6 +262,12 @@ syntax table."
 (defconst emacs-syntax-table--local-key 'emacs-syntax-table--buffer-local
   "Buffer-local variable key holding a buffer's syntax char-table.")
 
+(defvar emacs-syntax-table--buffer-local nil
+  "Current native buffer's syntax table, or nil for the standard table.")
+
+(defconst emacs-syntax-table--native-buffers (fboundp 'nelisp--repr)
+  "Non-nil when buffer switching publishes locals in their value cells.")
+
 (defun emacs-syntax-table--buffer ()
   "Return the coherent current buffer owner, or nil.
 Standalone may retain native buffers while library buffer state supplies
@@ -277,36 +283,36 @@ buffer to own the table), then the current buffer's buffer-local table, then the
 standard table.  `with-syntax-table' no longer binds the global: it sets and
 restores the current buffer's table, as GNU does."
   (or emacs-syntax-table--current
-      (if (fboundp 'nelisp--repr)
-          ;; Standalone swap engine: the current buffer's live buffer-local
-          ;; value sits in the variable's global cell, so an unbound cell means
-          ;; no local table and a bound one is the current buffer's own table.
-          (and (boundp emacs-syntax-table--local-key)
-               (symbol-value emacs-syntax-table--local-key))
+      (if emacs-syntax-table--native-buffers
+          emacs-syntax-table--buffer-local
         (let ((buf (emacs-syntax-table--buffer)))
           (and buf
                (fboundp 'emacs-buffer-local-variable-p)
                (emacs-buffer-local-variable-p emacs-syntax-table--local-key buf)
                (emacs-buffer-buffer-local-value emacs-syntax-table--local-key buf))))
+      emacs-syntax-table--standard-char-table
       (emacs-syntax-table-standard)))
+
+(when emacs-syntax-table--native-buffers
+  ;; Keep prelude scanners, including `backward-prefix-chars', on the
+  ;; same table as the public editor API.
+  (defalias 'nelisp--syntax-current-table #'emacs-syntax-table-current))
 
 (defun emacs-syntax-table-set-current (table)
   "Make TABLE the syntax char-table of the current buffer (buffer-local).
 Normalize bootstrap records to their shared sparse view so array access
 uses the native bridge.  Falls back to a global setting without a buffer."
-  (setq table (emacs-char-table--storage table))
-  (if (fboundp 'nelisp--repr)
-      ;; The swap engine saves and restores this local across buffer switches,
-      ;; so the variable cell alone is the per-buffer store (no sidecar write).
-      ;; Bound means the current buffer already has its local (see
-      ;; `emacs-syntax-table-current'); `make-local-variable' costs ~6 us.
-      (if (boundp emacs-syntax-table--local-key)
-          (set emacs-syntax-table--local-key table)
-        (set (make-local-variable emacs-syntax-table--local-key) table))
-    (let ((buf (emacs-syntax-table--buffer)))
-      (if (and buf (fboundp 'emacs-buffer-set-buffer-local-value))
-          (emacs-buffer-set-buffer-local-value emacs-syntax-table--local-key buf table)
-        (setq emacs-syntax-table--current table))))
+  (unless (and emacs-syntax-table--native-buffers
+               (eq table emacs-syntax-table--buffer-local))
+    (setq table (emacs-char-table--storage table))
+    (if emacs-syntax-table--native-buffers
+        (if emacs-syntax-table--buffer-local
+            (setq emacs-syntax-table--buffer-local table)
+          (set (make-local-variable emacs-syntax-table--local-key) table))
+      (let ((buf (emacs-syntax-table--buffer)))
+        (if (and buf (fboundp 'emacs-buffer-set-buffer-local-value))
+            (emacs-buffer-set-buffer-local-value emacs-syntax-table--local-key buf table)
+          (setq emacs-syntax-table--current table)))))
   table)
 
 (defun emacs-syntax-table-make (&optional parent)
@@ -384,15 +390,7 @@ two entries cover the alternation of `with-syntax-table'.")
 Like GNU `char-syntax' this ignores `syntax-table' text properties."
   (unless (and (integerp char) (<= 0 char) (<= char #x3fffff))
     (emacs-syntax-table--check-character char))
-  (let* ((tbl (or table
-                  ;; Same result as `emacs-syntax-table-current' with the
-                  ;; standalone no-buffer-local-table shortcut inlined.
-                  emacs-syntax-table--current
-                  (if (and (fboundp 'nelisp--repr)
-                           (not (boundp emacs-syntax-table--local-key)))
-                      (or emacs-syntax-table--standard-char-table
-                          (emacs-syntax-table-standard))
-                    (emacs-syntax-table-current))))
+  (let* ((tbl (or table (emacs-syntax-table-current)))
          ;; The active table and the cached standard table are known
          ;; syntax char-tables.  Casing passes its table explicitly on
          ;; every character, so recognize the standard table by identity.
@@ -912,19 +910,32 @@ comments.  Whitespace is skipped only while looking for the next comment."
              emacs-char-table--fast-aref-p)
         ;; The native bridge uses the live buffer-local variable cell.
         (let* ((table (or emacs-syntax-table--current
-                          (and (boundp emacs-syntax-table--local-key)
-                               (symbol-value emacs-syntax-table--local-key))
+                          emacs-syntax-table--buffer-local
                           emacs-syntax-table--standard-char-table
                           (emacs-syntax-table-standard)))
                (entry (aref table char))
                (code (if (consp entry) (car entry)
                        (if (integerp entry) entry 0))))
           (aref emacs-syntax-table--code-designators (logand code 255)))
-      (emacs-syntax-table-char-syntax char)))
-  ;; gnu562: recognized by the prelude's `capitalize' / `upcase-initials'
-  ;; fast path, which then fetches the current table once per string.
-  (defvar emacs-syntax-table--char-syntax-def (symbol-function 'char-syntax)
-    "The `char-syntax' this file installed."))
+      (emacs-syntax-table-char-syntax char))))
+
+(defvar emacs-syntax-table--char-syntax-def nil
+  "The `char-syntax' this file installed, also used by string casing.")
+
+(defun emacs-syntax-table--publish-char-syntax ()
+  "Publish the active syntax provider to the fixed char-syntax opcode."
+  (let* ((implementation (symbol-function 'char-syntax))
+         (provider (and (boundp 'nelisp--bytecode-lisp-providers)
+                        (assq 'char-syntax nelisp--bytecode-lisp-providers))))
+    (setq emacs-syntax-table--char-syntax-def implementation)
+    ;; As with the fixed buffer editing opcodes, subsequent rebinding of
+    ;; the public name does not change which function the opcode calls.
+    (when provider
+      (setcdr provider implementation)
+      (fset 'nelisp--bytecode-char-syntax implementation))))
+
+(when (emacs-syntax-table--standalone-p)
+  (emacs-syntax-table--publish-char-syntax))
 
 (when (emacs-syntax-table--install-function-p 'standard-syntax-table)
   (defun standard-syntax-table ()
@@ -994,9 +1005,7 @@ comments.  Whitespace is skipped only while looking for the next comment."
     (emacs-syntax-table-modify-entry char descriptor table)))
 
 (when (emacs-syntax-table--install-function-p 'syntax-table)
-  (defun syntax-table ()
-    "Return the current syntax char-table."
-    (emacs-syntax-table-current)))
+  (defalias 'syntax-table #'emacs-syntax-table-current))
 
 (defvar emacs-syntax-table--own-setter nil
   "Non-nil when `set-syntax-table' is this library's definition, so
@@ -1109,14 +1118,7 @@ vector is shared and must not be modified."
     (if (if forward (>= start limit) (<= start limit))
         0
       (let* ((map (emacs-syntax-table--skip-fastmap syntax))
-            ;; Same result as `emacs-syntax-table-current' with the
-            ;; standalone no-buffer-local-table shortcut inlined.
-            (table (or emacs-syntax-table--current
-                       (if (and (fboundp 'nelisp--repr)
-                                (not (boundp emacs-syntax-table--local-key)))
-                           (or emacs-syntax-table--standard-char-table
-                               (emacs-syntax-table-standard))
-                         (emacs-syntax-table-current))))
+            (table (emacs-syntax-table-current))
             (buffer (and (fboundp 'nelisp-buffer-p) (current-buffer)))
             (text (and buffer (nelisp-buffer-p buffer) (nelisp-buffer-string buffer)))
             (plsp (and (boundp 'parse-sexp-lookup-properties)
