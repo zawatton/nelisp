@@ -94,6 +94,218 @@ this file.  Recognised keys:
   :home        the nemacs tree root; `load-path' entries inherited from
                another tree are moved under it at startup.")
 
+(defvar nemacs-main--startup-timeline-origin nil)
+(defvar nemacs-main--startup-timeline-seen nil)
+(defvar nemacs-main--startup-census-baseline nil)
+(defvar nemacs-main--startup-census-feature-baseline nil)
+(defvar nemacs-main--startup-census-load-baseline nil)
+(defvar nemacs-main--startup-census-gc-baseline nil)
+(defvar nemacs-main--startup-census-gc-time-baseline nil)
+(defvar nemacs-main--startup-census-elapsed-baseline nil)
+
+(defun nemacs-main--startup-census-sample ()
+  "Return numeric first-paint census values in the fixed trace field order.
+The order is matrix ms, window setup ms, realized-face count,
+font-height entries, font-width entries, layout misses, feature loads,
+file loads, GC count/time, cached font-description realizations, and
+unique active fontset rules.  -1 means unavailable."
+  (let* ((paint-fields (and (boundp 'nelisp-gui-pango--trace-fields)
+                            (symbol-value 'nelisp-gui-pango--trace-fields)))
+         ;; The matrix/window trace slots hold completed stages.  Add the
+         ;; currently open stage only to this sample; never mutate the slots.
+         (trace-now (and (vectorp paint-fields) (float-time)))
+         (matrix-ms (if (and (vectorp paint-fields) (> (length paint-fields) 22))
+                        (+ (aref paint-fields 22)
+                           (let ((started
+                                  (and (boundp 'nelisp-gui-pango--startup-matrix-start)
+                                       (symbol-value 'nelisp-gui-pango--startup-matrix-start))))
+                             (if (numberp started)
+                                 (* 1000.0 (max 0.0 (- trace-now started)))
+                               0.0)))
+                      -1.0))
+         (window-ms (if (and (vectorp paint-fields) (> (length paint-fields) 16))
+                        (+ (aref paint-fields 16)
+                           (let ((started
+                                  (and (boundp 'nelisp-gui-pango--startup-window-setup-start)
+                                       (symbol-value 'nelisp-gui-pango--startup-window-setup-start))))
+                             (if (numberp started)
+                                 (* 1000.0 (max 0.0 (- trace-now started)))
+                               0.0)))
+                      -1.0))
+         (faces (if (and (boundp 'emacs-redisplay--face-cache)
+                         (hash-table-p (symbol-value 'emacs-redisplay--face-cache)))
+                    (hash-table-count (symbol-value 'emacs-redisplay--face-cache))
+                  -1))
+         (font-heights (if (and (boundp 'nelisp-gui-pango--font-height-cache)
+                                (hash-table-p (symbol-value 'nelisp-gui-pango--font-height-cache)))
+                           (hash-table-count (symbol-value 'nelisp-gui-pango--font-height-cache))
+                         -1))
+         (font-widths (if (and (boundp 'nelisp-gui-pango--font-width-cache)
+                               (hash-table-p (symbol-value 'nelisp-gui-pango--font-width-cache)))
+                          (hash-table-count (symbol-value 'nelisp-gui-pango--font-width-cache))
+                        -1))
+         (layouts (if (and (boundp 'nelisp-gui-pango--trace-runs-shaped)
+                           (integerp (symbol-value 'nelisp-gui-pango--trace-runs-shaped)))
+                      (symbol-value 'nelisp-gui-pango--trace-runs-shaped) -1)))
+    (vector matrix-ms window-ms faces font-heights font-widths layouts
+            (if (listp features) (length features) -1)
+            (if (listp load-history) (length load-history) -1)
+            (if (boundp 'gcs-done) (symbol-value 'gcs-done) -1)
+            (if (boundp 'gc-elapsed)
+                (* 1000.0 (symbol-value 'gc-elapsed)) -1.0)
+            (if (and (boundp 'nelisp-gui-pango--startup-font-realizations)
+                     (integerp (symbol-value 'nelisp-gui-pango--startup-font-realizations)))
+                (symbol-value 'nelisp-gui-pango--startup-font-realizations) -1)
+            (if (and (boundp 'nelisp-gui-pango--startup-fontset-rules)
+                     (listp (symbol-value 'nelisp-gui-pango--startup-fontset-rules)))
+                (length (symbol-value 'nelisp-gui-pango--startup-fontset-rules)) -1))))
+
+(defun nemacs-main--startup-census-fields (code elapsed)
+  "Return numeric census fields for boundary CODE at ELAPSED milliseconds."
+  (when (memq code '(PA LS L M0))
+    (let* ((sample (nemacs-main--startup-census-sample))
+           (start-p (memq code '(PA L)))
+           (baseline (symbol-value 'nemacs-main--startup-census-baseline))
+           (feature-base (symbol-value 'nemacs-main--startup-census-feature-baseline))
+           (load-base (or (symbol-value 'nemacs-main--startup-census-load-baseline) 0))
+           (gc-base (or (symbol-value 'nemacs-main--startup-census-gc-baseline) -1))
+           (gc-time-base (or (symbol-value 'nemacs-main--startup-census-gc-time-baseline) -1.0))
+           (span-ms (if (and (numberp (symbol-value 'nemacs-main--startup-census-elapsed-baseline))
+                             (numberp elapsed))
+                        (max 0 (- elapsed
+                                  (symbol-value 'nemacs-main--startup-census-elapsed-baseline)))
+                      -1))
+           (matrix-ms (if (and (not start-p) (vectorp baseline)
+                               (>= (length baseline) 1)
+                               (numberp (aref sample 0))
+                               (numberp (aref baseline 0))
+                               (>= (aref sample 0) 0) (>= (aref baseline 0) 0))
+                          (max 0 (- (aref sample 0) (aref baseline 0))) -1.0))
+           (window-ms (if (and (not start-p) (vectorp baseline)
+                               (> (length baseline) 1)
+                               (numberp (aref sample 1))
+                               (numberp (aref baseline 1))
+                               (>= (aref sample 1) 0) (>= (aref baseline 1) 0))
+                          (max 0 (- (aref sample 1) (aref baseline 1))) -1.0))
+           (face-count (if (and (not start-p) (vectorp baseline)
+                                (> (length baseline) 2)
+                                (>= (aref sample 2) 0) (>= (aref baseline 2) 0))
+                           (max 0 (- (aref sample 2) (aref baseline 2))) -1))
+           (height-delta (if (and (not start-p) (vectorp baseline)
+                                  (> (length baseline) 3)
+                                  (>= (aref sample 3) 0) (>= (aref baseline 3) 0))
+                             (max 0 (- (aref sample 3) (aref baseline 3))) -1))
+           (width-delta (if (and (not start-p) (vectorp baseline)
+                                 (> (length baseline) 4)
+                                 (>= (aref sample 4) 0) (>= (aref baseline 4) 0))
+                            (max 0 (- (aref sample 4) (aref baseline 4))) -1))
+           (layout-delta (if (and (not start-p) (vectorp baseline)
+                                  (> (length baseline) 5)
+                                  (>= (aref sample 5) 0) (>= (aref baseline 5) 0))
+                             (max 0 (- (aref sample 5) (aref baseline 5))) -1))
+           (font-realization-delta
+            (if (and (not start-p) (vectorp baseline) (> (length baseline) 10)
+                     (>= (aref sample 10) 0) (>= (aref baseline 10) 0))
+                (max 0 (- (aref sample 10) (aref baseline 10))) -1))
+           (fontset-rule-delta
+            (if (and (not start-p) (vectorp baseline) (> (length baseline) 11)
+                     (>= (aref sample 11) 0) (>= (aref baseline 11) 0))
+                (max 0 (- (aref sample 11) (aref baseline 11))) -1))
+           (features-now (if (listp features) features nil))
+           (feature-delta (if (and (not start-p) (vectorp baseline)
+                                   (> (length baseline) 6) (>= (aref baseline 6) 0))
+                              (let ((new 0))
+                                (dolist (feature features-now)
+                                  (unless (memq feature feature-base)
+                                    (setq new (1+ new))))
+                                new)
+                            (if (listp features) 0 -1)))
+           (load-delta (if (and (not start-p) (vectorp baseline)
+                                (> (length baseline) 7) (>= (aref baseline 7) 0)
+                                (>= (aref sample 7) 0))
+                           (max 0 (- (aref sample 7) load-base)) -1))
+           (gc-count (if (and (not start-p) (vectorp baseline)
+                              (> (length baseline) 8) (>= (aref sample 8) 0)
+                              (>= gc-base 0))
+                         (max 0 (- (aref sample 8) gc-base)) -1))
+           (gc-ms (if (and (not start-p) (vectorp baseline)
+                           (> (length baseline) 9) (>= (aref sample 9) 0)
+                           (>= gc-time-base 0))
+                      (max 0.0 (- (aref sample 9) gc-time-base)) -1.0))
+           ;; Child timings and GC can overlap the matrix interval.  This
+           ;; remainder subtracts the directly measured matrix stage only;
+           ;; unmeasured child time stays in the remainder and GC is reported
+           ;; as a cross-cutting subset.
+           (rest-ms (if (and (numberp span-ms) (>= span-ms 0)
+                             (>= matrix-ms 0) (>= window-ms 0) (>= gc-ms 0))
+                        (max 0.0 (- span-ms matrix-ms window-ms)) -1.0)))
+      ;; Pango resets these two accumulators when its first paint starts just
+      ;; after PA, so zero is the correct baseline for that first span.
+      (when (eq code 'PA)
+        (aset sample 0 0.0)
+        (aset sample 1 0.0)
+        (aset sample 5 0)
+        (aset sample 10 0)
+        (aset sample 11 0))
+      (when start-p
+        (set 'nemacs-main--startup-census-baseline sample)
+        (set 'nemacs-main--startup-census-feature-baseline features-now)
+        (set 'nemacs-main--startup-census-load-baseline
+             (if (>= (aref sample 7) 0) (aref sample 7) 0))
+        (set 'nemacs-main--startup-census-gc-baseline (aref sample 8))
+        (set 'nemacs-main--startup-census-gc-time-baseline (aref sample 9))
+        (set 'nemacs-main--startup-census-elapsed-baseline elapsed))
+      (when (memq code '(LS M0))
+        (set 'nemacs-main--startup-census-baseline sample))
+      (if start-p
+          nil
+        ;; Fixed fields: span-ms, window-setup-ms/count, matrix-ms/count,
+        ;; face-count/ms,
+        ;; cached-font-description-realization-count/ms,
+        ;; unique-active-fontset-rule-count,
+        ;; layout-count/ms, metric-count/ms,
+        ;; lazy-load/compile counts, GC count/ms, rest-ms.  -1 is unavailable.
+        (list span-ms window-ms -1 matrix-ms -1 face-count -1.0
+              font-realization-delta -1.0 fontset-rule-delta
+              layout-delta -1.0
+              (if (and (>= height-delta 0) (>= width-delta 0))
+                  (+ height-delta width-delta) -1)
+              -1.0 load-delta -1 feature-delta gc-count gc-ms rest-ms)))))
+
+(defun nemacs-main--startup-timeline-reset ()
+  "Initialize the opt-in first-paint timeline for this process."
+  (setq nemacs-main--startup-timeline-origin nil
+        nemacs-main--startup-timeline-seen nil)
+  (when (equal (getenv "NEMACS_FIRST_PAINT_TRACE") "1")
+    (let ((started-at (getenv "NEMACS_FIRST_PAINT_STARTED_AT")))
+      (setq nemacs-main--startup-timeline-origin
+            (if (and started-at (> (string-to-number started-at) 0))
+                (string-to-number started-at)
+              (float-time))
+            nemacs-main--startup-timeline-seen (make-hash-table :test 'eq))))
+  nil)
+
+(defun nemacs-main--startup-trace (code)
+  "Print the first occurrence of CODE and elapsed milliseconds to stderr.
+On PA, LS, L, and M0, append fixed numeric census fields."
+  (when (equal (getenv "NEMACS_FIRST_PAINT_TRACE") "1")
+    (unless (hash-table-p nemacs-main--startup-timeline-seen)
+      (setq nemacs-main--startup-timeline-origin (float-time)
+            nemacs-main--startup-timeline-seen (make-hash-table :test 'eq)))
+    (unless (gethash code nemacs-main--startup-timeline-seen)
+      (puthash code t nemacs-main--startup-timeline-seen)
+      (let* ((elapsed (max 0 (round (* 1000.0
+                                      (- (float-time)
+                                         nemacs-main--startup-timeline-origin)))))
+             (fields (nemacs-main--startup-census-fields code elapsed)))
+        (princ (concat (format "NEMACS-STARTUP|%s|%d" code elapsed)
+                       (if fields
+                           (concat "|" (mapconcat #'number-to-string fields "|"))
+                         "")
+                       "\n")
+               'external-debugging-output))))
+  nil)
+
 (defun nemacs-main-option (key &optional default)
   "Return the value of KEY in `nemacs-main-options', or DEFAULT."
   ;; Standalone NeLisp's REPL evaluator can capture top-level defvars as
@@ -2341,15 +2553,63 @@ entry, including nil, is kept as it is.  Return the dropped entries."
          (face-spec-choose (get face 'face-override-spec) frame no-match)))
     (error nil)))
 
-(defun nemacs-main--frame-face-spec-snapshot (frame)
-  "Capture the selected specs for display-conditioned faces on FRAME."
+(defun nemacs-main--frame-face-spec-snapshot (frame &optional faces)
+  "Capture selected specs for display-conditioned faces on FRAME.
+FACES limits the snapshot to an explicitly supplied list when non-nil."
   (when (and (fboundp 'face-list) (fboundp 'face-spec-choose))
     (let (snapshot)
-      (dolist (face (face-list))
+      (dolist (face (or faces (face-list)))
         (when (nemacs-main--face-has-display-condition-p face)
           (push (cons face (nemacs-main--face-spec-selection face frame))
                 snapshot)))
       (nreverse snapshot))))
+
+(defun nemacs-main--collect-face-names (spec faces)
+  "Add named faces found in SPEC to FACES and return the result."
+  (cond
+   ((and (symbolp spec) (fboundp 'facep) (facep spec))
+    (unless (memq spec faces) (push spec faces)))
+   ((consp spec)
+    (setq faces (nemacs-main--collect-face-names (car spec) faces))
+    (setq faces (nemacs-main--collect-face-names (cdr spec) faces)))
+   ((and (vectorp spec) (not (stringp spec)))
+    (dotimes (index (length spec))
+      (setq faces (nemacs-main--collect-face-names (aref spec index) faces))))
+   )
+  faces)
+
+(defun nemacs-main--initial-xcb-visible-faces ()
+  "Return the named faces that can appear in the selected XCB viewport."
+  (let* ((window (and (fboundp 'emacs-window-selected-window)
+                      (emacs-window-selected-window)))
+         (buffer (and window (emacs-window-window-buffer window)))
+         (start (and window (fboundp 'emacs-window-window-start)
+                     (emacs-window-window-start window)))
+         (width (and window (max 1 (emacs-window-window-width window))))
+         (height (and window (max 1 (emacs-window-window-height window))))
+         (faces '(default mode-line mode-line-active mode-line-inactive
+                  cursor fringe vertical-border region highlight
+                  line-number line-number-current-line line-number-major-tick
+                  line-number-minor-tick header-line minibuffer-prompt)))
+    (setq faces (cl-remove-if-not (lambda (face) (and (fboundp 'facep) (facep face)))
+                                  faces))
+    (when (and buffer (buffer-live-p buffer) width height)
+      (with-current-buffer buffer
+        (save-excursion
+          (goto-char (max (point-min) (min (or start (point-min)) (point-max))))
+          (dotimes (_ height)
+            (let ((limit (min (point-max) (+ (point) width))))
+              (while (< (point) limit)
+                (setq faces
+                      (nemacs-main--collect-face-names
+                       (get-char-property (point) 'face buffer) faces)
+                      faces
+                      (nemacs-main--collect-face-names
+                       (get-char-property (point) 'font-lock-face buffer) faces))
+                (forward-char 1)))
+            (when (< (point) (point-max))
+              (forward-line 1))))))
+    (nreverse faces)))
 
 (defun nemacs-main--recalc-changed-frame-face-specs (frame snapshot)
   "Recalculate faces whose selected spec changed since SNAPSHOT on FRAME."
@@ -2367,8 +2627,9 @@ entry, including nil, is kept as it is.  Return the dropped entries."
             (error nil)))))
     (nreverse changed)))
 
-(defun nemacs-main--recalc-xcb-frame-face-specs (frame shared-frame)
-  "Recalculate face specs that change from provisional mono to XCB color."
+(defun nemacs-main--recalc-xcb-frame-face-specs (frame shared-frame &optional faces)
+  "Recalculate face specs that change from provisional mono to XCB color.
+FACES limits the pass when the first visible viewport is being prepared."
   (when (and shared-frame (fboundp 'emacs-frame-modify-frame-parameters)
              (fboundp 'face-spec-recalc))
     (when (fboundp 'emacs-frame-builtins-install-public-frame-queries)
@@ -2411,7 +2672,7 @@ entry, including nil, is kept as it is.  Return the dropped entries."
               (emacs-frame-modify-frame-parameters
                shared-frame '((display-type . mono)))
               (setq snapshot
-                    (nemacs-main--frame-face-spec-snapshot frame))
+                    (nemacs-main--frame-face-spec-snapshot frame faces))
               ;; The transition itself may query face specs; do not let it
               ;; observe mono answers from the scoped memo table.
               (clrhash match-cache)
@@ -2583,15 +2844,19 @@ entry, including nil, is kept as it is.  Return the dropped entries."
       (nemacs-main--prepare-xcb-fringe-face))
     (nemacs-init batch-p (nemacs-main--startup-arguments)
                  (nemacs-main-option :frontend))
+    (nemacs-main--startup-trace 'I)
     ;; Face specs loaded by init or command-line loads were not present during
-    ;; the preflight. Re-select only specs that differ from the provisional
-    ;; mono display before the GUI frontend enters its event loop.
+    ;; the preflight. Re-select only faces visible in the first viewport before
+    ;; its paint; the full display-conditioned face pass can follow that paint.
     (when (and (not batch-p)
                (eq (nemacs-main-option :frontend) 'xcb)
                (fboundp 'selected-frame)
                (fboundp 'emacs-frame-selected-frame))
+      (nemacs-main--startup-trace 'VS)
       (nemacs-main--recalc-xcb-frame-face-specs
-       (selected-frame) (emacs-frame-selected-frame)))))
+       (selected-frame) (emacs-frame-selected-frame)
+       (nemacs-main--initial-xcb-visible-faces))
+      (nemacs-main--startup-trace 'VE))))
 
 (defun nemacs-main-status-banner ()
   "Return a one-line status string suitable for the bottom of the screen."
@@ -2634,6 +2899,7 @@ so `C-x C-c' / `C-c C-q' route to `nemacs-kill', and then defers
 the read loop to host Emacs's command loop (= no nested loop).
 Under nelisp driver the substrate's own `nemacs-main--event-loop'
 takes over and dispatches TUI events directly."
+  (nemacs-main--startup-timeline-reset)
   ;; Before anything is required: the inherited `load-path' still names the
   ;; reader's and the heap's build trees.
   (nemacs-main--relocate-load-path (nemacs-main-option :home))

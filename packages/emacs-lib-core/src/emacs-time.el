@@ -207,6 +207,10 @@ not route through the standalone `float-time', which ignores its argument."
 (defvar emacs-timer--gnu-idle-fired nil
   "GNU idle timers already run in the current idle period.")
 
+(defvar emacs-timer--startup-trace-count 0)
+(defvar emacs-timer--defer-pending nil
+  "When non-nil, leave due timers queued until the startup frame is painted.")
+
 (defun emacs-timer--gnu-p (timer)
   "Return non-nil when TIMER is a GNU timer.el timer record."
   (and (not (emacs-timer-p timer))
@@ -221,7 +225,18 @@ not route through the standalone `float-time', which ignores its argument."
                  (not (timer--triggered tm))
                  (not (time-less-p now (timer--time tm))))
         (setq fired (1+ fired))
-        (timer-event-handler tm)))
+        (let ((trace-id
+               (when (and (equal (getenv "NEMACS_FIRST_PAINT_TRACE") "1")
+                          (fboundp 'nemacs-main--startup-trace)
+                          (boundp 'nelisp-gui-frontend--startup-paint-complete)
+                          (not (symbol-value 'nelisp-gui-frontend--startup-paint-complete)))
+                 (setq emacs-timer--startup-trace-count
+                       (1+ emacs-timer--startup-trace-count)))))
+          (when trace-id
+            (nemacs-main--startup-trace (list 'TR trace-id)))
+          (timer-event-handler tm)
+          (when trace-id
+            (nemacs-main--startup-trace (list 'TD trace-id))))))
     fired))
 
 (defun emacs-timer--gnu-run-idle (idle-seconds)
@@ -245,17 +260,30 @@ variable when the host has not already bound one), so a host timer of
 the host's own vector shape can be present alongside ours; skip
 anything that is not one of our `emacs-timer-p' vectors instead of
 misreading its slots."
-  (let ((now (or now (emacs-timer--now))) (fired 0))
-    (dolist (tm (copy-sequence timer-list))
-      (when (and (emacs-timer-p tm) (aref tm 1) (<= (aref tm 1) now))
-        (setq fired (1+ fired))
-        ;; Retire/reschedule before calling Lisp: callbacks can wait again or
-        ;; cancel themselves without recursively firing this due timer.
-        (if (aref tm 2)
-            (aset tm 1 (+ now (aref tm 2)))
-          (setq timer-list (delq tm timer-list)))
-        (condition-case _ (apply (aref tm 3) (aref tm 4)) (error nil))))
-    (+ fired (emacs-timer--gnu-run-pending))))
+  (if emacs-timer--defer-pending
+      0
+    (let ((now (or now (emacs-timer--now))) (fired 0))
+      (dolist (tm (copy-sequence timer-list))
+        (when (and (emacs-timer-p tm) (aref tm 1) (<= (aref tm 1) now))
+          (setq fired (1+ fired))
+          ;; Retire/reschedule before calling Lisp: callbacks can wait again or
+          ;; cancel themselves without recursively firing this due timer.
+          (if (aref tm 2)
+              (aset tm 1 (+ now (aref tm 2)))
+            (setq timer-list (delq tm timer-list)))
+          (let ((trace-id
+                 (when (and (equal (getenv "NEMACS_FIRST_PAINT_TRACE") "1")
+                            (fboundp 'nemacs-main--startup-trace)
+                            (boundp 'nelisp-gui-frontend--startup-paint-complete)
+                            (not (symbol-value 'nelisp-gui-frontend--startup-paint-complete)))
+                   (setq emacs-timer--startup-trace-count
+                         (1+ emacs-timer--startup-trace-count)))))
+            (when trace-id
+              (nemacs-main--startup-trace (list 'TR trace-id)))
+            (condition-case _ (apply (aref tm 3) (aref tm 4)) (error nil))
+            (when trace-id
+              (nemacs-main--startup-trace (list 'TD trace-id))))))
+      (+ fired (emacs-timer--gnu-run-pending)))))
 
 (defun emacs-timer-run-idle (idle-seconds)
   "Fire idle timers whose delay <= IDLE-SECONDS and not already fired this
@@ -264,15 +292,29 @@ See `emacs-timer-run-pending' for why non-`emacs-timer-p' entries (e.g.
 a host Emacs's own pre-registered idle timers such as
 `show-paren-function', which share `timer-idle-list' with us) must be
 skipped rather than indexed with our private vector layout."
-  (let ((fired 0))
-    (dolist (tm (copy-sequence timer-idle-list))
-      (when (and (emacs-timer-p tm) (not (aref tm 6)) (<= (aref tm 5) idle-seconds))
-        (aset tm 6 t)
-        (setq fired (1+ fired))
-        (condition-case _ (apply (aref tm 3) (aref tm 4)) (error nil))
-        (unless (aref tm 2)
-          (setq timer-idle-list (delq tm timer-idle-list)))))
-    (+ fired (emacs-timer--gnu-run-idle idle-seconds))))
+  (if emacs-timer--defer-pending
+      0
+    (let ((fired 0))
+      (dolist (tm (copy-sequence timer-idle-list))
+        (when (and (emacs-timer-p tm) (not (aref tm 6))
+                   (<= (aref tm 5) idle-seconds))
+          (aset tm 6 t)
+          (setq fired (1+ fired))
+          (let ((trace-id
+                 (when (and (equal (getenv "NEMACS_FIRST_PAINT_TRACE") "1")
+                            (fboundp 'nemacs-main--startup-trace)
+                            (boundp 'nelisp-gui-frontend--startup-paint-complete)
+                            (not (symbol-value 'nelisp-gui-frontend--startup-paint-complete)))
+                   (setq emacs-timer--startup-trace-count
+                         (1+ emacs-timer--startup-trace-count)))))
+            (when trace-id
+              (nemacs-main--startup-trace (list 'TR trace-id)))
+            (condition-case _ (apply (aref tm 3) (aref tm 4)) (error nil))
+            (when trace-id
+              (nemacs-main--startup-trace (list 'TD trace-id))))
+          (unless (aref tm 2)
+            (setq timer-idle-list (delq tm timer-idle-list)))))
+      (+ fired (emacs-timer--gnu-run-idle idle-seconds)))))
 
 (defun emacs-timer-reset-idle ()
   "Clear the per-idle-period fired flag (call when input resets idle time)."
