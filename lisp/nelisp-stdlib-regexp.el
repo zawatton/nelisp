@@ -3555,24 +3555,50 @@ keeps this off the packed result.)"
         (setq nlre--last-caps v)))
     (+ s offset)))
 
+(defun nlre--category-string-run (category negated required string start limit inhibit-modify)
+  "Find a greedy run in STRING using the selected buffer's live category table."
+  (let ((table (category-table)) (pos start))
+    (when required
+      (while (and (< pos limit)
+                  (eq (aref (aref table (aref string pos)) category) negated))
+        (setq pos (1+ pos))))
+    (when (and (<= pos limit) (or (not required) (< pos limit)))
+      (unless inhibit-modify
+        (let ((end (if required (1+ pos) pos)))
+          (while (and (< end limit)
+                      (not (eq (aref (aref table (aref string end)) category) negated)))
+            (setq end (1+ end)))
+          (setq nlre--last-caps (vector (cons pos end)))))
+      pos)))
+
 (defun nlre--nat-sm-assertions (regexp string start max-end fold inhibit-modify)
-  "Run native string assertions against the live syntax map, or decline."
-  (let ((entry (and (nlre--pattern-syntax-dependent-p regexp)
-                    (nlre--nat-cache-entry
-                     regexp (if fold nlre--nat-sprogs-fold nlre--nat-sprogs)
-                     fold nil t nil))))
-    (if (or (null entry)
-            (and (boundp 'parse-sexp-lookup-properties)
-                 parse-sexp-lookup-properties
-                 (text-property-not-all 0 (length string) 'syntax-table nil string)))
-        t
-      (nlre--nat-syn-ensure)
-      (let* ((n (length string))
-             (limit (if max-end (max 0 (min n max-end)) n))
-             (result (nlre--nat-run entry string (or start 0) limit nil n)))
-        (cond ((or (null result) (eq result t)) result)
-              (inhibit-modify (aref nlre--nat-caps 0))
-              (t (nlre--nat-publish (cdr entry) 0)))))))
+  "Run a string category repetition or native syntax assertion, or decline."
+  (if (and (= (length regexp) 4) (eq (aref regexp 0) ?\\)
+           (memq (aref regexp 1) '(?c ?C)) (<= 32 (aref regexp 2) 126)
+           (memq (aref regexp 3) '(?+ ?*)) (multibyte-string-p string)
+           (fboundp 'category-table))
+      ;; A standalone category run has no other constraints or captures.
+      ;; Membership uses the live table and ignores syntax properties and fold.
+      (nlre--category-string-run
+       (aref regexp 2) (eq (aref regexp 1) ?C) (eq (aref regexp 3) ?+)
+       string (or start 0) (if max-end (max 0 (min (length string) max-end)) (length string))
+       inhibit-modify)
+    (let ((entry (and (nlre--pattern-syntax-dependent-p regexp)
+                      (nlre--nat-cache-entry
+                       regexp (if fold nlre--nat-sprogs-fold nlre--nat-sprogs)
+                       fold nil t nil))))
+      (if (or (null entry)
+              (and (boundp 'parse-sexp-lookup-properties)
+                   parse-sexp-lookup-properties
+                   (text-property-not-all 0 (length string) 'syntax-table nil string)))
+          t
+        (nlre--nat-syn-ensure)
+        (let* ((n (length string))
+               (limit (if max-end (max 0 (min n max-end)) n))
+               (result (nlre--nat-run entry string (or start 0) limit nil n)))
+          (cond ((or (null result) (eq result t)) result)
+                (inhibit-modify (aref nlre--nat-caps 0))
+                (t (nlre--nat-publish (cdr entry) 0))))))))
 
 (defun nlre--nat-sm (regexp string start max-end inhibit-modify &optional public)
   "Run a plain native string match, returning t if the engine declines.
