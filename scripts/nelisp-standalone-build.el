@@ -79614,7 +79614,7 @@ retains the checkout default. Application outputs still go to OUTPUT."
                                                    (if (if (< lower 0) (/= r 0) 0) -2 lower)
                                                    r data huni))))))))))))))))))))))
     ;; Compare the packed literal probe right to left. END is the position
-    ;; after the last byte of the probe. Only byte-indexed subjects use it.
+    ;; after the last byte of the probe.
     (defun m5_rx_probe (tp end count bytes fold)
       (let* ((pos end) (left count) (want bytes) (same 1))
         (seq
@@ -79649,6 +79649,23 @@ retains the checkout default. Application outputs still go to OUTPUT."
        (while (if (< i limit) (< (heap-read-u8 tp i) 128) 0)
          (setq i (+ i 1)))
        i))
+    ;; Find an ASCII literal byte, optionally accepting both ASCII cases.
+    ;; The caller excludes an initial folded k or s, which can start wide.
+    (defun m5_rx_next_literal (tp i limit literal)
+      (let* ((byte (logand literal 255))
+             (case-bit (if (>= literal 256) 32 0))
+             (spread (* byte 72340172838076673))
+             (mask (* case-bit 72340172838076673)))
+        (seq
+         (while (if (<= (+ i 8) limit)
+                    (let* ((x (logxor (logior (ptr-read-u64 tp i) mask) spread)))
+                      (= (logand (logand (- x 72340172838076673) (logxor x -1))
+                                 -9187201950435737472) 0))
+                  0)
+           (setq i (+ i 8)))
+         (while (if (< i limit) (/= (logior (heap-read-u8 tp i) case-bit) byte) 0)
+           (setq i (+ i 1)))
+         i)))
     (defun m5_rx_scan (pp tp hnb start sb lb flags capw sc lower r data huni)
       (let* ((rb sc)
              (nreg (m5_rx_w pp 0)) (ng (m5_rx_w pp 1)) (pflags (m5_rx_w pp 2))
@@ -79657,14 +79674,26 @@ retains the checkout default. Application outputs still go to OUTPUT."
              (entry (m5_rx_w pp 3)) (first-op (m5_rx_w pp entry))
              (forward-bol (if (= lower -2) (= first-op 5) 0))
              (ascii-literal (if (= first-op 1) (< (m5_rx_w pp (+ entry 1)) 128) 0))
-             (probe (if (= huni 1) (m5_rx_w pp 4) 0))
+             (probe (if (= huni 1) (m5_rx_w pp 4)
+                      (if (= forward-bol 1)
+                          (let* ((prefix (m5_rx_w pp 4)))
+                            (if (= (logand prefix 134217728) 0) 0 prefix))
+                        0)))
              (probe-count (logand (/ probe 16777216) 3))
              (suffix (logand probe 67108864))
              (prefix-count (if (= suffix 0) probe-count 0))
              (fold (if (= (logand pflags 4) 0) 0 1))
              (sm (+ (nl_word_payload capw) 1640))
              (usef (if (= (logand pflags 2) 0) 0 1))
-             (anch (if (= (- flags (* (/ flags 2) 2)) 1) 1 (logand pflags 1))))
+             (anch (if (= (- flags (* (/ flags 2) 2)) 1) 1 (logand pflags 1)))
+             (literal (if (and (= lower -2) (= anch 0) (= usef 1)
+                               (= suffix 0) (>= (- lb sb) 32))
+                          (if (= ascii-literal 1) (m5_rx_w pp (+ entry 1))
+                            (if (= first-op 2)
+                                (let* ((byte (m5_rx_w pp (+ entry 1))))
+                                  (if (or (= byte 107) (= byte 115)) -1 (+ byte 256)))
+                              -1))
+                        -1)))
         (seq
          (if (= suffix 0) 0
            (if (if (< lb hnb) 1
@@ -79705,6 +79734,15 @@ retains the checkout default. Application outputs still go to OUTPUT."
                            (setq i (- i 1))))
                        (setq c (- c 1))))
               0)))
+         (while (if (>= literal 0) (= done 0) 0)
+           (seq
+            (setq i (m5_rx_next_literal tp i lb literal))
+            (if (>= i lb) (setq done 1)
+              (seq
+               (setq rr (m5_rx_run pp tp hnb lb entry i sc sm huni))
+               (if (>= rr 0) (seq (setq found i) (setq endb rr) (setq done 1))
+                 (if (= rr -2) (seq (setq found -2) (setq done 1))
+                   (setq i (+ i 1))))))))
          (while (if (= back 0) (= done 0) 0)
            (if (> i lb) (setq done 1)
              (if (if (= forward-bol 1) (if (> i 0) (/= (heap-read-u8 tp (- i 1)) 10) 0) 0)
