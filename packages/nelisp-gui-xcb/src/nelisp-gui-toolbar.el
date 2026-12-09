@@ -545,6 +545,8 @@ inputs hold.  :enable and :visible are re-evaluated on every call."
 
 (defun nelisp-gui-toolbar--build (items)
   "Build a real GTK3 toolbar for effective GNU ITEMS."
+  (when (fboundp 'nemacs-main--startup-trace)
+    (nemacs-main--startup-trace 'TB))
   (nelisp-gui-toolbar--gtk-init)
   (let* ((root (nelisp-gui-xcb-call "gtk_offscreen_window_new" [:pointer]))
          (toolbar (nelisp-gui-xcb-call "gtk_toolbar_new" [:pointer]))
@@ -578,6 +580,8 @@ inputs hold.  :enable and :visible are re-evaluated on every call."
                  (state (vector root toolbar items (car size) (cdr size)
                                 (nelisp-gui-toolbar--signature items))))
             (setq complete t)
+            (when (fboundp 'nemacs-main--startup-trace)
+              (nemacs-main--startup-trace 'TE))
             state))
       (unless complete (nelisp-gui-xcb-call "gtk_widget_destroy" [:void :pointer] root)))))
 
@@ -676,11 +680,17 @@ Refresh its process-local hit rectangles and return the native pixel height."
 (defun nelisp-gui-toolbar-paint (renderer top)
   "Draw the current real GTK toolbar into RENDERER at physical TOP."
   (let ((frame (emacs-frame-selected-frame)))
+    (when (fboundp 'nemacs-main--startup-trace)
+      (nemacs-main--startup-trace 'T0))
     (nelisp-gui-toolbar-layout (emacs-frame-frame-pixel-width frame) top)
+    (when (fboundp 'nemacs-main--startup-trace)
+      (nemacs-main--startup-trace 'T1))
     ;; Layout refreshes the effective item signature and may destroy the
     ;; previously active GTK hierarchy.  Read the state only after that work.
     (let ((state nelisp-gui-toolbar--state))
       (when (and state (> (emacs-frame-tool-bar-lines frame) 0))
+        (when (fboundp 'nemacs-main--startup-trace)
+          (nemacs-main--startup-trace 'T))
         (let ((cr (aref renderer 1)) (scale (aref state 4)))
           (nelisp-gui-xcb-call "cairo_save" [:void :pointer] cr)
           (nelisp-gui-xcb-call "cairo_translate" [:void :pointer :double :double]

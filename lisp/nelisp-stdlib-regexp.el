@@ -2482,6 +2482,12 @@ Return end-pos or nil."
   (if (null nodes) pos
     (let* ((nd (car nodes)) (rest (cdr nodes)) (tag (car nd)))
       (cond
+       ((eq tag :lit)
+        (and (nlre--can-consume-p pos n)
+             (nlre--literal-char-equal-p
+              (nth 1 nd) nlre--pattern-multibyte
+              (aref s pos) (multibyte-string-p s))
+             (nlre--match-list rest s (1+ pos) n)))
        ((eq tag :star) (nlre--match-star (nth 1 nd) rest s pos n))
        ((eq tag :bounded)
         (or (and (> (nth 2 nd) 0)
