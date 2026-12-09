@@ -116,3 +116,5 @@ ldsw	40	1561743	verify
 ldn1	1	3968908255	report
 # Second full GC after the public package fixture, measured on r104 (af90c0045).
 gcf	1	664776111	verify
+# Post-GC typing in an undo-enabled buffer, three r104 pairs.
+gct	1	235356772	verify
