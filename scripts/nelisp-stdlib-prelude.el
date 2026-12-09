@@ -3061,7 +3061,11 @@ components lexically, without following symbolic links."
                   (boundp 'process-environment)
                   (equal process-environment (aref cached 2))
                   (nelisp--expand-clean-file-name path (aref cached 1))))
-           (nelisp--expand-local-home-file-name path base))))
+           (and (or (and (stringp base) (> (length base) 0)
+                         (eq (aref base 0) ?~))
+                    (and (stringp path) (> (length path) 0)
+                         (eq (aref path 0) ?~)))
+                (nelisp--expand-local-home-file-name path base)))))
 
 (defun nelisp--expand-local-tilde (name)
   "Substitute a tilde in NAME when the result is a clean local name."
