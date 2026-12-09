@@ -116,3 +116,5 @@ ldsw	40	1561743	verify
 ldn1	1	3968908255	report
 sbr	20	86981777
 nas	10	369644067
+# Plain replace loop, three fresh Callgrind pairs on r104 (af90c0045).
+prl	1	976721576	verify
