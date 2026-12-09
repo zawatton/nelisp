@@ -3004,11 +3004,34 @@ With UNQUOTED, the caller has ruled out a leading `/:' in the names."
             (concat base path)
           (concat base "/" path))))))
 
+(defvar nelisp--file-name-normalized-local nil
+  "Last unibyte relative name, its base, and their normalized local result.")
+
 (defun expand-file-name (path &optional base)
   "Convert PATH to an absolute, canonical file name relative to BASE.
 BASE defaults to the current buffer's `default-directory'.  Resolve dot
 components lexically, without following symbolic links."
-  (nelisp--expand-file-name-internal path base))
+  (let ((cached nelisp--file-name-normalized-local))
+    (or (and cached
+             (equal path (aref cached 0))
+             (not (multibyte-string-p path))
+             (let ((directory (or base default-directory)))
+               (and (equal directory (aref cached 1))
+                    (not (multibyte-string-p directory))))
+             (not (and (boundp 'system-type) (eq system-type 'windows-nt)))
+             (or (null file-name-handler-alist)
+                 (and (not search-spaces-regexp)
+                      (equal file-name-handler-alist nelisp--remote-file-name-handlers)
+                      (or (null nelisp--remote-file-name-encryption)
+                          (let ((ops (get 'epa-file-handler 'operations)))
+                            (and ops (not (memq 'expand-file-name ops)))))
+                      (or (null nelisp--remote-file-name-compression)
+                          (and (equal nelisp--remote-file-name-compression
+                                      nelisp--file-name-handler-compression-regexp)
+                               (nelisp--file-name-compression-excluded-p
+                                'expand-file-name)))))
+             (copy-sequence (aref cached 2)))
+        (nelisp--expand-file-name-internal path base))))
 
 (defun nelisp--expand-file-name-internal (path base)
   "Expand PATH for file primitives without calling the public Lisp entry."
@@ -3032,6 +3055,7 @@ components lexically, without following symbolic links."
 (defun nelisp--expand-file-name-dispatch (path base)
   (let* ((directory (or base default-directory))
          (first (and (stringp path) (> (length path) 0) (aref path 0)))
+         (normalized nil)
          (clean-absolute (and (eq first ?/) (equal path nelisp--file-name-clean-absolute)))
          (name
           (and first
@@ -3077,35 +3101,37 @@ components lexically, without following symbolic links."
                                            (not (nelisp--file-name-quoted-posix-p directory))
                                            (nelisp--file-name-compression-excluded-p
                                             'expand-file-name))))
-			 (let ((expanded (nelisp--expand-file-name-posix path directory)))
+                         (let ((expanded (nelisp--expand-file-name-posix path directory)))
                            (unless (nelisp--file-name-needs-normalization-p expanded)
                              expanded))))
                       ((and (not (eq first ?.)) (not (nelisp--string-search "/" path 0)))
                        (concat prefix path))
                       (t
                        (let ((result (concat prefix path)))
-			 (unless (nelisp--file-name-needs-normalization-p result)
+                         (if (nelisp--file-name-needs-normalization-p result)
+                             (setq normalized (nelisp--normalize-absolute-file-name result))
                            result))))))))))
     (if (and name
              (or (null file-name-handler-alist)
-                 (nelisp--local-file-name-operation-p
-                  path directory 'expand-file-name)
-                 ;; GNU fileio.c Fexpand_file_name consults the handlers for
-                 ;; NAME and DEFAULT-DIRECTORY; when neither has one (as for
-                 ;; ordinary local paths with e.g. `epa-file-handler'
-                 ;; registered), the plain expansion computed above is the
-                 ;; result.  `find-file-name-handler' keeps GNU's
-                 ;; `inhibit-file-name-handlers' and operation rules.
+                 (and (nelisp--local-file-name-operation-p
+                       path directory 'expand-file-name)
+                      (or (eq first ?/)
+                          (nelisp--non-remote-file-name-p name)))
                  (and (not (find-file-name-handler path 'expand-file-name))
-                      (not (find-file-name-handler directory 'expand-file-name)))
-                 (and nelisp--file-name-handler-local-registrations
-                      (equal file-name-handler-alist nelisp--file-name-handler-local-registrations)
-                      ;; DIRECTORY and NAME are absolute on this leg.  The
-                      ;; original input can only be quoted if it is NAME.
-                      (or (= (length directory) 1) (not (eq (aref directory 1) ?:)))
-                      (or (= (length name) 1) (not (eq (aref name 1) ?:)))
-                      (nelisp--file-name-compression-excluded-p 'expand-file-name))))
-        name
+                      (not (find-file-name-handler directory 'expand-file-name))
+                      (or (eq first ?/)
+                          (not (find-file-name-handler name 'expand-file-name))))))
+        (progn
+          ;; The cache may outlive this handler set.  Certify every name even
+          ;; when no handler was registered on the call that filled it.
+          (when (and normalized
+                     (not (multibyte-string-p path))
+                     (nelisp--non-remote-file-name-p directory)
+                     (nelisp--non-remote-file-name-p name))
+            (setq nelisp--file-name-normalized-local
+                  (vector (copy-sequence path) (copy-sequence directory)
+                          (copy-sequence name))))
+          name)
       (nelisp--expand-file-name-slow path base file-name-handler-alist))))
 
 (defun nelisp--expand-file-name-general (path &optional base)
