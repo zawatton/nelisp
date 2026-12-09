@@ -1,0 +1,65 @@
+;;; regexp-parity1.el --- Regexp parity workload driver  -*- lexical-binding: t; -*-
+
+(defvar regexp-parity-buffer)
+(defvar regexp-parity-text)
+(defvar regexp-parity-result)
+
+(defconst regexp-parity-workloads
+  '(("P1" 3 30 298
+     (with-temp-buffer
+       (insert regexp-parity-text)
+       (goto-char 1)
+       (let ((count 0))
+         (while (re-search-forward "\\(def\\)un" nil t)
+           (replace-match "\\1UN")
+           (setq count (1+ count)))
+         count)))
+    ("P2" 200 2000 nil (string-match-p "[\200-\377]" "(defun foo (x)"))
+    ("P3" 200 2000 1 (string-match (format "a%db" i) (format "xa%db" i)))
+    ("P4" 2000 20000 0 (let ((case-fold-search t)) (string-match "[a-z]+" "Hello World")))
+    ("P5" 2000 20000 0 (string-match-p "\\`[[:alnum:]]" "abc"))
+    ("P6" 2000 20000 3 (string-match "foo" "xx foo yy"))
+    ("P7" 2000 20000 nil (with-current-buffer regexp-parity-buffer (goto-char 500) (looking-at "(defun")))
+    ("P8" 200 2000 nil (with-current-buffer regexp-parity-buffer (goto-char 1) (re-search-forward "zqxj" nil t)))
+    ("P9" 20 200 282
+     (with-current-buffer regexp-parity-buffer
+       (goto-char 1)
+       (let ((count 0))
+         (while (re-search-forward "^(defun \\([^ ]+\\)" nil t)
+           (setq count (1+ count)))
+         count)))))
+
+(defun regexp-parity-prepare (row)
+  (when (member row '("P1" "P7" "P8" "P9"))
+    (setq regexp-parity-buffer (get-buffer-create "pm"))
+    (with-current-buffer regexp-parity-buffer
+      (erase-buffer)
+      (insert-file-contents "vendor/emacs-lisp/subr.el")
+      (setq regexp-parity-text (buffer-string))))
+  (let* ((workload (assoc row regexp-parity-workloads))
+         (step (byte-compile `(lambda (i) (ignore i) ,(nth 4 workload))))
+         (expected (nth 3 workload)))
+    (unless (byte-code-function-p step)
+      (error "%s step was not byte-compiled" row))
+    (setq regexp-parity-result (funcall step -1))
+    (unless (eql regexp-parity-result expected)
+      (error "%s expected %S, got %S" row expected regexp-parity-result))
+    step))
+
+(defun regexp-parity-main ()
+  (let* ((row (getenv "REGEXP_ROW"))
+         (n (string-to-number (getenv "REGEXP_N")))
+         (timed (getenv "REGEXP_TIME"))
+         (gc-cons-threshold most-positive-fixnum)
+         (step (regexp-parity-prepare row))
+         (loop (byte-compile '(lambda (step n)
+                                (dotimes (i n)
+                                  (setq regexp-parity-result (funcall step i))))))
+         (expected (nth 3 (assoc row regexp-parity-workloads)))
+         (start (when timed (current-time))))
+    (funcall loop step n)
+    (when timed
+      (princ (format "REGEXP-ELAPSED %.9f\n" (float-time (time-subtract (current-time) start)))))
+    (unless (eql regexp-parity-result expected)
+      (error "%s expected %S, got %S" row expected regexp-parity-result))
+    (princ "REGEXP-COMPLETE\n")))
