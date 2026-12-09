@@ -114,3 +114,5 @@ ld1	50	1287429
 rqtr	1	1586244364
 ldsw	40	1561743	verify
 ldn1	1	3968908255	report
+# Second full GC after the public package fixture, measured on r104 (af90c0045).
+gcf	1	664776111	verify
