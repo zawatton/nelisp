@@ -121,6 +121,9 @@ is folded back into that opcode by the byte optimizer.")
 (defvar nlre--string-match-counter-interval 1000
   "Call interval for `nlre--string-match-counter-file' updates.")
 
+(defvar nlre--parse-tree-last nil
+  "Private input, string kind, spaces, expanded pattern, AST and group count.")
+
 (defun nlre--compiled-cache-clear ()
   "Clear the compiled regexp cache and its entry count."
   ;; `clrhash' costs about 100ms even when this runtime's table is empty.
@@ -131,7 +134,8 @@ is folded back into that opcode by the byte optimizer.")
         nlre--translate-memo-buffer nil
         nlre--compiled-cache-count 0
         nlre--compiled-cache-tail nil
-        nlre--compiled-cache-last nil))
+        nlre--compiled-cache-last nil
+        nlre--parse-tree-last nil))
 
 (when (and nlre--compiled-cache-last
            (< (length nlre--compiled-cache-last) 11))
@@ -1625,12 +1629,34 @@ before case translation."
         (setq j (1+ j)))
       (and (or (= (aref plan 3) 0) (> j pos)) j))))
 
+(defun nlre--parse-tree (pat spaces)
+  "Return the parsed input for PAT, expanding SPACES if needed.
+Native compilation uses only the tree.  A subsequent portable fallback
+can reuse the latest parse when it needs portable matching plans."
+  (let ((last nlre--parse-tree-last)
+        (multibyte (multibyte-string-p pat))
+        (spaces (and (stringp spaces) spaces)))
+    (if (and last (eq multibyte (aref last 1))
+             (equal spaces (aref last 2))
+             (or (null spaces)
+                 (eq (multibyte-string-p spaces) (multibyte-string-p (aref last 2))))
+             (string= pat (aref last 0)))
+        last
+      (let* ((pattern (copy-sequence pat))
+             (spaces (and spaces (copy-sequence spaces)))
+             (source (nlre--expand-search-spaces pattern spaces))
+             (nlre--gcount 0)
+             (ast (nlre--parse source)))
+        (setq nlre--parse-tree-last
+              (vector pattern multibyte spaces source ast (1+ (min nlre--gcount 255))))))))
+
 (defun nlre--compile-pattern (pat fold &optional spaces)
   (let* ((nlre--syntax-table nil)
-         (nlre--pattern-multibyte (multibyte-string-p pat))
          (nlre--fold fold)
-         (source (nlre--expand-search-spaces pat spaces))
-         (ast (nlre--parse source)) (ng (1+ (min nlre--gcount 255)))
+         (parsed (nlre--parse-tree pat spaces))
+         (nlre--pattern-multibyte (aref parsed 1))
+         (source (aref parsed 3))
+         (ast (aref parsed 4)) (ng (aref parsed 5))
          (literal (nlre--literal-text ast))
          (literal (and literal (nlre--pattern-kind-text literal)))
          (atom (and (not literal) (nlre--single-atom-node ast)))
@@ -3190,9 +3216,9 @@ an ASCII literal are tested with the same canonical ASCII set bitmap."
      (t
       (catch 'nlre--nat-decline
 	(let* ((nlre--fold fold) (nlre--translate-table nil)
-               (compiled (nlre--compiled-pattern pat))
-               (ast (aref compiled 0))
-               (nlre--nat-ng (aref compiled 1))
+               (parsed (nlre--parse-tree pat search-spaces-regexp))
+               (ast (aref parsed 4))
+               (nlre--nat-ng (aref parsed 5))
                (nlre--nat-code (make-vector nlre--nat-max-words 0))
                (nlre--nat-pc nlre--nat-header)
                (nlre--nat-nloops 0)
