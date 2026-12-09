@@ -793,32 +793,27 @@ dynamic-binding mode runs (the conditions of `m5_fx_site_rec'); else 0.")
                     (frame (seq (ptr-write-u64 (+ resw 8) 0 cell)
                                 ,nelisp-cc-fxir-native--push-form))
                     (depth (ptr-read-u64 env 96))
-                    (limit (if (< (+ depth 2) 100) 100 (nl_eval_depth_limit env (+ depth 2))))
-                    (st (if (>= (+ depth 2) limit)
-                            (nelisp_eval_call_stash_excessive_lisp_nesting env limit)
-                          (seq (ptr-write-u64 (+ env 96) 0 (+ depth 2))
+                    (next-depth (+ depth 2))
+                    (depth-status (if (< next-depth 100) 0 (nc_direct_depth_status env next-depth)))
+                    (st (if (/= depth-status 0)
+                            depth-status
+                          (seq (ptr-write-u64 (+ env 96) 0 next-depth)
                                (let* ((status
                                        (,(intern (format "nc_%d" id)) (ptr-read-u64 (+ rec 2) 0) env
                                         prepared-out 0
                                         (+ argc ,restbits) stk resw)))
                                  (ptr-write-u64 env 96 depth)
                                  status)))))
-               ;; -3: the entry check declined before any effect; the generic
-               ;; call runs it (and its interpreter fallback) as the VM would.
-               (if (= st -3)
-                   (seq (nl_n4_finish_w 0 env 0 frame) (nc_call env site stk argc resw oslot))
-                 ;; nc5: a plain success (`m5_fx_call_words_done' -> `nl_n4_finish_w'
-                 ;; -> `m5_fx_take' with the result already in RESW) pops the
-                 ;; record inline; a signal, a flagged record (debug-on-exit) or
-                 ;; no record keeps the helper.
-                 (if (if (= st -1)
-                         (if (/= frame 0)
-                             (if (/= (ptr-read-u64 resw 0) 0) (= (ptr-read-u8 frame 18) 0) 0)
-                           0)
-                       0)
-                     (let* ((fstate (heap-read-u64 env 176)))
-                       (seq (ptr-write-u64 fstate 0 (- (ptr-read-u64 fstate 0) 1)) 0))
-                   (m5_fx_call_words_done st env oslot resw frame 0))))
+               ;; A plain success pops its backtrace record in place.
+               ;; Declines, signals and flagged records use the shared exit.
+               (if (if (= st -1)
+                       (if (/= frame 0)
+                           (if (/= (ptr-read-u64 resw 0) 0) (= (ptr-read-u8 frame 18) 0) 0)
+                         0)
+                     0)
+                   (let* ((fstate (heap-read-u64 env 176)))
+                     (seq (ptr-write-u64 fstate 0 (- (ptr-read-u64 fstate 0) 1)) 0))
+                 (nc_direct_exit st env site stk argc resw oslot frame)))
            (nc_call env site stk argc resw oslot))))))
 
 (defun nelisp-cc-fxir-native--call (n)
@@ -1525,6 +1520,21 @@ BODY-FACTORY receives the original lowering after frame sizing facts are set."
                   (st (if (= p 0) -3 (m5_fx_subr_prim2_desc env p stk argc resw))))
              (if (/= st -3) st
                (m5_fx_subr_argv env sym fn stk argc argc resw)))))))
+    ;; The shallow path has a minimum limit of 100. Deeper calls read
+    ;; the live limit and signal through the same evaluator entry.
+    (defun nc_direct_depth_status (env depth)
+      (let* ((limit (nl_eval_depth_limit env depth)))
+        (if (>= depth limit)
+            (nelisp_eval_call_stash_excessive_lisp_nesting env limit)
+          0)))
+    ;; A declined entry has performed no effects. Pop the staged record
+    ;; before the ordinary callout, as on a miss. Other slow exits retain
+    ;; the VM's signal and debug-on-exit handling.
+    (defun nc_direct_exit (st env site stk argc resw oslot frame)
+      (if (= st -3)
+          (seq (nl_n4_finish_w 0 env 0 frame)
+               (nc_call env site stk argc resw oslot))
+        (m5_fx_call_words_done st env oslot resw frame 0)))
     ;; Resolve the caller's live function cell once. The immutable Subr
     ;; descriptor and the closure's checked preparation select their entries
     ;; on the same rooted operand words. The generic resolver owns declines.
@@ -1968,7 +1978,7 @@ BODY-FACTORY receives the original lowering after frame sizing facts are set."
     nc_aref_fast nc_aset_fast nc_arith_slow nc_incdec_slow nc_run
     nc_boxed_subr_call nc_dsubr_call
     ;; nc5
-    nc_enter nc_enter_slow
+    nc_enter nc_enter_slow nc_direct_exit nc_direct_depth_status
     ;; nc3
     nc_desc_call nc_builtin_call nc_funcall nc_list_call nc_pred6 nc_mul_fast nc_rem_fast
     nc_equal_fast nc_memq_fast nc_assq_fast nc_nthcdr_fast nc_bool_length nc_globals
@@ -2142,20 +2152,44 @@ already has a nontrapping scalar compiler lowering.  Unknown syntax declines."
 direct-call wrappers (inlined, each would copy its callee's entry into every
 caller).")
 
+(defconst nelisp-cc-fxir-native--install-tokens
+  ["(:late-ref " "(:call " "(:const " "(:slot " "(:late-bind " "(:inline "
+   "(:late-set " "(:seq " "(:varref " "(:store " "(:let " "(:and "
+   "(:setslot " "(:while " "(:varbind " "(:unwind-protect "]
+  "Common prefixes in the printed installation records.")
+
+(defun nelisp-cc-fxir-native--install-row-text (row)
+  "Serialize ROW, abbreviating common IR prefixes in large records."
+  (let* ((print-length nil)
+         (print-level nil)
+         (case-fold-search nil)
+         (text (prin1-to-string (list (nth 3 row) (nth 4 row) (nth 5 row)))))
+    ;; Large records provide most of the binary savings.  Keep short rows
+    ;; directly readable because deferred registration may read them on a
+    ;; function's first use.  A tilde introduces an abbreviation only in
+    ;; packed records.
+    (if (or (< (length text) 5000) (string-search "~" text))
+        text
+      (let* ((tokens nelisp-cc-fxir-native--install-tokens)
+             (packed
+              (replace-regexp-in-string
+               (regexp-opt (append tokens nil))
+               (lambda (token) (string ?~ (+ ?a (cl-position token tokens :test #'equal))))
+               text t t)))
+        (concat "~" packed)))))
+
 (defun nelisp-cc-fxir-native-install-table-source ()
-  "Source text of `nelisp-nc--table' for the boot image: (NAME ID TEXT [:mutant]).
-TEXT is the printed (CALLEES IR ARITY) the install pass compares a record
-with; `nelisp-nc--row' reads it when a registration of NAME is checked.
-compall2: as one string per row the table is a few hundred leaf objects
-for the collector, not the cons trees of every row's fxir (live for the
-whole session, they made every full collection slower)."
-  (format "(defconst nelisp-nc--table '%S)\n"
-          (mapcar (lambda (r)
-                    (append (list (nth 0 r) (nth 1 r)
-                                  (let ((print-length nil) (print-level nil))
-                                    (prin1-to-string (list (nth 3 r) (nth 4 r) (nth 5 r)))))
-                            (and (nth 6 r) (list (nth 6 r)))))
-                  (nelisp-cc-fxir-native-all-rows))))
+  "Source text of the native install table and its abbreviation dictionary.
+Each row is (NAME ID TEXT [:mutant]).  TEXT stores (CALLEES IR ARITY)
+as a string to keep the install data off the collector's cons walk."
+  (let ((print-length nil) (print-level nil))
+    (format "(defconst nelisp-nc--install-tokens %S)\n(defconst nelisp-nc--table '%S)\n"
+            nelisp-cc-fxir-native--install-tokens
+            (mapcar (lambda (r)
+                      (append (list (nth 0 r) (nth 1 r)
+                                    (nelisp-cc-fxir-native--install-row-text r))
+                              (and (nth 6 r) (list (nth 6 r)))))
+                    (nelisp-cc-fxir-native-all-rows)))))
 
 ;; Stage 1 (doc 231): static call-cost census.  Diagnostic only; nothing on
 ;; the lowering path calls it.

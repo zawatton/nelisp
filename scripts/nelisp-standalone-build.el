@@ -35991,8 +35991,11 @@ bytes are written into a fresh 8-byte buffer instead."
       (let* ((meta (if (= (logand tbl 7) 6) (ptr-read-u64 tbl 2) 0))
              (mode (if (= (logand meta 7) 6) (ptr-read-u64 meta 42) 0)))
         (if (if (= (logand body 7) 2) (or (= mode -407) (= mode -411)) 0)
+            ;; Fold the 64 KiB region number into the 12 slot bits from
+            ;; within the region. Overlapping the slices caused recurring
+            ;; eviction between hot bodies in different regions.
             (let* ((slot (+ (data-addr nl_fx_pair_cache)
-                            (* (logand (logxor (shr body 4) (shr body 13)) 4095) 8)))
+                            (* (logand (logxor (shr body 4) (shr body 16)) 4095) 8)))
                    (index (ptr-read-u64 slot 0))
                    (pairs (ptr-read-u64 meta 90)))
               (if (if (and (> index 0) (= (logand pairs 7) 6))
@@ -37178,12 +37181,24 @@ bytes are written into a fresh 8-byte buffer instead."
       (let* ((match end))
         (seq
          (while (< slot end)
-           (let* ((len (ptr-read-u64 slot 0)))
-             (if (if (<= len n) 0
-                   (if (/= (logand len 4611686018427387904) 0) 0
-                     (= (wf_obarray_fold_match_p prefix (ptr-read-u64 slot 8) n) 1)))
-                 (seq (setq match slot) (setq slot end))
-               (setq slot (+ slot 16)))))
+           (seq
+            ;; Like the case-sensitive scan, advance over vacant groups
+            ;; without calling back into Lisp or touching a live slot.
+            (while (if (<= (+ slot 64) end)
+                       (= (logior (ptr-read-u64 slot 0)
+                                   (logior (ptr-read-u64 slot 16)
+                                           (logior (ptr-read-u64 slot 32)
+                                                   (ptr-read-u64 slot 48)))) 0)
+                     0)
+              (setq slot (+ slot 64)))
+            (if (< slot end)
+                (let* ((len (ptr-read-u64 slot 0)))
+                  (if (if (<= len n) 0
+                        (if (/= (logand len 4611686018427387904) 0) 0
+                          (= (wf_obarray_fold_match_p prefix (ptr-read-u64 slot 8) n) 1)))
+                      (seq (setq match slot) (setq slot end))
+                    (setq slot (+ slot 16))))
+              0)))
          match)))
     ;; The initial obarray, case-sensitive and without a predicate or regexps.
     ;; Name representations must agree for a non-ASCII byte prefix. Use the same slot order as mapatoms. Root

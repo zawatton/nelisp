@@ -2559,7 +2559,7 @@ Build the index on first use and after character edits or narrowing."
                 emacs-redisplay--ml-line-index-min minimum))))))
 
 (defun emacs-redisplay--ml-install-newline-tracking (buffer)
-  "Install the newline index hooks buffer-locally for BUFFER."
+  "Install the newline index hooks when redisplay needs them for BUFFER."
   (when (emacs-redisplay--standard-buffer-p buffer)
     (with-current-buffer buffer
       (unless emacs-redisplay--ml-newline-tracking-installed
@@ -2568,16 +2568,6 @@ Build the index on first use and after character edits or narrowing."
         (add-hook 'after-change-functions
                   #'emacs-redisplay--ml-newline-after-change nil t)
         (setq emacs-redisplay--ml-newline-tracking-installed t)))))
-
-(defun emacs-redisplay--ml-prime-newline-index ()
-  "Index the current standard buffer after its major-mode setup."
-  (let ((buffer (current-buffer)))
-    (when (and (emacs-redisplay--standard-buffer-p buffer)
-               (= (point-min) 1))
-      (emacs-redisplay--ml-install-newline-tracking buffer)
-      (setq emacs-redisplay--ml-newline-total
-            (emacs-redisplay--ml-count-newlines (point-min) (point-max))
-            emacs-redisplay--ml-newline-tick (buffer-modified-tick)))))
 
 (defun emacs-redisplay--invisible-property-edge-in-range-p (beg end)
   "Whether an `invisible' text-property edge lies in [BEG, END]."
@@ -10247,7 +10237,6 @@ selected window once and emitting one observable row write."
     emacs-redisplay--overlays-in
     emacs-redisplay--plain-source-p
     emacs-redisplay--ml-install-newline-tracking
-    emacs-redisplay--ml-prime-newline-index
     emacs-redisplay--ml-newline-before-change
     emacs-redisplay--ml-newline-after-change
     emacs-redisplay--ml-update-line-index-after-change
@@ -10288,14 +10277,6 @@ Compilation at load time avoids charging the first measured repaint or edit."
             (nelisp--fx-register function)
           (error nil)))))
   nil)
-
-(defun emacs-redisplay--precompile-after-major-mode-change ()
-  "Register redisplay paths after a major mode has loaded its functions."
-  (emacs-redisplay--precompile-hot-path-functions)
-  (emacs-redisplay--ml-prime-newline-index))
-
-(add-hook 'after-change-major-mode-hook
-          #'emacs-redisplay--precompile-after-major-mode-change)
 
 (when (fboundp 'nelisp--fx-register)
   (emacs-redisplay--precompile-hot-path-functions))

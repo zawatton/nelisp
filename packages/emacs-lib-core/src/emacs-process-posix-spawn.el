@@ -226,7 +226,16 @@ or environment string separately.  The dynamic owner list bounds lifetime."
               (syscall-direct 3 child-input 0 0 0 0 0)
               (syscall-direct 3 writefd 0 0 0 0 0)
               (emacs-process-posix--child-chdir cwd)
-              (syscall-direct 59 path argv envp 0 0 0)
+              (let* ((errno (- (syscall-direct 59 path argv envp 0 0 0)))
+                     (reason (pcase errno
+                               (2 "No such file or directory")
+                               (7 "Argument list too long")
+                               (8 "Exec format error")
+                               (13 "Permission denied")
+                               (_ (format "errno %d" errno))))
+                     (line (format "Error: execve: %s\n" reason))
+                     (message (emacs-process-posix--cstring line)))
+                (syscall-direct 1 2 message (length line) 0 0 0))
               (syscall-direct 60 127 0 0 0 0 0))
              (t
               (syscall-direct 3 child-input 0 0 0 0 0)
