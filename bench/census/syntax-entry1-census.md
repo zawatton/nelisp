@@ -1,0 +1,122 @@
+# Syntax entry and indentation census on r105
+
+NeLisp `5baa1da7e03c875db726dbdc259444edcc8bffd2` was built with
+`make standalone-reader` and baked with `make -f mk/emacs-lib.mk bake-runtime-dump`.
+The reader SHA-1 was `124a196e7f0d2ee9201288654839f712745e283a` and the
+dump SHA-1 was `dfb6e6eea59a025bcb5ddac7b6640599197cf740`. This is a
+local r105 bake. The reference is GNU Emacs 31.1, release
+`a360712c9d272d950d8d8255ef74570f7e90b7d9`, with native compilation
+disabled for the instruction census.
+
+## Lookup and scan paths
+
+All locations refer to r105 or the GNU release above.
+
+| Operation | NeLisp path | GNU path |
+| --- | --- | --- |
+| `char-syntax` | A compiled caller executes opcode 122, resolved by `wf_bytecode_buffer_u4c` at `scripts/nelisp-standalone-build.el:25384`. It calls the frozen provider at `scripts/nelisp-stdlib-prelude.el:32658`, then the prelude `char-syntax` at line 18182. That looks in `nelisp--syntax-buffer-tables` and falls back to the standard table. The direct editor definition at `packages/emacs-lib-core/src/emacs-syntax-table.el:909` reads the live buffer-local slot and uses the owned table's native `aref` bridge. | `Fchar_syntax` at `src/syntax.c:1098` uses the current buffer's table directly. |
+| `syntax-after` | The Lisp prelude definition at `scripts/nelisp-stdlib-prelude.el:18224` checks the bounds, consults `get-char-property` when enabled, then calls `syntax-table` at `emacs-syntax-table.el:997` and `aref`. Table selection at line 273 checks whether the buffer-local cell is bound and retrieves it by symbol. | The Lisp implementation at `lisp/subr.el:6555` uses `get-char-property` and GNU's `syntax-table` and `aref`. |
+| `scan-lists` | The baked prelude entry at line 18623 selects the scan bounds and syntax properties, uses the inherited ASCII descriptor cache at line 5846, then calls the cores `nelisp--cc03-scan-lists-forward` at line 6097 and `nelisp--cc03-scan-lists-backward` at line 6138. | `Fscan_lists` at `src/syntax.c:3044` calls `scan_lists` at line 2655. |
+| `scan-sexps` | The baked prelude entry at line 18738 prepares the same table and properties and calls `nelisp--cc03-scan-sexp` at line 6179. Balanced lists use the same cores as `scan-lists`. | `Fscan_sexps` at `src/syntax.c:3072` calls `scan_lists` at line 2655 with the sexp flag. |
+| `parse-partial-sexp` | The editor entry at `emacs-syntax-table.el:1039` calls `emacs-syntax-table-parse-partial-sexp` at line 632. It builds a continuation and invokes `emacs-syntax-table--parse-interval` at line 502. The ASCII codes are cached at line 424. | `Fparse_partial_sexp` at `src/syntax.c:3562` calls `scan_sexps_forward` at line 3174. |
+| `forward-comment` | `emacs-syntax-table-forward-comment` at `emacs-syntax-table.el:825` calls `nelisp--forward-comment-1` at `scripts/nelisp-stdlib-prelude.el:18767` for forward native-buffer scans. The backward branch at line 853 scans from the accessible beginning on each attempt and reads entries at line 757. | `Fforward_comment` at `src/syntax.c:2431` uses `forw_comment` at line 2307 and `back_comment` at line 695. The backward search begins at the current point. |
+
+GNU's positional scanners use `SYNTAX_ENTRY` at `src/syntax.c:33` and
+`syntax_property_entry` at `src/syntax.h:90`. The buffer or text-property
+table is resolved with `CHAR_TABLE_REF` at `src/lisp.h:2151`, whose inline
+ASCII branch is `CHAR_TABLE_REF_ASCII` at line 2133. GNU updates the
+property table at interval boundaries in `src/syntax.c:410`. The
+NeLisp owned-table bridge already has its own ASCII entry slots in
+`scripts/nelisp-standalone-build.el:40095`. In both systems the vendored
+`syntax-ppss` at `lisp/emacs-lisp/syntax.el:606` maintains a last state and
+sparse checkpoints per buffer, with edit invalidation at line 544.
+
+## Exclusive instructions
+
+`syntax-entry1-ir.tsv` lists the largest exclusive functions for each
+workload. The short scanner fixture contains a list, string, nested
+expression, and comment. Single-call totals include the enclosing
+byte-compiled step and its buffer selection.
+
+| Workload | GNU Ir per step | NeLisp Ir per step |
+| --- | ---: | ---: |
+| `char-syntax` with `char-after` | 14,356 | 38,751 |
+| `syntax-after` | 13,326 | 61,212 |
+| `scan-lists` | 30,106 | 1,927,230 |
+| `scan-sexps` | 30,121 | 1,904,685 |
+| `parse-partial-sexp` | 31,152 | 427,327 |
+| `forward-comment 1` | 17,202 | 330,044 |
+| `forward-comment -1` | 19,051 | 1,163,507 |
+| Lisp indentation | 7,075,527 | 422,009,596 |
+
+The shared character-to-byte conversion `nl_gb_c2b`
+(`lisp/nelisp-cc-fx-call-primitives.el:168`) accounts for 11,954 exclusive
+Ir on each random-position lookup row. The prelude's `char-syntax` core
+(`nc_4122`) accounts for 679 more. The standalone evaluator
+`m5_fx_run_body` accounts for 4,891 on `char-syntax` and 10,996 on
+`syntax-after`. The baked partial-parser interval `nc_4252` accounts
+for 40,516 on the partial-parse row. GNU's shared `scan_lists` core
+accounts for 12,991 and 12,993 exclusive Ir on its list and sexp rows.
+Its forward and backward comment cores account for 862 and 1,936 on
+the respective comment rows.
+
+## Indentation trace
+
+The 8,000-character Lisp fixture makes 297 partial parse calls on each
+runtime, three starting at the accessible beginning. GNU advances
+13,971 characters total and NeLisp advances 13,976. Both have a maximum
+single advance of 5,584. This path already uses the running state in
+`lisp-indent-calc-next` (`vendor/emacs-lisp/emacs-lisp/lisp-mode.el:897`).
+
+NeLisp made 777 public table calls, 1,074 calls to the active table getter,
+858 generic char-table reads, 1,342 scanner class lookups, and 371 scanner
+flag lookups. The partial parser ran 291 syntax intervals, each with
+cached ASCII codes and no per-character call to
+`emacs-syntax-table--entry-at`. There were zero backward comment calls.
+
+The Python trace shows two sources of repeated work. On 80 lines GNU
+and NeLisp each make 903 partial-parse calls, 898 from the accessible
+beginning, spanning 665,690 characters. The quick branch of the GNU
+Lisp cache deliberately keeps the previous checkpoint. NeLisp also
+rescans from the accessible beginning on every backward comment call.
+
+| Synthetic Python lines | Backward comment calls | Comment-start tests | `--entry-at` calls | Characters parsed |
+| ---: | ---: | ---: | ---: | ---: |
+| 40 | 36 | 6,626 | 27,406 | 152,210 |
+| 80 | 72 | 28,084 | 116,300 | 665,690 |
+
+In the 80-line trace, NeLisp runs 14,502 partial-parser intervals and
+119,900 active-table lookups. The trace uses function wrappers in a
+separate process from Callgrind. The table reports observed calls.
+GNU's inline C lookups have no Lisp call count.
+
+## Behavior differences
+
+At iteration 77, buffer position 9764 in `subr.el` is a newline. The
+compiled NeLisp call returns 32 (space). GNU, NeLisp's direct call, and
+`syntax-after` report comment end. Among the first occurrences of the
+90 distinct characters sampled in 20,000 steps, the compiled path also
+differs for punctuation and expression prefixes, starting with the
+semicolon at position 1. The compiled provider is still reading the
+prelude's table registry after editor mode selection has started using
+buffer-local table cells.
+
+Lisp indentation differs on lines 197–199. At position 7581,
+GNU's `backward-prefix-chars` moves to the apostrophe at 7580. NeLisp
+stays at 7581 because the prelude's motion at line 18328 also reads
+the earlier syntax table registry. The first indentation is column 20
+instead of 19 and the next two are column 27 instead of 25. GNU's output
+is 7,968 bytes and NeLisp's is 7,973 bytes.
+
+## Reproduction
+
+Use a scratch HOME and pin both engines to the same CPU. Load
+`bench/census/syntax-entry1-probe.el` and call `syntax-census-run`. Use
+`nemacs-runtime-dump-reinit` before loading it under NeLisp. The
+`SYNTAX_CENSUS_CASE` and `SYNTAX_CENSUS_N` settings are documented in the
+driver. Run Callgrind with `--compress-strings=no --compress-pos=no`
+and save profiles as `gnu-ROW-N` and `nelisp-ROW-N`. The report subtracts
+the zero-trip profile from the repeated profile and divides by N. Use
+`python3 bench/census/syntax-entry1-ir.py PROFILE_DIRECTORY` from the repo
+root to regenerate the per-function table. Lisp functions executed in a
+shared evaluator have their exclusive Ir charged to that evaluator.
