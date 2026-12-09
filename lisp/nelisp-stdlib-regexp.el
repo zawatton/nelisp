@@ -841,10 +841,24 @@ the interval and parse the opening brace as a literal."
                   classes ascii
                   (and ascii (nlre--ascii-set-plan ranges classes))) i))))
 
+(defvar nlre--ascii-set-plans (make-hash-table :test 'equal)
+  "Reusable ASCII bitmaps keyed by a parsed set's ranges and class names.")
+
 (defun nlre--ascii-set-plan (ranges classes)
-  "Build default-fold ASCII bitmaps only for immutable ASCII membership.
-Raw Unicode ranges and syntax/case-dependent POSIX classes use the live
-matcher. These plans are never used with an installed canonical table."
+  "Return default-fold ASCII bitmaps for fixed RANGES and CLASSES.
+Each plan has exact and folded bitmaps, then four lazy native maps for
+the combinations of fold and negation. Syntax-dependent sets use live tables."
+  (let* ((key (cons ranges classes))
+         (plan (gethash key nlre--ascii-set-plans :missing)))
+    (if (not (eq plan :missing)) plan
+      (setq plan (nlre--ascii-set-plan-build ranges classes))
+      (when (>= (hash-table-count nlre--ascii-set-plans) 256)
+        (setq nlre--ascii-set-plans (make-hash-table :test 'equal)))
+      (puthash key plan nlre--ascii-set-plans)
+      plan)))
+
+(defun nlre--ascii-set-plan-build (ranges classes)
+  "Build the table-independent ASCII bitmaps for RANGES and CLASSES."
   (let ((all ranges) (names classes) (known t))
     (while (and names known)
       (let ((name (car names)))
@@ -871,7 +885,7 @@ matcher. These plans are never used with an installed canonical table."
               (aset plain c 1)
               (aset folded (if (and (>= c ?A) (<= c ?Z)) (+ c 32) c) 1)
               (setq c (1+ c)))))
-        (vector plain folded)))))
+        (vector plain folded nil nil nil nil)))))
 
 ;; A fast plan is either a literal, or a finite language whose every variant
 ;; ends at `\\''.  The latter covers load-history and regexp-opt file names
@@ -2742,13 +2756,17 @@ an ASCII literal are tested with the same canonical ASCII set bitmap."
 
 (defun nlre--nat-set-map (node)
   "Return NODE's ASCII membership map for the current compilation."
-  (or (cdr (assq node nlre--nat-set-maps))
-      (let ((map (make-vector 128 0)) (c 0))
-        (while (< c 128)
-          (when (nlre--set-node-match node c nil) (aset map c 1))
-          (setq c (1+ c)))
-        (push (cons node map) nlre--nat-set-maps)
-        map)))
+  (let* ((plan (nth 5 node))
+         (slot (and plan (= (length plan) 6)
+                    (+ (if nlre--nat-fold 4 2) (if (nth 1 node) 1 0)))))
+    (or (if slot (aref plan slot) (cdr (assq node nlre--nat-set-maps)))
+        (let ((map (make-vector 128 0)) (c 0))
+          (while (< c 128)
+            (when (nlre--set-node-match node c nil) (aset map c 1))
+            (setq c (1+ c)))
+          (if slot (aset plan slot map)
+            (push (cons node map) nlre--nat-set-maps))
+          map))))
 
 (defun nlre--nat-set-hf (node map)
   "Non-zero when a byte >= 128 must make the native matcher decline."

@@ -21,3 +21,11 @@
   (aset search-spaces-regexp 0 ?=)
   (regexp-fresh-row 'edited-spaces (string-match-p regexp "za---b")
                     (string-match-p regexp "za===b")))
+
+(let ((case-fold-search nil))
+  (regexp-fresh-row 'set-maps
+                    (string-match-p "[h-j]+\\'" "Jj")
+                    (string-match-p "[^h-j]+\\'" "jJ")
+                    (let ((case-fold-search t))
+                      (list (string-match-p "\\`[h-j]+" "Jj")
+                            (string-match-p "\\`[^h-j]+" "jJ")))))

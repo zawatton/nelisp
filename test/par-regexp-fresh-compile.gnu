@@ -3,3 +3,4 @@
 (edited-regexp nil 1 (1 5 1 2))
 (spaces 1)
 (edited-spaces 1 nil)
+(set-maps 1 1 (0 nil))
