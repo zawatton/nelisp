@@ -37269,6 +37269,74 @@ bytes are written into a fresh 8-byte buffer instead."
                                     (if (= try 0) (wf_cmpl_nreverse (heap-read-u64 roots 16))
                                       (wf_cmpl_try_result roots st env))))))
                    (seq (nl_root_release env mark) answer)))))))))
+    ;; A definitive commandp result needs no Lisp call.  OClosures and
+    ;; unsupported cells go through the ordinary completion predicate.
+    (defun wf_obarray_command_name_w (symbol roots env fast)
+      (let* ((request (ptr-read-u64 roots 8))
+             (fun (if (= fast 1) (bf_commandp_resolve_w symbol env) 0))
+             (known (bf_commandp_common_w fun 3))
+             (answer (if (if (= known 0) (= fast 1) 0)
+                         (bf_commandp_detail_w
+                          symbol fun (nl_vector_slot_word request 2)
+                          (nl_vector_slot_word request 3) env)
+                       known))
+             (name (if (= answer 7) (nl_symbol_name_fast symbol) 0)))
+        (cond
+         ((= answer 3) 3)
+         ((/= name 0) name)
+         (t (seq
+             (ptr-write-u64 roots 32 symbol)
+             (ptr-write-u64 roots 64 7)
+             (wf_cmpl_call_w roots env 2))))))
+    (defun wf_obarray_complete_commands_w (string request env)
+      (let* ((n (nl_bi_strlen string)) (bytes (nl_bi_strptr string)))
+        (if (= (wf_cmpl_ascii_p bytes n) 0) 5
+          (let* ((mark (nl_root_mark env)) (roots (nl_root_frame env 11)))
+            (if (= roots 0) (seq (wf_bytecode_root_exhausted) 0)
+              (let* ((base (ptr-read-u64 268436288 0))
+                     (slot base) (end (+ base 16777216))
+                     (fast 1) (failed 0))
+                (seq
+                 (ptr-write-u64 roots 0 (nl_vector_slot_word request 0))
+                 (ptr-write-u64 roots 8 request)
+                 (ptr-write-u64 roots 16 3)
+                 (ptr-write-u64 roots 40 string)
+                 (ptr-write-u64 roots 64 3)
+                 (ptr-write-u64 roots 72 (alloc-bytes 32 8))
+                 ;; The immediate symbols have no command in the live
+                 ;; function-cell classifier.  The remaining candidates
+                 ;; can be accepted in slot order without a symbol list.
+                 (while (if (= failed 0) (if (= base 0) 0 (< slot end)) 0)
+                   (seq
+                    (setq slot
+                          (if (if (= fast 1) (> n 0) 0)
+                              (wf_obarray_next_match slot end bytes n (ptr-read-u8 bytes 0))
+                            (wf_obarray_next_symbol_slot slot base end)))
+                    (if (>= slot end) 0
+                      (seq
+                       (if (= (nl_intern_slot_unbound_marker_p slot) 1) 0
+                         (let* ((symbol (wf_obarray_symbol
+                                         (ptr-read-u64 slot 8)
+                                         (- (ptr-read-u64 slot 0) 1) roots))
+                                (name (wf_obarray_command_name_w symbol roots env fast)))
+                           (if (= name 0) (setq failed 1)
+                             (if (= name 3) 0
+                               (wf_obarray_complete_accept name roots 0 0)))))
+                       (setq slot (+ slot 16))
+                       (setq bytes (nl_bi_strptr (ptr-read-u64 roots 40)))
+                       ;; A Lisp call can mutate the input and settings.
+                       ;; Resume from the current slot with the live state.
+                       (if (= (ptr-read-u64 roots 64) 7)
+                           (seq (ptr-write-u64 roots 64 3)
+                                (setq n (nl_bi_strlen (ptr-read-u64 roots 40)))
+                                (setq fast
+                                      (if (= (nl_vector_slot_word
+                                              (ptr-read-u64 roots 8) 1) 7)
+                                          (wf_cmpl_ascii_p bytes n) 0)))
+                         0)))))
+                 (let* ((result (if (= failed 1) 0
+                                  (wf_cmpl_nreverse (ptr-read-u64 roots 16)))))
+                   (seq (nl_root_release env mark) result)))))))))
     (defun wf_obarray_call (symbol roots env kind)
       (seq
        (ptr-write-u64 roots 32 symbol)
@@ -45140,24 +45208,30 @@ into that constant unconditionally is what broke every aarch64 build."
     ;; slot pointer).  Backs the elisp `intern-soft' (lisp/nelisp-stdlib-misc.el).
     ((:lit "nelisp--intern-lookup") :word . (bf_intern_soft_w (wf_arg_ptr args 0) 0))
     ;; No argument: snapshot. String alone: prefix snapshot. String with
-    ;; t or 1: initial-obarray all- or try-completion. Three arguments:
-    ;; callback (even if invalid), mutable prefix filter, and private state.
+    ;; t or 1: initial-obarray all- or try-completion. A string, t and
+    ;; a request vector select command completion. Otherwise three arguments
+    ;; are a callback (even if invalid), prefix filter, and private state.
     ((:lit "nelisp--intern-table-symbols") :word .
      (if (= (nl_val_tag args) 0) (bf_intern_table_symbols_w 3)
        (let* ((first (wf_arg_word args 0))
               (second (wf_arg_word args 1))
               (third (wf_arg_word args 2)))
-         (if (and (= third 0) (= (m5_string_tag_p (nl_val_tag first)) 1))
-             (if (= second 7) (wf_obarray_complete_w first 0 env)
-               (if (= second 5) (wf_obarray_complete_w first 1 env)
-                 (bf_intern_table_symbols_w first)))
+         (cond
+          ((and (= third 0) (= (m5_string_tag_p (nl_val_tag first)) 1))
+           (if (= second 7) (wf_obarray_complete_w first 0 env)
+             (if (= second 5) (wf_obarray_complete_w first 1 env)
+               (bf_intern_table_symbols_w first))))
+          ((and (= second 7) (= (m5_string_tag_p (nl_val_tag first)) 1)
+                (= (wf_obarray_vector_min_p third 4) 1))
+           (wf_obarray_complete_commands_w first third env))
+          (t
            (let* ((filter (if (= second 0) 3 second))
                   (state (if (= third 0) 3 third)))
              (if (and (/= filter 3) (= (wf_obarray_vector_min_p filter 1) 0))
                  (wf_obarray_bad_vector filter)
                (if (and (/= state 3) (= (wf_obarray_vector_min_p state 2) 0))
                    (wf_obarray_bad_vector state)
-                 (wf_map_intern_table_w first filter state env))))))))
+                 (wf_map_intern_table_w first filter state env)))))))))
     ;; nelisp--format-simple TEMPLATE ARGS: the finished string when the
     ;; native formatter is known to agree with the prelude `format' layer
     ;; for this call, else nil (see `bf_format_simple').  Called by the
