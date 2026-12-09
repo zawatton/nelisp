@@ -8,6 +8,7 @@
 (defvar nelisp-eln-limple--loading-unit nil)
 (defvar nelisp-eln-limple--documentation (make-hash-table :test 'eq :weakness 'key))
 (defvar nelisp--command-implementation-specs)
+(defvar nelisp--stdlib-safe-list-accessors)
 
 (defun nelisp-eln-limple--subr-documentation (original function)
   (let ((doc (gethash function nelisp-eln-limple--documentation t)))
@@ -48,7 +49,7 @@
     ;; LIMPLE's comparison edge is independent of the public function cell.
     ('(branch-eq) '(builtin eq))
     (`(primitive . ,name)
-     (unless (assq name nelisp-eln-limple-code--fixnum-operations)
+     (unless (memq name nelisp-eln-limple-code--guarded-operations)
        (error "ELN LIMPLE: invalid primitive relocation"))
      name)
     (`(literal . ,value)
@@ -58,6 +59,14 @@
     (`(persistent . ,index) (aref (nelisp-eln-limple--unit-persistent unit) index))
     (`(ephemeral . ,index) (aref (nelisp-eln-limple--unit-ephemeral unit) index))
     (_ (error "ELN LIMPLE: invalid constant relocation"))))
+
+(defun nelisp-eln-limple--primitive-definition-p (name definition)
+  (or (and (subr-primitive-p definition)
+           (equal (symbol-name name) (subr-name definition)))
+      (and (memq name '(car-safe cdr-safe))
+           (boundp 'nelisp--stdlib-safe-list-accessors)
+           (eq definition
+               (nth (if (eq name 'car-safe) 0 1) nelisp--stdlib-safe-list-accessors)))))
 
 (defun nelisp-eln-limple--function-cells (names table)
   "Install live function cell guards for NAMES in TABLE and return their roots."
@@ -83,8 +92,7 @@
                 (cl-loop for name in names for i from 0
                          for definition = (symbol-function name)
                          for symbol = (ptr-read-u64 words (* i 8))
-                         when (and (subr-primitive-p definition)
-                                   (equal (symbol-name name) (subr-name definition))
+                         when (and (nelisp-eln-limple--primitive-definition-p name definition)
                                    (= (logand symbol 7) 6)
                                    (= (logand (ptr-read-u64 (- symbol 6) 0) 63) 4))
                          do (let* ((cell (+ (- symbol 6) 24))
@@ -239,7 +247,7 @@
             (unless (and top (= (plist-get (car top) :minimum) 1)
                          (= (plist-get (car top) :maximum) 1))
               (error "ELN LIMPLE: invalid top-level arity"))
-            (let* ((primitives (mapcar #'car nelisp-eln-limple-code--fixnum-operations))
+            (let* ((primitives nelisp-eln-limple-code--guarded-operations)
                    (guards (alloc-bytes (* 16 (length primitives)) 8)))
               (dotimes (word (* 2 (length primitives)))
                 (ptr-write-u64 guards (* 8 word) 0))

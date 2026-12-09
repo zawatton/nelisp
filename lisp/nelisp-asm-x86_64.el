@@ -1708,6 +1708,10 @@ SUBOP selects the operation: 0=ADD, 5=SUB, 7=CMP, 1=OR, 4=AND."
   "Emit `SUB REG, IMM32' = REX.W + 0x81 /5 + imm32 (7 bytes)."
   (nelisp-asm-x86_64--emit-imm32-binop buf reg imm 5))
 
+(defun nelisp-asm-x86_64-and-imm32 (buf reg imm)
+  "Emit `AND REG, IMM32' = REX.W + 0x81 /4 + imm32 (7 bytes)."
+  (nelisp-asm-x86_64--emit-imm32-binop buf reg imm 4))
+
 (defun nelisp-asm-x86_64-cmp-imm32 (buf reg imm)
   "Emit `CMP REG, IMM32' = REX.W + 0x81 /7 + imm32 (7 bytes)."
   (nelisp-asm-x86_64--emit-imm32-binop buf reg imm 7))
