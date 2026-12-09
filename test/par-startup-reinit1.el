@@ -5,7 +5,10 @@
 (defvar nemacs-runtime-dump-reinit--bake-root)
 (defvar nemacs-runtime-dump-reinit--lisp-subdirectories)
 
-(unless (featurep 'nemacs-runtime-dump-reinit)
+;; GNU exercises the checkout source even if another reinit provided the
+;; feature. NeLisp exercises the definitions that shipped in the dump.
+(unless (and (fboundp 'nelisp--closure-cons)
+             (featurep 'nemacs-runtime-dump-reinit))
   (load (expand-file-name "../scripts/nemacs-runtime-dump-reinit.el"
                           (file-name-directory load-file-name))
         nil t t))
