@@ -46,9 +46,9 @@
       (error "%s expected %S, got %S" row expected regexp-parity-result))
     step))
 
-(defun regexp-parity-main ()
-  (let* ((row (getenv "REGEXP_ROW"))
-         (n (string-to-number (getenv "REGEXP_N")))
+(defun regexp-parity-main (&optional row n)
+  (let* ((row (or row (getenv "REGEXP_ROW")))
+         (n (or n (string-to-number (getenv "REGEXP_N"))))
          (timed (getenv "REGEXP_TIME"))
          (gc-cons-threshold most-positive-fixnum)
          (step (regexp-parity-prepare row))

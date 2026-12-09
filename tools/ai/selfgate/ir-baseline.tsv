@@ -118,3 +118,13 @@ sbr	20	86981777
 nas	10	369644067
 # Plain replace loop, three fresh Callgrind pairs on r104 (af90c0045).
 prl	1	976721576	verify
+
+# Regexp census rows on r104 with native assertions (c06162415), Callgrind 3.24.0.
+rxb	200	3624138	verify
+rxc	200	1434246	verify
+rxf	20000	51453	verify
+rxk	20000	14482	verify
+rxe	20000	11002	verify
+rxl	20000	31925	verify
+rxm	200	12226541	verify
+rxd	20	11387635	verify
