@@ -12,3 +12,7 @@ emacs-keymap-builtins--single-event
 emacs-keymap-builtins--require-keymap
 require
 nelisp--fx-loopy-p
+nelisp--load-resolved-file-1
+emacs-load--elc-version
+nelisp--lh-record
+nelisp--load-resolved-file

@@ -3,6 +3,8 @@
 (require 'comp-run)
 
 (let* ((root (make-temp-file "par-async-response-" t))
+       (process-environment (copy-sequence process-environment))
+       (user-emacs-directory (file-name-as-directory root))
        (native-comp-eln-load-path (list (expand-file-name "cache" root)))
        (native-comp-async-jobs-number 2)
        (native-comp-async-report-warnings-errors nil)
@@ -15,9 +17,10 @@
        files timer fired)
   (unwind-protect
       (progn
+        (setenv "HOME" root)
         (when (and local (or (featurep 'nelisp-comp) (native-comp-available-p)))
           (error "Compiler initialized before the first queued job"))
-        (dotimes (i 3)
+        (dotimes (i 39)
           (let ((file (expand-file-name (format "leaf%d.el" i) root)))
             (with-temp-file file
               (insert (format ";;; -*- lexical-binding: t; -*-\n(defun par-response-%d () 17)\n" i)))
@@ -41,11 +44,13 @@
               (sleep-for 0.001))
             (unless (and fired (< (- fired start) 0.05))
               (error "Async compilation delayed the 10 ms timer beyond 50 ms"))))
-        (let ((deadline (+ (float-time) 90)))
+        (let ((deadline (+ (float-time) 180)))
           (while (and (not done) (< (float-time) deadline))
+            (when (> (comp--async-runnings) native-comp-async-jobs-number)
+              (error "Async compilation exceeded its job limit"))
             (sleep-for 0.02))
-          (unless (and done (= completed 3) (null comp-files-queue))
-            (error "Async workers did not complete all three jobs")))
+          (unless (and done (= completed 39) (null comp-files-queue))
+            (error "Async workers did not complete all 39 jobs")))
         (prin1 (list t t completed))
         (terpri))
     (when timer (cancel-timer timer))

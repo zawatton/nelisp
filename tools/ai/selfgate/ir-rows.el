@@ -206,6 +206,25 @@ load evaluates them.")
       (goto-char (point-min))
       (dotimes (_ 108) (forward-sexp)))))
 
+(defun selfgate-fsx (n)
+  "Move forward over 300 Emacs Lisp definitions and check the endpoint."
+  (with-temp-buffer
+    (emacs-lisp-mode)
+    (let ((definition
+           "(defun foo (x) \"doc string\" (let ((y x)) ;; comment\n  (if y (message \"%s\" y) nil)))\n"))
+      (dotimes (_ 300) (insert definition)))
+    (let ((expected (1- (point-max)))
+          (step (byte-compile
+                 '(lambda ()
+                    (goto-char (point-min))
+                    (dotimes (_ 300) (forward-sexp))
+                    (point)))))
+      (unless (= (funcall step) expected)
+        (error "Unexpected forward-sexp warm-up endpoint"))
+      (dotimes (_ n)
+        (unless (= (funcall step) expected)
+          (error "Unexpected forward-sexp endpoint"))))))
+
 (defun selfgate-fl (n)
   "Fontify a generated 8 KB Emacs Lisp buffer from scratch."
   (with-temp-buffer

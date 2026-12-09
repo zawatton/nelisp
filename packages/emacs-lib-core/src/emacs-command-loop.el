@@ -2978,47 +2978,6 @@ SPEC is the body of `(interactive ...)':
     (eval spec t))
    (t nil)))
 
-(defvar emacs-command-loop--native-interactive-form nil
-  "Original standalone interactive-form reader, before the advice bridge.")
-
-(defun emacs-command-loop--interactive-form (function)
-  "Return FUNCTION's interactive form, or nil.
-This mirrors the subset of Emacs `interactive-form' needed by the
-command-loop substrate without requiring the full evaluator bridge to be
-loaded first."
-  (cond
-   ((if emacs-command-loop--native-interactive-form
-        (funcall emacs-command-loop--native-interactive-form function)
-      (and (fboundp 'interactive-form) (interactive-form function))))
-   ((and (fboundp 'advice--p) (advice--p function))
-    ;; GNU nadvice's oclosure metadata is not visible to the fixed reader.
-    ;; Compose the advice-selected spec, recursively through nested advice.
-    (let ((ifa (advice--interactive-form (advice--car function)))
-          (ifd (advice--interactive-form (advice--cdr function))))
-      (when (or ifa ifd)
-        (list 'interactive (advice--make-interactive-form ifa ifd)))))
-   ((symbolp function)
-    (or (get function 'interactive-form)
-        (let ((def (and (fboundp function)
-                        (symbol-function function))))
-          (and def (emacs-command-loop--interactive-form def)))))
-   ((consp function)
-    (let ((body (cond
-                 ((eq (car function) 'lambda) (cddr function))
-                 ((eq (car function) 'closure) (cdddr function))
-                 (t nil))))
-      (and body (consp (car body))
-           (eq (caar body) 'interactive)
-           (car body))))
-   (t nil)))
-
-(defun emacs-command-loop--commandp (function)
-  "Return non-nil when FUNCTION is an interactive command."
-  (and (or (and (symbolp function) (fboundp function))
-           (functionp function))
-       (emacs-command-loop--interactive-form function)
-       t))
-
 (defvar emacs-command-loop--undo-point nil
   "Buffer and point at the start of the current command, for undo records.")
 
@@ -3030,13 +2989,13 @@ Reads FUNCTION's interactive form, builds an arg list from the spec,
 binds `current-prefix-arg' from the pending `prefix-arg', dispatches
 the call, then promotes `this-command' to `last-command'."
   (ignore record-flag keys)
-  (unless (emacs-command-loop--commandp function)
+  (unless (commandp function t)
     (signal 'wrong-type-argument (list 'commandp function)))
   (let* ((prefix (or emacs-command-loop--prefix-arg
                      (and (boundp 'prefix-arg) prefix-arg)))
          (emacs-command-loop--undo-point (or emacs-command-loop--undo-point
                                            (cons (current-buffer) (point))))
-         (form (emacs-command-loop--interactive-form function))
+         (form (interactive-form function))
          (spec (and (consp form) (cadr form)))
          (emacs-command-loop--current-prefix-arg prefix)
          (current-prefix-arg emacs-command-loop--current-prefix-arg)
@@ -3092,7 +3051,7 @@ RECORD-FLAG / KEYS / SPECIAL are accepted for API parity."
                       (list (aref cmd i))))
         (setq i (1+ i)))
       nil))
-   ((emacs-command-loop--commandp cmd)
+   ((commandp cmd t)
     (emacs-command-loop-call-interactively cmd record-flag keys))
    (t (signal 'wrong-type-argument (list 'commandp cmd)))))
 
@@ -4687,7 +4646,7 @@ in app/session glue)."
      ((or (and (fboundp 'emacs-keymap-keymapp) (emacs-keymap-keymapp binding))
           (and (fboundp 'keymapp) (keymapp binding)))
       nil)
-     ((emacs-command-loop--commandp binding)
+     ((commandp binding t)
       (emacs-command-loop-call-interactively binding)
       binding)
      (t nil))))

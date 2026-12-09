@@ -300,10 +300,33 @@ Refuse (nil) unless every opcode is one the VM runs."
                            (substring text (car patch)))))
       text)))
 
+(defun nelisp-boot-image--defer-cl-extra-help (text)
+  "Defer the Help button registration in bundled cl-extra TEXT."
+  (require 'nelisp-prelude-bytecode)
+  (let (patches)
+    (dolist (span (nelisp-prelude-bytecode--top-level-spans text))
+      (let ((start (nth 0 span)) (end (nth 1 span)) (form (nth 2 span)))
+        (cond
+         ;; The Help entry points already autoload help-mode when invoked.
+         ((equal form '(require 'help-mode))
+          (push (list start end "") patches))
+         ((and (eq (car-safe form) 'define-button-type)
+               (equal (nth 1 form) ''cl-type-definition))
+          (push (list start end
+                      (concat "(with-eval-after-load 'help-mode\n  "
+                              (substring text start end) ")"))
+                patches)))))
+    (unless (= (length patches) 2)
+      (error "Unexpected cl-extra Help initialization"))
+    (dolist (patch patches)
+      (setq text (concat (substring text 0 (nth 0 patch)) (nth 2 patch)
+                         (substring text (nth 1 patch)))))
+    text))
+
 (defun nelisp-boot-image-provider (name)
   "Return NAME's provider for embedding, with a trailing form.
-GNU macroexp functions use the existing reviewed bytecode selector. Other
-providers and source-only builds retain their exact source text."
+GNU macroexp functions use the existing reviewed bytecode selector.
+The bundled cl-extra defers its Help integration."
   (let* ((path (or (cdr (assq name nelisp-boot-image--providers))
                    (cdr (assq name nelisp-boot-image--embedded-providers))
                    (cdr (assq name nelisp-boot-image--source-only-providers))
@@ -325,6 +348,7 @@ providers and source-only builds retain their exact source text."
             (nelisp-boot-image--pcase-source source path name))
            ;; GNU's cl-lib.elc has `cl-old-struct-compat-mode' already expanded.
            ((eq name 'cl-lib) (nelisp-boot-image--expand-load-time-macros source))
+           ((eq name 'cl-extra) (nelisp-boot-image--defer-cl-extra-help source))
            (t source))
      "\nt\n")))
 

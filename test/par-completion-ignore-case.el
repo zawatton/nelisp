@@ -82,3 +82,38 @@
     (with-case-table table
       (prin1 (list 'custom (all-completions "par-cic-q" ob)))
       (terpri))))
+
+;; Bit 5 distinguishes ASCII letter case, but also distinguishes punctuation.
+(let ((completion-ignore-case t)
+      (names '("par-cic-ascii-A" "par-cic-ascii-a"
+               "par-cic-ascii-Z" "par-cic-ascii-z"
+               "par-cic-ascii-@" "par-cic-ascii-`"
+               "par-cic-ascii-[" "par-cic-ascii-{")))
+  (unwind-protect
+      (progn
+        (dolist (name names) (intern name))
+        (prin1 (cons 'ascii-boundaries
+                     (mapcar (lambda (suffix)
+                               (sort (all-completions (concat "par-cic-ascii-" suffix)
+                                                      obarray)
+                                     #'string<))
+                             '("A" "Z" "@" "["))))
+        (terpri))
+    (dolist (name names) (unintern name obarray))))
+
+(let ((completion-ignore-case t)
+      (names '("PAR-CIC-SLOTS-First" "par-cic-slots-removed" "par-cic-slots-last"))
+      matches)
+  (unwind-protect
+      (progn
+        (dolist (name names) (intern name obarray))
+        (unintern (cadr names) obarray)
+        (mapatoms (lambda (symbol)
+                    (when (string-prefix-p "Par-Cic-Slots-" (symbol-name symbol) t)
+                      (push (symbol-name symbol) matches))))
+        (let ((all (all-completions "Par-Cic-Slots-" obarray)))
+          (prin1 (list 'initial-after-unintern
+                       (equal all (nreverse matches))
+                       (sort all #'string<)))
+          (terpri)))
+    (dolist (name names) (unintern name obarray))))

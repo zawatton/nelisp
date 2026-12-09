@@ -3940,15 +3940,12 @@ EOL is 0, 1, 2 or `detect'; DECODE selects the direction."
     "The native `fboundp' primitive, before the nil-input parity wrap below.")
   (defvar emacs-stub--native-macrop (symbol-function 'macrop)
     "The native `macrop' primitive, before the nil-input parity wrap below.")
-  (defvar emacs-stub--native-commandp (symbol-function 'commandp)
-    "The native `commandp' primitive, before the nil-input parity wrap below.")
   (defvar emacs-stub--native-indirect-function (symbol-function 'indirect-function)
     "The native `indirect-function' primitive, before the nil-input parity
 wrap below.")
 
   (when (and (functionp emacs-stub--native-fboundp)
              (functionp emacs-stub--native-macrop)
-             (functionp emacs-stub--native-commandp)
              (functionp emacs-stub--native-indirect-function))
 
     ;; gnu562: each wrapper only where the native primitive still gets nil
@@ -3967,15 +3964,6 @@ is nil, not an error); delegates to the native primitive otherwise."
 Matches host Emacs for OBJECT = nil (nil is not a macro); delegates to the
 native primitive otherwise."
         (if (null object) nil (funcall emacs-stub--native-macrop object))))
-
-    (when (condition-case nil (funcall emacs-stub--native-commandp nil) (error t))
-      (defun commandp (function &optional for-call-interactively)
-        "Return non-nil if FUNCTION is a command.
-Matches host Emacs for FUNCTION = nil (nil is not a command); delegates to
-the native primitive otherwise."
-        (if (null function)
-            nil
-          (funcall emacs-stub--native-commandp function for-call-interactively))))
 
     (defun indirect-function (object &optional noerror)
       "Return the function OBJECT ultimately refers to, following aliases.
