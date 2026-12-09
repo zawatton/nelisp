@@ -80,7 +80,10 @@
 
 (defun emacs-cc-coding-2--detect-bytes (string bytes)
   (cond
-   ((and (not inhibit-null-byte-detection) (memq 0 bytes)) '(no-conversion))
+   ((and (not (and (boundp 'inhibit-null-byte-detection)
+                   (symbol-value 'inhibit-null-byte-detection)))
+         (memq 0 bytes))
+    '(no-conversion))
    ((not (seq-some (lambda (byte) (>= byte #x80)) bytes)) '(undecided))
    ((multibyte-string-p string) '(utf-8 utf-8-auto iso-2022-7bit))
    (t
@@ -109,8 +112,6 @@
                       '(chinese-big5))
                     (if (car iso) '(iso-2022-8bit-ss2) '(raw-text)))))
       candidates))))
-
-(defvar inhibit-null-byte-detection)
 
 (unless (fboundp 'detect-coding-string)
   (defun detect-coding-string (string &optional highest)
