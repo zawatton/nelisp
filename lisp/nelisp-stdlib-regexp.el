@@ -2663,7 +2663,7 @@ an ASCII literal are tested with the same canonical ASCII set bitmap."
 ;; 24 WIDE-SET m0..m31 (128 bytes) consumes a character outside an ASCII set.
 ;; It uses normal branch backtracking, whose offsets are character boundaries.
 ;; 25 DOT-STAR consumes to newline or bound and backtracks by characters.
-;; 26 UNICODE-RANGE LO HI NEG matches a character in (or outside) a range.
+;; 26 RANGE LO HI NEG matches a character in (or outside) a wide or raw-byte range.
 ;; 27 HIGH-CLASS CLASS matches [^[:ascii:]] (0) or [[:nonascii:]] (1).
 (defvar nlre--nat-code nil)
 (defvar nlre--nat-pc 0)
@@ -2804,7 +2804,7 @@ an ASCII literal are tested with the same canonical ASCII set bitmap."
             (list 2 (if (<= c ?Z) (+ c 32) c) (if (>= c ?a) (- c 32) c))
           (list 1 c))))
      ((and (eq tag :set) (not (nlre--nat-wide-set-p node))
-           (not (nlre--nat-unicode-range node))
+           (not (nlre--nat-wide-range node))
            (null (nlre--nat-high-class node)))
       (when (and (not nlre--nat-allow-cls)
                  (or (member "space" (nth 3 node)) (member "word" (nth 3 node))))
@@ -2879,31 +2879,32 @@ an ASCII literal are tested with the same canonical ASCII set bitmap."
     (aset map ?\n 0)
     (nlre--nat-pack map)))
 
-(defun nlre--nat-unicode-range (node)
-  "Return a single wide Unicode range native matching can compare directly."
+(defun nlre--nat-wide-range (node)
+  "Return a single wide or raw-byte range the VM can compare directly."
   (when (and (eq (car node) :set) (null (nth 3 node)))
     (let* ((ranges (nth 2 node)) (range (car ranges))
            (lo (car range)) (hi (cdr range)))
-      (when (and range (null (cdr ranges)) (<= 128 lo hi #x10ffff)
-                 ;; Under default folding these whole intervals have no
-                 ;; case partners. Keep ranges with other translations on
-                 ;; the table-aware matcher.
-                 (or (not nlre--nat-fold)
-                     (<= #x3041 lo hi #x3096)
-                     (<= #x3400 lo hi #x4dbf)
-                     (<= #x4e00 lo hi #x9fff)
-                     (<= #xac00 lo hi #xd7a3)
-                     (<= #x20000 lo hi #x2fa1f)))
+      (when (and range (null (cdr ranges))
+                 ;; GNU compares raw bytes without case translation.
+                 (or (<= #x3fff80 lo hi #x3fffff)
+                     (and (<= 128 lo hi #x10ffff)
+                          ;; These intervals have no default case partners.
+                          (or (not nlre--nat-fold)
+                              (<= #x3041 lo hi #x3096)
+                              (<= #x3400 lo hi #x4dbf)
+                              (<= #x4e00 lo hi #x9fff)
+                              (<= #xac00 lo hi #xd7a3)
+                              (<= #x20000 lo hi #x2fa1f)))))
         range))))
 
 (defun nlre--nat-node (node)
   (let* ((tag (car node))
-         (range (and (eq tag :set) (nlre--nat-unicode-range node)))
+         (range (and (eq tag :set) (nlre--nat-wide-range node)))
          (high-class (nlre--nat-high-class node)))
     (cond
      (high-class (nlre--nat-emit 27 high-class))
      (range
-      (setq nlre--nat-nonascii t)
+      (when (< (car range) #x3fff80) (setq nlre--nat-nonascii t))
       (nlre--nat-emit 26 (car range) (cdr range) (if (nth 1 node) 1 0)))
      ((and (eq tag :lit) (integerp (nth 1 node)) (>= (nth 1 node) 128))
       (nlre--nat-emit-char (nth 1 node)))
@@ -3131,11 +3132,8 @@ an ASCII literal are tested with the same canonical ASCII set bitmap."
 
 (defun nlre--nat-compile (pat fold)
   "Return the native program string for regexp PAT under FOLD, or nil."
-  (let ((i 0) (n (length pat)) (ascii t))
-    (while (and ascii (< i n))
-      (when (>= (aref pat i) 128) (setq ascii nil))
-      (setq i (1+ i)))
-    (and (or ascii (multibyte-string-p pat)) (> n 0)
+  (let ((n (length pat)))
+    (when (> n 0)
      (catch 'nlre--nat-decline
       (let* ((nlre--fold fold) (nlre--translate-table nil)
              (compiled (nlre--compiled-pattern pat))
