@@ -600,12 +600,16 @@ The result is [AST GROUP-COUNT FAST-PLAN]."
 Stops at \\| , \\) , or end."
   (let ((nodes nil) (cont t))
     (while (and cont (< i n))
-      (let ((c (aref pat i)))
+      (let ((c (aref pat i)) (next (1+ i)))
         (cond
          ;; end of this seq: \| or \)
-         ((and (eq c ?\\) (< (1+ i) n)
-               (let ((d (aref pat (1+ i)))) (or (eq d ?|) (eq d ?\)))))
+         ((and (eq c ?\\) (< next n)
+               (let ((d (aref pat next))) (or (eq d ?|) (eq d ?\)))))
           (setq cont nil))
+         ;; Ordinary unquantified characters form a literal node directly.
+         ((and (not (memq c '(?. ?^ ?$ ?\[ ?\\)))
+               (or (= next n) (not (memq (aref pat next) '(?* ?+ ?? ?\\)))))
+          (setq nodes (cons (list :lit c) nodes) i next))
          (t
           (let* ((ar (nlre--parse-atom pat i n))
                  (atom (car ar)) (j (cdr ar)))
