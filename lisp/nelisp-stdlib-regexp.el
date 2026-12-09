@@ -3824,7 +3824,10 @@ EAGER permits a first-search snapshot."
 (defun nlre--nat-bsearch-cls (regexp bound noerror)
   "Native forward search from point for a class program.  Return t when declined."
   (let ((b nelisp--current-buffer))
-    (if (or (null b) (not (stringp regexp)) (not (nlre--nat-layout-ok b)) (aref b 7) (aref b 8)
+    (if (or ;; A live syntax propertizer makes every class program decline.
+            (and (boundp 'parse-sexp-lookup-properties) parse-sexp-lookup-properties
+                 (boundp 'syntax-propertize-function) syntax-propertize-function)
+            (null b) (not (stringp regexp)) (not (nlre--nat-layout-ok b)) (aref b 7) (aref b 8)
             search-spaces-regexp
             (and bound (or (not (integerp bound))
                            (< bound (or (aref b 12) (1+ (aref b 13)))))))
