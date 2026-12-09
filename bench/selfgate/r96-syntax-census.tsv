@@ -1,0 +1,123 @@
+# Callgrind 3.24.0 on untouched r96 eb40f7150 and GNU Emacs 31.1.
+# Fixture: 300 copies of the coordinator’s 84-character multiline defun.
+# Subtract zero trips and divide by 8/64 parse trips, 100/1000 one-sexp trips, or 2/16 fsx trips.
+# Native locations are definition or generator sites. Inclusive recursive rows overlap.
+# Trace on r96: parse had 14 presence checks, 13 propertizations, and zero syntax-table property reads.
+# One forward-sexp had 144 syntax-class and syntax-table lookup calls, 70 flag lookups,
+# 60 comment-start checks, 2 comment-style calculations, and zero syntax-table property reads.
+# No advice hook on char-syntax fired on either r96 workload.
+workload	runtime	kind	Ir_per_step	function	source
+parse	r96	total	259800132	-	-
+parse	r96	exclusive	156577477	m5_fx_run_body	scripts/nelisp-standalone-build.el:35436
+parse	r96	exclusive	31853101	m5_fx_call_subr_resolved	scripts/nelisp-standalone-build.el:46787,lisp/nelisp-cc-fx-call-primitives.el:2089
+parse	r96	exclusive	9563129	nl_directcall_invoke_id	scripts/nelisp-standalone-build.el:73083
+parse	r96	exclusive	9035435	m5_fx_leaf_access	scripts/nelisp-standalone-build.el:33854
+parse	r96	exclusive	6254113	nl_eic_prim2_run	scripts/nelisp-standalone-build.el:73593
+parse	r96	exclusive	6112392	nl_directcall_run	scripts/nelisp-standalone-build.el:72540
+parse	r96	exclusive	5396739	m5_fx_primitive_run	lisp/nelisp-cc-fx-call-primitives.el:1913
+parse	r96	exclusive	5045983	nl_subr_argv_call	scripts/nelisp-standalone-build.el:72375
+parse	r96	exclusive	4862664	nl_n4_push_words	scripts/nelisp-standalone-build.el:70566
+parse	r96	exclusive	4786877	wf_bytecode_w_memq_fast	scripts/nelisp-standalone-build.el:27475
+parse	r96	inclusive	6512392067	nl_eval_inner_w	scripts/nelisp-standalone-build.el:74356
+parse	r96	inclusive	6512332218	nl_eval_inner_cons_w	scripts/nelisp-standalone-build.el:71548,scripts/nelisp-standalone-build.el:74283
+parse	r96	inclusive	6252605241	nelisp_eval_call_w	scripts/nelisp-standalone-build.el:14039
+parse	r96	inclusive	2340905240	nl_apply_special_index_w	scripts/nelisp-standalone-build.el:67806
+parse	r96	inclusive	1826252208	nl_sf_progn_w	scripts/nelisp-standalone-build.el:51592,lisp/nelisp-cc-sf-progn.el:74
+parse	r96	inclusive	1826250306	nl_sf_progn_eval_w	lisp/nelisp-cc-sf-progn.el:59
+parse	r96	inclusive	1823726764	nl_eic_let_run_w	scripts/nelisp-standalone-build.el:74113
+parse	r96	inclusive	1317340373	m5_fx_run_body	scripts/nelisp-standalone-build.el:35436
+parse	gnu	total	4887803	-	-
+parse	gnu	exclusive	516000	scan_sexps_forward	src/lisp.h:1058
+parse	gnu	exclusive	367500	scan_sexps_forward	src/lisp.h:2143
+parse	gnu	exclusive	310200	scan_sexps_forward	src/lisp.h:726
+parse	gnu	exclusive	246000	scan_sexps_forward	src/lisp.h:2140
+parse	gnu	exclusive	216000	scan_sexps_forward	src/lisp.h:2141
+parse	gnu	exclusive	215700	scan_sexps_forward	src/buffer.h:1080
+parse	gnu	exclusive	211500	scan_sexps_forward	src/lisp.h:1059
+parse	gnu	exclusive	154788	scan_sexps_forward	src/syntax.c:3273
+parse	gnu	exclusive	108000	scan_sexps_forward	src/lisp.h:2095
+parse	gnu	exclusive	108000	scan_sexps_forward	src/lisp.h:2138
+parse	gnu	inclusive	53763051	eval_sub'2	src/eval.c:2652
+parse	gnu	inclusive	19549231	Flet'2	src/eval.c:444
+parse	gnu	inclusive	9778061	exec_byte_code'2	src/bytecode.c:822
+parse	gnu	inclusive	9775606	(below main)	src/???:0
+parse	gnu	inclusive	4897781	funcall_lambda'2	src/eval.c:3370
+parse	gnu	inclusive	4894422	Ffuncall'2	src/eval.c:3211
+parse	gnu	inclusive	4894332	funcall_general'2	src/eval.c:3173
+parse	gnu	inclusive	4887859	funcall_subr	src/eval.c:3287
+one	r96	total	7302008	-	-
+one	r96	exclusive	2298372	m5_fx_run_body	scripts/nelisp-standalone-build.el:35436
+one	r96	exclusive	640881	m5_fx_call_subr_resolved	scripts/nelisp-standalone-build.el:46787,lisp/nelisp-cc-fx-call-primitives.el:2089
+one	r96	exclusive	302883	nl_n4_push_words	scripts/nelisp-standalone-build.el:70566
+one	r96	exclusive	213024	m5_fx_callout_prepared	scripts/nelisp-standalone-build.el:34024
+one	r96	exclusive	186717	nl_alloc_bytes	scripts/nelisp-standalone-build.el:1833,scripts/nelisp-standalone-build.el:8799
+one	r96	exclusive	173416	nl_directcall_invoke_id	scripts/nelisp-standalone-build.el:73083
+one	r96	exclusive	167374	nl_subr_argv_call	scripts/nelisp-standalone-build.el:72375
+one	r96	exclusive	166714	nl_chunk_try_alloc	scripts/nelisp-standalone-build.el:7187,scripts/nelisp-standalone-build.el:8543
+one	r96	exclusive	149252	m5_fx_primitive_run	lisp/nelisp-cc-fx-call-primitives.el:1913
+one	r96	exclusive	149007	m5_fx_leaf_access	scripts/nelisp-standalone-build.el:33854
+one	r96	inclusive	179027346	nl_eval_inner_w	scripts/nelisp-standalone-build.el:74356
+one	r96	inclusive	179020109	nl_eval_inner_cons_w	scripts/nelisp-standalone-build.el:71548,scripts/nelisp-standalone-build.el:74283
+one	r96	inclusive	171727017	nelisp_eval_call_w	scripts/nelisp-standalone-build.el:14039
+one	r96	inclusive	72115730	m5_fx_run_body	scripts/nelisp-standalone-build.el:35436
+one	r96	inclusive	66725125	nl_apply_special_index_w	scripts/nelisp-standalone-build.el:67806
+one	r96	inclusive	53054160	nl_sf_progn_w	scripts/nelisp-standalone-build.el:51592,lisp/nelisp-cc-sf-progn.el:74
+one	r96	inclusive	53053867	nl_sf_progn_eval_w	lisp/nelisp-cc-sf-progn.el:59
+one	r96	inclusive	51780434	nl_eic_let_run_w	scripts/nelisp-standalone-build.el:74113
+one	gnu	total	22378	-	-
+one	gnu	exclusive	2114	scan_lists	src/lisp.h:1058
+one	gnu	exclusive	1320	scan_lists	src/lisp.h:2143
+one	gnu	exclusive	1070	scan_lists	src/lisp.h:726
+one	gnu	exclusive	1018	scan_lists	src/lisp.h:2140
+one	gnu	exclusive	990	scan_lists	src/lisp.h:1059
+one	gnu	exclusive	806	scan_lists	src/lisp.h:2141
+one	gnu	exclusive	542	scan_lists	src/lisp.h:2095
+one	gnu	exclusive	536	scan_lists	src/syntax.h:177
+one	gnu	exclusive	462	scan_lists	src/buffer.h:1080
+one	gnu	exclusive	457	scan_lists	src/syntax.c:2726
+one	gnu	inclusive	243172	eval_sub'2	src/eval.c:2652
+one	gnu	inclusive	87478	Flet'2	src/eval.c:444
+one	gnu	inclusive	44757	(below main)	src/???:0
+one	gnu	inclusive	39730	exec_byte_code'2	src/bytecode.c:822
+one	gnu	inclusive	22460	funcall_lambda'2	src/eval.c:3370
+one	gnu	inclusive	22382	funcall_subr	src/eval.c:3287
+one	gnu	inclusive	22381	exec_byte_code	src/bytecode.c:822
+one	gnu	inclusive	22380	Fload	src/lread.c:1413
+fsx	r96	total	2053626043	-	-
+fsx	r96	exclusive	660594759	m5_fx_run_body	scripts/nelisp-standalone-build.el:35436
+fsx	r96	exclusive	178073378	m5_fx_call_subr_resolved	scripts/nelisp-standalone-build.el:46787,lisp/nelisp-cc-fx-call-primitives.el:2089
+fsx	r96	exclusive	86215751	nl_n4_push_words	scripts/nelisp-standalone-build.el:70566
+fsx	r96	exclusive	62703760	m5_fx_callout_prepared	scripts/nelisp-standalone-build.el:34024
+fsx	r96	exclusive	55207328	nl_alloc_bytes	scripts/nelisp-standalone-build.el:1833,scripts/nelisp-standalone-build.el:8799
+fsx	r96	exclusive	49292400	nl_chunk_try_alloc	scripts/nelisp-standalone-build.el:7187,scripts/nelisp-standalone-build.el:8543
+fsx	r96	exclusive	48054242	nl_directcall_invoke_id	scripts/nelisp-standalone-build.el:73083
+fsx	r96	exclusive	45805182	nl_subr_argv_call	scripts/nelisp-standalone-build.el:72375
+fsx	r96	exclusive	44616286	m5_fx_primitive_run	lisp/nelisp-cc-fx-call-primitives.el:1913
+fsx	r96	exclusive	43461142	m5_fx_leaf_access	scripts/nelisp-standalone-build.el:33854
+fsx	r96	inclusive	49522251310	nl_eval_inner_w	scripts/nelisp-standalone-build.el:74356
+fsx	r96	inclusive	49521854256	nl_eval_inner_cons_w	scripts/nelisp-standalone-build.el:71548,scripts/nelisp-standalone-build.el:74283
+fsx	r96	inclusive	47468712252	nelisp_eval_call_w	scripts/nelisp-standalone-build.el:14039
+fsx	r96	inclusive	19532910640	m5_fx_run_body	scripts/nelisp-standalone-build.el:35436
+fsx	r96	inclusive	18539357414	nl_apply_special_index_w	scripts/nelisp-standalone-build.el:67806
+fsx	r96	inclusive	14491680632	nl_sf_progn_w	scripts/nelisp-standalone-build.el:51592,lisp/nelisp-cc-sf-progn.el:74
+fsx	r96	inclusive	14491661913	nl_sf_progn_eval_w	lisp/nelisp-cc-sf-progn.el:59
+fsx	r96	inclusive	14422260844	nl_eic_let_run_w	scripts/nelisp-standalone-build.el:74113
+fsx	gnu	total	5635870	-	-
+fsx	gnu	exclusive	641376	scan_lists	src/lisp.h:1058
+fsx	gnu	exclusive	398990	scan_lists	src/lisp.h:2143
+fsx	gnu	exclusive	324588	scan_lists	src/lisp.h:726
+fsx	gnu	exclusive	309586	scan_lists	src/lisp.h:2140
+fsx	gnu	exclusive	300588	scan_lists	src/lisp.h:1059
+fsx	gnu	exclusive	244192	scan_lists	src/lisp.h:2141
+fsx	gnu	exclusive	164394	scan_lists	src/lisp.h:2095
+fsx	gnu	exclusive	163192	scan_lists	src/syntax.h:177
+fsx	gnu	exclusive	140394	scan_lists	src/buffer.h:1080
+fsx	gnu	exclusive	139193	scan_lists	src/syntax.c:2726
+fsx	gnu	inclusive	61993072	eval_sub'2	src/eval.c:2652
+fsx	gnu	inclusive	22542129	Flet'2	src/eval.c:444
+fsx	gnu	inclusive	11271809	(below main)	src/???:0
+fsx	gnu	inclusive	10923735	exec_byte_code'2	src/bytecode.c:822
+fsx	gnu	inclusive	5675718	funcall_lambda'2	src/eval.c:3370
+fsx	gnu	inclusive	5672730	Ffuncall'2	src/eval.c:3211
+fsx	gnu	inclusive	5672536	funcall_general'2	src/eval.c:3173
+fsx	gnu	inclusive	5636028	FletX	src/eval.c:444

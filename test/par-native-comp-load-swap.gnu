@@ -1,0 +1,6 @@
+(suffixless t "ncp-only.elc" "ncp-only.elc" 42)
+(explicit nil "ncp-only.elc" "ncp-only.elc" 42)
+(newer-elc nil "ncp-only.elc" "ncp-only.elc" 42)
+(newer-eln t "ncp-only.elc" "ncp-only.elc" 42)
+(missing-source nil "ncp-only.elc" "ncp-only.elc" 42)
+(edited-source nil "ncp-only.elc" "ncp-only.elc" 42)

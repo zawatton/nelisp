@@ -1,7 +1,25 @@
-;;; nelisp-comp-backend.el --- Lower finalized GNU LIMPLE leaves -*- lexical-binding: t; -*-
+;;; nelisp-comp-backend.el --- Lower finalized GNU LIMPLE units -*- lexical-binding: t; -*-
 
 (require 'comp)
 (require 'nelisp-eln-emitter)
+(require 'nelisp-comp-limple)
+(require 'nelisp-eln-limple-code)
+
+(defvar nelisp-comp-backend--operator-lowerers nil)
+
+;; Each (OPERATOR . LOWERER) calls LOWERER with the complete source
+;; instruction, including OPERATOR. LOWERER returns one machine-plan
+;; instruction, or nil for an annotation. The function, block and frame
+;; bindings in nelisp-comp-limple.el are active. Use its value, local and
+;; label helpers to resolve operands. A new plan instruction also needs a
+;; matching validator and encoder in nelisp-eln-limple-code--extensions.
+(dolist (operator '(setimm set call callref direct-call direct-callref
+                    jump cond-jump cond-jump-narg-leq return unreachable
+                    set-par-to-local set-args-to-local set-rest-args-to-local
+                    inc-args comment assume phi))
+  (unless (assq operator nelisp-comp-backend--operator-lowerers)
+    (push (cons operator #'nelisp-comp-limple--ordinary-insn)
+          nelisp-comp-backend--operator-lowerers)))
 
 (defun nelisp-comp-backend--instructions (block)
   "Return instructions in BLOCK, omitting analysis annotations."
@@ -87,18 +105,51 @@
          (nelisp-comp-backend--leaf-ir function arity)))
       (_ (nelisp-comp-backend--reject 'top-level-run 'entry instructions)))))
 
+(defun nelisp-comp-backend--write-limple (context filename)
+  (let* ((unit (nelisp-comp-limple-unit context))
+         (plans (plist-get unit :functions))
+         (data (plist-get unit :persistent))
+         (ephemeral (plist-get unit :ephemeral))
+         (offset 0)
+         (print-circle t)
+         (print-gensym t)
+         (print-escape-newlines t)
+         (print-level nil)
+         (print-length nil)
+         cells)
+    (dolist (entry `((d_reloc . ,(max 8 (* 8 (length data))))
+                     (d_reloc_eph . ,(max 8 (* 8 (length ephemeral))))
+                     (current_thread_reloc . 8)
+                     (f_symbols_with_pos_enabled_reloc . 8)
+                     (freloc_link_table . 8)
+                     (comp_unit . 8)))
+      (push (list (car entry) offset (cdr entry)) cells)
+      (setq offset (+ offset (cdr entry))))
+    (nelisp-eln-emitter--write-unit
+     filename (mapcar #'nelisp-eln-limple-code-function plans)
+     (list (list "freloc_hash_blob" nelisp--eln-abi-hash)
+           (list "text_data_reloc_blob" data)
+           (list "text_data_reloc_eph_blob" ephemeral)
+           (list "text_optim_qly_blob" (plist-get unit :quality))
+           (list "text_data_fdoc_blob" (plist-get unit :docs))
+           (list "nelisp_limple_functions_blob" plans))
+     (nreverse cells))))
+
 (defun nelisp-comp-backend-write (context filename)
-  "Emit CONTEXT's leaf unit and atomically replace FILENAME."
-  (let* ((ir (nelisp-comp-backend--unit-ir context))
+  "Emit CONTEXT as an ELF native unit and atomically replace FILENAME."
+  (let* ((leaf (condition-case nil (nelisp-comp-backend--unit-ir context)
+                 (native-ice nil)))
          (directory (make-temp-file
                      (expand-file-name ".nelisp-comp-" (file-name-directory filename))
                      t))
          (temporary (expand-file-name "unit.eln" directory)))
     (unwind-protect
         (progn
-          (nelisp-eln-emitter-write-ir ir temporary
-                                       (nelisp-eln-emitter--nelisp-profile)
-                                       (comp-ctxt-function-docs context))
+          (if leaf
+              (nelisp-eln-emitter-write-ir leaf temporary
+                                           (nelisp-eln-emitter--nelisp-profile)
+                                           (comp-ctxt-function-docs context))
+            (nelisp-comp-backend--write-limple context temporary))
           (comp-delete-or-replace-file filename temporary)
           filename)
       (ignore-errors (delete-directory directory t)))))

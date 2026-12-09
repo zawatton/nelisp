@@ -1,108 +1,123 @@
 # row	iterations	baseline Ir per call on origin/lane/speed-base-r58 (r58 binary, rows loaded from source).
 # Repeat runs agree within 1 Ir.  Small rows use 20000 iterations so the per-call noise stays under 0.1%.
-mapc	2000	81195
-la	2000	62515
-vp	20000	1302
-hp	20000	1341
-sm	2000	12903
-dv	2000	8395
+mapc	2000	81175
+la	2000	62436
+vp	20000	1300
+hp	20000	1339
+sm	2000	12877
+dv	2000	8372
 # fa uses /usr/ as default-directory. Measured on r58 with the fixed fixture.
-fa	2000	135884
+fa	2000	135830
 # Gate-hole rows (mechanism 4): special-let was +46% against the 2026-10-25 build, and pre-read eval went 1.61 -> 1.86 s, with no row catching either.
-sl	20000	1918
-pe	500	462844
+sl	20000	1916
+pe	500	463280
 # Native-row dispatch to a prepared FX closure.
-native-fx	20000	3389
+native-fx	20000	3387
 # Face-heavy load row (gate hole, 2026-12-06): red-checked, r41b face advice shows 1724629 (+38%).
-df	1000	614298
+df	1000	614233
 # List workloads with byte-compiled callers.
-rd	1	37574713539
-ri	3	1897127714
-sf	3	766076050
-mc	10	363147940
+rd	1	37574716976
+ri	3	1897129836
+sf	3	766074725
+mc	10	363143736
 # Syntax rows measured with Callgrind 3.24.0, max repeat spread under 0.001%.
-bs	1	502398294
-pp	8	77113399
-fs	1	735669750
-fl	1	2001128157
+bs	1	97609762
+pp	8	14984946
+fs	1	241907292
+fl	1	1288764297
 # JSON: medians of three fresh Callgrind pairs on r64 (60aabfa71).
 # jp range 199852536..199855338.
 # js range 112287031..112290254.
-jp	3	151499381
-js	3	84939985
-sk	1	794487054
+jp	3	151497546
+js	3	84957818
+sk	1	794142481
 # Word syntax on r67 (cd6e90d50), Callgrind 3.24.0.
 # Medians of three fresh N=0/N=iterations pairs, pinned to CPU 0.
 # cs repeat range 15987..15987.
-cs	20000	14796
+cs	20000	14794
 # fw repeat range 44388..44397.
-fw	1000	39688
+fw	1000	39646
 # bw repeat range 44712..44717.
-bw	1000	40001
+bw	1000	39975
 # cap repeat range 850278..850282.
-cap	1000	789101
+cap	1000	788464
 # Buffer lifecycle and accessors on r67 (cd6e90d50), three Callgrind 3.24.0 pairs.
 # wtb range 2054483..2054486; each accessor's three runs agree exactly.
-wtb	2000	1469250
-blv	20000	14541
-dfv	20000	12894
-wlp	20000	12065
+wtb	2000	1469022
+blv	20000	14539
+dfv	20000	12892
+wlp	20000	12063
 # Ordinary record type-of on r67, with the row loaded from source.
-to	20000	7845
+to	20000	7842
 
 # String comparisons measured on r67 (cd6e90d50), Callgrind 3.24.0.
 # Three fresh pairs per row: spp 35572..35572; cmps 237796..237797.
-spp	20000	11210
-cmps	2000	51479
-csv	200	125568
-gcp	20000	41211
-cup	20000	47305
-ucj	20000	8013
-pbs	1000	676493
-pbb	10	12761458
-ac	20000	7098
-ap	20000	2049
-cb	20000	681
-fx	20000	4024
-sps	2000	99763
-aca	1	480070503
+spp	20000	11209
+cmps	2000	51431
+csv	200	125522
+gcp	20000	41189
+cup	20000	47283
+ucj	20000	7999
+pbs	1000	676543
+pbb	10	12765357
+ac	20000	7092
+ap	20000	2046
+cb	20000	679
+fx	20000	4022
+sps	2000	99696
+aca	1	480554955
 # Tramp loaded, byte-compiled apropos caller on r81 (5d500caaa).
-apr	10	10976943
-fne	4000	82122
-smf	20000	14272
-smg	20000	21546
-dcl	200	2184724
-dcl-eval	200	2871076
-dcl-elc	1	309765027
-tadd	2000	85340
-tsub	2000	81446
-cpt	10	26126895
-cpl	10	18887501
-cic	1	9690930
-cob	1	405637491
-rmj	1	31249329
-rmj4	1	124831044
-rcj	1	36612477
-pps	4	199540874
-ppc	4	305315708
-dvr	20000	19287
-dcn	20000	19389
-sfa	2000	162137
-fss	2000	445713
-fxw	1	23629621
-tbi	100	16069945
-fxi	1	196264911
-ad	20000	45261
-cdv	300	125296
-cdf	300	562264
-cdl	20	126433013
-trl	5	265012466
-rhk	2000	190077
-efd	4000	262787
-dfr	150	1033578
-sle	200	5337912
-eld	50	15418569
-cdr	4000	119943
-md5l	3	42586402
-maw	20	52885239
-cmdp	10	20459082
+apr	10	10776694
+fne	4000	82071
+smf	20000	14262
+smg	20000	21531
+dcl	200	1888969
+dcl-eval	200	2575751
+dcl-elc	1	95466229
+tadd	2000	85319
+tsub	2000	81428
+cpt	10	26103596
+cpl	10	18871310
+cic	1	9402339
+cob	1	405624425
+rmj	1	31246305
+rmj4	1	124874123
+rcj	1	36576777
+pps	4	30742962
+ppc	4	61820836
+dvr	20000	19285
+dcn	20000	19386
+sfa	2000	162081
+fss	2000	445695
+fxw	1	23603067
+tbi	100	16046758
+fxi	1	196230275
+ad	20000	45211
+cdv	300	125309
+cdf	300	562247
+cdl	20	125967844
+trl	5	265763836
+rhk	2000	190051
+efd	4000	28802
+# Standard Tramp, EPA and compression handlers on r103 (bbd674d48).
+efh	4000	32881
+ftr	1000	121598
+dfr	150	1033056
+sle	200	5337820
+eld	50	15329044
+cdr	4000	119928
+md5l	3	42578839
+maw	20	53029127
+cmdp	10	20453126
+fsx	1	644569346
+mle	100	8366002
+# Compiled load and Transient require, measured on untouched r101 (31513329d).
+ld400	1	23852366
+ld1	50	1287260
+rqtr	1	1586210740
+ldsw	40	1561887	verify
+ldn1	1	4012345004	report
+ncfib	3	165723934
+nclst	3	2712465
+gcf	1	594744026	verify
+gct	1	235296299	verify

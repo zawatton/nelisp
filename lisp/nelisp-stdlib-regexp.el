@@ -3509,10 +3509,16 @@ EAGER permits a first-search snapshot."
     (let ((program (car entry)))
       ;; Searching many lines with a leading BOL can skip whole lines in
       ;; the native scanner. Avoid visiting the first window in Lisp.
+      ;; A search of the whole buffer can also amortize one snapshot when
+      ;; the text spans many windows, even before a previous search warmed it.
       (nlre--nat-searchable-text
-       buffer regexp (and (= (aref program (* 4 nlre--nat-header)) 5)
-                          (or (<= (aref buffer 14) (* 16 nlre--window-first))
-                              (>= (- limit point) (* 16 nlre--window-first))))))))
+       buffer regexp
+       (or (and (= (aref program (* 4 nlre--nat-header)) 5)
+                (or (<= (aref buffer 14) (* 16 nlre--window-first))
+                    (>= (- limit point) (* 16 nlre--window-first))))
+           (and (= point 1)
+                (= limit (1+ (aref buffer 14)))
+                (>= (aref buffer 14) (* 16 nlre--window-first))))))))
 
 (defun nlre--nat-bsearch (regexp bound noerror literal)
   "Native forward search from point.  Return t when declined."

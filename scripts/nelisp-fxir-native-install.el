@@ -170,6 +170,20 @@ With MARKER-ONLY, prepare only closures without captured bindings."
 (defvar nelisp-nc--converted nil "Names whose fx record runs native code.")
 (defvar nelisp-nc--last-row nil "The row `nelisp-nc--convert' last converted.")
 
+(defvar nelisp-nc--install-tokens)
+
+(defun nelisp-nc--read-row-text (text)
+  "Read a generated installation record from TEXT."
+  (when (= (aref text 0) ?~)
+    (let ((case-fold-search nil))
+      (save-match-data
+        (setq text
+              (replace-regexp-in-string
+               "~[a-p]"
+               (lambda (token) (aref nelisp-nc--install-tokens (- (aref token 1) ?a)))
+               (substring text 1) t t)))))
+  (car (read-from-string text)))
+
 (defun nelisp-nc--row (name &optional mutant)
   "NAME's row as (NAME ID CALLEES IR ARITY [:mutant]), its TEXT read, or nil."
   (let ((rows nelisp-nc--table) (found nil))
@@ -180,7 +194,7 @@ With MARKER-ONLY, prepare only closures without captured bindings."
       (setq rows (cdr rows)))
     (when found
       (append (list (car found) (nth 1 found))
-              (car (read-from-string (nth 2 found)))
+              (nelisp-nc--read-row-text (nth 2 found))
               (nthcdr 3 found)))))
 
 (defun nelisp-nc--convert (name fn &optional mutant)

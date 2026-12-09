@@ -206,6 +206,25 @@ load evaluates them.")
       (goto-char (point-min))
       (dotimes (_ 108) (forward-sexp)))))
 
+(defun selfgate-fsx (n)
+  "Move forward over 300 Emacs Lisp definitions and check the endpoint."
+  (with-temp-buffer
+    (emacs-lisp-mode)
+    (let ((definition
+           "(defun foo (x) \"doc string\" (let ((y x)) ;; comment\n  (if y (message \"%s\" y) nil)))\n"))
+      (dotimes (_ 300) (insert definition)))
+    (let ((expected (1- (point-max)))
+          (step (byte-compile
+                 '(lambda ()
+                    (goto-char (point-min))
+                    (dotimes (_ 300) (forward-sexp))
+                    (point)))))
+      (unless (= (funcall step) expected)
+        (error "Unexpected forward-sexp warm-up endpoint"))
+      (dotimes (_ n)
+        (unless (= (funcall step) expected)
+          (error "Unexpected forward-sexp endpoint"))))))
+
 (defun selfgate-fl (n)
   "Fontify a generated 8 KB Emacs Lisp buffer from scratch."
   (with-temp-buffer
@@ -724,6 +743,43 @@ defcustom and defun evaluation."
     (unless (equal selfgate-sink "/usr/share/emacs/site-lisp/dir/file.el")
       (error "Unexpected expanded path"))))
 
+;; Register these workloads only when selected, so their function cells
+;; cannot change the FX registration of unrelated rows.
+(when (equal (getenv "SELFGATE_ROW") "efh")
+  (defun selfgate-efh (n)
+    "Expand a relative name against a long, deep local base N times."
+    (require 'tramp)
+    (require 'epa-file)
+    (epa-file-enable)
+    (auto-compression-mode 1)
+    (let ((base "/usr/share/emacs/site-lisp/fname-handlers1/abcdefghijklmnopqrstuvwxyz0123456789/ABCDEFGHIJKLMNOPQRSTUVWXYZ0123456789/"))
+      (dotimes (_ n)
+        (setq selfgate-sink (expand-file-name "sub/../dir/file.el" base)))
+      (when (and (> n 0)
+                 (not (equal selfgate-sink (concat base "dir/file.el"))))
+        (error "Unexpected expanded path")))))
+
+(when (equal (getenv "SELFGATE_ROW") "ftr")
+  (defun selfgate-ftr (n)
+    "Resolve an existing file five directories deep N times."
+    (require 'tramp)
+    (require 'epa-file)
+    (epa-file-enable)
+    (auto-compression-mode 1)
+    (let* ((root (make-temp-file "selfgate-ftr-" t))
+           (directory (concat root "/a/b/c/d/e"))
+           (file (concat directory "/file.el")))
+      (unwind-protect
+          (progn
+            (make-directory directory t)
+            (write-region "" nil file nil 'silent)
+            (let ((expected (concat (file-truename root) "/a/b/c/d/e/file.el")))
+              (dotimes (_ n)
+                (setq selfgate-sink (file-truename file)))
+              (when (and (> n 0) (not (equal selfgate-sink expected)))
+                (error "Unexpected truename"))))
+        (delete-directory root t)))))
+
 (defun selfgate-dfr (n)
   "List Elisp sources in a fixed directory of 300 files."
   (let ((directory (getenv "SELFGATE_DFRDIR")))
@@ -732,6 +788,18 @@ defcustom and defun evaluation."
     (when (> n 0)
       (unless (= (length selfgate-sink) 150)
         (error "Unexpected directory match count")))))
+
+(defun selfgate-gcf (n)
+  "Run N steady full collections after loading the public fixture."
+  (dolist (feature '(org org-agenda org-element tramp eshell gnus calendar
+                     cc-mode python js css-mode sgml-mode flymake project
+                     vc-git diff-mode dired-aux ibuffer erc rmail eww shr url
+                     ert cl-lib seq map subr-x rx))
+    (condition-case nil (require feature) (error nil)))
+  (garbage-collect)
+  (dotimes (_ n)
+    (garbage-collect))
+  (princ "IR-ROW-COMPLETE\n"))
 
 (defun selfgate-run ()
   "Run the row named by SELFGATE_ROW for SELFGATE_N iterations."
@@ -759,6 +827,43 @@ defcustom and defun evaluation."
     (when (> n 0)
       (unless (equal selfgate-sink '(0 345 678901 234000))
         (error "Unexpected time-subtract result")))))
+
+(defvar selfgate-native-comp-fixture)
+
+(defun selfgate-native-comp-workload (n name input expected)
+  "Measure NAME from a native unit or the explicit control bytecode."
+  (let* ((directory (make-temp-file "selfgate-native-comp-" t))
+         (home (getenv "HOME"))
+         (user-emacs-directory (file-name-as-directory
+                                (expand-file-name "emacs" directory)))
+         (native-comp-eln-load-path (list (expand-file-name "eln" directory)))
+         (file (getenv "SELFGATE_NC_WORKLOAD"))
+         (bytecode (equal (getenv "SELFGATE_NC_TIER") "bytecode")))
+    (unwind-protect
+        (progn
+          (setenv "HOME" (expand-file-name "home" directory))
+          (make-directory (getenv "HOME"))
+          (make-directory user-emacs-directory)
+          (make-directory (car native-comp-eln-load-path))
+          (unless file
+            (when bytecode (error "Missing bytecode control fixture"))
+            (require 'nelisp-comp)
+            (unless (nelisp-comp--initialize-backend)
+              (error "Native compilation benchmark backend unavailable"))
+            (setq file (native-compile selfgate-native-comp-fixture
+                                       (expand-file-name "workload.eln" directory))))
+          (if bytecode (load file nil t t) (native-elisp-load file))
+          (let ((function (symbol-function name)))
+            (unless (and (if bytecode (byte-code-function-p function)
+                           (subr-native-elisp-p function))
+                         (eql (funcall function input) expected))
+              (error "Unexpected native compilation benchmark tier or result"))
+            (dotimes (_ n)
+              (unless (eql (funcall function input) expected)
+                (error "Unexpected benchmark result for %S" name))))
+          (princ "NC-ROW-COMPLETE\n"))
+      (setenv "HOME" home)
+      (delete-directory directory t))))
 
 (provide 'ir-rows)
 ;;; ir-rows.el ends here

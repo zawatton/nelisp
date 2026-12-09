@@ -10172,6 +10172,14 @@ REPL-facing module it feeds."
                             (setq i (+ i 1))))
                      0))
                 0))))))
+    (defun nl_gc_weak_mark_endpoint (word live image_start image_end)
+      ;; During the stopped fixed point, a live direct image endpoint
+      ;; already has its mark bit set. Other live representations may
+      ;; still need traversal (for example, a pinned arena block).
+      (if (and (= live 1) (= (logand word 3) 2)
+               (>= word image_start) (< word image_end))
+          0
+        (nl_gc_weak_mark_word word)))
     (defun nl_gc_weak_visit (box remove)
   ;; GNU sweep_weak_table holds raw vector data pointers throughout its
   ;; bucket walk. Decode each compact vector once, outside that walk.
@@ -10181,6 +10189,8 @@ REPL-facing module it feeds."
          (pairs_data (+ (nl_word_payload (heap-read-u64 m 96)) 8))
          (hash_data (+ (nl_word_payload (heap-read-u64 m 104)) 8))
          (next_data (+ (nl_word_payload (heap-read-u64 m 120)) 8))
+         (image_start (heap-read-u64 (data-addr nl_typed_alloc) 200))
+         (image_end (heap-read-u64 (data-addr nl_typed_alloc) 208))
          (n (vector-len index)) (bucket 0) (changed 0))
     (seq
      (while (< bucket n)
@@ -10190,12 +10200,17 @@ REPL-facing module it feeds."
                   (after (sar next_word 2))
                   (key (heap-read-u64 pairs_data (* i 16)))
                   (value (heap-read-u64 (+ pairs_data 8) (* i 16)))
-                  (keep (nl_gc_weak_keep mode (nl_gc_weak_survives key) (nl_gc_weak_survives value))))
+                  (key_live (nl_gc_weak_survives key))
+                  (value_live (nl_gc_weak_survives value))
+                  (keep (nl_gc_weak_keep mode key_live value_live)))
              (seq
               (if (= keep 1)
                   (seq (if (= remove 0)
-                           (seq (if (= (nl_gc_weak_mark_word key) 1) (setq changed 1) 0)
-                                (if (= (nl_gc_weak_mark_word value) 1) (setq changed 1) 0)) 0)
+                           (seq
+                            (if (= (nl_gc_weak_mark_endpoint key key_live image_start image_end) 1)
+                                (setq changed 1) 0)
+                            (if (= (nl_gc_weak_mark_endpoint value value_live image_start image_end) 1)
+                                (setq changed 1) 0)) 0)
                        (setq prev i))
                 (if (= remove 0) (setq prev i)
                   (seq
@@ -10242,49 +10257,44 @@ REPL-facing module it feeds."
              (nl_gc_weak_preserve_meta meta)
              (extern-call nl_gc_mark_block (nl_word_payload index)) 0)))
     (defun nl_gc_mark_cons (sp)
-      ;; GNU process_mark_stack, case Lisp_Cons, for a cons WORD in the image (the pdumper case): one bit in
-      ;; the mark bitmap (pdumper_marked_p, pdumper_set_marked), then the car is expanded and the cdr continues
-      ;; the loop.  A precise cons WORD names a cons start, so neither the start bitmap nor a typed-block
-      ;; lookup is consulted.  Any other cons (a heap cell, a legacy view) takes nl_gc_mark_cons_view.
+      ;; Trace an image cons spine in place. The stopped heap keeps the image
+      ;; bounds and side bitmap stable over the whole walk.
       (if (= (logand sp 7) 2)
-          (let ((go 1))
+          (let* ((start (heap-read-u64 (data-addr nl_typed_alloc) 200))
+                 (end (heap-read-u64 (data-addr nl_typed_alloc) 208))
+                 (marks (heap-read-u64 (data-addr nl_typed_alloc) 216))
+                 (word sp) (box (- sp 2)))
             (seq
-             (while (= go 1)
-               (seq
-                (setq go 0)
-                (let* ((box (- sp 2)))
-                  (if (< box (heap-read-u64 (data-addr nl_typed_alloc) 200)) (nl_gc_mark_cons_view sp)
-                    (if (>= box (heap-read-u64 (data-addr nl_typed_alloc) 208)) (nl_gc_mark_cons_view sp)
-                      (let* ((g (sar (- box (heap-read-u64 (data-addr nl_typed_alloc) 200)) 3))
-                             (wi (* (sar g 6) 8))
-                             (m (heap-read-u64 (heap-read-u64 (data-addr nl_typed_alloc) 216) wi))
-                             (bit (shl 1 (logand g 63))))
-                        (if (/= (logand m bit) 0) 0
-                          (seq
-                           (ptr-write-u64 (heap-read-u64 (data-addr nl_typed_alloc) 216) wi (logior m bit))
-                           ;; A weak hash table (the hashtab line: the cons of its meta vector and its index) is
-                           ;; chained for the end of the mark phase instead of being marked through.
-                           ;; Only a Vector can be the meta of a weak table (kind 8 in the header byte): a symbol
-                           ;; object or any other vectorlike car skips the call (95,000 calls, 4 M Ir a collection).
-                           ;; A car below 4096 is a sentinel, not an object, as `nl_gc_weak_table_mode' treats it.
-                           (if (let* ((cw (heap-read-u64 box 0)))
-                                 (if (= (logand cw 7) 6)
-                                     (if (>= cw 4096)
-                                         (if (= (logand (ptr-read-u8 (- cw 6) 0) 63) 8)
-                                             (> (nl_gc_weak_table_mode box) 0) 0)
-                                       0)
-                                   0))
-                               (nl_gc_weak_note_table box)
-                             (seq
-                              (nl_gc_mark_word (heap-read-u64 box 0))
-                              (let* ((dw (heap-read-u64 box 8)))
-                                (if (= (logand dw 1) 1) (nl_gc_pin_imm_word dw)
-                                  (if (= (logand dw 7) 2)
-                                      (seq (setq sp dw) (setq go 1))
-                                    ;; a String WORD (the strings line) is marked like a vectorlike one
-                                    (if (if (= (logand dw 7) 6) 1 (= (logand dw 7) 4)) (nl_gc_mark_word dw)
-                                      (nl_gc_mark_cdr_view dw)))))))))))))))
-             0))
+             (while (and (>= box start) (< box end))
+               (let* ((g (sar (- box start) 3))
+                      (wa (+ marks (sar g 3)))
+                      (bits (heap-read-u8 wa 0))
+                      (bit (shl 1 (logand g 7))))
+                 (seq
+                  (setq word
+                        (if (= (logand bits bit) 0)
+                            (seq
+                             (ptr-write-u8 wa 0 (logior bits bit))
+                             (let* ((car-word (heap-read-u64 box 0)))
+                               ;; The legacy weak table layout is a cons
+                               ;; whose car is its metadata vector.
+                               (if (and (= (logand car-word 7) 6)
+                                        (>= car-word 4096)
+                                        (= (logand (ptr-read-u8 (- car-word 6) 0) 63) 8)
+                                        (> (nl_gc_weak_table_mode box) 0))
+                                   (seq (nl_gc_weak_note_table box) 3)
+                                 (seq (nl_gc_mark_word car-word)
+                                      (heap-read-u64 box 8)))))
+                          3))
+                  (setq box (if (= (logand word 7) 2) (- word 2) 0)))))
+             ;; A marked or weak cons ends the spine with nil. Preserve the
+             ;; normal tracing paths for every other tail representation.
+             (if (= word 3) 0
+               (let ((tag (logand word 7)))
+                 (if (= tag 2) (nl_gc_mark_cons_view word)
+                   (if (= (logand word 1) 1) (nl_gc_pin_imm_word word)
+                     (if (or (= tag 6) (= tag 4)) (nl_gc_mark_word word)
+                       (nl_gc_mark_cdr_view word))))))))
         (nl_gc_mark_cons_view sp)))
     (defun nl_gc_mark_cdr_view (dw)
       ;; A cons cdr that is a legacy view: its own block first; a cons view continues the chain, any other view is a slot.
@@ -25577,8 +25587,8 @@ bytes are written into a fresh 8-byte buffer instead."
                         (let* ((arena (heap-read-u64 (data-addr nl_arena_base) 0))
                                (exit-kind (heap-read-u64 arena 16)))
                           (if (or (= exit-kind 1) (= exit-kind 2))
-                              (seq (wf_bytecode_copy tag (+ arena 24))
-                                   (wf_bytecode_copy value (+ arena 56))
+                              (seq (wf_word_store_out tag (nl_exit_tag_w))
+                                   (wf_word_store_out value (nl_exit_val_w))
                                    (wf_write_int kind exit-kind)
                                    (ptr-write-u64 arena 16 0)
                                    (+ 1024 (+ r 1)))
@@ -25649,8 +25659,8 @@ bytes are written into a fresh 8-byte buffer instead."
                         (let* ((arena (heap-read-u64 (data-addr nl_arena_base) 0))
                                (exit-kind (heap-read-u64 arena 16)))
                           (if (or (= exit-kind 1) (= exit-kind 2))
-                              (seq (wf_bytecode_copy tag (+ arena 24))
-                                   (wf_bytecode_copy value (+ arena 56))
+                              (seq (wf_word_store_out tag (nl_exit_tag_w))
+                                   (wf_word_store_out value (nl_exit_val_w))
                                    (wf_write_int kind exit-kind)
                                    (ptr-write-u64 arena 16 0)
                                    (+ 1024 (+ r 1)))
@@ -35991,8 +36001,11 @@ bytes are written into a fresh 8-byte buffer instead."
       (let* ((meta (if (= (logand tbl 7) 6) (ptr-read-u64 tbl 2) 0))
              (mode (if (= (logand meta 7) 6) (ptr-read-u64 meta 42) 0)))
         (if (if (= (logand body 7) 2) (or (= mode -407) (= mode -411)) 0)
+            ;; Fold the 64 KiB region number into the 12 slot bits from
+            ;; within the region. Overlapping the slices caused recurring
+            ;; eviction between hot bodies in different regions.
             (let* ((slot (+ (data-addr nl_fx_pair_cache)
-                            (* (logand (logxor (shr body 4) (shr body 13)) 4095) 8)))
+                            (* (logand (logxor (shr body 4) (shr body 16)) 4095) 8)))
                    (index (ptr-read-u64 slot 0))
                    (pairs (ptr-read-u64 meta 90)))
               (if (if (and (> index 0) (= (logand pairs 7) 6))
@@ -37178,12 +37191,24 @@ bytes are written into a fresh 8-byte buffer instead."
       (let* ((match end))
         (seq
          (while (< slot end)
-           (let* ((len (ptr-read-u64 slot 0)))
-             (if (if (<= len n) 0
-                   (if (/= (logand len 4611686018427387904) 0) 0
-                     (= (wf_obarray_fold_match_p prefix (ptr-read-u64 slot 8) n) 1)))
-                 (seq (setq match slot) (setq slot end))
-               (setq slot (+ slot 16)))))
+           (seq
+            ;; Like the case-sensitive scan, advance over vacant groups
+            ;; without calling back into Lisp or touching a live slot.
+            (while (if (<= (+ slot 64) end)
+                       (= (logior (ptr-read-u64 slot 0)
+                                   (logior (ptr-read-u64 slot 16)
+                                           (logior (ptr-read-u64 slot 32)
+                                                   (ptr-read-u64 slot 48)))) 0)
+                     0)
+              (setq slot (+ slot 64)))
+            (if (< slot end)
+                (let* ((len (ptr-read-u64 slot 0)))
+                  (if (if (<= len n) 0
+                        (if (/= (logand len 4611686018427387904) 0) 0
+                          (= (wf_obarray_fold_match_p prefix (ptr-read-u64 slot 8) n) 1)))
+                      (seq (setq match slot) (setq slot end))
+                    (setq slot (+ slot 16))))
+              0)))
          match)))
     ;; The initial obarray, case-sensitive and without a predicate or regexps.
     ;; Name representations must agree for a non-ASCII byte prefix. Use the same slot order as mapatoms. Root
@@ -41496,7 +41521,7 @@ bytes are written into a fresh 8-byte buffer instead."
            (nl_alloc_symbol buf 14 fn)
            (bf_apply_named_1 env fn arg ignored)
            0))))
-    (defun bf_lh_attach_stream_var (env name)
+    (defun bf_lh_attach_stream_entry (env entry)
       ;; The full loader binds both nelisp--lh-file and current-load-list.
       ;; GNU's LOADHIST_ATTACH pushes directly on that list even if Lisp
       ;; changes load-file-name. Segmented bootstrap loads still select lists.
@@ -41514,14 +41539,56 @@ bytes are written into a fresh 8-byte buffer instead."
                 (if (or (= entries 0) (= entries 2)) 0
                   (seq
                    (bf_set_dynamic_value env symbol
-                     (nelisp_cons_construct_w name entries 0))
+                     (nelisp_cons_construct_w entry entries 0))
                    1)))))))))
     (defun bf_lh_note_var (env name)
       (if (if (= (logand (heap-read-u64 env 112)
                          ,nelisp-standalone--compiled-load-flag) 0)
-              1 (= (bf_lh_attach_stream_var env name) 0))
+              1 (= (bf_lh_attach_stream_entry env name) 0))
           (bf_lh_note env name 3255381746650998126 125762920081516)
         0))
+    (defun bf_compiled_defalias_fx_work_p (env name)
+      (let* ((view (nl_call_scratch env)))
+        (seq
+         (sexp-write-symbol-lit view "nelisp--fx-recording")
+         (if (/= (nl_sym_find_value_w env (nl_symobj_of view) 0) 3) 1
+           (seq
+            (sexp-write-symbol-lit view "nelisp--fx-compiled-ok")
+            (if (/= (nl_sym_find_value_w env (nl_symobj_of view) 0) 3) 1
+              (seq
+               (sexp-write-symbol-lit view "nelisp--fx-waiting")
+               (let* ((waiting (nl_sym_find_value_w env (nl_symobj_of view) 0)))
+                 (if (= (bf_hash_table_p_raw waiting) 0) 1
+                   (if (= (nl_ht_find_in waiting name) 0) 0 1))))))))))
+    (defun bf_compiled_defalias_w (quoted rest env)
+      ;; GNU Fdefalias attaches history before Ffset. Bytecode has no
+      ;; closure body for FX to register. Keep the normal path for advice,
+      ;; redefinitions, early recording, or FX callers waiting for NAME.
+      (if (and (= (nl_val_tag quoted) 7)
+               (= (nl_cons_cdr_word rest) 3)
+               (= (nl_val_tag (nl_cons_car_word rest)) 17))
+          (let* ((head (nl_cons_car_word quoted))
+                 (operand (nl_cons_cdr_word quoted)))
+            (if (and (= (nl_val_tag head) 4) (= (sexp-name-eq head "quote") 1)
+                     (= (logand (heap-read-u64 env 112) (nl_n3_special_bit head)) 0)
+                     (= (nl_val_tag operand) 7) (= (nl_cons_cdr_word operand) 3))
+                (let* ((name (nl_cons_car_word operand)))
+                  (if (and (= (nl_so_p name) 1) (= (nl_val_tag name) 4)
+                           (= (nl_pl_read name) 3)
+                           (= (bf_fboundp_value_w name env) 3)
+                           (= (bf_compiled_defalias_fx_work_p env name) 0))
+                      (let* ((view (nl_call_scratch env)))
+                        (seq
+                         (sexp-write-symbol-lit view "defun")
+                         (if (= (bf_lh_attach_stream_entry env
+                                   (nelisp_cons_construct_w (nl_symobj_of view) name 0)) 0)
+                             2
+                           (if (= (nl_apply_do_fset_w
+                                   (nelisp_cons_construct_w name rest 0) env 0) 0)
+                               0 name))))
+                    2))
+              2))
+        2))
     (defun bf_apply_named_1 (env sym arg out)
       ;; Apply the function named SYM to the one argument ARG (a view that the
       ;; caller keeps alive): 0 with OUT untouched when SYM has no function.
@@ -50686,9 +50753,8 @@ from the patched combiner-cons (see `nelisp-standalone--patch-combiner-cons').")
      2))
 
 (defconst nelisp-standalone--sf-defalias
-  '(defun nl_sf_defalias (args env out _pad)
-     ;; Route definitions through the Lisp helper so explicit autoload loads
-     ;; can log defalias/defun history while raw fset remains untracked.
+  `(defun nl_sf_defalias_w (args env _pad _pad1)
+     ;; The Lisp path also tracks definitions during autoload transactions.
      (if (= (sexp-tag args) 7)
          (let* ((raw_nf_ptr (nl_cons_car_word args))
                 (nf_ptr (if (and (= (nl_val_tag raw_nf_ptr) 19)
@@ -50697,22 +50763,28 @@ from the patched combiner-cons (see `nelisp-standalone--patch-combiner-cons').")
                           raw_nf_ptr))
                 (rest_ptr (nl_cons_cdr_word args)))
            (if (= (sexp-tag rest_ptr) 7)
-               (let* ((df_ptr (nl_cons_car_word rest_ptr))
-                      (pbuf (alloc-bytes 8 1)) (helper_sym (alloc-bytes 32 8))
-                      (nil_ptr (alloc-bytes 32 8))
-                      (args_tail (alloc-bytes 32 8))
-                      (call_args (alloc-bytes 32 8))
-                      (form (alloc-bytes 32 8)))
-                 (seq
-                  (ptr-write-u64 pbuf 0 8387236764601642094)
-                  (nl_alloc_symbol pbuf 8 helper_sym)
-                  (nl_cons_write_nil nil_ptr)
-                  (nelisp_cons_construct df_ptr nil_ptr args_tail)
-                  (nelisp_cons_construct nf_ptr args_tail call_args)
-                  (nelisp_cons_construct helper_sym call_args form)
-                  (nelisp_eval_call form env out)))
-             1))
-       1)))
+               (let* ((compiled-result
+                       (if (= (logand (heap-read-u64 env 112)
+                                     ,nelisp-standalone--compiled-load-flag) 0)
+                           2
+                         (bf_compiled_defalias_w nf_ptr rest_ptr env))))
+                 (if (/= compiled-result 2) compiled-result
+                   (let* ((df_ptr (nl_cons_car_word rest_ptr))
+                          (pbuf (alloc-bytes 8 1)) (helper_sym (alloc-bytes 32 8))
+                          (nil_ptr (alloc-bytes 32 8))
+                          (args_tail (alloc-bytes 32 8))
+                          (call_args (alloc-bytes 32 8))
+                          (form (alloc-bytes 32 8)))
+                     (seq
+                      (ptr-write-u64 pbuf 0 8387236764601642094)
+                      (nl_alloc_symbol pbuf 8 helper_sym)
+                      (nl_cons_write_nil nil_ptr)
+                      (nelisp_cons_construct df_ptr nil_ptr args_tail)
+                      (nelisp_cons_construct nf_ptr args_tail call_args)
+                      (nelisp_cons_construct helper_sym call_args form)
+                      (nelisp_eval_call_w form env 0)))))
+             0))
+       0)))
 
 ;; `defvaralias' for the reader's native evaluator.  THE nelix GATES,
 ;; PART 2 (tools/ai/gates.expected): `nelix-core.el:95' calls ordinary,
@@ -51308,6 +51380,7 @@ Keeps lisp/ pristine (mirrors `--patch-combiner-apply')."
                 (push nelisp-standalone--sp-eq-cl-defun out)
                 (push nelisp-standalone--sf-cl-defun out)
                 (push nelisp-standalone--sf-defalias out)
+                (push (nelisp-standalone--sf-word-adapter 'nl_sf_defalias) out)
                 (dolist (helper nelisp-standalone--sf-defvaralias)
                   (push helper out))
                 (push nelisp-standalone--sf-defmacro out)
@@ -55343,14 +55416,25 @@ published on every invocation. Keep this generator self-contained for source-onl
 		      (make-directory (file-name-directory report-path) t)
 		      (nelisp-prelude-bytecode-write-report report-path reports))
 		    (setq generated-reports reports)
-                    ;; Parsing the large loader map is itself compiler startup.
-                    ;; Keep its original bytecode and hash checks, but install
-                    ;; this entry only when native compilation/loading starts.
-                    (let ((native (and (bound-and-true-p nelisp-standalone--native-startup-lazy)
-                                       (assoc "nelisp-native-load.el" entries))))
+                    ;; The native companion owns the loader and ELN registration
+                    ;; bytecode, including LIMPLE's rooted registration helpers.
+                    ;; Keep their raw memory operations in the registration kernel.
+                    (let ((native
+                           (and (bound-and-true-p nelisp-standalone--native-startup-lazy)
+                                (cl-remove-if-not
+                                 (lambda (entry)
+                                   (member (car entry)
+                                           '("nelisp-native-load.el"
+                                             "nelisp-eln-registration.el"
+                                             "nelisp-eln-limple.el"
+                                             "nelisp-eln-limple-code.el")))
+                                 entries))))
                       (setq nelisp-standalone--native-startup-bytecode-source
-                            (and native (format "(push '%S nelisp--core-bytecode-source-map)\n" native)))
-                      (setq entries (delete native entries)))
+                            (mapconcat
+                             (lambda (entry)
+                               (format "(push '%S nelisp--core-bytecode-source-map)\n" entry))
+                             native ""))
+                      (dolist (entry native) (setq entries (delq entry entries))))
 		    (concat
 		     ;; A plain `setq', not `defvar': a binary or cold image built from an
 		     ;; older tree already binds this map, and `defvar' would keep that
@@ -56443,7 +56527,8 @@ publishes the same providers before dumping."
   (setq source
         (concat "(let ((nelisp-startup-template-only (equal (getenv \"NELISP_NATIVE_STARTUP_TIER\") \"template\")))\n"
                 nelisp-standalone--native-startup-bytecode-source source "\n)\n"))
-  (let* ((features (append '(nelisp-native-load nelisp-native-raw-file
+  (let* ((features (append '(nelisp-native-load nelisp-eln-registration
+                            nelisp-native-raw-file
                             nelisp-native-rooted-abi-proof
                             nelisp-native-compiler-runtime-proof
                             nelisp-native-compiler-f1-runtime-proof
@@ -59622,7 +59707,9 @@ one bounded copy loop. Other targets retain the original chunk defuns, using CHU
    '("nl_exit_values")
    ;; Step D (pending batch build): buffer leaves for native code, provided by
    ;; `nl_native_buf_leaf' in nelisp-cc-fx-call-primitives.  Appended.
-   '("nl_native_buf_leaf" "nl_native_buf_rec"))
+   '("nl_native_buf_leaf" "nl_native_buf_rec")
+   '("nl_native_unit_call_v2" "nl_native_limple_poll_due_v2"
+     "nl_native_limple_subr_v2" "nl_subr_argv_call"))
   "Runtime symbols the in-process loader can point a stub at.
 
 A stub is `movabs rax, ADDR; jmp rax', and ADDR comes from `data-addr',
@@ -69514,7 +69601,8 @@ patches operate on the same combiner-apply source.  Keeps lisp/ pristine."
                             (setq j (+ j 1))))
                       (wf_word_store_out dst (nl_rooted_vector_word init 2)))))
                 (setq i (+ i 1)))
-              (let ((status (call-ptr entry env ticket arity count 0 0)))
+              (let ((status (call-ptr entry env ticket arity count
+                                      (if (= (vector-len d) 11) argc 0) 0)))
                 (if (and (>= status 512) (< status (+ 512 count)))
                     ;; The raw-v2 result slot expires with TICKET. Construct
                     ;; an owned result object before releasing it; the object
@@ -69534,11 +69622,127 @@ patches operate on the same combiner-apply source.  Keeps lisp/ pristine."
 (defun nl_apply_rooted_subr_frame (func args packed-argc env out)
   (nl_abi_word_to_rc
    (nl_apply_rooted_subr_frame_w func args packed-argc env 0) out))
+
+(defun nl_native_limple_take_exit_v2 (out result)
+  (let* ((arena (ptr-read-u64 (data-addr nl_arena_base) 0))
+         (kind (ptr-read-u64 arena 16)))
+    (if (or (= kind 1) (= kind 2))
+        (seq (wf_write_int (+ out 32) kind)
+             (wf_word_store_out (+ out 64) (nl_exit_tag_w))
+             (wf_word_store_out (+ out 96) (nl_exit_val_w))
+             (ptr-write-u64 arena 16 0)
+             (+ 1025 result))
+      2)))
+
+(defun nl_native_limple_poll_due_v2 (env state scratch)
+  (if (= (ptr-read-u64 state 0) 8)
+      (if (= (sar (ptr-read-u64 (ptr-read-u64 state 8) 0) 8) 9)
+          (nl_native_poll_due_v2 env state scratch) 1)
+    1))
+
+;; Borrow the already-published boxed bank. Pack exactly one precise argv
+;; frame at this safepoint, with no intermediate boxed argument copies or
+;; per-operand pin authentication. The generated caller has guarded TARGET.
+(defun nl_native_limple_subr_v2 (env bank target indexes argc result)
+  (let* ((fn (ptr-read-u64 target 8))
+         (entry (ptr-read-u64 target 16))
+         (operator (ptr-read-u64 target 24))
+         (offset (ptr-read-u64 fn 10))
+         (legacy (ptr-read-u64 fn 2))
+         (name (nl_cons_car_word (nl_cons_cdr_word legacy)))
+         (mode (logand (ptr-read-u64 env 112) 3145728)))
+    (if (or (= (nl_subr_argv_arity_p fn offset argc) 0)
+            (and (/= mode 0)
+                 (or (/= mode 1048576)
+                     (and (= (symbol-name-eq name "intern") 0)
+                          (= (symbol-name-eq name "intern-soft") 0)))))
+        3
+      (let* ((mark (nl_root_mark env))
+             (roots (nl_root_frame env (+ argc 1))))
+        (if (= roots 0) 3
+          (let* ((argv (+ roots 8))
+                 (out (+ bank (* result 32)))
+                 (remaining indexes) (i 0))
+            (seq
+             (while (< i argc)
+               (nl_val_clone_into (+ bank (* (logand remaining 255) 32))
+                                  (+ argv (* i 8)))
+               (setq remaining (shr remaining 8))
+               (setq i (+ i 1)))
+             (let* ((frame (nl_n4_push_words env operator argv argc))
+                    (status
+                     (if (= frame 0) 3
+                       (let* ((word (call-ptr entry 0 legacy argv env name argc)))
+                         (if (= word 2)
+                             (seq (nl_n4_finish_w 3 env 0 frame) 3)
+                           (seq
+                            (if (= word 0) 0 (ptr-write-u64 roots 0 word))
+                            (setq word (nl_n4_finish_w word env 0 frame))
+                            (if (= word 0)
+                                (nl_native_limple_take_exit_v2 out result)
+                              (seq (ptr-write-u64 roots 0 word)
+                                   (wf_word_store_out out word) 0))))))))
+               (seq (nl_root_release env mark) status)))))))))
+
+;; The LIMPLE loader owns TARGET, which pairs an authenticated code entry
+;; with its registered subr. Generated callers check the live function WORD
+;; first. Arguments and all four result slots are in the active parent bank.
+(defun nl_native_unit_call_v2 (env parent target first argc result)
+  (let* ((control (data-addr nl_root_pin_control))
+         (top (ptr-read-u64 control 24))
+         (out (+ parent (* result 32))))
+    (if (or (= parent 0) (/= parent (ptr-read-u64 control 16))
+            (/= env (ptr-read-u64 control 8))
+            (< first 1) (< argc 0) (< result 1)
+            (> (+ out 128) top)
+            (> (+ parent (* (+ first argc) 32)) out))
+        2
+      (let* ((arity (ptr-read-u64 target 24))
+             (template (ptr-read-u64 target 48))
+             (args (+ parent (* first 32))))
+        (if (or (= template 0) (/= argc arity))
+            ;; Optional/nargs/rest preparation and per-frame mutable poll
+            ;; state use the existing activation path, after direct resolution.
+            (let ((word (nl_apply_rooted_subr_frame_w
+                         (ptr-read-u64 target 8) args argc env 0)))
+              (if (/= word 0)
+                  (seq (wf_word_store_out out word) 0)
+                (nl_native_limple_take_exit_v2 out result)))
+          (let* ((count (ptr-read-u64 target 32))
+                 (region (data-addr nl_root_pin_region))
+                 (next (+ top 32 (* count 32))))
+            (if (or (< count 1) (> count 255) (> next (+ region 524288))) 3
+              (let* ((child (nl_root_pin_begin_v2 env))
+                     (answer 2))
+                (if (= child 0) 3
+                  (let* ((base (+ top 32))
+                         (copy (ptr-read-u64 target 56))
+                         (entry (ptr-read-u64 target 16))
+                         (exit (ptr-read-u64 target 40)))
+                    ;; Use the loader's non-allocating memcpy to seed the
+                    ;; child bank. The parent holds operands and the unit
+                    ;; holds constants until the filled extent is published.
+                    (seq
+                     (call-ptr copy base template (* count 32) 0 0 0)
+                     (if (> argc 0)
+                         (call-ptr copy (+ base 32) args (* argc 32) 0 0 0) 0)
+                     (ptr-write-u64 control 24 next)
+                     (let ((status (call-ptr entry env child arity count argc base)))
+                       (if (and (>= status 512) (< status (+ 512 count)))
+                           (seq (call-ptr copy out (+ base (* (- status 512) 32)) 32 0 0 0)
+                                (setq answer 0))
+                         (if (= status (+ 1024 exit))
+                             (seq (call-ptr copy (+ out 32) (+ base (* exit 32)) 96 0 0 0)
+                                  (setq answer (+ 1025 result)))
+                           0)))
+                     (if (= (nl_root_pin_end_v2 env child) 1) answer 2))))))))))))
+
 (defun bf_make_rooted_subr (args out env)
   (let* ((d (wf_arg_ptr args 0)) (name (wf_arg_ptr args 1))
          (module (wf_arg_word args 2)) (valid 1) (i 0))
     (if (or (/= (sexp-tag d) 8)
-            (and (/= (vector-len d) 9) (/= (vector-len d) 10))
+            (and (/= (vector-len d) 9) (/= (vector-len d) 10)
+                 (/= (vector-len d) 11))
             (/= (sexp-tag name) 4) (/= (sexp-tag module) 2))
         (nl_apply_stash_invalid_function env d)
       (seq
@@ -69554,7 +69758,9 @@ patches operate on the same combiner-apply source.  Keeps lisp/ pristine."
                 (count (nl_word_payload (nl_vector_slot_word d 4)))
                 (inits (vector-ref-ptr d 5)) (constants (vector-ref-ptr d 6))
                 (exit (nl_vector_slot_word d 7)))
-           (if (or (and (/= counter 0)
+           (if (or (and (= (vector-len d) 11)
+                        (/= (sexp-tag (nl_vector_slot_word d 10)) 1))
+                   (and (/= counter 0)
                         (if (/= (sexp-tag counter) 8) 1
                           (if (/= (vector-len counter) 2) 1
                             (/= (sexp-tag (nl_vector_slot_word counter 0)) 4))))

@@ -2305,8 +2305,165 @@ entry, including nil, is kept as it is.  Return the dropped entries."
       (setq load-path (nreverse result))
       (nreverse dropped))))
 
+(defun nemacs-main--face-spec-has-display-condition-p (spec)
+  "Return non-nil when SPEC has a condition beyond `t' or `default'."
+  (let ((tail spec)
+        found)
+    (while (and tail (not found))
+      (unless (memq (caar tail) '(t default))
+        (setq found t))
+      (setq tail (cdr tail)))
+    found))
+
+(defun nemacs-main--face-has-display-condition-p (face)
+  "Return non-nil when FACE has any display-conditioned spec."
+  (let ((themes (get face 'theme-face))
+        found)
+    (while (and themes (not found))
+      (setq found (nemacs-main--face-spec-has-display-condition-p
+                   (cadr (car themes)))
+            themes (cdr themes)))
+    (or found
+        (nemacs-main--face-spec-has-display-condition-p
+         (face-default-spec face))
+        (nemacs-main--face-spec-has-display-condition-p
+         (get face 'face-override-spec)))))
+
+(defun nemacs-main--face-spec-selection (face frame)
+  "Return the display-selected specs for FACE on FRAME."
+  (condition-case nil
+      (let ((no-match 0))
+        (list
+         (mapcar (lambda (entry)
+                   (face-spec-choose (cadr entry) frame no-match))
+                 (get face 'theme-face))
+         (face-spec-choose (face-default-spec face) frame no-match)
+         (face-spec-choose (get face 'face-override-spec) frame no-match)))
+    (error nil)))
+
+(defun nemacs-main--frame-face-spec-snapshot (frame)
+  "Capture the selected specs for display-conditioned faces on FRAME."
+  (when (and (fboundp 'face-list) (fboundp 'face-spec-choose))
+    (let (snapshot)
+      (dolist (face (face-list))
+        (when (nemacs-main--face-has-display-condition-p face)
+          (push (cons face (nemacs-main--face-spec-selection face frame))
+                snapshot)))
+      (nreverse snapshot))))
+
+(defun nemacs-main--recalc-changed-frame-face-specs (frame snapshot)
+  "Recalculate faces whose selected spec changed since SNAPSHOT on FRAME."
+  (let (changed)
+    (dolist (entry snapshot)
+      (let ((face (car entry)))
+        (unless (equal (cdr entry)
+                       (nemacs-main--face-spec-selection face frame))
+          (condition-case nil
+              (progn
+                (face-spec-recalc face frame)
+                (when (fboundp 'internal-merge-in-global-face)
+                  (internal-merge-in-global-face face frame))
+                (push face changed))
+            (error nil)))))
+    (nreverse changed)))
+
+(defun nemacs-main--recalc-xcb-frame-face-specs (frame shared-frame)
+  "Recalculate face specs that change from provisional mono to XCB color."
+  (when (and shared-frame (fboundp 'emacs-frame-modify-frame-parameters)
+             (fboundp 'face-spec-recalc))
+    (when (fboundp 'emacs-frame-builtins-install-public-frame-queries)
+      (emacs-frame-builtins-install-public-frame-queries))
+    (let* ((display-type (emacs-frame-frame-parameter
+                         shared-frame 'display-type))
+          (trace-start
+           (and (getenv "NEMACS_FACE_RECALC_TRACE") (float-time)))
+          match-cache
+          (match-cache-miss (make-symbol "face-match-cache-miss"))
+          (original-match (and (fboundp 'face-spec-set-match-display)
+                               (symbol-function 'face-spec-set-match-display)))
+          snapshot changed)
+      (setq match-cache (make-hash-table :test 'eq))
+      ;; The snapshot and `face-spec-recalc' repeatedly ask the same display
+      ;; clauses about one frame. Cache those answers while the frame's
+      ;; display class is stable; clear between the simulated mono and final
+      ;; display states so no answer crosses the transition.
+      (cl-letf (((symbol-function 'face-spec-set-match-display)
+                 (and original-match
+                      (lambda (display match-frame)
+                        (let* ((frame-cache
+                                (or (gethash match-frame match-cache)
+                                    (let ((cache (make-hash-table :test 'equal)))
+                                      (puthash match-frame cache match-cache)
+                                      cache)))
+                               (cached (gethash display frame-cache
+                                                match-cache-miss)))
+                          (if (not (eq cached match-cache-miss))
+                              cached
+                            (let ((matched (funcall original-match
+                                                    display match-frame)))
+                              (puthash display matched frame-cache)
+                              matched)))))))
+        (unwind-protect
+            (progn
+              ;; XCB may have published its final parameters before this point,
+              ;; but the frame-local face store can still contain mono results.
+              ;; Simulate the provisional class to find only specs that differ.
+              (emacs-frame-modify-frame-parameters
+               shared-frame '((display-type . mono)))
+              (setq snapshot
+                    (nemacs-main--frame-face-spec-snapshot frame))
+              ;; The transition itself may query face specs; do not let it
+              ;; observe mono answers from the scoped memo table.
+              (clrhash match-cache)
+              (emacs-frame-modify-frame-parameters
+               shared-frame (list (cons 'display-type display-type)))
+              (setq changed
+                    (nemacs-main--recalc-changed-frame-face-specs
+                     frame snapshot)))
+          (unless (equal display-type
+                         (emacs-frame-frame-parameter
+                          shared-frame 'display-type))
+            (clrhash match-cache)
+            (emacs-frame-modify-frame-parameters
+             shared-frame (list (cons 'display-type display-type)))))
+        ;; `face-spec-recalc' updates the frame face store, but redisplay can
+        ;; already have memoized the provisional mono realization and Pango
+        ;; can have row layouts keyed by the current face generation. Flush
+        ;; that cache once so both the realized attributes and dependent row
+        ;; layouts are rebuilt from the final display class.
+        (when changed
+          (if (fboundp 'emacs-redisplay-face-cache-clear)
+              (emacs-redisplay-face-cache-clear)
+            (when (fboundp 'emacs-redisplay-face-cache-invalidate-faces)
+              (emacs-redisplay-face-cache-invalidate-faces changed)))
+          ;; Tell the resolver these specs were recalculated for this frame.
+          ;; Its frame-matched clause must replace a grayscale clause that may
+          ;; have been used to populate the old realization cache.
+          (when (and (boundp 'emacs-redisplay--face-recalculated-specs)
+                     (hash-table-p emacs-redisplay--face-recalculated-specs))
+            (dolist (face changed)
+              (puthash face (copy-tree (get face 'face-defface-spec))
+                       emacs-redisplay--face-recalculated-specs))))
+        (when trace-start
+          (princ (format "%.3f\n"
+                         (* 1000.0 (- (float-time) trace-start)))
+                 'external-debugging-output))
+        changed))))
+
+(defun nemacs-main--set-xcb-frame-default-colors
+    (native-frame shared-frame foreground background)
+  "Set XCB frame color parameters and the DEFAULT face colors."
+  (let ((parameters (list (cons 'foreground-color foreground)
+                          (cons 'background-color background))))
+    (if (and shared-frame
+             (fboundp 'emacs-frame-modify-frame-parameters))
+        (emacs-frame-modify-frame-parameters shared-frame parameters)
+      (modify-frame-parameters native-frame parameters)))
+  (set-face-attribute 'default native-frame
+                      :foreground foreground :background background))
+
 (defun nemacs-main--prepare-xcb-fringe-face ()
-  "Publish XCB display properties and realize the fringe before user init."
+  "Publish XCB display properties and realize display-dependent faces."
   (when (eq (nemacs-main-option :frontend) 'xcb)
     ;; Load the launcher-selected frontend, not a same-named library found
     ;; through a path recorded in the reader or runtime image.
@@ -2330,6 +2487,12 @@ entry, including nil, is kept as it is.  Return the dropped entries."
                 (cdr (assq 'background-color initial-frame-alist))
                 (cdr (assq 'background-color default-frame-alist))
                 "white"))
+           (foreground
+            (or (and shared-frame (emacs-frame-frame-parameter
+                                   shared-frame 'foreground-color))
+                (cdr (assq 'foreground-color initial-frame-alist))
+                (cdr (assq 'foreground-color default-frame-alist))
+                "black"))
            (rgb (and (fboundp 'color-values)
                      (condition-case nil (color-values background native-frame)
                        (error nil))))
@@ -2375,10 +2538,11 @@ entry, including nil, is kept as it is.  Return the dropped entries."
                              (plist-get properties :display-color-cells)))
                  (and background-mode
                       (list (cons 'background-mode background-mode)))))
-        ;; Run before early-init, regular init, and command-line --load so
-        ;; any explicit user face attributes are applied after the default.
-        (when (and background-mode (fboundp 'face-spec-recalc))
-          (face-spec-recalc 'fringe native-frame))))))
+        ;; GNU's fresh GUI frame defaults to black on white without X
+        ;; resources. Publish those parameters and match the DEFAULT face
+        ;; before early-init, user init, or command-line --load can override it.
+        (nemacs-main--set-xcb-frame-default-colors
+         native-frame shared-frame foreground background)))))
 
 (defun nemacs-main--publish-nelisp-tui-providers ()
   "Load the TTY provider and publish NeLisp's terminal bridge set."
@@ -2418,7 +2582,16 @@ entry, including nil, is kept as it is.  Return the dropped entries."
                (eq (nemacs-main-option :frontend) 'xcb))
       (nemacs-main--prepare-xcb-fringe-face))
     (nemacs-init batch-p (nemacs-main--startup-arguments)
-                 (nemacs-main-option :frontend))))
+                 (nemacs-main-option :frontend))
+    ;; Face specs loaded by init or command-line loads were not present during
+    ;; the preflight. Re-select only specs that differ from the provisional
+    ;; mono display before the GUI frontend enters its event loop.
+    (when (and (not batch-p)
+               (eq (nemacs-main-option :frontend) 'xcb)
+               (fboundp 'selected-frame)
+               (fboundp 'emacs-frame-selected-frame))
+      (nemacs-main--recalc-xcb-frame-face-specs
+       (selected-frame) (emacs-frame-selected-frame)))))
 
 (defun nemacs-main-status-banner ()
   "Return a one-line status string suitable for the bottom of the screen."

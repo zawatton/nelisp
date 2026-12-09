@@ -15,8 +15,8 @@
 ;; - `nelisp-eln-handler-port-push' is the `push_handler' import port.  It
 ;;   mints a GNU-layout CONDITION_CASE handler block (type +0x00, tag +0x08,
 ;;   next +0x20, pdlcount +0x110), links it into the shadow thread block and
-;;   records it on the rooted activation frame.  Any type other than
-;;   CONDITION_CASE is refused.
+;;   records it on the rooted activation frame.  CATCHER uses the same
+;;   layout and matches throws by identity.
 ;; - `nelisp-eln-handler-port-try-divert' is offered every error or quit a
 ;;   port callback of a handler-bearing activation raised.  It validates the
 ;;   native-visible chain against the frame's records, walks the records
@@ -48,6 +48,8 @@
 (define-error 'nelisp-eln-handler-port-error
   "NeLisp .eln native handler error")
 
+(defconst nelisp-eln-handler-port-catcher 0
+  "GNU `enum handlertype' CATCHER.")
 (defconst nelisp-eln-handler-port-condition-case 1
   "GNU `enum handlertype' CONDITION_CASE.")
 (defconst nelisp-eln-handler-port-max-live 64
@@ -158,7 +160,7 @@ chain never reaches a landing."
                            base)))
           (unless (and (nelisp-eln-handler-substrate-block-live-p block)
                        (eql (ptr-read-u64 block nelisp-eln-handler-port--type-offset)
-                            nelisp-eln-handler-port-condition-case)
+                            (plist-get record :type))
                        (eql (ptr-read-u64
                              block nelisp-eln-handler-substrate-handler-next-offset)
                             expected)
@@ -170,9 +172,10 @@ chain never reaches a landing."
     (dolist (record popped)
       (when (nelisp-eln-handler-substrate-block-live-p (plist-get record :block))
         (nelisp-eln-handler-substrate-release-block (plist-get record :block))))
-    (dolist (block (plist-get frame :landed-blocks))
-      (when (nelisp-eln-handler-substrate-block-live-p block)
-        (nelisp-eln-handler-substrate-release-block block)))
+    (dolist (record (plist-get frame :landed-blocks))
+      (let ((block (plist-get record :block)))
+        (when (nelisp-eln-handler-substrate-block-live-p block)
+          (nelisp-eln-handler-substrate-release-block block))))
     (nelisp-eln-handler-port--frame-put frame :landed-blocks nil)
     (nelisp-eln-handler-port--frame-put frame :native-handlers remaining)
     remaining))
@@ -182,10 +185,11 @@ chain never reaches a landing."
 (defun nelisp-eln-handler-port-mint (frame tag-word tag type)
   "Mint a GNU-layout handler block for FRAME; return its address.
 TAG-WORD is the authenticated GNU word the body passed and TAG its decoded
-condition list.  Only CONDITION_CASE is admitted."
+condition list or catch tag."
   (unless (plist-get frame :handler-range)
     (nelisp-eln-handler-port--fail 'activation-not-handler-bearing))
-  (unless (eql type nelisp-eln-handler-port-condition-case)
+  (unless (memq type (list nelisp-eln-handler-port-catcher
+                          nelisp-eln-handler-port-condition-case))
     (nelisp-eln-handler-port--fail 'handler-type-rejected type))
   (let ((records (nelisp-eln-handler-port--sync frame)))
     (when (>= (length records) nelisp-eln-handler-port-max-live)
@@ -200,7 +204,10 @@ condition list.  Only CONDITION_CASE is admitted."
       (nelisp-eln-handler-port--frame-put
        frame :native-handlers
        (cons (list :block block :type type :tag tag :tag-word tag-word
-                   :pdlcount pdlcount :sp (plist-get frame :entry-sp))
+                   :pdlcount pdlcount :sp (plist-get frame :entry-sp)
+                   ;; Subsequent safepoints replace the current map.  Keep
+                   ;; this continuation's snapshot until its block retires.
+                   :roots (plist-get frame :safepoint-roots))
              records))
       (nelisp-eln-handler-port--set-handlerlist block)
       block)))
@@ -277,15 +284,52 @@ A non-list HANDLERS is returned as is; a list matches when one element is
 
 (defun nelisp-eln-handler-port--match (records failure)
   "Return the first of RECORDS (innermost first) whose tag matches FAILURE."
-  (let ((conditions (nelisp-eln-handler-port--conditions failure)))
-    (and conditions
-         (cl-find-if
-          (lambda (record)
-            (and (eql (plist-get record :type)
-                      nelisp-eln-handler-port-condition-case)
-                 (nelisp-eln-handler-port-find-clause
-                  (plist-get record :tag) conditions)))
-          records))))
+  (cond
+   ((eq (car-safe failure) :throw)
+    (let ((tag (cadr failure)))
+      (and tag (cl-find-if
+                (lambda (record)
+                  (and (eql (plist-get record :type) nelisp-eln-handler-port-catcher)
+                       (eq (plist-get record :tag) tag)))
+                records))))
+   ((not (memq (car-safe failure) nelisp-eln-handler-port--not-catchable))
+    (let ((conditions (nelisp-eln-handler-port--conditions failure)))
+      (and conditions
+           (cl-find-if
+            (lambda (record)
+              (and (eql (plist-get record :type) nelisp-eln-handler-port-condition-case)
+                   (nelisp-eln-handler-port-find-clause
+                    (plist-get record :tag) conditions)))
+            records))))))
+
+(defun nelisp-eln-handler-port--catch-tags (tags thunk)
+  "Run THUNK under TAGS (outermost first) and return its outcome."
+  (if (null tags)
+      (cons :return (funcall thunk))
+    (let* ((completed nil)
+           (tag (car tags))
+           (value (catch tag
+                    (prog1 (nelisp-eln-handler-port--catch-tags (cdr tags) thunk)
+                      (setq completed t)))))
+      (if completed value (cons :throw (cons tag value))))))
+
+(defun nelisp-eln-handler-port--catch-records (records thunk)
+  (let (tags)
+    (dolist (record records)
+      (let ((tag (plist-get record :tag)))
+        (when (and tag (eql (plist-get record :type) nelisp-eln-handler-port-catcher))
+          (push tag tags))))
+    ;; TAGS is now outermost first, as needed when installing Lisp catches.
+    (nelisp-eln-handler-port--catch-tags tags thunk)))
+
+(defun nelisp-eln-handler-port-call-guarded (frame thunk)
+  "Call THUNK with Lisp catch boundaries for FRAME's live native catchers.
+Lisp handlers inside THUNK get first refusal.  A throw crossing a nested
+native frame is resumed by its bridge before reaching this boundary."
+  (nelisp-eln-handler-port--catch-records
+   (and (nelisp-eln-handler-port--records frame)
+        (nelisp-eln-handler-port--sync frame))
+   thunk))
 
 ;;;; S9.6: the GNU debugger decision ---------------------------------
 
@@ -374,21 +418,23 @@ A non-list HANDLERS is returned as is; a list matches when one element is
     (unless (= 0 (logand buffer 15))
       (nelisp-eln-handler-port--fail 'handler-buffer-misaligned buffer))))
 
-(defun nelisp-eln-handler-port--commit-landing (frame target records)
-  "Consume TARGET (a member of RECORDS): release the inner records, publish
-the handler's exit state and post the landing request for the adapter."
+(defun nelisp-eln-handler-port--commit-landing (frame target records failure)
+  "Consume TARGET in RECORDS and publish FAILURE for its landing pad."
   (let ((block (plist-get target :block))
+        (word (nelisp-eln-callable-import-encode-handler-value
+               frame (if (eq (car failure) :throw) (cddr failure) failure)))
         (rest records))
     (while (not (eq (car rest) target))
       (nelisp-eln-handler-substrate-release-block (plist-get (car rest) :block))
       (setq rest (cdr rest)))
     (setq rest (cdr rest))
-    (ptr-write-u64 block nelisp-eln-handler-port--exit-offset 1)
-    (ptr-write-u64 block nelisp-eln-handler-port--val-offset 0)
+    (ptr-write-u64 block nelisp-eln-handler-port--exit-offset
+                   (if (eq (car failure) :throw) 1 0))
+    (ptr-write-u64 block nelisp-eln-handler-port--val-offset word)
     (nelisp-eln-handler-port--set-handlerlist block)
     (nelisp-eln-handler-port--frame-put frame :native-handlers rest)
     (nelisp-eln-handler-port--frame-put
-     frame :landed-blocks (cons block (plist-get frame :landed-blocks)))
+     frame :landed-blocks (cons target (plist-get frame :landed-blocks)))
     (nelisp-eln-handler-port--frame-put
      frame :handler-landings (1+ (or (plist-get frame :handler-landings) 0)))
     (let ((resume (nelisp-eln-handler-port--resume-block))
@@ -416,20 +462,24 @@ the handler's exit state and post the landing request for the adapter."
                   result (and (not (eq failure original))
                               (list :failure failure)))
           (nelisp-eln-handler-port--validate-landing frame target)
-          (nelisp-eln-handler-port--debugger-decision
-           (nelisp-eln-handler-port-find-clause
-            (plist-get target :tag)
-            (nelisp-eln-handler-port--conditions failure))
-           (nelisp-eln-handler-port--conditions failure) failure)
+          (unless (eq (car failure) :throw)
+            (nelisp-eln-handler-port--debugger-decision
+             (nelisp-eln-handler-port-find-clause
+              (plist-get target :tag)
+              (nelisp-eln-handler-port--conditions failure))
+             (nelisp-eln-handler-port--conditions failure) failure))
           ;; unwind_to_catch: handler by handler, innermost first.
           (let ((level records) (raised nil))
             (while (and level (not raised))
               (let ((record (car level)))
                 (setq raised
                       (condition-case new
-                          (progn (nelisp-eln-handler-port--unbind-to
-                                  (plist-get record :pdlcount))
-                                 nil)
+                          (let ((outcome
+                                 (nelisp-eln-handler-port--catch-records
+                                  level (lambda ()
+                                          (nelisp-eln-handler-port--unbind-to
+                                           (plist-get record :pdlcount))))))
+                            (and (eq (car outcome) :throw) outcome))
                         (error new)
                         (quit new)))
                 (cond
@@ -439,10 +489,14 @@ the handler's exit state and post the landing request for the adapter."
                   ;; advanced `handlerlist' past it).
                   (setq failure raised records level))
                  ((eq record target)
-                  (nelisp-eln-handler-port--commit-landing frame target records)
+                  (nelisp-eln-handler-port--commit-landing frame target
+                                                           (nelisp-eln-handler-port--records frame)
+                                                           failure)
                   (setq done t result (list :diverted)
                         level nil))
-                 (t (setq level (cdr level))))))
+                 (t (setq level (cdr level))
+                    (nelisp-eln-handler-port--set-handlerlist
+                     (plist-get (car level) :block))))))
             (when (and raised (null (nelisp-eln-handler-port--match
                                      records failure)))
               ;; No remaining native handler wants the replacement exit: the
@@ -456,9 +510,15 @@ Return nil, (:diverted) or (:failure ERROR)."
   (cond
    ((memq (car-safe failure) nelisp-eln-handler-port--not-catchable) nil)
    ((null (nelisp-eln-handler-port--records frame)) nil)
-   (t (condition-case err
-          (nelisp-eln-handler-port--divert frame failure)
-        (error (list :failure err))))))
+   (t (let ((head (nelisp-eln-handler-substrate-handlerlist)) verdict)
+        (unwind-protect
+            (setq verdict (condition-case err
+                              (nelisp-eln-handler-port--divert frame failure)
+                            (error (list :failure err))))
+          ;; On the deferred-exit path the still-running native body will
+          ;; execute its inline pops before its bridge resumes the exit.
+          (unless (eq (car-safe verdict) :diverted)
+            (nelisp-eln-handler-port--set-handlerlist head)))))))
 
 ;;;; Retirement ------------------------------------------------------
 
@@ -478,9 +538,10 @@ native code should have left it (a handler unpopped, or a moved head)."
     (dolist (record records)
       (when (nelisp-eln-handler-substrate-block-live-p (plist-get record :block))
         (nelisp-eln-handler-substrate-release-block (plist-get record :block))))
-    (dolist (block (plist-get frame :landed-blocks))
-      (when (nelisp-eln-handler-substrate-block-live-p block)
-        (nelisp-eln-handler-substrate-release-block block)))
+    (dolist (record (plist-get frame :landed-blocks))
+      (let ((block (plist-get record :block)))
+        (when (nelisp-eln-handler-substrate-block-live-p block)
+          (nelisp-eln-handler-substrate-release-block block))))
     (dolist (block (plist-get frame :dummy-blocks))
       (when (nelisp-eln-handler-substrate-block-live-p block)
         (nelisp-eln-handler-substrate-release-block block)))
