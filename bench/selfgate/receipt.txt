@@ -1,0 +1,163 @@
+selfgate-receipt v1
+status: FAIL
+tree: 5a3ad35d22bacd14e10d790a526dc1019fb366fd
+commit: 9860bdbbe932f19bbf90f24dbcc9f6f4c8af7976
+base: a2e3909297fb4d2bad83c22b66d7a7b6db9e79e1
+targets: asd asy
+date: 2026-12-09T21:08Z
+ok vendor
+ok rust
+ok pins
+ok goldens (1 checked with GNU Emacs 31.1)
+FAIL par: rows failing that pass on the base: par-comp-limple-unit par-comp-subr-x-census par-native-comp-load-swap
+ok bare boot (bare-cl-subseq bare-compile-nelc bare-compile-neln)
+ok size (payload 11931975, base 12142181, delta -210206)
+ok unsafe (4 <= base 4)
+FAIL ir: could not compile the ldsw fixture
+FAIL ir: fa +0.32% (136178 vs 135748 Ir), limit +0.3%
+FAIL ir: efd +0.92% (29065 vs 28800 Ir), limit +0.3%
+FAIL ir: efh +0.33% (32987 vs 32878 Ir), limit +0.3%
+FAIL ir: cmdp +0.77% (20607978 vs 20451362 Ir), limit +0.3%
+FAIL ir: ldsw did not run
+FAIL ir: ldn1 did not run
+FAIL ir: gcf +1.64% (604182427 vs 594417175 Ir), limit +0.3%
+FAIL ir: nas +0.33% (145440 vs 144956 Ir), limit +0.3%
+ir rows: mapc +0.00% la +0.05% vp +0.00% hp +0.00% sm -0.02% dv +0.04% fa +0.32% sl +0.05% pe +0.07% native-fx +0.00% df -0.01% rd -0.00% ri -0.00% sf +0.01% mc -0.00% bs -0.08% pp -0.06% fs -0.02% fl -0.00% jp -0.00% js -0.00% sk -0.60% cs +0.00% fw -0.20% bw -0.19% cap +0.06% wtb +0.01% blv +0.00% dfv +0.00% wlp +0.00% to +0.00% spp +0.01% cmps +0.17% csv -0.03% gcp -0.01% cup -0.01% ucj +0.00% pbs -0.03% pbb -0.06% ac +0.00% ap +0.05% cb +0.15% fx +0.00% sps -0.03% aca +0.14% apr +0.02% fne -0.02% smf -0.01% smg +0.00% dcl -0.00% dcl-eval +0.01% dcl-elc -0.06% tadd +0.00% tsub -0.00% cpt +0.04% cpl +0.05% cic +0.04% cob +0.00% rmj +0.02% rmj4 +0.00% rcj +0.02% pps +0.01% ppc +0.01% dvr +0.00% dcn +0.00% sfa -0.00% fss +0.00% fxw -1.02% tbi -0.01% fxi -0.12% ad +0.00% cdv +0.03% cdf +0.00% cdl -0.07% trl -0.24% rhk -0.00% efd +0.92% efh +0.33% ftr -7.35% dfr -23.98% sle -0.21% eld -0.43% cdr +0.01% md5l -0.01% maw -0.00% cmdp +0.77% fsx +0.01% mle -0.01% ld400 -0.29% ld1 -5.21% rqtr -1.21% ncfib -100.00% nclst -99.98% gcf +1.64% gct -0.02% sbr +0.00% nas +0.33% prl -0.02% asd -0.52% asy -16.87%
+ir-table:
+  mapc	81173	81175	+0.00
+  la	62387	62418	+0.05
+  vp	1300	1300	+0.00
+  hp	1339	1339	+0.00
+  sm	12840	12838	-0.02
+  dv	8369	8372	+0.04
+  fa	135748	136178	+0.32
+  sl	1915	1916	+0.05
+  pe	462801	463117	+0.07
+  native-fx	3386	3386	+0.00
+  df	614254	614194	-0.01
+  rd	37574521943	37574518165	-0.00
+  ri	1897149616	1897143104	-0.00
+  sf	766072315	766140897	+0.01
+  mc	363143349	363143248	-0.00
+  bs	97635635	97559727	-0.08
+  pp	14987396	14978284	-0.06
+  fs	241932779	241884724	-0.02
+  fl	1263323030	1263279993	-0.00
+  jp	151500626	151498871	-0.00
+  js	84918071	84917248	-0.00
+  sk	794003689	789207119	-0.60
+  cs	14794	14794	+0.00
+  fw	39646	39567	-0.20
+  bw	39973	39896	-0.19
+  cap	788457	788907	+0.06
+  wtb	1469022	1469151	+0.01
+  blv	14539	14539	+0.00
+  dfv	12892	12892	+0.00
+  wlp	12063	12063	+0.00
+  to	7843	7843	+0.00
+  spp	11208	11209	+0.01
+  cmps	51431	51519	+0.17
+  csv	125580	125543	-0.03
+  gcp	41200	41196	-0.01
+  cup	47295	47291	-0.01
+  ucj	7999	7999	+0.00
+  pbs	676426	676221	-0.03
+  pbb	12765172	12758102	-0.06
+  ac	7092	7092	+0.00
+  ap	2046	2047	+0.05
+  cb	678	679	+0.15
+  fx	4022	4022	+0.00
+  sps	99739	99707	-0.03
+  aca	480517145	481206622	+0.14
+  apr	10778905	10780993	+0.02
+  fne	82035	82016	-0.02
+  smf	14225	14224	-0.01
+  smg	21494	21494	+0.00
+  dcl	1888717	1888700	-0.00
+  dcl-eval	2575143	2575301	+0.01
+  dcl-elc	95464707	95409238	-0.06
+  tadd	85319	85322	+0.00
+  tsub	81430	81427	-0.00
+  cpt	26103045	26112815	+0.04
+  cpl	18855027	18863972	+0.05
+  cic	9407191	9411206	+0.04
+  cob	405625929	405635289	+0.00
+  rmj	31168589	31174190	+0.02
+  rmj4	124599675	124602198	+0.00
+  rcj	35412298	35417714	+0.02
+  pps	30739222	30741444	+0.01
+  ppc	61808861	61812103	+0.01
+  dvr	19285	19285	+0.00
+  dcn	19386	19386	+0.00
+  sfa	162078	162075	-0.00
+  fss	445639	445639	+0.00
+  fxw	23590775	23351076	-1.02
+  tbi	16043290	16041973	-0.01
+  fxi	196162422	195923044	-0.12
+  ad	45100	45100	+0.00
+  cdv	125285	125321	+0.03
+  cdf	562227	562245	+0.00
+  cdl	125966398	125878519	-0.07
+  trl	265707029	265067301	-0.24
+  rhk	190055	190052	-0.00
+  efd	28800	29065	+0.92
+  efh	32878	32987	+0.33
+  ftr	121602	112659	-7.35
+  dfr	1033069	785352	-23.98
+  sle	5348446	5337001	-0.21
+  eld	15329197	15263231	-0.43
+  cdr	119924	119935	+0.01
+  md5l	42583846	42580952	-0.01
+  maw	53063026	53062190	-0.00
+  cmdp	20451362	20607978	+0.77
+  fsx	644578426	644654913	+0.01
+  mle	8367942	8366903	-0.01
+  ld400	23850740	23781600	-0.29
+  ld1	1286765	1219764	-5.21
+  rqtr	1555781692	1536896479	-1.21
+  ncfib	165796676	1057	-100.00
+  nclst	2675780	648	-99.98
+  gcf	594417175	604182427	+1.64
+  gct	235252098	235196287	-0.02
+  sbr	4764744	4764778	+0.00
+  nas	144956	145440	+0.33
+  prl	921853345	921706774	-0.02
+  asd	275450	274015	-0.52
+  asy	424544	352930	-16.87
+untouched-control:
+  ref: a2e3909297fb4d2bad83c22b66d7a7b6db9e79e1
+  artifact-sha1: 6e1d314020ca9807de3ed188452af8e88a8fbc18
+  dump-sha1: 00e64096a4709220dd8fe4253dae85bd3be770f2
+  row	pinned-Ir	untouched-base-Ir	candidate-Ir	candidate-vs-untouched-base
+  could not compile the ldsw fixture	PASS	FAIL	FAIL	same failure
+  cmdp	20451362	20611948	20607978	-0.019%
+  efd	28800	29171	29065	-0.363%
+  efh	32878	33143	32987	-0.471%
+  fa	135748	136176	136178	+0.001%
+  gcf	594417175	603904352	604182427	+0.046%
+  ldn1	4012153311	did not run	did not run	n/a
+  ldsw	1561561	did not run	did not run	n/a
+  nas	144956	145592	145440	-0.104%
+  par-comp-limple-unit	PASS	FAIL	FAIL	same failure
+  par-comp-subr-x-census	PASS	FAIL	FAIL	same failure
+  par-native-comp-load-swap	PASS	FAIL	FAIL	same failure
+  ncfib	165796676	backend unavailable	backend unavailable	n/a
+  nclst	2675780	backend unavailable	backend unavailable	n/a
+  ncfib/nclst: direct reruns exited 1 before NC-ROW-COMPLETE on both builds.
+  Their raw Callgrind startup deltas do not describe completed workloads.
+nas-recheck:
+  Both artifacts ran from the candidate checkout on CPU 2.
+  Initial full-gate untouched r106 measurement: 144873 Ir at N=10.
+  Matched untouched r106 reproduced the pinned failure at N=10.
+  rep	base-N10	candidate-N10	base-N500	candidate-N500
+  1	145940	144962	150919	150885
+  2	145315	144333	150904	150903
+  3	145168	145386	150888	150899
+  4	145592	145525	150907	150892
+  5	144959	145248	150899	150906
+  N=500 medians: 150904 Ir base, 150899 Ir candidate.
+wall-ns-per-step:
+  Five alternating byte-compiled repeats on CPU 3, warm inode list.
+  row	gnu-31.1	r106	candidate
+  asd	19897	67645	66287
+  asy	34255	98300	94030
