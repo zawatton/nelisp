@@ -1211,6 +1211,20 @@ This API is the Phase 3.B.1 face-realize MVP per Doc 43 v2 §2.4."
           alist)))))))
 
 
+(defvar emacs-redisplay--trace-enabled nil)
+(defvar emacs-redisplay--trace-builder-details [0.0 0.0 0.0])
+
+(defmacro emacs-redisplay--trace-builder-time (index &rest body)
+  "Accumulate elapsed milliseconds in builder-detail slot INDEX around BODY."
+  (declare (indent 1) (debug t))
+  `(if emacs-redisplay--trace-enabled
+       (let ((started (float-time)))
+         (unwind-protect (progn ,@body)
+           (aset emacs-redisplay--trace-builder-details ,index
+                 (+ (aref emacs-redisplay--trace-builder-details ,index)
+                    (* 1000.0 (- (float-time) started))))))
+     (progn ,@body)))
+
 (defun emacs-redisplay-realize-face (spec)
   "Realize SPEC and account for its builder time when tracing."
   (emacs-redisplay--trace-builder-time 1
@@ -7914,7 +7928,6 @@ marked so the XCB painter can repaint only their number columns."
                    (arrayp dirty))
           (fillarray dirty t))))))))
 
-(defvar emacs-redisplay--trace-enabled nil)
 (defvar emacs-redisplay--trace-pending nil)
 (defvar emacs-redisplay--trace-rows-built 0)
 (defvar emacs-redisplay--trace-rows-reused 0)
@@ -7922,18 +7935,7 @@ marked so the XCB painter can repaint only their number columns."
 (defvar emacs-redisplay--trace-rebuild-ms 0.0)
 (defvar emacs-redisplay--trace-font-lock-ms 0.0)
 (defvar emacs-redisplay--trace-overlay-ms 0.0)
-(defvar emacs-redisplay--trace-builder-details [0.0 0.0 0.0])
 
-(defmacro emacs-redisplay--trace-builder-time (index &rest body)
-  "Accumulate elapsed milliseconds in builder-detail slot INDEX around BODY."
-  (declare (indent 1) (debug t))
-  `(if emacs-redisplay--trace-enabled
-       (let ((started (float-time)))
-         (unwind-protect (progn ,@body)
-           (aset emacs-redisplay--trace-builder-details ,index
-                 (+ (aref emacs-redisplay--trace-builder-details ,index)
-                    (* 1000.0 (- (float-time) started))))))
-     (progn ,@body)))
 (defvar emacs-redisplay--trace-overlay-count 0)
 (defvar emacs-redisplay--trace-variable-height nil)
 (defvar emacs-redisplay--trace-overlay-mask 0)

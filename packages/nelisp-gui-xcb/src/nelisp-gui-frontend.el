@@ -404,7 +404,23 @@ accessors used by Pango; reload the full module only when it is not active."
     (unless (and (stringp owner)
                  (equal (file-name-sans-extension (file-name-nondirectory owner))
                         "emacs-redisplay"))
-      (load "emacs-redisplay" nil t)
+      ;; The runtime dump already holds the full module's byte code; its
+      ;; file loads in a fraction of the source's time and needs no
+      ;; first-call compilation.  Use it unless the source is newer.
+      (let ((elc (symbol-file 'emacs-redisplay--token-rows 'defun))
+            (src (locate-library "emacs-redisplay.el")))
+        (if (and (stringp elc)
+                 (string-suffix-p ".elc" elc)
+                 (equal (file-name-base elc) "emacs-redisplay")
+                 (file-exists-p elc)
+                 (or (null src) (file-newer-than-file-p elc src)))
+            (progn
+              (load elc nil t t)
+              (when (fboundp 'nemacs-main--startup-trace)
+                (nemacs-main--startup-trace 'RB)))
+          (load "emacs-redisplay" nil t)
+          (when (fboundp 'nemacs-main--startup-trace)
+            (nemacs-main--startup-trace 'RS))))
       (setq owner (symbol-file 'emacs-redisplay-init 'defun)))
     (unless (and (stringp owner)
                  (equal (file-name-sans-extension (file-name-nondirectory owner))
