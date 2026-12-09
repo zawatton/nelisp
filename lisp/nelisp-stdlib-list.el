@@ -8,9 +8,6 @@
   "Return the cdr of OBJECT if it is a cons cell, otherwise nil."
   (if (consp object) (cdr object) nil))
 
-(defconst nelisp--stdlib-safe-list-accessors
-  (list (symbol-function 'car-safe) (symbol-function 'cdr-safe)))
-
 ;; Kept in step with scripts/nelisp-stdlib-prelude.el, the copy the
 ;; standalone runs; `make ns-gate' reports any drift.
 (defun nthcdr (n list)

@@ -55406,14 +55406,16 @@ published on every invocation. Keep this generator self-contained for source-onl
 		      (make-directory (file-name-directory report-path) t)
 		      (nelisp-prelude-bytecode-write-report report-path reports))
 		    (setq generated-reports reports)
-                    ;; Keep the native loader and LIMPLE encoder bytecode in
-                    ;; the authenticated, demand-loaded native companion.
+                    ;; The native companion owns the loader and ELN registration
+                    ;; bytecode, including LIMPLE's rooted registration helpers.
+                    ;; Keep their raw memory operations in the registration kernel.
                     (let ((native
                            (and (bound-and-true-p nelisp-standalone--native-startup-lazy)
                                 (cl-remove-if-not
                                  (lambda (entry)
                                    (member (car entry)
                                            '("nelisp-native-load.el"
+                                             "nelisp-eln-registration.el"
                                              "nelisp-eln-limple.el"
                                              "nelisp-eln-limple-code.el")))
                                  entries))))
@@ -56515,7 +56517,8 @@ publishes the same providers before dumping."
   (setq source
         (concat "(let ((nelisp-startup-template-only (equal (getenv \"NELISP_NATIVE_STARTUP_TIER\") \"template\")))\n"
                 nelisp-standalone--native-startup-bytecode-source source "\n)\n"))
-  (let* ((features (append '(nelisp-native-load nelisp-native-raw-file
+  (let* ((features (append '(nelisp-native-load nelisp-eln-registration
+                            nelisp-native-raw-file
                             nelisp-native-rooted-abi-proof
                             nelisp-native-compiler-runtime-proof
                             nelisp-native-compiler-f1-runtime-proof

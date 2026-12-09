@@ -61,24 +61,22 @@ LATE-LOAD has to be non-nil when loading for deferred compilation."
         (nelisp--initialize-eln-abi)
         (require 'nelisp-eln-registration)
         ;; Admit the complete unit before changing any existing definition.
-        (let ((load-file-name (if swap load-file-name filename))
-              (nelisp-eln-metadata-expected-abi-hash nelisp--eln-abi-hash))
-          (if (nelisp-eln-registration-limple-file-p filename)
-              (progn
-                (require 'emacs-cc-comp-1)
-                (require 'nelisp-eln-limple)
-                ;; A completed top-level run can return nil. The suffix
-                ;; loader needs a success value to record the native load.
-                (or (nelisp-eln-limple-load filename) swap))
-            (let* ((nelisp-eln-registration-isolated-namespace
-                    (nelisp-eln-registration-make-isolated-namespace))
-                   (registration (nelisp-eln-registration-load filename))
-                   (function (emacs-cc-comp-2--publish filename registration)))
-              (when (and stamp (null (plist-get registration :callable2))
-                         (equal (subr-arity function) '(0 . 0))
-                         (equal stamp (emacs-cc-comp-2--leaf-stamp filename)))
-                (setq emacs-cc-comp-2--last-leaf (vector filename stamp obarray registration)))
-              function))))
+        (let* ((load-file-name (if swap load-file-name filename))
+               (nelisp-eln-metadata-expected-abi-hash nelisp--eln-abi-hash)
+               (nelisp-eln-registration-isolated-namespace
+                (nelisp-eln-registration-make-isolated-namespace))
+               (registration (nelisp-eln-registration-load filename t)))
+          (if (plist-get registration :callable)
+              (let ((function (emacs-cc-comp-2--publish filename registration)))
+                (when (and stamp (null (plist-get registration :callable2))
+                           (equal (subr-arity function) '(0 . 0))
+                           (equal stamp (emacs-cc-comp-2--leaf-stamp filename)))
+                  (setq emacs-cc-comp-2--last-leaf
+                        (vector filename stamp obarray registration)))
+                function)
+            ;; A completed LIMPLE top-level run can return nil. The suffix
+            ;; loader needs a success value to record the native load.
+            (or (plist-get registration :value) swap))))
        (t
         (signal 'native-lisp-load-failed
                 (list filename (concat filename ": file too short"))))))))

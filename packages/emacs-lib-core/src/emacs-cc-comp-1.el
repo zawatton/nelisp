@@ -79,17 +79,11 @@ Compute the cache path without creating directories or files."
 (unless (fboundp 'comp-native-driver-options-effective-p)
   (defun comp-native-driver-options-effective-p () "Return t if `comp-native-driver-options' is effective." t))
 (unless (fboundp 'comp--register-lambda)
-  (defun comp--register-lambda (&rest args)
-    "Register anonymous lambda during the load phase."
-    (if (and (= (length args) 6) (bound-and-true-p nelisp-eln-limple--loading-unit))
-        (apply #'nelisp-eln-limple-register-lambda args)
-      (signal 'wrong-number-of-arguments (list 'comp--register-lambda (length args))))))
+  (autoload 'comp--register-lambda "nelisp-eln-limple"
+    "Register anonymous lambda during the load phase."))
 (unless (fboundp 'comp--register-subr)
-  (defun comp--register-subr (&rest args)
-    "Register exported subr during the load phase."
-    (if (and (= (length args) 7) (bound-and-true-p nelisp-eln-limple--loading-unit))
-        (apply #'nelisp-eln-limple-register-subr args)
-      (signal 'wrong-number-of-arguments (list 'comp--register-subr (length args))))))
+  (autoload 'comp--register-subr "nelisp-eln-limple"
+    "Register exported subr during the load phase."))
 (unless (fboundp 'comp--release-ctxt)
   (defun comp--release-ctxt () "Release the native compiler context." t))
 (unless (fboundp 'comp--subr-signature)

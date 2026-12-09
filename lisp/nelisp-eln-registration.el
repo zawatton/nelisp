@@ -3574,15 +3574,22 @@ S7.6 pin-end fixture."
     (ptr-write-u64 link 0 table)
     table))
 
-(defun nelisp-eln-registration-load (path)
+(defun nelisp-eln-registration-load (path &optional allow-limple)
   "Load PATH's admitted scalar .eln module and retain its registered callable.
 When `nelisp-eln-registration-isolated-namespace' is non-nil, publish the
-registration(s) into that namespace instead of the global function cells."
+registration(s) into that namespace instead of the global function cells.
+With ALLOW-LIMPLE, also admit LIMPLE units and return their top-level result
+as (:value RESULT), including when RESULT is nil."
   (nelisp-eln-registration--trace "REGTRACE driver-entry\n")
-  (let ((nelisp-eln-registration--load-namespace
-         (nelisp-eln-registration--check-namespace
-          nelisp-eln-registration-isolated-namespace)))
-    (nelisp-eln-registration--load-1 path)))
+  (if (and allow-limple (nelisp-eln-registration-limple-file-p path))
+      (let ((nelisp-eln-registration-isolated-namespace nil))
+        (require 'emacs-cc-comp-1)
+        (require 'nelisp-eln-limple)
+        (list :value (nelisp-eln-limple-load path)))
+    (let ((nelisp-eln-registration--load-namespace
+           (nelisp-eln-registration--check-namespace
+            nelisp-eln-registration-isolated-namespace)))
+      (nelisp-eln-registration--load-1 path))))
 
 (defun nelisp-eln-registration--bind-handler-surface (handle preflight)
   "Bind Doc 210's native handler substrate to HANDLE when PREFLIGHT's admitted

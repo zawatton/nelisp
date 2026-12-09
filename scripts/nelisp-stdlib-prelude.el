@@ -1668,9 +1668,6 @@ GNU subr.el: `defvar' followed by `make-variable-buffer-local'.
   "Return the cdr of OBJECT if it is a cons cell, otherwise nil."
   (if (consp object) (cdr object) nil))
 
-(defconst nelisp--stdlib-safe-list-accessors
-  (list (symbol-function 'car-safe) (symbol-function 'cdr-safe)))
-
 ;; Doc 143 worklist A (WRITE): delq/delete were void in the reader runtime
 ;; (not in source).  List forms (the dominant use); rebuild semantics.
 (defun delq (elt list)

@@ -8,7 +8,23 @@
 (defvar nelisp-eln-limple--loading-unit nil)
 (defvar nelisp-eln-limple--documentation (make-hash-table :test 'eq :weakness 'key))
 (defvar nelisp--command-implementation-specs)
-(defvar nelisp--stdlib-safe-list-accessors)
+
+;; Replace NeLisp's autoloads while preserving genuine GNU primitives.
+(when (or (not (fboundp 'comp--register-lambda))
+          (autoloadp (symbol-function 'comp--register-lambda)))
+  (defun comp--register-lambda (&rest args)
+    "Register anonymous lambda during the load phase."
+    (if (and (= (length args) 6) nelisp-eln-limple--loading-unit)
+        (apply #'nelisp-eln-limple-register-lambda args)
+      (signal 'wrong-number-of-arguments (list 'comp--register-lambda (length args))))))
+
+(when (or (not (fboundp 'comp--register-subr))
+          (autoloadp (symbol-function 'comp--register-subr)))
+  (defun comp--register-subr (&rest args)
+    "Register exported subr during the load phase."
+    (if (and (= (length args) 7) nelisp-eln-limple--loading-unit)
+        (apply #'nelisp-eln-limple-register-subr args)
+      (signal 'wrong-number-of-arguments (list 'comp--register-subr (length args))))))
 
 (defun nelisp-eln-limple--subr-documentation (original function)
   (let ((doc (gethash function nelisp-eln-limple--documentation t)))
@@ -64,9 +80,17 @@
   (or (and (subr-primitive-p definition)
            (equal (symbol-name name) (subr-name definition)))
       (and (memq name '(car-safe cdr-safe))
-           (boundp 'nelisp--stdlib-safe-list-accessors)
-           (eq definition
-               (nth (if (eq name 'car-safe) 0 1) nelisp--stdlib-safe-list-accessors)))))
+           (byte-code-function-p definition)
+           ;; GNU 31.1's bytecode for the shipped one-argument definitions:
+           ;; dup, consp, goto-if-nil-else-pop 7, dup, car/cdr, return.
+           ;; Match the executable slots without snapshotting the function
+           ;; cells at startup or trusting a definition installed before load.
+           (eq (aref definition 0) 257)
+           (equal (aref definition 1)
+                  (unibyte-string 137 58 133 7 0 137
+                                  (if (eq name 'car-safe) 64 65) 135))
+           (equal (aref definition 2) [])
+           (eq (aref definition 3) 2))))
 
 (defun nelisp-eln-limple--publish-target (unit export name function)
   (let ((target (gethash export (nelisp-eln-limple--unit-targets unit))))
