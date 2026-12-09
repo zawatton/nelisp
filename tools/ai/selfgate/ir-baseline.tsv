@@ -102,6 +102,11 @@ efd	4000	28802
 # Standard Tramp, EPA and compression handlers on r103 (bbd674d48).
 efh	4000	32881
 ftr	1000	121598
+# Stock Tramp handlers and synthetic HOME on untouched r105 (5baa1da7e).
+eth	4000	228151
+etn	4000	234859
+fth	1000	1176700
+fta	1000	126560
 dfr	150	1033056
 sle	200	5337820
 eld	50	15329044

@@ -780,6 +780,74 @@ defcustom and defun evaluation."
                 (error "Unexpected truename"))))
         (delete-directory root t)))))
 
+(when (member (getenv "SELFGATE_ROW") '("eth" "etn" "fth" "fta"))
+  (defun selfgate--tramp-home (n workload)
+    "Run WORKLOAD with the stock Tramp pair and a synthetic HOME."
+    (require 'tramp)
+    (let* ((root (make-temp-file "selfgate-tilde-" t))
+           (project (concat root "/proj/"))
+           (file (concat root "/x"))
+           (process-environment (copy-sequence process-environment))
+           (file-name-handler-alist
+            (delq nil (mapcar (lambda (entry)
+                               (when (memq (cdr entry)
+                                           '(tramp-file-name-handler
+                                             tramp-completion-file-name-handler))
+                                 entry))
+                             file-name-handler-alist))))
+      (unwind-protect
+          (progn
+            (unless (= (length file-name-handler-alist) 2)
+              (error "Expected the stock Tramp handler pair"))
+            (make-directory project)
+            (write-region "" nil file nil 'silent)
+            (setenv "HOME" root)
+            (funcall workload n file project))
+        (delete-directory root t))))
+
+  (defun selfgate-eth (n)
+    "Expand a relative name against a tilde buffer directory."
+    (selfgate--tramp-home
+     n (lambda (count _file project)
+         (let ((default-directory "~/proj/"))
+           (dotimes (_ count)
+             (setq selfgate-sink (expand-file-name "sub/a.el"))))
+         (when (and (> count 0)
+                    (not (equal selfgate-sink (concat project "sub/a.el"))))
+           (error "Unexpected tilde directory expansion")))))
+
+  (defun selfgate-etn (n)
+    "Expand a tilde name when the buffer directory is nil."
+    (selfgate--tramp-home
+     n (lambda (count file _project)
+         (let ((default-directory nil))
+           (dotimes (_ count)
+             (setq selfgate-sink (expand-file-name "~/x"))))
+         (when (and (> count 0) (not (equal selfgate-sink file)))
+           (error "Unexpected tilde name expansion")))))
+
+  (defun selfgate-fth (n)
+    "Resolve an existing file given as a tilde name."
+    (selfgate--tramp-home
+     n (lambda (count file project)
+         (let ((default-directory project)
+               (expected (file-truename file)))
+           (dotimes (_ count)
+             (setq selfgate-sink (file-truename "~/x")))
+           (when (and (> count 0) (not (equal selfgate-sink expected)))
+             (error "Unexpected tilde truename"))))))
+
+  (defun selfgate-fta (n)
+    "Resolve the same existing file given by its absolute name."
+    (selfgate--tramp-home
+     n (lambda (count file project)
+         (let ((default-directory project)
+               (expected (file-truename file)))
+           (dotimes (_ count)
+             (setq selfgate-sink (file-truename file)))
+           (when (and (> count 0) (not (equal selfgate-sink expected)))
+             (error "Unexpected absolute truename")))))))
+
 (defun selfgate-dfr (n)
   "List Elisp sources in a fixed directory of 300 files."
   (let ((directory (getenv "SELFGATE_DFRDIR")))
