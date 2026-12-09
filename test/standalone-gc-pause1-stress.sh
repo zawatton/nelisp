@@ -11,6 +11,8 @@ export GC_PAUSE1_DUMP="$work/stress.dump"
 "$binary" --eval '
 (progn
   (setq gc-pause1-dump-cons (cons (quote cold) nil)
+        gc-pause1-dump-vector (vector nil)
+        gc-pause1-dump-hash (make-hash-table :test (quote eq) :weakness (quote key))
         gc-pause1-dump-symbol nil)
   (unless (> (nelisp--arena-dump-image-stream (getenv "GC_PAUSE1_DUMP")) 0)
     (error "Could not write the GC stress dump"))
@@ -19,6 +21,8 @@ export GC_PAUSE1_DUMP="$work/stress.dump"
 cat > "$work/stress.el" <<'ELISP'
 ;;; -*- lexical-binding: t; -*-
 (defvar gc-pause1-dump-cons)
+(defvar gc-pause1-dump-vector)
+(defvar gc-pause1-dump-hash)
 (defvar gc-pause1-dump-symbol)
 (defvar gc-pause1-stress (equal (getenv "GC_PAUSE1_STRESS") "1"))
 (defvar gc-pause1-count 0)
@@ -52,6 +56,22 @@ cat > "$work/stress.el" <<'ELISP'
     (error "Lost a live value through a mutated dump object"))
   (prin1 (list (aref value 0) (aref value 1) (hash-table-count table)))
   (terpri))
+
+;; Each fresh string is reachable only through its restored owner. Disable
+;; conservative stack retention and churn strings before checking the values.
+(nelisp--debug-switch 28)
+(setcar gc-pause1-dump-cons (make-string 3 ?c))
+(aset gc-pause1-dump-vector 0 (make-string 4 ?v))
+(puthash 'gc-pause1-dump-key (make-string 5 ?h) gc-pause1-dump-hash)
+(setq gc-pause1-dump-symbol (make-string 6 ?s))
+(garbage-collect)
+(garbage-collect)
+(dotimes (_ 4096) (make-string 6 ?x))
+(unless (and (equal (car gc-pause1-dump-cons) "ccc")
+             (equal (aref gc-pause1-dump-vector 0) "vvvv")
+             (equal (gethash 'gc-pause1-dump-key gc-pause1-dump-hash) "hhhhh")
+             (equal gc-pause1-dump-symbol "ssssss"))
+  (error "A restored owner lost its runtime value"))
 (princ "GC-PAUSE1-STRESS-COMPLETE\n")
 (kill-emacs 0)
 ELISP

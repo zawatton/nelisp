@@ -10172,6 +10172,14 @@ REPL-facing module it feeds."
                             (setq i (+ i 1))))
                      0))
                 0))))))
+    (defun nl_gc_weak_mark_endpoint (word live image_start image_end)
+      ;; During the stopped fixed point, a live direct image endpoint
+      ;; already has its mark bit set. Other live representations may
+      ;; still need traversal (for example, a pinned arena block).
+      (if (and (= live 1) (= (logand word 3) 2)
+               (>= word image_start) (< word image_end))
+          0
+        (nl_gc_weak_mark_word word)))
     (defun nl_gc_weak_visit (box remove)
   ;; GNU sweep_weak_table holds raw vector data pointers throughout its
   ;; bucket walk. Decode each compact vector once, outside that walk.
@@ -10181,6 +10189,8 @@ REPL-facing module it feeds."
          (pairs_data (+ (nl_word_payload (heap-read-u64 m 96)) 8))
          (hash_data (+ (nl_word_payload (heap-read-u64 m 104)) 8))
          (next_data (+ (nl_word_payload (heap-read-u64 m 120)) 8))
+         (image_start (heap-read-u64 (data-addr nl_typed_alloc) 200))
+         (image_end (heap-read-u64 (data-addr nl_typed_alloc) 208))
          (n (vector-len index)) (bucket 0) (changed 0))
     (seq
      (while (< bucket n)
@@ -10190,12 +10200,17 @@ REPL-facing module it feeds."
                   (after (sar next_word 2))
                   (key (heap-read-u64 pairs_data (* i 16)))
                   (value (heap-read-u64 (+ pairs_data 8) (* i 16)))
-                  (keep (nl_gc_weak_keep mode (nl_gc_weak_survives key) (nl_gc_weak_survives value))))
+                  (key_live (nl_gc_weak_survives key))
+                  (value_live (nl_gc_weak_survives value))
+                  (keep (nl_gc_weak_keep mode key_live value_live)))
              (seq
               (if (= keep 1)
                   (seq (if (= remove 0)
-                           (seq (if (= (nl_gc_weak_mark_word key) 1) (setq changed 1) 0)
-                                (if (= (nl_gc_weak_mark_word value) 1) (setq changed 1) 0)) 0)
+                           (seq
+                            (if (= (nl_gc_weak_mark_endpoint key key_live image_start image_end) 1)
+                                (setq changed 1) 0)
+                            (if (= (nl_gc_weak_mark_endpoint value value_live image_start image_end) 1)
+                                (setq changed 1) 0)) 0)
                        (setq prev i))
                 (if (= remove 0) (setq prev i)
                   (seq
