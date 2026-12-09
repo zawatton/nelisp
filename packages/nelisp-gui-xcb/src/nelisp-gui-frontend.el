@@ -685,7 +685,7 @@ gui_consider_frame_title, xfns.c x_set_name and x_set_title): the frame's
         (emacs-window-set-window-point w (nelisp-ec-point)))
       (when (eq buf (current-buffer)) (set-window-point w (point)))
       (let* ((families
-              (let ((emacs-redisplay--ml-defer-cold-count first-display-paint))
+              (let ((emacs-redisplay--ml-defer-cold-count nil))
                 (nelisp-gui-pango-paint nelisp-gui-frontend--renderer
                                         nelisp-gui-frontend--redisplay)))
              (m (or (emacs-redisplay-glyph-matrix
