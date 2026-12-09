@@ -21,6 +21,7 @@
   (require 'emacs-eval nil t))
 
 (declare-function nelisp--syscall-stat-field "nelisp-runtime" (path offset))
+(declare-function nelisp--syscall-stat-buf "nelisp-runtime" (path))
 (defvar user-init-file nil)
 (declare-function nelisp--syscall-path-int "nelisp-runtime"
                   (number path integer))
@@ -33,6 +34,12 @@
 (declare-function nelisp--lh-record "nelisp-standalone" (file entries))
 (declare-function nelisp--lh-select "nelisp-standalone" (file))
 (defvar nelisp-bootstrap-bytecode-directory)
+(defvar native-comp-eln-load-path)
+(defvar comp-native-version-dir)
+(defvar comp-no-native-file-h)
+(defvar load-no-native)
+(declare-function comp-el-to-eln-rel-filename "emacs-cc-census-files-w101" (filename))
+(declare-function native-elisp-load "emacs-cc-comp-2" (filename &optional late-load))
 
 (declare-function nelisp--rd-read-one "nelisp-stdlib-prelude" (string start end))
 (declare-function nelisp--read-all-from-string-native "nelisp-standalone"
@@ -4464,6 +4471,176 @@ necessarily provide `file-newer-than-file-p'."
                  (time-less-p (nth 5 previous-attributes)
                               (nth 5 candidate-attributes)))))))
 
+  (defvar comp-eln-to-el-h (make-hash-table :test 'equal)
+    "Map native artifact basenames found by `load' to their source files.")
+  (defvar nelisp-load-eln-swap nil
+    "When non-nil, prefer eligible NeLisp native files in `load' and `require'.
+The first swap in a process initializes the native artifact loader.")
+  (defvar emacs-load--eln-cache-path t)
+  (defvar emacs-load--eln-cache-directories nil)
+  (defvar emacs-load--eln-source-name nil
+    "The last native source identity and its relative ELN name.")
+
+  (defun emacs-load--eln-cache-dirs (path)
+    "Cache the native search directories if an ABI directory exists in PATH."
+    (let (directories present)
+      (when (or (null path) (bound-and-true-p comp-native-version-dir))
+        (dolist (root path)
+          (let ((directory (expand-file-name comp-native-version-dir
+                                             (expand-file-name root invocation-directory))))
+            (push directory directories)
+            (unless present (setq present (file-directory-p directory)))))
+        (setq emacs-load--eln-cache-path (mapcar #'copy-sequence path)
+              emacs-load--eln-cache-directories
+              (when present
+                (mapcar (lambda (directory) (vector directory t nil))
+                        (nreverse (cons (expand-file-name "preloaded" (car directories))
+                                        directories))))))))
+
+  (defun emacs-load--invalidate-eln-cache (&optional _file)
+    "Recheck for ABI directories after native compilation may have made one."
+    (setq emacs-load--eln-cache-path t))
+
+  (defun emacs-load--eln-source-identity (source)
+    "Fingerprint SOURCE and its physical name for repeated native lookups."
+    (when (and (eq system-type 'gnu/linux)
+               (fboundp 'nelisp--target-arch-code)
+               (= (nelisp--target-arch-code) 0)
+               (fboundp 'nelisp--syscall-readlink))
+      (let ((fd (nelisp--syscall-path-int 2 source #o2000000)))
+        (when (>= fd 0)
+          (unwind-protect
+              (let ((stat (alloc-bytes 144 8))
+                    (path (nelisp--syscall-readlink (format "/proc/self/fd/%d" fd))))
+                (when (and path (> stat 0) (= 0 (syscall-direct 5 fd stat 0 0 0 0)))
+                  (list path (ptr-read-u64 stat 0) (ptr-read-u64 stat 8)
+                        (ptr-read-u64 stat 104) (ptr-read-u64 stat 112))))
+            (syscall-direct 3 fd 0 0 0 0 0))))))
+
+  (defun emacs-load--eln-name (source)
+    (let ((identity (emacs-load--eln-source-identity source)))
+      (if (and identity (equal identity (car emacs-load--eln-source-name)))
+          (cdr emacs-load--eln-source-name)
+        (let ((name (comp-el-to-eln-rel-filename source)))
+          (when (and identity (equal identity (emacs-load--eln-source-identity source)))
+            (setq emacs-load--eln-source-name (cons identity name)))
+          name))))
+
+  (defun emacs-load--eln-directory-stamp (directory)
+    "Identify a cache DIRECTORY and detect changes to its entries."
+    (if (and (eq system-type 'gnu/linux) (fboundp 'nelisp--syscall-stat-buf)
+             (= (nelisp--target-arch-code) 0))
+        (let ((stat (nelisp--syscall-stat-buf directory)))
+          (when (and (> stat 0) (= (logand (ptr-read-u32 stat 24) #o170000) #o40000))
+            (list (ptr-read-u64 stat 0) (ptr-read-u64 stat 8)
+                  (ptr-read-u64 stat 104) (ptr-read-u64 stat 112))))
+      (when (file-directory-p directory)
+        (nthcdr 5 (file-attributes (file-truename directory) 'integer)))))
+
+  (defun emacs-load--eln-stems (entry)
+    "Return native filename stems in directory ENTRY, indexed by change time."
+    (let* ((directory (aref entry 0))
+           (stamp (emacs-load--eln-directory-stamp directory)))
+      (unless (equal stamp (aref entry 1))
+        (let (stems)
+          (when stamp
+            (setq stems
+                  (condition-case nil
+                      (let (index)
+                        (dolist (name (directory-files directory nil "\\.eln\\'" t))
+                          ;; Remove two eight-digit hashes, their separators and .eln.
+                          (when (>= (length name) 22)
+                            (unless index (setq index (make-hash-table :test 'equal)))
+                            (puthash (substring name 0 -22) t index)))
+                        index)
+                    ;; A searchable directory may have no read permission.
+                    (file-error t))))
+          (aset entry 1 stamp)
+          (aset entry 2 stems)))
+      (aref entry 2)))
+
+  (defun emacs-load--eln-source (elc dirs)
+    "Return the source for ELC if an artifact in DIRS might match it."
+    (let ((tail dirs) (stem (file-name-nondirectory (substring elc 0 -4)))
+          present matching)
+      (while (and tail (not matching))
+        (let ((stems (emacs-load--eln-stems (pop tail))))
+          (when stems
+            (setq present t matching (or (eq stems t) (gethash stem stems))))))
+      (when present
+        (let* ((plain (substring elc 0 -1))
+               (gzip (concat plain ".gz"))
+               (source (cond ((file-exists-p plain) plain)
+                             ((file-exists-p gzip) gzip))))
+          ;; A source symlink can lead to a different basename.
+          (when (and source (or matching (file-symlink-p source))) source)))))
+
+  (defun emacs-load--find-eln (file elc nosuffix)
+    "Find the native replacement for ELC requested as FILE, if eligible."
+    (let ((disabled (or (bound-and-true-p load-no-native)
+                        (and (eq (aref file (1- (length file))) ?c)
+                             (string-suffix-p ".elc" file)))))
+      (cond
+       (disabled
+        (unless (boundp 'comp-no-native-file-h)
+          (setq comp-no-native-file-h (make-hash-table :test 'equal)))
+        (puthash elc t comp-no-native-file-h)
+        nil)
+       (t
+        (when (and (boundp 'comp-no-native-file-h)
+                   (> (hash-table-count comp-no-native-file-h) 0))
+          (remhash elc comp-no-native-file-h))
+        (when (and (not nosuffix) (eq (aref elc (1- (length elc))) ?c))
+          (let* ((path (bound-and-true-p native-comp-eln-load-path))
+                 (dirs (if (equal path emacs-load--eln-cache-path)
+                           emacs-load--eln-cache-directories
+                         (emacs-load--eln-cache-dirs path))))
+            (when (and dirs (string-suffix-p ".elc" elc))
+              (condition-case nil
+                  (let ((source (emacs-load--eln-source elc dirs)))
+                    (when source
+                      (let ((name (emacs-load--eln-name source)) elc-probe eln)
+                        (while (and dirs (not eln))
+                          (let* ((candidate (expand-file-name name (aref (pop dirs) 0)))
+                                 (probe (emacs-load--local-file-p candidate nil nil t)))
+                            (when probe
+                              (unless elc-probe
+                                (setq elc-probe (emacs-load--local-file-p elc nil nil t)))
+                              (when (and elc-probe
+                                         (not (emacs-load--prefer-file-p
+                                               elc elc-probe candidate probe)))
+                                (setq eln candidate)))))
+                        (when eln (puthash name source comp-eln-to-el-h))
+                        eln)))
+                (file-error nil)))))))))
+
+  (defun emacs-load--load-eln (eln elc)
+    "Load ELN under ELC's history key, returning nil on native load failure."
+    (when (eq user-init-file t) (setq user-init-file elc))
+    (let ((load-file-name elc)
+          (load-true-file-name eln)
+          (inhibit-file-name-operation nil)
+          (load-in-progress t)
+          (current-load-list (list elc))
+          (nelisp--lh-file elc)
+          (nelisp--lh-parked nil)
+          (nelisp--lh-seg nil))
+      (when (condition-case nil
+                (progn
+                  (unless (fboundp 'native-elisp-load) (require 'emacs-cc-comp-2))
+                  (native-elisp-load eln))
+              (error nil))
+        (nelisp--lh-record elc (cdr (nreverse current-load-list)))
+        :compiled)))
+
+  (defun emacs-load--try-eln (file elc nosuffix)
+    "Try the native replacement for ELC and run its after-load forms."
+    (let ((eln (emacs-load--find-eln file elc nosuffix)))
+      (when (and eln (emacs-load--load-eln eln elc))
+        (when (fboundp 'nelisp--after-load-feature)
+          (do-after-load-evaluation elc))
+        t)))
+
   (defvar emacs-load--directory-prefixes (make-hash-table :test 'equal)
     "Canonical directory spellings and remote-prefix flags for load search.
 Every lookup checks the live filesystem.")
@@ -4941,12 +5118,15 @@ access modes."
                               (emacs-load--resolve-file file nosuffix must-suffix magic))))
           (cond
            (resolved
-            (let ((handler (and (aref magic 0)
-                                (find-file-name-handler resolved
-                                                        (if (equal file resolved) 'load t)))))
+            (let* ((magic (aref magic 0))
+                   (handler (and magic
+                                 (find-file-name-handler resolved
+                                                         (if (equal file resolved) 'load t)))))
               (if handler
                   (funcall handler 'load resolved noerror nomessage t)
-                (nelisp--load-resolved-file resolved noerror))))
+                (or (and nelisp-load-eln-swap (not magic)
+                         (emacs-load--try-eln file resolved nosuffix))
+                    (nelisp--load-resolved-file resolved noerror)))))
            (noerror nil)
            (t (signal 'file-error (list "Cannot open load file" file))))))))
 
