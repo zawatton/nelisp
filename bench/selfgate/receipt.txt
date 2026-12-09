@@ -1,0 +1,173 @@
+selfgate-receipt v1
+status: FAIL
+tree: a411bf8781a0de4c787d3f54785f352e10c616e7
+commit: c3427c28cb65039dcccfb5be81ea1d1a33daec0f
+base: 58a24148a36e1ba7e220b437f93f9255d60f93b9
+targets: none
+date: 2026-12-09T09:47Z
+ok vendor
+ok rust
+ok pins
+ok goldens (0 checked with GNU Emacs 31.1)
+FAIL par: rows failing that pass on the base: par-native-comp-async-cleanup par-native-comp-async-internal-error par-native-comp-async-queue par-native-comp-async-responsive
+ok bare boot (bare-cl-subseq bare-compile-nelc bare-compile-neln)
+FAIL size: payload 12143976 bytes > base 12142181 + 128
+ok unsafe (4 <= base 4)
+FAIL ir: fa +0.31% (136179 vs 135755 Ir), limit +0.3%
+FAIL ir: aca +28.09% (614884364 vs 480033348 Ir), limit +0.3%
+FAIL ir: apr +0.77% (10861861 vs 10779183 Ir), limit +0.3%
+FAIL ir: dcl +51.06% (2854145 vs 1889438 Ir), limit +0.3%
+FAIL ir: dcl-eval +84.56% (4755410 vs 2576578 Ir), limit +0.3%
+FAIL ir: dcl-elc +176.88% (264354066 vs 95476370 Ir), limit +0.3%
+FAIL ir: cic +1.03% (9503307 vs 9406195 Ir), limit +0.3%
+FAIL ir: tbi +1.11% (16222758 vs 16044902 Ir), limit +0.3%
+FAIL ir: maw +2.63% (54398573 vs 53004411 Ir), limit +0.3%
+FAIL ir: rqtr +60.43% (2544748259 vs 1586244364 Ir), limit +0.3%
+ir rows: mapc -0.00% la +0.03% vp +0.00% hp -0.07% sm -0.09% dv -0.06% fa +0.31% sl -0.05% pe -0.26% native-fx +0.00% df -0.00% rd +0.00% ri +0.00% sf +0.01% mc -0.50% bs -1.47% pp -1.03% fs -0.44% fl -0.32% jp +0.00% js -0.49% sk -0.79% cs +0.00% fw -0.23% bw -0.19% cap +0.03% wtb -0.03% blv +0.00% dfv +0.00% wlp +0.00% to +0.00% spp +0.00% cmps +0.01% csv -0.04% gcp -0.01% cup -0.01% ucj +0.00% pbs -0.09% pbb -0.08% ac +0.00% ap +0.00% cb -0.15% fx +0.00% sps -2.14% aca +28.09% apr +0.77% fne -0.03% smf -2.47% smg -1.63% dcl +51.06% dcl-eval +84.56% dcl-elc +176.88% tadd -4.39% tsub -2.35% cpt -0.00% cpl -0.06% cic +1.03% cob -0.10% rmj +0.00% rmj4 -0.00% rcj -0.08% pps -0.01% ppc -0.02% dvr -1.78% dcn -1.82% sfa -0.21% fss -0.06% fxw -31.46% tbi +1.11% fxi -8.37% ad -0.75% cdv -0.30% cdf -0.05% cdl -0.25% trl -100.00% rhk -0.18% efd +0.06% dfr -3.21% sle +0.18% eld -0.57% cdr -0.30% md5l -0.01% maw +2.63% cmdp -0.96% fsx -0.03% mle +0.15% ld400 -0.23% ld1 -4.74% rqtr +60.43% ldsw -30.09% ldn1 +0.55% 
+ir-table:
+  mapc	81195	81193	-0.00
+  la	62456	62476	+0.03
+  vp	1302	1302	+0.00
+  hp	1341	1340	-0.07
+  sm	12897	12886	-0.09
+  dv	8395	8390	-0.06
+  fa	135755	136179	+0.31
+  sl	1918	1917	-0.05
+  pe	463738	462513	-0.26
+  native-fx	3389	3389	+0.00
+  df	614218	614200	-0.00
+  rd	37574719049	37575030586	+0.00
+  ri	1897126396	1897152461	+0.00
+  sf	766075571	766143835	+0.01
+  mc	363147541	361346779	-0.50
+  bs	97609350	96175348	-1.47
+  pp	14984385	14829518	-1.03
+  fs	241928403	240867182	-0.44
+  fl	1288705085	1284597788	-0.32
+  jp	151503056	151503503	+0.00
+  js	84959027	84546651	-0.49
+  sk	794256292	788001593	-0.79
+  cs	14796	14796	+0.00
+  fw	39689	39596	-0.23
+  bw	40013	39935	-0.19
+  cap	788503	788709	+0.03
+  wtb	1469127	1468615	-0.03
+  blv	14541	14541	+0.00
+  dfv	12894	12894	+0.00
+  wlp	12065	12065	+0.00
+  to	7845	7845	+0.00
+  spp	11211	11211	+0.00
+  cmps	51451	51456	+0.01
+  csv	125783	125732	-0.04
+  gcp	41191	41186	-0.01
+  cup	47285	47281	-0.01
+  ucj	8001	8001	+0.00
+  pbs	676585	675980	-0.09
+  pbb	12771330	12761287	-0.08
+  ac	7094	7094	+0.00
+  ap	2049	2049	+0.00
+  cb	681	680	-0.15
+  fx	4024	4024	+0.00
+  sps	99701	97569	-2.14
+  aca	480033348	614884364	+28.09
+  apr	10779183	10861861	+0.77
+  fne	82085	82063	-0.03
+  smf	14264	13912	-2.47
+  smg	21534	21182	-1.63
+  dcl	1889438	2854145	+51.06
+  dcl-eval	2576578	4755410	+84.56
+  dcl-elc	95476370	264354066	+176.88
+  tadd	85344	81599	-4.39
+  tsub	81450	79535	-2.35
+  cpt	26108009	26107195	-0.00
+  cpl	18871255	18859480	-0.06
+  cic	9406195	9503307	+1.03
+  cob	405630727	405236684	-0.10
+  rmj	31241018	31242296	+0.00
+  rmj4	124879594	124877339	-0.00
+  rcj	36560721	36531733	-0.08
+  pps	30742404	30740486	-0.01
+  ppc	61819412	61808421	-0.02
+  dvr	19287	18943	-1.78
+  dcn	19389	19037	-1.82
+  sfa	162097	161760	-0.21
+  fss	445669	445415	-0.06
+  fxw	23624470	16191445	-31.46
+  tbi	16044902	16222758	+1.11
+  fxi	196201785	179770744	-8.37
+  ad	45214	44876	-0.75
+  cdv	125252	124877	-0.30
+  cdf	562172	561913	-0.05
+  cdl	125958302	125642051	-0.25
+  trl	265350872	0	-100.00
+  rhk	190072	189732	-0.18
+  efd	262711	262857	+0.06
+  dfr	1033286	1000159	-3.21
+  sle	5338122	5347784	+0.18
+  eld	15328481	15240798	-0.57
+  cdr	119895	119530	-0.30
+  md5l	42586409	42583072	-0.01
+  maw	53004411	54398573	+2.63
+  cmdp	20456654	20259388	-0.96
+  fsx	644632605	644468510	-0.03
+  mle	8366873	8379675	+0.15
+  ld400	23856642	23800891	-0.23
+  ld1	1287429	1226348	-4.74
+  rqtr	1586244364	2544748259	+60.43
+  ldsw	1561743	1091751	-30.09
+  ldn1	3968908255	3990569741	+0.55
+
+notes:
+
+The final gate ran `tools/ai/lane-selfgate.sh origin/lane/speed-base-r102`
+with no speed targets after merging r103 and r104. r104 was the newest speed
+base when the gate started. The pinned Ir values below come from the merged
+checkout. The untouched control is r104 (`af90c0045`)
+on the same cloud toolchain with a fresh runtime bake.
+
+All 91 Ir rows were within +0.3% of the untouched control. The largest gated
+increase was `fxw` at +0.0527%. Every pinned Ir failure also occurred
+on the untouched control. The report-only `ldn1` measured 3,990,569,741
+Ir against 3,991,818,001 on the untouched control.
+
+Full parity matched GNU on 347/354 candidate fixtures and
+343/354 control fixtures. Every candidate parity failure
+also occurred on the untouched control. All three bare-boot checks passed.
+The candidate payload was 1,537 bytes smaller than the untouched control.
+Both builds exceeded the historical payload pin plus 128 bytes. Unsafe stayed
+at four files and the Rust count was zero.
+
+The stock `trl` run omitted the generated Tramp bytecode companion and counted
+early exits on both trees. The table records a paired rerun of the same zero-
+and five-iteration workload with the companion from the matching GNU 31.1
+source on the fixture load path. Both runs reached the completion marker. The
+original status and measurements are preserved above.
+
+| pinned | untouched base | candidate |
+|---|---:|---:|
+| `aca` 480,033,348 | 615,155,514 | 614,884,364 |
+| `apr` 10,779,183 | 10,861,272 | 10,861,861 |
+| `cic` 9,406,195 | 9,509,527 | 9,503,307 |
+| `dcl` 1,889,438 | 2,856,370 | 2,854,145 |
+| `dcl-elc` 95,476,370 | 264,831,239 | 264,354,066 |
+| `dcl-eval` 2,576,578 | 4,760,993 | 4,755,410 |
+| `fa` 135,755 | 136,180 | 136,179 |
+| `maw` 53,004,411 | 54,398,542 | 54,398,573 |
+| `rqtr` 1,586,244,364 | 2,546,473,197 | 2,544,748,259 |
+| `tbi` 16,044,902 | 16,223,134 | 16,222,758 |
+| `trl` 265,350,872 | 256,992,385 | 256,834,497 |
+| Payload 12,142,181 bytes | 12,145,513 | 12,143,976 |
+
+The separate r102 census, bytecode and tree runs covered all 91 Ir rows. Their
+largest increases against untouched r102 were +0.1211%, +0.0477% and +0.0205%,
+respectively, using the completed Tramp reruns. The census `par-native-comp-calls`
+timeout passed all 15 GNU observations on each side in a paired stock rerun.
+The tree's initial `bare-compile-neln` timeout cleared on a stock bare-boot
+rerun that passed all three checks.
+
+The merged reader repeated the source, GNU-bytecode and rooted native WORD
+controls. The same-name uninterned-symbol print/read difference from GNU 31.1
+also occurs on untouched r102. Both GNU 31.1 builds ran the controls.
+
+The evaluator status/result readiness commit `3d2a9cfc4` stays local. Its
+payload was 12,147,525 bytes against 12,145,513 on untouched r102.
