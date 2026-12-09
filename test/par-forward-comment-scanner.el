@@ -45,3 +45,36 @@
       (goto-char (point-min))
       (prin1 (list 'mismatched-nesting (forward-comment 2) (point)))
       (terpri))))
+
+(with-temp-buffer
+  (emacs-lisp-mode)
+  (insert "code \";\"\n; first\n\n; second\n  ")
+  (let ((last (point-max)))
+    (prin1 (list 'backward-line (forward-comment -1) (point)
+                 (forward-comment -1) (point)
+                 (forward-comment -1) (point)))
+    (terpri)
+    (goto-char last)
+    (put-text-property 19 20 'syntax-table (string-to-syntax "."))
+    (let ((parse-sexp-lookup-properties t))
+      (prin1 (list 'backward-property (forward-comment -1) (point)))
+      (terpri))))
+
+(with-temp-buffer
+  (emacs-lisp-mode)
+  (setq-local syntax-propertize-function nil)
+  (insert "; comment\n")
+  (put-text-property 1 2 'syntax-table (string-to-syntax "."))
+  (dolist (lookup '(nil t))
+    (let ((parse-sexp-lookup-properties lookup))
+      (goto-char (point-max))
+      (prin1 (list 'backward-explicit-property lookup (forward-comment -1) (point)))
+      (terpri))))
+
+(with-temp-buffer
+  (emacs-lisp-mode)
+  (insert "\"one\n; two \\\" end\nthree\"\n; real\n")
+  (goto-char (point-min))
+  (forward-line 2)
+  (prin1 (list 'backward-escaped-quote (forward-comment -1) (point)))
+  (terpri))

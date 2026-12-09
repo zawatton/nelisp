@@ -7,3 +7,8 @@
 (property nil nil 1)
 (property t t 13)
 (mismatched-nesting nil 14)
+(backward-line t 19 t 10 nil 9)
+(backward-property t 19)
+(backward-explicit-property nil t 1)
+(backward-explicit-property t nil 10)
+(backward-escaped-quote t 6)

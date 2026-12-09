@@ -414,6 +414,7 @@ Like GNU `char-syntax' this ignores `syntax-table' text properties."
 (declare-function nelisp--syntax-pending-propertize "nelisp-stdlib-prelude" ())
 (declare-function nelisp--syntax-propertize-at "nelisp-stdlib-prelude" (pos))
 (defvar nelisp--syntax-propertize-limit)
+(defvar nelisp--syntax-plain-ascii)
 (defvar nelisp--chartab-lisp-epoch)
 
 (defvar emacs-syntax-table--parse-ascii-cache nil
@@ -820,6 +821,104 @@ BACKWARD supplies the target point for GNU's backward fence matching."
 
 (declare-function nelisp--forward-comment-1 nil (buf hi pos &optional table))
 
+(declare-function nelisp--cc03-escaped-p nil (text pos lo table))
+(declare-function nelisp--syntax-comment-before nil (table text lo hi pos))
+(declare-function nelisp--syntax-prepare-comment-cache nil ())
+
+(defun emacs-syntax-table--backward-code (table ascii text pos)
+  "Return the raw syntax at POS in TEXT for a native backward scan."
+  (emacs-syntax-table--parse-code
+   table ascii (aref text (1- pos))
+   (and parse-sexp-lookup-properties (get-text-property pos 'syntax-table))))
+
+(defun emacs-syntax-table--line-comment-before (table ascii text from lo hi)
+  "Return the unstyled comment start before newline FROM.
+Return nil when there is no comment and `:fallback' for mixed delimiters."
+  (let ((cursor from) start quote mixed done)
+    (while (and (> cursor lo) (not done))
+      (setq cursor (1- cursor))
+      (let ((raw (emacs-syntax-table--backward-code table ascii text cursor)))
+        (cond
+         ((= raw 12) (setq done t))
+         ((or (>= raw 65536) (= raw 14)) (setq start :fallback done t))
+         ((= raw 11)
+          (unless (nelisp--cc03-escaped-p text cursor lo table)
+            (if (or quote mixed)
+                (progn
+                  (nelisp--syntax-prepare-comment-cache)
+                  (setq start (nelisp--syntax-comment-before table text lo hi (1+ from))
+                        done t))
+              (setq start cursor))))
+         ((and (memq raw '(7 15))
+               (not (nelisp--cc03-escaped-p text cursor lo table)))
+          (let ((delimiter (if (= raw 15) t (aref text (1- cursor)))))
+            (cond ((null quote) (setq quote delimiter))
+                  ((eq quote delimiter) (setq quote nil))
+                  (t (setq mixed t))))))))
+    start))
+
+(defun emacs-syntax-table--backward-comment-1 (table ascii text pos lo hi)
+  "Skip whitespace and one plain line comment backward from POS.
+Return (POSITION . FOUND), or nil when a complex delimiter needs scanning."
+  (let (start done)
+    (while (and (> pos lo) (not done))
+      (let* ((at (1- pos))
+             (ch (aref text (1- at)))
+             (raw (emacs-syntax-table--backward-code table ascii text at))
+             (code (logand raw 255)))
+        (cond
+         ((and (= ch ?\n) (= raw 12))
+          (setq start (emacs-syntax-table--line-comment-before table ascii text at lo hi))
+          (if start (setq done t) (setq pos at)))
+         ((or (memq code '(12 14)) (/= (logand raw 524288) 0))
+          (setq start :fallback done t))
+         ((and (= code 0) (not (nelisp--cc03-escaped-p text at lo table)))
+          (setq pos at))
+         (t (setq done t)))))
+    (unless (eq start :fallback)
+      (cons (or start pos) (and start t)))))
+
+(defun emacs-syntax-table--backward-comment-complex (pos lo hi)
+  "Scan a complex comment backward from POS within LO and HI."
+  ;; GNU backward motion can begin inside a string or a nested comment.
+  ;; Check the possible terminators, ignoring quoted delimiters.
+  (let ((right pos) (cursor lo) candidate)
+    (while (and (> pos lo)
+                (memq (logand (emacs-syntax-table--entry-at (1- pos)) 255)
+                      '(0 12))
+                (or (= (logand (emacs-syntax-table--entry-at (1- pos)) 255) 12)
+                    (not (emacs-syntax-table--quoted-at-p (1- pos)))))
+      (setq pos (1- pos)))
+    (while (< cursor right)
+      (let ((start (emacs-syntax-table--comment-start cursor hi))
+            (code (logand (emacs-syntax-table--entry-at cursor) 255)))
+        (cond
+         (start
+          (let ((result (emacs-syntax-table--skip-comment cursor hi start right)))
+            (when (and (cdr result) (>= (car result) pos)
+                       (<= (car result) right)
+                       (not (and (>= (- (car result) 2) cursor)
+                                 (eq (emacs-syntax-table--comment-end
+                                      (- (car result) 2) hi (nth 1 start)) 2)
+                                 (emacs-syntax-table--quoted-at-p
+                                  (- (car result) 2)))))
+              (setq candidate cursor))
+            (setq cursor (if (or (not (cdr result)) (> (car result) right))
+                             (1+ cursor) (car result)))))
+         ((memq code '(9 10)) (setq cursor (+ cursor 2)))
+         ((memq code '(7 15))
+          (let ((end (1+ cursor)) (fence (char-after cursor)))
+            (while (and (< end right)
+                        (not (if (= code 15)
+                                 (= (logand (emacs-syntax-table--entry-at end) 255) 15)
+                               (eq (char-after end) fence))))
+              (setq end (+ end
+                           (if (memq (logand (emacs-syntax-table--entry-at end) 255)
+                                     '(9 10)) 2 1))))
+            (setq cursor (if (< end right) (1+ end) (1+ cursor)))))
+         (t (setq cursor (1+ cursor))))))
+    (cons (or candidate pos) (and candidate t))))
+
 (defun emacs-syntax-table-forward-comment (count)
   "Skip COUNT comments in the current buffer, returning t on completion.
 Use the current syntax table, including paired, fenced, styled and nested
@@ -828,10 +927,26 @@ comments.  Whitespace is skipped only while looking for the next comment."
     (signal 'wrong-type-argument (list 'fixnump count)))
   (let* ((remaining (abs count)) (pos (point)) (lo (point-min))
          (hi (point-max)) (done nil)
-         (buffer (and (> count 0) (fboundp 'nelisp--forward-comment-1)
+         (buffer (and (/= count 0) (fboundp 'nelisp--forward-comment-1)
                       (fboundp 'nelisp-buffer-p)
                       (nelisp-buffer-p (current-buffer)) (current-buffer)))
-         (table (and buffer (emacs-syntax-table-current))))
+         (table (and buffer (emacs-syntax-table-current)))
+         (text (and buffer (< count 0) (nelisp-buffer-string buffer)))
+         (propertize (and text (> pos lo)
+                          (let ((limit (nelisp--syntax-pending-propertize)))
+                            (and limit (< limit pos)))))
+         (parse-sexp-lookup-properties
+          (and parse-sexp-lookup-properties
+               (or propertize (not buffer) (nelisp-syntax-table-properties-p))))
+         (nelisp--syntax-plain-ascii nil)
+         (nelisp--syntax-propertize-limit nil)
+         ascii)
+    (when propertize
+      (nelisp--syntax-propertize-at (1- pos))
+      (setq table (emacs-syntax-table-current)
+            nelisp--syntax-propertize-limit nil))
+    (when (and text (not (bound-and-true-p comment-end-can-be-escaped)))
+      (setq ascii (emacs-syntax-table--parse-ascii-codes table)))
     (while (and (> remaining 0) (not done))
       (if (>= count 0)
           (let ((result
@@ -846,46 +961,12 @@ comments.  Whitespace is skipped only while looking for the next comment."
             (when result (setq pos (car result)))
             (if (cdr result) (setq remaining (1- remaining))
               (setq done t)))
-        ;; Find a completed comment ending at point or in its trailing
-        ;; whitespace.  GNU backward motion can begin inside a string or a
-        ;; nested comment, so do not exclude candidates based on outer parse
-        ;; state.  Quoted delimiters are skipped during the scan.
-        (let ((right pos) (cursor lo) candidate)
-          (while (and (> pos lo)
-                      (memq (logand (emacs-syntax-table--entry-at (1- pos)) 255)
-                            '(0 12))
-                      (or (= (logand (emacs-syntax-table--entry-at (1- pos)) 255) 12)
-                          (not (emacs-syntax-table--quoted-at-p (1- pos)))))
-            (setq pos (1- pos)))
-          (while (< cursor right)
-            (let ((start (emacs-syntax-table--comment-start cursor hi))
-                  (code (logand (emacs-syntax-table--entry-at cursor) 255)))
-              (cond
-               (start
-                (let ((result (emacs-syntax-table--skip-comment cursor hi start right)))
-                  (when (and (cdr result) (>= (car result) pos)
-                             (<= (car result) right)
-                             (not (and (>= (- (car result) 2) cursor)
-                                       (eq (emacs-syntax-table--comment-end
-                                            (- (car result) 2) hi (nth 1 start)) 2)
-                                       (emacs-syntax-table--quoted-at-p
-                                        (- (car result) 2)))))
-                    (setq candidate cursor))
-                  (setq cursor (if (or (not (cdr result)) (> (car result) right))
-                                   (1+ cursor) (car result)))))
-               ((memq code '(9 10)) (setq cursor (+ cursor 2)))
-               ((memq code '(7 15))
-                (let ((end (1+ cursor)) (fence (char-after cursor)))
-                  (while (and (< end right)
-                              (not (if (= code 15)
-                                       (= (logand (emacs-syntax-table--entry-at end) 255) 15)
-                                     (eq (char-after end) fence))))
-                    (setq end (+ end
-                                 (if (memq (logand (emacs-syntax-table--entry-at end) 255)
-                                           '(9 10)) 2 1))))
-                  (setq cursor (if (< end right) (1+ end) (1+ cursor)))))
-               (t (setq cursor (1+ cursor))))))
-          (if candidate (setq pos candidate remaining (1- remaining))
+        (let ((result (or (and ascii
+                               (emacs-syntax-table--backward-comment-1
+                                table ascii text pos lo hi))
+                          (emacs-syntax-table--backward-comment-complex pos lo hi))))
+          (setq pos (car result))
+          (if (cdr result) (setq remaining (1- remaining))
             (setq done t)))))
     (goto-char pos)
     (= remaining 0)))

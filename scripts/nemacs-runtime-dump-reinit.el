@@ -266,6 +266,9 @@ Tramp, Flycheck and Eat loads.")
                     backward-prefix-chars
                     nelisp--syntax-entry-at
                     nelisp--syntax-char-quoted-p
+                    emacs-syntax-table--backward-code
+                    emacs-syntax-table--line-comment-before
+                    emacs-syntax-table--backward-comment-1
                     nemacs-runtime-dump-reinit--standard-search-p
                     nemacs-runtime-dump-reinit--normalize-path
                     nemacs-runtime-dump-reinit--relocate
