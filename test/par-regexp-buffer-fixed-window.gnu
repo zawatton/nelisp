@@ -1,0 +1,8 @@
+(short-bound nil 2)
+(crossing-window 265 260 "dEF")
+(anchored t "dEF")
+(after-edit 547 542 "def")
+(miss nil t t)
+(narrowed t 3 5)
+(literal-at-point nil t 9)
+(literal-case-table t 16)

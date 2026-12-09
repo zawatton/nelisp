@@ -3654,6 +3654,49 @@ EAGER permits a first-search snapshot."
                 (= limit (1+ (aref buffer 14)))
                 (>= (aref buffer 14) (* 16 nlre--window-first))))))))
 
+(defvar nlre--nat-window-width-memo nil
+  "Width of the most recently checked native program, keyed by program identity.")
+
+(defun nlre--nat-window-width (program)
+  "Return the width of a program containing only ASCII literals and saves."
+  (let ((memo nlre--nat-window-width-memo))
+    (if (eq program (car memo)) (cdr memo)
+      (let* ((pc (* 4 nlre--nat-header)) (op (aref program pc)) (width 0))
+        (while (or (= op 2) (= op 9) (and (= op 1) (< (aref program (+ pc 4)) 128)))
+          (unless (= op 9) (setq width (1+ width)))
+          (setq pc (+ pc (if (= op 2) 12 8)) op (aref program pc)))
+        (let ((answer (and (= op 0) (> width 0) width)))
+          (setq nlre--nat-window-width-memo (cons program answer))
+          answer)))))
+
+(defun nlre--nat-bsearch-window (entry buffer point limit regexp noerror)
+  "Search a buffer that changed since its snapshot using bounded native windows."
+  (let ((width (nlre--nat-window-width (car entry))))
+    (if (or (null width) (> point limit)
+            (and case-fold-search (nlre--current-translate-table)))
+        t
+      (let ((start point) (end point) result)
+        (while (and (null result) (<= (+ start width) limit))
+          (setq end (min limit (+ start width nlre--window-first)))
+          (let ((text (buffer-substring-no-properties start end))
+                (length (- end start)))
+            (setq result (nlre--nat-run entry text 0 length nil length)))
+          ;; Restart with the positions that lack a full match-width window.
+          (unless result (setq start (1+ (- end width)))))
+        (cond
+         ((eq result t) t)
+         (result
+          (nlre--nat-publish (cdr entry) start)
+          ;; A recheck at the match start can use the normal bounded search
+          ;; without asking the next lookup to materialize the full text.
+          (setq nlre--last-buffer buffer nlre--nat-seen nil)
+          (let ((next (+ start (aref nlre--nat-caps 1))))
+            (aset buffer 12 (unless (= next (1+ (aref buffer 13))) next))
+            next))
+         ((null noerror) (signal 'search-failed (list regexp)))
+         ((eq noerror t) nil)
+         (t (aset buffer 12 (unless (= limit (1+ (aref buffer 13))) limit)) nil))))))
+
 (defun nlre--nat-bsearch (regexp bound noerror literal)
   "Native forward search from point.  Return t when declined."
   (let ((b nelisp--current-buffer))
@@ -3673,7 +3716,10 @@ EAGER permits a first-search snapshot."
                  (pmax (1+ (aref b 14)))
                  (lim (if bound (min bound pmax) pmax))
                  (text (nlre--nat-forward-text b regexp entry pt lim)))
-            (if (null text) t
+            (if (null text)
+                (if (and (> pt 1) (= (aref (car entry) (* 4 nlre--nat-header)) 9))
+                    (nlre--nat-bsearch-window entry b pt lim regexp noerror)
+                  t)
               (let ((r (progn
                          (unless (= 0 (logand (aref (car entry) 8) 16)) (nlre--nat-syn-ensure))
                          (nlre--nat-run-buffer entry b text (1- pt) (1- lim) nil))))
