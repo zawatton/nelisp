@@ -700,7 +700,11 @@ The backend SGR layer dispatches on the descriptor shape."
          (base (if fallback-mode-line
                    registry
                  (if recalculated-current
-                     (emacs-redisplay--face-merge-plists defaults registry)
+                     ;; A freshly recalculated frame already selected the
+                     ;; matching display clause.  Reusing REGISTRY or the
+                     ;; first entry from DEFAULTS can reintroduce attributes
+                     ;; from an earlier grayscale/mono clause.
+                     gnu
                    (or registry defaults)))))
     (if fallback-mode-line
         (if (emacs-redisplay--gnu-color-frame-p frame)
@@ -892,6 +896,23 @@ SEEN prevents loops in cyclic face inheritance."
           (unless (memq face faces) (push face faces))))
       (nreverse faces)))
    (t nil)))
+
+(defun emacs-redisplay--face-spec-has-current-recalc-p (spec)
+  "Whether SPEC contains a face whose current defface spec was recalculated.
+The upstream face registry stores process-wide attributes, which can still
+reflect a provisional mono display class.  For a frame-recalculated face,
+`emacs-redisplay--face-resolve-spec' has the authoritative frame-specific
+attributes and should take precedence over that stale upstream cascade."
+  (and (hash-table-p emacs-redisplay--face-recalculated-specs)
+       (cl-some
+        (lambda (face)
+          (let ((recorded
+                 (gethash face emacs-redisplay--face-recalculated-specs
+                          'emacs-redisplay--no-recalculated-face-spec)))
+            (and (not (eq recorded
+                          'emacs-redisplay--no-recalculated-face-spec))
+                 (equal recorded (get face 'face-defface-spec)))))
+        (emacs-redisplay--face-spec-symbols spec))))
 
 (defun emacs-redisplay--remember-visible-text-faces (window matrix)
   "Record face symbols used by text glyphs in WINDOW's MATRIX."
@@ -1171,7 +1192,10 @@ This API is the Phase 3.B.1 face-realize MVP per Doc 43 v2 §2.4."
       (cond
        ((not (eq cached 'miss)) cached)
        (t
-        (let* ((upstream (and (fboundp 'nelisp-face-resolve)
+        (let* ((upstream (and (not
+                              (emacs-redisplay--face-spec-has-current-recalc-p
+                               spec))
+                              (fboundp 'nelisp-face-resolve)
                               (condition-case _err
                                   (nelisp-face-resolve spec)
                                 (error nil))))
