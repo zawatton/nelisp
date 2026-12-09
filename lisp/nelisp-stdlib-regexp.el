@@ -3136,10 +3136,16 @@ an ASCII literal are tested with the same canonical ASCII set bitmap."
   (let ((program (make-string (* 4 (length words)) 0))
         (index 0))
     (dolist (word words)
-      (aset program index (logand word 255))
-      (aset program (+ index 1) (logand (/ word 256) 255))
-      (aset program (+ index 2) (logand (/ word 65536) 255))
-      (aset program (+ index 3) (/ word 16777216))
+      ;; Opcodes and ASCII operands fit in one byte. The output's initial
+      ;; zeros already represent their high bytes and unused fastmap words.
+      (if (< word 256)
+          (unless (= word 0) (aset program index word))
+        (aset program index (logand word 255))
+        (aset program (+ index 1) (logand (ash word -8) 255))
+        (when (>= word 65536)
+          (aset program (+ index 2) (logand (ash word -16) 255))
+          (when (>= word 16777216)
+            (aset program (+ index 3) (ash word -24)))))
       (setq index (+ index 4)))
     program))
 
