@@ -29,10 +29,8 @@ The emitter independently uses the ordered imports of its GNU ABI profile.")
   "Primitive name to original arity, for the native compiler.")
 
 (defvar comp-deferred-pending-h (make-hash-table :test 'eq))
-(defvar comp-eln-to-el-h (make-hash-table :test 'equal))
 (defvar comp-installed-trampolines-h (make-hash-table))
 (defvar native-comp-enable-subr-trampolines nil)
-(defvar comp-loaded-comp-units-h (make-hash-table :test 'equal :weakness 'value))
 (defvar comp-file-preloaded-p nil)
 (defvar comp-sanitizer-active nil)
 (defvar comp--\#$ "#$")
@@ -65,22 +63,12 @@ The emitter independently uses the ordered imports of its GNU ABI profile.")
   (let ((comp-running-batch-compilation t))
     (apply final arguments)))
 
-(defun nelisp-comp--record-probe ()
-  (let* ((stamp (nelisp--native-probe-stamp))
-         (temporary (make-temp-file "nelisp-probe-stamp-")))
-    (unwind-protect
-        (rename-file temporary stamp t)
-      (when (file-exists-p temporary) (delete-file temporary)))))
-
 (defun nelisp-comp--initialize-backend ()
   "Enable the backend after a successful probe in a compiler worker."
   (when (or (native-comp-available-p)
             (and (nelisp--native-loader-p)
                  (executable-find "ld")
-                 (condition-case nil (nelisp-comp--probe) (error nil))
-                 (progn
-                   (condition-case nil (nelisp-comp--record-probe) (file-error nil))
-                   t)))
+                 (condition-case nil (nelisp-comp--probe) (error nil))))
     (provide 'native-compile)
     t))
 

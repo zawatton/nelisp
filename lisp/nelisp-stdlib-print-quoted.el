@@ -3,7 +3,7 @@
 (require 'nelisp-bytecode-compiler-input-dialect)
 (defvar nelisp-stdlib-print-quoted--owners
   (mapcar (lambda (name) (cons name (symbol-function name)))
-          '(nelisp-bytecode-compiler-input-dialect eval boundp symbol-function)))
+          '(nelisp-bytecode-compiler-input-dialect set-default boundp symbol-function)))
 ;;;###autoload
 (defun nelisp-stdlib-print-quoted-install ()
   "Declare GNU's true quoted-printing default and preserve existing values.
@@ -18,10 +18,8 @@ The genuine cl-print consumer owns its abbreviation semantics."
     (if (not (eq (plist-get evidence :runtime-evidence) 'standalone-build-verified))
         (if (boundp 'print-quoted) 'preserved
           (error "GNU print-quoted owner unavailable"))
-      ;; GNU31 src/print.c:2952–2955, SHA256
-      ;; a4d3613dd97297cb4a9b682f0fbe5a86d3ae1ac9a1a07bddaf6da970b28f0a85.
-      ;; DEFVAR_BOOL declares a special variable; print_quoted = true.
-      (let ((existing (boundp 'print-quoted)))
-        (eval '(defvar print-quoted t) nil)
-        (if existing 'preserved 'installed)))))
+      (if (boundp 'print-quoted) 'preserved
+        ;; The common prelude has already declared it special.
+        (set-default 'print-quoted t)
+        'installed))))
 (provide 'nelisp-stdlib-print-quoted)

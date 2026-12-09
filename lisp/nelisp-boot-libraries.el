@@ -20,11 +20,11 @@
                            (equal file (nth 1 entry))))
         entry))))
 
-(defvar nelisp-boot-library-authoritative '("cl-lib" "help-mode")
+(defvar nelisp-boot-library-authoritative '("cl-lib" "cl-extra" "help-mode")
   "Providers that win over any same-named file found on `load-path'.
 GNU cl-lib.el is the implementation; a bundle copy of the name (the nelisp-emacs
-foundation shim) must not answer `(require \'cl-lib)'.  An explicit path still
-loads that file.")
+foundation shim) must not answer `(require \'cl-lib)'.  The bundled cl-extra
+defers Help setup.  An explicit path still loads that file.")
 
 (defun nelisp-boot-library-entry (file)
   "Return FILE's bundled provider when no ordinary source resolves.

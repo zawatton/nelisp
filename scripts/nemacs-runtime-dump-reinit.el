@@ -134,6 +134,12 @@ the Lisp watcher registry."
     emacs-keymap-builtins--description-events emacs-keymap-keymap-prompt
     emacs-load--artifact-source-char-at
     emacs-load--artifact-source-skip-ws-comments
+    ;; Prepare the load entry and its native swap helpers before user init.
+    load nelisp--load-resolved-file emacs-load--try-eln emacs-load--find-eln
+    emacs-load--load-eln emacs-load--eln-cache-dirs
+    emacs-load--eln-name emacs-load--eln-source-identity native-elisp-load
+    emacs-load--eln-source emacs-load--eln-stems emacs-load--eln-directory-stamp
+    emacs-cc-comp-2--leaf-stamp emacs-cc-comp-2--publish
     emacs-process-posix-spawn-discard files--last-extension-dot make-list
     mode-line-eol-desc mode-line-frame-control mode-line-window-control
     nelisp--apropos-filter nelisp--compare-case-context

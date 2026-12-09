@@ -41511,7 +41511,7 @@ bytes are written into a fresh 8-byte buffer instead."
            (nl_alloc_symbol buf 14 fn)
            (bf_apply_named_1 env fn arg ignored)
            0))))
-    (defun bf_lh_attach_stream_var (env name)
+    (defun bf_lh_attach_stream_entry (env entry)
       ;; The full loader binds both nelisp--lh-file and current-load-list.
       ;; GNU's LOADHIST_ATTACH pushes directly on that list even if Lisp
       ;; changes load-file-name. Segmented bootstrap loads still select lists.
@@ -41529,14 +41529,56 @@ bytes are written into a fresh 8-byte buffer instead."
                 (if (or (= entries 0) (= entries 2)) 0
                   (seq
                    (bf_set_dynamic_value env symbol
-                     (nelisp_cons_construct_w name entries 0))
+                     (nelisp_cons_construct_w entry entries 0))
                    1)))))))))
     (defun bf_lh_note_var (env name)
       (if (if (= (logand (heap-read-u64 env 112)
                          ,nelisp-standalone--compiled-load-flag) 0)
-              1 (= (bf_lh_attach_stream_var env name) 0))
+              1 (= (bf_lh_attach_stream_entry env name) 0))
           (bf_lh_note env name 3255381746650998126 125762920081516)
         0))
+    (defun bf_compiled_defalias_fx_work_p (env name)
+      (let* ((view (nl_call_scratch env)))
+        (seq
+         (sexp-write-symbol-lit view "nelisp--fx-recording")
+         (if (/= (nl_sym_find_value_w env (nl_symobj_of view) 0) 3) 1
+           (seq
+            (sexp-write-symbol-lit view "nelisp--fx-compiled-ok")
+            (if (/= (nl_sym_find_value_w env (nl_symobj_of view) 0) 3) 1
+              (seq
+               (sexp-write-symbol-lit view "nelisp--fx-waiting")
+               (let* ((waiting (nl_sym_find_value_w env (nl_symobj_of view) 0)))
+                 (if (= (bf_hash_table_p_raw waiting) 0) 1
+                   (if (= (nl_ht_find_in waiting name) 0) 0 1))))))))))
+    (defun bf_compiled_defalias_w (quoted rest env)
+      ;; GNU Fdefalias attaches history before Ffset. Bytecode has no
+      ;; closure body for FX to register. Keep the normal path for advice,
+      ;; redefinitions, early recording, or FX callers waiting for NAME.
+      (if (and (= (nl_val_tag quoted) 7)
+               (= (nl_cons_cdr_word rest) 3)
+               (= (nl_val_tag (nl_cons_car_word rest)) 17))
+          (let* ((head (nl_cons_car_word quoted))
+                 (operand (nl_cons_cdr_word quoted)))
+            (if (and (= (nl_val_tag head) 4) (= (sexp-name-eq head "quote") 1)
+                     (= (logand (heap-read-u64 env 112) (nl_n3_special_bit head)) 0)
+                     (= (nl_val_tag operand) 7) (= (nl_cons_cdr_word operand) 3))
+                (let* ((name (nl_cons_car_word operand)))
+                  (if (and (= (nl_so_p name) 1) (= (nl_val_tag name) 4)
+                           (= (nl_pl_read name) 3)
+                           (= (bf_fboundp_value_w name env) 3)
+                           (= (bf_compiled_defalias_fx_work_p env name) 0))
+                      (let* ((view (nl_call_scratch env)))
+                        (seq
+                         (sexp-write-symbol-lit view "defun")
+                         (if (= (bf_lh_attach_stream_entry env
+                                   (nelisp_cons_construct_w (nl_symobj_of view) name 0)) 0)
+                             2
+                           (if (= (nl_apply_do_fset_w
+                                   (nelisp_cons_construct_w name rest 0) env 0) 0)
+                               0 name))))
+                    2))
+              2))
+        2))
     (defun bf_apply_named_1 (env sym arg out)
       ;; Apply the function named SYM to the one argument ARG (a view that the
       ;; caller keeps alive): 0 with OUT untouched when SYM has no function.
@@ -50701,9 +50743,8 @@ from the patched combiner-cons (see `nelisp-standalone--patch-combiner-cons').")
      2))
 
 (defconst nelisp-standalone--sf-defalias
-  '(defun nl_sf_defalias (args env out _pad)
-     ;; Route definitions through the Lisp helper so explicit autoload loads
-     ;; can log defalias/defun history while raw fset remains untracked.
+  `(defun nl_sf_defalias_w (args env _pad _pad1)
+     ;; The Lisp path also tracks definitions during autoload transactions.
      (if (= (sexp-tag args) 7)
          (let* ((raw_nf_ptr (nl_cons_car_word args))
                 (nf_ptr (if (and (= (nl_val_tag raw_nf_ptr) 19)
@@ -50712,22 +50753,28 @@ from the patched combiner-cons (see `nelisp-standalone--patch-combiner-cons').")
                           raw_nf_ptr))
                 (rest_ptr (nl_cons_cdr_word args)))
            (if (= (sexp-tag rest_ptr) 7)
-               (let* ((df_ptr (nl_cons_car_word rest_ptr))
-                      (pbuf (alloc-bytes 8 1)) (helper_sym (alloc-bytes 32 8))
-                      (nil_ptr (alloc-bytes 32 8))
-                      (args_tail (alloc-bytes 32 8))
-                      (call_args (alloc-bytes 32 8))
-                      (form (alloc-bytes 32 8)))
-                 (seq
-                  (ptr-write-u64 pbuf 0 8387236764601642094)
-                  (nl_alloc_symbol pbuf 8 helper_sym)
-                  (nl_cons_write_nil nil_ptr)
-                  (nelisp_cons_construct df_ptr nil_ptr args_tail)
-                  (nelisp_cons_construct nf_ptr args_tail call_args)
-                  (nelisp_cons_construct helper_sym call_args form)
-                  (nelisp_eval_call form env out)))
-             1))
-       1)))
+               (let* ((compiled-result
+                       (if (= (logand (heap-read-u64 env 112)
+                                     ,nelisp-standalone--compiled-load-flag) 0)
+                           2
+                         (bf_compiled_defalias_w nf_ptr rest_ptr env))))
+                 (if (/= compiled-result 2) compiled-result
+                   (let* ((df_ptr (nl_cons_car_word rest_ptr))
+                          (pbuf (alloc-bytes 8 1)) (helper_sym (alloc-bytes 32 8))
+                          (nil_ptr (alloc-bytes 32 8))
+                          (args_tail (alloc-bytes 32 8))
+                          (call_args (alloc-bytes 32 8))
+                          (form (alloc-bytes 32 8)))
+                     (seq
+                      (ptr-write-u64 pbuf 0 8387236764601642094)
+                      (nl_alloc_symbol pbuf 8 helper_sym)
+                      (nl_cons_write_nil nil_ptr)
+                      (nelisp_cons_construct df_ptr nil_ptr args_tail)
+                      (nelisp_cons_construct nf_ptr args_tail call_args)
+                      (nelisp_cons_construct helper_sym call_args form)
+                      (nelisp_eval_call_w form env 0)))))
+             0))
+       0)))
 
 ;; `defvaralias' for the reader's native evaluator.  THE nelix GATES,
 ;; PART 2 (tools/ai/gates.expected): `nelix-core.el:95' calls ordinary,
@@ -51323,6 +51370,7 @@ Keeps lisp/ pristine (mirrors `--patch-combiner-apply')."
                 (push nelisp-standalone--sp-eq-cl-defun out)
                 (push nelisp-standalone--sf-cl-defun out)
                 (push nelisp-standalone--sf-defalias out)
+                (push (nelisp-standalone--sf-word-adapter 'nl_sf_defalias) out)
                 (dolist (helper nelisp-standalone--sf-defvaralias)
                   (push helper out))
                 (push nelisp-standalone--sf-defmacro out)

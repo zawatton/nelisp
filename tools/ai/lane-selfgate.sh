@@ -20,6 +20,7 @@
 #   par      every par row runs against the baked runtime dump and matches
 #            its .gnu golden (tools/ai/selfgate/run-par-dump-rows.py); rows
 #            that passed on BASE_REF and fail here are reported as LOST
+#   bare     cl-subseq and both artifact compiler kinds in a fresh bare boot
 #   size     make binary-size-ratchet
 #   unsafe   make unsafe-inventory
 #   ir       every row in tools/ai/selfgate/ir-baseline.tsv (row sk loads a
@@ -111,6 +112,14 @@ EOF
   else note "ok par ($(tail -1 "$work/par.log"))"; fi
 fi
 
+# --- bare boot ------------------------------------------------------------
+if bash tools/ai/selfgate/run-bare-boot-rows.sh "$PWD" "$PWD/target/nelisp" > "$work/bare.log" 2>&1; then
+  note "ok bare boot ($(awk '/^PASS / { print $2 }' "$work/bare.log" | paste -sd ' '))"
+else
+  fail "bare boot: $(awk '/^FAIL / { print $2 }' "$work/bare.log" | paste -sd ' ')"
+  cat "$work/bare.log" >&2
+fi
+
 # --- size and unsafe ------------------------------------------------------
 # The repository ratchets can already be red on the base (stale baselines),
 # so the lane is judged against the base's measured values, recorded in
@@ -178,10 +187,11 @@ ir_once() {
       valgrind --tool=callgrind --callgrind-out-file=/dev/null target/nelisp \
       --cold-load-from build/nemacs-runtime.dump \
       --eval "(progn (nemacs-runtime-dump-reinit) (load \"$PWD/tools/ai/selfgate/ir-rows.el\" nil t t)$extra (selfgate-run))" \
-      </dev/null 2>&1 ) | awk -v row="$1" '
+      </dev/null 2>&1 ) | awk -v row="$1" -v policy="${3:-}" '
       /^ELD-COMPLETE$/ { complete = 1 }
+      /^IR-ROW-COMPLETE$/ { verified = 1 }
       /refs:/ { gsub(",", "", $NF); refs = $NF }
-      END { if (row != "eld" || complete) print refs }'
+      END { if ((row != "eld" || complete) && (policy == "" || verified)) print refs }'
 }
 # Row sk loads generated sources; generate them outside the measured process.
 export SELFGATE_SKDIR=$work/sk
@@ -197,10 +207,19 @@ for index in range(300):
     extension = "el" if index % 2 == 0 else "elc"
     (directory / f"file-{index:03d}.{extension}").touch()
 PY
+if grep -q $'^ldsw\t' tools/ai/selfgate/ir-baseline.tsv; then
+  export SELFGATE_LDSWDIR=$work/ldsw
+  mkdir -p "$SELFGATE_LDSWDIR" "$work/ldsw-home" "$work/ldsw-tmp"
+  ( HOME="$work/ldsw-home" TMPDIR="$work/ldsw-tmp" taskset -c "${cpus%%[,-]*}" \
+      target/nelisp --cold-load-from build/nemacs-runtime.dump \
+      --eval "(progn (nemacs-runtime-dump-reinit) (load \"$PWD/tools/ai/selfgate/ir-ldsw-row.el\" nil t t) (selfgate-ldsw-prepare) (princ \"LDSW-READY\\n\"))" \
+      </dev/null > "$work/ldsw.log" 2>&1 )
+  grep -qx 'LDSW-READY' "$work/ldsw.log" || fail "ir: could not compile the ldsw fixture"
+fi
 irtab=$work/ir.tsv; : > "$irtab"
-while IFS=$'\t' read -r row n baseline; do
+while IFS=$'\t' read -r row n baseline policy; do
   case "$row" in ''|'#'*) continue;; esac
-  a=$(ir_once "$row" 0); b=$(ir_once "$row" "$n")
+  a=$(ir_once "$row" 0 "$policy"); b=$(ir_once "$row" "$n" "$policy")
   if [ -z "$a" ] || [ -z "$b" ]; then fail "ir: $row did not run"; continue; fi
   per=$(( (b - a) / n ))
   pct=$(awk -v p="$per" -v q="$baseline" 'BEGIN{printf "%+.2f", (p-q)*100/q}')
@@ -208,7 +227,7 @@ while IFS=$'\t' read -r row n baseline; do
   is_target=0; for t in $targets; do [ "$t" = "$row" ] && is_target=1; done
   if [ $is_target = 1 ]; then
     awk -v p="$per" -v q="$baseline" 'BEGIN{exit !(p < q)}' || fail "ir: target $row did not drop ($per vs $baseline Ir)"
-  else
+  elif [ "$policy" != report ]; then
     awk -v p="$per" -v q="$baseline" 'BEGIN{exit !(p <= q*1.003)}' || fail "ir: $row $pct% ($per vs $baseline Ir), limit +0.3%"
   fi
 done < tools/ai/selfgate/ir-baseline.tsv
