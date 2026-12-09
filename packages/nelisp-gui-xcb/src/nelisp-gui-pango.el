@@ -3122,11 +3122,30 @@ is kept; only an unset (nil or 0) width becomes the frame's realized one."
         (cons (min left bar-x) (max right (+ bar-x bar-width)))
       (cons left right))))
 
+(defun nelisp-gui-pango--echo-face-property-p (text property length)
+  "Whether TEXT has a non-nil PROPERTY value before LENGTH."
+  (or (and (> length 0) (get-text-property 0 property text))
+      (let ((next (and (> length 0)
+                       (next-single-property-change 0 property text length))))
+        (and next (< next length) (get-text-property next property text)))))
+
+(defun nelisp-gui-pango--echo-face-properties-p (text)
+  "Whether TEXT has any `face' or `font-lock-face' values."
+  (let ((length (length text)))
+    (or (nelisp-gui-pango--echo-face-property-p text 'face length)
+        (nelisp-gui-pango--echo-face-property-p text 'font-lock-face length))))
+
 (defun nelisp-gui-pango--echo-rows (text columns &optional pixel-capacity)
   "Wrap TEXT into rows of COLUMNS display cells and PIXEL-CAPACITY."
   (let ((rows nil) (row "") (used 0) (pixel-used 0)
-        (columns (max 1 columns)))
-    (dolist (char (string-to-list text))
+        (columns (max 1 columns))
+        (index 0) (length (length text))
+        (styled (nelisp-gui-pango--echo-face-properties-p text)))
+    (while (< index length)
+      (let* ((char (aref text index))
+            (piece (if styled
+                       (substring text index (1+ index))
+                     (string char))))
       (if (= char ?\n)
           (setq rows (cons row rows) row "" used 0 pixel-used 0)
         (let* ((char-width (if (fboundp 'char-width)
@@ -3153,9 +3172,10 @@ is kept; only an unset (nil or 0) width becomes the frame's realized one."
                                 pixel-advance)))
           (when overflow
             (setq rows (cons row rows) row "" used 0 pixel-used 0))
-          (setq row (concat row (string char))
+          (setq row (concat row piece)
                 used (+ used advance)
                 pixel-used (+ pixel-used pixel-advance)))))
+      (setq index (1+ index)))
     (nreverse (cons row rows))))
 
 (defun nelisp-gui-pango--echo-display-rows
@@ -3167,6 +3187,33 @@ is kept; only an unset (nil or 0) width becomes the frame's realized one."
                 (nelisp-gui-pango--echo-rows text columns pixel-capacity))
                (t (list (truncate-string-to-width text columns))))))
     (last rows (max 1 height))))
+
+(defun nelisp-gui-pango--paint-echo-line (r line columns)
+  "Paint LINE in R, preserving any `face' or `font-lock-face' runs."
+  (let ((length (length line)))
+    (if (nelisp-gui-pango--echo-face-properties-p line)
+        (let ((position 0) (column 0))
+          (while (< position length)
+            (let* ((face (or (get-text-property position 'face line)
+                             (get-text-property position 'font-lock-face line)))
+                   (face-end (or (next-single-property-change
+                                  position 'face line length)
+                                 length))
+                   (font-lock-end (or (next-single-property-change
+                                       position 'font-lock-face line length)
+                                      length))
+                   (end (min face-end font-lock-end))
+                   (text (substring-no-properties line position end))
+                   (cells (string-width text)))
+              (when (> cells 0)
+                (nelisp-gui-pango-run
+                 r text (and face (emacs-redisplay-realize-face face))
+                 column 0 cells))
+              (setq column (+ column cells)
+                    position end))))
+      ;; Keep the common message path to one plain run with the same
+      ;; no-property copy that was used before styled echo text was handled.
+      (nelisp-gui-pango-run r (substring-no-properties line) nil 0 0 columns))))
 
 (defun nelisp-gui-pango--paint-echo-area (r frame)
   "Paint the echo area text in FRAME's inactive minibuffer window.
@@ -3206,8 +3253,7 @@ is active; the window list leaves that window out, so draw it here."
           (cl-loop for line in rows for row-index from 0 do
                    (let ((nelisp-gui-pango--body-y-offset
                           (+ top (* row-index nelisp-gui-pango-line-height))))
-                     (nelisp-gui-pango-run r (substring-no-properties line)
-                                           nil 0 0 columns))))))))
+                     (nelisp-gui-pango--paint-echo-line r line columns))))))))
 
 (defun nelisp-gui-pango--special-glyph-pixel-width (char)
   "Return CHAR's realized default-face advance, with a cell fallback."
