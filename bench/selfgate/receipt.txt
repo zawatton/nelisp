@@ -1,130 +1,158 @@
 selfgate-receipt v1
 status: FAIL
-tree: a2cd7d7ae0b099beb60393f7bb9f1db7fae3ede9
-commit: e940b4ee5906eebb5eae1364b577f83ee15f123e
-base: 31513329da5888471a5e2cc12e60d5f22805f9ac
+tree: 67f117b2dd5d8ce93e074bd8d3899949765e9b5d
+commit: 2e4b7b05b421141b9a1a2abd58ae75c994415b9d
+base: bbd674d480b7145808e944ba98c14bf6ea539e00
 targets: none
-date: 2026-12-09T02:11Z
+date: 2026-12-09T07:57Z
 ok vendor
 ok rust
 ok pins
 ok goldens (2 checked with GNU Emacs 31.1)
-ok par (ROWS=348 MATCH=345)
-ok size (payload 12121047, base 12142181, delta -21134)
+ok par (ROWS=355 MATCH=352)
+ok bare boot (bare-cl-subseq bare-compile-nelc bare-compile-neln)
+FAIL size: payload 12145513 bytes > base 12142181 + 128
 ok unsafe (4 <= base 4)
-FAIL ir: fa +0.31% (136181 vs 135755 Ir), limit +0.3%
-FAIL ir: aca +28.13% (614987217 vs 479974354 Ir), limit +0.3%
-FAIL ir: dcl +44.16% (3149112 vs 2184428 Ir), limit +0.3%
-FAIL ir: dcl-eval +76.02% (5053050 vs 2870738 Ir), limit +0.3%
-FAIL ir: cic +0.88% (9490666 vs 9408258 Ir), limit +0.3%
-FAIL ir: tbi +1.10% (16221799 vs 16045666 Ir), limit +0.3%
-FAIL ir: maw +2.65% (54294752 vs 52891904 Ir), limit +0.3%
-ir rows: mapc -0.00% la +0.06% vp +0.08% hp +0.00% sm -0.01% dv +0.08% fa +0.31% sl -0.05% pe -0.10% native-fx +0.03% df +0.00% rd +0.00% ri +0.00% sf +0.01% mc -0.00% bs -1.46% pp -1.01% fs -0.39% fl -0.17% jp -0.00% js +0.05% sk -0.64% cs +0.00% fw -0.21% bw -0.20% cap +0.00% wtb +0.01% blv +0.00% dfv +0.00% wlp +0.00% to +0.01% spp +0.00% cmps +0.01% csv -0.07% gcp -0.01% cup -0.01% ucj +0.00% pbs -0.02% pbb -0.03% ac +0.00% ap +0.00% cb +0.00% fx +0.02% sps -2.27% aca +28.13% apr -0.24% fne -0.03% smf -2.45% smg -1.63% dcl +44.16% dcl-eval +76.02% dcl-elc -13.38% tadd +0.00% tsub +0.00% cpt +0.04% cpl +0.01% cic +0.88% cob -0.00% rmj -0.03% rmj4 -0.00% rcj -0.03% pps +0.00% ppc +0.06% dvr -1.75% dcn -1.74% sfa -0.20% fss -0.08% fxw -31.48% tbi +1.10% fxi -8.33% ad -0.75% cdv -0.20% cdf -0.07% cdl -0.11% trl +0.30% rhk -0.18% efd +0.12% dfr -2.89% sle +0.23% eld -0.39% cdr -0.23% md5l +0.02% maw +2.65% cmdp -0.85% fsx -0.00% mle +0.16%
+FAIL ir: fa +0.32% (136182 vs 135752 Ir), limit +0.3%
+FAIL ir: aca +28.14% (615032117 vs 479950932 Ir), limit +0.3%
+FAIL ir: dcl +51.16% (2856286 vs 1889524 Ir), limit +0.3%
+FAIL ir: dcl-eval +84.79% (4761177 vs 2576573 Ir), limit +0.3%
+FAIL ir: dcl-elc +177.29% (264729160 vs 95469254 Ir), limit +0.3%
+FAIL ir: cic +1.10% (9504793 vs 9401309 Ir), limit +0.3%
+FAIL ir: tbi +1.08% (16221629 vs 16048624 Ir), limit +0.3%
+FAIL ir: maw +2.65% (54391966 vs 52987726 Ir), limit +0.3%
+FAIL ir: rqtr +60.38% (2544094017 vs 1586244840 Ir), limit +0.3%
+ir rows: mapc +0.00% la +0.08% vp +0.00% hp +0.00% sm +0.02% dv -0.01% fa +0.32% sl +0.00% pe -0.04% native-fx +0.00% df -0.00% rd +0.00% ri +0.00% sf +0.01% mc -0.00% bs -1.46% pp -1.02% fs -0.41% fl -0.17% jp +0.01% js -0.04% sk -0.66% cs +0.00% fw -0.21% bw -0.19% cap -0.01% wtb +0.00% blv +0.00% dfv +0.00% wlp +0.00% to +0.00% spp -0.01% cmps +0.01% csv +0.01% gcp -0.01% cup -0.01% ucj +0.00% pbs -0.02% pbb -0.04% ac +0.00% ap +0.00% cb +0.00% fx +0.00% sps -2.11% aca +28.14% apr -0.20% fne -0.03% smf -2.46% smg -1.63% dcl +51.16% dcl-eval +84.79% dcl-elc +177.29% tadd -0.00% tsub +0.01% cpt +0.00% cpl -0.07% cic +1.10% cob -0.00% rmj +0.03% rmj4 -0.00% rcj -0.01% pps +0.01% ppc +0.05% dvr -1.75% dcn -1.74% sfa -0.21% fss -0.06% fxw -31.48% tbi +1.08% fxi -8.33% ad -0.75% cdv -0.25% cdf -0.05% cdl -0.14% trl +0.29% rhk -0.17% efd +0.12% dfr -2.86% sle +0.22% eld -0.37% cdr -0.27% md5l -0.00% maw +2.65% cmdp -0.90% fsx -0.01% mle +0.16% ld400 -0.17% ld1 -4.37% rqtr +60.38% ldsw -29.30% ldn1 +0.54%
 ir-table:
-  mapc	81192	81191	-0.00
-  la	62462	62497	+0.06
-  vp	1301	1302	+0.08
+  mapc	81195	81197	+0.00
+  la	62461	62509	+0.08
+  vp	1302	1302	+0.00
   hp	1341	1341	+0.00
-  sm	12894	12893	-0.01
-  dv	8393	8400	+0.08
-  fa	135755	136181	+0.31
-  sl	1918	1917	-0.05
-  pe	463181	462709	-0.10
-  native-fx	3389	3390	+0.03
-  df	614190	614203	+0.00
-  rd	37574718148	37575036868	+0.00
-  ri	1897128849	1897134302	+0.00
-  sf	766075206	766139153	+0.01
-  mc	363147760	363146838	-0.00
-  bs	97607914	96183289	-1.46
-  pp	14984346	14833084	-1.01
-  fs	241884174	240938212	-0.39
-  fl	1288754813	1286591114	-0.17
-  jp	151513671	151506386	-0.00
-  js	84960258	85006244	+0.05
-  sk	794302294	789184162	-0.64
+  sm	12892	12895	+0.02
+  dv	8395	8394	-0.01
+  fa	135752	136182	+0.32
+  sl	1918	1918	+0.00
+  pe	463021	462853	-0.04
+  native-fx	3389	3389	+0.00
+  df	614211	614202	-0.00
+  rd	37574725021	37575030467	+0.00
+  ri	1897128569	1897156853	+0.00
+  sf	766075032	766131269	+0.01
+  mc	363147099	363147095	-0.00
+  bs	97602063	96181864	-1.46
+  pp	14984540	14832424	-1.02
+  fs	241913757	240931919	-0.41
+  fl	1288703966	1286514323	-0.17
+  jp	151506369	151517345	+0.01
+  js	84959357	84921577	-0.04
+  sk	794274807	789053634	-0.66
   cs	14796	14796	+0.00
-  fw	39676	39592	-0.21
-  bw	40009	39929	-0.20
-  cap	788500	788525	+0.00
-  wtb	1468998	1469191	+0.01
+  fw	39701	39618	-0.21
+  bw	40016	39939	-0.19
+  cap	788810	788767	-0.01
+  wtb	1469142	1469189	+0.00
   blv	14541	14541	+0.00
   dfv	12894	12894	+0.00
   wlp	12065	12065	+0.00
-  to	7844	7845	+0.01
-  spp	11211	11211	+0.00
-  cmps	51454	51461	+0.01
-  csv	125596	125514	-0.07
+  to	7845	7845	+0.00
+  spp	11211	11210	-0.01
+  cmps	51453	51457	+0.01
+  csv	125763	125771	+0.01
   gcp	41190	41187	-0.01
-  cup	47285	47281	-0.01
+  cup	47286	47282	-0.01
   ucj	8001	8001	+0.00
-  pbs	676477	676375	-0.02
-  pbb	12767458	12763953	-0.03
+  pbs	676580	676425	-0.02
+  pbb	12770428	12765798	-0.04
   ac	7094	7094	+0.00
   ap	2049	2049	+0.00
-  cb	680	680	+0.00
-  fx	4023	4024	+0.02
-  sps	99698	97433	-2.27
-  aca	479974354	614987217	+28.13
-  apr	10769002	10743367	-0.24
-  fne	82086	82065	-0.03
-  smf	14263	13913	-2.45
+  cb	681	681	+0.00
+  fx	4024	4024	+0.00
+  sps	99649	97546	-2.11
+  aca	479950932	615032117	+28.14
+  apr	10777978	10756027	-0.20
+  fne	82087	82066	-0.03
+  smf	14264	13913	-2.46
   smg	21533	21182	-1.63
-  dcl	2184428	3149112	+44.16
-  dcl-eval	2870738	5053050	+76.02
-  dcl-elc	309940135	268483112	-13.38
-  tadd	85338	85338	+0.00
-  tsub	81447	81448	+0.00
-  cpt	26107722	26117901	+0.04
-  cpl	18866399	18867938	+0.01
-  cic	9408258	9490666	+0.88
-  cob	405628817	405613361	-0.00
-  rmj	31248841	31240659	-0.03
-  rmj4	124873219	124869559	-0.00
-  rcj	36580272	36568514	-0.03
-  pps	30742600	30743206	+0.00
-  ppc	61805597	61841536	+0.06
+  dcl	1889524	2856286	+51.16
+  dcl-eval	2576573	4761177	+84.79
+  dcl-elc	95469254	264729160	+177.29
+  tadd	85341	85340	-0.00
+  tsub	81446	81451	+0.01
+  cpt	26107814	26107913	+0.00
+  cpl	18871056	18858137	-0.07
+  cic	9401309	9504793	+1.10
+  cob	405629897	405618688	-0.00
+  rmj	31239221	31249428	+0.03
+  rmj4	124870450	124869204	-0.00
+  rcj	36577140	36573771	-0.01
+  pps	30739952	30743090	+0.01
+  ppc	61813218	61846696	+0.05
   dvr	19287	18950	-1.75
   dcn	19389	19052	-1.74
-  sfa	162089	161759	-0.20
-  fss	445668	445326	-0.08
-  fxw	23621809	16186322	-31.48
-  tbi	16045666	16221799	+1.10
-  fxi	196232447	179886981	-8.33
-  ad	45213	44876	-0.75
-  cdv	125135	124882	-0.20
-  cdf	562199	561826	-0.07
-  cdl	126397560	126263530	-0.11
-  trl	264981676	265766278	+0.30
-  rhk	190070	189733	-0.18
-  efd	262698	263020	+0.12
-  dfr	1033407	1003566	-2.89
-  sle	5336617	5349076	+0.23
-  eld	15418755	15358572	-0.39
-  cdr	119801	119531	-0.23
-  md5l	42575492	42582878	+0.02
-  maw	52891904	54294752	+2.65
-  cmdp	20456951	20283755	-0.85
-  fsx	644568316	644568233	-0.00
-  mle	8366549	8379987	+0.16
+  sfa	162099	161760	-0.21
+  fss	445675	445417	-0.06
+  fxw	23622653	16185534	-31.48
+  tbi	16048624	16221629	+1.08
+  fxi	196230907	179876265	-8.33
+  ad	45214	44876	-0.75
+  cdv	125206	124896	-0.25
+  cdf	562136	561851	-0.05
+  cdl	125952333	125772747	-0.14
+  trl	265316814	266093816	+0.29
+  rhk	190068	189737	-0.17
+  efd	262712	263032	+0.12
+  dfr	1033384	1003798	-2.86
+  sle	5339297	5351029	+0.22
+  eld	15328429	15271358	-0.37
+  cdr	119862	119535	-0.27
+  md5l	42582609	42580941	-0.00
+  maw	52987726	54391966	+2.65
+  cmdp	20457865	20274285	-0.90
+  fsx	644628062	644545541	-0.01
+  mle	8367669	8380977	+0.16
+  ld400	23850906	23810823	-0.17
+  ld1	1287471	1231254	-4.37
+  rqtr	1586244840	2544094017	+60.38
+  ldsw	1561344	1103920	-29.30
+  ldn1	3968853814	3990352220	+0.54
 notes:
-  Compared all 86 rows to untouched r101 (31513329d). Both readers and dumps were built in the same checkout path with the same toolchain and fixture files.
-  The largest candidate increase against that control was dv +0.107%.
-  GNU Emacs 31.1 with native-comp=t (libgccjit) and with native-comp=nil each reproduced par-startup-reinit1.gnu with fresh HOME, TMPDIR and cwd, both with a clean process and with the legacy helper preloaded.
-  The seven golden lines matched byte-for-byte in all four runs. SHA-256 0e5bf76e396abc46ea2e16d2396910853e3dcf81bd7e758ed075cf1a1a8894a8.
-  Relocation rows from both GNU builds
-    (invoked t nil)
-    (invalid-home t nil)
-    (no-matching-tree t nil)
-    (explicit-home t nil)
-  The NeLisp fixture retained the original dumped reinit function object.
-  One candidate attempt hit the async responsiveness timing cutoff. Three focused reruns on each artifact passed before the full candidate rerun.
-  Preloading the r101 helper with the original fixture reproduced the coordinator output on both builds. scripts/nemacs-runtime-dump-reinit.el:120-125 on r101 strips the slash, maps the outside lisp directory onto the same path, and deduplicates it.
-  row	pinned Ir	untouched r101 Ir	candidate Ir	candidate vs r101
-  fa	135755	136178	136181	+0.002%
-  aca	479974354	615070888	614987217	-0.014%
-  dcl	2184428	3149172	3149112	-0.002%
-  dcl-eval	2870738	5052833	5053050	+0.004%
-  cic	9408258	9492673	9490666	-0.021%
-  tbi	16045666	16221719	16221799	+0.000%
-  maw	52891904	54304414	54294752	-0.018%
+  Full gates used the dynamic reader, matching GNU compiler bytecode, writable temporary XDG caches and default TMPDIR. Untouched r103 (bbd674d48) ran under /workspace/nelisp on CPU 0. The candidate ran under /workspace/nelisq on CPU 2. Checkout pathname lengths match.
+  Compared all 91 rows. The largest candidate increase against the control was cmdp +0.0889%.
+  Full gate fxw measured 16,188,850 Ir on r103 and 16,185,534 Ir on the candidate (-0.0205%).
+  The two actual dynamic reader and dump profiles ran N=0 and N=1 for each pair. Counts below are N=1 minus N=0.
+    pair    untouched r103 Ir    candidate Ir    candidate vs control
+    1       16183638              16181970        -0.0103%
+    2       16186490              16185418        -0.0066%
+  Exclusive instruction deltas by function in the same pairs
+    function                        source                                               delta 1    delta 2
+    nl_lem_compute                  lisp/nelisp-cc-evalport-str-to-float.el:4                 -2       -439
+    nl_mut_str_push_byte            lisp/nelisp-cc-evalport-nonenv-mut-str-push.el:21          0       -328
+    nl_clz_rec                      lisp/nelisp-cc-evalport-str-to-float.el:4                  0       -295
+    nc_4785                         lisp/nelisp-fxir-native-data.el:706                        -5       -265
+    nelisp_ptr_read_u8              lisp/nelisp-cc-atomic-raw-mem.el:108                        0       -224
+    wf_prod_w__af0                  scripts/nelisp-standalone-build.el:18049                -156        156
+    bf_eq2                          scripts/nelisp-standalone-build.el:43682                -110       -110
+    nl_subr_argv_call               scripts/nelisp-standalone-build.el:72612                -103        103
+    remaining symbols                                                                       -1292        330
+    total                                                                                    -1668      -1072
+  The fxw file syscall trace was identical for N=0 and N=1 within each build. Reinit plus fixture loading made 205 file syscalls on r103 and 38 on the candidate, with zero additional calls during the workload.
+  The named FX compilation trace contained only selfgate-fxw on both artifacts. The in-place load-path had the same ordered 90 entries relative to each checkout.
+  Two further alternating controls and candidate measurements on CPU 2 used 16185521 / 16191753 Ir (+0.0385%) and 16190558 / 16187598 Ir (-0.0183%).
+  A diagnostic bake with one rx--generate-alt FX closure site left unprepared reached 22910632 / 22913747 Ir (+0.0136%). The production bakes retained the warmed closure.
+  The reported coordinator increase remains unexplained. Checkpoint and continuous bakes, explicit relocation, a native-compilation GNU build host and the staged FX closure probe all remained within budget here.
+  Both relocation goldens reproduced byte-for-byte on GNU Emacs 31.1 with native-compilation enabled and disabled. The untouched r103 dump failed the relocation fixtures and the candidate passed both.
+  The first untouched gate and one candidate attempt hit the async responsiveness fixture's 50 ms cutoff. The same readers and dumps passed focused reruns. The earlier candidate run passed full parity, and the restarted untouched gate passed full parity.
+  The bare boot checks passed. Both dynamically linked readers had the same 12,145,513-byte payload and hit the older pinned size cap.
+  The initial native-load rows fell back to bytecode when the loader could not create its default cache scratch directory. Fresh writable XDG cache directories restored native loading without setting TMPDIR. The focused ldsw and ldn1 comparisons after that change were -0.0297% and -0.0018% against r103.
+  row	pinned Ir	untouched r103 Ir	candidate Ir	candidate vs r103
+  fa	135752	136184	136182	-0.0015%
+  aca	479950932	615248129	615032117	-0.0351%
+  dcl	1889524	2856355	2856286	-0.0024%
+  dcl-eval	2576573	4761086	4761177	+0.0019%
+  dcl-elc	95469254	264721716	264729160	+0.0028%
+  cic	9401309	9497636	9504793	+0.0754%
+  tbi	16048624	16221467	16221629	+0.0010%
+  maw	52987726	54401738	54391966	-0.0180%
+  rqtr	1586244840	2543802108	2544094017	+0.0115%
+  metric	pinned bytes	untouched r103 bytes	candidate bytes	candidate vs r103
+  measured payload	12142181 (+128 bytes allowed)	12145513	12145513	+0.0000%
