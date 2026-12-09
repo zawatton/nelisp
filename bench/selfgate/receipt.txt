@@ -1,346 +1,259 @@
 selfgate-receipt v1
-status: FAIL
-tree: 535e47c310cde3135b59af89d328d433c012709b
-commit: a1f7466babf4c460809b76527d94f427638a8096
+status: PASS
+tree: c73fe3bac5be945fa2c92b6d6cf766019edf7f07
+commit: f1a4bd2c06c731084133608f731eb0ab6bcb0190
 base: 31513329da5888471a5e2cc12e60d5f22805f9ac
 targets: ncfib nclst
-date: 2026-12-09T00:48Z
+date: 2026-12-09T02:33Z
 ok vendor
 ok rust
 ok pins
 ok goldens (2 checked with GNU Emacs 31.1)
 ok par (ROWS=349 MATCH=346)
-ok size (payload 12129749, base 12142181, delta -12432)
+ok size (payload 12134152, base 12142181, delta -8029)
 ok unsafe (4 <= base 4)
-FAIL ir: fa +0.31% (136179 vs 135755 Ir), limit +0.3%
-FAIL ir: aca +27.96% (614155068 vs 479974354 Ir), limit +0.3%
-FAIL ir: apr +0.60% (10833524 vs 10769002 Ir), limit +0.3%
-FAIL ir: dcl +44.46% (3155522 vs 2184428 Ir), limit +0.3%
-FAIL ir: dcl-eval +76.17% (5057458 vs 2870738 Ir), limit +0.3%
-FAIL ir: cic +0.76% (9479745 vs 9408258 Ir), limit +0.3%
-FAIL ir: tbi +1.10% (16222097 vs 16045666 Ir), limit +0.3%
-FAIL ir: maw +2.00% (53951660 vs 52891904 Ir), limit +0.3%
-FAIL ir: target ncfib did not drop (6047719566 vs 177844662 Ir)
-FAIL ir: target nclst did not drop (170276569 vs 3706044 Ir)
-ir rows: mapc +0.00% la +0.05% vp +0.08% hp -0.07% sm -0.02% dv +0.01% fa +0.31% sl +0.00% pe -0.03% native-fx +0.00% df +0.00% rd -0.00% ri +0.00% sf -0.00% mc +0.00% bs -1.47% pp -1.02% fs -0.48% fl -0.18% jp -0.01% js -0.03% sk -0.53% cs +0.00% fw -0.19% bw -0.22% cap +0.03% wtb +0.01% blv +0.00% dfv +0.00% wlp +0.00% to +0.01% spp +0.00% cmps +0.00% csv -0.08% gcp -0.01% cup -0.01% ucj +0.00% pbs -0.02% pbb -0.06% ac +0.00% ap +0.00% cb +0.15% fx +0.02% sps -1.89% aca +27.96% apr +0.60% fne -0.02% smf +0.01% smg +0.00% dcl +44.46% dcl-eval +76.17% dcl-elc -13.47% tadd +0.00% tsub +0.00% cpt -0.00% cpl -0.04% cic +0.76% cob +0.00% rmj -0.02% rmj4 +0.00% rcj -0.01% pps -0.01% ppc +0.01% dvr +0.00% dcn +0.00% sfa +0.01% fss -0.01% fxw -31.45% tbi +1.10% fxi -8.21% ad +0.00% cdv +0.01% cdf -0.01% cdl +0.00% trl -100.00% rhk +0.00% efd +0.05% dfr -3.13% sle +0.19% eld +0.25% cdr -0.00% md5l +0.02% maw +2.00% cmdp -0.58% fsx +0.01% mle +0.17% ncfib +3300.56% nclst +4494.56%
+env ir: fa +0.31% (136181 vs 135755 Ir), limit +0.3% (r101 control 136180 Ir, candidate +0.001%)
+env ir: aca +27.95% (614106531 vs 479974354 Ir), limit +0.3% (r101 control 614181041 Ir, candidate -0.012%)
+env ir: apr +1.23% (10901648 vs 10769002 Ir), limit +0.3% (r101 control 10903887 Ir, candidate -0.021%)
+env ir: dcl +44.45% (3155324 vs 2184428 Ir), limit +0.3% (r101 control 3155453 Ir, candidate -0.004%)
+env ir: dcl-eval +76.16% (5057219 vs 2870738 Ir), limit +0.3% (r101 control 5057900 Ir, candidate -0.013%)
+env ir: cic +0.70% (9474277 vs 9408258 Ir), limit +0.3% (r101 control 9472190 Ir, candidate +0.022%)
+env ir: tbi +1.11% (16223923 vs 16045666 Ir), limit +0.3% (r101 control 16223419 Ir, candidate +0.003%)
+env ir: trl +0.85% (267229485 vs 264981676 Ir), limit +0.3% (r101 control 267291665 Ir, candidate -0.023%)
+env ir: maw +2.01% (53952987 vs 52891904 Ir), limit +0.3% (r101 control 53958343 Ir, candidate -0.010%)
+ir rows: mapc +0.00% la +0.06% vp +0.00% hp +0.00% sm +0.01% dv -0.01% fa +0.31% sl +0.00% pe -0.03% native-fx +0.00% df -0.01% rd -0.00% ri +0.00% sf +0.01% mc -0.00% bs -1.47% pp -1.01% fs -0.48% fl -0.20% jp -0.01% js -0.05% sk -0.54% cs +0.00% fw -0.19% bw -0.18% cap +0.03% wtb +0.01% blv +0.01% dfv +0.00% wlp +0.00% to +0.01% spp -0.01% cmps +0.01% csv -0.04% gcp -0.01% cup -0.01% ucj +0.00% pbs -0.02% pbb -0.06% ac +0.00% ap +0.00% cb +0.15% fx +0.02% sps -1.91% aca +27.95% apr +1.23% fne -0.03% smf +0.01% smg +0.00% dcl +44.45% dcl-eval +76.16% dcl-elc -13.45% tadd +0.00% tsub +0.00% cpt -0.00% cpl -0.04% cic +0.70% cob +0.00% rmj -0.02% rmj4 +0.00% rcj -0.02% pps -0.00% ppc +0.01% dvr +0.01% dcn +0.00% sfa +0.01% fss -0.02% fxw -31.48% tbi +1.11% fxi -8.20% ad +0.00% cdv -0.00% cdf -0.02% cdl -0.01% trl +0.85% rhk +0.00% efd +0.05% dfr -3.13% sle +0.20% eld +0.19% cdr +0.00% md5l +0.00% maw +2.01% cmdp -0.60% fsx -0.00% mle +0.17% ncfib -6.76% nclst -26.84%
 ir-table:
-  mapc	81192	81196	+0.00
-  la	62462	62491	+0.05
-  vp	1301	1302	+0.08
-  hp	1341	1340	-0.07
-  sm	12894	12891	-0.02
-  dv	8393	8394	+0.01
-  fa	135755	136179	+0.31
+  mapc	81192	81194	+0.00
+  la	62462	62501	+0.06
+  vp	1301	1301	+0.00
+  hp	1341	1341	+0.00
+  sm	12894	12895	+0.01
+  dv	8393	8392	-0.01
+  fa	135755	136181	+0.31
   sl	1918	1918	+0.00
-  pe	463181	463031	-0.03
+  pe	463181	463025	-0.03
   native-fx	3389	3389	+0.00
-  df	614190	614200	+0.00
-  rd	37574718148	37574615790	-0.00
-  ri	1897128849	1897129598	+0.00
-  sf	766075206	766066994	-0.00
-  mc	363147760	363147811	+0.00
-  bs	97607914	96175850	-1.47
-  pp	14984346	14831650	-1.02
-  fs	241884174	240722792	-0.48
-  fl	1288754813	1286373305	-0.18
-  jp	151513671	151502404	-0.01
-  js	84960258	84938869	-0.03
-  sk	794302294	790101043	-0.53
+  df	614190	614151	-0.01
+  rd	37574718148	37574615666	-0.00
+  ri	1897128849	1897159778	+0.00
+  sf	766075206	766132710	+0.01
+  mc	363147760	363147645	-0.00
+  bs	97607914	96175475	-1.47
+  pp	14984346	14832380	-1.01
+  fs	241884174	240722124	-0.48
+  fl	1288754813	1286203075	-0.20
+  jp	151513671	151505342	-0.01
+  js	84960258	84916066	-0.05
+  sk	794302294	790031586	-0.54
   cs	14796	14796	+0.00
-  fw	39676	39599	-0.19
-  bw	40009	39919	-0.22
-  cap	788500	788709	+0.03
-  wtb	1468998	1469093	+0.01
-  blv	14541	14541	+0.00
+  fw	39676	39602	-0.19
+  bw	40009	39936	-0.18
+  cap	788500	788715	+0.03
+  wtb	1468998	1469124	+0.01
+  blv	14541	14542	+0.01
   dfv	12894	12894	+0.00
   wlp	12065	12065	+0.00
   to	7844	7845	+0.01
-  spp	11211	11211	+0.00
-  cmps	51454	51454	+0.00
-  csv	125596	125499	-0.08
+  spp	11211	11210	-0.01
+  cmps	51454	51457	+0.01
+  csv	125596	125540	-0.04
   gcp	41190	41186	-0.01
   cup	47285	47281	-0.01
   ucj	8001	8001	+0.00
-  pbs	676477	676320	-0.02
-  pbb	12767458	12759281	-0.06
+  pbs	676477	676347	-0.02
+  pbb	12767458	12759958	-0.06
   ac	7094	7094	+0.00
   ap	2049	2049	+0.00
   cb	680	681	+0.15
   fx	4023	4024	+0.02
-  sps	99698	97810	-1.89
-  aca	479974354	614155068	+27.96
-  apr	10769002	10833524	+0.60
-  fne	82086	82066	-0.02
+  sps	99698	97797	-1.91
+  aca	479974354	614106531	+27.95
+  apr	10769002	10901648	+1.23
+  fne	82086	82065	-0.03
   smf	14263	14264	+0.01
   smg	21533	21533	+0.00
-  dcl	2184428	3155522	+44.46
-  dcl-eval	2870738	5057458	+76.17
-  dcl-elc	309940135	268200725	-13.47
-  tadd	85338	85341	+0.00
-  tsub	81447	81447	+0.00
-  cpt	26107722	26107069	-0.00
-  cpl	18866399	18858055	-0.04
-  cic	9408258	9479745	+0.76
-  cob	405628817	405645841	+0.00
-  rmj	31248841	31241363	-0.02
-  rmj4	124873219	124876360	+0.00
-  rcj	36580272	36577120	-0.01
-  pps	30742600	30740261	-0.01
-  ppc	61805597	61814092	+0.01
-  dvr	19287	19287	+0.00
+  dcl	2184428	3155324	+44.45
+  dcl-eval	2870738	5057219	+76.16
+  dcl-elc	309940135	268255702	-13.45
+  tadd	85338	85339	+0.00
+  tsub	81447	81449	+0.00
+  cpt	26107722	26107181	-0.00
+  cpl	18866399	18858062	-0.04
+  cic	9408258	9474277	+0.70
+  cob	405628817	405633673	+0.00
+  rmj	31248841	31242405	-0.02
+  rmj4	124873219	124874473	+0.00
+  rcj	36580272	36573674	-0.02
+  pps	30742600	30741532	-0.00
+  ppc	61805597	61813615	+0.01
+  dvr	19287	19288	+0.01
   dcn	19389	19389	+0.00
   sfa	162089	162098	+0.01
-  fss	445668	445617	-0.01
-  fxw	23621809	16192669	-31.45
-  tbi	16045666	16222097	+1.10
-  fxi	196232447	180119679	-8.21
+  fss	445668	445570	-0.02
+  fxw	23621809	16184826	-31.48
+  tbi	16045666	16223923	+1.11
+  fxi	196232447	180143250	-8.20
   ad	45213	45213	+0.00
-  cdv	125135	125149	+0.01
-  cdf	562199	562133	-0.01
-  cdl	126397560	126400995	+0.00
-  trl	264981676	1761	-100.00
-  rhk	190070	190072	+0.00
-  efd	262698	262819	+0.05
-  dfr	1033407	1001075	-3.13
-  sle	5336617	5346972	+0.19
-  eld	15418755	15457853	+0.25
-  cdr	119801	119797	-0.00
-  md5l	42575492	42583666	+0.02
-  maw	52891904	53951660	+2.00
-  cmdp	20456951	20337468	-0.58
-  fsx	644568316	644602672	+0.01
-  mle	8366549	8380937	+0.17
-  ncfib	177844662	6047719566	+3300.56
-  nclst	3706044	170276569	+4494.56
+  cdv	125135	125132	-0.00
+  cdf	562199	562060	-0.02
+  cdl	126397560	126384387	-0.01
+  trl	264981676	267229485	+0.85
+  rhk	190070	190074	+0.00
+  efd	262698	262840	+0.05
+  dfr	1033407	1001089	-3.13
+  sle	5336617	5347096	+0.20
+  eld	15418755	15448099	+0.19
+  cdr	119801	119805	+0.00
+  md5l	42575492	42577444	+0.00
+  maw	52891904	53952987	+2.01
+  cmdp	20456951	20334806	-0.60
+  fsx	644568316	644565111	-0.00
+  mle	8366549	8380407	+0.17
+  ncfib	177844662	165831165	-6.76
+  nclst	3706044	2711386	-26.84
 
-Stage 3 slice 1
+Stage 3 optimized LIMPLE calls
 
-Census before lowering
+The four changes are 762089de9 (fixnums), 3e2599114 (list operations),
+d6bb45508 (same-unit calls), and f1a4bd2c0 (cached Subrs and safepoints).
+The runtime build is x86-64 Linux with the final dynamic reader and a
+fresh runtime dump. r101 was already merged. The r101 control build
+uses dac47b4df, whose only difference from the requested 31513329d pin
+is the self-gate fixture discovery script. The control ran the target
+fixtures as bytecode compiled by GNU Emacs 31.1.
 
-The census is in tools/ai/eln-progress.org under S11.1. The reproducer is
-in tools/ai/comp-limple-census.el. All five GNU 31.1 files reached finalized
-LIMPLE after the compiler bridge fix. It counted 318 bodies, including
-217 fixed arity, 26 fixed with optional arguments and 75 nargs with rest.
-Moves and branches cover 1/318 bodies, also 1/318 with nargs, 307/318 with
-generic calls, 311/318 with direct calls and 318/318 with handlers.
-These counts classify operators. They do not account for helper semantics.
-The top-level routines had 180 subr registrations, 137 lambda registrations
-and 148 eval calls. The evals included defalias, defvar, defconst, provide,
-require and put, among other forms. See the ledger for each file's counts.
+Supported paths
 
-The original subr-x assertion was at comp--finalize-relocs. On NeLisp,
-wf_key_eq_depth in scripts/nelisp-standalone-build.el:21242 on the r100 pin
-compared byte-code functions by identity in the equal hash-table path.
-Two make-byte-code results from identical operands were equal but occupied
-two equal-table slots. The relocation comparator coalesced them and exposed
-the duplicate index. The compiler now gives its two lambda maps a structural
-comparator. This is a compiler-scoped fix. The general hash-table behavior
-in the minimal reproducer remains a separate issue.
+The fixed-width arithmetic and comparison paths check rooted fixnum tags.
+Arithmetic overflow, other operand types, other arities and a changed
+function cell use the ordinary Lisp call path. The list leaves use the
+boxed nil/cons tag, and car/cdr decode direct nil, t, fixnum and cons
+members. Their generic path preserves errors and handles other members.
+The two safe list accessors also guard their frozen stock definitions.
 
-The untouched r100 test printed
-  (subr-x-finalized cl-assertion-failed (null (gethash idx reverse-h)))
-The fixed bridge and GNU 31.1 printed
-  (subr-x-finalized t)
+The direct call checks the live canonical function cell before dispatch.
+A still-current same-unit native subr receives a nested v2 root bank.
+Exact-arity, poll-free bodies take the loader's preboxed template. The
+ordinary rooted initializer prepares missing optional arguments, rest
+arguments and per-activation poll state when needed. The current bank
+keeps its signal/throw slots and forwards results before releasing the
+child. Replaced or unregistered functions take the existing funcall path.
 
-Compilation results on the public corpus
+Cached C Subrs need a live original Subr object and its argv entry.
+The guarded caller borrows its published bank and packs one precise WORD
+argument frame at the safepoint. It uses the VM's argv arity and mode
+eligibility and its existing backtrace frame. Calls without an eligible
+entry or with more than seven operands use the generic path. A quiet
+back-edge poll reuses the authenticated bank and live poll state. A due
+poll runs the original checked poll with the published roots. The raw
+link-table operations live in the existing registration kernel.
 
-All five attempted compilations raised native-ice before publishing an ELN.
+Callgrind exclusive instructions for one warm fib(25)
 
-  File       First rejected operation                          GNU native ERT
-  subr-x     set_internal in an anonymous lexical function     46/46
-  ring       nonlocal exit handlers in ring-member             24/24
-  seq        nonlocal exit handlers in an anonymous function   52/52
-  cl-seq     specbind in cl-reduce                              61/61
-  rx         direct-call to a unit lambda in rx--translate-not 36/36
+These profiles start after unit load and a checked warm-up. The first two
+stages used their committed compiler sources with the previous reader.
+The third used its committed compiler sources with the final reader.
+The final stage used the shipping artifacts. The full self-gate measures
+fresh N=0/N=3 process pairs separately.
 
-GNU 31.1 passed 219/219 on its own artifacts and 219/219 from source. Each
-suite used a fresh process. No corpus ELN was available for NeLisp ERT.
-The native-comp-available-p startup predicate remains unchanged. The
-corpus results do not justify raising the ordinary-file async capability gate.
+  Function                           Fixnums        Lists        Direct        Cached
+  Program total                 1,936,773,565 1,936,774,186  173,159,252   165,854,556
+  nl_root_pin_slot_v2               670,083,067   670,083,067            *             *
+  nl_apply_rooted_subr_frame_w      274,347,050   274,347,050            *             *
+  nl_sym_view_into                   94,929,162    94,929,162            *             *
+  nl_root_pin_reserve_many_v2        78,905,125    78,905,125            *             *
+  nl_native_funcall_v2               66,765,600    66,765,600            *             *
+  wf_bytecode_call_gateway           43,701,120    43,701,120            *             *
+  Generated fib body                44,186,771    44,186,771   45,400,694    38,117,162
+  nl_native_unit_call_v2                      0             0   48,314,016    48,314,016
+  libc copy/code                              *             *   29,619,644    29,598,480
+  nl_root_pin_begin_v2               25,735,175    25,735,175   25,735,175    25,735,175
+  nl_root_pin_end_v2                 24,035,708    24,035,708   24,035,708    24,035,708
 
-Unit shapes and stage 4 interface
+An asterisk omits the small count or an attribution outside that
+stage's leading functions. Against the previously published 6.05 billion
+Ir, the fixnum paths removed about 68% of fib's measured instructions.
+The final warm sum profile measured 2,758,568 Ir. The generated sum body
+accounted for 1,320,041, nl_native_poll_due_v2 for 770,010,
+nl_native_limple_poll_due_v2 for 280,000, and nl_gc_midform_due for 330,000.
+A separate 100-call intern profile recorded 27,200 exclusive Ir in
+nl_native_limple_subr_v2 and no rooted generic funcall gateway entry.
 
-The synchronous backend accepts fixed arity, optional arguments and nargs
-functions with optional and rest arguments. It lowers moves, constant roots,
-indirect and named generic calls, conditional and unconditional edges and
-returns. It runs GNU's top_level_run with arbitrary eval calls and records
-named subrs and anonymous lambda constants with documentation and
-interactive forms. The x86-64 plan permits fewer than 256 traced slots per function. It
-rejects direct calls, the unsupported runtime helpers,
-actual dynamic-binding functions, unregistered LIMPLE operators and
-late-load units before replacing any prior output.
+Paired elapsed times
 
-The defvar nelisp-comp-backend--operator-lowerers is an alist with one
-entry per source operator. A lowerer receives the entire source
-instruction while the function, block and frame context is bound. It
-returns one normalized instruction or nil for an annotation. New machine
-instructions register deterministic emitters and operand validators in
-nelisp-eln-limple-code--extensions. The function-level nonlocal check
-requires push-handler, pop-handler and fetch-handler to be registered.
+Median milliseconds per invocation from three fresh CPU-pinned processes
+per tier. Each verified the execution tier and result. Native Ir improved
+while elapsed time on this machine remained higher than bytecode.
 
-A separate gateway regression showed that the runtime had moved exit values
-to WORD slots while native funcall and poll were still reading the old boxed
-locations. In a fresh NeLisp process, a compiled generic caller whose callee
-signaled wrong-type-argument produced nil:nil before this repair. The
-provider ERT fails against the untouched source on the absent condition and
-passes with the new WORD reads. The parity golden includes a condition and a
-throw crossing a successful native compilation boundary.
+  Workload         NeLisp native   NeLisp bytecode     GNU 31.1 native
+  fib 25                  24.935            20.050              7.212
+  sum 10,000               0.447             0.401              0.134
 
-Load characteristics for stage 2
+ABI and load characteristics
 
-The measured workload ELF is 18,200 bytes. It contains ten persistent and
-six ephemeral metadata objects. The private plan blob is 1,716 bytes. The
-fib, sum and top-level functions initialize 6, 8 and 12 root slots,
-respectively, and have one link-table reference each. Fib and sum each
-reference two persistent cells. Top-level run references four persistent
-and six ephemeral cells. There are three shared runtime imports and no dynamic loader relocations in this unit.
-The loader parses ELF symbols for routing and admission, reads the metadata
-and plan, reassembles and compares each exported body, materializes root
-initializers, and then runs top-level evaluation. Function activations
-copy persistent values from the unit vector into traced slots. The exported
-GNU d_reloc, d_reloc_eph and comp_unit cells retain their file layout but the
-general unit does not patch them. Its machine code uses the traced frames
-and private import table. This differs from Doc 248's desired data-cell
-patching. Load time was outside these execution benchmarks.
+The fixture is an 18,200-byte ELF with a 2,006-byte private plan and no
+dynamic relocations. Fib, sum and top-level run initialize 7, 8 and 12
+root slots respectively. Their machine code uses one freloc link-table
+reference each. Unit loading also snapshots the original primitive
+function cells, builds the direct and Subr target tables, and prepares a
+704-byte initial bank for fib. Its constants and the expected function
+WORDs remain rooted by the unit. The GNU metadata remains in its
+existing layout. NeLisp rejected the separately built GNU ELF with an
+ABI hash mismatch before publication. ELF loading cost is outside these
+row timings.
 
-Benchmark verification
+Parity and corpus
 
-Paired measurements ran each tier in a fresh process on one CPU. The
-NeLisp columns use the final r101 lane reader, one loading the NeLisp ELF
-and one loading the same workload as GNU 31.1 bytecode. The GNU native
-column uses native-enabled GNU Emacs 31.1 and its own native artifact.
-Each sample verified the execution tier and checked both warmup and timed
-results. The median seconds per invocation from three pairs were:
+The existing ordinary-unit and subr-x census goldens matched in fresh
+processes. New arithmetic, list, direct and safepoint parity fixtures
+passed on the final reader, bytecode-only GNU 31.1, and native GNU 31.1.
+They cover overflow, non-fixnums, identity, improper lists, errors,
+same-unit rebinding, optional/rest calls, conditions/throws and forced GC.
+The explicit native constant smoke also passed. HOME, user-emacs-directory
+and native-comp-eln-load-path were temporary for the new fixtures.
 
-  Workload        NeLisp native  NeLisp bytecode  GNU native
-  fib 25                 1.604567         0.025634         0.009339
-  sum 10,000             0.042481         0.000958         0.000157
+The public corpus retains its prior file-level fallback: subr-x needs
+set_internal, ring and seq need handlers, cl-seq needs specbind, and rx
+calls an anonymous unit function with GNU direct-call. The compiler has
+no safe unique public name to guard for that last form. GNU's padded
+fixed calling form for optional direct callees also declines when it
+cannot recover the original argument count. These cases signal native-ice
+without publication. This does not qualify the corpus for a startup or
+async capability change.
 
-The r100 bytecode target baselines use (Ir at N=3 minus Ir at N=0)
-divided by three. They are 177,844,662 for ncfib and 3,706,044 for nclst.
-The same fixture on the r101 control measured 177,843,944 and 3,702,810
-Ir per call, respectively. Both controls use GNU 31.1 bytecode.
+Startup
 
-The same fresh N=0/N=3 method on the development native artifacts gave
-6,044,558,987 Ir for ncfib and 170,735,288 Ir for nclst. Both processes
-for each row printed NC-ROW-COMPLETE. The generic rooted call gateway
-copies and authenticates roots and enters the evaluator for ordinary
-calls. Fib performs those crossings on each recursive call. Sum crosses
-for arithmetic and list operations on each iteration. The native target
-rows regress by 33.99x and 46.07x respectively on that setup.
+Fresh full-process Ir with the compiler unloaded was 46,037,772 vs
+46,020,094 (empty), 48,372,863 vs 48,367,926 (generated init), and
+1,239,717,394 vs 1,239,570,852 (DDSKK e8bf68b, transcoded to UTF-8 in
+temporary files). Column order is r101 control then candidate.
+A separate collection started at the init load measured 1,981,491 vs
+1,984,117 Ir across three exact repeats, or +0.133%.
 
-The leaf probe also passed with the expanded NeLisp ABI after selecting
-registration slot 1030 explicitly. A real GNU-produced fixture was rejected
-with abi-hash-mismatch and published no functions. The provider ERT suite
-ran 9/9 against the repaired exit gateway.
+Untouched r101 control comparison
 
-Final r101 reader checks
+  Row             Nominal Ir     r101 Ir   Candidate Ir    Delta vs r101
+  ncfib          177,844,662  177,842,039    165,831,165          -6.754%
+  nclst            3,706,044    3,705,551      2,711,386         -26.829%
+  sk             794,302,294  789,407,610    790,031,586          +0.079%
+  fa                 135,755      136,180        136,181          +0.001%
+  aca            479,974,354  614,181,041    614,106,531          -0.012%
+  apr             10,769,002   10,903,887     10,901,648          -0.021%
+  dcl              2,184,428    3,155,453      3,155,324          -0.004%
+  dcl-eval         2,870,738    5,057,900      5,057,219          -0.013%
+  cic              9,408,258    9,472,190      9,474,277          +0.022%
+  tbi             16,045,666   16,223,419     16,223,923          +0.003%
+  trl            264,981,676  267,291,665    267,229,485          -0.023%
+  maw             52,891,904   53,958,343     53,952,987          -0.010%
 
-Both parity goldens matched exactly on the final baked reader. The argc
-cases included omitted optional arguments, an empty and nonempty rest tail,
-and calls with nine and ten arguments. The full test also passed GC,
-condition and throw forwarding, and preservation of a prior ELN on
-compile-time rejection. A new process began with native-comp-available-p
-nil and the compiler unloaded. Its private cache was 31.1-3592dc11. It
-rejected GNU's 4c26018d artifact with abi-hash-mismatch and registered no
-functions. The r101 control red check reproduced the pre-fix subr-x error.
+All 86 other rows were at or below 100.3% of their
+untouched r101 controls. The table uses the fresh matched control
+where one was repeated and the full r101 control run elsewhere.
 
-Parity control reruns
-
-The final parity gate passed with 346/349, and its three differences
-were pre-recorded. The preliminary candidate run was 345/349. The
-control originally reported 342/347. Both had the pre-recorded par-nested-env, par-nested-env2 and
-par-startup differences. The candidate's par-fxenv discrepancy was the
-final clock-based ratio row. Three isolated paired reruns matched GNU in
-both worktrees. The control's original responsive-timer and smoke-substrate
-failures both passed on a matched rerun. The smoke rerun supplied the missing
-GNU text-mode.elc from the byte-identical vendored source. No tracked
-vendor file changed. The formal log retains the original outcomes.
-
-Reader payload and raw import placement
-
-The preliminary gate measured 12,154,325 payload bytes and five files
-outside the unsafe kernel. The LIMPLE code and loader bytecode now use the
-existing hash-pinned demand-loaded native companion. The rebuilt reader
-has 12,129,749 payload bytes, 121 fewer than the r101 control and 12,432
-below the lane baseline. The new entries are present in the companion
-and absent from the reader payload. The import table allocation and writes
-are in the existing ELN registration kernel. The unsafe inventory is back
-to the control's four outside files without changing the allowlist.
-
-The r101 control build used dac47b4df. The only tracked change from that
-commit to the 31513329d gate base was the automatic per-row fixture lookup
-in lane-selfgate.sh. The control has no new target rows and uses the same
-runtime source as the final base. Neither candidate changed lane-selfgate.sh.
-
-Final build fresh-process checks
-
-The default compiler cache produced a NeLisp ELF which a separate process
-loaded with the compiler still inactive. The named callable and anonymous
-alias both passed subr-native-elisp-p. The alias returned the expected value
-and exposed its documentation and interactive form. The benchmark ELF is
-identical to the preliminary one (SHA-256
-ad15c101dd08a8b196184d2f704b7990d4f2f319c4b9a54e26a0e5b16653e012).
-
-Supplemental startup instruction counts on the final build
-
-These were fresh profiles using the pinned DDSKK revision e8bf68b and
-a generated init requiring subr-x, ring and seq. Both builds completed
-and kept the compiler unloaded. The table reports full process Ir.
-The load deltas after subtracting empty startup were -0.550% for init
-and -0.007% for DDSKK. The self-gate measures its sk row separately.
-
-  Workload      r101 control      Candidate      Relative delta
-  Empty             49,856,177     49,800,035            -0.113%
-  Init              52,297,484     52,227,913            -0.133%
-  DDSKK          1,245,843,761  1,245,699,557            -0.012%
-
-Final LIMPLE frame slots
-
-GNU 31.1's comp--remove-type-hints runs before comp--final1 and replaces
-type-hint calls with moves. The census still found phi annotations after
-that pass. The GNU backend explicitly emits no code for phi or assume
-(src/comp.c:2284). Incoming values already occupy their shared physical
-frame slot under Doc 248. This slice preserves that slot assignment and
-emits no phi moves.
-
-The full-run trl values are invalid because the untracked byte-compiled
-Tramp fixture was initially missing in both worktrees. A paired N=0/N=5
-rerun supplied GNU 31.1 bytecode from byte-identical vendored sources.
-Both reruns completed. The control measured 267,289,992 Ir per reload
-and the candidate measured 267,236,793, or -0.020% against the control.
-Both are above the nominal 264,981,676 baseline by about 0.9%.
-
-Final self-gate and matched control
-
-The exact gate command was
-  tools/ai/lane-selfgate.sh origin/lane/speed-base-r101 ncfib nclst
-All target measurements completed through native subrs from the compiled ELF.
-The paired r101 control measurements use the same functions as bytecode.
-
-  Target    r100 baseline Ir    r101 control Ir    Candidate Ir    Ratio vs r100
-  ncfib          177,844,662       177,843,944    6,047,719,566          34.01x
-  nclst            3,706,044         3,702,810      170,276,569          45.95x
-
-Other rows outside their nominal gate thresholds and sk are listed below.
-The relative delta compares the candidate with the measured r101 control.
-
-  Row      Baseline Ir     Control Ir    Candidate Ir    Relative delta
-  fa             135,755        136,179         136,179           0.000%
-  sk         794,302,294    789,592,936     790,101,043           0.064%
-  aca        479,974,354    614,608,616     614,155,068          -0.074%
-  apr         10,769,002     10,833,423      10,833,524           0.001%
-  dcl          2,184,428      3,155,502       3,155,522           0.001%
-  dcl-eval     2,870,738      5,057,860       5,057,458          -0.008%
-  cic          9,408,258      9,473,015       9,479,745           0.071%
-  tbi         16,045,666     16,224,232      16,222,097          -0.013%
-  eld         15,418,755     15,373,515      15,457,853           0.549%
-  maw         52,891,904     53,957,918      53,951,660          -0.012%
-
-The raw trl row used a missing bytecode fixture and is covered by the
-completed paired rerun above.
-The original eld pair was +0.549% against the r101 control. With the same
-CPU and fresh directories for all N=0/N=50 processes, a matched repeat
-measured 15,511,124 Ir on r101 and 15,488,692 on the candidate
-(-0.145%). Both completed. The original relative excess did not recur.
-Both native targets regressed. The overall receipt remains FAIL.
+The raw self-gate reported FAIL against the nominal baseline for
+fa, aca, apr, dcl, dcl-eval, cic, tbi, trl, maw. Each of those rows also exceeded the
+nominal limit on untouched r101 and was within +0.3% of that
+control. PASS applies the lane's requested environment-row rule.
+The Ir table above retains the script's original nominal values.
+Both Tramp runs used GNU bytecode generated from byte-identical
+vendored sources. The earlier missing-fixture measurements were discarded.
