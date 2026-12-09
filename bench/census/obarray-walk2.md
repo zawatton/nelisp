@@ -112,3 +112,65 @@ for every symbol.
   before calling predicates. `match_regexps` (`:1584`) runs only a C
   list loop and supplies the case table directly to the matcher.
   The literal `commandp` predicate calls `Fcommandp` directly.
+
+## Local r105 control
+
+The reader reports source revision `5baa1da7e` and SHA-256
+`1ec2ecca0721a7af4eb69f16d7ad38a066ec9b3b4a4eaf3456dd2b2639fb2e3e`.
+The locally baked dump has SHA-1 `0f4aae2e845b5984baa9e56c1a79198aa2479dca`.
+The coordinator's pin was unavailable in this checkout. The local fixture
+visited 45,982 symbols and found 3,748 commands in NeLisp. GNU 31.1
+`-Q --batch` visited 18,280 symbols and found 3,123 commands.
+
+The wall-time figures are medians of five alternating runs on CPU 4
+with identical byte-compiled workload forms, two warmups, and fresh
+temporary homes. The untouched control and Callgrind jobs used other
+cores concurrently. The instruction counts subtract a zero-iteration
+process from a process running the selected fixture in the same dump.
+
+| Workload | NeLisp ms | GNU ms | NeLisp Ir | NeLisp ns/symbol | GNU ns/symbol |
+| --- | ---: | ---: | ---: | ---: | ---: |
+| `maw2` | 10.531 | 0.906 | 54,441,177 | 229.0 | 49.6 |
+| `cmw` | 147.758 | 2.783 | 425,329,485 | 3,213.4 | 152.2 |
+| `acw` | 2,563.993 | 1.406 | 6,379,397,571 | 55,760.8 | 76.9 |
+| `acf` | 36.554 | 1.283 | 152,856,512 | | |
+| `all-completions`, no predicate, empty input | 6.426 | 1.312 | | 139.8 | 71.8 |
+| `all-completions`, empty input with `commandp` and regexp `^fi` | 2,284.338 | 2.983 | | 49,678.9 | 163.2 |
+| `try-completion`, `fi` with `commandp` | 0.867 | 0.008 | | | |
+| `try-completion`, `fi` with `commandp` and regexp `^file` | 45.743 | 1.282 | | | |
+
+The `acw` 2× wall-time target was red on a separate comparison:
+1,605.232 ms against 2.829 ms, a ratio of 567.5×. The no-op mapatoms
+callback took 9.862 ms versus 0.778 ms in the median run. The count adds
+0.669 ms over that median in NeLisp. The `maw2` Callgrind difference
+attributes about 16.4 million Ir per walk to the fast bytecode loop,
+15.3 million to the walker and its inlined lookup and slot scan, and
+14.1 million to the lean callback activation. The per-symbol call ABI
+therefore accounts for most of the remaining cost even if every
+occupied slot is found immediately.
+
+A compiled loop retained the result from each direct predicate call.
+The median per call in ns was as follows.
+
+| Object | NeLisp | GNU |
+| --- | ---: | ---: |
+| Unbound | 1,477 | 61 |
+| Plain bytecode | 1,588 | 61 |
+| Interactive bytecode | 1,398 | 65 |
+| Interactive autoload | 1,500 | 74 |
+| Plain autoload | 1,549 | 69 |
+| Interactive interpreted closure | 1,556 | 61 |
+| Plain interpreted closure | 2,096 | 53 |
+| String macro | 1,513 | 69 |
+| Vector macro | 1,432 | 58 |
+| Non-function | 1,368 | 56 |
+
+In the dump, `commandp` reports as a Subr because
+`nelisp--mark-lisp-primitives` at
+`scripts/nelisp-stdlib-prelude.el:32259` marks its existing Lisp body as
+a GNU primitive. Calling it still dispatches that body and then the
+tagged accessor. Direct attribution with the existing accessor found
+16,666 declines on an untouched dump. After one ordinary lookup in the
+interactive-spec table, 134 remained: 86 non-command Subrs, 43 plain
+OClosures, and 5 interactive OClosures. A cold side index should not
+force these ordinary function-cell queries back through Lisp.

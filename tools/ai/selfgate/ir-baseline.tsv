@@ -121,3 +121,9 @@ ncfib	3	165723934
 nclst	3	2712465
 gcf	1	594744026	verify
 gct	1	235296299	verify
+
+# Obarray walks measured on a local r105 dump (SHA-1 0f4aae2e845b5984baa9e56c1a79198aa2479dca).
+maw2	20	54441177	verified
+cmw	20	425329485	verified
+acw	2	6379397571	verified
+acf	10	152856512	verified
