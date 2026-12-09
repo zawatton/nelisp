@@ -49903,23 +49903,39 @@ Other targets return nil, preserving their generated process source exactly."
                (setq start (+ idx 1)))) 0)
         (setq idx (+ idx 1))))
      head)))
+    (defun nl_readdir_name_order_w (left right)
+      ;; The sorter validated both names as canonical string words. Compare
+      ;; unibyte names straight from their backing bytes and use the general
+      ;; string ordering when either name needs character decoding.
+      (let* ((a (- left 4)) (b (- right 4)))
+        (if (and (< (ptr-read-u64 a 8) 0) (< (ptr-read-u64 b 8) 0))
+            (let* ((pa (ptr-read-u64 a 24)) (pb (ptr-read-u64 b 24))
+                   (la (logand (ptr-read-u64 a 0) 9223372036854775807))
+                   (lb (logand (ptr-read-u64 b 0) 9223372036854775807))
+                   (end (if (< la lb) la lb)) (i 0) (order 0))
+              (seq
+               (while (and (< i end) (= order 0))
+                 (seq
+                  (setq order (- (ptr-read-u8 pa i) (ptr-read-u8 pb i)))
+                  (setq i (+ i 1))))
+               (if (= order 0) (- la lb) order)))
+          (m5_string_order_words left right))))
     ;; Sort the reader's private list in place. No user callback can observe
-    ;; the temporarily split spines or the comparator's two string views.
-    (defun nl_readdir_sort_merge_w (left right a b)
+    ;; the temporarily split spines.
+    (defun nl_readdir_sort_merge_w (left right)
       (let* ((head 3) (tail 3) (node 3))
         (seq
          (while (and (/= left 3) (/= right 3))
            (seq
-            (nl_string_store_view (nl_cons_car_word left) a)
-            (nl_string_store_view (nl_cons_car_word right) b)
-            (if (<= (m5_string_order_words a b) 0)
+            (if (<= (nl_readdir_name_order_w (nl_cons_car_word left)
+                                             (nl_cons_car_word right)) 0)
                 (seq (setq node left) (setq left (nl_cons_cdr_word left)))
               (seq (setq node right) (setq right (nl_cons_cdr_word right))))
             (if (= head 3) (setq head node) (cons-set-cdr tail node))
             (setq tail node)))
          (if (= left 3) (setq node right) (setq node left))
          (if (= head 3) node (seq (cons-set-cdr tail node) head)))))
-    (defun nl_readdir_sort_links_w (names count a b)
+    (defun nl_readdir_sort_links_w (names count)
       (if (< count 2) names
         (let* ((half (sar count 1)) (last names) (i 1))
           (seq
@@ -49929,12 +49945,10 @@ Other targets return nil, preserving their generated process source exactly."
              (seq
               (cons-set-cdr last 3)
               (nl_readdir_sort_merge_w
-               (nl_readdir_sort_links_w names half a b)
-               (nl_readdir_sort_links_w right (- count half) a b)
-               a b)))))))
+               (nl_readdir_sort_links_w names half)
+               (nl_readdir_sort_links_w right (- count half)))))))))
     (defun nl_bi_readdir_sort_w (args _pad)
-      (let* ((names (wf_arg_word args 0)) (cursor names) (count 0)
-             (views (frame-alloc-or-heap 64)) (valid 1))
+      (let* ((names (wf_arg_word args 0)) (cursor names) (count 0) (valid 1))
         (seq
          (while (and (= valid 1) (= (nl_word_tag64 cursor) 7))
            (seq
@@ -49943,7 +49957,7 @@ Other targets return nil, preserving their generated process source exactly."
             (setq count (+ count 1))))
          ;; The directory reader only supplies proper lists of strings.
          (if (and (= valid 1) (= cursor 3))
-             (nl_readdir_sort_links_w names count views (+ views 32))
+             (nl_readdir_sort_links_w names count)
            3))))
     (defun nl_readdir_scan_raw (raw sep skip-dotdot out)
       (nl_abi_word_to_rc (nl_readdir_scan_raw_w raw sep skip-dotdot 0 0) out))
