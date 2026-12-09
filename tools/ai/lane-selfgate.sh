@@ -217,6 +217,11 @@ if grep -q $'^ldsw\t' tools/ai/selfgate/ir-baseline.tsv; then
       </dev/null > "$work/ldsw.log" 2>&1 )
   grep -qx 'LDSW-READY' "$work/ldsw.log" || fail "ir: could not compile the ldsw fixture"
 fi
+if grep -q $'^asd\t' tools/ai/selfgate/ir-baseline.tsv; then
+  SELFGATE_ASDROOT=$("$emacs" -Q --batch --eval \
+    '(princ (expand-file-name "../" data-directory))')
+  export SELFGATE_ASDROOT
+fi
 irtab=$work/ir.tsv; : > "$irtab"
 while IFS=$'\t' read -r row n baseline policy; do
   case "$row" in ''|'#'*) continue;; esac
