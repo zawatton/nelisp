@@ -1,49 +1,49 @@
 # row	iterations	baseline Ir per call on origin/lane/speed-base-r58 (r58 binary, rows loaded from source).
 # Repeat runs agree within 1 Ir.  Small rows use 20000 iterations so the per-call noise stays under 0.1%.
 mapc	2000	81195
-la	2000	62461
+la	2000	62456
 vp	20000	1302
 hp	20000	1341
-sm	2000	12892
+sm	2000	12897
 dv	2000	8395
 # fa uses /usr/ as default-directory. Measured on r58 with the fixed fixture.
-fa	2000	135752
+fa	2000	135755
 # Gate-hole rows (mechanism 4): special-let was +46% against the 2026-10-25 build, and pre-read eval went 1.61 -> 1.86 s, with no row catching either.
 sl	20000	1918
-pe	500	463021
+pe	500	463738
 # Native-row dispatch to a prepared FX closure.
 native-fx	20000	3389
 # Face-heavy load row (gate hole, 2026-12-06): red-checked, r41b face advice shows 1724629 (+38%).
-df	1000	614211
+df	1000	614218
 # List workloads with byte-compiled callers.
-rd	1	37574725021
-ri	3	1897128569
-sf	3	766075032
-mc	10	363147099
+rd	1	37574719049
+ri	3	1897126396
+sf	3	766075571
+mc	10	363147541
 # Syntax rows measured with Callgrind 3.24.0, max repeat spread under 0.001%.
-bs	1	97602063
-pp	8	14984540
-fs	1	241913757
-fl	1	1288703966
+bs	1	97609350
+pp	8	14984385
+fs	1	241928403
+fl	1	1288705085
 # JSON: medians of three fresh Callgrind pairs on r64 (60aabfa71).
 # jp range 199852536..199855338.
 # js range 112287031..112290254.
-jp	3	151506369
-js	3	84959357
-sk	1	794274807
+jp	3	151503056
+js	3	84959027
+sk	1	794256292
 # Word syntax on r67 (cd6e90d50), Callgrind 3.24.0.
 # Medians of three fresh N=0/N=iterations pairs, pinned to CPU 0.
 # cs repeat range 15987..15987.
 cs	20000	14796
 # fw repeat range 44388..44397.
-fw	1000	39701
+fw	1000	39689
 # bw repeat range 44712..44717.
-bw	1000	40016
+bw	1000	40013
 # cap repeat range 850278..850282.
-cap	1000	788810
+cap	1000	788503
 # Buffer lifecycle and accessors on r67 (cd6e90d50), three Callgrind 3.24.0 pairs.
 # wtb range 2054483..2054486; each accessor's three runs agree exactly.
-wtb	2000	1469142
+wtb	2000	1469127
 blv	20000	14541
 dfv	20000	12894
 wlp	20000	12065
@@ -53,64 +53,64 @@ to	20000	7845
 # String comparisons measured on r67 (cd6e90d50), Callgrind 3.24.0.
 # Three fresh pairs per row: spp 35572..35572; cmps 237796..237797.
 spp	20000	11211
-cmps	2000	51453
-csv	200	125763
-gcp	20000	41190
-cup	20000	47286
+cmps	2000	51451
+csv	200	125783
+gcp	20000	41191
+cup	20000	47285
 ucj	20000	8001
-pbs	1000	676580
-pbb	10	12770428
+pbs	1000	676585
+pbb	10	12771330
 ac	20000	7094
 ap	20000	2049
 cb	20000	681
 fx	20000	4024
-sps	2000	99649
-aca	1	479950932
+sps	2000	99701
+aca	1	480033348
 # Tramp loaded, byte-compiled apropos caller on r81 (5d500caaa).
-apr	10	10777978
-fne	4000	82087
+apr	10	10779183
+fne	4000	82085
 smf	20000	14264
-smg	20000	21533
-dcl	200	1889524
-dcl-eval	200	2576573
-dcl-elc	1	95469254
-tadd	2000	85341
-tsub	2000	81446
-cpt	10	26107814
-cpl	10	18871056
-cic	1	9401309
-cob	1	405629897
-rmj	1	31239221
-rmj4	1	124870450
-rcj	1	36577140
-pps	4	30739952
-ppc	4	61813218
+smg	20000	21534
+dcl	200	1889438
+dcl-eval	200	2576578
+dcl-elc	1	95476370
+tadd	2000	85344
+tsub	2000	81450
+cpt	10	26108009
+cpl	10	18871255
+cic	1	9406195
+cob	1	405630727
+rmj	1	31241018
+rmj4	1	124879594
+rcj	1	36560721
+pps	4	30742404
+ppc	4	61819412
 dvr	20000	19287
 dcn	20000	19389
-sfa	2000	162099
-fss	2000	445675
-fxw	1	23622653
-tbi	100	16048624
-fxi	1	196230907
+sfa	2000	162097
+fss	2000	445669
+fxw	1	23624470
+tbi	100	16044902
+fxi	1	196201785
 ad	20000	45214
-cdv	300	125206
-cdf	300	562136
-cdl	20	125952333
-trl	5	265316814
-rhk	2000	190068
-efd	4000	262712
-dfr	150	1033384
-sle	200	5339297
-eld	50	15328429
-cdr	4000	119862
-md5l	3	42582609
-maw	20	52987726
-cmdp	10	20457865
-fsx	1	644628062
-mle	100	8367669
+cdv	300	125252
+cdf	300	562172
+cdl	20	125958302
+trl	5	265350872
+rhk	2000	190072
+efd	4000	262711
+dfr	150	1033286
+sle	200	5338122
+eld	50	15328481
+cdr	4000	119895
+md5l	3	42586409
+maw	20	53004411
+cmdp	10	20456654
+fsx	1	644632605
+mle	100	8366873
 # Compiled load and Transient require, measured on untouched r101 (31513329d).
-ld400	1	23850906
-ld1	50	1287471
-rqtr	1	1586244840
-ldsw	40	1561344	verify
-ldn1	1	3968853814	report
+ld400	1	23856642
+ld1	50	1287429
+rqtr	1	1586244364
+ldsw	40	1561743	verify
+ldn1	1	3968908255	report
