@@ -99,6 +99,9 @@ cdl	20	125952333
 trl	5	265316814
 rhk	2000	190068
 efd	4000	262712
+# Standard Tramp, EPA and compression handlers on r103 (bbd674d48).
+efh	4000	330422
+ftr	1000	2686440
 dfr	150	1033384
 sle	200	5339297
 eld	50	15328429
