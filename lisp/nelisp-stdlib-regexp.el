@@ -3894,46 +3894,58 @@ EAGER permits a first-search snapshot."
     (if (or (null buffer) (not (stringp regexp))
             (not (nlre--nat-layout-ok buffer)) search-spaces-regexp)
         t
-      (let* ((entry (nlre--nat-anchored-program regexp (and case-fold-search t)))
-             (narrowed (or (aref buffer 7) (aref buffer 8)))
+      (let* ((fold (and case-fold-search t))
+             (entry (nlre--nat-anchored-program regexp fold))
              (program (car entry))
-             (base (or (aref buffer 7) 1))
-             (limit (or (aref buffer 8) (1+ (aref buffer 14))))
-             (point (or (aref buffer 12) (1+ (aref buffer 13))))
-             ;; A leading BOL is a prerequisite independent of syntax and case.
-             ;; Reject it on the live buffer before making a text snapshot.
-             (at-bol (and program
-                          (or (/= (aref program (* 4 nlre--nat-header)) 5)
-                              (bolp))))
-             (text (when at-bol
-                     (if narrowed
-                         (when (<= (- limit base) 4096)
-                           (let ((slice (buffer-substring-no-properties base limit)))
-                             (when (or (not case-fold-search)
-                                       (not (nlre--search-translate-table regexp slice)))
-                               slice)))
-                       (nlre--nat-searchable-text buffer regexp)))))
+             (op (and program (aref program (* 4 nlre--nat-header)))))
         (cond
-         ((and program (not at-bol))
+         ((null op) t)
+         ;; A leading BOL depends only on the live buffer.
+         ((and (= op 5) (not (bolp)))
           (unless (equal regexp nlre--nat-bol-rejection)
             (setq nlre--nat-bol-rejection (copy-sequence regexp)))
           nil)
-         ((or (null text)
-              (and narrowed
-                   (/= 0 (logand (aref program 8) 16))
-                   (not (nlre--nat-class-properties-safe-p 0)))
-              (not (nlre--nat-entry-ready entry))) t)
          (t
-          (let ((result (if narrowed
-                            (nlre--nat-run entry text (- point base)
-                                           (- limit base) t (- limit base))
-                          (nlre--nat-run-buffer entry buffer text (1- point)
-                                                (1- limit) t))))
-            (cond ((eq result t) t)
-                  ((null result) nil)
-                  (t (nlre--nat-publish (cdr entry) base)
-                     (setq nlre--last-buffer buffer)
-                     'yes)))))))))
+          (let ((narrowed (or (aref buffer 7) (aref buffer 8)))
+                (point (or (aref buffer 12) (1+ (aref buffer 13)))))
+            ;; A leading ASCII literal can reject an ASCII character in
+            ;; place when the program uses the default case translation.
+            (if (and (= op 1) (not narrowed)
+                     (or (not fold)
+                         (and nlre--have-function-epoch
+                              (null nlre--translate-memo)
+                              (eq buffer nlre--translate-memo-buffer)
+                              (eq nelisp-casetab--epoch nlre--translate-memo-epoch)
+                              (eq (nelisp--function-epoch) nlre--translate-memo-function-epoch)))
+                     (let ((character (char-after point)))
+                       (and character (< character 128)
+                            (/= character (aref program (* 4 (1+ nlre--nat-header)))))))
+                nil
+              (let* ((base (or (aref buffer 7) 1))
+                     (limit (or (aref buffer 8) (1+ (aref buffer 14))))
+                     (text (if narrowed
+                               (when (<= (- limit base) 4096)
+                                 (let ((slice (buffer-substring-no-properties base limit)))
+                                   (when (or (not fold)
+                                             (not (nlre--search-translate-table regexp slice)))
+                                     slice)))
+                             (nlre--nat-searchable-text buffer regexp))))
+                (if (or (null text)
+                        (and narrowed
+                             (/= 0 (logand (aref program 8) 16))
+                             (not (nlre--nat-class-properties-safe-p 0)))
+                        (not (nlre--nat-entry-ready entry)))
+                    t
+                  (let ((result (if narrowed
+                                    (nlre--nat-run entry text (- point base)
+                                                   (- limit base) t (- limit base))
+                                  (nlre--nat-run-buffer entry buffer text (1- point)
+                                                        (1- limit) t))))
+                    (cond ((eq result t) t)
+                          ((null result) nil)
+                          (t (nlre--nat-publish (cdr entry) base)
+                             (setq nlre--last-buffer buffer)
+                             'yes)))))))))))))
 
 ;; F418: `nlre--nat-bsearch' declines class atoms, so the route below
 ;; handles them with the same preconditions and result protocol.
