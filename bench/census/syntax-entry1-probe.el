@@ -117,9 +117,11 @@
   (setq syntax-census-counts (make-hash-table :test 'eq))
   (dolist (name '(char-syntax syntax-after syntax-table scan-lists scan-sexps
                   syntax-ppss syntax-propertize parse-partial-sexp
+                  lisp-indent-line python-indent-line
                   forward-sexp backward-sexp forward-comment
                   emacs-edit-scan-sexp-forward emacs-edit-scan-sexp-backward
                   emacs-syntax-table-current emacs-syntax-table--entry-at
+                  emacs-syntax-table--backward-code
                   emacs-syntax-table--comment-start emacs-syntax-table--comment-end
                   emacs-syntax-table-parse-partial-sexp emacs-syntax-table--parse-interval
                   emacs-char-table-ref nelisp--syntax-class nelisp--syntax-flags-at
