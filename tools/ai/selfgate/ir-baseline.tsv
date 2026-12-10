@@ -150,3 +150,6 @@ fta	1000	142915
 # lfj has no warm-up. lfs warms Japanese and English outside the measured switches.
 lfj	1	243723097	verify
 lfs	1000	1823330	verify
+
+# Composed command predicate on the locally baked r109 dump.
+acp	2	6545486240	verify

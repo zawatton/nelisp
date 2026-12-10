@@ -37205,7 +37205,7 @@ bytes are written into a fresh 8-byte buffer instead."
                  (let* ((result (if (= failed 1) 0
                                   (wf_cmpl_nreverse (ptr-read-u64 roots 16)))))
                    (seq (nl_root_release env mark) result)))))))))
-    (defun wf_obarray_call (symbol roots env kind)
+    (defun wf_obarray_call (symbol roots env kind retain)
       (seq
        (ptr-write-u64 roots 32 symbol)
        (let* ((rc (if (= kind 0) (wf_mapcar_fx_call roots env)
@@ -37218,13 +37218,79 @@ bytes are written into a fresh 8-byte buffer instead."
                              (ptr-write-u64 argv 8 (heap-read-u64 roots 32))
                              (nl_eic_funcall_words argv 1 env))
                           2)))
-             (if (= word 2)
-                 (seq
-                  (ptr-write-u64 roots 24 (nelisp_cons_construct_w (heap-read-u64 roots 32) 3 0))
-                  (if (= (nl_apply_function_w (wf_word_view (heap-read-u64 roots 0))
-                                              (heap-read-u64 roots 24) env 0) 0)
-                      1 0))
-               (if (= word 0) 1 0)))))))
+             (seq
+              (if (= word 2)
+                  (seq
+                   (ptr-write-u64 roots 24 (nelisp_cons_construct_w (heap-read-u64 roots 32) 3 0))
+                   (setq word (nl_apply_function_w (wf_word_view (heap-read-u64 roots 0))
+                                                  (heap-read-u64 roots 24) env 0)))
+                0)
+              (if (= retain 1) (ptr-write-u64 roots 24 word) 0)
+              (if (= word 0) 1 0)))))))
+    (defun wf_obarray_completion_name_w (symbol env)
+      (if (or (= symbol 3) (= symbol 7))
+          (let* ((name (nl_symbol_name_immediate_w env (if (= symbol 3) 0 1) 0)))
+            (if (= name 0) 0 (nl_symbol_name_result name)))
+        (wf_cmpl_name_w symbol env)))
+    ;; Empty input has no prefix to match. Read the live regexp list first,
+    ;; and call the same Lisp regexp matcher when it has work to do.
+    (defun wf_obarray_predicate_candidate_w (symbol roots env kind)
+      (let* ((patterns (seq (ptr-write-u64 roots 32 symbol)
+                           (nl_sym_find_value_w env (ptr-read-u64 roots 8) 0))))
+        (if (= patterns 0) 1
+          (seq
+           (ptr-write-u64 roots 80 3)
+           (let* ((matched
+                   (if (= patterns 3) 7
+                     (let* ((name (wf_obarray_completion_name_w (ptr-read-u64 roots 32) env)))
+                       (if (= name 0) 0
+                         (seq
+                          (ptr-write-u64 roots 80 name)
+                          (ptr-write-u64 roots 24 (nelisp_cons_construct_w name 3 0))
+                          (nl_apply_function_w (wf_word_view (ptr-read-u64 roots 128))
+                                               (ptr-read-u64 roots 24) env 0)))))))
+             (cond
+              ((= matched 0) 1)
+              ((= matched 3) 0)
+              ((/= (wf_obarray_call (ptr-read-u64 roots 32) roots env kind 1) 0) 1)
+              ((= (ptr-read-u64 roots 24) 3) 0)
+              (t
+               (let* ((name (ptr-read-u64 roots 80)))
+                 (wf_obarray_complete_accept
+                  (if (= name 3) (wf_obarray_completion_name_w (ptr-read-u64 roots 32) env) name)
+                  roots 0 0)))))))))
+    (defun wf_obarray_complete_predicate_w (request env)
+      (let* ((base (ptr-read-u64 268436288 0))
+             (slot base) (end (+ base 16777216))
+             (mark (nl_root_mark env)) (roots (nl_root_frame env 17))
+             (kind 0) (status 0))
+        (if (= roots 0) (seq (wf_bytecode_root_exhausted) 0)
+          (seq
+           (wf_mapcar_root_function roots (nl_vector_slot_word request 0))
+           (ptr-write-u64 roots 8 (nl_vector_slot_word request 1))
+           ;; The fallback argv frame occupies slots 11 through 15.
+           (ptr-write-u64 roots 128 (nl_vector_slot_word request 2))
+           (ptr-write-u64 roots 16 3)
+           (ptr-write-u64 roots 72 (alloc-bytes 32 8))
+           (setq kind (wf_cb_kind env roots 40 1))
+           (if (= kind 0) (wf_mapcar_fx_seed roots env) 0)
+           (setq status (wf_obarray_predicate_candidate_w 3 roots env kind))
+           (if (= status 0)
+               (setq status (wf_obarray_predicate_candidate_w 7 roots env kind)) 0)
+           (while (and (= status 0) (/= base 0) (< slot end))
+             (seq
+              (setq slot (wf_obarray_next_symbol_slot slot base end))
+              (if (< slot end)
+                  (seq
+                   (if (= (nl_intern_slot_unbound_marker_p slot) 0)
+                       (setq status (wf_obarray_predicate_candidate_w
+                                     (wf_obarray_symbol (ptr-read-u64 slot 8)
+                                                        (- (ptr-read-u64 slot 0) 1) roots)
+                                     roots env kind)) 0)
+                   (setq slot (+ slot 16))) 0)))
+           (let* ((result (if (= status 0)
+                              (wf_cmpl_nreverse (ptr-read-u64 roots 16)) 0)))
+             (seq (nl_root_release env mark) result))))))
     (defun wf_obarray_buckets (roots env kind before)
       (let* ((i 0) (rc 0) (go 1))
         (seq
@@ -37246,7 +37312,7 @@ bytes are written into a fresh 8-byte buffer instead."
                   (if (= before 1) (ptr-write-u64 roots 8 (nl_cons_cdr_word chain)) 0)
                   (if (if (= name 0) 1
                         (wf_obarray_filter_p filter name (nl_bi_strlen name)))
-                      (setq rc (wf_obarray_call symbol roots env kind))
+                      (setq rc (wf_obarray_call symbol roots env kind 0))
                     0)
                   (if (= before 0)
                       (ptr-write-u64 roots 8 (nl_cons_cdr_word (heap-read-u64 roots 8)))
@@ -37271,12 +37337,12 @@ bytes are written into a fresh 8-byte buffer instead."
               (if (if (= filter 3) 1
                       (let* ((name (nl_symbol_name_immediate_w env 0 0)))
                         (wf_obarray_filter_p (heap-read-u64 roots 16) name 3)))
-                  (setq rc (wf_obarray_call 3 roots env kind)) 0)
+                  (setq rc (wf_obarray_call 3 roots env kind 0)) 0)
               (if (= rc 0)
                   (if (if (= filter 3) 1
                           (let* ((name (nl_symbol_name_immediate_w env 1 0)))
                             (wf_obarray_filter_p (heap-read-u64 roots 16) name 1)))
-                      (setq rc (wf_obarray_call 7 roots env kind)) 0)
+                      (setq rc (wf_obarray_call 7 roots env kind 0)) 0)
                 0)
               (setq prefix (wf_obarray_prefix (heap-read-u64 roots 16)))
               (setq fold (wf_obarray_fold_prefix_p (heap-read-u64 roots 16)))
@@ -37299,7 +37365,7 @@ bytes are written into a fresh 8-byte buffer instead."
                            (setq rc (wf_obarray_call
                                      (wf_obarray_symbol (ptr-read-u64 slot 8)
                                                        (- (ptr-read-u64 slot 0) 1) roots)
-                                     roots env kind))
+                                     roots env kind 0))
                            (if (= filter 3) 0
                              (seq (setq prefix (wf_obarray_prefix (heap-read-u64 roots 16)))
                                   (setq fold (wf_obarray_fold_prefix_p (heap-read-u64 roots 16)))
@@ -45077,7 +45143,8 @@ into that constant unconditionally is what broke every aarch64 build."
     ((:lit "nelisp--intern-lookup") :word . (bf_intern_soft_w (wf_arg_ptr args 0) 0))
     ;; No argument: snapshot. String alone: prefix snapshot. String with
     ;; t or 1: initial-obarray all- or try-completion. A string, t and
-    ;; a request vector select command completion. Otherwise three arguments
+    ;; a request vector select command completion. Empty string, 2 and
+    ;; a request vector select predicate completion. Otherwise three arguments
     ;; are a callback (even if invalid), prefix filter, and private state.
     ((:lit "nelisp--intern-table-symbols") :word .
      (if (= (nl_val_tag args) 0) (bf_intern_table_symbols_w 3)
@@ -45092,6 +45159,9 @@ into that constant unconditionally is what broke every aarch64 build."
           ((and (= second 7) (= (m5_string_tag_p (nl_val_tag first)) 1)
                 (= (wf_obarray_vector_min_p third 4) 1))
            (wf_obarray_complete_commands_w first third env))
+          ((and (= second 9) (= (m5_string_tag_p (nl_val_tag first)) 1)
+                (= (nl_bi_strlen first) 0) (= (wf_obarray_vector_min_p third 3) 1))
+           (wf_obarray_complete_predicate_w third env))
           (t
            (let* ((filter (if (= second 0) 3 second))
                   (state (if (= third 0) 3 third)))

@@ -185,10 +185,15 @@ primitive to distinguish standalone execution from host Emacs."
                           (and (subrp function)
                                (equal (subr-name function) "commandp")
                                function))))
-         (result (if commands
-                     (emacs-minibuffer-builtins--obarray-command-completions
-                      string commands)
-                   1))
+         (result
+          (cond
+           (commands
+            (emacs-minibuffer-builtins--obarray-command-completions string commands))
+           ((and initial (not try) predicate (zerop length))
+            (nelisp--intern-table-symbols
+             string 2 (vector predicate 'completion-regexp-list
+                              'emacs-minibuffer-builtins--obarray-regexps-p)))
+           (t 1)))
          (stop (make-symbol "completion-stop"))
          matches best common multiple)
     (if (eq result 1)

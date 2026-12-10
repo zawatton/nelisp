@@ -238,3 +238,6 @@ keys the imported GNU C declaration by the shared function object.
 `emacs-edit--forward-word-perbuf` inherits a declaration in the same way.
 `emacs-edit--forward-word-lisp` has its own literal `interactive` form,
 which also makes the saved `nelisp--forward-word-reference` a command.
+
+The byte-compiled composed-predicate gate row `acp` was red on the
+r109 control at 6,545,486,240 instructions per call.
