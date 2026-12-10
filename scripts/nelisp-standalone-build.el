@@ -24903,7 +24903,7 @@ bytes are written into a fresh 8-byte buffer instead."
                         nelisp-standalone--applyfn-bytecode-helpers))))
 
 (defconst nelisp-standalone--applyfn-bytecode-helpers
-  '((data-blob wf_bytecode_name_equal_bytes "equal" rodata)
+  `((data-blob wf_bytecode_name_equal_bytes "equal" rodata)
     (defun wf_bytecode_name_equal_addr () (data-addr wf_bytecode_name_equal_bytes))
     (defun wf_bytecode_set_positioned_value (env symbol value scratch)
       (let* ((original (wf_bytecode_w_view symbol scratch))
@@ -27638,11 +27638,11 @@ bytes are written into a fresh 8-byte buffer instead."
       (if (= (logand w 7) 0) w
         (nl_sexp_clone_into w scratch)))
     (defun wf_bytecode_w_store (mem index view)
-      (nl_val_clone_into view (+ mem (* index 8))))
+      (nl_val_clone_into view (+ mem (* index ,nelisp-standalone--word-bytes))))
     (defun wf_bytecode_w_fix (n)
       ;; The fixnum word of N, or -1 when N leaves the fixnum range.
-      (if (> n 2305843009213693951) -1
-        (if (< n -2305843009213693952) -1 (+ (shl n 2) 1))))
+      (if (> n ,nelisp-standalone--fixnum-max) -1
+        (if (< n ,nelisp-standalone--fixnum-min) -1 (+ (shl n 2) 1))))
     (defun wf_bytecode_w_out (w out)
       (if (= w 3) (seq (wf_write_nil out) 0)
         (if (= w 7) (seq (wf_write_t out) 0)
@@ -27684,8 +27684,10 @@ bytes are written into a fresh 8-byte buffer instead."
       (let* ((i (- n 1)))
         (while (>= i 0)
           (seq (ptr-write-u64 acc 0
-                 (wf_bytecode_w_cons2 (ptr-read-u64 mem (* (+ first i) 8))
-                                      (ptr-read-u64 acc 0)))
+                 (wf_bytecode_w_cons2
+                  (,(nelisp-value-width-constant lp64 :word-read) mem
+                   (* (+ first i) ,nelisp-standalone--word-bytes))
+                  (,(nelisp-value-width-constant lp64 :word-read) acc 0)))
                (setq i (- i 1)))))
       0)
     (defun wf_bytecode_w_unbound_p (env w)
