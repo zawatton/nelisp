@@ -535,7 +535,7 @@ Return `point-min' in an ordinary buffer or when no prompt field exists."
         start))))
 
 (when (emacs-minibuffer-builtins--install-function-p 'abort-recursive-edit)
-  (defalias 'abort-recursive-edit #'emacs-minibuffer-abort-recursive-edit))
+  (defalias 'abort-recursive-edit (symbol-function 'emacs-minibuffer-abort-recursive-edit)))
 
 ;;;; --- history defvars ------------------------------------------------
 

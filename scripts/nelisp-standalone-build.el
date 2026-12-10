@@ -41005,9 +41005,31 @@ bytes are written into a fresh 8-byte buffer instead."
                 (and (or (= head 5) (= head 6) (= head 14) (= head 15))
                      (= (nl_val_tag (nl_cons_cdr_word doc)) 2)))
             0))))
+    (defun bf_commandp_scoped_w (original scoped property env)
+      (let* ((owners (nl_vector_slot_word scoped 0))
+             (providers (nl_vector_slot_word scoped 1)))
+        (if (or (= providers 3) (= original (nl_cons_car_word (nl_cons_car_word owners)))) 7
+          (let* ((symbol original) (tag (nl_val_tag symbol))
+                 (provider 0) (answer 3))
+            (seq
+             (while (and (= answer 3) (or (= tag 4) (= tag 16)))
+               (let* ((entry (wf_bytecode_w_assq_fast symbol owners))
+                      (share (if (= provider 0) (wf_bytecode_w_memq_fast symbol providers) 3)))
+                 (cond
+                  ((or (= entry 0) (= share 0)) (setq answer 0))
+                  ((/= entry 3) (setq answer 7))
+                  (t (seq (if (/= share 3) (setq provider 1) 0)
+                          (setq symbol (bf_function_cell_w symbol env))
+                          (setq tag (nl_val_tag symbol)))))))
+             (cond
+              ((= answer 0) 0)
+              ;; A provider can still have its own interactive-form property.
+              ((and (= answer 3) (= provider 1))
+               (bf_commandp_no_slot_w original symbol 3 property env))
+              (t 7)))))))
     (defun bf_commandp_no_slot_w (original fun specs property env)
-      ;; Lookup is by the installed object, including aliases. Unusual hash
-      ;; tables and public interactive-form properties go through Lisp.
+      ;; Lookup is by the installed object. Imported declarations carry
+      ;; their owners, while native function metadata applies to the value.
       (let* ((spec (if (= specs 3) 3
                      (let* ((cached (nl_directcall_hash_get_leaf_w fun specs 3)))
                        (if (/= cached 0) cached
@@ -41017,14 +41039,19 @@ bytes are written into a fresh 8-byte buffer instead."
                                (if (= entry 0) 3 (nl_ht_entry_value specs entry)))
                            0))))))
         (if (= spec 0) 0
-          (if (/= spec 3) 7
+          (if (/= spec 3)
+              (if (= (nl_val_tag spec) 8)
+                  (bf_commandp_scoped_w original spec property env) 7)
             (let* ((symbol original) (tag (nl_val_tag symbol)) (answer 3))
               (seq
                (while (and (= answer 3) (or (= tag 4) (= tag 16)))
-                 (if (= (wf_bytecode_w_get_fast symbol property) 3)
-                     (seq (setq symbol (bf_function_cell_w symbol env))
-                          (setq tag (nl_val_tag symbol)))
-                   (setq answer 0)))
+                 (if (/= (logand symbol 7) 6) (setq answer 0)
+                   (let* ((plist (ptr-read-u64 (- symbol 6) 32)))
+                     (if (or (= plist 0) (= plist 3)
+                             (= (wf_bytecode_w_plist_get_fast plist property) 3))
+                         (seq (setq symbol (bf_function_cell_w symbol env))
+                              (setq tag (if (= symbol fun) 0 (nl_val_tag symbol))))
+                       (setq answer 0)))))
                answer))))))
     (defun bf_commandp_cons_w (original fun specs keys env)
       (let* ((head (nl_cons_car_word fun)))

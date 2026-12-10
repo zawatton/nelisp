@@ -235,9 +235,21 @@ The latter has no interactive slot, and obtains its interactive form
 through `emacs-command-loop-builtins--register-command-specs` in
 `packages/emacs-lib-core/src/emacs-command-loop-builtins.el:262`, which
 keys the imported GNU C declaration by the shared function object.
-`emacs-edit--forward-word-perbuf` inherits a declaration in the same way.
-`emacs-edit--forward-word-lisp` has its own literal `interactive` form,
-which also makes the saved `nelisp--forward-word-reference` a command.
+`emacs-edit--forward-word-perbuf` inherits a declaration in the same way
+and also has an inline declaration. `emacs-edit--forward-word-lisp`
+has its own literal `interactive` form, which also makes the saved
+`nelisp--forward-word-reference` a command. Public C names such as
+`delete-region` pointed to the private provider symbol. Installing their
+callable directly preserves the command behavior of a saved
+`symbol-function` value when the public name is later rebound.
+
+The GNU 31.1 command-set parity row uses the 16,775 printable ASCII
+names in the shared snapshot. It records the count and SHA-256 of the
+sorted commands after excluding the 56 existing command-role differences
+listed in the test. A separate assertion in the same row covers all 20
+identified private aliases and implementation helpers. The untouched
+r109 image matched the command-set hash and failed the helper assertion
+for all 20 names.
 
 The byte-compiled composed-predicate gate row `acp` was red on the
 r109 control at 6,545,486,240 instructions per call.

@@ -10467,14 +10467,23 @@ replacing the elements in the beginning of the constant-vector."
         (nelisp--closure-make
          (cons 'closure (cons (if (consp env) (reverse env) env)
                               (cons args forms))))))))
-;; GNU C commands implemented by the editor port can provide their
-;; interactive specs separately from their bodies.  Use the actual function
-;; object so fset, aliases and callers holding a saved definition agree.
+;; An intrinsic interactive spec belongs to the function object. A vector
+;; holds the public owners and shared implementation bindings of imported
+;; GNU C specs. The live object lookup keeps registrations tied to the
+;; definition that was actually installed.
 (defvar nelisp--command-implementation-specs nil)
 
-(defun nelisp--command-implementation-spec (function)
-  (and nelisp--command-implementation-specs
-       (gethash function nelisp--command-implementation-specs)))
+(defun nelisp--command-implementation-spec (function &optional name)
+  (let ((entry (and nelisp--command-implementation-specs
+                    (gethash function nelisp--command-implementation-specs))))
+    (if (vectorp entry)
+        (let ((owners (aref entry 0)) (providers (aref entry 1)) spec provider)
+          (while (and name (symbolp name) (null spec))
+            (setq spec (cdr (assq name owners))
+                  provider (or provider (memq name providers))
+                  name (symbol-function name)))
+          (or spec (unless provider (cdar owners))))
+      entry)))
 
 (defun nelisp--command-oclosure-p (function)
   (and (> (length function) 4)
@@ -10493,7 +10502,7 @@ replacing the elements in the beginning of the constant-vector."
             (setq prop (get name 'interactive-form)
                   name (symbol-function name)))
           (or prop
-              (nelisp--command-implementation-spec fun)
+              (nelisp--command-implementation-spec fun cmd)
               (cond
                ((or (nelisp--closure-p fun) (byte-code-function-p fun))
                 (cond
@@ -29409,7 +29418,7 @@ function with `&rest' args, or `unevalled' for a special form."
      ((subrp fun) (nelisp--commandp-no-slot function fun nil)))))
 
 (defun nelisp--commandp-no-slot (original function oclosure)
-  (or (and (nelisp--command-implementation-spec function) t)
+  (or (and (nelisp--command-implementation-spec function original) t)
       (progn
         (while (and original (symbolp original))
           (when (get original 'interactive-form)
