@@ -124,3 +124,5 @@ gct	1	235219807	verify
 sbr	20	4765203
 nas	10	145182
 prl	1	921844200	verify
+# First full collection after the Org growth fixture on untouched r107.
+gcl	1	1835244271	window
