@@ -10290,15 +10290,16 @@ REPL-facing module it feeds."
              (extern-call nl_gc_mark_block (nl_word_payload index)) 0)))
     (defun nl_gc_mark_cons (sp)
       ;; Trace an image cons spine in place. The stopped heap keeps the image
-      ;; bounds and side bitmap stable over the whole walk.
+      ;; bounds and side bitmap stable over the whole walk. Use tagged bounds
+      ;; to carry the cdr directly into the next iteration.
       (if (= (logand sp 7) 2)
-          (let* ((start (heap-read-u64 (data-addr nl_typed_alloc) 200))
-                 (end (heap-read-u64 (data-addr nl_typed_alloc) 208))
+          (let* ((start (+ (heap-read-u64 (data-addr nl_typed_alloc) 200) 2))
+                 (end (+ (heap-read-u64 (data-addr nl_typed_alloc) 208) 2))
                  (marks (heap-read-u64 (data-addr nl_typed_alloc) 216))
-                 (word sp) (box (- sp 2)))
+                 (word sp))
             (seq
-             (while (and (>= box start) (< box end))
-               (let* ((g (sar (- box start) 3))
+             (while (and (= (logand word 7) 2) (>= word start) (< word end))
+               (let* ((g (sar (- word start) 3))
                       (wa (+ marks (sar g 3)))
                       (bits (heap-read-u8 wa 0))
                       (bit (shl 1 (logand g 7))))
@@ -10307,18 +10308,17 @@ REPL-facing module it feeds."
                         (if (= (logand bits bit) 0)
                             (seq
                              (ptr-write-u8 wa 0 (logior bits bit))
-                             (let* ((car-word (heap-read-u64 box 0)))
+                             (let ((car-word (heap-read-u64 word -2)))
                                ;; The legacy weak table layout is a cons
                                ;; whose car is its metadata vector.
                                (if (and (= (logand car-word 7) 6)
                                         (>= car-word 4096)
                                         (= (logand (ptr-read-u8 (- car-word 6) 0) 63) 8)
-                                        (> (nl_gc_weak_table_mode box) 0))
-                                   (seq (nl_gc_weak_note_table box) 3)
+                                        (> (nl_gc_weak_table_mode (- word 2)) 0))
+                                   (seq (nl_gc_weak_note_table (- word 2)) 3)
                                  (seq (nl_gc_mark_word car-word)
-                                      (heap-read-u64 box 8)))))
-                          3))
-                  (setq box (if (= (logand word 7) 2) (- word 2) 0)))))
+                                      (heap-read-u64 word 6)))))
+                          3)))))
              ;; A marked or weak cons ends the spine with nil. Preserve the
              ;; normal tracing paths for every other tail representation.
              (if (= word 3) 0
