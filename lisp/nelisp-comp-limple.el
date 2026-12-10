@@ -23,6 +23,12 @@
 (defvar nelisp-comp-limple--constants)
 (defvar nelisp-comp-limple--relocations)
 (defvar nelisp-comp-limple--call-width)
+(defvar nelisp-comp-limple--handler-continuations)
+(defvar nelisp-comp-limple--helper-lowerers nil)
+(declare-function nelisp-comp-handler-lowering-stack-maps
+  "nelisp-comp-handler-lowering" (blocks operand-slot))
+(declare-function nelisp-eln-limple-handlers-layout
+  "nelisp-eln-limple-handlers" (plan))
 (defvar nelisp-comp-limple--unit-targets)
 (defvar nelisp-comp-limple--subr-targets)
 (defvar nelisp-comp-backend--operator-lowerers)
@@ -84,6 +90,11 @@
   label)
 
 (defun nelisp-comp-limple--call (form destination)
+  (let ((lower (cdr (assq (cadr form) nelisp-comp-limple--helper-lowerers))))
+    (if lower (funcall lower form destination)
+      (nelisp-comp-limple--ordinary-call form destination))))
+
+(defun nelisp-comp-limple--ordinary-call (form destination)
   (let* ((direct (memq (car form) '(direct-call direct-callref)))
          (callee (cadr form))
          (arguments (cddr form))
@@ -233,6 +244,13 @@
            (nelisp-comp-limple--call-width 0)
            (blocks (comp-func-blocks function))
            (entry (gethash 'entry blocks))
+           (nelisp-comp-limple--handler-continuations
+            (when (comp-func-has-non-local function)
+              (cdr (nelisp-comp-handler-lowering-stack-maps
+                    blocks (lambda (arg)
+                             (and (comp-mvar-p arg)
+                                  (not (comp-cstr-imm-vld-p arg))
+                                  (comp-mvar-slot arg)))))))
            body)
       (unless entry (nelisp-comp-limple--error "Missing LIMPLE entry block"))
       (push (nelisp-comp-limple--block 'entry entry) body)
@@ -246,7 +264,8 @@
              (count (+ result 4)))
         (unless (< count 256)
           (nelisp-comp-limple--error "LIMPLE frame exceeds native root capacity"))
-        (list :export (comp-func-c-name function)
+        (nelisp-eln-limple-handlers-layout
+         (list :export (comp-func-c-name function)
               :minimum minimum :maximum (if rest -1 nonrest)
               :arity nelisp-comp-limple--arity :nargs nargs :rest rest
               :call call :result result :count count
@@ -254,7 +273,7 @@
               :direct-entry (and (rassoc (comp-func-c-name function)
                                           nelisp-comp-limple--unit-targets) t)
               :relocations (nreverse nelisp-comp-limple--relocations)
-              :blocks (nreverse body))))))
+              :blocks (nreverse body)))))))
 
 (defun nelisp-comp-limple-unit (context)
   "Return the machine lowering input for every function in finalized CONTEXT."

@@ -2,6 +2,7 @@
 
 (require 'nelisp-eln-registration)
 (require 'nelisp-eln-limple-code)
+(require 'nelisp-eln-limple-handlers)
 (require 'nelisp-native-load)
 (require 'nelisp-native-poll)
 
@@ -62,6 +63,8 @@
 (defun nelisp-eln-limple--constant (unit binding)
   (pcase binding
     ('(poll) nil)
+    ('(handler-match) (symbol-function 'nelisp-eln-limple-handlers-match))
+    ('(handler-cleanup) (symbol-function 'nelisp-eln-limple-handlers-cleanup))
     ;; LIMPLE's comparison edge is independent of the public function cell.
     ('(branch-eq) '(builtin eq))
     (`(primitive . ,name)
@@ -185,7 +188,8 @@
       (let ((slot (car reloc))
             (binding (cdr reloc)))
         (unless (and (fixnump slot)
-                     (< (plist-get plan :arity) slot (plist-get plan :call))
+                     (< (plist-get plan :arity) slot
+                        (or (plist-get plan :handler-start) (plist-get plan :call)))
                      (not (gethash slot seen))
                      (or (not (eq (car binding) 'ephemeral))
                          (member (plist-get plan :export)
@@ -346,8 +350,11 @@
                     (nelisp-eln-limple--unit-imports unit)
                     (nelisp-eln-registration--install-rooted-imports
                      link nelisp-eln-limple-code-imports
-                     (list guards targets (or direct 0) (or poll 0)
-                           (or subr 0) subr-table))))
+                     (append (list guards targets (or direct 0) (or poll 0)
+                                   (or subr 0) subr-table)
+                             (when (cl-some #'nelisp-eln-limple-handlers-catcher-p plans)
+                               (mapcar #'nelisp-native-load--symbol-addr
+                                       '("nl_ct_active_push" "nl_ct_active_pop" "bf_eq2")))))))
             (nelisp-eln-limple--prepare-lambdas unit (car top))
             (let ((function (nelisp-eln-limple--subr
                              unit "top_level_run" 'top-level-run 1 1 '(nil nil nil))))
