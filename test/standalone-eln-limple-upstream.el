@@ -27,17 +27,17 @@
         (error "%s was not installed as native code" witness))
       (princ (format "ELN-UPSTREAM-NATIVE %s\n" name))))
   (load suite nil t t)
-  (let ((stats
-         (ert-run-tests
-          t (lambda (event &rest args)
-              (when (eq event 'test-ended)
-                (let* ((test (nth 1 args))
-                       (result (ert-test-most-recent-result test)))
-                  (princ (format "%s %s %s\n" (ert-test-name test)
-                                 (ert-string-for-test-result
-                                  result (ert-test-result-expected-p test result))
-                                 (and (ert-test-result-with-condition-p result)
-                                      (car (ert-test-result-with-condition-condition result)))))))))))
-    (princ (format "ELN-UPSTREAM-RESULT %d/%d\n"
-                   (ert-stats-completed-expected stats) (ert-stats-total stats)))
-    (kill-emacs (if (zerop (ert-stats-completed-unexpected stats)) 0 1))))
+  (let ((tests (ert-select-tests t t)) (expected 0))
+    (dolist (test tests)
+      (condition-case err
+          (ert-run-test test)
+        (error (princ (format "ELN-UPSTREAM-ERT-ERROR %s %s\n" (ert-test-name test) (car err)))))
+      (let* ((result (ert-test-most-recent-result test))
+             (ok (and result (ert-test-result-expected-p test result))))
+        (when ok (setq expected (1+ expected)))
+        (princ (format "%s %s %s\n" (ert-test-name test)
+                       (if result (ert-string-for-test-result result ok) "NO-RESULT")
+                       (and (ert-test-result-with-condition-p result)
+                            (car (ert-test-result-with-condition-condition result)))))))
+    (princ (format "ELN-UPSTREAM-RESULT %d/%d\n" expected (length tests)))
+    (kill-emacs (if (= expected (length tests)) 0 1))))

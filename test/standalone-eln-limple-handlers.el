@@ -80,7 +80,17 @@
            (eq payload (catch tag
                          (nelisp-test-eln-cleanup
                           (lambda (value) (throw tag value)) cleanup payload))))
-          (nelisp-test-eln-assert (= count 2))))
+          (nelisp-test-eln-assert (= count 2))
+          (let ((caught
+                 (catch tag
+                   (nelisp-test-eln-condition
+                    (lambda (value)
+                      (nelisp-test-eln-cleanup
+                       (lambda (object) (throw tag object))
+                       #'nelisp-test-eln-signal value))
+                    payload))))
+            (nelisp-test-eln-assert
+             (and (eq (car caught) payload) (eq (nth 3 caught) payload))))))
        ((equal mode "nested")
         (let* ((bytecode (byte-compile (lambda (value) (nelisp-test-eln-signal value))))
                (caught (nelisp-test-eln-condition
