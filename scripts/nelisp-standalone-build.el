@@ -7970,9 +7970,9 @@ it shares with cons and symbol blocks.")
                              (let* ((nm (nl_symname_word buf n)))
                                (if (= nm 0) 0
                                  (seq (ptr-write-u64 b 8 nm)
-                                      (nl_symobj_link mp nm (+ b 6) h)
-                                      (nl_symobj_cell_store mp buf n (+ b 6))
-                                      (+ b 6)))))))))))))))))
+                                      (nl_symobj_link mp nm ,(nelisp-value-width-lp64-reference-word 'b 6) h)
+                                      (nl_symobj_cell_store mp buf n ,(nelisp-value-width-lp64-reference-word 'b 6))
+                                      ,(nelisp-value-width-lp64-reference-word 'b 6)))))))))))))))))
     ;; The reader's and `intern''s hook: W is the WORD they answer.  An
     ;; interned symbol's view gets its object here, so the symbol is complete
     ;; when it is first used; any other value passes through.
