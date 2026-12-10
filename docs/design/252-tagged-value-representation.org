@@ -1,0 +1,354 @@
+#+TITLE: 252. One tagged Lisp value word
+#+STATUS: PROPOSED
+#+BASE: origin/lane/speed-base-r58 (5ba1637bce82c268bfda7ce3120220d0d6199262)
+
+* Decision
+
+Go on removing proven slot round trips on the existing WORD ABI, starting
+with tree special binding. Defer the tag-number cutover until the remaining slot population and
+the cost of changing tags are measured separately. This is the successor to
+Doc 146 item 4. Cons cells already have two 8-byte fields with no reference
+count word. No per-cons payload reduction is available. Doc 229 describes
+the compiler transition. The audit below describes the mixed ABI that
+actually ships at r58.
+
+* What a value is at r58
+
+In this table, a view is a 32-byte Sexp with tag, payload, data and length
+at offsets 0, 8, 16 and 24. A box is an owned heap allocation. A view can
+also be caller storage or scratch. Characters are integer code points
+(possibly with event modifier bits). They have the same representation
+as integers of the same value at every boundary.
+
+| Place | Fixnum and character | nil and t | Other symbols | Conversion boundary |
+|-------+----------------------+-----------+---------------+---------------------|
+| Native rows | Generic =WORD= uses =4n+1=. Proven numeric locals can hold raw i64. Generic code can still consume an Int view. | WORD 3 and 7. A raw compiler boolean is an internal predicate result. | Normal symbol object WORD =address+6=, with old aligned symbol views still accepted. | Lisp-mode lowering shifts/tags at raw-to-Lisp joins. Rooted word calls and same-unit word edges preserve values. Legacy dispatcher arguments/results can still take views. Keep internal raw integer arithmetic and predicates as compiler temporaries. |
+| Bytecode stack | 8-byte WORDs, normally immediates. | 3 and 7, with semantic nil handling for legacy views. | Direct =+6= references or legacy view references. | =wf_bytecode_w_fast_run= takes and publishes 8-byte operands. Fast arithmetic decodes and encodes without a slot. Slow adapters such as =wf_bytecode_w_view=, =wf_bytecode_w_store= and =wf_bytecode_w_out= cross the slot boundary where required. GNU bytecode operand streams are separate from the runtime stack ABI. |
+| Tree evaluator | WORD literals pass through =nl_eval_inner_w=. Reader/legacy paths can still produce Int views. | WORD literals pass through. Legacy paths read/write tag 0 and 1 views. | Lookup works on canonical object words on the direct path. Legacy symbol views still enter fallback dispatch. | =nelisp_eval_call_w= and its inner path return WORDs. Legacy special forms and primitives can materialize results. =nl_sb_bind_plain= publishes its save vector and cons as direct words after =de3a804c8=, removing 80 charged bytes per special let in that commit's baked probe. This is already in r58. |
+| =nelisp_eval_call= | Caller-owned Int view, tag 2 with signed payload. | Caller-owned tag 0 or 1 views. | Tag 4/16 symbol view with data/name or object payload according to the symbol path. | Takes an input value and an OUT address, returns status. =nelisp_eval_call_inner= calls =nl_eval_inner= on this route. Legacy writers can populate OUT directly. A WORD producer behind an adapter uses =nl_abi_word_to_rc= or =nl_sexp_clone_into=. An existing physical result can be copied as four words. The destination itself need not be heap allocated. |
+| Heap | Canonical values in conses, vectors, and cell fields are immediate. Legacy boxes can still carry them. An out-of-range raw Int view can survive as a compatibility box. Arithmetic's canonical integer finish promotes to a bignum. | Immediate in normal word fields. Legacy views can remain in physical slots. | A traced heap object, normally =address+6= with kind 4 or 16 and 48-byte payload. Legacy symbol view can survive where object lookup fails. | =nl_val_load= materializes into supplied scratch only if needed. =nl_val_clone_into= copies already tagged words, canonicalizes common views, or makes an owned copy. Cons =+2=, string =+4=, and vectorlike =+6= are already direct object references. The normal float object is compact and shares =+6=. Floats and bignums can also have views. |
+| Arena dump / cold image | Word fields retain immediate bit patterns. Surviving physical slots retain their layout. | 3 and 7 in word fields, legacy tags in view fields. | Heap references, encoded as relocation offsets where the flattener walks an edge. Intern/name tables also have raw pointers with separate fixups. | =nl_fa_field= classifies a field and the relocator recovers the base plus tagged offset. Linux x86-64 writes packed v5 with preferred-base mmap and a rebase/relocate path. Other packed targets use v4. This is distinct from the logical =nelisp-heap-image= v0 serializers, which store kinds/values and references by identity. |
+| GNU =.eln= | GNU LSB profile uses =4n+2=, same payload range. Characters are fixnums. | GNU nil offset 0, GNU 31.1 Qt offset 48 for the probed table. The current experimental codec uses nil 0 and synthetic t 96. | GNU tag-0 signed byte offsets relative to =lispsym=. The admitted codec uses managed GNU-layout views with leases for supported symbols/objects. | =nelisp-eln-abi.el= encodes/decodes scalar words. Object codec and registration/callback bridges handle supported objects and identities. Compatibility is profile- and shape-specific. NeLisp-generated native/AOT executable rows use the internal WORD or legacy runtime ABI described above. |
+| =nl-ffi-call= | i64 args are decoded by =wf_argval=, including character integers. In-range integer results are immediate via =wf_write_int_w=, wider raw i64 can be a 32-byte Int compatibility result. | Dispatch can return immediate nil. Existing nil/t payload extraction is zero, so they are not an implicit C boolean encoding. | Selector accepts string or symbol by name, via the slot-compatible accessor. A Lisp symbol is not a C pointer argument contract. | The generated table unwraps f64 bits and boxes f64 returns, and also handles signed 32-bit Windows returns. Existing i64 rows also carry addresses. The C ABI sees integers, pointers and floats, never Lisp tags. |
+
+Source anchors in =scripts/nelisp-standalone-build.el= are =nl_val_tag=,
+=nl_eval_inner_w=, =nelisp_eval_call{,_w}=, =wf_bytecode_w_fast_run=,
+=nl_sb_bind_plain=, =nl_sym_find_value_w=, =nl_fa_field=,
+=nl_cold_reloc= and =nelisp-standalone--build-ffi-dispatch=.
+See also [[file:../../lisp/nelisp-aot-compiler.el][AOT lowering]],
+[[file:../../lisp/nelisp-cc-val-load.el][view adapters]],
+[[file:../../lisp/nelisp-cc-cons-construct.el][cons constructors]],
+[[file:../../lisp/nelisp-eln-abi.el][GNU profile]] and
+[[file:../../lisp/nelisp-eln-objects.el][GNU codec]].
+
+* Target
+
+Use one unsigned 64-bit storage word with 8-byte-aligned references. Use
+the GNU 64-bit LSB tag map. The two fixnum tags share a low-two-bit test.
+
+| Low three bits | Interpretation |
+|----------------+----------------|
+| 000 | Signed aligned byte displacement from a process-lifetime symbol base |
+| 001 | Reserved. Internal status values here must be kept out of Lisp roots, heaps and artifacts |
+| 010 / 110 | Fixnum, =((uint64)n << 2) + 2=, decode by signed arithmetic right shift by 2 |
+| 011 | Cons address plus 3 |
+| 100 | String address plus 4 |
+| 101 | Vectorlike address plus 5, subtype in header |
+| 111 | Float address plus 7 |
+
+Put nil and t in the permanent symbol table at offsets 0 and 48 for the
+initial 48-byte prefix. Both are ordinary symbol references to pinned,
+self-valued symbol objects. They allocate nothing per reference. Keep void
+as a separate root or reserved non-value status with an explicit contract.
+Move all null-as-failure, raw-zero root initialization and =2= decline
+tests off the value domain before switching encodings. A result can be
+nil or fixnum zero and still indicate success. Audit every optional field
+for vacant versus nil and every default initialized stack/spill slot for
+liveness. Use integer address arithmetic for signed displacements with
+alignment/range checks at admission, then validate the base and region
+before deducing any address from untrusted input.
+
+The fixnum interval is [-2305843009213693952, 2305843009213693951]
+(62 signed payload bits). It equals GNU's =most-negative-fixnum= and
+=most-positive-fixnum= on this profile and equals the r58 immediate range.
+Test overflow before narrowing or after a proven wide computation. Promote
+out-of-range results to canonical bignums via the existing limb machinery,
+including negating or dividing the minimum by -1. Normalize exact results
+that return to fixnum range. The reader and all Lisp-producing borders use
+the same policy. Float stays a distinct heap kind. Keep general =eq=/=eql=
+semantics for heap objects, bignums, floats, positioned symbols and
+uninterned symbols. Word equality suffices for canonical fixnums and
+ordinary symbol identities, including characters represented as fixnums.
+
+* GC and relocation
+
+r58 =nl_gc_mark_word= already dispatches on immediates and typed edges,
+but =nl_gc_pin_imm_word= recognizes the legacy convention that an integer
+may carry an =alloc-bytes= address. Preserve that behavior until each
+such use has a traced or explicitly pinned owner across allocation,
+callback, collection and unwinding. The standalone integer-root smoke
+test is a gate for retirement. Then a true fixnum can return from the
+marker before any header or address lookup. Nil/t live in the permanent
+root region. Trace symbol cells or their registered roots even if their
+owners are pinned. Raw text, foreign addresses and scalar fields need
+layout-specific treatment. Use the same classifier for weak edges,
+ephemerons and weak-table fixpoint processing.
+
+Doc 251 on =cloud/gc-measure1= (=fa8e351b1=) proposes a non-moving
+nursery starting with typed cons blocks, software cards with owner
+expansion, and page/group promotion. Keep generation/mark/card state in object metadata
+or side tables rather than spending tag bits. Write barriers at canonical
+heap stores record old-to-young reference edges, including assignment to
+permanent symbols, object restores and writes from native code. Honor Doc 251's initial destination-only card marking, including stores
+of immediates at shared sites. A later proven value filter may skip an
+immediate store. The collector owns card clearing and retains dirty cards
+that still cover old-to-young edges after a minor collection. Test a young value
+whose only root is an old symbol, cons or vector, and exercise watchers,
+unwind cleanups and weak entries during a minor collection. Treat this as
+an interface proposal to reconcile with that branch's selected collector
+policy before rollout.
+
+Compaction must visit precise roots, call/operand stacks, registers at
+safepoints, binding records, weak entries, caches and artifact literal
+roots with the same edge map. Retag forwarded addresses and recompute
+dynamic symbol offsets relative to the stable base. Pin the base,
+permanent symbols, foreign borrows and any object with untracked aliases
+or address-derived cache keys until they have relocation protocols.
+Production change should work with current mark/sweep and forced debug
+compaction independently of enabling generations or wider movement.
+
+* Compatibility and cost
+
+- Bump the arena-image version to 6 for all new tag-map writers and
+  require the layout ID before publishing roots or mutating live state.
+  Rebuild old executable, library, and saved user images from sources or
+  a separately validated semantic export. Test stale rejection and the
+  preferred and forced fallback loaders. The logical heap-v0 schema can
+  keep its format if it still reconstructs values from semantic fields.
+  Audit intern raw pointers, tag-bearing relocation entries and schema
+  validation for zero-valued nil and signed symbol offsets.
+- Bump the internal native/AOT value ABI and prelink/cache identity
+  together. Invalidate stale persisted code and regenerate all baked
+  providers, closure manifests, runtime startup and cold artifacts from
+  the same tag constants. Restore interpreted fallback before refusing
+  an incompatible compiled provider. GNU tag agreement alone leaves
+  symbol table order, native entry signatures, headers, import services,
+  roots, handler frames and owner lifetimes to authenticate. Keep the
+  GNU codec at the external boundary until each supported shape retires
+  its translation under equivalence tests. Leave GNU bytecode file
+  compatibility intact.
+- Keep FFI conversions at signature-defined borders. Explicitly encode
+  Lisp booleans as C booleans only where the signature calls for it.
+  Range-check signed and unsigned integer returns, carry opaque addresses
+  in typed/pinned handles, preserve ownership across callbacks, and use
+  explicit float boxing. Exercise negative signed values, address-sized
+  results, float bit round-trips, rejected arity/type, GC and library
+  unload. Version any public native bridge that changes its layout.
+- Expect fewer four-field copies and staging thunks, and smaller root and
+  argument frames. Temporary dual-path support can increase =.text= and
+  baked payload. Measure those separately, cold size separately again.
+  Audit raw pointer load/store sites, integer-pointer casts, stack-root
+  maps, tagging operations in generated code and FFI borrow scopes.
+  Centralize codecs in existing primitives, then remove the superseded
+  adapters and lower the unsafe inventory baseline where warranted.
+
+* Memory budget
+
+The supplied aggregate-only r58 batch init measurements are 895 to 655 MB
+across the final GC for NeLisp and 404 to 405 MB for GNU. The 240 MB
+NeLisp drop measures the reclaimable part of that run's RSS. The 250 MB
+post-GC difference is the residual live-RSS gap, which can include
+allocator slack, runtime metadata and mapped pages in addition to live
+Lisp objects. The fresh-image rise from 77 to 140 MB at first collection
+belongs to the collector lane. The historical peak references are
+903 MB versus 402 MB on batch init and 1.85 versus 0.55 GiB after GUI
+init. No user configuration is needed or used by this design's probes.
+
+** Live size
+
+Count only objects or slots that exist after the final collection and
+disappear or shrink in the candidate. Charge a retained physical allocation
+once, even if many word fields reference it. Separate backing storage,
+allocator metadata, fragmentation and RSS.
+
+| Retained kind at r58 | Saving attributable to this proposal |
+|----------------------+-------------------------------------|
+| Fixnum, character, nil or t already in a WORD | 0 B per occurrence. nil and t use two permanent symbol objects in the target. |
+| Separately allocated repeatable scalar view | 32 B of payload per eliminated owned view, commonly 40 B including an 8 B general arena prefix where applicable. No credit for wider raw Int values that must become bignums. |
+| Physical 32 B inline field or rooted slot | 24 B if proven live at the snapshot and actually replaced by an 8 B field. Attribute scratch or popped roots to allocation volume instead. |
+| Cons | 0 B for the two 8 B typed fields and their existing side metadata. Count only a separate retired 32 B view. Charge general arena fallback overhead separately from typed cons storage. |
+| String | 0 B for the direct 32 B header and character data. Count only a retired wrapper. Exclude all string-property sidecars, including the supplied ~611 B live slope for a propertized 8-character string. The sidecar is owned by =cloud/modeline-prims1=. |
+| Symbol | 0 B for the 48 B direct symbol object and its name. Count retired legacy views once. Offset tags leave symbol cells, name storage and interning required. |
+| Vectorlike and record | 0 B for already 8 B elements and the canonical typed header (8 B vector header, plus the type word for records). Count redundant views and shrink any demonstrated physical fields separately. |
+| Float and bignum | 0 B for current compact float payload (16 B) and bignum header/limbs under this proposal. Float's separate tag could enable a future 8 B typed-double layout, with at most 8 B less per float before side metadata. That layout is outside this budget. |
+| Hash tables, closures, markers, overlays, buffers | 0 B assumed for backing arrays, subtype headers and payloads. Credit only counted redundant views or physical fields retired by a specific stage. |
+
+A bounded attribution is =32*B + 8*H + 24*S= payload/arena bytes, where
+=B= is the number of eliminated owned views, =H<=B= counts those with
+a verified 8 B prefix, and =S= counts disjoint shrunken retained slots.
+For scale, 100,000 owned views with the prefix save 4 MB, or 1.6% of the
+250 MB gap if those bytes are fully reflected in RSS. One million
+simultaneously retained slots save 24 MB, or 9.6% under that same
+assumption. Explaining the whole gap this way would require 6.25 million
+40 B boxes or more than 10.4 million 24 B slot reductions. The aggregate
+measurements identify none of those populations. The measured credit
+against 250 MB is currently unassigned, with a structural 0 B saving
+for each already-canonical direct object. Broad live-RSS savings are
+therefore a no-go claim until a physical representation census shows
+otherwise. Use type and ownership counts from a matched final-GC snapshot,
+account for cold-image residency and allocator slack separately, and
+accept only aggregates from runs that use private configurations.
+Public Lisp type totals alone cannot distinguish views from canonical
+objects. The r56 per-type slopes published by =cloud/gc-measure1= are
+useful cross-checks (e.g. 16 B per typed cons and 80 B for a vector of
+eight elements on that allocator), without establishing r58 populations.
+
+** Allocation volume
+
+Meter eliminated allocation events separately across the whole run.
+A fresh owned slot box costs its charged size each time even if all such
+boxes are dead at the final collection. A scratch slot replaced by a WORD
+saves 24 B per actual allocation, or 24 B of capacity per frame slot if
+the storage is reused. Register temporaries and stack frame reuse do
+not imply heap allocation savings. For scale, a million avoided 40 B
+allocations remove 40 MB of cumulative traffic. Each of those can
+contribute zero live bytes if it would have died before final GC.
+The published 80 charged bytes per tree special let were removed before
+r58. Record allocations by site, bytes charged, object lifetimes and peak
+RSS as distinct measurements. Exclude collector setup growth and sidecar
+removal from the model. Do not add the 240 MB reclaimed at final GC to
+either savings estimate.
+
+* Gates and sequencing
+
+Every implementation stage needs its own clean build with no user
+configuration, full par against the current accepted corpus, and a matched
+speed gate with aggregate Ir regression at most 0.3%. Reject fresh
+correctness failures and report critical per-workload regressions even
+when the aggregate passes. Run =make binary-size-ratchet= on its pinned
+target without skips, plus =make unsafe-inventory=. Require zero new unsafe
+sites unless offset by removals within the existing budget and reviewed
+individually. Record before/after =.text=, payload, cold image, and unsafe
+counts. Verify zero Rust in the build closure and staged diff. Run the
+same gates after integrating the owning lanes. Roll back a failed stage
+independently.
+
+| Stage | Scope and extra gate |
+|-------+----------------------|
+| 0 | Capture pinned r58 and post-lane baselines and count retained views plus live slots. Trace per-site call counts, self Ir and inclusive allocations. Validate profiler controls before ranking. |
+| 1 | Use r58 WORDs to remove repeated tree specbind view conversions after syncing the tree-eval3 owner. Keep save vectors and conses direct and preserve watcher order, buffer identity, unwind and GC behavior. Reprofile the plain, localized, forwarded and alias cases before retiring their adapters. |
+| 2 | Reprofile tree and native call argument/result staging after call-edge2 and native-codegen1. Remove the remaining measured conversions by workload-weighted Ir. Verify wrong arity, callbacks, pending exits, aliasing and GC across callouts. Keep fast arithmetic, cons, bytecode calls and plain variable access as controls unless a targeted path finds conversions. |
+| 3 | Retire legacy OUT-slot users and integer-address roots in measured batches. Keep aligned views at true foreign or separately versioned boundaries only. Confirm scalar arithmetic and direct cons remain at zero materialization, test error replay, and remove legacy cons markers from the view domain before eliminating those views. |
+| 4 | Switch the internal tag map atomically with roots, collector, all producers/consumers, baker and ABI/image versions. Gate relocatable and fixed-base images, stale modules, symbol offsets, and forced moving-GC tests. Compare against stage 3 to isolate tag-number cost. Proceed only if adapters or decode branches demonstrably disappear and stage 4 meets the speed and size gates. |
+
+Negative controls apply at every stage where the path is reachable.
+Use runtime-produced distinct operands to prevent constant folding.
+For =eq= and =eql=, test equal and unequal fixnums including 0, negative
+and large fixnums, equal and unequal characters including non-ASCII,
+character versus its numeric code point, and number versus symbol or
+equal-valued float. Include nil and t as symbols and same-name uninterned
+symbols as distinct identities. Reject a variant that compares view
+addresses or strips the tag before equality. At both fixnum endpoints
+test the last in-range operation, the first overflow operation, and
+the inverse operation back into range. Include addition, subtraction,
+multiplication, minimum/-1, parser input and arithmetic fallback.
+Reject wrapping or boxed-Int overflow variants. Compare =prin1= then
+=read= for the endpoints, adjacent bignums, characters as integers, nil,
+t, escaped interned symbols and shared objects using circle printing.
+Uninterned names preserve their print/read semantics and intra-graph
+sharing rather than process identity across reads. Exercise source, GNU
+bytecode, native rows and cold restores, and reject a deliberately
+mismatched image/ABI or a malformed tag. Require completion markers and
+zero unexpected diagnostic output.
+
+* Instruction evidence and savings model
+
+[[file:../../tools/ai/valrep-ir.py][The Ir probe]] runs FX-disabled tree
+and GNU 31.1-produced bytecode loops on the same freshly built r58 reader.
+After warm-up and explicit GC it uses the return from =bf_arena_stats_w=
+as a Callgrind boundary. The probe checks operation results and rejects a
+recorded collection in any measured interval. The control writes the loop
+index to the same local result. Specbind subtracts a separate loop with the
+same observer function and no binding. The variable probe reads an
+already-bound global. Keep small path/setup differences in mind for the
+plain variable row, which changes sign between the two bytecode counts.
+
+| Operation | Tree net Ir/op | Tree helper self Ir/op | Bytecode net Ir/op | Bytecode helper self Ir/op |
+|-----------+----------------+------------------------+--------------------+----------------------------|
+| Dynamic call to identity | 5734.4 | 39.00 | 511.7 | 0.00 |
+| Fixnum addition | 813.4 | 0.02 | 48.3 | 0.02 |
+| Cons with immediate car and cdr | 872.3 | 0.15 | 101.0 | 0.15 |
+| Special bind and unwind, net of same observer call | 5412.3 | 428.14 | 355.8 | 0.14 |
+| Plain variable read | 181.8 | -0.14 | 5.4 | -0.14 |
+
+These are 2,000-iteration results from Callgrind 3.24.0. A second run at
+1,000 iterations found 428.27 and 39.00 tree helper Ir/op for specbind
+and call respectively. All other helper deltas were within 0.30 Ir/op of
+the control across both counts. In the tree specbind increment, 218.13
+Ir/op are in =nl_val_clone_into=, 131.02 in =nl_sexp_clone_into= and 79.00
+in =nl_sym_view_into=. The measured tree call increment is 39.00 in
+=nl_sexp_clone_into=. This is self Ir in the named functions. It includes
+checks and stores that may still be needed, and omits conversions inlined
+elsewhere and most allocation below the helpers. The whole-operation
+column includes unrelated operation and dispatch work.
+
+Order the local experiments by that named-helper cost. At one million
+such tree special binds, the selected helpers account for 428 million
+Ir, versus 39 million for one million measured tree calls. These are
+gross targets for inspection, and the savings depend on the portion
+actually deleted. Stage 0 must measure route frequencies before projecting
+startup Ir. A retag-only candidate is budgeted at 0 saved Ir until
+measured against the slot-clean implementation.
+
+Reader SHA256 =77a45e22ce02d3c6ce5b25806028c7c4e8da7370f5d7e829e6ba535ad35f7d9a=.
+Cold and artifact companions and input hashes are recorded by the tool in
+=identity.json=. Reproduce in a fresh directory for each count with both
+cold companions next to the reader.
+
+#+begin_src sh
+python3 -B tools/ai/valrep-ir.py target/nelisp /path/to/emacs /tmp/valrep-2000 --iterations 2000
+python3 -B tools/ai/valrep-ir.py target/nelisp /path/to/emacs /tmp/valrep-1000 --iterations 1000
+#+end_src
+
+A source-level lower-level budget for the current interfaces is four
+stores for a materialized scalar view versus one for a stored WORD,
+with tag checks and shift/encode steps where necessary. A full view copy
+also needs four loads versus one. The native word-to-word call, the
+fast bytecode fixnum arithmetic path, a direct cons with tagged inputs,
+and ordinary direct symbol value loads have zero view materializations.
+Count their remaining decoding instructions as operation work unless a
+paired candidate actually removes them. Use helper self and owner-site
+counts to forecast direct savings, then add measured allocator, root and
+GC differences without double counting call edges. A projected rate of
+one million retired full copies saves six million load/store
+instructions at a minimum under scalar lowering, before any eliminated
+calls or allocations. Treat this as a conditional estimate. Use the
+matched startup attribution to scale it to the gate workload.
+
+The earlier r56 Callgrind evidence prioritizes call staging for fresh
+measurement. =bench/embark-r56-callgrind.tsv= reports 2,371 self Ir/op in
+=nl_n4_push_words= and 2,251 in =m5_fx_subr_argv= on =dv=. These include
+frame and call work as well as transport. Arithmetic and cons should
+remain controls on their word paths. Rerun that workload after the overlapping call-path changes to establish
+whether native-row call staging outranks the tree opportunity in real
+startup. The synthetic bytecode results alone cannot settle that ranking.
+
+* Baseline verification
+
+- Built the r58 Linux reader and cold images. The source-level equality,
+  overflow and print/read probe matched GNU 31.1 with its completion
+  marker and empty stderr. [[file:../../tools/ai/valrep-semantics.el][Source probe]]
+- Both Ir runs passed the checked outputs for both execution routes.
+  No tracked Rust sources, Cargo manifest or lockfile were present.
+- The r58 size ratchet is red in this default build. The binary is
+  35,276,776 B, split into 23,154,969 B .text and 12,121,807 B payload.
+  The configured ceilings are 13,782,200 B and 9,102,441 B. The normal
+  cold image is 25,031,850 B. The unsafe gate is also red with 3,836
+  findings against its 2,656 baseline and four files with calls outside the
+  kernel file list. Resolve these baseline discrepancies with the owning
+  lanes before certifying any implementation stage. This design changes
+  no budget or baseline file.
+- The check tier reported upstream compile, Doc 200 census and partial
+  inventory failures. Parens, generated-source parse and prelude checks
+  passed. Full lane par and the comparative speed gate are implementation
+  acceptance requirements and were outside this audit run.
