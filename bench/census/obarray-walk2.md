@@ -253,3 +253,38 @@ for all 20 names.
 
 The byte-compiled composed-predicate gate row `acp` was red on the
 r109 control at 6,545,486,240 instructions per call.
+
+## Follow-up 2 instruction split on the pushed dump
+
+The reader at `d17199be9` and NOINIT dump
+`de25fe1757d3a70fb8e54a62ce8c0f0c4d830a21` were used before any code
+changes. The pending r111 ref was unavailable. Callgrind 3.24.0
+compared zero and two calls with separately byte-compiled predicates.
+The loaded fixture produced an obarray of 46,053 symbols. The wrapped
+predicate returned 3,682 completions. Its measured cost was 434,654,588
+instructions per call.
+
+| Component | Ir per call | Ir per symbol |
+| --- | ---: | ---: |
+| Obarray iteration, result construction, and call setup | 14,660,063 | 318.33 |
+| Callback dispatch, bytecode, and operand evaluation | 154,885,188 | 3,363.19 |
+| `commandp` implementation | 86,593,841 | 1,880.31 |
+| `command-completion-default-include-p` | 178,438,174 | 3,874.63 |
+| Conversion of accepted symbol names | 77,322 | 1.68 |
+| Prefix matching for empty input | 0 | 0 |
+
+The native call edges identify `wf_obarray_call`, `bf_commandp_w`, and
+`nl_symbol_name_fast`. For default inclusion, a second callback used
+`(and (commandp s) (current-buffer))` to retain the same early rejection
+and buffer lookup. The difference of the two `wf_obarray_call` totals
+includes the inclusion call and its final bytecode. The callback column
+includes the remaining primitive dispatch and buffer lookup. A constant
+nil callback took 46,679,607 instructions overall, including 32,927,895
+under `wf_obarray_call`.
+
+With `completion-regexp-list` bound to `("forw")`, the same walk used
+2,850,606,730 instructions. The regexp callback accounted for
+2,811,446,364 instructions across 46,053 invocations, and the actual
+predicate ran only 222 times. The normal string regexp entry point already
+has a plan cache. Completion still calls through the Lisp regexp entry
+and rechecks the plan for every symbol.
