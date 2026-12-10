@@ -4,9 +4,9 @@
 (defun selfgate-ppss-python (n)
   (require 'python)
   (setq selfgate-syntax-entry-text (selfgate-syntax-entry-python-classes))
-  (selfgate-syntax-entry-run
-   n '(with-temp-buffer
-        (python-mode)
-        (insert selfgate-syntax-entry-text)
-        (syntax-ppss (point-max))
-        0)))
+  (with-temp-buffer
+    (python-mode)
+    (insert selfgate-syntax-entry-text)
+    (garbage-collect)
+    (selfgate-syntax-entry-run
+     n '(progn (syntax-ppss (point-max)) 0))))

@@ -201,3 +201,11 @@ generated Python file with classes, docstrings, comments and f-strings.
 They cover left-aligned indentation, commenting, uncommenting, spaced
 fontification and a cold `syntax-ppss` independently. Uncommenting is
 prepared before the measured byte-compiled step.
+
+The cold Python row prepares an unparsed buffer and collects fixture
+allocations before measuring `syntax-ppss`. The initial version also
+measured mode activation and insertion. That combined step used 211.0
+million instructions on untouched r109 and 420.8 million on the first
+scanner candidate. Tracing the isolated command showed 32,404 characters
+advanced on each runtime before the small-buffer cache change. That
+change reduced the trace to 6,164 characters on the same fixture.
