@@ -2,19 +2,30 @@
 
 (require 'nelisp-eln-registration)
 (require 'nelisp-eln-limple-code)
+(require 'nelisp-eln-limple-handlers)
 (require 'nelisp-native-load)
 (require 'nelisp-native-poll)
 
 (defvar nelisp-eln-limple--loading-unit nil)
+(defvar nelisp-eln-limple--last-registered nil)
 (defvar nelisp-eln-limple--documentation (make-hash-table :test 'eq :weakness 'key))
 (defvar nelisp--command-implementation-specs)
+
+(defun nelisp-eln-limple--top-export-p (name)
+  (and (stringp name)
+       (or (member name '("top_level_run" "late_top_level_run"))
+           (string-match-p "\\`top_level_run_chunk_[1-9][0-9]*\\'" name))))
+
+(defun nelisp-eln-limple--set-internal (symbol value)
+  (require 'nelisp-eln-runtime-services)
+  (nelisp-eln-runtime-services-set-internal symbol value nil 0))
 
 ;; Replace NeLisp's autoloads while preserving genuine GNU primitives.
 (when (or (not (fboundp 'comp--register-lambda))
           (autoloadp (symbol-function 'comp--register-lambda)))
   (defun comp--register-lambda (&rest args)
     "Register anonymous lambda during the load phase."
-    (if (and (= (length args) 6) nelisp-eln-limple--loading-unit)
+    (if (and (= (length args) 7) nelisp-eln-limple--loading-unit)
         (apply #'nelisp-eln-limple-register-lambda args)
       (signal 'wrong-number-of-arguments (list 'comp--register-lambda (length args))))))
 
@@ -34,7 +45,7 @@
             #'nelisp-eln-limple--subr-documentation)
 
 (cl-defstruct (nelisp-eln-limple--unit (:constructor nelisp-eln-limple--make-unit))
-  handle persistent ephemeral docs plans lambdas imports guards targets target-roots)
+  handle persistent ephemeral docs plans lambdas prototypes imports guards targets target-roots)
 
 (defun nelisp-eln-limple--entry (handle plan link)
   (let* ((entry (nelisp-eln-limple-code-function plan))
@@ -62,6 +73,9 @@
 (defun nelisp-eln-limple--constant (unit binding)
   (pcase binding
     ('(poll) nil)
+    ('(handler-match) (symbol-function 'nelisp-eln-limple-handlers-match))
+    ('(handler-cleanup) (symbol-function 'nelisp-eln-limple-handlers-cleanup))
+    ('(set-internal) (symbol-function 'nelisp-eln-limple--set-internal))
     ;; LIMPLE's comparison edge is independent of the public function cell.
     ('(branch-eq) '(builtin eq))
     (`(primitive . ,name)
@@ -73,6 +87,12 @@
        (error "ELN LIMPLE: invalid literal relocation"))
      value)
     (`(persistent . ,index) (aref (nelisp-eln-limple--unit-persistent unit) index))
+    (`(closure-prototype . ,index)
+     (let ((object (or (gethash index (nelisp-eln-limple--unit-prototypes unit))
+                       (aref (nelisp-eln-limple--unit-persistent unit) index))))
+       (unless (byte-code-function-p object)
+         (error "ELN LIMPLE: invalid bytecode closure prototype"))
+       object))
     (`(ephemeral . ,index) (aref (nelisp-eln-limple--unit-ephemeral unit) index))
     (_ (error "ELN LIMPLE: invalid constant relocation"))))
 
@@ -128,7 +148,7 @@
                    (plist-get (car (gethash (cdr target) entries)) :direct-entry)
                    (not (gethash (car target) names))
                    (not (gethash (cdr target) exports))
-                   (not (member (cdr target) '("top_level_run" "late_top_level_run"))))
+                   (not (nelisp-eln-limple--top-export-p (cdr target))))
         (error "ELN LIMPLE: invalid direct target"))
       (puthash (car target) t names)
       (puthash (cdr target) t exports))
@@ -185,11 +205,11 @@
       (let ((slot (car reloc))
             (binding (cdr reloc)))
         (unless (and (fixnump slot)
-                     (< (plist-get plan :arity) slot (plist-get plan :call))
+                     (< (plist-get plan :arity) slot
+                        (or (plist-get plan :handler-start) (plist-get plan :call)))
                      (not (gethash slot seen))
                      (or (not (eq (car binding) 'ephemeral))
-                         (member (plist-get plan :export)
-                                 '("top_level_run" "late_top_level_run"))))
+                         (nelisp-eln-limple--top-export-p (plist-get plan :export))))
           (error "ELN LIMPLE: invalid relocation root slot"))
         (puthash slot t seen)
         (let ((value (nelisp-eln-limple--constant unit binding)))
@@ -232,14 +252,14 @@
 
 (defun nelisp-eln-limple-register-subr (name export min max _type rest unit)
   (unless (and (eq unit nelisp-eln-limple--loading-unit)
-               (not (member export '("top_level_run" "late_top_level_run"))))
+               (not (nelisp-eln-limple--top-export-p export)))
     (error "ELN LIMPLE: invalid registration owner"))
   (let ((function (nelisp-eln-limple--subr unit export name min max rest)))
     (defalias name function)
     (nelisp-eln-limple--publish-target unit export name function)
     (put name 'interactive-form (nth 1 rest))
     (put name 'command-modes (nth 2 rest))
-    function))
+    (setq nelisp-eln-limple--last-registered function)))
 
 (defun nelisp-eln-limple-register-lambda (index export _min _max _type _rest unit)
   (unless (eq unit nelisp-eln-limple--loading-unit)
@@ -272,16 +292,35 @@
                                (butlast (nth 3 insn))))
                  (index (nth 0 args))
                  (export (nth 1 args))
-                 (rest (nth 4 args)))
-            (unless (and (= (length args) 5) (natnump index) (< index (length data))
+                 (rest (nth 5 args)))
+            (unless (and (= (length args) 6) (natnump index) (< index (length data))
                          (not (gethash index lambdas)) (stringp export)
-                         (not (member export '("top_level_run" "late_top_level_run"))))
+                         (not (nelisp-eln-limple--top-export-p export)))
               (error "ELN LIMPLE: invalid lambda relocation"))
             (let ((function (nelisp-eln-limple--subr
-                             unit export (make-symbol "anonymous-lambda")
+                             unit export 'nelisp-eln-limple--anonymous
                              (nth 2 args) (nth 3 args) rest)))
+              ;; GNU's make-closure still expects its original bytecode
+              ;; template. Direct calls use the native substitution.
+              (when (byte-code-function-p (aref data index))
+                (puthash index (aref data index) (nelisp-eln-limple--unit-prototypes unit)))
               (aset data index function)
               (puthash index (cons export function) lambdas))))))))
+
+(defun nelisp-eln-limple--top-plans (entries top)
+  (let ((chunks (plist-get top :top-chunks))
+        (index 1)
+        (ordered (list top)))
+    (unless (and (proper-list-p chunks) (< (length chunks) 4096))
+      (error "ELN LIMPLE: invalid top-level chunk table"))
+    (dolist (name chunks)
+      (let ((plan (car (gethash name entries))))
+        (unless (and (equal name (format "top_level_run_chunk_%d" index)) plan
+                     (eql (plist-get plan :minimum) 1) (eql (plist-get plan :maximum) 1))
+          (error "ELN LIMPLE: invalid top-level chunk %S" name))
+        (push plan ordered))
+      (setq index (1+ index)))
+    (nreverse ordered)))
 
 (defun nelisp-eln-limple-load (path)
   "Validate and execute PATH's NeLisp LIMPLE unit."
@@ -306,6 +345,7 @@
                       :docs (plist-get metadata :function-docs)
                       :plans (make-hash-table :test 'equal)
                       :lambdas (make-hash-table :test 'eql)
+                      :prototypes (make-hash-table :test 'eql)
                       :targets (make-hash-table :test 'equal)))
                (entries (nelisp-eln-limple--unit-plans unit)))
           (unless (and (proper-list-p plans) (<= 1 (length plans) 4096))
@@ -317,7 +357,8 @@
               (nelisp-eln-limple--initializers unit plan)
               (puthash name (list plan address) entries)))
           (let ((top (gethash "top_level_run" entries))
-                (nelisp-eln-limple--loading-unit unit))
+                (nelisp-eln-limple--loading-unit unit)
+                (nelisp-eln-limple--last-registered nil))
             (unless (and top (= (plist-get (car top) :minimum) 1)
                          (= (plist-get (car top) :maximum) 1))
               (error "ELN LIMPLE: invalid top-level arity"))
@@ -346,15 +387,26 @@
                     (nelisp-eln-limple--unit-imports unit)
                     (nelisp-eln-registration--install-rooted-imports
                      link nelisp-eln-limple-code-imports
-                     (list guards targets (or direct 0) (or poll 0)
-                           (or subr 0) subr-table))))
-            (nelisp-eln-limple--prepare-lambdas unit (car top))
-            (let ((function (nelisp-eln-limple--subr
-                             unit "top_level_run" 'top-level-run 1 1 '(nil nil nil))))
+                     (append (list guards targets (or direct 0) (or poll 0)
+                                   (or subr 0) subr-table)
+                             (when (cl-some #'nelisp-eln-limple-handlers-catcher-p plans)
+                               (mapcar #'nelisp-native-load--symbol-addr
+                                       '("nl_ct_active_push" "nl_ct_active_pop" "bf_eq2")))))))
+            (let ((top-plans (nelisp-eln-limple--top-plans entries (car top))))
+              (dolist (plan top-plans)
+                (nelisp-eln-limple--prepare-lambdas unit plan))
               ;; A top-level effect may publish a callable before signaling.
               ;; Its descriptor owns the live handle even on that exit.
               (setq entered t)
-              (unwind-protect (funcall function unit)
+              (unwind-protect
+                  (if (null (cdr top-plans))
+                      (funcall (nelisp-eln-limple--subr
+                                unit "top_level_run" 'top-level-run 1 1 '(nil nil nil)) unit)
+                    (dolist (plan top-plans)
+                      (funcall (nelisp-eln-limple--subr
+                                unit (plist-get plan :export) 'top-level-run 1 1 '(nil nil nil))
+                               unit))
+                    nelisp-eln-limple--last-registered)
                 (setf (nelisp-eln-limple--unit-ephemeral unit) nil)))))
       (unless entered (nelisp-eln-system-loader-close handle)))))
 

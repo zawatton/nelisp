@@ -3371,18 +3371,19 @@ vector is shorter (a defvar does not resize it) never runs class programs.")
       (and (= (aref entry 3) nlre--syntax-cache-generation)
            (eq (aref entry 4) (nlre--nat-syntax-key)))))
 
-(defun nlre--nat-cache-entry (re table fold literal syntax classes)
+(defun nlre--nat-cache-entry (re table fold literal syntax classes &optional known-miss)
   "Return the native cache entry for RE from TABLE.
 TABLE fixes the fold and syntax capabilities of the compiled program.
 Only ordinary (first match) syntax and the built-in translation are
 compiled here.  Syntax instructions read live maps.  Syntax-dependent set
 bitmaps add their generation and table key to the cache entry.
-An entry is [TABLE PRIVATE-PATTERN ANSWER ...]; nil ANSWER records a decline."
-  (let ((last nlre--nat-last))
+An entry is [TABLE PRIVATE-PATTERN ANSWER ...]; nil ANSWER records a decline.
+KNOWN-MISS skips lookup when the caller already probed the same table."
+  (let ((last (unless known-miss nlre--nat-last)))
     (if (and last (eq table (aref last 0)) (equal re (aref last 1))
              (nlre--nat-cache-valid-p last))
         (aref last 2)
-      (let ((cached (gethash re table)))
+      (let ((cached (unless known-miss (gethash re table))))
         (unless (and cached (nlre--nat-cache-valid-p cached))
           (let* ((src (if literal (regexp-quote re) re))
                  (nlre--nat-allow-syn syntax)
@@ -3710,7 +3711,13 @@ PUBLIC enables live syntax assertions and packed whole-match results."
            (entry (if (and last (eq table (aref last 0))
                            (equal regexp (aref last 1)))
                       (aref last 2)
-                    (nlre--nat-cache-entry regexp table fold nil nil nil))))
+                    ;; Plain string programs cannot embed a syntax-table bitmap.
+                    (let ((cached (gethash regexp table)))
+                      (if cached
+                          (progn
+                            (setq nlre--nat-last cached)
+                            (aref cached 2))
+                        (nlre--nat-cache-entry regexp table fold nil nil nil t))))))
       (if (null entry)
           (if public
               (nlre--nat-sm-assertions regexp string start max-end fold inhibit-modify)
@@ -4798,9 +4805,7 @@ this one; `nlre--re-search-forward' stays because its native row is harvested."
            (pmin (funcall nlre--point-min-function))
            (left (or count 1)) (limit (if bound (min bound pmax) pmax)) result
            (found nil) (good nil)
-           (base origin)
-           (prepared-regexp (nlre--buffer-search-regexp regexp))
-           (old-caps nlre--last-caps) (old-buffer nlre--last-buffer))
+           (base origin))
       (when (and bound (< bound origin))
         (signal 'error (list "Invalid search bound (wrong side of point)")))
       (if (and (= (length regexp) 4) (= left 1)
@@ -4810,28 +4815,30 @@ this one; `nlre--re-search-forward' stays because its native row is harvested."
                enable-multibyte-characters
                (not search-spaces-regexp) (not nlre--cap-track))
           (nlre--category-buffer-plus regexp origin limit noerror)
-        (while (> left 0)
-          (if (null (nlre--window-search prepared-regexp base limit pmin pmax
-                                         nlre--window-first nil))
-              (setq left 0 result nil)
-            (setq nlre--last-buffer (funcall nlre--current-buffer-function))
-            (setq found t good nlre--last-caps)
-            (setq base (nlre-match-end 0) left (1- left) result base)
-            ;; Another repetition follows: leave point where the search
-            ;; would have, as before.
-            (when (> left 0) (funcall nlre--goto-char-function base))))
-        (if result
-            (progn (funcall nlre--goto-char-function result) result)
-          ;; GNU leaves the match data of the last repetition that succeeded
-          ;; when a later one fails (COUNT above 1); none succeeding leaves it.
-          (setq nlre--last-caps (if found good old-caps)
-                nlre--last-buffer (if found nlre--last-buffer old-buffer))
-          ;; GNU sets point only once the whole search succeeded, so a
-          ;; NOERROR t failure (a later repetition of COUNT) leaves it at
-          ;; the origin; any other NOERROR moves it to the limit.
-          (if noerror
-              (progn (funcall nlre--goto-char-function (if (eq noerror t) origin limit)) nil)
-            (signal 'search-failed (list regexp)))))))))
+        (let ((prepared-regexp (nlre--buffer-search-regexp regexp))
+              (old-caps nlre--last-caps) (old-buffer nlre--last-buffer))
+          (while (> left 0)
+            (if (null (nlre--window-search prepared-regexp base limit pmin pmax
+                                           nlre--window-first nil))
+                (setq left 0 result nil)
+              (setq nlre--last-buffer (funcall nlre--current-buffer-function))
+              (setq found t good nlre--last-caps)
+              (setq base (nlre-match-end 0) left (1- left) result base)
+              ;; Another repetition follows: leave point where the search
+              ;; would have, as before.
+              (when (> left 0) (funcall nlre--goto-char-function base))))
+          (if result
+              (progn (funcall nlre--goto-char-function result) result)
+            ;; GNU leaves the match data of the last repetition that succeeded
+            ;; when a later one fails (COUNT above 1); none succeeding leaves it.
+            (setq nlre--last-caps (if found good old-caps)
+                  nlre--last-buffer (if found nlre--last-buffer old-buffer))
+            ;; GNU sets point only once the whole search succeeded, so a
+            ;; NOERROR t failure (a later repetition of COUNT) leaves it at
+            ;; the origin; any other NOERROR moves it to the limit.
+            (if noerror
+                (progn (funcall nlre--goto-char-function (if (eq noerror t) origin limit)) nil)
+              (signal 'search-failed (list regexp))))))))))
 
 (defun nlre--regex-last-match-before (regexp string lower max-end &optional from)
   "Return the rightmost (START . CAPS) match in STRING.
@@ -5235,31 +5242,53 @@ regexp syntax in them."
 ;; `save-match-data' failed with void-function).  LIST is a flat list of
 ;; integers or markers in `match-data' order, optionally ending in a buffer.
 (defun nlre--set-match-data-entry (list &optional reseat)
-  (let ((caps nil) (buffer nil) (items list))
-    (while (consp items)
-      (let ((b (car items)) (e (car (cdr items))))
-        (if (bufferp b)
-            (setq buffer b items nil)
-          (when (markerp b)
-            (setq buffer (or (marker-buffer b) buffer)
-                  b (or (marker-position b) 0)))
-          (when (markerp e) (setq e (or (marker-position e) 0)))
-          (setq caps (cons (and b e (or (not (fixnump b)) (>= b 0)) (cons b e))
-                           caps)
-                items (cdr (cdr items))))))
-    (setq nlre--last-caps (and caps (vconcat (nreverse caps)))
-          nlre--last-buffer buffer)
-    ;; GNU RESEAT: detach every marker of LIST and overwrite its cell with nil
-    ;; (so an 'evaporate caller's markers are unchained at once, not at the
-    ;; next collection).
-    (when reseat
-      (let ((cell list))
-        (while (consp cell)
-          (when (markerp (car cell))
-            (set-marker (car cell) nil)
-            (setcar cell nil))
-          (setq cell (cdr cell)))))
-    nil))
+  (let* ((first-end (and (not reseat) (consp list) (fixnump (car list))
+                         (cdr list)))
+         (second-start (and (consp first-end) (cdr first-end)))
+         (second-end (and (consp second-start) (cdr second-start)))
+         (spans
+          (when (and (consp second-end)
+                     (>= (car list) 0) (fixnump (car first-end))
+                     (fixnump (car second-start)) (>= (car second-start) 0)
+                     (fixnump (car second-end)))
+            (let ((third-start (cdr second-end)))
+              (cond
+               ((null third-start)
+                (vector (cons (car list) (car first-end))
+                        (cons (car second-start) (car second-end))))
+               ((and (consp third-start) (fixnump (car third-start))
+                     (>= (car third-start) 0) (consp (cdr third-start))
+                     (fixnump (cadr third-start)) (null (cddr third-start)))
+                (vector (cons (car list) (car first-end))
+                        (cons (car second-start) (car second-end))
+                        (cons (car third-start) (cadr third-start)))))))))
+    (if spans
+        (setq nlre--last-caps spans nlre--last-buffer nil)
+      (let ((caps nil) (buffer nil) (items list))
+        (while (consp items)
+          (let ((b (car items)) (e (car (cdr items))))
+            (if (bufferp b)
+                (setq buffer b items nil)
+              (when (markerp b)
+                (setq buffer (or (marker-buffer b) buffer)
+                      b (or (marker-position b) 0)))
+              (when (markerp e) (setq e (or (marker-position e) 0)))
+              (setq caps (cons (and b e (or (not (fixnump b)) (>= b 0)) (cons b e))
+                               caps)
+                    items (cdr (cdr items))))))
+        (setq nlre--last-caps (and caps (vconcat (nreverse caps)))
+              nlre--last-buffer buffer)
+        ;; GNU RESEAT: detach every marker of LIST and overwrite its cell with nil
+        ;; (so an 'evaporate caller's markers are unchained at once, not at the
+        ;; next collection).
+        (when reseat
+          (let ((cell list))
+            (while (consp cell)
+              (when (markerp (car cell))
+                (set-marker (car cell) nil)
+                (setcar cell nil))
+              (setq cell (cdr cell)))))
+        nil))))
 
 (unless (fboundp 'looking-at)
   (fset 'looking-at (symbol-function 'nlre--looking-at)))
