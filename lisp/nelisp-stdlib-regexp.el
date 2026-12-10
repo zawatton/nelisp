@@ -4723,17 +4723,19 @@ this one; `nlre--re-search-forward' stays because its native row is harvested."
 
 (defun nlre--category-buffer-plus (regexp origin limit noerror)
   "Search one greedy, nonempty category run in the current buffer."
-  (let ((table (category-table))
+  ;; Resolve the reader once so the loop uses an admitted bytecode call.
+  (let ((read-character (symbol-function 'char-after))
+        (table (category-table))
         (category (aref regexp 2))
         (negated (eq (aref regexp 1) ?C))
         (start origin))
     (while (and (< start limit)
-                (eq (aref (aref table (char-after start)) category) negated))
+                (eq (aref (aref table (funcall read-character start)) category) negated))
       (setq start (1+ start)))
     (if (< start limit)
         (let ((end (1+ start)))
           (while (and (< end limit)
-                      (not (eq (aref (aref table (char-after end)) category) negated)))
+                      (not (eq (aref (aref table (funcall read-character end)) category) negated)))
             (setq end (1+ end)))
           (unless inhibit-changing-match-data
             (setq nlre--last-caps (vector (cons start end))
