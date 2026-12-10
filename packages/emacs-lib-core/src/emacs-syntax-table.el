@@ -991,10 +991,18 @@ BACKWARD supplies the target point for GNU's backward fence matching."
 (defun emacs-syntax-table--line-comment-before (table ascii text from lo hi)
   "Return the unstyled comment start before newline FROM.
 Return nil when there is no comment and `:fallback' for mixed delimiters."
-  (let ((cursor from) start quote mixed done)
+  (let ((cursor from) (property-start from) property start quote mixed done)
     (while (and (> cursor lo) (not done))
       (setq cursor (1- cursor))
-      (let ((raw (emacs-syntax-table--backward-code table ascii text cursor)))
+      ;; Check every property boundary so category and alias changes are
+      ;; visible as well as explicit `syntax-table' changes.
+      (when (and parse-sexp-lookup-properties (< cursor property-start))
+        (setq property (get-text-property cursor 'syntax-table)
+              property-start (or (previous-property-change (1+ cursor) nil lo) lo)))
+      (let* ((ch (aref text (1- cursor)))
+             (raw (if (and (null property) (< ch 128))
+                      (car (aref ascii ch))
+                    (emacs-syntax-table--parse-code table ascii ch property))))
         (cond
          ((= raw 12) (setq done t))
          ((or (>= raw 65536) (= raw 14)) (setq start :fallback done t))
