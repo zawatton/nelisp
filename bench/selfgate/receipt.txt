@@ -9,7 +9,7 @@ phase: B
 candidate-command: tools/ai/lane-selfgate.sh origin/lane/speed-base-r106 nccc
 control-command: tools/ai/lane-selfgate.sh origin/lane/speed-base-r106
 gate-progress: both full invocations started. ABI revision nelisp-eln-limple-3 passed vendor, Rust, pins, and its golden on native-capable GNU Emacs 31.1 and entered parity. The untouched control completed parity (352/359), bare boot, payload, and unsafe checks and entered the Ir rows.
-gate-environment: the control's parity suite flagged async queue and responsiveness, r4-imenu, and rx-research. Focused repeats reproduced async cleanup, internal-error, queue timeout, responsiveness, and long-load-path failures on both inputs. The gate's atomic-replacement parity row timed out on the versioned candidate. Its clean targeted run before the ABI hash change matched the GNU golden, and a versioned paired repeat is underway.
+gate-environment: the control's parity suite flagged async queue and responsiveness, r4-imenu, and rx-research. Focused repeats reproduced async cleanup, internal-error, queue timeout, responsiveness, and long-load-path failures on both inputs. The gate's atomic-replacement parity row timed out on the versioned candidate. A focused repeat matched the golden on the versioned candidate and timed out on untouched r106.
 
 Native verification
   Red-check: the untouched r106 source compile rejected the handler fixture with native-ice "LIMPLE function needs nonlocal exit handlers".
@@ -38,4 +38,4 @@ Target and startup checks
   File attributes (fa) exceeded the pinned baseline on both inputs. Candidate 136,174 Ir versus matched control 136,177 Ir (-0.002%).
 
 Completion
-  The full Ir table and final environment-row disposition are pending.
+  The full Ir table and final environment-row disposition are pending. The untouched control completed 11/100 Ir rows and was still measuring rd, whose pinned baseline is 37,574,521,943 Ir.
