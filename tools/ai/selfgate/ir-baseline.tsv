@@ -153,3 +153,6 @@ lfs	1000	1823330	verify
 
 # Composed command predicate on the locally baked r109 dump.
 acp	2	6545486240	verify
+
+# Composed command predicate with a singleton completion regexp, on the pushed dump.
+acpr	2	2044888231	verify

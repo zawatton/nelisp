@@ -42,3 +42,19 @@
                (sort (all-completions "" obarray '(lambda (symbol) (symbolp symbol)))
                      #'string<)))
   (terpri))
+
+(let* ((pattern (copy-sequence "obarray-literal-seen"))
+       (completion-regexp-list (list pattern))
+       (completion-ignore-case nil)
+       (symbols (list (intern "par-obarray-literal-seen-first")
+                      (intern "par-obarray-literal-seen-second")))
+       (calls 0)
+       (names (all-completions
+               "" obarray
+               (lambda (symbol)
+                 (when (memq symbol symbols)
+                   (setq calls (1+ calls))
+                   (aset pattern 0 ?z)
+                   t)))))
+  (prin1 (list 'literal-mutation (length names) calls))
+  (terpri))
