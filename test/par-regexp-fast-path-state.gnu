@@ -7,3 +7,4 @@
 (ascii-category-start (nil 1 (1 1)) (nil 1 (1 1)) (2 2 ((marker 1 t nil) (marker 2 t nil))) (4 4 ((marker 2 t nil) (marker 4 t nil))))
 (ascii-string-category-start t nil (1 1))
 (ascii-string-category-start nil 0 (0 1))
+(replace-category-run (7 7 ((marker 4 t nil) (marker 7 t nil))) "abc[日本語]")

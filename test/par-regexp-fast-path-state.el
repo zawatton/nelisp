@@ -156,3 +156,12 @@
                (start (string-match "\\c~+" text)))
           (par-regexp-fast-path-row 'ascii-string-category-start fold start
                                    (par-regexp-fast-path-registers)))))))
+
+(with-temp-buffer
+  (insert "abc日本語\n" (make-string 5500 ?a))
+  (par-regexp-fast-path-search "\\cj+")
+  (let ((hit (par-regexp-fast-path-search "\\cj+")))
+    (when (car hit) (replace-match "[\\&]" t))
+    (goto-char (point-min))
+    (par-regexp-fast-path-row 'replace-category-run hit
+                             (buffer-substring (point) (line-end-position)))))
