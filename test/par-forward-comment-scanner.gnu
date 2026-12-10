@@ -12,3 +12,4 @@
 (backward-explicit-property nil t 1)
 (backward-explicit-property t nil 10)
 (backward-escaped-quote t 6)
+(list-with-comment 60)

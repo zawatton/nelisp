@@ -5976,7 +5976,19 @@ scanners likewise read SYNTAX_WITH_FLAGS for every character."
   "Position just after the comment of STYLE whose body starts at POS, or
 nil if it does not end before HI.  NESTED counts inner starters."
   (let ((depth 1) (p pos) (end nil))
-    (while (and (null end) (< p hi))
+    (while (and (null end) (< p hi)
+                (progn
+                  ;; These classes carry no comment flags and cannot
+                  ;; start a nested comment or close the current one.
+                  (when nelisp--syntax-plain-ascii
+                    (let ((ascii nelisp--syntax-plain-ascii)
+                          (limit (min hi (or nelisp--syntax-propertize-limit hi))))
+                      (while (and (< p limit)
+                                  (let ((ch (aref text (1- p))))
+                                    (and (< ch 128)
+                                         (memq (car-safe (aref ascii ch)) '(0 1 2 3)))))
+                        (setq p (1+ p)))))
+                  (< p hi)))
       (let ((f (nelisp--syntax-flags-at table text p)) (len nil) (start nil))
         (cond
          ((= style 256)

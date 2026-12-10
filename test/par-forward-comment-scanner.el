@@ -78,3 +78,10 @@
   (forward-line 2)
   (prin1 (list 'backward-escaped-quote (forward-comment -1) (point)))
   (terpri))
+
+(with-temp-buffer
+  (emacs-lisp-mode)
+  (insert "(list ; a comment with λ and ( unmatched punctuation\n tail)")
+  (let ((parse-sexp-ignore-comments t))
+    (prin1 (list 'list-with-comment (scan-lists (point-min) 1 0)))
+    (terpri)))
