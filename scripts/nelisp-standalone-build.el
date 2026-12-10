@@ -75,11 +75,11 @@
 (defconst nelisp-standalone--toolchain-elc-libraries
   '("nelisp-heap-accessors" "nelisp-elf-write" "nelisp-static-linker"
     "nelisp-cc-runtime" "nelisp-aot-compiler" "nelisp-standalone-arena-rewrite"
-    "nelisp-cc-fxir-native")
+    "nelisp-cc-fxir-native" "nelisp-value-width")
   "Toolchain libraries loaded byte-compiled.")
 
 (defconst nelisp-standalone--toolchain-elc-compile-order
-  '("nelisp-aot-compiler" "nelisp-static-linker" "nelisp-elf-write"
+  '("nelisp-value-width" "nelisp-aot-compiler" "nelisp-static-linker" "nelisp-elf-write"
     "nelisp-cc-runtime" "nelisp-cc-fxir-native" "nelisp-heap-accessors"
     "nelisp-standalone-arena-rewrite")
   "Order in which one child compiles every toolchain library; see above.")
@@ -209,6 +209,7 @@ Records in `nelisp-standalone--toolchain-elc-status' which copy is used."
 (nelisp-standalone--toolchain-elc-setup)
 
 (require 'nelisp-heap-accessors)
+(require 'nelisp-value-width)
 (require 'nelisp-standalone-profiler)
 (require 'nelisp-cc-string-blocks)
 
@@ -252,6 +253,10 @@ Records in `nelisp-standalone--toolchain-elc-status' which copy is used."
 (require 'nelisp-aot-bytecode)
 (require 'nelisp-cc-eln-callback)
 (require 'nelisp-cc-eln-callback7)
+
+(defconst nelisp-standalone--word-bytes (nelisp-value-width-constant lp64 :word-bytes))
+(defconst nelisp-standalone--fixnum-min (nelisp-value-width-constant lp64 :fixnum-min))
+(defconst nelisp-standalone--fixnum-max (nelisp-value-width-constant lp64 :fixnum-max))
 
 (defconst nelisp-standalone--this-file
   (or load-file-name buffer-file-name)
