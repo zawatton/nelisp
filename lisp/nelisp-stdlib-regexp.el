@@ -4805,9 +4805,7 @@ this one; `nlre--re-search-forward' stays because its native row is harvested."
            (pmin (funcall nlre--point-min-function))
            (left (or count 1)) (limit (if bound (min bound pmax) pmax)) result
            (found nil) (good nil)
-           (base origin)
-           (prepared-regexp (nlre--buffer-search-regexp regexp))
-           (old-caps nlre--last-caps) (old-buffer nlre--last-buffer))
+           (base origin))
       (when (and bound (< bound origin))
         (signal 'error (list "Invalid search bound (wrong side of point)")))
       (if (and (= (length regexp) 4) (= left 1)
@@ -4817,28 +4815,30 @@ this one; `nlre--re-search-forward' stays because its native row is harvested."
                enable-multibyte-characters
                (not search-spaces-regexp) (not nlre--cap-track))
           (nlre--category-buffer-plus regexp origin limit noerror)
-        (while (> left 0)
-          (if (null (nlre--window-search prepared-regexp base limit pmin pmax
-                                         nlre--window-first nil))
-              (setq left 0 result nil)
-            (setq nlre--last-buffer (funcall nlre--current-buffer-function))
-            (setq found t good nlre--last-caps)
-            (setq base (nlre-match-end 0) left (1- left) result base)
-            ;; Another repetition follows: leave point where the search
-            ;; would have, as before.
-            (when (> left 0) (funcall nlre--goto-char-function base))))
-        (if result
-            (progn (funcall nlre--goto-char-function result) result)
-          ;; GNU leaves the match data of the last repetition that succeeded
-          ;; when a later one fails (COUNT above 1); none succeeding leaves it.
-          (setq nlre--last-caps (if found good old-caps)
-                nlre--last-buffer (if found nlre--last-buffer old-buffer))
-          ;; GNU sets point only once the whole search succeeded, so a
-          ;; NOERROR t failure (a later repetition of COUNT) leaves it at
-          ;; the origin; any other NOERROR moves it to the limit.
-          (if noerror
-              (progn (funcall nlre--goto-char-function (if (eq noerror t) origin limit)) nil)
-            (signal 'search-failed (list regexp)))))))))
+        (let ((prepared-regexp (nlre--buffer-search-regexp regexp))
+              (old-caps nlre--last-caps) (old-buffer nlre--last-buffer))
+          (while (> left 0)
+            (if (null (nlre--window-search prepared-regexp base limit pmin pmax
+                                           nlre--window-first nil))
+                (setq left 0 result nil)
+              (setq nlre--last-buffer (funcall nlre--current-buffer-function))
+              (setq found t good nlre--last-caps)
+              (setq base (nlre-match-end 0) left (1- left) result base)
+              ;; Another repetition follows: leave point where the search
+              ;; would have, as before.
+              (when (> left 0) (funcall nlre--goto-char-function base))))
+          (if result
+              (progn (funcall nlre--goto-char-function result) result)
+            ;; GNU leaves the match data of the last repetition that succeeded
+            ;; when a later one fails (COUNT above 1); none succeeding leaves it.
+            (setq nlre--last-caps (if found good old-caps)
+                  nlre--last-buffer (if found nlre--last-buffer old-buffer))
+            ;; GNU sets point only once the whole search succeeded, so a
+            ;; NOERROR t failure (a later repetition of COUNT) leaves it at
+            ;; the origin; any other NOERROR moves it to the limit.
+            (if noerror
+                (progn (funcall nlre--goto-char-function (if (eq noerror t) origin limit)) nil)
+              (signal 'search-failed (list regexp))))))))))
 
 (defun nlre--regex-last-match-before (regexp string lower max-end &optional from)
   "Return the rightmost (START . CAPS) match in STRING.

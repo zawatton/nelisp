@@ -6,3 +6,4 @@
 (move-on-fail nil 8 2 5)
 (live-table nil 5 4 nil 1)
 (unibyte nil 4 4 1 4)
+(interleaved 4 5 7 7 5 7)
