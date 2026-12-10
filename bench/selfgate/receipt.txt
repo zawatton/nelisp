@@ -1,175 +1,183 @@
 selfgate-receipt v1
 status: FAIL
-tree: c5ed191f191d875b07fb03b21fb8d34d4b15bda2
-commit: 527bd8cc09d4c18e99a9f46cbb87b256755057b5
-base: 5baa1da7e03c875db726dbdc259444edcc8bffd2
-targets: eth etn fth
-date: 2026-12-09T18:03Z
+tree: 4ba9d3b5d5c086a2cd9d9bbbffbb84919504e6fd
+commit: c39cd0f2be6a4059b3c540c88d1317225b0fe4c9
+base: a2e3909297fb4d2bad83c22b66d7a7b6db9e79e1
+targets: dfr
+date: 2026-12-10T01:48Z
 ok vendor
 ok rust
 ok pins
 ok goldens (1 checked with GNU Emacs 31.1)
 FAIL par: rows failing that pass on the base: par-native-comp-async-queue par-native-comp-async-responsive
 ok bare boot (bare-cl-subseq bare-compile-nelc bare-compile-neln)
-ok size (payload 11938737, base 12142181, delta -203444)
+ok size (payload 11947052, base 12142181, delta -195129)
 ok unsafe (4 <= base 4)
-FAIL ir: fa +0.47% (136462 vs 135830 Ir), limit +0.3%
-FAIL ir: aca +28.11% (615629645 vs 480554955 Ir), limit +0.3%
-FAIL ir: apr +0.76% (10858931 vs 10776694 Ir), limit +0.3%
-FAIL ir: dcl +51.21% (2856226 vs 1888969 Ir), limit +0.3%
-FAIL ir: dcl-eval +84.80% (4760072 vs 2575751 Ir), limit +0.3%
-FAIL ir: dcl-elc +177.16% (264593834 vs 95466229 Ir), limit +0.3%
-FAIL ir: cic +1.14% (9509667 vs 9402339 Ir), limit +0.3%
-FAIL ir: tbi +1.08% (16220813 vs 16046758 Ir), limit +0.3%
-FAIL ir: maw +2.67% (54444566 vs 53029127 Ir), limit +0.3%
-FAIL ir: rqtr +59.99% (2537735166 vs 1586210740 Ir), limit +0.3%
+FAIL ir: fa +0.47% (136391 vs 135748 Ir), limit +0.3%
+FAIL ir: aca +28.10% (615520904 vs 480517145 Ir), limit +0.3%
+FAIL ir: apr +0.76% (10861285 vs 10778905 Ir), limit +0.3%
+FAIL ir: dcl +51.22% (2856099 vs 1888717 Ir), limit +0.3%
+FAIL ir: dcl-eval +84.84% (4759776 vs 2575143 Ir), limit +0.3%
+FAIL ir: dcl-elc +177.26% (264687704 vs 95464707 Ir), limit +0.3%
+FAIL ir: cic +1.11% (9512080 vs 9407191 Ir), limit +0.3%
+FAIL ir: tbi +1.14% (16225775 vs 16043290 Ir), limit +0.3%
+FAIL ir: fta +0.31% (126948 vs 126560 Ir), limit +0.3%
+FAIL ir: maw +2.67% (54478033 vs 53063026 Ir), limit +0.3%
+FAIL ir: rqtr +61.10% (2506410493 vs 1555781692 Ir), limit +0.3%
 FAIL ir: ldsw did not run
 FAIL ir: ldn1 did not run
-FAIL ir: gcf +86.64% (1110059300 vs 594744026 Ir), limit +0.3%
-FAIL ir: gct +14.42% (269229416 vs 235296299 Ir), limit +0.3%
-ir rows: mapc -0.02% la +0.02% vp -0.15% hp -0.15% sm -0.16% dv -0.12% fa +0.47% sl -0.05% pe -0.02% native-fx -0.03% df -0.02% rd +0.00% ri +0.00% sf +0.01% mc -0.00% bs -1.46% pp -0.93% fs -0.36% fl -0.16% jp +0.00% js +0.06% sk -0.66% cs -0.01% fw +0.02% bw -0.01% cap +0.05% wtb +0.00% blv -0.01% dfv -0.01% wlp -0.01% to -0.01% spp -0.02% cmps -0.02% csv -0.10% gcp +0.00% cup +0.00% ucj -0.01% pbs -0.01% pbb +0.04% ac -0.01% ap +0.00% cb -0.15% fx -0.02% sps -2.28% aca +28.11% apr +0.76% fne -0.00% smf -2.48% smg -1.63% dcl +51.21% dcl-eval +84.80% dcl-elc +177.16% tadd -0.02% tsub -0.01% cpt -0.01% cpl -0.10% cic +1.14% cob +0.00% rmj +0.02% rmj4 +0.00% rcj -0.01% pps -0.01% ppc +0.09% dvr -1.75% dcn -1.74% sfa -0.22% fss -0.10% fxw -31.47% tbi +1.08% fxi -8.17% ad -0.75% cdv -0.27% cdf -0.08% cdl -0.13% trl -100.00% rhk -0.18% efd -3.73% efh -3.73% ftr -10.99% eth -73.00% etn -3.92% fth -78.44% fta +0.03% dfr -2.87% sle +0.19% eld -0.36% cdr -0.27% md5l +0.01% maw +2.67% cmdp -3.62% fsx -0.00% mle +0.17% ld400 -0.21% ld1 -4.43% rqtr +59.99% ncfib +0.05% nclst +0.05% gcf +86.64% gct +14.42%
+FAIL ir: nclst +1.29% (2710216 vs 2675780 Ir), limit +0.3%
+FAIL ir: gcf +86.39% (1107961513 vs 594417175 Ir), limit +0.3%
+FAIL ir: gct +14.44% (269228082 vs 235252098 Ir), limit +0.3%
+ir rows: mapc -0.02% la +0.02% vp -0.08% hp -0.07% sm -0.11% dv -0.07% fa +0.47% sl -0.05% pe +0.14% native-fx +0.00% df -0.02% rd +0.00% ri +0.00% sf +0.01% mc -0.00% bs -1.45% pp -0.91% fs -0.35% fl -0.13% jp +0.00% js +0.11% sk -0.64% cs -0.01% fw +0.01% bw +0.01% cap +0.01% wtb -0.00% blv -0.01% dfv -0.01% wlp -0.01% to -0.03% spp -0.01% cmps -0.01% csv -0.11% gcp +0.00% cup +0.00% ucj -0.01% pbs +0.01% pbb +0.05% ac -0.03% ap -0.05% cb +0.00% fx -0.02% sps -2.34% aca +28.10% apr +0.76% fne +0.00% smf -2.48% smg -1.64% dcl +51.22% dcl-eval +84.84% dcl-elc +177.26% tadd -0.01% tsub -0.02% cpt -0.01% cpl -0.01% cic +1.11% cob +0.00% rmj +0.01% rmj4 -0.00% rcj -0.07% pps +0.01% ppc +0.10% dvr -1.75% dcn -1.74% sfa -0.21% fss -0.10% fxw -31.43% tbi +1.14% fxi -8.14% ad -0.75% cdv -0.29% cdf -0.07% cdl -0.14% trl -100.00% rhk -0.18% efd -3.72% efh -3.71% ftr -10.78% eth -72.98% etn -3.95% fth -78.39% fta +0.31% dfr -3.07% sle -0.00% eld -0.35% cdr -0.27% md5l -0.00% maw +2.67% cmdp -3.61% fsx -0.00% mle +0.16% ld400 -0.18% ld1 -4.10% rqtr +61.10% ncfib -0.06% nclst +1.29% gcf +86.39% gct +14.44% sbr -0.02% nas -1.50% prl -1.85%
 ir-table:
-  mapc	81175	81162	-0.02
-  la	62436	62450	+0.02
-  vp	1300	1298	-0.15
-  hp	1339	1337	-0.15
-  sm	12877	12857	-0.16
-  dv	8372	8362	-0.12
-  fa	135830	136462	+0.47
-  sl	1916	1915	-0.05
-  pe	463280	463189	-0.02
-  native-fx	3387	3386	-0.03
-  df	614233	614139	-0.02
-  rd	37574716976	37575053574	+0.00
-  ri	1897129836	1897163109	+0.00
-  sf	766074725	766141387	+0.01
-  mc	363143736	363140740	-0.00
-  bs	97609762	96185501	-1.46
-  pp	14984946	14844981	-0.93
-  fs	241907292	241033263	-0.36
-  fl	1288764297	1286720024	-0.16
-  jp	151497546	151498570	+0.00
-  js	84957818	85005682	+0.06
-  sk	794142481	788916963	-0.66
+  mapc	81173	81158	-0.02
+  la	62387	62397	+0.02
+  vp	1300	1299	-0.08
+  hp	1339	1338	-0.07
+  sm	12840	12826	-0.11
+  dv	8369	8363	-0.07
+  fa	135748	136391	+0.47
+  sl	1915	1914	-0.05
+  pe	462801	463466	+0.14
+  native-fx	3386	3386	+0.00
+  df	614254	614127	-0.02
+  rd	37574521943	37574839381	+0.00
+  ri	1897149616	1897157822	+0.00
+  sf	766072315	766138686	+0.01
+  mc	363143349	363140077	-0.00
+  bs	97635635	96220863	-1.45
+  pp	14987396	14850491	-0.91
+  fs	241932779	241084288	-0.35
+  fl	1263323030	1261692176	-0.13
+  jp	151500626	151502184	+0.00
+  js	84918071	85010875	+0.11
+  sk	794003689	788909950	-0.64
   cs	14794	14793	-0.01
-  fw	39646	39653	+0.02
-  bw	39975	39971	-0.01
-  cap	788464	788857	+0.05
-  wtb	1469022	1469030	+0.00
+  fw	39646	39650	+0.01
+  bw	39973	39977	+0.01
+  cap	788457	788537	+0.01
+  wtb	1469022	1469021	-0.00
   blv	14539	14538	-0.01
   dfv	12892	12891	-0.01
   wlp	12063	12062	-0.01
-  to	7842	7841	-0.01
-  spp	11209	11207	-0.02
-  cmps	51431	51422	-0.02
-  csv	125522	125397	-0.10
-  gcp	41189	41189	+0.00
-  cup	47283	47283	+0.00
+  to	7843	7841	-0.03
+  spp	11208	11207	-0.01
+  cmps	51431	51424	-0.01
+  csv	125580	125442	-0.11
+  gcp	41200	41201	+0.00
+  cup	47295	47296	+0.00
   ucj	7999	7998	-0.01
-  pbs	676543	676485	-0.01
-  pbb	12765357	12770299	+0.04
-  ac	7092	7091	-0.01
-  ap	2046	2046	+0.00
-  cb	679	678	-0.15
+  pbs	676426	676482	+0.01
+  pbb	12765172	12770928	+0.05
+  ac	7092	7090	-0.03
+  ap	2046	2045	-0.05
+  cb	678	678	+0.00
   fx	4022	4021	-0.02
-  sps	99696	97420	-2.28
-  aca	480554955	615629645	+28.11
-  apr	10776694	10858931	+0.76
-  fne	82071	82070	-0.00
-  smf	14262	13909	-2.48
-  smg	21531	21179	-1.63
-  dcl	1888969	2856226	+51.21
-  dcl-eval	2575751	4760072	+84.80
-  dcl-elc	95466229	264593834	+177.16
-  tadd	85319	85305	-0.02
-  tsub	81428	81417	-0.01
-  cpt	26103596	26101378	-0.01
-  cpl	18871310	18852503	-0.10
-  cic	9402339	9509667	+1.14
-  cob	405624425	405642057	+0.00
-  rmj	31246305	31252025	+0.02
-  rmj4	124874123	124874904	+0.00
-  rcj	36576777	36573131	-0.01
-  pps	30742962	30740652	-0.01
-  ppc	61820836	61873745	+0.09
-  dvr	19285	18947	-1.75
-  dcn	19386	19048	-1.74
-  sfa	162081	161722	-0.22
-  fss	445695	445245	-0.10
-  fxw	23603067	16176102	-31.47
-  tbi	16046758	16220813	+1.08
-  fxi	196230275	180201439	-8.17
-  ad	45211	44873	-0.75
-  cdv	125309	124973	-0.27
-  cdf	562247	561822	-0.08
-  cdl	125967844	125803727	-0.13
-  trl	265763836	-772	-100.00
-  rhk	190051	189703	-0.18
-  efd	28802	27728	-3.73
-  efh	32881	31654	-3.73
-  ftr	121598	108231	-10.99
-  eth	228151	61610	-73.00
-  etn	234859	225641	-3.92
-  fth	1176700	253749	-78.44
-  fta	126560	126601	+0.03
-  dfr	1033056	1003393	-2.87
-  sle	5337820	5347777	+0.19
-  eld	15329044	15273202	-0.36
-  cdr	119928	119608	-0.27
-  md5l	42578839	42583238	+0.01
-  maw	53029127	54444566	+2.67
-  cmdp	20453126	19712531	-3.62
-  fsx	644569346	644543908	-0.00
-  mle	8366002	8380400	+0.17
-  ld400	23852366	23801665	-0.21
-  ld1	1287260	1230224	-4.43
-  rqtr	1586210740	2537735166	+59.99
-  ncfib	165723934	165810812	+0.05
-  nclst	2712465	2713949	+0.05
-  gcf	594744026	1110059300	+86.64
-  gct	235296299	269229416	+14.42
+  sps	99739	97403	-2.34
+  aca	480517145	615520904	+28.10
+  apr	10778905	10861285	+0.76
+  fne	82035	82036	+0.00
+  smf	14225	13872	-2.48
+  smg	21494	21142	-1.64
+  dcl	1888717	2856099	+51.22
+  dcl-eval	2575143	4759776	+84.84
+  dcl-elc	95464707	264687704	+177.26
+  tadd	85319	85308	-0.01
+  tsub	81430	81416	-0.02
+  cpt	26103045	26100332	-0.01
+  cpl	18855027	18852793	-0.01
+  cic	9407191	9512080	+1.11
+  cob	405625929	405629134	+0.00
+  rmj	31168589	31171589	+0.01
+  rmj4	124599675	124595688	-0.00
+  rcj	35412298	35389137	-0.07
+  pps	30739222	30742458	+0.01
+  ppc	61808861	61872496	+0.10
+  dvr	19285	18948	-1.75
+  dcn	19386	19049	-1.74
+  sfa	162078	161731	-0.21
+  fss	445639	445205	-0.10
+  fxw	23590775	16176435	-31.43
+  tbi	16043290	16225775	+1.14
+  fxi	196162422	180203645	-8.14
+  ad	45100	44762	-0.75
+  cdv	125285	124917	-0.29
+  cdf	562227	561828	-0.07
+  cdl	125966398	125795392	-0.14
+  trl	265707029	1773	-100.00
+  rhk	190055	189707	-0.18
+  efd	28800	27729	-3.72
+  efh	32878	31658	-3.71
+  ftr	121602	108494	-10.78
+  eth	228151	61655	-72.98
+  etn	234859	225573	-3.95
+  fth	1176700	254264	-78.39
+  fta	126560	126948	+0.31
+  dfr	1033069	1001352	-3.07
+  sle	5348446	5348325	-0.00
+  eld	15329197	15275470	-0.35
+  cdr	119924	119598	-0.27
+  md5l	42583846	42582583	-0.00
+  maw	53063026	54478033	+2.67
+  cmdp	20451362	19713954	-3.61
+  fsx	644578426	644573335	-0.00
+  mle	8367942	8381655	+0.16
+  ld400	23850740	23807365	-0.18
+  ld1	1286765	1233974	-4.10
+  rqtr	1555781692	2506410493	+61.10
+  ncfib	165796676	165689851	-0.06
+  nclst	2675780	2710216	+1.29
+  gcf	594417175	1107961513	+86.39
+  gct	235252098	269228082	+14.44
+  sbr	4764744	4763723	-0.02
+  nas	144956	142783	-1.50
+  prl	921853345	904798224	-1.85
 
 notes:
-  The candidate and untouched r105 used the default TMPDIR.
+  The requested dfr reference is 1032876 Ir per call. The r106
+  baseline file pins 1033069. The untouched r106 control, merged red build
+  (1003325 Ir per call), and candidate use the default TMPDIR.
 
-  The control counts for gcf and gct come from isolated runs of the stock
-  fixtures on the untouched r105 build.
+  Each gate used its own precompiled native fixture for ncfib and nclst.
+  The runner verified the native tier and results.
 
-  The candidate and matched r105 ncfib and nclst runs used the runner’s
-  native fixture option. Each public fixture was compiled beforehand
-  on its own build. The runner verified the native tier and result.
+  Parity against the matched control lost 0 rows.
 
-  On both builds, the native load tier check returned nil for ldsw and ldn1.
+  eth, etn, fth, efd, and efh remained below their pins and within
+  +0.011% of the merged build in the matched probes.
 
-  The stock trl runs returned before the workload because Tramp was source-only.
-  The matched counts below use a shared public Tramp fixture compiled with GNU
-  Emacs 31.1. The same workload verified five completed bytecode reloads.
+  Both builds returned nil for the native load tier in ldsw and ldn1.
 
-  Rows marked passes pin met the stock gate ceiling. Their cold control
-  differences are recorded below.
+  Tramp was source-only in the stock gate. The two trl values in the
+  stock tables are incomplete. The matched workload below verified
+  five reloads with the same GNU-compiled public Tramp bytecode.
 
-  The matched in-process dfr listing interval counted 130075559 Ir on
-  untouched r105 and 130110563 Ir on the candidate (+0.027%).
-  The separate cold runs at N=1500 counted 996151 and 1000428 Ir per
-  step, respectively (+0.429%).
+  The follow-up introduced fta. Its untouched r106 counts used the same
+  row fixture in four fresh process pairs. Two crossed the +0.3% limit.
+  The merged and candidate matched probes measured 126951
+  and 126941 Ir per call.
 
-  | Row | Pinned | Untouched r105 | Candidate | Change vs control |
+  | Row | Pinned | Untouched r106 | Candidate | Change vs control |
   | --- | ---: | ---: | ---: | ---: |
-  | trl (matched fixture) | 265763836 | 257770607 | 257792833 | +0.009% |
+  | dfr (full gate) | 1033069 | 999348 | 1001352 | +0.201% |
+  | dfr (matched probe) | 1033069 | 999414 | 1001422 | +0.201% |
+  | trl (verified fixture) | 265707029 | 257730940 | 257759934 | +0.011% |
   | par-native-comp-async-queue | golden | failed | failed | shared failure |
   | par-native-comp-async-responsive | golden | failed | failed | shared failure |
-  | fa | 135830 | 136260 | 136462 | +0.148% |
-  | aca | 480554955 | 615406549 | 615629645 | +0.036% |
-  | apr | 10776694 | 10858571 | 10858931 | +0.003% |
-  | dcl | 1888969 | 2855701 | 2856226 | +0.018% |
-  | dcl-eval | 2575751 | 4759900 | 4760072 | +0.004% |
-  | dcl-elc | 95466229 | 264671639 | 264593834 | -0.029% |
-  | cic | 9402339 | 9504565 | 9509667 | +0.054% |
-  | tbi | 16046758 | 16221092 | 16220813 | -0.002% |
-  | maw | 53029127 | 54627735 | 54444566 | -0.335% |
-  | rqtr | 1586210740 | 2539333613 | 2537735166 | -0.063% |
-  | ldsw | 1561887 Ir | no verified count | no verified count | shared failure |
-  | ldn1 | 4012345004 Ir | no verified count | no verified count | shared failure |
-  | gcf | 594744026 | 1109279943 | 1110059300 | +0.070% |
-  | gct | 235296299 | 269049069 | 269229416 | +0.067% |
-  | dfr (passes pin) | 1033056 | 999137 | 1003393 | +0.426% |
+  | fa | 135748 | 136175 | 136391 | +0.159% |
+  | aca | 480517145 | 615643140 | 615520904 | -0.020% |
+  | apr | 10778905 | 10860974 | 10861285 | +0.003% |
+  | dcl | 1888717 | 2855655 | 2856099 | +0.016% |
+  | dcl-eval | 2575143 | 4759592 | 4759776 | +0.004% |
+  | dcl-elc | 95464707 | 264647795 | 264687704 | +0.015% |
+  | cic | 9407191 | 9507941 | 9512080 | +0.044% |
+  | tbi | 16043290 | 16222239 | 16225775 | +0.022% |
+  | fta | 126560 | 126930–126947 | 126948 | +0.001% to +0.014% |
+  | maw | 53063026 | 54455948 | 54478033 | +0.041% |
+  | rqtr | 1555781692 | 2508017829 | 2506410493 | -0.064% |
+  | ldsw | 1561561 | no verified count | no verified count | shared failure |
+  | ldn1 | 4012153311 | no verified count | no verified count | shared failure |
+  | nclst | 2675780 | 2713749 | 2710216 | -0.130% |
+  | gcf | 594417175 | 1109951097 | 1107961513 | -0.179% |
+  | gct | 235252098 | 269160470 | 269228082 | +0.025% |
