@@ -665,16 +665,26 @@ Use the live conses so direct edits to a descriptor's code are visible."
             last-sexp last-start scstart tok-start quoted-syntax done)))
 
 (defvar emacs-syntax-table--parse-prefix-cache nil
-  "Most recent buffer, syntax inputs, checkpoints, and descriptor snapshots.")
+  "The latest buffer and its syntax inputs, checkpoints, and shared parse intervals.")
 
-(defun emacs-syntax-table--invalidate-parse-checkpoints (contexts start)
-  "Drop entries in CONTEXTS at or after START."
+(defconst emacs-syntax-table--parse-chunk-size 2048
+  "Number of characters in each aligned interval of the parser cache.")
+
+(defun emacs-syntax-table--invalidate-parse-checkpoints (contexts chunks start)
+  "Drop checkpoints in CONTEXTS and CHUNKS at or after START."
   (dolist (context contexts)
     (let ((entries (aref (cdr context) 0)))
       (dotimes (i (length entries))
         (let ((entry (aref entries i)))
           (when (and entry (>= (aref entry 0) start))
-            (aset entries i nil)))))))
+            (aset entries i nil))))))
+  (when (and (aref chunks 0) (>= (aref chunks 1) start))
+    (let ((entries (aref chunks 0)))
+      (dotimes (i (length entries))
+        (let ((entry (aref entries i)))
+          (when (and entry (>= (aref (cdr entry) 0) start))
+            (aset entries i nil)))))
+    (aset chunks 1 (1- start))))
 
 (defun emacs-syntax-table--parse-ascii-snapshot (ascii)
   "Snapshot the code of each distinct descriptor in ASCII.
@@ -706,7 +716,8 @@ live conses, including changes made through `setcar'."
   (let* ((epoch (aref emacs-syntax-table--parse-ascii-cache 1))
          (lo (nelisp-buffer-narrow-start buffer))
          (hi (nelisp-buffer-narrow-end buffer))
-         (cache emacs-syntax-table--parse-prefix-cache)
+         (cache (and (= (length emacs-syntax-table--parse-prefix-cache) 11)
+                     emacs-syntax-table--parse-prefix-cache))
          (owner (and cache (aref cache 0)))
          (snapshot (and cache (aref cache 9)))
          (change (nelisp-buffer-syntax-edit-start buffer)))
@@ -720,19 +731,21 @@ live conses, including changes made through `setcar'."
         ;; character.  Keep only checkpoints strictly before that window.
         (when (< change most-positive-fixnum)
           (emacs-syntax-table--invalidate-parse-checkpoints
-           (aref cache 6) (- change 2)))
+           (aref cache 6) (aref cache 10) (- change 2)))
       (when (and owner (not (eq owner buffer)))
         (setf (nelisp-buffer-syntax-edit-start owner) nil))
       (setq cache (vector buffer tbl epoch lo hi escape nil lookup
                           (make-hash-table :test 'eq :weakness 'key)
-                          (emacs-syntax-table--parse-ascii-snapshot ascii))
+                          (emacs-syntax-table--parse-ascii-snapshot ascii)
+                          (vector nil -1))
             emacs-syntax-table--parse-prefix-cache cache))
     (unless (eq change most-positive-fixnum)
       (setf (nelisp-buffer-syntax-edit-start buffer) most-positive-fixnum))
     (let* ((contexts (aref cache 6))
            (checkpoints (cdr (assoc initial contexts))))
       (unless checkpoints
-        (setq checkpoints (vector (make-vector 8 nil) 0 (aref cache 8))
+        (setq checkpoints (vector (make-vector 8 nil) 0
+                                  (aref cache 8) (aref cache 10))
               contexts (cons (cons initial checkpoints) contexts))
         (let ((last (nthcdr 3 contexts)))
           (when last (setcdr last nil)))
@@ -857,54 +870,79 @@ nesting, escapes and continuation states use the raw syntax flag bits."
                       comment-escape scan)))
          (checkpoint (and cache (emacs-syntax-table--parse-checkpoint-before cache n)))
          (emacs-syntax-table--parse-descriptors (and cache (aref cache 2)))
-         abs)
+         (chunk-size emacs-syntax-table--parse-chunk-size)
+         (chunks (and cache (> span (* 2 chunk-size)) (aref cache 3)))
+         ;; CHUNKS contains the shared entries and their highest end
+         ;; position. Small scans only use the per-context checkpoints.
+         (chunk-entries (and chunks (or (aref chunks 0)
+                                        (aset chunks 0 (make-vector 64 nil)))))
+         (chunk-end n)
+         chunk-start chunk-slot abs)
     (when checkpoint
       (setq scan checkpoint i (aref checkpoint 0)))
-    (while (and (< i n)
-        (not (aref scan 13)))
-      (setq abs (+ offset i))
-      (when (>= i property-end)
-        (when (>= i propertize-end)
-          (nelisp--syntax-propertize-at abs)
-          (setq ascii (emacs-syntax-table--parse-ascii-entries tbl)
-                propertize-end
-                (if nelisp--syntax-propertize-limit
-                    (min n (- nelisp--syntax-propertize-limit offset))
-                  n)))
-        ;; An effective syntax property is constant within a text-property
-        ;; interval.  The propertizer can change it at the next boundary.
-        (let ((limit (+ offset propertize-end)))
-          (setq syntax-property
-                (and parse-sexp-lookup-properties
-                     (if buffer
-                         (emacs-buffer-get-text-property abs 'syntax-table buffer)
-                       (get-text-property abs 'syntax-table)))
-                property-end
-                (if parse-sexp-lookup-properties
-                    (- (if buffer
-                           (emacs-buffer-next-property-change abs buffer limit)
-                         (next-property-change abs nil limit))
-                       offset)
-                  propertize-end))))
-      (when (and emacs-syntax-table--parse-descriptors (consp syntax-property))
-        (puthash syntax-property (car syntax-property)
-                 emacs-syntax-table--parse-descriptors))
-      ;; The interval core sees page-relative indices.  Its continuation
-      ;; and property positions still refer to the full buffer.
-      (when paged
-        (when (>= i page-end)
-          (setq page-start i
-                page-end (min n (+ i 2048))
-                page-offset (+ offset page-start)
-                page-limit (- n page-start)
-                region (nelisp-buffer-substring page-offset (+ offset page-end) native)))
-        (aset scan 0 (- i page-start)))
-      (setq scan (emacs-syntax-table--parse-interval
-                  region ascii tbl syntax-property page-offset
-                  (- (min property-end page-end) page-start) page-limit
-                  scan comment-escape targetdepth stopbefore commentstop)
-            i (+ page-start (aref scan 0)))
-      (when paged (aset scan 0 i)))
+    (when chunks
+      (setq chunk-end (min n (* chunk-size (ceiling i chunk-size)))))
+    (while (and (< i n) (not (aref scan 13)))
+      (let (reused)
+        (when (and chunks (= i chunk-end))
+          (setq chunk-end (min n (+ i chunk-size)))
+          ;; The final character can have cutoff-dependent escape state.
+          (when (< chunk-end n)
+            (setq chunk-slot (% (/ i chunk-size) (length chunk-entries)))
+            (let ((entry (aref chunk-entries chunk-slot)))
+              ;; Different FROM positions may reach this boundary with
+              ;; the same full continuation, including minimum depth.
+              (if (and entry (equal scan (car entry)))
+                  (setq scan (cdr entry) i chunk-end reused t)
+                (setq chunk-start scan)))))
+        (unless reused
+          (setq abs (+ offset i))
+          (when (>= i property-end)
+            (when (>= i propertize-end)
+              (nelisp--syntax-propertize-at abs)
+              (setq ascii (emacs-syntax-table--parse-ascii-entries tbl)
+                    propertize-end
+                    (if nelisp--syntax-propertize-limit
+                        (min n (- nelisp--syntax-propertize-limit offset))
+                      n)))
+            ;; An effective syntax property is constant within a text-property
+            ;; interval.  The propertizer can change it at the next boundary.
+            (let ((limit (+ offset propertize-end)))
+              (setq syntax-property
+                    (and parse-sexp-lookup-properties
+                         (if buffer
+                             (emacs-buffer-get-text-property abs 'syntax-table buffer)
+                           (get-text-property abs 'syntax-table)))
+                    property-end
+                    (if parse-sexp-lookup-properties
+                        (- (if buffer
+                               (emacs-buffer-next-property-change abs buffer limit)
+                             (next-property-change abs nil limit))
+                           offset)
+                      propertize-end))))
+          (when (and emacs-syntax-table--parse-descriptors (consp syntax-property))
+            (puthash syntax-property (car syntax-property)
+                     emacs-syntax-table--parse-descriptors))
+          ;; The interval core sees page-relative indices.  Its continuation
+          ;; and property positions still refer to the full buffer.
+          (when paged
+            (when (>= i page-end)
+              (setq page-start i
+                    page-end (min n (+ i 2048))
+                    page-offset (+ offset page-start)
+                    page-limit (- n page-start)
+                    region (nelisp-buffer-substring page-offset (+ offset page-end) native)))
+            (aset scan 0 (- i page-start)))
+          (setq scan (emacs-syntax-table--parse-interval
+                      region ascii tbl syntax-property page-offset
+                      (- (min property-end page-end chunk-end) page-start) page-limit
+                      scan comment-escape targetdepth stopbefore commentstop)
+                i (+ page-start (aref scan 0)))
+          (when paged (aset scan 0 i))
+          (when (and chunk-start (= i chunk-end))
+            (aset chunk-entries chunk-slot (cons chunk-start scan))
+            (when (> i (aref chunks 1)) (aset chunks 1 i))
+            (setq chunk-start nil)))))
     ;; In an escaped or pending two-character construct, the cutoff itself
     ;; can affect the continuation.  Leave those positions out of the cache.
     (when (and cache (not (eq checkpoint scan))
