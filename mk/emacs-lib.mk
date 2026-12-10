@@ -2203,7 +2203,31 @@ $(NEMACS_RUNTIME_IMAGE): $(NEMACS_RUNTIME_IMAGE).key
 # The driver checks content keys on each invocation and resumes from the
 # newest usable checkpoint. Force the continuous bake for a reference image.
 .PHONY: bake-runtime-dump
-bake-runtime-dump: $(NEMACS_RUNTIME_DUMP)
+bake-runtime-dump: $(NEMACS_RUNTIME_DUMP) $(NEMACS_GUI_ELC_STAMP)
+
+# The XCB frontend packages are not in the runtime dump; GUI startup loads
+# them with `load-prefer-newer', so byte code beside each source is used
+# only while it is not older than that source.  A file the compiler
+# rejects keeps no .elc and loads as source.  Rebuild all of them when any
+# package source changes, since they expand each other's macros and bind
+# each other's special variables (see scripts/nemacs-gui-compile.el).
+NEMACS_GUI_ELC_SRC = $(wildcard packages/nelisp-gui-xcb/src/*.el)
+NEMACS_GUI_ELC_STAMP = $(BUILD_DIR)/nemacs-gui-elc.stamp
+.PHONY: nemacs-gui-elc
+nemacs-gui-elc: $(NEMACS_GUI_ELC_STAMP)
+$(NEMACS_GUI_ELC_STAMP): scripts/nemacs-gui-compile.el $(NEMACS_GUI_ELC_SRC) $(NELISP_EMACS_API_SRC_FILES)
+	@mkdir -p "$(@D)"
+	$(EMACS) -Q -l scripts/nemacs-gui-compile.el -f nemacs-gui-compile-write-specials \
+	  "$(abspath .)" "$(abspath $(BUILD_DIR))/nemacs-gui-specials.eld"
+	@lp="-L $(abspath src) -L $(abspath lisp)"; \
+	for d in packages/*/src; do lp="$$lp -L $(abspath .)/$$d"; done; \
+	for f in $(NEMACS_GUI_ELC_SRC); do \
+	  rm -f "$(abspath .)/$${f}c"; \
+	  $(EMACS) -Q $$lp -l scripts/nemacs-gui-compile.el -f nemacs-gui-compile-file \
+	    "$(abspath $(BUILD_DIR))/nemacs-gui-specials.eld" "$(abspath .)/$$f" > /dev/null 2>&1 \
+	    || { rm -f "$(abspath .)/$${f}c"; echo "nemacs-gui-elc: $$f stays source"; }; \
+	done
+	@touch "$@"
 
 # Use a fresh prefix so a previous stage cannot retain stale Lisp or bytecode.
 # The on-disk runtime tree layout matches NELISP_HOME and dump relocation.

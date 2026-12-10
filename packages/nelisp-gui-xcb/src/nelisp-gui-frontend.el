@@ -404,7 +404,31 @@ accessors used by Pango; reload the full module only when it is not active."
     (unless (and (stringp owner)
                  (equal (file-name-sans-extension (file-name-nondirectory owner))
                         "emacs-redisplay"))
-      (load "emacs-redisplay" nil t)
+      ;; The runtime dump already holds the full module's byte code; its
+      ;; file loads in a fraction of the source's time and needs no
+      ;; first-call compilation.  Take its path relative to the tree the
+      ;; source is found in, so a relocated package reads its own copy, and
+      ;; use it only when it is not older than that source.
+      (let* ((baked (symbol-file 'emacs-redisplay--token-rows 'defun))
+             (src (locate-library "emacs-redisplay.el"))
+             (root (and (stringp src)
+                        (string-match
+                         "/packages/emacs-lib-core/src/emacs-redisplay\\.el\\'" src)
+                        (substring src 0 (1+ (match-beginning 0)))))
+             (rel (and (stringp baked)
+                       (string-match
+                        "/\\(build/nemacs-bootstrap[^/]*/packages/emacs-lib-core/src/emacs-redisplay\\.elc\\)\\'"
+                        baked)
+                       (match-string 1 baked)))
+             (elc (and root rel (expand-file-name rel root))))
+        (if (and elc (file-exists-p elc) (file-newer-than-file-p elc src))
+            (progn
+              (load elc nil t t)
+              (when (fboundp 'nemacs-main--startup-trace)
+                (nemacs-main--startup-trace 'RB)))
+          (load "emacs-redisplay" nil t)
+          (when (fboundp 'nemacs-main--startup-trace)
+            (nemacs-main--startup-trace 'RS))))
       (setq owner (symbol-file 'emacs-redisplay-init 'defun)))
     (unless (and (stringp owner)
                  (equal (file-name-sans-extension (file-name-nondirectory owner))
@@ -1303,8 +1327,15 @@ Return non-nil when the frame is open."
             ;; full paint here re-renders (and fontifies) every window.
             (emacs-frame-pixels-install-builtins)
             (emacs-mouse-install-bindings nemacs-main--global-keymap)
-            (emacs-keymap-define-key nemacs-main--global-keymap [focus-in] 'emacs-frame-input-focus-in)
-            (emacs-keymap-define-key nemacs-main--global-keymap [focus-out] 'emacs-frame-input-focus-out)
+            ;; keyboard.c binds focus events in `special-event-map': they
+            ;; run without becoming a command, so they leave the echo area,
+            ;; `last-command' and the command hooks alone.
+            (let ((map (if (and (boundp 'special-event-map)
+                                (keymapp special-event-map))
+                           special-event-map
+                         nemacs-main--global-keymap)))
+              (emacs-keymap-define-key map [focus-in] 'emacs-frame-input-focus-in)
+              (emacs-keymap-define-key map [focus-out] 'emacs-frame-input-focus-out))
             ;; Test-only lifecycle hook. Real C-x C-c still uses production quit.
             (when (getenv "NELISP_GUI_TEST_EXIT_GROUP")
               (emacs-keymap-define-key nemacs-main--global-keymap [f12]

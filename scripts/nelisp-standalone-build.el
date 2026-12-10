@@ -963,6 +963,16 @@ WORD, m5_fx_word_ptr for a non-symbol pointer WORD that is not a view).")
 (defconst nelisp-standalone--fx-cons-filter-multiplier -4658895280553007687
   "Mixer for the cons filter, distinct from the FX dependency bucket hash.")
 
+(defconst nelisp-standalone--fx-dependency-bits 18
+  "Index width for the four-way FX dependency table.")
+
+(defconst nelisp-standalone--fx-dependency-bytes
+  (ash 32 nelisp-standalone--fx-dependency-bits)
+  "BSS reservation for the FX dependency table.")
+
+(defconst nelisp-standalone--fx-dependency-multiplier #x13c6ef372fe94f83
+  "Golden-ratio multiplier rounded to eighths for aligned byte addresses.")
+
 (defun nelisp-standalone--driver-bss-size ()
   "Return driver BSS size including roots, loader state and catch head."
   (+ (nelisp-standalone--catch-head-offset) 8 128 32 56 96
@@ -1015,7 +1025,7 @@ WORD, m5_fx_word_ptr for a non-symbol pointer WORD that is not a view).")
      ;; FX table storage validated and watched for a structural epoch.
      16
      ;; Addresses and write masks for objects used by prepared FX entries.
-     4194304
+     nelisp-standalone--fx-dependency-bytes
      ;; Prepared FX structural mutation epoch.
      8
      ;; Direct-mapped FX table pair indices, 4096 unsigned words.
@@ -1486,17 +1496,22 @@ storage — not an arena reservation."
     (list (nelisp-link-symbol "nl_fx_cons_filter"
                               (- (nelisp-standalone--driver-bss-size)
                                  (ash 1 nelisp-standalone--fx-cons-filter-bits)
-                                 16 4194304 8 32768 65536 184
+                                 16 nelisp-standalone--fx-dependency-bytes
+                                 8 32768 65536 184
                                  (if (eq (nelisp-standalone-arena-rewrite-target) 'windows-x86_64)
                                      160 0))
                               :section 'bss :bind 'global :type 'object))
     (list (nelisp-link-symbol "nl_fx_watched_table"
-                              (- (nelisp-standalone--driver-bss-size) 16 4194304 8 32768 65536 184
+                              (- (nelisp-standalone--driver-bss-size)
+                                 16 nelisp-standalone--fx-dependency-bytes
+                                 8 32768 65536 184
                                  (if (eq (nelisp-standalone-arena-rewrite-target) 'windows-x86_64)
                                      160 0))
                               :section 'bss :bind 'global :type 'object))
     (list (nelisp-link-symbol "nl_fx_dependencies"
-                              (- (nelisp-standalone--driver-bss-size) 4194304 8 32768 65536 184
+                              (- (nelisp-standalone--driver-bss-size)
+                                 nelisp-standalone--fx-dependency-bytes
+                                 8 32768 65536 184
                                  (if (eq (nelisp-standalone-arena-rewrite-target) 'windows-x86_64)
                                      160 0))
                               :section 'bss :bind 'global :type 'object))
@@ -15572,7 +15587,7 @@ list groups retain the original leaves/default exactly."
 ;; by BOTH the baked and the reader applyfn -- they reference only cons/symbol
 ;; units present in every manifest.
 (defconst nelisp-standalone--applyfn-core-helpers
-  '((defun wf_sym_eq (name_ptr buf len)
+  `((defun wf_sym_eq (name_ptr buf len)
       (let* ((tmp_slot (alloc-bytes 32 8)) (res_slot (alloc-bytes 32 8)))
         (seq (nl_alloc_symbol buf len tmp_slot) (nelisp_eq_symbol name_ptr tmp_slot res_slot)
              (= (sexp-tag res_slot) 1))))
@@ -17672,9 +17687,13 @@ list groups retain the original leaves/default exactly."
     ;; watched address saturates the bucket and keeps the combined mask.
     ;; Entries do not root objects, and address reuse is conservative.
     (defun nl_fx_dependency_address (address)
+      ;; ADDRESS is eight-byte aligned. Use the byte-address multiplier
+      ;; so the watch and mutation paths need no preliminary shift.
       ;; Finish the byte offset before loading the table base so the
       ;; inlined address computation need not spill the intermediate hash.
-      (+ (* (shr (* (shr address 3) -7046029254386353131) 47) 32)
+      (+ (* (shr (* address ,nelisp-standalone--fx-dependency-multiplier)
+                 ,(- 64 nelisp-standalone--fx-dependency-bits))
+            32)
          (data-addr nl_fx_dependencies)))
     (defun nl_fx_dependency_matches (address mask)
       (let* ((slot (nl_fx_dependency_address address))
