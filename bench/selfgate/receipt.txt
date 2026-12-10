@@ -1,10 +1,10 @@
 selfgate-receipt v1
 status: FAIL
-tree: f9f3a50de8a956f6ef0600a57ab28a307a7c0e85
-commit: 0484a7aace352e009bd13964a17aeecf25edae88
+tree: 5ff81f51a1532f10be5298618c2f75c351b074f3
+commit: 631997b680b036047c4076794548c51389a6192a
 base: 8e28d640b36819c2d3b341b7ed07f68ed0c10808
 targets: none
-date: 2026-12-10T02:57Z
+date: 2026-12-10T04:05Z
 ok vendor
 ok rust
 ok pins
@@ -14,120 +14,120 @@ ok bare boot (bare-cl-subseq bare-compile-nelc bare-compile-neln)
 ok size (payload 11942252, base 12142181, delta -199929)
 ok unsafe (4 <= base 4)
 FAIL ir: fa +0.32% (136176 vs 135747 Ir), limit +0.3%
-FAIL ir: maw +0.37% (53259020 vs 53062442 Ir), limit +0.3%
-FAIL ir: cmdp +0.75% (20602017 vs 20448469 Ir), limit +0.3%
+FAIL ir: maw +0.74% (53453866 vs 53062442 Ir), limit +0.3%
+FAIL ir: cmdp +0.75% (20602096 vs 20448469 Ir), limit +0.3%
 FAIL ir: ldsw did not run
 FAIL ir: ldn1 did not run
-ir rows: mapc +0.00% la +0.04% vp -0.08% hp -0.07% sm -0.01% dv +0.05% fa +0.32% sl -0.05% pe -0.04% native-fx +0.00% df +0.00% rd +0.00% ri +0.00% sf +0.00% mc +0.00% bs -0.08% pp -0.07% fs -0.04% fl -0.02% jp +0.00% js -0.00% sk -0.41% cs +0.00% fw -0.22% bw -0.21% cap +0.09% wtb +0.00% blv +0.00% dfv +0.00% wlp +0.00% to +0.00% spp +0.00% cmps -0.06% csv -0.00% gcp -0.01% cup -0.01% ucj +0.00% pbs -0.03% pbb -0.04% ac +0.00% ap -0.05% cb -0.15% fx -0.02% sps +0.17% aca +0.10% apr +0.00% fne -0.03% smf +0.00% smg +0.00% dcl -0.00% dcl-eval +0.00% dcl-elc -0.06% tadd +0.00% tsub +0.00% cpt -0.00% cpl -0.00% cic +0.09% cob -0.00% rmj -0.02% rmj4 +0.00% rcj -0.01% pps -0.01% ppc +0.00% dvr +0.00% dcn +0.00% sfa -0.00% fss +0.00% fxw -1.04% tbi -0.00% fxi -0.14% ad +0.00% cdv +0.01% cdf +0.01% cdl -0.16% trl -0.15% rhk -0.00% efd +0.00% efh -0.48% ftr -10.85% dfr -3.75% sle -0.14% eld -0.38% cdr -0.02% md5l -0.02% maw +0.37% cmdp +0.75% fsx -0.00% mle -0.00% ld400 -0.24% ld1 -4.45% rqtr -1.27% ncfib -0.00% nclst -0.48% gcf +0.03% gct -0.03% sbr -0.00% nas -0.42% prl -0.01%
+ir rows: mapc +0.01% la +0.03% vp -0.08% hp -0.07% sm +0.02% dv -0.01% fa +0.32% sl +0.00% pe -0.04% native-fx -0.03% df +0.00% rd -0.00% ri +0.00% sf +0.00% mc +0.00% bs -0.08% pp -0.07% fs -0.03% fl -0.02% jp +0.00% js -0.00% sk -0.41% cs +0.00% fw -0.23% bw -0.21% cap +0.03% wtb -0.00% blv +0.00% dfv +0.00% wlp -0.01% to +0.00% spp +0.01% cmps -0.06% csv +0.00% gcp -0.01% cup -0.01% ucj +0.00% pbs -0.03% pbb -0.04% ac +0.00% ap -0.05% cb -0.15% fx +0.00% sps +0.17% aca +0.10% apr +0.01% fne -0.03% smf +0.00% smg +0.00% dcl +0.00% dcl-eval +0.00% dcl-elc -0.04% tadd -0.00% tsub +0.00% cpt -0.00% cpl -0.00% cic -0.05% cob -0.00% rmj -0.03% rmj4 +0.01% rcj -0.01% pps -0.01% ppc +0.00% dvr +0.00% dcn +0.00% sfa -0.00% fss -0.00% fxw -1.01% tbi -0.00% fxi -0.14% ad +0.00% cdv +0.01% cdf +0.01% cdl -0.16% trl -0.15% rhk -0.00% efd +0.01% efh -0.49% ftr -10.85% dfr -3.75% sle -0.14% eld -0.38% cdr -0.02% md5l -0.01% maw +0.74% cmdp +0.75% fsx -0.00% mle -0.01% ld400 -0.21% ld1 -4.44% rqtr -1.27% ncfib -0.04% nclst -0.47% gcf +0.03% gct -0.03% sbr -0.00% nas -0.03% prl -0.01%
 notes:
-  The ledger gate checked 1924 entries and tolerance sites with zero findings. Each registered mutation made the checker fail and restoration made it pass.
-  Pending owner confirmation for 0001 (CL head specializer arity), 0002 (CL method qualifier rejection) and 0003 (accepted network peer metadata).
-  Profile 0004 is planned. The MCU range test awaits the public Doc 253 bounds and an MCU build.
-  The r107 emacs-parity recipe and corpus reproduced the candidate's failure with the identical runtime binary.
+  The ledger gate checked 1924 entries and tolerance sites with zero findings. Both registered mutations made the checker fail, and restoration made it pass.
+  The owner classified the three former seed entries as GNU compatibility defects. Their tests reference GNU-CL-HEAD-FIELDS, GNU-CL-METHOD-QUALIFIERS and GNU-NETWORK-PEER-METADATA in docs/divergences/known-defects.md.
+  Entry 0004 pins Doc 254's MCU-16 and MCU-32 ranges and describes overflow refusal. Exercising the profile test requires an MCU build.
+  The idle-workspace rerun matched the async compiler timer row after an earlier run overlapping the mutation build reported a timer overrun.
   The environment-skew control replayed the failing instruction rows at r107 in the same checkout with the same GNU Emacs 31.1, Callgrind 3.24.0, CPU pin and artifacts.
   Reader SHA-256 3454b67c0100b80f57435c69488e5e394283962cdf82ddfdea59123235cb6092
   Runtime dump SHA-256 0577523b4a381d43c52f379a7d53dc8a636d5efc6f868ba27beaa67945d25a92
-  fa exceeded the frozen limit on both revisions. Candidate 136176, r107 136172, frozen baseline 135747 Ir per call.
-  maw exceeded the frozen limit on both revisions. Candidate 53259020, r107 53649257, frozen baseline 53062442 Ir per call.
-  cmdp exceeded the frozen limit on both revisions. Candidate 20602017, r107 20602761, frozen baseline 20448469 Ir per call.
+  fa exceeded the frozen limit on both revisions. Candidate 136176, r107 136174, frozen baseline 135747 Ir per call.
+  maw exceeded the frozen limit on both revisions. Candidate 53453866, r107 53649585, frozen baseline 53062442 Ir per call.
+  cmdp exceeded the frozen limit on both revisions. Candidate 20602096, r107 20603315, frozen baseline 20448469 Ir per call.
   ldsw produced no instruction measurement on either revision.
   ldn1 produced no instruction measurement on either revision.
 ir-table:
-  mapc	81173	81177	+0.00
-  la	62383	62405	+0.04
+  mapc	81173	81179	+0.01
+  la	62383	62402	+0.03
   vp	1300	1299	-0.08
   hp	1339	1338	-0.07
-  sm	12836	12835	-0.01
-  dv	8373	8377	+0.05
+  sm	12836	12838	+0.02
+  dv	8373	8372	-0.01
   fa	135747	136176	+0.32
-  sl	1916	1915	-0.05
-  pe	462558	462363	-0.04
-  native-fx	3387	3387	+0.00
-  df	614255	614256	+0.00
-  rd	37574723008	37574726883	+0.00
-  ri	1897148810	1897151704	+0.00
-  sf	766114950	766115624	+0.00
-  mc	363143045	363143540	+0.00
-  bs	97634248	97553538	-0.08
-  pp	14986056	14975769	-0.07
-  fs	241916058	241829646	-0.04
-  fl	1263333347	1263073474	-0.02
-  jp	151448846	151450288	+0.00
-  js	84919515	84917720	-0.00
-  sk	793082959	789825170	-0.41
+  sl	1916	1916	+0.00
+  pe	462558	462354	-0.04
+  native-fx	3387	3386	-0.03
+  df	614255	614257	+0.00
+  rd	37574723008	37574722746	-0.00
+  ri	1897148810	1897149886	+0.00
+  sf	766114950	766115456	+0.00
+  mc	363143045	363143417	+0.00
+  bs	97634248	97551778	-0.08
+  pp	14986056	14975304	-0.07
+  fs	241916058	241839793	-0.03
+  fl	1263333347	1263075894	-0.02
+  jp	151448846	151450500	+0.00
+  js	84919515	84915936	-0.00
+  sk	793082959	789851329	-0.41
   cs	14794	14794	+0.00
-  fw	39653	39566	-0.22
-  bw	39974	39891	-0.21
-  cap	788619	789358	+0.09
-  wtb	1469027	1469031	+0.00
+  fw	39653	39562	-0.23
+  bw	39974	39889	-0.21
+  cap	788619	788871	+0.03
+  wtb	1469027	1469026	-0.00
   blv	14539	14539	+0.00
   dfv	12892	12892	+0.00
-  wlp	12063	12063	+0.00
+  wlp	12063	12062	-0.01
   to	7842	7842	+0.00
-  spp	11208	11208	+0.00
+  spp	11208	11209	+0.01
   cmps	51469	51436	-0.06
-  csv	125152	125150	-0.00
+  csv	125152	125157	+0.00
   gcp	41201	41196	-0.01
   cup	47295	47291	-0.01
   ucj	7999	7999	+0.00
-  pbs	676385	676192	-0.03
-  pbb	12764117	12758932	-0.04
+  pbs	676385	676182	-0.03
+  pbb	12764117	12759114	-0.04
   ac	7092	7092	+0.00
   ap	2047	2046	-0.05
   cb	679	678	-0.15
-  fx	4022	4021	-0.02
-  sps	99450	99618	+0.17
-  aca	479569156	480044259	+0.10
-  apr	10777319	10777351	+0.00
-  fne	82035	82014	-0.03
+  fx	4022	4022	+0.00
+  sps	99450	99620	+0.17
+  aca	479569156	480024923	+0.10
+  apr	10777319	10778502	+0.01
+  fne	82035	82012	-0.03
   smf	14225	14225	+0.00
   smg	21494	21494	+0.00
-  dcl	1888107	1888088	-0.00
-  dcl-eval	2574227	2574321	+0.00
-  dcl-elc	95420304	95366638	-0.06
-  tadd	85320	85322	+0.00
-  tsub	81426	81430	+0.00
-  cpt	26103760	26103278	-0.00
-  cpl	18854269	18854194	-0.00
-  cic	9406034	9414952	+0.09
-  cob	405622197	405619717	-0.00
-  rmj	31180359	31172731	-0.02
-  rmj4	124593031	124596578	+0.00
-  rcj	35414744	35409603	-0.01
-  pps	30742848	30740230	-0.01
-  ppc	61806937	61807030	+0.00
+  dcl	1888107	1888141	+0.00
+  dcl-eval	2574227	2574300	+0.00
+  dcl-elc	95420304	95381292	-0.04
+  tadd	85320	85318	-0.00
+  tsub	81426	81427	+0.00
+  cpt	26103760	26102867	-0.00
+  cpl	18854269	18854141	-0.00
+  cic	9406034	9401102	-0.05
+  cob	405622197	405612272	-0.00
+  rmj	31180359	31169523	-0.03
+  rmj4	124593031	124599347	+0.01
+  rcj	35414744	35410666	-0.01
+  pps	30742848	30741076	-0.01
+  ppc	61806937	61809585	+0.00
   dvr	19285	19285	+0.00
   dcn	19386	19386	+0.00
-  sfa	162075	162071	-0.00
-  fss	445642	445646	+0.00
-  fxw	23591304	23345125	-1.04
-  tbi	16043588	16043383	-0.00
-  fxi	196139293	195856193	-0.14
-  ad	45100	45101	+0.00
-  cdv	125111	125124	+0.01
-  cdf	562217	562300	+0.01
-  cdl	125946412	125741785	-0.16
-  trl	265692416	265304366	-0.15
+  sfa	162075	162074	-0.00
+  fss	445642	445641	-0.00
+  fxw	23591304	23352461	-1.01
+  tbi	16043588	16043188	-0.00
+  fxi	196139293	195859993	-0.14
+  ad	45100	45100	+0.00
+  cdv	125111	125119	+0.01
+  cdf	562217	562266	+0.01
+  cdl	125946412	125742164	-0.16
+  trl	265692416	265304109	-0.15
   rhk	190055	190048	-0.00
-  efd	28798	28799	+0.00
-  efh	33037	32878	-0.48
-  ftr	121591	108402	-10.85
-  dfr	1033095	994389	-3.75
-  sle	5340491	5332989	-0.14
-  eld	15327065	15269035	-0.38
-  cdr	119767	119746	-0.02
-  md5l	42585580	42577079	-0.02
-  maw	53062442	53259020	+0.37
-  cmdp	20448469	20602017	+0.75
-  fsx	644575217	644559299	-0.00
-  mle	8361132	8360865	-0.00
-  ld400	23852259	23794969	-0.24
-  ld1	1283792	1226619	-4.45
-  rqtr	1555310269	1535576265	-1.27
-  ncfib	165841227	165833733	-0.00
-  nclst	2713545	2700644	-0.48
-  gcf	539531488	539675662	+0.03
-  gct	235219807	235158250	-0.03
-  sbr	4765203	4765176	-0.00
-  nas	145182	144572	-0.42
-  prl	921844200	921716825	-0.01
+  efd	28798	28800	+0.01
+  efh	33037	32876	-0.49
+  ftr	121591	108403	-10.85
+  dfr	1033095	994395	-3.75
+  sle	5340491	5332894	-0.14
+  eld	15327065	15268937	-0.38
+  cdr	119767	119744	-0.02
+  md5l	42585580	42581479	-0.01
+  maw	53062442	53453866	+0.74
+  cmdp	20448469	20602096	+0.75
+  fsx	644575217	644572389	-0.00
+  mle	8361132	8360689	-0.01
+  ld400	23852259	23801243	-0.21
+  ld1	1283792	1226774	-4.44
+  rqtr	1555310269	1535595571	-1.27
+  ncfib	165841227	165775354	-0.04
+  nclst	2713545	2700923	-0.47
+  gcf	539531488	539704655	+0.03
+  gct	235219807	235155778	-0.03
+  sbr	4765203	4765042	-0.00
+  nas	145182	145138	-0.03
+  prl	921844200	921723304	-0.01
