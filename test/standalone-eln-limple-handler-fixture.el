@@ -19,3 +19,8 @@
   (condition-case nil
       (progn (setq initial value) (funcall callback initial))
     (wrong-type-argument initial)))
+
+(defun nelisp-test-eln-owned (create check raise)
+  (let ((value (funcall create)))
+    (condition-case nil (funcall raise)
+      (wrong-type-argument (funcall check value)))))

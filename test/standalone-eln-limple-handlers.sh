@@ -28,7 +28,8 @@ if ! run compile "$work/compile"; then
     exit 1
 fi
 pids=()
-for mode in condition catch cleanup nested fork; do
+read -r -a modes <<< "${NELISP_ELN_HANDLER_TEST_MODES:-condition catch cleanup nested fork owned}"
+for mode in "${modes[@]}"; do
     (
         for ((i = 1; i <= repetitions; i++)); do
             directory="$work/$mode-$i"

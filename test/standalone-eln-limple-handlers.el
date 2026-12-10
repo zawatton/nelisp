@@ -48,58 +48,82 @@
     (require 'nelisp-eln-handler-port)
     (when (equal mode "nested") (require 'bytecomp))
     (let ((gc-cons-threshold 32768))
-    (garbage-collect)
-    (native-elisp-load unit)
-    (garbage-collect)
-    (dolist (name '(nelisp-test-eln-condition nelisp-test-eln-catch
-                    nelisp-test-eln-cleanup nelisp-test-eln-pass
-                    nelisp-test-eln-assigned))
-      (nelisp-test-eln-assert (subr-native-elisp-p (symbol-function name))))
-    (let ((payload (vector (list (make-symbol "rooted"))))
-          (tag (make-symbol "catch-tag"))
-          (count 0))
-      (cond
-       ((equal mode "condition")
-        (let ((caught (nelisp-test-eln-condition #'nelisp-test-eln-signal payload)))
-          (nelisp-test-eln-assert
-           (and (eq (car caught) payload) (eq (nth 1 caught) 'wrong-type-argument)
-                (eq (nth 3 caught) payload)))
-          (nelisp-test-eln-assert
-           (eq (nelisp-test-eln-assigned #'nelisp-test-eln-signal nil payload) payload))))
-       ((equal mode "catch")
-        (nelisp-test-eln-assert
-         (eq payload (nelisp-test-eln-catch
-                      tag (lambda (value) (garbage-collect) (throw tag value)) payload))))
-       ((equal mode "cleanup")
-        (let ((cleanup (lambda (value)
-                         (garbage-collect)
-                         (nelisp-test-eln-assert (eq value payload))
-                         (setq count (1+ count)))))
-          (nelisp-test-eln-assert (eq payload (nelisp-test-eln-cleanup #'identity cleanup payload)))
-          (nelisp-test-eln-assert
-           (eq payload (catch tag
-                         (nelisp-test-eln-cleanup
-                          (lambda (value) (throw tag value)) cleanup payload))))
-          (nelisp-test-eln-assert (= count 2))
-          (let ((caught
-                 (catch tag
-                   (nelisp-test-eln-condition
-                    (lambda (value)
-                      (nelisp-test-eln-cleanup
-                       (lambda (object) (throw tag object))
-                       #'nelisp-test-eln-signal value))
-                    payload))))
+      (garbage-collect)
+      (if (equal mode "owned")
+          (let* ((ran nil)
+		 (collect (lambda (&rest _)
+                            (unless ran (setq ran t) (garbage-collect)))))
+            (advice-add 'nelisp-eln-limple-register-subr :before collect)
+            (unwind-protect (native-elisp-load unit)
+              (advice-remove 'nelisp-eln-limple-register-subr collect))
+            (nelisp-test-eln-assert ran))
+	(native-elisp-load unit))
+      (garbage-collect)
+      (dolist (name '(nelisp-test-eln-condition nelisp-test-eln-catch
+						nelisp-test-eln-cleanup nelisp-test-eln-pass
+						nelisp-test-eln-assigned nelisp-test-eln-owned))
+	(nelisp-test-eln-assert (subr-native-elisp-p (symbol-function name))))
+      (let ((payload (vector (list (make-symbol "rooted"))))
+            (tag (make-symbol "catch-tag"))
+            (count 0))
+	(cond
+	 ((equal mode "condition")
+          (let ((caught (nelisp-test-eln-condition #'nelisp-test-eln-signal payload)))
             (nelisp-test-eln-assert
-             (and (eq (car caught) payload) (eq (nth 3 caught) payload))))))
-       ((equal mode "nested")
-        (let* ((bytecode (byte-compile (lambda (value) (nelisp-test-eln-signal value))))
-               (caught (nelisp-test-eln-condition
-                        (lambda (value) (nelisp-test-eln-pass bytecode value)) payload)))
+             (and (eq (car caught) payload) (eq (nth 1 caught) 'wrong-type-argument)
+                  (eq (nth 3 caught) payload)))
+            (nelisp-test-eln-assert
+             (eq (nelisp-test-eln-assigned #'nelisp-test-eln-signal nil payload) payload))))
+	 ((equal mode "catch")
           (nelisp-test-eln-assert
-           (and (eq (car caught) payload) (eq (nth 3 caught) payload)))))
-       ((equal mode "fork")
-        (let ((caught (nelisp-test-eln-condition #'nelisp-test-eln-fork payload)))
-          (nelisp-test-eln-assert
-           (and (eq (car caught) payload) (eq (nth 3 caught) payload)))))
-       (t (error "Unknown handler test %S" mode)))))))
+           (eq payload (nelisp-test-eln-catch
+			tag (lambda (value) (garbage-collect) (throw tag value)) payload))))
+	 ((equal mode "cleanup")
+          (let ((cleanup (lambda (value)
+                           (garbage-collect)
+                           (nelisp-test-eln-assert (eq value payload))
+                           (setq count (1+ count)))))
+            (nelisp-test-eln-assert (eq payload (nelisp-test-eln-cleanup #'identity cleanup payload)))
+            (nelisp-test-eln-assert
+             (eq payload (catch tag
+                           (nelisp-test-eln-cleanup
+                            (lambda (value) (throw tag value)) cleanup payload))))
+            (nelisp-test-eln-assert (= count 2))
+            (let ((caught
+                   (catch tag
+                     (nelisp-test-eln-condition
+                      (lambda (value)
+			(nelisp-test-eln-cleanup
+			 (lambda (object) (throw tag object))
+			 #'nelisp-test-eln-signal value))
+                      payload))))
+              (nelisp-test-eln-assert
+               (and (eq (car caught) payload) (eq (nth 3 caught) payload))))))
+	 ((equal mode "nested")
+          (let* ((bytecode (byte-compile (lambda (value) (nelisp-test-eln-signal value))))
+		 (caught (nelisp-test-eln-condition
+                          (lambda (value) (nelisp-test-eln-pass bytecode value)) payload)))
+            (nelisp-test-eln-assert
+             (and (eq (car caught) payload) (eq (nth 3 caught) payload)))))
+	 ((equal mode "fork")
+          (let ((caught (nelisp-test-eln-condition #'nelisp-test-eln-fork payload)))
+            (nelisp-test-eln-assert
+             (and (eq (car caught) payload) (eq (nth 3 caught) payload)))))
+	 ((equal mode "owned")
+          (let ((weak (make-hash-table :test 'eq :weakness 'value)))
+            (nelisp--debug-switch 28)
+            (nelisp-test-eln-assert
+             (nelisp-test-eln-owned
+              (lambda ()
+		(let ((object (vector (list 'live-through-handler))))
+                  (puthash 'key object weak)
+                  object))
+              (lambda (value)
+		(and (eq value (gethash 'key weak))
+                     (equal (aref value 0) '(live-through-handler))))
+              (lambda ()
+		(garbage-collect)
+		(garbage-collect)
+		(signal 'wrong-type-argument nil))))))
+	 (t (error "Unknown handler test %S" mode)))))))
 (princ "ELN-HANDLER-ELF-PASS\n")
