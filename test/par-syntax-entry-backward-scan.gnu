@@ -1,0 +1,6 @@
+(multiline-string -1 2 15)
+(multiline-string -2 scan-error 15)
+(escaped-quote -1 2 19)
+(escaped-quote -2 scan-error 19)
+(line-comment -1 1 21)
+(line-comment -2 nil 21)

@@ -884,8 +884,13 @@ BACKWARD supplies the target point for GNU's backward fence matching."
 (declare-function nelisp--forward-comment-1 nil (buf hi pos &optional table))
 
 (declare-function nelisp--cc03-escaped-p nil (text pos lo table))
-(declare-function nelisp--syntax-comment-before nil (table text lo hi pos))
 (declare-function nelisp--syntax-prepare-comment-cache nil ())
+
+(defvar emacs-syntax-table--comment-before-memo
+  (and emacs-syntax-table--native-buffers
+       (fboundp 'nelisp--syntax-comment-before)
+       (symbol-function 'nelisp--syntax-comment-before))
+  "The bootstrap scanner's memo for mixed, nested, and fenced comments.")
 
 (defun emacs-syntax-table--backward-code (table ascii text pos)
   "Return the raw syntax at POS in TEXT for a native backward scan."
@@ -908,7 +913,8 @@ Return nil when there is no comment and `:fallback' for mixed delimiters."
             (if (or quote mixed)
                 (progn
                   (nelisp--syntax-prepare-comment-cache)
-                  (setq start (nelisp--syntax-comment-before table text lo hi (1+ from))
+                  (setq start (funcall emacs-syntax-table--comment-before-memo
+                                       table text lo hi (1+ from))
                         done t))
               (setq start cursor))))
          ((and (memq raw '(7 15))
@@ -918,6 +924,31 @@ Return nil when there is no comment and `:fallback' for mixed delimiters."
                   ((eq quote delimiter) (setq quote nil))
                   (t (setq mixed t))))))))
     start))
+
+(defun emacs-syntax-table--comment-before (table text lo hi pos)
+  "Find the comment ending at POS in TEXT, as in backward comment motion."
+  (let* ((from (1- pos))
+         (character (and (>= from lo) (aref text (1- from))))
+         (entry (and (< pos hi) nelisp--syntax-plain-ascii character (< character 128)
+                     (aref nelisp--syntax-plain-ascii character)))
+         (raw (and (consp entry) (car entry)))
+         (start :fallback))
+    ;; Before HI, a comment must end with an explicit delimiter.
+    (unless (and (integerp raw) (not (memq (logand raw 255) '(12 14)))
+                 (= (logand raw 524288) 0))
+      (when (and (eq character ?\n)
+                 (not (bound-and-true-p comment-end-can-be-escaped))
+                 (or (null nelisp--syntax-propertize-limit)
+                     (< from nelisp--syntax-propertize-limit)))
+        (let ((ascii (emacs-syntax-table--parse-ascii-codes table)))
+          (when (= (emacs-syntax-table--backward-code table ascii text from) 12)
+            (setq start (emacs-syntax-table--line-comment-before table ascii text from lo hi)))))
+      (if (eq start :fallback)
+          (funcall emacs-syntax-table--comment-before-memo table text lo hi pos)
+        start))))
+
+(when emacs-syntax-table--comment-before-memo
+  (defalias 'nelisp--syntax-comment-before #'emacs-syntax-table--comment-before))
 
 (defun emacs-syntax-table--backward-comment-1 (table ascii text pos lo hi)
   "Skip whitespace and one plain line comment backward from POS.

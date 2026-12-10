@@ -268,6 +268,7 @@ Tramp, Flycheck and Eat loads.")
                     nelisp--syntax-char-quoted-p
                     emacs-syntax-table--backward-code
                     emacs-syntax-table--line-comment-before
+                    emacs-syntax-table--comment-before
                     emacs-syntax-table--backward-comment-1
                     emacs-syntax-table--parse-checkpoints
                     emacs-syntax-table--parse-checkpoint-before
