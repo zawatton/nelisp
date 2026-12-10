@@ -18933,7 +18933,12 @@ list's close paren."
 Return (POSITION . FOUND), where FOUND is non-nil for a complete comment.
 A syntax-table property is constant within its text-property interval."
   (let* ((p pos) (saw nil) (done nil)
-         (text (nelisp-buffer-string buf))
+         ;; A simple forward scan can read the gap buffer after an edit.
+         ;; The compound delimiter scanners still need contiguous text.
+         (cached (nelisp-buffer-tcache buf))
+         (text (and (or (<= (nelisp-buffer-len buf) 4096)
+                        (and cached (= (car cached) (nelisp-buffer-tick buf))))
+                    (nelisp-buffer-string buf)))
          (table (or table (syntax-table)))
          (ascii (nelisp--syntax-scan-ascii table))
          (nelisp--syntax-plain-ascii ascii)
@@ -18944,7 +18949,7 @@ A syntax-table property is constant within its text-property interval."
       (when (>= p property-end)
         (setq property (get-text-property p 'syntax-table)
               property-end (next-property-change p nil hi)))
-      (let* ((ch (aref text (1- p)))
+      (let* ((ch (if text (aref text (1- p)) (nelisp--gb-char buf (1- p))))
              (entry (cond
                      ((and (consp property) (integerp (car property))
                            (< (logand (car property) 255) 16))
@@ -18958,7 +18963,8 @@ A syntax-table property is constant within its text-property interval."
              (class (logand raw 255))
              (start (and (not saw)
                          (or (= class 14) (>= raw 65536))
-                         (nelisp--syntax-comment-start table text p hi))))
+                         (nelisp--syntax-comment-start
+                           table (or text (setq text (nelisp-buffer-string buf))) p hi))))
         ;; The common single-character style-a comment stays on the
         ;; interval-based loop.  Delimiter flags and fences use the same
         ;; boundaries as the sexp scanners.
@@ -18968,6 +18974,7 @@ A syntax-table property is constant within its text-property interval."
                                                  hi (cadr start) (cddr start))))
             (setq p (or end hi) saw end done t)))
          ((and saw (>= raw 65536))
+          (unless text (setq text (nelisp-buffer-string buf)))
           (let ((end (nelisp--syntax-comment-end table text p hi 0 nil)))
             (setq p (or end hi) saw end done t)))
          (saw

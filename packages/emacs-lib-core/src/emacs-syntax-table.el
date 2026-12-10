@@ -790,22 +790,31 @@ nesting, escapes and continuation states use the raw syntax flag bits."
     (when (or (< from lo) (> from hi) (< to lo) (> to hi))
       (signal 'args-out-of-range (list (or buffer (current-buffer)) from to))))
   (let* ((tbl (or table (emacs-syntax-table-current)))
-         ;; Native buffers already cache the full plain text.  Font-lock
-         ;; usually stops before TO, so slicing here copies an unscanned tail.
-         (text (and (null buffer)
-                    (fboundp 'nelisp-buffer-p)
-                    (nelisp-buffer-p (current-buffer))
-                    (nelisp-buffer-string (current-buffer))))
+         (native (and (null buffer) (fboundp 'nelisp-buffer-p)
+                      (nelisp-buffer-p (current-buffer)) (current-buffer)))
+         (span (- (max from to) from))
+         (cached (and native (nelisp-buffer-tcache native)))
+         ;; Small scans and comment searches often stop long before TO.
+         ;; After an edit, read only the pages visited by those scans.
+         (paged (and native (or commentstop (<= span 128))
+                     (> (nelisp-buffer-len native) 4096)
+                     (not (and cached (= (car cached) (nelisp-buffer-tick native))))))
+         (text (and native (not paged) (nelisp-buffer-string native)))
          (region (or text
-                     (if buffer
-                         (let ((nelisp-ec--current-buffer buffer))
-                           (nelisp-ec-buffer-substring from (max from to)))
-                       (buffer-substring-no-properties from (max from to)))))
-         (i (if text (1- from) 0))
-         (n (+ i (- (max from to) from)))
+                     (unless paged
+                       (if buffer
+                           (let ((nelisp-ec--current-buffer buffer))
+                             (nelisp-ec-buffer-substring from (max from to)))
+                         (buffer-substring-no-properties from (max from to))))))
+         (i (if native (1- from) 0))
+         (n (+ i span))
          (offset (- from i))
+         (page-start 0)
+         (page-end (if paged i n))
+         (page-offset offset)
+         (page-limit n)
          (nelisp--syntax-propertize-limit
-          (and text (fboundp 'nelisp--syntax-pending-propertize)
+          (and native (fboundp 'nelisp--syntax-pending-propertize)
                (nelisp--syntax-pending-propertize)))
          (parse-sexp-lookup-properties
           (and parse-sexp-lookup-properties
@@ -880,10 +889,22 @@ nesting, escapes and continuation states use the raw syntax flag bits."
       (when (and emacs-syntax-table--parse-descriptors (consp syntax-property))
         (puthash syntax-property (car syntax-property)
                  emacs-syntax-table--parse-descriptors))
+      ;; The interval core sees page-relative indices.  Its continuation
+      ;; and property positions still refer to the full buffer.
+      (when paged
+        (when (>= i page-end)
+          (setq page-start i
+                page-end (min n (+ i 2048))
+                page-offset (+ offset page-start)
+                page-limit (- n page-start)
+                region (nelisp-buffer-substring page-offset (+ offset page-end) native)))
+        (aset scan 0 (- i page-start)))
       (setq scan (emacs-syntax-table--parse-interval
-                  region ascii tbl syntax-property offset property-end n scan
-                  comment-escape targetdepth stopbefore commentstop))
-      (setq i (aref scan 0)))
+                  region ascii tbl syntax-property page-offset
+                  (- (min property-end page-end) page-start) page-limit
+                  scan comment-escape targetdepth stopbefore commentstop)
+            i (+ page-start (aref scan 0)))
+      (when paged (aset scan 0 i)))
     ;; In an escaped or pending two-character construct, the cutoff itself
     ;; can affect the continuation.  Leave those positions out of the cache.
     (when (and cache (not (eq checkpoint scan))
