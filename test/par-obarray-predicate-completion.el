@@ -59,29 +59,35 @@
   (prin1 (list 'literal-mutation (length names) calls))
   (terpri))
 
+(defvar par-obarray-guard-first nil)
+(defvar par-obarray-guard-second nil)
+
+(defun par-obarray-guard-tail (symbol)
+  (cond
+   ((eq symbol par-obarray-guard-first)
+    (fset 'commandp (lambda (candidate &optional _keyboard)
+                      (eq candidate par-obarray-guard-second)))
+    t)
+   ((eq symbol par-obarray-guard-second) t)))
+
 (let* ((completion-regexp-list nil)
-       (first (intern "par-obarray-guard-a"))
-       (second (intern "par-obarray-guard-b"))
-       (symbols (list first second))
+       (symbols (list (intern "par-obarray-guard-a") (intern "par-obarray-guard-b")))
+       (saved (symbol-function 'commandp))
+       ;; Keep the tail in its own function so its variable references do
+       ;; not take the constant slot of the leading commandp instruction.
+       (predicate
+        (byte-compile
+         (lambda (symbol)
+           (and (commandp symbol) (par-obarray-guard-tail symbol)))))
        (order (all-completions "" obarray (lambda (symbol) (memq symbol symbols))))
-       (saved (symbol-function 'commandp)))
-  (setq first (intern (car order)) second (intern (cadr order)))
-  (fset first (lambda () (interactive)))
-  (fset second (lambda ()))
+       (par-obarray-guard-first (intern (car order)))
+       (par-obarray-guard-second (intern (cadr order))))
+  (fset par-obarray-guard-first (lambda () (interactive)))
+  (fset par-obarray-guard-second (lambda ()))
   (unwind-protect
-      (let* ((predicate
-              (byte-compile
-               (lambda (symbol)
-                 (and (commandp symbol)
-                      (cond
-                       ((eq symbol first)
-                        (fset 'commandp (lambda (candidate &optional _keyboard)
-                                          (eq candidate second)))
-                        t)
-                       ((eq symbol second) t))))))
-             (names (all-completions "" obarray predicate)))
+      (let ((names (all-completions "" obarray predicate)))
         (prin1 (list 'commandp-rebound (equal names order)))
         (terpri))
     (fset 'commandp saved)
-    (unintern first obarray)
-    (unintern second obarray)))
+    (unintern par-obarray-guard-first obarray)
+    (unintern par-obarray-guard-second obarray)))

@@ -288,3 +288,41 @@ With `completion-regexp-list` bound to `("forw")`, the same walk used
 predicate ran only 222 times. The normal string regexp entry point already
 has a plan cache. Completion still calls through the Lisp regexp entry
 and rechecks the plan for every symbol.
+
+## Parity controls for completion state
+
+`par-obarray-fast-path-state` records fourteen observations from GNU Emacs
+31.1 with `-Q`. It first checks for a compiler log left over from startup.
+It then checks an in-place regexp edit between calls and
+alternates two buffers with different local `completion-ignore-case` and
+`case-fold-search` values. It records all match registers, including a
+nonparticipating group, after literal and grouped matches with and without
+case folding. It also replaces the commands' function objects and changes the
+mode declaration on the same installed command.
+
+The negative controls in `tools/ai/selfgate/obarray-fast-path-mutations.el`
+each run in a fresh process. Each completed its fixture and produced a
+different result from the GNU golden.
+
+| Mutation | First relevant difference |
+|---|---|
+| `regexp` | `literal-after` kept `Jan` after the pattern changed to `jan`. |
+| `live-regexp` | `literal-mutation` counted two matches and callbacks instead of one. |
+| `buffer-local` | `literal-folded` lost `Jan`, and `group-folded-again` lost `jan`. |
+| `command` | `command-after` kept `Jan` after the commands exchanged function objects. |
+| `command-modes` | `mode-folded-after` still offered `jan` after the mode declaration changed. |
+| `match-data` | `group-strict` exposed `(0 1 0 1)` in place of `(2 8 2 5 nil nil 5 8)`. |
+
+To rerun one mutation, load the mutation file after dump reinitialization
+and call `selfgate-obarray-fast-path-mutation` with its name and the absolute
+path to `test/par-obarray-fast-path-state.el`. Use
+`test/par-obarray-predicate-completion.el` for `live-regexp`. Compare the
+printed rows with the corresponding `.gnu` file.
+
+The bytecode guard has a separate negative control in
+`par-obarray-predicate-completion`. In a diagnostic executable with the
+live `commandp` binding comparison bypassed, the row printed
+`(commandp-rebound nil)` where GNU printed `(commandp-rebound t)`. To
+reproduce with a scratch source build, omit the
+`wf_obarray_command_binding_p` condition in `wf_obarray_command_guard_p`
+and run that parity fixture.
