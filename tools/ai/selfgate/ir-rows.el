@@ -828,6 +828,44 @@ defcustom and defun evaluation."
       (unless (equal selfgate-sink '(0 345 678901 234000))
         (error "Unexpected time-subtract result")))))
 
+(defun selfgate-regexp-parity (row n)
+  "Run N byte-compiled iterations of regexp census ROW."
+  (load (expand-file-name "bench/census/regexp-parity1.el") nil t t)
+  (regexp-parity-main row n)
+  (princ "IR-ROW-COMPLETE\n"))
+
+(defun selfgate-rxb (n)
+  "Miss a raw-byte set in a short ASCII string."
+  (selfgate-regexp-parity "P2" n))
+
+(defun selfgate-rxc (n)
+  "Compile distinct literal regexps and match them."
+  (selfgate-regexp-parity "P3" n))
+
+(defun selfgate-rxf (n)
+  "Match a folded letter range."
+  (selfgate-regexp-parity "P4" n))
+
+(defun selfgate-rxk (n)
+  "Match an anchored alphanumeric class."
+  (selfgate-regexp-parity "P5" n))
+
+(defun selfgate-rxe (n)
+  "Match a cached short literal through string-match."
+  (selfgate-regexp-parity "P6" n))
+
+(defun selfgate-rxl (n)
+  "Check a literal at a fixed buffer position with looking-at."
+  (selfgate-regexp-parity "P7" n))
+
+(defun selfgate-rxm (n)
+  "Miss a literal in the entire subr.el buffer."
+  (selfgate-regexp-parity "P8" n))
+
+(defun selfgate-rxd (n)
+  "Search the subr.el buffer for leading defun forms with captures."
+  (selfgate-regexp-parity "P9" n))
+
 (defvar selfgate-native-comp-fixture)
 
 (defun selfgate-native-comp-workload (n name input expected)

@@ -79712,17 +79712,28 @@ retains the checkout default. Application outputs still go to OUTPUT."
                                          (let* ((mn (m5_rx_w pp (+ pc 1)))
                                                 (mx (m5_rx_w pp (+ pc 2)))
                                                 (apc (+ pc 3))
-                                                (nxt (+ apc (m5_rx_alen (m5_rx_w pp apc))))
+                                                (atom (m5_rx_w pp apc))
+                                                (nxt (+ apc (m5_rx_alen atom)))
+                                                (stop (if (< mx (- lim pos)) mx (- lim pos)))
                                                 (k 0) (st 0))
                                            (seq
-                                            (while (= st 0)
-                                              (if (< k mx)
-                                                  (if (< (+ pos k) lim)
-                                                      (let* ((r (m5_rx_one pp apc (heap-read-u8 tp (+ pos k)))))
-                                                        (if (= r 1) (setq k (+ k 1))
-                                                          (if (= r 0) (setq st 1) (setq st -2))))
-                                                    (setq st 1))
-                                                (setq st 1)))
+                                            (if (= atom 4)
+                                                (let* ((map (+ pp (* (+ apc 2) 4)))
+                                                       (high (m5_rx_w pp (+ apc 1))))
+                                                  ;; SET uses the same ASCII bitmap on each
+                                                  ;; iteration. A wide byte may still decline.
+                                                  (while (and (= st 0) (< k stop))
+                                                    (let* ((b (heap-read-u8 tp (+ pos k))))
+                                                      (if (< b 128)
+                                                          (let* ((hit (heap-read-u8 map b)))
+                                                            (if (= hit 1)
+                                                                (setq k (+ k 1))
+                                                              (setq st (if (= hit 0) 1 -2))))
+                                                        (setq st (if (= high 1) -2 1))))))
+                                              (while (and (= st 0) (< k stop))
+                                                (let* ((r (m5_rx_one pp apc (heap-read-u8 tp (+ pos k)))))
+                                                  (if (= r 1) (setq k (+ k 1))
+                                                    (setq st (if (= r 0) 1 -2))))))
                                             (if (= st -2) (setq res -2)
                                               (if (< k mn) (setq failing 1)
                                                 (seq
@@ -79805,7 +79816,24 @@ retains the checkout default. Application outputs still go to OUTPUT."
                                                                   (setq pc (+ pc 2)))
                                                            (if (= width 0) (setq failing 1)
                                                              (setq res -2))))
-                                                     (setq res -2)))))))))))))))))))))))
+                                                     (if (= op 28)
+                                                         (if (>= pos lim) (setq failing 1)
+                                                           (let* ((b (heap-read-u8 tp pos))
+                                                                  (decoded (if (= huni 1)
+                                                                               (+ (* (if (< b 128) b (+ b 4194048)) 8) 1)
+                                                                             (if (and (>= b 128) (< b 192))
+                                                                                 -1
+                                                                               (nl_gb_dec tp pos lim)))))
+                                                             (if (< decoded 0) (setq failing 1)
+                                                               (let* ((ch (sar decoded 3))
+                                                                      (hit (if (>= ch (m5_rx_w pp (+ pc 1)))
+                                                                               (<= ch (m5_rx_w pp (+ pc 2))) 0))
+                                                                      (negated (m5_rx_w pp (+ pc 3))))
+                                                                 (if (= hit negated)
+                                                                     (setq failing 1)
+                                                                   (seq (setq pos (+ pos (logand decoded 7)))
+                                                                        (setq pc (+ pc 4))))))))
+                                                       (setq res -2))))))))))))))))))))))))
          res)))
     ;; PROG hay START LIMIT FLAGS(1 = only at START) CAPVEC SCRATCH; see above.
     ;; Negative LIM encodes one less than the negated backward start bound.
@@ -79862,17 +79890,21 @@ retains the checkout default. Application outputs still go to OUTPUT."
                                     (if (> lb hnb) -2
                                       (seq
                                        (if (= data 0) 0 (nl_gb_cache r start sb))
-                                       (if (= (logand pflags 512) 0) 0
-                                         (if (if (< lower 0) (= (logand flags 1) 0) 0)
-                                             (let* ((first (m5_rx_next_high tp sb lb)))
-                                               ;; All skipped bytes are ASCII.
-                                               (seq (setq start (+ start (- first sb)))
-                                                    (setq sb first))) 0))
-                                       (m5_rx_scan pp tp hnb start sb
-                                                   (if (>= lower 0) sb lb)
-                                                   flags capw sc
-                                                   (if (if (< lower 0) (/= r 0) 0) -2 lower)
-                                                   r data huni))))))))))))))))))))))
+                                       (if (if (= (logand pflags 1536) 0) 0
+                                             (if (and (< lower 0) (= (logand flags 1) 0))
+                                                 (if (/= (logand pflags 512) 0)
+                                                     (let* ((first (m5_rx_next_high tp sb lb)))
+                                                       ;; All skipped bytes are ASCII.
+                                                       (seq (setq start (+ start (- first sb)))
+                                                            (setq sb first) 0))
+                                                   (and (/= r 0) (>= (- lb sb) 32)))
+                                               0))
+                                           (m5_rx_scan_buffer pp tp hnb start sb lb flags capw sc r data huni)
+                                         (m5_rx_scan pp tp hnb start sb
+                                                     (if (>= lower 0) sb lb)
+                                                     flags capw sc
+                                                     (if (if (< lower 0) (/= r 0) 0) -2 lower)
+                                                     r data huni)))))))))))))))))))))))
     ;; Compare the packed literal probe right to left. END is the position
     ;; after the last byte of the probe. Only byte-indexed subjects use it.
     (defun m5_rx_probe (tp end count bytes fold)
@@ -79909,6 +79941,51 @@ retains the checkout default. Application outputs still go to OUTPUT."
        (while (if (< i limit) (< (heap-read-u8 tp i) 128) 0)
          (setq i (+ i 1)))
        i))
+    ;; Find an ASCII literal byte, optionally accepting both ASCII cases.
+    ;; The caller excludes an initial folded k or s, which can start wide.
+    (defun m5_rx_next_literal (tp i limit literal)
+      (let* ((byte (logand literal 255))
+             (case-bit (if (>= literal 256) 32 0))
+             (spread (* byte 72340172838076673))
+             (mask (* case-bit 72340172838076673)))
+        (seq
+         (while (if (<= (+ i 8) limit)
+                    (let* ((x (logxor (logior (ptr-read-u64 tp i) mask) spread)))
+                      (= (logand (logand (- x 72340172838076673) (logxor x -1))
+                                 -9187201950435737472) 0))
+                  0)
+           (setq i (+ i 8)))
+         (while (if (< i limit) (/= (logior (heap-read-u8 tp i) case-bit) byte) 0)
+           (setq i (+ i 1)))
+         i)))
+    ;; Long forward buffer scans can find each first-byte candidate before
+    ;; invoking the ordinary matcher at exactly that position. The live
+    ;; buffer supplies absolute character positions after a byte skip.
+    (defun m5_rx_scan_buffer (pp tp hnb start sb lb flags capw sc r data huni)
+      (let* ((entry (m5_rx_w pp 3))
+             (op (m5_rx_w pp entry))
+             (pflags (m5_rx_w pp 2))
+             (literal (if (and (= (logand pflags 1) 0)
+                               (= (logand (m5_rx_w pp 4) 67108864) 0)
+                               (or (= huni 1) (/= data 0)))
+                          (if (= op 1)
+                              (let* ((byte (m5_rx_w pp (+ entry 1))))
+                                (if (< byte 128) byte -1))
+                            (if (= op 2)
+                                (let* ((byte (m5_rx_w pp (+ entry 1))))
+                                  (if (or (= byte 107) (= byte 115)) -1 (+ byte 256)))
+                              -1))
+                        -1)))
+        (if (< literal 0)
+            (m5_rx_scan pp tp hnb start sb lb flags capw sc -2 r data huni)
+          (let* ((i (m5_rx_next_literal tp sb lb literal)) (answer -1))
+            (seq
+             (while (and (< i lb) (= answer -1))
+               (seq
+                (setq answer (m5_rx_scan pp tp hnb start i lb (+ flags 1)
+                                        capw sc -2 r data huni))
+                (if (= answer -1) (setq i (m5_rx_next_literal tp (+ i 1) lb literal)) 0)))
+             answer)))))
     (defun m5_rx_scan (pp tp hnb start sb lb flags capw sc lower r data huni)
       (let* ((rb sc)
              (nreg (m5_rx_w pp 0)) (ng (m5_rx_w pp 1)) (pflags (m5_rx_w pp 2))
