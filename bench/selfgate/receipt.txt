@@ -1,0 +1,42 @@
+selfgate-receipt v1
+status: INCOMPLETE
+tree: 73e6ba7633f4c3d50787ab9d18f0feeaff58db45
+commit: 63190cd37f990e1cc0cf01e62b7656a5efeee8fe
+base: 72231b6317772dd43273b6ec8deebe19426bf713
+targets: nccc
+date: 2026-12-10T16:46Z
+phase: B
+Historical verification below used candidate eaf644bdbd803e3e526bb7d9b17ed712055b0239 and r106 control a2e3909297fb4d2bad83c22b66d7a7b6db9e79e1. The coordinator will remeasure the merged r108 tree locally.
+candidate-command: tools/ai/lane-selfgate.sh origin/lane/speed-base-r106 nccc
+control-command: tools/ai/lane-selfgate.sh origin/lane/speed-base-r106
+gate-progress: both full invocations started. ABI revision nelisp-eln-limple-3 passed vendor, Rust, pins, and its golden on native-capable GNU Emacs 31.1 and entered parity. The untouched control completed parity (352/359), bare boot, payload, and unsafe checks and entered the Ir rows.
+gate-environment: the control's parity suite flagged async queue and responsiveness, r4-imenu, and rx-research. Focused repeats reproduced async cleanup, internal-error, queue timeout, responsiveness, and long-load-path failures on both inputs. The gate's atomic-replacement parity row timed out on the versioned candidate. A focused repeat matched the golden on the versioned candidate and timed out on untouched r106.
+
+Native verification
+  Red-check: the untouched r106 source compile rejected the handler fixture with native-ice "LIMPLE function needs nonlocal exit handlers".
+  GC stress: 300/300 isolated reader runs. Condition-case, catch/throw, cleanup and replacement exits, native/Lisp/bytecode/native propagation, fork without exec, and machine-owned values each passed 50/50.
+  Registration: the machine-owned test forced GC from inside subr registration and verified a weakly observed object's eq identity after collection in a suspended native handler.
+  Clean build: all six modes passed another fresh-process smoke using the rebaked reader for ABI revision nelisp-eln-limple-3.
+  ABI check: cache namespace 31.1-88ea0c78 rejected the 3592dc11 artifact from r106 and installed a freshly emitted native unit. Its benchmark loop's ELF .text matched the prior clean build byte for byte.
+  The revised loader also passed the warm native suffixless-load fixture.
+  Atomic replacement: the revised regression checked that rejection of dynamically scoped LIMPLE preserved the earlier ELF.
+  Availability before compiler initialization was nil on both inputs. The compiler probe enabled real compilation.
+
+Upstream suites on the GNU Emacs 31.1 sources
+  library     NeLisp tier  NeLisp ERT  stock GNU 31.1
+  subr-x.el   native ELF   43/46       46/46
+  seq.el      native ELF   52/52       52/52
+  ring.el     native ELF   24/24       24/24
+  The subr-x results matched source-loaded subr-x on untouched r106. Failures were subr-string-limit-coding (coding-system-error), subr-x-test-add-display-text-property, and subr-x-test-remove-display-text-property.
+  Registration batches share the unit's traced relocation owners. GNU make-closure retains its bytecode prototypes, while native entry points are installed from the unit.
+
+Target and startup checks
+  nccc used 313,938 Ir per 1,000-iteration condition-case loop versus 650,496 Ir for GNU 31.1 bytecode on untouched r106. Callgrind 3.24.0 measured the clean native build and bytecode in fresh N=0/N=30 runs and both tiers verified the expected result. Delta -51.74%.
+  The versioned artifact's identical machine loop also verified the expected result.
+  sk paired Ir was 788,966,733 on r106 and 789,028,674 on the candidate (+0.00785%). DDSKK and skk-cus launcher totals were -0.73444% and -0.06900%.
+  Nine matched init cases produced identical output. The clean reader's batch launcher used 895,308,008 Ir versus 899,595,953 on the control.
+  A clean paired la retest measured 62,405 Ir versus 62,403 on the control (+0.0032%).
+  File attributes (fa) exceeded the pinned baseline on both inputs. Candidate 136,174 Ir versus matched control 136,177 Ir (-0.002%).
+
+Completion
+  At the last cloud check, the r106 control had completed 11/100 Ir rows and was measuring rd, whose pinned baseline is 37,574,521,943 Ir.

@@ -5,6 +5,19 @@
 (require 'comp)
 (require 'nelisp-asm-x86_64)
 
+(defvar nelisp-comp-backend--operator-lowerers)
+(defvar nelisp-comp-limple--call-width)
+(defvar nelisp-comp-limple--arity)
+(defvar nelisp-comp-limple--locals)
+(defvar nelisp-comp-limple--handler-continuations)
+(defvar nelisp-comp-limple--helper-lowerers)
+(declare-function nelisp-comp-limple--constant "nelisp-comp-limple" (object))
+(declare-function nelisp-comp-limple--error "nelisp-comp-limple" (reason))
+(declare-function nelisp-comp-limple--value "nelisp-comp-limple" (operand))
+(declare-function nelisp-comp-limple--local "nelisp-comp-limple" (operand))
+(declare-function nelisp-comp-limple--label "nelisp-comp-limple" (label))
+(declare-function nelisp-comp-limple--relocation-root "nelisp-comp-limple" (key))
+
 (defconst nelisp-comp-handler-lowering-operators
   '((push-handler . nelisp-comp-handler-lowering--push)
     (pop-handler . nelisp-comp-handler-lowering--pop)
@@ -129,6 +142,65 @@ Keep the calling activation's entire argument lease for the MANY cursor."
              (setq changed t))))
        reverse-blocks))
     (cons safepoints continuations)))
+
+
+;; Stage 3's dispatcher accepts a finalized GNU instruction and returns one
+;; checked plan instruction. The older assembler entry points above remain
+;; available to the raw-word ABI harness.
+(defun nelisp-comp-handler-lowering-register ()
+  "Register the native handler operators with the finalized LIMPLE backend."
+  (dolist (entry '((push-handler . nelisp-comp-handler-lowering--plan)
+                   (pop-handler . nelisp-comp-handler-lowering--plan)
+                   (fetch-handler . nelisp-comp-handler-lowering--plan)))
+    (cl-pushnew entry nelisp-comp-backend--operator-lowerers :key #'car :test #'eq))
+  (dolist (helper '(specbind helper_unwind_protect record_unwind_current_buffer
+                    record_unwind_protect_excursion helper_save_restriction
+                    helper_unbind_n))
+    (cl-pushnew (cons helper #'nelisp-comp-handler-lowering--cleanup)
+                nelisp-comp-limple--helper-lowerers :key #'car :test #'eq)))
+
+(defun nelisp-comp-handler-lowering--plan (instruction)
+  (pcase instruction
+    (`(push-handler ,kind ,tag ,landing ,guarded)
+     (unless (memq kind '(catcher condition-case))
+       (nelisp-comp-limple--error "Invalid native handler kind"))
+     (setq nelisp-comp-limple--call-width (max 3 nelisp-comp-limple--call-width))
+     (list 'handler-push kind
+           (nelisp-comp-limple--value tag)
+           (and (eq kind 'condition-case)
+                (nelisp-comp-limple--relocation-root '(handler-match)))
+           (nelisp-comp-limple--label landing)
+           (nelisp-comp-limple--label guarded)
+           (mapcar (lambda (slot)
+                     (+ 1 nelisp-comp-limple--arity
+                        (if (eq slot 'scratch)
+                            (1- nelisp-comp-limple--locals)
+                          slot)))
+                   (gethash instruction nelisp-comp-limple--handler-continuations))))
+    ('(pop-handler) '(handler-pop))
+    (`(fetch-handler ,destination)
+     (list 'handler-fetch (nelisp-comp-limple--local destination)))
+    (_ (nelisp-comp-limple--error "Invalid native handler operation"))))
+
+(defun nelisp-comp-handler-lowering--cleanup (form destination)
+  (let ((helper (cadr form))
+        (args (cddr form))
+        (nil-slot (and destination (nelisp-comp-limple--constant nil))))
+    (if (eq helper 'helper_unbind_n)
+        (let ((count (car args)))
+          (unless (and (null (cdr args)) (comp-mvar-p count)
+                       (comp-cstr-imm-vld-p count)
+                       (natnump (comp-cstr-imm count)))
+            (nelisp-comp-limple--error "Nonconstant native unbind count"))
+          (if (zerop (comp-cstr-imm count))
+              (and destination (list 'move destination nil-slot))
+            (list 'handler-unbind (comp-cstr-imm count) destination nil-slot)))
+      (let ((slots (cons (nelisp-comp-limple--constant helper)
+                         (mapcar #'nelisp-comp-limple--value args))))
+        (setq nelisp-comp-limple--call-width
+              (max (length slots) nelisp-comp-limple--call-width))
+        (list 'handler-cleanup (nelisp-comp-limple--relocation-root '(handler-cleanup))
+              slots destination nil-slot)))))
 
 (provide 'nelisp-comp-handler-lowering)
 ;;; nelisp-comp-handler-lowering.el ends here
