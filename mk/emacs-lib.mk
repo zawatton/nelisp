@@ -2085,7 +2085,7 @@ build-nelisp-bootstrap: $(NEMACS_BOOTSTRAP_BUNDLE)
 # Load these GNU libraries on demand using bytecode.  Keeping the HTML
 # stack's compiled bodies avoids retaining its expanded source forms.
 NELISP_LAZY_GNU_BYTECODE := $(addprefix $(NELISP_BOOTSTRAP_VENDOR_ROOT)/emacs-lisp/, \
-  cus-edit.elc emacs-lisp/vtable.elc gnus/mm-url.elc net/eww.elc net/shr.elc \
+  cus-edit.elc language/japan-util.elc emacs-lisp/vtable.elc gnus/mm-url.elc net/eww.elc net/shr.elc \
   textmodes/css-mode.elc textmodes/sgml-mode.elc url/url-queue.elc)
 
 $(NELISP_LAZY_GNU_BYTECODE): %.elc: %.el
