@@ -4812,39 +4812,90 @@ this one; `nlre--re-search-forward' stays because its native row is harvested."
             ((eq noerror t) nil)
             (t (funcall nlre--goto-char-function limit) nil)))))
 
+(defvar nlre--category-run-programs (make-vector 256 nil)
+  "Native programs for one nonempty category run, indexed by mnemonic and sign.")
+
+(defun nlre--category-run-program (category negated)
+  (let ((index (+ category (if negated 128 0))))
+    (or (aref nlre--category-run-programs index)
+        (aset nlre--category-run-programs index
+              (cons (concat (nlre--nat-words-string
+                             (list 2 1 2048 nlre--nat-header 0))
+                            (make-string 128 0)
+                            (nlre--nat-words-string
+                             (list category (if negated 1 0))))
+                    1)))))
+
+(defun nlre--category-run-native (program buffer text origin limit table sets)
+  "Run PROGRAM with its live category TABLE and category SETS cache."
+  (let ((caps nlre--nat-caps))
+    (if (<= (length caps) 460) t
+      ;; Only register zero is used by this program. The next two slots
+      ;; provide the table and cache to the scanner while it is running.
+      (aset caps 2 table)
+      (aset caps 3 sets)
+      (aset caps 460 buffer)
+      (unwind-protect
+          (nelisp--rx-exec (car program) text (1- origin) (1- limit) nil caps nil)
+        (aset caps 2 -1)
+        (aset caps 3 -1)
+        (aset caps 460 -1)))))
+
+(defun nlre--category-run-lisp (regexp origin limit noerror buffer text table)
+  "Search for a category run in TEXT when its native scanner declines."
+  (let ((sets (nlre--category-bmp-sets table))
+        (category (aref regexp 2))
+        (negated (eq (aref regexp 1) ?C))
+        (index (1- origin)) (stop (1- limit)) start (scanning t))
+    (while (and scanning (< index stop))
+      (let* ((character (aref text index))
+             (set (if (< character #x10000)
+                      (or (aref sets character)
+                          (aset sets character (aref table character)))
+                    (aref table character))))
+        (if (eq (aref set category) negated)
+            (if start (setq scanning nil) (setq index (1+ index)))
+          (unless start (setq start index))
+          (setq index (1+ index)))))
+    (cond
+     (start
+      (let ((end (1+ index)))
+        (unless inhibit-changing-match-data
+          (setq nlre--last-caps (vector (cons (1+ start) end))
+                nlre--last-buffer buffer))
+        (funcall nlre--goto-char-function end)
+        end))
+     ((null noerror) (signal 'search-failed (list regexp)))
+     ((eq noerror t) nil)
+     (t (funcall nlre--goto-char-function limit) nil))))
+
 (defun nlre--category-buffer-plus-cached (regexp origin limit noerror)
   "Search a long category run, using a snapshot when the buffer is stable."
   (let* ((buffer nelisp--current-buffer)
-         (text (and buffer (nlre--nat-layout-ok buffer)
+         (text (and nlre--nat-have buffer (nlre--nat-layout-ok buffer)
                     (nlre--nat-buffer-text buffer)))
-         (table (and text (category-table))))
-    (if (not (and table (char-table-p table)))
-        (nlre--category-buffer-plus regexp origin limit noerror)
-      (let ((sets (nlre--category-bmp-sets table))
-            (category (aref regexp 2))
-            (negated (eq (aref regexp 1) ?C))
-            (index (1- origin)) (stop (1- limit)) start (scanning t))
-        (while (and scanning (< index stop))
-          (let* ((character (aref text index))
-                 (set (if (< character #x10000)
-                          (or (aref sets character)
-                              (aset sets character (aref table character)))
-                        (aref table character))))
-            (if (eq (aref set category) negated)
-                (if start (setq scanning nil) (setq index (1+ index)))
-              (unless start (setq start index))
-              (setq index (1+ index)))))
-        (cond
-         (start
-          (let ((end (1+ index)))
-            (unless inhibit-changing-match-data
-              (setq nlre--last-caps (vector (cons (1+ start) end))
-                    nlre--last-buffer buffer))
-            (funcall nlre--goto-char-function end)
-            end))
-         ((null noerror) (signal 'search-failed (list regexp)))
-         ((eq noerror t) nil)
-         (t (funcall nlre--goto-char-function limit) nil))))))
+         (table (and text (category-table)))
+         (result
+          (if (and table (char-table-p table))
+              (nlre--category-run-native
+               (nlre--category-run-program (aref regexp 2) (eq (aref regexp 1) ?C))
+               buffer text origin limit table (nlre--category-bmp-sets table))
+            t)))
+    (cond
+     ((eq result t)
+      (if (and table (char-table-p table))
+          (nlre--category-run-lisp regexp origin limit noerror buffer text table)
+        (nlre--category-buffer-plus regexp origin limit noerror)))
+     (result
+      (let ((end (1+ (aref nlre--nat-caps 1))))
+        (unless inhibit-changing-match-data
+          (nlre--nat-publish 1 1)
+          (setq nlre--last-buffer buffer))
+        (funcall nlre--goto-char-function end)
+        end))
+     ((null noerror) (signal 'search-failed (list regexp)))
+     ((eq noerror t) nil)
+     (t (funcall nlre--goto-char-function limit) nil))))
 
 (defvar nlre--category-suffix-memo nil
   "Private pattern snapshot and plan for a category followed by literal text.")

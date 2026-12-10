@@ -14992,10 +14992,16 @@ argument (reachability + in-arena bounds checks).")
     ;; rxnative: (nelisp--rx-exec PROG TEXT START LIMIT FLAGS CAPVEC SCRATCH);
     ;; nil no match, t decline (Lisp matcher decides), else packed span.
     ;; A nil CAPVEC requests only the start index and disallows syntax maps.
+    ;; Nil FLAGS and SCRATCH select a category-run buffer program.
     ((:lit "nelisp--rx-exec") :word .
-     (let* ((r (m5_rx_search (wf_arg_ptr args 0) (wf_arg_ptr args 1)
-                             (wf_argval args 2) (wf_argval args 3) (wf_argval args 4)
-                             (wf_arg_word args 5) (wf_arg_ptr args 6))))
+     (let* ((flags (wf_arg_word args 4))
+            (r (if (and (= flags 3) (= (wf_arg_word args 6) 3))
+                   (m5_rx_category_search (wf_arg_ptr args 0) (wf_arg_ptr args 1)
+                                          (wf_argval args 2) (wf_argval args 3)
+                                          (wf_arg_word args 5) env)
+                 (m5_rx_search (wf_arg_ptr args 0) (wf_arg_ptr args 1)
+                               (wf_argval args 2) (wf_argval args 3) (nl_word_payload flags)
+                               (wf_arg_word args 5) (wf_arg_ptr args 6)))))
        (if (= r -2) 7 (if (= r -1) 3 (wf_write_int_w 0 r)))))
     ((:lit "nelisp--arena-stats") :word . (bf_arena_stats_w 0))
     ((:lit "nelisp--gc-pressure") :word . (bf_gc_pressure_w 0))
@@ -79746,6 +79752,91 @@ retains the checkout default. Application outputs still go to OUTPUT."
                                                      flags capw sc
                                                      (if (if (< lower 0) (/= r 0) 0) -2 lower)
                                                      r data huni)))))))))))))))))))))))
+    (defun m5_rx_category_search (prog hay start lim capw env)
+      (let* ((ht (sexp-tag hay)) (pt (sexp-tag prog)))
+        (if (or (/= (m5_unibyte_tag_p pt) 1) (/= (m5_string_tag_p ht) 1)
+                (= ht 6) (< start 0) (< lim start) (= capw 3)
+                (< (nl_vector_length capw) 461)) -2
+          (let* ((plen (m5_strlen prog)) (pp (nl_bi_strptr prog))
+                 (hint (nl_gb_record (nl_vector_slot_word capw 460))))
+            (if (or (< plen 20) (/= (m5_rx_w pp 2) 2048) (= hint 0)) -2
+              (let* ((r (- hint 6)) (store (nl_gb_ok r)) (bytes (m5_strlen hay)))
+                (if (or (= store 0) (/= bytes (sar (ptr-read-u64 r 152) 2))) -2
+                  (let* ((chars (sar (ptr-read-u64 r 120) 2))
+                         (data (ptr-read-u64 store 24))
+                         (uni (= bytes chars)))
+                    (if (> lim chars) -2
+                      (let* ((lb (if (= uni 1) lim
+                                   (if (= lim chars) bytes (nl_gb_c2b r data lim))))
+                             (sb (if (= uni 1) start (nl_gb_c2b r data start))))
+                        (if (or (< sb 0) (< lb sb) (> lb bytes)) -2
+                          (seq
+                           (nl_gb_cache r start sb)
+                           (m5_rx_category_run pp plen (nl_bi_strptr hay)
+                                               start sb lb capw uni env)))))))))))))
+    ;; The cache holds category-set objects. Reading the selected bit from
+    ;; the live object keeps raw bool-vector edits visible between searches.
+    (defun m5_rx_category_set (table legacy sets c env)
+      (let* ((memo (if (< c 65536) (nl_vector_slot_word sets c) 3)))
+        (if (/= memo 3) (if (= (nl_val_tag memo) 10) memo 0)
+          (let* ((set (if (= legacy 1)
+                          (nl_ct_get_box_w (nl_word_payload table) c 0)
+                        (nl_lct_owner_ref table c env))))
+            (if (= set 0) 0
+              (if (/= (nl_val_tag set) 10) 0
+                (seq
+                 (if (< c 65536)
+                     (seq (wf_dirty_fx_vector_header (ptr-read-u64 (nl_word_payload sets) 0))
+                          (vector-slot-set sets c set)) 0)
+                 set)))))))
+    ;; Program flag 2048 describes the entire regexp, one nonempty category
+    ;; run. Walk the UTF-8 subject once and retain character offsets directly.
+    ;; Slots 2 and 3 supply the current table and its epoch-checked set cache.
+    (defun m5_rx_category_run (pp plen tp start sb lb capw huni env)
+      (let* ((entry (m5_rx_w pp 3)))
+        (if (or (< plen (* 4 (+ entry 2))) (= capw 3)
+                (< (nl_vector_length capw) 4)) -2
+          (let* ((table (nl_vector_slot_word capw 2))
+                 (sets (nl_vector_slot_word capw 3))
+                 (legacy (= (nl_val_tag table) 9))
+                 (category (m5_rx_w pp entry))
+                 (negated (m5_rx_w pp (+ entry 1))))
+            (if (or (< category 32) (> category 126) (> negated 1)
+                    (/= (nl_val_tag sets) 8) (/= (nl_vector_length sets) 65536)
+                    (if (= legacy 1) 0 (/= (bf_nemacs_char_table_owned_vector_p table) 1)))
+                -2
+              (let* ((wanted (- 1 negated))
+                     (offset (shr category 3))
+                     (mask (shl 1 (logand category 7)))
+                     (i sb) (pos start) (first -1) (done 0))
+                (seq
+                 (while (and (< i lb) (= done 0))
+                   (let* ((byte (heap-read-u8 tp i))
+                          (decoded (if (= huni 1)
+                                       (+ (* (if (< byte 128) byte (+ byte 4194048)) 8) 1)
+                                     (nl_gb_dec tp i lb)))
+                          (set (if (< decoded 0) 0
+                                 (m5_rx_category_set table legacy sets (sar decoded 3) env)))
+                          (box (if (= set 0) 0 (nl_word_payload set)))
+                          (bit (if (= box 0) -1
+                                 (if (>= category (heap-read-u64 box 0)) -1
+                                   (if (= (logand (heap-read-u8 (heap-read-u64 box 8) offset) mask) 0)
+                                       0 1)))))
+                     (if (< bit 0) (setq done -2)
+                       (if (and (>= first 0) (/= bit wanted)) (setq done 1)
+                         (seq
+                          (if (and (< first 0) (= bit wanted)) (setq first pos) 0)
+                          (setq i (+ i (logand decoded 7)))
+                          (setq pos (+ pos 1)))))))
+                 (if (= done -2) -2
+                   (if (< first 0) -1
+                     (if (> pos 1073741823) -2
+                       (let* ((header (nl_word_payload capw)))
+                         (seq
+                          (wf_dirty_fx_vector_header (ptr-read-u64 header 0))
+                          (ptr-write-u64 (+ header 8) 0 (nl_imm_int first))
+                          (ptr-write-u64 (+ header 16) 0 (nl_imm_int pos))
+                          (+ (* first 2147483648) pos)))))))))))))
     ;; Compare the packed literal probe right to left. END is the position
     ;; after the last byte of the probe. Only byte-indexed subjects use it.
     (defun m5_rx_probe (tp end count bytes fold)
