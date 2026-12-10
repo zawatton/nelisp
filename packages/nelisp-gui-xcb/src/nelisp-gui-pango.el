@@ -52,6 +52,8 @@
 (defvar nelisp-gui-pango--configured nil)
 (defvar nelisp-gui-pango--realized-font-size nil)
 (defvar nelisp-gui-pango--realized-family nil)
+(defvar nelisp-gui-pango--default-monospace-p nil
+  "Whether the active default font came from the generic monospace family.")
 (defvar nelisp-gui-pango--published-font-name nil)
 (defvar nelisp-gui-pango--requested-font-settings nil)
 (defvar nelisp-gui-pango--font-weight 400)
@@ -73,6 +75,10 @@
 (defvar nelisp-gui-pango--trace-runs-shaped 0)
 (defvar nelisp-gui-pango--trace-paint-start nil)
 (defvar nelisp-gui-pango--trace-fields nil)
+(defvar nelisp-gui-pango--startup-font-realizations 0)
+(defvar nelisp-gui-pango--startup-fontset-rules nil)
+(defvar nelisp-gui-pango--startup-window-setup-start nil)
+(defvar nelisp-gui-pango--startup-matrix-start nil)
 (defvar nelisp-gui-pango--matrix-fingerprints nil
   "Renderer-keyed matrix fingerprints used to skip clean Pango row walks.")
 
@@ -634,6 +640,9 @@ font name, whose trailing size follows GNU's point-size convention."
                                     nelisp-gui-pango--default-font)))
          (custom-size (/= nelisp-gui-pango-font-size
                           nelisp-gui-pango--default-font-size)))
+    (setq nelisp-gui-pango--default-monospace-p
+          (equal (downcase (or requested-family ""))
+                 nelisp-gui-pango--default-font))
     (unless custom-family
       (setq nelisp-gui-pango-font (or realized-family requested-family)))
     (unless custom-size
@@ -1173,6 +1182,11 @@ argument mappings and encoding four doubles for every row/cursor rectangle."
                                    styled (if bold 700 nelisp-gui-pango--font-weight))
               (nelisp-gui-xcb-call "pango_font_description_set_style" [:void :pointer :sint32]
                                    styled (if italic 2 nelisp-gui-pango--font-style))
+              ;; This is a cached wrapper description realization, not a
+              ;; claim that Pango opened or loaded a native font.
+              (when (bound-and-true-p nemacs-main--startup-trace-on)
+                (setq nelisp-gui-pango--startup-font-realizations
+                      (1+ nelisp-gui-pango--startup-font-realizations)))
               (aset cache index styled) styled))
       (let ((sized (nelisp-gui-xcb-call "pango_font_description_copy"
                                         [:pointer :pointer] (or desc (aref r 3)))))
@@ -1230,6 +1244,11 @@ argument mappings and encoding four doubles for every row/cursor rectangle."
                     nelisp-gui-pango--realized-font-size nelisp-gui-pango-dpi
                     rules pixel-advance font-family font-size))
          (entry (gethash key table)))
+    (when (and (bound-and-true-p nemacs-main--startup-trace-on) rules
+               (not (member rules nelisp-gui-pango--startup-fontset-rules)))
+      ;; Count unique active rule values observed by this wrapper during the
+      ;; paint; this is not a count of native fontset opens.
+      (push rules nelisp-gui-pango--startup-fontset-rules))
     (if entry
         (progn
           (aset state clock-index (1+ (aref state clock-index)))
@@ -2536,6 +2555,9 @@ contains further splits."
                                     nelisp-gui-pango-font-size)))
                  (weight (or (nth 2 settings) 400))
                  (style (or (nth 3 settings) 0)))
+            (setq nelisp-gui-pango--default-monospace-p
+                  (equal (downcase (or requested-family ""))
+                         nelisp-gui-pango--default-font))
             (if (and (equal realized-family nelisp-gui-pango--realized-family)
                      (= size nelisp-gui-pango-font-size)
                      (= weight nelisp-gui-pango--font-weight)
@@ -3545,7 +3567,8 @@ The per-row cell maps survive unchanged paints and their positions shift
 lazily with shared glyph rows.  Expose/resize and menu changes force repaint."
   (nelisp-gui-xcb-check (aref r 7))
   (setq nelisp-gui-pango--trace-fields
-        (and (getenv "NELISP_REDISPLAY_TRACE")
+        (and (or (getenv "NELISP_REDISPLAY_TRACE")
+                 (bound-and-true-p nemacs-main--startup-trace-on))
              (let ((frame (emacs-frame-selected-frame)))
                (vector 0.0 0.0 0.0 0.0 0.0 0.0 0.0 0.0 0.0 0.0 0.0
                        0 0 (emacs-frame-frame-pixel-width frame)
@@ -3553,8 +3576,15 @@ lazily with shared glyph rows.  Expose/resize and menu changes force repaint."
                        0.0 0.0 0.0 0.0 0.0 0.0 0.0 0.0 0.0 0.0 0.0
                        0 nil 0 0 0)))
         nelisp-gui-pango--trace-paint-start
-        (and (getenv "NELISP_REDISPLAY_TRACE") (float-time))
+        (and (or (getenv "NELISP_REDISPLAY_TRACE")
+                 (bound-and-true-p nemacs-main--startup-trace-on))
+             (float-time))
         nelisp-gui-pango--trace-runs-shaped 0)
+  (when (bound-and-true-p nemacs-main--startup-trace-on)
+    (setq nelisp-gui-pango--startup-font-realizations 0
+          nelisp-gui-pango--startup-fontset-rules nil
+          nelisp-gui-pango--startup-window-setup-start nil
+          nelisp-gui-pango--startup-matrix-start nil))
   (let* ((emacs-redisplay--pixel-cell-width nelisp-gui-pango-cell-width)
          (emacs-redisplay--face-resolution-key
           (or emacs-redisplay--face-resolution-key
@@ -3683,7 +3713,11 @@ lazily with shared glyph rows.  Expose/resize and menu changes force repaint."
     (dolist (w windows)
       (when (emacs-window-leaf-p w)
         (let* ((window-setup-start
-                (and nelisp-gui-pango--trace-fields (float-time)))
+                (and nelisp-gui-pango--trace-fields
+                     (let ((started (float-time)))
+                       (when (bound-and-true-p nemacs-main--startup-trace-on)
+                         (setq nelisp-gui-pango--startup-window-setup-start started))
+                       started)))
                (window-scene (assq w window-scenes))
                (geometry (nth 2 window-scene))
                (buffer (emacs-window-window-buffer w))
@@ -3719,19 +3753,32 @@ lazily with shared glyph rows.  Expose/resize and menu changes force repaint."
                     ;; mode-line evaluation and row building. Keep it separate
                     ;; from Pango's surrounding window-setup time.
                     (nelisp-gui-pango--trace-add-ms 16 window-setup-start)
+                    (when nelisp-gui-pango--startup-window-setup-start
+                      (setq nelisp-gui-pango--startup-window-setup-start nil))
                     (let ((matrix-start
-                           (and nelisp-gui-pango--trace-fields (float-time)))
+                           (and nelisp-gui-pango--trace-fields
+                                (let ((started (float-time)))
+                                  (when (bound-and-true-p nemacs-main--startup-trace-on)
+                                    (setq nelisp-gui-pango--startup-matrix-start started))
+                                  started)))
                           (start (and (boundp 'nelisp-gui-frontend--timing)
                                       nelisp-gui-frontend--timing (float-time))))
                     (let ((emacs-redisplay--cursor-number-label-only
                            (memq number-mode '(t relative))))
                       (prog1 (nelisp-gui-pango--redisplay-window-matrix handle w)
                         (nelisp-gui-pango--trace-add-ms 22 matrix-start)
+                        (when nelisp-gui-pango--startup-matrix-start
+                          (setq nelisp-gui-pango--startup-matrix-start nil))
                         (setq window-setup-start
                               (and nelisp-gui-pango--trace-fields (float-time)))
+                        (when matrix-start
+                          (when (bound-and-true-p nemacs-main--startup-trace-on)
+                            (setq nelisp-gui-pango--startup-window-setup-start
+                                  window-setup-start)))
                         (when start
                           (setq nelisp-gui-frontend--timing-redisplay
-                                (+ nelisp-gui-frontend--timing-redisplay (- (float-time) start)))))))))
+                                (+ nelisp-gui-frontend--timing-redisplay
+                                   (- (float-time) start)))))))))
                (edges (nth 1 window-scene))
                (body-top (emacs-frame-pixels-body-y (nth 1 edges) frame))
                (row-pixel-height (emacs-frame-frame-char-height frame))
@@ -3824,6 +3871,8 @@ lazily with shared glyph rows.  Expose/resize and menu changes force repaint."
           ;; loop: the window start time would otherwise be counted once per
           ;; row and inflate the stage by roughly the matrix height.
           (nelisp-gui-pango--trace-add-ms 16 window-setup-start)
+          (when nelisp-gui-pango--startup-window-setup-start
+            (setq nelisp-gui-pango--startup-window-setup-start nil))
           (when next-cursor (setq new-cursor next-cursor))
           (when cursor-changed (setq cursor-redraw t))
           (push (cons (emacs-window-id w)
