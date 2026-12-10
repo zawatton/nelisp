@@ -3272,7 +3272,7 @@ an ASCII literal are tested with the same canonical ASCII set bitmap."
                (nlre--syntax-table nil)
                (nlre--nat-set-maps nil)
                (nlre--nat-pattern pat)
-               (fm (make-vector 128 0))
+               (fm (make-string 128 0))
                (top (nlre--seq-nodes ast))
                (flags (if fold 4 0)))
           (when (> nlre--nat-ng 100) (nlre--nat-decline))
@@ -3298,15 +3298,17 @@ an ASCII literal are tested with the same canonical ASCII set bitmap."
           (when nlre--nat-needs-cls (setq flags (logior flags 32)))
           (when nlre--nat-syntax-bitmap (setq flags (logior flags 64)))
           (when (eq (car-safe (car top)) :bos) (setq flags (logior flags 1)))
-          (let ((words (append (list (+ (* 2 nlre--nat-ng) nlre--nat-nloops)
-                                     nlre--nat-ng flags nlre--nat-header
-                                     (nlre--nat-literal-probe top fold))
-                               (nlre--nat-pack fm)
-                               (let ((l nil) (j nlre--nat-header))
-                                 (while (< j nlre--nat-pc)
-                                   (setq l (cons (aref nlre--nat-code j) l) j (1+ j)))
-                                 (nreverse l)))))
-            (nlre--nat-words-string words))))))))
+          (let ((header (nlre--nat-words-string
+                         (list (+ (* 2 nlre--nat-ng) nlre--nat-nloops)
+                               nlre--nat-ng flags nlre--nat-header
+                               (nlre--nat-literal-probe top fold))))
+                (words nil)
+                (j nlre--nat-header))
+            (while (< j nlre--nat-pc)
+              (push (aref nlre--nat-code j) words)
+              (setq j (1+ j)))
+            ;; The first map already has one byte per entry in VM order.
+            (concat header fm (nlre--nat-words-string (nreverse words))))))))))
 
 
 ;; ---- native matcher: cache and entry points ----
