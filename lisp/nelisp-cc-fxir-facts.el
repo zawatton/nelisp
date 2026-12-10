@@ -9,6 +9,7 @@
 (require 'cl-lib)
 (require 'nelisp-cc-fxir-analysis)
 (require 'nelisp-cc-fxir-origin)
+(eval-when-compile (require 'nelisp-value-width))
 
 (defconst nelisp-cc-fxir-facts--any 15)
 (defconst nelisp-cc-fxir-facts--fixnum 1)
@@ -16,13 +17,10 @@
 (defconst nelisp-cc-fxir-facts--true 4)
 (defconst nelisp-cc-fxir-facts--other 8)
 (defconst nelisp-cc-fxir-facts--origin-schema nelisp-cc-fxir-origin-schema)
-;; The native WORD contract uses 64 bits and two low tag bits.
-(defconst nelisp-cc-fxir-facts--word-bits 64)
-(defconst nelisp-cc-fxir-facts--tag-bits 2)
 (defvar nelisp-cc-fxir-facts--loop-iterations 2
   "Internal fixed-point cap; values below two exercise widening conservatively.")
-(defconst nelisp-cc-fxir-facts--min (- (ash 1 (- nelisp-cc-fxir-facts--word-bits nelisp-cc-fxir-facts--tag-bits 1))))
-(defconst nelisp-cc-fxir-facts--max (1- (- nelisp-cc-fxir-facts--min)))
+(defconst nelisp-cc-fxir-facts--min (nelisp-value-width-constant lp64 :fixnum-min))
+(defconst nelisp-cc-fxir-facts--max (nelisp-value-width-constant lp64 :fixnum-max))
 
 ;; Keep the historical producer API as aliases to the sole origin authority.
 (defalias 'nelisp-cc-fxir-facts--origin-decode #'nelisp-cc-fxir-origin-decode)
