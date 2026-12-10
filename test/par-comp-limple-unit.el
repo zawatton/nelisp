@@ -65,14 +65,14 @@
                           (insert-file-contents-literally output)
                           (secure-hash 'sha256 (current-buffer)))))
             (with-temp-file input
-              (insert ";;; -*- lexical-binding: t; -*-\n"
-                      "(defun par-limple-unsupported (f)\n"
-                      "  (condition-case nil (funcall f) (error nil)))\n"))
+              (insert ";;; -*- lexical-binding: nil; -*-\n"
+                      "(defun par-limple-unsupported (fn value)\n"
+                      "  (funcall fn value))\n"))
             (unless (eq 'native-ice
                         (condition-case data
                             (progn (native-compile input output) nil)
                           (native-ice (car data))))
-              (error "Handler-bearing unit was accepted"))
+              (error "Dynamically scoped unit was accepted"))
             (unless (equal digest (with-temp-buffer
                                     (insert-file-contents-literally output)
                                     (secure-hash 'sha256 (current-buffer))))
