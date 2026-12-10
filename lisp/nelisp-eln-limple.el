@@ -14,7 +14,7 @@
 (defun nelisp-eln-limple--top-export-p (name)
   (and (stringp name)
        (or (member name '("top_level_run" "late_top_level_run"))
-           (string-match-p "\\`top_level_run_chunk_[1-9][0-9]*\\'" name))))
+           (string-match-p "\\`\\(?:late_\\)?top_level_run_chunk_[1-9][0-9]*\\'" name))))
 
 (defun nelisp-eln-limple--set-internal (symbol value)
   (require 'nelisp-eln-runtime-services)
@@ -309,21 +309,23 @@
 
 (defun nelisp-eln-limple--top-plans (entries top)
   (let ((chunks (plist-get top :top-chunks))
+        (export (plist-get top :export))
         (index 1)
         (ordered (list top)))
     (unless (and (proper-list-p chunks) (< (length chunks) 4096))
       (error "ELN LIMPLE: invalid top-level chunk table"))
     (dolist (name chunks)
       (let ((plan (car (gethash name entries))))
-        (unless (and (equal name (format "top_level_run_chunk_%d" index)) plan
+        (unless (and (equal name (format "%s_chunk_%d" export index)) plan
                      (eql (plist-get plan :minimum) 1) (eql (plist-get plan :maximum) 1))
           (error "ELN LIMPLE: invalid top-level chunk %S" name))
         (push plan ordered))
       (setq index (1+ index)))
     (nreverse ordered)))
 
-(defun nelisp-eln-limple-load (path)
-  "Validate and execute PATH's NeLisp LIMPLE unit."
+(defun nelisp-eln-limple-load (path &optional late-load)
+  "Validate and execute PATH's NeLisp LIMPLE unit.
+LATE-LOAD selects its deferred registration entry."
   (let ((handle (nelisp-eln-system-loader-open path))
         (entered nil))
     (unwind-protect
@@ -356,12 +358,17 @@
               (when (gethash name entries) (error "ELN LIMPLE: repeated export"))
               (nelisp-eln-limple--initializers unit plan)
               (puthash name (list plan address) entries)))
-          (let ((top (gethash "top_level_run" entries))
-                (nelisp-eln-limple--loading-unit unit)
+          (let* ((top (gethash "top_level_run" entries))
+                 (entry-name (if late-load "late_top_level_run" "top_level_run"))
+                 (entry (gethash entry-name entries))
+                 (nelisp-eln-limple--loading-unit unit)
                 (nelisp-eln-limple--last-registered nil))
             (unless (and top (= (plist-get (car top) :minimum) 1)
                          (= (plist-get (car top) :maximum) 1))
               (error "ELN LIMPLE: invalid top-level arity"))
+            (unless (and entry (eql (plist-get (car entry) :minimum) 1)
+                         (eql (plist-get (car entry) :maximum) 1))
+              (error "ELN LIMPLE: missing or invalid registration entry %s" entry-name))
             (let* ((primitives nelisp-eln-limple-code--guarded-operations)
                    (guards (nelisp-eln-registration--limple-zero-table (* 16 (length primitives))))
                    (direct (ignore-errors
@@ -392,7 +399,7 @@
                              (when (cl-some #'nelisp-eln-limple-handlers-catcher-p plans)
                                (mapcar #'nelisp-native-load--symbol-addr
                                        '("nl_ct_active_push" "nl_ct_active_pop" "bf_eq2")))))))
-            (let ((top-plans (nelisp-eln-limple--top-plans entries (car top))))
+            (let ((top-plans (nelisp-eln-limple--top-plans entries (car entry))))
               (dolist (plan top-plans)
                 (nelisp-eln-limple--prepare-lambdas unit plan))
               ;; A top-level effect may publish a callable before signaling.
@@ -401,7 +408,7 @@
               (unwind-protect
                   (if (null (cdr top-plans))
                       (funcall (nelisp-eln-limple--subr
-                                unit "top_level_run" 'top-level-run 1 1 '(nil nil nil)) unit)
+                                unit entry-name 'top-level-run 1 1 '(nil nil nil)) unit)
                     (dolist (plan top-plans)
                       (funcall (nelisp-eln-limple--subr
                                 unit (plist-get plan :export) 'top-level-run 1 1 '(nil nil nil))

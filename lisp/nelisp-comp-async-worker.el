@@ -25,8 +25,10 @@
                   (unless (file-writable-p output)
                     (signal 'file-error (list "Cannot write output" output)))
                   (if (or always-compile load (file-newer-than-file-p source output))
-                      (progn
-                        (native-compile source (expand-file-name "unit.eln" directory))
+                      (let ((unit (expand-file-name "unit.eln" directory)))
+                        (if (eq load 'late)
+                            (comp--native-compile source t unit)
+                          (native-compile source unit))
                         (list 'compiled output))
                     (list 'cached output))))
             (error

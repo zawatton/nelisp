@@ -1,6 +1,8 @@
 ;;; emacs-cc-comp-1.el --- Native compilation primitives -*- lexical-binding: t; -*-
 
 (defvar comp-ctxt)
+(defvar comp-deferred-pending-h (make-hash-table :test 'eq))
+(defvar comp-installed-trampolines-h (make-hash-table :test 'eq))
 (require 'emacs-parity-core-vars)
 (nelisp--initialize-native-cache-path)
 
@@ -63,11 +65,25 @@ Compute the cache path without creating directories or files."
   (defun comp--install-trampoline (subr-name trampoline)
     "Install a TRAMPOLINE for primitive SUBR-NAME."
     (unless (symbolp subr-name) (signal 'wrong-type-argument (list 'symbolp subr-name)))
-    (unless (subrp trampoline) (signal 'wrong-type-argument (list 'subrp trampoline))) t))
+    (unless (subrp trampoline) (signal 'wrong-type-argument (list 'subrp trampoline)))
+    (unless (subrp (symbol-function subr-name))
+      (signal 'wrong-type-argument (list 'subrp (symbol-function subr-name))))
+    (puthash subr-name trampoline comp-installed-trampolines-h)
+    t))
+(defun nelisp-comp--take-matching-deferred (name)
+  "Consume NAME's deferred candidate and check that it is still installed."
+  (let ((pending (gethash name comp-deferred-pending-h)))
+    (remhash name comp-deferred-pending-h)
+    (and pending (equal (symbol-function name) pending))))
+
 (unless (fboundp 'comp--late-register-subr)
   (defun comp--late-register-subr (&rest args)
-    "Register exported subr during the load phase."
-    (signal 'wrong-number-of-arguments (list 'comp--late-register-subr (length args)))))
+    "Register an exported subr if its deferred definition is still installed."
+    (unless (= (length args) 7)
+      (signal 'wrong-number-of-arguments (list 'comp--late-register-subr (length args))))
+    (when (nelisp-comp--take-matching-deferred (car args))
+      (apply #'comp--register-subr args))
+    nil))
 (unless (fboundp 'comp-libgccjit-version)
   (defun comp-libgccjit-version () "Return libgccjit version in use."
     (if (and (boundp 'native-comp-compiler-version)

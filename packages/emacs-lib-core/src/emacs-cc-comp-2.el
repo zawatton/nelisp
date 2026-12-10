@@ -25,6 +25,26 @@
     (puthash filename first comp-loaded-comp-units-h)
     (or second first)))
 
+(defun nelisp--load-eln-registration (filename &optional allow-limple late-load)
+  "Admit FILENAME and return its native registrations."
+  (require 'emacs-parity-core-vars)
+  (nelisp--initialize-eln-abi)
+  (require 'nelisp-eln-registration)
+  (let ((nelisp-eln-metadata-expected-abi-hash nelisp--eln-abi-hash)
+        (nelisp-eln-registration-isolated-namespace
+         (nelisp-eln-registration-make-isolated-namespace)))
+    (nelisp-eln-registration-load filename allow-limple late-load)))
+
+(defun emacs-cc-comp-2--late-publish-leaf (registration)
+  (require 'emacs-cc-comp-1)
+  (let ((name (plist-get registration :name))
+        (name2 (plist-get registration :name2)))
+    (when (nelisp-comp--take-matching-deferred name)
+      (defalias name (plist-get registration :callable)))
+    (when (and name2 (nelisp-comp--take-matching-deferred name2))
+      (defalias name2 (plist-get registration :callable2))))
+  nil)
+
 (unless (fboundp 'native-elisp-load)
   (defun native-elisp-load (filename &optional late-load)
     "Load native elisp code FILENAME.
@@ -55,28 +75,23 @@ LATE-LOAD has to be non-nil when loading for deferred compilation."
           (set-buffer-multibyte nil)
           (insert-file-contents-literally filename nil 0 4)
           (equal (buffer-string) (unibyte-string 127 ?E ?L ?F)))
-        (when late-load
-          (signal 'native-lisp-load-failed (list filename "Late load is unsupported")))
-        (require 'emacs-parity-core-vars)
-        (nelisp--initialize-eln-abi)
-        (require 'nelisp-eln-registration)
         ;; Admit the complete unit before changing any existing definition.
         (let* ((load-file-name (if swap load-file-name filename))
-               (nelisp-eln-metadata-expected-abi-hash nelisp--eln-abi-hash)
-               (nelisp-eln-registration-isolated-namespace
-                (nelisp-eln-registration-make-isolated-namespace))
-               (registration (nelisp-eln-registration-load filename t)))
-          (if (plist-get registration :callable)
-              (let ((function (emacs-cc-comp-2--publish filename registration)))
-                (when (and stamp (null (plist-get registration :callable2))
-                           (equal (subr-arity function) '(0 . 0))
-                           (equal stamp (emacs-cc-comp-2--leaf-stamp filename)))
-                  (setq emacs-cc-comp-2--last-leaf
-                        (vector filename stamp obarray registration)))
-                function)
+               (registration (nelisp--load-eln-registration filename t late-load)))
+          (cond
+           ((not (plist-get registration :callable))
             ;; A completed LIMPLE top-level run can return nil. The suffix
             ;; loader needs a success value to record the native load.
-            (or (plist-get registration :value) swap))))
+            (or (plist-get registration :value) swap))
+           (late-load (emacs-cc-comp-2--late-publish-leaf registration))
+           (t
+            (let ((function (emacs-cc-comp-2--publish filename registration)))
+              (when (and stamp (null (plist-get registration :callable2))
+                         (equal (subr-arity function) '(0 . 0))
+                         (equal stamp (emacs-cc-comp-2--leaf-stamp filename)))
+                (setq emacs-cc-comp-2--last-leaf
+                      (vector filename stamp obarray registration)))
+              function)))))
        (t
         (signal 'native-lisp-load-failed
                 (list filename (concat filename ": file too short"))))))))

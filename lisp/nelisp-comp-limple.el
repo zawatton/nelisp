@@ -47,8 +47,8 @@
             (dolist (entry
                      (cons (cons 'persistent
                                  (comp-ctxt-d-default nelisp-comp-limple--context))
-                           (when (eq (comp-func-name nelisp-comp-limple--function)
-                                     'top-level-run)
+                           (when (memq (comp-func-name nelisp-comp-limple--function)
+                                       '(top-level-run late-top-level-run))
                              (list (cons 'ephemeral
                                          (comp-ctxt-d-ephemeral
                                           nelisp-comp-limple--context))))))
@@ -327,14 +327,15 @@
                   (butlast (cdr insns)))))
         (list (nelisp-comp-limple--function function))
       (let ((effects (butlast (cdr insns)))
+            (export (comp-func-c-name function))
             (result (list 'return (cadar insns)))
             (index 0) plans)
         (while effects
           (let* ((n (min 24 (length effects)))
                  (chunk (copy-comp-func-l function))
                  (body (make--comp-block-lap -1 0 'entry))
-                 (name (if (zerop index) "top_level_run"
-                         (format "top_level_run_chunk_%d" index))))
+                 (name (if (zerop index) export
+                         (format "%s_chunk_%d" export index))))
             (setf (comp-func-c-name chunk) name
                   (comp-func-blocks chunk) (make-hash-table :test 'eq)
                   (comp-block-insns body)
@@ -356,8 +357,6 @@
         (nelisp-comp-limple--subr-targets (make-hash-table :test 'eq))
         (names (make-hash-table :test 'eq))
         functions)
-    (when (comp-ctxt-with-late-load context)
-      (signal 'native-ice '("LIMPLE late-load entries are unsupported")))
     (maphash (lambda (export function)
                (let ((name (comp-func-name function)))
                  (when (and name (symbolp name)
@@ -370,7 +369,7 @@
                  (push (cons name export) nelisp-comp-limple--unit-targets)))
              names)
     (maphash (lambda (export function)
-               (if (equal export "top_level_run")
+               (if (member export '("top_level_run" "late_top_level_run"))
                    (setq functions (nconc (nelisp-comp-limple--top-plans function) functions))
                  (push (nelisp-comp-limple--function function) functions)))
              (comp-ctxt-funcs-h context))

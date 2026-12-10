@@ -3574,18 +3574,19 @@ S7.6 pin-end fixture."
     (ptr-write-u64 link 0 table)
     table))
 
-(defun nelisp-eln-registration-load (path &optional allow-limple)
+(defun nelisp-eln-registration-load (path &optional allow-limple late-load)
   "Load PATH's admitted scalar .eln module and retain its registered callable.
 When `nelisp-eln-registration-isolated-namespace' is non-nil, publish the
 registration(s) into that namespace instead of the global function cells.
 With ALLOW-LIMPLE, also admit LIMPLE units and return their top-level result
-as (:value RESULT), including when RESULT is nil."
+as (:value RESULT), including when RESULT is nil.
+LATE-LOAD selects the LIMPLE unit's deferred registration entry."
   (nelisp-eln-registration--trace "REGTRACE driver-entry\n")
   (if (and allow-limple (nelisp-eln-registration-limple-file-p path))
       (let ((nelisp-eln-registration-isolated-namespace nil))
         (require 'emacs-cc-comp-1)
         (require 'nelisp-eln-limple)
-        (list :value (nelisp-eln-limple-load path)))
+        (list :value (nelisp-eln-limple-load path late-load)))
     (let ((nelisp-eln-registration--load-namespace
            (nelisp-eln-registration--check-namespace
             nelisp-eln-registration-isolated-namespace)))
