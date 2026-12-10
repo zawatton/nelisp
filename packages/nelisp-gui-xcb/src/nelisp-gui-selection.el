@@ -60,7 +60,12 @@
                 (nelisp-gui-xcb-call "xcb_discard_reply" [:void :pointer :uint32]
                                      (aref nelisp-gui-selection--state 0) sequence)
                 (error "Selection reply timeout"))
-              (sleep-for 0.002)))
+              ;; GNU's GetSelectionOwner/GetProperty/InternAtom are blocking
+              ;; Xlib round trips that never run timers.  `sleep-for' would
+              ;; dispatch them, e.g. inside redisplay via a tool-bar :enable.
+              (if (fboundp 'emacs-command-loop--delay)
+                  (emacs-command-loop--delay 0.002)
+                (sleep-for 0.002))))
           (let ((r (ptr-read-u64 p 0)) (e (ptr-read-u64 p 8)))
             (when (> e 0)
               (nelisp-gui-xcb-call "free" [:void :pointer] e)
