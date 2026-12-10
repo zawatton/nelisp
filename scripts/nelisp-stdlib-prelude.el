@@ -3442,12 +3442,33 @@ Return (FROM . TO).  STR, START, and END are used only for the
        ((= n1 n2) t)
        ((< n1 n2) (- (1+ n)))
        (t (1+ n))))))))
+(defvar nelisp--compare-case-cache nil
+  "Last buffer, case table epoch and comparison context.")
+
+(defvar nelisp--compare-case-table-owner nil
+  "The case table reader whose changes are covered by the case table epoch.")
+
 (defun nelisp--compare-case-context ()
   "Return the prepared upcase table and buffer multibyte flag for comparison."
-  (let ((table (nelisp--case-prepare-table)))
-    (when table
-      (cons (nelisp-casetab--get-extra-slot table 0)
-            (nelisp--case-multibyte-p)))))
+  (if (and nelisp--compare-case-table-owner
+           (eq (symbol-function 'current-case-table) nelisp--compare-case-table-owner))
+      (let* ((buffer (current-buffer))
+             (multibyte (nelisp--buffer-multibyte-p buffer))
+             (cached nelisp--compare-case-cache))
+        (if (and cached (eq (aref cached 0) buffer)
+                 (eql (aref cached 1) nelisp-casetab--epoch)
+                 (eq (cdr (aref cached 2)) multibyte))
+            (aref cached 2)
+          (let ((table (nelisp--case-prepare-table)))
+            (when table
+              (let ((context (cons (nelisp-casetab--get-extra-slot table 0) multibyte)))
+                (setq nelisp--compare-case-cache
+                      (vector buffer nelisp-casetab--epoch context))
+                context)))))
+    (let ((table (nelisp--case-prepare-table)))
+      (when table
+        (cons (nelisp-casetab--get-extra-slot table 0)
+              (nelisp--case-multibyte-p))))))
 
 (defun nelisp--alist-get-slow (key alist &optional default _remove testfn)
   "Delegate of the native `alist-get' for a TESTFN other than nil, `eq' or `equal'.
@@ -35485,6 +35506,8 @@ alone.  An untouched bootstrap stays lazy until its first API call."
       (let ((table (standard-case-table)))
         (puthash (current-buffer) table nelisp-casetab--buffer-tables)
         table)))
+
+(setq nelisp--compare-case-table-owner (symbol-function 'current-case-table))
 
 (defun set-case-table (table)
   "Select TABLE as the case table of the current buffer.

@@ -1598,7 +1598,7 @@ argument mappings and encoding four doubles for every row/cursor rectangle."
 
 (defun nelisp-gui-pango--paint-number-only-damage
     (renderer row old number-field columns text-left text-right edges row-index
-              y height row-y-offset row-inset &optional cache-only)
+              y height row-y-offset row-inset &optional cache-only cursor-only-batch)
   "Paint changed number cells for ROW and refresh its retained cache entry."
   (let* ((old-text (and (> (length old) 8) (aref old 8)))
          (old-face (and (> (length old) 9) (aref old 9)))
@@ -1611,29 +1611,41 @@ argument mappings and encoding four doubles for every row/cursor rectangle."
            'background-color nelisp-gui-pango-background
            nelisp-gui-pango--default-background))
          (paint-start (and nelisp-gui-pango--trace-fields (float-time)))
+         (batch-painted nil)
          (nelisp-gui-pango--row-y-offset row-y-offset)
          (nelisp-gui-pango--current-row-height height)
          (nelisp-gui-pango--row-inset row-inset)
          (nelisp-gui-pango--row-cleared t))
     (ignore text-right)
     (unless cache-only
-      (dolist (change changes)
-        (let* ((column (nth 0 change))
-               (char (nth 1 change))
-               (face (nth 2 change)))
-          ;; Restore just this cell, then draw its cached single-character
-          ;; layout. The digit layouts are warmed during the full paint.
-          (nelisp-gui-pango--source renderer background)
-          (nelisp-gui-pango--rect
-           renderer (+ text-left (* column nelisp-gui-pango-cell-width))
-           y nelisp-gui-pango-cell-width height)
-          (nelisp-gui-xcb-call "cairo_fill" [:void :pointer] (aref renderer 1))
-          (nelisp-gui-pango-run renderer (char-to-string char) face
-                                (+ (nth 0 edges) column)
-                                (+ (nth 1 edges) row-index) 1))))
-    (nelisp-gui-pango--trace-add-ms 25 paint-start)
-    (nelisp-gui-pango--update-number-only-cache
-     row old number-field columns)
+      (setq batch-painted
+            (and cursor-only-batch changes (vectorp renderer)
+                 (> (length renderer) 14)
+                 (nelisp-gui-pango--paint-number-only-damage-batch
+                  renderer
+                  (list (list row-index row old number-field columns y height
+                              row-y-offset))
+                  text-left height)))
+      (unless batch-painted
+        (dolist (change changes)
+          (let* ((column (nth 0 change))
+                 (char (nth 1 change))
+                 (face (nth 2 change)))
+            ;; Restore just this cell, then draw its cached single-character
+            ;; layout. The digit layouts are warmed during the full paint.
+            (nelisp-gui-pango--source renderer background)
+            (nelisp-gui-pango--rect
+             renderer (+ text-left (* column nelisp-gui-pango-cell-width))
+             y nelisp-gui-pango-cell-width height)
+            (nelisp-gui-xcb-call "cairo_fill" [:void :pointer] (aref renderer 1))
+            (nelisp-gui-pango-run renderer (char-to-string char) face
+                                  (+ (nth 0 edges) column)
+                                  (+ (nth 1 edges) row-index) 1)))))
+    (unless batch-painted
+      (nelisp-gui-pango--trace-add-ms 25 paint-start))
+    (unless batch-painted
+      (nelisp-gui-pango--update-number-only-cache
+       row old number-field columns))
     nil))
 
 (defun nelisp-gui-pango--paint-number-only-damage-batch
@@ -2108,7 +2120,7 @@ whose line-cache key is not the :source sentinel."
      old-shape))
   (nelisp-gui-pango--paint-number-only-damage
    renderer row old number-field columns text-left text-right edges row-index
-   y height row-y-offset row-inset))
+   y height row-y-offset row-inset nil t))
 
 (defun nelisp-gui-pango--paint-cursor-number-only-rows
     (renderer rows cache dirty height cursor edges text-left text-right
@@ -2188,7 +2200,7 @@ ITERATION-GUARD, when non-nil, is called once for each visited row."
             (nelisp-gui-pango--paint-number-only-damage
              renderer (nth 1 entry) (nth 2 entry) (nth 3 entry) (nth 4 entry)
              text-left text-right edges (nth 0 entry) (nth 5 entry)
-             (nth 6 entry) (nth 7 entry) row-inset)))))
+             (nth 6 entry) (nth 7 entry) row-inset nil t)))))
       (nelisp-gui-pango--restore-old-cursor-cell
        renderer rows height cursor old-cursor edges text-left text-right body-top
        row-pixel-height row-offsets row-inset region shape-changed old-shape)
