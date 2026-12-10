@@ -129,3 +129,5 @@ stx	20000	39481	verify
 sta	20000	61942	verify
 ind	5	419588979	verify
 pind	1	5189755633	verify
+# Edited Python indentation on published syntax-entry1 (fc6b142f1).
+pind-edit	1	1215442095	verify

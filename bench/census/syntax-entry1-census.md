@@ -120,3 +120,33 @@ the zero-trip profile from the repeated profile and divides by N. Use
 `python3 bench/census/syntax-entry1-ir.py PROFILE_DIRECTORY` from the repo
 root to regenerate the per-function table. Lisp functions executed in a
 shared evaluator have their exclusive Ir charged to that evaluator.
+
+## Follow-up: indentation that changes text
+
+The published lane (`fc6b142f1`) already reuses checkpoints within a
+single text snapshot. It still discards every checkpoint on a text edit.
+To distinguish editing from repeated lookups in an already-indented
+buffer, the synthetic Python fixture contains one continuation per
+function that needs six additional spaces. For 192 lines both engines
+request 927 partial parses from the accessible beginning. The table
+counts characters actually scanned by the NeLisp parser interval, after
+the existing snapshot cache has answered each request.
+
+| Python lines | Text tick delta | Same-snapshot cache | Retain unchanged prefix |
+| ---: | ---: | ---: | ---: |
+| 24 | 24 | 5,253 | 4,053 |
+| 48 | 48 | 11,165 | 4,901 |
+| 96 | 96 | 33,645 | 6,597 |
+| 192 | 192 | 121,229 | 9,989 |
+| 384 | 384 | 243,466 | 20,014 |
+
+The prefix-retention column uses a source-loaded implementation on the
+same reader and dump. The plain-text snapshots establish which prefix is
+unchanged without observing modification hooks. The Lisp fixture still
+has just three requests starting at the accessible beginning, so
+retaining checkpoints across edits does not address its main cost.
+
+Use `SYNTAX_CENSUS_CASE=python-edits-trace` and set `SYNTAX_CENSUS_N`
+to the number of six-line functions. The `--parse-interval` row counts
+actual scanned characters. The separate `pind-edit` instruction row
+checks the resulting bytes against the GNU 31.1 fixture checksum.

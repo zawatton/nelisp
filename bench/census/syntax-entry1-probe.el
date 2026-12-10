@@ -1,7 +1,8 @@
 ;;; syntax-entry1-probe.el --- Syntax performance census  -*- lexical-binding: t; -*-
 
 ;; Set SYNTAX_CENSUS_CASE to stx, sta, lists, sexps, partial, comment,
-;; comment-backward, indent, python, trace, python-trace or parity.  For the
+;; comment-backward, indent, python, trace, python-trace, python-edits-trace
+;; or parity.  For the
 ;; repeated rows, SYNTAX_CENSUS_N is the number of byte-compiled steps.
 ;; Run from the repository root with the baked runtime or GNU Emacs -Q.
 
@@ -88,7 +89,9 @@
   (if (not syntax-census-trace-active)
       (apply original args)
     (let ((stat (gethash name syntax-census-counts))
-          (parse (memq name '(parse-partial-sexp emacs-syntax-table-parse-partial-sexp))))
+          (parse (memq name '(parse-partial-sexp emacs-syntax-table-parse-partial-sexp)))
+          (start (and (eq name 'emacs-syntax-table--parse-interval)
+                      (aref (nth 7 args) 0))))
       (unless stat
         (setq stat (vector 0 0 0 0 0))
         (puthash name stat syntax-census-counts))
@@ -98,11 +101,16 @@
         (aset stat 1 (1+ (aref stat 1))))
       (when (and (eq name 'forward-comment) (< (car args) 0))
         (aset stat 4 (1+ (aref stat 4))))
-      (prog1 (apply original args)
+      (let ((result (apply original args)))
         (when parse
           (let ((distance (max 0 (- (point) (car args)))))
             (aset stat 2 (+ (aref stat 2) distance))
-            (aset stat 3 (max (aref stat 3) distance))))))))
+            (aset stat 3 (max (aref stat 3) distance))))
+        (when start
+          (let ((distance (- (aref result 0) start)))
+            (aset stat 2 (+ (aref stat 2) distance))
+            (aset stat 3 (max (aref stat 3) distance))))
+        result))))
 
 (defun syntax-census-trace (python)
   (if python (require 'python) (syntax-census-elisp))
@@ -121,9 +129,16 @@
     (when (fboundp name) (advice-add name :around (apply-partially #'syntax-census-record name))))
   (let ((syntax-census-trace-active t))
     (if python
-        (syntax-census-indent #'python-mode
-                              (syntax-census-python
-                               (string-to-number (or (getenv "SYNTAX_CENSUS_N") "4"))))
+        (let ((blocks (string-to-number (or (getenv "SYNTAX_CENSUS_N") "4"))))
+          (syntax-census-indent
+           #'python-mode
+           (if (eq python 'edits)
+               (with-temp-buffer
+                 (dotimes (i blocks)
+                   (insert (format "def func_%04d(items):\n" i)
+                           "    value = (\n  1 + 2\n    )\n    return value\n\n"))
+                 (buffer-string))
+             (syntax-census-python blocks))))
       (syntax-census-indent #'emacs-lisp-mode (substring syntax-census-text 0 8000))))
   (princ "function calls from-min total-parse-distance max-parse-distance backward-comments\n")
   (maphash (lambda (name counts) (prin1 (cons name (append counts nil))) (terpri))
@@ -156,5 +171,6 @@
     (pcase case-name
       ('trace (syntax-census-trace nil))
       ('python-trace (syntax-census-trace t))
+      ('python-edits-trace (syntax-census-trace 'edits))
       ('parity (syntax-census-parity))
       (_ (syntax-census-bench case-name (string-to-number (getenv "SYNTAX_CENSUS_N")))))))
