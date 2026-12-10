@@ -5913,7 +5913,9 @@ Categories, aliases and defaults can give syntax to other properties."
      ((nelisp-ov--native-properties-empty-p
        (or (and (fboundp 'buffer-base-buffer) (buffer-base-buffer buffer)) buffer))
       nil)
-     ((or (and (boundp 'default-text-properties)
+     ;; A `category' property can refer to the property list of nil.
+     ((or (get nil 'syntax-table)
+          (and (boundp 'default-text-properties)
                (memq 'syntax-table default-text-properties))
           (and (boundp 'char-property-alias-alist)
                (assq 'syntax-table char-property-alias-alist)))
@@ -5926,12 +5928,8 @@ Categories, aliases and defaults can give syntax to other properties."
                  (= (aref cached 1) tick)
                  (= (aref cached 2) lo) (= (aref cached 3) hi))
             (aref cached 4)
-          (let ((pos lo) found)
-            (while (and (< pos hi) (not (eq found 'category)))
-              (let ((plist (text-properties-at pos)))
-                (cond ((plist-member plist 'category) (setq found 'category))
-                      ((plist-member plist 'syntax-table) (setq found t))))
-              (setq pos (next-property-change pos nil hi)))
+          (let ((found (cond ((text-property-not-all lo hi 'category nil) 'category)
+                             ((text-property-not-all lo hi 'syntax-table nil) t))))
             (setq nelisp--syntax-property-cache (vector buffer tick lo hi found))
             found)))))))
 
