@@ -29,3 +29,16 @@
                     (let ((case-fold-search t))
                       (list (string-match-p "\\`[h-j]+" "Jj")
                             (string-match-p "\\`[^h-j]+" "jJ")))))
+
+(let ((subjects '("hX" "JX" "aX" "jY" "JY" "aY" "字Y"))
+      (variants '((nil "[h-j]+X") (t "[^h-j]+X")
+                  (nil "[^h-j]+X") (t "[h-j]+X")
+                  (t "[h-j]+Y") (nil "[^h-j]+Y")
+                  (t "[^h-j]+Y") (nil "[h-j]+Y"))))
+  (regexp-fresh-row
+   'packed-set-maps
+   (mapcar (lambda (variant)
+             (let ((case-fold-search (car variant))
+                   (regexp (concat "\\`" (cadr variant) "\\'")))
+               (mapcar (lambda (text) (string-match-p regexp text)) subjects)))
+           variants)))

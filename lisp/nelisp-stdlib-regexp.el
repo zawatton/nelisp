@@ -850,8 +850,9 @@ the interval and parse the opening brace as a literal."
 
 (defun nlre--ascii-set-plan (ranges classes)
   "Return default-fold ASCII bitmaps for fixed RANGES and CLASSES.
-Each plan has exact and folded bitmaps, then four lazy native maps for
-the combinations of fold and negation. Syntax-dependent sets use live tables."
+Each plan has exact and folded bitmaps, then four lazy native maps and
+four lazy packed word lists for the combinations of fold and negation.
+Syntax-dependent sets use live tables."
   (let* ((key (cons ranges classes))
          (plan (gethash key nlre--ascii-set-plans :missing)))
     (if (not (eq plan :missing)) plan
@@ -889,7 +890,7 @@ the combinations of fold and negation. Syntax-dependent sets use live tables."
               (aset plain c 1)
               (aset folded (if (and (>= c ?A) (<= c ?Z)) (+ c 32) c) 1)
               (setq c (1+ c)))))
-        (vector plain folded nil nil nil nil)))))
+        (vector plain folded nil nil nil nil nil nil nil nil)))))
 
 ;; A fast plan is either a literal, or a finite language whose every variant
 ;; ends at `\\''.  The latter covers load-history and regexp-opt file names
@@ -2761,7 +2762,7 @@ an ASCII literal are tested with the same canonical ASCII set bitmap."
 (defun nlre--nat-set-map (node)
   "Return NODE's ASCII membership map for the current compilation."
   (let* ((plan (nth 5 node))
-         (slot (and plan (= (length plan) 6)
+         (slot (and plan (>= (length plan) 6)
                     (+ (if nlre--nat-fold 4 2) (if (nth 1 node) 1 0)))))
     (or (if slot (aref plan slot) (cdr (assq node nlre--nat-set-maps)))
         (let ((map (make-vector 128 0)) (c 0))
@@ -2771,6 +2772,15 @@ an ASCII literal are tested with the same canonical ASCII set bitmap."
           (if slot (aset plan slot map)
             (push (cons node map) nlre--nat-set-maps))
           map))))
+
+(defun nlre--nat-pack-set (node map)
+  "Return MAP's packed words, caching them for NODE's shared ASCII plan."
+  (let* ((plan (nth 5 node))
+         (slot (and plan (= (length plan) 10)
+                    (+ (if nlre--nat-fold 8 6) (if (nth 1 node) 1 0)))))
+    (if slot
+        (or (aref plan slot) (aset plan slot (nlre--nat-pack map)))
+      (nlre--nat-pack map))))
 
 (defun nlre--nat-set-hf (node map)
   "Non-zero when a byte >= 128 must make the native matcher decline."
@@ -2864,7 +2874,7 @@ an ASCII literal are tested with the same canonical ASCII set bitmap."
                  (or (member "space" (nth 3 node)) (member "word" (nth 3 node))))
         (nlre--nat-decline))
       (let ((map (nlre--nat-set-map node)))
-        (cons 4 (cons (nlre--nat-set-hf node map) (nlre--nat-pack map)))))
+        (cons 4 (cons (nlre--nat-set-hf node map) (nlre--nat-pack-set node map)))))
      (t nil))))
 
 (defun nlre--nat-new-loop ()
@@ -2968,7 +2978,7 @@ an ASCII literal are tested with the same canonical ASCII set bitmap."
      ((eq tag :any)
       (apply #'nlre--nat-emit 24 nlre--nat-wide-dot-map))
      ((nlre--nat-wide-set-p node)
-      (apply #'nlre--nat-emit 24 (nlre--nat-pack (nlre--nat-set-map node))))
+      (apply #'nlre--nat-emit 24 (nlre--nat-pack-set node (nlre--nat-set-map node))))
      ((memq tag '(:lit :any :set))
       (apply #'nlre--nat-emit (nlre--nat-atom-words node)))
      ((memq tag '(:word :syntax))

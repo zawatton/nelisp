@@ -4,3 +4,4 @@
 (spaces 1)
 (edited-spaces 1 nil)
 (set-maps 1 1 (0 nil))
+(packed-set-maps ((0 nil nil nil nil nil nil) (nil nil 0 nil nil nil nil) (nil 0 0 nil nil nil nil) (0 0 nil nil nil nil nil) (nil nil nil 0 0 nil nil) (nil nil nil nil 0 0 0) (nil nil nil nil nil 0 0) (nil nil nil 0 nil nil nil)))
