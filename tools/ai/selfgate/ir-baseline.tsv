@@ -150,3 +150,4 @@ fta	1000	142915
 # lfj has no warm-up. lfs warms Japanese and English outside the measured switches.
 lfj	1	243723097	verify
 lfs	1000	1823330	verify
+nccc	30	650496	verify
