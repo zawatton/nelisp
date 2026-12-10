@@ -4757,6 +4757,72 @@ this one; `nlre--re-search-forward' stays because its native row is harvested."
             ((eq noerror t) nil)
             (t (funcall nlre--goto-char-function limit) nil)))))
 
+(defvar nlre--category-suffix-memo nil
+  "Private pattern snapshot and plan for a category followed by literal text.")
+
+(defun nlre--category-suffix-plan (regexp)
+  "Describe REGEXP's category prefix and caseless suffix, or return nil.
+REGEXP starts with a category escape. The suffix must consist entirely
+of characters that have no regexp meaning or built-in case partners."
+  (let ((memo nlre--category-suffix-memo))
+    (if (and memo (equal (car memo) regexp)) (cdr memo)
+      (let* ((repeat (eq (aref regexp 3) ?+))
+             (begin (if repeat 4 3))
+             (i begin) (n (length regexp)))
+        (while (and (< i n) (nlre--nat-caseless-p (aref regexp i)))
+          (setq i (1+ i)))
+        (let ((plan (and (> i begin) (= i n)
+                         (vector (aref regexp 2) (eq (aref regexp 1) ?C)
+                                 repeat (substring-no-properties regexp begin)))))
+          (setq nlre--category-suffix-memo (cons (copy-sequence regexp) plan))
+          plan)))))
+
+(defun nlre--category-buffer-suffix (regexp origin limit noerror)
+  "Search a category followed by a caseless literal, or return t to decline."
+  (let ((plan (nlre--category-suffix-plan regexp))
+        (buffer nelisp--current-buffer))
+    (if (or (null plan) (null buffer) (not (nlre--nat-layout-ok buffer))
+            (and case-fold-search (nlre--current-translate-table)))
+        t
+      (let* ((whole (and (= limit (1+ (aref buffer 14)))
+                         (not (aref buffer 7)) (not (aref buffer 8))))
+             (base (if whole 1 origin))
+             (text (if whole (nelisp-buffer-string buffer)
+                     (buffer-substring-no-properties origin limit)))
+             (first (- origin base)) (stop (- limit base))
+             (needle (aref plan 3)) (width (length needle))
+             (table (category-table)) (category (aref plan 0))
+             (negated (aref plan 1)) (repeat (aref plan 2))
+             (split (and (<= (+ first 1 width) stop)
+                         (nlre--literal-search needle text (1+ first))))
+             start)
+        ;; A literal occurrence is reachable only when the preceding
+        ;; character has the category. Every start in that run can reach
+        ;; the occurrence, so recover the earliest start and try it once.
+        (while (and split (<= (+ split width) stop) (null start))
+          (let ((previous (1- split)))
+            (if (eq (aref (aref table (aref text previous)) category) negated)
+                (setq split (nlre--literal-search needle text (1+ split)))
+              (setq start previous)
+              (when repeat
+                (while (and (> start first)
+                            (not (eq (aref (aref table (aref text (1- start))) category)
+                                     negated)))
+                  (setq start (1- start)))))))
+        (cond
+         (start
+          (let ((caps (nlre--match-at regexp text start stop)))
+            (if (null caps) t
+              (let ((end (+ base (cdr (aref caps 0)))))
+                (unless inhibit-changing-match-data
+                  (setq nlre--last-caps caps nlre--last-buffer buffer)
+                  (nlre--caps-offset base))
+                (funcall nlre--goto-char-function end)
+                end))))
+         ((null noerror) (signal 'search-failed (list regexp)))
+         ((eq noerror t) nil)
+         (t (funcall nlre--goto-char-function limit) nil))))))
+
 (defun nlre--re-search-forward-lisp (regexp &optional bound noerror count)
   ;; libcomp: GNU `search_command' (search.c), in its order.  COUNT is
   ;; checked as a fixnum before REGEXP is checked as a string.  The
@@ -4805,16 +4871,20 @@ this one; `nlre--re-search-forward' stays because its native row is harvested."
            (pmin (funcall nlre--point-min-function))
            (left (or count 1)) (limit (if bound (min bound pmax) pmax)) result
            (found nil) (good nil)
-           (base origin))
+           (base origin) (category-result t))
       (when (and bound (< bound origin))
         (signal 'error (list "Invalid search bound (wrong side of point)")))
-      (if (and (= (length regexp) 4) (= left 1)
-               (eq (aref regexp 0) ?\\)
-               (memq (aref regexp 1) '(?c ?C))
-               (<= 32 (aref regexp 2) 126) (eq (aref regexp 3) ?+)
-               enable-multibyte-characters
-               (not search-spaces-regexp) (not nlre--cap-track))
-          (nlre--category-buffer-plus regexp origin limit noerror)
+      (when (and (>= (length regexp) 4) (= left 1)
+                 (eq (aref regexp 0) ?\\)
+                 (memq (aref regexp 1) '(?c ?C))
+                 (<= 32 (aref regexp 2) 126)
+                 enable-multibyte-characters
+                 (not search-spaces-regexp) (not nlre--cap-track))
+        (setq category-result
+              (if (and (= (length regexp) 4) (eq (aref regexp 3) ?+))
+                  (nlre--category-buffer-plus regexp origin limit noerror)
+                (nlre--category-buffer-suffix regexp origin limit noerror))))
+      (if (not (eq category-result t)) category-result
         (let ((prepared-regexp (nlre--buffer-search-regexp regexp))
               (old-caps nlre--last-caps) (old-buffer nlre--last-buffer))
           (while (> left 0)
