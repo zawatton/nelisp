@@ -143,3 +143,6 @@ gmd	2000	65019	verify
 
 # Fresh patterned compilation on the merged r106 base (d4bcb8d67).
 rfc	360	9983848	verify
+
+# Japanese buffer category search measured on untouched r107 (8e28d640b).
+rcjb	1	64557176	verify
