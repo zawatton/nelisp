@@ -37258,6 +37258,62 @@ bytes are written into a fresh 8-byte buffer instead."
                (seq (if (= valid 3)
                         (seq (ptr-write-u64 roots 136 3) (ptr-write-u64 roots 152 3)) 0)
                     0)))))))
+    ;; A lexical one-argument predicate can return nil straight from its
+    ;; leading (commandp ARG) test. Recognize that exit in the bytecode.
+    ;; Everything after the conditional jump still belongs to the VM.
+    (defun wf_obarray_command_binding_p (guard env)
+      (let* ((stored (bf_function_cell_w (nl_vector_slot_word guard 0) env))
+             (visible (nl_vector_slot_word guard 1)))
+        ;; A typed builtin can expose its legacy form to symbol-function.
+        (or (= stored visible)
+            (and (= (logand stored 7) 6) (= (nl_val_tag stored) 20)
+                 (= (ptr-read-u64 (- stored 6) 8) visible)))))
+    (defun wf_obarray_command_guard_p (roots env)
+      (let* ((guard (ptr-read-u64 roots 160))
+             (target (ptr-read-u64 roots 40)))
+        (if (or (= (wf_obarray_vector_min_p guard 4) 0)
+                (/= (logand (ptr-read-u64 env 112) 4) 0)
+                (= (ptr-read-u64 (data-addr nl_prof_state) 8) env)
+                (/= (ptr-read-u64 (data-addr nl_thread_registry) 0) 0)
+                (/= (extern-call nl_gv_fast env (ptr-read-u64 roots 8)) 3)
+                (= (wf_obarray_command_binding_p guard env) 0)
+                (< (record-slot-count target) 4)) 0
+          (let* ((payload (+ (nl_word_payload target) 16))
+                 (code (ptr-read-u64 payload 8))
+                 (constants (ptr-read-u64 payload 16))
+                 (depth (ptr-read-u64 payload 24)))
+            (if (or (/= (ptr-read-u64 payload 0) 1029) (/= (logand code 7) 4)
+                    (/= (logand depth 3) 1) (< depth 13) (> depth 524253)
+                    (= (wf_obarray_vector_min_p constants 1) 0)
+                    (/= (nl_vector_slot_word constants 0) (nl_vector_slot_word guard 0))
+                    (< (nl_bi_strlen code) 7)) 0
+              (let* ((bytes (nl_bi_strptr code)) (exit (ptr-read-u16 bytes 4)))
+                ;; Bconstant 0, Bstack-ref1, Bcall1, Bgotoifnilelsepop,
+                ;; and a forward jump to Breturn.
+                (if (and (= (ptr-read-u32 bytes 0) #x852101c0)
+                         (>= exit 6) (< exit (nl_bi_strlen code))
+                         (= (ptr-read-u8 bytes exit) 135))
+                    (let* ((specs (extern-call nl_gv_fast env (nl_vector_slot_word guard 2)))
+                           (keys (extern-call nl_gv_fast env (nl_vector_slot_word guard 3))))
+                      (if (or (< specs 3) (< keys 3)) 0
+                        (seq (ptr-write-u64 roots 168 specs)
+                             (ptr-write-u64 roots 176 keys)
+                             1)))
+                  0)))))))
+    (defun wf_obarray_command_rejected_p (symbol roots env)
+      ;; Unbound cells are common and carry no interactive declaration.
+      ;; For other cells share commandp's classifier. It declines any case
+      ;; which still needs evaluation, so only a definite nil skips the VM.
+      (if (/= (logand symbol 7) 6) 0
+        (let* ((cell (ptr-read-u64 (- symbol 6) 24)))
+          (if (or (= cell 0) (= cell 2) (= cell 3)) 1
+            (let* ((fun (bf_commandp_resolve_w symbol env))
+                   (known (bf_commandp_common_w fun 3)))
+              (if (= known 3) 1
+                (if (= known 0)
+                    (= (bf_commandp_detail_w symbol fun (ptr-read-u64 roots 168)
+                                             (ptr-read-u64 roots 176) env) 3)
+                  0)))))))
     ;; Empty input has no prefix to match. The native slot scan has
     ;; already matched any active literal against the interned bytes.
     (defun wf_obarray_predicate_candidate_w (symbol roots env kind literal-hit)
@@ -37282,9 +37338,9 @@ bytes are written into a fresh 8-byte buffer instead."
     (defun wf_obarray_complete_predicate_w (request env)
       (let* ((base (ptr-read-u64 268436288 0))
              (slot base) (end (+ base 16777216))
-             (mark (nl_root_mark env)) (roots (nl_root_frame env 20))
+             (mark (nl_root_mark env)) (roots (nl_root_frame env 23))
              (plan (if (>= (nl_vector_length request) 5) (nl_vector_slot_word request 3) 3))
-             (kind 0) (status 0))
+             (kind 0) (status 0) (guarded 0))
         (if (= roots 0) (seq (wf_bytecode_root_exhausted) 0)
           (seq
            (wf_mapcar_root_function roots (nl_vector_slot_word request 0))
@@ -37303,6 +37359,9 @@ bytes are written into a fresh 8-byte buffer instead."
            (setq status (wf_obarray_predicate_candidate_w 3 roots env kind 0))
            (if (= status 0)
                (setq status (wf_obarray_predicate_candidate_w 7 roots env kind 0)) 0)
+           (if (and (= status 0) (= kind 2) (>= (nl_vector_length request) 6))
+               (seq (ptr-write-u64 roots 160 (nl_vector_slot_word request 5))
+                    (setq guarded (wf_obarray_command_guard_p roots env))) 0)
            (while (and (= status 0) (/= base 0) (< slot end))
              (seq
               (setq slot (wf_obarray_next_symbol_slot slot base end))
@@ -37316,9 +37375,15 @@ bytes are written into a fresh 8-byte buffer instead."
                          (if (if (= literal 3) 1
                                (>= (m5_string_search_bytes bytes (nl_bi_strptr literal)
                                                            width 0 (- length width)) 0))
-                             (setq status (wf_obarray_predicate_candidate_w
-                                           (wf_obarray_symbol bytes length roots) roots env kind
-                                           (if (= literal 3) 0 1))) 0)) 0)
+                             (let* ((symbol (wf_obarray_symbol bytes length roots)))
+                               (if (and (= guarded 1) (= (wf_obarray_command_rejected_p symbol roots env) 1)) 0
+                                 (seq
+                                  (setq status (wf_obarray_predicate_candidate_w
+                                                symbol roots env kind (if (= literal 3) 0 1)))
+                                  ;; A surviving predicate can rebind commandp,
+                                  ;; mutate its own code, or enable regexps.
+                                  (if (and (= status 0) (= guarded 1))
+                                      (setq guarded (wf_obarray_command_guard_p roots env)) 0)))) 0)) 0)
                    (setq slot (+ slot 16))) 0)))
            (let* ((result (if (= status 0)
                               (wf_cmpl_nreverse (ptr-read-u64 roots 16)) 0)))

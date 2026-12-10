@@ -217,7 +217,15 @@ primitive to distinguish standalone execution from host Emacs."
                               'emacs-minibuffer-builtins--obarray-regexps-p
                               (and completion-regexp-list
                                    (emacs-minibuffer-builtins--obarray-regexp-plan))
-                              'emacs-minibuffer-builtins--obarray-regexp-plan)))
+                              'emacs-minibuffer-builtins--obarray-regexp-plan
+                              (when (and (null completion-regexp-list)
+                                         (byte-code-function-p predicate))
+                                (let ((function (symbol-function 'commandp)))
+                                  (when (and (subrp function)
+                                             (equal (subr-name function) "commandp"))
+                                    (vector 'commandp function
+                                            'nelisp--command-implementation-specs
+                                            'nelisp--commandp-keys)))))))
            (t 1)))
          (stop (make-symbol "completion-stop"))
          matches best common multiple)

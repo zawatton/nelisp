@@ -58,3 +58,30 @@
                    t)))))
   (prin1 (list 'literal-mutation (length names) calls))
   (terpri))
+
+(let* ((completion-regexp-list nil)
+       (first (intern "par-obarray-guard-a"))
+       (second (intern "par-obarray-guard-b"))
+       (symbols (list first second))
+       (order (all-completions "" obarray (lambda (symbol) (memq symbol symbols))))
+       (saved (symbol-function 'commandp)))
+  (setq first (intern (car order)) second (intern (cadr order)))
+  (fset first (lambda () (interactive)))
+  (fset second (lambda ()))
+  (unwind-protect
+      (let* ((predicate
+              (byte-compile
+               (lambda (symbol)
+                 (and (commandp symbol)
+                      (cond
+                       ((eq symbol first)
+                        (fset 'commandp (lambda (candidate &optional _keyboard)
+                                          (eq candidate second)))
+                        t)
+                       ((eq symbol second) t))))))
+             (names (all-completions "" obarray predicate)))
+        (prin1 (list 'commandp-rebound (equal names order)))
+        (terpri))
+    (fset 'commandp saved)
+    (unintern first obarray)
+    (unintern second obarray)))
