@@ -3686,50 +3686,49 @@ keeps this off the packed result.)"
                 (inhibit-modify (aref nlre--nat-caps 0))
                 (t (nlre--nat-publish (cdr entry) 0))))))))
 
-(defun nlre--nat-sm (regexp string start max-end inhibit-modify &optional public)
+(defun nlre--nat-sm (regexp string start max-end inhibit-modify fold &optional public)
   "Run a plain native string match, returning t if the engine declines.
 INHIBIT-MODIFY requests only the start and leaves the registers untouched.
 PUBLIC enables live syntax assertions and packed whole-match results."
-  (let ((fold (and case-fold-search t)))
-    (if (or search-spaces-regexp nlre--cap-track
-            (and fold
-                 (not (and nlre--have-function-epoch
-                           (null nlre--translate-memo)
-                           (eq nelisp--current-buffer nlre--translate-memo-buffer)
-                           (eq nelisp-casetab--epoch nlre--translate-memo-epoch)
-                           (eq (nelisp--function-epoch) nlre--translate-memo-function-epoch)))
-                 (nlre--search-translate-table regexp string)))
-        t
-      (let* ((table (if fold nlre--nat-progs-fold nlre--nat-progs))
-             (last nlre--nat-last)
-             ;; Check against the private snapshot, including when REGEXP
-             ;; is the same Lisp object that populated this cache entry.
-             (entry (if (and last (eq table (aref last 0))
-                             (equal regexp (aref last 1)))
-                        (aref last 2)
-                      (nlre--nat-cache-entry regexp table fold nil nil nil))))
-        (if (null entry)
-            (if public
-                (nlre--nat-sm-assertions regexp string start max-end fold inhibit-modify)
-              t)
-          (let* ((n (length string))
-                 (limit (if max-end (max 0 (min n max-end)) n))
-                 (result (nelisp--rx-exec
-                          (car entry) string (or start 0) limit (* 2 n)
-                          (unless inhibit-modify nlre--nat-caps)
-                          (or nlre--nat-scratch
-                              (setq nlre--nat-scratch (make-string 3200000 0))))))
-            (cond
-             ((or inhibit-modify (eq result t) (null result)) result)
-             ((and public (= (cdr entry) 1))
-              ;; With captures enabled, native success both writes register
-              ;; zero and returns its span packed into a fixnum. Read the
-              ;; start before publishing, which can run variable watchers.
-              (let ((position (aref nlre--nat-caps 0)))
-                (unless (eq nlre--last-caps result)
-                  (setq nlre--last-caps result))
-                position))
-             (t (nlre--nat-publish (cdr entry) 0)))))))))
+  (if (or search-spaces-regexp nlre--cap-track
+          (and fold
+               (not (and nlre--have-function-epoch
+                         (null nlre--translate-memo)
+                         (eq nelisp--current-buffer nlre--translate-memo-buffer)
+                         (eq nelisp-casetab--epoch nlre--translate-memo-epoch)
+                         (eq (nelisp--function-epoch) nlre--translate-memo-function-epoch)))
+               (nlre--search-translate-table regexp string)))
+      t
+    (let* ((table (if fold nlre--nat-progs-fold nlre--nat-progs))
+           (last nlre--nat-last)
+           ;; Check against the private snapshot, including when REGEXP
+           ;; is the same Lisp object that populated this cache entry.
+           (entry (if (and last (eq table (aref last 0))
+                           (equal regexp (aref last 1)))
+                      (aref last 2)
+                    (nlre--nat-cache-entry regexp table fold nil nil nil))))
+      (if (null entry)
+          (if public
+              (nlre--nat-sm-assertions regexp string start max-end fold inhibit-modify)
+            t)
+        (let* ((n (length string))
+               (limit (if max-end (max 0 (min n max-end)) n))
+               (result (nelisp--rx-exec
+                        (car entry) string (or start 0) limit (* 2 n)
+                        (unless inhibit-modify nlre--nat-caps)
+                        (or nlre--nat-scratch
+                            (setq nlre--nat-scratch (make-string 3200000 0))))))
+          (cond
+           ((or inhibit-modify (eq result t) (null result)) result)
+           ((and public (= (cdr entry) 1))
+            ;; With captures enabled, native success both writes register
+            ;; zero and returns its span packed into a fixnum. Read the
+            ;; start before publishing, which can run variable watchers.
+            (let ((position (aref nlre--nat-caps 0)))
+              (unless (eq nlre--last-caps result)
+                (setq nlre--last-caps result))
+              position))
+           (t (nlre--nat-publish (cdr entry) 0))))))))
 
 (defun nlre--nat-buffer-text (b &optional eager)
   "The memoized whole text of buffer B (an unnarrowed buffer), or nil.
@@ -4098,7 +4097,7 @@ its start position, or nil.  This is either a bare `:lit'/`:any'/`:set'/
 
 (defun nlre-string-match (regexp string &optional start max-end public)
   "`string-match' through the native matcher, else the Lisp one below."
-  (let ((r (if nlre--nat-have (nlre--nat-sm regexp string start max-end nil public) t)))
+  (let ((r (if nlre--nat-have (nlre--nat-sm regexp string start max-end nil (and case-fold-search t) public) t)))
     (if (eq r t) (nlre-string-match-lisp regexp string start max-end) r)))
 
 (defun nlre--starter-program (compiled fold)
@@ -5115,11 +5114,12 @@ regexp syntax in them."
   (setq inhibit-modify (or inhibit-modify inhibit-changing-match-data))
   (unless (stringp re) (signal 'wrong-type-argument (list 'stringp re)))
   (unless (stringp s) (signal 'wrong-type-argument (list 'stringp s)))
-  (let ((quick (if (or start
-                       (and case-fold-search
-                            (not (and (> (length re) 2) (eq (aref re 0) ?\\)
-                                      (eq (aref re 1) ?`)))))
-                   t (nlre--sm-quick re s))))
+  (let* ((fold (and case-fold-search t))
+         (quick (if (or start
+                        (and fold
+                             (not (and (> (length re) 2) (eq (aref re 0) ?\\)
+                                       (eq (aref re 1) ?`)))))
+                    t (nlre--sm-quick re s))))
     (if (not (eq quick t))
         (let ((position (and (fixnump quick) (ash quick -31))))
           (unless inhibit-modify
@@ -5137,7 +5137,7 @@ regexp syntax in them."
           (signal 'args-out-of-range (list s start)))
         (when (< start 0) (setq start (+ (length s) start))))
       (let ((result (if nlre--nat-have
-                        (nlre--nat-sm re s start nil inhibit-modify t)
+                        (nlre--nat-sm re s start nil inhibit-modify fold t)
                       t)))
         (when (eq result t)
           (setq result
