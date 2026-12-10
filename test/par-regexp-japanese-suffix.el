@@ -57,3 +57,11 @@
     (let ((end (re-search-forward "\\cj+日本語" nil t)))
       (prin1 (list 'custom-fold end (and end (butlast (match-data t)))))
       (terpri))))
+
+(let ((case-fold-search nil)
+      (text "かなかなかなかなかなかなかなかなかなかなかなかな日本語終かな日本語息"))
+  (dolist (regexp '("\\(\\cj+\\)日本語終"
+                    "\\(\\sw+\\)日本語終"
+                    "\\([^ ]+\\)日本語終"))
+    (prin1 (list regexp (string-match regexp text) (match-data t)))
+    (terpri)))

@@ -2533,7 +2533,7 @@ Return end-pos or nil."
               (nth 1 nd) nlre--pattern-multibyte
               (aref s pos) (multibyte-string-p s))
              (nlre--match-list rest s (1+ pos) n)))
-       ((eq tag :star) (nlre--match-star (nth 1 nd) rest s pos n))
+       ((eq tag :star) (nlre--match-star nd rest s pos n))
        ((eq tag :bounded)
         (or (and (> (nth 2 nd) 0)
                  (nlre--match-list
@@ -2602,38 +2602,79 @@ Return end-pos or nil."
   (cond ((eq (car node) :seq) (nth 1 node))
         (t (list node))))
 
-(defun nlre--match-star (x rest s pos n)
-  "Greedy star of atom/group X then REST."
-  (if (memq (car x) '(:lit :any :set :word :space :syntax :category))
-      (let ((end pos) next result
-            (exclusive (nlre--mutually-exclusive-p x rest)))
-        ;; Fixed-width atoms have no captures or internal alternatives.
-        ;; Retain every possible split unless the first continuation
-        ;; character provably cannot be consumed by the repeated atom.
-        (if (eq (car x) :category)
-            ;; Consume the run using the same live category table. Character
-            ;; codes are already validated by reading them from the string.
-            (let ((table (category-table))
-                  (category (nth 1 x))
-                  (negated (nth 2 x))
-                  (unibyte (not (multibyte-string-p s))))
-              (while (and (nlre--can-consume-p end n)
-                          (let* ((char (aref s end))
-                                 (key (if (and unibyte (>= char 128))
-                                          (+ #x3fff00 char)
-                                        char)))
-                            (not (eq (aref (aref table key) category) negated))))
-                (setq end (1+ end))))
-          (while (setq next (nlre--match-atom1 x s end n)) (setq end next)))
-        (setq result (nlre--match-list rest s end n))
-        (unless exclusive
-          (while (and (not result) (> end pos))
-            (setq end (1- end)
-                  result (nlre--match-list rest s end n))))
-        result)
-    (or (nlre--match-list
-         (cons x (cons (list :repeat-next pos (list :star x)) rest)) s pos n)
-        (nlre--match-list rest s pos n))))
+(defun nlre--backtrack-literal (repeat rest string first end length)
+  "Try REST at proven literal positions before END, or return t to decline."
+  (let ((head rest) literal)
+    (when (and (memq (car repeat) '(:set :word :space :syntax :category))
+               (null nlre--translate-table)
+               (eq nlre--pattern-multibyte (multibyte-string-p string)))
+      (while (memq (caar head) '(:savestart :saveend))
+        (setq head (cdr head)))
+      (when (eq (caar head) :lit)
+        (let ((character (cadar head)))
+          (when (or (not nlre--fold) (nlre--nat-caseless-p character))
+            (setq literal character)))))
+    (if (null literal) t
+      (let ((needle (if (multibyte-string-p string) (string literal)
+                      (unibyte-string literal)))
+            result)
+        ;; Search from the end in bounded pieces. A dense run often succeeds
+        ;; in the first piece and need never allocate splits for the rest.
+        (while (and (> end first) (not result))
+          (let* ((start (max first (- end 64)))
+                 (text (substring-no-properties string start end))
+                 (hit (nlre--literal-search needle text 0)) splits)
+            (while hit
+              (push (+ start hit) splits)
+              (setq hit (nlre--literal-search needle text (1+ hit))))
+            (while (and splits (not result))
+              (setq result (nlre--match-list rest string (pop splits) length)))
+            (setq end start)))
+        result))))
+
+(defun nlre--retry-fixed-repeat (x rest s start end n)
+  "Try earlier splits of the fixed-width repeat when its first split fails."
+  (when (and (> end start) (not (nlre--mutually-exclusive-p x rest)))
+    (let ((result (if (> end (+ start 16))
+                      (nlre--backtrack-literal x rest s start end n)
+                    t)))
+      (when (eq result t)
+        (setq result nil)
+        (while (and (not result) (> end start))
+          (setq end (1- end)
+                result (nlre--match-list rest s end n))))
+      result)))
+
+(defun nlre--match-star (node rest s pos n)
+  "Match the greedy repeat NODE, then REST."
+  (let* ((x (nth 1 node)) (tag (car x)))
+    (if (and (not (eq tag :alt))
+             (memq tag '(:lit :any :set :word :space :syntax :category)))
+        (let ((end pos) next)
+          ;; Fixed-width atoms have no captures or internal alternatives.
+          ;; Retain every possible split unless the first continuation
+          ;; character provably cannot be consumed by the repeated atom.
+          (if (eq tag :category)
+              ;; Consume the run using the same live category table. Character
+              ;; codes are already validated by reading them from the string.
+              (let ((table (category-table))
+                    (category (nth 1 x))
+                    (negated (nth 2 x))
+                    (unibyte (not (multibyte-string-p s))))
+                (while (and (nlre--can-consume-p end n)
+                            (let* ((char (aref s end))
+                                   (key (if (and unibyte (>= char 128))
+                                            (+ #x3fff00 char)
+                                          char)))
+                              (not (eq (aref (aref table key) category) negated))))
+                  (setq end (1+ end))))
+            (while (setq next (nlre--match-atom1 x s end n)) (setq end next)))
+          (or (nlre--match-list rest s end n)
+              (nlre--retry-fixed-repeat x rest s pos end n)))
+      ;; The next repetition can reuse the same AST node.
+      (or (nlre--match-list
+           (cons x (cons (list :repeat-next pos node) rest)) s pos n)
+          (nlre--match-list rest s pos n)))))
 
 (defun nlre--mutually-exclusive-p (x rest)
   "Prove portable atom X disjoint from REST's first required literal.
@@ -4811,14 +4852,25 @@ of characters that have no regexp meaning or built-in case partners."
                   (setq start (1- start)))))))
         (cond
          (start
-          (let ((caps (nlre--match-at regexp text start stop)))
-            (if (null caps) t
-              (let ((end (+ base (cdr (aref caps 0)))))
-                (unless inhibit-changing-match-data
-                  (setq nlre--last-caps caps nlre--last-buffer buffer)
-                  (nlre--caps-offset base))
-                (funcall nlre--goto-char-function end)
-                end))))
+          (when repeat
+            ;; Greediness can move the split only within the same category
+            ;; run. Test the gap to each later literal occurrence once.
+            (let ((scan split)
+                  (next (nlre--literal-search needle text (1+ split))))
+              (while (and next (<= (+ next width) stop))
+                (while (and (< scan next)
+                            (not (eq (aref (aref table (aref text scan)) category)
+                                     negated)))
+                  (setq scan (1+ scan)))
+                (if (< scan next) (setq next nil)
+                  (setq split next
+                        next (nlre--literal-search needle text (1+ split)))))))
+          (let ((end (+ base split width)))
+            (unless inhibit-changing-match-data
+              (setq nlre--last-caps (vector (cons (+ base start) end))
+                    nlre--last-buffer buffer))
+            (funcall nlre--goto-char-function end)
+            end))
          ((null noerror) (signal 'search-failed (list regexp)))
          ((eq noerror t) nil)
          (t (funcall nlre--goto-char-function limit) nil))))))
