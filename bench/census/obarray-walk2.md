@@ -326,3 +326,26 @@ live `commandp` binding comparison bypassed, the row printed
 reproduce with a scratch source build, omit the
 `wf_obarray_command_binding_p` condition in `wf_obarray_command_guard_p`
 and run that parity fixture.
+
+## `forw` result-set comparison
+
+The clean GNU 31.1 `-Q` walk returned 39 names for `("forw")`. The
+untouched r109 dump returned 56. The `49d13a9e9` dump and the current dump
+each returned 52. All three NeLisp results contained every GNU match.
+The literal and `\\(forw\\)` agreed with and without case folding on each
+engine. The 141-versus-148 result from the initialized everyday-ops
+session did not reproduce with these startup inputs.
+
+Two of the additional clean NeLisp matches were present as symbols on
+both engines. GNU had a noninteractive autoload for
+`text-property-search-forward` and no function cell for `widget-forward`.
+The NeLisp image had already loaded the interactive definitions from
+`vendor/emacs-lisp/emacs-lisp/text-property-search.el:32` and
+`vendor/emacs-lisp/wid-edit.el:1387`. Loading those two public libraries
+on both engines equalizes those declarations.
+
+`par-obarray-forw-completion` uses the shared startup inventory after
+loading those libraries. Its fixtures include an interior substring in
+a multibyte name, an uppercase variant, a propertized name, a matching
+noncommand, and a command whose name fails the regexp. The four sorted
+GNU goldens match on untouched r109, `49d13a9e9`, and the current dump.
