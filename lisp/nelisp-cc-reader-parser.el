@@ -90,8 +90,14 @@
 
 ;;; Code:
 
+(require 'nelisp-value-width)
+
+(defconst nelisp-cc-reader-parser--radix-fast-bits
+  (- (nelisp-value-width-constant lp64 :fixnum-bits) 2)
+  "Magnitude bits admitted to the conservative native radix path.")
+
 (defconst nelisp-cc-reader-parser--source
-  '(seq
+  `(seq
 
     ;; ===========================================================
     ;; `prog2 EFFECT VAL' — side-effect sequencer.
@@ -452,7 +458,9 @@
     ;; fixnum when the value fits after all.
     (defun nelisp_reader_p_radix_value_w (payload-slot sig)
       (let* ((base (nelisp_reader_p_radix_base payload-slot))
-             (maxsig (if (= base 16) 15 (if (= base 8) 20 60))))
+             (maxsig (if (= base 16) ,(/ nelisp-cc-reader-parser--radix-fast-bits 4)
+                       (if (= base 8) ,(/ nelisp-cc-reader-parser--radix-fast-bits 3)
+                         ,nelisp-cc-reader-parser--radix-fast-bits))))
         (if (> sig maxsig)
             (nl_read_radix_or_bignum_w payload-slot base)
           (nl_imm_int (nelisp_reader_p_decode_radix payload-slot)))))
@@ -1833,8 +1841,8 @@
                  (depth (nl_vector_slot_word vec 3))
                  (depth-value (if (= (nl_val_tag depth) 2)
                                   (nl_word_payload depth) -1))
-                 (min-fixnum -2305843009213693952)
-                 (max-fixnum 2305843009213693951))
+                 (min-fixnum ,(nelisp-value-width-constant lp64 :fixnum-min))
+                 (max-fixnum ,(nelisp-value-width-constant lp64 :fixnum-max)))
             ;; GNU lread.c accepts at most six closure slots. Its ARGLIST may
             ;; be nil, a fixnum, or any cons; a boolean or other object is
             ;; invalid.

@@ -24649,7 +24649,7 @@ above this defconst for the shadow-vs-delegate rationale.")
 ;; unrelated to the Phase B add/sub/mul core, and still reader-only since
 ;; it is only ever called from the reader's own decimal-token path.
 (defconst nelisp-standalone--applyfn-bignum-helpers
-  '(;; Multiply the (pre-sized, zero-initialised) LIMB_COUNT-limb array at
+  `(;; Multiply the (pre-sized, zero-initialised) LIMB_COUNT-limb array at
     ;; LIMB_PTR by small MUL (here always the token's radix, <= 16) and add
     ;; small CARRY0 (< radix), propagating carry across the WHOLE array in
     ;; place.  Any carry left over past the last limb is dropped -- the
@@ -24721,8 +24721,10 @@ above this defconst for the shadow-vs-delegate rationale.")
             0))
          (let* ((top (nl_bignum_top_limb scratch max))
                 (count (if (< top 0) 1 (+ top 1)))
-                (bound_hi (if (= neg 1) 536870912 536870911))
-                (bound_lo (if (= neg 1) 0 4294967295)))
+                (bound_hi (if (= neg 1) ,(ash (- nelisp-standalone--fixnum-min) -32)
+                            ,(ash nelisp-standalone--fixnum-max -32)))
+                (bound_lo (if (= neg 1) ,(logand (- nelisp-standalone--fixnum-min) #xffffffff)
+                            ,(logand nelisp-standalone--fixnum-max #xffffffff))))
            (if (= (nl_bignum_mag_le_bound scratch count bound_hi bound_lo) 1)
                (nl_bignum_write_int_w scratch count neg 0)
              (nl_bignum_write_w neg scratch count 0))))))
@@ -24755,8 +24757,10 @@ above this defconst for the shadow-vs-delegate rationale.")
             0))
          (let* ((top (nl_bignum_top_limb scratch max))
                 (count (if (< top 0) 1 (+ top 1)))
-                (bound_hi (if (= neg 1) 536870912 536870911))
-                (bound_lo (if (= neg 1) 0 4294967295)))
+                (bound_hi (if (= neg 1) ,(ash (- nelisp-standalone--fixnum-min) -32)
+                            ,(ash nelisp-standalone--fixnum-max -32)))
+                (bound_lo (if (= neg 1) ,(logand (- nelisp-standalone--fixnum-min) #xffffffff)
+                            ,(logand nelisp-standalone--fixnum-max #xffffffff))))
            (if (= (nl_bignum_mag_le_bound scratch count bound_hi bound_lo) 1)
                (nl_bignum_write_int_w scratch count neg 0)
              (nl_bignum_write_w neg scratch count 0))))))
