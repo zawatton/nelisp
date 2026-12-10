@@ -448,6 +448,21 @@ bootstrap, ahead of the bundled mode definitions that create abbrev tables."
       (setq files--truename-tramp-completion
             (symbol-function 'tramp-completion-file-name-handler)))
     (with-eval-after-load 'bytecomp
+      ;; Keep the first tilde expansion off the interpreter as well as the
+      ;; verified local operations that follow it.
+      (dolist (function '(nelisp--file-name-trim-directory
+                          nelisp--file-name-environment-home
+                          nelisp--file-name-user-home
+                          nelisp--expand-file-name-tilde
+                          nelisp--expand-file-name-posix
+                          nelisp--file-name-tilde-p
+                          nelisp--expand-local-tilde
+                          nelisp--expand-local-home-file-name))
+        (let ((source (symbol-function function)))
+          (unless (byte-code-function-p source)
+            (let ((code (byte-compile source)))
+              (when (byte-code-function-p code)
+                (fset function code))))))
       (files--install-truename-dispatcher)))
   (nelisp--initialize-eln-abi)
   (nelisp--initialize-native-cache-path)

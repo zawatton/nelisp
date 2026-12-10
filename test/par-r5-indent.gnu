@@ -1,0 +1,7 @@
+("(defun greet (name)\n  (let ((prefix \"Hello\"))\n    (message \"%s, %s\" prefix name)))\n")
+("(pcase input\n  (`(,key . ,value)\n   (cons key value))\n  (_\n   nil))\n")
+("(defun wrap ()\n  ;; First line.\n  (list :a (list 1\n                 2)\n        :b 3))\n")
+("(let* ((s \"\\\"a; (b)\"))\n  (if s\n      (progn\n        (message \"yes\")\n        s)\n    nil))\n")
+("`(" 1)
+("\\`(" 3)
+("ab(" 3)

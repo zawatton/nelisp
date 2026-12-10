@@ -1,5 +1,6 @@
 (buffer-case t nil)
 (translate-switch nil 0 nil)
+(anchored-class-case-table nil 0 nil)
 (mutated-pattern 0 0 1 0 1)
 (subject-kind 0 (0 2 0 1) 1 (1 3 1 2) 0 (0 2 0 1) 1 nil)
 (failed-looking-at nil t)
