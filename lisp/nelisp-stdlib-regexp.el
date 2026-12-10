@@ -3874,38 +3874,48 @@ EAGER permits a first-search snapshot."
             (and bound (or (not (integerp bound))
                            (< bound (or (aref b 12) (1+ (aref b 13)))))))
         t
-      (let ((entry (and (> (length regexp) 0)
-                        (if literal
-                            (nlre--nat-program regexp (and case-fold-search t) t)
-                          (nlre--nat-program-syn regexp (and case-fold-search t))))))
-        (if (null entry) t
-          (let* ((blen (aref b 13))
-                 (pt (or (aref b 12) (1+ blen)))
-                 (pmax (1+ (aref b 14)))
-                 (lim (if bound (min bound pmax) pmax))
-                 (text (nlre--nat-forward-text b regexp entry pt lim)))
-            (if (null text)
-                ;; A literal search can continue in windows after an edit.
-                ;; Retrying as a quoted regexp can copy the entire buffer.
-                (if (and (> pt 1)
-                         (or literal (= (aref (car entry) (* 4 nlre--nat-header)) 9)))
-                    (nlre--nat-bsearch-window entry b pt lim regexp noerror)
-                  t)
-              (let ((r (progn
-                         (unless (= 0 (logand (aref (car entry) 8) 16)) (nlre--nat-syn-ensure))
-                         (nlre--nat-run-buffer entry b text (1- pt) (1- lim) nil))))
-                (cond
-                 ((eq r t) t)
-                 ((null r)
-                  (cond ((null noerror) (signal 'search-failed (list regexp)))
-                        ((eq noerror t) nil)
-                        (t (aset b 12 (if (= lim (1+ blen)) nil lim)) nil)))
-                 (t
-                  (nlre--nat-publish (cdr entry) 1)
-                  (setq nlre--last-buffer b)
-                  (let ((np (1+ (aref nlre--nat-caps 1))))
-                    (aset b 12 (if (= np (1+ blen)) nil np))
-                    np)))))))))))
+      (let ((size (length regexp)))
+        (cond
+         ((and (= size 4) (not literal) (eq (aref regexp 0) ?\\)
+               (memq (aref regexp 1) '(?c ?C)) (eq (aref regexp 3) ?+)
+               (<= 32 (aref regexp 2) 126) enable-multibyte-characters
+               (not nlre--cap-track))
+          (let ((pmax (1+ (aref b 14))))
+            (nlre--category-buffer-plus-cached regexp (or (aref b 12) (1+ (aref b 13)))
+                                               (if bound (min bound pmax) pmax) noerror)))
+         ((= size 0) t)
+         (t
+          (let ((entry (if literal
+                           (nlre--nat-program regexp (and case-fold-search t) t)
+                         (nlre--nat-program-syn regexp (and case-fold-search t)))))
+            (if (null entry) t
+              (let* ((blen (aref b 13))
+                     (pt (or (aref b 12) (1+ blen)))
+                     (pmax (1+ (aref b 14)))
+                     (lim (if bound (min bound pmax) pmax))
+                     (text (nlre--nat-forward-text b regexp entry pt lim)))
+		(if (null text)
+                    ;; A literal search can continue in windows after an edit.
+                    ;; Retrying as a quoted regexp can copy the entire buffer.
+                    (if (and (> pt 1)
+                             (or literal (= (aref (car entry) (* 4 nlre--nat-header)) 9)))
+			(nlre--nat-bsearch-window entry b pt lim regexp noerror)
+                      t)
+		  (let ((r (progn
+                             (unless (= 0 (logand (aref (car entry) 8) 16)) (nlre--nat-syn-ensure))
+                             (nlre--nat-run-buffer entry b text (1- pt) (1- lim) nil))))
+                    (cond
+                     ((eq r t) t)
+                     ((null r)
+                      (cond ((null noerror) (signal 'search-failed (list regexp)))
+                            ((eq noerror t) nil)
+                            (t (aset b 12 (if (= lim (1+ blen)) nil lim)) nil)))
+                     (t
+                      (nlre--nat-publish (cdr entry) 1)
+                      (setq nlre--last-buffer b)
+                      (let ((np (1+ (aref nlre--nat-caps 1))))
+			(aset b 12 (if (= np (1+ blen)) nil np))
+			np))))))))))))))
 
 (defun nlre--nat-looking-at (regexp)
   "Match a single literal directly at point, otherwise try the native program."

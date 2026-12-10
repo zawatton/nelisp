@@ -4,3 +4,4 @@
 (inhibited 2 2 (8 11) (8 11))
 (restricted 3 (2 3) nil 4 (2 3))
 (table-edits 2 nil 3 2 3)
+(after-edit 5002 5007 5007 5002 5007)

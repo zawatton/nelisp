@@ -39,3 +39,13 @@
           (prin1 (list 'table-edits initial cleared changed
                        (match-beginning 0) (match-end 0)))
           (terpri))))))
+
+(with-temp-buffer
+  (insert (make-string 5000 ?a) "日本語。尾")
+  (goto-char 5001)
+  (insert "x")
+  (let* ((origin (point))
+         (found (re-search-forward "\\cj+" nil t)))
+    (prin1 (list 'after-edit origin found (point)
+                 (match-beginning 0) (match-end 0)))
+    (terpri)))
