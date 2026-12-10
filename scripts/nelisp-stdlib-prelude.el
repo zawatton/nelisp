@@ -18450,20 +18450,23 @@ Quoted chars stop the scan.  Return nil."
     ;; GNU syntax.c:3091-3133: retain the last accepted position and
     ;; never cross BEGV.  Only a prefix can require the escape check.
     (let* ((buf nelisp--current-buffer) (beg (nelisp-point-min buf))
-           (opoint (nelisp-point buf)) (pos (1- opoint))
-           (text (and parse-sexp-lookup-properties (nelisp-buffer-string buf)))
-           (table (nelisp--syntax-current-table)))
+           (start (nelisp-point buf)) (pos (1- start))
+           (properties parse-sexp-lookup-properties)
+           (table (unless properties (nelisp--syntax-current-table)))
+           text)
       (while (and (>= pos beg)
-                  (let* ((entry (if parse-sexp-lookup-properties
-                                    (nelisp--syntax-entry-at table text pos)
+                  (let* ((entry (if properties
+                                    (syntax-after pos)
                                   (aref table (char-after pos))))
                          (code (if (consp entry) (car entry) 0)))
                     (or (= (logand code 255) 6)
                         (/= (logand code #x100000) 0)))
                   (not (nelisp--syntax-char-quoted-p
-                        table (or text (setq text (nelisp-buffer-string buf))) pos beg)))
-        (setq opoint pos pos (1- pos)))
-      (nelisp-goto-char opoint buf)
+                        (or table (setq table (nelisp--syntax-current-table)))
+                        (or text (setq text (nelisp-buffer-string buf))) pos beg)))
+        (setq pos (1- pos)))
+      (unless (= start (1+ pos))
+        (nelisp-goto-char (1+ pos) buf))
       nil)))
 
 (unless (fboundp 'with-syntax-table)
