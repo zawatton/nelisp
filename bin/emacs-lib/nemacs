@@ -897,7 +897,13 @@ EOF
 )"
 fi
 
+# Self-invocations need the same frontend that booted this editor.  The
+# standalone reader alone does not initialize the GNU batch libraries.
 OPTIONS_FORM="$(cat <<EOF
+(when (and (eq '$NEMACS_DRIVER 'nelisp)
+           (file-executable-p "$(shell_quote "$NEMACS_HOME/bin/nemacs")"))
+  (setq invocation-directory "$(shell_quote "$NEMACS_HOME/bin/")"
+        invocation-name "nemacs"))
 (setq nemacs-main-options
       (list :batch $([ "$BATCH" = "1" ] && echo t || echo nil)
             :no-banner $([ "$NO_BANNER" = "1" ] && echo t || echo nil)

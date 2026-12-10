@@ -560,11 +560,16 @@ lifetime of a Sexp value.  No `let' binding needed.")
            (ptr-write-u64 dest-slot 16 buf)
            (ptr-write-u64 dest-slot 24 n)
            dest-slot))
+    ;; Slot occupancy bytes follow the name arena.  Each slot has its own
+    ;; byte, so two insertions do not have to update a shared mask.
+    (defun nl_intern_set_occupied (base slot live)
+      (ptr-write-u8 (+ base 67108864) (sar (- slot base) 4) live))
     (defun nl_intern_insert (slot p n dest-slot buf)
       (and (nl_alloc_str_copy_loop p buf 0 n)
            (ptr-write-u64 slot 0 (+ n 1))
            (ptr-write-u64 slot 8 buf)
-           (nl_intern_write_sexp dest-slot buf n)))
+           (seq (nl_intern_set_occupied (heap-read-u64 268436288 0) slot 1)
+                (nl_intern_write_sexp dest-slot buf n))))
     ;; Plain per-occurrence buffer: used when the region is disabled and
     ;; when it is exhausted (SLOT 0 = table full, or the arena cannot take
     ;; the name).  The symbol is still correct -- `eq' compares names -- it
@@ -1106,6 +1111,7 @@ lifetime of a Sexp value.  No `let' binding needed.")
               (if (/= (heap-read-u64 slot 8) buf) 0
                 (seq (ptr-write-u64 slot 0 (logior (heap-read-u64 slot 0)
                                                    4611686018427387904))
+                     (nl_intern_set_occupied (heap-read-u64 268436288 0) slot 0)
                      (nl_symcache_forget buf n)
                      1)))))))
     (defun nl_intern_next (cursor dest-slot)

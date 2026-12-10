@@ -221,6 +221,26 @@ UID may be a numeric user ID or a login name.  Unknown users return nil."
 		(replace-regexp-in-string "&" capitalized (or name "") t t))
             (and (null uid) "unknown")))))))
 
+(defun emacs-subr-extras-initialize-user-identity ()
+  "Initialize the current user and mail identity from the running process."
+  ;; Write the dynamic bindings without adding file-wide lexical
+  ;; declarations to the concatenated bootstrap source.
+  (let ((uid (user-uid)))
+    (set 'user-login-name
+         (or (getenv "LOGNAME") (getenv "USER")
+             (condition-case nil (user-login-name uid) (file-error nil))
+             "unknown"))
+    (set 'user-full-name
+         (or (getenv "NAME")
+             (condition-case nil (user-full-name uid) (file-error nil))
+             "unknown"))
+    (set 'user-mail-address
+         (or (getenv "EMAIL")
+             (concat (symbol-value 'user-login-name) "@"
+                     (or (and (boundp 'mail-host-address)
+                              (symbol-value 'mail-host-address))
+                         (system-name)))))))
+
 ;; ---- length comparison primitives (Emacs 29+ C builtins) ----
 ;; Vendor packages (and modern subr-x users) call `length<' / `length=' /
 ;; `length>' pervasively.  For lists these walk at most LENGTH cells instead

@@ -780,6 +780,74 @@ defcustom and defun evaluation."
                 (error "Unexpected truename"))))
         (delete-directory root t)))))
 
+(when (member (getenv "SELFGATE_ROW") '("eth" "etn" "fth" "fta"))
+  (defun selfgate--tramp-home (n workload)
+    "Run WORKLOAD with the stock Tramp pair and a synthetic HOME."
+    (require 'tramp)
+    (let* ((root (make-temp-file "selfgate-tilde-" t))
+           (project (concat root "/proj/"))
+           (file (concat root "/x"))
+           (process-environment (copy-sequence process-environment))
+           (file-name-handler-alist
+            (delq nil (mapcar (lambda (entry)
+                               (when (memq (cdr entry)
+                                           '(tramp-file-name-handler
+                                             tramp-completion-file-name-handler))
+                                 entry))
+                             file-name-handler-alist))))
+      (unwind-protect
+          (progn
+            (unless (= (length file-name-handler-alist) 2)
+              (error "Expected the stock Tramp handler pair"))
+            (make-directory project)
+            (write-region "" nil file nil 'silent)
+            (setenv "HOME" root)
+            (funcall workload n file project))
+        (delete-directory root t))))
+
+  (defun selfgate-eth (n)
+    "Expand a relative name against a tilde buffer directory."
+    (selfgate--tramp-home
+     n (lambda (count _file project)
+         (let ((default-directory "~/proj/"))
+           (dotimes (_ count)
+             (setq selfgate-sink (expand-file-name "sub/a.el"))))
+         (when (and (> count 0)
+                    (not (equal selfgate-sink (concat project "sub/a.el"))))
+           (error "Unexpected tilde directory expansion")))))
+
+  (defun selfgate-etn (n)
+    "Expand a tilde name when the buffer directory is nil."
+    (selfgate--tramp-home
+     n (lambda (count file _project)
+         (let ((default-directory nil))
+           (dotimes (_ count)
+             (setq selfgate-sink (expand-file-name "~/x"))))
+         (when (and (> count 0) (not (equal selfgate-sink file)))
+           (error "Unexpected tilde name expansion")))))
+
+  (defun selfgate-fth (n)
+    "Resolve an existing file given as a tilde name."
+    (selfgate--tramp-home
+     n (lambda (count file project)
+         (let ((default-directory project)
+               (expected (file-truename file)))
+           (dotimes (_ count)
+             (setq selfgate-sink (file-truename "~/x")))
+           (when (and (> count 0) (not (equal selfgate-sink expected)))
+             (error "Unexpected tilde truename"))))))
+
+  (defun selfgate-fta (n)
+    "Resolve the same existing file given by its absolute name."
+    (selfgate--tramp-home
+     n (lambda (count file project)
+         (let ((default-directory project)
+               (expected (file-truename file)))
+           (dotimes (_ count)
+             (setq selfgate-sink (file-truename file)))
+           (when (and (> count 0) (not (equal selfgate-sink expected)))
+             (error "Unexpected absolute truename")))))))
+
 (defun selfgate-dfr (n)
   "List Elisp sources in a fixed directory of 300 files."
   (let ((directory (getenv "SELFGATE_DFRDIR")))
@@ -827,6 +895,44 @@ defcustom and defun evaluation."
     (when (> n 0)
       (unless (equal selfgate-sink '(0 345 678901 234000))
         (error "Unexpected time-subtract result")))))
+
+(defun selfgate-regexp-parity (row n)
+  "Run N byte-compiled iterations of regexp census ROW."
+  (load (expand-file-name "bench/census/regexp-parity1.el") nil t t)
+  (regexp-parity-main row n)
+  (princ "IR-ROW-COMPLETE\n"))
+
+(defun selfgate-rxb (n)
+  "Miss a raw-byte set in a short ASCII string."
+  (selfgate-regexp-parity "P2" n))
+
+(defun selfgate-rxc (n)
+  "Compile distinct literal regexps and match them."
+  (selfgate-regexp-parity "P3" n))
+
+(defun selfgate-rxf (n)
+  "Match a folded letter range."
+  (selfgate-regexp-parity "P4" n))
+
+(defun selfgate-rxk (n)
+  "Match an anchored alphanumeric class."
+  (selfgate-regexp-parity "P5" n))
+
+(defun selfgate-rxe (n)
+  "Match a cached short literal through string-match."
+  (selfgate-regexp-parity "P6" n))
+
+(defun selfgate-rxl (n)
+  "Check a literal at a fixed buffer position with looking-at."
+  (selfgate-regexp-parity "P7" n))
+
+(defun selfgate-rxm (n)
+  "Miss a literal in the entire subr.el buffer."
+  (selfgate-regexp-parity "P8" n))
+
+(defun selfgate-rxd (n)
+  "Search the subr.el buffer for leading defun forms with captures."
+  (selfgate-regexp-parity "P9" n))
 
 (defvar selfgate-native-comp-fixture)
 

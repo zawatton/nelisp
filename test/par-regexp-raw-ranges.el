@@ -1,0 +1,38 @@
+;;; par-regexp-raw-ranges.el --- Byte8 regexp ranges  -*- lexical-binding: t; -*-
+
+(let* ((pattern "[\200-\377]")
+       (partial "[\203-\251]")
+       (negated "[^\203-\251]")
+       (subjects (list "ascii" "é字" (unibyte-string 127 128 255)
+                       (concat "é" (string-to-multibyte (unibyte-string 128 201 255)))
+                       (concat (string-to-multibyte (unibyte-string 130 131)) "é"))))
+  (dolist (fold '(nil t))
+    (let ((case-fold-search fold))
+      (prin1 (list 'ranges fold
+                   (mapcar (lambda (regexp)
+                             (mapcar (lambda (text) (string-match-p regexp text)) subjects))
+                           (list pattern partial negated))))
+      (terpri)))
+  (let ((case-fold-search nil))
+    (string-match "\\(ed\\)" "seed")
+    (let ((before (match-data t)))
+      (prin1 (list 'match-data
+                   (string-match-p pattern "ascii")
+                   (string-match-p pattern (nth 2 subjects))
+                   (equal before (match-data t))))
+      (terpri))
+    (let ((mutable (copy-sequence partial))
+          (text (unibyte-string 130 131)))
+      (prin1 (list 'mutated-pattern
+                   (string-match mutable text)
+                   (progn (aset mutable 1 130) (string-match mutable text))
+                   (match-data t)))
+      (terpri))
+    (let* ((mixed "\\([ぁ-ん]+\\)\\([\200-\377]\\)")
+           (text (concat "xあい" (string-to-multibyte (unibyte-string 200)) "う")))
+      (prin1 (list 'mixed-ranges
+                   (string-match mixed text)
+                   (match-data t)
+                   (string-match-p mixed text 2)
+                   (string-match-p mixed text 3)))
+      (terpri))))

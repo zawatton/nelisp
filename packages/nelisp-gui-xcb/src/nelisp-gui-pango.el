@@ -75,6 +75,7 @@
 (defvar nelisp-gui-pango--trace-runs-shaped 0)
 (defvar nelisp-gui-pango--trace-paint-start nil)
 (defvar nelisp-gui-pango--trace-fields nil)
+(defvar nelisp-gui-pango--trace-preflight-start nil)
 (defvar nelisp-gui-pango--startup-font-realizations 0)
 (defvar nelisp-gui-pango--startup-fontset-rules nil)
 (defvar nelisp-gui-pango--startup-window-setup-start nil)
@@ -954,6 +955,11 @@ font name, whose trailing size follows GNU's point-size convention."
   "Translate the shared realized-face color vocabulary into Cairo channels."
   (cond
    ((and (consp value) (eq (car value) 'rgb)) (cdr value))
+   ((stringp value)
+    (let ((rgb (condition-case nil
+                   (nelisp-gui-pango-color-values value)
+                 (error nil))))
+      (if rgb (mapcar (lambda (channel) (/ (+ channel 128) 257)) rgb) default)))
    ((or (null value) (eq value 'default)) default)
    ((consp value)
     (let ((n (cadr value)))
@@ -1353,6 +1359,7 @@ argument mappings and encoding four doubles for every row/cursor rectangle."
          (row-height (or nelisp-gui-pango--current-row-height
                          nelisp-gui-pango-line-height))
          (layout (aref entry 1))
+         (box (cdr (assq :box face)))
          (plain-default
           (and (null face) (null font-family) (null font-size)
                nelisp-gui-pango--row-cleared
@@ -1373,6 +1380,17 @@ argument mappings and encoding four doubles for every row/cursor rectangle."
                               nelisp-gui-pango--default-background)))
         (nelisp-gui-pango--source r bg)
         (nelisp-gui-xcb-call "cairo_paint" [:void :pointer] cr))
+      (when box
+        (let* ((box-color (nelisp-gui-pango--echo-box-color box fg))
+               (edge (max 1 (if (and (listp box) (numberp (plist-get box :line-width)))
+                                (plist-get box :line-width)
+                              1))))
+          (nelisp-gui-pango--source r box-color)
+          (nelisp-gui-pango--rect r x y width edge)
+          (nelisp-gui-pango--rect r x (+ y (max 0 (- row-height edge))) width edge)
+          (nelisp-gui-pango--rect r x y edge row-height)
+          (nelisp-gui-pango--rect r (+ x (max 0 (- width edge))) y edge row-height)
+          (nelisp-gui-xcb-call "cairo_fill" [:void :pointer] cr)))
       (nelisp-gui-pango--source r fg)
       ;; Baseline is aligned across fonts, rather than each fallback top edge.
       (let* ((baseline (aref entry 2))
@@ -1402,6 +1420,21 @@ argument mappings and encoding four doubles for every row/cursor rectangle."
 (defun nelisp-gui-pango-glyph-text (glyph)
   (apply #'string (cons (emacs-redisplay-glyph-char glyph)
                         (emacs-redisplay-glyph-composition glyph))))
+
+(defun nelisp-gui-pango--echo-box-color (box foreground)
+  "Return Cairo RGB for echo-run BOX, using FOREGROUND when unspecified."
+  (let* ((value (cond ((eq box t) nil)
+                      ((listp box) (plist-get box :color))
+                      (t box)))
+         (name (cond ((stringp value) value)
+                     ((symbolp value) (symbol-name value)))))
+    (or (and name
+             (condition-case nil
+                 (let ((rgb (nelisp-gui-pango-color-values name)))
+                   (and rgb (mapcar (lambda (channel) (/ (+ channel 128) 257)) rgb)))
+               (error nil)))
+        (and value (nelisp-gui-pango--color value nil))
+        foreground)))
 
 (defun nelisp-gui-pango-glyph-face (glyph)
   "Choose painting colors from shared face and shared active region state."
@@ -3122,11 +3155,30 @@ is kept; only an unset (nil or 0) width becomes the frame's realized one."
         (cons (min left bar-x) (max right (+ bar-x bar-width)))
       (cons left right))))
 
+(defun nelisp-gui-pango--echo-face-property-p (text property length)
+  "Whether TEXT has a non-nil PROPERTY value before LENGTH."
+  (or (and (> length 0) (get-text-property 0 property text))
+      (let ((next (and (> length 0)
+                       (next-single-property-change 0 property text length))))
+        (and next (< next length) (get-text-property next property text)))))
+
+(defun nelisp-gui-pango--echo-face-properties-p (text)
+  "Whether TEXT has any `face' or `font-lock-face' values."
+  (let ((length (length text)))
+    (or (nelisp-gui-pango--echo-face-property-p text 'face length)
+        (nelisp-gui-pango--echo-face-property-p text 'font-lock-face length))))
+
 (defun nelisp-gui-pango--echo-rows (text columns &optional pixel-capacity)
   "Wrap TEXT into rows of COLUMNS display cells and PIXEL-CAPACITY."
   (let ((rows nil) (row "") (used 0) (pixel-used 0)
-        (columns (max 1 columns)))
-    (dolist (char (string-to-list text))
+        (columns (max 1 columns))
+        (index 0) (length (length text))
+        (styled (nelisp-gui-pango--echo-face-properties-p text)))
+    (while (< index length)
+      (let* ((char (aref text index))
+            (piece (if styled
+                       (substring text index (1+ index))
+                     (string char))))
       (if (= char ?\n)
           (setq rows (cons row rows) row "" used 0 pixel-used 0)
         (let* ((char-width (if (fboundp 'char-width)
@@ -3153,9 +3205,10 @@ is kept; only an unset (nil or 0) width becomes the frame's realized one."
                                 pixel-advance)))
           (when overflow
             (setq rows (cons row rows) row "" used 0 pixel-used 0))
-          (setq row (concat row (string char))
+          (setq row (concat row piece)
                 used (+ used advance)
                 pixel-used (+ pixel-used pixel-advance)))))
+      (setq index (1+ index)))
     (nreverse (cons row rows))))
 
 (defun nelisp-gui-pango--echo-display-rows
@@ -3167,6 +3220,49 @@ is kept; only an unset (nil or 0) width becomes the frame's realized one."
                 (nelisp-gui-pango--echo-rows text columns pixel-capacity))
                (t (list (truncate-string-to-width text columns))))))
     (last rows (max 1 height))))
+
+(defun nelisp-gui-pango--echo-realized-face (face)
+  "Realize echo FACE while retaining its raw background and box attributes."
+  (let* ((realized (emacs-redisplay-realize-face face))
+         (attributes (and (fboundp 'emacs-redisplay--face-resolve-spec)
+                          (emacs-redisplay--face-resolve-spec face 0 nil)))
+         (background (and attributes (plist-get attributes :background)))
+         (box (and attributes (plist-get attributes :box))))
+    (when (and background (not (eq background 'unspecified)))
+      (setq realized
+            (cons (cons :background background)
+                  (assq-delete-all :background realized))))
+    (when (and box (not (eq box 'unspecified)))
+      (setq realized
+            (cons (cons :box box) (assq-delete-all :box realized))))
+    realized))
+
+(defun nelisp-gui-pango--paint-echo-line (r line columns)
+  "Paint LINE in R, preserving any `face' or `font-lock-face' runs."
+  (let ((length (length line)))
+    (if (nelisp-gui-pango--echo-face-properties-p line)
+        (let ((position 0) (column 0))
+          (while (< position length)
+            (let* ((face (or (get-text-property position 'face line)
+                             (get-text-property position 'font-lock-face line)))
+                   (face-end (or (next-single-property-change
+                                  position 'face line length)
+                                 length))
+                   (font-lock-end (or (next-single-property-change
+                                       position 'font-lock-face line length)
+                                      length))
+                   (end (min face-end font-lock-end))
+                   (text (substring-no-properties line position end))
+                   (cells (string-width text)))
+              (when (> cells 0)
+                (nelisp-gui-pango-run
+                 r text (and face (nelisp-gui-pango--echo-realized-face face))
+                 column 0 cells))
+              (setq column (+ column cells)
+                    position end))))
+      ;; Keep the common message path to one plain run with the same
+      ;; no-property copy that was used before styled echo text was handled.
+      (nelisp-gui-pango-run r (substring-no-properties line) nil 0 0 columns))))
 
 (defun nelisp-gui-pango--paint-echo-area (r frame)
   "Paint the echo area text in FRAME's inactive minibuffer window.
@@ -3206,8 +3302,7 @@ is active; the window list leaves that window out, so draw it here."
           (cl-loop for line in rows for row-index from 0 do
                    (let ((nelisp-gui-pango--body-y-offset
                           (+ top (* row-index nelisp-gui-pango-line-height))))
-                     (nelisp-gui-pango-run r (substring-no-properties line)
-                                           nil 0 0 columns))))))))
+                     (nelisp-gui-pango--paint-echo-line r line columns))))))))
 
 (defun nelisp-gui-pango--special-glyph-pixel-width (char)
   "Return CHAR's realized default-face advance, with a cell fallback."
@@ -3561,6 +3656,38 @@ Discard stale row layouts when a cached window changes height."
   (and previous (not force-paint) (not paint-needed)
        (equal windows (mapcar #'car (car (car previous))))))
 
+(defun nelisp-gui-pango--preflight-mini-window
+    (mini active text current-height)
+  "Resize MINI before display when its text or allocation requires it.
+Skip frame geometry and pixel-width queries for an unchanged one-line mini
+window, whose resize predicate is false."
+  (when (and mini
+             (nelisp-gui-pango--mini-resize-needed-p
+              active text current-height))
+    (let* ((frame (emacs-frame-selected-frame))
+           (geometry (nelisp-gui-pango--window-geometry mini frame))
+           (text-pixels (and geometry
+                             (- (plist-get geometry :text-right)
+                                (plist-get geometry :text-left))))
+           (text-width (and text-pixels
+                            (max 1 (/ text-pixels nelisp-gui-pango-cell-width))))
+           (no-special-glyphs
+            (and (fboundp 'emacs-frame-frame-parameter)
+                 (emacs-frame-frame-parameter frame 'no-special-glyphs)))
+           (will-wrap (and active
+                           (boundp 'resize-mini-windows) resize-mini-windows
+                           t))
+           (pixel-width
+            (and text-pixels
+                 (nelisp-gui-pango--mini-preflight-pixel-width
+                  text-pixels active will-wrap no-special-glyphs))))
+      (when (emacs-redisplay--resize-mini-window-before-display
+             text-width pixel-width)
+        (setq nelisp-gui-pango-force-paint t)
+        (when (boundp 'nelisp-gui-frontend--paint-needed)
+          (setq nelisp-gui-frontend--paint-needed t))
+        t))))
+
 (defun nelisp-gui-pango-paint (r handle)
   "Paint only damaged matrix rows, restoring old and new cursor rows.
 The per-row cell maps survive unchanged paints and their positions shift
@@ -3574,11 +3701,13 @@ lazily with shared glyph rows.  Expose/resize and menu changes force repaint."
                        0 0 (emacs-frame-frame-pixel-width frame)
                        (emacs-frame-frame-pixel-height frame)
                        0.0 0.0 0.0 0.0 0.0 0.0 0.0 0.0 0.0 0.0 0.0
-                       0 nil 0 0 0)))
+                       0 nil 0 0 0 0.0 0.0)))
         nelisp-gui-pango--trace-paint-start
         (and (or (getenv "NELISP_REDISPLAY_TRACE")
                  (bound-and-true-p nemacs-main--startup-trace-on))
              (float-time))
+        nelisp-gui-pango--trace-preflight-start
+        (and nelisp-gui-pango--trace-fields (float-time))
         nelisp-gui-pango--trace-runs-shaped 0)
   (when (bound-and-true-p nemacs-main--startup-trace-on)
     (setq nelisp-gui-pango--startup-font-realizations 0
@@ -3590,40 +3719,20 @@ lazily with shared glyph rows.  Expose/resize and menu changes force repaint."
           (or emacs-redisplay--face-resolution-key
               (emacs-redisplay--face-resolution-context-key))))
    (let* ((mini (and (boundp 'emacs-minibuffer--window)
-                    emacs-minibuffer--window))
-         (frame (emacs-frame-selected-frame))
-         (geometry (and mini
-                        (nelisp-gui-pango--window-geometry
-                         mini frame)))
-         (text-pixels (and geometry
-                           (- (plist-get geometry :text-right)
-                              (plist-get geometry :text-left))))
-         (text-width (and text-pixels
-                          (max 1 (/ text-pixels nelisp-gui-pango-cell-width))))
-         (buffer (and mini (emacs-window-window-buffer mini)))
-         (active (and (boundp 'emacs-minibuffer--depth)
-                      (> emacs-minibuffer--depth 0)))
-         (text (cond (active (emacs-redisplay--buffer-string buffer))
-                     ((and (boundp 'emacs-special-buffers-echo-message)
-                           (stringp emacs-special-buffers-echo-message))
-                      emacs-special-buffers-echo-message)
-                     (t "")))
-         (no-special-glyphs (and (fboundp 'emacs-frame-frame-parameter)
-                                 (emacs-frame-frame-parameter frame 'no-special-glyphs)))
-         (will-wrap (and active
-                         (boundp 'resize-mini-windows) resize-mini-windows
-                         t))
-         (pixel-width (and text-pixels
-                           (nelisp-gui-pango--mini-preflight-pixel-width
-                            text-pixels active will-wrap no-special-glyphs))))
-     (when (and mini
-                (nelisp-gui-pango--mini-resize-needed-p
-                 active text (emacs-window-window-height mini)))
-       (when (emacs-redisplay--resize-mini-window-before-display
-              text-width pixel-width)
-         (setq nelisp-gui-pango-force-paint t)
-         (when (boundp 'nelisp-gui-frontend--paint-needed)
-           (setq nelisp-gui-frontend--paint-needed t)))))
+                     emacs-minibuffer--window))
+          (active (and (boundp 'emacs-minibuffer--depth)
+                       (> emacs-minibuffer--depth 0)))
+          (buffer (and mini (emacs-window-window-buffer mini)))
+          (text (cond (active (emacs-redisplay--buffer-string buffer))
+                      ((and (boundp 'emacs-special-buffers-echo-message)
+                            (stringp emacs-special-buffers-echo-message))
+                       emacs-special-buffers-echo-message)
+                      (t "")))
+          (mini-height (and mini (emacs-window-window-height mini))))
+     (nelisp-gui-pango--preflight-mini-window
+      mini active text mini-height))
+  (nelisp-gui-pango--trace-add-ms 31 nelisp-gui-pango--trace-preflight-start)
+  (setq nelisp-gui-pango--trace-preflight-start nil)
   (let* ((scene-start (and nelisp-gui-pango--trace-fields (float-time)))
          (frame (emacs-frame-selected-frame))
          (nelisp-gui-pango--body-y-offset
@@ -3710,6 +3819,8 @@ lazily with shared glyph rows.  Expose/resize and menu changes force repaint."
         (nelisp-gui-pango--source r nelisp-gui-pango-background)
         (nelisp-gui-xcb-call "cairo_paint" [:void :pointer] (aref r 1)))
       (nelisp-gui-pango--trace-add-ms 15 clear-start))
+    (let ((window-loop-start
+           (and nelisp-gui-pango--trace-fields (float-time))))
     (dolist (w windows)
       (when (emacs-window-leaf-p w)
         (let* ((window-setup-start
@@ -3832,7 +3943,7 @@ lazily with shared glyph rows.  Expose/resize and menu changes force repaint."
                (text-lines (and (not skip-row-loop) row-offsets
                                 (max 1 (condition-case nil
                                            (window-text-height w)
-                                         (error (- height (if mode-p 1 0)))))))
+                                         (error height)))))
                (text-bottom (and row-offsets
                                  (+ body-top header-height
                                     (* text-lines row-pixel-height))))
@@ -4274,6 +4385,15 @@ lazily with shared glyph rows.  Expose/resize and menu changes force repaint."
                                (- (aref nelisp-gui-pango--trace-fields 8)
                                   (- (aref nelisp-gui-pango--trace-fields 5)
                                      fringe-before))))))))))))))
+    )
+    (when (and window-loop-start (vectorp nelisp-gui-pango--trace-fields))
+      (let* ((fields nelisp-gui-pango--trace-fields)
+             (elapsed (* 1000.0 (- (float-time) window-loop-start)))
+             (accounted (+ (aref fields 1) (aref fields 2)
+                           (aref fields 5) (aref fields 8)
+                           (aref fields 16) (aref fields 22)
+                           (aref fields 25))))
+        (aset fields 32 (max 0.0 (- elapsed accounted)))))
     )
     (let ((save-start (and nelisp-gui-pango--trace-fields (float-time))))
       (nelisp-gui-pango--save-matrix-fingerprints

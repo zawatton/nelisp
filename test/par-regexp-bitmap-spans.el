@@ -1,0 +1,16 @@
+;;; par-regexp-bitmap-spans.el --- Regexp bitmap encoding parity -*- lexical-binding: t; -*-
+
+(let ((case-fold-search t))
+  (dolist (fixture '(("\\`\\(?:[a-c]+X\\|[a-z]+\\)Z\\'" "abcZ")
+                     ("\\`\\(?:[[:alnum:]]+\\|[^:]\\{1,3\\}\\):\\([a-z]+\\)\\'" "日本:Done")
+                     ("\\`[^:/]+@\\([^:]+\\):[^:]+\\'" "日本@東京:/tmp")
+                     ("\\`[^x].*\\'" "éx日本")))
+    (let ((hit (string-match (car fixture) (cadr fixture))))
+      (prin1 (list hit (and hit (match-data t))))
+      (terpri))))
+(let ((case-fold-search nil))
+  (dolist (n '(175 176))
+    (let* ((regexp (concat "\\`" (apply #'concat (make-list n "[a-z]")) "\\'"))
+           (hit (string-match regexp (make-string n ?m))))
+      (prin1 (list n hit (and hit (match-data t))))
+      (terpri))))
