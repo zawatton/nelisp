@@ -26,6 +26,12 @@ exact-start index used 480,895,247 Ir (26.1%), arena sweep routines used
 used 210,244,047 self Ir (11.4%). These costs favor reducing the sweep
 while preserving exact image reachability for weak keys and mutable owners.
 
+The bounced build took 1,262,529,909 Ir in that larger cloud window. The
+exact-start index alone added 30,658,276 Ir. The arena sweep and typed
+cons sweep fell by 418,638,456 and 214,464,836 Ir, respectively, with
+8,414,832 Ir in sparse-sweep bookkeeping. The dead spans were large
+enough to repay the extra index work in that run.
+
 On the smaller heap after the same four requires and three warm-up
 collections, the full-GC window rose from 445,702,764 to 446,223,009
 instructions with the bounced head. Self instructions in
@@ -34,6 +40,12 @@ though the sparse sweep needs three arena chunks and this heap has one.
 The index cost was effectively flat. The arena sweep added 158,955
 instructions and the typed cons sweep including its new empty-block probe
 added 17,407. The counter functions took 323 instructions in both runs.
+
+A separate diagnostic stopped after four edits to produce a smaller
+post-edit heap. The r108 control, bounced build and tagged-spine
+candidate measured 631,099,350, 607,725,162 and 602,329,352 Ir. The
+bounced build's survivor hook used 734,325 self Ir, while its arena and
+typed cons sweeps together saved 24,112,685 Ir.
 
 ## Designs and correctness
 
