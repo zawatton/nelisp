@@ -146,3 +146,6 @@ eth	4000	65945
 etn	4000	230315
 fth	1000	278572
 fta	1000	142537
+
+# Cold assoc-default over the GNU 31.1 stock auto-mode-alist.
+ram	1	649474731	verify
