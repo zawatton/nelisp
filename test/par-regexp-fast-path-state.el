@@ -148,4 +148,11 @@
                                (par-regexp-fast-path-search "\\c~+")
                                (let ((case-fold-search nil))
                                  (par-regexp-fast-path-search "\\c~+"))
-                               (par-regexp-fast-path-search "\\C~+")))))
+                               (par-regexp-fast-path-search "\\C~+")))
+    (let ((text (buffer-string)))
+      (set-match-data '(1 1))
+      (dolist (fold '(t nil))
+        (let* ((case-fold-search fold)
+               (start (string-match "\\c~+" text)))
+          (par-regexp-fast-path-row 'ascii-string-category-start fold start
+                                   (par-regexp-fast-path-registers)))))))

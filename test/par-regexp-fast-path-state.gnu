@@ -5,3 +5,5 @@
 (case-tables (6 6 ((marker 1 t nil) (marker 6 t nil))) (11 11 ((marker 4 t nil) (marker 11 t nil))) (6 6 ((marker 1 t nil) (marker 6 t nil))))
 (translated-category-start (10 10 ((marker 3 t nil) (marker 10 t nil))) (10 10 ((marker 3 t nil) (marker 10 t nil))) (10 10 ((marker 3 t nil) (marker 10 t nil))))
 (ascii-category-start (nil 1 (1 1)) (nil 1 (1 1)) (2 2 ((marker 1 t nil) (marker 2 t nil))) (4 4 ((marker 2 t nil) (marker 4 t nil))))
+(ascii-string-category-start t nil (1 1))
+(ascii-string-category-start nil 0 (0 1))
