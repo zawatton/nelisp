@@ -597,6 +597,18 @@ Use the live conses so direct edits to a descriptor's code are visible."
               comment-style (emacs-syntax-table--parse-comment-style raw pending)
               incomment (if (= (logand (logior raw pending) 4194304) 0) t 1))
         (when commentstop (setq done (1+ abs))))
+       ((and (>= raw 0) (< raw 4) (not stopbefore))
+        ;; Plain separators and word constituents carry no flags.  Resolve
+        ;; them before checking the remaining syntax classes.
+        (if (< raw 2)
+            (progn
+              (when (integerp tok-start)
+                (setq last-sexp tok-start last-start tok-start))
+              (setq tok-start nil))
+          (unless tok-start (setq tok-start abs))
+          (when (null syntax-property)
+            (setq i (1- (emacs-syntax-table--parse-ascii-run
+                         region ascii (1+ i) end nil))))))
        ((and (>= raw 1048576)
              (/= (logand raw 1048576) 0)
              (not (and tok-start (memq code '(2 3 6 9 10)))))
