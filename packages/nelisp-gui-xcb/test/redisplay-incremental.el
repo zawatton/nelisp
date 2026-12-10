@@ -1952,6 +1952,20 @@
                    nil nil old 80 2 3)))
       (should (= calls 1)))))
 
+(ert-deftest gui-incremental/defers-cold-mode-line-line-count-until-after-paint ()
+  "The first paint can use a cheap line estimate before exact `%l' work."
+  (let ((emacs-redisplay--ml-deferred-line-queries nil))
+    (with-temp-buffer
+      (dotimes (_ 100) (insert "line\n"))
+      (goto-char (point-max))
+      (let ((emacs-redisplay--ml-defer-cold-count t)
+            (emacs-redisplay--ml-count-is-gutter nil))
+        (should (= 1 (emacs-redisplay--ml-line (current-buffer)))))
+      (should (= 1 (length emacs-redisplay--ml-deferred-line-queries)))
+      (should (emacs-redisplay--ml-complete-deferred-line-counts))
+      (should (= 101 (emacs-redisplay--ml-line (current-buffer))))
+      (should-not emacs-redisplay--ml-deferred-line-queries))))
+
 (ert-deftest gui-incremental/cursor-only-skips-mode-eval-for-unchanged-line-number ()
   "A same-line cursor move reuses `%l' spans; a line change formats them."
   (with-temp-buffer

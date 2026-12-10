@@ -963,6 +963,16 @@ WORD, m5_fx_word_ptr for a non-symbol pointer WORD that is not a view).")
 (defconst nelisp-standalone--fx-cons-filter-multiplier -4658895280553007687
   "Mixer for the cons filter, distinct from the FX dependency bucket hash.")
 
+(defconst nelisp-standalone--fx-dependency-bits 18
+  "Index width for the four-way FX dependency table.")
+
+(defconst nelisp-standalone--fx-dependency-bytes
+  (ash 32 nelisp-standalone--fx-dependency-bits)
+  "BSS reservation for the FX dependency table.")
+
+(defconst nelisp-standalone--fx-dependency-multiplier #x13c6ef372fe94f83
+  "Golden-ratio multiplier rounded to eighths for aligned byte addresses.")
+
 (defun nelisp-standalone--driver-bss-size ()
   "Return driver BSS size including roots, loader state and catch head."
   (+ (nelisp-standalone--catch-head-offset) 8 128 32 56 96
@@ -1015,7 +1025,7 @@ WORD, m5_fx_word_ptr for a non-symbol pointer WORD that is not a view).")
      ;; FX table storage validated and watched for a structural epoch.
      16
      ;; Addresses and write masks for objects used by prepared FX entries.
-     4194304
+     nelisp-standalone--fx-dependency-bytes
      ;; Prepared FX structural mutation epoch.
      8
      ;; Direct-mapped FX table pair indices, 4096 unsigned words.
@@ -1486,17 +1496,22 @@ storage — not an arena reservation."
     (list (nelisp-link-symbol "nl_fx_cons_filter"
                               (- (nelisp-standalone--driver-bss-size)
                                  (ash 1 nelisp-standalone--fx-cons-filter-bits)
-                                 16 4194304 8 32768 65536 184
+                                 16 nelisp-standalone--fx-dependency-bytes
+                                 8 32768 65536 184
                                  (if (eq (nelisp-standalone-arena-rewrite-target) 'windows-x86_64)
                                      160 0))
                               :section 'bss :bind 'global :type 'object))
     (list (nelisp-link-symbol "nl_fx_watched_table"
-                              (- (nelisp-standalone--driver-bss-size) 16 4194304 8 32768 65536 184
+                              (- (nelisp-standalone--driver-bss-size)
+                                 16 nelisp-standalone--fx-dependency-bytes
+                                 8 32768 65536 184
                                  (if (eq (nelisp-standalone-arena-rewrite-target) 'windows-x86_64)
                                      160 0))
                               :section 'bss :bind 'global :type 'object))
     (list (nelisp-link-symbol "nl_fx_dependencies"
-                              (- (nelisp-standalone--driver-bss-size) 4194304 8 32768 65536 184
+                              (- (nelisp-standalone--driver-bss-size)
+                                 nelisp-standalone--fx-dependency-bytes
+                                 8 32768 65536 184
                                  (if (eq (nelisp-standalone-arena-rewrite-target) 'windows-x86_64)
                                      160 0))
                               :section 'bss :bind 'global :type 'object))
@@ -15572,7 +15587,7 @@ list groups retain the original leaves/default exactly."
 ;; by BOTH the baked and the reader applyfn -- they reference only cons/symbol
 ;; units present in every manifest.
 (defconst nelisp-standalone--applyfn-core-helpers
-  '((defun wf_sym_eq (name_ptr buf len)
+  `((defun wf_sym_eq (name_ptr buf len)
       (let* ((tmp_slot (alloc-bytes 32 8)) (res_slot (alloc-bytes 32 8)))
         (seq (nl_alloc_symbol buf len tmp_slot) (nelisp_eq_symbol name_ptr tmp_slot res_slot)
              (= (sexp-tag res_slot) 1))))
@@ -17672,9 +17687,13 @@ list groups retain the original leaves/default exactly."
     ;; watched address saturates the bucket and keeps the combined mask.
     ;; Entries do not root objects, and address reuse is conservative.
     (defun nl_fx_dependency_address (address)
+      ;; ADDRESS is eight-byte aligned. Use the byte-address multiplier
+      ;; so the watch and mutation paths need no preliminary shift.
       ;; Finish the byte offset before loading the table base so the
       ;; inlined address computation need not spill the intermediate hash.
-      (+ (* (shr (* (shr address 3) -7046029254386353131) 47) 32)
+      (+ (* (shr (* address ,nelisp-standalone--fx-dependency-multiplier)
+                 ,(- 64 nelisp-standalone--fx-dependency-bits))
+            32)
          (data-addr nl_fx_dependencies)))
     (defun nl_fx_dependency_matches (address mask)
       (let* ((slot (nl_fx_dependency_address address))
@@ -79490,6 +79509,18 @@ retains the checkout default. Application outputs still go to OUTPUT."
     ;; byte FOUND = character CS; HUNI 1 means one byte per character.
     (defun m5_rx_cp (tp huni found cs p)
       (if (= huni 1) p (+ cs (nl_gb_leads tp found p))))
+    ;; Width of a match at POS for [^[:ascii:]] (CLASS 0) or
+    ;; [[:nonascii:]] (CLASS 1).  The latter excludes raw 8-bit bytes.
+    (defun m5_rx_high_width (tp pos lim huni class)
+      (if (>= pos lim) 0
+        (let* ((b (heap-read-u8 tp pos)))
+          (if (< b 128) 0
+            (if (= huni 1) (if (= class 0) 1 0)
+              (if (< b 192) 0
+                (let* ((decoded (nl_gb_dec tp pos lim)))
+                  (if (< decoded 0) -2
+                    (if (if (= class 0) 0 (>= (sar decoded 3) 4194176))
+                        0 (logand decoded 7))))))))))
     ;; Run the program from word PC0 at byte POS0.  Answers the end byte, -1
     ;; (no match here; the registers are restored) or -2 (decline).
     (defun m5_rx_run (pp tp n lim pc0 pos0 sc sm huni)
@@ -79665,7 +79696,16 @@ retains the checkout default. Application outputs still go to OUTPUT."
                                                                  (setq failing 1)
                                                                (seq (setq pos (+ pos (logand decoded 7)))
                                                                     (setq pc (+ pc 4))))))))
-                                                   (setq res -2))))))))))))))))))))))
+                                                   (if (= op 27)
+                                                       (let* ((width (m5_rx_high_width
+                                                                      tp pos lim huni
+                                                                      (m5_rx_w pp (+ pc 1)))))
+                                                         (if (> width 0)
+                                                             (seq (setq pos (+ pos width))
+                                                                  (setq pc (+ pc 2)))
+                                                           (if (= width 0) (setq failing 1)
+                                                             (setq res -2))))
+                                                     (setq res -2)))))))))))))))))))))))
          res)))
     ;; PROG hay START LIMIT FLAGS(1 = only at START) CAPVEC SCRATCH; see above.
     ;; Negative LIM encodes one less than the negated backward start bound.
@@ -79722,11 +79762,17 @@ retains the checkout default. Application outputs still go to OUTPUT."
                                     (if (> lb hnb) -2
                                       (seq
                                        (if (= data 0) 0 (nl_gb_cache r start sb))
-                                       (m5_rx_scan pp tp hay start sb
+                                       (if (= (logand pflags 512) 0) 0
+                                         (if (if (< lower 0) (= (logand flags 1) 0) 0)
+                                             (let* ((first (m5_rx_next_high tp sb lb)))
+                                               ;; All skipped bytes are ASCII.
+                                               (seq (setq start (+ start (- first sb)))
+                                                    (setq sb first))) 0))
+                                       (m5_rx_scan pp tp hnb start sb
                                                    (if (>= lower 0) sb lb)
                                                    flags capw sc
                                                    (if (if (< lower 0) (/= r 0) 0) -2 lower)
-                                                   r data))))))))))))))))))))))
+                                                   r data huni))))))))))))))))))))))
     ;; Compare the packed literal probe right to left. END is the position
     ;; after the last byte of the probe. Only byte-indexed subjects use it.
     (defun m5_rx_probe (tp end count bytes fold)
@@ -79754,10 +79800,17 @@ retains the checkout default. Application outputs still go to OUTPUT."
        (while (if (< i limit) (/= (heap-read-u8 tp i) 10) 0)
          (setq i (+ i 1)))
        (+ i 1)))
-    (defun m5_rx_scan (pp tp hay start sb lb flags capw sc lower r data)
+    ;; Scan a bounded span eight bytes at a time up to its first high bit.
+    (defun m5_rx_next_high (tp i limit)
+      (seq
+       (while (if (<= (+ i 8) limit)
+                  (= (logand (ptr-read-u64 tp i) -9187201950435737472) 0) 0)
+         (setq i (+ i 8)))
+       (while (if (< i limit) (< (heap-read-u8 tp i) 128) 0)
+         (setq i (+ i 1)))
+       i))
+    (defun m5_rx_scan (pp tp hnb start sb lb flags capw sc lower r data huni)
       (let* ((rb sc)
-             (hnb (m5_strlen hay))
-             (huni (if (= (m5_unibyte_tag_p (sexp-tag hay)) 1) 1 (if (= hnb (/ flags 2)) 1 0)))
              (nreg (m5_rx_w pp 0)) (ng (m5_rx_w pp 1)) (pflags (m5_rx_w pp 2))
              (i sb) (c start) (back (if (>= lower 0) 1 0))
              (done 0) (found -1) (endb 0) (rr 0) (j 0)

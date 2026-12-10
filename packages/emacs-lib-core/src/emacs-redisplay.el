@@ -1211,6 +1211,20 @@ This API is the Phase 3.B.1 face-realize MVP per Doc 43 v2 §2.4."
           alist)))))))
 
 
+(defvar emacs-redisplay--trace-enabled nil)
+(defvar emacs-redisplay--trace-builder-details [0.0 0.0 0.0])
+
+(defmacro emacs-redisplay--trace-builder-time (index &rest body)
+  "Accumulate elapsed milliseconds in builder-detail slot INDEX around BODY."
+  (declare (indent 1) (debug t))
+  `(if emacs-redisplay--trace-enabled
+       (let ((started (float-time)))
+         (unwind-protect (progn ,@body)
+           (aset emacs-redisplay--trace-builder-details ,index
+                 (+ (aref emacs-redisplay--trace-builder-details ,index)
+                    (* 1000.0 (- (float-time) started))))))
+     (progn ,@body)))
+
 (defun emacs-redisplay-realize-face (spec)
   "Realize SPEC and account for its builder time when tracing."
   (emacs-redisplay--trace-builder-time 1
@@ -2623,6 +2637,12 @@ buffer hook.")
   "Non-nil when this buffer has local newline-index change hooks.")
 (defvar emacs-redisplay--ml-point-override nil
   "Optional point used while formatting only a cursor-dependent line span.")
+(defvar emacs-redisplay--ml-defer-cold-count nil
+  "When non-nil, defer a cold `%l' count until after the first GUI paint.")
+(defvar emacs-redisplay--ml-count-is-gutter nil
+  "Non-nil while a line number is being computed for a display gutter.")
+(defvar emacs-redisplay--ml-deferred-line-queries nil
+  "Pending exact `%l' queries as (BUFFER WINDOW POSITION) entries.")
 (defvar-local emacs-redisplay--ml-line-cache-entries nil
   "Window-specific `%l' cache entries: [WINDOW POSITION LINE CHAR-TICK MIN].")
 (defvar-local emacs-redisplay--ml-line-index nil
@@ -3010,6 +3030,11 @@ Build the index on first use and after character edits or narrowing."
 
 (defun emacs-redisplay--ml-line (buffer)
   "Line number at point in BUFFER (Doc 06 E2, %l)."
+  (when (and (bound-and-true-p nemacs-main--startup-trace-on)
+             (boundp 'nelisp-gui-frontend--startup-paint-complete)
+             (not (symbol-value 'nelisp-gui-frontend--startup-paint-complete))
+             (fboundp 'nemacs-main--startup-trace))
+    (nemacs-main--startup-trace 'LS))
   (if (emacs-redisplay--standard-buffer-p buffer)
       (progn
         (emacs-redisplay--ml-install-newline-tracking buffer)
@@ -3035,8 +3060,15 @@ Build the index on first use and after character edits or narrowing."
                   (and (= minimum 1)
                        (integerp emacs-redisplay--ml-newline-total)
                        (equal emacs-redisplay--ml-newline-tick tick)))
+                 (defer-cold
+                  (and emacs-redisplay--ml-defer-cold-count
+                       (/= position minimum)
+                       (not (and cache-valid
+                                 (or (= position (aref cache 1))
+                                     (<= (abs (- position (aref cache 1))) 256))))))
                  (line
                   (cond
+                   (defer-cold (if cache-valid (aref cache 2) 1))
                    (cache-valid
                     (cond
                      ((= position (aref cache 1))
@@ -3068,12 +3100,21 @@ Build the index on first use and after character edits or narrowing."
                     (emacs-redisplay--ml-line-from-index
                      position minimum (point-max) char-tick))
                    (t (line-number-at-pos position)))))
-            (emacs-redisplay--ml-line-cache-put
-             window position line char-tick minimum)
+            (if defer-cold
+                (let ((query (list buffer window position)))
+                  (unless (member query emacs-redisplay--ml-deferred-line-queries)
+                    (push query emacs-redisplay--ml-deferred-line-queries)))
+              (emacs-redisplay--ml-line-cache-put
+               window position line char-tick minimum)
+              (when (and (bound-and-true-p nemacs-main--startup-trace-on)
+                         (not emacs-redisplay--ml-count-is-gutter)
+                         (fboundp 'nemacs-main--startup-trace))
+                (nemacs-main--startup-trace 'L)))
             ;; Seed the total for pre-existing buffers when the first query
             ;; reaches point-max.  Later point moves use the nearby-position
             ;; cache instead of rescanning half of the buffer.
-            (when (and (= minimum 1) (= position (point-max))
+            (when (and (not defer-cold)
+                       (= minimum 1) (= position (point-max))
                        (not (and (integerp emacs-redisplay--ml-newline-total)
                                  (equal emacs-redisplay--ml-newline-tick tick))))
               (setq emacs-redisplay--ml-newline-total (1- line)
@@ -3085,6 +3126,45 @@ Build the index on first use and after character edits or narrowing."
           (when (eq (aref s i) ?\n) (setq n (1+ n)))
           (setq i (1+ i))))
       n)))
+
+(defun emacs-redisplay--ml-complete-deferred-line-counts ()
+  "Compute deferred first-paint `%l' values and invalidate mode lines."
+  (let ((queries (nreverse emacs-redisplay--ml-deferred-line-queries))
+        completed)
+    (setq emacs-redisplay--ml-deferred-line-queries nil)
+    (dolist (query queries)
+      (let ((buffer (nth 0 query))
+            (window (nth 1 query))
+            (position (nth 2 query)))
+        (when (buffer-live-p buffer)
+          (with-current-buffer buffer
+            (let ((emacs-redisplay--mode-line-window window)
+                  (emacs-redisplay--ml-point-override position)
+                  (emacs-redisplay--ml-defer-cold-count nil))
+              (emacs-redisplay--ml-line buffer)
+              (setq completed t))))))
+    (when (and (null queries)
+               (fboundp 'emacs-window-selected-window)
+               (fboundp 'emacs-window-window-buffer)
+               (fboundp 'emacs-window-point)
+               (fboundp 'emacs-window-p))
+      (let* ((window (emacs-window-selected-window))
+             (buffer (and (emacs-window-p window)
+                          (emacs-window-window-buffer window))))
+        (when (and (emacs-window-p window)
+                   buffer (buffer-live-p buffer)
+                   (with-current-buffer buffer
+                     (or (not (boundp 'line-number-mode)) line-number-mode)))
+          (with-current-buffer buffer
+            (let ((emacs-redisplay--mode-line-window window)
+                  (emacs-redisplay--ml-point-override
+                   (emacs-window-point window))
+                  (emacs-redisplay--ml-defer-cold-count nil))
+              (emacs-redisplay--ml-line buffer))))))
+    (when completed
+      (when (fboundp 'force-mode-line-update)
+        (force-mode-line-update t)))
+    completed))
 
 (defun emacs-redisplay--ml-column (buffer)
   "Return the visual column at point, including tabs and wide characters."
@@ -4654,7 +4734,17 @@ This is enabled only while a graphical pixel renderer builds its matrix;
 all other redisplay paths retain their cell-based behavior.  Results are
 memoized per face generation and font configuration."
   (when emacs-redisplay--pixel-cell-width
-      (let ((config (list emacs-redisplay--face-generation
+      (let* ((default-monospace
+              (and (boundp 'nelisp-gui-pango--default-monospace-p)
+                   (symbol-value 'nelisp-gui-pango--default-monospace-p)))
+             (ascii-monospace
+              (and default-monospace
+                   (integerp char) (<= ?\s char) (<= char ?~)
+                   (not (and buffer (boundp 'face-remapping-alist)
+                             (condition-case nil
+                                 (buffer-local-value 'face-remapping-alist buffer)
+                               (error nil))))))
+             (config (list emacs-redisplay--face-generation
                         (and (boundp 'emacs-cc-font-1--cache-generation)
                              emacs-cc-font-1--cache-generation)
                         (and (boundp 'nelisp-gui-pango--realized-font-size)
@@ -4667,14 +4757,19 @@ memoized per face generation and font configuration."
                         (and (boundp 'nelisp-gui-pango-font) nelisp-gui-pango-font)
                         (and (boundp 'nelisp-gui-pango-font-size)
                              nelisp-gui-pango-font-size)
-                        (and (boundp 'nelisp-gui-pango-dpi) nelisp-gui-pango-dpi))))
+                        (and (boundp 'nelisp-gui-pango-dpi) nelisp-gui-pango-dpi)
+                        default-monospace)))
       (unless (equal config emacs-redisplay--pixel-font-cache-key)
         (clrhash emacs-redisplay--pixel-font-cache)
         (setq emacs-redisplay--pixel-font-cache-key config
               emacs-redisplay--pixel-font-cache-config-change-count
               (1+ emacs-redisplay--pixel-font-cache-config-change-count)))
-      (let* ((key (list char face))
-             (rebuild-key (list char face))
+      ;; A generic monospace default has one advance across printable ASCII.
+      ;; Resolve it once from M per face; remapped faces keep exact per-char
+      ;; font lookup.
+      (let* ((metric-char (if ascii-monospace ?M char))
+             (key (list metric-char face))
+             (rebuild-key (list metric-char face))
              (rebuild-cached
               (and emacs-redisplay--rebuild-pixel-font-cache
                    (gethash rebuild-key emacs-redisplay--rebuild-pixel-font-cache
@@ -4686,7 +4781,8 @@ memoized per face generation and font configuration."
                        (gethash key emacs-redisplay--pixel-font-cache 'miss))))
         (if (not (eq cached 'miss))
             cached
-          (let ((value (emacs-redisplay--measure-pixel-font-1 char face buffer)))
+          (let ((value (emacs-redisplay--measure-pixel-font-1
+                        metric-char face buffer)))
             (when emacs-redisplay--rebuild-pixel-font-cache
               (puthash rebuild-key value emacs-redisplay--rebuild-pixel-font-cache))
             (puthash key value emacs-redisplay--pixel-font-cache)
@@ -7832,7 +7928,6 @@ marked so the XCB painter can repaint only their number columns."
                    (arrayp dirty))
           (fillarray dirty t))))))))
 
-(defvar emacs-redisplay--trace-enabled nil)
 (defvar emacs-redisplay--trace-pending nil)
 (defvar emacs-redisplay--trace-rows-built 0)
 (defvar emacs-redisplay--trace-rows-reused 0)
@@ -7840,18 +7935,7 @@ marked so the XCB painter can repaint only their number columns."
 (defvar emacs-redisplay--trace-rebuild-ms 0.0)
 (defvar emacs-redisplay--trace-font-lock-ms 0.0)
 (defvar emacs-redisplay--trace-overlay-ms 0.0)
-(defvar emacs-redisplay--trace-builder-details [0.0 0.0 0.0])
 
-(defmacro emacs-redisplay--trace-builder-time (index &rest body)
-  "Accumulate elapsed milliseconds in builder-detail slot INDEX around BODY."
-  (declare (indent 1) (debug t))
-  `(if emacs-redisplay--trace-enabled
-       (let ((started (float-time)))
-         (unwind-protect (progn ,@body)
-           (aset emacs-redisplay--trace-builder-details ,index
-                 (+ (aref emacs-redisplay--trace-builder-details ,index)
-                    (* 1000.0 (- (float-time) started))))))
-     (progn ,@body)))
 (defvar emacs-redisplay--trace-overlay-count 0)
 (defvar emacs-redisplay--trace-variable-height nil)
 (defvar emacs-redisplay--trace-overlay-mask 0)
@@ -9107,7 +9191,9 @@ When WIDEN is non-nil, count from the start of the complete buffer."
             ;; Reuse the mode-line newline count and nearby-position cache.
             ;; Building a sparse index for a gutter width lookup made first
             ;; paint pay an O(buffer-size) cost.
-            (emacs-redisplay--ml-line buffer))))
+            (let ((emacs-redisplay--ml-defer-cold-count nil))
+              (let ((emacs-redisplay--ml-count-is-gutter t))
+                (emacs-redisplay--ml-line buffer))))))
     (let* ((text (emacs-redisplay--buffer-string buffer))
            (limit (min (length text) (max 0 (1- pos))))
            (i 0) (line 1))

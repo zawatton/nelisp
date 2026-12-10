@@ -318,7 +318,13 @@ def main():
     final_forms = [load(args.reinit), *terminal_postload,
                    ("(when (fboundp 'nemacs-runtime-dump-reinit-prepare) "
                     f"(nemacs-runtime-dump-reinit-prepare {root}))"),
-                   "(nemacs-runtime-image-materialize-documentation)"]
+                   "(nemacs-runtime-image-materialize-documentation)",
+                   # Encoder and deunifier tables retain the data behind
+                   # these runs. Keep the bake's cache out of the saved
+                   # heap and let the first scan rebuild a table's runs.
+                   ("(when (boundp 'emacs-cc-charset--map-runs) "
+                    "(setq emacs-cc-charset--map-runs "
+                    "(make-hash-table :test 'eq :weakness 'key)))")]
     stages = [
         preload + [f"(nemacs-runtime-image-setup-paths {root})"],
         [f"(nemacs-runtime-image-load-bootstrap {root} {bundle})"],

@@ -94,6 +94,40 @@ this file.  Recognised keys:
   :home        the nemacs tree root; `load-path' entries inherited from
                another tree are moved under it at startup.")
 
+(defvar nemacs-main--startup-trace-on nil
+  "Non-nil when NEMACS_FIRST_PAINT_TRACE=1 was set at startup.\nRead once by `nemacs-main--startup-timeline-reset', so hot paths avoid `getenv'.")
+(defvar nemacs-main--startup-timeline-origin nil)
+(defvar nemacs-main--startup-timeline-seen nil)
+(defun nemacs-main--startup-timeline-reset ()
+  "Initialize the opt-in first-paint timeline for this process."
+  (setq nemacs-main--startup-timeline-origin nil
+        nemacs-main--startup-timeline-seen nil
+        nemacs-main--startup-trace-on
+        (equal (getenv "NEMACS_FIRST_PAINT_TRACE") "1"))
+  (when nemacs-main--startup-trace-on
+    (let ((started-at (getenv "NEMACS_FIRST_PAINT_STARTED_AT")))
+      (setq nemacs-main--startup-timeline-origin
+            (if (and started-at (> (string-to-number started-at) 0))
+                (string-to-number started-at)
+              (float-time))
+            nemacs-main--startup-timeline-seen (make-hash-table :test 'eq))))
+  nil)
+
+(defun nemacs-main--startup-trace (code)
+  "Print the first occurrence of CODE and elapsed milliseconds to stderr."
+  (when (bound-and-true-p nemacs-main--startup-trace-on)
+    (unless (hash-table-p nemacs-main--startup-timeline-seen)
+      (setq nemacs-main--startup-timeline-origin (float-time)
+            nemacs-main--startup-timeline-seen (make-hash-table :test 'eq)))
+    (unless (gethash code nemacs-main--startup-timeline-seen)
+      (puthash code t nemacs-main--startup-timeline-seen)
+      (princ (format "NEMACS-STARTUP|%s|%d\n" code
+                     (max 0 (round (* 1000.0
+                                      (- (float-time)
+                                         nemacs-main--startup-timeline-origin)))))
+             'external-debugging-output)))
+  nil)
+
 (defun nemacs-main-option (key &optional default)
   "Return the value of KEY in `nemacs-main-options', or DEFAULT."
   ;; Standalone NeLisp's REPL evaluator can capture top-level defvars as
@@ -2341,15 +2375,63 @@ entry, including nil, is kept as it is.  Return the dropped entries."
          (face-spec-choose (get face 'face-override-spec) frame no-match)))
     (error nil)))
 
-(defun nemacs-main--frame-face-spec-snapshot (frame)
-  "Capture the selected specs for display-conditioned faces on FRAME."
+(defun nemacs-main--frame-face-spec-snapshot (frame &optional faces)
+  "Capture selected specs for display-conditioned faces on FRAME.
+FACES limits the snapshot to an explicitly supplied list when non-nil."
   (when (and (fboundp 'face-list) (fboundp 'face-spec-choose))
     (let (snapshot)
-      (dolist (face (face-list))
+      (dolist (face (or faces (face-list)))
         (when (nemacs-main--face-has-display-condition-p face)
           (push (cons face (nemacs-main--face-spec-selection face frame))
                 snapshot)))
       (nreverse snapshot))))
+
+(defun nemacs-main--collect-face-names (spec faces)
+  "Add named faces found in SPEC to FACES and return the result."
+  (cond
+   ((and (symbolp spec) (fboundp 'facep) (facep spec))
+    (unless (memq spec faces) (push spec faces)))
+   ((consp spec)
+    (setq faces (nemacs-main--collect-face-names (car spec) faces))
+    (setq faces (nemacs-main--collect-face-names (cdr spec) faces)))
+   ((and (vectorp spec) (not (stringp spec)))
+    (dotimes (index (length spec))
+      (setq faces (nemacs-main--collect-face-names (aref spec index) faces))))
+   )
+  faces)
+
+(defun nemacs-main--initial-xcb-visible-faces ()
+  "Return the named faces that can appear in the selected XCB viewport."
+  (let* ((window (and (fboundp 'emacs-window-selected-window)
+                      (emacs-window-selected-window)))
+         (buffer (and window (emacs-window-window-buffer window)))
+         (start (and window (fboundp 'emacs-window-window-start)
+                     (emacs-window-window-start window)))
+         (width (and window (max 1 (emacs-window-window-width window))))
+         (height (and window (max 1 (emacs-window-window-height window))))
+         (faces '(default mode-line mode-line-active mode-line-inactive
+                  cursor fringe vertical-border region highlight
+                  line-number line-number-current-line line-number-major-tick
+                  line-number-minor-tick header-line minibuffer-prompt)))
+    (setq faces (cl-remove-if-not (lambda (face) (and (fboundp 'facep) (facep face)))
+                                  faces))
+    (when (and buffer (buffer-live-p buffer) width height)
+      (with-current-buffer buffer
+        (save-excursion
+          (goto-char (max (point-min) (min (or start (point-min)) (point-max))))
+          (dotimes (_ height)
+            (let ((limit (min (point-max) (+ (point) width))))
+              (while (< (point) limit)
+                (setq faces
+                      (nemacs-main--collect-face-names
+                       (get-char-property (point) 'face buffer) faces)
+                      faces
+                      (nemacs-main--collect-face-names
+                       (get-char-property (point) 'font-lock-face buffer) faces))
+                (forward-char 1)))
+            (when (< (point) (point-max))
+              (forward-line 1))))))
+    (nreverse faces)))
 
 (defun nemacs-main--recalc-changed-frame-face-specs (frame snapshot)
   "Recalculate faces whose selected spec changed since SNAPSHOT on FRAME."
@@ -2367,8 +2449,9 @@ entry, including nil, is kept as it is.  Return the dropped entries."
             (error nil)))))
     (nreverse changed)))
 
-(defun nemacs-main--recalc-xcb-frame-face-specs (frame shared-frame)
-  "Recalculate face specs that change from provisional mono to XCB color."
+(defun nemacs-main--recalc-xcb-frame-face-specs (frame shared-frame &optional faces)
+  "Recalculate face specs that change from provisional mono to XCB color.
+FACES limits the pass when the first visible viewport is being prepared."
   (when (and shared-frame (fboundp 'emacs-frame-modify-frame-parameters)
              (fboundp 'face-spec-recalc))
     (when (fboundp 'emacs-frame-builtins-install-public-frame-queries)
@@ -2411,7 +2494,7 @@ entry, including nil, is kept as it is.  Return the dropped entries."
               (emacs-frame-modify-frame-parameters
                shared-frame '((display-type . mono)))
               (setq snapshot
-                    (nemacs-main--frame-face-spec-snapshot frame))
+                    (nemacs-main--frame-face-spec-snapshot frame faces))
               ;; The transition itself may query face specs; do not let it
               ;; observe mono answers from the scoped memo table.
               (clrhash match-cache)
@@ -2583,15 +2666,19 @@ entry, including nil, is kept as it is.  Return the dropped entries."
       (nemacs-main--prepare-xcb-fringe-face))
     (nemacs-init batch-p (nemacs-main--startup-arguments)
                  (nemacs-main-option :frontend))
+    (nemacs-main--startup-trace 'I)
     ;; Face specs loaded by init or command-line loads were not present during
-    ;; the preflight. Re-select only specs that differ from the provisional
-    ;; mono display before the GUI frontend enters its event loop.
+    ;; the preflight. Re-select only faces visible in the first viewport before
+    ;; its paint; the full display-conditioned face pass can follow that paint.
     (when (and (not batch-p)
                (eq (nemacs-main-option :frontend) 'xcb)
                (fboundp 'selected-frame)
                (fboundp 'emacs-frame-selected-frame))
+      (nemacs-main--startup-trace 'VS)
       (nemacs-main--recalc-xcb-frame-face-specs
-       (selected-frame) (emacs-frame-selected-frame)))))
+       (selected-frame) (emacs-frame-selected-frame)
+       (nemacs-main--initial-xcb-visible-faces))
+      (nemacs-main--startup-trace 'VE))))
 
 (defun nemacs-main-status-banner ()
   "Return a one-line status string suitable for the bottom of the screen."
@@ -2617,7 +2704,10 @@ entry, including nil, is kept as it is.  Return the dropped entries."
   (emacs-init-load-command-features)
   (nemacs-main--init-keymap)
   (nemacs-main--add-frontend-directory)
-  (require nemacs-main-gui-frontend-feature)
+  ;; The build leaves byte code beside the frontend sources; never let a
+  ;; stale copy shadow an edited source.
+  (let ((load-prefer-newer t))
+    (require nemacs-main-gui-frontend-feature))
   (when (fboundp 'nelisp-gui-frontend-open)
     (nelisp-gui-frontend-open)))
 
@@ -2634,6 +2724,7 @@ so `C-x C-c' / `C-c C-q' route to `nemacs-kill', and then defers
 the read loop to host Emacs's command loop (= no nested loop).
 Under nelisp driver the substrate's own `nemacs-main--event-loop'
 takes over and dispatches TUI events directly."
+  (nemacs-main--startup-timeline-reset)
   ;; Before anything is required: the inherited `load-path' still names the
   ;; reader's and the heap's build trees.
   (nemacs-main--relocate-load-path (nemacs-main-option :home))
