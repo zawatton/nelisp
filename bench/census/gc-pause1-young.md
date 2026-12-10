@@ -78,6 +78,42 @@ spine uses the existing routines for weak metadata and non-image tails.
 Exact-start construction still reads every header. The next design should
 reduce visits to dead headers while retaining the small-heap cost. Measure
 both the validated `gcl` window and the automatic collections during
-the edit loop. Exercise live roots between dead runs, weak keys, raw and
-interior pointers, and repeated collection. The first pause goal is
-300 ms in the command suite, followed by 100 ms.
+typing. Exercise live roots between dead runs, weak keys, raw and
+interior pointers, and repeated collection.
+
+## Typing pause and RSS targets
+
+The primary target is the worst automatic GC pause in `MAX-PAUSE`. Bring
+it below 100 ms first, then to at most 50 ms for typing criterion 5. Compare
+with native GNU Emacs 31.1 on the same CPU. Track command p99 and collection
+count alongside the maximum. Keep `gcl` for the cost of a full collection
+on the post-edit heap. Neither total instructions nor command p99 can
+substitute for the worst pause.
+
+The fixture runs 5,000 `self-insert-command` calls in a font-locked Org
+buffer. Each command has an undo boundary and a post-command hook that
+refreshes fontification near point and builds temporary strings and lists.
+Two setup collections run before timing. Both runtimes keep their default
+`gc-cons-threshold` and `gc-cons-percentage`. The row measures the largest
+`gc-elapsed` delta across consecutive command boundaries, with command p99
+by nearest rank. If multiple collections land in one command interval,
+its delta is their sum and bounds the individual pauses from above. A run
+with zero measured collections cannot exercise the budget.
+
+Run the row with a baked dump and the native GNU reference. Set
+`SELFGATE_CPUS` to the same isolated CPU across matched runs. Omit the
+budget argument for measurements alone, or set `SELFGATE_MAX_PAUSE=1`
+when running `lane-selfgate.sh` to include both measurements in its receipt.
+
+```sh
+tools/ai/selfgate/max-pause.sh target/nelisp build/nemacs-runtime.dump \
+  /path/to/emacs-31.1 --budget-ms 50
+```
+
+For each allocator or GC candidate, compare total process RSS during the
+same long session against the untouched base. Sample after warm-up, across
+successive active windows, and after an idle interval. Check peak and
+steady RSS and look for a rising baseline over repeated windows with
+ordinary undo and automatic GC enabled. A design that defers reclamation
+must show that allocation or idle work drains the backlog without moving
+the pause to a later command or increasing long-session RSS.

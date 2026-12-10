@@ -26,6 +26,8 @@
 #   ir       every row in tools/ai/selfgate/ir-baseline.tsv (row sk loads a
 #            generated Japanese UTF-8 source fixture) stays within
 #            +0.3% of its baseline Ir; every TARGET_ROW drops below baseline
+#   MAX-PAUSE  with SELFGATE_MAX_PAUSE=1, report native Org typing latency
+#              and GC pauses against the GNU oracle
 #
 # The receipt is written to bench/selfgate/receipt.txt.  Commit it alone, as
 # the last commit, before pushing:
@@ -269,6 +271,16 @@ while IFS=$'\t' read -r row n baseline policy; do
 done < tools/ai/selfgate/ir-baseline.tsv
 for t in $targets; do grep -q "^$t	" "$irtab" || fail "ir: target $t is not a row in ir-baseline.tsv"; done
 note "ir rows: $(awk -F'\t' '{printf "%s %s%% ", $1, $4}' "$irtab")"
+
+# --- MAX-PAUSE -------------------------------------------------------------
+if [ "${SELFGATE_MAX_PAUSE:-0}" = 1 ]; then
+  if pauses=$(SELFGATE_CPUS=$cpus tools/ai/selfgate/max-pause.sh \
+      target/nelisp build/nemacs-runtime.dump "$emacs"); then
+    while IFS= read -r row; do note "$row"; done <<< "$pauses"
+  else
+    fail "MAX-PAUSE did not record a complete comparison"
+  fi
+fi
 
 # --- receipt -----------------------------------------------------------------
 {
