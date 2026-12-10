@@ -1,244 +1,241 @@
 selfgate-receipt v1
 status: FAIL
-tree: 48dc93dcc1772a252d7b48dbfb0e5373a0306651
-commit: f728f982c3de3eaa66b15d6aa63682592287f778
-base: 8e28d640b36819c2d3b341b7ed07f68ed0c10808
+tree: b0c4510507efb214e99e61adb3309607c51d77cf
+commit: f9da33bb6c6fcf4f7733e5139366c50be504ff65
+base: 72231b6317772dd43273b6ec8deebe19426bf713
 targets: gcl
-date: 2026-12-10T06:54Z
+date: 2026-12-10T18:30Z
 ok vendor
 ok rust
 ok pins
 ok goldens (2 checked with GNU Emacs 31.1)
-ok par (ROWS=362 MATCH=359)
+FAIL par: rows failing that pass on the base: par-fxenv par-native-comp-async-responsive par-r96-dired-timestamps
 ok bare boot (bare-cl-subseq bare-compile-nelc bare-compile-neln)
-ok size (payload 11940250, base 12142181, delta -201931)
+ok size (payload 11985916, base 12142181, delta -156265)
 ok unsafe (4 <= base 4)
-FAIL ir: fa +0.31% (136170 vs 135747 Ir), limit +0.3%
-FAIL ir: efd +0.74% (29012 vs 28798 Ir), limit +0.3%
-FAIL ir: cmdp +0.77% (20606430 vs 20448469 Ir), limit +0.3%
-FAIL ir: gcf +1.82% (549362204 vs 539531488 Ir), limit +0.3%
-ir rows: mapc -0.00% la +0.06% vp -0.08% hp -0.07% sm +0.02% dv -0.02% fa +0.31% sl -0.05% pe -0.03% native-fx +0.00% df -0.01% rd -0.00% ri +0.00% sf -0.01% mc +0.00% bs -0.08% pp -0.05% fs -0.02% fl -0.01% jp +0.00% js -0.00% sk -0.64% cs +0.00% fw -0.22% bw -0.22% cap -0.01% wtb -0.00% blv +0.00% dfv +0.00% wlp +0.00% to +0.01% spp +0.00% cmps -0.06% csv +0.06% gcp -0.01% cup -0.01% ucj +0.00% pbs -0.03% pbb -0.05% ac -0.01% ap -0.05% cb +0.00% fx +0.00% sps +0.11% aca +0.13% apr +0.03% fne -0.03% smf +0.00% smg +0.00% dcl +0.00% dcl-eval -0.00% dcl-elc -0.06% tadd +0.00% tsub +0.00% cpt -0.00% cpl -0.00% cic +0.09% cob -0.00% rmj -0.02% rmj4 +0.01% rcj -0.01% pps -0.00% ppc +0.02% dvr +0.00% dcn +0.00% sfa +0.00% fss +0.00% fxw -1.01% tbi -0.01% fxi -0.14% ad +0.00% cdv -0.01% cdf -0.00% cdl -0.15% trl -0.25% rhk -0.00% efd +0.74% efh -0.48% ftr -10.59% dfr -2.59% sle -0.13% eld -0.37% cdr -0.02% md5l -0.02% maw +0.00% cmdp +0.77% fsx +0.01% mle -0.01% ld400 -0.24% ld1 -4.16% rqtr -1.22% ldsw -30.02% ldn1 -0.08% ncfib -0.01% nclst -0.32% gcf +1.82% gct -0.01% sbr -0.01% nas -0.39% prl -0.02% gcl -30.76% 
+FAIL ir: fa +0.31% (136388 vs 135964 Ir), limit +0.3%
+FAIL ir: cmdp +1.17% (14239584 vs 14074289 Ir), limit +0.3%
+FAIL ir: gcf +1.33% (556564236 vs 549284358 Ir), limit +0.3%
+FAIL ir: cmw +0.56% (231981708 vs 230698866 Ir), limit +0.3%
+FAIL ir: acw +2.76% (90784199 vs 88347925 Ir), limit +0.3%
+FAIL ir: target gcl did not drop (1475866632 vs 543990689 Ir)
+ir rows: mapc -0.00% la +0.01% vp +0.08% hp +0.07% sm +0.02% dv -0.01% fa +0.31% sl +0.00% pe -0.05% native-fx +0.00% df +0.00% rd +0.00% ri +0.00% sf +0.00% mc -0.00% bs -0.00% pp -0.01% fs +0.01% fl +0.01% jp -0.00% js +0.00% sk -0.68% cs +0.00% fw -0.04% bw -0.03% cap +0.01% wtb +0.00% blv -0.01% dfv +0.00% wlp +0.00% to +0.01% spp +0.01% cmps -0.06% csv -0.00% gcp +0.00% cup +0.00% ucj -0.01% pbs -0.00% pbb -0.01% ac +0.00% ap +0.00% cb +0.15% fx +0.00% sps +0.03% aca +0.14% apr +0.03% fne +0.00% smf +0.00% smg +0.00% dcl -0.00% dcl-eval -0.02% dcl-elc -0.09% tadd +0.00% tsub -0.00% cpt -0.00% cpl +0.01% cic -0.04% cob -0.00% rmj +0.01% rmj4 -0.00% rcj +0.01% pps +0.00% ppc +0.01% dvr +0.00% dcn +0.00% sfa +0.00% fss -0.00% fxw +0.02% tbi +0.03% fxi +0.00% ad +0.00% cdv -0.06% cdf -0.01% cdl -0.15% trl -0.24% rhk +0.00% efd +0.10% efh +0.05% ftr -10.37% dfr -2.62% sle -0.00% eld -0.35% cdr -0.00% md5l +0.00% maw -3.22% cmdp +1.17% fsx +0.00% mle +0.00% ld400 -0.16% ld1 -4.06% rqtr -0.11% ldsw -62.94% ldn1 -0.19% ncfib -0.07% nclst +0.05% gcf +1.33% gct -0.03% sbr -0.00% nas +0.10% prl -0.00% maw2 -0.79% cmw +0.56% acw +2.76% acf +0.06% rxb -0.25% rxc +0.06% rxf +0.00% rxk +0.00% rxe +0.00% rxl +0.00% rxm +0.01% rxd +0.01% rsr +0.00% rcjs -0.00% smd -0.01% gmd +0.00% rfc +0.01% rcjb +0.01% eth -5.20% etn -4.23% fth -8.55% fta -11.08% gcl +171.30%
 ir-table:
-  mapc	81173	81170	-0.00
-  la	62383	62420	+0.06
-  vp	1300	1299	-0.08
-  hp	1339	1338	-0.07
-  sm	12836	12838	+0.02
-  dv	8373	8371	-0.02
-  fa	135747	136170	+0.31
-  sl	1916	1915	-0.05
-  pe	462558	462411	-0.03
-  native-fx	3387	3387	+0.00
-  df	614255	614204	-0.01
-  rd	37574723008	37574719890	-0.00
-  ri	1897148810	1897151484	+0.00
-  sf	766114950	766073365	-0.01
-  mc	363143045	363144233	+0.00
-  bs	97634248	97560589	-0.08
-  pp	14986056	14978929	-0.05
-  fs	241916058	241866277	-0.02
-  fl	1263333347	1263202086	-0.01
-  jp	151448846	151448883	+0.00
-  js	84919515	84916373	-0.00
-  sk	793082959	787979362	-0.64
-  cs	14794	14794	+0.00
-  fw	39653	39566	-0.22
-  bw	39974	39887	-0.22
-  cap	788619	788569	-0.01
-  wtb	1469027	1469020	-0.00
-  blv	14539	14539	+0.00
-  dfv	12892	12892	+0.00
-  wlp	12063	12063	+0.00
-  to	7842	7843	+0.01
-  spp	11208	11208	+0.00
-  cmps	51469	51438	-0.06
-  csv	125152	125224	+0.06
-  gcp	41201	41196	-0.01
-  cup	47295	47291	-0.01
-  ucj	7999	7999	+0.00
-  pbs	676385	676187	-0.03
-  pbb	12764117	12757309	-0.05
-  ac	7092	7091	-0.01
-  ap	2047	2046	-0.05
-  cb	679	679	+0.00
-  fx	4022	4022	+0.00
-  sps	99450	99558	+0.11
-  aca	479569156	480171562	+0.13
-  apr	10777319	10780246	+0.03
-  fne	82035	82013	-0.03
-  smf	14225	14225	+0.00
-  smg	21494	21494	+0.00
-  dcl	1888107	1888107	+0.00
-  dcl-eval	2574227	2574173	-0.00
-  dcl-elc	95420304	95366912	-0.06
-  tadd	85320	85320	+0.00
-  tsub	81426	81430	+0.00
-  cpt	26103760	26102912	-0.00
-  cpl	18854269	18853425	-0.00
-  cic	9406034	9414621	+0.09
-  cob	405622197	405607850	-0.00
-  rmj	31180359	31174801	-0.02
-  rmj4	124593031	124600828	+0.01
-  rcj	35414744	35409912	-0.01
-  pps	30742848	30742659	-0.00
-  ppc	61806937	61817951	+0.02
-  dvr	19285	19285	+0.00
-  dcn	19386	19386	+0.00
-  sfa	162075	162075	+0.00
-  fss	445642	445642	+0.00
-  fxw	23591304	23354210	-1.01
-  tbi	16043588	16042712	-0.01
-  fxi	196139293	195869778	-0.14
-  ad	45100	45100	+0.00
-  cdv	125111	125103	-0.01
-  cdf	562217	562209	-0.00
-  cdl	125946412	125752249	-0.15
-  trl	265692416	265038276	-0.25
-  rhk	190055	190049	-0.00
-  efd	28798	29012	+0.74
-  efh	33037	32880	-0.48
-  ftr	121591	108709	-10.59
-  dfr	1033095	1006371	-2.59
-  sle	5340491	5333654	-0.13
-  eld	15327065	15270328	-0.37
-  cdr	119767	119747	-0.02
-  md5l	42585580	42576562	-0.02
-  maw	53062442	53064784	+0.00
-  cmdp	20448469	20606430	+0.77
-  fsx	644575217	644615793	+0.01
-  mle	8361132	8360220	-0.01
-  ld400	23852259	23795797	-0.24
-  ld1	1283792	1230365	-4.16
-  rqtr	1555310269	1536369245	-1.22
-  ldsw	1561567	1092784	-30.02
-  ldn1	4011671605	4008311652	-0.08
-  ncfib	165841227	165832045	-0.01
-  nclst	2713545	2704846	-0.32
-  gcf	539531488	549362204	+1.82
-  gct	235219807	235203496	-0.01
-  sbr	4765203	4764782	-0.01
-  nas	145182	144617	-0.39
-  prl	921844200	921701181	-0.02
-  gcl	1835244271	1270778968	-30.76
+  mapc	81165	81164	-0.00
+  la	61863	61872	+0.01
+  vp	1298	1299	+0.08
+  hp	1337	1338	+0.07
+  sm	11122	11124	+0.02
+  dv	8363	8362	-0.01
+  fa	135964	136388	+0.31
+  sl	1914	1914	+0.00
+  pe	462170	461955	-0.05
+  native-fx	3386	3386	+0.00
+  df	614169	614190	+0.00
+  rd	37574691581	37574761721	+0.00
+  ri	1897153767	1897156491	+0.00
+  sf	766135520	766136869	+0.00
+  mc	361340905	361339996	-0.00
+  bs	94142627	94142362	-0.00
+  pp	13496296	13494912	-0.01
+  fs	238273197	238287666	+0.01
+  fl	1177971096	1178049225	+0.01
+  jp	151058955	151058502	-0.00
+  js	84156157	84159614	+0.00
+  sk	792216564	786859114	-0.68
+  cs	14793	14793	+0.00
+  fw	39611	39597	-0.04
+  bw	39934	39924	-0.03
+  cap	788433	788544	+0.01
+  wtb	1468367	1468372	+0.00
+  blv	14539	14538	-0.01
+  dfv	12891	12891	+0.00
+  wlp	12062	12062	+0.00
+  to	7841	7842	+0.01
+  spp	11207	11208	+0.01
+  cmps	51458	51426	-0.06
+  csv	125040	125036	-0.00
+  gcp	41197	41197	+0.00
+  cup	47293	47293	+0.00
+  ucj	7998	7997	-0.01
+  pbs	675748	675728	-0.00
+  pbb	12784135	12783070	-0.01
+  ac	7090	7090	+0.00
+  ap	2045	2045	+0.00
+  cb	677	678	+0.15
+  fx	4020	4020	+0.00
+  sps	99556	99590	+0.03
+  aca	470953308	471611477	+0.14
+  apr	10792655	10796290	+0.03
+  fne	80832	80833	+0.00
+  smf	13116	13116	+0.00
+  smg	21242	21242	+0.00
+  dcl	1849495	1849477	-0.00
+  dcl-eval	2533698	2533205	-0.02
+  dcl-elc	94592726	94512321	-0.09
+  tadd	81566	81569	+0.00
+  tsub	79505	79503	-0.00
+  cpt	26100953	26100186	-0.00
+  cpl	18851363	18852447	+0.01
+  cic	9426392	9423044	-0.04
+  cob	405322326	405307653	-0.00
+  rmj	31242005	31245912	+0.01
+  rmj4	124854757	124848909	-0.00
+  rcj	35416238	35420892	+0.01
+  pps	26905190	26906453	+0.00
+  ppc	56189846	56197256	+0.01
+  dvr	19277	19277	+0.00
+  dcn	19372	19372	+0.00
+  sfa	162109	162115	+0.00
+  fss	445678	445677	-0.00
+  fxw	18426066	18429613	+0.02
+  tbi	16042449	16046628	+0.03
+  fxi	191548528	191553476	+0.00
+  ad	41775	41775	+0.00
+  cdv	125107	125027	-0.06
+  cdf	562217	562147	-0.01
+  cdl	125895062	125708677	-0.15
+  trl	258067873	257459321	-0.24
+  rhk	190041	190045	+0.00
+  efd	27697	27724	+0.10
+  efh	31846	31861	+0.05
+  ftr	120913	108379	-10.37
+  dfr	1034882	1007743	-2.62
+  sle	5332256	5332014	-0.00
+  eld	15283066	15230102	-0.35
+  cdr	119690	119686	-0.00
+  md5l	42583248	42583485	+0.00
+  maw	50642946	49009886	-3.22
+  cmdp	14074289	14239584	+1.17
+  fsx	644465689	644494721	+0.00
+  mle	8358012	8358291	+0.00
+  ld400	23833235	23795641	-0.16
+  ld1	1269603	1218015	-4.06
+  rqtr	1530012991	1528301712	-0.11
+  ldsw	1559633	577964	-62.94
+  ldn1	4008699406	4001015995	-0.19
+  ncfib	165821680	165712992	-0.07
+  nclst	2704698	2705949	+0.05
+  gcf	549284358	556564236	+1.33
+  gct	234579745	234513550	-0.03
+  sbr	4755203	4755148	-0.00
+  nas	141361	141507	+0.10
+  prl	293702585	293700004	-0.00
+  maw2	49400218	49010928	-0.79
+  cmw	230698866	231981708	+0.56
+  acw	88347925	90784199	+2.76
+  acf	9047926	9053083	+0.06
+  rxb	9197	9174	-0.25
+  rxc	185184	185293	+0.06
+  rxf	49754	49754	+0.00
+  rxk	11980	11980	+0.00
+  rxe	9902	9902	+0.00
+  rxl	26489	26490	+0.00
+  rxm	1062900	1063029	+0.01
+  rxd	11397311	11398208	+0.01
+  rsr	173820556	173823129	+0.00
+  rcjs	70043	70040	-0.00
+  smd	40388	40385	-0.01
+  gmd	38813	38814	+0.00
+  rfc	1840277	1840470	+0.01
+  rcjb	26934918	26937075	+0.01
+  eth	65945	62514	-5.20
+  etn	230315	220571	-4.23
+  fth	278572	254751	-8.55
+  fta	142537	126746	-11.08
+  gcl	543990689	1475866632	+171.30
 
+## r108 cloud control
 
-Untouched r107 and prior-lane controls
+The untouched reader was built from r108 (72231b631). Both readers used
+their own matching four-stage images, fresh homes and default TMPDIR. The
+gate pin is the coordinator's first r108 window. The measured cloud
+control had a larger disposable heap in the same Org fixture and its
+window was 1,844,977,092 Ir. This report preserves the coordinator pin
+alongside the matched cloud control.
 
-The raw gate retains its FAIL status. Untouched r107 also exceeded the
-stored pins for fa, cmdp and gcf. Two efd replays used
-identical executable and image paths in the same checkout and temporary
-HOME. Untouched r107 measured 29,064 and 29,065 Ir. The candidate
-measured 29,011 and 29,012 Ir. Every other instruction row stayed within
-+0.3% of the full untouched gate and the prior lane. The largest increase against untouched
-r107 outside that replay was cic, at +0.2646%. The untouched gcl
-control is the measured pin from the exact collection window.
+The r108 image cons and image vectorlike marker functions accounted for
+210,244,047 self Ir (11.4% of the full window). The exact-start index and
+arena and typed cons sweeping used 1,272,200,996 Ir (69.0%). The stock
+allocation-policy snapshot found 418,590,592 bytes in 11,162,215 unmarked
+dynamic arena blocks and 122,323 live conses among 10,842,054 typed slots.
+The filtered Org diagnostic and exact window both exclude setup from
+their instruction counts. [Young-heap design and census](../census/gc-pause1-young.md)
 
-| Row | Pinned | Untouched r107 | Prior lane | Candidate | Candidate vs r107 |
-|---|---:|---:|---:|---:|---:|
-| gcf | 539,531,488 | 548,428,836 | 548,120,284 | 549,362,204 | +0.1702% |
-| gcl | 1,835,244,271 | 1,835,244,271 | 1,492,686,387 | 1,270,778,968 | -30.7570% |
-| gct | 235,219,807 | 235,085,139 | 235,199,184 | 235,203,496 | +0.0503% |
-| fa | 135,747 | 136,173 | 136,170 | 136,170 | -0.0022% |
-| efd | 28,798 | 28,799 | 28,907 | 29,012 | +0.7396% |
-| efh | 33,037 | 33,145 | 32,984 | 32,880 | -0.7995% |
-| cmdp | 20,448,469 | 20,601,675 | 20,601,909 | 20,606,430 | +0.0231% |
-| sk | 793,082,959 | 787,779,880 | 787,798,057 | 787,979,362 | +0.0253% |
-| pp | 14,986,056 | 14,975,522 | 14,975,822 | 14,978,929 | +0.0228% |
-| maw | 53,062,442 | 53,064,009 | 53,063,935 | 53,064,784 | +0.0015% |
-| fx | 4,022 | 4,022 | 4,021 | 4,022 | +0.0000% |
-| fxw | 23,591,304 | 23,341,710 | 23,347,032 | 23,354,210 | +0.0536% |
-| fxi | 196,139,293 | 195,852,352 | 195,867,234 | 195,869,778 | +0.0089% |
-| csv | 125,152 | 125,178 | 125,135 | 125,224 | +0.0367% |
-| cic | 9,406,034 | 9,389,771 | 9,404,942 | 9,414,621 | +0.2646% |
-| ncfib | 165,841,227 | 165,721,157 | 165,814,673 | 165,832,045 | +0.0669% |
-| nclst | 2,713,545 | 2,711,809 | 2,718,010 | 2,704,846 | -0.2568% |
-| nas | 145,182 | 145,069 | 145,447 | 144,617 | -0.3116% |
+The counter golden matched native-comp GNU Emacs 31.1. The counters used
+323 Ir in both quiet-heap profiles and their implementation is in r108.
+The candidate and the untouched base each passed 37 of 42 allocator and
+GC tests. The same five fixtures lack a mock for nl_os_monotonic_ns.
+Compiled allocation stress, raw roots, weak-key pruning, fork-without-exec,
+and the three injected red cases also ran on the candidate.
 
-Two additional fixed-path gcf pairs measured 548,206,892 to 549,525,645
-and 548,221,839 to 549,526,225 Ir for untouched r107 and the candidate.
-The parity gate matched 359 of 362 rows, including the new counter row.
-The same three inherited mismatches reproduced.
+The extra par-fxenv failure was the P2 wall-time ratio. The semantic
+output matched GNU. In eight matched replays the ratio failed on
+untouched r108 once and passed on the candidate all eight times.
+The untouched full gate also failed par-native-comp-async-responsive
+and par-r96-dired-timestamps.
 
-Follow-up 9
+In the rxb diagnostic both builds executed 3,167,567 Ir in the
+bracketed 200-call loop. Standard N-minus-zero replays varied with
+setup. The 2,000-call replay was 9,517 and 9,521 Ir per call. The full
+gate uses the original 200-call row and its r108 pin.
 
-The old lane's growth census measured image marking at 154.1 ms, or
-13.9% of the 1,110.6 ms long collection's CPU time. The short-lived
-allocation accumulated in mutable arena chunks. The sparse sweep records
-survivor headers during the stopped full trace after validating each
-chunk's block chain. It then links free ranges between survivors. The
-first chunk, including its dump holes, uses the normal header walk.
-No mutator barrier is needed by this design. The separate design note
-explains the old-to-young barrier required by a nursery.
+The cold init control was 42,210,387 -> 42,165,588 Ir (-0.106%).
+The separate skk control was 1,196,818,385 -> 1,196,823,281 Ir
+(+0.00041%). The 4,896 Ir increase appeared mainly in the hash lookup
+helpers. A same-reader stock-bake replay raised skk to 1,197,005,349
+and nas to 142,837, so this lane retains the private marker trim.
 
-At sweep entry in the public long fixture, the recorded survivor bitmap
-agreed with every header mark across five growth chunks. Those chunks
-contained 7,572,956 blocks, including 196 surviving blocks. The expanded
-allocation-stress test held raw interior addresses and Lisp objects across
-two collections with large dead allocations between them. Existing fork,
-weak-key, and raw-pointer lifetime checks passed. The focused allocator
-and GC ERT run had 33 passes and the five inherited clock-mock failures.
-The optional runtime REPL build declined the pre-existing
-nl_fx_mutation_epoch data import on both readers.
+The two alternating native wall-time pairs on CPU 4 measured 2.102 and
+1.349 s for untouched r108, 1.249 and 1.313 s for the candidate, and
+0.081 and 0.096 s for native-comp GNU Emacs 31.1 on the public gcl
+workload. These timings exceed the 300 ms milestone and the GNU ratio
+target. They cover the explicit collection after the edit loop.
 
-| Isolated long collection, Ir | Prior lane | Sparse sweep |
-|---|---:|---:|
-| gcl | 1,492,591,654 | 1,270,811,279 |
-| Arena range sweep, including sparse sweep | 404,093,988 | 132,424,144 |
-| Exact-start preparation and boot-chunk index fill | 483,687,613 | 531,604,192 |
+## Ir comparisons
 
-The new sweep saved 14.86% of the prior lane's gcl instructions and
-30.76% against the untouched r107 pin. The figures for the index and
-arena sweep are native self counts. The first explicit collection used
-372.8 ms of process CPU in the bitmap-verification replay. It spent
-107.4 ms building the index and 118.5 ms in sweep. The verifier stopped
-the process to examine all five header chains, so that replay supplies
-CPU time only.
+| Row | Pinned r108 | Untouched r108 cloud | Candidate cloud | Change vs cloud control |
+| --- | ---: | ---: | ---: | ---: |
+| fa | 135,964 | 136,393 | 136,388 | -0.004% |
+| pp | 13,496,296 | 13,497,597 | 13,494,912 | -0.020% |
+| sk | 792,216,564 | 786,878,688 | 786,859,114 | -0.002% |
+| fx | 4,020 | 4,020 | 4,020 | +0.000% |
+| fxw | 18,426,066 | 18,427,044 | 18,429,613 | +0.014% |
+| fxi | 191,548,528 | 191,571,484 | 191,553,476 | -0.009% |
+| maw | 50,642,946 | 49,009,717 | 49,009,886 | +0.000% |
+| cmdp | 14,074,289 | 14,242,189 | 14,239,584 | -0.018% |
+| ldsw | 1,559,633 | 576,221 | 577,964 | +0.302% |
+| gcf | 549,284,358 | 561,117,560 | 556,564,236 | -0.811% |
+| gct | 234,579,745 | 234,514,922 | 234,513,550 | -0.001% |
+| nas | 141,361 | 140,977 | 141,507 | +0.376% |
+| cmw | 230,698,866 | 231,997,506 | 231,981,708 | -0.007% |
+| acw | 88,347,925 | 90,802,235 | 90,784,199 | -0.020% |
+| rxb | 9,197 | 9,169 | 9,174 | +0.055% |
+| gcl | 543,990,689 | 1,844,977,092 | 1,475,866,632 | -20.006% |
 
-On the prior lane, forcing a collection in a headless XCB session advanced
-gcs-done from 1 to 2 and gc-elapsed from 0.392689 to 0.566723 seconds.
-Bare and cold readers also advanced both counters. The new GNU golden
-checks that the count increases and the elapsed value remains a
-nonnegative, nondecreasing float across successive explicit collections.
+### Matched replays for the two borderline subtraction rows
 
-The staged candidate reader SHA-256 was
-34937cc1eff97ea7b0812474a7424dab36be889c74acaed6376115df78f7e8d2.
-Its dump SHA-256 was
-1db6709708f8e9a80ebf8a39cb87ff4ed29f9e31605953bd777bf860cc49ff39.
+| Row | Pair | Untouched r108 | Candidate | Change |
+| --- | ---: | ---: | ---: | ---: |
+| ldsw | 1 | 578,565 | 576,673 | -0.327% |
+| ldsw | 2 | 578,317 | 576,790 | -0.264% |
+| ldsw | 3 | 578,518 | 576,808 | -0.296% |
+| nas | 1 | 141,763 | 141,799 | +0.025% |
+| nas | 2 | 142,374 | 141,764 | -0.428% |
+| nas | 3 | 140,844 | 142,152 | +0.929% |
 
-The staged candidate also advanced the counters in the XCB probe, from
-1 to 2 and from 0.526292 to 0.795513 seconds.
+The median paired changes were ldsw -0.296%, nas +0.025%.
 
-Five clean wall-time pairs rotated the prior lane and the sparse-sweep
-candidate on CPU 4 with fresh HOME and stock GC settings. The explicit
-collection followed 320 edits and Org parses.
+The directly bracketed nas scan counted 1,533,028 Ir on each build.
+A 100-scan subtraction measured 149,053 and 149,124 Ir per call
+(+0.048%). The earlier paired four-row replay measured nas
+142,215 -> 140,655 Ir
+and gcf 557,675,990 -> 553,340,245 Ir. The table above records the
+untouched and candidate full gates before these controlled replays.
 
-| Trial | Prior lane, ms | Candidate, ms |
-|---|---:|---:|
-| 1 | 405.0 | 983.7 |
-| 2 | 1,098.0 | 800.3 |
-| 3 | 801.2 | 799.0 |
-| 4 | 887.1 | 377.2 |
-| 5 | 433.2 | 669.6 |
-| Median | 801.2 | 799.0 |
-
-Within the public workload, intervals recording exactly one automatic
-collection yielded 15 pauses per reader. The prior lane's median was
-605.2 ms, with a range of 395.4–1,360.5 ms. The candidate's median was
-570.1 ms, with a range of 368.5–975.2 ms. Five explicit pairs give nearly
-flat medians. Two separate phase-trace pairs showed a median explicit
-sweep of 227.3 ms before and 217.3 ms after, with substantial variation in
-index and mark time. The 300 ms and 100 ms pause goals remain open. These
-measurements are from the public workload. The separate coordinator
-command suite was unavailable in this checkout.
-
-| Same-path replay, Ir | Untouched r107 | Prior lane | Candidate |
-|---|---:|---:|---:|
-| Cold load and reinit | 40,293,866 | 40,282,017 | 40,287,590 |
-| efd | 29,065 | 28,801 | 29,011 |
-| efh | 33,143 | 32,987 | 32,984 |
-| skk | 1,199,653,391 | 1,199,672,209 | 1,199,702,566 |
-| gcf | 548,127,202 | 548,412,356 | 549,461,018 |
-
-In the prior raw gate, gcf measured 548,120,284 Ir, or +1.59% against
-its 539,531,488 pin. Untouched r107 measured 548,428,836 Ir against that
-same pin. The prior lane was 0.056% below its untouched control.
+In the larger cloud window the bounced build took 1,262,529,909 Ir.
+The independently baked tagged-spine build took 1,473,585,984 Ir.
+The four-edit diagnostic was 631,099,350 Ir on r108, 607,725,162 Ir
+on the bounced build, and 602,329,352 Ir with the tagged spine and
+simpler sweep. The larger heap repaid the cost of survivor indexing.
+The smaller quiet replay identified its cost when unavailable.
