@@ -285,6 +285,13 @@ Tramp, Flycheck and Eat loads.")
           (with-current-buffer log (kill-local-variable 'default-directory))
           (kill-buffer log)))))
   (nemacs-runtime-dump--warm-batch-fx)
+  ;; Japanese width setup scans these code ranges on first use. Prepare
+  ;; them from the existing encoders while the dump is being built. The
+  ;; width tables themselves still use the process's current settings.
+  (dolist (spec (nthcdr 2 (assq 'ja_JP cjk-char-width-table-list)))
+    (dolist (range (cdr spec))
+      (emacs-cc-charset--prepare-width-scan
+       (car spec) (car range) (cdr range))))
   (nemacs-runtime-dump-reinit--record-load-path root))
 
 (defun nemacs-runtime-dump-reinit--record-load-path (root)

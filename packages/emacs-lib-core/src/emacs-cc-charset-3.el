@@ -63,6 +63,41 @@ in chartab.c, each callback receives the same mutable range cons."
     (when (car range)
       (funcall function range arg))))
 
+(defvar emacs-cc-charset--prepared-width-scans nil
+  "Ranges prepared from the dump's existing Japanese charset tables.")
+
+(defun emacs-cc-charset--prepare-width-scan (charset from to)
+  "Prepare the encoder scan of CHARSET from FROM through TO for the dump."
+  (let* ((cs (emacs-cc-charset--check-cs charset))
+         (attrs (emacs-cc-charset--cs cs attrs))
+         (table (pcase (emacs-cc-charset--cs cs method)
+                  ('map (emacs-cc-charset--at attrs encoder))
+                  ('offset (emacs-cc-charset--at attrs deunifier)))))
+    (when (and (char-table-p table)
+               (<= (emacs-cc-charset--cs cs min-code) from to
+                   (emacs-cc-charset--cs cs max-code))
+               (or (> from (emacs-cc-charset--cs cs min-code))
+                   (< to (emacs-cc-charset--cs cs max-code))))
+      (let ((emacs-cc-charset--map-runs (make-hash-table :test 'eq))
+            ranges)
+        (emacs-cc-charset--map-scan
+         (lambda (range _) (push (cons (car range) (cdr range)) ranges))
+         table nil cs from to)
+        (push (list table cs from to (nreverse ranges))
+              emacs-cc-charset--prepared-width-scans)))))
+
+(defun emacs-cc-charset--map-scan-prepared (function table arg cs from to)
+  "Use the prepared scan when TABLE, CS and the code bounds still match."
+  (let ((entry (assq table emacs-cc-charset--prepared-width-scans)))
+    (if (and entry (eq (nth 1 entry) cs)
+             (= (nth 2 entry) from) (= (nth 3 entry) to))
+        (let ((range (cons nil nil)))
+          (dolist (saved (nth 4 entry))
+            (setcar range (car saved))
+            (setcdr range (cdr saved))
+            (funcall function range arg)))
+      (emacs-cc-charset--map-scan function table arg cs from to))))
+
 (defun emacs-cc-charset--map-chars (function arg cs from to)
   "Port of map_charset_chars."
   (let ((partial (or (> from (emacs-cc-charset--cs cs min-code))
@@ -79,14 +114,16 @@ in chartab.c, each callback receives the same mutable range cons."
             (emacs-cc-charset--load cs 2))
           (let ((tbl (emacs-cc-charset--at attrs deunifier)))
             (when (char-table-p tbl)
-              (emacs-cc-charset--map-scan function tbl arg (and partial cs) from to))))
+              (emacs-cc-charset--map-scan-prepared
+               function tbl arg (and partial cs) from to))))
         (funcall function (cons from-c to-c) arg)))
      ((eq method 'map)
       (unless (char-table-p (emacs-cc-charset--at attrs encoder))
         (emacs-cc-charset--load cs 2))
       (let ((tbl (emacs-cc-charset--at attrs encoder)))
         (when (char-table-p tbl)
-          (emacs-cc-charset--map-scan function tbl arg (and partial cs) from to))))
+          (emacs-cc-charset--map-scan-prepared
+           function tbl arg (and partial cs) from to))))
      ((eq method 'subset)
       (let* ((sub (emacs-cc-charset--at attrs subset))
              (pcs (emacs-cc-charset--from-id (aref sub 0))) (offset (aref sub 3)))
