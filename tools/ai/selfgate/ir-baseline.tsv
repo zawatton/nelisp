@@ -152,3 +152,5 @@ lfj	1	243664631	verify
 lfs	1000	1824638	verify
 nccc	30	312936	verify
 ram	1	586127072	verify
+# Org agenda on r110: one extra weekly view over two warmed synthetic files.
+oag	1	470093089	verify
