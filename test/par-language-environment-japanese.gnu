@@ -1,0 +1,8 @@
+(current-language-environment "Japanese")
+(default-process-coding-system (utf-8-unix . utf-8-unix))
+(coding-system-priority-list (utf-8 iso-2022-jp japanese-iso-8bit japanese-shift-jis iso-2022-jp-2 iso-2022-7bit iso-latin-1 iso-2022-8bit-ss2 emacs-mule raw-text in-is13194-devanagari utf-8-auto utf-8-with-signature utf-16 utf-16be-with-signature utf-16le-with-signature utf-16be utf-16le chinese-big5 undecided))
+(keyboard-coding-system iso-latin-2-unix)
+(terminal-coding-system iso-latin-1-unix)
+(default-input-method "japanese")
+(char-width 2)
+(buffer-file-coding-system utf-8)

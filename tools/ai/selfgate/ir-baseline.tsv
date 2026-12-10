@@ -124,3 +124,7 @@ gct	1	235219807	verify
 sbr	20	4765203
 nas	10	145182
 prl	1	921844200	verify
+# Japanese language setup on r107, paired fresh processes under Callgrind 3.24.0.
+# lfj has no warm-up. lfs warms Japanese and English outside the measured switches.
+lfj	1	723183815	verify
+lfs	1000	5053982	verify
