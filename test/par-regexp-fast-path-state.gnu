@@ -8,3 +8,4 @@
 (ascii-string-category-start t nil (1 1))
 (ascii-string-category-start nil 0 (0 1))
 (replace-category-run (7 7 ((marker 4 t nil) (marker 7 t nil))) "abc[日本語]")
+(anchored-edited-window (t ((marker 2 t nil) (marker 6 t nil) (marker 2 t nil) (marker 4 t nil) (marker 4 t nil) (marker 6 t nil))) (t ((marker 2 t nil) (marker 6 t nil) (marker 2 t nil) (marker 4 t nil) (marker 4 t nil) (marker 6 t nil))) (nil ((marker 2 t nil) (marker 6 t nil) (marker 2 t nil) (marker 4 t nil) (marker 4 t nil) (marker 6 t nil))) (nil ((marker 2 t nil) (marker 6 t nil) (marker 2 t nil) (marker 4 t nil) (marker 4 t nil) (marker 6 t nil))))

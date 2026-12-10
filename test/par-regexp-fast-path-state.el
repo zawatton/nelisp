@@ -165,3 +165,21 @@
     (goto-char (point-min))
     (par-regexp-fast-path-row 'replace-category-run hit
                              (buffer-substring (point) (line-end-position)))))
+
+(with-temp-buffer
+  (insert "xAbCd / AbCd")
+  (let ((regexp "\\(ab\\)\\(cd\\)")
+        (case-fold-search t))
+    (goto-char 2)
+    (let ((before (list (looking-at regexp) (par-regexp-fast-path-registers))))
+      (goto-char 2)
+      (delete-char 4)
+      (insert "AbCd")
+      (goto-char 2)
+      (let ((edited (list (looking-at regexp) (par-regexp-fast-path-registers)))
+            (exact (let ((case-fold-search nil))
+                     (list (looking-at regexp) (par-regexp-fast-path-registers)))))
+        (narrow-to-region 2 5)
+        (par-regexp-fast-path-row 'anchored-edited-window before edited exact
+                                 (list (looking-at regexp)
+                                       (par-regexp-fast-path-registers)))))))
