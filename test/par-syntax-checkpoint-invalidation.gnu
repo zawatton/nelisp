@@ -1,0 +1,6 @@
+(text-property (0 nil 182 nil nil nil 0 nil nil nil nil) (0 nil nil nil t nil 0 nil 181 nil nil) (0 nil 182 nil nil nil 0 nil nil nil nil))
+(narrowing (1 1 182 nil nil nil 0 nil nil (1) nil) (0 nil 182 nil nil nil 0 nil nil nil nil) (1 1 182 nil nil nil 0 nil nil (1) nil))
+(set-syntax-table (0 nil 181 nil nil nil 0 nil nil nil nil) (1 181 nil nil nil nil 0 nil nil (181) nil))
+(shared-table (0 nil 181 nil nil nil 0 nil nil nil nil) (1 181 nil nil nil nil 0 nil nil (181) nil))
+(non-ascii-parent (0 nil 181 nil nil nil 0 nil nil nil nil) (1 181 nil nil nil nil 0 nil nil (181) nil))
+(indirect-edit (0 nil 181 nil nil nil 0 nil nil nil nil) (1 181 182 nil nil nil 0 nil nil (181) nil))
