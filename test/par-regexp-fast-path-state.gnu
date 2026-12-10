@@ -1,0 +1,7 @@
+(redefined-function (mode (0 9 0 6 6 9)) (mode (2 5 2 4 4 5)) (mode (0 9 0 6 6 9)))
+(mutated-regexp (15 15 ((marker 2 t nil) (marker 15 t nil))) (5 5 ((marker 1 t nil) (marker 5 t nil))) (15 15 ((marker 2 t nil) (marker 15 t nil))))
+(category-tables (4 4 ((marker 3 t nil) (marker 4 t nil))) (2 2 ((marker 1 t nil) (marker 2 t nil))) (4 4 ((marker 3 t nil) (marker 4 t nil))) (2 2 ((marker 1 t nil) (marker 2 t nil))) (nil 1 ((marker 1 t nil) (marker 2 t nil))) (2 2 ((marker 1 t nil) (marker 2 t nil))))
+(syntax-and-fold (7 7 ((marker 1 t nil) (marker 7 t nil) (marker 1 t nil) (marker 5 t nil) nil nil (marker 5 t nil) (marker 7 t nil))) (20 20 ((marker 15 t nil) (marker 20 t nil) (marker 15 t nil) (marker 18 t nil) nil nil (marker 18 t nil) (marker 20 t nil))) (7 7 ((marker 1 t nil) (marker 7 t nil) (marker 1 t nil) (marker 5 t nil) nil nil (marker 5 t nil) (marker 7 t nil))) (7 7 ((marker 2 t nil) (marker 7 t nil) (marker 2 t nil) (marker 5 t nil) nil nil (marker 5 t nil) (marker 7 t nil))) (20 20 ((marker 15 t nil) (marker 20 t nil) (marker 15 t nil) (marker 18 t nil) nil nil (marker 18 t nil) (marker 20 t nil))))
+(case-tables (6 6 ((marker 1 t nil) (marker 6 t nil))) (11 11 ((marker 4 t nil) (marker 11 t nil))) (6 6 ((marker 1 t nil) (marker 6 t nil))))
+(translated-category-start (10 10 ((marker 3 t nil) (marker 10 t nil))) (10 10 ((marker 3 t nil) (marker 10 t nil))) (10 10 ((marker 3 t nil) (marker 10 t nil))))
+(ascii-category-start (nil 1 (1 1)) (nil 1 (1 1)) (2 2 ((marker 1 t nil) (marker 2 t nil))) (4 4 ((marker 2 t nil) (marker 4 t nil))))
