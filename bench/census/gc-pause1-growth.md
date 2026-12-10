@@ -159,3 +159,57 @@ the sweep do less work without changing the root set, allocation trigger,
 weak reachability or memory reclaimed. Rebuilding the dynamic start index
 remains a separate cost. The existing cold graph is already a large share
 of the short pause.
+
+## Frozen regions and remembered image objects
+
+The isolated `gcl` window on untouched r107 took 1,835,244,271 Ir. The
+largest native self counts were 539,298,410 in the mutable-arena sweep,
+483,655,383 in start-index preparation and its boot-chunk fill, and
+247,130,899 in the typed cons sweep. That orders the work on the long
+case. The short and post-sweep collections still spend much of their time
+in the dumped graph.
+
+Romacs at `54196e41612647cecafc649d542969bf5eb39494` distinguishes two
+cases. Its executable image is region 0 of a region-relative value space.
+The marker recognizes that tag and skips the body's pages. A nonzero
+frozen region roots its resolved symbols once when reached. The region
+constructor validates a closed graph, and the writable accessors reject
+frozen values with the read-only error. The `PROT_NONE` tests check that
+GC can run with protected pages and never touch their bodies.
+[Region representation](https://github.com/romacs-org/romacs/blob/54196e41612647cecafc649d542969bf5eb39494/crates/romacs-vm/src/frozen.rs#L1-L38)
+[Marking](https://github.com/romacs-org/romacs/blob/54196e41612647cecafc649d542969bf5eb39494/crates/romacs-vm/src/gc.rs#L2231-L2253)
+[Page-access check](https://github.com/romacs-org/romacs/blob/54196e41612647cecafc649d542969bf5eb39494/crates/romacs-vm/src/gc_mark.rs#L865-L876)
+
+Romacs also treats its restored, writable world image as a permanent
+generation. Its VM-owned tables record stores and supply remembered
+objects to every full collection. They have additional roots for lexical
+cells and symbols and account separately for shared storage such as
+buffer text and char-table nodes. Weak tables themselves are remembered.
+Romacs considers executable-image weak endpoints always live.
+[Writable image roots](https://github.com/romacs-org/romacs/blob/54196e41612647cecafc649d542969bf5eb39494/crates/romacs-vm/src/gc_image.rs#L36-L88)
+[Weak endpoint rule](https://github.com/romacs-org/romacs/blob/54196e41612647cecafc649d542969bf5eb39494/crates/romacs-vm/src/gc.rs#L988-L1003)
+
+For NeLisp, a whole-image switch needs both complete store coverage and
+exact current reachability for weak endpoints. The writer census found
+supported `ptr-write-*`, `ptr-call`, kernel copy-to-user via
+`syscall-direct` and loaded native routes outside a setter's control.
+Page protection alone changes the effect of these stores, including
+kernel writes. The soft-dirty experiment also showed why remembered
+sources must remain live across collections with no intervening write.
+It counted 19,792 collectible dump keys in weak-key tables. A complete
+store barrier would recover outgoing runtime edges and still need a way
+to decide which of those keys the current strong graph reaches.
+[Writer census](gc-pause1-followup1.md)
+[Two-collection and weak-key controls](gc-pause1-soft-dirty.md)
+
+The closed-region design is applicable to a separately proven private,
+immutable payload, with references routed through traced external cells.
+Eligibility must account for aliases, writable backing stores, exposure
+to Lisp and collectible weak keys. Arbitrary mutable dump objects still
+need the full trace under the current pointer contract. A future card
+scheme needs a barrier enforced for every supported writer, remembered
+edges that survive repeated GCs, and an exact weak-key reachability path.
+The raw-cons/vector/symbol two-GC tests, dropping a dump weak key and a
+forked child are concrete admission checks. The 154 ms image estimate is
+material, and removing it alone would leave about 957 ms in the traced
+long collection. The growth work starts with the dynamic sweep.
