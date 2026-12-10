@@ -11420,17 +11420,20 @@ REPL-facing module it feeds."
                 (nl_gc_poison_fill hdr 16 bt))
          0)
        0))
-    (defun nl_gc_sweep_link_run (run end)
-      (seq
-       (nl_gc_relink_free_one run)
-       ;; Same discard test as `nl_gc_relink_free_chunk'.
-       (if (and (>= (nl_hdr_bt run) 65552)
-                (= (heap-read-u64 (data-addr nl_alloc_check) 0) 0)
-                (= (heap-read-u64 (data-addr nl_alloc_check) 8) 0)
-                (= (heap-read-u64 (data-addr nl_gc_diag) 32) 0))
-           (nl_gc_discard_free_block run end)
-         0)
-       0))
+    (defun nl_gc_sweep_link_run (run stop end)
+      (let ((bt (- stop run)))
+        (seq
+         ;; Only the coalesced header is visible to the allocator.
+         (ptr-write-u64 run 0 (+ bt 2))
+         (nl_gc_relink_free_one run)
+         ;; Same discard test as `nl_gc_relink_free_chunk'.
+         (if (and (>= bt 65552)
+                  (= (heap-read-u64 (data-addr nl_alloc_check) 0) 0)
+                  (= (heap-read-u64 (data-addr nl_alloc_check) 8) 0)
+                  (= (heap-read-u64 (data-addr nl_gc_diag) 32) 0))
+             (nl_gc_discard_free_block run end)
+           0)
+         0)))
     ;; BOOT WATERMARK (268435664): the boot image -- the mirror, all builtins,
     ;; the env/frame records, the source string, the slot pool and the fixed
     ;; driver scratch slots, everything allocated below the watermark at
@@ -11474,7 +11477,7 @@ REPL-facing module it feeds."
                            (if (= known 1) 1 (if (>= hdr wm) 1 (if (<= end lo) 1 0)))
                          0)
                      0))
-             (run 0) (runbt 0) (w 0) (bt 0) (m 0) (g 0) (boot 0) (free 0)
+             (run 0) (w 0) (bt 0) (m 0) (g 0) (boot 0) (free 0)
              (live 0) (kept 0) (freed 0))
         (seq
          ;; The same walk as the general loop below for boot = 0, plain = 1 and
@@ -11483,7 +11486,8 @@ REPL-facing module it feeds."
            (setq w (heap-read-u64 hdr 0))
            (setq bt (logand w 4294967288))
            (if (if (< bt 16) 1 (if (< end (+ hdr bt)) 1 0))
-               (setq hdr end)
+               ;; A pending run ends at the first invalid header.
+               (setq end hdr)
              (seq
               (setq m (logand w 7))
               (if (if (= m 1) 1 (= m 4))
@@ -11491,29 +11495,21 @@ REPL-facing module it feeds."
                        (setq kept (+ kept 1))
                        (setq live (+ live bt))
                        (if (= run 0) 0
-                         (seq (nl_gc_sweep_link_run run end)
-                              (setq run 0)
-                              (setq runbt 0))))
+                         (seq (nl_gc_sweep_link_run run hdr end)
+                              (setq run 0))))
                 (if (if (= m 0) 1 (= m 2))
                     (seq
-                     (if (= m 0)
-                         (seq (setq freed (+ freed 1))
-                              (ptr-write-u64 hdr 0 (+ bt 2)))
-                       0)
-                     (if (= run 0)
-                         (seq (setq run hdr) (setq runbt bt))
-                       (seq (setq runbt (+ runbt bt))
-                            (ptr-write-u64 run 0 (+ runbt 2)))))
+                     (if (= m 0) (setq freed (+ freed 1)) 0)
+                     (if (= run 0) (setq run hdr) 0))
                   (if (= run 0) 0
-                    (seq (nl_gc_sweep_link_run run end)
-                         (setq run 0)
-                         (setq runbt 0)))))
+                    (seq (nl_gc_sweep_link_run run hdr end)
+                         (setq run 0)))))
               (setq hdr (+ hdr bt)))))
          (while (and (= fast 0) (> hdr 0) (< hdr end))
            (setq w (heap-read-u64 hdr 0))
            (setq bt (logand w 4294967288))
            (if (if (< bt 16) 1 (if (< end (+ hdr bt)) 1 0))
-               (setq hdr end)
+               (setq end hdr)
              (seq
               (setq m (logand w 7))
               (setq boot 0)
@@ -11545,21 +11541,16 @@ REPL-facing module it feeds."
                   (if (= m 0)
                       (if (= markonly 1) 0
                         (seq (setq freed (+ freed 1))
-                             (if (= plain 1) (ptr-write-u64 hdr 0 (+ bt 2))
-                               (nl_gc_sweep_free_dead hdr bt))
+                             (if (= plain 0) (nl_gc_sweep_free_dead hdr bt) 0)
                              (setq free 1)))
                     (if (= m 2) (setq free 1) 0))))
               (if (= free 1)
-                  (if (= run 0)
-                      (seq (setq run hdr) (setq runbt bt))
-                    (seq (setq runbt (+ runbt bt))
-                         (ptr-write-u64 run 0 (+ runbt 2))))
+                  (if (= run 0) (setq run hdr) 0)
                 (if (= run 0) 0
-                  (seq (nl_gc_sweep_link_run run end)
-                       (setq run 0)
-                       (setq runbt 0))))
+                  (seq (nl_gc_sweep_link_run run hdr end)
+                       (setq run 0))))
               (setq hdr (+ hdr bt)))))
-         (if (= run 0) 0 (nl_gc_sweep_link_run run end))
+         (if (= run 0) 0 (nl_gc_sweep_link_run run hdr end))
          (ptr-write-u64 268435640 0 (+ (heap-read-u64 268435640 0) kept))
          (ptr-write-u64 268435632 0 (+ (heap-read-u64 268435632 0) freed))
          (ptr-write-u64 (data-addr nl_gc_stats) 16
