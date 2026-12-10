@@ -1,0 +1,7 @@
+(extension 4 (4 12 5 8) nil)
+(portable 1 (1 5 1 2))
+(edited-regexp nil 1 (1 5 1 2))
+(spaces 1)
+(edited-spaces 1 nil)
+(set-maps 1 1 (0 nil))
+(packed-set-maps ((0 nil nil nil nil nil nil) (nil nil 0 nil nil nil nil) (nil 0 0 nil nil nil nil) (0 0 nil nil nil nil nil) (nil nil nil 0 0 nil nil) (nil nil nil nil 0 0 0) (nil nil nil nil nil 0 0) (nil nil nil 0 nil nil nil)))

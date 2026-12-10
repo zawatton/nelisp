@@ -170,6 +170,8 @@ the Lisp watcher registry."
                   (error nil))))
       (setq system-name name)
       (put 'system-name 'nemacs-cached-value name)))
+  (when (fboundp 'emacs-subr-extras-initialize-user-identity)
+    (emacs-subr-extras-initialize-user-identity))
   t)
 
 (defconst nemacs-runtime-dump--batch-fx-names

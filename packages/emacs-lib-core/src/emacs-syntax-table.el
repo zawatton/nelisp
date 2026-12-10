@@ -509,12 +509,17 @@ Use the live conses so direct edits to a descriptor's code are visible."
 
 (defun emacs-syntax-table--parse-ascii-run (region ascii next limit literal)
   "Return the end of the plain ASCII run starting at NEXT."
-  (while (and (< next limit)
-              (let ((ch (aref region next)))
-                (and (< ch 128)
-                     (let ((code (car (aref ascii ch))))
-                       (if literal (< code 7) (memq code '(2 3 6)))))))
-    (setq next (1+ next)))
+  (let (ch code)
+    (if literal
+        (while (and (< next limit)
+                    (progn (setq ch (aref region next)) (< ch 128))
+                    (< (car (aref ascii ch)) 7))
+          (setq next (1+ next)))
+      (while (and (< next limit)
+                  (progn (setq ch (aref region next)) (< ch 128))
+                  (progn (setq code (car (aref ascii ch)))
+                         (or (eq code 2) (eq code 3) (eq code 6))))
+        (setq next (1+ next)))))
   next)
 
 (defun emacs-syntax-table--parse-interval

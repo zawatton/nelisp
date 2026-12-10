@@ -1,0 +1,28 @@
+;;; par-regexp-literal-compile.el --- Fresh literal programs  -*- lexical-binding: t; -*-
+
+(dolist (fold '(nil t))
+  (let ((case-fold-search fold))
+    (dolist (sample '(("a5b" "xA5B a5b")
+                      ("ß" "xß")
+                      ("a5b" "日本a5b")
+                      ("(a|b)" "x(a|b)")
+                      ("123" "x123")
+                      ("a.b" "xa b")
+                      ("foo bar" "foo    bar")))
+      (let ((pattern (copy-sequence (car sample)))
+            (subject (cadr sample)))
+        (let ((hit (string-match pattern subject)))
+          (prin1 (list 'fresh fold pattern hit (and hit (match-data t))))
+          (terpri))))))
+
+(let ((search-spaces-regexp "[ \t]+"))
+  (let ((hit (string-match (copy-sequence "a b") "  a\t  b")))
+    (prin1 (list 'spaces hit (and hit (match-data t))))
+    (terpri)))
+
+(let ((pattern (copy-sequence "a5b")))
+  (string-match pattern "a5b")
+  (let ((inhibit-changing-match-data t))
+    (aset pattern 1 ?6)
+    (prin1 (list 'mutation (string-match pattern "xa6b") (match-data t)))
+    (terpri)))
