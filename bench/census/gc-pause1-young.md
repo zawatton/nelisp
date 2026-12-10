@@ -19,6 +19,13 @@ The dump had 1,683,699 arena starts, of which 1,679,237 were marked. The
 phase replay reports CPU time because the census itself stops the process
 to read its heap.
 
+The cloud r108 control's actual gate window was 1,844,977,092 Ir. The
+exact-start index used 480,895,247 Ir (26.1%), arena sweep routines used
+537,976,998 Ir (29.2%), and the typed cons sweep used 253,328,751 Ir
+(13.7%). The image cons and image vectorlike marking routines together
+used 210,244,047 self Ir (11.4%). These costs favor reducing the sweep
+while preserving exact image reachability for weak keys and mutable owners.
+
 On the smaller heap after the same four requires and three warm-up
 collections, the full-GC window rose from 445,702,764 to 446,223,009
 instructions with the bounced head. Self instructions in
@@ -41,23 +48,24 @@ step. A sparse sweep needs no barrier on mutator stores. Its metadata records
 the collector's own marks while the heap is stopped.
 [Writer census](gc-pause1-followup1.md)
 
-The previous lane head used the exact-start validation walk to count
-allocated headers in large growth chunks. While marking, record each
-surviving header in a bitmap
-alongside the exact-start index. This must include precise marks and all
-conservative pin paths, including raw integer addresses and recorded native
-slots. After strong and weak tracing, visit the surviving headers in address
-order and link their intervening dead spans as free runs. Keep the same
-size classes, free-list order, live-byte and dead-block counters, and
-interior page discard. Shadow metadata lives outside the dump and is valid
-for a single stopped-heap collection. Growth chunks can be sparse-swept
-independently of the first chunk, whose boot prefix and holes keep their
-current sweep. Small heaps, checked or poison sweeps, allocation failure
-for scratch, and unexpected header states use the existing header walk.
+The previous lane head counted allocated headers in growth chunks during
+exact-start validation and recorded survivors in a second bitmap. That
+bitmap needed precise marks and all conservative pin paths, including raw
+integer addresses and recorded native slots. After weak tracing the sweep
+linked gaps between survivors in address order. The prototype kept the
+existing size classes, free-list order, live-byte and dead-block counters
+and interior page discard. Its metadata was local to one stopped-heap
+collection in growth chunks. The boot prefix, checked paths and small
+heaps used the existing sweep.
 
-Exact-start construction still reads every header with sparse sweeping.
-The next design needs to reduce visits to dead headers without slowing
-small collections. Measure both the validated `gcl` window and the
-automatic collections during the edit loop. Exercise live roots between
-dead runs, weak keys, raw and interior pointers, and repeated collection.
-The first pause goal is 300 ms in the command suite, followed by 100 ms.
+The lane removed that prototype on r108. In the smaller cloud replay this
+recovered 557,398 Ir. Traversing the tagged cdr directly recovered a
+further 4,711,205 Ir, 4,684,071 of them in the image cons marker. The tagged
+spine uses the existing routines for weak metadata and non-image tails.
+
+Exact-start construction still reads every header. The next design should
+reduce visits to dead headers while retaining the small-heap cost. Measure
+both the validated `gcl` window and the automatic collections during
+the edit loop. Exercise live roots between dead runs, weak keys, raw and
+interior pointers, and repeated collection. The first pause goal is
+300 ms in the command suite, followed by 100 ms.
