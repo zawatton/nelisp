@@ -112,7 +112,12 @@ Return non-nil while progress or time remains. Selection events validate
 their byte cap synchronously in the pump, even after a scheduling pause."
   (or (nelisp-gui-selection--pump)
       (when (< (float-time) deadline)
-        (sleep-for 0.002) t)))
+        ;; GNU waits here with wait_reading_process_output and a non-nil
+        ;; wait_for_cell (xselect.c), which never runs timers.
+        (if (fboundp 'emacs-command-loop--delay)
+            (emacs-command-loop--delay 0.002)
+          (sleep-for 0.002))
+        t)))
 (defun nelisp-gui-selection--timestamp ()
   "Obtain a fresh server timestamp via PropertyNotify, never use wall time."
   (setq nelisp-gui-selection--clock nil)

@@ -192,7 +192,13 @@ Resolve the parent's resize first, then require a visible mapped allocation."
             (setq done (= 1 (nelisp-gui-xcb-call
                              "xcb_poll_for_reply" [:sint32 :pointer :uint32 :pointer :pointer]
                              (aref state 0) seq p (+ p 8))))
-            (unless done (sleep-for 0.005)))
+            ;; GNU's XSync and checked requests are blocking round trips
+            ;; that never run timers; `sleep-for' would dispatch them, e.g.
+            ;; from a title update inside redisplay.
+            (unless done
+              (if (fboundp 'emacs-command-loop--delay)
+                  (emacs-command-loop--delay 0.005)
+                (sleep-for 0.005))))
           (unless done (signal 'nelisp-gui-xcb-error (list 'reply-timeout seq)))
           (let ((reply (ptr-read-u64 p 0)) (err (ptr-read-u64 p 8)))
             (when (> reply 0) (nelisp-gui-xcb-call "free" [:void :pointer] reply))

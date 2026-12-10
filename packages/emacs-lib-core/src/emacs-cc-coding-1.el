@@ -612,25 +612,27 @@ all but the first one are ignored.
 
 usage: (set-coding-system-priority &rest coding-systems)"
   (let ((changed (make-vector 21 nil))
-        (priorities nil))
+        priorities names)
     (dolist (cs coding-systems)
       (let* ((spec (emacs-cc-coding--get-spec cs))
              (category (emacs-cc-coding--attr (aref spec 0) category)))
         (unless (aref changed category)
           (aset changed category t)
           (setq priorities (cons category priorities))
-          (let ((cur (aref emacs-cc-coding--category-systems category)))
+          (let ((cur (aref emacs-cc-coding--category-systems category))
+                (name (aref emacs-cc-coding--category-names category)))
             (when (and cur (not (eq cs cur)))
-              (emacs-cc-coding--setup-category category cs)))
-          (set (aref emacs-cc-coding--category-names category) cs))))
-    ;; Reflect the order of the original priorities to the remaining ones.
-    (setq priorities (nreverse priorities))
+              ;; The lookup above already validated CS.
+              (aset emacs-cc-coding--category-systems category cs))
+            (push name names)
+            (set name cs)))))
+    ;; Keep the remaining categories in their previous order.
     (dolist (p emacs-cc-coding--priorities)
       (unless (aref changed p)
-        (setq priorities (append priorities (list p)))))
-    (setq emacs-cc-coding--priorities priorities)
-    (setq coding-category-list
-          (mapcar (lambda (p) (aref emacs-cc-coding--category-names p)) priorities))
+        (push p priorities)
+        (push (aref emacs-cc-coding--category-names p) names)))
+    (setq emacs-cc-coding--priorities (nreverse priorities)
+          coding-category-list (nreverse names))
     nil))
 
 (defun coding-system-priority-list (&optional highestp)
