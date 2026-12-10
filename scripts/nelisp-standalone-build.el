@@ -6607,7 +6607,7 @@ it shares with cons and symbol blocks.")
 
 (defconst nelisp-standalone--arena-source
   (append
-   '(seq
+   `(seq
     (defun nl_seq2 (_a b) b)
     (defun nl_align_up (n a) (logand (+ n (- a 1)) (- 0 a)))
     ;; BLOCK_TOTAL for a request of SIZE bytes: 16-byte header + object
@@ -7296,10 +7296,11 @@ it shares with cons and symbol blocks.")
       (if (= (logand v 7) 0) (heap-read-u8 v 0)
         (if (= (logand v 1) 1)
             (if (= (logand v 3) 1) 2 (if (= v 3) 0 1))
-          (if (= (logand v 7) 6) (logand (heap-read-u8 (- v 6) 0) 63)
+          (if (= (logand v 7) 6)
+              (logand (heap-read-u8 ,(nelisp-value-width-lp64-reference-address 'v 6) 0) 63)
             (if (= (logand v 7) 2) 7
               ;; The sole remaining class is a canonical string.
-              (if (< (heap-read-u64 (- v 4) 8) 0) 14 5))))))
+              (if (< (heap-read-u64 ,(nelisp-value-width-lp64-reference-address 'v 4) 8) 0) 14 5))))))
     ;; Word accessors (eval-core box migration): the container slot's own
     ;; tagged WORD, never a materialized 32-byte view, so reading an
     ;; immediate allocates nothing.  Classify with `nl_val_tag', read an
@@ -7322,19 +7323,22 @@ it shares with cons and symbol blocks.")
       (if (= (logand w 1) 1)
           (if (= (logand w 3) 1) (sar w 2) 0)
         (if (= (logand w 7) 4)
-            (let* ((header (- w 4)))
+            (let* ((header ,(nelisp-value-width-lp64-reference-address 'w 4)))
               (if (< (heap-read-u64 header 8) 0) header
                 (logior header 4611686018427387904)))
-          (if (= (logand w 7) 0) (heap-read-u64 w 8) (- w (logand w 6))))))
+          (if (= (logand w 7) 0) (heap-read-u64 w 8)
+            ,(nelisp-value-width-lp64-reference-address 'w '(logand w 6))))))
     (defun nl_word_data (w)
-      (if (= (logand w 7) 4) (heap-read-u64 (- w 4) 24)
+      (if (= (logand w 7) 4)
+          (,(nelisp-value-width-constant lp64 :pointer-heap-read)
+           ,(nelisp-value-width-lp64-reference-address 'w 4) 24)
       ;; Reader fast path: a legacy String/UnibyteStr view (tag byte 5 or 14,
       ;; the shape the native reader parses) keeps its data pointer at +16.
       ;; Same answer as the general arms below, in two loads and no kind scan.
       (if (if (= (logand w 7) 0)
               (let* ((k0 (heap-read-u8 w 0))) (if (= k0 5) 1 (= k0 14)))
             0)
-          (heap-read-u64 w 16)
+          (,(nelisp-value-width-constant lp64 :pointer-heap-read) w 16)
       ;; Legacy strings/symbols keep their physical +16 field. A compact
       ;; vectorlike or its physical view keeps flags in the backing header;
       ;; never cache those flags in a transient view.
