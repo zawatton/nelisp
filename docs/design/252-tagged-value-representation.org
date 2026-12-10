@@ -80,6 +80,8 @@ semantics for heap objects, bignums, floats, positioned symbols and
 uninterned symbols. Word equality suffices for canonical fixnums and
 ordinary symbol identities, including characters represented as fixnums.
 
+Width parameters, profiles and the rules that keep W32 and MCU possible: Doc 253.
+
 * GC and relocation
 
 r58 =nl_gc_mark_word= already dispatches on immediates and typed edges,
