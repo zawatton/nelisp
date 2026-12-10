@@ -1920,3 +1920,6 @@ par-skip/par-nested-env-model	control	Closure-environment model with no GNU gold
 par-skip/par-regexp-fixed-cost	control	The dump runner excludes the cost suffix
 par-skip/par-save-excursion-time	control	Measures per-call save-excursion overhead
 par-skip/par-startup-init	control	Startup actions are compared through test/par-startup-init.sh
+test-tolerance/test/nelisp-cl-generic-test.el:252	known-defect	docs/divergences/known-defects.md#gnu-cl-method-qualifiers
+test-tolerance/test/nelisp-cl-generic-test.el:820	known-defect	docs/divergences/known-defects.md#gnu-cl-head-fields
+test-tolerance/test/nelisp-divergence-ledger-test.el:6	known-defect	docs/divergences/known-defects.md#gnu-network-peer-metadata

@@ -3,7 +3,7 @@
 #+STATUS: profile-specific
 #+SCOPE: NeLisp MCU-16 MCU-32
 #+SYMBOLS: most-negative-fixnum most-positive-fixnum fixnump
-#+DECIDED: NeLisp owner 2026-12-10 (divergence-ledger1 brief, Doc 253)
+#+DECIDED: NeLisp owner 2026-12-10 (divergence-ledger1 follow-up, Doc 254)
 #+TESTS: ert:nelisp-mcu-integer-range
 
 * GNU behaviour
@@ -12,17 +12,24 @@ outside the fixnum range, subject to its bignum limit.
 [[https://github.com/emacs-mirror/emacs/blob/emacs-31.1/doc/lispref/numbers.texi#L120-L207][GNU 31.1 Emacs Lisp Reference, Integer Basics]]
 
 * NeLisp behaviour
-The planned MCU-16 and MCU-32 profiles expose their profile's integer
-bounds to Lisp. The released profile specification supplies the numeric
-endpoints used by the profile test.
+The planned MCU-16 profile has fixnums from -8,192 to 8,191, inclusive.
+The planned MCU-32 profile has fixnums from -536,870,912 to 536,870,911,
+inclusive. Each profile exposes its endpoints through
+=most-negative-fixnum= and =most-positive-fixnum=.
+[[https://github.com/zawatton/nelisp/blob/96494a54abe7ed56e2969ccdd8a50aee92d10bcb/docs/design/254-nelisp-mcu-core.org#L142-L153][Doc 254, fixnum ranges]]
+
+Compile-time and runtime range checks refuse overflow at the profile
+boundary. Out-of-profile overflow signals a namespaced condition.
+[[https://github.com/zawatton/nelisp/blob/96494a54abe7ed56e2969ccdd8a50aee92d10bcb/docs/design/254-nelisp-mcu-core.org#L116-L122][Doc 254, range checks]]
 
 * Reason
-The owner identified the MCU integer range in Doc 253 as a Lisp-visible
-part of the profile contract. This entry records that planned scope.
+Doc 254 defines the bounded integer contract for the MCU targets. The
+owner confirmed that the integer range belongs in the Lisp-visible
+divergence ledger.
 
 * User-visible impact
-Portable Lisp must allow for the selected profile's bounds when choosing
-integer literals and testing which values are fixnums.
+Code that targets both MCU profiles must keep integer literals, runtime
+values and arithmetic intermediates within the MCU-16 bounds.
 
 * How to detect it from Lisp
 Read =most-negative-fixnum= and =most-positive-fixnum=. Apply =fixnump=

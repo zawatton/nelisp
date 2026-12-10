@@ -161,7 +161,7 @@ ert-full|scripts/nelisp-standalone-build.el|/^                    (if (or (= ta 
 # short #+VERIFIED-BY: line the sed can match unambiguously.
 doc-claims|docs/design/160-stdlib-breadth.org|s/^#+VERIFIED-BY: reader-surface-audit$/#+VERIFIED-BY-REMOVED: reader-surface-audit/|a compliant SHIPPED doc loses its #+VERIFIED-BY: line and is not in the baseline
 # GNU ledger controls: each injection is checked independently.
-divergence-ledger|docs/divergences/0001-cl-method-head-arity.org|/^#+TITLE:/d|an entry loses a mandatory title
+divergence-ledger|docs/divergences/0004-mcu-integer-range.org|/^#+TITLE:/d|an entry loses a mandatory title
 divergence-ledger|tools/ai/selfgate/par-known-failures.txt|/^par-startup$/a\par-regfix|a real par row is tolerated without a ledger or issue reference
 #
 # 2026-08-23 (this session): gate-selfcheck itself had no row -- fixed while

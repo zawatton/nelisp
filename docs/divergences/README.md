@@ -3,7 +3,8 @@
 GNU Emacs 31.1 is the behavioural oracle for NeLisp and nemacs. Each
 intentional Lisp-visible difference has one entry. The
 [r107 census](../../bench/census/divergence-ledger1-census.md) records
-the existing differences and the evidence behind their classification.
+the existing differences and the evidence behind their original classification.
+[Known defects](known-defects.md) records the current GNU compatibility work.
 
 ## Entry format
 

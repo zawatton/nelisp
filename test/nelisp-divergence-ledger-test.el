@@ -1,11 +1,11 @@
-;;; nelisp-divergence-ledger-test.el --- Pin intentional GNU differences -*- lexical-binding: t; -*-
+;;; nelisp-divergence-ledger-test.el --- Document GNU compatibility cases -*- lexical-binding: t; -*-
 
 ;; SPDX-License-Identifier: GPL-3.0-or-later
 
 (require 'ert)
-
+;; PARITY-TOLERANCE GNU-NETWORK-PEER-METADATA
 (ert-deftest nelisp-network-accepted-peer-metadata ()
-  "Pin the standalone adapter's accepted name and callback text."
+  "Record the adapter's current output for GNU-NETWORK-PEER-METADATA."
   (skip-unless (fboundp 'nelisp-process-adapter--drain-and-fire-network))
   (let (listener client accepted log-message sentinel-message)
     (unwind-protect
@@ -34,14 +34,15 @@
       (when accepted (delete-process accepted)))))
 
 (ert-deftest nelisp-mcu-integer-range ()
-  "Pin the target bounds supplied by the selected Doc 253 profile build."
-  (skip-unless (member (getenv "NELISP_TEST_NUMERIC_PROFILE") '("MCU-16" "MCU-32")))
-  (should (equal (number-to-string most-negative-fixnum)
-                 (getenv "NELISP_TEST_MCU_MIN_FIXNUM")))
-  (should (equal (number-to-string most-positive-fixnum)
-                 (getenv "NELISP_TEST_MCU_MAX_FIXNUM")))
-  (should (fixnump most-negative-fixnum))
-  (should (fixnump most-positive-fixnum)))
+  "Check the fixnum endpoints specified by Doc 254 for the selected profile."
+  (let* ((profile (getenv "NELISP_TEST_NUMERIC_PROFILE"))
+         (bounds (cdr (assoc profile '(("MCU-16" "-8192" "8191")
+                                       ("MCU-32" "-536870912" "536870911"))))))
+    (skip-unless bounds)
+    (should (equal (number-to-string most-negative-fixnum) (nth 0 bounds)))
+    (should (equal (number-to-string most-positive-fixnum) (nth 1 bounds)))
+    (should (fixnump most-negative-fixnum))
+    (should (fixnump most-positive-fixnum))))
 
 (provide 'nelisp-divergence-ledger-test)
 ;;; nelisp-divergence-ledger-test.el ends here
