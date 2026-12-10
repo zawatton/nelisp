@@ -205,13 +205,18 @@ the Lisp watcher registry."
     rx--to-expr rx-to-string ucs-names unibyte-char-to-multibyte
     ;; Original dumped bodies still compiling in public init and fxi on r95.
     emacs-cc-coding-3--japanese-spec emacs-cc-coding-4--attrs
-    emacs-cc-coding-4--attr window-parameter)
+    emacs-cc-coding-4--attr window-parameter
+    ;; The first Japanese language switch calls these dumped definitions.
+    emacs-cc-charset--encode-fn use-cjk-char-width-table set-charset-priority
+    set-default-coding-systems emacs-cc-charset--fm-ref
+    emacs-cc-chartab-1--uncompress-at)
   "Dump-resident first-call compiles traced on public batch workloads.
 The sample loads cl-lib, rx, help, files, cl-extra, help-fns, find-func
 and tabulated-list, then exercises list deletion, argument help and rx
 character alternatives.  The init profile adds original dumped bodies
 seen during public Org, Evil, Magit Section, Transient, CC Mode, Python,
-Tramp, Flycheck and Eat loads.")
+Tramp, Flycheck and Eat loads. The Japanese language switch prepares
+charset, width-table and default-coding operations.")
 
 (defun nemacs-runtime-dump--warm-batch-fx ()
   "Prepare and retain the batch profile's FX records in this image."
@@ -287,6 +292,16 @@ Tramp, Flycheck and Eat loads.")
           (with-current-buffer log (kill-local-variable 'default-directory))
           (kill-buffer log)))))
   (nemacs-runtime-dump--warm-batch-fx)
+  ;; Bootstrap may publish a compiled case table reader after the prelude.
+  (setq nelisp--compare-case-table-owner (symbol-function 'current-case-table)
+        nelisp--compare-case-cache nil)
+  ;; Japanese width setup scans these code ranges on first use. Prepare
+  ;; them from the existing encoders while the dump is being built. The
+  ;; width tables themselves still use the process's current settings.
+  (dolist (spec (nthcdr 2 (assq 'ja_JP cjk-char-width-table-list)))
+    (dolist (range (cdr spec))
+      (emacs-cc-charset--prepare-width-scan
+       (car spec) (car range) (cdr range))))
   (nemacs-runtime-dump-reinit--record-load-path root))
 
 (defun nemacs-runtime-dump-reinit--record-load-path (root)

@@ -6490,6 +6490,8 @@ Opaque values read by :eval forms are refreshed by `force-mode-line-update'."
 
 (defvar emacs-redisplay--frame-line-span-cache nil
   "Mode/header spans already evaluated for the current GUI paint frame.")
+(defvar emacs-redisplay--frame-title-update-needed t
+  "Non-nil when redisplay state requires reconsidering the GUI frame title.")
 (defvar emacs-redisplay--formatted-line-glyph-cache
   (make-hash-table :test #'equal)
   "Bounded cache of mode/header glyph vectors keyed by evaluated spans.")
@@ -8461,6 +8463,16 @@ face registry) must invoke
                              (and old-fp
                                   (emacs-redisplay--cursor-only-inputs-equal-p
                                    old-fp new-fp))))
+                       ;; The cursor-only fingerprint omits its rendered
+                       ;; mode/header spans.  Preserve their existing dirty
+                       ;; signal for non-point inputs such as a buffer rename
+                       ;; or modified-state change, even when the cursor itself
+                       ;; does not require a line-span refresh.
+                       (when (and old-fp
+                                  (= (aref old-fp 2) (aref new-fp 2))
+                                  (not (emacs-redisplay--cursor-only-line-spans-unchanged-p
+                                        (aref old-fp 23) (aref new-fp 23))))
+                         (setq emacs-redisplay--frame-title-update-needed t))
                        (when inputs-start
                          (setq emacs-redisplay--trace-cursor-inputs-ms
                                (+ emacs-redisplay--trace-cursor-inputs-ms
@@ -8704,6 +8716,12 @@ face registry) must invoke
                  (memq trace-branch '(hidden-insert visible-insert incremental rebuild)))
         (with-current-buffer buffer
           (setq emacs-redisplay--edit-region nil)))
+      ;; These are the same non-cursor window/buffer changes that send
+      ;; redisplay through its mode-line rebuild path.  A short-circuit frame
+      ;; and a cursor-only frame with unchanged mode-line spans leave the title
+      ;; alone, as GNU does.
+      (when (memq trace-branch '(hidden-insert visible-insert incremental rebuild))
+        (setq emacs-redisplay--frame-title-update-needed t))
       (when emacs-redisplay-window-branch-hook
         (run-hook-with-args 'emacs-redisplay-window-branch-hook
                             window trace-branch))

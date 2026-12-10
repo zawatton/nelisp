@@ -39,6 +39,8 @@
 (defvar emacs-cc-charset--mule (make-vector 256 -1))
 (defvar emacs-cc-charset--ordered nil)
 (defvar emacs-cc-charset--non-preferred-head nil)
+(defvar emacs-cc-charset--priority-cache nil
+  "Recent charset priority changes, cleared when the registry changes.")
 (defvar emacs-cc-charset--iso-2022-list nil)
 (defvar emacs-cc-charset--mule-list nil)
 (defvar emacs-cc-charset--tick 0)
