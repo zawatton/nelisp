@@ -11225,7 +11225,9 @@ headless runtime cannot answer Emacs's own confirmation prompt."
   (narrow-start nil)
   (narrow-end nil)
   (text-properties nil)        ; list of (START END PROP-PLIST) intervals
-  (tp-tail nil)                ; (HEAD . LAST): the last cons of that list, see `nelisp-buffer--tp-last'
+  ;; The old text-property tail slot is unused by the interval tree.
+  ;; Keep the record size and all other slots stable for native readers.
+  (syntax-edit-start nil)      ; earliest changed character index, if the syntax parser is tracking edits
   (tick 0)                     ; text-change counter (formerly the `nelisp-buffer--tick' table)
   (pend nil)                   ; pending `goto-char' target, or nil (formerly `nelisp-buffer--pending-point')
   (blen 0)                     ; characters before the gap (the gap start), exact at all times
@@ -11236,6 +11238,12 @@ headless runtime cannot answer Emacs's own confirmation prompt."
   (zbyte 0)                    ; total text bytes (Z_BYTE), exact at all times
   (cchar 0)                    ; a known character index ...
   (cbyte 0))                   ; ... and its byte position (marker.c cached_charpos/cached_bytepos)
+
+(defun nelisp-buffer--note-syntax-edit (buffer index)
+  "Record the earliest changed character INDEX (zero-based) in BUFFER."
+  (let ((start (nelisp-buffer-syntax-edit-start buffer)))
+    (when (and (integerp start) (< index start))
+      (setf (nelisp-buffer-syntax-edit-start buffer) index))))
 
 (nelisp--define-core-record nelisp-marker
   ((:constructor nelisp-marker--make-plain)
@@ -12814,6 +12822,7 @@ characters.  See `nelisp--gb-bytes' for the bytes a string takes."
       (setf (nelisp-buffer-ins b) t))
     (let ((store (nelisp-buffer-store b)) (blen (nelisp-buffer-blen b)) (gb (nelisp-buffer-gbyte b)))
       (dolist (x bytes) (aset store gb x) (setq gb (1+ gb)))
+      (when (> n 0) (nelisp-buffer--note-syntax-edit b blen))
       (when (> (nelisp-buffer-cchar b) blen)
         (setf (nelisp-buffer-cchar b) (+ (nelisp-buffer-cchar b) n)
               (nelisp-buffer-cbyte b) (+ (nelisp-buffer-cbyte b) nb)))
@@ -12829,6 +12838,7 @@ characters.  See `nelisp--gb-bytes' for the bytes a string takes."
     (let ((sb (nelisp--gb-c2b b s)))
       (nelisp--gb-move-reference b e)
       (let ((eb (nelisp-buffer-gbyte b)) (cc (nelisp-buffer-cchar b)))
+        (when (< s e) (nelisp-buffer--note-syntax-edit b s))
         (cond ((>= cc e) (setf (nelisp-buffer-cchar b) (- cc (- e s))
                                (nelisp-buffer-cbyte b) (- (nelisp-buffer-cbyte b) (- eb sb))))
               ((> cc s) (setf (nelisp-buffer-cchar b) s (nelisp-buffer-cbyte b) sb)))
@@ -12965,6 +12975,7 @@ The point follows the text it was after (GNU replace_range adjusts PT)."
   "Make STRING the whole text of BUF with the gap at 0-based index GAP.
 The point, narrowing, markers and properties are the caller's; the gap buffer
 holds STRING as it holds any inserted text."
+  (nelisp-buffer--note-syntax-edit buf 0)
   (setf (nelisp-buffer-blen buf) 0)
   (setf (nelisp-buffer-len buf) 0)
   (setf (nelisp-buffer-gbyte buf) 0 (nelisp-buffer-zbyte buf) 0
@@ -12974,9 +12985,11 @@ holds STRING as it holds any inserted text."
   (nelisp--gb-move buf gap)
   nil)
 
-(defun nelisp-buffer--copy-text (to from)
-  "Give TO a private copy of the text of FROM (indirect buffers and clones share text
-by value: the store is mutable, so a shared store would see the other buffer's edits)."
+(defun nelisp-buffer--copy-text (to from &optional change-start)
+  "Give TO a private copy of the text of FROM.
+An indirect buffer owns its store.  CHANGE-START is the first modified
+character index in the shared text, when known."
+  (nelisp-buffer--note-syntax-edit to (or change-start 0))
   (setf (nelisp-buffer-store to) (copy-sequence (nelisp-buffer-store from)))
   (setf (nelisp-buffer-unibyte to) (nelisp-buffer-unibyte from))
   (setf (nelisp-buffer-ins to) (nelisp-buffer-ins from)
@@ -13449,6 +13462,10 @@ properties to maintain (`nelisp-insert' with a string does those).  The bookkeep
          (setf (nelisp-buffer-pend b) nil))
     (when (and ovt (> oldlen 0))
       (nelisp-ov--before-change b 1 (1+ oldlen)))
+    ;; Erase starts at zero.  Buffer slot 10 is the edit journal, and nil
+    ;; means that the parser has no checkpoints for this buffer.
+    (when (aref b 10)
+      (aset b 10 0))
     (setf (nelisp-buffer-ins b) nil)
     (setf (nelisp-buffer-blen b) 0)
     (setf (nelisp-buffer-len b) 0)

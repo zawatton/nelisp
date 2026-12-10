@@ -408,6 +408,10 @@ Like GNU `char-syntax' this ignores `syntax-table' text properties."
 
 (declare-function nelisp-buffer-string "nelisp-stdlib-prelude" (&optional buffer))
 (declare-function nelisp-buffer-p "nelisp-stdlib-prelude" (object))
+(declare-function nelisp-buffer-narrow-start "nelisp-stdlib-prelude" (buffer))
+(declare-function nelisp-buffer-narrow-end "nelisp-stdlib-prelude" (buffer))
+(declare-function nelisp-buffer-syntax-edit-start "nelisp-stdlib-prelude" (buffer))
+(declare-function nelisp--record-length "nelisp-stdlib-prelude" (record))
 (declare-function nelisp--char-table-epoch "nelisp-stdlib-prelude" ())
 (declare-function nelisp-syntax-table-properties-p
                   "nelisp-stdlib-prelude" (&optional include-overlays))
@@ -418,10 +422,14 @@ Like GNU `char-syntax' this ignores `syntax-table' text properties."
 (defvar nelisp--chartab-lisp-epoch)
 
 (defvar emacs-syntax-table--parse-ascii-cache nil
-  "Last [TABLE EPOCH CODES] used by the partial parser.")
+  "Last [TABLE EPOCH ENTRIES] used by the partial parser.")
 
-(defun emacs-syntax-table--parse-ascii-codes (table)
-  "Return raw syntax codes of TABLE's ASCII characters."
+(defconst emacs-syntax-table--default-entry '(2)
+  "Fallback descriptor for a character with no raw syntax entry.")
+
+(defun emacs-syntax-table--parse-ascii-entries (table)
+  "Return raw syntax descriptors of TABLE's ASCII characters.
+Use the live conses so direct edits to a descriptor's code are visible."
   (let ((epoch (and (fboundp 'nelisp--char-table-epoch)
                     (+ nelisp--chartab-lisp-epoch (nelisp--char-table-epoch))))
         (cached emacs-syntax-table--parse-ascii-cache))
@@ -429,14 +437,27 @@ Like GNU `char-syntax' this ignores `syntax-table' text properties."
              (= (aref cached 1) epoch))
         (aref cached 2)
       (let* ((values (emacs-char-table-ascii-values table))
-             (codes (or values (make-vector 128 nil))))
+             (entries (or values (make-vector 128 nil))))
         (dotimes (ch 128)
           (let ((entry (if values (aref values ch)
                          (emacs-char-table-ref table ch))))
-            (aset codes ch (if (consp entry) (car entry) 2))))
+            (aset entries ch (if (consp entry) entry
+                             emacs-syntax-table--default-entry))))
         (when epoch
-          (setq emacs-syntax-table--parse-ascii-cache (vector table epoch codes)))
-        codes))))
+          (setq emacs-syntax-table--parse-ascii-cache (vector table epoch entries)))
+        entries))))
+
+(defvar emacs-syntax-table--parse-descriptors nil
+  "Raw descriptors whose codes contribute to cached parser states.")
+
+(defun emacs-syntax-table--parse-entry-code (entry)
+  "Return ENTRY's code, recording it if it can affect a checkpoint."
+  (if (consp entry)
+      (let ((code (car entry)))
+        (when emacs-syntax-table--parse-descriptors
+          (puthash entry code emacs-syntax-table--parse-descriptors))
+        code)
+    2))
 
 (defun emacs-syntax-table--parse-code (table ascii ch property)
   "Return the syntax code of CH, with optional PROPERTY overriding TABLE."
@@ -445,11 +466,9 @@ Like GNU `char-syntax' this ignores `syntax-table' text properties."
          (< (logand (car property) 255) 16))
     (car property))
    ((and property (emacs-char-table-p property))
-    (let ((entry (emacs-char-table-ref property ch)))
-      (if (consp entry) (car entry) 2)))
-   ((< ch 128) (aref ascii ch))
-   (t (let ((entry (emacs-char-table-ref table ch)))
-        (if (consp entry) (car entry) 2)))))
+    (emacs-syntax-table--parse-entry-code (emacs-char-table-ref property ch)))
+   ((< ch 128) (car (aref ascii ch)))
+   (t (emacs-syntax-table--parse-entry-code (emacs-char-table-ref table ch)))))
 
 (defsubst emacs-syntax-table--parse-comment-style (primary secondary)
   "Return the comment style for PRIMARY and SECONDARY syntax flags."
@@ -493,7 +512,7 @@ Like GNU `char-syntax' this ignores `syntax-table' text properties."
   (while (and (< next limit)
               (let ((ch (aref region next)))
                 (and (< ch 128)
-                     (let ((code (aref ascii ch)))
+                     (let ((code (car (aref ascii ch))))
                        (if literal (< code 7) (memq code '(2 3 6)))))))
     (setq next (1+ next)))
   next)
@@ -521,7 +540,7 @@ Like GNU `char-syntax' this ignores `syntax-table' text properties."
       (setq abs (+ offset i))
       (setq ch (aref region i)
             raw (if (and (null syntax-property) (< ch 128))
-                    (aref ascii ch)
+                    (car (aref ascii ch))
                   (emacs-syntax-table--parse-code tbl ascii ch syntax-property))
             code (logand raw 255)
             pending quoted-syntax
@@ -629,27 +648,74 @@ Like GNU `char-syntax' this ignores `syntax-table' text properties."
             last-sexp last-start scstart tok-start quoted-syntax done)))
 
 (defvar emacs-syntax-table--parse-prefix-cache nil
-  "Native buffer, text, ASCII table, lookup mode, property tick, escape mode,
-and the most recent raw prefix parser checkpoints.")
+  "Most recent buffer, syntax inputs, checkpoints, and descriptor snapshots.")
 
-(defun emacs-syntax-table--parse-checkpoints (text ascii lookup escape initial)
-  "Return checkpoints from INITIAL for the current buffer snapshot."
-  (let* ((buffer (current-buffer))
-         (tick (and lookup (buffer-modified-tick buffer)))
-         (cache emacs-syntax-table--parse-prefix-cache))
-    (unless (and cache
-                 (eq (aref cache 0) buffer)
-                 (eq (aref cache 1) text)
-                 (eq (aref cache 2) ascii)
-                 (eq (aref cache 3) lookup)
-                 (eql (aref cache 4) tick)
-                 (eq (aref cache 5) escape))
-      (setq cache (vector buffer text ascii lookup tick escape nil)
+(defun emacs-syntax-table--invalidate-parse-checkpoints (contexts start)
+  "Drop entries in CONTEXTS at or after START."
+  (dolist (context contexts)
+    (let ((entries (aref (cdr context) 0)))
+      (dotimes (i (length entries))
+        (let ((entry (aref entries i)))
+          (when (and entry (>= (aref entry 0) start))
+            (aset entries i nil)))))))
+
+(defun emacs-syntax-table--parse-ascii-snapshot (ascii)
+  "Snapshot the code of each distinct descriptor in ASCII.
+The table epoch tracks replacements.  This snapshot tracks changes to the
+live conses, including changes made through `setcar'."
+  (let (descriptors)
+    (dotimes (ch (length ascii))
+      (let ((descriptor (aref ascii ch)))
+        (unless (memq descriptor descriptors)
+          (push descriptor descriptors))))
+    ;; The parser only accepts integer codes.  Keep the snapshot scalar
+    ;; so comparison cannot traverse an arbitrary code or matching value.
+    (cons descriptors
+          (mapcar (lambda (entry)
+                    (let ((code (car entry))) (and (integerp code) code)))
+                  descriptors))))
+
+(defun emacs-syntax-table--parse-descriptors-unchanged-p (properties)
+  "Return non-nil if the tracked syntax descriptors still have their original codes."
+  (or (= (hash-table-count properties) 0)
+      (catch 'changed
+        (maphash (lambda (descriptor code)
+                   (unless (eq (car descriptor) code) (throw 'changed nil)))
+                 properties)
+        t)))
+
+(defun emacs-syntax-table--parse-checkpoints (buffer tbl ascii lookup escape initial)
+  "Return valid checkpoints from INITIAL in BUFFER using TBL."
+  (let* ((epoch (aref emacs-syntax-table--parse-ascii-cache 1))
+         (lo (nelisp-buffer-narrow-start buffer))
+         (hi (nelisp-buffer-narrow-end buffer))
+         (cache emacs-syntax-table--parse-prefix-cache)
+         (owner (and cache (aref cache 0)))
+         (snapshot (and cache (aref cache 9)))
+         (change (nelisp-buffer-syntax-edit-start buffer)))
+    (if (and (integerp change) (eq owner buffer) (eq (aref cache 1) tbl)
+             (= (aref cache 2) epoch) (eql (aref cache 3) lo)
+             (eql (aref cache 4) hi) (eq (aref cache 5) escape)
+             (eq (aref cache 7) lookup)
+             (equal (cdr snapshot) (mapcar #'car (car snapshot)))
+             (emacs-syntax-table--parse-descriptors-unchanged-p (aref cache 8)))
+        ;; A two-character comment delimiter can inspect the following
+        ;; character.  Keep only checkpoints strictly before that window.
+        (when (< change most-positive-fixnum)
+          (emacs-syntax-table--invalidate-parse-checkpoints
+           (aref cache 6) (- change 2)))
+      (when (and owner (not (eq owner buffer)))
+        (setf (nelisp-buffer-syntax-edit-start owner) nil))
+      (setq cache (vector buffer tbl epoch lo hi escape nil lookup
+                          (make-hash-table :test 'eq :weakness 'key)
+                          (emacs-syntax-table--parse-ascii-snapshot ascii))
             emacs-syntax-table--parse-prefix-cache cache))
+    (unless (eq change most-positive-fixnum)
+      (setf (nelisp-buffer-syntax-edit-start buffer) most-positive-fixnum))
     (let* ((contexts (aref cache 6))
            (checkpoints (cdr (assoc initial contexts))))
       (unless checkpoints
-        (setq checkpoints (vector (make-vector 8 nil) 0)
+        (setq checkpoints (vector (make-vector 8 nil) 0 (aref cache 8))
               contexts (cons (cons initial checkpoints) contexts))
         (let ((last (nthcdr 3 contexts)))
           (when last (setcdr last nil)))
@@ -733,7 +799,7 @@ nesting, escapes and continuation states use the raw syntax flag bits."
                            n))
          (property-end (if parse-sexp-lookup-properties i propertize-end))
          syntax-property
-         (ascii (emacs-syntax-table--parse-ascii-codes tbl))
+         (ascii (emacs-syntax-table--parse-ascii-entries tbl))
          (depth (if (integerp (nth 0 state)) (nth 0 state) 0))
          (mindepth depth)
          (open (reverse (nth 9 state)))
@@ -754,13 +820,17 @@ nesting, escapes and continuation states use the raw syntax flag bits."
          ;; Keep the raw initial state as part of the key.  This also lets
          ;; syntax-ppss reuse scans from one of its later checkpoints.
          (cache (and text (> (- n i) 128)
+                     emacs-syntax-table--parse-ascii-cache
+                     (>= (nelisp--record-length (current-buffer)) 21)
                      (not (or targetdepth stopbefore commentstop))
                      (not (memq parse-sexp-lookup-properties '(category defaults)))
                      (or (null nelisp--syntax-propertize-limit)
                          (>= nelisp--syntax-propertize-limit to))
                      (emacs-syntax-table--parse-checkpoints
-                      text ascii parse-sexp-lookup-properties comment-escape scan)))
+                      (current-buffer) tbl ascii parse-sexp-lookup-properties
+                      comment-escape scan)))
          (checkpoint (and cache (emacs-syntax-table--parse-checkpoint-before cache n)))
+         (emacs-syntax-table--parse-descriptors (and cache (aref cache 2)))
          abs)
     (when checkpoint
       (setq scan checkpoint i (aref checkpoint 0)))
@@ -770,7 +840,7 @@ nesting, escapes and continuation states use the raw syntax flag bits."
       (when (>= i property-end)
         (when (>= i propertize-end)
           (nelisp--syntax-propertize-at abs)
-          (setq ascii (emacs-syntax-table--parse-ascii-codes tbl)
+          (setq ascii (emacs-syntax-table--parse-ascii-entries tbl)
                 propertize-end
                 (if nelisp--syntax-propertize-limit
                     (min n (- nelisp--syntax-propertize-limit offset))
@@ -790,6 +860,9 @@ nesting, escapes and continuation states use the raw syntax flag bits."
                          (next-property-change abs nil limit))
                        offset)
                   propertize-end))))
+      (when (and emacs-syntax-table--parse-descriptors (consp syntax-property))
+        (puthash syntax-property (car syntax-property)
+                 emacs-syntax-table--parse-descriptors))
       (setq scan (emacs-syntax-table--parse-interval
                   region ascii tbl syntax-property offset property-end n scan
                   comment-escape targetdepth stopbefore commentstop))
@@ -940,7 +1013,7 @@ Return nil when there is no comment and `:fallback' for mixed delimiters."
                  (not (bound-and-true-p comment-end-can-be-escaped))
                  (or (null nelisp--syntax-propertize-limit)
                      (< from nelisp--syntax-propertize-limit)))
-        (let ((ascii (emacs-syntax-table--parse-ascii-codes table)))
+        (let ((ascii (emacs-syntax-table--parse-ascii-entries table)))
           (when (= (emacs-syntax-table--backward-code table ascii text from) 12)
             (setq start (emacs-syntax-table--line-comment-before table ascii text from lo hi)))))
       (if (eq start :fallback)
@@ -1039,7 +1112,7 @@ comments.  Whitespace is skipped only while looking for the next comment."
       (setq table (emacs-syntax-table-current)
             nelisp--syntax-propertize-limit nil))
     (when (and text (not (bound-and-true-p comment-end-can-be-escaped)))
-      (setq ascii (emacs-syntax-table--parse-ascii-codes table)))
+      (setq ascii (emacs-syntax-table--parse-ascii-entries table)))
     (while (and (> remaining 0) (not done))
       (if (>= count 0)
           (let ((result

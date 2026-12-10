@@ -258,17 +258,18 @@ native buffer family and this bridge must not replace it.")
          (base (or (and ext (emacs-buffer--ext-base-buffer ext)) buffer)))
     (gethash base emacs-buffer-builtins--indirect-families)))
 
-(defun emacs-buffer-builtins--share-text (source)
+(defun emacs-buffer-builtins--share-text (source &optional change-start)
   "Publish SOURCE's text and properties to its live indirect siblings.
 Each sibling retains its own point and restriction.  Low-level edit advice
-adjusts those positions before calling this function."
+adjusts those positions before calling this function.  CHANGE-START is
+the earliest changed character index, if known."
   (let ((family (emacs-buffer-builtins--indirect-family source))
         (source-ext (gethash source emacs-buffer--state)))
     (dolist (buffer family)
       (when (and (not (eq buffer source)) (buffer-live-p buffer))
         (let ((position (nelisp-point buffer))
               (ext (emacs-buffer--ensure-text-property-ext buffer)))
-          (nelisp-buffer--copy-text buffer source)
+          (nelisp-buffer--copy-text buffer source change-start)
           (setf (nelisp-buffer-text-properties buffer)
                 (nelisp-buffer-text-properties source))
           (setf (nelisp-buffer-modified buffer) (nelisp-buffer-modified source))
@@ -283,16 +284,16 @@ adjusts those positions before calling this function."
                 (nelisp-buffer-pend buffer) nil)
           (nelisp-goto-char position buffer))))))
 
-(defun emacs-buffer-builtins--share-text-properties (source)
-  "Publish SOURCE's changed property root to its live indirect siblings.
-Text and each sibling's point/restriction are unchanged by a property-only
-mutation, so do not copy the buffer text."
+(defun emacs-buffer-builtins--share-text-properties (source start)
+  "Publish SOURCE's changed property root from START to its live indirect siblings.
+A property-only mutation leaves text, points and restrictions intact."
   (let ((family (emacs-buffer-builtins--indirect-family source))
         (properties (nelisp-buffer-text-properties source))
         (modified (nelisp-buffer-modified source))
         (tick (nelisp-buffer-tick source)))
     (dolist (buffer family)
       (when (and (not (eq buffer source)) (buffer-live-p buffer))
+        (nelisp-buffer--note-syntax-edit buffer (1- start))
         (setf (nelisp-buffer-text-properties buffer) properties
               (nelisp-buffer-modified buffer) modified
               (nelisp-buffer-tick buffer) tick
@@ -378,7 +379,7 @@ the standalone VM runs such a function several times slower."
           (emacs-buffer--set-ext-text-props ext mapping)
           (emacs-buffer--insert-string-properties
            ext marker-start (list (car args)))))
-      (emacs-buffer-builtins--share-text buffer)
+      (emacs-buffer-builtins--share-text buffer (1- start))
       (when (buffer-live-p buffer)
         (let ((ext (gethash buffer emacs-buffer--state)))
           (emacs-buffer--native-property-text-commit
@@ -2026,6 +2027,7 @@ CHANGE-CHECKED means preparation has already committed to notifying a change."
       (when (and (not change-checked) root)
         (setq emacs-buffer-builtins--interval-insert-behind-hooks nil
               emacs-buffer-builtins--interval-insert-in-front-hooks nil))
+      (nelisp-buffer--note-syntax-edit buffer (1- start))
       (emacs-buffer--native-property-mutation-committed buffer t)
       (when (and records (not (eq buffer-undo-list t)))
         (when (fboundp 'files--note-undoable-change) (files--note-undoable-change))
@@ -2034,7 +2036,7 @@ CHANGE-CHECKED means preparation has already committed to notifying a change."
                                (cons (cons t 0) buffer-undo-list)))))
       (when (and emacs-buffer-builtins--indirect-made
                  (emacs-buffer-builtins--indirect-family buffer))
-        (emacs-buffer-builtins--share-text-properties buffer)))
+        (emacs-buffer-builtins--share-text-properties buffer start)))
     (and (not put-p) result)))
 
 (defun emacs-buffer-builtins--mutate-current-text-properties

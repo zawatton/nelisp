@@ -6,3 +6,4 @@
 (mutated-descriptor (1 201 202 nil nil nil 0 nil nil (201) nil) (0 nil 201 nil nil nil 0 nil nil nil nil))
 (120 (0 nil 201 nil nil nil 0 nil nil nil nil) (1 201 nil nil nil nil 0 nil nil (201) nil))
 (955 (0 nil 201 nil nil nil 0 nil nil nil nil) (1 201 nil nil nil nil 0 nil nil (201) nil))
+(circular-descriptor ((0 nil 201 nil nil nil 0 nil nil nil nil) (0 nil 201 nil nil nil 0 nil nil nil nil)) (1 201 nil nil nil nil 0 nil nil (201) nil))

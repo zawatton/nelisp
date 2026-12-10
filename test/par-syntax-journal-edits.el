@@ -74,3 +74,16 @@
       (let ((reference (syntax-journal-probe)))
         (setcar descriptor 4)
         (syntax-journal-report character reference (syntax-journal-probe))))))
+
+(with-temp-buffer
+  (let ((table (make-syntax-table))
+        (descriptor (cons 2 nil)))
+    (aset table ?x descriptor)
+    (set-syntax-table table)
+    (insert (make-string 200 ?\s) "x")
+    (let ((original (syntax-journal-probe)))
+      (setcdr descriptor descriptor)
+      (let ((circular (syntax-journal-probe)))
+        (setcar descriptor 4)
+        (syntax-journal-report 'circular-descriptor (list original circular)
+                               (syntax-journal-probe))))))

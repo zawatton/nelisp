@@ -579,6 +579,14 @@
                                           (ptr-write-u64 (- w 4) 8 nbytes))
                                    0)
                                  w)))))))))))))
+    ;; Buffer slot 10 tracks the earliest edit once the syntax parser arms it.
+    ;; INDEX is a zero-based character position. A fixnum arms the slot;
+    ;; nil and the obsolete property-list tail from older buffers do not.
+    (defun nl_gb_note_syntax_edit (r index)
+      (let* ((old (ptr-read-u64 r 88)) (word (+ (shl index 2) 1)))
+        (if (if (= (logand old 3) 1) (< word old) 0)
+            (ptr-write-u64 r 88 word)
+          0)))
     ;; The gap-buffer writers update only buffer metadata and private bytes.
     ;; Keep the escape barrier without expiring prepared Lisp entries.
     ;; Insert the string word SW at the gap start of record B (reserving room): the character
@@ -598,6 +606,7 @@
                       (if (/= k nb) 0
                         (seq (wf_dirty_escape)
                              (if (= uni0 1) 0 (if (= (nl_gb_wide_p (- sw 4)) 1) (ptr-write-u64 r 136 7) 0))
+                             (if (> n 0) (nl_gb_note_syntax_edit r blen) 0)
                              (nl_gb_cache_ins r blen n nb)
                              (ptr-write-u64 r 112 (+ (ptr-read-u64 r 112) (shl n 2)))
                              (ptr-write-u64 r 120 (+ (ptr-read-u64 r 120) (shl n 2)))
@@ -623,7 +632,9 @@
                     (if (/= nb (- eb sb)) 0
                       (if (if (<= eb gb) 0 (< sb gb)) 0
                         (if (< (nl_gb_put d (if (<= eb gb) sb (+ sb gapb)) (- sw 4) uni) 0) 0
-                          (seq (if (= uni 1) 0 (if (= (nl_gb_wide_p (- sw 4)) 1) (ptr-write-u64 r 136 7) 0)) 3))))))))))))
+                          (seq (if (> n 0) (nl_gb_note_syntax_edit r s) 0)
+                               (if (= uni 1) 0 (if (= (nl_gb_wide_p (- sw 4)) 1) (ptr-write-u64 r 136 7) 0))
+                               3))))))))))))
     ;; The insert fast path (id 58, GNU Finsert -> insert_from_string_1 for plain strings): every
     ;; argument a string without intervals, the buffer without markers, overlays or text
     ;; properties to adjust, and the gap large enough (the reference reserves).  Writes the
@@ -675,6 +686,7 @@
                      (if (= bad 1) -3
                        (seq (wf_dirty_escape)
                             (if (= wd 1) (ptr-write-u64 r 136 7) 0)
+                            (if (> kc 0) (nl_gb_note_syntax_edit r blen) 0)
                             (nl_gb_cache_ins r blen kc k)
                             (ptr-write-u64 r 112 (+ (shl (+ blen kc) 2) 1))
                             (ptr-write-u64 r 120 (+ (shl (+ len kc) 2) 1))
@@ -847,6 +859,7 @@
     (defun nl_gb_delete_text (r h s e)
       (let* ((d (ptr-read-u64 h 24)) (sb (nl_gb_c2b r d s)))
         (seq
+         (if (< s e) (nl_gb_note_syntax_edit r s) 0)
          (nl_gb_move r h e)
          (let* ((eb (sar (ptr-read-u64 r 144) 2)) (cc (sar (ptr-read-u64 r 160) 2)))
            (seq
@@ -940,6 +953,7 @@
                                                  (seq (ptr-write-u8 d (+ p k) (ptr-read-u8 d (+ p (- k cl))))
                                                       (setq k (+ k 1))))))
                                             (if (= uni 1) 0 (if (>= ch 128) (ptr-write-u64 r 136 7) 0))
+                                            (nl_gb_note_syntax_edit r blen)
                                             (nl_gb_cache_ins r blen count nb)
                                             (ptr-write-u64 r 112 (+ (shl (+ blen count) 2) 1))
                                             (ptr-write-u64 r 120 (+ (shl (+ len count) 2) 1))
@@ -1096,6 +1110,7 @@
                (let* ((blen (sar (ptr-read-u64 r 112) 2)))
                  (seq (wf_dirty_escape)
                       (if (= uni 1) 0 (if (< n m) (ptr-write-u64 r 136 7) 0))
+                      (if (> n 0) (nl_gb_note_syntax_edit r blen) 0)
                       (nl_gb_cache_ins r blen n m)
                       (ptr-write-u64 r 112 (+ (ptr-read-u64 r 112) (shl n 2)))
                       (ptr-write-u64 r 120 (+ (ptr-read-u64 r 120) (shl n 2)))
