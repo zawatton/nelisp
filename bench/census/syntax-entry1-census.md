@@ -161,3 +161,43 @@ backward comment scan eliminates the rebuilds on this trace. Complex
 delimiters still take the original memo path. The prototype produced
 byte-identical output on the 2,000-line Python fixture and matched GNU
 on 1,340 backward sexp probes in Lisp and Python mode.
+
+## Follow-up: stripped Lisp indentation, comments and Python fontification
+
+The GNU 31.1 macro audit loads the core libraries listed in
+`test/par-syntax-entry-macro-indent.el` and compares the indentation
+property of all 181 macros in the resulting GNU list. The r109 runtime
+lost 15 properties. Its output for the stripped 3,000-line `subr.el`
+slice was 115,478 bytes. Restoring the properties gives GNU's 115,434
+bytes, with the same SHA-256 on GNU's bytecode-only and native-comp builds.
+
+The command traces below use the published r108 syntax reader
+(`e6cc5a328`). Both Lisp operations act on the first 3,000 lines of
+`vendor/emacs-lisp/subr.el`. The Python replay uses CPython v3.13.1's
+`Lib/argparse.py` (101,648 bytes, SHA-256
+`a21e8ced677ee3710d7361c39e903819c702668a37f022c0feafb7275f53dead`).
+
+* `comment-region-internal` (`vendor/emacs-lisp/newcomment.el:1133`)
+  made 6,001 `looking-at` calls and zero calls to `syntax-ppss` or
+  `parse-partial-sexp`. It checks blanks twice while the region is
+  narrowed. The reduced 400-line Callgrind run attributed 25.2 million
+  exclusive instructions to `nlre--match-atom1` and 15.7 million to
+  `nlre--match-list` (`lisp/nelisp-stdlib-regexp.el:2431` and `:2524`).
+* `uncomment-region-default-1` (`vendor/emacs-lisp/newcomment.el:932`)
+  made 2,654 calls to `comment-search-forward` and the same number
+  to `forward-comment`. The parser advanced through 3,183,489
+  characters in its interval loop. Of 3,687 public partial parse calls,
+  37 started at the accessible beginning. Traced gap-substring calls
+  returned 332,931,458 characters during the edits.
+* Five 1,500-character fontification chunks made 829 partial parses.
+  The parser's interval loop advanced 354,391 characters and the
+  `syntax-ppss` trace recorded 704 calls. On the 18,000-character
+  profile fixture, `nlre--match-list` used 1.42 billion exclusive
+  instructions and `m5_fx_run_body` used 0.90 billion. The full
+  fixture had the same 335 face spans in GNU and NeLisp.
+
+The five additional instruction rows use 400 Lisp lines and a smaller
+generated Python file with classes, docstrings, comments and f-strings.
+They cover left-aligned indentation, commenting, uncommenting, spaced
+fontification and a cold `syntax-ppss` independently. Uncommenting is
+prepared before the measured byte-compiled step.

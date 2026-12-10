@@ -157,3 +157,9 @@ ind	5	419588979	verify
 pind	1	5189755633	verify
 # Edited Python indentation on published syntax-entry1 (fc6b142f1).
 pind-edit	1	1215442095	verify
+# Reduced everyday syntax workloads on untouched r109 (3ee2ef7d2).
+ind-subr	1	2093107869	verify
+comment-subr	1	930251884	verify
+uncomment-subr	1	1428126140	verify
+fontify-python	1	7219706089	verify
+ppss-python	1	211002992	verify

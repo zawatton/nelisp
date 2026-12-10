@@ -29,6 +29,31 @@
               "\n"))
     (buffer-string)))
 
+(defun selfgate-syntax-entry-subr-slice (strip-indent)
+  "Return the first 400 lines of GNU subr.el, optionally left-aligned."
+  (with-temp-buffer
+    (insert-file-contents (expand-file-name "vendor/emacs-lisp/subr.el"
+                                           selfgate-syntax-entry-root))
+    (goto-char (point-min))
+    (forward-line 400)
+    (delete-region (point) (point-max))
+    (if strip-indent
+        (replace-regexp-in-string "^[ \t]+" "" (buffer-string))
+      (buffer-string))))
+
+(defun selfgate-syntax-entry-python-classes ()
+  "Make a smaller Python fixture with classes, docstrings and f-strings."
+  (with-temp-buffer
+    (dotimes (i 12)
+      (insert (format "class Reader%03d:\n" i)
+              "    \"\"\"Read and format a saved value.\n\n"
+              "    The caller supplies the value.\n"
+              "    \"\"\"\n\n"
+              "    def format_value(self, value):\n"
+              "        # Preserve the representation for logging.\n"
+              "        return f\"value is {value!r}\"\n\n"))
+    (buffer-string)))
+
 (defun selfgate-syntax-entry-run (n form)
   (let ((step (byte-compile `(lambda (i) ,form)))
         (inhibit-message t))
