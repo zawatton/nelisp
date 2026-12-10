@@ -290,3 +290,23 @@ total, including 0.219 s across 829 `parse-partial-sexp` calls. The
 phase split is between `font-lock-fontify-syntactically-region` and
 `font-lock-fontify-keywords-region`, both invoked by
 `font-lock-default-fontify-region` in `vendor/emacs-lisp/font-lock.el`.
+
+### Fast-path state controls
+
+`test/par-syntax-fast-path-state.el` alternates two buffers with
+different local syntax tables and case-fold settings. It records the
+full match data, including holes for unmatched groups and marker
+ownership, around repeated scans. It also mutates a cached non-ASCII
+descriptor through its live cons and then replaces the entry in the
+parent table. GNU Emacs 31.1's bytecode-only and native-comp builds
+produce the same 31 rows.
+
+Three independent fault injections against `d38a4686d` each finish the
+test and produce different rows from GNU. Forcing
+`emacs-syntax-table--parse-descriptors-unchanged-p` to return true keeps
+the word checkpoint after the descriptor changes to comment start.
+Returning the first vector from `nelisp--syntax-scan-ascii` in both
+buffers moves the sensitive buffer's list and sexp endpoints to 232
+instead of 231. Retaining the first successful search's registers
+loses the alternate group's positions and reports markers from the
+folded buffer in the sensitive buffer.
