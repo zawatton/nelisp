@@ -1,5 +1,5 @@
 #+TITLE: 253. Value width profiles for the NeLisp runtime
-#+STATUS: PROPOSED
+#+STATUS: ACCEPTED (2026-12-11)
 #+BASE: origin/lane/speed-base-r106 (a2e3909297fb4d2bad83c22b66d7a7b6db9e79e1)
 #+DEPENDS: 252 (one tagged Lisp value word)
 
@@ -28,8 +28,8 @@ ship (64-bit words, 64-bit pointers on x86-64 and arm64). The values
 still use the old WORD encoding. Doc 252's tag map is a target that its
 activation stages 5-9 will deliver.
 
-Items marked *Proposal* below are the coordinator's recommendations. The
-owner has not yet confirmed them.
+The owner confirmed the profile decisions below on 2026-12-11. Each
+future profile still requires an approved implementation design.
 
 * Terms
 
@@ -91,38 +91,42 @@ this design.
 | =word-bits= | Bits in one value word |
 | =pointer-bits= | Bits in a native address |
 | =tag-bits= | Low bits used as the type tag (always LSB, see Rule 3) |
-| =fixnum-bits= | Signed payload bits of an immediate integer |
+| =fixnum-bits= | Signed payload bits of an immediate integer, specified independently of =word-bits= |
 | =ref-align= | Byte alignment of every tagged heap reference (>= 2^tag-bits) |
 | =profile-id= | Small integer, part of =nelisp-value-layout-version= |
 
 * Profiles
 
-| Profile | Status | =word-bits= | =pointer-bits= | =tag-bits= | =fixnum-bits= | Hosts | Lisp-visible semantics |
-|---------+--------+-------------+----------------+------------+---------------+-------+------------------------|
-| LP64 | widths shipping (x86-64, arm64); Doc 252 tag map not yet active | 64 | 64 | 3 | 62 | nemacs | identical to GNU 31.1 on 64-bit hosts |
-| W32 | planned, not designed in detail | 64 | 32 | 3 | 62 | nemacs | identical to LP64; the same =.gnu= goldens hold |
-| MCU-32 | future, designed in the mcu-core document | 32 | 32 | profile-defined | profile-defined | NeLisp only | GNU Elisp semantics within the profile's integer range |
-| MCU-16 | future, designed in the mcu-core document | 16 | 16 | profile-defined | profile-defined | NeLisp only | same |
+| Profile | Status | =word-bits= | =pointer-bits= | =tag-bits= | =fixnum-bits= | =ref-align= (bytes) | Hosts | Lisp-visible semantics |
+|---------+--------+-------------+----------------+------------+---------------+---------------------+-------+------------------------|
+| LP64 | widths shipping (x86-64, arm64), Doc 252 tag map pending | 64 | 64 | 3 | 62 | 8 | nemacs | identical to GNU 31.1 on 64-bit hosts |
+| W32-wide | future, default W32 build | 64 | 32 | 3 | 62 | 8 | nemacs | identical to LP64, including fixnum-dependent goldens |
+| W32-narrow | future, selectable at build time | 32 | 32 | 3 | 30 | 8 | nemacs | matches GNU 31.1's default 32-bit build |
+| MCU-32 | future, designed in the mcu-core document | 32 | 32 | profile-defined | profile-defined | profile-defined | NeLisp only | GNU Elisp semantics within the profile's integer range |
+| MCU-16 | future, designed in the mcu-core document | 16 | 16 | profile-defined | profile-defined | profile-defined | NeLisp only | same |
 
 Decisions behind the table:
 
-- *Proposal: W32 follows GNU's wide-int model, not GNU's default 32-bit build.*
-  Reasons:
-  - one golden set and one Lisp-visible behaviour for the full runtime;
-  - packages and user code are written and tested against 64-bit GNU,
-    where integers above 2^29 are ordinary fixnums (time values, file
-    sizes, hashes);
-  - GNU itself offers wide-int for exactly this purpose.
-  The cost is memory on 32-bit hosts: a cons is 16 bytes instead of 8.
-  If a low-memory 32-bit host becomes a target, revisit this with
-  measurements. Do not decide it by default.
-- *Proposal: W32 keeps LP64's LSB tag map, deliberately unlike GNU's
-  wide-int build.* Tags are not visible to Lisp. Keeping one tag map means one set
-  of emitter rules, one GC classifier and one codec. The difference from
-  GNU is internal and must be documented wherever the GNU tag constants
-  are cited.
-- *Proposal: MCU profiles are NeLisp runtime profiles that never host
-  nemacs.*
+- *Decision (owner, 2026-12-11)*. Offer W32-wide and W32-narrow as
+  first-class build profiles, following GNU's build-time integer choice
+  with =--with-wide-int=. Select W32-wide when unspecified. It shares
+  LP64's Lisp-visible behaviour and goldens. Packages and user code
+  tested against 64-bit GNU often use integers above 2^29 as ordinary
+  fixnums for time values, file sizes and hashes. W32-narrow serves
+  low-memory 32-bit hosts. Two value words in a cons take 8 bytes on
+  W32-narrow and 16 bytes on W32-wide. Each build has its own range
+  constants and parity expectations where results differ, including
+  =most-positive-fixnum=, =fixnump= and the first bignum in either
+  direction.
+- *Decision (owner, 2026-12-11)*. Both W32 profiles keep LP64's LSB tag
+  map and require eight-byte object alignment. W32-narrow matches GNU's
+  default 32-bit build, where =USE_LSB_TAG= is true. W32-wide deliberately
+  keeps low bits while GNU's wide-int build uses high bits. This internal
+  difference is invisible to Lisp and does not enter the GNU divergence
+  ledger. One map shares emitter rules, a GC classifier and a codec.
+  Document the difference wherever the GNU tag constants are cited.
+- *Decision (owner, 2026-12-11)*. MCU profiles are NeLisp runtime profiles
+  that never host nemacs.
   - Their tag scheme, cell layout and fixnum range are chosen in the
     mcu-core design document within the rules below.
   - Code written for an MCU profile must run unchanged on LP64 and on GNU
@@ -133,8 +137,8 @@ Decisions behind the table:
 * Rules
 
 Scope: rules 1, 2 and 5 to 8 apply to every profile. Rules 3 and 4 apply
-to the 64-bit-word profiles (LP64, W32). The mcu-core design document
-(Doc 254) may replace them for MCU profiles, for example with a
+to LP64, W32-wide and W32-narrow. The mcu-core design document
+(Doc 254) may define corresponding rules for MCU profiles, for example with a
 uLisp-style two-word cell, and must say so explicitly.
 
 When the rules bind: from the moment the valrep stage 2 width census lands
@@ -151,6 +155,8 @@ runtime call and they move no row.
      in terms of the parameters above, through named constants generated
      from one table.
    - Never write "pointer-sized" for a value word.
+   - The table supplies =word-bits= and =fixnum-bits= separately. Derive
+     the signed fixnum endpoints from =fixnum-bits=.
    - In LP64 the generated constants equal today's literals, so this has
      no runtime cost.
 2. *Layouts record field kinds.*
@@ -171,7 +177,8 @@ runtime call and they move no row.
      a pointer directly.
    - On LP64 the helper is the identity arithmetic it is today, so it
      costs nothing.
-   - On W32 the upper 32 bits of a reference word are zero.
+   - On W32-wide the upper 32 bits of a reference word are zero.
+     On W32-narrow the entire reference word is 32 bits.
    - This does *not* limit the LP64 heap: references above 4 GB remain
      valid there.
 4. *Symbol displacements are bounded.*
@@ -182,8 +189,8 @@ runtime call and they move no row.
    - Value arithmetic, tag tests, fixnum boxing and unboxing, and
      overflow checks are emitted through word-op helpers, not through
      instructions chosen ad hoc for 64-bit registers.
-   - A backend whose registers are narrower than =word-bits= (W32 on
-     i386 or armv7) lowers each helper to register pairs. The front end
+   - A backend whose registers are narrower than =word-bits= (W32-wide
+     on i386 or armv7) lowers the word helpers to register pairs. The front end
      does not change.
 6. *Identity carries the profile.*
    - =nelisp-value-layout-version= encodes =profile-id= as well as the
@@ -205,12 +212,12 @@ runtime call and they move no row.
 
 * What each future profile still needs (not designed here)
 
-- *W32:*
+- *W32-wide and W32-narrow:*
   - i386 and armv7 assemblers and crt0;
   - ELF32 and PE32 writers;
   - the 32-bit syscall and OS layer;
   - FFI calling conventions;
-  - pair-lowered 64-bit arithmetic in the backends.
+  - pair-lowered 64-bit value arithmetic for W32-wide.
 - *MCU-16 and MCU-32:* everything in the mcu-core design document:
   - targets and execution model;
   - cell layout and GC;
@@ -225,18 +232,29 @@ runtime call and they move no row.
    - add a pointer from Doc 252's Target section;
    - census the sites that break rules 1-7 (categories, counts,
      representative file:line);
-   - no runtime change.
+   - unify the LP64 paths around the width parameters and validate both
+     W32 parameter sets at compile time. Keep the current WORD encoding
+     and LP64 behaviour.
+   - land the parameter and shared definition commits first. Keep
+     reader, arithmetic, allocation, GC, FFI, dump and FX changes in
+     separate subsystem groups. Run the LP64 Ir and parity gate for
+     each group and keep its receipt.
+   - hold allocator and GC integration until gc-pause1's young
+     generation lands. Hold FX table integration until nc-stage5 lands.
+     Rebase the held groups onto the base containing their prerequisite
+     and rerun their checks.
+   - preserve allocation behaviour, object layouts and dump format.
 2. *Doc 252 activation stages:* every stage that touches a site in the
    census applies rules 1-7 to that site and bumps the layout version as
    Doc 252 already requires.
 3. *Before any new profile is implemented:* a dedicated design document
-   for that profile (W32, or MCU from the mcu-core lane) is approved by
-   the owner.
+   covering that profile (W32-wide, W32-narrow, or an MCU profile from the
+   mcu-core lane) is approved by the owner.
 
 * Open questions
 
-- Must W32's fixnum range stay at 62 bits if a low-memory 32-bit host
-  appears? Default yes. Revisit only with measured memory data.
+- Resolved on 2026-12-11. Choose W32-narrow for a low-memory 32-bit
+  host. An unspecified W32 build defaults to W32-wide.
 - MCU tag scheme and cell size. For example, does 8-bit AVR use 16-bit
   words with a two-word cell like uLisp, or something else? The
   mcu-core document decides.
