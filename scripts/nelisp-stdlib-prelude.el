@@ -6214,16 +6214,17 @@ backward scan pays for one forward pass per buffer text and syntax.
       (let ((found nil))
         (while (and (< pos hi) (not found))
           (let ((blocked (or (aref v 3) (aref v 5) (aref v 6))))
-            ;; Plain ASCII whitespace, punctuation, words and symbols
-            ;; cannot change the list or literal state. Stop at any syntax
-            ;; flag or pending propertization boundary.
-            (when (and (not blocked) nelisp--syntax-plain-ascii)
+            ;; Plain ASCII classes 0 through 3 leave the list state
+            ;; alone. Inside a literal, classes 4 through 6 also leave
+            ;; it alone. A pending escape still consumes one character.
+            (when (and (not (aref v 6)) nelisp--syntax-plain-ascii)
               (let ((ascii nelisp--syntax-plain-ascii)
+                    (last-class (if blocked 6 3))
                     (limit (min hi (or nelisp--syntax-propertize-limit hi))))
                 (while (and (< pos limit)
                             (let* ((ch (aref text (1- pos)))
                                    (entry (and (< ch 128) (aref ascii ch))))
-                              (and (consp entry) (<= 0 (car entry) 3))))
+                              (and (consp entry) (<= 0 (car entry) last-class))))
                   (setq pos (1+ pos)))))
             (when (< pos hi)
               (let* ((class (unless blocked (nelisp--syntax-class table text pos)))

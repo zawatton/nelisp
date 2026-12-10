@@ -540,13 +540,25 @@ Use the live conses so direct edits to a descriptor's code are visible."
         (tok-start (aref scan 11))
         (quoted-syntax (aref scan 12))
         (done (aref scan 13))
-        ch abs raw code pending start-pair)
+        non-ascii ch abs raw code pending start-pair)
     (while (and (< i end) (not done))
       (setq abs (+ offset i))
       (setq ch (aref region i)
-            raw (if (and (null syntax-property) (< ch 128))
-                    (car (aref ascii ch))
+            raw (cond
+                 (syntax-property
                   (emacs-syntax-table--parse-code tbl ascii ch syntax-property))
+                 ((< ch 128) (car (aref ascii ch)))
+                 (t
+                  ;; The syntax table is stable throughout this interval.
+                  ;; Retain the live cons, and record it for checkpoint
+                  ;; validation the first time we see this character.
+                  (unless non-ascii (setq non-ascii (make-hash-table :test 'eql)))
+                  (let ((entry (gethash ch non-ascii)))
+                    (if entry (car entry)
+                      (setq entry (emacs-char-table-ref tbl ch))
+                      (puthash ch (if (consp entry) entry emacs-syntax-table--default-entry)
+                               non-ascii)
+                      (emacs-syntax-table--parse-entry-code entry)))))
             code (logand raw 255)
             pending quoted-syntax
             quoted-syntax nil
