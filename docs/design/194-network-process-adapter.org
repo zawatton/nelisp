@@ -98,11 +98,8 @@
 #+STATUS: implementation names children =SERVERNAME <fd:N>= (N = the
 #+STATUS: connection's own fd, still a unique per-connection identifier)
 #+STATUS: and fires =open\n=/=accept\n= (dropping the missing =" from
-#+STATUS: HOST"= suffix) instead — a deliberate, documented simplification
-#+STATUS: (=nelisp-process-adapter--drain-and-fire-network='s own comment,
-#+STATUS: same file), not a native fix (a real fix needs =accept4= to pass
-#+STATUS: a real =sockaddr= out-param and decode it, additive native work
-#+STATUS: this pass does not attempt).  Every OTHER measured P5 fact holds
+#+STATUS: HOST"= suffix). Returning and decoding the peer =sockaddr= from
+#+STATUS: =accept4= is needed for GNU parity. Every other measured P5 fact holds
 #+STATUS: exactly: =:server t= status is =listen= for the server's whole
 #+STATUS: lifetime; each child's =:filter=/=:sentinel= are the literal SAME
 #+STATUS: function objects as the listener's own (=eq=, not merely
@@ -1011,14 +1008,8 @@ to the listener's own), =:log= interception, all driven by the SAME
 poll loop P4 already wired =standalone-reader-network-process-server-
 smoke= (Makefile, two concurrent clients, verified filter/sentinel
 sharing, verified the server-delete-does-not-affect-children contract).
-This doc's top =#+STATUS= block records the one deliberate deviation
-from the exit criterion below: child NAMING/sentinel/`:log' text all
-originally cited a HOST this substrate cannot obtain (Phase 1's
-=nelisp-socket-accept= requests no peer address, §1.1) — =<fd:N>=/
-=open\n=/=accept\n= are used instead of =<HOST:PORT>=/=open from
-HOST\n=/=accept from HOST\n=, every OTHER measured fact (statuses,
-`eq' filter/sentinel sharing, the server-delete/children-outlive
-contract, process-list-equivalent count) holding exactly as measured.
+The accepted child's name and callback text still omit the peer address,
+tracked as [[file:../divergences/known-defects.md::#gnu-network-peer-metadata][GNU-NETWORK-PEER-METADATA]].
 
 - The listener's =listen=-status poll branch (§3.1/§3.3), per-
   connection child =network-process= creation, =:log= interception.
