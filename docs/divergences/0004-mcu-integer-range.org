@@ -1,0 +1,29 @@
+#+ID: 0004
+#+TITLE: MCU profiles have profile-specific integer bounds
+#+STATUS: profile-specific
+#+SCOPE: NeLisp MCU-16 MCU-32
+#+SYMBOLS: most-negative-fixnum most-positive-fixnum fixnump
+#+DECIDED: NeLisp owner 2026-12-10 (divergence-ledger1 brief, Doc 253)
+#+TESTS: ert:nelisp-mcu-integer-range
+
+* GNU behaviour
+GNU Emacs 31.1 exposes machine-dependent fixnum bounds and uses bignums
+outside the fixnum range, subject to its bignum limit.
+[[https://github.com/emacs-mirror/emacs/blob/emacs-31.1/doc/lispref/numbers.texi#L120-L207][GNU 31.1 Emacs Lisp Reference, Integer Basics]]
+
+* NeLisp behaviour
+The planned MCU-16 and MCU-32 profiles expose their profile's integer
+bounds to Lisp. The released profile specification supplies the numeric
+endpoints used by the profile test.
+
+* Reason
+The owner identified the MCU integer range in Doc 253 as a Lisp-visible
+part of the profile contract. This entry records that planned scope.
+
+* User-visible impact
+Portable Lisp must allow for the selected profile's bounds when choosing
+integer literals and testing which values are fixnums.
+
+* How to detect it from Lisp
+Read =most-negative-fixnum= and =most-positive-fixnum=. Apply =fixnump=
+to determine whether a value in the running implementation is a fixnum.
