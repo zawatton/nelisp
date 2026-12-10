@@ -1,0 +1,41 @@
+;;; par-regexp-category-runs.el --- Long buffer category-run parity -*- lexical-binding: t; -*-
+
+(with-temp-buffer
+  (insert "x日本、𠀀語" (unibyte-char-to-multibyte 255) "内漢。"
+          (make-string 5000 ?a))
+  (goto-char 1)
+  (while (and (< (point) 12) (re-search-forward "\\cj+" nil t))
+    (prin1 (list 'run (point) (match-beginning 0) (match-end 0)))
+    (terpri))
+  (goto-char 1)
+  (let* ((saved (butlast (match-data t)))
+         (inhibit-changing-match-data t)
+         (found (re-search-forward "\\Cj+" nil t)))
+    (prin1 (list 'inhibited found (point) saved (butlast (match-data t))))
+    (terpri))
+  (narrow-to-region 2 5000)
+  (goto-char (point-min))
+  (let* ((found (re-search-forward "\\cj+" (copy-marker 3) t))
+         (hit (butlast (match-data t)))
+         (miss (re-search-forward "\\c~+" (copy-marker 4) 'move)))
+    (prin1 (list 'restricted found hit miss (point) (butlast (match-data t))))
+    (terpri)))
+
+(with-temp-buffer
+  (insert "外内終" (make-string 5500 ?a))
+  (let ((table (copy-category-table)))
+    (unless (category-docstring ?~ table)
+      (define-category ?~ "Fixture category" table))
+    (set-category-table table)
+    (aset table ?外 (make-category-set "~"))
+    (goto-char 1)
+    (let ((initial (re-search-forward "\\c~+" nil t)))
+      (aset (aref table ?外) ?~ nil)
+      (goto-char 1)
+      (let ((cleared (re-search-forward "\\c~+" nil t)))
+        (aset table ?内 (make-category-set "~"))
+        (goto-char 1)
+        (let ((changed (re-search-forward "\\c~+" nil t)))
+          (prin1 (list 'table-edits initial cleared changed
+                       (match-beginning 0) (match-end 0)))
+          (terpri))))))
