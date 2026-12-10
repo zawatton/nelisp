@@ -2704,7 +2704,10 @@ FACES limits the pass when the first visible viewport is being prepared."
   (emacs-init-load-command-features)
   (nemacs-main--init-keymap)
   (nemacs-main--add-frontend-directory)
-  (require nemacs-main-gui-frontend-feature)
+  ;; The build leaves byte code beside the frontend sources; never let a
+  ;; stale copy shadow an edited source.
+  (let ((load-prefer-newer t))
+    (require nemacs-main-gui-frontend-feature))
   (when (fboundp 'nelisp-gui-frontend-open)
     (nelisp-gui-frontend-open)))
 
@@ -2725,6 +2728,10 @@ takes over and dispatches TUI events directly."
   ;; Before anything is required: the inherited `load-path' still names the
   ;; reader's and the heap's build trees.
   (nemacs-main--relocate-load-path (nemacs-main-option :home))
+  (when (and (eq (nemacs-main-option :driver) 'nelisp)
+             (not (and (boundp 'user-login-name) user-login-name))
+             (fboundp 'emacs-subr-extras-initialize-user-identity))
+    (emacs-subr-extras-initialize-user-identity))
   ;; Doc 51 Track M (2026-05-04) — install SIGINT → quit-flag handler
   ;; before we enter any long-running eval (= batch or interactive).
   ;; This is what makes Ctrl+C interrupt the evaluator instead of

@@ -1211,6 +1211,33 @@ This API is the Phase 3.B.1 face-realize MVP per Doc 43 v2 §2.4."
           alist)))))))
 
 
+(defvar emacs-redisplay--trace-enabled nil)
+(defvar emacs-redisplay--trace-builder-details [0.0 0.0 0.0])
+(defvar emacs-redisplay--trace-source-build-details nil)
+
+(defmacro emacs-redisplay--trace-source-build-time (index &rest body)
+  "Accumulate elapsed milliseconds in source-build detail slot INDEX around BODY."
+  (declare (indent 1) (debug t))
+  `(if emacs-redisplay--trace-enabled
+       (let ((started (float-time)))
+         (unwind-protect (progn ,@body)
+           (when (vectorp emacs-redisplay--trace-source-build-details)
+             (aset emacs-redisplay--trace-source-build-details ,index
+                   (+ (aref emacs-redisplay--trace-source-build-details ,index)
+                      (* 1000.0 (- (float-time) started)))))))
+     (progn ,@body)))
+
+(defmacro emacs-redisplay--trace-builder-time (index &rest body)
+  "Accumulate elapsed milliseconds in builder-detail slot INDEX around BODY."
+  (declare (indent 1) (debug t))
+  `(if emacs-redisplay--trace-enabled
+       (let ((started (float-time)))
+         (unwind-protect (progn ,@body)
+           (aset emacs-redisplay--trace-builder-details ,index
+                 (+ (aref emacs-redisplay--trace-builder-details ,index)
+                    (* 1000.0 (- (float-time) started))))))
+     (progn ,@body)))
+
 (defun emacs-redisplay-realize-face (spec)
   "Realize SPEC and account for its builder time when tracing."
   (emacs-redisplay--trace-builder-time 1
@@ -7914,7 +7941,6 @@ marked so the XCB painter can repaint only their number columns."
                    (arrayp dirty))
           (fillarray dirty t))))))))
 
-(defvar emacs-redisplay--trace-enabled nil)
 (defvar emacs-redisplay--trace-pending nil)
 (defvar emacs-redisplay--trace-rows-built 0)
 (defvar emacs-redisplay--trace-rows-reused 0)
@@ -7922,18 +7948,7 @@ marked so the XCB painter can repaint only their number columns."
 (defvar emacs-redisplay--trace-rebuild-ms 0.0)
 (defvar emacs-redisplay--trace-font-lock-ms 0.0)
 (defvar emacs-redisplay--trace-overlay-ms 0.0)
-(defvar emacs-redisplay--trace-builder-details [0.0 0.0 0.0])
 
-(defmacro emacs-redisplay--trace-builder-time (index &rest body)
-  "Accumulate elapsed milliseconds in builder-detail slot INDEX around BODY."
-  (declare (indent 1) (debug t))
-  `(if emacs-redisplay--trace-enabled
-       (let ((started (float-time)))
-         (unwind-protect (progn ,@body)
-           (aset emacs-redisplay--trace-builder-details ,index
-                 (+ (aref emacs-redisplay--trace-builder-details ,index)
-                    (* 1000.0 (- (float-time) started))))))
-     (progn ,@body)))
 (defvar emacs-redisplay--trace-overlay-count 0)
 (defvar emacs-redisplay--trace-variable-height nil)
 (defvar emacs-redisplay--trace-overlay-mask 0)
@@ -8039,7 +8054,7 @@ marked so the XCB painter can repaint only their number columns."
                                   0.0 0.0 0.0 0 0 0 0
                                   0.0 0.0 0.0 0.0 0.0 0.0 0.0 0.0 0.0 0.0 0.0 0 nil 0 0 0]))
          (line
-          (format "branch=%s reject=%s diff=%s rows=%d/%d shaped=%d rebuild_ms=%.3f builder_ms=%.3f font_ms=%.3f overlay_ms=%.3f paint_ms=%.3f number_paint_ms=%.3f scene_ms=%.3f mode_eval_ms=%.3f mode_paint_ms=%.3f header_eval_ms=%.3f header_paint_ms=%.3f toolbar_ms=%.3f menu_bar_ms=%.3f fringes_ms=%.3f scrollbar_ms=%.3f echo_ms=%.3f text_rows_ms=%.3f text_rows_count=%d gutter_only_paints=%d fringe_paints=%d cursor_ms=%.3f flush_ms=%.3f upload_bytes=%d upload_rects=%d frame_width=%d frame_height=%d shape_row=%d shape_code=%d variable=%d overlays=%d faces=%d prefix=%d ovmask=%d display=%d hidden=%d insert=%d remap=%d mode_key_ms=%.3f header_key_ms=%.3f mode_constructs=%s ml_fn=%s clear_ms=%.3f window_setup_ms=%.3f matrix_save_ms=%.3f damage_consume_ms=%.3f menu_ms=%.3f tooltip_ms=%.3f paint_other_ms=%.3f matrix_ms=%.3f fingerprint_ms=%.3f short_check_ms=%.3f cursor_check_ms=%.3f cursor_lines_ms=%.3f cursor_lookup_ms=%.3f cursor_hidden_ms=%.3f cursor_inputs_ms=%.3f cursor_spans_ms=%.3f cursor_guard_ms=%.3f cursor_refresh_ms=%.3f cursor_numbers_ms=%.3f cursor_update_ms=%.3f cursor_other_ms=%.3f gc_ms=%.3f gc_count=%d hi_site=%d hi_btick=%d hi_ctick=%d font_lookup_ms=%.3f face_realize_ms=%.3f overlay_string_ms=%.3f fallback_ms=%.3f shaping_ms=%.3f face_generation=%d font_cache_entries=%d font_cache_resets=%d cursor_number_fast_fallbacks=%d cursor_number_fallback_reasons=%s %s\n"
+                  (format "branch=%s reject=%s diff=%s rows=%d/%d shaped=%d rebuild_ms=%.3f builder_ms=%.3f font_ms=%.3f overlay_ms=%.3f paint_ms=%.3f number_paint_ms=%.3f scene_ms=%.3f mode_eval_ms=%.3f mode_paint_ms=%.3f header_eval_ms=%.3f header_paint_ms=%.3f toolbar_ms=%.3f menu_bar_ms=%.3f fringes_ms=%.3f scrollbar_ms=%.3f echo_ms=%.3f text_rows_ms=%.3f text_rows_count=%d gutter_only_paints=%d fringe_paints=%d cursor_ms=%.3f flush_ms=%.3f upload_bytes=%d upload_rects=%d frame_width=%d frame_height=%d shape_row=%d shape_code=%d variable=%d overlays=%d faces=%d prefix=%d ovmask=%d display=%d hidden=%d insert=%d remap=%d mode_key_ms=%.3f header_key_ms=%.3f mode_constructs=%s ml_fn=%s clear_ms=%.3f window_setup_ms=%.3f matrix_save_ms=%.3f damage_consume_ms=%.3f menu_ms=%.3f tooltip_ms=%.3f paint_other_ms=%.3f matrix_ms=%.3f fingerprint_ms=%.3f short_check_ms=%.3f cursor_check_ms=%.3f cursor_lines_ms=%.3f cursor_lookup_ms=%.3f cursor_hidden_ms=%.3f cursor_inputs_ms=%.3f cursor_spans_ms=%.3f cursor_guard_ms=%.3f cursor_refresh_ms=%.3f cursor_numbers_ms=%.3f cursor_update_ms=%.3f cursor_other_ms=%.3f gc_ms=%.3f gc_count=%d hi_site=%d hi_btick=%d hi_ctick=%d font_lookup_ms=%.3f face_realize_ms=%.3f overlay_string_ms=%.3f fallback_ms=%.3f shaping_ms=%.3f face_generation=%d font_cache_entries=%d font_cache_resets=%d cursor_number_fast_fallbacks=%d cursor_number_fallback_reasons=%s %s matrix_other_ms=%.3f source_key_ms=%.3f source_font_sig_ms=%.3f source_lookup_ms=%.3f source_value_ms=%.3f source_tokens_ms=%.3f source_rows_ms=%.3f source_plain_check_ms=%.3f source_line_total_ms=%.3f source_line_pre_value_ms=%.3f source_line_post_value_ms=%.3f source_explicit_direction_ms=%.3f source_bidi_enabled_ms=%.3f source_paragraph_direction_ms=%.3f pango_preflight_ms=%.3f pango_window_other_ms=%.3f\n"
                   (nth 0 record) (or (nth 1 record) "-")
                   (or (mapconcat #'number-to-string (nth 2 record) ",") "-")
                   (nth 3 record) (nth 4 record) (or shaped 0)
@@ -8090,7 +8105,30 @@ marked so the XCB painter can repaint only their number columns."
                    (and (vectorp fields) (> (length fields) 27)
                         (aref fields 27)))
                   (emacs-redisplay--trace-cursor-window-fields
-                   (nth 44 record)))))
+                   (nth 44 record))
+                  (or (nth 46 record) 0.0)
+                  (or (aref (or (nth 45 record) [0.0 0.0 0.0 0.0 0.0 0.0]) 0) 0.0)
+                  (or (aref (or (nth 45 record) [0.0 0.0 0.0 0.0 0.0 0.0]) 1) 0.0)
+                  (or (aref (or (nth 45 record) [0.0 0.0 0.0 0.0 0.0 0.0]) 2) 0.0)
+                  (or (aref (or (nth 45 record) [0.0 0.0 0.0 0.0 0.0 0.0]) 3) 0.0)
+                  (or (aref (or (nth 45 record) [0.0 0.0 0.0 0.0 0.0 0.0]) 4) 0.0)
+                  (or (aref (or (nth 45 record) [0.0 0.0 0.0 0.0 0.0 0.0]) 5) 0.0)
+                  (if (> (length (or (nth 45 record) [])) 6)
+                      (aref (nth 45 record) 6) 0.0)
+                  (if (> (length (or (nth 45 record) [])) 7)
+                      (aref (nth 45 record) 7) 0.0)
+                  (if (> (length (or (nth 45 record) [])) 8)
+                      (aref (nth 45 record) 8) 0.0)
+                  (if (> (length (or (nth 45 record) [])) 9)
+                      (aref (nth 45 record) 9) 0.0)
+                  (if (> (length (or (nth 45 record) [])) 10)
+                      (aref (nth 45 record) 10) 0.0)
+                  (if (> (length (or (nth 45 record) [])) 11)
+                      (aref (nth 45 record) 11) 0.0)
+                  (if (> (length (or (nth 45 record) [])) 12)
+                      (aref (nth 45 record) 12) 0.0)
+                  (if (> (length fields) 31) (aref fields 31) 0.0)
+                  (if (> (length fields) 32) (aref fields 32) 0.0))))
     (condition-case nil
         (write-region line nil path t 'silent)
       (error nil))))
@@ -8217,6 +8255,7 @@ face registry) must invoke
   (unless (emacs-window-p window)
     (signal 'wrong-type-argument (list 'emacs-window-p window)))
   (let* ((trace-path (getenv "NELISP_REDISPLAY_TRACE"))
+         (trace-window-start (and trace-path (float-time)))
          (emacs-redisplay--trace-enabled trace-path)
          (emacs-redisplay--trace-rows-built 0)
          (emacs-redisplay--trace-rows-reused 0)
@@ -8225,6 +8264,9 @@ face registry) must invoke
          (emacs-redisplay--trace-font-lock-ms 0.0)
          (emacs-redisplay--trace-overlay-ms 0.0)
          (emacs-redisplay--trace-builder-details (vector 0.0 0.0 0.0))
+         (emacs-redisplay--trace-source-build-details
+          (and trace-path (vector 0.0 0.0 0.0 0.0 0.0 0.0 0.0 0.0 0.0 0.0
+                                  0.0 0.0 0.0)))
          (emacs-redisplay--trace-overlay-count 0)
          (emacs-redisplay--trace-variable-height nil)
          (emacs-redisplay--trace-overlay-mask 0)
@@ -8741,7 +8783,14 @@ face registry) must invoke
                              emacs-redisplay--trace-gc-count
                              emacs-redisplay--trace-builder-details
                              emacs-redisplay--trace-cursor-numbers-ms
-                             emacs-redisplay--trace-cursor-window-samples)))
+                             emacs-redisplay--trace-cursor-window-samples
+                             emacs-redisplay--trace-source-build-details
+                             (max 0.0
+                                  (- (* 1000.0 (- (float-time) trace-window-start))
+                                     emacs-redisplay--trace-fingerprint-ms
+                                     emacs-redisplay--trace-short-check-ms
+                                     emacs-redisplay--trace-cursor-check-ms
+                                     emacs-redisplay--trace-rebuild-ms)))))
           (emacs-redisplay--trace-pending window record)))
       result)))
 
@@ -9941,10 +9990,13 @@ source context, fall back to the general shared layout driver."
                                  (apply #'vector tail-tokens))
                         origin end nil))))
      (t
-      (cons origin (emacs-redisplay--token-rows
-                    (if ascii (emacs-redisplay--plain-ascii-tokens text origin)
-                      (emacs-redisplay--display-tokens text origin buffer nil))
-                    origin end (nth 1 key) buffer))))))
+      (cons origin
+            (emacs-redisplay--trace-source-build-time 5
+              (emacs-redisplay--token-rows
+               (emacs-redisplay--trace-source-build-time 4
+                 (if ascii (emacs-redisplay--plain-ascii-tokens text origin)
+                   (emacs-redisplay--display-tokens text origin buffer nil)))
+               origin end (nth 1 key) buffer)))))))
 
 (defun emacs-redisplay--plain-hscroll-offset (window source buffer origin metrics)
   "Return WINDOW's horizontal offset for a proven fixed-cell ASCII SOURCE.
@@ -10130,34 +10182,39 @@ Wide characters and explicit newlines contribute their display widths."
   "Reuse glyph vectors for unchanged plain source lines, with lazy positions.
 Decorated paragraphs use the general token path because hidden/replaced
 newlines may merge source lines.  Cache lifetime is one window's viewport."
-  (if (not (emacs-redisplay--plain-source-p buffer start end overlays))
+  (let* ((plain (emacs-redisplay--trace-source-build-time 6
+                  (emacs-redisplay--plain-source-p
+                   buffer start end overlays))))
+  (if (not plain)
       (progn
         (emacs-window-set-window-parameter window 'emacs-redisplay-source-cache nil)
         (let* ((explicit-direction
-                (emacs-redisplay--explicit-buffer-paragraph-direction buffer))
+                (emacs-redisplay--trace-source-build-time 10
+                  (emacs-redisplay--explicit-buffer-paragraph-direction buffer)))
                (bidi-enabled
-                (emacs-redisplay--buffer-bidi-reordering-enabled-p buffer))
+                (emacs-redisplay--trace-source-build-time 11
+                  (emacs-redisplay--buffer-bidi-reordering-enabled-p buffer)))
                (paragraph-direction
-                (or explicit-direction
-                    (and emacs-redisplay--pixel-truncation-glyph
-                         emacs-redisplay-truncate-lines
-                         (emacs-redisplay--pixel-buffer-paragraph-direction
-                          buffer start text))))
+                (emacs-redisplay--trace-source-build-time 12
+                  (emacs-redisplay--source-paragraph-direction
+                   explicit-direction buffer start text)))
                (emacs-redisplay--pixel-paragraph-direction paragraph-direction)
                ;; Small folded ranges skip hidden source lines in one token
                ;; walk. Once overlay work exceeds the bound, decorated buffers
                ;; use the per-line cache instead of rescanning the full set for
                ;; every visible property run.
-               (tokens (if (or (emacs-redisplay--visibility-only-overlays-p
-                                buffer overlays)
-                               (emacs-redisplay--folded-overlay-sweep-p
-                                buffer overlays))
-                           (emacs-redisplay--display-tokens
-                            text start buffer overlays)
-                         (emacs-redisplay--cached-display-tokens
-                          window text start end width buffer overlays)))
-               (rows (emacs-redisplay--token-rows
-                      tokens start end width buffer)))
+               (tokens (emacs-redisplay--trace-source-build-time 4
+                         (if (or (emacs-redisplay--visibility-only-overlays-p
+                                  buffer overlays)
+                                 (emacs-redisplay--folded-overlay-sweep-p
+                                  buffer overlays))
+                             (emacs-redisplay--display-tokens
+                              text start buffer overlays)
+                           (emacs-redisplay--cached-display-tokens
+                            window text start end width buffer overlays))))
+               (rows (emacs-redisplay--trace-source-build-time 5
+                       (emacs-redisplay--token-rows
+                        tokens start end width buffer))))
           (if explicit-direction
               (mapcar (lambda (row)
                         (let* ((vec (car row)) (row-start (nth 1 row))
@@ -10181,7 +10238,8 @@ newlines may merge source lines.  Cache lifetime is one window's viewport."
           (explicit-direction
            (emacs-redisplay--explicit-buffer-paragraph-direction buffer)))
       (while go
-        (let* ((nl (string-match "\n" text offset))
+        (let* ((line-start (and emacs-redisplay--trace-enabled (float-time)))
+               (nl (string-match "\n" text offset))
                (limit (if nl (1+ nl) (length text)))
                (source (substring text offset limit))
                (origin (+ start offset))
@@ -10193,59 +10251,65 @@ newlines may merge source lines.  Cache lifetime is one window's viewport."
                           buffer origin source))))
                (hscroll (emacs-redisplay--plain-hscroll-offset
                          window source buffer origin hscroll-metrics))
-               (key (list source width emacs-redisplay-truncate-lines
-                          emacs-redisplay-word-wrap emacs-redisplay-default-tab-width
-                          emacs-redisplay--face-generation
-                          (emacs-redisplay--source-property-spans buffer origin (+ start limit))
-                          (when (and (emacs-redisplay--standard-buffer-p buffer)
-                                     (emacs-redisplay--ml-local 'mark-active buffer nil)
-                                     (emacs-redisplay--ml-local 'transient-mark-mode buffer nil))
-                            (with-current-buffer buffer
-                              (let ((mark (ignore-errors (mark t))))
-                                (and mark (list (- (min mark (point)) origin)
-                                                (- (max mark (point)) origin)
-                                                (eq window (emacs-window-selected-window)))))))
-                          emacs-redisplay--xcb-window-p
-                          paragraph-direction
-                          bidi-enabled
-                          (list emacs-redisplay--pixel-cell-width
-                                (and (boundp 'emacs-cc-font-1--cache-generation)
-                                     emacs-cc-font-1--cache-generation)
-                                (and (boundp 'nelisp-gui-pango-font)
-                                     nelisp-gui-pango-font)
-                                (and (boundp 'nelisp-gui-pango--realized-font-size)
-                                     nelisp-gui-pango--realized-font-size)
-                                emacs-redisplay--pixel-row-capacity
-                                emacs-redisplay--pixel-truncation-glyph
-                                emacs-redisplay--pixel-truncation-width
-                                emacs-redisplay--pixel-left-fringe-hidden
-                                emacs-redisplay--pixel-right-fringe-hidden
-                                (emacs-redisplay--ml-local 'line-prefix buffer nil)
-                                (emacs-redisplay--ml-local 'wrap-prefix buffer nil))))
+               (key (emacs-redisplay--trace-source-build-time 0
+                      (list source width emacs-redisplay-truncate-lines
+                            emacs-redisplay-word-wrap emacs-redisplay-default-tab-width
+                            emacs-redisplay--face-generation
+                            (emacs-redisplay--source-property-spans buffer origin (+ start limit))
+                            (when (and (emacs-redisplay--standard-buffer-p buffer)
+                                       (emacs-redisplay--ml-local 'mark-active buffer nil)
+                                       (emacs-redisplay--ml-local 'transient-mark-mode buffer nil))
+                              (with-current-buffer buffer
+                                (let ((mark (ignore-errors (mark t))))
+                                  (and mark (list (- (min mark (point)) origin)
+                                                  (- (max mark (point)) origin)
+                                                  (eq window (emacs-window-selected-window)))))))
+                            emacs-redisplay--xcb-window-p
+                            paragraph-direction
+                            bidi-enabled
+                            (list emacs-redisplay--pixel-cell-width
+                                  (and (boundp 'emacs-cc-font-1--cache-generation)
+                                       emacs-cc-font-1--cache-generation)
+                                  (and (boundp 'nelisp-gui-pango-font)
+                                       nelisp-gui-pango-font)
+                                  (and (boundp 'nelisp-gui-pango--realized-font-size)
+                                       nelisp-gui-pango--realized-font-size)
+                                  emacs-redisplay--pixel-row-capacity
+                                  emacs-redisplay--pixel-truncation-glyph
+                                  emacs-redisplay--pixel-truncation-width
+                                  emacs-redisplay--pixel-left-fringe-hidden
+                                  emacs-redisplay--pixel-right-fringe-hidden
+                                  (emacs-redisplay--ml-local 'line-prefix buffer nil)
+                                  (emacs-redisplay--ml-local 'wrap-prefix buffer nil)))))
                ;; A frame's default font can change without mutating text or
                ;; our face registry.  Keep cached GUI glyph metrics tied to
                ;; the live default font attributes so the next matrix build
                ;; re-resolves advances after `set-face-attribute'.
                (font-face-signature
-                (list (emacs-redisplay--pixel-default-face-signature)
-                      (and buffer (boundp 'face-remapping-alist)
-                           (condition-case nil
-                               (buffer-local-value 'face-remapping-alist buffer)
-                             (error nil)))))
+                (emacs-redisplay--trace-source-build-time 1
+                  (list (emacs-redisplay--pixel-default-face-signature)
+                        (and buffer (boundp 'face-remapping-alist)
+                             (condition-case nil
+                                 (buffer-local-value 'face-remapping-alist buffer)
+                               (error nil))))))
                ;; Keep the established positional source-key fields stable;
                ;; several cache builders read them by index.
-               (key (append key (list font-face-signature hscroll)))
-               (hit (assoc key old))
-               (value (or (cdr hit)
-                          (let ((emacs-redisplay--pixel-paragraph-direction
-                                 paragraph-direction))
-                            (if (and hscroll (> hscroll 0))
-                                (cons origin
-                                      (emacs-redisplay--hscrolled-ascii-rows
-                                       source origin (+ start limit) width buffer hscroll
-                                       hscroll-metrics))
-                              (emacs-redisplay--source-value
-                               key origin (+ start limit) old buffer)))))
+               (key (emacs-redisplay--trace-source-build-time 0
+                      (append key (list font-face-signature hscroll))))
+               (hit (emacs-redisplay--trace-source-build-time 2 (assoc key old)))
+               (value-start (and line-start (float-time)))
+               (value (emacs-redisplay--trace-source-build-time 3
+                        (or (cdr hit)
+                            (let ((emacs-redisplay--pixel-paragraph-direction
+                                   paragraph-direction))
+                              (if (and hscroll (> hscroll 0))
+                                  (cons origin
+                                        (emacs-redisplay--hscrolled-ascii-rows
+                                         source origin (+ start limit) width buffer hscroll
+                                         hscroll-metrics))
+                                (emacs-redisplay--source-value
+                                 key origin (+ start limit) old buffer))))))
+               (post-value-start (and line-start (float-time)))
                (delta (- origin (car value)))
                (entries (cdr value)) (segment 0))
           (push (cons key value) next)
@@ -10255,9 +10319,18 @@ newlines may merge source lines.  Cache lifetime is one window's viewport."
                         (nth 3 entry) (list :source key segment) delta
                         paragraph-direction (nth 7 entry) (nth 8 entry)) out)
             (setq segment (1+ segment)))
-          (setq offset limit go (and nl t))))
+          (setq offset limit go (and nl t))
+          (when line-start
+            (let ((details emacs-redisplay--trace-source-build-details))
+              (aset details 7
+                    (+ (aref details 7) (* 1000.0 (- (float-time) line-start))))
+              (aset details 8
+                    (+ (aref details 8) (* 1000.0 (- value-start line-start))))
+              (aset details 9
+                    (+ (aref details 9)
+                       (* 1000.0 (- (float-time) post-value-start))))))))
       (emacs-window-set-window-parameter window 'emacs-redisplay-source-cache next)
-      (nreverse out))))
+      (nreverse out)))))
 
 (defun emacs-redisplay--source-cache-style-key (window width buffer)
   "Return source layout settings whose change invalidates append reuse."
@@ -10684,6 +10757,28 @@ strong RTL characters.  RTL paragraphs are cached by start and modification
     (emacs-redisplay--cached-current-bidi-paragraph-direction buffer position))
    (t (emacs-redisplay--base-direction text))))
 
+(defvar emacs-redisplay--source-paragraph-direction-hint nil
+  "Trusted paragraph direction supplied by an incremental edit's old rows.")
+
+(defun emacs-redisplay--source-paragraph-direction
+    (explicit-direction buffer start text)
+  "Return a paragraph direction, preferring explicit and trusted cached values."
+  (or explicit-direction
+      emacs-redisplay--source-paragraph-direction-hint
+      (and emacs-redisplay--pixel-truncation-glyph
+           emacs-redisplay-truncate-lines
+           (emacs-redisplay--pixel-buffer-paragraph-direction
+            buffer start text))))
+
+(defun emacs-redisplay--incremental-ascii-ltr-hint
+    (character pure-insert-p newline-risk invisible-risk directions)
+  "Return LTR when a printable ASCII insertion preserves old LTR row direction."
+  (and pure-insert-p (not newline-risk) (not invisible-risk)
+       (integerp character) (<= 32 character) (<= character 126)
+       (consp directions)
+       (cl-every (lambda (direction) (eq direction 'left-to-right)) directions)
+       'left-to-right))
+
 (defun emacs-redisplay--buffer-bidi-reordering-enabled-p (buffer)
   "Return whether BUFFER's redisplay should apply Unicode bidi reordering."
   (or (not (emacs-redisplay--standard-buffer-p buffer))
@@ -10972,7 +11067,20 @@ one lazy position shift. The viewport end remains a simple source shift."
            window 'emacs-redisplay-source-cache nil)
           (setq partial-text (emacs-redisplay--buffer-substring buffer start end)
                 bidi-enabled (emacs-redisplay--buffer-bidi-reordering-enabled-p buffer))
-          (let ((build-start (and emacs-redisplay--trace-enabled (float-time))))
+          (let* ((emacs-redisplay--source-paragraph-direction-hint
+                  (and emacs-redisplay--pixel-truncation-glyph
+                       emacs-redisplay-truncate-lines
+                       (emacs-redisplay--incremental-ascii-ltr-hint
+                        (with-current-buffer buffer (char-after raw-start))
+                        (and (= delta 1)
+                             (= (aref region 1) (aref region 2))
+                             (= (aref region 3) (1+ (aref region 2))))
+                        (aref region 12) (aref region 13)
+                        (mapcar (lambda (index)
+                                  (emacs-redisplay-glyph-row-direction
+                                   (aref rows index)))
+                                old-row-indices))))
+                 (build-start (and emacs-redisplay--trace-enabled (float-time))))
             (setq new-entries
                   (let ((emacs-redisplay--visible-rtl-strong-p :unknown))
                     (emacs-redisplay--source-entries-build

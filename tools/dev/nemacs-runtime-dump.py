@@ -135,14 +135,11 @@ def keys(args, env, paths, stages):
     return chain
 
 
-def write_dump(args, env, forms, target, cold=None, checkpoint=False):
+def write_dump(args, env, forms, target, cold=None):
     start = time.monotonic()
-    # The production wrapper warms the final image. Use its raw dumper
-    # for checkpoints so a boundary cannot compile functions ahead of
-    # their normal first call in the next stage.
+    # Only the final stage warms FX, before it sizes the saved tables.
     dumper = ("(if (fboundp 'nelisp--fx-plain-dump-image-stream) "
-              "#'nelisp--fx-plain-dump-image-stream #'nelisp--arena-dump-image-stream)"
-              if checkpoint else "#'nelisp--arena-dump-image-stream")
+              "#'nelisp--fx-plain-dump-image-stream #'nelisp--arena-dump-image-stream)")
     form = ("(progn " + " ".join(forms)
             + f" (unless (> (funcall {dumper} {lisp_string(target)}) 0)"
               ' (error "could not write flat runtime dump"))'
@@ -226,8 +223,7 @@ def bake_incremental(args, env, stages):
                 print(f"stage {STAGE_NAMES[index]} {chain[index]}", flush=True)
                 pending = Path(tempfile.mkdtemp(dir=work))
                 image = pending / "image"
-                write_dump(args, env, stages[index], image, cold,
-                           checkpoint=index < len(stages) - 1)
+                write_dump(args, env, stages[index], image, cold)
                 if keys(args, env, paths, stages) != chain:
                     raise ValueError("bake inputs changed during replay")
                 if cold is not None and cold.is_relative_to(work):
@@ -318,7 +314,25 @@ def main():
     final_forms = [load(args.reinit), *terminal_postload,
                    ("(when (fboundp 'nemacs-runtime-dump-reinit-prepare) "
                     f"(nemacs-runtime-dump-reinit-prepare {root}))"),
-                   "(nemacs-runtime-image-materialize-documentation)"]
+                   "(nemacs-runtime-image-materialize-documentation)",
+                   # Encoder and deunifier tables retain the data behind
+                   # these runs. Keep the bake's cache out of the saved
+                   # heap and let the first scan rebuild a table's runs.
+                   ("(when (boundp 'emacs-cc-charset--map-runs) "
+                    "(setq emacs-cc-charset--map-runs "
+                    "(make-hash-table :test 'eq :weakness 'key)))"),
+                   # Match the stream wrapper's warm pass before sizing.
+                   ("(when (and (nelisp--fx-active-p) "
+                    "(> (condition-case nil (nelisp--fx-warm-for-dump) (error 0)) 0)) "
+                    "(garbage-collect))"),
+                   # Reserve the callee table for first-call compilation.
+                   # Full GC scans the allocated capacity of weak tables.
+                   """(let* ((nelisp-fx-enabled nil)
+                             (table nelisp--fx-callees)
+                             (capacity (* 2 (hash-table-count table))))
+                        (when (and (not (hash-table-weakness table))
+                                   (> capacity (hash-table-size table)))
+                          (nelisp--hash-resize table capacity)))"""]
     stages = [
         preload + [f"(nemacs-runtime-image-setup-paths {root})"],
         [f"(nemacs-runtime-image-load-bootstrap {root} {bundle})"],

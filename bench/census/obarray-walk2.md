@@ -1,0 +1,176 @@
+# Obarray walks on r105
+
+Base: `5baa1da7e03c875db726dbdc259444edcc8bffd2`. The coordinator's
+`74a5b6b4` dump measurements used five alternating repetitions with a
+byte-compiled step on both engines. The table divides the times by all
+visited symbols, including those for which `commandp` returns nil.
+
+| Coordinator workload | NeLisp symbols | GNU symbols | NeLisp ns/symbol | GNU ns/symbol | Ratio |
+| --- | ---: | ---: | ---: | ---: | ---: |
+| Count every symbol | 19,251 | 44,659 | 355.1 | 12.7 | 27.9× |
+| Walk with `commandp` | 19,251 | 44,659 | 4,253.2 | 24.7 | 172.3× |
+| Difference between the two walks | 19,251 | 44,659 | 3,898.1 | 12.0 | 325.6× |
+
+The second walk recognizes 3,166 commands in NeLisp and 3,746 in GNU. The
+difference includes the additional callback bytecode and the difference
+in the number of increments.
+
+## `mapatoms`
+
+- `scripts/nelisp-stdlib-prelude.el:4103` and `:4121` select the initial
+  obarray, live private buckets, or the legacy private hash-table path.
+  The initial obarray scans 1,048,576 native slots, each two 64-bit words,
+  even when the live entries occupy about 1.8% of those slots. The length
+  word distinguishes empty and tombstoned slots. The name buffer carries
+  an index into the symbol mirror. `nil` and `t` are visited separately.
+  See the intern layout at `lisp/nelisp-cc-nlstr-direct-ops.el:494`,
+  insertion at `:563`, and tombstoning at `:1098`.
+- `wf_map_intern_table_w` and `wf_obarray_next_symbol_slot`
+  (`scripts/nelisp-standalone-build.el:37317` and `:37142`) skip aligned
+  groups of eight empty slots. For each occupied slot, `wf_obarray_symbol`
+  (`:37074`) follows the mirror record to its current cells vector,
+  reads the canonical symbol by index, and checks that it has a name.
+  The common route makes no per-symbol Lisp allocation. Missing cells
+  use a scratch symbol view and canonicalization or a clone. The mirror
+  is reread because Lisp callbacks can collect or grow the cells vector.
+- `wf_obarray_call` (`:37270`) roots the symbol and passes it to
+  `wf_cb_call_words` (`:23330`). A compiled closure reuses activation
+  storage reserved at entry, but each call still sets up a frame, enters
+  the bytecode VM, and returns through its call machinery. Other callbacks
+  can take the generic function dispatch or the argument-cons fallback.
+- GNU `src/lread.c:5142` (`map_obarray`) iterates bucket heads and follows
+  `Lisp_Symbol` links. `mapatoms_1` at `:5151` passes the same symbol
+  directly to `calln`. The table grows with occupancy, and the walk has no
+  name-to-object mirror lookup.
+
+Walk1's census is in the commit evidence and the r95/r97 receipts at
+`a38677d13` and `dd40b6b92`. `4b166f885` repaired live private bucket
+links after uninterning. `a97b4b2d4` reserved callback activation storage
+and reduced the local r95 count from 57,864,878 to 56,879,128 Ir.
+`dff233c35` simplified mirror decoding and brought it to 54,261,628 Ir
+(6.2% below that reference). The r95 12.7× versus GNU and r105 12.0×
+are whole-walk ratios. The same fixed-size sparse slot scan, dependent
+mirror reads, and callback entry still run on r105.
+
+## `commandp`
+
+The r99 commandp-native1 lane (`b0ee40ab0`) already added tagged
+inspection. The public Lisp owner at
+`scripts/nelisp-stdlib-prelude.el:29229` enters a Lisp function,
+checks availability, passes two arguments plus the specs table and a
+four-key vector, and handles a decline. The primitive
+`bf_commandp_tagged_w` (`scripts/nelisp-standalone-build.el:41036`)
+validates keys and inspects the resolved object. `bf_commandp_resolve_w`
+(`:40988`) chases the live function cell using `bf_function_cell_w`
+(`:40976`), which reads a typed symbol at offset 24 or consults the
+mirror for a symbol view.
+
+| Object | NeLisp r105 path after resolution | GNU 31.1 `src/eval.c:2301` |
+| --- | --- | --- |
+| Unbound symbol / non-function | Nil function cell or unmatched tag returns nil | Return nil after resolving the function cell or rejecting its type |
+| Bytecode with interactive slot | Read slot count, return t even for a nil interactive spec | Read closure size, return t |
+| Plain bytecode / primitive | Check the doc slot when present, look up the installed object in the specs table, then check the alias chain's property | Read closure size or Subr interactive pointer, then check the alias chain's property if needed |
+| Autoload | Read the fourth list item, then use no-slot handling if nil | Read the fourth item, then check the alias chain's property if nil |
+| Interpreted closure / quoted lambda | Inspect the closure body or scan the lambda's top-level forms | Inspect closure slots or scan the quoted lambda's top-level forms |
+| Keyboard macro | String or vector tag, then test the optional flag | String or vector tag, then test the optional flag |
+
+The no-slot code is at `scripts/nelisp-standalone-build.el:41004`.
+OClosure docs, a present `interactive-form` property, and unusual
+representations can decline to the reference at
+`scripts/nelisp-stdlib-prelude.el:29199`. A decline can signal or call
+Lisp. Ordinary unbound and bytecode cases are already constant-time
+inside the primitive. The Lisp entry and generic call route still run
+for every symbol.
+
+## Obarray completion
+
+- The public owners at
+  `packages/emacs-lib-core/src/emacs-minibuffer-builtins.el:398` and `:421`
+  select the obarray branch. With the initial obarray, nil predicate,
+  case-sensitive input, and no regexps, `:117` selects
+  `wf_obarray_complete_w` (`scripts/nelisp-standalone-build.el:37217`).
+  It scans by byte prefix, constructs the result names directly or
+  maintains the common prefix, and can decline a string representation
+  that requires character comparison.
+- A predicate selects the Lisp callback at
+  `packages/emacs-lib-core/src/emacs-minibuffer-builtins.el:155`. It
+  reads the symbol name, checks the prefix, reads
+  `completion-regexp-list`, calls the predicate for a surviving candidate,
+  and either conses a result name or updates the common prefix. For
+  nonempty input and a called predicate, it updates the native prefix
+  filter to account for mutation of the input or case settings. The
+  walk is live and the accepted names are the only list it constructs.
+- `emacs-minibuffer-builtins--obarray-regexps-p` (`:110`) reads the
+  active regexp list, dynamically binds `case-fold-search`, tests
+  `string-match-p` until the first miss, and returns whether it reached
+  the tail. With nil regexps, r105 skips the helper but still reads the
+  list variable for each prefix match. This source inspection does not
+  confirm the notes-4b call count on the coordinator's M-x profile.
+  Arbitrary predicates can change the list for later candidates.
+- GNU `src/minibuf.c:1604` and `:1835` (`Ftry_completion` and
+  `Fall_completions`) visit live obarray entries and advance the iterator
+  before calling predicates. `match_regexps` (`:1584`) runs only a C
+  list loop and supplies the case table directly to the matcher.
+  The literal `commandp` predicate calls `Fcommandp` directly.
+
+## Local r105 control
+
+The reader reports source revision `5baa1da7e` and SHA-256
+`1ec2ecca0721a7af4eb69f16d7ad38a066ec9b3b4a4eaf3456dd2b2639fb2e3e`.
+The locally baked dump has SHA-1 `0f4aae2e845b5984baa9e56c1a79198aa2479dca`.
+The coordinator's pin was unavailable in this checkout. The local fixture
+visited 45,982 symbols and found 3,748 commands in NeLisp. GNU 31.1
+`-Q --batch` visited 18,280 symbols and found 3,123 commands.
+
+The wall-time figures are medians of five alternating runs on CPU 4
+with identical byte-compiled workload forms, two warmups, and fresh
+temporary homes. The untouched control and Callgrind jobs used other
+cores concurrently. The instruction counts subtract a zero-iteration
+process from a process running the selected fixture in the same dump.
+
+| Workload | NeLisp ms | GNU ms | NeLisp Ir | NeLisp ns/symbol | GNU ns/symbol |
+| --- | ---: | ---: | ---: | ---: | ---: |
+| `maw2` | 10.531 | 0.906 | 54,441,177 | 229.0 | 49.6 |
+| `cmw` | 147.758 | 2.783 | 425,329,485 | 3,213.4 | 152.2 |
+| `acw` | 2,563.993 | 1.406 | 6,379,397,571 | 55,760.8 | 76.9 |
+| `acf` | 36.554 | 1.283 | 152,856,512 | | |
+| `all-completions`, no predicate, empty input | 6.426 | 1.312 | | 139.8 | 71.8 |
+| `all-completions`, empty input with `commandp` and regexp `^fi` | 2,284.338 | 2.983 | | 49,678.9 | 163.2 |
+| `try-completion`, `fi` with `commandp` | 0.867 | 0.008 | | | |
+| `try-completion`, `fi` with `commandp` and regexp `^file` | 45.743 | 1.282 | | | |
+
+The `acw` 2× wall-time target was red on a separate comparison:
+1,605.232 ms against 2.829 ms, a ratio of 567.5×. The no-op mapatoms
+callback took 9.862 ms versus 0.778 ms in the median run. The count adds
+0.669 ms over that median in NeLisp. The `maw2` Callgrind difference
+attributes about 16.4 million Ir per walk to the fast bytecode loop,
+15.3 million to the walker and its inlined lookup and slot scan, and
+14.1 million to the lean callback activation. The per-symbol call ABI
+therefore accounts for most of the remaining cost even if every
+occupied slot is found immediately.
+
+A compiled loop retained the result from each direct predicate call.
+The median per call in ns was as follows.
+
+| Object | NeLisp | GNU |
+| --- | ---: | ---: |
+| Unbound | 1,477 | 61 |
+| Plain bytecode | 1,588 | 61 |
+| Interactive bytecode | 1,398 | 65 |
+| Interactive autoload | 1,500 | 74 |
+| Plain autoload | 1,549 | 69 |
+| Interactive interpreted closure | 1,556 | 61 |
+| Plain interpreted closure | 2,096 | 53 |
+| String macro | 1,513 | 69 |
+| Vector macro | 1,432 | 58 |
+| Non-function | 1,368 | 56 |
+
+In the dump, `commandp` reports as a Subr because
+`nelisp--mark-lisp-primitives` at
+`scripts/nelisp-stdlib-prelude.el:32259` marks its existing Lisp body as
+a GNU primitive. Calling it still dispatches that body and then the
+tagged accessor. Direct attribution with the existing accessor found
+16,666 declines on an untouched dump. After one ordinary lookup in the
+interactive-spec table, 134 remained: 86 non-command Subrs, 43 plain
+OClosures, and 5 interactive OClosures. A cold side index should not
+force these ordinary function-cell queries back through Lisp.

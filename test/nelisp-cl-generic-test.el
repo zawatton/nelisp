@@ -249,7 +249,7 @@ exactly like docs/design/185-cl-generic-subset.org §5.1's own example."
   (cl-defmethod cgt-speak ((x cgt-dog)) 'woof)
   (should (eq 'woof (cgt-speak (make-cgt-dog :name "Rex" :breed "lab"))))
   (should (eq 'generic-noise (cgt-speak (make-cgt-animal :name "generic")))))
-
+;; PARITY-TOLERANCE GNU-CL-METHOD-QUALIFIERS
 (nelisp-cl-generic-deftest nelisp-cl-generic/unsupported-qualifier-signals-at-defmethod ()
   (cl-defstruct cgt-uq-animal name)
   (cl-defgeneric cgt-uq-speak (x))
@@ -817,15 +817,11 @@ already-tested behaviour and real Emacs 31.1's own."
       (push 're-e1 order) (cl-call-next-method))
     (cgt-head-extra-redef '(foo))
     (should (equal (reverse order) '(e2 re-e1 primary)))))
-
+;; PARITY-TOLERANCE GNU-CL-HEAD-FIELDS
 (nelisp-cl-generic-deftest nelisp-cl-generic/head-malformed-form-still-signals ()
-  "`(head foo bar)' (more than one VALUE) is a DELIBERATE divergence, not
-an oversight: measured this session, real Emacs 31.1 macroexpands it
-without error and silently ignores the trailing `bar' (its own
-generalizer method only ever reads `(cadr specializer)').  Doc 185's
-whole loud-failure discipline (§2.2/§3.5) exists precisely to prefer a
-macroexpansion-time `error' over a silently-ignored extra token, so this
-subset is intentionally stricter here."
+  "Record the current expansion error for the GNU-CL-HEAD-FIELDS defect.
+GNU Emacs 31.1 macroexpands `(head foo bar)' and ignores the extra
+field.  The NeLisp subset currently signals an error."
   (cl-defgeneric cgt-head-malformed (x))
   (should-error
    (nelisp-cl-generic-test--eval

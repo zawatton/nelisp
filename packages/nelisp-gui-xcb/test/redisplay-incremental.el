@@ -3191,6 +3191,14 @@
   (should (nelisp-gui-pango--mini-resize-needed-p nil "prompt" 1))
   (should (nelisp-gui-pango--mini-resize-needed-p nil nil 2)))
 
+(ert-deftest gui-incremental/mini-preflight-fast-path-skips-frame-geometry ()
+  (cl-letf (((symbol-function 'emacs-frame-selected-frame)
+             (lambda () (ert-fail "idle mini preflight queried frame")))
+            ((symbol-function 'nelisp-gui-pango--window-geometry)
+             (lambda (&rest _) (ert-fail "idle mini preflight queried geometry"))))
+    (should-not
+     (nelisp-gui-pango--preflight-mini-window 'mini nil nil 1))))
+
 (defun nelisp-gui-test--rects-match-bitmap-p (bitmap rects x y width height)
   "Whether RECTS exactly cover the visible bitmap pixels within the clip."
   (let* ((origin-x (+ x (/ (- width 8) 2)))
@@ -5405,6 +5413,32 @@ parse_tool_bar_item), so Cut/Copy follow the region without a rebuild."
                                            (emacs-redisplay-glyph-row-text stale-row))))))
        (when (buffer-live-p buffer) (kill-buffer buffer))
        (emacs-redisplay-shutdown handle)))))
+
+(ert-deftest gui-incremental/source-paragraph-direction-hint-skips-global-scan ()
+  (let ((emacs-redisplay--source-paragraph-direction-hint 'left-to-right)
+        (emacs-redisplay--pixel-truncation-glyph t)
+        (emacs-redisplay-truncate-lines t))
+    (cl-letf (((symbol-function 'emacs-redisplay--pixel-buffer-paragraph-direction)
+               (lambda (&rest _)
+                 (ert-fail "Paragraph direction should come from the hint"))))
+      (should (eq 'left-to-right
+                  (emacs-redisplay--source-paragraph-direction nil nil 1 "x"))))))
+
+(ert-deftest gui-incremental/ascii-ltr-direction-hint-rejects-unsafe-edits ()
+  (should (eq 'left-to-right
+              (emacs-redisplay--incremental-ascii-ltr-hint
+               ?x t nil nil '(left-to-right left-to-right))))
+  (should-not (emacs-redisplay--incremental-ascii-ltr-hint
+               ?x t nil nil '(left-to-right right-to-left)))
+  (should-not (emacs-redisplay--incremental-ascii-ltr-hint
+               ?x t t nil '(left-to-right)))
+  (should-not (emacs-redisplay--incremental-ascii-ltr-hint
+               ?x t nil t '(left-to-right)))
+  (should-not (emacs-redisplay--incremental-ascii-ltr-hint
+               #x05D0 t nil nil '(left-to-right)))
+  (should-not (emacs-redisplay--incremental-ascii-ltr-hint
+               ?x nil nil nil '(left-to-right))))
+
 
 (ert-deftest gui-incremental/default-mode-line-change-dirties-row-on-equal-hash ()
   "Mode-line span changes must damage a clean row even if its hash agrees."

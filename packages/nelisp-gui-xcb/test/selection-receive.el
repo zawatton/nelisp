@@ -95,3 +95,31 @@
               ((symbol-function 'nelisp-gui-xcb-poll) (lambda (_) (cl-incf polls) nil)))
       (should-not (nelisp-gui-selection--wait-ready 10))
       (should (= polls 1)))))
+
+(ert-deftest selection-receive/reply-wait-does-not-dispatch-timers ()
+  ;; GNU answers GetSelectionOwner/GetProperty/InternAtom with a blocking
+  ;; Xlib round trip that never runs timers.  The reply poll must therefore
+  ;; delay without `sleep-for', whose shared wait dispatches due timers
+  ;; (for example inside redisplay while a tool-bar :enable form runs).
+  (let ((nelisp-gui-selection--state [1 2])
+        (nelisp-gui-selection--receive nil)
+        (polls 0) (delays 0))
+    (cl-letf (((symbol-function 'float-time) (lambda (&rest _) 100.0))
+              ((symbol-function 'nl-ffi-memory-allocate) (lambda (_) 'storage))
+              ((symbol-function 'nl-ffi-memory-address) (lambda (_) 1000))
+              ((symbol-function 'nl-ffi-memory-release) #'ignore)
+              ((symbol-function 'ptr-read-u64)
+               (lambda (_p offset) (if (= offset 0) 77 0)))
+              ((symbol-function 'nelisp-gui-selection--flush) #'ignore)
+              ((symbol-function 'nelisp-gui-xcb-check) (lambda (_) t))
+              ((symbol-function 'sleep-for)
+               (lambda (&rest _) (ert-fail "reply wait used sleep-for")))
+              ((symbol-function 'emacs-command-loop--delay)
+               (lambda (_) (cl-incf delays)))
+              ((symbol-function 'nelisp-gui-xcb-call)
+               (lambda (name &rest _)
+                 (when (equal name "xcb_poll_for_reply")
+                   (if (< (cl-incf polls) 3) 0 1)))))
+      (should (= 77 (nelisp-gui-selection--reply 42)))
+      (should (= polls 3))
+      (should (= delays 2)))))
