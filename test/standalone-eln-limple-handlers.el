@@ -111,7 +111,6 @@
              (and (eq (car caught) payload) (eq (nth 3 caught) payload)))))
 	 ((equal mode "owned")
           (let ((weak (make-hash-table :test 'eq :weakness 'value)))
-            (nelisp--debug-switch 28)
             (nelisp-test-eln-assert
              (nelisp-test-eln-owned
               (lambda ()
