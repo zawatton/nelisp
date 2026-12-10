@@ -4932,7 +4932,8 @@ this one; `nlre--re-search-forward' stays because its native row is harvested."
 (defun nlre--category-buffer-plus-cached (regexp origin limit noerror)
   "Search a long category run, using a snapshot when the buffer is stable."
   (let* ((buffer nelisp--current-buffer)
-         (text (and nlre--nat-have buffer (nlre--nat-layout-ok buffer)
+         (text (and nlre--nat-have buffer
+                    (or (eq nlre--nat-layout t) (nlre--nat-layout-ok buffer))
                     (nlre--nat-buffer-text buffer)))
          (table (and text (category-table)))
          (translate (and table case-fold-search (nlre--current-translate-table)))
