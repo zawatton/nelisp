@@ -3371,18 +3371,19 @@ vector is shorter (a defvar does not resize it) never runs class programs.")
       (and (= (aref entry 3) nlre--syntax-cache-generation)
            (eq (aref entry 4) (nlre--nat-syntax-key)))))
 
-(defun nlre--nat-cache-entry (re table fold literal syntax classes)
+(defun nlre--nat-cache-entry (re table fold literal syntax classes &optional known-miss)
   "Return the native cache entry for RE from TABLE.
 TABLE fixes the fold and syntax capabilities of the compiled program.
 Only ordinary (first match) syntax and the built-in translation are
 compiled here.  Syntax instructions read live maps.  Syntax-dependent set
 bitmaps add their generation and table key to the cache entry.
-An entry is [TABLE PRIVATE-PATTERN ANSWER ...]; nil ANSWER records a decline."
-  (let ((last nlre--nat-last))
+An entry is [TABLE PRIVATE-PATTERN ANSWER ...]; nil ANSWER records a decline.
+KNOWN-MISS skips lookup when the caller already probed the same table."
+  (let ((last (unless known-miss nlre--nat-last)))
     (if (and last (eq table (aref last 0)) (equal re (aref last 1))
              (nlre--nat-cache-valid-p last))
         (aref last 2)
-      (let ((cached (gethash re table)))
+      (let ((cached (unless known-miss (gethash re table))))
         (unless (and cached (nlre--nat-cache-valid-p cached))
           (let* ((src (if literal (regexp-quote re) re))
                  (nlre--nat-allow-syn syntax)
@@ -3710,7 +3711,13 @@ PUBLIC enables live syntax assertions and packed whole-match results."
            (entry (if (and last (eq table (aref last 0))
                            (equal regexp (aref last 1)))
                       (aref last 2)
-                    (nlre--nat-cache-entry regexp table fold nil nil nil))))
+                    ;; Plain string programs cannot embed a syntax-table bitmap.
+                    (let ((cached (gethash regexp table)))
+                      (if cached
+                          (progn
+                            (setq nlre--nat-last cached)
+                            (aref cached 2))
+                        (nlre--nat-cache-entry regexp table fold nil nil nil t))))))
       (if (null entry)
           (if public
               (nlre--nat-sm-assertions regexp string start max-end fold inhibit-modify)

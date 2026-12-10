@@ -1,1 +1,2 @@
 (251 147 (("etc/emacs.desktop" conf-desktop-mode (9 17)) ("admin/unidata/Makefile.in" (nil t) (22 25)) ("build-aux/config.sub" conf-mode-maybe (9 20)) ("build-aux/config.guess" conf-mode-maybe (9 22)) ("etc/emacs.icon" image-mode (9 14)) ("admin/charsets/Makefile.in" (nil t) (23 26)) ("etc/emacs-mail.desktop" conf-desktop-mode (14 22)) ("admin/grammars/Makefile.in" (nil t) (23 26))) nil)
+((first (5 8)) (second (5 8)) (first (5 8)) (nil (5 8)) (first (5 8)) (nil (5 8)) (nil (5 8)))
