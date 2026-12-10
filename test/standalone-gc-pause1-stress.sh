@@ -101,6 +101,28 @@ cat > "$work/stress.el" <<'ELISP'
           (push i reused))
         (unless (and (= (length reused) 4096) (= (car reused) 4095))
           (error "Lost a cell while reusing swept blocks"))))))
+
+;; Span multiple growth chunks. Keep unboxed interior addresses as well as
+;; Lisp objects between large dead allocations.
+(let ((witnesses (make-vector 7 nil))
+      (gc-cons-threshold most-positive-fixnum))
+  (dotimes (i (length witnesses))
+    (alloc-bytes (* 64 1024 1024) 8)
+    (let ((interior (+ (alloc-bytes 96 8) 24)))
+      (ptr-write-u64 interior 0 (+ 9000 i))
+      (aset witnesses i (cons interior (make-vector 32 i)))))
+  (let ((before (nelisp--arena-stats)))
+    (unless (>= (nth 9 before) 3)
+      (error "Sparse-sweep stress did not grow the arena"))
+    (dotimes (_ 2)
+      (garbage-collect)
+      (unless (< (nth 4 (nelisp--arena-stats)) (- (nth 3 before) (* 128 1024 1024)))
+        (error "Large dead arena allocations were retained"))
+      (dotimes (i (length witnesses))
+        (let ((witness (aref witnesses i)))
+          (unless (and (= (ptr-read-u64 (car witness) 0) (+ 9000 i))
+                       (equal (cdr witness) (make-vector 32 i)))
+            (error "Arena sweep lost a survivor between free runs")))))))
 (princ "GC-PAUSE1-STRESS-COMPLETE\n")
 (kill-emacs 0)
 ELISP

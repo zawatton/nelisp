@@ -9535,7 +9535,8 @@ REPL-facing module it feeds."
     ;; Each bitmap is followed by a predecessor directory: eight bytes per
     ;; 4 KiB of heap. It records the last validated object start before each
     ;; page and bounds conservative predecessor lookup to 64 bitmap bytes.
-    ;; Two words after the entry table hold the complete live-chunk envelope.
+    ;; After the entry table are the live-chunk envelope and the sparse sweep
+    ;; state (0 disabled, 1 recording marks, 2 ready to sweep).
     ;; Build from the header chain, never from a candidate's preceding word.
     ;; Disabling before sweep/compaction means allocation, splitting, reset,
     ;; unmap and image restore need no index maintenance or persisted pointers.
@@ -9543,49 +9544,109 @@ REPL-facing module it feeds."
       (ptr-write-u64 (data-addr nl_gc_start_index) 16 0))
     (defun nl_gc_index_bytes (start end)
       (nl_align_up (sar (+ (- end start) 63) 6) 8))
+    (defun nl_gc_sparse_state ()
+      (let ((ctx (data-addr nl_gc_start_index)))
+        (+ (heap-read-u64 ctx 0) (+ (* (heap-read-u64 ctx 24) 24) 16))))
+    (defun nl_gc_sparse_shadow (entry)
+      (let* ((start (heap-read-u64 entry 0)) (end (heap-read-u64 entry 8)))
+        (+ (heap-read-u64 entry 16)
+           (+ (nl_gc_index_bytes start end) (* (sar (+ (- end start) 4095) 12) 8)))))
+    (defun nl_gc_sparse_note (obj)
+      ;; The validated object-start lookup has already cached its entry.
+      (let ((ctx (data-addr nl_gc_start_index)))
+        (if (or (< (heap-read-u64 ctx 24) 3) (= (heap-read-u64 ctx 16) 0)) 0
+          (if (/= (heap-read-u64 (nl_gc_sparse_state) 0) 1) 0
+            (let ((entry (heap-read-u64 ctx 32)))
+              ;; The head chunk contains the image and its hole runs.
+              (if (= entry (heap-read-u64 ctx 0)) 0
+                (let* ((shadow (nl_gc_sparse_shadow entry))
+                       (slot (sar (- obj (heap-read-u64 entry 0)) 3))
+                       (word (+ shadow (+ 8 (* (sar slot 6) 8)))))
+                  (if (= (heap-read-u64 shadow 0) 0) 0
+                    (ptr-write-u64 word 0
+                                   (logior (heap-read-u64 word 0)
+                                           (shl 1 (logand slot 63))))))))))))
+    (defun nl_gc_set_live_mark (obj mark)
+      (seq (nl_gc_sparse_note obj) (nl_hdr_set_mark (- obj 8) mark)))
+    (defun nl_gc_index_sweep_ready ()
+      (seq
+       (let ((state (nl_gc_sparse_state)))
+         (if (= (heap-read-u64 state 0) 1) (ptr-write-u64 state 0 2) 0))
+       (nl_gc_index_end)))
     ;; The header word is decoded inline (`nl_hdr_bt' / `nl_gc_bt_ok', whose
     ;; alignment test the 32-bit size mask already satisfies): this walk
     ;; visits every block of the heap once per collection.
-    (defun nl_gc_index_fill (entry)
-      (let* ((start (heap-read-u64 entry 0))
-             (end (heap-read-u64 entry 8))
-             (bits (heap-read-u64 entry 16))
-             (prefix (+ bits (nl_gc_index_bytes start end)))
-             (prefix-end (+ prefix (* (sar (+ (- end start) 4095) 12) 8)))
-             (page prefix) (boundary start) (previous 0)
-             (hdr start) (obj 0) (ok 1) (bt 0) (slot 0) (byte 0))
-        (seq
-         (while (and (= ok 1) (< hdr end))
-           (setq bt (logand (heap-read-u64 hdr 0) 4294967288))
-           (if (if (< bt 16) 1 (if (< end (+ hdr bt)) 1 0))
-               (setq ok 0)
+    ,@(mapcar
+       (lambda (sparse)
+         `(defun ,(if sparse 'nl_gc_index_fill_sparse 'nl_gc_index_fill) (entry)
+           (let* ((start (heap-read-u64 entry 0))
+                  (end (heap-read-u64 entry 8))
+                  (bits (heap-read-u64 entry 16))
+                  (prefix (+ bits (nl_gc_index_bytes start end)))
+                  (prefix-end (+ prefix (* (sar (+ (- end start) 4095) 12) 8)))
+                  (page prefix) (boundary start) (previous 0)
+                  (hdr start) (obj 0) (ok 1) (bt 0) (slot 0) (byte 0)
+                  ,@(when sparse '((header 0) (allocated 0) (eligible 1))))
              (seq
-              ;; All offsets are nonnegative after the header-chain bounds
-              ;; check.  Shift instead of signed division, and advance the
-              ;; page boundary once per page rather than multiply it again
-              ;; for every block of the (mostly restored) heap.
-              (setq obj (+ hdr 8))
-              (setq slot (sar (- obj start) 3))
-              (setq byte (+ bits (sar slot 3)))
-              ;; The predecessor before each 4 KiB page is derived only
-              ;; from the same validated header chain as the start bitmap.
-              (while (and (< page prefix-end) (<= boundary obj))
+              (while (and (= ok 1) (< hdr end))
+                ,@(if sparse
+                      '((setq header (heap-read-u64 hdr 0))
+                        (setq bt (logand header 4294967288)))
+                    '((setq bt (logand (heap-read-u64 hdr 0) 4294967288))))
+                (if (if (< bt 16) 1 (if (< end (+ hdr bt)) 1 0))
+                    (setq ok 0)
+                  (seq
+                   ,@(when sparse
+                       '((setq header (logand header 7))
+                         (if (= header 0) (setq allocated (+ allocated 1))
+                           (if (/= header 2) (setq eligible 0) 0))))
+                   ;; All offsets are nonnegative after the header-chain bounds
+                   ;; check.  Shift instead of signed division, and advance the
+                   ;; page boundary once per page rather than multiply it again
+                   ;; for every block of the (mostly restored) heap.
+                   (setq obj (+ hdr 8))
+                   (setq slot (sar (- obj start) 3))
+                   (setq byte (+ bits (sar slot 3)))
+                   ;; The predecessor before each 4 KiB page is derived only
+                   ;; from the same validated header chain as the start bitmap.
+                   (while (and (< page prefix-end) (<= boundary obj))
+                     (ptr-write-u64 page 0 previous)
+                     (setq page (+ page 8))
+                     (setq boundary (+ boundary 4096)))
+                   (setq previous obj)
+                   (ptr-write-u8 byte 0
+                                 (logior (heap-read-u8 byte 0)
+                                         (shl 1 (logand slot 7))))
+                   (setq hdr (+ hdr bt)))))
+              (while (and (= ok 1) (< page prefix-end))
                 (ptr-write-u64 page 0 previous)
-                (setq page (+ page 8))
-                (setq boundary (+ boundary 4096)))
-              (setq previous obj)
-              (ptr-write-u8 byte 0
-                            (logior (heap-read-u8 byte 0)
-                                    (shl 1 (logand slot 7))))
-              (setq hdr (+ hdr bt)))))
-         (while (and (= ok 1) (< page prefix-end))
-           (ptr-write-u64 page 0 previous)
-           (setq page (+ page 8)))
-         ok)))
+                (setq page (+ page 8)))
+              ,@(when sparse
+                  '((if (and (= ok 1) (= eligible 1))
+                        ;; Zero disables sparse sweeping for this entry.
+                        (ptr-write-u64 prefix-end 0 (+ allocated 1))
+                      0)))
+              ok))))
+       '(nil t))
+    (defun nl_gc_index_reserve (ctx need)
+      (if (>= (heap-read-u64 ctx 8) need) 1
+        (let ((mapping (nl_os_alloc_chunk need)))
+          (if (= mapping 0) 0
+            ;; Windows reserves the range but commits only its first page.
+            ;; Keep the previous mapping intact if committing fails.
+            (if (= (nl_os_commit_range mapping 0 need) 0)
+                (seq (nl_os_free_chunk mapping need) 0)
+              (seq
+               (if (= (heap-read-u64 ctx 0) 0) 0
+                 (nl_os_free_chunk (heap-read-u64 ctx 0) (heap-read-u64 ctx 8)))
+               (ptr-write-u64 ctx 0 mapping)
+               (ptr-write-u64 ctx 8 need)
+               1))))))
     (defun nl_gc_index_prepare ()
       (let* ((ctx (data-addr nl_gc_start_index))
-             (chunk (heap-read-u64 268436160 0))
-             (count 0) (need 0) (ok 1) (minimum 0) (maximum 0))
+             (head (heap-read-u64 268436160 0)) (chunk head)
+             (count 0) (need 24) (extra 0) (sparse 0)
+             (ok 1) (minimum 0) (maximum 0))
         (seq
          (ptr-write-u64 (data-addr nl_gc_policy) 48 (nl_gc_clock_ns))
          (nl_gc_index_end)
@@ -9594,37 +9655,34 @@ REPL-facing module it feeds."
          (ptr-write-u64 ctx 32 0)
          (while (> chunk 0)
            (seq
-            (let ((start (heap-read-u64 chunk 24)) (end (nl_gc_chunk_end chunk)))
+            (let* ((start (heap-read-u64 chunk 24)) (end (nl_gc_chunk_end chunk))
+                   (bytes (nl_gc_index_bytes start end)))
               (if (= count 0) (seq (setq minimum start) (setq maximum end))
                 (seq (if (< start minimum) (setq minimum start) 0)
-                     (if (> end maximum) (setq maximum end) 0))))
-            (setq need (+ need (+ 24
-                                  (+ (nl_gc_index_bytes
-                                      (heap-read-u64 chunk 24) (nl_gc_chunk_end chunk))
-                                     (* (/ (+ (- (nl_gc_chunk_end chunk)
-                                                 (heap-read-u64 chunk 24)) 4095) 4096) 8)))))
+                     (if (> end maximum) (setq maximum end) 0)
+                     (setq extra (+ extra (+ bytes 8)))))
+              (setq need (+ need (+ 24 (+ bytes (* (sar (+ (- end start) 4095) 12) 8))))))
             (setq count (+ count 1))
             (setq chunk (heap-read-u64 chunk 48))))
-         (setq need (nl_align_up (+ need 16) 65536))
-         (if (< (heap-read-u64 ctx 8) need)
-             (let ((mapping (nl_os_alloc_chunk need)))
-               (if (= mapping 0) (setq ok 0)
-                 ;; Windows reserves the range but commits only its first page.
-                 ;; Keep the previous mapping intact if committing fails.
-                 (if (= (nl_os_commit_range mapping 0 need) 0)
-                     (seq (nl_os_free_chunk mapping need) (setq ok 0))
-                   (seq
-                    (if (= (heap-read-u64 ctx 0) 0) 0
-                      (nl_os_free_chunk (heap-read-u64 ctx 0) (heap-read-u64 ctx 8)))
-                    (ptr-write-u64 ctx 0 mapping)
-                    (ptr-write-u64 ctx 8 need)))))
+         (if (and (>= count 3)
+                  (= (heap-read-u64 (data-addr nl_alloc_check) 0) 0)
+                  (= (heap-read-u64 (data-addr nl_alloc_check) 8) 0)
+                  (= (heap-read-u64 (data-addr nl_gc_diag) 32) 0)
+                  (= (heap-read-u64 268435584 0) 0))
+             (let ((large (nl_align_up (+ need extra) 65536)))
+               (if (= (nl_gc_index_reserve ctx large) 1)
+                   (seq (setq need large) (setq sparse 1)) 0))
            0)
+         (if (= sparse 0)
+             (seq (setq need (nl_align_up need 65536))
+                  (setq ok (nl_gc_index_reserve ctx need))) 0)
          (if (= ok 0) 0
            (let* ((entry (heap-read-u64 ctx 0))
-                  (bits (+ entry (+ (* count 24) 16))))
+                  (bits (+ entry (+ (* count 24) 24))))
              (seq
               (nl_alloc_zero_fill entry 0 need)
               (ptr-write-u64 ctx 24 count)
+              (ptr-write-u64 (nl_gc_sparse_state) 0 sparse)
               ;; The scan envelope also covers the typed groups (Doc 223),
               ;; mapped outside the chunks: without them a stack word
               ;; naming a cons or symbol cell never reached
@@ -9640,23 +9698,23 @@ REPL-facing module it feeds."
                              (if (> (heap-read-u64 (+ (data-addr nl_typed_alloc) 104) 0) maximum)
                                  (heap-read-u64 (+ (data-addr nl_typed_alloc) 104) 0)
                                maximum))
-              (setq chunk (heap-read-u64 268436160 0))
+              (setq chunk head)
               (while (and (= ok 1) (> chunk 0))
-                (seq
-                 (ptr-write-u64 entry 0 (heap-read-u64 chunk 24))
-                 (ptr-write-u64 entry 8 (nl_gc_chunk_end chunk))
-                 (ptr-write-u64 entry 16 bits)
-                 (setq ok (if (if (= chunk (heap-read-u64 268436160 0))
-                                  (> (heap-read-u64 (+ (data-addr nl_typed_alloc) 208) 0) 0) 0)
-                              (nl_gc_index_fill_boot entry)
-                            (nl_gc_index_fill entry)))
-                 (setq bits (+ bits
-                               (+ (nl_gc_index_bytes
-                                   (heap-read-u64 entry 0) (heap-read-u64 entry 8))
-                                  (* (/ (+ (- (heap-read-u64 entry 8)
-                                              (heap-read-u64 entry 0)) 4095) 4096) 8))))
-                 (setq entry (+ entry 24))
-                 (setq chunk (heap-read-u64 chunk 48))))
+                (let* ((start (heap-read-u64 chunk 24)) (end (nl_gc_chunk_end chunk))
+                       (bytes (nl_gc_index_bytes start end))
+                       (shadow (if (= chunk head) 0 sparse)))
+                  (seq
+                    (ptr-write-u64 entry 0 start)
+                    (ptr-write-u64 entry 8 end)
+                    (ptr-write-u64 entry 16 bits)
+                    (setq ok (if (= shadow 1) (nl_gc_index_fill_sparse entry)
+                               (if (and (= chunk head)
+                                        (> (heap-read-u64 (+ (data-addr nl_typed_alloc) 208) 0) 0))
+                                   (nl_gc_index_fill_boot entry) (nl_gc_index_fill entry))))
+                    (setq bits (+ bits (+ bytes (+ (* (sar (+ (- end start) 4095) 12) 8)
+                                                   (if (= shadow 1) (+ bytes 8) 0)))))
+                    (setq entry (+ entry 24))
+                    (setq chunk (heap-read-u64 chunk 48)))))
               (ptr-write-u64 ctx 16 ok)
               ok))))))
     (defun nl_gc_index_contains (entry obj)
@@ -9759,7 +9817,7 @@ REPL-facing module it feeds."
           (if (= (sar raw 32) 0)
               (let ((m (nl_hdr_mark hdr)))
                 (if (if (= m 0) 1 (if (= m 4) 1 0))
-                    (nl_seq2 (nl_hdr_set_mark hdr 1) 2)
+                    (nl_seq2 (nl_gc_set_live_mark obj 1) 2)
                   0))
             0))))))
     ;; Mark the char buffer of a string (raw byte block, no Sexp children).
@@ -11448,6 +11506,51 @@ REPL-facing module it feeds."
              (nl_gc_discard_free_block run end)
            0)
          0)))
+    ;; The index already validated the intervening headers. Walk survivor bits
+    ;; in address order and reclaim each gap without reading its dead blocks.
+    (defun nl_gc_sparse_sweep_range (entry shadow)
+      (let* ((start (heap-read-u64 entry 0)) (end (heap-read-u64 entry 8))
+             (allocated (- (heap-read-u64 shadow 0) 1))
+             (bytes (nl_gc_index_bytes start end))
+             (at 0) (w 0) (bit 0) (hdr 0) (bt 0) (run start)
+             (kept 0) (live 0))
+        (seq
+         (while (< at bytes)
+           (setq w (heap-read-u64 (+ shadow 8) at))
+           (while (/= w 0)
+             (setq bit (nl_gc_top_bit (logand w (- 0 w))))
+             (setq hdr (+ start (- (+ (* at 64) (* bit 8)) 8)))
+             (setq bt (nl_hdr_bt hdr))
+             (if (< run hdr) (nl_gc_sweep_link_run run hdr end) 0)
+             (ptr-write-u64 hdr 0 bt)
+             (setq run (+ hdr bt))
+             (setq kept (+ kept 1))
+             (setq live (+ live bt))
+             (setq w (logand w (- w 1))))
+           (setq at (+ at 8)))
+         (if (< run end) (nl_gc_sweep_link_run run end end) 0)
+         (ptr-write-u64 268435640 0 (+ (heap-read-u64 268435640 0) kept))
+         (ptr-write-u64 268435632 0 (+ (heap-read-u64 268435632 0) (- allocated kept)))
+         (ptr-write-u64 (data-addr nl_gc_stats) 16
+                        (+ (heap-read-u64 (data-addr nl_gc_stats) 16) live))
+         1)))
+    (defun nl_gc_sparse_sweep_chunk (chunk)
+      (let* ((ctx (data-addr nl_gc_start_index))
+             (start (heap-read-u64 chunk 24))
+             (end (nl_gc_chunk_end chunk))
+             (entry (+ (heap-read-u64 ctx 0) 24))
+             (stop (- (nl_gc_sparse_state) 16)))
+        (while (and (< entry stop) (/= (heap-read-u64 entry 0) start))
+          (setq entry (+ entry 24)))
+        (if (and (< entry stop) (= (heap-read-u64 entry 8) end))
+            (let ((shadow (nl_gc_sparse_shadow entry)))
+              (if (= (heap-read-u64 shadow 0) 0) 0
+                (nl_gc_sparse_sweep_range entry shadow)))
+          0)))
+    (defun nl_gc_sparse_ready ()
+      (let ((ctx (data-addr nl_gc_start_index)))
+        (if (< (heap-read-u64 ctx 24) 3) 0
+          (= (heap-read-u64 (nl_gc_sparse_state) 0) 2))))
     ;; BOOT WATERMARK (268435664): the boot image -- the mirror, all builtins,
     ;; the env/frame records, the source string, the slot pool and the fixed
     ;; driver scratch slots, everything allocated below the watermark at
@@ -11466,10 +11569,13 @@ REPL-facing module it feeds."
     ;; Doc 223: chunk 0 with boot structures sweeps only its hole runs and
     ;; the range above the boot watermark (`nl_gc_sweep_merge_chunk0_boot').
     (defun nl_gc_sweep_merge_chunk (chunk)
-      (if (if (= chunk (heap-read-u64 268436160 0))
-              (> (heap-read-u64 (+ (data-addr nl_typed_alloc) 208) 0) 0) 0)
-          (nl_gc_sweep_merge_chunk0_boot chunk)
-        (nl_gc_sweep_merge_range (heap-read-u64 (+ chunk 24) 0) (nl_gc_chunk_end chunk) 0)))
+      (if (= chunk (heap-read-u64 268436160 0))
+          (if (> (heap-read-u64 (+ (data-addr nl_typed_alloc) 208) 0) 0)
+              (nl_gc_sweep_merge_chunk0_boot chunk)
+            (nl_gc_sweep_merge_range (heap-read-u64 chunk 24) (nl_gc_chunk_end chunk) 0))
+        (if (and (= (nl_gc_sparse_ready) 1) (= (nl_gc_sparse_sweep_chunk chunk) 1))
+            0
+          (nl_gc_sweep_merge_range (heap-read-u64 chunk 24) (nl_gc_chunk_end chunk) 0))))
     (defun nl_gc_sweep_merge_range (start limit known)
       (let* ((hdr start)
              (end limit)
@@ -11584,6 +11690,7 @@ REPL-facing module it feeds."
        (nl_alloc_run_reset)
        (nl_gc_clear_freelist_buckets 0)
        (nl_gc_sweep_merge_chunks (heap-read-u64 268436160 0))
+       (if (= (nl_gc_sparse_ready) 1) (ptr-write-u64 (nl_gc_sparse_state) 0 0) 0)
        ;; Doc 223: sweep_conses (alloc.c:6814) for cons-block cells and
        ;; sweep_symbols (alloc.c:6997, Doc 226 D9) for symbol-block cells,
        ;; then pdumper_clear_marks (gc_sweep alloc.c:7114) for image objects.
@@ -11816,7 +11923,7 @@ REPL-facing module it feeds."
           (if (= m 0)
               (if (= (nl_gc_conserv_queue_push w) 0) 0
                 (seq
-                 (if (= (nl_boot_start_p w) 1) 0 (nl_hdr_set_mark hdr 4))
+                 (if (= (nl_boot_start_p w) 1) 0 (nl_gc_set_live_mark w 4))
                  (ptr-write-u64 state 32
                                 (logior (heap-read-u64 state 32) 4))
                  (ptr-write-u64 state 48
@@ -11894,7 +12001,7 @@ REPL-facing module it feeds."
                   (if (= (nl_gc_conserv_valid_p owner) 0) 0
                     (if (= (nl_hdr_mark (- owner 8)) 0)
                         (seq
-                         (nl_hdr_set_mark (- owner 8) 4)
+                         (nl_gc_set_live_mark owner 4)
                          (ptr-write-u64 (data-addr nl_gc_conserv_state) 32
                                         (logior (ptr-read-u64 (data-addr nl_gc_conserv_state) 32) 4))
                          1)
@@ -13382,7 +13489,7 @@ REPL-facing module it feeds."
          (if (= (nl_gc_conserv_valid_p sp) 1)
              (if (= (nl_boot_start_p sp) 1) 0
                (if (= (nl_hdr_mark (- sp 8)) 0)
-                   (nl_hdr_set_mark (- sp 8) 4) 0))
+                   (nl_gc_set_live_mark sp 4) 0))
            0)
          (nl_gc_mark_slot sp))))
     (defun nl_gc_mark_recorded_env (env)
@@ -13529,7 +13636,7 @@ REPL-facing module it feeds."
                          (seq (nl_gc_mark_reset_all) (nl_gc_index_end)
                               (nl_gc_conserv_state_clear) 0)
                      (nl_seq2 (nl_gc_weak_finish)
-                     (nl_seq2 (nl_gc_index_end)
+                     (nl_seq2 (nl_gc_index_sweep_ready)
                               (nl_seq2 (nl_gc_sweep)
                                        (nl_gc_conserv_state_clear))))))))))))))))
     (defun nl_gc_collect_recorded_mark_sweep (mode)
@@ -13661,7 +13768,7 @@ REPL-facing module it feeds."
                   (nl_gc_conserv_state_clear) 0)
            (seq (nl_gc_symname_mark_roots)
                 (nl_gc_weak_finish)
-                (nl_gc_index_end)
+                (nl_gc_index_sweep_ready)
                 1)))))
     (defun nl_gc_collect_parked_mark_sweep
         (ctx result out pool src cursor bsym)
@@ -13712,7 +13819,9 @@ REPL-facing module it feeds."
                         (= (heap-read-u64 (+ (data-addr nl_float_state) 40) 0) 0))
                  ;; The debug compaction path does not sweep; re-arm the debt
                  ;; trigger here so it cannot fire at every later boundary.
-                 (nl_seq2 (nl_gc_compact ctx result out pool src cursor bsym)
+                 (nl_seq2 (seq (if (= (nl_gc_sparse_ready) 1)
+                                    (ptr-write-u64 (nl_gc_sparse_state) 0 0) 0)
+                               (nl_gc_compact ctx result out pool src cursor bsym))
                           (nl_seq2 (nl_seq2 (nl_seq2 (nl_seq2 (nl_sweep_conses) (nl_sweep_symbols))
                                                       (nl_sweep_floats))
                                             (nl_seq2 (nl_boot_clear_marks) (nl_gc_debt_rearm)))
