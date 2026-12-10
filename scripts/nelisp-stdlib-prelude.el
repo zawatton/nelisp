@@ -25693,6 +25693,118 @@ See the Doc-comment above for the dropped file-name-handler dispatch."
               21 (or (file-name-directory full) ".") 2))))))
 (unless (fboundp 'delete-file)
   (defun delete-file (filename &optional _trash) (nelisp--syscall-path 87 filename) nil))
+(defun nelisp--file-errno-message (errno)
+  "Return the OS message for ERRNO, including during early bootstrap."
+  (or (and (fboundp 'ptr-call) (fboundp 'require)
+           (ignore-errors
+             (require 'nl-ffi)
+             (let ((handle (nl-ffi--dlopen
+                            (if (eq system-type 'darwin) "libSystem.B.dylib" "libc.so.6"))))
+               (unwind-protect
+                   (let ((address (nl-ffi--dlsym handle "strerror")))
+                     (when (> address 0)
+                       (nl-ffi-get-string (ptr-call address errno 0 0 0 0 0))))
+                 (nl-ffi--call-checked 'nelisp--file-errno-message "dlclose" handle)))))
+      ;; A static Linux reader may have no dynamic loader.  These are the
+      ;; C-locale glibc strerror strings indexed by Linux errno.
+      (and (eq system-type 'gnu/linux) (<= 0 errno 133)
+           (aref '[
+            "Success" "Operation not permitted"
+            "No such file or directory" "No such process"
+            "Interrupted system call" "Input/output error"
+            "No such device or address" "Argument list too long"
+            "Exec format error" "Bad file descriptor"
+            "No child processes" "Resource temporarily unavailable"
+            "Cannot allocate memory" "Permission denied"
+            "Bad address" "Block device required"
+            "Device or resource busy" "File exists"
+            "Invalid cross-device link" "No such device"
+            "Not a directory" "Is a directory"
+            "Invalid argument" "Too many open files in system"
+            "Too many open files" "Inappropriate ioctl for device"
+            "Text file busy" "File too large"
+            "No space left on device" "Illegal seek"
+            "Read-only file system" "Too many links"
+            "Broken pipe" "Numerical argument out of domain"
+            "Numerical result out of range" "Resource deadlock avoided"
+            "File name too long" "No locks available"
+            "Function not implemented" "Directory not empty"
+            "Too many levels of symbolic links" nil
+            "No message of desired type" "Identifier removed"
+            "Channel number out of range" "Level 2 not synchronized"
+            "Level 3 halted" "Level 3 reset"
+            "Link number out of range" "Protocol driver not attached"
+            "No CSI structure available" "Level 2 halted"
+            "Invalid exchange" "Invalid request descriptor"
+            "Exchange full" "No anode"
+            "Invalid request code" "Invalid slot"
+            nil "Bad font file format"
+            "Device not a stream" "No data available"
+            "Timer expired" "Out of streams resources"
+            "Machine is not on the network" "Package not installed"
+            "Object is remote" "Link has been severed"
+            "Advertise error" "Srmount error"
+            "Communication error on send" "Protocol error"
+            "Multihop attempted" "RFS specific error"
+            "Bad message" "Value too large for defined data type"
+            "Name not unique on network" "File descriptor in bad state"
+            "Remote address changed" "Can not access a needed shared library"
+            "Accessing a corrupted shared library" ".lib section in a.out corrupted"
+            "Attempting to link in too many shared libraries" "Cannot exec a shared library directly"
+            "Invalid or incomplete multibyte or wide character" "Interrupted system call should be restarted"
+            "Streams pipe error" "Too many users"
+            "Socket operation on non-socket" "Destination address required"
+            "Message too long" "Protocol wrong type for socket"
+            "Protocol not available" "Protocol not supported"
+            "Socket type not supported" "Operation not supported"
+            "Protocol family not supported" "Address family not supported by protocol"
+            "Address already in use" "Cannot assign requested address"
+            "Network is down" "Network is unreachable"
+            "Network dropped connection on reset" "Software caused connection abort"
+            "Connection reset by peer" "No buffer space available"
+            "Transport endpoint is already connected" "Transport endpoint is not connected"
+            "Cannot send after transport endpoint shutdown" "Too many references: cannot splice"
+            "Connection timed out" "Connection refused"
+            "Host is down" "No route to host"
+            "Operation already in progress" "Operation now in progress"
+            "Stale file handle" "Structure needs cleaning"
+            "Not a XENIX named type file" "No XENIX semaphores available"
+            "Is a named type file" "Remote I/O error"
+            "Disk quota exceeded" "No medium found"
+            "Wrong medium type" "Operation canceled"
+            "Required key not available" "Key has expired"
+            "Key has been revoked" "Key was rejected by service"
+            "Owner died" "State not recoverable"
+            "Operation not possible due to RF-kill" "Memory page has hardware error"]
+                 errno))
+      (or (cdr (assq errno '((1 . "Operation not permitted")
+                            (2 . "No such file or directory")
+                            (5 . "Input/output error")
+                            (13 . "Permission denied")
+                            (17 . "File exists")
+                            (18 . "Invalid cross-device link")
+                            (20 . "Not a directory")
+                            (21 . "Is a directory")
+                            (22 . "Invalid argument")
+                            (28 . "No space left on device")
+                            (30 . "Read-only file system")
+                            (31 . "Too many links"))))
+          (cond
+           ((= errno (if (eq system-type 'darwin) 66 39)) "Directory not empty")
+           ((= errno (if (eq system-type 'darwin) 63 36)) "File name too long")
+           ((= errno (if (eq system-type 'darwin) 62 40)) "Too many levels of symbolic links")
+           (t (format "Unknown error %d" errno))))))
+
+(defun nelisp--signal-file-errno (operation status paths)
+  "Signal the file condition for OPERATION on PATHS and negative STATUS."
+  (let ((message (nelisp--file-errno-message (- status))))
+    (if (= status -17)
+        (signal 'file-already-exists (cons message paths))
+      (signal (cond ((= status -2) 'file-missing)
+                    ((memq status '(-1 -13)) 'permission-denied)
+                    (t 'file-error))
+              (cons operation (cons message paths))))))
+
 (defun nelisp--delete-directory-recursive (path)
   (let ((names (nelisp--readdir-scan-raw
                 (or (nelisp--syscall-readdir-names path t) "") t t)))
@@ -25701,18 +25813,23 @@ See the Doc-comment above for the dropped file-name-handler dispatch."
         (nelisp--delete-directory-recursive
          (expand-file-name name path))))
     (let ((rc (nelisp--syscall-path 84 path)))
-      (unless (= rc 0)
-        (nelisp--syscall-path 87 path)))))
+      (cond
+       ((= rc -20)
+        (let ((removed (nelisp--syscall-path 87 path)))
+          (when (< removed 0)
+            (nelisp--signal-file-errno "Removing old name" removed (list path)))))
+       ((< rc 0)
+        (nelisp--signal-file-errno "Removing directory" rc (list path)))))))
+
 (unless (fboundp 'delete-directory)
   (defun delete-directory (directory &optional recursive _trash)
     (nelisp--check-string directory)
-    (unless (or recursive (file-directory-p (expand-file-name directory)))
-      (signal 'file-missing
-              (list "Removing directory" "No such file or directory"
-                    (expand-file-name directory))))
-    (if recursive
-        (nelisp--delete-directory-recursive directory)
-      (nelisp--syscall-path 84 directory))
+    (let ((path (directory-file-name (expand-file-name directory))))
+      (if recursive
+          (nelisp--delete-directory-recursive path)
+        (let ((rc (nelisp--syscall-path 84 path)))
+          (when (< rc 0)
+            (nelisp--signal-file-errno "Removing directory" rc (list path))))))
     nil))
 ;; `void-variable' on the ~80-file census (many hits,
 ;; ../nelisp-agent/lisp/nl-agent-task-eval.el:301/373: `(directory-files
@@ -26066,29 +26183,12 @@ Windows drive path keeps `C:', and a relative path stays relative."
       (nreverse out)))
   (defun make-directory (dir &optional parents)
     (nelisp--check-string dir)
-    (if parents
-        ;; Ancestors may already exist; only the final component's failure
-        ;; is worth reporting, and even that is fine when it exists.
-        (let ((paths (nelisp--make-directory-prefixes dir)))
-          (while paths
-            (let ((rc (nelisp--make-directory-1 (car paths))))
-              (when (and (null (cdr paths)) (< rc 0)
-                         (not (file-directory-p (car paths))))
-                (signal 'file-error
-                        (list "Creating directory" "No such file or directory"
-                              dir))))
-            (setq paths (cdr paths))))
-      ;; Emacs distinguishes the two failures, and so does the errno the
-      ;; substrate hands back: -EEXIST is `file-already-exists', anything
-      ;; else (a missing parent, a permission refusal) is `file-error'.
-      (let ((rc (nelisp--make-directory-1 dir)))
-        (when (< rc 0)
-          (if (= rc -17)
-              (signal 'file-already-exists
-                      (list "Creating directory" "File exists" dir))
-            (signal 'file-error
-                    (list "Creating directory" "No such file or directory"
-                          dir))))))
+    (setq dir (expand-file-name dir))
+    (dolist (path (if parents (nelisp--make-directory-prefixes dir) (list dir)))
+      (let ((rc (nelisp--make-directory-1 path)))
+        (when (and (< rc 0)
+                   (not (and parents (= rc -17) (file-directory-p path))))
+          (nelisp--signal-file-errno "Creating directory" rc (list path)))))
     nil))
 
 ;; `kill-emacs' -- terminate the process now (v1.2.0 parity gap 3).  The
@@ -26131,13 +26231,11 @@ Windows drive path keeps `C:', and a relative path stays relative."
                (file-exists-p (expand-file-name newname)))
       (signal 'file-already-exists
               (list "File already exists" (expand-file-name newname))))
-    (let ((rc (nelisp--syscall-path2 82 file newname)))
-      (unless (= rc 0)
-        ;; `file-missing' with Emacs's three fields, not an `error' string:
-        ;; a handler can match on the condition and read the name out of it.
-        (signal 'file-missing
-                (list "Renaming" "No such file or directory"
-                      (expand-file-name file) (expand-file-name newname)))))
+    (let* ((source (expand-file-name file))
+           (target (expand-file-name newname))
+           (rc (nelisp--syscall-path2 82 source target)))
+      (when (< rc 0)
+        (nelisp--signal-file-errno "Renaming" rc (list source target))))
     nil))
 (unless (fboundp 'copy-file)
   (defun copy-file (file newname &optional ok-if-already-exists keep-time
@@ -26181,17 +26279,16 @@ through an undecoded unibyte buffer, so every byte value survives.
       (when (and (not ok-if-already-exists) (file-exists-p dst))
         (signal 'file-already-exists (list "File already exists" dst)))
       (unless (file-exists-p src)
-        (signal 'file-missing
-                (list "Copying file" "No such file or directory" src dst)))
+        (let ((rc (if (fboundp 'nelisp--syscall-stat-field)
+                      (nelisp--syscall-stat-field src 24)
+                    -2)))
+          (when (< rc 0)
+            (nelisp--signal-file-errno "Opening input file" rc (list src)))))
       (when (file-directory-p src)
         (signal 'file-error (list "Copying file" "Is a directory" src dst)))
       (when (or (string= src dst)
                 (and (file-exists-p dst) (file-equal-p src dst)))
         (signal 'file-error (list "Input and output files are the same" src dst)))
-      (let ((dir (file-name-directory dst)))
-        (when (and dir (not (file-directory-p dir)))
-          (signal 'file-missing
-                  (list "Copying file" "No such file or directory" src dst))))
       (with-temp-buffer
         (set-buffer-multibyte nil)
         (insert-file-contents-literally src)
@@ -26209,7 +26306,8 @@ through an undecoded unibyte buffer, so every byte value survives.
       (nelisp--syscall-path 87 linkname))     ; unlink existing, if any
     (let ((rc (nelisp--syscall-path2 88 target linkname)))
       (unless (= rc 0)
-        (error "make-symbolic-link: rc=%S %s -> %s" rc target linkname)))
+        (nelisp--signal-file-errno
+         "Making symbolic link" rc (list target (expand-file-name linkname)))))
     nil))
 (unless (fboundp 'file-executable-p)
   (defun file-executable-p (filename)

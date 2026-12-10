@@ -787,15 +787,7 @@ With RAW, return the on-disk bytes as a unibyte string."
 
 (defun files--decode-file-bytes (bytes coding)
   "Decode BYTES according to the file's CODING."
-  (if (memq coding '(euc-jis-2004 euc-jisx0213))
-      (condition-case err
-          (decode-coding-string bytes coding)
-        (coding-system-error
-         ;; EUC-JIS-2004 keeps ASCII bytes unchanged.
-         (if (string-match-p "[^[:ascii:]]" bytes)
-             (signal (car err) (cdr err))
-           (emacs-cc-coding-3--eol-decode (string-as-multibyte bytes) nil))))
-    (decode-coding-string bytes (files--coding-converter coding))))
+  (decode-coding-string bytes (files--coding-converter coding)))
 
 (defun files--visit-file-direct (filename)
   "Make the current buffer visit FILENAME as fileio.c's VISIT argument does.
@@ -1802,20 +1794,62 @@ timestamp folds to HIGH*65536+LOW."
         (/ (car time) d))))
    (t 0)))
 
+(declare-function nl-ffi-memory-allocate "nl-ffi-memory" (byte-count))
+(declare-function nl-ffi-memory-address "nl-ffi-memory" (owner))
+(declare-function nl-ffi-memory-release "nl-ffi-memory" (owner))
+(declare-function ptr-write-bytes "ext:nelisp-reader" (pointer bytes))
+(declare-function ptr-write-u64 "ext:nelisp-reader" (pointer offset value))
+(declare-function ptr-write-u8 "ext:nelisp-reader" (pointer offset value))
+(declare-function syscall-direct "ext:nelisp-reader" (number a0 a1 a2 a3 a4 a5))
+
+(defun files--set-file-times-nanoseconds (syscall filename time flag)
+  "Set FILENAME's timestamps with the Linux utimensat SYSCALL."
+  (require 'nl-ffi-memory)
+  (let* ((ticks (and time (car (time-convert time files--nsec-per-sec))))
+         (seconds (if time (floor ticks files--nsec-per-sec) 0))
+         ;; Linux UTIME_NOW asks the kernel to obtain the time.
+         (nanoseconds (if time (mod ticks files--nsec-per-sec) #x3FFFFFFF))
+         (bytes (string-as-unibyte filename))
+         (size (length bytes))
+         (memory (nl-ffi-memory-allocate (+ 33 size))))
+    (unwind-protect
+        (let* ((times (nl-ffi-memory-address memory))
+               (path (+ times 32)))
+          (ptr-write-u64 times 0 seconds)
+          (ptr-write-u64 times 8 nanoseconds)
+          (ptr-write-u64 times 16 seconds)
+          (ptr-write-u64 times 24 nanoseconds)
+          (ptr-write-bytes path bytes)
+          (ptr-write-u8 path size 0)
+          (syscall-direct syscall -100 path times
+                          (if (eq flag 'nofollow) #x100 0) 0 0))
+      (nl-ffi-memory-release memory))))
+
 (when (files--install-fallback-function-p 'set-file-times)
-  (defun set-file-times (filename &optional time _flag)
-    "Set the access and modification times of FILENAME to TIME (default now)
-via utimes(2).  Signals `file-error' on kernel failure (rc < 0)."
-    (if (fboundp 'nelisp--syscall-utimes)
-        (let* ((secs (files--time-to-seconds time))
-               (rc (nelisp--syscall-utimes (files--expand-file-name filename)
-                                           secs secs)))
+  (defun set-file-times (filename &optional time flag)
+    "Set FILENAME's access and modification times to TIME.
+TIME defaults to the current time.  FLAG of `nofollow' sets the times
+on a symbolic link itself.  Return t on success."
+    (let* ((path (files--expand-file-name filename))
+           (handler (find-file-name-handler path 'set-file-times))
+           ;; Linux uses different raw syscall numbers on the two targets.
+           (syscall (and (eq system-type 'gnu/linux)
+                         (fboundp 'syscall-direct)
+                         (cond ((string-prefix-p "x86_64" system-configuration) 280)
+                               ((string-prefix-p "aarch64" system-configuration) 88)))))
+      (if handler
+          (funcall handler 'set-file-times path time flag)
+        (let ((rc (cond
+                   (syscall (files--set-file-times-nanoseconds syscall path time flag))
+                   ((fboundp 'nelisp--syscall-utimes)
+                    (let ((seconds (files--time-to-seconds time)))
+                      (nelisp--syscall-utimes path seconds seconds)))
+                   (t (signal 'file-error
+                              (list "set-file-times unavailable" filename))))))
           (when (< rc 0)
-            (signal 'file-error (list "Setting file times" filename rc))))
-      (signal 'file-error
-              (list "set-file-times unavailable (no nelisp--syscall-utimes)"
-                    filename)))
-    t))
+            (signal 'file-error (list "Setting file times" path rc)))
+          t)))))
+
 (when (files--install-fallback-function-p 'char-before)
   (defun char-before (&optional pos)
     "Character before POS (or point) in the fallback current buffer, or nil."
@@ -2148,7 +2182,8 @@ ignored.  Signals `file-error' on kernel failure (rc < 0)."
       (let ((rc (nelisp--syscall-path files--syscall-rmdir
                                       (files--expand-file-name directory))))
         (when (< rc 0)
-          (signal 'file-error (list "Removing directory" directory rc)))))
+          (files--signal-file-error "Removing directory" rc
+                                    (list (files--expand-file-name directory))))))
      (t
       (signal 'file-error
               (list "delete-directory unavailable (no nelisp--syscall-path)"
@@ -2162,35 +2197,20 @@ Signals `file-error' on kernel failure (rc < 0).  OK-IF-ALREADY-EXISTS is
 ignored -- rename(2) overwrites an existing NEWNAME (unless it is a
 non-empty directory)."
     (if (fboundp 'nelisp--syscall-path2)
-        (let ((rc (nelisp--syscall-path2 files--syscall-rename
-                                         (files--expand-file-name file)
-                                         (files--expand-file-name newname))))
+        (let* ((source (files--expand-file-name file))
+               (target (files--expand-file-name newname))
+               (rc (nelisp--syscall-path2 files--syscall-rename source target)))
           (when (< rc 0)
-            (signal 'file-error (list "Renaming" file newname rc))))
+            (files--signal-file-error "Renaming" rc (list source target))))
       (signal 'file-error
               (list "rename-file unavailable (no nelisp--syscall-path2)" file)))
     nil))
 
+(declare-function nelisp--signal-file-errno "nelisp-stdlib-prelude" (operation status paths))
+
 (defun files--signal-file-error (operation rc names)
   "Signal a file error for OPERATION, negative errno RC, and NAMES."
-  (let ((message (cond
-                  ((= rc -1) "Operation not permitted")
-                  ((= rc -2) "No such file or directory")
-                  ((= rc -5) "Input/output error")
-                  ((= rc -13) "Permission denied")
-                  ((= rc -17) "File exists")
-                  ((= rc -18) "Invalid cross-device link")
-                  ((= rc -20) "Not a directory")
-                  ((= rc -21) "Is a directory")
-                  ((= rc -22) "Invalid argument")
-                  ((= rc -28) "No space left on device")
-                  ((= rc -30) "Read-only file system")
-                  ((= rc -31) "Too many links")
-                  ((= rc -36) "File name too long")
-                  ((= rc -40) "Too many levels of symbolic links")
-                  (t (format "Unknown error %d" (- rc))))))
-    (signal (if (memq rc '(-2 -20)) 'file-missing 'file-error)
-            (append (list operation message) names))))
+  (nelisp--signal-file-errno operation rc names))
 
 (defun files--create-link (syscall target name overwrite operation action)
   "Create a link using SYSCALL, replacing NAME only when OVERWRITE permits.
