@@ -851,7 +851,7 @@ the interval and parse the opening brace as a literal."
 (defun nlre--ascii-set-plan (ranges classes)
   "Return default-fold ASCII bitmaps for fixed RANGES and CLASSES.
 Each plan has exact and folded bitmaps, then four lazy native maps and
-four lazy packed word lists for the combinations of fold and negation.
+four lazy encoded maps for the combinations of fold and negation.
 Syntax-dependent sets use live tables."
   (let* ((key (cons ranges classes))
          (plan (gethash key nlre--ascii-set-plans :missing)))
@@ -2716,7 +2716,10 @@ an ASCII literal are tested with the same canonical ASCII set bitmap."
 ;; 25 DOT-STAR consumes to newline or bound and backtracks by characters.
 ;; 26 RANGE LO HI NEG matches a character in (or outside) a wide or raw-byte range.
 ;; 27 HIGH-CLASS CLASS matches [^[:ascii:]] (0) or [[:nonascii:]] (1).
-(defvar nlre--nat-code nil)
+(defconst nlre--nat-bitmap-words 32
+  "Number of four-byte program words occupied by an ASCII bitmap.")
+(defvar nlre--nat-code nil
+  "Program words, with an encoded bitmap stored in its first slot.")
 (defvar nlre--nat-pc 0)
 (defvar nlre--nat-ng 1)
 (defvar nlre--nat-nloops 0)
@@ -2741,23 +2744,15 @@ an ASCII literal are tested with the same canonical ASCII set bitmap."
 
 (defun nlre--nat-emit (&rest words)
   (while words
-    (when (>= nlre--nat-pc nlre--nat-max-words) (nlre--nat-decline))
-    (aset nlre--nat-code nlre--nat-pc (car words))
-    (setq nlre--nat-pc (1+ nlre--nat-pc) words (cdr words))))
+    (let* ((word (pop words))
+           (width (if (stringp word) nlre--nat-bitmap-words 1))
+           (next (+ nlre--nat-pc width)))
+      (when (> next nlre--nat-max-words) (nlre--nat-decline))
+      (aset nlre--nat-code nlre--nat-pc word)
+      (setq nlre--nat-pc next))))
 
 (defun nlre--nat-letter-p (c)
   (or (and (>= c ?a) (<= c ?z)) (and (>= c ?A) (<= c ?Z))))
-
-(defun nlre--nat-pack (bytes)
-  "Pack the 128 values of vector BYTES into 32 little-endian u32 words."
-  (let ((i 0) (out nil))
-    (while (< i 128)
-      (setq out (cons (+ (aref bytes i) (* 256 (aref bytes (+ i 1)))
-                         (* 65536 (aref bytes (+ i 2)))
-                         (* 16777216 (aref bytes (+ i 3))))
-                      out)
-            i (+ i 4)))
-    (nreverse out)))
 
 (defun nlre--nat-set-map (node)
   "Return NODE's ASCII membership map for the current compilation."
@@ -2773,14 +2768,16 @@ an ASCII literal are tested with the same canonical ASCII set bitmap."
             (push (cons node map) nlre--nat-set-maps))
           map))))
 
-(defun nlre--nat-pack-set (node map)
-  "Return MAP's packed words, caching them for NODE's shared ASCII plan."
+(defun nlre--nat-set-bytes (node map)
+  "Encode MAP as program bytes, caching it for NODE's shared ASCII plan."
   (let* ((plan (nth 5 node))
          (slot (and plan (= (length plan) 10)
                     (+ (if nlre--nat-fold 8 6) (if (nth 1 node) 1 0)))))
-    (if slot
-        (or (aref plan slot) (aset plan slot (nlre--nat-pack map)))
-      (nlre--nat-pack map))))
+    (let ((cached (and slot (aref plan slot))))
+      (if (stringp cached) cached
+        (let ((span (string-as-unibyte (concat map))))
+          (when slot (aset plan slot span))
+          span)))))
 
 (defun nlre--nat-set-hf (node map)
   "Non-zero when a byte >= 128 must make the native matcher decline."
@@ -2874,7 +2871,7 @@ an ASCII literal are tested with the same canonical ASCII set bitmap."
                  (or (member "space" (nth 3 node)) (member "word" (nth 3 node))))
         (nlre--nat-decline))
       (let ((map (nlre--nat-set-map node)))
-        (cons 4 (cons (nlre--nat-set-hf node map) (nlre--nat-pack-set node map)))))
+        (list 4 (nlre--nat-set-hf node map) (nlre--nat-set-bytes node map))))
      (t nil))))
 
 (defun nlre--nat-new-loop ()
@@ -2941,7 +2938,7 @@ an ASCII literal are tested with the same canonical ASCII set bitmap."
 (defconst nlre--nat-wide-dot-map
   (let ((map (make-vector 128 1)))
     (aset map ?\n 0)
-    (nlre--nat-pack map)))
+    (string-as-unibyte (concat map))))
 
 (defun nlre--nat-wide-range (node)
   "Return a single wide or raw-byte range the VM can compare directly."
@@ -2994,10 +2991,10 @@ an ASCII literal are tested with the same canonical ASCII set bitmap."
             (nlre--nat-emit (if raw-byte 28 26)
                             (car range) (cdr range) (if (nth 1 node) 1 0))))
          ((nlre--nat-wide-set-p node)
-          (apply #'nlre--nat-emit 24 (nlre--nat-pack-set node (nlre--nat-set-map node))))
+          (nlre--nat-emit 24 (nlre--nat-set-bytes node (nlre--nat-set-map node))))
          (t (apply #'nlre--nat-emit (nlre--nat-atom-words node))))))
      ((eq tag :any)
-      (apply #'nlre--nat-emit 24 nlre--nat-wide-dot-map))
+      (nlre--nat-emit 24 nlre--nat-wide-dot-map))
      ((memq tag '(:word :syntax))
       (unless (and nlre--nat-allow-syn nlre--nat-allow-cls) (nlre--nat-decline))
       (setq nlre--nat-needs-cls t)
@@ -3319,13 +3316,20 @@ an ASCII literal are tested with the same canonical ASCII set bitmap."
                          (list (+ (* 2 nlre--nat-ng) nlre--nat-nloops)
                                nlre--nat-ng flags nlre--nat-header
                                (nlre--nat-literal-probe top fold))))
-                (words nil)
-                (j nlre--nat-header))
+                (words nil) (spans nil) (j nlre--nat-header))
             (while (< j nlre--nat-pc)
-              (push (aref nlre--nat-code j) words)
-              (setq j (1+ j)))
-            ;; The first map already has one byte per entry in VM order.
-            (concat header fm (nlre--nat-words-string (nreverse words))))))))))
+              (let ((word (aref nlre--nat-code j)))
+                (if (stringp word)
+                    (progn
+                      (when words
+                        (push (nlre--nat-words-string (nreverse words)) spans)
+                        (setq words nil))
+                      (push word spans)
+                      (setq j (+ j nlre--nat-bitmap-words)))
+                  (push word words)
+                  (setq j (1+ j)))))
+            (when words (push (nlre--nat-words-string (nreverse words)) spans))
+            (apply #'concat header fm (nreverse spans)))))))))
 
 
 ;; ---- native matcher: cache and entry points ----
