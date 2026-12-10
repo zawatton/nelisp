@@ -3960,6 +3960,22 @@ EAGER permits a first-search snapshot."
        fold nil t 'any)
     (nlre--nat-program-syn regexp fold)))
 
+(defun nlre--nat-looking-at-window (entry regexp buffer point limit fold)
+  "Match a fixed-width ENTRY using just the text at POINT."
+  (let ((width (nlre--nat-window-width (car entry))))
+    (cond
+     ((null width) t)
+     ((> (+ point width) limit) nil)
+     (t
+      (let ((text (buffer-substring-no-properties point (+ point width))))
+        (if (and fold (nlre--search-translate-table regexp text))
+            t
+          (let ((result (nlre--nat-run entry text 0 width t width)))
+            (if (or (null result) (eq result t)) result
+              (nlre--nat-publish (cdr entry) point)
+              (setq nlre--last-buffer buffer)
+              'yes))))))))
+
 (defvar nlre--nat-bol-rejection nil
   "Private copy of the last anchored buffer regexp rejected by a leading BOL.")
 
@@ -4005,12 +4021,16 @@ EAGER permits a first-search snapshot."
                                              (not (nlre--search-translate-table regexp slice)))
                                      slice)))
                              (nlre--nat-searchable-text buffer regexp))))
-                (if (or (null text)
-                        (and narrowed
-                             (/= 0 (logand (aref program 8) 16))
-                             (not (nlre--nat-class-properties-safe-p 0)))
-                        (not (nlre--nat-entry-ready entry)))
-                    t
+                (cond
+                 ((null text)
+                  (if narrowed t
+                    (nlre--nat-looking-at-window entry regexp buffer point limit fold)))
+                 ((or (and narrowed
+                           (/= 0 (logand (aref program 8) 16))
+                           (not (nlre--nat-class-properties-safe-p 0)))
+                      (not (nlre--nat-entry-ready entry)))
+                  t)
+                 (t
                   (let ((result (if narrowed
                                     (nlre--nat-run entry text (- point base)
                                                    (- limit base) t (- limit base))
@@ -4020,7 +4040,7 @@ EAGER permits a first-search snapshot."
                           ((null result) nil)
                           (t (nlre--nat-publish (cdr entry) base)
                              (setq nlre--last-buffer buffer)
-                             'yes)))))))))))))
+                             'yes))))))))))))))
 
 ;; F418: `nlre--nat-bsearch' declines class atoms, so the route below
 ;; handles them with the same preconditions and result protocol.
