@@ -5570,6 +5570,13 @@ it shares with cons and symbol blocks.")
                (seq (while (< i ,next) (seq (ptr-write-u64 b i 0) (setq i (+ i 8))))
                     (setq b (heap-read-u64 b ,next)))))
            0)))
+      (defun nl_cons_block_unmarked_p (block)
+        (let ((at (+ block ,marks)) (end (+ block ,next)) (word 0))
+          (seq
+           (while (and (< at end) (= word 0))
+             (seq (setq word (heap-read-u64 at 0))
+                  (setq at (+ at 8))))
+           (= word 0))))
       ;; sweep_conses (alloc.c:6814): rebuild cons_free_list from the mark
       ;; bits, one mark word at a time with the all-marked fast path; free a
       ;; wholly free block once more than one block of free cells is held.
@@ -5583,8 +5590,15 @@ it shares with cons and symbol blocks.")
                (free 0) (num_free 0) (num_used 0))
           (seq
            (while (> cblk 0)
-             (let* ((i 0) (this_free 0) (ilim (/ (+ lim 63) 64)))
+             (let* ((i 0) (this_free 0) (ilim (/ (+ lim 63) 64))
+                    (prior_free free))
                (seq
+                ;; A full dead block beyond the free-cell reserve goes
+                ;; straight to free_ablock. Its cells need no free-list links.
+                (if (and (= lim ,n) (> num_free ,n)
+                         (= (nl_cons_block_unmarked_p cblk) 1))
+                    (seq (setq this_free ,n) (setq ilim 0))
+                  0)
                 (while (< i ilim)
                   (let* ((wa (+ cblk (+ ,marks (* i 8))))
                          (w (heap-read-u64 wa 0)))
@@ -5610,7 +5624,7 @@ it shares with cons and symbol blocks.")
                     (let ((nx (heap-read-u64 cblk ,next)))
                       (seq
                        (ptr-write-u64 cprev 0 nx)
-                       (setq free (heap-read-u64 cblk 8))
+                       (setq free prior_free)
                        (ptr-write-u64 st 40 (- (heap-read-u64 st 40) 1))
                        (nl_ablock_free st cblk)
                        (setq cblk nx)))
