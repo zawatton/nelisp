@@ -73,7 +73,9 @@ First GNU replay prerequisites, class **c**:
 | d | 0 allowlist members | `Makefile:2499–2526` compares the shared corpus directly. The separate substrate allowlist is empty at `tools/substrate-parity-accepted.el:13`. |
 | b | 1 printer difference | `test/nelisp-shadow-differential-cases.el:28–39` uses shared formatting, leaving the standalone echo's escaping outside the gate. |
 | c | 1 host-build mask | `test/nelisp-shadow-differential-cases.el:964–974` compares the error type and public arity, masking the build-dependent error payload. |
-| b | 1 omitted case, cited twice | `test/nelisp-shadow-differential-cases.el:1463–1467,1510–1515`, `insert-file-contents-literally` error precedence. The comments attribute it to an environmental difference. The fixture does not establish parity for this input. |
+| d | 1 older compiler omission | `test/nelisp-shadow-differential-cases.el:1412–1415`. The current standalone supplies `byte-compile-file`; the omission predates that implementation. |
+| c/d | 2 omitted case variants | `test/nelisp-shadow-differential-cases.el:1298–1303,1493–1497`. `cl-defstruct` needs a library load under GNU `-Q`, and `terpri` with ENSURE depends on output column. |
+| b | 1 omitted case, cited twice | `test/nelisp-shadow-differential-cases.el:1462–1466,1510–1515`, `insert-file-contents-literally` error precedence. The comments attribute it to an environmental difference. The fixture does not establish parity for this input. |
 | c | 1 clock exclusion | `test/nelisp-shadow-differential-cases.el:2037–2042` omits wall-clock results from direct comparison. |
 | b | 1712 names | `tools/parity-fuzz-known-divergences.txt:17–1728`. Deterministic seed-1 baseline of unresolved discrepancies, indexed by name at those lines. A name on this baseline has no policy approval. |
 | c | 38 names | `tools/parity-fuzz-known-hangs.txt:9–46`. GNU did not give a batch answer for at least one input. Available answers are still compared. |
