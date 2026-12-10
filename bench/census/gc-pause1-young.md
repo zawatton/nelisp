@@ -1,10 +1,34 @@
 # Reclaiming short-lived arena allocations
 
-The `gcl` census found 11.6 million unmarked arena blocks occupying 439 MB.
-The last two sweep changes cut instructions by 18.7%. The exact-start index
-and mutable-arena sweep still account for about 888 million instructions in
-the long collection. The amount of dead allocation is the immediate target.
-[Growth census](gc-pause1-growth.md)
+## Baseline after r108
+
+The r107 growth census found 11.6 million unmarked arena blocks occupying
+439 MB. The coordinator's r108 `gcl` window measures about 544.0 million
+instructions after the regexp improvements, down from 1,911.3 million.
+The previous lane head raised that r108 window to about 550.5 million
+instructions (+1.21%). The window starts after the edit loop and excludes
+any automatic collections during it. [r107 growth census](gc-pause1-growth.md)
+
+In the cloud replay using the same 320 edits, 48 headings and stock
+collection policy, untouched r108 still had automatic collections during
+the workload. Immediately before the first explicit sweep after the
+edits, the arena had 11,162,215 unmarked dynamic blocks (418,590,592 bytes)
+and 29,524 marked or pinned dynamic blocks (7,127,808 bytes). The typed
+cons sweep covered 10,842,054 slots, of which 122,323 (1.13%) were live.
+The dump had 1,683,699 arena starts, of which 1,679,237 were marked. The
+phase replay reports CPU time because the census itself stops the process
+to read its heap.
+
+On the smaller heap after the same four requires and three warm-up
+collections, the full-GC window rose from 445,702,764 to 446,223,009
+instructions with the bounced head. Self instructions in
+`nl_gc_sparse_note` account for 506,425 instructions on that path even
+though the sparse sweep needs three arena chunks and this heap has one.
+The index cost was effectively flat. The arena sweep added 158,955
+instructions and the typed cons sweep including its new empty-block probe
+added 17,407. The counter functions took 323 instructions in both runs.
+
+## Designs and correctness
 
 A nursery that skips old objects requires a complete old-to-young write
 barrier. The runtime permits raw pointer writes, native and foreign calls,
@@ -17,8 +41,9 @@ step. A sparse sweep needs no barrier on mutator stores. Its metadata records
 the collector's own marks while the heap is stopped.
 [Writer census](gc-pause1-followup1.md)
 
-Use the exact-start validation walk to count allocated headers in large
-growth chunks. While marking, record each surviving header in a bitmap
+The previous lane head used the exact-start validation walk to count
+allocated headers in large growth chunks. While marking, record each
+surviving header in a bitmap
 alongside the exact-start index. This must include precise marks and all
 conservative pin paths, including raw integer addresses and recorded native
 slots. After strong and weak tracing, visit the surviving headers in address
@@ -30,10 +55,9 @@ independently of the first chunk, whose boot prefix and holes keep their
 current sweep. Small heaps, checked or poison sweeps, allocation failure
 for scratch, and unexpected header states use the existing header walk.
 
-Measure the validated `gcl` window and repeat the public workload with the
-stock allocation trigger. Compare fresh wall-time runs and phase CPU time
-with the previous lane head. Exercise live roots between dead runs, weak
-keys, raw pointers, and repeated collection with the existing allocation
-stress test. Exact-start construction still reads every header in this
-design. The first pause goal is 300 ms in the command suite, followed by
-100 ms.
+Exact-start construction still reads every header with sparse sweeping.
+The next design needs to reduce visits to dead headers without slowing
+small collections. Measure both the validated `gcl` window and the
+automatic collections during the edit loop. Exercise live roots between
+dead runs, weak keys, raw and interior pointers, and repeated collection.
+The first pause goal is 300 ms in the command suite, followed by 100 ms.
