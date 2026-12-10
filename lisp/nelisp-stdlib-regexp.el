@@ -4773,6 +4773,20 @@ this one; `nlre--re-search-forward' stays because its native row is harvested."
       (setq r (nlre--nat-bsearch-cls regexp bound noerror)))
     (if (eq r t) (nlre--re-search-forward-lisp regexp bound noerror count) r)))
 
+(defvar nlre--category-bmp-memo nil
+  "Category set objects cached for one table and char-table write epoch.")
+
+(defun nlre--category-bmp-sets (table)
+  "Return the cache of TABLE’s category sets for BMP characters."
+  ;; Cache the objects, so a raw `aset' on a category bool-vector remains live.
+  (let ((memo nlre--category-bmp-memo)
+        (epoch (nlre--ct-epoch)))
+    (if (and memo (eq (aref memo 0) table) (= (aref memo 1) epoch))
+        (aref memo 2)
+      (let ((sets (make-vector #x10000 nil)))
+        (setq nlre--category-bmp-memo (vector table epoch sets))
+        sets))))
+
 (defun nlre--category-buffer-plus (regexp origin limit noerror)
   "Search one greedy, nonempty category run in the current buffer."
   ;; Resolve the reader once so the loop uses an admitted bytecode call.
@@ -4797,6 +4811,40 @@ this one; `nlre--re-search-forward' stays because its native row is harvested."
       (cond ((null noerror) (signal 'search-failed (list regexp)))
             ((eq noerror t) nil)
             (t (funcall nlre--goto-char-function limit) nil)))))
+
+(defun nlre--category-buffer-plus-cached (regexp origin limit noerror)
+  "Search a long category run, using a snapshot when the buffer is stable."
+  (let* ((buffer nelisp--current-buffer)
+         (text (and buffer (nlre--nat-layout-ok buffer)
+                    (nlre--nat-buffer-text buffer)))
+         (table (and text (category-table))))
+    (if (not (and table (char-table-p table)))
+        (nlre--category-buffer-plus regexp origin limit noerror)
+      (let ((sets (nlre--category-bmp-sets table))
+            (category (aref regexp 2))
+            (negated (eq (aref regexp 1) ?C))
+            (index (1- origin)) (stop (1- limit)) start (scanning t))
+        (while (and scanning (< index stop))
+          (let* ((character (aref text index))
+                 (set (if (< character #x10000)
+                          (or (aref sets character)
+                              (aset sets character (aref table character)))
+                        (aref table character))))
+            (if (eq (aref set category) negated)
+                (if start (setq scanning nil) (setq index (1+ index)))
+              (unless start (setq start index))
+              (setq index (1+ index)))))
+        (cond
+         (start
+          (let ((end (1+ index)))
+            (unless inhibit-changing-match-data
+              (setq nlre--last-caps (vector (cons (1+ start) end))
+                    nlre--last-buffer buffer))
+            (funcall nlre--goto-char-function end)
+            end))
+         ((null noerror) (signal 'search-failed (list regexp)))
+         ((eq noerror t) nil)
+         (t (funcall nlre--goto-char-function limit) nil))))))
 
 (defvar nlre--category-suffix-memo nil
   "Private pattern snapshot and plan for a category followed by literal text.")
@@ -4923,20 +4971,22 @@ of characters that have no regexp meaning or built-in case partners."
            (pmin (funcall nlre--point-min-function))
            (left (or count 1)) (limit (if bound (min bound pmax) pmax)) result
            (found nil) (good nil)
-           (base origin) (category-result t))
+           (base origin))
       (when (and bound (< bound origin))
         (signal 'error (list "Invalid search bound (wrong side of point)")))
-      (when (and (>= (length regexp) 4) (= left 1)
-                 (eq (aref regexp 0) ?\\)
-                 (memq (aref regexp 1) '(?c ?C))
-                 (<= 32 (aref regexp 2) 126)
-                 enable-multibyte-characters
-                 (not search-spaces-regexp) (not nlre--cap-track))
-        (setq category-result
-              (if (and (= (length regexp) 4) (eq (aref regexp 3) ?+))
-                  (nlre--category-buffer-plus regexp origin limit noerror)
-                (nlre--category-buffer-suffix regexp origin limit noerror))))
-      (if (not (eq category-result t)) category-result
+      (if (and (>= (length regexp) 4) (= left 1)
+               (eq (aref regexp 0) ?\\)
+               (memq (aref regexp 1) '(?c ?C))
+               (<= 32 (aref regexp 2) 126)
+               enable-multibyte-characters
+               (not search-spaces-regexp) (not nlre--cap-track)
+               (not (eq t (setq result
+                                (if (and (= (length regexp) 4) (eq (aref regexp 3) ?+))
+                                    (if (>= (- limit origin) 4096)
+                                        (nlre--category-buffer-plus-cached regexp origin limit noerror)
+                                      (nlre--category-buffer-plus regexp origin limit noerror))
+                                  (nlre--category-buffer-suffix regexp origin limit noerror))))))
+          result
         (let ((prepared-regexp (nlre--buffer-search-regexp regexp))
               (old-caps nlre--last-caps) (old-buffer nlre--last-buffer))
           (while (> left 0)
