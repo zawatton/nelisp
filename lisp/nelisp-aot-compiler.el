@@ -113,6 +113,7 @@
 (require 'nelisp-elf-write)
 (require 'nelisp-sexp-layout)
 (require 'nelisp-heap-accessors)
+(eval-when-compile (require 'nelisp-value-width))
 ;; `nelisp-cc-runtime' is required where it is used, in
 ;; `nelisp-aot-compiler--module-init-plan', which is the one function in this
 ;; file that calls into it.  As a top-level require it pulled `nelisp-cc',
@@ -1926,8 +1927,8 @@ The defun then runs in the evaluator, which signals it."
 
 (defun nelisp-aot-compiler--lisp-fixnum-range-form (value)
   "Return a raw truth form testing the target's signed 62-bit fixnum range."
-  `(and (nelisp-aot--raw-op >= ,value -2305843009213693952)
-        (nelisp-aot--raw-op <= ,value 2305843009213693951)))
+  `(and (nelisp-aot--raw-op >= ,value ,(nelisp-value-width-constant lp64 :fixnum-min))
+        (nelisp-aot--raw-op <= ,value ,(nelisp-value-width-constant lp64 :fixnum-max))))
 
 (defun nelisp-aot-compiler--lisp-fixnum-result-form (op a b fallback &optional word)
   "Return a guarded raw OP form, delegating an overflowing result to FALLBACK.
@@ -2069,8 +2070,9 @@ evaluated once and the effect happens once."
   "Non-nil when NODE is a constant raw integer inside the 62-bit fixnum range."
   (and (eq (nelisp-aot-compiler--ir-kind node) 'imm)
        (integerp (nelisp-aot-compiler--ir-get node :value))
-       (<= -2305843009213693952 (nelisp-aot-compiler--ir-get node :value)
-           2305843009213693951)))
+       (<= (nelisp-value-width-constant lp64 :fixnum-min)
+           (nelisp-aot-compiler--ir-get node :value)
+           (nelisp-value-width-constant lp64 :fixnum-max))))
 
 (defun nelisp-aot-compiler--lisp-word-fixnum-form (var)
   "Return a raw truth form: the word in VAR is an immediate fixnum (4N+1).
@@ -11756,7 +11758,9 @@ Each deliberately breaks the rewrite so a test can prove it detects the defect."
   "Leaves per expression: 4 values of 62 bits cannot wrap a 64-bit word.")
 
 (defun nelisp-aot-compiler--fxloop-fixnum-literal-p (x)
-  (and (integerp x) (<= (- (ash 1 61)) x (1- (ash 1 61)))))
+  (and (integerp x)
+       (<= (nelisp-value-width-constant lp64 :fixnum-min) x
+           (nelisp-value-width-constant lp64 :fixnum-max))))
 
 (defun nelisp-aot-compiler--fxloop-var-ok (var fenv)
   "Non-nil when VAR is a plain GP frame variable of the enclosing function."
@@ -12152,9 +12156,9 @@ functions `((NAME . ARITY) ...)'."
                  ;; runtime's bignum function, never a truncated imm64.
                  (or (not (nelisp-aot-compiler--lisp-values-p))
                      (not (consp sexp))
-                     (<= -2305843009213693952
+                     (<= (nelisp-value-width-constant lp64 :fixnum-min)
                          (nelisp-aot-compiler--fold-int sexp env)
-                         2305843009213693951)))
+                         (nelisp-value-width-constant lp64 :fixnum-max))))
 	    (nelisp-aot-compiler--make-ir 'imm
 	          :value (nelisp-aot-compiler--fold-int sexp env)))
 	   ;; Object compatibility: common timeout math uses float literals
