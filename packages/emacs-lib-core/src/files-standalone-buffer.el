@@ -1582,6 +1582,24 @@ collapsed as far as the reader's `expand-file-name' does."
                   (eq files--truename-tramp-completion
                       (symbol-function 'tramp-completion-file-name-handler)))))))
 
+(defun files--truename-tilde-local (filename)
+  "Try the verified path after substituting HOME or a named home directory."
+  (let ((tilde-file (nelisp--file-name-tilde-p filename))
+        (tilde-directory (nelisp--file-name-tilde-p default-directory)))
+    (when (and (or tilde-file tilde-directory)
+               (stringp filename)
+               (not search-spaces-regexp)
+               (or (null file-name-handler-alist)
+                   (and (nelisp--local-path-misses-remote-handlers-p
+                         filename 'file-truename 'file-symlink-p 'expand-file-name)
+                        (files--truename-prefix-handlers-local-p))))
+      (let ((default-directory (if tilde-directory
+                                   (nelisp--expand-local-tilde default-directory)
+                                 default-directory)))
+        (files--truename-existing-local
+         #'ignore
+         (if tilde-file (nelisp--expand-local-tilde filename) filename))))))
+
 (defun files--truename-existing-local (fallback filename &optional counter prev-dirs)
   "Use the kernel's verified spelling of a plain, existing local FILENAME."
   (or (and (null counter) (null prev-dirs)
@@ -1628,12 +1646,18 @@ collapsed as far as the reader's `expand-file-name' does."
   (let ((original (symbol-function 'file-truename)))
     (when (and (byte-code-function-p original)
                (not (eq original files--truename-dispatcher)))
-      (let ((dispatcher
-             (byte-compile
-              `(lambda (filename &optional counter prev-dirs)
-                 ,(documentation original t)
-                 (files--truename-existing-local
-                  ',original filename counter prev-dirs)))))
+      (let* ((fallback
+              (byte-compile
+               `(lambda (filename counter prev-dirs)
+                  (or (and (null counter) (null prev-dirs)
+                           (files--truename-tilde-local filename))
+                      (funcall ',original filename counter prev-dirs)))))
+             (dispatcher
+              (byte-compile
+               `(lambda (filename &optional counter prev-dirs)
+                  ,(documentation original t)
+                  (files--truename-existing-local
+                   ',fallback filename counter prev-dirs)))))
         (when (byte-code-function-p dispatcher)
           (setq files--truename-dispatcher dispatcher)
           (fset 'file-truename dispatcher))))))
