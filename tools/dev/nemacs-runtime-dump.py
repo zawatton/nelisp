@@ -325,17 +325,14 @@ def main():
                    ("(when (and (nelisp--fx-active-p) "
                     "(> (condition-case nil (nelisp--fx-warm-for-dump) (error 0)) 0)) "
                     "(garbage-collect))"),
-                   # Reserve in place to preserve table identity and weakness.
-                   # Size from occupancy to limit the empty slots GC scans.
-                   """(let ((nelisp-fx-enabled nil))
-                        (dolist (table (list nelisp--fx-callees nelisp--fx-anon-callees
-                                             nelisp--fx-ir-table nelisp--fx-named
-                                             nelisp--fx-pending nelisp--fx-pending-tries
-                                             nelisp--fx-anon-seen nelisp--fx-retry-tries
-                                             nelisp--fx-waiting nelisp--fx-table))
-                          (let ((capacity (* 2 (hash-table-count table))))
-                            (when (> capacity (hash-table-size table))
-                              (nelisp--hash-resize table capacity)))))"""]
+                   # Reserve the callee table for first-call compilation.
+                   # Full GC scans the allocated capacity of weak tables.
+                   """(let* ((nelisp-fx-enabled nil)
+                             (table nelisp--fx-callees)
+                             (capacity (* 2 (hash-table-count table))))
+                        (when (and (not (hash-table-weakness table))
+                                   (> capacity (hash-table-size table)))
+                          (nelisp--hash-resize table capacity)))"""]
     stages = [
         preload + [f"(nemacs-runtime-image-setup-paths {root})"],
         [f"(nemacs-runtime-image-load-bootstrap {root} {bundle})"],
