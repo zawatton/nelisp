@@ -157,6 +157,7 @@ FUNCTION is called with two arguments: RANGE (FROM . TO) and ARG."
 (defun define-charset-alias (alias charset)
   "Define ALIAS as an alias for charset CHARSET."
   (let ((attr (emacs-cc-charset--check-attrs charset)))
+    (setq emacs-cc-charset--priority-cache nil)
     (puthash alias attr emacs-cc-charset--hash)
     (setq charset-list (cons alias charset-list))
     nil))
@@ -426,11 +427,37 @@ FUNCTION is called with two arguments: RANGE (FROM . TO) and ARG."
 (defun set-charset-priority (charset &rest charsets)
   "Assign higher priority to the charsets given as arguments.
 usage: (set-charset-priority &rest charsets)"
+  (let* ((requested (cons charset charsets))
+         (key (list requested emacs-cc-charset--ordered
+                    emacs-cc-charset--priority-charset-count))
+         (saved (cdr (assoc key emacs-cc-charset--priority-cache))))
+    (if saved
+        (setq emacs-cc-charset--ordered (aref saved 0)
+              emacs-cc-charset--non-preferred-head (aref saved 1)
+              emacs-cc-charset--iso-2022-list (aref saved 2)
+              emacs-cc-charset--mule-list (aref saved 3)
+              emacs-cc-charset--id-unibyte (aref saved 4)
+              emacs-cc-charset--priority-charset-count emacs-cc-charset--used
+              emacs-cc-charset--tick (1+ emacs-cc-charset--tick))
+      (emacs-cc-charset--set-priority requested)
+      (setcar key (copy-sequence requested))
+      (push (cons key (vector emacs-cc-charset--ordered
+                             emacs-cc-charset--non-preferred-head
+                             emacs-cc-charset--iso-2022-list
+                             emacs-cc-charset--mule-list
+                             emacs-cc-charset--id-unibyte))
+            emacs-cc-charset--priority-cache)
+      (let ((last (nthcdr 3 emacs-cc-charset--priority-cache)))
+        (when last (setcdr last nil)))))
+  nil)
+
+(defun emacs-cc-charset--set-priority (requested)
+  "Apply REQUESTED charset priorities for a transition absent from the cache."
   (let ((old-list (copy-sequence emacs-cc-charset--ordered))
         (ordered-sublists (eql emacs-cc-charset--priority-charset-count
                                emacs-cc-charset--used))
         new-head l2022 lmule)
-    (dolist (c (cons charset charsets))
+    (dolist (c requested)
       (let ((id (emacs-cc-charset--check-id c)))
         (when (memq id old-list)
           (setq old-list (delq id old-list))
@@ -504,7 +531,7 @@ usage: (set-charset-priority &rest charsets)"
       emacs-cc-charset--hash (make-hash-table :test 'eq)
       emacs-cc-charset--iso (make-vector 768 -1) emacs-cc-charset--mule (make-vector 256 -1)
       emacs-cc-charset--ordered nil emacs-cc-charset--non-preferred-head nil
-      emacs-cc-charset--priority-charset-count nil
+      emacs-cc-charset--priority-charset-count nil emacs-cc-charset--priority-cache nil
       emacs-cc-charset--iso-2022-list nil emacs-cc-charset--mule-list nil
       emacs-cc-charset--unify-table nil
       emacs-cc-charset--work nil charset-list nil)
