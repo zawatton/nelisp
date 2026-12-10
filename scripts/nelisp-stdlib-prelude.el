@@ -1597,6 +1597,7 @@ from `(defvar X nil)'."
 GNU subr.el: `defvar' followed by `make-variable-buffer-local'.
 
 (fn SYMBOL &optional VALUE DOCSTRING)"
+  (declare (indent defun))
   (let ((value (car-safe args))
         (docstring (car-safe (cdr-safe args))))
     (list 'progn
@@ -4764,6 +4765,7 @@ When BYTECOMPARE is non-nil, compare their stored bytes."
 ;; Doc 160 breadth round 2: control/binding macros.
 (unless (fboundp 'letrec)
   (defmacro letrec (bindings &rest body)
+    (declare (indent 1))
     `(let ,(mapcar #'car bindings)
        ,@(mapcar (lambda (b) `(setq ,(car b) ,(cadr b))) bindings)
        ,@body)))
@@ -6470,12 +6472,14 @@ A string LIMIT reseeds the generator from its contents."
   (defmacro cl-check-type (x type &rest _) `(unless (cl-typep ,x ',type) (error "Wrong type: %S is not %S" ,x ',type))))
 (unless (fboundp 'with-demoted-errors)
   (defmacro with-demoted-errors (fmt &rest body)
+    (declare (indent 1))
     (let ((f (if (stringp fmt) fmt "Error: %S")) (b (if (stringp fmt) body (cons fmt body))))
       `(condition-case with-demoted--e (progn ,@b) (error (message ,f with-demoted--e) nil)))))
 (unless (fboundp 'seq-let)
   (defmacro seq-let (args seq &rest body) `(cl-destructuring-bind ,args (nelisp-seq--to-list ,seq) ,@body)))
 (unless (fboundp 'dlet)
   (defmacro dlet (bindings &rest body)
+    (declare (indent 1))
     `(progn ,@(mapcar (lambda (b) `(defvar ,(if (consp b) (car b) b))) bindings)
             (let ,bindings ,@body))))
 ;; fix/cl-letf-non-literal-place: the previous body read the symbol out
@@ -7750,6 +7754,19 @@ Doc 22 A6: arrays are iterated by index."
   (while pending
     (eval (car pending))
     (setq pending (cdr pending))))
+
+;; These bootstrap macros are installed before the declaration handlers
+;; exist.  Publish the indentation metadata from GNU subr.el once symbol
+;; properties are available.
+(put 'dolist 'lisp-indent-function 1)
+(put 'dotimes 'lisp-indent-function 1)
+(put 'prog2 'lisp-indent-function 2)
+(put 'ignore-error 'lisp-indent-function 1)
+(put 'ignore-errors 'lisp-indent-function 0)
+(put 'save-window-excursion 'lisp-indent-function 0)
+
+;; GNU registers this indentation rule from the Tramp autoloads.
+(put 'without-remote-files 'lisp-indent-function 0)
 
 ;; GNU Emacs 31.1's `src/emacs.c' DEFVAR_BOOLs this to 0/nil, but every
 ;; interactive `-Q'/`-quick' and `--no-x-resources' run (`lisp/startup.el')
@@ -10290,6 +10307,7 @@ cl-generic method-arg liveness heuristic."
   (defmacro with-memoization (place &rest code)
     "Return PLACE if non-nil, else evaluate CODE, cache it in PLACE, return it.
 Minimal: PLACE is evaluated twice (cl-generic's places are side-effect free)."
+    (declare (indent 1))
     (list 'or place (list 'setf place (cons 'progn code)))))
 ;; General builtins (defuns persist into the AOT boot image and are needed by
 ;; oclosure, cl-generic, and many packages).
@@ -20179,6 +20197,7 @@ fresh temp buffer current, same as `with-temp-buffer', then its
 `buffer-string' is written to FILE.  Replaces the old dedicated
 `nelisp--with-temp-file-contents' variable, which `insert' used to
 write instead of ever touching a real buffer."
+    (declare (indent 1))
     (let ((b (make-symbol "buf")))
       `(let* ((,b (nelisp-generate-new-buffer " *temp-file*"))
               (nelisp--current-buffer ,b))

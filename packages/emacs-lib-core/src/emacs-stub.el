@@ -733,6 +733,7 @@ Empty elements become nil, meaning `default-directory'."
 (unless (fboundp 'combine-change-calls)
   (defmacro combine-change-calls (_beg _end &rest body)
     "Standalone fallback: evaluate BODY without buffer-change coalescing."
+    (declare (indent 2))
     (cons 'progn body)))
 
 (defun emacs-stub--advice-records (symbol)

@@ -52,6 +52,7 @@
   ;; `with-local-quit's quit handling and `with-temp-message's message.
   (unless (fboundp 'with-local-quit)
     (defmacro with-local-quit (&rest body)
+      (declare (indent 0))
       `(condition-case nil
          (let ((inhibit-quit nil))
            ,@body)
@@ -61,6 +62,7 @@
              (eval '(ignore nil) t)))))
   (unless (fboundp 'with-temp-message)
     (defmacro with-temp-message (_message &rest body)
+      (declare (indent 1))
       `(progn ,@body)))
   (unless (fboundp 'when-let)
     (defmacro when-let (spec &rest body)
