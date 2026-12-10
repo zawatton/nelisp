@@ -954,6 +954,11 @@ font name, whose trailing size follows GNU's point-size convention."
   "Translate the shared realized-face color vocabulary into Cairo channels."
   (cond
    ((and (consp value) (eq (car value) 'rgb)) (cdr value))
+   ((stringp value)
+    (let ((rgb (condition-case nil
+                   (nelisp-gui-pango-color-values value)
+                 (error nil))))
+      (if rgb (mapcar (lambda (channel) (/ (+ channel 128) 257)) rgb) default)))
    ((or (null value) (eq value 'default)) default)
    ((consp value)
     (let ((n (cadr value)))
@@ -1353,6 +1358,7 @@ argument mappings and encoding four doubles for every row/cursor rectangle."
          (row-height (or nelisp-gui-pango--current-row-height
                          nelisp-gui-pango-line-height))
          (layout (aref entry 1))
+         (box (cdr (assq :box face)))
          (plain-default
           (and (null face) (null font-family) (null font-size)
                nelisp-gui-pango--row-cleared
@@ -1373,6 +1379,17 @@ argument mappings and encoding four doubles for every row/cursor rectangle."
                               nelisp-gui-pango--default-background)))
         (nelisp-gui-pango--source r bg)
         (nelisp-gui-xcb-call "cairo_paint" [:void :pointer] cr))
+      (when box
+        (let* ((box-color (nelisp-gui-pango--echo-box-color box fg))
+               (edge (max 1 (if (and (listp box) (numberp (plist-get box :line-width)))
+                                (plist-get box :line-width)
+                              1))))
+          (nelisp-gui-pango--source r box-color)
+          (nelisp-gui-pango--rect r x y width edge)
+          (nelisp-gui-pango--rect r x (+ y (max 0 (- row-height edge))) width edge)
+          (nelisp-gui-pango--rect r x y edge row-height)
+          (nelisp-gui-pango--rect r (+ x (max 0 (- width edge))) y edge row-height)
+          (nelisp-gui-xcb-call "cairo_fill" [:void :pointer] cr)))
       (nelisp-gui-pango--source r fg)
       ;; Baseline is aligned across fonts, rather than each fallback top edge.
       (let* ((baseline (aref entry 2))
@@ -1402,6 +1419,21 @@ argument mappings and encoding four doubles for every row/cursor rectangle."
 (defun nelisp-gui-pango-glyph-text (glyph)
   (apply #'string (cons (emacs-redisplay-glyph-char glyph)
                         (emacs-redisplay-glyph-composition glyph))))
+
+(defun nelisp-gui-pango--echo-box-color (box foreground)
+  "Return Cairo RGB for echo-run BOX, using FOREGROUND when unspecified."
+  (let* ((value (cond ((eq box t) nil)
+                      ((listp box) (plist-get box :color))
+                      (t box)))
+         (name (cond ((stringp value) value)
+                     ((symbolp value) (symbol-name value)))))
+    (or (and name
+             (condition-case nil
+                 (let ((rgb (nelisp-gui-pango-color-values name)))
+                   (and rgb (mapcar (lambda (channel) (/ (+ channel 128) 257)) rgb)))
+               (error nil)))
+        (and value (nelisp-gui-pango--color value nil))
+        foreground)))
 
 (defun nelisp-gui-pango-glyph-face (glyph)
   "Choose painting colors from shared face and shared active region state."
@@ -3188,6 +3220,22 @@ is kept; only an unset (nil or 0) width becomes the frame's realized one."
                (t (list (truncate-string-to-width text columns))))))
     (last rows (max 1 height))))
 
+(defun nelisp-gui-pango--echo-realized-face (face)
+  "Realize echo FACE while retaining its raw background and box attributes."
+  (let* ((realized (emacs-redisplay-realize-face face))
+         (attributes (and (fboundp 'emacs-redisplay--face-resolve-spec)
+                          (emacs-redisplay--face-resolve-spec face 0 nil)))
+         (background (and attributes (plist-get attributes :background)))
+         (box (and attributes (plist-get attributes :box))))
+    (when (and background (not (eq background 'unspecified)))
+      (setq realized
+            (cons (cons :background background)
+                  (assq-delete-all :background realized))))
+    (when (and box (not (eq box 'unspecified)))
+      (setq realized
+            (cons (cons :box box) (assq-delete-all :box realized))))
+    realized))
+
 (defun nelisp-gui-pango--paint-echo-line (r line columns)
   "Paint LINE in R, preserving any `face' or `font-lock-face' runs."
   (let ((length (length line)))
@@ -3207,7 +3255,7 @@ is kept; only an unset (nil or 0) width becomes the frame's realized one."
                    (cells (string-width text)))
               (when (> cells 0)
                 (nelisp-gui-pango-run
-                 r text (and face (emacs-redisplay-realize-face face))
+                 r text (and face (nelisp-gui-pango--echo-realized-face face))
                  column 0 cells))
               (setq column (+ column cells)
                     position end))))
