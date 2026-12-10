@@ -1,0 +1,157 @@
+selfgate-receipt v1
+status: FAIL
+tree: 74c85d3a081ef4a76550486a6c07acb0c40f4e89
+commit: b88b8feb8b5ed9410add753a2e52c47515dd3001
+base: 5baa1da7e03c875db726dbdc259444edcc8bffd2
+targets: stx sta ind pind
+date: 2026-12-09T21:06Z
+ok vendor
+ok rust
+ok pins
+ok goldens (2 checked with GNU Emacs 31.1)
+FAIL par: rows failing that pass on the base: par-comp-limple-unit par-comp-subr-x-census par-native-comp-async-responsive par-native-comp-load-swap
+ok bare boot (bare-cl-subseq bare-compile-nelc bare-compile-neln)
+ok size (payload 11922183, base 12142181, delta -219998)
+ok unsafe (4 <= base 4)
+FAIL ir: could not compile the ldsw fixture
+FAIL ir: fa +0.31% (136257 vs 135830 Ir), limit +0.3%
+FAIL ir: aca +28.07% (615432432 vs 480554955 Ir), limit +0.3%
+FAIL ir: apr +0.77% (10859736 vs 10776694 Ir), limit +0.3%
+FAIL ir: dcl +51.18% (2855798 vs 1888969 Ir), limit +0.3%
+FAIL ir: dcl-eval +84.83% (4760782 vs 2575751 Ir), limit +0.3%
+FAIL ir: dcl-elc +177.33% (264757776 vs 95466229 Ir), limit +0.3%
+FAIL ir: cic +1.17% (9512320 vs 9402339 Ir), limit +0.3%
+FAIL ir: tbi +1.09% (16220975 vs 16046758 Ir), limit +0.3%
+FAIL ir: efd +0.55% (28959 vs 28802 Ir), limit +0.3%
+FAIL ir: maw +3.06% (54653582 vs 53029127 Ir), limit +0.3%
+FAIL ir: rqtr +59.11% (2523883125 vs 1586210740 Ir), limit +0.3%
+FAIL ir: ldsw did not run
+FAIL ir: ldn1 did not run
+FAIL ir: gcf +84.31% (1096177438 vs 594744026 Ir), limit +0.3%
+FAIL ir: gct +12.71% (265212583 vs 235296299 Ir), limit +0.3%
+ir rows: mapc -0.00% la +0.04% vp -0.08% hp -0.07% sm -0.06% dv -0.02% fa +0.31% sl +0.00% pe -0.10% native-fx +0.00% df -0.01% rd +0.00% ri -0.00% sf +0.01% mc -0.00% bs -1.54% pp -54.38% fs -1.10% fl -1.49% jp +0.00% js -0.05% sk -0.63% cs -36.62% fw -8.04% bw -7.97% cap -1.45% wtb +0.02% blv +0.00% dfv +0.00% wlp +0.00% to +0.00% spp +0.00% cmps +0.10% csv -0.00% gcp -0.01% cup -0.01% ucj +0.00% pbs -0.03% pbb -0.02% ac +0.00% ap +0.00% cb -0.15% fx -0.02% sps -2.24% aca +28.07% apr +0.77% fne -0.03% smf -2.47% smg -1.63% dcl +51.18% dcl-eval +84.83% dcl-elc +177.33% tadd +0.00% tsub +0.00% cpt +0.04% cpl -0.04% cic +1.17% cob +0.00% rmj +0.01% rmj4 +0.03% rcj +0.03% pps -73.28% ppc -22.48% dvr -1.75% dcn -1.74% sfa -0.21% fss -0.11% fxw -31.49% tbi +1.09% fxi -11.17% ad -0.75% cdv -0.31% cdf -0.07% cdl -0.12% trl -100.00% rhk -0.18% efd +0.55% efh -0.20% ftr -10.98% dfr -3.69% sle +0.20% eld -0.39% cdr -0.28% md5l +0.01% maw +3.06% cmdp -3.65% fsx -0.57% mle +0.06% ld400 -0.20% ld1 -4.42% rqtr +59.11% ncfib -100.00% nclst -99.94% gcf +84.31% gct +12.71% stx -4.60% sta -22.64% ind -10.56% pind -78.48% 
+ir-table:
+  mapc	81175	81173	-0.00
+  la	62436	62458	+0.04
+  vp	1300	1299	-0.08
+  hp	1339	1338	-0.07
+  sm	12877	12869	-0.06
+  dv	8372	8370	-0.02
+  fa	135830	136257	+0.31
+  sl	1916	1916	+0.00
+  pe	463280	462835	-0.10
+  native-fx	3387	3387	+0.00
+  df	614233	614145	-0.01
+  rd	37574716976	37575061727	+0.00
+  ri	1897129836	1897128352	-0.00
+  sf	766074725	766146967	+0.01
+  mc	363143736	363143405	-0.00
+  bs	97609762	96107867	-1.54
+  pp	14984946	6836861	-54.38
+  fs	241907292	239255456	-1.10
+  fl	1288764297	1269528724	-1.49
+  jp	151497546	151503787	+0.00
+  js	84957818	84917758	-0.05
+  sk	794142481	789149531	-0.63
+  cs	14794	9376	-36.62
+  fw	39646	36457	-8.04
+  bw	39975	36790	-7.97
+  cap	788464	777024	-1.45
+  wtb	1469022	1469254	+0.02
+  blv	14539	14539	+0.00
+  dfv	12892	12892	+0.00
+  wlp	12063	12063	+0.00
+  to	7842	7842	+0.00
+  spp	11209	11209	+0.00
+  cmps	51431	51483	+0.10
+  csv	125522	125521	-0.00
+  gcp	41189	41185	-0.01
+  cup	47283	47279	-0.01
+  ucj	7999	7999	+0.00
+  pbs	676543	676366	-0.03
+  pbb	12765357	12762583	-0.02
+  ac	7092	7092	+0.00
+  ap	2046	2046	+0.00
+  cb	679	678	-0.15
+  fx	4022	4021	-0.02
+  sps	99696	97466	-2.24
+  aca	480554955	615432432	+28.07
+  apr	10776694	10859736	+0.77
+  fne	82071	82050	-0.03
+  smf	14262	13910	-2.47
+  smg	21531	21180	-1.63
+  dcl	1888969	2855798	+51.18
+  dcl-eval	2575751	4760782	+84.83
+  dcl-elc	95466229	264757776	+177.33
+  tadd	85319	85320	+0.00
+  tsub	81428	81428	+0.00
+  cpt	26103596	26113982	+0.04
+  cpl	18871310	18864199	-0.04
+  cic	9402339	9512320	+1.17
+  cob	405624425	405633000	+0.00
+  rmj	31246305	31248821	+0.01
+  rmj4	124874123	124910841	+0.03
+  rcj	36576777	36586022	+0.03
+  pps	30742962	8213070	-73.28
+  ppc	61820836	47920728	-22.48
+  dvr	19285	18948	-1.75
+  dcn	19386	19049	-1.74
+  sfa	162081	161738	-0.21
+  fss	445695	445213	-0.11
+  fxw	23603067	16170785	-31.49
+  tbi	16046758	16220975	+1.09
+  fxi	196230275	174306753	-11.17
+  ad	45211	44874	-0.75
+  cdv	125309	124925	-0.31
+  cdf	562247	561834	-0.07
+  cdl	125967844	125815667	-0.12
+  trl	265763836	298	-100.00
+  rhk	190051	189715	-0.18
+  efd	28802	28959	+0.55
+  efh	32881	32815	-0.20
+  ftr	121598	108241	-10.98
+  dfr	1033056	994962	-3.69
+  sle	5337820	5348570	+0.20
+  eld	15329044	15269394	-0.39
+  cdr	119928	119590	-0.28
+  md5l	42578839	42581834	+0.01
+  maw	53029127	54653582	+3.06
+  cmdp	20453126	19706299	-3.65
+  fsx	644569346	640894296	-0.57
+  mle	8366002	8370762	+0.06
+  ld400	23852366	23803818	-0.20
+  ld1	1287260	1230372	-4.42
+  rqtr	1586210740	2523883125	+59.11
+  ncfib	165723934	818	-100.00
+  nclst	2712465	1670	-99.94
+  gcf	594744026	1096177438	+84.31
+  gct	235296299	265212583	+12.71
+  stx	39481	37664	-4.60
+  sta	61942	47916	-22.64
+  ind	419588979	375283163	-10.56
+  pind	5189755633	1116651219	-78.48
+
+environment-skew-control:
+  Untouched r105 control and candidate on this host
+  row	pinned	untouched r105	candidate	candidate vs control
+  fixture/ldsw	1561887	FAIL	FAIL	same failure
+  ir/aca	480554955	615077819	615432432	+0.058%
+  ir/apr	10776694	10859422	10859736	+0.003%
+  ir/cic	9402339	9485746	9512320	+0.280%
+  ir/dcl	1888969	2855781	2855798	+0.001%
+  ir/dcl-elc	95466229	264754790	264757776	+0.001%
+  ir/dcl-eval	2575751	4760683	4760782	+0.002%
+  ir/efd	28802	28907	28959	+0.180%
+  ir/fa	135830	136259	136257	-0.001%
+  ir/gcf	594744026	1096895019	1096177438	-0.065%
+  ir/gct	235296299	269129361	265212583	-1.455%
+  ir/ldn1	4012345004	did not run	did not run	both failed
+  ir/ldsw	1561887	did not run	did not run	both failed
+  ir/maw	53029127	54625937	54653582	+0.051%
+  ir/rqtr	1586210740	2540519104	2523883125	-0.655%
+  ir/tbi	16046758	16220892	16220975	+0.001%
+  par/par-comp-limple-unit	PASS	FAIL	FAIL	same failure
+  par/par-comp-subr-x-census	PASS	FAIL	FAIL	same failure
+  par/par-native-comp-async-responsive	PASS	FAIL	FAIL	same failure
+  par/par-native-comp-load-swap	PASS	FAIL	FAIL	same failure
+  efd control median: 3 paired runs in /workspace/nelisp, candidate median 28906, separate-worktree control 28800
