@@ -31,8 +31,10 @@ The buffer is the prefixed substrate's `nelisp-ec-generate-new-buffer'
 (ert-deftest emacs-syntax-table-test/native-buffer-table-isolation ()
   ;; Exercise the native-owner branch using host buffers, leaving the
   ;; prefixed compatibility-buffer tests independent of that representation.
-  (cl-letf (((symbol-function 'nelisp--repr) #'ignore))
-    (let ((emacs-syntax-table--current nil)
+  (cl-letf (((symbol-function 'nelisp--repr) #'ignore)
+            ((default-value 'emacs-syntax-table--buffer-local) nil))
+    (let ((emacs-syntax-table--native-buffers t)
+          (emacs-syntax-table--current nil)
           (nelisp-ec--current-buffer nil)
           (first (emacs-syntax-table-make))
           (second (emacs-syntax-table-make)))
