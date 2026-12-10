@@ -40,3 +40,17 @@
     (goto-char 1)
     (insert "!")
     (regexp-test-register-row 'marker-movement (regexp-test-registers reuse))))
+
+(with-temp-buffer
+  (insert "abcde")
+  (goto-char 1)
+  (re-search-forward "\\(a\\)\\(b\\)")
+  (let ((pairs (list 1 3 1 2 2 3)))
+    (set-match-data pairs t)
+    (setcar pairs 4)
+    (regexp-test-register-row 'three-integer-pairs (match-data)
+                              (match-data t) (match-beginning 2) (match-end 2)))
+  (set-match-data (list 0 4 1 2))
+  (let ((reuse (list 'old)))
+    (regexp-test-register-row 'two-integer-pairs (match-data)
+                              (eq reuse (match-data nil reuse t)) reuse)))

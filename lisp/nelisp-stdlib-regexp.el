@@ -5242,31 +5242,53 @@ regexp syntax in them."
 ;; `save-match-data' failed with void-function).  LIST is a flat list of
 ;; integers or markers in `match-data' order, optionally ending in a buffer.
 (defun nlre--set-match-data-entry (list &optional reseat)
-  (let ((caps nil) (buffer nil) (items list))
-    (while (consp items)
-      (let ((b (car items)) (e (car (cdr items))))
-        (if (bufferp b)
-            (setq buffer b items nil)
-          (when (markerp b)
-            (setq buffer (or (marker-buffer b) buffer)
-                  b (or (marker-position b) 0)))
-          (when (markerp e) (setq e (or (marker-position e) 0)))
-          (setq caps (cons (and b e (or (not (fixnump b)) (>= b 0)) (cons b e))
-                           caps)
-                items (cdr (cdr items))))))
-    (setq nlre--last-caps (and caps (vconcat (nreverse caps)))
-          nlre--last-buffer buffer)
-    ;; GNU RESEAT: detach every marker of LIST and overwrite its cell with nil
-    ;; (so an 'evaporate caller's markers are unchained at once, not at the
-    ;; next collection).
-    (when reseat
-      (let ((cell list))
-        (while (consp cell)
-          (when (markerp (car cell))
-            (set-marker (car cell) nil)
-            (setcar cell nil))
-          (setq cell (cdr cell)))))
-    nil))
+  (let* ((first-end (and (not reseat) (consp list) (fixnump (car list))
+                         (cdr list)))
+         (second-start (and (consp first-end) (cdr first-end)))
+         (second-end (and (consp second-start) (cdr second-start)))
+         (spans
+          (when (and (consp second-end)
+                     (>= (car list) 0) (fixnump (car first-end))
+                     (fixnump (car second-start)) (>= (car second-start) 0)
+                     (fixnump (car second-end)))
+            (let ((third-start (cdr second-end)))
+              (cond
+               ((null third-start)
+                (vector (cons (car list) (car first-end))
+                        (cons (car second-start) (car second-end))))
+               ((and (consp third-start) (fixnump (car third-start))
+                     (>= (car third-start) 0) (consp (cdr third-start))
+                     (fixnump (cadr third-start)) (null (cddr third-start)))
+                (vector (cons (car list) (car first-end))
+                        (cons (car second-start) (car second-end))
+                        (cons (car third-start) (cadr third-start)))))))))
+    (if spans
+        (setq nlre--last-caps spans nlre--last-buffer nil)
+      (let ((caps nil) (buffer nil) (items list))
+        (while (consp items)
+          (let ((b (car items)) (e (car (cdr items))))
+            (if (bufferp b)
+                (setq buffer b items nil)
+              (when (markerp b)
+                (setq buffer (or (marker-buffer b) buffer)
+                      b (or (marker-position b) 0)))
+              (when (markerp e) (setq e (or (marker-position e) 0)))
+              (setq caps (cons (and b e (or (not (fixnump b)) (>= b 0)) (cons b e))
+                               caps)
+                    items (cdr (cdr items))))))
+        (setq nlre--last-caps (and caps (vconcat (nreverse caps)))
+              nlre--last-buffer buffer)
+        ;; GNU RESEAT: detach every marker of LIST and overwrite its cell with nil
+        ;; (so an 'evaporate caller's markers are unchained at once, not at the
+        ;; next collection).
+        (when reseat
+          (let ((cell list))
+            (while (consp cell)
+              (when (markerp (car cell))
+                (set-marker (car cell) nil)
+                (setcar cell nil))
+              (setq cell (cdr cell)))))
+        nil))))
 
 (unless (fboundp 'looking-at)
   (fset 'looking-at (symbol-function 'nlre--looking-at)))
