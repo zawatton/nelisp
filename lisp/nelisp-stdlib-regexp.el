@@ -4127,7 +4127,7 @@ is an integer already clamped to the buffer.  Return t when declined."
 ;; ---- public entry ----
 
 (defvar nlre--last-caps nil
-  "Capture vector, or packed whole-match positions of a native string match.")
+  "Capture vector, or packed whole-match positions of a native match.")
 (defvar nlre--last-buffer nil
   "Buffer owning `nlre--last-caps', or nil when positions are string offsets.")
 
@@ -4929,11 +4929,15 @@ this one; `nlre--re-search-forward' stays because its native row is harvested."
           (nlre--category-run-lisp regexp origin limit noerror buffer text table translate)
         (nlre--category-buffer-plus regexp origin limit noerror)))
      (result
-      (let ((end (1+ (aref nlre--nat-caps 1))))
+      (let ((end (1+ (logand result #x7fffffff))))
         (unless inhibit-changing-match-data
-          (nlre--nat-publish 1 1)
-          (setq nlre--last-buffer buffer))
-        (funcall nlre--goto-char-function end)
+          ;; Both positions in RESULT are zero based. The buffer search
+          ;; and its public registers use one-based positions.
+          (setq nlre--last-caps (+ result #x80000001)
+                nlre--last-buffer buffer))
+        (if (or (aref buffer 7) (aref buffer 8))
+            (funcall nlre--goto-char-function end)
+          (aset buffer 12 (unless (= end (1+ (aref buffer 13))) end)))
         end))
      ((null noerror) (signal 'search-failed (list regexp)))
      ((eq noerror t) nil)
