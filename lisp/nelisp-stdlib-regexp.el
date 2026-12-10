@@ -2061,15 +2061,25 @@ edits (`aset', parent-table changes) stay visible to the predicates."
      ;; matcher still decides the result, as for GNU's inaccurate fastmaps.
      (t (cons t (eq tag :backref))))))
 
+(defun nlre--category-candidate-start-p (nodes string pos)
+  "Check an initial required category through the live case table."
+  (let ((node (car nodes)))
+    (when (memq (car node) '(:plus :lazyplus))
+      (setq node (nth 1 node)))
+    (or (not (eq (car node) :category))
+        (nlre--category-start-p (aref string pos) (nth 1 node) (nth 2 node)
+                                (category-table) nlre--translate-table))))
+
 (defun nlre--candidate-start-p (nodes string pos)
-  "Apply GNU's byte fastmap only where a custom fold leaves byte space."
+  "Apply GNU's start filter when a custom fold can change a candidate."
   (or (null nlre--translate-table) (not nlre--fold)
-      nlre--inhibit-search-fastmap (multibyte-string-p string)
-      (>= pos (length string))
-      (let ((c (aref string pos)))
-        (or (>= c 128) (nlre--character-byte (nlre--fold-char c))
-            (let ((result (nlre--start-map-seq nodes c)))
-              (or (car result) (cdr result)))))))
+      nlre--inhibit-search-fastmap (>= pos (length string))
+      (if (multibyte-string-p string)
+          (nlre--category-candidate-start-p nodes string pos)
+        (let ((c (aref string pos)))
+          (or (>= c 128) (nlre--character-byte (nlre--fold-char c))
+              (let ((result (nlre--start-map-seq nodes c)))
+                (or (car result) (cdr result))))))))
 
 (defun nlre--match-candidate (nodes string pos n)
   (and (nlre--candidate-start-p nodes string pos)
@@ -3692,7 +3702,10 @@ keeps this off the packed result.)"
   (let ((table (category-table)) (pos start))
     (when required
       (while (and (< pos limit)
-                  (eq (aref (aref table (aref string pos)) category) negated))
+                  (let ((character (aref string pos)))
+                    (or (eq (aref (aref table character) category) negated)
+                        (and case-fold-search
+                             (not (nlre--category-start-p character category negated table nil))))))
         (setq pos (1+ pos))))
     (when (and (<= pos limit) (or (not required) (< pos limit)))
       (unless inhibit-modify
@@ -4797,6 +4810,17 @@ this one; `nlre--re-search-forward' stays because its native row is harvested."
         (setq nlre--category-bmp-memo (vector table epoch sets))
         sets))))
 
+(defun nlre--category-start-p (character category negated table translate)
+  "Whether GNU's folding fastmap admits a category match at CHARACTER."
+  ;; regex-emacs.c builds the ASCII category fastmap without translation.
+  ;; re_search_2 consults it with the translated character's leading byte.
+  ;; The matcher still tests the original character after that start filter.
+  (or (and (null translate) (>= character 128)
+           (/= character #x017f) (/= character #x212a))
+      (let ((folded (nlre--translate-char character translate)))
+        (or (= character folded) (>= folded 128)
+            (not (eq (aref (aref table folded) category) negated))))))
+
 (defun nlre--category-buffer-plus (regexp origin limit noerror)
   "Search one greedy, nonempty category run in the current buffer."
   ;; Resolve the reader once so the loop uses an admitted bytecode call.
@@ -4804,9 +4828,13 @@ this one; `nlre--re-search-forward' stays because its native row is harvested."
         (table (category-table))
         (category (aref regexp 2))
         (negated (eq (aref regexp 1) ?C))
+        (translate (and case-fold-search (nlre--current-translate-table)))
         (start origin))
     (while (and (< start limit)
-                (eq (aref (aref table (funcall read-character start)) category) negated))
+                (let ((character (funcall read-character start)))
+                  (or (eq (aref (aref table character) category) negated)
+                      (and case-fold-search
+                           (not (nlre--category-start-p character category negated table translate))))))
       (setq start (1+ start)))
     (if (< start limit)
         (let ((end (1+ start)))
@@ -4822,18 +4850,18 @@ this one; `nlre--re-search-forward' stays because its native row is harvested."
             ((eq noerror t) nil)
             (t (funcall nlre--goto-char-function limit) nil)))))
 
-(defvar nlre--category-run-programs (make-vector 256 nil)
-  "Native programs for one nonempty category run, indexed by mnemonic and sign.")
+(defvar nlre--category-run-programs (make-vector 512 nil)
+  "Native programs for one nonempty category run, keyed by mnemonic, sign and fold.")
 
-(defun nlre--category-run-program (category negated)
-  (let ((index (+ category (if negated 128 0))))
+(defun nlre--category-run-program (category negated fold)
+  (let ((index (+ category (if negated 128 0) (if fold 256 0))))
     (or (aref nlre--category-run-programs index)
         (aset nlre--category-run-programs index
               (cons (concat (nlre--nat-words-string
                              (list 2 1 2048 nlre--nat-header 0))
                             (make-string 128 0)
                             (nlre--nat-words-string
-                             (list category (if negated 1 0))))
+                             (list category (if negated 1 0) (if fold 1 0))))
                     1)))))
 
 (defun nlre--category-run-native (program buffer text origin limit table sets)
@@ -4851,7 +4879,7 @@ this one; `nlre--re-search-forward' stays because its native row is harvested."
         (aset caps 3 -1)
         (aset caps 460 -1)))))
 
-(defun nlre--category-run-lisp (regexp origin limit noerror buffer text table)
+(defun nlre--category-run-lisp (regexp origin limit noerror buffer text table translate)
   "Search for a category run in TEXT when its native scanner declines."
   (let ((sets (nlre--category-bmp-sets table))
         (category (aref regexp 2))
@@ -4863,7 +4891,9 @@ this one; `nlre--re-search-forward' stays because its native row is harvested."
                       (or (aref sets character)
                           (aset sets character (aref table character)))
                     (aref table character))))
-        (if (eq (aref set category) negated)
+        (if (or (eq (aref set category) negated)
+                (and (not start) case-fold-search
+                     (not (nlre--category-start-p character category negated table translate))))
             (if start (setq scanning nil) (setq index (1+ index)))
           (unless start (setq start index))
           (setq index (1+ index)))))
@@ -4885,16 +4915,18 @@ this one; `nlre--re-search-forward' stays because its native row is harvested."
          (text (and nlre--nat-have buffer (nlre--nat-layout-ok buffer)
                     (nlre--nat-buffer-text buffer)))
          (table (and text (category-table)))
+         (translate (and table case-fold-search (nlre--current-translate-table)))
          (result
-          (if (and table (char-table-p table))
+          (if (and (null translate) table (char-table-p table))
               (nlre--category-run-native
-               (nlre--category-run-program (aref regexp 2) (eq (aref regexp 1) ?C))
+               (nlre--category-run-program (aref regexp 2) (eq (aref regexp 1) ?C)
+                                           case-fold-search)
                buffer text origin limit table (nlre--category-bmp-sets table))
             t)))
     (cond
      ((eq result t)
       (if (and table (char-table-p table))
-          (nlre--category-run-lisp regexp origin limit noerror buffer text table)
+          (nlre--category-run-lisp regexp origin limit noerror buffer text table translate)
         (nlre--category-buffer-plus regexp origin limit noerror)))
      (result
       (let ((end (1+ (aref nlre--nat-caps 1))))
@@ -4958,7 +4990,15 @@ of characters that have no regexp meaning or built-in case partners."
                 (while (and (> start first)
                             (not (eq (aref (aref table (aref text (1- start))) category)
                                      negated)))
-                  (setq start (1- start)))))))
+                  (setq start (1- start))))
+              (when case-fold-search
+                (while (and (< start split)
+                            (not (nlre--category-start-p (aref text start)
+                                                         category negated table nil)))
+                  (setq start (1+ start)))
+                (when (= start split)
+                  (setq start nil
+                        split (nlre--literal-search needle text (1+ split))))))))
         (cond
          (start
           (when repeat

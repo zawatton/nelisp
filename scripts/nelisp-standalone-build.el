@@ -79789,19 +79789,32 @@ retains the checkout default. Application outputs still go to OUTPUT."
                      (seq (wf_dirty_fx_vector_header (ptr-read-u64 (nl_word_payload sets) 0))
                           (vector-slot-set sets c set)) 0)
                  set)))))))
+    ;; Only ASCII folds and these two Unicode characters can land in the
+    ;; ASCII part of the default fastmap. The run itself tests the raw bit.
+    (defun m5_rx_category_start (c table legacy sets category offset mask wanted env)
+      (let* ((folded (if (and (>= c 65) (<= c 90)) (+ c 32)
+                       (if (= c 383) 115 (if (= c 8490) 107 c)))))
+        (if (= c folded) 1
+          (let* ((set (m5_rx_category_set table legacy sets folded env))
+                 (box (if (= set 0) 0 (nl_word_payload set))))
+            (if (= box 0) -1
+              (if (>= category (heap-read-u64 box 0)) -1
+                (= (if (= (logand (heap-read-u8 (heap-read-u64 box 8) offset) mask) 0) 0 1)
+                   wanted)))))))
     ;; Program flag 2048 describes the entire regexp, one nonempty category
     ;; run. Walk the UTF-8 subject once and retain character offsets directly.
     ;; Slots 2 and 3 supply the current table and its epoch-checked set cache.
     (defun m5_rx_category_run (pp plen tp start sb lb capw huni env)
       (let* ((entry (m5_rx_w pp 3)))
-        (if (or (< plen (* 4 (+ entry 2))) (= capw 3)
+        (if (or (< plen (* 4 (+ entry 3))) (= capw 3)
                 (< (nl_vector_length capw) 4)) -2
           (let* ((table (nl_vector_slot_word capw 2))
                  (sets (nl_vector_slot_word capw 3))
                  (legacy (= (nl_val_tag table) 9))
                  (category (m5_rx_w pp entry))
-                 (negated (m5_rx_w pp (+ entry 1))))
-            (if (or (< category 32) (> category 126) (> negated 1)
+                 (negated (m5_rx_w pp (+ entry 1)))
+                 (fold (m5_rx_w pp (+ entry 2))))
+            (if (or (< category 32) (> category 126) (> negated 1) (> fold 1)
                     (/= (nl_val_tag sets) 8) (/= (nl_vector_length sets) 65536)
                     (if (= legacy 1) 0 (/= (bf_nemacs_char_table_owned_vector_p table) 1)))
                 -2
@@ -79825,7 +79838,13 @@ retains the checkout default. Application outputs still go to OUTPUT."
                      (if (< bit 0) (setq done -2)
                        (if (and (>= first 0) (/= bit wanted)) (setq done 1)
                          (seq
-                          (if (and (< first 0) (= bit wanted)) (setq first pos) 0)
+                          (if (and (< first 0) (= bit wanted))
+                              (let* ((allowed (if (= fold 0) 1
+                                                (m5_rx_category_start (sar decoded 3) table legacy sets
+                                                                      category offset mask wanted env))))
+                                (if (= allowed 1) (setq first pos)
+                                  (if (< allowed 0) (setq done -2) 0)))
+                            0)
                           (setq i (+ i (logand decoded 7)))
                           (setq pos (+ pos 1)))))))
                  (if (= done -2) -2
