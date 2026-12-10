@@ -5370,7 +5370,8 @@ it shares with cons and symbol blocks.")
       ;; The value, function, plist and name slots of a symbol whose mark bit is set.
       (let ((i 8))
         (seq (while (< i 40)
-               (seq (nl_gc_mark_word (heap-read-u64 box i)) (setq i (+ i 8))))
+               (seq (nl_gc_mark_word (heap-read-u64 box i))
+                    (setq i (+ i ,nelisp-standalone--word-bytes))))
              0)))
       ;; Clear every symbol_block cell's gcmarkbit (a mark phase without a
       ;; sweep).  An image dump's rank bits stay.
@@ -6592,7 +6593,8 @@ it shares with cons and symbol blocks.")
               (seq (if (= c 0) 0
                      (if (= (nl_cons_mark_cell c) 0) 0
                        (seq (nl_gc_mark_word (heap-read-u64 c 0))
-                            (nl_gc_mark_word (heap-read-u64 c 8)))))
+                            (nl_gc_mark_word
+                             (heap-read-u64 c ,nelisp-standalone--word-bytes)))))
                    1))
           ;; Doc 226 D9: mark_maybe_pointer's MEM_TYPE_SYMBOL case
           ;; (alloc.c:4932) through live_symbol_holding.
