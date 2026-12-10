@@ -1,49 +1,49 @@
 # row	iterations	baseline Ir per call on origin/lane/speed-base-r58 (r58 binary, rows loaded from source).
 # Repeat runs agree within 1 Ir.  Small rows use 20000 iterations so the per-call noise stays under 0.1%.
-mapc	2000	81163
-la	2000	61857
-vp	20000	1298
+mapc	2000	81166
+la	2000	61860
+vp	20000	1299
 hp	20000	1338
-sm	2000	11125
-dv	2000	8363
+sm	2000	11149
+dv	2000	8359
 # fa uses /usr/ as default-directory. Measured on r58 with the fixed fixture.
-fa	2000	135962
+fa	2000	135956
 # Gate-hole rows (mechanism 4): special-let was +46% against the 2026-10-25 build, and pre-read eval went 1.61 -> 1.86 s, with no row catching either.
 sl	20000	1915
-pe	500	462021
+pe	500	462043
 # Native-row dispatch to a prepared FX closure.
-native-fx	20000	3386
+native-fx	20000	3385
 # Face-heavy load row (gate hole, 2026-12-06): red-checked, r41b face advice shows 1724629 (+38%).
-df	1000	614187
+df	1000	614151
 # List workloads with byte-compiled callers.
-rd	1	37574686843
-ri	3	1897155043
-sf	3	766136998
-mc	10	361340185
+rd	1	37574775883
+ri	3	1897153898
+sf	3	766137216
+mc	10	361342165
 # Syntax rows measured with Callgrind 3.24.0, max repeat spread under 0.001%.
-bs	1	94144194
-pp	8	13496303
-fs	1	238303585
-fl	1	1178461250
+bs	1	94114278
+pp	8	13482811
+fs	1	238169335
+fl	1	1178632939
 # JSON: medians of three fresh Callgrind pairs on r64 (60aabfa71).
 # jp range 199852536..199855338.
 # js range 112287031..112290254.
-jp	3	151058786
-js	3	84155816
-sk	1	791914132
+jp	3	151133001
+js	3	84157707
+sk	1	791651315
 # Word syntax on r67 (cd6e90d50), Callgrind 3.24.0.
 # Medians of three fresh N=0/N=iterations pairs, pinned to CPU 0.
 # cs repeat range 15987..15987.
 cs	20000	14793
 # fw repeat range 44388..44397.
-fw	1000	39608
+fw	1000	39603
 # bw repeat range 44712..44717.
-bw	1000	39928
+bw	1000	39914
 # cap repeat range 850278..850282.
-cap	1000	788438
+cap	1000	788700
 # Buffer lifecycle and accessors on r67 (cd6e90d50), three Callgrind 3.24.0 pairs.
 # wtb range 2054483..2054486; each accessor's three runs agree exactly.
-wtb	2000	1468504
+wtb	2000	1468358
 blv	20000	14538
 dfv	20000	12891
 wlp	20000	12062
@@ -52,104 +52,106 @@ to	20000	7842
 
 # String comparisons measured on r67 (cd6e90d50), Callgrind 3.24.0.
 # Three fresh pairs per row: spp 35572..35572; cmps 237796..237797.
-spp	20000	11207
-cmps	2000	30169
-csv	200	125055
-gcp	20000	41198
-cup	20000	47292
+spp	20000	11208
+cmps	2000	30177
+csv	200	125085
+gcp	20000	41196
+cup	20000	47291
 ucj	20000	7998
-pbs	1000	675843
-pbb	10	12783284
+pbs	1000	675582
+pbb	10	12777883
 ac	20000	7091
-ap	20000	2045
+ap	20000	2046
 cb	20000	678
 fx	20000	4020
-sps	2000	99551
-aca	1	470580632
+sps	2000	99593
+aca	1	460827781
 # Tramp loaded, byte-compiled apropos caller on r81 (5d500caaa).
-apr	10	10793485
-fne	4000	80833
-smf	20000	13116
-smg	20000	21242
-dcl	200	1850052
-dcl-eval	200	2533240
-dcl-elc	1	94573955
+apr	10	10793915
+fne	4000	80855
+smf	20000	13142
+smg	20000	21267
+dcl	200	1840241
+dcl-eval	200	2523356
+dcl-elc	1	94395907
 tadd	2000	81563
-tsub	2000	79508
-cpt	10	26100035
-cpl	10	18853378
-cic	1	9417246
-cob	1	381374172
-rmj	1	31234738
-rmj4	1	124849486
-rcj	1	35413024
-pps	4	26906967
-ppc	4	56196900
-dvr	20000	19276
-dcn	20000	19372
-sfa	2000	162109
-fss	2000	445678
-fxw	1	18431007
-tbi	100	16043296
-fxi	1	191568050
-ad	20000	41775
-cdv	300	125073
-cdf	300	562201
-cdl	20	125890835
-trl	5	258089266
-rhk	2000	190037
-efd	4000	27695
+tsub	2000	79506
+cpt	10	26100845
+cpl	10	18852393
+cic	1	9416402
+cob	1	381380602
+rmj	1	31235094
+rmj4	1	124855094
+rcj	1	35394797
+pps	4	26902972
+ppc	4	56185218
+dvr	20000	19277
+dcn	20000	19371
+sfa	2000	162107
+fss	2000	445728
+fxw	1	18420211
+tbi	100	16045717
+fxi	1	188719780
+ad	20000	36306
+cdv	300	125122
+cdf	300	562134
+cdl	20	125895967
+trl	5	258093354
+rhk	2000	190036
+efd	4000	27696
 # Standard Tramp, EPA and compression handlers on r103 (bbd674d48).
-efh	4000	31843
-ftr	1000	121560
-dfr	150	1035055
-sle	200	2004686
-eld	50	15290341
-cdr	4000	119709
-md5l	3	42583749
-maw	20	49016751
-cmdp	10	14071467
-fsx	1	644525386
-mle	100	8358563
+efh	4000	31846
+ftr	1000	121567
+dfr	150	1035083
+sle	200	2006054
+eld	50	15287170
+cdr	4000	119731
+md5l	3	42574608
+maw	20	49023715
+cmdp	10	14068757
+fsx	1	644479042
+mle	100	8357620
 # Compiled load and Transient require, measured on untouched r101 (31513329d).
-ld400	1	23842276
-ld1	50	1276575
-rqtr	1	1529754384
-ldsw	40	1559302	verify
-ldn1	1	4008902160	report
-ncfib	3	165737808
-nclst	3	2706761
-gcf	1	549639250	verify
-gct	1	234564363	verify
-sbr	20	4755158
-nas	10	141926
-prl	1	293746857	verify
-maw2	20	49017829	verified
-cmw	20	230700291	verified
-acw	2	88291743	verified
-acf	10	9048219	verified
-rxb	200	9191	verify
-rxc	200	185096	verify
-rxf	20000	49934	verify
+ld400	1	23839378
+ld1	50	1273215
+rqtr	1	1523027949
+ldsw	40	1557243	verify
+ldn1	1	4006997907	report
+ncfib	3	165841829
+nclst	3	2697410
+gcf	1	549832427	verify
+gct	1	234427013	verify
+sbr	20	4599253
+nas	10	141345
+prl	1	293687722	verify
+maw2	20	49024789	verified
+cmw	20	230765251	verified
+acw	2	88286513	verified
+acf	10	9052638	verified
+rxb	200	9194	verify
+rxc	200	184436	verify
+rxf	20000	49959	verify
 rxk	20000	11980	verify
-rxe	20000	9901	verify
-rxl	20000	26490	verify
-rxm	200	1062998	verify
-rxd	20	11396766	verify
-rsr	3	173952343	verify
-rcjs	2000	70041	verify
-smd	2000	40386	verify
-gmd	2000	38815	verify
-rfc	360	1840085	verify
-rcjb	1	26941141	verify
-eth	4000	66010
-etn	4000	230319
-fth	1000	279022
-fta	1000	142915
+rxe	20000	9927	verify
+rxl	20000	26508	verify
+rxm	200	1062971	verify
+rxd	20	11398740	verify
+rsr	3	173816054	verify
+rcjs	2000	70067	verify
+smd	2000	29944	verify
+gmd	2000	38837	verify
+rfc	360	1839893	verify
+rcjb	1	24146368	verify
+eth	4000	66840
+etn	4000	231244
+fth	1000	279788
+fta	1000	142905
 # Japanese language setup on r107, paired fresh processes under Callgrind 3.24.0.
 # lfj has no warm-up. lfs warms Japanese and English outside the measured switches.
-lfj	1	243723097	verify
-lfs	1000	1823330	verify
+lfj	1	243664631	verify
+lfs	1000	1824638	verify
+nccc	30	312936	verify
+ram	1	586127072	verify
 # Syntax entry lane: r105 instructions on the public fixtures.
 stx	20000	39481	verify
 sta	20000	61942	verify

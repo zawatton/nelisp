@@ -61,3 +61,14 @@
     (prin1 (list 'unibyte positive negative (point)
                  (match-beginning 0) (match-end 0)))
     (terpri)))
+
+(with-temp-buffer
+  (insert "A日本B日本C")
+  (narrow-to-region 2 7)
+  (goto-char (point-min))
+  (let* ((first (re-search-forward "\\cj+" nil t))
+         (middle (re-search-forward "B" nil t))
+         (last (re-search-forward "\\cj+" nil t)))
+    (prin1 (list 'interleaved first middle last (point)
+                 (match-beginning 0) (match-end 0)))
+    (terpri)))

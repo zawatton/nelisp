@@ -4,8 +4,11 @@
 (require 'nelisp-eln-emitter)
 (require 'nelisp-comp-limple)
 (require 'nelisp-eln-limple-code)
+(require 'nelisp-eln-limple-handlers)
+(require 'nelisp-comp-handler-lowering)
 
 (defvar nelisp-comp-backend--operator-lowerers nil)
+(nelisp-comp-handler-lowering-register)
 
 ;; Each (OPERATOR . LOWERER) calls LOWERER with the complete source
 ;; instruction, including OPERATOR. LOWERER returns one machine-plan
