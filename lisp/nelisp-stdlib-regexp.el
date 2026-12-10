@@ -2962,25 +2962,42 @@ an ASCII literal are tested with the same canonical ASCII set bitmap."
         range))))
 
 (defun nlre--nat-node (node)
-  (let* ((tag (car node))
-         (range (and (eq tag :set) (nlre--nat-wide-range node)))
-         (high-class (nlre--nat-high-class node)))
+  (let ((tag (car node)))
     (cond
-     (high-class (nlre--nat-emit 27 high-class))
-     (range
-      ;; Byte8 ranges also decode unibyte subjects.
-      (let ((raw-byte (>= (car range) #x3fff80)))
-        (unless raw-byte (setq nlre--nat-nonascii t))
-        (nlre--nat-emit (if raw-byte 28 26)
-                        (car range) (cdr range) (if (nth 1 node) 1 0))))
-     ((and (eq tag :lit) (integerp (nth 1 node)) (>= (nth 1 node) 128))
-      (nlre--nat-emit-char (nth 1 node)))
+     ((eq tag :lit)
+      (let ((c (nth 1 node)))
+        (cond
+         ((or (not (integerp c)) (< c 0)) (nlre--nat-decline))
+         ((>= c 128) (nlre--nat-emit-char c))
+         (t
+          (let* ((fold (and nlre--nat-fold (nlre--nat-letter-p c)))
+                 (pc nlre--nat-pc)
+                 (next (+ pc (if fold 3 2))))
+            (when (> next nlre--nat-max-words) (nlre--nat-decline))
+            (if fold
+                (let ((lower (logior c 32)))
+                  (aset nlre--nat-code pc 2)
+                  (aset nlre--nat-code (1+ pc) lower)
+                  (aset nlre--nat-code (+ pc 2) (- lower 32)))
+              (aset nlre--nat-code pc 1)
+              (aset nlre--nat-code (1+ pc) c))
+            (setq nlre--nat-pc next))))))
+     ((eq tag :set)
+      (let ((range (nlre--nat-wide-range node))
+            (high-class (nlre--nat-high-class node)))
+        (cond
+         (high-class (nlre--nat-emit 27 high-class))
+         (range
+          ;; Byte8 ranges also decode unibyte subjects.
+          (let ((raw-byte (>= (car range) #x3fff80)))
+            (unless raw-byte (setq nlre--nat-nonascii t))
+            (nlre--nat-emit (if raw-byte 28 26)
+                            (car range) (cdr range) (if (nth 1 node) 1 0))))
+         ((nlre--nat-wide-set-p node)
+          (apply #'nlre--nat-emit 24 (nlre--nat-pack-set node (nlre--nat-set-map node))))
+         (t (apply #'nlre--nat-emit (nlre--nat-atom-words node))))))
      ((eq tag :any)
       (apply #'nlre--nat-emit 24 nlre--nat-wide-dot-map))
-     ((nlre--nat-wide-set-p node)
-      (apply #'nlre--nat-emit 24 (nlre--nat-pack-set node (nlre--nat-set-map node))))
-     ((memq tag '(:lit :any :set))
-      (apply #'nlre--nat-emit (nlre--nat-atom-words node)))
      ((memq tag '(:word :syntax))
       (unless (and nlre--nat-allow-syn nlre--nat-allow-cls) (nlre--nat-decline))
       (setq nlre--nat-needs-cls t)
