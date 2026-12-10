@@ -83,6 +83,19 @@
       (nelisp-comp-limple--constant (comp-cstr-imm operand))
     (nelisp-comp-limple--local operand)))
 
+(defun nelisp-comp-limple--arguments (callee arguments)
+  (if (and (eq callee 'make-closure) arguments
+           (comp-cstr-imm-vld-p (car arguments))
+           (byte-code-function-p (comp-cstr-imm (car arguments))))
+      (let* ((object (comp-cstr-imm (car arguments)))
+             (index (gethash object (comp-data-container-idx
+                                     (comp-ctxt-d-default nelisp-comp-limple--context)))))
+        (unless (natnump index)
+          (nelisp-comp-limple--error "Missing bytecode closure prototype"))
+        (cons (nelisp-comp-limple--relocation-root (cons 'closure-prototype index))
+              (mapcar #'nelisp-comp-limple--value (cdr arguments))))
+    (mapcar #'nelisp-comp-limple--value arguments)))
+
 (defun nelisp-comp-limple--label (label)
   (unless (and (symbolp label)
                (gethash label (comp-func-blocks nelisp-comp-limple--function)))
@@ -91,14 +104,24 @@
 
 (defun nelisp-comp-limple--call (form destination)
   (let ((lower (cdr (assq (cadr form) nelisp-comp-limple--helper-lowerers))))
-    (if lower (funcall lower form destination)
-      (nelisp-comp-limple--ordinary-call form destination))))
+    (cond
+     (lower (funcall lower form destination))
+     ((eq (cadr form) 'set_internal)
+      (unless (and (null destination) (= (length form) 4))
+        (nelisp-comp-limple--error "Invalid set_internal call"))
+      (setq nelisp-comp-limple--call-width (max 2 nelisp-comp-limple--call-width))
+      (list 'invoke nil (nelisp-comp-limple--relocation-root '(set-internal))
+            (mapcar #'nelisp-comp-limple--value (cddr form))))
+     (t (nelisp-comp-limple--ordinary-call form destination)))))
 
 (defun nelisp-comp-limple--ordinary-call (form destination)
   (let* ((direct (memq (car form) '(direct-call direct-callref)))
          (callee (cadr form))
          (arguments (cddr form))
          (dynamic (and (eq callee 'funcall) (pop arguments)))
+         (function (and direct (gethash callee (comp-ctxt-funcs-h nelisp-comp-limple--context))))
+         (anonymous (and function (null (comp-func-name function))
+                         (comp-func-byte-func function)))
          (name (cond
                 (direct (car (rassoc callee nelisp-comp-limple--unit-targets)))
                 ((and (comp-mvar-p dynamic) (comp-cstr-imm-vld-p dynamic))
@@ -107,18 +130,17 @@
                 (t callee)))
          (unit-target (and name (cl-position name nelisp-comp-limple--unit-targets
                                              :key #'car))))
-    (when (and direct (null unit-target))
+    (when (and direct (null unit-target) (null anonymous))
       (nelisp-comp-limple--error "Direct call has no unique named definition"))
-    (when (eq (car form) 'direct-call)
-      (let* ((function (gethash callee (comp-ctxt-funcs-h nelisp-comp-limple--context)))
-             (args (and (comp-func-l-p function) (comp-func-l-args function))))
+    (when (and (eq (car form) 'direct-call) (not anonymous))
+      (let ((args (and (comp-func-l-p function) (comp-func-l-args function))))
         ;; GNU pads this form to the callee's maximum. Without the original
         ;; argc, a rebound callee could receive arguments absent at the site.
         (unless (and (comp-args-p args) (= (comp-args-min args) (comp-args-max args)))
           (nelisp-comp-limple--error "Optional direct call has lost the original argument count"))))
     (unless (and (symbolp callee)
                  (not (memq callee nelisp-comp-limple--runtime-helpers)))
-      (unless (and direct unit-target)
+      (unless (and direct (or unit-target anonymous))
         (nelisp-comp-limple--error "LIMPLE call needs an unsupported runtime helper")))
     (let* ((primitive
             (when (and destination (not dynamic) (not unit-target))
@@ -136,7 +158,8 @@
               (or (gethash name nelisp-comp-limple--subr-targets)
                   (puthash name (hash-table-count nelisp-comp-limple--subr-targets)
                            nelisp-comp-limple--subr-targets))))
-           (target (cond ((or unit-target subr)
+           (target (cond (anonymous (nelisp-comp-limple--constant anonymous))
+                         ((or unit-target subr)
                           (nelisp-comp-limple--relocation-root (cons 'literal name)))
                          (dynamic (nelisp-comp-limple--value dynamic))
                          (primitive
@@ -144,7 +167,7 @@
                          (t (nelisp-comp-limple--constant callee)))))
       (setq nelisp-comp-limple--call-width
             (max nelisp-comp-limple--call-width (length arguments)))
-      (let ((slots (mapcar #'nelisp-comp-limple--value arguments)))
+      (let ((slots (nelisp-comp-limple--arguments callee arguments)))
         (pcase primitive
           ('fixnum (list 'fixnum callee destination target slots))
           ('list-op (list 'list-op callee destination target (car slots)))
@@ -275,6 +298,57 @@
               :relocations (nreverse nelisp-comp-limple--relocations)
               :blocks (nreverse body)))))))
 
+(defun nelisp-comp-limple--top-operand-p (operand)
+  (and (comp-mvar-p operand)
+       (or (comp-cstr-imm-vld-p operand) (eql (comp-mvar-slot operand) 0))))
+
+(defun nelisp-comp-limple--top-plans (function)
+  ;; GNU's top-level runner has one linear block of independent calls.
+  ;; Every chunk gets the same compilation unit argument. The unit owns
+  ;; both relocation vectors through the last chunk, even during GC.
+  (let* ((blocks (comp-func-blocks function))
+         (entry (gethash 'entry blocks))
+         (insns (and entry (cl-remove-if
+                            (lambda (insn) (memq (car insn) '(comment assume)))
+                            (comp-block-insns entry)))))
+    (if (or (<= (length insns) 26)
+            (/= (hash-table-count blocks) 1)
+            (not (and (eq (caar insns) 'set-par-to-local)
+                      (eql (comp-mvar-slot (cadar insns)) 0)
+                      (eql (caddar insns) 0)))
+            (not (eq (car (car (last insns))) 'return))
+            (not (cl-every
+                  (lambda (insn)
+                    (let ((call (if (eq (car insn) 'set) (nth 2 insn) insn)))
+                      (and (memq (car call) '(call callref))
+                           (cl-every #'nelisp-comp-limple--top-operand-p (cddr call))
+                           (or (not (eq (car insn) 'set))
+                               (not (eql (comp-mvar-slot (cadr insn)) 0))))))
+                  (butlast (cdr insns)))))
+        (list (nelisp-comp-limple--function function))
+      (let ((effects (butlast (cdr insns)))
+            (result (list 'return (cadar insns)))
+            (index 0) plans)
+        (while effects
+          (let* ((n (min 24 (length effects)))
+                 (chunk (copy-comp-func-l function))
+                 (body (make--comp-block-lap -1 0 'entry))
+                 (name (if (zerop index) "top_level_run"
+                         (format "top_level_run_chunk_%d" index))))
+            (setf (comp-func-c-name chunk) name
+                  (comp-func-blocks chunk) (make-hash-table :test 'eq)
+                  (comp-block-insns body)
+                  (append (list (car insns)) (cl-subseq effects 0 n)
+                          (list result)))
+            (puthash 'entry body (comp-func-blocks chunk))
+            (push (nelisp-comp-limple--function chunk) plans)
+            (setq effects (nthcdr n effects) index (1+ index))))
+        (setq plans (nreverse plans))
+        (setcdr (last (car plans))
+                (list :top-chunks (mapcar (lambda (plan) (plist-get plan :export))
+                                         (cdr plans))))
+        plans))))
+
 (defun nelisp-comp-limple-unit (context)
   "Return the machine lowering input for every function in finalized CONTEXT."
   (let ((nelisp-comp-limple--context context)
@@ -295,8 +369,10 @@
                (when (stringp export)
                  (push (cons name export) nelisp-comp-limple--unit-targets)))
              names)
-    (maphash (lambda (_export function)
-               (push (nelisp-comp-limple--function function) functions))
+    (maphash (lambda (export function)
+               (if (equal export "top_level_run")
+                   (setq functions (nconc (nelisp-comp-limple--top-plans function) functions))
+                 (push (nelisp-comp-limple--function function) functions)))
              (comp-ctxt-funcs-h context))
     (let ((top (cl-find "top_level_run" functions :key (lambda (plan) (plist-get plan :export))
                         :test #'equal))
