@@ -37,7 +37,7 @@ configure-time feature list, so it is empty, as for a minimal build."))
   (defvar system-configuration-options ""
     "GNU configure options used to build this runtime; none for standalone."))
 ;; Native compiler settings visible before the compiler library is loaded.
-(defconst nelisp--eln-abi-revision "nelisp-eln-limple-2")
+(defconst nelisp--eln-abi-revision "nelisp-eln-limple-3")
 (defconst nelisp--eln-abi-target "x86_64-linux")
 (defconst nelisp--eln-abi-configuration
   "ELF64-LE;SysV;GNU-word-tags-v12-leaf;NeLisp-root-frame-v2")
@@ -45,6 +45,9 @@ configure-time feature list, so it is empty, as for a minimal build."))
   '((0 . "nl_root_pin_slot_v2(env,ticket,index)")
     (1 . "nl_native_funcall_v2(env,ticket,callee,args,nargs,result)")
     (2 . "nl_native_poll_v2(env,ticket,state,args,nargs,result)")
+    (9 . "nl_ct_active_push(env,tag_slot,node)")
+    (10 . "nl_ct_active_pop(env,node)")
+    (11 . "bf_eq2(a,b)")
     (1030 . "comp--register-subr(7 . 7)")))
 (defvar nelisp--eln-abi-hash nil)
 (defvar nelisp--eln-abi-inputs nil)

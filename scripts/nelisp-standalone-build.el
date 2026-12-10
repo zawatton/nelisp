@@ -59680,7 +59680,9 @@ one bounded copy loop. Other targets retain the original chunk defuns, using CHU
    ;; `nl_native_buf_leaf' in nelisp-cc-fx-call-primitives.  Appended.
    '("nl_native_buf_leaf" "nl_native_buf_rec")
    '("nl_native_unit_call_v2" "nl_native_limple_poll_due_v2"
-     "nl_native_limple_subr_v2" "nl_subr_argv_call"))
+     "nl_native_limple_subr_v2" "nl_subr_argv_call")
+   ;; LIMPLE borrows the evaluator's existing catch chain and EQ service.
+   '("nl_ct_active_push" "nl_ct_active_pop" "bf_eq2"))
   "Runtime symbols the in-process loader can point a stub at.
 
 A stub is `movabs rax, ADDR; jmp rax', and ADDR comes from `data-addr',
