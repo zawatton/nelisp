@@ -18328,18 +18328,21 @@ Stop at accessible beginning BEG, consulting syntax properties at each char."
   (defun backward-prefix-chars ()
     "Move backward across expression prefix chars and chars with flag p.
 Quoted chars stop the scan.  Return nil."
-    ;; GNU syntax.c:3091-3133: test char_quoted before Squote/prefix flag,
-    ;; retain the last accepted position, and never cross BEGV.
+    ;; GNU syntax.c:3091-3133: retain the last accepted position and
+    ;; never cross BEGV.  Only a prefix can require the escape check.
     (let* ((buf nelisp--current-buffer) (beg (nelisp-point-min buf))
            (opoint (nelisp-point buf)) (pos (1- opoint))
-           (text (nelisp-buffer-string buf))
+           (text (and parse-sexp-lookup-properties (nelisp-buffer-string buf)))
            (table (nelisp--syntax-current-table)))
       (while (and (>= pos beg)
-                  (not (nelisp--syntax-char-quoted-p table text pos beg))
-                  (let* ((entry (nelisp--syntax-entry-at table text pos))
+                  (let* ((entry (if parse-sexp-lookup-properties
+                                    (nelisp--syntax-entry-at table text pos)
+                                  (aref table (char-after pos))))
                          (code (if (consp entry) (car entry) 0)))
                     (or (= (logand code 255) 6)
-                        (/= (logand code #x100000) 0))))
+                        (/= (logand code #x100000) 0)))
+                  (not (nelisp--syntax-char-quoted-p
+                        table (or text (setq text (nelisp-buffer-string buf))) pos beg)))
         (setq opoint pos pos (1- pos)))
       (nelisp-goto-char opoint buf)
       nil)))
