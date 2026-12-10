@@ -83,6 +83,14 @@ must not starve screen updates indefinitely.")
 (defvar nelisp-gui-frontend--timing-redisplay 0.0)
 (defvar nelisp-gui-frontend--timing-gc-start nil)
 (defvar nelisp-gui-frontend--timing-collections 0)
+(defvar nelisp-gui-frontend--redisplay-trace-enabled nil)
+(defvar nelisp-gui-frontend--redisplay-trace-pre-function nil)
+(defvar nelisp-gui-frontend--redisplay-trace-pre-ms 0.0)
+(defvar nelisp-gui-frontend--redisplay-trace-paint-start nil)
+(defvar nelisp-gui-frontend--redisplay-trace-before-pango-ms 0.0)
+(defvar nelisp-gui-frontend--redisplay-trace-pango-end nil)
+(defvar nelisp-gui-frontend--redisplay-trace-title-ms 0.0)
+(defvar nelisp-gui-frontend--redisplay-trace-point-sync-ms 0.0)
 (defvar nelisp-gui-frontend--trace-text nil)
 (defvar nelisp-gui-frontend--metrics-fixture
   (equal (getenv "NELISP_GUI_FIXTURE") "metrics")
@@ -658,8 +666,60 @@ Only adaptation is done here; bounds, motion and edits stay in libraries.")
 xfns.c x_set_name: an explicit name wins over `frame-title-format' until
 it is set back to nil.")
 
+(defvar nelisp-gui-frontend--title-dirty t
+  "Non-nil when a frame-title input changed outside redisplay.")
+
+(defconst nelisp-gui-frontend--default-frame-title-format
+  '(multiple-frames "%b" ("" "%b - GNU Emacs at " system-name)))
+(defvar nelisp-gui-frontend--default-title-inputs nil)
+
+(defun nelisp-gui-frontend--simple-buffer-name-title-format-p (format)
+  "Whether FORMAT is nil or a string containing only literals and `%b'."
+  (or (null format)
+      (equal format nelisp-gui-frontend--default-frame-title-format)
+      (and (stringp format)
+           (let ((index 0) (length (length format)) (safe t))
+             (while (and safe (< index length))
+               (if (eq (aref format index) ?%)
+                   (if (and (< (1+ index) length)
+                            (memq (aref format (1+ index)) '(?% ?b)))
+                       (setq index (+ index 2))
+                     (setq safe nil))
+                 (setq index (1+ index))))
+             safe))))
+
+(defun nelisp-gui-frontend--frame-title-format-cacheable-p ()
+  "Whether `frame-title-format' has only buffer-name or literal inputs."
+  (nelisp-gui-frontend--simple-buffer-name-title-format-p
+   (and (boundp 'frame-title-format) frame-title-format)))
+
+(defvar emacs-redisplay-window-branch-hook nil)
+
+;; Refresh the title from redisplay's invalidation state before Pango paints.
+(defun nelisp-gui-frontend--mark-title-dirty (&rest _ignored)
+  "Schedule a title update after the next redisplay paint."
+  (setq nelisp-gui-frontend--title-dirty t
+        nelisp-gui-frontend--paint-needed t)
+  t)
+
+(defun nelisp-gui-frontend--frame-title-format-changed
+    (_symbol _new-value _operation _where)
+  "Mark titles dirty when `frame-title-format' changes."
+  (nelisp-gui-frontend--mark-title-dirty))
+
+(when (and (boundp 'frame-title-format) (fboundp 'add-variable-watcher))
+  (unless (memq #'nelisp-gui-frontend--frame-title-format-changed
+                (get-variable-watchers 'frame-title-format))
+    (add-variable-watcher 'frame-title-format
+                          #'nelisp-gui-frontend--frame-title-format-changed)))
+
+(advice-add 'emacs-frame-make-frame :after
+            #'nelisp-gui-frontend--mark-title-dirty)
+
 (defun nelisp-gui-frontend--note-frame-parameters (frame alist)
   "Record an explicit `name' in ALIST for FRAME (xfns.c x_explicitly_set_name)."
+  (when (or (assq 'name alist) (assq 'title alist))
+    (nelisp-gui-frontend--mark-title-dirty))
   (let ((cell (assq 'name alist)))
     (when cell
       (let ((f (or frame (selected-frame))))
@@ -670,6 +730,14 @@ it is set back to nil.")
 
 (advice-add 'modify-frame-parameters :before
             #'nelisp-gui-frontend--note-frame-parameters)
+
+(defun nelisp-gui-frontend--note-frame-parameter (frame parameter value)
+  "Record direct FRAME PARAMETER updates that affect the title."
+  (nelisp-gui-frontend--note-frame-parameters
+   frame (list (cons parameter value))))
+
+(advice-add 'emacs-frame-set-frame-parameter :before
+            #'nelisp-gui-frontend--note-frame-parameter)
 
 (defun nelisp-gui-frontend--update-title ()
   "Keep the X title as GNU's redisplay does (xdisp.c
@@ -691,31 +759,177 @@ gui_consider_frame_title, xfns.c x_set_name and x_set_title): the frame's
           (nelisp-gui-xcb-set-title nelisp-gui-frontend--xcb (substring-no-properties title))
         (error nil)))))
 
+(defun nelisp-gui-frontend--title-buffer-name (buffer)
+  (cond ((and (fboundp 'nelisp-ec-buffer-p)
+              (nelisp-ec-buffer-p buffer))
+         (nelisp-ec-buffer-name buffer))
+        ((and (fboundp 'bufferp) (bufferp buffer))
+         (buffer-name buffer))))
+
+(defun nelisp-gui-frontend--remember-default-title-inputs (&optional window)
+  "Snapshot inputs used by GNU's default frame title for selected WINDOW."
+  (condition-case nil
+      (let* ((window (or window (emacs-window-selected-window)))
+             (buffer (and window (emacs-window-window-buffer window)))
+             (name (and buffer
+                        (nelisp-gui-frontend--title-buffer-name buffer)))
+             (frame (and (boundp 'emacs-frame--selected)
+                         emacs-frame--selected)))
+        (when (and window buffer (stringp name) frame
+                   (boundp 'emacs-frame--registry)
+                   (fboundp 'emacs-frame-id)
+                   (fboundp 'emacs-frame-dead-p)
+                   (fboundp 'emacs-frame-visible))
+          (vector frame buffer name
+                  (and (boundp 'system-name) system-name)
+                  (and (boundp 'frame-title-format) frame-title-format)
+                  (mapcar (lambda (item)
+                            (list item (emacs-frame-dead-p item)
+                                  (emacs-frame-visible item)))
+                          emacs-frame--registry))))
+    (error nil)))
+
+(defun nelisp-gui-frontend--default-title-inputs-unchanged-p
+    (&optional window)
+  "Whether GNU's default title inputs for WINDOW match the saved snapshot."
+  (condition-case nil
+      (let* ((saved nelisp-gui-frontend--default-title-inputs)
+             (window (or window (emacs-window-selected-window)))
+             (buffer (and window (emacs-window-window-buffer window)))
+             (name (and buffer
+                        (nelisp-gui-frontend--title-buffer-name buffer)))
+             (frame (and (boundp 'emacs-frame--selected)
+                         emacs-frame--selected))
+             (frames (and (boundp 'emacs-frame--registry)
+                          emacs-frame--registry))
+             (saved-frames (and (vectorp saved) (> (length saved) 5)
+                                (aref saved 5)))
+             (same t))
+        (and (vectorp saved) (= (length saved) 6)
+             window buffer (stringp name) frame
+             (eq frame (aref saved 0))
+             (eq buffer (aref saved 1))
+             (equal name (aref saved 2))
+             (equal (and (boundp 'system-name) system-name)
+                    (aref saved 3))
+             (equal (and (boundp 'frame-title-format) frame-title-format)
+                    (aref saved 4))
+             (progn
+               (while (and same frames saved-frames)
+                 (let ((item (car frames))
+                       (old (car saved-frames)))
+                   (setq same
+                         (and (eq item (car old))
+                              (eq (emacs-frame-dead-p item) (cadr old))
+                              (eq (emacs-frame-visible item) (caddr old)))))
+                 (setq frames (cdr frames)
+                       saved-frames (cdr saved-frames)))
+               (and same (null frames) (null saved-frames)))))
+    (error nil)))
+
+(defun nelisp-gui-frontend--maybe-update-title (&optional window)
+  "Update the X title only after redisplay or a title input was invalidated."
+  (let ((redisplay-needed
+         (and (boundp 'emacs-redisplay--frame-title-update-needed)
+              emacs-redisplay--frame-title-update-needed))
+        (cacheable-format-p
+         (nelisp-gui-frontend--frame-title-format-cacheable-p)))
+    (when (or nelisp-gui-frontend--title-dirty redisplay-needed)
+      (if (and (not nelisp-gui-frontend--title-dirty)
+               redisplay-needed cacheable-format-p
+               (nelisp-gui-frontend--default-title-inputs-unchanged-p window))
+          nil
+        (nelisp-gui-frontend--update-title)
+        (setq nelisp-gui-frontend--default-title-inputs
+              (and cacheable-format-p
+                   (nelisp-gui-frontend--remember-default-title-inputs window))))
+      (setq nelisp-gui-frontend--title-dirty nil)
+      (when (boundp 'emacs-redisplay--frame-title-update-needed)
+        (setq emacs-redisplay--frame-title-update-needed nil)))))
+
+(defun nelisp-gui-frontend--maybe-update-simple-title-before-pango
+    (&optional window)
+  "Refresh cacheable title formats before Pango paints the selected window.
+These formats depend only on buffer name, system name, and frame visibility,
+whose current values are already available before redisplay builds the matrix."
+  (when (nelisp-gui-frontend--frame-title-format-cacheable-p)
+    (unless (and (not nelisp-gui-frontend--title-dirty)
+                 (nelisp-gui-frontend--default-title-inputs-unchanged-p window))
+      (nelisp-gui-frontend--update-title)
+      (setq nelisp-gui-frontend--default-title-inputs
+            (nelisp-gui-frontend--remember-default-title-inputs window)))
+    (setq nelisp-gui-frontend--title-dirty nil)
+    (when (boundp 'emacs-redisplay--frame-title-update-needed)
+      (setq emacs-redisplay--frame-title-update-needed nil))))
+
+(defun nelisp-gui-frontend--redisplay-window-branch (&optional window _branch)
+  "Update the frame title after selected WINDOW's redisplay branch."
+  (when (or (null window)
+            (eq window (emacs-window-selected-window)))
+    (let ((started (and nelisp-gui-frontend--redisplay-trace-enabled
+                        (float-time))))
+      (nelisp-gui-frontend--maybe-update-title window)
+      (when started
+        (setq nelisp-gui-frontend--redisplay-trace-title-ms
+              (+ nelisp-gui-frontend--redisplay-trace-title-ms
+                 (* 1000.0 (- (float-time) started))))))))
+
 (defun nelisp-gui-frontend--startup-trace (code)
   "Forward fixed startup event CODE to the opt-in stderr timeline."
   (when (fboundp 'nemacs-main--startup-trace)
     (nemacs-main--startup-trace code)))
 
 (defun nelisp-gui-frontend--paint ()
+  (when nelisp-gui-frontend--redisplay-trace-enabled
+    (setq nelisp-gui-frontend--redisplay-trace-paint-start (float-time)
+          nelisp-gui-frontend--redisplay-trace-before-pango-ms 0.0
+          nelisp-gui-frontend--redisplay-trace-pango-end nil
+          nelisp-gui-frontend--redisplay-trace-title-ms 0.0
+          nelisp-gui-frontend--redisplay-trace-point-sync-ms 0.0))
   (nelisp-gui-frontend--startup-trace 'PA)
-  (nelisp-gui-frontend--update-title)
   (let ((collections (and nelisp-gui-frontend--timing (nelisp-gui-frontend--gc-counter)))
         (start (and nelisp-gui-frontend--timing (float-time)))
         (redisplay-before nelisp-gui-frontend--timing-redisplay)
         (first-display-paint (not nelisp-gui-frontend--startup-paint-complete)))
     (let* ((w (emacs-window-selected-window)) (buf (emacs-window-window-buffer w)))
       ;; Public window API synchronizes its cached point with the shared buffer.
-      (when (eq buf (nelisp-ec-current-buffer))
-        (emacs-window-set-window-point w (nelisp-ec-point)))
-      (when (eq buf (current-buffer)) (set-window-point w (point)))
+      (let ((started (and nelisp-gui-frontend--redisplay-trace-enabled
+                          (float-time))))
+        (when (eq buf (nelisp-ec-current-buffer))
+          (emacs-window-set-window-point w (nelisp-ec-point)))
+        (when (eq buf (current-buffer)) (set-window-point w (point)))
+        (when started
+          (setq nelisp-gui-frontend--redisplay-trace-point-sync-ms
+                (* 1000.0 (- (float-time) started)))))
+      (let ((started (and nelisp-gui-frontend--redisplay-trace-enabled
+                          (float-time))))
+        (nelisp-gui-frontend--maybe-update-simple-title-before-pango w)
+        (when started
+          (setq nelisp-gui-frontend--redisplay-trace-title-ms
+                (+ nelisp-gui-frontend--redisplay-trace-title-ms
+                   (* 1000.0 (- (float-time) started))))))
+      (when nelisp-gui-frontend--redisplay-trace-enabled
+        (setq nelisp-gui-frontend--redisplay-trace-before-pango-ms
+              (* 1000.0 (- (float-time)
+                           nelisp-gui-frontend--redisplay-trace-paint-start))))
       (let* ((families
-              (let ((emacs-redisplay--ml-defer-cold-count nil))
+              (let ((emacs-redisplay--ml-defer-cold-count nil)
+                    (emacs-redisplay-window-branch-hook
+                     (cons #'nelisp-gui-frontend--redisplay-window-branch
+                           (if (listp emacs-redisplay-window-branch-hook)
+                               emacs-redisplay-window-branch-hook
+                             (list emacs-redisplay-window-branch-hook)))))
                 (nelisp-gui-pango-paint nelisp-gui-frontend--renderer
                                         nelisp-gui-frontend--redisplay)))
+             (_trace-pango-end
+              (when nelisp-gui-frontend--redisplay-trace-enabled
+                (setq nelisp-gui-frontend--redisplay-trace-pango-end (float-time))))
              (m (or (emacs-redisplay-glyph-matrix
                      nelisp-gui-frontend--redisplay w)
                     (nelisp-gui-pango--redisplay-window-matrix
                      nelisp-gui-frontend--redisplay w))))
+        ;; Also consume external title inputs when redisplay short-circuits.
+        (nelisp-gui-frontend--redisplay-window-branch)
         (when nelisp-gui-frontend--latency-check
           (let ((cursor (and m (emacs-redisplay-glyph-matrix-cursor m))))
             (when cursor
@@ -772,6 +986,7 @@ gui_consider_frame_title, xfns.c x_set_name and x_set_title): the frame's
   (when nelisp-gui-frontend--state-log
     (princ (concat "GUI-DAILY-STATE|" (json-encode (gui-daily-state-snapshot)) "\n")))
   (when nelisp-gui-frontend--profile (nelisp-gui-frontend--profile-report))
+  (nelisp-gui-frontend--write-redisplay-stage-trace)
   (when (or nelisp-gui-frontend--timing nelisp-gui-frontend--latency-check)
     (princ (format "GUI-FRAME-DONE|point=%d|\n" (nelisp-gui-frontend--point)))))
 
@@ -1014,6 +1229,13 @@ paints here.  Echo-area messages repaint at most every 0.2 s."
   (unless (or nelisp-gui-frontend--painting
               (bound-and-true-p inhibit-redisplay)
               (plist-get nelisp-gui-frontend--state :failure))
+    (when (and nelisp-gui-frontend--redisplay-trace-enabled
+               (not (eq pre-redisplay-function
+                        #'nelisp-gui-frontend--trace-pre-redisplay-function)))
+      (setq nelisp-gui-frontend--redisplay-trace-pre-function
+            pre-redisplay-function
+            pre-redisplay-function
+            #'nelisp-gui-frontend--trace-pre-redisplay-function))
     (nelisp-gui-frontend--startup-trace 'RN)
     (if nelisp-gui-frontend--in-loop
         ;; redisplay_internal is also called from timers and process filters.
@@ -1027,6 +1249,42 @@ paints here.  Echo-area messages repaint at most every 0.2 s."
       ;; Startup redisplays consume matrix damage without forcing a full frame.
       (let ((nelisp-gui-frontend--startup-paint-time 0.0))
         (nelisp-gui-frontend--startup-redisplay)))))
+
+(defun nelisp-gui-frontend--trace-pre-redisplay-function (&rest arguments)
+  "Call the saved pre-redisplay function and time it in trace mode."
+  (let ((started (float-time)))
+    (unwind-protect
+        (when (functionp nelisp-gui-frontend--redisplay-trace-pre-function)
+          (apply nelisp-gui-frontend--redisplay-trace-pre-function arguments))
+      (setq nelisp-gui-frontend--redisplay-trace-pre-ms
+            (+ nelisp-gui-frontend--redisplay-trace-pre-ms
+               (* 1000.0 (- (float-time) started)))))))
+
+(defun nelisp-gui-frontend--write-redisplay-stage-trace ()
+  "Append timing around Pango paint when redisplay tracing is enabled."
+  (when nelisp-gui-frontend--redisplay-trace-enabled
+    (let* ((now (float-time))
+           (path (getenv "NELISP_REDISPLAY_TRACE"))
+           (before nelisp-gui-frontend--redisplay-trace-before-pango-ms)
+           (after (if nelisp-gui-frontend--redisplay-trace-pango-end
+                      (* 1000.0 (- now nelisp-gui-frontend--redisplay-trace-pango-end))
+                    0.0))
+           (total (if nelisp-gui-frontend--redisplay-trace-paint-start
+                      (* 1000.0 (- now nelisp-gui-frontend--redisplay-trace-paint-start))
+                    0.0))
+           (pre-function nelisp-gui-frontend--redisplay-trace-pre-ms))
+      (setq nelisp-gui-frontend--redisplay-trace-pre-ms 0.0)
+      (when path
+        (condition-case nil
+            (write-region
+             (format "redisplay-stage pre_redisplay_function_ms=%.3f frontend_before_pango_ms=%.3f frontend_after_pango_ms=%.3f frontend_total_ms=%.3f title_ms=%.3f point_sync_ms=%.3f frontend_other_before_pango_ms=%.3f\n"
+                     pre-function before after total
+                     nelisp-gui-frontend--redisplay-trace-title-ms
+                     nelisp-gui-frontend--redisplay-trace-point-sync-ms
+                     (max 0.0 (- before
+                                nelisp-gui-frontend--redisplay-trace-point-sync-ms)))
+             nil path t 'silent)
+          (error nil))))))
 
 (defun nelisp-gui-frontend--prepare-redisplay ()
   "Load the full redisplay engine, then compile its startup hot paths."
@@ -1067,6 +1325,8 @@ Return non-nil when the frame is open."
                   nelisp-gui-xcb-trace-events (equal (getenv "NELISP_GUI_XEVENTS") "1")
                   nelisp-gui-frontend--timing-gc-start (and (boundp 'gc-elapsed) gc-elapsed)
                   nelisp-gui-frontend--latency-check (equal (getenv "NELISP_GUI_LATENCY_CHECK") "1")
+                  nelisp-gui-frontend--redisplay-trace-enabled
+                  (and (getenv "NELISP_REDISPLAY_TRACE") t)
                   nelisp-gui-frontend--trace-text
                   (or (getenv "NELISP_GUI_FIXTURE") (equal (getenv "NELISP_GUI_TRACE_TEXT") "1")))
             (setq nelisp-gui-frontend--soak-interval
