@@ -1,0 +1,269 @@
+selfgate-receipt v1
+status: FAIL
+tree: 8e2eeb448de66aa34c171aa53141476733b40bea
+commit: d1dda08f4d3c7745e2f227b8ae1661742404c40d
+base: 8e28d640b36819c2d3b341b7ed07f68ed0c10808
+targets: gcl
+date: 2026-12-10T05:23Z
+ok vendor
+ok rust
+ok pins
+ok goldens (1 checked with GNU Emacs 31.1)
+ok par (ROWS=361 MATCH=358)
+ok bare boot (bare-cl-subseq bare-compile-nelc bare-compile-neln)
+ok size (payload 11942292, base 12142181, delta -199889)
+ok unsafe (4 <= base 4)
+FAIL ir: fa +0.31% (136170 vs 135747 Ir), limit +0.3%
+FAIL ir: efd +0.38% (28907 vs 28798 Ir), limit +0.3%
+FAIL ir: cmdp +0.75% (20601909 vs 20448469 Ir), limit +0.3%
+FAIL ir: gcf +1.59% (548120284 vs 539531488 Ir), limit +0.3%
+ir rows: mapc +0.00% la +0.06% vp -0.08% hp -0.07% sm -0.02% dv -0.07% fa +0.31% sl -0.05% pe -0.04% native-fx +0.00% df -0.01% rd +0.00% ri +0.00% sf -0.01% mc +0.00% bs -0.07% pp -0.07% fs -0.02% fl -0.01% jp +0.00% js -0.00% sk -0.67% cs +0.00% fw -0.23% bw -0.23% cap +0.01% wtb -0.00% blv +0.00% dfv +0.00% wlp +0.00% to +0.01% spp +0.00% cmps -0.06% csv -0.01% gcp -0.01% cup -0.01% ucj +0.00% pbs -0.03% pbb -0.06% ac -0.01% ap -0.05% cb -0.15% fx -0.02% sps +0.11% aca +0.13% apr +0.03% fne -0.02% smf +0.00% smg +0.00% dcl -0.00% dcl-eval -0.01% dcl-elc -0.05% tadd +0.00% tsub +0.00% cpt -0.01% cpl -0.01% cic -0.01% cob -0.00% rmj -0.05% rmj4 +0.00% rcj -0.02% pps -0.01% ppc +0.04% dvr +0.00% dcn +0.00% sfa -0.00% fss -0.00% fxw -1.04% tbi -0.01% fxi -0.14% ad +0.00% cdv +0.00% cdf +0.00% cdl -0.15% trl -0.24% rhk -0.00% efd +0.38% efh -0.16% ftr -10.61% dfr -2.60% sle -0.15% eld -0.36% cdr -0.02% md5l +0.00% maw +0.00% cmdp +0.75% fsx +0.01% mle +0.01% ld400 -0.19% ld1 -4.18% rqtr -1.22% ldsw -29.94% ldn1 -0.09% ncfib -0.02% nclst +0.16% gcf +1.59% gct -0.01% sbr -0.01% nas +0.18% prl +0.01% gcl -18.67% 
+ir-table:
+  mapc	81173	81177	+0.00
+  la	62383	62422	+0.06
+  vp	1300	1299	-0.08
+  hp	1339	1338	-0.07
+  sm	12836	12833	-0.02
+  dv	8373	8367	-0.07
+  fa	135747	136170	+0.31
+  sl	1916	1915	-0.05
+  pe	462558	462360	-0.04
+  native-fx	3387	3387	+0.00
+  df	614255	614207	-0.01
+  rd	37574723008	37574730688	+0.00
+  ri	1897148810	1897153209	+0.00
+  sf	766114950	766076587	-0.01
+  mc	363143045	363143541	+0.00
+  bs	97634248	97562829	-0.07
+  pp	14986056	14975822	-0.07
+  fs	241916058	241859065	-0.02
+  fl	1263333347	1263181771	-0.01
+  jp	151448846	151450951	+0.00
+  js	84919515	84918106	-0.00
+  sk	793082959	787798057	-0.67
+  cs	14794	14794	+0.00
+  fw	39653	39561	-0.23
+  bw	39974	39884	-0.23
+  cap	788619	788664	+0.01
+  wtb	1469027	1469015	-0.00
+  blv	14539	14539	+0.00
+  dfv	12892	12892	+0.00
+  wlp	12063	12063	+0.00
+  to	7842	7843	+0.01
+  spp	11208	11208	+0.00
+  cmps	51469	51438	-0.06
+  csv	125152	125135	-0.01
+  gcp	41201	41196	-0.01
+  cup	47295	47291	-0.01
+  ucj	7999	7999	+0.00
+  pbs	676385	676165	-0.03
+  pbb	12764117	12755863	-0.06
+  ac	7092	7091	-0.01
+  ap	2047	2046	-0.05
+  cb	679	678	-0.15
+  fx	4022	4021	-0.02
+  sps	99450	99558	+0.11
+  aca	479569156	480196550	+0.13
+  apr	10777319	10780979	+0.03
+  fne	82035	82015	-0.02
+  smf	14225	14225	+0.00
+  smg	21494	21494	+0.00
+  dcl	1888107	1888090	-0.00
+  dcl-eval	2574227	2574084	-0.01
+  dcl-elc	95420304	95374863	-0.05
+  tadd	85320	85320	+0.00
+  tsub	81426	81427	+0.00
+  cpt	26103760	26102311	-0.01
+  cpl	18854269	18852690	-0.01
+  cic	9406034	9404942	-0.01
+  cob	405622197	405610274	-0.00
+  rmj	31180359	31165370	-0.05
+  rmj4	124593031	124593662	+0.00
+  rcj	35414744	35405914	-0.02
+  pps	30742848	30740082	-0.01
+  ppc	61806937	61832229	+0.04
+  dvr	19285	19285	+0.00
+  dcn	19386	19386	+0.00
+  sfa	162075	162074	-0.00
+  fss	445642	445636	-0.00
+  fxw	23591304	23347032	-1.04
+  tbi	16043588	16042156	-0.01
+  fxi	196139293	195867234	-0.14
+  ad	45100	45100	+0.00
+  cdv	125111	125112	+0.00
+  cdf	562217	562224	+0.00
+  cdl	125946412	125753137	-0.15
+  trl	265692416	265051909	-0.24
+  rhk	190055	190051	-0.00
+  efd	28798	28907	+0.38
+  efh	33037	32984	-0.16
+  ftr	121591	108688	-10.61
+  dfr	1033095	1006271	-2.60
+  sle	5340491	5332579	-0.15
+  eld	15327065	15272138	-0.36
+  cdr	119767	119745	-0.02
+  md5l	42585580	42585901	+0.00
+  maw	53062442	53063935	+0.00
+  cmdp	20448469	20601909	+0.75
+  fsx	644575217	644613650	+0.01
+  mle	8361132	8361846	+0.01
+  ld400	23852259	23807932	-0.19
+  ld1	1283792	1230126	-4.18
+  rqtr	1555310269	1536355607	-1.22
+  ldsw	1561567	1094095	-29.94
+  ldn1	4011671605	4008195535	-0.09
+  ncfib	165841227	165814673	-0.02
+  nclst	2713545	2718010	+0.16
+  gcf	539531488	548120284	+1.59
+  gct	235219807	235199184	-0.01
+  sbr	4765203	4764820	-0.01
+  nas	145182	145447	+0.18
+  prl	921844200	921894342	+0.01
+  gcl	1835244271	1492686387	-18.67
+
+Untouched r107 control
+
+The raw gate retains its FAIL status. The untouched r107 gate also
+exceeded the stored pins for fa, cmdp and gcf. For efd, a replay at the
+same executable and image path lengths with the same temporary HOME
+reproduced the pin failure on the untouched reader. In that replay efd
+fell from 29,065 to 28,799 Ir. The raw readings and the fixed-path
+readings are recorded below. Every other row stayed within +0.3% of
+the full untouched gate, whose largest candidate increase was nas at
++0.2606%. The untouched gcl control is the measured pin from the exact
+collection window.
+
+| Row | Pinned | Untouched r107 | Candidate | Change vs untouched |
+|---|---:|---:|---:|---:|
+| fa | 135,747 | 136,173 | 136,170 | -0.0022% |
+| efd | 28,798 | 28,799 | 28,907 | +0.3750% |
+| cmdp | 20,448,469 | 20,601,675 | 20,601,909 | +0.0011% |
+| gcf | 539,531,488 | 548,428,836 | 548,120,284 | -0.0563% |
+| gcl | 1,835,244,271 | 1,835,244,271 | 1,492,686,387 | -18.6655% |
+| gct | 235,219,807 | 235,085,139 | 235,199,184 | +0.0485% |
+| sk | 793,082,959 | 787,779,880 | 787,798,057 | +0.0023% |
+| pp | 14,986,056 | 14,975,522 | 14,975,822 | +0.0020% |
+| maw | 53,062,442 | 53,064,009 | 53,063,935 | -0.0001% |
+| fx | 4,022 | 4,022 | 4,021 | -0.0249% |
+| fxw | 23,591,304 | 23,341,710 | 23,347,032 | +0.0228% |
+| fxi | 196,139,293 | 195,852,352 | 195,867,234 | +0.0076% |
+| csv | 125,152 | 125,178 | 125,135 | -0.0344% |
+| efh | 33,037 | 33,145 | 32,984 | -0.4857% |
+| nclst | 2,713,545 | 2,711,809 | 2,718,010 | +0.2287% |
+| nas | 145,182 | 145,069 | 145,447 | +0.2606% |
+
+The ordinary parity gate matched 358 of 361 rows, including the new
+GNU golden. The other three mismatches also occur on untouched r107.
+
+Follow-ups 6–8, long-pause census and candidate measurements
+
+The public fixture exercises Org parsing, regexp search and replacement, and
+buffer edits with ordinary undo over 320 iterations. The r107 census
+measured 154.1 ms of image marking in a 1,110.6 ms long collection, or
+13.9% of process CPU time. Dynamic strong marking took 60.5 ms, roots
+28.5 ms, weak processing 67.9 ms, start-index construction 389.7 ms, and
+sweep 409.3 ms. No finalizers or compaction ran in this collection.
+Index construction and sweep explain about 84% of the pause increase.
+The long case had 439 MB of unmarked arena blocks at sweep entry. The
+image share fell below the 40% condition for a general remembered set.
+
+| Isolated collection, Ir | Untouched r107 | Marker trim | Marker and arena sweep | Both sweep changes |
+|---|---:|---:|---:|---:|
+| gcl | 1,835,244,271 | 1,829,063,633 | 1,695,243,590 | 1,492,591,654 |
+
+The long window fell by 18.67%. In that window the arena sweep's self
+count fell from 539,298,410 to 404,093,988 Ir. The typed cons sweep's
+self count fell from 247,130,899 to 33,665,659 Ir. Start-index preparation
+and boot-chunk fill still cost 483,687,613 Ir in the candidate window.
+
+The marker constructor compiler macro kept its wrapper and body key.
+Its captured declaration list went from 2,385 entries to one lexical
+marker. The matching baked image shrank by 60,136 bytes. The matched
+pre-compaction bake and the marker-only bake gave the startup witnesses
+below.
+
+| Fixed-path startup witness | Matched untouched r107 | Marker trim |
+|---|---:|---:|
+| Cold load and reinit | 40,207,349 | 40,206,078 |
+| sk | 787,743,943 | 787,738,620 |
+| skk | 1,199,654,325 | 1,199,642,714 |
+| fxw | 23,345,522 | 23,343,224 |
+| fxi | 195,855,535 | 195,844,024 |
+
+The existing r107 bake already drops the charset run cache. The cache
+had zero entries cold, after the package requires, and after the long
+fixture. A flat-vector trial matched the GNU charset golden. A warm
+trial populated 6,879 Japanese charset runs in one vector with 20,637
+slots. The representation offered no image reduction on r107. Clearing
+51 FX scratch entries removed 4,857 marked image starts in isolation,
+and increased protected startup rows. The baked candidate retains that
+registry. The earlier FX-associated owner category also includes
+observable callable bodies and their descendants.
+
+A debugger probe counted 100,451,352 dump bytes in a 106,900,440-byte
+short-heap allocation budget. GNU counts objects found by its runtime
+sweep for this budget. Discounting the dump bytes in the probe shortened
+the first explicit post-edit collection from 1,824.9 to 411.5 ms of
+process CPU. It increased automatic collections through the edits from
+three to 42 and their total CPU time from 4.40 to 13.76 seconds. The
+debugger probe and its results are separate from the candidate.
+
+The constructor expansion golden matched GNU. The candidate retained
+raw-cons, vector and symbol roots across two collections, pruned a
+weak-table dump key on dropping its last strong root, and collected in
+both a forked child and its parent. Allocation stress forced a collection
+at each allocation in the short workload and matched the ordinary run.
+The bulk cons regression held live witnesses across 640,000 temporary
+conses, checked that blocks were returned, and tested reuse through two
+collections. All 16 allocator and discard ERT checks passed. The GC ERT
+run matched untouched r107, with 17 passes and five test stubs failing
+at the unresolved nl_os_monotonic_ns mock.
+
+The final reader and image were built in the original r107 reader's checkout
+with the four-stage checkpoint bake. A continuous-bake comparison triggered
+additional startup work, so the fixed-path control below uses the same
+staged bake and a matching saved load path.
+
+| Fixed-path measurement | Pinned | Untouched r107 | Final candidate |
+|---|---:|---:|---:|
+| Cold load and reinit | — | 40,107,766 | 40,103,193 |
+| skk | — | 1,199,653,572 | 1,199,672,209 |
+| fxw | 23,591,304 | 23,348,314 | 23,349,042 |
+| fxi | 196,139,293 | 195,848,385 | 195,866,667 |
+| efd | 28,798 | 29,065 | 28,799 |
+| efh | 33,037 | 32,984 | 33,034 |
+| gcf | 539,531,488 | 548,137,870 | 548,351,670 |
+
+The final reader SHA-256 was
+1303515710bd398c62a7772c562c6756ff0d5da80c71ac1a353991bfcf10b869.
+The final staged image SHA-256 was
+441c675fa2cd22d4165fb874eb1ff20b5cd2ed95a9e13518fbd20a072e65d896.
+
+A separate native phase replay measured the first explicit post-edit
+collection at 744.4 ms of CPU on r107 and 417.4 ms in the candidate.
+Sweep fell from 276.3 to 178.2 ms. The typed cons sweep accounted for
+119.5 and 45.9 ms respectively, with 10,974,635 allocated cons slots
+in both processes. The index changed from 291.5 to 95.8 ms in that
+replay despite nearly unchanged instruction totals. The phase pair
+shows the local sweep effect and the variation in absolute timing.
+
+Five fresh trials on CPU 4 rotated the untouched r107, final candidate,
+and GNU 31.1. Each run used a temporary HOME and the stock GC policy.
+They timed the first explicit collection after 320 edits and parses.
+
+| Trial | Untouched r107, ms | Candidate, ms | GNU 31.1, ms |
+|---|---:|---:|---:|
+| 1 | 800.8 | 1,074.1 | 54.4 |
+| 2 | 505.0 | 661.5 | 59.2 |
+| 3 | 883.6 | 687.0 | 40.5 |
+| 4 | 447.9 | 501.8 | 42.4 |
+| 5 | 700.6 | 452.3 | 42.6 |
+| Median | 700.6 | 661.5 | 42.6 |
+
+The candidate median fell by 5.58% and remained 15.53× GNU's median.
+Intervals with exactly one automatic collection during the edits gave
+15 observations per reader. The r107 automatic pauses had a median of
+610.6 ms and a range of 415.4–1,294.5 ms. The candidate's median was
+645.8 ms and its range was 417.3–1,501.6 ms. The 2× GNU target and the
+100 ms command-suite target remain open. This run exercised the public
+fixture. The coordinator's separate notes-4b command suite was unavailable.
