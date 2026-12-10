@@ -113,7 +113,7 @@ cat > "$work/stress.el" <<'ELISP'
       (aset witnesses i (cons interior (make-vector 32 i)))))
   (let ((before (nelisp--arena-stats)))
     (unless (>= (nth 9 before) 3)
-      (error "Sparse-sweep stress did not grow the arena"))
+      (error "Arena sweep stress did not grow the arena"))
     (dotimes (_ 2)
       (garbage-collect)
       (unless (< (nth 4 (nelisp--arena-stats)) (- (nth 3 before) (* 128 1024 1024)))
