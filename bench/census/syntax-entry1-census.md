@@ -150,3 +150,14 @@ Use `SYNTAX_CENSUS_CASE=python-edits-trace` and set `SYNTAX_CENSUS_N`
 to the number of six-line functions. The `--parse-interval` row counts
 actual scanned characters. The separate `pind-edit` instruction row
 checks the resulting bytes against the GNU 31.1 fixture checksum.
+
+On the original Python fixture with docstrings, the published reader
+also rebuilds the backward comment memo during `scan-sexps` after
+propertization changes the buffer tick. At 400 lines, 80 backward sexp
+calls cause 16 memo rebuilds that scan 66,880 characters in total. The
+rebuilds are inside `nelisp--syntax-comment-before`
+(`scripts/nelisp-stdlib-prelude.el:6018`). Sharing the existing bounded
+backward comment scan eliminates the rebuilds on this trace. Complex
+delimiters still take the original memo path. The prototype produced
+byte-identical output on the 2,000-line Python fixture and matched GNU
+on 1,340 backward sexp probes in Lisp and Python mode.
