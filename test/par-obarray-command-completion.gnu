@@ -2,3 +2,4 @@
 (("par-obarray-command-completion-alpha") "par-obarray-command-completion-alpha")
 ("par-obarray-command-completion-alpha" "par-obarray-command-completion-alpine")
 (1 1)
+(default-inclusion nil t nil)

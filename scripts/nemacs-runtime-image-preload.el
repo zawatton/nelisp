@@ -439,6 +439,16 @@ bootstrap, ahead of the bundled mode definitions that create abbrev tables."
     (let ((settings (nreverse custom-delayed-init-variables))
           (custom-delayed-init-variables t))
       (mapc #'custom-reevaluate-setting settings)))
+  (with-eval-after-load 'bytecomp
+    ;; GNU's default command-completion predicate queries these definitions
+    ;; for every command. Keep the existing implementations in bytecode.
+    (when (interpreted-function-p (symbol-function 'command-modes))
+      (let ((log (generate-new-buffer " *command-modes compiler log*")))
+        (unwind-protect
+            (let ((byte-compile-log-buffer (buffer-name log)))
+              (byte-compile 'emacs-cc-command-modes-1--literal)
+              (byte-compile 'command-modes))
+          (kill-buffer log)))))
   ;; GNU files.el supplies the full truename walk.  On Linux the local
   ;; fast path can verify an existing spelling with a path descriptor.
   (when (and (eq system-type 'gnu/linux)
