@@ -8064,18 +8064,21 @@ it shares with cons and symbol blocks.")
       (if (= rc 0) object (nl_abi_fail rc 0)))
     ;; A lookup's legacy (status, private OUT box) as its word result.
 
-    ;; Doc 08 §8.16: symbol-name intern region.  A 64 MiB raw mmap (NOT a
+    ;; Doc 08 §8.16: symbol-name intern region.  A 65 MiB raw mmap (NOT a
     ;; chunk -> GC never walks it; interned buffers are permanent + invisible
     ;; to mark/sweep).  Control slots: +832 (268436288) = region base (0 =
     ;; disabled), +840 (268436296) = buffer bump.  Layout: [base, base+16MiB)
     ;; = open-addressing table (2^20 * 16 B), [base+16MiB, base+64MiB) = name
-    ;; buffer bump arena.  Both slots are in the rebase span so the chunk-arena
+    ;; buffer bump arena and the name cache.  [base+64MiB, base+65MiB)
+    ;; is one occupancy byte per table slot.  Images reconstruct occupancy
+    ;; from the intern records; these bytes are private to this mapping.
+    ;; Both control slots are in the rebase span so the chunk-arena
     ;; rewrite makes them nl_arena_base-relative; the 64MiB / 16MiB size
     ;; literals are < arena base so they stay literal.  Called from
     ;; `nl_arena_init' AFTER nl_arena_base is seeded.
     (defun nl_intern_region_init ()
-      (let ((rbase (let ((fx (nl_os_alloc_fixed 35185445830656 67108864)))
-                     (if (= fx 0) (syscall-direct 9 0 67108864 3 34 -1 0) fx))))
+      (let ((rbase (let ((fx (nl_os_alloc_fixed 35185445830656 68157440)))
+                     (if (= fx 0) (syscall-direct 9 0 68157440 3 34 -1 0) fx))))
         (if (< rbase 4096)
             0
           (seq
@@ -8421,7 +8424,7 @@ arm64 Linux has no legacy x86 numbering)."
 (defun nelisp-standalone--linux-aarch64-intern-region-init-form ()
   "Return arm64 Linux `nl_intern_region_init' (mmap=222)."
   '(defun nl_intern_region_init ()
-     (let ((rbase (syscall-direct 222 0 67108864 3 34 -1 0)))
+     (let ((rbase (syscall-direct 222 0 68157440 3 34 -1 0)))
        (if (< rbase 4096)
            0
          (seq
@@ -8445,7 +8448,7 @@ arm64 Linux has no legacy x86 numbering)."
 (defun nelisp-standalone--windows-intern-region-init-form ()
   "Return Windows `nl_intern_region_init' using VirtualAlloc(NULL, ...)."
   '(defun nl_intern_region_init ()
-     (let ((rbase (extern-call VirtualAlloc 0 67108864 12288 4)))
+     (let ((rbase (extern-call VirtualAlloc 0 68157440 12288 4)))
        (if (= rbase 0)
            0
          (seq
@@ -8595,7 +8598,7 @@ arm64 Linux has no legacy x86 numbering)."
 (defun nelisp-standalone--macos-intern-region-init-form ()
   "Return macOS `nl_intern_region_init' using Darwin mmap(NULL, ...)."
   '(defun nl_intern_region_init ()
-     (let ((rbase (syscall-direct 197 0 67108864 3 4098 -1 0)))
+     (let ((rbase (syscall-direct 197 0 68157440 3 4098 -1 0)))
        (if (< rbase 4096)
            0
          (seq
@@ -37155,31 +37158,28 @@ bytes are written into a fresh 8-byte buffer instead."
                        (setq ok 0)))
                  (setq ok 0)))))
          ok)))
-    ;; The unfiltered walk visits the same slots in the same order. Check
-    ;; aligned groups once so a live slot does not cause the remaining group
-    ;; to be re-read as a series of overlapping groups.
-    (defun wf_obarray_next_symbol_slot (slot end)
-      (let* ((match end))
+    ;; Read eight occupancy bytes at a time without touching the sparse
+    ;; name table.  Reload the current word on entry: the preceding callback
+    ;; may have interned or uninterned a name in this group.
+    (defun wf_obarray_next_symbol_slot (slot base end)
+      (let* ((index (+ base 67108864))
+             (offset (sar (- slot base) 4))
+             (group (logand offset -8))
+             (limit (sar (- end base) 4))
+             (word (logand (ptr-read-u64 index group)
+                          (shl -1 (* (logand offset 7) 8)))))
         (seq
-         (while (< slot end)
-           (if (if (= (logand slot 127) 0)
-                   (if (<= (+ slot 128) end)
-                       (= (logior
-                           (logior (ptr-read-u64 slot 0) (ptr-read-u64 slot 16))
-                           (logior
-                            (logior (ptr-read-u64 slot 32) (ptr-read-u64 slot 48))
-                            (logior
-                             (logior (ptr-read-u64 slot 64) (ptr-read-u64 slot 80))
-                             (logior (ptr-read-u64 slot 96) (ptr-read-u64 slot 112)))))
-                          0)
-                     0)
-                 0)
-               (setq slot (+ slot 128))
-             (let* ((len (ptr-read-u64 slot 0)))
-               (if (if (> len 0) (= (logand len 4611686018427387904) 0) 0)
-                   (seq (setq match slot) (setq slot end))
-                 (setq slot (+ slot 16))))))
-         match)))
+         (while (if (= word 0) (< (+ group 8) limit) 0)
+           (seq (setq group (+ group 8))
+                (setq word (ptr-read-u64 index group))))
+         (if (= word 0) end
+           (seq
+            (if (= (logand word 4294967295) 0)
+                (seq (setq group (+ group 4)) (setq word (sar word 32))) 0)
+            (if (= (logand word 65535) 0)
+                (seq (setq group (+ group 2)) (setq word (sar word 16))) 0)
+            (if (= (logand word 255) 0) (setq group (+ group 1)) 0)
+            (+ base (* group 16)))))))
     ;; Every vacant group skips four slots. This leaf scan keeps the raw
     ;; cursor separate from the result builder and runs without a safepoint.
     (defun wf_obarray_next_match (slot end bytes n first)
@@ -37262,7 +37262,9 @@ bytes are written into a fresh 8-byte buffer instead."
                  (setq bytes (nl_bi_strptr (heap-read-u64 roots 40)))
                  (while (if (= status 0) (if (= base 0) 0 (< slot end)) 0)
                    (seq
-                    (setq slot (wf_obarray_next_match slot end bytes n first))
+                    (setq slot (if (= n 0)
+                                   (wf_obarray_next_symbol_slot slot base end)
+                                 (wf_obarray_next_match slot end bytes n first)))
                     (if (< slot end)
                         (seq
                          (if (= (nl_intern_slot_unbound_marker_p slot) 1) 0
@@ -37286,6 +37288,74 @@ bytes are written into a fresh 8-byte buffer instead."
                                     (if (= try 0) (wf_cmpl_nreverse (heap-read-u64 roots 16))
                                       (wf_cmpl_try_result roots st env))))))
                    (seq (nl_root_release env mark) answer)))))))))
+    ;; A definitive commandp result needs no Lisp call.  OClosures and
+    ;; unsupported cells go through the ordinary completion predicate.
+    (defun wf_obarray_command_name_w (symbol roots env fast)
+      (let* ((request (ptr-read-u64 roots 8))
+             (fun (if (= fast 1) (bf_commandp_resolve_w symbol env) 0))
+             (known (bf_commandp_common_w fun 3))
+             (answer (if (if (= known 0) (= fast 1) 0)
+                         (bf_commandp_detail_w
+                          symbol fun (nl_vector_slot_word request 2)
+                          (nl_vector_slot_word request 3) env)
+                       known))
+             (name (if (= answer 7) (nl_symbol_name_fast symbol) 0)))
+        (cond
+         ((= answer 3) 3)
+         ((/= name 0) name)
+         (t (seq
+             (ptr-write-u64 roots 32 symbol)
+             (ptr-write-u64 roots 64 7)
+             (wf_cmpl_call_w roots env 2))))))
+    (defun wf_obarray_complete_commands_w (string request env)
+      (let* ((n (nl_bi_strlen string)) (bytes (nl_bi_strptr string)))
+        (if (= (wf_cmpl_ascii_p bytes n) 0) 5
+          (let* ((mark (nl_root_mark env)) (roots (nl_root_frame env 11)))
+            (if (= roots 0) (seq (wf_bytecode_root_exhausted) 0)
+              (let* ((base (ptr-read-u64 268436288 0))
+                     (slot base) (end (+ base 16777216))
+                     (fast 1) (failed 0))
+                (seq
+                 (ptr-write-u64 roots 0 (nl_vector_slot_word request 0))
+                 (ptr-write-u64 roots 8 request)
+                 (ptr-write-u64 roots 16 3)
+                 (ptr-write-u64 roots 40 string)
+                 (ptr-write-u64 roots 64 3)
+                 (ptr-write-u64 roots 72 (alloc-bytes 32 8))
+                 ;; The immediate symbols have no command in the live
+                 ;; function-cell classifier.  The remaining candidates
+                 ;; can be accepted in slot order without a symbol list.
+                 (while (if (= failed 0) (if (= base 0) 0 (< slot end)) 0)
+                   (seq
+                    (setq slot
+                          (if (if (= fast 1) (> n 0) 0)
+                              (wf_obarray_next_match slot end bytes n (ptr-read-u8 bytes 0))
+                            (wf_obarray_next_symbol_slot slot base end)))
+                    (if (>= slot end) 0
+                      (seq
+                       (if (= (nl_intern_slot_unbound_marker_p slot) 1) 0
+                         (let* ((symbol (wf_obarray_symbol
+                                         (ptr-read-u64 slot 8)
+                                         (- (ptr-read-u64 slot 0) 1) roots))
+                                (name (wf_obarray_command_name_w symbol roots env fast)))
+                           (if (= name 0) (setq failed 1)
+                             (if (= name 3) 0
+                               (wf_obarray_complete_accept name roots 0 0)))))
+                       (setq slot (+ slot 16))
+                       (setq bytes (nl_bi_strptr (ptr-read-u64 roots 40)))
+                       ;; A Lisp call can mutate the input and settings.
+                       ;; Resume from the current slot with the live state.
+                       (if (= (ptr-read-u64 roots 64) 7)
+                           (seq (ptr-write-u64 roots 64 3)
+                                (setq n (nl_bi_strlen (ptr-read-u64 roots 40)))
+                                (setq fast
+                                      (if (= (nl_vector_slot_word
+                                              (ptr-read-u64 roots 8) 1) 7)
+                                          (wf_cmpl_ascii_p bytes n) 0)))
+                         0)))))
+                 (let* ((result (if (= failed 1) 0
+                                  (wf_cmpl_nreverse (ptr-read-u64 roots 16)))))
+                   (seq (nl_root_release env mark) result)))))))))
     (defun wf_obarray_call (symbol roots env kind)
       (seq
        (ptr-write-u64 roots 32 symbol)
@@ -37368,7 +37438,7 @@ bytes are written into a fresh 8-byte buffer instead."
                  ;; Skip vacant groups without materializing symbols, keeping
                  ;; slot order and re-reading the filter after each callback.
                  (setq slot (cond
-                             ((= filter 3) (wf_obarray_next_symbol_slot slot end))
+                             ((= n 0) (wf_obarray_next_symbol_slot slot base end))
                              ((if (= n 0) 0 (= fold 1))
                               (wf_obarray_next_folded_match slot end bytes n))
                              (t (wf_obarray_next_match
@@ -41024,7 +41094,13 @@ bytes are written into a fresh 8-byte buffer instead."
       ;; Lookup is by the installed object, including aliases. Unusual hash
       ;; tables and public interactive-form properties go through Lisp.
       (let* ((spec (if (= specs 3) 3
-                     (nl_directcall_hash_get_leaf_w fun specs 3))))
+                     (let* ((cached (nl_directcall_hash_get_leaf_w fun specs 3)))
+                       (if (/= cached 0) cached
+                         (if (if (= (bf_hash_table_p_raw specs) 1)
+                                 (= (nl_ht_custom_function_w specs 2) 3) 0)
+                             (let* ((entry (nl_ht_find_in specs fun)))
+                               (if (= entry 0) 3 (nl_ht_entry_value specs entry)))
+                           0))))))
         (if (= spec 0) 0
           (if (/= spec 3) 7
             (let* ((symbol original) (tag (nl_val_tag symbol)) (answer 3))
@@ -41052,42 +41128,58 @@ bytes are written into a fresh 8-byte buffer instead."
          ((/= (m5_fx_builtin_name fun 0) 0)
           (bf_commandp_no_slot_w original fun specs (nl_vector_slot_word keys 0) env))
          (t 3))))
-    (defun bf_commandp_tagged_w (args env _pad)
-      (let* ((original (wf_arg_word args 0)) (keyboard (wf_arg_word args 1))
-             (specs (wf_arg_word args 2)) (keys (wf_arg_word args 3))
+    ;; Pure classification shared with the obarray completion walker.
+    ;; Zero schedules the reference for OClosures and unusual function cells.
+    (defun bf_commandp_common_w (fun keyboard)
+      (if (= fun 0) 0
+        (let* ((tag (nl_val_tag fun)))
+          (cond
+           ((= tag 17) (if (> (record-slot-count fun) 5) 7 0))
+           ((or (= tag 5) (= tag 6) (= tag 8) (= tag 14) (= tag 15))
+            (if (or (= keyboard 0) (= keyboard 3)) 7 3))
+           ((or (= tag 7) (= tag 18) (= tag 20) (= tag 23)) 0)
+           (t 3)))))
+    (defun bf_commandp_detail_w (original fun specs keys env)
+      (if (or (= fun 0) (/= (nl_val_tag keys) 8)) 0
+        (if (/= (nl_vector_length keys) 4) 0
+          (let* ((tag (nl_val_tag fun)) (property (nl_vector_slot_word keys 0)))
+            (cond
+             ((= tag 17)
+              (if (and (> (record-slot-count fun) 4)
+                       (= (bf_commandp_docstring_p (nl_record_slot_word fun 4)) 0))
+                  0
+                (bf_commandp_no_slot_w original fun specs property env)))
+             ((= tag 23)
+              (let* ((body (nl_cons_cdr_word (nl_closure_formals_tail (nl_cl_unwrap fun)))))
+                (if (= (nl_closure_iform_p (nl_closure_after_doc body)) 1) 7
+                  (if (and (= (nl_closure_doc_p body) 1)
+                           (= (bf_commandp_docstring_p (nl_closure_doc_value_w body 0)) 0))
+                      0
+                    (bf_commandp_no_slot_w original fun specs property env)))))
+             ((= tag 7) (bf_commandp_cons_w original fun specs keys env))
+             ((= tag 20)
+              (if (= (logand fun 7) 6)
+                  (bf_commandp_no_slot_w original (ptr-read-u64 (- fun 6) 8)
+                                        specs property env)
+                0))
+             ((= tag 18) (bf_commandp_no_slot_w original fun specs property env))
+             (t 0))))))
+    (defun bf_commandp_w (args env _pad)
+      (let* ((original (wf_arg_word args 0))
              (fun (bf_commandp_resolve_w original env))
-             (answer
-              (if (or (= fun 0) (/= (nl_val_tag keys) 8)) 0
-                (if (/= (nl_vector_length keys) 4) 0
-                  (let* ((tag (nl_val_tag fun)))
-                    (cond
-                     ((or (= tag 5) (= tag 6) (= tag 8) (= tag 14) (= tag 15))
-                      (if (= keyboard 3) 7 3))
-                     ((= tag 17)
-                      (let* ((size (record-slot-count fun)))
-                        (if (> size 5) 7
-                          (if (and (> size 4)
-                                   (= (bf_commandp_docstring_p (nl_record_slot_word fun 4)) 0))
-                              0
-                            (bf_commandp_no_slot_w original fun specs (nl_vector_slot_word keys 0) env)))))
-                     ((= tag 23)
-                      (let* ((body (nl_cons_cdr_word (nl_closure_formals_tail (nl_cl_unwrap fun)))))
-                        (if (= (nl_closure_iform_p (nl_closure_after_doc body)) 1) 7
-                          (if (and (= (nl_closure_doc_p body) 1)
-                                   (= (bf_commandp_docstring_p (nl_closure_doc_value_w body 0)) 0))
-                              0
-                            (bf_commandp_no_slot_w original fun specs (nl_vector_slot_word keys 0) env)))))
-                     ((= tag 7) (bf_commandp_cons_w original fun specs keys env))
-                     ((= tag 20)
-                      (if (= (logand fun 7) 6)
-                          (bf_commandp_no_slot_w original (ptr-read-u64 (- fun 6) 8)
-                                                specs (nl_vector_slot_word keys 0) env)
-                        0))
-                     ((= tag 18)
-                      (bf_commandp_no_slot_w original fun specs (nl_vector_slot_word keys 0) env))
-                     (t 3)))))))
-        ;; Lisp fixnum zero distinguishes a decline from nil.
-        (if (= answer 0) 1 answer)))
+             (answer (bf_commandp_common_w fun (wf_arg_word args 1))))
+        (if (/= answer 0) answer
+          (let* ((view (nl_call_scratch env)))
+            (seq
+             (sexp-write-symbol-lit view "nelisp--command-implementation-specs")
+             (let* ((specs (nl_sym_find_value_w env view 0))
+                    (keys (wf_cmpl_var_w env 3255381746650998126 8098719394645765987
+                                        495957928749 21))
+                    (detail (bf_commandp_detail_w original fun specs keys env)))
+               (if (/= detail 0) detail
+                 ;; nelisp--commandp-reference
+                 (wf_slow_named_w args env 3255381746650998126 8098719394645765987
+                                  7954890096655036973 25955 26))))))))
     ;; GNU Ffunctionp inspects tagged callable objects and follows symbol
     ;; indirection without loading autoloads (native surface clauses 1, 2).
     ;; Carry one Brent checkpoint for aliases so malformed internal cycles
@@ -44898,7 +44990,7 @@ into that constant unconditionally is what broke every aarch64 build."
     ((:lit "consp")    :word . (if (= (heap-sexp-tag-word (wf_arg_word args 0)) 7) 7 3))
     ((:lit "atom")     :word . (if (= (heap-sexp-tag-word (wf_arg_word args 0)) 7) 3 7))
     ((:lit "functionp") :word . (bf_functionp_w args env 0))
-    ((:lit "nelisp--commandp-tagged") :word . (bf_commandp_tagged_w args env 0))
+    ((:lit "commandp") :word . (bf_commandp_w args env 0))
     ;; NativeSubr has its own tag; the legacy builtin cons remains accepted.
     ((:lit "subrp")    :word . (let* ((obj (wf_arg_ptr args 0)))
                            (if (= (sexp-tag obj) 18)
@@ -45135,24 +45227,30 @@ into that constant unconditionally is what broke every aarch64 build."
     ;; slot pointer).  Backs the elisp `intern-soft' (lisp/nelisp-stdlib-misc.el).
     ((:lit "nelisp--intern-lookup") :word . (bf_intern_soft_w (wf_arg_ptr args 0) 0))
     ;; No argument: snapshot. String alone: prefix snapshot. String with
-    ;; t or 1: initial-obarray all- or try-completion. Three arguments:
-    ;; callback (even if invalid), mutable prefix filter, and private state.
+    ;; t or 1: initial-obarray all- or try-completion. A string, t and
+    ;; a request vector select command completion. Otherwise three arguments
+    ;; are a callback (even if invalid), prefix filter, and private state.
     ((:lit "nelisp--intern-table-symbols") :word .
      (if (= (nl_val_tag args) 0) (bf_intern_table_symbols_w 3)
        (let* ((first (wf_arg_word args 0))
               (second (wf_arg_word args 1))
               (third (wf_arg_word args 2)))
-         (if (and (= third 0) (= (m5_string_tag_p (nl_val_tag first)) 1))
-             (if (= second 7) (wf_obarray_complete_w first 0 env)
-               (if (= second 5) (wf_obarray_complete_w first 1 env)
-                 (bf_intern_table_symbols_w first)))
+         (cond
+          ((and (= third 0) (= (m5_string_tag_p (nl_val_tag first)) 1))
+           (if (= second 7) (wf_obarray_complete_w first 0 env)
+             (if (= second 5) (wf_obarray_complete_w first 1 env)
+               (bf_intern_table_symbols_w first))))
+          ((and (= second 7) (= (m5_string_tag_p (nl_val_tag first)) 1)
+                (= (wf_obarray_vector_min_p third 4) 1))
+           (wf_obarray_complete_commands_w first third env))
+          (t
            (let* ((filter (if (= second 0) 3 second))
                   (state (if (= third 0) 3 third)))
              (if (and (/= filter 3) (= (wf_obarray_vector_min_p filter 1) 0))
                  (wf_obarray_bad_vector filter)
                (if (and (/= state 3) (= (wf_obarray_vector_min_p state 2) 0))
                    (wf_obarray_bad_vector state)
-                 (wf_map_intern_table_w first filter state env))))))))
+                 (wf_map_intern_table_w first filter state env)))))))))
     ;; nelisp--format-simple TEMPLATE ARGS: the finished string when the
     ;; native formatter is known to agree with the prelude `format' layer
     ;; for this call, else nil (see `bf_format_simple').  Called by the
@@ -45678,7 +45776,7 @@ the name path costs time, never an answer)."
 (defconst nelisp-standalone--applyfn-bf-builtins
   '("consp" "atom" "subrp" "stringp" "symbolp" "symbol-with-pos-p" "integerp" "natnump" "numberp" "floatp" "sin" "cos" "tan" "asin" "acos" "atan" "exp" "log" "sqrt" "float" "logb" "ffloor" "fceiling" "ftruncate" "fround" "nelisp--pow" "sxhash-eq" "sxhash-equal" "sxhash-eql"
     "nelisp--float-word-half"
-    "nelisp--commandp-tagged"
+    "commandp"
     "nl--read-int" "nl--int-token-p" "nl--read-float-token" "nl--nthcdr"
     "byte-code" "byte-code-function-p" "make-byte-code" "fetch-bytecode" "make-closure"
     "arrayp" "sequencep" "bufferp" "markerp"
@@ -46760,7 +46858,7 @@ backtrace printer needed `m5_prin1' and its own transitive closure.")
       symbol-function symbol-name symbol-value symbol-with-pos-p symbolp thread-spawn
       unibyte-string-p vectorp zerop)
     ((1 . 2)
-      delete-char
+      commandp delete-char
       atan butlast ceiling eval featurep floor intern intern-soft last log make-char-table
       nelisp--debug-switch nelisp--gc-diag nelisp--eval-source-string
       nelisp--syscall-read-file nelisp-socket-accept
@@ -46822,8 +46920,7 @@ backtrace printer needed `m5_prin1' and its own transitive closure.")
     ((3 . 6)
       nelisp--native-subr-create)
     ((4 . 4)
-      nelisp--native-pin-copy-v2 nelisp--base64-encode nelisp--bv-binop nelisp--bv-count
-      nelisp--commandp-tagged)
+      nelisp--native-pin-copy-v2 nelisp--base64-encode nelisp--bv-binop nelisp--bv-count)
     ((4 . many)
       make-byte-code)
     ((5 . 5)
@@ -54104,7 +54201,7 @@ value (matches the binary's M8 read+eval-loop driver)."
     ;; / signal-error (the names back the breadth arms in the reader applyfn).
     "consp" "atom" "subrp" "stringp" "symbolp" "symbol-with-pos-p" "integerp" "natnump" "numberp" "floatp" "sxhash-eq" "sxhash-equal" "sxhash-eql"
     "nl--read-int" "nl--int-token-p" "nl--read-float-token" "nl--nthcdr"
-    "nelisp--commandp-tagged"
+    "commandp"
     "byte-code" "byte-code-function-p" "make-byte-code" "fetch-bytecode" "make-closure"
     "arrayp" "sequencep" "bufferp" "markerp"
     "vectorp" "listp" "nlistp" "zerop" "set" "makunbound" "symbol-value" "symbol-function" "fboundp" "functionp" "boundp" "featurep" "provide" "require"
@@ -63762,7 +63859,9 @@ Keep this source-only boundary usable by Windows preflight and host controls."
                             ;; i.e. what the former full-table walk did).
                             (ptr-write-u64 sl 8
                                            (if (= w0 0) (ptr-read-u64 r 16)
-                                             (+ (ptr-read-u64 r 16) (- ib oldib)))))))
+                                             (+ (ptr-read-u64 r 16) (- ib oldib))))
+                            (if (and (> w0 0) (= (logand w0 4611686018427387904) 0))
+                                (nl_intern_set_occupied ib sl 1) 0))))
                    (setq i (+ i 1))))))
            0)
          (nl_cold_zero scratch
@@ -63811,6 +63910,7 @@ Keep this source-only boundary usable by Windows preflight and host controls."
        (nl_cold_zero ds slen)
        (nl_cold_zero tbl (+ (* tlen 8) 64))
        (nl_cold_zero ib (if (< isz 64) 64 isz))
+       (nl_cold_zero (+ ib 67108864) 1048576)
        0))
     ;; The loader reads the image over chunk 0 from DS = base+1024 up, but the
     ;; startup code has already bump-allocated live objects there (the cursor
@@ -63944,7 +64044,7 @@ Keep this source-only boundary usable by Windows preflight and host controls."
           ;; NELISP_COLD_FORCE_RELOCATE=1: also give the intern region a
           ;; kernel-chosen base so both rebase deltas are non-zero.
           (defun nl_cold_move_intern ()
-            (let ((rb (syscall-direct 9 0 67108864 3 34 -1 0))
+            (let ((rb (syscall-direct 9 0 68157440 3 34 -1 0))
                   (b (heap-read-u64 (data-addr nl_arena_base) 0)))
               (if (< rb 4096) (nl_os_alloc_fail)
                 (seq (ptr-write-u64 (+ b 832) 0 rb)
