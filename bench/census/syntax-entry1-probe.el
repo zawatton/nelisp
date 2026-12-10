@@ -2,7 +2,8 @@
 
 ;; Set SYNTAX_CENSUS_CASE to stx, sta, lists, sexps, partial, comment,
 ;; comment-backward, indent, python, trace, python-trace, python-edits-trace
-;; or parity.  For the
+;; parity, lists-long or partial-long. Set SYNTAX_CENSUS_UTF8 for the
+;; multibyte variant of either long scanner case. For the
 ;; repeated rows, SYNTAX_CENSUS_N is the number of byte-compiled steps.
 ;; Run from the repository root with the baked runtime or GNU Emacs -Q.
 
@@ -41,6 +42,35 @@
     (emacs-lisp-mode)
     (insert syntax-census-scan-text)
     (setq syntax-census-size (point-max))))
+
+(defun syntax-census-long-scan (case-name n)
+  (let* ((lists (eq case-name 'lists-long))
+         (term (if (getenv "SYNTAX_CENSUS_UTF8")
+                   "(λé尾 \"ascii λé尾\" ; αβγ\n foo)\n"
+                 "(abc \"long ascii string\" ; mini comment\n def_abc)\n"))
+         (step (byte-compile
+                (if lists '(lambda (beg) (scan-lists beg 1 0))
+                  ;; An unreachable target depth bypasses parse checkpoints.
+                  '(lambda (beg end) (parse-partial-sexp beg end -10000)))))
+         result)
+    (with-temp-buffer
+      (emacs-lisp-mode)
+      (insert "(")
+      (dotimes (_ 700) (insert term))
+      (insert ")")
+      (goto-char (/ (point-max) 2))
+      ;; Leave the gap inside the fixture.
+      (insert "a")
+      (delete-char -1)
+      (set-buffer-modified-p nil)
+      (if lists (funcall step (point-max))
+        (funcall step (point-min) (point-min)))
+      (let ((start (float-time)))
+        (dotimes (_ n)
+          (setq result (if lists (funcall step (point-min))
+                         (funcall step (point-min) (point-max)))))
+        (prin1 (list case-name n (buffer-size) result (- (float-time) start)))
+        (terpri)))))
 
 (defun syntax-census-indent (mode text)
   (with-temp-buffer
@@ -175,4 +205,6 @@
       ('python-trace (syntax-census-trace t))
       ('python-edits-trace (syntax-census-trace 'edits))
       ('parity (syntax-census-parity))
+      ((or 'lists-long 'partial-long)
+       (syntax-census-long-scan case-name (string-to-number (getenv "SYNTAX_CENSUS_N"))))
       (_ (syntax-census-bench case-name (string-to-number (getenv "SYNTAX_CENSUS_N")))))))

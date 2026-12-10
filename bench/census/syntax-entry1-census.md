@@ -209,3 +209,84 @@ million instructions on untouched r109 and 420.8 million on the first
 scanner candidate. Tracing the isolated command showed 32,404 characters
 advanced on each runtime before the small-buffer cache change. That
 change reduced the trace to 6,164 characters on the same fixture.
+
+## Follow-up: comment and fontification costs, and scanner Ir per character
+
+The following measurements use the published `d38a4686d` runtime and
+GNU Emacs 31.1. The comment fixture is the original first 3,000 lines
+of `subr.el`. Timing wrappers add dispatch overhead, so compare the
+subtotals within each run. Nested totals overlap.
+
+| Comment path | Calls | NeLisp seconds | GNU seconds |
+| --- | ---: | ---: | ---: |
+| Full traced command | 1 | 4.596 | 0.0630 |
+| `comment-region-internal` | 1 | 4.576 | 0.0629 |
+| `looking-at` | 6,001 | 3.949 | 0.0187 |
+| `nlre--window-search` | 6,002 | 3.696 | — |
+| `nlre--match-at` | 24,107 | 1.309 | — |
+| `move-to-column` | 2,654 | 0.082 | 0.0034 |
+| `current-indentation` | 2,654 | 0.039 | 0.0018 |
+| `comment-normalize-vars` | 1 | 0.0008 | 0.000008 |
+
+`comment-region-internal` checks `[ \t]*$` in both passes over the
+narrowed region (`vendor/emacs-lisp/newcomment.el:1180` and `:1210`).
+`nlre--nat-looking-at-program` declines the large narrowed subject
+(`lisp/nelisp-stdlib-regexp.el:3930`). The Lisp fallback widens its window
+after a miss (`:4586`), invoking the matcher four times per check on
+average. GNU `looking_at_1` sends both visible gap segments directly to
+`re_match_2` (`src/search.c:264`, `:293–320`). A diagnostic confined to the
+blank-line check reduced the command to 0.602 s with the same output
+SHA-256 (`bc6bfa3cdabe0ce2a1632f319d58c164fa1c2696e37bb039cf3c183b39ee6181`).
+On the 400-line fixture it removed 612.7 million Ir from 931.9 million
+Ir, including both matching and discarded windows. The diagnostic
+preserves the output bytes for this fixture and serves as a measurement
+of the matcher cost. The relevant paths belong to regexp-parity1.
+
+For the inner loops, `lists-long` and `partial-long` in
+`syntax-entry1-probe.el` scan the same balanced expression from its
+first character through its end, with a gap near the middle. The
+`SYNTAX_CENSUS_UTF8` variant includes multibyte atoms, strings and
+comments. Both results agree between runtimes. Callgrind subtracts the
+zero-step run from ten byte-compiled calls. The denominator is ten scans
+of 35,002 ASCII or 20,302 multibyte-fixture characters. `partial-long`
+uses an unreachable target depth so every call advances through the
+entire expression independently of the checkpoint cache.
+
+| Scanner | Text | GNU Ir/char | NeLisp Ir/char |
+| --- | --- | ---: | ---: |
+| `scan-lists` | ASCII | 175 | 5,683 |
+| `scan-lists` | Multibyte | 289 | 16,665 |
+| `parse-partial-sexp` | ASCII | 203 | 1,177 |
+| `parse-partial-sexp` | Multibyte | 331 | 10,799 |
+
+GNU fetches each character by byte position and reads its syntax
+descriptor in `scan_lists` (`src/syntax.c:2655`, loop at `:2684`) and
+`scan_sexps_forward` (`:3174`). On NeLisp, the multibyte list run spends
+146.8 million exclusive Ir in `nelisp--pps-advance`, 132.3 million in
+`nelisp--syntax-class`, and 131.7 million in
+`nelisp--cc03-scan-lists-forward` (`scripts/nelisp-stdlib-prelude.el:18644`,
+`:6011`, and `:6205`). The same profile spends 66.9 million Ir just
+locating multibyte offsets in `nl_str_aref_byte_off`
+(`scripts/nelisp-standalone-build.el:36257`). Character access and table
+dispatch also run in their callers. `emacs-syntax-table--parse-interval`
+and `emacs-syntax-table--parse-ascii-run` read characters by index from a
+string or an extracted page (`packages/emacs-lib-core/src/emacs-syntax-table.el:525`
+and `:510`). On the published full stripped 3,000-line indent run the
+parser advanced 1,299,703 characters for 2,036 indented lines, about
+638 per line. The 8,000-character fixture advanced 13,943 characters.
+
+| Five Python fontification chunks | NeLisp seconds | GNU seconds |
+| --- | ---: | ---: |
+| Full traced command | 2.412 | 0.0419 |
+| Syntactic fontification | 0.412 | 0.0278 |
+| Keyword fontification | 1.995 | 0.0140 |
+| Unfontification | 0.001 | <0.001 |
+
+The same CPython fixture used in the previous census makes 696 calls
+to `re-search-forward` on each runtime. They took 1.897 s on NeLisp and
+0.012 s on GNU across all fontification phases. The syntactic phase
+includes most of the 704 NeLisp `syntax-ppss` calls, which took 0.237 s
+total, including 0.219 s across 829 `parse-partial-sexp` calls. The
+phase split is between `font-lock-fontify-syntactically-region` and
+`font-lock-fontify-keywords-region`, both invoked by
+`font-lock-default-fontify-region` in `vendor/emacs-lisp/font-lock.el`.
