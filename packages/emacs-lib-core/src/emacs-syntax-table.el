@@ -870,8 +870,11 @@ nesting, escapes and continuation states use the raw syntax flag bits."
                       comment-escape scan)))
          (checkpoint (and cache (emacs-syntax-table--parse-checkpoint-before cache n)))
          (emacs-syntax-table--parse-descriptors (and cache (aref cache 2)))
-         (chunk-size emacs-syntax-table--parse-chunk-size)
-         (chunks (and cache (> span (* 2 chunk-size)) (aref cache 3)))
+         ;; Smaller buffers often need repeated scans within one large
+         ;; interval, such as when propertizing short strings.
+         (chunk-size (and cache (if (<= (length text) 4096) 128
+                                  emacs-syntax-table--parse-chunk-size)))
+         (chunks (and chunk-size (> span (* 2 chunk-size)) (aref cache 3)))
          ;; CHUNKS contains the shared entries and their highest end
          ;; position. Small scans only use the per-context checkpoints.
          (chunk-entries (and chunks (or (aref chunks 0)
@@ -892,7 +895,8 @@ nesting, escapes and continuation states use the raw syntax flag bits."
             (let ((entry (aref chunk-entries chunk-slot)))
               ;; Different FROM positions may reach this boundary with
               ;; the same full continuation, including minimum depth.
-              (if (and entry (equal scan (car entry)))
+              (if (and entry (= chunk-end (aref (cdr entry) 0))
+                       (equal scan (car entry)))
                   (setq scan (cdr entry) i chunk-end reused t)
                 (setq chunk-start scan)))))
         (unless reused

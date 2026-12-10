@@ -31,3 +31,13 @@
     (par-syntax-entry-chunk-sample 'text-edit (point-max))
     (narrow-to-region 12 (- (point-max) 13))
     (par-syntax-entry-chunk-sample 'narrowed (point-max))))
+
+(with-temp-buffer
+  (emacs-lisp-mode)
+  (setq-local syntax-propertize-function nil)
+  (dotimes (_ 45)
+    (insert "(list :label \"Sample\" :size 12) ; a short comment\n"))
+  (par-syntax-entry-chunk-sample 'short (point-max))
+  (goto-char (point-max))
+  (insert (make-string 4096 ?\s))
+  (par-syntax-entry-chunk-sample 'grown (point-max)))
