@@ -10,6 +10,13 @@
 (defvar emacs-process-posix--pending-memory-releases nil
   "Owners whose release failed; retry them at the next spawn.")
 
+(defvar emacs-process-posix--environment-cache nil
+  "Small LRU of Lisp-owned encoded child environments.
+Each entry is a content snapshot and byte string, never a foreign pointer;
+the pointer vector is rebuilt in the per-spawn arena.")
+(defconst emacs-process-posix--nul-string (string 0)
+  "One-character NUL string used to identify C string boundaries.")
+
 (defun emacs-process-posix--release-memory (owners)
   "Try every release in OWNERS without replacing the spawn result or error."
   (dolist (owner owners)
@@ -76,19 +83,281 @@ or environment string separately.  The dynamic owner list bounds lifetime."
     (syscall-direct 60 125 0 0 0 0 0)))
 
 (defun emacs-process-posix--environment (directory)
-  "Build the child environment, correcting an existing PWD for DIRECTORY."
+  "Build the fork-path environment, correcting an existing PWD."
   (if (not directory)
       process-environment
-    (let ((pwd (getenv "PWD"))
-          (entries process-environment)
-          environment)
+    (let* ((entries process-environment)
+           (effective (if (fboundp 'nelisp--env-effective)
+                          (nelisp--env-effective entries)
+                        (emacs-process-posix--environment-alist entries)))
+           (pwd-cell (assoc "PWD" effective))
+           environment)
       (while (and (consp entries) (stringp (car entries)))
         (let ((entry (pop entries)))
           (unless (or (equal entry "PWD") (string-prefix-p "PWD=" entry))
             (push entry environment))))
-      (when pwd
+      (when (and pwd-cell (cdr pwd-cell))
         (push (concat "PWD=" (directory-file-name directory)) environment))
       (nreverse environment))))
+
+(defun emacs-process-posix--resolved-environment (entries directory)
+  "Build ENTRIES for libc spawn with GNU ordering and tombstone rules.
+The scan stops at the first non-string entry, as GNU Emacs does when
+building an environment block.  DISPLAY may fall back to the selected
+frame and then `initial-environment'."
+  (let* ((display-present (emacs-process-posix--environment-has-variable-p
+                           entries "DISPLAY" t))
+         (pwd-value (emacs-process-posix--environment-first-value
+                     entries "PWD" nil))
+         (display (and (not display-present)
+                       (emacs-process-posix--environment-display-fallback)))
+         (seen (make-hash-table :test 'equal))
+         (result nil))
+    (when (and directory pwd-value)
+      (let ((encoded-directory
+             (encode-coding-string
+              (directory-file-name directory)
+              (or file-name-coding-system default-file-name-coding-system)
+              t)))
+        (puthash "PWD" t seen)
+        (push (concat "PWD=" encoded-directory) result)))
+    (when (and display (not display-present))
+      (puthash "DISPLAY" t seen)
+      (push (concat "DISPLAY=" display) result))
+    (let ((cur entries))
+      (while (and (consp cur) (stringp (car cur)))
+        (let* ((entry (car cur))
+               (parts (emacs-process-posix--environment-c-name-parts entry))
+               (separator (cdr parts))
+               (name (car parts)))
+          (let ((byte-name (emacs-process-posix--environment-raw-bytes name)))
+            (unless (gethash byte-name seen)
+              (puthash byte-name t seen)
+            ;; A bare name is a first-wins tombstone.  It suppresses any
+            ;; later assignment but is omitted from the child's envp.
+              (when separator (push entry result)))))
+        (setq cur (cdr cur))))
+    (nreverse result)))
+
+(defun emacs-process-posix--environment-separator (entry)
+  "Return the first equals position before a NUL in ENTRY, if present."
+  (cdr (emacs-process-posix--environment-c-name-parts entry)))
+
+(defun emacs-process-posix--environment-c-name-parts (entry)
+  "Return ENTRY's C-visible name and equals position as a cons."
+  (let* ((nul (string-search emacs-process-posix--nul-string entry))
+         (equals (string-search "=" entry))
+         (separator (and equals (or (not nul) (< equals nul)) equals))
+         (name-end (or separator nul (length entry))))
+    (cons (substring entry 0 name-end) separator)))
+
+(defun emacs-process-posix--environment-has-variable-p
+    (entries name stop-at-nonstring)
+  "Whether ENTRIES specifies NAME, optionally stopping at non-strings."
+  (let ((cur entries) (found nil))
+    (while (and (consp cur) (not found)
+                (or (not stop-at-nonstring) (stringp (car cur))))
+      (let ((entry (car cur)))
+        (when (stringp entry)
+          (let* ((parts (emacs-process-posix--environment-c-name-parts entry))
+                 (entry-name (car parts)))
+            (setq found
+                  (equal entry-name name))))
+        )
+      (setq cur (cdr cur)))
+    found))
+
+(defun emacs-process-posix--environment-first-value
+    (entries name stop-at-nonstring)
+  "Return the first assigned NAME value in ENTRIES, or nil if unset.
+When STOP-AT-NONSTRING is nil, inspect every cons cell, matching GNU's
+`getenv_internal_1' use for the special PWD lookup."
+  (let ((cur entries) (done nil) (value nil))
+    (while (and (consp cur) (not done)
+                (or (not stop-at-nonstring) (stringp (car cur))))
+      (let ((entry (car cur)))
+        (when (stringp entry)
+          (let ((separator
+                 (emacs-process-posix--environment-separator entry)))
+            (when (or (and separator
+                           (= separator (length name))
+                           (equal (substring entry 0 separator) name))
+                      (and (not separator) (equal entry name)))
+              (setq done t)
+              (when separator
+                (setq value (substring entry (1+ separator)))))))
+        )
+      (setq cur (cdr cur)))
+    value))
+
+(defun emacs-process-posix--environment-raw-bytes (string)
+  "Return STRING's SSDATA bytes, preserving byte-8 multibyte storage."
+  (let* ((bytes (string-as-unibyte string))
+         (byte-count (string-bytes string)))
+    (if (or (= (length bytes) byte-count)
+            (not (fboundp 'string-byte)))
+        bytes
+      (let ((raw (string-as-unibyte (make-string byte-count 0)))
+            (index 0))
+        (while (< index byte-count)
+          (aset raw index (string-byte string index))
+          (setq index (1+ index)))
+        raw))))
+
+(defun emacs-process-posix--environment-display-fallback ()
+  "Return frame DISPLAY, then `initial-environment' DISPLAY, if present."
+  (let ((frame-display
+         (and (fboundp 'frame-parameter)
+              (condition-case nil (frame-parameter nil 'display)
+                (error nil)))))
+    (if (stringp frame-display)
+        frame-display
+      (and (boundp 'initial-environment)
+           (emacs-process-posix--environment-first-value
+            initial-environment "DISPLAY" nil)))))
+
+(defun emacs-process-posix--environment-snapshot (entries)
+  "Copy string contents and stop state from ENTRIES."
+  (let ((cur entries) (copy nil))
+    (while (and (consp cur) (stringp (car cur)))
+      (push (vector (multibyte-string-p (car cur))
+                    (copy-sequence (car cur)))
+            copy)
+      (setq cur (cdr cur)))
+    (vector (nreverse copy) (and (consp cur) t))))
+
+(defun emacs-process-posix--environment-snapshot-matches-p
+    (entries snapshot)
+  "Whether ENTRIES has the prefix, representation and stop state SNAPSHOT."
+  (let ((cur entries) (old (aref snapshot 0)) (matches t))
+    (while (and old matches)
+      (if (and (consp cur) (stringp (car cur))
+               (eq (multibyte-string-p (car cur)) (aref (car old) 0))
+               (equal (car cur) (aref (car old) 1)))
+          (setq cur (cdr cur) old (cdr old))
+        (setq matches nil)))
+    (and matches
+         (not (and (consp cur) (stringp (car cur))))
+         (eq (and (consp cur) t) (aref snapshot 1)))))
+
+(defun emacs-process-posix--environment-tail-pwd (entries snapshot directory)
+  "Return PWD's full-list value only for a malformed environment tail."
+  (and directory (aref snapshot 1)
+       (emacs-process-posix--environment-first-value entries "PWD" nil)))
+
+(defun emacs-process-posix--same-cached-string-p (string snapshot)
+  (or (and (null string) (null snapshot))
+      (and (stringp string) (vectorp snapshot)
+           (eq (multibyte-string-p string) (aref snapshot 0))
+           (equal string (aref snapshot 1)))))
+
+(defun emacs-process-posix--environment-cache-entry
+    (entries directory)
+  "Find a matching encoded environment cache entry, or build one."
+  (let* ((coding (or file-name-coding-system
+                     default-file-name-coding-system))
+         (locale locale-coding-system)
+         (cache emacs-process-posix--environment-cache)
+         (hit nil)
+         (display-known nil)
+         (display nil)
+         (tail-pwd-known nil)
+         (tail-pwd nil))
+    (while (and cache (not hit))
+      (let ((candidate (car cache)))
+        (when (and (equal coding (aref candidate 2))
+                   (equal locale (aref candidate 3))
+                   (emacs-process-posix--same-cached-string-p
+                    directory (aref candidate 1))
+                   (emacs-process-posix--environment-snapshot-matches-p
+                    entries (aref candidate 0))
+                   (progn
+                     (unless tail-pwd-known
+                       (setq tail-pwd
+                             (emacs-process-posix--environment-tail-pwd
+                              entries (aref candidate 0) directory)
+                             tail-pwd-known t))
+                     (equal tail-pwd (aref candidate 8))))
+          (if (aref candidate 4)
+              (setq hit candidate)
+            (unless display-known
+              (setq display (emacs-process-posix--environment-display-fallback)
+                    display-known t))
+            (when (emacs-process-posix--same-cached-string-p
+                   display (aref candidate 5))
+              (setq hit candidate))))
+      (setq cache (cdr cache))))
+    (if hit
+        (progn
+          (setq emacs-process-posix--environment-cache
+                (cons hit (delq hit emacs-process-posix--environment-cache)))
+          hit)
+      (let* ((display-present
+              (emacs-process-posix--environment-has-variable-p
+               entries "DISPLAY" t))
+             (resolved (emacs-process-posix--resolved-environment
+                        entries directory))
+             (snapshot (emacs-process-posix--environment-snapshot entries))
+             (tail-pwd (emacs-process-posix--environment-tail-pwd
+                        entries snapshot directory))
+             (display-key (and (not display-present)
+                               (or (and display-known display)
+                                   (and (not display-known)
+                                        (emacs-process-posix--environment-display-fallback)))))
+             (byte-info (emacs-process-posix--serialize-environment resolved))
+             ;; Slots: source snapshot, directory snapshot, filename coding,
+             ;; locale coding, explicit DISPLAY, fallback DISPLAY snapshot,
+             ;; contiguous bytes, pointer offsets, malformed-tail PWD value.
+             (entry (vector snapshot
+                            (and directory
+                                 (vector (multibyte-string-p directory)
+                                         (copy-sequence directory)))
+                            coding locale (if display-present t nil)
+                            (and display-key
+                                 (vector (multibyte-string-p display-key)
+                                         (copy-sequence display-key)))
+                            (car byte-info) (cdr byte-info) tail-pwd)))
+        (setq emacs-process-posix--environment-cache
+              (cons entry (if (> (length emacs-process-posix--environment-cache) 3)
+                              (butlast emacs-process-posix--environment-cache)
+                            emacs-process-posix--environment-cache)))
+        entry))))
+
+(defun emacs-process-posix--serialize-environment (entries)
+  "Return (BYTES . OFFSETS) for GNU-compatible ENTRIES.
+Environment strings are copied as their existing internal bytes: GNU's
+`make_environment_block' uses SSDATA directly, while `setenv' has already
+encoded values according to `locale-coding-system'."
+  (let ((cur entries) (chunks nil) (offsets nil) (offset 0)
+        (nul (string-as-unibyte emacs-process-posix--nul-string)))
+    (while cur
+      (let* ((entry (car cur))
+             (raw (emacs-process-posix--environment-raw-bytes entry)))
+        (push offset offsets)
+        (push raw chunks)
+        (push nul chunks)
+        (setq offset (+ offset (length raw) 1)
+              cur (cdr cur))))
+    (cons (apply #'concat (nreverse chunks))
+          (vconcat (nreverse offsets)))))
+
+(defun emacs-process-posix--cached-environment-vector (entries directory)
+  "Materialize cached ENTRIES in this spawn's arena and return envp."
+  (let* ((cache (emacs-process-posix--environment-cache-entry
+                 entries directory))
+         (bytes (aref cache 6))
+         (offsets (aref cache 7))
+         (base (emacs-process-posix--allocate (max 1 (length bytes))))
+         (vector (emacs-process-posix--allocate (* 8 (1+ (length offsets))))))
+    (when (> (length bytes) 0)
+      (if (fboundp 'ptr-write-bytes)
+          (ptr-write-bytes base bytes)
+        (dotimes (i (length bytes))
+          (ptr-write-u8 base i (aref bytes i)))))
+    (dotimes (i (length offsets))
+      (ptr-write-u64 vector (* 8 i) (+ base (aref offsets i))))
+    (ptr-write-u64 vector (* 8 (length offsets)) 0)
+    vector))
 
 (defun emacs-process-posix-spawn-pty (command &optional separate-stderr directory)
   "Create a controlling PTY using the existing raw OS primitives."
@@ -258,6 +527,153 @@ or environment string separately.  The dynamic owner list bounds lifetime."
 
 (defvar emacs-process-posix--discard-symbols nil
   "Resolved glibc spawn symbols, keyed by the current runtime environment.")
+
+(defun emacs-process-posix--resolve-capture-symbols ()
+  "Return the cached glibc symbols needed by the synchronous capture path."
+  (when (and (eq system-type 'gnu/linux)
+             (string-prefix-p "x86_64" system-configuration)
+             (fboundp 'ptr-call) (boundp 'nelisp--initial-environment))
+    (unless (and (eq (car emacs-process-posix--discard-symbols)
+                     nelisp--initial-environment)
+                 (vectorp (cdr emacs-process-posix--discard-symbols))
+                 (>= (length (cdr emacs-process-posix--discard-symbols)) 10))
+      ;; Cold boot replaces this list. Never keep addresses from the
+      ;; process that produced a dump.
+      (setq emacs-process-posix--discard-symbols
+            (cons nelisp--initial-environment
+                  (ignore-errors
+                    (require 'nl-ffi)
+                    (let* ((lib (nl-ffi--dlopen "libc.so.6"))
+                           (addresses
+                            (mapcar (lambda (name) (nl-ffi--dlsym lib name))
+                                    '("posix_spawn"
+                                      "posix_spawn_file_actions_init"
+                                      "posix_spawn_file_actions_addopen"
+                                      "posix_spawn_file_actions_adddup2"
+                                      "posix_spawn_file_actions_destroy"
+                                      "environ"
+                                      "posix_spawn_file_actions_addclose"
+                                      "posix_spawnattr_init"
+                                      "posix_spawnattr_setflags"
+                                      "posix_spawnattr_destroy"))))
+                      (unless (memq 0 addresses) (vconcat addresses)))))))
+    (cdr emacs-process-posix--discard-symbols)))
+
+(defun emacs-process-posix--environment-alist (entries)
+  "Return first-wins (NAME . VALUE) cells for environment ENTRIES."
+  (let ((result nil))
+    (dolist (entry entries)
+      (when (stringp entry)
+        (let* ((separator (string-match "=" entry))
+               (name (if separator (substring entry 0 separator) entry)))
+          (unless (assoc name result)
+            (push (cons name (and separator
+                                  (substring entry (1+ separator))))
+                  result)))))
+    (nreverse result)))
+
+(defun emacs-process-posix-spawn-capture
+    (program args &optional directory discard-stderr)
+  "Spawn PROGRAM with ARGS and return its native process vector.
+Return nil when libc spawn is unavailable. The vector uses the same layout
+as `nelisp-process-start' so the caller retains its existing read/wait path.
+This path is limited to the current directory and default stdin. DIRECTORY
+is used only to set the child's PWD environment entry. When DISCARD-STDERR
+is non-nil, route fd 2 to /dev/null instead of the output pipe."
+  (when-let* ((symbols (emacs-process-posix--resolve-capture-symbols))
+              (_ (and (>= (length symbols) 10) t)))
+    (emacs-process-posix--retry-memory-releases)
+    (let ((emacs-process-posix--spawn-memory nil)
+          (emacs-process-posix--spawn-arena nil)
+          (readfd -1) (writefd -1) (child -1) (status-ptr nil)
+          (handed-off nil)
+          (actions-ready nil) (actions-ptr nil) (actions nil) (proc nil)
+          (attrs-ready nil) (attrs-valid nil) (attrs-ptr nil))
+      (unwind-protect
+          (let* ((pair-ptr (emacs-process-posix--allocate 8))
+                 (pid-ptr (emacs-process-posix--allocate 8))
+                 (_status-ptr (setq status-ptr (emacs-process-posix--allocate 8)))
+                 (_actions (setq actions-ptr (emacs-process-posix--allocate 80)
+                                 actions actions-ptr))
+                 (_attrs (setq attrs-ptr (emacs-process-posix--allocate 336)))
+                 (_proc (setq proc (vector 1886547811 0 -1 0 -1 -1)))
+                 (argv (emacs-process-posix--string-vector (cons program args)))
+                 (null-file (emacs-process-posix--cstring "/dev/null"))
+                 (envp (emacs-process-posix--cached-environment-vector
+                        process-environment directory))
+                 (spawn-error nil))
+            (unless (= (syscall-direct 293 pair-ptr 524288 0 0 0 0) 0)
+              (error "Cannot create process output pipe"))
+            (let ((pair (ptr-read-u64 pair-ptr 0)))
+              (setq readfd (logand pair #xffffffff)
+                    writefd (ash pair -32)))
+            ;; The file actions below assume pipe fds are above stdio.
+            ;; If the parent had a closed standard fd, restore it by closing
+            ;; the pipe ends and let the established backend handle the call.
+            (when (or (<= readfd 2) (<= writefd 2))
+              (syscall-direct 3 readfd 0 0 0 0 0)
+              (syscall-direct 3 writefd 0 0 0 0 0)
+              (setq readfd -1 writefd -1))
+            (when (and (>= readfd 3)
+                       (= (ptr-call (aref symbols 1) actions 0 0 0 0 0) 0))
+              (setq actions-ready t)
+              (unless (and (= (ptr-call (aref symbols 2) actions 0 null-file 0 0 0) 0)
+                           (= (ptr-call (aref symbols 3) actions writefd 1 0 0 0) 0)
+                           (if discard-stderr
+                               (= (ptr-call (aref symbols 2) actions 2 null-file 1 0 0) 0)
+                             (= (ptr-call (aref symbols 3) actions writefd 2 0 0 0) 0))
+                           (= (ptr-call (aref symbols 6) actions readfd 0 0 0 0) 0)
+                           (= (ptr-call (aref symbols 6) actions writefd 0 0 0 0) 0))
+                (setq actions nil)))
+            (when (= (ptr-call (aref symbols 7) attrs-ptr 0 0 0 0 0) 0)
+              (setq attrs-ready t)
+              (setq attrs-valid
+                    (= (ptr-call (aref symbols 8) attrs-ptr #x80 0 0 0 0) 0)))
+            (when (and actions-ready actions attrs-valid (> envp 0))
+              (let ((inhibit-quit t))
+                (setq spawn-error
+                      (ptr-call (aref symbols 0) pid-ptr
+                                (ptr-read-u64 argv 0) actions attrs-ptr argv envp))
+                (when (and (integerp spawn-error) (= spawn-error 0))
+                  (setq child (ptr-read-u32 pid-ptr 0))))
+              (when actions-ready
+                (ptr-call (aref symbols 4) actions 0 0 0 0 0)
+                (setq actions-ready nil))
+              (when attrs-ready
+                (ptr-call (aref symbols 9) attrs-ptr 0 0 0 0 0)
+                (setq attrs-ready nil attrs-valid nil)))
+              (when (and spawn-error (= spawn-error 0))
+                (syscall-direct 3 writefd 0 0 0 0 0)
+                (setq writefd -1)
+                (aset proc 1 child)
+                (aset proc 2 readfd)
+                (setq handed-off t))
+            (when (and spawn-error (/= spawn-error 0))
+              (pcase spawn-error
+                (2 (signal 'file-missing
+                           (list "Doing vfork"
+                                 "No such file or directory" program)))
+                (13 (signal 'permission-denied
+                            (list "Doing vfork"
+                                  "Permission denied" program)))
+                (_ (signal 'file-error
+                           (list "Spawning program"
+                                 (format "errno %d" spawn-error) program)))))
+            (and handed-off proc))
+        (when actions-ready
+          (ignore-errors (ptr-call (aref symbols 4) actions-ptr 0 0 0 0 0)))
+        (when attrs-ready
+          (ignore-errors (ptr-call (aref symbols 9) attrs-ptr 0 0 0 0 0)))
+        (when (and (> child 0) (not handed-off))
+          (syscall-direct 62 child 9 0 0 0 0)
+          (let ((waited -4))
+            (while (= waited -4)
+              (setq waited (syscall-direct 61 child status-ptr 0 0 0 0))))
+          (setq child -1))
+        (when (and (not handed-off) (>= readfd 0))
+          (syscall-direct 3 readfd 0 0 0 0 0))
+        (when (>= writefd 0) (syscall-direct 3 writefd 0 0 0 0 0))
+        (emacs-process-posix--release-memory emacs-process-posix--spawn-memory)))))
 
 (defun emacs-process-posix-spawn-discard (program args)
   "Run PROGRAM with ARGS and all three standard descriptors on /dev/null.
