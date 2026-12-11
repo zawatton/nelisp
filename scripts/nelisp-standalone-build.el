@@ -29367,6 +29367,10 @@ bytes are written into a fresh 8-byte buffer instead."
                                                                        (+
                                                                         stk
                                                                         7))
+                                                                      (exact-two
+                                                                       (and (= argc 2) (= maxargs 2)
+                                                                            (= rest 0)
+                                                                            (>= argc (logand template 127))))
                                                                       (top
                                                                        (heap-read-u64
                                                                         (data-addr
@@ -29382,6 +29386,8 @@ bytes are written into a fresh 8-byte buffer instead."
                                                                            3)
                                                                           63)
                                                                          -32)))
+                                                                      (skip-arg-copy
+                                                                       0)
                                                                       (fp2
                                                                        0))
                                                                    (seq
@@ -29458,25 +29464,9 @@ bytes are written into a fresh 8-byte buffer instead."
                                                                       rec
                                                                       1))
                                                                     (if
-                                                                        (if
-                                                                            (/=
-                                                                             (heap-read-u64
-                                                                              (data-addr
-                                                                               nl_thread_registry)
-                                                                              0)
-                                                                             0)
-                                                                            1
-                                                                          (if
-                                                                              (=
-                                                                               top
-                                                                               0)
-                                                                              1
-                                                                            (>
-                                                                             next
-                                                                             (+
-                                                                              (data-addr
-                                                                               nl_rootstack_region)
-                                                                              4194304))))
+                                                                        (if (/= (heap-read-u64 (data-addr nl_thread_registry) 0) 0) 1
+                                                                          (if (= top 0) 1
+                                                                            (> next (+ (data-addr nl_rootstack_region) 4194304))))
                                                                         (setq
                                                                          fp2
                                                                          (nl_root_frame
@@ -29492,14 +29482,14 @@ bytes are written into a fresh 8-byte buffer instead."
                                                                         8
                                                                         nslots)
                                                                        
-                                                                       (ptr-write-u64
-                                                                        top
-                                                                        32
-                                                                        3)
-                                                                       (ptr-write-u64
-                                                                        top
-                                                                        40
-                                                                        3)
+                                                                       (if exact-two
+                                                                           (seq
+                                                                            (setq skip-arg-copy 1)
+                                                                            (ptr-write-u64 top 32 (heap-read-u64 src 0))
+                                                                            (ptr-write-u64 top 40 (heap-read-u64 src 8)))
+                                                                         (seq
+                                                                          (ptr-write-u64 top 32 3)
+                                                                          (ptr-write-u64 top 40 3)))
                                                                        (ptr-write-u64
                                                                         top
                                                                         48
@@ -29680,54 +29670,22 @@ bytes are written into a fresh 8-byte buffer instead."
                                                                                 (i
                                                                                  2))
                                                                              (seq
-                                                                              (if
-                                                                                  (>
-                                                                                   pushed
-                                                                                   0)
-                                                                                  (seq
-                                                                                   (ptr-write-u64
-                                                                                    fp2
-                                                                                    0
-                                                                                    (ptr-read-u64
-                                                                                     src
-                                                                                     0))
-                                                                                   (if
-                                                                                       (>
-                                                                                        pushed
-                                                                                        1)
-                                                                                       (ptr-write-u64
-                                                                                        fp2
-                                                                                        8
-                                                                                        (ptr-read-u64
-                                                                                         src
-                                                                                         8))
-                                                                                     0))
-                                                                                0)
-                                                                              (if
-                                                                                  (>
-                                                                                   pushed
-                                                                                   2)
-                                                                                  (while
-                                                                                      (<
-                                                                                       i
-                                                                                       pushed)
+                                                                              (if skip-arg-copy 0
+                                                                               (seq
+                                                                                (if (> pushed 0)
                                                                                     (seq
-                                                                                     (ptr-write-u64
-                                                                                      fp2
-                                                                                      (*
-                                                                                       i
-                                                                                       8)
-                                                                                      (heap-read-u64
-                                                                                       src
-                                                                                       (*
-                                                                                        i
-                                                                                        8)))
-                                                                                     (setq
-                                                                                      i
-                                                                                      (+
-                                                                                       i
-                                                                                       1))))
-                                                                                0)
+                                                                                     (ptr-write-u64 fp2 0 (ptr-read-u64 src 0))
+                                                                                     (if (> pushed 1)
+                                                                                         (ptr-write-u64 fp2 8 (ptr-read-u64 src 8))
+                                                                                       0))
+                                                                                  0)
+                                                                                (if (> pushed 2)
+                                                                                    (while (< i pushed)
+                                                                                      (seq
+                                                                                       (ptr-write-u64 fp2 (* i 8)
+                                                                                                      (heap-read-u64 src (* i 8)))
+                                                                                       (setq i (+ i 1))))
+                                                                                  0)))
                                                                               (if
                                                                                   (>
                                                                                    argc
