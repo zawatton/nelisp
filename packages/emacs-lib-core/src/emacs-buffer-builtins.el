@@ -864,13 +864,19 @@ with GNU's modification notifications in GNU's order.  THUNK runs with
         (funcall thunk)
       (let ((buffer (current-buffer))
             (size (buffer-size)))
-        (let ((inhibit-modification-hooks t))
-          (when (and property-change first-change-hook (not (buffer-modified-p)))
-            (run-hooks 'first-change-hook))
-          (when before-change-functions
-            (run-hook-with-args 'before-change-functions beg end))
-          (when overlays
-            (emacs-buffer-builtins--report-overlay-modification beg end nil)))
+        ;; Skip only the pre-edit notification setup when it is known to be
+        ;; empty.  The thunk can install after-change or pending state, so the
+        ;; post-edit dispatch below must still inspect live state.
+        (unless (and (null before-change-functions)
+                     (or (not property-change) (null first-change-hook))
+                     (null overlays))
+          (let ((inhibit-modification-hooks t))
+            (when (and property-change first-change-hook (not (buffer-modified-p)))
+              (run-hooks 'first-change-hook))
+            (when before-change-functions
+              (run-hook-with-args 'before-change-functions beg end))
+            (when overlays
+              (emacs-buffer-builtins--report-overlay-modification beg end nil))))
         ;; A before-change function can change the text or narrowing.
         ;; Property commits use the original bounds, which must still fit.
         (when (and property-change
