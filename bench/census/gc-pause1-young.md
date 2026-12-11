@@ -117,3 +117,64 @@ steady RSS and look for a rising baseline over repeated windows with
 ordinary undo and automatic GC enabled. A design that defers reclamation
 must show that allocation or idle work drains the backlog without moving
 the pause to a later command or increasing long-session RSS.
+
+## Arena retention target
+
+Keep arena used bytes within twice the last post-GC live-byte count in
+every sample of a 30-minute mixed soak after the first collection. Keep
+the RSS trough stable against the matched base and compare GC count and
+worst pause in the same run. Require `gcl`, `gcf` and `gct` to stay at or
+below the matched base. The instruction gate and `MAX-PAUSE` remain
+separate checks. [Arena census](gc-pause1-arena.md)
+
+Start with the two coarse classes above 32 KiB. In the fixed churn
+fixture, most new free bytes land in the class above 256 KiB. The mixed
+soak also puts many different spans in the 32–256 KiB class. An actual
+request can reach the scan cap in that class before reaching a fitting
+span. Measure bump fallbacks in that size range with the requested size,
+the largest span visited in the capped scan and the largest remaining
+span. Also check whether the next larger class already satisfies that
+request. This distinguishes missed reuse from capacity required by
+simultaneously live objects between sweeps.
+
+Divide each power-of-two range above 32 KiB into eight equal-width
+classes. That gives 4 KiB steps from 32 to 64 KiB and 8 KiB steps from 64
+to 128 KiB. Use the existing exact block totals and split larger spans
+when the remainder fits a free header and link. Map the request to the
+first eligible class and use the occupancy masks to skip empty classes.
+Apply the exact-fit or minimum split check and the traversal bound.
+Use the same class mapping in allocation, split-tail relinking, sweep
+relinking, and chunk purge. Coalesce and relink spans within the current
+sweep walk using the established object headers and small-block classes.
+
+If the reuse trace shows that still-live objects pin substantial space
+between large free spans, place the high-churn large backing stores in
+separate growth chunks. Keep the same descriptor chain and the existing
+empty-chunk release. This lets chunks containing temporary backing stores
+empty together. Keep raw and interior addresses stable for the lifetime
+of each object. Account for all these chunks in used bytes and RSS. Page
+discard can reduce RSS within a partially live chunk. It leaves the
+chunk's cursor and the arena used-byte count in place. The allocator
+retains the boot chunk, so measure its trailing free bytes and interior
+holes when estimating reclaimable capacity.
+
+Verify a request whose fitting span is past the old 128-entry limit,
+reuse of the tail of a split span, and reclamation of a whole empty
+chunk across repeated collections. Preserve the exact-start index,
+conservative interior pins, and metadata required by fork-without-exec.
+With the full trace, size classes and allocation placement can use the
+current mutator store paths.
+
+Run the `ARENA-HIGH-WATER` row on the same baked image used for the
+instruction gate. It reports the largest arena used-byte sample across
+40 fixed allocation waves, the final post-GC used and live bytes, and any
+automatic collections. The row samples before and after each explicit
+full GC. With zero automatic collections, the arena cursors can advance
+between samples and only the explicit GCs can release chunks. With an
+automatic collection, the reported high-water is the largest sampled
+value and may miss an earlier peak. The 30-minute soak remains the check
+for retained capacity and RSS growth.
+
+```sh
+tools/ai/selfgate/arena-high-water.sh target/nelisp build/nemacs-runtime.dump
+```
