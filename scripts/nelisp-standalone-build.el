@@ -33935,7 +33935,7 @@ bytes are written into a fresh 8-byte buffer instead."
       (let* ((cache (if (= (nl_word_tag64 sym) 8) sym 0))
              (name (if (= cache 0) sym (nl_vector_slot_word cache 0)))
              (cached (if (or (= cache 0) (= (nl_sb_worker_p env) 1))
-                         0 (m5_fx_cached_function cache env)))
+                         0 (m5_fx_cached_function name env)))
              (argp (+ stk (* (- sp argc) 8)))
              (fast (m5_fx_callout_prepared cached name argp argc env resw xw)))
         (if (= fast -3)
