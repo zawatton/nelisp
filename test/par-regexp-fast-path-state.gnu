@@ -10,3 +10,5 @@
 (replace-category-run (7 7 ((marker 4 t nil) (marker 7 t nil))) "abc[日本語]")
 (anchored-edited-window (t ((marker 2 t nil) (marker 6 t nil) (marker 2 t nil) (marker 4 t nil) (marker 4 t nil) (marker 6 t nil))) (t ((marker 2 t nil) (marker 6 t nil) (marker 2 t nil) (marker 4 t nil) (marker 4 t nil) (marker 6 t nil))) (nil ((marker 2 t nil) (marker 6 t nil) (marker 2 t nil) (marker 4 t nil) (marker 4 t nil) (marker 6 t nil))) (nil ((marker 2 t nil) (marker 6 t nil) (marker 2 t nil) (marker 4 t nil) (marker 4 t nil) (marker 6 t nil))))
 (folded-category-suffix-start (10 10 ((marker 6 t nil) (marker 10 t nil))) (10 10 ((marker 6 t nil) (marker 10 t nil))) (5 5 ((marker 1 t nil) (marker 5 t nil))))
+(folded-string-category-starter t 1 (1 4))
+(folded-string-category-starter nil 0 (0 4))

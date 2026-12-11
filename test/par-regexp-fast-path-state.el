@@ -197,3 +197,16 @@
                              (par-regexp-fast-path-search "\\c~日本語")
                              (let ((case-fold-search nil))
                                (par-regexp-fast-path-search "\\c~+日本語")))))
+
+(with-temp-buffer
+  (let ((table (make-category-table))
+        (text "AKſ後！"))
+    (define-category ?~ "Fixture category" table)
+    (dolist (character '(?A ?K ?ſ ?後))
+      (aset table character (make-category-set "~")))
+    (set-category-table table)
+    (dolist (fold '(t nil))
+      (let* ((case-fold-search fold)
+             (start (string-match "\\c~+" text)))
+        (par-regexp-fast-path-row 'folded-string-category-starter fold start
+                                 (par-regexp-fast-path-registers))))))
