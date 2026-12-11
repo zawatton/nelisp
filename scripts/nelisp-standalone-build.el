@@ -28936,13 +28936,13 @@ bytes are written into a fresh 8-byte buffer instead."
                                                 (= (nl_word_payload key) (nl_word_payload buffer)))
                                            (seq (setq pair candidate)
                                                 (setq cell (nl_cons_cdr_ptr candidate)))
-                                         (setq locals (nl_cons_cdr_ptr locals)))))
+                                         (setq locals (nl_cons_cdr_ptr locals))))))
                                  (if (and cache-ok (/= pair 0) (/= pair cached))
                                      (seq (wf_dirty_escape) (vector-slot-set rv 3 pair)) 0)
                                  (if (= cell 0) dflt
                                    (if (/= (logand cell 7) 6) 0
                                      (if (/= (logand (ptr-read-u64 (- cell 6) 0) 831) 4) 0
-                                       (ptr-read-u64 (- cell 6) 16))))))))))))))))))))
+                                       (ptr-read-u64 (- cell 6) 16)))))))))))))))))))
     ;; varaccess: blv cache (set side).  GNU set_internal on a SYMBOL_LOCALIZED symbol whose blv already
     ;; holds the selected buffer's binding (data.c:1750-1800, `blv->where == buffer', no swap) stores
     ;; into that binding's value cell.  Here the cell is the CELL-SYMBOL paired with the selected buffer
