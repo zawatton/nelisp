@@ -1562,9 +1562,14 @@ serviced as well unless JUST-THIS-ONE requests isolated dispatch."
   "Wait on live process/network fds and optional INPUT-FD for SECONDS.
 Return t when an OS wait was performed, including a timeout.  A nil result
 asks the shared wait to use its raw delay on hosts without this syscall ABI.
-Linux x86-64 poll(2) storage is freed even when interrupted or unwound."
-  (when (and (eq system-type 'gnu/linux) (fboundp 'syscall-direct)
-             (fboundp 'alloc-bytes) (fboundp 'dealloc-bytes))
+Linux x86-64 poll(2) storage is released even when interrupted or unwound."
+  (when (and (eq system-type 'gnu/linux)
+             (boundp 'system-configuration)
+             (string-prefix-p "x86_64" system-configuration)
+             (fboundp 'syscall-direct)
+             (fboundp 'nl-ffi-memory-allocate)
+             (fboundp 'nl-ffi-memory-address)
+             (fboundp 'nl-ffi-memory-release))
     (let ((fds (and (integerp input-fd) (list input-fd))))
       (dolist (target (if (and process just-this-one) (list process)
                        (emacs-process--native-live-processes)))
@@ -1583,18 +1588,22 @@ Linux x86-64 poll(2) storage is freed even when interrupted or unwound."
         (push (aref process 2) fds))
       (when (and (fboundp 'emacs-process-events--all-fds) (not just-this-one))
         (setq fds (append (emacs-process-events--all-fds) fds)))
-      (let* ((count (length fds)) (size (max 8 (* count 8)))
-             (buf (alloc-bytes size 8)) (index 0))
-        (unwind-protect
-            (progn
-              (dolist (fd fds)
-                (ptr-write-u32 buf (* index 8) fd)
-                ;; events=POLLIN in the low short, revents=0 in the high short.
-                (ptr-write-u32 buf (+ (* index 8) 4) 1)
-                (setq index (1+ index)))
-              (syscall-direct 7 buf count (max 0 (ceiling (* seconds 1000))) 0 0 0))
-          (dealloc-bytes buf size 8)))
-      t)))
+      (when fds
+        (let* ((count (length fds)) (size (* count 8))
+               (owner (nl-ffi-memory-allocate size))
+               (buf nil) (index 0))
+          (unwind-protect
+              (progn
+                (setq buf (nl-ffi-memory-address owner))
+                (dolist (fd fds)
+                  (ptr-write-u32 buf (* index 8) fd)
+                  ;; events=POLLIN in the low short, revents=0 in the high short.
+                  (ptr-write-u32 buf (+ (* index 8) 4) 1)
+                  (setq index (1+ index)))
+                (syscall-direct 7 buf count
+                                (max 0 (ceiling (* seconds 1000))) 0 0 0))
+            (nl-ffi-memory-release owner))
+          t)))))
 
 (defun emacs-process--native-accept-until (processes budget-ms)
   "Compatibility helper: service PROCESSES through the shared wait."
