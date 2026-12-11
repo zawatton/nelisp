@@ -162,8 +162,6 @@ emacs-syntax-table--parse-interval
 emacs-syntax-table--parse-comment-action
 emacs-syntax-table--parse-ascii-run
 emacs-syntax-table--parse-comment-continuation
-emacs-syntax-table--parse-comment-pair
-emacs-syntax-table--parse-comment-pair-p
 emacs-syntax-table--parse-initial-state
 emacs-syntax-table--parse-non-ascii-code
 emacs-syntax-table--parse-prefix-action
