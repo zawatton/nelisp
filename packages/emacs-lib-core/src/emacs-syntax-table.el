@@ -532,33 +532,29 @@ Use the live conses so direct edits to a descriptor's code are visible."
 
 (defun emacs-syntax-table--parse-comment-continuation
     (raw code pending start-pair incomment style scstart escape commentstop)
-  "Update the continuation for a significant character inside a comment."
-  (let (afterq quoted-syntax done)
-    (pcase (emacs-syntax-table--parse-comment-action
-            raw code pending start-pair incomment style)
-      ('end
-       (if (and (integerp incomment) (> incomment 1))
-           (setq incomment (1- incomment))
-         (setq incomment nil scstart nil style nil raw 0)
-         (setq done (eq commentstop 'syntax-table))))
-      ('nested (setq incomment (1+ incomment)))
-      ('escape (when escape (setq afterq t quoted-syntax raw)))
-      ('pending (setq quoted-syntax raw)))
-    (vector incomment style raw scstart afterq quoted-syntax done)))
+  "Return a comment continuation change, or nil to keep the current state."
+  (let ((action (emacs-syntax-table--parse-comment-action
+                 raw code pending start-pair incomment style)))
+    (cond
+     ((eq action 'end)
+      (cond ((and (integerp incomment) (> incomment 1))
+             (vector (1- incomment) style raw scstart nil nil nil))
+            ((eq commentstop 'syntax-table) [nil nil 0 nil nil nil t])
+            (t [nil nil 0 nil nil nil nil])))
+     ((eq action 'nested) (vector (1+ incomment) style raw scstart nil nil nil))
+     ((and (eq action 'escape) escape) (vector incomment style raw scstart t raw nil))
+     ((eq action 'pending) (vector incomment style raw scstart nil raw nil)))))
 
 (defun emacs-syntax-table--parse-comment-pair-p (first second)
   "Return non-nil when FIRST and SECOND start a two-character comment."
   (and (/= (logand first 65536) 0) (/= (logand second 131072) 0)))
 
-(defun emacs-syntax-table--parse-comment-pair (raw pending nesting start)
+(defun emacs-syntax-table--parse-comment-pair (raw pending open start)
   "Describe the two-character comment starting at START.
-Undo the first delimiter's opening position in NESTING if necessary."
-  (let ((open (aref nesting 2)))
-    (when (and (= (logand pending 255) 4) open (= (car open) start))
-      (aset nesting 0 (1- (aref nesting 0)))
-      (aset nesting 2 (cdr open))))
-  (cons (emacs-syntax-table--parse-comment-style raw pending)
-        (if (= (logand (logior raw pending) 4194304) 0) t 1)))
+The first delimiter might already have opened a list in OPEN."
+  (vector (and (= (logand pending 255) 4) open (= (car open) start))
+          (emacs-syntax-table--parse-comment-style raw pending)
+          (if (= (logand (logior raw pending) 4194304) 0) t 1)))
 
 (defun emacs-syntax-table--parse-prefix-action (raw code tok-start stopbefore)
   "Determine whether a prefix ends the token or stops the parse."
@@ -570,27 +566,14 @@ Undo the first delimiter's opening position in NESTING if necessary."
                   (and (not tok-start) (memq code '(2 3 9 10)))))
          'stop)))
 
-(defun emacs-syntax-table--parse-paren (nesting code pos tok-start last-start)
-  "Update NESTING's depth, minimum and opening positions at POS.
-Return the start of the last completed expression, or nil after an opener."
-  (let ((depth (aref nesting 0)) (open (aref nesting 2)))
-    (if (= code 4)
-        (progn
-          (aset nesting 0 (1+ depth))
-          (aset nesting 2 (cons pos open))
-          nil)
-      (setq depth (1- depth))
-      (aset nesting 0 depth)
-      (when (< depth (aref nesting 1)) (aset nesting 1 depth))
-      (aset nesting 2 (cdr open))
-      (or (car open) (if (integerp tok-start) tok-start last-start)))))
-
 (defun emacs-syntax-table--parse-interval
     (region ascii tbl syntax-property offset end n scan
      comment-escape targetdepth stopbefore commentstop)
   "Scan REGION through END in the current syntax interval, updating SCAN."
   (let ((i (aref scan 0))
-        (nesting (vector (aref scan 1) (aref scan 2) (aref scan 3)))
+        (depth (aref scan 1))
+        (mindepth (aref scan 2))
+        (open (aref scan 3))
         (instr (aref scan 4))
         (incomment (aref scan 5))
         (comment-style (aref scan 6))
@@ -637,19 +620,23 @@ Return the start of the last completed expression, or nil after an opener."
           (setq done (eq commentstop 'syntax-table)))))
        (incomment
         ;; A trailing escape remains visible in the continuation.
-        (setq comment (emacs-syntax-table--parse-comment-continuation
+        (setq afterq nil
+              comment (emacs-syntax-table--parse-comment-continuation
                        raw code pending start-pair incomment comment-style scstart
-                       (or comment-escape (= (1+ i) n)) commentstop)
-              incomment (aref comment 0) comment-style (aref comment 1)
-              raw (aref comment 2) scstart (aref comment 3) afterq (aref comment 4)
-              quoted-syntax (aref comment 5) done (aref comment 6)))
+                       (or comment-escape (= (1+ i) n)) commentstop))
+        (when comment
+          (setq incomment (aref comment 0) comment-style (aref comment 1)
+                raw (aref comment 2) scstart (aref comment 3) afterq (aref comment 4)
+                quoted-syntax (aref comment 5) done (aref comment 6))))
        (start-pair
         ;; syntax.c scan_sexps_forward looks ahead from a comment-start
         ;; first character, so an open paren that begins "{-" never
         ;; opened a list; undo the depth this scan gave it.
         (setq tok-start nil scstart (1- abs)
-              comment (emacs-syntax-table--parse-comment-pair raw pending nesting scstart)
-              comment-style (car comment) incomment (cdr comment))
+              comment (emacs-syntax-table--parse-comment-pair raw pending open scstart)
+              comment-style (aref comment 1) incomment (aref comment 2))
+        (when (aref comment 0)
+          (setq depth (1- depth) open (cdr open)))
         (when commentstop (setq done t)))
        ((and (>= raw 0) (< raw 4) (not stopbefore))
         ;; Plain separators and word constituents carry no flags.  Resolve
@@ -677,10 +664,15 @@ Return the start of the last completed expression, or nil after an opener."
           (setq afterq t quoted-syntax raw)
           (unless tok-start (setq tok-start abs)))
          ((memq code '(4 5))
-          (setq last-start (emacs-syntax-table--parse-paren
-                            nesting code abs tok-start last-start)
-                last-sexp last-start tok-start nil
-                done (and targetdepth (= (aref nesting 0) targetdepth))))
+          (if (= code 4)
+              (setq depth (1+ depth) open (cons abs open)
+                    last-sexp nil last-start nil tok-start nil)
+            (when (integerp tok-start) (setq last-start tok-start))
+            (setq tok-start nil depth (1- depth))
+            (when (< depth mindepth) (setq mindepth depth))
+            (setq last-start (or (car open) last-start)
+                  last-sexp last-start open (cdr open)))
+          (setq done (and targetdepth (= depth targetdepth))))
          ((memq code '(2 3))
           (unless tok-start (setq tok-start abs))
           (when (and (null syntax-property) (< raw 16))
@@ -704,8 +696,7 @@ Return the start of the last completed expression, or nil after an opener."
                  (not start-pair) (/= (logand raw 327680) 0))
         (setq quoted-syntax raw))
       (unless done (setq i (1+ i))))
-    (vector i (aref nesting 0) (aref nesting 1) (aref nesting 2)
-            instr incomment comment-style afterq
+    (vector i depth mindepth open instr incomment comment-style afterq
             last-sexp last-start scstart tok-start quoted-syntax
             (if (eq done t) (1+ abs) done))))
 
