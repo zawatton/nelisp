@@ -139,8 +139,8 @@ primitive to distinguish standalone execution from host Emacs."
 (defun emacs-minibuffer-builtins--obarray-command-completions (string function)
   "Return command completions for STRING, or 1 if it needs character comparison."
   ;; The walker calls this closure only when it cannot inspect the function
-  ;; cell directly.  A Lisp callback can change the completion settings or the
-  ;; predicate, so tell the walker whether it can still use the direct path.
+  ;; cell directly. A Lisp callback can change the completion settings, so
+  ;; tell the walker whether it can still use the direct path.
   (let ((request (vector nil t nelisp--command-implementation-specs
                          nelisp--commandp-keys)))
     (aset request 0
@@ -148,11 +148,10 @@ primitive to distinguish standalone execution from host Emacs."
             (let ((name (symbol-name symbol)))
               (prog1
                   (and (emacs-minibuffer-builtins--completion-match-p string name)
-                       (commandp symbol)
+                       (funcall function symbol)
                        name)
                 (aset request 1 (and (null completion-ignore-case)
-                                     (null completion-regexp-list)
-                                     (eq function (symbol-function 'commandp))))
+                                     (null completion-regexp-list)))
                 (aset request 2 nelisp--command-implementation-specs)
                 (aset request 3 nelisp--commandp-keys)))))
     (nelisp--intern-table-symbols string t request)))
@@ -200,13 +199,20 @@ primitive to distinguish standalone execution from host Emacs."
          (initial (eq collection nelisp--initial-obarray))
          (filter (emacs-minibuffer-builtins--update-obarray-filter
                   (vector nil nil) string))
-         (commands (and initial (not try) (eq predicate 'commandp)
-                        (null completion-ignore-case)
-                        (null completion-regexp-list)
-                        (let ((function (symbol-function 'commandp)))
-                          (and (subrp function)
-                               (equal (subr-name function) "commandp")
-                               function))))
+         ;; GNU calls Fcommandp directly when the predicate is this symbol.
+         ;; Function objects and Lisp predicates use their ordinary dispatch.
+         (direct-commandp (eq predicate 'commandp))
+         (commandp-subr
+          (when direct-commandp
+            (let ((function (symbol-function 'commandp)))
+              (and (subrp function)
+                   (equal (subr-name function) "commandp")
+                   function))))
+         (commands (and commandp-subr initial (not try)
+                        (null completion-ignore-case) (null completion-regexp-list)))
+         (predicate (if direct-commandp
+                        (or commandp-subr #'nelisp--commandp-reference)
+                      predicate))
          (result
           (cond
            (commands

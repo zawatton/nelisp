@@ -45,3 +45,19 @@
               (prin1 (list (car entry) fold (sort names #'string<)))
               (terpri)))))
     (dolist (symbol symbols) (unintern symbol obarray))))
+
+(let* ((name (intern "par-obarray-commandp-forw"))
+       (commandp-binding (symbol-function 'commandp))
+       (completion-regexp-list '("\\`par-obarray-commandp-\\(forw\\)\\'"))
+       (completion-ignore-case nil))
+  (fset name (lambda () (interactive)))
+  (unwind-protect
+      (progn
+        (fset 'commandp (lambda (&rest _) nil))
+        (prin1 (list 'direct-commandp
+                     (all-completions "" obarray #'commandp)
+                     (try-completion "par-obarray-commandp-" obarray #'commandp)
+                     (all-completions "" obarray (lambda (symbol) (commandp symbol)))))
+        (terpri))
+    (fset 'commandp commandp-binding)
+    (unintern name obarray)))
