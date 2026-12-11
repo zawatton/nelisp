@@ -40,7 +40,19 @@
         (setq command (if (fboundp command)
                           (symbol-function command)
                         nil)))
-      (or modes (emacs-cc-command-modes-1--literal command)))))
+      (or modes
+          (cond
+           ((byte-code-function-p command)
+            ;; As in GNU data.c, bytecode slot 5 contains [SPEC MODES]
+            ;; when the command declares modes.
+            (when (> (length command) 5)
+              (let ((spec (aref command 5)))
+                (when (and (vectorp spec) (> (length spec) 1))
+                  (aref spec 1)))))
+           ((autoloadp command)
+            (let ((metadata (nth 3 command)))
+              (and (consp metadata) metadata)))
+           (t (emacs-cc-command-modes-1--literal command)))))))
 
 (provide 'emacs-cc-command-modes-1)
 ;;; emacs-cc-command-modes-1.el ends here
