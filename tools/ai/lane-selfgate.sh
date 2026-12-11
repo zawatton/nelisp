@@ -217,6 +217,22 @@ if grep -q $'^ldsw\t' tools/ai/selfgate/ir-baseline.tsv; then
       </dev/null > "$work/ldsw.log" 2>&1 )
   grep -qx 'LDSW-READY' "$work/ldsw.log" || fail "ir: could not compile the ldsw fixture"
 fi
+if grep -q $'^bcm\t' tools/ai/selfgate/ir-baseline.tsv; then
+  bcm_dir=$work/bcm
+  export SELFGATE_BCM_ELC=$bcm_dir/bytecode-mode-line-fixture.elc
+  mkdir -p "$bcm_dir/home" "$bcm_dir/tmp"
+  cp bench/census/bytecode-mode-line-fixture.el "$bcm_dir/bytecode-mode-line-fixture.el"
+  if ( ulimit -v 8388608
+       HOME="$bcm_dir/home" TMPDIR="$bcm_dir/tmp" taskset -c "${cpus%%[,-]*}" \
+         "$emacs" -Q --batch \
+         --eval "(progn (require 'bytecomp) (setq byte-compile-error-on-warn t) (unless (byte-compile-file \"$bcm_dir/bytecode-mode-line-fixture.el\") (kill-emacs 1)))" \
+         > "$bcm_dir/compile.log" 2>&1 ) && [ -s "$SELFGATE_BCM_ELC" ]; then
+    note "ok bcm fixture compiled with $emacs"
+  else
+    fail "ir: could not compile the bcm fixture with GNU Emacs"
+    cat "$bcm_dir/compile.log" >&2
+  fi
+fi
 irtab=$work/ir.tsv; : > "$irtab"
 while IFS=$'\t' read -r row n baseline policy; do
   case "$row" in ''|'#'*) continue;; esac

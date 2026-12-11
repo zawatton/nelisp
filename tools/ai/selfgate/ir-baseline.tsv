@@ -154,3 +154,6 @@ nccc	30	312936	verify
 ram	1	586127072	verify
 # Org agenda on r110: one extra weekly view over two warmed synthetic files.
 oag	1	470093089	verify
+
+# GNU 31.1 mode-line bytecode on r110, after one checked warmup round.
+bcm	1000	6853338	verify
