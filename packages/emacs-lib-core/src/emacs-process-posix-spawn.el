@@ -79,14 +79,17 @@ or environment string separately.  The dynamic owner list bounds lifetime."
   "Build the child environment, correcting an existing PWD for DIRECTORY."
   (if (not directory)
       process-environment
-    (let ((pwd (getenv "PWD"))
-          (entries process-environment)
-          environment)
+    (let* ((entries process-environment)
+           (effective (if (fboundp 'nelisp--env-effective)
+                          (nelisp--env-effective entries)
+                        (emacs-process-posix--environment-alist entries)))
+           (pwd-cell (assoc "PWD" effective))
+           environment)
       (while (and (consp entries) (stringp (car entries)))
         (let ((entry (pop entries)))
           (unless (or (equal entry "PWD") (string-prefix-p "PWD=" entry))
             (push entry environment))))
-      (when pwd
+      (when (and pwd-cell (cdr pwd-cell))
         (push (concat "PWD=" (directory-file-name directory)) environment))
       (nreverse environment))))
 
@@ -258,6 +261,177 @@ or environment string separately.  The dynamic owner list bounds lifetime."
 
 (defvar emacs-process-posix--discard-symbols nil
   "Resolved glibc spawn symbols, keyed by the current runtime environment.")
+
+(defun emacs-process-posix--resolve-capture-symbols ()
+  "Return the cached glibc symbols needed by the synchronous capture path."
+  (when (and (eq system-type 'gnu/linux)
+             (string-prefix-p "x86_64" system-configuration)
+             (fboundp 'ptr-call) (boundp 'nelisp--initial-environment))
+    (unless (and (eq (car emacs-process-posix--discard-symbols)
+                     nelisp--initial-environment)
+                 (vectorp (cdr emacs-process-posix--discard-symbols))
+                 (>= (length (cdr emacs-process-posix--discard-symbols)) 10))
+      ;; Cold boot replaces this list. Never keep addresses from the
+      ;; process that produced a dump.
+      (setq emacs-process-posix--discard-symbols
+            (cons nelisp--initial-environment
+                  (ignore-errors
+                    (require 'nl-ffi)
+                    (let* ((lib (nl-ffi--dlopen "libc.so.6"))
+                           (addresses
+                            (mapcar (lambda (name) (nl-ffi--dlsym lib name))
+                                    '("posix_spawn"
+                                      "posix_spawn_file_actions_init"
+                                      "posix_spawn_file_actions_addopen"
+                                      "posix_spawn_file_actions_adddup2"
+                                      "posix_spawn_file_actions_destroy"
+                                      "environ"
+                                      "posix_spawn_file_actions_addclose"
+                                      "posix_spawnattr_init"
+                                      "posix_spawnattr_setflags"
+                                      "posix_spawnattr_destroy"))))
+                      (unless (memq 0 addresses) (vconcat addresses)))))))
+    (cdr emacs-process-posix--discard-symbols)))
+
+(defun emacs-process-posix--effective-environment (entries)
+  "Return ENTRIES reduced according to `process-environment' semantics.
+First assignments win; bare names remove the variable from the child."
+  (let ((cells (if (fboundp 'nelisp--env-effective)
+                   (nelisp--env-effective entries)
+                 (emacs-process-posix--environment-alist entries)))
+        (result nil))
+    (dolist (cell cells)
+      (when (cdr cell)
+        (push (concat (car cell) "=" (cdr cell)) result)))
+    (nreverse result)))
+
+(defun emacs-process-posix--environment-alist (entries)
+  "Return first-wins (NAME . VALUE) cells for environment ENTRIES."
+  (let ((result nil))
+    (dolist (entry entries)
+      (when (stringp entry)
+        (let* ((separator (string-match "=" entry))
+               (name (if separator (substring entry 0 separator) entry)))
+          (unless (assoc name result)
+            (push (cons name (and separator
+                                  (substring entry (1+ separator))))
+                  result)))))
+    (nreverse result)))
+
+(defun emacs-process-posix-spawn-capture
+    (program args &optional directory discard-stderr)
+  "Spawn PROGRAM with ARGS and return its native process vector.
+Return nil when libc spawn is unavailable. The vector uses the same layout
+as `nelisp-process-start' so the caller retains its existing read/wait path.
+This path is limited to the current directory and default stdin. DIRECTORY
+is used only to set the child's PWD environment entry. When DISCARD-STDERR
+is non-nil, route fd 2 to /dev/null instead of the output pipe."
+  (when-let* ((symbols (emacs-process-posix--resolve-capture-symbols))
+              (_ (and (>= (length symbols) 10) t)))
+    (emacs-process-posix--retry-memory-releases)
+    (let ((emacs-process-posix--spawn-memory nil)
+          (emacs-process-posix--spawn-arena nil)
+          (readfd -1) (writefd -1) (child -1) (status-ptr nil)
+          (handed-off nil)
+          (actions-ready nil) (actions-ptr nil) (actions nil) (proc nil)
+          (attrs-ready nil) (attrs-valid nil) (attrs-ptr nil))
+      (unwind-protect
+          (let* ((pair-ptr (emacs-process-posix--allocate 8))
+                 (pid-ptr (emacs-process-posix--allocate 8))
+                 (_status-ptr (setq status-ptr (emacs-process-posix--allocate 8)))
+                 (_actions (setq actions-ptr (emacs-process-posix--allocate 80)
+                                 actions actions-ptr))
+                 (_attrs (setq attrs-ptr (emacs-process-posix--allocate 336)))
+                 (_proc (setq proc (vector 1886547811 0 -1 0 -1 -1)))
+                 (argv (emacs-process-posix--string-vector (cons program args)))
+                 (null-file (emacs-process-posix--cstring "/dev/null"))
+                 ;; Reuse libc's vector only when both Lisp environment and
+                 ;; PWD match startup; otherwise preserve dynamic bindings.
+                 (environment (if directory
+                                  (emacs-process-posix--environment directory)
+                                process-environment))
+                 (envp (if (and (boundp 'nelisp--initial-environment)
+                                (equal environment nelisp--initial-environment)
+                                (or (not directory)
+                                    (equal (getenv "PWD")
+                                           (directory-file-name directory))))
+                           (ptr-read-u64 (aref symbols 5) 0)
+                         (emacs-process-posix--string-vector
+                          (emacs-process-posix--effective-environment
+                           environment))))
+                 (spawn-error nil))
+            (unless (= (syscall-direct 293 pair-ptr 524288 0 0 0 0) 0)
+              (error "Cannot create process output pipe"))
+            (let ((pair (ptr-read-u64 pair-ptr 0)))
+              (setq readfd (logand pair #xffffffff)
+                    writefd (ash pair -32)))
+            ;; The file actions below assume pipe fds are above stdio.
+            ;; If the parent had a closed standard fd, restore it by closing
+            ;; the pipe ends and let the established backend handle the call.
+            (when (or (<= readfd 2) (<= writefd 2))
+              (syscall-direct 3 readfd 0 0 0 0 0)
+              (syscall-direct 3 writefd 0 0 0 0 0)
+              (setq readfd -1 writefd -1))
+            (when (and (>= readfd 3)
+                       (= (ptr-call (aref symbols 1) actions 0 0 0 0 0) 0))
+              (setq actions-ready t)
+              (unless (and (= (ptr-call (aref symbols 2) actions 0 null-file 0 0 0) 0)
+                           (= (ptr-call (aref symbols 3) actions writefd 1 0 0 0) 0)
+                           (if discard-stderr
+                               (= (ptr-call (aref symbols 2) actions 2 null-file 1 0 0) 0)
+                             (= (ptr-call (aref symbols 3) actions writefd 2 0 0 0) 0))
+                           (= (ptr-call (aref symbols 6) actions readfd 0 0 0 0) 0)
+                           (= (ptr-call (aref symbols 6) actions writefd 0 0 0 0) 0))
+                (setq actions nil)))
+            (when (= (ptr-call (aref symbols 7) attrs-ptr 0 0 0 0 0) 0)
+              (setq attrs-ready t)
+              (setq attrs-valid
+                    (= (ptr-call (aref symbols 8) attrs-ptr #x80 0 0 0 0) 0)))
+            (when (and actions-ready actions attrs-valid (> envp 0))
+              (let ((inhibit-quit t))
+                (setq spawn-error
+                      (ptr-call (aref symbols 0) pid-ptr
+                                (ptr-read-u64 argv 0) actions attrs-ptr argv envp))
+                (when (and (integerp spawn-error) (= spawn-error 0))
+                  (setq child (ptr-read-u32 pid-ptr 0))))
+              (when actions-ready
+                (ptr-call (aref symbols 4) actions 0 0 0 0 0)
+                (setq actions-ready nil))
+              (when attrs-ready
+                (ptr-call (aref symbols 9) attrs-ptr 0 0 0 0 0)
+                (setq attrs-ready nil attrs-valid nil)))
+              (when (and spawn-error (= spawn-error 0))
+                (syscall-direct 3 writefd 0 0 0 0 0)
+                (setq writefd -1)
+                (aset proc 1 child)
+                (aset proc 2 readfd)
+                (setq handed-off t))
+            (when (and spawn-error (/= spawn-error 0))
+              (pcase spawn-error
+                (2 (signal 'file-missing
+                           (list "Doing vfork"
+                                 "No such file or directory" program)))
+                (13 (signal 'permission-denied
+                            (list "Doing vfork"
+                                  "Permission denied" program)))
+                (_ (signal 'file-error
+                           (list "Spawning program"
+                                 (format "errno %d" spawn-error) program)))))
+            (and handed-off proc))
+        (when actions-ready
+          (ignore-errors (ptr-call (aref symbols 4) actions-ptr 0 0 0 0 0)))
+        (when attrs-ready
+          (ignore-errors (ptr-call (aref symbols 9) attrs-ptr 0 0 0 0 0)))
+        (when (and (> child 0) (not handed-off))
+          (syscall-direct 62 child 9 0 0 0 0)
+          (let ((waited -4))
+            (while (= waited -4)
+              (setq waited (syscall-direct 61 child status-ptr 0 0 0 0))))
+          (setq child -1))
+        (when (and (not handed-off) (>= readfd 0))
+          (syscall-direct 3 readfd 0 0 0 0 0))
+        (when (>= writefd 0) (syscall-direct 3 writefd 0 0 0 0 0))
+        (emacs-process-posix--release-memory emacs-process-posix--spawn-memory)))))
 
 (defun emacs-process-posix-spawn-discard (program args)
   "Run PROGRAM with ARGS and all three standard descriptors on /dev/null.

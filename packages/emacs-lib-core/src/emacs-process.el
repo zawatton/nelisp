@@ -1082,45 +1082,60 @@ On Linux x86-64 use a blocking pipe and drain it before waiting, so the
 child can write more than the pipe capacity. Other platforms use their
 existing wait and drain order."
   (let* ((cwd (emacs-process--sync-cwd))
+         (spawn-directory cwd)
+         ;; Resolve once and preserve GNU's permission error for non-executables.
          (program (emacs-process--resolve-required-program program))
          ;; The native pipe already provides merged output. For a child in
          ;; the current OS directory we can use it without executing a shell.
          (cwd (if (and cwd (eq system-type 'gnu/linux)
                        (fboundp 'nelisp--syscall-readlink)
                        (let ((directory (directory-file-name cwd)))
-                         (and (equal directory (getenv "PWD"))
-                              (equal directory (nelisp--syscall-readlink "/proc/self/cwd")))))
+                         (equal directory (nelisp--syscall-readlink "/proc/self/cwd"))))
                   nil cwd))
+         ;; The libc path is safe only for direct execution with the current
+         ;; directory, default stdin and merged output. Everything else keeps
+         ;; the established pipe backend and its redirection behavior.
          (command (emacs-process--call-process-command
                    program infile destination args cwd))
          (raw (or (emacs-process--call-process-target-file destination)
                   (memq coding-system-for-read '(no-conversion binary))))
-         (proc (apply #'nelisp-process-start command)))
-    (unwind-protect
-        (progn
-          (when (fboundp 'nelisp-process-close-stdin)
-            (nelisp-process-close-stdin proc))
-          (let* ((blocking
-                  (and (eq system-type 'gnu/linux)
-                       (string-prefix-p "x86_64" system-configuration)
-                       (emacs-process--native-process-p proc)
-                       (let* ((fd (aref proc 2))
-                              (flags (syscall-direct 72 fd 3 0 0 0 0)))
-                         ;; fcntl(F_GETFL), then F_SETFL without O_NONBLOCK.
-                         (and (>= flags 0)
-                              (= 0 (syscall-direct
-                                    72 fd 4 (logand flags (lognot 2048)) 0 0 0))))))
-                 (rc (unless blocking (nelisp-process-wait proc)))
-                 (chunks nil)
-                 chunk)
-            (while (setq chunk (nelisp-process-read-output proc 8192 raw))
-              (push chunk chunks))
-            (when blocking (setq rc (nelisp-process-wait proc)))
-            (cons (if (integerp rc) rc 0)
-                  (if (cdr chunks) (apply #'concat (nreverse chunks))
-                    (or (car chunks) "")))))
-      (when (fboundp 'nelisp-process-delete)
-        (nelisp-process-delete proc)))))
+         (discard-stderr
+          (and (emacs-process--destination-list-p destination)
+               (not (eq (car destination) :file))
+               (null (emacs-process--call-process-stderr-destination destination))))
+         (fast-proc
+          (and (null infile) (null cwd)
+               (or (not (emacs-process--destination-list-p destination))
+                   discard-stderr)
+               (fboundp 'emacs-process-posix-spawn-capture)
+               (funcall 'emacs-process-posix-spawn-capture
+                        program args spawn-directory discard-stderr)))
+         (proc (or fast-proc (apply #'nelisp-process-start command))))
+      (unwind-protect
+          (progn
+            (when (fboundp 'nelisp-process-close-stdin)
+              (nelisp-process-close-stdin proc))
+            (let* ((blocking
+                    (and (eq system-type 'gnu/linux)
+                         (string-prefix-p "x86_64" system-configuration)
+                         (emacs-process--native-process-p proc)
+                         (let* ((fd (aref proc 2))
+                                (flags (syscall-direct 72 fd 3 0 0 0 0)))
+                           ;; fcntl(F_GETFL), then F_SETFL without O_NONBLOCK.
+                           (and (>= flags 0)
+                                (= 0 (syscall-direct
+                                      72 fd 4 (logand flags (lognot 2048)) 0 0 0))))))
+                   (rc (unless blocking (nelisp-process-wait proc)))
+                   (chunks nil)
+                   chunk)
+              (while (setq chunk (nelisp-process-read-output proc 8192 raw))
+                (push chunk chunks))
+              (when blocking (setq rc (nelisp-process-wait proc)))
+              (cons (if (integerp rc) rc 0)
+                    (if (cdr chunks) (apply #'concat (nreverse chunks))
+                      (or (car chunks) "")))))
+        (when (fboundp 'nelisp-process-delete)
+          (nelisp-process-delete proc)))))
 
 (defun emacs-process--standalone-call-process (program infile destination args)
   "Run PROGRAM synchronously and insert its output per DESTINATION.
@@ -1189,14 +1204,40 @@ temporary buffer and `call-process'."
   "Resolve PROGRAM or signal the GNU `call-process' search error."
   (unless (stringp program)
     (signal 'wrong-type-argument (list 'stringp program)))
-  (or (if (emacs-process--program-name-absolute-p program)
-          (and (file-exists-p program) program)
-        (if (fboundp 'executable-find)
-            (executable-find program)
-          (let ((resolved (emacs-process--resolve-program program)))
-            (and (file-exists-p resolved) resolved))))
-      (signal 'file-missing
-              (list "Searching for program" "No such file or directory" program))))
+  (if (emacs-process--program-name-absolute-p program)
+      (cond
+       ((and (file-exists-p program) (file-executable-p program)) program)
+       ((file-exists-p program)
+        (signal 'permission-denied
+                (list "Doing vfork" "Permission denied" program)))
+       (t (signal 'file-missing
+                  (list "Searching for program"
+                        "No such file or directory" program))))
+    (let ((resolved (and (fboundp 'executable-find)
+                         (executable-find program))))
+      (or resolved
+          (let ((non-executable
+                 (and (eq system-type 'gnu/linux)
+                      (catch 'candidate
+                        (dolist (directory exec-path)
+                          (let ((candidate (expand-file-name program directory)))
+                            (when (and (file-exists-p candidate)
+                                       (not (file-executable-p candidate)))
+                              (throw 'candidate candidate))))))))
+            (if non-executable
+                (signal 'permission-denied
+                        (list "Searching for program" "Permission denied"
+                              program))
+              (if (not (fboundp 'executable-find))
+                  (let ((fallback (emacs-process--resolve-program program)))
+                    (if (and fallback (file-executable-p fallback))
+                        fallback
+                      (signal 'file-missing
+                              (list "Searching for program"
+                                    "No such file or directory" program))))
+                (signal 'file-missing
+                        (list "Searching for program"
+                              "No such file or directory" program)))))))))
 
 (defvar emacs-process--region-input-counter 0
   "Counter used to name `call-process-region' temporary input files.")
@@ -1329,8 +1370,11 @@ chance to handle the operation, matching the `files.el' convention."
                         handler-file 'process-file))))
     (if handler
         (apply handler 'process-file program infile destination display args)
-      (apply #'emacs-process-call-process
-             program infile destination display args))))
+      (if (and (or (emacs-standalone-mode-p) (fboundp 'nelisp--repr))
+               (fboundp 'call-process))
+          (apply #'call-process program infile destination display args)
+        (apply #'emacs-process-call-process
+               program infile destination display args)))))
 
 (defun emacs-process-start-file-process (name buffer program &rest program-args)
   "Start PROGRAM asynchronously, with file-name-handler dispatch on
