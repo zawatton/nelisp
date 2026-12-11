@@ -31,19 +31,24 @@
         (dolist (entry '((literal . "forw") (group . "\\(forw\\)")))
           (dolist (fold '(nil t))
             (let* ((completion-regexp-list (list (cdr entry)))
-                   (completion-ignore-case fold)
-                   (candidates
-                    (all-completions
-                     "" obarray
-                     (lambda (symbol)
-                       (and (commandp symbol)
-                            (command-completion-default-include-p symbol (current-buffer))))))
-                   names)
-              (dolist (candidate candidates)
-                (let ((name (substring-no-properties candidate)))
-                  (when (gethash name shared) (push name names))))
-              (prin1 (list (car entry) fold (sort names #'string<)))
-              (terpri)))))
+                   (completion-ignore-case fold))
+              (dolist (predicate (list #'commandp
+                                       (lambda (symbol)
+                                         (and (commandp symbol)
+                                              (command-completion-default-include-p
+                                               symbol (current-buffer))))))
+                (let (names)
+                  (dolist (candidate (all-completions "" obarray predicate))
+                    (let ((name (substring-no-properties candidate)))
+                      (when (gethash name shared) (push name names))))
+                  (prin1 (list (if (eq predicate 'commandp) 'direct 'include)
+                               (car entry) fold (sort names #'string<)))
+                  (terpri))))))
+        (let ((completion-regexp-list '("forw"))
+              (completion-ignore-case nil))
+          (prin1 (list 'literal-prefix
+                       (all-completions "par-obarray-λ-" obarray #'commandp)))
+          (terpri)))
     (dolist (symbol symbols) (unintern symbol obarray))))
 
 (let* ((name (intern "par-obarray-commandp-forw"))
