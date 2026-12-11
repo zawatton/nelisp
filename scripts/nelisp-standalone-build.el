@@ -31248,41 +31248,50 @@ bytes are written into a fresh 8-byte buffer instead."
          ;; GNU Emacs pushes all fixed parameter slots before entering the
          ;; interpreter, filling omitted optionals with nil.  For &rest, the
          ;; final slot receives the arguments after the fixed slots.
-         (while (if (= done 0) (if (< initial-frame 0) 0 (< arg-index initial-slots)) 0)
-           (let* ((dst (+ mem (* arg-index 8))))
-             (seq
-              (if (and (= initial-rest 1) (= arg-index initial-maxargs))
-                  (if (> initial-argc initial-maxargs)
+         ;; Exact-arity fixed calls from the evaluator's WORD argument frame
+         ;; need no rest-list construction, optional nil fill, or source-shape
+         ;; dispatch.  The general path below remains the semantic reference.
+         (if (and (= done 0) (>= initial-frame 0) (= initial-rest 0)
+                  (> initial-words 0) (= initial-argc initial-maxargs))
+             (while (< arg-index initial-maxargs)
+               (seq (ptr-write-u64 (+ mem (* arg-index 8)) 0
+                                  (heap-read-u64 (+ initial-words (* arg-index 8)) 0))
+                    (setq arg-index (+ arg-index 1))))
+           (while (if (= done 0) (if (< initial-frame 0) 0 (< arg-index initial-slots)) 0)
+             (let* ((dst (+ mem (* arg-index 8))))
+               (seq
+                (if (and (= initial-rest 1) (= arg-index initial-maxargs))
+                    (if (> initial-argc initial-maxargs)
+                        (if (> initial-words 0)
+                            (let* ((k (- initial-argc 1)))
+                              (while (>= k initial-maxargs)
+                                (seq (ptr-write-u64
+                                      dst 0 (wf_bytecode_w_cons2
+                                             (heap-read-u64 (+ initial-words (* k 8)) 0)
+                                             (heap-read-u64 dst 0)))
+                                     (setq k (- k 1)))))
+                          (if (> initial-frame 0)
+                              (seq (wf_write_nil (+ (wf_bytecode_scratch curfp) 96))
+                                   (wf_bytecode_build_args
+                                    initial-frame initial-maxargs
+                                    (- initial-argc initial-maxargs) (+ (wf_bytecode_scratch curfp) 96))
+                                   (nl_val_clone_into (+ (wf_bytecode_scratch curfp) 96) dst))
+                            ;; The evaluator supplies a private argument spine
+                            ;; for calls and syntax tails for macro expansion.
+                            ;; Explicit apply detaches its caller's spread list.
+                            (if (= arg-index 0)
+                                (nl_val_clone_into arg-cursor dst)
+                              (ptr-write-u64 dst 0 arg-cursor))))
+                      (ptr-write-u64 dst 0 3))
+                  (if (< arg-index initial-argc)
                       (if (> initial-words 0)
-                          (let* ((k (- initial-argc 1)))
-                            (while (>= k initial-maxargs)
-                              (seq (ptr-write-u64
-                                    dst 0 (wf_bytecode_w_cons2
-                                           (heap-read-u64 (+ initial-words (* k 8)) 0)
-                                           (heap-read-u64 dst 0)))
-                                   (setq k (- k 1)))))
+                          (ptr-write-u64 dst 0 (heap-read-u64 (+ initial-words (* arg-index 8)) 0))
                         (if (> initial-frame 0)
-                            (seq (wf_write_nil (+ (wf_bytecode_scratch curfp) 96))
-                                 (wf_bytecode_build_args
-                                  initial-frame initial-maxargs
-                                  (- initial-argc initial-maxargs) (+ (wf_bytecode_scratch curfp) 96))
-                                 (nl_val_clone_into (+ (wf_bytecode_scratch curfp) 96) dst))
-                          ;; The evaluator supplies a private argument spine
-                          ;; for calls and syntax tails for macro expansion.
-                          ;; Explicit apply detaches its caller's spread list.
-                          (if (= arg-index 0)
-                              (nl_val_clone_into arg-cursor dst)
-                            (ptr-write-u64 dst 0 arg-cursor))))
-                    (ptr-write-u64 dst 0 3))
-                (if (< arg-index initial-argc)
-                    (if (> initial-words 0)
-                        (ptr-write-u64 dst 0 (heap-read-u64 (+ initial-words (* arg-index 8)) 0))
-                      (if (> initial-frame 0)
-                          (nl_val_clone_into (+ initial-frame (* arg-index 32)) dst)
-                        (seq (ptr-write-u64 dst 0 (heap-read-u64 (nl_word_payload arg-cursor) 0))
-                             (setq arg-cursor (heap-read-u64 (nl_word_payload arg-cursor) 8)))))
-                  (ptr-write-u64 dst 0 3)))
-              (setq arg-index (+ arg-index 1)))))
+                            (nl_val_clone_into (+ initial-frame (* arg-index 32)) dst)
+                          (seq (ptr-write-u64 dst 0 (heap-read-u64 (nl_word_payload arg-cursor) 0))
+                               (setq arg-cursor (heap-read-u64 (nl_word_payload arg-cursor) 8)))))
+                    (ptr-write-u64 dst 0 3)))
+                (setq arg-index (+ arg-index 1))))))
          ;; A dynamic-binding function binds its formals as events of
          ;; this activation, so every exit below unbinds them.
          (if (if (= done 0) (> formals 0) 0)
