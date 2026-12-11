@@ -75,11 +75,11 @@
 (defconst nelisp-standalone--toolchain-elc-libraries
   '("nelisp-heap-accessors" "nelisp-elf-write" "nelisp-static-linker"
     "nelisp-cc-runtime" "nelisp-aot-compiler" "nelisp-standalone-arena-rewrite"
-    "nelisp-cc-fxir-native")
+    "nelisp-cc-fxir-native" "nelisp-value-width")
   "Toolchain libraries loaded byte-compiled.")
 
 (defconst nelisp-standalone--toolchain-elc-compile-order
-  '("nelisp-aot-compiler" "nelisp-static-linker" "nelisp-elf-write"
+  '("nelisp-value-width" "nelisp-aot-compiler" "nelisp-static-linker" "nelisp-elf-write"
     "nelisp-cc-runtime" "nelisp-cc-fxir-native" "nelisp-heap-accessors"
     "nelisp-standalone-arena-rewrite")
   "Order in which one child compiles every toolchain library; see above.")
@@ -209,6 +209,7 @@ Records in `nelisp-standalone--toolchain-elc-status' which copy is used."
 (nelisp-standalone--toolchain-elc-setup)
 
 (require 'nelisp-heap-accessors)
+(require 'nelisp-value-width)
 (require 'nelisp-standalone-profiler)
 (require 'nelisp-cc-string-blocks)
 
@@ -252,6 +253,10 @@ Records in `nelisp-standalone--toolchain-elc-status' which copy is used."
 (require 'nelisp-aot-bytecode)
 (require 'nelisp-cc-eln-callback)
 (require 'nelisp-cc-eln-callback7)
+
+(defconst nelisp-standalone--word-bytes (nelisp-value-width-constant lp64 :word-bytes))
+(defconst nelisp-standalone--fixnum-min (nelisp-value-width-constant lp64 :fixnum-min))
+(defconst nelisp-standalone--fixnum-max (nelisp-value-width-constant lp64 :fixnum-max))
 
 (defconst nelisp-standalone--this-file
   (or load-file-name buffer-file-name)
@@ -5365,7 +5370,8 @@ it shares with cons and symbol blocks.")
       ;; The value, function, plist and name slots of a symbol whose mark bit is set.
       (let ((i 8))
         (seq (while (< i 40)
-               (seq (nl_gc_mark_word (heap-read-u64 box i)) (setq i (+ i 8))))
+               (seq (nl_gc_mark_word (heap-read-u64 box i))
+                    (setq i (+ i ,nelisp-standalone--word-bytes))))
              0)))
       ;; Clear every symbol_block cell's gcmarkbit (a mark phase without a
       ;; sweep).  An image dump's rank bits stay.
@@ -6601,7 +6607,8 @@ it shares with cons and symbol blocks.")
               (seq (if (= c 0) 0
                      (if (= (nl_cons_mark_cell c) 0) 0
                        (seq (nl_gc_mark_word (heap-read-u64 c 0))
-                            (nl_gc_mark_word (heap-read-u64 c 8)))))
+                            (nl_gc_mark_word
+                             (heap-read-u64 c ,nelisp-standalone--word-bytes)))))
                    1))
           ;; Doc 226 D9: mark_maybe_pointer's MEM_TYPE_SYMBOL case
           ;; (alloc.c:4932) through live_symbol_holding.
@@ -6616,7 +6623,7 @@ it shares with cons and symbol blocks.")
 
 (defconst nelisp-standalone--arena-source
   (append
-   '(seq
+   `(seq
     (defun nl_seq2 (_a b) b)
     (defun nl_align_up (n a) (logand (+ n (- a 1)) (- 0 a)))
     ;; BLOCK_TOTAL for a request of SIZE bytes: 16-byte header + object
@@ -7305,10 +7312,11 @@ it shares with cons and symbol blocks.")
       (if (= (logand v 7) 0) (heap-read-u8 v 0)
         (if (= (logand v 1) 1)
             (if (= (logand v 3) 1) 2 (if (= v 3) 0 1))
-          (if (= (logand v 7) 6) (logand (heap-read-u8 (- v 6) 0) 63)
+          (if (= (logand v 7) 6)
+              (logand (heap-read-u8 ,(nelisp-value-width-lp64-reference-address 'v 6) 0) 63)
             (if (= (logand v 7) 2) 7
               ;; The sole remaining class is a canonical string.
-              (if (< (heap-read-u64 (- v 4) 8) 0) 14 5))))))
+              (if (< (heap-read-u64 ,(nelisp-value-width-lp64-reference-address 'v 4) 8) 0) 14 5))))))
     ;; Word accessors (eval-core box migration): the container slot's own
     ;; tagged WORD, never a materialized 32-byte view, so reading an
     ;; immediate allocates nothing.  Classify with `nl_val_tag', read an
@@ -7331,19 +7339,22 @@ it shares with cons and symbol blocks.")
       (if (= (logand w 1) 1)
           (if (= (logand w 3) 1) (sar w 2) 0)
         (if (= (logand w 7) 4)
-            (let* ((header (- w 4)))
+            (let* ((header ,(nelisp-value-width-lp64-reference-address 'w 4)))
               (if (< (heap-read-u64 header 8) 0) header
                 (logior header 4611686018427387904)))
-          (if (= (logand w 7) 0) (heap-read-u64 w 8) (- w (logand w 6))))))
+          (if (= (logand w 7) 0) (heap-read-u64 w 8)
+            ,(nelisp-value-width-lp64-reference-address 'w '(logand w 6))))))
     (defun nl_word_data (w)
-      (if (= (logand w 7) 4) (heap-read-u64 (- w 4) 24)
+      (if (= (logand w 7) 4)
+          (,(nelisp-value-width-constant lp64 :pointer-heap-read)
+           ,(nelisp-value-width-lp64-reference-address 'w 4) 24)
       ;; Reader fast path: a legacy String/UnibyteStr view (tag byte 5 or 14,
       ;; the shape the native reader parses) keeps its data pointer at +16.
       ;; Same answer as the general arms below, in two loads and no kind scan.
       (if (if (= (logand w 7) 0)
               (let* ((k0 (heap-read-u8 w 0))) (if (= k0 5) 1 (= k0 14)))
             0)
-          (heap-read-u64 w 16)
+          (,(nelisp-value-width-constant lp64 :pointer-heap-read) w 16)
       ;; Legacy strings/symbols keep their physical +16 field. A compact
       ;; vectorlike or its physical view keeps flags in the backing header;
       ;; never cache those flags in a transient view.
@@ -7975,9 +7986,9 @@ it shares with cons and symbol blocks.")
                              (let* ((nm (nl_symname_word buf n)))
                                (if (= nm 0) 0
                                  (seq (ptr-write-u64 b 8 nm)
-                                      (nl_symobj_link mp nm (+ b 6) h)
-                                      (nl_symobj_cell_store mp buf n (+ b 6))
-                                      (+ b 6)))))))))))))))))
+                                      (nl_symobj_link mp nm ,(nelisp-value-width-lp64-reference-word 'b 6) h)
+                                      (nl_symobj_cell_store mp buf n ,(nelisp-value-width-lp64-reference-word 'b 6))
+                                      ,(nelisp-value-width-lp64-reference-word 'b 6)))))))))))))))))
     ;; The reader's and `intern''s hook: W is the WORD they answer.  An
     ;; interned symbol's view gets its object here, so the symbol is complete
     ;; when it is first used; any other value passes through.
@@ -24651,7 +24662,7 @@ above this defconst for the shadow-vs-delegate rationale.")
 ;; unrelated to the Phase B add/sub/mul core, and still reader-only since
 ;; it is only ever called from the reader's own decimal-token path.
 (defconst nelisp-standalone--applyfn-bignum-helpers
-  '(;; Multiply the (pre-sized, zero-initialised) LIMB_COUNT-limb array at
+  `(;; Multiply the (pre-sized, zero-initialised) LIMB_COUNT-limb array at
     ;; LIMB_PTR by small MUL (here always the token's radix, <= 16) and add
     ;; small CARRY0 (< radix), propagating carry across the WHOLE array in
     ;; place.  Any carry left over past the last limb is dropped -- the
@@ -24723,8 +24734,10 @@ above this defconst for the shadow-vs-delegate rationale.")
             0))
          (let* ((top (nl_bignum_top_limb scratch max))
                 (count (if (< top 0) 1 (+ top 1)))
-                (bound_hi (if (= neg 1) 536870912 536870911))
-                (bound_lo (if (= neg 1) 0 4294967295)))
+                (bound_hi (if (= neg 1) ,(ash (- nelisp-standalone--fixnum-min) -32)
+                            ,(ash nelisp-standalone--fixnum-max -32)))
+                (bound_lo (if (= neg 1) ,(logand (- nelisp-standalone--fixnum-min) #xffffffff)
+                            ,(logand nelisp-standalone--fixnum-max #xffffffff))))
            (if (= (nl_bignum_mag_le_bound scratch count bound_hi bound_lo) 1)
                (nl_bignum_write_int_w scratch count neg 0)
              (nl_bignum_write_w neg scratch count 0))))))
@@ -24757,8 +24770,10 @@ above this defconst for the shadow-vs-delegate rationale.")
             0))
          (let* ((top (nl_bignum_top_limb scratch max))
                 (count (if (< top 0) 1 (+ top 1)))
-                (bound_hi (if (= neg 1) 536870912 536870911))
-                (bound_lo (if (= neg 1) 0 4294967295)))
+                (bound_hi (if (= neg 1) ,(ash (- nelisp-standalone--fixnum-min) -32)
+                            ,(ash nelisp-standalone--fixnum-max -32)))
+                (bound_lo (if (= neg 1) ,(logand (- nelisp-standalone--fixnum-min) #xffffffff)
+                            ,(logand nelisp-standalone--fixnum-max #xffffffff))))
            (if (= (nl_bignum_mag_le_bound scratch count bound_hi bound_lo) 1)
                (nl_bignum_write_int_w scratch count neg 0)
              (nl_bignum_write_w neg scratch count 0))))))
@@ -24901,7 +24916,7 @@ bytes are written into a fresh 8-byte buffer instead."
                         nelisp-standalone--applyfn-bytecode-helpers))))
 
 (defconst nelisp-standalone--applyfn-bytecode-helpers
-  '((data-blob wf_bytecode_name_equal_bytes "equal" rodata)
+  `((data-blob wf_bytecode_name_equal_bytes "equal" rodata)
     (defun wf_bytecode_name_equal_addr () (data-addr wf_bytecode_name_equal_bytes))
     (defun wf_bytecode_set_positioned_value (env symbol value scratch)
       (let* ((original (wf_bytecode_w_view symbol scratch))
@@ -27636,11 +27651,11 @@ bytes are written into a fresh 8-byte buffer instead."
       (if (= (logand w 7) 0) w
         (nl_sexp_clone_into w scratch)))
     (defun wf_bytecode_w_store (mem index view)
-      (nl_val_clone_into view (+ mem (* index 8))))
+      (nl_val_clone_into view (+ mem (* index ,nelisp-standalone--word-bytes))))
     (defun wf_bytecode_w_fix (n)
       ;; The fixnum word of N, or -1 when N leaves the fixnum range.
-      (if (> n 2305843009213693951) -1
-        (if (< n -2305843009213693952) -1 (+ (shl n 2) 1))))
+      (if (> n ,nelisp-standalone--fixnum-max) -1
+        (if (< n ,nelisp-standalone--fixnum-min) -1 (+ (shl n 2) 1))))
     (defun wf_bytecode_w_out (w out)
       (if (= w 3) (seq (wf_write_nil out) 0)
         (if (= w 7) (seq (wf_write_t out) 0)
@@ -27682,8 +27697,10 @@ bytes are written into a fresh 8-byte buffer instead."
       (let* ((i (- n 1)))
         (while (>= i 0)
           (seq (ptr-write-u64 acc 0
-                 (wf_bytecode_w_cons2 (ptr-read-u64 mem (* (+ first i) 8))
-                                      (ptr-read-u64 acc 0)))
+                 (wf_bytecode_w_cons2
+                  (,(nelisp-value-width-constant lp64 :word-read) mem
+                   (* (+ first i) ,nelisp-standalone--word-bytes))
+                  (,(nelisp-value-width-constant lp64 :word-read) acc 0)))
                (setq i (- i 1)))))
       0)
     (defun wf_bytecode_w_unbound_p (env w)
