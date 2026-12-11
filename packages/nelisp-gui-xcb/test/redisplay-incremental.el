@@ -4755,7 +4755,7 @@ parse_tool_bar_item), so Cut/Copy follow the region without a rebuild."
 (ert-deftest gui-incremental/trace-includes-numeric-paint-breakdown ()
   (let* ((path (make-temp-name
                 (expand-file-name "redisplay-trace-" temporary-file-directory)))
-         (record (list 'short nil nil 0 0 0.0 0.0 0.0 0.0 nil
+         (record (list 'short nil nil 0 0 120.0 30.0 45.0 2.0 nil
                        0 0 0 0 nil 0 0 0 1.5 2.5 -1 3 nil nil
                        (list (list 0 1 1 '(1 23) 2.0 9))
                        23.0 24.0 25.0 26.0 27.0 28.0 29.0 30.0 24 1 2
@@ -4774,7 +4774,7 @@ parse_tool_bar_item), so Cut/Copy follow the region without a rebuild."
                 '((cursor-check 0 0.0 0 0.0)
                   (cursor-numbers 0 0.0 0 0.0 11.5)
                   (cursor-empty 0 0.0 0 0.0 0.0)))
-          (emacs-redisplay--trace-write path record 20.0 0 fields)
+          (emacs-redisplay--trace-write path record 160.0 0 fields)
           (with-temp-buffer
             (insert-file-contents path)
             (should
@@ -4798,6 +4798,8 @@ parse_tool_bar_item), so Cut/Copy follow the region without a rebuild."
                      nil t))
             (should (search-forward
                      "cursor_empty_ms=0.000" nil t))
+            (should (search-forward "rebuild_other_ms=43.000" nil t))
+            (should (search-forward "frame_other_ms=31.000" nil t))
             (should-not (search-forward "cursor_window_samples=" nil t))))
       (when (file-exists-p path) (delete-file path)))))
 
@@ -4823,6 +4825,62 @@ parse_tool_bar_item), so Cut/Copy follow the region without a rebuild."
      (string-match-p
       "\\`[a-z0-9_]+=\\-?[0-9]+\\(?:\\.[0-9]+\\)?\\'"
       "cursor_window_samples=((cursor-check 0 0.0))"))))
+
+(ert-deftest gui-incremental/ascii-glyphs-skip-character-width-call ()
+  (let ((width-calls 0)
+        (emacs-redisplay--pixel-cell-width nil)
+        (emacs-redisplay--glyph-run-state
+         (vector 'default 'default nil nil nil)))
+    (cl-letf (((symbol-function 'emacs-redisplay--char-width)
+               (lambda (char)
+                 (setq width-calls (1+ width-calls))
+                 (if (= char #x4e00) 2 1))))
+      (let ((ascii (emacs-redisplay--make-text-glyph ?a 1 'default nil nil nil)))
+        (should (= 1 (emacs-redisplay-glyph-width ascii)))
+        (should (= 0 width-calls)))
+      (let ((wide (emacs-redisplay--make-text-glyph #x4e00 2 'default nil nil nil)))
+        (should (= 2 (emacs-redisplay-glyph-width wide)))
+        (should (= 1 width-calls))))))
+
+(ert-deftest gui-incremental/ascii-font-metric-is-reused-per-glyph-run ()
+  (let* ((calls 0)
+         (emacs-redisplay--pixel-cell-width 8)
+         (nelisp-gui-pango--default-monospace-p t)
+         (emacs-redisplay--glyph-run-state
+          (vector 'default 'default nil :unmeasured nil)))
+    (cl-letf (((symbol-function 'emacs-redisplay--measure-pixel-font)
+               (lambda (&rest _args)
+                 (setq calls (1+ calls))
+                 (cons 8 "mono"))))
+      (let ((first (emacs-redisplay--make-text-glyph ?a 1 'default nil nil nil))
+            (second (emacs-redisplay--make-text-glyph ?b 2 'default nil nil nil))
+            (wide (emacs-redisplay--make-text-glyph #x4e00 3 'default nil nil nil)))
+        (should (= 2 calls))
+        (should (= 8 (emacs-redisplay-glyph-pixel-advance first)))
+        (should (= 8 (emacs-redisplay-glyph-pixel-advance second)))
+        (should (equal "mono" (emacs-redisplay-glyph-pixel-family second)))
+        (should (= 8 (emacs-redisplay-glyph-pixel-advance wide)))))))
+
+(ert-deftest gui-incremental/pango-row-builds-run-text-without-glyph-strings ()
+  (let* ((glyphs
+          (vector (emacs-redisplay--make-glyph :char ?a :face 'default
+                                               :width 1 :pixel-advance 8)
+                  (emacs-redisplay--make-glyph :char ?b :face 'default
+                                               :width 1 :pixel-advance 8)
+                  (emacs-redisplay--make-glyph :char ?c :face 'default
+                                               :width 1 :pixel-advance 8)))
+         (row (emacs-redisplay--make-glyph-row
+               :glyphs glyphs :used 3 :direction 'left-to-right))
+         (texts nil)
+         (nelisp-gui-pango--row-input nil)
+         (nelisp-gui-pango--region nil)
+         (nelisp-gui-pango-cell-width 8))
+    (cl-letf (((symbol-function 'nelisp-gui-pango-glyph-text)
+               (lambda (_glyph) (error "per-glyph text string used")))
+              ((symbol-function 'nelisp-gui-pango-run)
+               (lambda (_renderer text &rest _args) (push text texts))))
+      (nelisp-gui-pango-row 'renderer row 0 0 3))
+    (should (equal '("abc") (nreverse texts)))))
 
 (ert-deftest gui-incremental/pango-display-space-row-always-advances ()
   "Pango consumes cell-integral display glyphs instead of revisiting them."

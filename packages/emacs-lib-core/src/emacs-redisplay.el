@@ -4450,7 +4450,17 @@ text-property `mouse-face' by the same priority rule."
                 (emacs-redisplay-realize-face merged)))))))
 
 (defvar emacs-redisplay--glyph-run-state nil
-  "Resolved face state shared by characters in one property/overlay run.")
+  "Resolved face and lazy pixel metrics shared by one property/overlay run.")
+
+(defun emacs-redisplay--pixel-ascii-run-p (buffer)
+  "Whether printable ASCII in BUFFER shares the generic monospace advance."
+  (and emacs-redisplay--pixel-cell-width
+       (boundp 'nelisp-gui-pango--default-monospace-p)
+       (symbol-value 'nelisp-gui-pango--default-monospace-p)
+       (not (and buffer (boundp 'face-remapping-alist)
+                 (condition-case nil
+                     (buffer-local-value 'face-remapping-alist buffer)
+                   (error nil))))))
 
 (defun emacs-redisplay--glyph-run-face-state (buffer position face overlays)
   "Resolve face and mouse-face once for a stable run beginning at POSITION."
@@ -4463,7 +4473,11 @@ text-property `mouse-face' by the same priority rule."
     (emacs-redisplay--apply-overlay-face glyph overlays position)
     (vector (emacs-redisplay-glyph-face glyph)
             (emacs-redisplay-glyph-realized-face glyph)
-            (emacs-redisplay-glyph-mouse-face glyph))))
+            (emacs-redisplay-glyph-mouse-face glyph)
+            (if (emacs-redisplay--pixel-ascii-run-p buffer)
+                :unmeasured
+              nil)
+            nil)))
 
 (defun emacs-redisplay--make-text-glyph (char pos face display buffer overlays)
   "Make a rendering glyph at POS, honoring text and overlay FACE."
@@ -4476,7 +4490,9 @@ text-property `mouse-face' by the same priority rule."
              :realized-face (if run-state (aref run-state 1)
                               (emacs-redisplay-realize-face
                                (emacs-redisplay--region-face buffer pos face)))
-             :width (max 1 (emacs-redisplay--char-width char))
+             :width (max 1 (if (and (integerp char) (<= ?\s char) (<= char ?~))
+                               1
+                             (emacs-redisplay--char-width char)))
              :display-spec display
              :mouse-face (if run-state (aref run-state 2)
                            (emacs-redisplay--text-property-at
@@ -4484,7 +4500,22 @@ text-property `mouse-face' by the same priority rule."
     (unless run-state
       (emacs-redisplay--apply-overlay-face g overlays pos))
     (let* ((glyph-face (or (emacs-redisplay-glyph-face g) 'default))
-           (pixel-font (emacs-redisplay--measure-pixel-font char glyph-face buffer)))
+           (run-pixel-font
+            (and run-state (vectorp run-state) (> (length run-state) 4)
+                 (integerp char) (<= ?\s char) (<= char ?~)
+                 (or (eq (aref run-state 3) :unmeasured)
+                     (eq (aref run-state 3) t))))
+           (pixel-font
+            (if run-pixel-font
+                (if (eq (aref run-state 3) :unmeasured)
+                    (let ((metric
+                           (emacs-redisplay--measure-pixel-font
+                            ?M glyph-face buffer)))
+                      (aset run-state 3 t)
+                      (aset run-state 4 metric)
+                      metric)
+                  (aref run-state 4))
+              (emacs-redisplay--measure-pixel-font char glyph-face buffer))))
       (setf (emacs-redisplay-glyph-pixel-advance g) (car-safe pixel-font)
             (emacs-redisplay-glyph-pixel-family g) (cdr-safe pixel-font))
       (when emacs-redisplay--pixel-variable-row-height-p
@@ -8056,7 +8087,7 @@ marked so the XCB painter can repaint only their number columns."
                                   0.0 0.0 0.0 0 0 0 0
                                   0.0 0.0 0.0 0.0 0.0 0.0 0.0 0.0 0.0 0.0 0.0 0 nil 0 0 0]))
          (line
-                  (format "branch=%s reject=%s diff=%s rows=%d/%d shaped=%d rebuild_ms=%.3f builder_ms=%.3f font_ms=%.3f overlay_ms=%.3f paint_ms=%.3f number_paint_ms=%.3f scene_ms=%.3f mode_eval_ms=%.3f mode_paint_ms=%.3f header_eval_ms=%.3f header_paint_ms=%.3f toolbar_ms=%.3f menu_bar_ms=%.3f fringes_ms=%.3f scrollbar_ms=%.3f echo_ms=%.3f text_rows_ms=%.3f text_rows_count=%d gutter_only_paints=%d fringe_paints=%d cursor_ms=%.3f flush_ms=%.3f upload_bytes=%d upload_rects=%d frame_width=%d frame_height=%d shape_row=%d shape_code=%d variable=%d overlays=%d faces=%d prefix=%d ovmask=%d display=%d hidden=%d insert=%d remap=%d mode_key_ms=%.3f header_key_ms=%.3f mode_constructs=%s ml_fn=%s clear_ms=%.3f window_setup_ms=%.3f matrix_save_ms=%.3f damage_consume_ms=%.3f menu_ms=%.3f tooltip_ms=%.3f paint_other_ms=%.3f matrix_ms=%.3f fingerprint_ms=%.3f short_check_ms=%.3f cursor_check_ms=%.3f cursor_lines_ms=%.3f cursor_lookup_ms=%.3f cursor_hidden_ms=%.3f cursor_inputs_ms=%.3f cursor_spans_ms=%.3f cursor_guard_ms=%.3f cursor_refresh_ms=%.3f cursor_numbers_ms=%.3f cursor_update_ms=%.3f cursor_other_ms=%.3f gc_ms=%.3f gc_count=%d hi_site=%d hi_btick=%d hi_ctick=%d font_lookup_ms=%.3f face_realize_ms=%.3f overlay_string_ms=%.3f fallback_ms=%.3f shaping_ms=%.3f face_generation=%d font_cache_entries=%d font_cache_resets=%d cursor_number_fast_fallbacks=%d cursor_number_fallback_reasons=%s %s matrix_other_ms=%.3f source_key_ms=%.3f source_font_sig_ms=%.3f source_lookup_ms=%.3f source_value_ms=%.3f source_tokens_ms=%.3f source_rows_ms=%.3f source_plain_check_ms=%.3f source_line_total_ms=%.3f source_line_pre_value_ms=%.3f source_line_post_value_ms=%.3f source_explicit_direction_ms=%.3f source_bidi_enabled_ms=%.3f source_paragraph_direction_ms=%.3f pango_preflight_ms=%.3f pango_window_other_ms=%.3f\n"
+                  (format "branch=%s reject=%s diff=%s rows=%d/%d shaped=%d rebuild_ms=%.3f builder_ms=%.3f font_ms=%.3f overlay_ms=%.3f paint_ms=%.3f number_paint_ms=%.3f scene_ms=%.3f mode_eval_ms=%.3f mode_paint_ms=%.3f header_eval_ms=%.3f header_paint_ms=%.3f toolbar_ms=%.3f menu_bar_ms=%.3f fringes_ms=%.3f scrollbar_ms=%.3f echo_ms=%.3f text_rows_ms=%.3f text_rows_count=%d gutter_only_paints=%d fringe_paints=%d cursor_ms=%.3f flush_ms=%.3f upload_bytes=%d upload_rects=%d frame_width=%d frame_height=%d shape_row=%d shape_code=%d variable=%d overlays=%d faces=%d prefix=%d ovmask=%d display=%d hidden=%d insert=%d remap=%d mode_key_ms=%.3f header_key_ms=%.3f mode_constructs=%s ml_fn=%s clear_ms=%.3f window_setup_ms=%.3f matrix_save_ms=%.3f damage_consume_ms=%.3f menu_ms=%.3f tooltip_ms=%.3f paint_other_ms=%.3f matrix_ms=%.3f fingerprint_ms=%.3f short_check_ms=%.3f cursor_check_ms=%.3f cursor_lines_ms=%.3f cursor_lookup_ms=%.3f cursor_hidden_ms=%.3f cursor_inputs_ms=%.3f cursor_spans_ms=%.3f cursor_guard_ms=%.3f cursor_refresh_ms=%.3f cursor_numbers_ms=%.3f cursor_update_ms=%.3f cursor_other_ms=%.3f gc_ms=%.3f gc_count=%d hi_site=%d hi_btick=%d hi_ctick=%d font_lookup_ms=%.3f face_realize_ms=%.3f overlay_string_ms=%.3f fallback_ms=%.3f shaping_ms=%.3f face_generation=%d font_cache_entries=%d font_cache_resets=%d cursor_number_fast_fallbacks=%d cursor_number_fallback_reasons=%s %s matrix_other_ms=%.3f source_key_ms=%.3f source_font_sig_ms=%.3f source_lookup_ms=%.3f source_value_ms=%.3f source_tokens_ms=%.3f source_rows_ms=%.3f source_plain_check_ms=%.3f source_line_total_ms=%.3f source_line_pre_value_ms=%.3f source_line_post_value_ms=%.3f source_explicit_direction_ms=%.3f source_bidi_enabled_ms=%.3f source_paragraph_direction_ms=%.3f pango_preflight_ms=%.3f pango_window_other_ms=%.3f rebuild_other_ms=%.3f frame_other_ms=%.3f\n"
                   (nth 0 record) (or (nth 1 record) "-")
                   (or (mapconcat #'number-to-string (nth 2 record) ",") "-")
                   (nth 3 record) (nth 4 record) (or shaped 0)
@@ -8130,7 +8161,14 @@ marked so the XCB painter can repaint only their number columns."
                   (if (> (length (or (nth 45 record) [])) 12)
                       (aref (nth 45 record) 12) 0.0)
                   (if (> (length fields) 31) (aref fields 31) 0.0)
-                  (if (> (length fields) 32) (aref fields 32) 0.0))))
+                  (if (> (length fields) 32) (aref fields 32) 0.0)
+                  (max 0.0 (- (or (nth 5 record) 0.0)
+                              (or (nth 6 record) 0.0)
+                              (or (nth 7 record) 0.0)
+                              (or (nth 8 record) 0.0)))
+                  (max 0.0 (- (or paint-ms 0.0)
+                              (or (nth 5 record) 0.0)
+                              (or (aref fields 8) 0.0))))))
     (condition-case nil
         (write-region line nil path t 'silent)
       (error nil))))

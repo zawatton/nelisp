@@ -2276,10 +2276,12 @@ ITERATION-GUARD, when non-nil, is called once for each visited row."
                      (face (nelisp-gui-pango-glyph-face glyph))
                      (family (emacs-redisplay-glyph-pixel-family glyph))
                      (pixel-size (emacs-redisplay-glyph-pixel-size glyph))
-                     (chars (list (nelisp-gui-pango-glyph-text glyph)))
+                     (chars (list (emacs-redisplay-glyph-char glyph)))
                      (run-span span)
                      (run-width (or (emacs-redisplay-glyph-pixel-advance glyph)
                                     (* span nelisp-gui-pango-cell-width))))
+                (dolist (char (emacs-redisplay-glyph-composition glyph))
+                  (push char chars))
                 (setq i (+ i span))
                 (when (and (null (emacs-redisplay-glyph-composition glyph))
                            (null (emacs-redisplay-glyph-display-spec glyph)))
@@ -2296,14 +2298,14 @@ ITERATION-GUARD, when non-nil, is called once for each visited row."
                     (let* ((next (aref glyphs i))
                            (next-span (max 1 (emacs-redisplay-glyph-width next)))
                            (advance (emacs-redisplay-glyph-pixel-advance next)))
-                      (push (nelisp-gui-pango-glyph-text next) chars)
+                      (push (emacs-redisplay-glyph-char next) chars)
                       (setq run-span (+ run-span next-span)
                             run-width (+ run-width
                                          (or advance
                                              (* next-span nelisp-gui-pango-cell-width)))
                             i (+ i next-span)))))
                 (nelisp-gui-pango-run
-                 r (apply #'concat (nreverse chars)) face left top run-span
+                 r (apply #'string (nreverse chars)) face left top run-span
                  pixel-offset run-width family pixel-size)
                 (setq pixel-offset (+ pixel-offset run-width))))))))
      (t
@@ -2330,7 +2332,7 @@ ITERATION-GUARD, when non-nil, is called once for each visited row."
                   (let* ((next (aref glyphs i))
                          (span (max 1 (emacs-redisplay-glyph-width next)))
                          (advance (emacs-redisplay-glyph-pixel-advance next)))
-                    (push (nelisp-gui-pango-glyph-text next) chars)
+                    (push (emacs-redisplay-glyph-char next) chars)
                     (setq run-span (+ run-span span)
                           run-width (+ run-width
                                        (or advance
@@ -2338,7 +2340,7 @@ ITERATION-GUARD, when non-nil, is called once for each visited row."
                           i (+ i span))))
                 (when (> run-span 0)
                   (nelisp-gui-pango-run
-                   r (apply #'concat (nreverse chars)) face (+ left start) top
+                   r (apply #'string (nreverse chars)) face (+ left start) top
                    run-span 0 run-width family pixel-size)))))))))))
 
 (defun nelisp-gui-pango--paint-mode-line-cells
