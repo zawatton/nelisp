@@ -174,3 +174,178 @@ tagged accessor. Direct attribution with the existing accessor found
 interactive-spec table, 134 remained: 86 non-command Subrs, 43 plain
 OClosures, and 5 interactive OClosures. A cold side index should not
 force these ordinary function-cell queries back through Lisp.
+
+## r109 follow-up: composed completion predicates
+
+The control is `3ee2ef7d2` with a locally baked runtime dump (SHA-1
+`dec2d1c019ba94a724e24bcd710c07d62ee788b1`). The GNU oracle is
+Emacs 31.1 `-Q --batch`. These are medians of three calls on fresh
+homes. The NeLisp walk saw 46,056 symbols and 3,748 commands. GNU saw
+18,277 symbols and 3,123 commands in the timing fixture.
+
+| Workload | NeLisp ms | GNU ms |
+| --- | ---: | ---: |
+| `mapatoms` counting symbols | 18.371 | 0.735 |
+| `mapatoms` counting `commandp` | 68.298 | 2.271 |
+| `all-completions` with literal `commandp` | 27.677 | 1.395 |
+| `mapatoms` invoking the composed predicate | 104.979 | 3.832 |
+| `mapatoms` with the composed predicate byte-compiled | 98.117 | 3.271 |
+| `all-completions` with the composed predicate | 1,392.601 | 4.494 |
+| `all-completions` with the composed predicate byte-compiled | 1,216.919 | 2.851 |
+| Default inclusion predicate over the already-known commands | 28.968 | 0.379 |
+
+The composed predicate is `(lambda (s) (and (commandp s)
+(command-completion-default-include-p s (current-buffer))))`. It accepts
+3,702 NeLisp commands and 3,050 GNU commands in the test buffer. A separate
+instrumented run counted 46,055 `commandp` calls, 46,055 Lisp `funcall`s
+and 46,146 `symbol-name` calls. `command-modes` ran about 3,768 times.
+The instrumented counts include profiler activity. The difference between
+`mapatoms` and `all-completions` with the same predicate places most of the
+cost in the outer completion callback.
+
+On r109, the Lisp callback is in
+`packages/emacs-lib-core/src/emacs-minibuffer-builtins.el:176` and the
+native iterator and callback entry are at
+`scripts/nelisp-standalone-build.el:37208` and `:37255`. GNU minibuf.c
+`Fall_completions` performs matching and result allocation in C and
+invokes the predicate once for an eligible candidate. NeLisp's generic
+obarray callback does the match and invokes the supplied predicate in Lisp
+for each symbol. For literal `commandp`, the native collector already avoids
+that callback.
+
+`bf_commandp_detail_w` in `scripts/nelisp-standalone-build.el` inspects the
+live callable. Bytecode with an interactive slot returns directly. A bare
+bytecode function and a Subr use the interactive-spec registry and symbol
+metadata. FX runs a Lisp closure body and has the same interactive header
+as the interpreted closure. Autoloads use their inline interactive flag.
+The remaining reference calls are for unusual metadata and OClosures.
+
+### Command ownership census
+
+The local obarray snapshot found 16,776 names interned in both engines.
+Among the shared names, 35 had command status only in GNU and 21 only in
+NeLisp. Most GNU-only roles here are void function cells in the local
+NeLisp image. The NeLisp-only roles include Dired, widget input, and GUI
+commands. The local command sets therefore do not form a strict subset.
+The image also contains public library and standalone commands outside
+the GNU `-Q` symbol set.
+
+On r109 `search-forward` and `nlre--search-forward-entry` share bytecode.
+The latter has no interactive slot, and obtains its interactive form
+through `emacs-command-loop-builtins--register-command-specs` in
+`packages/emacs-lib-core/src/emacs-command-loop-builtins.el:262`, which
+keys the imported GNU C declaration by the shared function object.
+`emacs-edit--forward-word-perbuf` inherits a declaration in the same way
+and also has an inline declaration. `emacs-edit--forward-word-lisp`
+has its own literal `interactive` form, which also makes the saved
+`nelisp--forward-word-reference` a command. Public C names such as
+`delete-region` pointed to the private provider symbol. Installing their
+callable directly preserves the command behavior of a saved
+`symbol-function` value when the public name is later rebound.
+
+The GNU 31.1 command-set parity row uses the 16,775 printable ASCII
+names in the shared snapshot. It records the count and SHA-256 of the
+sorted commands after excluding the 56 existing command-role differences
+listed in the test. A separate assertion in the same row covers all 20
+identified private aliases and implementation helpers. The untouched
+r109 image matched the command-set hash and failed the helper assertion
+for all 20 names.
+
+The byte-compiled composed-predicate gate row `acp` was red on the
+r109 control at 6,545,486,240 instructions per call.
+
+## Follow-up 2 instruction split on the pushed dump
+
+The reader at `d17199be9` and NOINIT dump
+`de25fe1757d3a70fb8e54a62ce8c0f0c4d830a21` were used before any code
+changes. The pending r111 ref was unavailable. Callgrind 3.24.0
+compared zero and two calls with separately byte-compiled predicates.
+The loaded fixture produced an obarray of 46,053 symbols. The wrapped
+predicate returned 3,682 completions. Its measured cost was 434,654,588
+instructions per call.
+
+| Component | Ir per call | Ir per symbol |
+| --- | ---: | ---: |
+| Obarray iteration, result construction, and call setup | 14,660,063 | 318.33 |
+| Callback dispatch, bytecode, and operand evaluation | 154,885,188 | 3,363.19 |
+| `commandp` implementation | 86,593,841 | 1,880.31 |
+| `command-completion-default-include-p` | 178,438,174 | 3,874.63 |
+| Conversion of accepted symbol names | 77,322 | 1.68 |
+| Prefix matching for empty input | 0 | 0 |
+
+The native call edges identify `wf_obarray_call`, `bf_commandp_w`, and
+`nl_symbol_name_fast`. For default inclusion, a second callback used
+`(and (commandp s) (current-buffer))` to retain the same early rejection
+and buffer lookup. The difference of the two `wf_obarray_call` totals
+includes the inclusion call and its final bytecode. The callback column
+includes the remaining primitive dispatch and buffer lookup. A constant
+nil callback took 46,679,607 instructions overall, including 32,927,895
+under `wf_obarray_call`.
+
+With `completion-regexp-list` bound to `("forw")`, the same walk used
+2,850,606,730 instructions. The regexp callback accounted for
+2,811,446,364 instructions across 46,053 invocations, and the actual
+predicate ran only 222 times. The normal string regexp entry point already
+has a plan cache. Completion still calls through the Lisp regexp entry
+and rechecks the plan for every symbol.
+
+## Parity controls for completion state
+
+`par-obarray-fast-path-state` records fourteen observations from GNU Emacs
+31.1 with `-Q`. It first checks for a compiler log left over from startup.
+It then checks an in-place regexp edit between calls and
+alternates two buffers with different local `completion-ignore-case` and
+`case-fold-search` values. It records all match registers, including a
+nonparticipating group, after literal and grouped matches with and without
+case folding. It also replaces the commands' function objects and changes the
+mode declaration on the same installed command.
+
+The negative controls in `tools/ai/selfgate/obarray-fast-path-mutations.el`
+each run in a fresh process. Each completed its fixture and produced a
+different result from the GNU golden.
+
+| Mutation | First relevant difference |
+|---|---|
+| `regexp` | `literal-after` kept `Jan` after the pattern changed to `jan`. |
+| `live-regexp` | `literal-mutation` counted two matches and callbacks instead of one. |
+| `buffer-local` | `literal-folded` lost `Jan`, and `group-folded-again` lost `jan`. |
+| `command` | `command-after` kept `Jan` after the commands exchanged function objects. |
+| `command-modes` | `mode-folded-after` still offered `jan` after the mode declaration changed. |
+| `match-data` | `group-strict` exposed `(0 1 0 1)` in place of `(2 8 2 5 nil nil 5 8)`. |
+
+To rerun one mutation, load the mutation file after dump reinitialization
+and call `selfgate-obarray-fast-path-mutation` with its name and the absolute
+path to `test/par-obarray-fast-path-state.el`. Use
+`test/par-obarray-predicate-completion.el` for `live-regexp`. Compare the
+printed rows with the corresponding `.gnu` file.
+
+The bytecode guard has a separate negative control in
+`par-obarray-predicate-completion`. In a diagnostic executable with the
+live `commandp` binding comparison bypassed, the row printed
+`(commandp-rebound nil)` where GNU printed `(commandp-rebound t)`. To
+reproduce with a scratch source build, omit the
+`wf_obarray_command_binding_p` condition in `wf_obarray_command_guard_p`
+and run that parity fixture.
+
+## `forw` result-set comparison
+
+The clean GNU 31.1 `-Q` walk returned 39 names for `("forw")`. The
+untouched r109 dump returned 56. The `49d13a9e9` dump and the current dump
+each returned 52. All three NeLisp results contained every GNU match.
+The literal and `\\(forw\\)` agreed with and without case folding on each
+engine. The 141-versus-148 result from the initialized everyday-ops
+session did not reproduce with these startup inputs.
+
+Two of the additional clean NeLisp matches were present as symbols on
+both engines. GNU had a noninteractive autoload for
+`text-property-search-forward` and no function cell for `widget-forward`.
+The NeLisp image had already loaded the interactive definitions from
+`vendor/emacs-lisp/emacs-lisp/text-property-search.el:32` and
+`vendor/emacs-lisp/wid-edit.el:1387`. Loading those two public libraries
+on both engines equalizes those declarations.
+
+`par-obarray-forw-completion` uses the shared startup inventory after
+loading those libraries. Its fixtures include an interior substring in
+a multibyte name, an uppercase variant, a propertized name, a matching
+noncommand, and a command whose name fails the regexp. The four sorted
+GNU goldens match on untouched r109, `49d13a9e9`, and the current dump.

@@ -34,3 +34,16 @@
                      t)))
                  calls))
     (terpri)))
+
+(with-temp-buffer
+  (let ((command (make-symbol "par-obarray-mode-command"))
+        (alias (make-symbol "par-obarray-mode-alias")))
+    (fset command (lambda () (interactive nil text-mode)))
+    (fset alias command)
+    (let ((other-mode (command-completion-default-include-p alias (current-buffer))))
+      (put alias 'command-modes '(fundamental-mode))
+      (let ((this-mode (command-completion-default-include-p alias (current-buffer))))
+        (put alias 'completion-predicate (lambda (_symbol _buffer) nil))
+        (prin1 (list 'default-inclusion other-mode (and this-mode t)
+                     (command-completion-default-include-p alias (current-buffer))))
+        (terpri)))))

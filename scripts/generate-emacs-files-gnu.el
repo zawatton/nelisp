@@ -19,6 +19,76 @@
                      tail (cdr tail)))
              found))))
 
+(defun gen-dl--rewrite-insert-directory (form)
+  "Wrap GNU `insert-directory''s decode loop with a guarded ASCII batch path."
+  (with-temp-buffer
+    (insert form)
+    (goto-char (point-min))
+    (unless (search-forward "(while (not (eobp))" nil t)
+      (error "insert-directory decode loop not found"))
+    (goto-char (match-beginning 0))
+    (let ((beg (point)))
+      (forward-sexp 1)
+      (let ((loop (buffer-substring beg (point))))
+        (delete-region beg (point))
+        (insert (format
+                 "(let ((batch (emacs-files-gnu--dired-batch-plan (point-min) (point-max) coding coding-no-eol)))\n  (if (and batch (emacs-files-gnu--dired-batch-decode batch))\n      (progn (goto-char (point-max)) nil)\n    %s))"
+                 loop))))
+    (buffer-string)))
+
+(defconst gen-dl--dired-batch-helper-source
+  (concat
+   "(defconst emacs-files-gnu--dired-batch-function-cells\n"
+   "  (mapcar (lambda (name) (cons name (and (fboundp name) (symbol-function name))))\n"
+   "          '(decode-coding-string decode-coding-region buffer-substring-no-properties\n"
+   "            text-properties-at next-property-change overlays-in\n"
+   "            get-text-property next-single-property-change put-text-property\n"
+   "            point point-min point-max eobp goto-char equal-including-properties))\n"
+   "  \"Function cells observed when the guarded standalone Dired decoder loads.\")\n\n"
+   "(defun emacs-files-gnu--dired-batch-functions-unchanged-p ()\n"
+   "  (let ((tail emacs-files-gnu--dired-batch-function-cells) (same t))\n"
+   "    (while (and tail same)\n"
+   "      (setq same (and (cdr (car tail)) (fboundp (caar tail))\n"
+   "                      (eq (cdar tail) (symbol-function (caar tail))))\n"
+   "            tail (cdr tail)))\n"
+   "    same))\n\n"
+   "(defun emacs-files-gnu--dired-batch-inherited-properties-p ()\n"
+   "  \"Non-nil when inherited text properties can affect decoding edits.\"\n"
+   "  (or (and (boundp 'default-text-properties) default-text-properties)\n"
+   "      (and (boundp 'char-property-alias-alist)\n"
+   "           (or (assq 'modification-hooks char-property-alias-alist)\n"
+   "               (assq 'insert-in-front-hooks char-property-alias-alist)\n"
+   "               (assq 'insert-behind-hooks char-property-alias-alist)\n"
+   "               (assq 'read-only char-property-alias-alist)\n"
+   "               (assq 'dired-filename char-property-alias-alist)))))\n\n"
+   "(defun emacs-files-gnu--dired-batch-plan (beg end coding coding-no-eol)\n"
+   "  \"Return raw ASCII text for a safe identity decode of a Dired listing.\"\n"
+   "  (when (and (eq coding 'utf-8-unix) (eq coding coding-no-eol)\n"
+   "             (eq buffer-undo-list t)\n"
+   "             (null before-change-functions) (null after-change-functions)\n"
+   "             (or (null first-change-hook) (buffer-modified-p))\n"
+   "             (not (emacs-files-gnu--dired-batch-inherited-properties-p))\n"
+   "             (emacs-files-gnu--dired-batch-functions-unchanged-p)\n"
+   "             (null (overlays-in beg end)))\n"
+   "    (let* ((raw (buffer-substring-no-properties beg end))\n"
+   "           (position beg) (index 0) (limit (length raw))\n"
+   "           (safe (= limit (- end beg))))\n"
+   "      (while (and safe (< index limit))\n"
+   "        (let* ((props (text-properties-at position))\n"
+   "               (next (or (next-property-change position nil end) end))\n"
+   "               (next-index (- next beg)))\n"
+   "          (unless (or (null props) (equal props '(dired-filename t)))\n"
+   "            (setq safe nil))\n"
+   "          (while (and safe (< index next-index))\n"
+   "            (unless (< (aref raw index) 128) (setq safe nil))\n"
+   "            (setq index (1+ index)))\n"
+   "          (setq position next)))\n"
+   "      (when safe (list raw)))))\n\n"
+   "(defun emacs-files-gnu--dired-batch-decode (plan)\n"
+   "  \"Decode a safe ASCII Dired listing once, keeping its existing text.\"\n"
+   "  (equal-including-properties\n"
+   "   (decode-coding-string (car plan) 'utf-8-unix) (car plan)))\n\n"))
+
 (defconst gen-dl--names
   '(find-file-visit-truename minibuffer-with-setup-hook revert-without-query revert-buffer-function revert-buffer-insert-file-contents-function revert-buffer-in-progress revert-buffer-preserve-modes revert-buffer-restore-functions revert-buffer-restore-read-only revert-buffer revert-buffer--default revert-buffer-insert-file-contents--default-function file-size-human-readable file-size-human-readable-iec files--name-absolute-system-p backup-file-name-p auto-save-file-name-p find-file-run-dired get-free-disk-space byte-count-to-string-function create-file-buffer insert-directory-program files--use-insert-directory-program-p directory-listing-before-filename-regexp insert-directory-ls-version insert-directory-wildcard-in-dir-p insert-directory-clean insert-directory insert-directory-safely enable-local-variables enable-local-eval ignored-local-variables
     safe-local-variable-directories hack-local-variables-hook
@@ -176,9 +246,11 @@ subsystem, which the standalone lacks (project.el calls
           (let ((beg (point)))
             (forward-sexp 1)
             (let ((form (buffer-substring beg (point))))
+              (when (eq name 'insert-directory)
+                (setq form (gen-dl--rewrite-insert-directory form)))
               (when (memq name gen-dl--provider-names)
                 (setq form
-                      (format "(when (emacs-files-gnu--install-provider-p '%s)\n%s\n)"
+                      (format "(when (emacs-files-gnu--install-provider-p '%s)\n  %s\n)"
                               name form)))
               (push (cons beg form) chunks))
             ;; Keep the `put' forms that follow the definition directly.
@@ -228,10 +300,11 @@ subsystem, which the standalone lacks (project.el calls
   (with-temp-file out
     (insert ";;; emacs-files-gnu.el --- GNU files.el definitions  -*- lexical-binding: t; -*-\n\n"
             ";; GENERATED by scripts/generate-emacs-files-gnu.el from the pinned\n"
-            ";; vendor/staged-emacs-lisp/files.el (GNU Emacs 31.1).  The forms below\n"
-            ";; are copied verbatim; do not edit by hand.\n\n"
+            ";; vendor/staged-emacs-lisp/files.el (GNU Emacs 31.1).  Forms are copied\n"
+            ";; verbatim except for the guarded Dired decode batch path.\n\n"
             "(defun emacs-files-gnu--install-provider-p (name)\n"
             "  \"Install a GNU files.el provider only when it fills a gap.\"\n"
-            "  (or (not (fboundp name)) (fboundp 'nelisp--write-stdout-bytes)))\n\n")
+            "  (or (not (fboundp name)) (fboundp 'nelisp--write-stdout-bytes)))\n\n"
+            gen-dl--dired-batch-helper-source)
     (dolist (c chunks) (insert (cdr c) "\n\n"))
     (insert "(provide 'emacs-files-gnu)\n\n;;; emacs-files-gnu.el ends here\n")))

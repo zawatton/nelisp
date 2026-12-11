@@ -10511,14 +10511,23 @@ replacing the elements in the beginning of the constant-vector."
         (nelisp--closure-make
          (cons 'closure (cons (if (consp env) (reverse env) env)
                               (cons args forms))))))))
-;; GNU C commands implemented by the editor port can provide their
-;; interactive specs separately from their bodies.  Use the actual function
-;; object so fset, aliases and callers holding a saved definition agree.
+;; An intrinsic interactive spec belongs to the function object. A vector
+;; holds the public owners and shared implementation bindings of imported
+;; GNU C specs. The live object lookup keeps registrations tied to the
+;; definition that was actually installed.
 (defvar nelisp--command-implementation-specs nil)
 
-(defun nelisp--command-implementation-spec (function)
-  (and nelisp--command-implementation-specs
-       (gethash function nelisp--command-implementation-specs)))
+(defun nelisp--command-implementation-spec (function &optional name)
+  (let ((entry (and nelisp--command-implementation-specs
+                    (gethash function nelisp--command-implementation-specs))))
+    (if (vectorp entry)
+        (let ((owners (aref entry 0)) (providers (aref entry 1)) spec provider)
+          (while (and name (symbolp name) (null spec))
+            (setq spec (cdr (assq name owners))
+                  provider (or provider (memq name providers))
+                  name (symbol-function name)))
+          (or spec (unless provider (cdar owners))))
+      entry)))
 
 (defun nelisp--command-oclosure-p (function)
   (and (> (length function) 4)
@@ -10537,7 +10546,7 @@ replacing the elements in the beginning of the constant-vector."
             (setq prop (get name 'interactive-form)
                   name (symbol-function name)))
           (or prop
-              (nelisp--command-implementation-spec fun)
+              (nelisp--command-implementation-spec fun cmd)
               (cond
                ((or (nelisp--closure-p fun) (byte-code-function-p fun))
                 (cond
@@ -27422,7 +27431,7 @@ on a DOS/Windows machine, it returns FILENAME in expanded form."
 (unless (fboundp 'format-time-string)
   (fset 'format-time-string #[769 "\2;\204\f\0\300\301\302\5D\"\210\1\250?\205\25\0\303\2!\211\203\36\0\211@\202\37\0\2\1\203(\0\1A\202)\0\304\305\4!\306\3\2\"\307\310\6\11!\2\6\6\6\6\311\6\68\312\313\314&\10\207" [signal wrong-type-argument stringp nelisp--tf-timespec 0 nelisp--tf-zone nelisp--tf-localtime nelisp--tf-run nelisp--tf-plan 7 nil 122 -1] 17 "Use FORMAT-STRING to format the time value TIME in ZONE.\n\n(fn FORMAT-STRING &optional TIME ZONE)"]))
 (unless (fboundp 'current-time-string)
-  (fset 'current-time-string #[512 "\303\2!\304\1\305\4!\"\10\306\28\307\\\310\246\211\311W\203\34\0\211\310\\\262\1H\312\11\3A@SH\313\48\314W\2030\0\315\2021\0\312\316\313\6\68!\312\n\307\6\108H\317\n\320\6\n8H\317\n\321\6\f8H\312\316\6\15@!\260\15\207" [nelisp--tf-wday-abbr nelisp--tf-mon-abbr nelisp--tf-d2 nelisp--tf-seconds nelisp--tf-localtime nelisp--tf-zone 3 4 7 0 " " 2 10 "  " number-to-string ":" 5 6] 18 "Return the current local time, as a human-readable string.\n\n(fn &optional SPECIFIED-TIME ZONE)"]))
+  (fset 'current-time-string #[512 "\305\2!\306\1\307\4!\"\211@\310\28\10\311\48\312\\\313\246\211\314W\203!\0\211\313\\\262\1H\315\11\5A@SH\315\n\5H\315\13\312\6\n8H\316\13\317\6\f8H\316\13\320\6\168H\315\6\15\321Y\203g\0\6\15\322X\203g\0\f\6\16\321ZH\206k\0\f\6\16\321Z\323\6\20!I\202k\0\323\6\16!\260\15\207" [nelisp--tf-wday-abbr nelisp--tf-mon-abbr nelisp--tf-sp2 nelisp--tf-d2 nelisp--tf-ycache nelisp--tf-seconds nelisp--tf-localtime nelisp--tf-zone 2 3 4 7 0 " " ":" 5 6 1000 9999 number-to-string] 22 "Return the current local time, as a human-readable string.\n\n(fn &optional SPECIFIED-TIME ZONE)"]))
 (unless (fboundp 'current-time-zone)
   (fset 'current-time-zone #[512 "\300\2!\301\2!\302\2\2\"\303\18\211@\304\28\211G\305U\203T\0\306\2!\211\307\245\1\307\246\4\305W\203,\0\310\202-\0\311\312\3!\2\305U\204P\0\312\3\313\245!\3\313\246\305U\204K\0\312\4\313\246!\202L\0\314P\202Q\0\314Q\266\204\1\1D\207" [nelisp--tf-seconds nelisp--tf-zone nelisp--tf-localtime 7 2 0 abs 3600 "-" "+" nelisp--tf-pad2 60 ""] 17 "Return the offset and name for the local time zone as (OFFSET NAME).\n\n(fn &optional SPECIFIED-TIME ZONE)"]))
 ;;; END GENERATED nelisp-timefns
@@ -29484,7 +29493,7 @@ function with `&rest' args, or `unevalled' for a special form."
      ((subrp fun) (nelisp--commandp-no-slot function fun nil)))))
 
 (defun nelisp--commandp-no-slot (original function oclosure)
-  (or (and (nelisp--command-implementation-spec function) t)
+  (or (and (nelisp--command-implementation-spec function original) t)
       (progn
         (while (and original (symbolp original))
           (when (get original 'interactive-form)

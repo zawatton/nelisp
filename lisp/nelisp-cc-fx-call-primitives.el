@@ -17,10 +17,8 @@
     ;; A symbol object is its own entry (Doc 226 D9). A direct cons,
     ;; byte-code function, or interpreted closure cannot be the unbound
     ;; marker. Read these values from the live cell, including after fset.
-    (defun m5_fx_cached_function (cache env)
-      (let* ((sym (if (= (logand cache 7) 6) (ptr-read-u64 cache 2)
-                    (nl_vector_slot_word cache 0)))
-             (entry (if (= (logand sym 7) 6)
+    (defun m5_fx_cached_function (sym env)
+      (let* ((entry (if (= (logand sym 7) 6)
                         (let* ((k (logand (ptr-read-u8 (- sym 6) 0) 63)))
                           (if (or (= k 4) (= k 16)) sym
                             (nelisp_mirror_lookup_entry_owned env sym)))

@@ -107,12 +107,34 @@ primitive to distinguish standalone execution from host Emacs."
              (setq patterns (cdr patterns)))
            accepted))))
 
-(defun emacs-minibuffer-builtins--obarray-regexps-p (string)
-  (let ((patterns completion-regexp-list)
-        (case-fold-search completion-ignore-case))
-    (while (and (consp patterns) (string-match-p (car patterns) string))
-      (setq patterns (cdr patterns)))
-    (not (consp patterns))))
+(defun emacs-minibuffer-builtins--obarray-regexps-p (string &optional program)
+  (let* ((case-fold-search completion-ignore-case)
+         (length (and program (length string)))
+         (match (if program (nlre--nat-run-start program string 0 length length) t)))
+    (if (eq match t)
+        (let ((patterns completion-regexp-list))
+          (while (and (consp patterns) (string-match-p (car patterns) string))
+            (setq patterns (cdr patterns)))
+          (not (consp patterns)))
+      match)))
+
+(defun emacs-minibuffer-builtins--obarray-regexp-plan (&optional plan)
+  "Prepare the current singleton regexp, or check whether PLAN is still valid."
+  (let ((pattern (car-safe completion-regexp-list))
+        (matcher (indirect-function 'string-match-p)))
+    (when (and (stringp pattern) (null (cdr completion-regexp-list))
+               (not completion-ignore-case)
+               (not (bound-and-true-p search-spaces-regexp))
+               (not (bound-and-true-p nlre--cap-track))
+               (fboundp 'nlre--sm-plain-p)
+               (if plan (eq matcher (aref plan 2))
+                 (equal matcher (symbol-function 'nlre--string-match-p-entry))))
+      (if plan (equal pattern (aref plan 0))
+        (cond
+         ((nlre--sm-plain-p pattern 0) (vector (copy-sequence pattern) nil matcher))
+         ((bound-and-true-p nlre--nat-have)
+          (let ((program (nlre--nat-program pattern nil nil)))
+            (when program (vector (copy-sequence pattern) program matcher)))))))))
 
 (defun emacs-minibuffer-builtins--obarray-command-completions (string function)
   "Return command completions for STRING, or 1 if it needs character comparison."
@@ -185,10 +207,26 @@ primitive to distinguish standalone execution from host Emacs."
                           (and (subrp function)
                                (equal (subr-name function) "commandp")
                                function))))
-         (result (if commands
-                     (emacs-minibuffer-builtins--obarray-command-completions
-                      string commands)
-                   1))
+         (result
+          (cond
+           (commands
+            (emacs-minibuffer-builtins--obarray-command-completions string commands))
+           ((and initial (not try) predicate (zerop length))
+            (nelisp--intern-table-symbols
+             string 2 (vector predicate 'completion-regexp-list
+                              'emacs-minibuffer-builtins--obarray-regexps-p
+                              (and completion-regexp-list
+                                   (emacs-minibuffer-builtins--obarray-regexp-plan))
+                              'emacs-minibuffer-builtins--obarray-regexp-plan
+                              (when (and (null completion-regexp-list)
+                                         (byte-code-function-p predicate))
+                                (let ((function (symbol-function 'commandp)))
+                                  (when (and (subrp function)
+                                             (equal (subr-name function) "commandp"))
+                                    (vector 'commandp function
+                                            'nelisp--command-implementation-specs
+                                            'nelisp--commandp-keys)))))))
+           (t 1)))
          (stop (make-symbol "completion-stop"))
          matches best common multiple)
     (if (eq result 1)
@@ -530,7 +568,7 @@ Return `point-min' in an ordinary buffer or when no prompt field exists."
         start))))
 
 (when (emacs-minibuffer-builtins--install-function-p 'abort-recursive-edit)
-  (defalias 'abort-recursive-edit #'emacs-minibuffer-abort-recursive-edit))
+  (defalias 'abort-recursive-edit (symbol-function 'emacs-minibuffer-abort-recursive-edit)))
 
 ;;;; --- history defvars ------------------------------------------------
 

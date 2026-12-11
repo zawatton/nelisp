@@ -157,7 +157,35 @@ case " $targets " in
       fail "spp tier: expected baked string-prefix-p bytecode"
     fi ;;
 esac
+printf '(selfgate-run)\n' > "$work/ir-window.el"
+ir_window() {
+  local row=$1 n=$2 prefix=$work/window-$1-$2
+  (
+    ulimit -v 8388608
+    unset PCF_CLIENT
+    export SELFGATE_ROW="$row" SELFGATE_N="$n"
+    export PCF_SETUP="$PWD/tools/ai/selfgate/ir-$row-row.el"
+    export PCF_INTERVALS="$work/ir-window.el"
+    taskset -c "${cpus%%[,-]*}" valgrind --tool=callgrind --instr-atstart=no \
+      --callgrind-out-file="$prefix" target/nelisp \
+      --cold-load-from build/nemacs-runtime.dump \
+      --eval "(progn (nemacs-runtime-dump-reinit) (load \"$PWD/tools/ai/selfgate/ir-rows.el\" nil t t) (load \"$PWD/tools/ai/word-heap-frames-ir-probe.el\" nil t t))" \
+      </dev/null
+  ) > "$prefix.log" 2>&1 || return
+  grep -Fxq 'PCF-IR-DONE 11' "$prefix.log" &&
+    grep -Fxq 'IR-ROW-COMPLETE' "$prefix.log" || return
+  awk '
+    FNR == 1 { interval = 0 }
+    /^desc: Trigger: Client Request: PCF-END$/ { interval = 1 }
+    /^summary:/ && interval { refs = $2; matches++ }
+    END { if (matches == 1) print refs }
+  ' "$prefix".*
+}
 ir_once() {
+  if [ "${3:-}" = window ]; then
+    ir_window "$1" "$2"
+    return
+  fi
   case "$1" in
     cdv|cdr|cdf|cdl)
       local output
@@ -217,10 +245,33 @@ if grep -q $'^ldsw\t' tools/ai/selfgate/ir-baseline.tsv; then
       </dev/null > "$work/ldsw.log" 2>&1 )
   grep -qx 'LDSW-READY' "$work/ldsw.log" || fail "ir: could not compile the ldsw fixture"
 fi
+if grep -q $'^bcm\t' tools/ai/selfgate/ir-baseline.tsv; then
+  bcm_dir=$work/bcm
+  export SELFGATE_BCM_ELC=$bcm_dir/bytecode-mode-line-fixture.elc
+  mkdir -p "$bcm_dir/home" "$bcm_dir/tmp"
+  cp bench/census/bytecode-mode-line-fixture.el "$bcm_dir/bytecode-mode-line-fixture.el"
+  if ( ulimit -v 8388608
+       HOME="$bcm_dir/home" TMPDIR="$bcm_dir/tmp" taskset -c "${cpus%%[,-]*}" \
+         "$emacs" -Q --batch \
+         --eval "(progn (require 'bytecomp) (setq byte-compile-error-on-warn t) (unless (byte-compile-file \"$bcm_dir/bytecode-mode-line-fixture.el\") (kill-emacs 1)))" \
+         > "$bcm_dir/compile.log" 2>&1 ) && [ -s "$SELFGATE_BCM_ELC" ]; then
+    note "ok bcm fixture compiled with $emacs"
+  else
+    fail "ir: could not compile the bcm fixture with GNU Emacs"
+    cat "$bcm_dir/compile.log" >&2
+  fi
+fi
 irtab=$work/ir.tsv; : > "$irtab"
 while IFS=$'\t' read -r row n baseline policy; do
   case "$row" in ''|'#'*) continue;; esac
-  a=$(ir_once "$row" 0 "$policy"); b=$(ir_once "$row" "$n" "$policy")
+  # Windowed rows start Callgrind after preparation, so there is no setup
+  # to subtract. Keep the client-request and loop overhead in the count.
+  if [ "$policy" = window ]; then
+    a=0
+  else
+    a=$(ir_once "$row" 0 "$policy")
+  fi
+  b=$(ir_once "$row" "$n" "$policy")
   if [ -z "$a" ] || [ -z "$b" ]; then fail "ir: $row did not run"; continue; fi
   per=$(( (b - a) / n ))
   pct=$(awk -v p="$per" -v q="$baseline" 'BEGIN{printf "%+.2f", (p-q)*100/q}')

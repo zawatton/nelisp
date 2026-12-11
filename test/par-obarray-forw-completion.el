@@ -1,0 +1,47 @@
+;;; par-obarray-forw-completion.el --- Regexp-filtered command candidates -*- lexical-binding: t; coding: utf-8 -*-
+
+;; Load the same public definitions on both engines. In a bare GNU image
+;; text-property-search-forward is a noninteractive autoload, and
+;; widget-forward has no function definition yet.
+(require 'text-property-search)
+(require 'wid-edit)
+
+(let* ((file (expand-file-name "par-obarray-command-set.names"
+                               (file-name-directory load-file-name)))
+       (shared (make-hash-table :test 'equal))
+       (command (byte-compile (lambda () (interactive))))
+       (non-command (byte-compile (lambda () nil)))
+       (fixtures (list (cons "par-obarray-λ-prefix-forw" command)
+                       (cons "par-obarray-λ-prefix-FORW" command)
+                       (cons (propertize "par-obarray-prefix-forw-face" 'face 'bold) command)
+                       (cons "par-obarray-prefix-forw-plain" non-command)
+                       (cons "par-obarray-unmatched-command" command)))
+       symbols)
+  (with-temp-buffer
+    (insert-file-contents-literally file)
+    (dolist (name (split-string (buffer-string) "\n" t))
+      (puthash name t shared)))
+  (unwind-protect
+      (progn
+        (dolist (entry fixtures)
+          (let ((symbol (intern (car entry))))
+            (push symbol symbols)
+            (fset symbol (cdr entry))
+            (puthash (substring-no-properties (car entry)) t shared)))
+        (dolist (entry '((literal . "forw") (group . "\\(forw\\)")))
+          (dolist (fold '(nil t))
+            (let* ((completion-regexp-list (list (cdr entry)))
+                   (completion-ignore-case fold)
+                   (candidates
+                    (all-completions
+                     "" obarray
+                     (lambda (symbol)
+                       (and (commandp symbol)
+                            (command-completion-default-include-p symbol (current-buffer))))))
+                   names)
+              (dolist (candidate candidates)
+                (let ((name (substring-no-properties candidate)))
+                  (when (gethash name shared) (push name names))))
+              (prin1 (list (car entry) fold (sort names #'string<)))
+              (terpri)))))
+    (dolist (symbol symbols) (unintern symbol obarray))))
