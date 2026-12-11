@@ -42,3 +42,52 @@
                (sort (all-completions "" obarray '(lambda (symbol) (symbolp symbol)))
                      #'string<)))
   (terpri))
+
+(let* ((pattern (copy-sequence "obarray-literal-seen"))
+       (completion-regexp-list (list pattern))
+       (completion-ignore-case nil)
+       (symbols (list (intern "par-obarray-literal-seen-first")
+                      (intern "par-obarray-literal-seen-second")))
+       (calls 0)
+       (names (all-completions
+               "" obarray
+               (lambda (symbol)
+                 (when (memq symbol symbols)
+                   (setq calls (1+ calls))
+                   (aset pattern 0 ?z)
+                   t)))))
+  (prin1 (list 'literal-mutation (length names) calls))
+  (terpri))
+
+(defvar par-obarray-guard-first nil)
+(defvar par-obarray-guard-second nil)
+
+(defun par-obarray-guard-tail (symbol)
+  (cond
+   ((eq symbol par-obarray-guard-first)
+    (fset 'commandp (lambda (candidate &optional _keyboard)
+                      (eq candidate par-obarray-guard-second)))
+    t)
+   ((eq symbol par-obarray-guard-second) t)))
+
+(let* ((completion-regexp-list nil)
+       (symbols (list (intern "par-obarray-guard-a") (intern "par-obarray-guard-b")))
+       (saved (symbol-function 'commandp))
+       ;; Keep the tail in its own function so its variable references do
+       ;; not take the constant slot of the leading commandp instruction.
+       (predicate
+        (byte-compile
+         (lambda (symbol)
+           (and (commandp symbol) (par-obarray-guard-tail symbol)))))
+       (order (all-completions "" obarray (lambda (symbol) (memq symbol symbols))))
+       (par-obarray-guard-first (intern (car order)))
+       (par-obarray-guard-second (intern (cadr order))))
+  (fset par-obarray-guard-first (lambda () (interactive)))
+  (fset par-obarray-guard-second (lambda ()))
+  (unwind-protect
+      (let ((names (all-completions "" obarray predicate)))
+        (prin1 (list 'commandp-rebound (equal names order)))
+        (terpri))
+    (fset 'commandp saved)
+    (unintern par-obarray-guard-first obarray)
+    (unintern par-obarray-guard-second obarray)))
