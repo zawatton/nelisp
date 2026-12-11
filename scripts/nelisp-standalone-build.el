@@ -32957,36 +32957,33 @@ bytes are written into a fresh 8-byte buffer instead."
         (if (= (heap-read-u8 hdata (+ hpos npos)) (heap-read-u8 ndata npos))
             (m5_strmatch_at hdata hpos ndata (+ npos 1) nlen)
           0)))
+    (defun m5_string_search_bytes (hdata ndata nlen start end)
+      (let* ((first (ptr-read-u8 ndata 0))
+             (spread (* first 72340172838076673)) ; 0x0101010101010101
+             (i start) (found -2))
+        (seq
+         (while (and (<= i end) (< found 0))
+           ;; A word can be skipped if XOR with the repeated first
+           ;; byte leaves no zero byte. Load only within the candidate
+           ;; range, and check bytes individually in a possible hit.
+           (if (and (<= (+ i 7) end)
+                    (let* ((x (logxor (ptr-read-u64 hdata i) spread)))
+                      (= (logand (logand (- x 72340172838076673) (logxor x -1))
+                                 -9187201950435737472) ; 0x8080808080808080
+                         0)))
+               (setq i (+ i 8))
+             (if (and (= (ptr-read-u8 hdata i) first)
+                      (or (= nlen 1) (= (m5_strmatch_at hdata i ndata 1 nlen) 1)))
+                 (setq found i)
+               (setq i (+ i 1)))))
+         found)))
     (defun m5_string_search (hay needle start)
-      (let* ((hlen (m5_strlen hay))
-             (nlen (m5_strlen needle))
-             (end (- hlen nlen)))
+      (let* ((nlen (m5_strlen needle))
+             (end (- (m5_strlen hay) nlen)))
         (if (or (< start 0) (> start end)) -2
           (if (= nlen 0) start
-            (let* ((hdata (nl_bi_strptr hay))
-                   (ndata (nl_bi_strptr needle))
-                   (first (ptr-read-u8 ndata 0))
-                   (spread (* first 72340172838076673)) ; 0x0101010101010101
-                   (i start)
-                   (found -2))
-              (seq
-               (while (and (<= i end) (< found 0))
-                 ;; A word can be skipped if XOR with the repeated first
-                 ;; byte leaves no zero byte. Load only within the candidate
-                 ;; range, and check bytes individually in a possible hit.
-                 (if (and (<= (+ i 7) end)
-                          (let* ((x (logxor (ptr-read-u64 hdata i) spread)))
-                            (= (logand (logand (- x 72340172838076673)
-                                               (logxor x -1))
-                                       -9187201950435737472) ; 0x8080808080808080
-                               0)))
-                     (setq i (+ i 8))
-                   (if (and (= (ptr-read-u8 hdata i) first)
-                            (or (= nlen 1)
-                                (= (m5_strmatch_at hdata i ndata 1 nlen) 1)))
-                       (setq found i)
-                     (setq i (+ i 1)))))
-               found))))))
+            (m5_string_search_bytes (nl_bi_strptr hay) (nl_bi_strptr needle)
+                                    nlen start end)))))
     ;; ---- m5_json: native JSON encoder (mirrors nelix-cli--json-normalize +
     ;; --json-encode in one native pass).  Output rules: plist(keyword car,even
     ;; len)->object, alist->object, proper list->array, dotted->{car,cdr},
@@ -37237,27 +37234,106 @@ bytes are written into a fresh 8-byte buffer instead."
           (let* ((name (nl_symbol_name_immediate_w env (if (= symbol 3) 0 1) 0)))
             (if (= name 0) 0 (nl_symbol_name_result name)))
         (wf_cmpl_name_w symbol env)))
-    ;; Empty input has no prefix to match. Read the live regexp list first,
-    ;; and call the same Lisp regexp matcher when it has work to do.
-    (defun wf_obarray_predicate_candidate_w (symbol roots env kind)
+    (defun wf_obarray_match_regexp_w (roots env)
+      (let* ((name (wf_obarray_completion_name_w (ptr-read-u64 roots 32) env))
+             (literal (ptr-read-u64 roots 152)))
+        (if (= name 0) 0
+          (seq
+           (ptr-write-u64 roots 80 name)
+           (if (/= literal 3)
+               (if (>= (m5_string_search (wf_word_view name) (wf_word_view literal) 0) 0) 7 3)
+             (let* ((plan (ptr-read-u64 roots 136))
+                    (program (if (= plan 3) 3 (nl_vector_slot_word plan 1))))
+               (seq
+                (ptr-write-u64 roots 24 (if (= program 3) 3 (nelisp_cons_construct_w program 3 0)))
+                (ptr-write-u64 roots 24 (nelisp_cons_construct_w (ptr-read-u64 roots 80)
+                                                               (ptr-read-u64 roots 24) 0))
+                (nl_apply_function_w (wf_word_view (ptr-read-u64 roots 128))
+                                     (ptr-read-u64 roots 24) env 0))))))))
+    (defun wf_obarray_regexp_after_call (roots env)
+      (let* ((plan (ptr-read-u64 roots 136)))
+        (if (= plan 3) 0
+          (seq
+           ;; The predicate has returned, so its argv slots can hold these
+           ;; arguments without displacing its result at ROOTS+24.
+           (ptr-write-u64 roots 112 (nelisp_cons_construct_w plan 3 0))
+           (let* ((valid (nl_apply_function_w (wf_word_view (ptr-read-u64 roots 144))
+                                              (ptr-read-u64 roots 112) env 0)))
+             (if (= valid 0) 1
+               (seq (if (= valid 3)
+                        (seq (ptr-write-u64 roots 136 3) (ptr-write-u64 roots 152 3)) 0)
+                    0)))))))
+    ;; A lexical one-argument predicate can return nil straight from its
+    ;; leading (commandp ARG) test. Recognize that exit in the bytecode.
+    ;; Everything after the conditional jump still belongs to the VM.
+    (defun wf_obarray_command_binding_p (guard env)
+      (let* ((stored (bf_function_cell_w (nl_vector_slot_word guard 0) env))
+             (visible (nl_vector_slot_word guard 1)))
+        ;; A typed builtin can expose its legacy form to symbol-function.
+        (or (= stored visible)
+            (and (= (logand stored 7) 6) (= (nl_val_tag stored) 20)
+                 (= (ptr-read-u64 (- stored 6) 8) visible)))))
+    (defun wf_obarray_command_guard_p (roots env)
+      (let* ((guard (ptr-read-u64 roots 160))
+             (target (ptr-read-u64 roots 40)))
+        (if (or (= (wf_obarray_vector_min_p guard 4) 0)
+                (/= (logand (ptr-read-u64 env 112) 4) 0)
+                (= (ptr-read-u64 (data-addr nl_prof_state) 8) env)
+                (/= (ptr-read-u64 (data-addr nl_thread_registry) 0) 0)
+                (/= (extern-call nl_gv_fast env (ptr-read-u64 roots 8)) 3)
+                (= (wf_obarray_command_binding_p guard env) 0)
+                (< (record-slot-count target) 4)) 0
+          (let* ((payload (+ (nl_word_payload target) 16))
+                 (code (ptr-read-u64 payload 8))
+                 (constants (ptr-read-u64 payload 16))
+                 (depth (ptr-read-u64 payload 24)))
+            (if (or (/= (ptr-read-u64 payload 0) 1029) (/= (logand code 7) 4)
+                    (/= (logand depth 3) 1) (< depth 13) (> depth 524253)
+                    (= (wf_obarray_vector_min_p constants 1) 0)
+                    (/= (nl_vector_slot_word constants 0) (nl_vector_slot_word guard 0))
+                    (< (nl_bi_strlen code) 7)) 0
+              (let* ((bytes (nl_bi_strptr code)) (exit (ptr-read-u16 bytes 4)))
+                ;; Bconstant 0, Bstack-ref1, Bcall1, Bgotoifnilelsepop,
+                ;; and a forward jump to Breturn.
+                (if (and (= (ptr-read-u32 bytes 0) #x852101c0)
+                         (>= exit 6) (< exit (nl_bi_strlen code))
+                         (= (ptr-read-u8 bytes exit) 135))
+                    (let* ((specs (extern-call nl_gv_fast env (nl_vector_slot_word guard 2)))
+                           (keys (extern-call nl_gv_fast env (nl_vector_slot_word guard 3))))
+                      (if (or (< specs 3) (< keys 3)) 0
+                        (seq (ptr-write-u64 roots 168 specs)
+                             (ptr-write-u64 roots 176 keys)
+                             1)))
+                  0)))))))
+    (defun wf_obarray_command_rejected_p (symbol roots env)
+      ;; Unbound cells are common and carry no interactive declaration.
+      ;; For other cells share commandp's classifier. It declines any case
+      ;; which still needs evaluation, so only a definite nil skips the VM.
+      (if (/= (logand symbol 7) 6) 0
+        (let* ((cell (ptr-read-u64 (- symbol 6) 24)))
+          (if (or (= cell 0) (= cell 2) (= cell 3)) 1
+            (let* ((fun (bf_commandp_resolve_w symbol env))
+                   (known (bf_commandp_common_w fun 3)))
+              (if (= known 3) 1
+                (if (= known 0)
+                    (= (bf_commandp_detail_w symbol fun (ptr-read-u64 roots 168)
+                                             (ptr-read-u64 roots 176) env) 3)
+                  0)))))))
+    ;; Empty input has no prefix to match. The native slot scan has
+    ;; already matched any active literal against the interned bytes.
+    (defun wf_obarray_predicate_candidate_w (symbol roots env kind literal-hit)
       (let* ((patterns (seq (ptr-write-u64 roots 32 symbol)
-                           (nl_sym_find_value_w env (ptr-read-u64 roots 8) 0))))
+                           (if (= literal-hit 1) 3
+                             (nl_sym_find_value_w env (ptr-read-u64 roots 8) 0)))))
         (if (= patterns 0) 1
           (seq
            (ptr-write-u64 roots 80 3)
-           (let* ((matched
-                   (if (= patterns 3) 7
-                     (let* ((name (wf_obarray_completion_name_w (ptr-read-u64 roots 32) env)))
-                       (if (= name 0) 0
-                         (seq
-                          (ptr-write-u64 roots 80 name)
-                          (ptr-write-u64 roots 24 (nelisp_cons_construct_w name 3 0))
-                          (nl_apply_function_w (wf_word_view (ptr-read-u64 roots 128))
-                                               (ptr-read-u64 roots 24) env 0)))))))
+           (let* ((matched (if (= patterns 3) 7 (wf_obarray_match_regexp_w roots env))))
              (cond
               ((= matched 0) 1)
               ((= matched 3) 0)
               ((/= (wf_obarray_call (ptr-read-u64 roots 32) roots env kind 1) 0) 1)
+              ((/= (wf_obarray_regexp_after_call roots env) 0) 1)
               ((= (ptr-read-u64 roots 24) 3) 0)
               (t
                (let* ((name (ptr-read-u64 roots 80)))
@@ -37267,31 +37343,52 @@ bytes are written into a fresh 8-byte buffer instead."
     (defun wf_obarray_complete_predicate_w (request env)
       (let* ((base (ptr-read-u64 268436288 0))
              (slot base) (end (+ base 16777216))
-             (mark (nl_root_mark env)) (roots (nl_root_frame env 17))
-             (kind 0) (status 0))
+             (mark (nl_root_mark env)) (roots (nl_root_frame env 23))
+             (plan (if (>= (nl_vector_length request) 5) (nl_vector_slot_word request 3) 3))
+             (kind 0) (status 0) (guarded 0))
         (if (= roots 0) (seq (wf_bytecode_root_exhausted) 0)
           (seq
            (wf_mapcar_root_function roots (nl_vector_slot_word request 0))
            (ptr-write-u64 roots 8 (nl_vector_slot_word request 1))
            ;; The fallback argv frame occupies slots 11 through 15.
            (ptr-write-u64 roots 128 (nl_vector_slot_word request 2))
+           (if (= (nl_val_tag plan) 8)
+               (seq (ptr-write-u64 roots 136 plan)
+                    (ptr-write-u64 roots 144 (nl_vector_slot_word request 4))
+                    (if (= (nl_vector_slot_word plan 1) 3)
+                        (ptr-write-u64 roots 152 (nl_vector_slot_word plan 0)) 0)) 0)
            (ptr-write-u64 roots 16 3)
            (ptr-write-u64 roots 72 (alloc-bytes 32 8))
            (setq kind (wf_cb_kind env roots 40 1))
            (if (= kind 0) (wf_mapcar_fx_seed roots env) 0)
-           (setq status (wf_obarray_predicate_candidate_w 3 roots env kind))
+           (setq status (wf_obarray_predicate_candidate_w 3 roots env kind 0))
            (if (= status 0)
-               (setq status (wf_obarray_predicate_candidate_w 7 roots env kind)) 0)
+               (setq status (wf_obarray_predicate_candidate_w 7 roots env kind 0)) 0)
+           (if (and (= status 0) (= kind 2) (>= (nl_vector_length request) 6))
+               (seq (ptr-write-u64 roots 160 (nl_vector_slot_word request 5))
+                    (setq guarded (wf_obarray_command_guard_p roots env))) 0)
            (while (and (= status 0) (/= base 0) (< slot end))
              (seq
               (setq slot (wf_obarray_next_symbol_slot slot base end))
               (if (< slot end)
                   (seq
                    (if (= (nl_intern_slot_unbound_marker_p slot) 0)
-                       (setq status (wf_obarray_predicate_candidate_w
-                                     (wf_obarray_symbol (ptr-read-u64 slot 8)
-                                                        (- (ptr-read-u64 slot 0) 1) roots)
-                                     roots env kind)) 0)
+                       (let* ((bytes (ptr-read-u64 slot 8))
+                              (length (- (ptr-read-u64 slot 0) 1))
+                              (literal (ptr-read-u64 roots 152))
+                              (width (if (= literal 3) 0 (nl_bi_strlen literal))))
+                         (if (if (= literal 3) 1
+                               (>= (m5_string_search_bytes bytes (nl_bi_strptr literal)
+                                                           width 0 (- length width)) 0))
+                             (let* ((symbol (wf_obarray_symbol bytes length roots)))
+                               (if (and (= guarded 1) (= (wf_obarray_command_rejected_p symbol roots env) 1)) 0
+                                 (seq
+                                  (setq status (wf_obarray_predicate_candidate_w
+                                                symbol roots env kind (if (= literal 3) 0 1)))
+                                  ;; A surviving predicate can rebind commandp,
+                                  ;; mutate its own code, or enable regexps.
+                                  (if (and (= status 0) (= guarded 1))
+                                      (setq guarded (wf_obarray_command_guard_p roots env)) 0)))) 0)) 0)
                    (setq slot (+ slot 16))) 0)))
            (let* ((result (if (= status 0)
                               (wf_cmpl_nreverse (ptr-read-u64 roots 16)) 0)))
