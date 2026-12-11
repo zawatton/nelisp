@@ -72720,7 +72720,18 @@ remains the reference. No production hit/fallback counters are emitted."
       (seq (if (= (ptr-read-u64 (data-addr nl_prof_state) 8) env)
                (nl_prof_tier env 4) 0)
         (let* ((legacy (ptr-read-u64 (- fn 6) 8))
-               (name (nl_cons_car_word (nl_cons_cdr_word legacy))))
+               ;; Installed descriptors normally have the compact direct-cons
+               ;; shape (builtin NAME).  Keep the checked word accessors for
+               ;; every other representation; the direct path is only two
+               ;; tagged cons reads and leaves the original descriptor rooted.
+               (legacy-tail
+                (if (= (logand legacy 7) 2)
+                    (ptr-read-u64 (- legacy 2) 8)
+                  (nl_cons_cdr_word legacy)))
+               (name
+                (if (= (logand legacy-tail 7) 2)
+                    (ptr-read-u64 (- legacy-tail 2) 0)
+                  (nl_cons_car_word legacy-tail))))
           (call-ptr (+ (data-addr nl_subr_argv_call) entry)
                     0 legacy args env name argc))))
       (defun nl_install_subr (mirror_ptr unbound_ptr name_bytes_ptr name_len builtin_sym_slot desc argv)
