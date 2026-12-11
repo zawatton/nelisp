@@ -22808,24 +22808,6 @@ POSITION, OBJECT and LIMIT.  The intervals are walked, never the positions."
      (backward (nelisp--tp-scan-back root p0 base limit start-abs single prop))
      (t (nelisp--tp-scan-fwd root p0 base limit end-abs single prop)))))
 
-(defmacro nelisp--w202-property-matches-p (properties prop value different default-or-alias)
-  "Non-nil when PROPERTIES has the requested property match."
-  (let ((plist (make-symbol "plist")) (key (make-symbol "key"))
-        (wanted (make-symbol "wanted")) (not-all (make-symbol "not-all"))
-        (fallback (make-symbol "fallback")) (tail (make-symbol "tail"))
-        (category (make-symbol "category")) (actual (make-symbol "actual")))
-    `(let* ((,plist ,properties) (,key ,prop) (,wanted ,value)
-            (,not-all ,different) (,fallback ,default-or-alias)
-            (,tail ,plist) (,category nil) (,actual nil))
-       (while (and (consp ,tail) (not (eq (car ,tail) ,key)))
-         (when (eq (car ,tail) 'category) (setq ,category t))
-         (setq ,tail (cddr ,tail)))
-       (setq ,actual (if (consp ,tail)
-                         (cadr ,tail)
-                       (and (or ,category ,fallback)
-                            (nelisp--tp-textget ,plist ,key))))
-       (if ,not-all (not (eq ,actual ,wanted)) (eq ,actual ,wanted)))))
-
 (defun nelisp--w202-property-find (start end prop value object different)
   "GNU Ftext_property_any / Ftext_property_not_all: the first character in START
 to END whose PROP is `eq' to VALUE, or (DIFFERENT) is not.  Walks the intervals."
@@ -22849,21 +22831,17 @@ to END whose PROP is `eq' to VALUE, or (DIFFERENT) is not.  Walks the intervals.
                  (and (boundp 'char-property-alias-alist)
                       (assq prop char-property-alias-alist)))))
         (when (< s e)
-          (let ((nd nil) (st 0))
-            (nelisp--tp-locate root s nd st)
-            (if (nelisp--w202-property-matches-p
-                 (aref nd 3) prop value different default-or-alias)
-                ;; Font-lock and occur commonly find a match in the first
-                ;; interval, even when END extends beyond it.
-                (setq r (+ base s))
-              (let ((next (+ st (aref nd 2))))
-                (when (and (< next e) (< next (aref root 4)))
-                  ;; The first interval was checked above.  Start the general
-                  ;; traversal at its end to avoid rescanning it.
-                  (nelisp--tp-do-span (nd st root next e stop)
-                    (when (nelisp--w202-property-matches-p
-                           (aref nd 3) prop value different default-or-alias)
-                      (setq r (+ base st) stop t))))))))
+          (nelisp--tp-do-span (nd st root s e stop)
+            (let* ((pl (aref nd 3)) (tail pl) (category nil) (actual nil))
+              (while (and (consp tail) (not (eq (car tail) prop)))
+                (when (eq (car tail) 'category) (setq category t))
+                (setq tail (cddr tail)))
+              (setq actual (if (consp tail)
+                               (cadr tail)
+                             (and (or category default-or-alias)
+                                  (nelisp--tp-textget pl prop))))
+              (when (if different (not (eq actual value)) (eq actual value))
+                (setq r (+ base (max st s)) stop t)))))
         r))))
 (defun nelisp--w202-regexp-error (message)
   "Signal an invalid regexp with MESSAGE as its error data."
