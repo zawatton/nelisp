@@ -183,3 +183,17 @@
         (par-regexp-fast-path-row 'anchored-edited-window before edited exact
                                  (list (looking-at regexp)
                                        (par-regexp-fast-path-registers)))))))
+
+(with-temp-buffer
+  (insert "A日本語。K日本語。後日本語")
+  (let ((table (make-category-table))
+        (case-fold-search t))
+    (define-category ?~ "Fixture category" table)
+    (dolist (character '(?A ?K ?後))
+      (aset table character (make-category-set "~")))
+    (set-category-table table)
+    (par-regexp-fast-path-row 'folded-category-suffix-start
+                             (par-regexp-fast-path-search "\\c~+日本語")
+                             (par-regexp-fast-path-search "\\c~日本語")
+                             (let ((case-fold-search nil))
+                               (par-regexp-fast-path-search "\\c~+日本語")))))
