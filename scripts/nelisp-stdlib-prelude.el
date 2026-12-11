@@ -22582,7 +22582,12 @@ POSITION and OBJECT must be variables; OBJECT is rebound."
 
 (unless (fboundp 'get-text-property)
   (defun get-text-property (position prop &optional object)
-    (nelisp--tp-textget (nelisp--tp-at-form position object) prop)))
+    (if (and (stringp object) (fixnump position)
+             (<= 0 position) (<= position (length object)))
+        (let ((root (gethash object nelisp--tp-string-properties)))
+          (when (and root (< position (aref root 4)))
+            (nelisp--tp-textget (aref (nelisp--tp-find root position) 3) prop)))
+      (nelisp--tp-textget (nelisp--tp-at-form position object) prop))))
 
 (unless (fboundp 'text-properties-at)
   (defun text-properties-at (position &optional object)

@@ -247,6 +247,12 @@ zero-based half-open ranges.")
                 (setq lo (1+ middle)))))
           (aref cursors lo)))))))
 
+(defun emacs-buffer--string-run-at (ext intervals pos)
+  "Find the compatibility run containing POS."
+  (when intervals
+    (let ((cell (car (emacs-buffer--string-runs-from ext intervals pos))))
+      (and cell (<= (car cell) pos) cell))))
+
 (defun emacs-buffer--add-string-run (ext intervals start end plist)
   "Update EXT, appending directly when the new run follows INTERVALS."
   (if (null intervals)
@@ -1742,7 +1748,7 @@ keeping string property state weakly keyed by string identity."
            (signal 'wrong-type-argument (list 'integerp pos)))
          (unless (and (<= 0 pos) (<= pos length))
            (signal 'args-out-of-range string pos))
-         (let ((cell (emacs-buffer--tp-cell-at intervals pos)))
+         (let ((cell (emacs-buffer--string-run-at ext intervals pos)))
            (and cell (emacs-buffer--tp-resolve-prop
                       (emacs-buffer--tp-plist cell) prop)))))
       ('at
@@ -1751,7 +1757,7 @@ keeping string property state weakly keyed by string identity."
            (signal 'wrong-type-argument (list 'integerp pos)))
          (unless (and (<= 0 pos) (<= pos length))
            (signal 'args-out-of-range string pos))
-         (let ((cell (emacs-buffer--tp-cell-at intervals pos)))
+         (let ((cell (emacs-buffer--string-run-at ext intervals pos)))
            (and cell (copy-sequence (emacs-buffer--tp-plist cell))))))
       ('runs
        (mapcar (lambda (cell)
@@ -2760,30 +2766,16 @@ advice below can skip it.  Nil otherwise, or when BUFFER has no sidecar."
     (defalias 'emacs-buffer--native-insert (symbol-function 'insert)))
   (defalias 'insert (symbol-function 'emacs-buffer--insert)))
 
-;; A native `propertize' can attach properties that the standalone sidecar
-;; cannot enumerate.  Mirror its explicit property arguments around the native
-;; function, so later insertion can preserve the ranges.  Like `substring',
-;; it is wrapped by a named function rather than :around advice, whose
-;; dispatch cost about 5 us a call; the native is captured once.
+;; The prelude copies and updates ordinary string intervals. A string with
+;; compatibility runs also needs those runs copied and updated.
 (defun emacs-buffer--propertize (string &rest properties)
   "Copy STRING with PROPERTIES and maintain the compatibility string runs."
   (let ((result (apply #'emacs-buffer--native-propertize string properties)))
     (when (gethash string emacs-buffer--string-state)
-      (emacs-buffer-string-text-property 'copy string result))
-    (when properties
-      (let ((end (length result)))
-        (when (> end 0)
-          (let ((ext (gethash result emacs-buffer--string-state)))
-            (if ext
-                (emacs-buffer--set-string-runs
-                 ext (emacs-buffer--tp-add (emacs-buffer--ext-text-props ext)
-                                           0 end properties))
-              (puthash result
-                       (emacs-buffer--ext-make
-                        :text-props (list (emacs-buffer--tp-cell 0 end properties)))
-                       emacs-buffer--string-state))
-            (when (fboundp 'nelisp--string-mark-intervals)
-              (nelisp--string-mark-intervals result 'sidecar))))))
+      (emacs-buffer-string-text-property 'copy string result)
+      (when properties
+        (emacs-buffer-string-text-property
+         'add result 0 (length result) properties)))
     result))
 
 (when (and (fboundp 'nelisp--buffer-multibyte-p)
