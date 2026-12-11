@@ -2781,11 +2781,15 @@ vector."
     (setq emacs-command-loop--last-read-position nil)
     (while (not done)
       (let* ((ev (emacs-command-loop-read-event prompt))
-             (area-position (and (= (length vec) 0)
+             (first-event (= (length vec) 0))
+             (area-position (and first-event
                                  (emacs-command-loop--mouse-area-position ev)))
-             (next (if area-position
-                       (vconcat (vector (car area-position)) vec (vector ev))
-                     (vconcat vec (vector ev)))))
+             ;; Avoid the generic concatenation on the common first event;
+             ;; subsequent prefix growth still uses `vconcat'.
+             (next (cond
+                    (area-position (vector (car area-position) ev))
+                    (first-event (vector ev))
+                    (t (vconcat vec (vector ev))))))
         (when area-position
           (setq position (cdr area-position)
                 emacs-command-loop--last-read-position position))

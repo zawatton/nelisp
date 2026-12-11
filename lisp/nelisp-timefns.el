@@ -1166,11 +1166,16 @@ PAD is ?0 (zero), ?_ (space), ?- (none), ?+ (sign) or ?z (default ZERO_PAD)."
   (defun current-time-string (&optional specified-time zone)
     "Return the current local time, as a human-readable string."
     (let* ((secs (nelisp--tf-seconds specified-time))
-           (lt (nelisp--tf-localtime secs (nelisp--tf-zone zone))))
-      (concat (aref nelisp--tf-wday-abbr (nelisp--tf-md (+ (nth 3 lt) 4) 7)) " " (aref nelisp--tf-mon-abbr (1- (nth 1 lt)))
-              (if (< (nth 2 lt) 10) "  " " ") (number-to-string (nth 2 lt)) " "
+           (lt (nelisp--tf-localtime secs (nelisp--tf-zone zone)))
+           (year (nth 0 lt)) (day (nth 2 lt)))
+      (concat (aref nelisp--tf-wday-abbr (nelisp--tf-md (+ (nth 3 lt) 4) 7)) " " (aref nelisp--tf-mon-abbr (1- (nth 1 lt))) " "
+              (aref nelisp--tf-sp2 day) " "
               (aref nelisp--tf-d2 (nth 4 lt)) ":" (aref nelisp--tf-d2 (nth 5 lt)) ":"
-              (aref nelisp--tf-d2 (nth 6 lt)) " " (number-to-string (nth 0 lt))))))
+              (aref nelisp--tf-d2 (nth 6 lt)) " "
+              (if (and (>= year 1000) (<= year 9999))
+                  (or (aref nelisp--tf-ycache (- year 1000))
+                      (aset nelisp--tf-ycache (- year 1000) (number-to-string year)))
+                (number-to-string year))))))
 
 (unless (fboundp 'current-time-zone)
   (defun current-time-zone (&optional specified-time zone)
