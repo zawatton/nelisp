@@ -3704,7 +3704,7 @@ keeps this off the packed result.)"
       (while (and (< pos limit)
                   (let ((character (aref string pos)))
                     (or (eq (aref (aref table character) category) negated)
-                        (and case-fold-search
+                        (and (<= character #x212a) case-fold-search
                              (not (nlre--category-start-p character category negated table nil))))))
         (setq pos (1+ pos))))
     (when (and (<= pos limit) (or (not required) (< pos limit)))
