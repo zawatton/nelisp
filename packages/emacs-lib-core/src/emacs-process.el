@@ -475,6 +475,31 @@ explicit deletion, retaining NUL bytes and the requested buffer boundary."
           (nl-ffi-memory-release owner))))
     observed))
 
+(defun emacs-process--native-close-terminal-stderr (process)
+  "Close PROCESS's separately drained stderr fd after terminal delivery."
+  (let ((fd (emacs-process--native-metadata process :stderr-fd)))
+    (when (integerp fd)
+      (if (and (fboundp 'emacs-process-posix--available-p)
+               (emacs-process-posix--available-p))
+          (emacs-process-posix--syscall 3 #x2000006 fd 0 0)
+        (syscall-direct 3 fd 0 0 0 0 0))
+      (emacs-process--native-set-metadata process :stderr-fd nil))))
+
+(defun emacs-process--native-close-terminal-stdio (process)
+  "Close terminal PROCESS stdio while retaining its public exit state."
+  (when (fboundp 'nelisp-process-delete)
+    (let* ((status (emacs-process--native-status-code process))
+           (vector-status (aref process 3))
+           (exit-code (aref process 4)))
+      ;; `nelisp-process-delete' closes both descriptors and marks its object
+      ;; deleted. Restore the public terminal vector fields, as
+      ;; `emacs-process--native-delete' does, while keeping facade metadata.
+      (when (memq status '(1 2))
+        (unwind-protect
+            (nelisp-process-delete process)
+          (aset process 3 vector-status)
+          (aset process 4 exit-code))))))
+
 (defun emacs-process--native-invoke-sentinel (process event &optional state)
   "Run one notification with the asynchronous callback dynamic context."
   (let ((sentinel (emacs-process--native-metadata process :sentinel))
@@ -531,8 +556,16 @@ explicit deletion, retaining NUL bytes and the requested buffer boundary."
                           (t (format "exited abnormally with code %s\n" code)))))
         (when (memq state '(exit signal))
           (emacs-process--native-set-metadata process :sentinel-fired t)
-          (emacs-process--native-drain-output process)
-          (emacs-process--native-drain-stderr process))
+          (unwind-protect
+              (progn
+                (emacs-process--native-drain-output process)
+                (emacs-process--native-drain-stderr process))
+            ;; An output filter can signal or quit while doing the final read.
+            ;; Retire both descriptors even when that condition propagates.
+            (ignore-errors
+              (emacs-process--native-close-terminal-stderr process))
+            (ignore-errors
+              (emacs-process--native-close-terminal-stdio process))))
         (setq observed t)
         (emacs-process--native-invoke-sentinel process event state)
         ;; A core buffer pipe given as :stderr is closed (and notified) with
@@ -563,11 +596,14 @@ explicit deletion, retaining NUL bytes and the requested buffer boundary."
         event)
        (t nil)))))
 
-(defun emacs-process--native-live-processes ()
-  "Return known native processes not marked deleted."
+(defun emacs-process--native-live-processes (&optional pump-only)
+  "Return known native processes not marked deleted.
+When PUMP-ONLY is non-nil, omit processes whose terminal sentinel has fired."
   (let ((processes nil))
     (dolist (cell emacs-process--native-process-metadata)
-      (unless (plist-get (cdr cell) :deleted)
+      (unless (or (plist-get (cdr cell) :deleted)
+                  (and pump-only
+                       (plist-get (cdr cell) :sentinel-fired)))
         (push (car cell) processes)))
     (nreverse processes)))
 
@@ -575,7 +611,9 @@ explicit deletion, retaining NUL bytes and the requested buffer boundary."
   "Drain output and sentinel events from PROCESSES."
   (let ((observed nil))
     (dolist (process processes)
-      (when (emacs-process--native-process-p process)
+      (when (and (emacs-process--native-process-p process)
+                 (not (emacs-process--native-metadata
+                       process :sentinel-fired)))
         (let* ((event (emacs-process--native-poll-event process))
                (ready (and event (nth 0 event)))
                (exited (and event (nth 1 event))))
@@ -1484,7 +1522,7 @@ serviced as well unless JUST-THIS-ONE requests isolated dispatch."
   (let ((any nil))
     (dolist (target (if (and process just-this-one)
                         (list process)
-                      (emacs-process--native-live-processes)))
+                      (emacs-process--native-live-processes t)))
       (when (emacs-process--native-accept (list target))
         (when (or (null process) (eq process target)) (setq any t))))
     (when (and (fboundp 'emacs-process-events-dispatch-pending)
@@ -1584,7 +1622,7 @@ Linux x86-64 poll(2) storage is freed even when interrupted or unwound."
             (let ((got (emacs-process--native-accept-until
                         (if process
                             (list process)
-                          (emacs-process--native-live-processes))
+                          (emacs-process--native-live-processes t))
                         (+ (* (or seconds 0) 1000) (or millisec 0))))
                   (substrate (cdr (assq 'accept-process-output
                                         emacs-process--substrate-primitives))))
