@@ -47620,14 +47620,16 @@ answer -3 or 0 (`m5_fx_subr_prim2', `m5_fx_funcall_value', `bf_builtin_subr_arit
                              (setq table bytes)
                              `(let* ((,raw ,fetch)
                                      (,class
-                                      (if (= (logand ,raw 255) ,raw)
-                                          (ptr-read-u8 (data-addr m5_fx_opcode_classes) ,raw)
-                                        (if (= (logand ,raw 1) 1) 255
-                                          (let* ((legacy (wf_bytecode_w_int ,raw)))
-                                            (if (if (>= legacy 0) (<= legacy ,max-op) 0)
-                                                (seq (setq ,raw (+ (* legacy 4) 1))
-                                                     (ptr-read-u8 (data-addr m5_fx_opcode_classes) ,raw))
-                                              255))))))
+                                      ;; Keep the ordinary lookup in the hot ELSE arm so x86
+                                      ;; falls through the join without a hot-path jump.
+                                      (if (/= (logand ,raw 255) ,raw)
+                                          (if (= (logand ,raw 1) 1) 255
+                                            (let* ((legacy (wf_bytecode_w_int ,raw)))
+                                              (if (if (>= legacy 0) (<= legacy ,max-op) 0)
+                                                  (seq (setq ,raw (+ (* legacy 4) 1))
+                                                       (ptr-read-u8 (data-addr m5_fx_opcode_classes) ,raw))
+                                                255)))
+                                        (ptr-read-u8 (data-addr m5_fx_opcode_classes) ,raw))))
                                 ,body))
                          node))
                       ((pred consp) (cons (rewrite (car node)) (rewrite (cdr node))))
