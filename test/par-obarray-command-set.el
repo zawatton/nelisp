@@ -122,3 +122,14 @@
       (unless (commandp name) (push name missing))))
   (prin1 (list 'missing-tui-commands (nreverse missing)))
   (terpri))
+
+;; Exercise the startup adapter in a dump run without repeating GNU startup.
+(when (fboundp 'nemacs-gnu-startup-run)
+  (let ((top-level (symbol-function 'normal-top-level)))
+    (unwind-protect
+        (progn
+          (fset 'normal-top-level #'ignore)
+          (nemacs-gnu-startup-run t '("--batch" "-Q")))
+      (fset 'normal-top-level top-level))))
+(prin1 (list 'quote-setup-command (commandp 'startup--setup-quote-display)))
+(terpri)

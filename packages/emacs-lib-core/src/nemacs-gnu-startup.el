@@ -280,7 +280,7 @@ BATCH-P is the noninteractive bit normally set by emacs.c."
     (when initial-window-system
       (defalias 'frame-notice-user-settings
         #'nemacs-gnu-startup--apply-frame-settings))
-    (defalias 'startup--setup-quote-display #'ignore)
+    (defalias 'startup--setup-quote-display (lambda (&rest _) nil))
     (defalias 'display-startup-screen #'nemacs-gnu-startup--display-splash)
     ;; GUI frontends attach after GNU startup returns.  Defer their pre-attach
     ;; background-mode probe; keep the caller's setting for other frontends
