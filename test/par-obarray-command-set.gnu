@@ -2,3 +2,4 @@
 (interactive-implementation-bindings nil)
 ((forward-word t (interactive "^p") t) (search-forward t (interactive "MSearch: ") t))
 (public-bindings t t t t t)
+(missing-tui-commands nil)

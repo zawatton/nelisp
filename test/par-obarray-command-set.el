@@ -55,6 +55,21 @@
                   "nelisp--forward-word-reference"
                   "nelisp-buffer-local-kill"
                   "nelisp-buffer-local-make"
+                  "nemacs-main--run-buffer-kill"
+                  "nemacs-main--run-buffer-menu"
+                  "nemacs-main--run-directory-browser"
+                  "nemacs-main--run-file-save"
+                  "nemacs-main--run-file-visit"
+                  "nemacs-main--run-info-directory"
+                  "nemacs-main--run-info-file"
+                  "nemacs-main--run-info-next"
+                  "nemacs-main--run-info-prev"
+                  "nemacs-main--run-info-up"
+                  "nemacs-main--run-key-help"
+                  "nemacs-main--run-mx-entry"
+                  "nemacs-main--run-replace"
+                  "nemacs-main--run-shell"
+                  "nemacs-main--run-switch-buffer"
                   "nlre--search-forward-entry"))
     (let ((symbol (intern-soft name)))
       (when (and symbol (or (commandp symbol) (interactive-form symbol)))
@@ -73,3 +88,24 @@
              (mapcar (lambda (symbol) (commandp (symbol-function symbol)))
                      '(abort-recursive-edit delete-char delete-region insert-char kill-emacs))))
 (terpri)
+
+(let (missing)
+  (when (featurep 'nemacs-main)
+    (dolist (name '(nemacs-main-describe-key-interactive
+                    nemacs-main-dired-interactive
+                    nemacs-main-execute-extended-command
+                    nemacs-main-find-file-interactive
+                    nemacs-main-info-file-interactive
+                    nemacs-main-info-interactive
+                    nemacs-main-info-next-interactive
+                    nemacs-main-info-prev-interactive
+                    nemacs-main-info-up-interactive
+                    nemacs-main-kill-buffer-interactive
+                    nemacs-main-list-buffers-interactive
+                    nemacs-main-query-replace-interactive
+                    nemacs-main-save-buffer-interactive
+                    nemacs-main-shell-command-interactive
+                    nemacs-main-switch-to-buffer-interactive))
+      (unless (commandp name) (push name missing))))
+  (prin1 (list 'missing-tui-commands (nreverse missing)))
+  (terpri))
