@@ -53,6 +53,7 @@
                   "emacs-command-loop-kill-emacs"
                   "emacs-edit--forward-word-lisp"
                   "emacs-edit--forward-word-perbuf"
+                  "emacs-edit-native-kill-line"
                   "emacs-frame-builtins--iconify-frame"
                   "emacs-minibuffer-abort-recursive-edit"
                   "emacs-parity-skk--customize-option"
@@ -132,4 +133,10 @@
           (nemacs-gnu-startup-run t '("--batch" "-Q")))
       (fset 'normal-top-level top-level))))
 (prin1 (list 'quote-setup-command (commandp 'startup--setup-quote-display)))
+(terpri)
+
+(when (fboundp 'emacs-edit-install-native-command-shims)
+  (emacs-edit-install-native-command-shims))
+(prin1 (list 'kill-line-command (commandp 'kill-line) (interactive-form 'kill-line)
+             (commandp (indirect-function 'kill-line))))
 (terpri)

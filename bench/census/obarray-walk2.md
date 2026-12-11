@@ -383,8 +383,8 @@ without folding and a nonempty multibyte prefix.
 
 The unfiltered `R4a` counts on `d74890a3d` were 3,683 and 3,047. There
 were 790 NeLisp-only names and 154 GNU-only names. The NeLisp-only
-inventory consists of 20 private bindings, three preloaded functions
-with GNU startup autoloads, and 767 other names, primarily public
+inventory consists of 21 private bindings, three preloaded functions
+with GNU startup autoloads, and 766 other names, primarily public
 library commands absent from bare GNU startup. The three autoloads are:
 
 | Name | GNU startup command | GNU inclusion in `*scratch*` |
@@ -401,8 +401,9 @@ sees replacement of the function object. `text-property-search-forward`
 is interactive after the library loads on both engines.
 
 The private bindings were 15 duplicated TUI commands, three Custom
-fallbacks, the server adapter, and `startup--setup-quote-display`. The
-last gained command status after startup installed an alias to the
+fallbacks, the server adapter, the native `kill-line` implementation,
+and `startup--setup-quote-display`. The last gained command status after
+startup installed an alias to the
 interactive `ignore` function. A startup probe in the protected row
 covers this phase. GNU 31.1 generated different shared-command hashes in
 the coordinator and cloud builds. The golden accepts both recorded

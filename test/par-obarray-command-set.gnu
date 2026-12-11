@@ -4,3 +4,4 @@
 (public-bindings t t t t t)
 (missing-tui-commands nil)
 (quote-setup-command nil)
+(kill-line-command t (interactive "P") t)
