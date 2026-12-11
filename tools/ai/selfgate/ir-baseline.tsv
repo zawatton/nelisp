@@ -1,49 +1,49 @@
 # row	iterations	baseline Ir per call on origin/lane/speed-base-r58 (r58 binary, rows loaded from source).
 # Repeat runs agree within 1 Ir.  Small rows use 20000 iterations so the per-call noise stays under 0.1%.
-mapc	2000	81166
-la	2000	61860
-vp	20000	1299
-hp	20000	1338
-sm	2000	11149
-dv	2000	8359
+mapc	2000	81159
+la	2000	61857
+vp	20000	1298
+hp	20000	1337
+sm	2000	11147
+dv	2000	8364
 # fa uses /usr/ as default-directory. Measured on r58 with the fixed fixture.
-fa	2000	135956
+fa	2000	135959
 # Gate-hole rows (mechanism 4): special-let was +46% against the 2026-10-25 build, and pre-read eval went 1.61 -> 1.86 s, with no row catching either.
 sl	20000	1915
-pe	500	462043
+pe	500	461996
 # Native-row dispatch to a prepared FX closure.
-native-fx	20000	3385
+native-fx	20000	3386
 # Face-heavy load row (gate hole, 2026-12-06): red-checked, r41b face advice shows 1724629 (+38%).
-df	1000	614151
+df	1000	614216
 # List workloads with byte-compiled callers.
-rd	1	37574775883
-ri	3	1897153898
-sf	3	766137216
-mc	10	361342165
+rd	1	37574674077
+ri	3	1897155522
+sf	3	766135158
+mc	10	361341225
 # Syntax rows measured with Callgrind 3.24.0, max repeat spread under 0.001%.
-bs	1	94114278
-pp	8	13482811
-fs	1	238169335
-fl	1	1178632939
+bs	1	94116761
+pp	8	13481848
+fs	1	238178462
+fl	1	1175621919
 # JSON: medians of three fresh Callgrind pairs on r64 (60aabfa71).
 # jp range 199852536..199855338.
 # js range 112287031..112290254.
-jp	3	151133001
-js	3	84157707
-sk	1	791651315
+jp	3	151053914
+js	3	84157706
+sk	1	791610809
 # Word syntax on r67 (cd6e90d50), Callgrind 3.24.0.
 # Medians of three fresh N=0/N=iterations pairs, pinned to CPU 0.
 # cs repeat range 15987..15987.
 cs	20000	14793
 # fw repeat range 44388..44397.
-fw	1000	39603
+fw	1000	39588
 # bw repeat range 44712..44717.
-bw	1000	39914
+bw	1000	39919
 # cap repeat range 850278..850282.
-cap	1000	788700
+cap	1000	789021
 # Buffer lifecycle and accessors on r67 (cd6e90d50), three Callgrind 3.24.0 pairs.
 # wtb range 2054483..2054486; each accessor's three runs agree exactly.
-wtb	2000	1468358
+wtb	2000	1468411
 blv	20000	14538
 dfv	20000	12891
 wlp	20000	12062
@@ -53,104 +53,104 @@ to	20000	7842
 # String comparisons measured on r67 (cd6e90d50), Callgrind 3.24.0.
 # Three fresh pairs per row: spp 35572..35572; cmps 237796..237797.
 spp	20000	11208
-cmps	2000	30177
-csv	200	125085
-gcp	20000	41196
+cmps	2000	30172
+csv	200	125103
+gcp	20000	41197
 cup	20000	47291
 ucj	20000	7998
-pbs	1000	675582
-pbb	10	12777883
-ac	20000	7091
-ap	20000	2046
-cb	20000	678
-fx	20000	4020
-sps	2000	99593
-aca	1	460827781
+pbs	1000	675569
+pbb	10	12776864
+ac	20000	7090
+ap	20000	2045
+cb	20000	677
+fx	20000	4021
+sps	2000	99507
+aca	1	460827346
 # Tramp loaded, byte-compiled apropos caller on r81 (5d500caaa).
-apr	10	10793915
-fne	4000	80855
+apr	10	10794489
+fne	4000	80851
 smf	20000	13142
 smg	20000	21267
-dcl	200	1840241
-dcl-eval	200	2523356
-dcl-elc	1	94395907
-tadd	2000	81563
-tsub	2000	79506
-cpt	10	26100845
-cpl	10	18852393
-cic	1	9416402
-cob	1	381380602
-rmj	1	31235094
-rmj4	1	124855094
-rcj	1	35394797
-pps	4	26902972
-ppc	4	56185218
+dcl	200	1840193
+dcl-eval	200	2523191
+dcl-elc	1	94390923
+tadd	2000	81565
+tsub	2000	79500
+cpt	10	26100674
+cpl	10	18851570
+cic	1	9408461
+cob	1	381384300
+rmj	1	31241318
+rmj4	1	124859255
+rcj	1	6119473
+pps	4	26902035
+ppc	4	56178836
 dvr	20000	19277
 dcn	20000	19371
-sfa	2000	162107
-fss	2000	445728
-fxw	1	18420211
-tbi	100	16045717
-fxi	1	188719780
-ad	20000	36306
-cdv	300	125122
-cdf	300	562134
-cdl	20	125895967
-trl	5	258093354
-rhk	2000	190036
-efd	4000	27696
+sfa	2000	162194
+fss	2000	445724
+fxw	1	18430433
+tbi	100	16041982
+fxi	1	188694583
+ad	20000	36305
+cdv	300	125092
+cdf	300	562325
+cdl	20	125885769
+trl	5	258111775
+rhk	2000	190041
+efd	4000	27698
 # Standard Tramp, EPA and compression handlers on r103 (bbd674d48).
-efh	4000	31846
-ftr	1000	121567
-dfr	150	1035083
-sle	200	2006054
-eld	50	15287170
-cdr	4000	119731
-md5l	3	42574608
-maw	20	49023715
-cmdp	10	14068757
-fsx	1	644479042
-mle	100	8357620
+efh	4000	31844
+ftr	1000	121569
+dfr	150	1035016
+sle	200	2004073
+eld	50	15287126
+cdr	4000	119695
+md5l	3	42585567
+maw	20	49030916
+cmdp	10	14068216
+fsx	1	644471045
+mle	100	8357489
 # Compiled load and Transient require, measured on untouched r101 (31513329d).
-ld400	1	23839378
-ld1	50	1273215
-rqtr	1	1523027949
-ldsw	40	1557243	verify
-ldn1	1	4006997907	report
-ncfib	3	165841829
-nclst	3	2697410
-gcf	1	549832427	verify
-gct	1	234427013	verify
-sbr	20	4599253
-nas	10	141345
-prl	1	293687722	verify
-maw2	20	49024789	verified
-cmw	20	230765251	verified
-acw	2	88286513	verified
-acf	10	9052638	verified
-rxb	200	9194	verify
-rxc	200	184436	verify
-rxf	20000	49959	verify
+ld400	1	23833066
+ld1	50	1273066
+rqtr	1	1523023116
+ldsw	40	1557136	verify
+ldn1	1	4006958155	report
+ncfib	3	165802787
+nclst	3	2705303
+gcf	1	549744547	verify
+gct	1	234448416	verify
+sbr	20	4599180
+nas	10	141282
+prl	1	293633448	verify
+maw2	20	49031854	verified
+cmw	20	230829483	verified
+acw	2	88292441	verified
+acf	10	9050445	verified
+rxb	200	9168	verify
+rxc	200	184482	verify
+rxf	20000	49869	verify
 rxk	20000	11980	verify
 rxe	20000	9927	verify
 rxl	20000	26508	verify
-rxm	200	1062971	verify
-rxd	20	11398740	verify
-rsr	3	173816054	verify
-rcjs	2000	70067	verify
-smd	2000	29944	verify
-gmd	2000	38837	verify
-rfc	360	1839893	verify
-rcjb	1	24146368	verify
+rxm	200	1062903	verify
+rxd	20	11397516	verify
+rsr	3	173817755	verify
+rcjs	2000	70068	verify
+smd	2000	29945	verify
+gmd	2000	38843	verify
+rfc	360	1839965	verify
+rcjb	1	24179194	verify
 rcjl	1	2259589933	verify
-eth	4000	66840
-etn	4000	231244
-fth	1000	279788
-fta	1000	142905
+eth	4000	66048
+etn	4000	230451
+fth	1000	279041
+fta	1000	142960
 # Japanese language setup on r107, paired fresh processes under Callgrind 3.24.0.
 # lfj has no warm-up. lfs warms Japanese and English outside the measured switches.
-lfj	1	243664631	verify
-lfs	1000	1824638	verify
-nccc	30	312936	verify
-ram	1	586127072	verify
-rjp	1	16760240004	verify
+lfj	1	243669551	verify
+lfs	1000	1824582	verify
+nccc	30	314795	verify
+ram	1	586130608	verify
+rjp	1	158025095	verify
