@@ -165,3 +165,5 @@ kbm	4	657764240	verify
 oxh	1	4641155154	verify
 oag	1	473077084	verify
 bcm	1000	6740328	verify
+# ncml: interpreted post-load r116 pin baseline; JIT disabled with SELFGATE_NCML_DISABLE_JIT=1.
+ncml	1000	19659845	window
