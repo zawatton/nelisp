@@ -33943,7 +33943,7 @@ bytes are written into a fresh 8-byte buffer instead."
       (let* ((cache (if (= (nl_word_tag64 sym) 8) sym 0))
              (name (if (= cache 0) sym (nl_vector_slot_word cache 0)))
              (cached (if (or (= cache 0) (= (nl_sb_worker_p env) 1))
-                         0 (m5_fx_cached_function cache env)))
+                         0 (m5_fx_cached_function name env)))
              (argp (+ stk (* (- sp argc) 8)))
              (fast (m5_fx_callout_prepared cached name argp argc env resw xw)))
         (if (= fast -3)
@@ -34516,12 +34516,12 @@ bytes are written into a fresh 8-byte buffer instead."
           (seq
            (while (= (logand w 7) 2)
              (let* ((e (ptr-read-u64 (- w 2) 0)))
-               (setq w (if (if (= e 7) 1
-                              (if (= (logand e 7) 6)
-                                  (= (logand (ptr-read-u8 (- e 6) 0) 63) 4)
-                                (if (= (logand e 7) 0)
-                                    (or (= (nl_val_tag e) 1) (= (heap-sexp-tag-word e) 4))
-                                  0)))
+               (setq w (if (if (= (logand e 7) 6)
+                              (= (logand (ptr-read-u8 (- e 6) 0) 63) 4)
+                            (if (= e 7) 1
+                              (if (= (logand e 7) 0)
+                                  (or (= (nl_val_tag e) 1) (= (heap-sexp-tag-word e) 4))
+                                0)))
                            (ptr-read-u64 w 6) 7))))
            (if (= w 3) 1
              (if (= (logand w 7) 0)
@@ -47223,6 +47223,8 @@ never has one."
                       (nl_subr_mode_leaf_id env (nl_directcall_id fn operator argc)
                                             base argc resw))))
            (if (= st 2) -3 st))))
+      ;; The resolved helper is generated from the same body template as the
+      ;; generic seven-argument ABI entry; its header and argv are already known.
       ;; A resolved object carries all three entry descriptors. Read its header
       ;; once, and leave the live-cell lookup and the generic error path to the
       ;; caller. An absent descriptor needs neither an ABI call nor an arity check.
@@ -47251,7 +47253,7 @@ never has one."
                      (let* ((p (shr hdr 33))
                             (pst (if (= p 0) -3 (m5_fx_subr_prim2_desc env p base argc resw))))
                        (if (/= pst -3) pst
-                         (m5_fx_subr_argv env operator fn stk sp argc resw))))))))
+                         (m5_fx_subr_argv_resolved env operator fn argc resw hdr base))))))))
           -3))
       ;; callpath2: the interpreter's primitive of the Subr object FN (its
       ;; descriptor in header bits 33-62, `nl_eic_subr_call_w''s read), ids 15 and
@@ -47654,11 +47656,61 @@ answer -3 or 0 (`m5_fx_subr_prim2', `m5_fx_funcall_value', `bf_builtin_subr_arit
 `m5_fx_apply_run' in lisp/nelisp-cc-fx-call-primitives.el); they call reader-only entries
 \(`nl_eic_prim2_run', `nl_subr_prim', `wf_bytecode_w_function', `nl_eic_apply_words').")
 
+(defun nelisp-standalone--argframe-subr-argv-form (resolved)
+  "Generate the generic or cached-header FX Subr argv callout form.
+RESOLVED uses the header and operand base already read by its caller."
+  (let* ((name (if resolved 'm5_fx_subr_argv_resolved 'm5_fx_subr_argv))
+         (args (if resolved '(env sym fn argc resw hdr argv)
+                 '(env sym fn stk sp argc resw)))
+         (arity (if resolved
+                    '(if (= entry 0) 0
+                       (if (< argc (logand (shr hdr 16) 255)) 0
+                         (let* ((max (logand (shr hdr 24) 255)))
+                           (if (= max 127) 1 (<= argc max)))))
+                  '(nl_subr_argv_arity_p fn entry argc)))
+         (list-stk (if resolved 'argv 'stk))
+         (list-sp (if resolved 'argc 'sp)))
+    `(defun ,name ,args
+       (let* ((entry (ptr-read-u64 (- fn 6) 16)))
+         (if (= ,arity 0) -3
+           (seq
+            ;; The call boundary has polled; preserve the argv helper's own poll
+            ;; before frame creation with the operand words still rooted.
+            (if (< (heap-read-u64 (data-addr nl_gc_until) 0) 0) (wf_bytecode_poll) 0)
+            (let* (,@(unless resolved '((argv (+ stk (* (- sp argc) 8)))))
+                   (frame (nl_n4_push_words env sym argv argc)))
+              (if (= frame 0)
+                  (nelisp_eval_call_stash_excessive_lisp_nesting env (nl_frame_stack_limit env 0))
+                (let* ((legacy (ptr-read-u64 (- fn 6) 8))
+                       (word (seq
+                              (let* ((k 0))
+                                (while (< k argc)
+                                  (let* ((arg (ptr-read-u64 argv (* k 8))))
+                                    (seq
+                                     (if (= (logand arg 7) 0)
+                                         (ptr-write-u64 argv (* k 8) (nl_word_canon arg))
+                                       0)
+                                     (setq k (+ k 1))))))
+                              (nl_subr_argv_call fn entry argv env argc))))
+                  (if (= word 2)
+                      (let* ((args (if (= argc 0) (nl_n4_nil_view env)
+                                     (m5_fx_word_list ,list-stk ,list-sp argc 0))))
+                        (seq
+                         (if (= argc 0) 0 (ptr-write-u64 (+ resw 16) 0 args))
+                         (m5_fx_take
+                          (nl_n4_finish_w (nl_n4_apply_raw_w legacy args env (nl_n4_op_view frame))
+                                          env 0 frame)
+                          resw)))
+                    (seq
+                     (ptr-write-u64 resw 0 word)
+                     (m5_fx_take (nl_n4_finish_w word env 0 frame) resw))))))))))))
+
 (defun nelisp-standalone--argframe-m5-helpers ()
   "Replace only the FX list callout with proven rooted argv transport."
   (let ((shape-form (nelisp-standalone--argframe-shape-form 'argframe_sid)))
-    (cons
-     (cl-find 'm5_fx_subr_prim2_desc nelisp-standalone--callpath2-m5-defs :key #'cadr)
+    (append
+     (list (cl-find 'm5_fx_subr_prim2_desc nelisp-standalone--callpath2-m5-defs :key #'cadr)
+           (nelisp-standalone--argframe-subr-argv-form t))
      (mapcar
      (lambda (definition)
        (if (eq (cadr definition) 'm5_fx_builtin_name)
@@ -47685,38 +47737,7 @@ answer -3 or 0 (`m5_fx_subr_prim2', `m5_fx_funcall_value', `bf_builtin_subr_arit
            ;; an arm that declines on the argv route (2) runs the list route on
            ;; the same words under the same frame, the list rooted in RESW + 16
            ;; (the call-out's argument-list slot).
-           '(defun m5_fx_subr_argv (env sym fn stk sp argc resw)
-              (let* ((entry (ptr-read-u64 (- fn 6) 16)))
-                (if (= (nl_subr_argv_arity_p fn entry argc) 0) -3
-                    (seq
-                     ;; funcall/apply can arrive here independently of the
-                     ;; named-call path. Poll with the operands still rooted.
-                     (if (< (heap-read-u64 (data-addr nl_gc_until) 0) 0) (wf_bytecode_poll) 0)
-                     (let* ((argv (+ stk (* (- sp argc) 8)))
-                            (frame (nl_n4_push_words env sym argv argc)))
-                       (if (= frame 0)
-                           (nelisp_eval_call_stash_excessive_lisp_nesting env (nl_frame_stack_limit env 0))
-                         (let* ((legacy (ptr-read-u64 (- fn 6) 8))
-                                (word (seq
-                                       (let* ((k 0))
-                                         (while (< k argc)
-                                           (let* ((arg (ptr-read-u64 argv (* k 8))))
-                                             (seq
-                                              (if (= (logand arg 7) 0)
-                                                  (ptr-write-u64 argv (* k 8) (nl_word_canon arg))
-                                                0)
-                                              (setq k (+ k 1))))))
-                                       (nl_subr_argv_call fn entry argv env argc))))
-                           (if (= word 2)
-                               (let* ((args (if (= argc 0) (nl_n4_nil_view env) (m5_fx_word_list stk sp argc 0))))
-                                 (seq
-                                  (if (= argc 0) 0 (ptr-write-u64 (+ resw 16) 0 args))
-                                  (m5_fx_take (nl_n4_finish_w (nl_n4_apply_raw_w legacy args env (nl_n4_op_view frame))
-                                                              env 0 frame)
-                                              resw)))
-                             (seq
-                              (ptr-write-u64 resw 0 word)
-                              (m5_fx_take (nl_n4_finish_w word env 0 frame) resw))))))))))
+           (nelisp-standalone--argframe-subr-argv-form nil)
        (if (not (eq (cadr definition) 'm5_fx_call_list))
            (or (cl-find (cadr definition) nelisp-standalone--callpath2-m5-defs :key #'cadr)
                definition)
@@ -47825,14 +47846,16 @@ answer -3 or 0 (`m5_fx_subr_prim2', `m5_fx_funcall_value', `bf_builtin_subr_arit
                              (setq table bytes)
                              `(let* ((,raw ,fetch)
                                      (,class
-                                      (if (= (logand ,raw 255) ,raw)
-                                          (ptr-read-u8 (data-addr m5_fx_opcode_classes) ,raw)
-                                        (if (= (logand ,raw 1) 1) 255
-                                          (let* ((legacy (wf_bytecode_w_int ,raw)))
-                                            (if (if (>= legacy 0) (<= legacy ,max-op) 0)
-                                                (seq (setq ,raw (+ (* legacy 4) 1))
-                                                     (ptr-read-u8 (data-addr m5_fx_opcode_classes) ,raw))
-                                              255))))))
+                                      ;; Keep the ordinary lookup in the hot ELSE arm so x86
+                                      ;; falls through the join without a hot-path jump.
+                                      (if (/= (logand ,raw 255) ,raw)
+                                          (if (= (logand ,raw 1) 1) 255
+                                            (let* ((legacy (wf_bytecode_w_int ,raw)))
+                                              (if (if (>= legacy 0) (<= legacy ,max-op) 0)
+                                                  (seq (setq ,raw (+ (* legacy 4) 1))
+                                                       (ptr-read-u8 (data-addr m5_fx_opcode_classes) ,raw))
+                                                255)))
+                                        (ptr-read-u8 (data-addr m5_fx_opcode_classes) ,raw))))
                                 ,body))
                          node))
                       ((pred consp) (cons (rewrite (car node)) (rewrite (cdr node))))
