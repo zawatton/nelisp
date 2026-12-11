@@ -1,158 +1,160 @@
 # row	iterations	baseline Ir per call on origin/lane/speed-base-r58 (r58 binary, rows loaded from source).
 # Repeat runs agree within 1 Ir.  Small rows use 20000 iterations so the per-call noise stays under 0.1%.
-mapc	2000	81159
+mapc	2000	81158
 la	2000	61857
 vp	20000	1298
 hp	20000	1337
 sm	2000	11147
-dv	2000	8364
+dv	2000	8360
 # fa uses /usr/ as default-directory. Measured on r58 with the fixed fixture.
-fa	2000	135959
+fa	2000	135960
 # Gate-hole rows (mechanism 4): special-let was +46% against the 2026-10-25 build, and pre-read eval went 1.61 -> 1.86 s, with no row catching either.
-sl	20000	1915
-pe	500	461996
+sl	20000	1914
+pe	500	462446
 # Native-row dispatch to a prepared FX closure.
-native-fx	20000	3386
+native-fx	20000	3385
 # Face-heavy load row (gate hole, 2026-12-06): red-checked, r41b face advice shows 1724629 (+38%).
-df	1000	614216
+df	1000	614145
 # List workloads with byte-compiled callers.
-rd	1	37574674077
-ri	3	1897155522
-sf	3	766135158
-mc	10	361341225
+rd	1	37574876908
+ri	3	1897150736
+sf	3	766136787
+mc	10	361341078
 # Syntax rows measured with Callgrind 3.24.0, max repeat spread under 0.001%.
-bs	1	94116761
-pp	8	13481848
-fs	1	238178462
-fl	1	1175621919
+bs	1	94120425
+pp	8	13481100
+fs	1	238179148
+fl	1	1175526661
 # JSON: medians of three fresh Callgrind pairs on r64 (60aabfa71).
 # jp range 199852536..199855338.
 # js range 112287031..112290254.
-jp	3	151053914
-js	3	84157706
-sk	1	791610809
+jp	3	151053271
+js	3	84153481
+sk	1	791834018
 # Word syntax on r67 (cd6e90d50), Callgrind 3.24.0.
 # Medians of three fresh N=0/N=iterations pairs, pinned to CPU 0.
 # cs repeat range 15987..15987.
 cs	20000	14793
 # fw repeat range 44388..44397.
-fw	1000	39588
+fw	1000	39351
 # bw repeat range 44712..44717.
-bw	1000	39919
+bw	1000	39682
 # cap repeat range 850278..850282.
-cap	1000	789021
+cap	1000	788755
 # Buffer lifecycle and accessors on r67 (cd6e90d50), three Callgrind 3.24.0 pairs.
 # wtb range 2054483..2054486; each accessor's three runs agree exactly.
-wtb	2000	1468411
+wtb	2000	1468373
 blv	20000	14538
 dfv	20000	12891
-wlp	20000	12062
+wlp	20000	12061
 # Ordinary record type-of on r67, with the row loaded from source.
-to	20000	7842
+to	20000	7841
 
 # String comparisons measured on r67 (cd6e90d50), Callgrind 3.24.0.
 # Three fresh pairs per row: spp 35572..35572; cmps 237796..237797.
-spp	20000	11208
-cmps	2000	30172
-csv	200	125103
-gcp	20000	41197
+spp	20000	11207
+cmps	2000	30170
+csv	200	124964
+gcp	20000	41196
 cup	20000	47291
 ucj	20000	7998
-pbs	1000	675569
-pbb	10	12776864
-ac	20000	7090
-ap	20000	2045
+pbs	1000	675562
+pbb	10	12776455
+ac	20000	7091
+ap	20000	2046
 cb	20000	677
-fx	20000	4021
-sps	2000	99507
-aca	1	460827346
+fx	20000	4020
+sps	2000	99544
+aca	1	460786490
 # Tramp loaded, byte-compiled apropos caller on r81 (5d500caaa).
-apr	10	10794489
-fne	4000	80851
-smf	20000	13142
+apr	10	10794902
+fne	4000	80852
+smf	20000	13141
 smg	20000	21267
-dcl	200	1840193
-dcl-eval	200	2523191
-dcl-elc	1	94390923
-tadd	2000	81565
-tsub	2000	79500
-cpt	10	26100674
-cpl	10	18851570
-cic	1	9408461
-cob	1	381384300
-rmj	1	31241318
-rmj4	1	124859255
-rcj	1	6119473
-pps	4	26902035
-ppc	4	56178836
+dcl	200	1840149
+dcl-eval	200	2523721
+dcl-elc	1	94390423
+tadd	2000	81567
+tsub	2000	79507
+cpt	10	26100848
+cpl	10	18851839
+cic	1	9409375
+cob	1	381388738
+rmj	1	31233716
+rmj4	1	124849096
+rcj	1	6105059
+pps	4	26901649
+ppc	4	56178251
 dvr	20000	19277
 dcn	20000	19371
-sfa	2000	162194
-fss	2000	445724
-fxw	1	18430433
-tbi	100	16041982
-fxi	1	188694583
-ad	20000	36305
-cdv	300	125092
-cdf	300	562325
-cdl	20	125885769
-trl	5	258111775
+sfa	2000	162110
+fss	2000	445669
+fxw	1	18417955
+tbi	100	16031678
+fxi	1	188767107
+ad	20000	36306
+cdv	300	125122
+cdf	300	562192
+cdl	20	125901985
+trl	5	258127913
 rhk	2000	190041
-efd	4000	27698
+efd	4000	27692
 # Standard Tramp, EPA and compression handlers on r103 (bbd674d48).
-efh	4000	31844
-ftr	1000	121569
-dfr	150	1035016
-sle	200	2004073
-eld	50	15287126
-cdr	4000	119695
-md5l	3	42585567
-maw	20	49030916
-cmdp	10	14068216
-fsx	1	644471045
-mle	100	8357489
+efh	4000	31843
+ftr	1000	121565
+dfr	150	1034908
+sle	200	2006234
+eld	50	15288652
+cdr	4000	119743
+md5l	3	42580965
+maw	20	49033075
+cmdp	10	14040037
+fsx	1	644502460
+mle	100	8357619
 # Compiled load and Transient require, measured on untouched r101 (31513329d).
-ld400	1	23833066
-ld1	50	1273066
-rqtr	1	1523023116
-ldsw	40	1557136	verify
-ldn1	1	4006958155	report
-ncfib	3	165802787
-nclst	3	2705303
-gcf	1	549744547	verify
-gct	1	234448416	verify
-sbr	20	4599180
-nas	10	141282
-prl	1	293633448	verify
-maw2	20	49031854	verified
-cmw	20	230829483	verified
-acw	2	88292441	verified
-acf	10	9050445	verified
-rxb	200	9168	verify
-rxc	200	184482	verify
-rxf	20000	49869	verify
+ld400	1	23836315
+ld1	50	1272949
+rqtr	1	1523136557
+ldsw	40	1557531	verify
+ldn1	1	4006617765	report
+ncfib	3	165844946
+nclst	3	2699489
+gcf	1	545484536	verify
+gct	1	233412649	verify
+sbr	20	4599423
+nas	10	141652
+prl	1	292702767	verify
+maw2	20	49034221	verified
+cmw	20	230080836	verified
+acw	2	87567691	verified
+acf	10	9037314	verified
+rxb	200	9176	verify
+rxc	200	184480	verify
+rxf	20000	49779	verify
 rxk	20000	11980	verify
 rxe	20000	9927	verify
 rxl	20000	26508	verify
-rxm	200	1062903	verify
-rxd	20	11397516	verify
-rsr	3	173817755	verify
-rcjs	2000	70068	verify
-smd	2000	29945	verify
-gmd	2000	38843	verify
-rfc	360	1839965	verify
-rcjb	1	24179194	verify
-eth	4000	66048
-etn	4000	230451
-fth	1000	279041
-fta	1000	142960
+rxm	200	1063034	verify
+rxd	20	11397856	verify
+rsr	3	172859238	verify
+rcjs	2000	70066	verify
+smd	2000	29939	verify
+gmd	2000	38837	verify
+rfc	360	1840091	verify
+rcjb	1	24181058	verify
+eth	4000	66056
+etn	4000	230459
+fth	1000	279060
+fta	1000	142951
 # Japanese language setup on r107, paired fresh processes under Callgrind 3.24.0.
 # lfj has no warm-up. lfs warms Japanese and English outside the measured switches.
-lfj	1	243669551	verify
-lfs	1000	1824582	verify
-nccc	30	314795	verify
-ram	1	586130608	verify
-rjp	1	158025095	verify
+lfj	1	243667490	verify
+lfs	1000	1824511	verify
+nccc	30	313591	verify
+ram	1	586119509	verify
+rjp	1	158039114	verify
+acp	2	432226125	verify
+gcl	1	1503456679	window
 
 # Undo bytecode workloads, measured on untouched r109 (3ee2ef7d2), Callgrind 3.24.0.
 uir	12	178909844	complete

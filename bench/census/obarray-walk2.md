@@ -174,3 +174,82 @@ tagged accessor. Direct attribution with the existing accessor found
 interactive-spec table, 134 remained: 86 non-command Subrs, 43 plain
 OClosures, and 5 interactive OClosures. A cold side index should not
 force these ordinary function-cell queries back through Lisp.
+
+## r109 follow-up: composed completion predicates
+
+The control is `3ee2ef7d2` with a locally baked runtime dump (SHA-1
+`dec2d1c019ba94a724e24bcd710c07d62ee788b1`). The GNU oracle is
+Emacs 31.1 `-Q --batch`. These are medians of three calls on fresh
+homes. The NeLisp walk saw 46,056 symbols and 3,748 commands. GNU saw
+18,277 symbols and 3,123 commands in the timing fixture.
+
+| Workload | NeLisp ms | GNU ms |
+| --- | ---: | ---: |
+| `mapatoms` counting symbols | 18.371 | 0.735 |
+| `mapatoms` counting `commandp` | 68.298 | 2.271 |
+| `all-completions` with literal `commandp` | 27.677 | 1.395 |
+| `mapatoms` invoking the composed predicate | 104.979 | 3.832 |
+| `mapatoms` with the composed predicate byte-compiled | 98.117 | 3.271 |
+| `all-completions` with the composed predicate | 1,392.601 | 4.494 |
+| `all-completions` with the composed predicate byte-compiled | 1,216.919 | 2.851 |
+| Default inclusion predicate over the already-known commands | 28.968 | 0.379 |
+
+The composed predicate is `(lambda (s) (and (commandp s)
+(command-completion-default-include-p s (current-buffer))))`. It accepts
+3,702 NeLisp commands and 3,050 GNU commands in the test buffer. A separate
+instrumented run counted 46,055 `commandp` calls, 46,055 Lisp `funcall`s
+and 46,146 `symbol-name` calls. `command-modes` ran about 3,768 times.
+The instrumented counts include profiler activity. The difference between
+`mapatoms` and `all-completions` with the same predicate places most of the
+cost in the outer completion callback.
+
+On r109, the Lisp callback is in
+`packages/emacs-lib-core/src/emacs-minibuffer-builtins.el:176` and the
+native iterator and callback entry are at
+`scripts/nelisp-standalone-build.el:37208` and `:37255`. GNU minibuf.c
+`Fall_completions` performs matching and result allocation in C and
+invokes the predicate once for an eligible candidate. NeLisp's generic
+obarray callback does the match and invokes the supplied predicate in Lisp
+for each symbol. For literal `commandp`, the native collector already avoids
+that callback.
+
+`bf_commandp_detail_w` in `scripts/nelisp-standalone-build.el` inspects the
+live callable. Bytecode with an interactive slot returns directly. A bare
+bytecode function and a Subr use the interactive-spec registry and symbol
+metadata. FX runs a Lisp closure body and has the same interactive header
+as the interpreted closure. Autoloads use their inline interactive flag.
+The remaining reference calls are for unusual metadata and OClosures.
+
+### Command ownership census
+
+The local obarray snapshot found 16,776 names interned in both engines.
+Among the shared names, 35 had command status only in GNU and 21 only in
+NeLisp. Most GNU-only roles here are void function cells in the local
+NeLisp image. The NeLisp-only roles include Dired, widget input, and GUI
+commands. The local command sets therefore do not form a strict subset.
+The image also contains public library and standalone commands outside
+the GNU `-Q` symbol set.
+
+On r109 `search-forward` and `nlre--search-forward-entry` share bytecode.
+The latter has no interactive slot, and obtains its interactive form
+through `emacs-command-loop-builtins--register-command-specs` in
+`packages/emacs-lib-core/src/emacs-command-loop-builtins.el:262`, which
+keys the imported GNU C declaration by the shared function object.
+`emacs-edit--forward-word-perbuf` inherits a declaration in the same way
+and also has an inline declaration. `emacs-edit--forward-word-lisp`
+has its own literal `interactive` form, which also makes the saved
+`nelisp--forward-word-reference` a command. Public C names such as
+`delete-region` pointed to the private provider symbol. Installing their
+callable directly preserves the command behavior of a saved
+`symbol-function` value when the public name is later rebound.
+
+The GNU 31.1 command-set parity row uses the 16,775 printable ASCII
+names in the shared snapshot. It records the count and SHA-256 of the
+sorted commands after excluding the 56 existing command-role differences
+listed in the test. A separate assertion in the same row covers all 20
+identified private aliases and implementation helpers. The untouched
+r109 image matched the command-set hash and failed the helper assertion
+for all 20 names.
+
+The byte-compiled composed-predicate gate row `acp` was red on the
+r109 control at 6,545,486,240 instructions per call.

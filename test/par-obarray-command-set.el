@@ -1,0 +1,75 @@
+;;; par-obarray-command-set.el --- Commands in the shared startup obarray -*- lexical-binding: t; -*-
+
+;; The .names file is the sorted printable ASCII intersection of the
+;; r109 NOINIT and GNU 31.1 -Q batch symbol inventories. Keep the known
+;; unrelated r109 command-role differences visible here.
+(let* ((known-differences
+        '("backward-delete-char" "bookmark-locate" "bovine-grammar-mode"
+          "browse-web" "command-apropos" "customize-variable"
+          "customize-variable-other-window" "edebug-defun" "ediff" "ediff-merge"
+          "ehelp-command" "epatch" "fetch-bytecode" "global-ede-mode" "gnus"
+          "highlight-lines-matching-regexp" "highlight-phrase" "highlight-regexp"
+          "highlight-symbol-at-point" "javascript-mode" "make-directory-autoloads"
+          "manual-entry" "mkdir" "package-list-packages" "remove-hook" "run-lisp"
+          "semantic-mode" "shell-script-mode" "speedbar-frame" "srecode-template-mode"
+          "trace-function" "unhighlight-regexp" "update-directory-autoloads"
+          "wisent-grammar-mode" "xml-mode"
+          "byte-recompile-file" "calc-mode" "comint-mode" "dired-do-flagged-delete"
+          "dired-find-alternate-file" "dired-omit-mode" "dired-unmark" "fringe-mode"
+          "horizontal-scroll-bar-mode" "scroll-bar-mode" "scroll-bar-toolkit-scroll"
+          "shell-command-mode" "text-property-search-forward" "tool-bar-mode"
+          "touch-screen-pinch" "touch-screen-preview-select" "touch-screen-scroll"
+          "widget-backward" "widget-button-click" "widget-button-press" "widget-forward"))
+       (file (expand-file-name "par-obarray-command-set.names"
+                               (file-name-directory load-file-name)))
+       (names (with-temp-buffer
+                (insert-file-contents-literally file)
+                (split-string (buffer-string) "\n" t)))
+       commands)
+  (dolist (name names)
+    (unless (member name known-differences)
+      (let ((symbol (intern-soft name)))
+        (when (and symbol (commandp symbol))
+          (push name commands)))))
+  (prin1 (list 'shared-commands (length commands)
+               (secure-hash 'sha256 (mapconcat #'identity (nreverse commands) "\n"))))
+  (terpri))
+
+(let (leaks)
+  (dolist (name '("emacs-buffer-builtins--delete-char-wrapper"
+                  "emacs-buffer-builtins--delete-region-wrapper"
+                  "emacs-buffer-builtins--erase-buffer-wrapper"
+                  "emacs-buffer-builtins--insert-char-wrapper"
+                  "emacs-buffer-builtins--native-goto-char-fn"
+                  "emacs-command-loop-kill-emacs"
+                  "emacs-edit--forward-word-lisp"
+                  "emacs-edit--forward-word-perbuf"
+                  "emacs-frame-builtins--iconify-frame"
+                  "emacs-minibuffer-abort-recursive-edit"
+                  "emacs-process-delete-process"
+                  "emacs-process-signal-process"
+                  "files--native-goto-char-fn"
+                  "nelisp--bytecode-goto-char"
+                  "nelisp--bytecode-indent-to"
+                  "nelisp--bytecode-widen"
+                  "nelisp--forward-word-reference"
+                  "nelisp-buffer-local-kill"
+                  "nelisp-buffer-local-make"
+                  "nlre--search-forward-entry"))
+    (let ((symbol (intern-soft name)))
+      (when (and symbol (or (commandp symbol) (interactive-form symbol)))
+        (push name leaks))))
+  (prin1 (list 'interactive-implementation-bindings (nreverse leaks)))
+  (terpri))
+
+(prin1 (mapcar
+        (lambda (symbol)
+          (list symbol (commandp symbol) (interactive-form symbol)
+                (commandp (indirect-function symbol))))
+        '(forward-word search-forward)))
+(terpri)
+
+(prin1 (cons 'public-bindings
+             (mapcar (lambda (symbol) (commandp (symbol-function symbol)))
+                     '(abort-recursive-edit delete-char delete-region insert-char kill-emacs))))
+(terpri)

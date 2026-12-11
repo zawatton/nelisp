@@ -5570,6 +5570,13 @@ it shares with cons and symbol blocks.")
                (seq (while (< i ,next) (seq (ptr-write-u64 b i 0) (setq i (+ i 8))))
                     (setq b (heap-read-u64 b ,next)))))
            0)))
+      (defun nl_cons_block_unmarked_p (block)
+        (let ((at (+ block ,marks)) (end (+ block ,next)) (word 0))
+          (seq
+           (while (and (< at end) (= word 0))
+             (seq (setq word (heap-read-u64 at 0))
+                  (setq at (+ at 8))))
+           (= word 0))))
       ;; sweep_conses (alloc.c:6814): rebuild cons_free_list from the mark
       ;; bits, one mark word at a time with the all-marked fast path; free a
       ;; wholly free block once more than one block of free cells is held.
@@ -5583,8 +5590,15 @@ it shares with cons and symbol blocks.")
                (free 0) (num_free 0) (num_used 0))
           (seq
            (while (> cblk 0)
-             (let* ((i 0) (this_free 0) (ilim (/ (+ lim 63) 64)))
+             (let* ((i 0) (this_free 0) (ilim (/ (+ lim 63) 64))
+                    (prior_free free))
                (seq
+                ;; A full dead block beyond the free-cell reserve goes
+                ;; straight to free_ablock. Its cells need no free-list links.
+                (if (and (= lim ,n) (> num_free ,n)
+                         (= (nl_cons_block_unmarked_p cblk) 1))
+                    (seq (setq this_free ,n) (setq ilim 0))
+                  0)
                 (while (< i ilim)
                   (let* ((wa (+ cblk (+ ,marks (* i 8))))
                          (w (heap-read-u64 wa 0)))
@@ -5610,7 +5624,7 @@ it shares with cons and symbol blocks.")
                     (let ((nx (heap-read-u64 cblk ,next)))
                       (seq
                        (ptr-write-u64 cprev 0 nx)
-                       (setq free (heap-read-u64 cblk 8))
+                       (setq free prior_free)
                        (ptr-write-u64 st 40 (- (heap-read-u64 st 40) 1))
                        (nl_ablock_free st cblk)
                        (setq cblk nx)))
@@ -10276,15 +10290,16 @@ REPL-facing module it feeds."
              (extern-call nl_gc_mark_block (nl_word_payload index)) 0)))
     (defun nl_gc_mark_cons (sp)
       ;; Trace an image cons spine in place. The stopped heap keeps the image
-      ;; bounds and side bitmap stable over the whole walk.
+      ;; bounds and side bitmap stable over the whole walk. Use tagged bounds
+      ;; to carry the cdr directly into the next iteration.
       (if (= (logand sp 7) 2)
-          (let* ((start (heap-read-u64 (data-addr nl_typed_alloc) 200))
-                 (end (heap-read-u64 (data-addr nl_typed_alloc) 208))
+          (let* ((start (+ (heap-read-u64 (data-addr nl_typed_alloc) 200) 2))
+                 (end (+ (heap-read-u64 (data-addr nl_typed_alloc) 208) 2))
                  (marks (heap-read-u64 (data-addr nl_typed_alloc) 216))
-                 (word sp) (box (- sp 2)))
+                 (word sp))
             (seq
-             (while (and (>= box start) (< box end))
-               (let* ((g (sar (- box start) 3))
+             (while (and (= (logand word 7) 2) (>= word start) (< word end))
+               (let* ((g (sar (- word start) 3))
                       (wa (+ marks (sar g 3)))
                       (bits (heap-read-u8 wa 0))
                       (bit (shl 1 (logand g 7))))
@@ -10293,18 +10308,17 @@ REPL-facing module it feeds."
                         (if (= (logand bits bit) 0)
                             (seq
                              (ptr-write-u8 wa 0 (logior bits bit))
-                             (let* ((car-word (heap-read-u64 box 0)))
+                             (let ((car-word (heap-read-u64 word -2)))
                                ;; The legacy weak table layout is a cons
                                ;; whose car is its metadata vector.
                                (if (and (= (logand car-word 7) 6)
                                         (>= car-word 4096)
                                         (= (logand (ptr-read-u8 (- car-word 6) 0) 63) 8)
-                                        (> (nl_gc_weak_table_mode box) 0))
-                                   (seq (nl_gc_weak_note_table box) 3)
+                                        (> (nl_gc_weak_table_mode (- word 2)) 0))
+                                   (seq (nl_gc_weak_note_table (- word 2)) 3)
                                  (seq (nl_gc_mark_word car-word)
-                                      (heap-read-u64 box 8)))))
-                          3))
-                  (setq box (if (= (logand word 7) 2) (- word 2) 0)))))
+                                      (heap-read-u64 word 6)))))
+                          3)))))
              ;; A marked or weak cons ends the spine with nil. Preserve the
              ;; normal tracing paths for every other tail representation.
              (if (= word 3) 0
@@ -11423,17 +11437,20 @@ REPL-facing module it feeds."
                 (nl_gc_poison_fill hdr 16 bt))
          0)
        0))
-    (defun nl_gc_sweep_link_run (run end)
-      (seq
-       (nl_gc_relink_free_one run)
-       ;; Same discard test as `nl_gc_relink_free_chunk'.
-       (if (and (>= (nl_hdr_bt run) 65552)
-                (= (heap-read-u64 (data-addr nl_alloc_check) 0) 0)
-                (= (heap-read-u64 (data-addr nl_alloc_check) 8) 0)
-                (= (heap-read-u64 (data-addr nl_gc_diag) 32) 0))
-           (nl_gc_discard_free_block run end)
-         0)
-       0))
+    (defun nl_gc_sweep_link_run (run stop end)
+      (let ((bt (- stop run)))
+        (seq
+         ;; Only the coalesced header is visible to the allocator.
+         (ptr-write-u64 run 0 (+ bt 2))
+         (nl_gc_relink_free_one run)
+         ;; Same discard test as `nl_gc_relink_free_chunk'.
+         (if (and (>= bt 65552)
+                  (= (heap-read-u64 (data-addr nl_alloc_check) 0) 0)
+                  (= (heap-read-u64 (data-addr nl_alloc_check) 8) 0)
+                  (= (heap-read-u64 (data-addr nl_gc_diag) 32) 0))
+             (nl_gc_discard_free_block run end)
+           0)
+         0)))
     ;; BOOT WATERMARK (268435664): the boot image -- the mirror, all builtins,
     ;; the env/frame records, the source string, the slot pool and the fixed
     ;; driver scratch slots, everything allocated below the watermark at
@@ -11477,7 +11494,7 @@ REPL-facing module it feeds."
                            (if (= known 1) 1 (if (>= hdr wm) 1 (if (<= end lo) 1 0)))
                          0)
                      0))
-             (run 0) (runbt 0) (w 0) (bt 0) (m 0) (g 0) (boot 0) (free 0)
+             (run 0) (w 0) (bt 0) (m 0) (g 0) (boot 0) (free 0)
              (live 0) (kept 0) (freed 0))
         (seq
          ;; The same walk as the general loop below for boot = 0, plain = 1 and
@@ -11486,7 +11503,8 @@ REPL-facing module it feeds."
            (setq w (heap-read-u64 hdr 0))
            (setq bt (logand w 4294967288))
            (if (if (< bt 16) 1 (if (< end (+ hdr bt)) 1 0))
-               (setq hdr end)
+               ;; A pending run ends at the first invalid header.
+               (setq end hdr)
              (seq
               (setq m (logand w 7))
               (if (if (= m 1) 1 (= m 4))
@@ -11494,29 +11512,21 @@ REPL-facing module it feeds."
                        (setq kept (+ kept 1))
                        (setq live (+ live bt))
                        (if (= run 0) 0
-                         (seq (nl_gc_sweep_link_run run end)
-                              (setq run 0)
-                              (setq runbt 0))))
+                         (seq (nl_gc_sweep_link_run run hdr end)
+                              (setq run 0))))
                 (if (if (= m 0) 1 (= m 2))
                     (seq
-                     (if (= m 0)
-                         (seq (setq freed (+ freed 1))
-                              (ptr-write-u64 hdr 0 (+ bt 2)))
-                       0)
-                     (if (= run 0)
-                         (seq (setq run hdr) (setq runbt bt))
-                       (seq (setq runbt (+ runbt bt))
-                            (ptr-write-u64 run 0 (+ runbt 2)))))
+                     (if (= m 0) (setq freed (+ freed 1)) 0)
+                     (if (= run 0) (setq run hdr) 0))
                   (if (= run 0) 0
-                    (seq (nl_gc_sweep_link_run run end)
-                         (setq run 0)
-                         (setq runbt 0)))))
+                    (seq (nl_gc_sweep_link_run run hdr end)
+                         (setq run 0)))))
               (setq hdr (+ hdr bt)))))
          (while (and (= fast 0) (> hdr 0) (< hdr end))
            (setq w (heap-read-u64 hdr 0))
            (setq bt (logand w 4294967288))
            (if (if (< bt 16) 1 (if (< end (+ hdr bt)) 1 0))
-               (setq hdr end)
+               (setq end hdr)
              (seq
               (setq m (logand w 7))
               (setq boot 0)
@@ -11548,21 +11558,16 @@ REPL-facing module it feeds."
                   (if (= m 0)
                       (if (= markonly 1) 0
                         (seq (setq freed (+ freed 1))
-                             (if (= plain 1) (ptr-write-u64 hdr 0 (+ bt 2))
-                               (nl_gc_sweep_free_dead hdr bt))
+                             (if (= plain 0) (nl_gc_sweep_free_dead hdr bt) 0)
                              (setq free 1)))
                     (if (= m 2) (setq free 1) 0))))
               (if (= free 1)
-                  (if (= run 0)
-                      (seq (setq run hdr) (setq runbt bt))
-                    (seq (setq runbt (+ runbt bt))
-                         (ptr-write-u64 run 0 (+ runbt 2))))
+                  (if (= run 0) (setq run hdr) 0)
                 (if (= run 0) 0
-                  (seq (nl_gc_sweep_link_run run end)
-                       (setq run 0)
-                       (setq runbt 0))))
+                  (seq (nl_gc_sweep_link_run run hdr end)
+                       (setq run 0))))
               (setq hdr (+ hdr bt)))))
-         (if (= run 0) 0 (nl_gc_sweep_link_run run end))
+         (if (= run 0) 0 (nl_gc_sweep_link_run run hdr end))
          (ptr-write-u64 268435640 0 (+ (heap-read-u64 268435640 0) kept))
          (ptr-write-u64 268435632 0 (+ (heap-read-u64 268435632 0) freed))
          (ptr-write-u64 (data-addr nl_gc_stats) 16
@@ -37205,7 +37210,7 @@ bytes are written into a fresh 8-byte buffer instead."
                  (let* ((result (if (= failed 1) 0
                                   (wf_cmpl_nreverse (ptr-read-u64 roots 16)))))
                    (seq (nl_root_release env mark) result)))))))))
-    (defun wf_obarray_call (symbol roots env kind)
+    (defun wf_obarray_call (symbol roots env kind retain)
       (seq
        (ptr-write-u64 roots 32 symbol)
        (let* ((rc (if (= kind 0) (wf_mapcar_fx_call roots env)
@@ -37218,13 +37223,79 @@ bytes are written into a fresh 8-byte buffer instead."
                              (ptr-write-u64 argv 8 (heap-read-u64 roots 32))
                              (nl_eic_funcall_words argv 1 env))
                           2)))
-             (if (= word 2)
-                 (seq
-                  (ptr-write-u64 roots 24 (nelisp_cons_construct_w (heap-read-u64 roots 32) 3 0))
-                  (if (= (nl_apply_function_w (wf_word_view (heap-read-u64 roots 0))
-                                              (heap-read-u64 roots 24) env 0) 0)
-                      1 0))
-               (if (= word 0) 1 0)))))))
+             (seq
+              (if (= word 2)
+                  (seq
+                   (ptr-write-u64 roots 24 (nelisp_cons_construct_w (heap-read-u64 roots 32) 3 0))
+                   (setq word (nl_apply_function_w (wf_word_view (heap-read-u64 roots 0))
+                                                  (heap-read-u64 roots 24) env 0)))
+                0)
+              (if (= retain 1) (ptr-write-u64 roots 24 word) 0)
+              (if (= word 0) 1 0)))))))
+    (defun wf_obarray_completion_name_w (symbol env)
+      (if (or (= symbol 3) (= symbol 7))
+          (let* ((name (nl_symbol_name_immediate_w env (if (= symbol 3) 0 1) 0)))
+            (if (= name 0) 0 (nl_symbol_name_result name)))
+        (wf_cmpl_name_w symbol env)))
+    ;; Empty input has no prefix to match. Read the live regexp list first,
+    ;; and call the same Lisp regexp matcher when it has work to do.
+    (defun wf_obarray_predicate_candidate_w (symbol roots env kind)
+      (let* ((patterns (seq (ptr-write-u64 roots 32 symbol)
+                           (nl_sym_find_value_w env (ptr-read-u64 roots 8) 0))))
+        (if (= patterns 0) 1
+          (seq
+           (ptr-write-u64 roots 80 3)
+           (let* ((matched
+                   (if (= patterns 3) 7
+                     (let* ((name (wf_obarray_completion_name_w (ptr-read-u64 roots 32) env)))
+                       (if (= name 0) 0
+                         (seq
+                          (ptr-write-u64 roots 80 name)
+                          (ptr-write-u64 roots 24 (nelisp_cons_construct_w name 3 0))
+                          (nl_apply_function_w (wf_word_view (ptr-read-u64 roots 128))
+                                               (ptr-read-u64 roots 24) env 0)))))))
+             (cond
+              ((= matched 0) 1)
+              ((= matched 3) 0)
+              ((/= (wf_obarray_call (ptr-read-u64 roots 32) roots env kind 1) 0) 1)
+              ((= (ptr-read-u64 roots 24) 3) 0)
+              (t
+               (let* ((name (ptr-read-u64 roots 80)))
+                 (wf_obarray_complete_accept
+                  (if (= name 3) (wf_obarray_completion_name_w (ptr-read-u64 roots 32) env) name)
+                  roots 0 0)))))))))
+    (defun wf_obarray_complete_predicate_w (request env)
+      (let* ((base (ptr-read-u64 268436288 0))
+             (slot base) (end (+ base 16777216))
+             (mark (nl_root_mark env)) (roots (nl_root_frame env 17))
+             (kind 0) (status 0))
+        (if (= roots 0) (seq (wf_bytecode_root_exhausted) 0)
+          (seq
+           (wf_mapcar_root_function roots (nl_vector_slot_word request 0))
+           (ptr-write-u64 roots 8 (nl_vector_slot_word request 1))
+           ;; The fallback argv frame occupies slots 11 through 15.
+           (ptr-write-u64 roots 128 (nl_vector_slot_word request 2))
+           (ptr-write-u64 roots 16 3)
+           (ptr-write-u64 roots 72 (alloc-bytes 32 8))
+           (setq kind (wf_cb_kind env roots 40 1))
+           (if (= kind 0) (wf_mapcar_fx_seed roots env) 0)
+           (setq status (wf_obarray_predicate_candidate_w 3 roots env kind))
+           (if (= status 0)
+               (setq status (wf_obarray_predicate_candidate_w 7 roots env kind)) 0)
+           (while (and (= status 0) (/= base 0) (< slot end))
+             (seq
+              (setq slot (wf_obarray_next_symbol_slot slot base end))
+              (if (< slot end)
+                  (seq
+                   (if (= (nl_intern_slot_unbound_marker_p slot) 0)
+                       (setq status (wf_obarray_predicate_candidate_w
+                                     (wf_obarray_symbol (ptr-read-u64 slot 8)
+                                                        (- (ptr-read-u64 slot 0) 1) roots)
+                                     roots env kind)) 0)
+                   (setq slot (+ slot 16))) 0)))
+           (let* ((result (if (= status 0)
+                              (wf_cmpl_nreverse (ptr-read-u64 roots 16)) 0)))
+             (seq (nl_root_release env mark) result))))))
     (defun wf_obarray_buckets (roots env kind before)
       (let* ((i 0) (rc 0) (go 1))
         (seq
@@ -37246,7 +37317,7 @@ bytes are written into a fresh 8-byte buffer instead."
                   (if (= before 1) (ptr-write-u64 roots 8 (nl_cons_cdr_word chain)) 0)
                   (if (if (= name 0) 1
                         (wf_obarray_filter_p filter name (nl_bi_strlen name)))
-                      (setq rc (wf_obarray_call symbol roots env kind))
+                      (setq rc (wf_obarray_call symbol roots env kind 0))
                     0)
                   (if (= before 0)
                       (ptr-write-u64 roots 8 (nl_cons_cdr_word (heap-read-u64 roots 8)))
@@ -37271,12 +37342,12 @@ bytes are written into a fresh 8-byte buffer instead."
               (if (if (= filter 3) 1
                       (let* ((name (nl_symbol_name_immediate_w env 0 0)))
                         (wf_obarray_filter_p (heap-read-u64 roots 16) name 3)))
-                  (setq rc (wf_obarray_call 3 roots env kind)) 0)
+                  (setq rc (wf_obarray_call 3 roots env kind 0)) 0)
               (if (= rc 0)
                   (if (if (= filter 3) 1
                           (let* ((name (nl_symbol_name_immediate_w env 1 0)))
                             (wf_obarray_filter_p (heap-read-u64 roots 16) name 1)))
-                      (setq rc (wf_obarray_call 7 roots env kind)) 0)
+                      (setq rc (wf_obarray_call 7 roots env kind 0)) 0)
                 0)
               (setq prefix (wf_obarray_prefix (heap-read-u64 roots 16)))
               (setq fold (wf_obarray_fold_prefix_p (heap-read-u64 roots 16)))
@@ -37299,7 +37370,7 @@ bytes are written into a fresh 8-byte buffer instead."
                            (setq rc (wf_obarray_call
                                      (wf_obarray_symbol (ptr-read-u64 slot 8)
                                                        (- (ptr-read-u64 slot 0) 1) roots)
-                                     roots env kind))
+                                     roots env kind 0))
                            (if (= filter 3) 0
                              (seq (setq prefix (wf_obarray_prefix (heap-read-u64 roots 16)))
                                   (setq fold (wf_obarray_fold_prefix_p (heap-read-u64 roots 16)))
@@ -40939,9 +41010,31 @@ bytes are written into a fresh 8-byte buffer instead."
                 (and (or (= head 5) (= head 6) (= head 14) (= head 15))
                      (= (nl_val_tag (nl_cons_cdr_word doc)) 2)))
             0))))
+    (defun bf_commandp_scoped_w (original scoped property env)
+      (let* ((owners (nl_vector_slot_word scoped 0))
+             (providers (nl_vector_slot_word scoped 1)))
+        (if (or (= providers 3) (= original (nl_cons_car_word (nl_cons_car_word owners)))) 7
+          (let* ((symbol original) (tag (nl_val_tag symbol))
+                 (provider 0) (answer 3))
+            (seq
+             (while (and (= answer 3) (or (= tag 4) (= tag 16)))
+               (let* ((entry (wf_bytecode_w_assq_fast symbol owners))
+                      (share (if (= provider 0) (wf_bytecode_w_memq_fast symbol providers) 3)))
+                 (cond
+                  ((or (= entry 0) (= share 0)) (setq answer 0))
+                  ((/= entry 3) (setq answer 7))
+                  (t (seq (if (/= share 3) (setq provider 1) 0)
+                          (setq symbol (bf_function_cell_w symbol env))
+                          (setq tag (nl_val_tag symbol)))))))
+             (cond
+              ((= answer 0) 0)
+              ;; A provider can still have its own interactive-form property.
+              ((and (= answer 3) (= provider 1))
+               (bf_commandp_no_slot_w original symbol 3 property env))
+              (t 7)))))))
     (defun bf_commandp_no_slot_w (original fun specs property env)
-      ;; Lookup is by the installed object, including aliases. Unusual hash
-      ;; tables and public interactive-form properties go through Lisp.
+      ;; Lookup is by the installed object. Imported declarations carry
+      ;; their owners, while native function metadata applies to the value.
       (let* ((spec (if (= specs 3) 3
                      (let* ((cached (nl_directcall_hash_get_leaf_w fun specs 3)))
                        (if (/= cached 0) cached
@@ -40951,14 +41044,19 @@ bytes are written into a fresh 8-byte buffer instead."
                                (if (= entry 0) 3 (nl_ht_entry_value specs entry)))
                            0))))))
         (if (= spec 0) 0
-          (if (/= spec 3) 7
+          (if (/= spec 3)
+              (if (= (nl_val_tag spec) 8)
+                  (bf_commandp_scoped_w original spec property env) 7)
             (let* ((symbol original) (tag (nl_val_tag symbol)) (answer 3))
               (seq
                (while (and (= answer 3) (or (= tag 4) (= tag 16)))
-                 (if (= (wf_bytecode_w_get_fast symbol property) 3)
-                     (seq (setq symbol (bf_function_cell_w symbol env))
-                          (setq tag (nl_val_tag symbol)))
-                   (setq answer 0)))
+                 (if (/= (logand symbol 7) 6) (setq answer 0)
+                   (let* ((plist (ptr-read-u64 (- symbol 6) 32)))
+                     (if (or (= plist 0) (= plist 3)
+                             (= (wf_bytecode_w_plist_get_fast plist property) 3))
+                         (seq (setq symbol (bf_function_cell_w symbol env))
+                              (setq tag (if (= symbol fun) 0 (nl_val_tag symbol))))
+                       (setq answer 0)))))
                answer))))))
     (defun bf_commandp_cons_w (original fun specs keys env)
       (let* ((head (nl_cons_car_word fun)))
@@ -45077,7 +45175,8 @@ into that constant unconditionally is what broke every aarch64 build."
     ((:lit "nelisp--intern-lookup") :word . (bf_intern_soft_w (wf_arg_ptr args 0) 0))
     ;; No argument: snapshot. String alone: prefix snapshot. String with
     ;; t or 1: initial-obarray all- or try-completion. A string, t and
-    ;; a request vector select command completion. Otherwise three arguments
+    ;; a request vector select command completion. Empty string, 2 and
+    ;; a request vector select predicate completion. Otherwise three arguments
     ;; are a callback (even if invalid), prefix filter, and private state.
     ((:lit "nelisp--intern-table-symbols") :word .
      (if (= (nl_val_tag args) 0) (bf_intern_table_symbols_w 3)
@@ -45092,6 +45191,9 @@ into that constant unconditionally is what broke every aarch64 build."
           ((and (= second 7) (= (m5_string_tag_p (nl_val_tag first)) 1)
                 (= (wf_obarray_vector_min_p third 4) 1))
            (wf_obarray_complete_commands_w first third env))
+          ((and (= second 9) (= (m5_string_tag_p (nl_val_tag first)) 1)
+                (= (nl_bi_strlen first) 0) (= (wf_obarray_vector_min_p third 3) 1))
+           (wf_obarray_complete_predicate_w third env))
           (t
            (let* ((filter (if (= second 0) 3 second))
                   (state (if (= third 0) 3 third)))

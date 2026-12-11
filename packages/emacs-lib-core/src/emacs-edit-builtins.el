@@ -3039,7 +3039,6 @@ has no `field' property, so field constraints leave motion unchanged."
 ARG defaults to one.  Word boundaries follow the current syntax table,
 script categories, and `find-word-boundary-function-table'.  Return t
 if all requested words were traversed, nil at a buffer or field edge."
-    (interactive "p")
     (let ((count (or arg 1)))
       (unless (fixnump count)
         (signal 'wrong-type-argument (list 'fixnump count)))
@@ -3132,7 +3131,6 @@ Runs the native scan with the global property flag cleared when the current
 buffer has no text-property intervals and no overlays.  Overlays live only in
 the buffer record (`nelisp-buffer-overlays', an interval tree or nil), not in
 the emacs-buffer sidecar; text properties are checked in both stores."
-  (interactive "p")
   (let ((ext (gethash (current-buffer) emacs-buffer--state)))
     ;; Bind only when the global flag is set: binding an already-nil flag would
     ;; drop a first-property write made during the call at unbind.

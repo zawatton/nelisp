@@ -126,7 +126,8 @@ def keys(args, env, paths, stages):
          for path in [args.bundle, Path(str(args.bundle) + ".bytecode"),
                       *source_roots(args, paths)]],
         None,  # All live source roots are already in the bootstrap key.
-        [(str(p), fingerprint(p, set())) for p in [args.reinit, args.root / "tools/ai/compall-baked-pin.txt", *args.profile]],
+        [(str(p), fingerprint(p, set())) for p in
+         [args.reinit, args.compact, args.root / "tools/ai/compall-baked-pin.txt", *args.profile]],
     ]
     chain = []
     for forms, inputs in zip(stages, stage_inputs, strict=True):
@@ -276,6 +277,7 @@ def main():
         setattr(args, name, absolute(getattr(args, name)))
     args.preload = [absolute(path) for path in args.preload]
     args.input = [absolute(path) for path in args.input]
+    args.compact = args.root / "tools/dev/nemacs-runtime-dump-compact.el"
     args.home = absolute(args.home or os.environ.get("NELISP_HOME") or args.root)
     if args.cache_bytes < 0:
         parser.error("--cache-bytes must be nonnegative")
@@ -315,6 +317,8 @@ def main():
                    ("(when (fboundp 'nemacs-runtime-dump-reinit-prepare) "
                     f"(nemacs-runtime-dump-reinit-prepare {root}))"),
                    "(nemacs-runtime-image-materialize-documentation)",
+                   # The bake-only pass publishes no loaded library.
+                   f"(let ((load-history load-history)) {load(args.compact)})",
                    # Encoder and deunifier tables retain the data behind
                    # these runs. Keep the bake's cache out of the saved
                    # heap and let the first scan rebuild a table's runs.
