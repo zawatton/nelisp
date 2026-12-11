@@ -33,6 +33,9 @@
 
 (defvar nelisp-gui-xcb--calls (make-hash-table :test 'eq)
   "Process-local prepared scalar calls; never populated at image build time.")
+(defvar nelisp-gui-xcb--call-name-cache
+  (make-hash-table :test 'eq :weakness 'key)
+  "Interned call symbols keyed by the identity of stable name strings.")
 
 (defvar nelisp-gui-xcb-trace-events nil
   "Log every received core/extension event when explicitly requested.")
@@ -100,7 +103,13 @@ Reuse owned argument storage; a key snapshot preserves the ordered XKB group."
 The existing scalar provider validates the first call.  Later numeric calls
 use the same public ptr-call ABI with six padded arguments.  Aggregate calls
 and unsupported scalar signatures continue through the original provider."
-  (let* ((key (intern name)) (cached (gethash key nelisp-gui-xcb--calls))
+  (let* ((key (let ((known (gethash name nelisp-gui-xcb--call-name-cache)))
+                (if (and known (equal name (symbol-name known)))
+                    known
+                  (let ((symbol (intern name)))
+                    (puthash name symbol nelisp-gui-xcb--call-name-cache)
+                    symbol))))
+         (cached (gethash key nelisp-gui-xcb--calls))
          (entry (and cached (or (eq signature (aref cached 3)) (equal signature (aref cached 3))) cached)))
     (if (not entry)
         (let ((result (apply #'nl-ffi-libffi-scalar name signature args))
@@ -115,22 +124,42 @@ and unsupported scalar signatures continue through the original provider."
         (signal 'nl-ffi-wrong-arity (list name (aref entry 2) (length args))))
       ;; This adapter receives already-owned addresses, never Lisp strings.
       ;; Retain scalar argument checks before crossing the ABI seam.
-      (let ((i 1) (rest args))
-        (while rest
-          (unless (if (eq (aref signature i) :double) (numberp (car rest))
-                    (integerp (car rest)))
-            (signal 'wrong-type-argument (list 'numberp (car rest))))
-          (when (eq (aref signature i) :double) (setcar rest (float (car rest))))
-          (setq i (1+ i) rest (cdr rest))))
-      ;; Fixed arity avoids an appended/padded list on every native call.
-      (let ((result (if (= 0 (aref entry 1))
-                        (ptr-call (aref entry 0) (or (car args) 0) (or (cadr args) 0)
-                                  (or (nth 2 args) 0) (or (nth 3 args) 0)
-                                  (or (nth 4 args) 0) (or (nth 5 args) 0))
-                      (ptr-call-typed (aref entry 0) (aref entry 1)
-                                      (or (car args) 0) (or (cadr args) 0)
-                                      (or (nth 2 args) 0) (or (nth 3 args) 0)
-                                      (or (nth 4 args) 0) (or (nth 5 args) 0)))))
+      (if (= 0 (aref entry 1))
+          (let ((rest args))
+            (while rest
+              (unless (integerp (car rest))
+                (signal 'wrong-type-argument (list 'numberp (car rest))))
+              (setq rest (cdr rest))))
+        (let ((i 1) (rest args))
+          (while rest
+            (unless (if (eq (aref signature i) :double) (numberp (car rest))
+                      (integerp (car rest)))
+              (signal 'wrong-type-argument (list 'numberp (car rest))))
+            (when (eq (aref signature i) :double) (setcar rest (float (car rest))))
+            (setq i (1+ i) rest (cdr rest)))))
+      ;; Call the fixed native ABI with arity-specific padding.  Hot one- and
+      ;; two-argument calls avoid repeated `nth' walks and `or' tests.
+      (let* ((address (aref entry 0))
+             (mask (aref entry 1))
+             (arity (aref entry 2))
+             (result
+              (if (= mask 0)
+                  (pcase arity
+                    (0 (ptr-call address 0 0 0 0 0 0))
+                    (1 (ptr-call address (car args) 0 0 0 0 0))
+                    (2 (ptr-call address (car args) (cadr args) 0 0 0 0))
+                    (3 (ptr-call address (car args) (cadr args) (nth 2 args) 0 0 0))
+                    (4 (ptr-call address (car args) (cadr args) (nth 2 args) (nth 3 args) 0 0))
+                    (5 (ptr-call address (car args) (cadr args) (nth 2 args) (nth 3 args) (nth 4 args) 0))
+                    (6 (ptr-call address (car args) (cadr args) (nth 2 args) (nth 3 args) (nth 4 args) (nth 5 args))))
+                (pcase arity
+                  (0 (ptr-call-typed address mask 0 0 0 0 0 0))
+                  (1 (ptr-call-typed address mask (car args) 0 0 0 0 0))
+                  (2 (ptr-call-typed address mask (car args) (cadr args) 0 0 0 0))
+                  (3 (ptr-call-typed address mask (car args) (cadr args) (nth 2 args) 0 0 0))
+                  (4 (ptr-call-typed address mask (car args) (cadr args) (nth 2 args) (nth 3 args) 0 0))
+                  (5 (ptr-call-typed address mask (car args) (cadr args) (nth 2 args) (nth 3 args) (nth 4 args) 0))
+                  (6 (ptr-call-typed address mask (car args) (cadr args) (nth 2 args) (nth 3 args) (nth 4 args) (nth 5 args)))))))
         (if (eq (aref signature 0) :void) nil result)))))
 
 (defun nelisp-gui-xcb-widget-draw (widget cairo)
