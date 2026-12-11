@@ -29,6 +29,43 @@
                (getenv "OPS1_GETENV"))))
 (terpri)
 
+;; The environment list and its strings are live objects; a lookup cannot
+;; retain a cached answer across either kind of mutation.
+(let* ((entry (copy-sequence "OPS1_GETENV=before"))
+       (process-environment (list entry)))
+  (prin1 (list 'live-string-mutation (getenv "OPS1_GETENV")))
+  (terpri)
+  (aset entry 12 ?a)
+  (aset entry 13 ?f)
+  (aset entry 14 ?t)
+  (aset entry 15 ?e)
+  (aset entry 16 ?r)
+  (aset entry 17 ?!)
+  (let ((current (getenv "OPS1_GETENV")))
+    ;; A cache that kept the initial answer must be rejected by this control.
+    (unless (and (equal current "after!") (not (equal current "before")))
+      (error "Stale getenv result after in-place string mutation: %S" current))
+    (prin1 (list 'live-string-mutated current)))
+  (terpri)
+  (setcar process-environment "OPS1_GETENV=replaced")
+  (prin1 (list 'live-list-mutation (getenv "OPS1_GETENV")))
+  (terpri))
+
+;; Non-ASCII names exercise the byte fallback and byte/character boundaries.
+(let ((process-environment (list (concat "OPS1_é=" "value"))))
+  (prin1 (list 'multibyte-name (getenv "OPS1_é")))
+  (terpri))
+
+;; UTF-8 bytes and one raw byte are distinct environment names.
+(let* ((wide-name "OPS1_é")
+       (raw-name (encode-coding-string wide-name 'latin-1 t))
+       (process-environment
+        (list (concat raw-name "=raw")
+              (encode-coding-string (concat wide-name "=encoded") 'utf-8 t))))
+  (prin1 (list 'encoded-byte-name (getenv wide-name)
+               'raw-byte-name (getenv raw-name)))
+  (terpri))
+
 ;; DISPLAY may fall back to initial-environment when process-environment omits it.
 (let ((process-environment '("OPS1_OTHER=x"))
       (initial-environment '("DISPLAY=:ops1")))
