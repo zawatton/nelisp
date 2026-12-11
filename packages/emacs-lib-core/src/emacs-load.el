@@ -4132,7 +4132,7 @@ SOURCE must be byte-indexed.  `#@00' discards the remainder."
           (setq done t)))
       p))
 
-  (defun emacs-load--eval-elc (source resolved &optional version)
+  (defun emacs-load--eval-elc (source resolved &optional version jit-recording)
     "Read GNU compiled SOURCE incrementally and execute its top-level forms.
 Keep the original byte offsets and byte-code objects, without the source
 loader's defalias rewrites or native artifact compilation.  Top-level
@@ -4164,7 +4164,13 @@ loader's defalias rewrites or native artifact compilation.  Top-level
           (limit (length source))
           (next-hash -1)
           (count 0)
-          (stream (and (fboundp 'nelisp--eval-source-string)
+          ;; The compiled native stream has a direct fset fast path for a
+          ;; first definition.  That bypasses `nl-afset', so a deferred JIT
+          ;; load would miss its bytecode definition journal.  Use the
+          ;; bounded reader/eval path while the JIT caller is recording;
+          ;; ordinary loads retain the native stream.
+          (stream (and (not jit-recording)
+                       (fboundp 'nelisp--eval-source-string)
                        (subrp (symbol-function 'nelisp--eval-source-string))
                        (equal (subr-arity (symbol-function 'nelisp--eval-source-string))
                               '(1 . 2)))))
@@ -4235,7 +4241,7 @@ loader's defalias rewrites or native artifact compilation.  Top-level
                 (unless (advice-member-p #'emacs-load--remember-deferred 'nl-afset)
                   (advice-add 'nl-afset :after #'emacs-load--remember-deferred))
                 (list resolved)))))
-      (prog1 (emacs-load--eval-elc bytes resolved version)
+      (prog1 (emacs-load--eval-elc bytes resolved version nelisp--jit-definitions)
         (when (cdr nelisp--jit-definitions)
           ;; Loading the queue's own libraries is part of setting it up.
           (let ((native-comp-jit-compilation nil))
