@@ -2,6 +2,47 @@
 
 (defvar par-process-read-events--buffer-local nil)
 
+(defun par-process-read-events--retirement-row (delete-exited)
+  "Check registry retirement while retaining status and buffer access."
+  (let* ((buffer (generate-new-buffer " *par-process-retirement*"))
+         (observed nil)
+         (delete-exited-processes delete-exited)
+         (process
+          (make-process
+           :name "par-process-retirement"
+           :buffer buffer
+           :command (list "/bin/sh" "-c" "exit 0")
+           :connection-type 'pipe :noquery t
+           :sentinel
+           (lambda (proc _event)
+             (setq observed
+                   (list (process-status proc)
+                         (eq (process-buffer proc) buffer)
+                         (and (memq proc (process-list)) t)
+                         (eq (get-buffer-process buffer) proc)
+                         (with-current-buffer buffer
+                           (setq-local par-process-read-events--buffer-local 'sentinel))))))))
+    (unwind-protect
+        (progn
+          (let ((deadline (+ (float-time) 3)))
+            (while (and (null observed) (< (float-time) deadline))
+              (accept-process-output process 0.02))
+            (unless observed (error "Process retirement sentinel timed out")))
+          (let ((result (list observed (process-status process)
+                              (eq (process-buffer process) buffer)
+                              (and (memq process (process-list)) t)
+                              (eq (get-buffer-process buffer) process))))
+            (unless (equal result
+                           (if delete-exited
+                               (list (list 'exit t nil nil 'sentinel)
+                                     'exit t nil nil)
+                             (list (list 'exit t t t 'sentinel)
+                                   'exit t t t)))
+              (error "Process retirement mismatch: %S" result))
+            result))
+      (ignore-errors (delete-process process))
+      (when (buffer-live-p buffer) (kill-buffer buffer)))))
+
 (defun par-process-read-events--async-row ()
   "Return a process filter-replacement and terminal-sentinel contract row."
   (let* ((buffer (generate-new-buffer " *par-process-read-events*"))
@@ -218,6 +259,8 @@
 
 (prin1 (par-process-read-events--single-line
         (list 'async (par-process-read-events--async-row)
+              'retirement (par-process-read-events--retirement-row t)
+              'retirement-negative-control (par-process-read-events--retirement-row nil)
               'descendant (par-process-read-events--descendant-row)
               'stderr (par-process-read-events--stderr-row)
               'sync (par-process-read-events--sync-row))))

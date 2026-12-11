@@ -565,7 +565,14 @@ explicit deletion, retaining NUL bytes and the requested buffer boundary."
             (ignore-errors
               (emacs-process--native-close-terminal-stderr process))
             (ignore-errors
-              (emacs-process--native-close-terminal-stdio process))))
+              (emacs-process--native-close-terminal-stdio process))
+            ;; GNU retires an exited process from name/buffer/list lookup
+            ;; before its sentinel, after all output filters have run. Keep
+            ;; the object and metadata alive for callbacks and callers
+            ;; holding its value. Honor the dynamic per-call policy.
+            (when (or (not (boundp 'delete-exited-processes))
+                      delete-exited-processes)
+              (emacs-process--native-set-metadata process :registry-retired t))))
         (setq observed t)
         (emacs-process--native-invoke-sentinel process event state)
         ;; A core buffer pipe given as :stderr is closed (and notified) with
@@ -602,8 +609,9 @@ When PUMP-ONLY is non-nil, omit processes whose terminal sentinel has fired."
   (let ((processes nil))
     (dolist (cell emacs-process--native-process-metadata)
       (unless (or (plist-get (cdr cell) :deleted)
-                  (and pump-only
-                       (plist-get (cdr cell) :sentinel-fired)))
+                  (if pump-only
+                      (plist-get (cdr cell) :sentinel-fired)
+                    (plist-get (cdr cell) :registry-retired)))
         (push (car cell) processes)))
     (nreverse processes)))
 
