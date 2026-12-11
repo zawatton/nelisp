@@ -61,3 +61,22 @@
         (terpri))
     (fset 'commandp commandp-binding)
     (unintern name obarray)))
+
+(let* ((name (intern "par-obarray-regexp-forw"))
+       (matcher (symbol-function 'string-match-p))
+       (completion-regexp-list '("\\`PAR-OBARRAY-REGEXP-\\(FORW\\)\\'"))
+       (completion-ignore-case t)
+       (case-fold-search nil))
+  (fset name (lambda () (interactive)))
+  (unwind-protect
+      (progn
+        (string-match "\\(se\\)\\(ed\\)" "__seed__")
+        (let ((before (match-data)))
+          (fset 'string-match-p (lambda (&rest _) nil))
+          (prin1 (list 'direct-regexp
+                       (all-completions "" obarray #'commandp)
+                       (try-completion "par-obarray-regexp-" obarray #'commandp)
+                       (equal before (match-data))))
+          (terpri)))
+    (fset 'string-match-p matcher)
+    (unintern name obarray)))

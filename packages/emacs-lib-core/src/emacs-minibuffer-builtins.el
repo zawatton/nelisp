@@ -90,6 +90,14 @@ primitive to distinguish standalone execution from host Emacs."
     (cond ((stringp key) key)
           ((symbolp key) (symbol-name key)))))
 
+(defun emacs-minibuffer-builtins--completion-regexp-match-p (regexp name)
+  "Match REGEXP against NAME as the completion primitive does."
+  ;; GNU minibuf.c calls its regexp engine directly. Keep the internal
+  ;; match independent of the public Lisp string-match-p binding.
+  (if (fboundp 'nlre--string-match-p-entry)
+      (nlre--string-match-p-entry regexp name)
+    (string-match-p regexp name)))
+
 (defun emacs-minibuffer-builtins--completion-match-p (string candidate)
   "Check CANDIDATE's prefix and the completion regular expressions."
   (let ((ignore-case (and (boundp 'completion-ignore-case)
@@ -102,7 +110,8 @@ primitive to distinguish standalone execution from host Emacs."
                (case-fold-search ignore-case)
                (accepted t))
            (while (and (consp patterns) accepted)
-             (unless (string-match-p (car patterns) candidate)
+             (unless (emacs-minibuffer-builtins--completion-regexp-match-p
+                      (car patterns) candidate)
                (setq accepted nil))
              (setq patterns (cdr patterns)))
            accepted))))
@@ -113,7 +122,9 @@ primitive to distinguish standalone execution from host Emacs."
          (match (if program (nlre--nat-run-start program string 0 length length) t)))
     (if (eq match t)
         (let ((patterns completion-regexp-list))
-          (while (and (consp patterns) (string-match-p (car patterns) string))
+          (while (and (consp patterns)
+                      (emacs-minibuffer-builtins--completion-regexp-match-p
+                       (car patterns) string))
             (setq patterns (cdr patterns)))
           (not (consp patterns)))
       match)))
@@ -181,7 +192,9 @@ primitive to distinguish standalone execution from host Emacs."
 (defun emacs-minibuffer-builtins--update-obarray-filter (filter string)
   "Update FILTER from STRING and the active completion case settings."
   (let* ((prefix (let ((case-fold-search nil))
-                   (unless (string-match-p "[^\000-\177]" string) string)))
+                   (unless (emacs-minibuffer-builtins--completion-regexp-match-p
+                            "[^\000-\177]" string)
+                     string)))
          ;; Fold only when the current upcase table agrees with the native
          ;; ASCII filter. Non-ASCII name bytes still go to compare-strings.
          (fold (and prefix completion-ignore-case
