@@ -31,8 +31,17 @@
       (let ((symbol (intern-soft name)))
         (when (and symbol (commandp symbol))
           (push name commands)))))
-  (prin1 (list 'shared-commands (length commands)
-               (secure-hash 'sha256 (mapconcat #'identity (nreverse commands) "\n"))))
+  (let ((inventory (list (length commands)
+                         (secure-hash 'sha256 (mapconcat #'identity (nreverse commands) "\n")))))
+    ;; GNU 31.1 startup inventories vary with the build configuration.
+    ;; Accept the two measured inventories by exact fingerprint so a missing
+    ;; or additional command cannot pass just by preserving the count.
+    (prin1 (list 'shared-commands
+                 (if (member inventory
+                             '((2953 "e20e761dbdae6afa7be2fbb2ab91fe220bf6b3f592c21a849705af027a73cee6")
+                               (2955 "50d8df5f43885e2dac5ae016ef58eb05e294eb4cfc4054768f5ba780c28d3a4a")))
+                     t
+                   inventory))))
   (terpri))
 
 (let (leaks)
