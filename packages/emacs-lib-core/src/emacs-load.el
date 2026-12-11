@@ -4221,6 +4221,26 @@ loader's defalias rewrites or native artifact compilation.  Top-level
       :compiled))
 
   (defvar nelisp--jit-definitions nil)
+  (defvar emacs-load--jit-backend-capability :unknown)
+
+  (defun emacs-load--jit-backend-available-p ()
+    "Return whether this process has the native backend needed by JIT loads."
+    (if (not (and (eq system-type 'gnu/linux)
+                  (string-prefix-p "x86_64" system-configuration)
+                  (fboundp 'nelisp--native-subr-create)))
+        nil
+      (if (not (eq emacs-load--jit-backend-capability :unknown))
+          emacs-load--jit-backend-capability
+        ;; During bootstrap the native loader may not yet be callable.  Do
+        ;; not cache that transient state; a later load can retry.
+        (unless (fboundp 'nelisp--native-loader-p)
+          (let ((native-comp-jit-compilation nil))
+            (condition-case nil (require 'emacs-parity-core-vars)
+              (error nil))))
+        (when (fboundp 'nelisp--native-loader-p)
+          (setq emacs-load--jit-backend-capability
+                (condition-case nil (nelisp--native-loader-p)
+                  (error nil)))))))
 
   (defun emacs-load--remember-deferred (symbol definition)
     ;; Record the defalias input. Advice or another top-level form can
@@ -4234,20 +4254,36 @@ loader's defalias rewrites or native artifact compilation.  Top-level
     (let* ((source (concat (file-name-sans-extension resolved) ".el"))
            (source (cond ((file-exists-p source) source)
                          ((file-exists-p (concat source ".gz")) (concat source ".gz"))))
-           (nelisp--jit-definitions
+           (_queue-setup
             (when source
-              (require 'emacs-parity-core-vars)
-              (when (nelisp--native-loader-p)
-                (unless (advice-member-p #'emacs-load--remember-deferred 'nl-afset)
-                  (advice-add 'nl-afset :after #'emacs-load--remember-deferred))
-                (list resolved)))))
-      (prog1 (emacs-load--eval-elc bytes resolved version nelisp--jit-definitions)
-        (when (cdr nelisp--jit-definitions)
-          ;; Loading the queue's own libraries is part of setting it up.
-          (let ((native-comp-jit-compilation nil))
-            (require 'emacs-cc-comp-1)
-            (require 'comp-run)
-            (nelisp-comp-async--defer source (cdr nelisp--jit-definitions)))))))
+              (let ((native-comp-jit-compilation nil))
+                (condition-case err
+                    (progn (require 'emacs-cc-comp-1)
+                           (require 'comp-run)
+                           t)
+                  (error
+                   (when (fboundp 'nelisp-comp-async--fallback)
+                     (nelisp-comp-async--fallback
+                      source (error-message-string err)))
+                   nil)))))
+           (recording
+            (and _queue-setup source
+                 (let ((native-comp-jit-compilation nil))
+                   (nelisp-comp-async--will-queue-late-p source))))
+           (added-advice nil)
+           (nelisp--jit-definitions
+            (when recording (list resolved))))
+      (when (and recording (not (advice-member-p #'emacs-load--remember-deferred 'nl-afset)))
+        (advice-add 'nl-afset :after #'emacs-load--remember-deferred)
+        (setq added-advice t))
+      (unwind-protect
+          (prog1 (emacs-load--eval-elc bytes resolved version nelisp--jit-definitions)
+            (when (cdr nelisp--jit-definitions)
+              (let ((native-comp-jit-compilation nil))
+                (nelisp-comp-async--defer source (cdr nelisp--jit-definitions)))))
+        (when (and added-advice
+                   (advice-member-p #'emacs-load--remember-deferred 'nl-afset))
+          (advice-remove 'nl-afset #'emacs-load--remember-deferred)))))
 
   (defun emacs-load--elc-doc-start-p (source pos)
     "Return non-nil if byte POS follows a lazy docstring header or delimiter."
@@ -4361,6 +4397,7 @@ after-load forms, as GNU `load' does (lread.c build_load_history)."
                    (bound-and-true-p native-comp-jit-compilation)
                    (not (bound-and-true-p purify-flag))
                    (not (bound-and-true-p load-no-native))
+                   (emacs-load--jit-backend-available-p)
                    (string-suffix-p ".elc" resolved)
                    ;; An explicit .elc request asks for bytecode only.
                    (not (and requested (string-suffix-p ".elc" requested))))

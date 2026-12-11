@@ -39,6 +39,31 @@
         (when (eq (cdr (assoc source comp-files-queue)) 'late)
           (make-hash-table :test 'eq))))))
 
+(defun nelisp-comp-async--will-queue-late-p (source)
+  "Return non-nil when SOURCE can use the deferred late queue.
+Honor existing pending work and the cache, deny and capability checks used
+by `nelisp-comp-async--queue-late'."
+  (condition-case err
+      (if (gethash source nelisp-comp-async--deferred)
+          t
+        ;; Match the setup order used by `nelisp-comp-async--queue-late'.
+        (require 'emacs-cc-comp-1)
+        (nelisp--initialize-eln-abi)
+        (and (not (gethash source comp-no-native-file-h))
+             (not (native--compile-async-skip-p source 'late nil))
+             (not (nelisp-comp-async--skip-unsupported source))
+             (let ((relative (comp-el-to-eln-rel-filename source)))
+               (not
+                (seq-some
+                 (lambda (dir)
+                   (let ((file (expand-file-name relative dir)))
+                     (and (file-regular-p file)
+                          (not (file-newer-than-file-p source file)))))
+                 (comp-eln-load-path-eff))))))
+    (error
+     (nelisp-comp-async--fallback source (error-message-string err))
+     nil)))
+
 (defun nelisp-comp-async--defer (source definitions)
   "Queue SOURCE for late load of the bytecode DEFINITIONS just installed."
   (condition-case err
