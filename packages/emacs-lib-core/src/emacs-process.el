@@ -1209,7 +1209,7 @@ temporary buffer and `call-process'."
        ((and (file-exists-p program) (file-executable-p program)) program)
        ((file-exists-p program)
         (signal 'permission-denied
-                (list "Doing vfork" "Permission denied" program)))
+                (list "Searching for program" "Permission denied" program)))
        (t (signal 'file-missing
                   (list "Searching for program"
                         "No such file or directory" program))))
