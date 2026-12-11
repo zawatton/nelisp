@@ -152,3 +152,5 @@ lfj	1	243664631	verify
 lfs	1000	1824638	verify
 nccc	30	312936	verify
 ram	1	586127072	verify
+# oxh measured on base 5fcf7e138f256b79e2c5270aa263ba27caddf921, fresh Callgrind 3.24.0 processes: N0 3167965062, N1 7847154100; delta per export 4679189038.
+oxh	1	4679189038	verify
