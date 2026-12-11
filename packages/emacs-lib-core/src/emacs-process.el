@@ -1589,17 +1589,18 @@ Linux x86-64 poll(2) storage is released even when interrupted or unwound."
       (when (and (fboundp 'emacs-process-events--all-fds) (not just-this-one))
         (setq fds (append (emacs-process-events--all-fds) fds)))
       (when fds
-        (let* ((count (length fds)) (size (* count 8))
-               (owner (nl-ffi-memory-allocate size))
-               (buf nil) (index 0))
+        (let* ((count (length fds))
+               (owner (nl-ffi-memory-allocate (* count 8)))
+               buf
+               (offset 0))
           (unwind-protect
               (progn
                 (setq buf (nl-ffi-memory-address owner))
                 (dolist (fd fds)
-                  (ptr-write-u32 buf (* index 8) fd)
-                  ;; events=POLLIN in the low short, revents=0 in the high short.
-                  (ptr-write-u32 buf (+ (* index 8) 4) 1)
-                  (setq index (1+ index)))
+                  ;; Linux x86-64 is little-endian: fd occupies the low word,
+                  ;; events=POLLIN the next short, and revents starts at bit 48.
+                  (ptr-write-u64 buf offset (logior fd #x100000000))
+                  (setq offset (+ offset 8)))
                 (syscall-direct 7 buf count
                                 (max 0 (ceiling (* seconds 1000))) 0 0 0))
             (nl-ffi-memory-release owner))
