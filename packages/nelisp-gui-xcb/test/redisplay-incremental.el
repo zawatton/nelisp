@@ -2113,6 +2113,29 @@
       (should-not (emacs-redisplay--viewport-range-around-point
                    buffer (point-min) (point-min) 80 height nil t)))))
 
+(ert-deftest gui-incremental/truncated-viewport-reuses-visible-end-motion ()
+  (with-temp-buffer
+    (dotimes (i 12) (insert (format "visible line %02d\n" i)))
+    (let ((emacs-redisplay-truncate-lines t)
+          (emacs-redisplay-word-wrap nil)
+          (calls 0)
+          (visible-end (+ (point-min) 24)))
+      (cl-letf (((symbol-function 'emacs-redisplay--move-by-visible-lines)
+                 (lambda (_buffer position count)
+                   (setq calls (1+ calls))
+                   (should (= position (point-min)))
+                   (should (= count 4))
+                   visible-end))
+                ((symbol-function 'emacs-redisplay--viewport-range-row-expansion-p)
+                 (lambda (&rest _) nil))
+                ((symbol-function 'emacs-redisplay--display-crosses-range-start-p)
+                 (lambda (&rest _) nil)))
+        (should (equal (cons (point-min) visible-end)
+                       (emacs-redisplay--viewport-range-around-point
+                        (current-buffer) (point-min) (point-min) 80 4 nil t))))
+      ;; Negative control: a second visible-line walk would repeat this call.
+      (should (= calls 1)))))
+
 (ert-deftest gui-incremental/truncated-viewport-does-not-bound-first-paint ()
   (with-temp-buffer
     (dotimes (i 20) (insert (format "visible line %02d\n" i)))
@@ -4614,6 +4637,43 @@ parse_tool_bar_item), so Cut/Copy follow the region without a rebuild."
     (should (= 14 (emacs-redisplay-glyph-row-start-pos new-row)))
     (should (= 14 (emacs-redisplay--effective-buf-pos new-row glyph)))
     (should (= 15 (emacs-redisplay-glyph-row-end-pos new-row)))))
+
+(ert-deftest gui-incremental/recenter-reuses-numbered-body-across-gutter-change ()
+  (let* ((body (emacs-redisplay--make-glyph :char ?x :buf-pos 10))
+         (old-prefix (emacs-redisplay--make-glyph
+                      :char ?1 :face 'line-number :realized-face 'line-number
+                      :synthetic t))
+         (new-prefix (emacs-redisplay--make-glyph
+                      :char ?2 :face 'line-number :realized-face 'line-number
+                      :synthetic t))
+         (old-row (emacs-redisplay--make-glyph-row
+                   :glyphs (vector old-prefix body) :used 2 :hash 0
+                   :start-pos 10 :end-pos 11 :direction 'left-to-right))
+         (key '(:source public-line-key 0))
+         (state (gethash key
+                         (emacs-redisplay--glyph-row-state-index
+                          (vector old-row) (vector key) t)))
+         (new-row (emacs-redisplay--make-glyph-row))
+         (entry (list (vector new-prefix body) 10 11 nil key 0 nil nil nil
+                      1 3 10 nil))
+         (body-hash nil))
+    (emacs-redisplay--record-line-number-row-state old-row 1 2 10)
+    (setq state (emacs-redisplay--glyph-row-state old-row t)
+          body-hash (emacs-redisplay-glyph-row-number-body-hash old-row))
+    (should (emacs-redisplay--restore-glyph-row-state-for-entry
+             state new-row entry t))
+    (should (eq body (aref (emacs-redisplay-glyph-row-glyphs new-row) 1)))
+    (should (= ?2 (emacs-redisplay-glyph-char
+                   (aref (emacs-redisplay-glyph-row-glyphs new-row) 0))))
+    (should (= body-hash
+               (emacs-redisplay-glyph-row-number-body-hash new-row)))
+    (should (emacs-redisplay-glyph-row-number-only-dirty-p new-row))
+    ;; Negative control: a different gutter width cannot preserve body columns.
+    (should-not
+     (emacs-redisplay--restore-glyph-row-state-for-entry
+      state (emacs-redisplay--make-glyph-row)
+      (append (list (vector new-prefix body) 10 11 nil key 0 nil nil nil
+                    2 3 10 nil)) t))))
 
 (ert-deftest gui-incremental/visible-eob-insert-keeps-window-start ()
   (gui-incremental--world

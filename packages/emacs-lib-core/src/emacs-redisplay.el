@@ -9993,8 +9993,13 @@ first paint, when there is prior row state to rebuild from."
                         window-start
                       (emacs-redisplay--move-by-visible-lines
                        buffer point (- line-budget))))
-             (end (emacs-redisplay--move-by-visible-lines
-                   buffer (if point-in-window window-start point) line-budget)))
+             ;; CURRENT-END already measures the visible source boundary when
+             ;; point is in the current viewport.  Reuse it on the bounded
+             ;; existing-window path instead of walking the same lines again.
+             (end (or (and point-in-window current-end)
+                      (emacs-redisplay--move-by-visible-lines
+                       buffer (if point-in-window window-start point)
+                       line-budget))))
         ;; GNU's backward iterator starts at the next source line when its
         ;; recenter range begins in a wrapped line's tail at EOB.  Compute the
         ;; boundary directly: visible-line motion can advance past the next
@@ -10988,6 +10993,60 @@ When bidi reordering is disabled, return LTR as GNU redisplay does."
     (emacs-redisplay--restore-line-number-row-state row (aref state 12)))
   row)
 
+(defun emacs-redisplay--restore-glyph-row-state-for-entry
+    (state row entry numbers)
+  "Restore unchanged row body STATE into ROW and update its gutter from ENTRY.
+Return `unchanged' when both body and gutter are current, `gutter-changed'
+when only the gutter changed, and nil when the gutter width cannot be reused."
+  (let* ((saved-number-state
+          (and numbers (vectorp state) (> (length state) 12)
+               (aref state 12)))
+         (columns (if numbers (or (nth 9 entry) 0) 0))
+         (saved-columns (if (vectorp saved-number-state)
+                            (aref saved-number-state 0) 0)))
+    (when (and state
+               (or (not numbers)
+                   (and (= columns saved-columns)
+                        (or (zerop columns) (vectorp saved-number-state)))))
+      (emacs-redisplay--restore-glyph-row-state state row)
+      (if (not numbers)
+          'unchanged
+        (let* ((same-prefix (emacs-redisplay--row-number-prefix-equal-p row entry))
+               (glyphs (emacs-redisplay-glyph-row-glyphs row))
+               (new-glyphs (car entry)))
+          (dotimes (column columns)
+            (aset glyphs column (aref new-glyphs column)))
+          (emacs-redisplay--record-line-number-row-state
+           row columns (nth 10 entry) (nth 11 entry) (nth 12 entry))
+          (unless same-prefix
+            (let ((hash (emacs-redisplay--line-number-row-hash row)))
+              (setf (emacs-redisplay-glyph-row-hash row)
+                    (logxor hash
+                            (if (emacs-redisplay-glyph-row-left-truncated-p row)
+                                #x40000000 0)
+                            (if (emacs-redisplay-glyph-row-right-truncated-p row)
+                                #x80000000 0))))
+            (emacs-redisplay--set-line-number-row-dirty row t))
+          (if same-prefix 'unchanged 'gutter-changed))))))
+
+(defun emacs-redisplay--glyph-row-state-layout-compatible-p
+    (state entry body-glyphs bidi-enabled)
+  "Whether STATE has the same row layout and direction as ENTRY."
+  (and (vectorp state) (> (length state) 11)
+       (equal (aref state 6) (nth 3 entry))
+       (equal (aref state 8) (nth 7 entry))
+       (equal (aref state 9) (nth 8 entry))
+       (or (not bidi-enabled)
+           (let ((direction
+                  (or (nth 6 entry)
+                      (emacs-redisplay--base-direction
+                       (mapconcat
+                        (lambda (glyph)
+                          (if glyph
+                              (string (emacs-redisplay-glyph-char glyph)) ""))
+                        (append body-glyphs nil) "")))))
+             (eq (aref state 7) direction)))))
+
 (defun emacs-redisplay--glyph-row-state-index (rows line-cache &optional numbers)
   "Index ROWS' reusable content snapshots by their non-nil LINE-CACHE keys."
   (let ((table (make-hash-table :test #'equal)))
@@ -11460,7 +11519,7 @@ replacement ranges render once, and overlay strings contribute to row width."
          ;; stable source rows to other indices, so retain their small state
          ;; snapshots by input key before the target matrix is rewritten.
          (row-state-by-key
-          (and (not fresh-matrix-p) _old-matrix
+          (and (eq numbers 'relative) (not fresh-matrix-p) _old-matrix
                (emacs-redisplay--glyph-row-state-index
                 (emacs-redisplay-glyph-matrix-rows _old-matrix)
                 (emacs-redisplay-glyph-matrix-line-cache _old-matrix)
@@ -11680,16 +11739,39 @@ replacement ranges render once, and overlay strings contribute to row width."
 		 (row (aref rows (+ header-rows r)))
 		 (old-hash (emacs-redisplay-glyph-row-hash row))
 		 (row-start (nth 1 entry)) (row-end (nth 2 entry))
-		 (key (and entry (or (nth 4 entry) (emacs-redisplay--row-input-key vec row-start))))
+		 (relative-numbers-p (eq numbers 'relative))
+		 (number-columns (if relative-numbers-p (or (nth 9 entry) 0) 0))
+		 (body-glyphs (if (> number-columns 0)
+                              (cl-subseq vec number-columns) vec))
+		 (key (and entry (or (nth 4 entry)
+                             (emacs-redisplay--row-input-key
+                              body-glyphs row-start))))
                  (current-key (aref cache (+ header-rows r)))
-                 (reuse-state (and key (not (equal key current-key))
+		 (reuse-state (and relative-numbers-p key (not (equal key current-key))
                                    (hash-table-p row-state-by-key)
                                    (gethash key row-state-by-key)))
+	         (state-columns
+	          (and reuse-state (> (length reuse-state) 12)
+	               (aref reuse-state 12)
+	               (aref (aref reuse-state 12) 0)))
+		 (reuse-layout-ok
+		  (and relative-numbers-p
+		       (or (equal key current-key)
+		           (and reuse-state
+		                (emacs-redisplay--glyph-row-state-layout-compatible-p
+		                 reuse-state entry body-glyphs bidi-enabled)))))
 		 (reuse (and (not fresh-matrix-p)
-                               (or (equal key current-key) reuse-state)
-                               (or (not numbers)
-                                   (emacs-redisplay--row-number-prefix-equal-p
-                                    row entry))))
+	                       (if relative-numbers-p
+	                           (and (or (equal key current-key) reuse-state)
+	                                reuse-layout-ok
+	                                (= number-columns
+	                                   (or state-columns
+	                                       (emacs-redisplay-glyph-row-number-columns
+	                                        row))))
+	                         (and (equal key current-key)
+	                              (or (not numbers)
+	                                  (emacs-redisplay--row-number-prefix-equal-p
+	                                   row entry))))))
 	         (dir (if reuse
                           (if reuse-state (aref reuse-state 7)
                             (emacs-redisplay-glyph-row-direction row))
@@ -11704,8 +11786,19 @@ replacement ranges render once, and overlay strings contribute to row width."
                         (1+ emacs-redisplay--trace-rows-reused))
                 (setq emacs-redisplay--trace-rows-built
                       (1+ emacs-redisplay--trace-rows-built))))
-            (when reuse-state
-              (emacs-redisplay--restore-glyph-row-state reuse-state row))
+            (when reuse
+              (cond
+               (reuse-state
+                (when (eq 'gutter-changed
+                          (emacs-redisplay--restore-glyph-row-state-for-entry
+                           reuse-state row entry numbers))
+                  (aset dirty index t)))
+	               (relative-numbers-p
+                (when (eq 'gutter-changed
+                          (emacs-redisplay--restore-glyph-row-state-for-entry
+                           (emacs-redisplay--glyph-row-state row t)
+                           row entry numbers))
+                  (aset dirty index t)))))
             (if reuse
 		(when row-start
 		  (emacs-redisplay--shift-row-positions
