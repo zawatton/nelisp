@@ -221,8 +221,8 @@ primitive to distinguish standalone execution from host Emacs."
               (and (subrp function)
                    (equal (subr-name function) "commandp")
                    function))))
-         (commands (and commandp-subr initial (not try)
-                        (null completion-ignore-case) (null completion-regexp-list)))
+         (commands (and initial (not try) (null completion-ignore-case)
+                        (null completion-regexp-list) commandp-subr))
          (predicate (if direct-commandp
                         (or commandp-subr #'nelisp--commandp-reference)
                       predicate))

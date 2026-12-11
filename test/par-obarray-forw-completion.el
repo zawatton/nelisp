@@ -28,6 +28,13 @@
             (push symbol symbols)
             (fset symbol (cdr entry))
             (puthash (substring-no-properties (car entry)) t shared)))
+        (let* ((completion-regexp-list nil)
+               (completion-ignore-case nil)
+               (candidates (all-completions "" obarray #'commandp)))
+          (prin1 (list 'unfiltered-commandp
+                       (and (member "par-obarray-λ-prefix-forw" candidates) t)
+                       (and (member "par-obarray-prefix-forw-plain" candidates) t)))
+          (terpri))
         (dolist (entry '((literal . "forw") (group . "\\(forw\\)")))
           (dolist (fold '(nil t))
             (let* ((completion-regexp-list (list (cdr entry)))
