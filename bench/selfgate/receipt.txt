@@ -1,156 +1,210 @@
 selfgate-receipt v1
 status: FAIL
-tree: 0440ada1d53d14213dc44817d99701c7b12f44be
-commit: 15fd9cc8d2e3007bef8d3be6a000e71639f73d56
-base: 31513329da5888471a5e2cc12e60d5f22805f9ac
-targets: none
-date: 2026-12-09T00:22Z
+tree: c2726f2f659dc8bd87357ac575df6012e97076f5
+commit: 6f2879cad7e9bb4b4d3b8ba9021f52e6f0755774
+base: 4191d369eb803404a85a6144118ee43c25c368b2
+targets: ncml
+date: 2026-12-11T19:47Z
 ok vendor
 ok rust
 ok pins
-ok goldens (0 checked with GNU Emacs 31.1)
-ok par (ROWS=347 MATCH=344)
-ok size (payload 12121047, base 12142181, delta -21134)
+ok goldens (1 checked with GNU Emacs 31.1)
+FAIL par: rows failing that pass on the base: par-obarray-command-set
+ok bare boot (bare-cl-subseq bare-compile-nelc bare-compile-neln)
+ok size (payload 12065238, base 12142181, delta -76943)
 ok unsafe (4 <= base 4)
-FAIL ir: fa +0.31% (136178 vs 135755 Ir), limit +0.3%
-FAIL ir: aca +28.14% (615050304 vs 479974354 Ir), limit +0.3%
-FAIL ir: apr +0.78% (10852703 vs 10769002 Ir), limit +0.3%
-FAIL ir: dcl +44.16% (3149059 vs 2184428 Ir), limit +0.3%
-FAIL ir: dcl-eval +76.01% (5052736 vs 2870738 Ir), limit +0.3%
-FAIL ir: cic +0.98% (9499995 vs 9408258 Ir), limit +0.3%
-FAIL ir: tbi +1.09% (16219838 vs 16045666 Ir), limit +0.3%
-FAIL ir: maw +2.65% (54295689 vs 52891904 Ir), limit +0.3%
-ir rows: mapc +0.00% la +0.03% vp +0.00% hp +0.00% sm +0.03% dv -0.01% fa +0.31% sl -0.05% pe -0.12% native-fx +0.00% df +0.00% rd +0.00% ri -0.00% sf +0.01% mc +0.00% bs -1.47% pp -1.01% fs -0.40% fl -0.17% jp -0.01% js +0.05% sk -0.56% cs +0.00% fw -0.19% bw -0.22% cap +0.04% wtb +0.01% blv +0.00% dfv +0.00% wlp +0.00% to +0.01% spp +0.00% cmps +0.09% csv -0.08% gcp -0.01% cup -0.01% ucj +0.00% pbs -0.02% pbb -0.03% ac +0.00% ap -0.05% cb +0.15% fx +0.02% sps -2.30% aca +28.14% apr +0.78% fne -0.03% smf -2.45% smg -1.63% dcl +44.16% dcl-eval +76.01% dcl-elc -13.37% tadd +0.00% tsub +0.01% cpt +0.04% cpl +0.01% cic +0.98% cob -0.00% rmj -0.03% rmj4 -0.01% rcj -0.01% pps -0.01% ppc +0.09% dvr -1.75% dcn -1.74% sfa -0.21% fss -0.07% fxw -31.49% tbi +1.09% fxi -8.34% ad -0.75% cdv -0.20% cdf -0.05% cdl +0.01% trl -100.00% rhk -0.18% efd +0.05% dfr -2.93% sle +0.22% eld -0.05% cdr -0.22% md5l +0.01% maw +2.65% cmdp -0.93% fsx -0.00% mle +0.16%
+ok bcm fixture compiled with emacs-31.1
+FAIL ir: dcl-elc +0.52% (94645379 vs 94151467 Ir), limit +0.3%
+FAIL ir: cdl +0.68% (126059069 vs 125206018 Ir), limit +0.3%
+FAIL ir: ftr +24.28% (147420 vs 118620 Ir), limit +0.3%
+FAIL ir: dfr +0.85% (1039954 vs 1031161 Ir), limit +0.3%
+FAIL ir: eld +7.83% (16393533 vs 15203156 Ir), limit +0.3%
+FAIL ir: ld400 +1.32% (24132351 vs 23817458 Ir), limit +0.3%
+FAIL ir: ld1 +27.17% (1591163 vs 1251186 Ir), limit +0.3%
+FAIL ir: ldsw +3.25% (1570257 vs 1520898 Ir), limit +0.3%
+FAIL ir: gcf +0.39% (549536452 vs 547411745 Ir), limit +0.3%
+FAIL ir: eth +6.18% (69742 vs 65685 Ir), limit +0.3%
+FAIL ir: etn +4.84% (240494 vs 229395 Ir), limit +0.3%
+FAIL ir: fth +14.14% (312245 vs 273566 Ir), limit +0.3%
+FAIL ir: fta +21.01% (169045 vs 139692 Ir), limit +0.3%
+FAIL ir: drd +3.16% (914559887 vs 886536381 Ir), limit +0.3%
+ir rows: mapc -0.01% la +0.01% vp +0.00% hp -0.08% sm +0.01% dv +0.01% fa +0.00% sl +0.00% pe +0.01% native-fx +0.00% df -0.00% rd -0.00% ri +0.00% sf -0.00% mc +0.00% bs +0.00% pp -0.00% fs -0.01% fl -0.00% jp -0.00% js -0.00% sk +0.16% cs -0.01% fw -0.01% bw +0.02% cap +0.03% wtb -0.01% blv -0.01% dfv +0.00% wlp +0.00% to +0.00% spp +0.00% cmps +0.11% csv +0.07% gcp +0.00% cup -0.00% ucj +0.00% pbs -0.01% pbb +0.02% ac +0.00% ap +0.00% cb +0.00% fx +0.00% sps -0.17% aca -0.00% apr +0.01% fne +0.00% smf +0.00% smg +0.00% dcl -0.00% dcl-eval -0.00% dcl-elc +0.52% tadd +0.00% tsub -0.01% cpt +0.00% cpl -0.01% cic +0.07% cob +0.00% rmj +0.04% rmj4 -0.01% rcj -0.02% pps -0.01% ppc -0.00% dvr +0.00% dcn +0.00% sfa -0.00% fss +0.00% fxw -0.04% tbi +0.01% fxi +0.01% ad +0.00% cdv -0.07% cdf +0.00% cdl +0.68% trl +0.00% rhk -0.00% efd +0.03% efh -0.13% ftr +24.28% dfr +0.85% sle -0.05% eld +7.83% cdr -0.04% md5l +0.01% maw +0.03% cmdp -0.49% fsx -0.00% mle +0.01% ld400 +1.32% ld1 +27.17% rqtr +0.16% ldsw +3.25% ldn1 +0.61% ncfib -0.00% nclst +0.05% gcf +0.39% gct -0.01% sbr +0.01% nas +0.06% prl -0.07% maw2 +0.03% cmw +0.10% acw -0.10% acf -0.02% rxb +0.12% rxc +0.01% rxf -0.18% rxk -0.01% rxe -0.01% rxl -0.00% rxm +0.00% rxd +0.01% rsr -0.08% rcjs +0.01% smd +0.01% gmd +0.00% rfc +0.01% rcjb -0.12% eth +6.18% etn +4.84% fth +14.14% fta +21.01% lfj +0.26% lfs +0.01% nccc +0.28% ram -0.00% rjp +0.03% acp -0.08% gcl +0.04% acpr +0.02% rcjl +0.00% tpf -0.00% drd +3.16% tpo -0.03% cts +0.01% kbm -1.01% oxh -0.16% oag -1.28% bcm -0.03% ncml -0.01%
 ir-table:
-  mapc	81192	81193	+0.00
-  la	62462	62482	+0.03
-  vp	1301	1301	+0.00
-  hp	1341	1341	+0.00
-  sm	12894	12898	+0.03
-  dv	8393	8392	-0.01
-  fa	135755	136178	+0.31
-  sl	1918	1917	-0.05
-  pe	463181	462648	-0.12
-  native-fx	3389	3389	+0.00
-  df	614190	614209	+0.00
-  rd	37574718148	37575046469	+0.00
-  ri	1897128849	1897128094	-0.00
-  sf	766075206	766146483	+0.01
-  mc	363147760	363147842	+0.00
-  bs	97607914	96175952	-1.47
-  pp	14984346	14832530	-1.01
-  fs	241884174	240926806	-0.40
-  fl	1288754813	1286579632	-0.17
-  jp	151513671	151503258	-0.01
-  js	84960258	85005546	+0.05
-  sk	794302294	789855203	-0.56
-  cs	14796	14796	+0.00
-  fw	39676	39602	-0.19
-  bw	40009	39922	-0.22
-  cap	788500	788843	+0.04
-  wtb	1468998	1469199	+0.01
-  blv	14541	14541	+0.00
-  dfv	12894	12894	+0.00
-  wlp	12065	12065	+0.00
-  to	7844	7845	+0.01
-  spp	11211	11211	+0.00
-  cmps	51454	51498	+0.09
-  csv	125596	125501	-0.08
-  gcp	41190	41187	-0.01
-  cup	47285	47281	-0.01
-  ucj	8001	8001	+0.00
-  pbs	676477	676375	-0.02
-  pbb	12767458	12763416	-0.03
-  ac	7094	7094	+0.00
-  ap	2049	2048	-0.05
-  cb	680	681	+0.15
-  fx	4023	4024	+0.02
-  sps	99698	97406	-2.30
-  aca	479974354	615050304	+28.14
-  apr	10769002	10852703	+0.78
-  fne	82086	82064	-0.03
-  smf	14263	13913	-2.45
-  smg	21533	21182	-1.63
-  dcl	2184428	3149059	+44.16
-  dcl-eval	2870738	5052736	+76.01
-  dcl-elc	309940135	268511219	-13.37
-  tadd	85338	85340	+0.00
-  tsub	81447	81452	+0.01
-  cpt	26107722	26118057	+0.04
-  cpl	18866399	18867793	+0.01
-  cic	9408258	9499995	+0.98
-  cob	405628817	405617505	-0.00
-  rmj	31248841	31238048	-0.03
-  rmj4	124873219	124864131	-0.01
-  rcj	36580272	36574932	-0.01
-  pps	30742600	30740691	-0.01
-  ppc	61805597	61859350	+0.09
-  dvr	19287	18950	-1.75
-  dcn	19389	19052	-1.74
-  sfa	162089	161756	-0.21
-  fss	445668	445374	-0.07
-  fxw	23621809	16183786	-31.49
-  tbi	16045666	16219838	+1.09
-  fxi	196232447	179876109	-8.34
-  ad	45213	44876	-0.75
-  cdv	125135	124885	-0.20
-  cdf	562199	561891	-0.05
-  cdl	126397560	126415342	+0.01
-  trl	264981676	444	-100.00
-  rhk	190070	189732	-0.18
-  efd	262698	262837	+0.05
-  dfr	1033407	1003138	-2.93
-  sle	5336617	5348358	+0.22
-  eld	15418755	15410382	-0.05
-  cdr	119801	119532	-0.22
-  md5l	42575492	42581872	+0.01
-  maw	52891904	54295689	+2.65
-  cmdp	20456951	20266789	-0.93
-  fsx	644568316	644567409	-0.00
-  mle	8366549	8380187	+0.16
+  mapc	81143	81134	-0.01
+  la	60907	60914	+0.01
+  vp	1283	1283	+0.00
+  hp	1322	1321	-0.08
+  sm	11075	11076	+0.01
+  dv	8272	8273	+0.01
+  fa	135783	135783	+0.00
+  sl	1888	1888	+0.00
+  pe	456872	456933	+0.01
+  native-fx	3350	3350	+0.00
+  df	603040	603022	-0.00
+  rd	35891090141	35891089145	-0.00
+  ri	1840994286	1841008286	+0.00
+  sf	751555271	751544826	-0.00
+  mc	361341245	361341966	+0.00
+  bs	92748598	92749235	+0.00
+  pp	13310143	13309698	-0.00
+  fs	233955381	233942018	-0.01
+  fl	1152797635	1152780113	-0.00
+  jp	149650082	149649239	-0.00
+  js	84159259	84155625	-0.00
+  sk	780502382	781729372	+0.16
+  cs	14456	14455	-0.01
+  fw	38605	38601	-0.01
+  bw	38925	38932	+0.02
+  cap	765708	765949	+0.03
+  wtb	1449195	1449056	-0.01
+  blv	14497	14496	-0.01
+  dfv	12802	12802	+0.00
+  wlp	12039	12039	+0.00
+  to	7576	7576	+0.00
+  spp	11186	11186	+0.00
+  cmps	29720	29754	+0.11
+  csv	123334	123423	+0.07
+  gcp	40300	40300	+0.00
+  cup	46245	46244	-0.00
+  ucj	7915	7915	+0.00
+  pbs	663641	663560	-0.01
+  pbb	12569336	12572028	+0.02
+  ac	7041	7041	+0.00
+  ap	2046	2046	+0.00
+  cb	678	678	+0.00
+  fx	4000	4000	+0.00
+  sps	99278	99113	-0.17
+  aca	458225321	458209147	-0.00
+  apr	10735435	10736813	+0.01
+  fne	80210	80213	+0.00
+  smf	13034	13034	+0.00
+  smg	21160	21160	+0.00
+  dcl	1819616	1819609	-0.00
+  dcl-eval	2495726	2495660	-0.00
+  dcl-elc	94151467	94645379	+0.52
+  tadd	81504	81504	+0.00
+  tsub	79444	79437	-0.01
+  cpt	26101216	26101622	+0.00
+  cpl	18854244	18853097	-0.01
+  cic	9390889	9397428	+0.07
+  cob	380668938	380676337	+0.00
+  rmj	30584229	30595656	+0.04
+  rmj4	122280181	122265062	-0.01
+  rcj	6051439	6049938	-0.02
+  pps	26704227	26700320	-0.01
+  ppc	55661649	55659060	-0.00
+  dvr	19257	19257	+0.00
+  dcn	19351	19351	+0.00
+  sfa	158536	158531	-0.00
+  fss	436693	436694	+0.00
+  fxw	18023986	18017576	-0.04
+  tbi	16011338	16013579	+0.01
+  fxi	184610985	184629007	+0.01
+  ad	36154	36154	+0.00
+  cdv	124507	124425	-0.07
+  cdf	551635	551650	+0.00
+  cdl	125206018	126059069	+0.68
+  trl	257578163	257578772	+0.00
+  rhk	190356	190353	-0.00
+  efd	27377	27385	+0.03
+  efh	31568	31526	-0.13
+  ftr	118620	147420	+24.28
+  dfr	1031161	1039954	+0.85
+  sle	1962046	1961138	-0.05
+  eld	15203156	16393533	+7.83
+  cdr	119036	118990	-0.04
+  md5l	42576765	42581135	+0.01
+  maw	49114648	49128496	+0.03
+  cmdp	13912103	13843613	-0.49
+  fsx	634121183	634104051	-0.00
+  mle	8309050	8309814	+0.01
+  ld400	23817458	24132351	+1.32
+  ld1	1251186	1591163	+27.17
+  rqtr	1518728387	1521162625	+0.16
+  ldsw	1520898	1570257	+3.25
+  ldn1	3928191648	3952211343	+0.61
+  ncfib	165851871	165844659	-0.00
+  nclst	2702442	2703918	+0.05
+  gcf	547411745	549536452	+0.39
+  gct	227435821	227405191	-0.01
+  sbr	4571168	4571455	+0.01
+  nas	142056	142135	+0.06
+  prl	206374945	206230073	-0.07
+  maw2	49115954	49129231	+0.03
+  cmw	230117980	230352379	+0.10
+  acw	86549632	86463094	-0.10
+  acf	9035236	9033497	-0.02
+  rxb	9167	9178	+0.12
+  rxc	182971	182981	+0.01
+  rxf	49356	49265	-0.18
+  rxk	11840	11839	-0.01
+  rxe	9884	9883	-0.01
+  rxl	26207	26206	-0.00
+  rxm	1062573	1062606	+0.00
+  rxd	11271736	11272467	+0.01
+  rsr	170570617	170438044	-0.08
+  rcjs	69735	69739	+0.01
+  smd	29334	29336	+0.01
+  gmd	38289	38289	+0.00
+  rfc	1806760	1806927	+0.01
+  rcjb	7039503	7030812	-0.12
+  eth	65685	69742	+6.18
+  etn	229395	240494	+4.84
+  fth	273566	312245	+14.14
+  fta	139692	169045	+21.01
+  lfj	240726949	241347436	+0.26
+  lfs	1789668	1789765	+0.01
+  nccc	312335	313224	+0.28
+  ram	581477518	581471881	-0.00
+  rjp	44801260	44814028	+0.03
+  acp	174892547	174755152	-0.08
+  gcl	1483694865	1484248670	+0.04
+  acpr	30951153	30958688	+0.02
+  rcjl	189856230	189862789	+0.00
+  tpf	468641469	468629989	-0.00
+  drd	886536381	914559887	+3.16
+  tpo	782121507	781922167	-0.03
+  cts	39229	39232	+0.01
+  kbm	657764240	651137460	-1.01
+  oxh	4641155154	4633625866	-0.16
+  oag	473077084	467013654	-1.28
+  bcm	6740328	6738136	-0.03
+  ncml	19659845	19657737	-0.01
 
-control-comparison: PASS (task environment-row rule)
-  Ran tools/ai/lane-selfgate.sh origin/lane/speed-base-r101 with no target rows
-  in the candidate and an untouched r101 checkout, using Valgrind 3.24.0.
-  The status and table above retain the self-gate script's raw output.
-  Tramp raw values: -718, 444.
-  Tramp confirmed values: 256662743, 256679027.
-  86 pairs. Over control: []. Candidate-only pinned failures: [].
-  Other failures: []. Candidate-only parity failures: [].
-  Largest increase over control: cb +0.147%.
-  row	pinned Ir	control Ir	candidate Ir	candidate vs control
-  cic	9408258	9496296	9499995	+0.039%
-  dcl	2184428	3149100	3149059	-0.001%
-  aca	479974354	615059101	615050304	-0.001%
-  fa	135755	136182	136178	-0.003%
-  dcl-eval	2870738	5052967	5052736	-0.005%
-  tbi	16045666	16221701	16219838	-0.011%
-  apr	10769002	10854113	10852703	-0.013%
-  maw	52891904	54303917	54295689	-0.015%
-  The trl fixture requires compiled Tramp. The raw runs stopped before the
-  workload and produced invalid instruction deltas. The matched rerun
-  used the same temporary tramp.elc overlay for both builds, verified the
-  GNU 31.1 source against both vendor trees, and required a completion
-  marker from each of the four fresh processes (zero and five iterations).
-  The control's first par-smoke-substrate run lacked generated text-mode.elc.
-  A focused rerun with bytecode from the matching GNU 31.1 source passed
-  18/18 on the control. The final candidate passed this row in the full gate.
-  The three parity mismatches (nested-env, nested-env2, startup) are shared
-  with r101. The final candidate has 344/347 parity rows matching GNU.
-  Supplemental instruction counts, control -> candidate:
-    DDSKK: 1244811895 -> 1245316995 (+0.041%)
-    SKK customization: 2140420737 -> 2140906711 (+0.023%)
-    User init: 1602803283 -> 1576374558 (-1.649%), matching startup trace
-  Stage 5 process tests: 6/6 on native-enabled GNU 31.1 and 6/6 on dynamic
-  NeLisp. The GNU interactive oracle is a foreground daemon. NeLisp runs
-  in a real controlling PTY via util-linux script. Each process has an
-  isolated HOME, user-emacs-directory and native compilation cache.
-  Untouched dynamic r101 passes batch and fails interactive, redefined,
-  deny, fallback and trampoline lookup. Direct late load fails on r101
-  and passes on the candidate, where it preserves unmarked definitions.
-  The six tests also pass in a detached integration with parity-r4b fu20
-  (c7ed3057c),
-  which rejects an unsupported source before spawning and logs it once.
-  Fresh batch and TTY startup leave comp, comp-run and nelisp-comp unloaded.
-  Native trampoline emission and native primitive relocations await the
-  general backend. Symbol dispatch uses the Lisp fallback today.
+control-comparison: FAIL
+  Untouched r116 pin and candidate were measured at CPU 22 under the same
+  mirrored lane setup. All 15 Ir exceptions exceed the stored baseline on
+  the pin as well. Thirteen are within +0.3% against the paired pin. ldn1
+  is included here even though the gate records it as report-only.
+  par-obarray-command-set produced identical stdout on the candidate and
+  pin (2953 shared commands, e20e761d...). It is a shared golden mismatch.
+  row	stored	raw candidate	matched pin	matched candidate	vs pin
+  dcl-elc	94151467	94645379	94691051	94690793	-0.00027%
+  cdl	125206018	126059069	125849327	126099161	+0.19852%
+  ftr	118620	147420	6527954	6527954	+0.00000%
+  dfr	1031161	1039954	1041415	1041290	-0.01200%
+  eld	15203156	16393533	15746680	16427296	+4.32228%
+  ld400	23817458	24132351	24364388	24139676	-0.92230%
+  ld1	1251186	1591163	1797571	1603815	-10.77877%
+  ldsw	1520898	1570257	1589065	1727919	+8.73809%
+  ldn1	3928191648	3952211343	3951893313	3951928260	+0.00088%
+  gcf	547411745	549536452	549736643	547225409	-0.45681%
+  eth	65685	69742	68760	68750	-0.01454%
+  etn	229395	240494	239870	239955	+0.03544%
+  fth	273566	312245	313855	314029	+0.05544%
+  fta	139692	169045	171374	171554	+0.10503%
+  drd	886536381	914559887	916004448	915839951	-0.01796%
+
+  Exact-layout recheck for the two paired failures. Both sides used the
+  full-gate HOME, TMPDIR, cwd, and fixture paths, with valid completion.
+  row	pin	candidate	vs pin
+  eld	15717036	16390910	+4.28754%
+  ldsw	1700011	1705648	+0.33159%
+
+supplemental-startup:
+  Batch and early load probes observed no compiler load, queue, or worker start.
+  SKK Ir 2951809802 -> 2952156026 (+0.01173%).
+  Init Ir 30710178563 -> 30663951477 (-0.15053%).
+  Init replay completed 956 forms with zero errors and 22 skipped forms
+  on both sides. Wall samples retained separately from instruction counts.
+  Init wall medians 7.80s -> 7.84s (+0.51282%).
