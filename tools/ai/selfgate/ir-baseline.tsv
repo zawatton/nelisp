@@ -152,3 +152,8 @@ lfj	1	243664631	verify
 lfs	1000	1824638	verify
 nccc	30	312936	verify
 ram	1	586127072	verify
+
+# Text property workloads measured on r110 (5fcf7e138) with Callgrind 3.24.0.
+tpf	1	554740700	verify
+drd	1	1415920903	verify
+tpo	1	792787932	verify
