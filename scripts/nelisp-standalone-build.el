@@ -5570,6 +5570,13 @@ it shares with cons and symbol blocks.")
                (seq (while (< i ,next) (seq (ptr-write-u64 b i 0) (setq i (+ i 8))))
                     (setq b (heap-read-u64 b ,next)))))
            0)))
+      (defun nl_cons_block_unmarked_p (block)
+        (let ((at (+ block ,marks)) (end (+ block ,next)) (word 0))
+          (seq
+           (while (and (< at end) (= word 0))
+             (seq (setq word (heap-read-u64 at 0))
+                  (setq at (+ at 8))))
+           (= word 0))))
       ;; sweep_conses (alloc.c:6814): rebuild cons_free_list from the mark
       ;; bits, one mark word at a time with the all-marked fast path; free a
       ;; wholly free block once more than one block of free cells is held.
@@ -5583,8 +5590,15 @@ it shares with cons and symbol blocks.")
                (free 0) (num_free 0) (num_used 0))
           (seq
            (while (> cblk 0)
-             (let* ((i 0) (this_free 0) (ilim (/ (+ lim 63) 64)))
+             (let* ((i 0) (this_free 0) (ilim (/ (+ lim 63) 64))
+                    (prior_free free))
                (seq
+                ;; A full dead block beyond the free-cell reserve goes
+                ;; straight to free_ablock. Its cells need no free-list links.
+                (if (and (= lim ,n) (> num_free ,n)
+                         (= (nl_cons_block_unmarked_p cblk) 1))
+                    (seq (setq this_free ,n) (setq ilim 0))
+                  0)
                 (while (< i ilim)
                   (let* ((wa (+ cblk (+ ,marks (* i 8))))
                          (w (heap-read-u64 wa 0)))
@@ -5610,7 +5624,7 @@ it shares with cons and symbol blocks.")
                     (let ((nx (heap-read-u64 cblk ,next)))
                       (seq
                        (ptr-write-u64 cprev 0 nx)
-                       (setq free (heap-read-u64 cblk 8))
+                       (setq free prior_free)
                        (ptr-write-u64 st 40 (- (heap-read-u64 st 40) 1))
                        (nl_ablock_free st cblk)
                        (setq cblk nx)))
@@ -10276,15 +10290,16 @@ REPL-facing module it feeds."
              (extern-call nl_gc_mark_block (nl_word_payload index)) 0)))
     (defun nl_gc_mark_cons (sp)
       ;; Trace an image cons spine in place. The stopped heap keeps the image
-      ;; bounds and side bitmap stable over the whole walk.
+      ;; bounds and side bitmap stable over the whole walk. Use tagged bounds
+      ;; to carry the cdr directly into the next iteration.
       (if (= (logand sp 7) 2)
-          (let* ((start (heap-read-u64 (data-addr nl_typed_alloc) 200))
-                 (end (heap-read-u64 (data-addr nl_typed_alloc) 208))
+          (let* ((start (+ (heap-read-u64 (data-addr nl_typed_alloc) 200) 2))
+                 (end (+ (heap-read-u64 (data-addr nl_typed_alloc) 208) 2))
                  (marks (heap-read-u64 (data-addr nl_typed_alloc) 216))
-                 (word sp) (box (- sp 2)))
+                 (word sp))
             (seq
-             (while (and (>= box start) (< box end))
-               (let* ((g (sar (- box start) 3))
+             (while (and (= (logand word 7) 2) (>= word start) (< word end))
+               (let* ((g (sar (- word start) 3))
                       (wa (+ marks (sar g 3)))
                       (bits (heap-read-u8 wa 0))
                       (bit (shl 1 (logand g 7))))
@@ -10293,18 +10308,17 @@ REPL-facing module it feeds."
                         (if (= (logand bits bit) 0)
                             (seq
                              (ptr-write-u8 wa 0 (logior bits bit))
-                             (let* ((car-word (heap-read-u64 box 0)))
+                             (let ((car-word (heap-read-u64 word -2)))
                                ;; The legacy weak table layout is a cons
                                ;; whose car is its metadata vector.
                                (if (and (= (logand car-word 7) 6)
                                         (>= car-word 4096)
                                         (= (logand (ptr-read-u8 (- car-word 6) 0) 63) 8)
-                                        (> (nl_gc_weak_table_mode box) 0))
-                                   (seq (nl_gc_weak_note_table box) 3)
+                                        (> (nl_gc_weak_table_mode (- word 2)) 0))
+                                   (seq (nl_gc_weak_note_table (- word 2)) 3)
                                  (seq (nl_gc_mark_word car-word)
-                                      (heap-read-u64 box 8)))))
-                          3))
-                  (setq box (if (= (logand word 7) 2) (- word 2) 0)))))
+                                      (heap-read-u64 word 6)))))
+                          3)))))
              ;; A marked or weak cons ends the spine with nil. Preserve the
              ;; normal tracing paths for every other tail representation.
              (if (= word 3) 0
@@ -11423,17 +11437,20 @@ REPL-facing module it feeds."
                 (nl_gc_poison_fill hdr 16 bt))
          0)
        0))
-    (defun nl_gc_sweep_link_run (run end)
-      (seq
-       (nl_gc_relink_free_one run)
-       ;; Same discard test as `nl_gc_relink_free_chunk'.
-       (if (and (>= (nl_hdr_bt run) 65552)
-                (= (heap-read-u64 (data-addr nl_alloc_check) 0) 0)
-                (= (heap-read-u64 (data-addr nl_alloc_check) 8) 0)
-                (= (heap-read-u64 (data-addr nl_gc_diag) 32) 0))
-           (nl_gc_discard_free_block run end)
-         0)
-       0))
+    (defun nl_gc_sweep_link_run (run stop end)
+      (let ((bt (- stop run)))
+        (seq
+         ;; Only the coalesced header is visible to the allocator.
+         (ptr-write-u64 run 0 (+ bt 2))
+         (nl_gc_relink_free_one run)
+         ;; Same discard test as `nl_gc_relink_free_chunk'.
+         (if (and (>= bt 65552)
+                  (= (heap-read-u64 (data-addr nl_alloc_check) 0) 0)
+                  (= (heap-read-u64 (data-addr nl_alloc_check) 8) 0)
+                  (= (heap-read-u64 (data-addr nl_gc_diag) 32) 0))
+             (nl_gc_discard_free_block run end)
+           0)
+         0)))
     ;; BOOT WATERMARK (268435664): the boot image -- the mirror, all builtins,
     ;; the env/frame records, the source string, the slot pool and the fixed
     ;; driver scratch slots, everything allocated below the watermark at
@@ -11477,7 +11494,7 @@ REPL-facing module it feeds."
                            (if (= known 1) 1 (if (>= hdr wm) 1 (if (<= end lo) 1 0)))
                          0)
                      0))
-             (run 0) (runbt 0) (w 0) (bt 0) (m 0) (g 0) (boot 0) (free 0)
+             (run 0) (w 0) (bt 0) (m 0) (g 0) (boot 0) (free 0)
              (live 0) (kept 0) (freed 0))
         (seq
          ;; The same walk as the general loop below for boot = 0, plain = 1 and
@@ -11486,7 +11503,8 @@ REPL-facing module it feeds."
            (setq w (heap-read-u64 hdr 0))
            (setq bt (logand w 4294967288))
            (if (if (< bt 16) 1 (if (< end (+ hdr bt)) 1 0))
-               (setq hdr end)
+               ;; A pending run ends at the first invalid header.
+               (setq end hdr)
              (seq
               (setq m (logand w 7))
               (if (if (= m 1) 1 (= m 4))
@@ -11494,29 +11512,21 @@ REPL-facing module it feeds."
                        (setq kept (+ kept 1))
                        (setq live (+ live bt))
                        (if (= run 0) 0
-                         (seq (nl_gc_sweep_link_run run end)
-                              (setq run 0)
-                              (setq runbt 0))))
+                         (seq (nl_gc_sweep_link_run run hdr end)
+                              (setq run 0))))
                 (if (if (= m 0) 1 (= m 2))
                     (seq
-                     (if (= m 0)
-                         (seq (setq freed (+ freed 1))
-                              (ptr-write-u64 hdr 0 (+ bt 2)))
-                       0)
-                     (if (= run 0)
-                         (seq (setq run hdr) (setq runbt bt))
-                       (seq (setq runbt (+ runbt bt))
-                            (ptr-write-u64 run 0 (+ runbt 2)))))
+                     (if (= m 0) (setq freed (+ freed 1)) 0)
+                     (if (= run 0) (setq run hdr) 0))
                   (if (= run 0) 0
-                    (seq (nl_gc_sweep_link_run run end)
-                         (setq run 0)
-                         (setq runbt 0)))))
+                    (seq (nl_gc_sweep_link_run run hdr end)
+                         (setq run 0)))))
               (setq hdr (+ hdr bt)))))
          (while (and (= fast 0) (> hdr 0) (< hdr end))
            (setq w (heap-read-u64 hdr 0))
            (setq bt (logand w 4294967288))
            (if (if (< bt 16) 1 (if (< end (+ hdr bt)) 1 0))
-               (setq hdr end)
+               (setq end hdr)
              (seq
               (setq m (logand w 7))
               (setq boot 0)
@@ -11548,21 +11558,16 @@ REPL-facing module it feeds."
                   (if (= m 0)
                       (if (= markonly 1) 0
                         (seq (setq freed (+ freed 1))
-                             (if (= plain 1) (ptr-write-u64 hdr 0 (+ bt 2))
-                               (nl_gc_sweep_free_dead hdr bt))
+                             (if (= plain 0) (nl_gc_sweep_free_dead hdr bt) 0)
                              (setq free 1)))
                     (if (= m 2) (setq free 1) 0))))
               (if (= free 1)
-                  (if (= run 0)
-                      (seq (setq run hdr) (setq runbt bt))
-                    (seq (setq runbt (+ runbt bt))
-                         (ptr-write-u64 run 0 (+ runbt 2))))
+                  (if (= run 0) (setq run hdr) 0)
                 (if (= run 0) 0
-                  (seq (nl_gc_sweep_link_run run end)
-                       (setq run 0)
-                       (setq runbt 0))))
+                  (seq (nl_gc_sweep_link_run run hdr end)
+                       (setq run 0))))
               (setq hdr (+ hdr bt)))))
-         (if (= run 0) 0 (nl_gc_sweep_link_run run end))
+         (if (= run 0) 0 (nl_gc_sweep_link_run run hdr end))
          (ptr-write-u64 268435640 0 (+ (heap-read-u64 268435640 0) kept))
          (ptr-write-u64 268435632 0 (+ (heap-read-u64 268435632 0) freed))
          (ptr-write-u64 (data-addr nl_gc_stats) 16
@@ -59868,7 +59873,9 @@ one bounded copy loop. Other targets retain the original chunk defuns, using CHU
    ;; `nl_native_buf_leaf' in nelisp-cc-fx-call-primitives.  Appended.
    '("nl_native_buf_leaf" "nl_native_buf_rec")
    '("nl_native_unit_call_v2" "nl_native_limple_poll_due_v2"
-     "nl_native_limple_subr_v2" "nl_subr_argv_call"))
+     "nl_native_limple_subr_v2" "nl_subr_argv_call")
+   ;; LIMPLE borrows the evaluator's existing catch chain and EQ service.
+   '("nl_ct_active_push" "nl_ct_active_pop" "bf_eq2"))
   "Runtime symbols the in-process loader can point a stub at.
 
 A stub is `movabs rax, ADDR; jmp rax', and ADDR comes from `data-addr',
