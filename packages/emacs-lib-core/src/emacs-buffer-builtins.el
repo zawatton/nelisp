@@ -1347,7 +1347,8 @@ The native deletion updates the native intervals but not the sidecar that
       "`delete-region' running the change hooks."
       (emacs-buffer-builtins--public-delete-region
        #'emacs-buffer-builtins--delete-region-next start end))
-    (defalias 'delete-region #'emacs-buffer-builtins--delete-region-wrapper))
+    (defalias 'delete-region
+      (symbol-function 'emacs-buffer-builtins--delete-region-wrapper)))
   (when (fboundp 'erase-buffer)
     (unless (fboundp 'emacs-buffer-builtins--erase-buffer-next)
       (defalias 'emacs-buffer-builtins--erase-buffer-next
@@ -1365,7 +1366,8 @@ The native deletion updates the native intervals but not the sidecar that
       "`insert-char' running the change hooks."
       (emacs-buffer-builtins--public-insert-char
        #'emacs-buffer-builtins--insert-char-next char count inherit))
-    (defalias 'insert-char #'emacs-buffer-builtins--insert-char-wrapper))
+    (defalias 'insert-char
+      (symbol-function 'emacs-buffer-builtins--insert-char-wrapper)))
   (when (fboundp 'delete-char)
     (unless (fboundp 'emacs-buffer-builtins--delete-char-next)
       (defalias 'emacs-buffer-builtins--delete-char-next
@@ -1374,7 +1376,8 @@ The native deletion updates the native intervals but not the sidecar that
       "`delete-char' running the change hooks."
       (emacs-buffer-builtins--public-delete-char
        #'emacs-buffer-builtins--delete-char-next n killflag))
-    (defalias 'delete-char #'emacs-buffer-builtins--delete-char-wrapper)))
+    (defalias 'delete-char
+      (symbol-function 'emacs-buffer-builtins--delete-char-wrapper))))
 
 (defvar emacs-buffer-builtins--indirect-made nil
   "Non-nil once `make-indirect-buffer' has made an indirect buffer.")

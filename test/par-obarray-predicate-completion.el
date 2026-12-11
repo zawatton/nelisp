@@ -1,0 +1,44 @@
+;;; par-obarray-predicate-completion.el --- Live predicates on empty input -*- lexical-binding: t; -*-
+
+(let* ((alpha (intern "par-obarray-predicate-alpha"))
+       (beta (intern "par-obarray-predicate-beta"))
+       (symbols (list alpha beta))
+       (predicate (lambda (symbol) (memq symbol symbols)))
+       (completion-regexp-list nil)
+       (completion-ignore-case nil))
+  (prin1 (sort (all-completions "" obarray predicate) #'string<))
+  (terpri)
+  (let ((completion-regexp-list '("PAR-OBARRAY-PREDICATE-ALPHA\\'"))
+        (completion-ignore-case t))
+    (prin1 (all-completions "" obarray predicate))
+    (terpri))
+  (let ((calls 0))
+    (let ((result (all-completions
+                   "" obarray
+                   (lambda (symbol)
+                     (when (memq symbol symbols)
+                       (setq calls (1+ calls)
+                             completion-regexp-list '("\\`par-never-matches\\'"))
+                       t)))))
+      (prin1 (list (length result) calls))
+      (terpri)))
+  (let ((completion-regexp-list nil))
+    (prin1 (list 'exit
+                 (catch 'par-obarray-exit
+                   (all-completions "" obarray
+                                    (lambda (symbol)
+                                      (when (eq symbol alpha)
+                                        (throw 'par-obarray-exit 'caught)))))))
+    (terpri)))
+
+(let ((names (all-completions "" obarray (lambda (symbol) (memq symbol '(nil t))))))
+  (prin1 (list 'canonical-names
+               (eq (car (member "nil" names)) (symbol-name nil))
+               (eq (car (member "t" names)) (symbol-name t))))
+  (terpri))
+
+(let ((completion-regexp-list '("\\`par-obarray-predicate-\\(alpha\\|beta\\)\\'")))
+  (prin1 (list 'interpreted-regexp
+               (sort (all-completions "" obarray '(lambda (symbol) (symbolp symbol)))
+                     #'string<)))
+  (terpri))
