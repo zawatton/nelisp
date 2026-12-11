@@ -152,3 +152,7 @@ lfj	1	243664631	verify
 lfs	1000	1824638	verify
 nccc	30	312936	verify
 ram	1	586127072	verify
+
+# Undo bytecode workloads, measured on untouched r109 (3ee2ef7d2), Callgrind 3.24.0.
+uir	12	178909844	complete
+udm	100	3707719	complete

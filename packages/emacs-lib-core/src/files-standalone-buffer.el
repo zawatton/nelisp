@@ -381,12 +381,14 @@ nil by default or the empty string when PERIOD is non-nil."
            (lambda ()
              (funcall files--native-buffer-modified-p)))
         (funcall files--native-buffer-modified-p))
-    (if (files--buffer-tick-mode-p buffer)
-        (< (files--buffer-save-tick buffer)
-           (buffer-modified-tick (files--buffer-key buffer)))
-      (let ((cell (files--buffer-state-cell 'files--buffer-modified-flags
-                                            buffer)))
-        (if cell (cdr cell) files--buffer-modified-p)))))
+    (let ((key (files--buffer-key buffer)))
+      (if (and (not files--native-buffer-modified-p)
+               (fboundp 'buffer-modified-tick) key)
+          (let ((saved (assq key files--buffer-save-ticks)))
+            (< (if saved (cdr saved) (files--buffer-initial-tick-value))
+               (buffer-modified-tick key)))
+        (let ((cell (and key (assq key files--buffer-modified-flags))))
+          (if cell (cdr cell) files--buffer-modified-p))))))
 
 (defun files--set-buffer-modified-value (flag &optional buffer)
   "Set BUFFER's fallback modified flag to FLAG."
@@ -2362,26 +2364,23 @@ ignored."
     ;; element and that element's cdr (record_insert extends (BEG . END) in
     ;; place).  Copying the whole list per edit would make every bytecode
     ;; insert O(undo-list length).
-    (defun files--bytecode-undo-mark ()
-      (let ((head buffer-undo-list))
-        (list head (car-safe head) (cdr-safe (car-safe head)))))
     (defun files--bytecode-insert (&rest strings)
       "Run public INSERT for fixed bytecode opcodes and preserve undo.
 The fallback record is added only after a normal return, so an insertion
 refused by a read-only check or a signaling hook records nothing."
-      (let* ((beg (point))
-             (unmodified (not (files--buffer-modified-value)))
-             (undo-enabled (and (boundp 'buffer-undo-list)
-                                (not (eq buffer-undo-list t))))
-             (undo-before (and undo-enabled (files--bytecode-undo-mark)))
-             (result (apply public-insert strings)))
-        (when (and undo-enabled
-                   (let ((now (files--bytecode-undo-mark)))
-                     (and (eq (nth 0 now) (nth 0 undo-before))
-                          (eq (nth 1 now) (nth 1 undo-before))
-                          (equal (nth 2 now) (nth 2 undo-before)))))
-          (files--record-insert beg (point) unmodified))
-        result))
+      (if (or (not (boundp 'buffer-undo-list)) (eq buffer-undo-list t))
+          (apply public-insert strings)
+        (let* ((beg (point))
+               (unmodified (not (files--buffer-modified-value)))
+               (head buffer-undo-list)
+               (first (car-safe head))
+               (first-cdr (cdr-safe first))
+               (result (apply public-insert strings)))
+          (when (and (eq buffer-undo-list head)
+                     (eq (car-safe head) first)
+                     (equal (cdr-safe first) first-cdr))
+            (files--record-insert beg (point) unmodified))
+          result)))
     (defun files--bytecode-delete-region (start end)
       "Run public DELETE-REGION for fixed bytecode opcodes.
 The public function records the deletion (undo.c record_delete)."

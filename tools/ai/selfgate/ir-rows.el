@@ -869,6 +869,52 @@ defcustom and defun evaluation."
     (garbage-collect))
   (princ "IR-ROW-COMPLETE\n"))
 
+(defun selfgate-uir (n)
+  "Insert and undo 200 individually bounded edits in a 3000-line buffer."
+  (require 'bytecomp)
+  (let* ((buffer (generate-new-buffer "eo2u"))
+         (step (byte-compile
+                '(lambda (buffer)
+                   (with-current-buffer buffer
+                     (buffer-enable-undo)
+                     (goto-char (point-min))
+                     (dotimes (_ 200) (insert "x") (undo-boundary))
+                     (let ((last-command nil)) (undo 200))
+                     (buffer-size)))))
+         (inhibit-message t))
+    (unwind-protect
+        (progn
+          (unless (byte-code-function-p step)
+            (error "Expected a byte-compiled undo workload"))
+          (with-current-buffer buffer
+            (buffer-enable-undo)
+            (dotimes (k 3000) (insert (format "row %d 日本語\n" k))))
+          ;; The setup deliberately leaves no undo boundary.  The first step
+          ;; also undoes the setup insertions, just as in the premise.
+          (dotimes (_ n) (setq selfgate-sink (funcall step buffer)))
+          (when (and (= n 1) (/= selfgate-sink 0))
+            (error "Unexpected size after undoing the first batch"))
+          (princ "IR-ROW-COMPLETE\n"))
+      (kill-buffer buffer))))
+
+(defun selfgate-udm (n)
+  "Insert and delete a character with 1000 live markers and undo enabled."
+  (require 'bytecomp)
+  (with-temp-buffer
+    (insert (make-string 2000 ?x))
+    (let ((markers nil)
+          (step (byte-compile '(lambda () (insert "x") (delete-region 1 2)))))
+      (unless (byte-code-function-p step)
+        (error "Expected a byte-compiled marker workload"))
+      (dotimes (k 1000) (push (copy-marker (+ k 2)) markers))
+      (buffer-enable-undo)
+      (goto-char 1)
+      (dotimes (_ n) (funcall step))
+      (unless (and (= (buffer-size) 2000) (= (point) 1)
+                   (= (marker-position (car markers)) 1001))
+        (error "Insert/delete did not restore the buffer and markers"))
+      (princ "IR-ROW-COMPLETE\n"))))
+
 (defun selfgate-run ()
   "Run the row named by SELFGATE_ROW for SELFGATE_N iterations."
   (setq gc-cons-threshold most-positive-fixnum)
