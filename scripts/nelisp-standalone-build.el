@@ -56681,6 +56681,13 @@ top-level form defines NAME that way."
 ;; under the same core-module rules as `nelisp-standalone--core-bytecode-src'.
 ;; NELISP_STANDALONE_PRELUDE_SOURCE_ONLY=1 keeps the interpreted source, the
 ;; same control the general prelude byte-code honours.
+(defconst nelisp-standalone--match-register-owner-source
+  "(defvar nelisp--match-register-setter-body
+     (and (eq (symbol-function 'set-match-data)
+              (symbol-function 'nlre--set-match-data-entry))
+          (nelisp--closure-cons (symbol-function 'set-match-data))))\n"
+  "Capture the setter body before wrapping or replaying the regexp provider.")
+
 (defun nelisp-standalone--regexp-bytecode-src ()
   "Return lisp/nelisp-stdlib-regexp.el with admitted defuns as byte-code."
   (let* ((path (expand-file-name "lisp/nelisp-stdlib-regexp.el"
@@ -56897,6 +56904,7 @@ matcher (Doc 143), then registers relocatable, demand-loaded libraries."
     ;; `string-match-p'; defer each require until its genuine provider exists.
     (insert "\n;; --- Doc 143: regexp matcher + string-match family ---\n")
     (insert (nelisp-standalone--regexp-bytecode-src))
+    (insert "\n" nelisp-standalone--match-register-owner-source)
     (goto-char (point-max))
     (insert "\n(fset 'string-match (symbol-function 'nlre--string-match-entry))\n"
             "(fset 'string-match-p (symbol-function 'nlre--string-match-p-entry))\n"
@@ -56908,7 +56916,7 @@ matcher (Doc 143), then registers relocatable, demand-loaded libraries."
             ;; flattening it to the host-Emacs (BEG0 END0 BEG1 END1 ...)
             ;; shape (nil nil for a group that did not participate).
             "(defun match-data (&optional integers reuse reseat)\n"
-            "  (nlre-match-data integers reuse reseat))\n"
+            "  (nelisp--match-data integers reuse reseat))\n"
             (nelisp-vendor-source-form "vendor/staged-emacs-lisp/subr.el" 'save-match-data)
             (nelisp-standalone--regexp-split-replace-src)
             ;; fix/small-primitives-parity: `current-time' derived from the
@@ -58262,6 +58270,7 @@ src', defensively, even though that path never actually loads
    ;; than one that is absent: absent is a `void-function' at the call site.
    (nelisp-standalone--artifact-runtime-file-src
     "lisp/nelisp-stdlib-regexp.el" inline)
+   nelisp-standalone--match-register-owner-source
    "(unless (fboundp 'string-match)\n"
    "  (fset 'string-match (symbol-function 'nlre--string-match-entry)))\n"
    "(unless (fboundp 'string-match-p)\n"
@@ -58276,7 +58285,7 @@ src', defensively, even though that path never actually loads
    "  (fset 'match-string (symbol-function 'nlre--match-string-entry)))\n"
    "(unless (fboundp 'match-data)\n"
    "  (defun match-data (&optional integers reuse reseat)\n"
-   "    (nlre-match-data integers reuse reseat)))\n"
+   "    (nelisp--match-data integers reuse reseat)))\n"
    "(unless (fboundp 'save-match-data)\n"
    (nelisp-vendor-source-form "vendor/staged-emacs-lisp/subr.el" 'save-match-data)
    ")\n"

@@ -168,3 +168,5 @@ bcm	1000	6739283	verify
 # String property microbenchmarks on r117, Callgrind 3.24.0, CPU 26.
 stpr	2000	53509	verify
 stpa	2000	185381	window
+# Integer capture retrieval on r117, Callgrind 3.24.0, CPU 26.
+md	2000	22649	verify

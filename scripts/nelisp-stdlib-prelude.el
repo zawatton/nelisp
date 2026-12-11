@@ -13613,6 +13613,44 @@ properties to maintain (`nelisp-insert' with a string does those).  The bookkeep
     (nelisp-buffer--chain-marker buf m)
     m))
 
+(defvar nlre--last-caps)
+(defvar nlre--last-buffer)
+
+(defun nelisp--match-data (integers reuse reseat)
+  "Return the current regexp registers, building fresh output in one pass."
+  (let ((caps nlre--last-caps)
+        (buffer nlre--last-buffer))
+    (if (or reuse (null caps) (fixnump caps))
+        (nlre-match-data integers reuse reseat)
+      (let ((n (length caps))
+            (out (and integers buffer (list buffer))))
+        (while (and (> n 0) (null (aref caps (1- n))))
+          (setq n (1- n)))
+        (if (or integers (null buffer))
+            (while (> n 0)
+              (setq n (1- n))
+              (let ((span (aref caps n)))
+                (setq out (cons (car span) (cons (cdr span) out)))))
+          (let ((limit (and (eq buffer (gethash (nelisp-buffer-name buffer)
+                                               nelisp-buffer--registry))
+                            (1+ (nelisp-buffer-len buffer)))))
+            (while (> n 0)
+              (setq n (1- n))
+              (let ((span (aref caps n)))
+                (setq out
+                      (if span
+                          (let* ((start (car span))
+                                 (end (cdr span))
+                                 (first (if limit
+                                            (nelisp-copy-marker buffer (max 1 (min start limit)))
+                                          (record 'nelisp-marker nil 1)))
+                                 (last (if limit
+                                           (nelisp-copy-marker buffer (max 1 (min end limit)))
+                                         (record 'nelisp-marker nil 1))))
+                            (cons first (cons last out)))
+                        (cons nil (cons nil out))))))))
+        out))))
+
 (defun nelisp-set-marker (marker pos &optional buf)
   "Re-point MARKER at POS, optionally moving it to BUF."
   (cond

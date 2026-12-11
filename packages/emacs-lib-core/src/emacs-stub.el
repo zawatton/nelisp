@@ -1000,6 +1000,13 @@ without attempting to weave advice into existing function cells."
 (defvar emacs-stub--set-match-data-spine-installed nil
   "Function object installed by `emacs-stub--install-set-match-data-spine-adapter'.")
 
+(defvar emacs-stub--set-match-data-capture-owner nil
+  "The captured setter when it owns the standalone regexp registers.")
+
+(defvar nlre--last-caps)
+(defvar nlre--last-buffer)
+(defvar nelisp--match-register-setter-body)
+
 (defun emacs-stub--finite-match-data-spine (data)
   "Signal like GNU Emacs when DATA is not a finite proper list.
 Only inspect cons-cell links; leave elements and the input cells untouched."
@@ -1025,126 +1032,143 @@ The captured setter remains the storage backend.  On an invalid element,
 restore the committed prefix and the untouched old suffix before signaling."
   ;; Empty snapshots and two or three normalized integer register pairs
   ;; need no normalization. There are no markers for RESEAT to detach.
-  (if (or (null list)
-          (and (consp list)
-               (let* ((second (cdr list))
-                      (third (and (consp second) (cdr second)))
-                      (fourth (and (consp third) (cdr third))))
-                 (and (consp fourth)
-                      (let ((fifth (cdr fourth)))
-                        (or (null fifth)
-                            (and (consp fifth)
-                                 (let ((sixth (cdr fifth)))
-                                   (and (consp sixth) (null (cdr sixth))
-                                        (fixnump (car fifth)) (>= (car fifth) 0)
-                                        (fixnump (car sixth)))))))
-                      (fixnump (car list)) (>= (car list) 0)
-                      (fixnump (car second))
-                      (fixnump (car third)) (>= (car third) 0)
-                      (fixnump (car fourth))))))
-      (funcall emacs-stub--set-match-data-spine-owner list nil)
-    (condition-case err
-        (emacs-stub--finite-match-data-spine list)
-      (error
-       ;; GNU clears buffer provenance for listlike spine failures before it
-       ;; signals.  A scalar error does not enter that path.
-       (when (consp list)
-         (let ((saved (match-data t)))
-           (when (and saved (bufferp (car (last saved))))
-             (setq saved (butlast saved)))
-           (funcall emacs-stub--set-match-data-spine-owner saved nil)))
-       (signal (car err) (cdr err))))
-    (let* ((extent (/ (length list) 2))
-           (tail list)
-           (index 0)
-           (committed-reversed nil)
-           (desired-buffer nil)
-           (stopped nil)
-           (failed nil)
-           (bad-element nil))
-      (while (and tail (not stopped) (not failed))
-        (let ((start-cell tail)
-              (start (car tail)))
-          (cond
-           ;; GNU recognizes an explicit buffer before checking the pair extent,
-           ;; including when the buffer is the odd final cell.
-           ((bufferp start)
-            (setq desired-buffer start
-                  stopped t))
-           ((>= index extent)
-            ;; Ignore an incomplete final element, including a marker under
-            ;; RESEAT.  It has no register or provenance effect.
-            (setq stopped t))
-           ((null start)
-            ;; A nil start commits an unmatched pair and skips its end cell.
-            (setq committed-reversed (cons nil (cons nil committed-reversed))
-                  tail (cddr start-cell)
-                  index (1+ index)))
-           (t
-            (let ((start-position nil)
-                  (end-cell (cdr start-cell))
-                  (end nil)
-                  (end-position nil))
+  (let* ((second (and (consp list) (cdr list)))
+         (third (and (consp second) (cdr second)))
+         (fourth (and (consp third) (cdr third)))
+         (fifth (and (consp fourth) (cdr fourth)))
+         (sixth (and (consp fifth) (cdr fifth))))
+    (cond
+     ((and emacs-stub--set-match-data-capture-owner
+           (eq emacs-stub--set-match-data-spine-owner
+               emacs-stub--set-match-data-capture-owner)
+           (or (null list)
+               (and (consp second)
+                    (fixnump (car list)) (>= (car list) 0)
+                    (fixnump (car second))
+                    (or (null third)
+                        (and (consp fourth)
+                             (fixnump (car third)) (>= (car third) 0)
+                             (fixnump (car fourth))
+                             (or (null fifth)
+                                 (and (consp sixth) (null (cdr sixth))
+                                      (fixnump (car fifth)) (>= (car fifth) 0)
+                                      (fixnump (car sixth)))))))))
+      (setq nlre--last-caps
+            (cond (sixth (vector (cons (car list) (car second))
+                                 (cons (car third) (car fourth))
+                                 (cons (car fifth) (car sixth))))
+                  (fourth (vector (cons (car list) (car second))
+                                  (cons (car third) (car fourth))))
+                  (second (vector (cons (car list) (car second)))))
+            nlre--last-buffer nil))
+     (t (emacs-stub--set-match-data-normalize list reseat)))))
+
+(defun emacs-stub--set-match-data-normalize (list reseat)
+  "Normalize general match data LIST, preserving GNU's partial error semantics."
+  (condition-case err
+      (emacs-stub--finite-match-data-spine list)
+    (error
+     ;; GNU clears buffer provenance for listlike spine failures before it
+     ;; signals.  A scalar error does not enter that path.
+     (when (consp list)
+       (let ((saved (match-data t)))
+         (when (and saved (bufferp (car (last saved))))
+           (setq saved (butlast saved)))
+         (funcall emacs-stub--set-match-data-spine-owner saved nil)))
+     (signal (car err) (cdr err))))
+  (let* ((tail list)
+         (index 0)
+         (captures nil)
+         (desired-buffer nil)
+         (stopped nil)
+         (failed nil)
+         (bad-element nil))
+    (while (and tail (not stopped) (not failed))
+      (let ((start-cell tail)
+            (start (car tail)))
+        (cond
+         ;; GNU recognizes an explicit buffer before checking the pair extent,
+         ;; including when the buffer is the odd final cell.
+         ((bufferp start)
+          (setq desired-buffer start
+                stopped t))
+         ((null (cdr start-cell))
+          ;; Ignore an incomplete final element, including a marker under
+          ;; RESEAT.  It has no register or provenance effect.
+          (setq stopped t))
+         ((null start)
+          ;; A nil start commits an unmatched pair and skips its end cell.
+          (setq captures (cons nil captures)
+                tail (cddr start-cell)
+                index (1+ index)))
+         (t
+          (let ((start-position nil)
+                (end-cell (cdr start-cell))
+                (end nil)
+                (end-position nil))
+            (cond
+             ((markerp start)
+              (let ((buffer (marker-buffer start))
+                    (position (marker-position start)))
+                (when buffer
+                  (setq desired-buffer buffer))
+                (setq start-position (or position 0))))
+             ((fixnump start)
+              (setq start-position start))
+             (t
+              (setq failed t
+                    bad-element start)))
+            ;; GNU detaches/nils a valid marker start before inspecting the
+            ;; end element.  Keep the original cell so the caller sees that
+            ;; destructive RESEAT side effect even if the end is invalid.
+            (when (and (not failed) reseat (markerp start))
+              (set-marker start nil)
+              (setcar start-cell nil))
+            (when (not failed)
+              (setq end (car end-cell))
               (cond
-               ((markerp start)
-                (let ((buffer (marker-buffer start))
-                      (position (marker-position start)))
-                  (when buffer
-                    (setq desired-buffer buffer))
-                  (setq start-position (or position 0))))
-               ((fixnump start)
-                (setq start-position start))
+               ((markerp end)
+                (setq end-position (or (marker-position end) 0)))
+               ((fixnump end)
+                (setq end-position end))
                (t
                 (setq failed t
-                      bad-element start)))
-              ;; GNU detaches/nils a valid marker start before inspecting the
-              ;; end element.  Keep the original cell so the caller sees that
-              ;; destructive RESEAT side effect even if the end is invalid.
-              (when (and (not failed) reseat (markerp start))
-                (set-marker start nil)
-                (setcar start-cell nil))
+                      bad-element end)))
+              (when (and (not failed) reseat (markerp end))
+                (set-marker end nil)
+                (setcar end-cell nil))
               (when (not failed)
-                (setq end (car end-cell))
-                (cond
-                 ((markerp end)
-                  (setq end-position (or (marker-position end) 0)))
-                 ((fixnump end)
-                  (setq end-position end))
-                 (t
-                  (setq failed t
-                        bad-element end)))
-                (when (and (not failed) reseat (markerp end))
-                  (set-marker end nil)
-                  (setcar end-cell nil))
-                (when (not failed)
-                  (if (< start-position 0)
-                      (setq committed-reversed
-                            (cons nil (cons nil committed-reversed)))
-                    (setq committed-reversed
-                          (cons end-position
-                                (cons start-position committed-reversed))))
-                  (setq tail (cdr end-cell)
-                        index (1+ index)))))))))
-      (let* ((committed (nreverse committed-reversed))
-             (values
-              (if failed
-                  ;; The storage backend has not been called yet.  Only an
-                  ;; element error needs the untouched register suffix.
-                  (let* ((saved (match-data t))
-                         (saved-values
-                          (if (and saved (bufferp (car (last saved))))
-                              (butlast saved)
-                            saved)))
-                    (append committed (nthcdr (* 2 index) saved-values)))
-                committed))
-             (normalized
-              (append values
-                      (and desired-buffer (list desired-buffer))))
-             (result (funcall emacs-stub--set-match-data-spine-owner
-                              normalized nil)))
-        (when failed
-          (signal 'wrong-type-argument (list 'integer-or-marker-p bad-element)))
-        result))))
+                (push (and (>= start-position 0) (cons start-position end-position))
+                      captures)
+                (setq tail (cdr end-cell)
+                      index (1+ index)))))))))
+    (if (and (not failed) emacs-stub--set-match-data-capture-owner
+             (eq emacs-stub--set-match-data-spine-owner
+                 emacs-stub--set-match-data-capture-owner))
+        (progn
+          (setq nlre--last-caps (and captures (vconcat (nreverse captures)))
+                nlre--last-buffer desired-buffer)
+          nil)
+      (let (committed)
+        (dolist (capture captures)
+          (setq committed (cons (car capture) (cons (cdr capture) committed))))
+        (let* ((values
+                (if failed
+                    ;; An element error retains the untouched register suffix.
+                    (let* ((saved (match-data t))
+                           (saved-values
+                            (if (and saved (bufferp (car (last saved))))
+                                (butlast saved)
+                              saved)))
+                      (append committed (nthcdr (* 2 index) saved-values)))
+                  committed))
+               (normalized
+                (append values (and desired-buffer (list desired-buffer))))
+               (result (funcall emacs-stub--set-match-data-spine-owner
+                                normalized nil)))
+          (when failed
+            (signal 'wrong-type-argument (list 'integer-or-marker-p bad-element)))
+          result)))))
 
 (defun emacs-stub--install-set-match-data-spine-adapter ()
   "Install a finite-spine validator around the current standalone setter.
@@ -1162,6 +1186,11 @@ Preserve GNU's host primitive and never wrap a later owner or this adapter."
       current)
      (t
       (setq emacs-stub--set-match-data-spine-owner current)
+      ;; The public function can be the same closure wrapped as a Lisp subr.
+      (when (and (boundp 'nelisp--match-register-setter-body)
+                 (eq (nelisp--closure-cons current)
+                     nelisp--match-register-setter-body))
+        (setq emacs-stub--set-match-data-capture-owner current))
       (let* ((adapter (symbol-function 'emacs-stub--set-match-data-spine-adapter))
              (installed
               (if (and (subrp current)
