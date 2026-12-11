@@ -9938,18 +9938,36 @@ remain on the general paragraph path."
                      (equal value
                             (get-char-property (1- start) 'display buffer))))))))
 
+(defun emacs-redisplay--viewport-range-row-expansion-p (buffer start end)
+  "Whether a bounded BUFFER slice may expand beyond its source lines."
+  (or (emacs-redisplay--ml-local 'line-prefix buffer nil)
+      (emacs-redisplay--ml-local 'wrap-prefix buffer nil)
+      (emacs-redisplay--ml-local 'buffer-display-table buffer nil)
+      (emacs-redisplay--range-has-char-property-p buffer 'line-prefix start end)
+      (emacs-redisplay--range-has-char-property-p buffer 'wrap-prefix start end)
+      (emacs-redisplay--trace-display-property-p buffer start end)
+      (cl-some
+       (lambda (overlay)
+         (or (emacs-redisplay--ovly-prop overlay 'display)
+             (emacs-redisplay--ovly-prop overlay 'before-string)
+             (emacs-redisplay--ovly-prop overlay 'after-string)))
+       (emacs-redisplay--overlays-in start end buffer))))
+
 (defun emacs-redisplay--viewport-range-around-point
-    (buffer window-start point width height &optional preserve-start)
-"Return a bounded (START . END) slice around an offscreen POINT, or nil.
+    (buffer window-start point width height
+            &optional preserve-start existing-window-state-p)
+"Return a bounded (START . END) viewport slice, or nil.
 Keep one screenful of visible physical lines around POINT, or from the
 existing start when preserving an unchanged point.  Display replacements
 that cross the leading edge and `selective-display' retain the full fallback
 path; replacements contained by the slice stay on the bounded token path.
 When PRESERVE-START is non-nil, keep the existing viewport even if POINT is
-outside it; this is used when POINT itself has not moved since the last paint."
+outside it; this is used when POINT itself has not moved since the last paint.
+EXISTING-WINDOW-STATE-P enables the truncated visible-window case after the
+first paint, when there is prior row state to rebuild from."
   (when (and (emacs-redisplay--standard-buffer-p buffer)
              (integerp window-start) (integerp point)
-             (> point (+ window-start (* (max 1 width) (1+ (max 1 height))))))
+             (integerp width) (integerp height))
     (with-current-buffer buffer
       (let* ((minimum (point-min))
              (maximum (point-max))
@@ -9960,18 +9978,28 @@ outside it; this is used when POINT itself has not moved since the last paint."
                    (<= window-start point)
                    (emacs-redisplay--move-by-visible-lines
                     buffer window-start line-budget)))
-             (start (if (or preserve-start
-                            (and current-end (>= current-end point)))
+             (point-in-window
+              (or preserve-start
+                  (and current-end (>= current-end point))))
+             (offscreen-point
+              (> point (+ window-start (* (max 1 width)
+                                           (1+ (max 1 height))))))
+             (truncated-visible-window
+              (and existing-window-state-p point-in-window
+                   emacs-redisplay-truncate-lines
+                   (not emacs-redisplay-word-wrap)))
+             (eligible (or offscreen-point truncated-visible-window))
+             (start (if point-in-window
                         window-start
                       (emacs-redisplay--move-by-visible-lines
                        buffer point (- line-budget))))
              (end (emacs-redisplay--move-by-visible-lines
-                   buffer (if preserve-start window-start point) line-budget)))
+                   buffer (if point-in-window window-start point) line-budget)))
         ;; GNU's backward iterator starts at the next source line when its
         ;; recenter range begins in a wrapped line's tail at EOB.  Compute the
         ;; boundary directly: visible-line motion can advance past the next
         ;; source line when this start is already inside a wrapped segment.
-        (when (and (not preserve-start)
+        (when (and offscreen-point (not preserve-start)
                    (= point maximum)
                    (integerp start) (< start maximum)
                    (not (emacs-redisplay--position-at-line-start-p buffer start)))
@@ -9983,11 +10011,14 @@ outside it; this is used when POINT itself has not moved since the last paint."
                        (= (char-before next) ?\n)
                        (not (emacs-redisplay--point-hidden-p buffer next)))
               (setq start next))))
-        (when (and (< start end)
+        (when (and eligible (< start end)
                    (or (> start minimum) (< end maximum))
                    (not (emacs-redisplay--ml-local 'selective-display buffer nil))
                    (not (emacs-redisplay--display-crosses-range-start-p
                          buffer start))
+                   (or (not truncated-visible-window)
+                       (not (emacs-redisplay--viewport-range-row-expansion-p
+                             buffer start end)))
                    (fboundp 'next-single-char-property-change)
                    (fboundp 'previous-single-char-property-change))
           (cons start end))))))
@@ -11441,7 +11472,8 @@ replacement ranges render once, and overlay strings contribute to row width."
                               (= point (aref old-fingerprint 7))))
          (viewport-range
           (emacs-redisplay--viewport-range-around-point
-           buffer initial-start point width height preserve-start))
+           buffer initial-start point width height preserve-start
+           (and old-fingerprint (not fresh-matrix-p))))
          (start (if viewport-range (car viewport-range) initial-start))
          (visible (if viewport-range
                       (emacs-redisplay--buffer-substring buffer start (cdr viewport-range))

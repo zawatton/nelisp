@@ -2078,6 +2078,53 @@
       (should (emacs-redisplay--viewport-range-around-point
                (current-buffer) (point-min) maximum 4 3)))))
 
+(ert-deftest gui-incremental/truncated-viewport-bounds-visible-source-lines ()
+  (with-temp-buffer
+    (dotimes (i 20) (insert (format "visible line %02d\n" i)))
+    (let* ((buffer (current-buffer))
+           (maximum (point-max))
+           (height 4)
+           (emacs-redisplay-truncate-lines t)
+           (emacs-redisplay-word-wrap nil)
+           hidden-start hidden-end range expected)
+      (setq-local buffer-invisibility-spec '((r81-hidden . t)))
+      (save-excursion
+        (goto-char (point-min))
+        (forward-line 2)
+        (setq hidden-start (point))
+        (forward-line 5)
+        (setq hidden-end (point)))
+      (let ((overlay (make-overlay hidden-start hidden-end)))
+        (overlay-put overlay 'invisible 'r81-hidden))
+      (save-excursion
+        (goto-char (point-min))
+        (forward-line 9)
+        (setq expected (point)))
+      (setq range (emacs-redisplay--viewport-range-around-point
+                   buffer (point-min) (point-min) 80 height nil t))
+      (should range)
+      ;; Four visible rows are line 1, line 2, line 8 and line 9.  The
+      ;; hidden overlay must not consume the range budget.
+      (should (= expected (cdr range)))
+      (should (< (cdr range) maximum))
+      ;; A display replacement may add visual rows, so keep the conservative
+      ;; full-source path for that viewport.
+      (put-text-property (point-min) (1+ (point-min)) 'display "a\nb")
+      (should-not (emacs-redisplay--viewport-range-around-point
+                   buffer (point-min) (point-min) 80 height nil t)))))
+
+(ert-deftest gui-incremental/truncated-viewport-does-not-bound-first-paint ()
+  (with-temp-buffer
+    (dotimes (i 20) (insert (format "visible line %02d\n" i)))
+    (let ((emacs-redisplay-truncate-lines t)
+          (emacs-redisplay-word-wrap nil))
+      (should-not
+       (emacs-redisplay--viewport-range-around-point
+        (current-buffer) (point-min) (point-min) 80 4))
+      (should
+       (emacs-redisplay--viewport-range-around-point
+        (current-buffer) (point-min) (point-min) 80 4 nil t)))))
+
 (ert-deftest gui-incremental/rendered-rows-recognize-visible-point ()
   (let ((entries '((row 10 20) (row 20 30) (row 30 40))))
     (should (emacs-redisplay--source-entries-contain-point-p entries 20 2))
