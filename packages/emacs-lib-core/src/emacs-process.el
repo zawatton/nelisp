@@ -1083,20 +1083,26 @@ child can write more than the pipe capacity. Other platforms use their
 existing wait and drain order."
   (let* ((cwd (emacs-process--sync-cwd))
          (spawn-directory cwd)
+         (same-directory
+          (and cwd (eq system-type 'gnu/linux)
+               (fboundp 'nelisp--syscall-readlink)
+               (let ((directory (directory-file-name cwd)))
+                 (equal directory (nelisp--syscall-readlink "/proc/self/cwd")))))
+         ;; Preserve the shell fallback's old PWD correction. The spawn
+         ;; candidate can use the OS cwd independently of process-environment.
+         (fallback-cwd
+          (if (and same-directory
+                   (equal (directory-file-name cwd) (getenv "PWD")))
+              nil cwd))
          ;; Resolve once and preserve GNU's permission error for non-executables.
          (program (emacs-process--resolve-required-program program))
          ;; The native pipe already provides merged output. For a child in
          ;; the current OS directory we can use it without executing a shell.
-         (cwd (if (and cwd (eq system-type 'gnu/linux)
-                       (fboundp 'nelisp--syscall-readlink)
-                       (let ((directory (directory-file-name cwd)))
-                         (equal directory (nelisp--syscall-readlink "/proc/self/cwd"))))
-                  nil cwd))
          ;; The libc path is safe only for direct execution with the current
          ;; directory, default stdin and merged output. Everything else keeps
          ;; the established pipe backend and its redirection behavior.
          (command (emacs-process--call-process-command
-                   program infile destination args cwd))
+                   program infile destination args fallback-cwd))
          (raw (or (emacs-process--call-process-target-file destination)
                   (memq coding-system-for-read '(no-conversion binary))))
          (discard-stderr
@@ -1104,7 +1110,7 @@ existing wait and drain order."
                (not (eq (car destination) :file))
                (null (emacs-process--call-process-stderr-destination destination))))
          (fast-proc
-          (and (null infile) (null cwd)
+          (and (null infile) same-directory
                (or (not (emacs-process--destination-list-p destination))
                    discard-stderr)
                (fboundp 'emacs-process-posix-spawn-capture)
