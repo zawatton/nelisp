@@ -18,3 +18,4 @@ O2 dup marker view         ((fe-o1) (fe-o1 fe-o1))
 F2b arity &rest            ((1 2) (1 (2)))
 D2 redefine name           (9 unbound)
 P2 equal env ratio         t
+B1 marker rebind buffer-local (first first other)

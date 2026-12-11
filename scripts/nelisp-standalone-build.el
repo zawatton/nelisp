@@ -34508,12 +34508,12 @@ bytes are written into a fresh 8-byte buffer instead."
           (seq
            (while (= (logand w 7) 2)
              (let* ((e (ptr-read-u64 (- w 2) 0)))
-               (setq w (if (if (= e 7) 1
-                              (if (= (logand e 7) 6)
-                                  (= (logand (ptr-read-u8 (- e 6) 0) 63) 4)
-                                (if (= (logand e 7) 0)
-                                    (or (= (nl_val_tag e) 1) (= (heap-sexp-tag-word e) 4))
-                                  0)))
+               (setq w (if (if (= (logand e 7) 6)
+                              (= (logand (ptr-read-u8 (- e 6) 0) 63) 4)
+                            (if (= e 7) 1
+                              (if (= (logand e 7) 0)
+                                  (or (= (nl_val_tag e) 1) (= (heap-sexp-tag-word e) 4))
+                                0)))
                            (ptr-read-u64 w 6) 7))))
            (if (= w 3) 1
              (if (= (logand w 7) 0)

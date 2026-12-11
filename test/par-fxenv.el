@@ -36,3 +36,20 @@
 (row "F2b arity &rest" (let* ((tail '((list a b))) (f1 (eval `(lambda (a b) ,@tail) t)) (f2 (eval `(lambda (a &rest b) ,@tail) t))) (dotimes (_ 300) (funcall f1 1 2)) (list (funcall f1 1 2) (funcall f2 1 2))))
 (row "D2 redefine name" (let ((form '(lambda () (let ((fe-d3 9)) (fe-rd 'fe-d3))))) (defalias 'fe-d3f (eval form '(fe-d3 t))) (dotimes (_ 300) (fe-d3f)) (let ((r1 (fe-d3f))) (defalias 'fe-d3f (eval form '(t))) (list r1 (fe-d3f)))))
 (row "P2 equal env ratio" (let* ((form '(lambda () (let ((fe-n3 9) (s 0)) (dotimes (i 20) (setq s (+ s i))) (+ s (fe-rd 'fe-n3))))) (a (eval form '(fe-n3 t))) (b (eval form (list 'fe-n3 t))) ta tb) (dotimes (_ 300) (funcall a)) (setq ta (float-time)) (dotimes (_ 20000) (funcall a)) (setq ta (- (float-time) ta) tb (float-time)) (dotimes (_ 20000) (funcall b)) (setq tb (- (float-time) tb)) (< (/ tb ta) 1.5)))
+(defvar fe-buffer-local-state nil)
+(defun fe-buffer-local-target () (symbol-value 'fe-buffer-local-state))
+(row "B1 marker rebind buffer-local"
+     (let ((fn (eval '(lambda () (fe-buffer-local-target)) '(fe-buffer-local-state t)))
+           (old (symbol-function 'fe-buffer-local-target))
+           (buffer (generate-new-buffer " *par-fxenv-local*")))
+       (unwind-protect
+           (with-current-buffer buffer
+             (setq-local fe-buffer-local-state 'first)
+             (let ((before (funcall fn)))
+               (fset 'fe-buffer-local-target (lambda () fe-buffer-local-state))
+               (list before (funcall fn)
+                     (with-temp-buffer
+                       (setq-local fe-buffer-local-state 'other)
+                       (funcall fn)))))
+         (fset 'fe-buffer-local-target old)
+         (kill-buffer buffer))))
