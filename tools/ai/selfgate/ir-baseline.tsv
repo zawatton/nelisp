@@ -172,3 +172,5 @@ stpa	2000	185381	window
 md	2000	22649	verify
 # Byte-compiled catch/throw on r117, Callgrind 3.24.0, CPU 26.
 ctw	10000	6270	verify
+# Reduced warm Org parse on r117 with the GNU vendor bytecode installed.
+oep	1	900549650	window
