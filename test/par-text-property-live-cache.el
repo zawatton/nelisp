@@ -184,6 +184,21 @@
     (prin1 (list events (buffer-string)))
     (terpri)))
 
+;; A no-hook edit followed by a buffer-local hook installation must notify,
+;; and `combine-after-change-calls' must still deliver its pending aggregate.
+(with-temp-buffer
+  (let (events)
+    (insert "a")
+    (setq-local after-change-functions
+                (list (lambda (beg end len)
+                        (setq events (cons (list beg end len) events)))))
+    (combine-after-change-calls
+      (insert "bc")
+      (insert "de"))
+    (insert "f")
+    (prin1 (list (nreverse events) (buffer-string)))
+    (terpri)))
+
 ;; Buffer-local hook sets do not leak across a switch, and inhibition applies
 ;; only to the dynamically bound edit.
 (let ((a (generate-new-buffer " *par-hooks-a*"))
@@ -210,6 +225,15 @@
 
 ;; A real, bounded Emacs Lisp font-lock pass must retain the expected keyword,
 ;; string and comment faces; an unfontified location is the negative control.
+(let ((string (copy-sequence "abcdef")))
+  (put-text-property 1 3 'sample 'hit string)
+  (put-text-property 4 5 'sample 'later string)
+  (prin1 (list (text-property-any 0 6 'sample 'hit string)
+               (text-property-not-all 1 3 'sample 'hit string)
+               (text-property-any 3 6 'sample nil string)
+               (text-property-not-all 0 6 'sample 'hit string)))
+  (terpri))
+
 (with-temp-buffer
   (insert "(defun par-face-sample (value)\n  ;; face check\n  (let ((text \"hello\")) text))\n")
   (emacs-lisp-mode)

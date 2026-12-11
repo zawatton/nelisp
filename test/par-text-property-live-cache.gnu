@@ -6,5 +6,7 @@
 (t nil a b nil)
 ((sample inside) args-out-of-range args-out-of-range args-out-of-range nil)
 ((before-1 before-2 after-1 after-2 before-1 before-2 after-1 after-2) "abcd")
+(((2 6 0) (6 7 0)) "abcdef")
 ((a a) nil "xz" "y")
+(1 nil 3 0)
 (font-lock-keyword-face font-lock-string-face font-lock-comment-face nil)

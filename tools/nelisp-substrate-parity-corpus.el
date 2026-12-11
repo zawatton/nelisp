@@ -763,6 +763,20 @@
             (when (buffer-live-p a) (kill-buffer a))
             (when (buffer-live-p b) (kill-buffer b))
             (when (buffer-live-p dead) (kill-buffer dead)))))
+    (85 shared
+        (with-temp-buffer
+          (let (events)
+            (insert "a")
+            (setq-local after-change-functions
+                        (list (lambda (beg end len)
+                                (setq events (cons (list beg end len) events)))))
+            (combine-after-change-calls
+              (insert "bc")
+              (insert "de"))
+            (insert "f")
+            (if (and (equal (nreverse events) '((2 6 0) (6 7 0)))
+                     (equal (buffer-string) "abcdef"))
+                1 0))))
     ))
 
 (provide 'nelisp-substrate-parity-corpus)
