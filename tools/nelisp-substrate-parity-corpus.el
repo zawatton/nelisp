@@ -706,6 +706,63 @@
                         (list (lambda (&rest _) (setq events (cons 'after events)))))
             (let ((inhibit-modification-hooks t)) (insert "b"))
             (if (and (null events) (equal (buffer-string) "ab")) 1 0))))
+    (83 shared
+        (progn
+          (put 'par-tp-category 'sample 'inherited)
+          (let ((char-property-alias-alist '((alias sample))))
+            (with-temp-buffer
+              (insert "abcd")
+              (put-text-property 1 2 'sample nil)
+              (put-text-property 2 3 'category 'par-tp-category)
+              (put-text-property 3 4 'sample 'direct)
+              (put-text-property 4 5 'other 'secondary)
+              (if (and (eq (text-property-any 1 5 'sample nil) 1)
+                       (eq (text-property-any 1 5 'sample 'inherited) 2)
+                       (null (text-property-any 1 5 'alias 'inherited))
+                       (eq (text-property-any 1 5 'alias 'direct) 3)
+                       (eq (text-property-not-all 1 5 'sample nil) 2)
+                       (null (text-property-any 4 5 'sample 'inherited))
+                       (null (text-property-not-all 1 2 'sample nil))
+                       (eq (let ((char-property-alias-alist '((alias other))))
+                             (get-text-property 4 'alias))
+                           'secondary))
+                  1 0)))))
+    (84 shared
+        (let ((a (generate-new-buffer " *par-narrow-a*"))
+              (b (generate-new-buffer " *par-narrow-b*"))
+              (dead (generate-new-buffer " *par-narrow-dead*"))
+              marker result)
+          (unwind-protect
+              (progn
+                (with-current-buffer a
+                  (insert "abcd")
+                  (put-text-property 2 4 'sample 'inside)
+                  (setq marker (copy-marker 1))
+                  (narrow-to-region 2 4))
+                (with-current-buffer b (insert "wxyz") (narrow-to-region 2 4))
+                (with-current-buffer dead
+                  (insert "dead")
+                  (put-text-property 1 3 'sample 'dead-value))
+                (kill-buffer dead)
+                (setq result
+                      (and (equal (with-current-buffer a (text-properties-at 2))
+                                  '(sample inside))
+                           (eq (with-current-buffer a
+                                 (condition-case nil (text-properties-at 1)
+                                   (error 'args-out-of-range)))
+                               'args-out-of-range)
+                           (eq (condition-case nil (text-properties-at marker a)
+                                 (error 'args-out-of-range))
+                               'args-out-of-range)
+                           (eq (condition-case nil (text-properties-at 1 b)
+                                 (error 'args-out-of-range))
+                               'args-out-of-range)
+                           (null (text-properties-at 1 dead))))
+                (if result 1 0))
+            (when marker (set-marker marker nil))
+            (when (buffer-live-p a) (kill-buffer a))
+            (when (buffer-live-p b) (kill-buffer b))
+            (when (buffer-live-p dead) (kill-buffer dead)))))
     ))
 
 (provide 'nelisp-substrate-parity-corpus)

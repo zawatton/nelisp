@@ -18,6 +18,28 @@
                (text-property-not-all 1 8 'sample 'left)))
   (terpri))
 
+;; Explicit nil, category inheritance and an aliased property all take the
+;; same interval lookup path; uncovered ranges are the negative control.
+(put 'par-tp-category 'sample 'inherited)
+(with-temp-buffer
+  (insert "abcd")
+  (put-text-property 1 2 'sample nil)
+  (put-text-property 2 3 'category 'par-tp-category)
+  (put-text-property 3 4 'sample 'direct)
+  (put-text-property 4 5 'other 'secondary)
+  (let ((char-property-alias-alist '((alias sample))))
+    (prin1 (list (text-properties-at 1)
+                 (text-property-any 1 5 'sample nil)
+                 (text-property-any 1 5 'sample 'inherited)
+                 (text-property-any 1 5 'alias 'inherited)
+                 (text-property-any 1 5 'alias 'direct)
+                 (text-property-not-all 1 5 'sample nil)
+                 (text-property-any 4 5 'sample 'inherited)
+                 (text-property-not-all 1 2 'sample nil)
+                 (let ((char-property-alias-alist '((alias other))))
+                   (get-text-property 4 'alias))))
+    (terpri)))
+
 (let ((a (generate-new-buffer " *par-tp-a*"))
       (b (generate-new-buffer " *par-tp-b*")))
   (unwind-protect
@@ -107,6 +129,42 @@
                (buffer-live-p nil)))
   (terpri)
     (kill-buffer a)))
+
+;; The current and explicit-buffer bounds are independently narrowed.  The
+;; marker and killed-buffer cases retain the wrapper's GNU error behavior.
+(let ((a (generate-new-buffer " *par-narrow-a*"))
+      (b (generate-new-buffer " *par-narrow-b*"))
+      (dead (generate-new-buffer " *par-narrow-dead*"))
+      marker)
+  (unwind-protect
+      (progn
+        (with-current-buffer a
+          (insert "abcd")
+          (put-text-property 2 4 'sample 'inside)
+          (setq marker (copy-marker 1))
+          (narrow-to-region 2 4))
+        (with-current-buffer b
+          (insert "wxyz")
+          (narrow-to-region 2 4))
+        (with-current-buffer dead
+          (insert "dead")
+          (put-text-property 1 3 'sample 'dead-value))
+        (kill-buffer dead)
+        (prin1
+         (list (with-current-buffer a (text-properties-at 2))
+               (with-current-buffer a
+                 (condition-case err (text-properties-at 1)
+                   (error (car err))))
+               (condition-case err (text-properties-at marker a)
+                 (error (car err)))
+               (condition-case err (text-properties-at 1 b)
+                 (error (car err)))
+               (text-properties-at 1 dead)))
+        (terpri))
+    (set-marker marker nil)
+    (when (buffer-live-p a) (kill-buffer a))
+    (when (buffer-live-p b) (kill-buffer b))
+    (when (buffer-live-p dead) (kill-buffer dead))))
 
 ;; The before/after hooks run in registration order around the visible edits.
 ;; The inhibited edit changes the text but does not call either hook.
