@@ -1,5 +1,10 @@
 ;;; -*- lexical-binding: t; -*-
 (require 'dired)
+(defvar default-text-properties nil)
+(defvar par-dired-ascii-batch-hook-count 0)
+(defun par-dired-ascii-batch-hook (&rest _args)
+  (setq par-dired-ascii-batch-hook-count
+        (1+ par-dired-ascii-batch-hook-count)))
 (when (boundp 'native-comp-enable-subr-trampolines)
   (setq native-comp-enable-subr-trampolines nil))
 
@@ -68,5 +73,17 @@
               (progn
                 (fset 'decode-coding-region original)
                 (when (boundp 'native-comp-enable-subr-trampolines)
-                  (setq native-comp-enable-subr-trampolines trampolines)))))))
+                  (setq native-comp-enable-subr-trampolines trampolines))))))
+        ;; Inherited hook defaults must force the observable decode edits.
+        (with-temp-buffer
+          (let ((buffer-undo-list t)
+                (coding-system-for-read 'utf-8-unix)
+                (file-name-coding-system 'utf-8-unix)
+                (default-text-properties
+                 '(modification-hooks (par-dired-ascii-batch-hook))))
+            (setq par-dired-ascii-batch-hook-count 0)
+            (insert-directory directory "-al --dired --quoting-style=literal" nil t)
+            (prin1 (list (> par-dired-ascii-batch-hook-count 0)
+                         (= (point) (point-max))))
+            (terpri))))
     (delete-directory directory t)))

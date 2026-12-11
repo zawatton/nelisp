@@ -24,12 +24,23 @@
             tail (cdr tail)))
     same))
 
+(defun emacs-files-gnu--dired-batch-inherited-properties-p ()
+  "Non-nil when inherited text properties can affect decoding edits."
+  (or (and (boundp 'default-text-properties) default-text-properties)
+      (and (boundp 'char-property-alias-alist)
+           (or (assq 'modification-hooks char-property-alias-alist)
+               (assq 'insert-in-front-hooks char-property-alias-alist)
+               (assq 'insert-behind-hooks char-property-alias-alist)
+               (assq 'read-only char-property-alias-alist)
+               (assq 'dired-filename char-property-alias-alist)))))
+
 (defun emacs-files-gnu--dired-batch-plan (beg end coding coding-no-eol)
   "Return raw ASCII text for a safe identity decode of a Dired listing."
   (when (and (eq coding 'utf-8-unix) (eq coding coding-no-eol)
              (eq buffer-undo-list t)
              (null before-change-functions) (null after-change-functions)
              (or (null first-change-hook) (buffer-modified-p))
+             (not (emacs-files-gnu--dired-batch-inherited-properties-p))
              (emacs-files-gnu--dired-batch-functions-unchanged-p)
              (null (overlays-in beg end)))
     (let* ((raw (buffer-substring-no-properties beg end))
