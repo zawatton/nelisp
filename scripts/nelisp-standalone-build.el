@@ -29901,6 +29901,30 @@ bytes are written into a fresh 8-byte buffer instead."
                                                 (setq go 0))))))))
                                (if (< raw 64)
                                    (cond
+                                    ((= raw 61)
+                                     ;; BEq's common identity cases avoid
+                                     ;; the mixed predicate selector and
+                                     ;; general eq-word helper. Positioned
+                                     ;; symbols and non-fixnum unequal words
+                                     ;; retain the full checked path below.
+                                     (if (< sp 2) (setq go 0)
+                                       (let* ((base (* (- sp 2) 8))
+                                              (left (heap-read-u64 mem base))
+                                              (right (heap-read-u64 mem (+ base 8)))
+                                              (result
+                                               (if (and (= (logand left 1) 1)
+                                                        (= (logand right 1) 1))
+                                                   (if (= left right) 7 3)
+                                                 (if (or (= (wf_bytecode_w_tag left) 19)
+                                                         (= (wf_bytecode_w_tag right) 19))
+                                                     -1
+                                                   (if (= (wf_bytecode_w_eqw left right) 1) 7 3)))))
+                                         (if (= result -1)
+                                             (setq go 0)
+                                           (seq
+                                            (ptr-write-u64 mem base result)
+                                            (setq sp (- sp 1))
+                                            (setq pc (+ pc 1)))))))
                                     ((or (= raw 56) (= raw 62))
                                      ;; vmfast: GNU Bmemq with EQ as one compare (wf_bytecode_w_memq_fast);
                                      ;; anything it does not cover takes the original walk below.
@@ -30183,6 +30207,11 @@ bytes are written into a fresh 8-byte buffer instead."
                                               ;; publishing the intermediate stack word.
                                               ;; A type error in the second read re-enters
                                               ;; at that opcode with the first result.
+                                              ;; Keep the measured CAR/CDR pair fusion.
+                                              ;; The branch fusion here won only 50k
+                                              ;; of 750k bcm and 420 of 45,444 oag
+                                              ;; executions; leave conditional branches
+                                              ;; to their own checked dispatch arm.
                                               (if (or (= op 64) (= op 65))
                                                   (if (= (logand word 7) 2)
                                                       (seq
@@ -30190,18 +30219,7 @@ bytes are written into a fresh 8-byte buffer instead."
                                                                                  (if (= op 64) 0 8)))
                                                        (setq next (+ next 1)))
                                                     (if (= word 3) (setq next (+ next 1)) 0))
-                                                ;; Backward jumps keep the normal quit check.
-                                                (if (and (or (= op 131) (= op 132))
-                                                         (/= word 0) (< (+ next 3) length))
-                                                    (let* ((dst (heap-read-u16 data (+ next 1)))
-                                                           (fallthrough (+ next 3)))
-                                                      (if (and (>= dst fallthrough) (< dst length))
-                                                          (seq
-                                                           (setq sp (- sp 1))
-                                                           (setq next (if (= op 131)
-                                                                          (if (= word 3) dst fallthrough)
-                                                                        (if (= word 3) fallthrough dst))))
-                                                        0)) 0))
+                                                0)
                                               (if (/= input 3) (ptr-write-u64 top 0 word) 0)
                                               (setq pc next))
                                            (setq go 0))))
@@ -30771,122 +30789,18 @@ bytes are written into a fresh 8-byte buffer instead."
                               (if (<= sp 0) (setq go 0)
                                 (seq (setq sp (- sp 1)) (setq pc (+ pc 1))))))))
                      (if (< raw 138)
-                         (seq
-                          (seq (setq fused 0)
-                               ;; vmfast: the operand byte of the following stack-ref decides
-                               ;; first, so a plain Bdup (GNU: PUSH (TOP)) skips the fused
-                               ;; compare-and-branch tests at once.
-                               (if
-                                   (and (< (+ pc 6) length)
-                                        (< (heap-read-u8 data (+ pc 1)) 6)
-                                        (> sp 0) (<= (+ sp 2) depth))
-                                   (seq
-                                    (setq ref (heap-read-u8 data (+ pc 1)))
-                                    (setq cmp (heap-read-u8 data (+ pc 2)))
-                                    (setq branch
-                                          (heap-read-u8 data (+ pc 3)))
-                                    (if
-                                        (and (< ref 6) (< ref (+ sp 1))
-                                             (>= cmp 85) (<= cmp 89)
-                                             (>= branch 131)
-                                             (<= branch 134))
-                                        (seq
-                                         (setq a
-                                               (heap-read-u64 mem
-                                                              (- (* sp 8)
-                                                                 8)))
-                                         (setq b
-                                               (if (= ref 0) a
-                                                 (heap-read-u64 mem
-                                                                (*
-                                                                 (- sp ref)
-                                                                 8))))
-                                         (if
-                                             (and (= (logand a 3) 1)
-                                                  (= (logand b 3) 1))
-                                             (seq
-                                              (setq word
-                                                    (if (= cmp 87)
-                                                        (if (< a b) 7 3)
-                                                      (if (= cmp 85)
-                                                          (if (= a b) 7 3)
-                                                        (if (= cmp 86)
-                                                            (if (> a b) 7
-                                                              3)
-                                                          (if (= cmp 88)
-                                                              (if (<= a b)
-                                                                  7
-                                                                3)
-                                                            (if (>= a b) 7
-                                                              3))))))
-                                              (setq target
-                                                    (+
-                                                     (heap-read-u8 data
-                                                                   (+ pc 4))
-                                                     (shl
-                                                      (heap-read-u8 data
-                                                                    (+ pc
-                                                                       5))
-                                                      8)))
-                                              (if (< target length)
-                                                  (seq
-                                                   (if (= branch 131)
-                                                       (setq pc
-                                                             (if
-                                                                 (= word 3)
-                                                                 target
-                                                               (+ pc 6)))
-                                                     (if (= branch 132)
-                                                         (setq pc
-                                                               (if
-                                                                   (= word
-                                                                      3)
-                                                                   (+ pc 6)
-                                                                 target))
-                                                       (if (= branch 133)
-                                                           (if (= word 3)
-                                                               (seq
-                                                                (ptr-write-u64
-                                                                 mem
-                                                                 (* sp 8)
-                                                                 word)
-                                                                (setq sp
-                                                                      (+
-                                                                       sp
-                                                                       1))
-                                                                (setq pc
-                                                                      target))
-                                                             (setq pc
-                                                                   (+ pc 6)))
-                                                         (if (= word 3)
-                                                             (setq pc
-                                                                   (+ pc 6))
-                                                           (seq
-                                                            (ptr-write-u64
-                                                             mem (* sp 8)
-                                                             word)
-                                                            (setq sp
-                                                                  (+ sp 1))
-                                                            (setq pc
-                                                                  target))))))
-                                                   (setq fused 1))
-                                                0))
-                                           0))
-                                      0))
-                                 0)
-                               (if (= fused 0)
-                                   (if (or (<= sp 0) (>= sp depth))
-                                       (setq go 0)
-                                     (seq
-                                      (ptr-write-u64 mem (* sp 8)
-                                                     (heap-read-u64 mem
-                                                                    (-
-                                                                     (* sp
-                                                                        8)
-                                                                     8)))
-                                      (setq sp (+ sp 1))
-                                      (setq pc (+ pc 1))))
-                                 0)))
+                         (if (or (<= sp 0) (>= sp depth))
+                             (setq go 0)
+                           ;; The fused dup/stack-ref/compare/branch sequence
+                           ;; won only 1,000 of 703,857 bcm executions and 18
+                           ;; of 61,469 oag executions in r110. Keep the
+                           ;; ordinary DUP behavior and let following ops use
+                           ;; their normal checked dispatch paths.
+                           (seq
+                            (ptr-write-u64 mem (* sp 8)
+                                           (heap-read-u64 mem (- (* sp 8) 8)))
+                            (setq sp (+ sp 1))
+                            (setq pc (+ pc 1))))
                        (if (< raw 192)
                            (if (< raw 165)
                                (cond

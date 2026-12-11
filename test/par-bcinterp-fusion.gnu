@@ -1,0 +1,6 @@
+(raw-opcodes yes no a b b d t)
+(eq-identity t nil t nil nil nil)
+(access-errors nil nil wrong-type-argument wrong-type-argument (wrong-type-argument listp))
+(branch-stack (131 85 (19 :fall) (20 :fall)) (131 86 (19 :jump) (20 :jump)) (131 87 (19 :jump) (20 :jump)) (131 88 (19 :fall) (20 :fall)) (131 89 (19 :fall) (20 :fall)) (132 85 (19 :jump) (20 :jump)) (132 86 (19 :fall) (20 :fall)) (132 87 (19 :fall) (20 :fall)) (132 88 (19 :jump) (20 :jump)) (132 89 (19 :jump) (20 :jump)) (133 85 (19 :fall) (20 :fall)) (133 86 (nil :jump) (nil :jump)) (133 87 (nil :jump) (nil :jump)) (133 88 (19 :fall) (20 :fall)) (133 89 (19 :fall) (20 :fall)) (134 85 (t :jump) (t :jump)) (134 86 (19 :fall) (20 :fall)) (134 87 (19 :fall) (20 :fall)) (134 88 (t :jump) (t :jump)) (134 89 (t :jump) (t :jump)))
+(buffer-local left-value right-value (let-value right-value right-value))
+(redefinition left-value (new left-value) (new redefined-right))
