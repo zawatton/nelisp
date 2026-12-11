@@ -1,0 +1,244 @@
+selfgate-receipt v1
+status: FAIL
+tree: 98ac7b02e8a5caeeaba8eae494523af038f747d4
+commit: 5ef2e0c06f80976228a178131184ecf884313c6d
+base: 3ee2ef7d22d712ce6f871c8da3f057ae55472fe8
+targets: uir udm
+date: 2026-12-11T14:09Z
+ok vendor
+ok rust
+ok pins
+FAIL goldens: differ from GNU: par-obarray-command-set.gnu
+FAIL par: rows failing that pass on the base: par-native-comp-async-queue par-native-comp-async-responsive par-obarray-command-set
+ok bare boot (bare-cl-subseq bare-compile-nelc bare-compile-neln)
+ok size (payload 12048918, base 12142181, delta -93263)
+ok unsafe (4 <= base 4)
+ok bcm fixture compiled with /tmp/undo-speed1/oracle-build/src/emacs
+FAIL ir: fa +0.32% (136213 vs 135783 Ir), limit +0.3%
+FAIL ir: aca +29.15% (591807454 vs 458225321 Ir), limit +0.3%
+FAIL ir: apr +1.80% (10928574 vs 10735435 Ir), limit +0.3%
+FAIL ir: dcl +53.51% (2793357 vs 1819616 Ir), limit +0.3%
+FAIL ir: dcl-eval +86.72% (4660024 vs 2495726 Ir), limit +0.3%
+FAIL ir: dcl-elc +175.93% (259791162 vs 94151467 Ir), limit +0.3%
+FAIL ir: cic +1.01% (9485852 vs 9390889 Ir), limit +0.3%
+FAIL ir: tbi +1.07% (16182450 vs 16011338 Ir), limit +0.3%
+FAIL ir: trl +0.39% (258586865 vs 257578163 Ir), limit +0.3%
+FAIL ir: maw +2.81% (50494924 vs 49114648 Ir), limit +0.3%
+FAIL ir: rqtr +60.72% (2440924824 vs 1518728387 Ir), limit +0.3%
+FAIL ir: nclst +0.35% (2711822 vs 2702442 Ir), limit +0.3%
+FAIL ir: gcf +89.49% (1037280502 vs 547411745 Ir), limit +0.3%
+FAIL ir: gct +12.69% (256308240 vs 227435821 Ir), limit +0.3%
+FAIL ir: maw2 +2.81% (50496215 vs 49115954 Ir), limit +0.3%
+FAIL ir: cmw +2.02% (234758500 vs 230117980 Ir), limit +0.3%
+FAIL ir: acf +1.49% (9170158 vs 9035236 Ir), limit +0.3%
+FAIL ir: nccc +0.31% (313299 vs 312335 Ir), limit +0.3%
+FAIL ir: gcl +31.23% (1947086846 vs 1483694865 Ir), limit +0.3%
+FAIL ir: acpr +1.67% (31469454 vs 30951153 Ir), limit +0.3%
+FAIL ir: drd +22.33% (1084540722 vs 886536381 Ir), limit +0.3%
+FAIL ir: kbm +0.38% (660269253 vs 657764240 Ir), limit +0.3%
+FAIL ir: oxh +444.19% (25256873935 vs 4641155154 Ir), limit +0.3%
+FAIL ir: oag +128.51% (1081050082 vs 473077084 Ir), limit +0.3%
+ir rows: mapc -0.01% la +0.03% vp +0.00% hp -0.08% sm -0.04% dv -0.08% fa +0.32% sl +0.00% pe +0.02% native-fx +0.00% df -0.00% rd +0.00% ri +0.00% sf +0.01% mc -0.00% bs -1.40% pp -1.09% fs -0.43% fl -0.18% jp -0.00% js -0.01% sk -0.55% cs -0.01% fw +0.02% bw +0.00% cap +0.02% wtb -0.01% blv +0.00% dfv +0.00% wlp +0.00% to +0.00% spp +0.00% cmps -0.12% csv -0.08% gcp +0.09% cup +0.08% ucj +0.00% pbs -0.03% pbb +0.04% ac +0.00% ap +0.00% cb +0.00% fx +0.00% sps -2.48% aca +29.15% apr +1.80% fne -0.00% smf -2.69% smg -1.66% dcl +53.51% dcl-eval +86.72% dcl-elc +175.93% tadd +0.01% tsub +0.00% cpt +0.00% cpl +0.00% cic +1.01% cob +0.00% rmj +0.01% rmj4 -0.00% rcj +0.08% pps -0.01% ppc -0.33% dvr -1.75% dcn -1.74% sfa -0.22% fss -0.08% fxw -11.97% tbi +1.07% fxi -8.49% ad -0.93% cdv -0.38% cdf -0.06% cdl -0.01% trl +0.39% rhk -0.18% efd +0.09% efh -0.03% ftr -5.05% dfr -2.71% sle +0.04% eld -0.00% cdr -0.37% md5l +0.02% maw +2.81% cmdp -4.54% fsx -0.00% mle +0.16% ld400 -0.02% ld1 -0.21% rqtr +60.72% ldsw -20.63% ldn1 +0.37% ncfib -0.02% nclst +0.35% gcf +89.49% gct +12.69% sbr -0.01% nas -0.38% prl -0.17% maw2 +2.81% cmw +2.02% acw -6.55% acf +1.49% rxb +0.23% rxc -0.03% rxf -0.18% rxk -0.01% rxe -0.01% rxl +0.00% rxm +0.01% rxd +0.01% rsr -0.11% rcjs +0.00% smd -0.00% gmd +0.01% rfc +0.01% rcjb -0.20% eth -4.47% etn -3.37% fth -4.89% fta -4.56% lfj -0.08% lfs +0.09% nccc +0.31% ram -0.00% rjp +0.02% acp -1.48% gcl +31.23% acpr +1.67% rcjl +0.00% tpf -0.75% drd +22.33% tpo -3.23% cts -0.84% kbm +0.38% oxh +444.19% oag +128.51% bcm -0.06% uir -9.94% udm -3.96% 
+ir-table:
+  mapc	81143	81138	-0.01
+  la	60907	60926	+0.03
+  vp	1283	1283	+0.00
+  hp	1322	1321	-0.08
+  sm	11075	11071	-0.04
+  dv	8272	8265	-0.08
+  fa	135783	136213	+0.32
+  sl	1888	1888	+0.00
+  pe	456872	456951	+0.02
+  native-fx	3350	3350	+0.00
+  df	603040	603014	-0.00
+  rd	35891090141	35891325450	+0.00
+  ri	1840994286	1841025965	+0.00
+  sf	751555271	751592997	+0.01
+  mc	361341245	361341085	-0.00
+  bs	92748598	91448621	-1.40
+  pp	13310143	13165411	-1.09
+  fs	233955381	232950675	-0.43
+  fl	1152797635	1150751641	-0.18
+  jp	149650082	149649307	-0.00
+  js	84159259	84153080	-0.01
+  sk	780502382	776173636	-0.55
+  cs	14456	14455	-0.01
+  fw	38605	38611	+0.02
+  bw	38925	38925	+0.00
+  cap	765708	765844	+0.02
+  wtb	1449195	1449111	-0.01
+  blv	14497	14497	+0.00
+  dfv	12802	12802	+0.00
+  wlp	12039	12039	+0.00
+  to	7576	7576	+0.00
+  spp	11186	11186	+0.00
+  cmps	29720	29685	-0.12
+  csv	123334	123236	-0.08
+  gcp	40300	40338	+0.09
+  cup	46245	46282	+0.08
+  ucj	7915	7915	+0.00
+  pbs	663641	663421	-0.03
+  pbb	12569336	12574033	+0.04
+  ac	7041	7041	+0.00
+  ap	2046	2046	+0.00
+  cb	678	678	+0.00
+  fx	4000	4000	+0.00
+  sps	99278	96813	-2.48
+  aca	458225321	591807454	+29.15
+  apr	10735435	10928574	+1.80
+  fne	80210	80208	-0.00
+  smf	13034	12683	-2.69
+  smg	21160	20809	-1.66
+  dcl	1819616	2793357	+53.51
+  dcl-eval	2495726	4660024	+86.72
+  dcl-elc	94151467	259791162	+175.93
+  tadd	81504	81509	+0.01
+  tsub	79444	79447	+0.00
+  cpt	26101216	26101619	+0.00
+  cpl	18854244	18854442	+0.00
+  cic	9390889	9485852	+1.01
+  cob	380668938	380684006	+0.00
+  rmj	30584229	30586487	+0.01
+  rmj4	122280181	122274976	-0.00
+  rcj	6051439	6056180	+0.08
+  pps	26704227	26702235	-0.01
+  ppc	55661649	55477224	-0.33
+  dvr	19257	18920	-1.75
+  dcn	19351	19015	-1.74
+  sfa	158536	158192	-0.22
+  fss	436693	436361	-0.08
+  fxw	18023986	15867195	-11.97
+  tbi	16011338	16182450	+1.07
+  fxi	184610985	168941908	-8.49
+  ad	36154	35817	-0.93
+  cdv	124507	124028	-0.38
+  cdf	551635	551311	-0.06
+  cdl	125206018	125187323	-0.01
+  trl	257578163	258586865	+0.39
+  rhk	190356	190018	-0.18
+  efd	27377	27401	+0.09
+  efh	31568	31560	-0.03
+  ftr	118620	112625	-5.05
+  dfr	1031161	1003189	-2.71
+  sle	1962046	1962784	+0.04
+  eld	15203156	15202677	-0.00
+  cdr	119036	118595	-0.37
+  md5l	42576765	42583208	+0.02
+  maw	49114648	50494924	+2.81
+  cmdp	13912103	13280827	-4.54
+  fsx	634121183	634098776	-0.00
+  mle	8309050	8322490	+0.16
+  ld400	23817458	23813692	-0.02
+  ld1	1251186	1248545	-0.21
+  rqtr	1518728387	2440924824	+60.72
+  ldsw	1520898	1207103	-20.63
+  ldn1	3928191648	3942570866	+0.37
+  ncfib	165851871	165822535	-0.02
+  nclst	2702442	2711822	+0.35
+  gcf	547411745	1037280502	+89.49
+  gct	227435821	256308240	+12.69
+  sbr	4571168	4570487	-0.01
+  nas	142056	141513	-0.38
+  prl	206374945	206024514	-0.17
+  maw2	49115954	50496215	+2.81
+  cmw	230117980	234758500	+2.02
+  acw	86549632	80882777	-6.55
+  acf	9035236	9170158	+1.49
+  rxb	9167	9188	+0.23
+  rxc	182971	182925	-0.03
+  rxf	49356	49266	-0.18
+  rxk	11840	11839	-0.01
+  rxe	9884	9883	-0.01
+  rxl	26207	26208	+0.00
+  rxm	1062573	1062643	+0.01
+  rxd	11271736	11272333	+0.01
+  rsr	170570617	170386980	-0.11
+  rcjs	69735	69736	+0.00
+  smd	29334	29333	-0.00
+  gmd	38289	38293	+0.01
+  rfc	1806760	1806967	+0.01
+  rcjb	7039503	7025694	-0.20
+  eth	65685	62752	-4.47
+  etn	229395	221669	-3.37
+  fth	273566	260175	-4.89
+  fta	139692	133324	-4.56
+  lfj	240726949	240523285	-0.08
+  lfs	1789668	1791292	+0.09
+  nccc	312335	313299	+0.31
+  ram	581477518	581471337	-0.00
+  rjp	44801260	44811770	+0.02
+  acp	174892547	172306026	-1.48
+  gcl	1483694865	1947086846	+31.23
+  acpr	30951153	31469454	+1.67
+  rcjl	189856230	189859039	+0.00
+  tpf	468641469	465117690	-0.75
+  drd	886536381	1084540722	+22.33
+  tpo	782121507	756827474	-3.23
+  cts	39229	38899	-0.84
+  kbm	657764240	660269253	+0.38
+  oxh	4641155154	25256873935	+444.19
+  oag	473077084	1081050082	+128.51
+  bcm	6740328	6736151	-0.06
+  uir	178909844	161131150	-9.94
+  udm	3707719	3561073	-3.96
+
+Untouched control and paired reruns
+
+Untouched r116 commit 4191d369eb803404a85a6144118ee43c25c368b2. Both full gates used the r109 gate base,
+Callgrind 3.24.0, fresh runtime dumps, and the GNU 31.1 oracle.
+Both gates used a byte-identical precompiled native benchmark fixture with
+verified native results. The uir and udm controls used the same row code on
+untouched r116.
+Rows below include each candidate over its pin allowance and the original rxb result.
+The three same-CPU rxb reruns are listed after the full-gate counts.
+
+Row	Pinned Ir	Untouched r116 Ir	Candidate Ir	Candidate vs untouched
+aca	458225321	592185264	591807454	-0.0638%
+acf	9035236	9170660	9170158	-0.0055%
+acpr	30951153	31474593	31469454	-0.0163%
+apr	10735435	10926394	10928574	+0.0200%
+cic	9390889	9493298	9485852	-0.0784%
+cmw	230117980	234789284	234758500	-0.0131%
+dcl	1819616	2793399	2793357	-0.0015%
+dcl-elc	94151467	259770355	259791162	+0.0080%
+dcl-eval	2495726	4659330	4660024	+0.0149%
+drd	886536381	1085111900	1084540722	-0.0526%
+fa	135783	136208	136213	+0.0037%
+gcf	547411745	1037430389	1037280502	-0.0144%
+gcl	1483694865	2060125055	1947086846	-5.4870%
+gct	227435821	259658356	256308240	-1.2902%
+kbm	657764240	660404564	660269253	-0.0205%
+ldn1	3928191648	3942888560	3942570866	-0.0081%
+maw	49114648	50494123	50494924	+0.0016%
+maw2	49115954	50494873	50496215	+0.0027%
+nccc	312335	312811	313299	+0.1560%
+nclst	2702442	2708453	2711822	+0.1244%
+oag	473077084	1081599409	1081050082	-0.0508%
+oxh	4641155154	25257511074	25256873935	-0.0025%
+rqtr	1518728387	2440968448	2440924824	-0.0018%
+rxb	9167	9157	9188	+0.3385%
+tbi	16011338	16184010	16182450	-0.0096%
+trl	257578163	258585093	258586865	+0.0007%
+udm	3707719	3630448	3561073	-1.9109%
+uir	178909844	176265872	161131150	-8.5863%
+
+Paired control reruns
+
+The full untouched run was under the pin allowance on nclst and nccc.
+Both failures reproduced on untouched r116 in the paired reruns below.
+The nclst reruns used a warmed native cache on the same CPU. The nccc
+rerun used the gate’s ir_once function and fixture on the same CPU.
+The original full rxb sweep was within the pin allowance and 0.3385% above
+the untouched control. Each same-CPU rerun used fewer candidate instructions.
+
+Row	Run	Pinned Ir	Untouched r116 Ir	Candidate Ir	Candidate vs untouched
+nccc	exact	312335	313557	313417	-0.0446%
+nclst	2	2702442	2718288	2709827	-0.3113%
+nclst	3	2702442	2711038	2711353	+0.0116%
+rxb	1	9167	9166	9143	-0.2509%
+rxb	2	9167	9149	9145	-0.0437%
+rxb	3	9167	9165	9143	-0.2400%
+
+All six candidate parity failures also occurred on the untouched control.
+Both GNU golden checks reported the same par-obarray-command-set mismatch.
+The undo-edit-history row matched all nine GNU outputs.
