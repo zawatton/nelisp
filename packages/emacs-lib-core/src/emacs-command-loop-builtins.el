@@ -260,14 +260,34 @@ Host Emacs keeps its native `kill-emacs'.  This helper is installed as
   "GNU 31.1 interactive specs of commands implemented in C.")
 
 (defun emacs-command-loop-builtins--register-command-specs ()
-  "Attach GNU C interactive specs to the installed editor implementations."
+  "Register imported GNU C interactive declarations and their owners."
   (unless nelisp--command-implementation-specs
     (setq nelisp--command-implementation-specs (make-hash-table :test 'eq)))
-  (dolist (entry emacs-command-loop-builtins--c-command-specs)
-    (let ((fun (indirect-function (car entry))))
-      (when (and fun (not (autoloadp fun)))
-        (puthash fun (list 'interactive (cadr entry))
-                 nelisp--command-implementation-specs)))))
+  (let ((registered (make-hash-table :test 'eq)))
+    (dolist (entry emacs-command-loop-builtins--c-command-specs)
+      (let* ((name (car entry))
+             (fun (indirect-function name))
+             (scoped (and fun (gethash fun registered))))
+        (when (and fun (not (autoloadp fun)))
+          (let ((owner (cons name (list 'interactive (cadr entry)))))
+            (if scoped
+                (aset scoped 0 (cons owner (aref scoped 0)))
+              (puthash fun (vector (list owner) nil) registered))))))
+    ;; Record the raw implementation bindings already sharing these objects.
+    ;; Symbol aliases and later copies of a public definition retain the
+    ;; usual command semantics. An implementation does not acquire the
+    ;; public declaration merely by occupying another function cell.
+    (mapatoms
+     (lambda (name)
+       (let ((scoped (gethash (symbol-function name) registered)))
+         (when (and scoped (not (assq name (aref scoped 0))))
+           (aset scoped 1 (cons name (aref scoped 1)))))))
+    (maphash
+     (lambda (fun scoped)
+       (let ((owners (aref scoped 0)))
+         (puthash fun (if (or (cdr owners) (aref scoped 1)) scoped (cdar owners))
+                  nelisp--command-implementation-specs)))
+     registered)))
 
 (when (emacs-command-loop-builtins--install-function-p 'call-interactively)
   (defun call-interactively (function &optional record-flag keys)
@@ -346,7 +366,7 @@ KEYS, when non-nil, must be a vector of invoking events."
       (emacs-command-loop-exit-recursive-edit))))
 
 (when (emacs-command-loop-builtins--install-function-p 'kill-emacs)
-  (defalias 'kill-emacs #'emacs-command-loop-kill-emacs))
+  (defalias 'kill-emacs (symbol-function 'emacs-command-loop-kill-emacs)))
 
 (defvar emacs-command-loop--sigint-handler-installed-p nil
   "Non-nil after the pure-Elisp SIGINT compatibility handler is installed.")
