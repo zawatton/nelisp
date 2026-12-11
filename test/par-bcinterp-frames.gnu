@@ -1,0 +1,6 @@
+(t (:zero (a b) (nil nil) (a nil) (a b) nil (a b)))
+(wrong-number-of-arguments wrong-number-of-arguments wrong-number-of-arguments (a b c))
+((error expected) outside inside escaped outside inside)
+((old 7) (new 7) (old 7))
+(changed default)
+(default default)
