@@ -19302,7 +19302,7 @@ that form a complete binding when KEY is too long."
                          (eq (aref redirect 0) 'nelisp--current-buffer))))
       (error "Invalid undo-list redirect metadata"))
     (unless (vectorp redirect)
-      (setq redirect (vector 'nelisp--current-buffer nil))
+      (setq redirect (vector 'nelisp--current-buffer nil nil nil))
       (nelisp--env-globals-op 'variable-entry-slot-set variable (cons 5 redirect))
       (setq redirect (nelisp--env-globals-op 'variable-entry-slot variable 5)))
     (unless (and (vectorp redirect) (>= (length redirect) 2)
@@ -19320,6 +19320,7 @@ that form a complete binding when KEY is too long."
       (set cell (and disabled t))
       (put cell 'nelisp--buffer-local-buffer buffer)
       (put cell 'nelisp--buffer-local-variable variable)
+      (nelisp-buffer-local--invalidate-cache redirect)
       (aset redirect 1 (cons (cons buffer cell) (aref redirect 1)))
       (nelisp-buffer-local--note buffer variable cell))
     (let ((published (assq variable (gethash buffer nelisp-buffer-local--owned))))
@@ -19357,7 +19358,9 @@ that form a complete binding when KEY is too long."
         (let* ((entry (car owned))
                (redirect (nelisp-buffer-local--redirect (car entry)))
                (pair (and redirect (assq buffer (aref redirect 1)))))
-          (when pair (aset redirect 1 (delq pair (aref redirect 1))))
+          (when pair
+            (nelisp-buffer-local--invalidate-cache redirect)
+            (aset redirect 1 (delq pair (aref redirect 1))))
           (nelisp-buffer-local--free (cdr entry)))
         (setq owned (cdr owned))))))
 
@@ -19402,16 +19405,17 @@ Return VARIABLE.  Registration alone does not create a local value."
                        (nelisp--env-globals-op 'variable-entry-slot-create name 5))))
       ;; GNU initializes a previously void default to nil on registration.
       (unless (default-boundp name) (set-default name nil))
-      (unless (and (vectorp redirect) (> (length redirect) 2))
-        ;; A slot that already holds a (shorter) redirect vector ignores a
-        ;; direct replacement, so clear it first; the alist is carried over.
+      (unless (and (vectorp redirect) (>= (length redirect) 3)
+                   (eq (aref redirect 2) 'make-local-variable))
+        ;; A slot already holding another redirect vector ignores a direct
+        ;; replacement, so clear it first; the alist is carried over.
         (when (vectorp redirect)
           (nelisp--env-globals-op 'variable-entry-slot-set name (cons 5 nil)))
         (nelisp--env-globals-op
          'variable-entry-slot-set name
          (cons 5 (vector 'nelisp--current-buffer
-                         (and (vectorp redirect) (aref redirect 1)) 'make-local-variable)))))
-    variable))
+                         (and (vectorp redirect) (aref redirect 1)) 'make-local-variable nil))))
+    variable)))
 
 ;; GNU Flocal_variable_if_set_p: t for an automatically local variable.
 (unless (fboundp 'local-variable-if-set-p)
@@ -19420,7 +19424,8 @@ Return VARIABLE.  Registration alone does not create a local value."
 
 (fn VARIABLE &optional BUFFER)"
     (let ((redirect (nelisp-buffer-local--redirect variable)))
-      (if (and redirect (> (length redirect) 2))
+      (if (and redirect (>= (length redirect) 3)
+               (eq (aref redirect 2) 'make-local-variable))
           t
         (local-variable-p variable buffer)))))
 

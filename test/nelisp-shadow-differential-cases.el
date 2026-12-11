@@ -2609,6 +2609,34 @@
       (print-escape-control-characters t))
   (list (number-to-string 1.25) (prin1-to-string (bool-vector t nil t))))
 (let ((cell 'nelisp--unbound-marker)) (symbol-name cell))
+;; Against-bug control: after warming VARIABLE's local-cell cache, removal
+;; returns its cell to the pool.  Reusing that cell for OTHER must not make a
+;; later VARIABLE read observe OTHER's value. Removing either invalidation
+;; at `kill-local-variable' or cache refresh after cell reuse makes this row
+;; return 991 instead of VARIABLE's default 77.
+(let* ((variable (make-symbol "gnu31-cache-recycled"))
+       (other (make-symbol "gnu31-cache-recycled-other"))
+       (reader (make-byte-code 0 (unibyte-string 8 135) (vector variable) 1))
+       (peer (generate-new-buffer " *gnu31-cache-peer*")))
+  (unwind-protect
+      (with-temp-buffer
+        (set-default variable 77)
+        (set-default other 88)
+        (with-current-buffer peer
+          (make-local-variable variable)
+          (set variable 22)
+          (funcall reader))
+        (make-local-variable variable)
+        (set variable 11)
+        (let ((warm (funcall reader)))
+          (kill-local-variable variable)
+          (make-local-variable other)
+          (set other 991)
+          (list warm (funcall reader)
+                (buffer-local-value variable (current-buffer)))))
+    (when (buffer-live-p peer) (kill-buffer peer))
+    (when (boundp variable) (makunbound variable))
+    (when (boundp other) (makunbound other))))
 (with-temp-buffer
   (insert "abc  def")
   (goto-char 1)

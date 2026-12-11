@@ -1,0 +1,7 @@
+(buffers left-value right-value (let-value right-value right-value))
+(redefinition left-value (new left-value) (new redefined-right))
+(default-after-kill (new new-default) new-default)
+(automatic left-auto right-auto auto-default t t)
+(kill-all auto-default auto-default nil)
+(recycled main-value recycled-default recycled-default)
+(same-name-buffer-kill killed-local killed-default killed-default)

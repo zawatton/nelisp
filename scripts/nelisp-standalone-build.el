@@ -28890,9 +28890,16 @@ bytes are written into a fresh 8-byte buffer instead."
     ;; selected buffer, else the default.  This is what `nelisp_env_variable_canonicalize' and
     ;; `nelisp_env_lkv_mirror_with_frames_w' compute for a main-thread read, without their frame-stack walks:
     ;; the current-buffer symbol and a cell symbol are plain specials, whose dynamic bindings are shallow
-    ;; (`nl_sb_bind_plain'), so the value cell is the current value.  Pure reads: no allocation, no call
-    ;; but the unbound test.  Answers 0 when any link is not the expected shape (the caller takes the
-    ;; general path); a void default or cell is returned as the unbound marker for the caller to refuse.
+    ;; (`nl_sb_bind_plain'), so the value cell is the current value. Slot 3
+    ;; holds the per-symbol last (BUFFER . CELL) pair. It is consulted and
+    ;; filled only with no registered worker and no root-pin capture. A hit
+    ;; reads the live cell, so SETQ and specbind value changes need no cache
+    ;; invalidation. Slot 1 remains authoritative; every structural writer
+    ;; clears slot 3 first. The cached pair is already reachable through slot
+    ;; 1, so filling the extra reference adds no new GC edge. The read path
+    ;; does not allocate or safepoint. Answers 0 when any link is not the
+    ;; expected shape (the caller takes the general path); a void default or
+    ;; cell is returned as the unbound marker for the caller to refuse.
     (defun wf_bytecode_w_local_read (env obj)
       (if (/= (logand obj 7) 6) 0
         (let* ((h (ptr-read-u64 (- obj 6) 0)))
@@ -28906,19 +28913,36 @@ bytes are written into a fresh 8-byte buffer instead."
                         (if (/= (logand (ptr-read-u64 (- cs 6) 0) 831) 4) 0
                           (let* ((buffer (ptr-read-u64 (- cs 6) 16)))
                             (if (if (= buffer 0) 1 (wf_bytecode_w_unbound_p env buffer)) 0
-                              (let* ((locals (nl_vector_slot_word rv 1)) (cell 0))
+                              (let* ((locals (nl_vector_slot_word rv 1))
+                                     ;; Slot 3 is a per-symbol last-pair cache;
+                                     ;; slot 2 remains the automatic-local marker.
+                                     ;; Only the single-thread direct environment may
+                                     ;; mutate this shared vector cache.
+                                     (cache-ok (and (>= (vector-len rv) 4)
+                                                    (= (ptr-read-u64 (data-addr nl_thread_registry) 0) 0)
+                                                    (/= (heap-read-u64 (data-addr nl_root_pin_control) 48) 2)))
+                                     (cached (if cache-ok (nl_vector_slot_word rv 3) 0))
+                                     (pair 0) (cell 0))
                                 (seq
-                                 (while (and (= (sexp-tag locals) 7) (= cell 0))
-                                   (let* ((pair (nl_cons_car_word locals))
-                                          (key (nl_cons_car_word pair)))
-                                     (if (and (= (nl_val_tag key) (nl_val_tag buffer))
-                                              (= (nl_word_payload key) (nl_word_payload buffer)))
-                                         (setq cell (nl_cons_cdr_ptr pair))
-                                       (setq locals (nl_cons_cdr_ptr locals)))))
+                                 (if (and (/= cached 0) (/= cached 3) (= (sexp-tag cached) 7)
+                                          (= (nl_val_tag (nl_cons_car_word cached)) (nl_val_tag buffer))
+                                          (= (nl_word_payload (nl_cons_car_word cached)) (nl_word_payload buffer)))
+                                     (seq (setq pair cached)
+                                          (setq cell (nl_cons_cdr_ptr cached)))
+                                   (while (and (= (sexp-tag locals) 7) (= cell 0))
+                                     (let* ((candidate (nl_cons_car_word locals))
+                                            (key (nl_cons_car_word candidate)))
+                                       (if (and (= (nl_val_tag key) (nl_val_tag buffer))
+                                                (= (nl_word_payload key) (nl_word_payload buffer)))
+                                           (seq (setq pair candidate)
+                                                (setq cell (nl_cons_cdr_ptr candidate)))
+                                         (setq locals (nl_cons_cdr_ptr locals)))))
+                                 (if (and cache-ok (/= pair 0) (/= pair cached))
+                                     (seq (wf_dirty_escape) (vector-slot-set rv 3 pair)) 0)
                                  (if (= cell 0) dflt
                                    (if (/= (logand cell 7) 6) 0
                                      (if (/= (logand (ptr-read-u64 (- cell 6) 0) 831) 4) 0
-                                       (ptr-read-u64 (- cell 6) 16)))))))))))))))))))
+                                       (ptr-read-u64 (- cell 6) 16))))))))))))))))))))
     ;; varaccess: blv cache (set side).  GNU set_internal on a SYMBOL_LOCALIZED symbol whose blv already
     ;; holds the selected buffer's binding (data.c:1750-1800, `blv->where == buffer', no swap) stores
     ;; into that binding's value cell.  Here the cell is the CELL-SYMBOL paired with the selected buffer
@@ -54846,7 +54870,7 @@ never on the build host.  Keep the original Lisp factory as the reference."
                                      (put 'set-buffer 'byte-compile
                                           set-buffer-handler)))))))
                        (when compiled
-                         (unless (and (= (nth 1 compiled) 8)
+                         (unless (and (= (nth 1 compiled) 9)
                                       (equal
                                        (sort (mapcar (lambda (row) (symbol-name (nth 2 row)))
                                                      (cl-remove-if-not
@@ -54857,6 +54881,7 @@ never on the build host.  Keep the original Lisp factory as the reference."
                                        ;; vector, never the symbol object.
                                        '("nelisp-buffer-local--clone"
                                          "nelisp-buffer-local--initialize-multibyte-cell"
+                                         "nelisp-buffer-local--invalidate-cache"
                                          "nelisp-buffer-local--redirect"
                                          "nelisp-buffer-local--redirect-vector"
                                          "nelisp-buffer-local-default"

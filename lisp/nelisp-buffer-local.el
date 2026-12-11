@@ -76,7 +76,7 @@
                      (and (> (length entry) 5) (nelisp--record-ref entry 4)) nil))
         (nelisp--fast-hash-put table key entry uninterned))
       (unless (nelisp--record-ref entry 5)
-        (nelisp--record-set entry 5 (vector 'nelisp--current-buffer nil))))
+        (nelisp--record-set entry 5 (vector 'nelisp--current-buffer nil nil nil))))
     entry))
 (defun nelisp-buffer-local--redirect-vector (variable &optional create)
   "Return VARIABLE's redirect vector without bootstrapping a native compiler.
@@ -99,8 +99,12 @@ operations; the symbol object itself never reaches Lisp."
         (cond ((vectorp redirect) redirect)
               (create (nelisp--env-globals-op
                        'variable-entry-slot-set name
-                       (cons 5 (vector 'nelisp--current-buffer nil))))
+                       (cons 5 (vector 'nelisp--current-buffer nil nil nil))))
               (t nil))))))
+(defun nelisp-buffer-local--invalidate-cache (redirect)
+  "Clear REDIRECT's cached pair when its local alist changes."
+  (when (and (vectorp redirect) (> (length redirect) 3))
+    (aset redirect 3 nil)))
 (defun nelisp-buffer-local--redirect (variable)
   ;; An explicit local can only have been made after the mirror was opened.
   ;; A read-only predicate must not bootstrap the compiler during a watcher.
@@ -112,6 +116,7 @@ operations; the symbol object itself never reaches Lisp."
   "Create VARIABLE's explicit local cell in the current buffer, preserving void."
   (let* ((redirect (nelisp-buffer-local--redirect-vector variable t))
          (buffer (current-buffer)))
+    (nelisp-buffer-local--invalidate-cache redirect)
     (unless (assq buffer (aref redirect 1))
       ;; Cells are recycled: a killed buffer or local returns its cell.
       (let ((cell (nelisp-buffer-local--new-cell buffer (indirect-variable variable))))
@@ -142,7 +147,7 @@ change the native multibyte table."
       (unless (vectorp redirect)
         (setq redirect (nelisp--env-globals-op
                         'variable-entry-slot-set variable
-                        (cons 5 (vector 'nelisp--current-buffer nil)))))
+                        (cons 5 (vector 'nelisp--current-buffer nil nil nil)))))
       (unless (and (vectorp redirect)
                    (eq (aref redirect 0) 'nelisp--current-buffer))
         (error "Invalid multibyte redirect metadata"))
@@ -153,6 +158,7 @@ change the native multibyte table."
           (set cell (and flag t))
           (put cell 'nelisp--buffer-local-buffer buffer)
           (put cell 'nelisp--buffer-local-variable variable)
+          (nelisp-buffer-local--invalidate-cache redirect)
           (aset redirect 1 (cons (cons buffer cell) (aref redirect 1)))
           (nelisp-buffer-local--note buffer variable cell)))
       (unless (assq variable (gethash buffer nelisp-buffer-local--owned))
@@ -212,10 +218,14 @@ change the native multibyte table."
   (let* ((redirect (nelisp-buffer-local--redirect variable))
          (locals (and redirect (aref redirect 1))))
     (unwind-protect
-        (progn (when redirect (aset redirect 1 nil))
+        (progn (when redirect
+                 (nelisp-buffer-local--invalidate-cache redirect)
+                 (aset redirect 1 nil))
                (if (eq operation 'set) (set variable value)
                  (funcall operation variable)))
-      (when redirect (aset redirect 1 locals))))))
+      (when redirect
+        (nelisp-buffer-local--invalidate-cache redirect)
+        (aset redirect 1 locals))))))
 (defun nelisp-buffer-local-kill (variable)
   "Remove VARIABLE's current local redirect, revealing its default binding."
   ;; GNU keeps this always-local built-in, including when named by an alias.
@@ -226,6 +236,7 @@ change the native multibyte table."
         (nelisp-buffer-local--redirect-vector variable t)
         (let ((pair (assq (current-buffer) (aref redirect 1))))
           (when pair
+            (nelisp-buffer-local--invalidate-cache redirect)
             (aset redirect 1 (delq pair (aref redirect 1)))
             (nelisp-buffer-local--release (car pair) (indirect-variable variable)
                                           (cdr pair)))))))
