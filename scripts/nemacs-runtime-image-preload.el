@@ -316,12 +316,17 @@ bootstrap, ahead of the bundled mode definitions that create abbrev tables."
     ;; changes the error datum when an attribute list has an improper tail.
     ;; env.el supplies the public environment API over getenv-internal.
     (let ((pins (when (equal library "emacs-lisp/files.el")
-                  '(file-attribute-type file-attribute-link-number
-                    file-attribute-user-id file-attribute-group-id
-                    file-attribute-access-time file-attribute-modification-time
-                    file-attribute-status-change-time file-attribute-size
-                    file-attribute-modes file-attribute-inode-number
-                    file-attribute-device-number file-attribute-identifier)))
+                  (append
+                   ;; Keep the generated Dired implementation when the
+                   ;; bootstrap has installed its guarded decode helpers.
+                   (and (fboundp 'emacs-files-gnu--dired-batch-plan)
+                        '(insert-directory))
+                   '(file-attribute-type file-attribute-link-number
+                     file-attribute-user-id file-attribute-group-id
+                     file-attribute-access-time file-attribute-modification-time
+                     file-attribute-status-change-time file-attribute-size
+                     file-attribute-modes file-attribute-inode-number
+                     file-attribute-device-number file-attribute-identifier))))
           saved)
       (dolist (name pins)
         (when (fboundp name)
@@ -439,6 +444,41 @@ bootstrap, ahead of the bundled mode definitions that create abbrev tables."
     (let ((settings (nreverse custom-delayed-init-variables))
           (custom-delayed-init-variables t))
       (mapc #'custom-reevaluate-setting settings)))
+  (with-eval-after-load 'bytecomp
+    ;; GNU's default command-completion predicate queries these definitions
+    ;; for every command. Keep the existing implementations in bytecode.
+    (when (interpreted-function-p (symbol-function 'command-modes))
+      (let ((log (generate-new-buffer " *command-modes compiler log*")))
+        (unwind-protect
+            (let ((byte-compile-log-buffer (buffer-name log)))
+              (byte-compile 'emacs-cc-command-modes-1--literal)
+              (byte-compile 'command-modes))
+          (kill-buffer log)))))
+  ;; GNU files.el supplies the full truename walk.  On Linux the local
+  ;; fast path can verify an existing spelling with a path descriptor.
+  (when (and (eq system-type 'gnu/linux)
+             (fboundp 'nelisp--target-arch-code)
+             (= (nelisp--target-arch-code) 0))
+    (with-eval-after-load 'tramp
+      (setq files--truename-tramp-completion
+            (symbol-function 'tramp-completion-file-name-handler)))
+    (with-eval-after-load 'bytecomp
+      ;; Keep the first tilde expansion off the interpreter as well as the
+      ;; verified local operations that follow it.
+      (dolist (function '(nelisp--file-name-trim-directory
+                          nelisp--file-name-environment-home
+                          nelisp--file-name-user-home
+                          nelisp--expand-file-name-tilde
+                          nelisp--expand-file-name-posix
+                          nelisp--file-name-tilde-p
+                          nelisp--expand-local-tilde
+                          nelisp--expand-local-home-file-name))
+        (let ((source (symbol-function function)))
+          (unless (byte-code-function-p source)
+            (let ((code (byte-compile source)))
+              (when (byte-code-function-p code)
+                (fset function code))))))
+      (files--install-truename-dispatcher)))
   (nelisp--initialize-eln-abi)
   (nelisp--initialize-native-cache-path)
   (autoload 'comp-el-to-eln-filename "emacs-cc-comp-1")

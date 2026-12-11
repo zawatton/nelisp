@@ -229,32 +229,37 @@ Return nil when GTK cannot be initialized so the menu can use its fallback."
 
 (defun nelisp-gui-menu-bar--build (items)
   "Build a real GTK3 menu bar for top-level ITEMS."
-  (let* ((root (nelisp-gui-xcb-call "gtk_offscreen_window_new" [:pointer]))
-         (bar nil) (widgets nil) (complete nil))
-    (unless (> root 0) (error "GTK3 could not create menu bar window"))
-    (unwind-protect
-        (progn
-          (setq bar (nelisp-gui-xcb-call "gtk_menu_bar_new" [:pointer]))
-          (unless (> bar 0) (error "GTK3 could not create menu bar widget"))
-          (nelisp-gui-xcb-call "gtk_container_add" [:void :pointer :pointer] root bar)
-          (dolist (item items)
-            (let ((widget (nelisp-gui-menu-bar--gtk-string
-                           "gtk_menu_item_new_with_label" (car item))))
-              (unless (> widget 0)
-                (error "GTK3 could not create menu item %S" (car item)))
-              (nelisp-gui-xcb-call "gtk_menu_shell_append"
-                                   [:void :pointer :pointer] bar widget)
-              (push widget widgets)))
-          (nelisp-gui-xcb-call "gtk_widget_show_all" [:void :pointer] root)
-          (nelisp-gui-xcb-call "gtk_widget_show_now" [:void :pointer] root)
-          (let* ((size (nelisp-gui-menu-bar--native-size bar))
-                 (state (vector root bar items (nreverse widgets)
-                                (car size) (cdr size)
-                                (nelisp-gui-menu-bar--signature items))))
-            (setq complete t)
-            state))
-      (unless complete
-        (nelisp-gui-xcb-call "gtk_widget_destroy" [:void :pointer] root)))))
+  (when (fboundp 'nemacs-main--startup-trace)
+    (nemacs-main--startup-trace 'MB0))
+  (prog1
+      (let* ((root (nelisp-gui-xcb-call "gtk_offscreen_window_new" [:pointer]))
+             (bar nil) (widgets nil) (complete nil))
+        (unless (> root 0) (error "GTK3 could not create menu bar window"))
+        (unwind-protect
+            (progn
+              (setq bar (nelisp-gui-xcb-call "gtk_menu_bar_new" [:pointer]))
+              (unless (> bar 0) (error "GTK3 could not create menu bar widget"))
+              (nelisp-gui-xcb-call "gtk_container_add" [:void :pointer :pointer] root bar)
+              (dolist (item items)
+                (let ((widget (nelisp-gui-menu-bar--gtk-string
+                               "gtk_menu_item_new_with_label" (car item))))
+                  (unless (> widget 0)
+                    (error "GTK3 could not create menu item %S" (car item)))
+                  (nelisp-gui-xcb-call "gtk_menu_shell_append"
+                                       [:void :pointer :pointer] bar widget)
+                  (push widget widgets)))
+              (nelisp-gui-xcb-call "gtk_widget_show_all" [:void :pointer] root)
+              (nelisp-gui-xcb-call "gtk_widget_show_now" [:void :pointer] root)
+              (let* ((size (nelisp-gui-menu-bar--native-size bar))
+                     (state (vector root bar items (nreverse widgets)
+                                    (car size) (cdr size)
+                                    (nelisp-gui-menu-bar--signature items))))
+                (setq complete t)
+                state))
+          (unless complete
+            (nelisp-gui-xcb-call "gtk_widget_destroy" [:void :pointer] root))))
+    (when (fboundp 'nemacs-main--startup-trace)
+      (nemacs-main--startup-trace 'MB1))))
 
 (defun nelisp-gui-menu-bar--ensure ()
   "Refresh the native menu bar when its visible label list changes."
@@ -712,6 +717,9 @@ HEIGHT is the item's pixel height; the label is centred in it."
   (let ((frame (emacs-frame-selected-frame))
         (menu-bar-start (and nelisp-gui-pango--trace-fields (float-time))))
     (when (> (emacs-frame-menu-bar-lines frame) 0)
+      (when (fboundp 'nemacs-main--startup-trace)
+        (nemacs-main--startup-trace 'M)
+        (nemacs-main--startup-trace 'M0))
       (if (numberp (nelisp-gui-menu-bar-layout
                     (emacs-frame-frame-pixel-width frame)))
           (nelisp-gui-menu-bar--paint renderer)
@@ -722,6 +730,8 @@ HEIGHT is the item's pixel height; the label is centred in it."
                                      width (nth 1 item) (nth 2 item)
                                      (nelisp-gui-menu--bar-height))
               (setq col (+ col width)))))))
+      (when (fboundp 'nemacs-main--startup-trace)
+        (nemacs-main--startup-trace 'M1))
     (nelisp-gui-pango--trace-add-ms 4 menu-bar-start))
   (when nelisp-gui-menu--dropdowns
     (nelisp-gui-menu--dropdowns-paint renderer))

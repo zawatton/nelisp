@@ -1,0 +1,8 @@
+("par-obarray-predicate-alpha" "par-obarray-predicate-beta")
+("par-obarray-predicate-alpha")
+(1 1)
+(exit caught)
+(canonical-names t t)
+(interpreted-regexp ("par-obarray-predicate-alpha" "par-obarray-predicate-beta"))
+(literal-mutation 1 1)
+(commandp-rebound t)

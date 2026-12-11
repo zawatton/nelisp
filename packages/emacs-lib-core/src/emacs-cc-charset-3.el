@@ -63,6 +63,41 @@ in chartab.c, each callback receives the same mutable range cons."
     (when (car range)
       (funcall function range arg))))
 
+(defvar emacs-cc-charset--prepared-width-scans nil
+  "Ranges prepared from the dump's existing Japanese charset tables.")
+
+(defun emacs-cc-charset--prepare-width-scan (charset from to)
+  "Prepare the encoder scan of CHARSET from FROM through TO for the dump."
+  (let* ((cs (emacs-cc-charset--check-cs charset))
+         (attrs (emacs-cc-charset--cs cs attrs))
+         (table (pcase (emacs-cc-charset--cs cs method)
+                  ('map (emacs-cc-charset--at attrs encoder))
+                  ('offset (emacs-cc-charset--at attrs deunifier)))))
+    (when (and (char-table-p table)
+               (<= (emacs-cc-charset--cs cs min-code) from to
+                   (emacs-cc-charset--cs cs max-code))
+               (or (> from (emacs-cc-charset--cs cs min-code))
+                   (< to (emacs-cc-charset--cs cs max-code))))
+      (let ((emacs-cc-charset--map-runs (make-hash-table :test 'eq))
+            ranges)
+        (emacs-cc-charset--map-scan
+         (lambda (range _) (push (cons (car range) (cdr range)) ranges))
+         table nil cs from to)
+        (push (list table cs from to (nreverse ranges))
+              emacs-cc-charset--prepared-width-scans)))))
+
+(defun emacs-cc-charset--map-scan-prepared (function table arg cs from to)
+  "Use the prepared scan when TABLE, CS and the code bounds still match."
+  (let ((entry (assq table emacs-cc-charset--prepared-width-scans)))
+    (if (and entry (eq (nth 1 entry) cs)
+             (= (nth 2 entry) from) (= (nth 3 entry) to))
+        (let ((range (cons nil nil)))
+          (dolist (saved (nth 4 entry))
+            (setcar range (car saved))
+            (setcdr range (cdr saved))
+            (funcall function range arg)))
+      (emacs-cc-charset--map-scan function table arg cs from to))))
+
 (defun emacs-cc-charset--map-chars (function arg cs from to)
   "Port of map_charset_chars."
   (let ((partial (or (> from (emacs-cc-charset--cs cs min-code))
@@ -79,14 +114,16 @@ in chartab.c, each callback receives the same mutable range cons."
             (emacs-cc-charset--load cs 2))
           (let ((tbl (emacs-cc-charset--at attrs deunifier)))
             (when (char-table-p tbl)
-              (emacs-cc-charset--map-scan function tbl arg (and partial cs) from to))))
+              (emacs-cc-charset--map-scan-prepared
+               function tbl arg (and partial cs) from to))))
         (funcall function (cons from-c to-c) arg)))
      ((eq method 'map)
       (unless (char-table-p (emacs-cc-charset--at attrs encoder))
         (emacs-cc-charset--load cs 2))
       (let ((tbl (emacs-cc-charset--at attrs encoder)))
         (when (char-table-p tbl)
-          (emacs-cc-charset--map-scan function tbl arg (and partial cs) from to))))
+          (emacs-cc-charset--map-scan-prepared
+           function tbl arg (and partial cs) from to))))
      ((eq method 'subset)
       (let* ((sub (emacs-cc-charset--at attrs subset))
              (pcs (emacs-cc-charset--from-id (aref sub 0))) (offset (aref sub 3)))
@@ -120,6 +157,7 @@ FUNCTION is called with two arguments: RANGE (FROM . TO) and ARG."
 (defun define-charset-alias (alias charset)
   "Define ALIAS as an alias for charset CHARSET."
   (let ((attr (emacs-cc-charset--check-attrs charset)))
+    (setq emacs-cc-charset--priority-cache nil)
     (puthash alias attr emacs-cc-charset--hash)
     (setq charset-list (cons alias charset-list))
     nil))
@@ -389,11 +427,37 @@ FUNCTION is called with two arguments: RANGE (FROM . TO) and ARG."
 (defun set-charset-priority (charset &rest charsets)
   "Assign higher priority to the charsets given as arguments.
 usage: (set-charset-priority &rest charsets)"
+  (let* ((requested (cons charset charsets))
+         (key (list requested emacs-cc-charset--ordered
+                    emacs-cc-charset--priority-charset-count))
+         (saved (cdr (assoc key emacs-cc-charset--priority-cache))))
+    (if saved
+        (setq emacs-cc-charset--ordered (aref saved 0)
+              emacs-cc-charset--non-preferred-head (aref saved 1)
+              emacs-cc-charset--iso-2022-list (aref saved 2)
+              emacs-cc-charset--mule-list (aref saved 3)
+              emacs-cc-charset--id-unibyte (aref saved 4)
+              emacs-cc-charset--priority-charset-count emacs-cc-charset--used
+              emacs-cc-charset--tick (1+ emacs-cc-charset--tick))
+      (emacs-cc-charset--set-priority requested)
+      (setcar key (copy-sequence requested))
+      (push (cons key (vector emacs-cc-charset--ordered
+                             emacs-cc-charset--non-preferred-head
+                             emacs-cc-charset--iso-2022-list
+                             emacs-cc-charset--mule-list
+                             emacs-cc-charset--id-unibyte))
+            emacs-cc-charset--priority-cache)
+      (let ((last (nthcdr 3 emacs-cc-charset--priority-cache)))
+        (when last (setcdr last nil)))))
+  nil)
+
+(defun emacs-cc-charset--set-priority (requested)
+  "Apply REQUESTED charset priorities for a transition absent from the cache."
   (let ((old-list (copy-sequence emacs-cc-charset--ordered))
         (ordered-sublists (eql emacs-cc-charset--priority-charset-count
                                emacs-cc-charset--used))
         new-head l2022 lmule)
-    (dolist (c (cons charset charsets))
+    (dolist (c requested)
       (let ((id (emacs-cc-charset--check-id c)))
         (when (memq id old-list)
           (setq old-list (delq id old-list))
@@ -467,7 +531,7 @@ usage: (set-charset-priority &rest charsets)"
       emacs-cc-charset--hash (make-hash-table :test 'eq)
       emacs-cc-charset--iso (make-vector 768 -1) emacs-cc-charset--mule (make-vector 256 -1)
       emacs-cc-charset--ordered nil emacs-cc-charset--non-preferred-head nil
-      emacs-cc-charset--priority-charset-count nil
+      emacs-cc-charset--priority-charset-count nil emacs-cc-charset--priority-cache nil
       emacs-cc-charset--iso-2022-list nil emacs-cc-charset--mule-list nil
       emacs-cc-charset--unify-table nil
       emacs-cc-charset--work nil charset-list nil)

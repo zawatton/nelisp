@@ -56,6 +56,7 @@
 (require 'cl-lib)
 (require 'nelisp-cc-fxir-rows)
 (require 'nelisp-cc-fxir-effects)
+(eval-when-compile (require 'nelisp-value-width))
 
 (declare-function nelisp-cc-fxir-facts-analyze "nelisp-cc-fxir-facts" (row &optional code))
 (declare-function nelisp-cc-fxir-facts-verify "nelisp-cc-fxir-facts" (row code candidate))
@@ -610,7 +611,8 @@ form, needed by the guarded (redefinable) primitives."
            ((= value 3) 1)
            ((= tag 4)
             (let* ((n (logand (ptr-read-u64 (- value 4) 0) 9223372036854775807)))
-              (if (< n 2305843009213693952) (+ (shl n 2) 1) 0)))
+              (if (< n ,(nelisp-value-width-constant lp64 :fixnum-limit))
+                  (+ (shl n 2) 1) 0)))
            ((= tag 2)
             (if (and (= (logand (ptr-read-u64 (- value 2) 0) 7) 6)
                      (= (nl_closure_shape_p value) 1))
@@ -1438,7 +1440,7 @@ BODY-FACTORY receives the original lowering after frame sizing facts are set."
          ,(nelisp-cc-fxir-native--dispatch ids mid hi)))))
 
 (defconst nelisp-cc-fxir-native--shared-source
-  '((defun nc_truthy_slow (w) (if (= (nl_val_tag w) 0) 0 1))
+  `((defun nc_truthy_slow (w) (if (= (nl_val_tag w) 0) 0 1))
     ;; nativecomp N3 handlers (`nelisp-cc-fxir-native--handler').  A catch
     ;; node is three window words in `nl_ct_active_prepare_w''s layout: the
     ;; fixnum 0, the previous node, the tag.
@@ -1944,7 +1946,8 @@ BODY-FACTORY receives the original lowering after frame sizing facts are set."
           (let* ((box (ptr-read-u64 value 8)))
             (if (and (>= box 4096) (= (logand box 7) 0))
                 (let* ((n (ptr-read-u64 box 0)))
-                  (if (and (>= n 0) (< n 2305843009213693952)) (+ (shl n 2) 1) 0))
+                  (if (and (>= n 0) (< n ,(nelisp-value-width-constant lp64 :fixnum-limit)))
+                      (+ (shl n 2) 1) 0))
               0))
         0))
     ;; Bset (KIND 22) / Bsymbol_value (21): the VM's globals arm on A (and B)

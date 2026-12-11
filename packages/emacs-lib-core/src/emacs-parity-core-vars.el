@@ -37,11 +37,18 @@ configure-time feature list, so it is empty, as for a minimal build."))
   (defvar system-configuration-options ""
     "GNU configure options used to build this runtime; none for standalone."))
 ;; Native compiler settings visible before the compiler library is loaded.
-(defconst nelisp--eln-abi-revision "nelisp-eln-leaf-1")
+(defconst nelisp--eln-abi-revision "nelisp-eln-limple-3")
 (defconst nelisp--eln-abi-target "x86_64-linux")
 (defconst nelisp--eln-abi-configuration
-  "ELF64-LE;SysV;GNU-word-tags-v12;registration-unit-v1")
-(defconst nelisp--eln-abi-imports '((1030 . "comp--register-subr(7 . 7)")))
+  "ELF64-LE;SysV;GNU-word-tags-v12-leaf;NeLisp-root-frame-v2")
+(defconst nelisp--eln-abi-imports
+  '((0 . "nl_root_pin_slot_v2(env,ticket,index)")
+    (1 . "nl_native_funcall_v2(env,ticket,callee,args,nargs,result)")
+    (2 . "nl_native_poll_v2(env,ticket,state,args,nargs,result)")
+    (9 . "nl_ct_active_push(env,tag_slot,node)")
+    (10 . "nl_ct_active_pop(env,node)")
+    (11 . "bf_eq2(a,b)")
+    (1030 . "comp--register-subr(7 . 7)")))
 (defvar nelisp--eln-abi-hash nil)
 (defvar nelisp--eln-abi-inputs nil)
 ;; Initializers keep dump-wide lexical declarations out of unrelated closures.
@@ -105,14 +112,6 @@ A string specifies a directory for trampoline artifacts.")
     (advice-add 'comp-subr-trampoline-install
                 :override #'nelisp-comp--install-subr-trampoline)))
 
-(defun nelisp--native-probe-stamp ()
-  "Return the stamp path for the active NeLisp ABI and cache."
-  (let ((root (car native-comp-eln-load-path)))
-    (when (and comp-native-version-dir root)
-      (let ((directory (expand-file-name root invocation-directory)))
-        (expand-file-name ".nelisp-probe-v1"
-                          (expand-file-name comp-native-version-dir directory))))))
-
 (defun nelisp--native-loader-p ()
   ;; Both readers publish nl-ffi-call, but only the dynamic reader runs it.
   (and (eq system-type 'gnu/linux)
@@ -120,13 +119,6 @@ A string specifies a directory for trampoline artifacts.")
        (fboundp 'nelisp--native-subr-create)
        (condition-case nil (progn (nl-ffi-call "dlerror") t)
          (error nil))))
-
-(defun nelisp--native-probe-stamped-p ()
-  "Check for a successful probe without loading the compiler."
-  (condition-case nil
-      (let ((stamp (nelisp--native-probe-stamp)))
-        (and stamp (file-regular-p stamp) (nelisp--native-loader-p)))
-    (error nil)))
 
 (defun nelisp--initialize-native-cache-path ()
   "Initialize native compiler settings for this process."

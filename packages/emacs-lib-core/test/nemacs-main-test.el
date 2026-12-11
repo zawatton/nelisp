@@ -228,9 +228,16 @@
              (shared-frame (emacs-frame-make-frame))
              (nemacs-main-options '(:frontend xcb))
              (face-realized nil)
+             (default-face-attrs nil)
              (call-order nil))
         (should (emacs-frame-p shared-frame))
         (emacs-frame-set-frame-parameter shared-frame 'background-color "white")
+        ;; GUI creation may have published final display properties before
+        ;; this preflight runs, while the face store still holds earlier specs.
+        (emacs-frame-set-frame-parameter shared-frame 'display-type 'color)
+        (emacs-frame-set-frame-parameter shared-frame 'display-depth 24)
+        (emacs-frame-set-frame-parameter shared-frame 'display-color-cells 16777216)
+        (emacs-frame-set-frame-parameter shared-frame 'background-mode 'light)
         (cl-letf (((symbol-function 'require) (lambda (&rest _) t))
                   ((symbol-function 'selected-frame) (lambda () native-frame))
                   ((symbol-function 'emacs-frame-selected-frame)
@@ -242,10 +249,9 @@
                    (lambda (&rest _) '(65535 65535 65535)))
                   ((symbol-function 'emacs-frame-builtins-install-public-frame-queries)
                    (lambda () (push 'install-queries call-order) t))
-                  ((symbol-function 'face-spec-recalc)
-                   (lambda (face frame)
-                     (push 'recalculate call-order)
-                     (setq face-realized (list face frame)))))
+                  ((symbol-function 'set-face-attribute)
+                   (lambda (&rest attributes)
+                     (setq default-face-attrs attributes))))
           (nemacs-main--prepare-xcb-fringe-face)
           (should (eq 'xcb (emacs-frame-backend shared-frame)))
           (should (eq 'xcb (emacs-frame-backend shared-frame)))
@@ -257,10 +263,194 @@
                                shared-frame 'display-color-cells)))
           (should (eq 'light (emacs-frame-frame-parameter
                               shared-frame 'background-mode)))
-          (should (equal (list 'fringe native-frame) face-realized))
-          (should (equal '(install-queries recalculate)
+          (should (equal "black"
+                         (emacs-frame-frame-parameter
+                          shared-frame 'foreground-color)))
+          (should (equal "white"
+                         (emacs-frame-frame-parameter
+                          shared-frame 'background-color)))
+          (should-not face-realized)
+          (should (equal '(default native-xcb-frame
+                           :foreground "black" :background "white")
+                         default-face-attrs))
+          (should (equal '(install-queries)
                          (nreverse call-order)))))
     (emacs-frame-reset)))
+
+(ert-deftest nemacs-main-test/zz-color-frame-recalc-invalidates-realized-comment-face ()
+  "A color startup recalc must discard FONT-LOCK-COMMENT-FACE's mono realization."
+  (emacs-frame-reset)
+  (require 'font-lock)
+  ;; Load the GUI face realization layer only here. Loading it with this
+  ;; test file would replace the core TUI redisplay handle API used above.
+  (require 'emacs-redisplay)
+  (unwind-protect
+      (let* ((frame (selected-frame))
+             (shared-frame (emacs-frame-make-frame))
+             (face 'font-lock-comment-face)
+             (region-buffer (generate-new-buffer
+                             " *nemacs-main-region-face-test*"))
+             (parameters '(display-type display-depth display-color-cells
+                           background-mode))
+             (old-color-cells (display-color-cells frame))
+             (color-cells 2)
+             (saved (mapcar (lambda (parameter)
+                              (cons parameter (frame-parameter frame parameter)))
+                            parameters))
+             ;; Isolate the realization and its dependent caches so this test
+             ;; can deliberately seed the stale mono result.
+             (emacs-redisplay--face-frame frame)
+             (emacs-redisplay--face-cache (make-hash-table :test 'equal))
+             (emacs-redisplay--face-resolution-persistent-cache
+              (make-hash-table :test 'equal))
+             (emacs-redisplay--pixel-font-cache (make-hash-table :test 'equal))
+             (emacs-redisplay--face-native-changed (make-hash-table :test 'equal))
+             (emacs-redisplay--face-recalculated-specs (make-hash-table :test 'eq))
+             (emacs-redisplay--visible-text-face-windows (make-hash-table :test 'eq))
+             (emacs-redisplay--visible-line-face-windows (make-hash-table :test 'eq))
+             (face-generation emacs-redisplay--face-generation)
+             (real-shared-modify (symbol-function 'emacs-frame-modify-frame-parameters))
+             (real-face-resolve (symbol-function 'nelisp-face-resolve)))
+        (emacs-frame-register-native-twin shared-frame frame)
+        (emacs-frame-modify-frame-parameters
+         shared-frame '((display-type . mono) (display-depth . 1)
+                        (display-color-cells . 2) (background-mode . light)))
+        (modify-frame-parameters
+         frame '((display-type . mono) (display-depth . 1)
+                 (display-color-cells . 2) (background-mode . light)))
+        (cl-letf (((symbol-function 'display-color-cells)
+                   (lambda (&optional _frame) color-cells))
+                  ((symbol-function 'emacs-frame-modify-frame-parameters)
+                   (lambda (shared alist)
+                     (funcall real-shared-modify shared alist)
+                     (when (eq shared shared-frame)
+                       (modify-frame-parameters frame alist))))
+                  ((symbol-function 'nelisp-face-resolve)
+                   (lambda (spec)
+                     ;; Model the upstream startup registry, which still has
+                     ;; the mono comment attributes after frame recalc.  The
+                     ;; local GNU resolver must replace this stale entry for
+                     ;; the selected glyph cascade.
+                     (if (or (eq spec face)
+                             (and (listp spec) (memq face spec)))
+                         '(:foreground "dark red" :weight bold :slant italic)
+                       (funcall real-face-resolve spec))))
+                  ((symbol-function 'emacs-frame-builtins-install-public-frame-queries)
+                   (lambda () t)))
+          (unwind-protect
+              (progn
+                (face-spec-recalc face frame)
+                (should-not (face-spec-set-match-display
+                             '((class color) (min-colors 88) (background light))
+                             frame))
+                (should (eq 'unspecified
+                            (face-attribute face :foreground frame t)))
+                (should (eq 'italic (face-attribute face :slant frame t)))
+                (should (eq 'bold (face-attribute face :weight frame t)))
+                (let ((mono-realized (emacs-redisplay-realize-face face)))
+                  (should (eq t (cdr (assq :bold mono-realized))))
+                  (should (eq t (cdr (assq :italic mono-realized)))))
+                (with-current-buffer region-buffer
+                  (insert ";; comment text inside the active region")
+                  (put-text-property (point-min) (point-max)
+                                     'font-lock-face face)
+                  (goto-char (point-max))
+                  (set-mark (point-min))
+                  (setq-local mark-active t transient-mark-mode t)
+                  (let* ((position (+ (point-min) 3))
+                         (tokens
+                          (emacs-redisplay--display-tokens
+                           (buffer-substring-no-properties
+                            (point-min) (point-max))
+                           (point-min) region-buffer nil))
+                         (glyph (car tokens))
+                         (merged-face
+                          (emacs-redisplay--region-face
+                           region-buffer position face))
+                         (glyph-state
+                          (emacs-redisplay--glyph-run-face-state
+                           region-buffer position face nil))
+                         (mono-region-realized (aref glyph-state 1)))
+                    (should (equal (list 'region face) merged-face))
+                    (should (eq t (cdr (assq :bold
+                                             (emacs-redisplay-glyph-realized-face
+                                              glyph)))))
+                    (should (eq t (cdr (assq :bold mono-region-realized))))
+                    (should (eq t (cdr (assq :italic mono-region-realized))))))
+                (setq color-cells 256)
+                (modify-frame-parameters
+                 frame '((display-type . color) (display-depth . 24)
+                         (display-color-cells . 16777216)
+                         (background-mode . light)))
+                (emacs-frame-modify-frame-parameters
+                 shared-frame '((display-type . color) (display-depth . 24)
+                                (display-color-cells . 16777216)
+                                (background-mode . light)))
+                (should (face-spec-set-match-display
+                         '((class color) (min-colors 88) (background light))
+                         frame))
+                (should (emacs-redisplay--gnu-color-frame-p frame))
+                (should (memq face
+                              (nemacs-main--recalc-xcb-frame-face-specs
+                               frame shared-frame)))
+                (should (equal "Firebrick"
+                               (face-attribute face :foreground frame t)))
+                (should-not (memq (face-attribute face :slant frame t)
+                                  '(italic oblique)))
+                (should-not (memq (face-attribute face :weight frame t)
+                                  '(bold semi-bold extra-bold ultra-bold
+                                    heavy black)))
+                ;; Do not shim neutral styles here: the active frame clause
+                ;; must keep the mono clause out of the realized face.
+                ;; The region text path realizes a cascade, with `region'
+                ;; merged over the source comment face.  The source face's
+                ;; old mono clause must not reappear through that merge.
+                (with-current-buffer region-buffer
+                  (let* ((tokens
+                          (emacs-redisplay--display-tokens
+                           (buffer-substring-no-properties
+                            (point-min) (point-max))
+                           (point-min) region-buffer nil))
+                         (glyph (car tokens))
+                         (region-realized
+                          (emacs-redisplay-glyph-realized-face glyph)))
+                    (should-not (assq :bold region-realized))
+                    (should-not (assq :italic region-realized))))
+                (let ((color-realized (emacs-redisplay-realize-face face)))
+                  (should-not (assq :bold color-realized))
+                  (should-not (assq :italic color-realized)))
+                (should (> emacs-redisplay--face-generation face-generation)))
+            (setq color-cells old-color-cells)
+            (modify-frame-parameters frame saved)
+            (face-spec-recalc face frame)
+            (when (buffer-live-p region-buffer)
+              (kill-buffer region-buffer)))))
+    (emacs-frame-reset)))
+
+(ert-deftest nemacs-main-test/gui-default-colors-are-black-on-white ()
+  "The XCB startup helper sets frame color parameters and DEFAULT face colors."
+  (let* ((frame (selected-frame))
+         (old-foreground (face-attribute 'default :foreground frame t))
+         (old-background (face-attribute 'default :background frame t))
+         recorded)
+    (unwind-protect
+        (progn
+          (cl-letf (((symbol-function 'emacs-frame-modify-frame-parameters)
+                     (lambda (_shared-frame parameters)
+                       (setq recorded parameters))))
+            (when (fboundp 'nemacs-main--set-xcb-frame-default-colors)
+              (nemacs-main--set-xcb-frame-default-colors
+               frame 'test-shared-frame "black" "white")))
+          (should (equal '((foreground-color . "black")
+                           (background-color . "white"))
+                         recorded))
+          (should (equal "black"
+                         (face-attribute 'default :foreground frame t)))
+          (should (equal "white"
+                         (face-attribute 'default :background frame t))))
+      (set-face-attribute 'default frame
+                          :foreground old-foreground
+                          :background old-background))))
 
 (ert-deftest nemacs-main-test/xcb-face-preflight-allows-unavailable-display ()
   (emacs-frame-reset)
@@ -279,7 +469,9 @@
                    (lambda ()
                      (signal 'nelisp-gui-xcb-error '("display connection failed"))))
                   ((symbol-function 'face-spec-recalc)
-                   (lambda (&rest _) (setq recalculated t))))
+                   (lambda (&rest _) (setq recalculated t)))
+                  ((symbol-function 'set-face-attribute)
+                   (lambda (&rest _) nil)))
           (should-not (nemacs-main--prepare-xcb-fringe-face))
           (should-not (emacs-frame-frame-parameter shared-frame 'display-type))
           (should-not recalculated))))
@@ -304,7 +496,9 @@
                   ((symbol-function 'emacs-frame-builtins-install-public-frame-queries)
                    (lambda () t))
                   ((symbol-function 'face-spec-recalc)
-                   (lambda (&rest _) (setq recalculated t))))
+                   (lambda (&rest _) (setq recalculated t)))
+                  ((symbol-function 'set-face-attribute)
+                   (lambda (&rest _) nil)))
           (nemacs-main--prepare-xcb-fringe-face)
           (should-not (emacs-frame-frame-parameter shared-frame 'background-mode))
           (should-not recalculated)))

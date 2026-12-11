@@ -1,0 +1,262 @@
+#+TITLE: 253. Value width profiles for the NeLisp runtime
+#+STATUS: ACCEPTED (2026-12-11)
+#+BASE: origin/lane/speed-base-r106 (a2e3909297fb4d2bad83c22b66d7a7b6db9e79e1)
+#+DEPENDS: 252 (one tagged Lisp value word)
+
+* Decision
+
+The NeLisp value representation is defined by a small set of /width
+parameters/ grouped into named /profiles/. Doc 252 defines the tag map
+and object model for the LP64 profile. This document fixes:
+
+- which parameters exist;
+- which profiles are planned;
+- the rules that every change to values, layouts, emitters and artifacts
+  must follow from now on, so that a later profile is added by setting
+  parameters and writing a backend, not by rewriting the runtime.
+
+Owner goals of 2026-12-10:
+
+1. Keep a future 32-bit OS build of the full runtime possible.
+2. Keep the representation close to GNU's.
+3. Later, run the NeLisp runtime itself on microcontrollers (uLisp-style),
+   down to 8-bit AVR, so that hardware control can be written in NeLisp.
+
+Nothing in this document changes the current encoding,
+=nelisp-value-layout-version= 1, or any row. Today only the LP64 widths
+ship (64-bit words, 64-bit pointers on x86-64 and arm64). The values
+still use the old WORD encoding. Doc 252's tag map is a target that its
+activation stages 5-9 will deliver.
+
+The owner confirmed the profile decisions below on 2026-12-11. Each
+future profile still requires an approved implementation design.
+
+* Terms
+
+- *NeLisp* is the pure Emacs Lisp runtime. It is the subject of this
+  document.
+- *nemacs* is the Emacs-compatible editor. It combines NeLisp, Emacs's C
+  core rewritten in NeLisp, and Emacs's own elisp code.
+- Buffers, markers, text properties, windows and redisplay belong to
+  nemacs. A NeLisp profile without them has not "dropped" anything. They
+  were never part of NeLisp.
+- *Value word*: the storage unit of one Lisp value (GNU's =Lisp_Object=,
+  whose integer view is =EMACS_INT=).
+- *Native pointer*: a machine address (GNU's =intptr_t=).
+
+* Reference points
+
+** GNU Emacs 31.1 (checked in =src/lisp.h= at tag =emacs-31.1=)
+
+- =EMACS_INT= is chosen by width at lines 87-120. It is the pointer
+  width unless =WIDE_EMACS_INT= is defined, in which case it is
+  =long long=.
+- =GCTYPEBITS= is 3 (line 78). =VALBITS= is =EMACS_INT_WIDTH - GCTYPEBITS=
+  and =FIXNUM_BITS= is =VALBITS + 1= (lines 225-228). That gives 62
+  signed fixnum bits for a 64-bit =EMACS_INT= and 30 for a 32-bit one.
+- =USE_LSB_TAG= is defined at line 258 as =(VAL_MAX / 2 < INTPTR_MAX)=.
+- At line 508, =Lisp_Int1= is =USE_LSB_TAG ? 6 : 3=. At line 521,
+  =Lisp_Cons= is =USE_LSB_TAG ? 3 : 6=.
+- At line 2000, =NIL_IS_ZERO= holds when =Qnil= is symbol offset 0 and
+  =Lisp_Symbol= is 0.
+
+GNU therefore has three profiles:
+
+| GNU build | Value word | Pointer | Tags | Fixnum bits (signed) |
+|-----------+------------+---------+------+----------------------|
+| 64-bit host | 64 | 64 | low 3 bits | 62 |
+| 32-bit host, default | 32 | 32 | low 3 bits | 30 |
+| 32-bit host, =--with-wide-int= | 64 | 32 | *high* bits (=USE_LSB_TAG= false), so =Int1= and =Cons= swap numbers | 62 |
+
+Since Emacs 27, integers beyond the fixnum range are bignums. Arithmetic
+results are the same on every GNU profile. What differs between profiles
+is visible only through:
+- =most-positive-fixnum= and =most-negative-fixnum=;
+- =fixnump= and =bignump=;
+- =eq= on integers between the two ranges;
+- the maximum buffer size.
+
+** Other Lisps (context only, no design weight)
+
+Common Lisp leaves the fixnum width to the implementation, and its
+integers are unbounded. Full Common Lisp implementations, like full Emacs
+Lisp, need a multi-megabyte image. Microcontroller Lisps such as uLisp
+are separate, smaller dialects. No figure from another Lisp is used by
+this design.
+
+* Parameters
+
+| Parameter | Meaning |
+|-----------+---------|
+| =word-bits= | Bits in one value word |
+| =pointer-bits= | Bits in a native address |
+| =tag-bits= | Low bits used as the type tag (always LSB, see Rule 3) |
+| =fixnum-bits= | Signed payload bits of an immediate integer, specified independently of =word-bits= |
+| =ref-align= | Byte alignment of every tagged heap reference (>= 2^tag-bits) |
+| =profile-id= | Small integer, part of =nelisp-value-layout-version= |
+
+* Profiles
+
+| Profile | Status | =word-bits= | =pointer-bits= | =tag-bits= | =fixnum-bits= | =ref-align= (bytes) | Hosts | Lisp-visible semantics |
+|---------+--------+-------------+----------------+------------+---------------+---------------------+-------+------------------------|
+| LP64 | widths shipping (x86-64, arm64), Doc 252 tag map pending | 64 | 64 | 3 | 62 | 8 | nemacs | identical to GNU 31.1 on 64-bit hosts |
+| W32-wide | future, default W32 build | 64 | 32 | 3 | 62 | 8 | nemacs | identical to LP64, including fixnum-dependent goldens |
+| W32-narrow | future, selectable at build time | 32 | 32 | 3 | 30 | 8 | nemacs | matches GNU 31.1's default 32-bit build |
+| MCU-32 | future, designed in the mcu-core document | 32 | 32 | profile-defined | profile-defined | profile-defined | NeLisp only | GNU Elisp semantics within the profile's integer range |
+| MCU-16 | future, designed in the mcu-core document | 16 | 16 | profile-defined | profile-defined | profile-defined | NeLisp only | same |
+
+Decisions behind the table:
+
+- *Decision (owner, 2026-12-11)*. Offer W32-wide and W32-narrow as
+  first-class build profiles, following GNU's build-time integer choice
+  with =--with-wide-int=. Select W32-wide when unspecified. It shares
+  LP64's Lisp-visible behaviour and goldens. Packages and user code
+  tested against 64-bit GNU often use integers above 2^29 as ordinary
+  fixnums for time values, file sizes and hashes. W32-narrow serves
+  low-memory 32-bit hosts. Two value words in a cons take 8 bytes on
+  W32-narrow and 16 bytes on W32-wide. Each build has its own range
+  constants and parity expectations where results differ, including
+  =most-positive-fixnum=, =fixnump= and the first bignum in either
+  direction.
+- *Decision (owner, 2026-12-11)*. Both W32 profiles keep LP64's LSB tag
+  map and require eight-byte object alignment. W32-narrow matches GNU's
+  default 32-bit build, where =USE_LSB_TAG= is true. W32-wide deliberately
+  keeps low bits while GNU's wide-int build uses high bits. This internal
+  difference is invisible to Lisp and does not enter the GNU divergence
+  ledger. One map shares emitter rules, a GC classifier and a codec.
+  Document the difference wherever the GNU tag constants are cited.
+- *Decision (owner, 2026-12-11)*. MCU profiles are NeLisp runtime profiles
+  that never host nemacs.
+  - Their tag scheme, cell layout and fixnum range are chosen in the
+    mcu-core design document within the rules below.
+  - Code written for an MCU profile must run unchanged on LP64 and on GNU
+    Emacs. An MCU profile may therefore omit features, but where a
+    feature exists its semantics must match GNU's within the integer
+    range.
+
+* Rules
+
+Scope: rules 1, 2 and 5 to 8 apply to every profile. Rules 3 and 4 apply
+to LP64, W32-wide and W32-narrow. The mcu-core design document
+(Doc 254) may define corresponding rules for MCU profiles, for example with a
+uLisp-style two-word cell, and must say so explicitly.
+
+When the rules bind: from the moment the valrep stage 2 width census lands
+in a base, every new or changed site follows them, and every Doc 252
+activation stage applies them to the census sites it touches. Code
+already in the tree is not required to change before then.
+
+The helpers in rules 3 and 5 are emit-time helpers. They expand inline
+into the same instructions LP64 emits today, so they never become a
+runtime call and they move no row.
+
+1. *Width is a parameter.*
+   - Every size, shift, mask and constant derived from a width is written
+     in terms of the parameters above, through named constants generated
+     from one table.
+   - Never write "pointer-sized" for a value word.
+   - The table supplies =word-bits= and =fixnum-bits= separately. Derive
+     the signed fixnum endpoints from =fixnum-bits=.
+   - In LP64 the generated constants equal today's literals, so this has
+     no runtime cost.
+2. *Layouts record field kinds.*
+   - Every heap object layout table records, for each field, whether it
+     holds:
+     - a value word;
+     - a native pointer;
+     - a size or index;
+     - raw bytes.
+   - Its offset is computed from the field kinds.
+   - Changing =pointer-bits= therefore moves only native fields, and
+     changing =word-bits= moves only value fields.
+3. *One reference decoder.*
+   - Turning a value word into an address (=word - tag=) and back goes
+     through a single helper per direction, with tags always in the low
+     =tag-bits= bits.
+   - No other code depends on =pointer-bits=, and no code casts a word to
+     a pointer directly.
+   - On LP64 the helper is the identity arithmetic it is today, so it
+     costs nothing.
+   - On W32-wide the upper 32 bits of a reference word are zero.
+     On W32-narrow the entire reference word is 32 bits.
+   - This does *not* limit the LP64 heap: references above 4 GB remain
+     valid there.
+4. *Symbol displacements are bounded.*
+   - The symbol base displacement (tag 000) and the reserved status tag
+     (001) must fit every planned profile's address range.
+   - The admission check records the bound per profile.
+5. *Emitters use word operations.*
+   - Value arithmetic, tag tests, fixnum boxing and unboxing, and
+     overflow checks are emitted through word-op helpers, not through
+     instructions chosen ad hoc for 64-bit registers.
+   - A backend whose registers are narrower than =word-bits= (W32-wide
+     on i386 or armv7) lowers the word helpers to register pairs. The front end
+     does not change.
+6. *Identity carries the profile.*
+   - =nelisp-value-layout-version= encodes =profile-id= as well as the
+     layout revision.
+   - The .eln ABI hash, eln-cache directory, image and dump headers, and
+     prelink caches all key on it, so artifacts from different profiles
+     never load into each other.
+7. *The reader and compiler are cross-capable.*
+   - The reader, macroexpander and compiler front ends take the target
+     profile as an input, rather than reading the host's constants.
+   - This matters for fixnum range checks, constant folding and literal
+     encoding. It lets the full LP64 runtime act as a cross-compiler for
+     MCU profiles.
+8. *Lisp-visible behaviour is defined per profile, not per host.*
+   - =most-positive-fixnum= and related values come from the target
+     profile.
+   - A par row that depends on them states which profile its golden
+     belongs to.
+
+* What each future profile still needs (not designed here)
+
+- *W32-wide and W32-narrow:*
+  - i386 and armv7 assemblers and crt0;
+  - ELF32 and PE32 writers;
+  - the 32-bit syscall and OS layer;
+  - FFI calling conventions;
+  - pair-lowered 64-bit value arithmetic for W32-wide.
+- *MCU-16 and MCU-32:* everything in the mcu-core design document:
+  - targets and execution model;
+  - cell layout and GC;
+  - hardware primitives;
+  - the C-free toolchain;
+  - simulator-based gates.
+
+* Staging
+
+1. *Now (valrep stage 2):*
+   - adopt this document;
+   - add a pointer from Doc 252's Target section;
+   - census the sites that break rules 1-7 (categories, counts,
+     representative file:line);
+   - unify the LP64 paths around the width parameters and validate both
+     W32 parameter sets at compile time. Keep the current WORD encoding
+     and LP64 behaviour.
+   - land the parameter and shared definition commits first. Keep
+     reader, arithmetic, allocation, GC, FFI, dump and FX changes in
+     separate subsystem groups. Run the LP64 Ir and parity gate for
+     each group and keep its receipt.
+   - hold allocator and GC integration until gc-pause1's young
+     generation lands. Hold FX table integration until nc-stage5 lands.
+     Rebase the held groups onto the base containing their prerequisite
+     and rerun their checks.
+   - preserve allocation behaviour, object layouts and dump format.
+2. *Doc 252 activation stages:* every stage that touches a site in the
+   census applies rules 1-7 to that site and bumps the layout version as
+   Doc 252 already requires.
+3. *Before any new profile is implemented:* a dedicated design document
+   covering that profile (W32-wide, W32-narrow, or an MCU profile from the
+   mcu-core lane) is approved by the owner.
+
+* Open questions
+
+- Resolved on 2026-12-11. Choose W32-narrow for a low-memory 32-bit
+  host. An unspecified W32 build defaults to W32-wide.
+- MCU tag scheme and cell size. For example, does 8-bit AVR use 16-bit
+  words with a two-word cell like uLisp, or something else? The
+  mcu-core document decides.
+- Does the cross-compiler run inside nemacs as well as in the bare
+  runtime? Expected yes, since nemacs hosts the full LP64 runtime.

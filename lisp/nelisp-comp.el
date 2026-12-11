@@ -28,13 +28,25 @@ The emitter independently uses the ordered imports of its GNU ABI profile.")
     arities)
   "Primitive name to original arity, for the native compiler.")
 
-(defvar comp-eln-to-el-h (make-hash-table :test 'equal))
-(defvar comp-loaded-comp-units-h (make-hash-table :test 'equal :weakness 'value))
 (defvar comp-file-preloaded-p nil)
 (defvar comp-sanitizer-active nil)
 (defvar comp--\#$ "#$")
 
 (require 'comp)
+
+(define-hash-table-test 'nelisp-comp--lambda-equal #'equal #'sxhash-equal)
+
+(defun nelisp-comp--prepare-lambda-tables (&rest _)
+  "Use structural byte-function keys throughout the current GNU context."
+  ;; The standalone `equal' hash-table fast path compares byte-code
+  ;; functions by identity.  Relocations already use a custom comparator
+  ;; with structural equality, so two byte functions can share a relocation
+  ;; cell while still having separate registration fixups.  Route the two
+  ;; lambda tables through Lisp `equal' from the start of LAP spilling.
+  (setf (comp-ctxt-byte-func-to-func-h comp-ctxt)
+        (make-hash-table :test 'nelisp-comp--lambda-equal)
+        (comp-ctxt-lambda-fixups-h comp-ctxt)
+        (make-hash-table :test 'nelisp-comp--lambda-equal)))
 
 (defun nelisp-comp--probe-leaf ()
   17)
@@ -62,25 +74,16 @@ The emitter independently uses the ordered imports of its GNU ABI profile.")
   (let ((comp-running-batch-compilation t))
     (apply final arguments)))
 
-(defun nelisp-comp--record-probe ()
-  (let* ((stamp (nelisp--native-probe-stamp))
-         (temporary (make-temp-file "nelisp-probe-stamp-")))
-    (unwind-protect
-        (rename-file temporary stamp t)
-      (when (file-exists-p temporary) (delete-file temporary)))))
-
 (defun nelisp-comp--initialize-backend ()
   "Enable the backend after a successful probe in a compiler worker."
   (when (or (native-comp-available-p)
             (and (nelisp--native-loader-p)
                  (executable-find "ld")
-                 (condition-case nil (nelisp-comp--probe) (error nil))
-                 (progn
-                   (condition-case nil (nelisp-comp--record-probe) (file-error nil))
-                   t)))
+                 (condition-case nil (nelisp-comp--probe) (error nil))))
     (provide 'native-compile)
     t))
 
+(advice-add 'comp--spill-lap :before #'nelisp-comp--prepare-lambda-tables)
 (advice-add 'comp--final :around #'nelisp-comp--final-in-process)
 
 (provide 'nelisp-comp)

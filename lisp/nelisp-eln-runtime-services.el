@@ -247,9 +247,10 @@ afterward only if nothing new set it meanwhile.  Always returns nil."
     (signal 'wrong-type-argument (list 'natnump n)))
   (let ((saved-quit (bound-and-true-p quit-flag)))
     (when (boundp 'quit-flag) (setq quit-flag nil))
-    (dotimes (_ n) (nelisp-eln-runtime-services--unbind-1))
-    (when (and (boundp 'quit-flag) (null quit-flag) saved-quit)
-      (setq quit-flag saved-quit)))
+    (unwind-protect
+        (dotimes (_ n) (nelisp-eln-runtime-services--unbind-1))
+      (when (and (boundp 'quit-flag) (null quit-flag) saved-quit)
+        (setq quit-flag saved-quit))))
   nil)
 
 (defun nelisp-eln-runtime-services-helper-unwind-protect (handler)

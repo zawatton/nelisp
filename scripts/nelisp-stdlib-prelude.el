@@ -17,6 +17,9 @@
           (setq nelisp--autoload-queue
                 (cons (list 'function symbol (symbol-function symbol))
                       nelisp--autoload-queue)))
+        ;; Attach the definition before any advice sees `current-load-list'.
+        (if (and (boundp 'nelisp--lh-seg) (or load-file-name nelisp--lh-seg))
+            (nelisp--lh-fun symbol))
         ;; GNU Fdefalias: a `defalias-fset-function' (nadvice keeps advice
         ;; added before the definition this way) installs DEFINITION.
         (let ((hook (and (symbolp symbol)
@@ -24,10 +27,6 @@
           (if hook
               (funcall hook symbol definition)
             (fset symbol definition)))
-        ;; GNU Fdefalias attaches (defun . SYMBOL) to load-history while a
-        ;; file loads; outside a load this is one variable test.
-        (if (and (boundp 'nelisp--lh-seg) (or load-file-name nelisp--lh-seg))
-            (nelisp--lh-fun symbol))
         symbol))
 (fset 'provide
       (lambda (feature)
@@ -2888,27 +2887,34 @@ With UNQUOTED, the caller has ruled out a leading `/:' in the names."
                      (nth 5 (emacs-subr-extras--passwd user)))))
       (and home (nelisp--file-name-absolute-posix-p home) home))))
 
+(defun nelisp--expand-file-name-tilde (name)
+  "Replace the leading tilde in NAME using the environment or account database."
+  (let* ((end (or (string-search "/" name) (length name)))
+         (home (if (= end 1)
+                   (or (nelisp--file-name-environment-home)
+                       (and (fboundp 'user-uid)
+                            (nelisp--file-name-user-home (user-uid)))
+                       "/")
+                 (nelisp--file-name-user-home (substring name 1 end)))))
+    (when home
+      (let ((prefix (nelisp--file-name-trim-directory home)))
+        (unless (nelisp--file-name-absolute-posix-p prefix)
+          (let ((cwd (and (fboundp 'nelisp--syscall-readlink)
+                          (nelisp--syscall-readlink "/proc/self/cwd"))))
+            (setq prefix
+                  (nelisp--file-name-trim-directory
+                   (concat (or cwd "") "/" prefix)))))
+        (if (= end (length name)) (substring-no-properties prefix)
+          (concat prefix (substring name end)))))))
+
+(defun nelisp--file-name-tilde-p (name)
+  (and (stringp name) (> (length name) 0) (eq (aref name 0) ?~)))
+
 (defun nelisp--expand-file-name-posix (name base)
   (cond
    ((nelisp--file-name-absolute-posix-p name) name)
    ((and (> (length name) 0) (eq (aref name 0) ?~)
-         (let* ((end (or (string-search "/" name) (length name)))
-                (home (if (= end 1)
-                          (or (nelisp--file-name-environment-home)
-                              (and (fboundp 'user-uid)
-                                   (nelisp--file-name-user-home (user-uid)))
-                              "/")
-                        (nelisp--file-name-user-home (substring name 1 end)))))
-           (when home
-             (let ((prefix (nelisp--file-name-trim-directory home)))
-               (unless (nelisp--file-name-absolute-posix-p prefix)
-                 (let ((cwd (and (fboundp 'nelisp--syscall-readlink)
-                                 (nelisp--syscall-readlink "/proc/self/cwd"))))
-                   (setq prefix
-                         (nelisp--file-name-trim-directory
-                          (concat (or cwd "") "/" prefix)))))
-               (if (= end (length name)) (substring-no-properties prefix)
-                 (concat prefix (substring name end))))))))
+         (nelisp--expand-file-name-tilde name)))
    ((= (length name) 0) (nelisp--file-name-trim-directory base))
    ((= (length base) 0) (concat "./" name))
    (t
@@ -3005,22 +3011,97 @@ With UNQUOTED, the caller has ruled out a leading `/:' in the names."
             (concat base path)
           (concat base "/" path))))))
 
+(defvar nelisp--file-name-normalized-local nil
+  "Last unibyte relative name, its base, and their normalized local result.")
+
 (defun expand-file-name (path &optional base)
   "Convert PATH to an absolute, canonical file name relative to BASE.
 BASE defaults to the current buffer's `default-directory'.  Resolve dot
 components lexically, without following symbolic links."
-  (nelisp--expand-file-name-internal path base))
+  (let ((cached nelisp--file-name-normalized-local))
+    (or (and cached
+             (equal path (aref cached 0))
+             (not (multibyte-string-p path))
+             (let ((directory (or base default-directory)))
+               (and (equal directory (aref cached 1))
+                    (not (multibyte-string-p directory))))
+             (not (and (boundp 'system-type) (eq system-type 'windows-nt)))
+             (or (null file-name-handler-alist)
+                 (and (not search-spaces-regexp)
+                      (equal file-name-handler-alist nelisp--remote-file-name-handlers)
+                      (or (null nelisp--remote-file-name-encryption)
+                          (let ((ops (get 'epa-file-handler 'operations)))
+                            (and ops (not (memq 'expand-file-name ops)))))
+                      (or (null nelisp--remote-file-name-compression)
+                          (and (equal nelisp--remote-file-name-compression
+                                      nelisp--file-name-handler-compression-regexp)
+                               (nelisp--file-name-compression-excluded-p
+                                'expand-file-name)))))
+             ;; The normalized result has had its text properties removed.
+             (substring-no-properties (aref cached 2)))
+        (nelisp--expand-file-name-internal path base))))
 
 (defun nelisp--expand-file-name-internal (path base)
   "Expand PATH for file primitives without calling the public Lisp entry."
   (or (nelisp--expand-local-file-name path (or base default-directory))
       (nelisp--expand-file-name-dispatch path base)))
 
+(defvar nelisp--file-name-local-home-directory nil
+  "Last tilde directory, its clean expansion, and its HOME snapshot.")
+
 (defun nelisp--expand-local-file-name (path base)
   "Expand a clean path when the active handlers cannot affect expansion."
   (and (not (and (boundp 'system-type) (eq system-type 'windows-nt)))
        (nelisp--local-file-name-operation-p path base 'expand-file-name)
-       (nelisp--expand-clean-file-name path base)))
+       (or (nelisp--expand-clean-file-name path base)
+           ;; The cooked directory was checked before caching it. The raw
+           ;; path and handler registrations still need the proof above.
+           (let ((cached nelisp--file-name-local-home-directory))
+             (and cached (equal base (aref cached 0))
+                  (not (multibyte-string-p base))
+                  (boundp 'process-environment)
+                  (equal process-environment (aref cached 2))
+                  (nelisp--expand-clean-file-name path (aref cached 1))))
+           ;; The dispatcher already knows PATH's first character.
+           (and (stringp base) (eq (nelisp--string-search "~" base 0) 0)
+                (nelisp--expand-local-home-file-name path base)))))
+
+(defun nelisp--expand-local-tilde (name)
+  "Substitute a tilde in NAME when the result is a clean local name."
+  (when (and (not (multibyte-string-p name))
+             (not (nelisp--string-search "\0" name 0)))
+    (let ((expanded (nelisp--expand-file-name-tilde name)))
+      (and expanded
+           (not (multibyte-string-p expanded))
+           (not (nelisp--string-search "\0" expanded 0))
+           (not (nelisp--file-name-needs-normalization-p expanded))
+           (nelisp--non-remote-file-name-p expanded)
+           expanded))))
+
+(defun nelisp--expand-local-home-file-name (path directory)
+  "Expand a tilde in PATH or DIRECTORY after ruling out their raw handlers."
+  (when (stringp path)
+    (let* ((tilde-path (nelisp--file-name-tilde-p path))
+           (tilde-directory (nelisp--file-name-tilde-p directory))
+           (absolute (and tilde-directory (nelisp--expand-local-tilde directory)))
+           (home-environment nelisp--file-name-home-environment))
+      ;; A relative HOME is resolved against the process working directory,
+      ;; which can change in a child without any change to its environment.
+      (when (and absolute
+                 (or (= (length directory) 1) (eq (aref directory 1) ?/))
+                 (car home-environment)
+                 (nelisp--file-name-absolute-posix-p (cdr home-environment))
+                 (boundp 'process-environment)
+                 (equal process-environment (car home-environment)))
+        (setq nelisp--file-name-local-home-directory
+              (vector (copy-sequence directory) absolute
+                      (car home-environment))))
+      (when (and (or tilde-path tilde-directory) (or (not tilde-directory) absolute))
+        (or (nelisp--expand-clean-file-name
+             (if tilde-path (nelisp--expand-local-tilde path) path)
+             (or absolute directory "/"))
+            (and absolute (not tilde-path)
+                 (nelisp--expand-file-name-dispatch path absolute)))))))
 
 (defun nelisp--local-file-name-operation-p (path base operation &optional other)
   "Whether expansion and the supplied operations can bypass filename handlers."
@@ -3033,6 +3114,7 @@ components lexically, without following symbolic links."
 (defun nelisp--expand-file-name-dispatch (path base)
   (let* ((directory (or base default-directory))
          (first (and (stringp path) (> (length path) 0) (aref path 0)))
+         (normalized nil)
          (clean-absolute (and (eq first ?/) (equal path nelisp--file-name-clean-absolute)))
          (name
           (and first
@@ -3078,36 +3160,54 @@ components lexically, without following symbolic links."
                                            (not (nelisp--file-name-quoted-posix-p directory))
                                            (nelisp--file-name-compression-excluded-p
                                             'expand-file-name))))
-			 (let ((expanded (nelisp--expand-file-name-posix path directory)))
+                         (let ((expanded (nelisp--expand-file-name-posix path directory)))
                            (unless (nelisp--file-name-needs-normalization-p expanded)
                              expanded))))
                       ((and (not (eq first ?.)) (not (nelisp--string-search "/" path 0)))
                        (concat prefix path))
                       (t
                        (let ((result (concat prefix path)))
-			 (unless (nelisp--file-name-needs-normalization-p result)
+                         (if (nelisp--file-name-needs-normalization-p result)
+                             (setq normalized (nelisp--normalize-absolute-file-name result))
                            result))))))))))
     (if (and name
              (or (null file-name-handler-alist)
-                 (nelisp--local-file-name-operation-p
-                  path directory 'expand-file-name)
-                 ;; GNU fileio.c Fexpand_file_name consults the handlers for
-                 ;; NAME and DEFAULT-DIRECTORY; when neither has one (as for
-                 ;; ordinary local paths with e.g. `epa-file-handler'
-                 ;; registered), the plain expansion computed above is the
-                 ;; result.  `find-file-name-handler' keeps GNU's
-                 ;; `inhibit-file-name-handlers' and operation rules.
+                 (and (nelisp--local-file-name-operation-p
+                       path directory 'expand-file-name)
+                      (or (eq first ?/)
+                          (nelisp--non-remote-file-name-p name)))
                  (and (not (find-file-name-handler path 'expand-file-name))
-                      (not (find-file-name-handler directory 'expand-file-name)))
-                 (and nelisp--file-name-handler-local-registrations
-                      (equal file-name-handler-alist nelisp--file-name-handler-local-registrations)
-                      ;; DIRECTORY and NAME are absolute on this leg.  The
-                      ;; original input can only be quoted if it is NAME.
-                      (or (= (length directory) 1) (not (eq (aref directory 1) ?:)))
-                      (or (= (length name) 1) (not (eq (aref name 1) ?:)))
-                      (nelisp--file-name-compression-excluded-p 'expand-file-name))))
-        name
-      (nelisp--expand-file-name-slow path base file-name-handler-alist))))
+                      (not (find-file-name-handler directory 'expand-file-name))
+                      (or (eq first ?/)
+                          (not (find-file-name-handler name 'expand-file-name))))))
+        (progn
+          ;; The cache may outlive this handler set.  Certify every name even
+          ;; when no handler was registered on the call that filled it.
+          (when (and normalized
+                     (not (multibyte-string-p path))
+                     (nelisp--non-remote-file-name-p directory)
+                     (nelisp--non-remote-file-name-p name))
+            (setq nelisp--file-name-normalized-local
+                  (vector (copy-sequence path) (copy-sequence directory)
+                          (copy-sequence name))))
+          name)
+      (or (and (eq first ?~) (or (null directory) (equal directory "/"))
+               (not (and (boundp 'system-type) (eq system-type 'windows-nt)))
+               (not (nelisp--string-search "\0" path 0))
+               (not search-spaces-regexp)
+               (nelisp--local-path-misses-remote-handlers-p path 'expand-file-name)
+               ;; Tramp completion can match the root and call expansion
+               ;; again with itself inhibited. Keep that handler dispatch.
+               (let* ((root (or directory "/"))
+                      (handler (find-file-name-handler root 'expand-file-name)))
+                 (if handler
+                     (nelisp--expand-file-name-handler handler path root)
+                   (nelisp--expand-local-home-file-name path root))))
+          (and (eq first ?~) (stringp directory) (not (equal directory "/"))
+               (not (and (boundp 'system-type) (eq system-type 'windows-nt)))
+               (nelisp--local-file-name-operation-p path directory 'expand-file-name)
+               (nelisp--expand-local-home-file-name path directory))
+          (nelisp--expand-file-name-slow path base file-name-handler-alist)))))
 
 (defun nelisp--expand-file-name-general (path &optional base)
   ;; GNU fileio.c Fexpand_file_name: CHECK_STRING (name).
@@ -3342,12 +3442,33 @@ Return (FROM . TO).  STR, START, and END are used only for the
        ((= n1 n2) t)
        ((< n1 n2) (- (1+ n)))
        (t (1+ n))))))))
+(defvar nelisp--compare-case-cache nil
+  "Last buffer, case table epoch and comparison context.")
+
+(defvar nelisp--compare-case-table-owner nil
+  "The case table reader whose changes are covered by the case table epoch.")
+
 (defun nelisp--compare-case-context ()
   "Return the prepared upcase table and buffer multibyte flag for comparison."
-  (let ((table (nelisp--case-prepare-table)))
-    (when table
-      (cons (nelisp-casetab--get-extra-slot table 0)
-            (nelisp--case-multibyte-p)))))
+  (if (and nelisp--compare-case-table-owner
+           (eq (symbol-function 'current-case-table) nelisp--compare-case-table-owner))
+      (let* ((buffer (current-buffer))
+             (multibyte (nelisp--buffer-multibyte-p buffer))
+             (cached nelisp--compare-case-cache))
+        (if (and cached (eq (aref cached 0) buffer)
+                 (eql (aref cached 1) nelisp-casetab--epoch)
+                 (eq (cdr (aref cached 2)) multibyte))
+            (aref cached 2)
+          (let ((table (nelisp--case-prepare-table)))
+            (when table
+              (let ((context (cons (nelisp-casetab--get-extra-slot table 0) multibyte)))
+                (setq nelisp--compare-case-cache
+                      (vector buffer nelisp-casetab--epoch context))
+                context)))))
+    (let ((table (nelisp--case-prepare-table)))
+      (when table
+        (cons (nelisp-casetab--get-extra-slot table 0)
+              (nelisp--case-multibyte-p))))))
 
 (defun nelisp--alist-get-slow (key alist &optional default _remove testfn)
   "Delegate of the native `alist-get' for a TESTFN other than nil, `eq' or `equal'.
@@ -10346,14 +10467,23 @@ replacing the elements in the beginning of the constant-vector."
         (nelisp--closure-make
          (cons 'closure (cons (if (consp env) (reverse env) env)
                               (cons args forms))))))))
-;; GNU C commands implemented by the editor port can provide their
-;; interactive specs separately from their bodies.  Use the actual function
-;; object so fset, aliases and callers holding a saved definition agree.
+;; An intrinsic interactive spec belongs to the function object. A vector
+;; holds the public owners and shared implementation bindings of imported
+;; GNU C specs. The live object lookup keeps registrations tied to the
+;; definition that was actually installed.
 (defvar nelisp--command-implementation-specs nil)
 
-(defun nelisp--command-implementation-spec (function)
-  (and nelisp--command-implementation-specs
-       (gethash function nelisp--command-implementation-specs)))
+(defun nelisp--command-implementation-spec (function &optional name)
+  (let ((entry (and nelisp--command-implementation-specs
+                    (gethash function nelisp--command-implementation-specs))))
+    (if (vectorp entry)
+        (let ((owners (aref entry 0)) (providers (aref entry 1)) spec provider)
+          (while (and name (symbolp name) (null spec))
+            (setq spec (cdr (assq name owners))
+                  provider (or provider (memq name providers))
+                  name (symbol-function name)))
+          (or spec (unless provider (cdar owners))))
+      entry)))
 
 (defun nelisp--command-oclosure-p (function)
   (and (> (length function) 4)
@@ -10372,7 +10502,7 @@ replacing the elements in the beginning of the constant-vector."
             (setq prop (get name 'interactive-form)
                   name (symbol-function name)))
           (or prop
-              (nelisp--command-implementation-spec fun)
+              (nelisp--command-implementation-spec fun cmd)
               (cond
                ((or (nelisp--closure-p fun) (byte-code-function-p fun))
                 (cond
@@ -21219,9 +21349,9 @@ If FUNC is a function alias, return the function alias chain."
 (unless (fboundp 'native-comp-available-p)
   (defun native-comp-available-p ()
     "Return non-nil if native compilation support is built-in."
-    (or (featurep 'native-compile)
-        (and (fboundp 'nelisp--native-probe-stamped-p)
-             (nelisp--native-probe-stamped-p)))))
+    ;; A leaf probe verifies the loader, but does not establish general
+    ;; compiler support. Only a compiler worker enables the GNU driver.
+    (featurep 'native-compile)))
 ;; GNU 31.1 subr.el error-object accessors (verbatim, guarded); GNU ert.el's
 ;; `should-error' calls `error-has-type-p'.
 (unless (fboundp 'error-type-p)
@@ -21765,6 +21895,13 @@ gone rather than merely made faster."
 (unless (boundp 'float-output-format)
   (defvar float-output-format nil
     "Format descriptor for printing floats, or nil for round-trip notation."))
+
+;; Start both the reader and the artifact runtime with GNU print.c defaults.
+(defvar print-quoted t)
+(defvar print-gensym nil)
+(defvar print-integers-as-characters nil)
+(defvar print-charset-text-property 'default)
+(defvar print-unreadable-function nil)
 
 (defun nelisp--prn-reader-macro-abbrev (lst escape &optional memo)
   (when (and print-quoted (consp lst) (symbolp (car lst))
@@ -25661,6 +25798,118 @@ See the Doc-comment above for the dropped file-name-handler dispatch."
               21 (or (file-name-directory full) ".") 2))))))
 (unless (fboundp 'delete-file)
   (defun delete-file (filename &optional _trash) (nelisp--syscall-path 87 filename) nil))
+(defun nelisp--file-errno-message (errno)
+  "Return the OS message for ERRNO, including during early bootstrap."
+  (or (and (fboundp 'ptr-call) (fboundp 'require)
+           (ignore-errors
+             (require 'nl-ffi)
+             (let ((handle (nl-ffi--dlopen
+                            (if (eq system-type 'darwin) "libSystem.B.dylib" "libc.so.6"))))
+               (unwind-protect
+                   (let ((address (nl-ffi--dlsym handle "strerror")))
+                     (when (> address 0)
+                       (nl-ffi-get-string (ptr-call address errno 0 0 0 0 0))))
+                 (nl-ffi--call-checked 'nelisp--file-errno-message "dlclose" handle)))))
+      ;; A static Linux reader may have no dynamic loader.  These are the
+      ;; C-locale glibc strerror strings indexed by Linux errno.
+      (and (eq system-type 'gnu/linux) (<= 0 errno 133)
+           (aref '[
+            "Success" "Operation not permitted"
+            "No such file or directory" "No such process"
+            "Interrupted system call" "Input/output error"
+            "No such device or address" "Argument list too long"
+            "Exec format error" "Bad file descriptor"
+            "No child processes" "Resource temporarily unavailable"
+            "Cannot allocate memory" "Permission denied"
+            "Bad address" "Block device required"
+            "Device or resource busy" "File exists"
+            "Invalid cross-device link" "No such device"
+            "Not a directory" "Is a directory"
+            "Invalid argument" "Too many open files in system"
+            "Too many open files" "Inappropriate ioctl for device"
+            "Text file busy" "File too large"
+            "No space left on device" "Illegal seek"
+            "Read-only file system" "Too many links"
+            "Broken pipe" "Numerical argument out of domain"
+            "Numerical result out of range" "Resource deadlock avoided"
+            "File name too long" "No locks available"
+            "Function not implemented" "Directory not empty"
+            "Too many levels of symbolic links" nil
+            "No message of desired type" "Identifier removed"
+            "Channel number out of range" "Level 2 not synchronized"
+            "Level 3 halted" "Level 3 reset"
+            "Link number out of range" "Protocol driver not attached"
+            "No CSI structure available" "Level 2 halted"
+            "Invalid exchange" "Invalid request descriptor"
+            "Exchange full" "No anode"
+            "Invalid request code" "Invalid slot"
+            nil "Bad font file format"
+            "Device not a stream" "No data available"
+            "Timer expired" "Out of streams resources"
+            "Machine is not on the network" "Package not installed"
+            "Object is remote" "Link has been severed"
+            "Advertise error" "Srmount error"
+            "Communication error on send" "Protocol error"
+            "Multihop attempted" "RFS specific error"
+            "Bad message" "Value too large for defined data type"
+            "Name not unique on network" "File descriptor in bad state"
+            "Remote address changed" "Can not access a needed shared library"
+            "Accessing a corrupted shared library" ".lib section in a.out corrupted"
+            "Attempting to link in too many shared libraries" "Cannot exec a shared library directly"
+            "Invalid or incomplete multibyte or wide character" "Interrupted system call should be restarted"
+            "Streams pipe error" "Too many users"
+            "Socket operation on non-socket" "Destination address required"
+            "Message too long" "Protocol wrong type for socket"
+            "Protocol not available" "Protocol not supported"
+            "Socket type not supported" "Operation not supported"
+            "Protocol family not supported" "Address family not supported by protocol"
+            "Address already in use" "Cannot assign requested address"
+            "Network is down" "Network is unreachable"
+            "Network dropped connection on reset" "Software caused connection abort"
+            "Connection reset by peer" "No buffer space available"
+            "Transport endpoint is already connected" "Transport endpoint is not connected"
+            "Cannot send after transport endpoint shutdown" "Too many references: cannot splice"
+            "Connection timed out" "Connection refused"
+            "Host is down" "No route to host"
+            "Operation already in progress" "Operation now in progress"
+            "Stale file handle" "Structure needs cleaning"
+            "Not a XENIX named type file" "No XENIX semaphores available"
+            "Is a named type file" "Remote I/O error"
+            "Disk quota exceeded" "No medium found"
+            "Wrong medium type" "Operation canceled"
+            "Required key not available" "Key has expired"
+            "Key has been revoked" "Key was rejected by service"
+            "Owner died" "State not recoverable"
+            "Operation not possible due to RF-kill" "Memory page has hardware error"]
+                 errno))
+      (or (cdr (assq errno '((1 . "Operation not permitted")
+                            (2 . "No such file or directory")
+                            (5 . "Input/output error")
+                            (13 . "Permission denied")
+                            (17 . "File exists")
+                            (18 . "Invalid cross-device link")
+                            (20 . "Not a directory")
+                            (21 . "Is a directory")
+                            (22 . "Invalid argument")
+                            (28 . "No space left on device")
+                            (30 . "Read-only file system")
+                            (31 . "Too many links"))))
+          (cond
+           ((= errno (if (eq system-type 'darwin) 66 39)) "Directory not empty")
+           ((= errno (if (eq system-type 'darwin) 63 36)) "File name too long")
+           ((= errno (if (eq system-type 'darwin) 62 40)) "Too many levels of symbolic links")
+           (t (format "Unknown error %d" errno))))))
+
+(defun nelisp--signal-file-errno (operation status paths)
+  "Signal the file condition for OPERATION on PATHS and negative STATUS."
+  (let ((message (nelisp--file-errno-message (- status))))
+    (if (= status -17)
+        (signal 'file-already-exists (cons message paths))
+      (signal (cond ((= status -2) 'file-missing)
+                    ((memq status '(-1 -13)) 'permission-denied)
+                    (t 'file-error))
+              (cons operation (cons message paths))))))
+
 (defun nelisp--delete-directory-recursive (path)
   (let ((names (nelisp--readdir-scan-raw
                 (or (nelisp--syscall-readdir-names path t) "") t t)))
@@ -25669,18 +25918,23 @@ See the Doc-comment above for the dropped file-name-handler dispatch."
         (nelisp--delete-directory-recursive
          (expand-file-name name path))))
     (let ((rc (nelisp--syscall-path 84 path)))
-      (unless (= rc 0)
-        (nelisp--syscall-path 87 path)))))
+      (cond
+       ((= rc -20)
+        (let ((removed (nelisp--syscall-path 87 path)))
+          (when (< removed 0)
+            (nelisp--signal-file-errno "Removing old name" removed (list path)))))
+       ((< rc 0)
+        (nelisp--signal-file-errno "Removing directory" rc (list path)))))))
+
 (unless (fboundp 'delete-directory)
   (defun delete-directory (directory &optional recursive _trash)
     (nelisp--check-string directory)
-    (unless (or recursive (file-directory-p (expand-file-name directory)))
-      (signal 'file-missing
-              (list "Removing directory" "No such file or directory"
-                    (expand-file-name directory))))
-    (if recursive
-        (nelisp--delete-directory-recursive directory)
-      (nelisp--syscall-path 84 directory))
+    (let ((path (directory-file-name (expand-file-name directory))))
+      (if recursive
+          (nelisp--delete-directory-recursive path)
+        (let ((rc (nelisp--syscall-path 84 path)))
+          (when (< rc 0)
+            (nelisp--signal-file-errno "Removing directory" rc (list path))))))
     nil))
 ;; `void-variable' on the ~80-file census (many hits,
 ;; ../nelisp-agent/lisp/nl-agent-task-eval.el:301/373: `(directory-files
@@ -26034,29 +26288,12 @@ Windows drive path keeps `C:', and a relative path stays relative."
       (nreverse out)))
   (defun make-directory (dir &optional parents)
     (nelisp--check-string dir)
-    (if parents
-        ;; Ancestors may already exist; only the final component's failure
-        ;; is worth reporting, and even that is fine when it exists.
-        (let ((paths (nelisp--make-directory-prefixes dir)))
-          (while paths
-            (let ((rc (nelisp--make-directory-1 (car paths))))
-              (when (and (null (cdr paths)) (< rc 0)
-                         (not (file-directory-p (car paths))))
-                (signal 'file-error
-                        (list "Creating directory" "No such file or directory"
-                              dir))))
-            (setq paths (cdr paths))))
-      ;; Emacs distinguishes the two failures, and so does the errno the
-      ;; substrate hands back: -EEXIST is `file-already-exists', anything
-      ;; else (a missing parent, a permission refusal) is `file-error'.
-      (let ((rc (nelisp--make-directory-1 dir)))
-        (when (< rc 0)
-          (if (= rc -17)
-              (signal 'file-already-exists
-                      (list "Creating directory" "File exists" dir))
-            (signal 'file-error
-                    (list "Creating directory" "No such file or directory"
-                          dir))))))
+    (setq dir (expand-file-name dir))
+    (dolist (path (if parents (nelisp--make-directory-prefixes dir) (list dir)))
+      (let ((rc (nelisp--make-directory-1 path)))
+        (when (and (< rc 0)
+                   (not (and parents (= rc -17) (file-directory-p path))))
+          (nelisp--signal-file-errno "Creating directory" rc (list path)))))
     nil))
 
 ;; `kill-emacs' -- terminate the process now (v1.2.0 parity gap 3).  The
@@ -26099,13 +26336,11 @@ Windows drive path keeps `C:', and a relative path stays relative."
                (file-exists-p (expand-file-name newname)))
       (signal 'file-already-exists
               (list "File already exists" (expand-file-name newname))))
-    (let ((rc (nelisp--syscall-path2 82 file newname)))
-      (unless (= rc 0)
-        ;; `file-missing' with Emacs's three fields, not an `error' string:
-        ;; a handler can match on the condition and read the name out of it.
-        (signal 'file-missing
-                (list "Renaming" "No such file or directory"
-                      (expand-file-name file) (expand-file-name newname)))))
+    (let* ((source (expand-file-name file))
+           (target (expand-file-name newname))
+           (rc (nelisp--syscall-path2 82 source target)))
+      (when (< rc 0)
+        (nelisp--signal-file-errno "Renaming" rc (list source target))))
     nil))
 (unless (fboundp 'copy-file)
   (defun copy-file (file newname &optional ok-if-already-exists keep-time
@@ -26149,17 +26384,16 @@ through an undecoded unibyte buffer, so every byte value survives.
       (when (and (not ok-if-already-exists) (file-exists-p dst))
         (signal 'file-already-exists (list "File already exists" dst)))
       (unless (file-exists-p src)
-        (signal 'file-missing
-                (list "Copying file" "No such file or directory" src dst)))
+        (let ((rc (if (fboundp 'nelisp--syscall-stat-field)
+                      (nelisp--syscall-stat-field src 24)
+                    -2)))
+          (when (< rc 0)
+            (nelisp--signal-file-errno "Opening input file" rc (list src)))))
       (when (file-directory-p src)
         (signal 'file-error (list "Copying file" "Is a directory" src dst)))
       (when (or (string= src dst)
                 (and (file-exists-p dst) (file-equal-p src dst)))
         (signal 'file-error (list "Input and output files are the same" src dst)))
-      (let ((dir (file-name-directory dst)))
-        (when (and dir (not (file-directory-p dir)))
-          (signal 'file-missing
-                  (list "Copying file" "No such file or directory" src dst))))
       (with-temp-buffer
         (set-buffer-multibyte nil)
         (insert-file-contents-literally src)
@@ -26177,7 +26411,8 @@ through an undecoded unibyte buffer, so every byte value survives.
       (nelisp--syscall-path 87 linkname))     ; unlink existing, if any
     (let ((rc (nelisp--syscall-path2 88 target linkname)))
       (unless (= rc 0)
-        (error "make-symbolic-link: rc=%S %s -> %s" rc target linkname)))
+        (nelisp--signal-file-errno
+         "Making symbolic link" rc (list target (expand-file-name linkname)))))
     nil))
 (unless (fboundp 'file-executable-p)
   (defun file-executable-p (filename)
@@ -27121,7 +27356,7 @@ on a DOS/Windows machine, it returns FILENAME in expanded form."
 (unless (fboundp 'format-time-string)
   (fset 'format-time-string #[769 "\2;\204\f\0\300\301\302\5D\"\210\1\250?\205\25\0\303\2!\211\203\36\0\211@\202\37\0\2\1\203(\0\1A\202)\0\304\305\4!\306\3\2\"\307\310\6\11!\2\6\6\6\6\311\6\68\312\313\314&\10\207" [signal wrong-type-argument stringp nelisp--tf-timespec 0 nelisp--tf-zone nelisp--tf-localtime nelisp--tf-run nelisp--tf-plan 7 nil 122 -1] 17 "Use FORMAT-STRING to format the time value TIME in ZONE.\n\n(fn FORMAT-STRING &optional TIME ZONE)"]))
 (unless (fboundp 'current-time-string)
-  (fset 'current-time-string #[512 "\303\2!\304\1\305\4!\"\10\306\28\307\\\310\246\211\311W\203\34\0\211\310\\\262\1H\312\11\3A@SH\313\48\314W\2030\0\315\2021\0\312\316\313\6\68!\312\n\307\6\108H\317\n\320\6\n8H\317\n\321\6\f8H\312\316\6\15@!\260\15\207" [nelisp--tf-wday-abbr nelisp--tf-mon-abbr nelisp--tf-d2 nelisp--tf-seconds nelisp--tf-localtime nelisp--tf-zone 3 4 7 0 " " 2 10 "  " number-to-string ":" 5 6] 18 "Return the current local time, as a human-readable string.\n\n(fn &optional SPECIFIED-TIME ZONE)"]))
+  (fset 'current-time-string #[512 "\305\2!\306\1\307\4!\"\211@\310\28\10\311\48\312\\\313\246\211\314W\203!\0\211\313\\\262\1H\315\11\5A@SH\315\n\5H\315\13\312\6\n8H\316\13\317\6\f8H\316\13\320\6\168H\315\6\15\321Y\203g\0\6\15\322X\203g\0\f\6\16\321ZH\206k\0\f\6\16\321Z\323\6\20!I\202k\0\323\6\16!\260\15\207" [nelisp--tf-wday-abbr nelisp--tf-mon-abbr nelisp--tf-sp2 nelisp--tf-d2 nelisp--tf-ycache nelisp--tf-seconds nelisp--tf-localtime nelisp--tf-zone 2 3 4 7 0 " " ":" 5 6 1000 9999 number-to-string] 22 "Return the current local time, as a human-readable string.\n\n(fn &optional SPECIFIED-TIME ZONE)"]))
 (unless (fboundp 'current-time-zone)
   (fset 'current-time-zone #[512 "\300\2!\301\2!\302\2\2\"\303\18\211@\304\28\211G\305U\203T\0\306\2!\211\307\245\1\307\246\4\305W\203,\0\310\202-\0\311\312\3!\2\305U\204P\0\312\3\313\245!\3\313\246\305U\204K\0\312\4\313\246!\202L\0\314P\202Q\0\314Q\266\204\1\1D\207" [nelisp--tf-seconds nelisp--tf-zone nelisp--tf-localtime 7 2 0 abs 3600 "-" "+" nelisp--tf-pad2 60 ""] 17 "Return the offset and name for the local time zone as (OFFSET NAME).\n\n(fn &optional SPECIFIED-TIME ZONE)"]))
 ;;; END GENERATED nelisp-timefns
@@ -29183,7 +29418,7 @@ function with `&rest' args, or `unevalled' for a special form."
      ((subrp fun) (nelisp--commandp-no-slot function fun nil)))))
 
 (defun nelisp--commandp-no-slot (original function oclosure)
-  (or (and (nelisp--command-implementation-spec function) t)
+  (or (and (nelisp--command-implementation-spec function original) t)
       (progn
         (while (and original (symbolp original))
           (when (get original 'interactive-form)
@@ -29192,20 +29427,6 @@ function with `&rest' args, or `unevalled' for a special form."
         (and oclosure (interactive-form function) t))))
 
 (defconst nelisp--commandp-keys [interactive-form interactive lambda autoload])
-
-(unless (fboundp 'commandp)
-  (defun commandp (function &optional for-call-interactively)
-    "Return non-nil if FUNCTION makes provisions for interactive calling.
-A symbol is a command if its function definition is a command.
-If FOR-CALL-INTERACTIVELY is non-nil, exclude keyboard macros."
-    (let ((answer (if (fboundp 'nelisp--commandp-tagged)
-                      (nelisp--commandp-tagged function for-call-interactively
-                                               nelisp--command-implementation-specs
-                                               nelisp--commandp-keys)
-                    0)))
-      (if (eq answer 0)
-          (nelisp--commandp-reference function for-call-interactively)
-        answer))))
 
 ;; ---- Doc 22 reader-core gap fix A9 + with-output-to-string ----
 ;;
@@ -35244,6 +35465,8 @@ alone.  An untouched bootstrap stays lazy until its first API call."
       (let ((table (standard-case-table)))
         (puthash (current-buffer) table nelisp-casetab--buffer-tables)
         table)))
+
+(setq nelisp--compare-case-table-owner (symbol-function 'current-case-table))
 
 (defun set-case-table (table)
   "Select TABLE as the case table of the current buffer.

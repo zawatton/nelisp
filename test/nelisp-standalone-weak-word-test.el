@@ -197,6 +197,24 @@
     (should (= (if (memq mark '(1 4)) 1 0)
                (nelisp-weak-word-test--call 'nl_gc_weak_owner_live #x400008)))))
 
+(ert-deftest nelisp-weak-word-image-endpoint-needs-current-mark ()
+  (dolist (word '(#x300022 #x300026))
+    (nelisp-weak-word-test--fixture)
+    ;; Observe the fallback without needing a full image in this fixture.
+    (let ((nelisp-weak-word-test--functions
+           (cons '(nl_gc_weak_mark_word (word) (seq (ptr-write-u64 #x1800 0 16) 1))
+                 nelisp-weak-word-test--functions)))
+      (let ((live (nelisp-weak-word-test--call 'nl_gc_weak_survives word)))
+        (should (= live 0))
+        (should (= 1 (nelisp-weak-word-test--call 'nl_gc_weak_mark_endpoint
+                                                 word live #x300000 #x301000))))
+      (let ((live (nelisp-weak-word-test--call 'nl_gc_weak_survives word)))
+        (should (= live 1))
+        (should (= 0 (nelisp-weak-word-test--call 'nl_gc_weak_mark_endpoint
+                                                 word live #x300000 #x301000))))
+      (should (= 1 (nelisp-weak-word-test--call 'nl_gc_weak_mark_endpoint
+                                               #x40020e 1 #x300000 #x301000))))))
+
 (ert-deftest nelisp-weak-word-all-weakness-modes ()
   (nelisp-weak-word-test--fixture)
   ;; Root states: neither, value only, key only, both. These are the GNU

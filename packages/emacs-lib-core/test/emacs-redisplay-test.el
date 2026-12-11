@@ -3710,6 +3710,9 @@ buffer char at the overlay's start position."
     (should (memq 'emacs-redisplay--shift-row-positions registered))
     (should (memq 'emacs-redisplay--mode-line-point-codes registered))
     (should (memq 'emacs-redisplay--ml-update-line-index-after-change
+                  registered))
+    ;; Cursor-only numbered redisplay invokes this on the first line move.
+    (should (memq 'emacs-redisplay--refresh-cursor-only-numbered-rows
                   registered))))
 
 (ert-deftest emacs-redisplay-test-public-simple-eval-fast-path-preserves-properties-and-freshness ()

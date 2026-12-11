@@ -2942,32 +2942,34 @@ nil, in which case SET is its category set."
           (setq pairs (cdr pairs)))))
     matched))
 
+(defsubst emacs-edit--word-boundary-between-p (left right)
+  "Return whether the adjacent word characters LEFT and RIGHT separate.
+Word-separating categories apply within scripts and word-combining
+categories apply across scripts."
+  ;; ASCII is one script with neither of the default separating categories.
+  (unless (and (< left 128) (< right 128)
+               (equal word-separating-categories '((?H . ?K))))
+    (let ((lcode (emacs-edit--word-data-code left))
+          (rcode (emacs-edit--word-data-code right)))
+      (cond
+       ;; Generated GNU data: script identity and categories are exact.
+       ((and lcode rcode)
+        (if (= (ash lcode -4) (ash rcode -4))
+            (emacs-edit--word-category-match-p left right word-separating-categories)
+          (not (emacs-edit--word-category-match-p left right word-combining-categories))))
+       ;; No data: use the runtime tables when they are populated.
+       ((and (boundp 'char-script-table) (char-table-p char-script-table)
+             (fboundp 'char-category-set)
+             (not (get 'char-category-set 'emacs-stub-bulk))
+             (aref char-script-table left))
+        (if (eq (aref char-script-table left) (aref char-script-table right))
+            (emacs-edit--word-category-match-p left right word-separating-categories)
+          (not (emacs-edit--word-category-match-p left right word-combining-categories))))))))
+
 (defun emacs-edit--word-boundary-p (position)
-  "Return whether adjacent word characters separate at POSITION.
-GNU `word_boundary_p' (syntax.c): within one script only
-`word-separating-categories' break a word; across scripts a break is
-the rule unless `word-combining-categories' matches."
-  (let ((left (char-before position))
-        (right (char-after position)))
-    ;; ASCII is one script with neither of the default separating categories.
-    (unless (and (< left 128) (< right 128)
-                 (equal word-separating-categories '((?H . ?K))))
-      (let ((lcode (emacs-edit--word-data-code left))
-            (rcode (emacs-edit--word-data-code right)))
-        (cond
-         ;; Generated GNU data: script identity and categories are exact.
-         ((and lcode rcode)
-          (if (= (ash lcode -4) (ash rcode -4))
-              (emacs-edit--word-category-match-p left right word-separating-categories)
-            (not (emacs-edit--word-category-match-p left right word-combining-categories))))
-         ;; No data: use the runtime tables when they are populated.
-         ((and (boundp 'char-script-table) (char-table-p char-script-table)
-               (fboundp 'char-category-set)
-               (not (get 'char-category-set 'emacs-stub-bulk))
-               (aref char-script-table left))
-          (if (eq (aref char-script-table left) (aref char-script-table right))
-              (emacs-edit--word-category-match-p left right word-separating-categories)
-            (not (emacs-edit--word-category-match-p left right word-combining-categories)))))))))
+  "Return whether adjacent word characters separate at POSITION."
+  (emacs-edit--word-boundary-between-p (char-before position)
+                                       (char-after position)))
 
 (defun emacs-edit--word-no-fields-p ()
   "Return non-nil when the current buffer cannot have fields.
@@ -3037,7 +3039,6 @@ has no `field' property, so field constraints leave motion unchanged."
 ARG defaults to one.  Word boundaries follow the current syntax table,
 script categories, and `find-word-boundary-function-table'.  Return t
 if all requested words were traversed, nil at a buffer or field edge."
-    (interactive "p")
     (let ((count (or arg 1)))
       (unless (fixnump count)
         (signal 'wrong-type-argument (list 'fixnump count)))
@@ -3130,7 +3131,6 @@ Runs the native scan with the global property flag cleared when the current
 buffer has no text-property intervals and no overlays.  Overlays live only in
 the buffer record (`nelisp-buffer-overlays', an interval tree or nil), not in
 the emacs-buffer sidecar; text properties are checked in both stores."
-  (interactive "p")
   (let ((ext (gethash (current-buffer) emacs-buffer--state)))
     ;; Bind only when the global flag is set: binding an already-nil flag would
     ;; drop a first-property write made during the call at unbind.

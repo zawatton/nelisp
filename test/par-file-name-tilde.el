@@ -1,0 +1,62 @@
+;;; par-file-name-tilde.el --- Tilde expansion with Tramp loaded -*- lexical-binding: t; -*-
+
+(require 'tramp)
+
+(defun par-tilde-show (label value)
+  (prin1 (list label value))
+  (terpri))
+
+(defun par-tilde-handler (operation name directory)
+  (par-tilde-show 'handled (list operation name directory))
+  "/par-tilde-handler/result")
+
+(let ((process-environment (copy-sequence process-environment))
+      (default-directory "~/proj/"))
+  (setenv "HOME" "/par-tilde-one")
+  (par-tilde-show 'tilde-directory (expand-file-name "sub/a.el"))
+  (par-tilde-show 'normalize-after-tilde (expand-file-name "sub/../a.el"))
+  (par-tilde-show 'tilde-argument (expand-file-name "sub/a.el" "~/proj/"))
+  (par-tilde-show 'tilde-alone (expand-file-name "~"))
+  (par-tilde-show 'known-user (expand-file-name "~root/proj/a.el"))
+  (par-tilde-show 'named-directory (expand-file-name "a.el" "~root/proj/"))
+  (par-tilde-show 'unknown-user (expand-file-name "~par-tilde-no-such-user/a.el"))
+  (setenv "HOME" "/par-tilde-two")
+  (par-tilde-show 'home-changed (expand-file-name "sub/a.el"))
+  (let ((default-directory nil))
+    (par-tilde-show 'nil-directory (expand-file-name "~/x"))
+    (par-tilde-show 'nil-directory-relative (expand-file-name "x")))
+  (let ((default-directory nil)
+        (file-name-handler-alist
+         (cons '("\\`/\\'" . par-tilde-handler) file-name-handler-alist)))
+    (par-tilde-show 'root-handler (expand-file-name "~/x")))
+  (let ((file-name-handler-alist
+         (cons '("\\`/par-tilde-two/x\\'" . par-tilde-handler)
+               file-name-handler-alist)))
+    (par-tilde-show 'expanded-handler (expand-file-name "~/x")))
+  (let ((file-name-handler-alist
+         (cons '("\\`~/x\\'" . par-tilde-handler)
+               file-name-handler-alist)))
+    (par-tilde-show 'raw-handler (expand-file-name "~/x")))
+  (setenv "HOME" "/ssh:par-tilde.invalid:/home")
+  (par-tilde-show 'remote-directory (expand-file-name "sub/a.el"))
+  (par-tilde-show 'remote-argument (expand-file-name "sub/a.el" "~/proj/")))
+
+(let ((root (make-temp-file "par-tilde-" t))
+      (process-environment (copy-sequence process-environment)))
+  (unwind-protect
+      (let* ((directory (concat root "/proj/"))
+             (file (concat root "/x"))
+             (actual (concat (file-truename root) "/x")))
+        (make-directory (concat directory "inside/") t)
+        (write-region "" nil file nil 'silent)
+        (make-symbolic-link "proj/inside" (concat root "/link"))
+        (setenv "HOME" root)
+        (let ((default-directory "~/proj/"))
+          (par-tilde-show 'truename-tilde (equal (file-truename "~/x") actual))
+          (par-tilde-show 'truename-absolute (equal (file-truename file) actual))
+          (par-tilde-show 'truename-home (equal (file-truename "~")
+                                              (directory-file-name (file-truename root))))
+          (par-tilde-show 'truename-link-parent
+                          (equal (file-truename "~/link/../x")
+                                 (concat (file-truename root) "/proj/x")))))
+    (delete-directory root t)))

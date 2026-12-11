@@ -170,6 +170,8 @@ the Lisp watcher registry."
                   (error nil))))
       (setq system-name name)
       (put 'system-name 'nemacs-cached-value name)))
+  (when (fboundp 'emacs-subr-extras-initialize-user-identity)
+    (emacs-subr-extras-initialize-user-identity))
   t)
 
 (defconst nemacs-runtime-dump--batch-fx-names
@@ -189,6 +191,12 @@ the Lisp watcher registry."
     emacs-keymap-builtins--description-events emacs-keymap-keymap-prompt
     emacs-load--artifact-source-char-at
     emacs-load--artifact-source-skip-ws-comments
+    ;; Prepare the load entry and its native swap helpers before user init.
+    load nelisp--load-resolved-file emacs-load--try-eln emacs-load--find-eln
+    emacs-load--load-eln emacs-load--eln-cache-dirs
+    emacs-load--eln-name emacs-load--eln-source-identity native-elisp-load
+    emacs-load--eln-source emacs-load--eln-stems emacs-load--eln-directory-stamp
+    emacs-cc-comp-2--leaf-stamp emacs-cc-comp-2--publish
     emacs-process-posix-spawn-discard files--last-extension-dot make-list
     mode-line-eol-desc mode-line-frame-control mode-line-window-control
     nelisp--apropos-filter nelisp--compare-case-context
@@ -197,13 +205,18 @@ the Lisp watcher registry."
     rx--to-expr rx-to-string ucs-names unibyte-char-to-multibyte
     ;; Original dumped bodies still compiling in public init and fxi on r95.
     emacs-cc-coding-3--japanese-spec emacs-cc-coding-4--attrs
-    emacs-cc-coding-4--attr window-parameter)
+    emacs-cc-coding-4--attr window-parameter
+    ;; The first Japanese language switch calls these dumped definitions.
+    emacs-cc-charset--encode-fn use-cjk-char-width-table set-charset-priority
+    set-default-coding-systems emacs-cc-charset--fm-ref
+    emacs-cc-chartab-1--uncompress-at)
   "Dump-resident first-call compiles traced on public batch workloads.
 The sample loads cl-lib, rx, help, files, cl-extra, help-fns, find-func
 and tabulated-list, then exercises list deletion, argument help and rx
 character alternatives.  The init profile adds original dumped bodies
 seen during public Org, Evil, Magit Section, Transient, CC Mode, Python,
-Tramp, Flycheck and Eat loads.")
+Tramp, Flycheck and Eat loads. The Japanese language switch prepares
+charset, width-table and default-coding operations.")
 
 (defun nemacs-runtime-dump--warm-batch-fx ()
   "Prepare and retain the batch profile's FX records in this image."
@@ -279,6 +292,16 @@ Tramp, Flycheck and Eat loads.")
           (with-current-buffer log (kill-local-variable 'default-directory))
           (kill-buffer log)))))
   (nemacs-runtime-dump--warm-batch-fx)
+  ;; Bootstrap may publish a compiled case table reader after the prelude.
+  (setq nelisp--compare-case-table-owner (symbol-function 'current-case-table)
+        nelisp--compare-case-cache nil)
+  ;; Japanese width setup scans these code ranges on first use. Prepare
+  ;; them from the existing encoders while the dump is being built. The
+  ;; width tables themselves still use the process's current settings.
+  (dolist (spec (nthcdr 2 (assq 'ja_JP cjk-char-width-table-list)))
+    (dolist (range (cdr spec))
+      (emacs-cc-charset--prepare-width-scan
+       (car spec) (car range) (cdr range))))
   (nemacs-runtime-dump-reinit--record-load-path root))
 
 (defun nemacs-runtime-dump-reinit--record-load-path (root)
