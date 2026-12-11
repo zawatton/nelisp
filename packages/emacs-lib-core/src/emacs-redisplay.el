@@ -9706,6 +9706,32 @@ when every source line is guaranteed to fit even with double-width glyphs."
                (list (ignore-errors (mark t)) (point)
                      (eq window (emacs-window-selected-window)))))))
 
+(defun emacs-redisplay--token-cache-position-delta (entry)
+  "Return the deferred source-position shift recorded on cache ENTRY."
+  (let* ((key (car-safe entry))
+         (marker (and (listp key) (nth 5 key))))
+    (if (and (consp marker) (eq (car marker) :position-delta)
+             (integerp (cdr marker)))
+        (cdr marker)
+      0)))
+
+(defun emacs-redisplay--token-cache-hit (key candidate)
+  "Return CANDIDATE when its source/style key matches KEY."
+  (let* ((cached-key (car-safe candidate))
+         (delta (emacs-redisplay--token-cache-position-delta candidate)))
+    (and candidate
+         (equal-including-properties
+          key (if (zerop delta) cached-key (butlast cached-key)))
+         candidate)))
+
+(defun emacs-redisplay--token-cache-entry-tokens (entry)
+  "Return ENTRY's cached tokens with any deferred position shift applied."
+  (let ((delta (emacs-redisplay--token-cache-position-delta entry)))
+    (if (zerop delta) (cdr entry)
+      (mapcar (lambda (token)
+                (emacs-redisplay--shift-cached-token token delta))
+              (cdr entry)))))
+
 (defun emacs-redisplay--cached-display-tokens
     (window text start end width buffer overlays)
   "Tokenize a decorated standard buffer by physical line with window reuse."
@@ -9740,10 +9766,9 @@ when every source line is guaranteed to fit even with double-width glyphs."
                           (emacs-redisplay--token-cache-overlay-key line-overlays)
                           style-key))
                (candidate (gethash origin old-by-origin))
-               (hit (and candidate
-                         (equal-including-properties key (car candidate))
-                         candidate))
-               (tokens (or (cdr hit)
+               (hit (emacs-redisplay--token-cache-hit key candidate))
+               (tokens (or (and hit
+                                (emacs-redisplay--token-cache-entry-tokens hit))
                            (emacs-redisplay--display-tokens
                             source origin buffer line-overlays (not last-line))))
                (entry (cons key tokens)))
@@ -9762,10 +9787,9 @@ when every source line is guaranteed to fit even with double-width glyphs."
                           (emacs-redisplay--token-cache-overlay-key line-overlays)
                           style-key))
                (candidate (gethash start old-by-origin))
-               (hit (and candidate
-                         (equal-including-properties key (car candidate))
-                         candidate))
-               (tokens (or (cdr hit)
+               (hit (emacs-redisplay--token-cache-hit key candidate))
+               (tokens (or (and hit
+                                (emacs-redisplay--token-cache-entry-tokens hit))
                            (emacs-redisplay--display-tokens
                             "" start buffer line-overlays))))
           (push (cons key tokens) next-cache)
@@ -9773,6 +9797,84 @@ when every source line is guaranteed to fit even with double-width glyphs."
       (emacs-window-set-window-parameter
        window 'emacs-redisplay-token-cache (nreverse next-cache))
       all-tokens)))
+
+(defun emacs-redisplay--fontification-properties-confined-p
+    (buffer start end token-cache)
+  "Whether cached rendering properties changed only inside START..END.
+TOKEN-CACHE is the previous window cache, keyed by source line and property
+spans.  A property tick can be carried into an incremental edit only when
+every cached line outside the rebuilt range still has the same spans."
+  (and token-cache
+       (catch 'changed-outside
+         (dolist (entry token-cache)
+           (let* ((key (car-safe entry))
+                  (line-start (and (consp key) (car key)))
+                  (text (and (consp key) (nth 1 key)))
+                  (line-end (and (integerp line-start) (stringp text)
+                                 (+ line-start (length text)))))
+             (unless line-end
+               (throw 'changed-outside nil))
+             (when (or (<= line-end start) (>= line-start end))
+               (unless (equal (nth 2 key)
+                              (emacs-redisplay--source-property-spans
+                               buffer line-start line-end))
+                 (throw 'changed-outside nil)))))
+         t)))
+
+(defun emacs-redisplay--shift-cached-token (token delta)
+  "Return a copy of cached TOKEN with source positions shifted by DELTA."
+  (cond
+   ((emacs-redisplay-glyph-p token)
+    (let ((copy (copy-sequence token))
+          (position (emacs-redisplay-glyph-buf-pos token)))
+      (when (integerp position)
+        (setf (emacs-redisplay-glyph-buf-pos copy) (+ position delta)))
+      copy))
+   ((and (consp token) (eq (car token) 'newline))
+    (if (integerp (cdr token))
+        (cons 'newline (+ (cdr token) delta))
+      (let ((copy (copy-sequence token)))
+        (when (integerp (cadr copy))
+          (setcar (cdr copy) (+ (cadr copy) delta)))
+        copy)))
+   (t token)))
+
+(defun emacs-redisplay--shift-token-cache-entry (entry delta)
+  "Return cached line ENTRY with its origin and deferred shift updated."
+  (let* ((key (copy-sequence (car entry)))
+         (position-delta (+ (emacs-redisplay--token-cache-position-delta entry)
+                            delta)))
+    (setcar key (+ (car key) delta))
+    (if (zerop position-delta)
+        (setq key (butlast key))
+      (if (> (length key) 5)
+          (setcar (nthcdr 5 key) (cons :position-delta position-delta))
+        (setq key (append key (list (cons :position-delta position-delta))))))
+    (cons key (cdr entry))))
+
+(defun emacs-redisplay--token-cache-outside-edit
+    (token-cache start end delta)
+"Keep cached source lines outside the edited range with safe positions.
+Lines before START are unchanged.  Suffix line keys move immediately while
+their token position shift is deferred until a later cache hit.  Overlay-backed
+entries are dropped because their keys contain absolute overlay bounds."
+  (let ((old-end (- end delta)))
+    (delq nil
+          (mapcar
+           (lambda (entry)
+             (let* ((key (car-safe entry))
+                    (line-start (and (consp key) (car key)))
+                    (text (and (consp key) (nth 1 key)))
+                    (line-end (and (integerp line-start) (stringp text)
+                                   (+ line-start (length text)))))
+               (when (and line-end (listp key))
+                 (cond
+                  ((and (<= line-end start) entry) entry)
+                  ((and (>= line-start old-end)
+                        (null (nth 3 key)))
+                   (if (zerop delta) entry
+                     (emacs-redisplay--shift-token-cache-entry entry delta)))))))
+           token-cache))))
 
 (defun emacs-redisplay--plain-source-p (buffer start end overlays)
   "Whether source newlines are independent layout boundaries in this range.
@@ -10869,16 +10971,22 @@ When bidi reordering is disabled, return LTR as GNU redisplay does."
   (when (and (vectorp region) (= (length region) 14))
     (with-current-buffer buffer
       (save-excursion
-        (let ((start (max (point-min) (min (aref region 2) (point-max))))
-              (end (max (point-min) (min (aref region 3) (point-max)))))
+        (let* ((inline-insert-p
+                (and (= (aref region 4) 1)
+                     (= (aref region 1) (aref region 2))
+                     (= (aref region 3) (1+ (aref region 2)))
+                     (not (aref region 12))
+                     (not (aref region 13))))
+               (start (max (point-min) (min (aref region 2) (point-max))))
+               (end (max (point-min) (min (aref region 3) (point-max)))))
           (goto-char start)
           (beginning-of-line)
-          (when (> (point) (point-min))
+          (when (and (not inline-insert-p) (> (point) (point-min)))
             (forward-line -1))
           (setq start (point))
           (goto-char end)
           (end-of-line)
-          (when (< (point) (point-max))
+          (when (and (not inline-insert-p) (< (point) (point-max)))
             (forward-line 1))
           (cons start (point)))))))
 
@@ -10927,7 +11035,21 @@ one lazy position shift. The viewport end remains a simple source shift."
       (let* ((raw-start (aref region 9))
              (raw-end (aref region 10))
              (initial-range (emacs-redisplay--incremental-edit-expand-region
-                             buffer region)))
+                             buffer region))
+             (fontify-p
+              (and (condition-case nil
+                       (buffer-local-value 'font-lock-mode buffer)
+                     (error nil))
+                   (fboundp 'font-lock-ensure)))
+             (fontify-tick-before
+              (and fontify-p
+                   (with-current-buffer buffer (buffer-modified-tick))))
+             (fontify-char-tick-before
+              (and fontify-p (fboundp 'buffer-chars-modified-tick)
+                   (with-current-buffer buffer (buffer-chars-modified-tick))))
+             (prior-token-cache
+              (emacs-window-window-parameter
+               window 'emacs-redisplay-token-cache)))
         (unless (and initial-range
                      (<= (- (cdr initial-range) (car initial-range))
                          (max 8192 (* width height 16))))
@@ -10936,12 +11058,27 @@ one lazy position shift. The viewport end remains a simple source shift."
         ;; Font-lock is asked to process only the dirty lines.  JIT-locked
         ;; buffers keep their existing lazy behavior; any actual refontified
         ;; ranges arrive through the same after-change recorder.
-        (when (and (condition-case nil
-                       (buffer-local-value 'font-lock-mode buffer)
-                     (error nil))
-                   (fboundp 'font-lock-ensure))
+        (when fontify-p
           (emacs-redisplay--fontify-visible-runs
            buffer (car initial-range) (cdr initial-range)))
+        ;; Font-lock may advance the general tick without changing characters.
+        ;; Carry that tick only when cached rows outside the rebuilt range have
+        ;; unchanged rendering properties; otherwise keep the conservative
+        ;; full-rebuild path so it refreshes those rows and their token cache.
+        (let ((fontify-tick-after
+               (and fontify-p
+                    (with-current-buffer buffer (buffer-modified-tick))))
+              (fontify-char-tick-after
+               (and fontify-p (fboundp 'buffer-chars-modified-tick)
+                    (with-current-buffer buffer (buffer-chars-modified-tick)))))
+          (when (and fontify-tick-before fontify-tick-after
+                     fontify-char-tick-before fontify-char-tick-after
+                     (/= fontify-tick-before fontify-tick-after)
+                     (= fontify-char-tick-before fontify-char-tick-after)
+                     (emacs-redisplay--fontification-properties-confined-p
+                      buffer (car initial-range) (cdr initial-range)
+                      prior-token-cache))
+            (aset region 6 fontify-tick-after)))
         (setq region (with-current-buffer buffer emacs-redisplay--edit-region)
               new-fp (emacs-redisplay--snapshot-fingerprint
                       window buffer width height t))
@@ -11107,6 +11244,19 @@ one lazy position shift. The viewport end remains a simple source shift."
               (setq emacs-redisplay--trace-builder-ms
                     (+ emacs-redisplay--trace-builder-ms
                        (* 1000.0 (- (float-time) build-start))))))
+          ;; The partial token builder replaces its window cache with only
+          ;; START..END.  Keep unaffected earlier lines so a later viewport
+          ;; shift can reuse their already-built tokens.
+          (let ((partial-cache
+                 (emacs-window-window-parameter
+                  window 'emacs-redisplay-token-cache))
+                (prior-cache
+                 (emacs-redisplay--token-cache-outside-edit
+                  prior-token-cache start end delta)))
+            (when prior-cache
+              (emacs-window-set-window-parameter
+               window 'emacs-redisplay-token-cache
+               (append partial-cache prior-cache))))
           ;; A slice ending at a physical line start also emits the next
           ;; line's empty token row.  That boundary row belongs to the suffix.
           (when (and (< end (with-current-buffer buffer (point-max)))
@@ -12000,6 +12150,7 @@ selected window once and emitting one observable row write."
     emacs-redisplay--refresh-cursor-only-numbered-rows
     nelisp-gui-pango--cursor-number-only-fast-path-p
     nelisp-gui-pango--cursor-number-compatible-damage-only-p
+    nelisp-gui-pango--clear-cursor-number-damage
     nelisp-gui-pango--paint-cursor-number-only-rows
     nelisp-gui-pango--cursor-number-block-plan
     nelisp-gui-pango--paint-cursor-number-block

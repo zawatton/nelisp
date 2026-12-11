@@ -3591,10 +3591,10 @@ they do not block this path.  POPUP, DROPDOWN, and TOOLTIP may overlap rows and
 must continue through the general painter."
   (and number-mode cursor
        (not (nelisp-gui-pango--dirty-set-empty-p dirty))
-       (nelisp-gui-pango--cursor-number-compatible-damage-only-p
-        rows line-cache dirty height)
        (nelisp-gui-pango--point-only-matrix-change-p
         full saved-fingerprint current-fingerprint dirty height)
+       (nelisp-gui-pango--cursor-number-compatible-damage-only-p
+        rows line-cache dirty height)
        (not popup) (not dropdown) (not tooltip)))
 
 (defun nelisp-gui-pango--cursor-number-compatible-damage-only-p
@@ -3616,10 +3616,38 @@ normal row painter.  Other rows need the general window paint."
                              (emacs-redisplay-glyph-row-number-columns row))))
           (unless (or (and (integerp columns) (> columns 0))
                       (and (emacs-redisplay-glyph-row-p row)
-                           (memq row-kind '(:mode :header))))
+                           (memq row-kind '(:mode :header)))
+                      ;; Empty matrix capacity can retain a dirty bit after a
+                      ;; bounded splice, but contains no text or gutter to lay
+                      ;; out.  The cursor number painter already skips it.
+                      (and (emacs-redisplay-glyph-row-p row)
+                           (null row-input)
+                           (zerop (emacs-redisplay-glyph-row-used row))))
             (setq safe nil))))
       (setq index (1+ index)))
     safe))
+
+(defun nelisp-gui-pango--clear-cursor-number-damage
+    (rows line-cache dirty height)
+  "Consume numbered and empty-row damage handled by the cursor number painter."
+  (when (and (vectorp rows) (>= (length rows) height)
+             (vectorp line-cache) (>= (length line-cache) height)
+             (or (vectorp dirty) (bool-vector-p dirty))
+             (>= (length dirty) height))
+    (let ((index 0))
+      (while (< index height)
+        (when (aref dirty index)
+          (let ((row (aref rows index)))
+            (when (and (emacs-redisplay-glyph-row-p row)
+                       (or (and (> (emacs-redisplay-glyph-row-number-columns row) 0)
+                                (not (emacs-redisplay-glyph-row-continuation-p row)))
+                           (and (null (aref line-cache index))
+                                (zerop (emacs-redisplay-glyph-row-used row))
+                                (zerop (emacs-redisplay-glyph-row-number-columns row))
+                                (null (emacs-redisplay-glyph-row-start-pos row))
+                                (null (emacs-redisplay-glyph-row-end-pos row)))))
+              (aset dirty index nil))))
+        (setq index (1+ index))))))
 
 (defun nelisp-gui-pango--numbered-damage-only-p (rows dirty height)
   "Whether every dirty row in ROWS has a line-number gutter.
@@ -4024,6 +4052,8 @@ lazily with shared glyph rows.  Expose/resize and menu changes force repaint."
                           (not (equal cursor-shape (nth 4 old-cursor))))
                      (and old-cursor (eq w (car old-cursor))
                           (nth 4 old-cursor))))
+              (nelisp-gui-pango--clear-cursor-number-damage
+               rows inputs dirty height)
               (nelisp-gui-pango--trace-add-count 29 (car result))
               (setq painted (+ painted (car result))
                     cursor-redraw (or cursor-redraw (cdr result))
