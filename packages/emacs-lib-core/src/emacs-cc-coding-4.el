@@ -319,6 +319,12 @@ DOS enables the decoder's lookahead after a source CR byte."
         (let* ((buffer (nth 1 rest))
                (text (emacs-cc-coding-4--decode-registered
                       string coding-system attrs (car rest) buffer)))
+          ;; The decoder can attach intervals through a temporary string
+          ;; view. Mark the returned string for the native copy and printer
+          ;; paths once its Lisp interval tree is in place.
+          (when (and (boundp 'nelisp--tp-string-properties)
+                     (gethash text nelisp--tp-string-properties))
+            (nelisp--string-mark-intervals text t))
           (if (not buffer)
               text
             (with-current-buffer buffer

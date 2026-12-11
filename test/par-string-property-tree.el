@@ -57,3 +57,10 @@
   (prin1 (list (get-text-property 0 'tag text)
                (eq properties (text-properties-at 0 text))))
   (terpri))
+
+(let* ((print-charset-text-property t)
+       (print-escape-newlines t)
+       (text (decode-coding-string "x\r\ny" 'cp1125)))
+  (prin1 (list (get-text-property 0 'charset text)
+               (prin1-to-string text)))
+  (terpri))
