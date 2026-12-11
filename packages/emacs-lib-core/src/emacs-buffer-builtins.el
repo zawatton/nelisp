@@ -1717,8 +1717,9 @@ under the live Magit bridge even when the actual current buffer is valid."
 
 (defun emacs-buffer-builtins--call-string-property (operation string &rest args)
   "Call the shared string-property provider for STRING and ARGS."
-  (emacs-buffer-builtins--call-emacs-buffer
-   'emacs-buffer-string-text-property (cons operation (cons string args))))
+  (unless (fboundp 'emacs-buffer-string-text-property)
+    (require 'emacs-buffer))
+  (apply #'emacs-buffer-string-text-property operation string args))
 
 (defvar buffer-invisibility-spec nil
   "Standalone bridge for Emacs's per-buffer invisibility spec.")
