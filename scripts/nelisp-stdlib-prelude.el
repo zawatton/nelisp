@@ -6243,7 +6243,7 @@ backward scan pays for one forward pass per buffer text and syntax.
                     (signal 'scan-error (list "Containing expression ends prematurely" (1- pos) pos)))
                    ((and (memq class '(?\( ?\))) (= (aref v 0) 0)) (setq found t))))))))
         (if found (setq count (1- count) start pos)
-          (if (or (/= (aref v 0) 0) (aref v 3))
+          (if (or (not (= (aref v 0) 0)) (aref v 3))
               (signal 'scan-error (list "Unbalanced parentheses" start pos))
             (setq stopped t)))))
     (unless stopped pos)))
@@ -6296,7 +6296,7 @@ backward scan pays for one forward pass per buffer text and syntax.
                       (signal 'scan-error (list "Containing expression ends prematurely" pos pos)))))
                   (when (and (memq class '(?\( ?\))) (= level 0)) (setq found t)))))))
         (if found (setq count (1- count) start pos)
-          (if (/= level 0) (signal 'scan-error (list "Unbalanced parentheses" start pos))
+          (if (not (= level 0)) (signal 'scan-error (list "Unbalanced parentheses" start pos))
             (setq stopped t)))))
     (unless stopped pos)))
 
