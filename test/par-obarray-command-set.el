@@ -58,6 +58,7 @@
                   "nelisp--forward-word-reference"
                   "nelisp-buffer-local-kill"
                   "nelisp-buffer-local-make"
+                  "nemacs-gnu-startup--server-start"
                   "nemacs-main--run-buffer-kill"
                   "nemacs-main--run-buffer-menu"
                   "nemacs-main--run-directory-browser"
