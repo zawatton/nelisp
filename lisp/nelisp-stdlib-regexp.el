@@ -4999,13 +4999,14 @@ of characters that have no regexp meaning or built-in case partners."
   "Search a category followed by a caseless literal, or return t to decline."
   (let ((plan (nlre--category-suffix-plan regexp))
         (buffer nelisp--current-buffer))
-    (if (or (null plan) (null buffer) (not (nlre--nat-layout-ok buffer))
+    (if (or (null plan) (null buffer)
+            (not (or (eq nlre--nat-layout t) (nlre--nat-layout-ok buffer)))
             (and case-fold-search (nlre--current-translate-table)))
         t
       (let* ((whole (and (= limit (1+ (aref buffer 14)))
                          (not (aref buffer 7)) (not (aref buffer 8))))
              (base (if whole 1 origin))
-             (text (if whole (nelisp-buffer-string buffer)
+             (text (if whole (nlre--nat-buffer-text buffer t)
                      (buffer-substring-no-properties origin limit)))
              (first (- origin base)) (stop (- limit base))
              (needle (aref plan 3)) (width (length needle))
@@ -5027,7 +5028,9 @@ of characters that have no regexp meaning or built-in case partners."
                             (not (eq (aref (aref table (aref text (1- start))) category)
                                      negated)))
                   (setq start (1- start))))
-              (when case-fold-search
+              ;; Only ASCII, long s, and the Kelvin sign can fold into the
+              ;; ASCII fastmap with the default translation.
+              (when (and case-fold-search (<= (aref text start) #x212a))
                 (while (and (< start split)
                             (not (nlre--category-start-p (aref text start)
                                                          category negated table nil)))
@@ -5054,7 +5057,9 @@ of characters that have no regexp meaning or built-in case partners."
             (unless inhibit-changing-match-data
               (setq nlre--last-caps (vector (cons (+ base start) end))
                     nlre--last-buffer buffer))
-            (funcall nlre--goto-char-function end)
+            (if whole
+                (aset buffer 12 (unless (= end (1+ (aref buffer 13))) end))
+              (funcall nlre--goto-char-function end))
             end))
          ((null noerror) (signal 'search-failed (list regexp)))
          ((eq noerror t) nil)
