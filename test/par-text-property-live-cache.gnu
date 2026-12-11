@@ -1,0 +1,8 @@
+((nil (sample left face bold) (sample left face bold) nil nil) (nil bold bold nil) 2 1)
+(a b (sample a) (sample b) nil nil)
+(old new new nil 3)
+(redefined-at redefined-get redefined-change redefined-any redefined-not-all redefined-live)
+(t nil a b nil)
+((before-1 before-2 after-1 after-2 before-1 before-2 after-1 after-2) "abcd")
+((a a) nil "xz" "y")
+(font-lock-keyword-face font-lock-string-face font-lock-comment-face nil)
