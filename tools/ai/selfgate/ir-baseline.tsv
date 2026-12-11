@@ -154,3 +154,5 @@ nccc	30	312936	verify
 ram	1	586127072	verify
 # Byte-compiled current-time-string caller. Pinned r110, paired N=0/2000.
 cts	2000	45450	verify
+# Byte-compiled 200-event motion and self-insert macro. Pinned r110, N=0/4.
+kbm	4	670342979	verify
