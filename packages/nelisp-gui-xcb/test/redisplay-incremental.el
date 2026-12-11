@@ -529,6 +529,229 @@
     (should-not (nelisp-gui-pango--cursor-number-only-rows-p
                  (vector row) (vector old) dirty 1))))
 
+(defun gui-incremental--relative-number-labels (matrix)
+  "Return the visible relative-number labels rendered in MATRIX."
+  (cl-loop for row across (emacs-redisplay-glyph-matrix-rows matrix)
+           for columns = (emacs-redisplay-glyph-row-number-columns row)
+           when (> columns 0)
+           collect
+           (replace-regexp-in-string
+            "\\` +\\| +\\'" ""
+            (substring (emacs-redisplay-glyph-row-text row) 0 columns))))
+
+(defun gui-incremental--expected-relative-number-labels (matrix buffer point)
+  "Return the relative labels MATRIX should render at BUFFER's POINT."
+  (let ((current (with-current-buffer buffer (line-number-at-pos point))))
+    (cl-loop for row across (emacs-redisplay-glyph-matrix-rows matrix)
+             for columns = (emacs-redisplay-glyph-row-number-columns row)
+             when (> columns 0)
+             collect
+             (number-to-string
+              (abs (- (emacs-redisplay-glyph-row-line-number-value row)
+                      current))))))
+
+(ert-deftest gui-incremental/token-cache-shifts-suffix-keys-and-glyph-positions ()
+  (let* ((prefix (cons (list 1 "old\n" nil nil 'style) nil))
+         (suffix-glyph (emacs-redisplay--make-glyph :char ?x :buf-pos 21))
+         (suffix (cons (list 20 "tail\n" nil nil 'style)
+                       (list suffix-glyph '(newline 25 nil))))
+         (overlay-suffix
+          (cons (list 30 "decorated" nil '((overlay (30 . 39))) 'style)
+                (list (emacs-redisplay--make-glyph :char ?y :buf-pos 30))))
+         (shifted (emacs-redisplay--token-cache-outside-edit
+                   (list prefix suffix overlay-suffix) 20 21 1)))
+    (should (eq prefix (car shifted)))
+    (should (= 2 (length shifted)))
+    (let* ((moved (cadr shifted))
+           (key (car moved))
+           (cached-glyph (car (cdr moved))))
+      (should (= 21 (car key)))
+      (should (= 1 (emacs-redisplay--token-cache-position-delta moved)))
+      (should (= 21 (emacs-redisplay-glyph-buf-pos cached-glyph)))
+      (let* ((tokens (emacs-redisplay--token-cache-entry-tokens moved))
+             (glyph (car tokens))
+             (newline (cadr tokens)))
+        (should (= 22 (emacs-redisplay-glyph-buf-pos glyph)))
+        (should (equal '(newline 26 nil) newline))
+        (should-not (eq cached-glyph glyph)))
+      ;; Negative control: shifting a cached line must leave the original
+      ;; entry and its glyph positions available to other windows.
+      (should (= 20 (car (car suffix))))
+      (should (= 21 (emacs-redisplay-glyph-buf-pos suffix-glyph))))))
+
+(ert-deftest gui-incremental/relative-numbers-after-inline-insert-and-follow-up-frame ()
+  (gui-incremental--world
+   (let* ((buffer (generate-new-buffer " *relative-inline-insert*"))
+          (window (emacs-window-selected-window))
+          (handle (emacs-redisplay-init))
+          (base-point nil) (follow-point nil) (insert-point nil)
+          (control-branch nil) (after-branch nil)
+          (after nil) (next nil))
+     (unwind-protect
+         (progn
+           (with-current-buffer buffer
+             (insert "one\ntwo\nthree\nfour five\nsix\nseven\neight\nnine\nten")
+             (setq-local display-line-numbers 'relative
+                         display-line-numbers-current-absolute nil
+                         line-number-mode nil)
+             (goto-char (point-min))
+             (forward-line 3)
+             (forward-char 2)
+             (setq base-point (point)
+                   follow-point (save-excursion
+                                  (forward-line -1)
+                                  (point))))
+           (emacs-window-set-window-buffer window buffer)
+           (emacs-window-set-window-point window base-point)
+           (emacs-redisplay-redisplay-window handle window)
+           (with-current-buffer buffer (goto-char follow-point))
+           (emacs-window-set-window-point window follow-point)
+           (let* ((branches nil)
+                  (emacs-redisplay-window-branch-hook
+                  (list (lambda (_window branch) (push branch branches)))))
+             (emacs-redisplay-redisplay-window handle window)
+             (setq control-branch (car branches)))
+           (should (eq control-branch 'cursor))
+           (with-current-buffer buffer (goto-char base-point))
+           (emacs-window-set-window-point window base-point)
+           (emacs-redisplay-redisplay-window handle window)
+           (with-current-buffer buffer
+             (goto-char base-point)
+             (insert "x")
+             (setq insert-point (point)))
+           (emacs-window-set-window-point window insert-point)
+           (setq after (emacs-redisplay-redisplay-window handle window))
+           (should (equal (gui-incremental--expected-relative-number-labels
+                           after buffer insert-point)
+                          (gui-incremental--relative-number-labels after)))
+           (with-current-buffer buffer (goto-char follow-point))
+           (emacs-window-set-window-point window follow-point)
+           (let* ((branches nil)
+                  (emacs-redisplay-window-branch-hook
+                  (list (lambda (_window branch) (push branch branches)))))
+             (setq next (emacs-redisplay-redisplay-window handle window))
+             (setq after-branch (car branches)))
+           (should (eq after-branch control-branch))
+           (should (equal (gui-incremental--expected-relative-number-labels
+                           next buffer follow-point)
+                          (gui-incremental--relative-number-labels next)))
+           ;; This is the production guard that bypasses the normal row loop
+           ;; when the frame only needs relative-number and cursor painting.
+           (let* ((saved (emacs-redisplay-glyph-matrix-fingerprint after))
+                  (current (emacs-redisplay-glyph-matrix-fingerprint next))
+                  (dirty (emacs-redisplay-glyph-matrix-dirty-set next))
+                  (rows (emacs-redisplay-glyph-matrix-rows next))
+                  (inputs (emacs-redisplay-glyph-matrix-line-cache next))
+                  (height (emacs-redisplay-glyph-matrix-height next))
+                  (cursor (nelisp-gui-pango--cursor-cell-for-point
+                           next follow-point buffer)))
+             (should
+              (nelisp-gui-pango--cursor-number-only-fast-path-p
+               nil saved current dirty height t 'relative cursor rows
+               (make-vector height nil) nil nil nil inputs))
+             ;; Negative control: a dirty nonempty row without a gutter must
+             ;; stay on the general painter.
+             (let* ((unsafe-rows (copy-sequence rows))
+                    (empty-index
+                     (cl-position-if
+                      (lambda (row)
+                        (and (emacs-redisplay-glyph-row-p row)
+                             (zerop (emacs-redisplay-glyph-row-used row))
+                             (zerop (emacs-redisplay-glyph-row-number-columns row))))
+                      unsafe-rows)))
+               (when empty-index
+                 (aset unsafe-rows empty-index
+                       (emacs-redisplay--make-glyph-row
+                        :glyphs (vector (emacs-redisplay--make-glyph :char ?x))
+                        :used 1))
+                 (should-not
+                  (nelisp-gui-pango--cursor-number-only-fast-path-p
+                   nil saved current dirty height t 'relative cursor unsafe-rows
+                   (make-vector height nil) nil nil nil inputs))))
+             ;; The paint path can skip empty capacity rows only if it also
+             ;; consumes their damage, while retaining actual gutter damage.
+             (let* ((number-index
+                     (cl-position-if
+                      (lambda (row)
+                        (> (emacs-redisplay-glyph-row-number-columns row) 0))
+                      rows))
+                    (test-rows
+                     (vector (aref rows number-index)
+                             (emacs-redisplay--make-glyph-row)
+                             (emacs-redisplay--make-glyph-row)))
+                    (test-inputs (vector :source nil '(:mode)))
+                    (test-dirty (vector t t t)))
+               (nelisp-gui-pango--clear-cursor-number-damage
+                test-rows test-inputs test-dirty 3)
+               (should-not (aref test-dirty 0))
+               (should-not (aref test-dirty 1))
+               (should (aref test-dirty 2)))))
+       (when (buffer-live-p buffer) (kill-buffer buffer))
+       (emacs-redisplay-shutdown handle)))))
+
+(ert-deftest gui-incremental/relative-numbers-after-newline-insert ()
+  (gui-incremental--world
+   (let* ((buffer (generate-new-buffer " *relative-newline-insert*"))
+          (window (emacs-window-selected-window))
+          (handle (emacs-redisplay-init))
+          (insert-point nil) (matrix nil))
+     (unwind-protect
+         (progn
+           (with-current-buffer buffer
+             (insert "one\ntwo\nthree\nfour five\nsix\nseven\neight\nnine\nten")
+             (setq-local display-line-numbers 'relative
+                         display-line-numbers-current-absolute nil
+                         line-number-mode nil)
+             (goto-char (point-min))
+             (forward-line 3)
+             (forward-char 2))
+           (emacs-window-set-window-buffer window buffer)
+           (emacs-window-set-window-point
+            window (with-current-buffer buffer (point)))
+           (emacs-redisplay-redisplay-window handle window)
+           (with-current-buffer buffer
+             (insert "\n")
+             (setq insert-point (point)))
+           (emacs-window-set-window-point window insert-point)
+           (setq matrix (emacs-redisplay-redisplay-window handle window))
+           (should (equal (gui-incremental--expected-relative-number-labels
+                           matrix buffer insert-point)
+                          (gui-incremental--relative-number-labels matrix))))
+       (when (buffer-live-p buffer) (kill-buffer buffer))
+       (emacs-redisplay-shutdown handle)))))
+
+(ert-deftest gui-incremental/relative-numbers-after-point-move ()
+  (gui-incremental--world
+   (let* ((buffer (generate-new-buffer " *relative-point-move*"))
+          (window (emacs-window-selected-window))
+          (handle (emacs-redisplay-init))
+          (matrix nil) (point nil) (branches nil))
+     (unwind-protect
+         (progn
+           (with-current-buffer buffer
+             (insert "one\ntwo\nthree\nfour\nfive\nsix\nseven\neight")
+             (setq-local display-line-numbers 'relative
+                         display-line-numbers-current-absolute nil
+                         line-number-mode nil)
+             (goto-char (point-min)))
+           (emacs-window-set-window-buffer window buffer)
+           (emacs-window-set-window-point window 1)
+           (emacs-redisplay-redisplay-window handle window)
+           (with-current-buffer buffer
+             (goto-char (point-min))
+             (forward-line 5)
+             (setq point (point)))
+           (emacs-window-set-window-point window point)
+           (let ((emacs-redisplay-window-branch-hook
+                  (list (lambda (_window branch) (push branch branches)))))
+             (setq matrix (emacs-redisplay-redisplay-window handle window)))
+           (should (equal '(cursor) branches))
+           (should (equal (gui-incremental--expected-relative-number-labels
+                           matrix buffer point)
+                          (gui-incremental--relative-number-labels matrix))))
+       (when (buffer-live-p buffer) (kill-buffer buffer))
+       (emacs-redisplay-shutdown handle)))))
+
 (ert-deftest gui-incremental/relative-cursor-move-refreshes-number-glyphs ()
   (let ((nelisp-ec--buffers nil)
         (nelisp-ec--current-buffer nil)
@@ -1854,6 +2077,76 @@
       (put-text-property position (1+ position) 'display '(height 1.0))
       (should (emacs-redisplay--viewport-range-around-point
                (current-buffer) (point-min) maximum 4 3)))))
+
+(ert-deftest gui-incremental/truncated-viewport-bounds-visible-source-lines ()
+  (with-temp-buffer
+    (dotimes (i 20) (insert (format "visible line %02d\n" i)))
+    (let* ((buffer (current-buffer))
+           (maximum (point-max))
+           (height 4)
+           (emacs-redisplay-truncate-lines t)
+           (emacs-redisplay-word-wrap nil)
+           hidden-start hidden-end range expected)
+      (setq-local buffer-invisibility-spec '((r81-hidden . t)))
+      (save-excursion
+        (goto-char (point-min))
+        (forward-line 2)
+        (setq hidden-start (point))
+        (forward-line 5)
+        (setq hidden-end (point)))
+      (let ((overlay (make-overlay hidden-start hidden-end)))
+        (overlay-put overlay 'invisible 'r81-hidden))
+      (save-excursion
+        (goto-char (point-min))
+        (forward-line 9)
+        (setq expected (point)))
+      (setq range (emacs-redisplay--viewport-range-around-point
+                   buffer (point-min) (point-min) 80 height nil t))
+      (should range)
+      ;; Four visible rows are line 1, line 2, line 8 and line 9.  The
+      ;; hidden overlay must not consume the range budget.
+      (should (= expected (cdr range)))
+      (should (< (cdr range) maximum))
+      ;; A display replacement may add visual rows, so keep the conservative
+      ;; full-source path for that viewport.
+      (put-text-property (point-min) (1+ (point-min)) 'display "a\nb")
+      (should-not (emacs-redisplay--viewport-range-around-point
+                   buffer (point-min) (point-min) 80 height nil t)))))
+
+(ert-deftest gui-incremental/truncated-viewport-reuses-visible-end-motion ()
+  (with-temp-buffer
+    (dotimes (i 12) (insert (format "visible line %02d\n" i)))
+    (let ((emacs-redisplay-truncate-lines t)
+          (emacs-redisplay-word-wrap nil)
+          (calls 0)
+          (visible-end (+ (point-min) 24)))
+      (cl-letf (((symbol-function 'emacs-redisplay--move-by-visible-lines)
+                 (lambda (_buffer position count)
+                   (setq calls (1+ calls))
+                   (should (= position (point-min)))
+                   (should (= count 4))
+                   visible-end))
+                ((symbol-function 'emacs-redisplay--viewport-range-row-expansion-p)
+                 (lambda (&rest _) nil))
+                ((symbol-function 'emacs-redisplay--display-crosses-range-start-p)
+                 (lambda (&rest _) nil)))
+        (should (equal (cons (point-min) visible-end)
+                       (emacs-redisplay--viewport-range-around-point
+                        (current-buffer) (point-min) (point-min) 80 4 nil t))))
+      ;; Negative control: a second visible-line walk would repeat this call.
+      (should (= calls 1)))))
+
+(ert-deftest gui-incremental/truncated-viewport-does-not-bound-first-paint ()
+  (with-temp-buffer
+    (dotimes (i 20) (insert (format "visible line %02d\n" i)))
+    (let ((emacs-redisplay-truncate-lines t)
+          (emacs-redisplay-word-wrap nil))
+      (should-not
+       (emacs-redisplay--viewport-range-around-point
+        (current-buffer) (point-min) (point-min) 80 4))
+      (should
+       (emacs-redisplay--viewport-range-around-point
+        (current-buffer) (point-min) (point-min) 80 4 nil t)))))
 
 (ert-deftest gui-incremental/rendered-rows-recognize-visible-point ()
   (let ((entries '((row 10 20) (row 20 30) (row 30 40))))
@@ -4345,6 +4638,43 @@ parse_tool_bar_item), so Cut/Copy follow the region without a rebuild."
     (should (= 14 (emacs-redisplay--effective-buf-pos new-row glyph)))
     (should (= 15 (emacs-redisplay-glyph-row-end-pos new-row)))))
 
+(ert-deftest gui-incremental/recenter-reuses-numbered-body-across-gutter-change ()
+  (let* ((body (emacs-redisplay--make-glyph :char ?x :buf-pos 10))
+         (old-prefix (emacs-redisplay--make-glyph
+                      :char ?1 :face 'line-number :realized-face 'line-number
+                      :synthetic t))
+         (new-prefix (emacs-redisplay--make-glyph
+                      :char ?2 :face 'line-number :realized-face 'line-number
+                      :synthetic t))
+         (old-row (emacs-redisplay--make-glyph-row
+                   :glyphs (vector old-prefix body) :used 2 :hash 0
+                   :start-pos 10 :end-pos 11 :direction 'left-to-right))
+         (key '(:source public-line-key 0))
+         (state (gethash key
+                         (emacs-redisplay--glyph-row-state-index
+                          (vector old-row) (vector key) t)))
+         (new-row (emacs-redisplay--make-glyph-row))
+         (entry (list (vector new-prefix body) 10 11 nil key 0 nil nil nil
+                      1 3 10 nil))
+         (body-hash nil))
+    (emacs-redisplay--record-line-number-row-state old-row 1 2 10)
+    (setq state (emacs-redisplay--glyph-row-state old-row t)
+          body-hash (emacs-redisplay-glyph-row-number-body-hash old-row))
+    (should (emacs-redisplay--restore-glyph-row-state-for-entry
+             state new-row entry t))
+    (should (eq body (aref (emacs-redisplay-glyph-row-glyphs new-row) 1)))
+    (should (= ?2 (emacs-redisplay-glyph-char
+                   (aref (emacs-redisplay-glyph-row-glyphs new-row) 0))))
+    (should (= body-hash
+               (emacs-redisplay-glyph-row-number-body-hash new-row)))
+    (should (emacs-redisplay-glyph-row-number-only-dirty-p new-row))
+    ;; Negative control: a different gutter width cannot preserve body columns.
+    (should-not
+     (emacs-redisplay--restore-glyph-row-state-for-entry
+      state (emacs-redisplay--make-glyph-row)
+      (append (list (vector new-prefix body) 10 11 nil key 0 nil nil nil
+                    2 3 10 nil)) t))))
+
 (ert-deftest gui-incremental/visible-eob-insert-keeps-window-start ()
   (gui-incremental--world
    (let* ((buffer (generate-new-buffer " *visible-eob-insert*"))
@@ -4425,7 +4755,7 @@ parse_tool_bar_item), so Cut/Copy follow the region without a rebuild."
 (ert-deftest gui-incremental/trace-includes-numeric-paint-breakdown ()
   (let* ((path (make-temp-name
                 (expand-file-name "redisplay-trace-" temporary-file-directory)))
-         (record (list 'short nil nil 0 0 0.0 0.0 0.0 0.0 nil
+         (record (list 'short nil nil 0 0 120.0 30.0 45.0 2.0 nil
                        0 0 0 0 nil 0 0 0 1.5 2.5 -1 3 nil nil
                        (list (list 0 1 1 '(1 23) 2.0 9))
                        23.0 24.0 25.0 26.0 27.0 28.0 29.0 30.0 24 1 2
@@ -4444,7 +4774,7 @@ parse_tool_bar_item), so Cut/Copy follow the region without a rebuild."
                 '((cursor-check 0 0.0 0 0.0)
                   (cursor-numbers 0 0.0 0 0.0 11.5)
                   (cursor-empty 0 0.0 0 0.0 0.0)))
-          (emacs-redisplay--trace-write path record 20.0 0 fields)
+          (emacs-redisplay--trace-write path record 160.0 0 fields)
           (with-temp-buffer
             (insert-file-contents path)
             (should
@@ -4468,6 +4798,8 @@ parse_tool_bar_item), so Cut/Copy follow the region without a rebuild."
                      nil t))
             (should (search-forward
                      "cursor_empty_ms=0.000" nil t))
+            (should (search-forward "rebuild_other_ms=43.000" nil t))
+            (should (search-forward "frame_other_ms=31.000" nil t))
             (should-not (search-forward "cursor_window_samples=" nil t))))
       (when (file-exists-p path) (delete-file path)))))
 
@@ -4493,6 +4825,62 @@ parse_tool_bar_item), so Cut/Copy follow the region without a rebuild."
      (string-match-p
       "\\`[a-z0-9_]+=\\-?[0-9]+\\(?:\\.[0-9]+\\)?\\'"
       "cursor_window_samples=((cursor-check 0 0.0))"))))
+
+(ert-deftest gui-incremental/ascii-glyphs-skip-character-width-call ()
+  (let ((width-calls 0)
+        (emacs-redisplay--pixel-cell-width nil)
+        (emacs-redisplay--glyph-run-state
+         (vector 'default 'default nil nil nil)))
+    (cl-letf (((symbol-function 'emacs-redisplay--char-width)
+               (lambda (char)
+                 (setq width-calls (1+ width-calls))
+                 (if (= char #x4e00) 2 1))))
+      (let ((ascii (emacs-redisplay--make-text-glyph ?a 1 'default nil nil nil)))
+        (should (= 1 (emacs-redisplay-glyph-width ascii)))
+        (should (= 0 width-calls)))
+      (let ((wide (emacs-redisplay--make-text-glyph #x4e00 2 'default nil nil nil)))
+        (should (= 2 (emacs-redisplay-glyph-width wide)))
+        (should (= 1 width-calls))))))
+
+(ert-deftest gui-incremental/ascii-font-metric-is-reused-per-glyph-run ()
+  (let* ((calls 0)
+         (emacs-redisplay--pixel-cell-width 8)
+         (nelisp-gui-pango--default-monospace-p t)
+         (emacs-redisplay--glyph-run-state
+          (vector 'default 'default nil :unmeasured nil)))
+    (cl-letf (((symbol-function 'emacs-redisplay--measure-pixel-font)
+               (lambda (&rest _args)
+                 (setq calls (1+ calls))
+                 (cons 8 "mono"))))
+      (let ((first (emacs-redisplay--make-text-glyph ?a 1 'default nil nil nil))
+            (second (emacs-redisplay--make-text-glyph ?b 2 'default nil nil nil))
+            (wide (emacs-redisplay--make-text-glyph #x4e00 3 'default nil nil nil)))
+        (should (= 2 calls))
+        (should (= 8 (emacs-redisplay-glyph-pixel-advance first)))
+        (should (= 8 (emacs-redisplay-glyph-pixel-advance second)))
+        (should (equal "mono" (emacs-redisplay-glyph-pixel-family second)))
+        (should (= 8 (emacs-redisplay-glyph-pixel-advance wide)))))))
+
+(ert-deftest gui-incremental/pango-row-builds-run-text-without-glyph-strings ()
+  (let* ((glyphs
+          (vector (emacs-redisplay--make-glyph :char ?a :face 'default
+                                               :width 1 :pixel-advance 8)
+                  (emacs-redisplay--make-glyph :char ?b :face 'default
+                                               :width 1 :pixel-advance 8)
+                  (emacs-redisplay--make-glyph :char ?c :face 'default
+                                               :width 1 :pixel-advance 8)))
+         (row (emacs-redisplay--make-glyph-row
+               :glyphs glyphs :used 3 :direction 'left-to-right))
+         (texts nil)
+         (nelisp-gui-pango--row-input nil)
+         (nelisp-gui-pango--region nil)
+         (nelisp-gui-pango-cell-width 8))
+    (cl-letf (((symbol-function 'nelisp-gui-pango-glyph-text)
+               (lambda (_glyph) (error "per-glyph text string used")))
+              ((symbol-function 'nelisp-gui-pango-run)
+               (lambda (_renderer text &rest _args) (push text texts))))
+      (nelisp-gui-pango-row 'renderer row 0 0 3))
+    (should (equal '("abc") (nreverse texts)))))
 
 (ert-deftest gui-incremental/pango-display-space-row-always-advances ()
   "Pango consumes cell-integral display glyphs instead of revisiting them."
