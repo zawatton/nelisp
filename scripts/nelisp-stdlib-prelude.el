@@ -1597,7 +1597,7 @@ from `(defvar X nil)'."
 GNU subr.el: `defvar' followed by `make-variable-buffer-local'.
 
 (fn SYMBOL &optional VALUE DOCSTRING)"
-  (declare (indent defun))
+  (declare (debug defvar) (doc-string 3) (indent defun))
   (let ((value (car-safe args))
         (docstring (car-safe (cdr-safe args))))
     (list 'progn
@@ -4765,7 +4765,7 @@ When BYTECOMPARE is non-nil, compare their stored bytes."
 ;; Doc 160 breadth round 2: control/binding macros.
 (unless (fboundp 'letrec)
   (defmacro letrec (bindings &rest body)
-    (declare (indent 1))
+    (declare (debug let) (indent 1))
     `(let ,(mapcar #'car bindings)
        ,@(mapcar (lambda (b) `(setq ,(car b) ,(cadr b))) bindings)
        ,@body)))
@@ -6453,7 +6453,7 @@ A string LIMIT reseeds the generator from its contents."
   (defmacro cl-check-type (x type &rest _) `(unless (cl-typep ,x ',type) (error "Wrong type: %S is not %S" ,x ',type))))
 (unless (fboundp 'with-demoted-errors)
   (defmacro with-demoted-errors (fmt &rest body)
-    (declare (indent 1))
+    (declare (debug t) (indent 1))
     (let ((f (if (stringp fmt) fmt "Error: %S")) (b (if (stringp fmt) body (cons fmt body))))
       `(condition-case with-demoted--e (progn ,@b) (error (message ,f with-demoted--e) nil)))))
 (unless (fboundp 'seq-let)
@@ -16233,13 +16233,37 @@ Return nil when the caller must take the ordinary validation path."
                (tree (nelisp-buffer-overlays buffer))
                (single (and tree (= (nelisp-itree-size tree) 1)
                             (nelisp-itree-root tree)))
-               (first nil) (last nil) (single-value nil))
+               (first nil) (last nil) (single-value nil)
+               (boundary nil))
           (when single
             (nelisp-itree--inherit (nelisp-itree-otick tree) single)
             (setq first (nelisp-itn-begin single) last (nelisp-itn-end single))
             (when (< first last)
               (setq single-value (nelisp-ov--get (nelisp-itn-ov single) prop))))
+          ;; On overlay-only text the first relevant start is a change
+          ;; if POSITION is uncovered.  Otherwise a lone covering overlay
+          ;; changes at its end.  Inspect that endpoint too: an adjacent
+          ;; overlay may continue the same value.  For competing overlays
+          ;; leave priority resolution to the general walk below.
+          (when (and tree (not backward) (null root) (null single)
+                     (< position stop))
+            (let (cursor pending tick low high left node covered)
+              (setq boundary stop)
+              (nelisp-ov--scan tree position stop
+                               (cursor pending tick low high left node)
+                (when (and (< (nelisp-itn-begin node) (nelisp-itn-end node))
+                           (nelisp-ov--get (nelisp-itn-ov node) prop))
+                  (cond
+                   (covered
+                    (setq boundary nil cursor nil pending nil))
+                   ((> (nelisp-itn-begin node) position)
+                    (setq boundary (nelisp-itn-begin node) cursor nil pending nil))
+                   (t
+                    (setq covered t
+                          boundary (min stop (nelisp-itn-end node))
+                          high (min stop (1+ boundary)))))))))
           (cond
+           (boundary boundary)
            ((if backward (<= position stop) (>= position stop)) stop)
            ((or (null tree) (and single (null single-value)))
             (if (null root)
@@ -16276,7 +16300,7 @@ Return nil when the caller must take the ordinary validation path."
                           (if backward
                               (nelisp--tp-scan-back root (1- position) 1 edge lo t prop)
                             (nelisp--tp-scan-fwd root (1- position) 1 edge hi t prop)))))
-                  (if (or (/= change edge) (= edge stop))
+                  (if (or (not (= change edge)) (= edge stop))
                       (setq result change)
                     (setq position edge sample (if backward (1- edge) edge)
                           overlay-value (if single
@@ -32935,12 +32959,19 @@ function cell remains a special-form object; ordinary advice cannot wrap it."
                          (unless (or (null n) (and (integerp n) (<= -2305843009213693952 n)
                                                   (< n 2305843009213693952)))
                            (signal 'wrong-type-argument (list 'fixnump n)))
-                         (let ((motion (funcall motion-value nelisp--current-buffer
-                                               (funcall point-value) (1- (or n 1)))))
-                           ;; A backward shortfall lands at the beginning,
-                           ;; not the end of the earliest accessible line.
-                           (funcall goto-value (if (< (cdr motion) 0) (car motion)
-                                                 (funcall eol-value (car motion) nelisp--current-buffer))))
+                         (let ((p (funcall point-value)))
+                           (funcall
+                            goto-value
+                            (if (or (null n) (eq n 1))
+                                ;; The next newline is the same from point
+                                ;; or BOL.  Avoid the backward scan for 0
+                                ;; lines of motion and its result pair.
+                                (funcall eol-value p nelisp--current-buffer)
+                              (let ((motion (funcall motion-value nelisp--current-buffer p (1- n))))
+                                ;; A backward shortfall lands at the
+                                ;; earliest accessible position.
+                                (if (< (cdr motion) 0) (car motion)
+                                  (funcall eol-value (car motion) nelisp--current-buffer))))))
                          nil))))))
 (dolist (entry nelisp--bytecode-lisp-providers)
   (fset (intern (concat "nelisp--bytecode-" (symbol-name (car entry)))) (cdr entry)))

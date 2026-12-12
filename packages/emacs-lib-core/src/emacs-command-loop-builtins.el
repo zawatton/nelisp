@@ -159,6 +159,12 @@ Host Emacs keeps its native `kill-emacs'.  This helper is installed as
     (emacs-command-loop-read-key-sequence
      prompt continue-echo dont-downcase-last can-return-switch-frame cmd-loop)))
 
+(defvar emacs-command-loop-builtins--key-vector-reader nil
+  "The installed reader, used to recognize unadvised macro playback.")
+
+(defvar emacs-command-loop-builtins--macro-key-reader nil
+  "When bound by macro playback, read one key vector with a local cache.")
+
 (when (emacs-command-loop-builtins--install-function-p 'read-key-sequence-vector)
   (defun read-key-sequence-vector (prompt &optional continue-echo
                                          dont-downcase-last
@@ -167,8 +173,16 @@ Host Emacs keeps its native `kill-emacs'.  This helper is installed as
     "Read a complete key sequence and return it as a vector of events."
     (unless (or (null prompt) (stringp prompt))
       (signal 'wrong-type-argument (list 'stringp prompt)))
-    (emacs-command-loop-read-key-sequence-vector
-     prompt continue-echo dont-downcase-last can-return-switch-frame cmd-loop)))
+    (if (and emacs-command-loop-builtins--macro-key-reader
+             (not (or prompt dont-downcase-last can-return-switch-frame
+                      cmd-loop disable-text-conversion)))
+        (let ((reader emacs-command-loop-builtins--macro-key-reader)
+              (emacs-command-loop-builtins--macro-key-reader nil))
+          (funcall reader continue-echo))
+      (emacs-command-loop-read-key-sequence-vector
+       prompt continue-echo dont-downcase-last can-return-switch-frame cmd-loop)))
+  (setq emacs-command-loop-builtins--key-vector-reader
+        (symbol-function 'read-key-sequence-vector)))
 
 ;; Interactive specs for GNU C commands whose editor-port implementations
 ;; do not embed a spec. Extracted from GNU Emacs 31.1 with `interactive-form'.
