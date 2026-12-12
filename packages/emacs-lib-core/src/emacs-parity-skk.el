@@ -210,37 +210,12 @@ Verbatim behaviour of the Emacs `custom.el' Lisp handler."
         (setq keywords (cdr keywords))
         (custom-handle-keyword symbol keyword value type)))))
 
-;; --- ROOT 5 helpers: faithful cus-edit command delegation ----------------
-(defun emacs-parity-skk--customize-option (symbol)
-  "Customize the user option SYMBOL.
-`customize-option' is the primary name of `customize-variable' in
-cus-edit.el; delegate to whichever canonical entry point exists."
-  (interactive
-   (list (if (fboundp 'custom-variable-prompt)
-             (car (custom-variable-prompt))
-           (intern (read-string "Customize option: ")))))
-  (cond ((fboundp 'customize-variable) (customize-variable symbol))
-        (t (signal 'void-function '(customize-variable)))))
-
-(defun emacs-parity-skk--customize-option-other-window (symbol)
-  "Customize the user option SYMBOL in another window."
-  (interactive
-   (list (if (fboundp 'custom-variable-prompt)
-             (car (custom-variable-prompt))
-           (intern (read-string "Customize option: ")))))
-  (cond ((fboundp 'customize-variable-other-window)
-         (customize-variable-other-window symbol))
-        ((fboundp 'customize-variable) (customize-variable symbol))
-        (t (signal 'void-function '(customize-variable)))))
-
-(defun emacs-parity-skk--customize-unsaved ()
-  "Customize all options and faces set outside Customize but not saved.
-Delegates to `customize-unsaved-options' when available (the modern
-alias target), otherwise to `customize-customized'."
-  (interactive)
-  (cond ((fboundp 'customize-unsaved-options) (customize-unsaved-options))
-        ((fboundp 'customize-customized) (customize-customized))
-        (t nil)))
+;; --- ROOT 5 helper: faithful cus-edit command delegation -----------------
+(defun emacs-parity-skk--read-custom-option ()
+  "Read a user option for Customize."
+  (if (fboundp 'custom-variable-prompt)
+      (car (custom-variable-prompt))
+    (intern (read-string "Customize option: "))))
 
 ;; --- ROOT 2 + ROOT 5 variables ------------------------------------------
 ;; These must be installed as GLOBALLY-SPECIAL variables.  ddskk loads under
@@ -341,12 +316,26 @@ one of these, so this file leaves the host untouched.")
 
   ;; ROOT 5 commands
   (unless (fboundp 'customize-option)
-    (defalias 'customize-option #'emacs-parity-skk--customize-option))
+    (defalias 'customize-option
+      (lambda (symbol)
+        "Customize the user option SYMBOL."
+        (interactive (list (emacs-parity-skk--read-custom-option)))
+        (customize-variable symbol))))
   (unless (fboundp 'customize-option-other-window)
     (defalias 'customize-option-other-window
-      #'emacs-parity-skk--customize-option-other-window))
+      (lambda (symbol)
+        "Customize the user option SYMBOL in another window."
+        (interactive (list (emacs-parity-skk--read-custom-option)))
+        (if (fboundp 'customize-variable-other-window)
+            (customize-variable-other-window symbol)
+          (customize-variable symbol)))))
   (unless (fboundp 'customize-unsaved)
-    (defalias 'customize-unsaved #'emacs-parity-skk--customize-unsaved)))
+    (defalias 'customize-unsaved
+      (lambda ()
+        "Customize all options and faces set outside Customize but not saved."
+        (interactive)
+        (cond ((fboundp 'customize-unsaved-options) (customize-unsaved-options))
+              ((fboundp 'customize-customized) (customize-customized)))))))
 
 (provide 'emacs-parity-skk)
 

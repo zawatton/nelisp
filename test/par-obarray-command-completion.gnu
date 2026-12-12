@@ -3,3 +3,8 @@
 ("par-obarray-command-completion-alpha" "par-obarray-command-completion-alpine")
 (1 1)
 (default-inclusion nil t nil)
+(declared-modes fundamental-mode ((text-mode) (text-mode)) (nil nil) t)
+(declared-modes text-mode ((text-mode) (text-mode)) (t t) t)
+(changed-mode nil t)
+(direct-mode-property (text-mode) nil)
+(vacant-cell nil ("par-obarray-command-vacant") nil)
