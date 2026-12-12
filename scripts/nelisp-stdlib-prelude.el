@@ -13573,7 +13573,7 @@ properties to maintain (`nelisp-insert' with a string does those).  The bookkeep
 
 (defun nelisp-erase-buffer (&optional buf)
   "Clear BUF entirely.  Markers / overlays collapse to `point-min'."
-  (let* ((b (nelisp-buffer--ambient buf))
+  (let* ((b (or buf (nelisp-buffer--ambient nil)))
          (oldlen (nelisp-buffer-len b))
          (ovt (nelisp-buffer-overlays b)))
    ;; gnu562: GNU `erase-buffer' is `widen' + del_range (BEG, Z); on an

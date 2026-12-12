@@ -87,3 +87,17 @@
         (setcar descriptor 4)
         (syntax-journal-report 'circular-descriptor (list original circular)
                                (syntax-journal-probe))))))
+
+(with-temp-buffer
+  (insert "(" (make-string 230 ?x))
+  (let ((before (syntax-journal-probe 222)))
+    (let ((inhibit-modification-hooks t)
+          (marker (copy-marker 222)))
+      (erase-buffer)
+      (let ((marker-after-erase (marker-position marker)))
+        (insert (make-string 230 ?\s))
+        (let ((erased (syntax-journal-probe 222)))
+          (goto-char 201)
+          (insert "\"")
+          (syntax-journal-report 'erase-and-reuse (list before erased marker-after-erase)
+                                 (syntax-journal-probe 222)))))))

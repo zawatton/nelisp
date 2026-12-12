@@ -7,3 +7,4 @@
 (120 (0 nil 201 nil nil nil 0 nil nil nil nil) (1 201 nil nil nil nil 0 nil nil (201) nil))
 (955 (0 nil 201 nil nil nil 0 nil nil nil nil) (1 201 nil nil nil nil 0 nil nil (201) nil))
 (circular-descriptor ((0 nil 201 nil nil nil 0 nil nil nil nil) (0 nil 201 nil nil nil 0 nil nil nil nil)) (1 201 nil nil nil nil 0 nil nil (201) nil))
+(erase-and-reuse ((1 1 2 nil nil nil 0 nil nil (1) nil) (0 nil nil nil nil nil 0 nil nil nil nil) 1) (0 nil nil 34 nil nil 0 nil 201 nil nil))
