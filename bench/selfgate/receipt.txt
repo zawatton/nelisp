@@ -184,3 +184,4 @@ ir-table:
   mle-enc	68583	68622	+0.06
   crgn	615171303	168503550	-72.61
   kbmi	3685378302	1247881055	-66.14
+coordinator-note: lane tree merged origin/lane/speed-base-r123 (11c719965) after this self-gate; ir-baseline.tsv conflict resolved as a row union
