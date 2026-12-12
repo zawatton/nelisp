@@ -1,0 +1,6 @@
+(ordinary 5017 t 5016 (0 2 0 1 1 2))
+(syntax-property 5010 t 5009 (0 2 0 1 1 2))
+(property-disabled 5017 t 5016 (0 2 0 1 1 2))
+(property-removed 5017 t 5016 (0 2 0 1 1 2))
+(replacement-table 5010 t 5009 (0 2 0 1 1 2))
+(restored-table 5017 t 5016 (0 2 0 1 1 2))

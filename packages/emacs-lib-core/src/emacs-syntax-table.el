@@ -896,9 +896,13 @@ nesting, escapes and continuation states use the raw syntax flag bits."
          (nelisp--syntax-propertize-limit
           (and native (fboundp 'nelisp--syntax-pending-propertize)
                (nelisp--syntax-pending-propertize)))
+         ;; A comment-stop scan reads syntax properties only in the intervals
+         ;; it visits.  The whole-buffer check also determines cache eligibility
+         ;; for ordinary parse requests.
          (parse-sexp-lookup-properties
           (and parse-sexp-lookup-properties
-               (or buffer (not (fboundp 'nelisp-syntax-table-properties-p))
+               (or commentstop buffer
+                   (not (fboundp 'nelisp-syntax-table-properties-p))
                    (nelisp-syntax-table-properties-p))))
          (propertize-end (if nelisp--syntax-propertize-limit
                              (min n (- nelisp--syntax-propertize-limit offset))
