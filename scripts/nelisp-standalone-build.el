@@ -8096,7 +8096,7 @@ it shares with cons and symbol blocks.")
     ;; = open-addressing table (2^20 * 16 B), [base+16MiB, base+64MiB) = name
     ;; buffer bump arena and the name cache.  [base+64MiB, base+65MiB)
     ;; is one occupancy byte per table slot. From +65MiB there are three
-    ;; u64s (membership revision, cached revision and count), followed by
+    ;; u64s (removal count, cached revision and count), followed by
     ;; up to 2^20 u32 slot offsets in walk order. Images reconstruct occupancy
     ;; from the intern records and start with an empty walk cache. From
     ;; +69MiB+4KiB there is a command cache header and one u64 per slot.
@@ -37072,13 +37072,15 @@ bytes are written into a fresh 8-byte buffer instead."
             (if (= (logand word 255) 0) (setq group (+ group 1)) 0)
             (+ base (* group 16)))))))
     ;; Cache only offsets into the permanent name table. Canonical Lisp
-    ;; symbols are still read from the live mirror after each callback.
+    ;; symbols are still read from the live mirror after each callback. Each
+    ;; insertion already advances the name-arena bump. Adding the removal
+    ;; count gives a revision that advances on both membership changes.
     (defun wf_obarray_cache_init (base end cursor)
       (let* ((cache (+ base 68157440)))
         (seq
          (ptr-write-u64 cursor 0 0)
          (if (or (= base 0) (/= (ptr-read-u64 (data-addr nl_thread_registry) 0) 0)) 0
-           (let* ((revision (ptr-read-u64 cache 0)))
+           (let* ((revision (+ (ptr-read-u64 268436296 0) (ptr-read-u64 cache 0))))
              (seq
               (if (/= revision (ptr-read-u64 cache 8))
                   (let* ((count 0) (slot (wf_obarray_next_symbol_slot base base end)))
@@ -37095,7 +37097,9 @@ bytes are written into a fresh 8-byte buffer instead."
               (ptr-write-u64 cursor 0 revision)))))))
     (defun wf_obarray_cached_next (slot base end cursor)
       (let* ((revision (ptr-read-u64 cursor 0)))
-        (if (or (= revision 0) (/= revision (ptr-read-u64 (+ base 68157440) 0))
+        (if (or (= revision 0)
+                (/= revision (+ (ptr-read-u64 268436296 0)
+                                (ptr-read-u64 (+ base 68157440) 0)))
                 (/= (ptr-read-u64 (data-addr nl_thread_registry) 0) 0))
             (seq
              ;; A reentrant predicate can rebuild the cache in the new
@@ -37237,8 +37241,9 @@ bytes are written into a fresh 8-byte buffer instead."
                                       (wf_cmpl_try_result roots st env))))))
                    (seq (nl_root_release env mark) answer)))))))))
     ;; Cache only definitive answers from the pure classifier. The slot
-    ;; is a symbol identity until membership changes. Function-cell edits
-    ;; and writes to existing plists, closures and metadata all expire it.
+    ;; keeps its identity on insertion elsewhere. A new slot has no cached
+    ;; answer. Removals, function-cell edits and writes to existing plists,
+    ;; closures and metadata expire cached answers.
     (defun wf_obarray_command_cache_w (slot symbol fun specs keys env)
       (if (/= (ptr-read-u64 (data-addr nl_thread_registry) 0) 0)
           (bf_commandp_detail_w symbol fun specs keys env)
@@ -37247,13 +37252,13 @@ bytes are written into a fresh 8-byte buffer instead."
                (entry (+ (+ cache 64) (sar (- slot base) 1)))
                (mutation (ptr-read-u64 268435544 0))
                (function (ptr-read-u64 (data-addr nl_function_epoch) 0))
-               (membership (ptr-read-u64 (+ base 68157440) 0))
+               (removals (ptr-read-u64 (+ base 68157440) 0))
                (collection (ptr-read-u64 (data-addr nl_mxcache_epoch) 0))
                (generation (ptr-read-u64 cache 0)))
           (seq
            (if (or (= generation 0) (/= mutation (ptr-read-u64 cache 8))
                    (/= function (ptr-read-u64 cache 16))
-                   (/= membership (ptr-read-u64 cache 24))
+                   (/= removals (ptr-read-u64 cache 24))
                    (/= collection (ptr-read-u64 cache 32))
                    (/= specs (ptr-read-u64 cache 40)) (/= keys (ptr-read-u64 cache 48)))
                (seq
@@ -37261,7 +37266,7 @@ bytes are written into a fresh 8-byte buffer instead."
                 (ptr-write-u64 cache 0 generation)
                 (ptr-write-u64 cache 8 mutation)
                 (ptr-write-u64 cache 16 function)
-                (ptr-write-u64 cache 24 membership)
+                (ptr-write-u64 cache 24 removals)
                 (ptr-write-u64 cache 32 collection)
                 (ptr-write-u64 cache 40 specs)
                 (ptr-write-u64 cache 48 keys)) 0)
