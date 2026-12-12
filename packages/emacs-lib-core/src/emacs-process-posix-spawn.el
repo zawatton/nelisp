@@ -449,6 +449,13 @@ encoded values according to `locale-coding-system'."
 
 (defun emacs-process-posix-spawn-pipe (command &optional separate-stderr directory)
   "Spawn a pipe child in its own session, matching GNU's child setup."
+  (or (and (not separate-stderr)
+           (emacs-process-posix-spawn-capture
+            (car command) (cdr command) directory nil directory t))
+      (emacs-process-posix--fork-pipe command separate-stderr directory)))
+
+(defun emacs-process-posix--fork-pipe (command separate-stderr directory)
+  "Spawn a pipe child when the libc file actions cannot represent it."
   (emacs-process-posix--retry-memory-releases)
   (let ((emacs-process-posix--spawn-memory nil)
         (emacs-process-posix--spawn-arena nil)
@@ -536,7 +543,7 @@ encoded values according to `locale-coding-system'."
     (unless (and (eq (car emacs-process-posix--discard-symbols)
                      nelisp--initial-environment)
                  (vectorp (cdr emacs-process-posix--discard-symbols))
-                 (>= (length (cdr emacs-process-posix--discard-symbols)) 10))
+                 (>= (length (cdr emacs-process-posix--discard-symbols)) 11))
       ;; Cold boot replaces this list. Never keep addresses from the
       ;; process that produced a dump.
       (setq emacs-process-posix--discard-symbols
@@ -556,7 +563,14 @@ encoded values according to `locale-coding-system'."
                                       "posix_spawnattr_init"
                                       "posix_spawnattr_setflags"
                                       "posix_spawnattr_destroy"))))
-                      (unless (memq 0 addresses) (vconcat addresses)))))))
+                      (unless (memq 0 addresses)
+                        (vconcat
+                         addresses
+                         (vector
+                          (or (ignore-errors
+                                (nl-ffi--dlsym
+                                 lib "posix_spawn_file_actions_addchdir_np"))
+                              0)))))))))
     (cdr emacs-process-posix--discard-symbols)))
 
 (defun emacs-process-posix--environment-alist (entries)
@@ -573,19 +587,25 @@ encoded values according to `locale-coding-system'."
     (nreverse result)))
 
 (defun emacs-process-posix-spawn-capture
-    (program args &optional directory discard-stderr)
+    (program args &optional directory discard-stderr change-directory async)
   "Spawn PROGRAM with ARGS and return its native process vector.
 Return nil when libc spawn is unavailable. The vector uses the same layout
 as `nelisp-process-start' so the caller retains its existing read/wait path.
-This path is limited to the current directory and default stdin. DIRECTORY
-is used only to set the child's PWD environment entry. When DISCARD-STDERR
-is non-nil, route fd 2 to /dev/null instead of the output pipe."
+ASYNC connects a parent-writable stdin pipe and makes stdout nonblocking.
+Otherwise stdin is /dev/null. DIRECTORY, when non-nil, changes the
+child's PWD environment entry. When CHANGE-DIRECTORY is non-nil, change the
+child's directory with glibc's optional addchdir_np action. When
+DISCARD-STDERR is non-nil, route fd 2 to /dev/null instead of the output
+pipe."
   (when-let* ((symbols (emacs-process-posix--resolve-capture-symbols))
-              (_ (and (>= (length symbols) 10) t)))
+              (_ (and (>= (length symbols) 11)
+                      (or (not change-directory)
+                          (/= (aref symbols 10) 0)))))
     (emacs-process-posix--retry-memory-releases)
     (let ((emacs-process-posix--spawn-memory nil)
           (emacs-process-posix--spawn-arena nil)
           (readfd -1) (writefd -1) (child -1) (status-ptr nil)
+          (child-input -1) (parent-input -1)
           (handed-off nil)
           (actions-ready nil) (actions-ptr nil) (actions nil) (proc nil)
           (attrs-ready nil) (attrs-valid nil) (attrs-ptr nil))
@@ -607,6 +627,12 @@ is non-nil, route fd 2 to /dev/null instead of the output pipe."
             (let ((pair (ptr-read-u64 pair-ptr 0)))
               (setq readfd (logand pair #xffffffff)
                     writefd (ash pair -32)))
+            (when async
+              (unless (= (syscall-direct 293 pair-ptr 524288 0 0 0 0) 0)
+                (error "Cannot create process input pipe"))
+              (let ((pair (ptr-read-u64 pair-ptr 0)))
+                (setq child-input (logand pair #xffffffff)
+                      parent-input (ash pair -32))))
             ;; The file actions below assume pipe fds are above stdio.
             ;; If the parent had a closed standard fd, restore it by closing
             ;; the pipe ends and let the established backend handle the call.
@@ -615,13 +641,22 @@ is non-nil, route fd 2 to /dev/null instead of the output pipe."
               (syscall-direct 3 writefd 0 0 0 0 0)
               (setq readfd -1 writefd -1))
             (when (and (>= readfd 3)
+                       (or (not async)
+                           (and (> child-input 2) (> parent-input 2)
+                                (= (syscall-direct 72 readfd 4 2048 0 0 0) 0)))
                        (= (ptr-call (aref symbols 1) actions 0 0 0 0 0) 0))
               (setq actions-ready t)
-              (unless (and (= (ptr-call (aref symbols 2) actions 0 null-file 0 0 0) 0)
+              (unless (and (if async
+                               (= (ptr-call (aref symbols 3) actions child-input 0 0 0 0) 0)
+                             (= (ptr-call (aref symbols 2) actions 0 null-file 0 0 0) 0))
                            (= (ptr-call (aref symbols 3) actions writefd 1 0 0 0) 0)
                            (if discard-stderr
                                (= (ptr-call (aref symbols 2) actions 2 null-file 1 0 0) 0)
                              (= (ptr-call (aref symbols 3) actions writefd 2 0 0 0) 0))
+                           (or (not change-directory)
+                               (= (ptr-call (aref symbols 10) actions
+                                            (emacs-process-posix--cwd-pointer directory)
+                                            0 0 0 0) 0))
                            (= (ptr-call (aref symbols 6) actions readfd 0 0 0 0) 0)
                            (= (ptr-call (aref symbols 6) actions writefd 0 0 0 0) 0))
                 (setq actions nil)))
@@ -647,6 +682,9 @@ is non-nil, route fd 2 to /dev/null instead of the output pipe."
                 (setq writefd -1)
                 (aset proc 1 child)
                 (aset proc 2 readfd)
+                (aset proc 5 parent-input)
+                (when async
+                  (emacs-process--native-set-metadata proc :nonblocking-output t))
                 (setq handed-off t))
             (when (and spawn-error (/= spawn-error 0))
               (pcase spawn-error
@@ -672,6 +710,9 @@ is non-nil, route fd 2 to /dev/null instead of the output pipe."
           (setq child -1))
         (when (and (not handed-off) (>= readfd 0))
           (syscall-direct 3 readfd 0 0 0 0 0))
+        (when (and (not handed-off) (>= parent-input 0))
+          (syscall-direct 3 parent-input 0 0 0 0 0))
+        (when (>= child-input 0) (syscall-direct 3 child-input 0 0 0 0 0))
         (when (>= writefd 0) (syscall-direct 3 writefd 0 0 0 0 0))
         (emacs-process-posix--release-memory emacs-process-posix--spawn-memory)))))
 

@@ -15,6 +15,8 @@
 (process-file stderr-file 7 "out" "err")
 (process-file merged-stdout 7 "outerr")
 (stderr-discarded 7 "out")
+(discarded-output-nested-cwd 0 0)
 (buffer-local-environment 0 "first|unset")
 (replace-environment 0 "present|unset")
+(nested-cwd-buffer-local-pwd 0 "match")
 (process-file-delegates-call-process intercepted (("/fixture/program" nil t nil "arg") t "visible"))
