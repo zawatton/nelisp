@@ -75,3 +75,15 @@ Run `python3 bench/census/syntax-entry1-python-trace.py TRACE` for each
 NeLisp trace and add `--gnu` for GNU. Standard output is a per-line
 TSV. Standard error gives totals and the output hash. Capture elapsed
 time in separate processes with advice disabled.
+
+### Wall time
+
+For an elapsed-time run, load `bench/census/syntax-entry1-python-wall.el`
+in a fresh process on the same CPU and with a scratch HOME. Set
+`SYNTAX_CENSUS_WALL_CASE` to `indent`, `ppss-max`, `ppss-20`, or
+`fontify-jp`. The Python rows use `SYNTAX_CENSUS_FIXTURE`. Indentation
+uses the first 1,500 lines, and the cold parse rows use the full file.
+The fontification row uses the driver's generated Japanese Emacs Lisp
+fixture. The driver prints elapsed seconds, the text digest, and
+either the parse state or a digest of the face intervals. The intervals
+are collected after the timer stops.
