@@ -3716,24 +3716,79 @@ every index is -1."
 (defun emacs-redisplay--ml-spans (format buffer face width depth &optional literal)
   "Interpret FORMAT into (TEXT . FACE) spans, bounding recursion by DEPTH.
 In public formatting mode, preserve GNU element properties and risky guards."
-  (let* ((outer (zerop emacs-redisplay--ml-call-depth))
-         (emacs-redisplay--ml-call-depth (1+ emacs-redisplay--ml-call-depth))
+  (if (and emacs-redisplay--ml-public
+           emacs-redisplay--ml-optimize-spans
+           (null face)
+           (or (null format)
+               (and (stringp format)
+                    (or literal (not (string-search "%" format))))))
+      (let ((element
+             (setq emacs-redisplay--ml-element-number
+                   (1+ emacs-redisplay--ml-element-number))))
+        (if (or (null format) (= (length format) 0))
+            nil
+          (let ((text
+                 (if (and (zerop emacs-redisplay--ml-call-depth)
+                          emacs-redisplay--ml-no-properties)
+                     (substring-no-properties format)
+                   (substring format 0))))
+            (unless (and (zerop emacs-redisplay--ml-call-depth)
+                         emacs-redisplay--ml-no-properties)
+              (add-text-properties 0 (length text)
+                                   (list 'mode-line-elt-no element) text))
+            (list (cons text nil)))))
+    (let* ((outer (zerop emacs-redisplay--ml-call-depth))
+         (simple-leaf (and emacs-redisplay--ml-optimize-spans
+                           (or (null format) (stringp format))))
+         (symbol-format (and format (symbolp format)))
+         (symbol-format-value
+          (and symbol-format (emacs-redisplay--ml-local format buffer nil)))
          (risk (or emacs-redisplay--ml-risky
-                   (and (symbolp format) (null (get format 'risky-local-variable))))))
+                   (and symbol-format
+                        (null (get format 'risky-local-variable))))))
     (when emacs-redisplay--ml-public
       (setq emacs-redisplay--ml-element-number (1+ emacs-redisplay--ml-element-number)))
     (if (and emacs-redisplay--ml-public risk (consp format)
              (memq (car format) '(:eval :propertize)))
         nil
-      (let* ((emacs-redisplay--ml-risky risk)
-             (result (emacs-redisplay--ml-spans-walk format buffer face width depth literal)))
+      (let ((result
+             (if (or simple-leaf (not emacs-redisplay--ml-no-properties))
+                 (if (eq risk emacs-redisplay--ml-risky)
+                     (if symbol-format
+                         (emacs-redisplay--ml-spans-walk
+                          format buffer face width depth literal
+                          symbol-format-value symbol-format)
+                       (emacs-redisplay--ml-spans-walk
+                        format buffer face width depth literal))
+                   (let ((emacs-redisplay--ml-risky risk))
+                     (if symbol-format
+                         (emacs-redisplay--ml-spans-walk
+                          format buffer face width depth literal
+                          symbol-format-value symbol-format)
+                       (emacs-redisplay--ml-spans-walk
+                        format buffer face width depth literal))))
+               (let ((emacs-redisplay--ml-call-depth
+                      (1+ emacs-redisplay--ml-call-depth)))
+                 (if (eq risk emacs-redisplay--ml-risky)
+                     (if symbol-format
+                         (emacs-redisplay--ml-spans-walk
+                          format buffer face width depth literal
+                          symbol-format-value symbol-format)
+                       (emacs-redisplay--ml-spans-walk
+                        format buffer face width depth literal))
+                   (let ((emacs-redisplay--ml-risky risk))
+                     (if symbol-format
+                         (emacs-redisplay--ml-spans-walk
+                          format buffer face width depth literal
+                          symbol-format-value symbol-format)
+                       (emacs-redisplay--ml-spans-walk
+                        format buffer face width depth literal))))))))
         (when (and emacs-redisplay--ml-public result
                    (or (stringp format)
-                       (and (symbolp format)
-                            (let ((value (emacs-redisplay--ml-local format buffer nil)))
-                              (and (stringp value) (fboundp 'object-intervals)
-                                   (null (object-intervals value)))))))
-          (when (symbolp format)
+                       (and symbol-format (stringp symbol-format-value)
+                            (fboundp 'object-intervals)
+                            (null (object-intervals symbol-format-value)))))
+          (when symbol-format
             (setq emacs-redisplay--ml-element-number
                   (1+ emacs-redisplay--ml-element-number)))
           (dolist (span result)
@@ -3741,13 +3796,15 @@ In public formatting mode, preserve GNU element properties and risky guards."
               (when (> (length text) 0)
                 (add-text-properties
                  0 (length text)
-                 (append (and styled-face (list 'face styled-face))
-                         (list 'mode-line-elt-no emacs-redisplay--ml-element-number))
+                 (if styled-face
+                     (list 'face styled-face 'mode-line-elt-no
+                           emacs-redisplay--ml-element-number)
+                   (list 'mode-line-elt-no emacs-redisplay--ml-element-number))
                  text)))))
         (when (and outer emacs-redisplay--ml-public emacs-redisplay--ml-no-properties)
           (dolist (span result)
             (setcar span (substring-no-properties (car span)))))
-        result))))
+        result)))))
 
 (defvar emacs-redisplay--ml-eval-cache (make-hash-table :test #'equal)
   "Cached zero-argument functions for mode-line :eval forms.")
@@ -3771,34 +3828,37 @@ Property-bearing strings and percent constructs stay on the normal path."
 
 (defun emacs-redisplay--ml-cache-constant-strings (format strings)
   "Reuse FORMAT's string vector while its source strings remain unchanged."
-  (let* ((snapshot (mapcar #'substring-no-properties strings))
-         (entry (gethash format emacs-redisplay--ml-constant-cache)))
-    (if (and entry (equal snapshot (car entry)))
+  (let ((entry (gethash format emacs-redisplay--ml-constant-cache)))
+    (if (and entry (equal strings (car entry)))
         (cdr entry)
-      (when (>= (hash-table-count emacs-redisplay--ml-constant-cache) 256)
-        (clrhash emacs-redisplay--ml-constant-cache))
-      (let ((value (vconcat strings)))
-        (puthash format (cons snapshot value)
-                 emacs-redisplay--ml-constant-cache)
-        value))))
+      (let ((snapshot (mapcar #'substring-no-properties strings)))
+        (when (>= (hash-table-count emacs-redisplay--ml-constant-cache) 256)
+          (clrhash emacs-redisplay--ml-constant-cache))
+        (let ((value (vconcat strings)))
+          (puthash format (cons snapshot value)
+                   emacs-redisplay--ml-constant-cache)
+          value)))))
 
 (defun emacs-redisplay--ml-constant-spans (strings face per-string-element)
   "Return spans for cached constant STRINGS, retaining public element IDs."
   (let (out)
     (dotimes (index (length strings))
       (let ((source (aref strings index)))
+        (when (and per-string-element emacs-redisplay--ml-public)
+          ;; Match the general walker: empty elements advance the counter too.
+          (setq emacs-redisplay--ml-element-number
+                (1+ emacs-redisplay--ml-element-number)))
         (when (> (length source) 0)
-          (when (and per-string-element emacs-redisplay--ml-public)
-            (setq emacs-redisplay--ml-element-number
-                  (1+ emacs-redisplay--ml-element-number)))
           (let ((text (if emacs-redisplay--ml-public
                           (substring-no-properties source)
                         source)))
-            (when emacs-redisplay--ml-public
+            (when (and emacs-redisplay--ml-public per-string-element)
               (emacs-redisplay--ml-add-properties-if-needed
-               text (append (and face (list 'face face))
-                            (list 'mode-line-elt-no
-                                  emacs-redisplay--ml-element-number))))
+               text (if face
+                        (list 'face face 'mode-line-elt-no
+                              emacs-redisplay--ml-element-number)
+                      (list 'mode-line-elt-no
+                            emacs-redisplay--ml-element-number))))
             (push (cons text face) out)))))
     (nreverse out)))
 
@@ -3928,7 +3988,7 @@ Property-bearing strings and percent constructs stay on the normal path."
                 (add-text-properties position (min next length)
                                      (list 'face styled-face) copy))
               (setq position (min next length)))))))
-    (and (> length 0) (list (cons copy nil)))))
+    (and (> length 0) (list (cons copy face)))))
 
 (defun emacs-redisplay--ml-fast-public-eval-spans (format buffer face width)
   "Fast-format a simple public :eval call, or return nil on a cache miss."
@@ -3958,20 +4018,50 @@ Property-bearing strings and percent constructs stay on the normal path."
       ;; A vector distinguishes a handled empty result from a cache miss.
       (vector t spans))))
 
-(defun emacs-redisplay--ml-spans-walk (format buffer face width depth &optional literal)
+(defun emacs-redisplay--ml-propertize-uniform-span (text effective-face extra)
+  "Apply :propertize properties to TEXT when its property runs are uniform."
+  (let* ((old (text-properties-at 0 text))
+         (element (plist-get old 'mode-line-elt-no))
+         (properties nil)
+         (rest old))
+    (while (consp rest)
+      (unless (memq (car rest) '(face mode-line-elt-no))
+        (setq properties (plist-put properties (car rest) (cadr rest))))
+      (setq rest (cddr rest)))
+    (setq rest extra)
+    (while (consp rest)
+      (setq properties (plist-put properties (car rest) (cadr rest)))
+      (setq rest (cddr rest)))
+    (let ((plist nil))
+      (when effective-face (setq plist (list 'face effective-face)))
+      (when properties (setq plist (append plist properties)))
+      (when element
+        (setq plist (append plist (list 'mode-line-elt-no element))))
+      (let ((rest plist) (reverse-pairs nil))
+        (while (consp rest)
+          (setq reverse-pairs
+                (cons (car rest) (cons (cadr rest) reverse-pairs))
+                rest (cddr rest)))
+        (set-text-properties 0 (length text) reverse-pairs text)))))
+
+(defun emacs-redisplay--ml-spans-walk
+    (format buffer face width depth &optional literal symbol-value symbol-value-known)
   "Interpret FORMAT into (TEXT . FACE) spans, bounding recursion by DEPTH."
-  (cond
+  (let ((constant-strings
+         (and emacs-redisplay--ml-optimize-spans
+              (not emacs-redisplay--ml-trace-active)
+              (emacs-redisplay--ml-constant-strings format))))
+   (cond
    ((or (null format) (> depth 50)) nil)
-   ((and emacs-redisplay--ml-optimize-spans
-         (not emacs-redisplay--ml-trace-active)
-         (emacs-redisplay--ml-constant-strings format))
+   (constant-strings
     (emacs-redisplay--ml-constant-spans
-     (emacs-redisplay--ml-cache-constant-strings
-      format (emacs-redisplay--ml-constant-strings format))
+     (emacs-redisplay--ml-cache-constant-strings format constant-strings)
      face (consp format)))
    ((stringp format) (emacs-redisplay--ml-string format buffer face width literal))
    ((symbolp format)
-    (let ((value (emacs-redisplay--ml-local format buffer nil)))
+    (let ((value (if symbol-value-known
+                     symbol-value
+                   (emacs-redisplay--ml-local format buffer nil))))
       (cond
        ((or (null value) (eq value format)) nil)
        ((and (<= depth 49) (stringp value) (fboundp 'object-intervals)
@@ -4005,9 +4095,7 @@ Property-bearing strings and percent constructs stay on the normal path."
                  (stringp value) (not (string-search "%" value)))
             ;; This is the same property-run conversion as the recursive
             ;; path, without another parser walk through a large eval value.
-            (let ((emacs-redisplay--ml-element-number
-                   emacs-redisplay--ml-element-number))
-              (emacs-redisplay--ml-simple-eval-string-spans value face))
+            (emacs-redisplay--ml-simple-eval-string-spans value face)
           (emacs-redisplay--ml-spans value buffer face width (1+ depth)))))
      ((eq (car format) :propertize)
       (let* ((properties (cddr format))
@@ -4024,13 +4112,63 @@ Property-bearing strings and percent constructs stay on the normal path."
                   (setq rest (cddr rest)))
                 (dolist (span spans)
                   (let ((text (car span)) (effective-face (cdr span)))
-                    (when (> (length text) 0)
-                      (if effective-face
-                          (add-text-properties 0 (length text)
-                                               (list 'face effective-face) text)
-                        (remove-text-properties 0 (length text) '(face nil) text))
-                      (when extra
-                        (add-text-properties 0 (length text) extra text))))))
+                    (let ((limit (length text)))
+                      (when (> limit 0)
+                        (if (and (>= (or (next-property-change 0 text limit)
+                                        limit)
+                                    limit)
+                                 (or (null effective-face)
+                                     (not (text-property-not-all
+                                           0 limit 'face nil text))))
+                            (emacs-redisplay--ml-propertize-uniform-span
+                             text effective-face extra)
+                          (progn
+                            (if effective-face
+                                (let ((position 0))
+                            (while (< position limit)
+                              (let* ((own-face
+                                      (get-text-property position 'face text))
+                                     (next
+                                      (or (next-single-property-change
+                                           position 'face text limit)
+                                          limit))
+                                     (styled-face
+                                      (cond
+                                       ((null own-face) effective-face)
+                                       ((or (equal own-face effective-face)
+                                            (and (listp own-face)
+                                                 (member effective-face own-face)))
+                                        own-face)
+                                       (t (list own-face effective-face)))))
+                                (unless (equal own-face styled-face)
+                                  (add-text-properties
+                                   position next (list 'face styled-face) text))
+                                (setq position (max (1+ position) next)))))
+                              (when (text-property-not-all
+                                     0 limit 'face nil text)
+                                (remove-text-properties
+                                 0 limit '(face nil) text)))
+                            ;; Apply the added properties and private marker
+                            ;; together to avoid a second property update.
+                            (let ((element (get-text-property
+                                            0 'mode-line-elt-no text)))
+                              (if (and extra element
+                                       (not (plist-member extra 'mode-line-elt-no)))
+                                  (progn
+                              (remove-text-properties
+                               0 limit '(mode-line-elt-no nil) text)
+                              (add-text-properties
+                               0 limit
+                               (append extra (list 'mode-line-elt-no element))
+                               text))
+                                (when extra
+                                  (add-text-properties 0 limit extra text))
+                                (when element
+                                  (remove-text-properties
+                                   0 limit '(mode-line-elt-no nil) text)
+                                  (add-text-properties
+                                   0 limit
+                                   (list 'mode-line-elt-no element) text)))))))))))
             (dolist (span spans)
             (let* ((text (car span))
                    (old (and (> (length text) 0) (text-properties-at 0 text)))
@@ -4098,12 +4236,17 @@ Property-bearing strings and percent constructs stay on the normal path."
 
    (t (if emacs-redisplay--ml-public
           (emacs-redisplay--ml-spans "*invalid*" buffer face width (1+ depth) t)
-        nil))))
+        nil)))))
 
 (defvar emacs-redisplay--ml-no-properties nil)
 (defvar emacs-redisplay--ml-face-first nil)
 
 (defvar emacs-redisplay--ml-fast-public-eval t)
+
+(defun emacs-redisplay--ml-position-format-p (format buffer)
+  "Return non-nil when FORMAT is BUFFER's `mode-line-position' tree."
+  (and (consp format)
+       (eq format (emacs-redisplay--ml-local 'mode-line-position buffer nil))))
 
 (defun emacs-redisplay-format-mode-line (format face window buffer)
   "Format public mode-line FORMAT using FACE, WINDOW and BUFFER."
@@ -4170,6 +4313,11 @@ Property-bearing strings and percent constructs stay on the normal path."
                    (emacs-redisplay--face-frame
                     (and (fboundp 'emacs-window-window-frame)
                          (emacs-window-window-frame win)))
+                   (emacs-redisplay--ml-optimize-spans
+                    (if (and emacs-redisplay--ml-optimize-spans
+                             (emacs-redisplay--ml-position-format-p format buf))
+                        nil
+                      emacs-redisplay--ml-optimize-spans))
                    spans)
               (setq spans
                     (save-selected-window

@@ -6093,3 +6093,21 @@ parse_tool_bar_item), so Cut/Copy follow the region without a rebuild."
                            row-index))))
        (when (buffer-live-p buffer) (kill-buffer buffer))
        (emacs-redisplay-shutdown handle)))))
+
+(ert-deftest gui-incremental/render-boundary-includes-row-properties ()
+  "The tokenizer boundary includes text properties used by row construction."
+  (dolist (property '(line-prefix wrap-prefix display-line-numbers-disable))
+    (with-temp-buffer
+      (insert "abcd")
+      (put-text-property 2 3 property
+                         (if (memq property '(line-prefix wrap-prefix)) ">" t))
+      (should (= 2 (emacs-redisplay--next-render-boundary
+                    1 (point-max) (current-buffer) nil))))))
+
+(ert-deftest gui-incremental/render-boundary-includes-font-lock-face-alias ()
+  "Font Lock's face alias remains a rendered-property boundary."
+  (with-temp-buffer
+    (insert "abcd")
+    (put-text-property 2 3 'font-lock-face 'bold)
+    (should (= 2 (emacs-redisplay--next-render-boundary
+                  1 (point-max) (current-buffer) nil)))))
