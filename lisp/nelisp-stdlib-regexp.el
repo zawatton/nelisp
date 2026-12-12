@@ -10,6 +10,7 @@
 ;; Compile-time hints for runtime-provided names (no-ops when evaluated).
 (declare-function nelisp--rx-exec "ext:nelisp-runtime")
 (declare-function nelisp--string-search-chars "ext:nelisp-runtime")
+(declare-function nelisp--string-search "ext:nelisp-runtime")
 (declare-function nelisp--closure-cons "ext:nelisp-runtime")
 (declare-function nelisp--function-epoch "ext:nelisp-runtime")
 (declare-function nelisp-buffer-blen "ext:nelisp-runtime")
@@ -2840,8 +2841,7 @@ an ASCII literal are tested with the same canonical ASCII set bitmap."
     (while classes
       (when (member (car classes) '("space" "word"))
         (unless nlre--nat-allow-cls (nlre--nat-decline))
-        (setq nlre--nat-syntax-bitmap t
-              nlre--nat-needs-cls t))
+        (setq nlre--nat-syntax-bitmap t))
       (unless (member (car classes) '("digit" "xdigit" "ascii" "cntrl")) (setq hf 1))
       (setq classes (cdr classes)))
     ;; K and S have non-ASCII case partners (KELVIN SIGN, LONG S).
@@ -3440,13 +3440,13 @@ KNOWN-MISS skips lookup when the caller already probed the same table."
                  (nlre--nat-allow-syn syntax)
                  (nlre--nat-allow-cls classes)
                  (prog (nlre--nat-compile src fold))
-                 (answer (and prog (or (not (eq classes t)) (/= 0 (logand (aref prog 8) 32)))
+                 (answer (and prog (or (not (eq classes t)) (> (logand (aref prog 8) 96) 0))
                               ;; The group count (at most 100) is word 1.
                               (cons prog (aref prog 4))))
                  (key (copy-sequence re)))
             (when (>= (hash-table-count table) 2000) (clrhash table))
             (setq cached
-                  (if (and answer (/= 0 (logand (aref prog 8) 64)))
+                  (if (and answer (> (logand (aref prog 8) 64) 0))
                       (vector table key answer nlre--syntax-cache-generation
                               (nlre--nat-syntax-key))
                     (vector table key answer)))
@@ -3621,8 +3621,8 @@ char-table was written, so a raw `aset' on a syntax table is seen.")
   "Like `nlre--nat-cprogs' for case-folding searches.")
 
 (defun nlre--nat-program-cls (re fold)
-  "Return (PROGRAM . GROUPS) for RE when it compiles with class atoms, else nil.
-Programs without a class op answer nil: the plain routes already handled them."
+  "Return (PROGRAM . GROUPS) for RE with class atoms or a syntax bitmap.
+Programs without either answer nil: the plain routes already handled them."
   (nlre--nat-cache-entry re (if fold nlre--nat-cprogs-fold nlre--nat-cprogs)
                          fold nil t t))
 
@@ -4114,18 +4114,31 @@ EAGER permits a first-search snapshot."
 
 (defun nlre--nat-bsearch-cls (regexp bound noerror)
   "Native forward search from point for a class program.  Return t when declined."
-  (let ((b nelisp--current-buffer))
-    (if (or ;; A live syntax propertizer makes every class program decline.
-            (and (boundp 'parse-sexp-lookup-properties) parse-sexp-lookup-properties
-                 (boundp 'syntax-propertize-function) syntax-propertize-function)
-            (null b) (not (stringp regexp)) (not (nlre--nat-layout-ok b)) (aref b 7) (aref b 8)
-            search-spaces-regexp
+  (let ((b nelisp--current-buffer)
+        (propertizing (and (boundp 'parse-sexp-lookup-properties)
+                           parse-sexp-lookup-properties
+                           (boundp 'syntax-propertize-function)
+                           syntax-propertize-function)))
+    (if (or (null b) (not (stringp regexp))
+            ;; In a propertizing buffer, only the compiled bracket bitmaps
+            ;; can use this route. The class spellings are ASCII and only
+            ;; their presence matters, so the native byte search suffices.
+            (and propertizing
+                 (not (if nlre--have-search-chars
+                          (or (nelisp--string-search "[:word:]" regexp 0)
+                              (nelisp--string-search "[:space:]" regexp 0))
+                        (or (string-search "[:word:]" regexp)
+                            (string-search "[:space:]" regexp)))))
+            (not (or (eq nlre--nat-layout t) (nlre--nat-layout-ok b)))
+            (aref b 7) (aref b 8) search-spaces-regexp
             (and bound (or (not (integerp bound))
                            (< bound (or (aref b 12) (1+ (aref b 13)))))))
         t
       (let ((entry (and nlre--nat-cls-enable (> (length regexp) 0)
                         (nlre--nat-program-cls regexp (and case-fold-search t)))))
-        (if (or (null entry) (not (nlre--nat-entry-ready entry))) t
+        (if (or (null entry)
+                (and propertizing (> (logand (aref (car entry) 8) 48) 0))
+                (not (nlre--nat-entry-ready entry))) t
           (let* ((blen (aref b 13))
                  (pt (or (aref b 12) (1+ blen)))
                  (pmax (1+ (aref b 14)))
@@ -4140,9 +4153,12 @@ EAGER permits a first-search snapshot."
                         ((eq noerror t) nil)
                         (t (aset b 12 (if (= lim (1+ blen)) nil lim)) nil)))
                  (t
-                  (nlre--nat-publish (cdr entry) 1)
-                  (setq nlre--last-buffer b)
                   (let ((np (1+ (aref nlre--nat-caps 1))))
+                    (unless inhibit-changing-match-data
+                      (if (= (cdr entry) 1)
+                          (setq nlre--last-caps (+ r #x80000001))
+                        (nlre--nat-publish (cdr entry) 1))
+                      (setq nlre--last-buffer b))
                     (aset b 12 (if (= np (1+ blen)) nil np))
                     np)))))))))))
 
