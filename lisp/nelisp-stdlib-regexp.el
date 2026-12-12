@@ -3697,12 +3697,21 @@ keeps this off the packed result.)"
         (setq nlre--last-caps v)))
     (+ s offset)))
 
-(defun nlre--category-string-run (category negated required string start limit inhibit-modify)
-  "Find a greedy run in STRING using the selected buffer's live category table."
-  (let ((table (category-table)) (pos start))
+(defsubst nlre--category-string-char (string index unibyte)
+  (let ((character (aref string index)))
+    (if (and (>= character 128) unibyte)
+        (+ #x3fff00 character)
+      character)))
+
+(defun nlre--category-string-run (category negated quantifier string start limit inhibit-modify)
+  "Find a standalone category match using the selected buffer's live table.
+QUANTIFIER is nil for a single character or one of ?+, ?* and ?\?."
+  (let ((table (category-table)) (pos start)
+        (unibyte (not (multibyte-string-p string)))
+        (required (or (null quantifier) (eq quantifier ?+))))
     (when required
       (while (and (< pos limit)
-                  (let ((character (aref string pos)))
+                  (let ((character (nlre--category-string-char string pos unibyte)))
                     (or (eq (aref (aref table character) category) negated)
                         (and (<= character #x212a) case-fold-search
                              (not (nlre--category-start-p character category negated table nil))))))
@@ -3710,23 +3719,33 @@ keeps this off the packed result.)"
     (when (and (<= pos limit) (or (not required) (< pos limit)))
       (unless inhibit-modify
         (let ((end (if required (1+ pos) pos)))
-          (while (and (< end limit)
-                      (not (eq (aref (aref table (aref string end)) category) negated)))
-            (setq end (1+ end)))
-          (setq nlre--last-caps (vector (cons pos end)))))
+          (if (eq quantifier ?\?)
+              (when (and (< end limit)
+                         (not (eq (aref (aref table (nlre--category-string-char string end unibyte)) category) negated)))
+                (setq end (1+ end)))
+            (when quantifier
+              (while (and (< end limit)
+                          (not (eq (aref (aref table (nlre--category-string-char string end unibyte)) category) negated)))
+                (setq end (1+ end)))))
+          (setq nlre--last-caps
+                (if (< end #x40000000)
+                    (logior (ash pos 31) end)
+                  (vector (cons pos end))))))
       pos)))
 
 (defun nlre--nat-sm-assertions (regexp string start max-end fold inhibit-modify)
-  "Run a string category repetition or native syntax assertion, or decline."
-  (if (and (= (length regexp) 4) (eq (aref regexp 0) ?\\)
+  "Run a standalone string category or native syntax assertion, or decline."
+  (if (and (or (= (length regexp) 3)
+               (and (= (length regexp) 4) (memq (aref regexp 3) '(?+ ?* ?\?))))
+           (eq (aref regexp 0) ?\\)
            (memq (aref regexp 1) '(?c ?C)) (<= 32 (aref regexp 2) 126)
-           (memq (aref regexp 3) '(?+ ?*)) (multibyte-string-p string)
            (fboundp 'category-table))
-      ;; A standalone category run has no other constraints or captures.
-      ;; Membership uses the live table and ignores syntax properties and fold.
+      ;; Category membership uses the original character.  Only candidate
+      ;; selection for a required category uses the folded fastmap.
       (nlre--category-string-run
-       (aref regexp 2) (eq (aref regexp 1) ?C) (eq (aref regexp 3) ?+)
-       string (or start 0) (if max-end (max 0 (min (length string) max-end)) (length string))
+       (aref regexp 2) (eq (aref regexp 1) ?C)
+       (and (= (length regexp) 4) (aref regexp 3)) string (or start 0)
+       (if max-end (max 0 (min (length string) max-end)) (length string))
        inhibit-modify)
     (let ((entry (and (nlre--pattern-syntax-dependent-p regexp)
                       (nlre--nat-cache-entry
