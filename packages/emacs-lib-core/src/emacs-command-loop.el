@@ -3001,13 +3001,14 @@ Reads FUNCTION's interactive form, builds an arg list from the spec,
 binds `current-prefix-arg' from the pending `prefix-arg', dispatches
 the call, then promotes `this-command' to `last-command'."
   (ignore record-flag keys)
-  (let* ((form (if (commandp function t) (interactive-form function)
-                 (or (emacs-command-loop--substrate-form function)
-                     (signal 'wrong-type-argument (list 'commandp function)))))
+  (let* ((substrate (unless (commandp function t)
+                      (or (emacs-command-loop--substrate-form function)
+                          (signal 'wrong-type-argument (list 'commandp function)))))
          (prefix (or emacs-command-loop--prefix-arg
                      (and (boundp 'prefix-arg) prefix-arg)))
          (emacs-command-loop--undo-point (or emacs-command-loop--undo-point
                                            (cons (current-buffer) (point))))
+         (form (or substrate (interactive-form function)))
          (spec (and (consp form) (cadr form)))
          (emacs-command-loop--current-prefix-arg prefix)
          (current-prefix-arg emacs-command-loop--current-prefix-arg)
