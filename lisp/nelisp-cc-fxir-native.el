@@ -1555,7 +1555,7 @@ BODY-FACTORY receives the original lowering after frame sizing facts are set."
                ((= kind 4)
                 ;; Match the VM's one-hop Subr alias. The original symbol
                 ;; names the call in backtraces; other aliases use resolution.
-                (let* ((target (m5_fx_subr_alias env fn)))
+                (let* ((target (ptr-read-u64 fn 18)))
                   (if (= (logand target 7) 2)
                       (m5_fx_subr_direct env sym target stk argc argc resw)
                     (m5_fx_call_subr_resolved env sym target stk argc resw))))

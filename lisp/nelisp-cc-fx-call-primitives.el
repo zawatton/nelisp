@@ -2057,9 +2057,6 @@
     ;; written (the call-out then runs unchanged).  The ids are the leaf bodies that call no
     ;; Lisp, allocate nothing and reach no safepoint; operands and RESW are slots of the
     ;; activation's rooted frame.
-    ;; Reader builds replace this with a generation-guarded Subr cache.
-    (defun m5_fx_subr_alias (env symbol)
-      (ptr-read-u64 symbol 18))
     (defun m5_fx_call_subr_any (env cache argv argc resw)
       (let* ((sym (if (= (logand cache 7) 6)
                       (if (< cache 4096) 0
@@ -2077,7 +2074,7 @@
              ;; other alias still goes through the evaluator's normal resolver.
              (fn (if (if (= (logand cell 7) 6) (>= cell 4096) 0)
                      (if (= (logand (ptr-read-u64 (- cell 6) 0) 63) 4)
-                         (m5_fx_subr_alias env cell) cell)
+                         (ptr-read-u64 cell 18) cell)
                    cell)))
         (if (= (logand fn 7) 2)
             ;; A saved definition restored by Lisp can be the legacy
