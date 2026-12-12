@@ -37419,38 +37419,68 @@ bytes are written into a fresh 8-byte buffer instead."
         (or (= stored visible)
             (and (= (logand stored 7) 6) (= (nl_val_tag stored) 20)
                  (= (ptr-read-u64 (- stored 6) 8) visible)))))
+    (defun wf_obarray_callback_code (target)
+      (if (or (/= (nl_val_tag target) 17) (< (record-slot-count target) 4)) 0
+        (let* ((payload (+ (nl_word_payload target) 16))
+               (code (ptr-read-u64 payload 8)) (depth (ptr-read-u64 payload 24)))
+          (if (or (/= (ptr-read-u64 payload 0) 1029) (/= (logand code 7) 4)
+                  (/= (logand depth 3) 1) (< depth 13) (> depth 524253)) 0
+            code))))
+    (defun wf_obarray_callback_constant (target opcode)
+      (if (< opcode 192) 0
+        (let* ((constants (ptr-read-u64 (+ (nl_word_payload target) 16) 16))
+               (index (- opcode 192)))
+          (if (= (wf_obarray_vector_min_p constants (+ index 1)) 0) 0
+            (nl_vector_slot_word constants index)))))
+    (defun wf_obarray_callback_returns_p (code bytes start)
+      (let* ((exit (ptr-read-u16 bytes start)))
+        (and (>= exit (+ start 2)) (< exit (nl_bi_strlen code))
+             (= (ptr-read-u8 bytes exit) 135))))
+    (defun wf_obarray_command_prefix_p (target code commandp)
+      (if (or (= code 0) (< (nl_bi_strlen code) 7)) 0
+        (let* ((bytes (nl_bi_strptr code)))
+          ;; Bconstant, Bstack-ref1, Bcall1, Bgotoifnilelsepop, Breturn.
+          (and (= (logand (ptr-read-u32 bytes 0) #xffffff00) #x85210100)
+               (= (wf_obarray_callback_constant target (ptr-read-u8 bytes 0)) commandp)
+               (= (wf_obarray_callback_returns_p code bytes 4) 1)))))
+    (defun wf_obarray_command_prologue (target commandp)
+      (let* ((code (wf_obarray_callback_code target)))
+        (cond
+         ((= (wf_obarray_command_prefix_p target code commandp) 1) 3)
+         ((or (= code 0) (< (nl_bi_strlen code) 9)) 0)
+         (t
+          (let* ((bytes (nl_bi_strptr code)))
+            ;; Read a property, then call a captured predicate and return
+            ;; whenever it rejects. This is the M-x obsolete-command filter.
+            (if (and (= (logand (ptr-read-u32 bytes 0) #x00ff00ff) #x004e0089)
+                     (= (ptr-read-u16 bytes 4) #x2102)
+                     (= (ptr-read-u8 bytes 6) 133)
+                     (= (wf_obarray_callback_returns_p code bytes 7) 1))
+                (let* ((key (wf_obarray_callback_constant target (ptr-read-u8 bytes 1)))
+                       (inner (wf_obarray_callback_constant target (ptr-read-u8 bytes 3))))
+                  (if (and (/= key 3) (= (wf_bytecode_w_canon_p key) 1)
+                           (= (wf_obarray_command_prefix_p inner
+                                                          (wf_obarray_callback_code inner)
+                                                          commandp) 1)) key 0))
+              0))))))
     (defun wf_obarray_command_guard_p (roots env)
-      (let* ((guard (ptr-read-u64 roots 160))
-             (target (ptr-read-u64 roots 40)))
+      (let* ((guard (ptr-read-u64 roots 160)))
         (if (or (= (wf_obarray_vector_min_p guard 4) 0)
                 (/= (logand (ptr-read-u64 env 112) 4) 0)
                 (= (ptr-read-u64 (data-addr nl_prof_state) 8) env)
                 (/= (ptr-read-u64 (data-addr nl_thread_registry) 0) 0)
                 (/= (extern-call nl_gv_fast env (ptr-read-u64 roots 8)) 3)
-                (= (wf_obarray_command_binding_p guard env) 0)
-                (< (record-slot-count target) 4)) 0
-          (let* ((payload (+ (nl_word_payload target) 16))
-                 (code (ptr-read-u64 payload 8))
-                 (constants (ptr-read-u64 payload 16))
-                 (depth (ptr-read-u64 payload 24)))
-            (if (or (/= (ptr-read-u64 payload 0) 1029) (/= (logand code 7) 4)
-                    (/= (logand depth 3) 1) (< depth 13) (> depth 524253)
-                    (= (wf_obarray_vector_min_p constants 1) 0)
-                    (/= (nl_vector_slot_word constants 0) (nl_vector_slot_word guard 0))
-                    (< (nl_bi_strlen code) 7)) 0
-              (let* ((bytes (nl_bi_strptr code)) (exit (ptr-read-u16 bytes 4)))
-                ;; Bconstant 0, Bstack-ref1, Bcall1, Bgotoifnilelsepop,
-                ;; and a forward jump to Breturn.
-                (if (and (= (ptr-read-u32 bytes 0) #x852101c0)
-                         (>= exit 6) (< exit (nl_bi_strlen code))
-                         (= (ptr-read-u8 bytes exit) 135))
-                    (let* ((specs (extern-call nl_gv_fast env (nl_vector_slot_word guard 2)))
-                           (keys (extern-call nl_gv_fast env (nl_vector_slot_word guard 3))))
-                      (if (or (< specs 3) (< keys 3)) 0
-                        (seq (ptr-write-u64 roots 168 specs)
-                             (ptr-write-u64 roots 176 keys)
-                             1)))
-                  0)))))))
+                (= (wf_obarray_command_binding_p guard env) 0)) 0
+          (let* ((key (wf_obarray_command_prologue (ptr-read-u64 roots 40)
+                                                   (nl_vector_slot_word guard 0))))
+            (if (= key 0) 0
+              (let* ((specs (extern-call nl_gv_fast env (nl_vector_slot_word guard 2)))
+                     (keys (extern-call nl_gv_fast env (nl_vector_slot_word guard 3))))
+                (if (or (< specs 3) (< keys 3)) 0
+                  (seq (ptr-write-u64 roots 168 specs)
+                       (ptr-write-u64 roots 176 keys)
+                       (ptr-write-u64 roots 192 key)
+                       1))))))))
     (defun wf_obarray_command_rejected_p (slot symbol roots env)
       ;; Unbound cells are common and carry no interactive declaration.
       ;; For other cells share commandp's classifier. It declines any case
@@ -37495,7 +37525,7 @@ bytes are written into a fresh 8-byte buffer instead."
     (defun wf_obarray_complete_predicate_w (request env)
       (let* ((base (ptr-read-u64 268436288 0))
              (slot base) (end (+ base 16777216))
-             (mark (nl_root_mark env)) (roots (nl_root_frame env 24))
+             (mark (nl_root_mark env)) (roots (nl_root_frame env 25))
              (plan (nl_vector_slot_word request 3))
              (prefix (nl_vector_slot_word request 6))
              (kind 0) (status 0) (guarded 0) (cursor (alloc-bytes 16 8)))
@@ -37545,7 +37575,11 @@ bytes are written into a fresh 8-byte buffer instead."
                                     (>= (m5_string_search_bytes bytes (nl_bi_strptr literal)
                                                                 width 0 (- length width)) 0)))
                              (let* ((symbol (wf_obarray_symbol bytes length roots)))
-                               (if (and (= guarded 1) (= (wf_obarray_command_rejected_p slot symbol roots env) 1)) 0
+                               (if (and (= guarded 1)
+                                        (= (wf_obarray_command_rejected_p slot symbol roots env) 1)
+                                        ;; Leave unusual plists on the full Bget path.
+                                        (or (= (ptr-read-u64 roots 192) 3)
+                                            (/= (wf_bytecode_w_get_fast symbol (ptr-read-u64 roots 192)) 0))) 0
                                  (seq
                                   (setq status (wf_obarray_predicate_candidate_w
                                                 symbol roots env kind (if (= literal 3) 0 1)))
