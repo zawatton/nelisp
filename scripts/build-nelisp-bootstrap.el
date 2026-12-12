@@ -501,6 +501,7 @@ is relative to `nelisp-bootstrap-repo-root'."
     ;; variables, file visiting, saving and backups.  After the C core, as
     ;; in GNU loadup (some defcustom defaults call C primitives such as
     ;; `secure-hash-algorithms').
+    "emacs-dired-listing.el"
     "emacs-files-gnu.el"
     ;; GNU loadup.el loads jka-cmpr-hook after files.el and the C core; its
     ;; last form turns `auto-compression-mode' on, which reads files.el's
