@@ -1,0 +1,6 @@
+(t t t t t t t)
+(org-self-insert-command 1)
+(org-delete-backward-char 1)
+(org-delete-char 1)
+(org-meta-return 1)
+(org-return 1)

@@ -264,6 +264,12 @@ charset, width-table and default-coding operations.")
     ;; Custom declarations repeatedly call these helpers during init. Compile
     ;; their existing providers before dumping the runtime.
     (dolist (name '(set-default-toplevel-value
+                    ;; Reinstalling Org editing advice repeatedly enters these
+                    ;; GNU definitions. Keep the source preload for macros.
+                    advice--interactive-form-1 advice--interactive-form
+                    advice--member-p
+                    advice--remove-function advice--make
+                    advice--add-function advice-add
                     custom-add-to-group
                     custom-handle-keyword
                     custom-initialize-reset
