@@ -4132,7 +4132,7 @@ SOURCE must be byte-indexed.  `#@00' discards the remainder."
           (setq done t)))
       p))
 
-  (defun emacs-load--eval-elc (source resolved &optional version)
+  (defun emacs-load--eval-elc (source resolved &optional version jit-recording)
     "Read GNU compiled SOURCE incrementally and execute its top-level forms.
 Keep the original byte offsets and byte-code objects, without the source
 loader's defalias rewrites or native artifact compilation.  Top-level
@@ -4164,7 +4164,13 @@ loader's defalias rewrites or native artifact compilation.  Top-level
           (limit (length source))
           (next-hash -1)
           (count 0)
-          (stream (and (fboundp 'nelisp--eval-source-string)
+          ;; The compiled native stream has a direct fset fast path for a
+          ;; first definition.  That bypasses `nl-afset', so a deferred JIT
+          ;; load would miss its bytecode definition journal.  Use the
+          ;; bounded reader/eval path while the JIT caller is recording;
+          ;; ordinary loads retain the native stream.
+          (stream (and (not jit-recording)
+                       (fboundp 'nelisp--eval-source-string)
                        (subrp (symbol-function 'nelisp--eval-source-string))
                        (equal (subr-arity (symbol-function 'nelisp--eval-source-string))
                               '(1 . 2)))))
@@ -4213,6 +4219,71 @@ loader's defalias rewrites or native artifact compilation.  Top-level
       (when (fboundp 'nelisp--lh-record)
         (nelisp--lh-record resolved (cdr (nreverse current-load-list))))
       :compiled))
+
+  (defvar nelisp--jit-definitions nil)
+  (defvar emacs-load--jit-backend-capability :unknown)
+
+  (defun emacs-load--jit-backend-available-p ()
+    "Return whether this process has the native backend needed by JIT loads."
+    (if (not (and (eq system-type 'gnu/linux)
+                  (string-prefix-p "x86_64" system-configuration)
+                  (fboundp 'nelisp--native-subr-create)))
+        nil
+      (if (not (eq emacs-load--jit-backend-capability :unknown))
+          emacs-load--jit-backend-capability
+        ;; During bootstrap the native loader may not yet be callable.  Do
+        ;; not cache that transient state; a later load can retry.
+        (unless (fboundp 'nelisp--native-loader-p)
+          (let ((native-comp-jit-compilation nil))
+            (condition-case nil (require 'emacs-parity-core-vars)
+              (error nil))))
+        (when (fboundp 'nelisp--native-loader-p)
+          (setq emacs-load--jit-backend-capability
+                (condition-case nil (nelisp--native-loader-p)
+                  (error nil)))))))
+
+  (defun emacs-load--remember-deferred (symbol definition)
+    ;; Record the defalias input. Advice or another top-level form can
+    ;; change the function cell before the native result is ready.
+    (when (and nelisp--jit-definitions
+               (eq load-file-name (car nelisp--jit-definitions))
+               (byte-code-function-p definition))
+      (push (cons symbol definition) (cdr nelisp--jit-definitions))))
+
+  (defun emacs-load--eval-jit-elc (bytes resolved version)
+    (let* ((source (concat (file-name-sans-extension resolved) ".el"))
+           (source (cond ((file-exists-p source) source)
+                         ((file-exists-p (concat source ".gz")) (concat source ".gz"))))
+           (_queue-setup
+            (when source
+              (let ((native-comp-jit-compilation nil))
+                (condition-case err
+                    (progn (require 'emacs-cc-comp-1)
+                           (require 'comp-run)
+                           t)
+                  (error
+                   (when (fboundp 'nelisp-comp-async--fallback)
+                     (nelisp-comp-async--fallback
+                      source (error-message-string err)))
+                   nil)))))
+           (recording
+            (and _queue-setup source
+                 (let ((native-comp-jit-compilation nil))
+                   (nelisp-comp-async--will-queue-late-p source))))
+           (added-advice nil)
+           (nelisp--jit-definitions
+            (when recording (list resolved))))
+      (when (and recording (not (advice-member-p #'emacs-load--remember-deferred 'nl-afset)))
+        (advice-add 'nl-afset :after #'emacs-load--remember-deferred)
+        (setq added-advice t))
+      (unwind-protect
+          (prog1 (emacs-load--eval-elc bytes resolved version nelisp--jit-definitions)
+            (when (cdr nelisp--jit-definitions)
+              (let ((native-comp-jit-compilation nil))
+                (nelisp-comp-async--defer source (cdr nelisp--jit-definitions)))))
+        (when (and added-advice
+                   (advice-member-p #'emacs-load--remember-deferred 'nl-afset))
+          (advice-remove 'nl-afset #'emacs-load--remember-deferred)))))
 
   (defun emacs-load--elc-doc-start-p (source pos)
     "Return non-nil if byte POS follows a lazy docstring header or delimiter."
@@ -4279,11 +4350,11 @@ When UNIBYTE is non-nil, return the unquoted bytes."
                  (bytes (emacs-load--elc-unquote-doc source pos end)))
             (if unibyte bytes (car (emacs-load--elc-decode bytes))))))))))
 
-  (defun nelisp--load-resolved-file (resolved noerror)
+  (defun nelisp--load-resolved-file (resolved noerror &optional requested)
     "Load exact absolute RESOLVED path, honoring NOERROR for open failures.
 A successful load files RESOLVED in `load-history' and runs its
 after-load forms, as GNU `load' does (lread.c build_load_history)."
-    (let ((result (nelisp--load-resolved-file-1 resolved noerror)))
+    (let ((result (nelisp--load-resolved-file-1 resolved noerror requested)))
       (when (and result (fboundp 'nelisp--after-load-feature))
         (if (memq result '(:compiled :source))
             (do-after-load-evaluation resolved)
@@ -4294,7 +4365,7 @@ after-load forms, as GNU `load' does (lread.c build_load_history)."
                    (assoc load-file-name nelisp--lh-parked))
           (nelisp--lh-select load-file-name)))
       (and result t)))
-  (defun nelisp--load-resolved-file-1 (resolved noerror)
+  (defun nelisp--load-resolved-file-1 (resolved noerror requested)
     "Load exact absolute RESOLVED path, honoring NOERROR for open failures."
     (cond
      ((not (emacs-load--regular-file-p resolved))
@@ -4320,7 +4391,18 @@ after-load forms, as GNU `load' does (lread.c build_load_history)."
          ((null source)
           (if noerror nil
             (signal 'file-error (list "read error" resolved))))
-         (compiled (emacs-load--eval-elc source resolved version))
+         (compiled
+          (if (and (not noninteractive)
+                   (bound-and-true-p after-init-time)
+                   (bound-and-true-p native-comp-jit-compilation)
+                   (not (bound-and-true-p purify-flag))
+                   (not (bound-and-true-p load-no-native))
+                   (emacs-load--jit-backend-available-p)
+                   (string-suffix-p ".elc" resolved)
+                   ;; An explicit .elc request asks for bytecode only.
+                   (not (and requested (string-suffix-p ".elc" requested))))
+              (emacs-load--eval-jit-elc source resolved version)
+            (emacs-load--eval-elc source resolved version)))
          (t (nelisp--load-resolved-source source resolved)))))))
 
   (defun nelisp--load-resolved-source (source resolved)
@@ -5126,7 +5208,7 @@ access modes."
                   (funcall handler 'load resolved noerror nomessage t)
                 (or (and nelisp-load-eln-swap (not magic)
                          (emacs-load--try-eln file resolved nosuffix))
-                    (nelisp--load-resolved-file resolved noerror)))))
+                (nelisp--load-resolved-file resolved noerror file)))))
            (noerror nil)
            (t (signal 'file-error (list "Cannot open load file" file))))))))
 

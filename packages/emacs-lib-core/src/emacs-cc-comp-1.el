@@ -1,6 +1,8 @@
 ;;; emacs-cc-comp-1.el --- Native compilation primitives -*- lexical-binding: t; -*-
 
 (defvar comp-ctxt)
+(defvar comp-deferred-pending-h (make-hash-table :test 'eq))
+(defvar comp-installed-trampolines-h (make-hash-table))
 (require 'emacs-parity-core-vars)
 (nelisp--initialize-native-cache-path)
 
@@ -67,7 +69,25 @@ Compute the cache path without creating directories or files."
 (unless (fboundp 'comp--late-register-subr)
   (defun comp--late-register-subr (&rest args)
     "Register exported subr during the load phase."
-    (signal 'wrong-number-of-arguments (list 'comp--late-register-subr (length args)))))
+    (unless (= (length args) 7)
+      (signal 'wrong-number-of-arguments (list 'comp--late-register-subr (length args))))
+    (let* ((name (car args))
+           (pending (gethash name comp-deferred-pending-h))
+           (unit (nth 6 args))
+           (isolated (and (listp unit) (plist-member unit :callable))))
+      (unwind-protect
+          (when (and pending (equal (symbol-function name) pending))
+            (if isolated
+                (let ((callable
+                       (cond ((eq name (plist-get unit :name))
+                              (plist-get unit :callable))
+                             ((eq name (plist-get unit :name2))
+                              (plist-get unit :callable2)))))
+                  (when (native-comp-function-p callable)
+                    (defalias name callable)))
+              (apply #'comp--register-subr args)))
+        (remhash name comp-deferred-pending-h))
+      nil)))
 (unless (fboundp 'comp-libgccjit-version)
   (defun comp-libgccjit-version () "Return libgccjit version in use."
     (if (and (boundp 'native-comp-compiler-version)

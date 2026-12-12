@@ -28912,49 +28912,68 @@ bytes are written into a fresh 8-byte buffer instead."
     ;; Bnegate any fixnum but MOST_NEGATIVE_FIXNUM.  A fixnum word is (n<<2)|1 and orders as n does.  Answers the stack pointer
     ;; after the opcode, or -1 when the case is not the fixnum one (another operand, a zero divisor, a result out of range): then
     ;; nothing was touched and the full loop takes the opcode.
-;; vmcore W1e: GNU find_symbol_value for SYMBOL_LOCALIZED (data.c:1619, 1650) on the main thread.  The value
-    ;; WORD of OBJ, a LOCALIZED symbol object whose blv is [REDIRECT DEFAULT], REDIRECT being
-    ;; [CURRENT-BUFFER-SYMBOL ((BUFFER . CELL-SYMBOL) ...) ...]: the value cell of the CELL-SYMBOL paired with the
-    ;; selected buffer, else the default.  This is what `nelisp_env_variable_canonicalize' and
-    ;; `nelisp_env_lkv_mirror_with_frames_w' compute for a main-thread read, without their frame-stack walks:
-    ;; the current-buffer symbol and a cell symbol are plain specials, whose dynamic bindings are shallow
-    ;; (`nl_sb_bind_plain'), so the value cell is the current value.  Pure reads: no allocation, no call
-    ;; but the unbound test.  Answers 0 when any link is not the expected shape (the caller takes the
-    ;; general path); a void default or cell is returned as the unbound marker for the caller to refuse.
+    ;; vmcore W1e: resolve the selected local cell from the live redirect.
+    ;; -1 means invalid/short redirect or no entry; 0 means decline to the
+    ;; general path; otherwise return the selected cell WORD.
+    (defun wf_bytecode_w_local_cell (env rv)
+      (let* ((direct (= (logand rv 7) 6))
+             (rhdr (if direct (ptr-read-u64 (- rv 6) 0) 0))
+             (rkind (if direct (logand rhdr 63) (sexp-tag rv)))
+             (rlen (if (= rkind 8)
+                       (if direct (sar rhdr 8) (vector-len rv))
+                     0)))
+        (if (or (/= rkind 8) (< rlen 2))
+            -1
+          (let* ((base (if (= rkind 8)
+                           (if direct (- rv 6) (nl_word_payload rv))
+                         0))
+                 (cs (ptr-read-u64 (+ base 8) 0)))
+            (if (or (/= (logand cs 7) 6)
+                    (/= (logand (ptr-read-u64 (- cs 6) 0) 831) 4))
+                0
+              (let* ((buffer (ptr-read-u64 (- cs 6) 16)))
+                (if (if (= buffer 0) 1 (wf_bytecode_w_unbound_p env buffer))
+                    0
+                  (let* ((locals (ptr-read-u64 (+ base 16) 0))
+                         (locals-tag (if (= (logand locals 7) 2) 7 (nl_val_tag locals)))
+                         (cell 0))
+                    (seq
+                     (while (and (= locals-tag 7) (= cell 0))
+                       (let* ((direct (= (logand locals 7) 2))
+                              (list-base (if direct (- locals 2) (heap-sexp-payload locals)))
+                              (pair (ptr-read-u64 list-base 0))
+                              (pair-direct (= (logand pair 7) 2))
+                              (pair-tag (if pair-direct 7 (nl_val_tag pair))))
+                         (if (/= pair-tag 7)
+                             (setq cell -2)
+                           (let* ((pair-base (if pair-direct (- pair 2) (heap-sexp-payload pair)))
+                                  (key (ptr-read-u64 pair-base 0))
+                                  (same (or (= key buffer)
+                                            (and (= (nl_val_tag key) (nl_val_tag buffer))
+                                                 (= (nl_word_payload key) (nl_word_payload buffer))))))
+                             (if same
+                                 (let* ((found (ptr-read-u64 pair-base 8)))
+                                   (setq cell (if (= found 0) -2 found)))
+                               (seq (setq locals (ptr-read-u64 list-base 8))
+                                    (setq locals-tag (if (= (logand locals 7) 2) 7 (nl_val_tag locals)))))))))
+                     (if (= cell -2) 0 (if (= cell 0) -1 cell)))))))))))
+    ;; Main-thread read of SYMBOL_LOCALIZED; preserve default vs decline and
+    ;; return the unbound marker unchanged for the caller to refuse.
     (defun wf_bytecode_w_local_read (env obj)
       (if (/= (logand obj 7) 6) 0
         (let* ((h (ptr-read-u64 (- obj 6) 0)))
           (if (or (/= (logand h 63) 4) (/= (logand (sar h 8) 3) 2)) 0
             (let* ((blv (ptr-read-u64 (- obj 6) 16)))
               (if (/= (logand blv 7) 6) 0
-                (let* ((rv (ptr-read-u64 blv 2)) (dflt (ptr-read-u64 blv 10)))
-                  (if (or (/= (sexp-tag rv) 8) (< (vector-len rv) 2)) dflt
-                    (let* ((cs (nl_vector_slot_word rv 0)))
-                      (if (/= (logand cs 7) 6) 0
-                        (if (/= (logand (ptr-read-u64 (- cs 6) 0) 831) 4) 0
-                          (let* ((buffer (ptr-read-u64 (- cs 6) 16)))
-                            (if (if (= buffer 0) 1 (wf_bytecode_w_unbound_p env buffer)) 0
-                              (let* ((locals (nl_vector_slot_word rv 1)) (cell 0))
-                                (seq
-                                 (while (and (= (sexp-tag locals) 7) (= cell 0))
-                                   (let* ((pair (nl_cons_car_word locals))
-                                          (key (nl_cons_car_word pair)))
-                                     (if (and (= (nl_val_tag key) (nl_val_tag buffer))
-                                              (= (nl_word_payload key) (nl_word_payload buffer)))
-                                         (setq cell (nl_cons_cdr_ptr pair))
-                                       (setq locals (nl_cons_cdr_ptr locals)))))
-                                 (if (= cell 0) dflt
-                                   (if (/= (logand cell 7) 6) 0
-                                     (if (/= (logand (ptr-read-u64 (- cell 6) 0) 831) 4) 0
-                                       (ptr-read-u64 (- cell 6) 16)))))))))))))))))))
-    ;; varaccess: blv cache (set side).  GNU set_internal on a SYMBOL_LOCALIZED symbol whose blv already
-    ;; holds the selected buffer's binding (data.c:1750-1800, `blv->where == buffer', no swap) stores
-    ;; into that binding's value cell.  Here the cell is the CELL-SYMBOL paired with the selected buffer
-    ;; in the redirect, found as `wf_bytecode_w_local_read' finds it; a plain special (redirect and
-    ;; trapped-write bits clear) takes the store, with the write barrier for a non-immediate VAL.
-    ;; Answers 0 after the store, 1 for every other case with nothing changed (no local binding in this
-    ;; buffer, a watched or non-plain cell, a legacy view value, a worker or root-pin capture), and the
-    ;; caller then runs the general setter, which also creates automatic locals and runs watchers.
+                (let* ((rv (ptr-read-u64 blv 2)) (dflt (ptr-read-u64 blv 10))
+                       (cell (wf_bytecode_w_local_cell env rv)))
+                  (if (= cell -1) dflt
+                    (if (= cell 0) 0
+                      (if (/= (logand cell 7) 6) 0
+                        (if (/= (logand (ptr-read-u64 (- cell 6) 0) 831) 4) 0
+                          (ptr-read-u64 (- cell 6) 16))))))))))))
+    ;; varaccess: preserve all write guards; only the selected plain cell
+    ;; receives the store and non-immediate dirty-escape barrier.
     (defun wf_bytecode_w_local_set (env obj val)
       (if (= (logand obj 7) 6)
         (if (= (logand val 7) 0) 1
@@ -28966,28 +28985,14 @@ bytes are written into a fresh 8-byte buffer instead."
                 (if (= (ptr-read-u64 (data-addr nl_root_pin_control) 48) 2) 1
                   (let* ((blv (ptr-read-u64 (- obj 6) 16)))
                     (if (/= (logand blv 7) 6) 1
-                      (let* ((rv (ptr-read-u64 blv 2)))
-                        (if (or (/= (sexp-tag rv) 8) (< (vector-len rv) 2)) 1
-                          (let* ((cs (nl_vector_slot_word rv 0)))
-                            (if (/= (logand cs 7) 6) 1
-                              (if (/= (logand (ptr-read-u64 (- cs 6) 0) 831) 4) 1
-                                (let* ((buffer (ptr-read-u64 (- cs 6) 16)))
-                                  (if (if (= buffer 0) 1 (wf_bytecode_w_unbound_p env buffer)) 1
-                                    (let* ((locals (nl_vector_slot_word rv 1)) (cell 0))
-                                      (seq
-                                       (while (and (= (sexp-tag locals) 7) (= cell 0))
-                                         (let* ((pair (nl_cons_car_word locals))
-                                                (key (nl_cons_car_word pair)))
-                                           (if (and (= (nl_val_tag key) (nl_val_tag buffer))
-                                                    (= (nl_word_payload key) (nl_word_payload buffer)))
-                                               (setq cell (nl_cons_cdr_ptr pair))
-                                             (setq locals (nl_cons_cdr_ptr locals)))))
-                                       (if (= cell 0) 1
-                                         (if (/= (logand cell 7) 6) 1
-                                           (if (/= (logand (ptr-read-u64 (- cell 6) 0) 3903) 4) 1
-                                             (seq (if (= (logand val 1) 0) (wf_dirty_escape) 0)
-                                                  (ptr-write-u64 (- cell 6) 16 val)
-                                                  0))))))))))))))))))))))
+                      (let* ((rv (ptr-read-u64 blv 2))
+                             (cell (wf_bytecode_w_local_cell env rv)))
+                        (if (or (= cell 0) (= cell -1)) 1
+                          (if (/= (logand cell 7) 6) 1
+                            (if (/= (logand (ptr-read-u64 (- cell 6) 0) 3903) 4) 1
+                              (seq (if (= (logand val 1) 0) (wf_dirty_escape) 0)
+                                   (ptr-write-u64 (- cell 6) 16 val)
+                                   0))))))))))))))
         1))
     (defun wf_bytecode_fast_arith (mem sp raw)
       (let* ((n (if (= raw 91) 1 2)))
