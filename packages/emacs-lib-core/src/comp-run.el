@@ -21,6 +21,71 @@
 (defvar nelisp-comp-async--workers (make-hash-table :test 'eq))
 (defvar comp--no-native-compile (make-hash-table :test 'equal))
 (defvar comp-no-native-file-h (make-hash-table :test 'equal))
+(defvar comp-deferred-pending-h)
+(defvar nelisp-comp-async--deferred (make-hash-table :test 'equal))
+
+(defun nelisp-comp-async--queue-late (source)
+  (unless (or (gethash source comp-no-native-file-h)
+              (native--compile-async-skip-p source 'late nil))
+    (require 'emacs-cc-comp-1)
+    (nelisp--initialize-eln-abi)
+    (let ((relative (comp-el-to-eln-rel-filename source)))
+      (unless (seq-some (lambda (dir)
+                          (let ((file (expand-file-name relative dir)))
+                            (and (file-regular-p file)
+                                 (not (file-newer-than-file-p source file)))))
+                        (comp-eln-load-path-eff))
+        (native--compile-async source nil 'late)
+        (when (eq (cdr (assoc source comp-files-queue)) 'late)
+          (make-hash-table :test 'eq))))))
+
+(defun nelisp-comp-async--will-queue-late-p (source)
+  "Return non-nil when SOURCE can use the deferred late queue.
+Honor existing pending work and the cache, deny and capability checks used
+by `nelisp-comp-async--queue-late'."
+  (condition-case err
+      (if (gethash source nelisp-comp-async--deferred)
+          t
+        ;; Match the setup order used by `nelisp-comp-async--queue-late'.
+        (require 'emacs-cc-comp-1)
+        (nelisp--initialize-eln-abi)
+        (and (not (gethash source comp-no-native-file-h))
+             (not (native--compile-async-skip-p source 'late nil))
+             (not (nelisp-comp-async--skip-unsupported source))
+             (let ((relative (comp-el-to-eln-rel-filename source)))
+               (not
+                (seq-some
+                 (lambda (dir)
+                   (let ((file (expand-file-name relative dir)))
+                     (and (file-regular-p file)
+                          (not (file-newer-than-file-p source file)))))
+                 (comp-eln-load-path-eff))))))
+    (error
+     (nelisp-comp-async--fallback source (error-message-string err))
+     nil)))
+
+(defun nelisp-comp-async--defer (source definitions)
+  "Queue SOURCE for late load of the bytecode DEFINITIONS just installed."
+  (condition-case err
+      (when-let ((pending (or (gethash source nelisp-comp-async--deferred)
+                             (nelisp-comp-async--queue-late source))))
+        ;; A reload can supply a new bytecode object while the job runs.
+        ;; Replay oldest first so the last definition of each name wins.
+        (dolist (entry (nreverse definitions))
+          (puthash (car entry) (cdr entry) pending)
+          (puthash (car entry) (cdr entry) comp-deferred-pending-h))
+        (puthash source pending nelisp-comp-async--deferred))
+    (error (nelisp-comp-async--fallback source (error-message-string err)))))
+
+(defun nelisp-comp-async--take-deferred (file)
+  (when-let ((pending (gethash file nelisp-comp-async--deferred)))
+    (remhash file nelisp-comp-async--deferred)
+    (maphash (lambda (name definition)
+               (when (eq definition (gethash name comp-deferred-pending-h))
+                 (remhash name comp-deferred-pending-h)))
+             pending)
+    pending))
+
 (defconst nelisp-comp-async--capability 'constant-leaf
   "Compilation unit shape currently supported by the NeLisp worker.")
 
@@ -154,7 +219,8 @@
 (defun nelisp-comp-async--done (process _event)
   (when-let ((job (and (not (process-live-p process))
                       (gethash process nelisp-comp-async--workers))))
-    (pcase-let ((`(,file ,load ,directory ,buffer ,stderr) job))
+    (pcase-let* ((`(,file ,load ,directory ,buffer ,stderr) job)
+                 (pending (nelisp-comp-async--take-deferred file)))
       (remhash process nelisp-comp-async--workers)
       (remhash file comp-async-compilations)
       (unwind-protect
@@ -175,7 +241,8 @@
                      (nelisp-comp-async--report-output process buffer stderr)
                      (when (and load output)
                        (require 'emacs-cc-comp-2)
-                       (native-elisp-load output (eq load 'late))))
+                       (let ((comp-deferred-pending-h (or pending comp-deferred-pending-h)))
+                         (native-elisp-load output (eq load 'late)))))
                     (`(fallback ,reason) (nelisp-comp-async--fallback file reason))
                     (`(failed ,reason) (nelisp-comp-async--fallback file reason t))
                     (_
@@ -244,6 +311,7 @@
         (condition-case err
             (nelisp-comp-async--start file load)
           (error
+           (nelisp-comp-async--take-deferred file)
            (nelisp-comp-async--fallback file (error-message-string err))
            (run-hook-with-args 'native-comp-async-cu-done-functions file)))))
     (when (and comp-files-queue (< (hash-table-count nelisp-comp-async--workers) max-jobs))
