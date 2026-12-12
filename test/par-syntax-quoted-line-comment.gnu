@@ -1,0 +1,7 @@
+(quoted-comment t 205 (0 2 0 1 1 2))
+(string-fence nil 220 (0 2 0 1 1 2))
+(ignore-property t 205 (0 2 0 1 1 2))
+(restored-property nil 220 (0 2 0 1 1 2))
+(descriptor-restored t 205 (0 2 0 1 1 2))
+(different-table nil 220 (0 2 0 1 1 2))
+(table-restored t 205 (0 2 0 1 1 2))

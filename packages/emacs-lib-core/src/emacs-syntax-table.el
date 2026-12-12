@@ -1110,10 +1110,25 @@ Return nil when there is no comment and `:fallback' for mixed delimiters."
          ((= raw 11)
           (unless (nelisp--cc03-escaped-p text cursor lo table)
             (if (or quote mixed)
-                (progn
-                  (nelisp--syntax-prepare-comment-cache)
-                  (setq start (funcall emacs-syntax-table--comment-before-memo
-                                       table text lo hi (1+ from))
+                ;; Use the checkpointed parse state to resolve ambiguous
+                ;; quotes before resorting to the forward comment memo.
+                (let* ((state (save-excursion
+                                (emacs-syntax-table-parse-partial-sexp
+                                 lo from nil table)))
+                       (comment (nth 4 state))
+                       (begin (nth 8 state)))
+                  (setq start
+                        (cond
+                         ((null comment) nil)
+                         ((and (eq comment t) (null (nth 7 state))
+                               (= (emacs-syntax-table--backward-code
+                                   table ascii text begin)
+                                  11))
+                          begin)
+                         (t
+                          (nelisp--syntax-prepare-comment-cache)
+                          (funcall emacs-syntax-table--comment-before-memo
+                                   table text lo hi (1+ from))))
                         done t))
               (setq start cursor))))
          ((and (memq raw '(7 15))
