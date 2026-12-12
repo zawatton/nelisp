@@ -7,6 +7,7 @@
 (emacs-fnh-install-quoting)
 
 (defvar frame-initial-frame nil)
+(defvar nelisp--command-implementation-specs)
 (defvar inhibit-frame-set-background-mode)
 (defvar face-font-rescale-alist nil)
 (defvar face-ignored-fonts nil)
@@ -97,7 +98,6 @@ As GNU: a live server of another Emacs under this name is left alone with
 a warning; this editor's own listener under another name is replaced; a
 stale socket is removed before binding; the socket directory must be safe
 and the socket is created under mode 0700."
-  (interactive "P")
   (ignore inhibit-prompt)
   (let ((own-file (and server-process (process-live-p server-process)
                        (process-get server-process :server-file))))
@@ -249,7 +249,15 @@ BATCH-P is the noninteractive bit normally set by emacs.c."
                        (expand-file-name "emacs" runtime)))
                 (expand-file-name (format "emacs%d" (user-uid))
                                   (or (getenv "TMPDIR") "/tmp"))))
-      (defalias 'server-start #'nemacs-gnu-startup--server-start))
+      (defalias 'server-start #'nemacs-gnu-startup--server-start)
+      ;; The public command owns the declaration, even though its function
+      ;; object is also bound to the startup implementation.
+      (unless nelisp--command-implementation-specs
+        (setq nelisp--command-implementation-specs (make-hash-table :test 'eq)))
+      (puthash (symbol-function 'nemacs-gnu-startup--server-start)
+               (vector '((server-start interactive "P"))
+                       '(nemacs-gnu-startup--server-start))
+               nelisp--command-implementation-specs))
     (defalias 'daemonp #'nemacs-gnu-startup-daemon-p)
     ;; GNU applies these operations to the frame it creates.  NeLisp's
     ;; platform frontend owns the corresponding terminal and display work.
@@ -272,7 +280,7 @@ BATCH-P is the noninteractive bit normally set by emacs.c."
     (when initial-window-system
       (defalias 'frame-notice-user-settings
         #'nemacs-gnu-startup--apply-frame-settings))
-    (defalias 'startup--setup-quote-display #'ignore)
+    (defalias 'startup--setup-quote-display (lambda (&rest _) nil))
     (defalias 'display-startup-screen #'nemacs-gnu-startup--display-splash)
     ;; GUI frontends attach after GNU startup returns.  Defer their pre-attach
     ;; background-mode probe; keep the caller's setting for other frontends

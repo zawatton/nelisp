@@ -31,12 +31,30 @@
       (let ((symbol (intern-soft name)))
         (when (and symbol (commandp symbol))
           (push name commands)))))
-  (prin1 (list 'shared-commands (length commands)
-               (secure-hash 'sha256 (mapconcat #'identity (nreverse commands) "\n"))))
+  (let ((inventory (list (length commands)
+                         (secure-hash 'sha256 (mapconcat #'identity (nreverse commands) "\n")))))
+    ;; GNU 31.1 startup inventories vary with the build configuration.
+    ;; Accept the two measured inventories by exact fingerprint so a missing
+    ;; or additional command cannot pass just by preserving the count.
+    (prin1 (list 'shared-commands
+                 (if (member inventory
+                             '((2953 "e20e761dbdae6afa7be2fbb2ab91fe220bf6b3f592c21a849705af027a73cee6")
+                               (2955 "50d8df5f43885e2dac5ae016ef58eb05e294eb4cfc4054768f5ba780c28d3a4a")))
+                     t
+                   inventory))))
   (terpri))
 
 (let (leaks)
   (dolist (name '("emacs-buffer-builtins--delete-char-wrapper"
+                  "emacs-command-loop-abort-recursive-edit"
+                  "emacs-command-loop-digit-argument"
+                  "emacs-command-loop-execute-extended-command"
+                  "emacs-command-loop-exit-recursive-edit"
+                  "emacs-command-loop-keyboard-quit"
+                  "emacs-command-loop-negative-argument"
+                  "emacs-command-loop-recursive-edit"
+                  "emacs-command-loop-top-level"
+                  "emacs-command-loop-universal-argument"
                   "emacs-buffer-builtins--delete-region-wrapper"
                   "emacs-buffer-builtins--erase-buffer-wrapper"
                   "emacs-buffer-builtins--insert-char-wrapper"
@@ -44,8 +62,12 @@
                   "emacs-command-loop-kill-emacs"
                   "emacs-edit--forward-word-lisp"
                   "emacs-edit--forward-word-perbuf"
+                  "emacs-edit-native-kill-line"
                   "emacs-frame-builtins--iconify-frame"
                   "emacs-minibuffer-abort-recursive-edit"
+                  "emacs-parity-skk--customize-option"
+                  "emacs-parity-skk--customize-option-other-window"
+                  "emacs-parity-skk--customize-unsaved"
                   "emacs-process-delete-process"
                   "emacs-process-signal-process"
                   "files--native-goto-char-fn"
@@ -55,6 +77,22 @@
                   "nelisp--forward-word-reference"
                   "nelisp-buffer-local-kill"
                   "nelisp-buffer-local-make"
+                  "nemacs-gnu-startup--server-start"
+                  "nemacs-main--run-buffer-kill"
+                  "nemacs-main--run-buffer-menu"
+                  "nemacs-main--run-directory-browser"
+                  "nemacs-main--run-file-save"
+                  "nemacs-main--run-file-visit"
+                  "nemacs-main--run-info-directory"
+                  "nemacs-main--run-info-file"
+                  "nemacs-main--run-info-next"
+                  "nemacs-main--run-info-prev"
+                  "nemacs-main--run-info-up"
+                  "nemacs-main--run-key-help"
+                  "nemacs-main--run-mx-entry"
+                  "nemacs-main--run-replace"
+                  "nemacs-main--run-shell"
+                  "nemacs-main--run-switch-buffer"
                   "nlre--search-forward-entry"))
     (let ((symbol (intern-soft name)))
       (when (and symbol (or (commandp symbol) (interactive-form symbol)))
@@ -72,4 +110,49 @@
 (prin1 (cons 'public-bindings
              (mapcar (lambda (symbol) (commandp (symbol-function symbol)))
                      '(abort-recursive-edit delete-char delete-region insert-char kill-emacs))))
+(terpri)
+
+(prin1 (cons 'public-command-loop-bindings
+             (mapcar #'commandp '(abort-recursive-edit digit-argument
+                                 execute-extended-command exit-recursive-edit
+                                 keyboard-quit negative-argument recursive-edit
+                                 top-level universal-argument))))
+(terpri)
+
+(let (missing)
+  (when (featurep 'nemacs-main)
+    (dolist (name '(nemacs-main-describe-key-interactive
+                    nemacs-main-dired-interactive
+                    nemacs-main-execute-extended-command
+                    nemacs-main-find-file-interactive
+                    nemacs-main-info-file-interactive
+                    nemacs-main-info-interactive
+                    nemacs-main-info-next-interactive
+                    nemacs-main-info-prev-interactive
+                    nemacs-main-info-up-interactive
+                    nemacs-main-kill-buffer-interactive
+                    nemacs-main-list-buffers-interactive
+                    nemacs-main-query-replace-interactive
+                    nemacs-main-save-buffer-interactive
+                    nemacs-main-shell-command-interactive
+                    nemacs-main-switch-to-buffer-interactive))
+      (unless (commandp name) (push name missing))))
+  (prin1 (list 'missing-tui-commands (nreverse missing)))
+  (terpri))
+
+;; Exercise the startup adapter in a dump run without repeating GNU startup.
+(when (fboundp 'nemacs-gnu-startup-run)
+  (let ((top-level (symbol-function 'normal-top-level)))
+    (unwind-protect
+        (progn
+          (fset 'normal-top-level #'ignore)
+          (nemacs-gnu-startup-run t '("--batch" "-Q")))
+      (fset 'normal-top-level top-level))))
+(prin1 (list 'quote-setup-command (commandp 'startup--setup-quote-display)))
+(terpri)
+
+(when (fboundp 'emacs-edit-install-native-command-shims)
+  (emacs-edit-install-native-command-shims))
+(prin1 (list 'kill-line-command (commandp 'kill-line) (interactive-form 'kill-line)
+             (commandp (indirect-function 'kill-line))))
 (terpri)

@@ -563,7 +563,8 @@ lifetime of a Sexp value.  No `let' binding needed.")
     ;; Slot occupancy bytes follow the name arena.  Each slot has its own
     ;; byte, so two insertions do not have to update a shared mask.
     (defun nl_intern_set_occupied (base slot live)
-      (ptr-write-u8 (+ base 67108864) (sar (- slot base) 4) live))
+      (seq (ptr-write-u8 (+ base 67108864) (sar (- slot base) 4) live)
+           (atomic-fetch-add (+ base 68157440) 1)))
     (defun nl_intern_insert (slot p n dest-slot buf)
       (and (nl_alloc_str_copy_loop p buf 0 n)
            (ptr-write-u64 slot 0 (+ n 1))

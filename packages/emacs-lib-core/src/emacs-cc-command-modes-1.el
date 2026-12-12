@@ -34,13 +34,33 @@
     (let ((command (car arguments))
           (seen nil)
           (modes nil))
+      ;; A direct definition needs no alias cycle tracking. M-x asks for
+      ;; mode metadata for each surviving command, most of which are direct.
+      (when (symbolp command)
+        (setq modes (get command 'command-modes))
+        (let ((definition (symbol-function command)))
+          (when (symbolp definition)
+            (setq seen (list command)))
+          (setq command definition)))
       (while (and (symbolp command) (not (memq command seen)))
         (push command seen)
         (setq modes (or modes (get command 'command-modes)))
         (setq command (if (fboundp command)
                           (symbol-function command)
                         nil)))
-      (or modes (emacs-cc-command-modes-1--literal command)))))
+      (or modes
+          (cond
+           ((byte-code-function-p command)
+            ;; As in GNU data.c, bytecode slot 5 contains [SPEC MODES]
+            ;; when the command declares modes.
+            (when (> (length command) 5)
+              (let ((spec (aref command 5)))
+                (when (and (vectorp spec) (> (length spec) 1))
+                  (aref spec 1)))))
+           ((autoloadp command)
+            (let ((metadata (nth 3 command)))
+              (and (consp metadata) metadata)))
+           (t (emacs-cc-command-modes-1--literal command)))))))
 
 (provide 'emacs-cc-command-modes-1)
 ;;; emacs-cc-command-modes-1.el ends here

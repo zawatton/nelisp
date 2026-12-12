@@ -79,14 +79,23 @@
         (byte-compile
          (lambda (symbol)
            (and (commandp symbol) (par-obarray-guard-tail symbol)))))
+       (wrapped
+        (byte-compile
+         (lambda (symbol)
+           (let ((obsolete (get symbol 'byte-obsolete-info)))
+             (and (funcall predicate symbol) (not obsolete))))))
        (order (all-completions "" obarray (lambda (symbol) (memq symbol symbols))))
        (par-obarray-guard-first (intern (car order)))
        (par-obarray-guard-second (intern (cadr order))))
   (fset par-obarray-guard-first (lambda () (interactive)))
   (fset par-obarray-guard-second (lambda ()))
   (unwind-protect
-      (let ((names (all-completions "" obarray predicate)))
-        (prin1 (list 'commandp-rebound (equal names order)))
+      (progn
+        (prin1 (list 'commandp-rebound (equal (all-completions "" obarray predicate) order)))
+        (terpri)
+        (fset 'commandp saved)
+        (prin1 (list 'wrapped-commandp-rebound
+                     (equal (all-completions "" obarray wrapped) order)))
         (terpri))
     (fset 'commandp saved)
     (unintern par-obarray-guard-first obarray)

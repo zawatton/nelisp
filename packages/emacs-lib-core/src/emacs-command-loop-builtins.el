@@ -259,14 +259,27 @@ Host Emacs keeps its native `kill-emacs'.  This helper is installed as
     )
   "GNU 31.1 interactive specs of commands implemented in C.")
 
+(defconst emacs-command-loop-builtins--fallback-command-specs
+  '((digit-argument "P" emacs-command-loop-digit-argument)
+    (execute-extended-command "P" emacs-command-loop-execute-extended-command)
+    (keyboard-quit nil emacs-command-loop-keyboard-quit)
+    (negative-argument "P" emacs-command-loop-negative-argument)
+    (recursive-edit "" emacs-command-loop-recursive-edit)
+    (top-level "" emacs-command-loop-top-level)
+    (universal-argument nil emacs-command-loop-universal-argument))
+  "Interactive declarations for the installed command-loop fallback aliases.")
+
 (defun emacs-command-loop-builtins--register-command-specs ()
-  "Register imported GNU C interactive declarations and their owners."
+  "Register GNU C and fallback interactive declarations with their owners."
   (unless nelisp--command-implementation-specs
     (setq nelisp--command-implementation-specs (make-hash-table :test 'eq)))
   (let ((registered (make-hash-table :test 'eq)))
-    (dolist (entry emacs-command-loop-builtins--c-command-specs)
+    (dolist (entry (append emacs-command-loop-builtins--c-command-specs
+                           emacs-command-loop-builtins--fallback-command-specs))
       (let* ((name (car entry))
-             (fun (indirect-function name))
+             (provider (nth 2 entry))
+             (fun (and (or (null provider) (eq (symbol-function name) provider))
+                       (indirect-function name)))
              (scoped (and fun (gethash fun registered))))
         (when (and fun (not (autoloadp fun)))
           (let ((owner (cons name (list 'interactive (cadr entry)))))
