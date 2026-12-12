@@ -47,6 +47,73 @@
 
 (require 'emacs-font-lock)
 
+(defvar nelisp--chartab-lisp-epoch)
+(declare-function nelisp--char-table-epoch "nelisp-stdlib-prelude" ())
+(declare-function nelisp-syntax-table-properties-p "nelisp-stdlib-prelude"
+                  (&optional include-overlays))
+
+(defvar emacs-font-lock-builtins--syntax-delimiter-cache nil
+  "Last effective syntax table, char-table mutation epoch, and result.")
+
+(defvar emacs-font-lock-builtins--default-syntactic-fontifier nil
+  "GNU syntactic fontifier present when the region shortcut was installed.")
+
+(defun emacs-font-lock-builtins--no-syntax-delimiters-p (table)
+  "Return non-nil when TABLE cannot start a string or comment."
+  (let* ((epoch (+ nelisp--chartab-lisp-epoch (nelisp--char-table-epoch)))
+         (cached emacs-font-lock-builtins--syntax-delimiter-cache))
+    (if (and (eq table (car cached)) (eql epoch (cadr cached)))
+        (cddr cached)
+      (let ((safe
+             (not
+              (catch 'syntax-delimiter
+                (map-char-table
+                 (lambda (_key entry)
+                   (let ((code (car-safe entry)))
+                     ;; Classes 7, 11, 14 and 15 start strings and comments.
+                     ;; Bits 16 and 17 mark two-character comment openers.
+                     (when (or (not (integerp code))
+                               (memq (logand code 255) '(7 11 14 15))
+                               (/= 0 (logand code #x30000)))
+                       (throw 'syntax-delimiter t))))
+                 table)
+                nil))))
+        (setq emacs-font-lock-builtins--syntax-delimiter-cache
+              (cons table (cons (+ nelisp--chartab-lisp-epoch
+                                   (nelisp--char-table-epoch))
+                                safe)))
+        safe))))
+
+(defun emacs-font-lock-builtins--skip-empty-syntax-scan
+    (fontify start end &optional loudly)
+  "Skip FONTIFY when syntax cannot produce a face between START and END."
+  (if (and (eq (default-value 'font-lock-fontify-syntactically-function)
+               'font-lock-default-fontify-syntactically)
+           (eq (symbol-function 'font-lock-default-fontify-syntactically)
+               emacs-font-lock-builtins--default-syntactic-fontifier)
+           (not loudly)
+           (not comment-start)
+           (not syntax-begin-function)
+           (memq syntax-propertize-function '(nil ignore))
+           (not (and parse-sexp-lookup-properties
+                     (nelisp-syntax-table-properties-p)))
+           (integerp start) (integerp end)
+           (<= (point-min) start end (point-max))
+           (emacs-font-lock-builtins--no-syntax-delimiters-p
+            (or syntax-ppss-table (syntax-table))))
+      (progn
+        (syntax-propertize end)
+        (goto-char end)
+        nil)
+    (funcall fontify start end loudly)))
+
+(defun emacs-font-lock-builtins--enable-text-syntax-shortcut ()
+  "Install the syntax shortcut on the current text buffer's fontifier."
+  (when (eq font-lock-fontify-syntactically-function
+            'font-lock-default-fontify-syntactically)
+    (add-function :around (local 'font-lock-fontify-syntactically-function)
+                  #'emacs-font-lock-builtins--skip-empty-syntax-scan)))
+
 ;;;; --- function bridges -----------------------------------------------
 
 (defun emacs-font-lock-builtins--function-cell-live-p (symbol)

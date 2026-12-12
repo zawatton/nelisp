@@ -510,6 +510,11 @@ bootstrap, ahead of the bundled mode definitions that create abbrev tables."
   (custom-reevaluate-setting 'comment-column)
   (advice-add 'substitute-command-keys :around
               #'emacs-keymap-builtins--substitute-command-keys)
+  (when (fboundp 'nelisp--char-table-epoch)
+    (setq emacs-font-lock-builtins--default-syntactic-fontifier
+          (symbol-function 'font-lock-default-fontify-syntactically))
+    (add-hook 'text-mode-hook
+              #'emacs-font-lock-builtins--enable-text-syntax-shortcut))
   (nemacs-runtime-image-preload--reassert-process-bridge)
   (emacs-command-loop-builtins--register-command-specs)
   (nemacs-runtime-image-preload--retry-stale-fx)
