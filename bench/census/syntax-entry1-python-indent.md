@@ -87,3 +87,27 @@ The fontification row uses the driver's generated Japanese Emacs Lisp
 fixture. The driver prints elapsed seconds, the text digest, and
 either the parse state or a digest of the face intervals. The intervals
 are collected after the timer stops.
+
+### Short scans in small buffers
+
+The stripped 400-line `subr.el` gate fixture begins with 14,669
+characters. After an edit the parser can read a small region or
+supply the whole-buffer snapshot used by subsequent searches.
+In an instrumented run, supplying the snapshot for buffers up to
+32,768 characters reduced calls to `nlre--re-search-forward-lisp`
+from 181 to 1 and calls to `nlre--match-list` from 6,931 to 1,206.
+
+The baked stripped-indent row measured 2,071,607,754 instructions
+with the original 4,096-character cutoff and 1,854,346,399 with the
+larger cutoff. Untouched r116 measured 2,031,008,561. The revised
+paging golden still reaches delimiters across pages in larger
+buffers. A separate golden compares all match-data slots under
+both case-fold settings and after editing the text. Forcing the
+pre-edit snapshot to carry the new version made the after-edit
+search return the second capture group where GNU returns the first.
+
+Expanding the cutoff only for comment-stop parse requests changed
+stripped indentation by less than 0.01% in the same bytecode experiment.
+The baked 8,000-character `ind` row moved from 374,154,906 with
+the quoted-comment change to 389,273,849 with the broader cutoff.
+Untouched r116 measured 417,721,027 instructions on that row.
