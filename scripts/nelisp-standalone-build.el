@@ -66137,9 +66137,36 @@ correctly."
                        '(if (/= cold_override 0) 0
                           (if (= path 0) 0 (nl_artifact_boot_image_p path sp0 argc)))
                      0))
+            ;; With an installed editor, quick batch actions use GNU
+            ;; startup.  Explicit images and bare reader calls keep their
+            ;; original dispatch.  Inspect only option positions before
+            ;; the first action, skipping -L operands.
+            (editor_image
+             ,(if (memq (nelisp-standalone-arena-rewrite-target)
+                        '(linux-x86_64 linux-aarch64))
+                  '(if (or (/= cold_override 0) (= path 0)
+                           (< (- eff_idx base_idx) 2))
+                       0
+                     (let ((i base_idx) (batch 0) (quick 0))
+                       (seq
+                        (while (< i eff_idx)
+                          (let ((option (nl_argv_word sp0 i)))
+                            (seq
+                             (if (= (nl_cstr_eq_batch option) 1) (setq batch 1) 0)
+                             (if (= (nl_cstr_eq_dash_Q option) 1) (setq quick 1) 0)
+                             (setq i (+ i (+ 1 (nl_cli_ldir_flag_p option)))))))
+                        (if (and (= batch 1) (= quick 1)
+                                 (= (nl_cli_action_flag_p path) 1))
+                            (nl_boot_image_companion 1) 0))))
+                0))
             (cold_image
-             (if (/= cold_override 0) cold_override
-               (if (= path 0) (nl_boot_image_companion)
+             (if (/= editor_image 0) editor_image
+               (if (/= cold_override 0) cold_override
+               (if (= path 0)
+                   ,(if (memq (nelisp-standalone-arena-rewrite-target)
+                              '(linux-x86_64 linux-aarch64))
+                        '(nl_boot_image_companion 0)
+                      '(nl_boot_image_companion))
                  (if (= _abi 1) (nl_boot_artifact_companion)
                  (if (or (= (nl_cli_help_command_p path) 1)
                          (= (nl_cstr_eq_embedded path) 1)
@@ -66155,7 +66182,11 @@ correctly."
                                  (= (nl_runtime_image_command_p path) 1))
                             '(= (nl_runtime_image_command_p path) 1))
                          (= (nl_artifact_command_p path) 1))
-                     0 (nl_boot_image_companion))))))
+                     0
+                   ,(if (memq (nelisp-standalone-arena-rewrite-target)
+                              '(linux-x86_64 linux-aarch64))
+                        '(nl_boot_image_companion 0)
+                      '(nl_boot_image_companion))))))))
             ;; flat-arena cold loader: BEFORE any boot alloc, if the marker image
             ;; exists (or `--cold-load-from PATH' named an image), load it into
             ;; the arena + bump the cursor past it so every following alloc
@@ -66581,6 +66612,14 @@ correctly."
              (ptr-write-u64 sp0 16 slot0))
           0)
         (cond
+         ((and (/= editor_image 0) (>= _cl 0))
+          ;; command-line-args has already consumed -Q and --batch.
+          ;; Let startup.el own all actions and command-line-args-left.
+          (seq
+           (sexp-write-str-lit src "(progn (nemacs-runtime-dump-reinit) (nemacs-gnu-startup-run t (cons \"-Q\" (cdr command-line-args))) (kill-emacs 0))")
+           (nl_eval_source_all src cursor result pool out ctx builtin_sym 1
+                               path (nl_cstr_len path))
+           1))
          ((= path 0)
           (if (= (nl_repl_usage_error_p cmd_argc arg2 arg3) 1)
               (seq (nl_cli_write_help fbuf) 2)

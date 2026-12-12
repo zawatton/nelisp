@@ -2084,7 +2084,10 @@ build-nelisp-bootstrap: $(NEMACS_BOOTSTRAP_BUNDLE)
 
 # Load these GNU libraries on demand using bytecode.  Keeping the HTML
 # stack's compiled bodies avoids retaining its expanded source forms.
+# Flymake loads Checkdoc on its first Lisp check.  Build the stock
+# libraries for both the editor and the noninteractive checker workers.
 NELISP_LAZY_GNU_BYTECODE := $(addprefix $(NELISP_BOOTSTRAP_VENDOR_ROOT)/emacs-lisp/, \
+  emacs-lisp/checkdoc.elc emacs-lisp/warnings.elc progmodes/flymake.elc \
   cus-edit.elc language/japan-util.elc emacs-lisp/vtable.elc gnus/mm-url.elc net/eww.elc net/shr.elc \
   textmodes/css-mode.elc textmodes/sgml-mode.elc url/url-queue.elc)
 

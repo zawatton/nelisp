@@ -197,6 +197,9 @@ and finally the XCB backend's zero-width default."
 (defun nemacs-gnu-startup-run (batch-p arguments &optional frontend)
   "Run GNU startup with ARGUMENTS and a NeLisp FRONTEND.
 BATCH-P is the noninteractive bit normally set by emacs.c."
+  ;; The bootstrap warning sink only appends to editor buffers.  Batch
+  ;; diagnostics need GNU's warning-prefix-function and stderr handling.
+  (when batch-p (require 'warnings))
   (let* ((override (getenv "NEMACS_USER_EMACS_DIRECTORY"))
          (default-path (delete-dups (copy-sequence load-path)))
          (search-path (getenv "EMACSLOADPATH"))

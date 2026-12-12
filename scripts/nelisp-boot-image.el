@@ -778,7 +778,11 @@ memory must be available before the first Lisp form or heap restoration."
                           (let ((digits (nl_boot_image_decimal (+ pinned 14) image)))
                             (ptr-write-u8 pinned (+ 14 digits) 0))
                           pinned))))))))))
-        (defun nl_boot_image_companion ()
+        (defun nl_boot_image_companion (editor)
+          ;; GNU batch actions need the editor libraries.  Resolve the
+          ;; installed dump relative to /proc/self/exe, never argv[0] or
+          ;; the caller's directory.  Use the same pinned-inode checks as
+          ;; the reader image, including when falling back to that image.
           (let* ((scratch (nl_os_alloc_chunk 8192)))
             (if (= scratch 0) 0
               (let* ((path (+ scratch 32)))
@@ -786,12 +790,19 @@ memory must be available before the first Lisp form or heap restoration."
                  ,@(nelisp-standalone--byte-write-forms 'scratch "/proc/self/exe")
                  (ptr-write-u8 scratch 14 0)
                  (let* ((n (nl_os_readlink_path scratch path 4090)))
-                   (if (or (<= n 0) (>= n 4090))
+                   (if (or (<= n 0) (>= n (if (= editor 1) 4064 4090)))
                        (seq (nl_os_free_chunk scratch 8192) 0)
-                     (seq
-                      ,@(nelisp-standalone--byte-write-forms '(+ path n) ".cold")
-                      (ptr-write-u8 (+ path n) 5 0)
-                      (nl_boot_image_pin scratch path)))))))))
+                     (if (= editor 1)
+                         (let* ((dir (+ 1 (nl_cli_last_slash path (- n 1))))
+                                (tail (+ path dir)))
+                           (seq
+                            ,@(nelisp-standalone--byte-write-forms 'tail "../build/nemacs-runtime.dump")
+                            (ptr-write-u8 tail 28 0)
+                            (nl_boot_image_pin scratch path)))
+                       (seq
+                        ,@(nelisp-standalone--byte-write-forms '(+ path n) ".cold")
+                        (ptr-write-u8 (+ path n) 5 0)
+                        (nl_boot_image_pin scratch path))))))))))
         ;; BINARY.artifact.cold: heap image of the artifact/source substrate
         ;; (see `nelisp-standalone--build-substrate-image').  Same discovery
         ;; and pinning policy as the plain companion above, plus a whole-file
