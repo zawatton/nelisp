@@ -1,0 +1,6 @@
+(warm (1 1))
+(after-gc (1 1))
+(advice (101 101))
+(removed (1 1))
+(changed-arity wrong-number-of-arguments wrong-number-of-arguments two)
+(restored (1 1))

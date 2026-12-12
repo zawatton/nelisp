@@ -23329,7 +23329,10 @@ eval applyfn.")
                          (ptr-read-u64 (- raw 6) 24)
                        raw)))
              (id (- kind 1017))
-             (mask (if (= (nl_directcall_readonly_p id) 1) 2097152 3145728))
+             ;; The common car callback already has a read-only entry. Do
+             ;; not decode the general policy again on each step of a walk.
+             (mask (if (= id 1) 2097152
+                     (- 3145728 (shl (nl_directcall_readonly_p id) 20))))
              (ok (if (/= cell target) 0
                    (if (/= (logand (heap-read-u64 env 112) mask) 0) 0
                      (if (= (logand cell 7) 6) 1
@@ -24917,6 +24920,10 @@ bytes are written into a fresh 8-byte buffer instead."
           (cl-remove-if (lambda (f) (memq (cadr f) '(wf_bytecode_name_equal_bytes
                                                      wf_bytecode_name_equal_addr)))
                         nelisp-standalone--applyfn-bytecode-helpers))))
+
+(defconst nelisp-standalone--callpath-disabled
+  (equal (getenv "NELISP_CALLPATH_DISABLE") "1")
+  "Build the reference call paths for the call-path benchmark.")
 
 (defconst nelisp-standalone--applyfn-bytecode-helpers
   `((data-blob wf_bytecode_name_equal_bytes "equal" rodata)
@@ -27868,6 +27875,35 @@ bytes are written into a fresh 8-byte buffer instead."
         (if (< n 255)
             (seq (ptr-write-u64 cell 0 (+ (shl n 2) 1)) 0)
           (wf_bytecode_back_poll cell))))
+    (defun wf_bytecode_leaf_return (env fn argv argc)
+      ;; FN has bytecode kind. A fixed-arity activation whose only opcode
+      ;; is Breturn reads its top argument from the caller's rooted window.
+      ;; It cannot reenter Lisp, poll, signal or observe an activation.
+      (if ,(if nelisp-standalone--callpath-disabled 1 0) 0
+      (let* ((header (ptr-read-u64 fn -6)))
+        (if (or (< (sar header 8) 4) (/= (logand header 64) 0)
+                (< argc 1) (> argc 127)
+                (/= (ptr-read-u64 fn 10) (+ (shl argc 10) (+ (shl argc 2) 1))))
+            0
+          (let* ((code (ptr-read-u64 fn 18))
+                 (depth (ptr-read-u64 fn 34)))
+            (if (and (= (logand code 7) 4)
+                     ;; Unibyte strings store -1 in the byte-count field.
+                     (let* ((bytes (ptr-read-u64 code 4)))
+                       (= (if (< bytes 0)
+                              (logand (ptr-read-u64 code -4) 9223372036854775807)
+                            bytes)
+                          1))
+                     (= (logand depth 3) 1) (>= (sar depth 2) argc)
+                     (<= (sar depth 2) 131063)
+                     (= (ptr-read-u8 (ptr-read-u64 code 20) 0) 135)
+                     (= (logand (ptr-read-u64 env 112) 4) 0)
+                     (< (ptr-read-u64 env 96) 98)
+                     (/= (ptr-read-u64 (data-addr nl_prof_state) 8) env))
+                (let* ((state (ptr-read-u64 env 176)))
+                  (if (and (/= state 0) (< (ptr-read-u64 state 0) 32768))
+                      (ptr-read-u64 argv (shl (- argc 1) 3)) 0))
+              0))))))
     (defun wf_bytecode_call (env mem sp argc cell leafdone)
       ;; Bcall (GNU bytecode.c:735-750, docall).  A bytecode callee runs on the
       ;; caller's argument words directly; `throw' is GNU's Fthrow on the
@@ -27878,18 +27914,18 @@ bytes are written into a fresh 8-byte buffer instead."
             2
          ;; leafprim: a primitive held in a variable (symbol or Subr object) with a
          ;; leaf directcall id runs in `wf_bytecode_call_leaf': 0 done, 1 signalled,
-         ;; 2 falls through.  corecall: LEAFDONE 1 means the caller has made that
-         ;; attempt already (`wf_bytecode_call_subr') and it answered 2.
-         (let* ((lr (if (= leafdone 1) 2
+         ;; 2 falls through. LEAFDONE 1 skips an attempted leaf. LEAFDONE 2
+         ;; also skips an argv entry the caller already tried before declining.
+         (let* ((lr (if (/= leafdone 0) 2
                       (wf_bytecode_call_leaf env mem fi argc (heap-read-u64 (+ mem (* fi 8)) 0)))))
           (if (/= lr 2)
               lr
           (let* ((fw (heap-read-u64 (+ mem (* fi 8)) 0))
                  (ftag (nl_val_tag fw))
-                 ;; Owned function cells carry either compact callable
-                 ;; objects or a value that needs the general resolver.
+                 ;; The threaded caller has already offered the compact
+                 ;; fast entries. Keep ordinary resolution in this path.
                  (fcell (if (= ftag 4)
-                            (let* ((slot (if (= (logand fw 7) 6) (heap-read-u64 (- fw 6) 24) 0)))
+                            (let* ((slot (if (= (logand fw 7) 6) (ptr-read-u64 fw 18) 0)))
                               (if (= (logand slot 7) 2) slot
                                 (if (if (= (logand slot 7) 6)
                                         (if (< slot 4096) 0
@@ -27897,7 +27933,7 @@ bytes are written into a fresh 8-byte buffer instead."
                                             (or (= kind 20) (= kind 17) (= kind 23))))
                                       0)
                                     slot
-                                  (nelisp_env_lookup_function_raw_w (+ env 0) (+ env 64) fw 0))))
+                                  (nelisp_env_lookup_function_raw_w env (+ env 64) fw 0))))
                           2))
                  (target (if (= fcell 2) fw fcell))
                  (ttag (nl_val_tag target))
@@ -27923,7 +27959,7 @@ bytes are written into a fresh 8-byte buffer instead."
                               direct))))))
             (if (/= status 2)
                 status
-              (let* ((argv (if (= ttag 20)
+              (let* ((argv (if (and (= ttag 20) (/= leafdone 2))
                                (wf_bytecode_call_subr_argv env fw target mem fi argc)
                              (if (and (= ttag 7) (>= argc 2)
                                       (if (= ftag 4)
@@ -28026,7 +28062,7 @@ bytes are written into a fresh 8-byte buffer instead."
                            (if (= kind 17)
                                (m5_fx_funcall_value fn 0 def argv argc argc scratch env)
                              (if (= kind 20)
-                                 (m5_fx_call_subr_resolved env fn def argv argc argc scratch)
+                                 (m5_fx_call_subr_resolved env fn def argv argc scratch)
                                (nl_directcall_callback_run legacy-id argv argc scratch)))))
                      (if (= status -3)
                          (seq (nl_n4_finish_w 3 env 0 frame)
@@ -28041,6 +28077,40 @@ bytes are written into a fresh 8-byte buffer instead."
                                      (seq (ptr-write-u64 args (* i 8) 3)
                                           (setq i (+ i 1)))))))
                           (nl_cons_root_finish env mark (if (= word 0) 1 0))))))))))))))
+    (defun wf_bytecode_call_boxed_subr (env mem fi argc cell fw target)
+      ;; A live Subr without a direct leaf id can try its argv entry first.
+      ;; Apply still needs its special call path to spread the last operand.
+      (if (/= (logand (ptr-read-u64 env 112) 2097152) 0) 2
+        (let* ((hdr (ptr-read-u64 target -6))
+               (id (logand (shr hdr 8) 255))
+               (leafdone 1)
+               (status
+                (if (and (/= id 0) (/= id 17))
+                    (wf_bytecode_call_leaf env mem fi argc fw)
+                  ;; Apply carries only an interpreter descriptor.
+                  (if (= (logand (shr hdr 33) 63) 14)
+                      (wf_bytecode_try_apply_words env fw mem fi argc)
+                    (seq
+                     (setq leafdone 2)
+                     (if (= (ptr-read-u64 target 10) 0) 2
+                       (wf_bytecode_call_subr_argv env fw target mem fi argc)))))))
+          (if (= status 2)
+              (wf_bytecode_call env mem (+ fi argc 1) argc cell leafdone)
+            status))))
+    (defun wf_bytecode_short_n3_entry_p (target argc)
+      ;; These short handlers have no Lisp callback. In particular,
+      ;; plist-get's third operand would allow a custom equality test.
+      ;; Compare the installed entry so the operator can still be an alias.
+      (let* ((entry (+ (data-addr nl_subr_argv_call) (ptr-read-u64 target 10))))
+        (or ,@(mapcar (lambda (name)
+                        `(= entry (data-addr
+                                   ,(intern (format "nl_apply_builtin_frame_leaf_%d_w"
+                                                    (nelisp-standalone--sid name))))))
+                      '("boundp" "logand" "alist-get"))
+            (and (= argc 2)
+                 (= entry (data-addr
+                           ,(intern (format "nl_apply_builtin_frame_leaf_%d_w"
+                                            (nelisp-standalone--sid "plist-get")))))))))
     (defun wf_bytecode_call_subr_argv (env fw target mem fi argc)
       ;; The Subr's existing argument-array entry can borrow the VM operands.
       ;; Calls requiring resolution, arity errors or entry hooks use the list
@@ -28048,16 +28118,20 @@ bytes are written into a fresh 8-byte buffer instead."
       ;; arguments to backtrace readers for the lifetime of the call.
       (if (if (>= argc 256) 1
             (if (/= (logand target 7) 6) 1
-              (let* ((mode (logand (ptr-read-u64 env 112) 3145728)))
+              (let* ((flags (ptr-read-u64 env 112))
+                     (mode (logand flags 3145728)))
                 (if (= mode 0) 0
                   (if (/= mode 1048576) 1
-                    ;; The baked image uses N3 bindings. Intern's argv entries
-                    ;; use the same environment lookup and miss handlers as
-                    ;; their list entries, so they can borrow the VM operands.
-                    (let* ((legacy (ptr-read-u64 (- target 6) 8))
-                           (name (nl_cons_car_word (nl_cons_cdr_word legacy))))
-                      (if (or (= (symbol-name-eq name "intern") 1)
-                              (= (symbol-name-eq name "intern-soft") 1)) 0 1)))))))
+                    ;; The short N3 entries retain their N4 frames. Other
+                    ;; entries keep the list path and its unwind handling.
+                    (if ,(if nelisp-standalone--callpath-disabled 0
+                           '(if (and (<= argc 3) (= (logand flags 4) 0))
+                                (= (wf_bytecode_short_n3_entry_p target argc) 1) 0))
+                        0
+                      (let* ((legacy (ptr-read-u64 (- target 6) 8))
+                             (name (nl_cons_car_word (nl_cons_cdr_word legacy))))
+                        (if (or (= (symbol-name-eq name "intern") 1)
+                                (= (symbol-name-eq name "intern-soft") 1)) 0 1))))))))
           2
         (let* ((entry (ptr-read-u64 target 10)))
           (if (= (nl_subr_argv_arity_p target entry argc) 0)
@@ -28069,12 +28143,7 @@ bytes are written into a fresh 8-byte buffer instead."
                 (let* ((i 0)
                        (word
                         (seq
-                         (while (< i argc)
-                           (let* ((arg (ptr-read-u64 args (* i 8))))
-                             (seq
-                              (if (= (logand arg 7) 0)
-                                  (ptr-write-u64 args (* i 8) (nl_word_canon arg)) 0)
-                              (setq i (+ i 1)))))
+                         (nl_subr_canon_argv args argc)
                          (nl_subr_argv_call target entry args env argc))))
                   (if (= word 2)
                       (seq (nl_n4_finish_w 3 env 0 frame) 2)
@@ -29239,35 +29308,39 @@ bytes are written into a fresh 8-byte buffer instead."
                                                      1
                                                    (/= (logand fw 7) 6)))
                                                -2
-                                             (let*
-                                                 ((k
-                                                   (logand
-                                                    (ptr-read-u8 fw -6) 63))
-                                                  (slot (if (= k 4) (ptr-read-u64 fw 18) 0))
-                                                  (func
-                                                   (if (= k 17) fw
-                                                     ;; Follow a single live alias here. Longer
-                                                     ;; chains and cycles retain ordinary resolution.
-                                                     (if (and (>= slot 4096)
-                                                              (= (logand slot 7) 6)
-                                                              (= (logand (ptr-read-u8 slot -6) 63) 4))
-                                                         (ptr-read-u64 slot 18)
-                                                       slot))))
-                                               (if
-                                                   (if (= k 17) 0
-                                                     (if (< func 4096) 1
-                                                       (if
-                                                           (/=
-                                                            (logand func 7)
-                                                            6)
-                                                           1
-                                                         (/=
-                                                          (logand
-                                                           (ptr-read-u8
-                                                            func -6)
-                                                           63)
-                                                          17))))
-                                                   -2
+                                             (let* ((kind (logand (ptr-read-u8 fw -6) 63))
+                                                    (func fw))
+                                               (seq
+                                                 (if (= kind 4)
+                                                     (seq
+                                                      (setq func (ptr-read-u64 fw 18))
+                                                      (setq kind (if (if (>= func 4096)
+                                                                         (= (logand func 7) 6) 0)
+                                                                     (logand (ptr-read-u8 func -6) 63) 0))
+                                                      ;; Check the leaf of a single live alias. The
+                                                      ;; ordinary resolver owns longer chains and cycles.
+                                                      (if (= kind 4)
+                                                          (seq
+                                                           (setq func (ptr-read-u64 func 18))
+                                                           (setq kind
+                                                                 (if (if (>= func 4096)
+                                                                         (= (logand func 7) 6) 0)
+                                                                     (logand (ptr-read-u8 func -6) 63) 0)))
+                                                        0))
+                                                   0)
+                                                 (if (/= kind 17)
+                                                     (if ,(if nelisp-standalone--callpath-disabled 0 1)
+                                                         (let* ((status
+                                                                 (cond
+                                                                  ((= kind 23)
+                                                                   (wf_bytecode_w_call_words
+                                                                    env fw mem fi argc func kind))
+                                                                  ((and (= kind 20) (<= argc 3))
+                                                                   (wf_bytecode_call_boxed_subr
+                                                                    env mem fi argc cell fw func))
+                                                                  (t 2))))
+                                                           (if (= status 0) -3 (if (= status 2) -2 -1)))
+                                                       -2)
                                                  (let* ((p (- func 6))
                                                         (header (ptr-read-u64 p 0)))
                                                    ;; The regular bytecode entry checks the
@@ -29281,8 +29354,25 @@ bytes are written into a fresh 8-byte buffer instead."
                                                                          16))
                                                           (sw
                                                            (ptr-read-u64 p
-                                                                         40)))
-                                                       (if
+                                                                         40))
+                                                          (exact
+                                                           (if ,(if nelisp-standalone--callpath-disabled 0 1)
+                                                               (= tw (+ 1 (+ (shl argc 10) (shl argc 2))))
+                                                             0))
+                                                          ;; Only the smallest activations try the
+                                                          ;; one-opcode entry in the threaded loop.
+                                                          (leaf
+                                                           (if (and ,(if nelisp-standalone--callpath-disabled 0 1)
+                                                                    (= tw 1029) (<= sw 9) (= argc 1))
+                                                               (wf_bytecode_leaf_return
+                                                                env func (+ mem (shl (+ fi 1) 3)) argc)
+                                                             0)))
+                                                       (if (/= leaf 0)
+                                                           (seq
+                                                            (ptr-write-u64 mem (shl fi 3) leaf)
+                                                            (ptr-write-u64 mem (shl (+ fi 1) 3) 3)
+                                                            -3)
+                                                         (if
                                                            (if
                                                                (/=
                                                                 (logand tw
@@ -29299,14 +29389,10 @@ bytes are written into a fresh 8-byte buffer instead."
                                                               (stk
                                                                (sar sw 2))
                                                               (maxargs
-                                                               (sar
-                                                                template 8))
+                                                               (if (= exact 1) argc (sar template 8)))
                                                               (rest
-                                                               (logand
-                                                                (sar
-                                                                 template
-                                                                 7)
-                                                                1)))
+                                                               (if (= exact 1) 0
+                                                                 (logand (sar template 7) 1))))
                                                            (if
                                                                (if
                                                                    (/=
@@ -29642,13 +29728,14 @@ bytes are written into a fresh 8-byte buffer instead."
                                                                           cfoot
                                                                           40
                                                                           3)
-                                                                         (if
-                                                                             (if
-                                                                                 (<
-                                                                                  argc
-                                                                                  (logand
-                                                                                   template
-                                                                                   127))
+                                                                          (if
+                                                                              (if (= exact 1) 0
+                                                                                (if
+                                                                                  (<
+                                                                                   argc
+                                                                                   (logand
+                                                                                    template
+                                                                                    127))
                                                                                  1
                                                                                (if
                                                                                    (=
@@ -29656,10 +29743,10 @@ bytes are written into a fresh 8-byte buffer instead."
                                                                                     0)
                                                                                    (>
                                                                                     argc
-                                                                                    maxargs)
-                                                                                 0))
-                                                                             (seq
-                                                                              (bf_wrong_number_of_args
+                                                                                     maxargs)
+                                                                                    0)))
+                                                                              (seq
+                                                                               (bf_wrong_number_of_args
                                                                                func
                                                                                argc)
                                                                               (nl_root_release
@@ -29891,7 +29978,7 @@ bytes are written into a fresh 8-byte buffer instead."
                                                                                     65536))
                                                                                 (+
                                                                                  maxargs
-                                                                                 rest)))))))))))))))))))))))
+                                                                                rest)))))))))))))))))))))))))
                                        (if (>= isp 0)
                                            (seq (ptr-write-u64 cell 16 7)
                                                 (setq go length)
@@ -29909,8 +29996,11 @@ bytes are written into a fresh 8-byte buffer instead."
                                                          (setq pc (+ pc 1)))
                                                       (seq (setq failed 1)
                                                            (setq go 0)))))
-                                           (seq (setq failed 1)
-                                                (setq go 0))))))))
+                                           (if (= isp -3)
+                                               (seq (setq sp (- sp argc))
+                                                    (setq pc (+ pc 1)))
+                                             (seq (setq failed 1)
+                                                (setq go 0)))))))))
                                (if (< raw 64)
                                    (cond
                                     ((or (= raw 56) (= raw 62))
@@ -35622,7 +35712,12 @@ bytes are written into a fresh 8-byte buffer instead."
                      (setq r (if (= op 16) -3 (m5_fx_leaf_access site slot argc env))))
                    (if (= r -3)
                        (seq
-                        (setq r (m5_fx_call_subr_any env site stk sp argc resw))
+                        ;; Ordinary CALL already computed its operand base
+                        ;; for the result. Local-fed instructions compute it
+                        ;; after staging their extra operand.
+                        (setq r (m5_fx_call_subr_any
+                                 env site (if (< op 30) slot (+ stk (shl (- sp argc) 3)))
+                                 argc resw))
                         (if (= r -3)
                             (seq (setq oslot (m5_fx_view_slot env oslot))
                                  (setq r (m5_fx_callout env site stk sp argc resw (+ resw 8) oslot 0)))
@@ -47457,32 +47552,35 @@ never has one."
       ;; A resolved object carries all three entry descriptors. Read its header
       ;; once, and leave the live-cell lookup and the generic error path to the
       ;; caller. An absent descriptor needs neither an ABI call nor an arity check.
-      (defun m5_fx_call_subr_resolved (env operator fn stk sp argc resw)
+      (defun m5_fx_call_subr_resolved (env operator fn base argc resw)
         (if (if (= (logand fn 7) 6) (>= fn 4096) 0)
-            (let* ((hdr (ptr-read-u64 (- fn 6) 0)))
-              (if (/= (logand hdr 63) 20) -3
-                (let* ((base (+ stk (* (- sp argc) 8)))
-                       (lo (logand (shr hdr 8) 255))
-                       (st 2))
-                  (seq
-                   ;; Keep the call boundary's poll even when it has no direct arm.
-                   (if (< (heap-read-u64 (data-addr nl_gc_until) 0) 0) (wf_bytecode_poll) 0)
-                   (if (/= (logand (ptr-read-u64 env 112) 2097152) 0)
-                       (setq st (nl_subr_mode_leaf env hdr base argc resw))
-                     0)
-                   (if (= st 2)
-                       (if (if (or (= lo 0) (= lo 17)) 0
-                             (if (or (> argc 255) (< argc (logand (shr hdr 16) 255))) 0
-                               (let* ((max (logand (shr hdr 24) 255)))
-                                 (or (= max 127) (<= argc max)))))
-                           (setq st (nl_directcall_invoke_id fn operator base argc env resw (- lo 17)))
-                         0)
-                     0)
-                   (if (/= st 2) st
-                     (let* ((p (shr hdr 33))
-                            (pst (if (= p 0) -3 (m5_fx_subr_prim2_desc env p base argc resw))))
-                       (if (/= pst -3) pst
-                         (m5_fx_subr_argv_resolved env operator fn argc resw hdr base))))))))
+            (let* ((hdr (ptr-read-u64 (- fn 6) 0))
+                   (kind (logand hdr 63)))
+              (if (/= kind 20) -3
+                (let* ((lo (logand (shr hdr 8) 255))
+                       (max (logand (shr hdr 24) 255))
+                       (required (logand (shr hdr 16) 255))
+                       (valid (and (>= argc required) (or (= max 127) (<= argc max))))
+                       (base-status
+                        (seq
+                         ;; The call boundary polls before any entry runs.
+                         (if (< (heap-read-u64 (data-addr nl_gc_until) 0) 0)
+                             (wf_bytecode_poll) 0)
+                         (if (and (/= (logand (ptr-read-u64 env 112) 2097152) 0)
+                                  (>= argc required) (<= argc max))
+                             (nl_subr_mode_leaf_id env (- lo 17) base argc resw) 2)))
+                       (status
+                        (if (and (= base-status 2) (= valid 1)
+                                 (/= lo 0) (/= lo 17) (<= argc 255))
+                            (nl_directcall_invoke_id fn operator base argc env resw (- lo 17))
+                          base-status)))
+                  (if (/= status 2) status
+                    (let* ((p (shr hdr 33))
+                           (primitive (if (= p 0) -3 (m5_fx_subr_prim2_desc env p base argc resw))))
+                      (if (/= primitive -3) primitive
+                        (if (= valid 1)
+                            (m5_fx_subr_argv_resolved env operator fn argc resw base)
+                          -3)))))))
           -3))
       ;; callpath2: the interpreter's primitive of the Subr object FN (its
       ;; descriptor in header bits 33-62, `nl_eic_subr_call_w''s read), ids 15 and
@@ -47826,7 +47924,7 @@ never has one."
                   (if (= mem 0) (seq (nl_root_release env mark) -3)
                     (seq
                      (m5_fx_apply_copy_words base (- argc 1) last mem)
-                     (let* ((st (m5_fx_call_subr_any env (heap-read-u64 mem 0) mem (+ total 1) total resw)))
+                     (let* ((st (m5_fx_call_subr_any env (heap-read-u64 mem 0) (+ mem 8) total resw)))
                        (seq (nl_root_release env mark) st))))))))))
       ;; callpath2's word apply (`nl_eic_apply_words', then the spread funcall).
       (defun m5_fx_apply_words_run (stk sp argc resw env)
@@ -47885,17 +47983,23 @@ answer -3 or 0 (`m5_fx_subr_prim2', `m5_fx_funcall_value', `bf_builtin_subr_arit
 `m5_fx_apply_run' in lisp/nelisp-cc-fx-call-primitives.el); they call reader-only entries
 \(`nl_eic_prim2_run', `nl_subr_prim', `wf_bytecode_w_function', `nl_eic_apply_words').")
 
+(defun nelisp-standalone--canon-argv-loop (args argc)
+  "Emit in-place normalization of the existing rooted ARGS slice."
+  `(let* ((i 0))
+     (while (< i ,argc)
+       (let* ((arg (ptr-read-u64 ,args (* i 8))))
+         (seq
+          (if (= (logand arg 7) 0)
+              (ptr-write-u64 ,args (* i 8) (nl_word_canon arg)) 0)
+          (setq i (+ i 1)))))))
+
 (defun nelisp-standalone--argframe-subr-argv-form (resolved)
-  "Generate the generic or cached-header FX Subr argv callout form.
-RESOLVED uses the header and operand base already read by its caller."
+  "Generate the generic or arity-checked FX Subr argv callout form.
+RESOLVED uses the operand base and arity validation from its caller."
   (let* ((name (if resolved 'm5_fx_subr_argv_resolved 'm5_fx_subr_argv))
-         (args (if resolved '(env sym fn argc resw hdr argv)
+         (args (if resolved '(env sym fn argc resw argv)
                  '(env sym fn stk sp argc resw)))
-         (arity (if resolved
-                    '(if (= entry 0) 0
-                       (if (< argc (logand (shr hdr 16) 255)) 0
-                         (let* ((max (logand (shr hdr 24) 255)))
-                           (if (= max 127) 1 (<= argc max)))))
+         (arity (if resolved '(/= entry 0)
                   '(nl_subr_argv_arity_p fn entry argc)))
          (list-stk (if resolved 'argv 'stk))
          (list-sp (if resolved 'argc 'sp)))
@@ -47912,14 +48016,7 @@ RESOLVED uses the header and operand base already read by its caller."
                   (nelisp_eval_call_stash_excessive_lisp_nesting env (nl_frame_stack_limit env 0))
                 (let* ((legacy (ptr-read-u64 (- fn 6) 8))
                        (word (seq
-                              (let* ((k 0))
-                                (while (< k argc)
-                                  (let* ((arg (ptr-read-u64 argv (* k 8))))
-                                    (seq
-                                     (if (= (logand arg 7) 0)
-                                         (ptr-write-u64 argv (* k 8) (nl_word_canon arg))
-                                       0)
-                                     (setq k (+ k 1))))))
+                              ,(nelisp-standalone--canon-argv-loop 'argv 'argc)
                               (nl_subr_argv_call fn entry argv env argc))))
                   (if (= word 2)
                       (let* ((args (if (= argc 0) (nl_n4_nil_view env)
@@ -71380,24 +71477,31 @@ of DEFUN-NAMES in the unit's source (for persistent-install escape sites)."
     ;; operator (low bits 0), a missing state and the depth limit take the cold
     ;; `nl_n4_push_words_cold', which canonicalises and answers 0 at the limit.
     (defun nl_n4_push_words (env function argp argc)
-      (let* ((state (heap-read-u64 env 176))
-             (depth (if (= state 0) 32768 (heap-read-u64 state 0))))
-        (if (or (>= depth 32768) (= (logand function 7) 0))
+      (let* ((state (ptr-read-u64 env 176))
+             (depth (if (= state 0) 32768 (ptr-read-u64 state 0))))
+        (if (or (>= depth 32768) (= (logand function 7) 0)
+                (= (ptr-read-u64 (data-addr nl_prof_state) 8) env))
             (nl_n4_push_words_cold env function argp argc)
           (let* ((frame (+ state (+ 64 (shl depth 6))))
-                 (frames-data (heap-read-u64 env 40)))
+                  (frames-data (ptr-read-u64 env 40)))
             (seq
              (ptr-write-u64 frame 0 function)
              (ptr-write-u64 frame 8 3)
-             (ptr-write-u64 frame 16 (logior 257 (shl (logand (heap-read-u64 env 112) 2097152) 3)))
+             (ptr-write-u64 frame 16 (logior 257 (shl (logand (ptr-read-u64 env 112) 2097152) 3)))
              (ptr-write-u64 frame 24 (+ (* argp 65536) argc))
-             (ptr-write-u64 frame 32 (sar (heap-read-u64 frames-data 24) 2))
+             (ptr-write-u64 frame 32 (sar (ptr-read-u64 frames-data 24) 2))
              (ptr-write-u64 frame 40 (+ frames-data 6))
-             (let* ((link (ptr-read-u64 state 16)))
-               (ptr-write-u64 frame 56 (if (= link 0) 3 (nl_n4_cut_of_link link))))
+             ;; Capture the same boundary as nl_n4_cut_of_link, without
+             ;; another native call between publishing the frame words.
+             (ptr-write-u64 frame 56
+               (let* ((link (ptr-read-u64 state 16)))
+                 (if (= link 0) 3
+                   (let* ((aux (- (ptr-read-u64 link 16) 8))
+                          (count (sar (ptr-read-u64 aux 96) 2))
+                          (tail (ptr-read-u64 aux 8)))
+                     (if (> count 0) (+ (shl (+ aux (+ 104 (shl count 4))) 2) 1)
+                       (if (= tail 3) (+ (shl aux 2) 1) tail))))))
              (ptr-write-u64 state 0 (+ depth 1))
-             (if (= (ptr-read-u64 (data-addr nl_prof_state) 8) env)
-                 (nl_prof_enter env frame 0) 0)
              frame)))))
     ;; The general push for `nl_n4_push_words': allocates the chunk on first use,
     ;; canonicalises a view operator, answers 0 at the 32768 limit.
@@ -71521,12 +71625,12 @@ of DEFUN-NAMES in the unit's source (for persistent-install escape sites)."
       (if (= frame 0) w
         (if (= w 0)
             (nl_n4_finish_w_fail env)
-          (if (/= (heap-read-u8 frame 18) 0)
+          (if (/= (ptr-read-u8 frame 18) 0)
               (nl_n4_finish_w_cold w env)
-            (let* ((state (heap-read-u64 env 176)))
+            (let* ((state (ptr-read-u64 env 176)))
               (seq (seq (if (= (ptr-read-u64 (data-addr nl_prof_state) 8) env)
                       (nl_prof_leave env state) 0)
-                  (ptr-write-u64 state 0 (- (heap-read-u64 state 0) 1))) w))))))
+                  (ptr-write-u64 state 0 (- (ptr-read-u64 state 0) 1))) w))))))
     ;; A signal answer (W = 0) leaves through here: the failing activation is
     ;; still on the stack, so the bounded backtrace is taken before the pop.
     ;; The VM pushes records the interpreter's capture (`nl_eval_inner_w') never
@@ -72849,6 +72953,7 @@ cell (an alias, save-excursion ...), by the name of the special-form object."
 
 (defconst nelisp-standalone--directcall-specs
   (append
+    (unless nelisp-standalone--callpath-disabled '(("symbol-name" 87)))
     '(("car" 1) ("nth" 10) ("length" -16) ("aset" -15) ("logand" 27)
       ("remhash" 103) ("hash-table-count" 104)
     ("1+" 105) ("1-" 106) ("+" 107) ("-" 108)
@@ -73182,6 +73287,25 @@ remains the reference. No production hit/fallback counters are emitted."
                  (max (logand (shr shape 24) 255)))
             (if (< argc (logand (shr shape 16) 255)) 0
               (if (= max 127) 1 (<= argc max))))))
+      (defun nl_subr_canon_argv (args argc)
+        (if (and ,(if nelisp-standalone--callpath-disabled 0 1) (<= argc 3))
+            (seq
+             (if (> argc 0)
+                 (let* ((arg (ptr-read-u64 args 0)))
+                   (if (= (logand arg 7) 0)
+                       (ptr-write-u64 args 0 (nl_word_canon arg)) 0))
+               0)
+             (if (> argc 1)
+                 (let* ((arg (ptr-read-u64 args 8)))
+                   (if (= (logand arg 7) 0)
+                       (ptr-write-u64 args 8 (nl_word_canon arg)) 0))
+               0)
+             (if (> argc 2)
+                 (let* ((arg (ptr-read-u64 args 16)))
+                   (if (= (logand arg 7) 0)
+                       (ptr-write-u64 args 16 (nl_word_canon arg)) 0))
+               0))
+          ,(nelisp-standalone--canon-argv-loop 'args 'argc)))
       (defun nl_subr_argv_call (fn entry args env argc)
       (seq (if (= (ptr-read-u64 (data-addr nl_prof_state) 8) env)
                (nl_prof_tier env 4) 0)
@@ -73355,9 +73479,39 @@ remains the reference. No production hit/fallback counters are emitted."
         ;; These word entries do not bind or assign Lisp variables. Hash
         ;; updates affect the table only; custom tests decline to the ordinary
         ;; dispatcher before running Lisp. Debugger policy still applies.
-        (if (or (= id 1) (= id 88)
-                (and (>= id 90) (<= id 102))
-                (and (>= id 123) (<= id 134))) 1 0))
+        ;; The safe IDs form two small masks and one contiguous range.
+        ,(if nelisp-standalone--callpath-disabled
+             '(if (or (= id 1) (= id 87) (= id 88)
+                      (and (>= id 90) (<= id 102))
+                      (and (>= id 123) (<= id 134))) 1 0)
+           (let ((small (apply #'logior
+                               (mapcar (lambda (entry) (ash 1 (+ entry 16)))
+                                       '(-16 1 3 4 7 10 11))))
+                 (middle (apply #'logior
+                                (mapcar (lambda (entry) (ash 1 (- entry 87)))
+                                        (append '(87 88 109 110) (number-sequence 90 102))))))
+             `(if (< id 16)
+                  (if (< id -16) 0 (logand (shr ,small (+ id 16)) 1))
+                (if (< id 112)
+                    (if (< id 87) 0 (logand (shr ,middle (- id 87)) 1))
+                  (if (< id 123) 0 (<= id 134)))))))
+      (defun nl_directcall_length_w (value)
+        ;; Count only direct proper lists on the fast path. The checked
+        ;; sequence implementation handles cycles, other kinds and errors.
+        (cond
+         ((= (logand value 7) 4) (+ (shl (nl_str_charlen_c value) 2) 1))
+         ((or (= value 3) (= (logand value 7) 2))
+          (let* ((n 0) (tail value))
+            (seq
+             (while (and (= (logand tail 7) 2) (<= n 4096))
+               (seq (setq tail (ptr-read-u64 tail 6))
+                    (setq n (+ n 1))))
+             (if (and (= tail 3) (<= n 4096)) (+ (shl n 2) 1) 0))))
+         ((and (>= value 4096) (= (logand value 7) 6)
+               (= (logand (ptr-read-u8 value -6) 63) 8))
+          (let* ((length (vector-len value)))
+            (if (and (>= length 0) (/= length 7)) (+ (shl length 2) 1) 0)))
+         (t 0)))
       (defun nl_directcall_run (id base argc result env)
         (cond
          ;; Reuse the file helpers' word bodies. A zero result declines to
@@ -73435,9 +73589,10 @@ remains the reference. No production hit/fallback counters are emitted."
                    (setq ok 0))))
              (if (= ok 0) -3
                (seq (ptr-write-u64 result 0 (+ (shl acc 2) 1)) 0)))))
-         ((and (>= id 88) (<= id 100))
+         ((and (>= id 87) (<= id 100))
           (let* ((a (ptr-read-u64 base 0))
                  (w (cond
+                     ((= id 87) (nl_symbol_name_fast a))
                      ((= id 88) (bf_symbol_value_fast_w a env))
                      ((= id 89)
                       (if (if (= argc 1) 1 (= (ptr-read-u64 base 8) 3))
@@ -73457,6 +73612,10 @@ remains the reference. No production hit/fallback counters are emitted."
                             (wf_bytecode_w_plist_get_fast a (ptr-read-u64 base 8))
                           0)))))
             (if (= w 0) -3 (seq (ptr-write-u64 result 0 w) 0))))
+         ,@(unless nelisp-standalone--callpath-disabled
+             '(((= id -16)
+                 (let* ((value (nl_directcall_length_w (ptr-read-u64 base 0))))
+                   (if (= value 0) -3 (m5_fx_take value result))))))
          (t (m5_fx_primitive_run id base argc argc result env 0))))
       (defun nl_directcall_alloc_run (id base argc result)
         ;; Allocating primitives on canonical WORD argv (112 vector, 113
@@ -73696,6 +73855,24 @@ remains the reference. No production hit/fallback counters are emitted."
                                                      (+ base (* count 8)))))
                       (if (= st 2) 2
                         (if (= st 0) (heap-read-u64 base (* count 8)) 0)))))))))
+      (defun wf_bytecode_call_leaf_alias (env mem fi argc alias fw)
+        (let* ((fn (ptr-read-u64 alias 18))
+               (hdr (if (and (= (logand fn 7) 6) (>= fn 4096))
+                        (ptr-read-u64 fn -6) 0))
+               (lo (logand (shr hdr 8) 255)))
+          (if (or (/= (logand hdr 63) 20) (= lo 0) (= lo 17) (>= argc 127)
+                  (/= (logand (shr hdr 16) 65535) (logior argc (shl argc 8))))
+              2
+            (let* ((out (+ mem (shl fi 3)))
+                   (base (+ out 8))
+                   (st (nl_directcall_invoke_id fn fw base argc env out (- lo 17))))
+              (seq
+               (if (= st 0)
+                   (let* ((i 0))
+                     (while (< i argc)
+                       (seq (ptr-write-u64 base (shl i 3) 3) (setq i (+ i 1)))))
+                 0)
+               st)))))
       (defun wf_bytecode_call_leaf (env mem fi argc fw)
         ;; leafprim: Bcall of a primitive held in a variable (GNU bytecode.c Bcall ->
         ;; funcall_subr, eval.c:3254).  FW is the function word at stack slot FI, a symbol
@@ -73711,14 +73888,17 @@ remains the reference. No production hit/fallback counters are emitted."
         ;; route owns every error, redefinition, advice and backtrace.
         (if (/= (logand fw 7) 6) 2
           (let* ((kind (logand (ptr-read-u64 (- fw 6) 0) 63))
-                 (cell (if (= kind 4) (ptr-read-u64 (- fw 6) 24)
+                 (cell (if (= kind 4) (ptr-read-u64 fw 18)
                          (if (= kind 20) fw 0))))
             (if (/= (logand cell 7) 6) 2
               (if (< cell 4096) 2
                 (let* ((hdr (ptr-read-u64 (- cell 6) 0))
                        (desc (sar hdr 8))
                        (lo (logand desc 255)))
-                  (if (/= (logand hdr 63) 20) 2
+                  (if (/= (logand hdr 63) 20)
+                      (if (and ,(if nelisp-standalone--callpath-disabled 0 1)
+                               (= (logand hdr 63) 4))
+                          (wf_bytecode_call_leaf_alias env mem fi argc cell fw) 2)
                     (if (if (= lo 0) 1 (if (> lo 128)
                                            (or (< lo 140) (> lo 148)) 0))
                         ;; A live apply Subr is not a leaf call. Its immutable
@@ -73731,8 +73911,7 @@ remains the reference. No production hit/fallback counters are emitted."
                               (> argc (logand (sar desc 16) 255)))
                             2
                           (if (/= (logand (ptr-read-u64 env 112)
-                                             (if (= (nl_directcall_readonly_p (- lo 17)) 1)
-                                                 2097152 3145728)) 0) 2
+                                             (- 3145728 (shl (nl_directcall_readonly_p (- lo 17)) 20))) 0) 2
                             (let* ((state (ptr-read-u64 env 176)))
                               (if (= state 0) 2
                                 (if (>= (ptr-read-u64 state 0) 32768) 2
@@ -73765,30 +73944,9 @@ remains the reference. No production hit/fallback counters are emitted."
                                                     0)))))
                                          0)
                                       (if (= id -16)
-                                       (if (= (logand a 7) 6)
-                                           (if (> a 4096)
-                                               (if (= (logand (ptr-read-u64 (- a 6) 0) 63) 8)
-                                                   (let* ((n (vector-len a)))
-                                                     (if (if (>= n 0) (/= n 7) 0)
-                                                         (seq (ptr-write-u64 out 0 (+ (shl n 2) 1))
-                                                              (setq st 0))
-                                                       0))
-                                                 0)
-                                             0)
-                                         (if (= a 3) (seq (ptr-write-u64 out 0 1) (setq st 0))
-                                           (if (= (logand a 7) 2)
-                                               (let* ((n 0) (cur a))
-                                                 (seq
-                                                  (while (if (= (logand cur 7) 2) (<= n 4096) 0)
-                                                    (seq (setq cur (ptr-read-u64 (- cur 2) 8))
-                                                         (setq n (+ n 1))))
-                                                  (if (= cur 3)
-                                                      (if (<= n 4096)
-                                                          (seq (ptr-write-u64 out 0 (+ (shl n 2) 1))
-                                                               (setq st 0))
-                                                        0)
-                                                    0)))
-                                             0)))
+                                          (let* ((value (nl_directcall_length_w a)))
+                                            (if (= value 0) 0
+                                              (seq (ptr-write-u64 out 0 value) (setq st 0))))
                                       (if (= id -15)
                                        (if (= (logand a 7) 6)
                                            (if (> a 4096)
@@ -73935,12 +74093,16 @@ remains the reference. No production hit/fallback counters are emitted."
         ;; and the direct vector, make-vector and list constructors also have
         ;; no safepoint or Lisp callback. The constructors validate operands
         ;; before the first allocation and publish into the caller's roots.
-        (if (/= (logand (heap-read-u64 env 112)
-                        (if (= (nl_directcall_readonly_p id) 1) 2097152 3145728)) 0) 2
+        (if ,(if nelisp-standalone--callpath-disabled
+                 '(/= (logand (heap-read-u64 env 112)
+                              (if (= (nl_directcall_readonly_p id) 1) 2097152 3145728)) 0)
+               '(/= (logand (ptr-read-u64 env 112)
+                            (- 3145728 (shl (nl_directcall_readonly_p id) 20))) 0))
+            2
            (if (if (and (/= (ptr-read-u64 (data-addr nl_prof_state) 8) env)
                         (or (<= id 114) (= id 116) (and (>= id 122) (<= id 134))))
-                   (if (= (heap-read-u64 env 176) 0) 0
-                     (< (heap-read-u64 (heap-read-u64 env 176) 0) 32768))
+                   (let* ((state (ptr-read-u64 env 176)))
+                     (if (= state 0) 0 (< (ptr-read-u64 state 0) 32768)))
                  0)
             (let* ((fast (if (if (> argc 0)
                                  (if (= id 1) 1 (if (>= id 105) (<= id 110) 0))
