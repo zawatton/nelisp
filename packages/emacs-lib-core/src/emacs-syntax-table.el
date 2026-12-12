@@ -874,10 +874,10 @@ nesting, escapes and continuation states use the raw syntax flag bits."
                       (nelisp-buffer-p (current-buffer)) (current-buffer)))
          (span (- (max from to) from))
          (cached (and native (nelisp-buffer-tcache native)))
-         ;; Small scans and comment searches often stop long before TO.
-         ;; After an edit, read only the pages visited by those scans.
+         ;; Small snapshots can serve both the parser and later searches.
+         ;; Use pages for short scans in buffers above 32,768 characters.
          (paged (and native (or commentstop (<= span 128))
-                     (> (nelisp-buffer-len native) 4096)
+                     (> (nelisp-buffer-len native) 32768)
                      (not (and cached (= (car cached) (nelisp-buffer-tick native))))))
          (text (and native (not paged) (nelisp-buffer-string native)))
          (region (or text
