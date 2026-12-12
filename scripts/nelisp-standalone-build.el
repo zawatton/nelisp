@@ -8089,7 +8089,7 @@ it shares with cons and symbol blocks.")
       (if (= rc 0) object (nl_abi_fail rc 0)))
     ;; A lookup's legacy (status, private OUT box) as its word result.
 
-    ;; Doc 08 §8.16: symbol-name intern region. A 69 MiB + 4 KiB raw mmap (NOT a
+    ;; Doc 08 §8.16: symbol-name intern region. A 77 MiB + 8 KiB raw mmap (NOT a
     ;; chunk -> GC never walks it; interned buffers are permanent + invisible
     ;; to mark/sweep).  Control slots: +832 (268436288) = region base (0 =
     ;; disabled), +840 (268436296) = buffer bump.  Layout: [base, base+16MiB)
@@ -8098,14 +8098,15 @@ it shares with cons and symbol blocks.")
     ;; is one occupancy byte per table slot. From +65MiB there are three
     ;; u64s (membership revision, cached revision and count), followed by
     ;; up to 2^20 u32 slot offsets in walk order. Images reconstruct occupancy
-    ;; from the intern records and start with an empty walk cache.
+    ;; from the intern records and start with an empty walk cache. From
+    ;; +69MiB+4KiB there is a command cache header and one u64 per slot.
     ;; Both control slots are in the rebase span so the chunk-arena
     ;; rewrite makes them nl_arena_base-relative; the 64MiB / 16MiB size
     ;; literals are < arena base so they stay literal.  Called from
     ;; `nl_arena_init' AFTER nl_arena_base is seeded.
     (defun nl_intern_region_init ()
-      (let ((rbase (let ((fx (nl_os_alloc_fixed 35185445830656 72355840)))
-                     (if (= fx 0) (syscall-direct 9 0 72355840 3 34 -1 0) fx))))
+      (let ((rbase (let ((fx (nl_os_alloc_fixed 35185445830656 80748544)))
+                     (if (= fx 0) (syscall-direct 9 0 80748544 3 34 -1 0) fx))))
         (if (< rbase 4096)
             0
           (seq
@@ -8451,7 +8452,7 @@ arm64 Linux has no legacy x86 numbering)."
 (defun nelisp-standalone--linux-aarch64-intern-region-init-form ()
   "Return arm64 Linux `nl_intern_region_init' (mmap=222)."
   '(defun nl_intern_region_init ()
-     (let ((rbase (syscall-direct 222 0 72355840 3 34 -1 0)))
+     (let ((rbase (syscall-direct 222 0 80748544 3 34 -1 0)))
        (if (< rbase 4096)
            0
          (seq
@@ -8475,7 +8476,7 @@ arm64 Linux has no legacy x86 numbering)."
 (defun nelisp-standalone--windows-intern-region-init-form ()
   "Return Windows `nl_intern_region_init' using VirtualAlloc(NULL, ...)."
   '(defun nl_intern_region_init ()
-     (let ((rbase (extern-call VirtualAlloc 0 72355840 12288 4)))
+     (let ((rbase (extern-call VirtualAlloc 0 80748544 12288 4)))
        (if (= rbase 0)
            0
          (seq
@@ -8625,7 +8626,7 @@ arm64 Linux has no legacy x86 numbering)."
 (defun nelisp-standalone--macos-intern-region-init-form ()
   "Return macOS `nl_intern_region_init' using Darwin mmap(NULL, ...)."
   '(defun nl_intern_region_init ()
-     (let ((rbase (syscall-direct 197 0 72355840 3 4098 -1 0)))
+     (let ((rbase (syscall-direct 197 0 80748544 3 4098 -1 0)))
        (if (< rbase 4096)
            0
          (seq
@@ -37213,15 +37214,51 @@ bytes are written into a fresh 8-byte buffer instead."
                                     (if (= try 0) (wf_cmpl_nreverse (heap-read-u64 roots 16))
                                       (wf_cmpl_try_result roots st env))))))
                    (seq (nl_root_release env mark) answer)))))))))
+    ;; Cache only definitive answers from the pure classifier. The slot
+    ;; is a symbol identity until membership changes. Function-cell edits
+    ;; and writes to existing plists, closures and metadata all expire it.
+    (defun wf_obarray_command_cache_w (slot symbol fun specs keys env)
+      (if (/= (ptr-read-u64 (data-addr nl_thread_registry) 0) 0)
+          (bf_commandp_detail_w symbol fun specs keys env)
+        (let* ((base (ptr-read-u64 268436288 0))
+               (cache (+ base 72355840))
+               (entry (+ (+ cache 64) (sar (- slot base) 1)))
+               (mutation (ptr-read-u64 268435544 0))
+               (function (ptr-read-u64 (data-addr nl_function_epoch) 0))
+               (membership (ptr-read-u64 (+ base 68157440) 0))
+               (collection (ptr-read-u64 (data-addr nl_mxcache_epoch) 0))
+               (generation (ptr-read-u64 cache 0)))
+          (seq
+           (if (or (= generation 0) (/= mutation (ptr-read-u64 cache 8))
+                   (/= function (ptr-read-u64 cache 16))
+                   (/= membership (ptr-read-u64 cache 24))
+                   (/= collection (ptr-read-u64 cache 32))
+                   (/= specs (ptr-read-u64 cache 40)) (/= keys (ptr-read-u64 cache 48)))
+               (seq
+                (setq generation (+ generation 8))
+                (ptr-write-u64 cache 0 generation)
+                (ptr-write-u64 cache 8 mutation)
+                (ptr-write-u64 cache 16 function)
+                (ptr-write-u64 cache 24 membership)
+                (ptr-write-u64 cache 32 collection)
+                (ptr-write-u64 cache 40 specs)
+                (ptr-write-u64 cache 48 keys)) 0)
+           (let* ((cached (ptr-read-u64 entry 0)))
+             (if (= (logand cached -8) generation) (logand cached 7)
+               (let* ((answer (bf_commandp_detail_w symbol fun specs keys env)))
+                 (seq
+                  (if (or (= answer 3) (= answer 7))
+                      (ptr-write-u64 entry 0 (+ generation answer)) 0)
+                  answer))))))))
     ;; A definitive commandp result needs no Lisp call.  OClosures and
     ;; unsupported cells go through the ordinary completion predicate.
-    (defun wf_obarray_command_name_w (symbol roots env fast)
+    (defun wf_obarray_command_name_w (slot symbol roots env fast)
       (let* ((request (ptr-read-u64 roots 8))
              (fun (if (= fast 1) (bf_commandp_resolve_w symbol env) 0))
              (known (bf_commandp_common_w fun 3))
              (answer (if (if (= known 0) (= fast 1) 0)
-                         (bf_commandp_detail_w
-                          symbol fun (nl_vector_slot_word request 2)
+                         (wf_obarray_command_cache_w
+                          slot symbol fun (nl_vector_slot_word request 2)
                           (nl_vector_slot_word request 3) env)
                        known))
              (name (if (= answer 7) (nl_symbol_name_fast symbol) 0)))
@@ -37262,7 +37299,7 @@ bytes are written into a fresh 8-byte buffer instead."
                          (let* ((symbol (wf_obarray_symbol
                                          (ptr-read-u64 slot 8)
                                          (- (ptr-read-u64 slot 0) 1) roots))
-                                (name (wf_obarray_command_name_w symbol roots env fast)))
+                                (name (wf_obarray_command_name_w slot symbol roots env fast)))
                            (if (= name 0) (setq failed 1)
                              (if (= name 3) 0
                                (wf_obarray_complete_accept name roots 0 0)))))
@@ -37398,7 +37435,7 @@ bytes are written into a fresh 8-byte buffer instead."
                              (ptr-write-u64 roots 176 keys)
                              1)))
                   0)))))))
-    (defun wf_obarray_command_rejected_p (symbol roots env)
+    (defun wf_obarray_command_rejected_p (slot symbol roots env)
       ;; Unbound cells are common and carry no interactive declaration.
       ;; For other cells share commandp's classifier. It declines any case
       ;; which still needs evaluation, so only a definite nil skips the VM.
@@ -37409,8 +37446,8 @@ bytes are written into a fresh 8-byte buffer instead."
                    (known (bf_commandp_common_w fun 3)))
               (if (= known 3) 1
                 (if (= known 0)
-                    (= (bf_commandp_detail_w symbol fun (ptr-read-u64 roots 168)
-                                             (ptr-read-u64 roots 176) env) 3)
+                    (= (wf_obarray_command_cache_w slot symbol fun (ptr-read-u64 roots 168)
+                                                    (ptr-read-u64 roots 176) env) 3)
                   0)))))))
     ;; Empty input has no prefix to match. The native slot scan has
     ;; already matched any active literal against the interned bytes.
@@ -37492,7 +37529,7 @@ bytes are written into a fresh 8-byte buffer instead."
                                     (>= (m5_string_search_bytes bytes (nl_bi_strptr literal)
                                                                 width 0 (- length width)) 0)))
                              (let* ((symbol (wf_obarray_symbol bytes length roots)))
-                               (if (and (= guarded 1) (= (wf_obarray_command_rejected_p symbol roots env) 1)) 0
+                               (if (and (= guarded 1) (= (wf_obarray_command_rejected_p slot symbol roots env) 1)) 0
                                  (seq
                                   (setq status (wf_obarray_predicate_candidate_w
                                                 symbol roots env kind (if (= literal 3) 0 1)))
@@ -64230,7 +64267,7 @@ Keep this source-only boundary usable by Windows preflight and host controls."
           ;; NELISP_COLD_FORCE_RELOCATE=1: also give the intern region a
           ;; kernel-chosen base so both rebase deltas are non-zero.
           (defun nl_cold_move_intern ()
-            (let ((rb (syscall-direct 9 0 72355840 3 34 -1 0))
+            (let ((rb (syscall-direct 9 0 80748544 3 34 -1 0))
                   (b (heap-read-u64 (data-addr nl_arena_base) 0)))
               (if (< rb 4096) (nl_os_alloc_fail)
                 (seq (ptr-write-u64 (+ b 832) 0 rb)
