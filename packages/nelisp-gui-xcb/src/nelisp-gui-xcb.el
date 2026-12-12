@@ -303,6 +303,55 @@ Resolve the parent's resize first, then require a visible mapped allocation."
           (nelisp-gui-xcb-call "xcb_flush" [:sint32 :pointer] (aref state 0)))
       (nl-ffi-memory-release owner))))
 
+(defun nelisp-gui-xcb-create-child-window (state parent x y width height)
+  "Create an unmapped X child of PARENT on STATE's existing connection."
+  (let ((window (nelisp-gui-xcb-call "xcb_generate_id" [:uint32 :pointer]
+                                     (aref state 0)))
+        (owner (nl-ffi-memory-allocate 4)))
+    (unwind-protect
+        (let ((p (nl-ffi-memory-address owner)))
+          ;; Select only Exposure events.  Structure events from a child must
+          ;; not be mistaken for a resize of STATE's top-level window.
+          (ptr-write-u32 p 0 32768)
+          (nelisp-gui-xcb-checked
+           state "xcb_create_window_checked"
+           '(:uint8 :uint32 :uint32 :sint16 :sint16 :uint16 :uint16
+             :uint16 :uint16 :uint32 :uint32 :pointer)
+           (ptr-read-u8 (aref state 3) 38) window parent x y width height
+           0 1 (nl-ffi-libffi-u32 (aref state 3) 32) 2048 p)
+          window)
+      (nl-ffi-memory-release owner))))
+
+(defun nelisp-gui-xcb-configure-child-window (state window x y width height)
+  "Set child WINDOW's X, Y, WIDTH and HEIGHT on STATE's connection."
+  (unless (and (integerp x) (integerp y) (integerp width) (> width 0)
+               (integerp height) (> height 0))
+    (signal 'wrong-type-argument (list 'frame-geometry x y width height)))
+  (let ((owner (nl-ffi-memory-allocate 16)))
+    (unwind-protect
+        (let ((p (nl-ffi-memory-address owner)))
+          (ptr-write-u32 p 0 (logand x 65535))
+          (ptr-write-u32 p 4 (logand y 65535))
+          (ptr-write-u32 p 8 width)
+          (ptr-write-u32 p 12 height)
+          (nelisp-gui-xcb-checked state "xcb_configure_window_checked"
+                                  '(:uint32 :uint16 :pointer) window 15 p)
+          (nelisp-gui-xcb-call "xcb_flush" [:sint32 :pointer] (aref state 0)))
+      (nl-ffi-memory-release owner))))
+
+(defun nelisp-gui-xcb-map-child-window (state window visible)
+  "Map or unmap child WINDOW according to VISIBLE on STATE's connection."
+  (nelisp-gui-xcb-checked
+   state (if visible "xcb_map_window_checked" "xcb_unmap_window_checked")
+   '(:uint32) window)
+  (nelisp-gui-xcb-call "xcb_flush" [:sint32 :pointer] (aref state 0)))
+
+(defun nelisp-gui-xcb-destroy-child-window (state window)
+  "Destroy child WINDOW on STATE's connection."
+  (when (and (integerp window) (> window 0))
+    (nelisp-gui-xcb-checked state "xcb_destroy_window_checked" '(:uint32) window)
+    (nelisp-gui-xcb-call "xcb_flush" [:sint32 :pointer] (aref state 0))))
+
 (defun nelisp-gui-xcb--screen (connection screen-number)
   "Parse setup only inside its advertised byte bounds; select matching visual."
   (let* ((setup (nelisp-gui-xcb-call "xcb_get_setup" [:pointer :pointer] connection))

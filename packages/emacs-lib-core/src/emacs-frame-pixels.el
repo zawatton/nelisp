@@ -60,8 +60,17 @@ menu bar is not a text line); otherwise the menu bar is whole cell rows."
   "Translate logical body ROW to exact frame pixels for FRAME."
   (let* ((frame (or frame (emacs-frame-selected-frame)))
          (height (emacs-frame-frame-char-height frame))
-         (rounded (* (emacs-frame-pixels-top-chrome-lines frame) height)))
-    (- (* row height) (- rounded (emacs-frame-pixels-top-chrome-height frame)))))
+         (rounded (* (emacs-frame-pixels-top-chrome-lines frame) height))
+         (border (if (emacs-frame-frame-parameter frame 'parent-frame)
+                     (max 0
+                          (or (emacs-frame-frame-parameter
+                               frame 'child-frame-border-width)
+                              (emacs-frame-frame-parameter
+                               frame 'internal-border-width)
+                              0))
+                   0)))
+    (+ border (- (* row height)
+                 (- rounded (emacs-frame-pixels-top-chrome-height frame))))))
 
 (defun emacs-frame-pixels-install (frame width height provider)
   "Attach measured cell WIDTH/HEIGHT and a pixel PROVIDER to FRAME.
