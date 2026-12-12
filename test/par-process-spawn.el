@@ -71,6 +71,22 @@
           (let ((status (call-process "/bin/sh" nil '(t nil) nil "-c" command)))
             (prin1 (list 'stderr-discarded status (buffer-string)))
             (terpri)))
+        (let* ((default-directory root)
+               (directory (directory-file-name root))
+               (ambient
+                (call-process
+                 "/bin/sh" nil nil nil "-c"
+                 "printf out; printf err >&2; test \"$PWD\" = \"$1\""
+                 "par-process-spawn" directory))
+               (process-environment
+                (cons "PAR_PROCESS_SPAWN_LOCAL=visible" process-environment))
+               (local
+                (call-process
+                 "/bin/sh" nil nil nil "-c"
+                 "test \"$PWD\" = \"$1\" && test \"$PAR_PROCESS_SPAWN_LOCAL\" = visible"
+                 "par-process-spawn" directory)))
+          (prin1 (list 'discarded-output-nested-cwd ambient local))
+          (terpri))
         (with-temp-buffer
           (setenv "PAR_PROCESS_SPAWN_REMOVE" "ambient")
           (setq-local process-environment

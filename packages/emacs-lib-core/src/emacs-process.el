@@ -1168,6 +1168,14 @@ passed as argv values, never interpolated into shell code."
                 command)
       command)))
 
+(defun emacs-process--startup-environment-p ()
+  "Return non-nil if inheriting the startup environment suffices."
+  (and (boundp 'nelisp--initial-environment)
+       (equal process-environment nelisp--initial-environment)
+       (or (not (boundp 'initial-environment))
+           (equal initial-environment nelisp--initial-environment))
+       (not (stringp (ignore-errors (frame-parameter nil 'display))))))
+
 (defun emacs-process--standalone-run (program infile destination args)
   "Run PROGRAM with ARGS synchronously via the nelisp-process async
 primitives, capturing stdout (and stderr per call-process
@@ -1269,15 +1277,24 @@ Return the exit code (nil for DESTINATION 0, as GNU does).  See
          (fboundp 'nelisp-process-call-process))
     (let* ((cwd (emacs-process--sync-cwd))
            (program (emacs-process--resolve-required-program program))
-           (pwd (getenv "PWD")))
-      (if (and pwd cwd (not (equal (directory-file-name cwd) pwd)))
-          (car (emacs-process--standalone-run program nil nil args))
+           (pwd (getenv "PWD"))
+           (change-pwd (and pwd cwd (not (equal (directory-file-name cwd) pwd)))))
+      (cond
+       ((and change-pwd (emacs-process--startup-environment-p))
+        ;; The shell corrects PWD using the startup environment. Let the
+        ;; status-only backend discard the output without building an envp.
+        (let ((command (emacs-process--call-process-command program nil nil args cwd))
+              (redirect (nelisp--process-redirection "/dev/null" t nil)))
+          (apply #'nelisp-process-call-process
+                 (car command) "/dev/null" redirect nil (cdr command))))
+       (change-pwd (car (emacs-process--standalone-run program nil nil args)))
+       (t
         (or (and cwd pwd (fboundp 'emacs-process-posix-spawn-discard)
                  (fboundp 'nelisp--syscall-readlink)
                  (equal pwd (nelisp--syscall-readlink "/proc/self/cwd"))
                  (emacs-process-posix-spawn-discard program args))
             (let ((redirect (nelisp--process-redirection "/dev/null" t cwd)))
-              (apply #'nelisp-process-call-process program "/dev/null" redirect nil args))))))
+              (apply #'nelisp-process-call-process program "/dev/null" redirect nil args)))))))
    (t
     (let* ((result (emacs-process--standalone-run
                     program infile destination args))
