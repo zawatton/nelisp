@@ -30323,6 +30323,9 @@ START and END select the text.  BINARY requests a unibyte digest."
     (when (and (multibyte-string-p text)
                (not (and (eq algorithm 'md5) (fboundp 'nelisp--md5-bytes))))
       (setq text (encode-coding-string text 'utf-8-unix)))
+    ;; BINARY sha256 uses the native raw digest when present.
+    (if (and binary (eq algorithm 'sha256) (fboundp 'nelisp--sha256-raw))
+        (nelisp--sha256-raw text)
     (let ((digest
            (cond
             ((and (eq algorithm 'sha256) (fboundp 'nelisp--sha256))
@@ -30360,7 +30363,7 @@ START and END select the text.  BINARY requests a unibyte digest."
                              (setq result (substring out 0 width))))))
                    (when (file-exists-p tmp) (delete-file tmp)))
                  result))))))
-      (if binary (nelisp--secure-hash-hex-to-bytes digest) digest)))))
+      (if binary (nelisp--secure-hash-hex-to-bytes digest) digest))))))
 
 (unless (fboundp 'md5)
   (defun md5 (object &optional start end _coding-system _noerror)
