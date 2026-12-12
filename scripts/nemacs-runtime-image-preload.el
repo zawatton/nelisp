@@ -538,6 +538,16 @@ bootstrap, ahead of the bundled mode definitions that create abbrev tables."
   ;; GNU mule-cmds loads and before the dump or any user init is written/run.
   (when (fboundp 'nelisp--ucs-record-gnu-functions)
     (nelisp--ucs-record-gnu-functions (symbol-file 'ucs-names 'defun)))
+  ;; Documentation lookups during the first library load can exhaust the
+  ;; generic dispatcher's FX countdown. Finish it while baking the image.
+  (let* ((fn (symbol-function 'function-documentation))
+         (remaining (and (boundp 'nelisp--fx-table)
+                         (nelisp--closure-p fn)
+                         (gethash (nthcdr 3 (nelisp--closure-cons fn))
+                                  nelisp--fx-table))))
+    (when (integerp remaining)
+      (dotimes (_ remaining)
+        (function-documentation #'ignore))))
   (setq load-path (nemacs-runtime-image--deduplicate-load-path load-path))
   t)
 

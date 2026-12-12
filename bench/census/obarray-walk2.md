@@ -349,3 +349,63 @@ loading those libraries. Its fixtures include an interior substring in
 a multibyte name, an uppercase variant, a propertized name, a matching
 noncommand, and a command whose name fails the regexp. The four sorted
 GNU goldens match on untouched r109, `49d13a9e9`, and the current dump.
+
+## Follow-up 4 startup command inventories
+
+The comparison starts both engines with `-Q --batch` and fresh temporary
+homes in `lisp-interaction-mode` in `*scratch*`. `R4a` is a composed
+`commandp` and `command-completion-default-include-p` walk. A second capture
+uses `read-extended-command-1` to include its obsolete-command filter.
+`R4r` passes the literal `#'commandp` to `all-completions`. An independent
+`mapatoms` walk tests the prefix and regexp against each symbol name
+before checking command status. The count alone cannot distinguish a
+filtering discrepancy from different startup declarations.
+
+The previously pushed `d74890a3d` image has 52 `R4r` matches against 39
+in the local GNU 31.1 batch image. It contains all 39 GNU names. The
+literal, grouped, folded and nonempty-prefix results equal the independent
+walk on both engines. `text-property-search-forward` and `widget-forward`
+are the overlapping symbol names with a different command status. The
+first is a noninteractive autoload in GNU startup, and the second has a
+void function cell. Loading the two public libraries makes both commands
+match. The remaining 11 names are absent at GNU startup.
+
+GNU `src/minibuf.c:1941–1956` applies the prefix and then `match_regexps`
+to the candidate name before invoking the predicate. It calls `Fcommandp`
+directly for the symbol `commandp` and uses the internal matcher with the
+current case table (`src/minibuf.c:1584`). Before this follow-up, the
+NeLisp obarray branches consulted the public Lisp bindings for both
+operations. Rebinding either to a function returning nil removed a
+matching command in NeLisp while GNU retained it. The fixes preserve the
+internal dispatch and still invoke composed Lisp predicates normally.
+The GNU row also covers the literal and grouped result sets with and
+without folding and a nonempty multibyte prefix.
+
+The unfiltered `R4a` counts on `d74890a3d` were 3,683 and 3,047. There
+were 790 NeLisp-only names and 154 GNU-only names. The NeLisp-only
+inventory consists of 21 private bindings, three preloaded functions
+with GNU startup autoloads, and 766 other names, primarily public
+library commands absent from bare GNU startup. The three autoloads are:
+
+| Name | GNU startup command | GNU inclusion in `*scratch*` |
+| --- | --- | --- |
+| `comint-redirect-send-command` | Yes | No |
+| `comint-redirect-send-command-to-process` | Yes | No |
+| `text-property-search-forward` | No | No |
+
+The two Comint commands declare `comint-mode`. The preloaded bytecode
+stores those modes in slot five, and GNU's autoloads store them in the
+interactive metadata. The NeLisp `command-modes` implementation skipped
+both forms. The repaired inclusion matches GNU for both modes and also
+sees replacement of the function object. `text-property-search-forward`
+is interactive after the library loads on both engines.
+
+The private bindings were 15 duplicated TUI commands, three Custom
+fallbacks, the server adapter, the native `kill-line` implementation,
+and `startup--setup-quote-display`. The last gained command status after
+startup installed an alias to the
+interactive `ignore` function. A startup probe in the protected row
+covers this phase. GNU 31.1 generated different shared-command hashes in
+the coordinator and cloud builds. The golden accepts both recorded
+fingerprints of the shared inventory and prints any other count and hash
+as a failure. Removing `forward-word` was a negative control and failed.

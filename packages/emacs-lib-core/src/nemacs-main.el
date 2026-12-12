@@ -1490,7 +1490,7 @@ Used by `nemacs-main-find-file-interactive'."
               (nemacs-main--read-line-repaint prompt input))))))
       (if cancel nil input)))))
 
-(defun nemacs-main--run-file-visit ()
+(defun nemacs-main-find-file-interactive ()
   "Run the TUI find-file command through the shared IO helper."
   (interactive)
   (emacs-fileio-run-find-file-command
@@ -1500,9 +1500,6 @@ Used by `nemacs-main-find-file-interactive'."
                     (setq nemacs-main--repaint-hint nil)))
    :message-function #'message))
 
-(defalias 'nemacs-main-find-file-interactive
-  #'nemacs-main--run-file-visit)
-
 (defun nemacs-main--gnu-save-buffer-p ()
   "Return non-nil when GNU files.el provides `save-buffer' in this session."
   (and (eq (nemacs-main-option :driver) 'nelisp)
@@ -1511,7 +1508,7 @@ Used by `nemacs-main-find-file-interactive'."
          (and (stringp file)
               (string-match-p "/files\\.elc?\\'" file)))))
 
-(defun nemacs-main--run-file-save ()
+(defun nemacs-main-save-buffer-interactive ()
   "Run the TUI save-buffer command through the shared IO helper.
 When GNU's files.el is loaded, use its `save-buffer', so a save runs
 `before-save-hook', `require-final-newline', backups, `write-file-functions'
@@ -1539,9 +1536,6 @@ and `after-save-hook' exactly as in GNU Emacs."
    :file-function #'emacs-fileio-buffer-file-direct
    :message-function #'message))
 
-(defalias 'nemacs-main-save-buffer-interactive
-  #'nemacs-main--run-file-save)
-
 (defun nemacs-main--require-buffer-ui ()
   "Load and return non-nil when the buffer UI layer is available."
   (or (featurep 'emacs-buffer-ui)
@@ -1554,7 +1548,7 @@ and `after-save-hook' exactly as in GNU Emacs."
            (message "buffer UI unavailable: %S" err))
          nil))))
 
-(defun nemacs-main--run-switch-buffer ()
+(defun nemacs-main-switch-to-buffer-interactive ()
   "Run the TUI switch-buffer command through the shared BUF UI helper."
   (interactive)
   (when (nemacs-main--require-buffer-ui)
@@ -1565,10 +1559,7 @@ and `after-save-hook' exactly as in GNU Emacs."
                       (setq nemacs-main--repaint-hint nil))
      :message-function #'message)))
 
-(defalias 'nemacs-main-switch-to-buffer-interactive
-  #'nemacs-main--run-switch-buffer)
-
-(defun nemacs-main--run-buffer-menu ()
+(defun nemacs-main-list-buffers-interactive ()
   "Run the TUI list-buffers command through the shared BUF UI helper."
   (interactive)
   (when (nemacs-main--require-buffer-ui)
@@ -1579,10 +1570,7 @@ and `after-save-hook' exactly as in GNU Emacs."
                       (setq nemacs-main--repaint-hint nil))
      :message-function #'message)))
 
-(defalias 'nemacs-main-list-buffers-interactive
-  #'nemacs-main--run-buffer-menu)
-
-(defun nemacs-main--run-buffer-kill ()
+(defun nemacs-main-kill-buffer-interactive ()
   "Run the TUI kill-buffer command through the shared BUF UI helper."
   (interactive)
   (when (nemacs-main--require-buffer-ui)
@@ -1593,9 +1581,6 @@ and `after-save-hook' exactly as in GNU Emacs."
      :after-success (lambda (_buffer)
                       (setq nemacs-main--repaint-hint nil))
      :message-function #'message)))
-
-(defalias 'nemacs-main-kill-buffer-interactive
-  #'nemacs-main--run-buffer-kill)
 
 (defvar nemacs-main--mx-command-feature-hints
   '((dired . dired)
@@ -1766,16 +1751,13 @@ and `after-save-hook' exactly as in GNU Emacs."
 (declare-function emacs-shell-command-run-lightweight-command
                   "emacs-shell-command" (&rest plist))
 
-(defun nemacs-main--run-shell ()
+(defun nemacs-main-shell-command-interactive ()
   "Run the TUI shell command through the shared shell helper."
   (interactive)
   (emacs-shell-command-run-lightweight-command
    :read-string #'nemacs-main--mx-read-nonempty
    :emit-function #'nemacs-main--emit-screen-text
    :display-function #'nemacs-main--display-text-buffer))
-
-(defalias 'nemacs-main-shell-command-interactive
-  #'nemacs-main--run-shell)
 
 (defun nemacs-main--join-lines (lines)
   "Join LINES with newlines."
@@ -1794,7 +1776,7 @@ and `after-save-hook' exactly as in GNU Emacs."
 (declare-function emacs-dired-min-gui-run-directory-command
                   "emacs-dired-min-gui" (&rest plist))
 
-(defun nemacs-main--run-directory-browser ()
+(defun nemacs-main-dired-interactive ()
   "Run TUI Dired through the shared Dired helper."
   (interactive)
   (emacs-dired-min-gui-run-directory-command
@@ -1803,23 +1785,17 @@ and `after-save-hook' exactly as in GNU Emacs."
    :default-directory #'nemacs-main--default-directory
    :buffer-name nemacs-main--tui-dired-buffer-name))
 
-(defalias 'nemacs-main-dired-interactive
-  #'nemacs-main--run-directory-browser)
-
 (declare-function emacs-info-run-current-context-command
                   "emacs-info" (command &rest plist))
 
-(defun nemacs-main--run-info-directory ()
+(defun nemacs-main-info-interactive ()
   "Run the TUI Info directory command through the shared Info helper."
   (interactive)
   (emacs-info-run-current-context-command
    'info
    :install-function #'nemacs-main--install-tui-gui-adapters))
 
-(defalias 'nemacs-main-info-interactive
-  #'nemacs-main--run-info-directory)
-
-(defun nemacs-main--run-info-file ()
+(defun nemacs-main-info-file-interactive ()
   "Run the TUI Info file command through the shared Info helper."
   (interactive)
   (emacs-info-run-current-context-command
@@ -1828,43 +1804,31 @@ and `after-save-hook' exactly as in GNU Emacs."
    :read-string #'nemacs-main--mx-read-nonempty
    :prompt "Info file: "))
 
-(defalias 'nemacs-main-info-file-interactive
-  #'nemacs-main--run-info-file)
-
-(defun nemacs-main--run-info-next ()
+(defun nemacs-main-info-next-interactive ()
   "Run the TUI Info-next command through the shared Info helper."
   (interactive)
   (emacs-info-run-current-context-command
    'Info-next
    :install-function #'nemacs-main--install-tui-gui-adapters))
 
-(defalias 'nemacs-main-info-next-interactive
-  #'nemacs-main--run-info-next)
-
-(defun nemacs-main--run-info-prev ()
+(defun nemacs-main-info-prev-interactive ()
   "Run the TUI Info-prev command through the shared Info helper."
   (interactive)
   (emacs-info-run-current-context-command
    'Info-prev
    :install-function #'nemacs-main--install-tui-gui-adapters))
 
-(defalias 'nemacs-main-info-prev-interactive
-  #'nemacs-main--run-info-prev)
-
-(defun nemacs-main--run-info-up ()
+(defun nemacs-main-info-up-interactive ()
   "Run the TUI Info-up command through the shared Info helper."
   (interactive)
   (emacs-info-run-current-context-command
    'Info-up
    :install-function #'nemacs-main--install-tui-gui-adapters))
 
-(defalias 'nemacs-main-info-up-interactive
-  #'nemacs-main--run-info-up)
-
 (declare-function emacs-help-gui-run-key-help-command
                   "emacs-help-gui" (&rest plist))
 
-(defun nemacs-main--run-key-help ()
+(defun nemacs-main-describe-key-interactive ()
   "Run TUI key help through the shared Help helper."
   (interactive)
   (emacs-help-gui-run-key-help-command
@@ -1872,13 +1836,10 @@ and `after-save-hook' exactly as in GNU Emacs."
    :read-key #'nemacs-main--read-line-next-byte
    :key-description #'nemacs-main--tui-key-description))
 
-(defalias 'nemacs-main-describe-key-interactive
-  #'nemacs-main--run-key-help)
-
 (declare-function emacs-query-replace-run-command
                   "emacs-replace" (&rest plist))
 
-(defun nemacs-main--run-replace ()
+(defun nemacs-main-query-replace-interactive ()
   "Run TUI query-replace through the shared replace helper."
   (interactive)
   (emacs-query-replace-run-command
@@ -1888,9 +1849,6 @@ and `after-save-hook' exactly as in GNU Emacs."
    :start-function #'point
    :after-success (lambda (_session)
                     (setq nemacs-main--repaint-hint nil))))
-
-(defalias 'nemacs-main-query-replace-interactive
-  #'nemacs-main--run-replace)
 
 (defun nemacs-main--mx-help-describe-function ()
   "Run the TUI describe-function M-x handler."
@@ -1964,7 +1922,7 @@ and `after-save-hook' exactly as in GNU Emacs."
        (setq nemacs-main--repaint-hint nil)))
    :message-function #'message))
 
-(defun nemacs-main--run-mx-entry (&optional prefixarg)
+(defun nemacs-main-execute-extended-command (&optional prefixarg)
   "Doc 51 Track C — read and run an extended command via the TUI prompt.
 PREFIXARG is the raw prefix typed before M-x; the command runs with it."
   (interactive "P")
@@ -1973,9 +1931,6 @@ PREFIXARG is the raw prefix typed before M-x; the command runs with it."
      :read-string #'nemacs-main--mx-read-nonempty
      :dispatch-command #'nemacs-main--run-mx
      :message-function #'message)))
-
-(defalias 'nemacs-main-execute-extended-command
-  #'nemacs-main--run-mx-entry)
 
 (defun nemacs-main--drain-once (timeout-ms)
   "Pull one event and dispatch it.  Returns t when an event ran, nil

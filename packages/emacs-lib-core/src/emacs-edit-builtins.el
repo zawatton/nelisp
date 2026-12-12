@@ -3609,7 +3609,6 @@ The standalone `vertical-motion' primitive owns display-line traversal."
 (defun emacs-edit-native-kill-line (&optional arg)
   "Kill from point through the line end, or ARG buffer lines.
 The newline is included when point starts at the line end."
-  (interactive "P")
   (let* ((beg (point))
          (end (if arg
                   (save-excursion (forward-line (prefix-numeric-value arg)) (point))
@@ -3624,13 +3623,20 @@ The newline is included when point starts at the line end."
     (setq this-command 'kill-line))
   nil)
 
+(defvar nelisp--command-implementation-specs)
+
 (defun emacs-edit-install-native-command-shims ()
   "Install native-buffer editing commands explicitly for standalone consumers.
 Host Emacs keeps its own commands.  Editor semantics remain in this module."
   (when (fboundp 'nelisp-buffer-p)
     (defalias 'next-line #'emacs-edit-next-line)
     (defalias 'previous-line #'emacs-edit-previous-line)
-    (defalias 'kill-line #'emacs-edit-native-kill-line)))
+    (defalias 'kill-line #'emacs-edit-native-kill-line)
+    (unless nelisp--command-implementation-specs
+      (setq nelisp--command-implementation-specs (make-hash-table :test 'eq)))
+    (puthash (symbol-function 'emacs-edit-native-kill-line)
+             (vector '((kill-line interactive "P")) '(emacs-edit-native-kill-line))
+             nelisp--command-implementation-specs)))
 
 (provide 'emacs-edit-builtins)
 
