@@ -34,6 +34,14 @@
     (let ((command (car arguments))
           (seen nil)
           (modes nil))
+      ;; A direct definition needs no alias cycle tracking. M-x asks for
+      ;; mode metadata for each surviving command, most of which are direct.
+      (when (symbolp command)
+        (setq modes (get command 'command-modes))
+        (let ((definition (symbol-function command)))
+          (when (symbolp definition)
+            (setq seen (list command)))
+          (setq command definition)))
       (while (and (symbolp command) (not (memq command seen)))
         (push command seen)
         (setq modes (or modes (get command 'command-modes)))
