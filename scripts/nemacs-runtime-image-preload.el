@@ -460,6 +460,10 @@ bootstrap, ahead of the bundled mode definitions that create abbrev tables."
              (not (get 'dolist 'lisp-indent-function)))
     (put 'dolist 'lisp-indent-function 1))
   (with-eval-after-load 'bytecomp
+    ;; Keep the GNU provider in bytecode so package loading does not trigger
+    ;; lazy FX compilation of this frequently called deferred-load function.
+    (when (interpreted-function-p (symbol-function 'eval-after-load))
+      (byte-compile 'eval-after-load))
     ;; GNU's default command-completion predicate queries these definitions
     ;; for every command. Keep the existing implementations in bytecode.
     (when (interpreted-function-p (symbol-function 'command-modes))

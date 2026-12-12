@@ -231,7 +231,6 @@ growth of the same names reuse it.  Only such names are cached, so two
          (name (if (and read-symbol-shorthands (stringp name))
                    (nelisp--shorthand-name name)
                  name))
-         (read-symbol-shorthands nil)
          (array (emacs-symbol--obarray-object (or (cadr arguments) obarray))))
     (when (symbol-with-pos-p name)
       (setq name (bare-symbol name)))

@@ -22166,9 +22166,10 @@ eval applyfn.")
                                             (if (/= (sar (ptr-read-u64 h 56) 2) (ptr-read-u64 268436376 0)) 0
                                               (if (/= (sar (ptr-read-u64 h 64) 2) h) 0 h))))))))))))))))))))))
     (defun nl_ht_fast_find (h table key mode)
-      ;; Index of KEY, -1 absent, -2 a vector is not a direct one (decline).
+      ;; H came from nl_ht_fast_hdr for TABLE, a direct hash-table word.
+      ;; Return the index of KEY, -1 for absent or -2 to decline.
       (let* ((pairs (ptr-read-u64 h 96)) (hashes (ptr-read-u64 h 104))
-             (next (ptr-read-u64 h 120)) (index (if (= (logand table 7) 6) (ptr-read-u64 (- table 6) 16) 0)))
+             (next (ptr-read-u64 h 120)) (index (ptr-read-u64 (- table 6) 16)))
         (if (/= (logand pairs 7) 6) -2
           (if (/= (logand hashes 7) 6) -2
             (if (/= (logand next 7) 6) -2
@@ -24524,16 +24525,33 @@ eval applyfn.")
                     (wf_cmpl_run_w env mode (+ kind (+ (* ic 4) (* sa 8)))
                                    (wf_arg_word args 0) (wf_arg_word args 1) (wf_cmpl_parg args))))))))))
     ;; ---- intern / intern-soft / unintern / obarrayp on obarrays ----
+    (defun wf_intern_variable_uncached_w (env cell offset)
+      (let* ((view (nl_call_scratch env)))
+        (seq
+         (if (= offset 4195440)
+             (sexp-write-symbol-lit view "read-symbol-shorthands")
+           (sexp-write-symbol-lit view "obarray"))
+         (let* ((symbol (nl_symview_canon view)))
+           (seq
+            (if (= (nl_so_p symbol) 1) (ptr-write-u64 cell 0 symbol) 0)
+            (nl_sym_find_value_w env symbol 0))))))
+    (defun wf_intern_variable_w (env offset)
+      ;; Keep the symbol, as for Qfeatures. Read its live value through the
+      ;; usual dynamic and buffer-local paths. The per-context slot is rooted
+      ;; by nl_n4_mark_env, including in a child that continues after fork.
+      (let* ((cell (+ (nl_n4_state env) offset))
+             (symbol (heap-read-u64 cell 0)))
+        (if (= symbol 0) (wf_intern_variable_uncached_w env cell offset)
+          (nl_sym_find_value_w env symbol 0))))
     (defun wf_shorthand_active_p (env)
-      (let* ((slot (nl_call_scratch env)))
-        (seq (sexp-write-symbol-lit slot "read-symbol-shorthands")
-             ;; The value lookup's void sentinel (2) has cons tag bits.
-             (let* ((value (nl_sym_find_value_w env slot 0)))
-               (if (> value 2) (if (= (nl_val_tag value) 7) 1 0) 0)))))
+      (let* ((value (wf_intern_variable_w env 4195440)))
+        ;; Reject nil (3) and the void sentinel (2) before testing the tag.
+        (if (> value 3) (= (nl_val_tag value) 7) 0)))
     (defun wf_shorthand_lookup_p (args env)
       ;; Only string arguments go through GNU's shorthand translation.
-      (if (= (m5_string_tag_p (nl_val_tag (wf_arg_word args 0))) 0) 0
-        (wf_shorthand_active_p env)))
+      (if (= (wf_shorthand_active_p env) 1)
+          (m5_string_tag_p (nl_val_tag (wf_arg_word args 0)))
+        0))
     (defun wf_intern_global_w (args env)
       (let* ((name (wf_arg_word args 0)))
         (if (= (m5_string_tag_p (nl_val_tag name)) 1)
@@ -24581,15 +24599,7 @@ eval applyfn.")
                 (result (wf_slow_named_w args env 3255381746650998126 3276757348061897327 121437607456361 0 22)))
            (seq (nl_root_release env mark) result)))))
     (defun wf_intern_default_obarray (env)
-      ;; Borrow the call scratch only until the symbol has been decoded.
-      ;; Its live value still comes through the regular environment lookup.
-      (let* ((view (nl_call_scratch env)))
-        (seq
-         (sexp-write-symbol-lit view "obarray")
-         (let* ((name (nl_symview_canon view)))
-           (if (= name view)
-               (nl_env_lookup_val_w 'obarray env 0)
-             (nl_env_lookup_val_w name env 0))))))
+      (wf_intern_variable_w env 4195448))
     (defun wf_intern_ob_w (args env _pad)
       (if (= (wf_shorthand_lookup_p args env) 1)
           (wf_slow_named_w args env 3255381746650998126 7953753266258405491 7958535042260086116 0 24)
@@ -37308,22 +37318,23 @@ bytes are written into a fresh 8-byte buffer instead."
     ;; A definitive commandp result needs no Lisp call. OClosures and
     ;; unsupported cells go through the ordinary completion predicate.
     (defun wf_obarray_command_name_w (symbol roots env fast)
-      (let* ((request (ptr-read-u64 roots 8))
-             (fun (if (= fast 1) (bf_commandp_resolve_w symbol env) 0))
-             (known (bf_commandp_common_w fun 3))
-             (answer (if (if (= known 0) (= fast 1) 0)
-                         (bf_commandp_detail_w
-                          symbol fun (nl_vector_slot_word request 2)
-                          (nl_vector_slot_word request 3) env)
-                       known))
-             (name (if (= answer 7) (nl_symbol_name_fast symbol) 0)))
-        (cond
-         ((= answer 3) 3)
-         ((/= name 0) name)
-         (t (seq
-             (ptr-write-u64 roots 32 symbol)
-             (ptr-write-u64 roots 64 7)
-             (wf_cmpl_call_w roots env 2))))))
+      (let* ((answer
+              (if (= fast 1)
+                  (let* ((fun (bf_commandp_resolve_w symbol env))
+                         (known (bf_commandp_common_w fun 3)))
+                    (if (/= known 0) known
+                      (let* ((request (ptr-read-u64 roots 8)))
+                        (bf_commandp_detail_w
+                         symbol fun (nl_vector_slot_word request 2)
+                         (nl_vector_slot_word request 3) env))))
+                0)))
+        (if (= answer 3) 3
+          (let* ((name (if (= answer 7) (nl_symbol_name_fast symbol) 0)))
+            (if (/= name 0) name
+              (seq
+               (ptr-write-u64 roots 32 symbol)
+               (ptr-write-u64 roots 64 7)
+               (wf_cmpl_call_w roots env 2)))))))
     (defun wf_obarray_complete_commands_w (string request env)
       (let* ((n (nl_bi_strlen string)) (bytes (nl_bi_strptr string)))
         (if (= (wf_cmpl_ascii_p bytes n) 0) 5
@@ -42400,36 +42411,37 @@ bytes are written into a fresh 8-byte buffer instead."
                (setq names (nl_cons_cdr_word names))))
            (setq i (+ i 1)))
          (while (/= link 0)
-           (let* ((at-depth (heap-read-u64 link 24))
-                  (events (wf_bytecode_w_link_events env link))
-                  (cursor events))
-             ;; General binding events push actual frames. Count them before
-             ;; comparing a lean event with a shallow frame in this same
-             ;; activation; entry depth alone loses their temporal order.
-             (while (= (nl_val_tag cursor) 7)
-               (let* ((event (nl_cons_car_word cursor)))
-                 (if (and (= (nl_val_tag (nl_cons_car_word event)) 2)
-                          (= (wf_bytecode_w_int (nl_cons_car_word event)) 0))
-                     (setq at-depth (+ at-depth 1)) 0))
-               (setq cursor (nl_cons_cdr_word cursor)))
-             (if (<= (heap-read-u64 link 24) oldest)
-                 (while (= (nl_val_tag events) 7)
-                   (let* ((event (nl_cons_car_word events)))
-                     (if (and (= (nl_val_tag (nl_cons_car_word event)) 2)
-                              (= (wf_bytecode_w_int (nl_cons_car_word event)) 0))
-                         (setq at-depth (- at-depth 1)) 0)
-                     (if (and (= (nl_n4_binding_visible env link events 0) 1)
-                              (= vectors-only 0) (= (nl_val_tag event) 7)
-                              (<= at-depth oldest)
-                              (or (= (nl_val_tag (nl_cons_car_word event)) 4)
-                                  (= (nl_val_tag (nl_cons_car_word event)) 16))
-                              (= (nelisp_symbol_key_equal (nl_cons_car_word event) sym) 1))
-                         (seq (setq found event) (setq oldest at-depth)) 0))
-                   (let* ((typed (nl_ps_typed_saved (nl_cons_car_word events) sym)))
-                     (if (and (= (nl_n4_binding_visible env link events 0) 1)
-                              (/= typed 0) (<= at-depth oldest))
-                         (seq (setq found typed) (setq oldest at-depth)) 0))
-                   (setq events (nl_cons_cdr_word events))) 0))
+           (let* ((entry-depth (heap-read-u64 link 24))
+                  (events (wf_bytecode_w_link_events env link)))
+             (if (<= entry-depth oldest)
+                 (let* ((saved 0)
+                        (older-frames 0))
+                   (seq
+                    ;; Events run newest first. Once we find a matching
+                    ;; save, its depth is the entry depth plus the frame
+                    ;; pushes still to be visited. An older save replaces it.
+                    (while (= (nl_val_tag events) 7)
+                      (let* ((event (nl_cons_car_word events))
+                             (key (nl_cons_car_word event))
+                             (candidate
+                              (cond
+                               ((= key 13) (nl_ps_typed_saved event sym))
+                               ((and (= vectors-only 0) (= (nl_val_tag event) 7)
+                                     (or (= (nl_val_tag key) 4) (= (nl_val_tag key) 16))
+                                     (= (nelisp_symbol_key_equal key sym) 1))
+                                event)
+                               (t 0))))
+                        (cond
+                         ((= key 1) (setq older-frames (+ older-frames 1)))
+                         ((and (/= candidate 0) (= (nl_n4_binding_visible env link events 0) 1))
+                          (seq (setq saved candidate) (setq older-frames 0)))
+                         (t 0)))
+                      (setq events (nl_cons_cdr_word events)))
+                    (let* ((saved-depth (+ entry-depth older-frames)))
+                      (if (and (/= saved 0) (<= saved-depth oldest))
+                          (seq (setq found saved) (setq oldest saved-depth))
+                        0))))
+               0))
            (setq link (heap-read-u64 link 8)))
          found)))
     (defun nl_ps_outer_saved (env sym)
@@ -71323,8 +71335,9 @@ of DEFUN-NAMES in the unit's source (for persistent-install escape sites)."
           ;; The activation records (64 + 32768 * 64), the zero nil view (32 bytes), the call
           ;; scratch (1 KiB), then the argument stack: its used-word count at +2098272 and
           ;; 262144 words from +2098280 (`nl_eic_prim_frame_w', `nl_eic_closure_call_w').
-          ;; The next WORD, at +4195432, holds the live features symbol.
-          (let* ((state (nl_os_alloc_chunk 4195440)))
+          ;; The final three WORDs hold the features, read-symbol-shorthands,
+          ;; and obarray symbols, starting at +4195432.
+          (let* ((state (nl_os_alloc_chunk 4195456)))
             (seq (ptr-write-u64 env 176 state) state))
         (heap-read-u64 env 176)))
     ;; 1 KiB of per-env scratch for the call path (a frame bind's cell view and
@@ -71631,6 +71644,8 @@ of DEFUN-NAMES in the unit's source (for persistent-install escape sites)."
            (nl_gc_mark_word (heap-read-u64 state 40))
            (nl_gc_mark_word (heap-read-u64 state 48))
            (nl_gc_mark_word (heap-read-u64 state 4195432))
+           (nl_gc_mark_word (heap-read-u64 state 4195440))
+           (nl_gc_mark_word (heap-read-u64 state 4195448))
            (while (< i (heap-read-u64 state 0))
              (let* ((frame (nl_n4_record state i)))
                (seq (nl_gc_mark_word (heap-read-u64 frame 0))
@@ -71647,6 +71662,8 @@ of DEFUN-NAMES in the unit's source (for persistent-install escape sites)."
            (nl_compact_rw_word (nl_compact_rw_word_edge (+ state 40)))
            (nl_compact_rw_word (nl_compact_rw_word_edge (+ state 48)))
            (nl_compact_rw_word (nl_compact_rw_word_edge (+ state 4195432)))
+           (nl_compact_rw_word (nl_compact_rw_word_edge (+ state 4195440)))
+           (nl_compact_rw_word (nl_compact_rw_word_edge (+ state 4195448)))
            (while (< i (heap-read-u64 state 0))
              (let* ((frame (nl_n4_record state i)))
                (seq (nl_compact_rw_word (nl_compact_rw_word_edge frame))

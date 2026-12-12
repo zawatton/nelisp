@@ -4180,6 +4180,7 @@ loader's defalias rewrites or native artifact compilation.  Top-level
           (inhibit-file-name-operation nil)
           (load-in-progress t)
           (lexical-binding nil)
+          (read-symbol-shorthands nil)
           (current-load-list (list resolved))
           (nelisp--lh-file resolved)
           (nelisp--lh-parked nil)
@@ -4416,18 +4417,17 @@ after-load forms, as GNU `load' does (lread.c build_load_history)."
           (if noerror nil
             (signal 'file-error (list "read error" resolved))))
          (compiled
-          (let ((read-symbol-shorthands nil))
-            (if (and (not noninteractive)
-                     (bound-and-true-p after-init-time)
-                     (bound-and-true-p native-comp-jit-compilation)
-                     (not (bound-and-true-p purify-flag))
-                     (not (bound-and-true-p load-no-native))
-                     (emacs-load--jit-backend-available-p)
-                     (string-suffix-p ".elc" resolved)
-                     ;; An explicit .elc request asks for bytecode only.
-                     (not (and requested (string-suffix-p ".elc" requested))))
-                (emacs-load--eval-jit-elc source resolved version)
-              (emacs-load--eval-elc source resolved version))))
+          (if (and (not noninteractive)
+                   (bound-and-true-p after-init-time)
+                   (bound-and-true-p native-comp-jit-compilation)
+                   (not (bound-and-true-p purify-flag))
+                   (not (bound-and-true-p load-no-native))
+                   (emacs-load--jit-backend-available-p)
+                   (string-suffix-p ".elc" resolved)
+                   ;; An explicit .elc request asks for bytecode only.
+                   (not (and requested (string-suffix-p ".elc" requested))))
+              (emacs-load--eval-jit-elc source resolved version)
+            (emacs-load--eval-elc source resolved version)))
          (t (nelisp--load-resolved-source source resolved)))))))
 
   (defun nelisp--load-resolved-source (source resolved)
@@ -4437,7 +4437,7 @@ after-load forms, as GNU `load' does (lread.c build_load_history)."
             ;; 3000 characters. Allow up to six bytes per character here,
             ;; since SOURCE can still be in the loader's byte representation.
             (let ((start (max 0 (- (length source) 18000))))
-              (and (string-search "read-symbol-shorthands" source start)
+              (and (emacs-load--artifact-string-search "read-symbol-shorthands" source start)
                    (fboundp 'hack-local-variables--find-variables)
                    (emacs-load--source-shorthands source start))))
            (base (file-name-nondirectory resolved))

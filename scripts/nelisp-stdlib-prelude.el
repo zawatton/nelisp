@@ -4183,7 +4183,7 @@ another symbol with the same name is not deleted.
         ;; GNU lread.c:4858: a symbol NAME is removed only when it is the
         ;; interned one; the removed symbol keeps its cells, and a later
         ;; intern of the name makes a new symbol (Doc 226 D6).
-        (let ((found (intern-soft (nelisp--obarray-name name))))
+        (let ((found (nelisp--intern-lookup (nelisp--obarray-name name))))
           (if (or (null found) (and (symbolp name) (not (eq found name))))
               nil
             (eq (nelisp--env-globals-op 'intern-remove found) t)))
