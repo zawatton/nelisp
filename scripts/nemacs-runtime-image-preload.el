@@ -444,6 +444,13 @@ bootstrap, ahead of the bundled mode definitions that create abbrev tables."
     (let ((settings (nreverse custom-delayed-init-variables))
           (custom-delayed-init-variables t))
       (mapc #'custom-reevaluate-setting settings)))
+  ;; The baked GNU `emacs-lisp-mode' uses `lisp-indent-function'.  In the
+  ;; standalone image the generated `dolist' macro can lack GNU's standard
+  ;; indentation property; seed it after GNU libraries load, preserving any
+  ;; explicit property installed by another package or the user.
+  (when (and (fboundp 'put)
+             (not (get 'dolist 'lisp-indent-function)))
+    (put 'dolist 'lisp-indent-function 1))
   (with-eval-after-load 'bytecomp
     ;; GNU's default command-completion predicate queries these definitions
     ;; for every command. Keep the existing implementations in bytecode.
