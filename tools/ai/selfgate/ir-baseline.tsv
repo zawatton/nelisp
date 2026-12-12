@@ -169,3 +169,8 @@ blr	20000	497	verify
 blr150	20000	497	verify
 blw	20000	631	verify
 ncml	1000	19659284	window
+stpr	2000	53509	verify
+stpa	2000	185381	window
+md	2000	22649	verify
+ctw	10000	6270	verify
+oep	1	900549650	window

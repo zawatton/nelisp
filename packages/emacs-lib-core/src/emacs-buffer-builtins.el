@@ -1882,45 +1882,46 @@ the compatibility path, which preserves its GNU error data and sidecar rules."
 
 (defun emacs-buffer-builtins--get-text-property-around (orig pos prop &optional object)
   "Read sidecar properties while preserving native `get-text-property'."
-  (let* ((native-value (funcall orig pos prop object))
-         (native-buffer (or object (current-buffer))))
-    ;; As above, native-buffer intervals are authoritative.  ORIG already
-    ;; performed GNU's argument and range validation, so return it directly
-    ;; without resolving the same current buffer through the sidecar bridge.
-    (if (and (fboundp 'nelisp-buffer-p)
-             (nelisp-buffer-p native-buffer))
-        native-value
-      (let* ((target
-              (if (and (fboundp 'nelisp-buffer-p)
-                       (or (null object)
-                           (and (bufferp object) (buffer-live-p object)))
-                       (nelisp-buffer-p (or object (current-buffer))))
-                  ;; A native buffer's intervals are authoritative: every
-                  ;; mutation runs the native operation first and only
-                  ;; mirrors it into the sidecar.  Reading the sidecar's
-                  ;; flat interval list cost O(intervals) per call, about
-                  ;; 50 us in a fontified 24k-line Org buffer.
-                  :native
-                (emacs-buffer-builtins--text-property-object object)))
-             (managed
-              (cond
-               ((eq target :native) nil)
-               ((stringp target)
-                (gethash target emacs-buffer--string-state))
-               ((and target (not (eq target :string-or-unsupported)))
-                (gethash target emacs-buffer--state)))))
-        ;; gnu562: an unmanaged string or buffer answers the native value, so
-        ;; its sidecar is not read.  The native call above already signalled
-        ;; for an invalid POS.
-        (if (not managed)
-            native-value
-          (let ((pos (emacs-buffer-builtins--position pos)))
-            (if (stringp target)
-                (emacs-buffer-builtins--call-string-property
-                 'get target pos prop)
-              (emacs-buffer-builtins--call-emacs-buffer
-               'emacs-buffer-get-text-property
-               (list pos prop target)))))))))
+  (if (stringp object)
+      (if (and (boundp 'emacs-buffer--string-state)
+               (gethash object emacs-buffer--string-state))
+          (progn
+            ;; The underlying reader supplies GNU's position validation.
+            (funcall orig pos prop object)
+            (emacs-buffer-string-text-property
+             'get object (emacs-buffer-builtins--position pos) prop))
+        (funcall orig pos prop object))
+    (let* ((native-value (funcall orig pos prop object))
+           (native-buffer (or object (current-buffer))))
+      ;; As above, native-buffer intervals are authoritative.  ORIG already
+      ;; performed GNU's argument and range validation, so return it directly
+      ;; without resolving the same current buffer through the sidecar bridge.
+      (if (and (fboundp 'nelisp-buffer-p)
+               (nelisp-buffer-p native-buffer))
+          native-value
+	(let* ((target
+		(if (and (fboundp 'nelisp-buffer-p)
+			 (or (null object)
+                             (and (bufferp object) (buffer-live-p object)))
+			 (nelisp-buffer-p (or object (current-buffer))))
+                    ;; A native buffer's intervals are authoritative: every
+                    ;; mutation runs the native operation first and only
+                    ;; mirrors it into the sidecar.  Reading the sidecar's
+                    ;; flat interval list cost O(intervals) per call, about
+                    ;; 50 us in a fontified 24k-line Org buffer.
+                    :native
+                  (emacs-buffer-builtins--text-property-object object)))
+               (managed
+		(cond
+		 ((eq target :native) nil)
+		 ((and target (not (eq target :string-or-unsupported)))
+                  (gethash target emacs-buffer--state)))))
+          ;; The native call above already signalled for an invalid POS.
+          (if (not managed)
+              native-value
+            (emacs-buffer-builtins--call-emacs-buffer
+             'emacs-buffer-get-text-property
+             (list (emacs-buffer-builtins--position pos) prop target))))))))
 
 (defun emacs-buffer-builtins--whole-buffer-size (&optional buffer)
   "Return BUFFER's total character count, independent of narrowing."
@@ -2147,15 +2148,18 @@ CHANGE-CHECKED means preparation has already committed to notifying a change."
 (defun emacs-buffer-builtins--mirror-string-mutation
     (operation string start end payload value)
   "Keep managed string runs in sync with their native intervals."
-  (when (eq operation 'remove-list)
-    (let ((properties nil))
-      (while (consp payload)
-        (push (car payload) properties)
-        (push nil properties)
-        (setq payload (cdr payload)))
-      (setq operation 'remove payload (nreverse properties))))
-  (emacs-buffer-builtins--call-string-property
-   operation string start end payload value))
+  ;; The prelude owns ordinary string intervals. Only strings already
+  ;; carrying compatibility runs need a second update.
+  (when (and (boundp 'emacs-buffer--string-state)
+             (gethash string emacs-buffer--string-state))
+    (when (eq operation 'remove-list)
+      (let ((properties nil))
+        (while (consp payload)
+          (push (car payload) properties)
+          (push nil properties)
+          (setq payload (cdr payload)))
+        (setq operation 'remove payload (nreverse properties))))
+    (emacs-buffer-string-text-property operation string start end payload value)))
 
 (defun emacs-buffer-builtins-text-properties-at (pos &optional object)
   "Return all text properties at POS in buffer or string OBJECT."
