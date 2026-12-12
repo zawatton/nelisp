@@ -177,3 +177,6 @@ oep	1	756019787	window
 mle-enc	1000	68616	verify
 prw	1	195762165	verify
 bcom	24	2715077
+# Org startup overview and three global visibility states, r122 (203a1d2e6).
+ogc	1	1275146604	window
+ofv	1	584182663	window
