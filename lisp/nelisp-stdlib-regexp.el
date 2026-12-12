@@ -3411,6 +3411,11 @@ vector is shorter (a defvar does not resize it) never runs class programs.")
 (defvar nlre--nat-last nil
   "Most recently used native program cache entry, shared across search callers.")
 
+(defvar nlre--nat-string-last nil
+  "The last case-sensitive string regexp snapshot and its compiled answer.")
+(defvar nlre--nat-string-last-fold nil
+  "The last folded string regexp snapshot and its compiled answer.")
+
 (defun nlre--nat-syntax-key ()
   (and nlre--syntax-table-reader (funcall nlre--syntax-table-reader)))
 
@@ -3429,7 +3434,8 @@ Only ordinary (first match) syntax and the built-in translation are
 compiled here.  Syntax instructions read live maps.  Syntax-dependent set
 bitmaps add their generation and table key to the cache entry.
 An entry is [TABLE PRIVATE-PATTERN ANSWER ...]; nil ANSWER records a decline.
-KNOWN-MISS skips lookup when the caller already probed the same table."
+KNOWN-MISS skips lookup when the caller already probed the same table.
+A cache entry in KNOWN-MISS can supply a compatible compiled program."
   (let ((last (unless known-miss nlre--nat-last)))
     (if (and last (eq table (aref last 0)) (equal re (aref last 1))
              (nlre--nat-cache-valid-p last))
@@ -3439,11 +3445,22 @@ KNOWN-MISS skips lookup when the caller already probed the same table."
           (let* ((src (if literal (regexp-quote re) re))
                  (nlre--nat-allow-syn syntax)
                  (nlre--nat-allow-cls classes)
-                 (prog (nlre--nat-compile src fold))
-                 (answer (and prog (or (not (eq classes t)) (> (logand (aref prog 8) 96) 0))
-                              ;; The group count (at most 100) is word 1.
-                              (cons prog (aref prog 4))))
-                 (key (copy-sequence re)))
+                 ;; A string lookup can immediately follow a buffer search
+                 ;; for the same regexp. A buffer program with no assertion
+                 ;; opcodes has the same instructions as the plain program.
+                 (shared (when (and known-miss (not (eq known-miss t)))
+                           (when (and (eq (aref known-miss 0)
+                                          (if fold nlre--nat-sprogs-fold nlre--nat-sprogs))
+                                      (equal re (aref known-miss 1)))
+                             (let ((answer (aref known-miss 2)))
+                               (when (and answer (= 0 (logand (aref (car answer) 8) 16)))
+                                 known-miss)))))
+                 (prog (if shared (car (aref shared 2)) (nlre--nat-compile src fold)))
+                 (answer (if shared (aref shared 2)
+                           (and prog (or (not (eq classes t)) (> (logand (aref prog 8) 96) 0))
+                                ;; The group count (at most 100) is word 1.
+                                (cons prog (aref prog 4)))))
+                 (key (if shared (aref shared 1) (copy-sequence re))))
             (when (>= (hash-table-count table) 2000) (clrhash table))
             (setq cached
                   (if (and answer (> (logand (aref prog 8) 64) 0))
@@ -3793,20 +3810,22 @@ PUBLIC enables live syntax assertions and packed whole-match results."
                          (eq (nelisp--function-epoch) nlre--translate-memo-function-epoch)))
                (nlre--search-translate-table regexp string)))
       t
-    (let* ((table (if fold nlre--nat-progs-fold nlre--nat-progs))
-           (last nlre--nat-last)
+    (let* ((last (if fold nlre--nat-string-last-fold nlre--nat-string-last))
            ;; Check against the private snapshot, including when REGEXP
            ;; is the same Lisp object that populated this cache entry.
-           (entry (if (and last (eq table (aref last 0))
-                           (equal regexp (aref last 1)))
+           (entry (if (and last (equal regexp (aref last 1)))
                       (aref last 2)
-                    ;; Plain string programs cannot embed a syntax-table bitmap.
-                    (let ((cached (gethash regexp table)))
-                      (if cached
-                          (progn
-                            (setq nlre--nat-last cached)
-                            (aref cached 2))
-                        (nlre--nat-cache-entry regexp table fold nil nil nil t))))))
+                    (let* ((table (if fold nlre--nat-progs-fold nlre--nat-progs))
+                           (cached (or (gethash regexp table)
+                                       (progn
+                                         (nlre--nat-cache-entry
+                                          regexp table fold nil nil nil
+                                          (or (unless (eq last nlre--nat-last) nlre--nat-last) t))
+                                         nlre--nat-last))))
+                      (if fold
+                          (setq nlre--nat-string-last-fold cached)
+                        (setq nlre--nat-string-last cached))
+                      (aref cached 2)))))
       (if (null entry)
           (if public
               (nlre--nat-sm-assertions regexp string start max-end fold inhibit-modify)
