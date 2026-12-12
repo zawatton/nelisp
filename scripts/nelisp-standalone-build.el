@@ -37274,23 +37274,22 @@ bytes are written into a fresh 8-byte buffer instead."
     ;; A definitive commandp result needs no Lisp call. OClosures and
     ;; unsupported cells go through the ordinary completion predicate.
     (defun wf_obarray_command_name_w (symbol roots env fast)
-      (if (and (= fast 1) (= (wf_obarray_empty_command_cell_p symbol) 1)) 3
-        (let* ((request (ptr-read-u64 roots 8))
-               (fun (if (= fast 1) (bf_commandp_resolve_w symbol env) 0))
-               (known (bf_commandp_common_w fun 3))
-               (answer (if (and (= known 0) (= fast 1))
-                           (bf_commandp_detail_w
-                            symbol fun (nl_vector_slot_word request 2)
-                            (nl_vector_slot_word request 3) env)
-                         known))
-               (name (if (= answer 7) (nl_symbol_name_fast symbol) 0)))
-          (cond
-           ((= answer 3) 3)
-           ((/= name 0) name)
-           (t (seq
-               (ptr-write-u64 roots 32 symbol)
-               (ptr-write-u64 roots 64 7)
-               (wf_cmpl_call_w roots env 2)))))))
+      (let* ((request (ptr-read-u64 roots 8))
+             (fun (if (= fast 1) (bf_commandp_resolve_w symbol env) 0))
+             (known (bf_commandp_common_w fun 3))
+             (answer (if (if (= known 0) (= fast 1) 0)
+                         (bf_commandp_detail_w
+                          symbol fun (nl_vector_slot_word request 2)
+                          (nl_vector_slot_word request 3) env)
+                       known))
+             (name (if (= answer 7) (nl_symbol_name_fast symbol) 0)))
+        (cond
+         ((= answer 3) 3)
+         ((/= name 0) name)
+         (t (seq
+             (ptr-write-u64 roots 32 symbol)
+             (ptr-write-u64 roots 64 7)
+             (wf_cmpl_call_w roots env 2))))))
     (defun wf_obarray_complete_commands_w (string request env)
       (let* ((n (nl_bi_strlen string)) (bytes (nl_bi_strptr string)))
         (if (= (wf_cmpl_ascii_p bytes n) 0) 5
@@ -37326,17 +37325,18 @@ bytes are written into a fresh 8-byte buffer instead."
                              (if (= name 3) 0
                                (wf_obarray_complete_accept name roots 0 0)))))
                        (setq slot (+ slot 16))
-                       (setq bytes (nl_bi_strptr (ptr-read-u64 roots 40)))
-                       ;; A Lisp call can mutate the input and settings.
-                       ;; Resume from the current slot with the live state.
+                       ;; Only a nonempty prefix needs its bytes on the next
+                       ;; iteration. A fallback can change input and settings.
                        (if (= (ptr-read-u64 roots 64) 7)
                            (seq (ptr-write-u64 roots 64 3)
                                 (setq n (nl_bi_strlen (ptr-read-u64 roots 40)))
+                                (setq bytes (nl_bi_strptr (ptr-read-u64 roots 40)))
                                 (setq fast
                                       (if (= (nl_vector_slot_word
                                               (ptr-read-u64 roots 8) 1) 7)
                                           (wf_cmpl_ascii_p bytes n) 0)))
-                         0)))))
+                         (if (> n 0)
+                             (setq bytes (nl_bi_strptr (ptr-read-u64 roots 40))) 0))))))
                  (let* ((result (if (= failed 1) 0
                                   (wf_cmpl_nreverse (ptr-read-u64 roots 16)))))
                    (seq (nl_root_release env mark) result)))))))))
