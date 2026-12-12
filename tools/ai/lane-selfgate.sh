@@ -38,6 +38,15 @@
 # 0-3), SELFGATE_EMACS for the GNU oracle (default emacs-31.1, then emacs),
 # and SELFGATE_SKIP_PAR=1 only for a quick local pre-check (the receipt then
 # says SKIPPED and intake rejects it).
+#
+# For a matched comparison in the same worktree, install the control binary
+# and dump and set SELFGATE_RECORD_IR to the output TSV path. This mode runs
+# the selected IR fixtures (all by default) and writes no receipt. With the
+# candidate installed, set SELFGATE_IR_CONTROL to the complete TSV; the
+# receipt identifies the control table. SELFGATE_TRAMP_ELC can point to a
+# scratch bytecode overlay for the trl row when the vendor tree has no .elc.
+# SELFGATE_NCCC_WORKLOAD can supply the condition fixture separately when
+# SELFGATE_NC_WORKLOAD supplies a prebuilt unit for ncfib and nclst.
 
 set -u
 export LC_ALL=C
@@ -45,6 +54,25 @@ base=${1:-}
 [ -n "$base" ] || { echo "usage: $0 BASE_REF [TARGET_ROW...]" >&2; exit 2; }
 shift
 targets="$*"
+record_ir=${SELFGATE_RECORD_IR:-}
+control_ir=${SELFGATE_IR_CONTROL:-}
+row_spec=tools/ai/selfgate/ir-baseline.tsv
+if [ -n "$record_ir" ] && [ -n "$control_ir" ]; then
+  echo "SELFGATE_RECORD_IR cannot use a control table" >&2
+  exit 2
+fi
+if [ -n "$control_ir" ]; then
+  row_keys() { awk -F'\t' '$1 !~ /^(#|$)/ { print $1, $2, $4 }' "$1"; }
+  if [ ! -r "$control_ir" ] || ! cmp -s <(row_keys "$row_spec") <(row_keys "$control_ir"); then
+    echo "Control TSV has different rows, iteration counts or measurement policies" >&2
+    exit 2
+  fi
+  if ! grep -Fxq "# base $(git rev-parse "$base")" "$control_ir" ||
+     ! awk -F'\t' '$1 !~ /^(#|$)/ && $3 !~ /^[1-9][0-9]*$/ { exit 1 }' "$control_ir"; then
+    echo "Control TSV needs positive counts from $base" >&2
+    exit 2
+  fi
+fi
 git rev-parse --verify -q "$base^{commit}" >/dev/null || { echo "unknown base $base" >&2; exit 2; }
 [ -x target/nelisp ] && [ -f build/nemacs-runtime.dump ] || { echo "build target/nelisp and bake build/nemacs-runtime.dump first" >&2; exit 2; }
 # The par rows load the byte-compiled vendor files; a tree without them
@@ -62,6 +90,7 @@ lines=()
 note() { lines+=("$1"); echo "$1"; }
 fail() { status=FAIL; note "FAIL $1"; }
 
+if [ -z "$record_ir" ]; then
 # --- vendor -----------------------------------------------------------
 v=$(git diff --name-only --diff-filter=MDR "$base"...HEAD -- vendor/)
 if [ -n "$v" ]; then fail "vendor: modified: $(echo $v)"; else note "ok vendor"; fi
@@ -143,6 +172,7 @@ else note "ok size (payload $payload, base $bpay, delta $((payload - bpay)))"; f
 if [ -z "$ufiles" ]; then fail "unsafe: could not read the inventory ($(tail -1 "$work/unsafe.log" | cut -c1-100))"
 elif [ "$ufiles" -gt "$bunsafe" ]; then fail "unsafe: $ufiles files outside the kernel > base $bunsafe"
 else note "ok unsafe ($ufiles <= base $bunsafe)"; fi
+fi
 
 # --- ir -------------------------------------------------------------------
 case " $targets " in
@@ -195,6 +225,10 @@ ir_once() {
       return ;;
   esac
   local extra=
+  local -a nc_input=()
+  if [ "$1" = nccc ] && [ -n "${SELFGATE_NCCC_WORKLOAD:-}" ]; then
+    nc_input=(env "SELFGATE_NC_WORKLOAD=$SELFGATE_NCCC_WORKLOAD")
+  fi
   # Loading more fixture definitions changes FX registration and disturbs
   # unrelated rows. Load additional fixtures only for their own rows.
   # A new row's fixture goes in tools/ai/selfgate/ir-ROW-row.el and is loaded
@@ -212,7 +246,7 @@ ir_once() {
     dvr|dcn) extra=" (load \"$PWD/tools/ai/selfgate/ir-definer-rows.el\" nil t t)" ;;
     cmdp) extra=" (load \"$PWD/tools/ai/selfgate/ir-commandp-row.el\" nil t t)" ;;
   esac
-  ( ulimit -v 8388608; SELFGATE_ROW=$1 SELFGATE_N=$2 taskset -c "${cpus%%[,-]*}" \
+  ( ulimit -v 8388608; SELFGATE_ROW=$1 SELFGATE_N=$2 "${nc_input[@]}" taskset -c "${cpus%%[,-]*}" \
       valgrind --tool=callgrind --callgrind-out-file=/dev/null target/nelisp \
       --cold-load-from build/nemacs-runtime.dump \
       --eval "(progn (nemacs-runtime-dump-reinit) (load \"$PWD/tools/ai/selfgate/ir-rows.el\" nil t t)$extra (selfgate-run))" \
@@ -262,8 +296,17 @@ if grep -q $'^bcm\t' tools/ai/selfgate/ir-baseline.tsv; then
   fi
 fi
 irtab=$work/ir.tsv; : > "$irtab"
+if [ -n "$record_ir" ]; then
+  {
+    echo "# base $(git rev-parse "$base")"
+    sha256sum target/nelisp build/nemacs-runtime.dump | sed 's/^/# /'
+  } > "$record_ir" || exit 1
+fi
 while IFS=$'\t' read -r row n baseline policy; do
   case "$row" in ''|'#'*) continue;; esac
+  if [ -n "$record_ir" ] && [ -n "$targets" ]; then
+    case " $targets " in *" $row "*) ;; *) continue;; esac
+  fi
   # Windowed rows start Callgrind after preparation, so there is no setup
   # to subtract. Keep the client-request and loop overhead in the count.
   if [ "$policy" = window ]; then
@@ -274,6 +317,11 @@ while IFS=$'\t' read -r row n baseline policy; do
   b=$(ir_once "$row" "$n" "$policy")
   if [ -z "$a" ] || [ -z "$b" ]; then fail "ir: $row did not run"; continue; fi
   per=$(( (b - a) / n ))
+  if [ -n "$record_ir" ]; then
+    if [ "$per" -le 0 ]; then fail "ir: $row did not measure positive instructions"; fi
+    printf '%s\t%s\t%s\t%s\n' "$row" "$n" "$per" "$policy" >> "$record_ir"
+    continue
+  fi
   if [ "$baseline" = new ]; then
     if git show "$base:tools/ai/selfgate/ir-baseline.tsv" |
         awk -F '\t' -v row="$row" '$1==row && $3!="new" { found=1 } END { exit !found }'; then
@@ -290,10 +338,17 @@ while IFS=$'\t' read -r row n baseline policy; do
   is_target=0; for t in $targets; do [ "$t" = "$row" ] && is_target=1; done
   if [ $is_target = 1 ]; then
     awk -v p="$per" -v q="$baseline" 'BEGIN{exit !(p < q)}' || fail "ir: target $row did not drop ($per vs $baseline Ir)"
-  elif [ "$policy" != report ]; then
+  elif [ "$policy" != report ] || [ -n "$control_ir" ]; then
     awk -v p="$per" -v q="$baseline" 'BEGIN{exit !(p <= q*1.003)}' || fail "ir: $row $pct% ($per vs $baseline Ir), limit +0.3%"
   fi
-done < tools/ai/selfgate/ir-baseline.tsv
+done < "${control_ir:-$row_spec}"
+if [ -n "$record_ir" ]; then
+  for t in $targets; do grep -q "^$t	" "$record_ir" || fail "ir: could not record $t"; done
+  echo "control IR: $record_ir ($status)"
+  rm -rf "$work"
+  [ "$status" = PASS ]
+  exit
+fi
 for t in $targets; do grep -q "^$t	" "$irtab" || fail "ir: target $t is not a row in ir-baseline.tsv"; done
 note "ir rows: $(awk -F'\t' '{printf "%s %s%% ", $1, $4}' "$irtab")"
 
@@ -305,6 +360,7 @@ note "ir rows: $(awk -F'\t' '{printf "%s %s%% ", $1, $4}' "$irtab")"
   echo "commit: $(git rev-parse HEAD)"
   echo "base: $(git rev-parse "$base")"
   echo "targets: ${targets:-none}"
+  if [ -n "$control_ir" ]; then echo "ir-control-sha256: $(sha256sum "$control_ir" | cut -d' ' -f1)"; fi
   echo "date: $(date -u +%Y-%m-%dT%H:%MZ)"
   printf '%s\n' "${lines[@]}"
   echo "ir-table:"
