@@ -328,3 +328,22 @@ preservation of the match data. The bytecode-only and native-comp
 builds produced the same output. Returning the pre-change ASCII
 entries in the baked NeLisp candidate let the run pass the new
 comment end at position 192 and continue to the newline.
+
+### Syntax properties during comment-stop scans
+
+`comment-search-forward` at `vendor/emacs-lisp/newcomment.el:485`
+calls `parse-partial-sexp` with COMMENTSTOP. The 400-line uncomment
+fixture makes 342 of these requests. The parser checks for syntax
+properties before the first interval and again when the propertizer
+advances. That gives 684 calls to `nelisp-syntax-table-properties-p`
+inside the requests. Reading the properties in the intervals visited
+brings the count to 342 because the propertizer still refreshes its
+lookup state. COMMENTSTOP scans bypass the parser checkpoint cache.
+
+The GNU 31.1 golden covers a narrowed buffer, a property introducing
+an earlier comment start, a silent property removal, a replacement
+syntax table, and the full match data. Disabling the local property
+lookup caused the parser to stop at the later literal semicolon.
+The baked uncomment row dropped from 1,366,726,801 instructions
+with the snapshot and forward-comment changes to 1,352,490,298.
+Untouched r116 measured 1,353,071,218 on the same row.
