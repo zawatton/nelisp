@@ -316,12 +316,17 @@ bootstrap, ahead of the bundled mode definitions that create abbrev tables."
     ;; changes the error datum when an attribute list has an improper tail.
     ;; env.el supplies the public environment API over getenv-internal.
     (let ((pins (when (equal library "emacs-lisp/files.el")
-                  '(file-attribute-type file-attribute-link-number
-                    file-attribute-user-id file-attribute-group-id
-                    file-attribute-access-time file-attribute-modification-time
-                    file-attribute-status-change-time file-attribute-size
-                    file-attribute-modes file-attribute-inode-number
-                    file-attribute-device-number file-attribute-identifier)))
+                  (append
+                   ;; Keep the generated Dired implementation when the
+                   ;; bootstrap has installed its guarded decode helpers.
+                   (and (fboundp 'emacs-files-gnu--dired-batch-plan)
+                        '(insert-directory))
+                   '(file-attribute-type file-attribute-link-number
+                     file-attribute-user-id file-attribute-group-id
+                     file-attribute-access-time file-attribute-modification-time
+                     file-attribute-status-change-time file-attribute-size
+                     file-attribute-modes file-attribute-inode-number
+                     file-attribute-device-number file-attribute-identifier))))
           saved)
       (dolist (name pins)
         (when (fboundp name)
