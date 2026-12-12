@@ -536,7 +536,7 @@ encoded values according to `locale-coding-system'."
     (unless (and (eq (car emacs-process-posix--discard-symbols)
                      nelisp--initial-environment)
                  (vectorp (cdr emacs-process-posix--discard-symbols))
-                 (>= (length (cdr emacs-process-posix--discard-symbols)) 10))
+                 (>= (length (cdr emacs-process-posix--discard-symbols)) 11))
       ;; Cold boot replaces this list. Never keep addresses from the
       ;; process that produced a dump.
       (setq emacs-process-posix--discard-symbols
@@ -556,7 +556,14 @@ encoded values according to `locale-coding-system'."
                                       "posix_spawnattr_init"
                                       "posix_spawnattr_setflags"
                                       "posix_spawnattr_destroy"))))
-                      (unless (memq 0 addresses) (vconcat addresses)))))))
+                      (unless (memq 0 addresses)
+                        (vconcat
+                         addresses
+                         (vector
+                          (or (ignore-errors
+                                (nl-ffi--dlsym
+                                 lib "posix_spawn_file_actions_addchdir_np"))
+                              0)))))))))
     (cdr emacs-process-posix--discard-symbols)))
 
 (defun emacs-process-posix--environment-alist (entries)
@@ -573,15 +580,19 @@ encoded values according to `locale-coding-system'."
     (nreverse result)))
 
 (defun emacs-process-posix-spawn-capture
-    (program args &optional directory discard-stderr)
+    (program args &optional directory discard-stderr change-directory)
   "Spawn PROGRAM with ARGS and return its native process vector.
 Return nil when libc spawn is unavailable. The vector uses the same layout
 as `nelisp-process-start' so the caller retains its existing read/wait path.
-This path is limited to the current directory and default stdin. DIRECTORY
-is used only to set the child's PWD environment entry. When DISCARD-STDERR
-is non-nil, route fd 2 to /dev/null instead of the output pipe."
+This path requires default stdin. DIRECTORY, when non-nil, changes the
+child's PWD environment entry. When CHANGE-DIRECTORY is non-nil, change the
+child's directory with glibc's optional addchdir_np action. When
+DISCARD-STDERR is non-nil, route fd 2 to /dev/null instead of the output
+pipe."
   (when-let* ((symbols (emacs-process-posix--resolve-capture-symbols))
-              (_ (and (>= (length symbols) 10) t)))
+              (_ (and (>= (length symbols) 11)
+                      (or (not change-directory)
+                          (/= (aref symbols 10) 0)))))
     (emacs-process-posix--retry-memory-releases)
     (let ((emacs-process-posix--spawn-memory nil)
           (emacs-process-posix--spawn-arena nil)
@@ -622,6 +633,10 @@ is non-nil, route fd 2 to /dev/null instead of the output pipe."
                            (if discard-stderr
                                (= (ptr-call (aref symbols 2) actions 2 null-file 1 0 0) 0)
                              (= (ptr-call (aref symbols 3) actions writefd 2 0 0 0) 0))
+                           (or (not change-directory)
+                               (= (ptr-call (aref symbols 10) actions
+                                            (emacs-process-posix--cwd-pointer directory)
+                                            0 0 0 0) 0))
                            (= (ptr-call (aref symbols 6) actions readfd 0 0 0 0) 0)
                            (= (ptr-call (aref symbols 6) actions writefd 0 0 0 0) 0))
                 (setq actions nil)))

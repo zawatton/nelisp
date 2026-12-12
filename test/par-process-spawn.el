@@ -94,6 +94,16 @@
             (prin1 (list 'replace-environment status (buffer-string)))
             (terpri)))
         (with-temp-buffer
+          (setq default-directory root)
+          (setq-local process-environment
+                      (cons "PWD=/stale-buffer-local-pwd" process-environment))
+          (let ((status
+                 (call-process "/bin/sh" nil t nil "-c"
+                               "if [ \"$PWD\" = \"$1\" ] && [ \"$(pwd)\" = \"$1\" ]; then printf match; else printf mismatch; fi"
+                               "par-process-spawn" (directory-file-name root))))
+            (prin1 (list 'nested-cwd-buffer-local-pwd status (buffer-string)))
+            (terpri)))
+        (with-temp-buffer
           (setq-local process-environment '("PAR_PROCESS_SPAWN_LOCAL=visible"))
           (let ((saved (symbol-function 'call-process))
                 (seen nil))

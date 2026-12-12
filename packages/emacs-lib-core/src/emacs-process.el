@@ -1193,13 +1193,11 @@ existing wait and drain order."
               nil cwd))
          ;; Resolve once and preserve GNU's permission error for non-executables.
          (program (emacs-process--resolve-required-program program))
-         ;; The native pipe already provides merged output. For a child in
-         ;; the current OS directory we can use it without executing a shell.
-         ;; The libc path is safe only for direct execution with the current
-         ;; directory, default stdin and merged output. Everything else keeps
+         ;; The native pipe already provides merged output. With libc's
+         ;; optional addchdir_np action it also handles a nested default
+         ;; directory without a shell. The spawn path still requires direct
+         ;; execution, default stdin and merged output; all other cases keep
          ;; the established pipe backend and its redirection behavior.
-         (command (emacs-process--call-process-command
-                   program infile destination args fallback-cwd))
          (raw (or (emacs-process--call-process-target-file destination)
                   (memq coding-system-for-read '(no-conversion binary))))
          (discard-stderr
@@ -1207,13 +1205,17 @@ existing wait and drain order."
                (not (eq (car destination) :file))
                (null (emacs-process--call-process-stderr-destination destination))))
          (fast-proc
-          (and (null infile) same-directory
+          (and (null infile) cwd
                (or (not (emacs-process--destination-list-p destination))
                    discard-stderr)
                (fboundp 'emacs-process-posix-spawn-capture)
                (funcall 'emacs-process-posix-spawn-capture
-                        program args spawn-directory discard-stderr)))
-         (proc (or fast-proc (apply #'nelisp-process-start command))))
+                        program args spawn-directory discard-stderr
+                        (not same-directory))))
+         (proc (or fast-proc
+                   (apply #'nelisp-process-start
+                          (emacs-process--call-process-command
+                           program infile destination args fallback-cwd)))))
       (unwind-protect
           (progn
             (when (fboundp 'nelisp-process-close-stdin)
