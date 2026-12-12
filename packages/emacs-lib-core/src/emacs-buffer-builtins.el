@@ -1836,20 +1836,23 @@ property is used.  A matching cons with non-nil cdr requests ellipses."
   (when (or (integerp prop) (markerp prop))
     (setq prop (get-char-property
                 (emacs-buffer-builtins--position prop) 'invisible)))
-  (let ((spec (and (boundp 'buffer-invisibility-spec)
-                   (emacs-buffer-builtins--buffer-invisibility-spec)))
-        (result nil))
-    (cond
-     ((null prop) nil)
-     ((eq spec t) t)
-     (t
-      (while (and (consp spec) (not (eq result 2)))
-        (let* ((entry (car spec))
-               (key (if (consp entry) (car entry) entry)))
-          (when (or (eq prop key) (and (consp prop) (memq key prop)))
-            (setq result (if (and (consp entry) (cdr entry)) 2 t))))
-        (setq spec (cdr spec)))
-      result))))
+  (when prop
+    (let ((spec (and (boundp 'buffer-invisibility-spec)
+                     (emacs-buffer-builtins--buffer-invisibility-spec))))
+      (if (eq spec t)
+          t
+        ;; GNU checks the complete value first, then each element of a
+        ;; list value in property order.  The first matching rule wins.
+        (let ((value prop) (rest prop) (rules spec) result)
+          (while (and (consp rules) (not result))
+            (let ((entry (car rules)))
+              (cond ((eq entry value) (setq result t))
+                    ((and (consp entry) (eq (car entry) value))
+                     (setq result (if (cdr entry) 2 t)))))
+            (setq rules (cdr rules))
+            (when (and (null rules) (consp rest))
+              (setq value (car rest) rest (cdr rest) rules spec)))
+          result)))))
 
 (when (emacs-buffer-builtins--install-function-p 'get-text-property)
   (defun get-text-property (pos prop &optional object)
