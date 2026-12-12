@@ -200,6 +200,8 @@ FUNCTION is called with two arguments: RANGE (FROM . TO) and ARG."
           (let ((minc (emacs-cc-charset--decode cs (emacs-cc-charset--cs cs min-code)))
                 (maxc (emacs-cc-charset--decode cs (emacs-cc-charset--cs cs max-code))))
             (set-char-table-range emacs-cc-charset--unify-table (cons minc maxc) nil))))
+      (when (>= (emacs-cc-charset--cs cs mule-id) 0)
+        (setq emacs-cc-charset--tick (1+ emacs-cc-charset--tick)))
       nil)))
 
 (defun emacs-cc-charset--check-iso (dimension chars final-char)

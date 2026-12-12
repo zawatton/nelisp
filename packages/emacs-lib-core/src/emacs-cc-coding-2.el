@@ -137,17 +137,18 @@
     (unless (characterp ch) (signal 'wrong-type-argument (list 'characterp ch)))
     (cond ((= ch ?A) ch) ((= ch ?あ) 33440) (t ch))))
 
+(autoload 'emacs-coding-systems--find-for-text "emacs-coding-systems")
+
 (unless (fboundp 'find-coding-systems-region-internal)
   (defun find-coding-systems-region-internal (start end &optional exclude)
     "Internal use only."
-    (ignore exclude)
-    (unless (and (or (integerp start) (and (fboundp 'markerp) (markerp start)))
-                 (or (integerp end) (and (fboundp 'markerp) (markerp end))))
-      (signal 'wrong-type-argument (list 'number-or-marker-p (if (integerp start) end start))))
-    (if (and (bufferp (current-buffer)) (<= (point-min) start end (point-max)))
-        (let ((text (buffer-substring-no-properties start end)))
-          (if (string-match-p "[^\0-\177]" text) (list 'undecided) t))
-      (signal 'args-out-of-range (list start end)))))
+    (let ((text (if (stringp start)
+                    start
+                  (buffer-substring-no-properties start end))))
+      (if (or (not (multibyte-string-p text))
+              (= (length text) (string-bytes text)))
+          t
+        (emacs-coding-systems--find-for-text text exclude)))))
 
 (unless (fboundp 'find-operation-coding-system)
   (defun find-operation-coding-system (arg1 &rest rest)
