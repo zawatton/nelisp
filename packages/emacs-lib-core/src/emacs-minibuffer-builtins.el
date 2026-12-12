@@ -116,36 +116,48 @@ primitive to distinguish standalone execution from host Emacs."
              (setq patterns (cdr patterns)))
            accepted))))
 
-(defun emacs-minibuffer-builtins--obarray-regexps-p (string &optional program)
-  (let* ((case-fold-search completion-ignore-case)
-         (length (and program (length string)))
-         (match (if program (nlre--nat-run-start program string 0 length length) t)))
-    (if (eq match t)
-        (let ((patterns completion-regexp-list))
-          (while (and (consp patterns)
-                      (emacs-minibuffer-builtins--completion-regexp-match-p
-                       (car patterns) string))
-            (setq patterns (cdr patterns)))
-          (not (consp patterns)))
-      match)))
+(defun emacs-minibuffer-builtins--obarray-regexps-p (string)
+  (let ((case-fold-search completion-ignore-case)
+        (patterns completion-regexp-list))
+    (while (and (consp patterns)
+                (emacs-minibuffer-builtins--completion-regexp-match-p
+                 (car patterns) string))
+      (setq patterns (cdr patterns)))
+    (not (consp patterns))))
 
 (defun emacs-minibuffer-builtins--obarray-regexp-plan (&optional plan)
-  "Prepare the current singleton regexp, or check whether PLAN is still valid."
-  (let ((pattern (car-safe completion-regexp-list))
-        (matcher (indirect-function 'string-match-p)))
-    (when (and (stringp pattern) (null (cdr completion-regexp-list))
-               (not completion-ignore-case)
+  "Prepare the active regexp list, or check whether PLAN is still valid."
+  (let ((fold (and completion-ignore-case t))
+        (patterns completion-regexp-list))
+    (when (and (consp patterns)
                (not (bound-and-true-p search-spaces-regexp))
                (not (bound-and-true-p nlre--cap-track))
-               (fboundp 'nlre--sm-plain-p)
-               (if plan (eq matcher (aref plan 2))
-                 (equal matcher (symbol-function 'nlre--string-match-p-entry))))
-      (if plan (equal pattern (aref plan 0))
-        (cond
-         ((nlre--sm-plain-p pattern 0) (vector (copy-sequence pattern) nil matcher))
-         ((bound-and-true-p nlre--nat-have)
-          (let ((program (nlre--nat-program pattern nil nil)))
-            (when program (vector (copy-sequence pattern) program matcher)))))))))
+               (or (not fold)
+                   (and (fboundp 'nlre--current-translate-table)
+                        (not (nlre--current-translate-table)))))
+      (if plan
+          (and (eq fold (aref plan 4)) (equal patterns (aref plan 3)))
+        ;; A malformed or unsupported regexp must go through the normal
+        ;; matcher, which evaluates it only after the prefix and earlier
+        ;; regexps have matched.
+        (condition-case nil
+            (when (and (proper-list-p patterns) (cl-every #'stringp patterns))
+              (let* ((snapshot (mapcar #'copy-sequence patterns))
+                     (pattern (and (null (cdr snapshot)) (car snapshot))))
+                (cond
+                 ((and pattern (not fold) (nlre--sm-plain-p pattern 0))
+                  (vector pattern nil nil snapshot fold))
+                 ((bound-and-true-p nlre--nat-have)
+                  (let ((programs (mapcar (lambda (regexp)
+                                            (car (nlre--nat-program regexp fold nil)))
+                                          snapshot)))
+                    (when (memq nil programs) (setq programs nil))
+                    (when programs
+                      (vector pattern (vconcat programs)
+                              (or nlre--nat-scratch
+                                  (setq nlre--nat-scratch (make-string 3200000 0)))
+                              snapshot fold)))))))
+          (error nil))))))
 
 (defun emacs-minibuffer-builtins--obarray-command-completions (string function)
   "Return command completions for STRING, or 1 if it needs character comparison."
@@ -230,7 +242,11 @@ primitive to distinguish standalone execution from host Emacs."
           (cond
            (commands
             (emacs-minibuffer-builtins--obarray-command-completions string commands))
-           ((and initial (not try) predicate (zerop length))
+           ((and initial (not try)
+                 (or (and predicate (zerop length))
+                     (and (null predicate) completion-regexp-list
+                          (aref filter 0) (not (aref filter 1))
+                          (not completion-ignore-case))))
             (nelisp--intern-table-symbols
              string 2 (vector predicate 'completion-regexp-list
                               'emacs-minibuffer-builtins--obarray-regexps-p
@@ -244,7 +260,8 @@ primitive to distinguish standalone execution from host Emacs."
                                              (equal (subr-name function) "commandp"))
                                     (vector 'commandp function
                                             'nelisp--command-implementation-specs
-                                            'nelisp--commandp-keys)))))))
+                                            'nelisp--commandp-keys))))
+                              (and (> length 0) string))))
            (t 1)))
          (stop (make-symbol "completion-stop"))
          matches best common multiple)

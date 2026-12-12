@@ -5,14 +5,13 @@
 (defun selfgate-obarray-fast-path-mutation (mutation fixture)
   "Run FIXTURE with deliberately broken completion behavior for MUTATION."
   (let* ((planner 'emacs-minibuffer-builtins--obarray-regexp-plan)
-         (matcher 'nlre--nat-run-start)
+         (walker 'nelisp--intern-table-symbols)
          (symbols '(par-obarray-state-Jan par-obarray-state-jan))
-         (names (mapcar #'symbol-name symbols))
          (entry (pcase mutation
                   ((or 'regexp 'live-regexp 'buffer-local) planner)
                   ('command 'commandp)
                   ('command-modes 'command-modes)
-                  ('match-data matcher)
+                  ('match-data walker)
                   (_ (error "Unknown obarray mutation %S" mutation))))
          (original (symbol-function entry))
          (key nil)
@@ -51,9 +50,9 @@
                  (apply original symbol arguments))))
             ('match-data
              ;; Simulate a prepared regexp matcher that publishes its captures.
-             (lambda (program string start limit length)
-               (prog1 (funcall original program string start limit length)
-                 (when (member string names)
+             (lambda (&rest arguments)
+               (prog1 (apply original arguments)
+                 (when (and (eq (nth 1 arguments) 2) completion-regexp-list)
                    (set-match-data '(0 1 0 1)))))))))
     (cl-letf (((symbol-function entry) replacement))
       (load fixture nil t t t))))
