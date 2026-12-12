@@ -310,3 +310,21 @@ buffers moves the sensitive buffer's list and sexp endpoints to 232
 instead of 231. Retaining the first successful search's registers
 loses the alternate group's positions and reports markers from the
 folded buffer in the sensitive buffer.
+
+### Forward plain comments
+
+The 400-line uncomment gate made 342 calls to
+`nelisp--forward-comment-1` at `scripts/nelisp-stdlib-prelude.el:18939`.
+The ASCII run path advanced 15,033 characters in 447 batches after
+it entered an ordinary comment. Untouched r116 measured
+1,353,071,218 instructions on this row. The r116 quote-checkpoint
+candidate measured 1,371,430,286, and adding the ASCII run brought
+it to 1,367,083,586.
+
+The run is bounded by the active syntax-property interval. A GNU
+31.1 golden covers a changed table, a replacement table, a non-ASCII
+comment end, a property supplying an earlier comment end, and
+preservation of the match data. The bytecode-only and native-comp
+builds produced the same output. Returning the pre-change ASCII
+entries in the baked NeLisp candidate let the run pass the new
+comment end at position 192 and continue to the newline.
