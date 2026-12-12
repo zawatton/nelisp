@@ -140,14 +140,39 @@
 (unless (fboundp 'find-coding-systems-region-internal)
   (defun find-coding-systems-region-internal (start end &optional exclude)
     "Internal use only."
-    (ignore exclude)
-    (unless (and (or (integerp start) (and (fboundp 'markerp) (markerp start)))
-                 (or (integerp end) (and (fboundp 'markerp) (markerp end))))
-      (signal 'wrong-type-argument (list 'number-or-marker-p (if (integerp start) end start))))
-    (if (and (bufferp (current-buffer)) (<= (point-min) start end (point-max)))
-        (let ((text (buffer-substring-no-properties start end)))
-          (if (string-match-p "[^\0-\177]" text) (list 'undecided) t))
-      (signal 'args-out-of-range (list start end)))))
+    (let ((text (if (stringp start)
+                    start
+                  (buffer-substring-no-properties start end))))
+      (if (or (not (multibyte-string-p text))
+              (= (length text) (string-bytes text)))
+          t
+        (let ((seen (make-char-table nil))
+              (chars nil)
+              (safe nil))
+          (dolist (char (string-to-list text))
+            (when (and (>= char 128) (not (aref seen char)))
+              (aset seen char t)
+              (push char chars)))
+          (dolist (coding coding-system-list)
+            (unless (or (memq coding exclude) (memq coding safe)
+                        (memq coding '(raw-text no-conversion)))
+              (let* ((attrs (aref (gethash coding emacs-cc-coding--hash) 0))
+                     (base (emacs-cc-coding-4--attr attrs 'base-name))
+                     (ids (emacs-cc-coding-4--attr attrs 'charset-list))
+                     (table (emacs-cc-coding-4--attr attrs 'encode-tbl)))
+                (when (symbolp table)
+                  (setq table (get table 'translation-table)))
+                (when (and (eq coding base) ids
+                           (catch 'unsafe
+                             (dolist (char chars)
+                               (unless (emacs-cc-charset--char-charset
+                                        (emacs-cc-charset--translate table char) ids)
+                                 (throw 'unsafe nil)))
+                             t))
+                  (push coding safe)))))
+          ;; coding.c preserves the order of the registry before Lisp sorts
+          ;; these systems by their suitability for the current language.
+          (nconc (nreverse safe) (list 'raw-text 'no-conversion)))))))
 
 (unless (fboundp 'find-operation-coding-system)
   (defun find-operation-coding-system (arg1 &rest rest)
