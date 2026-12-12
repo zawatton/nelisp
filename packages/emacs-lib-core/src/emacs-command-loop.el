@@ -2416,8 +2416,9 @@ SECONDS is a timeout, or nil for an indefinite key wait.  INPUT-MODE is
 `sleep' (ignore input and wait the full timeout), or `process' (return on
 selected process activity).  Return (INPUT-PENDING . PROCESS-ACTIVITY).
 PROCESS selects the activity that ends a process wait; other processes are
-still serviced unless JUST-THIS-ONE is non-nil.  Callback-only frontends and
-child status transitions are checked at most 10 milliseconds apart."
+still serviced unless JUST-THIS-ONE is non-nil.  Child status transitions are
+checked at most 50 milliseconds apart; callback-only input frontends without
+an fd are checked at most 10 milliseconds apart.  Ready fds wake immediately."
   ;; The former sleep provider reconciled cached terminal geometry before a
   ;; positive wait.  Keep that state transition even when poll handles the
   ;; delay, while zero-time input queries leave the cached geometry alone.
@@ -2428,9 +2429,19 @@ child status transitions are checked at most 10 milliseconds apart."
          (emacs-command-loop--waiting-for-input (memq input-mode '(read peek)))
          (done nil) (pending nil) (activity nil))
     (while (not done)
+      (when (and (boundp 'emacs-process--adaptive-skip-current)
+                 emacs-process--adaptive-skip-current
+                 (fboundp 'emacs-process-adaptive-clear-current))
+        (emacs-process-adaptive-clear-current))
       (when (fboundp 'emacs-process-dispatch-pending)
-        (when (emacs-process-dispatch-pending process just-this-one)
+        (when (emacs-process-dispatch-pending process just-this-one
+                                              (null process))
           (setq activity t)))
+      (when (and (null process)
+                 (boundp 'emacs-process--adaptive-skip-pending)
+                 emacs-process--adaptive-skip-pending
+                 (fboundp 'emacs-process-adaptive-arm-general-wait))
+        (emacs-process-adaptive-arm-general-wait))
       (when (memq input-mode '(read peek))
         (setq pending (emacs-command-loop--observe-input (eq input-mode 'read))))
       (when (and (not no-timers) (fboundp 'emacs-timer-run-pending))
@@ -2448,21 +2459,62 @@ child status transitions are checked at most 10 milliseconds apart."
                  (fboundp 'emacs-process-wait-source-p)
                  (not (emacs-process-wait-source-p process)))
         (when (and (fboundp 'emacs-process-dispatch-pending)
-                   (emacs-process-dispatch-pending process just-this-one))
+                   (emacs-process-dispatch-pending process just-this-one
+                                                   (null process)))
           (setq activity t))
         (setq done t))
       (setq done (or done pending
-                     (and (eq input-mode 'process) activity)
+                     (and (eq input-mode 'process) activity
+                          (not (and (null process)
+                                    (boundp 'emacs-process--adaptive-skip-current)
+                                    emacs-process--adaptive-skip-current
+                                    (fboundp 'emacs-process-adaptive-current-p)
+                                    (emacs-process-adaptive-current-p))))
                      (and deadline (>= (float-time) deadline))))
       (unless done
-        (let ((slice (if deadline (min 0.01 (max 0 (- deadline (float-time)))) 0.01)))
+        (let* ((maximum (if deadline (max 0 (- deadline (float-time))) 3600.0))
+               (timer-delay
+                (and (not no-timers) (fboundp 'emacs-timer-next-delay)
+                     (emacs-timer-next-delay maximum)))
+               (process-source
+                (or (and (fboundp 'emacs-process--native-live-processes)
+                         (emacs-process--native-live-processes))
+                    (and (boundp 'emacs-process-events--all)
+                         emacs-process-events--all)))
+               (callback-only-input
+                (and (memq input-mode '(read peek))
+                     (or emacs-command-loop-input-poll-function
+                         emacs-command-loop-input-pending-function)
+                     (not (integerp emacs-command-loop-input-file-descriptor))))
+               (adaptive-delay
+                (and (null process)
+                     (boundp 'emacs-process--adaptive-skip-current)
+                     emacs-process--adaptive-skip-current
+                     (fboundp 'emacs-process-adaptive-wait-delay)
+                     (emacs-process-adaptive-wait-delay)))
+               (ceiling (cond (callback-only-input 0.01)
+                              (process-source 0.05)
+                              (t maximum)))
+               (slice (min maximum (or timer-delay maximum) ceiling
+                           (or adaptive-delay maximum)))
+               ;; If no OS wait could be performed, continue polling input
+               ;; frontends at the legacy cadence, even when an fd was
+               ;; configured but this runtime cannot poll it.
+               (fallback-slice (if (or (memq input-mode '(read peek))
+                                       process-source)
+                                   (min slice 0.01)
+                                 slice)))
           (if (and (fboundp 'emacs-process-wait-fds)
                    (emacs-process-wait-fds
                     slice (and (memq input-mode '(read peek))
                                emacs-command-loop-input-file-descriptor)
                     process just-this-one))
               nil
-            (emacs-command-loop--delay slice)))))
+            (emacs-command-loop--delay fallback-slice)))))
+    (when (and (boundp 'emacs-process--adaptive-skip-current)
+               emacs-process--adaptive-skip-current
+               (fboundp 'emacs-process-adaptive-clear-current))
+      (emacs-process-adaptive-clear-current))
     (cons (and pending t) activity)))
 
 (defun emacs-command-loop-input-pending-p (&optional check-timers)

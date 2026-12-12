@@ -396,7 +396,9 @@ buffer and name live on the core plist, never in this layer's metadata."
                              (t (apply launcher (emacs-process--cwd-command command))))))
          (stderr-fd (and process (emacs-process--native-metadata process :stderr-fd)))
          (pty-master (and process (emacs-process--native-metadata process :pty-master)))
-         (tty-name (and process (emacs-process--native-metadata process :tty-name))))
+         (tty-name (and process (emacs-process--native-metadata process :tty-name)))
+         (adaptive-mode (and (boundp 'process-adaptive-read-buffering)
+                             process-adaptive-read-buffering)))
     (when process
       (emacs-process--native-put-metadata
        process
@@ -410,18 +412,99 @@ buffer and name live on the core plist, never in this layer's metadata."
              :stderr-fd stderr-fd
              :stderr-buffer (emacs-process--fallback-buffer stderr)
              :sentinel-fired nil
-             :deleted nil)))
+             :deleted nil))
+      (when adaptive-mode
+        (emacs-process--native-set-metadata process :adaptive-read-mode adaptive-mode)
+        (emacs-process--native-set-metadata process :adaptive-read-delay 0)
+        (emacs-process--native-set-metadata process :adaptive-skip-pending nil)
+        (emacs-process--native-set-metadata process :adaptive-skip-this-wait nil))
+      ;; Linux pidfds let the shared OS wait wake on child exit instead of
+      ;; checking wait status on each 10 ms command-loop slice.
+      (when (and (eq system-type 'gnu/linux)
+                 (boundp 'system-configuration)
+                 (string-prefix-p "x86_64" system-configuration)
+                 (fboundp 'syscall-direct))
+        (let ((pidfd (let ((pid (emacs-process--native-pid process)))
+                       (and (integerp pid)
+                            (ignore-errors
+                              (syscall-direct 434 pid 0 0 0 0 0))))))
+          (when (and (integerp pidfd) (>= pidfd 0))
+            (emacs-process--native-set-metadata process :pidfd pidfd)))))
     process))
+
+(defun emacs-process--native-adaptive-note-read (process byte-count)
+  "Update PROCESS adaptive-read state after a read of BYTE-COUNT bytes."
+  (when (and (emacs-process--native-metadata process :adaptive-read-mode)
+             (not (emacs-process--native-metadata process :sentinel-fired)))
+    (let ((delay (or (emacs-process--native-metadata
+                      process :adaptive-read-delay) 0)))
+      (if (< byte-count 256)
+          (when (< delay 70)
+            (setq delay (+ delay 20)))
+        (when (>= byte-count 4096)
+          (setq delay (max 0 (- delay 10)))))
+      (emacs-process--native-set-metadata process :adaptive-read-delay delay)
+      (emacs-process--native-adaptive-pending process (> delay 0)))))
+
+(defvar emacs-process--adaptive-skip-pending nil
+  "Processes with adaptive output whose next general wait should defer it.")
+
+(defvar emacs-process--adaptive-skip-current nil
+  "Processes whose stdout fd is omitted in the current general wait cycle.")
+
+(defun emacs-process--native-adaptive-pending (process pending)
+  "Set PROCESS adaptive skip PENDING and maintain the fast global list."
+  (emacs-process--native-set-metadata process :adaptive-skip-pending pending)
+  (if pending
+      (unless (memq process emacs-process--adaptive-skip-pending)
+        (push process emacs-process--adaptive-skip-pending))
+    (setq emacs-process--adaptive-skip-pending
+          (delq process emacs-process--adaptive-skip-pending)))
+  pending)
+
+(defun emacs-process-adaptive-arm-general-wait ()
+  "Arm the one-cycle stdout omission for pending general adaptive reads."
+  (dolist (process emacs-process--adaptive-skip-pending)
+    (emacs-process--native-set-metadata process :adaptive-skip-pending nil)
+    (emacs-process--native-set-metadata process :adaptive-skip-this-wait t)
+    (unless (memq process emacs-process--adaptive-skip-current)
+      (push process emacs-process--adaptive-skip-current)))
+  (setq emacs-process--adaptive-skip-pending nil))
+
+(defun emacs-process-adaptive-current-p ()
+  "Return non-nil when this general wait has an adaptive defer to honor."
+  emacs-process--adaptive-skip-current)
+
+(defun emacs-process-adaptive-clear-current ()
+  "Clear one-cycle adaptive omission marks from the last wait."
+  (dolist (process emacs-process--adaptive-skip-current)
+    (emacs-process--native-set-metadata process :adaptive-skip-this-wait nil))
+  (setq emacs-process--adaptive-skip-current nil))
+
+(defun emacs-process-adaptive-wait-delay ()
+  "Return the shortest adaptive delay for this general wait cycle."
+  (let ((delay nil))
+    (dolist (process emacs-process--adaptive-skip-current)
+      (let ((value (or (emacs-process--native-metadata
+                        process :adaptive-read-delay) 20)))
+        (setq delay (if delay (min delay value) value))))
+    (and delay (/ (min delay 50) 1000.0))))
 
 (defun emacs-process--native-drain-output (process)
   "Drain native PROCESS output through its filter, or into its buffer."
-  (let ((observed nil) (chunk t)
-        (buffer (emacs-process--native-metadata process :buffer))
-        (filter (emacs-process--native-metadata process :filter)))
+  (let* ((observed nil) (chunk t)
+         (buffer (emacs-process--native-metadata process :buffer))
+         (filter (emacs-process--native-metadata process :filter))
+         (adaptive-mode (emacs-process--native-metadata
+                         process :adaptive-read-mode)))
     (unless (eq filter t)
       (while (and (fboundp 'nelisp-process-read-output) chunk)
         (setq chunk (nelisp-process-read-output process 4096))
         (when (and (stringp chunk) (> (length chunk) 0))
+          (when adaptive-mode
+            (emacs-process--native-adaptive-note-read
+             process (if (fboundp 'string-bytes) (string-bytes chunk)
+                       (length chunk))))
           (when (fboundp 'emacs-process-coding-get)
             (setq chunk (emacs-process-coding-convert
                          chunk (car (emacs-process-coding-get process)) nil)))
@@ -485,6 +568,13 @@ explicit deletion, retaining NUL bytes and the requested buffer boundary."
         (syscall-direct 3 fd 0 0 0 0 0))
       (emacs-process--native-set-metadata process :stderr-fd nil))))
 
+(defun emacs-process--native-close-pidfd (process)
+  "Close PROCESS's optional Linux pidfd after terminal delivery."
+  (let ((fd (emacs-process--native-metadata process :pidfd)))
+    (when (integerp fd)
+      (syscall-direct 3 fd 0 0 0 0 0)
+      (emacs-process--native-set-metadata process :pidfd nil))))
+
 (defun emacs-process--native-close-terminal-stdio (process)
   "Close terminal PROCESS stdio while retaining its public exit state."
   (when (fboundp 'nelisp-process-delete)
@@ -530,7 +620,7 @@ explicit deletion, retaining NUL bytes and the requested buffer boundary."
   (let* ((status (emacs-process--native-status-symbol process))
          (events (emacs-process--native-metadata process :pending-status-events))
          (sentinel (emacs-process--native-metadata process :sentinel))
-         (observed nil))
+         (output-observed nil))
     ;; The native poller may reap a terminal wait itself. Cover that path,
     ;; while POSIX reference waits preserve every stop/continue transition.
     (when (and (null events) (memq status '(exit signal))
@@ -558,12 +648,18 @@ explicit deletion, retaining NUL bytes and the requested buffer boundary."
           (emacs-process--native-set-metadata process :sentinel-fired t)
           (unwind-protect
               (progn
-                (emacs-process--native-drain-output process)
-                (emacs-process--native-drain-stderr process))
+                (when (emacs-process--native-drain-output process)
+                  (setq output-observed t))
+                (when (emacs-process--native-drain-stderr process)
+                  (setq output-observed t)))
             ;; An output filter can signal or quit while doing the final read.
             ;; Retire both descriptors even when that condition propagates.
             (ignore-errors
+              (emacs-process--native-adaptive-pending process nil))
+            (ignore-errors
               (emacs-process--native-close-terminal-stderr process))
+            (ignore-errors
+              (emacs-process--native-close-pidfd process))
             (ignore-errors
               (emacs-process--native-close-terminal-stdio process))
             ;; GNU retires an exited process from name/buffer/list lookup
@@ -573,7 +669,6 @@ explicit deletion, retaining NUL bytes and the requested buffer boundary."
             (when (or (not (boundp 'delete-exited-processes))
                       delete-exited-processes)
               (emacs-process--native-set-metadata process :registry-retired t))))
-        (setq observed t)
         (emacs-process--native-invoke-sentinel process event state)
         ;; A core buffer pipe given as :stderr is closed (and notified) with
         ;; the terminal event, whichever layer observes it first.
@@ -582,7 +677,7 @@ explicit deletion, retaining NUL bytes and the requested buffer boundary."
                    (process-get process :stderr-channel))
           (nelisp-process-buffer-drain-stderr process)
           (nelisp-process-buffer-close-stderr process))))
-    observed))
+    output-observed))
 
 (defun emacs-process--native-adapter-terminal-delivery (process _status)
   "Claim adapter terminal delivery for PROCESS when this facade owns it."
@@ -615,8 +710,9 @@ When PUMP-ONLY is non-nil, omit processes whose terminal sentinel has fired."
         (push (car cell) processes)))
     (nreverse processes)))
 
-(defun emacs-process--native-accept (processes)
-  "Drain output and sentinel events from PROCESSES."
+(defun emacs-process--native-accept (processes &optional adaptive-general-wait)
+  "Drain output and sentinel events from PROCESSES.
+ADAPTIVE-GENERAL-WAIT allows one pending read defer for unselected output."
   (let ((observed nil))
     (dolist (process processes)
       (when (and (emacs-process--native-process-p process)
@@ -624,17 +720,16 @@ When PUMP-ONLY is non-nil, omit processes whose terminal sentinel has fired."
                        process :sentinel-fired)))
         (let* ((event (emacs-process--native-poll-event process))
                (ready (and event (nth 0 event)))
-               (exited (and event (nth 1 event))))
-          (when (or (null event)
-                    (and (integerp ready) (not (= ready 0))))
+               (defer (and adaptive-general-wait
+                           (memq process emacs-process--adaptive-skip-pending))))
+          (when (and (not defer)
+                     (or (null event)
+                         (and (integerp ready) (not (= ready 0)))))
             (when (emacs-process--native-drain-output process)
               (setq observed t)))
-          (when (or (and (integerp exited) (not (= exited 0)))
-                    (and (null event)
-                         (not (eq (emacs-process--native-status-symbol process)
-                                  'run))))
-            (when (emacs-process--native-drain-output process)
-              (setq observed t)))
+          ;; `native-maybe-fire-sentinel' drains the final output itself.
+          ;; A second read after observing EXIT is always empty and used to
+          ;; double the syscall count for one-output commands.
           (when (emacs-process--native-drain-stderr process)
             (setq observed t))
           (when (emacs-process--native-maybe-fire-sentinel process)
@@ -643,6 +738,8 @@ When PUMP-ONLY is non-nil, omit processes whose terminal sentinel has fired."
 
 (defun emacs-process--native-delete (process)
   "Delete native PROCESS and mark metadata deleted."
+  (emacs-process--native-adaptive-pending process nil)
+  (emacs-process--native-close-pidfd process)
   (let ((fd (emacs-process--native-metadata process :stderr-fd)))
     (when (integerp fd)
       (syscall-direct 3 fd 0 0 0 0 0)
@@ -1573,7 +1670,7 @@ matches the `files.el' convention of dispatching `start-file-process' on
    (t (emacs-process--delegate 'set-process-sentinel
                                (list process sentinel)))))
 
-(defun emacs-process-dispatch-pending (&optional process just-this-one)
+(defun emacs-process-dispatch-pending (&optional process just-this-one adaptive-general-wait)
   "Dispatch pending process/network output and status without waiting.
 Return activity for PROCESS, or any activity if nil.  Other processes are
 serviced as well unless JUST-THIS-ONE requests isolated dispatch."
@@ -1581,7 +1678,7 @@ serviced as well unless JUST-THIS-ONE requests isolated dispatch."
     (dolist (target (if (and process just-this-one)
                         (list process)
                       (emacs-process--native-live-processes t)))
-      (when (emacs-process--native-accept (list target))
+      (when (emacs-process--native-accept (list target) adaptive-general-wait)
         (when (or (null process) (eq process target)) (setq any t))))
     (when (and (fboundp 'emacs-process-events-dispatch-pending)
                (or (not just-this-one)
@@ -1623,14 +1720,24 @@ Linux x86-64 poll(2) storage is released even when interrupted or unwound."
     (let ((fds (and (integerp input-fd) (list input-fd))))
       (dolist (target (if (and process just-this-one) (list process)
                        (emacs-process--native-live-processes)))
+        ;; Keep registered child fds enrolled until dispatch observes and
+        ;; fires the terminal sentinel.  Querying status here can reap the
+        ;; child between dispatch and poll, hiding the now-ready pidfd.
         (when (and (emacs-process--native-process-p target)
-                   (memq (emacs-process--native-status-symbol target) '(run stop)))
-          (when (and (not (eq (emacs-process--native-metadata target :filter) t))
-                     (integerp (aref target 2)) (>= (aref target 2) 0))
-            (push (aref target 2) fds))
+                   (not (emacs-process--native-metadata target :sentinel-fired)))
+          (let ((fd (aref target 2)))
+            (when (and (not (eq (emacs-process--native-metadata target :filter) t))
+                       (integerp fd) (>= fd 0))
+              (if (and (null process)
+                       (emacs-process--native-metadata target
+                                                       :adaptive-skip-this-wait))
+                  nil
+                (push fd fds))))
           ;; Stderr can become ready without stdout.  It must wake the same
           ;; shared wait even when the caller deliberately discards stdout.
           (let ((fd (emacs-process--native-metadata target :stderr-fd)))
+            (when (and (integerp fd) (>= fd 0)) (push fd fds)))
+          (let ((fd (emacs-process--native-metadata target :pidfd)))
             (when (and (integerp fd) (>= fd 0)) (push fd fds)))))
       (when (and just-this-one (vectorp process) (> (length process) 2)
                  (eq (aref process 0) :emacs-process-events)
@@ -1679,7 +1786,8 @@ Linux x86-64 poll(2) storage is released even when interrupted or unwound."
             (when (or budget process (emacs-process--native-live-processes)
                       (and (fboundp 'emacs-process-events--all-fds)
                            (emacs-process-events--all-fds)))
-              (cdr (emacs-command-loop-wait budget 'process process just-this-one))))
+              (cdr (emacs-command-loop-wait budget 'process process just-this-one
+                                            (integerp just-this-one)))))
         (if (or (and (emacs-process--native-process-p process)
                      ;; Only processes this layer started carry metadata;
                      ;; others belong to the core adapter, which must keep
@@ -1774,6 +1882,11 @@ top-level alias for parity with the Emacs API."
                    (emacs-process-coding-convert
                     string (cdr (emacs-process-coding-get process)) t)
                  string)))
+     (when (and (> (length string) 0)
+                (eq (emacs-process--native-metadata
+                     process :adaptive-read-mode) t))
+       (emacs-process--native-set-metadata process :adaptive-read-delay 0)
+       (emacs-process--native-adaptive-pending process nil))
     nil)
    (t
     (emacs-process--delegate 'process-send-string (list process string)))))

@@ -165,3 +165,5 @@ kbm	4	657644035	verify
 oxh	1	4642014793	verify
 oag	1	473028813	verify
 bcm	1000	6739283	verify
+# prw: pinned r117 on CPU 22; paired order 0/1/1/0, totals 198321376/522969025/522978649/198320590 instructions; average of the two one-iteration runs.
+prw	1	324652854	verify
