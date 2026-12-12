@@ -124,7 +124,8 @@ Preserve the original reference objects and callable identities."
 (defvar nemacs-runtime-image-preload--bytecode-libraries
   '("emacs-lisp/register.el" "staged-emacs-lisp/window.el"
     "emacs-lisp/emacs-lisp/cconv.el" "emacs-lisp/progmodes/cc-fonts.el"
-    "emacs-lisp/emacs-lisp/cl-macs.el")
+    "emacs-lisp/emacs-lisp/cl-macs.el" "emacs-lisp/term.el"
+    "emacs-lisp/eshell/esh-util.el")
   "GNU libraries compiled for the post-bootstrap preload.
 Their exact compiled file is resolved by `nemacs-runtime-image-preload--gnu-file'.")
 
@@ -195,8 +196,7 @@ batch entry is still unavailable."
 (defconst nemacs-runtime-image-preload--compiled-prerequisites
   '(("emacs-lisp/emacs-lisp/cl-generic.el" byte-opt)
     ("emacs-lisp/mouse.el" rect)
-    ("emacs-lisp/tab-bar.el" icons)
-    ("emacs-lisp/term.el" ange-ftp))
+    ("emacs-lisp/tab-bar.el" icons))
   "Features the previous source preload brought in while expanding these files.")
 
 (defun nemacs-runtime-image-preload--load-gnu-libraries (repo-root)
@@ -269,7 +269,6 @@ bootstrap, ahead of the bundled mode definitions that create abbrev tables."
                      "emacs-lisp/keymap.el"
                      "emacs-lisp/wid-edit.el"
                      "emacs-lisp/cus-face.el"
-                     "emacs-lisp/net/ange-ftp.el"
                      "emacs-lisp/term.el"
                      "emacs-lisp/epa-hook.el"
                      "emacs-lisp/bindings.el"
@@ -288,6 +287,9 @@ bootstrap, ahead of the bundled mode definitions that create abbrev tables."
                      "emacs-lisp/vc/vc-git.el"
                      "emacs-lisp/vc/vc-hg.el"
                      "emacs-lisp/international/ja-dic-utl.el"
+                     ;; The generated esh-util bytecode skips its compile-time
+                     ;; FTP require; source fallback preserves GNU behavior.
+                     "emacs-lisp/eshell/esh-util.el"
                      "emacs-lisp/eshell/eshell.el"
                      "emacs-lisp/eshell/em-basic.el"
                      "emacs-lisp/progmodes/cc-engine.el"
@@ -444,6 +446,12 @@ bootstrap, ahead of the bundled mode definitions that create abbrev tables."
     (let ((settings (nreverse custom-delayed-init-variables))
           (custom-delayed-init-variables t))
       (mapc #'custom-reevaluate-setting settings)))
+  ;; The bootstrap selectively loads GNU loaddefs, and may miss this legacy
+  ;; alias even though the canonical command autoload is present.  Preserve
+  ;; the exact vendor alias and its obsolete metadata without loading FTP.
+  (unless (fboundp 'ange-ftp-re-read-dir)
+    (define-obsolete-function-alias 'ange-ftp-re-read-dir
+      #'ange-ftp-reread-dir "29.1"))
   ;; The baked GNU `emacs-lisp-mode' uses `lisp-indent-function'.  In the
   ;; standalone image the generated `dolist' macro can lack GNU's standard
   ;; indentation property; seed it after GNU libraries load, preserving any
