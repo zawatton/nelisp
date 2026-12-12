@@ -13,6 +13,8 @@
 (defvar emacs-cc-charset--id-ascii)
 (defvar emacs-cc-charset--mule-list)
 (defvar emacs-cc-charset--tick)
+(defvar emacs-cc-charset--mule)
+(defvar emacs-cc-charset--id-eight-bit)
 (defvar emacs-cc-charset--slots)
 (defvar emacs-cc-coding--hash)
 (defvar emacs-cc-coding--tick)
@@ -318,6 +320,99 @@ Use the ordered charsets defined by GNU's mule-conf.el."
                        (eq (aref state 1) emacs-cc-coding--tick)
                        (aref state 2))))))
 
+(defun emacs-cc-coding-4--mule-decode-char (lead rest)
+  "Read one emacs-mule character using LEAD and the remaining bytes REST.
+Return (CHAR CHARSET-ID . REST), nil for invalid data, or t for a short tail."
+  (let* ((private (<= #x9A lead #x9D))
+         (id (if private
+                 (if (and rest (<= 0 (car rest) #xFF))
+                     (aref emacs-cc-charset--mule (car rest))
+                   -1)
+               (aref emacs-cc-charset--mule lead)))
+         (cs (and (>= id 0) (emacs-cc-charset--from-id id))))
+    (cond
+     ((and private (not rest)) t)
+     ((and private (< lead #x9C) (< (car rest) #xA0)) nil)
+     ((and private (not cs)) nil)
+     ((not cs)
+      (unless (= lead #x80)
+        (cons (+ lead #x3FFF00) (cons emacs-cc-charset--id-eight-bit rest))))
+     (t
+      (let* ((trail (if private (cdr rest) rest))
+             (dim (if private (if (< lead #x9C) 1 2)
+                    (emacs-cc-coding-4--cs cs 'dimension)))
+             (first (car trail))
+             (second (cadr trail)))
+        (cond
+         ((not first) t)
+         ((not (<= #xA0 first #xFF)) nil)
+         ((and (= dim 2) (not second)) t)
+         ((and (= dim 2) (not (<= #xA0 second #xFF))) nil)
+         (t
+          (let* ((code (if (= dim 1)
+                           (logand first #x7F)
+                         (logand (logior (ash first 8) second) #x7F7F)))
+                 (char (emacs-cc-charset--decode cs code)))
+            (when (>= char 0)
+              (cons char (cons id (if (= dim 1) (cdr trail) (cddr trail)))))))))))))
+
+(defun emacs-cc-coding-4--mule-decode (string coding nocopy buffer)
+  "Decode STRING in GNU's old internal format."
+  (let* ((bytes (string-to-list string))
+         (fixed-eol (emacs-cc-coding-4--eol coding))
+         (eol (or fixed-eol (emacs-cc-coding-4--detect-eol bytes)))
+         (ascii emacs-cc-charset--id-ascii)
+         (id ascii)
+         (offset 0)
+         (run-start 0)
+         (chars nil)
+         (runs nil))
+    (when (multibyte-string-p string)
+      ;; ONE_MORE_BYTE reads byte8 characters as bytes, but passes through
+      ;; the other multibyte characters.
+      (setq bytes (mapcar (lambda (char)
+                            (cond ((>= char #x3FFF80) (- char #x3FFF00))
+                                  ((>= char #x80) (- char))
+                                  (t char)))
+                          bytes)))
+    (while bytes
+      (let* ((lead (pop bytes))
+             (seq (and (<= #x80 lead #x9F)
+                       (emacs-cc-coding-4--mule-decode-char lead bytes)))
+             (next-id id)
+             char)
+        (cond
+         ((< lead 0) (setq char (- lead)))
+         ((< lead #x80)
+          (setq next-id ascii char lead)
+          (when (= lead ?\r)
+            (cond ((eq eol 'mac) (setq char ?\n))
+                  ((and (eq eol 'dos) (eq (car bytes) ?\n))
+                   (setq char (pop bytes))))))
+         ((consp seq)
+          (setq char (car seq) next-id (cadr seq) bytes (cddr seq)))
+         (t
+          (setq char (+ lead #x3FFF00))
+          ;; An incomplete final sequence is copied after the last charset run.
+          (when (eq seq t) (setq next-id ascii))))
+        (unless (= next-id id)
+          (unless (= id ascii) (push (list run-start offset id) runs))
+          (setq id next-id run-start offset))
+        (push char chars)
+        (setq offset (1+ offset))))
+    (unless (= id ascii) (push (list run-start offset id) runs))
+    (setq last-coding-system-used (emacs-cc-coding-4--eol-name coding eol))
+    (if (and nocopy (not buffer) (not runs)
+             (equal chars (reverse (string-to-list string))))
+        string
+      (let ((text (string-to-multibyte (apply #'string (nreverse chars)))))
+        (dolist (run runs)
+          (put-text-property (nth 0 run) (nth 1 run) 'charset
+                             (emacs-cc-charset--name
+                              (emacs-cc-charset--from-id (nth 2 run)))
+                             text))
+        text))))
+
 (defun emacs-cc-coding-4--utf-16-unit (first second little)
   (if little (+ first (ash second 8)) (+ (ash first 8) second)))
 
@@ -379,18 +474,21 @@ Use the ordered charsets defined by GNU's mule-conf.el."
     (apply #'unibyte-string (nreverse bytes))))
 
 (defun emacs-cc-coding-4--decode-registered (string coding attrs nocopy buffer)
-  (if (eq (emacs-cc-coding-4--attr attrs 'type) 'charset)
-      (let ((result (emacs-cc-coding-4--decode string coding attrs nocopy buffer)))
-        (setq last-coding-system-used
-              (emacs-cc-coding-4--eol-name coding (cdr result)))
-        (car result))
-    (let* ((result (emacs-cc-coding-4--utf-16-decode string coding attrs))
-           (chars (cdr result))
-           (eol (or (emacs-cc-coding-4--eol coding)
-                    (emacs-cc-coding-4--detect-eol chars))))
-      (setq last-coding-system-used (emacs-cc-coding-4--eol-name (car result) eol))
-      (emacs-cc-coding-3--eol-decode
-       (string-to-multibyte (apply #'string chars)) eol))))
+  (pcase (emacs-cc-coding-4--attr attrs 'type)
+    ('charset
+     (let ((result (emacs-cc-coding-4--decode string coding attrs nocopy buffer)))
+       (setq last-coding-system-used
+             (emacs-cc-coding-4--eol-name coding (cdr result)))
+       (car result)))
+    ('emacs-mule (emacs-cc-coding-4--mule-decode string coding nocopy buffer))
+    (_
+     (let* ((result (emacs-cc-coding-4--utf-16-decode string coding attrs))
+            (chars (cdr result))
+            (eol (or (emacs-cc-coding-4--eol coding)
+                     (emacs-cc-coding-4--detect-eol chars))))
+       (setq last-coding-system-used (emacs-cc-coding-4--eol-name (car result) eol))
+       (emacs-cc-coding-3--eol-decode
+        (string-to-multibyte (apply #'string chars)) eol)))))
 
 (when (and (fboundp 'nelisp--repr) (fboundp 'decode-coding-string))
   (unless (fboundp 'emacs-cc-coding-4--decode-next)
