@@ -18949,6 +18949,9 @@ A syntax-table property is constant within its text-property interval."
                     (nelisp-buffer-string buf)))
          (table (or table (syntax-table)))
          (ascii (nelisp--syntax-scan-ascii table))
+         (plain-entries (and text
+                             (fboundp 'emacs-syntax-table--parse-ascii-run)
+                             (emacs-syntax-table--parse-ascii-entries table)))
          (nelisp--syntax-plain-ascii ascii)
          (nelisp--syntax-propertize-limit nil)
          (property-end (if parse-sexp-lookup-properties p hi))
@@ -18985,6 +18988,10 @@ A syntax-table property is constant within its text-property interval."
           (unless text (setq text (nelisp-buffer-string buf)))
           (let ((end (nelisp--syntax-comment-end table text p hi 0 nil)))
             (setq p (or end hi) saw end done t)))
+         ((and saw plain-entries (null property) (<= 0 raw 6))
+          ;; Limit the run to the current syntax-property interval.
+          (setq p (1+ (emacs-syntax-table--parse-ascii-run
+                       text plain-entries p (1- property-end) t))))
          (saw
           (setq p (1+ p) done (= class 12)))
          ((or (= class 0) (and (= class 12) (= ch ?\n)))

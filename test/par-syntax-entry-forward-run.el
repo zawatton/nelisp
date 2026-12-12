@@ -1,0 +1,31 @@
+;;; par-syntax-entry-forward-run.el --- Comment motion through plain text -*- lexical-binding: t; -*-
+
+(defun par-syntax-entry-forward-run-result (name)
+  (goto-char (point-min))
+  (let ((case-fold-search t))
+    (string-match "\\(a\\)\\(b\\)" "aB")
+    (prin1 (list name (forward-comment 1) (point) (match-data)))
+    (terpri)))
+
+(with-temp-buffer
+  (emacs-lisp-mode)
+  (setq-local syntax-propertize-function nil)
+  (set-syntax-table (copy-syntax-table (syntax-table)))
+  (insert ";" (make-string 190 ?x) "q" (make-string 21 ?x)
+          "z" (make-string 12 ?x) "é" (make-string 10 ?x) "\nremainder")
+  (par-syntax-entry-forward-run-result 'line-end)
+  (let ((table (copy-syntax-table (syntax-table))))
+    (modify-syntax-entry ?q ">" table)
+    (with-syntax-table table
+      (par-syntax-entry-forward-run-result 'table-override)))
+  (modify-syntax-entry ?q ">" (syntax-table))
+  (par-syntax-entry-forward-run-result 'table-edited)
+  (modify-syntax-entry ?q "w" (syntax-table))
+  (modify-syntax-entry ?é ">" (syntax-table))
+  (par-syntax-entry-forward-run-result 'non-ascii-end)
+  (let ((parse-sexp-lookup-properties t)
+        (at (+ (point-min) 213)))
+    (put-text-property at (1+ at) 'syntax-table (string-to-syntax ">"))
+    (par-syntax-entry-forward-run-result 'property-end)
+    (let ((parse-sexp-lookup-properties nil))
+      (par-syntax-entry-forward-run-result 'property-ignored))))

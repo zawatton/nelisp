@@ -1,0 +1,6 @@
+(line-end t 239 (0 2 0 1 1 2))
+(table-override t 193 (0 2 0 1 1 2))
+(table-edited t 193 (0 2 0 1 1 2))
+(non-ascii-end t 228 (0 2 0 1 1 2))
+(property-end t 215 (0 2 0 1 1 2))
+(property-ignored t 228 (0 2 0 1 1 2))
