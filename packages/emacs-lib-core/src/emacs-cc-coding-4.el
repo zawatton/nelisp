@@ -366,6 +366,11 @@ DOS enables the decoder's lookahead after a source CR byte."
     (advice-remove 'decode-coding-string #'emacs-stub--decode-latin-1))
   (when (fboundp 'emacs-stub--encode-latin-1)
     (advice-remove 'encode-coding-string #'emacs-stub--encode-latin-1))
+  ;; Region conversion delegates to the registered string converters.
+  (unless (memq 'emacs-mule nelisp--coding-region-systems)
+    (setq nelisp--coding-region-systems
+          (append nelisp--coding-region-systems
+                  '(emacs-mule emacs-mule-unix emacs-mule-dos emacs-mule-mac))))
   (defalias 'decode-coding-string #'emacs-cc-coding-4--decode-coding-string)
   (defalias 'encode-coding-string #'emacs-cc-coding-4--encode-coding-string))
 

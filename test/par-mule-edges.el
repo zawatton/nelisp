@@ -1,0 +1,33 @@
+;;; par-mule-edges.el --- Mule boundaries and cached conversions -*- lexical-binding: t; -*-
+
+(set-language-environment "Japanese")
+(let ((key (copy-sequence "かAé한汉")))
+  (put-text-property 0 2 'composition '(2) key)
+  (prin1 (string-to-list (encode-coding-string key 'emacs-mule)))
+  (terpri))
+(dolist (raw '((146 164 171 146 164 171) (128 32 146 164 0 255) (146 164 171 129 233 147 199 209)
+               (146 164 171 157 248 161)))
+  (let* ((bytes (apply #'unibyte-string raw))
+         (text (decode-coding-string bytes 'emacs-mule)))
+    (prin1 (list (get-text-property 0 'charset (substring text 0))))
+    (terpri)
+    (put-text-property 0 1 'charset 'ascii text)
+    (let ((again (decode-coding-string bytes 'emacs-mule)))
+      (prin1 (list (string-to-list again) (get-text-property 0 'charset again)
+                   (string-to-list (encode-coding-string again 'emacs-mule))))
+      (terpri))))
+(let* ((bytes (unibyte-string 146 164 171))
+       (before (decode-coding-string bytes 'emacs-mule)))
+  (aset bytes 2 173)
+  (prin1 (list (string-to-list before)
+               (string-to-list (decode-coding-string bytes 'emacs-mule))))
+  (terpri))
+;; Include a complete JIS character before each incomplete tail.  Keep
+;; the next byte outside the region, even if it would complete the code.
+(dolist (tail '((146) (146 164) (157 248 161)))
+  (with-temp-buffer
+    (set-buffer-multibyte nil)
+    (insert (apply #'unibyte-string 146 164 171 (append tail '(171))))
+    (let ((text (decode-coding-region (point-min) (1- (point-max)) 'emacs-mule t)))
+      (prin1 (list (string-to-list text) (string-to-list (buffer-string))))
+      (terpri))))
