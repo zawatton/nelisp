@@ -2082,9 +2082,12 @@ NELISP_CONSUMER_VENDOR_INPUTS = $(shell find vendor/compat vendor/cond-let vendo
 
 build-nelisp-bootstrap: $(NEMACS_BOOTSTRAP_BUNDLE)
 
-# Load these GNU libraries on demand using bytecode.  Keeping the HTML
-# stack's compiled bodies avoids retaining its expanded source forms.
+# Load these GNU libraries on demand using bytecode.  Compile the compiler
+# and optimizer together so the first file does not pay to interpret their
+# function bodies.  Keeping the HTML stack's compiled bodies avoids
+# retaining its expanded source forms.
 NELISP_LAZY_GNU_BYTECODE := $(addprefix $(NELISP_BOOTSTRAP_VENDOR_ROOT)/emacs-lisp/, \
+  emacs-lisp/bytecomp.elc emacs-lisp/byte-opt.elc \
   cus-edit.elc language/japan-util.elc emacs-lisp/vtable.elc gnus/mm-url.elc net/eww.elc net/shr.elc \
   textmodes/css-mode.elc textmodes/sgml-mode.elc url/url-queue.elc)
 
