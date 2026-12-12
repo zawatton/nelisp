@@ -68,7 +68,9 @@ This function is for internal use only."
     "Return width in columns of FRAME's text area."
     (setq frame (or frame (selected-frame)))
     (emacs-cc-frame-2--check-framep frame)
-    (frame-text-width frame)))
+    (if (and (fboundp 'emacs-frame-p) (emacs-frame-p frame))
+        (/ (emacs-frame-pixel-width frame) emacs-frame--char-width)
+      (frame-width frame))))
 
 (unless (fboundp 'frame-text-height)
   (defun frame-text-height (&optional frame)
@@ -92,9 +94,7 @@ This function is for internal use only."
     "Return text area width of FRAME in pixels."
     (setq frame (or frame (selected-frame)))
     (emacs-cc-frame-2--check-framep frame)
-    (if (and (fboundp 'emacs-frame-p) (emacs-frame-p frame))
-        (/ (emacs-frame-pixel-width frame) emacs-frame--char-width)
-      (frame-width frame))))
+    (* (frame-text-cols frame) (frame-char-width frame))))
 
 (unless (fboundp 'frame-total-cols)
   (defun frame-total-cols (&optional frame)
