@@ -40,6 +40,30 @@
     (unintern first obarray)
     (unintern alias obarray)))
 
+(let* ((name "par-obarray-membership-live")
+       (first (intern name))
+       (new nil)
+       (collect (lambda ()
+                  (let (members)
+                    (mapatoms (lambda (symbol)
+                                (when (equal (symbol-name symbol) name)
+                                  (push symbol members))))
+                    (prin1 (list (length members) (eq (car members) first)
+                                 (and new (eq (car members) new))
+                                 (member name (all-completions
+                                               "" obarray
+                                               (lambda (symbol)
+                                                 (equal (symbol-name symbol) name))))))
+                    (terpri)))))
+  (unwind-protect
+      (progn
+        (funcall collect)
+        (unintern first obarray)
+        (funcall collect)
+        (setq new (intern name))
+        (funcall collect))
+    (when new (unintern new obarray))))
+
 (let* ((prefix "par-obarray-filter-list-")
        (symbols (mapcar (lambda (suffix) (intern (concat prefix suffix)))
                         '("forw-org" "org-FORW" "forw" "org")))

@@ -8089,21 +8089,23 @@ it shares with cons and symbol blocks.")
       (if (= rc 0) object (nl_abi_fail rc 0)))
     ;; A lookup's legacy (status, private OUT box) as its word result.
 
-    ;; Doc 08 §8.16: symbol-name intern region.  A 65 MiB raw mmap (NOT a
+    ;; Doc 08 §8.16: symbol-name intern region. A 69 MiB + 4 KiB raw mmap (NOT a
     ;; chunk -> GC never walks it; interned buffers are permanent + invisible
     ;; to mark/sweep).  Control slots: +832 (268436288) = region base (0 =
     ;; disabled), +840 (268436296) = buffer bump.  Layout: [base, base+16MiB)
     ;; = open-addressing table (2^20 * 16 B), [base+16MiB, base+64MiB) = name
     ;; buffer bump arena and the name cache.  [base+64MiB, base+65MiB)
-    ;; is one occupancy byte per table slot.  Images reconstruct occupancy
-    ;; from the intern records; these bytes are private to this mapping.
+    ;; is one occupancy byte per table slot. From +65MiB there are three
+    ;; u64s (membership revision, cached revision and count), followed by
+    ;; up to 2^20 u32 slot offsets in walk order. Images reconstruct occupancy
+    ;; from the intern records and start with an empty walk cache.
     ;; Both control slots are in the rebase span so the chunk-arena
     ;; rewrite makes them nl_arena_base-relative; the 64MiB / 16MiB size
     ;; literals are < arena base so they stay literal.  Called from
     ;; `nl_arena_init' AFTER nl_arena_base is seeded.
     (defun nl_intern_region_init ()
-      (let ((rbase (let ((fx (nl_os_alloc_fixed 35185445830656 68157440)))
-                     (if (= fx 0) (syscall-direct 9 0 68157440 3 34 -1 0) fx))))
+      (let ((rbase (let ((fx (nl_os_alloc_fixed 35185445830656 72355840)))
+                     (if (= fx 0) (syscall-direct 9 0 72355840 3 34 -1 0) fx))))
         (if (< rbase 4096)
             0
           (seq
@@ -8449,7 +8451,7 @@ arm64 Linux has no legacy x86 numbering)."
 (defun nelisp-standalone--linux-aarch64-intern-region-init-form ()
   "Return arm64 Linux `nl_intern_region_init' (mmap=222)."
   '(defun nl_intern_region_init ()
-     (let ((rbase (syscall-direct 222 0 68157440 3 34 -1 0)))
+     (let ((rbase (syscall-direct 222 0 72355840 3 34 -1 0)))
        (if (< rbase 4096)
            0
          (seq
@@ -8473,7 +8475,7 @@ arm64 Linux has no legacy x86 numbering)."
 (defun nelisp-standalone--windows-intern-region-init-form ()
   "Return Windows `nl_intern_region_init' using VirtualAlloc(NULL, ...)."
   '(defun nl_intern_region_init ()
-     (let ((rbase (extern-call VirtualAlloc 0 68157440 12288 4)))
+     (let ((rbase (extern-call VirtualAlloc 0 72355840 12288 4)))
        (if (= rbase 0)
            0
          (seq
@@ -8623,7 +8625,7 @@ arm64 Linux has no legacy x86 numbering)."
 (defun nelisp-standalone--macos-intern-region-init-form ()
   "Return macOS `nl_intern_region_init' using Darwin mmap(NULL, ...)."
   '(defun nl_intern_region_init ()
-     (let ((rbase (syscall-direct 197 0 68157440 3 4098 -1 0)))
+     (let ((rbase (syscall-direct 197 0 72355840 3 4098 -1 0)))
        (if (< rbase 4096)
            0
          (seq
@@ -37063,6 +37065,46 @@ bytes are written into a fresh 8-byte buffer instead."
                 (seq (setq group (+ group 2)) (setq word (sar word 16))) 0)
             (if (= (logand word 255) 0) (setq group (+ group 1)) 0)
             (+ base (* group 16)))))))
+    ;; Cache only offsets into the permanent name table. Canonical Lisp
+    ;; symbols are still read from the live mirror after each callback.
+    (defun wf_obarray_cache_init (base end cursor)
+      (let* ((cache (+ base 68157440)))
+        (seq
+         (ptr-write-u64 cursor 0 0)
+         (ptr-write-u64 cursor 8 0)
+         (if (or (= base 0) (/= (ptr-read-u64 (data-addr nl_thread_registry) 0) 0)) 0
+           (let* ((revision (ptr-read-u64 cache 0)))
+             (seq
+              (if (/= revision (ptr-read-u64 cache 8))
+                  (let* ((count 0) (slot (wf_obarray_next_symbol_slot base base end)))
+                    (seq
+                     (while (< slot end)
+                       (seq
+                        (ptr-write-u32 cache (+ 24 (* count 4)) (- slot base))
+                        (setq count (+ count 1))
+                        (setq slot (wf_obarray_next_symbol_slot (+ slot 16) base end))))
+                     (ptr-write-u64 cache 16 count)
+                     (ptr-write-u64 cache 8 revision))) 0)
+              (ptr-write-u64 cursor 0 revision)))))))
+    (defun wf_obarray_cached_next (slot base end cursor)
+      (let* ((cache (+ base 68157440))
+             (revision (ptr-read-u64 cursor 0)))
+        (if (or (= revision 0) (/= revision (ptr-read-u64 cache 0))
+                (/= (ptr-read-u64 (data-addr nl_thread_registry) 0) 0))
+            (seq
+             ;; A reentrant predicate can rebuild the cache in the new
+             ;; revision. Resume from SLOT with the live occupancy map.
+             (ptr-write-u64 cursor 0 0)
+             (wf_obarray_next_symbol_slot slot base end))
+          (let* ((index (ptr-read-u64 cursor 8))
+                 (count (ptr-read-u64 cache 16)) (next -1))
+            (seq
+             (while (and (< index count) (< next slot))
+               (seq
+                (setq next (+ base (ptr-read-u32 cache (+ 24 (* index 4)))))
+                (setq index (+ index 1))))
+             (ptr-write-u64 cursor 8 index)
+             (if (< next slot) end next))))))
     ;; Every vacant group skips four slots. This leaf scan keeps the raw
     ;; cursor separate from the result builder and runs without a safepoint.
     (defun wf_obarray_next_match (slot end bytes n first)
@@ -37403,7 +37445,7 @@ bytes are written into a fresh 8-byte buffer instead."
              (mark (nl_root_mark env)) (roots (nl_root_frame env 24))
              (plan (nl_vector_slot_word request 3))
              (prefix (nl_vector_slot_word request 6))
-             (kind 0) (status 0) (guarded 0))
+             (kind 0) (status 0) (guarded 0) (cursor (alloc-bytes 16 8)))
         (if (= roots 0) (seq (wf_bytecode_root_exhausted) 0)
           (seq
            (wf_mapcar_root_function roots (nl_vector_slot_word request 0))
@@ -37434,9 +37476,10 @@ bytes are written into a fresh 8-byte buffer instead."
            (if (and (= status 0) (= kind 2) (>= (nl_vector_length request) 6))
                (seq (ptr-write-u64 roots 160 (nl_vector_slot_word request 5))
                     (setq guarded (wf_obarray_command_guard_p roots env))) 0)
+           (wf_obarray_cache_init base end cursor)
            (while (and (= status 0) (/= base 0) (< slot end))
              (seq
-              (setq slot (wf_obarray_next_symbol_slot slot base end))
+              (setq slot (wf_obarray_cached_next slot base end cursor))
               (if (< slot end)
                   (seq
                    (if (= (nl_intern_slot_unbound_marker_p slot) 0)
@@ -37492,7 +37535,7 @@ bytes are written into a fresh 8-byte buffer instead."
       (let* ((base (ptr-read-u64 268436288 0))
              (slot base) (end (+ base 16777216))
              (mark (nl_root_mark env)) (roots (nl_root_frame env 16))
-             (kind 0) (rc 0) (prefix 3) (n 0) (bytes 0) (fold 0))
+             (kind 0) (rc 0) (prefix 3) (n 0) (bytes 0) (fold 0) (cursor (alloc-bytes 16 8)))
         (if (= roots 0) (seq (wf_bytecode_root_exhausted) 0)
           (seq
            (ptr-write-u64 roots 0 (nl_cl_unwrap (nl_word_canon function)))
@@ -37518,12 +37561,14 @@ bytes are written into a fresh 8-byte buffer instead."
               (setq fold (wf_obarray_fold_prefix_p (heap-read-u64 roots 16)))
               (setq n (if (= prefix 3) 0 (nl_bi_strlen prefix)))
               (setq bytes (if (= n 0) 0 (nl_bi_strptr prefix)))
+              (if (= n 0) (wf_obarray_cache_init base end cursor)
+                (ptr-write-u64 cursor 0 0))
               (while (if (= rc 0) (if (= base 0) 0 (< slot end)) 0)
                 (seq
                  ;; Skip vacant groups without materializing symbols, keeping
                  ;; slot order and re-reading the filter after each callback.
                  (setq slot (cond
-                             ((= n 0) (wf_obarray_next_symbol_slot slot base end))
+                             ((= n 0) (wf_obarray_cached_next slot base end cursor))
                              ((if (= n 0) 0 (= fold 1))
                               (wf_obarray_next_folded_match slot end bytes n))
                              (t (wf_obarray_next_match
@@ -64051,7 +64096,7 @@ Keep this source-only boundary usable by Windows preflight and host controls."
        (nl_cold_zero ds slen)
        (nl_cold_zero tbl (+ (* tlen 8) 64))
        (nl_cold_zero ib (if (< isz 64) 64 isz))
-       (nl_cold_zero (+ ib 67108864) 1048576)
+       (nl_cold_zero (+ ib 67108864) 1048600)
        0))
     ;; The loader reads the image over chunk 0 from DS = base+1024 up, but the
     ;; startup code has already bump-allocated live objects there (the cursor
@@ -64185,7 +64230,7 @@ Keep this source-only boundary usable by Windows preflight and host controls."
           ;; NELISP_COLD_FORCE_RELOCATE=1: also give the intern region a
           ;; kernel-chosen base so both rebase deltas are non-zero.
           (defun nl_cold_move_intern ()
-            (let ((rb (syscall-direct 9 0 68157440 3 34 -1 0))
+            (let ((rb (syscall-direct 9 0 72355840 3 34 -1 0))
                   (b (heap-read-u64 (data-addr nl_arena_base) 0)))
               (if (< rb 4096) (nl_os_alloc_fail)
                 (seq (ptr-write-u64 (+ b 832) 0 rb)
