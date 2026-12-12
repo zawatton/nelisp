@@ -179,3 +179,4 @@ prw	1	195762165	verify
 bcom	24	2715077
 # Five 1500-character JIT chunks on untouched r122 (203a1d2e6).
 jlt	1	282450061	window
+jlo	1	1267272845	window

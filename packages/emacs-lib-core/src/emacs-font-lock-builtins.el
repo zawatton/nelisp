@@ -48,6 +48,10 @@
 (require 'emacs-font-lock)
 
 (defvar nelisp--chartab-lisp-epoch)
+(defvar emacs-buffer-builtins--syntax-property-query-cache)
+(declare-function emacs-buffer-builtins--syntax-property-query-around
+                  "emacs-buffer-builtins"
+                  (find start end prop value &optional object))
 (declare-function nelisp--char-table-epoch "nelisp-stdlib-prelude" ())
 (declare-function nelisp-syntax-table-properties-p "nelisp-stdlib-prelude"
                   (&optional include-overlays))
@@ -113,6 +117,35 @@
             'font-lock-default-fontify-syntactically)
     (add-function :around (local 'font-lock-fontify-syntactically-function)
                   #'emacs-font-lock-builtins--skip-empty-syntax-scan)))
+
+(defun emacs-font-lock-builtins--cache-keyword-syntax
+    (fontify start end &optional loudly)
+  "Run FONTIFY with a syntax property cache for keyword-only highlighting."
+  (if (and font-lock-keywords-only
+           (not (advice-member-p
+                 #'emacs-buffer-builtins--syntax-property-query-around
+                 'text-property-not-all)))
+      (let (emacs-buffer-builtins--syntax-property-query-cache)
+        (unwind-protect
+            (progn
+              ;; Outside this pass the primitive can use its direct call path.
+              (save-match-data
+                (advice-add 'text-property-not-all :around
+                            #'emacs-buffer-builtins--syntax-property-query-around
+                            '((depth . 100))))
+              (funcall fontify start end loudly))
+          (save-match-data
+            (advice-remove 'text-property-not-all
+                           #'emacs-buffer-builtins--syntax-property-query-around))))
+    (funcall fontify start end loudly)))
+
+(defun emacs-font-lock-builtins--enable-org-syntax-cache ()
+  "Install the keyword syntax cache on the current Org buffer's fontifier."
+  (unless (advice-function-member-p
+           #'emacs-font-lock-builtins--cache-keyword-syntax
+           font-lock-fontify-region-function)
+    (add-function :around (local 'font-lock-fontify-region-function)
+                  #'emacs-font-lock-builtins--cache-keyword-syntax)))
 
 ;;;; --- function bridges -----------------------------------------------
 
