@@ -175,7 +175,7 @@ the Lisp watcher registry."
   t)
 
 (defconst nemacs-runtime-dump--batch-fx-names
-  '(cl-delete help-function-arglist rx--generate-alt
+  '(emacs-syntax-table--plain-line cl-delete help-function-arglist rx--generate-alt
     rx--parse-any rx--string-to-intervals rx--condense-intervals
     rx--reduce-to-char-alt rx--char-alt-union rx--interval-set-union
     ;; Bodies from the public package init census on r92.
@@ -334,5 +334,66 @@ charset, width-table and default-coding operations.")
                             (cons (match-beginning 2) (match-end 2)))
                           matches))
                   (nreverse matches))))))))
+
+(defvar emacs-syntax-table--elisp-propertizer nil)
+(defvar emacs-syntax-table--python-propertizer nil)
+(defvar syntax-propertize--done)
+(defvar undo--combining-change-calls)
+(defvar nelisp--syntax-propertize-limit)
+(defvar syntax-ppss-wide)
+(defvar syntax-ppss-narrow)
+(declare-function nelisp--gb-find-char nil (buffer char start end direction))
+(declare-function nelisp-ov--native-properties-empty-p nil (buffer))
+
+(defun emacs-syntax-table--plain-line (pos)
+  "Advance the syntax frontier across a provably inert line containing POS.
+In combined edits the next deletion often invalidates all the read-ahead.
+Only handle a clean interval starting at BOL, with the standard whole-line
+extension and no cache entries or properties for syntax.el to clear.  The
+first request still goes through syntax.el to establish its change hook."
+  (let ((start syntax-propertize--done)
+        (buffer (current-buffer)))
+    (when (and undo--combining-change-calls
+               (>= start (point-min)) (<= start pos) (< pos (point-max))
+               (memq #'syntax-ppss-flush-cache before-change-functions)
+               (or (= start (point-min)) (eq (char-before start) ?\n))
+               (null syntax-ppss-table) (null syntax-ppss-wide) (null syntax-ppss-narrow)
+               (equal syntax-propertize-extend-region-functions
+                      '(syntax-propertize-wholelines))
+               (nelisp-ov--native-properties-empty-p buffer))
+      ;; The gap-buffer primitive takes zero-based, half-open bounds.
+      (let* ((beg (1- start))
+             (hi (1- (point-max)))
+             (nl (nelisp--gb-find-char buffer ?\n beg hi 1))
+             (end (if (< nl 0) hi (1+ nl))))
+        (when (and (<= pos end)
+                   (cond
+                    ;; elisp-mode-syntax-propertize rules start with #, , or ?.
+                    ((and (eq syntax-propertize-function 'elisp-mode-syntax-propertize)
+                          (eq (symbol-function syntax-propertize-function)
+                              emacs-syntax-table--elisp-propertizer))
+                     (and (< (nelisp--gb-find-char buffer ?# beg end 1) 0)
+                          (< (nelisp--gb-find-char buffer ?, beg end 1) 0)
+                          (< (nelisp--gb-find-char buffer ?? beg end 1) 0)))
+                    ;; Python's triple-quote rules require at least one quote.
+                    ((and emacs-syntax-table--python-propertizer
+                          (eq syntax-propertize-function emacs-syntax-table--python-propertizer))
+                     (and (< (nelisp--gb-find-char buffer ?\" beg end 1) 0)
+                          (< (nelisp--gb-find-char buffer ?' beg end 1) 0)))))
+          ;; No callbacks ran and the property store was empty.  The
+          ;; existing ASCII map remains valid until the next line.
+          (setq syntax-propertize--done (1+ end)
+                parse-sexp-lookup-properties nil
+                nelisp--syntax-propertize-limit (and (< end hi) (1+ end)))
+          t)))))
+
+(when (and (featurep 'elisp-mode) (fboundp 'nelisp--syntax-propertize-at))
+  (advice-add 'nelisp--syntax-propertize-at :before-until
+              #'emacs-syntax-table--plain-line)
+  ;; Capture the original rules before user code can replace them.
+  (setq emacs-syntax-table--elisp-propertizer
+        (symbol-function 'elisp-mode-syntax-propertize))
+  (eval-after-load 'python
+    '(setq emacs-syntax-table--python-propertizer python-syntax-propertize-function)))
 
 (provide 'nemacs-runtime-dump-reinit)

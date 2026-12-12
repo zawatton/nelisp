@@ -416,6 +416,7 @@ Like GNU `char-syntax' this ignores `syntax-table' text properties."
 (declare-function nelisp--syntax-pending-propertize "nelisp-stdlib-prelude" ())
 (declare-function nelisp--syntax-propertize-at "nelisp-stdlib-prelude" (pos))
 (defvar nelisp--syntax-propertize-limit)
+(defvar nelisp--syntax-plain-ascii)
 (defvar nelisp--chartab-lisp-epoch)
 
 (defvar emacs-syntax-table--parse-ascii-cache nil
@@ -1337,6 +1338,19 @@ Return the distance traveled, either zero or positive."
     "Move backward across chars in syntax classes SYNTAX, stopping at LIMIT.
 If SYNTAX starts with ^, skip classes absent from the rest of SYNTAX.
 Return the distance traveled, either zero or negative."
+    ;; The deletion may have invalidated the very character we are about
+    ;; to inspect.  Refresh before the skip primitive chooses its ASCII map.
+    (when (and parse-sexp-lookup-properties (boundp 'syntax-propertize--done)
+               (< syntax-propertize--done (point)) (stringp syntax)
+               (> (point) (point-min))
+               (or (null limit) (and (integerp limit) (< limit (point)))
+                   (and (markerp limit) (marker-position limit) (< limit (point))))
+               (fboundp 'nelisp--syntax-pending-propertize)
+               (nelisp--syntax-pending-propertize))
+      (let ((parse-sexp-lookup-properties t)
+            (nelisp--syntax-propertize-limit syntax-propertize--done)
+            (nelisp--syntax-plain-ascii nil))
+        (nelisp--syntax-propertize-at (1- (point)))))
     (emacs-syntax-table--skip-syntaxes nil syntax limit)))
 
 (provide 'emacs-syntax-table)
