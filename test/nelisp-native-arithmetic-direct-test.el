@@ -37,10 +37,19 @@
     ;; 48342b978 (Lisp-defined GNU primitives report as subrs) added the
     ;; nelisp--make-lisp-primitive, nelisp--lisp-primitive-p and
     ;; nelisp--lisp-primitive-name rows: 177 -> 180.  No other row changed.
+    ;; The 59ef84778 pin was 180 rows (9f1cd283...).  Before 9ea672d10,
+    ;; six rows were added (nelisp--nconc-tail, forward-word, compare-strings,
+    ;; copy-sequence, nelisp--md5-bytes, nelisp--unicode-property-ref) and
+    ;; twelve rows changed (memq, member, assq, puthash, remhash, make-string,
+    ;; concat, nelisp--native-substring, nelisp--casify-fast,
+    ;; nelisp--string-width-fast, nelisp--rx-exec, nelisp--exit-process),
+    ;; giving 186 rows / 1560dacd... at 9ea672d10^.
+    ;; 9ea672d10 added nelisp--sha256-raw and nelisp--pbkdf2-sha256: 186 -> 188.
+    ;; No other row changed in that commit.
     (should (eq (cadar table) :word))
-    (should (= (length table) 180))
+    (should (= (length table) 188))
     (should (equal (secure-hash 'sha256 (prin1-to-string (cdr table)))
-                   "9f1cd283dfd91bfd0e82a662e3be23f4582b72defffcf51d8b131c633d54eb1e"))))
+                   "56b9eeaf6f1445d2f2f8fff475b4df0260006de1d14ef5423b2a2a99a5c6fb65"))))
 (defun nelisp-arithmetic-direct-test--contains (tree node)
   (or (equal tree node)
       (and (consp tree)
