@@ -1,0 +1,211 @@
+selfgate-receipt v1
+status: FAIL
+tree: 0f072211650d0d7f1a64e55d7bfdf418ae63be26
+commit: fef94d867c00f2e4abfdc601ed1784b52e05c983
+base: 203a1d2e679981025ff6922e3a421e072621a102
+targets: fps pp20 jpl
+date: 2026-12-12T18:37Z
+ok vendor
+ok rust
+ok pins
+ok goldens (0 checked with GNU Emacs 31.1)
+FAIL par: rows failing that pass on the base: par-process-adaptive par-r96-dired-timestamps
+ok bare boot (bare-cl-subseq bare-compile-nelc bare-compile-neln)
+ok size (payload 12049916, base 12142181, delta -92265)
+ok unsafe (4 <= base 4)
+ok bcm fixture compiled with /workspace/nelisp-toolchain/emacs-31.1/bin/emacs-31.1
+FAIL ir: fa +0.32% (134991 vs 134562 Ir), limit +0.3%
+FAIL ir: cmdp +1.23% (13430947 vs 13268403 Ir), limit +0.3%
+FAIL ir: nclst +0.56% (2719987 vs 2704832 Ir), limit +0.3%
+FAIL ir: gcf +0.47% (549562439 vs 547017728 Ir), limit +0.3%
+FAIL ir: cmw +0.57% (228663753 vs 227371697 Ir), limit +0.3%
+FAIL ir: acw +2.99% (82604603 vs 80208316 Ir), limit +0.3%
+FAIL ir: rjp +9.94% (49218194 vs 44766888 Ir), limit +0.3%
+FAIL ir: acp +0.83% (168788311 vs 167402243 Ir), limit +0.3%
+FAIL ir: drd +0.63% (873700453 vs 868244537 Ir), limit +0.3%
+ir rows: mapc +0.00% la -0.02% vp +0.00% hp -0.08% sm -0.05% dv -0.01% fa +0.32% sl +0.00% pe -0.07% native-fx +0.00% df +0.01% rd +0.00% ri -0.00% sf -0.00% mc -0.00% bs -0.03% pp -14.27% fs +0.02% fl -4.34% jp +0.00% js +0.01% sk -0.39% cs +0.00% fw -0.01% bw -0.05% cap +0.00% wtb -0.00% blv -0.01% dfv +0.00% wlp +0.00% to -0.01% spp -0.01% cmps -0.13% csv +0.13% gcp -0.00% cup +0.00% ucj +0.00% pbs +0.00% pbb -0.00% ac +0.00% ap +0.00% cb +0.00% fx +0.00% sps -0.09% aca -0.06% apr +0.02% fne +0.05% smf +0.00% smg +0.00% dcl +0.06% dcl-eval +0.05% dcl-elc -0.07% tadd -0.00% tsub +0.00% cpt +0.01% cpl +0.00% cic -0.09% cob -0.00% rmj +0.00% rmj4 +0.00% rcj +0.03% pps -19.93% ppc -14.85% dvr +0.00% dcn +0.00% sfa +0.03% fss +0.05% fxw -0.08% tbi +0.02% fxi -0.01% ad +0.00% cdv +0.04% cdf +0.00% cdl -0.15% trl -0.16% rhk +0.00% efd -0.03% efh +0.00% ftr -11.25% dfr -3.55% sle +0.05% eld -0.44% cdr -0.00% md5l -0.01% maw +0.01% cmdp +1.23% fsx +0.01% mle +0.03% ld400 -0.26% ld1 -5.47% rqtr -0.40% ldsw -34.60% ldn1 -0.09% ncfib +0.06% nclst +0.56% gcf +0.47% gct +0.01% sbr +0.01% nas -0.20% prl +0.01% maw2 +0.01% cmw +0.57% acw +2.99% acf -0.01% rxb -0.91% rxc +0.05% rxf -0.00% rxk +0.00% rxe -0.01% rxl +0.00% rxm -0.00% rxd -0.00% rsr +0.07% rcjs +0.01% smd +0.01% gmd +0.00% rfc -0.00% rcjb -0.17% eth -7.90% etn -4.96% fth -9.58% fta -11.79% lfj -0.04% lfs +0.06% nccc -0.09% ram +0.00% rjp +9.94% acp +0.83% gcl -0.79% acpr -0.03% rcjl -0.00% tpf -19.49% drd +0.63% tpo +0.01% cts -0.00% kbm -1.00% oxh +0.04% oag -1.80% bcm -0.02% blr +0.00% blr150 +0.00% blw +0.00% ncml -0.00% stpr +0.02% stpa -0.01% md -0.02% ctw +0.02% oep -0.05% mle-enc -0.00% prw -0.05% bcom +0.03% fps -18.09% pp20 -27.48% jpl -26.10% jpt -3.29% ucl -1.93% 
+ir-table:
+  mapc	81137	81138	+0.00
+  la	60885	60874	-0.02
+  vp	1283	1283	+0.00
+  hp	1322	1321	-0.08
+  sm	11080	11075	-0.05
+  dv	8273	8272	-0.01
+  fa	134562	134991	+0.32
+  sl	1888	1888	+0.00
+  pe	443001	442701	-0.07
+  native-fx	3350	3350	+0.00
+  df	603052	603099	+0.01
+  rd	35890849576	35890883059	+0.00
+  ri	1841011657	1841004795	-0.00
+  sf	751545516	751544937	-0.00
+  mc	361342209	361340707	-0.00
+  bs	23510045	23502761	-0.03
+  pp	12239990	10493834	-14.27
+  fs	228845098	228887182	+0.02
+  fl	1065162133	1018973808	-4.34
+  jp	149650469	149653845	+0.00
+  js	84149045	84154951	+0.01
+  sk	773646703	770597121	-0.39
+  cs	14465	14465	+0.00
+  fw	38592	38588	-0.01
+  bw	38916	38897	-0.05
+  cap	765649	765650	+0.00
+  wtb	1440122	1440119	-0.00
+  blv	14497	14496	-0.01
+  dfv	12802	12802	+0.00
+  wlp	12039	12039	+0.00
+  to	7577	7576	-0.01
+  spp	11186	11185	-0.01
+  cmps	29722	29682	-0.13
+  csv	121423	121580	+0.13
+  gcp	40299	40298	-0.00
+  cup	46243	46243	+0.00
+  ucj	7915	7915	+0.00
+  pbs	659686	659691	+0.00
+  pbb	12546744	12546331	-0.00
+  ac	7041	7041	+0.00
+  ap	2046	2046	+0.00
+  cb	677	677	+0.00
+  fx	4000	4000	+0.00
+  sps	44389	44349	-0.09
+  aca	395087483	394864424	-0.06
+  apr	10706051	10707767	+0.02
+  fne	80204	80241	+0.05
+  smf	13044	13044	+0.00
+  smg	21169	21170	+0.00
+  dcl	1814590	1815589	+0.06
+  dcl-eval	2478261	2479483	+0.05
+  dcl-elc	93772815	93702857	-0.07
+  tadd	81507	81503	-0.00
+  tsub	79442	79442	+0.00
+  cpt	26100664	26102041	+0.01
+  cpl	18852756	18852847	+0.00
+  cic	9386800	9378524	-0.09
+  cob	380693316	380678608	-0.00
+  rmj	30609945	30610060	+0.00
+  rmj4	122383429	122385605	+0.00
+  rcj	6055243	6056975	+0.03
+  pps	22937710	18366198	-19.93
+  ppc	50548291	43044182	-14.85
+  dvr	19257	19257	+0.00
+  dcn	19351	19351	+0.00
+  sfa	158488	158530	+0.03
+  fss	436605	436823	+0.05
+  fxw	18000134	17986120	-0.08
+  tbi	16008828	16012003	+0.02
+  fxi	180447479	180436857	-0.01
+  ad	36184	36184	+0.00
+  cdv	124452	124502	+0.04
+  cdf	551655	551662	+0.00
+  cdl	125022892	124841383	-0.15
+  trl	253878243	253475730	-0.16
+  rhk	190350	190353	+0.00
+  efd	27333	27325	-0.03
+  efh	31469	31469	+0.00
+  ftr	117330	104125	-11.25
+  dfr	1026570	990119	-3.55
+  sle	1958128	1959047	+0.05
+  eld	15172778	15106676	-0.44
+  cdr	119006	119003	-0.00
+  md5l	42580472	42578314	-0.01
+  maw	47472303	47475853	+0.01
+  cmdp	13268403	13430947	+1.23
+  fsx	619421504	619493539	+0.01
+  mle	8256340	8258685	+0.03
+  ld400	23785420	23722660	-0.26
+  ld1	1221205	1154408	-5.47
+  rqtr	1507617994	1501576265	-0.40
+  ldsw	1515658	991226	-34.60
+  ldn1	3922015344	3918318227	-0.09
+  ncfib	165752820	165850417	+0.06
+  nclst	2704832	2719987	+0.56
+  gcf	547017728	549562439	+0.47
+  gct	225773139	225796645	+0.01
+  sbr	4572609	4573203	+0.01
+  nas	142629	142337	-0.20
+  prl	200352667	200365343	+0.01
+  maw2	47473202	47476428	+0.01
+  cmw	227371697	228663753	+0.57
+  acw	80208316	82604603	+2.99
+  acf	9012019	9010976	-0.01
+  rxb	9226	9142	-0.91
+  rxc	177012	177101	+0.05
+  rxf	46366	46365	-0.00
+  rxk	11859	11859	+0.00
+  rxe	9894	9893	-0.01
+  rxl	26216	26217	+0.00
+  rxm	1062614	1062601	-0.00
+  rxd	11277983	11277928	-0.00
+  rsr	164597638	164714943	+0.07
+  rcjs	69746	69751	+0.01
+  smd	17309	17310	+0.01
+  gmd	34335	34335	+0.00
+  rfc	1800640	1800581	-0.00
+  rcjb	7040538	7028344	-0.17
+  eth	64809	59687	-7.90
+  etn	228233	216906	-4.96
+  fth	268215	242519	-9.58
+  fta	137066	120908	-11.79
+  lfj	240588001	240496805	-0.04
+  lfs	1787690	1788842	+0.06
+  nccc	313517	313242	-0.09
+  ram	580389813	580393530	+0.00
+  rjp	44766888	49218194	+9.94
+  acp	167402243	168788311	+0.83
+  gcl	700745610	695185507	-0.79
+  acpr	29408551	29400873	-0.03
+  rcjl	189925207	189918171	-0.00
+  tpf	453285546	364947168	-19.49
+  drd	868244537	873700453	+0.63
+  tpo	614512622	614562858	+0.01
+  cts	39232	39231	-0.00
+  kbm	655426485	648853216	-1.00
+  oxh	4552028770	4554041396	+0.04
+  oag	451365376	443253763	-1.80
+  bcm	3759468	3758874	-0.02
+  blr	497	497	+0.00
+  blr150	497	497	+0.00
+  blw	631	631	+0.00
+  ncml	16676677	16676521	-0.00
+  stpr	13911	13914	+0.02
+  stpa	55658	55653	-0.01
+  md	18822	18819	-0.02
+  ctw	6227	6228	+0.02
+  oep	756019787	755623635	-0.05
+  mle-enc	68616	68614	-0.00
+  prw	195762165	195666924	-0.05
+  bcom	2715077	2715956	+0.03
+  fps	114719172	93966704	-18.09
+  pp20	2156211797	1563586032	-27.48
+  jpl	1871408591	1382959371	-26.10
+  jpt	196728038	190262454	-3.29
+  ucl	2875822425	2820447026	-1.93
+
+Environment notes for r122 (203a1d2e6)
+Ir per iteration for every flagged row, using the full untouched-base gate.
+row	stored	untouched base	candidate	vs control
+fa	134562	134996	134991	-0.004%
+cmdp	13268403	13430470	13430947	+0.004%
+nclst	2704832	2722546	2719987	-0.094%
+gcf	547017728	549733971	549562439	-0.031%
+cmw	227371697	228675725	228663753	-0.005%
+acw	80208316	82613443	82604603	-0.011%
+rjp	44766888	49212254	49218194	+0.012%
+acp	167402243	168794250	168788311	-0.004%
+drd	868244537	873522262	873700453	+0.020%
+All flagged rows also exceed the stored limit on r122. None exceeds control by 0.3%.
+par-r96-dired-timestamps differs on both builds and GNU 31.1 here. With equal
+timestamps, ls-lisp places alpha before zeta for -Alt, reversing for -Altr.
+par-process-adaptive failed in this run and passed in the previous full run.
+Ten paired repeats had two failures on r122 and zero on the candidate.
+The same mode-t defer reset error occurred on r122 in repeat 8.
+No observable syntax change intended. All 105 additional parse comparisons
+matched GNU 31.1 on both builds, including narrowing and multibyte ranges.
+Red check on r122, executing the measured workload twice in the positive arm
+row	stored	slowed
+fps	114719172	247913447
+pp20	2156211797	4317546252
+jpl	1871408591	3664459762
+jpt	196728038	384133191
+ucl	2875822425	5658054355
