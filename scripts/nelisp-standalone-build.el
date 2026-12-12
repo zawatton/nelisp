@@ -12949,6 +12949,38 @@ argument (reachability + in-arena bounds checks).")
                                                            (wf_argval args 0)
                                                            (wf_argval args 1))
                                             (mut-str-finalize sb sb) sb)))
+    ;; Raw 32-byte digest, as a unibyte string, of the STORED bytes of ARG0:
+    ;; a unibyte string hashes as its bytes 0-255; a multibyte string hashes
+    ;; as its internal UTF-8.  Non-strings signal wrong-type-argument.
+    ((:lit "nelisp--sha256-raw") :word .
+     (let* ((s (wf_arg_ptr args 0)))
+       (if (= (m5_string_tag_p (sexp-tag s)) 1)
+           (let ((sb (alloc-bytes 32 8)))
+             (seq (m5_make_builder sb 64 1)
+                  (m5_sha256_raw sb s)
+                  (mut-str-finalize sb sb) sb))
+         (nl_abi_fail (bf_wrong_type_stringp s) 0))))
+    ;; (nelisp--pbkdf2-sha256 PASSWORD SALT ITERATIONS DKLEN): RFC 8018
+    ;; PBKDF2 with HMAC-SHA256, all in native code.  PASSWORD/SALT hash as
+    ;; their stored bytes (see `nelisp--sha256-raw').
+    ((:lit "nelisp--pbkdf2-sha256") :word .
+     (let* ((p (wf_arg_ptr args 0)) (s (wf_arg_ptr args 1))
+            (iw (wf_arg_word args 2)) (dw (wf_arg_word args 3)))
+       (if (= (m5_string_tag_p (sexp-tag p)) 0)
+           (nl_abi_fail (bf_wrong_type_stringp p) 0)
+         (if (= (m5_string_tag_p (sexp-tag s)) 0)
+             (nl_abi_fail (bf_wrong_type_stringp s) 0)
+           (if (= (nl_val_tag iw) 2)
+               (if (= (nl_val_tag dw) 2)
+                   (let* ((iters (nl_word_payload iw)) (dklen (nl_word_payload dw)))
+                     (if (or (< iters 1) (or (< dklen 1) (> dklen 1024)))
+                         (nl_abi_fail (bf_args_out_of_range iw dw) 0)
+                       (let ((sb (alloc-bytes 32 8)))
+                         (seq (m5_make_builder sb (+ dklen 32) 1)
+                              (m5_pbkdf2 sb p s iters dklen)
+                              (mut-str-finalize sb sb) sb))))
+                 (nl_abi_fail (bf_wrong_type_fixnump dw) 0))
+             (nl_abi_fail (bf_wrong_type_fixnump iw) 0))))))
 ;; A copy of tag-5 string ARG0 with A-Z lowered and every other byte
     ;; kept, so char positions are unchanged; nil for any other string.
     ;; `search-forward' folds ASCII case by searching such a copy.
@@ -26818,6 +26850,248 @@ bytes are written into a fresh 8-byte buffer instead."
              (msg (alloc-bytes padlen 1)))
         (seq (m5_sha_copy_ptr msg src len)
              (m5_sha256_run ms msg len padlen))))
+    ;; ---- Raw-digest SHA-256 and PBKDF2-HMAC-SHA256 (vault KDF lane).
+    ;; The hex-only `m5_sha256_run' costs ~23 us per block, dominated by
+    ;; ~3000 small calls (`m5_sha_add' normalises both operands) and by the
+    ;; heap-resident round variables.  The `m5_sha_f*' family below keeps
+    ;; every addend as a signed-or-unsigned 32-bit value congruent mod 2^32,
+    ;; sums them in int64 and reduces once per assigned word (`m5_mod32').
+    ;; Same integer model as above: bit-ops are int32 (results sign-extend),
+    ;; so only `m5_mod32' ever sees a value that must become unsigned, and
+    ;; no literal >= 2^31 reaches a bit-op or `ptr-write-u64'.
+    (defun m5_mod32 (s k32)
+      ;; S is congruent to the wanted value mod 2^32 and > -2^35.
+      (let* ((p (+ s 34359738368)))
+        (- p (* (/ p k32) k32))))
+    (defun m5_sha_fch (e f g) (logxor g (logand e (logxor f g))))
+    (defun m5_sha_fmaj (a b c) (logior (logand a b) (logand c (logior a b))))
+    (defun m5_sha_iv (hbuf)
+      (seq
+       (ptr-write-u64 (+ hbuf 0) 0 (m5_big 27145 58983))
+       (ptr-write-u64 (+ hbuf 8) 0 (m5_big 47975 44677))
+       (ptr-write-u64 (+ hbuf 16) 0 (m5_big 15470 62322))
+       (ptr-write-u64 (+ hbuf 24) 0 (m5_big 42319 62778))
+       (ptr-write-u64 (+ hbuf 32) 0 (m5_big 20750 21119))
+       (ptr-write-u64 (+ hbuf 40) 0 (m5_big 39685 26764))
+       (ptr-write-u64 (+ hbuf 48) 0 (m5_big 8067 55723))
+       (ptr-write-u64 (+ hbuf 56) 0 (m5_big 23520 52505))
+       0))
+    (defun m5_sha_state_copy (dst src)
+      (seq
+       (ptr-write-u64 (+ dst 0) 0 (heap-read-u64 (+ src 0) 0))
+       (ptr-write-u64 (+ dst 8) 0 (heap-read-u64 (+ src 8) 0))
+       (ptr-write-u64 (+ dst 16) 0 (heap-read-u64 (+ src 16) 0))
+       (ptr-write-u64 (+ dst 24) 0 (heap-read-u64 (+ src 24) 0))
+       (ptr-write-u64 (+ dst 32) 0 (heap-read-u64 (+ src 32) 0))
+       (ptr-write-u64 (+ dst 40) 0 (heap-read-u64 (+ src 40) 0))
+       (ptr-write-u64 (+ dst 48) 0 (heap-read-u64 (+ src 48) 0))
+       (ptr-write-u64 (+ dst 56) 0 (heap-read-u64 (+ src 56) 0))
+       0))
+    ;; One compression.  W[0..15] must already sit in WBUF; HBUF is the
+    ;; chaining state, updated in place.  W[0..15] is left untouched.
+    (defun m5_sha_fblock (hbuf kbuf wbuf)
+      (let* ((k32 (m5_big 65536 0)) (i 16))
+        (seq
+         (while (< i 64)
+           (seq
+            (ptr-write-u64 (+ wbuf (* i 8)) 0
+              (m5_mod32 (+ (+ (m5_sha_s1 (heap-read-u64 (+ wbuf (* (- i 2) 8)) 0))
+                              (heap-read-u64 (+ wbuf (* (- i 7) 8)) 0))
+                           (+ (m5_sha_s0 (heap-read-u64 (+ wbuf (* (- i 15) 8)) 0))
+                              (heap-read-u64 (+ wbuf (* (- i 16) 8)) 0)))
+                        k32))
+            (setq i (+ i 1))))
+         (let* ((a (heap-read-u64 hbuf 0)) (b (heap-read-u64 (+ hbuf 8) 0))
+                (c (heap-read-u64 (+ hbuf 16) 0)) (d (heap-read-u64 (+ hbuf 24) 0))
+                (e (heap-read-u64 (+ hbuf 32) 0)) (f (heap-read-u64 (+ hbuf 40) 0))
+                (g (heap-read-u64 (+ hbuf 48) 0)) (h (heap-read-u64 (+ hbuf 56) 0))
+                (j 0))
+           (seq
+            (while (< j 64)
+              (let* ((t1 (+ (+ (+ h (m5_sha_bs1 e)) (+ (m5_sha_fch e f g) (heap-read-u64 (+ kbuf (* j 8)) 0)))
+                            (heap-read-u64 (+ wbuf (* j 8)) 0)))
+                     (t2 (+ (m5_sha_bs0 a) (m5_sha_fmaj a b c))))
+                (seq (setq h g) (setq g f) (setq f e) (setq e (m5_mod32 (+ d t1) k32))
+                     (setq d c) (setq c b) (setq b a) (setq a (m5_mod32 (+ t1 t2) k32))
+                     (setq j (+ j 1)))))
+            (ptr-write-u64 hbuf 0 (m5_mod32 (+ (heap-read-u64 hbuf 0) a) k32))
+            (ptr-write-u64 (+ hbuf 8) 0 (m5_mod32 (+ (heap-read-u64 (+ hbuf 8) 0) b) k32))
+            (ptr-write-u64 (+ hbuf 16) 0 (m5_mod32 (+ (heap-read-u64 (+ hbuf 16) 0) c) k32))
+            (ptr-write-u64 (+ hbuf 24) 0 (m5_mod32 (+ (heap-read-u64 (+ hbuf 24) 0) d) k32))
+            (ptr-write-u64 (+ hbuf 32) 0 (m5_mod32 (+ (heap-read-u64 (+ hbuf 32) 0) e) k32))
+            (ptr-write-u64 (+ hbuf 40) 0 (m5_mod32 (+ (heap-read-u64 (+ hbuf 40) 0) f) k32))
+            (ptr-write-u64 (+ hbuf 48) 0 (m5_mod32 (+ (heap-read-u64 (+ hbuf 48) 0) g) k32))
+            (ptr-write-u64 (+ hbuf 56) 0 (m5_mod32 (+ (heap-read-u64 (+ hbuf 56) 0) h) k32))
+            0)))))
+    ;; Append the SHA padding after LEN message bytes of MSG (PADLEN bytes
+    ;; allocated).  BITLEN is the total hashed bit count, which exceeds
+    ;; 8*LEN for an HMAC message behind a 64-byte key block.
+    (defun m5_sha_pad (msg len padlen bitlen)
+      (seq
+       (ptr-write-u8 msg len 128)
+       (m5_sha_zero msg (+ len 1) (- padlen 4))
+       (ptr-write-u8 msg (- padlen 4) (logand (/ bitlen 16777216) 255))
+       (ptr-write-u8 msg (- padlen 3) (logand (/ bitlen 65536) 255))
+       (ptr-write-u8 msg (- padlen 2) (logand (/ bitlen 256) 255))
+       (ptr-write-u8 msg (- padlen 1) (logand bitlen 255))
+       0))
+    ;; Compress every 64-byte block of padded MSG into HBUF (state in place).
+    (defun m5_sha_run_blocks (hbuf kbuf wbuf msg padlen)
+      (let* ((blk 0))
+        (seq
+         (while (< blk padlen)
+           (seq (m5_sha_fill_w_lo wbuf msg blk 0)
+                (m5_sha_fblock hbuf kbuf wbuf)
+                (setq blk (+ blk 64))))
+         0)))
+    ;; Push the first N bytes (N <= 32) of the big-endian state TBUF.
+    (defun m5_sha_emit_bytes (sb tbuf n)
+      (let* ((j 0))
+        (seq
+         (while (< j n)
+           (let* ((w (heap-read-u64 (+ tbuf (* (/ j 4) 8)) 0))
+                  (r (- j (* (/ j 4) 4)))
+                  (div (if (= r 0) 16777216 (if (= r 1) 65536 (if (= r 2) 256 1)))))
+             (seq (mut-str-push-byte sb (logand (/ w div) 255))
+                  (setq j (+ j 1)))))
+         0)))
+    ;; Write the first 32 state bytes to the raw buffer DST.
+    (defun m5_sha_state_to_ptr (dst hbuf)
+      (let* ((j 0))
+        (seq
+         (while (< j 32)
+           (let* ((w (heap-read-u64 (+ hbuf (* (/ j 4) 8)) 0))
+                  (r (- j (* (/ j 4) 4)))
+                  (div (if (= r 0) 16777216 (if (= r 1) 65536 (if (= r 2) 256 1)))))
+             (seq (ptr-write-u8 dst j (logand (/ w div) 255))
+                  (setq j (+ j 1)))))
+         0)))
+    ;; Raw SHA-256 of string HAY's stored bytes (unibyte: its bytes;
+    ;; multibyte: its internal UTF-8) pushed as 32 bytes onto builder MS.
+    (defun m5_sha256_raw (ms hay)
+      (let* ((len (m5_strlen hay))
+             (padlen (* (+ (/ (+ len 8) 64) 1) 64))
+             (msg (alloc-bytes padlen 1))
+             (kbuf (alloc-bytes 512 8))
+             (wbuf (alloc-bytes 512 8))
+             (hbuf (alloc-bytes 64 8)))
+        (seq (m5_sha_copy msg hay 0 len)
+             (m5_sha_pad msg len padlen (* len 8))
+             (m5_sha_init_k kbuf)
+             (m5_sha_iv hbuf)
+             (m5_sha_run_blocks hbuf kbuf wbuf msg padlen)
+             (m5_sha_emit_bytes ms hbuf 32))))
+    ;; Copy the 8 state words of HBUF into W[0..7] and pad W[8..15] for a
+    ;; 96-byte total (64-byte key block + 32-byte message).
+    (defun m5_pbkdf2_load_w (hbuf wbuf)
+      (let* ((j 0))
+        (seq
+         (while (< j 8)
+           (seq (ptr-write-u64 (+ wbuf (* j 8)) 0 (heap-read-u64 (+ hbuf (* j 8)) 0))
+                (setq j (+ j 1))))
+         (ptr-write-u64 (+ wbuf 64) 0 (m5_big 32768 0))
+         (ptr-write-u64 (+ wbuf 72) 0 0)
+         (ptr-write-u64 (+ wbuf 80) 0 0)
+         (ptr-write-u64 (+ wbuf 88) 0 0)
+         (ptr-write-u64 (+ wbuf 96) 0 0)
+         (ptr-write-u64 (+ wbuf 104) 0 0)
+         (ptr-write-u64 (+ wbuf 112) 0 0)
+         (ptr-write-u64 (+ wbuf 120) 0 768)
+         0)))
+    ;; HBUF <- outer HMAC hash of the inner digest held in HBUF.
+    (defun m5_pbkdf2_outer (hbuf kbuf wbuf ostate)
+      (seq (m5_pbkdf2_load_w hbuf wbuf)
+           (m5_sha_state_copy hbuf ostate)
+           (m5_sha_fblock hbuf kbuf wbuf)
+           0))
+    ;; One HMAC iteration on a 32-byte message held as words in HBUF.
+    (defun m5_pbkdf2_step (hbuf kbuf wbuf istate ostate)
+      (seq (m5_pbkdf2_load_w hbuf wbuf)
+           (m5_sha_state_copy hbuf istate)
+           (m5_sha_fblock hbuf kbuf wbuf)
+           (m5_pbkdf2_outer hbuf kbuf wbuf ostate)
+           0))
+    ;; State after compressing the 64-byte block BLK64 (key xor PAD) from IV.
+    (defun m5_pbkdf2_keystate (dst hbuf kbuf wbuf keyblk blk64 padbyte)
+      (let* ((j 0))
+        (seq
+         (while (< j 64)
+           (seq (ptr-write-u8 blk64 j (logxor (heap-read-u8 keyblk j) padbyte))
+                (setq j (+ j 1))))
+         (m5_sha_iv hbuf)
+         (m5_sha_fill_w_lo wbuf blk64 0 0)
+         (m5_sha_fblock hbuf kbuf wbuf)
+         (m5_sha_state_copy dst hbuf)
+         0)))
+    (defun m5_pbkdf2_xor_into (tbuf hbuf)
+      (let* ((j 0))
+        (seq
+         (while (< j 8)
+           (seq (ptr-write-u64 (+ tbuf (* j 8)) 0
+                  (m5_u (logxor (heap-read-u64 (+ tbuf (* j 8)) 0)
+                                (heap-read-u64 (+ hbuf (* j 8)) 0))))
+                (setq j (+ j 1))))
+         0)))
+    ;; Derive the ipad/opad chaining states of key PW into ISTATE/OSTATE.
+    (defun m5_pbkdf2_setup (pw plen istate ostate hbuf kbuf wbuf)
+      (let* ((ppad (* (+ (/ (+ plen 8) 64) 1) 64))
+             (keyblk (alloc-bytes 64 1))
+             (blk64 (alloc-bytes 64 1))
+             (pmsg (alloc-bytes ppad 1)))
+        (seq
+         (m5_sha_zero keyblk 0 64)
+         (if (> plen 64)
+             (seq (m5_sha_copy pmsg pw 0 plen)
+                  (m5_sha_pad pmsg plen ppad (* plen 8))
+                  (m5_sha_iv hbuf)
+                  (m5_sha_run_blocks hbuf kbuf wbuf pmsg ppad)
+                  (m5_sha_state_to_ptr keyblk hbuf))
+           (m5_sha_copy keyblk pw 0 plen))
+         (m5_pbkdf2_keystate istate hbuf kbuf wbuf keyblk blk64 54)
+         (m5_pbkdf2_keystate ostate hbuf kbuf wbuf keyblk blk64 92)
+         0)))
+    ;; T_BI into TBUF: U1 over MSG2 (salt || INT(BI)), then ITERS-1 chained
+    ;; iterations xored in.
+    (defun m5_pbkdf2_block (ctx msg2 padlen2 slen bi iters)
+      (let* ((it 1) (kbuf ctx) (wbuf (+ ctx 512)) (hbuf (+ ctx 1024))
+             (istate (+ ctx 1088)) (ostate (+ ctx 1152)) (tbuf (+ ctx 1216)))
+        (seq
+         (ptr-write-u8 msg2 slen (logand (/ bi 16777216) 255))
+         (ptr-write-u8 msg2 (+ slen 1) (logand (/ bi 65536) 255))
+         (ptr-write-u8 msg2 (+ slen 2) (logand (/ bi 256) 255))
+         (ptr-write-u8 msg2 (+ slen 3) (logand bi 255))
+         (m5_sha_state_copy hbuf istate)
+         (m5_sha_run_blocks hbuf kbuf wbuf msg2 padlen2)
+         (m5_pbkdf2_outer hbuf kbuf wbuf ostate)
+         (m5_sha_state_copy tbuf hbuf)
+         (while (< it iters)
+           (seq (m5_pbkdf2_step hbuf kbuf wbuf istate ostate)
+                (m5_pbkdf2_xor_into tbuf hbuf)
+                (setq it (+ it 1))))
+         0)))
+    ;; PBKDF2-HMAC-SHA256 (RFC 8018 5.2): DKLEN bytes pushed onto builder SB.
+    (defun m5_pbkdf2 (sb pw salt iters dklen)
+      (let* ((plen (m5_strlen pw))
+             (slen (m5_strlen salt))
+             (padlen2 (* (+ (/ (+ slen 12) 64) 1) 64))
+             (ctx (alloc-bytes 1280 8))
+             (kbuf ctx) (wbuf (+ ctx 512)) (hbuf (+ ctx 1024))
+             (istate (+ ctx 1088)) (ostate (+ ctx 1152)) (tbuf (+ ctx 1216))
+             (msg2 (alloc-bytes padlen2 1))
+             (nblocks (/ (+ dklen 31) 32))
+             (bi 1) (remaining dklen))
+        (seq
+         (m5_sha_init_k kbuf)
+         (m5_pbkdf2_setup pw plen istate ostate hbuf kbuf wbuf)
+         (m5_sha_copy msg2 salt 0 slen)
+         (m5_sha_pad msg2 (+ slen 4) padlen2 (* (+ 64 (+ slen 4)) 8))
+         (while (< bi (+ nblocks 1))
+           (seq
+            (m5_pbkdf2_block ctx msg2 padlen2 slen bi iters)
+            (m5_sha_emit_bytes sb tbuf (if (< remaining 32) remaining 32))
+            (setq remaining (- remaining 32))
+            (setq bi (+ bi 1))))
+         0)))
     ;; ---- m5_string_search: native substring search (byte compare, no
     ;; per-position allocation).  Backs `nelisp--string-search'; replaces the
     ;; interpreted O(n*m)-with-`substring'-allocation scans that dominate the
@@ -36076,7 +36350,7 @@ backtrace printer needed `m5_prin1' and its own transitive closure.")
       nelisp--intern-lookup nelisp--json-encode nelisp--native-runtime-contract-word
       nelisp--native-runtime-symbol-addr nelisp--native-subr-arity
       nelisp--native-subr-live-count nelisp--native-symbol-addr nelisp--record-expand
-      nelisp--push-captured nelisp--repr nelisp--set-use-elisp-apply nelisp--sha256
+      nelisp--push-captured nelisp--repr nelisp--set-use-elisp-apply nelisp--sha256 nelisp--sha256-raw
       nelisp--symbol-global-cell-p nelisp--syscall-lstat-buf nelisp--syscall-readlink
       nelisp--syscall-stat-buf nelisp--syscall-unshare nelisp--write-stderr-line
       nelisp--write-stdout-bytes nelisp-process-close-stdin
@@ -36137,7 +36411,7 @@ backtrace printer needed `m5_prin1' and its own transitive closure.")
     ((3 . 6)
       nelisp--native-subr-create)
     ((4 . 4)
-      nelisp--native-pin-copy-v2)
+      nelisp--native-pin-copy-v2 nelisp--pbkdf2-sha256)
     ((4 . many)
       make-byte-code)
     ((5 . 5)
@@ -41338,7 +41612,7 @@ value (matches the binary's M8 read+eval-loop driver)."
     "string-as-unibyte" "string-to-unibyte" "string-make-unibyte"
     "string-as-multibyte" "string-to-multibyte" "string-make-multibyte"
     "char-to-string" "string-to-char" "number-to-string" "string-to-number" "format"
-    "nelisp--repr" "nelisp--json-encode" "nelisp--sha256" "nelisp--sha256-bytes" "nelisp--string-search" "nelisp--string-search-chars" "nelisp--ascii-downcase" "nelisp--fx-run" "nelisp--arena-stats" "nelisp--gc-pressure" "garbage-collect"
+    "nelisp--repr" "nelisp--json-encode" "nelisp--sha256" "nelisp--sha256-bytes" "nelisp--sha256-raw" "nelisp--pbkdf2-sha256" "nelisp--string-search" "nelisp--string-search-chars" "nelisp--ascii-downcase" "nelisp--fx-run" "nelisp--arena-stats" "nelisp--gc-pressure" "garbage-collect"
     "nelisp--fmt-float" "nelisp--clear-string-bytes" "nelisp--string-mark-intervals" "nelisp--native-substring" "nelisp--native-format" "nelisp--equal-leaf" "nelisp--build-digest"
     "nelisp--debug-switch" "nelisp--gc-diag" "nelisp--arena-force-grow-smoke" "nelisp--size-census" "nelisp--arena-walk-verify"
     "nelisp--alloc-check-report"

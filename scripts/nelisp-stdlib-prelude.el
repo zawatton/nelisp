@@ -26776,6 +26776,9 @@ START and END select the text.  BINARY requests a unibyte digest."
     (unless (memq algorithm '(md5 sha1 sha224 sha256 sha384 sha512
                              sha3-224 sha3-256 sha3-384 sha3-512))
       (error "Invalid algorithm arg: %s" algorithm))
+    ;; BINARY sha256: the native raw digest, no hex round trip.
+    (if (and binary (eq algorithm 'sha256) (fboundp 'nelisp--sha256-raw))
+        (nelisp--sha256-raw text)
     (let ((digest
            (if (and (eq algorithm 'sha256) (fboundp 'nelisp--sha256))
                (nelisp--sha256 text)
@@ -26803,7 +26806,7 @@ START and END select the text.  BINARY requests a unibyte digest."
                              (setq result (substring out 0 width))))))
                    (when (file-exists-p tmp) (delete-file tmp)))
                  result)))))
-      (if binary (nelisp--secure-hash-hex-to-bytes digest) digest)))))
+      (if binary (nelisp--secure-hash-hex-to-bytes digest) digest))))))
 
 ;; Reserve the native function-mirror identity before EvalCtx creation.  The
 ;; optional JIT module replaces this source-only fallback when required.
