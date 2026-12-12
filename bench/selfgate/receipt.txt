@@ -185,3 +185,4 @@ ir-table:
   prw	195762165	204012959	+4.21
   bcom	2715077	2715943	+0.03
   mle-dec	816356	35265	-95.68
+coordinator-note: merged origin/lane/speed-base-r124 after this self-gate; ir-baseline.tsv resolved as a row union
