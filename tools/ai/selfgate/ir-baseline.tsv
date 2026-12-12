@@ -179,3 +179,5 @@ prw	1	195762165	verify
 bcom	24	2715077
 # Warm regexp workloads on untouched r122 (203a1d2e6), Callgrind 3.24.0.
 rxcj	20000	208301	verify
+rxla	20000	23329	verify
+rxsb	20	26186911	verify
