@@ -971,5 +971,42 @@ defcustom and defun evaluation."
       (setenv "HOME" home)
       (delete-directory directory t))))
 
+(defun selfgate-dired-500 (n)
+  "Create Dired buffers for a 500-file directory N times after warming."
+  (require 'dired)
+  (let ((directory (make-temp-file "selfgate-dired-" t))
+        (dired-listing-switches "-al")
+        (dired-use-ls-dired t))
+    (unwind-protect
+        (progn
+          (dotimes (i 500)
+            (write-region "" nil (expand-file-name (format "file-%03d" i)
+                                                   directory)
+                          nil 'silent))
+          (dotimes (_ (1+ n))
+            (let ((buffer (dired-noselect directory)))
+              (with-current-buffer buffer
+                (goto-char (point-min))
+                (unless (and (dired-goto-file (expand-file-name "file-499" directory))
+                             (equal (dired-get-filename 'no-dir) "file-499"))
+                  (error "Dired fixture lost its last filename")))
+              (kill-buffer buffer))))
+      (delete-directory directory t)))
+  (princ "IR-ROW-COMPLETE\n"))
+
+(defun selfgate-describe-variable (n)
+  "Render fill-column help N times after warming."
+  (require 'help-fns)
+  (let ((help-window-select nil)
+        (inhibit-message t))
+    (dotimes (_ (1+ n))
+      (describe-variable 'fill-column)
+      (with-current-buffer "*Help*"
+        (goto-char (point-min))
+        (unless (search-forward "Its value is" nil t)
+          (error "Describe-variable produced no value")))
+      (kill-buffer "*Help*")))
+  (princ "IR-ROW-COMPLETE\n"))
+
 (provide 'ir-rows)
 ;;; ir-rows.el ends here

@@ -42,6 +42,7 @@
 (declare-function native-elisp-load "emacs-cc-comp-2" (filename &optional late-load))
 
 (declare-function nelisp--rd-read-one "nelisp-stdlib-prelude" (string start end))
+(declare-function nelisp--rd-skip-ws "nelisp-stdlib-prelude" (string start end))
 (declare-function nelisp--read-all-from-string-native "nelisp-standalone"
                   (source &optional start end encoding))
 (declare-function nelisp--load-external-utf8-p "nelisp-standalone" (source))
@@ -1258,6 +1259,29 @@ scan unchanged."
           (setq count (+ count 1))
           (emacs-load--periodic-gc count)))
       last))
+
+  (defun emacs-load--source-shorthands (source start)
+    "Read SOURCE's file-local shorthand alist without applying other locals."
+    (let ((read-symbol-shorthands nil))
+      (save-match-data
+        (with-temp-buffer
+          (insert (emacs-load--reader-slice source start (length source)))
+          (alist-get 'read-symbol-shorthands
+                     (hack-local-variables--find-variables))))))
+
+  (defun emacs-load--eval-source-with-shorthands (source)
+    "Read and evaluate SOURCE using its active file-local shorthand alist."
+    (let* ((source (emacs-load--reader-slice source 0 (length source)))
+           (len (length source))
+           (pos 0)
+           (count 0)
+           (nelisp--load-file-local-specials nil))
+      (while (< (setq pos (nelisp--rd-skip-ws source pos len)) len)
+        (let ((result (read-from-string source pos)))
+          (setq pos (cdr result))
+          (nelisp--load-eval-one-form
+           (nelisp--load-rewrite-defalias-form (car result))))
+        (emacs-load--periodic-gc (setq count (1+ count))))))
 
   (defun nelisp--load-normalize-source-rewriting (source)
     "Return SOURCE normalized for native one-shot evaluation.
@@ -4392,22 +4416,31 @@ after-load forms, as GNU `load' does (lread.c build_load_history)."
           (if noerror nil
             (signal 'file-error (list "read error" resolved))))
          (compiled
-          (if (and (not noninteractive)
-                   (bound-and-true-p after-init-time)
-                   (bound-and-true-p native-comp-jit-compilation)
-                   (not (bound-and-true-p purify-flag))
-                   (not (bound-and-true-p load-no-native))
-                   (emacs-load--jit-backend-available-p)
-                   (string-suffix-p ".elc" resolved)
-                   ;; An explicit .elc request asks for bytecode only.
-                   (not (and requested (string-suffix-p ".elc" requested))))
-              (emacs-load--eval-jit-elc source resolved version)
-            (emacs-load--eval-elc source resolved version)))
+          (let ((read-symbol-shorthands nil))
+            (if (and (not noninteractive)
+                     (bound-and-true-p after-init-time)
+                     (bound-and-true-p native-comp-jit-compilation)
+                     (not (bound-and-true-p purify-flag))
+                     (not (bound-and-true-p load-no-native))
+                     (emacs-load--jit-backend-available-p)
+                     (string-suffix-p ".elc" resolved)
+                     ;; An explicit .elc request asks for bytecode only.
+                     (not (and requested (string-suffix-p ".elc" requested))))
+                (emacs-load--eval-jit-elc source resolved version)
+              (emacs-load--eval-elc source resolved version))))
          (t (nelisp--load-resolved-source source resolved)))))))
 
   (defun nelisp--load-resolved-source (source resolved)
     "Prepare and evaluate Lisp source read from RESOLVED."
-    (let* ((base (file-name-nondirectory resolved))
+    (let* ((read-symbol-shorthands
+            ;; GNU looks for its Local Variables line within the final
+            ;; 3000 characters. Allow up to six bytes per character here,
+            ;; since SOURCE can still be in the loader's byte representation.
+            (let ((start (max 0 (- (length source) 18000))))
+              (and (string-search "read-symbol-shorthands" source start)
+                   (fboundp 'hack-local-variables--find-variables)
+                   (emacs-load--source-shorthands source start))))
+           (base (file-name-nondirectory resolved))
            (splice
             (and (member base '("eieio-core.el" "cl-seq.el"))
                  (bound-and-true-p nelisp-bootstrap-bytecode-directory)
@@ -4448,7 +4481,8 @@ after-load forms, as GNU `load' does (lread.c build_load_history)."
            (source (if (not emacs-load--escaped-unicode-source-reader-native-p)
                        (emacs-load--rewrite-escaped-unicode-character-literals source)
                      source))
-           (artifact (and emacs-load-auto-native-compile
+           (artifact (and (not read-symbol-shorthands)
+                          emacs-load-auto-native-compile
                           (not (string-prefix-p "cc-" base))
                           (emacs-load--artifact-load-or-compile
                            resolved source))))
@@ -4495,7 +4529,9 @@ after-load forms, as GNU `load' does (lread.c build_load_history)."
                    " (pop nelisp--cc-replay-file-stack))"))))
         ;; Start with this file's history selected so GNU Lisp can push
         ;; directly onto current-load-list from the first form.
-        (let ((loader (nelisp--load-source-loader source))
+        (let ((loader (if read-symbol-shorthands
+                          #'emacs-load--eval-source-with-shorthands
+                        (nelisp--load-source-loader source)))
               (load-file-name resolved)
               (load-true-file-name resolved)
               (load-in-progress t)

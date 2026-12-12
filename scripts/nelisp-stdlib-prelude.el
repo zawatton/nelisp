@@ -16840,7 +16840,15 @@ Emacs's own default; nothing in this runtime overrides it per-buffer."))
 (unless (boundp 'fill-column)
   (defvar fill-column 70
     "Column beyond which automatic line-wrapping should happen.
-The global default is 70; assignment creates a buffer-local value."))
+It is used by filling commands, such as `fill-region' and `fill-paragraph',
+and by `auto-fill-mode', which see.
+See also `current-fill-column'.
+Interactively, you can set the buffer local value using \\[set-fill-column]."))
+
+;; GNU records this standard value in the cus-start preload.  Preserve
+;; the metadata even when the customization library is loaded on demand.
+(unless (get 'fill-column 'standard-value)
+  (put 'fill-column 'standard-value '(70)))
 
 (unless (fboundp 'current-column)
   (defun current-column ()
@@ -23164,6 +23172,48 @@ through the next unit separator.  Only file streams use the byte count."
 (when (fboundp 'nelisp--read-all-from-string-native)
   (defvar read-circle t))
 
+(defvar read-symbol-shorthands nil
+  "Alist of symbol-name prefixes and their replacements.
+File-local settings order the entries by decreasing prefix length.")
+
+(defun nelisp--shorthand-name (name)
+  "Expand the first matching prefix of NAME, at most once."
+  (let ((tail read-symbol-shorthands) (seen nil))
+    (catch 'expanded
+      (while (and (consp tail) (not (memq tail seen)))
+        (let ((pair (car tail)))
+          (when (and (consp pair) (stringp (car pair)) (stringp (cdr pair))
+                     (string-prefix-p (car pair) name))
+            (throw 'expanded (concat (cdr pair) (substring name (length (car pair)))))))
+        (push tail seen)
+        (setq tail (cdr tail)))
+      name)))
+
+(defun nelisp--shorthand-intern (name &optional array)
+  (let* ((longhand (nelisp--shorthand-name name))
+         (read-symbol-shorthands nil))
+    (intern longhand array)))
+
+(defun nelisp--shorthand-soft (name &optional array)
+  (let* ((longhand (nelisp--shorthand-name name))
+         (read-symbol-shorthands nil))
+    (intern-soft longhand array)))
+
+(defun nelisp--shorthand-unintern (name array)
+  (let* ((longhand (nelisp--shorthand-name name))
+         (read-symbol-shorthands nil))
+    (unintern longhand array)))
+
+(defun nelisp--rd-intern (name literal)
+  "Intern a symbol token NAME.  LITERAL is non-nil for the #_ escape."
+  (if (and read-symbol-shorthands
+           (or literal
+               (and (> (length name) 0)
+                    (memq (aref name 0) '(?^ ?* ?+ ?/ ?< ?= ?> ?_ ?| ?-))
+                    (string-match-p "\\`[\\^*+/<=>_|-]+\\'" name))))
+      (let ((read-symbol-shorthands nil)) (intern name))
+    (intern name)))
+
 (defun nelisp--rd-skip-ws (s i n)
   (let ((go t))
     (while go
@@ -24199,8 +24249,9 @@ from the top-level empty read that callers turn into `end-of-file' or nil."
                    end)))
           ((and (< (1+ i) n) (= (aref s (1+ i)) 95))
            (let* ((start (+ i 2)) (end (nelisp--rd-atom-end s start n))
-                  (symbol (intern (nelisp--rd-symbol-unescape
-                                   (substring s start end)))))
+                  (symbol (nelisp--rd-intern (nelisp--rd-symbol-unescape
+                                              (substring s start end))
+                                             (< start end))))
              (cons (if (= start end) symbol
                      (nelisp--rd-position-symbol symbol start)) end)))
           ;; GNU lread.c:3155-3211 and RE_record construct #s records;
@@ -24355,8 +24406,9 @@ from the top-level empty read that callers turn into `end-of-file' or nil."
            (cond
             ;; Keep the canonical sentinels.  `intern' on "nil" or "t"
             ;; can allocate a symbol that only looks like the sentinel.
-            ((string= raw-tok "nil") nil)
-            ((string= raw-tok "t") (nelisp--rd-position-symbol t i))
+            ((and (not read-symbol-shorthands) (string= raw-tok "nil")) nil)
+            ((and (not read-symbol-shorthands) (string= raw-tok "t"))
+             (nelisp--rd-position-symbol t i))
             ((nelisp--rd-numeric-token-p raw-tok)
              ;; Doc 190 Phase A: route decimal integers through the
              ;; bignum-aware native reader.  Floats use string-to-number.
@@ -24369,7 +24421,7 @@ from the top-level empty read that callers turn into `end-of-file' or nil."
                      (string-to-number digits)))
                (string-to-number raw-tok)))
             (t (nelisp--rd-position-symbol
-                (intern (nelisp--rd-symbol-unescape raw-tok)) i)))
+                (nelisp--rd-intern (nelisp--rd-symbol-unescape raw-tok) nil) i)))
            e)))))))
 
 ;; ---- `read' stream dispatch beyond a plain string (GNU parity) -------
@@ -24503,7 +24555,8 @@ are reported the way GNU does, and the rest takes `read-from-string'."
                              nelisp--rd-hint
                            (setq nelisp--rd-hint (cons full (cons 0 (cons 0 0))))))))
          (end len)
-         (r (and read-circle (not nelisp--rd-positioning) (<= start end)
+         (r (and read-circle (not read-symbol-shorthands)
+                 (not nelisp--rd-positioning) (<= start end)
                  (fboundp 'nelisp--read-all-from-string-native)
                  (nelisp--read-all-from-string-native
                   full
@@ -24653,7 +24706,8 @@ Return (OBJECT . INDEX), where INDEX is the next character position."
       (let ((base (or start 0)) len)
         (if (and (null end) (stringp string) (fixnump base) (>= base 0)
                  (<= base (setq len (length string))))
-            (or (and read-circle (fboundp 'nelisp--read-all-from-string-native)
+            (or (and read-circle (not read-symbol-shorthands)
+                     (fboundp 'nelisp--read-all-from-string-native)
                      (nelisp--read-all-from-string-native string base len))
                 (nelisp--read-from-string-fallback string base len))
           (nelisp--check-string string)
@@ -24671,7 +24725,7 @@ Return (OBJECT . INDEX), where INDEX is the next character position."
               (when (< base 0)
                 (signal 'args-out-of-range (list string start end))))
             (let ((limit (if end (if (< end 0) (+ len end) end) len)))
-              (or (and read-circle (<= base limit)
+              (or (and read-circle (not read-symbol-shorthands) (<= base limit)
                        (fboundp 'nelisp--read-all-from-string-native)
                        (nelisp--read-all-from-string-native string base limit))
                   (nelisp--read-from-string-fallback string base limit)))))))))

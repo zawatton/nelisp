@@ -175,3 +175,6 @@ md	2000	18824	verify
 ctw	10000	6227	verify
 oep	1	755545864	window
 mle-enc	1000	68583	verify
+# Warm r120 controls on CPU 22 in the same lane tree, with matched vendor bytecode and LC_ALL=C.
+dired-500	4	1021482892	verify
+describe-variable	8	247935925	verify

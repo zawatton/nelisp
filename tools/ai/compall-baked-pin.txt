@@ -161,3 +161,8 @@ emacs-syntax-table--skip-syntaxes
 emacs-syntax-table--parse-interval
 emacs-syntax-table--parse-comment-action
 emacs-syntax-table--parse-ascii-run
+
+# Quiet directory listings
+emacs-dired-listing--put-offsets
+emacs-dired-listing--annotation-plan
+emacs-dired-listing--decode-plan

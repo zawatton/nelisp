@@ -144,9 +144,9 @@ Slots:
       (nelisp--record-set ext 3 value)
     (setf (emacs-buffer--ext-text-props ext) value)))
 
-(defun emacs-buffer--increment-ext-modified-tick (ext)
+(defun emacs-buffer--increment-ext-modified-tick (ext &optional count)
   "Increment EXT's property modification tick without generalized-place work."
-  (let ((value (1+ (emacs-buffer--ext-modified-tick ext))))
+  (let ((value (+ (emacs-buffer--ext-modified-tick ext) (or count 1))))
     (if (fboundp 'nelisp--record-set)
         (nelisp--record-set ext 4 value)
       (setf (emacs-buffer--ext-modified-tick ext) value))))
@@ -433,10 +433,11 @@ this bridge when a public wrapper is installed."
   (make-hash-table :test 'eq :weakness 'key)
   "Native buffer owner to (TEXT-TICK . PROPERTY-DELTA) before a property edit.")
 
-(defun emacs-buffer--native-property-mutation-committed (buffer changed)
+(defun emacs-buffer--native-property-mutation-committed (buffer changed &optional count)
   "Record a successful native property mutation on BUFFER.
 CHANGED says whether the property mapping changed, as GNU's modified tick
-does.  Native intervals are authoritative, so this does not mirror them."
+does.  COUNT is the number of committed changes, defaulting to one.
+Native intervals are authoritative, so this does not mirror them."
   (let* ((ext (emacs-buffer--ensure-text-property-ext buffer))
          (base (emacs-buffer--ext-base-buffer ext))
          (owner-ext (if base (emacs-buffer--ensure-text-property-ext base) ext)))
@@ -445,7 +446,7 @@ does.  Native intervals are authoritative, so this does not mirror them."
     (when (and (not (eq owner-ext ext))
                (emacs-buffer--ext-text-props owner-ext))
       (emacs-buffer--set-ext-text-props owner-ext nil))
-    (emacs-buffer--increment-ext-modified-tick ext)
+    (emacs-buffer--increment-ext-modified-tick ext count)
     (when changed
       (let* ((owner (or base buffer))
              (tick (nelisp-buffer-tick owner))
@@ -453,7 +454,7 @@ does.  Native intervals are authoritative, so this does not mirror them."
              (delta (emacs-buffer--ext-property-delta owner-ext)))
         (unless (and snapshot (= (car snapshot) tick))
           (puthash owner (cons tick delta) emacs-buffer--native-char-tick-snapshots))
-        (setf (emacs-buffer--ext-property-delta owner-ext) (1+ delta)))
+        (setf (emacs-buffer--ext-property-delta owner-ext) (+ delta (or count 1))))
       (setq emacs-buffer--char-props-seen t))
     nil))
 

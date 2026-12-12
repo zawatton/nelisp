@@ -4702,11 +4702,18 @@ non-nil; the caller owns `nlre--last-buffer' and restoring match data."
           t)
       (let* ((wb (max pmin (1- base)))
              (span first)
+             ;; The matcher only needs the text unless syntax properties
+             ;; can affect a boundary. Match-string reads the live buffer.
+             (read-window
+              (if (and (eq nlre--buffer-substring-function #'buffer-substring)
+                       (not (bound-and-true-p parse-sexp-lookup-properties)))
+                  #'buffer-substring-no-properties
+                nlre--buffer-substring-function))
              (cap (min limit (+ base span)))
              (result nil) (done nil))
         (while (not done)
           (let* ((last (>= cap limit))
-                 (text (funcall nlre--buffer-substring-function wb (min pmax (1+ cap))))
+                 (text (funcall read-window wb (min pmax (1+ cap))))
                  (nlre--cap-track (not last))
                  (nlre--cap-refused nil)
                  (hit (if at-point
