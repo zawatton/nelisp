@@ -16216,13 +16216,37 @@ Return nil when the caller must take the ordinary validation path."
                (tree (nelisp-buffer-overlays buffer))
                (single (and tree (= (nelisp-itree-size tree) 1)
                             (nelisp-itree-root tree)))
-               (first nil) (last nil) (single-value nil))
+               (first nil) (last nil) (single-value nil)
+               (boundary nil))
           (when single
             (nelisp-itree--inherit (nelisp-itree-otick tree) single)
             (setq first (nelisp-itn-begin single) last (nelisp-itn-end single))
             (when (< first last)
               (setq single-value (nelisp-ov--get (nelisp-itn-ov single) prop))))
+          ;; On overlay-only text the first relevant start is a change
+          ;; if POSITION is uncovered.  Otherwise a lone covering overlay
+          ;; changes at its end.  Inspect that endpoint too: an adjacent
+          ;; overlay may continue the same value.  For competing overlays
+          ;; leave priority resolution to the general walk below.
+          (when (and tree (not backward) (null root) (null single)
+                     (< position stop))
+            (let (cursor pending tick low high left node covered)
+              (setq boundary stop)
+              (nelisp-ov--scan tree position stop
+                               (cursor pending tick low high left node)
+                (when (and (< (nelisp-itn-begin node) (nelisp-itn-end node))
+                           (nelisp-ov--get (nelisp-itn-ov node) prop))
+                  (cond
+                   (covered
+                    (setq boundary nil cursor nil pending nil))
+                   ((> (nelisp-itn-begin node) position)
+                    (setq boundary (nelisp-itn-begin node) cursor nil pending nil))
+                   (t
+                    (setq covered t
+                          boundary (min stop (nelisp-itn-end node))
+                          high (min stop (1+ boundary)))))))))
           (cond
+           (boundary boundary)
            ((if backward (<= position stop) (>= position stop)) stop)
            ((or (null tree) (and single (null single-value)))
             (if (null root)
@@ -16259,7 +16283,7 @@ Return nil when the caller must take the ordinary validation path."
                           (if backward
                               (nelisp--tp-scan-back root (1- position) 1 edge lo t prop)
                             (nelisp--tp-scan-fwd root (1- position) 1 edge hi t prop)))))
-                  (if (or (/= change edge) (= edge stop))
+                  (if (or (not (= change edge)) (= edge stop))
                       (setq result change)
                     (setq position edge sample (if backward (1- edge) edge)
                           overlay-value (if single
