@@ -175,3 +175,7 @@ md	2000	18824	verify
 ctw	10000	6227	verify
 oep	1	755545864	window
 mle-enc	1000	68583	verify
+# Replacement and Occur, r120 with GNU 31.1 vendor bytecode in the lane tree.
+# Use the minimum observed in the r120 control for the strict improvement check.
+perform-replace	3	175103956	verify
+occur	3	246993956	verify

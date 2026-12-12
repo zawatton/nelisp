@@ -3850,28 +3850,85 @@ EAGER permits a first-search snapshot."
           (setq nlre--nat-window-width-memo (cons program answer))
           answer)))))
 
+(defvar nlre--nat-forward-windows (make-hash-table :test 'eq :weakness 'key)
+  "The last buffer's native search window: [TICK ORIGIN VALID-START END TEXT].
+ORIGIN maps offset zero to a position and may precede point-min after edits.
+A weak key lets the text go when its buffer is reclaimed.")
+
+(defun nlre--remember-forward-window (buffer window)
+  "Store WINDOW as the last native search window, owned by BUFFER."
+  (unless (gethash buffer nlre--nat-forward-windows)
+    (clrhash nlre--nat-forward-windows))
+  (puthash buffer window nlre--nat-forward-windows)
+  window)
+
+(defun nlre--retain-forward-window (buffer old-tick from to new-length)
+  "Retain the unedited suffix of BUFFER's search window after a replacement."
+  (let ((window (gethash buffer nlre--nat-forward-windows)))
+    ;; The first search in a large unrestricted buffer can use its whole
+    ;; text. Keep that subject too, before the next search asks for a copy.
+    (unless (and window
+                 (eql (aref window 0) old-tick) (< to (aref window 3)))
+      (let ((whole (aref buffer 15)))
+        (when (and whole (eql (car whole) old-tick)
+                   (eq nlre--last-buffer buffer)
+                   (or (not case-fold-search)
+                       (= (length (cdr whole)) (string-bytes (cdr whole)))))
+          (setq window (nlre--remember-forward-window
+                        buffer (vector old-tick 1 1
+                                       (1+ (length (cdr whole))) (cdr whole)))))))
+    (when (and window
+               (eql (aref window 0) old-tick) (< to (aref window 3)))
+      (let* ((new-end (+ from new-length))
+             (delta (- new-end to)))
+        (aset window 0 (aref buffer 11))
+        (aset window 1 (+ (aref window 1) delta))
+        (aset window 2 (max new-end (+ (aref window 2) delta)))
+        (aset window 3 (+ (aref window 3) delta))))))
+
 (defun nlre--nat-bsearch-window (entry buffer point limit regexp noerror)
-  "Search a buffer that changed since its snapshot using bounded native windows."
+  "Search BUFFER using its prepared fixed-width native ENTRY.
+Only programs without assertions can use subject windows with clipped edges."
   (let ((width (nlre--nat-window-width (car entry))))
-    (if (or (null width) (> point limit)
-            (and case-fold-search (nlre--current-translate-table)))
+    (if (or (null width) (> point limit))
         t
-      (let ((start point) (end point) result)
+      (let ((start point) (end point) (origin point)
+            (span nlre--window-first)
+            (tick (aref buffer 11)) result)
         (while (and (null result) (<= (+ start width) limit))
-          (setq end (min limit (+ start width nlre--window-first)))
-          (let ((text (buffer-substring-no-properties start end))
-                (length (- end start)))
-            (setq result (nlre--nat-run entry text 0 length nil length)))
+          (let ((window (gethash buffer nlre--nat-forward-windows)))
+            (unless (and window
+                         (eql (aref window 0) tick)
+                         (<= (aref window 2) start)
+                         (<= (+ start width) (aref window 3)))
+              (let ((ceiling (min limit (+ start width span))))
+                (setq window (nlre--remember-forward-window
+                              buffer (vector tick start start ceiling
+                                             (nelisp-buffer-substring start ceiling buffer))))))
+            (setq end (min limit (aref window 3))
+                  origin (aref window 1))
+            (let ((text (aref window 4)))
+              (setq result
+                    (if (and case-fold-search (nlre--search-translate-table regexp text))
+                        (progn
+                          ;; A large window may include characters whose fold
+                          ;; needs the fallback. Do not carry it into later edits.
+                          (remhash buffer nlre--nat-forward-windows)
+                          t)
+                      (nlre--nat-run entry text (- start origin) (- end origin)
+                                     nil (length text))))))
           ;; Restart with the positions that lack a full match-width window.
-          (unless result (setq start (1+ (- end width)))))
+          (unless result
+            (setq start (1+ (- end width))
+                  span (min (* 4 span) (* 16 nlre--window-first)))))
         (cond
          ((eq result t) t)
          (result
-          (nlre--nat-publish (cdr entry) start)
-          ;; A recheck at the match start can use the normal bounded search
-          ;; without asking the next lookup to materialize the full text.
-          (setq nlre--last-buffer buffer nlre--nat-seen nil)
-          (let ((next (+ start (aref nlre--nat-caps 1))))
+          (let ((next (+ origin (aref nlre--nat-caps 1))))
+            (nlre--nat-publish (cdr entry) origin)
+            ;; Keep local rechecks on the window rather than snapshotting
+            ;; the full text on the next lookup.
+            (setq nlre--last-buffer buffer nlre--nat-seen nil)
             (aset buffer 12 (unless (= next (1+ (aref buffer 13))) next))
             next))
          ((null noerror) (signal 'search-failed (list regexp)))
@@ -3888,7 +3945,7 @@ EAGER permits a first-search snapshot."
             ;; GNU checks the bound before compiling even a bad regexp.
             (and bound (or (not (integerp bound))
                            (< bound (or (aref b 12) (1+ (aref b 13)))))))
-        t
+        (nlre--nat-bsearch-restricted b regexp bound noerror literal)
       (let ((entry
              (cond
               (literal
@@ -3919,12 +3976,7 @@ EAGER permits a first-search snapshot."
                  (lim (if bound (min bound pmax) pmax))
                  (text (nlre--nat-forward-text b regexp entry pt lim)))
             (if (null text)
-                ;; A literal search can continue in windows after an edit.
-                ;; Retrying as a quoted regexp can copy the entire buffer.
-                (if (and (> pt 1)
-                         (or literal (= (aref (car entry) (* 4 nlre--nat-header)) 9)))
-                    (nlre--nat-bsearch-window entry b pt lim regexp noerror)
-                  t)
+                (nlre--nat-bsearch-window entry b pt lim regexp noerror)
               (let ((r (progn
                          (unless (= 0 (logand (aref (car entry) 8) 16)) (nlre--nat-syn-ensure))
                          (nlre--nat-run-buffer entry b text (1- pt) (1- lim) nil))))
@@ -3940,6 +3992,31 @@ EAGER permits a first-search snapshot."
                   (let ((np (1+ (aref nlre--nat-caps 1))))
                     (aset b 12 (if (= np (1+ blen)) nil np))
                     np))))))))))))
+
+(defun nlre--nat-bsearch-restricted (buffer regexp bound noerror literal)
+  "Try the fixed-width window when BUFFER is narrowed or BOUND is a marker."
+  (cond
+   ((or (null buffer) (not (stringp regexp)) search-spaces-regexp
+        (not (or (eq nlre--nat-layout t) (nlre--nat-layout-ok buffer))))
+    t)
+   ((not (or (aref buffer 7) (aref buffer 8)))
+    (if (markerp bound)
+        (nlre--nat-bsearch regexp (marker-position bound) noerror literal)
+      t))
+   (t
+    (let* ((point (or (aref buffer 12) (1+ (aref buffer 13))))
+           (last (or (aref buffer 8) (1+ (aref buffer 14))))
+           (bound (if (markerp bound) (marker-position bound) bound)))
+      (if (and bound (or (not (integerp bound)) (< bound point)))
+          t
+        (let* ((fold (and case-fold-search t))
+               (entry (if literal
+                          (and (> (length regexp) 0) (nlre--nat-program regexp fold t))
+                        (nlre--nat-program-syn regexp fold))))
+          (if entry
+              (nlre--nat-bsearch-window entry buffer point
+                                       (if bound (min bound last) last) regexp noerror)
+            t)))))))
 
 (defun nlre--nat-looking-at (regexp)
   "Match a single literal directly at point, otherwise try the native program."
@@ -4482,6 +4559,27 @@ of STRING.  Sets `nlre--match-data' as usual."
       (vector (cons (ash caps -31) (logand caps #x7fffffff)))
     caps))
 
+(defun nlre--adjust-replacement-caps (from to new-end)
+  "Adjust the current match registers after replacing FROM..TO up to NEW-END."
+  (let* ((caps (nlre--caps-vector nlre--last-caps))
+         (delta (- new-end to))
+         (adjusted nil))
+    (dotimes (i (length caps))
+      (let ((span (aref caps i)))
+        (when span
+          (let* ((start (car span))
+                 (end (cdr span))
+                 (new-start (cond ((<= start from) start)
+                                  ((>= start to) (+ start delta))
+                                  (t from)))
+                 (new-finish (cond ((>= end to) (+ end delta))
+                                   ((> end from) from)
+                                   (t end))))
+            (unless (and (= start new-start) (= end new-finish))
+              (unless adjusted (setq adjusted (copy-sequence caps)))
+              (aset adjusted i (cons new-start new-finish)))))))
+    (when adjusted (setq nlre--last-caps adjusted))))
+
 (defun nlre-match-beginning (n)
   (unless (fixnump n)
     (signal 'wrong-type-argument (list 'fixnump n)))
@@ -4548,14 +4646,19 @@ of STRING.  Sets `nlre--match-data' as usual."
                    (setq n (1- n))
                    (let ((span (aref caps n)))
                      (setq out (cons (car span) (cons (cdr span) out))))))
-             (let ((i 0))
-               (while (< i n)
-                 (let ((span (aref caps i)))
-                   (dolist (pos (if span (list (car span) (cdr span)) '(nil nil)))
-                     (setq out (cons (and pos (set-marker (make-marker) pos nlre--last-buffer))
-                                     out))))
-                 (setq i (1+ i))))
-             (setq out (nreverse out)))
+             (if (and (fboundp 'nelisp--match-data-markers)
+                      (nelisp-buffer-p nlre--last-buffer))
+                 (setq out (nelisp--match-data-markers caps n nlre--last-buffer))
+               ;; This library can also be loaded over the host's buffers.
+               (while (> n 0)
+                 (setq n (1- n))
+                 (let ((span (aref caps n)))
+                   (setq out
+                         (if span
+                             (cons (set-marker (make-marker) (car span) nlre--last-buffer)
+                                   (cons (set-marker (make-marker) (cdr span) nlre--last-buffer)
+                                         out))
+                           (cons nil (cons nil out))))))))
            (nlre--reuse-list reuse out)))
         (t nil)))))
 

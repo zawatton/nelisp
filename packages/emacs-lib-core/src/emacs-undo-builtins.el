@@ -42,11 +42,15 @@
 (when (emacs-undo-builtins--install-function-p 'undo)
   (defalias 'undo #'emacs-undo-undo))
 
+(defvar emacs-undo-builtins--boundary-point nil
+  "Buffer and position at the most recent explicit undo boundary.")
+
 (when (emacs-undo-builtins--install-function-p 'undo-boundary)
   (defun undo-boundary ()
     "Separate preceding changes from subsequent undo information.
-Do nothing when undo is disabled, the history is empty, or its head
-already is a boundary.  Return nil."
+Remember point for the first edit in the next undo group.  Return nil."
+    (unless (eq buffer-undo-list t)
+      (setq emacs-undo-builtins--boundary-point (cons (current-buffer) (point))))
     (when (and (consp buffer-undo-list) (car buffer-undo-list))
       (unless (local-variable-p 'buffer-undo-list)
         (make-local-variable 'buffer-undo-list))

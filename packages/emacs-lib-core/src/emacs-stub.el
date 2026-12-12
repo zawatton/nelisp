@@ -1061,7 +1061,36 @@ restore the committed prefix and the untouched old suffix before signaling."
                                   (cons (car third) (car fourth))))
                   (second (vector (cons (car list) (car second)))))
             nlre--last-buffer nil))
-     (t (emacs-stub--set-match-data-normalize list reseat)))))
+     (t (emacs-stub--set-match-data-from-list list reseat)))))
+
+(defun emacs-stub--set-match-data-from-list (data reseat)
+  "Restore DATA from live short marker lists or use the general normalizer."
+  (unless
+      (and (not reseat) emacs-stub--set-match-data-capture-owner
+           (eq emacs-stub--set-match-data-spine-owner
+               emacs-stub--set-match-data-capture-owner)
+           (let* ((second (cdr-safe data))
+                  (third (cdr-safe second))
+                  (fourth (cdr-safe third)))
+             (when (and (consp second)
+                        (or (null third) (and (consp fourth) (null (cdr fourth)))))
+               (let* ((start (car data))
+                      (end (car second))
+                      (sub-start (car third))
+                      (sub-end (car fourth))
+                      (buffer (and (nelisp-marker-p start) (aref start 1))))
+                 (when (and buffer (nelisp-marker-p end) (eq buffer (aref end 1))
+                            (or (null third)
+                                (and (nelisp-marker-p sub-start) (nelisp-marker-p sub-end)
+                                     (eq buffer (aref sub-start 1))
+                                     (eq buffer (aref sub-end 1)))))
+                   (let ((whole (cons (aref start 2) (aref end 2))))
+                     (setq nlre--last-caps
+                           (if third (vector whole (cons (aref sub-start 2) (aref sub-end 2)))
+                             (vector whole))
+                           nlre--last-buffer buffer))
+                   t)))))
+    (emacs-stub--set-match-data-normalize data reseat)))
 
 (defun emacs-stub--set-match-data-normalize (list reseat)
   "Normalize general match data LIST, preserving GNU's partial error semantics."

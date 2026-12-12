@@ -852,10 +852,13 @@ collected ones with (OVERLAY t START END LENDEL)."
               (funcall (car list) ov nil start end))
             (setq list (cdr list))))))))
 
-(defun emacs-buffer-builtins--public-change (beg end new-length thunk &optional property-change)
+(defun emacs-buffer-builtins--public-change
+    (beg end new-length thunk &optional property-change start-marker)
   "Run THUNK, one primitive change of BEG..END inserting NEW-LENGTH chars,
 with GNU's modification notifications in GNU's order.  THUNK runs with
-`inhibit-modification-hooks' t, so inner layers do not notify again."
+`inhibit-modification-hooks' t, so inner layers do not notify again.
+For a replacement, START-MARKER tracks BEG through before-change hooks.
+Pass the resulting bounds to THUNK and detach START-MARKER before editing."
   (let ((overlays (nelisp-buffer-overlays nelisp--current-buffer))
         (old-length (- end beg)))
     (when (nelisp-buffer-text-properties nelisp--current-buffer)
@@ -877,6 +880,12 @@ with GNU's modification notifications in GNU's order.  THUNK runs with
               (run-hook-with-args 'before-change-functions beg end))
             (when overlays
               (emacs-buffer-builtins--report-overlay-modification beg end nil))))
+        (when start-marker
+          (setq beg (max (point-min) (marker-position start-marker))
+                end (min (point-max) (+ beg old-length))
+                old-length (- end beg)
+                size (buffer-size))
+          (set-marker start-marker nil))
         ;; A before-change function can change the text or narrowing.
         ;; Property commits use the original bounds, which must still fit.
         (when (and property-change
@@ -885,7 +894,8 @@ with GNU's modification notifications in GNU's order.  THUNK runs with
                      (with-current-buffer buffer
                        (or (< beg (point-min)) (> end (point-max))))))
           (signal 'args-out-of-range (list beg end)))
-        (prog1 (let ((inhibit-modification-hooks t)) (funcall thunk))
+        (prog1 (let ((inhibit-modification-hooks t))
+                 (if start-marker (funcall thunk beg end) (funcall thunk)))
           (if (and combine-after-change-calls (null before-change-functions)
                    (not (nelisp-buffer-overlays nelisp--current-buffer)))
               (progn
@@ -935,6 +945,98 @@ property intervals and no pending insert hooks."
                  (null emacs-buffer-builtins--interval-insert-in-front-hooks)
                  (null (nelisp-buffer-overlays nelisp--current-buffer))))
         (null (nelisp-buffer-text-properties nelisp--current-buffer))))
+
+(defun emacs-buffer-builtins--replace-peer-position (pos from to delta advance)
+  "Relocate a shared buffer position across FROM..TO by DELTA.
+At an insertion boundary ADVANCE distinguishes a restriction's end."
+  (cond ((> pos to) (+ pos delta))
+        ((< pos from) pos)
+        ((= from to) (if advance (+ pos delta) pos))
+        ((= pos to) (+ pos delta))
+        (t from)))
+
+(defun emacs-buffer-builtins--replace-peers (buffer from to new-length peers)
+  "Publish a replacement in BUFFER and adjust its PEERS."
+  (let ((delta (- (+ from new-length) to)))
+    (dolist (entry peers)
+      (let* ((peer (car entry))
+             (lo (nelisp-buffer-narrow-start peer))
+             (hi (nelisp-buffer-narrow-end peer)))
+        (setf (nelisp-buffer-pend peer)
+              (emacs-buffer-builtins--replace-peer-position
+               (cdr entry) from to delta nil))
+        (when lo
+          (setf (nelisp-buffer-narrow-start peer)
+                (emacs-buffer-builtins--replace-peer-position lo from to delta nil)))
+        (when hi
+          (setf (nelisp-buffer-narrow-end peer)
+                (emacs-buffer-builtins--replace-peer-position hi from to delta t)))
+        (when (nelisp-buffer-markers peer)
+          (nelisp-buffer--shift-markers-on-replace peer from to new-length))
+        (when (nelisp-buffer-overlays peer)
+          (nelisp-ov--adjust-replace peer from (- to from) new-length)))))
+  (emacs-buffer-builtins--share-text buffer))
+
+(defvar emacs-undo-builtins--boundary-point)
+(defvar emacs-command-loop--undo-point)
+
+(defun emacs-buffer-builtins--commit-replacement (buffer from to text)
+  "Perform a checked replacement, including undo and match registers."
+  ;; A before-change hook can narrow to a region with no overlap.
+  (unless (<= (nelisp-point-min buffer) from to (nelisp-point-max buffer))
+    (signal 'args-out-of-range (list buffer from to)))
+  (let ((new-length (length text))
+        (peers (and emacs-buffer-builtins--indirect-made
+                    (emacs-buffer-builtins--peer-points buffer))))
+    (if (or (eq buffer-undo-list t) (not (fboundp 'files--record-delete)))
+        (nelisp-buffer--replace-text buffer from to text)
+      (let ((old (if (nelisp-buffer-text-properties buffer)
+                     (buffer-substring from to)
+                   (nelisp-buffer-substring from to buffer)))
+            (old-point (point))
+            (unmodified (not (buffer-modified-p)))
+            (emacs-command-loop--undo-point
+             (let ((boundary (bound-and-true-p emacs-undo-builtins--boundary-point)))
+               (if (eq (car-safe boundary) buffer) boundary
+                 (bound-and-true-p emacs-command-loop--undo-point)))))
+        (nelisp-buffer--replace-text buffer from to text)
+        ;; Reinsert the old text before deleting the replacement on undo,
+        ;; so the two sets of boundary markers stay distinct.
+        (files--record-insert to (+ to new-length) unmodified)
+        (files--record-delete from old old-point (and (= new-length 0) unmodified) nil)))
+    (when peers
+      (emacs-buffer-builtins--replace-peers buffer from to new-length peers))
+    (unless emacs-buffer-builtins--modification-hooks-seen
+      (emacs-buffer--note-inserted-property-hooks text))
+    (nlre--adjust-replacement-caps from to (+ from new-length))))
+
+(defun emacs-buffer-builtins--replace-with-hooks (buffer from to text new-length)
+  "Run the replacement's hooks and follow its bounds through hook edits."
+  (let ((start-marker (unless inhibit-modification-hooks (copy-marker from))))
+    (unwind-protect
+        (emacs-buffer-builtins--public-change
+         from to new-length
+         (lambda (&optional beg end)
+           (emacs-buffer-builtins--commit-replacement buffer (or beg from) (or end to) text))
+         t start-marker)
+      (when (and start-marker (marker-buffer start-marker))
+        (set-marker start-marker nil)))))
+
+(defun emacs-buffer-builtins--replace-match-range (buffer from to text)
+  "Replace FROM..TO in BUFFER with TEXT as a single buffer change."
+  (let ((new-length (length text)))
+    (unless (= from to (+ from new-length))
+      (emacs-buffer-builtins--barf-if-buffer-read-only from to)
+      (if (and (null (nelisp-buffer-text-properties buffer))
+               (or inhibit-modification-hooks
+                   (and (null before-change-functions)
+                        (null after-change-functions)
+                        (not (nelisp-ov--scan-p buffer 1))
+                        (or (null first-change-hook) (nelisp-buffer-modified buffer))
+                        (null combine-after-change-calls)
+                        (null emacs-buffer-builtins--after-change-buffer))))
+          (emacs-buffer-builtins--commit-replacement buffer from to text)
+        (emacs-buffer-builtins--replace-with-hooks buffer from to text new-length)))))
 
 (defun emacs-buffer-builtins--insert-arg-length (arg)
   (if (stringp arg) (length arg) 1))
@@ -1094,12 +1196,50 @@ the scan (the primitive then signals `wrong-type-argument' itself)."
         (files--record-insert beg (point) unmodified))
       result)))
 
+(defun emacs-buffer-builtins--insert-property-string (text)
+  "Try inserting one property-bearing TEXT into an ordinary native buffer."
+  (let ((buffer nelisp--current-buffer))
+    (when (and (not emacs-buffer-builtins--indirect-made)
+               (stringp text) (gethash text nelisp--tp-string-properties)
+               (emacs-buffer--plain-sidecar buffer)
+               (not (nelisp-buffer-overlays buffer))
+               (or inhibit-modification-hooks
+                   (and (null before-change-functions) (null after-change-functions)
+                        (or (null first-change-hook) (nelisp-buffer-modified buffer))
+                        (null combine-after-change-calls)
+                        (null emacs-buffer-builtins--after-change-buffer))))
+      (when (or inhibit-modification-hooks
+                (let ((root (nelisp-buffer-text-properties buffer))
+                      (position (nelisp-point buffer)))
+                  (or (null root)
+                      (and
+                       (or (<= position (nelisp-point-min buffer))
+                           (not
+                            ;; Appending can find the last interval without
+                            ;; accounting for the lengths of left subtrees.
+                            (if (= (1- position) (aref root 4))
+                                (nelisp--tp-textget (aref (nelisp--tp-rightmost root) 3)
+                                                    'insert-behind-hooks)
+                              (nelisp--tp-value-at (- position 2)
+                                                   'insert-behind-hooks root))))
+                       (or (>= position (nelisp-point-max buffer))
+                           (not (nelisp--tp-value-at (1- position)
+                                                     'insert-in-front-hooks root)))))))
+        (emacs-buffer-builtins--native-nelisp-insert text buffer)
+        (unless emacs-buffer--char-props-seen
+          (setq emacs-buffer--char-props-seen t))
+        (unless emacs-buffer-builtins--modification-hooks-seen
+          (emacs-buffer--note-inserted-property-hooks text))
+        t))))
+
 (defun emacs-buffer-builtins--public-insert (orig args)
   "Run ORIG (`insert') with change hooks."
   (when (and (not (and inhibit-read-only (not (consp inhibit-read-only))))
              (emacs-buffer-builtins--insert-args-nonempty-p args))
     (emacs-buffer-builtins--barf-if-buffer-read-only (point)))
-  (emacs-buffer-builtins--public-insert-args orig args))
+  (unless (and (eq buffer-undo-list t) (null (cdr args))
+               (emacs-buffer-builtins--insert-property-string (car args)))
+    (emacs-buffer-builtins--public-insert-args orig args)))
 
 (defun emacs-buffer-builtins--public-insert-before-markers (orig args)
   "Run ORIG (`insert-before-markers') with change hooks.
@@ -1964,7 +2104,10 @@ the compatibility path, which preserves its GNU error data and sidecar rules."
   ;; final position validation after this guard confirms an in-bounds integer.
   ;; Keep the full path for markers, invalid positions and killed buffers.
   (let ((native-target
-         (emacs-buffer-builtins--native-property-read-target pos object)))
+         (if (stringp object)
+             (and (integerp pos) (<= 0 pos) (<= pos (length object))
+                  (not (gethash object emacs-buffer--string-state)))
+           (emacs-buffer-builtins--native-property-read-target pos object))))
     (if native-target
         (funcall orig pos object)
       (let* ((arguments
@@ -3601,46 +3744,42 @@ Ignores narrowing (hashes the whole buffer)."
       (if (or (>= lo hi) (< lo (point-min)) (> hi (point-max)))
           (apply orig start end more)
         (emacs-buffer-builtins--barf-if-buffer-read-only lo hi)
-        ;; casify_region notifies once: before-change for START..END, and
-        ;; after-change with the length change of title-case expansions.
+        ;; casify_region prepares the whole range even if there is no
+        ;; conversion, then reports only the span whose characters changed.
         (emacs-buffer-builtins--run-change-hook 'before-change-functions lo hi)
-        (let ((size (buffer-size)))
+        (let* ((size (buffer-size))
+               (undo (and (not (eq buffer-undo-list t))
+                          (fboundp 'files--record-delete)))
+               (notify (and (not inhibit-modification-hooks) after-change-functions))
+               (old (cond (undo (buffer-substring lo hi))
+                          (notify (buffer-substring-no-properties lo hi))))
+               (point-before (and undo (point)))
+               (unmodified (and undo (not (buffer-modified-p)))))
           (prog1 (let ((inhibit-read-only t) (inhibit-modification-hooks t))
                    (apply orig start end more))
-            (let ((added (- (buffer-size) size)))
-              (emacs-buffer-builtins--run-change-hook
-               'after-change-functions lo (+ hi added) (- hi lo)))))))))
+            (let* ((added (- (buffer-size) size)) (new-end (+ hi added)))
+              (when undo
+                (files--record-delete lo old point-before unmodified nil)
+                (files--record-insert lo new-end nil))
+              (when notify
+                (let* ((new (buffer-substring-no-properties lo new-end))
+                       (first 0) (last (length new)) (old-last (length old))
+                       (common (min last old-last)))
+                  (while (and (< first common) (= (aref old first) (aref new first)))
+                    (setq first (1+ first)))
+                  (while (and (> last first) (> old-last first)
+                              (= (aref old (1- old-last)) (aref new (1- last))))
+                    (setq last (1- last) old-last (1- old-last)))
+                  (when (or (< first last) (< first old-last))
+                    (emacs-buffer-builtins--run-change-hook
+                     'after-change-functions (+ lo first) (+ lo last)
+                     (- last first added))))))))))))
 
 (when (emacs-buffer-builtins--standalone-p)
   (dolist (name '(upcase-region downcase-region capitalize-region
                   upcase-initials-region))
     (when (and (fboundp name) (subrp (symbol-function name)))
       (advice-add name :around #'emacs-buffer-builtins--case-region-around))))
-
-;; search.c Freplace_match -> insdel.c replace_range: the buffer and the
-;; read-only text of the match are checked before anything changes, so a
-;; rejected replacement leaves point where it was.
-(defun emacs-buffer-builtins--replace-match-around
-    (orig newtext &optional fixedcase literal string subexp)
-  "Run ORIG (`replace-match') after GNU's read-only check of the match."
-  (let* ((sub (or subexp 0))
-         (b (and (null string) (match-beginning sub)))
-         (e (and (null string) (match-end sub))))
-    (if (not (and (integerp b) (integerp e)
-                  (<= (point-min) (min b e)) (<= (max b e) (point-max))))
-        (funcall orig newtext fixedcase literal string subexp)
-      (let ((lo (min b e)) (hi (max b e)) (size (buffer-size)))
-        (emacs-buffer-builtins--barf-if-buffer-read-only lo (if (= lo hi) nil hi))
-        ;; replace_range notifies once: before-change for the match, then
-        ;; after-change for the replacement with the match's old length.
-        (emacs-buffer-builtins--run-change-hook 'before-change-functions lo hi)
-        (prog1 (let ((inhibit-modification-hooks t))
-                 (funcall orig newtext fixedcase literal string subexp))
-          (emacs-buffer-builtins--run-change-hook
-           'after-change-functions lo (+ hi (- (buffer-size) size)) (- hi lo)))))))
-
-(when (and (emacs-buffer-builtins--standalone-p) (fboundp 'replace-match))
-  (advice-add 'replace-match :around #'emacs-buffer-builtins--replace-match-around))
 
 ;; The native inheriting inserts give the new text its sticky neighbours'
 ;; properties in the native intervals, but the sidecar update treats them

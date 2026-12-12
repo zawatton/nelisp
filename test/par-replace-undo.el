@@ -1,0 +1,32 @@
+;;; par-replace-undo.el --- undo a run of replacements -*- lexical-binding: t; -*-
+
+(require 'replace)
+(with-temp-buffer
+  (insert "a foo foo z")
+  (put-text-property 3 6 'example 17)
+  (let ((markers (list (copy-marker 3 t) (copy-marker 4)
+                       (copy-marker 6) (copy-marker 10 t))))
+    (buffer-enable-undo)
+    (goto-char (point-min))
+    (perform-replace "foo" "longer" nil nil nil)
+    (prin1 (list (buffer-substring-no-properties (point-min) (point-max))
+                 (mapcar #'marker-position markers)))
+    (terpri)
+    (primitive-undo 1 buffer-undo-list)
+    (prin1 (list (buffer-substring-no-properties (point-min) (point-max)) (point)
+                 (get-text-property 4 'example)
+                 (mapcar #'marker-position markers)))
+    (terpri)))
+
+(with-temp-buffer
+  (insert "x ABC z")
+  (goto-char (point-min))
+  (re-search-forward "\\(ABC\\)")
+  (buffer-enable-undo)
+  (undo-boundary)
+  (replace-match "\\1-ß" nil nil)
+  (prin1 (list (buffer-string) (point) (match-end 0)))
+  (terpri)
+  (primitive-undo 1 buffer-undo-list)
+  (prin1 (list (buffer-string) (point)))
+  (terpri))

@@ -875,6 +875,49 @@ defcustom and defun evaluation."
   (funcall (intern (concat "selfgate-" (getenv "SELFGATE_ROW")))
            (string-to-number (getenv "SELFGATE_N"))))
 
+(when (equal (getenv "SELFGATE_ROW") "perform-replace")
+  (defun selfgate-perform-replace (n)
+    "Replace captured matches in a narrowed buffer with live markers."
+    (require 'replace)
+    (let* ((line "defun sample (argument)\n")
+           (text (apply #'concat (make-list 80 line)))
+           (expected (apply #'concat (make-list 80 "defUN sample (argument)\n"))))
+      (dotimes (_ n)
+        (with-temp-buffer
+          (insert line text line)
+          (let* ((beg (1+ (length line)))
+                 (end (+ beg (length text)))
+                 (markers (mapcar (lambda (i) (copy-marker (+ beg (* i (length line)))))
+                                  (number-sequence 0 79))))
+            (narrow-to-region beg end)
+            (goto-char beg)
+            (perform-replace "\\(def\\)un" "\\1UN" nil t nil)
+            (unless (and (equal (buffer-string) expected)
+                         (= (marker-position (car (last markers))) (- end (length line))))
+              (error "Unexpected replacement text or marker"))))))
+    (princ "IR-ROW-COMPLETE\n")))
+
+(when (equal (getenv "SELFGATE_ROW") "occur")
+  (defun selfgate-occur (n)
+    "Build Occur output with matches and clickable text properties."
+    (require 'replace)
+    (let ((text (apply #'concat (make-list 80 "defun sample (argument)\n")))
+          (input (generate-new-buffer "selfgate-occur-input")))
+      (unwind-protect
+          (with-current-buffer input
+            (insert text)
+            (dotimes (_ n)
+              (goto-char (point-min))
+              (occur "defun" 0)
+              (with-current-buffer "*Occur*"
+                (unless (and (= (count-lines (point-min) (point-max)) 81)
+                             (get-text-property (1- (point-max)) 'occur-target))
+                  (error "Unexpected Occur output")))
+              (kill-buffer "*Occur*")))
+        (when (get-buffer "*Occur*") (kill-buffer "*Occur*"))
+        (kill-buffer input)))
+    (princ "IR-ROW-COMPLETE\n")))
+
 (defun selfgate-tadd (n)
   "Add a list4 timestamp and a one-second list4 timestamp."
   (let ((current-time-list t))

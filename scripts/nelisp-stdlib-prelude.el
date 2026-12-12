@@ -5778,7 +5778,7 @@ The matcher accepts some incomplete expressions; searches must reject them."
   "Return the text matched by GROUP, or an empty string if unmatched."
   (let ((b (match-beginning group)) (e (match-end group)))
     (if (and b e)
-        (if string (substring string b e) (buffer-substring b e))
+        (if string (substring string b e) (buffer-substring-no-properties b e))
       "")))
 
 (defun nelisp--cc03-replacement-case (text)
@@ -5827,38 +5827,40 @@ The matcher accepts some incomplete expressions; searches must reject them."
      ((and (not some-nonuppercase-initial) some-multiletter-word) 'capitalize)
      ((and (not some-nonuppercase-initial) some-uppercase) 'upper))))
 
-(defun nelisp--cc03-expand-replacement (newtext literal string case-action)
+(defun nelisp--cc03-expand-replacement (newtext literal string case-action &optional subexp)
   "Expand NEWTEXT, then apply CASE-ACTION across the complete result."
-  (let ((i 0) (start 0) (n (length newtext)) pieces part)
-    (while (< i n)
-      (if (and (not literal) (eq (aref newtext i) ?\\))
-          (progn
-            (when (> i start)
-              (setq pieces (cons (substring newtext start i) pieces)))
-            (setq i (1+ i))
-            (when (= i n) (error "Invalid use of ‘\\’ in replacement text"))
-            (let ((c (aref newtext i)))
-              (cond
-               ((eq c ?&) (setq part (nelisp--cc03-match-slice string 0)))
-               ((and (>= c ?1) (<= c ?9))
-                (setq part (nelisp--cc03-match-slice string (- c ?0))))
-               ((eq c ?\\) (setq part "\\"))
-               ((eq c ??) (setq part "\\?"))
-               (t (error "Invalid use of ‘\\’ in replacement text")))
-              ;; GNU applies case conversion after expanding NEWTEXT, so a
-              ;; substituted group is converted and affects word boundaries.
-              (setq pieces (cons part pieces)))
-            (setq i (1+ i) start i))
-        (setq i (1+ i))))
-    (when (> n start)
-      (setq pieces (cons (substring newtext start n) pieces)))
-    (let ((expanded (apply #'concat (nreverse pieces))))
-      ;; Apply conversion once to the fully expanded string.  Besides making
-      ;; word boundaries span backreferences, this preserves GNU's full
-      ;; titlecase mappings (ǆ -> ǅ, ﬃ -> Ffi).
-      (cond ((eq case-action 'upper) (upcase expanded))
-            ((eq case-action 'capitalize) (upcase-initials expanded))
-            (t expanded)))))
+  (unless literal
+    (let ((i 0) (start 0) (n (length newtext)) pieces)
+      (while (< i n)
+        (if (eq (aref newtext i) ?\\)
+            (progn
+              (when (> i start)
+                (push (if string (substring newtext start i)
+                        (substring-no-properties newtext start i))
+                      pieces))
+              (setq i (1+ i))
+              (when (= i n) (error "Invalid use of ‘\\’ in replacement text"))
+              (let ((c (aref newtext i)))
+                (push (cond
+                       ((eq c ?&) (nelisp--cc03-match-slice string (or subexp 0)))
+                       ((<= ?1 c ?9) (nelisp--cc03-match-slice string (- c ?0)))
+                       ((eq c ?\\) "\\")
+                       ((and string (eq c ??)) "\\?")
+                       (t (error "Invalid use of ‘\\’ in replacement text")))
+                      pieces))
+              (setq i (1+ i) start i))
+          (setq i (1+ i))))
+      ;; GNU keeps the string's properties if no escape was expanded, and
+      ;; expands buffer replacements as text without any properties.
+      (when pieces
+        (when (< start n)
+          (push (if string (substring newtext start n)
+                  (substring-no-properties newtext start n))
+                pieces))
+        (setq newtext (apply #'concat (nreverse pieces))))))
+  (cond ((eq case-action 'upper) (upcase newtext))
+        ((eq case-action 'capitalize) (upcase-initials newtext))
+        (t newtext)))
 
 (defun nelisp--cc03-case-text (text action initial)
   "Return converted TEXT and the next word-initial state as a cons.
@@ -12456,39 +12458,32 @@ The caller can bind these slots before its first native call."
                   (nelisp-itree-root (nelisp-itree-ends tree)) pos prev)))
     prev))
 
-;; Buffer edits.  `nelisp-ov--inhibit-adjust' is bound by the callers that
-;; adjust overlays themselves in one step (GNU `replace_range').
-(defvar nelisp-ov--inhibit-adjust nil
-  "Non-nil while the caller accounts for the overlays of a replacement itself.")
-
 (defun nelisp-ov--adjust-insert (b pos length before-markers)
   "adjust_overlays_for_insert."
-  (unless nelisp-ov--inhibit-adjust
-    (let ((tree (nelisp-buffer-overlays b)))
-      (when tree
-        (nelisp-itree-insert-gap tree pos length before-markers)
-        (nelisp-itree-insert-gap (nelisp-itree-ends tree) pos length before-markers)))))
+  (let ((tree (nelisp-buffer-overlays b)))
+    (when tree
+      (nelisp-itree-insert-gap tree pos length before-markers)
+      (nelisp-itree-insert-gap (nelisp-itree-ends tree) pos length before-markers))))
 
 (defun nelisp-ov--adjust-delete (b pos length)
   "adjust_overlays_for_delete: close the gap, then drop the empty `evaporate' overlays at POS."
-  (unless nelisp-ov--inhibit-adjust
-    (let ((tree (nelisp-buffer-overlays b)))
-      (when tree
-        (nelisp-itree-delete-gap tree pos length)
-        (nelisp-itree-delete-gap (nelisp-itree-ends tree) pos length)
-        (setq tree (nelisp-buffer-overlays b))
-        (when (and tree (nelisp-ov--scan-p b 4))
-          (let ((hit nil)
-                (it (nelisp-itree--iter-start tree pos pos 0))
-                (node nil))
-            (while (setq node (nelisp-itree--iter-next it))
-              (when (and (= (nelisp-itn-end node) pos)
-                         (= (nelisp-itn-begin node) pos)
-                         (nelisp-ov--get (nelisp-itn-ov node) 'evaporate))
-                (setq hit (cons (nelisp-itn-ov node) hit))))
-            (while hit
-              (nelisp-ov--delete (car hit))
-              (setq hit (cdr hit)))))))))
+  (let ((tree (nelisp-buffer-overlays b)))
+    (when tree
+      (nelisp-itree-delete-gap tree pos length)
+      (nelisp-itree-delete-gap (nelisp-itree-ends tree) pos length)
+      (setq tree (nelisp-buffer-overlays b))
+      (when (and tree (nelisp-ov--scan-p b 4))
+        (let ((hit nil)
+              (it (nelisp-itree--iter-start tree pos pos 0))
+              (node nil))
+          (while (setq node (nelisp-itree--iter-next it))
+            (when (and (= (nelisp-itn-end node) pos)
+                       (= (nelisp-itn-begin node) pos)
+                       (nelisp-ov--get (nelisp-itn-ov node) 'evaporate))
+              (setq hit (cons (nelisp-itn-ov node) hit))))
+          (while hit
+            (nelisp-ov--delete (car hit))
+            (setq hit (cdr hit))))))))
 
 (defun nelisp-buffer--shift-overlays-on-insert (buf at inserted-len &optional before-markers)
   "Account for INSERTED-LEN characters inserted at AT in BUF."
@@ -12557,22 +12552,13 @@ The caller can bind these slots before its first native call."
 
 (defun nelisp-ov--adjust-replace (b from old new)
   "adjust_markers_for_replace, overlay part: OLD characters at FROM became NEW."
-  (nelisp-ov--adjust-insert b (+ from old) new t)
-  (nelisp-ov--adjust-delete b from old))
-
-(defun nelisp-ov--replace-range (b from to text)
-  "Replace [FROM, TO) with TEXT the way GNU `replace_range' treats overlays.
-The insertion goes after the old text and counts as before-markers, then
-the old text is deleted, so an overlay that covered the old text covers the
-new text.  Point ends after TEXT."
-  (nelisp-ov--before-change b from to)
-  (let ((nelisp-ov--inhibit-adjust t)
-        (inhibit-modification-hooks t))
-    (goto-char from)
-    (delete-region from to)
-    (insert text))
-  (nelisp-ov--adjust-replace b from (- to from) (length text))
-  (nelisp-ov--after-change b from (- to from) (length text)))
+  (unless (and (= old new)
+               (not (nelisp-ov--scan-p b 4))
+               (>= (nelisp-ov--next-change b from) (+ from old)))
+    (when (> new 0)
+      (nelisp-ov--adjust-insert b (+ from old) new (> old 0)))
+    (when (> old 0)
+      (nelisp-ov--adjust-delete b from old))))
 
 (defun nelisp-ov--case-after (b low ohigh nhigh old)
   "Report the change a case operation made to [LOW, OHIGH), now [LOW, NHIGH)."
@@ -13325,6 +13311,21 @@ The character before POS sits at POS - 2 in the 0-based text."
         (when (> pos start)
           (aset m 2 (if (> pos end) (- pos delta) start)))))))
 
+(defun nelisp-buffer--shift-markers-on-replace (buf from to new-length)
+  "Adjust BUF's markers for replacing FROM..TO with NEW-LENGTH chars."
+  (if (= from to)
+      (nelisp-buffer--shift-markers-on-insert buf from new-length)
+    (let ((delta (- (+ from new-length) to)))
+      (if (= delta 0)
+          (nelisp-buffer--do-markers (marker buf)
+            (let ((pos (aref marker 2)))
+              (when (and (> pos from) (< pos to))
+                (aset marker 2 from))))
+        (nelisp-buffer--do-markers (marker buf)
+          (let ((pos (aref marker 2)))
+            (cond ((>= pos to) (aset marker 2 (+ pos delta)))
+                  ((> pos from) (aset marker 2 from)))))))))
+
 (defvar nelisp--delete-marker-undo nil
   "Buffer requesting undo marker records, then the records from its deletion.")
 
@@ -13388,12 +13389,30 @@ not inherit, `insert-and-inherit' does."
          (inherit nelisp--tp-inherit)
          (pos (1- at)) (size (nelisp-buffer-len b)))
     (when root (setq root (nelisp--tp-pad root (- size n))))
-    (cond (root
-           (setq root (if inherit (nelisp--tp-adjust-insert root pos n)
-                        (nelisp--tp-insert-nil root pos n))))
-          (src (setq root (nelisp--tp-node size nil))))
-    (when (and root src)
-      (setq root (nelisp--tp-graft root pos src n inherit)))
+    (cond
+     ((and src (not inherit))
+      (let ((inserted (nelisp--tp-copy-whole src)))
+        (cond
+         ((null root)
+          (when (> pos 0)
+            (setq inserted (nelisp--tp-join (nelisp--tp-node pos nil) inserted)))
+          (let ((tail (- size pos n)))
+            (setq root (if (> tail 0)
+                           (nelisp--tp-join inserted (nelisp--tp-node tail nil))
+                         inserted))))
+         ((= pos (aref root 4))
+          (setq root (nelisp--tp-join root inserted)))
+         (t
+          (let ((parts (nelisp--tp-split root pos)))
+            (setq root (nelisp--tp-join
+                        (nelisp--tp-join (car parts) inserted) (cdr parts))))))))
+     (t
+      (cond (root
+             (setq root (if inherit (nelisp--tp-adjust-insert root pos n)
+                          (nelisp--tp-insert-nil root pos n))))
+            (src (setq root (nelisp--tp-node size nil))))
+      (when src
+        (setq root (nelisp--tp-graft root pos src n inherit)))))
     (setf (nelisp-buffer-text-properties b) root)))
 
 (unless (fboundp 'insert-and-inherit)
@@ -13514,6 +13533,44 @@ properties to maintain (`nelisp-insert' with a string does those).  The bookkeep
         (nelisp-ov--after-change b s delta 0)))))
   nil)
 
+(defun nelisp-buffer--replace-text (buffer from to text)
+  "Replace FROM..TO in BUFFER with TEXT, after validation and before hooks."
+  (let ((old-length (- to from))
+        (new-length (length text))
+        (position (nelisp-point buffer))
+        (old-tick (nelisp-buffer-tick buffer)))
+    (unless (= old-length new-length 0)
+      (when (> old-length 0)
+        (nelisp--gb-delete buffer (1- from) (1- to))
+        (when (nelisp-buffer-text-properties buffer)
+          (nelisp-buffer--shift-text-properties-on-delete buffer from to)))
+      (when (> new-length 0)
+        (when (= old-length 0)
+          (nelisp--gb-move buffer (1- from)))
+        (nelisp--gb-insert buffer text)
+        (when (or (nelisp-buffer-text-properties buffer)
+                  (gethash text nelisp--tp-string-properties))
+          (nelisp-buffer--tp-after-insert buffer from new-length text)))
+      (let ((delta (- new-length old-length))
+            (narrow-end (nelisp-buffer-narrow-end buffer)))
+        (when narrow-end
+          (setf (nelisp-buffer-narrow-end buffer) (+ narrow-end delta)))
+        (when (nelisp-buffer-markers buffer)
+          (nelisp-buffer--shift-markers-on-replace buffer from to new-length))
+        (when (nelisp-buffer-overlays buffer)
+          (nelisp-ov--adjust-replace buffer from old-length new-length))
+        (setf (nelisp-buffer-modified buffer) t
+              (nelisp-buffer-tick buffer)
+              (+ old-tick (nelisp--case-modiff-ticks (+ old-length new-length))))
+        (nlre--retain-forward-window buffer old-tick from to new-length)
+        ;; Change hooks see point relocated within the edit.  replace-match
+        ;; moves it to the end of the replacement after the hooks return.
+        (nelisp-goto-char
+         (cond ((>= position to) (+ position delta))
+               ((> position from) (+ from new-length))
+               (t position))
+         buffer)))))
+
 (defun nelisp-erase-buffer (&optional buf)
   "Clear BUF entirely.  Markers / overlays collapse to `point-min'."
   (let* ((b (nelisp-buffer--ambient buf))
@@ -13616,6 +13673,27 @@ properties to maintain (`nelisp-insert' with a string does those).  The bookkeep
 (defvar nlre--last-caps)
 (defvar nlre--last-buffer)
 
+(defun nelisp--match-data-markers (caps n buffer)
+  "Make markers for the first N match registers in CAPS for BUFFER."
+  (let ((limit (and (eq buffer (gethash (nelisp-buffer-name buffer)
+                                       nelisp-buffer--registry))
+                    (1+ (nelisp-buffer-len buffer))))
+        (out nil))
+    (while (> n 0)
+      (setq n (1- n))
+      (let ((span (aref caps n)))
+        (setq out
+              (if span
+                  (let ((first (if limit
+                                   (nelisp-copy-marker buffer (max 1 (min (car span) limit)))
+                                 (nelisp-make-marker)))
+                        (last (if limit
+                                  (nelisp-copy-marker buffer (max 1 (min (cdr span) limit)))
+                                (nelisp-make-marker))))
+                    (cons first (cons last out)))
+                (cons nil (cons nil out))))))
+    out))
+
 (defun nelisp--match-data (integers reuse reseat)
   "Return the current regexp registers, building fresh output in one pass."
   (let ((caps nlre--last-caps)
@@ -13626,30 +13704,13 @@ properties to maintain (`nelisp-insert' with a string does those).  The bookkeep
             (out (and integers buffer (list buffer))))
         (while (and (> n 0) (null (aref caps (1- n))))
           (setq n (1- n)))
-        (if (or integers (null buffer))
-            (while (> n 0)
-              (setq n (1- n))
-              (let ((span (aref caps n)))
-                (setq out (cons (car span) (cons (cdr span) out)))))
-          (let ((limit (and (eq buffer (gethash (nelisp-buffer-name buffer)
-                                               nelisp-buffer--registry))
-                            (1+ (nelisp-buffer-len buffer)))))
-            (while (> n 0)
-              (setq n (1- n))
-              (let ((span (aref caps n)))
-                (setq out
-                      (if span
-                          (let* ((start (car span))
-                                 (end (cdr span))
-                                 (first (if limit
-                                            (nelisp-copy-marker buffer (max 1 (min start limit)))
-                                          (record 'nelisp-marker nil 1)))
-                                 (last (if limit
-                                           (nelisp-copy-marker buffer (max 1 (min end limit)))
-                                         (record 'nelisp-marker nil 1))))
-                            (cons first (cons last out)))
-                        (cons nil (cons nil out))))))))
-        out))))
+        (if (and buffer (not integers))
+            (nelisp--match-data-markers caps n buffer)
+          (while (> n 0)
+            (setq n (1- n))
+            (let ((span (aref caps n)))
+              (setq out (cons (car span) (cons (cdr span) out)))))
+          out)))))
 
 (defun nelisp-set-marker (marker pos &optional buf)
   "Re-point MARKER at POS, optionally moving it to BUF."
@@ -14040,14 +14101,17 @@ BASE is the offset of N.  Stop at the first non-nil answer of FN and return it."
           (nelisp--tp-walk-back l base hi fn)))))
 
 (defun nelisp--tp-build-range (v lo hi depth maxd band)
-  (when (< lo hi)
-    (let* ((mid (/ (+ lo hi) 2)) (node (aref v mid)))
-      (setq nelisp--tp-seed (% (* nelisp--tp-seed 48271) 2147483647))
-      ;; A parent always draws from a higher band than its children (heap order).
-      (aset node 5 (+ (* (- maxd depth) band) (% nelisp--tp-seed band)))
+  ;; Every caller supplies a nonempty range of fresh, childless nodes.
+  (let* ((mid (/ (+ lo hi) 2)) (node (aref v mid)))
+    (setq nelisp--tp-seed (% (* nelisp--tp-seed 48271) 2147483647))
+    ;; A parent always draws from a higher band than its children (heap order).
+    (aset node 5 (+ (* (- maxd depth) band) (% nelisp--tp-seed band)))
+    (when (< lo mid)
       (aset node 0 (nelisp--tp-build-range v lo mid (1+ depth) maxd band))
-      (aset node 1 (nelisp--tp-build-range v (1+ mid) hi (1+ depth) maxd band))
-      (nelisp--tp-fix node))))
+      (when (< (1+ mid) hi)
+        (aset node 1 (nelisp--tp-build-range v (1+ mid) hi (1+ depth) maxd band)))
+      (nelisp--tp-fix node))
+    node))
 
 (defun nelisp--tp-build (nodes)
   "A balanced tree from the list NODES of fresh childless nodes, in order, in O(n)."
@@ -14473,6 +14537,45 @@ or nil where GNU answers no intervals."
                   nodes))
           (nelisp--tp-build (nreverse nodes)))))))
 
+(defun nelisp--tp-copy-whole (root)
+  "Copy ROOT with fresh priorities before merging it into a buffer."
+  (if (and (null (aref root 0)) (null (aref root 1)))
+      (nelisp--tp-node (aref root 2) (append (aref root 3) nil))
+    (let ((nodes nil) (start 0) (end (aref root 4)))
+      (nelisp--tp-do-span (node pos root start end stop)
+        (let ((size (aref node 2)))
+          ;; The builder assigns a fresh priority to every node below.
+          (push (vector nil nil size (append (aref node 3) nil) size 0) nodes)))
+      (nelisp--tp-build (nreverse nodes)))))
+
+(defun nelisp--tp-propertized-copy (node properties single)
+  "Copy NODE's tree and add PROPERTIES to its intervals, with SINGLE for one pair.
+The string copy owns all nodes and plists.  Its tree keeps the source's shape."
+  (let* ((left (aref node 0)) (right (aref node 1))
+         (plist (append (aref node 3) nil))
+         (copy (vector (and left (nelisp--tp-propertized-copy left properties single))
+                       (and right (nelisp--tp-propertized-copy right properties single))
+                       (aref node 2) plist (aref node 4) (aref node 5))))
+    (cond
+     (single
+      (let* ((key (car properties))
+             (value (cadr properties))
+             (old (nelisp--tp-pl-find plist key)))
+        (if old (setcar (cdr old) value)
+          (aset copy 3 (cons key (cons value plist))))))
+     (properties (nelisp--tp-add-props properties copy)))
+    copy))
+
+(defun nelisp--tp-inserted-modification-hooks-p (root)
+  "Whether ROOT has a modification hook or a category that can supply one."
+  (let ((start 0) (end (aref root 4)) (found nil))
+    (nelisp--tp-do-span (node pos root start end stop)
+      (let ((properties (aref node 3)))
+        (when (or (nelisp--tp-textget properties 'category)
+                  (nelisp--tp-textget properties 'modification-hooks))
+          (setq found t stop t))))
+    found))
+
 (defun nelisp--tp-buffer-undo-runs (root start end replacing)
   "Return the underlying interval spans snapshot for undo on START..END.
 When replacing properties, GNU's boundary splits start with empty plists."
@@ -14603,10 +14706,13 @@ add_properties, i.e. reversed) with property-less gaps; they are built in one pa
   "Functions that copy additional string properties for `substring'.
 Each receives RESULT, SOURCE, FROM and TO.")
 
+(defvar nelisp--tp-skip-sub-properties nil
+  "Non-nil while a caller constructs the substring's intervals itself.")
+
 (defun nelisp--tp-sub-props (result source &optional from to)
   "GNU copy_text_properties for Fsubstring: copy the intervals of SOURCE's
 [FROM, TO) onto RESULT (built in one pass, see `nelisp--tp-cat-props')."
-  (when (stringp source)
+  (when (and (not nelisp--tp-skip-sub-properties) (stringp source))
     (let* ((sroot (gethash source nelisp--tp-string-properties))
            (n (length source)) (start (or from 0)) (end (or to n))
            (pos 0) (nodes nil))
@@ -19951,47 +20057,55 @@ call -- scans the buffer text natively; anything else goes through
     "Literal backward search for STRING, layered on the native
 `re-search-backward' via `regexp-quote' (see `search-forward')."
     (re-search-backward (regexp-quote string) bound noerror count)))
-;; `void-function' on the ~80-file census
-;; (../nelisp-agent/test/background-config-test.el:86: `(search-forward
-;; "...") (replace-match "..." t t)', replacing the just-matched text in
-;; the CURRENT BUFFER).  Real Emacs's NEWTEXT can also be given a STRING
-;; to edit instead of the buffer, and, when LITERAL is nil, expands `\N'/
-;; `\&' backreferences and applies FIXEDCASE-sensitive case conversion --
-;; every consumer in this census's corpus passes LITERAL=t (as the one
-;; call site above does), so backreference expansion and case-fixing are
-;; simply not implemented (a call with LITERAL nil gets NEWTEXT
-;; unexpanded, honestly the wrong answer rather than a silent one).
-;; SUBEXP defaults to the whole match (group 0), same as Emacs.
 (unless (fboundp 'replace-match)
   (defun replace-match (newtext &optional fixedcase literal string subexp)
-  "Replace the last match with NEWTEXT, expanding references unless LITERAL.
+    "Replace the last match with NEWTEXT, expanding references unless LITERAL.
 With STRING, return an edited copy; otherwise edit the current buffer."
-  (unless (stringp newtext) (signal 'wrong-type-argument (list 'stringp newtext)))
-  (when (and string (not (stringp string)))
-    (signal 'wrong-type-argument (list 'stringp string)))
-  (when (and subexp (not (integerp subexp)))
-    (signal 'wrong-type-argument (list 'integerp subexp)))
-  ;; INTEGERS=t: the plain form allocates two markers per group and links
-  ;; them into the buffer's marker list, where every later edit walks them,
-  ;; making a search/replace loop quadratic.  GNU reads `search_regs' directly.
-  ;; A buffer match appends the buffer, so round the length down to even.
-  (let* ((data (match-data t)) (size (logand (length data) -2)) (n (or subexp 0)))
-    (when (< n 0) (signal 'args-out-of-range (list n 0 (+ size 2))))
-    (when (>= (* n 2) size)
-      (signal 'error (list "replace-match subexpression does not exist" subexp)))
-    (let ((b (match-beginning n)) (e (match-end n)))
-      (unless (and b e) (error "No match data, or match data corrupted"))
-      (let* ((matched (nelisp--cc03-match-slice string n))
-             (action (unless fixedcase (nelisp--cc03-replacement-case matched)))
-             (replacement (nelisp--cc03-expand-replacement newtext literal string action)))
+    (unless (stringp newtext) (signal 'wrong-type-argument (list 'stringp newtext)))
+    (when (and string (not (stringp string)))
+      (signal 'wrong-type-argument (list 'stringp string)))
+    (when (and subexp (not (integerp subexp)))
+      (signal 'wrong-type-argument (list 'integerp subexp)))
+    (let* ((n (or subexp 0))
+           (b (and (>= n 0) (match-beginning n)))
+           (e (and b (match-end n))))
+      (unless (and b e)
+        ;; Only the error paths need the full register list.  Ask for integers
+        ;; so checking it cannot attach markers to the buffer.
+        (let ((size (logand (length (match-data t)) -2)))
+          (when (< n 0) (signal 'args-out-of-range (list n 0 (+ size 2))))
+          (when (>= (* n 2) size)
+            (signal 'error (list "replace-match subexpression does not exist" subexp)))
+          (error "No match data, or match data corrupted")))
+      (unless (if string (<= 0 b e (length string))
+                (<= (point-min) b e (point-max)))
+        (signal 'args-out-of-range (list b e)))
+      (let* ((action (unless fixedcase
+                       (nelisp--cc03-replacement-case
+                        (if string (substring string b e)
+                          (nelisp-buffer-substring b e nelisp--current-buffer)))))
+             (replacement
+              (if (and literal (or (null action) (null string))) newtext
+                (nelisp--cc03-expand-replacement newtext literal string
+                                                (and string action) n))))
         (if string
             (concat (substring string 0 b) replacement (substring string e))
-          (if (nelisp-buffer-overlays nelisp--current-buffer)
-              (nelisp-ov--replace-range nelisp--current-buffer b e replacement)
-            (goto-char b)
-            (delete-region b e)
-            (insert replacement))
-          nil))))))
+          (let ((buffer nelisp--current-buffer)
+                (new-point (+ b (length replacement))))
+            (if (fboundp 'emacs-buffer-builtins--replace-match-range)
+                (emacs-buffer-builtins--replace-match-range buffer b e replacement)
+              (nelisp-ov--before-change buffer b e)
+              (nelisp-buffer--replace-text buffer b e replacement)
+              (nlre--adjust-replacement-caps b e new-point)
+              (nelisp-ov--after-change buffer b (- e b) (length replacement)))
+            ;; GNU applies case conversion to the inserted buffer text after
+            ;; reporting the replacement. Match registers and the final point
+            ;; still refer to the replacement before a Unicode case expansion.
+            (cond ((eq action 'upper) (upcase-region (match-beginning n) new-point))
+                  ((eq action 'capitalize)
+                   (upcase-initials-region (match-beginning n) new-point)))
+            (goto-char new-point))
+          nil)))))
 
 (unless (fboundp 'check-parens)
   (defun check-parens ()
@@ -22633,26 +22747,44 @@ POSITION and OBJECT must be variables; OBJECT is rebound."
 
 (unless (fboundp 'propertize)
   (defun propertize (string &rest properties)
-    "Return a copy of STRING with PROPERTIES added (GNU Fpropertize)."
-    (unless (= (% (length properties) 2) 0)
-      (signal 'wrong-number-of-arguments (list 'propertize (1+ (length properties)))))
+    "Return a copy of STRING with PROPERTIES added."
+    (let ((count (length properties)))
+      (unless (= (% count 2) 0)
+        (signal 'wrong-number-of-arguments (list 'propertize (1+ count)))))
     (unless (stringp string) (signal 'wrong-type-argument (list 'stringp string)))
-    (let* ((new (copy-sequence string))
-           (size (length new)))
-      (when (and properties (> size 0))
-        (let ((root (gethash new nelisp--tp-string-properties)))
-          (if (and (null root) (null (cddr properties)))
-              (nelisp--tp-set-intervals
-               new (nelisp--tp-node size (list (car properties) (cadr properties))))
-            (let ((rev nil) (tail properties))
-              (while tail
-                (setq rev (cons (car tail) (cons (cadr tail) rev))
-                      tail (cddr tail)))
-              (if root
-                  (add-text-properties 0 size rev new)
-                (let ((node (nelisp--tp-node size nil)))
-                  (nelisp--tp-add-props rev node)
-                  (nelisp--tp-set-intervals new node)))))))
+    (let* ((size (length string))
+           (root (gethash string nelisp--tp-string-properties))
+           (new (if root
+                    (let ((nelisp--tp-skip-sub-properties t))
+                      (nelisp--native-substring string 0 size))
+                  (nelisp--native-substring string 0 size))))
+      (when (and (> size 0) (or properties root))
+        (let ((tail properties) (reversed nil) (duplicates nil)
+              (single (and properties (null (cddr properties)))))
+          ;; GNU processes pairs right to left. The first value wins when
+          ;; a key repeats, and the last occurrence sets its plist position.
+          (unless root
+            (while (and (cddr tail) (not duplicates))
+              (setq duplicates (nelisp--tp-pl-find (cddr tail) (car tail))
+                    tail (cddr tail))))
+          (when (and (or root duplicates) (not single))
+            (setq tail properties)
+            (while tail
+              (setq reversed (cons (car tail) (cons (cadr tail) reversed))
+                    tail (cddr tail))))
+          (nelisp--tp-set-intervals
+           new
+           (cond (root (nelisp--tp-propertized-copy root (if single properties reversed) single))
+                 (duplicates
+                  (let ((node (nelisp--tp-node size nil)))
+                    (nelisp--tp-add-props reversed node)
+                    node))
+                 (t (nelisp--tp-node size (append properties nil)))))))
+      (when (and (boundp 'emacs-buffer--string-state)
+                 (gethash string emacs-buffer--string-state))
+        (emacs-buffer-string-text-property 'copy string new)
+        (when properties
+          (emacs-buffer-string-text-property 'add new 0 size properties)))
       new)))
 
 (defun nelisp--tp-apply-mutation (operation object root start end payload value)

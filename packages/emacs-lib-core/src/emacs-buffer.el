@@ -2393,6 +2393,12 @@ Checks read-only text and shifts/expands text-property intervals."
 
 (defvar emacs-buffer-builtins--modification-hooks-seen)
 
+(defun emacs-buffer--note-inserted-property-hooks (string)
+  "Remember when STRING can introduce a buffer modification hook."
+  (let ((root (gethash string nelisp--tp-string-properties)))
+    (when (and root (nelisp--tp-inserted-modification-hooks-p root))
+      (setq emacs-buffer-builtins--modification-hooks-seen t))))
+
 (defun emacs-buffer--native-insert-around-advice (orig &rest strings)
   "Track sidecar properties for compatibility buffers after INSERT."
   (let ((buffer (current-buffer)))
@@ -2405,10 +2411,8 @@ Checks read-only text and shifts/expands text-property intervals."
             (let ((tail strings))
               (while (and tail (not emacs-buffer-builtins--modification-hooks-seen))
                 (let ((str (car tail)))
-                  (when (and (stringp str) (nelisp--tp-get-intervals str)
-                             (or (text-property-not-all 0 (length str) 'modification-hooks nil str)
-                                 (text-property-not-all 0 (length str) 'category nil str)))
-                    (setq emacs-buffer-builtins--modification-hooks-seen t)))
+                  (when (stringp str)
+                    (emacs-buffer--note-inserted-property-hooks str)))
                 (setq tail (cdr tail))))))
       (let* ((start (point))
              (length (emacs-buffer--insert-text-length strings))
@@ -2485,9 +2489,7 @@ Checks read-only text and shifts/expands text-property intervals."
     result))
 
 (defun emacs-buffer--buffer-substring (start end &rest more)
-  "Native `buffer-substring' that copies sidecar properties to the result.
-Installed in place of the native function, not as advice (see
-`emacs-buffer--propertize')."
+  "Native `buffer-substring' that copies sidecar properties to the result."
   (if more
       (signal 'wrong-number-of-arguments
               (list 'buffer-substring (+ 2 (length more))))
@@ -2765,24 +2767,6 @@ advice below can skip it.  Nil otherwise, or when BUFFER has no sidecar."
   (unless (fboundp 'emacs-buffer--native-insert)
     (defalias 'emacs-buffer--native-insert (symbol-function 'insert)))
   (defalias 'insert (symbol-function 'emacs-buffer--insert)))
-
-;; The prelude copies and updates ordinary string intervals. A string with
-;; compatibility runs also needs those runs copied and updated.
-(defun emacs-buffer--propertize (string &rest properties)
-  "Copy STRING with PROPERTIES and maintain the compatibility string runs."
-  (let ((result (apply #'emacs-buffer--native-propertize string properties)))
-    (when (gethash string emacs-buffer--string-state)
-      (emacs-buffer-string-text-property 'copy string result)
-      (when properties
-        (emacs-buffer-string-text-property
-         'add result 0 (length result) properties)))
-    result))
-
-(when (and (fboundp 'nelisp--buffer-multibyte-p)
-           (fboundp 'propertize))
-  (unless (fboundp 'emacs-buffer--native-propertize)
-    (defalias 'emacs-buffer--native-propertize (symbol-function 'propertize)))
-  (defalias 'propertize (symbol-function 'emacs-buffer--propertize)))
 
 (when (fboundp 'nelisp--buffer-multibyte-p)
   (when (fboundp 'buffer-string)

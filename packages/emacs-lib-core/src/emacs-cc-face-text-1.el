@@ -9,6 +9,20 @@
    (append (list old face))
    (t (list face old))))
 
+(defun emacs-cc-face-text-1--put-string-span (start end face append string)
+  "Set FACE on a single native string interval if it covers START..END."
+  (when (and (boundp 'nelisp--tp-string-properties)
+             (or (not (boundp 'emacs-buffer--string-state))
+                 (not (gethash string emacs-buffer--string-state))))
+    (let* ((root (gethash string nelisp--tp-string-properties))
+           (node (and root (nelisp--tp-find root start))))
+      (when (or (null root) (<= end (+ nelisp--tp-fs (aref node 2))))
+        (let ((old (and node (nelisp--tp-pl-find (aref node 3) 'face))))
+          (nelisp--tp-apply-mutation
+           'put string root start end 'face
+           (if old (emacs-cc-face-text-1--combine face (cadr old) append) face)))
+        t))))
+
 (unless (fboundp 'add-face-text-property)
   (defun add-face-text-property (&rest arguments)
     "Add FACE to the face property from START to END in OBJECT."
@@ -40,19 +54,21 @@
       (when (> start end)
         (let ((old-start start))
           (setq start end end old-start)))
-      (let ((position start))
-        (while (< position end)
-          (let* ((next (if (and (integerp position) (integerp end)
-                                 (= (1+ position) end))
-                            end
-                          (or (next-property-change position object end) end)))
-                 (present (plist-member (text-properties-at position object) 'face))
-                 (value (if present
-                            (emacs-cc-face-text-1--combine
-                             face (cadr present) append)
-                          face)))
-            (put-text-property position next 'face value object)
-            (setq position next))))
+      (unless (and (stringp object) (integerp start) (integerp end) (< start end)
+                   (emacs-cc-face-text-1--put-string-span start end face append object))
+        (let ((position start))
+          (while (< position end)
+            (let* ((next (if (and (integerp position) (integerp end)
+                                   (= (1+ position) end))
+                              end
+                            (or (next-property-change position object end) end)))
+                   (present (plist-member (text-properties-at position object) 'face))
+                   (value (if present
+                              (emacs-cc-face-text-1--combine
+                               face (cadr present) append)
+                            face)))
+              (put-text-property position next 'face value object)
+              (setq position next)))))
       nil)))
 
 (provide 'emacs-cc-face-text-1)

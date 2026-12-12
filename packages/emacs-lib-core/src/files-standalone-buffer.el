@@ -2107,7 +2107,10 @@ Use tabs before spaces when `indent-tabs-mode' is non-nil, like GNU
         (insert-char ?\s (- target cur) t))
       target)))
 
-(when (files--install-fallback-function-p 'count-lines)
+;; The native buffer's prelude provider handles narrowing and the optional
+;; visibility argument, and counts plain ranges without a buffer snapshot.
+(when (and (files--install-fallback-function-p 'count-lines)
+           (not (and (fboundp 'count-lines) (fboundp 'nelisp--gb-count-lines))))
   (defun count-lines (start end)
     "Return the number of lines between START and END (Emacs semantics)."
     (let* ((content (files--buffer-string-value))
@@ -2369,19 +2372,22 @@ ignored."
       "Run public INSERT for fixed bytecode opcodes and preserve undo.
 The fallback record is added only after a normal return, so an insertion
 refused by a read-only check or a signaling hook records nothing."
-      (let* ((beg (point))
-             (unmodified (not (files--buffer-modified-value)))
-             (undo-enabled (and (boundp 'buffer-undo-list)
-                                (not (eq buffer-undo-list t))))
-             (undo-before (and undo-enabled (files--bytecode-undo-mark)))
-             (result (apply public-insert strings)))
-        (when (and undo-enabled
-                   (let ((now (files--bytecode-undo-mark)))
-                     (and (eq (nth 0 now) (nth 0 undo-before))
-                          (eq (nth 1 now) (nth 1 undo-before))
-                          (equal (nth 2 now) (nth 2 undo-before)))))
-          (files--record-insert beg (point) unmodified))
-        result))
+      (if (or (not (boundp 'buffer-undo-list)) (eq buffer-undo-list t))
+          (unless (and (bound-and-true-p inhibit-read-only)
+                       (not (consp inhibit-read-only))
+                       (null (cdr strings))
+                       (fboundp 'emacs-buffer-builtins--insert-property-string)
+                       (emacs-buffer-builtins--insert-property-string (car strings)))
+            (apply public-insert strings))
+        (let ((beg (point))
+              (unmodified (not (files--buffer-modified-value)))
+              (undo-before (files--bytecode-undo-mark)))
+          (prog1 (apply public-insert strings)
+            (let ((now (files--bytecode-undo-mark)))
+              (when (and (eq (nth 0 now) (nth 0 undo-before))
+                         (eq (nth 1 now) (nth 1 undo-before))
+                         (equal (nth 2 now) (nth 2 undo-before)))
+                (files--record-insert beg (point) unmodified)))))))
     (defun files--bytecode-delete-region (start end)
       "Run public DELETE-REGION for fixed bytecode opcodes.
 The public function records the deletion (undo.c record_delete)."

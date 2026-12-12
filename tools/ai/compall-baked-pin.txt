@@ -119,6 +119,7 @@ match-data
 nlre--set-match-data-entry
 emacs-stub--finite-match-data-spine
 emacs-stub--set-match-data-spine-adapter
+emacs-stub--set-match-data-from-list
 # GNU Lisp owners used by keymap callbacks.
 substitute-key-definition
 map-keymap-sorted
@@ -161,3 +162,9 @@ emacs-syntax-table--skip-syntaxes
 emacs-syntax-table--parse-interval
 emacs-syntax-table--parse-comment-action
 emacs-syntax-table--parse-ascii-run
+
+# Baked replacement and property-bearing insert providers.
+emacs-buffer-builtins--insert-property-string
+emacs-buffer-builtins--public-insert
+emacs-buffer-builtins--commit-replacement
+emacs-buffer-builtins--replace-match-range
