@@ -2088,6 +2088,7 @@ build-nelisp-bootstrap: $(NEMACS_BOOTSTRAP_BUNDLE)
 # retaining its expanded source forms.
 NELISP_LAZY_GNU_BYTECODE := $(addprefix $(NELISP_BOOTSTRAP_VENDOR_ROOT)/emacs-lisp/, \
   emacs-lisp/bytecomp.elc emacs-lisp/byte-opt.elc \
+  emacs-lisp/eieio-core.elc emacs-lisp/eieio.elc kmacro.elc edmacro.elc \
   cus-edit.elc language/japan-util.elc emacs-lisp/vtable.elc gnus/mm-url.elc net/eww.elc net/shr.elc \
   textmodes/css-mode.elc textmodes/sgml-mode.elc url/url-queue.elc)
 
