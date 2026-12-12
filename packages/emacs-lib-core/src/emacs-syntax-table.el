@@ -290,10 +290,17 @@ restores the current buffer's table, as GNU does."
                (emacs-buffer-buffer-local-value emacs-syntax-table--local-key buf))))
       (emacs-syntax-table-standard)))
 
+(defvar nlre--nat-syn-context)
+
 (defun emacs-syntax-table-set-current (table)
   "Make TABLE the syntax char-table of the current buffer (buffer-local).
 Normalize bootstrap records to their shared sparse view so array access
 uses the native bridge.  Falls back to a global setting without a buffer."
+  ;; The native regexp assertion map uses a generation shortcut for repeated
+  ;; searches in the current buffer. A table switch changes its context even
+  ;; when neither the previous nor the new table was modified.
+  (when (boundp 'nlre--nat-syn-context)
+    (setq nlre--nat-syn-context nil))
   (setq table (emacs-char-table--storage table))
   (if (fboundp 'nelisp--repr)
       ;; The swap engine saves and restores this local across buffer switches,

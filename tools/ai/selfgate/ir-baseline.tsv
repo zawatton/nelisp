@@ -188,3 +188,8 @@ pp20	1	1563535963	verify
 jpl	1	1382885939	verify
 jpt	1	190303437	verify
 ucl	1	2817977601	verify
+# Warm regexp workloads on untouched r122 (203a1d2e6), Callgrind 3.24.0.
+rxcj	20000	208301	verify
+rxla	20000	23329	verify
+rxsb	20	26186911	verify
+rxpy	3	2249745551	verify
