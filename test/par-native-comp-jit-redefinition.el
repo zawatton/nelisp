@@ -1,0 +1,118 @@
+;;; par-native-comp-jit-redefinition.el --- Deferred JIT preserves a redefinition -*- lexical-binding: t; -*-
+
+(require 'comp-run)
+
+(defvar comp-files-queue)
+(defvar comp-async-compilations)
+(defvar native-comp-jit-compilation)
+(defvar native-comp-async-jobs-number)
+(defvar native-comp-async-report-warnings-errors)
+(defvar native-comp-async-cu-done-functions)
+(defvar native-comp-eln-load-path)
+(defvar comp-deferred-pending-h)
+
+(defvar-local par-ncjit1-buffer-value nil)
+
+(let* ((root (make-temp-file "par-native-comp-jit-redefinition-" t))
+       (process-environment (copy-sequence process-environment))
+       (user-emacs-directory (file-name-as-directory (expand-file-name "home" root)))
+       (cache (expand-file-name "eln" root))
+       (changed (expand-file-name "changed.el" root))
+       (companion (expand-file-name "companion.el" root))
+       (local (fboundp 'nelisp--native-subr-create))
+       (native-comp-eln-load-path (list cache))
+       (native-comp-jit-compilation t)
+       (native-comp-async-jobs-number 1)
+       (native-comp-async-report-warnings-errors 'silent)
+       (native-comp-async-cu-done-functions nil)
+       (completed nil)
+       (pause t)
+       (runner (if local 'nelisp-comp-async--step 'comp--run-async-workers))
+       (pause-runner (lambda (fn &rest args) (unless pause (apply fn args))))
+       (replacement (lambda () par-ncjit1-buffer-value))
+       (deadline nil))
+  (unwind-protect
+      (let ((noninteractive (if local nil noninteractive))
+            (after-init-time t)
+            (load-prefer-newer nil))
+        (setenv "HOME" user-emacs-directory)
+        (make-directory user-emacs-directory t)
+        (make-directory cache t)
+        (with-temp-file changed
+          (insert ";;; -*- lexical-binding: t; -*-\n"
+                  "(defun par-ncjit1-changed-leaf () 19)\n"))
+        (with-temp-file companion
+          (insert ";;; -*- lexical-binding: t; -*-\n"
+                  "(defun par-ncjit1-companion-leaf () 23)\n"))
+        (unless (and (byte-compile-file changed) (byte-compile-file companion))
+          (error "Could not compile the JIT fixtures to bytecode"))
+        (when (and (not local) (not (native-comp-available-p)))
+          (error "Native compiler is unavailable for this parity row"))
+        (advice-add runner :around pause-runner)
+        (add-hook 'native-comp-async-cu-done-functions
+                  (lambda (_) (setq completed (1+ (or completed 0)))))
+        ;; Loading the source path chooses its ordinary .elc companion and
+        ;; queues a late native job while the worker runner is paused.
+        (load (file-name-sans-extension changed) nil t)
+        (load (file-name-sans-extension companion) nil t)
+        (unless (and (byte-code-function-p (symbol-function 'par-ncjit1-changed-leaf))
+                     (byte-code-function-p (symbol-function 'par-ncjit1-companion-leaf)))
+          (error "Fixture load did not install bytecode definitions"))
+        (when (and (not local) noninteractive)
+          ;; GNU batch startup suppresses the automatic JIT load path even
+          ;; when `noninteractive' is rebound. Seed the same deferred bytecode
+          ;; identities and late jobs explicitly, without starting a daemon.
+          (puthash 'par-ncjit1-changed-leaf
+                   (symbol-function 'par-ncjit1-changed-leaf)
+                   comp-deferred-pending-h)
+          (puthash 'par-ncjit1-companion-leaf
+                   (symbol-function 'par-ncjit1-companion-leaf)
+                   comp-deferred-pending-h)
+          (native--compile-async changed nil 'late)
+          (native--compile-async companion nil 'late))
+        (setq deadline (+ (float-time) 10.0))
+        (while (and (< (float-time) deadline)
+                    (not (and (eq (cdr (assoc changed comp-files-queue)) 'late)
+                              (eq (cdr (assoc companion comp-files-queue)) 'late))))
+          (sleep-for 0.02))
+        (unless (and (eq (cdr (assoc changed comp-files-queue)) 'late)
+                     (eq (cdr (assoc companion comp-files-queue)) 'late))
+          (error "The bytecode loads did not queue both late JIT jobs"))
+        (defalias 'par-ncjit1-changed-leaf replacement)
+        (setq pause nil)
+        (funcall runner)
+        (setq deadline (+ (float-time) 120.0))
+        (while (and (< (float-time) deadline)
+                    (or (/= (or completed 0) 2)
+                        (assoc changed comp-files-queue)
+                        (assoc companion comp-files-queue)))
+          (sleep-for 0.02))
+        (unless (and (= (or completed 0) 2)
+                     (not (assoc changed comp-files-queue))
+                     (not (assoc companion comp-files-queue)))
+          (error "The two deferred JIT jobs did not finish"))
+        (unless (eq replacement (symbol-function 'par-ncjit1-changed-leaf))
+          (error "Late native loading replaced the redefined function"))
+        (unless (and (file-regular-p (comp-el-to-eln-filename changed))
+                     (file-regular-p (comp-el-to-eln-filename companion))
+                     (native-comp-function-p (symbol-function 'par-ncjit1-companion-leaf))
+                     (= (par-ncjit1-companion-leaf) 23))
+          (error "The unchanged companion leaf did not load as native code"))
+        (let ((first (generate-new-buffer " *ncjit1-first*"))
+              (second (generate-new-buffer " *ncjit1-second*")))
+          (unwind-protect
+              (progn
+                (with-current-buffer first
+                  (setq-local par-ncjit1-buffer-value 31))
+                (with-current-buffer second
+                  (setq-local par-ncjit1-buffer-value 47))
+                (unless (and (with-current-buffer first (= (par-ncjit1-changed-leaf) 31))
+                             (with-current-buffer second (= (par-ncjit1-changed-leaf) 47)))
+                  (error "Redefined function did not read each buffer's local value"))
+                (prin1 (list t t t t))
+                (terpri))
+            (kill-buffer first)
+            (kill-buffer second))))
+    (setq pause nil)
+    (advice-remove runner pause-runner)
+    (delete-directory root t)))

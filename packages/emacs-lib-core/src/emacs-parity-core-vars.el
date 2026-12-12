@@ -92,6 +92,25 @@ configure-time feature list, so it is empty, as for a minimal build."))
 
 (defvar native-comp-eln-load-path nil)
 (defvar nelisp--default-eln-load-path nil)
+(defvar native-comp-enable-subr-trampolines t
+  "Enable trampolines for advised primitives.
+A string specifies a directory for trampoline artifacts.")
+
+(when (fboundp 'nelisp--native-subr-create)
+  (autoload 'comp-trampoline-search "nelisp-comp-trampoline")
+  (autoload 'nelisp-comp--install-subr-trampoline "nelisp-comp-trampoline")
+
+  (defun nelisp-comp--before-advice-normalize (symbol definition)
+    (when (and (bound-and-true-p after-init-time)
+               native-comp-enable-subr-trampolines
+               (subr-primitive-p definition)
+               (eq definition (symbol-function symbol)))
+      (nelisp-comp--install-subr-trampoline symbol)))
+
+  (advice-add 'advice--normalize :before #'nelisp-comp--before-advice-normalize)
+  (with-eval-after-load 'comp-run
+    (advice-add 'comp-subr-trampoline-install
+                :override #'nelisp-comp--install-subr-trampoline)))
 
 (defun nelisp--native-loader-p ()
   ;; Both readers publish nl-ffi-call, but only the dynamic reader runs it.
