@@ -325,7 +325,7 @@ buffer and name live on the core plist, never in this layer's metadata."
 
 (defun emacs-process--native-metadata-cell (process)
   "Return metadata cell for PROCESS."
-  (assoc process emacs-process--native-process-metadata))
+  (assq process emacs-process--native-process-metadata))
 
 (defun emacs-process--native-metadata (process key)
   "Return metadata KEY for PROCESS."
@@ -355,9 +355,14 @@ buffer and name live on the core plist, never in this layer's metadata."
         ((fboundp 'nelisp-process-status) (nelisp-process-status process))
         (t 3)))
 
-(defun emacs-process--native-status-symbol (process)
-  "Return Emacs status symbol for native PROCESS."
-  (let ((code (emacs-process--native-status-code process)))
+(defun emacs-process--native-status-symbol (process &optional published)
+  "Return the status symbol for PROCESS, without reaping if PUBLISHED."
+  (let ((code (if published
+                  (let ((status (aref process 3)))
+                    (if (and (= status 0)
+                             (emacs-process--native-metadata process :stop-signal))
+                        4 status))
+                (emacs-process--native-status-code process))))
     (cond
      ((= code 0) 'run)
      ((= code 1) 'exit)
@@ -377,7 +382,7 @@ buffer and name live on the core plist, never in this layer's metadata."
 (defun emacs-process--native-start (name buffer command filter sentinel &optional pty stderr)
   "Start native NeLisp COMMAND and attach Emacs metadata."
   (let* ((command (and command
-                       (cons (or (executable-find (car command)) (car command))
+                       (cons (emacs-process--resolve-program (car command))
                              (cdr command))))
          (launcher (cond
                     ((fboundp 'nelisp-process-start-process)
@@ -397,8 +402,18 @@ buffer and name live on the core plist, never in this layer's metadata."
          (stderr-fd (and process (emacs-process--native-metadata process :stderr-fd)))
          (pty-master (and process (emacs-process--native-metadata process :pty-master)))
          (tty-name (and process (emacs-process--native-metadata process :tty-name)))
+         (nonblocking-output (and process (emacs-process--native-metadata
+                                           process :nonblocking-output)))
          (adaptive-mode (and (boundp 'process-adaptive-read-buffering)
-                             process-adaptive-read-buffering)))
+                             process-adaptive-read-buffering))
+         ;; Install the exit fd before the shared wait first sees the child.
+         (pidfd (and process (eq system-type 'gnu/linux)
+                     (boundp 'system-configuration)
+                     (string-prefix-p "x86_64" system-configuration)
+                     (fboundp 'syscall-direct)
+                     (let ((pid (emacs-process--native-pid process)))
+                       (and (integerp pid)
+                            (ignore-errors (syscall-direct 434 pid 0 0 0 0 0)))))))
     (when process
       (emacs-process--native-put-metadata
        process
@@ -409,27 +424,13 @@ buffer and name live on the core plist, never in this layer's metadata."
              :sentinel sentinel
              :pty-master pty-master
              :tty-name tty-name
+             :nonblocking-output nonblocking-output
              :stderr-fd stderr-fd
              :stderr-buffer (emacs-process--fallback-buffer stderr)
+             :adaptive-read-mode adaptive-mode
+             :pidfd (and (integerp pidfd) (>= pidfd 0) pidfd)
              :sentinel-fired nil
-             :deleted nil))
-      (when adaptive-mode
-        (emacs-process--native-set-metadata process :adaptive-read-mode adaptive-mode)
-        (emacs-process--native-set-metadata process :adaptive-read-delay 0)
-        (emacs-process--native-set-metadata process :adaptive-skip-pending nil)
-        (emacs-process--native-set-metadata process :adaptive-skip-this-wait nil))
-      ;; Linux pidfds let the shared OS wait wake on child exit instead of
-      ;; checking wait status on each 10 ms command-loop slice.
-      (when (and (eq system-type 'gnu/linux)
-                 (boundp 'system-configuration)
-                 (string-prefix-p "x86_64" system-configuration)
-                 (fboundp 'syscall-direct))
-        (let ((pidfd (let ((pid (emacs-process--native-pid process)))
-                       (and (integerp pid)
-                            (ignore-errors
-                              (syscall-direct 434 pid 0 0 0 0 0))))))
-          (when (and (integerp pidfd) (>= pidfd 0))
-            (emacs-process--native-set-metadata process :pidfd pidfd)))))
+             :deleted nil)))
     process))
 
 (defun emacs-process--native-adaptive-note-read (process byte-count)
@@ -497,7 +498,8 @@ buffer and name live on the core plist, never in this layer's metadata."
          (filter (emacs-process--native-metadata process :filter))
          (adaptive-mode (emacs-process--native-metadata
                          process :adaptive-read-mode)))
-    (unless (eq filter t)
+    (unless (or (eq filter t)
+                (emacs-process--native-metadata process :stdout-eof))
       (while (and (fboundp 'nelisp-process-read-output) chunk)
         (setq chunk (nelisp-process-read-output process 4096))
         (when (and (stringp chunk) (> (length chunk) 0))
@@ -619,7 +621,6 @@ explicit deletion, retaining NUL bytes and the requested buffer boundary."
   "Dispatch observed transitions without making a stop terminal."
   (let* ((status (emacs-process--native-status-symbol process))
          (events (emacs-process--native-metadata process :pending-status-events))
-         (sentinel (emacs-process--native-metadata process :sentinel))
          (output-observed nil))
     ;; The native poller may reap a terminal wait itself. Cover that path,
     ;; while POSIX reference waits preserve every stop/continue transition.
@@ -718,7 +719,11 @@ ADAPTIVE-GENERAL-WAIT allows one pending read defer for unselected output."
       (when (and (emacs-process--native-process-p process)
                  (not (emacs-process--native-metadata
                        process :sentinel-fired)))
-        (let* ((event (emacs-process--native-poll-event process))
+        ;; POSIX facade pipes are nonblocking. The read is the readiness
+        ;; check, and the sentinel pump is the sole wait-status consumer.
+        (let* ((event (unless (emacs-process--native-metadata
+                               process :nonblocking-output)
+                        (emacs-process--native-poll-event process)))
                (ready (and event (nth 0 event)))
                (defer (and adaptive-general-wait
                            (memq process emacs-process--adaptive-skip-pending))))
@@ -1590,7 +1595,12 @@ matches the `files.el' convention of dispatching `start-file-process' on
   (cond
    ((emacs-process--fallback-process-p process) (aref process 4))
    ((emacs-process--native-process-p process)
-    (emacs-process--native-status-symbol process))
+    ;; Publish status at dispatch boundaries. A lookup must not reap a
+    ;; child halfway through a caller's filter/sentinel registration.
+    (emacs-process--native-status-symbol
+     process (and (fboundp 'emacs-process-posix--available-p)
+                  (emacs-process-posix--available-p)
+                  (emacs-process--native-metadata-cell process))))
    (t (emacs-process--delegate 'process-status (list process)))))
 
 (defun emacs-process-process-exit-status (process)
@@ -1700,7 +1710,9 @@ serviced as well unless JUST-THIS-ONE requests isolated dispatch."
     (dolist (target sources)
       (when (cond
              ((emacs-process--native-process-p target)
-              (memq (emacs-process--native-status-symbol target) '(run stop)))
+              (if (emacs-process--native-metadata-cell target)
+                  (not (emacs-process--native-metadata target :sentinel-fired))
+                (memq (emacs-process--native-status-symbol target) '(run stop))))
              ((and (vectorp target) (> (length target) 4)
                    (eq (aref target 0) :emacs-process-events))
               (memq (aref target 4) '(run open listen connect stop))))
@@ -1719,7 +1731,9 @@ Linux x86-64 poll(2) storage is released even when interrupted or unwound."
              (fboundp 'nl-ffi-memory-allocate)
              (fboundp 'nl-ffi-memory-address)
              (fboundp 'nl-ffi-memory-release))
-    (let ((fds (and (integerp input-fd) (list input-fd))))
+    (let ((fds (and (integerp input-fd) (list input-fd)))
+          (stdout nil)
+          (status-poll nil))
       (dolist (target (if (and process just-this-one) (list process)
                        (emacs-process--native-live-processes)))
         ;; Keep registered child fds enrolled until dispatch observes and
@@ -1728,19 +1742,28 @@ Linux x86-64 poll(2) storage is released even when interrupted or unwound."
         (when (and (emacs-process--native-process-p target)
                    (not (emacs-process--native-metadata target :sentinel-fired)))
           (let ((fd (aref target 2)))
-            (when (and (not (eq (emacs-process--native-metadata target :filter) t))
-                       (integerp fd) (>= fd 0))
-              (if (and (null process)
-                       (emacs-process--native-metadata target
-                                                       :adaptive-skip-this-wait))
-                  nil
-                (push fd fds))))
+            (when (and (integerp fd) (>= fd 0)
+                       (not (eq (emacs-process--native-metadata target :filter) t))
+                       (not (emacs-process--native-metadata target :stdout-eof))
+                       (not (and (null process)
+                                 (emacs-process--native-metadata
+                                  target :adaptive-skip-this-wait))))
+              (push fd fds)
+              (when (emacs-process--native-metadata target :nonblocking-output)
+                (push (cons fd target) stdout))))
           ;; Stderr can become ready without stdout.  It must wake the same
           ;; shared wait even when the caller deliberately discards stdout.
           (let ((fd (emacs-process--native-metadata target :stderr-fd)))
             (when (and (integerp fd) (>= fd 0)) (push fd fds)))
           (let ((fd (emacs-process--native-metadata target :pidfd)))
-            (when (and (integerp fd) (>= fd 0)) (push fd fds)))))
+            (if (and (integerp fd) (>= fd 0))
+                (push fd fds)
+              (setq status-poll t)))
+          ;; A pidfd reports exit only. Keep the existing job-control
+          ;; cadence for PTYs and children with a published stop event.
+          (when (or (emacs-process--native-metadata target :pty-master)
+                    (emacs-process--native-metadata target :stop-signal))
+            (setq status-poll t))))
       (when (and just-this-one (vectorp process) (> (length process) 2)
                  (eq (aref process 0) :emacs-process-events)
                  (integerp (aref process 2)) (>= (aref process 2) 0))
@@ -1760,8 +1783,21 @@ Linux x86-64 poll(2) storage is released even when interrupted or unwound."
                   ;; events=POLLIN the next short, and revents starts at bit 48.
                   (ptr-write-u64 buf offset (logior fd #x100000000))
                   (setq offset (+ offset 8)))
-                (syscall-direct 7 buf count
-                                (max 0 (ceiling (* seconds 1000))) 0 0 0))
+                (let* ((interval (if status-poll (min seconds 0.05) seconds))
+                       (millis (ceiling (* (max 0 (min interval 2147483)) 1000)))
+                       (ready (syscall-direct 7 buf count millis 0 0 0)))
+                  (when (and stdout (> ready 0))
+                    (setq offset 0)
+                    (dolist (fd fds)
+                      (let ((process (cdr (assq fd stdout))))
+                        ;; POLLHUP without POLLIN means the pipe is empty
+                        ;; and its writers are gone. Keep only the exit fd.
+                        (when (and process
+                                   (= (logand (ash (ptr-read-u64 buf offset) -48)
+                                              #x11)
+                                      #x10))
+                          (emacs-process--native-set-metadata process :stdout-eof t)))
+                      (setq offset (+ offset 8))))))
             (nl-ffi-memory-release owner))
           t)))))
 

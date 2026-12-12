@@ -37,6 +37,10 @@ The emitter independently uses the ordered imports of its GNU ABI profile.")
 
 (require 'comp)
 
+(defvar nelisp--initial-obarray)
+(defvar nelisp--apropos-mapatoms-owner)
+(declare-function nelisp--intern-table-symbols nil (&rest arguments))
+
 (define-hash-table-test 'nelisp-comp--lambda-equal #'equal #'sxhash-equal)
 
 (defun nelisp-comp--prepare-lambda-tables (&rest _)
@@ -77,6 +81,25 @@ The emitter independently uses the ordered imports of its GNU ABI profile.")
   (let ((comp-running-batch-compilation t))
     (apply final arguments)))
 
+(defun nelisp-comp--scan-classes (scan)
+  "Collect compiler classes from the initial obarray in its traversal order."
+  (if (and (boundp 'nelisp--initial-obarray)
+           (eq obarray nelisp--initial-obarray)
+           (boundp 'nelisp--apropos-mapatoms-owner)
+           (let ((walker (symbol-function 'mapatoms)))
+             (or (eq walker nelisp--apropos-mapatoms-owner)
+                 (and (subrp walker) (equal (subr-name walker) "mapatoms"))))
+           (fboundp 'nelisp--intern-table-symbols))
+      (let (classes)
+        ;; The snapshot omits the two immediate symbols that mapatoms visits
+        ;; first. The class lookup does not change the obarray during the scan.
+        (dolist (name (cl-list* nil t (nelisp--intern-table-symbols)))
+          (let ((class (cl-find-class name)))
+            (when (and class (not (eq 'eieio--class (type-of class))))
+              (push name classes))))
+        classes)
+    (funcall scan)))
+
 (defun nelisp-comp--initialize-backend ()
   "Enable the backend after a successful probe in a compiler worker."
   (when (or (native-comp-available-p)
@@ -88,5 +111,12 @@ The emitter independently uses the ordered imports of its GNU ABI profile.")
 
 (advice-add 'comp--spill-lap :before #'nelisp-comp--prepare-lambda-tables)
 (advice-add 'comp--final :around #'nelisp-comp--final-in-process)
+(when (and (fboundp 'nelisp--intern-table-symbols)
+           (fboundp 'byte-compile)
+           (not (byte-code-function-p (symbol-function 'nelisp-comp--scan-classes))))
+  ;; Workers can load this bridge from source. Keep the per-symbol loop in
+  ;; bytecode so the snapshot does not pay an evaluator call per iteration.
+  (byte-compile 'nelisp-comp--scan-classes))
+(advice-add 'comp--all-classes :around #'nelisp-comp--scan-classes)
 
 (provide 'nelisp-comp)

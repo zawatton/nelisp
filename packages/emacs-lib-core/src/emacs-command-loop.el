@@ -2416,9 +2416,9 @@ SECONDS is a timeout, or nil for an indefinite key wait.  INPUT-MODE is
 `sleep' (ignore input and wait the full timeout), or `process' (return on
 selected process activity).  Return (INPUT-PENDING . PROCESS-ACTIVITY).
 PROCESS selects the activity that ends a process wait; other processes are
-still serviced unless JUST-THIS-ONE is non-nil.  Child status transitions are
-checked at most 50 milliseconds apart; callback-only input frontends without
-an fd are checked at most 10 milliseconds apart.  Ready fds wake immediately."
+still serviced unless JUST-THIS-ONE is non-nil.  Callback-only input
+frontends without an fd are checked at most 10 milliseconds apart.
+Ready fds wake immediately."
   ;; The former sleep provider reconciled cached terminal geometry before a
   ;; positive wait.  Keep that state transition even when poll handles the
   ;; delay, while zero-time input queries leave the cached geometry alone.
@@ -2492,9 +2492,7 @@ an fd are checked at most 10 milliseconds apart.  Ready fds wake immediately."
                      emacs-process--adaptive-skip-current
                      (fboundp 'emacs-process-adaptive-wait-delay)
                      (emacs-process-adaptive-wait-delay)))
-               (ceiling (cond (callback-only-input 0.01)
-                              (process-source 0.05)
-                              (t maximum)))
+               (ceiling (if callback-only-input 0.01 maximum))
                (slice (min maximum (or timer-delay maximum) ceiling
                            (or adaptive-delay maximum)))
                ;; If no OS wait could be performed, continue polling input

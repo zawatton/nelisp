@@ -449,6 +449,13 @@ encoded values according to `locale-coding-system'."
 
 (defun emacs-process-posix-spawn-pipe (command &optional separate-stderr directory)
   "Spawn a pipe child in its own session, matching GNU's child setup."
+  (or (and (not separate-stderr)
+           (emacs-process-posix-spawn-capture
+            (car command) (cdr command) directory nil directory t))
+      (emacs-process-posix--fork-pipe command separate-stderr directory)))
+
+(defun emacs-process-posix--fork-pipe (command separate-stderr directory)
+  "Spawn a pipe child when the libc file actions cannot represent it."
   (emacs-process-posix--retry-memory-releases)
   (let ((emacs-process-posix--spawn-memory nil)
         (emacs-process-posix--spawn-arena nil)
@@ -580,11 +587,12 @@ encoded values according to `locale-coding-system'."
     (nreverse result)))
 
 (defun emacs-process-posix-spawn-capture
-    (program args &optional directory discard-stderr change-directory)
+    (program args &optional directory discard-stderr change-directory async)
   "Spawn PROGRAM with ARGS and return its native process vector.
 Return nil when libc spawn is unavailable. The vector uses the same layout
 as `nelisp-process-start' so the caller retains its existing read/wait path.
-This path requires default stdin. DIRECTORY, when non-nil, changes the
+ASYNC connects a parent-writable stdin pipe and makes stdout nonblocking.
+Otherwise stdin is /dev/null. DIRECTORY, when non-nil, changes the
 child's PWD environment entry. When CHANGE-DIRECTORY is non-nil, change the
 child's directory with glibc's optional addchdir_np action. When
 DISCARD-STDERR is non-nil, route fd 2 to /dev/null instead of the output
@@ -597,6 +605,7 @@ pipe."
     (let ((emacs-process-posix--spawn-memory nil)
           (emacs-process-posix--spawn-arena nil)
           (readfd -1) (writefd -1) (child -1) (status-ptr nil)
+          (child-input -1) (parent-input -1)
           (handed-off nil)
           (actions-ready nil) (actions-ptr nil) (actions nil) (proc nil)
           (attrs-ready nil) (attrs-valid nil) (attrs-ptr nil))
@@ -618,6 +627,12 @@ pipe."
             (let ((pair (ptr-read-u64 pair-ptr 0)))
               (setq readfd (logand pair #xffffffff)
                     writefd (ash pair -32)))
+            (when async
+              (unless (= (syscall-direct 293 pair-ptr 524288 0 0 0 0) 0)
+                (error "Cannot create process input pipe"))
+              (let ((pair (ptr-read-u64 pair-ptr 0)))
+                (setq child-input (logand pair #xffffffff)
+                      parent-input (ash pair -32))))
             ;; The file actions below assume pipe fds are above stdio.
             ;; If the parent had a closed standard fd, restore it by closing
             ;; the pipe ends and let the established backend handle the call.
@@ -626,9 +641,14 @@ pipe."
               (syscall-direct 3 writefd 0 0 0 0 0)
               (setq readfd -1 writefd -1))
             (when (and (>= readfd 3)
+                       (or (not async)
+                           (and (> child-input 2) (> parent-input 2)
+                                (= (syscall-direct 72 readfd 4 2048 0 0 0) 0)))
                        (= (ptr-call (aref symbols 1) actions 0 0 0 0 0) 0))
               (setq actions-ready t)
-              (unless (and (= (ptr-call (aref symbols 2) actions 0 null-file 0 0 0) 0)
+              (unless (and (if async
+                               (= (ptr-call (aref symbols 3) actions child-input 0 0 0 0) 0)
+                             (= (ptr-call (aref symbols 2) actions 0 null-file 0 0 0) 0))
                            (= (ptr-call (aref symbols 3) actions writefd 1 0 0 0) 0)
                            (if discard-stderr
                                (= (ptr-call (aref symbols 2) actions 2 null-file 1 0 0) 0)
@@ -662,6 +682,9 @@ pipe."
                 (setq writefd -1)
                 (aset proc 1 child)
                 (aset proc 2 readfd)
+                (aset proc 5 parent-input)
+                (when async
+                  (emacs-process--native-set-metadata proc :nonblocking-output t))
                 (setq handed-off t))
             (when (and spawn-error (/= spawn-error 0))
               (pcase spawn-error
@@ -687,6 +710,9 @@ pipe."
           (setq child -1))
         (when (and (not handed-off) (>= readfd 0))
           (syscall-direct 3 readfd 0 0 0 0 0))
+        (when (and (not handed-off) (>= parent-input 0))
+          (syscall-direct 3 parent-input 0 0 0 0 0))
+        (when (>= child-input 0) (syscall-direct 3 child-input 0 0 0 0 0))
         (when (>= writefd 0) (syscall-direct 3 writefd 0 0 0 0 0))
         (emacs-process-posix--release-memory emacs-process-posix--spawn-memory)))))
 
