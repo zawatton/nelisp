@@ -820,6 +820,7 @@ autoloads the macro expander, so preload these at the same bundle boundary.")
   '("emacs-lisp/emacs-lisp/cl-macs.el"
     "emacs-lisp/progmodes/cc-engine.el"
     "emacs-lisp/net/ange-ftp.el"
+    "emacs-lisp/eshell/esh-util.el"
     "emacs-lisp/wid-edit.el" "emacs-lisp/files.el"
     "emacs-lisp/term.el" "emacs-lisp/treesit.el"
     "emacs-lisp/vc/diff-mode.el"

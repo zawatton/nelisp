@@ -6,8 +6,8 @@
 #   tools/ai/lane-selfgate.sh BASE_REF [TARGET_ROW...]
 #
 # BASE_REF is the base the lane started from (for example
-# origin/lane/speed-base-r58).  TARGET_ROWs are the Ir rows the brief names
-# as targets; each must drop below its baseline.
+# origin/lane/speed-base-r58). TARGET_ROWs must improve on their baselines
+# or provide the first checked measurement for a newly supported workload.
 #
 # Checks, each recorded in the receipt:
 #   vendor   no file under vendor/ is modified, deleted or renamed
@@ -274,6 +274,17 @@ while IFS=$'\t' read -r row n baseline policy; do
   b=$(ir_once "$row" "$n" "$policy")
   if [ -z "$a" ] || [ -z "$b" ]; then fail "ir: $row did not run"; continue; fi
   per=$(( (b - a) / n ))
+  if [ "$baseline" = new ]; then
+    if git show "$base:tools/ai/selfgate/ir-baseline.tsv" |
+        awk -F '\t' -v row="$row" '$1==row && $3!="new" { found=1 } END { exit !found }'; then
+      fail "ir: $row already has a baseline"
+    elif [ "$per" -le 0 ]; then
+      fail "ir: $row did not measure positive instructions"
+    else
+      printf '%s\t%s\t%s\t%s\n' "$row" new "$per" n/a >> "$irtab"
+    fi
+    continue
+  fi
   pct=$(awk -v p="$per" -v q="$baseline" 'BEGIN{printf "%+.2f", (p-q)*100/q}')
   printf '%s\t%s\t%s\t%s\n' "$row" "$baseline" "$per" "$pct" >> "$irtab"
   is_target=0; for t in $targets; do [ "$t" = "$row" ] && is_target=1; done

@@ -196,8 +196,8 @@
             (setq emacs-cc-charset--ordered (nconc emacs-cc-charset--ordered (list id))))
            (t (let ((v (cons (car tail) (cdr tail))))
                 (setcdr tail v)
-                (setcar tail id))))))
-      (setq emacs-cc-charset--tick (1+ emacs-cc-charset--tick)))
+                (setcar tail id)))))))
+    (setq emacs-cc-charset--tick (1+ emacs-cc-charset--tick))
     nil))
 
 (defun define-charset-internal (&rest args)

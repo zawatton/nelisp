@@ -32,13 +32,13 @@
   "Coding attribute vector -> its 256-entry `charset-valids' vector.")
 
 (defun emacs-cc-coding-4--attrs (coding)
-  "Return the attribute vector of CODING for charset and UTF-16 converters, or nil."
+  "Return CODING's attributes if this file handles its conversion."
   (and (symbolp coding) coding
        (boundp 'emacs-cc-coding--hash)
        (let ((spec (gethash coding emacs-cc-coding--hash)))
          (and spec
               (let ((attrs (aref spec 0)))
-                (and (memq (emacs-cc-coding-4--attr attrs 'type) '(charset utf-16)) attrs))))))
+                (and (memq (emacs-cc-coding-4--attr attrs 'type) '(charset utf-16 emacs-mule)) attrs))))))
 
 (defun emacs-cc-coding-4--dim (id)
   (emacs-cc-coding-4--cs (emacs-cc-charset--from-id id) 'dimension))
@@ -291,19 +291,27 @@ DOS enables the decoder's lookahead after a source CR byte."
             (push (if little high low) bytes)))))
     (apply #'unibyte-string (nreverse bytes))))
 
+;; Keep the legacy codec outside the eager C-core unit list.
+(autoload 'emacs-coding-mule--encode "emacs-coding-mule")
+(autoload 'emacs-coding-mule--decode "emacs-coding-mule")
+
 (defun emacs-cc-coding-4--decode-registered (string coding attrs nocopy buffer)
-  (if (eq (emacs-cc-coding-4--attr attrs 'type) 'charset)
+  (let ((type (emacs-cc-coding-4--attr attrs 'type)))
+    (cond
+     ((eq type 'charset)
       (let ((result (emacs-cc-coding-4--decode string coding attrs nocopy buffer)))
         (setq last-coding-system-used
               (emacs-cc-coding-4--eol-name coding (cdr result)))
-        (car result))
-    (let* ((result (emacs-cc-coding-4--utf-16-decode string coding attrs))
-           (chars (cdr result))
-           (eol (or (emacs-cc-coding-4--eol coding)
-                    (emacs-cc-coding-4--detect-eol chars))))
-      (setq last-coding-system-used (emacs-cc-coding-4--eol-name (car result) eol))
-      (emacs-cc-coding-3--eol-decode
-       (string-to-multibyte (apply #'string chars)) eol))))
+        (car result)))
+     ((eq type 'utf-16)
+      (let* ((result (emacs-cc-coding-4--utf-16-decode string coding attrs))
+             (chars (cdr result))
+             (eol (or (emacs-cc-coding-4--eol coding)
+                      (emacs-cc-coding-4--detect-eol chars))))
+        (setq last-coding-system-used (emacs-cc-coding-4--eol-name (car result) eol))
+        (emacs-cc-coding-3--eol-decode
+         (string-to-multibyte (apply #'string chars)) eol)))
+     (t (emacs-coding-mule--decode string coding nocopy buffer)))))
 
 (when (and (fboundp 'nelisp--repr) (fboundp 'decode-coding-string))
   (unless (fboundp 'emacs-cc-coding-4--decode-next)
@@ -319,6 +327,12 @@ DOS enables the decoder's lookahead after a source CR byte."
         (let* ((buffer (nth 1 rest))
                (text (emacs-cc-coding-4--decode-registered
                       string coding-system attrs (car rest) buffer)))
+          ;; The decoder can attach intervals through a temporary string
+          ;; view. Mark the returned string for the native copy and printer
+          ;; paths once its Lisp interval tree is in place.
+          (when (and (boundp 'nelisp--tp-string-properties)
+                     (gethash text nelisp--tp-string-properties))
+            (nelisp--string-mark-intervals text t))
           (if (not buffer)
               text
             (with-current-buffer buffer
@@ -329,10 +343,15 @@ DOS enables the decoder's lookahead after a source CR byte."
     (let ((attrs (and (stringp string) (emacs-cc-coding-4--attrs coding-system))))
       (if (not attrs)
           (apply #'emacs-cc-coding-4--encode-next string coding-system rest)
-        (let ((buffer (nth 1 rest))
-              (bytes (if (eq (emacs-cc-coding-4--attr attrs 'type) 'utf-16)
-                         (emacs-cc-coding-4--utf-16-encode string coding-system attrs)
-                       (emacs-cc-coding-4--encode string coding-system attrs))))
+        (let* ((buffer (nth 1 rest))
+               (type (emacs-cc-coding-4--attr attrs 'type))
+               (bytes (cond
+                       ((eq type 'utf-16)
+                        (emacs-cc-coding-4--utf-16-encode string coding-system attrs))
+                       ((eq type 'charset)
+                        (emacs-cc-coding-4--encode string coding-system attrs))
+                       (t (emacs-coding-mule--encode string coding-system attrs
+                                                     (car rest) buffer)))))
           (setq last-coding-system-used coding-system)
           (if (not buffer)
               bytes
