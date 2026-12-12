@@ -7,3 +7,4 @@
 (declared-modes text-mode ((text-mode) (text-mode)) (t t) t)
 (changed-mode nil t)
 (direct-mode-property (text-mode) nil)
+(vacant-cell nil ("par-obarray-command-vacant") nil)

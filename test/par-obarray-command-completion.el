@@ -74,3 +74,17 @@
       (put compiled 'command-modes nil)
       (prin1 (list 'direct-mode-property set (command-modes compiled)))
       (terpri))))
+
+(let* ((name "par-obarray-command-vacant")
+       (symbol (intern name))
+       (collect (lambda () (all-completions name obarray #'commandp))))
+  (unwind-protect
+      (progn
+        (put symbol 'interactive-form '(interactive "p"))
+        (let ((vacant (funcall collect)))
+          (fset symbol (byte-compile (lambda () (interactive))))
+          (let ((defined (funcall collect)))
+            (fmakunbound symbol)
+            (prin1 (list 'vacant-cell vacant defined (funcall collect)))
+            (terpri))))
+    (unintern symbol obarray)))

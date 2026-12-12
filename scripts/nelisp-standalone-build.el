@@ -37267,25 +37267,30 @@ bytes are written into a fresh 8-byte buffer instead."
                   (if (or (= answer 3) (= answer 7))
                       (ptr-write-u64 entry 0 (+ generation answer)) 0)
                   answer))))))))
-    ;; A definitive commandp result needs no Lisp call.  OClosures and
+    (defun wf_obarray_empty_command_cell_p (symbol)
+      (if (/= (logand symbol 7) 6) 0
+        (let* ((cell (ptr-read-u64 (- symbol 6) 24)))
+          (or (= cell 0) (= cell 2) (= cell 3)))))
+    ;; A definitive commandp result needs no Lisp call. OClosures and
     ;; unsupported cells go through the ordinary completion predicate.
-    (defun wf_obarray_command_name_w (slot symbol roots env fast)
-      (let* ((request (ptr-read-u64 roots 8))
-             (fun (if (= fast 1) (bf_commandp_resolve_w symbol env) 0))
-             (known (bf_commandp_common_w fun 3))
-             (answer (if (if (= known 0) (= fast 1) 0)
-                         (wf_obarray_command_cache_w
-                          slot symbol fun (nl_vector_slot_word request 2)
-                          (nl_vector_slot_word request 3) env)
-                       known))
-             (name (if (= answer 7) (nl_symbol_name_fast symbol) 0)))
-        (cond
-         ((= answer 3) 3)
-         ((/= name 0) name)
-         (t (seq
-             (ptr-write-u64 roots 32 symbol)
-             (ptr-write-u64 roots 64 7)
-             (wf_cmpl_call_w roots env 2))))))
+    (defun wf_obarray_command_name_w (symbol roots env fast)
+      (if (and (= fast 1) (= (wf_obarray_empty_command_cell_p symbol) 1)) 3
+        (let* ((request (ptr-read-u64 roots 8))
+               (fun (if (= fast 1) (bf_commandp_resolve_w symbol env) 0))
+               (known (bf_commandp_common_w fun 3))
+               (answer (if (and (= known 0) (= fast 1))
+                           (bf_commandp_detail_w
+                            symbol fun (nl_vector_slot_word request 2)
+                            (nl_vector_slot_word request 3) env)
+                         known))
+               (name (if (= answer 7) (nl_symbol_name_fast symbol) 0)))
+          (cond
+           ((= answer 3) 3)
+           ((/= name 0) name)
+           (t (seq
+               (ptr-write-u64 roots 32 symbol)
+               (ptr-write-u64 roots 64 7)
+               (wf_cmpl_call_w roots env 2)))))))
     (defun wf_obarray_complete_commands_w (string request env)
       (let* ((n (nl_bi_strlen string)) (bytes (nl_bi_strptr string)))
         (if (= (wf_cmpl_ascii_p bytes n) 0) 5
@@ -37316,7 +37321,7 @@ bytes are written into a fresh 8-byte buffer instead."
                          (let* ((symbol (wf_obarray_symbol
                                          (ptr-read-u64 slot 8)
                                          (- (ptr-read-u64 slot 0) 1) roots))
-                                (name (wf_obarray_command_name_w slot symbol roots env fast)))
+                                (name (wf_obarray_command_name_w symbol roots env fast)))
                            (if (= name 0) (setq failed 1)
                              (if (= name 3) 0
                                (wf_obarray_complete_accept name roots 0 0)))))
@@ -37499,19 +37504,17 @@ bytes are written into a fresh 8-byte buffer instead."
                        (ptr-write-u64 roots 192 key)
                        1))))))))
     (defun wf_obarray_command_rejected_p (slot symbol roots env)
-      ;; Unbound cells are common and carry no interactive declaration.
-      ;; For other cells share commandp's classifier. It declines any case
-      ;; which still needs evaluation, so only a definite nil skips the VM.
+      ;; A missing cell has no interactive declaration. For other cells,
+      ;; only a definite nil skips the bytecode predicate.
       (if (/= (logand symbol 7) 6) 0
-        (let* ((cell (ptr-read-u64 (- symbol 6) 24)))
-          (if (or (= cell 0) (= cell 2) (= cell 3)) 1
-            (let* ((fun (bf_commandp_resolve_w symbol env))
-                   (known (bf_commandp_common_w fun 3)))
-              (if (= known 3) 1
-                (if (= known 0)
-                    (= (wf_obarray_command_cache_w slot symbol fun (ptr-read-u64 roots 168)
-                                                    (ptr-read-u64 roots 176) env) 3)
-                  0)))))))
+        (if (= (wf_obarray_empty_command_cell_p symbol) 1) 1
+          (let* ((fun (bf_commandp_resolve_w symbol env))
+                 (known (bf_commandp_common_w fun 3)))
+            (if (= known 3) 1
+              (if (= known 0)
+                  (= (wf_obarray_command_cache_w slot symbol fun (ptr-read-u64 roots 168)
+                                                  (ptr-read-u64 roots 176) env) 3)
+                0))))))
     ;; Empty input has no prefix to match. The native slot scan has
     ;; already matched any active literal against the interned bytes.
     (defun wf_obarray_predicate_candidate_w (symbol roots env kind literal-hit)
