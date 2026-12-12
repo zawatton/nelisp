@@ -37072,7 +37072,6 @@ bytes are written into a fresh 8-byte buffer instead."
       (let* ((cache (+ base 68157440)))
         (seq
          (ptr-write-u64 cursor 0 0)
-         (ptr-write-u64 cursor 8 0)
          (if (or (= base 0) (/= (ptr-read-u64 (data-addr nl_thread_registry) 0) 0)) 0
            (let* ((revision (ptr-read-u64 cache 0)))
              (seq
@@ -37086,26 +37085,44 @@ bytes are written into a fresh 8-byte buffer instead."
                         (setq slot (wf_obarray_next_symbol_slot (+ slot 16) base end))))
                      (ptr-write-u64 cache 16 count)
                      (ptr-write-u64 cache 8 revision))) 0)
+              (ptr-write-u64 cursor 8 (+ cache 24))
+              (ptr-write-u64 cursor 16 (+ (+ cache 24) (* (ptr-read-u64 cache 16) 4)))
               (ptr-write-u64 cursor 0 revision)))))))
     (defun wf_obarray_cached_next (slot base end cursor)
-      (let* ((cache (+ base 68157440))
-             (revision (ptr-read-u64 cursor 0)))
-        (if (or (= revision 0) (/= revision (ptr-read-u64 cache 0))
+      (let* ((revision (ptr-read-u64 cursor 0)))
+        (if (or (= revision 0) (/= revision (ptr-read-u64 (+ base 68157440) 0))
                 (/= (ptr-read-u64 (data-addr nl_thread_registry) 0) 0))
             (seq
              ;; A reentrant predicate can rebuild the cache in the new
              ;; revision. Resume from SLOT with the live occupancy map.
              (ptr-write-u64 cursor 0 0)
              (wf_obarray_next_symbol_slot slot base end))
-          (let* ((index (ptr-read-u64 cursor 8))
-                 (count (ptr-read-u64 cache 16)) (next -1))
-            (seq
-             (while (and (< index count) (< next slot))
-               (seq
-                (setq next (+ base (ptr-read-u32 cache (+ 24 (* index 4)))))
-                (setq index (+ index 1))))
-             (ptr-write-u64 cursor 8 index)
-             (if (< next slot) end next))))))
+          (let* ((p (ptr-read-u64 cursor 8)))
+            (if (>= p (ptr-read-u64 cursor 16)) end
+              (let* ((next (+ base (ptr-read-u32 p 0))))
+                (if (< next slot)
+                    ;; The preceding callbacks switched to a prefix scan
+                    ;; and advanced past this cursor.
+                    (seq (ptr-write-u64 cursor 0 0)
+                         (wf_obarray_next_symbol_slot slot base end))
+                  (seq (ptr-write-u64 cursor 8 (+ p 4)) next))))))))
+    ;; A strict literal can reject the raw name bytes without allocating a
+    ;; canonical symbol. Keep this scan in a leaf, advancing until a hit.
+    (defun wf_obarray_next_literal_slot (slot base end literal)
+      (let* ((needle (nl_bi_strptr literal)) (width (nl_bi_strlen literal)) (hit end))
+        (seq
+         (while (< slot end)
+           (seq
+            (setq slot (wf_obarray_next_symbol_slot slot base end))
+            (if (< slot end)
+                (let* ((bytes (ptr-read-u64 slot 8))
+                       (len (- (ptr-read-u64 slot 0) 1)))
+                  (if (and (>= len width)
+                           (= (nl_intern_slot_unbound_marker_p slot) 0)
+                           (>= (m5_string_search_bytes bytes needle width 0 (- len width)) 0))
+                      (seq (setq hit slot) (setq slot end))
+                    (setq slot (+ slot 16)))) 0)))
+         hit)))
     ;; Every vacant group skips four slots. This leaf scan keeps the raw
     ;; cursor separate from the result builder and runs without a safepoint.
     (defun wf_obarray_next_match (slot end bytes n first)
@@ -37528,7 +37545,8 @@ bytes are written into a fresh 8-byte buffer instead."
              (mark (nl_root_mark env)) (roots (nl_root_frame env 25))
              (plan (nl_vector_slot_word request 3))
              (prefix (nl_vector_slot_word request 6))
-             (kind 0) (status 0) (guarded 0) (cursor (alloc-bytes 16 8)))
+             (kind 0) (status 0) (guarded 0) (cursor (alloc-bytes 24 8))
+             (prefixed (if (= prefix 3) 0 1)))
         (if (= roots 0) (seq (wf_bytecode_root_exhausted) 0)
           (seq
            (wf_mapcar_root_function roots (nl_vector_slot_word request 0))
@@ -37559,35 +37577,39 @@ bytes are written into a fresh 8-byte buffer instead."
            (if (and (= status 0) (= kind 2) (>= (nl_vector_length request) 6))
                (seq (ptr-write-u64 roots 160 (nl_vector_slot_word request 5))
                     (setq guarded (wf_obarray_command_guard_p roots env))) 0)
-           (wf_obarray_cache_init base end cursor)
+           (if (and (= status 0) (= prefixed 0) (= (ptr-read-u64 roots 152) 3))
+               (wf_obarray_cache_init base end cursor)
+             (ptr-write-u64 cursor 0 0))
            (while (and (= status 0) (/= base 0) (< slot end))
-             (seq
-              (setq slot (wf_obarray_cached_next slot base end cursor))
-              (if (< slot end)
-                  (seq
-                   (if (= (nl_intern_slot_unbound_marker_p slot) 0)
-                       (let* ((bytes (ptr-read-u64 slot 8))
-                              (length (- (ptr-read-u64 slot 0) 1))
-                              (literal (ptr-read-u64 roots 152))
-                              (width (if (= literal 3) 0 (nl_bi_strlen literal))))
-                         (if (and (= (wf_obarray_prefix_p (ptr-read-u64 roots 184) bytes length) 1)
-                                  (if (= literal 3) 1
-                                    (>= (m5_string_search_bytes bytes (nl_bi_strptr literal)
-                                                                width 0 (- length width)) 0)))
-                             (let* ((symbol (wf_obarray_symbol bytes length roots)))
-                               (if (and (= guarded 1)
-                                        (= (wf_obarray_command_rejected_p slot symbol roots env) 1)
-                                        ;; Leave unusual plists on the full Bget path.
-                                        (or (= (ptr-read-u64 roots 192) 3)
-                                            (/= (wf_bytecode_w_get_fast symbol (ptr-read-u64 roots 192)) 0))) 0
-                                 (seq
-                                  (setq status (wf_obarray_predicate_candidate_w
-                                                symbol roots env kind (if (= literal 3) 0 1)))
-                                  ;; A surviving predicate can rebind commandp,
-                                  ;; mutate its own code, or enable regexps.
-                                  (if (and (= status 0) (= guarded 1))
-                                      (setq guarded (wf_obarray_command_guard_p roots env)) 0)))) 0)) 0)
-                   (setq slot (+ slot 16))) 0)))
+             (let* ((literal (ptr-read-u64 roots 152))
+                    (literal-hit (if (and (/= literal 3) (= prefixed 0)) 1 0)))
+               (seq
+                (setq slot (cond ((= literal-hit 1)
+                                  (wf_obarray_next_literal_slot slot base end literal))
+                                 ((= (ptr-read-u64 cursor 0) 0)
+                                  (wf_obarray_next_symbol_slot slot base end))
+                                 (t (wf_obarray_cached_next slot base end cursor))))
+                (if (< slot end)
+                    (seq
+                     (if (= (nl_intern_slot_unbound_marker_p slot) 0)
+                         (let* ((bytes (ptr-read-u64 slot 8))
+                                (len (- (ptr-read-u64 slot 0) 1)))
+                           (if (or (= prefixed 0)
+                                   (= (wf_obarray_prefix_p (ptr-read-u64 roots 184) bytes len) 1))
+                               (let* ((symbol (wf_obarray_symbol bytes len roots)))
+                                 (if (and (= guarded 1)
+                                          (= (wf_obarray_command_rejected_p slot symbol roots env) 1)
+                                          ;; Leave unusual plists on the full Bget path.
+                                          (or (= (ptr-read-u64 roots 192) 3)
+                                              (/= (wf_bytecode_w_get_fast symbol (ptr-read-u64 roots 192)) 0))) 0
+                                   (seq
+                                    (setq status (wf_obarray_predicate_candidate_w
+                                                  symbol roots env kind literal-hit))
+                                    ;; A surviving predicate can rebind commandp,
+                                    ;; mutate its own code, or enable regexps.
+                                    (if (and (= status 0) (= guarded 1))
+                                        (setq guarded (wf_obarray_command_guard_p roots env)) 0)))) 0)) 0)
+                     (setq slot (+ slot 16))) 0))))
            (let* ((result (if (= status 0)
                               (wf_cmpl_nreverse (ptr-read-u64 roots 16)) 0)))
              (seq (nl_root_release env mark) result))))))
@@ -37622,7 +37644,7 @@ bytes are written into a fresh 8-byte buffer instead."
       (let* ((base (ptr-read-u64 268436288 0))
              (slot base) (end (+ base 16777216))
              (mark (nl_root_mark env)) (roots (nl_root_frame env 16))
-             (kind 0) (rc 0) (prefix 3) (n 0) (bytes 0) (fold 0) (cursor (alloc-bytes 16 8)))
+             (kind 0) (rc 0) (prefix 3) (n 0) (bytes 0) (fold 0) (cursor (alloc-bytes 24 8)))
         (if (= roots 0) (seq (wf_bytecode_root_exhausted) 0)
           (seq
            (ptr-write-u64 roots 0 (nl_cl_unwrap (nl_word_canon function)))
