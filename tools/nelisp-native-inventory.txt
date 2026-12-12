@@ -151,6 +151,8 @@ nelisp--repr	native-review	No classification row; review against Doc 211 §6.
 nelisp--json-encode	native-review	No classification row; review against Doc 211 §6.
 nelisp--sha256	native-review	No classification row; review against Doc 211 §6.
 nelisp--sha256-bytes	native-review	No classification row; review against Doc 211 §6.
+nelisp--sha256-raw	native-review	User-requested native vault-KDF port (Dec 2026); reads tagged string storage and emits raw bytes. Preserved independent Lisp reference vault-kdf--sha256-reference in test/nelisp-vault-kdf-test.el via nelisp-hash-sha256 in packages/nelisp-secure-hash/src/nelisp-secure-hash.el. No Doc 211 clause claimed for the whole algorithm; census ns/call and S1.4/55 s criterion measurements pending.
+nelisp--pbkdf2-sha256	native-review	User-requested native vault-KDF port (Dec 2026); reads tagged password/salt storage and emits derived bytes. Preserved Lisp reference vault-kdf--pbkdf2-reference in test/nelisp-vault-kdf-test.el. No Doc 211 clause claimed for the whole algorithm; census ns/call and S1.4/55 s criterion measurements pending.
 nelisp--string-search	native-review	No classification row; review against Doc 211 §6.
 nelisp--string-search-chars	native-review	Byte scan over tagged string storage (a7489ced1, d4421524e perf lanes); arguably clause 1 but the justification, Lisp reference and measurement are not recorded; no clause is claimed. Review against Doc 211 6
 nelisp--rx-exec	native-review	Native regexp matcher (rxnative lane, 471535ddb): speed-only; fits none of clauses 1-5 as recorded. Candidate for demotion once the compiler owns the loop

@@ -27124,7 +27124,7 @@ any other -- to find the final function binding and return it."
 ;; open range is deliberately represented by `many', matching Emacs.
 (defconst nelisp--builtin-fixed-arities
   '((0 garbage-collect point point-min point-max bobp eobp widen following-char preceding-char bolp eolp)
-    (1 goto-char nelisp--clear-string-bytes car cdr car-safe atom consp listp nlistp null not stringp
+    (1 goto-char nelisp--clear-string-bytes nelisp--sha256-raw car cdr car-safe atom consp listp nlistp null not stringp
        symbolp symbol-with-pos-p bare-symbol integerp bignump natnump numberp floatp vectorp functionp
        bool-vector-p char-table-p recordp
        length symbol-name symbol-value symbol-function fboundp boundp makunbound
@@ -27139,7 +27139,7 @@ any other -- to find the final function binding and return it."
        buffer-substring buffer-substring-no-properties)
     (3 nelisp--symbol-position-op aset nelisp--native-pin-copy nelisp--native-unbox-reference
        nelisp--gb-delete nelisp--gb-substring nelisp--gb-count-nl nelisp--gb-overwrite nelisp--gb-count-lines)
-    (4 nelisp--native-pin-copy-v2)
+    (4 nelisp--native-pin-copy-v2 nelisp--pbkdf2-sha256)
     (5 nelisp--gb-find-char nelisp--gb-insert-file)
     (7 ptr-call))
   "Fixed argument counts shared by introspection and native reader dispatch.
@@ -28010,7 +28010,9 @@ START and END select the text.  BINARY requests a unibyte digest."
     ;; chars (#x3FFF80..#x3FFFFF) encode back to their single bytes.
     (when (multibyte-string-p text)
       (setq text (encode-coding-string text 'utf-8-unix)))
-    (let ((digest
+    (if (and binary (eq algorithm 'sha256) (fboundp 'nelisp--sha256-raw))
+        (nelisp--sha256-raw text)
+      (let ((digest
            (if (and (eq algorithm 'sha256) (fboundp 'nelisp--sha256))
                (nelisp--sha256 text)
              (let ((spec (nelisp--hash-program algorithm)))
@@ -28035,7 +28037,7 @@ START and END select the text.  BINARY requests a unibyte digest."
                              (setq result (substring out 0 width))))))
                    (when (file-exists-p tmp) (delete-file tmp)))
                  result)))))
-      (if binary (nelisp--secure-hash-hex-to-bytes digest) digest)))))
+        (if binary (nelisp--secure-hash-hex-to-bytes digest) digest))))))
 
 (unless (fboundp 'md5)
   (defun md5 (object &optional start end _coding-system _noerror)

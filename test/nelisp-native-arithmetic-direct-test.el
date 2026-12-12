@@ -37,10 +37,12 @@
     ;; 48342b978 (Lisp-defined GNU primitives report as subrs) added the
     ;; nelisp--make-lisp-primitive, nelisp--lisp-primitive-p and
     ;; nelisp--lisp-primitive-name rows: 177 -> 180.  No other row changed.
+    ;; 1da36b77a added the nelisp--sha256-raw and nelisp--pbkdf2-sha256
+    ;; rows: 180 -> 182.  Removing those two rows reproduces the prior digest.
     (should (eq (cadar table) :word))
-    (should (= (length table) 180))
+    (should (= (length table) 182))
     (should (equal (secure-hash 'sha256 (prin1-to-string (cdr table)))
-                   "9f1cd283dfd91bfd0e82a662e3be23f4582b72defffcf51d8b131c633d54eb1e"))))
+                   "b1db6abaa2bd14979c7a437a344a9249deff019cc2c5d46ae0b5c5d9669159fb"))))
 (defun nelisp-arithmetic-direct-test--contains (tree node)
   (or (equal tree node)
       (and (consp tree)

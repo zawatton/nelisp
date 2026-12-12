@@ -50,6 +50,18 @@ FIXED_VALUES = {
         ('(with-temp-buffer (insert "abc") (buffer-substring-no-properties 1 3))', '"ab"'),
     'narrow-to-region': ('(with-temp-buffer (insert "abc") (narrow-to-region 2 3) (buffer-string))', '"b"'),
     'widen': ('(with-temp-buffer (insert "abc") (narrow-to-region 2 3) (widen) (buffer-string))', '"abc"'),
+    'nelisp--sha256-raw': (
+        '(mapconcat (lambda (c) (format "%02x" c)) '
+        '(append (nelisp--sha256-raw "abc") nil) "")',
+        '"ba7816bf8f01cfea414140de5dae2223'
+        'b00361a396177a9cb410ff61f20015ad"'),
+    'nelisp--pbkdf2-sha256': (
+        '(mapconcat (lambda (c) (format "%02x" c)) '
+        '(append (nelisp--pbkdf2-sha256 "passwd" "salt" 1 64) nil) "")',
+        '"55ac046e56e3089fec1691c22544b605'
+        'f94185216dde0465e68b9d57c20dacbc'
+        '49ca9cccf179b645991664b39d77ef31'
+        '7c71b845b1e30bd509112041d3a19783"'),
     'nelisp--equal-leaf': ('(nelisp--equal-leaf 1 1)', 't'),
     # Internal primitives without a GNU counterpart: present as subrs; their
     # arity is what `fixed_cases' checks.
