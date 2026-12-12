@@ -398,6 +398,7 @@
     "nelisp--json-encode"
     "nelisp--native-env"
     "nelisp--native-symbol-addr"
+    "nelisp--pbkdf2-sha256"
     "nelisp--plist-get-eq"
     "nelisp--plist-member-eq"
     "nelisp--pool-root-coverage"
@@ -409,6 +410,7 @@
     "nelisp--repr"
     "nelisp--sha256"
     "nelisp--sha256-bytes"
+    "nelisp--sha256-raw"
     "nelisp--size-census"
     "nelisp--string-search"
     "nelisp--syscall-lstat-buf"
@@ -567,6 +569,8 @@
     ("makunbound" . 1)
     ("natnump" . 1)
     ("nelisp--declare-local-special" . 1)
+    ("nelisp--pbkdf2-sha256" . 4)
+    ("nelisp--sha256-raw" . 1)
     ("not" . 1)
     ("nth" . 2)
     ("nthcdr" . 2)
