@@ -19,10 +19,16 @@
 (declare-function emacs-cc-coding-4--eol "emacs-cc-coding-4")
 (declare-function emacs-cc-coding-4--eol-name "emacs-cc-coding-4")
 
+(defvar inhibit-eol-conversion)
+(defvar nelisp--tp-string-properties)
+(defvar emacs-coding-mule--decode-cache nil)
+(defvar emacs-coding-mule--decode-tick nil)
 (defvar emacs-coding-mule--encode-cache nil)
 (defvar emacs-coding-mule--encode-tick nil)
 (defvar emacs-coding-mule--recent nil
-  "Recent short emacs-mule encodings for repeated dictionary comparisons.")
+  "Short key, ticks, attributes, replacement, bytes and previous key/bytes.")
+(defvar emacs-coding-mule--decoded nil
+  "Last short byte string, ticks, EOL override, used coding, text and charset.")
 
 (defun emacs-coding-mule--code (char)
   "Pack CHAR's emacs-mule bytes, or return zero if CHAR is unencodable.
@@ -50,7 +56,7 @@ Use the ordered charsets defined by GNU's mule-conf.el."
   (unless (eql emacs-coding-mule--encode-tick emacs-cc-charset--tick)
     (setq emacs-coding-mule--encode-cache (make-char-table nil)
           emacs-coding-mule--encode-tick emacs-cc-charset--tick))
-  (let* ((text (string-as-multibyte string))
+  (let* ((text (if (multibyte-string-p string) string (string-as-multibyte string)))
          (size (length text))
          (bytes (make-string (* 4 size) 0))
          (start 0)
@@ -75,41 +81,44 @@ Use the ordered charsets defined by GNU's mule-conf.el."
                            packed
                          (if (< default #x80) default
                            (emacs-coding-mule--code default))))))))
-        (when (> code #xFFFFFF)
-          (aset bytes end (ash code -24))
+        ;; The ordinary two-dimensional sets emit three bytes.  Advance
+        ;; the cursor just once, including when writing a single ASCII byte.
+        (cond
+         ((<= code #xFF)
+          (aset bytes end code)
           (setq end (1+ end)))
-        (when (> code #xFFFF)
+         ((<= code #xFFFF)
+          (aset bytes end (ash code -8))
+          (aset bytes (1+ end) (logand code #xFF))
+          (setq end (+ end 2)))
+         (t
+          (when (> code #xFFFFFF)
+            (aset bytes end (ash code -24))
+            (setq end (1+ end)))
           (aset bytes end (logand (ash code -16) #xFF))
-          (setq end (1+ end)))
-        (when (> code #xFF)
-          (aset bytes end (logand (ash code -8) #xFF))
-          (setq end (1+ end)))
-        (aset bytes end (logand code #xFF))
-        (setq end (1+ end) start (1+ start))))
+          (aset bytes (1+ end) (logand (ash code -8) #xFF))
+          (aset bytes (+ end 2) (logand code #xFF))
+          (setq end (+ end 3))))
+        (setq start (1+ start))))
     (substring bytes 0 end)))
 
 ;;;###autoload
 (defun emacs-coding-mule--encode (string coding attrs nocopy buffer)
-  "Encode STRING, reusing private copies of recent short dictionary keys."
+  "Encode STRING and retain private copies for short dictionary keys."
   (let* ((default (emacs-cc-coding-4--attr attrs 'default-char))
-         (cacheable (and (eq coding 'emacs-mule) (not nocopy) (not buffer)))
-         (state (and cacheable emacs-coding-mule--recent))
-         (valid (and state (eq (aref state 0) emacs-cc-charset--tick)
-                     (eq (aref state 1) emacs-cc-coding--tick)
-                     (eq (aref state 2) default)))
-         (hit (and valid
-                   (cond ((equal string (car (aref state 3))) (cdr (aref state 3)))
-                         ((equal string (car (aref state 4))) (cdr (aref state 4)))))))
-    (if hit
-        (substring hit 0)
-      (let ((bytes (emacs-coding-mule--encode-bytes string coding default)))
-        (when (and cacheable (<= (length string) 32))
-          ;; The caller may mutate either the key or the returned byte string.
-          (setq emacs-coding-mule--recent
-                (vector emacs-cc-charset--tick emacs-cc-coding--tick default
-                        (cons (substring-no-properties string) (substring bytes 0))
-                        (and valid (aref state 3)))))
-        bytes))))
+         (bytes (emacs-coding-mule--encode-bytes string coding default)))
+    (when (and (eq coding 'emacs-mule) (not nocopy) (not buffer)
+               (<= (length string) 32))
+      (let ((old emacs-coding-mule--recent))
+        (unless (and old (eq (aref old 1) emacs-cc-charset--tick)
+                     (eq (aref old 2) emacs-cc-coding--tick)
+                     (eq (aref old 4) default))
+          (setq old nil))
+        (setq emacs-coding-mule--recent
+              (vector (substring-no-properties string) emacs-cc-charset--tick
+                      emacs-cc-coding--tick attrs default (substring bytes 0)
+                      (and old (aref old 0)) (and old (aref old 5))))))
+    bytes))
 
 (defun emacs-coding-mule--decode-char (lead rest)
   "Read one emacs-mule character using LEAD and the remaining bytes REST.
@@ -150,7 +159,11 @@ Return (CHAR CHARSET-ID . REST), nil for invalid data, or t for a short tail."
 ;;;###autoload
 (defun emacs-coding-mule--decode (string coding nocopy buffer)
   "Decode STRING in GNU's old internal format."
-  (let* ((bytes (string-to-list string))
+  (unless (eq emacs-coding-mule--decode-tick emacs-cc-charset--tick)
+    (setq emacs-coding-mule--decode-cache (make-hash-table :test 'eq)
+          emacs-coding-mule--decode-tick emacs-cc-charset--tick))
+  (let* ((cache emacs-coding-mule--decode-cache)
+         (bytes (string-to-list string))
          (fixed-eol (emacs-cc-coding-4--eol coding))
          (eol (or fixed-eol (emacs-cc-coding-4--detect-eol bytes)))
          (ascii emacs-cc-charset--id-ascii)
@@ -169,7 +182,13 @@ Return (CHAR CHARSET-ID . REST), nil for invalid data, or t for a short tail."
                           bytes)))
     (while bytes
       (let* ((lead (pop bytes))
-             (seq (and (<= #x80 lead #x9F)
+             ;; Only cache complete, ordinary three-byte sequences.  A
+             ;; cached pair contains no reference to this input's tail.
+             (key (and (<= #x90 lead #x99) (cdr bytes)
+                       (>= (car bytes) #xA0) (>= (cadr bytes) #xA0)
+                       (+ (ash lead 16) (ash (car bytes) 8) (cadr bytes))))
+             (known (and key (gethash key cache)))
+             (seq (and (not known) (<= #x80 lead #x9F)
                        (emacs-coding-mule--decode-char lead bytes)))
              (next-id id)
              char)
@@ -181,7 +200,11 @@ Return (CHAR CHARSET-ID . REST), nil for invalid data, or t for a short tail."
             (cond ((eq eol 'mac) (setq char ?\n))
                   ((and (eq eol 'dos) (eq (car bytes) ?\n))
                    (setq char (pop bytes))))))
+         (known
+          (setq char (car known) next-id (cdr known) bytes (cddr bytes)))
          ((consp seq)
+          (when (and key (eq (cddr seq) (cddr bytes)))
+            (puthash key (cons (car seq) (cadr seq)) cache))
           (setq char (car seq) next-id (cadr seq) bytes (cddr seq)))
          (t
           (setq char (+ lead #x3FFF00))
@@ -198,12 +221,82 @@ Return (CHAR CHARSET-ID . REST), nil for invalid data, or t for a short tail."
              (equal chars (reverse (string-to-list string))))
         string
       (let ((text (string-to-multibyte (apply #'string (nreverse chars)))))
+        ;; Store a plain private copy only for a single uniform run.  A hit
+        ;; constructs its own interval and plist, without walking a tree.
+        (when (and (eq coding 'emacs-mule) (not nocopy) (not buffer)
+                   (not (multibyte-string-p string)) (<= (length string) 128)
+                   (or (not runs) (and (not (cdr runs)) (= (caar runs) 0)
+                                       (= (cadar runs) offset))))
+          (setq emacs-coding-mule--decoded
+                (vector (substring-no-properties string) emacs-cc-charset--tick
+                        emacs-cc-coding--tick inhibit-eol-conversion last-coding-system-used
+                        (substring text 0)
+                        (and runs (emacs-cc-charset--name
+                                   (emacs-cc-charset--from-id id))))))
         (dolist (run runs)
-          (put-text-property (nth 0 run) (nth 1 run) 'charset
-                             (emacs-cc-charset--name
-                              (emacs-cc-charset--from-id (nth 2 run)))
-                             text))
+          (let ((name (emacs-cc-charset--name
+                       (emacs-cc-charset--from-id (nth 2 run)))))
+            (if (and (= (car run) 0) (= (cadr run) offset))
+                (nelisp--tp-set-intervals text (nelisp--tp-node offset (list 'charset name)))
+              (put-text-property (car run) (cadr run) 'charset name text))))
         text))))
+
+(defun emacs-coding-mule--encode-key (string coding-system &rest rest)
+  "Reuse either of the two recent short Mule keys when still valid."
+  (or (and (eq coding-system 'emacs-mule) (not rest)
+           (let ((state emacs-coding-mule--recent))
+             ;; Property writes can change the replacement without changing
+             ;; the registry tick.  Read it from the live attribute vector.
+             (when (and state (eq emacs-cc-charset--tick (aref state 1))
+                        (eq emacs-cc-coding--tick (aref state 2))
+                        (eq (emacs-cc-coding--attr (aref state 3) default-char)
+                            (aref state 4)))
+               (let ((hit (cond ((equal string (aref state 0)) (aref state 5))
+                                ((equal string (aref state 6)) (aref state 7)))))
+                 (when hit
+                   (setq last-coding-system-used coding-system)
+                   (substring hit 0))))))
+      (apply #'emacs-coding-mule--encode-next string coding-system rest)))
+
+(defun emacs-coding-mule--decode-key (string coding-system &rest rest)
+  "Copy a recent uniform Mule run with its own charset interval."
+  (or (and (eq coding-system 'emacs-mule) (not rest)
+           (let ((state emacs-coding-mule--decoded))
+             (when (and state (equal string (aref state 0))
+                        (eq emacs-cc-charset--tick (aref state 1))
+                        (eq emacs-cc-coding--tick (aref state 2))
+                        (eq inhibit-eol-conversion (aref state 3))
+                        (not (multibyte-string-p string)))
+               (let ((text (substring (aref state 5) 0)))
+                 (setq last-coding-system-used (aref state 4))
+                 (when (aref state 6)
+                   (nelisp--tp-set-intervals
+                    text (nelisp--tp-node (length text) (list 'charset (aref state 6)))))
+                 text))))
+      (let ((text (apply #'emacs-coding-mule--decode-next string coding-system rest)))
+        ;; An FX result can be a temporary string view.  Keep the interval
+        ;; marker on the returned string so substring also copies its charset.
+        (when (and (eq coding-system 'emacs-mule) (stringp text)
+                   (not (eq text string)))
+          (let ((root (gethash text nelisp--tp-string-properties)))
+            (when root
+              (setq text (substring text 0))
+              (nelisp--tp-set-intervals text root))))
+        text)))
+
+;; Install the probes on the private coding-4 converters only after
+;; autoload.  Preserve their original definitions for misses and for every
+;; other coding system.  The public aliases (and their advice) stay intact.
+(when (fboundp 'nelisp--repr)
+  (unless (fboundp 'emacs-coding-mule--encode-next)
+    (defalias 'emacs-coding-mule--encode-next
+      (symbol-function 'emacs-cc-coding-4--encode-coding-string))
+    (defalias 'emacs-coding-mule--decode-next
+      (symbol-function 'emacs-cc-coding-4--decode-coding-string)))
+  (defalias 'emacs-cc-coding-4--encode-coding-string
+    (byte-compile 'emacs-coding-mule--encode-key))
+  (defalias 'emacs-cc-coding-4--decode-coding-string
+    (byte-compile 'emacs-coding-mule--decode-key)))
 
 (provide 'emacs-coding-mule)
 ;;; emacs-coding-mule.el ends here
