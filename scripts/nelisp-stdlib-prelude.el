@@ -5926,12 +5926,18 @@ Categories, aliases and defaults can give syntax to other properties."
                  (= (aref cached 1) tick)
                  (= (aref cached 2) lo) (= (aref cached 3) hi))
             (aref cached 4)
-          (let ((pos lo) found)
-            (while (and (< pos hi) (not (eq found 'category)))
-              (let ((plist (text-properties-at pos)))
-                (cond ((plist-member plist 'category) (setq found 'category))
-                      ((plist-member plist 'syntax-table) (setq found t))))
-              (setq pos (next-property-change pos nil hi)))
+          (let ((root (nelisp-buffer-text-properties buffer))
+                (pos lo) found)
+            (if (and root (= (aref root 4) (nelisp-buffer-len buffer))
+                     (not (and (fboundp 'buffer-base-buffer)
+                               (buffer-base-buffer buffer))))
+                (setq found (nelisp--syntax-tree-properties root (1- lo) (1- hi)))
+              ;; Keep the public accessors for sidecar and indirect buffers.
+              (while (and (< pos hi) (not (eq found 'category)))
+                (let ((plist (text-properties-at pos)))
+                  (cond ((plist-member plist 'category) (setq found 'category))
+                        ((plist-member plist 'syntax-table) (setq found t))))
+                (setq pos (next-property-change pos nil hi))))
             (setq nelisp--syntax-property-cache (vector buffer tick lo hi found))
             found)))))))
 
@@ -13903,6 +13909,17 @@ variables."
                (progn (while (aref ,r 0) (setq ,stk (cons ,r ,stk) ,r (aref ,r 0)))
                       (setq ,node ,r))
              (setq ,node (car ,stk) ,stk (cdr ,stk))))))))
+
+(defun nelisp--syntax-tree-properties (root lo hi)
+  "Check syntax descriptors in ROOT between zero-based offsets LO and HI.
+Walk the accessible intervals once without copying their plists or
+searching from the root again at every font-lock boundary."
+  (let (found)
+    (nelisp--tp-do-span (node start root lo hi stop)
+      (let ((plist (aref node 3)))
+        (cond ((plist-member plist 'category) (setq found 'category stop t))
+              ((plist-member plist 'syntax-table) (setq found t)))))
+    found))
 
 (defun nelisp--tp-node (len plist)
   "Return a fresh interval node of LEN characters carrying PLIST."
