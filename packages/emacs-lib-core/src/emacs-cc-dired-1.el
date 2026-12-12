@@ -160,7 +160,7 @@ Return (handled . value); a clipped snapshot falls back to the full reader."
              (fboundp 'nelisp--readdir-scan-raw)
              (fboundp 'nelisp--syscall-stat-field)
              (null completion-regexp-list)
-             (or (and all (= (length file) 0))
+             (or (and all (or (zerop (length file)) (not completion-ignore-case)))
                  (and (not all) (not completion-ignore-case)
                       (null completion-ignored-extensions))))
     (let* ((directory (file-name-as-directory (expand-file-name directory)))
@@ -168,15 +168,18 @@ Return (handled . value); a clipped snapshot falls back to the full reader."
       (when (and raw (< (string-bytes raw) 65535))
         (cons t
               (if all
-                  ;; No interpreted loops, sorting, path dispatch, or full
-                  ;; attribute construction; just one raw stat per name.
-                  (nreverse
-                   (mapcar
-                    (lambda (name)
-                      (if (= (logand (nelisp--syscall-stat-field
-                                      (concat directory name) 24) 61440) 16384)
-                          (concat name "/") name))
-                    (nelisp--readdir-scan-raw raw nil t)))
+                  ;; The scanner returns disk order.  Filter bare names
+                  ;; before probing the type, pushing matches in reverse
+                  ;; order just as the general directory visitor does.
+                  (let (matches)
+                    (dolist (name (nelisp--readdir-scan-raw raw nil t))
+                      (when (string-prefix-p file name)
+                        (let ((mode (nelisp--syscall-stat-field
+                                     (concat directory name) 24)))
+                          (push (if (= (logand mode 61440) 16384)
+                                    (concat name "/") name)
+                                matches))))
+                    matches)
                 (emacs-cc-dired-1--simple-completion
                  file directory (nelisp--readdir-scan-raw raw t t))))))))
 
