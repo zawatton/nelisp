@@ -2571,8 +2571,15 @@ contains further splits."
   (when (and (fboundp 'emacs-frame-pixels-resize)
              (fboundp 'emacs-frame-menu-bar-lines))
     (let* ((menu-lines (max 0 (emacs-frame-menu-bar-lines frame)))
+           (saved-menu-height
+            (let ((height (and (> menu-lines 0)
+                               (emacs-frame-frame-parameter
+                                frame 'menu-bar-pixel-height))))
+              (and (integerp height) (> height 0) height)))
            (menu-height (if (> menu-lines 0)
-                            (+ nelisp-gui-pango-line-height 9) 0))
+                            (or saved-menu-height
+                                (+ nelisp-gui-pango-line-height 9))
+                          0))
            (toolbar-height
             (and (fboundp 'emacs-frame-tool-bar-pixel-height)
                  (emacs-frame-tool-bar-pixel-height frame)))
@@ -2585,8 +2592,10 @@ contains further splits."
            (height (if preserve-pixels pixel-height
                      (+ (* (max 2 lines) nelisp-gui-pango-line-height)
                         menu-height toolbar-height))))
-      (emacs-frame-set-frame-parameter frame 'menu-bar-pixel-height
-                                       (and (> menu-lines 0) menu-height))
+      (unless saved-menu-height
+        (emacs-frame-set-frame-parameter
+         frame 'menu-bar-pixel-height
+         (and (> menu-lines 0) menu-height)))
       (when (fboundp 'emacs-frame-tool-bar-pixel-height)
         (setf (emacs-frame-tool-bar-pixel-height frame) toolbar-height))
       (emacs-frame-pixels-resize
