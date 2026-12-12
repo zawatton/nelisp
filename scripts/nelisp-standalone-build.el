@@ -37345,21 +37345,37 @@ bytes are written into a fresh 8-byte buffer instead."
           (let* ((name (nl_symbol_name_immediate_w env (if (= symbol 3) 0 1) 0)))
             (if (= name 0) 0 (nl_symbol_name_result name)))
         (wf_cmpl_name_w symbol env)))
+    ;; NAME and the prepared literal are ASCII here. Use the same fold as
+    ;; the prefix filter, without entering the regexp VM for literals.
+    (defun wf_obarray_literal_match_p (bytes len literal fold)
+      (let* ((needle (nl_bi_strptr literal)) (width (nl_bi_strlen literal)))
+        (if (= fold 0)
+            (>= (m5_string_search_bytes bytes needle width 0 (- len width)) 0)
+          (let* ((i 0) (limit (- len width)) (hit 0))
+            (seq
+             (while (and (= hit 0) (<= i limit))
+               (seq
+                (setq hit (wf_obarray_fold_match_p needle (+ bytes i) width))
+                (setq i (+ i 1))))
+             hit)))))
     ;; Prepared regexps only read canonical names and never publish captures.
     ;; A native decline delegates to the regular completion matcher.
     (defun wf_obarray_match_programs_w (name plan)
       (let* ((programs (nl_vector_slot_word plan 1))
-             (view (wf_word_view name))
-             (len (nl_bi_strlen name))
+             (scratch (nl_vector_slot_word plan 2))
+             (fold (if (= (nl_vector_slot_word plan 4) 3) 0 1))
+             (bytes (nl_bi_strptr name)) (len (nl_bi_strlen name))
              (i 0) (result 7))
-        (if (= (wf_cmpl_ascii_p (nl_bi_strptr name) len) 0) 0
+        (if (= (wf_cmpl_ascii_p bytes len) 0) 0
           (seq
            (while (and (= result 7) (< i (nl_vector_length programs)))
-             (let* ((program (wf_word_view (nl_vector_slot_word programs i)))
-                    (scratch (wf_word_view (nl_vector_slot_word plan 2)))
-                    (match (m5_rx_search program view 0 len (* 2 len) 3 scratch)))
+             (let* ((program (nl_vector_slot_word programs i)))
                (seq
-                (if (< match 0) (setq result (if (= match -1) 3 0)) 0)
+                (if (= (nl_val_tag program) 7)
+                    (if (= (wf_obarray_literal_match_p bytes len (nl_cons_car_word program) fold) 0)
+                        (setq result 3) 0)
+                  (let* ((match (m5_rx_search program name 0 len (* 2 len) 3 scratch)))
+                    (if (< match 0) (setq result (if (= match -1) 3 0)) 0)))
                 (setq i (+ i 1)))))
            result))))
     (defun wf_obarray_match_regexp_w (roots env)

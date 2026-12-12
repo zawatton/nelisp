@@ -148,9 +148,12 @@ primitive to distinguish standalone execution from host Emacs."
                  ((and pattern (not fold) (nlre--sm-plain-p pattern 0))
                   (vector pattern nil nil snapshot fold))
                  ((bound-and-true-p nlre--nat-have)
-                  (let ((programs (mapcar (lambda (regexp)
-                                            (car (nlre--nat-program regexp fold nil)))
-                                          snapshot)))
+                  (let ((programs
+                         (mapcar (lambda (regexp)
+                                   (if (nlre--sm-plain-p regexp 0)
+                                       (cons regexp nil)
+                                     (car (nlre--nat-program regexp fold nil))))
+                                 snapshot)))
                     (when (memq nil programs) (setq programs nil))
                     (when programs
                       (vector pattern (vconcat programs)
