@@ -2770,13 +2770,32 @@ advice below can skip it.  Nil otherwise, or when BUFFER has no sidecar."
 ;; compatibility runs also needs those runs copied and updated.
 (defun emacs-buffer--propertize (string &rest properties)
   "Copy STRING with PROPERTIES and maintain the compatibility string runs."
-  (let ((result (apply #'emacs-buffer--native-propertize string properties)))
-    (when (gethash string emacs-buffer--string-state)
-      (emacs-buffer-string-text-property 'copy string result)
-      (when properties
-        (emacs-buffer-string-text-property
-         'add result 0 (length result) properties)))
-    result))
+  ;; One or two distinct properties on a plain string can go straight
+  ;; into a single interval.  Copy the pairs since the caller can retain
+  ;; the list passed to apply.  Leave duplicate keys to the general merger.
+  (let ((size (and (stringp string) (length string)))
+        (tail (cddr properties)))
+    (if (and size (> size 0) (cdr properties)
+             (or (null tail)
+                 (and (cdr tail) (null (cddr tail))
+                      (not (eq (car properties) (car tail)))))
+             (boundp 'nelisp--tp-string-properties)
+             (not (gethash string nelisp--tp-string-properties))
+             (not (gethash string emacs-buffer--string-state)))
+        (let ((result (concat string))
+              (plist (if tail
+                         (list (car properties) (cadr properties)
+                               (car tail) (cadr tail))
+                       (list (car properties) (cadr properties)))))
+          (nelisp--tp-set-intervals result (nelisp--tp-node size plist))
+          result)
+      (let ((result (apply #'emacs-buffer--native-propertize string properties)))
+        (when (gethash string emacs-buffer--string-state)
+          (emacs-buffer-string-text-property 'copy string result)
+          (when properties
+            (emacs-buffer-string-text-property
+             'add result 0 (length result) properties)))
+        result))))
 
 (when (and (fboundp 'nelisp--buffer-multibyte-p)
            (fboundp 'propertize))
