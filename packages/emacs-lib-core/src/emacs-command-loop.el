@@ -2890,6 +2890,9 @@ SPEC is the body of `(interactive ...)':
 - list / form   → eval and return its result as the args list."
   (cond
    ((null spec) nil)
+   ((equal spec "p")
+    (list (emacs-command-loop--prefix-numeric-value
+           emacs-command-loop--current-prefix-arg)))
    ((stringp spec)
     ;; Doc 06 A4: strip leading command modifiers (`*' read-only check,
     ;; `@' select-window, `^' shift-select); the MVP treats them as no-ops.

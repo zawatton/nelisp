@@ -3990,6 +3990,17 @@ EAGER permits a first-search snapshot."
 (defvar nlre--nat-bol-rejection nil
   "Private copy of the last anchored buffer regexp rejected by a leading BOL.")
 
+(defun nlre--nat-looking-at-horizontal-space-eol (buffer point)
+  "Match horizontal whitespace through the accessible line end at POINT."
+  (let ((end point)
+        (character (char-after point)))
+    (while (or (eq character ?\s) (eq character ?\t))
+      (setq end (1+ end) character (char-after end)))
+    (when (or (null character) (eq character ?\n))
+      (setq nlre--last-caps (vector (cons point end))
+            nlre--last-buffer buffer)
+      'yes)))
+
 (defun nlre--nat-looking-at-program (regexp)
   "Native `looking-at'.  Return t when declined."
   (let ((buffer nelisp--current-buffer))
@@ -4034,7 +4045,13 @@ EAGER permits a first-search snapshot."
                              (nlre--nat-searchable-text buffer regexp))))
                 (cond
                  ((null text)
-                  (if narrowed t
+                  (if narrowed
+                      ;; Match in buffer coordinates when narrowing keeps
+                      ;; the native matcher from using the full subject.
+                      (if (and (equal regexp "[ \t]*$")
+                               (or (not fold) (not (nlre--current-translate-table))))
+                          (nlre--nat-looking-at-horizontal-space-eol buffer point)
+                        t)
                     (nlre--nat-looking-at-window entry regexp buffer point limit fold)))
                  ((or (and narrowed
                            (/= 0 (logand (aref program 8) 16))

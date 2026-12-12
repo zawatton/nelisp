@@ -1597,6 +1597,7 @@ from `(defvar X nil)'."
 GNU subr.el: `defvar' followed by `make-variable-buffer-local'.
 
 (fn SYMBOL &optional VALUE DOCSTRING)"
+  (declare (debug defvar) (doc-string 3) (indent defun))
   (let ((value (car-safe args))
         (docstring (car-safe (cdr-safe args))))
     (list 'progn
@@ -4764,6 +4765,7 @@ When BYTECOMPARE is non-nil, compare their stored bytes."
 ;; Doc 160 breadth round 2: control/binding macros.
 (unless (fboundp 'letrec)
   (defmacro letrec (bindings &rest body)
+    (declare (debug let) (indent 1))
     `(let ,(mapcar #'car bindings)
        ,@(mapcar (lambda (b) `(setq ,(car b) ,(cadr b))) bindings)
        ,@body)))
@@ -6443,6 +6445,7 @@ A string LIMIT reseeds the generator from its contents."
   (defmacro cl-check-type (x type &rest _) `(unless (cl-typep ,x ',type) (error "Wrong type: %S is not %S" ,x ',type))))
 (unless (fboundp 'with-demoted-errors)
   (defmacro with-demoted-errors (fmt &rest body)
+    (declare (debug t) (indent 1))
     (let ((f (if (stringp fmt) fmt "Error: %S")) (b (if (stringp fmt) body (cons fmt body))))
       `(condition-case with-demoted--e (progn ,@b) (error (message ,f with-demoted--e) nil)))))
 (unless (fboundp 'seq-let)
@@ -32913,12 +32916,19 @@ function cell remains a special-form object; ordinary advice cannot wrap it."
                          (unless (or (null n) (and (integerp n) (<= -2305843009213693952 n)
                                                   (< n 2305843009213693952)))
                            (signal 'wrong-type-argument (list 'fixnump n)))
-                         (let ((motion (funcall motion-value nelisp--current-buffer
-                                               (funcall point-value) (1- (or n 1)))))
-                           ;; A backward shortfall lands at the beginning,
-                           ;; not the end of the earliest accessible line.
-                           (funcall goto-value (if (< (cdr motion) 0) (car motion)
-                                                 (funcall eol-value (car motion) nelisp--current-buffer))))
+                         (let ((p (funcall point-value)))
+                           (funcall
+                            goto-value
+                            (if (or (null n) (eq n 1))
+                                ;; The next newline is the same from point
+                                ;; or BOL.  Avoid the backward scan for 0
+                                ;; lines of motion and its result pair.
+                                (funcall eol-value p nelisp--current-buffer)
+                              (let ((motion (funcall motion-value nelisp--current-buffer p (1- n))))
+                                ;; A backward shortfall lands at the
+                                ;; earliest accessible position.
+                                (if (< (cdr motion) 0) (car motion)
+                                  (funcall eol-value (car motion) nelisp--current-buffer))))))
                          nil))))))
 (dolist (entry nelisp--bytecode-lisp-providers)
   (fset (intern (concat "nelisp--bytecode-" (symbol-name (car entry)))) (cdr entry)))

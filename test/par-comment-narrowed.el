@@ -1,0 +1,27 @@
+;;; par-comment-narrowed.el --- Narrowed comments and blank-line matches -*- lexical-binding: t; -*-
+
+(with-temp-buffer
+  (emacs-lisp-mode)
+  (insert "(outside-before)\n  (one)\n \t\n    (two \"日本語\")\n")
+  (let ((beg (save-excursion (goto-char (point-min)) (forward-line 1) (point))))
+    (dotimes (_ 225) (insert "  (more text to exceed the narrow window)\n"))
+    (insert "  (last)\n  \t")
+    (let ((end (point)))
+      (insert " outside-after\n")
+      (save-restriction
+        (narrow-to-region beg end)
+        (goto-char (point-min))
+        (forward-line 1)
+        (let ((at (point))
+              (print-length nil))
+          (looking-at "[ \t]*$")
+          (prin1 (list 'match (= (point) at) (list (match-beginning 0) (match-end 0)))) (terpri)
+          (goto-char (point-min))
+          (prin1 (list 'miss (looking-at "[ \t]*$") (list (match-beginning 0) (match-end 0)))) (terpri)
+          (goto-char (point-max))
+          (backward-char 2)
+          (prin1 (list 'inhibit (looking-at "[ \t]*$" t) (list (match-beginning 0) (match-end 0)))) (terpri))
+        (comment-region (point-min) (point-max))
+        (prin1 (list 'comment (md5 (buffer-string)))) (terpri)
+        (uncomment-region (point-min) (point-max)))))
+  (prin1 (list 'uncomment (md5 (buffer-string)))) (terpri))
