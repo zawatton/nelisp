@@ -321,8 +321,8 @@ bootstrap, ahead of the bundled mode definitions that create abbrev tables."
                   (append
                    ;; Keep the generated Dired implementation when the
                    ;; bootstrap has installed its guarded decode helpers.
-                   (and (fboundp 'emacs-files-gnu--dired-batch-plan)
-                        '(insert-directory))
+                   (and (fboundp 'emacs-dired-listing--decode-plan)
+                        '(insert-directory insert-directory-clean))
                    '(file-attribute-type file-attribute-link-number
                      file-attribute-user-id file-attribute-group-id
                      file-attribute-access-time file-attribute-modification-time

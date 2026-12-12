@@ -249,7 +249,8 @@
 (if (boundp 'file-coding-system-alist) (internal--define-uninitialized-variable 'file-coding-system-alist) (condition-case nil (defvar file-coding-system-alist nil) (error nil)))
 (if (boundp 'file-name-coding-system) (internal--define-uninitialized-variable 'file-name-coding-system) (condition-case nil (defvar file-name-coding-system nil) (error nil)))
 (if (boundp 'file-name-handler-alist) (internal--define-uninitialized-variable 'file-name-handler-alist) (condition-case nil (defvar file-name-handler-alist nil) (error nil)))
-(if (boundp 'fill-column) (internal--define-uninitialized-variable 'fill-column) (condition-case nil (defvar fill-column 70) (error nil)))
+;; The prelude defines fill-column before the generated Lisp loads.
+;; Leave its provenance to the C variable entry in DOC.
 (make-variable-buffer-local 'fill-column)
 (if (boundp 'find-word-boundary-function-table) (internal--define-uninitialized-variable 'find-word-boundary-function-table) (condition-case nil (defvar find-word-boundary-function-table (make-char-table nil nil)) (error nil)))
 (if (boundp 'first-change-hook) (internal--define-uninitialized-variable 'first-change-hook) (condition-case nil (defvar first-change-hook nil) (error nil)))
