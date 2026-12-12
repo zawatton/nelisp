@@ -188,3 +188,6 @@ pp20	1	1563535963	verify
 jpl	1	1382885939	verify
 jpt	1	190303437	verify
 ucl	1	2817977601	verify
+# Python font-lock, CPython 3.13 argparse.py, untouched r126 dynamic reader.
+pyfl	1	13042750334	window
+pyfs	1	2556017123	window
