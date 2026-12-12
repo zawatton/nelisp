@@ -2985,6 +2985,14 @@ SPEC is the body of `(interactive ...)':
 (defvar emacs-command-loop--undo-point nil
   "Buffer and point at the start of the current command, for undo records.")
 
+(defvar emacs-command-loop--substrate-commands nil)
+
+(defun emacs-command-loop--substrate-form (function)
+  (when (symbolp function)
+    (let ((entry (assq function emacs-command-loop--substrate-commands)))
+      (when (and entry (eq (symbol-function function) (nth 1 entry)))
+        (nth 2 entry)))))
+
 (defun emacs-command-loop-call-interactively (function &optional record-flag keys)
   "Phase B.3 MVP: invoke FUNCTION as if interactively from the keyboard.
 RECORD-FLAG / KEYS are accepted for API parity.
@@ -2993,13 +3001,13 @@ Reads FUNCTION's interactive form, builds an arg list from the spec,
 binds `current-prefix-arg' from the pending `prefix-arg', dispatches
 the call, then promotes `this-command' to `last-command'."
   (ignore record-flag keys)
-  (unless (commandp function t)
-    (signal 'wrong-type-argument (list 'commandp function)))
-  (let* ((prefix (or emacs-command-loop--prefix-arg
+  (let* ((form (if (commandp function t) (interactive-form function)
+                 (or (emacs-command-loop--substrate-form function)
+                     (signal 'wrong-type-argument (list 'commandp function)))))
+         (prefix (or emacs-command-loop--prefix-arg
                      (and (boundp 'prefix-arg) prefix-arg)))
          (emacs-command-loop--undo-point (or emacs-command-loop--undo-point
                                            (cons (current-buffer) (point))))
-         (form (interactive-form function))
          (spec (and (consp form) (cadr form)))
          (emacs-command-loop--current-prefix-arg prefix)
          (current-prefix-arg emacs-command-loop--current-prefix-arg)
@@ -3055,7 +3063,7 @@ RECORD-FLAG / KEYS / SPECIAL are accepted for API parity."
                       (list (aref cmd i))))
         (setq i (1+ i)))
       nil))
-   ((commandp cmd t)
+   ((or (commandp cmd t) (emacs-command-loop--substrate-form cmd))
     (emacs-command-loop-call-interactively cmd record-flag keys))
    (t (signal 'wrong-type-argument (list 'commandp cmd)))))
 
@@ -3244,7 +3252,6 @@ and continues.  When dispatched from inside `recursive-edit' the
 signal unwinds the same way without exiting the recursive-edit
 frame (= matches Emacs behaviour: C-g aborts the command, not the
 edit session)."
-  (interactive)
   (signal 'quit nil))
 
 (defun emacs-command-loop-recursive-edit ()
@@ -3254,7 +3261,6 @@ Increments `recursion-depth' for the duration, runs the loop
 until the queue empties or `exit-recursive-edit' / `abort-
 recursive-edit' throws out.  Returns nil on normal exit, the
 abort sentinel (= 'aborted) on abort."
-  (interactive)
   (let ((emacs-command-loop--recursion-depth
          (1+ emacs-command-loop--recursion-depth)))
     (catch 'emacs-command-loop-exit
@@ -3263,7 +3269,6 @@ abort sentinel (= 'aborted) on abort."
 
 (defun emacs-command-loop-exit-recursive-edit ()
   "Phase B.6: throw out of the most recent `recursive-edit' frame."
-  (interactive)
   (if (zerop emacs-command-loop--recursion-depth)
       (signal 'emacs-command-loop-error
               '(no-recursive-edit-active))
@@ -3272,7 +3277,6 @@ abort sentinel (= 'aborted) on abort."
 (defun emacs-command-loop-abort-recursive-edit ()
   "Phase B.6: throw out with the `aborted' sentinel.
 If no recursive-edit is active, signal `quit' instead."
-  (interactive)
   (if (zerop emacs-command-loop--recursion-depth)
       (signal 'quit nil)
     (throw 'emacs-command-loop-exit 'aborted)))
@@ -3282,7 +3286,6 @@ If no recursive-edit is active, signal `quit' instead."
 Resets state first, then runs `command-loop-1'.  Real Emacs'
 top-level throws to a tag set by the C `Frecursive_edit', but
 under our drain semantics a reset+drain captures the intent."
-  (interactive)
   (emacs-command-loop-reset)
   (emacs-command-loop-1))
 
@@ -3303,7 +3306,6 @@ under our drain semantics a reset+drain captures the intent."
 Reads `emacs-command-loop--current-prefix-arg' (= the incoming
 prefix arg captured by `call-interactively') and writes back to
 `emacs-command-loop--prefix-arg' so the next command sees it."
-  (interactive)
   (let ((prev emacs-command-loop--current-prefix-arg))
     (emacs-command-loop--set-prefix-arg
      (cond
@@ -3319,7 +3321,6 @@ prefix arg captured by `call-interactively') and writes back to
 ARG comes from the interactive `P' spec (= the incoming prefix);
 the digit value is derived from `last-command-event' (= masked to
 the low 7 bits to drop modifiers, then the digit char value)."
-  (interactive "P")
   (let* ((event (or emacs-command-loop--last-command-event 0))
          (digit (when (integerp event)
                   (- (logand event #x7f) ?0))))
@@ -3339,7 +3340,6 @@ the low 7 bits to drop modifiers, then the digit char value)."
 
 (defun emacs-command-loop-negative-argument (arg)
   "Phase B.5: flip the sign of the pending prefix-arg."
-  (interactive "P")
   (emacs-command-loop--set-prefix-arg
    (cond
          ((integerp arg) (- arg))
@@ -4600,7 +4600,6 @@ restored into `emacs-command-loop--prefix-arg' before the inner
 `call-interactively' so the dispatched command sees it.
 COMMAND-NAME may be supplied directly (= for tests / scripted
 calls) to skip the minibuffer reader."
-  (interactive "P")
   (let* ((cmd-name
           (or command-name
               (cond
@@ -4654,6 +4653,22 @@ in app/session glue)."
       (emacs-command-loop-call-interactively binding)
       binding)
      (t nil))))
+
+;; Keep the input specifications used by explicit substrate dispatch.
+;; Only the public command names have interactive declarations.
+(setq emacs-command-loop--substrate-commands
+      (mapcar (lambda (entry)
+                (let ((name (car entry)))
+                  (list name (symbol-function name) (cons 'interactive (cdr entry)))))
+              '((emacs-command-loop-keyboard-quit)
+                (emacs-command-loop-recursive-edit)
+                (emacs-command-loop-exit-recursive-edit)
+                (emacs-command-loop-abort-recursive-edit)
+                (emacs-command-loop-top-level)
+                (emacs-command-loop-universal-argument)
+                (emacs-command-loop-digit-argument "P")
+                (emacs-command-loop-negative-argument "P")
+                (emacs-command-loop-execute-extended-command "P"))))
 
 (provide 'emacs-command-loop)
 

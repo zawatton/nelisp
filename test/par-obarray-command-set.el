@@ -46,6 +46,15 @@
 
 (let (leaks)
   (dolist (name '("emacs-buffer-builtins--delete-char-wrapper"
+                  "emacs-command-loop-abort-recursive-edit"
+                  "emacs-command-loop-digit-argument"
+                  "emacs-command-loop-execute-extended-command"
+                  "emacs-command-loop-exit-recursive-edit"
+                  "emacs-command-loop-keyboard-quit"
+                  "emacs-command-loop-negative-argument"
+                  "emacs-command-loop-recursive-edit"
+                  "emacs-command-loop-top-level"
+                  "emacs-command-loop-universal-argument"
                   "emacs-buffer-builtins--delete-region-wrapper"
                   "emacs-buffer-builtins--erase-buffer-wrapper"
                   "emacs-buffer-builtins--insert-char-wrapper"
@@ -101,6 +110,13 @@
 (prin1 (cons 'public-bindings
              (mapcar (lambda (symbol) (commandp (symbol-function symbol)))
                      '(abort-recursive-edit delete-char delete-region insert-char kill-emacs))))
+(terpri)
+
+(prin1 (cons 'public-command-loop-bindings
+             (mapcar #'commandp '(abort-recursive-edit digit-argument
+                                 execute-extended-command exit-recursive-edit
+                                 keyboard-quit negative-argument recursive-edit
+                                 top-level universal-argument))))
 (terpri)
 
 (let (missing)
