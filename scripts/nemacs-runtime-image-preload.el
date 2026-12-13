@@ -124,7 +124,8 @@ Preserve the original reference objects and callable identities."
 (defvar nemacs-runtime-image-preload--bytecode-libraries
   '("emacs-lisp/register.el" "staged-emacs-lisp/window.el"
     "emacs-lisp/emacs-lisp/cconv.el" "emacs-lisp/progmodes/cc-fonts.el"
-    "emacs-lisp/emacs-lisp/cl-macs.el")
+    "emacs-lisp/emacs-lisp/cl-macs.el" "emacs-lisp/term.el"
+    "emacs-lisp/eshell/esh-util.el")
   "GNU libraries compiled for the post-bootstrap preload.
 Their exact compiled file is resolved by `nemacs-runtime-image-preload--gnu-file'.")
 
@@ -195,8 +196,7 @@ batch entry is still unavailable."
 (defconst nemacs-runtime-image-preload--compiled-prerequisites
   '(("emacs-lisp/emacs-lisp/cl-generic.el" byte-opt)
     ("emacs-lisp/mouse.el" rect)
-    ("emacs-lisp/tab-bar.el" icons)
-    ("emacs-lisp/term.el" ange-ftp))
+    ("emacs-lisp/tab-bar.el" icons))
   "Features the previous source preload brought in while expanding these files.")
 
 (defun nemacs-runtime-image-preload--load-gnu-libraries (repo-root)
@@ -269,7 +269,6 @@ bootstrap, ahead of the bundled mode definitions that create abbrev tables."
                      "emacs-lisp/keymap.el"
                      "emacs-lisp/wid-edit.el"
                      "emacs-lisp/cus-face.el"
-                     "emacs-lisp/net/ange-ftp.el"
                      "emacs-lisp/term.el"
                      "emacs-lisp/epa-hook.el"
                      "emacs-lisp/bindings.el"
@@ -288,6 +287,9 @@ bootstrap, ahead of the bundled mode definitions that create abbrev tables."
                      "emacs-lisp/vc/vc-git.el"
                      "emacs-lisp/vc/vc-hg.el"
                      "emacs-lisp/international/ja-dic-utl.el"
+                     ;; The generated esh-util bytecode skips its compile-time
+                     ;; FTP require; source fallback preserves GNU behavior.
+                     "emacs-lisp/eshell/esh-util.el"
                      "emacs-lisp/eshell/eshell.el"
                      "emacs-lisp/eshell/em-basic.el"
                      "emacs-lisp/progmodes/cc-engine.el"
@@ -316,12 +318,17 @@ bootstrap, ahead of the bundled mode definitions that create abbrev tables."
     ;; changes the error datum when an attribute list has an improper tail.
     ;; env.el supplies the public environment API over getenv-internal.
     (let ((pins (when (equal library "emacs-lisp/files.el")
-                  '(file-attribute-type file-attribute-link-number
-                    file-attribute-user-id file-attribute-group-id
-                    file-attribute-access-time file-attribute-modification-time
-                    file-attribute-status-change-time file-attribute-size
-                    file-attribute-modes file-attribute-inode-number
-                    file-attribute-device-number file-attribute-identifier)))
+                  (append
+                   ;; Keep the generated Dired implementation when the
+                   ;; bootstrap has installed its guarded decode helpers.
+                   (and (fboundp 'emacs-dired-listing--decode-plan)
+                        '(insert-directory insert-directory-clean))
+                   '(file-attribute-type file-attribute-link-number
+                     file-attribute-user-id file-attribute-group-id
+                     file-attribute-access-time file-attribute-modification-time
+                     file-attribute-status-change-time file-attribute-size
+                     file-attribute-modes file-attribute-inode-number
+                     file-attribute-device-number file-attribute-identifier))))
           saved)
       (dolist (name pins)
         (when (fboundp name)
@@ -439,6 +446,58 @@ bootstrap, ahead of the bundled mode definitions that create abbrev tables."
     (let ((settings (nreverse custom-delayed-init-variables))
           (custom-delayed-init-variables t))
       (mapc #'custom-reevaluate-setting settings)))
+  ;; The bootstrap selectively loads GNU loaddefs, and may miss this legacy
+  ;; alias even though the canonical command autoload is present.  Preserve
+  ;; the exact vendor alias and its obsolete metadata without loading FTP.
+  (unless (fboundp 'ange-ftp-re-read-dir)
+    (define-obsolete-function-alias 'ange-ftp-re-read-dir
+      #'ange-ftp-reread-dir "29.1"))
+  ;; The baked GNU `emacs-lisp-mode' uses `lisp-indent-function'.  In the
+  ;; standalone image the generated `dolist' macro can lack GNU's standard
+  ;; indentation property; seed it after GNU libraries load, preserving any
+  ;; explicit property installed by another package or the user.
+  (when (and (fboundp 'put)
+             (not (get 'dolist 'lisp-indent-function)))
+    (put 'dolist 'lisp-indent-function 1))
+  (with-eval-after-load 'bytecomp
+    ;; Keep the GNU provider in bytecode so package loading does not trigger
+    ;; lazy FX compilation of this frequently called deferred-load function.
+    (when (interpreted-function-p (symbol-function 'eval-after-load))
+      (byte-compile 'eval-after-load))
+    ;; GNU's default command-completion predicate queries these definitions
+    ;; for every command. Keep the existing implementations in bytecode.
+    (when (interpreted-function-p (symbol-function 'command-modes))
+      (let ((log (generate-new-buffer " *command-modes compiler log*")))
+        (unwind-protect
+            (let ((byte-compile-log-buffer (buffer-name log)))
+              (byte-compile 'emacs-cc-command-modes-1--literal)
+              (byte-compile 'command-modes))
+          (kill-buffer log)))))
+  ;; GNU files.el supplies the full truename walk.  On Linux the local
+  ;; fast path can verify an existing spelling with a path descriptor.
+  (when (and (eq system-type 'gnu/linux)
+             (fboundp 'nelisp--target-arch-code)
+             (= (nelisp--target-arch-code) 0))
+    (with-eval-after-load 'tramp
+      (setq files--truename-tramp-completion
+            (symbol-function 'tramp-completion-file-name-handler)))
+    (with-eval-after-load 'bytecomp
+      ;; Keep the first tilde expansion off the interpreter as well as the
+      ;; verified local operations that follow it.
+      (dolist (function '(nelisp--file-name-trim-directory
+                          nelisp--file-name-environment-home
+                          nelisp--file-name-user-home
+                          nelisp--expand-file-name-tilde
+                          nelisp--expand-file-name-posix
+                          nelisp--file-name-tilde-p
+                          nelisp--expand-local-tilde
+                          nelisp--expand-local-home-file-name))
+        (let ((source (symbol-function function)))
+          (unless (byte-code-function-p source)
+            (let ((code (byte-compile source)))
+              (when (byte-code-function-p code)
+                (fset function code))))))
+      (files--install-truename-dispatcher)))
   (nelisp--initialize-eln-abi)
   (nelisp--initialize-native-cache-path)
   (autoload 'comp-el-to-eln-filename "emacs-cc-comp-1")
@@ -483,6 +542,16 @@ bootstrap, ahead of the bundled mode definitions that create abbrev tables."
   ;; GNU mule-cmds loads and before the dump or any user init is written/run.
   (when (fboundp 'nelisp--ucs-record-gnu-functions)
     (nelisp--ucs-record-gnu-functions (symbol-file 'ucs-names 'defun)))
+  ;; Documentation lookups during the first library load can exhaust the
+  ;; generic dispatcher's FX countdown. Finish it while baking the image.
+  (let* ((fn (symbol-function 'function-documentation))
+         (remaining (and (boundp 'nelisp--fx-table)
+                         (nelisp--closure-p fn)
+                         (gethash (nthcdr 3 (nelisp--closure-cons fn))
+                                  nelisp--fx-table))))
+    (when (integerp remaining)
+      (dotimes (_ remaining)
+        (function-documentation #'ignore))))
   (setq load-path (nemacs-runtime-image--deduplicate-load-path load-path))
   t)
 

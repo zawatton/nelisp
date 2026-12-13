@@ -13,7 +13,7 @@
   "Directory for cached normalized top-level source forms.
 When nil, source normalization always reads the source file directly.")
 
-(defconst standalone-source-normalize-cache-version 145
+(defconst standalone-source-normalize-cache-version 146
   "Cache format version for normalized standalone source forms.
 Bump this whenever normalization semantics change so stale cache entries
 self-invalidate; the cache key otherwise only covers the source file's
@@ -24,7 +24,8 @@ the branch that added a content digest to the cached file state, so
 entries written by either side are discarded rather than trusted; 145 is
 the origin/main merge of that line 133 with the feature branch's own
 independent bumps up to 144, so entries written under either pre-merge
-lineage are discarded rather than trusted).")
+lineage are discarded rather than trusted; 146 retains the generated files
+provider's `insert-directory' body).")
 
 (defvar standalone-source-normalize-enable-bundled-ignore-defuns t
   "When non-nil, rewrite selected bundled defun groups to `ignore'.
@@ -1477,14 +1478,20 @@ is available; GNU Emacs and older runtimes retain the ordinary buffer reader."
   "Return the first top-level form read from SOURCE."
   (car (standalone-source-normalize-read-source-forms source)))
 
+(defun standalone-source-normalize--force-retain-defun-p (symbol)
+  "Return non-nil when SYMBOL's body must survive source normalization."
+  (or (memq symbol standalone-source-normalize-force-retain-defun-symbols)
+      (and (eq symbol 'insert-directory)
+           (equal standalone-source-normalize-current-file
+                  "emacs-files-gnu.el"))))
+
 (defun standalone-source-normalize--large-defun-p (form)
   "Return non-nil when top-level defun FORM should be body-elided."
   (and (consp form)
        (eq (car form) 'defun)
        (symbolp (cadr form))
        (listp (caddr form))
-       (not (memq (cadr form)
-                  standalone-source-normalize-force-retain-defun-symbols))
+       (not (standalone-source-normalize--force-retain-defun-p (cadr form)))
        (not (memq (cadr form)
                   standalone-source-normalize-retained-large-defun-symbols))
        (or (memq (cadr form)
@@ -2000,8 +2007,7 @@ runtime meaning."
    ((and (consp form)
          (eq (car form) 'defun)
          (symbolp (cadr form))
-         (not (memq (cadr form)
-                    standalone-source-normalize-force-retain-defun-symbols))
+         (not (standalone-source-normalize--force-retain-defun-p (cadr form)))
          (memq (cadr form)
                standalone-source-normalize-dropped-defun-symbols))
     nil)

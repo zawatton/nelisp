@@ -2113,7 +2113,9 @@ module."
                   (let ((probe (nelisp-artifact--make-temp-path "neln-probe" "o")))
                     (condition-case err
                         (progn
-                          (nelisp-aot-compile-to-object d probe :arch arch :format 'elf)
+                          ;; Probe with the same ABI used to link the native section.
+                          (let ((nelisp-aot-compiler--runtime-entry-params t))
+                            (nelisp-aot-compile-to-object d probe :arch arch :format 'elf))
                           (push d eligible)
                           (push (symbol-name (nth 1 d)) symbols)
                           (push (list :name (symbol-name (nth 1 d))

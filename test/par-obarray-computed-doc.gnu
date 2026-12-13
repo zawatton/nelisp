@@ -1,0 +1,6 @@
+(metadata 1 "computed documentation" t (interactive nil) nil 3 "ordinary body")
+(call executed 1 "computed documentation")
+(initial t (interactive nil) ("par-obarray-computed-doc-forw" "rst-deprecated-forward-section"))
+(literal "literal documentation" (interactive nil) ("par-obarray-computed-doc-forw" "rst-deprecated-forward-section"))
+(empty nil t (interactive nil))
+(redefined ("rst-deprecated-forward-section"))

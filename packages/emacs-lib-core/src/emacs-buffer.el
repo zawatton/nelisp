@@ -144,9 +144,9 @@ Slots:
       (nelisp--record-set ext 3 value)
     (setf (emacs-buffer--ext-text-props ext) value)))
 
-(defun emacs-buffer--increment-ext-modified-tick (ext)
+(defun emacs-buffer--increment-ext-modified-tick (ext &optional count)
   "Increment EXT's property modification tick without generalized-place work."
-  (let ((value (1+ (emacs-buffer--ext-modified-tick ext))))
+  (let ((value (+ (emacs-buffer--ext-modified-tick ext) (or count 1))))
     (if (fboundp 'nelisp--record-set)
         (nelisp--record-set ext 4 value)
       (setf (emacs-buffer--ext-modified-tick ext) value))))
@@ -246,6 +246,12 @@ zero-based half-open ranges.")
                   (setq hi middle)
                 (setq lo (1+ middle)))))
           (aref cursors lo)))))))
+
+(defun emacs-buffer--string-run-at (ext intervals pos)
+  "Find the compatibility run containing POS."
+  (when intervals
+    (let ((cell (car (emacs-buffer--string-runs-from ext intervals pos))))
+      (and cell (<= (car cell) pos) cell))))
 
 (defun emacs-buffer--add-string-run (ext intervals start end plist)
   "Update EXT, appending directly when the new run follows INTERVALS."
@@ -427,10 +433,11 @@ this bridge when a public wrapper is installed."
   (make-hash-table :test 'eq :weakness 'key)
   "Native buffer owner to (TEXT-TICK . PROPERTY-DELTA) before a property edit.")
 
-(defun emacs-buffer--native-property-mutation-committed (buffer changed)
+(defun emacs-buffer--native-property-mutation-committed (buffer changed &optional count)
   "Record a successful native property mutation on BUFFER.
 CHANGED says whether the property mapping changed, as GNU's modified tick
-does.  Native intervals are authoritative, so this does not mirror them."
+does.  COUNT is the number of committed changes, defaulting to one.
+Native intervals are authoritative, so this does not mirror them."
   (let* ((ext (emacs-buffer--ensure-text-property-ext buffer))
          (base (emacs-buffer--ext-base-buffer ext))
          (owner-ext (if base (emacs-buffer--ensure-text-property-ext base) ext)))
@@ -439,7 +446,7 @@ does.  Native intervals are authoritative, so this does not mirror them."
     (when (and (not (eq owner-ext ext))
                (emacs-buffer--ext-text-props owner-ext))
       (emacs-buffer--set-ext-text-props owner-ext nil))
-    (emacs-buffer--increment-ext-modified-tick ext)
+    (emacs-buffer--increment-ext-modified-tick ext count)
     (when changed
       (let* ((owner (or base buffer))
              (tick (nelisp-buffer-tick owner))
@@ -447,7 +454,7 @@ does.  Native intervals are authoritative, so this does not mirror them."
              (delta (emacs-buffer--ext-property-delta owner-ext)))
         (unless (and snapshot (= (car snapshot) tick))
           (puthash owner (cons tick delta) emacs-buffer--native-char-tick-snapshots))
-        (setf (emacs-buffer--ext-property-delta owner-ext) (1+ delta)))
+        (setf (emacs-buffer--ext-property-delta owner-ext) (+ delta (or count 1))))
       (setq emacs-buffer--char-props-seen t))
     nil))
 
@@ -1742,7 +1749,7 @@ keeping string property state weakly keyed by string identity."
            (signal 'wrong-type-argument (list 'integerp pos)))
          (unless (and (<= 0 pos) (<= pos length))
            (signal 'args-out-of-range string pos))
-         (let ((cell (emacs-buffer--tp-cell-at intervals pos)))
+         (let ((cell (emacs-buffer--string-run-at ext intervals pos)))
            (and cell (emacs-buffer--tp-resolve-prop
                       (emacs-buffer--tp-plist cell) prop)))))
       ('at
@@ -1751,7 +1758,7 @@ keeping string property state weakly keyed by string identity."
            (signal 'wrong-type-argument (list 'integerp pos)))
          (unless (and (<= 0 pos) (<= pos length))
            (signal 'args-out-of-range string pos))
-         (let ((cell (emacs-buffer--tp-cell-at intervals pos)))
+         (let ((cell (emacs-buffer--string-run-at ext intervals pos)))
            (and cell (copy-sequence (emacs-buffer--tp-plist cell))))))
       ('runs
        (mapcar (lambda (cell)
@@ -2760,30 +2767,16 @@ advice below can skip it.  Nil otherwise, or when BUFFER has no sidecar."
     (defalias 'emacs-buffer--native-insert (symbol-function 'insert)))
   (defalias 'insert (symbol-function 'emacs-buffer--insert)))
 
-;; A native `propertize' can attach properties that the standalone sidecar
-;; cannot enumerate.  Mirror its explicit property arguments around the native
-;; function, so later insertion can preserve the ranges.  Like `substring',
-;; it is wrapped by a named function rather than :around advice, whose
-;; dispatch cost about 5 us a call; the native is captured once.
+;; The prelude copies and updates ordinary string intervals. A string with
+;; compatibility runs also needs those runs copied and updated.
 (defun emacs-buffer--propertize (string &rest properties)
   "Copy STRING with PROPERTIES and maintain the compatibility string runs."
   (let ((result (apply #'emacs-buffer--native-propertize string properties)))
     (when (gethash string emacs-buffer--string-state)
-      (emacs-buffer-string-text-property 'copy string result))
-    (when properties
-      (let ((end (length result)))
-        (when (> end 0)
-          (let ((ext (gethash result emacs-buffer--string-state)))
-            (if ext
-                (emacs-buffer--set-string-runs
-                 ext (emacs-buffer--tp-add (emacs-buffer--ext-text-props ext)
-                                           0 end properties))
-              (puthash result
-                       (emacs-buffer--ext-make
-                        :text-props (list (emacs-buffer--tp-cell 0 end properties)))
-                       emacs-buffer--string-state))
-            (when (fboundp 'nelisp--string-mark-intervals)
-              (nelisp--string-mark-intervals result 'sidecar))))))
+      (emacs-buffer-string-text-property 'copy string result)
+      (when properties
+        (emacs-buffer-string-text-property
+         'add result 0 (length result) properties)))
     result))
 
 (when (and (fboundp 'nelisp--buffer-multibyte-p)

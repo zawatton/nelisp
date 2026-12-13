@@ -1558,10 +1558,11 @@ mixes small and large sizes and ends on a run the walk must flush."
         ((< bt 262145) 349)
         (t 350)))
 
-(defun nelisp-standalone-gc-test--sweep-oracle (blocks &optional markonly desync)
+(defun nelisp-standalone-gc-test--sweep-oracle (blocks markonly desync plain)
   "Expected state after the one-pass sweep over BLOCKS.
 MARKONLY models the mark-only debug mode; DESYNC is the index of a block
-whose header is malformed.  Returns a plist of :headers ((ADDR . WORD)),
+whose header is malformed.  PLAIN leaves dead headers inside free runs
+untouched.  Returns a plist of :headers ((ADDR . WORD)),
 :runs ((HEAD . TOTAL)) in address order, :kept, :freed and :live."
   (let ((heap nelisp-standalone-gc-test--sweep-heap)
         (addr nelisp-standalone-gc-test--sweep-heap)
@@ -1579,7 +1580,10 @@ whose header is malformed.  Returns a plist of :headers ((ADDR . WORD)),
             (cond
              (boot (if (= m 2) (setq free t) (setq word bt live (+ live bt))))
              ((memq m '(1 4)) (setq word bt kept (1+ kept) live (+ live bt)))
-             ((= m 0) (unless markonly (setq word (+ bt 2) freed (1+ freed) free t)))
+             ((= m 0)
+              (unless markonly
+                (unless plain (setq word (+ bt 2)))
+                (setq freed (1+ freed) free t)))
              ((= m 2) (setq free t)))
             (push (cons addr word) headers)
             (if free
@@ -1607,9 +1611,9 @@ stub count matches the Elisp oracle."
          (diag (+ page 1040)) (check (+ page 1200)) (hmap (+ page 1304))
          (stats (+ page 1400)) (counts (+ page 1600)) (lmask (+ large 3072))
          (desync (and (eq mode 'desync) 120))
-         (oracle (nelisp-standalone-gc-test--sweep-oracle
-                  blocks (eq mode 'markonly) desync))
          (plain (memq mode '(plain markonly desync)))
+         (oracle (nelisp-standalone-gc-test--sweep-oracle
+                  blocks (eq mode 'markonly) desync plain))
          (end (plist-get oracle :end))
          (forms nil) (setup nil) (checks nil) (code 0))
     (dolist (name '(nl_gc_sweep_merge_chunk nl_gc_sweep_merge_range
@@ -1749,7 +1753,7 @@ stub count matches the Elisp oracle."
       (when (file-exists-p path) (delete-file path)))))
 
 (ert-deftest nelisp-standalone-gc-one-pass-sweep-native ()
-  "The one-pass sweep leaves the state the sweep/coalesce/relink walks left.
+  "The sweep links each free run and preserves the expected block headers.
 Every header, free-list chain, mask word, counter and live byte total is
 compared with an independent oracle, with plain blocks, the poison and
 checked-allocator paths, the mark-only debug mode and a malformed header."
@@ -1767,14 +1771,12 @@ checked-allocator paths, the mark-only debug mode and a malformed header."
     (ert-skip "Requires x86_64 Linux for the freestanding AOT executable"))
   (let ((path (make-temp-file "nelisp-standalone-gc-sweep-red-")))
     (unwind-protect
-        (progn
-          (nelisp-aot-test-runtime-compile-sexp
-           (cl-subst '(ptr-write-u64 run 0 (+ bt 2))
-                     '(ptr-write-u64 run 0 (+ runbt 2))
-                     (nelisp-standalone-gc-test--sweep-source
-                      (nelisp-standalone-gc-test--sweep-blocks) 'plain)
-                     :test #'equal)
-           path)
+        (let* ((source (nelisp-standalone-gc-test--sweep-source
+                        (nelisp-standalone-gc-test--sweep-blocks) 'plain))
+               (broken (cl-subst '(nl_hdr_bt run) '(- stop run) source
+                                 :test #'equal)))
+          (should-not (equal source broken))
+          (nelisp-aot-test-runtime-compile-sexp broken path)
           (should-not (equal (call-process path nil nil nil) 0)))
       (when (file-exists-p path) (delete-file path)))))
 

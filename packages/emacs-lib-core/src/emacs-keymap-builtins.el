@@ -1004,7 +1004,11 @@ menu definitions intact.  NO-REMAP disables command remapping."
                    (list first)
                  (mapcar #'emacs-keymap-builtins--require-keymap
                        (cond ((and (consp keymap) (keymapp first)) keymap)
-                             (keymap (list keymap (current-global-map)))
+                             ;; An explicit global map already includes the fallback.
+                             ;; Scanning it twice only produces duplicate candidates.
+                             (keymap (let ((global (current-global-map)))
+                                       (if (eq keymap global) (list global)
+                                         (list keymap global))))
                              (t (let ((overriding-local-map nil)
                                       (overriding-terminal-local-map nil)
                                       (emacs-keymap-overriding-local-map nil)

@@ -501,6 +501,7 @@ is relative to `nelisp-bootstrap-repo-root'."
     ;; variables, file visiting, saving and backups.  After the C core, as
     ;; in GNU loadup (some defcustom defaults call C primitives such as
     ;; `secure-hash-algorithms').
+    "emacs-dired-listing.el"
     "emacs-files-gnu.el"
     ;; GNU loadup.el loads jka-cmpr-hook after files.el and the C core; its
     ;; last form turns `auto-compression-mode' on, which reads files.el's
@@ -810,7 +811,7 @@ autoloads the macro expander, so preload these at the same bundle boundary.")
   '("src/emacs-buffer.el" "src/emacs-command-loop.el"
     "src/emacs-redisplay.el" "src/emacs-undo.el" "src/emacs-window.el"
     "src/emacs-minibuffer.el" "src/emacs-cc-minibuf-1.el"
-    "src/emacs-cc-face-text-1.el" "src/emacs-cc-xfaces-1.el"
+    "src/emacs-cc-dired-1.el" "src/emacs-cc-face-text-1.el" "src/emacs-cc-xfaces-1.el"
     "src/emacs-help.el" "src/emacs-help-gui.el"
     "src/emacs-frame.el" "src/emacs-info.el" "src/emacs-process-events.el"
     "src/emacs-shell-command.el" "src/emacs-fileio-gui.el")
@@ -820,6 +821,7 @@ autoloads the macro expander, so preload these at the same bundle boundary.")
   '("emacs-lisp/emacs-lisp/cl-macs.el"
     "emacs-lisp/progmodes/cc-engine.el"
     "emacs-lisp/net/ange-ftp.el"
+    "emacs-lisp/eshell/esh-util.el"
     "emacs-lisp/wid-edit.el" "emacs-lisp/files.el"
     "emacs-lisp/term.el" "emacs-lisp/treesit.el"
     "emacs-lisp/vc/diff-mode.el"
@@ -898,12 +900,11 @@ RELATIVE is its logical name in the bundle.  DIRECTORY is the output root."
         (let ((load-path (append package-paths load-path)))
           (compile-members core))))))
 
-(defun nelisp-bootstrap--write-eieio-bytecode-splice (directory)
-  "Stage GNU EIEIO slot helpers in DIRECTORY for first-use loading."
+(defun nelisp-bootstrap--write-vendor-bytecode-splice (directory relative names)
+  "Stage selected GNU definitions NAMES from RELATIVE in DIRECTORY.
+NAMES follows source order.  The load uses one definition at each position."
   (require 'nelisp-prelude-bytecode)
-  (let* ((relative "emacs-lisp/emacs-lisp/eieio-core.el")
-         (file (nelisp-bootstrap--vendor-source-file relative))
-         (names '(eieio--add-new-slot eieio-copy-parents-into-subclass))
+  (let* ((file (nelisp-bootstrap--vendor-source-file relative))
          (source (with-temp-buffer (insert-file-contents file) (buffer-string)))
          (compiled (nelisp-prelude-bytecode-vendor-compile-functions
                     source file nil))
@@ -919,7 +920,7 @@ RELATIVE is its logical name in the bundle.  DIRECTORY is the output root."
          (print-level nil)
          (splices nil))
     (unless (= (nth 1 transformed) (length names))
-      (error "Could not compile all GNU EIEIO slot helpers"))
+      (error "Could not compile all selected definitions in %s" relative))
     (dolist (name names)
       (let* ((source-span
               (cl-find-if (lambda (span)
@@ -934,20 +935,28 @@ RELATIVE is its logical name in the bundle.  DIRECTORY is the output root."
                                    (equal (cadr form) (list 'quote name)))))
                           baked-spans)))
         (unless (and source-span baked-span)
-          (error "Could not compile GNU EIEIO helper %s" name))
+          (error "Could not compile GNU definition %s from %s" name relative))
         (let* ((definition (nth 2 (nth 2 baked-span)))
-               (replacement (prin1-to-string (cons 'defalias (cdr definition)))))
-          (push (list (car source-span) (cadr source-span) replacement) splices))))
-    ;; Keep the text between the two definitions in its original position.
-    (pcase-let* ((`((,first-start ,first-end ,first-replacement)
-                   (,last-start ,last-end ,last-replacement))
-                 (nreverse splices))
-                (replacement (concat first-replacement
-                                     (substring source first-end last-start)
-                                     last-replacement)))
-      (with-temp-file (expand-file-name "eieio-core-splice" directory)
-        (prin1 (list (secure-hash 'sha256 source)
-                     first-start last-end replacement)
+               (alias (cons 'defalias (cdr definition)))
+               (expanded (macroexpand (nth 2 source-span)))
+               ;; GNU defun emits declaration effects after the alias.
+               (replacement (if (eq (car-safe expanded) 'prog1)
+                                (cons 'prog1 (cons alias (cddr expanded)))
+                              alias)))
+          (push (list (car source-span) (cadr source-span)
+                      (prin1-to-string replacement)) splices))))
+    (let* ((splices (nreverse splices))
+           (start (caar splices))
+           (position start)
+           pieces)
+      (dolist (splice splices)
+        (push (substring source position (nth 0 splice)) pieces)
+        (push (nth 2 splice) pieces)
+        (setq position (nth 1 splice)))
+      (with-temp-file (expand-file-name (concat (file-name-base relative) "-splice")
+                                        directory)
+        (prin1 (list (secure-hash 'sha256 source) start position
+                     (apply #'concat (nreverse pieces)))
                (current-buffer))))))
 
 (defun nelisp-bootstrap--prepare-bytecode (files directory)
@@ -2144,7 +2153,12 @@ strings or comments, and calls with any non-literal argument, are kept."
          (and files (equal emacs-version "31.1") (concat output ".bytecode"))))
     (when nelisp-bootstrap--bytecode-directory
       (nelisp-bootstrap--prepare-bytecode files nelisp-bootstrap--bytecode-directory)
-      (nelisp-bootstrap--write-eieio-bytecode-splice nelisp-bootstrap--bytecode-directory))
+      (nelisp-bootstrap--write-vendor-bytecode-splice
+       nelisp-bootstrap--bytecode-directory "emacs-lisp/emacs-lisp/eieio-core.el"
+       '(eieio--add-new-slot eieio-copy-parents-into-subclass))
+      (nelisp-bootstrap--write-vendor-bytecode-splice
+       nelisp-bootstrap--bytecode-directory "emacs-lisp/emacs-lisp/cl-seq.el"
+       '(cl-member)))
     (nelisp-bootstrap--write-bundle-1 files output)))
 
 (defun nelisp-bootstrap--write-bundle-1 (files output)

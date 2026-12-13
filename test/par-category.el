@@ -70,3 +70,26 @@
          (list (string-match regexp "az")
                (progn (modify-category-entry ?z ?Z nil t)
                       (string-match regexp "az"))))))
+(row "C16 regexp category run"
+     (with-temp-buffer
+       (let ((table (make-category-table))
+             (regexp "\\cZ+")
+             (subject "azzzb"))
+         (set-category-table table)
+         (define-category ?Z "regexp category")
+         (modify-category-entry ?z ?Z)
+         (list (string-match regexp subject 2) (match-end 0)
+               (string-match-p regexp subject -2) (match-end 0)
+               (string-match "\\CZ+" subject 1) (match-end 0)
+               (string-match "\\cZ*" subject) (match-end 0)
+               (progn (aset (char-category-set ?z) ?Z nil)
+                      (string-match regexp subject))))))
+(row "C17 regexp byte category"
+     (with-temp-buffer
+       (let ((table (make-category-table)) (regexp "\\cZ+"))
+         (set-category-table table)
+         (define-category ?Z "byte category")
+         (modify-category-entry (unibyte-char-to-multibyte 255) ?Z)
+         (list (string-match regexp (string-to-multibyte (unibyte-string 97 255 255 98)))
+               (match-end 0)
+               (string-match regexp "aÿÿb")))))

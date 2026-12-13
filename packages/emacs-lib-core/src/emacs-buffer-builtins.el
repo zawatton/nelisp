@@ -864,13 +864,19 @@ with GNU's modification notifications in GNU's order.  THUNK runs with
         (funcall thunk)
       (let ((buffer (current-buffer))
             (size (buffer-size)))
-        (let ((inhibit-modification-hooks t))
-          (when (and property-change first-change-hook (not (buffer-modified-p)))
-            (run-hooks 'first-change-hook))
-          (when before-change-functions
-            (run-hook-with-args 'before-change-functions beg end))
-          (when overlays
-            (emacs-buffer-builtins--report-overlay-modification beg end nil)))
+        ;; Skip only the pre-edit notification setup when it is known to be
+        ;; empty.  The thunk can install after-change or pending state, so the
+        ;; post-edit dispatch below must still inspect live state.
+        (unless (and (null before-change-functions)
+                     (or (not property-change) (null first-change-hook))
+                     (null overlays))
+          (let ((inhibit-modification-hooks t))
+            (when (and property-change first-change-hook (not (buffer-modified-p)))
+              (run-hooks 'first-change-hook))
+            (when before-change-functions
+              (run-hook-with-args 'before-change-functions beg end))
+            (when overlays
+              (emacs-buffer-builtins--report-overlay-modification beg end nil))))
         ;; A before-change function can change the text or narrowing.
         ;; Property commits use the original bounds, which must still fit.
         (when (and property-change
@@ -1347,7 +1353,8 @@ The native deletion updates the native intervals but not the sidecar that
       "`delete-region' running the change hooks."
       (emacs-buffer-builtins--public-delete-region
        #'emacs-buffer-builtins--delete-region-next start end))
-    (defalias 'delete-region #'emacs-buffer-builtins--delete-region-wrapper))
+    (defalias 'delete-region
+      (symbol-function 'emacs-buffer-builtins--delete-region-wrapper)))
   (when (fboundp 'erase-buffer)
     (unless (fboundp 'emacs-buffer-builtins--erase-buffer-next)
       (defalias 'emacs-buffer-builtins--erase-buffer-next
@@ -1365,7 +1372,8 @@ The native deletion updates the native intervals but not the sidecar that
       "`insert-char' running the change hooks."
       (emacs-buffer-builtins--public-insert-char
        #'emacs-buffer-builtins--insert-char-next char count inherit))
-    (defalias 'insert-char #'emacs-buffer-builtins--insert-char-wrapper))
+    (defalias 'insert-char
+      (symbol-function 'emacs-buffer-builtins--insert-char-wrapper)))
   (when (fboundp 'delete-char)
     (unless (fboundp 'emacs-buffer-builtins--delete-char-next)
       (defalias 'emacs-buffer-builtins--delete-char-next
@@ -1374,7 +1382,8 @@ The native deletion updates the native intervals but not the sidecar that
       "`delete-char' running the change hooks."
       (emacs-buffer-builtins--public-delete-char
        #'emacs-buffer-builtins--delete-char-next n killflag))
-    (defalias 'delete-char #'emacs-buffer-builtins--delete-char-wrapper)))
+    (defalias 'delete-char
+      (symbol-function 'emacs-buffer-builtins--delete-char-wrapper))))
 
 (defvar emacs-buffer-builtins--indirect-made nil
   "Non-nil once `make-indirect-buffer' has made an indirect buffer.")
@@ -1827,20 +1836,23 @@ property is used.  A matching cons with non-nil cdr requests ellipses."
   (when (or (integerp prop) (markerp prop))
     (setq prop (get-char-property
                 (emacs-buffer-builtins--position prop) 'invisible)))
-  (let ((spec (and (boundp 'buffer-invisibility-spec)
-                   (emacs-buffer-builtins--buffer-invisibility-spec)))
-        (result nil))
-    (cond
-     ((null prop) nil)
-     ((eq spec t) t)
-     (t
-      (while (and (consp spec) (not (eq result 2)))
-        (let* ((entry (car spec))
-               (key (if (consp entry) (car entry) entry)))
-          (when (or (eq prop key) (and (consp prop) (memq key prop)))
-            (setq result (if (and (consp entry) (cdr entry)) 2 t))))
-        (setq spec (cdr spec)))
-      result))))
+  (when prop
+    (let ((spec (and (boundp 'buffer-invisibility-spec)
+                     (emacs-buffer-builtins--buffer-invisibility-spec))))
+      (if (eq spec t)
+          t
+        ;; GNU checks the complete value first, then each element of a
+        ;; list value in property order.  The first matching rule wins.
+        (let ((value prop) (rest prop) (rules spec) result)
+          (while (and (consp rules) (not result))
+            (let ((entry (car rules)))
+              (cond ((eq entry value) (setq result t))
+                    ((and (consp entry) (eq (car entry) value))
+                     (setq result (if (cdr entry) 2 t)))))
+            (setq rules (cdr rules))
+            (when (and (null rules) (consp rest))
+              (setq value (car rest) rest (cdr rest) rules spec)))
+          result)))))
 
 (when (emacs-buffer-builtins--install-function-p 'get-text-property)
   (defun get-text-property (pos prop &optional object)
@@ -1852,39 +1864,67 @@ property is used.  A matching cons with non-nil cdr requests ellipses."
         (emacs-buffer-builtins--call-emacs-buffer
          'emacs-buffer-get-text-property (list pos prop target))))))
 
+(defun emacs-buffer-builtins--native-property-read-target (position object)
+  "Return OBJECT's live native buffer for the `text-properties-at' fast path.
+POSITION must already be an integer within that buffer's accessible bounds.
+Returning nil leaves marker, string, invalid-range and killed-buffer cases to
+the compatibility path, which preserves its GNU error data and sidecar rules."
+  (let* ((current (current-buffer))
+         (target (or object current)))
+    (and (fboundp 'nelisp-buffer-p)
+         (nelisp-buffer-p target)
+         ;; One dynamic liveness check preserves function-cell redefinition
+         ;; while replacing the bridge's two checks on the normal path.
+         (buffer-live-p target)
+         (integerp position)
+         (if (eq target current)
+             (and (>= position (point-min)) (<= position (point-max)))
+           (with-current-buffer target
+             (and (>= position (point-min)) (<= position (point-max)))))
+         target)))
+
 (defun emacs-buffer-builtins--get-text-property-around (orig pos prop &optional object)
   "Read sidecar properties while preserving native `get-text-property'."
-  (let* ((native-value (funcall orig pos prop object))
-         (target (if (and (fboundp 'nelisp-buffer-p)
-                          (or (null object)
-                              (and (bufferp object) (buffer-live-p object)))
-                          (nelisp-buffer-p (or object (current-buffer))))
-                     ;; A native buffer's intervals are authoritative: every
-                     ;; mutation runs the native operation first and only
-                     ;; mirrors it into the sidecar.  Reading the sidecar's
-                     ;; flat interval list cost O(intervals) per call, about
-                     ;; 50 us in a fontified 24k-line Org buffer.
-                     :native
-                   (emacs-buffer-builtins--text-property-object object)))
-         (managed
-          (cond
-           ((eq target :native) nil)
-           ((stringp target)
-           (gethash target emacs-buffer--string-state))
-           ((and target (not (eq target :string-or-unsupported)))
-            (gethash target emacs-buffer--state)))))
-    ;; gnu562: an unmanaged string or buffer answers the native value, so its
-    ;; sidecar is not read.  The sidecar's only errors, a non-integer POS or
-    ;; one outside the object, the native call above has already signalled.
-    (if (not managed)
-        native-value
-      (let ((pos (emacs-buffer-builtins--position pos)))
-        (if (stringp target)
-            (emacs-buffer-builtins--call-string-property
-             'get target pos prop)
-          (emacs-buffer-builtins--call-emacs-buffer
-           'emacs-buffer-get-text-property
-           (list pos prop target)))))))
+  (if (stringp object)
+      (if (and (boundp 'emacs-buffer--string-state)
+               (gethash object emacs-buffer--string-state))
+          (progn
+            ;; The underlying reader supplies GNU's position validation.
+            (funcall orig pos prop object)
+            (emacs-buffer-string-text-property
+             'get object (emacs-buffer-builtins--position pos) prop))
+        (funcall orig pos prop object))
+    (let* ((native-value (funcall orig pos prop object))
+           (native-buffer (or object (current-buffer))))
+      ;; As above, native-buffer intervals are authoritative.  ORIG already
+      ;; performed GNU's argument and range validation, so return it directly
+      ;; without resolving the same current buffer through the sidecar bridge.
+      (if (and (fboundp 'nelisp-buffer-p)
+               (nelisp-buffer-p native-buffer))
+          native-value
+	(let* ((target
+		(if (and (fboundp 'nelisp-buffer-p)
+			 (or (null object)
+                             (and (bufferp object) (buffer-live-p object)))
+			 (nelisp-buffer-p (or object (current-buffer))))
+                    ;; A native buffer's intervals are authoritative: every
+                    ;; mutation runs the native operation first and only
+                    ;; mirrors it into the sidecar.  Reading the sidecar's
+                    ;; flat interval list cost O(intervals) per call, about
+                    ;; 50 us in a fontified 24k-line Org buffer.
+                    :native
+                  (emacs-buffer-builtins--text-property-object object)))
+               (managed
+		(cond
+		 ((eq target :native) nil)
+		 ((and target (not (eq target :string-or-unsupported)))
+                  (gethash target emacs-buffer--state)))))
+          ;; The native call above already signalled for an invalid POS.
+          (if (not managed)
+              native-value
+            (emacs-buffer-builtins--call-emacs-buffer
+             'emacs-buffer-get-text-property
+             (list (emacs-buffer-builtins--position pos) prop target))))))))
 
 (defun emacs-buffer-builtins--whole-buffer-size (&optional buffer)
   "Return BUFFER's total character count, independent of narrowing."
@@ -1923,7 +1963,14 @@ property is used.  A matching cons with non-nil cdr requests ellipses."
 
 (defun emacs-buffer-builtins--text-properties-at-around (orig pos &optional object)
   "Read complete managed sidecar plists before native text properties."
-  (let* ((arguments
+  ;; Native-buffer intervals are the source of truth.  Let their reader do
+  ;; final position validation after this guard confirms an in-bounds integer.
+  ;; Keep the full path for markers, invalid positions and killed buffers.
+  (let ((native-target
+         (emacs-buffer-builtins--native-property-read-target pos object)))
+    (if native-target
+        (funcall orig pos object)
+      (let* ((arguments
           (emacs-buffer-builtins--text-properties-at-arguments pos object))
          (pos (car arguments))
          (target (cdr arguments)))
@@ -1949,7 +1996,7 @@ property is used.  A matching cons with non-nil cdr requests ellipses."
                         'at target pos)
                      (emacs-buffer-builtins--call-emacs-buffer
                       'emacs-buffer-text-property-at (list pos target))))))
-        (if managed sidecar-value native-value)))))
+        (if managed sidecar-value native-value)))))))
 
 (defun emacs-buffer-builtins--text-properties-at
     (position &optional object &rest more)
@@ -2008,6 +2055,18 @@ modification hooks to run, so only then is its range scanned for them.")
    (nelisp-buffer-text-properties nelisp--current-buffer)
    start end operation payload value))
 
+(defun emacs-buffer-builtins--property-hooks-p (root start end)
+  "Return non-nil when ROOT supplies a modification hook in START..END."
+  (and root
+       (or emacs-buffer-builtins--modification-hooks-seen
+           (assq 'modification-hooks char-property-alias-alist)
+           (plist-get default-text-properties 'modification-hooks))
+       (let ((low (1- start)) (high (1- end)) found)
+         (nelisp--tp-do-span (node position root low high stop)
+           (when (nelisp--tp-textget (aref node 3) 'modification-hooks)
+             (setq stop t found t)))
+         found)))
+
 (defun emacs-buffer-builtins--commit-native-property-change
     (operation buffer start end payload value change-checked)
   "Apply an interval mutation and record its buffer effects.
@@ -2052,14 +2111,17 @@ CHANGE-CHECKED means preparation has already committed to notifying a change."
                    (<= end (or (nelisp-buffer-narrow-end buffer)
                                (1+ (nelisp-buffer-len buffer)))))
         (signal 'args-out-of-range (list start end)))
-      (let ((root (nelisp-buffer-text-properties buffer))
-            (check-read-only (not (and inhibit-read-only (not (consp inhibit-read-only)))))
-            (quiet (or inhibit-modification-hooks
-                       (and (null before-change-functions)
-                            (null after-change-functions)
-                            (null first-change-hook)
-                            (null (nelisp-buffer-overlays buffer))
-                            (not emacs-buffer-builtins--modification-hooks-seen)))))
+      (let* ((root (nelisp-buffer-text-properties buffer))
+             (check-read-only (not (and inhibit-read-only (not (consp inhibit-read-only)))))
+             (quiet (or inhibit-modification-hooks
+                        (and (null before-change-functions)
+                             (null after-change-functions)
+                             (null first-change-hook)
+                             (null combine-after-change-calls)
+                             (null emacs-buffer-builtins--after-change-buffer)
+                             (null (nelisp-buffer-overlays buffer))
+                             (not (emacs-buffer-builtins--property-hooks-p
+                                   root start end))))))
         (unless emacs-buffer-builtins--modification-hooks-seen
           (when (if (eq operation 'put)
                     (memq payload '(modification-hooks category))
@@ -2104,15 +2166,18 @@ CHANGE-CHECKED means preparation has already committed to notifying a change."
 (defun emacs-buffer-builtins--mirror-string-mutation
     (operation string start end payload value)
   "Keep managed string runs in sync with their native intervals."
-  (when (eq operation 'remove-list)
-    (let ((properties nil))
-      (while (consp payload)
-        (push (car payload) properties)
-        (push nil properties)
-        (setq payload (cdr payload)))
-      (setq operation 'remove payload (nreverse properties))))
-  (emacs-buffer-builtins--call-string-property
-   operation string start end payload value))
+  ;; The prelude owns ordinary string intervals. Only strings already
+  ;; carrying compatibility runs need a second update.
+  (when (and (boundp 'emacs-buffer--string-state)
+             (gethash string emacs-buffer--string-state))
+    (when (eq operation 'remove-list)
+      (let ((properties nil))
+        (while (consp payload)
+          (push (car payload) properties)
+          (push nil properties)
+          (setq payload (cdr payload)))
+        (setq operation 'remove payload (nreverse properties))))
+    (emacs-buffer-string-text-property operation string start end payload value)))
 
 (defun emacs-buffer-builtins-text-properties-at (pos &optional object)
   "Return all text properties at POS in buffer or string OBJECT."

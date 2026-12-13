@@ -403,6 +403,121 @@ pending
 
 #+NOTE: First slice: =test/par-comp-limple.el= reaches finalized LIMPLE for =(lambda (x) (1+ x))= through =native-compile=. GNU 31.1 and NeLisp agree on fixed arity, the call and return instructions, top-level registration instructions, and the sampled finalized relocations. The reference build has no native compiler, so the test supplies its C-side arity table and context hooks for this comparison. Unbinding the NeLisp bridge table yields =(void-variable comp-subr-arities-h)=. The pre-fix symbol-macro walker yields =(void-variable instruction)= on the isolated macro row. The reinitialized Nemacs dump also needs its generalized-place expander to see local macros. Its pre-fix expansion calls an undefined =(setf operand)= function. Reloading the changed Lisp makes the local-place row and full front-end row agree with GNU.
 
+
+*** Stage 3 slice 1 census on r100
+
+The corpus is GNU Emacs 31.1 tag commit =a360712c9d27=. Start the
+r100 Linux x86-64 dynamic reader with the reinitialized runtime dump, use
+fresh HOME, user-emacs-directory and native-comp-eln-load-path, load
+=tools/ai/comp-limple-census.el= and call =nelisp-comp-census= with a
+source pathname. It captures the context at the back-end hook inside
+=comp--final1=, after relocation finalization.
+
+On r100, =subr-x.el= fails in =comp--finalize-relocs= with
+=(cl-assertion-failed ((null (gethash idx reverse-h)) ...))=. The same
+assertion fails when the compiler runs the bytecode companions of its
+unchanged GNU Lisp files. This happens before the backend hook. =ring.el=
+and =seq.el= reach it and have one and six handler sites, respectively.
+The =rx.el= run with GNU bytecode compiler companions also reaches the
+hook. The lowering census depends on resolving the =subr-x.el= collision.
+
+The NeLisp comparison falls through at
+=scripts/nelisp-standalone-build.el:21242= in =wf_key_eq_depth=.
+=nl_ht_key_match= sends built-in =equal= tables through =wf_key_eq=
+and that comparator has no structural byte-code-function case.
+
+#+begin_src emacs-lisp
+(let ((a (make-byte-code 0 (unibyte-string 192 135) [x] 1))
+      (b (make-byte-code 0 (unibyte-string 192 135) [x] 1))
+      (table (make-hash-table :test 'equal)))
+  (puthash a 1 table)
+  (puthash b 2 table)
+  (list (eq a b) (equal a b)
+        (equal-including-properties a b) (hash-table-count table)))
+#+end_src
+
+This returns =(nil t t 2)= on the r100 reader. GNU 31.1 returns
+=(nil t t 1)=. The compiler bridge uses the existing custom hash
+table path to give its lambda maps GNU's equality without changing
+the general hash-table path.
+
+The parity row =test/par-comp-subr-x-census.el= initializes the compiler
+and invokes =native-compile= on a fresh copy of the verbatim source.
+The untouched r100 reader prints
+=(subr-x-finalized cl-assertion-failed (null (gethash idx reverse-h)))=.
+The fixed bridge and native-enabled GNU 31.1 print =(subr-x-finalized t)=.
+
+The built-in =equal= hash table held two entries for distinct byte-code
+functions for which =equal= and =equal-including-properties= both
+returned t. The custom relocation comparator coalesced them. The
+compiler-local structural lambda tables repaired the assertion, and
+=subr-x.el= now reaches the hook. The counts below use that repair for
+=subr-x.el=, the r100 reader for all files, and GNU 31.1 bytecode
+companions of the same compiler sources for =subr-x.el=, =cl-seq.el=
+and =rx.el=.
+
+| Outer operator or call form | subr-x | ring | seq | cl-seq | rx |
+|----------------------------+--------+------+-----+--------+----|
+| assume                     |    251 |  129 | 192 |   1736 | 1140 |
+| call                       |    134 |   38 | 120 |    346 | 148 |
+| callref                    |     11 |    0 |  14 |      1 |   4 |
+| comment                    |    325 |  138 | 371 |   1527 | 1109 |
+| cond-jump                  |     77 |   28 |  69 |    525 | 400 |
+| fetch-handler              |      0 |    1 |   6 |      0 |   0 |
+| inc-args                   |      3 |    0 |   6 |    129 |   3 |
+| jump                       |    157 |   69 | 210 |   1041 | 553 |
+| phi                        |    251 |  114 | 208 |   1761 | 645 |
+| pop-handler                |      0 |    1 |   6 |      0 |   0 |
+| push-handler               |      0 |    1 |   6 |      0 |   0 |
+| return                     |     59 |   30 | 118 |    107 | 240 |
+| set                        |    713 |  366 | 703 |   3415 | 2140 |
+| set-args-to-local          |      3 |    0 |   6 |    129 |   3 |
+| set-par-to-local           |     58 |   41 | 159 |     26 | 121 |
+| set-rest-args-to-local     |      6 |    0 |   5 |     59 |   5 |
+| setimm                     |    236 |   66 | 305 |    550 | 596 |
+| unreachable                |      2 |    0 |   5 |      1 |   0 |
+| call incl. nested          |    374 |  143 | 300 |   1911 | 971 |
+| callref incl. nested       |    118 |   63 | 178 |    326 | 291 |
+| direct-call incl. nested   |      1 |    0 |   0 |      0 |  20 |
+
+No =direct-callref= or =cond-jump-narg-leq= occurs in these five files.
+Operand occurrences include 22,950 unconstrained frame mvars, 1,099
+unconstrained mvars without a physical slot, and 7,997 known mvars.
+The known values comprise 5,069 symbols, 932 conses, 1,269 integers,
+627 strings, 98 byte-code functions and two hash tables. There are no
+=scratch= mvars. Other operands include 10,880 conses, 6,256 symbols,
+3,626 strings, 679 integers, 53 byte-code functions and two hash
+tables. The raw counts include labels and analysis operands.
+
+| Function shape or top-level call | subr-x | ring | seq | cl-seq | rx |
+|----------------------------------+--------+------+-----+--------+----|
+| Fixed arity                      |     26 |   20 |  78 |     13 | 80 |
+| Fixed with optional arguments    |      8 |    3 |  13 |      1 |  1 |
+| Nargs with rest                  |      6 |    0 |   5 |     59 |  5 |
+| Nargs with optional only         |      0 |    0 |   0 |      0 |  0 |
+| Dynamic binding                  |      0 |    0 |   0 |      0 |  0 |
+| top_level_run register-subr      |     16 |   22 |  15 |     64 | 63 |
+| top_level_run register-lambda    |     23 |    1 |  81 |      9 | 23 |
+| top_level_run eval               |     40 |    2 |  14 |     68 | 24 |
+
+The =eval= calls carry byte-code forms, =defalias=, =defvar=,
+=defconst=, =provide=, =require=, =put=, =cl--define-derived-type= and
+=make-obsolete-variable=. The counts include top-level entries for
+operators and operands, and exclude them for function shapes and
+coverage. The synchronous run requests only =top_level_run=.
+
+| Cumulative operators for a body           | subr-x/40 | ring/23 | seq/96 | cl-seq/73 | rx/86 | Total/318 |
+|-------------------------------------------+-----------+---------+--------+-----------+-------+-----------|
+| Moves, fixed arguments, branches, returns |         0 |       1 |      0 |         0 |     0 |         1 |
+| Plus nargs operators                      |         0 |       1 |      0 |         0 |     0 |         1 |
+| Plus call and callref                     |        39 |      22 |     90 |        73 |    83 |       307 |
+| Plus direct calls                         |        40 |      22 |     90 |        73 |    86 |       311 |
+| Plus handlers                             |        40 |      23 |     96 |        73 |    86 |       318 |
+
+Operator coverage treats =phi=, =comment= and =assume= as no-ops and
+counts nested calls as well as outer operators. It is a body census.
+Whole-unit compilation and callable imports still need verification.
+
 ** S11.2 A one-defun file emits a genuine NeLisp .eln and loads via the public API
 pending
 #+NOTE: Compile a fixed-arity identity or constant through vendor comp.el with an explicit output path. Load each runtime's own artifact, assert native function identity, check the result, and verify malformed or unsupported IR leaves the previous output intact. Record the behavioral par row and its differing pre-fix transcript.

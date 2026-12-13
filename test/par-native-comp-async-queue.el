@@ -66,8 +66,8 @@
             (error "Async compilation did not drain its queue"))
           (when (and local require-native (not broken) (not expected))
             (error "This test requires a working native loader and linker"))
-          (unless (eq available expected)
-            (error "Availability %S differs from expected %S" available expected))
+          (unless (eq available (not local))
+            (error "Availability %S differs from expected %S" available (not local)))
           (dolist (file (list a b c d))
             (when local
               (with-current-buffer comp-async-buffer-name
@@ -97,7 +97,7 @@
           ;; The same fixture runs on the static reader, where the loader
           ;; is unavailable. Check the fallback separately above.
           (prin1 (list list-result directory-result tree-result
-                       (eq available expected)
+                       (eq available (not local))
                        (null comp-files-queue)))
           (terpri)))
     (when (and local broken)

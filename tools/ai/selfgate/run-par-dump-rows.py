@@ -7,15 +7,34 @@ import shutil
 import subprocess
 
 p = argparse.ArgumentParser()
-p.add_argument('--tag', required=True)
+p.add_argument('--tag')
 p.add_argument('--root', required=True, type=Path)
-p.add_argument('--binary', required=True, type=Path)
+p.add_argument('--binary', type=Path)
 p.add_argument('--dump', type=Path)
 p.add_argument('--tests-root', type=Path)
 p.add_argument('--gnu', action='store_true')
-p.add_argument('--evidence', required=True, type=Path)
+p.add_argument('--evidence', type=Path)
+p.add_argument('--list-excluded', action='store_true',
+               help='print excluded row names without running tests')
 a = p.parse_args()
 root = a.root.resolve()
+tests_root = (a.tests_root or root).resolve()
+files = sorted((tests_root / 'test').glob('par-*.el'))
+
+
+def excluded(test):
+    return (not test.with_suffix('.gnu').exists()
+            or test.stem == 'par-startup-init'
+            or test.stem.endswith(('-time', '-cov', '-cost')))
+
+
+if a.list_excluded:
+    for test in files:
+        if excluded(test):
+            print(test.stem)
+    raise SystemExit(0)
+if any(arg is None for arg in (a.tag, a.binary, a.evidence)):
+    p.error('--tag, --binary and --evidence are required to run tests')
 binary = a.binary.resolve()
 dump = a.dump.resolve() if a.dump else None
 outdir = a.evidence.resolve() / a.tag
@@ -23,14 +42,10 @@ if outdir.exists():
     shutil.rmtree(outdir)
 outdir.mkdir(parents=True)
 results = {}
-tests_root = (a.tests_root or root).resolve()
-files = sorted((tests_root / 'test').glob('par-*.el'))
 for test in files:
+    if excluded(test):
+        continue
     fixture = test.with_suffix('.gnu')
-    if not fixture.exists() or test.stem == 'par-startup-init':
-        continue
-    if test.stem.endswith(('-time', '-cov', '-cost')):
-        continue
     name = test.stem
     rowhome = outdir / 'home' / name
     rowtmp = outdir / 'tmp' / name

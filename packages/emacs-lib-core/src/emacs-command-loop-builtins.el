@@ -159,6 +159,12 @@ Host Emacs keeps its native `kill-emacs'.  This helper is installed as
     (emacs-command-loop-read-key-sequence
      prompt continue-echo dont-downcase-last can-return-switch-frame cmd-loop)))
 
+(defvar emacs-command-loop-builtins--key-vector-reader nil
+  "The installed reader, used to recognize unadvised macro playback.")
+
+(defvar emacs-command-loop-builtins--macro-key-reader nil
+  "When bound by macro playback, read one key vector with a local cache.")
+
 (when (emacs-command-loop-builtins--install-function-p 'read-key-sequence-vector)
   (defun read-key-sequence-vector (prompt &optional continue-echo
                                          dont-downcase-last
@@ -167,8 +173,16 @@ Host Emacs keeps its native `kill-emacs'.  This helper is installed as
     "Read a complete key sequence and return it as a vector of events."
     (unless (or (null prompt) (stringp prompt))
       (signal 'wrong-type-argument (list 'stringp prompt)))
-    (emacs-command-loop-read-key-sequence-vector
-     prompt continue-echo dont-downcase-last can-return-switch-frame cmd-loop)))
+    (if (and emacs-command-loop-builtins--macro-key-reader
+             (not (or prompt dont-downcase-last can-return-switch-frame
+                      cmd-loop disable-text-conversion)))
+        (let ((reader emacs-command-loop-builtins--macro-key-reader)
+              (emacs-command-loop-builtins--macro-key-reader nil))
+          (funcall reader continue-echo))
+      (emacs-command-loop-read-key-sequence-vector
+       prompt continue-echo dont-downcase-last can-return-switch-frame cmd-loop)))
+  (setq emacs-command-loop-builtins--key-vector-reader
+        (symbol-function 'read-key-sequence-vector)))
 
 ;; Interactive specs for GNU C commands whose editor-port implementations
 ;; do not embed a spec. Extracted from GNU Emacs 31.1 with `interactive-form'.
@@ -259,15 +273,48 @@ Host Emacs keeps its native `kill-emacs'.  This helper is installed as
     )
   "GNU 31.1 interactive specs of commands implemented in C.")
 
+(defconst emacs-command-loop-builtins--fallback-command-specs
+  '((digit-argument "P" emacs-command-loop-digit-argument)
+    (execute-extended-command "P" emacs-command-loop-execute-extended-command)
+    (keyboard-quit nil emacs-command-loop-keyboard-quit)
+    (negative-argument "P" emacs-command-loop-negative-argument)
+    (recursive-edit "" emacs-command-loop-recursive-edit)
+    (top-level "" emacs-command-loop-top-level)
+    (universal-argument nil emacs-command-loop-universal-argument))
+  "Interactive declarations for the installed command-loop fallback aliases.")
+
 (defun emacs-command-loop-builtins--register-command-specs ()
-  "Attach GNU C interactive specs to the installed editor implementations."
+  "Register GNU C and fallback interactive declarations with their owners."
   (unless nelisp--command-implementation-specs
     (setq nelisp--command-implementation-specs (make-hash-table :test 'eq)))
-  (dolist (entry emacs-command-loop-builtins--c-command-specs)
-    (let ((fun (indirect-function (car entry))))
-      (when (and fun (not (autoloadp fun)))
-        (puthash fun (list 'interactive (cadr entry))
-                 nelisp--command-implementation-specs)))))
+  (let ((registered (make-hash-table :test 'eq)))
+    (dolist (entry (append emacs-command-loop-builtins--c-command-specs
+                           emacs-command-loop-builtins--fallback-command-specs))
+      (let* ((name (car entry))
+             (provider (nth 2 entry))
+             (fun (and (or (null provider) (eq (symbol-function name) provider))
+                       (indirect-function name)))
+             (scoped (and fun (gethash fun registered))))
+        (when (and fun (not (autoloadp fun)))
+          (let ((owner (cons name (list 'interactive (cadr entry)))))
+            (if scoped
+                (aset scoped 0 (cons owner (aref scoped 0)))
+              (puthash fun (vector (list owner) nil) registered))))))
+    ;; Record the raw implementation bindings already sharing these objects.
+    ;; Symbol aliases and later copies of a public definition retain the
+    ;; usual command semantics. An implementation does not acquire the
+    ;; public declaration merely by occupying another function cell.
+    (mapatoms
+     (lambda (name)
+       (let ((scoped (gethash (symbol-function name) registered)))
+         (when (and scoped (not (assq name (aref scoped 0))))
+           (aset scoped 1 (cons name (aref scoped 1)))))))
+    (maphash
+     (lambda (fun scoped)
+       (let ((owners (aref scoped 0)))
+         (puthash fun (if (or (cdr owners) (aref scoped 1)) scoped (cdar owners))
+                  nelisp--command-implementation-specs)))
+     registered)))
 
 (when (emacs-command-loop-builtins--install-function-p 'call-interactively)
   (defun call-interactively (function &optional record-flag keys)
@@ -346,7 +393,7 @@ KEYS, when non-nil, must be a vector of invoking events."
       (emacs-command-loop-exit-recursive-edit))))
 
 (when (emacs-command-loop-builtins--install-function-p 'kill-emacs)
-  (defalias 'kill-emacs #'emacs-command-loop-kill-emacs))
+  (defalias 'kill-emacs (symbol-function 'emacs-command-loop-kill-emacs)))
 
 (defvar emacs-command-loop--sigint-handler-installed-p nil
   "Non-nil after the pure-Elisp SIGINT compatibility handler is installed.")

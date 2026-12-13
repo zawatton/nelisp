@@ -179,7 +179,11 @@ equality test and the port-count test both check it.")
    '("nl_exit_values")
    ;; Step D (pending batch build): buffer leaves for native code, provided by
    ;; `nl_native_buf_leaf' in nelisp-cc-fx-call-primitives.  Appended.
-   '("nl_native_buf_leaf" "nl_native_buf_rec"))
+   '("nl_native_buf_leaf" "nl_native_buf_rec")
+   '("nl_native_unit_call_v2" "nl_native_limple_poll_due_v2"
+     "nl_native_limple_subr_v2" "nl_subr_argv_call")
+   ;; LIMPLE borrows the evaluator's existing catch chain and EQ service.
+   '("nl_ct_active_push" "nl_ct_active_pop" "bf_eq2"))
   "Runtime symbols a stub can be pointed at, in `nelisp--native-symbol-addr' order.
 
 The index is the contract: the builtin selects from a chain of

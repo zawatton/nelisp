@@ -23,33 +23,40 @@
 PRINTFLAG selects the output stream.  FILENAME identifies the loaded source.
 UNIBYTE is obsolete.  DO-ALLOW-PRINT permits output without PRINTFLAG."
     (ignore unibyte)
-    (with-current-buffer (if buffer
-                             (emacs-cc-census-buffer-w202--buffer buffer)
-                           (current-buffer))
+    (let* ((source (if buffer
+                       (emacs-cc-census-buffer-w202--buffer buffer)
+                     (current-buffer)))
+           (lexical
+            (with-current-buffer source
+              (save-excursion
+                (save-restriction
+                  (widen)
+                  (goto-char (point-min))
+                  (when (looking-at "#!") (forward-line 1))
+                  (let ((line (buffer-substring-no-properties
+                               (point) (line-end-position))))
+                    (cond
+                     ((string-match "-\\*-.*lexical-binding:[ \t]*\\([^; \t]+\\)" line)
+                      (not (string= (match-string 1 line) "nil")))
+                     ((local-variable-p 'lexical-binding) lexical-binding)
+                     ((fboundp 'default-toplevel-value)
+                      (default-toplevel-value 'lexical-binding)))))))))
       (when (and filename (not (stringp filename)))
         (signal 'wrong-type-argument (list 'stringp filename)))
       (save-excursion
-        (let* ((load-file-name filename)
-               (standard-output (or printflag
-                                    (and do-allow-print standard-output)
-                                    (lambda (_character) nil)))
-               (lexical-binding
-                (if (local-variable-p 'lexical-binding)
-                    lexical-binding
-                  (if (fboundp 'default-toplevel-value)
-                      (default-toplevel-value 'lexical-binding)
-                    nil))))
-          ;; The file's first-line cookie overrides its ordinary local value.
-          (save-restriction
-            (widen)
-            (goto-char (point-min))
-            (when (looking-at "#!") (forward-line 1))
-            (let ((line (buffer-substring-no-properties
-                         (point) (line-end-position))))
-              (when (string-match "-\\*-.*lexical-binding:[ \t]*\\([^; \t]+\\)" line)
-                (setq lexical-binding
-                      (not (string= (match-string 1 line) "nil"))))))
-          (eval-region (point-min) (point-max) printflag))))
+        (let ((load-file-name filename)
+              (lexical-binding lexical)
+              (standard-input source)
+              (standard-output (or printflag
+                                   (and do-allow-print standard-output)
+                                   (lambda (_character) nil))))
+          (with-current-buffer source (goto-char (point-min)))
+          ;; Switch buffers only to skip whitespace.  Reading and evaluation
+          ;; must both see the caller's buffer-local shorthand setting.
+          (while (with-current-buffer source
+                   (emacs-eval-region--skip-space (point-max)))
+            (let ((value (eval (read source) lexical)))
+              (when printflag (print value printflag)))))))
     nil))
 
 (defun emacs-cc-census-buffer-w202--field (position escape limit endp)

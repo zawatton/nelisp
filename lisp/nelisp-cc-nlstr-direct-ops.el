@@ -560,11 +560,16 @@ lifetime of a Sexp value.  No `let' binding needed.")
            (ptr-write-u64 dest-slot 16 buf)
            (ptr-write-u64 dest-slot 24 n)
            dest-slot))
+    ;; Slot occupancy bytes follow the name arena.  Each slot has its own
+    ;; byte, so two insertions do not have to update a shared mask.
+    (defun nl_intern_set_occupied (base slot live)
+      (ptr-write-u8 (+ base 67108864) (sar (- slot base) 4) live))
     (defun nl_intern_insert (slot p n dest-slot buf)
       (and (nl_alloc_str_copy_loop p buf 0 n)
            (ptr-write-u64 slot 0 (+ n 1))
            (ptr-write-u64 slot 8 buf)
-           (nl_intern_write_sexp dest-slot buf n)))
+           (seq (nl_intern_set_occupied (heap-read-u64 268436288 0) slot 1)
+                (nl_intern_write_sexp dest-slot buf n))))
     ;; Plain per-occurrence buffer: used when the region is disabled and
     ;; when it is exhausted (SLOT 0 = table full, or the arena cannot take
     ;; the name).  The symbol is still correct -- `eq' compares names -- it
@@ -1096,18 +1101,20 @@ lifetime of a Sexp value.  No `let' binding needed.")
     ;; removed symbol keeps its buffer, its object and its cells.  BUF is
     ;; the symbol's canonical buffer; 1 when it was the interned one.
     (defun nl_intern_remove (buf n)
-      (if (= (heap-read-u64 268436288 0) 0) 0
-        (let* ((slot (nl_intern_probe
-                      (heap-read-u64 268436288 0)
-                      (logand (nl_intern_hash buf 0 n 2166136261) 1048575)
-                      buf n 0)))
-          (if (= slot 0) 0
-            (if (= (heap-read-u64 slot 0) 0) 0
-              (if (/= (heap-read-u64 slot 8) buf) 0
-                (seq (ptr-write-u64 slot 0 (logior (heap-read-u64 slot 0)
-                                                   4611686018427387904))
-                     (nl_symcache_forget buf n)
-                     1)))))))
+      (let* ((base (heap-read-u64 268436288 0)))
+        (if (= base 0) 0
+          (let* ((slot (nl_intern_probe
+                        base
+                        (logand (nl_intern_hash buf 0 n 2166136261) 1048575)
+                        buf n 0)))
+            (if (or (= slot 0) (= (heap-read-u64 slot 0) 0)
+                    (/= (heap-read-u64 slot 8) buf)) 0
+              (seq (ptr-write-u64 slot 0 (logior (heap-read-u64 slot 0)
+                                                 4611686018427387904))
+                   (nl_intern_set_occupied base slot 0)
+                   (atomic-fetch-add (+ base 68157440) 1)
+                   (nl_symcache_forget buf n)
+                   1))))))
     (defun nl_intern_next (cursor dest-slot)
       (if (or (< cursor 0) (>= cursor 1048576)
               (= (heap-read-u64 268436288 0) 0))

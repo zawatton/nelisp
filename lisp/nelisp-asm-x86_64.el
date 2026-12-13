@@ -1708,6 +1708,10 @@ SUBOP selects the operation: 0=ADD, 5=SUB, 7=CMP, 1=OR, 4=AND."
   "Emit `SUB REG, IMM32' = REX.W + 0x81 /5 + imm32 (7 bytes)."
   (nelisp-asm-x86_64--emit-imm32-binop buf reg imm 5))
 
+(defun nelisp-asm-x86_64-and-imm32 (buf reg imm)
+  "Emit `AND REG, IMM32' = REX.W + 0x81 /4 + imm32 (7 bytes)."
+  (nelisp-asm-x86_64--emit-imm32-binop buf reg imm 4))
+
 (defun nelisp-asm-x86_64-cmp-imm32 (buf reg imm)
   "Emit `CMP REG, IMM32' = REX.W + 0x81 /7 + imm32 (7 bytes)."
   (nelisp-asm-x86_64--emit-imm32-binop buf reg imm 7))
@@ -1839,11 +1843,12 @@ left ZF=1."
     (nelisp-asm-x86_64-emit-fixup buf slot label)))
 
 (defconst nelisp-asm-x86_64--jcc-opcodes
-  '((je . #x84) (jne . #x85) (jl . #x8C) (jge . #x8D) (jle . #x8E) (jg . #x8F))
-  "Second opcode byte of the signed `Jcc rel32' forms (after 0x0F).")
+  '((jo . #x80) (je . #x84) (jne . #x85) (ja . #x87)
+    (jl . #x8C) (jge . #x8D) (jle . #x8E) (jg . #x8F))
+  "Second opcode byte of supported `Jcc rel32' forms (after 0x0F).")
 
 (defun nelisp-asm-x86_64-jcc-rel32 (buf cc label)
-  "Emit `Jcc rel32' for CC (je jne jl jge jle jg) with a fixup against LABEL.
+  "Emit `Jcc rel32' for CC (jo je jne ja jl jge jle jg) with a fixup against LABEL.
 Same 6-byte shape as `nelisp-asm-x86_64-jz-rel32'."
   (let ((op (or (cdr (assq cc nelisp-asm-x86_64--jcc-opcodes))
                 (error "nelisp-asm-x86_64-jcc-rel32: unknown condition %S" cc)))

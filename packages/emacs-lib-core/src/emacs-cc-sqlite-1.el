@@ -1,7 +1,7 @@
 ;;; emacs-cc-sqlite-1.el --- SQLite C primitive fallbacks -*- lexical-binding: t; -*-
 
-;; SQLite result sets are native C objects and cannot be represented by the
-;; standalone's current SQLite database-only FFI.
+;; SQLite result cursors and scalar calls are provided by emacs-sqlite-ffi;
+;; this file supplies only the remaining compatibility aliases and guards.
 
 ;; This library is optional.  A missing provider must not leave callable
 ;; wrappers that fail later with an unrelated void-function error.  Errors
@@ -37,13 +37,6 @@
       (defun nelisp-sqlitep (object)
         (emacs-sqlite-ffi--object-p object))))
 
-(unless (fboundp 'sqlite-columns)
-  (defun sqlite-columns (set)
-    "Return the column names of SET."
-    (if (null set)
-        (signal 'wrong-type-argument (list 'sqlitep set))
-      (signal 'sqlite-error (list "Invalid set object")))))
-
 (unless (fboundp 'sqlite-execute-batch)
   (defun sqlite-execute-batch (db statements)
     "Execute multiple SQL STATEMENTS in DB.
@@ -57,14 +50,6 @@ STATEMENTS is a string containing 0 or more SQL statements."
                   "sqlite3_exec" handle
                   (emacs-sqlite-ffi--cstring statements) 0 0 0)))
       (= code 0))))
-
-(unless (fboundp 'sqlite-finalize)
-  (defun sqlite-finalize (set)
-    "Mark this SET as being finished.
-This will free the resources held by SET."
-    (if (null set)
-        (signal 'wrong-type-argument (list 'sqlitep set))
-      (signal 'sqlite-error (list "Invalid set object")))))
 
 (unless (fboundp 'sqlite-load-extension)
   (defun sqlite-load-extension (db module)
@@ -80,21 +65,6 @@ Only modules on Emacs's list of allowed modules can be loaded."
     (unless (stringp module)
       (signal 'wrong-type-argument (list 'stringp module)))
     (signal 'sqlite-error (list "Module name not on allowlist"))))
-
- (unless (fboundp 'sqlite-more-p)
-  (defun sqlite-more-p (set)
-    "Say whether there are any further results in SET."
-    (if (null set)
-        (signal 'wrong-type-argument (list 'sqlitep set))
-      (signal 'sqlite-error (list "Invalid set object")))))
-
-(unless (fboundp 'sqlite-next)
-  (defun sqlite-next (set)
-    "Return the next result set from SET.
-Return nil when the statement has finished executing successfully."
-    (if (null set)
-        (signal 'wrong-type-argument (list 'sqlitep set))
-      (signal 'sqlite-error (list "Invalid set object")))))
 
 (unless (fboundp 'sqlite-version)
   (defun sqlite-version ()

@@ -71,6 +71,11 @@ bootstrap-contract
 # (tools/gate-mutations.txt) the same session.
 doc-claims
 
+# Checks the ledger entries and the live GNU parity tolerance references.
+# Both a missing ledger field and a new unreferenced par allowance are
+# exercised by the mutation gate.
+divergence-ledger
+
 # parity-coverage (LEDGER STRAGGLER, closed 2026-08-22): mutation-proven
 # (tools/gate-mutations.txt) since 2026-08-19 -- corrupting one covered
 # name in the shadow-differential corpus turns it red -- but never listed

@@ -40,18 +40,23 @@ character `w' (119) is returned."
           (insert ", matches " (char-to-string match)))))
      (t (insert "invalid")))))
 
-(unless (fboundp 'backward-prefix-chars)
+(declare-function emacs-syntax-table--quoted-at-p "emacs-syntax-table" (pos))
+
+;; The reader's bootstrap binding scans its scratch buffer.  Install the
+;; editor-buffer implementation once this provider is loaded in NeLisp.
+(when (or (not (fboundp 'backward-prefix-chars)) (fboundp 'nelisp--repr))
   (defun backward-prefix-chars ()
-    "Move point backward over any number of chars with prefix syntax.
-This includes chars with expression prefix syntax class (`=') and those with
-the prefix syntax flag (`p')."
-    (while (and (> (point) (point-min))
-                (let* ((ch (char-before)) (syn (char-syntax ch)))
-                  (or (eq syn 33)
-                      (and (fboundp 'syntax-after)
-                           (let ((desc (syntax-after (1- (point)))))
-                             (and (integerp desc)
-                                  (/= 0 (logand desc 1048576)))))))
-      (backward-char)))))
+    "Move point backward across unquoted expression prefixes.
+An expression prefix has quote syntax or the prefix syntax flag."
+    (let ((pos (1- (point))))
+      (while (and (>= pos (point-min))
+                  (let ((entry (car (syntax-after pos))))
+                    (and entry
+                         (or (= (logand entry #xFF) 6)
+                             (/= 0 (logand entry #x100000)))))
+                  (not (emacs-syntax-table--quoted-at-p pos)))
+        (setq pos (1- pos)))
+      (goto-char (1+ pos)))
+    nil))
 
 (provide 'emacs-cc-syntax-1)

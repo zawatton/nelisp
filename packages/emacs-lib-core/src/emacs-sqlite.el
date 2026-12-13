@@ -140,10 +140,6 @@ RETURN-TYPE controls column names; EXECUTEP enables change counts."
     (unwind-protect
         (progn
           (when values (emacs-sqlite--bind handle statement values))
-          ;; The iterator primitives live in another package and currently
-          ;; reject all set objects.  Do not substitute eager rows for a set.
-          (when (eq return-type 'set)
-            (signal 'sqlite-error '("SQLite result sets require iterator support")))
           (if (= statement 0)
               (if executep (signal 'sqlite-error '("not an error"))
                 (if (eq return-type 'full) '(nil) nil))
@@ -215,17 +211,9 @@ READONLY opens an existing file without writing; DISABLE-URI disables URIs."
     "Execute QUERY on DB, binding VALUES; return affected rows or query rows."
     (emacs-sqlite--query db query values nil t)))
 
-(unless (fboundp 'sqlite-select)
-  (defun sqlite-select (db query &optional values return-type)
-    "Return QUERY's rows from DB, binding optional VALUES.
-With RETURN-TYPE `full', prepend the column names.
-Result-set mode requires iterator support from the SQLite core package."
-    (emacs-sqlite--query db query values return-type nil)))
-
-(unless (fboundp 'sqlitep)
-  (defun sqlitep (object)
-    "Return t if OBJECT is a SQLite database, including a closed database."
-    (and (emacs-sqlite--object-p object) t)))
+;; Keep the alternate open/close/execute provider above, while sharing the
+;; canonical select, predicate, and cursor implementation with the FFI path.
+(require 'emacs-sqlite-ffi nil t)
 
 (unless (fboundp 'sqlite-pragma)
   (defun sqlite-pragma (db pragma-clause)

@@ -24,6 +24,17 @@
           (par-regexp-entry-print 'translate-switch standard-first custom-hit
                                   (string-match-p pattern "Q")))))))
 
+(with-temp-buffer
+  (let ((case-fold-search t)
+        (table (copy-case-table (current-case-table)))
+        (regexp "\\`[[:alnum:]]"))
+    (set-case-syntax-pair ?! ?a table)
+    (par-regexp-entry-print
+     'anchored-class-case-table
+     (string-match-p regexp "!a")
+     (progn (set-case-table table) (string-match-p regexp "!a"))
+     (progn (set-case-table (standard-case-table)) (string-match-p regexp "!a")))))
+
 (let ((pattern (copy-sequence "[a]"))
       (case-fold-search nil))
   (par-regexp-entry-print 'mutated-pattern

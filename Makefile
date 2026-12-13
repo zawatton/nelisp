@@ -1524,6 +1524,12 @@ pkg-load-order:
 doc-claims:
 	$(EMACS) --batch -Q -l tools/nelisp-doc-claims.el
 
+.PHONY: validate divergence-ledger
+validate: doc-claims divergence-ledger
+
+divergence-ledger:
+	$(EMACS) --batch -Q -l tools/divergence-ledger-check.el -f divergence-ledger-check
+
 # Fails on a cross-file name collision that is not in the accepted set,
 # and on an accepted entry that no longer matches anything.  Reaching
 # zero findings is not the goal: the bootstrap prelude has to define

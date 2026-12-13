@@ -643,6 +643,7 @@ jobs:
       # own results.  Linux-only: `gate-mutation''s emacs-parity row
       # rebuilds target/nelisp through the same cc + objcopy native-exec
       # toolchain `bench-aot-tco' above notes is Linux-only.
+      # The GNU divergence ledger runs alongside doc-claims in this tier.
       - name: "AI toolchain check-tier gates (tools/ai/nelisp-ai.sh check); Linux x86_64"
         if: ${{ !cancelled() && steps.setup-done.outcome == 'success' && (runner.os == 'Linux' && matrix.emacs-version == '31.1') }}
         # Emacs-version-independent: this exercises the standalone

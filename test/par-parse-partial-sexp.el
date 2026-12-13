@@ -88,6 +88,15 @@
 (par-pps-case multibyte "(日本語 \"λ😀\" é)"
   (par-pps-samples 4 9 10 (point-max)))
 
+(par-pps-case ascii-runs "(alpha_beta@tail語 \"plain abc\" next)"
+  (modify-syntax-entry ?@ "'")
+  (let ((boundary (save-excursion (goto-char (point-max)) (search-backward "\""))))
+    (put-text-property boundary (1+ boundary) 'syntax-table (string-to-syntax "w"))
+    (mapcar (lambda (lookup)
+              (let ((parse-sexp-lookup-properties lookup))
+                (par-pps-samples 8 14 17 boundary (1+ boundary) (point-max))))
+            '(nil t))))
+
 (par-pps-case nested-pair "#|x #|y|# z|# (a)"
   (modify-syntax-entry ?# ". 14")
   (modify-syntax-entry ?| ". 23n")

@@ -310,16 +310,22 @@ branch, no call allowed).  Return the plist (:START S :END E :POP P)."
 
 (defun nelisp-eln-handler-frame-check (bytes plt-offsets allowed-slots
                                              function-vaddr thread-got
-                                             &optional push-slot)
+                                             &optional push-slot handler-types)
   "Prove the frame-local rule for every `_setjmp' site of BYTES.
 PLT-OFFSETS lists the offsets of the rel32 fields of the body's
 `call _setjmp@plt' sites, ALLOWED-SLOTS the link-table slots a guarded
 region may call, FUNCTION-VADDR the body's virtual address and THREAD-GOT
 the virtual address of the GOT slot of `current_thread_reloc'.  PUSH-SLOT
-defaults to 2 (`push_handler').  Return a list of plists, one per site:
+defaults to 2 (`push_handler').  HANDLER-TYPES lists admitted immediates
+and defaults to (1), the existing CONDITION_CASE template profile.
+Return a list of plists, one per site:
 \(:PLT-CALL P :PUSH-CALL C :GUARDED (S . E) :PAD (S . E)).  Signal
 `nelisp-eln-handler-frame-error' on any violation."
-  (let ((push-slot (or push-slot 2)) (regions nil))
+  (let ((push-slot (or push-slot 2))
+        (handler-types (or handler-types '(1)))
+        (regions nil))
+    (unless (cl-every (lambda (type) (memq type '(0 1))) handler-types)
+      (nelisp-eln-handler-frame--fail 'invalid-handler-types handler-types))
     (unless (and (stringp bytes) plt-offsets (listp allowed-slots)
                  (integerp function-vaddr) (integerp thread-got))
       (nelisp-eln-handler-frame--fail 'bad-arguments))
@@ -329,7 +335,7 @@ defaults to 2 (`push_handler').  Return a list of plists, one per site:
         (nelisp-eln-handler-frame--fail 'plt-site-not-a-call p))
       (let* ((push-call (- p 5 3))
              (test-at (+ p 4)))
-        ;; push_handler (tag, CONDITION_CASE); lea 0x40(%rax),%rdi
+        ;; push_handler (tag, type); lea 0x40(%rax),%rdi
         (unless (nelisp-eln-handler-frame--bytes-at bytes (- p 5)
                                                     '(#x48 #x8d #x78 #x40))
           (nelisp-eln-handler-frame--fail 'no-jmp-buffer-address p))
@@ -339,9 +345,10 @@ defaults to 2 (`push_handler').  Return a list of plists, one per site:
           (nelisp-eln-handler-frame--fail 'no-push-handler-call p))
         (unless (let ((k (max 0 (- push-call 24))) (found nil))
                   (while (and (not found) (< k (- push-call 4)))
-                    (when (nelisp-eln-handler-frame--bytes-at
-                           bytes k '(#xbe #x01 #x00 #x00 #x00))
-                      (setq found t))
+                    (dolist (type handler-types)
+                      (when (nelisp-eln-handler-frame--bytes-at
+                             bytes k (list #xbe type 0 0 0))
+                        (setq found t)))
                     (setq k (1+ k)))
                   found)
           (nelisp-eln-handler-frame--fail 'handler-type-not-condition-case p))

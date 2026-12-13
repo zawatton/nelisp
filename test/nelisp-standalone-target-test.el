@@ -3195,6 +3195,8 @@ without the async core and process adapter that define the standard names."
            ("nelisp--native-pin-eq-slots" . 2)
            ("nelisp--native-unbox-reference" . 3)
            ("nelisp--pow" . 2)
+           ("nelisp--sha256-raw" . 1)
+           ("nelisp--pbkdf2-sha256" . 4)
            ("ptr-call" . 7)
            ("nelisp--gb-char" . 2) ("nelisp--gb-move" . 2)
            ("nelisp--gb-reserve" . 2) ("nelisp--gb-insert" . 2)
@@ -3208,7 +3210,16 @@ without the async core and process adapter that define the standard names."
                      (cdr (assoc (car contract) bridge-arities))))
         ;; Unknown names still fail instead of silently dropping host coverage.
         (should (equal (func-arity (intern (car contract)))
-                       (cons (cdr contract) (cdr contract))))))))
+                       (cons (cdr contract) (cdr contract))))))
+    ;; Native-only entries have no GNU subr counterpart.  Compare their
+    ;; expected arities with the effective standalone reader contracts so
+    ;; bridge entries cannot silently remain unexercised when absent from the
+    ;; shared prelude table.
+    (let ((effective-arities (nelisp-standalone--builtin-arities)))
+      (dolist (bridge bridge-arities)
+        (let ((contract (assoc (car bridge) effective-arities)))
+          (should (equal contract
+                         (list (car bridge) (cdr bridge) (cdr bridge)))))))))
 
 (ert-deftest nelisp-standalone-fixed-arity-registers-ptr-call-contract ()
   "The reader's indirect call validates address plus six native arguments."

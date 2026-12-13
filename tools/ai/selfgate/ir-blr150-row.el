@@ -1,0 +1,25 @@
+;;; ir-blr150-row.el --- Selfgate read amid 150 other local symbols -*- lexical-binding: t; -*-
+(defvar-local selfgate-blr150-value 1)
+
+(defun selfgate-blr150 (n)
+  (unless (and (integerp n) (>= n 0)) (error "Invalid blr150 count"))
+  (with-temp-buffer
+    (setq-local selfgate-blr150-value 7)
+    (dotimes (i 150)
+      (let ((sym (intern (format "selfgate-blr150-other-%d" i))))
+        (set sym 1)
+        (make-variable-buffer-local sym)
+        (set sym 2)))
+    (let ((loop (byte-compile
+                 '(lambda (count)
+                    (let ((r nil))
+                      (dotimes (_ count) (setq r selfgate-blr150-value))
+                      r)))))
+      (unless (byte-code-function-p loop) (error "blr150 loop did not compile"))
+      (funcall loop 1)
+      (setq-local selfgate-blr150-value 7)
+      (let ((r (funcall loop n)))
+        (when (> n 0)
+          (unless (and (= r 7) (= selfgate-blr150-value 7))
+            (error "blr150 read check failed")))))
+    (princ "IR-ROW-COMPLETE\n")))

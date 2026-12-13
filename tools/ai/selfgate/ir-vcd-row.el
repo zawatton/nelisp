@@ -1,0 +1,42 @@
+;;; ir-vcd-row.el --- Git directory status through completion -*- lexical-binding: t; -*-
+
+(require 'vc-dir)
+(require 'vc-git)
+
+(defun selfgate-vcd-git (&rest args)
+  (unless (zerop (apply #'call-process "git" nil nil nil args))
+    (error "Git setup failed %S" args)))
+
+(defun selfgate-vcd (n)
+  (let* ((root (make-temp-file "vcd" t))
+         (default-directory (file-name-as-directory root))
+         (process-environment (copy-sequence process-environment))
+         status)
+    (unwind-protect
+        (progn
+          (setenv "HOME" (expand-file-name "empty-home" root))
+          (setenv "GIT_CONFIG_NOSYSTEM" "1")
+          (selfgate-vcd-git "init" "-q" "-b" "main")
+          (dotimes (i 300)
+            (write-region "base\n" nil (format "file-%03d" i) nil 'silent))
+          (selfgate-vcd-git "add" ".")
+          (selfgate-vcd-git "-c" "user.name=Fixture" "-c" "user.email=test@example.org"
+                            "commit" "-qm" "initial")
+          (dotimes (i 20)
+            (write-region "changed\n" nil (format "file-%03d" i) nil 'silent))
+          (pcf-ir-request 0)
+          (dotimes (_ n)
+            (vc-dir root)
+            (setq status (current-buffer))
+            (let ((deadline (+ 30 (float-time))))
+              (while (and (vc-dir-busy) (< (float-time) deadline))
+                (accept-process-output nil 0.01))
+              (when (vc-dir-busy) (error "Git status timed out"))))
+          (pcf-ir-request 1)
+          (when (> n 0)
+            (dotimes (i 20)
+              (unless (string-match-p (format "file-%03d" i) (buffer-string))
+                (error "Incomplete Git status")))))
+      (when status (kill-buffer status))
+      (delete-directory root t)))
+  (princ "IR-ROW-COMPLETE\n"))

@@ -120,7 +120,11 @@ with open(OUT, 'w') as o:
                     "(when (eq system-type 'windows-nt)\n"
                     f"  (unless (boundp '{en}) (condition-case nil (defvar {en} {v}) (error nil))))\n")
             continue
-        o.write(f"(if (boundp '{en}) (internal--define-uninitialized-variable '{en}) (condition-case nil (defvar {en} {v}) (error nil)))\n")
+        if n == 'fill-column':
+            o.write(";; The prelude defines fill-column before the generated Lisp loads.\n"
+                    ";; Leave its provenance to the C variable entry in DOC.\n")
+        else:
+            o.write(f"(if (boundp '{en}) (internal--define-uninitialized-variable '{en}) (condition-case nil (defvar {en} {v}) (error nil)))\n")
         if bl: o.write(f"(make-variable-buffer-local '{en})\n")
     o.write("\n;; Skipped (value computed at run time in C, or kboard-local):\n")
     for n, why in sorted(set(skipped)):

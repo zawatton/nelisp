@@ -154,6 +154,7 @@
                 (vconcat emacs-cc-charset--table (make-vector (length emacs-cc-charset--table) nil))))
         (setq id emacs-cc-charset--used
               emacs-cc-charset--used (1+ id) new-def t)))
+    (setq emacs-cc-charset--priority-cache nil)
     (puthash name attrs emacs-cc-charset--hash)
     (aset attrs 0 id)
     (emacs-cc-charset--cs-set cs id id)
@@ -195,8 +196,8 @@
             (setq emacs-cc-charset--ordered (nconc emacs-cc-charset--ordered (list id))))
            (t (let ((v (cons (car tail) (cdr tail))))
                 (setcdr tail v)
-                (setcar tail id))))))
-      (setq emacs-cc-charset--tick (1+ emacs-cc-charset--tick)))
+                (setcar tail id)))))))
+    (setq emacs-cc-charset--tick (1+ emacs-cc-charset--tick))
     nil))
 
 (defun define-charset-internal (&rest args)

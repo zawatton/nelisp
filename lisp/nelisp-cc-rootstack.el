@@ -193,8 +193,14 @@
     ;; The same with an explicit kind (1 signal, 2 throw): a throw, or a
     ;; frame that caught an exit and passes it on.
     (defun nl_exit_raise_w (kind tag val)
-      (seq (extern-call nl_val_clone_into tag (data-addr nl_exit_values))
-           (extern-call nl_val_clone_into val (+ (data-addr nl_exit_values) 8))
+      ;; The tagged catch/throw operands already own their storage. Only
+      ;; legacy views need the conversion before escaping the current frame.
+      (seq (if (= (logand tag 7) 0)
+               (extern-call nl_val_clone_into tag (data-addr nl_exit_values))
+             (ptr-write-u64 (data-addr nl_exit_values) 0 tag))
+           (if (= (logand val 7) 0)
+               (extern-call nl_val_clone_into val (+ (data-addr nl_exit_values) 8))
+             (ptr-write-u64 (data-addr nl_exit_values) 8 val))
            (ptr-write-u64 (data-addr nl_bt_snapshot) 0 0)
            (ptr-write-u64 268435472 0 kind)
            (atomic-fetch-add 268435544 1)

@@ -386,6 +386,9 @@ Return a reordered plist."
   "Non-nil when user callbacks require private local-cell name resolution.")
 (defvar nelisp--defvaralias-notifications (make-hash-table :test 'eq)
   "Alias/base names mapped to their canonical copied-cell variable.")
+(defvar emacs-parity-misc--has-copied-aliases
+  (> (hash-table-count nelisp--defvaralias-notifications) 0)
+  "Non-nil when copied variable aliases need write notifications.")
 (defvar emacs-parity-misc--watching nil
   "Variables whose callbacks are currently running.")
 (defvar emacs-parity-misc--inhibit-watchers nil
@@ -405,7 +408,9 @@ writes to such a symbol leave the in-line store (data.c set_internal,
 bytecode.c Bvarset).  The evaluator's in-line setters and binders read
 that per-symbol field, so it must equal the registries."
   (setq emacs-parity-misc--has-user-watchers
-        (> (hash-table-count emacs-parity-misc--variable-watchers) 0))
+        (> (hash-table-count emacs-parity-misc--variable-watchers) 0)
+        emacs-parity-misc--has-copied-aliases
+        (> (hash-table-count nelisp--defvaralias-notifications) 0))
   (when (fboundp 'nelisp--env-globals-op)
     ;; The trapped set lives on a property: this runs from `defvaralias'
     ;; during bootstrap, before any new global of this file is defined.
@@ -447,7 +452,8 @@ Private lexical names avoid collisions with a consumer's dynamic bindings."
   (when (and (not emacs-parity-misc--inhibit-watchers)
              ;; Canonical names are symbols, including nil.  A numeric missing
              ;; value distinguishes an alias to nil from an unrelated write.
-             (or (symbolp (gethash emacs-watch--symbol nelisp--defvaralias-notifications 0))
+             (or (and emacs-parity-misc--has-copied-aliases
+                      (symbolp (gethash emacs-watch--symbol nelisp--defvaralias-notifications 0)))
                  (gethash emacs-watch--symbol emacs-parity-misc--variable-watchers)
                  (and emacs-parity-misc--has-user-watchers
                       (let ((emacs-watch--local-variable

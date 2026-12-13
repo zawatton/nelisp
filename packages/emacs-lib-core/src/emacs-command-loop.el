@@ -2416,8 +2416,9 @@ SECONDS is a timeout, or nil for an indefinite key wait.  INPUT-MODE is
 `sleep' (ignore input and wait the full timeout), or `process' (return on
 selected process activity).  Return (INPUT-PENDING . PROCESS-ACTIVITY).
 PROCESS selects the activity that ends a process wait; other processes are
-still serviced unless JUST-THIS-ONE is non-nil.  Callback-only frontends and
-child status transitions are checked at most 10 milliseconds apart."
+still serviced unless JUST-THIS-ONE is non-nil.  Callback-only input
+frontends without an fd are checked at most 10 milliseconds apart.
+Ready fds wake immediately."
   ;; The former sleep provider reconciled cached terminal geometry before a
   ;; positive wait.  Keep that state transition even when poll handles the
   ;; delay, while zero-time input queries leave the cached geometry alone.
@@ -2428,9 +2429,19 @@ child status transitions are checked at most 10 milliseconds apart."
          (emacs-command-loop--waiting-for-input (memq input-mode '(read peek)))
          (done nil) (pending nil) (activity nil))
     (while (not done)
+      (when (and (boundp 'emacs-process--adaptive-skip-current)
+                 emacs-process--adaptive-skip-current
+                 (fboundp 'emacs-process-adaptive-clear-current))
+        (emacs-process-adaptive-clear-current))
       (when (fboundp 'emacs-process-dispatch-pending)
-        (when (emacs-process-dispatch-pending process just-this-one)
+        (when (emacs-process-dispatch-pending process just-this-one
+                                              (null process))
           (setq activity t)))
+      (when (and (null process)
+                 (boundp 'emacs-process--adaptive-skip-pending)
+                 emacs-process--adaptive-skip-pending
+                 (fboundp 'emacs-process-adaptive-arm-general-wait))
+        (emacs-process-adaptive-arm-general-wait))
       (when (memq input-mode '(read peek))
         (setq pending (emacs-command-loop--observe-input (eq input-mode 'read))))
       (when (and (not no-timers) (fboundp 'emacs-timer-run-pending))
@@ -2448,21 +2459,60 @@ child status transitions are checked at most 10 milliseconds apart."
                  (fboundp 'emacs-process-wait-source-p)
                  (not (emacs-process-wait-source-p process)))
         (when (and (fboundp 'emacs-process-dispatch-pending)
-                   (emacs-process-dispatch-pending process just-this-one))
+                   (emacs-process-dispatch-pending process just-this-one
+                                                   (null process)))
           (setq activity t))
         (setq done t))
       (setq done (or done pending
-                     (and (eq input-mode 'process) activity)
+                     (and (eq input-mode 'process) activity
+                          (not (and (null process)
+                                    (boundp 'emacs-process--adaptive-skip-current)
+                                    emacs-process--adaptive-skip-current
+                                    (fboundp 'emacs-process-adaptive-current-p)
+                                    (emacs-process-adaptive-current-p))))
                      (and deadline (>= (float-time) deadline))))
       (unless done
-        (let ((slice (if deadline (min 0.01 (max 0 (- deadline (float-time)))) 0.01)))
+        (let* ((maximum (if deadline (max 0 (- deadline (float-time))) 3600.0))
+               (timer-delay
+                (and (not no-timers) (fboundp 'emacs-timer-next-delay)
+                     (emacs-timer-next-delay maximum)))
+               (process-source
+                (or (and (fboundp 'emacs-process--native-live-processes)
+                         (emacs-process--native-live-processes))
+                    (and (boundp 'emacs-process-events--all)
+                         emacs-process-events--all)))
+               (callback-only-input
+                (and (memq input-mode '(read peek))
+                     (or emacs-command-loop-input-poll-function
+                         emacs-command-loop-input-pending-function)
+                     (not (integerp emacs-command-loop-input-file-descriptor))))
+               (adaptive-delay
+                (and (null process)
+                     (boundp 'emacs-process--adaptive-skip-current)
+                     emacs-process--adaptive-skip-current
+                     (fboundp 'emacs-process-adaptive-wait-delay)
+                     (emacs-process-adaptive-wait-delay)))
+               (ceiling (if callback-only-input 0.01 maximum))
+               (slice (min maximum (or timer-delay maximum) ceiling
+                           (or adaptive-delay maximum)))
+               ;; If no OS wait could be performed, continue polling input
+               ;; frontends at the legacy cadence, even when an fd was
+               ;; configured but this runtime cannot poll it.
+               (fallback-slice (if (or (memq input-mode '(read peek))
+                                       process-source)
+                                   (min slice 0.01)
+                                 slice)))
           (if (and (fboundp 'emacs-process-wait-fds)
                    (emacs-process-wait-fds
                     slice (and (memq input-mode '(read peek))
                                emacs-command-loop-input-file-descriptor)
                     process just-this-one))
               nil
-            (emacs-command-loop--delay slice)))))
+            (emacs-command-loop--delay fallback-slice)))))
+    (when (and (boundp 'emacs-process--adaptive-skip-current)
+               emacs-process--adaptive-skip-current
+               (fboundp 'emacs-process-adaptive-clear-current))
+      (emacs-process-adaptive-clear-current))
     (cons (and pending t) activity)))
 
 (defun emacs-command-loop-input-pending-p (&optional check-timers)
@@ -2781,11 +2831,15 @@ vector."
     (setq emacs-command-loop--last-read-position nil)
     (while (not done)
       (let* ((ev (emacs-command-loop-read-event prompt))
-             (area-position (and (= (length vec) 0)
+             (first-event (= (length vec) 0))
+             (area-position (and first-event
                                  (emacs-command-loop--mouse-area-position ev)))
-             (next (if area-position
-                       (vconcat (vector (car area-position)) vec (vector ev))
-                     (vconcat vec (vector ev)))))
+             ;; Avoid the generic concatenation on the common first event;
+             ;; subsequent prefix growth still uses `vconcat'.
+             (next (cond
+                    (area-position (vector (car area-position) ev))
+                    (first-event (vector ev))
+                    (t (vconcat vec (vector ev))))))
         (when area-position
           (setq position (cdr area-position)
                 emacs-command-loop--last-read-position position))
@@ -2886,6 +2940,9 @@ SPEC is the body of `(interactive ...)':
 - list / form   → eval and return its result as the args list."
   (cond
    ((null spec) nil)
+   ((equal spec "p")
+    (list (emacs-command-loop--prefix-numeric-value
+           emacs-command-loop--current-prefix-arg)))
    ((stringp spec)
     ;; Doc 06 A4: strip leading command modifiers (`*' read-only check,
     ;; `@' select-window, `^' shift-select); the MVP treats them as no-ops.
@@ -2981,6 +3038,14 @@ SPEC is the body of `(interactive ...)':
 (defvar emacs-command-loop--undo-point nil
   "Buffer and point at the start of the current command, for undo records.")
 
+(defvar emacs-command-loop--substrate-commands nil)
+
+(defun emacs-command-loop--substrate-form (function)
+  (when (symbolp function)
+    (let ((entry (assq function emacs-command-loop--substrate-commands)))
+      (when (and entry (eq (symbol-function function) (nth 1 entry)))
+        (nth 2 entry)))))
+
 (defun emacs-command-loop-call-interactively (function &optional record-flag keys)
   "Phase B.3 MVP: invoke FUNCTION as if interactively from the keyboard.
 RECORD-FLAG / KEYS are accepted for API parity.
@@ -2989,13 +3054,14 @@ Reads FUNCTION's interactive form, builds an arg list from the spec,
 binds `current-prefix-arg' from the pending `prefix-arg', dispatches
 the call, then promotes `this-command' to `last-command'."
   (ignore record-flag keys)
-  (unless (commandp function t)
-    (signal 'wrong-type-argument (list 'commandp function)))
-  (let* ((prefix (or emacs-command-loop--prefix-arg
+  (let* ((substrate (unless (commandp function t)
+                      (or (emacs-command-loop--substrate-form function)
+                          (signal 'wrong-type-argument (list 'commandp function)))))
+         (prefix (or emacs-command-loop--prefix-arg
                      (and (boundp 'prefix-arg) prefix-arg)))
          (emacs-command-loop--undo-point (or emacs-command-loop--undo-point
                                            (cons (current-buffer) (point))))
-         (form (interactive-form function))
+         (form (or substrate (interactive-form function)))
          (spec (and (consp form) (cadr form)))
          (emacs-command-loop--current-prefix-arg prefix)
          (current-prefix-arg emacs-command-loop--current-prefix-arg)
@@ -3051,7 +3117,7 @@ RECORD-FLAG / KEYS / SPECIAL are accepted for API parity."
                       (list (aref cmd i))))
         (setq i (1+ i)))
       nil))
-   ((commandp cmd t)
+   ((or (commandp cmd t) (emacs-command-loop--substrate-form cmd))
     (emacs-command-loop-call-interactively cmd record-flag keys))
    (t (signal 'wrong-type-argument (list 'commandp cmd)))))
 
@@ -3240,7 +3306,6 @@ and continues.  When dispatched from inside `recursive-edit' the
 signal unwinds the same way without exiting the recursive-edit
 frame (= matches Emacs behaviour: C-g aborts the command, not the
 edit session)."
-  (interactive)
   (signal 'quit nil))
 
 (defun emacs-command-loop-recursive-edit ()
@@ -3250,7 +3315,6 @@ Increments `recursion-depth' for the duration, runs the loop
 until the queue empties or `exit-recursive-edit' / `abort-
 recursive-edit' throws out.  Returns nil on normal exit, the
 abort sentinel (= 'aborted) on abort."
-  (interactive)
   (let ((emacs-command-loop--recursion-depth
          (1+ emacs-command-loop--recursion-depth)))
     (catch 'emacs-command-loop-exit
@@ -3259,7 +3323,6 @@ abort sentinel (= 'aborted) on abort."
 
 (defun emacs-command-loop-exit-recursive-edit ()
   "Phase B.6: throw out of the most recent `recursive-edit' frame."
-  (interactive)
   (if (zerop emacs-command-loop--recursion-depth)
       (signal 'emacs-command-loop-error
               '(no-recursive-edit-active))
@@ -3268,7 +3331,6 @@ abort sentinel (= 'aborted) on abort."
 (defun emacs-command-loop-abort-recursive-edit ()
   "Phase B.6: throw out with the `aborted' sentinel.
 If no recursive-edit is active, signal `quit' instead."
-  (interactive)
   (if (zerop emacs-command-loop--recursion-depth)
       (signal 'quit nil)
     (throw 'emacs-command-loop-exit 'aborted)))
@@ -3278,7 +3340,6 @@ If no recursive-edit is active, signal `quit' instead."
 Resets state first, then runs `command-loop-1'.  Real Emacs'
 top-level throws to a tag set by the C `Frecursive_edit', but
 under our drain semantics a reset+drain captures the intent."
-  (interactive)
   (emacs-command-loop-reset)
   (emacs-command-loop-1))
 
@@ -3299,7 +3360,6 @@ under our drain semantics a reset+drain captures the intent."
 Reads `emacs-command-loop--current-prefix-arg' (= the incoming
 prefix arg captured by `call-interactively') and writes back to
 `emacs-command-loop--prefix-arg' so the next command sees it."
-  (interactive)
   (let ((prev emacs-command-loop--current-prefix-arg))
     (emacs-command-loop--set-prefix-arg
      (cond
@@ -3315,7 +3375,6 @@ prefix arg captured by `call-interactively') and writes back to
 ARG comes from the interactive `P' spec (= the incoming prefix);
 the digit value is derived from `last-command-event' (= masked to
 the low 7 bits to drop modifiers, then the digit char value)."
-  (interactive "P")
   (let* ((event (or emacs-command-loop--last-command-event 0))
          (digit (when (integerp event)
                   (- (logand event #x7f) ?0))))
@@ -3335,7 +3394,6 @@ the low 7 bits to drop modifiers, then the digit char value)."
 
 (defun emacs-command-loop-negative-argument (arg)
   "Phase B.5: flip the sign of the pending prefix-arg."
-  (interactive "P")
   (emacs-command-loop--set-prefix-arg
    (cond
          ((integerp arg) (- arg))
@@ -4596,7 +4654,6 @@ restored into `emacs-command-loop--prefix-arg' before the inner
 `call-interactively' so the dispatched command sees it.
 COMMAND-NAME may be supplied directly (= for tests / scripted
 calls) to skip the minibuffer reader."
-  (interactive "P")
   (let* ((cmd-name
           (or command-name
               (cond
@@ -4650,6 +4707,22 @@ in app/session glue)."
       (emacs-command-loop-call-interactively binding)
       binding)
      (t nil))))
+
+;; Keep the input specifications used by explicit substrate dispatch.
+;; Only the public command names have interactive declarations.
+(setq emacs-command-loop--substrate-commands
+      (mapcar (lambda (entry)
+                (let ((name (car entry)))
+                  (list name (symbol-function name) (cons 'interactive (cdr entry)))))
+              '((emacs-command-loop-keyboard-quit)
+                (emacs-command-loop-recursive-edit)
+                (emacs-command-loop-exit-recursive-edit)
+                (emacs-command-loop-abort-recursive-edit)
+                (emacs-command-loop-top-level)
+                (emacs-command-loop-universal-argument)
+                (emacs-command-loop-digit-argument "P")
+                (emacs-command-loop-negative-argument "P")
+                (emacs-command-loop-execute-extended-command "P"))))
 
 (provide 'emacs-command-loop)
 

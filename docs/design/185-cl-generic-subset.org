@@ -158,12 +158,9 @@ session, not just internally-consistent assertions:
   =:extra "e1"= + =:extra "e2"=, defined in that order, calls
   =(e2 e1 primary)=; redefining ="e1"= afterward keeps its position,
   =(e2 re-e1 primary)=.
-- A DELIBERATE divergence, not an oversight: =(head foo bar)= (more than
-  one VALUE) macroexpands without error in real Emacs 31.1, which simply
-  ignores the trailing token (its own generalizer method only ever reads
-  =(cadr specializer)=) — measured this session.  This subset stays
-  loud-failure-first (§2.2, §3.5's whole discipline) and signals a loud
-  =error= for this shape instead of silently accepting and ignoring it.
+- GNU Emacs 31.1 macroexpands =(head foo bar)= and dispatches on =foo=.
+  Its generalizer reads =(cadr specializer)=. NeLisp currently signals
+  an error when the specializer contains extra fields.
 
 ** Implementation, reusing Addendum 1's own machinery (no parallel code paths)
 
@@ -529,11 +526,8 @@ subset with *type* and *eql* specializers (structs dispatch via
 methods plus =cl-call-next-method=/=cl-next-method-p= (needed for
 struct-inheritance dispatch to be worth having at all), building each
 generic's effective-method table once at =cl-defmethod= time rather than
-eagerly at load time (§3.4, directly avoiding Doc 157's wall). Every
-unsupported form — a method-combination qualifier, a specializer kind
-other than type/eql/unspecialized, more than one dispatch argument — is a
-loud, macroexpansion-time =error=, never a silent no-dispatch or a
-silent wrong method (§3.5).
+eagerly at load time (§3.4, directly avoiding Doc 157's wall). The
+initial parser reported unsupported forms at macro expansion (§3.5).
 
 * §1 Problem — measured evidence
 
@@ -780,7 +774,7 @@ failure to cite alongside it.
 | =(ARG (eql VALUE))= | yes | =eql= comparison, highest specificity; bare symbol VALUE is literal data, while compound VALUE forms are evaluated at definition time |
 | =(ARG (head VALUE))= | yes (T59 addendum, see Addendum 2 above) | cons whose =car= is =eql= to VALUE; priority between =eql= and any type match |
 | =(ARG (subclass CLASS))= | yes (T102 addendum) | class designator or =(subclass CLASS)= data form equal to CLASS or one of its known parents; priority below =head= and above ordinary types |
-| list-head grammar beyond plain =(head VALUE)=, e.g. multiple VALUEs | *no* | loud error if written (§3.5) -- a deliberate, documented stricter-than-real-Emacs choice (Addendum 2) |
+| list-head grammar beyond plain =(head VALUE)=, e.g. multiple VALUEs | *no* | current expansion error (Addendum 2) |
 | =&context=, custom specializer forms | *no* | same |
 
 *§2.1a — resolves §1.2's open question explicitly*: do NOT widen
@@ -811,11 +805,9 @@ methods wrap the whole combination through =cl-call-next-method=.  Auxiliary
 return values do not replace the primary result; an applicable set without a
 primary signals =cl-no-primary-method=.
 
-*Out of scope, loudly rejected*: any method combination beyond the standard
-primary/next-method combination and these three standard qualifiers (with or
-without the =:extra= extension below).  A =cl-defmethod= form using a
-qualifier this subset does not implement signals a loud, macroexpansion-time
-error (§3.5) — never a silently-ignored qualifier.
+The implementation currently signals an expansion error for custom
+qualifiers beyond the combinations this subset handles. GNU Emacs retains
+those qualifiers and lets =cl-generic-combine-methods= interpret them.
 
 *Addendum (2026-09-05), see the top-of-doc note*: the =:extra STRING=
 qualifier — real Emacs's own name for "another method on the same
@@ -823,8 +815,7 @@ specializer, distinguished by STRING" — turned out to be needed for real
 (real Emacs's own =cl-lib.el= uses it on =cl-generic-generalizers=, hit
 transitively by =(require 'cl-lib)=) and is now implemented, including
 its combination with exactly one of =:before=/=:after=/=:around=. Bare
-=:before=/=:after=/=:around= is now supported directly as well; arbitrary
-method combinations remain out of scope.
+=:before=/=:after=/=:around= is now supported directly as well.
 
 ** §2.3 Dispatch-table construction: per-generic, at define-time — not Doc 157's wall
 
@@ -905,7 +896,8 @@ cheap — only the next actual call pays the rebuild.
 
 | condition | contract |
 |---|---|
-| unsupported qualifier (unknown qualifier, duplicate/invalid shape, or any method-combination form beyond bare or =:extra STRING= + one standard qualifier) | =error= at =cl-defmethod= macroexpansion time, names the qualifier |
+| custom qualifier outside the implemented combinations | current =error= at =cl-defmethod= macroexpansion time (§5.2 tracks the compatibility defect) |
+| duplicate, reversed or otherwise invalid qualifier shape | =error= at =cl-defmethod= macroexpansion time, names the qualifier |
 | =:extra= not followed by a string | =error= at =cl-defmethod= macroexpansion time (addendum, 2026-09-05) |
 | unsupported specializer form (not a type name, not =(eql V)=, not =(head V)= (Addendum 2), not =(subclass CLASS)= (T102), not a bare unspecialized arg) | =error= at macroexpansion time, names the form |
 | specializer on an optional/non-required argument | =error= at macroexpansion time or ordinary optional-argument parsing |
@@ -1009,14 +1001,10 @@ already covered by ordinary host-ERT cases in the existing suite.
 
 ** §5.2 Parity forms
 
-Where a real Emacs comparison exists at all (specializer dispatch order,
-standard method-combination order, and the two named error signals have
-direct Emacs equivalents; arbitrary method combinations remain a deliberate,
-documented *divergence* from Emacs — same shape as
-Doc 187's =overflow-error= divergence, §6.2 there.  The =(head VALUE)=
-specializer rejection this line used to describe alongside the
-qualifiers is no longer accurate as of Addendum 2 above — =(head VALUE)=
-is now supported, with real-Emacs-parity semantics, not a divergence):
+The parity forms cover specializer dispatch order, standard method
+combination and the corresponding GNU error signals.
+The remaining expansion defects are [[file:../divergences/known-defects.md::#gnu-cl-head-fields][GNU-CL-HEAD-FIELDS]]
+and [[file:../divergences/known-defects.md::#gnu-cl-method-qualifiers][GNU-CL-METHOD-QUALIFIERS]].
 
 | form | Emacs | NeLisp (post-fix) |
 |---|---|---|

@@ -40,19 +40,31 @@
       (when (> start end)
         (let ((old-start start))
           (setq start end end old-start)))
-      (let ((position start))
-        (while (< position end)
-          (let* ((next (if (and (integerp position) (integerp end)
-                                 (= (1+ position) end))
-                            end
-                          (or (next-property-change position object end) end)))
-                 (present (plist-member (text-properties-at position object) 'face))
-                 (value (if present
-                            (emacs-cc-face-text-1--combine
-                             face (cadr present) append)
-                          face)))
-            (put-text-property position next 'face value object)
-            (setq position next))))
+      ;; A plain string with no intervals has no face to combine.
+      ;; For a single character we can inspect its plist directly.
+      ;; Retain the public readers for managed strings and mixed runs.
+      (if (and (stringp object) (integerp start) (integerp end) (< start end)
+               (fboundp 'nelisp--tp-get-intervals)
+               (not (and (boundp 'emacs-buffer--string-state)
+                         (gethash object emacs-buffer--string-state)))
+               (let ((root (nelisp--tp-get-intervals object)))
+                 (or (null root)
+                     (and (= end (1+ start))
+                          (not (plist-member (nelisp--tp-plist-at start root) 'face))))))
+          (put-text-property start end 'face face object)
+        (let ((position start))
+          (while (< position end)
+            (let* ((next (if (and (integerp position) (integerp end)
+                                   (= (1+ position) end))
+                              end
+                            (or (next-property-change position object end) end)))
+                   (present (plist-member (text-properties-at position object) 'face))
+                   (value (if present
+                              (emacs-cc-face-text-1--combine
+                               face (cadr present) append)
+                            face)))
+              (put-text-property position next 'face value object)
+              (setq position next)))))
       nil)))
 
 (provide 'emacs-cc-face-text-1)
