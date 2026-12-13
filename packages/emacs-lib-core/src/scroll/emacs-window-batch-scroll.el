@@ -10,18 +10,16 @@
                      (< width (frame-width)))))
     ;; GNU's noninteractive vmotion removes the margins and continuation
     ;; cell.  Word wrapping and line numbers belong to the redisplay iterator.
-    (let ((margins (and (fboundp 'window-margins) (window-margins window))))
-      (max 1 (- (emacs-window-total-cols window) 1
-                (or (car margins) 0) (or (cdr margins) 0)
-                (if (and emacs-window-builtins--terminal-word-wrap
-                         display-line-numbers)
-                    (+ 2 (max 2 (if (integerp display-line-numbers-width)
-                                    display-line-numbers-width 0)
-                              (if (or (not (memq display-line-numbers '(relative visual)))
-                                      display-line-numbers-current-absolute)
-                                  (length (number-to-string (line-number-at-pos)))
-                                0)))
-                  0))))))
+    (max 1 (- (emacs-window--text-cols window) 1
+              (if (and emacs-window-builtins--terminal-word-wrap
+                       display-line-numbers)
+                  (+ 2 (max 2 (if (integerp display-line-numbers-width)
+                                  display-line-numbers-width 0)
+                            (if (or (not (memq display-line-numbers '(relative visual)))
+                                    display-line-numbers-current-absolute)
+                                (length (number-to-string (line-number-at-pos)))
+                              0)))
+                0)))))
 
 (defun emacs-window-builtins--line-scroll-height (window)
   "Count text rows for line scrolling in WINDOW."

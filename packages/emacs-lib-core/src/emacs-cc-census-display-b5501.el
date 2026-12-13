@@ -20,17 +20,22 @@
       (aref (nelisp-ec-buffer-substring position (1+ position)) 0)
     (char-after position)))
 
-(defun emacs-cc-census-display-b5501--text (window x y compatibility)
+(defun emacs-cc-census-display-b5501--text (window x y compatibility narrowed)
   "Return position, column, row and offsets for a terminal text hit.
 COMPATIBILITY selects the library's buffer representation.  Scan from
-WINDOW's start only as far as the requested row and column.  Batch
-display does not wrap lines, and its glyph dimensions are zero."
+WINDOW's start only as far as the requested row and column.
+NARROWED means window margins reduce the available text width."
   (let* ((minimum (if compatibility (nelisp-ec-point-min) (point-min)))
          (maximum (if compatibility (nelisp-ec-point-max) (point-max)))
          (position (max minimum (min maximum (window-start window))))
+         (width (and narrowed (not compatibility)
+                     (emacs-window-builtins--batch-scroll-width window)))
          (row 0) (column 0) (last-width 0) (done nil)
          (tab (if (and (boundp 'tab-width) (integerp tab-width)
                        (> tab-width 0)) tab-width 8)))
+    (when (and width (> y 0))
+      (let ((motion (emacs-window-builtins--batch-motion-scan position y width)))
+        (setq position (car motion) row (cdr motion))))
     (while (and (< position maximum) (< row y))
       (let ((character (emacs-cc-census-display-b5501--character
                         position compatibility)))
@@ -45,7 +50,8 @@ display does not wrap lines, and its glyph dimensions are zero."
                     (t (max 0 (char-width character)))))
         (when (= character ?\n) (setq row (1+ row)))
         (setq position (1+ position))))
-    (while (and (< position maximum) (not done) (= row y))
+    (while (and (< position maximum) (not done) (= row y)
+                (or (not width) (< column width)))
       (let* ((character (emacs-cc-census-display-b5501--character
                          position compatibility))
              (width (if (= character ?\t)
@@ -69,14 +75,14 @@ display does not wrap lines, and its glyph dimensions are zero."
                                              (if newline 0 last-width)))))))
       (list position hit-column row (- x glyph-x) (- y row)))))
 
-(defun emacs-cc-census-display-b5501--buffer-hit (window x y)
+(defun emacs-cc-census-display-b5501--buffer-hit (window x y narrowed)
   "Find terminal text at X, Y in WINDOW without changing buffer point."
   (let ((buffer (window-buffer window)))
     (if (and (fboundp 'nelisp-ec-buffer-p) (nelisp-ec-buffer-p buffer))
         (nelisp-ec-with-current-buffer buffer
-          (emacs-cc-census-display-b5501--text window x y t))
+          (emacs-cc-census-display-b5501--text window x y t narrowed))
       (with-current-buffer buffer
-        (emacs-cc-census-display-b5501--text window x y nil)))))
+        (emacs-cc-census-display-b5501--text window x y nil narrowed)))))
 
 (unless (fboundp 'posn-at-x-y)
   (defun posn-at-x-y (x y &optional frame-or-window whole)
@@ -143,7 +149,8 @@ Return a mouse position list, or a frame position outside all windows."
             (let* ((tx (if (memq area '(left-margin vertical-line))
                            0 (- wx left)))
                    (ty (- wy tab header))
-                   (hit (emacs-cc-census-display-b5501--buffer-hit window tx ty))
+                   (hit (emacs-cc-census-display-b5501--buffer-hit
+                         window tx ty (or (> left 0) (> right 0))))
                    (position (car hit)))
               (list window (or area position)
                     (cons (if area wx tx) ty) 0 nil position
