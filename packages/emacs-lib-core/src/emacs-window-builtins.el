@@ -287,10 +287,14 @@ know the shared frame records this bridge resolves frames to."
     (if line-scroll
         (emacs-window-builtins--batch-scroll window amount height whole)
       (let* ((start (max (point-min) (min (point-max) (emacs-window-start window))))
-             (new-start (save-excursion
-                          (goto-char start)
-                          (forward-line amount)
-                          (point))))
+             (new-start
+              (if (emacs-window--margins window)
+                  (car (emacs-window-builtins--batch-motion-scan
+                        start amount (emacs-window-builtins--batch-scroll-width window)))
+                (save-excursion
+                  (goto-char start)
+                  (forward-line amount)
+                  (point)))))
         (emacs-window--check-scroll-edge start new-start amount (point-max))
         (setf (emacs-window-start window) new-start)
         (when (< (point) new-start) (goto-char new-start))
@@ -451,7 +455,8 @@ know the shared frame records this bridge resolves frames to."
     "Return live WINDOW's body height in lines or pixels."
     (let* ((w (emacs-window-builtins--window window))
            (height (max 1 (- (emacs-window-total-lines w)
-                             (if (eq w (minibuffer-window)) 0 1)))))
+                             (if (eq w (minibuffer-window)) 0 1)
+                             (emacs-window--tab-line-rows w)))))
       (if (and pixelwise (not (eq pixelwise 'remap)))
           (* height (frame-char-height (window-frame w)))
         height))))
@@ -545,6 +550,7 @@ Batch windows have an initial end distance of zero from the buffer end."
             (setf (emacs-window-buffer w) buffer
                   (emacs-window-point w) (with-current-buffer buffer (point))
                   (emacs-window-start w) (with-current-buffer buffer (point-min)))))
+        (unless keep-margins (emacs-window--apply-buffer-margins w buffer))
         nil))))
 
 (when (emacs-window-builtins--install-function-p 'set-window-point)
@@ -646,7 +652,7 @@ Batch windows have an initial end distance of zero from the buffer end."
     "Split live WINDOW, respecting the Emacs minimum window dimensions."
     (let* ((w (emacs-window-builtins--window window))
            (horizontal (memq side '(left right)))
-           (total (if horizontal (window-width w) (window-height w)))
+           (total (if horizontal (emacs-window-total-cols w) (window-height w)))
            (minimum (if horizontal
                         (if (boundp 'window-min-width) window-min-width 10)
                       (if (boundp 'window-min-height) window-min-height 4))))
@@ -854,7 +860,7 @@ simplification.)"
                                   (if (< line 0) (+ height line) line)))))
             (setf (emacs-window-point w) (point)
                   (emacs-window-start w)
-                  (if line-scroll
+                  (if (or line-scroll (emacs-window--margins w))
                       (car (emacs-window-builtins--batch-motion-scan
                             (point) (- row) (emacs-window-builtins--batch-scroll-width w)))
                     (save-excursion (forward-line (- row)) (point))))))))

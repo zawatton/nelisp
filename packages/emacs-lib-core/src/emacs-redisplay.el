@@ -8703,7 +8703,7 @@ face registry) must invoke
             (or (if standard (buffer-local-value 'truncate-lines buffer)
                   emacs-redisplay-truncate-lines)
                 (emacs-redisplay--truncate-partial-width-p
-                 window width))))
+                 window (emacs-window-total-cols window)))))
          (emacs-redisplay-word-wrap
           (if standard (buffer-local-value 'word-wrap buffer)
             emacs-redisplay-word-wrap))

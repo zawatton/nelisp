@@ -24,8 +24,7 @@
 ;;     genuine (if reduced) set the headless substrate actually knows -- a real
 ;;     answer, not a fabricated success.
 ;;   * `set-window-margins'/`window-margins' store and return the real margin
-;;     data via a side table (the substrate models no renderer, so there is no
-;;     display effect to fake -- the data contract is honored faithfully).
+;;     data in the window model, where it contributes to text geometry.
 ;;
 ;; DEFERRED here (implemented in NEITHER file -- see triage handoff): package
 ;; bodies (`comment-*' -> newcomment.el, `kill-compilation'/
@@ -167,22 +166,12 @@ rather than a fabricated value."
   (load (expand-file-name "vendor/emacs-lisp/vc/vc-hooks.el" default-directory)
         nil 'no-message t t))
 
-;;;; --- window.c: set-window-margins / window-margins (side table) ----
-;; The substrate's `emacs-window' struct has no margin slots and no renderer,
-;; so margins are stored in a side table keyed by the window object.  This is
-;; a real data contract -- `window-margins' returns exactly what
-;; `set-window-margins' stored -- with no display effect to fake.
-
-(defvar nemacs-parity--window-margins (make-hash-table :test 'eq :weakness 'key)
-  "Side table: WINDOW -> (LEFT-WIDTH . RIGHT-WIDTH) for the margin shims.")
+;;;; --- window.c: set-window-margins / window-margins -------------------
 
 (unless (fboundp 'set-window-margins)
   (defun set-window-margins (window left &optional right)
     "Set WINDOW's left and right margins to LEFT and RIGHT columns.
-nil or zero means no margin.  WINDOW must be live and defaults to the
-selected window.  Widths must be nonnegative integers.  Leave the margins
-unchanged if they would leave fewer than two columns for text.
-Return t if either margin changed, and nil otherwise."
+Nil or zero means no margin.  Return t if either margin changed."
     (let ((win (or window (selected-window))))
       (unless (window-live-p win)
         (signal 'wrong-type-argument (list 'window-live-p win)))
@@ -192,30 +181,16 @@ Return t if either margin changed, and nil otherwise."
             (signal 'wrong-type-argument (list 'integerp width)))
           (when (or (< width 0) (> width 2147483647))
             (signal 'args-out-of-range (list width 0 2147483647)))))
-      (let* ((margins (cons (and left (> left 0) left)
-                            (and right (> right 0) right)))
-             ;; The C-core window-total-width facade may use a fixed width;
-             ;; the window record carries the actual split/resize geometry.
-             (columns (if (and (fboundp 'emacs-window-p)
-                               (emacs-window-p win))
-                          (emacs-window-total-cols win)
-                        (window-total-width win))))
-        (when (and (<= (+ (or left 0) (or right 0)) (- columns 2))
-                   (not (equal margins
-                               (gethash win nemacs-parity--window-margins
-                                        '(nil . nil)))))
-          (puthash win margins nemacs-parity--window-margins)
-          t)))))
+      (emacs-window--set-margins win left right))))
 
 (unless (fboundp 'window-margins)
   (defun window-margins (&optional window)
-    "Return WINDOW's left and right margins as a cons (LEFT . RIGHT).
-A margin of nil means no margin.  WINDOW must be live and defaults to
-the selected window."
+    "Return WINDOW's margin widths as a cons (LEFT . RIGHT)."
     (let ((win (or window (selected-window))))
       (unless (window-live-p win)
         (signal 'wrong-type-argument (list 'window-live-p win)))
-      (gethash win nemacs-parity--window-margins '(nil . nil)))))
+      (let ((margins (emacs-window--margins win)))
+        (cons (car margins) (cdr margins))))))
 
 ;;;; --- custom.el: custom-current-group (verbatim, 1-liner) -----------
 ;; Real Emacs 30.1 definition:
