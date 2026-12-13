@@ -1,4 +1,7 @@
-;;; emacs-window-batch-scroll.el --- Line motion for the initial frame -*- lexical-binding: t; -*-
+;;; emacs-window-batch-scroll.el --- Screen-line scrolling -*- lexical-binding: t; -*-
+
+(defvar emacs-window-builtins--terminal-word-wrap nil
+  "Non-nil when screen-line motion follows terminal word boundaries.")
 
 (defun emacs-window-builtins--batch-scroll-width (window)
   "Return WINDOW's continuation width, or nil for truncated lines."
@@ -8,9 +11,20 @@
                     (width (emacs-window-total-cols window)))
                 (and threshold (or (not (integerp threshold)) (< width threshold))
                      (< width (frame-width)))))
-    ;; GNU's noninteractive vmotion uses the text width minus the
-    ;; continuation cell.  The redisplay iterator lays out words and numbers.
-    (max 1 (1- (emacs-window-total-cols window)))))
+    ;; GNU's noninteractive vmotion removes the margins and continuation
+    ;; cell.  Word wrapping and line numbers belong to the redisplay iterator.
+    (let ((margins (and (fboundp 'window-margins) (window-margins window))))
+      (max 1 (- (emacs-window-total-cols window) 1
+                (or (car margins) 0) (or (cdr margins) 0)
+                (if (and emacs-window-builtins--terminal-word-wrap
+                         display-line-numbers)
+                    (+ 2 (max 2 (if (integerp display-line-numbers-width)
+                                    display-line-numbers-width 0)
+                              (if (or (not (memq display-line-numbers '(relative visual)))
+                                      display-line-numbers-current-absolute)
+                                  (length (number-to-string (line-number-at-pos)))
+                                0)))
+                  0))))))
 
 (defun emacs-window-builtins--line-scroll-height (window)
   "Count text rows for line scrolling in WINDOW."
@@ -30,6 +44,17 @@
       (setq height (1- height)))
     height))
 
+(defun emacs-window-builtins--line-scroll-margin (height)
+  "Return the effective scroll margin for a text area HEIGHT rows tall."
+  (if (and (boundp 'scroll-margin) (> scroll-margin 0))
+      (min scroll-margin (/ (1- height) 2)
+           (truncate (* height
+                        (if (and (boundp 'maximum-scroll-margin)
+                                 (floatp maximum-scroll-margin))
+                            (max 0.0 (min 0.5 maximum-scroll-margin))
+                          0.25))))
+    0))
+
 (defun emacs-window-builtins--batch-glyph-width (char column tabs)
   "Return CHAR's advance from COLUMN, with TABS columns per tab stop."
   (cond ((eq char ?\t) (- tabs (% column tabs)))
@@ -45,12 +70,42 @@ COLUMN starts a fresh motion partway through a logical line."
     (when (and width (< start end))
       (let* ((text (buffer-substring-no-properties start end))
              (plain (nelisp--string-width-fast text nelisp--format-width-ranges t)))
-        (if plain
+        (cond
+         ((and plain emacs-window-builtins--terminal-word-wrap)
+          (let ((index 0) (limit (max 0 (- width column))))
+            (while (< limit plain)
+              (let ((next limit))
+                ;; With printable ASCII, every character is one cell.
+                ;; Only the last word can affect the row boundary.
+                (while (and (> next index) (/= (aref text (1- next)) ?\s))
+                  (setq next (1- next)))
+                (setq index (if (> next index) next limit)
+                      limit (+ index width))
+                (push (+ start index) rows)))
+            (setq column (if rows (- plain index) (+ column plain)))))
+         ((and emacs-window-builtins--terminal-word-wrap
+               (null plain))
+          (let ((index 0)
+                (row-start 0)
+                (break-at nil)
+                (tabs (if (<= 1 tab-width 1000) tab-width 8)))
+            (while (< index (length text))
+              (let* ((char (aref text index))
+                     (cells (emacs-window-builtins--batch-glyph-width char column tabs)))
+                (if (and (> column 0) (> (+ column cells) width))
+                    (let ((next (or break-at index)))
+                      (when (> next row-start) (push (+ start next) rows))
+                      (setq index next row-start next break-at nil column 0))
+                  (setq column (+ column cells)
+                        index (1+ index))
+                  (when (memq char '(?\s ?\t)) (setq break-at index)))))))
+         (plain
             (let ((next (+ start (- width column))))
               (while (< next end)
                 (push next rows)
                 (setq next (+ next width)))
-              (setq column (if rows (- end (car rows)) (+ column plain))))
+              (setq column (if rows (- end (car rows)) (+ column plain)))))
+         (t
           (let ((index 0)
                 (tab-offset 0)
                 (tabs (if (<= 1 tab-width 1000) tab-width 8)))
@@ -70,7 +125,7 @@ COLUMN starts a fresh motion partway through a logical line."
                     (setq tab-offset (+ tab-offset column)
                           column 0)))
                 (setq column (+ column cells)
-                      index (1+ index))))))))
+                      index (1+ index)))))))))
     (cons column (nreverse rows))))
 
 (defun emacs-window-builtins--batch-continued-motion-p (position end buffer width)
@@ -157,10 +212,14 @@ COLUMN starts a fresh motion partway through a logical line."
                         (push row rows))
                       (setq special (string-match-p "[^\n -~]" text
                                                    (min (- end start) (- (1+ eol) start)))))
-                  (let ((row (+ line width)))
-                    (while (< row eol)
-                      (push row rows)
-                      (setq row (+ row width))))))
+                  (when (> (- eol line) width)
+                    (if emacs-window-builtins--terminal-word-wrap
+                        (dolist (row (cdr (emacs-window-builtins--batch-line-layout line eol width)))
+                          (push row rows))
+                      (let ((row (+ line width)))
+                        (while (< row eol)
+                          (push row rows)
+                          (setq row (+ row width))))))))
               (setq line (1+ eol))))
           (when (= line end) (push end rows))
           (cons (and width (string-search "\t" text)) (vconcat (nreverse rows))))))))
@@ -168,7 +227,7 @@ COLUMN starts a fresh motion partway through a logical line."
 (defun emacs-window-builtins--batch-cache (width)
   "Return the row cache for the current buffer and layout WIDTH."
   (let ((signature (list (buffer-chars-modified-tick) (point-min) (point-max)
-                         width tab-width ctl-arrow)))
+                         width tab-width ctl-arrow emacs-window-builtins--terminal-word-wrap)))
     (unless (equal (car emacs-window-builtins--batch-row-cache) signature)
       (setq emacs-window-builtins--batch-row-cache
             (cons signature (make-hash-table :test 'eql))))
@@ -228,28 +287,27 @@ COLUMN starts a fresh motion partway through a logical line."
     (min row height)))
 
 (defun emacs-window-builtins--batch-scroll (window amount height whole)
-  "Apply GNU's line-based scroll to the initial, undisplayed WINDOW."
+  "Apply GNU's line-based scroll to WINDOW."
   (let* ((previous (point))
          (width (emacs-window-builtins--batch-scroll-width window))
          (cache (emacs-window-builtins--batch-cache width))
+         (old-start (max (point-min) (min (point-max) (emacs-window-start window))))
+         (visible
+          (and emacs-window-builtins--terminal-word-wrap (>= previous old-start)
+               (let ((bottom (emacs-window-builtins--batch-motion old-start height width cache)))
+                 (or (< previous (car bottom)) (< (cdr bottom) height)))))
          ;; GNU's pos_visible_p always returns false on the initial frame.
-         (start (car (emacs-window-builtins--batch-motion previous (- (/ height 2)) width cache)))
+         (start (if visible old-start
+                  (car (emacs-window-builtins--batch-motion previous (- (/ height 2)) width cache))))
          (new-start (car (emacs-window-builtins--batch-motion start amount width cache)))
-         (margin (if (and (boundp 'scroll-margin) (> scroll-margin 0))
-                     (max 0 (min scroll-margin (/ (1- height) 2)
-                                 (truncate (* height
-                                              (if (and (boundp 'maximum-scroll-margin)
-                                                       (floatp maximum-scroll-margin))
-                                                  (max 0.0 (min 0.5 maximum-scroll-margin))
-                                                0.25)))))
-                   0))
+         (margin (emacs-window-builtins--line-scroll-margin height))
          (preserve scroll-preserve-screen-position))
     (when (and preserve
                (or (<= emacs-window-builtins--batch-scroll-row 0)
                    (not (and (symbolp last-command) (get last-command 'scroll-command)))))
       (setq emacs-window-builtins--batch-scroll-row
             (emacs-window-builtins--batch-screen-row
-             (max (point-min) (emacs-window-start window)) previous width height)))
+             old-start previous width height)))
     (when (and (< amount 0) (= start (point-min)))
       (signal 'beginning-of-buffer nil))
     (when (= new-start (point-max))
@@ -263,14 +321,15 @@ COLUMN starts a fresh motion partway through a logical line."
       (let ((top (if (zerop margin) new-start
                    (car (emacs-window-builtins--batch-motion new-start margin width cache)))))
         (when (< previous top)
-          (goto-char (if preserve
-                         (car (emacs-window-builtins--batch-motion
-                               new-start
-                               ;; GNU uses total lines for the upper clamp.
-                               (max margin (min (- (emacs-window-total-lines window) margin 1)
-                                                emacs-window-builtins--batch-scroll-row))
-                               width cache))
-                       top)))))
+          (goto-char
+           (if (and preserve (> emacs-window-builtins--batch-scroll-row margin))
+               (car (emacs-window-builtins--batch-motion
+                     new-start
+                     ;; GNU uses total lines for the upper clamp.
+                     (min (- (emacs-window-total-lines window) margin 1)
+                          emacs-window-builtins--batch-scroll-row)
+                     width cache))
+             top)))))
      ((< amount 0)
       (let* ((rows (- height margin))
              (bottom (emacs-window-builtins--batch-motion new-start rows width cache)))

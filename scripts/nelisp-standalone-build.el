@@ -37940,16 +37940,31 @@ bytes are written into a fresh 8-byte buffer instead."
         (if (= patterns 0) 1
           (seq
            (ptr-write-u64 roots 80 3)
-           (let* ((matched (if (= patterns 3) 7 (wf_obarray_match_regexp_w roots env))))
+           (let* ((matched (if (= patterns 3) 7 (wf_obarray_match_regexp_w roots env)))
+                  (direct (ptr-read-u64 roots 200))
+                  (answer
+                   (if (and (= literal-hit 1) (/= direct 3))
+                       (let* ((fun (bf_commandp_resolve_w symbol env))
+                              (known (bf_commandp_common_w fun 3)))
+                         (if (/= known 0) known
+                           (bf_commandp_detail_w symbol fun (nl_vector_slot_word direct 0)
+                                                 (nl_vector_slot_word direct 1) env)))
+                     0)))
              (cond
               ((= matched 0) 1)
-              ((= matched 3) 0)
-              ((= (ptr-read-u64 roots 0) 3)
+              ((or (= matched 3) (= answer 3)) 0)
+              ;; A definitive commandp classification did not call Lisp,
+              ;; so it cannot invalidate the prepared regexp.
+              ((or (= answer 7) (= (ptr-read-u64 roots 0) 3))
                (let* ((name (ptr-read-u64 roots 80)))
                  (wf_obarray_complete_accept
                   (if (= name 3) (wf_obarray_completion_name_w (ptr-read-u64 roots 32) env) name)
                   roots 0 0)))
-              ((/= (wf_obarray_call (ptr-read-u64 roots 32) roots env kind 1) 0) 1)
+              ((/= (seq
+                     ;; A computed command can change the classifier's
+                     ;; metadata or completion settings.
+                     (ptr-write-u64 roots 200 3)
+                     (wf_obarray_call (ptr-read-u64 roots 32) roots env kind 1)) 0) 1)
               ((/= (wf_obarray_regexp_after_call roots env) 0) 1)
               ((= (ptr-read-u64 roots 24) 3) 0)
               (t
@@ -37960,7 +37975,7 @@ bytes are written into a fresh 8-byte buffer instead."
     (defun wf_obarray_complete_predicate_w (request env)
       (let* ((base (ptr-read-u64 268436288 0))
              (slot base) (end (+ base 16777216))
-             (mark (nl_root_mark env)) (roots (nl_root_frame env 25))
+             (mark (nl_root_mark env)) (roots (nl_root_frame env 26))
              (plan (nl_vector_slot_word request 3))
              (prefix (nl_vector_slot_word request 6))
              (kind 0) (status 0) (guarded 0) (cursor (alloc-bytes 24 8))
@@ -37968,6 +37983,11 @@ bytes are written into a fresh 8-byte buffer instead."
         (if (= roots 0) (seq (wf_bytecode_root_exhausted) 0)
           (seq
            (wf_mapcar_root_function roots (nl_vector_slot_word request 0))
+           (let* ((command (nl_vector_slot_word request 5)))
+             (ptr-write-u64 roots 200
+                            (if (and (= (nl_val_tag command) 8)
+                                     (= (nl_vector_length command) 2))
+                                command 3)))
            (ptr-write-u64 roots 184 prefix)
            (ptr-write-u64 roots 8 (nl_vector_slot_word request 1))
            ;; The fallback argv frame occupies slots 11 through 15.
