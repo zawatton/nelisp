@@ -132,6 +132,8 @@ nlre--string-match-entry
 nlre--string-match-p-entry
 nlre-string-match
 nlre--nat-sm
+nlre--nat-sm-assertions
+nlre--category-string-run
 nlre--nat-program
 nlre--nat-run
 nlre--nat-run-start
