@@ -868,10 +868,10 @@ with GNU's modification notifications in GNU's order.  THUNK runs with
         ;; empty.  The thunk can install after-change or pending state, so the
         ;; post-edit dispatch below must still inspect live state.
         (unless (and (null before-change-functions)
-                     (or (not property-change) (null first-change-hook))
+                     (null first-change-hook)
                      (null overlays))
           (let ((inhibit-modification-hooks t))
-            (when (and property-change first-change-hook (not (buffer-modified-p)))
+            (when (and first-change-hook (not (buffer-modified-p)))
               (run-hooks 'first-change-hook))
             (when before-change-functions
               (run-hook-with-args 'before-change-functions beg end))
@@ -926,11 +926,12 @@ with GNU's modification notifications in GNU's order.  THUNK runs with
                    beg (+ beg new-length)))))))))))
 
 (defmacro emacs-buffer-builtins--public-quiet-p ()
-  "Non-nil when an edit now has nothing to notify and nothing to verify:
-no change functions (or they are inhibited), no overlays, no text
-property intervals and no pending insert hooks."
+  "Non-nil when an edit now has nothing to notify and nothing to verify.
+First-change and change hooks must be inactive or inhibited.  There
+must be no overlays, text property intervals or pending insert hooks."
   '(and (or inhibit-modification-hooks
             (and (null before-change-functions) (null after-change-functions)
+                 (or (null first-change-hook) (buffer-modified-p))
                  (null emacs-buffer-builtins--interval-insert-behind-hooks)
                  (null emacs-buffer-builtins--interval-insert-in-front-hooks)
                  (null (nelisp-buffer-overlays nelisp--current-buffer))))
@@ -978,6 +979,7 @@ property intervals and no pending insert hooks."
    ;; nothing), so insert them at once, as in the quiet case.
    ((or inhibit-modification-hooks
         (and (null before-change-functions) (null after-change-functions)
+             (or (null first-change-hook) (buffer-modified-p))
              (null (nelisp-buffer-overlays nelisp--current-buffer))))
     (if (and (nelisp-buffer-text-properties nelisp--current-buffer)
              (or (null (cdr args)) (not inhibit-modification-hooks)))

@@ -192,4 +192,6 @@ skn	1	343504032	window
 vcd	1	681574000	window
 fcp	1	228959040	window
 dired-500	4	163963289	verify
+# Dired 500 with first-change-hook: r128 Callgrind 3.24.0, 1,093,623,575 Ir on r127.
+dired-first-change-500	1	2141127681	verify
 describe-variable	8	252365663	verify

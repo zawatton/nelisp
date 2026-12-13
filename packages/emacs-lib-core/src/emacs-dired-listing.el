@@ -23,7 +23,10 @@
        (eq inhibit-read-only t)
        (null before-change-functions)
        (null after-change-functions)
-       (null first-change-hook)
+       ;; The listing's first text edit runs the hook.  Only batch when
+       ;; publishing properties cannot itself be the first change.
+       (or (null first-change-hook) inhibit-modification-hooks
+           (buffer-modified-p))
        (null combine-after-change-calls)
        (null emacs-buffer-builtins--after-change-buffer)
        (null (nelisp-buffer-overlays nelisp--current-buffer))
