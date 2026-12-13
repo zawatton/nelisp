@@ -3422,6 +3422,28 @@ vector is shorter (a defvar does not resize it) never runs class programs.")
       (and (= (aref entry 3) nlre--syntax-cache-generation)
            (eq (aref entry 4) (nlre--nat-syntax-key)))))
 
+(defun nlre--nat-wide-literal-program (pattern)
+  "Compile a short exact wide PATTERN for the native byte scanner."
+  (when (and (multibyte-string-p pattern)
+             (<= 1 (length pattern) 128)
+             (> (string-bytes pattern) (length pattern)))
+    (let ((index 0)
+          (size (length pattern)))
+      ;; Raw byte characters require the representation-sensitive matcher.
+      (while (and (< index size) (<= (aref pattern index) #x10ffff))
+        (setq index (1+ index)))
+      (when (= index size)
+        (let* ((bytes (string-as-unibyte pattern))
+               (header (make-string (* 4 (1+ nlre--nat-header)) 0)))
+          (aset header 4 1)
+          ;; 4096 = raw exact literal; 8 = requires a multibyte subject.
+          (aset header 8 8)
+          (aset header 9 16)
+          (aset header 12 nlre--nat-header)
+          ;; Reserve an opcode word so the window-width check declines.
+          (aset header (* 4 nlre--nat-header) 29)
+          (concat header bytes))))))
+
 (defun nlre--nat-cache-entry (re table fold literal syntax classes &optional known-miss)
   "Return the native cache entry for RE from TABLE.
 TABLE fixes the fold and syntax capabilities of the compiled program.
@@ -3439,7 +3461,9 @@ KNOWN-MISS skips lookup when the caller already probed the same table."
           (let* ((src (if literal (regexp-quote re) re))
                  (nlre--nat-allow-syn syntax)
                  (nlre--nat-allow-cls classes)
-                 (prog (nlre--nat-compile src fold))
+                 (prog (or (and literal (not fold)
+                                (nlre--nat-wide-literal-program re))
+                           (nlre--nat-compile src fold)))
                  (answer (and prog (or (not (eq classes t)) (/= 0 (logand (aref prog 8) 32)))
                               ;; The group count (at most 100) is word 1.
                               (cons prog (aref prog 4))))

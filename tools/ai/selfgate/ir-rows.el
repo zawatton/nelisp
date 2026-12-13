@@ -901,6 +901,9 @@ defcustom and defun evaluation."
       (kill-buffer buffer)))
   (princ "IR-ROW-COMPLETE\n"))
 
+;; The windowed skjs row is loaded from ir-skjs-row.el. It runs one
+;; warmed 50-search batch per iteration and uses SELFGATE_DDSKK.
+
 (defun selfgate-run ()
   "Run the row named by SELFGATE_ROW for SELFGATE_N iterations."
   (setq gc-cons-threshold most-positive-fixnum)
