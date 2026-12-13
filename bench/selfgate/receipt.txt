@@ -1,0 +1,259 @@
+selfgate-receipt v1
+status: FAIL
+tree: 4fdd59ef2d860c88faae5480f7abbbf37af7e660
+commit: bd33c2cb225bf934fdf3aec7b2e845a532fa0255
+base: 5c981d2826f7aac85d7e302c714dbebc12b7795c
+targets: rxcj rcjs rxla rxsb rxpy rxf
+date: 2026-12-13T06:01Z
+ok vendor
+ok rust
+ok pins
+ok goldens (2 checked with GNU Emacs 31.1)
+FAIL par: rows failing that pass on the base: par-native-comp-async-responsive par-r96-dired-timestamps
+ok bare boot (bare-cl-subseq bare-compile-nelc bare-compile-neln)
+ok size (payload 12083017, base 12142181, delta -59164)
+ok unsafe (4 <= base 4)
+ok bcm fixture compiled with /workspace/nelisp-toolchain/emacs-31.1/bin/emacs-31.1
+FAIL ir: fa +0.32% (134987 vs 134555 Ir), limit +0.3%
+FAIL ir: aca +24.63% (492019599 vs 394772957 Ir), limit +0.3%
+FAIL ir: apr +0.82% (10796037 vs 10708754 Ir), limit +0.3%
+FAIL ir: cic +1.06% (9479267 vs 9379445 Ir), limit +0.3%
+FAIL ir: tbi +1.06% (16181917 vs 16012379 Ir), limit +0.3%
+FAIL ir: trl +0.35% (254827842 vs 253944290 Ir), limit +0.3%
+FAIL ir: maw +2.86% (48857580 vs 47500025 Ir), limit +0.3%
+FAIL ir: nclst +1.00% (2723262 vs 2696266 Ir), limit +0.3%
+FAIL ir: gcf +4.57% (572471458 vs 547472258 Ir), limit +0.3%
+FAIL ir: gct +14.31% (258064296 vs 225760170 Ir), limit +0.3%
+FAIL ir: maw2 +2.86% (48858324 vs 47500610 Ir), limit +0.3%
+FAIL ir: cmw +2.19% (232453664 vs 227463579 Ir), limit +0.3%
+FAIL ir: acf +1.53% (9148221 vs 9010798 Ir), limit +0.3%
+FAIL ir: rjp +8.86% (48739656 vs 44774116 Ir), limit +0.3%
+FAIL ir: acp +1.03% (169118108 vs 167395721 Ir), limit +0.3%
+FAIL ir: gcl +150.69% (1760207602 vs 702146487 Ir), limit +0.3%
+FAIL ir: acpr +1.29% (29792433 vs 29413238 Ir), limit +0.3%
+FAIL ir: kbm +0.87% (473114104 vs 469024098 Ir), limit +0.3%
+FAIL ir: oxh +2.54% (4666650321 vs 4551175814 Ir), limit +0.3%
+FAIL ir: prw +2.49% (200616573 vs 195747654 Ir), limit +0.3%
+FAIL ir: kbmi +1.59% (1285583030 vs 1265401707 Ir), limit +0.3%
+ir rows: mapc -0.00% la -3.14% vp +0.08% hp +0.00% sm -1.88% dv +0.01% fa +0.32% sl +0.00% pe -0.11% native-fx +0.00% df +0.01% rd +0.00% ri +0.00% sf +0.01% mc -0.00% bs -5.29% pp -1.12% fs -0.30% fl -0.51% jp -0.01% js +0.03% sk -0.66% cs +0.00% fw +0.01% bw -0.02% cap -0.00% wtb +0.02% blv +0.00% dfv +0.00% wlp +0.01% to +0.00% spp +0.00% cmps -0.11% csv -0.01% gcp +0.00% cup +0.00% ucj +0.00% pbs +0.04% pbb +0.03% ac -0.01% ap +0.05% cb -0.15% fx +0.00% sps -5.18% aca +24.63% apr +0.82% fne -0.26% smf -4.32% smg -2.65% dcl -0.09% dcl-eval -0.07% dcl-elc -0.09% tadd +0.00% tsub +0.00% cpt -0.00% cpl +0.01% cic +1.06% cob +0.00% rmj -20.65% rmj4 -20.66% rcj -2.32% pps +0.01% ppc +0.22% dvr -1.75% dcn -1.74% sfa -0.21% fss -0.08% fxw -11.76% tbi +1.06% fxi -8.38% ad -1.36% cdv -0.32% cdf -0.08% cdl -0.14% trl +0.35% rhk -0.18% efd +0.00% efh +0.00% ftr -11.24% dfr -4.34% sle +0.01% eld -0.45% cdr -0.28% md5l -0.00% maw +2.86% cmdp +0.11% fsx +0.01% mle +0.04% ld400 -0.27% ld1 -5.44% rqtr +0.20% ldsw -29.00% ldn1 +0.16% ncfib -0.02% nclst +1.00% gcf +4.57% gct +14.31% sbr -39.81% nas -0.50% prl +0.03% maw2 +2.86% cmw +2.19% acw -2.91% acf +1.53% rxb -2.31% rxc +0.13% rxf -0.46% rxk +0.00% rxe -2.13% rxl -4.67% rxm -0.22% rxd -5.65% rsr +0.23% rcjs -14.79% smd +0.00% gmd -0.54% rfc +0.02% rcjb +0.08% eth -6.64% etn -4.41% fth -9.27% fta -11.79% lfj -0.03% lfs -0.03% nccc +0.26% ram -0.80% rjp +8.86% acp +1.03% gcl +150.69% acpr +1.29% rcjl +0.03% tpf -0.69% drd -0.05% tpo -2.40% cts -0.86% kbm +0.87% oxh +2.54% oag -3.15% bcm -0.01% blr +0.00% blr150 +0.00% blw +0.00% ncml -0.00% stpr -0.04% stpa +0.23% md +0.16% ctw +0.00% oep -1.71% mle-enc -3.00% prw +2.49% bcom -1.75% ogc -0.42% ofv -6.87% crgn -0.22% kbmi +1.59% mle-dec -0.83% fps +0.00% pp20 -1.07% jpl -1.68% jpt -0.13% ucl -0.36% rxcj -77.46% rxla -22.35% rxsb -45.58% rxpy -57.57% 
+ir-table:
+  mapc	81141	81138	-0.00
+  la	60873	58961	-3.14
+  vp	1282	1283	+0.08
+  hp	1322	1322	+0.00
+  sm	11076	10868	-1.88
+  dv	8273	8274	+0.01
+  fa	134555	134987	+0.32
+  sl	1888	1888	+0.00
+  pe	442701	442221	-0.11
+  native-fx	3350	3350	+0.00
+  df	603001	603043	+0.01
+  rd	35891045140	35891240768	+0.00
+  ri	1841013042	1841024734	+0.00
+  sf	751545183	751588034	+0.01
+  mc	361341835	361340817	-0.00
+  bs	23499606	22257367	-5.29
+  pp	10494447	10377017	-1.12
+  fs	228851098	228154179	-0.30
+  fl	1018682026	1013527369	-0.51
+  jp	149660707	149648319	-0.01
+  js	84151627	84178304	+0.03
+  sk	774108481	768975892	-0.66
+  cs	14465	14465	+0.00
+  fw	38588	38591	+0.01
+  bw	38918	38910	-0.02
+  cap	765635	765633	-0.00
+  wtb	1437902	1438145	+0.02
+  blv	14496	14496	+0.00
+  dfv	12802	12802	+0.00
+  wlp	12038	12039	+0.01
+  to	7576	7576	+0.00
+  spp	11186	11186	+0.00
+  cmps	29716	29682	-0.11
+  csv	121697	121682	-0.01
+  gcp	40299	40299	+0.00
+  cup	46243	46243	+0.00
+  ucj	7915	7915	+0.00
+  pbs	659774	660046	+0.04
+  pbb	12629645	12633884	+0.03
+  ac	7041	7040	-0.01
+  ap	2045	2046	+0.05
+  cb	678	677	-0.15
+  fx	3999	3999	+0.00
+  sps	44321	42024	-5.18
+  aca	394772957	492019599	+24.63
+  apr	10708754	10796037	+0.82
+  fne	80201	79989	-0.26
+  smf	13044	12481	-4.32
+  smg	21169	20607	-2.65
+  dcl	1815535	1813903	-0.09
+  dcl-eval	2479684	2477954	-0.07
+  dcl-elc	93792467	93706457	-0.09
+  tadd	81503	81505	+0.00
+  tsub	79446	79446	+0.00
+  cpt	26100561	26100459	-0.00
+  cpl	18853671	18854715	+0.01
+  cic	9379445	9479267	+1.06
+  cob	380679173	380693421	+0.00
+  rmj	30617537	24295843	-20.65
+  rmj4	122383167	97102416	-20.66
+  rcj	6062161	5921807	-2.32
+  pps	18364461	18366100	+0.01
+  ppc	43032213	43128072	+0.22
+  dvr	19257	18920	-1.75
+  dcn	19351	19014	-1.74
+  sfa	158533	158197	-0.21
+  fss	436648	436308	-0.08
+  fxw	17976061	15862585	-11.76
+  tbi	16012379	16181917	+1.06
+  fxi	180395670	165280470	-8.38
+  ad	36184	35691	-1.36
+  cdv	124464	124068	-0.32
+  cdf	551739	551305	-0.08
+  cdl	125075707	124895280	-0.14
+  trl	253944290	254827842	+0.35
+  rhk	190353	190016	-0.18
+  efd	27325	27325	+0.00
+  efh	31472	31472	+0.00
+  ftr	117314	104126	-11.24
+  dfr	1026454	981867	-4.34
+  sle	1958428	1958669	+0.01
+  eld	15174207	15106015	-0.45
+  cdr	118984	118652	-0.28
+  md5l	42585227	42584500	-0.00
+  maw	47500025	48857580	+2.86
+  cmdp	13265421	13279653	+0.11
+  fsx	619407543	619498283	+0.01
+  mle	8254886	8257865	+0.04
+  ld400	23792890	23729679	-0.27
+  ld1	1221991	1155562	-5.44
+  rqtr	1507845405	1510802548	+0.20
+  ldsw	1515636	1076109	-29.00
+  ldn1	3922938832	3929294728	+0.16
+  ncfib	165816399	165784209	-0.02
+  nclst	2696266	2723262	+1.00
+  gcf	547472258	572471458	+4.57
+  gct	225760170	258064296	+14.31
+  sbr	4573098	2752746	-39.81
+  nas	142198	141492	-0.50
+  prl	200133519	200190082	+0.03
+  maw2	47500610	48858324	+2.86
+  cmw	227463579	232453664	+2.19
+  acw	80202567	77865579	-2.91
+  acf	9010798	9148221	+1.53
+  rxb	9213	9000	-2.31
+  rxc	177079	177309	+0.13
+  rxf	46366	46153	-0.46
+  rxk	11859	11859	+0.00
+  rxe	9893	9682	-2.13
+  rxl	26247	25022	-4.67
+  rxm	1062566	1060281	-0.22
+  rxd	11278219	10641562	-5.65
+  rsr	164385350	164764553	+0.23
+  rcjs	69747	59428	-14.79
+  smd	17311	17311	+0.00
+  gmd	34333	34149	-0.54
+  rfc	1801755	1802118	+0.02
+  rcjb	7029929	7035796	+0.08
+  eth	64768	60468	-6.64
+  etn	228173	218113	-4.41
+  fth	268219	243359	-9.27
+  fta	137000	120852	-11.79
+  lfj	240740780	240671925	-0.03
+  lfs	1788634	1788047	-0.03
+  nccc	312232	313033	+0.26
+  ram	580467483	575795910	-0.80
+  rjp	44774116	48739656	+8.86
+  acp	167395721	169118108	+1.03
+  gcl	702146487	1760207602	+150.69
+  acpr	29413238	29792433	+1.29
+  rcjl	189927238	189986269	+0.03
+  tpf	364938862	362429862	-0.69
+  drd	867543094	867087867	-0.05
+  tpo	598013911	583632923	-2.40
+  cts	39235	38897	-0.86
+  kbm	469024098	473114104	+0.87
+  oxh	4551175814	4666650321	+2.54
+  oag	450731022	436532847	-3.15
+  bcm	3759513	3759008	-0.01
+  blr	497	497	+0.00
+  blr150	497	497	+0.00
+  blw	631	631	+0.00
+  ncml	16677048	16676723	-0.00
+  stpr	13916	13911	-0.04
+  stpa	55655	55782	+0.23
+  md	18824	18854	+0.16
+  ctw	6227	6227	+0.00
+  oep	755008440	742133328	-1.71
+  mle-enc	12011	11651	-3.00
+  prw	195747654	200616573	+2.49
+  bcom	2715600	2667989	-1.75
+  ogc	1210774129	1205715138	-0.42
+  ofv	583924006	543819949	-6.87
+  crgn	168532395	168168111	-0.22
+  kbmi	1265401707	1285583030	+1.59
+  mle-dec	35247	34954	-0.83
+  fps	93956396	93958193	+0.00
+  pp20	1563535963	1546778214	-1.07
+  jpl	1382885939	1359624314	-1.68
+  jpt	190303437	190049815	-0.13
+  ucl	2817977601	2807973585	-0.36
+  rxcj	208301	46941	-77.46
+  rxla	23329	18116	-22.35
+  rxsb	26186911	14251160	-45.58
+  rxpy	2249745551	954668914	-57.57
+
+Local environment control (untouched r126 5c981d282, dynamic reader, Callgrind 3.24.0)
+Both gates used GNU Emacs 31.1 bytecode for matching vendor sources and a
+writable XDG cache. Both flagged par-native-comp-async-responsive and
+par-r96-dired-timestamps. The control also flagged par-process-adaptive.
+The two inherited regexp goldens both differed on r126 and passed here.
+
+Ir per call for flagged rows and targets. The four fixtures inherited from
+regexp1 were also run separately on untouched r126. For gcl this table uses
+the median of three sequential CPU 3 pairs on the same builds, detailed below.
+row	stored	untouched r126	candidate	candidate vs r126
+fa	134555	134987	134987	+0.000%
+aca	394772957	492375059	492019599	-0.072%
+apr	10708754	11024933	10796037	-2.076%
+cic	9379445	9469648	9479267	+0.102%
+tbi	16012379	16183187	16181917	-0.008%
+trl	253944290	255379435	254827842	-0.216%
+maw	47500025	48850322	48857580	+0.015%
+nclst	2696266	2769284	2723262	-1.662%
+gcf	547472258	572172878	572471458	+0.052%
+gct	225760170	258070439	258064296	-0.002%
+maw2	47500610	48851053	48858324	+0.015%
+cmw	227463579	232426419	232453664	+0.012%
+acf	9010798	9150095	9148221	-0.020%
+rxf	46366	46456	46153	-0.652%
+rcjs	69747	69746	59428	-14.794%
+rjp	44774116	49222883	48739656	-0.982%
+acp	167395721	169135974	169118108	-0.011%
+gcl	702146487	1761144100	1764283860	+0.178%
+acpr	29413238	29784234	29792433	+0.028%
+kbm	469024098	473168502	473114104	-0.011%
+oxh	4551175814	4672316820	4666650321	-0.121%
+prw	195747654	200611958	200616573	+0.002%
+ogc	1210774129	1208535594	1205715138	-0.233%
+ofv	583924006	546295364	543819949	-0.453%
+kbmi	1265401707	1285441671	1285583030	+0.011%
+jpt	190303437	190956530	190049815	-0.475%
+rxcj	208301	208137	46941	-77.447%
+rxla	23329	23359	18116	-22.445%
+rxsb	26186911	26185950	14251160	-45.577%
+rxpy	2249745551	1703506574	954668914	-43.959%
+
+The full gate recorded gcl at 560901899 on r126 and 1760207602 here.
+An earlier full r126 run recorded 1755470657. The candidate gate is +0.270%
+against that control. On r126 alone, the difference between short and long
+collections was concentrated in nl_gc_sweep_merge_range, nl_gc_index_prepare
+and nl_gc_index_fill_boot. The window measures one GC after 320 Org edits.
+All repeats used the original fixture, with no changes to GC settings.
+
+gcl run	untouched r126	candidate	candidate vs r126
+CPU 3 pair 1	1760973190	1764274795	+0.187%
+CPU 3 pair 2	1766978054	1764283860	-0.152%
+CPU 3 pair 3	1761144100	1764353010	+0.182%
+A separate reverse-order CPU 2 pair recorded 1764367854 on the candidate
+and another short collection of 573267737 on r126.
