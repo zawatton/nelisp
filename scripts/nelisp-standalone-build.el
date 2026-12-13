@@ -1554,7 +1554,8 @@ storage — not an arena reservation."
     ;; +24 policy ready, +32 logical consing at last collection, +40 vector
     ;; and other arena-object bytes ever consed, +48 start ns, +56 elapsed ns,
     ;; +64 string debt baseline, +72 next emergency watermark,
-    ;; +80 procfs scratch lock, +88 procfs or fallback clock scratch.
+    ;; +80 procfs scratch lock, +88 procfs or fallback clock scratch,
+    ;; +112 live bytes used by the Lisp allocation policy.
     (list (nelisp-link-symbol "nl_gc_policy"
                               (- (nelisp-standalone--driver-bss-size) 120)
                               :section 'bss :bind 'global :type 'object))
@@ -11196,7 +11197,7 @@ REPL-facing module it feeds."
                       (if (= (nl_val_tag word) 13)
                           (if (= (nl_big_sign word) 0) 4611686018427387903 80000)
                         800000)))
-             (live (heap-read-u64 (data-addr nl_gc_stats) 16)))
+             (live (heap-read-u64 p 112)))
         ;; GNU consing_threshold uses a float percentage, an 80 KB minimum,
         ;; and estimates that half the debt is still live at a safepoint.
         (if (/= (nl_val_tag pct) 3) floor
@@ -11396,8 +11397,16 @@ REPL-facing module it feeds."
        (ptr-write-u64 (data-addr nl_gc_until) 0 0)
        (nl_gc_budget_refill)
        0))
-    (defun nl_gc_debt_rearm ()
+    (defun nl_gc_debt_rearm (arena_header_bytes)
       (seq
+       ;; The Lisp budget charges object bytes. Keep the headers of swept
+       ;; arena blocks and the opaque payloads pinned by the conservative
+       ;; scan in the physical census without increasing the Lisp allowance.
+       (let* ((live (heap-read-u64 (data-addr nl_gc_stats) 16))
+              (overhead (+ arena_header_bytes
+                           (heap-read-u64 (data-addr nl_gc_conserv_state) 40))))
+         (ptr-write-u64 (data-addr nl_gc_policy) 112
+                        (if (< overhead live) (- live overhead) 0)))
        (ptr-write-u64 (data-addr nl_gc_stats) 24
                       (+ (heap-read-u64 (data-addr nl_gc_stats) 24) 1))
        ;; GNU `gcs_done++' on the `gcs-done' value cell: no allocation; a cell
@@ -11593,28 +11602,29 @@ REPL-facing module it feeds."
         (nl_seq2 (nl_gc_sweep_merge_chunk chunk)
                  (nl_gc_sweep_merge_chunks (heap-read-u64 (+ chunk 48) 0)))))
     (defun nl_gc_sweep ()
-      (seq
-       (ptr-write-u64 (data-addr nl_gc_stats) 16 0)
-       (nl_sweep_strings)
-       (nl_gc_symname_sweep_all)
-       (nl_native_subr_weak_sweep)
-       (nl_alloc_run_reset)
-       (nl_gc_clear_freelist_buckets 0)
-       (nl_gc_sweep_merge_chunks (heap-read-u64 268436160 0))
-       ;; Doc 223: sweep_conses (alloc.c:6814) for cons-block cells and
-       ;; sweep_symbols (alloc.c:6997, Doc 226 D9) for symbol-block cells,
-       ;; then pdumper_clear_marks (gc_sweep alloc.c:7114) for image objects.
-       (nl_sweep_conses)
-       (nl_sweep_symbols)
-       (nl_sweep_floats)
-       (nl_boot_clear_marks)
-       (if (= (nl_os_empty_chunk_reclaim_p) 1)
-           (nl_gc_reclaim_swept_chunks
-            (heap-read-u64 268436160 0)
-            (heap-read-u64 (+ (heap-read-u64 268436160 0) 48) 0))
-         0)
-       (nl_gc_debt_rearm)
-       0))
+      (let ((previous_kept (heap-read-u64 268435640 0)))
+        (seq
+         (ptr-write-u64 (data-addr nl_gc_stats) 16 0)
+         (nl_sweep_strings)
+         (nl_gc_symname_sweep_all)
+         (nl_native_subr_weak_sweep)
+         (nl_alloc_run_reset)
+         (nl_gc_clear_freelist_buckets 0)
+         (nl_gc_sweep_merge_chunks (heap-read-u64 268436160 0))
+         ;; Doc 223: sweep_conses (alloc.c:6814) for cons-block cells and
+         ;; sweep_symbols (alloc.c:6997, Doc 226 D9) for symbol-block cells,
+         ;; then pdumper_clear_marks (gc_sweep alloc.c:7114) for image objects.
+         (nl_sweep_conses)
+         (nl_sweep_symbols)
+         (nl_sweep_floats)
+         (nl_boot_clear_marks)
+         (if (= (nl_os_empty_chunk_reclaim_p) 1)
+             (nl_gc_reclaim_swept_chunks
+              (heap-read-u64 268436160 0)
+              (heap-read-u64 (+ (heap-read-u64 268436160 0) 48) 0))
+           0)
+         (nl_gc_debt_rearm (* (- (heap-read-u64 268435640 0) previous_kept) 8))
+         0)))
     ;; Full collection at the form boundary.  CTX = the env (mirror@+0,
     ;; frames@+32, unbound@+64).  The remaining args are the live driver
     ;; Sexp slots that must survive.  Mark all roots, then sweep.
@@ -13732,7 +13742,7 @@ REPL-facing module it feeds."
                  (nl_seq2 (nl_gc_compact ctx result out pool src cursor bsym)
                           (nl_seq2 (nl_seq2 (nl_seq2 (nl_seq2 (nl_sweep_conses) (nl_sweep_symbols))
                                                       (nl_sweep_floats))
-                                            (nl_seq2 (nl_boot_clear_marks) (nl_gc_debt_rearm)))
+                                            (nl_seq2 (nl_boot_clear_marks) (nl_gc_debt_rearm 0)))
                                    (nl_gc_conserv_state_clear)))
                  (nl_seq2 (nl_gc_sweep)
                           (nl_gc_conserv_state_clear)))))))))
@@ -66991,6 +67001,8 @@ correctly."
                              (- end (heap-read-u64 268435568 0)))
             0))
         (ptr-write-u64 (data-addr nl_gc_policy) 24 1)
+        (ptr-write-u64 (data-addr nl_gc_policy) 112
+                       (heap-read-u64 (data-addr nl_gc_stats) 16))
         (nl_gc_policy_reset)
         (ptr-write-u64 (data-addr nl_gc_stats) 8 (nl_gc_policy_limit 0))
         (nl_gc_budget_refill)
