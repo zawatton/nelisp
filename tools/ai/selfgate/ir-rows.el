@@ -159,6 +159,31 @@ load evaluates them.")
     (dotimes (_ n)
       (setq selfgate-sink (parse-partial-sexp (point-min) (point-max))))))
 
+(when (equal (getenv "SELFGATE_ROW") "indreg")
+  (defun selfgate-indreg (n)
+    "Reindent the first 400 lines of GNU subr.el after stripping indentation."
+    (let* ((fixture
+            (with-temp-buffer
+              (insert-file-contents "vendor/emacs-lisp/subr.el")
+              (goto-char (point-min))
+              (forward-line 400)
+              (cons (replace-regexp-in-string
+                     "^[ \t]+" "" (buffer-substring-no-properties (point-min) (point)))
+                    ;; Keep the backing buffer, as in the everyday-ops indent row.
+                    (buffer-substring-no-properties (point) (point-max)))))
+           (end (1+ (length (car fixture))))
+           (inhibit-message t))
+      (dotimes (_ n)
+        (with-temp-buffer
+          (insert (car fixture) (cdr fixture))
+          (emacs-lisp-mode)
+          (narrow-to-region (point-min) end)
+          (indent-region (point-min) (point-max))
+          ;; Check the edited text against GNU Emacs 31.1.
+          (unless (equal (md5 (current-buffer)) "6d56a8e954a6c3ad9a353b5cbd18cc19")
+            (error "Unexpected reindentation of subr.el"))))
+      (princ "IR-ROW-COMPLETE\n"))))
+
 (defconst selfgate-pps-line
   "(defun syntax-sample (x) (list \"sample text\" (1+ (min x 9)))) ; trailing sample comment...\n")
 

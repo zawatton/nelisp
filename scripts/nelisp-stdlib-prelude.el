@@ -5899,7 +5899,8 @@ INITIAL crosses literal text and substituted match groups."
 (defconst nelisp--syntax-code-classes " .w_()'\"$\\/<>@!|"
   "Class character of each raw syntax code 0-15 (`string-to-syntax').")
 (defvar nelisp--syntax-property-cache nil
-  "Last [BUFFER TICK MIN MAX RESULT] from a syntax-property census.")
+  "Last [BUFFER TICK MIN MAX RESULT FIRST-TEXT-TICK] from a syntax-property census.
+FIRST-TEXT-TICK survives repeated misses for the same BUFFER.")
 
 (defun nelisp-syntax-table-properties-p (&optional include-overlays)
   "Return non-nil if accessible text may have `syntax-table' properties.
@@ -5926,19 +5927,28 @@ Categories, aliases and defaults can give syntax to other properties."
                  (= (aref cached 1) tick)
                  (= (aref cached 2) lo) (= (aref cached 3) hi))
             (aref cached 4)
-          (let ((root (nelisp-buffer-text-properties buffer))
-                (pos lo) found)
+          (let* ((root (nelisp-buffer-text-properties buffer))
+                 (text-tick (nelisp-buffer-tick buffer))
+                 (first-text-tick
+                  (if (and cached (eq (aref cached 0) buffer) (= (length cached) 6))
+                      (aref cached 5)
+                    text-tick))
+                 (pos lo) found)
             (if (and root (= (aref root 4) (nelisp-buffer-len buffer))
+                     ;; Editing leaves adjacent equal plists in separate nodes.
+                     ;; Use the coalesced runs while this buffer keeps the cache.
+                     (= first-text-tick text-tick)
                      (not (and (fboundp 'buffer-base-buffer)
                                (buffer-base-buffer buffer))))
                 (setq found (nelisp--syntax-tree-properties root (1- lo) (1- hi)))
-              ;; Keep the public accessors for sidecar and indirect buffers.
+              ;; Also use the public accessors for sidecar and indirect buffers.
               (while (and (< pos hi) (not (eq found 'category)))
                 (let ((plist (text-properties-at pos)))
                   (cond ((plist-member plist 'category) (setq found 'category))
                         ((plist-member plist 'syntax-table) (setq found t))))
                 (setq pos (next-property-change pos nil hi))))
-            (setq nelisp--syntax-property-cache (vector buffer tick lo hi found))
+            (setq nelisp--syntax-property-cache
+                  (vector buffer tick lo hi found first-text-tick))
             found)))))))
 
 (defvar nelisp--syntax-plain-ascii nil
