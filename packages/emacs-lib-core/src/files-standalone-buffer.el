@@ -662,15 +662,16 @@ The `car' test keeps repeated edits of one buffer O(1)."
              (not (eq (car-safe undo-auto--undoably-changed-buffers) (current-buffer))))
     (condition-case nil (undo-auto--undoable-change) (error nil))))
 
-(defun files--record-insert (beg end unmodified)
-  "Record insertion from BEG to END, preserving UNMODIFIED state for undo."
+(defun files--record-insert (beg end unmodified &optional undo-context)
+  "Record insertion from BEG to END, preserving UNMODIFIED state for undo.
+UNDO-CONTEXT, when supplied, is the buffer and point at an undo boundary."
   (when (and (< beg end) (not (eq buffer-undo-list t)))
     (files--note-undoable-change)
     ;; Do not let one buffer's history become another buffer's default.
     (unless (local-variable-p 'buffer-undo-list)
       (make-local-variable 'buffer-undo-list))
     (let ((boundary (null (car-safe buffer-undo-list)))
-          (context (bound-and-true-p emacs-command-loop--undo-point)))
+          (context (or undo-context (bound-and-true-p emacs-command-loop--undo-point))))
       (when unmodified
         (setq buffer-undo-list
               (cons (cons t (if (fboundp 'visited-file-modtime)
@@ -699,16 +700,17 @@ The `car' test keeps repeated edits of one buffer O(1)."
       (when buffer
         (nelisp-buffer--deletion-marker-adjustments buffer from to)))))
 
-(defun files--record-delete (beg string point-before unmodified markers)
+(defun files--record-delete (beg string point-before unmodified markers &optional undo-context)
   "Record deletion of STRING from BEG, as undo.c record_delete does.
 POINT-BEFORE is point before the deletion; MARKERS are the marker
-adjustment records captured before it."
+adjustment records captured before it.  UNDO-CONTEXT, when supplied, is the
+buffer and point at an undo boundary."
   (when (and (> (length string) 0) (not (eq buffer-undo-list t)))
     (files--note-undoable-change)
     (unless (local-variable-p 'buffer-undo-list)
       (make-local-variable 'buffer-undo-list))
     (let ((boundary (null (car-safe buffer-undo-list)))
-          (context (bound-and-true-p emacs-command-loop--undo-point)))
+          (context (or undo-context (bound-and-true-p emacs-command-loop--undo-point))))
       (when unmodified
         (setq buffer-undo-list
               (cons (cons t (if (fboundp 'visited-file-modtime)

@@ -180,5 +180,6 @@ bcom	24	2716270
 # Org startup overview and three global visibility states, r122 (203a1d2e6).
 ogc	1	1210912767	window
 ofv	1	583938184	window
-perform-replace	3	175103956	verify
-occur	3	246993956	verify
+# Replacement and Occur measured on untouched r123 (11c719965), Callgrind 3.24.0.
+perform-replace	3	172849861	verify
+occur	3	246804303	verify

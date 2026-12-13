@@ -15250,13 +15250,7 @@ The value returned is the value of the last form in BODY.
              (progn ,@body)
            (nelisp--restore-restriction ,state))))))
 
-;; `selective-display' is a real, `DEFVAR_PER_BUFFER' C variable
-;; (src/buffer.c), default nil -- this substrate has no buffer-local
-;; variables at all (see the many other reduced per-buffer stubs
-;; elsewhere in this file), so it is staged as an ordinary global,
-;; matching every other such variable's own reduction here.  Needed for
-;; real: `count-lines' (staged below) tests `(eq selective-display t)'
-;; unconditionally in its own first `cond' clause.
+;; GNU's per-buffer `selective-display' defaults to nil.
 (unless (boundp 'selective-display)
   (defvar selective-display nil
     "Non-nil enables selective display.
@@ -15265,17 +15259,46 @@ that start with less than N columns of space.
 A value of t means, in addition to the above, that
 the character ^M is treated as end-of-line."))
 
-;; Staged verbatim from GNU Emacs 31.1 lisp/simple.el:1795 (preloaded,
-;; not autoloaded).  Needed for real: `woman.el''s own top-level
-;; `(defvar woman-expert-p (let (...) (with-temp-buffer ... (count-lines
-;; ...) ...)))'-style construction (reached through `woman.el''s
-;; unconditional `(require 'man)') calls this directly.  The
-;; `ignore-invisible-lines' branch (needing `get-char-property'/
-;; `buffer-invisibility-spec', neither staged here) is dead code for
-;; that one call site (`ignore-invisible-lines' is always nil there),
-;; but kept rather than trimmed for source fidelity -- Elisp function
-;; bodies are not evaluated until reached, so an unstaged dependency in
-;; a branch nothing in this substrate's scope ever takes is harmless.
+;; Keep display-aware macro expansion off the plain line-counting path.
+(defun nelisp--count-lines-with-display (start end ignore-invisible-lines)
+  "Count lines between START and END using selective display or invisibility."
+  (save-excursion
+    (save-restriction
+      (narrow-to-region start end)
+      (cond ((and (not ignore-invisible-lines)
+                  (eq selective-display t))
+             (goto-char (point-min))
+             (save-match-data
+               (let ((done 0))
+                 (while (re-search-forward "\n\\|\r[^\n]" nil t 40)
+                   (setq done (+ 40 done)))
+                 (while (re-search-forward "\n\\|\r[^\n]" nil t 1)
+                   (setq done (+ 1 done)))
+                 (goto-char (point-max))
+                 (if (and (/= start end) (not (bolp)))
+                     (1+ done)
+                   done))))
+            (ignore-invisible-lines
+             (goto-char (point-min))
+             (save-match-data
+               (- (buffer-size)
+                  (forward-line (buffer-size))
+                  (let ((invisible-count 0) prop)
+                    (goto-char (point-min))
+                    (while (re-search-forward "\n\\|\r[^\n]" nil t)
+                      (setq prop (get-char-property (1- (point)) 'invisible))
+                      (if (if (eq buffer-invisibility-spec t)
+                              prop
+                            (or (memq prop buffer-invisibility-spec)
+                                (assq prop buffer-invisibility-spec)))
+                          (setq invisible-count (1+ invisible-count))))
+                    invisible-count))))
+            (t
+             (goto-char (point-max))
+             (if (bolp)
+                 (1- (line-number-at-pos))
+               (line-number-at-pos)))))))
+
 (unless (fboundp 'count-lines)
   (defun count-lines (start end &optional ignore-invisible-lines)
     "Return number of lines between START and END.
@@ -15287,79 +15310,19 @@ When IGNORE-INVISIBLE-LINES is non-nil, invisible lines are not
 included in the count.
 
 (fn START END &optional IGNORE-INVISIBLE-LINES)"
-    (if (not (or ignore-invisible-lines (eq selective-display t)))
-        ;; Same result as the narrowing loop below for the plain case: the
-        ;; number of newlines in the region, plus one when the region does
-        ;; not end at a line start.  Counting them in one native scan avoids
-        ;; the save-excursion/save-restriction/narrow/search round trip.
-        (let* ((b nelisp--current-buffer)
-               (s (if (integerp start) start (nelisp--w201-position start 'integer-or-marker-p)))
-               (e (if (integerp end) end (nelisp--w201-position end 'integer-or-marker-p)))
-               (lo (min s e)) (hi (max s e)))
-          (when (or (< lo 1) (> hi (1+ (nelisp-buffer-len b))))
-            (signal 'args-out-of-range (list start end)))
-          (nelisp--gb-count-lines b lo hi))
-    (save-excursion
-      (save-restriction
-        (narrow-to-region start end)
-        (cond ((and (not ignore-invisible-lines)
-                    (eq selective-display t))
-               (goto-char (point-min))
-               (save-match-data
-                 (let ((done 0))
-                   (while (re-search-forward "\n\\|\r[^\n]" nil t 40)
-                     (setq done (+ 40 done)))
-                   (while (re-search-forward "\n\\|\r[^\n]" nil t 1)
-                     (setq done (+ 1 done)))
-                   (goto-char (point-max))
-                   (if (and (/= start end)
-                            (not (bolp)))
-                       (1+ done)
-                     done))))
-              (ignore-invisible-lines
-               (goto-char (point-min))
-               (save-match-data
-                 (- (buffer-size)
-                    (forward-line (buffer-size))
-                    (let ((invisible-count 0)
-                          prop)
-                      (goto-char (point-min))
-                      (while (re-search-forward "\n\\|\r[^\n]" nil t)
-                        (setq prop (get-char-property (1- (point)) 'invisible))
-                        (if (if (eq buffer-invisibility-spec t)
-                                prop
-                              (or (memq prop buffer-invisibility-spec)
-                                  (assq prop buffer-invisibility-spec)))
-                            (setq invisible-count (1+ invisible-count))))
-                      invisible-count))))
-              (t
-               (goto-char (point-max))
-               (if (bolp)
-                   (1- (line-number-at-pos))
-                 (line-number-at-pos)))))))))
+    (if (or ignore-invisible-lines (eq selective-display t))
+        (nelisp--count-lines-with-display start end ignore-invisible-lines)
+      (let* ((b nelisp--current-buffer)
+             (s (if (integerp start) start (nelisp--w201-position start 'integer-or-marker-p)))
+             (e (if (integerp end) end (nelisp--w201-position end 'integer-or-marker-p)))
+             (lo (min s e)) (hi (max s e)))
+        (when (or (< lo 1) (> hi (1+ (nelisp-buffer-len b))))
+          (signal 'args-out-of-range (list start end)))
+        (nelisp--gb-count-lines b lo hi)))))
 
-;; Staged verbatim from GNU Emacs 31.1 lisp/subr.el:2286 (preloaded, not
-;; autoloaded).  Needed for real: `man.el''s own top-level `(defvar
-;; Man-man-k-flags (with-temp-buffer (with-demoted-errors "%S"
-;; (call-process manual-program nil t nil "-k" "apropos")) (let (...
-;; (completions (Man-parse-man-k))) ...)) ...)' actually runs `man -k
-;; apropos' via `call-process' and parses its output through `Man-
-;; parse-man-k' (which calls this) at `man.el''s own load time, reached
-;; through `woman.el''s unconditional `(require 'man)'.  Any
-;; `call-process' failure here (missing `man' binary, `call-process'
-;; itself not fully supported, ...) is caught by real `man.el''s own
-;; `with-demoted-errors', not by anything added in this session.
-;; Aliased by SYMBOL NAME (`'re-search-forward'), not `(symbol-function
-;; 're-search-forward)': confirmed this session that the latter silently
-;; produces a broken, non-fboundp alias here, because `re-search-forward'
-;; is not yet fboundp at THIS point during this substrate's own prelude
-;; bootstrap sequence (it is defined later in this same file) -- unlike
-;; real Emacs, `(symbol-function 'not-yet-fboundp-symbol)' does not
-;; signal `void-function' here, it returns nil, and `(defalias SYM nil)'
-;; leaves SYM silently non-fboundp with no error printed anywhere.  A
-;; plain by-name alias defers the lookup to call time, sidestepping the
-;; ordering hazard entirely, and is how this file's own other simple
-;; aliases (e.g. `count-matches' above) already do it.
+;; GNU Emacs 31.1, lisp/subr.el:2286.  When `woman' loads `man', `man'
+;; uses this alias to parse its `man -k' output.  The symbol alias
+;; defers resolving `re-search-forward' until after the prelude defines it.
 (unless (fboundp 'search-forward-regexp)
   (defalias 'search-forward-regexp 're-search-forward))
 

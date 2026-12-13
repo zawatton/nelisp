@@ -36218,18 +36218,22 @@ bytes are written into a fresh 8-byte buffer instead."
               (= (heap-read-u64 (data-addr nl_thread_parallel_ctx) 16) 1))
           packed
         (let* ((slot (nl_aref_cache_slot bufptr))
-               (old (heap-read-u64 slot 8))
-               ;; Keep the cached char count (high half of the nb word)
-               ;; only when the row already describes this very buffer.
-               (keep (if (if (= (heap-read-u64 slot 0) bufptr)
-                             (= (mod old 4294967296) nb)
-                           nil)
-                         (- old (mod old 4294967296))
-                       0)))
-          (seq (ptr-write-u64 slot 0 bufptr)
-               (ptr-write-u64 slot 8 (+ nb keep))
+               (previous (heap-read-u64 slot 0))
+               (old-nb (mod (heap-read-u64 slot 8) 4294967296)))
+          (if (= previous bufptr)
+              (seq
+               ;; An unchanged byte length keeps the cached character count.
+               (if (= old-nb nb) 0 (ptr-write-u64 slot 8 nb))
                (ptr-write-u64 slot 16 packed)
-               packed))))
+               packed)
+            ;; A short scan is cheap to repeat. Keep a colliding long cursor
+            ;; so interleaved reads of a regexp and its subject stay linear.
+            (if (and (/= previous 0) (< nb 64) (>= old-nb 64))
+                packed
+              (seq (ptr-write-u64 slot 0 bufptr)
+                   (ptr-write-u64 slot 8 nb)
+                   (ptr-write-u64 slot 16 packed)
+                   packed))))))
     ;; Drop the row describing BUFPTR, if any.  Needed by the one in-place
     ;; byte writer that can change char structure through an alias: `aset'
     ;; on a UNIBYTE string whose buffer a `string-as-multibyte' result
@@ -37655,7 +37659,7 @@ bytes are written into a fresh 8-byte buffer instead."
          rc)))
     (defun wf_map_intern_table_w (function filter state env)
       (let* ((base (ptr-read-u64 268436288 0))
-             (slot base) (end (+ base 16777216))
+             (slot base) (end (if (= base 0) 0 (+ base 16777216)))
              (mark (nl_root_mark env)) (roots (nl_root_frame env 16))
              (kind 0) (rc 0) (prefix 3) (n 0) (bytes 0) (fold 0) (cursor (alloc-bytes 24 8)))
         (if (= roots 0) (seq (wf_bytecode_root_exhausted) 0)
@@ -37685,7 +37689,7 @@ bytes are written into a fresh 8-byte buffer instead."
               (setq bytes (if (= n 0) 0 (nl_bi_strptr prefix)))
               (if (= n 0) (wf_obarray_cache_init base end cursor)
                 (ptr-write-u64 cursor 0 0))
-              (while (if (= rc 0) (if (= base 0) 0 (< slot end)) 0)
+              (while (if (= rc 0) (< slot end) 0)
                 (seq
                  ;; Skip vacant groups without materializing symbols, keeping
                  ;; slot order and re-reading the filter after each callback.
@@ -37696,20 +37700,23 @@ bytes are written into a fresh 8-byte buffer instead."
                              (t (wf_obarray_next_match
                                  slot end bytes n (if (= n 0) 0 (ptr-read-u8 bytes 0))))))
                  (if (< slot end)
-                     (seq
-                      (if (= (nl_intern_slot_unbound_marker_p slot) 0)
-                          (seq
-                           (setq rc (wf_obarray_call
-                                     (wf_obarray_symbol (ptr-read-u64 slot 8)
-                                                       (- (ptr-read-u64 slot 0) 1) roots)
-                                     roots env kind 0))
-                           (if (= filter 3) 0
-                             (seq (setq prefix (wf_obarray_prefix (heap-read-u64 roots 16)))
-                                  (setq fold (wf_obarray_fold_prefix_p (heap-read-u64 roots 16)))
-                                  (setq n (if (= prefix 3) 0 (nl_bi_strlen prefix)))
-                                  (setq bytes (if (= n 0) 0 (nl_bi_strptr prefix))))))
-                        0)
-                      (setq slot (+ slot 16)))
+                     (let* ((name-length (- (ptr-read-u64 slot 0) 1)))
+                       (seq
+                        ;; Only a name as long as the marker needs its byte check.
+                        (if (or (/= name-length 22)
+                                (= (nl_intern_slot_unbound_marker_p slot) 0))
+                            (seq
+                             (setq rc (wf_obarray_call
+                                       (wf_obarray_symbol (ptr-read-u64 slot 8)
+                                                         name-length roots)
+                                       roots env kind 0))
+                             (if (= filter 3) 0
+                               (seq (setq prefix (wf_obarray_prefix (heap-read-u64 roots 16)))
+                                    (setq fold (wf_obarray_fold_prefix_p (heap-read-u64 roots 16)))
+                                    (setq n (if (= prefix 3) 0 (nl_bi_strlen prefix)))
+                                    (setq bytes (if (= n 0) 0 (nl_bi_strptr prefix))))))
+                          0)
+                        (setq slot (+ slot 16))))
                    0)))))
            (nl_root_release env mark)
            (if (= rc 0) 3 0)))))

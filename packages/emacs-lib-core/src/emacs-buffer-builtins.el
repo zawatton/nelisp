@@ -977,9 +977,6 @@ At an insertion boundary ADVANCE distinguishes a restriction's end."
           (nelisp-ov--adjust-replace peer from (- to from) new-length)))))
   (emacs-buffer-builtins--share-text buffer))
 
-(defvar emacs-undo-builtins--boundary-point)
-(defvar emacs-command-loop--undo-point)
-
 (defun emacs-buffer-builtins--commit-replacement (buffer from to text)
   "Perform a checked replacement, including undo and match registers."
   ;; A before-change hook can narrow to a region with no overlap.
@@ -990,20 +987,20 @@ At an insertion boundary ADVANCE distinguishes a restriction's end."
                     (emacs-buffer-builtins--peer-points buffer))))
     (if (or (eq buffer-undo-list t) (not (fboundp 'files--record-delete)))
         (nelisp-buffer--replace-text buffer from to text)
-      (let ((old (if (nelisp-buffer-text-properties buffer)
-                     (buffer-substring from to)
-                   (nelisp-buffer-substring from to buffer)))
-            (old-point (point))
-            (unmodified (not (buffer-modified-p)))
-            (emacs-command-loop--undo-point
-             (let ((boundary (bound-and-true-p emacs-undo-builtins--boundary-point)))
-               (if (eq (car-safe boundary) buffer) boundary
-                 (bound-and-true-p emacs-command-loop--undo-point)))))
+      (let* ((old (if (nelisp-buffer-text-properties buffer)
+                      (buffer-substring from to)
+                    (nelisp-buffer-substring from to buffer)))
+             (old-point (point))
+             (unmodified (not (buffer-modified-p)))
+             (boundary (and (boundp 'emacs-undo-builtins--boundary-point)
+                            (symbol-value 'emacs-undo-builtins--boundary-point)))
+             (undo-context (and (eq (car-safe boundary) buffer) boundary)))
         (nelisp-buffer--replace-text buffer from to text)
         ;; Reinsert the old text before deleting the replacement on undo,
         ;; so the two sets of boundary markers stay distinct.
-        (files--record-insert to (+ to new-length) unmodified)
-        (files--record-delete from old old-point (and (= new-length 0) unmodified) nil)))
+        (files--record-insert to (+ to new-length) unmodified undo-context)
+        (files--record-delete from old old-point (and (= new-length 0) unmodified)
+                              nil undo-context)))
     (when peers
       (emacs-buffer-builtins--replace-peers buffer from to new-length peers))
     (unless emacs-buffer-builtins--modification-hooks-seen
