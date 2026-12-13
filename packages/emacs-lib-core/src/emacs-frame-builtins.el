@@ -60,6 +60,33 @@
 (when (and (fboundp 'nelisp--write-stdout-bytes) (not (fboundp 'x-frame-edges)))
   (defalias 'x-frame-edges #'emacs-frame-builtins--xcb-frame-edges))
 
+;; GNU's `frame-geometry' dispatches the X window system case to this helper.
+;; The XCB frame draws its menu bar and tool bar inside its own window.
+(defun emacs-frame-builtins--xcb-frame-geometry (&optional frame)
+  "Return XCB FRAME geometry in the form of GNU's `x-frame-geometry'."
+  (let* ((f (emacs-frame--get frame))
+         (width (emacs-frame-frame-pixel-width f))
+         (menu (emacs-frame-frame-parameter f 'menu-bar-pixel-height))
+         (tool (emacs-frame-tool-bar-pixel-height f))
+         (border (emacs-frame-frame-parameter f 'internal-border-width)))
+    (list (cons 'outer-position (cons (emacs-frame-left f) (emacs-frame-top f)))
+          (cons 'outer-size (cons width (emacs-frame-frame-pixel-height f)))
+          (cons 'external-border-size (cons 0 0))
+          (cons 'title-bar-size (cons 0 0))
+          (cons 'menu-bar-external nil)
+          (cons 'menu-bar-size (cons (if (and (integerp menu) (> menu 0)) width 0)
+                                     (if (integerp menu) (max 0 menu) 0)))
+          (cons 'tab-bar-size (cons 0 0))
+          (cons 'tool-bar-external nil)
+          (cons 'tool-bar-position
+                (or (emacs-frame-frame-parameter f 'tool-bar-position) 'top))
+          (cons 'tool-bar-size (cons (if (and (integerp tool) (> tool 0)) width 0)
+                                     (if (integerp tool) (max 0 tool) 0)))
+          (cons 'internal-border-width (if (integerp border) border 0)))))
+
+(when (and (fboundp 'nelisp--write-stdout-bytes) (not (fboundp 'x-frame-geometry)))
+  (defalias 'x-frame-geometry #'emacs-frame-builtins--xcb-frame-geometry))
+
 ;; Retain host frame queries when standalone `emacs-frame' records are
 ;; published.  Public wrappers dispatch shared records through the existing
 ;; model and native GNU frames through these saved function cells.
