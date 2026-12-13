@@ -19973,19 +19973,27 @@ call -- scans the buffer text natively; anything else goes through
                                   bound)))
                   (point-max))))
       (when (< lim pt) (error "Invalid search bound (wrong side of point)"))
-      (let* ((raw (nelisp-buffer-string nelisp--current-buffer))
+      (let* ((fold (and case-fold-search (not (nelisp--caseless-ascii-p string))))
+             (char (and (not fold) (= (length string) 1) (aref string 0)))
+             ;; Search the bounded gap-buffer range directly for one ASCII
+             ;; character. Avoid copying the buffer after each edit.
+             (single (and char (< char 128)))
+             (raw (unless single (nelisp-buffer-string nelisp--current-buffer)))
              ;; With `case-fold-search' and an ASCII needle with letters
              ;; (the caller checked), search lowered copies of both; ASCII
              ;; folding keeps char positions.  Non-ASCII letters in the text
              ;; are not folded against the ASCII needle (GNU's case table
              ;; would fold a few, such as KELVIN SIGN to k).
-             (fold (and case-fold-search (not (nelisp--caseless-ascii-p string))))
              (text (if fold (nelisp--buffer-folded-text nelisp--current-buffer raw) raw))
              (needle (if fold (or (nelisp--ascii-downcase string) (downcase string)) string))
-             (idx (and text (nelisp--string-search-chars needle text (1- pt))))
+             (idx (if single
+                      (let ((hit (nelisp--gb-find-char nelisp--current-buffer
+                                                      char (1- pt) (1- lim) 1)))
+                        (and (>= hit 0) hit))
+                    (and text (nelisp--string-search-chars needle text (1- pt)))))
              (idx (if (eq idx t) (string-search needle text (1- pt)) idx))
              (end (and idx (+ idx 1 (length string)))))
-        (if (null text)
+        (if (and (not single) (null text))
             ;; No lowered copy (a unibyte buffer): let the matcher fold.
             (re-search-forward (regexp-quote string) bound noerror)
         (if (and end (<= end lim))
@@ -22262,15 +22270,12 @@ claimed to match, only the shape."
 (defun nelisp--prn-slots (obj escape depth &optional memo)
   "Print function object OBJ as `#[SLOT...]' through `length'/`aref'."
   (let* ((slots (nelisp--prn-function-slots obj))
-         (chunks (cons nil nil)) (n (length slots)) (i 0))
-    (nelisp--prn-chunks-add chunks "#[")
+         (parts (list "#[")) (n (length slots)) (i 0))
     (while (< i n)
-      (when (> i 0) (nelisp--prn-chunks-add chunks " "))
-      (nelisp--prn-chunks-add chunks
-                              (nelisp--prn-to-string (aref slots i) escape depth))
+      (when (> i 0) (push " " parts))
+      (push (nelisp--prn-to-string (aref slots i) escape depth) parts)
       (setq i (1+ i)))
-    (nelisp--prn-chunks-add chunks "]")
-    (nelisp--prn-chunks-string chunks)))
+    (apply #'concat (nreverse (cons "]" parts)))))
 (defvar nelisp--prn-call-cache nil
   "Identity print memo owned by one complete canonical serialization.")
 (defvar print-circle nil)
@@ -22316,18 +22321,20 @@ projection per cell and one slot vector per function for this print call."
         (when nelisp--prn-slot-table (puthash obj slots nelisp--prn-slot-table))
         slots)))
 (defun nelisp--prn-graph-p (obj)
-  (and (or (consp obj) (nelisp--closure-p obj) (and (vectorp obj) (> (length obj) 0)) (recordp obj)
-           (and (fboundp 'nelisp--native-sub-char-table-p)
-                (nelisp--native-sub-char-table-p obj))
-           (byte-code-function-p obj) (and (stringp obj) (> (length obj) 0)))
-       ;; Match the opaque branches of the print pass, including its buffer
-       ;; adapter. Their hidden implementation graphs must never be walked.
-       (not (or (and (consp obj) (eq (car obj) 'builtin) (consp (cdr obj)))
-                (and (vectorp obj) (> (length obj) 1) (eq (aref obj 0) 'buffer))
-                (and (fboundp 'bufferp) (bufferp obj))
-                (and (fboundp 'markerp) (markerp obj))
-                (and (fboundp 'overlayp) (overlayp obj))
-                (and (fboundp 'bool-vector-p) (bool-vector-p obj))))))
+  (if (stringp obj)
+      (> (length obj) 0)
+    (and (or (consp obj) (nelisp--closure-p obj) (and (vectorp obj) (> (length obj) 0))
+             (recordp obj) (byte-code-function-p obj)
+             (and (fboundp 'nelisp--native-sub-char-table-p)
+                  (nelisp--native-sub-char-table-p obj)))
+         ;; Match the opaque branches of the print pass, including its buffer
+         ;; adapter. Their hidden implementation graphs must never be walked.
+         (not (or (and (consp obj) (eq (car obj) 'builtin) (consp (cdr obj)))
+                  (and (vectorp obj) (> (length obj) 1) (eq (aref obj 0) 'buffer))
+                  (and (fboundp 'bufferp) (bufferp obj))
+                  (and (fboundp 'markerp) (markerp obj))
+                  (and (fboundp 'overlayp) (overlayp obj))
+                  (and (fboundp 'bool-vector-p) (bool-vector-p obj)))))))
 (defun nelisp--prn-scan (obj)
   "Count shared objects, traversing function slots before the cons case."
   (let ((work (list obj)))
@@ -23296,15 +23303,18 @@ File-local settings order the entries by decreasing prefix length.")
 
 (defun nelisp--rd-symbol-unescape (tok)
   "Remove symbol backslashes, retaining their following characters literally."
-  (let ((out "") (i 0) (n (length tok)))
-    (while (< i n)
-      (let ((c (aref tok i)))
-        (if (and (= c 92) (< (1+ i) n))
-            (setq out (concat out (char-to-string (aref tok (1+ i))))
-                  i (+ i 2))
-          (setq out (concat out (char-to-string c))
-                i (1+ i)))))
-    out))
+  (if (and (or (multibyte-string-p tok) (nelisp--ascii-p tok))
+           (not (string-search "\\" tok)))
+      tok
+    (let ((out "") (i 0) (n (length tok)))
+      (while (< i n)
+        (let ((c (aref tok i)))
+          (if (and (= c 92) (< (1+ i) n))
+              (setq out (concat out (char-to-string (aref tok (1+ i))))
+                    i (+ i 2))
+            (setq out (concat out (char-to-string c))
+                  i (1+ i)))))
+      out)))
 
 (defun nelisp--rd-numeric-token-p (tok)
   "Return non-nil when TOK is integer or float syntax, as a host reads it.

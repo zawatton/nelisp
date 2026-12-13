@@ -193,3 +193,6 @@ vcd	1	682319467	window
 fcp	1	228970093	window
 dired-500	4	164010529	verify
 describe-variable	8	252376397	verify
+
+# Warm byte compilation of the 150-defun fixture on r132 (a04d82ec9).
+bcf	1	3421768182	verify

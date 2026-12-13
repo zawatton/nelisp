@@ -149,13 +149,15 @@ bytes) plus about 100 per call node (the call-out's relocations).  Fitted on a
             (when (and (eq (car-safe form) 'defun) (symbolp (nth 1 form)))
               (puthash (nth 1 form) (cons form (gethash (nth 1 form) tbl)) tbl))))))))
 (defun compall-gen--vendor-sources ()
-  "NAME -> defuns from staged GNU sources and the baked regexp-opt library.
+  "NAME -> defuns from staged GNU sources and selected baked libraries.
 Used only as extra candidates of the closure source check, never to count
-a byte-code function's sources."
+a byte-code function's sources unless the name has a vendor native row."
   (let ((tbl (make-hash-table :test 'eq)))
     (dolist (file (append (when (file-directory-p "vendor/staged-emacs-lisp")
                            (directory-files "vendor/staged-emacs-lisp" t "\\.el\\'"))
                          '("vendor/emacs-lisp/emacs-lisp/regexp-opt.el"
+                           "vendor/emacs-lisp/emacs-lisp/bytecomp.el"
+                           "vendor/emacs-lisp/emacs-lisp/byte-opt.el"
                            "vendor/emacs-lisp/env.el")))
       (dolist (form (condition-case nil (compall-gen--read-forms file) (error nil)))
         ;; `define-inline' (cl-macs.el's cl-struct-slot-value) installs the
@@ -303,10 +305,11 @@ macros. A source defun found elsewhere therefore cannot make them eligible."
 (defvar compall-gen--bytecode t
   "Non-nil gives byte-code functions rows (compiled from their source definition).")
 
-(defconst compall-gen--vendor-expander-names
-  '(macroexpand--all-toplevel cl--loop-handle-accum)
-  "GNU byte-code expanders compiled from their staged source for native rows.
-Their boot provider keeps the verified native closure across GNU .elc replay.")
+(defconst compall-gen--vendor-native-names
+  '(macroexpand--all-toplevel cl--loop-handle-accum
+    function-get byte-compile-fdefinition byte-optimize-let-form
+    byte-compile-variable-ref byte-compile-out)
+  "GNU byte-code functions eligible for native rows from their source.")
 
 (let* ((out (or (getenv "COMPALL_OUT") "lisp/nelisp-fxir-native-data.el"))
        (max-ir (if (getenv "COMPALL_MAX_IR") (string-to-number (getenv "COMPALL_MAX_IR"))
@@ -391,11 +394,11 @@ Their boot provider keeps the verified native closure across GNU .elc replay.")
     (setq compall-gen--pinned pin))
   (dolist (name names)
     (let* ((bc (byte-code-function-p (symbol-function name)))
-           (vendor (memq name compall-gen--vendor-expander-names))
+           (vendor (memq name compall-gen--vendor-native-names))
            (forms (or (gethash name src) (and vendor (gethash name vsrc))))
            ;; A byte-code function (adopted by the build's byte-code pass) is compiled
            ;; from its one source definition: with a row the pass keeps it as source.
-           ;; GNU expander rows also use that source when the reader's staged
+           ;; GNU vendor rows also use that source when the reader's staged
            ;; closure already has load-time macro expansions in its body.
            (probe (and (or bc vendor) compall-gen--bytecode
                        (= (length forms) 1) (make-symbol "compall-gen-probe")))

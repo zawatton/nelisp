@@ -514,6 +514,7 @@ bootstrap, ahead of the bundled mode definitions that create abbrev tables."
   (custom-reevaluate-setting 'comment-column)
   (advice-add 'substitute-command-keys :around
               #'emacs-keymap-builtins--substitute-command-keys)
+  (nemacs-runtime-image-preload--install-bytecomp-rows repo-root)
   (nemacs-runtime-image-preload--reassert-process-bridge)
   (emacs-command-loop-builtins--register-command-specs)
   (nemacs-runtime-image-preload--retry-stale-fx)
@@ -639,6 +640,40 @@ record is not.  A function that is not a closure is left alone (nil)."
     (when (eq (car-safe cell) 'closure)
       (let ((rec (gethash (nthcdr 3 cell) nelisp--fx-table)))
         (not (and (vectorp rec) (integerp (aref rec 1)) (<= (aref rec 1) -16)))))))
+
+(defun nemacs-runtime-image-preload--install-bytecomp-rows (repo-root)
+  "Select matching native rows for the GNU byte compiler in the baked image."
+  (when (bound-and-true-p nelisp-nc--table)
+    (dolist (entry '((nil "subr.el" function-get)
+                     (bytecomp "emacs-lisp/bytecomp.el"
+                               byte-compile-fdefinition byte-compile-variable-ref
+                               byte-compile-out)
+                     (byte-opt "emacs-lisp/byte-opt.el" byte-optimize-let-form)))
+      (let ((names (seq-filter (lambda (name) (assq name nelisp-nc--table))
+                               (cddr entry))))
+        (when names
+          (when (car entry) (require (car entry)))
+          (with-temp-buffer
+            (insert-file-contents
+             (expand-file-name (concat "vendor/emacs-lisp/" (cadr entry)) repo-root))
+            (goto-char (point-min))
+            (let (form)
+              (while (and names
+                          (setq form (condition-case nil (read (current-buffer))
+                                       (end-of-file nil))))
+                (when (and (eq (car-safe form) 'defun) (memq (cadr form) names))
+                  (setq names (delq (cadr form) names))
+                  (let* ((name (cadr form))
+                         (original (symbol-function name))
+                         (probe (make-symbol "bytecomp-source"))
+                         (installed nil))
+                    (eval (cons 'defun (cons probe (cddr form))) t)
+                    (unwind-protect
+                        (progn
+                          (fset name (symbol-function probe))
+                          (setq installed
+                                (nemacs-runtime-image-preload--reconvert-row name)))
+                      (unless installed (fset name original)))))))))))))
 
 (defun nemacs-runtime-image-preload--reconvert-row (name)
   "Compile NAME again from its closure and convert it; non-nil when converted.

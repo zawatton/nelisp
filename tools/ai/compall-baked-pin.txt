@@ -166,3 +166,8 @@ emacs-syntax-table--parse-ascii-run
 emacs-dired-listing--put-offsets
 emacs-dired-listing--annotation-plan
 emacs-dired-listing--decode-plan
+function-get
+byte-compile-fdefinition
+byte-optimize-let-form
+byte-compile-variable-ref
+byte-compile-out
