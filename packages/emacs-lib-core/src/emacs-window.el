@@ -1210,6 +1210,19 @@ negative N counts rows up from the bottom."
       (setf (emacs-window-start w) (emacs-window--line-offset buf pt (- row)))
       nil)))
 
+(defun emacs-window--scroll-page-lines (height)
+  "Return the page step for a scroll area HEIGHT lines tall."
+  (let ((context (if (boundp 'next-screen-context-lines) next-screen-context-lines 2)))
+    (max 1 (- height (max 0 (min context 1000000))))))
+
+(defun emacs-window--check-scroll-edge (start target amount maximum)
+  "Signal when AMOUNT cannot scroll from START to TARGET."
+  (cond
+   ((and (> amount 0) (>= target maximum))
+    (signal 'end-of-buffer nil))
+   ((and (< amount 0) (= target start))
+    (signal 'beginning-of-buffer nil))))
+
 (defun emacs-window--scroll (window n sign)
   "Shared engine for `emacs-window-scroll-up'/`emacs-window-scroll-down'.
 SIGN is 1 to move window-start forward (scroll-up) or -1 to move it
@@ -1233,10 +1246,10 @@ backward (scroll-down).  N nil means almost a full window."
                                          (error h))))
                  (visible-count (max 1 (emacs-redisplay--matrix-visible-pixel-row-count
                                         matrix default-count default-height)))
-                 (page (max 1 (1- visible-count)))
+                 (page (emacs-window--scroll-page-lines visible-count))
                  (amount (* sign (cond ((null n) page)
                                        ((eq n '-) (- page))
-                                       (t n))))
+                                       (t (prefix-numeric-value n)))))
                  (start (emacs-window-start w))
                  (new-start (emacs-redisplay--matrix-scroll-start matrix start amount))
                  (last-row (emacs-redisplay--matrix-scroll-start
@@ -1251,8 +1264,9 @@ backward (scroll-down).  N nil means almost a full window."
               (setq new-start (emacs-window--line-offset buf start amount)
                     last-row (emacs-window--line-offset buf new-start
                                                         (1- visible-count))))
-            (setf (emacs-window-start w) new-start)
             (with-current-buffer buf
+              (emacs-window--check-scroll-edge start new-start amount (point-max))
+              (setf (emacs-window-start w) new-start)
               (cond ((< pt new-start)
                      (goto-char new-start)
                      (setf (emacs-window-point w) new-start))
@@ -1261,14 +1275,17 @@ backward (scroll-down).  N nil means almost a full window."
                      (setf (emacs-window-point w) last-row))
                     (t (setf (emacs-window-point w) pt)))
               nil))
-        (let* ((page (max 1 (1- h)))
+        (let* ((page (emacs-window--scroll-page-lines (max 1 (1- h))))
                (amount (* sign (cond ((null n) page)
                                      ((eq n '-) (- page))
-                                     (t n))))
+                                     (t (prefix-numeric-value n)))))
                (start (emacs-window-start w))
                (new-start (emacs-window--line-offset buf start amount))
                (pt (nelisp-ec-with-current-buffer buf (nelisp-ec-point)))
                (last-row (emacs-window--line-offset buf new-start (1- h))))
+          (emacs-window--check-scroll-edge start new-start amount
+                                           (nelisp-ec-with-current-buffer buf
+                                             (nelisp-ec-point-max)))
           (setf (emacs-window-start w) new-start)
           (cond
            ((< pt new-start)

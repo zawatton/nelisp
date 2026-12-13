@@ -1384,6 +1384,43 @@ STATIC-COMMAND, when non-nil, is rendered through
     (emacs-help-gui-static-current-context-command static-command))
    (t nil)))
 
+(defun emacs-help--variable-aliases (variable)
+  "Print the help entry for bound aliases of VARIABLE in the current obarray."
+  (let ((read-symbol-shorthands nil)
+        alias)
+    ;; Defvaralias already records the candidate symbols for the compiler.
+    ;; Resolve them live because aliases can be retargeted or uninterned.
+    (catch 'done
+      (dolist (name nelisp--fx-alias-hints)
+        (when (and (not (eq name variable))
+                   (boundp name)
+                   (eq (indirect-variable name) variable)
+                   (eq name (intern-soft (symbol-name name) obarray)))
+          ;; The upstream formatter preserves the obarray order in a list.
+          (when alias
+            (throw 'done (help-fns--var-aliases variable)))
+          (setq alias name)))
+      (when alias
+        (princ (format-message "  This variable has an alias: `%s'.\n" alias))))))
+
+(defun emacs-help--first-release (symbol type)
+  "Return a known release when its GNU NEWS file is not installed."
+  (when (and (eq type 'var) (eq symbol 'fill-column)
+             (not (file-readable-p (expand-file-name "NEWS.18" data-directory))))
+    ;; GNU's earliest reference to this variable is in NEWS.18.
+    "18"))
+
+(when (boundp 'nelisp--fx-alias-hints)
+  (with-eval-after-load 'help-fns
+    (setq help-fns-describe-variable-functions
+          (mapcar (lambda (function)
+                    (if (eq function 'help-fns--var-aliases)
+                        #'emacs-help--variable-aliases
+                      function))
+                  help-fns-describe-variable-functions))
+    (advice-add 'help-fns--first-release-override
+                :after-until #'emacs-help--first-release)))
+
 (provide 'emacs-help)
 
 ;;; emacs-help.el ends here

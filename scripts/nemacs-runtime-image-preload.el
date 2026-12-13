@@ -321,8 +321,8 @@ bootstrap, ahead of the bundled mode definitions that create abbrev tables."
                   (append
                    ;; Keep the generated Dired implementation when the
                    ;; bootstrap has installed its guarded decode helpers.
-                   (and (fboundp 'emacs-files-gnu--dired-batch-plan)
-                        '(insert-directory))
+                   (and (fboundp 'emacs-dired-listing--decode-plan)
+                        '(insert-directory insert-directory-clean))
                    '(file-attribute-type file-attribute-link-number
                      file-attribute-user-id file-attribute-group-id
                      file-attribute-access-time file-attribute-modification-time
@@ -460,6 +460,10 @@ bootstrap, ahead of the bundled mode definitions that create abbrev tables."
              (not (get 'dolist 'lisp-indent-function)))
     (put 'dolist 'lisp-indent-function 1))
   (with-eval-after-load 'bytecomp
+    ;; Keep the GNU provider in bytecode so package loading does not trigger
+    ;; lazy FX compilation of this frequently called deferred-load function.
+    (when (interpreted-function-p (symbol-function 'eval-after-load))
+      (byte-compile 'eval-after-load))
     ;; GNU's default command-completion predicate queries these definitions
     ;; for every command. Keep the existing implementations in bytecode.
     (when (interpreted-function-p (symbol-function 'command-modes))
@@ -1658,8 +1662,10 @@ image startup."
   "Install the tab-bar height primitive."
   (unless (fboundp 'tab-bar-height)
     (fset 'tab-bar-height
-          #'(lambda (&optional frame)
-             (if (bound-and-true-p tab-bar-mode) 1 0))))
+          #'(lambda (&optional frame pixelwise)
+             (if (bound-and-true-p tab-bar-mode)
+                 (if pixelwise (frame-char-height frame) 1)
+               0))))
   t)
 
 (defun nemacs-runtime-image-preload--install-subr-x-core ()

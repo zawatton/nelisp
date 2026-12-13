@@ -2057,7 +2057,7 @@
     ;; written (the call-out then runs unchanged).  The ids are the leaf bodies that call no
     ;; Lisp, allocate nothing and reach no safepoint; operands and RESW are slots of the
     ;; activation's rooted frame.
-    (defun m5_fx_call_subr_any (env cache stk sp argc resw)
+    (defun m5_fx_call_subr_any (env cache argv argc resw)
       (let* ((sym (if (= (logand cache 7) 6)
                       (if (< cache 4096) 0
                         (if (= (logand (ptr-read-u64 (- cache 6) 0) 63) 8)
@@ -2074,28 +2074,28 @@
              ;; other alias still goes through the evaluator's normal resolver.
              (fn (if (if (= (logand cell 7) 6) (>= cell 4096) 0)
                      (if (= (logand (ptr-read-u64 (- cell 6) 0) 63) 4)
-                         (ptr-read-u64 (- cell 6) 24) cell)
+                         (ptr-read-u64 cell 18) cell)
                    cell)))
         (if (= (logand fn 7) 2)
             ;; A saved definition restored by Lisp can be the legacy
             ;; builtin cons. The reader validates it before direct entry.
-            (m5_fx_subr_direct env sym fn stk sp argc resw)
-          (m5_fx_call_subr_resolved env sym fn stk sp argc resw))))
+            (m5_fx_subr_direct env sym fn argv argc argc resw)
+          (m5_fx_call_subr_resolved env sym fn argv argc resw))))
     ;; Named calls and function values use the same Subr descriptor and rooted
     ;; argv as byte-code calls. Only the operator for the backtrace differs.
     ;; Declines preserve argv for the normal call path.
-    (defun m5_fx_call_subr_resolved (env operator fn stk sp argc resw)
+    (defun m5_fx_call_subr_resolved (env operator fn argv argc resw)
       (if (if (= (logand fn 7) 6)
               (if (< fn 4096) 0 (= (logand (ptr-read-u64 (- fn 6) 0) 63) 20))
             0)
-          (let* ((st (m5_fx_subr_direct env operator fn stk sp argc resw)))
+          (let* ((st (m5_fx_subr_direct env operator fn argv argc argc resw)))
             (if (/= st -3) st
-              (let* ((pst (m5_fx_subr_prim2 env fn stk sp argc resw)))
+              (let* ((pst (m5_fx_subr_prim2 env fn argv argc argc resw)))
                 (if (/= pst -3) pst
-                  (m5_fx_subr_argv env operator fn stk sp argc resw)))))
+                  (m5_fx_subr_argv env operator fn argv argc argc resw)))))
         -3))
     (defun m5_fx_call_subr_obj (env fn stk sp argc resw)
-      (m5_fx_call_subr_resolved env fn fn stk sp argc resw))
+      (m5_fx_call_subr_resolved env fn fn (+ stk (shl (- sp argc) 3)) argc resw))
     ;; Link sets without the reader retain their local word-only subset.
     (defun m5_fx_subr_direct (env _operator fn stk sp argc resw)
         (if (= (logand fn 7) 6)
@@ -2209,7 +2209,8 @@
               ;; (eval.c:3105, 3254): a Subr object in the cell runs on the
               ;; argument words as the VM's Bcall does (`m5_fx_call_subr_any'),
               ;; before the name lookup and the primitive-name compares below.
-              (let* ((sst (if (= ws 0) -3 (m5_fx_call_subr_any env fn stk sp argc resw)))
+              (let* ((sst (if (= ws 0) -3
+                            (m5_fx_call_subr_any env fn (+ stk (shl (- sp argc) 3)) argc resw)))
                      (def (if (/= sst -3) 2
                             (if (= ws 0) 2
                               (nelisp_env_lookup_function_w (+ env 0) (+ env 64) fn 0)))))

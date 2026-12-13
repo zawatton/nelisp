@@ -2195,6 +2195,18 @@ modification hooks to run, so only then is its range scanned for them.")
    (nelisp-buffer-text-properties nelisp--current-buffer)
    start end operation payload value))
 
+(defun emacs-buffer-builtins--property-hooks-p (root start end)
+  "Return non-nil when ROOT supplies a modification hook in START..END."
+  (and root
+       (or emacs-buffer-builtins--modification-hooks-seen
+           (assq 'modification-hooks char-property-alias-alist)
+           (plist-get default-text-properties 'modification-hooks))
+       (let ((low (1- start)) (high (1- end)) found)
+         (nelisp--tp-do-span (node position root low high stop)
+           (when (nelisp--tp-textget (aref node 3) 'modification-hooks)
+             (setq stop t found t)))
+         found)))
+
 (defun emacs-buffer-builtins--commit-native-property-change
     (operation buffer start end payload value change-checked)
   "Apply an interval mutation and record its buffer effects.
@@ -2239,14 +2251,17 @@ CHANGE-CHECKED means preparation has already committed to notifying a change."
                    (<= end (or (nelisp-buffer-narrow-end buffer)
                                (1+ (nelisp-buffer-len buffer)))))
         (signal 'args-out-of-range (list start end)))
-      (let ((root (nelisp-buffer-text-properties buffer))
-            (check-read-only (not (and inhibit-read-only (not (consp inhibit-read-only)))))
-            (quiet (or inhibit-modification-hooks
-                       (and (null before-change-functions)
-                            (null after-change-functions)
-                            (null first-change-hook)
-                            (null (nelisp-buffer-overlays buffer))
-                            (not emacs-buffer-builtins--modification-hooks-seen)))))
+      (let* ((root (nelisp-buffer-text-properties buffer))
+             (check-read-only (not (and inhibit-read-only (not (consp inhibit-read-only)))))
+             (quiet (or inhibit-modification-hooks
+                        (and (null before-change-functions)
+                             (null after-change-functions)
+                             (null first-change-hook)
+                             (null combine-after-change-calls)
+                             (null emacs-buffer-builtins--after-change-buffer)
+                             (null (nelisp-buffer-overlays buffer))
+                             (not (emacs-buffer-builtins--property-hooks-p
+                                   root start end))))))
         (unless emacs-buffer-builtins--modification-hooks-seen
           (when (if (eq operation 'put)
                     (memq payload '(modification-hooks category))

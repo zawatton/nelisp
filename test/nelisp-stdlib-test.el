@@ -22,6 +22,31 @@
 (require 'ert)
 (require 'nelisp-eval)
 
+(ert-deftest nelisp-stdlib-default-temporary-file-directory ()
+  (let ((choose-directory
+         (with-temp-buffer
+           (insert-file-contents "scripts/nelisp-stdlib-prelude.el")
+           (goto-char (point-min))
+           (re-search-forward "^(defun nelisp--default-temporary-file-directory ")
+           (goto-char (match-beginning 0))
+           (let ((definition (read (current-buffer))))
+             (eval (cons 'lambda (cddr definition)) t))))
+        (process-environment '("TMPDIR=C:/first" "TMP=C:/second" "TEMP=C:/third")))
+    (let ((system-type 'windows-nt))
+      (should (equal (funcall choose-directory) "C:/first"))
+      (setenv "TMPDIR" nil)
+      (should (equal (funcall choose-directory) "C:/second"))
+      (setenv "TMP" nil)
+      (should (equal (funcall choose-directory) "C:/third"))
+      (setenv "TEMP" nil)
+      (should (equal (funcall choose-directory) "c:/temp")))
+    (let ((system-type 'gnu/linux))
+      (setenv "TMP" "C:/unused")
+      (setenv "TEMP" "C:/unused")
+      (should (equal (funcall choose-directory) "/tmp"))
+      (setenv "TMPDIR" "/work/tmp")
+      (should (equal (funcall choose-directory) "/work/tmp")))))
+
 ;;; List primitives ---------------------------------------------------
 
 (ert-deftest nelisp-stdlib-list-shape-predicates ()

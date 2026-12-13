@@ -304,5 +304,206 @@ When FORBID-SNAPSHOT is non-nil, fail if this cursor move needs a full snapshot.
             (should (equal (cdar spans) (cdr (nth 2 spans))))
             (should-not (equal (cdar spans) (cdr (nth 1 spans))))))))))
 
+(defun emacs-redisplay-mode-line-test--public-string (format buffer optimize)
+  "Format FORMAT for BUFFER with public properties and OPTIMIZE setting."
+  (let ((emacs-redisplay--ml-public t)
+        (emacs-redisplay--ml-optimize-spans optimize)
+        (emacs-redisplay--ml-element-number 0)
+        (emacs-redisplay--ml-call-depth 0)
+        (emacs-redisplay--ml-risky nil))
+    (mapconcat #'car (emacs-redisplay--ml-spans format buffer nil 80 0) "")))
+
+(ert-deftest emacs-redisplay-mode-line-test/optimized-output-matches-reference-properties ()
+  "Fast walker output matches the reference path, including text properties."
+  (let ((buffer (generate-new-buffer " *ml-properties*")))
+    (unwind-protect
+        (with-current-buffer buffer
+          (insert "ab\ncd")
+          (goto-char (point-max))
+          (let* ((window (emacs-window-selected-window))
+                 (emacs-redisplay--mode-line-window window)
+                 (emacs-redisplay--mode-line-end (point-max))
+                 (emacs-redisplay--ml-point-override (point-max))
+                 (map (make-sparse-keymap))
+                 (risky (make-symbol "ml-risky-test"))
+                 (formats (list 'mode-line-modes 'mode-line-position
+                                '("before" "" "after")
+                                (list '(:eval (propertize "eval" 'help-echo "tip"
+                                                         'mouse-face 'highlight))
+                                      "after-eval")
+                                "L%l C%c"
+                                risky
+                                (list :propertize
+                                      '("ab" (:eval (propertize "cd" 'face 'bold)))
+                                      'face 'mode-line-highlight
+                                      'help-echo "nested"
+                                      'local-map map
+                                      'mouse-face 'highlight))))
+            (let (mismatches)
+            (setf (emacs-window-buffer window) buffer)
+            (emacs-window-set-window-point window (point))
+            (set risky '(:eval (progn (error "risky mode-line value ran") "bad")))
+            (dolist (format formats)
+              (let ((fast (emacs-redisplay-mode-line-test--public-string
+                           format buffer t))
+                    (reference (emacs-redisplay-mode-line-test--public-string
+                                format buffer nil)))
+                (unless (equal-including-properties fast reference)
+                  (let ((position 0))
+                    (while (and (< position (min (length fast) (length reference)))
+                                (equal-including-properties
+                                 (substring fast position (1+ position))
+                                 (substring reference position (1+ position))))
+                      (setq position (1+ position)))
+                    (push (list format position
+                                (and (< position (length fast))
+                                     (text-properties-at position fast))
+                                (and (< position (length reference))
+                                     (text-properties-at position reference)))
+                          mismatches))))
+              (should-not mismatches)))))
+      (kill-buffer buffer))))
+
+(ert-deftest emacs-redisplay-mode-line-test/simple-symbol-value-is-looked-up-once ()
+  "The public walker reuses a symbol's value for expansion and tagging."
+  (let ((buffer (generate-new-buffer " *ml-symbol-value*"))
+        (symbol (make-symbol "ml-symbol-value"))
+        (calls 0)
+        (original (symbol-function 'emacs-redisplay--ml-local)))
+    (unwind-protect
+        (with-current-buffer buffer
+          (set symbol "value")
+          (cl-letf (((symbol-function 'emacs-redisplay--ml-local)
+                     (lambda (name target default)
+                       (when (eq name symbol) (setq calls (1+ calls)))
+                       (funcall original name target default))))
+            (emacs-redisplay-mode-line-test--public-string symbol buffer t))
+          (should (= calls 1)))
+      (kill-buffer buffer))))
+
+(ert-deftest emacs-redisplay-mode-line-test/simple-public-leaf-skips-recursive-walker ()
+  "A plain public string leaf keeps its properties without recursive dispatch."
+  (let ((buffer (generate-new-buffer " *ml-public-leaf*"))
+        (calls 0)
+        (original (symbol-function 'emacs-redisplay--ml-spans-walk)))
+    (unwind-protect
+        (with-current-buffer buffer
+          (cl-letf (((symbol-function 'emacs-redisplay--ml-spans-walk)
+                     (lambda (&rest arguments)
+                       (setq calls (1+ calls))
+                       (apply original arguments))))
+            (let ((text
+                   (emacs-redisplay-mode-line-test--public-string
+                    (propertize "leaf" 'help-echo "source") buffer t)))
+              (should (equal (substring-no-properties text) "leaf"))
+              (should (= calls 0))
+              (should (= (get-text-property 0 'mode-line-elt-no text) 1))
+              (should (equal (get-text-property 0 'help-echo text) "source")))))
+      (kill-buffer buffer))))
+
+(ert-deftest emacs-redisplay-mode-line-test/literal-leaf-does-not-increment-call-depth ()
+  "A string leaf does not need a dynamic recursion-depth binding."
+  (let ((buffer (generate-new-buffer " *ml-leaf-depth*"))
+        (depth nil)
+        (original (symbol-function 'emacs-redisplay--ml-escape)))
+    (unwind-protect
+        (with-current-buffer buffer
+          (let ((emacs-redisplay--ml-call-depth 0))
+            (cl-letf (((symbol-function 'emacs-redisplay--ml-escape)
+                       (lambda (&rest arguments)
+                         (setq depth emacs-redisplay--ml-call-depth)
+                         (apply original arguments))))
+              (emacs-redisplay-mode-line-test--public-string "%b" buffer t)))
+          (should (equal depth 0)))
+      (kill-buffer buffer))))
+
+(ert-deftest emacs-redisplay-mode-line-test/constant-cache-hit-does-not-copy-source-strings ()
+  "A constant-cache hit compares source strings without cloning them."
+  (let* ((format (list "plain"))
+         (strings (list "plain"))
+         (emacs-redisplay--ml-constant-cache (make-hash-table :test #'eq))
+         (calls 0)
+         (original (symbol-function 'substring-no-properties)))
+    (emacs-redisplay--ml-cache-constant-strings format strings)
+    (cl-letf (((symbol-function 'substring-no-properties)
+               (lambda (&rest arguments)
+                 (setq calls (1+ calls))
+                 (apply original arguments))))
+      (emacs-redisplay--ml-cache-constant-strings format strings))
+    (should (= calls 0))))
+
+(ert-deftest emacs-redisplay-mode-line-test/plain-propertize-skips-empty-face-removal ()
+  "A plain :propertize leaf does not scan to remove a face it has none of."
+  (let ((buffer (generate-new-buffer " *ml-plain-propertize*"))
+        (face-removals 0)
+        (property-additions 0)
+        (property-sets 0)
+        (original-remove (symbol-function 'remove-text-properties))
+        (original-add (symbol-function 'add-text-properties))
+        (original-set (symbol-function 'set-text-properties)))
+    (unwind-protect
+        (with-current-buffer buffer
+          (let ((fast
+                 (cl-letf (((symbol-function 'remove-text-properties)
+                            (lambda (&rest arguments)
+                              (when (equal (nth 2 arguments) '(face nil))
+                                (setq face-removals (1+ face-removals)))
+                              (apply original-remove arguments)))
+                           ((symbol-function 'add-text-properties)
+                            (lambda (&rest arguments)
+                              (setq property-additions (1+ property-additions))
+                              (apply original-add arguments)))
+                           ((symbol-function 'set-text-properties)
+                            (lambda (&rest arguments)
+                              (setq property-sets (1+ property-sets))
+                              (apply original-set arguments))))
+                   (emacs-redisplay-mode-line-test--public-string
+                    '(:propertize "position" help-echo "tip") buffer t)))
+                (reference
+                 (emacs-redisplay-mode-line-test--public-string
+                  '(:propertize "position" help-echo "tip") buffer nil)))
+            (should (equal-including-properties fast reference))
+            (should (= face-removals 0))
+            (should (= property-additions 1))
+            (should (= property-sets 1))))
+      (kill-buffer buffer))))
+
+(ert-deftest emacs-redisplay-mode-line-test/public-compound-skips-unused-call-depth ()
+  "Public formatting with properties enabled does not bind unused depth."
+  (let ((buffer (generate-new-buffer " *ml-public-call-depth*"))
+        (depth nil)
+        (walker-arguments nil)
+        (original (symbol-function 'emacs-redisplay--ml-spans-walk)))
+    (unwind-protect
+        (with-current-buffer buffer
+          (let ((fast
+                 (cl-letf (((symbol-function 'emacs-redisplay--ml-spans-walk)
+                            (lambda (&rest arguments)
+                              (unless walker-arguments
+                                (setq depth emacs-redisplay--ml-call-depth
+                                      walker-arguments (length arguments)))
+                              (apply original arguments))))
+                   (emacs-redisplay-mode-line-test--public-string
+                    '(:propertize "x" face bold) buffer t)))
+                (reference
+                 (emacs-redisplay-mode-line-test--public-string
+                  '(:propertize "x" face bold) buffer nil)))
+            (should (equal-including-properties fast reference))
+            (should (= depth 0))
+            (should (= walker-arguments 6))))
+      (kill-buffer buffer))))
+
+(ert-deftest emacs-redisplay-mode-line-test/position-format-identity-is-detected ()
+  "Recognize the exact mode-line-position tree for its reference path."
+  (let ((buffer (generate-new-buffer " *ml-position-format*"))
+        (format '((:propertize " L%l" help-echo "Position"))))
+    (unwind-protect
+        (with-current-buffer buffer
+          (set (make-local-variable 'mode-line-position) format)
+          (should (emacs-redisplay--ml-position-format-p format buffer))
+          (should-not
+           (emacs-redisplay--ml-position-format-p (copy-tree format) buffer)))
+      (kill-buffer buffer))))
+
 (provide 'emacs-redisplay-mode-line-test)
 ;;; emacs-redisplay-mode-line-test.el ends here

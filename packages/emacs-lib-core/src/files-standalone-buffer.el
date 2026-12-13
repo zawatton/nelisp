@@ -2028,14 +2028,16 @@ With FORCE t, pad a too-short line with spaces to reach COLUMN."
               ;; is one column wide, so runs of them can be skipped with
               ;; the native `skip-chars-forward' instead of per-character
               ;; `char-width' calls.
-              (ascii-runs (if (fboundp 'nelisp--display-table-ascii-plain-p)
-                              (let ((table (nelisp--active-display-table)))
-                                (or (null table)
-                                    (nelisp--display-table-ascii-plain-p table)))
-                            (not (or (and (boundp 'buffer-display-table)
-                                          buffer-display-table)
-                                     (and (boundp 'standard-display-table)
-                                          standard-display-table))))))
+              (ascii-runs
+               (and (> column 0)
+                    (if (fboundp 'nelisp--display-table-ascii-plain-p)
+                        (let ((table (nelisp--active-display-table)))
+                          (or (null table)
+                              (nelisp--display-table-ascii-plain-p table)))
+                      (not (or (and (boundp 'buffer-display-table)
+                                    buffer-display-table)
+                               (and (boundp 'standard-display-table)
+                                    standard-display-table)))))))
           (while (and (< col column)
                       (setq ch (char-after p))
                       (not (eq ch ?\n)))
@@ -2361,48 +2363,21 @@ ignored."
 ;; its prelude adapter captured that earlier insert function.
 (when (and (boundp 'nelisp--bytecode-lisp-providers)
            (fboundp 'nelisp--bytecode-insert))
-  (let ((public-insert (symbol-function 'insert))
-        (public-delete-region (symbol-function 'delete-region)))
-    ;; O(1) "did the call record undo?" test: the list head, its first
-    ;; element and that element's cdr (record_insert extends (BEG . END) in
-    ;; place).  Copying the whole list per edit would make every bytecode
-    ;; insert O(undo-list length).
-    (defun files--bytecode-undo-mark ()
-      (let ((head buffer-undo-list))
-        (list head (car-safe head) (cdr-safe (car-safe head)))))
-    (defun files--bytecode-insert (&rest strings)
-      "Run public INSERT for fixed bytecode opcodes and preserve undo.
-The fallback record is added only after a normal return, so an insertion
-refused by a read-only check or a signaling hook records nothing."
-      (if (or (not (boundp 'buffer-undo-list)) (eq buffer-undo-list t))
-          (unless (and (bound-and-true-p inhibit-read-only)
-                       (not (consp inhibit-read-only))
-                       (null (cdr strings))
-                       (fboundp 'emacs-buffer-builtins--insert-property-string)
-                       (emacs-buffer-builtins--insert-property-string (car strings)))
-            (apply public-insert strings))
-        (let ((beg (point))
-              (unmodified (not (files--buffer-modified-value)))
-              (undo-before (files--bytecode-undo-mark)))
-          (prog1 (apply public-insert strings)
-            (let ((now (files--bytecode-undo-mark)))
-              (when (and (eq (nth 0 now) (nth 0 undo-before))
-                         (eq (nth 1 now) (nth 1 undo-before))
-                         (equal (nth 2 now) (nth 2 undo-before)))
-                (files--record-insert beg (point) unmodified)))))))
+  (let ((public-delete-region (symbol-function 'delete-region)))
     (defun files--bytecode-delete-region (start end)
       "Run public DELETE-REGION for fixed bytecode opcodes.
 The public function records the deletion (undo.c record_delete)."
       (funcall public-delete-region start end))
-  (dolist (name '(insert delete-region indent-to))
-    (when (fboundp name)
-      (let ((entry (assq name nelisp--bytecode-lisp-providers)))
-        (when entry
-          (setcdr entry (cond ((eq name 'insert) #'files--bytecode-insert)
-                              ((eq name 'delete-region) #'files--bytecode-delete-region)
-                              (t (symbol-function name))))
-          (fset (intern (concat "nelisp--bytecode-" (symbol-name name)))
-                (cdr entry))))))))
+    (dolist (name '(insert delete-region indent-to))
+      (when (fboundp name)
+        (let ((entry (assq name nelisp--bytecode-lisp-providers)))
+          (when entry
+            ;; The public `insert' already records undo, including partial
+            ;; insertions that signal.  Use the same owner for bytecode.
+            (setcdr entry (if (eq name 'delete-region) #'files--bytecode-delete-region
+                            (symbol-function name)))
+            (fset (intern (concat "nelisp--bytecode-" (symbol-name name)))
+                  (cdr entry))))))))
 
 (provide 'files-standalone-buffer)
 

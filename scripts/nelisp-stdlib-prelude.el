@@ -1597,7 +1597,7 @@ from `(defvar X nil)'."
 GNU subr.el: `defvar' followed by `make-variable-buffer-local'.
 
 (fn SYMBOL &optional VALUE DOCSTRING)"
-  (declare (indent defun))
+  (declare (debug defvar) (doc-string 3) (indent defun))
   (let ((value (car-safe args))
         (docstring (car-safe (cdr-safe args))))
     (list 'progn
@@ -4183,7 +4183,7 @@ another symbol with the same name is not deleted.
         ;; GNU lread.c:4858: a symbol NAME is removed only when it is the
         ;; interned one; the removed symbol keeps its cells, and a later
         ;; intern of the name makes a new symbol (Doc 226 D6).
-        (let ((found (intern-soft (nelisp--obarray-name name))))
+        (let ((found (nelisp--intern-lookup (nelisp--obarray-name name))))
           (if (or (null found) (and (symbolp name) (not (eq found name))))
               nil
             (eq (nelisp--env-globals-op 'intern-remove found) t)))
@@ -4765,7 +4765,7 @@ When BYTECOMPARE is non-nil, compare their stored bytes."
 ;; Doc 160 breadth round 2: control/binding macros.
 (unless (fboundp 'letrec)
   (defmacro letrec (bindings &rest body)
-    (declare (indent 1))
+    (declare (debug let) (indent 1))
     `(let ,(mapcar #'car bindings)
        ,@(mapcar (lambda (b) `(setq ,(car b) ,(cadr b))) bindings)
        ,@body)))
@@ -5928,12 +5928,18 @@ Categories, aliases and defaults can give syntax to other properties."
                  (= (aref cached 1) tick)
                  (= (aref cached 2) lo) (= (aref cached 3) hi))
             (aref cached 4)
-          (let ((pos lo) found)
-            (while (and (< pos hi) (not (eq found 'category)))
-              (let ((plist (text-properties-at pos)))
-                (cond ((plist-member plist 'category) (setq found 'category))
-                      ((plist-member plist 'syntax-table) (setq found t))))
-              (setq pos (next-property-change pos nil hi)))
+          (let ((root (nelisp-buffer-text-properties buffer))
+                (pos lo) found)
+            (if (and root (= (aref root 4) (nelisp-buffer-len buffer))
+                     (not (and (fboundp 'buffer-base-buffer)
+                               (buffer-base-buffer buffer))))
+                (setq found (nelisp--syntax-tree-properties root (1- lo) (1- hi)))
+              ;; Keep the public accessors for sidecar and indirect buffers.
+              (while (and (< pos hi) (not (eq found 'category)))
+                (let ((plist (text-properties-at pos)))
+                  (cond ((plist-member plist 'category) (setq found 'category))
+                        ((plist-member plist 'syntax-table) (setq found t))))
+                (setq pos (next-property-change pos nil hi))))
             (setq nelisp--syntax-property-cache (vector buffer tick lo hi found))
             found)))))))
 
@@ -6449,7 +6455,7 @@ A string LIMIT reseeds the generator from its contents."
   (defmacro cl-check-type (x type &rest _) `(unless (cl-typep ,x ',type) (error "Wrong type: %S is not %S" ,x ',type))))
 (unless (fboundp 'with-demoted-errors)
   (defmacro with-demoted-errors (fmt &rest body)
-    (declare (indent 1))
+    (declare (debug t) (indent 1))
     (let ((f (if (stringp fmt) fmt "Error: %S")) (b (if (stringp fmt) body (cons fmt body))))
       `(condition-case with-demoted--e (progn ,@b) (error (message ,f with-demoted--e) nil)))))
 (unless (fboundp 'seq-let)
@@ -13396,7 +13402,7 @@ not inherit, `insert-and-inherit' does."
     (when root (setq root (nelisp--tp-pad root (- size n))))
     (cond
      ((and src (not inherit))
-      (let ((inserted (nelisp--tp-copy-whole src)))
+      (let ((inserted (nelisp--tp-copy-clipped src 0 (aref src 4))))
         (cond
          ((null root)
           (when (> pos 0)
@@ -13965,6 +13971,17 @@ variables."
                       (setq ,node ,r))
              (setq ,node (car ,stk) ,stk (cdr ,stk))))))))
 
+(defun nelisp--syntax-tree-properties (root lo hi)
+  "Check syntax descriptors in ROOT between zero-based offsets LO and HI.
+Walk the accessible intervals once without copying their plists or
+searching from the root again at every font-lock boundary."
+  (let (found)
+    (nelisp--tp-do-span (node start root lo hi stop)
+      (let ((plist (aref node 3)))
+        (cond ((plist-member plist 'category) (setq found 'category stop t))
+              ((plist-member plist 'syntax-table) (setq found t)))))
+    found))
+
 (defun nelisp--tp-node (len plist)
   "Return a fresh interval node of LEN characters carrying PLIST."
   (setq nelisp--tp-seed (% (* nelisp--tp-seed 48271) 2147483647))
@@ -14111,11 +14128,14 @@ BASE is the offset of N.  Stop at the first non-nil answer of FN and return it."
     (setq nelisp--tp-seed (% (* nelisp--tp-seed 48271) 2147483647))
     ;; A parent always draws from a higher band than its children (heap order).
     (aset node 5 (+ (* (- maxd depth) band) (% nelisp--tp-seed band)))
-    (when (< lo mid)
-      (aset node 0 (nelisp--tp-build-range v lo mid (1+ depth) maxd band))
-      (when (< (1+ mid) hi)
-        (aset node 1 (nelisp--tp-build-range v (1+ mid) hi (1+ depth) maxd band)))
-      (nelisp--tp-fix node))
+    (if (< lo mid)
+        (progn
+          (aset node 0 (nelisp--tp-build-range v lo mid (1+ depth) maxd band))
+          (when (< (1+ mid) hi)
+            (aset node 1 (nelisp--tp-build-range v (1+ mid) hi (1+ depth) maxd band)))
+          (nelisp--tp-fix node))
+      ;; Batch callers may leave the cached subtree length unset.
+      (aset node 4 (aref node 2)))
     node))
 
 (defun nelisp--tp-build (nodes)
@@ -14533,25 +14553,19 @@ and SRC's are added where missing; otherwise SRC's plists replace them."
   "GNU copy_intervals: a fresh tree for offsets [A, B) of ROOT, plists copied,
 or nil where GNU answers no intervals."
   (when (and root (< a b))
-    (let* ((i (nelisp--tp-find root a)) (is nelisp--tp-fs))
-      (unless (and (null (aref i 3)) (< (+ (- a is) 1 (- b a)) (aref i 2)))
-        (let ((nodes nil))
-          (nelisp--tp-do-span (n st root a b stop)
-            (push (nelisp--tp-node (- (min (+ st (aref n 2)) b) (max st a))
-                                   (copy-sequence (aref n 3)))
-                  nodes))
-          (nelisp--tp-build (nreverse nodes)))))))
-
-(defun nelisp--tp-copy-whole (root)
-  "Copy ROOT with fresh priorities before merging it into a buffer."
-  (if (and (null (aref root 0)) (null (aref root 1)))
-      (nelisp--tp-node (aref root 2) (append (aref root 3) nil))
-    (let ((nodes nil) (start 0) (end (aref root 4)))
-      (nelisp--tp-do-span (node pos root start end stop)
-        (let ((size (aref node 2)))
-          ;; The builder assigns a fresh priority to every node below.
-          (push (vector nil nil size (append (aref node 3) nil) size 0) nodes)))
-      (nelisp--tp-build (nreverse nodes)))))
+    (let* ((whole (and (= a 0) (= b (aref root 4))))
+           (first (unless whole (nelisp--tp-find root a))))
+      (unless (and first (null (aref first 3))
+                   (< (+ (- b nelisp--tp-fs) 1) (aref first 2)))
+        (if (and whole (null (aref root 0)) (null (aref root 1)))
+            (nelisp--tp-node b (append (aref root 3) nil))
+          (let (nodes)
+            (nelisp--tp-do-span (node pos root a b stop)
+              (let* ((length (aref node 2))
+                     (size (if whole length (- (min (+ pos length) b) (max pos a)))))
+                ;; The builder assigns fresh priorities before a caller can join the tree.
+                (push (vector nil nil size (append (aref node 3) nil) size 0) nodes)))
+            (nelisp--tp-build (nreverse nodes))))))))
 
 (defun nelisp--tp-propertized-copy (node properties single)
   "Copy NODE's tree and add PROPERTIES to its intervals, with SINGLE for one pair.
@@ -16938,7 +16952,15 @@ Emacs's own default; nothing in this runtime overrides it per-buffer."))
 (unless (boundp 'fill-column)
   (defvar fill-column 70
     "Column beyond which automatic line-wrapping should happen.
-The global default is 70; assignment creates a buffer-local value."))
+It is used by filling commands, such as `fill-region' and `fill-paragraph',
+and by `auto-fill-mode', which see.
+See also `current-fill-column'.
+Interactively, you can set the buffer local value using \\[set-fill-column]."))
+
+;; GNU records this standard value in the cus-start preload.  Preserve
+;; the metadata even when the customization library is loaded on demand.
+(unless (get 'fill-column 'standard-value)
+  (put 'fill-column 'standard-value '(70)))
 
 (unless (fboundp 'current-column)
   (defun current-column ()
@@ -20771,10 +20793,10 @@ filter it already wrote."
            (stdout (cond (out-buffer out-file)
                          ((nelisp--process-file-destination-p out-dest)
                           (expand-file-name (cadr out-dest)))
-                         ((null out-dest) "/dev/null")
+                         ((null out-dest) (unless (eq system-type 'windows-nt) "/dev/null"))
                          (t out-dest)))
            (stderr (cond ((eq err-dest t) t)
-                         ((null err-dest) "/dev/null")
+                         ((null err-dest) (unless (eq system-type 'windows-nt) "/dev/null"))
                          (t err-dest)))
            ;; GNU callproc.c `get_current_directory' expands the buffer's
            ;; directory (so "~/..." works) before running the child.
@@ -23288,6 +23310,48 @@ through the next unit separator.  Only file streams use the byte count."
 (when (fboundp 'nelisp--read-all-from-string-native)
   (defvar read-circle t))
 
+(defvar read-symbol-shorthands nil
+  "Alist of symbol-name prefixes and their replacements.
+File-local settings order the entries by decreasing prefix length.")
+
+(defun nelisp--shorthand-name (name)
+  "Expand the first matching prefix of NAME, at most once."
+  (let ((tail read-symbol-shorthands) (seen nil))
+    (catch 'expanded
+      (while (and (consp tail) (not (memq tail seen)))
+        (let ((pair (car tail)))
+          (when (and (consp pair) (stringp (car pair)) (stringp (cdr pair))
+                     (string-prefix-p (car pair) name))
+            (throw 'expanded (concat (cdr pair) (substring name (length (car pair)))))))
+        (push tail seen)
+        (setq tail (cdr tail)))
+      name)))
+
+(defun nelisp--shorthand-intern (name &optional array)
+  (let* ((longhand (nelisp--shorthand-name name))
+         (read-symbol-shorthands nil))
+    (intern longhand array)))
+
+(defun nelisp--shorthand-soft (name &optional array)
+  (let* ((longhand (nelisp--shorthand-name name))
+         (read-symbol-shorthands nil))
+    (intern-soft longhand array)))
+
+(defun nelisp--shorthand-unintern (name array)
+  (let* ((longhand (nelisp--shorthand-name name))
+         (read-symbol-shorthands nil))
+    (unintern longhand array)))
+
+(defun nelisp--rd-intern (name literal)
+  "Intern a symbol token NAME.  LITERAL is non-nil for the #_ escape."
+  (if (and read-symbol-shorthands
+           (or literal
+               (and (> (length name) 0)
+                    (memq (aref name 0) '(?^ ?* ?+ ?/ ?< ?= ?> ?_ ?| ?-))
+                    (string-match-p "\\`[\\^*+/<=>_|-]+\\'" name))))
+      (let ((read-symbol-shorthands nil)) (intern name))
+    (intern name)))
+
 (defun nelisp--rd-skip-ws (s i n)
   (let ((go t))
     (while go
@@ -24323,8 +24387,9 @@ from the top-level empty read that callers turn into `end-of-file' or nil."
                    end)))
           ((and (< (1+ i) n) (= (aref s (1+ i)) 95))
            (let* ((start (+ i 2)) (end (nelisp--rd-atom-end s start n))
-                  (symbol (intern (nelisp--rd-symbol-unescape
-                                   (substring s start end)))))
+                  (symbol (nelisp--rd-intern (nelisp--rd-symbol-unescape
+                                              (substring s start end))
+                                             (< start end))))
              (cons (if (= start end) symbol
                      (nelisp--rd-position-symbol symbol start)) end)))
           ;; GNU lread.c:3155-3211 and RE_record construct #s records;
@@ -24479,8 +24544,9 @@ from the top-level empty read that callers turn into `end-of-file' or nil."
            (cond
             ;; Keep the canonical sentinels.  `intern' on "nil" or "t"
             ;; can allocate a symbol that only looks like the sentinel.
-            ((string= raw-tok "nil") nil)
-            ((string= raw-tok "t") (nelisp--rd-position-symbol t i))
+            ((and (not read-symbol-shorthands) (string= raw-tok "nil")) nil)
+            ((and (not read-symbol-shorthands) (string= raw-tok "t"))
+             (nelisp--rd-position-symbol t i))
             ((nelisp--rd-numeric-token-p raw-tok)
              ;; Doc 190 Phase A: route decimal integers through the
              ;; bignum-aware native reader.  Floats use string-to-number.
@@ -24493,7 +24559,7 @@ from the top-level empty read that callers turn into `end-of-file' or nil."
                      (string-to-number digits)))
                (string-to-number raw-tok)))
             (t (nelisp--rd-position-symbol
-                (intern (nelisp--rd-symbol-unescape raw-tok)) i)))
+                (nelisp--rd-intern (nelisp--rd-symbol-unescape raw-tok) nil) i)))
            e)))))))
 
 ;; ---- `read' stream dispatch beyond a plain string (GNU parity) -------
@@ -24627,7 +24693,8 @@ are reported the way GNU does, and the rest takes `read-from-string'."
                              nelisp--rd-hint
                            (setq nelisp--rd-hint (cons full (cons 0 (cons 0 0))))))))
          (end len)
-         (r (and read-circle (not nelisp--rd-positioning) (<= start end)
+         (r (and read-circle (not read-symbol-shorthands)
+                 (not nelisp--rd-positioning) (<= start end)
                  (fboundp 'nelisp--read-all-from-string-native)
                  (nelisp--read-all-from-string-native
                   full
@@ -24777,7 +24844,8 @@ Return (OBJECT . INDEX), where INDEX is the next character position."
       (let ((base (or start 0)) len)
         (if (and (null end) (stringp string) (fixnump base) (>= base 0)
                  (<= base (setq len (length string))))
-            (or (and read-circle (fboundp 'nelisp--read-all-from-string-native)
+            (or (and read-circle (not read-symbol-shorthands)
+                     (fboundp 'nelisp--read-all-from-string-native)
                      (nelisp--read-all-from-string-native string base len))
                 (nelisp--read-from-string-fallback string base len))
           (nelisp--check-string string)
@@ -24795,7 +24863,7 @@ Return (OBJECT . INDEX), where INDEX is the next character position."
               (when (< base 0)
                 (signal 'args-out-of-range (list string start end))))
             (let ((limit (if end (if (< end 0) (+ len end) end) len)))
-              (or (and read-circle (<= base limit)
+              (or (and read-circle (not read-symbol-shorthands) (<= base limit)
                        (fboundp 'nelisp--read-all-from-string-native)
                        (nelisp--read-all-from-string-native string base limit))
                   (nelisp--read-from-string-fallback string base limit)))))))))
@@ -25233,7 +25301,7 @@ start (Doc 243).  Keep the formulas in sync with the defvars of
   (if (and (boundp 'default-directory) (stringp default-directory))
       (set-default 'default-directory default-directory))
   (if (boundp 'temporary-file-directory)
-      (setq temporary-file-directory (or (getenv "TMPDIR") "/tmp")))
+      (setq temporary-file-directory (nelisp--default-temporary-file-directory)))
   (if (boundp 'user-emacs-directory)
       (setq user-emacs-directory
             (let* ((emacs-d-dir "~/.emacs.d/")
@@ -26645,13 +26713,15 @@ through an undecoded unibyte buffer, so every byte value survives.
 ;; `(expand-file-name prefix temporary-file-directory)' shape Emacs's own
 ;; `make-temp-file' uses before calling `make-temp-name'.
 ;;
-;; Segment 4: `temporary-file-directory' is now bound (`void-variable' on
-;; the ~80-file census, 1 hit) -- to exactly the value the `(boundp ...)'
-;; branch just above used to fall through to when it was unbound, `(or
-;; (getenv "TMPDIR") "/tmp")', so both this variable and `make-temp-file'
-;; agree on the same directory, per this segment's own brief.
+(defun nelisp--default-temporary-file-directory ()
+  "Choose the default temporary directory for the current operating system."
+  (or (getenv "TMPDIR")
+      (if (eq system-type 'windows-nt)
+          (or (getenv "TMP") (getenv "TEMP") "c:/temp")
+        "/tmp")))
+
 (unless (boundp 'temporary-file-directory)
-  (defvar temporary-file-directory (or (getenv "TMPDIR") "/tmp")))
+  (defvar temporary-file-directory (nelisp--default-temporary-file-directory)))
 (unless (fboundp 'make-temp-file)
   (defun make-temp-file (prefix &optional dir-flag suffix text)
     (unless (sequencep prefix) (signal 'wrong-type-argument (list 'sequencep prefix)))
@@ -26659,7 +26729,7 @@ through an undecoded unibyte buffer, so every byte value survives.
                              (stringp temporary-file-directory)
                              (> (length temporary-file-directory) 0))
                         temporary-file-directory
-                      (or (getenv "TMPDIR") "/tmp")))
+                      (nelisp--default-temporary-file-directory)))
            (path (concat (make-temp-name (expand-file-name prefix tmpdir))
                          (or suffix ""))))
       (if dir-flag (make-directory path t) (write-region (or text "") nil path))
@@ -29417,7 +29487,7 @@ any other -- to find the final function binding and return it."
        make-symbol type-of identity abs sin cos tan asin acos exp sqrt float logb
        ffloor fceiling ftruncate fround 1+ 1- number-to-string string-bytes
        char-to-string string-to-char lognot special-form-p
-       nelisp--declare-local-special)
+       nelisp--declare-local-special nelisp--sha256-raw)
     (2 nelisp--equal-leaf nelisp--string-mark-intervals cons eq eql equal setcar setcdr nth nthcdr elt aref rassoc memq member assq string=
        nelisp--native-pin-eq-slots
        string< make-vector fset ash nelisp--pow narrow-to-region
@@ -29425,7 +29495,7 @@ any other -- to find the final function binding and return it."
        buffer-substring buffer-substring-no-properties)
     (3 nelisp--symbol-position-op aset nelisp--native-pin-copy nelisp--native-unbox-reference
        nelisp--gb-delete nelisp--gb-substring nelisp--gb-count-nl nelisp--gb-overwrite nelisp--gb-count-lines)
-    (4 nelisp--native-pin-copy-v2)
+    (4 nelisp--native-pin-copy-v2 nelisp--pbkdf2-sha256)
     (5 nelisp--gb-find-char nelisp--gb-insert-file)
     (7 ptr-call))
   "Fixed argument counts shared by introspection and native reader dispatch.
@@ -30442,6 +30512,9 @@ START and END select the text.  BINARY requests a unibyte digest."
     (when (and (multibyte-string-p text)
                (not (and (eq algorithm 'md5) (fboundp 'nelisp--md5-bytes))))
       (setq text (encode-coding-string text 'utf-8-unix)))
+    ;; BINARY sha256 uses the native raw digest when present.
+    (if (and binary (eq algorithm 'sha256) (fboundp 'nelisp--sha256-raw))
+        (nelisp--sha256-raw text)
     (let ((digest
            (cond
             ((and (eq algorithm 'sha256) (fboundp 'nelisp--sha256))
@@ -30479,7 +30552,7 @@ START and END select the text.  BINARY requests a unibyte digest."
                              (setq result (substring out 0 width))))))
                    (when (file-exists-p tmp) (delete-file tmp)))
                  result))))))
-      (if binary (nelisp--secure-hash-hex-to-bytes digest) digest)))))
+      (if binary (nelisp--secure-hash-hex-to-bytes digest) digest))))))
 
 (unless (fboundp 'md5)
   (defun md5 (object &optional start end _coding-system _noerror)
@@ -33037,12 +33110,19 @@ function cell remains a special-form object; ordinary advice cannot wrap it."
                          (unless (or (null n) (and (integerp n) (<= -2305843009213693952 n)
                                                   (< n 2305843009213693952)))
                            (signal 'wrong-type-argument (list 'fixnump n)))
-                         (let ((motion (funcall motion-value nelisp--current-buffer
-                                               (funcall point-value) (1- (or n 1)))))
-                           ;; A backward shortfall lands at the beginning,
-                           ;; not the end of the earliest accessible line.
-                           (funcall goto-value (if (< (cdr motion) 0) (car motion)
-                                                 (funcall eol-value (car motion) nelisp--current-buffer))))
+                         (let ((p (funcall point-value)))
+                           (funcall
+                            goto-value
+                            (if (or (null n) (eq n 1))
+                                ;; The next newline is the same from point
+                                ;; or BOL.  Avoid the backward scan for 0
+                                ;; lines of motion and its result pair.
+                                (funcall eol-value p nelisp--current-buffer)
+                              (let ((motion (funcall motion-value nelisp--current-buffer p (1- n))))
+                                ;; A backward shortfall lands at the
+                                ;; earliest accessible position.
+                                (if (< (cdr motion) 0) (car motion)
+                                  (funcall eol-value (car motion) nelisp--current-buffer))))))
                          nil))))))
 (dolist (entry nelisp--bytecode-lisp-providers)
   (fset (intern (concat "nelisp--bytecode-" (symbol-name (car entry)))) (cdr entry)))

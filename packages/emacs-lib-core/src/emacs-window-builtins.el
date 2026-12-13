@@ -181,7 +181,7 @@ know the shared frame records this bridge resolves frames to."
     (while (and tail (not (eq (car tail) window)))
       (setq prefix (cons (car tail) prefix)
             tail (cdr tail)))
-    (if tail (append tail (nreverse prefix)) windows)))
+    (if (and tail prefix) (append tail (nreverse prefix)) windows)))
 
 (defun emacs-window-builtins--cycle (window minibuf backwards)
   "Find WINDOW's successor or predecessor in the implicit frame."
@@ -253,33 +253,49 @@ know the shared frame records this bridge resolves frames to."
                     (emacs-window-children copy)))
       node)))
 
+;; Screen-row scanning is first used by batch scroll or recenter.
+(autoload 'emacs-window-builtins--batch-scroll "scroll/emacs-window-batch-scroll")
+(autoload 'emacs-window-builtins--batch-motion-scan "scroll/emacs-window-batch-scroll")
+
+(autoload 'emacs-window-builtins--line-scroll-height "scroll/emacs-window-batch-scroll")
+
+(defvar scroll-preserve-screen-position nil)
+
+(defun emacs-window-builtins--scroll-current (window arg direction)
+  "Scroll WINDOW, which displays the current buffer."
+  (let* ((height (if noninteractive
+                     (emacs-window-builtins--line-scroll-height window)
+                   (window-body-height window)))
+         (whole (or (null arg) (eq arg '-)))
+         (amount (if whole
+                     (* (if arg (- direction) direction)
+                        (emacs-window--scroll-page-lines height))
+                   (* direction (prefix-numeric-value arg)))))
+    (if noninteractive
+        (emacs-window-builtins--batch-scroll window amount height whole)
+      (let* ((start (max (point-min) (min (point-max) (emacs-window-start window))))
+             (new-start (save-excursion
+                          (goto-char start)
+                          (forward-line amount)
+                          (point))))
+        (emacs-window--check-scroll-edge start new-start amount (point-max))
+        (setf (emacs-window-start window) new-start)
+        (when (< (point) new-start) (goto-char new-start))
+        (setf (emacs-window-point window) (point))
+        nil))))
+
 (defun emacs-window-builtins--scroll (arg direction)
   "Scroll the selected window by ARG lines in DIRECTION."
-  (let* ((w (emacs-window-builtins--window nil))
-         (buffer (window-buffer w)))
-    (if (nelisp-ec-buffer-p buffer)
-        (emacs-window--scroll w arg direction)
-      (with-current-buffer buffer
-        (let* ((height (window-body-height w))
-               (page (max 1 (- height
-                              (if (boundp 'next-screen-context-lines)
-                                  next-screen-context-lines 2))))
-               (amount (* direction
-                          (cond ((null arg) page)
-                                ((eq arg '-) (- page))
-                                (t (prefix-numeric-value arg)))))
-               (start (max (point-min) (min (point-max)
-                                          (emacs-window-start w))))
-               (new-start (save-excursion
-                            (goto-char start)
-                            (forward-line amount)
-                            (point))))
-          (when (and (/= amount 0) (= new-start start))
-            (signal (if (> amount 0) 'end-of-buffer 'beginning-of-buffer) nil))
-          (setf (emacs-window-start w) new-start)
-          (when (< (point) new-start) (goto-char new-start))
-          (setf (emacs-window-point w) (point))
-          nil)))))
+  (let* ((window (selected-window))
+         (buffer (emacs-window-buffer window)))
+    (cond
+     ((nelisp-ec-buffer-p buffer) (emacs-window--scroll window arg direction))
+     ((eq (current-buffer) buffer)
+      (emacs-window-builtins--scroll-current window arg direction))
+     (t
+      (save-excursion
+        (set-buffer buffer)
+        (emacs-window-builtins--scroll-current window arg direction))))))
 
 ;;;; --- predicates ------------------------------------------------------
 
@@ -327,14 +343,20 @@ know the shared frame records this bridge resolves frames to."
     (let* ((frame (emacs-window-builtins--frame frame))
            (w (emacs-window-builtins--window
                (or window (and (emacs-window-builtins--frame-live-p frame)
-                               (frame-selected-window frame))) t)))
-      ;; `window-frame' answers with the public frame object; compare the
-      ;; same canonical owner this bridge resolved FRAME to.
-      (unless (eq frame (emacs-window-builtins--frame (window-frame w)))
-        (error "Window is on a different frame"))
-      (emacs-window-builtins--window w)
-      (emacs-window-builtins--rotate
-       (emacs-window-builtins--frame-windows frame minibuf) w))))
+                               (frame-selected-window frame))) t))
+           (root (and (emacs-frame-p frame) (emacs-frame-root-window frame))))
+      (cond
+       ((and (eq w root) (window-live-p w) (not (window-minibuffer-p w))
+             (not (or (eq minibuf t) (and (null minibuf) (active-minibuffer-window)))))
+        (list w))
+       (t
+        ;; `window-frame' answers with the public frame object; compare the
+        ;; same canonical owner this bridge resolved FRAME to.
+        (unless (eq frame (emacs-window-builtins--frame (window-frame w)))
+          (error "Window is on a different frame"))
+        (emacs-window-builtins--window w)
+        (emacs-window-builtins--rotate
+         (emacs-window-builtins--frame-windows frame minibuf) w))))))
 
 (when (emacs-window-builtins--install-function-p 'window-list-1)
   (defun window-list-1 (&optional window minibuf all-frames)
@@ -805,13 +827,18 @@ simplification.)"
       (if (nelisp-ec-buffer-p buffer)
           (emacs-window-recenter w arg)
         (with-current-buffer buffer
-          (let* ((height (window-body-height w))
+          (let* ((height (if noninteractive
+                             (emacs-window-builtins--line-scroll-height w)
+                           (window-body-height w)))
                  (line (if (integerp arg) arg (/ height 2)))
                  (row (max 0 (min (1- height)
                                   (if (< line 0) (+ height line) line)))))
             (setf (emacs-window-point w) (point)
                   (emacs-window-start w)
-                  (save-excursion (forward-line (- row)) (point)))))))
+                  (if noninteractive
+                      (car (emacs-window-builtins--batch-motion-scan
+                            (point) (- row) (emacs-window-builtins--batch-scroll-width w)))
+                    (save-excursion (forward-line (- row)) (point))))))))
     nil))
 
 (when (emacs-window-builtins--install-function-p 'scroll-up)

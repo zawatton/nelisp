@@ -365,12 +365,8 @@ nelisp--syntax-skip-comment
 nelisp--syntax-comment-before
 nelisp--forward-comment-1
 
-# Replacement marker walk and full-span property copies.
-nelisp-ov--adjust-replace
+# Replacement marker walk, property copies and regexp search.
 nelisp-buffer--shift-markers-on-replace
 nelisp-buffer--replace-text
-nelisp--tp-copy-whole
 nelisp--tp-propertized-copy
-nlre--adjust-replacement-caps
 nlre--nat-bsearch-window
-nlre--retain-forward-window

@@ -3,6 +3,14 @@
 (defvar emacs-eval-region--source nil)
 (defvar emacs-eval-region--end nil)
 
+(defun emacs-eval-region--skip-space (limit)
+  "Advance over whitespace and comments and return non-nil before LIMIT."
+  (while (progn
+           (skip-chars-forward " \t\r\n\f\u00a0" limit)
+           (and (< (point) limit) (eq (char-after) ?\;)))
+    (skip-chars-forward "^\n" limit))
+  (< (point) limit))
+
 (unless (fboundp 'eval-region)
   (defalias 'emacs-eval-region--original-read (symbol-function 'read))
 
@@ -31,23 +39,18 @@
   (defun emacs-eval-region--next (cursor reader custom-reader)
     (set-buffer emacs-eval-region--source)
     (goto-char (marker-position cursor))
-    (let ((limit (marker-position emacs-eval-region--end)))
-      (while (progn
-               (skip-chars-forward " \t\r\n" limit)
-               (and (< (point) limit) (eq (char-after) ?\;)))
-        (skip-chars-forward "^\n" limit))
-      (unless (>= (point) limit)
-        (let ((form
-               (if custom-reader
-                   (let ((original-read (symbol-function 'read)))
-                     (unwind-protect
-                         (progn
-                           (fset 'read #'emacs-eval-region--read)
-                           (funcall reader emacs-eval-region--source))
-                       (fset 'read original-read)))
-                 (funcall reader emacs-eval-region--source))))
-          (set-marker cursor (point))
-          (cons t form)))))
+    (when (emacs-eval-region--skip-space (marker-position emacs-eval-region--end))
+      (let ((form
+             (if custom-reader
+                 (let ((original-read (symbol-function 'read)))
+                   (unwind-protect
+                       (progn
+                         (fset 'read #'emacs-eval-region--read)
+                         (funcall reader emacs-eval-region--source))
+                     (fset 'read original-read)))
+               (funcall reader emacs-eval-region--source))))
+        (set-marker cursor (point))
+        (cons t form))))
 
   (defun eval-region (start end &optional printflag read-function)
     "Evaluate forms between START and END, optionally printing their values."

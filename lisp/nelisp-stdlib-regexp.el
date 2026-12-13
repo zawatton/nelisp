@@ -3865,18 +3865,8 @@ A weak key lets the text go when its buffer is reclaimed.")
 (defun nlre--retain-forward-window (buffer old-tick from to new-length)
   "Retain the unedited suffix of BUFFER's search window after a replacement."
   (let ((window (gethash buffer nlre--nat-forward-windows)))
-    ;; The first search in a large unrestricted buffer can use its whole
-    ;; text. Keep that subject too, before the next search asks for a copy.
-    (unless (and window
-                 (eql (aref window 0) old-tick) (< to (aref window 3)))
-      (let ((whole (aref buffer 15)))
-        (when (and whole (eql (car whole) old-tick)
-                   (eq nlre--last-buffer buffer)
-                   (or (not case-fold-search)
-                       (= (length (cdr whole)) (string-bytes (cdr whole)))))
-          (setq window (nlre--remember-forward-window
-                        buffer (vector old-tick 1 1
-                                       (1+ (length (cdr whole))) (cdr whole)))))))
+    ;; Only bounded windows can survive an edit. The whole-buffer snapshot
+    ;; remains in the buffer's text memo, where its old tick invalidates it.
     (when (and window
                (eql (aref window 0) old-tick) (< to (aref window 3)))
       (let* ((new-end (+ from new-length))
@@ -4067,6 +4057,17 @@ Only programs without assertions can use subject windows with clipped edges."
 (defvar nlre--nat-bol-rejection nil
   "Private copy of the last anchored buffer regexp rejected by a leading BOL.")
 
+(defun nlre--nat-looking-at-horizontal-space-eol (buffer point)
+  "Match horizontal whitespace through the accessible line end at POINT."
+  (let ((end point)
+        (character (char-after point)))
+    (while (or (eq character ?\s) (eq character ?\t))
+      (setq end (1+ end) character (char-after end)))
+    (when (or (null character) (eq character ?\n))
+      (setq nlre--last-caps (vector (cons point end))
+            nlre--last-buffer buffer)
+      'yes)))
+
 (defun nlre--nat-looking-at-program (regexp)
   "Native `looking-at'.  Return t when declined."
   (let ((buffer nelisp--current-buffer))
@@ -4111,7 +4112,13 @@ Only programs without assertions can use subject windows with clipped edges."
                              (nlre--nat-searchable-text buffer regexp))))
                 (cond
                  ((null text)
-                  (if narrowed t
+                  (if narrowed
+                      ;; Match in buffer coordinates when narrowing keeps
+                      ;; the native matcher from using the full subject.
+                      (if (and (equal regexp "[ \t]*$")
+                               (or (not fold) (not (nlre--current-translate-table))))
+                          (nlre--nat-looking-at-horizontal-space-eol buffer point)
+                        t)
                     (nlre--nat-looking-at-window entry regexp buffer point limit fold)))
                  ((or (and narrowed
                            (/= 0 (logand (aref program 8) 16))
@@ -4805,11 +4812,18 @@ non-nil; the caller owns `nlre--last-buffer' and restoring match data."
           t)
       (let* ((wb (max pmin (1- base)))
              (span first)
+             ;; The matcher only needs the text unless syntax properties
+             ;; can affect a boundary. Match-string reads the live buffer.
+             (read-window
+              (if (and (eq nlre--buffer-substring-function #'buffer-substring)
+                       (not (bound-and-true-p parse-sexp-lookup-properties)))
+                  #'buffer-substring-no-properties
+                nlre--buffer-substring-function))
              (cap (min limit (+ base span)))
              (result nil) (done nil))
         (while (not done)
           (let* ((last (>= cap limit))
-                 (text (funcall nlre--buffer-substring-function wb (min pmax (1+ cap))))
+                 (text (funcall read-window wb (min pmax (1+ cap))))
                  (nlre--cap-track (not last))
                  (nlre--cap-refused nil)
                  (hit (if at-point

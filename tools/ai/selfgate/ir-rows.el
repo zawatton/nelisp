@@ -869,6 +869,38 @@ defcustom and defun evaluation."
     (garbage-collect))
   (princ "IR-ROW-COMPLETE\n"))
 
+(defun selfgate-crgn (n)
+  "Comment a narrowed region of Lisp code and blank lines."
+  (require 'newcomment)
+  (let ((source (apply #'concat (make-list 128 "  (message \"one\")\n \t\n  (message \"two\")\n")))
+        (expected (apply #'concat (make-list 128 "  ;; (message \"one\")\n \t\n  ;; (message \"two\")\n"))))
+    (with-temp-buffer
+      (emacs-lisp-mode)
+      (dotimes (_ n)
+        (erase-buffer)
+        (insert "before\n" source "after\n")
+        (save-restriction
+          (narrow-to-region 8 (+ 8 (length source)))
+          (comment-region (point-min) (point-max))
+          (unless (equal (buffer-string) expected)
+            (error "Unexpected comment-region result"))))))
+  (princ "IR-ROW-COMPLETE\n"))
+
+(defun selfgate-kbmi (n)
+  "Insert 1000 characters through ordinary keyboard macro dispatch."
+  (let ((text (make-string 1000 ?a))
+        (buffer (generate-new-buffer " *selfgate-kbmi*")))
+    (unwind-protect
+        (save-window-excursion
+          (switch-to-buffer buffer)
+          (dotimes (_ n)
+            (erase-buffer)
+            (execute-kbd-macro text)
+            (unless (and (= (point) 1001) (equal (buffer-string) text))
+              (error "Unexpected keyboard macro result"))))
+      (kill-buffer buffer)))
+  (princ "IR-ROW-COMPLETE\n"))
+
 (defun selfgate-run ()
   "Run the row named by SELFGATE_ROW for SELFGATE_N iterations."
   (setq gc-cons-threshold most-positive-fixnum)
@@ -1013,6 +1045,43 @@ defcustom and defun evaluation."
           (princ "NC-ROW-COMPLETE\n"))
       (setenv "HOME" home)
       (delete-directory directory t))))
+
+(defun selfgate-dired-500 (n)
+  "Create Dired buffers for a 500-file directory N times after warming."
+  (require 'dired)
+  (let ((directory (make-temp-file "selfgate-dired-" t))
+        (dired-listing-switches "-al")
+        (dired-use-ls-dired t))
+    (unwind-protect
+        (progn
+          (dotimes (i 500)
+            (write-region "" nil (expand-file-name (format "file-%03d" i)
+                                                   directory)
+                          nil 'silent))
+          (dotimes (_ (1+ n))
+            (let ((buffer (dired-noselect directory)))
+              (with-current-buffer buffer
+                (goto-char (point-min))
+                (unless (and (dired-goto-file (expand-file-name "file-499" directory))
+                             (equal (dired-get-filename 'no-dir) "file-499"))
+                  (error "Dired fixture lost its last filename")))
+              (kill-buffer buffer))))
+      (delete-directory directory t)))
+  (princ "IR-ROW-COMPLETE\n"))
+
+(defun selfgate-describe-variable (n)
+  "Render fill-column help N times after warming."
+  (require 'help-fns)
+  (let ((help-window-select nil)
+        (inhibit-message t))
+    (dotimes (_ (1+ n))
+      (describe-variable 'fill-column)
+      (with-current-buffer "*Help*"
+        (goto-char (point-min))
+        (unless (search-forward "Its value is" nil t)
+          (error "Describe-variable produced no value")))
+      (kill-buffer "*Help*")))
+  (princ "IR-ROW-COMPLETE\n"))
 
 (provide 'ir-rows)
 ;;; ir-rows.el ends here

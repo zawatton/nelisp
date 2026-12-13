@@ -1,0 +1,5 @@
+(old "rooted" t par-callpath-activation-live inside)
+((new again) outside)
+(old "rooted" t par-callpath-activation-live inside)
+((new again) outside)
+((head nil nil) (a b (c)) (1 2 (3)))
