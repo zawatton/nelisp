@@ -17,7 +17,15 @@
       (when (eq name 'rx--generate-alt)
         (unless (seq-some (lambda (op)
                             (and (vectorp op) (> (length op) 0)
-                                 (eq (aref op 0) 'nelisp--fx-marker-lambda)))
+                                 (or (eq (aref op 0) 'nelisp--fx-marker-lambda)
+                                     ;; Native rows keep a template with the
+                                     ;; nested closure's compiled body.
+                                     (and (<= (aref record 1) -16)
+                                          (= (length op) 5)
+                                          (eq (aref op 0) 'nelisp--fx-closure-template)
+                                          (vectorp
+                                           (gethash (cdr (aref op 3))
+                                                    nelisp--fx-table))))))
                           (aref record 0))
           (error "Missing prepared closure in baked FX record for %S" name))))))
 

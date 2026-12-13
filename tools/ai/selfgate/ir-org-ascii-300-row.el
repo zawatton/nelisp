@@ -1,0 +1,32 @@
+;;; ir-org-ascii-300-row.el --- ASCII Org parsing workload -*- lexical-binding: t; -*-
+
+(require 'org)
+(require 'org-element)
+
+(defun selfgate-org-ascii-300 (n)
+  "Measure N parses of an ASCII journal with 300 headings."
+  (with-temp-buffer
+    (insert "#+TITLE: Synthetic Journal\n#+TAGS: work home\n\n")
+    (dotimes (i 300)
+      (insert (format "%s TODO Entry %d :work:\n" (make-string (1+ (% i 3)) ?*) i))
+      (when (= (% i 4) 0)
+        (insert "SCHEDULED: <2026-01-01 Thu>\n"))
+      (when (= (% i 3) 0)
+        (insert (format ":PROPERTIES:\n:ID: id-%d\n:END:\n" i)))
+      (insert (format "Some *bold* and /italic/ text with [[https://example.com/%d][link]] and =code=.\n" i))
+      (when (= (% i 5) 0)
+        (insert "- item one\n- item [X] two\n  - nested item\n"))
+      (when (= (% i 7) 0)
+        (insert "| a | b |\n|---+---|\n| 1 | 2 |\n"))
+      (insert "\n"))
+    (delay-mode-hooks (org-mode))
+    (pcf-ir-request 0)
+    (dotimes (_ n)
+      (setq selfgate-sink (org-element-parse-buffer)))
+    (pcf-ir-request 1)
+    (when (> n 0)
+      (unless (and (eq (org-element-type selfgate-sink) 'org-data)
+                   (= (length (org-element-map selfgate-sink 'headline #'org-element-type)) 300)
+                   (= (length (org-element-map selfgate-sink 'link #'org-element-type)) 300))
+        (error "Incomplete 300-heading ASCII Org parse"))))
+  (princ "IR-ROW-COMPLETE\n"))

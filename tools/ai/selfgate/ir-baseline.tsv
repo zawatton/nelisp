@@ -193,3 +193,12 @@ vcd	1	681574000	window
 fcp	1	228959040	window
 dired-500	4	163963289	verify
 describe-variable	8	252365663	verify
+# ASCII Org parse and 120-character buffer copy, measured on r128 (27e40c8c9).
+org-ascii-300	1	7366328346	window
+buffer-substring-ascii	20000	12185	window
+
+# Everyday FXIR rows, measured on r128 (27e40c8c9).
+plist-member	20000	10054	window
+property-read	20000	34365	window
+syntax-class	20000	60424	window
+line-motion	20000	185800	window

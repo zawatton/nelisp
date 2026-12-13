@@ -58,24 +58,46 @@ A snapshot contains the modification tick, accessible bounds and positions.")
                (not (buffer-base-buffer)))
     (emacs-cc-search-1--start-newline-scan)))
 
+(defun emacs-cc-search-1--forward-line (&optional n)
+  (prog1 (emacs-cc-search-1--original-forward-line n)
+    (emacs-cc-search-1--note-line-motion)))
+
+(defun emacs-cc-search-1--line-beginning-position (&optional n)
+  (prog1 (emacs-cc-search-1--original-line-beginning-position n)
+    (emacs-cc-search-1--note-line-motion)))
+
+(defun emacs-cc-search-1--line-end-position (&optional n)
+  (prog1 (emacs-cc-search-1--original-line-end-position n)
+    (emacs-cc-search-1--note-line-motion)))
+
+(defun emacs-cc-search-1--beginning-of-line (&optional n)
+  (interactive "^p")
+  (prog1 (emacs-cc-search-1--original-beginning-of-line n)
+    (emacs-cc-search-1--note-line-motion)))
+
+(defun emacs-cc-search-1--end-of-line (&optional n)
+  (interactive "^p")
+  (prog1 (emacs-cc-search-1--original-end-of-line n)
+    (emacs-cc-search-1--note-line-motion)))
+
 ;; The host keeps its C cache.  Standalone line primitives can be prebound,
-;; so attach to their public entry points after the buffer shims load.
-;; A fixed-arity closure, not `advice-add': the generic advice wrapper
-;; (&rest plus two `apply's) cost every line motion about 20 us, which a
-;; large Org buffer pays thousands of times on `org-mode' (2026-12-02).
+;; so capture their entries after the buffer shims load.  Keep each facade
+;; a named closure without lexical captures so it can install an FXIR row.
 (when (and (fboundp 'nelisp--repr)
            (not (get 'forward-line 'emacs-cc-search-1--newline-wrapped)))
-  (dolist (function '(forward-line line-beginning-position line-end-position
-                     beginning-of-line end-of-line))
-    (let ((orig (symbol-function function)))
-      (fset function
-            (if (memq function '(beginning-of-line end-of-line))
-                ;; The bridge must retain the primitive's interactive contract.
-                (lambda (&optional n)
-                  (interactive "^p")
-                  (prog1 (funcall orig n) (emacs-cc-search-1--note-line-motion)))
-              (lambda (&optional n)
-                (prog1 (funcall orig n) (emacs-cc-search-1--note-line-motion)))))
+  (dolist (entry '((forward-line emacs-cc-search-1--original-forward-line
+                    emacs-cc-search-1--forward-line)
+                   (line-beginning-position emacs-cc-search-1--original-line-beginning-position
+                    emacs-cc-search-1--line-beginning-position)
+                   (line-end-position emacs-cc-search-1--original-line-end-position
+                    emacs-cc-search-1--line-end-position)
+                   (beginning-of-line emacs-cc-search-1--original-beginning-of-line
+                    emacs-cc-search-1--beginning-of-line)
+                   (end-of-line emacs-cc-search-1--original-end-of-line
+                    emacs-cc-search-1--end-of-line)))
+    (let ((function (car entry)))
+      (fset (cadr entry) (symbol-function function))
+      (fset function (symbol-function (nth 2 entry)))
       (when (memq function '(beginning-of-line end-of-line))
         (put function 'interactive-form '(interactive "^p")))))
   (put 'forward-line 'emacs-cc-search-1--newline-wrapped t))
