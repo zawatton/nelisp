@@ -4493,7 +4493,7 @@ lazily with shared glyph rows.  Expose/resize and menu changes force repaint."
                                 (max 1 (condition-case nil
                                            (window-text-height w)
                                          (error height)))))
-               (text-bottom (and row-offsets
+               (text-bottom (and text-lines
                                  (+ body-top header-height
                                     (* text-lines row-pixel-height))))
                (text-left (plist-get geometry :text-left))
