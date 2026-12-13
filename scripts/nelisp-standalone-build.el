@@ -54726,6 +54726,9 @@ dispatch arm in `nelisp-standalone--applyfn-dispatch-table'.")
                     ;; -ENOSYS on this target, and `make-directory' silently
                     ;; created nothing (v1.2.0 parity gap 4).
                     "CreateDirectoryW" "RemoveDirectoryW" "DeleteFileW"
+                    ;; `nl_os_win_chmod' (same windows case): backs
+                    ;; `nelisp--syscall-path-int' NR=90, i.e. `set-file-modes'.
+                    "SetFileAttributesW"
                     ;; Same-volume rename(82), including atomic replacement.
                     "MoveFileExW"
                     ;; Doc 213: `nl_os_nanosleep' (windows os-base-forms).
@@ -60790,12 +60793,29 @@ boundary (Doc 151 Phase B):
          (let* ((wpath (nl_win_utf8_wcs_dup cpath))
                 (ok (extern-call DeleteFileW wpath)))
            (if (= ok 0) (nl_os_win_errno) 0)))
+       ;; chmod(2) the way GNU Emacs does it on Windows (w32 `sys_chmod' via
+       ;; `_wchmod'): only the owner-write bit #o200 maps onto anything, the
+       ;; READONLY attribute (1).  Every other bit has no Win32 meaning and
+       ;; is ignored, so org-persist's #o700 and friends succeed.
+       (defun nl_os_win_chmod (cpath mode)
+         (let* ((wpath (nl_win_utf8_wcs_dup cpath))
+                (attrs (extern-call GetFileAttributesW wpath)))
+           (if (or (= attrs 4294967295) (= attrs -1)) (nl_os_win_errno)
+             ;; Integers only: RO and WANT are 0/1, and since they differ
+             ;; the new attributes are ATTRS +1 (set) or -1 (clear).
+             (let* ((ro (logand attrs 1))
+                    (want (if (= (logand mode 128) 0) 1 0)))
+               (if (= ro want) 0
+                 (let* ((new (if (= want 1) (+ attrs 1) (- attrs 1)))
+                        (ok (extern-call SetFileAttributesW wpath new)))
+                   (if (= ok 0) (nl_os_win_errno) 0)))))))
        (defun nl_os_syscall_path (nr cpath)
          (if (= nr 84) (nl_os_win_rmdir cpath)
            (if (= nr 87) (nl_os_win_unlink cpath) (- 0 38))))
        (defun nl_os_syscall_path_int (nr cpath iarg)
          (if (= nr 21) (nl_os_win_access cpath)
-           (if (= nr 83) (nl_os_win_mkdir cpath) (- 0 38))))
+           (if (= nr 83) (nl_os_win_mkdir cpath)
+             (if (= nr 90) (nl_os_win_chmod cpath iarg) (- 0 38)))))
        (defun nl_os_syscall_path2 (nr c1 c2)
          (if (= nr 82)
              ;; Adapt GNU fileio.c Frename_file's same-volume fast path and
