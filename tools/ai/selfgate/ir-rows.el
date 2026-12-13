@@ -903,6 +903,7 @@ defcustom and defun evaluation."
 
 (defun selfgate-run ()
   "Run the row named by SELFGATE_ROW for SELFGATE_N iterations."
+  ;; The dgf and dgp rows load their Dired fixtures via ir-ROW-row.el.
   (setq gc-cons-threshold most-positive-fixnum)
   (funcall (intern (concat "selfgate-" (getenv "SELFGATE_ROW")))
            (string-to-number (getenv "SELFGATE_N"))))

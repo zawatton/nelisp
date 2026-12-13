@@ -1779,6 +1779,13 @@ GNU subr.el: `defvar' followed by `make-variable-buffer-local'.
         ;; names the same bit pattern without going through `ash' at all.
         (ash (logand (ash value -1) most-positive-fixnum) (+ count 1))))))
 
+(defconst nelisp--regexp-quote-bytes
+  (let ((table (make-vector 128 nil)))
+    (dolist (byte '(?. ?* ?+ ?? ?\[ ?^ ?$ ?\\))
+      (aset table byte t))
+    table)
+  "ASCII characters that need a backslash in a literal regexp.")
+
 (defun regexp-quote (s)
   "Return a regexp that matches S literally."
   (nelisp--check-string s)
@@ -1790,8 +1797,7 @@ GNU subr.el: `defvar' followed by `make-variable-buffer-local'.
   (let ((i 0) (start 0) (n (length s)) (plain nil) chunks)
     (while (< i n)
       (let ((ch (aref s i)))
-        (when (or (eq ch ?.) (eq ch ?*) (eq ch ?+) (eq ch ??)
-                  (eq ch ?\[) (eq ch ?^) (eq ch ?$) (eq ch ?\\))
+        (when (and (< ch 128) (aref nelisp--regexp-quote-bytes ch))
           (unless plain (setq plain (substring-no-properties s)))
           (push (substring plain start i) chunks)
           (push "\\" chunks)
@@ -13971,13 +13977,14 @@ copy_properties: the right part gets its own copy of the plist."
                  (nelisp--tp-fix n)
                  (cons n (nelisp--tp-join rn old-right))))))))
 
-(defun nelisp--tp-cut (root k)
+(defun nelisp--tp-cut (root k &optional right-result)
   "Return ROOT with an interval boundary at offset K, as GNU split_interval_right
 does: the node containing K keeps its left part and a new node, carrying a copy of
 its plist, becomes its in-order successor.  That is a treap insertion: the new node
 is attached as a leaf (the left child of the leftmost node of the right subtree, or
 the right child when there is none), the totals on that path grow, and it rotates up
-while its priority beats its parent's.  Only the path to the node is touched."
+while its priority beats its parent's.  Only the path to the node is touched.
+If RIGHT-RESULT is a cons and a split occurs, store the new node in its car."
   (let ((n root) (b 0) (path nil) (found nil) (fs 0))
     (while (and n (null found))
       (let* ((l (aref n 0)) (lt (if l (aref l 4) 0)) (len (aref n 2)))
@@ -14012,6 +14019,7 @@ while its priority beats its parent's.  Only the path to the node is touched."
                 ((eq (aref g 0) p) (aset g 0 m))
                 (t (aset g 1 m)))
           (setq chain (cdr chain) p g))
+        (when right-result (setcar right-result m))
         root))))
 
 (defun nelisp--tp-find (n k)
@@ -14261,6 +14269,29 @@ overlap [S, E), one recursion and no callback per node (the put-text-property ca
             (setq nelisp--tp-changed t))))
       (nelisp--tp-add1 (aref n 1) (+ st len) s e key val))))
 
+(defun nelisp--tp-put-buffer-char (buffer root offset property value)
+  "Set PROPERTY to VALUE on one character at OFFSET in BUFFER's ROOT.
+Return non-nil if the property changed. OFFSET is already validated."
+  (let ((node nil) (start 0))
+    (nelisp--tp-locate root offset node start)
+    (let ((end (+ start (aref node 2)))
+          (old (nelisp--tp-pl-find (aref node 3) property)))
+      (unless (and old (eq (cadr old) value))
+        (let ((updated-root root))
+          (when (< start offset)
+            (let ((right (list nil)))
+              (setq updated-root (nelisp--tp-cut updated-root offset right)
+                    node (car right)
+                    old (nelisp--tp-pl-find (aref node 3) property))))
+          (when (< (1+ offset) end)
+            (setq updated-root (nelisp--tp-cut updated-root (1+ offset))))
+          (if old
+              (setcar (cdr old) value)
+            (aset node 3 (cons property (cons value (aref node 3)))))
+          (unless (eq root updated-root)
+            (nelisp--tp-set-intervals buffer updated-root))
+          t)))))
+
 (defun nelisp--tp-add (root s e props)
   "GNU add_text_properties_1 on the tree ROOT over [S, E), 0 <= S < E <= total.
 An interval is split at S or E only when it lacks some of PROPS (GNU splits
@@ -14486,14 +14517,20 @@ and SRC's are added where missing; otherwise SRC's plists replace them."
   "GNU copy_intervals: a fresh tree for offsets [A, B) of ROOT, plists copied,
 or nil where GNU answers no intervals."
   (when (and root (< a b))
-    (let* ((i (nelisp--tp-find root a)) (is nelisp--tp-fs))
-      (unless (and (null (aref i 3)) (< (+ (- a is) 1 (- b a)) (aref i 2)))
+    (let* ((i (nelisp--tp-find root a))
+           (end (+ nelisp--tp-fs (aref i 2)))
+           (plist (aref i 3)))
+      (cond
+       ((and (null plist) (< (1+ b) end)) nil)
+       ((<= b end)
+        (nelisp--tp-build (list (nelisp--tp-node (- b a) (copy-sequence plist)))))
+       (t
         (let ((nodes nil))
           (nelisp--tp-do-span (n st root a b stop)
             (push (nelisp--tp-node (- (min (+ st (aref n 2)) b) (max st a))
                                    (copy-sequence (aref n 3)))
                   nodes))
-          (nelisp--tp-build (nreverse nodes)))))))
+          (nelisp--tp-build (nreverse nodes))))))))
 
 (defun nelisp--tp-buffer-undo-runs (root start end replacing)
   "Return the underlying interval spans snapshot for undo on START..END.

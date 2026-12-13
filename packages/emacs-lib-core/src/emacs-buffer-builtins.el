@@ -2078,9 +2078,11 @@ CHANGE-CHECKED means preparation has already committed to notifying a change."
                         buffer start end operation payload value)))
          (root (nelisp-buffer-text-properties buffer))
          (put-p (eq operation 'put))
-         (result (nelisp--tp-apply-mutation
-                  (if put-p 'add operation) buffer root (1- start) (1- end)
-                  (if put-p (list payload value) payload) value)))
+         (result (if (and put-p root (= end (1+ start)))
+                     (nelisp--tp-put-buffer-char buffer root (1- start) payload value)
+                   (nelisp--tp-apply-mutation
+                    (if put-p 'add operation) buffer root (1- start) (1- end)
+                    (if put-p (list payload value) payload) value))))
     (when (or change-checked result)
       (when (and (not change-checked) root)
         (setq emacs-buffer-builtins--interval-insert-behind-hooks nil

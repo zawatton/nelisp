@@ -272,7 +272,12 @@ charset, width-table and default-coding operations.")
                     nemacs-runtime-dump-reinit--relocate
                     nemacs-runtime-dump-reinit--relocate-tree
                     nemacs-runtime-dump-reinit--relocate-load-path
-                    nemacs-runtime-dump-reinit))
+                    nemacs-runtime-dump-reinit
+                    ;; One-character property writes and the modified-state
+                    ;; calls around silent decoration run once per line.
+                    nelisp--tp-put-buffer-char
+                    files--buffer-modified-value files--set-buffer-modified-value
+                    buffer-modified-p restore-buffer-modified-p))
       (let* ((fn (symbol-function name))
              (body (and (fboundp 'nelisp--closure-cons)
                         (nthcdr 3 (nelisp--closure-cons fn))))

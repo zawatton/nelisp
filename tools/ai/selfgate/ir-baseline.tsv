@@ -193,3 +193,6 @@ vcd	1	681574000	window
 fcp	1	228959040	window
 dired-500	4	163963289	verify
 describe-variable	8	252365663	verify
+# One pass over 500 Dired file lines, measured on r128 (27e40c8c9).
+dgf	1	291899093	window
+dgp	1	116671458	window

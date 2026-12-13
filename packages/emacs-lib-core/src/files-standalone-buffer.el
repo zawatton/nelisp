@@ -381,12 +381,14 @@ nil by default or the empty string when PERIOD is non-nil."
            (lambda ()
              (funcall files--native-buffer-modified-p)))
         (funcall files--native-buffer-modified-p))
-    (if (files--buffer-tick-mode-p buffer)
-        (< (files--buffer-save-tick buffer)
-           (buffer-modified-tick (files--buffer-key buffer)))
-      (let ((cell (files--buffer-state-cell 'files--buffer-modified-flags
-                                            buffer)))
-        (if cell (cdr cell) files--buffer-modified-p)))))
+    (let ((key (files--buffer-key buffer)))
+      (if (and key (not files--native-buffer-modified-p)
+               (fboundp 'buffer-modified-tick))
+          (let ((saved (assq key files--buffer-save-ticks)))
+            (< (if saved (cdr saved) (files--buffer-initial-tick-value))
+               (buffer-modified-tick key)))
+        (let ((cell (and key (assq key files--buffer-modified-flags))))
+          (if cell (cdr cell) files--buffer-modified-p))))))
 
 (defun files--set-buffer-modified-value (flag &optional buffer)
   "Set BUFFER's fallback modified flag to FLAG."
@@ -399,22 +401,20 @@ nil by default or the empty string when PERIOD is non-nil."
            (lambda ()
              (funcall files--native-set-buffer-modified-p flag)))
         (funcall files--native-set-buffer-modified-p flag))
-    (when (files--buffer-tick-mode-p buffer)
-      (let ((tick (buffer-modified-tick (files--buffer-key buffer))))
-        (cond
-         ((not flag)
-          (files--set-buffer-state-cell 'files--buffer-save-ticks tick buffer))
-         ;; gnu562: without the native getter, `files--buffer-modified-value'
-         ;; in tick mode is this comparison; reuse TICK instead of
-         ;; computing it again (about 11 us per edit).
-         ((not (if (and files--native-buffer-modified-p
-                        (files--host-buffer-available-p))
-                   (files--buffer-modified-value buffer)
-                 (< (files--buffer-save-tick buffer) tick)))
-          (files--set-buffer-state-cell 'files--buffer-save-ticks
-                                        (1- tick) buffer)))))
-    (setq files--buffer-modified-p flag)
-    (files--set-buffer-state-cell 'files--buffer-modified-flags flag buffer)))
+    (let ((key (files--buffer-key buffer)))
+      (when (and key (not files--native-buffer-modified-p)
+                 (fboundp 'buffer-modified-tick))
+        (let* ((tick (buffer-modified-tick key))
+               (saved (assq key files--buffer-save-ticks)))
+          (when (or (not flag)
+                    (>= (if saved (cdr saved) (files--buffer-initial-tick-value))
+                        tick))
+            (let ((saved-tick (if flag (1- tick) tick)))
+              (if saved
+                  (setcdr saved saved-tick)
+                (push (cons key saved-tick) files--buffer-save-ticks))))))
+      (setq files--buffer-modified-p flag)
+      (files--set-buffer-state-cell 'files--buffer-modified-flags flag key))))
 
 (defun files--buffer-file-name (&optional buffer)
   "Return BUFFER's fallback visited file name."
