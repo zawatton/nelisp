@@ -1,0 +1,70 @@
+;;; child-frame-api.el --- Child frame public API regressions -*- lexical-binding: t; -*-
+(require 'ert)
+(require 'cl-lib)
+(require 'emacs-frame-builtins)
+(require 'emacs-cc-frame-1)
+(require 'emacs-window-builtins)
+(require 'nelisp-gui-frontend)
+
+(ert-deftest gui-child-frame/public-api-reports-independent-frame-state ()
+  (let* ((emacs-frame--registry nil)
+         (emacs-frame--selected nil)
+         (emacs-frame--focus nil)
+         (parent (emacs-frame--make :id 9001 :name "parent" :backend 'xcb
+                                    :width 80 :height 20))
+         (parent-window (emacs-window--make :id 9001 :leaf-p t
+                                            :buffer (get-buffer-create
+                                                     " *frame-api-parent* ")
+                                            :total-cols 80 :total-lines 20))
+         (child-window (emacs-window--make :id 9002 :leaf-p t
+                                           :buffer (get-buffer-create
+                                                    " *frame-api-child* ")
+                                           :total-cols 24 :total-lines 4))
+         (child (emacs-frame--make
+                 :id 9002 :name "child" :backend 'xcb :width 24 :height 4
+                 :pixel-width 290 :pixel-height 114 :left 120 :top 80
+                 :visible t
+                 :parameters `((parent-frame . ,parent)
+                               (no-accept-focus . t)
+                               (internal-border-width . 1)
+                               (child-frame-border-width . 1)
+                               (background-color . "light yellow"))
+                 :root-window child-window)))
+    (setf (emacs-frame-root-window parent) parent-window)
+    (setq emacs-frame--registry (list parent child)
+          emacs-frame--selected parent
+          emacs-frame--focus parent)
+    (cl-letf (((symbol-function 'framep)
+               #'emacs-frame-builtins--public-framep)
+              ((symbol-function 'frame-live-p)
+               #'emacs-frame-builtins--public-frame-live-p)
+              ((symbol-function 'frame-parameter)
+               #'emacs-frame-builtins--public-frame-parameter)
+              ((symbol-function 'frame-pixel-width)
+               #'emacs-frame-builtins--frame-pixel-width)
+              ((symbol-function 'frame-pixel-height)
+               #'emacs-frame-builtins--frame-pixel-height)
+              ((symbol-function 'frame-visible-p)
+               #'emacs-frame-builtins--frame-visible-p)
+              ((symbol-function 'frame-parent)
+               #'nelisp-gui-frontend--frame-parent)
+              ((symbol-function 'frame-position)
+               #'nelisp-gui-frontend--frame-position)
+              ((symbol-function 'frame-list) #'emacs-frame-frame-list)
+              ((symbol-function 'window-valid-p)
+               #'emacs-window-window-valid-p)
+              ((symbol-function 'window-frame)
+               #'emacs-frame-builtins--public-window-frame)
+              ((symbol-function 'selected-frame)
+               #'emacs-frame-selected-frame))
+      (should (eq (frame-parent child) parent))
+      (should (equal (frame-parameter child 'background-color) "light yellow"))
+      (should (equal (frame-position child) '(120 . 80)))
+      (should (= (frame-pixel-width child) 290))
+      (should (= (frame-pixel-height child) 114))
+      (should (frame-visible-p child))
+      (should (memq child (frame-list)))
+      (should (eq (window-frame child-window) child))
+      (should (eq (selected-frame) parent)))))
+
+(provide 'child-frame-api)

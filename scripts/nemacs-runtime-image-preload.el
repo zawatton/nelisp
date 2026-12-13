@@ -1666,8 +1666,10 @@ image startup."
   "Install the tab-bar height primitive."
   (unless (fboundp 'tab-bar-height)
     (fset 'tab-bar-height
-          #'(lambda (&optional frame)
-             (if (bound-and-true-p tab-bar-mode) 1 0))))
+          #'(lambda (&optional frame pixelwise)
+             (if (bound-and-true-p tab-bar-mode)
+                 (if pixelwise (frame-char-height frame) 1)
+               0))))
   t)
 
 (defun nemacs-runtime-image-preload--install-subr-x-core ()

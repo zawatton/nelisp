@@ -2422,7 +2422,8 @@ root evidence are bounded.")
   "Largest body, in cons cells, that is inlined.")
 
 (defconst nelisp-standalone--cold-inline-boundaries
-  '(nl_abi_fail nl_alloc_bytes_slow nl_alloc_large_fast m5_fx_watch_address_slow)
+  '(nl_abi_fail nl_alloc_bytes_slow nl_alloc_large_fast m5_fx_watch_address_slow
+    nl_str_checkpoint_invalidate)
   "Cold helpers retained as calls by every inliner.
 Duplicating error and allocation slow paths enlarges their hot callers'
 frames and code without improving the successful small-request path.")
@@ -14925,6 +14926,35 @@ argument (reachability + in-arena bounds checks).")
                                                            (wf_argval args 0)
                                                            (wf_argval args 1))
                                             (mut-str-finalize sb sb) sb)))
+    ((:lit "nelisp--sha256-raw") :word .
+     (let* ((s (wf_arg_ptr args 0)))
+       (if (= (m5_string_tag_p (sexp-tag s)) 1)
+           (let ((sb (alloc-bytes 32 8)))
+             (seq (m5_make_builder sb 64 1)
+                  (m5_sha256_raw sb s)
+                  (mut-str-finalize sb sb) sb))
+         (nl_abi_fail (bf_wrong_type_stringp s) 0))))
+    ;; (nelisp--pbkdf2-sha256 PASSWORD SALT ITERATIONS DKLEN): RFC 8018
+    ;; PBKDF2 with HMAC-SHA256, all in native code.  PASSWORD/SALT hash as
+    ;; their stored bytes (see `nelisp--sha256-raw').
+    ((:lit "nelisp--pbkdf2-sha256") :word .
+     (let* ((p (wf_arg_ptr args 0)) (s (wf_arg_ptr args 1))
+            (iw (wf_arg_word args 2)) (dw (wf_arg_word args 3)))
+       (if (= (m5_string_tag_p (sexp-tag p)) 0)
+           (nl_abi_fail (bf_wrong_type_stringp p) 0)
+         (if (= (m5_string_tag_p (sexp-tag s)) 0)
+             (nl_abi_fail (bf_wrong_type_stringp s) 0)
+           (if (= (nl_val_tag iw) 2)
+               (if (= (nl_val_tag dw) 2)
+                   (let* ((iters (nl_word_payload iw)) (dklen (nl_word_payload dw)))
+                     (if (or (< iters 1) (or (< dklen 1) (> dklen 1024)))
+                         (nl_abi_fail (bf_args_out_of_range iw dw) 0)
+                       (let ((sb (alloc-bytes 32 8)))
+                         (seq (m5_make_builder sb (+ dklen 32) 1)
+                              (m5_pbkdf2 sb p s iters dklen)
+                              (mut-str-finalize sb sb) sb))))
+                 (nl_abi_fail (bf_wrong_type_fixnump dw) 0))
+             (nl_abi_fail (bf_wrong_type_fixnump iw) 0))))))
 ;; A copy of tag-5 string ARG0 with A-Z lowered and every other byte
     ;; kept, so char positions are unchanged; nil for any other string.
     ;; `search-forward' folds ASCII case by searching such a copy.
@@ -20857,7 +20887,7 @@ the same way `nelisp_eval_call' already reaches into `reader-gc.o'."
                (ptr-write-u64 st 0 2)
                (while (< i len)
                  (ptr-write-u8 ptr i 0) (setq i (+ i 1)))
-               (nl_aref_cache_invalidate ptr)
+               (nl_aref_cache_invalidate ptr len)
                (nl_gc_mark_recorded_contexts) (nl_gc_mark_rootstack)
                (nl_gc_mark_thread_roots) (nl_gc_mark_symentry)
                (nl_mxcache_mark_all) (nl_fvcache_forget_all)
@@ -20871,7 +20901,7 @@ the same way `nelisp_eval_call' already reaches into `reader-gc.o'."
                3))))))
           (let* ((data (heap-read-u64 header 24)) (n (nl_string_nbytes header)) (i 0))
             (while (< i n) (ptr-write-u8 data i 0) (setq i (+ i 1)))
-            (nl_aref_cache_invalidate data)
+            (nl_aref_cache_invalidate data n)
             (ptr-write-u64 header 0 n) (ptr-write-u64 header 8 -1)
             (wf_dirty) 3))))
     ;; N2 clause 2: collect and copy a typed snapshot before Lisp constructs
@@ -33094,6 +33124,252 @@ bytes are written into a fresh 8-byte buffer instead."
              (msg (alloc-bytes padlen 1)))
         (seq (m5_sha_copy_ptr msg src len)
              (m5_sha256_run ms msg len padlen))))
+    ;; ---- Raw-digest SHA-256 and PBKDF2-HMAC-SHA256 (vault KDF lane).
+    ;; The hex-only `m5_sha256_run' costs ~23 us per block, dominated by
+    ;; ~3000 small calls (`m5_sha_add' normalises both operands) and by the
+    ;; heap-resident round variables.  The `m5_sha_f*' family below keeps
+    ;; every addend as a signed-or-unsigned 32-bit value congruent mod 2^32,
+    ;; sums them in int64 and reduces once per assigned word (`m5_mod32').
+    ;; Same integer model as above: bit-ops are int32 (results sign-extend),
+    ;; so only `m5_mod32' ever sees a value that must become unsigned, and
+    ;; no literal >= 2^31 reaches a bit-op or `ptr-write-u64'.
+    (defun m5_mod32 (s k32)
+      ;; S is congruent to the wanted value mod 2^32 and > -2^35.
+      (let* ((p (+ s 34359738368)))
+        (- p (* (/ p k32) k32))))
+    (defun m5_sha_fch (e f g) (logxor g (logand e (logxor f g))))
+    (defun m5_sha_fmaj (a b c) (logior (logand a b) (logand c (logior a b))))
+    (defun m5_sha_iv (hbuf)
+      (seq
+       (ptr-write-u64 (+ hbuf 0) 0 (m5_big 27145 58983))
+       (ptr-write-u64 (+ hbuf 8) 0 (m5_big 47975 44677))
+       (ptr-write-u64 (+ hbuf 16) 0 (m5_big 15470 62322))
+       (ptr-write-u64 (+ hbuf 24) 0 (m5_big 42319 62778))
+       (ptr-write-u64 (+ hbuf 32) 0 (m5_big 20750 21119))
+       (ptr-write-u64 (+ hbuf 40) 0 (m5_big 39685 26764))
+       (ptr-write-u64 (+ hbuf 48) 0 (m5_big 8067 55723))
+       (ptr-write-u64 (+ hbuf 56) 0 (m5_big 23520 52505))
+       0))
+    (defun m5_sha_state_copy (dst src)
+      (seq
+       (ptr-write-u64 (+ dst 0) 0 (heap-read-u64 (+ src 0) 0))
+       (ptr-write-u64 (+ dst 8) 0 (heap-read-u64 (+ src 8) 0))
+       (ptr-write-u64 (+ dst 16) 0 (heap-read-u64 (+ src 16) 0))
+       (ptr-write-u64 (+ dst 24) 0 (heap-read-u64 (+ src 24) 0))
+       (ptr-write-u64 (+ dst 32) 0 (heap-read-u64 (+ src 32) 0))
+       (ptr-write-u64 (+ dst 40) 0 (heap-read-u64 (+ src 40) 0))
+       (ptr-write-u64 (+ dst 48) 0 (heap-read-u64 (+ src 48) 0))
+       (ptr-write-u64 (+ dst 56) 0 (heap-read-u64 (+ src 56) 0))
+       0))
+    ;; One compression.  W[0..15] must already sit in WBUF; HBUF is the
+    ;; chaining state, updated in place.  W[0..15] is left untouched.
+    (defun m5_sha_fblock (hbuf kbuf wbuf)
+      (let* ((k32 (m5_big 65536 0)) (i 16))
+        (seq
+         (while (< i 64)
+           (seq
+            (ptr-write-u64 (+ wbuf (* i 8)) 0
+              (m5_mod32 (+ (+ (m5_sha_s1 (heap-read-u64 (+ wbuf (* (- i 2) 8)) 0))
+                              (heap-read-u64 (+ wbuf (* (- i 7) 8)) 0))
+                           (+ (m5_sha_s0 (heap-read-u64 (+ wbuf (* (- i 15) 8)) 0))
+                              (heap-read-u64 (+ wbuf (* (- i 16) 8)) 0)))
+                        k32))
+            (setq i (+ i 1))))
+         (let* ((a (heap-read-u64 hbuf 0)) (b (heap-read-u64 (+ hbuf 8) 0))
+                (c (heap-read-u64 (+ hbuf 16) 0)) (d (heap-read-u64 (+ hbuf 24) 0))
+                (e (heap-read-u64 (+ hbuf 32) 0)) (f (heap-read-u64 (+ hbuf 40) 0))
+                (g (heap-read-u64 (+ hbuf 48) 0)) (h (heap-read-u64 (+ hbuf 56) 0))
+                (j 0))
+           (seq
+            (while (< j 64)
+              (let* ((t1 (+ (+ (+ h (m5_sha_bs1 e)) (+ (m5_sha_fch e f g) (heap-read-u64 (+ kbuf (* j 8)) 0)))
+                            (heap-read-u64 (+ wbuf (* j 8)) 0)))
+                     (t2 (+ (m5_sha_bs0 a) (m5_sha_fmaj a b c))))
+                (seq (setq h g) (setq g f) (setq f e) (setq e (m5_mod32 (+ d t1) k32))
+                     (setq d c) (setq c b) (setq b a) (setq a (m5_mod32 (+ t1 t2) k32))
+                     (setq j (+ j 1)))))
+            (ptr-write-u64 hbuf 0 (m5_mod32 (+ (heap-read-u64 hbuf 0) a) k32))
+            (ptr-write-u64 (+ hbuf 8) 0 (m5_mod32 (+ (heap-read-u64 (+ hbuf 8) 0) b) k32))
+            (ptr-write-u64 (+ hbuf 16) 0 (m5_mod32 (+ (heap-read-u64 (+ hbuf 16) 0) c) k32))
+            (ptr-write-u64 (+ hbuf 24) 0 (m5_mod32 (+ (heap-read-u64 (+ hbuf 24) 0) d) k32))
+            (ptr-write-u64 (+ hbuf 32) 0 (m5_mod32 (+ (heap-read-u64 (+ hbuf 32) 0) e) k32))
+            (ptr-write-u64 (+ hbuf 40) 0 (m5_mod32 (+ (heap-read-u64 (+ hbuf 40) 0) f) k32))
+            (ptr-write-u64 (+ hbuf 48) 0 (m5_mod32 (+ (heap-read-u64 (+ hbuf 48) 0) g) k32))
+            (ptr-write-u64 (+ hbuf 56) 0 (m5_mod32 (+ (heap-read-u64 (+ hbuf 56) 0) h) k32))
+            0)))))
+    ;; Append the SHA padding after LEN message bytes of MSG (PADLEN bytes
+    ;; allocated).  BITLEN is the total hashed bit count, which exceeds
+    ;; 8*LEN for an HMAC message behind a 64-byte key block.
+    (defun m5_sha_pad (msg len padlen bitlen)
+      (seq
+       (ptr-write-u8 msg len 128)
+       (m5_sha_zero msg (+ len 1) (- padlen 8))
+       (ptr-write-u8 msg (- padlen 8) (logand (/ bitlen 72057594037927936) 255))
+       (ptr-write-u8 msg (- padlen 7) (logand (/ bitlen 281474976710656) 255))
+       (ptr-write-u8 msg (- padlen 6) (logand (/ bitlen 1099511627776) 255))
+       (ptr-write-u8 msg (- padlen 5) (logand (/ bitlen 4294967296) 255))
+       (ptr-write-u8 msg (- padlen 4) (logand (/ bitlen 16777216) 255))
+       (ptr-write-u8 msg (- padlen 3) (logand (/ bitlen 65536) 255))
+       (ptr-write-u8 msg (- padlen 2) (logand (/ bitlen 256) 255))
+       (ptr-write-u8 msg (- padlen 1) (logand bitlen 255))
+       0))
+    ;; Compress every 64-byte block of padded MSG into HBUF (state in place).
+    (defun m5_sha_run_blocks (hbuf kbuf wbuf msg padlen)
+      (let* ((blk 0))
+        (seq
+         (while (< blk padlen)
+           (seq (m5_sha_fill_w_lo wbuf msg blk 0)
+                (m5_sha_fblock hbuf kbuf wbuf)
+                (setq blk (+ blk 64))))
+         0)))
+    ;; Push the first N bytes (N <= 32) of the big-endian state TBUF.
+    (defun m5_sha_emit_bytes (sb tbuf n)
+      (let* ((j 0))
+        (seq
+         (while (< j n)
+           (let* ((w (heap-read-u64 (+ tbuf (* (/ j 4) 8)) 0))
+                  (r (- j (* (/ j 4) 4)))
+                  (div (if (= r 0) 16777216 (if (= r 1) 65536 (if (= r 2) 256 1)))))
+             (seq (mut-str-push-byte sb (logand (/ w div) 255))
+                  (setq j (+ j 1)))))
+         0)))
+    ;; Write the first 32 state bytes to the raw buffer DST.
+    (defun m5_sha_state_to_ptr (dst hbuf)
+      (let* ((j 0))
+        (seq
+         (while (< j 32)
+           (let* ((w (heap-read-u64 (+ hbuf (* (/ j 4) 8)) 0))
+                  (r (- j (* (/ j 4) 4)))
+                  (div (if (= r 0) 16777216 (if (= r 1) 65536 (if (= r 2) 256 1)))))
+             (seq (ptr-write-u8 dst j (logand (/ w div) 255))
+                  (setq j (+ j 1)))))
+         0)))
+    ;; Raw SHA-256 of string HAY's stored bytes (unibyte: its bytes;
+    ;; multibyte: its internal UTF-8) pushed as 32 bytes onto builder MS.
+    (defun m5_sha256_raw (ms hay)
+      (let* ((len (m5_strlen hay))
+             (padlen (* (+ (/ (+ len 8) 64) 1) 64))
+             (msg (alloc-bytes padlen 1))
+             (kbuf (alloc-bytes 512 8))
+             (wbuf (alloc-bytes 512 8))
+             (hbuf (alloc-bytes 64 8)))
+        (seq (m5_sha_copy msg hay 0 len)
+             (m5_sha_pad msg len padlen (* len 8))
+             (m5_sha_init_k kbuf)
+             (m5_sha_iv hbuf)
+             (m5_sha_run_blocks hbuf kbuf wbuf msg padlen)
+             (m5_sha_emit_bytes ms hbuf 32))))
+    ;; Copy the 8 state words of HBUF into W[0..7] and pad W[8..15] for a
+    ;; 96-byte total (64-byte key block + 32-byte message).
+    (defun m5_pbkdf2_load_w (hbuf wbuf)
+      (let* ((j 0))
+        (seq
+         (while (< j 8)
+           (seq (ptr-write-u64 (+ wbuf (* j 8)) 0 (heap-read-u64 (+ hbuf (* j 8)) 0))
+                (setq j (+ j 1))))
+         (ptr-write-u64 (+ wbuf 64) 0 (m5_big 32768 0))
+         (ptr-write-u64 (+ wbuf 72) 0 0)
+         (ptr-write-u64 (+ wbuf 80) 0 0)
+         (ptr-write-u64 (+ wbuf 88) 0 0)
+         (ptr-write-u64 (+ wbuf 96) 0 0)
+         (ptr-write-u64 (+ wbuf 104) 0 0)
+         (ptr-write-u64 (+ wbuf 112) 0 0)
+         (ptr-write-u64 (+ wbuf 120) 0 768)
+         0)))
+    ;; HBUF <- outer HMAC hash of the inner digest held in HBUF.
+    (defun m5_pbkdf2_outer (hbuf kbuf wbuf ostate)
+      (seq (m5_pbkdf2_load_w hbuf wbuf)
+           (m5_sha_state_copy hbuf ostate)
+           (m5_sha_fblock hbuf kbuf wbuf)
+           0))
+    ;; One HMAC iteration on a 32-byte message held as words in HBUF.
+    (defun m5_pbkdf2_step (hbuf kbuf wbuf istate ostate)
+      (seq (m5_pbkdf2_load_w hbuf wbuf)
+           (m5_sha_state_copy hbuf istate)
+           (m5_sha_fblock hbuf kbuf wbuf)
+           (m5_pbkdf2_outer hbuf kbuf wbuf ostate)
+           0))
+    ;; State after compressing the 64-byte block BLK64 (key xor PAD) from IV.
+    (defun m5_pbkdf2_keystate (dst hbuf kbuf wbuf keyblk blk64 padbyte)
+      (let* ((j 0))
+        (seq
+         (while (< j 64)
+           (seq (ptr-write-u8 blk64 j (logxor (heap-read-u8 keyblk j) padbyte))
+                (setq j (+ j 1))))
+         (m5_sha_iv hbuf)
+         (m5_sha_fill_w_lo wbuf blk64 0 0)
+         (m5_sha_fblock hbuf kbuf wbuf)
+         (m5_sha_state_copy dst hbuf)
+         0)))
+    (defun m5_pbkdf2_xor_into (tbuf hbuf)
+      (let* ((j 0))
+        (seq
+         (while (< j 8)
+           (seq (ptr-write-u64 (+ tbuf (* j 8)) 0
+                  (m5_u (logxor (heap-read-u64 (+ tbuf (* j 8)) 0)
+                                (heap-read-u64 (+ hbuf (* j 8)) 0))))
+                (setq j (+ j 1))))
+         0)))
+    ;; Derive the ipad/opad chaining states of key PW into ISTATE/OSTATE.
+    (defun m5_pbkdf2_setup (pw plen istate ostate hbuf kbuf wbuf)
+      (let* ((ppad (* (+ (/ (+ plen 8) 64) 1) 64))
+             (keyblk (alloc-bytes 64 1))
+             (blk64 (alloc-bytes 64 1))
+             (pmsg (alloc-bytes ppad 1)))
+        (seq
+         (m5_sha_zero keyblk 0 64)
+         (if (> plen 64)
+             (seq (m5_sha_copy pmsg pw 0 plen)
+                  (m5_sha_pad pmsg plen ppad (* plen 8))
+                  (m5_sha_iv hbuf)
+                  (m5_sha_run_blocks hbuf kbuf wbuf pmsg ppad)
+                  (m5_sha_state_to_ptr keyblk hbuf))
+           (m5_sha_copy keyblk pw 0 plen))
+         (m5_pbkdf2_keystate istate hbuf kbuf wbuf keyblk blk64 54)
+         (m5_pbkdf2_keystate ostate hbuf kbuf wbuf keyblk blk64 92)
+         0)))
+    ;; T_BI into TBUF: U1 over MSG2 (salt || INT(BI)), then ITERS-1 chained
+    ;; iterations xored in.
+    (defun m5_pbkdf2_block (ctx msg2 padlen2 slen bi iters)
+      (let* ((it 1) (kbuf ctx) (wbuf (+ ctx 512)) (hbuf (+ ctx 1024))
+             (istate (+ ctx 1088)) (ostate (+ ctx 1152)) (tbuf (+ ctx 1216)))
+        (seq
+         (ptr-write-u8 msg2 slen (logand (/ bi 16777216) 255))
+         (ptr-write-u8 msg2 (+ slen 1) (logand (/ bi 65536) 255))
+         (ptr-write-u8 msg2 (+ slen 2) (logand (/ bi 256) 255))
+         (ptr-write-u8 msg2 (+ slen 3) (logand bi 255))
+         (m5_sha_state_copy hbuf istate)
+         (m5_sha_run_blocks hbuf kbuf wbuf msg2 padlen2)
+         (m5_pbkdf2_outer hbuf kbuf wbuf ostate)
+         (m5_sha_state_copy tbuf hbuf)
+         (while (< it iters)
+           (seq (m5_pbkdf2_step hbuf kbuf wbuf istate ostate)
+                (m5_pbkdf2_xor_into tbuf hbuf)
+                (setq it (+ it 1))))
+         0)))
+    ;; PBKDF2-HMAC-SHA256 (RFC 8018 5.2): DKLEN bytes pushed onto builder SB.
+    (defun m5_pbkdf2 (sb pw salt iters dklen)
+      (let* ((plen (m5_strlen pw))
+             (slen (m5_strlen salt))
+             (padlen2 (* (+ (/ (+ slen 12) 64) 1) 64))
+             (ctx (alloc-bytes 1280 8))
+             (kbuf ctx) (wbuf (+ ctx 512)) (hbuf (+ ctx 1024))
+             (istate (+ ctx 1088)) (ostate (+ ctx 1152)) (tbuf (+ ctx 1216))
+             (msg2 (alloc-bytes padlen2 1))
+             (nblocks (/ (+ dklen 31) 32))
+             (bi 1) (remaining dklen))
+        (seq
+         (m5_sha_init_k kbuf)
+         (m5_pbkdf2_setup pw plen istate ostate hbuf kbuf wbuf)
+         (m5_sha_copy msg2 salt 0 slen)
+         (m5_sha_pad msg2 (+ slen 4) padlen2 (* (+ 64 (+ slen 4)) 8))
+         (while (< bi (+ nblocks 1))
+           (seq
+            (m5_pbkdf2_block ctx msg2 padlen2 slen bi iters)
+            (m5_sha_emit_bytes sb tbuf (if (< remaining 32) remaining 32))
+            (setq remaining (- remaining 32))
+            (setq bi (+ bi 1))))
+         0)))
     ;; Raw unibyte bytes and ordinary internal UTF-8 are already in the
     ;; encoding used by MD5. Return nil for escaped eight-bit characters;
     ;; the Lisp caller uses the coding system for those uncommon strings.
@@ -36371,12 +36647,15 @@ bytes are written into a fresh 8-byte buffer instead."
     ;; and char count cannot change, so it must NOT invalidate.)
     (defun nl_str_checkpoint_slot (i)
       (+ (data-addr nl_str_checkpoint_table) (* i 40)))
-    (defun nl_aref_cache_invalidate (bufptr)
-      (let* ((slot (nl_aref_cache_slot bufptr))
-             (index (nl_str_checkpoint_slot (mod (/ bufptr 8) 8))))
+    (defun nl_str_checkpoint_invalidate (bufptr)
+      (let* ((slot (nl_str_checkpoint_slot (mod (/ bufptr 8) 8))))
+        (if (= (heap-read-u64 slot 0) bufptr) (ptr-write-u64 slot 0 0) 0)))
+    (defun nl_aref_cache_invalidate (bufptr nb)
+      (let* ((slot (nl_aref_cache_slot bufptr)))
         (seq
          (if (= (heap-read-u64 slot 0) bufptr) (ptr-write-u64 slot 0 0) 0)
-         (if (= (heap-read-u64 index 0) bufptr) (ptr-write-u64 index 0 0) 0))))
+         ;; A short backing store cannot contain even one checkpoint.
+         (if (>= nb 256) (nl_str_checkpoint_invalidate bufptr) 0))))
     ;; GNU `SCHARS': char count of a tag-5 Str, cached in the same row as
     ;; the char<->byte cursor (nb word: low 32 bits = byte length, high 32
     ;; bits = char count + 1, 0 = unknown).  Strings below 64 bytes skip
@@ -36433,7 +36712,7 @@ bytes are written into a fresh 8-byte buffer instead."
     ;; Row layout: buffer pointer, byte length, high-water checkpoint,
     ;; external storage address, storage capacity in bytes.
     (defun nl_str_checkpoint_offset (sx bufptr nb target)
-      (if (or (> nb 2147483647)
+      (if (or (< nb 256) (> nb 2147483647)
               (= (heap-read-u64 (data-addr nl_thread_parallel_ctx) 16) 1))
           (nl_u8_cidx_byte_bounded_incl sx 0 nb 0 target)
         (let* ((slot (nl_str_checkpoint_slot (mod (/ bufptr 8) 8)))
@@ -40323,14 +40602,15 @@ bytes are written into a fresh 8-byte buffer instead."
     ;; Doc 215 builtin word ABI: bf_aset_unibyte_string_w returns the result WORD (0 = signal stashed); bf_aset_unibyte_string keeps the (rc, OUT) ABI.
     (defun bf_aset_unibyte_string_status (arr idx idx-slot val)
       (if (= (nl_word_tag64 val) 2)
-          (let* ((cp (nl_word_payload val)))
+          (let* ((cp (nl_word_payload val))
+                 (nb (bf_str_len arr)))
             (if (if (< cp 0) 1 (if (> cp 4194303) 1 0))
                 (bf_wrong_type_characterp val)
-              (if (if (< idx 0) 1 (if (< idx (bf_str_len arr)) 0 1))
+              (if (if (< idx 0) 1 (if (< idx nb) 0 1))
                   (bf_args_out_of_range arr idx-slot)
                 (if (> cp 255)
                     (seq (bf_aset_fixed_width_rejected_w 0) 1)
-                  (seq (nl_aref_cache_invalidate (bf_str_ptr arr))
+                  (seq (nl_aref_cache_invalidate (bf_str_ptr arr) nb)
                        (bf_aset_string_write_status arr idx val))))))
         (bf_wrong_type_characterp val)))
     (defun bf_aset_unibyte_string_w (arr idx idx-slot val _pad)
@@ -47331,7 +47611,7 @@ backtrace printer needed `m5_prin1' and its own transitive closure.")
       nelisp--native-callsite-symbol-addr
       nelisp--native-runtime-symbol-addr nelisp--native-subr-arity
       nelisp--native-subr-live-count nelisp--native-symbol-addr nelisp--record-expand
-      nelisp--push-captured nelisp--repr nelisp--set-use-elisp-apply nelisp--sha256 nelisp--md5-bytes
+      nelisp--push-captured nelisp--repr nelisp--set-use-elisp-apply nelisp--sha256 nelisp--sha256-raw nelisp--md5-bytes
       nelisp--symbol-global-cell-p nelisp--syscall-lstat-buf nelisp--syscall-readlink
       nelisp--syscall-stat-buf nelisp--syscall-unshare nelisp--write-stderr-line
       nelisp--write-stdout-bytes nelisp-process-close-stdin
@@ -47409,7 +47689,7 @@ backtrace printer needed `m5_prin1' and its own transitive closure.")
     ((3 . 6)
       nelisp--native-subr-create)
     ((4 . 4)
-      nelisp--native-pin-copy-v2 nelisp--base64-encode nelisp--bv-binop nelisp--bv-count)
+      nelisp--pbkdf2-sha256 nelisp--native-pin-copy-v2 nelisp--base64-encode nelisp--bv-binop nelisp--bv-count)
     ((4 . many)
       make-byte-code)
     ((5 . 5)
@@ -49560,9 +49840,9 @@ POSIX-style child-fd setup step (see
 fork -> setup_child_fds -> execve -> wait4 body unchanged.  Windows targets
 (feat/windows-spawn) return a CreateProcessW -> WaitForSingleObject ->
 GetExitCodeProcess -> CloseHandle spawn-model implementation instead, since
-Windows has no fork().  Both variants support the synchronous call shape
-`(call-process PROGRAM nil DESTINATION nil ARG...)' with DESTINATION = nil
-(discard), a plain string path, or `(:file LOGFILE)'.  The separate
+Windows has no fork().  Both variants accept the Lisp facade's redirection
+vector as well as the legacy nil, string path and `(:file LOGFILE)'
+destinations.  The separate
 `nelisp-standalone--fileio-process-async-forms' supplies the complete
 CreatePipe/CreateProcessW lifecycle on windows-x86_64; windows-aarch64 keeps
 those async names unsupported."
@@ -49748,67 +50028,74 @@ those async names unsupported."
                       1073741824 3 sa 2 128 0))
        ;; Doc 215 word ABI: result WORD, 0 after the signal is stashed.
     (defun nl_bi_process_call_process_w (args _pad)
-      (if (and (= (sexp-tag (wf_arg_ptr args 2)) 8)
-               (= (vector-len (wf_arg_ptr args 2)) 4)
-               (= (nl_bi_process_redirection_marker_p
-                   (vector-ref-ptr (wf_arg_ptr args 2) 0)) 1))
-          (wf_write_int_w 0 1)
+      (let* ((program_sx (wf_arg_ptr args 0))
+             (infile_sx (wf_arg_ptr args 1))
+             (destination_sx (wf_arg_ptr args 2))
+             (arglst (nl_bi_process_drop args 4))
+             (redirectp (and (= (sexp-tag destination_sx) 8)
+                             (= (vector-len destination_sx) 4)
+                             (= (nl_bi_process_redirection_marker_p
+                                 (vector-ref-ptr destination_sx 0)) 1)))
+             (stdout_sx (if redirectp (vector-ref-ptr destination_sx 1)
+                          destination_sx))
+             (stderr_sx (if redirectp (vector-ref-ptr destination_sx 2) 0))
+             (cwd_sx (if redirectp (vector-ref-ptr destination_sx 3) 0))
+             (merge_stderr (if redirectp (= (sexp-tag stderr_sx) 1) 1))
+             (sa (nl_win_inheritable_sa))
+             (in_handle
+              (if redirectp
+                  ;; GENERIC_READ, FILE_SHARE_READ|WRITE, OPEN_EXISTING.
+                  (extern-call CreateFileW
+                               (nl_win_utf8_wcs_dup (nl_win_dest_cpath infile_sx))
+                               2147483648 3 sa 3 128 0)
+                (extern-call GetStdHandle 4294967286)))
+             (out_handle (nl_win_open_write_inheritable
+                          (nl_win_dest_cpath stdout_sx) sa))
+             (err_handle (if merge_stderr out_handle
+                           (nl_win_open_write_inheritable
+                            (nl_win_dest_cpath stderr_sx) sa)))
+             (exit_code 1))
         (seq
-         (let* ((program_sx (wf_arg_ptr args 0))
-                (destination_sx (wf_arg_ptr args 2))
-                (arglst (nl_bi_process_drop args 4))
-                (sa (nl_win_inheritable_sa))
-                (out_handle (nl_win_open_write_inheritable
-                             (nl_win_dest_cpath destination_sx) sa))
-                (cmdline (nl_win_cmdline_valloc
-                          (nl_win_utf8_wcs_dup
-                           (nl_win_build_cmdline program_sx arglst))))
-                (in_handle (extern-call GetStdHandle 4294967286))
-                (si (nl_win_valloc 104))
-                (pi (nl_win_valloc 24))
-                (created 0))
-           (seq
-            ;; `sa' is only needed across the `CreateFileW' call above.
-            (extern-call VirtualFree sa 0 32768)
-            (if (< out_handle 0)
-                (seq
-                 (extern-call VirtualFree si 0 32768)
-                 (extern-call VirtualFree pi 0 32768)
-                 (wf_write_int_w 0 1))
-              (seq
-              (ptr-write-u32 si 0 104)          ; STARTUPINFOW.cb
-              (ptr-write-u32 si 60 256)         ; dwFlags = STARTF_USESTDHANDLES
-              (ptr-write-u64 si 80 in_handle)   ; hStdInput
-              (ptr-write-u64 si 88 out_handle)  ; hStdOutput
-              (ptr-write-u64 si 96 out_handle)  ; hStdError
-              (setq created
-                    (extern-call CreateProcessW
-                                 0 cmdline 0 0 1 0 0 0 si pi))
-              ;; The dedicated writable buffer is only needed across the
-              ;; CreateProcessW call itself; release it (MEM_RELEASE).
-              (extern-call VirtualFree cmdline 0 32768)
-              (extern-call VirtualFree si 0 32768)
-              (if (= created 0)
-                  (seq
-                   (extern-call VirtualFree pi 0 32768)
-                   (extern-call CloseHandle out_handle)
-                   (wf_write_int_w 0 1))
-                (seq
-                 (extern-call CloseHandle (heap-read-u64 pi 8)) ; hThread
-                 (extern-call WaitForSingleObject
-                              (heap-read-u64 pi 0) 4294967295)  ; INFINITE
-                 (let* ((proc_handle (heap-read-u64 pi 0))
-                        (code_slot (nl_win_valloc 8)))
-                   (seq
-                    (extern-call GetExitCodeProcess proc_handle code_slot)
-                    (extern-call VirtualFree pi 0 32768)
-                    (extern-call CloseHandle proc_handle)
-                    (extern-call CloseHandle out_handle)
-                    (let* ((exit_code (heap-read-u32 code_slot 0)))
-                      (seq
-                       (extern-call VirtualFree code_slot 0 32768)
-                       (wf_write_int_w 0 exit_code)))))))))))
-        )))
+         (extern-call VirtualFree sa 0 32768)
+         (if (and (>= out_handle 0) (>= err_handle 0)
+                  (if redirectp (>= in_handle 0) 1))
+             (let* ((cmdline (nl_win_cmdline_valloc
+                              (nl_win_utf8_wcs_dup
+                               (nl_win_build_cmdline program_sx arglst))))
+                    (cwd (if (= (nl_bi_process_string_sx_p cwd_sx) 1)
+                             (nl_win_utf8_wcs_dup (nl_bi_make_cpath cwd_sx)) 0))
+                    (si (nl_win_valloc 104))
+                    (pi (nl_win_valloc 24))
+                    (created 0))
+               (seq
+                (ptr-write-u32 si 0 104)          ; STARTUPINFOW.cb
+                (ptr-write-u32 si 60 256)         ; dwFlags = STARTF_USESTDHANDLES
+                (ptr-write-u64 si 80 in_handle)   ; hStdInput
+                (ptr-write-u64 si 88 out_handle)  ; hStdOutput
+                (ptr-write-u64 si 96 err_handle)  ; hStdError
+                (setq created (extern-call CreateProcessW
+                                           0 cmdline 0 0 1 0 0 cwd si pi))
+                (extern-call VirtualFree cmdline 0 32768)
+                (extern-call VirtualFree si 0 32768)
+                (if (= created 0) 0
+                  (let* ((proc_handle (heap-read-u64 pi 0))
+                         (code_slot (nl_win_valloc 8)))
+                    (seq
+                     (extern-call CloseHandle (heap-read-u64 pi 8)) ; hThread
+                     (if (and (= (extern-call WaitForSingleObject
+                                              proc_handle 4294967295) 0)
+                              (/= (extern-call GetExitCodeProcess
+                                               proc_handle code_slot) 0))
+                         (setq exit_code (heap-read-u32 code_slot 0)) 0)
+                     (extern-call VirtualFree code_slot 0 32768)
+                     (extern-call CloseHandle proc_handle))))
+                (extern-call VirtualFree pi 0 32768)))
+           0)
+         (if (and redirectp (>= in_handle 0)) (extern-call CloseHandle in_handle) 0)
+         (if (>= out_handle 0) (extern-call CloseHandle out_handle) 0)
+         (if (and (= merge_stderr 0) (>= err_handle 0))
+             (extern-call CloseHandle err_handle) 0)
+         (wf_write_int_w 0 exit_code))))
     (defun nl_bi_process_call_process (args out)
       (nl_abi_word_to_rc (nl_bi_process_call_process_w args 0) out))))
     (_
@@ -54677,7 +54964,7 @@ value (matches the binary's M8 read+eval-loop driver)."
     "string-as-unibyte" "string-to-unibyte" "string-make-unibyte"
     "string-as-multibyte" "string-to-multibyte" "string-make-multibyte"
     "char-to-string" "string-to-char" "number-to-string" "string-to-number" "format"
-    "nelisp--repr" "nelisp--json-encode" "nelisp--sha256" "nelisp--md5-bytes" "nelisp--sha256-bytes" "nelisp--string-search" "nelisp--string-search-chars" "nelisp--rx-exec" "nelisp--ascii-downcase" "nelisp--casify-fast" "nelisp--string-width-fast" "nelisp--base64-encode" "nelisp--base64-decode" "nelisp--fx-run" "nelisp--arena-stats" "nelisp--gc-pressure" "garbage-collect"
+    "nelisp--repr" "nelisp--json-encode" "nelisp--sha256" "nelisp--sha256-raw" "nelisp--pbkdf2-sha256" "nelisp--md5-bytes" "nelisp--sha256-bytes" "nelisp--string-search" "nelisp--string-search-chars" "nelisp--rx-exec" "nelisp--ascii-downcase" "nelisp--casify-fast" "nelisp--string-width-fast" "nelisp--base64-encode" "nelisp--base64-decode" "nelisp--fx-run" "nelisp--arena-stats" "nelisp--gc-pressure" "garbage-collect"
     "nelisp--fmt-float" "nelisp--clear-string-bytes" "nelisp--string-mark-intervals" "nelisp--native-substring" "nelisp--native-format" "nelisp--equal-leaf" "nelisp--build-digest"
     "nelisp--debug-switch" "nelisp--gc-diag" "nelisp--arena-force-grow-smoke" "nelisp--size-census" "nelisp--arena-walk-verify"
     "nelisp--alloc-check-report"
@@ -57607,7 +57894,6 @@ mappings, pending foreign frees and loader TLS state are discarded.")
          (sexp-write-str-lit ,src
                              ,(if (eq (nelisp-standalone-arena-rewrite-target) 'windows-x86_64)
                                   (concat nelisp-standalone--cold-boot-reinit-source
-                                          "(setq temporary-file-directory (or (getenv \"TEMP\") (getenv \"TMP\") default-directory))\n"
                                           "(dolist (name '(nelisp-native-windows-directory-handles nelisp-native-cache--addresses nelisp-native-cache--gccjit-handles)) (when (boundp name) (set name nil)))\n"
                                           "(setq user-emacs-directory (concat (or (getenv \"APPDATA\") (getenv \"USERPROFILE\") default-directory) \"/.emacs.d/\"))\n")
                                 nelisp-standalone--cold-boot-reinit-source))
@@ -80139,12 +80425,13 @@ retains the checkout default. Application outputs still go to OUTPUT."
               (if (= b (m5_rx_w pp (+ apc 1))) 1
                 (if (= b (m5_rx_w pp (+ apc 2))) 1
                   (if (>= b 128)
-                      ;; Default folding gives these literals just one
-                      ;; non-ASCII partner each. Only its UTF-8 lead byte
-                      ;; needs the portable matcher.
-                      (if (if (= b 226) (= (m5_rx_w pp (+ apc 1)) 107)
-                            (if (= b 197) (= (m5_rx_w pp (+ apc 1)) 115) 0))
-                          -1 0)
+                      ;; Only KELVIN SIGN and LONG S can fold to these
+                      ;; literals. Check their lead byte in the decline arm.
+                      (if (= (m5_rx_w pp (+ apc 1)) 107)
+                          (if (= b 226) -1 0)
+                        (if (= (m5_rx_w pp (+ apc 1)) 115)
+                            (if (= b 197) -1 0)
+                          0))
                     0)))
             (if (= op 3) (if (= b 10) 0 (if (>= b 128) -1 1))
               (if (>= b 128)
