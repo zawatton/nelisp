@@ -1,0 +1,22 @@
+Orgfast study — partial self-gate record, not for merge
+status: FAIL
+tree: 73d498cd5b85f032936f4fa350afdbb2d6a422f6
+commit: 0322c5f322ee55273065e327cc15180bf0eb38a1
+base: d2e49e537e27915b5035ec220f70329f7c146d59
+date: 2026-12-13T02:03Z
+Static r127 reader, Linux x86-64, GNU Emacs 31.1.
+Captured output from tools/ai/lane-selfgate.sh origin/lane/speed-base-r127
+ok vendor
+ok rust
+ok pins
+ok goldens (0 checked with GNU Emacs 31.1)
+FAIL par: rows failing that pass on the base: par-comp-limple-unit par-comp-subr-x-census par-native-comp-async-responsive par-native-comp-jit-redefinition par-native-comp-load-swap par-process-environment par-process-spawn
+ROWS=440 MATCH=430
+
+The run stopped after parity. Bare, size, unsafe and Ir results are unavailable.
+This is a manual record of the failed run, not a completed lane receipt.
+The static native compiler probe reported nl-ffi-unavailable for dlopen.
+No runtime or vendor change is part of this study.
+Independent comparison of normalized full GNU and NL reuse trees passed for both journals.
+d17fce5fbd53b96b84c564ee06290f125ead919f97fccdb8f1c1a724e75cae19  /tmp/final-ja3000
+67179554ce664dc543253fad4d67f2bd5661065084c0ac4d1c15b6e01eb72be7  /tmp/final-en3000
