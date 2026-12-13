@@ -4919,6 +4919,11 @@ configuration, all of which are part of the key.")
 
 (defvar emacs-redisplay--pixel-font-cache-key nil)
 (defvar emacs-redisplay--pixel-font-cache-config-change-count 0)
+(defvar emacs-redisplay--pixel-ascii-font-at-cache (make-hash-table :test 'equal))
+(defconst emacs-redisplay--pixel-ascii-font-at-miss
+  (make-symbol "pixel-ascii-font-at-miss"))
+(defconst emacs-redisplay--pixel-ascii-font-at-no-result
+  (make-symbol "pixel-ascii-font-at-no-result"))
 
 (defun emacs-redisplay--measure-pixel-font (char &optional face buffer)
   "Return (ADVANCE . FAMILY) for CHAR from the active realized GUI font.
@@ -4953,6 +4958,7 @@ memoized per face generation and font configuration."
                         default-monospace)))
       (unless (equal config emacs-redisplay--pixel-font-cache-key)
         (clrhash emacs-redisplay--pixel-font-cache)
+        (clrhash emacs-redisplay--pixel-ascii-font-at-cache)
         (setq emacs-redisplay--pixel-font-cache-key config
               emacs-redisplay--pixel-font-cache-config-change-count
               (1+ emacs-redisplay--pixel-font-cache-config-change-count)))
@@ -4987,6 +4993,36 @@ memoized per face generation and font configuration."
               (puthash rebuild-key value emacs-redisplay--rebuild-pixel-font-cache))
             (puthash key value emacs-redisplay--pixel-font-cache)
             value))))))
+
+(defun emacs-redisplay--measure-ascii-font-at (char family size frame)
+  "Return cached numeric `font-at' metrics for printable ASCII CHAR.
+The STRING form ignores face appearance.  FAMILY is the ambient renderer
+family that the nested `font-at' call actually observes."
+  (let* ((key (list family size char frame
+                    (and (boundp 'nelisp-gui-pango--font-weight)
+                         nelisp-gui-pango--font-weight)
+                    (and (boundp 'nelisp-gui-pango--font-style)
+                         nelisp-gui-pango--font-style)))
+         (cached (gethash key emacs-redisplay--pixel-ascii-font-at-cache
+                          emacs-redisplay--pixel-ascii-font-at-miss)))
+    (if (not (eq cached emacs-redisplay--pixel-ascii-font-at-miss))
+        (unless (eq cached emacs-redisplay--pixel-ascii-font-at-no-result)
+          cached)
+      (let* ((font (emacs-redisplay--trace-builder-time 0
+                     (font-at 0 nil (string char))))
+             (advance (and font (font-get font :advance)))
+             (actual-family (and font (font-get font :family)))
+             (value (if (and (numberp advance) (> advance 0)
+                             (stringp actual-family))
+                        (cons advance actual-family)
+                      emacs-redisplay--pixel-ascii-font-at-no-result)))
+        ;; This table owns only numeric metrics and keeps its size bounded.
+        (when (>= (hash-table-count emacs-redisplay--pixel-ascii-font-at-cache)
+                  1024)
+          (clrhash emacs-redisplay--pixel-ascii-font-at-cache))
+        (puthash key value emacs-redisplay--pixel-ascii-font-at-cache)
+        (unless (eq value emacs-redisplay--pixel-ascii-font-at-no-result)
+          value)))))
 
 (defun emacs-redisplay--cjk-character-p (char)
   "Return non-nil for CJK and fullwidth characters handled by the GUI fallback."
@@ -5159,11 +5195,16 @@ FACE-HEIGHT is the live height when the resolved plist omits it."
                (cjk-character-p
                 (and (>= char #x2e80)
                      (emacs-redisplay--cjk-character-p char)))
+               (ascii-character-p
+                (and (integerp char) (<= ?\s char) (<= char ?~)))
                (font-at-result
                 (and (not face-advance) (not styled) (= size renderer-size)
                      (equal requested-family nelisp-gui-pango-font)
-                     (emacs-redisplay--trace-builder-time 0
-                       (font-at 0 nil (string char)))))
+                     (if ascii-character-p
+                         (emacs-redisplay--measure-ascii-font-at
+                          char renderer-family size frame)
+                       (emacs-redisplay--trace-builder-time 0
+                         (font-at 0 nil (string char))))))
                (font (and font-at-result
                           (or (not cjk-character-p)
                               (equal (font-get font-at-result :family)
@@ -5194,11 +5235,15 @@ FACE-HEIGHT is the live height when the resolved plist omits it."
                      (emacs-redisplay--measure-cjk-pixel-font char)))
                (advance (or face-advance
                             (and fontset-family (car-safe cjk-metric))
-                            (and font (font-get font :advance))
+                            (and font (if ascii-character-p
+                                          (car-safe font)
+                                        (font-get font :advance)))
                             (car-safe cjk-metric)))
                (family (or (and face-advance requested-family)
                            (and fontset-family (cdr-safe cjk-metric))
-                           (and font (font-get font :family))
+                           (and font (if ascii-character-p
+                                         (cdr-safe font)
+                                       (font-get font :family)))
                            (cdr-safe cjk-metric))))
           (and (numberp advance) (> advance 0)
                (stringp family)
