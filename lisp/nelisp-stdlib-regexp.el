@@ -3446,14 +3446,14 @@ A cache entry in KNOWN-MISS can supply a compatible compiled program."
                  (nlre--nat-allow-syn syntax)
                  (nlre--nat-allow-cls classes)
                  ;; A string lookup can immediately follow a buffer search
-                 ;; for the same regexp. A buffer program with no assertion
-                 ;; opcodes has the same instructions as the plain program.
+                 ;; for the same regexp. Share only programs independent of
+                 ;; syntax assertions, class opcodes and syntax bitmaps.
                  (shared (when (and known-miss (not (eq known-miss t)))
                            (when (and (eq (aref known-miss 0)
                                           (if fold nlre--nat-sprogs-fold nlre--nat-sprogs))
                                       (equal re (aref known-miss 1)))
                              (let ((answer (aref known-miss 2)))
-                               (when (and answer (= 0 (logand (aref (car answer) 8) 16)))
+                               (when (and answer (= 0 (logand (aref (car answer) 8) 112)))
                                  known-miss)))))
                  (prog (if shared (car (aref shared 2)) (nlre--nat-compile src fold)))
                  (answer (if shared (aref shared 2)
@@ -3820,7 +3820,11 @@ PUBLIC enables live syntax assertions and packed whole-match results."
                                        (progn
                                          (nlre--nat-cache-entry
                                           regexp table fold nil nil nil
-                                          (or (unless (eq last nlre--nat-last) nlre--nat-last) t))
+                                          ;; A buffer search may have tried another route
+                                          ;; before falling back to a string window.
+                                          (or (gethash regexp (if fold nlre--nat-sprogs-fold
+                                                               nlre--nat-sprogs))
+                                              t))
                                          nlre--nat-last))))
                       (if fold
                           (setq nlre--nat-string-last-fold cached)
