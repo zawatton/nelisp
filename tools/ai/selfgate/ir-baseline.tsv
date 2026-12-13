@@ -188,3 +188,5 @@ pp20	1	1563535963	verify
 jpl	1	1382885939	verify
 jpt	1	190303437	verify
 ucl	1	2817977601	verify
+# Reindent 400 stripped lines of GNU subr.el on r126 (5c981d282).
+indreg	1	4635793728	verify
