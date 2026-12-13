@@ -20719,10 +20719,10 @@ filter it already wrote."
            (stdout (cond (out-buffer out-file)
                          ((nelisp--process-file-destination-p out-dest)
                           (expand-file-name (cadr out-dest)))
-                         ((null out-dest) "/dev/null")
+                         ((null out-dest) (unless (eq system-type 'windows-nt) "/dev/null"))
                          (t out-dest)))
            (stderr (cond ((eq err-dest t) t)
-                         ((null err-dest) "/dev/null")
+                         ((null err-dest) (unless (eq system-type 'windows-nt) "/dev/null"))
                          (t err-dest)))
            ;; GNU callproc.c `get_current_directory' expands the buffer's
            ;; directory (so "~/..." works) before running the child.
@@ -25209,7 +25209,7 @@ start (Doc 243).  Keep the formulas in sync with the defvars of
   (if (and (boundp 'default-directory) (stringp default-directory))
       (set-default 'default-directory default-directory))
   (if (boundp 'temporary-file-directory)
-      (setq temporary-file-directory (or (getenv "TMPDIR") "/tmp")))
+      (setq temporary-file-directory (nelisp--default-temporary-file-directory)))
   (if (boundp 'user-emacs-directory)
       (setq user-emacs-directory
             (let* ((emacs-d-dir "~/.emacs.d/")
@@ -26621,13 +26621,15 @@ through an undecoded unibyte buffer, so every byte value survives.
 ;; `(expand-file-name prefix temporary-file-directory)' shape Emacs's own
 ;; `make-temp-file' uses before calling `make-temp-name'.
 ;;
-;; Segment 4: `temporary-file-directory' is now bound (`void-variable' on
-;; the ~80-file census, 1 hit) -- to exactly the value the `(boundp ...)'
-;; branch just above used to fall through to when it was unbound, `(or
-;; (getenv "TMPDIR") "/tmp")', so both this variable and `make-temp-file'
-;; agree on the same directory, per this segment's own brief.
+(defun nelisp--default-temporary-file-directory ()
+  "Choose the default temporary directory for the current operating system."
+  (or (getenv "TMPDIR")
+      (if (eq system-type 'windows-nt)
+          (or (getenv "TMP") (getenv "TEMP") "c:/temp")
+        "/tmp")))
+
 (unless (boundp 'temporary-file-directory)
-  (defvar temporary-file-directory (or (getenv "TMPDIR") "/tmp")))
+  (defvar temporary-file-directory (nelisp--default-temporary-file-directory)))
 (unless (fboundp 'make-temp-file)
   (defun make-temp-file (prefix &optional dir-flag suffix text)
     (unless (sequencep prefix) (signal 'wrong-type-argument (list 'sequencep prefix)))
@@ -26635,7 +26637,7 @@ through an undecoded unibyte buffer, so every byte value survives.
                              (stringp temporary-file-directory)
                              (> (length temporary-file-directory) 0))
                         temporary-file-directory
-                      (or (getenv "TMPDIR") "/tmp")))
+                      (nelisp--default-temporary-file-directory)))
            (path (concat (make-temp-name (expand-file-name prefix tmpdir))
                          (or suffix ""))))
       (if dir-flag (make-directory path t) (write-region (or text "") nil path))

@@ -49485,9 +49485,9 @@ POSIX-style child-fd setup step (see
 fork -> setup_child_fds -> execve -> wait4 body unchanged.  Windows targets
 (feat/windows-spawn) return a CreateProcessW -> WaitForSingleObject ->
 GetExitCodeProcess -> CloseHandle spawn-model implementation instead, since
-Windows has no fork().  Both variants support the synchronous call shape
-`(call-process PROGRAM nil DESTINATION nil ARG...)' with DESTINATION = nil
-(discard), a plain string path, or `(:file LOGFILE)'.  The separate
+Windows has no fork().  Both variants accept the Lisp facade's redirection
+vector as well as the legacy nil, string path and `(:file LOGFILE)'
+destinations.  The separate
 `nelisp-standalone--fileio-process-async-forms' supplies the complete
 CreatePipe/CreateProcessW lifecycle on windows-x86_64; windows-aarch64 keeps
 those async names unsupported."
@@ -49673,67 +49673,74 @@ those async names unsupported."
                       1073741824 3 sa 2 128 0))
        ;; Doc 215 word ABI: result WORD, 0 after the signal is stashed.
     (defun nl_bi_process_call_process_w (args _pad)
-      (if (and (= (sexp-tag (wf_arg_ptr args 2)) 8)
-               (= (vector-len (wf_arg_ptr args 2)) 4)
-               (= (nl_bi_process_redirection_marker_p
-                   (vector-ref-ptr (wf_arg_ptr args 2) 0)) 1))
-          (wf_write_int_w 0 1)
+      (let* ((program_sx (wf_arg_ptr args 0))
+             (infile_sx (wf_arg_ptr args 1))
+             (destination_sx (wf_arg_ptr args 2))
+             (arglst (nl_bi_process_drop args 4))
+             (redirectp (and (= (sexp-tag destination_sx) 8)
+                             (= (vector-len destination_sx) 4)
+                             (= (nl_bi_process_redirection_marker_p
+                                 (vector-ref-ptr destination_sx 0)) 1)))
+             (stdout_sx (if redirectp (vector-ref-ptr destination_sx 1)
+                          destination_sx))
+             (stderr_sx (if redirectp (vector-ref-ptr destination_sx 2) 0))
+             (cwd_sx (if redirectp (vector-ref-ptr destination_sx 3) 0))
+             (merge_stderr (if redirectp (= (sexp-tag stderr_sx) 1) 1))
+             (sa (nl_win_inheritable_sa))
+             (in_handle
+              (if redirectp
+                  ;; GENERIC_READ, FILE_SHARE_READ|WRITE, OPEN_EXISTING.
+                  (extern-call CreateFileW
+                               (nl_win_utf8_wcs_dup (nl_win_dest_cpath infile_sx))
+                               2147483648 3 sa 3 128 0)
+                (extern-call GetStdHandle 4294967286)))
+             (out_handle (nl_win_open_write_inheritable
+                          (nl_win_dest_cpath stdout_sx) sa))
+             (err_handle (if merge_stderr out_handle
+                           (nl_win_open_write_inheritable
+                            (nl_win_dest_cpath stderr_sx) sa)))
+             (exit_code 1))
         (seq
-         (let* ((program_sx (wf_arg_ptr args 0))
-                (destination_sx (wf_arg_ptr args 2))
-                (arglst (nl_bi_process_drop args 4))
-                (sa (nl_win_inheritable_sa))
-                (out_handle (nl_win_open_write_inheritable
-                             (nl_win_dest_cpath destination_sx) sa))
-                (cmdline (nl_win_cmdline_valloc
-                          (nl_win_utf8_wcs_dup
-                           (nl_win_build_cmdline program_sx arglst))))
-                (in_handle (extern-call GetStdHandle 4294967286))
-                (si (nl_win_valloc 104))
-                (pi (nl_win_valloc 24))
-                (created 0))
-           (seq
-            ;; `sa' is only needed across the `CreateFileW' call above.
-            (extern-call VirtualFree sa 0 32768)
-            (if (< out_handle 0)
-                (seq
-                 (extern-call VirtualFree si 0 32768)
-                 (extern-call VirtualFree pi 0 32768)
-                 (wf_write_int_w 0 1))
-              (seq
-              (ptr-write-u32 si 0 104)          ; STARTUPINFOW.cb
-              (ptr-write-u32 si 60 256)         ; dwFlags = STARTF_USESTDHANDLES
-              (ptr-write-u64 si 80 in_handle)   ; hStdInput
-              (ptr-write-u64 si 88 out_handle)  ; hStdOutput
-              (ptr-write-u64 si 96 out_handle)  ; hStdError
-              (setq created
-                    (extern-call CreateProcessW
-                                 0 cmdline 0 0 1 0 0 0 si pi))
-              ;; The dedicated writable buffer is only needed across the
-              ;; CreateProcessW call itself; release it (MEM_RELEASE).
-              (extern-call VirtualFree cmdline 0 32768)
-              (extern-call VirtualFree si 0 32768)
-              (if (= created 0)
-                  (seq
-                   (extern-call VirtualFree pi 0 32768)
-                   (extern-call CloseHandle out_handle)
-                   (wf_write_int_w 0 1))
-                (seq
-                 (extern-call CloseHandle (heap-read-u64 pi 8)) ; hThread
-                 (extern-call WaitForSingleObject
-                              (heap-read-u64 pi 0) 4294967295)  ; INFINITE
-                 (let* ((proc_handle (heap-read-u64 pi 0))
-                        (code_slot (nl_win_valloc 8)))
-                   (seq
-                    (extern-call GetExitCodeProcess proc_handle code_slot)
-                    (extern-call VirtualFree pi 0 32768)
-                    (extern-call CloseHandle proc_handle)
-                    (extern-call CloseHandle out_handle)
-                    (let* ((exit_code (heap-read-u32 code_slot 0)))
-                      (seq
-                       (extern-call VirtualFree code_slot 0 32768)
-                       (wf_write_int_w 0 exit_code)))))))))))
-        )))
+         (extern-call VirtualFree sa 0 32768)
+         (if (and (>= out_handle 0) (>= err_handle 0)
+                  (if redirectp (>= in_handle 0) 1))
+             (let* ((cmdline (nl_win_cmdline_valloc
+                              (nl_win_utf8_wcs_dup
+                               (nl_win_build_cmdline program_sx arglst))))
+                    (cwd (if (= (nl_bi_process_string_sx_p cwd_sx) 1)
+                             (nl_win_utf8_wcs_dup (nl_bi_make_cpath cwd_sx)) 0))
+                    (si (nl_win_valloc 104))
+                    (pi (nl_win_valloc 24))
+                    (created 0))
+               (seq
+                (ptr-write-u32 si 0 104)          ; STARTUPINFOW.cb
+                (ptr-write-u32 si 60 256)         ; dwFlags = STARTF_USESTDHANDLES
+                (ptr-write-u64 si 80 in_handle)   ; hStdInput
+                (ptr-write-u64 si 88 out_handle)  ; hStdOutput
+                (ptr-write-u64 si 96 err_handle)  ; hStdError
+                (setq created (extern-call CreateProcessW
+                                           0 cmdline 0 0 1 0 0 cwd si pi))
+                (extern-call VirtualFree cmdline 0 32768)
+                (extern-call VirtualFree si 0 32768)
+                (if (= created 0) 0
+                  (let* ((proc_handle (heap-read-u64 pi 0))
+                         (code_slot (nl_win_valloc 8)))
+                    (seq
+                     (extern-call CloseHandle (heap-read-u64 pi 8)) ; hThread
+                     (if (and (= (extern-call WaitForSingleObject
+                                              proc_handle 4294967295) 0)
+                              (/= (extern-call GetExitCodeProcess
+                                               proc_handle code_slot) 0))
+                         (setq exit_code (heap-read-u32 code_slot 0)) 0)
+                     (extern-call VirtualFree code_slot 0 32768)
+                     (extern-call CloseHandle proc_handle))))
+                (extern-call VirtualFree pi 0 32768)))
+           0)
+         (if (and redirectp (>= in_handle 0)) (extern-call CloseHandle in_handle) 0)
+         (if (>= out_handle 0) (extern-call CloseHandle out_handle) 0)
+         (if (and (= merge_stderr 0) (>= err_handle 0))
+             (extern-call CloseHandle err_handle) 0)
+         (wf_write_int_w 0 exit_code))))
     (defun nl_bi_process_call_process (args out)
       (nl_abi_word_to_rc (nl_bi_process_call_process_w args 0) out))))
     (_
@@ -57531,7 +57538,6 @@ mappings, pending foreign frees and loader TLS state are discarded.")
          (sexp-write-str-lit ,src
                              ,(if (eq (nelisp-standalone-arena-rewrite-target) 'windows-x86_64)
                                   (concat nelisp-standalone--cold-boot-reinit-source
-                                          "(setq temporary-file-directory (or (getenv \"TEMP\") (getenv \"TMP\") default-directory))\n"
                                           "(dolist (name '(nelisp-native-windows-directory-handles nelisp-native-cache--addresses nelisp-native-cache--gccjit-handles)) (when (boundp name) (set name nil)))\n"
                                           "(setq user-emacs-directory (concat (or (getenv \"APPDATA\") (getenv \"USERPROFILE\") default-directory) \"/.emacs.d/\"))\n")
                                 nelisp-standalone--cold-boot-reinit-source))
