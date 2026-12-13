@@ -1,0 +1,30 @@
+selfgate-receipt v1
+status: FAIL
+tree: 987ca2c50e27d5ce77cecf6d7ef4f60df3ee9399
+commit: 27e40c8c94d177be011482bf4a4283ff15c99f3f
+base: 27e40c8c94d177be011482bf4a4283ff15c99f3f
+targets: dgf dgp
+note: assembled by the coordinator from .lane-tmp/selfgate-final.log (lane self-gate timed out at 124 rows; supplementary run covered all 168 Ir rows; matched r128 rechecks: ftr +0.463% ld1 +0.398% fta +0.356%, others within +0.3%)
+ok vendor
+ok rust
+ok pins
+ok goldens (0 checked with GNU Emacs 31.1)
+ok par (ROWS=444 MATCH=441)
+ok bare boot (bare-cl-subseq bare-compile-nelc bare-compile-neln)
+note: size not measured in the lane (could not read the payload ([binary-size-ratchet] SKIP: ./target/nelisp is stale (scripts/nemacs-runtime-dump-reinit.el changed )); the integration build re-checks size
+ok unsafe (4 <= base 4)
+ok bcm fixture compiled with emacs-31.1
+FAIL ir: dcl-elc +0.43% (92887277 vs 92485868 Ir), limit +0.3%
+FAIL ir: cdl +0.37% (123637605 vs 123176026 Ir), limit +0.3%
+FAIL ir: ftr +24.17% (133771 vs 107736 Ir), limit +0.3%
+FAIL ir: dfr +0.61% (1032518 vs 1026301 Ir), limit +0.3%
+FAIL ir: eld +2.46% (15097515 vs 14735501 Ir), limit +0.3%
+FAIL ir: ld400 +1.52% (23857921 vs 23500382 Ir), limit +0.3%
+FAIL ir: ld1 +36.68% (1319628 vs 965460 Ir), limit +0.3%
+FAIL ir: ldsw +2.96% (1388605 vs 1348677 Ir), limit +0.3%
+FAIL ir: nclst +1.53% (2745478 vs 2704085 Ir), limit +0.3%
+FAIL ir: gcf +0.36% (549681910 vs 547712088 Ir), limit +0.3%
+FAIL ir: eth +1.40% (66225 vs 65310 Ir), limit +0.3%
+FAIL ir: etn +3.12% (234751 vs 227640 Ir), limit +0.3%
+FAIL ir: fth +12.72% (286184 vs 253897 Ir), limit +0.3%
+FAIL ir: fta +20.95% (154061 vs 127372 Ir), limit +0.3%
