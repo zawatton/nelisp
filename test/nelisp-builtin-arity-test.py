@@ -70,6 +70,7 @@ FIXED_VALUES = {
     'nelisp--gb-find-char': ("(subrp (symbol-function 'nelisp--gb-find-char))", 't'),
     'nelisp--gb-insert-file': ("(subrp (symbol-function 'nelisp--gb-insert-file))", 't'),
     'symbol-function': ("(not (null (symbol-function 'car)))", 't'),
+    'functionp': ("(functionp #'car)", 't'),
     'symbol-name': ("(symbol-name 'arity-value)", '"arity-value"'),
     'symbol-value': ("(progn (setq arity-value 7) (symbol-value 'arity-value))", '7'),
     'fboundp': ("(fboundp 'car)", 't'),
@@ -82,6 +83,14 @@ FIXED_VALUES = {
     'string-bytes': ('(string-bytes "ab")', '2'),
     'char-to-string': ('(char-to-string 65)', '"A"'),
     'string-to-char': ('(string-to-char "A")', '65'), 'lognot': ('(lognot 0)', '-1'),
+    'nelisp--sha256-raw': (
+        "(mapconcat (lambda (c) (format \"%02x\" c)) "
+        '(append (nelisp--sha256-raw "abc") nil) "")',
+        '"ba7816bf8f01cfea414140de5dae2223b00361a396177a9cb410ff61f20015ad"'),
+    'nelisp--pbkdf2-sha256': (
+        "(mapconcat (lambda (c) (format \"%02x\" c)) "
+        '(append (nelisp--pbkdf2-sha256 "passwd" "salt" 1 64) nil) "")',
+        '"55ac046e56e3089fec1691c22544b605f94185216dde0465e68b9d57c20dacbc49ca9cccf179b645991664b39d77ef317c71b845b1e30bd509112041d3a19783"'),
     'cons': ('(cons 1 2)', '(1 . 2)'), 'eq': ('(eq nil nil)', 't'),
     'equal': ('(equal (list 1) (list 1))', 't'),
     'setcar': ('(setcar (list 1) 7)', '7'), 'setcdr': ('(setcdr (list 1) 7)', '7'),

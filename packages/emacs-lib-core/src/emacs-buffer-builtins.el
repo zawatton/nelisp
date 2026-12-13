@@ -852,6 +852,11 @@ collected ones with (OVERLAY t START END LENDEL)."
               (funcall (car list) ov nil start end))
             (setq list (cdr list))))))))
 
+(defmacro emacs-buffer-builtins--first-change-p ()
+  "Non-nil when an uninhibited change needs to run `first-change-hook'."
+  '(and first-change-hook
+        (not (files--current-native-buffer-modified-p))))
+
 (defun emacs-buffer-builtins--public-change (beg end new-length thunk &optional property-change)
   "Run THUNK, one primitive change of BEG..END inserting NEW-LENGTH chars,
 with GNU's modification notifications in GNU's order.  THUNK runs with
@@ -867,16 +872,15 @@ with GNU's modification notifications in GNU's order.  THUNK runs with
         ;; Skip only the pre-edit notification setup when it is known to be
         ;; empty.  The thunk can install after-change or pending state, so the
         ;; post-edit dispatch below must still inspect live state.
-        (unless (and (null before-change-functions)
-                     (null first-change-hook)
-                     (null overlays))
-          (let ((inhibit-modification-hooks t))
-            (when (and first-change-hook (not (buffer-modified-p)))
-              (run-hooks 'first-change-hook))
-            (when before-change-functions
-              (run-hook-with-args 'before-change-functions beg end))
-            (when overlays
-              (emacs-buffer-builtins--report-overlay-modification beg end nil))))
+        (let ((first-change (emacs-buffer-builtins--first-change-p)))
+          (when (or before-change-functions overlays first-change)
+            (let ((inhibit-modification-hooks t))
+              (when first-change
+                (run-hooks 'first-change-hook))
+              (when before-change-functions
+                (run-hook-with-args 'before-change-functions beg end))
+              (when overlays
+                (emacs-buffer-builtins--report-overlay-modification beg end nil)))))
         ;; A before-change function can change the text or narrowing.
         ;; Property commits use the original bounds, which must still fit.
         (when (and property-change
@@ -931,7 +935,7 @@ First-change and change hooks must be inactive or inhibited.  There
 must be no overlays, text property intervals or pending insert hooks."
   '(and (or inhibit-modification-hooks
             (and (null before-change-functions) (null after-change-functions)
-                 (or (null first-change-hook) (buffer-modified-p))
+                 (not (emacs-buffer-builtins--first-change-p))
                  (null emacs-buffer-builtins--interval-insert-behind-hooks)
                  (null emacs-buffer-builtins--interval-insert-in-front-hooks)
                  (null (nelisp-buffer-overlays nelisp--current-buffer))))
@@ -979,7 +983,7 @@ must be no overlays, text property intervals or pending insert hooks."
    ;; nothing), so insert them at once, as in the quiet case.
    ((or inhibit-modification-hooks
         (and (null before-change-functions) (null after-change-functions)
-             (or (null first-change-hook) (buffer-modified-p))
+             (not (emacs-buffer-builtins--first-change-p))
              (null (nelisp-buffer-overlays nelisp--current-buffer))))
     (if (and (nelisp-buffer-text-properties nelisp--current-buffer)
              (or (null (cdr args)) (not inhibit-modification-hooks)))
@@ -1186,8 +1190,10 @@ adjustments as it shifts the native buffer's markers."
     (emacs-buffer-builtins--barf-if-buffer-read-only (point-min) (point-max))
     (if (emacs-buffer-builtins--public-quiet-p)
         (let ((inhibit-modification-hooks t))
-          (emacs-buffer-builtins--deletion-recording
-           (point-min) (point-max) (lambda () (funcall orig))))
+          (if (eq buffer-undo-list t)
+              (funcall orig)
+            (emacs-buffer-builtins--deletion-recording
+             (point-min) (point-max) (lambda () (funcall orig)))))
       (emacs-buffer-builtins--public-change
        (point-min) (point-max) 0
        (lambda ()
@@ -1218,7 +1224,7 @@ adjustments as it shifts the native buffer's markers."
   (if (and (boundp 'buffer-undo-list) (eq buffer-undo-list t))
       (funcall orig char count inherit)
     (let ((beg (point))
-          (unmodified (not (buffer-modified-p))))
+          (unmodified (not (files--current-native-buffer-modified-p))))
       (prog1 (funcall orig char count inherit)
         (when (and (fboundp 'files--record-insert)
                    (boundp 'buffer-undo-list)

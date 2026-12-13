@@ -151,9 +151,11 @@ The last remaining tab is kept, matching the daily-driver guardrail."
   tab-bar-mode)
 
 (unless (fboundp 'tab-bar-height)
-  (defun tab-bar-height (&optional _frame)
-    "Return the minimal tab bar height in text lines."
-    (if tab-bar-mode 1 0)))
+  (defun tab-bar-height (&optional frame pixelwise)
+    "Return the tab bar height of FRAME in lines, or in pixels if PIXELWISE."
+    (if tab-bar-mode
+        (if pixelwise (frame-char-height frame) 1)
+      0)))
 
 (defalias 'tab-new #'tab-bar-new-tab)
 (defalias 'tab-close #'tab-bar-close-tab)

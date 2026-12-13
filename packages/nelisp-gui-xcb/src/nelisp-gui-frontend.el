@@ -21,6 +21,15 @@
 (defvar nelisp-gui-frontend--native-set-frame-size nil)
 (defvar nelisp-gui-frontend--native-set-frame-width nil)
 (defvar nelisp-gui-frontend--native-set-frame-height nil)
+(defvar nelisp-gui-frontend--native-set-frame-position nil)
+(defvar nelisp-gui-frontend--native-make-frame-visible nil)
+(defvar nelisp-gui-frontend--native-make-frame-invisible nil)
+(defvar nelisp-gui-frontend--native-delete-frame nil)
+(defvar nelisp-gui-frontend--native-frame-list nil)
+(defvar nelisp-gui-frontend--native-frame-parent nil)
+(defvar nelisp-gui-frontend--native-frame-position nil)
+(defvar nelisp-gui-frontend--child-frames (make-hash-table :test #'eq)
+  "Map shared child frames to (XID RENDERER PARENT) native state.")
 (defvar nelisp-gui-frontend--suppress-initial-tool-bar-mode nil)
 (defvar nelisp-gui-frontend--pending-native-resize nil
   "The most recent requested native XCB size and when it was sent.")
@@ -114,6 +123,317 @@ must not starve screen updates indefinitely.")
                 (emacs-frame-shared-twin candidate)))
           ((eq candidate (selected-frame)) (emacs-frame-selected-frame))
           (t candidate))))
+
+(defun nelisp-gui-frontend--child-frame-p (frame)
+  "Return non-nil when FRAME is a shared XCB child frame."
+  (let ((frame (nelisp-gui-frontend--shared-frame frame)))
+    (and (emacs-frame-p frame)
+         (emacs-frame-frame-parameter frame 'parent-frame))))
+
+(defun nelisp-gui-frontend--child-native-state (frame)
+  (gethash (nelisp-gui-frontend--shared-frame frame)
+           nelisp-gui-frontend--child-frames))
+
+(defun nelisp-gui-frontend--native-window-id (frame)
+  "Return FRAME's X window ID, using the main window for the root frame."
+  (let* ((shared (nelisp-gui-frontend--shared-frame frame))
+         (child (and shared (nelisp-gui-frontend--child-native-state shared))))
+    (cond (child (aref child 0))
+          ((and nelisp-gui-frontend--xcb
+                (eq shared (emacs-frame-selected-frame)))
+           (aref nelisp-gui-frontend--xcb 1))
+          (t (error "No XCB window for frame %S" frame)))))
+
+(defun nelisp-gui-frontend--child-border-width (frame)
+  (max 0
+       (or (and (emacs-frame-frame-parameter frame 'parent-frame)
+                (emacs-frame-frame-parameter frame 'child-frame-border-width))
+           (emacs-frame-frame-parameter frame 'internal-border-width)
+           0)))
+
+(defun nelisp-gui-frontend--child-size-pixels (frame)
+  (let ((border (nelisp-gui-frontend--child-border-width frame)))
+    (cons (+ (* (emacs-frame-frame-width frame)
+                (emacs-frame-frame-char-width frame))
+             (max 0 (or (emacs-frame-frame-parameter frame 'pixel-extra-width) 0))
+             (* 2 border))
+          (+ (* (emacs-frame-frame-height frame)
+                (emacs-frame-frame-char-height frame))
+             (nelisp-gui-frontend--drawn-top-chrome-pixels frame)
+             (* 2 border)))))
+
+(defun nelisp-gui-frontend--child-background (frame)
+  (let* ((value (emacs-frame-frame-parameter frame 'background-color))
+         (rgb (and (stringp value)
+                   (condition-case nil
+                       (nelisp-gui-pango-color-values value)
+                     (error nil)))))
+    (or (and rgb (mapcar (lambda (channel) (/ (+ channel 128) 257)) rgb))
+        nelisp-gui-pango-background)))
+
+(defun nelisp-gui-frontend--child-parent-offset (frame)
+  "Return the parent's drawable-origin offset for child FRAME coordinates."
+  (let* ((state (nelisp-gui-frontend--child-native-state frame))
+         (parent (or (and state (aref state 2))
+                     (nelisp-gui-frontend--shared-frame
+                      (emacs-frame-frame-parameter frame 'parent-frame))))
+         (border (if (and parent (nelisp-gui-frontend--child-frame-p parent))
+                     (nelisp-gui-frontend--child-border-width parent)
+                   0)))
+    (cons border (+ border
+                    (if parent
+                        (nelisp-gui-frontend--drawn-top-chrome-pixels parent)
+                      0)))))
+
+(defun nelisp-gui-frontend--paint-child-frame (frame)
+  "Paint FRAME's own root window to its native child surface."
+  (let* ((frame (nelisp-gui-frontend--shared-frame frame))
+         (state (nelisp-gui-frontend--child-native-state frame))
+         (root (and (emacs-frame-p frame) (emacs-frame-root-window frame)))
+         (renderer (and state (aref state 1)))
+         (background (nelisp-gui-frontend--child-background frame)))
+    (when (and root renderer nelisp-gui-frontend--redisplay)
+      (let* ((left-fringe
+              (let ((value (emacs-frame-frame-parameter frame 'left-fringe)))
+                (if (and (integerp value) (>= value 0))
+                    value nelisp-gui-pango-left-fringe)))
+             (right-fringe
+              (let ((value (emacs-frame-frame-parameter frame 'right-fringe)))
+                (if (and (integerp value) (>= value 0))
+                    value nelisp-gui-pango-right-fringe)))
+             (emacs-window--root root)
+             (emacs-window--selected root)
+             (emacs-window--frame frame)
+             (emacs-minibuffer--window nil)
+             (nelisp-gui-pango--painting-frame frame)
+             (nelisp-gui-frontend--renderer renderer)
+             (nelisp-gui-pango-background background)
+             (nelisp-gui-pango--default-background background)
+             (nelisp-gui-pango-left-fringe left-fringe)
+             (nelisp-gui-pango-right-fringe right-fringe)
+             (nelisp-gui-pango-fringe left-fringe)
+             (nelisp-gui-pango-force-paint t)
+             (nelisp-gui-pango--cells-dirty t))
+        (nelisp-gui-pango-paint renderer nelisp-gui-frontend--redisplay)))))
+
+(defun nelisp-gui-frontend--paint-visible-child-frames ()
+  "Refresh each visible XCB child after its parent's redisplay."
+  (when (and (hash-table-p nelisp-gui-frontend--child-frames)
+             nelisp-gui-frontend--redisplay)
+    (maphash (lambda (frame _state)
+               (when (and (not (emacs-frame-dead-p frame))
+                          (emacs-frame-visible frame))
+                 (nelisp-gui-frontend--paint-child-frame frame)))
+             nelisp-gui-frontend--child-frames)))
+
+(defun nelisp-gui-frontend--realize-child-frame (frame)
+  "Apply FRAME's current position and size to its X child window."
+  (let* ((frame (nelisp-gui-frontend--shared-frame frame))
+         (state (nelisp-gui-frontend--child-native-state frame)))
+    (when state
+      (let* ((size (nelisp-gui-frontend--child-size-pixels frame))
+             (offset (nelisp-gui-frontend--child-parent-offset frame))
+             (width (car size)) (height (cdr size))
+             (renderer (aref state 1)))
+        (setf (emacs-frame-pixel-width frame) width
+              (emacs-frame-pixel-height frame) height)
+        (nelisp-gui-xcb-configure-child-window
+         nelisp-gui-frontend--xcb (aref state 0)
+         (+ (emacs-frame-left frame) (car offset))
+         (+ (emacs-frame-top frame) (cdr offset)) width height)
+        (nelisp-gui-xcb-call "cairo_xcb_surface_set_size" [:void :pointer :sint32 :sint32]
+                             (aref renderer 0) width height)
+        (setq nelisp-gui-pango-force-paint t
+              nelisp-gui-frontend--paint-needed t)
+        (nelisp-gui-frontend--paint-child-frame frame)))))
+
+(defun nelisp-gui-frontend--child-frame-created (params)
+  "Create a shared frame, independent root window and native X child."
+  (let* ((parent-public (cdr (assq 'parent-frame params)))
+         (parent (nelisp-gui-frontend--shared-frame parent-public))
+         (parent-window (nelisp-gui-frontend--native-window-id parent))
+         (frame (emacs-frame-make-frame params))
+         (root-parent (or (emacs-frame-root-window parent)
+                          (emacs-window-selected-window)))
+         (width (emacs-frame-frame-width frame))
+         (height (emacs-frame-frame-height frame))
+         (window (emacs-window--make
+                  :id (emacs-window--next-id) :leaf-p t
+                  :buffer (and root-parent (emacs-window-window-buffer root-parent))
+                  :total-cols width :total-lines height
+                  :use-time (cl-incf emacs-window--use-time-counter)))
+         (proxy (copy-sequence nelisp-gui-frontend--xcb))
+         (native-window nil) (renderer nil) (offset nil))
+    (unless (and (emacs-frame-p parent) (eq (emacs-frame-backend parent) 'xcb))
+      (error "Invalid XCB parent frame %S" parent-public))
+    (setf (emacs-frame-backend frame) 'xcb
+          (emacs-frame-root-window frame) window)
+    (emacs-frame-set-frame-parameter
+     frame 'char-width (emacs-frame-frame-char-width parent))
+    (emacs-frame-set-frame-parameter
+     frame 'char-height (emacs-frame-frame-char-height parent))
+    (emacs-frame-set-frame-parameter frame 'pixel-provider
+                                     #'nelisp-gui-pango-provider)
+    ;; Creation parameters are applied while the frame can still have the
+    ;; stub backend, so realize the XCB chrome slots after assigning backend.
+    (emacs-frame-set-frame-parameter
+     frame 'menu-bar-lines (or (emacs-frame-frame-parameter frame 'menu-bar-lines) 0))
+    (emacs-frame-set-frame-parameter
+     frame 'tool-bar-lines (or (emacs-frame-frame-parameter frame 'tool-bar-lines) 0))
+    (let ((size (nelisp-gui-frontend--child-size-pixels frame)))
+      (setf (emacs-frame-pixel-width frame) (car size)
+            (emacs-frame-pixel-height frame) (cdr size)))
+    (setq offset (nelisp-gui-frontend--child-parent-offset frame))
+    (setq native-window
+          (nelisp-gui-xcb-create-child-window
+           nelisp-gui-frontend--xcb parent-window
+           (+ (emacs-frame-left frame) (car offset))
+           (+ (emacs-frame-top frame) (cdr offset))
+           (max 1 (car (nelisp-gui-frontend--child-size-pixels frame)))
+           (max 1 (cdr (nelisp-gui-frontend--child-size-pixels frame)))))
+    (aset proxy 1 native-window)
+    (setq renderer
+          (nelisp-gui-pango-open proxy width height frame))
+    (puthash frame (vector native-window renderer parent) 
+             nelisp-gui-frontend--child-frames)
+    (nelisp-gui-frontend--realize-child-frame frame)
+    (when (emacs-frame-visible frame)
+      (nelisp-gui-xcb-map-child-window nelisp-gui-frontend--xcb native-window t))
+    (setq nelisp-gui-pango-force-paint t
+          nelisp-gui-frontend--paint-needed t)
+    frame))
+
+(cl-defmethod frame-creation-function (params &context (window-system x))
+  "Create XCB child frames; preserve the unsupported top-level behavior."
+  (if (assq 'parent-frame params)
+      (nelisp-gui-frontend--child-frame-created params)
+    (error "XCB top-level frame creation is unavailable")))
+
+(defun nelisp-gui-frontend--child-frame-positioned (frame x y &rest _)
+  (when (nelisp-gui-frontend--child-frame-p frame)
+    (nelisp-gui-frontend--realize-child-frame frame)))
+
+(defun nelisp-gui-frontend--child-frame-visibility (frame visible &rest _)
+  (let ((state (nelisp-gui-frontend--child-native-state frame)))
+    (when state
+      (nelisp-gui-xcb-map-child-window nelisp-gui-frontend--xcb
+                                       (aref state 0) visible)
+      (setq nelisp-gui-pango-force-paint t
+            nelisp-gui-frontend--paint-needed t))))
+
+(defun nelisp-gui-frontend--make-frame-visible (&optional frame)
+  "Show child FRAME through XCB and delegate other frames to GNU."
+  (let ((shared (nelisp-gui-frontend--shared-frame frame)))
+    (if (nelisp-gui-frontend--child-frame-p shared)
+        (prog1 (emacs-frame-make-frame-visible shared)
+          (nelisp-gui-frontend--child-frame-visibility shared t))
+      (when (functionp nelisp-gui-frontend--native-make-frame-visible)
+        (funcall nelisp-gui-frontend--native-make-frame-visible frame)))))
+
+(defun nelisp-gui-frontend--make-frame-invisible (&optional frame force)
+  "Hide child FRAME through XCB and delegate other frames to GNU."
+  (let ((shared (nelisp-gui-frontend--shared-frame frame)))
+    (if (nelisp-gui-frontend--child-frame-p shared)
+        (progn
+          (emacs-frame-make-frame-invisible shared force)
+          (nelisp-gui-frontend--child-frame-visibility shared nil)
+          nil)
+      (when (functionp nelisp-gui-frontend--native-make-frame-invisible)
+        (funcall nelisp-gui-frontend--native-make-frame-invisible frame force)))))
+
+(defun nelisp-gui-frontend--child-frame-destroying (frame &rest _)
+  (let ((frame (nelisp-gui-frontend--shared-frame frame)))
+    (when (emacs-frame-p frame)
+      (dolist (child (copy-sequence (emacs-frame-frame-list)))
+        (when (and (not (eq child frame))
+                   (eq (nelisp-gui-frontend--shared-frame
+                        (emacs-frame-frame-parameter child 'parent-frame))
+                       frame))
+          (nelisp-gui-frontend--child-frame-destroying child)
+          (emacs-frame-delete-frame child t)))
+      (let ((state (gethash frame nelisp-gui-frontend--child-frames)))
+        (when state
+          (nelisp-gui-pango-close (aref state 1))
+          (nelisp-gui-xcb-destroy-child-window nelisp-gui-frontend--xcb
+                                               (aref state 0))
+          (remhash frame nelisp-gui-frontend--child-frames)
+          (setq nelisp-gui-pango-force-paint t
+                nelisp-gui-frontend--paint-needed t))))))
+
+(defun nelisp-gui-frontend--delete-frame (&optional frame force)
+  "Delete child FRAME's X window and shared record; delegate other frames."
+  (let ((shared (nelisp-gui-frontend--shared-frame frame)))
+    (if (nelisp-gui-frontend--child-frame-p shared)
+        (progn
+          (nelisp-gui-frontend--child-frame-destroying shared)
+          (emacs-frame-delete-frame shared force)
+          nil)
+      (progn
+        (when (emacs-frame-p shared)
+          (nelisp-gui-frontend--child-frame-destroying shared))
+        (when (functionp nelisp-gui-frontend--native-delete-frame)
+          (funcall nelisp-gui-frontend--native-delete-frame frame force))))))
+
+(defun nelisp-gui-frontend--child-frame-parameters-changed (frame parameters &rest _)
+  (let ((frame (nelisp-gui-frontend--shared-frame frame)))
+    (when (nelisp-gui-frontend--child-frame-p frame)
+      (cond
+       ((or (assq 'visibility parameters))
+        (nelisp-gui-frontend--child-frame-visibility
+         frame (emacs-frame-visible frame)))
+       ((or (assq 'left parameters) (assq 'top parameters)
+            (assq 'width parameters) (assq 'height parameters)
+            (assq 'internal-border-width parameters)
+            (assq 'child-frame-border-width parameters))
+        (nelisp-gui-frontend--realize-child-frame frame))
+       (t
+        (setq nelisp-gui-pango-force-paint t
+              nelisp-gui-frontend--paint-needed t)
+        (nelisp-gui-frontend--paint-child-frame frame))))))
+
+(defun nelisp-gui-frontend--child-buffer-changed (window &rest _)
+  (when (and (emacs-window-p window)
+             (nelisp-gui-frontend--child-frame-p
+              (emacs-frame-builtins--window-frame window)))
+    (let ((buffer (emacs-window-window-buffer window)))
+      (when (bufferp buffer)
+        (with-current-buffer buffer
+          (add-hook 'after-change-functions
+                    #'nelisp-gui-frontend--child-buffer-after-change nil t))))
+    (setq nelisp-gui-pango-force-paint t
+          nelisp-gui-frontend--paint-needed t)))
+
+(defun nelisp-gui-frontend--child-buffer-after-change (&rest _)
+  (setq nelisp-gui-pango-force-paint t
+        nelisp-gui-frontend--paint-needed t))
+
+(defun nelisp-gui-frontend--frame-list (&rest arguments)
+  "Return native frames plus registered XCB child frame records."
+  (let ((frames (if (functionp nelisp-gui-frontend--native-frame-list)
+                    (apply nelisp-gui-frontend--native-frame-list arguments)
+                  (emacs-frame-frame-list))))
+    (maphash (lambda (frame _state)
+               (when (and (not (emacs-frame-dead-p frame))
+                          (not (memq frame frames)))
+                 (setq frames (append frames (list frame)))))
+             nelisp-gui-frontend--child-frames)
+    frames))
+
+(defun nelisp-gui-frontend--frame-parent (frame)
+  "Return shared child FRAME's public parent, preserving native frames."
+  (let ((shared (nelisp-gui-frontend--shared-frame frame)))
+    (if (nelisp-gui-frontend--child-frame-p shared)
+        (emacs-frame-frame-parameter shared 'parent-frame)
+      (when (functionp nelisp-gui-frontend--native-frame-parent)
+        (funcall nelisp-gui-frontend--native-frame-parent frame)))))
+
+(defun nelisp-gui-frontend--frame-position (frame)
+  "Return shared child FRAME's parent-relative position."
+  (let ((shared (nelisp-gui-frontend--shared-frame frame)))
+    (if (nelisp-gui-frontend--child-frame-p shared)
+        (cons (emacs-frame-left shared) (emacs-frame-top shared))
+      (when (functionp nelisp-gui-frontend--native-frame-position)
+        (funcall nelisp-gui-frontend--native-frame-position frame)))))
 
 (defun nelisp-gui-frontend--resize-mini-window-around
     (original requested-lines &optional force-one)
@@ -256,13 +576,25 @@ reduce the logical frame height passed to the shared window tree."
   "Set FRAME's shared dimensions and immediately resize its XCB window."
   (let ((shared (nelisp-gui-frontend--shared-frame frame)))
     (if (emacs-frame-p shared)
-        (prog1 (emacs-frame-builtins--set-frame-size
-                shared width height pixelwise)
-          (nelisp-gui-frontend--realize-toolbar shared)
-          (nelisp-gui-frontend--resize-frame shared))
+        (prog1 (emacs-frame-builtins--set-frame-size shared width height pixelwise)
+          (if (nelisp-gui-frontend--child-frame-p shared)
+              (nelisp-gui-frontend--realize-child-frame shared)
+            (nelisp-gui-frontend--realize-toolbar shared)
+            (nelisp-gui-frontend--resize-frame shared)))
       (when (functionp nelisp-gui-frontend--native-set-frame-size)
         (funcall nelisp-gui-frontend--native-set-frame-size
                  frame width height pixelwise)))))
+
+(defun nelisp-gui-frontend--set-frame-position (frame x y)
+  "Set FRAME position through the shared model and realize child windows."
+  (let ((shared (nelisp-gui-frontend--shared-frame frame)))
+    (if (emacs-frame-p shared)
+        (prog1 (emacs-frame-builtins--set-frame-position shared x y)
+          (if (nelisp-gui-frontend--child-frame-p shared)
+              (nelisp-gui-frontend--realize-child-frame shared)
+            (nelisp-gui-frontend--resize-frame shared)))
+      (when (functionp nelisp-gui-frontend--native-set-frame-position)
+        (funcall nelisp-gui-frontend--native-set-frame-position frame x y)))))
 
 (defun nelisp-gui-frontend--set-frame-width (frame width &optional pixelwise)
   "Set FRAME's width while preserving its height."
@@ -336,28 +668,33 @@ reduce the logical frame height passed to the shared window tree."
 
 (defun nelisp-gui-frontend--frame-parameter-changed (frame parameter &rest _)
   "Reflow an XCB frame when GNU changes its menu-bar-lines parameter."
-  (when (memq parameter '(menu-bar-lines tool-bar-lines))
-    (nelisp-gui-frontend--sync-menu-bar-layout frame))
-  (when (memq parameter '(width height))
-    (nelisp-gui-frontend--realize-toolbar frame)
-    (nelisp-gui-frontend--resize-frame frame))
-  (when (memq parameter '(left top))
-    (nelisp-gui-frontend--resize-frame frame))
-  (when (memq parameter '(vertical-scroll-bars scroll-bar-width))
-    (nelisp-gui-frontend--sync-scrollbar-layout frame)))
+  (if (nelisp-gui-frontend--child-frame-p frame)
+      (nelisp-gui-frontend--child-frame-parameters-changed
+       frame (list (cons parameter t)))
+    (when (memq parameter '(menu-bar-lines tool-bar-lines))
+      (nelisp-gui-frontend--sync-menu-bar-layout frame))
+    (when (memq parameter '(width height))
+      (nelisp-gui-frontend--realize-toolbar frame)
+      (nelisp-gui-frontend--resize-frame frame))
+    (when (memq parameter '(left top))
+      (nelisp-gui-frontend--resize-frame frame))
+    (when (memq parameter '(vertical-scroll-bars scroll-bar-width))
+      (nelisp-gui-frontend--sync-scrollbar-layout frame))))
 
 (defun nelisp-gui-frontend--frame-parameters-changed (frame parameters &rest _)
   "Sync native scrollbar geometry after bulk GNU frame parameter changes."
   (setq frame (nelisp-gui-frontend--shared-frame frame))
-  (when (and frame (or (assq 'width parameters) (assq 'height parameters)))
-    (nelisp-gui-frontend--realize-toolbar frame)
-    (nelisp-gui-frontend--resize-frame frame))
-  (when (and frame (or (assq 'left parameters) (assq 'top parameters)))
-    (nelisp-gui-frontend--resize-frame frame))
-  (when (and frame
-             (or (assq 'vertical-scroll-bars parameters)
-                 (assq 'scroll-bar-width parameters)))
-    (nelisp-gui-frontend--sync-scrollbar-layout frame)))
+  (if (nelisp-gui-frontend--child-frame-p frame)
+      (nelisp-gui-frontend--child-frame-parameters-changed frame parameters)
+    (when (and frame (or (assq 'width parameters) (assq 'height parameters)))
+      (nelisp-gui-frontend--realize-toolbar frame)
+      (nelisp-gui-frontend--resize-frame frame))
+    (when (and frame (or (assq 'left parameters) (assq 'top parameters)))
+      (nelisp-gui-frontend--resize-frame frame))
+    (when (and frame
+               (or (assq 'vertical-scroll-bars parameters)
+                   (assq 'scroll-bar-width parameters)))
+      (nelisp-gui-frontend--sync-scrollbar-layout frame))))
 
 (defun nelisp-gui-frontend--modify-frame-parameters (frame parameters)
   "Apply bulk PARAMETERS to shared FRAME, mapping GNU's native frame handle.
@@ -928,6 +1265,7 @@ whose current values are already available before redisplay builds the matrix."
                      nelisp-gui-frontend--redisplay w)
                     (nelisp-gui-pango--redisplay-window-matrix
                      nelisp-gui-frontend--redisplay w))))
+        (nelisp-gui-frontend--paint-visible-child-frames)
         ;; Also consume external title inputs when redisplay short-circuits.
         (nelisp-gui-frontend--redisplay-window-branch)
         (when nelisp-gui-frontend--latency-check
@@ -1486,6 +1824,59 @@ Return non-nil when the frame is open."
                     (and (fboundp 'set-frame-size)
                          (symbol-function 'set-frame-size)))
               (defalias 'set-frame-size #'nelisp-gui-frontend--set-frame-size))
+            (when (and (fboundp 'emacs-frame-builtins--set-frame-position)
+                       (not (eq (and (fboundp 'set-frame-position)
+                                     (symbol-function 'set-frame-position))
+                                #'nelisp-gui-frontend--set-frame-position)))
+              (setq nelisp-gui-frontend--native-set-frame-position
+                    (and (fboundp 'set-frame-position)
+                         (symbol-function 'set-frame-position)))
+              (defalias 'set-frame-position
+                #'nelisp-gui-frontend--set-frame-position))
+            (when (not (eq (and (fboundp 'make-frame-visible)
+                                (symbol-function 'make-frame-visible))
+                           #'nelisp-gui-frontend--make-frame-visible))
+              (setq nelisp-gui-frontend--native-make-frame-visible
+                    (and (fboundp 'make-frame-visible)
+                         (symbol-function 'make-frame-visible)))
+              (defalias 'make-frame-visible
+                #'nelisp-gui-frontend--make-frame-visible))
+            (when (not (eq (and (fboundp 'make-frame-invisible)
+                                (symbol-function 'make-frame-invisible))
+                           #'nelisp-gui-frontend--make-frame-invisible))
+              (setq nelisp-gui-frontend--native-make-frame-invisible
+                    (and (fboundp 'make-frame-invisible)
+                         (symbol-function 'make-frame-invisible)))
+              (defalias 'make-frame-invisible
+                #'nelisp-gui-frontend--make-frame-invisible))
+            (when (not (eq (and (fboundp 'delete-frame)
+                                (symbol-function 'delete-frame))
+                           #'nelisp-gui-frontend--delete-frame))
+              (setq nelisp-gui-frontend--native-delete-frame
+                    (and (fboundp 'delete-frame)
+                         (symbol-function 'delete-frame)))
+              (defalias 'delete-frame #'nelisp-gui-frontend--delete-frame))
+            (when (not (eq (and (fboundp 'frame-list)
+                                (symbol-function 'frame-list))
+                           #'nelisp-gui-frontend--frame-list))
+              (setq nelisp-gui-frontend--native-frame-list
+                    (and (fboundp 'frame-list)
+                         (symbol-function 'frame-list)))
+              (defalias 'frame-list #'nelisp-gui-frontend--frame-list))
+            (when (not (eq (and (fboundp 'frame-parent)
+                                (symbol-function 'frame-parent))
+                           #'nelisp-gui-frontend--frame-parent))
+              (setq nelisp-gui-frontend--native-frame-parent
+                    (and (fboundp 'frame-parent)
+                         (symbol-function 'frame-parent)))
+              (defalias 'frame-parent #'nelisp-gui-frontend--frame-parent))
+            (when (not (eq (and (fboundp 'frame-position)
+                                (symbol-function 'frame-position))
+                           #'nelisp-gui-frontend--frame-position))
+              (setq nelisp-gui-frontend--native-frame-position
+                    (and (fboundp 'frame-position)
+                         (symbol-function 'frame-position)))
+              (defalias 'frame-position #'nelisp-gui-frontend--frame-position))
             (when (not (eq (and (fboundp 'set-frame-width)
                                 (symbol-function 'set-frame-width))
                            #'nelisp-gui-frontend--set-frame-width))
@@ -1507,6 +1898,12 @@ Return non-nil when the frame is open."
                         #'nelisp-gui-frontend--frame-parameter-changed)
             (advice-add 'emacs-frame-modify-frame-parameters :after
                         #'nelisp-gui-frontend--frame-parameters-changed)
+            (advice-add 'emacs-frame-set-frame-position :after
+                        #'nelisp-gui-frontend--child-frame-positioned)
+            (advice-add 'emacs-window-set-window-buffer :after
+                        #'nelisp-gui-frontend--child-buffer-changed)
+            (advice-add 'emacs-window-set-window-parameter :after
+                        #'nelisp-gui-frontend--child-buffer-changed)
             (advice-add 'modify-frame-parameters :after
                         #'nelisp-gui-frontend--frame-parameters-changed)
             (advice-add 'scroll-bar-mode :after
@@ -1743,6 +2140,12 @@ Open the frame first unless startup already did (`nelisp-gui-frontend-open')."
                        #'nelisp-gui-frontend--frame-parameter-changed)
         (advice-remove 'emacs-frame-modify-frame-parameters
                        #'nelisp-gui-frontend--frame-parameters-changed)
+        (advice-remove 'emacs-frame-set-frame-position
+                       #'nelisp-gui-frontend--child-frame-positioned)
+        (advice-remove 'emacs-window-set-window-buffer
+                       #'nelisp-gui-frontend--child-buffer-changed)
+        (advice-remove 'emacs-window-set-window-parameter
+                       #'nelisp-gui-frontend--child-buffer-changed)
         (advice-remove 'modify-frame-parameters
                        #'nelisp-gui-frontend--frame-parameters-changed)
         (advice-remove 'scroll-bar-mode
@@ -1768,6 +2171,45 @@ Open the frame first unless startup already did (`nelisp-gui-frontend-open')."
                        #'nelisp-gui-frontend--set-frame-size))
           (fset 'set-frame-size nelisp-gui-frontend--native-set-frame-size)
           (setq nelisp-gui-frontend--native-set-frame-size nil))
+        (when (and nelisp-gui-frontend--native-set-frame-position
+                   (eq (symbol-function 'set-frame-position)
+                       #'nelisp-gui-frontend--set-frame-position))
+          (fset 'set-frame-position
+                nelisp-gui-frontend--native-set-frame-position)
+          (setq nelisp-gui-frontend--native-set-frame-position nil))
+        (when (and nelisp-gui-frontend--native-make-frame-visible
+                   (eq (symbol-function 'make-frame-visible)
+                       #'nelisp-gui-frontend--make-frame-visible))
+          (fset 'make-frame-visible
+                nelisp-gui-frontend--native-make-frame-visible)
+          (setq nelisp-gui-frontend--native-make-frame-visible nil))
+        (when (and nelisp-gui-frontend--native-make-frame-invisible
+                   (eq (symbol-function 'make-frame-invisible)
+                       #'nelisp-gui-frontend--make-frame-invisible))
+          (fset 'make-frame-invisible
+                nelisp-gui-frontend--native-make-frame-invisible)
+          (setq nelisp-gui-frontend--native-make-frame-invisible nil))
+        (when (and nelisp-gui-frontend--native-delete-frame
+                   (eq (symbol-function 'delete-frame)
+                       #'nelisp-gui-frontend--delete-frame))
+          (fset 'delete-frame nelisp-gui-frontend--native-delete-frame)
+          (setq nelisp-gui-frontend--native-delete-frame nil))
+        (when (and nelisp-gui-frontend--native-frame-list
+                   (eq (symbol-function 'frame-list)
+                       #'nelisp-gui-frontend--frame-list))
+          (fset 'frame-list nelisp-gui-frontend--native-frame-list)
+          (setq nelisp-gui-frontend--native-frame-list nil))
+        (when (and nelisp-gui-frontend--native-frame-parent
+                   (eq (symbol-function 'frame-parent)
+                       #'nelisp-gui-frontend--frame-parent))
+          (fset 'frame-parent nelisp-gui-frontend--native-frame-parent)
+          (setq nelisp-gui-frontend--native-frame-parent nil))
+        (when (and nelisp-gui-frontend--native-frame-position
+                   (eq (symbol-function 'frame-position)
+                       #'nelisp-gui-frontend--frame-position))
+          (fset 'frame-position
+                nelisp-gui-frontend--native-frame-position)
+          (setq nelisp-gui-frontend--native-frame-position nil))
         (when (and nelisp-gui-frontend--native-set-frame-width
                    (eq (symbol-function 'set-frame-width)
                        #'nelisp-gui-frontend--set-frame-width))
