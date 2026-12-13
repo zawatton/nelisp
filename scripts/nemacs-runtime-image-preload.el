@@ -423,6 +423,10 @@ bootstrap, ahead of the bundled mode definitions that create abbrev tables."
   (load (concat repo-root "/scripts/nemacs-runtime-frame-tab-preload.el")
         nil 'no-message t t)
   (nemacs-runtime-image-preload--install-daily-driver-core)
+  ;; The bootstrap can replay rx's definitions and feature as data,
+  ;; bypassing the normal after-load callback used by a bare reader.
+  (when (featurep 'rx)
+    (nlre--install-rx-cache))
   ;; The GUI image later loads GNU's Windows-specific standard filename
   ;; converter while expanding `files.el'. Load the genuine stock libraries
   ;; now, after the NeLisp base exists and before GNU consumers are loaded.

@@ -159,14 +159,15 @@ case " $targets " in
 esac
 printf '(selfgate-run)\n' > "$work/ir-window.el"
 ir_window() {
-  local row=$1 n=$2 prefix=$work/window-$1-$2
+  local row=$1 n=$2 prefix=$work/window-$1-$2 deadline=900
+  case "$row" in orgjp|orgen) deadline=3600;; esac
   (
     ulimit -v 8388608
     unset PCF_CLIENT
     export SELFGATE_ROW="$row" SELFGATE_N="$n"
     export PCF_SETUP="$PWD/tools/ai/selfgate/ir-$row-row.el"
     export PCF_INTERVALS="$work/ir-window.el"
-    taskset -c "${cpus%%[,-]*}" valgrind --tool=callgrind --instr-atstart=no \
+    taskset -c "${cpus%%[,-]*}" timeout "$deadline" valgrind --tool=callgrind --vgdb=no --instr-atstart=no \
       --callgrind-out-file="$prefix" target/nelisp \
       --cold-load-from build/nemacs-runtime.dump \
       --eval "(progn (nemacs-runtime-dump-reinit) (load \"$PWD/tools/ai/selfgate/ir-rows.el\" nil t t) (load \"$PWD/tools/ai/word-heap-frames-ir-probe.el\" nil t t))" \
@@ -213,7 +214,7 @@ ir_once() {
     cmdp) extra=" (load \"$PWD/tools/ai/selfgate/ir-commandp-row.el\" nil t t)" ;;
   esac
   ( ulimit -v 8388608; SELFGATE_ROW=$1 SELFGATE_N=$2 taskset -c "${cpus%%[,-]*}" \
-      valgrind --tool=callgrind --callgrind-out-file=/dev/null target/nelisp \
+      timeout 900 valgrind --tool=callgrind --vgdb=no --callgrind-out-file=/dev/null target/nelisp \
       --cold-load-from build/nemacs-runtime.dump \
       --eval "(progn (nemacs-runtime-dump-reinit) (load \"$PWD/tools/ai/selfgate/ir-rows.el\" nil t t)$extra (selfgate-run))" \
       </dev/null 2>&1 ) | awk -v row="$1" -v policy="${3:-}" '
@@ -225,6 +226,21 @@ ir_once() {
 # Row sk loads generated sources; generate them outside the measured process.
 export SELFGATE_SKDIR=$work/sk
 python3 tools/ai/selfgate/gen-sk-fixture.py "$SELFGATE_SKDIR" || fail "ir: could not generate the sk fixture"
+if grep -Eq '^org(jp|en)[[:space:]]' tools/ai/selfgate/ir-baseline.tsv; then
+  export SELFGATE_ORGMB1_DIR=$work/orgmb1
+  mkdir -p "$SELFGATE_ORGMB1_DIR"
+  python3 tools/ai/selfgate/gen-orgmb1-fixture.py "$SELFGATE_ORGMB1_DIR" ||
+    fail "ir: could not generate the Org fixtures"
+  org300=$(ir_window orgjp 300)
+  org1200=$(ir_window orgjp 1200)
+  if [ -z "$org300" ] || [ -z "$org1200" ]; then
+    fail "ir: Japanese Org scaling did not run"
+  elif awk -v small="$org300" -v big="$org1200" 'BEGIN {exit !(small > 0 && big > 0 && big * 10 <= small * 44)}'; then
+    note "ok Japanese Org scaling ($org300 to $org1200 Ir, 4.4x limit)"
+  else
+    fail "ir: Japanese Org scaling ($org300 to $org1200 Ir, 4.4x limit)"
+  fi
+fi
 export SELFGATE_DFRDIR=$work/dfr
 python3 - "$SELFGATE_DFRDIR" <<'PY' || fail "ir: could not generate the dfr fixture"
 from pathlib import Path

@@ -1,5 +1,9 @@
 # row	iterations	baseline Ir per call on origin/lane/speed-base-r58 (r58 binary, rows loaded from source).
 # Repeat runs agree within 1 Ir.  Small rows use 20000 iterations so the per-call noise stays under 0.1%.
+# Synthetic paired Org fixtures on r128 (27e40c8c9), parse-only Ir per heading.
+# The 300/1200 Japanese control used 17179458607/83746815315 Ir (4.8748x).
+orgjp	600	60989761	window
+orgen	600	32401436	window
 mapc	2000	78142
 la	2000	60634
 vp	20000	1271
