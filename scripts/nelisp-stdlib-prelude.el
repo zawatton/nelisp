@@ -29393,7 +29393,7 @@ any other -- to find the final function binding and return it."
        make-symbol type-of identity abs sin cos tan asin acos exp sqrt float logb
        ffloor fceiling ftruncate fround 1+ 1- number-to-string string-bytes
        char-to-string string-to-char lognot special-form-p
-       nelisp--declare-local-special)
+       nelisp--declare-local-special nelisp--sha256-raw)
     (2 nelisp--equal-leaf nelisp--string-mark-intervals cons eq eql equal setcar setcdr nth nthcdr elt aref rassoc memq member assq string=
        nelisp--native-pin-eq-slots
        string< make-vector fset ash nelisp--pow narrow-to-region
@@ -29401,7 +29401,7 @@ any other -- to find the final function binding and return it."
        buffer-substring buffer-substring-no-properties)
     (3 nelisp--symbol-position-op aset nelisp--native-pin-copy nelisp--native-unbox-reference
        nelisp--gb-delete nelisp--gb-substring nelisp--gb-count-nl nelisp--gb-overwrite nelisp--gb-count-lines)
-    (4 nelisp--native-pin-copy-v2)
+    (4 nelisp--native-pin-copy-v2 nelisp--pbkdf2-sha256)
     (5 nelisp--gb-find-char nelisp--gb-insert-file)
     (7 ptr-call))
   "Fixed argument counts shared by introspection and native reader dispatch.
@@ -30418,6 +30418,9 @@ START and END select the text.  BINARY requests a unibyte digest."
     (when (and (multibyte-string-p text)
                (not (and (eq algorithm 'md5) (fboundp 'nelisp--md5-bytes))))
       (setq text (encode-coding-string text 'utf-8-unix)))
+    ;; BINARY sha256 uses the native raw digest when present.
+    (if (and binary (eq algorithm 'sha256) (fboundp 'nelisp--sha256-raw))
+        (nelisp--sha256-raw text)
     (let ((digest
            (cond
             ((and (eq algorithm 'sha256) (fboundp 'nelisp--sha256))
@@ -30455,7 +30458,7 @@ START and END select the text.  BINARY requests a unibyte digest."
                              (setq result (substring out 0 width))))))
                    (when (file-exists-p tmp) (delete-file tmp)))
                  result))))))
-      (if binary (nelisp--secure-hash-hex-to-bytes digest) digest)))))
+      (if binary (nelisp--secure-hash-hex-to-bytes digest) digest))))))
 
 (unless (fboundp 'md5)
   (defun md5 (object &optional start end _coding-system _noerror)
