@@ -4960,8 +4960,16 @@ memoized per face generation and font configuration."
       ;; Resolve it once from M per face; remapped faces keep exact per-char
       ;; font lookup.
       (let* ((metric-char (if ascii-monospace ?M char))
-             (key (list metric-char face))
-             (rebuild-key (list metric-char face))
+             ;; Keep the established ASCII cache key and lookup path.  Only
+             ;; non-ASCII metrics need distinct entries per painted frame.
+             (metric-frame
+              (and (integerp metric-char) (>= metric-char #x2e80)
+                   (or (and (boundp 'nelisp-gui-pango--painting-frame)
+                            nelisp-gui-pango--painting-frame)
+                       (and (fboundp 'selected-frame) (selected-frame)))))
+             (key (if metric-frame (list metric-char face metric-frame)
+                    (list metric-char face)))
+             (rebuild-key key)
              (rebuild-cached
               (and emacs-redisplay--rebuild-pixel-font-cache
                    (gethash rebuild-key emacs-redisplay--rebuild-pixel-font-cache
@@ -4979,6 +4987,56 @@ memoized per face generation and font configuration."
               (puthash rebuild-key value emacs-redisplay--rebuild-pixel-font-cache))
             (puthash key value emacs-redisplay--pixel-font-cache)
             value))))))
+
+(defun emacs-redisplay--cjk-character-p (char)
+  "Return non-nil for CJK and fullwidth characters handled by the GUI fallback."
+  (and (integerp char)
+       (or (<= #x2e80 char #x2fff) (<= #x3000 char #x303f)
+           (<= #x3040 char #x30ff) (<= #x3100 char #x312f)
+           (<= #x31a0 char #x31bf) (<= #x3400 char #x4dbf)
+           (<= #x4e00 char #x9fff) (<= #xac00 char #xd7af)
+           (<= #xf900 char #xfaff) (<= #xff01 char #xffef)
+           (<= #x20000 char #x323af))))
+
+(defun emacs-redisplay--measure-cjk-pixel-font (char)
+  "Return CHAR's configured CJK fallback metric, or nil when unavailable."
+  (when (fboundp 'emacs-cc-font-1--font-object-for-char)
+    (let* ((script (and (fboundp 'nelisp-gui-pango--cjk-script)
+                        (nelisp-gui-pango--cjk-script char)))
+           (families
+            (and script (fboundp 'nelisp-gui-pango--fontconfig-cjk-candidates)
+                 (nelisp-gui-pango--fontconfig-cjk-candidates char script))))
+      (or (emacs-redisplay--measure-cjk-pixel-font-candidates char families)
+          (and script
+               (fboundp 'nelisp-gui-pango--fontconfig-cjk-candidates)
+               (emacs-redisplay--measure-cjk-pixel-font-candidates
+                char (nelisp-gui-pango--fontconfig-cjk-candidates
+                      char script t)))))))
+
+(defun emacs-redisplay--measure-cjk-pixel-font-candidates (char candidates)
+  "Return CHAR's metric from ordered CANDIDATES, if one covers it."
+  (catch 'found
+    (dolist (candidate candidates)
+      (let* ((family (if (stringp candidate) candidate
+                       (plist-get candidate :family)))
+             (font (and (stringp candidate)
+                        (fboundp 'nelisp-gui-pango--font-object-for-family-char)
+                        (nelisp-gui-pango--font-object-for-family-char family char)))
+             (candidate-metric
+              (and (not (stringp candidate))
+                   (or (plist-get candidate :explicit)
+                       (and (= (or (plist-get candidate :weight) -1) 80)
+                            (= (or (plist-get candidate :slant) -1) 0)
+                            (= (or (plist-get candidate :width) -1) 100)))
+                   (fboundp 'nelisp-gui-pango--fontconfig-candidate-advance)
+                   (nelisp-gui-pango--fontconfig-candidate-advance candidate char)))
+             (advance (or (and font (font-get font :advance))
+                          (car-safe candidate-metric)))
+             (actual-family (or (and font (font-get font :family))
+                                (cdr-safe candidate-metric))))
+        (when (and (numberp advance) (> advance 0)
+                   (stringp actual-family) (string-equal family actual-family))
+          (throw 'found (cons advance actual-family)))))))
 
 (defun emacs-redisplay--measure-pixel-font-1 (char &optional face buffer)
   "Uncached body of `emacs-redisplay--measure-pixel-font'."
@@ -5038,18 +5096,51 @@ memoized per face generation and font configuration."
                        (error nil))))
                (nelisp-gui-pango-font requested-family)
                (nelisp-gui-pango-font-size size)
-               (font (and (not face-advance) (not styled) (= size renderer-size)
-                          (equal requested-family nelisp-gui-pango-font)
-                          (emacs-redisplay--trace-builder-time 0
-                            (font-at 0 nil (string char)))))
-               (advance (or face-advance (and font (font-get font :advance))))
+               (cjk-character-p
+                (and (>= char #x2e80)
+                     (emacs-redisplay--cjk-character-p char)))
+               (font-at-result
+                (and (not face-advance) (not styled) (= size renderer-size)
+                     (equal requested-family nelisp-gui-pango-font)
+                     (emacs-redisplay--trace-builder-time 0
+                       (font-at 0 nil (string char)))))
+               (font (and font-at-result
+                          (or (not cjk-character-p)
+                              (equal (font-get font-at-result :family)
+                                     requested-family))
+                          font-at-result))
+               (fontset-family
+                (and cjk-character-p
+                     (fboundp 'nelisp-gui-pango--cached-frame-fontset-rules)
+                     (fboundp 'emacs-cc-fontset-1--family-for-char-in-rules)
+                     (let ((rules
+                            (condition-case nil
+                                (nelisp-gui-pango--cached-frame-fontset-rules frame)
+                              (error nil))))
+                       (and rules
+                            (emacs-cc-fontset-1--family-for-char-in-rules
+                             char rules)))))
+               (cjk-metric
+                (and cjk-character-p
+                     (= size renderer-size)
+                     (or fontset-family
+                         (and (null font)
+                              (or (null face) (eq face 'default))))
+                     (not face-advance) (not styled)
+                     (emacs-redisplay--measure-cjk-pixel-font char)))
+               (advance (or face-advance
+                            (and fontset-family (car-safe cjk-metric))
+                            (and font (font-get font :advance))
+                            (car-safe cjk-metric)))
                (family (or (and face-advance requested-family)
-                           (and font (font-get font :family)))))
+                           (and fontset-family (cdr-safe cjk-metric))
+                           (and font (font-get font :family))
+                           (cdr-safe cjk-metric))))
           (and (numberp advance) (> advance 0)
-               (stringp family) (equal family requested-family)
+               (stringp family)
+               (or (equal family requested-family) cjk-metric)
                (cons advance family)))
       (error nil))))
-
 (defun emacs-redisplay--string-tokens (string pos face display buffer overlays col)
   "Return (REVERSED-TOKENS . COLUMN) for a display STRING anchored at POS."
   (let ((out nil) (previous nil) (i 0)

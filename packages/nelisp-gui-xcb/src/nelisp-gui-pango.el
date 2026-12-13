@@ -30,6 +30,16 @@
 (defvar nelisp-gui-pango--font-width-cache (make-hash-table :test #'equal))
 (defvar nelisp-gui-pango--font-info-cache (make-hash-table :test #'equal))
 (defvar nelisp-gui-pango--fontconfig-family-cache (make-hash-table :test #'equal))
+(defvar nelisp-gui-pango--cjk-font-candidate-cache (make-hash-table :test #'equal))
+(defvar nelisp-gui-pango--cjk-fontconfig-enumeration-cache
+  (make-hash-table :test #'equal))
+(defvar nelisp-gui-pango--cjk-explicit-candidate-cache
+  (make-hash-table :test #'equal))
+(defvar nelisp-gui-pango--cjk-glyph-advance-cache (make-hash-table :test #'equal))
+(defvar nelisp-gui-pango--cjk-native-font-cache (make-hash-table :test #'equal))
+(defvar nelisp-gui-pango--fontconfig-cjk-object-set nil)
+(defvar nelisp-gui-pango--fontconfig-cjk-initialized nil)
+(defvar nelisp-gui-pango--frame-fontset-rules-cache (make-hash-table :test #'eq))
 (defvar nelisp-gui-pango--window-font-height-cache (make-hash-table :test #'eq))
 (defvar nelisp-gui-pango--row-y-offset nil)
 (defvar nelisp-gui-pango--current-row-height nil)
@@ -73,6 +83,14 @@
       (emacs-frame-frame-parameter
        frame emacs-cc-fontset-1--frame-parameter)
     (emacs-cc-fontset-1--frame-rules frame)))
+
+(defun nelisp-gui-pango--cached-frame-fontset-rules (frame)
+  "Return FRAME's fontset rules, refreshed by the fontset change hook."
+  (let ((cached (gethash frame nelisp-gui-pango--frame-fontset-rules-cache :missing)))
+    (if (not (eq cached :missing)) cached
+      (let ((rules (nelisp-gui-pango--frame-fontset-rules frame)))
+        (puthash frame rules nelisp-gui-pango--frame-fontset-rules-cache)
+        rules))))
 
 (defun nelisp-gui-pango--frame-internal-border-width (frame)
   "Return FRAME's effective child/internal border in pixels."
@@ -324,6 +342,20 @@ Clear the owned cache on capacity pressure; plain typing reuses its layouts.")
 
 (defun nelisp-gui-pango-fontset-changed (frame)
   "Request a repaint after FRAME's fontset changes."
+  ;; The setter can report a public frame object while painting looks up the
+  ;; distinct internal frame object.  Clear both cached identities together.
+  (clrhash nelisp-gui-pango--frame-fontset-rules-cache)
+  (clrhash nelisp-gui-pango--cjk-font-candidate-cache)
+  (when (boundp 'emacs-cc-font-1--cache-generation)
+    (setq emacs-cc-font-1--cache-generation
+          (1+ emacs-cc-font-1--cache-generation)))
+  ;; Fontset rules affect glyph selection even when face attributes do not
+  ;; change.  Advance the redisplay face generation so cached row fingerprints
+  ;; and source/token keys cannot retain glyphs resolved with the old rules.
+  (when (fboundp 'emacs-redisplay-face-cache-clear)
+    (emacs-redisplay-face-cache-clear))
+  (when (boundp 'emacs-redisplay--pixel-font-cache)
+    (clrhash emacs-redisplay--pixel-font-cache))
   (when (and (or (not (fboundp 'selected-frame))
                  (eq frame (selected-frame)))
              (boundp 'nelisp-gui-pango-force-paint))
@@ -548,6 +580,320 @@ font name, whose trailing size follows GNU's point-size convention."
                    nelisp-gui-pango--fontconfig-family-cache)
           resolved)))))
 
+(defun nelisp-gui-pango--fontconfig-pattern-integer (pattern property)
+  "Return integer PROPERTY from Fontconfig PATTERN, or nil."
+  (let ((key (emacs-font-ffi--cstring property))
+        (out (nl-ffi-memory-allocate 4)))
+    (unwind-protect
+        (and (= 0 (emacs-font-ffi--fc-call
+                   "FcPatternGetInteger" :sint32
+                   '(:pointer :pointer :sint32 :pointer) pattern
+                   (emacs-font-ffi--address key) 0
+                   (nl-ffi-memory-address out)))
+             (nl-ffi-libffi-u32 (nl-ffi-memory-address out) 0))
+      (nl-ffi-memory-release key)
+      (nl-ffi-memory-release out))))
+
+(defun nelisp-gui-pango--cjk-script (character)
+  "Return the script cache class for CJK CHARACTER."
+  (let ((script (and (boundp 'char-script-table)
+                     (char-table-range char-script-table character))))
+    (cond ((and (eq script 'han) (>= character #x20000)) 'han-sip)
+          ((eq script 'han) 'han)
+          ((and (eq script 'kana) (<= #xff61 character #xff9f)) 'kana-halfwidth)
+          ((and (eq script 'kana) (= character #x30a0)) 'kana-extended)
+          ((eq script 'kana) 'kana)
+          ((eq script 'hangul) 'hangul)
+          ((eq script 'bopomofo) 'bopomofo)
+          ((eq script 'cjk-misc) 'cjk-misc)
+          ((and (<= #xff61 character) (<= character #xff9f)) 'kana-halfwidth)
+          ((and (<= #x20000 character) (<= character #x323af)) 'han-sip)
+          ((and (<= #x3040 character) (<= character #x30ff)) 'kana)
+          ((and (<= #x3000 character) (<= character #x303f)) 'cjk-misc)
+          ((and (<= #xff01 character) (<= character #xffef)) 'cjk-misc)
+          ((and (<= #x2e80 character) (<= character #x9fff)) 'han)
+          ((and (<= #xf900 character) (<= character #xfaff)) 'han)
+          ((and (<= #xac00 character) (<= character #xd7af)) 'hangul)
+          ((or (and (<= #x3100 character) (<= character #x312f))
+               (and (<= #x31a0 character) (<= character #x31bf))) 'bopomofo))))
+
+(defun nelisp-gui-pango--cjk-registry-representative (script character)
+  "Return GNU's representative character for the fallback registry SCRIPT."
+  (pcase script
+    ('han #x4e13)
+    ('kana #x4e55)
+    ('kana-extended #x30a0)
+    ('kana-halfwidth #xff71)
+    ('hangul #xac00)
+    ('bopomofo #x3105)
+    ('han-sip #x20000)
+    ('cjk-misc #x4e13)))
+
+(defun nelisp-gui-pango--fontconfig-cjk-object-set ()
+  "Return the process-wide FcObjectSet for GNU's CJK projection."
+  (when (and (require 'emacs-font-ffi nil t)
+             (emacs-font-ffi-available-p))
+    (unless nelisp-gui-pango--fontconfig-cjk-initialized
+      (setq nelisp-gui-pango--fontconfig-cjk-initialized
+            (= 1 (emacs-font-ffi--fc-call "FcInit" :sint32 nil))))
+    (when nelisp-gui-pango--fontconfig-cjk-initialized
+      (or nelisp-gui-pango--fontconfig-cjk-object-set
+          (let ((objects (emacs-font-ffi--fc-call "FcObjectSetCreate" :pointer nil))
+                (names '("foundry" "family" "weight" "slant" "width" "pixelsize"
+                         "spacing" "scalable" "style" "file" "index" "capability"
+                         "fontformat" "color" "variable"))
+                (ok t))
+            (when (and (integerp objects) (> objects 0))
+              (while (and names ok)
+                (let ((owner (emacs-font-ffi--cstring (car names))))
+                  (unwind-protect
+                      (setq ok
+                            (condition-case nil
+                                (= 1 (emacs-font-ffi--fc-call
+                                      "FcObjectSetAdd" :sint32
+                                      '(:pointer :pointer) objects
+                                      (emacs-font-ffi--address owner)))
+                              (error nil)))
+                    (nl-ffi-memory-release owner)))
+                (setq names (cdr names)))
+              (if ok
+                  (progn
+                    (setq nelisp-gui-pango--fontconfig-cjk-object-set objects)
+                    (add-hook 'kill-emacs-hook
+                              #'nelisp-gui-pango--release-cjk-font-resources))
+                (emacs-font-ffi--fc-call "FcObjectSetDestroy" :void
+                                          '(:pointer) objects)))
+            nelisp-gui-pango--fontconfig-cjk-object-set)))))
+
+(defun nelisp-gui-pango--release-cjk-font-resources ()
+  "Release process-cached FreeType faces and the shared Fontconfig object set."
+  (when (fboundp 'emacs-font-ffi--fc-call)
+    (maphash (lambda (_key state)
+               (when (and (vectorp state) (> (length state) 0)
+                          (integerp (aref state 0)) (> (aref state 0) 0))
+                 (emacs-font-ffi--fc-call "FcFontSetDestroy" :void '(:pointer)
+                                          (aref state 0))))
+             nelisp-gui-pango--cjk-fontconfig-enumeration-cache))
+  (clrhash nelisp-gui-pango--cjk-fontconfig-enumeration-cache)
+  (when (fboundp 'emacs-font-ffi-release)
+    (maphash (lambda (_key entry)
+               (when (consp entry)
+                 (emacs-font-ffi-release (car entry))))
+             nelisp-gui-pango--cjk-native-font-cache))
+  (clrhash nelisp-gui-pango--cjk-native-font-cache)
+  (clrhash nelisp-gui-pango--cjk-glyph-advance-cache)
+  (when (and nelisp-gui-pango--fontconfig-cjk-object-set
+             (fboundp 'emacs-font-ffi--fc-call))
+    (emacs-font-ffi--fc-call "FcObjectSetDestroy" :void '(:pointer)
+                              nelisp-gui-pango--fontconfig-cjk-object-set)
+    (setq nelisp-gui-pango--fontconfig-cjk-object-set nil)))
+
+(defun nelisp-gui-pango--fontconfig-cjk-enumeration-state (character script)
+  "Return the process-owned lazy GNU-order FcFontSet state for SCRIPT."
+  (let* ((key (list nelisp-gui-pango-font script))
+         (cached (gethash key nelisp-gui-pango--cjk-fontconfig-enumeration-cache
+                          :missing)))
+    (if (not (eq cached :missing))
+        (unless (eq cached :unavailable) cached)
+      (let* ((objects (nelisp-gui-pango--fontconfig-cjk-object-set))
+             (pattern-text (and objects
+                                (emacs-font-ffi--cstring
+                                 (format ":charset=%x:lang=%s"
+                                         (nelisp-gui-pango--cjk-registry-representative
+                                          script character)
+                                         (pcase script
+                                           ('kana "ja") ('kana-extended "ja")
+                                           ('kana-halfwidth "ja") ('hangul "ko")
+                                           ('bopomofo "zh-tw") (_ "zh-cn"))))))
+             (pattern (and pattern-text
+                           (emacs-font-ffi--fc-call
+                            "FcNameParse" :pointer '(:pointer)
+                            (emacs-font-ffi--address pattern-text))))
+             (fontset 0) (state nil))
+        (unwind-protect
+            (when (and objects (integerp pattern) (> pattern 0))
+              (setq fontset
+                    (emacs-font-ffi--fc-call
+                     "FcFontList" :pointer '(:pointer :pointer :pointer)
+                     0 pattern objects))
+              (when (and (integerp fontset) (> fontset 0))
+                (setq state
+                      (vector fontset (ptr-read-u64 fontset 8)
+                              (min 512 (nl-ffi-libffi-u32 fontset 0))
+                              0 nil nil (make-hash-table :test #'equal)))
+                ;; Ownership moves into the process cache and is released by
+                ;; `nelisp-gui-pango--release-cjk-font-resources'.
+                (setq fontset 0)))
+          (when (and (integerp fontset) (> fontset 0))
+            (emacs-font-ffi--fc-call "FcFontSetDestroy" :void '(:pointer)
+                                      fontset))
+          (when (and (integerp pattern) (> pattern 0))
+            (emacs-font-ffi--fc-call "FcPatternDestroy" :void '(:pointer)
+                                      pattern))
+          (when pattern-text (nl-ffi-memory-release pattern-text)))
+        (puthash key (or state :unavailable)
+                 nelisp-gui-pango--cjk-fontconfig-enumeration-cache)
+        state))))
+
+(defun nelisp-gui-pango--fontconfig-cjk-next-candidate (state)
+  "Decode and append the next eligible candidate from FcFontSet STATE."
+  (let ((count (aref state 2)) (next (aref state 3)) (result nil))
+    (while (and (< next count) (not result))
+      (let* ((item (ptr-read-u64 (aref state 1) (* next 8)))
+             (weight (and (> item 0)
+                          (nelisp-gui-pango--fontconfig-pattern-integer
+                           item "weight")))
+             (slant (and (> item 0)
+                         (nelisp-gui-pango--fontconfig-pattern-integer
+                          item "slant")))
+             (width (and (> item 0)
+                         (nelisp-gui-pango--fontconfig-pattern-integer
+                          item "width"))))
+        (aset state 3 (1+ next))
+        (setq next (1+ next))
+        (when (and (= (or weight -1) 80)
+                   (= (or slant -1) 0)
+                   (= (or width -1) 100))
+          (let* ((family (emacs-font-ffi--pattern-string item "family"))
+                 (file (emacs-font-ffi--pattern-string item "file"))
+                 (index (nelisp-gui-pango--fontconfig-pattern-integer
+                         item "index"))
+                 (identity (and file (cons file index))))
+            (when (and family identity (not (gethash identity (aref state 6))))
+              (puthash identity t (aref state 6))
+              (let ((cell (list (list :family family :file file :index index
+                                      :weight weight :slant slant :width width))))
+                (if (aref state 5)
+                    (setcdr (aref state 5) cell)
+                  (aset state 4 cell))
+                (aset state 5 cell)
+                (setq result cell)))))))
+    result))
+
+(defun nelisp-gui-pango--fontconfig-cjk-find-covering (state character)
+  "Return the first GNU-ordered candidate in STATE that covers CHARACTER."
+  (let ((next (aref state 4)))
+    (catch 'covered
+      (while t
+        (while next
+          (let ((candidate (car next)))
+            (when (nelisp-gui-pango--fontconfig-candidate-advance
+                   candidate character)
+              (throw 'covered candidate)))
+          (setq next (cdr next)))
+        (setq next (nelisp-gui-pango--fontconfig-cjk-next-candidate state))
+        (unless next (throw 'covered nil))))))
+
+(defun nelisp-gui-pango--fontconfig-explicit-candidate
+    (family character script)
+  "Return FAMILY's cached Fontconfig match for CHARACTER and SCRIPT."
+  (let* ((key (list nelisp-gui-pango-font nelisp-gui-pango-font-size
+                    script family character))
+         (cached (gethash key nelisp-gui-pango--cjk-explicit-candidate-cache
+                          :missing)))
+    (if (not (eq cached :missing)) cached
+      (let ((candidate nil))
+        (when (and (stringp family) (> (length family) 0)
+                   (require 'emacs-font-ffi nil t)
+                   (emacs-font-ffi-available-p))
+          (let ((match (emacs-font-ffi-fontconfig-match family nil character)))
+            (when (and match (equal family (plist-get match :family)))
+              (setq candidate
+                    (list :family family :file (plist-get match :file)
+                          :index (plist-get match :index) :explicit t)))))
+        (puthash key candidate nelisp-gui-pango--cjk-explicit-candidate-cache)
+        candidate))))
+
+(defun nelisp-gui-pango--fontconfig-cjk-candidates
+    (character script &optional coverage-rescan)
+  "Return explicit then GNU-order fallback candidates covering CHARACTER.
+The ordered FcFontList projection is cached independently of frame rules."
+  (let* ((rules (unless coverage-rescan
+                  (nelisp-gui-pango--cached-frame-fontset-rules
+                   (or nelisp-gui-pango--painting-frame (selected-frame)))))
+         (explicit (and rules
+                        (emacs-cc-fontset-1--family-for-char-in-rules
+                         character rules)))
+         (rule-identity (and rules (copy-tree rules)))
+         (generation (and (boundp 'emacs-cc-font-1--cache-generation)
+                          emacs-cc-font-1--cache-generation))
+         (key (if coverage-rescan
+                  (list nelisp-gui-pango-font nelisp-gui-pango-font-size
+                        script :coverage character)
+                (list nelisp-gui-pango-font nelisp-gui-pango-font-size script
+                      generation rule-identity explicit character)))
+         (cached (gethash key nelisp-gui-pango--cjk-font-candidate-cache
+                          :missing)))
+    (if (not (eq cached :missing))
+        cached
+      (let* ((explicit-candidate
+              (and (not coverage-rescan) explicit
+                   (nelisp-gui-pango--fontconfig-explicit-candidate
+                    explicit character script)))
+             (explicit-covers
+              (and explicit-candidate
+                   (nelisp-gui-pango--fontconfig-candidate-advance
+                    explicit-candidate character)))
+             (winner
+              (unless explicit-covers
+                (let ((state (nelisp-gui-pango--fontconfig-cjk-enumeration-state
+                              character script)))
+                  (and (vectorp state)
+                       (nelisp-gui-pango--fontconfig-cjk-find-covering
+                        state character)))))
+             (result (append (and explicit-candidate (list explicit-candidate))
+                             (if winner (list winner)
+                               (unless explicit-covers
+                                 (list nelisp-gui-pango-font))))))
+        (unless result (setq result (list nelisp-gui-pango-font)))
+        (when (>= (hash-table-count nelisp-gui-pango--cjk-font-candidate-cache)
+                  128)
+          (clrhash nelisp-gui-pango--cjk-font-candidate-cache))
+        (puthash key result nelisp-gui-pango--cjk-font-candidate-cache)
+        result))))
+
+(defun nelisp-gui-pango--fontconfig-candidate-advance (candidate character)
+  "Return CANDIDATE's (ADVANCE . FAMILY) for CHARACTER, if covered."
+  (when (and (listp candidate) (plist-get candidate :file)
+             (fboundp 'emacs-font-ffi-acquire)
+             (fboundp 'emacs-font-ffi-char-metrics))
+    (let* ((size (max 1 (round nelisp-gui-pango-font-size)))
+           (file (plist-get candidate :file))
+           (index (or (plist-get candidate :index) 0))
+           (metric-key (list file index size character))
+           (cached (gethash metric-key
+                            nelisp-gui-pango--cjk-glyph-advance-cache
+                            :missing)))
+      (if (not (eq cached :missing))
+          (and (numberp cached) (> cached 0)
+               (cons cached (plist-get candidate :family)))
+        (let* ((native-key (list file index size))
+               (entry (gethash native-key
+                               nelisp-gui-pango--cjk-native-font-cache))
+               (acquired (or entry (emacs-font-ffi-acquire file size index))))
+          (when (and acquired (not entry))
+            (puthash native-key acquired
+                     nelisp-gui-pango--cjk-native-font-cache))
+          (let* ((native (cdr-safe acquired))
+                 (advance (and native
+                               (plist-get
+                                (emacs-font-ffi-char-metrics native character)
+                                :advance))))
+            (when native
+              (puthash metric-key
+                       (if (and (numberp advance) (> advance 0))
+                           advance :no-glyph)
+                       nelisp-gui-pango--cjk-glyph-advance-cache))
+            (and (numberp advance) (> advance 0)
+                 (cons advance (plist-get candidate :family)))))))))
+
+(defun nelisp-gui-pango--font-object-for-family-char (family character)
+  "Return a realized font object for CHARACTER using FAMILY as its base."
+  (when (and (stringp family) (> (length family) 0)
+             (integerp character) (fboundp 'emacs-cc-font-1--font-object-for-char))
+    (let ((nelisp-gui-pango-font family))
+      (emacs-cc-font-1--font-object-for-char character))))
+
 (defun nelisp-gui-pango--set-description-family (description family)
   "Set DESCRIPTION's family to FAMILY using an owned UTF-8 string."
   (let ((owner (nl-ffi-memory-cstring (encode-coding-string family 'utf-8))))
@@ -752,12 +1098,46 @@ font name, whose trailing size follows GNU's point-size convention."
 (defvar nelisp-gui-frontend--timing-redisplay)
 (declare-function nelisp-gui-frontend--point "nelisp-gui-frontend")
 
+(defun nelisp-gui-pango--natural-cjk-width (text)
+  "Return TEXT's matrix-equivalent width for simple CJK lines, or nil."
+  (when (and (stringp text) (not (string-match-p "[\t\n]" text))
+             (fboundp 'emacs-redisplay--measure-pixel-font)
+             (fboundp 'emacs-redisplay--cjk-character-p))
+    (let ((emacs-redisplay--pixel-cell-width nelisp-gui-pango-cell-width)
+          (index 0) (pixels 0) (cjk-metric nil) (simple t))
+      (while (and simple (< index (length text)))
+        (let* ((char (aref text index))
+               (cjk (and (>= char #x2e80)
+                         (emacs-redisplay--cjk-character-p char)))
+               (ascii-printable (and (<= ?\s char) (<= char ?~)))
+               (ellipsis (= char #x2026))
+               (metric (and (or cjk ascii-printable ellipsis)
+                            (emacs-redisplay--measure-pixel-font char 'default)))
+               (family (cdr-safe metric))
+               (advance (car-safe metric)))
+          (unless (or ascii-printable cjk ellipsis)
+            (setq simple nil))
+          (when (and cjk family) (setq cjk-metric t))
+          (setq pixels
+                (+ pixels
+                   (if (or cjk ellipsis)
+                       (or advance (* (max 0 (char-width char))
+                                      nelisp-gui-pango-cell-width))
+                     (or advance nelisp-gui-pango-cell-width)))
+                index (1+ index))))
+      (and simple cjk-metric pixels))))
+
 (defun nelisp-gui-pango-natural-size (r text)
   "Measure a string with the same font, tabs and DPI as painting."
-  (let ((layout (aref r 2)) (desc (aref r 3)))
+  (let* ((layout (aref r 2)) (desc (aref r 3))
+         ;; Keep the trial's helper off the common ASCII-run path.
+         (cjk-width (and (stringp text)
+                         (> (string-bytes text) (length text))
+                         (nelisp-gui-pango--natural-cjk-width text))))
     (nelisp-gui-xcb-call "pango_layout_set_font_description" [:void :pointer :pointer] layout desc)
     (nelisp-gui-pango--text layout text r)
-    (nelisp-gui-pango--size layout r)))
+    (let ((size (nelisp-gui-pango--size layout r)))
+      (if cjk-width (cons cjk-width (cdr size)) size))))
 
 (defun nelisp-gui-pango-measure (r text)
   "Measure the realized grid-aligned Pango run, including fallback and tabs."
@@ -850,6 +1230,42 @@ font name, whose trailing size follows GNU's point-size convention."
                           (or (emacs-buffer-buffer-chars-modified-tick buffer) 0))
                     (aref fingerprint 5))))))))
 
+(defun nelisp-gui-pango--eol-cell-at-point
+    (window position frame buffer row row-index used row-end input offsets default-height)
+  "Return an EOL cell for a visible newline or accessible EOF, else nil."
+  (when (and (eq (car-safe input) :source)
+             (not (emacs-redisplay-glyph-row-right-truncated-p row))
+             (or (and (integerp row-end) (= position (1- row-end))
+                      (equal (emacs-redisplay--buffer-substring
+                              buffer position (1+ position)) "\n"))
+                 (and (integerp row-end) (= position row-end)
+                      (let ((maximum
+                             (cond
+                              ((emacs-redisplay--standard-buffer-p buffer)
+                               (with-current-buffer buffer (point-max)))
+                              ((and (fboundp 'nelisp-ec-buffer-p)
+                                    (nelisp-ec-buffer-p buffer)
+                                    (fboundp 'nelisp-ec-point-max))
+                               (let ((nelisp-ec--current-buffer buffer))
+                                 (nelisp-ec-point-max))))))
+                        (and (numberp maximum) (= position maximum))))))
+    (let* ((geometry (nelisp-gui-pango--window-geometry window frame))
+           (text-left (plist-get geometry :text-left))
+           (text-right (plist-get geometry :text-right))
+           (offset (if (fboundp 'emacs-redisplay-glyph-row-pixel-offset)
+                       (emacs-redisplay-glyph-row-pixel-offset
+                        row used nelisp-gui-pango-cell-width)
+                     (* used nelisp-gui-pango-cell-width)))
+           (x (+ text-left offset))
+           (edges (emacs-window-window-edges window))
+           (y (+ (emacs-frame-pixels-body-y (nth 1 edges) frame)
+                 (* row-index default-height)
+                 (if offsets (aref offsets row-index) 0)))
+           (row-height (or (emacs-redisplay-glyph-row-pixel-height row)
+                           default-height)))
+      (when (and (<= text-left x) (<= x text-right))
+        (list window position x y 0 row-height used row-index "" 0)))))
+
 (defun nelisp-gui-pango--cell-at-point (window position)
   "Return a current pixel cell for POSITION in WINDOW without painting."
   (let* ((handle nelisp-gui-frontend--redisplay)
@@ -870,13 +1286,34 @@ font name, whose trailing size follows GNU's point-size convention."
                  (input (let ((inputs (emacs-redisplay-glyph-matrix-line-cache matrix)))
                           (and inputs (< row-index (length inputs))
                                (aref inputs row-index))))
+                 (row-end (emacs-redisplay-glyph-row-end-pos row))
                  (row-start (emacs-redisplay-glyph-row-start-pos row))
                  (delta (emacs-redisplay-glyph-row-pos-delta row))
                  (default-height (emacs-frame-frame-char-height frame))
                  (offsets (emacs-redisplay-glyph-matrix-pixel-row-offsets matrix)))
-            (when (and (< column used)
-                       (not (memq (car-safe input) '(:header :mode))))
-              (let* ((glyph (aref glyphs column))
+            (when (not (memq (car-safe input) '(:header :mode)))
+              (or (and (= column used)
+                       (let ((i 0) (found nil))
+                         (let ((source (and (eq (car-safe input) :source)
+                                            (caadr input))))
+                           (when (and (stringp source)
+                                      (> (string-bytes source) (length source)))
+                             (while (and (< i used) (not found))
+                               (let ((glyph (aref glyphs i)))
+                                 (when (and glyph
+                                            (emacs-redisplay-glyph-pixel-advance glyph)
+                                            (let ((char (emacs-redisplay-glyph-char glyph)))
+                                              (and (integerp char) (>= char #x2e80)
+                                                   (emacs-redisplay--cjk-character-p
+                                                    char))))
+                                   (setq found t)))
+                               (setq i (1+ i))))
+                         found))
+                       (nelisp-gui-pango--eol-cell-at-point
+                        window position frame buffer row row-index used row-end
+                        input offsets default-height))
+                  (when (< column used)
+                    (let* ((glyph (aref glyphs column))
                      (raw-position (and glyph (emacs-redisplay-glyph-buf-pos glyph)))
                      (glyph-position (and raw-position (+ raw-position delta)))
                      (glyph-text (and glyph (nelisp-gui-pango-glyph-text glyph)))
@@ -906,7 +1343,7 @@ font name, whose trailing size follows GNU's point-size convention."
                            (<= (+ x pixel-width) text-right))
                   (list window glyph-position x y pixel-width row-height
                         column row-index glyph-text
-                        (- glyph-position (+ row-start delta))))))))))))
+                        (- glyph-position (+ row-start delta))))))))))))))
 
 (defun nelisp-gui-pango-provider (operation &rest args)
   (cond ((eq operation :measure) (nelisp-gui-pango-measure nelisp-gui-frontend--renderer (car args)))
@@ -2015,6 +2452,13 @@ whose line-cache key is not the :source sentinel."
   "Restore one underlying text cell before drawing the new cursor."
   (let* ((glyphs (emacs-redisplay-glyph-row-glyphs row))
          (used (emacs-redisplay-glyph-row-used row))
+         (cursor-glyph (and (integerp column) (<= 0 column) (< column used)
+                            (< column (length glyphs)) (aref glyphs column)))
+         (cursor-char (and cursor-glyph
+                           (emacs-redisplay-glyph-char cursor-glyph)))
+         (cjk-cursor
+          (and (integerp cursor-char) (>= cursor-char #x2e80)
+               (emacs-redisplay--cjk-character-p cursor-char)))
          (offset (if (fboundp 'emacs-redisplay-glyph-row-pixel-offset)
                      (emacs-redisplay-glyph-row-pixel-offset
                       row column nelisp-gui-pango-cell-width)
@@ -2027,7 +2471,10 @@ whose line-cache key is not the :source sentinel."
          (thickness (max 1 (or (cadr nelisp-gui-pango--cursor-restore-shape) 2)))
          (restore-x x)
          (restore-y y)
-         (restore-width nelisp-gui-pango-cell-width)
+         (restore-width (if cjk-cursor
+                            (or (emacs-redisplay-glyph-pixel-advance cursor-glyph)
+                                nelisp-gui-pango-cell-width)
+                          nelisp-gui-pango-cell-width))
          (restore-height height)
          (cr (aref renderer 1))
          (background
@@ -2048,7 +2495,7 @@ whose line-cache key is not the :source sentinel."
          (nelisp-gui-pango--region region))
     (pcase mode
       ('bar
-       (setq restore-width (min nelisp-gui-pango-cell-width thickness)))
+       (setq restore-width (min restore-width thickness)))
       ('hbar
        (setq restore-y (+ y (max 0 (- height thickness)))
              restore-height (min height thickness))))
@@ -4521,6 +4968,19 @@ lazily with shared glyph rows.  Expose/resize and menu changes force repaint."
               (thickness (cadr shape))
               (cursor-row (aref (emacs-redisplay-glyph-matrix-rows m)
                                 (car cursor)))
+              (cursor-column (cdr cursor))
+              (cursor-glyphs (emacs-redisplay-glyph-row-glyphs cursor-row))
+              (cursor-used (emacs-redisplay-glyph-row-used cursor-row))
+              (cursor-glyph
+               (and (integerp cursor-column) (<= 0 cursor-column)
+                    (< cursor-column cursor-used)
+                    (< cursor-column (length cursor-glyphs))
+                    (aref cursor-glyphs cursor-column)))
+              (cursor-char (and cursor-glyph
+                                (emacs-redisplay-glyph-char cursor-glyph)))
+              (cjk-cursor
+               (and (integerp cursor-char) (>= cursor-char #x2e80)
+                    (emacs-redisplay--cjk-character-p cursor-char)))
               (edges (emacs-window-window-edges w))
               (geometry (nelisp-gui-pango--window-geometry w frame))
               (x (+ (plist-get geometry :text-left)
@@ -4535,7 +4995,10 @@ lazily with shared glyph rows.  Expose/resize and menu changes force repaint."
                                    (car cursor))) 0)))
               (cell-height (or (emacs-redisplay-glyph-row-pixel-height cursor-row)
                                nelisp-gui-pango-line-height))
-              (cell-width nelisp-gui-pango-cell-width))
+              (cell-width (if cjk-cursor
+                              (or (emacs-redisplay-glyph-pixel-advance cursor-glyph)
+                                  nelisp-gui-pango-cell-width)
+                            nelisp-gui-pango-cell-width)))
           (unless (eq mode 'none)
             (nelisp-gui-pango--source
              r (nelisp-gui-pango--configured-color
