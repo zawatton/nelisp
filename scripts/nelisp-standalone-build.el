@@ -2423,7 +2423,7 @@ root evidence are bounded.")
 
 (defconst nelisp-standalone--cold-inline-boundaries
   '(nl_abi_fail nl_alloc_bytes_slow nl_alloc_large_fast m5_fx_watch_address_slow
-    nl_str_checkpoint_invalidate)
+    m5_rx_exact nl_str_checkpoint_invalidate)
   "Cold helpers retained as calls by every inliner.
 Duplicating error and allocation slow paths enlarges their hot callers'
 frames and code without improving the successful small-request path.")
@@ -80757,6 +80757,24 @@ retains the checkout default. Application outputs still go to OUTPUT."
                                                                         (setq pc (+ pc 4))))))))
                                                        (setq res -2))))))))))))))))))))))))
          res)))
+    ;; Exact wide literal on a multibyte snapshot. A valid leading byte
+    ;; cannot start inside another character, so compare the bytes directly.
+    ;; Its raw bytes start after the 37-word header and one opcode word.
+    (defun m5_rx_exact (pp plen tp start sb lb capw r data)
+      (let* ((bytes (- plen 152))
+             (found (if (<= bytes 0) -2
+                      (m5_string_search_bytes tp (+ pp 152) bytes sb (- lb bytes)))))
+        (if (< found 0) -1
+          (let* ((cs (if (= data 0) (+ start (nl_gb_leads tp sb found))
+                       (nl_gb_b2c r data found))))
+            (if (= capw 3) cs
+              (let* ((ce (+ cs (nl_gb_leads tp found (+ found bytes))))
+                     (header (nl_word_payload capw)))
+                (if (> ce 1073741823) -2
+                  (seq (wf_dirty_fx_vector_header (ptr-read-u64 header 0))
+                       (ptr-write-u64 header 8 (nl_imm_int cs))
+                       (ptr-write-u64 header 16 (nl_imm_int ce))
+                       (+ (* cs 2147483648) ce)))))))))
     ;; PROG hay START LIMIT FLAGS(1 = only at START) CAPVEC SCRATCH; see above.
     ;; Negative LIM encodes one less than the negated backward start bound.
     ;; START remains the upper limit on how far a match may consume.
@@ -80812,16 +80830,20 @@ retains the checkout default. Application outputs still go to OUTPUT."
                                     (if (> lb hnb) -2
                                       (seq
                                        (if (= data 0) 0 (nl_gb_cache r start sb))
-                                       (if (if (= (logand pflags 1536) 0) 0
+                                       ;; Share the forward scan dispatch for bits 512, 1024 and 4096.
+                                       (if (if (= (logand pflags 5632) 0) 0
                                              (if (and (< lower 0) (= (logand flags 1) 0))
                                                  (if (/= (logand pflags 512) 0)
                                                      (let* ((first (m5_rx_next_high tp sb lb)))
                                                        ;; All skipped bytes are ASCII.
                                                        (seq (setq start (+ start (- first sb)))
                                                             (setq sb first) 0))
-                                                   (and (/= r 0) (>= (- lb sb) 32)))
+                                                   (if (/= (logand pflags 4096) 0) 1
+                                                     (and (/= r 0) (>= (- lb sb) 32))))
                                                0))
-                                           (m5_rx_scan_buffer pp tp hnb start sb lb flags capw sc r data huni)
+                                           (if (/= (logand pflags 4096) 0)
+                                               (m5_rx_exact pp (m5_strlen prog) tp start sb lb capw r data)
+                                             (m5_rx_scan_buffer pp tp hnb start sb lb flags capw sc r data huni))
                                          (m5_rx_scan pp tp hnb start sb
                                                      (if (>= lower 0) sb lb)
                                                      flags capw sc

@@ -156,7 +156,6 @@ rjp	1	43125319	verify
 acp	2	163341428	verify
 gcl	1	579545571	window
 acpr	2	27691519	verify
-r4r	30	14657203	verify
 rcjl	1	179905056	verify
 tpf	1	312641848	verify
 drd	1	446048505	verify
@@ -194,6 +193,8 @@ vcd	1	683194621	window
 fcp	1	228968943	window
 dired-500	4	164200824	verify
 describe-variable	8	252425500	verify
+skjs	1	326864503	window
+r4r	30	14657203	verify
 orgjp	600	48379147	window
 orgen	600	29430269	window
 org-ascii-300	1	7366328346	window
