@@ -1,0 +1,272 @@
+selfgate-receipt v1
+status: FAIL
+tree: 91b76ad77417fb1b0aadee68bfd55a41c8a3f511
+commit: 9286672e9673503553ed941b933132a0525ffce7
+base: 203a1d2e679981025ff6922e3a421e072621a102
+targets: fms
+date: 2026-12-13T04:33Z
+ok vendor
+ok rust
+ok pins
+ok goldens (1 checked with GNU Emacs 31.1)
+FAIL par: rows failing that pass on the base: par-native-comp-async-responsive par-r96-dired-timestamps
+ok bare boot (bare-cl-subseq bare-compile-nelc bare-compile-neln)
+ok size (payload 12048268, base 12142181, delta -93913)
+ok unsafe (4 <= base 4)
+ok bcm fixture compiled with /workspace/nelisp-toolchain/emacs-31.1/bin/emacs-31.1
+FAIL ir: fa +0.32% (134989 vs 134562 Ir), limit +0.3%
+FAIL ir: aca +24.70% (492668210 vs 395087483 Ir), limit +0.3%
+FAIL ir: apr +2.86% (11011956 vs 10706051 Ir), limit +0.3%
+FAIL ir: dcl +53.60% (2787238 vs 1814590 Ir), limit +0.3%
+FAIL ir: dcl-eval +86.76% (4628454 vs 2478261 Ir), limit +0.3%
+FAIL ir: dcl-elc +172.97% (255971058 vs 93772815 Ir), limit +0.3%
+FAIL ir: cic +0.95% (9476310 vs 9386800 Ir), limit +0.3%
+FAIL ir: tbi +1.09% (16183627 vs 16008828 Ir), limit +0.3%
+FAIL ir: maw +2.84% (48822812 vs 47472303 Ir), limit +0.3%
+FAIL ir: rqtr +59.87% (2410169620 vs 1507617994 Ir), limit +0.3%
+FAIL ir: gcf +90.05% (1039590757 vs 547017728 Ir), limit +0.3%
+FAIL ir: gct +14.29% (258031990 vs 225773139 Ir), limit +0.3%
+FAIL ir: maw2 +2.84% (48823422 vs 47473202 Ir), limit +0.3%
+FAIL ir: cmw +2.17% (232294593 vs 227371697 Ir), limit +0.3%
+FAIL ir: acf +1.55% (9151421 vs 9012019 Ir), limit +0.3%
+FAIL ir: acp +1.01% (169100124 vs 167402243 Ir), limit +0.3%
+FAIL ir: gcl +26.03% (883174478 vs 700745610 Ir), limit +0.3%
+FAIL ir: acpr +1.25% (29776370 vs 29408551 Ir), limit +0.3%
+FAIL ir: drd +23.20% (1069708359 vs 868244537 Ir), limit +0.3%
+FAIL ir: kbm +0.44% (658291014 vs 655426485 Ir), limit +0.3%
+FAIL ir: oxh +446.09% (24858254301 vs 4552028770 Ir), limit +0.3%
+FAIL ir: oag +133.00% (1051661190 vs 451365376 Ir), limit +0.3%
+FAIL ir: oep +89.98% (1436298229 vs 756019787 Ir), limit +0.3%
+ir rows: mapc +0.00% la -0.03% vp -0.08% hp -0.08% sm -0.06% dv -0.02% fa +0.32% sl +0.00% pe -0.08% native-fx +0.00% df +0.00% rd +0.00% ri +0.00% sf +0.00% mc -0.00% bs -5.43% pp -1.07% fs -0.37% fl -0.16% jp +0.00% js +0.05% sk -0.64% cs +0.00% fw -0.01% bw -0.03% cap +0.02% wtb +0.00% blv +0.00% dfv +0.00% wlp +0.00% to -0.01% spp +0.00% cmps -0.12% csv +0.16% gcp +0.09% cup +0.08% ucj +0.00% pbs +0.01% pbb +0.03% ac +0.00% ap +0.00% cb +0.00% fx +0.00% sps -5.11% aca +24.70% apr +2.86% fne +0.00% smf -2.69% smg -1.66% dcl +53.60% dcl-eval +86.76% dcl-elc +172.97% tadd +0.01% tsub +0.00% cpt +0.00% cpl -0.00% cic +0.95% cob -0.00% rmj +0.03% rmj4 -0.00% rcj -0.05% pps -0.01% ppc +0.10% dvr -1.75% dcn -1.74% sfa -0.21% fss -0.08% fxw -11.80% tbi +1.09% fxi -8.38% ad -0.93% cdv -0.27% cdf -0.06% cdl -0.13% trl -100.00% rhk -0.18% efd -0.03% efh -0.70% ftr -11.43% dfr -3.09% sle -0.01% eld -0.44% cdr -0.28% md5l -0.01% maw +2.84% cmdp +0.08% fsx -0.00% mle +0.15% ld400 -0.22% ld1 -5.42% rqtr +59.87% ldsw -32.76% ldn1 +0.29% ncfib +0.04% nclst +0.10% gcf +90.05% gct +14.29% sbr +0.01% nas -0.70% prl -0.00% maw2 +2.84% cmw +2.17% acw -2.94% acf +1.55% rxb -0.40% rxc +0.05% rxf +0.00% rxk +0.00% rxe -0.01% rxl +0.00% rxm -0.00% rxd +0.00% rsr +0.00% rcjs +0.00% smd +0.01% gmd -0.01% rfc +0.01% rcjb -0.19% eth -6.90% etn -2.26% fth -9.37% fta -11.95% lfj -0.03% lfs +0.18% nccc -1.78% ram -0.00% rjp +0.01% acp +1.01% gcl +26.03% acpr +1.25% rcjl +0.00% tpf -0.72% drd +23.20% tpo -2.18% cts -0.86% kbm +0.44% oxh +446.09% oag +133.00% bcm -0.01% blr +0.00% blr150 +0.00% blw +0.00% ncml +0.00% stpr +0.04% stpa +0.23% md -0.01% ctw +0.00% oep +89.98% mle-enc -0.39% prw +0.03% bcom -1.90% fms -24.80% 
+ir-table:
+  mapc	81137	81137	+0.00
+  la	60885	60868	-0.03
+  vp	1283	1282	-0.08
+  hp	1322	1321	-0.08
+  sm	11080	11073	-0.06
+  dv	8273	8271	-0.02
+  fa	134562	134989	+0.32
+  sl	1888	1888	+0.00
+  pe	443001	442662	-0.08
+  native-fx	3350	3350	+0.00
+  df	603052	603081	+0.00
+  rd	35890849576	35891204348	+0.00
+  ri	1841011657	1841018183	+0.00
+  sf	751545516	751579503	+0.00
+  mc	361342209	361340857	-0.00
+  bs	23510045	22233369	-5.43
+  pp	12239990	12109111	-1.07
+  fs	228845098	228005028	-0.37
+  fl	1065162133	1063417690	-0.16
+  jp	149650469	149653834	+0.00
+  js	84149045	84187044	+0.05
+  sk	773646703	768678000	-0.64
+  cs	14465	14465	+0.00
+  fw	38592	38589	-0.01
+  bw	38916	38903	-0.03
+  cap	765649	765811	+0.02
+  wtb	1440122	1440131	+0.00
+  blv	14497	14497	+0.00
+  dfv	12802	12802	+0.00
+  wlp	12039	12039	+0.00
+  to	7577	7576	-0.01
+  spp	11186	11186	+0.00
+  cmps	29722	29687	-0.12
+  csv	121423	121613	+0.16
+  gcp	40299	40336	+0.09
+  cup	46243	46280	+0.08
+  ucj	7915	7915	+0.00
+  pbs	659686	659768	+0.01
+  pbb	12546744	12550428	+0.03
+  ac	7041	7041	+0.00
+  ap	2046	2046	+0.00
+  cb	677	677	+0.00
+  fx	4000	4000	+0.00
+  sps	44389	42119	-5.11
+  aca	395087483	492668210	+24.70
+  apr	10706051	11011956	+2.86
+  fne	80204	80205	+0.00
+  smf	13044	12693	-2.69
+  smg	21169	20818	-1.66
+  dcl	1814590	2787238	+53.60
+  dcl-eval	2478261	4628454	+86.76
+  dcl-elc	93772815	255971058	+172.97
+  tadd	81507	81512	+0.01
+  tsub	79442	79444	+0.00
+  cpt	26100664	26101137	+0.00
+  cpl	18852756	18852550	-0.00
+  cic	9386800	9476310	+0.95
+  cob	380693316	380687383	-0.00
+  rmj	30609945	30618523	+0.03
+  rmj4	122383429	122379460	-0.00
+  rcj	6055243	6052487	-0.05
+  pps	22937710	22936192	-0.01
+  ppc	50548291	50596792	+0.10
+  dvr	19257	18920	-1.75
+  dcn	19351	19015	-1.74
+  sfa	158488	158148	-0.21
+  fss	436605	436268	-0.08
+  fxw	18000134	15876663	-11.80
+  tbi	16008828	16183627	+1.09
+  fxi	180447479	165325192	-8.38
+  ad	36184	35847	-0.93
+  cdv	124452	124113	-0.27
+  cdf	551655	551318	-0.06
+  cdl	125022892	124856934	-0.13
+  trl	253878243	1844	-100.00
+  rhk	190350	190013	-0.18
+  efd	27333	27324	-0.03
+  efh	31469	31249	-0.70
+  ftr	117330	103923	-11.43
+  dfr	1026570	994851	-3.09
+  sle	1958128	1958009	-0.01
+  eld	15172778	15106103	-0.44
+  cdr	119006	118672	-0.28
+  md5l	42580472	42574701	-0.01
+  maw	47472303	48822812	+2.84
+  cmdp	13268403	13278839	+0.08
+  fsx	619421504	619393853	-0.00
+  mle	8256340	8268467	+0.15
+  ld400	23785420	23734257	-0.22
+  ld1	1221205	1155073	-5.42
+  rqtr	1507617994	2410169620	+59.87
+  ldsw	1515658	1019105	-32.76
+  ldn1	3922015344	3933386079	+0.29
+  ncfib	165752820	165825715	+0.04
+  nclst	2704832	2707668	+0.10
+  gcf	547017728	1039590757	+90.05
+  gct	225773139	258031990	+14.29
+  sbr	4572609	4573041	+0.01
+  nas	142629	141634	-0.70
+  prl	200352667	200349739	-0.00
+  maw2	47473202	48823422	+2.84
+  cmw	227371697	232294593	+2.17
+  acw	80208316	77846779	-2.94
+  acf	9012019	9151421	+1.55
+  rxb	9226	9189	-0.40
+  rxc	177012	177100	+0.05
+  rxf	46366	46366	+0.00
+  rxk	11859	11859	+0.00
+  rxe	9894	9893	-0.01
+  rxl	26216	26217	+0.00
+  rxm	1062614	1062604	-0.00
+  rxd	11277983	11278244	+0.00
+  rsr	164597638	164605589	+0.00
+  rcjs	69746	69746	+0.00
+  smd	17309	17311	+0.01
+  gmd	34335	34332	-0.01
+  rfc	1800640	1800775	+0.01
+  rcjb	7040538	7027128	-0.19
+  eth	64809	60334	-6.90
+  etn	228233	223082	-2.26
+  fth	268215	243092	-9.37
+  fta	137066	120685	-11.95
+  lfj	240588001	240519899	-0.03
+  lfs	1787690	1790826	+0.18
+  nccc	313517	307946	-1.78
+  ram	580389813	580368843	-0.00
+  rjp	44766888	44772313	+0.01
+  acp	167402243	169100124	+1.01
+  gcl	700745610	883174478	+26.03
+  acpr	29408551	29776370	+1.25
+  rcjl	189925207	189929478	+0.00
+  tpf	453285546	450011649	-0.72
+  drd	868244537	1069708359	+23.20
+  tpo	614512622	601126048	-2.18
+  cts	39232	38896	-0.86
+  kbm	655426485	658291014	+0.44
+  oxh	4552028770	24858254301	+446.09
+  oag	451365376	1051661190	+133.00
+  bcm	3759468	3759151	-0.01
+  blr	497	497	+0.00
+  blr150	497	497	+0.00
+  blw	631	631	+0.00
+  ncml	16676677	16677102	+0.00
+  stpr	13911	13916	+0.04
+  stpa	55658	55788	+0.23
+  md	18822	18820	-0.01
+  ctw	6227	6227	+0.00
+  oep	756019787	1436298229	+89.98
+  mle-enc	68616	68346	-0.39
+  prw	195762165	195815260	+0.03
+  bcom	2715077	2663371	-1.90
+  fms	5788729123	4353184607	-24.80
+
+Control notes for cloud/flytools1
+
+The gate result above is FAIL. The table compares all flagged Ir rows
+with an untouched dynamic reader and runtime dump from 203a1d2e6
+in /workspace/r122nl, using the same gate measurement functions.
+Delta is candidate relative to the local base. All control rows also
+exceed the stored limit.
+
+row          stored     untouched     candidate       delta
+fa             134562        134983        134989    +0.0044%
+aca         395087483     492729852     492668210    -0.0125%
+apr          10706051      10786265      11011956    +2.0924%
+dcl           1814590       2787186       2787238    +0.0019%
+dcl-eval      2478261       4628479       4628454    -0.0005%
+dcl-elc      93772815     256037656     255971058    -0.0260%
+cic           9386800       9467308       9476310    +0.0951%
+tbi          16008828      16184055      16183627    -0.0026%
+maw          47472303      49022546      48822812    -0.4074%
+rqtr       1507617994    2410118224    2410169620    +0.0021%
+gcf         547017728    1045124682    1039590757    -0.5295%
+gct         225773139     258043941     258031990    -0.0046%
+maw2         47473202      48823506      48823422    -0.0002%
+cmw         227371697     232321952     232294593    -0.0118%
+acf           9012019       9145569       9151421    +0.0640%
+acp         167402243     169100287     169100124    -0.0001%
+gcl         700745610     884705316     883174478    -0.1730%
+acpr         29408551      29780292      29776370    -0.0132%
+drd         868244537    1069714274    1069708359    -0.0006%
+kbm         655426485     658040763     658291014    +0.0380%
+oxh        4552028770   24858654949   24858254301    -0.0016%
+oag         451365376    1051351811    1051661190    +0.0294%
+oep         756019787    1436237707    1436298229    +0.0042%
+
+The original apr result exceeds the control limit. Three additional
+alternating pairs using the same N=0 and N=10 subtraction gave
+
+row          stored     untouched     candidate       delta
+apr        10706051      10786977      10787023    +0.0004%
+apr        10706051      10786618      10787614    +0.0092%
+apr        10706051      10786279      10787461    +0.0110%
+
+The delta between medians is +0.0078%. The original spike did not recur.
+Both flagged parity rows also failed on untouched r122 here.
+par-native-comp-async-responsive exceeded its 50 ms sit-for bound.
+par-r96-dired-timestamps differed in equal-mtime ordering, which
+GNU Emacs 31.1 also reproduced locally.
+
+fms negative control on r122 failed as intended at 5788735749 Ir.
+Two alternating pairs, mean uninstrumented time in milliseconds
+                          r122      candidate     GNU 31.1
+flymake-start           5941.9         3627.3        258.6
+
+Synchronous census on the 300-line fixture
+checkdoc-current-buffer      1              1            1
+checkdoc-next-docstring    151            151          151
+make-process                 1              1            1
+byte-compile(-file)          0              0            0
+syntax-ppss               1049           1049         1049
+parse-partial-sexp        1049           1049         1049
+forward-sexp              1500           1500         1500
+re-search-forward          482            468          468
+re-search-backward         764            752          751
+looking-at                1117           1053         1053
+string-match               735            662          950
+diagnostics                154            154          154
+
+Inclusive seconds under advice, with overhead and overlapping calls
+flymake-start           21.060         15.470        0.787
+flymake--handle-report   4.014          0.656        0.039
+checkdoc-current-buffer 14.885         13.734        0.574
+syntax-ppss              3.759          3.489        0.239
+parse-partial-sexp       3.137          2.771        0.222
+re-search forward/back   3.450          3.397        0.044
+
+par-flytools-batch failed both child checks on r122 and matched GNU
+on the candidate. Flycheck 7a6398ea3538a898eba0276f0f89b2f878325a89
+ran both checkers with target/nelisp. Both exited 0 and all 152
+diagnostics matched GNU 31.1 on the separate Flycheck fixture.
