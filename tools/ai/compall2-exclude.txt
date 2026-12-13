@@ -14,3 +14,4 @@ nelisp-buffer-local-make dedicated-buffer-local-provider
 nelisp-buffer-local-p dedicated-buffer-local-provider
 nlre--compiled-match-at-ending native-ir-regression-isearch
 emacs-buffer--copy-sequence native-ir-regression-capitalization
+function-get preserve-staged-bytecode-aot

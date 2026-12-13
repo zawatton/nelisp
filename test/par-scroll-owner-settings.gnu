@@ -1,0 +1,7 @@
+(modes t t visual)
+(scroll-up-command 1 1533 1310)
+(scroll-up-command 2 2244 2085)
+(scroll-up-command 20 15845 15652)
+(scroll-down-command 1 53399 52240)
+(scroll-down-command 2 52557 51396)
+(scroll-down-command 20 38026 36944)

@@ -20727,10 +20727,10 @@ filter it already wrote."
            (stdout (cond (out-buffer out-file)
                          ((nelisp--process-file-destination-p out-dest)
                           (expand-file-name (cadr out-dest)))
-                         ((null out-dest) "/dev/null")
+                         ((null out-dest) (unless (eq system-type 'windows-nt) "/dev/null"))
                          (t out-dest)))
            (stderr (cond ((eq err-dest t) t)
-                         ((null err-dest) "/dev/null")
+                         ((null err-dest) (unless (eq system-type 'windows-nt) "/dev/null"))
                          (t err-dest)))
            ;; GNU callproc.c `get_current_directory' expands the buffer's
            ;; directory (so "~/..." works) before running the child.
@@ -25217,7 +25217,7 @@ start (Doc 243).  Keep the formulas in sync with the defvars of
   (if (and (boundp 'default-directory) (stringp default-directory))
       (set-default 'default-directory default-directory))
   (if (boundp 'temporary-file-directory)
-      (setq temporary-file-directory (or (getenv "TMPDIR") "/tmp")))
+      (setq temporary-file-directory (nelisp--default-temporary-file-directory)))
   (if (boundp 'user-emacs-directory)
       (setq user-emacs-directory
             (let* ((emacs-d-dir "~/.emacs.d/")
@@ -26629,13 +26629,15 @@ through an undecoded unibyte buffer, so every byte value survives.
 ;; `(expand-file-name prefix temporary-file-directory)' shape Emacs's own
 ;; `make-temp-file' uses before calling `make-temp-name'.
 ;;
-;; Segment 4: `temporary-file-directory' is now bound (`void-variable' on
-;; the ~80-file census, 1 hit) -- to exactly the value the `(boundp ...)'
-;; branch just above used to fall through to when it was unbound, `(or
-;; (getenv "TMPDIR") "/tmp")', so both this variable and `make-temp-file'
-;; agree on the same directory, per this segment's own brief.
+(defun nelisp--default-temporary-file-directory ()
+  "Choose the default temporary directory for the current operating system."
+  (or (getenv "TMPDIR")
+      (if (eq system-type 'windows-nt)
+          (or (getenv "TMP") (getenv "TEMP") "c:/temp")
+        "/tmp")))
+
 (unless (boundp 'temporary-file-directory)
-  (defvar temporary-file-directory (or (getenv "TMPDIR") "/tmp")))
+  (defvar temporary-file-directory (nelisp--default-temporary-file-directory)))
 (unless (fboundp 'make-temp-file)
   (defun make-temp-file (prefix &optional dir-flag suffix text)
     (unless (sequencep prefix) (signal 'wrong-type-argument (list 'sequencep prefix)))
@@ -26643,7 +26645,7 @@ through an undecoded unibyte buffer, so every byte value survives.
                              (stringp temporary-file-directory)
                              (> (length temporary-file-directory) 0))
                         temporary-file-directory
-                      (or (getenv "TMPDIR") "/tmp")))
+                      (nelisp--default-temporary-file-directory)))
            (path (concat (make-temp-name (expand-file-name prefix tmpdir))
                          (or suffix ""))))
       (if dir-flag (make-directory path t) (write-region (or text "") nil path))
@@ -29401,7 +29403,7 @@ any other -- to find the final function binding and return it."
        make-symbol type-of identity abs sin cos tan asin acos exp sqrt float logb
        ffloor fceiling ftruncate fround 1+ 1- number-to-string string-bytes
        char-to-string string-to-char lognot special-form-p
-       nelisp--declare-local-special)
+       nelisp--declare-local-special nelisp--sha256-raw)
     (2 nelisp--equal-leaf nelisp--string-mark-intervals cons eq eql equal setcar setcdr nth nthcdr elt aref rassoc memq member assq string=
        nelisp--native-pin-eq-slots
        string< make-vector fset ash nelisp--pow narrow-to-region
@@ -29409,7 +29411,7 @@ any other -- to find the final function binding and return it."
        buffer-substring buffer-substring-no-properties)
     (3 nelisp--symbol-position-op aset nelisp--native-pin-copy nelisp--native-unbox-reference
        nelisp--gb-delete nelisp--gb-substring nelisp--gb-count-nl nelisp--gb-overwrite nelisp--gb-count-lines)
-    (4 nelisp--native-pin-copy-v2)
+    (4 nelisp--native-pin-copy-v2 nelisp--pbkdf2-sha256)
     (5 nelisp--gb-find-char nelisp--gb-insert-file)
     (7 ptr-call))
   "Fixed argument counts shared by introspection and native reader dispatch.
@@ -30426,6 +30428,9 @@ START and END select the text.  BINARY requests a unibyte digest."
     (when (and (multibyte-string-p text)
                (not (and (eq algorithm 'md5) (fboundp 'nelisp--md5-bytes))))
       (setq text (encode-coding-string text 'utf-8-unix)))
+    ;; BINARY sha256 uses the native raw digest when present.
+    (if (and binary (eq algorithm 'sha256) (fboundp 'nelisp--sha256-raw))
+        (nelisp--sha256-raw text)
     (let ((digest
            (cond
             ((and (eq algorithm 'sha256) (fboundp 'nelisp--sha256))
@@ -30463,7 +30468,7 @@ START and END select the text.  BINARY requests a unibyte digest."
                              (setq result (substring out 0 width))))))
                    (when (file-exists-p tmp) (delete-file tmp)))
                  result))))))
-      (if binary (nelisp--secure-hash-hex-to-bytes digest) digest)))))
+      (if binary (nelisp--secure-hash-hex-to-bytes digest) digest))))))
 
 (unless (fboundp 'md5)
   (defun md5 (object &optional start end _coding-system _noerror)
