@@ -262,7 +262,10 @@ know the shared frame records this bridge resolves frames to."
 (autoload 'emacs-window-builtins--line-scroll-margin "scroll/emacs-window-batch-scroll")
 
 (defvar scroll-preserve-screen-position nil)
-(defvar emacs-window-builtins--terminal-word-wrap)
+;; An init form makes this a global special instead of adding a lexical
+;; declaration to the bootstrap bundle's subsequent closures.
+(defvar emacs-window-builtins--terminal-word-wrap nil
+  "Non-nil when screen-line motion follows terminal word boundaries.")
 
 (defun emacs-window-builtins--terminal-word-wrap-p (window)
   (and (not noninteractive) (bound-and-true-p word-wrap)

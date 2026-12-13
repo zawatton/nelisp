@@ -1,8 +1,5 @@
 ;;; emacs-window-batch-scroll.el --- Screen-line scrolling -*- lexical-binding: t; -*-
 
-(defvar emacs-window-builtins--terminal-word-wrap nil
-  "Non-nil when screen-line motion follows terminal word boundaries.")
-
 (defun emacs-window-builtins--batch-scroll-width (window)
   "Return WINDOW's continuation width, or nil for truncated lines."
   (unless (or truncate-lines (> (window-hscroll window) 0)
