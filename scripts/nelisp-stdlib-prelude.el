@@ -5899,57 +5899,54 @@ INITIAL crosses literal text and substituted match groups."
 (defconst nelisp--syntax-code-classes " .w_()'\"$\\/<>@!|"
   "Class character of each raw syntax code 0-15 (`string-to-syntax').")
 (defvar nelisp--syntax-property-cache nil
-  "Last [BUFFER TICK MIN MAX RESULT FIRST-TEXT-TICK] from a syntax-property census.
-FIRST-TEXT-TICK survives repeated misses for the same BUFFER.")
+  "Last [BUFFER TICK FROM TO RESULT] from a syntax-property query.")
 
-(defun nelisp-syntax-table-properties-p (&optional include-overlays)
-  "Return non-nil if accessible text may have `syntax-table' properties.
-With INCLUDE-OVERLAYS, also return non-nil if the buffer has overlays.
-The common empty-store check and repeated queries at the same modification
-tick are constant-time.  Following a change, inspect property intervals.
-Categories, aliases and defaults can give syntax to other properties."
-  (let ((buffer nelisp--current-buffer))
+(defvar nelisp--syntax-exposed-buffers nil
+  "Weak set of buffers whose interval plists can be changed by callers.")
+
+(defun nelisp--syntax-expose-buffer (buffer)
+  "Record that BUFFER has handed out a live interval plist."
+  (let ((owner (or (buffer-base-buffer buffer) buffer)))
+    (unless nelisp--syntax-exposed-buffers
+      (setq nelisp--syntax-exposed-buffers (make-hash-table :test 'eq :weakness 'key)))
+    (puthash owner t nelisp--syntax-exposed-buffers)))
+
+(defun nelisp-syntax-table-properties-p (&optional include-overlays from to)
+  "Return non-nil if accessible text in FROM..TO may have syntax properties.
+FROM and TO default to the accessible buffer bounds.
+With INCLUDE-OVERLAYS, also return non-nil if the buffer has overlays."
+  (let* ((buffer nelisp--current-buffer)
+         (owner (or (and (fboundp 'buffer-base-buffer) (buffer-base-buffer buffer))
+                    buffer))
+         (root (nelisp-buffer-text-properties owner)))
     (cond
      ((and include-overlays (nelisp-buffer-overlays buffer)) t)
-     ((nelisp-ov--native-properties-empty-p
-       (or (and (fboundp 'buffer-base-buffer) (buffer-base-buffer buffer)) buffer))
-      nil)
+     ((and (null root) (nelisp-ov--native-properties-empty-p owner)) nil)
      ((or (and (boundp 'default-text-properties)
                (memq 'syntax-table default-text-properties))
           (and (boundp 'char-property-alias-alist)
                (assq 'syntax-table char-property-alias-alist)))
-      'defaults)
-     (t
-      (let ((lo (point-min)) (hi (point-max))
-            (tick (buffer-modified-tick buffer))
-            (cached nelisp--syntax-property-cache))
-        (if (and cached (eq (aref cached 0) buffer)
-                 (= (aref cached 1) tick)
-                 (= (aref cached 2) lo) (= (aref cached 3) hi))
-            (aref cached 4)
-          (let* ((root (nelisp-buffer-text-properties buffer))
-                 (text-tick (nelisp-buffer-tick buffer))
-                 (first-text-tick
-                  (if (and cached (eq (aref cached 0) buffer) (= (length cached) 6))
-                      (aref cached 5)
-                    text-tick))
-                 (pos lo) found)
-            (if (and root (= (aref root 4) (nelisp-buffer-len buffer))
-                     ;; Editing leaves adjacent equal plists in separate nodes.
-                     ;; Use the coalesced runs while this buffer keeps the cache.
-                     (= first-text-tick text-tick)
-                     (not (and (fboundp 'buffer-base-buffer)
-                               (buffer-base-buffer buffer))))
-                (setq found (nelisp--syntax-tree-properties root (1- lo) (1- hi)))
-              ;; Also use the public accessors for sidecar and indirect buffers.
-              (while (and (< pos hi) (not (eq found 'category)))
-                (let ((plist (text-properties-at pos)))
-                  (cond ((plist-member plist 'category) (setq found 'category))
-                        ((plist-member plist 'syntax-table) (setq found t))))
-                (setq pos (next-property-change pos nil hi))))
-            (setq nelisp--syntax-property-cache
-                  (vector buffer tick lo hi found first-text-tick))
-            found)))))))
+      t)
+     ((and root (= (aref root 4) (nelisp-buffer-len owner)))
+      (if (or from to)
+          (nelisp--syntax-tree-properties root (1- (or from (point-min)))
+                                         (1- (or to (point-max))))
+        (let ((lo (point-min)) (hi (point-max))
+              (tick (buffer-modified-tick owner))
+              (cached nelisp--syntax-property-cache)
+              (exposed (or (not (fboundp 'emacs-buffer-builtins--native-text-properties-at))
+                           (and nelisp--syntax-exposed-buffers
+                                (gethash owner nelisp--syntax-exposed-buffers)))))
+          (if (and (not exposed) cached (eq (aref cached 0) owner)
+                   (= (aref cached 1) tick)
+                   (= (aref cached 2) lo) (= (aref cached 3) hi))
+              (aref cached 4)
+            (let ((found (nelisp--syntax-tree-properties root (1- lo) (1- hi))))
+              (unless exposed
+                (setq nelisp--syntax-property-cache (vector owner tick lo hi found)))
+              found)))))
+     ;; A compatibility store can provide syntax; consult it during scanning.
+     (t t))))
 
 (defvar nelisp--syntax-plain-ascii nil
   "Resolved ASCII descriptors for the ordinary text of the current scan.")
@@ -6007,8 +6004,9 @@ the buffer string)."
              (< syntax-propertize--done (point-max)))
     syntax-propertize--done))
 
-(defun nelisp--syntax-propertize-at (pos)
-  "Propertize the next chunk at POS and refresh the scan's property lookup."
+(defun nelisp--syntax-propertize-at (pos &optional end)
+  "Propertize at POS and refresh the scan's property lookup through END.
+When END is nil the scanner may traverse the entire accessible buffer."
   (let ((tick (buffer-chars-modified-tick))
         (parse-sexp-lookup-properties t))
     ;; GNU syntax.c calls the vendored helper with the position just after
@@ -6020,7 +6018,11 @@ the buffer string)."
     (when (and nelisp--syntax-propertize-limit
                (<= nelisp--syntax-propertize-limit pos))
       (error "internal--syntax-propertize did not move syntax-propertize--done")))
-  (setq parse-sexp-lookup-properties (nelisp-syntax-table-properties-p))
+  (setq parse-sexp-lookup-properties
+        (if end
+            (nelisp-syntax-table-properties-p
+             nil pos (min end (or nelisp--syntax-propertize-limit end)))
+          (nelisp-syntax-table-properties-p)))
   (when nelisp--syntax-plain-ascii
     (setq nelisp--syntax-plain-ascii
           (and (not parse-sexp-lookup-properties)
@@ -13924,12 +13926,14 @@ variables."
   "Check syntax descriptors in ROOT between zero-based offsets LO and HI.
 Walk the accessible intervals once without copying their plists or
 searching from the root again at every font-lock boundary."
-  (let (found)
-    (nelisp--tp-do-span (node start root lo hi stop)
-      (let ((plist (aref node 3)))
-        (cond ((plist-member plist 'category) (setq found 'category stop t))
-              ((plist-member plist 'syntax-table) (setq found t)))))
-    found))
+  (when (< lo hi)
+    (let (found)
+      (nelisp--tp-do-span (node start root lo hi stop)
+        (let ((plist (aref node 3)))
+          (when (or (plist-member plist 'syntax-table)
+                    (plist-member plist 'category))
+            (setq found t stop t))))
+      found)))
 
 (defun nelisp--tp-node (len plist)
   "Return a fresh interval node of LEN characters carrying PLIST."

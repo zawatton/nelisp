@@ -194,3 +194,5 @@ fcp	1	228970093	window
 dired-500	4	164010529	verify
 describe-variable	8	252376397	verify
 indreg	1	4635793728	verify
+# indreg2x measured on the pinned r132 runtime and dump with Callgrind on CPU 12.
+indreg2x	1	9898249272	verify

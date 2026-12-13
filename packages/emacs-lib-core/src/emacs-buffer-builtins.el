@@ -2004,8 +2004,11 @@ the compatibility path, which preserves its GNU error data and sidecar rules."
   (if more
       (signal 'wrong-number-of-arguments
               (list 'text-properties-at (+ 2 (length more))))
-    (emacs-buffer-builtins--text-properties-at-around
-     #'emacs-buffer-builtins--native-text-properties-at position object)))
+    (let ((plist (emacs-buffer-builtins--text-properties-at-around
+                  #'emacs-buffer-builtins--native-text-properties-at position object)))
+      (when (and plist (not (stringp object)))
+        (nelisp--syntax-expose-buffer (or object nelisp--current-buffer)))
+      plist)))
 
 (when (and (fboundp 'nelisp--buffer-multibyte-p)
            (fboundp 'text-properties-at))
