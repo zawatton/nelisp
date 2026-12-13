@@ -196,3 +196,9 @@ dired-500	4	164200824	verify
 describe-variable	8	252425500	verify
 orgjp	600	48379147	window
 orgen	600	29430269	window
+org-ascii-300	1	7366328346	window
+buffer-substring-ascii	20000	12185	window
+plist-member	20000	10054	window
+property-read	20000	34365	window
+syntax-class	20000	60424	window
+line-motion	20000	185800	window

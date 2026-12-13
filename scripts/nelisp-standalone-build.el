@@ -13913,8 +13913,8 @@ argument (reachability + in-arena bounds checks).")
     ;; rc for the current top-level form (see `nelisp_eval_call_recorded_
     ;; done', the sole caller).  `nl_gc_loop_ctx' depth@+0 at this exact
     ;; moment -- before THIS frame's own pop -- is the deepest, most
-    ;; complete view of the live call chain: the frame where the signal/
-    ;; throw actually originated is still recorded (its own push already
+    ;; complete view of the live call chain: the frame where the signal
+    ;; actually originated is still recorded (its own push already
     ;; happened, its own pop has not).  A shallower, re-propagating call to
     ;; this same function later in the unwind sees has-snapshot already 1
     ;; and skips, so the first (innermost) capture for that exit wins.
@@ -13950,9 +13950,11 @@ argument (reachability + in-arena bounds checks).")
          (nl_bt_capture_frames_from state start n 0)
          0)))
     (defun nl_bt_maybe_capture (env rc)
-      ;; A nonzero status is also used by internal fallback paths.  Only
-      ;; capture when an actual signal or throw is pending.
-      (if (or (= rc 0) (= (heap-read-u64 268435472 0) 0)) 0
+      ;; Kind 2 already has an active catch, as checked by nl_ct_throw_words.
+      ;; An unmatched throw raises a no-catch signal, which still gets a
+      ;; snapshot.  An unwind cleanup that replaces a throw with a signal
+      ;; likewise gets its own snapshot.
+      (if (or (= rc 0) (/= (heap-read-u64 268435472 0) 1)) 0
         (if (= (heap-read-u64 (data-addr nl_bt_snapshot) 0) 1) 0
           (nl_bt_capture_now env))))
     ;; Doc 180 Phase 2 item 3: render the captured snapshot.  A frame's own

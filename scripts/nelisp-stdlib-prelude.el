@@ -7616,15 +7616,12 @@ Doc 22 A6: arrays are iterated by index."
     (unless (listp x) (signal 'wrong-type-argument (list 'plistp x)))
     x))
 
-(defun plist-member (plist key &optional predicate)
+(defun nelisp--plist-member-slow (plist key predicate)
   ;; Two rules, and only measuring both shows they are different: the walk
   ;; signals `plistp' naming the WHOLE plist when it runs off the end, and
   ;; says nothing at all when the key is found before it gets there --
   ;; (plist-member '(1 2 . 3) 1) answers (1 2 . 3).
-  (if (and (fboundp 'nelisp--plist-member-eq)
-           (or (null predicate) (eq predicate 'eq)))
-      (nelisp--plist-member-eq plist key)
-    (let ((cur plist) (found nil) (done nil))
+  (let ((cur plist) (found nil) (done nil))
     (while (and (not found) (not done))
       (cond
        ((null cur) (setq done t))
@@ -7634,7 +7631,18 @@ Doc 22 A6: arrays are iterated by index."
        ((null (cdr cur)) (setq done t))
        ((not (consp (cdr cur))) (signal 'wrong-type-argument (list 'plistp plist)))
        (t (setq cur (cdr (cdr cur))))))
-      found)))
+    found))
+
+;; The reader installs the EQ walk before loading the prelude.  Supply
+;; it once when loading the prelude on a substrate that lacks it.
+(unless (fboundp 'nelisp--plist-member-eq)
+  (defun nelisp--plist-member-eq (plist key)
+    (nelisp--plist-member-slow plist key nil)))
+
+(defun plist-member (plist key &optional predicate)
+  (if (or (null predicate) (eq predicate 'eq))
+      (nelisp--plist-member-eq plist key)
+    (nelisp--plist-member-slow plist key predicate)))
 
 ;; Segment G1: `plist-get' is now a reader builtin (`wf_plist_get_
 ;; dispatch') for PREDICATE omitted/nil/the symbol `eq' -- reusing this

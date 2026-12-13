@@ -292,6 +292,9 @@ charset, width-table and default-coding operations.")
           (with-current-buffer log (kill-local-variable 'default-directory))
           (kill-buffer log)))))
   (nemacs-runtime-dump--warm-batch-fx)
+  ;; Late registrations can reuse the decoded row text after restore.
+  (when (and (boundp 'nelisp-nc--table) (fboundp 'nelisp-nc--unpack-table))
+    (nelisp-nc--unpack-table))
   ;; Bootstrap may publish a compiled case table reader after the prelude.
   (setq nelisp--compare-case-table-owner (symbol-function 'current-case-table)
         nelisp--compare-case-cache nil)
