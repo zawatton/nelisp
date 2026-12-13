@@ -521,11 +521,10 @@ bootstrap, ahead of the bundled mode definitions that create abbrev tables."
   ;; bounded pass (itself at most 4 rounds) repairs those.
   (when (nemacs-runtime-image-preload--reconvert-native-rows)
     (nemacs-runtime-image-preload--retry-stale-fx))
-  ;; The string-property facades capture the prelude readers under private
-  ;; names. The native rows are keyed by the original GNU names.
+  ;; The text-properties-at facade captures the prelude reader under a
+  ;; private name. Its native row is keyed by the original GNU name.
   (when (boundp 'nelisp-nc--table)
-    (dolist (pair '((get-text-property . emacs-buffer-builtins--native-get-text-property)
-                    (text-properties-at . emacs-buffer-builtins--native-text-properties-at)))
+    (dolist (pair '((text-properties-at . emacs-buffer-builtins--native-text-properties-at)))
       (let ((name (car pair)) (provider (cdr pair)))
         (when (and (assq name nelisp-nc--table)
                    (fboundp provider)

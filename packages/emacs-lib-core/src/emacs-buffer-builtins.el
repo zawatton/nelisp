@@ -1883,48 +1883,12 @@ the compatibility path, which preserves its GNU error data and sidecar rules."
              (and (>= position (point-min)) (<= position (point-max)))))
          target)))
 
-(defun emacs-buffer-builtins--get-text-property-around (orig pos prop &optional object)
-  "Read sidecar properties while preserving native `get-text-property'."
-  (if (stringp object)
-      (if (and (boundp 'emacs-buffer--string-state)
-               (gethash object emacs-buffer--string-state))
-          (progn
-            ;; The underlying reader supplies GNU's position validation.
-            (funcall orig pos prop object)
-            (emacs-buffer-string-text-property
-             'get object (emacs-buffer-builtins--position pos) prop))
-        (funcall orig pos prop object))
-    (let* ((native-value (funcall orig pos prop object))
-           (native-buffer (or object (current-buffer))))
-      ;; As above, native-buffer intervals are authoritative.  ORIG already
-      ;; performed GNU's argument and range validation, so return it directly
-      ;; without resolving the same current buffer through the sidecar bridge.
-      (if (and (fboundp 'nelisp-buffer-p)
-               (nelisp-buffer-p native-buffer))
-          native-value
-	(let* ((target
-		(if (and (fboundp 'nelisp-buffer-p)
-			 (or (null object)
-                             (and (bufferp object) (buffer-live-p object)))
-			 (nelisp-buffer-p (or object (current-buffer))))
-                    ;; A native buffer's intervals are authoritative: every
-                    ;; mutation runs the native operation first and only
-                    ;; mirrors it into the sidecar.  Reading the sidecar's
-                    ;; flat interval list cost O(intervals) per call, about
-                    ;; 50 us in a fontified 24k-line Org buffer.
-                    :native
-                  (emacs-buffer-builtins--text-property-object object)))
-               (managed
-		(cond
-		 ((eq target :native) nil)
-		 ((and target (not (eq target :string-or-unsupported)))
-                  (gethash target emacs-buffer--state)))))
-          ;; The native call above already signalled for an invalid POS.
-          (if (not managed)
-              native-value
-            (emacs-buffer-builtins--call-emacs-buffer
-             'emacs-buffer-get-text-property
-             (list (emacs-buffer-builtins--position pos) prop target))))))))
+(defun emacs-buffer-builtins--get-text-property-around (pos prop object)
+  "Read property PROP at POS in a string OBJECT with compatibility runs."
+  ;; Use the general lookup to validate POS before consulting the sidecar.
+  (nelisp--tp-read-property pos prop object)
+  (emacs-buffer-string-text-property
+   'get object (emacs-buffer-builtins--position pos) prop))
 
 (defun emacs-buffer-builtins--whole-buffer-size (&optional buffer)
   "Return BUFFER's total character count, independent of narrowing."
@@ -1937,29 +1901,6 @@ the compatibility path, which preserves its GNU error data and sidecar rules."
 
 (when (fboundp 'nelisp--repr)
   (defalias 'buffer-size #'emacs-buffer-builtins--whole-buffer-size))
-
-;; `get-text-property' and `text-properties-at' are wrapped by named
-;; functions installed in place of the natives rather than by :around advice,
-;; whose generic dispatch cost about 5 us a call.  Each native is captured
-;; once, so loading this file again does not wrap the wrapper.  Arguments past
-;; the native arity signal the error GNU gives a direct call.
-(defun emacs-buffer-builtins--get-text-property
-    (position prop &optional object &rest more)
-  "Native `get-text-property' that answers managed sidecar properties."
-  (if more
-      (signal 'wrong-number-of-arguments
-              (list 'get-text-property (+ 3 (length more))))
-    (emacs-buffer-builtins--get-text-property-around
-     #'emacs-buffer-builtins--native-get-text-property
-     position prop object)))
-
-(when (and (fboundp 'nelisp--buffer-multibyte-p)
-           (fboundp 'get-text-property))
-  (unless (fboundp 'emacs-buffer-builtins--native-get-text-property)
-    (defalias 'emacs-buffer-builtins--native-get-text-property
-      (symbol-function 'get-text-property)))
-  (defalias 'get-text-property
-    (symbol-function 'emacs-buffer-builtins--get-text-property)))
 
 (defun emacs-buffer-builtins--text-properties-at-around (orig pos &optional object)
   "Read complete managed sidecar plists before native text properties."
@@ -3511,25 +3452,6 @@ Ignores narrowing (hashes the whole buffer)."
 
 
 ;;;; --- native marker position arguments --------------------------------
-
-(defvar emacs-buffer-builtins--native-substring-no-properties nil)
-(defun emacs-buffer-builtins--marker-position-argument (position)
-  "Resolve marker POSITION and retain the native validation of other types."
-  (if (markerp position)
-      (or (marker-position position) (error "Marker does not point anywhere"))
-    position))
-(defun emacs-buffer-builtins-buffer-substring-no-properties (start end)
-  "Return native text between integer or marker bounds START and END."
-  (funcall emacs-buffer-builtins--native-substring-no-properties
-           (emacs-buffer-builtins--marker-position-argument start)
-           (emacs-buffer-builtins--marker-position-argument end)))
-(when (and (emacs-buffer-builtins--standalone-p)
-           (fboundp 'buffer-substring-no-properties))
-  (unless emacs-buffer-builtins--native-substring-no-properties
-    (setq emacs-buffer-builtins--native-substring-no-properties
-          (symbol-function 'buffer-substring-no-properties)))
-  (defalias 'buffer-substring-no-properties
-    #'emacs-buffer-builtins-buffer-substring-no-properties))
 
 (defvar emacs-buffer-builtins--native-goto-char nil)
 (defun emacs-buffer-builtins-goto-char (position)
