@@ -62,6 +62,28 @@
 (defvar emacs-font-lock-builtins--default-syntactic-fontifier nil
   "GNU syntactic fontifier present when the region shortcut was installed.")
 
+(defvar emacs-font-lock-builtins--shared-syntactic-fontifier nil
+  "Buffer-local shortcut that forwards to the default syntactic fontifier.")
+
+(defvar emacs-font-lock-builtins--shared-region-fontifier nil
+  "Buffer-local cache wrapper that forwards to the default region fontifier.")
+
+(defun emacs-font-lock-builtins--advise-local-fontifier
+    (variable stock function cache)
+  "Add FUNCTION around local VARIABLE, reusing CACHE for the STOCK default."
+  (cond
+   ((and (eq (symbol-value variable) stock)
+         (not (local-variable-p variable)))
+    (let ((wrapper (symbol-value cache)))
+      (if wrapper
+          (set (make-local-variable variable) wrapper)
+        ;; The wrapper forwards to the current default. Adding other advice
+        ;; builds a new chain for the buffer that added it.
+        (add-function :around (local variable) function)
+        (set cache (symbol-value variable)))))
+   ((not (advice-function-member-p function (symbol-value variable)))
+    (add-function :around (local variable) function))))
+
 (defun emacs-font-lock-builtins--no-syntax-delimiters-p (table)
   "Return non-nil when TABLE cannot start a string or comment."
   (let* ((epoch (+ nelisp--chartab-lisp-epoch (nelisp--char-table-epoch)))
@@ -115,8 +137,11 @@
   "Install the syntax shortcut on the current text buffer's fontifier."
   (when (eq font-lock-fontify-syntactically-function
             'font-lock-default-fontify-syntactically)
-    (add-function :around (local 'font-lock-fontify-syntactically-function)
-                  #'emacs-font-lock-builtins--skip-empty-syntax-scan)))
+    (emacs-font-lock-builtins--advise-local-fontifier
+     'font-lock-fontify-syntactically-function
+     'font-lock-default-fontify-syntactically
+     #'emacs-font-lock-builtins--skip-empty-syntax-scan
+     'emacs-font-lock-builtins--shared-syntactic-fontifier)))
 
 (defun emacs-font-lock-builtins--cache-keyword-syntax
     (fontify start end &optional loudly)
@@ -141,11 +166,10 @@
 
 (defun emacs-font-lock-builtins--enable-org-syntax-cache ()
   "Install the keyword syntax cache on the current Org buffer's fontifier."
-  (unless (advice-function-member-p
-           #'emacs-font-lock-builtins--cache-keyword-syntax
-           font-lock-fontify-region-function)
-    (add-function :around (local 'font-lock-fontify-region-function)
-                  #'emacs-font-lock-builtins--cache-keyword-syntax)))
+  (emacs-font-lock-builtins--advise-local-fontifier
+   'font-lock-fontify-region-function 'font-lock-default-fontify-region
+   #'emacs-font-lock-builtins--cache-keyword-syntax
+   'emacs-font-lock-builtins--shared-region-fontifier))
 
 ;;;; --- function bridges -----------------------------------------------
 
