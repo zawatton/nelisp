@@ -26340,12 +26340,20 @@ bytes are written into a fresh 8-byte buffer instead."
                                   (setq nb (if (= (logand nw 7) 6) (+ nw 2) (+ (nl_word_payload nw) 8)))
                                   (setq kso (nl_so_p key))))
                          0)
+                       ;; A canonical symbol cannot equal an unequal word
+                       ;; unless it is a legacy view or a positioned symbol.
+                       ;; Keep both cases on the general comparison path.
                        (if (or (and (= (logand key 3) 1) (= (logand other 3) 1))
-                               (and (= kso 1) (= (nl_so_p other) 1)))
+                               (and (= kso 1)
+                                    (let ((kind (logand other 7)))
+                                      (if (= kind 6)
+                                          (/= (logand (ptr-read-u8 other -6) 63) 19)
+                                        (/= kind 0)))))
                            (setq i (sar (ptr-read-u64 nb (* 8 i)) 2))
                          (if (or (= (bf_eq2 key other) 1)
-                                 (and (= hash (sar (ptr-read-u64 hb (* 8 i)) 2))
-                                      (= (nl_ht_key_match key other mode) 1)))
+                                 (and (= mode 2)
+                                      (= hash (sar (ptr-read-u64 hb (* 8 i)) 2))
+                                      (= (bf_eql2 key other) 1)))
                              (setq entry (+ i 1))
                            (setq i (sar (ptr-read-u64 nb (* 8 i)) 2))))))))
                 entry))))

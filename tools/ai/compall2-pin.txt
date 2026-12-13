@@ -357,6 +357,8 @@ nelisp--cc03-scan-sexp
 nelisp--cc03-scan-lists-forward
 nelisp--cc03-scan-lists-backward
 nelisp--syntax-class
+nelisp-syntax-table-properties-p
+nelisp--syntax-tree-properties
 nelisp--syntax-flags-at
 nelisp--pps-advance
 nelisp--syntax-comment-start
