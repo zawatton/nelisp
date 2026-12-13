@@ -1,0 +1,208 @@
+selfgate-receipt v1
+status: FAIL
+tree: 505ebcade84d088096bad5ca2b4b292b026e6b4b
+commit: 5378e7cb1d2e184205e2d02815b35833342815c0
+base: 203a1d2e679981025ff6922e3a421e072621a102
+targets: jlt jlo
+date: 2026-12-13T03:30Z
+ok vendor
+ok rust
+ok pins
+ok goldens (2 checked with GNU Emacs 31.1)
+FAIL par: rows failing that pass on the base: par-comp-limple-unit par-comp-subr-x-census par-native-comp-async-responsive par-native-comp-jit-redefinition par-native-comp-load-swap par-process-adaptive par-process-environment par-process-spawn par-r4-imenu par-r96-dired-timestamps par-rx-research
+ok bare boot (bare-cl-subseq bare-compile-nelc bare-compile-neln)
+ok size (payload 12041135, base 12142181, delta -101046)
+ok unsafe (4 <= base 4)
+FAIL ir: could not compile the ldsw fixture
+ok bcm fixture compiled with /workspace/nelisp-toolchain/emacs-31.1/bin/emacs
+FAIL ir: fa +0.32% (134993 vs 134562 Ir), limit +0.3%
+FAIL ir: fxw +0.38% (18068616 vs 18000134 Ir), limit +0.3%
+FAIL ir: cmdp +1.30% (13440822 vs 13268403 Ir), limit +0.3%
+FAIL ir: ldsw did not run
+FAIL ir: ldn1 did not run
+FAIL ir: cmw +0.62% (228778131 vs 227371697 Ir), limit +0.3%
+FAIL ir: acw +3.12% (82711426 vs 80208316 Ir), limit +0.3%
+FAIL ir: nccc did not run
+FAIL ir: acp +0.89% (168889085 vs 167402243 Ir), limit +0.3%
+FAIL ir: ncml did not run
+FAIL ir: mle-enc +1.41% (69584 vs 68616 Ir), limit +0.3%
+FAIL ir: prw +61.15% (315470472 vs 195762165 Ir), limit +0.3%
+ir rows: mapc +0.00% la -0.02% vp +0.00% hp +0.00% sm +0.05% dv +0.00% fa +0.32% sl +0.00% pe -0.07% native-fx +0.00% df +0.00% rd +0.00% ri -0.00% sf -0.01% mc -0.00% bs -0.48% pp +0.08% fs +0.05% fl +0.01% jp -0.00% js +0.16% sk -0.58% cs +0.01% fw +0.18% bw +0.19% cap +0.02% wtb +0.01% blv -0.01% dfv +0.00% wlp +0.00% to -0.01% spp +0.00% cmps -0.15% csv +0.18% gcp +0.01% cup +0.01% ucj +0.00% pbs +0.03% pbb +0.08% ac +0.00% ap -0.05% cb +0.15% fx +0.00% sps -0.14% aca -0.98% apr +0.05% fne +0.02% smf +0.00% smg +0.00% dcl -0.04% dcl-eval +0.03% dcl-elc -0.07% tadd -0.00% tsub +0.00% cpt +0.04% cpl +0.11% cic -0.13% cob -0.00% rmj +0.02% rmj4 +0.00% rcj -0.04% pps -0.01% ppc -0.00% dvr +0.00% dcn +0.01% sfa +0.03% fss +0.02% fxw +0.38% tbi +0.02% fxi +0.04% ad +0.00% cdv -0.11% cdf -0.01% cdl -0.12% trl -0.19% rhk +0.00% efd -0.01% efh +0.02% ftr -11.20% dfr -3.98% sle -0.04% eld -0.43% cdr -0.07% md5l -0.00% maw +0.03% cmdp +1.30% fsx +0.00% mle +0.01% ld400 -0.25% ld1 -5.45% rqtr -0.37% ncfib -100.00% nclst -99.95% gcf +0.27% gct +0.04% sbr +0.02% nas -0.27% prl +0.11% maw2 +0.03% cmw +0.62% acw +3.12% acf -0.03% rxb -0.86% rxc +0.08% rxf +0.00% rxk +0.00% rxe -0.01% rxl +0.14% rxm +0.01% rxd -0.00% rsr +0.08% rcjs +0.00% smd -0.01% gmd -0.02% rfc +0.01% rcjb -0.11% eth -8.02% etn -5.00% fth -9.60% fta -11.84% lfj +0.01% lfs +0.02% ram +0.01% rjp +0.02% acp +0.89% gcl -5.46% acpr +0.16% rcjl +0.00% tpf -0.01% drd -1.96% tpo +0.03% cts +0.01% kbm -1.00% oxh -0.08% oag -3.06% bcm +0.01% blr +0.00% blr150 -0.20% blw +0.00% stpr +0.00% stpa -0.01% md -0.02% ctw +0.00% oep -0.04% mle-enc +1.41% prw +61.15% bcom +0.14% jlt -90.99% jlo -9.18% 
+ir-table:
+  mapc	81137	81139	+0.00
+  la	60885	60875	-0.02
+  vp	1283	1283	+0.00
+  hp	1322	1322	+0.00
+  sm	11080	11085	+0.05
+  dv	8273	8273	+0.00
+  fa	134562	134993	+0.32
+  sl	1888	1888	+0.00
+  pe	443001	442687	-0.07
+  native-fx	3350	3350	+0.00
+  df	603052	603069	+0.00
+  rd	35890849576	35890911310	+0.00
+  ri	1841011657	1840989175	-0.00
+  sf	751545516	751501424	-0.01
+  mc	361342209	361341497	-0.00
+  bs	23510045	23396459	-0.48
+  pp	12239990	12249937	+0.08
+  fs	228845098	228955025	+0.05
+  fl	1065162133	1065244020	+0.01
+  jp	149650469	149644169	-0.00
+  js	84149045	84286639	+0.16
+  sk	773646703	769140407	-0.58
+  cs	14465	14466	+0.01
+  fw	38592	38661	+0.18
+  bw	38916	38990	+0.19
+  cap	765649	765834	+0.02
+  wtb	1440122	1440250	+0.01
+  blv	14497	14496	-0.01
+  dfv	12802	12802	+0.00
+  wlp	12039	12039	+0.00
+  to	7577	7576	-0.01
+  spp	11186	11186	+0.00
+  cmps	29722	29677	-0.15
+  csv	121423	121642	+0.18
+  gcp	40299	40303	+0.01
+  cup	46243	46247	+0.01
+  ucj	7915	7915	+0.00
+  pbs	659686	659880	+0.03
+  pbb	12546744	12556241	+0.08
+  ac	7041	7041	+0.00
+  ap	2046	2045	-0.05
+  cb	677	678	+0.15
+  fx	4000	4000	+0.00
+  sps	44389	44325	-0.14
+  aca	395087483	391208422	-0.98
+  apr	10706051	10711120	+0.05
+  fne	80204	80222	+0.02
+  smf	13044	13044	+0.00
+  smg	21169	21170	+0.00
+  dcl	1814590	1813901	-0.04
+  dcl-eval	2478261	2478898	+0.03
+  dcl-elc	93772815	93708357	-0.07
+  tadd	81507	81503	-0.00
+  tsub	79442	79442	+0.00
+  cpt	26100664	26111898	+0.04
+  cpl	18852756	18872669	+0.11
+  cic	9386800	9374907	-0.13
+  cob	380693316	380682048	-0.00
+  rmj	30609945	30617570	+0.02
+  rmj4	122383429	122384825	+0.00
+  rcj	6055243	6053033	-0.04
+  pps	22937710	22936464	-0.01
+  ppc	50548291	50547705	-0.00
+  dvr	19257	19257	+0.00
+  dcn	19351	19352	+0.01
+  sfa	158488	158530	+0.03
+  fss	436605	436704	+0.02
+  fxw	18000134	18068616	+0.38
+  tbi	16008828	16012747	+0.02
+  fxi	180447479	180519180	+0.04
+  ad	36184	36184	+0.00
+  cdv	124452	124320	-0.11
+  cdf	551655	551623	-0.01
+  cdl	125022892	124876082	-0.12
+  trl	253878243	253405320	-0.19
+  rhk	190350	190353	+0.00
+  efd	27333	27330	-0.01
+  efh	31469	31474	+0.02
+  ftr	117330	104186	-11.20
+  dfr	1026570	985726	-3.98
+  sle	1958128	1957435	-0.04
+  eld	15172778	15107082	-0.43
+  cdr	119006	118925	-0.07
+  md5l	42580472	42578391	-0.00
+  maw	47472303	47484616	+0.03
+  cmdp	13268403	13440822	+1.30
+  fsx	619421504	619437934	+0.00
+  mle	8256340	8257183	+0.01
+  ld400	23785420	23726248	-0.25
+  ld1	1221205	1154621	-5.45
+  rqtr	1507617994	1502104797	-0.37
+  ncfib	165752820	-971	-100.00
+  nclst	2704832	1362	-99.95
+  gcf	547017728	548515190	+0.27
+  gct	225773139	225873225	+0.04
+  sbr	4572609	4573355	+0.02
+  nas	142629	142247	-0.27
+  prl	200352667	200567772	+0.11
+  maw2	47473202	47485769	+0.03
+  cmw	227371697	228778131	+0.62
+  acw	80208316	82711426	+3.12
+  acf	9012019	9009335	-0.03
+  rxb	9226	9147	-0.86
+  rxc	177012	177148	+0.08
+  rxf	46366	46366	+0.00
+  rxk	11859	11859	+0.00
+  rxe	9894	9893	-0.01
+  rxl	26216	26253	+0.14
+  rxm	1062614	1062748	+0.01
+  rxd	11277983	11277699	-0.00
+  rsr	164597638	164729353	+0.08
+  rcjs	69746	69747	+0.00
+  smd	17309	17308	-0.01
+  gmd	34335	34329	-0.02
+  rfc	1800640	1800809	+0.01
+  rcjb	7040538	7032814	-0.11
+  eth	64809	59609	-8.02
+  etn	228233	216826	-5.00
+  fth	268215	242471	-9.60
+  fta	137066	120832	-11.84
+  lfj	240588001	240614529	+0.01
+  lfs	1787690	1788037	+0.02
+  ram	580389813	580450065	+0.01
+  rjp	44766888	44777977	+0.02
+  acp	167402243	168889085	+0.89
+  gcl	700745610	662505108	-5.46
+  acpr	29408551	29455852	+0.16
+  rcjl	189925207	189928489	+0.00
+  tpf	453285546	453257763	-0.01
+  drd	868244537	851231908	-1.96
+  tpo	614512622	614681176	+0.03
+  cts	39232	39235	+0.01
+  kbm	655426485	648866692	-1.00
+  oxh	4552028770	4548459661	-0.08
+  oag	451365376	437575761	-3.06
+  bcm	3759468	3759813	+0.01
+  blr	497	497	+0.00
+  blr150	497	496	-0.20
+  blw	631	631	+0.00
+  stpr	13911	13911	+0.00
+  stpa	55658	55651	-0.01
+  md	18822	18819	-0.02
+  ctw	6227	6227	+0.00
+  oep	756019787	755732893	-0.04
+  mle-enc	68616	69584	+1.41
+  prw	195762165	315470472	+61.15
+  bcom	2715077	2718979	+0.14
+  jlt	282450061	25444671	-90.99
+  jlo	1267272845	1150997146	-9.18
+notes:
+  Measured untouched r122 (203a1d2e6) on the same Cloud host with Callgrind 3.24.0.
+  Each numeric failure below also exceeded the stored limit on untouched r122.
+  row	stored Ir	untouched r122 Ir	candidate Ir	candidate vs control
+  fa	134562	134992	134993	+0.0007%
+  fxw	18000134	18077636	18068616	-0.0499%
+  cmdp	13268403	13442040	13440822	-0.0091%
+  cmw	227371697	228699904	228778131	+0.0342%
+  acw	80208316	82679239	82711426	+0.0389%
+  acp	167402243	168860149	168889085	+0.0171%
+  mle-enc	68616	69589	69584	-0.0072%
+  prw	195762165	314890145	315470472	+0.1843%
+  The static reader could not prepare ldsw or complete ldn1, nccc, or ncml on either tree.
+  Supplemental checks used the same dynamic reader for both trees.
+  ncfib and nclst are included because the static runs exited before the native workload.
+  ncfib, nclst, and nccc used the same precompiled native fixture for both trees.
+  row	stored Ir	untouched r122 Ir	candidate Ir	candidate vs control
+  ldsw	1515658	1118040	1117760	-0.0250%
+  ldn1	3922015344	3898200217	3898064258	-0.0035%
+  ncfib	165752820	165809461	165860260	+0.0306%
+  nclst	2704832	2713370	2718173	+0.1770%
+  nccc	313517	313760	313352	-0.1300%
+  ncml	16676677	16678831	16676965	-0.0112%
+  The original untouched gcl process stalled in setup. An independent rerun of the
+  same row completed with 684921232 Ir. The candidate gate measured 662505108 Ir
+  against the stored 700745610. An independent candidate rerun measured 673285659 Ir.
+  The candidate matched 419 of 433 parity tests. All 14 failures also occurred
+  on untouched r122 in the full control sweep or targeted reruns.
