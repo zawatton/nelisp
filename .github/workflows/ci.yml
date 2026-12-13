@@ -383,7 +383,9 @@ jobs:
           curl -fsSL --retry 3 -o "$RUNNER_TEMP/emacs-31.1.zip" \
             https://ftp.gnu.org/gnu/emacs/windows/emacs-31/emacs-31.1.zip
           mkdir -p "$RUNNER_TEMP/emacs-31.1"
-          unzip -q "$RUNNER_TEMP/emacs-31.1.zip" -d "$RUNNER_TEMP/emacs-31.1"
+          # windows-latest no longer ships unzip (exit 127 since 2026-12); use Python.
+          python -c "import sys, zipfile; zipfile.ZipFile(sys.argv[1]).extractall(sys.argv[2])" \
+            "$RUNNER_TEMP/emacs-31.1.zip" "$RUNNER_TEMP/emacs-31.1"
           exe=$(find "$RUNNER_TEMP/emacs-31.1" -path '*/bin/emacs.exe' | head -n 1)
           test -n "$exe" || { echo "emacs.exe not found in emacs-31.1.zip"; exit 1; }
           cygpath -w "$(dirname "$exe")" >> "$GITHUB_PATH"
@@ -1285,7 +1287,9 @@ jobs:
           curl -fsSL --retry 3 -o "$RUNNER_TEMP/emacs-31.1.zip" \
             https://ftp.gnu.org/gnu/emacs/windows/emacs-31/emacs-31.1.zip
           mkdir -p "$RUNNER_TEMP/emacs-31.1"
-          unzip -q "$RUNNER_TEMP/emacs-31.1.zip" -d "$RUNNER_TEMP/emacs-31.1"
+          # windows-latest no longer ships unzip (exit 127 since 2026-12); use Python.
+          python -c "import sys, zipfile; zipfile.ZipFile(sys.argv[1]).extractall(sys.argv[2])" \
+            "$RUNNER_TEMP/emacs-31.1.zip" "$RUNNER_TEMP/emacs-31.1"
           exe=$(find "$RUNNER_TEMP/emacs-31.1" -path '*/bin/emacs.exe' | head -n 1)
           test -n "$exe" || { echo "emacs.exe not found in emacs-31.1.zip"; exit 1; }
           cygpath -w "$(dirname "$exe")" >> "$GITHUB_PATH"
