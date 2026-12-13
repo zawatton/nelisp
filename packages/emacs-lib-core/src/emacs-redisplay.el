@@ -133,6 +133,11 @@
 (defvar emacs-redisplay--face-recalculated-specs)
 (defvar emacs-redisplay--face-native-changed)
 
+(declare-function emacs-window-builtins--line-scroll-margin "scroll/emacs-window-batch-scroll")
+(declare-function emacs-window-builtins--batch-motion-scan "scroll/emacs-window-batch-scroll")
+(declare-function emacs-window-builtins--batch-scroll-width "scroll/emacs-window-batch-scroll")
+(declare-function emacs-window-builtins--batch-screen-row "scroll/emacs-window-batch-scroll")
+
 ;;; Errors
 
 (define-error 'emacs-redisplay-error
@@ -8516,6 +8521,42 @@ marked so the XCB painter can repaint only their number columns."
   "Hook called with WINDOW and the actual branch after redisplay selection.
 The hook is normally nil; tests can observe behavior without enabling trace.")
 
+(defun emacs-redisplay--scroll-margin-start (window start point height margin)
+  "Return a new WINDOW start when POINT enters its scroll margin.
+The current buffer must be WINDOW's buffer."
+  (let* ((width (emacs-window-builtins--batch-scroll-width window))
+         (start (max (point-min) (min (point-max) start)))
+         (last-row (- height margin 1))
+         (conservative (if (boundp 'scroll-conservatively) scroll-conservatively 0))
+         (step (if (boundp 'scroll-step) scroll-step 0))
+         (limit (if (> conservative 100) 0 (max conservative step)))
+         (row (if (< point start)
+                  (- (emacs-window-builtins--batch-screen-row
+                      point start width (+ limit margin 1)))
+                (emacs-window-builtins--batch-screen-row
+                 start point width (max height (+ last-row limit 1)))))
+         (target
+          (cond
+           ((and (< row margin) (> start (point-min))) margin)
+           ((and (> row last-row)
+                 ;; Allow point into the bottom margin when the window
+                 ;; already shows the end of the buffer.
+                 (or (>= row height)
+                     (= height (cdr (emacs-window-builtins--batch-motion-scan
+                                     start height width)))))
+            last-row))))
+    (when target
+      (let ((distance (- row target)))
+        (car (cond
+              ((or (> conservative 100) (<= (abs distance) conservative))
+               (emacs-window-builtins--batch-motion-scan point (- target) width))
+              ((<= (abs distance) step)
+               (emacs-window-builtins--batch-motion-scan
+                start (if (< distance 0) (- step) step) width))
+              (t
+               (emacs-window-builtins--batch-motion-scan
+                point (- (/ height 2)) width))))))))
+
 ;;;###autoload
 (defun emacs-redisplay-redisplay-window (handle window)
   "Run a redisplay pass on WINDOW under HANDLE.
@@ -8657,19 +8698,36 @@ face registry) must invoke
                  (old-start (and old-fp (aref old-fp 6)))
                  (old-point (and old-fp (aref old-fp 7)))
                  (new-start (aref new-fp 6))
-                 (new-point (aref new-fp 7)))
-            ;; Preserve explicit scrolling when point is unchanged.  When
-            ;; point itself moves backward beyond the current viewport, move
-            ;; the start with it so the cursor remains displayable.  Use the
-            ;; window point here so a selected window sharing a buffer cannot
-            ;; drag a peer window's independent viewport.
-            (when (and (integerp old-start) (integerp old-point)
+                 (new-point (aref new-fp 7))
+                 (body-height
+                  (and standard (not minibuffer-p) (not noninteractive)
                        (integerp new-start) (integerp new-point)
-                       (<= old-start old-point)
-                       (< new-point old-point)
-                       (< new-point new-start))
+                       (> (emacs-redisplay--ml-local 'scroll-margin buffer 0) 0)
+                       (display-graphic-p (window-frame window))
+                       (window-body-height window)))
+                 (margin (and body-height
+                              (with-current-buffer buffer
+                                (emacs-window-builtins--line-scroll-margin body-height)))))
+            (cond
+             ((and margin (> margin 0))
+              (when (or (null old-fp) (not (eq (aref old-fp 0) buffer))
+                        (not (eql new-point old-point)))
+                (let ((start (with-current-buffer buffer
+                               (emacs-redisplay--scroll-margin-start
+                                window new-start new-point body-height margin))))
+                  (when (and start (/= start new-start))
+                    (emacs-window-set-window-start window start)
+                    (aset new-fp 6 start)))))
+             ;; Preserve explicit scrolling when point is unchanged.  When
+             ;; point moves backward beyond the viewport, move the start
+             ;; with it so the cursor remains displayable.
+             ((and (integerp old-start) (integerp old-point)
+                   (integerp new-start) (integerp new-point)
+                   (<= old-start old-point)
+                   (< new-point old-point)
+                   (< new-point new-start))
               (let ((line-start
-                     (if (emacs-redisplay--standard-buffer-p buffer)
+                     (if standard
                          (with-current-buffer buffer
                            (save-excursion
                              (goto-char new-point)
@@ -8678,7 +8736,7 @@ face registry) must invoke
                            (emacs-window--bol buffer new-point)
                          new-point))))
                 (emacs-window-set-window-start window line-start)
-                (aset new-fp 6 line-start)))))
+                (aset new-fp 6 line-start))))))
          (_long-line-state
           (and buffer (not (stringp buffer))
                ;; The legacy long-line observer reads nelisp-ec slots; native
