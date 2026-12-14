@@ -137,6 +137,9 @@
 (declare-function emacs-window-builtins--batch-motion-scan "scroll/emacs-window-batch-scroll")
 (declare-function emacs-window-builtins--batch-scroll-width "scroll/emacs-window-batch-scroll")
 (declare-function emacs-window-builtins--batch-screen-row "scroll/emacs-window-batch-scroll")
+(declare-function emacs-window-builtins--gui-motion-scan "emacs-window-builtins")
+(declare-function emacs-window-builtins--gui-screen-row "emacs-window-builtins")
+(declare-function emacs-window-builtins--visible-line-start "emacs-window-builtins")
 
 ;;; Errors
 
@@ -8877,38 +8880,38 @@ The hook is normally nil; tests can observe behavior without enabling trace.")
 (defun emacs-redisplay--scroll-margin-start (window start point height margin)
   "Return a new WINDOW start when POINT enters its scroll margin.
 The current buffer must be WINDOW's buffer."
-  (let* ((width (emacs-window-builtins--batch-scroll-width window))
-         (start (max (point-min) (min (point-max) start)))
+  (let* ((start (max (point-min) (min (point-max) start)))
          (last-row (- height margin 1))
          (conservative (if (boundp 'scroll-conservatively) scroll-conservatively 0))
          (step (if (boundp 'scroll-step) scroll-step 0))
          (limit (if (> conservative 100) 0 (max conservative step)))
-         (row (if (< point start)
-                  (- (emacs-window-builtins--batch-screen-row
-                      point start width (+ limit margin 1)))
-                (emacs-window-builtins--batch-screen-row
-                 start point width (max height (+ last-row limit 1)))))
+         (row (emacs-window-builtins--gui-screen-row
+               start point window (max height (+ last-row limit 1))))
          (target
           (cond
            ((and (< row margin) (> start (point-min))) margin)
+           ((and (>= point (point-max)) (> row last-row))
+            (max margin (- height (* 3 margin) 2)))
            ((and (> row last-row)
                  ;; Allow point into the bottom margin when the window
                  ;; already shows the end of the buffer.
                  (or (>= row height)
-                     (= height (cdr (emacs-window-builtins--batch-motion-scan
-                                     start height width)))))
+                     (= height (cdr (emacs-window-builtins--gui-motion-scan
+                                     start height window)))))
             last-row))))
     (when target
-      (let ((distance (- row target)))
-        (car (cond
-              ((or (> conservative 100) (<= (abs distance) conservative))
-               (emacs-window-builtins--batch-motion-scan point (- target) width))
-              ((<= (abs distance) step)
-               (emacs-window-builtins--batch-motion-scan
-                start (if (< distance 0) (- step) step) width))
-              (t
-               (emacs-window-builtins--batch-motion-scan
-                point (- (/ height 2)) width))))))))
+      (let* ((distance (- row target))
+             (new-start
+              (car (cond
+                    ((or (> conservative 100) (<= (abs distance) conservative))
+                     (emacs-window-builtins--gui-motion-scan point (- target) window))
+                    ((<= (abs distance) step)
+                     (emacs-window-builtins--gui-motion-scan
+                      start (if (< distance 0) (- step) step) window))
+                    (t
+                     (emacs-window-builtins--gui-motion-scan
+                      point (- (/ height 2)) window))))))
+        (emacs-window-builtins--visible-line-start new-start)))))
 
 (defun emacs-redisplay--xcb-cursor-line-spans (window buffer width old new)
   "Refresh XCB line spans for the transition from OLD to NEW point."

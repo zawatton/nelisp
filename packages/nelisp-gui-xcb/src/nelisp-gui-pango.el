@@ -4106,7 +4106,8 @@ accessor."
 (defun nelisp-gui-pango--consume-matrix-damage (matrix)
   "Clear MATRIX row damage after the XCB painter has reconciled every row."
   (let ((dirty (and matrix (emacs-redisplay-glyph-matrix-dirty-set matrix))))
-    (when (and (vectorp dirty) (> (length dirty) 0))
+    (when (and (or (vectorp dirty) (bool-vector-p dirty))
+               (> (length dirty) 0))
       (dotimes (row (length dirty))
         (when (aref dirty row) (aset dirty row nil))))))
 
@@ -4669,6 +4670,12 @@ Fall back when the change affects window layout or any row outside the edit."
              (rows (emacs-redisplay-glyph-matrix-rows matrix))
              (inputs (emacs-redisplay-glyph-matrix-line-cache matrix))
              (dirty (emacs-redisplay-glyph-matrix-dirty-set matrix))
+             (old-spans (and old (aref old 23)))
+             (new-spans (and new (aref new 23)))
+             (mode-spans-changed
+              (not (equal (car-safe old-spans) (car-safe new-spans))))
+             (header-spans-changed
+              (not (equal (cadr old-spans) (cadr new-spans))))
              (stable-inputs
               (emacs-redisplay--fingerprints-equal-except-indices
                old new '(1 2 4 5 7 23 39 51)))
@@ -4706,6 +4713,21 @@ Fall back when the change affects window layout or any row outside the edit."
                       (setq text-row index))
                   (unless (eq (car-safe input) :mode)
                     (setq dirty-safe nil))))))
+          ;; Some EOB reconciliations update the matrix cursor and glyph row
+          ;; without leaving that row's damage bit set.  If the edit remains
+          ;; on the same cached source row, repaint that row directly.  A row
+          ;; wrap or a viewport shift changes the cursor row and stays on the
+          ;; full painter path.
+          (when (and dirty-safe (null text-row)
+                     (emacs-redisplay-glyph-matrix-cursor matrix)
+                     (= (car (emacs-redisplay-glyph-matrix-cursor matrix))
+                        (cadr old-cursor))
+                     (integerp (cadr old-cursor))
+                     (< (cadr old-cursor) (length inputs))
+                     (let ((kind (car-safe (aref inputs (cadr old-cursor)))))
+                       (or (eq kind :source)
+                           (and kind (not (memq kind '(:tab :header :mode)))))))
+            (setq text-row (cadr old-cursor)))
           (when (and dirty-safe text-row
                      (= text-row (cadr old-cursor))
                      (= (car (emacs-redisplay-glyph-matrix-cursor matrix)) text-row))
@@ -4718,15 +4740,21 @@ Fall back when the change affects window layout or any row outside the edit."
                    (nelisp-gui-pango--body-y-offset
                     (emacs-frame-pixels-body-y 0 frame)))
               (dotimes (index (length dirty))
-                (when (aref dirty index)
-                  (let ((row (aref rows index))
-                        (input (aref inputs index)))
-                    (if (eq (car-safe input) :mode)
-                        (nelisp-gui-pango--paint-retained-mode-line
-                         r row edges geometry index (+ body-top (* index row-height)) row-height)
-                      (nelisp-gui-pango--paint-retained-text-row
-                       r row input nil index edges geometry body-top row-height))
-                    (aset dirty index nil))))
+                (let* ((input (aref inputs index))
+                       (kind (car-safe input))
+                       (format-row
+                        (or (and (eq kind :mode) mode-spans-changed)
+                            (and (eq kind :header) header-spans-changed))))
+                  (when (or (aref dirty index) format-row
+                            (= index text-row))
+                    (let ((row (aref rows index))
+                          (input (aref inputs index)))
+                      (if (eq (car-safe input) :mode)
+                          (nelisp-gui-pango--paint-retained-mode-line
+                           r row edges geometry index (+ body-top (* index row-height)) row-height)
+                        (nelisp-gui-pango--paint-retained-text-row
+                         r row input nil index edges geometry body-top row-height))
+                      (aset dirty index nil)))))
               (let* ((cursor (emacs-redisplay-glyph-matrix-cursor matrix))
                      (shape (nelisp-gui-pango--cursor-shape frame buffer))
                      (new-cursor (list window (car cursor) cursor matrix shape)))
