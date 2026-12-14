@@ -7,30 +7,33 @@
 
 (defun macroexpand (form &optional environment)
   "Expand FORM's outer macros using GNU's direct lookup loop."
-  (let ((done nil))
-    (while (and (consp form) (not done))
-      (let* ((def (car form)) (sym def) (cell nil)
-             (resolve t) (expander nil) (expand nil))
-        (while (and resolve (symbolp def))
-          (setq sym def cell (and environment (assq sym environment)))
-          (if cell
-              (setq resolve nil)
-            (setq def (symbol-function sym))
-            ;; Native builtins use their own symbol as the function cell.
-            (when (or (null def) (eq def sym)) (setq resolve nil))))
-        (if cell
-            (setq expander (cdr cell) expand (not (null (cdr cell))))
-          ;; GNU's autoload helper immediately returns ordinary definitions.
-          (when (and (consp def) (eq (car def) 'autoload))
-            (setq def (autoload-do-load def sym 'macro)))
-          (when (and (consp def) (eq (car def) 'macro)
-                     (not (memq def nelisp--native-declaration-macros)))
-            (setq expander (cdr def) expand t)))
-        (if (not expand)
-            (setq done t)
-          (let ((next (apply expander (cdr form))))
-            (if (eq next form) (setq done t) (setq form next))))))
-    form))
+  (let (next)
+    (while
+        (and
+         (consp form)
+         (let* ((def (car form)) (sym def) cell)
+           (when (symbolp def)
+             ;; Stop on an environment entry, an unbound cell, or the
+             ;; self-reference used by native builtin function cells.
+             (while (progn
+                      (setq cell (and environment (assq sym environment)))
+                      (and (not cell)
+                           (setq def (symbol-function sym))
+                           (symbolp def)
+                           (not (eq def sym))))
+               (setq sym def)))
+           (setq next
+                 (if cell
+                     (if (cdr cell) (apply (cdr cell) (cdr form)) form)
+                   (when (and (consp def) (eq (car def) 'autoload))
+                     (setq def (autoload-do-load def sym 'macro)))
+                   (if (and (consp def) (eq (car def) 'macro)
+                            (not (memq def nelisp--native-declaration-macros)))
+                       (apply (cdr def) (cdr form))
+                     form)))
+           (not (eq next form))))
+      (setq form next)))
+  form)
 
 (provide 'nelisp-load-macroexpand)
 ;;; nelisp-load-macroexpand.el ends here

@@ -196,3 +196,8 @@ dired-500	4	164200824	verify
 describe-variable	8	252425500	verify
 orgjp	600	48379147	window
 orgen	600	29430269	window
+
+# evalx1: r134 pin (afe1dfac4), CPU 13, Callgrind two-count differences.
+evalx-small	20000	14810	verify
+evalx-macro	500	487273	verify
+evalx-expand	500	983024	verify
