@@ -70221,7 +70221,10 @@ patches operate on the same combiner-apply source.  Keeps lisp/ pristine."
                   (nelisp_cons_construct alist args args))
            (nelisp_cons_construct args args args))
          (nelisp_cons_construct expr args args)
-         (nl_n4_eval_finish (nl_n3_eval_slow_w args env 0) env saved flags mark))))))
+         (nl_n4_eval_finish (nl_n3_eval_slow_w (wf_arg_word args 0)
+                                              (if (= dyn 0) (wf_arg_word args 1) 3)
+                                              env 0)
+                            env saved flags mark))))))
 (defun nl_apply_flat_builtin_frame_w (func header env _pad)
   (if (and (> header 4096) (= (sexp-tag header) 2)
            (= (heap-sexp-payload header) 3) (= (wf_bytecode_flat_path_int_cell func) 1))
@@ -70397,36 +70400,38 @@ patches operate on the same combiner-apply source.  Keeps lisp/ pristine."
   (let* ((tag (nl_val_tag form)))
     (if (or (= tag 4) (= tag 16)) 2
       (if (= tag 7)
-          (let* ((name (nl_cons_car_word form)))
-            (if (if (= (logand name 1) 1) 0
-                  (or (= (sexp-name-eq name "+") 1) (= (sexp-name-eq name "-") 1)
-                      (= (sexp-name-eq name "*") 1) (= (sexp-name-eq name "/") 1)))
-                (let* ((args (nl_cons_cdr_word form)))
-                  (if (= (nl_n3_eval_literal_args (wf_word_view args)) 1)
-                      
-(let* ((function (nelisp_env_lookup_function_w env (+ env 64) name 0)))
-  (if (or (= function 0) (= function 2)) 2
-    (if (and (= (sexp-tag function) 7)
-             (= (let* ((fw (nl_cons_car_word function)))
-                  (if (= (logand fw 1) 1) 0
-                    (sexp-name-eq fw "builtin"))) 1)
-             (= (symbol-eq (wf_arg_word function 1) name) 1))
-        (nl_apply_function_w function (wf_word_view args) env 0) 2))) 2)) 2)) form))))
+          (let* ((name (nl_cons_car_word form))
+                 (args (nl_cons_cdr_word form)))
+            ;; Reject non-arithmetic heads before walking their operands.
+            (if (and (= (nl_val_tag name) 4)
+                     (= (nl_word_length name) 1)
+                     (or (= (sexp-name-eq name "+") 1) (= (sexp-name-eq name "-") 1)
+                         (= (sexp-name-eq name "*") 1) (= (sexp-name-eq name "/") 1))
+                     (= (nl_n3_eval_literal_args args) 1))
+                (let* ((function (nelisp_env_lookup_function_w env (+ env 64) name 0)))
+                  (if (or (= function 0) (= function 2)) 2
+                    (if (and (= (sexp-tag function) 7)
+                             (= (let* ((fw (nl_cons_car_word function)))
+                                  (if (= (logand fw 1) 1) 0
+                                    (sexp-name-eq fw "builtin"))) 1)
+                             (= (symbol-eq (wf_arg_word function 1) name) 1))
+                        (nl_apply_function_w function (wf_word_view args) env 0) 2)))
+              2))
+        form))))
 
-(defun nl_n3_eval_slow_w (args-list env _pad)
-  ;; `eval' of (FORM [LEXICAL]): the form's value waits in a one-slot WORD
-  ;; frame while the scope frame is popped.
-  (let* ((count (nl_apply_list_len args-list)) (mark (nl_root_mark env))
+(defun nl_n3_eval_slow_w (form lexw env _pad)
+  ;; Keep the result rooted while unwinding the isolated lexical scope.
+  (let* ((mark (nl_root_mark env))
          (vr (nl_root_words env 1))
-         (lexw (if (= count 2) (wf_arg_word args-list 1) 3))
+         (lex-tag (nl_val_tag lexw))
          (saved (logand (heap-read-u64 env 112) 2097152)))
     (seq
      (nelisp_frame_scope_push (+ env 32))
      (ptr-write-u64 env 112
        (logior (logand (heap-read-u64 env 112) -2097153)
-               (if (= (sexp-tag lexw) 0) 2097152 0)))
-     (nl_n3_eval_bind_pairs (wf_word_view lexw) (+ env 32))
-     (let* ((word (nelisp_eval_call_w (wf_arg_word args-list 0) env 0)))
+               (if (= lex-tag 0) 2097152 0)))
+     (if (= lex-tag 7) (nl_n3_eval_bind_pairs lexw (+ env 32)) 0)
+     (let* ((word (nelisp_eval_call_w form env 0)))
        (seq
         (if (/= word 0) (ptr-write-u64 vr 0 word) 0)
         (nl_env_pop_frame env)
@@ -70434,14 +70439,32 @@ patches operate on the same combiner-apply source.  Keeps lisp/ pristine."
         (let* ((result (if (= word 0) 0 (heap-read-u64 vr 0))))
           (seq (nl_root_release env mark) result)))))))
 
-(defun nl_apply_do_eval_w (args env _pad)
+(defun nl_apply_eval_words_w (form lexw env _pad)
+  (let* ((fast (nl_n3_eval_fast_w form env 0)))
+    (if (= fast 2) (nl_n3_eval_slow_w form lexw env 0) fast)))
+
+(defun nl_apply_eval_list_w (args env _pad)
   (let* ((count (nl_apply_list_len args)))
     (if (or (< count 1) (> count 2))
         (let* ((buf (alloc-bytes 8 1)))
           (seq (ptr-write-u64 buf 0 1818326629)
                (bf_wrong_number_of_args (nl_alloc_symbol_w buf 4 0) count) 0))
-      (let* ((fast (nl_n3_eval_fast_w (wf_arg_word args 0) env 0)))
-        (if (= fast 2) (nl_n3_eval_slow_w args env 0) fast)))))
+      (nl_apply_eval_words_w (wf_arg_word args 0)
+                            (if (= count 2) (wf_arg_word args 1) 3)
+                            env 0))))
+
+(defun nl_apply_do_eval_w (args env _pad)
+  ;; Ordinary calls already supply a direct one- or two-element list.
+  ;; Leave the arity diagnostic and compatibility views to the list adapter.
+  (if (= (logand args 7) 2)
+      (let* ((tail (ptr-read-u64 args 6)))
+        (if (= tail 3)
+            (nl_apply_eval_words_w (ptr-read-u64 args -2) 3 env 0)
+          (if (and (= (logand tail 7) 2) (= (ptr-read-u64 tail 6) 3))
+              (nl_apply_eval_words_w (ptr-read-u64 args -2)
+                                    (ptr-read-u64 tail -2) env 0)
+            (nl_apply_eval_list_w args env 0))))
+    (nl_apply_eval_list_w args env 0)))
 
 
 ;; Generic raw-v2 activation. Native under clauses 1 and 2: tagged-object

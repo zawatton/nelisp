@@ -208,3 +208,6 @@ jlo	1	1076458337	window
 indreg	1	3214257081	verify
 indreg2x	1	5361072462	verify
 dired-first-change-500	1	2132010128	verify
+evalx-small	20000	14810	verify
+evalx-macro	500	487273	verify
+evalx-expand	500	983024	verify
