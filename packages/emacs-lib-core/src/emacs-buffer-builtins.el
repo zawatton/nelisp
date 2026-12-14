@@ -1221,7 +1221,8 @@ adjustments as it shifts the native buffer's markers."
 
 (defun emacs-buffer-builtins--insert-char-recording (orig char count inherit)
   "Call ORIG (`insert-char') and record the insertion for undo, as GNU does."
-  (if (and (boundp 'buffer-undo-list) (eq buffer-undo-list t))
+  ;; Undo-disabled buffers need neither the starting point nor the save tick.
+  (if (eq buffer-undo-list t)
       (funcall orig char count inherit)
     (let ((beg (point))
           (unmodified (not (files--current-native-buffer-modified-p))))
@@ -1247,45 +1248,46 @@ adjustments as it shifts the native buffer's markers."
 
 (defun emacs-buffer-builtins--public-insert-char (orig char &optional count inherit)
   "Run ORIG (`insert-char') with change hooks."
-  ;; editfns.c Finsert_char: CHECK_CHARACTER, then CHECK_FIXNUM on COUNT.
-  (when (and (characterp char) count (not (fixnump count)))
-    (signal 'wrong-type-argument (list 'fixnump count)))
-  (when (and (characterp char) (> (or count 1) 0))
-    (emacs-buffer-builtins--barf-if-buffer-read-only (point)))
-  (cond ((not (and (characterp char) (or (null count) (integerp count))))
-         (funcall orig char count inherit))
-        ((emacs-buffer-builtins--public-quiet-p)
-         (setq inherit (and inherit emacs-buffer-builtins--indirect-made
-                            (emacs-buffer-builtins--indirect-family nelisp--current-buffer)))
-         (if inhibit-modification-hooks
-             (emacs-buffer-builtins--insert-char-recording orig char count inherit)
-           (let ((inhibit-modification-hooks t))
-             (emacs-buffer-builtins--insert-char-recording orig char count inherit))))
-        ((<= (or count 1) 0)
-         (let ((inhibit-modification-hooks t))
-           (emacs-buffer-builtins--insert-char-recording orig char count inherit)))
-        (t
-         ;; GNU inserts from a 4000-byte buffer, notifying once per chunk.
-         (let* ((len (if enable-multibyte-characters
-                         ;; Bytes of CHAR in Emacs's internal representation.
-                         (cond ((< char #x80) 1) ((< char #x800) 2)
-                               ((< char #x10000) 3) ((< char #x200000) 4)
-                               ((< char #x3FFF80) 5) (t 2))
-                       1))
-                (chunk (/ (- 4000 (% 4000 len)) len))
-                (n (or count 1)))
-           (while (> n 0)
-             (let ((k (min n chunk)) (pt (point)))
-               (emacs-buffer-builtins--public-change
-                pt pt k
-                (lambda ()
-                  (prog1 (emacs-buffer-builtins--insert-char-recording
-                          orig char k
-                          (and inherit (emacs-buffer-builtins--insert-char-inherit-p)))
-                    (emacs-buffer-builtins--insert-char-properties
-                     (current-buffer) pt k))))
-               (setq n (- n k))))
-           nil))))
+  (if (not (characterp char))
+      (funcall orig char count inherit)
+    ;; editfns.c Finsert_char: CHECK_CHARACTER, then CHECK_FIXNUM on COUNT.
+    (let ((n (or count 1)))
+      (unless (fixnump n)
+        (signal 'wrong-type-argument (list 'fixnump count)))
+      (when (> n 0)
+        (emacs-buffer-builtins--barf-if-buffer-read-only (point)))
+      (cond
+       ((emacs-buffer-builtins--public-quiet-p)
+        (setq inherit (and inherit emacs-buffer-builtins--indirect-made
+                           (emacs-buffer-builtins--indirect-family nelisp--current-buffer)))
+        (if inhibit-modification-hooks
+            (emacs-buffer-builtins--insert-char-recording orig char count inherit)
+          (let ((inhibit-modification-hooks t))
+            (emacs-buffer-builtins--insert-char-recording orig char count inherit))))
+       ((<= n 0)
+        (let ((inhibit-modification-hooks t))
+          (emacs-buffer-builtins--insert-char-recording orig char count inherit)))
+       (t
+        ;; GNU inserts from a 4000-byte buffer, notifying once per chunk.
+        (let* ((len (if enable-multibyte-characters
+                        ;; Bytes of CHAR in Emacs's internal representation.
+                        (cond ((< char #x80) 1) ((< char #x800) 2)
+                              ((< char #x10000) 3) ((< char #x200000) 4)
+                              ((< char #x3FFF80) 5) (t 2))
+                      1))
+               (chunk (/ (- 4000 (% 4000 len)) len)))
+          (while (> n 0)
+            (let ((k (min n chunk)) (pt (point)))
+              (emacs-buffer-builtins--public-change
+               pt pt k
+               (lambda ()
+                 (prog1 (emacs-buffer-builtins--insert-char-recording
+                         orig char k
+                         (and inherit (emacs-buffer-builtins--insert-char-inherit-p)))
+                   (emacs-buffer-builtins--insert-char-properties
+                    (current-buffer) pt k))))
+              (setq n (- n k))))
+          nil))))))
 
 (defun emacs-buffer-builtins--delete-char-sidecar (orig n killflag lo hi)
   "Call ORIG (native `delete-char') and shrink the property sidecar.
