@@ -2503,9 +2503,12 @@ Does NOT continue to any rest (used for one repetition)."
                     (lim (if nlre--match-end-limit (min n nlre--match-end-limit) n))
                     (i 0))
                (and (or (<= end lim)
-                        (progn (when (and nlre--cap-track (<= end n))
-                                 (setq nlre--cap-refused t))
-                               nil))
+                        (progn
+                          ;; The lookahead is one character. A longer
+                          ;; backreference may still fit beyond the cap.
+                          (when (and nlre--cap-track (< lim n))
+                            (setq nlre--cap-refused t))
+                          nil))
                     (progn
                       (while (and (< i len)
                                   (let ((a (aref s (+ from i))) (b (aref s (+ pos i))))
@@ -3422,6 +3425,28 @@ vector is shorter (a defvar does not resize it) never runs class programs.")
       (and (= (aref entry 3) nlre--syntax-cache-generation)
            (eq (aref entry 4) (nlre--nat-syntax-key)))))
 
+(defun nlre--nat-wide-literal-program (pattern)
+  "Compile a short exact wide PATTERN for the native byte scanner."
+  (when (and (multibyte-string-p pattern)
+             (<= 1 (length pattern) 128)
+             (> (string-bytes pattern) (length pattern)))
+    (let ((index 0)
+          (size (length pattern)))
+      ;; Raw byte characters require the representation-sensitive matcher.
+      (while (and (< index size) (<= (aref pattern index) #x10ffff))
+        (setq index (1+ index)))
+      (when (= index size)
+        (let* ((bytes (string-as-unibyte pattern))
+               (header (make-string (* 4 (1+ nlre--nat-header)) 0)))
+          (aset header 4 1)
+          ;; 4096 = raw exact literal; 8 = requires a multibyte subject.
+          (aset header 8 8)
+          (aset header 9 16)
+          (aset header 12 nlre--nat-header)
+          ;; Reserve an opcode word so the window-width check declines.
+          (aset header (* 4 nlre--nat-header) 29)
+          (concat header bytes))))))
+
 (defun nlre--nat-cache-entry (re table fold literal syntax classes &optional known-miss)
   "Return the native cache entry for RE from TABLE.
 TABLE fixes the fold and syntax capabilities of the compiled program.
@@ -3439,7 +3464,9 @@ KNOWN-MISS skips lookup when the caller already probed the same table."
           (let* ((src (if literal (regexp-quote re) re))
                  (nlre--nat-allow-syn syntax)
                  (nlre--nat-allow-cls classes)
-                 (prog (nlre--nat-compile src fold))
+                 (prog (or (and literal (not fold)
+                                (nlre--nat-wide-literal-program re))
+                           (nlre--nat-compile src fold)))
                  (answer (and prog (or (not (eq classes t)) (/= 0 (logand (aref prog 8) 32)))
                               ;; The group count (at most 100) is word 1.
                               (cons prog (aref prog 4))))
@@ -4668,6 +4695,89 @@ MAX-END bounds match consumption; anchors still see all of STRING."
 (defvar nlre--window-growth 8
   "Factor by which a windowed search widens its window after a miss.")
 
+(defvar nlre--rx-cache nil)
+(defvar nlre--rx-cache-entry nil)
+(defvar nlre--rx-cache-budget 0)
+(declare-function nlre--rx-to-string-original "ext:rx" (form &optional no-group))
+
+;; The vendor library declares these special variables when it loads. Read
+;; their symbol values so declarations here cannot extend the lexical
+;; environment of providers concatenated after this file in the prelude.
+(defun nlre--rx-cache-key-form (form)
+  "Copy a small, self-contained rx FORM, or throw on a dynamic construct."
+  (when (< (setq nlre--rx-cache-budget (1- nlre--rx-cache-budget)) 0)
+    (throw 'nlre--rx-uncacheable nil))
+  (cond
+   ((consp form)
+    (let ((operator (car form)) (args (cdr form)) copied)
+      (unless (and (memq operator (symbol-value 'rx--builtin-forms))
+                   (not (memq operator '(eval regexp regex))))
+        (throw 'nlre--rx-uncacheable nil))
+      (while (consp args)
+        (push (nlre--rx-cache-key-form (pop args)) copied))
+      (when args (throw 'nlre--rx-uncacheable nil))
+      (cons operator (nreverse copied))))
+   ((stringp form)
+    (unless (and (<= (string-bytes form) 256)
+                 (not (text-properties-at 0 form))
+                 (not (next-property-change 0 form)))
+      (throw 'nlre--rx-uncacheable nil))
+    (copy-sequence form))
+   ((or (integerp form)
+        ;; The obsolete atom ANY can emit a warning when compiling.
+        (and (memq form (symbol-value 'rx--builtin-symbols)) (not (eq form 'any))))
+    form)
+   (t (throw 'nlre--rx-uncacheable nil))))
+
+(defun nlre--rx-cache-same-kind-p (form key)
+  "Check the string attributes that the equal hash of FORM and KEY ignores."
+  (cond ((consp key)
+         (and (nlre--rx-cache-same-kind-p (car form) (car key))
+              (nlre--rx-cache-same-kind-p (cdr form) (cdr key))))
+        ((stringp key)
+         (and (eq (multibyte-string-p form) (multibyte-string-p key))
+              (not (text-properties-at 0 form))
+              (not (next-property-change 0 form))))
+        (t t)))
+
+(defun nlre--rx-to-string-cached (form &optional no-group)
+  "Reuse translations of composite built-in rx FORM, with grouping as requested."
+  ;; Translating a single operand is cheaper than validating a memo hit.
+  (if (or (not (consp (cdr-safe (cdr-safe form))))
+          (symbol-value 'rx-constituents) (symbol-value 'rx--local-definitions)
+          (not (symbol-value 'rx--greedy)) (symbol-value 'rx--delayed-evaluation))
+      (nlre--rx-to-string-original form no-group)
+    (let* ((bare (and no-group t))
+           (key (cons form bare))
+           (entry (gethash key nlre--rx-cache)))
+      (if (and entry (nlre--rx-cache-same-kind-p form (car entry)))
+          ;; The caller can change the bytes or text properties of its result.
+          (copy-sequence (cdr entry))
+        (let* ((nlre--rx-cache-budget 96)
+               (saved (catch 'nlre--rx-uncacheable (nlre--rx-cache-key-form form)))
+               (result (nlre--rx-to-string-original form no-group)))
+          (when saved
+            (when (>= (hash-table-count nlre--rx-cache) 128)
+              (clrhash nlre--rx-cache))
+            (puthash (cons saved bare) (cons saved (copy-sequence result))
+                     nlre--rx-cache))
+          result)))))
+
+(defun nlre--install-rx-cache ()
+  "Wrap the loaded GNU rx translator with the bounded memo."
+  (let ((original (symbol-function 'rx-to-string)))
+    (unless (or (eq original nlre--rx-cache-entry) (advice--p original))
+      ;; Prepare the GNU body before its public cell holds the wrapper.
+      ;; A named call also keeps the ordinary dispatch path on a miss.
+      (when (fboundp 'nelisp--fx-register)
+        (nelisp--fx-register 'rx-to-string))
+      (fset 'nlre--rx-to-string-original original)
+      (when (fboundp 'documentation)
+        (put 'rx-to-string 'function-documentation (documentation original t)))
+      (setq nlre--rx-cache (make-hash-table :test 'equal)
+            nlre--rx-cache-entry (symbol-function 'nlre--rx-to-string-cached))
+      (fset 'rx-to-string nlre--rx-cache-entry))))
+
 ;; GNU searches the gap buffer in place (search.c, re_search_2 over the two
 ;; text segments), so a search costs the distance it scans.  The buffer here
 ;; is a pair of immutable strings, and a whole-buffer copy per call (once any
@@ -4676,8 +4786,10 @@ MAX-END bounds match consumption; anchors still see all of STRING."
 ;; before the start (for `^' and `\b') to one character past a ceiling CAP (for
 ;; `$' and `\>'), and widen CAP geometrically while the answer might depend on
 ;; text beyond it.  A hit is final only when the matcher never declined text
-;; past the ceiling (`nlre--cap-refused') and did not end on it; a miss below
-;; the real limit is retried.  The last window ends at the real limit, where
+;; past the ceiling (`nlre--cap-refused') and did not end on it. A forward
+;; search retries misses below the real limit. An at-point miss only needs
+;; a retry if text beyond the ceiling might change the answer.
+;; The last window ends at the real limit, where
 ;; this is the exact whole-text search of before.
 (defun nlre--window-memo (pmin pmax)
   "Return a valid whole-buffer text snapshot for the accessible bounds."
@@ -4702,19 +4814,22 @@ MAX-END bounds match consumption; anchors still see all of STRING."
                    (nlre--starter-program compiled case-fold-search))
           text)))))
 
+(defun nlre--window-syntax-substring (start end)
+  "Copy the buffer window, keeping properties when it contains syntax."
+  (if (text-property-not-all start end (quote syntax-table) nil)
+      (buffer-substring start end)
+    (buffer-substring-no-properties start end)))
+
 (defun nlre--window-search (regexp base limit pmin pmax first at-point)
   "Search the buffer for REGEXP from BASE; match ends no later than LIMIT.
 PMIN and PMAX bound the accessible text.  With AT-POINT only a match
 starting at BASE counts (`looking-at').  FIRST is the first window's span.
 On success `nlre--last-caps' holds buffer positions and the result is
 non-nil; the caller owns `nlre--last-buffer' and restoring match data."
-  (let ((text (if at-point (nlre--window-memo pmin pmax)
+  (let ((text (unless at-point
                 (nlre--window-starter-text regexp pmin pmax))))
     (if text
-        (when (if at-point
-                  (let ((caps (nlre--match-at regexp text (1- base) (1- limit))))
-                    (when caps (setq nlre--last-caps caps) t))
-                (nlre--string-match-lisp-1 regexp text (1- base) (1- limit)))
+        (when (nlre--string-match-lisp-1 regexp text (1- base) (1- limit))
           (nlre--caps-offset 1)
           t)
       (let* ((wb (max pmin (1- base)))
@@ -4722,9 +4837,10 @@ non-nil; the caller owns `nlre--last-buffer' and restoring match data."
              ;; The matcher only needs the text unless syntax properties
              ;; can affect a boundary. Match-string reads the live buffer.
              (read-window
-              (if (and (eq nlre--buffer-substring-function #'buffer-substring)
-                       (not (bound-and-true-p parse-sexp-lookup-properties)))
-                  #'buffer-substring-no-properties
+              (if (eq nlre--buffer-substring-function #'buffer-substring)
+                  (if (bound-and-true-p parse-sexp-lookup-properties)
+                      #'nlre--window-syntax-substring
+                    #'buffer-substring-no-properties)
                 nlre--buffer-substring-function))
              (cap (min limit (+ base span)))
              (result nil) (done nil))
@@ -4742,7 +4858,7 @@ non-nil; the caller owns `nlre--last-buffer' and restoring match data."
                          (and (not nlre--cap-refused)
                               (< (nlre-match-end 0) (- cap wb)))))
                 (setq result t done t)
-              (if last
+              (if (or last (and at-point (not hit) (not nlre--cap-refused)))
                   (setq done t)
                 (setq span (* span nlre--window-growth)
                       cap (min limit (+ base span)))))))

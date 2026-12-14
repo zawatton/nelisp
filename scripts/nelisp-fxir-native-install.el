@@ -172,17 +172,35 @@ With MARKER-ONLY, prepare only closures without captured bindings."
 
 (defvar nelisp-nc--install-tokens)
 
+(defun nelisp-nc--unpack-row-text (text)
+  "Expand the token abbreviations in packed installation record TEXT."
+  ;; The packer only abbreviates records with no existing tildes.
+  ;; Avoid seeding the runtime dump's regexp state as a side effect.
+  (let ((start 1) pieces next)
+    (while (setq next (string-search "~" text start))
+      (push (substring text start next) pieces)
+      (push (aref nelisp-nc--install-tokens (- (aref text (1+ next)) ?a)) pieces)
+      (setq start (+ next 2)))
+    (push (substring text start) pieces)
+    (apply #'concat (nreverse pieces))))
+
 (defun nelisp-nc--read-row-text (text)
   "Read a generated installation record from TEXT."
   (when (= (aref text 0) ?~)
-    (let ((case-fold-search nil))
-      (save-match-data
-        (setq text
-              (replace-regexp-in-string
-               "~[a-p]"
-               (lambda (token) (aref nelisp-nc--install-tokens (- (aref token 1) ?a)))
-               (substring text 1) t t)))))
+    (setq text (nelisp-nc--unpack-row-text text)))
   (car (read-from-string text)))
+
+(defun nelisp-nc--unpack-table ()
+  "Expand packed row text once before saving a runtime dump."
+  (setq nelisp-nc--table
+        (mapcar
+         (lambda (row)
+           (let ((text (nth 2 row)))
+             (if (= (aref text 0) ?~)
+                 (append (list (car row) (nth 1 row) (nelisp-nc--unpack-row-text text))
+                         (nthcdr 3 row))
+               row)))
+         nelisp-nc--table)))
 
 (defun nelisp-nc--row (name &optional mutant)
   "NAME's row as (NAME ID CALLEES IR ARITY [:mutant]), its TEXT read, or nil."
