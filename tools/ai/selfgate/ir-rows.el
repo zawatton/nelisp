@@ -1040,5 +1040,58 @@ defcustom and defun evaluation."
       (kill-buffer "*Help*")))
   (princ "IR-ROW-COMPLETE\n"))
 
+(defun selfgate-bfw3 (n)
+  "Run a bytecode loop moving three words over clean ASCII."
+  (with-temp-buffer
+    (insert "alpha beta gamma delta epsilon\n")
+    (let ((run (byte-compile '(lambda (n)
+                                (dotimes (_ n)
+                                  (goto-char 1)
+                                  (forward-word 3))))))
+      (unless (byte-code-function-p run) (error "Expected bytecode"))
+      (funcall run n)
+      (when (and (> n 0) (/= (point) 17)) (error "Unexpected word end"))))
+  (princ "IR-ROW-COMPLETE\n"))
+
+(defun selfgate-bsmk (n)
+  "Run a bytecode loop moving an already attached marker."
+  (with-temp-buffer
+    (insert "alpha beta")
+    (let ((marker (point-marker))
+          (run (byte-compile '(lambda (n marker)
+                                (dotimes (_ n) (set-marker marker 2))))))
+      (unless (byte-code-function-p run) (error "Expected bytecode"))
+      (funcall run n marker)
+      (when (and (> n 0) (/= (marker-position marker) 2))
+        (error "Unexpected marker position"))))
+  (princ "IR-ROW-COMPLETE\n"))
+
+(defun selfgate-blep (n)
+  "Run a bytecode loop measuring the current line's end."
+  (with-temp-buffer
+    (insert "alpha beta gamma delta epsilon\nsecond line\n")
+    (goto-char 1)
+    (let ((run (byte-compile '(lambda (n)
+                                (dotimes (_ n)
+                                  (setq selfgate-sink (line-end-position)))))))
+      (unless (byte-code-function-p run) (error "Expected bytecode"))
+      (funcall run n)
+      (when (and (> n 0) (/= selfgate-sink 31)) (error "Unexpected line end"))))
+  (princ "IR-ROW-COMPLETE\n"))
+
+(defun selfgate-bskf (n)
+  "Run a bytecode loop skipping an ASCII range."
+  (with-temp-buffer
+    (insert "alpha beta gamma delta epsilon\n")
+    (let ((run (byte-compile '(lambda (n)
+                                (dotimes (_ n)
+                                  (goto-char 1)
+                                  (setq selfgate-sink (skip-chars-forward "a-z")))))))
+      (unless (byte-code-function-p run) (error "Expected bytecode"))
+      (funcall run n)
+      (when (and (> n 0) (or (/= selfgate-sink 5) (/= (point) 6)))
+        (error "Unexpected skip result"))))
+  (princ "IR-ROW-COMPLETE\n"))
+
 (provide 'ir-rows)
 ;;; ir-rows.el ends here

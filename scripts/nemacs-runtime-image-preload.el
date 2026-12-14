@@ -468,6 +468,31 @@ bootstrap, ahead of the bundled mode definitions that create abbrev tables."
     ;; lazy FX compilation of this frequently called deferred-load function.
     (when (interpreted-function-p (symbol-function 'eval-after-load))
       (byte-compile 'eval-after-load))
+    ;; Bake the newline-cache wrappers with their captured motion providers.
+    ;; The wrapped functions retain the cache update performed after motion.
+    (when (get 'forward-line 'emacs-cc-search-1--newline-wrapped)
+      (let ((note (symbol-function 'emacs-cc-search-1--note-line-motion))
+            (log (generate-new-buffer " *line motion compiler log*")))
+        (unwind-protect
+            (let ((byte-compile-log-buffer (buffer-name log)))
+              (dolist (name '(forward-line line-beginning-position line-end-position
+                              beginning-of-line end-of-line buffer-base-buffer
+                              emacs-cc-search-1--start-newline-scan
+                              emacs-cc-search-1--line-end-reference))
+                (let ((original (symbol-function name)))
+                  (when (interpreted-function-p original)
+                    (unless (byte-code-function-p (byte-compile name))
+                      (error "Failed to byte-compile line motion function %S" name))
+                    ;; Dired may already have captured the original provider.
+                    ;; Update only its matching ownership entry.
+                    (when (boundp 'emacs-dired-listing--dired-functions)
+                      (let ((owner (assq name emacs-dired-listing--dired-functions)))
+                        (when (and owner (eq (cdr owner) original))
+                          (setcdr owner (symbol-function name)))))))))
+          ;; Compiling the callers can compile their inline callee as well.
+          ;; Keep this pinned provider harvestable as an FXIR row.
+          (fset 'emacs-cc-search-1--note-line-motion note)
+          (kill-buffer log))))
     ;; GNU's default command-completion predicate queries these definitions
     ;; for every command. Keep the existing implementations in bytecode.
     (when (interpreted-function-p (symbol-function 'command-modes))

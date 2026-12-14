@@ -196,3 +196,9 @@ dired-500	4	164200824	verify
 describe-variable	8	252425500	verify
 orgjp	600	48379147	window
 orgen	600	29430269	window
+
+# Bytecode buffer operations on r134 (afe1dfac4), CPU 17, Callgrind 3.24.0.
+bfw3	20000	580407	verify
+bsmk	20000	11752	verify
+blep	20000	11004	verify
+bskf	20000	22605	verify

@@ -32933,7 +32933,12 @@ function cell remains a special-form object; ordinary advice cannot wrap it."
                (symbol-function 'nelisp--restore-excursion)
                (symbol-function 'nelisp--save-restriction)
                (symbol-function 'nelisp--restore-restriction)
-               'nelisp-buffer--registry))
+               'nelisp-buffer--registry
+               ;; Keep symbol identities in the rooted vector.  Line motion
+               ;; must still read each symbol's live, possibly local value.
+               'emacs-cc-search-1--newline-cache 'cache-long-scans
+               'emacs-buffer-builtins--indirect-made
+               'emacs-buffer--indirect-base-by-name 'emacs-buffer--state))
   (let ((functions (nelisp-bytecode-buffer-bridge set-cell current-cell set-value current-value)))
     (fset 'nelisp--buffer-runtime-owned-p (nth 0 functions))
     (fset 'nelisp--bytecode-current-buffer (nth 1 functions))

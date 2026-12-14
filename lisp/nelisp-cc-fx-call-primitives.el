@@ -742,6 +742,36 @@
                              (ptr-write-u64 r 104 (if (= cur (+ blen 1)) 3 (+ (shl cur 2) 1)))
                              (ptr-write-u64 resw 0 (+ (shl rem 2) 1))
                              0)))))))))))))
+    (defun nl_gb_line_no_indirect (env b owners)
+      ;; The compatibility constructor also records the base by name.
+      (let* ((names (nl_sym_find_value_w env (nl_vector_slot_word owners 15) 0)))
+        (if (= (bf_hash_table_p_raw names) 0) 0
+          (if (and (= (nl_sym_find_value_w env (nl_vector_slot_word owners 14) 0) 3)
+                   (= (nl_ht_meta_count names) 0))
+              1
+            (let* ((state (nl_sym_find_value_w env (nl_vector_slot_word owners 16) 0))
+                   (ext (nl_directcall_hash_get_leaf_w b state 3))
+                   (name (nl_record_slot_word b 0)))
+              (and (or (= ext 3)
+                       (and (= (nl_val_tag ext) 12)
+                            (>= (nl_record_length ext) 7)
+                            (= (nl_record_slot_word ext 6) 3)))
+                   (= (logand name 7) 4)
+                   (= (nl_directcall_hash_get_leaf_w name names 3) 3)))))))
+    ;; Once the package's newline cache is active, only the Lisp reference
+    ;; may create or clear it, or update the base buffer of an indirect buffer.
+    (defun nl_gb_line_cache_ready (env b)
+      (let* ((saved (nl_buf_opcode_owners env))
+             (owners (if (/= saved 0) saved
+                       (seq (nl_buf_opcode_owner_symbol)
+                            (nl_buf_opcode_owners env)))))
+        (if (or (= owners 0) (< (nl_vector_length owners) 17)) 0
+          (let* ((cache (nl_sym_find_value_w env (nl_vector_slot_word owners 12) 0)))
+            (if (= cache 2) 1
+              (if (or (= cache 0) (= cache 3)) 0
+                (let* ((enabled (nl_sym_find_value_w env (nl_vector_slot_word owners 13) 0)))
+                  (if (or (= enabled 0) (= enabled 2) (= enabled 3)) 0
+                    (nl_gb_line_no_indirect env b owners)))))))))
     ;; The hot readers of the text with every state word read once: 50 char-after, 51 char-before,
     ;; 52 following-char, 53 preceding-char, 54/59 line-beginning-position/pos-bol, 55/60
     ;; line-end-position/pos-eol, 56 bolp, 57 eolp.  0 with RESW written, -3 declined.  They
@@ -1216,7 +1246,7 @@
             (if (= k 4) (seq (ptr-write-u64 (+ buf 0) 0 8751388474522824037) (ptr-write-u64 (+ buf 8) 0 7089075027099874414) (ptr-write-u64 (+ buf 16) 0 8246782936488961388) (ptr-write-u64 (+ buf 24) 0 7630437) 27)
             (if (= k 5) (seq (ptr-write-u64 (+ buf 0) 0 8751388474522824037) (ptr-write-u64 (+ buf 8) 0 7089075027099874414) (ptr-write-u64 (+ buf 16) 0 7378714104018330988) (ptr-write-u64 (+ buf 24) 0 7809632559044588133) 32)
             (if (= k 6) (seq (ptr-write-u64 (+ buf 0) 0 8751388474522824037) (ptr-write-u64 (+ buf 8) 0 7089075027099874414) (ptr-write-u64 (+ buf 16) 0 7953766454941017452) (ptr-write-u64 (+ buf 24) 0 7018969065866813796) (ptr-write-u64 (+ buf 32) 0 28548142445374834) 39)
-            (if (= k 7) (seq (ptr-write-u64 (+ buf 0) 0 8458373023767031141) (ptr-write-u64 (+ buf 8) 0 7521905475854886502) (ptr-write-u64 (+ buf 16) 0 8318271049052287585) (ptr-write-u64 (+ buf 24) 0 474147549997) 29)
+            (if (= k 7) (seq (ptr-write-u64 (+ buf 0) 0 8458373023767031141) (ptr-write-u64 (+ buf 8) 0 8391100203937392230) (ptr-write-u64 (+ buf 16) 0 6648929) 19)
             (if (= k 8) (seq (ptr-write-u64 (+ buf 0) 0 3275362080406267236) (ptr-write-u64 (+ buf 8) 0 8030604426084902260) (ptr-write-u64 (+ buf 16) 0 32481125921351024) 23)
             (seq (ptr-write-u64 (+ buf 0) 0 8030604426049841251) (ptr-write-u64 (+ buf 8) 0 7809573228505097584) (ptr-write-u64 (+ buf 16) 0 8316297351546495337) (ptr-write-u64 (+ buf 24) 0 116) 25))))))))))))
         (seq (nl_alloc_symbol buf n view)
@@ -1238,14 +1268,30 @@
     ;; 1 when V is an owned eight-slot library char-table.
     (defun nl_fw_owned_tbl (v)
       (if (= (nl_val_tag v) 8) (bf_nemacs_char_table_owned_vector_p v) 0))
+    ;; The buffer and its compatibility sidecar both carry property state.
+    ;; An indirect buffer or an uncertain sidecar lookup uses the Lisp scan.
+    (defun nl_fw_no_fields (b env scratch)
+      (let* ((r (- b 6)))
+        ;; Native buffer slots: overlays and text-properties.
+        (if (or (/= (ptr-read-u64 r 56) 3) (/= (ptr-read-u64 r 80) 3)) 0
+          (let* ((table (nl_fw_gate env 7 scratch)))
+            (if (= table 2) 1
+              (let* ((ext (nl_directcall_hash_get_leaf_w b table 3)))
+                (if (= ext 3) 1
+                  ;; emacs-buffer--ext slots: text-props, base-buffer, overlays.
+                  (and (= (nl_val_tag ext) 12)
+                       (>= (nl_record_length ext) 8)
+                       (= (nl_record_slot_word ext 3) 3)
+                       (= (nl_record_slot_word ext 6) 3)
+                       (= (nl_record_slot_word ext 7) 3)))))))))
     ;; The gates of the native scan: 0 with the syntax table written at OUT+0 and the
     ;; find-word-boundary-function-table (or 0 when nil) at OUT+8, else -3 (the Lisp reference's).
-    (defun nl_fw_gates (env out)
+    (defun nl_fw_gates (b env out)
       ;; Each lookup consumes its name view before returning the live value.
       (let* ((scratch (alloc-bytes 80 8)))
         (if (= (nl_fw_nilvoid (nl_fw_gate env 0 scratch)) 0) -3
           (if (= (nl_fw_nilvoid (nl_fw_gate env 1 scratch)) 0) -3
-            (if (= (nl_fw_nilvoid (nl_fw_gate env 7 scratch)) 0) -3
+            (if (= (nl_fw_no_fields b env scratch) 0) -3
               (if (= (nl_fw_nilvoid (nl_fw_gate env 8 scratch)) 0) -3
                 (if (= (nl_fw_nilvoid (nl_fw_gate env 9 scratch)) 0) -3
                   (if (= (nl_fw_sepdefault (nl_fw_gate env 3 scratch)) 0) -3
@@ -1346,11 +1392,16 @@
                             (if (< pt lo) -3
                               (if (> pt hi) -3
                                 (let* ((out (alloc-bytes 56 8)))
-                                  (if (/= (nl_fw_gates env out) 0) -3
+                                  (if (/= (nl_fw_gates b env out) 0) -3
                                     (seq (ptr-write-u64 out 16 blen) (ptr-write-u64 out 24 pt)
                                          (ptr-write-u64 out 32 lo) (ptr-write-u64 out 40 hi)
                                          (ptr-write-u64 out 48 cnt)
                                          (nl_fw_scan r h env resw out))))))))))))))))))
+    (defun nl_fw_opcode (slot env)
+      ;; Bforward_word has one operand, already in the VM's root stack.
+      (let* ((b (nl_buf_current env)))
+        (if (= b 0) -3
+          (nl_fw_run (ptr-read-u64 slot 0) b env slot))))
     ;; The reference route of `forward-word': the Lisp reference defun of the prelude on ARGS.
     (defun nl_fw_slow_w (args env)
       (let* ((buf (alloc-bytes 40 8)))
@@ -1454,6 +1505,9 @@
                  (nl_buf_delegate args env buf 32))
               (seq (ptr-write-u64 (+ buf 0) 0 3255381746650998126) (ptr-write-u64 (+ buf 8) 0 7887329548070380135) (ptr-write-u64 (+ buf 16) 0 7310016635638787438) (ptr-write-u64 (+ buf 24) 0 6644590)
                  (nl_buf_delegate args env buf 27))))))))))))))))))))))))))))))))
+    (defun nl_gb_checked_leaf_run (id stk sp argc resw b env)
+      (if (and (= id 55) (= (nl_gb_line_cache_ready env b) 0)) -3
+        (nl_gb_leaf_run id stk sp argc resw b)))
     ;; The leaf bodies as builtins (ids 50-61), ARGS a list of any length.
     (defun nl_gb_prim_w (id args env)
       (let* ((argc (m5_list_len args 0)) (stk (alloc-bytes (+ 8 (* argc 8)) 8)) (res (alloc-bytes 8 8)) (i 0))
@@ -1462,7 +1516,7 @@
            (seq (ptr-write-u64 stk (* i 8) (wf_arg_word args i)) (setq i (+ i 1))))
          (let* ((b (nl_buf_current env)))
            (if (= b 0) (nl_gb_slow_w id args env)
-             (if (= (nl_gb_leaf_run id stk argc argc res b) 0) (heap-read-u64 res 0)
+             (if (= (nl_gb_checked_leaf_run id stk argc argc res b env) 0) (heap-read-u64 res 0)
                (nl_gb_slow_w id args env)))))))
     ;; buffer-substring (62) and buffer-substring-no-properties (63) on the current buffer: the
     ;; accessible range of two fixnums, a buffer without text properties for 62 (a range that
@@ -1597,7 +1651,7 @@
                        (= (ptr-read-u64 cache 8)
                           (ptr-read-u64 (data-addr nl_mxcache_epoch) 0)))
                   (nl_gv_fast env owner) 0)))
-        (if (and (/= value 0) (= (nl_val_tag value) 8) (= (nl_vector_length value) 12))
+        (if (and (/= value 0) (= (nl_val_tag value) 8) (>= (nl_vector_length value) 12))
             value 0)))
     (defun nl_buf_opcode_select (env owners slot current)
       (let* ((next (ptr-read-u64 slot 0))
@@ -1672,8 +1726,13 @@
                          (if (< c 128) (logand high (shl 1 (- c 64))) 0))))
              (if (= hit 0) (setq go 0) (setq i (+ i 1)))))
          (- i start))))
-    ;; Bskip_chars_forward with a short positive literal ASCII set and
-    ;; a fixnum or nil limit. The Lisp scanner handles the full set syntax.
+    (defun nl_gb_skip_ascii_mask (first last)
+      ;; FIRST..LAST intersected with the 64 bits of a mask.
+      (if (or (< last 0) (> first 63)) 0
+        (logand (shl -1 (if (< first 0) 0 first))
+                (if (>= last 63) -1 (- (shl 1 (+ last 1)) 1)))))
+    ;; Bskip_chars_forward with a short positive ASCII set or a single
+    ;; ASCII range such as "a-z", and a fixnum or nil limit.
     (defun nl_buf_skip_ascii (stk sp resw b)
       (let* ((spec (heap-read-u64 stk (* (- sp 2) 8)))
              (lim (heap-read-u64 stk (* (- sp 1) 8))))
@@ -1684,17 +1743,26 @@
                  (bytes (ptr-read-u64 sh 8)))
             (if (or (> chars 8) (if (< bytes 0) 0 (/= chars bytes))) -3
               (let* ((d (ptr-read-u64 sh 24)) (i 0) (low 0) (high 0) (ok 1))
-                (seq
-                 (while (if (= ok 1) (< i chars) 0)
-                   (let* ((c (ptr-read-u8 d i)))
-                     (seq
-                      (if (or (>= c 128) (= c 45) (= c 91) (= c 92)
-                              (and (= i 0) (= c 94)))
-                          (setq ok 0)
-                        (if (< c 64) (setq low (logior low (shl 1 c)))
-                          (setq high (logior high (shl 1 (- c 64))))))
-                      (setq i (+ i 1)))))
-                 (if (= ok 1) (nl_buf_skip_ascii_set resw (- b 6) lim low high) -3))))))))
+                (if (and (= chars 3) (= (ptr-read-u8 d 1) 45))
+                    (let* ((first (ptr-read-u8 d 0)) (last (ptr-read-u8 d 2)))
+                      (if (or (>= last 128) (> first last)
+                              (or (= first 45) (= first 91) (= first 92)
+                                  (= first 94) (= last 92)))
+                          -3
+                        (nl_buf_skip_ascii_set resw (- b 6) lim
+                         (nl_gb_skip_ascii_mask first last)
+                         (nl_gb_skip_ascii_mask (- first 64) (- last 64)))))
+                  (seq
+                   (while (if (= ok 1) (< i chars) 0)
+                     (let* ((c (ptr-read-u8 d i)))
+                       (seq
+                        (if (or (>= c 128) (= c 45) (= c 91) (= c 92)
+                                (and (= i 0) (= c 94)))
+                            (setq ok 0)
+                          (if (< c 64) (setq low (logior low (shl 1 c)))
+                            (setq high (logior high (shl 1 (- c 64))))))
+                        (setq i (+ i 1)))))
+                   (if (= ok 1) (nl_buf_skip_ascii_set resw (- b 6) lim low high) -3)))))))))
     (defun nl_buf_skip_ascii_set (resw r lim low high)
       (let* ((h (nl_gb_ok r)) (ne (ptr-read-u64 r 72)) (pend (ptr-read-u64 r 104)))
         (if (or (= h 0) (if (= ne 3) 0 (/= (logand ne 3) 1))
@@ -1738,7 +1806,7 @@
         (if (= b 0) -3
           (if (= id 67) (nl_buf_forward_char stk sp resw b)
           (if (= id 68) (nl_buf_skip_ascii stk sp resw b)
-          (if (>= id 50) (nl_gb_leaf_run id stk sp argc resw b)
+          (if (>= id 50) (nl_gb_checked_leaf_run id stk sp argc resw b env)
           (let* ((r (- b 6)))
             (if (<= id 42)
                 ;; 40 point, 41 point-min, 42 point-max

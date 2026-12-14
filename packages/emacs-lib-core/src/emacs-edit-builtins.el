@@ -3029,10 +3029,9 @@ has no `field' property, so field constraints leave motion unchanged."
             (setq edge (1- edge)))
           (max position edge))))))
 
-;; The prelude's native-first `forward-word' ignores fields,
-;; `words-include-escapes' and syntax-table text properties; GNU's scan_words
-;; honours them, and this definition follows it, so standalone NeLisp
-;; (which has `nelisp--repr') takes ownership of the name.
+;; The native `forward-word' handles the validated ASCII case.  Its
+;; reference handles fields, `words-include-escapes' and syntax-table text
+;; properties through the full GNU-style scan.
 (progn
   (defun emacs-edit--forward-word-lisp (&optional arg)
     "Move point forward ARG words, or backward if ARG is negative.
@@ -3107,63 +3106,6 @@ if all requested words were traversed, nil at a buffer or field edge."
                  (or (emacs-edit-builtins--install-function-p 'forward-word)
                      (fboundp 'nelisp--repr))))
     (fset 'forward-word #'emacs-edit--forward-word-lisp)))
-;; F426: the native `forward-word' declines to the Lisp scan whenever the
-;; global, monotone `emacs-buffer--char-props-seen' is set, and image boot
-;; sets it, so every call paid the Lisp scan.  Fields come only from text
-;; properties and overlays, so a buffer whose sidecar holds neither can run
-;; the native leaf with the flag bound to nil.  The test is O(1), the same
-;; one the `buffer-substring' fast path uses.  Every other decline reason
-;; of the native leaf (non-ASCII, `words-include-escapes', ...) is unchanged.
-;; Limitation: the native scan may decline to the Lisp scan with the flag
-;; bound to nil; a boundary callback that creates the first property
-;; interval of the session would have its global flag write undone on exit
-;; (the per-buffer test still sees the sidecar, so only a direct caller of
-;; the private native subr is affected).
-(defvar emacs-buffer--char-props-seen)
-(defvar emacs-edit--forward-word-wrapper nil
-  "The installed per-buffer `forward-word' wrapper object, or nil.")
-(defvar emacs-edit--forward-word-native nil
-  "The native `forward-word' subr kept under a private name (F426).")
-
-(defun emacs-edit--forward-word-perbuf (&optional arg)
-  "Move point forward ARG words; like `forward-word'.
-Runs the native scan with the global property flag cleared when the current
-buffer has no text-property intervals and no overlays.  Overlays live only in
-the buffer record (`nelisp-buffer-overlays', an interval tree or nil), not in
-the emacs-buffer sidecar; text properties are checked in both stores."
-  (let ((ext (gethash (current-buffer) emacs-buffer--state)))
-    ;; Bind only when the global flag is set: binding an already-nil flag would
-    ;; drop a first-property write made during the call at unbind.
-    (if (and emacs-buffer--char-props-seen
-             (or (null ext) (null (emacs-buffer--ext-text-props ext)))
-             (null (nelisp-buffer-overlays nelisp--current-buffer))
-             (null (nelisp-buffer-text-properties nelisp--current-buffer)))
-        (let ((emacs-buffer--char-props-seen nil))
-          (funcall emacs-edit--forward-word-native arg))
-      (funcall emacs-edit--forward-word-native arg))))
-
-(let ((cur (and (fboundp 'forward-word) (symbol-function 'forward-word))))
-  (cond
-   ;; Reloaded: the cell holds the previous wrapper; keep the native subr.
-   ((and emacs-edit--forward-word-wrapper
-         (eq cur emacs-edit--forward-word-wrapper))
-    (fset 'forward-word
-          (setq emacs-edit--forward-word-wrapper
-                (symbol-function 'emacs-edit--forward-word-perbuf))))
-   ;; A native `forward-word' (it declines to the reference scan): wrap it.
-   ((and cur
-         (fboundp 'nelisp--forward-word-reference)
-         (boundp 'emacs-buffer--char-props-seen)
-         (boundp 'emacs-buffer--state)
-         (fboundp 'nelisp-buffer-overlays)
-         (fboundp 'nelisp-buffer-text-properties)
-         (not (eq cur (symbol-function 'emacs-edit--forward-word-lisp)))
-         (not (eq cur (symbol-function 'nelisp--forward-word-reference))))
-    (setq emacs-edit--forward-word-native cur)
-    (fset 'forward-word
-          (setq emacs-edit--forward-word-wrapper
-                (symbol-function 'emacs-edit--forward-word-perbuf))))))
-
 (when (emacs-edit-builtins--install-function-p 'backward-word)
   (defun backward-word (&optional arg)
     "Phase E polyfill: equivalent to `(forward-word (- ARG))'."

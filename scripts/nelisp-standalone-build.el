@@ -25286,6 +25286,30 @@ bytes are written into a fresh 8-byte buffer instead."
                       (if (= w -1)
                           2
                         (seq (ptr-write-u64 dst 0 w) 0))))))))))))
+    (defun wf_bytecode_set_marker (env slot)
+      ;; Bset_marker (GNU marker.c set_marker_internal): an attached marker
+      ;; moving inside the live current buffer needs only a checked slot store.
+      ;; Detaching, chaining and moving between buffers remain Lisp operations.
+      (let* ((marker (ptr-read-u64 slot 0))
+             (position (ptr-read-u64 slot 8))
+             (requested (ptr-read-u64 slot 16))
+             (buffer (nl_buf_current env)))
+        (if (and (= (logand position 3) 1)
+                 (/= buffer 0)
+                 (or (= requested 3) (= requested buffer))
+                 (= (wf_numeric_marker_p marker) 1)
+                 (= (nl_record_slot_word marker 0) buffer))
+            (let* ((registry (bf_dynamic_lookup_w env 'nelisp-buffer--registry 0))
+                   (name (nl_record_slot_word buffer 0))
+                   (len (nl_record_slot_word buffer 13)))
+              (if (and (= (logand name 7) 4)
+                       (= (logand len 3) 1)
+                       (= (nl_directcall_hash_get_leaf_w name registry 3) buffer))
+                  (let* ((limit (+ len 4))
+                         (pos (if (< position 5) 5 (if (> position limit) limit position))))
+                    (seq (wf_dirty_escape) (record-slot-set marker 1 pos) 0))
+                -3))
+          -3)))
     (defun wf_bytecode_call_primitive (env mem sp opcode)
       (if (= (wf_bytecode_small_arithmetic mem sp opcode) 0)
           0
@@ -25380,8 +25404,10 @@ bytes are written into a fresh 8-byte buffer instead."
     (defun wf_bytecode_call_primitive_slow (env mem sp opcode)
       (let* ((name (alloc-bytes 32 1)))
         (if (= opcode 147)
-            (seq (ptr-write-u8 name 0 110) (ptr-write-u8 name 1 101) (ptr-write-u8 name 2 108) (ptr-write-u8 name 3 105) (ptr-write-u8 name 4 115) (ptr-write-u8 name 5 112) (ptr-write-u8 name 6 45) (ptr-write-u8 name 7 45) (ptr-write-u8 name 8 98) (ptr-write-u8 name 9 121) (ptr-write-u8 name 10 116) (ptr-write-u8 name 11 101) (ptr-write-u8 name 12 99) (ptr-write-u8 name 13 111) (ptr-write-u8 name 14 100) (ptr-write-u8 name 15 101) (ptr-write-u8 name 16 45) (ptr-write-u8 name 17 115) (ptr-write-u8 name 18 101) (ptr-write-u8 name 19 116) (ptr-write-u8 name 20 45) (ptr-write-u8 name 21 109) (ptr-write-u8 name 22 97) (ptr-write-u8 name 23 114) (ptr-write-u8 name 24 107) (ptr-write-u8 name 25 101) (ptr-write-u8 name 26 114)
-                 (wf_bytecode_call_named_value env mem sp 3 name 27 1))
+            (if (< sp 3) 1
+              (if (= (wf_bytecode_set_marker env (+ mem (* (- sp 3) 8))) 0) 0
+                (seq (ptr-write-u8 name 0 110) (ptr-write-u8 name 1 101) (ptr-write-u8 name 2 108) (ptr-write-u8 name 3 105) (ptr-write-u8 name 4 115) (ptr-write-u8 name 5 112) (ptr-write-u8 name 6 45) (ptr-write-u8 name 7 45) (ptr-write-u8 name 8 98) (ptr-write-u8 name 9 121) (ptr-write-u8 name 10 116) (ptr-write-u8 name 11 101) (ptr-write-u8 name 12 99) (ptr-write-u8 name 13 111) (ptr-write-u8 name 14 100) (ptr-write-u8 name 15 101) (ptr-write-u8 name 16 45) (ptr-write-u8 name 17 115) (ptr-write-u8 name 18 101) (ptr-write-u8 name 19 116) (ptr-write-u8 name 20 45) (ptr-write-u8 name 21 109) (ptr-write-u8 name 22 97) (ptr-write-u8 name 23 114) (ptr-write-u8 name 24 107) (ptr-write-u8 name 25 101) (ptr-write-u8 name 26 114)
+                 (wf_bytecode_call_named_value env mem sp 3 name 27 1))))
         (if (= opcode 148)
             (seq (ptr-write-u8 name 0 110) (ptr-write-u8 name 1 101) (ptr-write-u8 name 2 108) (ptr-write-u8 name 3 105) (ptr-write-u8 name 4 115) (ptr-write-u8 name 5 112) (ptr-write-u8 name 6 45) (ptr-write-u8 name 7 45) (ptr-write-u8 name 8 98) (ptr-write-u8 name 9 121) (ptr-write-u8 name 10 116) (ptr-write-u8 name 11 101) (ptr-write-u8 name 12 99) (ptr-write-u8 name 13 111) (ptr-write-u8 name 14 100) (ptr-write-u8 name 15 101) (ptr-write-u8 name 16 45) (ptr-write-u8 name 17 109) (ptr-write-u8 name 18 97) (ptr-write-u8 name 19 116) (ptr-write-u8 name 20 99) (ptr-write-u8 name 21 104) (ptr-write-u8 name 22 45) (ptr-write-u8 name 23 98) (ptr-write-u8 name 24 101) (ptr-write-u8 name 25 103) (ptr-write-u8 name 26 105) (ptr-write-u8 name 27 110) (ptr-write-u8 name 28 110) (ptr-write-u8 name 29 105) (ptr-write-u8 name 30 110) (ptr-write-u8 name 31 103)
                  (wf_bytecode_call_named_value env mem sp 1 name 32 1))
@@ -25465,7 +25491,8 @@ bytes are written into a fresh 8-byte buffer instead."
                      (ptr-write-u8 name 2 101) (ptr-write-u8 name 3 102)
                      (wf_bytecode_call_named env mem sp 2 name 4)))))))))))))))))))))
     (defun wf_bytecode_buffer_u4a (env mem sp opcode)
-      ;; Invoke the prelude's frozen Lisp provider; no new native builtin.
+      ;; Invoke the prelude's frozen provider, except for the obsolete
+      ;; interactive-p opcode, which resolves its public function cell.
       (let* ((name (alloc-bytes 32 1)))
         (cond
           ((= opcode 96) (seq (ptr-write-u8 name 0 110) (ptr-write-u8 name 1 101) (ptr-write-u8 name 2 108) (ptr-write-u8 name 3 105) (ptr-write-u8 name 4 115) (ptr-write-u8 name 5 112) (ptr-write-u8 name 6 45) (ptr-write-u8 name 7 45) (ptr-write-u8 name 8 98) (ptr-write-u8 name 9 121) (ptr-write-u8 name 10 116) (ptr-write-u8 name 11 101) (ptr-write-u8 name 12 99) (ptr-write-u8 name 13 111) (ptr-write-u8 name 14 100) (ptr-write-u8 name 15 101) (ptr-write-u8 name 16 45) (ptr-write-u8 name 17 112) (ptr-write-u8 name 18 111) (ptr-write-u8 name 19 105) (ptr-write-u8 name 20 110) (ptr-write-u8 name 21 116)
@@ -30763,9 +30790,8 @@ bytes are written into a fresh 8-byte buffer instead."
                                                                             (if (= raw 124) 61 (if (= raw 121) 64 0)))))))))))))))))))
                                     (if (or (= raw 99) (= raw 106) (= raw 124))
                                         (seq
-                                         ;; These edits must reach the public Lisp
-                                         ;; functions so undo, hooks and modified state
-                                         ;; match interpreted calls.
+                                         ;; These opcodes use the frozen edit providers.
+                                         ;; Each provider owns its side effects on fallback.
                                          (if (= raw 106)
                                              (ptr-write-u64 (+ mem (* sp 8)) 0 3) 0)
                                          (if (= raw 124)
@@ -30788,6 +30814,9 @@ bytes are written into a fresh 8-byte buffer instead."
                                            ((and (= raw 113) (> sp 0)
                                                  (= (nl_buf_opcode_select_or_current
                                                      env (+ mem (* (- sp 1) 8)) 1) 0))
+                                            (setq pc (+ pc 1)))
+                                           ((and (= raw 118) (> sp 0)
+                                                 (= (nl_fw_opcode (+ mem (* (- sp 1) 8)) env) 0))
                                             (setq pc (+ pc 1)))
                                            (t (setq go 0)))
                                         (seq
@@ -31226,6 +31255,11 @@ bytes are written into a fresh 8-byte buffer instead."
                                                    (ptr-write-u64 mem (* (- sp 1) 8) prev)
                                                    (setq pc (+ pc 1)))
                                             (setq go 0))))))))
+                                ((= raw 147)
+                                 (if (and (>= sp 3)
+                                          (= (wf_bytecode_set_marker env (+ mem (* (- sp 3) 8))) 0))
+                                     (seq (setq sp (- sp 2)) (setq pc (+ pc 1)))
+                                   (setq go 0)))
                                 (t (setq go 0)))
                              (if (< raw 167)
                                  (let*
@@ -32067,6 +32101,8 @@ bytes are written into a fresh 8-byte buffer instead."
                                             (if (= base 102) 50 (if (= base 103) 52 67))
                                             mem sp argc (+ mem (* (- sp argc) 8)) env)
                                            0))
+                                   (and (= base 118)
+                                        (= (nl_fw_opcode (+ mem (* (- sp 1) 8)) env) 0))
                                    (= (wf_bytecode_buffer_u4a env mem
                                        (+ sp (if (= base 106) 1 0)) base) 0))
                                (setq sp (+ sp (- 1 argc)))

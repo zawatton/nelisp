@@ -1388,6 +1388,11 @@ The native deletion updates the native intervals but not the sidecar that
 (defvar emacs-buffer-builtins--indirect-made nil
   "Non-nil once `make-indirect-buffer' has made an indirect buffer.")
 
+(defsubst emacs-buffer-builtins--indirect-present-p ()
+  "Return non-nil when a buffer might have an indirect base."
+  (or emacs-buffer-builtins--indirect-made
+      (> (hash-table-count emacs-buffer--indirect-base-by-name) 0)))
+
 (when (emacs-buffer-builtins--standalone-p)
   (defun buffer-base-buffer (&optional buffer)
     "Return the base buffer of BUFFER when it is an indirect clone."
@@ -1399,8 +1404,7 @@ The native deletion updates the native intervals but not the sidecar that
     ;; lookups).  Until an indirect buffer exists the answer is nil: the
     ;; standalone path below sets the flag, and the clone path fills the
     ;; by-name table.
-    (when (or emacs-buffer-builtins--indirect-made
-              (> (hash-table-count emacs-buffer--indirect-base-by-name) 0))
+    (when (emacs-buffer-builtins--indirect-present-p)
       (let ((ext (gethash buffer emacs-buffer--state)))
         (or (and ext (emacs-buffer--ext-base-buffer ext))
             (gethash (buffer-name buffer)

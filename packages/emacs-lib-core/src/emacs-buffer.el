@@ -153,11 +153,8 @@ Slots:
 
 (defvar emacs-buffer--char-props-seen nil
   "Non-nil once any text-property interval or overlay was ever created.
-Monotone and global (never reset): the native `forward-word' (syntax.c
-scan_words, constrain_to_field) declines to the Lisp scan once this is set,
-because it cannot see the property sidecar.  A superset of `a buffer has a
-field property'; set in `emacs-buffer--tp-cell' (every interval is built by
-it) and `emacs-buffer--overlay-insert-sorted'.")
+Monotone and global (never reset).  Word motion checks the active buffer
+and its sidecar directly because this flag describes all buffers.")
 
 (defvar emacs-buffer--state (make-hash-table :test 'eq :weakness nil)
   "Hash table buffer-object -> `emacs-buffer--ext'.

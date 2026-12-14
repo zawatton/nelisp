@@ -1,0 +1,101 @@
+;;; par-bytecode-buffer-providers.el --- Fixed buffer opcodes -*- lexical-binding: t; -*-
+
+(require 'bytecomp)
+(defvar emacs-buffer--char-props-seen)
+
+(let ((move (byte-compile '(lambda () (goto-char 1) (forward-word 3))))
+      (skip (byte-compile '(lambda () (goto-char 1) (skip-chars-forward "a-z"))))
+      (line (byte-compile '(lambda () (line-end-position))))
+      (mark (byte-compile '(lambda (marker position buffer)
+                             (set-marker marker position buffer)))))
+  (dolist (function (list move skip line mark))
+    (unless (byte-code-function-p function) (error "Expected real bytecode")))
+  (dolist (fixture '(clean field overlay text-property multibyte clean-after))
+    (with-temp-buffer
+      (insert (if (eq fixture 'multibyte) "alpha βeta gamma delta\nsecond"
+                "alpha beta gamma delta\nsecond"))
+      (cond
+       ((eq fixture 'field) (put-text-property 1 7 'field 'first))
+       ((eq fixture 'overlay) (overlay-put (make-overlay 1 7) 'field 'first))
+       ((eq fixture 'text-property)
+        (put-text-property 7 11 'face 'bold)))
+      (let* ((moved (funcall move))
+             (word-end (point))
+             (skipped (funcall skip))
+             (skip-end (point))
+             ;; Measure the second line, beyond the field used as a
+             ;; negative control for word motion.
+             (line-end (progn (goto-char 1) (search-forward "\n") (funcall line)))
+             (marker (point-marker)))
+        (funcall mark marker 99 nil)
+        (prin1 (list fixture moved word-end skipped skip-end line-end
+                     (marker-position marker) (eq (marker-buffer marker) (current-buffer))))
+        (terpri))))
+  (when (fboundp 'newline-cache-check)
+    (with-temp-buffer
+      (insert "alpha\nbeta\n")
+      (goto-char 1)
+      (let* ((before (newline-cache-check))
+             (end (funcall line))
+             (after (newline-cache-check))
+             (disabled (let ((cache-long-scans nil))
+                         (funcall line)
+                         (newline-cache-check))))
+        (prin1 (list 'line-cache before end after disabled (newline-cache-check)))
+        (terpri))))
+  (let ((base (generate-new-buffer " *par-line-cache-base*"))
+        indirect)
+    (unwind-protect
+        (progn
+          (with-current-buffer base (insert "aa\nbb\n"))
+          (setq indirect (make-indirect-buffer base " *par-line-cache-indirect*"))
+          (with-current-buffer indirect
+            (goto-char 1)
+            (prin1 (list 'indirect-line-cache (funcall line)
+                         (newline-cache-check base)))
+            (terpri)))
+      (when indirect (kill-buffer indirect))
+      (kill-buffer base)))
+  (with-temp-buffer
+    (insert "alpha beta gamma delta")
+    (put-text-property 1 7 'field 'first)
+    (let ((emacs-buffer--char-props-seen nil))
+      (prin1 (list 'field-with-hint-bound-nil (funcall move) (point)))
+      (terpri)))
+  (let ((other (generate-new-buffer " *par-marker-target*")))
+    (unwind-protect
+        (with-temp-buffer
+          (insert "abcd")
+          (narrow-to-region 2 3)
+          (let ((marker (copy-marker 2 t)))
+            (funcall mark marker 4 nil)
+            (prin1 (list 'narrowed (marker-position marker)
+                         (marker-insertion-type marker)))
+            (terpri)
+            (funcall mark marker 1 other)
+            (prin1 (list 'relocated (eq (marker-buffer marker) other)
+                         (marker-position marker)))
+            (terpri)
+            (funcall mark marker nil other)
+            (prin1 (list 'detached (marker-buffer marker) (marker-position marker)))
+            (terpri)))
+      (kill-buffer other)))
+  (with-temp-buffer
+    (insert "alpha beta gamma delta")
+    (let ((old-move (symbol-function 'forward-word))
+          (old-mark (symbol-function 'set-marker))
+          (old-line (symbol-function 'line-end-position))
+          (marker (point-marker)))
+      (unwind-protect
+          (progn
+            (fset 'forward-word (lambda (&rest _) 'replacement))
+            (fset 'set-marker (lambda (&rest _) 'replacement))
+            (fset 'line-end-position (lambda (&rest _) 'replacement))
+            (prin1 (list 'fixed (funcall move) (point)
+                         (eq (funcall mark marker 4 nil) marker) (marker-position marker)))
+            (terpri)
+            (prin1 (list 'live-line (funcall line)))
+            (terpri))
+        (fset 'forward-word old-move)
+        (fset 'set-marker old-mark)
+        (fset 'line-end-position old-line)))))

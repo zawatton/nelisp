@@ -55,8 +55,16 @@ A snapshot contains the modification tick, accessible bounds and positions.")
 (defsubst emacs-cc-search-1--note-line-motion ()
   "Record newline-cache state after line motion; cheap when nothing changes."
   (unless (and emacs-cc-search-1--newline-cache cache-long-scans
-               (not (buffer-base-buffer)))
+               (or (not (emacs-buffer-builtins--indirect-present-p))
+                   (not (buffer-base-buffer))))
     (emacs-cc-search-1--start-newline-scan)))
+
+(defvar emacs-cc-search-1--raw-line-end-reference nil)
+
+(defun emacs-cc-search-1--line-end-reference (&optional n)
+  "Read the line end and update newline-cache state after a native decline."
+  (prog1 (funcall emacs-cc-search-1--raw-line-end-reference n)
+    (emacs-cc-search-1--note-line-motion)))
 
 ;; The host keeps its C cache.  Standalone line primitives can be prebound,
 ;; so attach to their public entry points after the buffer shims load.
@@ -68,14 +76,22 @@ A snapshot contains the modification tick, accessible bounds and positions.")
   (dolist (function '(forward-line line-beginning-position line-end-position
                      beginning-of-line end-of-line))
     (let ((orig (symbol-function function)))
-      (fset function
+      (if (and (eq function 'line-end-position)
+               (subrp orig)
+               (fboundp 'nelisp--line-end-position-reference))
+          (progn
+            (setq emacs-cc-search-1--raw-line-end-reference
+                  (symbol-function 'nelisp--line-end-position-reference))
+            (defalias 'nelisp--line-end-position-reference
+              #'emacs-cc-search-1--line-end-reference))
+        (fset function
             (if (memq function '(beginning-of-line end-of-line))
                 ;; The bridge must retain the primitive's interactive contract.
                 (lambda (&optional n)
                   (interactive "^p")
                   (prog1 (funcall orig n) (emacs-cc-search-1--note-line-motion)))
               (lambda (&optional n)
-                (prog1 (funcall orig n) (emacs-cc-search-1--note-line-motion)))))
+                (prog1 (funcall orig n) (emacs-cc-search-1--note-line-motion))))))
       (when (memq function '(beginning-of-line end-of-line))
         (put function 'interactive-form '(interactive "^p")))))
   (put 'forward-line 'emacs-cc-search-1--newline-wrapped t))
