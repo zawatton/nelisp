@@ -1290,9 +1290,20 @@ The ordered FcFontList projection is cached independently of frame rules."
                  (row-start (emacs-redisplay-glyph-row-start-pos row))
                  (delta (emacs-redisplay-glyph-row-pos-delta row))
                  (default-height (emacs-frame-frame-char-height frame))
-                 (offsets (emacs-redisplay-glyph-matrix-pixel-row-offsets matrix)))
+                 (offsets (emacs-redisplay-glyph-matrix-pixel-row-offsets matrix))
+                 (escape-before
+                  (and (= column used) (integerp row-start) (> position row-start)
+                       (emacs-redisplay--standard-buffer-p buffer)
+                       (with-current-buffer buffer
+                         (let ((char (char-before position)))
+                           (and char (emacs-redisplay--control-escape
+                                      char t (not enable-multibyte-characters))))))))
             (when (not (memq (car-safe input) '(:header :mode)))
-              (or (and (= column used)
+              (or (and escape-before
+                       (nelisp-gui-pango--eol-cell-at-point
+                        window position frame buffer row row-index used row-end
+                        '(:source) offsets default-height))
+                  (and (= column used)
                        (let ((i 0) (found nil))
                          (let ((source (and (eq (car-safe input) :source)
                                             (caadr input))))
@@ -1795,6 +1806,9 @@ argument mappings and encoding four doubles for every row/cursor rectangle."
     (aset state 1 0)
     (aset state 3 0)))
 
+(defvar nelisp-gui-pango--paint-colors nil
+  "The current paint's configured default foreground and background.")
+
 (defun nelisp-gui-pango-run (r text face col row cells
                               &optional pixel-offset pixel-advance font-family font-size)
   "Paint TEXT at the shared grid origin, clipped to the shared advance CELLS."
@@ -1805,16 +1819,18 @@ argument mappings and encoding four doubles for every row/cursor rectangle."
                nelisp-gui-pango--body-y-offset
                (or nelisp-gui-pango--row-y-offset 0)))
          (width (or pixel-advance (* cells nelisp-gui-pango-cell-width)))
-         (fg (nelisp-gui-pango--color
-              (cdr (assq :foreground face))
-              (nelisp-gui-pango--configured-color
-               'foreground-color nelisp-gui-pango-foreground
-               nelisp-gui-pango--default-foreground)))
-         (bg (nelisp-gui-pango--color
-              (cdr (assq :background face))
+         (default-bg
+          (or (cdr nelisp-gui-pango--paint-colors)
               (nelisp-gui-pango--configured-color
                'background-color nelisp-gui-pango-background
                nelisp-gui-pango--default-background)))
+         (fg (nelisp-gui-pango--color
+              (cdr (assq :foreground face))
+              (or (car nelisp-gui-pango--paint-colors)
+                  (nelisp-gui-pango--configured-color
+                   'foreground-color nelisp-gui-pango-foreground
+                   nelisp-gui-pango--default-foreground))))
+         (bg (nelisp-gui-pango--color (cdr (assq :background face)) default-bg))
          (entry (nelisp-gui-pango--layout r text face x row font-family pixel-advance font-size))
          (row-height (or nelisp-gui-pango--current-row-height
                          nelisp-gui-pango-line-height))
@@ -1827,9 +1843,7 @@ argument mappings and encoding four doubles for every row/cursor rectangle."
          (plain-default
           (and (null face) (null font-family) (null font-size)
                nelisp-gui-pango--row-cleared
-               (equal bg (nelisp-gui-pango--configured-color
-                          'background-color nelisp-gui-pango-background
-                          nelisp-gui-pango--default-background))
+               (equal bg default-bg)
                (= (aref entry 3) (aref entry 4)))))
     (progn
       (when (cdr (assq :reverse face)) (let ((temp fg)) (setq fg bg bg temp)))
@@ -1839,9 +1853,7 @@ argument mappings and encoding four doubles for every row/cursor rectangle."
         (nelisp-gui-xcb-call "cairo_clip" [:void :pointer] cr))
       ;; The row painter already cleared this background.
       (unless (and nelisp-gui-pango--row-cleared
-                   (equal bg (nelisp-gui-pango--configured-color
-                              'background-color nelisp-gui-pango-background
-                              nelisp-gui-pango--default-background)))
+                   (equal bg default-bg))
         (nelisp-gui-pango--source r bg)
         (nelisp-gui-xcb-call "cairo_paint" [:void :pointer] cr))
       (when box
@@ -2697,8 +2709,8 @@ ITERATION-GUARD, when non-nil, is called once for each visited row."
          renderer (char-to-string char) face 0 0)))))
 
 
-(defun nelisp-gui-pango-row (r glyph-row left top width)
-  "Consume the full shared matrix's cell/face/width data without editor layout."
+(defun nelisp-gui-pango--row-runs (glyph-row width)
+  "Prepare origin-independent paint runs from GLYPH-ROW."
   (let* ((input nelisp-gui-pango--row-input)
          (source (and (eq (car-safe input) :source) (= (nth 2 input) 0) (nth 1 input)))
          (text (and source (null (nth 6 source)) (null (nth 7 source))
@@ -2712,111 +2724,98 @@ ITERATION-GUARD, when non-nil, is called once for each visited row."
                    (nelisp-gui-pango--pixel-truncation-marker-p last))
               (1- width)
             width))
-         (metric-row (let ((i 0) (found nil))
-                       (while (and (< i content-width) (not found))
-                         (let* ((glyph (aref glyphs i))
-                                (span (if glyph (max 1 (emacs-redisplay-glyph-width glyph)) 1))
-                                (advance (and glyph
-                                              (emacs-redisplay-glyph-pixel-advance glyph)))
-                                (family (and glyph
-                                             (emacs-redisplay-glyph-pixel-family glyph)))
-                                (pixel-size (and glyph
-                                                 (emacs-redisplay-glyph-pixel-size glyph))))
-                           (when (or pixel-size
-                                     ;; The generic row path skips display specs while
-                                     ;; grouping, so it would leave this glyph unconsumed.
-                                     (and glyph (emacs-redisplay-glyph-display-spec glyph))
-                                     (and advance
-                                          (or (/= advance (* span nelisp-gui-pango-cell-width))
-                                              (and family
-                                                   (not (equal family nelisp-gui-pango-font))))))
-                             (setq found t)))
-                         (setq i (1+ i)))
-                       found)))
-    (cond
-     ((and text (= (length text) content-width) (not metric-row)
-           (not (string-match "[^ -~]" text)))
-        (when (> width 0) (nelisp-gui-pango-run r text nil left top width)))
-     (metric-row
-      ;; Matrix glyphs are already in visual order. Shape adjacent glyphs with
-      ;; the same realized face and fallback family as one Pango run while
-      ;; retaining the matrix's per-glyph advances for the run's final width.
-      (let ((i 0) (pixel-offset 0))
-        (while (< i content-width)
-          (let ((glyph (aref glyphs i)))
-            (if (null glyph)
-                (setq pixel-offset (+ pixel-offset nelisp-gui-pango-cell-width)
-                      i (1+ i))
-              (let* ((span (max 1 (emacs-redisplay-glyph-width glyph)))
-                     (face (nelisp-gui-pango-glyph-face glyph))
-                     (family (emacs-redisplay-glyph-pixel-family glyph))
-                     (pixel-size (emacs-redisplay-glyph-pixel-size glyph))
-                     (chars (list (emacs-redisplay-glyph-char glyph)))
-                     (run-span span)
-                     (run-width (or (emacs-redisplay-glyph-pixel-advance glyph)
-                                    (* span nelisp-gui-pango-cell-width))))
-                (dolist (char (emacs-redisplay-glyph-composition glyph))
-                  (push char chars))
-                (setq i (+ i span))
-                (when (and (null (emacs-redisplay-glyph-composition glyph))
-                           (null (emacs-redisplay-glyph-display-spec glyph)))
-                  (while (and (< i content-width)
-                              (let ((next (aref glyphs i)))
-                                (and next
-                                     (null (emacs-redisplay-glyph-composition next))
-                                     (null (emacs-redisplay-glyph-display-spec next))
-                                     (equal face (nelisp-gui-pango-glyph-face next))
-                                     (equal family
-                                            (emacs-redisplay-glyph-pixel-family next))
-                                     (equal pixel-size
-                                            (emacs-redisplay-glyph-pixel-size next)))))
-                    (let* ((next (aref glyphs i))
-                           (next-span (max 1 (emacs-redisplay-glyph-width next)))
-                           (advance (emacs-redisplay-glyph-pixel-advance next)))
-                      (push (emacs-redisplay-glyph-char next) chars)
-                      (setq run-span (+ run-span next-span)
-                            run-width (+ run-width
-                                         (or advance
-                                             (* next-span nelisp-gui-pango-cell-width)))
-                            i (+ i next-span)))))
-                (nelisp-gui-pango-run
-                 r (apply #'string (nreverse chars)) face left top run-span
-                 pixel-offset run-width family pixel-size)
-                (setq pixel-offset (+ pixel-offset run-width))))))))
-     (t
-      (let ((i 0))
-        (while (< i content-width)
-          (let ((glyph (aref glyphs i)))
-            (if (null glyph)
-                (setq i (1+ i))
-              (let* ((start i)
-                     (face (nelisp-gui-pango-glyph-face glyph))
-                     (family (emacs-redisplay-glyph-pixel-family glyph))
-                     (pixel-size (emacs-redisplay-glyph-pixel-size glyph))
-                     (chars nil) (run-span 0) (run-width 0))
-                (while (and (< i content-width)
-                            (let ((next (aref glyphs i)))
-                              (and next
-                                   (null (emacs-redisplay-glyph-composition next))
-                                   (null (emacs-redisplay-glyph-display-spec next))
-                                   (equal face (nelisp-gui-pango-glyph-face next))
-                                   (equal family
-                                          (emacs-redisplay-glyph-pixel-family next))
-                                   (equal pixel-size
-                                          (emacs-redisplay-glyph-pixel-size next)))))
-                  (let* ((next (aref glyphs i))
-                         (span (max 1 (emacs-redisplay-glyph-width next)))
-                         (advance (emacs-redisplay-glyph-pixel-advance next)))
-                    (push (emacs-redisplay-glyph-char next) chars)
-                    (setq run-span (+ run-span span)
-                          run-width (+ run-width
-                                       (or advance
-                                           (* span nelisp-gui-pango-cell-width)))
-                          i (+ i span))))
-                (when (> run-span 0)
-                  (nelisp-gui-pango-run
-                   r (apply #'string (nreverse chars)) face (+ left start) top
-                   run-span 0 run-width family pixel-size)))))))))))
+         (cell-width nelisp-gui-pango-cell-width)
+         (region nelisp-gui-pango--region)
+         (ascii-row (and text (= (length text) content-width)
+                         (not (string-match "[^ -~]" text))))
+         (metric-row nil)
+         (i 0) (pixel-offset 0) (runs nil))
+    ;; Build runs and test their metrics in the same walk.  Choosing between
+    ;; pixel and cell coordinates needs the result for the entire row.
+    (while (< i content-width)
+      (let ((glyph (aref glyphs i)))
+        (if (null glyph)
+            (setq i (1+ i) pixel-offset (+ pixel-offset cell-width))
+          (let* ((start i)
+                 (face (if region (nelisp-gui-pango-glyph-face glyph)
+                         (emacs-redisplay-glyph-realized-face glyph)))
+                 (family (emacs-redisplay-glyph-pixel-family glyph))
+                 (size (emacs-redisplay-glyph-pixel-size glyph))
+                 (composition (emacs-redisplay-glyph-composition glyph))
+                 (display (emacs-redisplay-glyph-display-spec glyph))
+                 (chars nil) (run-width 0)
+                 (next glyph))
+            (while next
+              (let* ((span (max 1 (emacs-redisplay-glyph-width next)))
+                     (advance (emacs-redisplay-glyph-pixel-advance next))
+                     (cell-span (* span cell-width)))
+                (when (or size display
+                          (and advance
+                               (or (/= advance cell-span)
+                                   (and family
+                                        (not (equal family nelisp-gui-pango-font))))))
+                  (setq metric-row t))
+                (push (emacs-redisplay-glyph-char next) chars)
+                (setq run-width (+ run-width (or advance cell-span))
+                      i (+ i span)))
+              (setq next (and (null composition) (null display)
+                              (< i content-width) (aref glyphs i)))
+              (unless (and next (null (emacs-redisplay-glyph-composition next))
+                           (null (emacs-redisplay-glyph-display-spec next))
+                           (equal family (emacs-redisplay-glyph-pixel-family next))
+                           (equal size (emacs-redisplay-glyph-pixel-size next))
+                           (equal face
+                                  (if region (nelisp-gui-pango-glyph-face next)
+                                    (emacs-redisplay-glyph-realized-face next))))
+                (setq next nil)))
+            (dolist (char composition) (push char chars))
+            (push (list chars face start (- i start) pixel-offset run-width family size) runs)
+            (setq pixel-offset (+ pixel-offset run-width))))))
+    (if (and ascii-row (not metric-row))
+        (when (> width 0) (list (list text nil 0 width 0 nil nil nil)))
+      (mapcar (lambda (run)
+                (setcar run (apply #'string (nreverse (car run))))
+                (if metric-row (setcar (nthcdr 2 run) 0)
+                  (setcar (nthcdr 4 run) 0))
+                run)
+              (nreverse runs)))))
+
+(defvar nelisp-gui-pango--row-runs-cache (make-hash-table :test 'equal)
+  "Bounded cache of paint instructions without native resources.")
+
+(defvar nelisp-gui-pango--row-number-field nil
+  "Padded number text and realized face for the row being painted.")
+
+(defun nelisp-gui-pango-row (r glyph-row left top width)
+  "Paint the shared matrix row, reusing glyph grouping when its inputs match."
+  (let* ((input nelisp-gui-pango--row-input)
+         ;; Matrix keys describe rendered glyphs independent of their current
+         ;; row index.  Gutter labels and the region are separate paint inputs.
+         (key (and input (not (memq (car-safe input) '(:mode :header)))
+                   (null nelisp-gui-pango--region)
+                   (or (zerop (emacs-redisplay-glyph-row-number-columns glyph-row))
+                       nelisp-gui-pango--row-number-field)
+                   (list input width
+                         (emacs-redisplay-glyph-row-direction glyph-row)
+                         (emacs-redisplay-glyph-row-hash glyph-row)
+                         nelisp-gui-pango--row-number-field
+                         nelisp-gui-pango-cell-width nelisp-gui-pango-font
+                         emacs-redisplay--face-generation)))
+         (cached (and key (gethash key nelisp-gui-pango--row-runs-cache :missing)))
+         (runs (if (or (null key) (eq cached :missing))
+                   (let ((runs (nelisp-gui-pango--row-runs glyph-row width)))
+                     (when key
+                       (when (>= (hash-table-count nelisp-gui-pango--row-runs-cache) 256)
+                         (clrhash nelisp-gui-pango--row-runs-cache))
+                       (puthash key runs nelisp-gui-pango--row-runs-cache))
+                     runs)
+                 cached)))
+    (dolist (run runs)
+      (let ((text (nth 0 run)) (face (nth 1 run)) (start (nth 2 run))
+            (span (nth 3 run)) (offset (nth 4 run)) (advance (nth 5 run))
+            (family (nth 6 run)) (size (nth 7 run)))
+        (nelisp-gui-pango-run r text face (+ left start) top span
+                             offset advance family size)))))
 
 (defun nelisp-gui-pango--paint-mode-line-cells
     (r glyph-row columns left top row-height row-y-offset)
@@ -4283,6 +4282,13 @@ lazily with shared glyph rows.  Expose/resize and menu changes force repaint."
   (setq nelisp-gui-pango--trace-preflight-start nil)
   (let* ((scene-start (and nelisp-gui-pango--trace-fields (float-time)))
          (frame (nelisp-gui-pango--current-frame))
+         (nelisp-gui-pango--paint-colors
+          (cons (nelisp-gui-pango--configured-color
+                 'foreground-color nelisp-gui-pango-foreground
+                 nelisp-gui-pango--default-foreground)
+                (nelisp-gui-pango--configured-color
+                 'background-color nelisp-gui-pango-background
+                 nelisp-gui-pango--default-background)))
          (nelisp-gui-pango--body-y-offset
           (emacs-frame-pixels-body-y 0 frame))
          (windows (emacs-window-window-list))
@@ -4805,9 +4811,7 @@ lazily with shared glyph rows.  Expose/resize and menu changes force repaint."
                       (progn
                     ;; Clear the complete row to erase removed text and cursor.
                     (nelisp-gui-pango--source
-                     r (nelisp-gui-pango--configured-color
-                        'background-color nelisp-gui-pango-background
-                        nelisp-gui-pango--default-background))
+                     r (cdr nelisp-gui-pango--paint-colors))
                     (nelisp-gui-pango--rect r pixel-left y
                                             (- pixel-right pixel-left)
                                             display-height)
@@ -4831,7 +4835,8 @@ lazily with shared glyph rows.  Expose/resize and menu changes force repaint."
                              display-height))
                           (nelisp-gui-xcb-call "cairo_fill" [:void :pointer]
                                                (aref r 1)))))
-                    (let ((nelisp-gui-pango--row-y-offset row-y-offset)
+                    (let ((nelisp-gui-pango--row-number-field number-field)
+                          (nelisp-gui-pango--row-y-offset row-y-offset)
                           (nelisp-gui-pango--current-row-height display-height)
                           (nelisp-gui-pango--mode-line-run
                            (eq (car-safe row-input) :mode)))

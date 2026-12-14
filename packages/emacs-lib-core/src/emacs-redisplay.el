@@ -5337,6 +5337,32 @@ strings, and empty-overlay after-strings, in the order redisplay emits them."
            (aref table character)))))
     (and entry (or (stringp entry) (vectorp entry)) entry)))
 
+(defun emacs-redisplay--effective-display-table (buffer)
+  "Return BUFFER's display table or the standard display table."
+  (or (emacs-redisplay--ml-local 'buffer-display-table buffer nil)
+      (and emacs-redisplay--xcb-window-p (boundp 'standard-display-table)
+           standard-display-table)))
+
+(defun emacs-redisplay--display-table-style (buffer)
+  "Return the GUI display table and its mutation counters for BUFFER."
+  (let ((table (emacs-redisplay--effective-display-table buffer)))
+    (if (and emacs-redisplay--xcb-window-p table)
+        (list table (and (boundp 'nelisp--chartab-lisp-epoch)
+                         (symbol-value 'nelisp--chartab-lisp-epoch))
+              (and (fboundp 'nelisp--char-table-epoch)
+                   (nelisp--char-table-epoch)))
+      table)))
+
+(defun emacs-redisplay--control-escape (char caret &optional unibyte)
+  "Return CHAR's GUI escape using CARET notation for C0 and DEL.
+UNIBYTE means character codes 128 through 255 are raw bytes."
+  (cond
+   ((or (<= #x3fff80 char #x3fffff)
+        (and unibyte (<= 128 char 255)))
+    (format "\\%03o" (logand char #xff)))
+   ((and (or (< char 32) (= char 127)) (/= char ?\t) (/= char ?\n))
+    (if caret (string ?^ (logxor char 64)) (format "\\%03o" char)))))
+
 (defun emacs-redisplay--display-tokens-current
     (text start buffer overlays &optional suppress-end-event)
   "Convert TEXT to glyph/newline tokens before choosing visual row breaks.
@@ -5348,7 +5374,12 @@ changes.  Source positions remain absolute even when display text shrinks."
                (> emacs-redisplay--pixel-cell-width 0) 0))
          (n (length text))
          (limit (+ start (length text)))
-         (display-table (emacs-redisplay--ml-local 'buffer-display-table buffer nil))
+         (display-table (emacs-redisplay--effective-display-table buffer))
+         (caret (and emacs-redisplay--xcb-window-p
+                     (emacs-redisplay--ml-local 'ctl-arrow buffer t)))
+         (unibyte (and emacs-redisplay--xcb-window-p
+                       (not (emacs-redisplay--ml-local
+                             'enable-multibyte-characters buffer t))))
          (events (emacs-redisplay--overlay-string-events overlays))
          (event-positions
           (let (positions)
@@ -5486,7 +5517,8 @@ changes.  Source positions remain absolute even when display text shrinks."
                            (table-entry
                             (and (/= char ?\n)
                                  (emacs-redisplay--display-table-entry
-                                  display-table char))))
+                                  display-table char)))
+                           (escaped nil))
                       (cond
                        ((= char ?\n)
                         (push (list 'newline (1+ char-pos)
@@ -5522,6 +5554,17 @@ changes.  Source positions remain absolute even when display text shrinks."
                                                (* (max 1 (emacs-redisplay-glyph-width glyph))
                                                   emacs-redisplay--pixel-cell-width))))))))
                           (unless last-glyph (setq previous nil))))
+                       ((and emacs-redisplay--xcb-window-p
+                             (or (< char 32) (= char 127) (>= char #x3fff80)
+                                 (and unibyte (>= char 128)))
+                             (setq escaped (emacs-redisplay--control-escape
+                                            char caret unibyte)))
+                        (let* ((emacs-redisplay--glyph-run-state nil)
+                               (laid (emacs-redisplay--string-tokens
+                                      escaped char-pos (list 'escape-glyph face)
+                                      nil buffer active col)))
+                          (setq out (append (car laid) out) col (cdr laid)
+                                previous (caar laid) hidden-before nil)))
                        (t
                         (let ((glyph
                                (emacs-redisplay--make-text-glyph
@@ -6193,7 +6236,11 @@ helpers) so the matrix is dropped and a fresh rebuild is forced."
             (and number-mode
                  (emacs-redisplay--ml-local 'display-line-numbers-major-tick buffer 0))
             (and number-mode
-                 (emacs-redisplay--ml-local 'display-line-numbers-minor-tick buffer 0)))))
+                 (emacs-redisplay--ml-local 'display-line-numbers-minor-tick buffer 0))
+            (and emacs-redisplay--xcb-window-p
+                 (emacs-redisplay--ml-local 'ctl-arrow buffer t))
+            (and emacs-redisplay--xcb-window-p
+                 (emacs-redisplay--display-table-style buffer)))))
 
 (defun emacs-redisplay--mode-line-point-independent-eval-p (form)
   "Whether a known built-in mode-line FORM cannot depend on point."
@@ -9288,21 +9335,19 @@ lower bound chooses the wrong side of an L/R boundary."
                    (aref (emacs-redisplay-glyph-matrix-rows matrix) row-index)))
          (glyphs (and row (emacs-redisplay-glyph-row-glyphs row)))
          (used (and row (emacs-redisplay-glyph-row-used row)))
-         (column nil))
+         (column nil) (i 0))
     (when row
-      (dotimes (i used)
+      (while (and (null column) (< i used))
         (let* ((glyph (aref glyphs i))
                (position (and glyph (emacs-redisplay--effective-buf-pos row glyph))))
-          (when (and (null column)
-                     (or (eql position point)
-                         (and (eq (emacs-redisplay-glyph-row-direction row)
-                                  'right-to-left)
-                              (let ((composition (and glyph
-                                                      (emacs-redisplay-glyph-composition glyph))))
-                                (and position composition (> point position)
-                                     (<= point (+ position (length composition))))))))
-            (setq column i))))
-      )
+          (when (or (eql position point)
+                    (and (eq (emacs-redisplay-glyph-row-direction row) 'right-to-left)
+                         (let ((composition (and glyph
+                                                 (emacs-redisplay-glyph-composition glyph))))
+                           (and position composition (> point position)
+                                (<= point (+ position (length composition)))))))
+            (setq column i)))
+        (setq i (1+ i))))
     (and cursor (cons row-index (or column (cdr cursor))))))
 
 (defun emacs-redisplay-move-point-vertically (column count)
@@ -10034,7 +10079,9 @@ when every source line is guaranteed to fit even with double-width glyphs."
         emacs-redisplay--pixel-truncation-glyph
         emacs-redisplay--pixel-truncation-width
         (emacs-redisplay--pixel-default-face-signature)
-        (emacs-redisplay--ml-local 'buffer-display-table buffer nil)
+        (emacs-redisplay--display-table-style buffer)
+        (and emacs-redisplay--xcb-window-p
+             (emacs-redisplay--ml-local 'ctl-arrow buffer t))
         (and (emacs-redisplay--ml-local 'mark-active buffer nil)
              (emacs-redisplay--ml-local 'transient-mark-mode buffer nil)
              (with-current-buffer buffer
@@ -10215,7 +10262,13 @@ entries are dropped because their keys contain absolute overlay bounds."
   "Whether source newlines are independent layout boundaries in this range.
 Face and mouse-face spans are cacheable; replacement and hidden newlines
 remain on the general paragraph path."
-  (and (not (cl-some (lambda (overlay)
+  (and (not (and emacs-redisplay--xcb-window-p
+                 (let ((table (emacs-redisplay--effective-display-table buffer)))
+                   (and table
+                        (cl-loop for char from 32 to 126
+                                 thereis (emacs-redisplay--display-table-entry
+                                          table char))))))
+       (not (cl-some (lambda (overlay)
                        (or (emacs-redisplay--ovly-prop overlay 'before-string)
                            (emacs-redisplay--ovly-prop overlay 'after-string)
                            (emacs-redisplay--ovly-prop overlay 'display)
@@ -10277,7 +10330,7 @@ remain on the general paragraph path."
   "Whether a bounded BUFFER slice may expand beyond its source lines."
   (or (emacs-redisplay--ml-local 'line-prefix buffer nil)
       (emacs-redisplay--ml-local 'wrap-prefix buffer nil)
-      (emacs-redisplay--ml-local 'buffer-display-table buffer nil)
+      (emacs-redisplay--effective-display-table buffer)
       (emacs-redisplay--range-has-char-property-p buffer 'line-prefix start end)
       (emacs-redisplay--range-has-char-property-p buffer 'wrap-prefix start end)
       (emacs-redisplay--trace-display-property-p buffer start end)
@@ -10737,6 +10790,10 @@ newlines may merge source lines.  Cache lifetime is one window's viewport."
            (emacs-redisplay--explicit-buffer-paragraph-direction buffer))
           ;; Font attributes are shared by all lines in this build.  Read
           ;; them live so a changed default face invalidates cached glyphs.
+          (display-style (and emacs-redisplay--xcb-window-p
+                              (emacs-redisplay--display-table-style buffer)))
+          (caret (and emacs-redisplay--xcb-window-p
+                      (emacs-redisplay--ml-local 'ctl-arrow buffer t)))
           (font-face-signature
            (emacs-redisplay--trace-source-build-time 1
              (list (emacs-redisplay--pixel-default-face-signature)
@@ -10791,7 +10848,7 @@ newlines may merge source lines.  Cache lifetime is one window's viewport."
                ;; Keep the established positional source-key fields stable;
                ;; several cache builders read them by index.
                (key (emacs-redisplay--trace-source-build-time 0
-                      (append key (list font-face-signature hscroll))))
+                      (append key (list font-face-signature caret display-style hscroll))))
                (hit (emacs-redisplay--trace-source-build-time 2 (assoc key old)))
                (value-start (and line-start (float-time)))
                (value (emacs-redisplay--trace-source-build-time 3
@@ -10843,7 +10900,9 @@ newlines may merge source lines.  Cache lifetime is one window's viewport."
                  (buffer-local-value 'face-remapping-alist buffer)
                (error nil)))
         emacs-redisplay--xcb-window-p
-        (emacs-redisplay--ml-local 'buffer-display-table buffer nil)
+        (emacs-redisplay--display-table-style buffer)
+        (and emacs-redisplay--xcb-window-p
+             (emacs-redisplay--ml-local 'ctl-arrow buffer t))
         (emacs-redisplay--ml-local 'line-prefix buffer nil)
         (emacs-redisplay--ml-local 'wrap-prefix buffer nil)
         (and emacs-redisplay--xcb-window-p emacs-redisplay-truncate-lines
@@ -12318,32 +12377,48 @@ replacement ranges render once, and overlay strings contribute to row width."
     (emacs-redisplay--remember-visible-text-faces window matrix)
     matrix))
 
+(defun emacs-redisplay--row-ends-at-position-p (row position)
+  "Whether ROW ends with a drawn glyph anchored at POSITION."
+  (let* ((used (emacs-redisplay-glyph-row-used row))
+         (glyph (and (> used 0)
+                     (aref (emacs-redisplay-glyph-row-glyphs row) (1- used)))))
+    (and glyph (eql position (emacs-redisplay--effective-buf-pos row glyph)))))
+
 (defun emacs-redisplay--cursor-for-point (matrix point)
   "Return (ROW . COL) in MATRIX corresponding to buffer POINT, or nil."
   (let* ((rows (emacs-redisplay-glyph-matrix-rows matrix))
          (h (emacs-redisplay-glyph-matrix-height matrix))
          (inputs (emacs-redisplay-glyph-matrix-line-cache matrix))
+         (fingerprint (emacs-redisplay-glyph-matrix-fingerprint matrix))
+         (xcb (or emacs-redisplay--xcb-window-p
+                  (and (> (length fingerprint) 26) (aref fingerprint 26))))
          (found nil))
     (catch 'done
       (dotimes (r h)
         (let* ((row (aref rows r))
                (s (emacs-redisplay-glyph-row-start-pos row))
-               (e (emacs-redisplay-glyph-row-end-pos row)))
-          ;; Visual row ranges are half-open.  A newline/wrap boundary
-          ;; belongs to the next row; the final EOF row alone includes END.
+               (e (emacs-redisplay-glyph-row-end-pos row))
+               ;; Several glyphs for one source character can straddle a
+               ;; wrap. Point belongs to the first row containing that glyph.
+               (split-at-point
+                (and xcb (eql e point) (< (1+ r) h)
+                     (eql point (emacs-redisplay-glyph-row-start-pos (aref rows (1+ r))))
+                     (emacs-redisplay--row-ends-at-position-p row point))))
           (when (and s e (<= s point)
                      (or (< point e)
                          (and (= point e)
-                              (not (and (< (1+ r) h)
-                                        (equal point (emacs-redisplay-glyph-row-start-pos
-                                                      (aref rows (1+ r)))))))))
+                              (or split-at-point
+                                  (not (and (< (1+ r) h)
+                                            (equal point (emacs-redisplay-glyph-row-start-pos
+                                                          (aref rows (1+ r))))))))))
             (let* ((vec (emacs-redisplay-glyph-row-glyphs row))
                    (used (emacs-redisplay-glyph-row-used row))
                    (dir (emacs-redisplay-glyph-row-direction row)))
               ;; Independent source rows have no EOF overlay glyphs. The
               ;; ordinary LTR scan would reach USED when POINT equals END.
               (if (and (not (eq dir 'right-to-left)) (= point e)
-                       (and inputs (eq (car (aref inputs r)) :source)))
+                       (and inputs (eq (car (aref inputs r)) :source))
+                       (not split-at-point))
                   (setq found (cons r used))
                 (if (eq dir 'right-to-left)
                   ;; RTL: POINT's glyph sits at its visual column; end-of-line
