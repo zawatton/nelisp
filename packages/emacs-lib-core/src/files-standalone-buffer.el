@@ -724,27 +724,25 @@ adjustment records captured before it."
 
 (when (files--install-fallback-function-p 'insert)
   (defun insert (&rest strings)
-    "Insert STRINGS at fallback point, recording enabled undo history."
-    (if (or (not (boundp 'buffer-undo-list)) (eq buffer-undo-list t))
-        ;; Keep the disabled path inline: no new call, position reads, or
-        ;; recording allocations are needed when buffer-undo-list is t.
-        (if (and files--native-insert (files--host-buffer-available-p))
-            (progn
-              (apply files--native-insert strings)
-              ;; Tick mode records real native edits without marking empty ones.
-              ;; Without ticks, track delegated edits explicitly as in `erase-buffer'
-              ;; so `save-buffer' does not skip them (S6.4 usable-progress smoke).
-              (unless (or files--native-buffer-modified-p
-                          (files--buffer-tick-mode-p))
-                (files--set-buffer-modified-value t)))
-          (files--fallback-insert-strings strings))
-      (let ((beg (point))
-            (unmodified (not (files--buffer-modified-value))))
-        ;; The retained primitive can insert earlier arguments before a later
-        ;; argument signals an error.  Those edits still need undo records.
-        (unwind-protect
-            (files--insert-strings strings)
-          (files--record-insert beg (point) unmodified))))
+    "Insert any number of strings and characters at point."
+    (let ((first (car strings)))
+      (cond
+       ((and (null (cdr strings)) (stringp first)
+             (eq files--native-insert 'emacs-buffer-builtins--insert-wrapper)
+             (emacs-buffer-builtins--plain-edit-p)
+             (null (gethash first nelisp--tp-string-properties)))
+        ;; The native buffer maintains its own tick and modified state.
+        (unless (= (length first) 0)
+          (emacs-buffer--native-insert first)))
+       ((or (not (boundp 'buffer-undo-list)) (eq buffer-undo-list t))
+        (files--insert-strings strings))
+       (t
+        (let ((beg (point))
+              (unmodified (not (files--buffer-modified-value))))
+          ;; Earlier arguments can be inserted before a later one signals.
+          (unwind-protect
+              (files--insert-strings strings)
+            (files--record-insert beg (point) unmodified))))))
     nil))
 
 (when (files--install-fallback-function-p 'buffer-modified-p)
@@ -1974,15 +1972,12 @@ which broke `fill-region-as-paragraph' under narrowing."
                  (let ((table (nelisp--active-display-table)))
                    (or (null table)
                        (nelisp--display-table-ascii-plain-p table)))))
-        (funcall files--native-current-column)
+        (files--native-current-column)
       (files--column-at pt))))
-
-(defvar files--native-current-column nil
-  "The native `current-column', used for printable-ASCII lines.")
 
 (when (and (fboundp 'current-column) (subrp (symbol-function 'current-column))
            (fboundp 'files--native-buffer-p))
-  (setq files--native-current-column (symbol-function 'current-column))
+  (defalias 'files--native-current-column (symbol-function 'current-column))
   (fset 'current-column #'files--current-column)
   ;; The byte-code current-column opcode calls the captured provider.
   (let ((cell (and (boundp 'nelisp--bytecode-lisp-providers)
@@ -2050,7 +2045,7 @@ With FORCE t, pad a too-short line with spaces to reach COLUMN."
               (setq prev col
                     col (if (eq ch ?\t) (* (1+ (/ col tw)) tw) (+ col (char-width ch)))
                     p (1+ p))))
-          (files--set-buffer-point-value p)
+          (files--native-goto-char-fn p)
           ;; indent.c Fmove_to_column: with FORCE, a tab that overshoots
           ;; COLUMN becomes spaces up to COLUMN followed by indentation to
           ;; the tab's old end, and point stays at COLUMN.

@@ -936,6 +936,15 @@ property intervals and no pending insert hooks."
                  (null (nelisp-buffer-overlays nelisp--current-buffer))))
         (null (nelisp-buffer-text-properties nelisp--current-buffer))))
 
+(defmacro emacs-buffer-builtins--plain-edit-p ()
+  "Whether the current native buffer can be edited without the change protocol."
+  '(and (eq buffer-undo-list t)
+        (null buffer-read-only)
+        (null combine-after-change-calls)
+        (null emacs-buffer-builtins--after-change-buffer)
+        (null emacs-buffer-builtins--indirect-made)
+        (emacs-buffer-builtins--public-quiet-p)))
+
 (defun emacs-buffer-builtins--insert-arg-length (arg)
   (if (stringp arg) (length arg) 1))
 
@@ -1340,9 +1349,13 @@ The native deletion updates the native intervals but not the sidecar that
       (defalias 'emacs-buffer-builtins--insert-before-markers-next
         (symbol-function 'insert-before-markers)))
     (defun emacs-buffer-builtins--insert-before-markers-wrapper (&rest args)
-      "`insert-before-markers' running the change hooks."
-      (emacs-buffer-builtins--public-insert-before-markers
-       #'emacs-buffer-builtins--insert-before-markers-next args))
+      "Insert at point, advancing every marker there."
+      (let ((first (car args)))
+        (if (and (null (cdr args)) (stringp first) (> (length first) 0)
+                 (emacs-buffer-builtins--plain-edit-p))
+            (emacs-buffer-builtins--unshared-insert-before-markers first)
+          (emacs-buffer-builtins--public-insert-before-markers
+           #'emacs-buffer-builtins--insert-before-markers-next args))))
     (defalias 'insert-before-markers
       #'emacs-buffer-builtins--insert-before-markers-wrapper))
   (when (fboundp 'delete-region)
@@ -1351,8 +1364,13 @@ The native deletion updates the native intervals but not the sidecar that
         (symbol-function 'delete-region)))
     (defun emacs-buffer-builtins--delete-region-wrapper (start end)
       "`delete-region' running the change hooks."
-      (emacs-buffer-builtins--public-delete-region
-       #'emacs-buffer-builtins--delete-region-next start end))
+      (if (and (emacs-buffer-builtins--plain-edit-p)
+               (fixnump start) (fixnump end)
+               (> start 0) (> end 0)
+               (<= (abs (- end start)) 1))
+          (emacs-buffer--native-delete-region start end)
+        (emacs-buffer-builtins--public-delete-region
+         #'emacs-buffer-builtins--delete-region-next start end)))
     (defalias 'delete-region
       (symbol-function 'emacs-buffer-builtins--delete-region-wrapper)))
   (when (fboundp 'erase-buffer)
@@ -1370,8 +1388,11 @@ The native deletion updates the native intervals but not the sidecar that
         (symbol-function 'insert-char)))
     (defun emacs-buffer-builtins--insert-char-wrapper (char &optional count inherit)
       "`insert-char' running the change hooks."
-      (emacs-buffer-builtins--public-insert-char
-       #'emacs-buffer-builtins--insert-char-next char count inherit))
+      (if (and (emacs-buffer-builtins--plain-edit-p)
+               (characterp char) (or (null count) (fixnump count)))
+          (emacs-buffer-builtins--insert-char-next char count nil)
+        (emacs-buffer-builtins--public-insert-char
+         #'emacs-buffer-builtins--insert-char-next char count inherit)))
     (defalias 'insert-char
       (symbol-function 'emacs-buffer-builtins--insert-char-wrapper)))
   (when (fboundp 'delete-char)
@@ -1380,8 +1401,16 @@ The native deletion updates the native intervals but not the sidecar that
         (symbol-function 'delete-char)))
     (defun emacs-buffer-builtins--delete-char-wrapper (n &optional killflag)
       "`delete-char' running the change hooks."
-      (emacs-buffer-builtins--public-delete-char
-       #'emacs-buffer-builtins--delete-char-next n killflag))
+      (if (and (null killflag) (fixnump n)
+               (emacs-buffer-builtins--plain-edit-p))
+          (progn
+            ;; The command-loop bookkeeping can affect other buffers' undo
+            ;; histories even when the current buffer has undo disabled.
+            (when (and (< -2 n 2) (fboundp 'undo-auto-amalgamate))
+              (undo-auto-amalgamate))
+            (emacs-buffer-builtins--delete-char-next n))
+        (emacs-buffer-builtins--public-delete-char
+         #'emacs-buffer-builtins--delete-char-next n killflag)))
     (defalias 'delete-char
       (symbol-function 'emacs-buffer-builtins--delete-char-wrapper))))
 
@@ -1949,9 +1978,10 @@ the compatibility path, which preserves its GNU error data and sidecar rules."
   (if more
       (signal 'wrong-number-of-arguments
               (list 'get-text-property (+ 3 (length more))))
-    (emacs-buffer-builtins--get-text-property-around
-     #'emacs-buffer-builtins--native-get-text-property
-     position prop object)))
+    (if (and (null object) (nelisp-buffer-p nelisp--current-buffer))
+        (emacs-buffer-builtins--native-get-text-property position prop nil)
+      (emacs-buffer-builtins--get-text-property-around
+       #'emacs-buffer-builtins--native-get-text-property position prop object))))
 
 (when (and (fboundp 'nelisp--buffer-multibyte-p)
            (fboundp 'get-text-property))
@@ -3520,9 +3550,11 @@ Ignores narrowing (hashes the whole buffer)."
     position))
 (defun emacs-buffer-builtins-buffer-substring-no-properties (start end)
   "Return native text between integer or marker bounds START and END."
-  (funcall emacs-buffer-builtins--native-substring-no-properties
-           (emacs-buffer-builtins--marker-position-argument start)
-           (emacs-buffer-builtins--marker-position-argument end)))
+  (if (and (fixnump start) (fixnump end))
+      (funcall emacs-buffer-builtins--native-substring-no-properties start end)
+    (funcall emacs-buffer-builtins--native-substring-no-properties
+             (emacs-buffer-builtins--marker-position-argument start)
+             (emacs-buffer-builtins--marker-position-argument end))))
 (when (and (emacs-buffer-builtins--standalone-p)
            (fboundp 'buffer-substring-no-properties))
   (unless emacs-buffer-builtins--native-substring-no-properties

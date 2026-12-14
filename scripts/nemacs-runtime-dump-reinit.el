@@ -267,6 +267,13 @@ charset, width-table and default-coding operations.")
                     custom-add-to-group
                     custom-handle-keyword
                     custom-initialize-reset
+                    insert delete-char delete-region
+                    emacs-buffer-builtins--insert-before-markers-wrapper
+                    insert-char
+                    line-beginning-position line-end-position forward-line
+                    emacs-buffer-builtins-buffer-substring-no-properties
+                    get-text-property
+                    files--current-column move-to-column indent-to
                     nemacs-runtime-dump-reinit--standard-search-p
                     nemacs-runtime-dump-reinit--normalize-path
                     nemacs-runtime-dump-reinit--relocate
@@ -280,9 +287,34 @@ charset, width-table and default-coding operations.")
                           (gethash body nelisp--fx-table))))
         (unless (or (member (symbol-name name) pinned)
                     (and (vectorp record) (<= (aref record 1) -16))
-                    (subrp fn) (byte-code-function-p fn)
-                    (byte-code-function-p (byte-compile name)))
-          (error "Failed to byte-compile runtime startup function %S" name))))
+                    (subrp fn) (byte-code-function-p fn))
+          (unless (byte-code-function-p (byte-compile name))
+            (error "Failed to byte-compile runtime startup function %S" name))
+          ;; Dired batches properties only while its captured providers are
+          ;; unchanged. Preserve that test across our own compilation, but
+          ;; keep an older mismatch (for example advice) intact.
+          (dolist (table '(emacs-dired-listing--file-functions
+                           emacs-dired-listing--dired-functions))
+            (when (boundp table)
+              (let ((entry (assq name (symbol-value table))))
+                (when (and entry (eq (cdr entry) fn))
+                  (setcdr entry (symbol-function name)))))))))
+    ;; Bytecode and native artifacts share these frozen function values.
+    ;; Keep the provider variadic for BinsertN, and copy only executable slots
+    ;; for commands so the private bytecode entry is never interactive.
+    (dolist (binding '((insert . insert)
+                       (delete-region . delete-region)
+                       (current-column . files--current-column)
+                       (indent-to . indent-to)))
+      (let ((entry (assq (car binding) nelisp--bytecode-lisp-providers))
+            (provider (symbol-function (cdr binding))))
+        (when entry
+          (when (and (byte-code-function-p provider) (interactive-form provider))
+            (setq provider (make-byte-code (aref provider 0) (aref provider 1)
+                                          (aref provider 2) (aref provider 3))))
+          (setcdr entry provider)
+          (fset (intern (concat "nelisp--bytecode-" (symbol-name (car binding))))
+                provider))))
     ;; The byte compiler creates a log buffer even for a successful bake.
     ;; Drop its directory binding before killing it so that cold file tests
     ;; do not have to walk an extra buffer-local cell.

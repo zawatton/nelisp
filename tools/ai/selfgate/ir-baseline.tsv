@@ -196,3 +196,8 @@ dired-500	4	164200824	verify
 describe-variable	8	252425500	verify
 orgjp	600	48379147	window
 orgen	600	29430269	window
+# Plain buffer primitives from GNU bytecode callers, measured on r134 (CPU 10).
+pf-insert	2000	83722	verify
+pf-delete	2000	171927	verify
+pf-eol	2000	10732	verify
+pf-markers	2000	735830	verify

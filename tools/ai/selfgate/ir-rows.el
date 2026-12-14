@@ -1042,3 +1042,39 @@ defcustom and defun evaluation."
 
 (provide 'ir-rows)
 ;;; ir-rows.el ends here
+
+(defun selfgate-primitive-buffer (n operation expected &optional markers)
+  "Run a bytecode OPERATION N times and check its buffer and MARKERS."
+  (with-temp-buffer
+    (insert "abc\ndef\n")
+    (when markers
+      (setq markers (make-vector markers nil))
+      (dotimes (i (length markers))
+        (aset markers i (copy-marker (1+ (% i 3))))))
+    (goto-char 3)
+    (let ((result (funcall (byte-compile operation) n)))
+      (unless (and (equal (list (buffer-size) (point) result)
+                          (funcall expected n))
+                   (or (not markers)
+                       (and (= (marker-position (aref markers 0)) 1)
+                            (= (marker-position (aref markers 2)) 3))))
+        (error "Unexpected primitive workload result")))
+    (princ "IR-ROW-COMPLETE\n")))
+
+(defun selfgate-pf-insert (n)
+  (selfgate-primitive-buffer n '(lambda (n) (dotimes (_ n) (insert "x")))
+                             (lambda (n) (list (+ 8 n) (+ 3 n) nil))))
+
+(defun selfgate-pf-delete (n)
+  (selfgate-primitive-buffer n '(lambda (n) (dotimes (_ n) (insert "x") (delete-char -1)))
+                             (lambda (_) '(8 3 nil))))
+
+(defun selfgate-pf-eol (n)
+  (selfgate-primitive-buffer n '(lambda (n) (let (end)
+                                             (dotimes (_ n) (setq end (line-end-position)))
+                                             end))
+                             (lambda (n) (list 8 3 (and (> n 0) 4)))))
+
+(defun selfgate-pf-markers (n)
+  (selfgate-primitive-buffer n '(lambda (n) (dotimes (_ n) (insert "x")))
+                             (lambda (n) (list (+ 8 n) (+ 3 n) nil)) 1000))

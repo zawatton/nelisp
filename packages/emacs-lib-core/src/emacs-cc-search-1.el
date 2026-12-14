@@ -52,33 +52,64 @@ A snapshot contains the modification tick, accessible bounds and positions.")
       (setq index (1+ index)))
     (vconcat (nreverse positions))))
 
-(defsubst emacs-cc-search-1--note-line-motion ()
+(defun emacs-cc-search-1--note-line-motion ()
   "Record newline-cache state after line motion; cheap when nothing changes."
   (unless (and emacs-cc-search-1--newline-cache cache-long-scans
                (not (buffer-base-buffer)))
     (emacs-cc-search-1--start-newline-scan)))
 
-;; The host keeps its C cache.  Standalone line primitives can be prebound,
-;; so attach to their public entry points after the buffer shims load.
-;; A fixed-arity closure, not `advice-add': the generic advice wrapper
-;; (&rest plus two `apply's) cost every line motion about 20 us, which a
-;; large Org buffer pays thousands of times on `org-mode' (2026-12-02).
-(when (and (fboundp 'nelisp--repr)
-           (not (get 'forward-line 'emacs-cc-search-1--newline-wrapped)))
-  (dolist (function '(forward-line line-beginning-position line-end-position
-                     beginning-of-line end-of-line))
-    (let ((orig (symbol-function function)))
-      (fset function
-            (if (memq function '(beginning-of-line end-of-line))
-                ;; The bridge must retain the primitive's interactive contract.
-                (lambda (&optional n)
-                  (interactive "^p")
-                  (prog1 (funcall orig n) (emacs-cc-search-1--note-line-motion)))
-              (lambda (&optional n)
-                (prog1 (funcall orig n) (emacs-cc-search-1--note-line-motion)))))
-      (when (memq function '(beginning-of-line end-of-line))
-        (put function 'interactive-form '(interactive "^p")))))
-  (put 'forward-line 'emacs-cc-search-1--newline-wrapped t))
+(defmacro emacs-cc-search-1--with-line-cache (&rest body)
+  "Evaluate BODY, marking a successful scan when the cache needs it."
+  `(prog1 (progn ,@body)
+     (when (or emacs-buffer-builtins--indirect-made
+               (not (eq (not emacs-cc-search-1--newline-cache)
+                        (not cache-long-scans))))
+       (emacs-cc-search-1--note-line-motion))))
+
+(defmacro emacs-cc-search-1--line-position (scan n escape)
+  "Run SCAN with N, constraining its answer to the field at point."
+  `(let ((position (,scan ,n)))
+     (if (or (nelisp-buffer-text-properties nelisp--current-buffer)
+             (nelisp-buffer-overlays nelisp--current-buffer))
+         (constrain-to-field position (point) ,escape t)
+       position)))
+
+(when (fboundp 'nelisp--repr)
+  (unless (fboundp 'emacs-cc-search-1--forward-line-scan)
+    (defalias 'emacs-cc-search-1--forward-line-scan
+      (symbol-function 'forward-line))
+    (defalias 'emacs-cc-search-1--line-beginning-position-scan
+      (symbol-function 'line-beginning-position))
+    (defalias 'emacs-cc-search-1--line-end-position-scan
+      (symbol-function 'line-end-position))
+    (defalias 'emacs-cc-search-1--beginning-of-line-scan (symbol-function 'beginning-of-line))
+    (defalias 'emacs-cc-search-1--end-of-line-scan (symbol-function 'end-of-line)))
+  (defun line-beginning-position (&optional n)
+    "Return the start of the Nth line from point, respecting fields."
+    (emacs-cc-search-1--with-line-cache
+     (emacs-cc-search-1--line-position
+      emacs-cc-search-1--line-beginning-position-scan n (/= (or n 1) 1))))
+  (defun line-end-position (&optional n)
+    "Return the end of the Nth line from point, respecting fields."
+    (emacs-cc-search-1--with-line-cache
+     (emacs-cc-search-1--line-position
+      emacs-cc-search-1--line-end-position-scan n nil)))
+  (defun forward-line (&optional n)
+    "Move forward N lines (default 1), returning the number left to move."
+    (emacs-cc-search-1--with-line-cache
+     (emacs-cc-search-1--forward-line-scan n)))
+  (defun beginning-of-line (&optional n)
+    "Move to the beginning of the Nth line, counting from the current one."
+    (interactive "^p")
+    (emacs-cc-search-1--with-line-cache
+     (emacs-cc-search-1--beginning-of-line-scan n)))
+  (defun end-of-line (&optional n)
+    "Move to the end of the Nth line, counting from the current one."
+    (interactive "^p")
+    (emacs-cc-search-1--with-line-cache
+     (emacs-cc-search-1--end-of-line-scan n)))
+  (put 'beginning-of-line 'interactive-form '(interactive "^p"))
+  (put 'end-of-line 'interactive-form '(interactive "^p")))
 
 (unless (fboundp 'newline-cache-check)
   (defun newline-cache-check (&optional buffer)
