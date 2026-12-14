@@ -1863,17 +1863,24 @@ Invisible runs are crossed by property or overlay boundaries."
   "Return the same stable char/face hash, skipping known-empty trailing cells.
 USED is supplied only by the row filler after it has cleared the padding;
 other callers continue to hash every cell. Position changes stay excluded."
-  (let* ((h 0) (i 0) (len (length row-vec)) (limit (or used len)))
+  (let* ((h 0) (i 0) (len (length row-vec)) (limit (or used len))
+         (style-valid nil) (last-face nil) (last-advance nil) (last-family nil)
+         (style-hash 0))
     (while (< i limit)
       (let* ((g (aref row-vec i))
              (c (if g (emacs-redisplay-glyph-char g) 0))
              (face (if g (or (emacs-redisplay-glyph-realized-face g)
                              (emacs-redisplay-glyph-face g)) nil))
-             (f (if (and g (emacs-redisplay-glyph-pixel-advance g))
-                    (list face (emacs-redisplay-glyph-pixel-advance g)
-                          (emacs-redisplay-glyph-pixel-family g))
-                  face)))
-        (setq h (logand #xFFFFFFFF (+ (* h 31) (logxor c (sxhash-equal f))))))
+             (advance (and g (emacs-redisplay-glyph-pixel-advance g)))
+             (family (and advance (emacs-redisplay-glyph-pixel-family g))))
+        ;; Neighbouring glyphs nearly always share one face object, advance
+        ;; and family; reuse the previous style hash when all are `eq'.
+        (unless (and style-valid (eq face last-face) (eql advance last-advance)
+                     (eq family last-family))
+          (setq style-valid t last-face face last-advance advance
+                last-family family
+                style-hash (sxhash-equal (if advance (list face advance family) face))))
+        (setq h (logand #xFFFFFFFF (+ (* h 31) (logxor c style-hash)))))
       (setq i (1+ i)))
     (if (= limit len) h
       (let ((transform (emacs-redisplay--nil-padding (- len limit))))
@@ -1881,17 +1888,24 @@ other callers continue to hash every cell. Position changes stay excluded."
 
 (defun emacs-redisplay--row-hash-range (row-vec start end)
   "Hash ROW-VEC cells in [START, END), using `emacs-redisplay--row-hash' rules."
-  (let ((h 0) (i (max 0 start)) (limit (min (length row-vec) end)))
+  (let ((h 0) (i (max 0 start)) (limit (min (length row-vec) end))
+        (style-valid nil) (last-face nil) (last-advance nil) (last-family nil)
+        (style-hash 0))
     (while (< i limit)
       (let* ((g (aref row-vec i))
              (c (if g (emacs-redisplay-glyph-char g) 0))
              (face (if g (or (emacs-redisplay-glyph-realized-face g)
                              (emacs-redisplay-glyph-face g)) nil))
-             (f (if (and g (emacs-redisplay-glyph-pixel-advance g))
-                    (list face (emacs-redisplay-glyph-pixel-advance g)
-                          (emacs-redisplay-glyph-pixel-family g))
-                  face)))
-        (setq h (logand #xFFFFFFFF (+ (* h 31) (logxor c (sxhash-equal f))))))
+             (advance (and g (emacs-redisplay-glyph-pixel-advance g)))
+             (family (and advance (emacs-redisplay-glyph-pixel-family g))))
+        ;; Neighbouring glyphs nearly always share one face object, advance
+        ;; and family; reuse the previous style hash when all are `eq'.
+        (unless (and style-valid (eq face last-face) (eql advance last-advance)
+                     (eq family last-family))
+          (setq style-valid t last-face face last-advance advance
+                last-family family
+                style-hash (sxhash-equal (if advance (list face advance family) face))))
+        (setq h (logand #xFFFFFFFF (+ (* h 31) (logxor c style-hash)))))
       (setq i (1+ i)))
     h))
 
@@ -9469,8 +9483,7 @@ face registry) must invoke
                                         (< (aref new-fp 2) (aref old-fp 6))
                                         (>= (aref new-fp 2) old-end)))))
                      (setq fresh-matrix-p t))
-                   (emacs-window-set-window-parameter
-                    window 'emacs-redisplay-source-cache nil))
+                   (emacs-redisplay--drop-source-viewport-snapshot window))
                  (let ((trace-start (and trace-path (float-time))))
                    (prog1
                        (emacs-redisplay--redisplay-window-rebuild
@@ -11115,6 +11128,21 @@ Wide characters and explicit newlines contribute their display widths."
                        (emacs-redisplay--ovly-prop overlay 'display))
                      overlays))))
 
+(defun emacs-redisplay--drop-source-viewport-snapshot (window)
+  "Keep WINDOW's per-line source cache but drop its viewport snapshot.
+Line entries are keyed by full line text, property spans and style, and
+their positions are rebased lazily, so a full rebuild may reuse them after
+any edit.  The snapshot plist records viewport bounds and row lists that
+the single-insert and append shortcuts trust, so it must not survive a
+fallback."
+  (let ((state (emacs-window-window-parameter
+                window 'emacs-redisplay-source-cache)))
+    (emacs-window-set-window-parameter
+     window 'emacs-redisplay-source-cache
+     (if (eq (car-safe state) :r26-source-cache)
+         (plist-get state :lines)
+       state))))
+
 (defun emacs-redisplay--source-entries-build (window text start end width buffer overlays)
   "Reuse glyph vectors for unchanged plain source lines, with lazy positions.
 Decorated paragraphs use the general token path because hidden/replaced
@@ -12052,8 +12080,7 @@ one lazy position shift. The viewport end remains a simple source shift."
                     (with-current-buffer buffer
                       (emacs-redisplay--invisible-property-edge-in-range-p
                        raw-start raw-end)))
-            (emacs-window-set-window-parameter
-             window 'emacs-redisplay-source-cache nil)
+            (emacs-redisplay--drop-source-viewport-snapshot window)
             (aset reason-box 0 13)
             (throw 'reject nil))
           ;; Align both splice edges to old display rows.  A row can span many
