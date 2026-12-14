@@ -370,6 +370,15 @@ nil by default or the empty string when PERIOD is non-nil."
     (let ((cell (files--buffer-state-cell 'files--buffer-save-ticks buffer)))
       (if cell (cdr cell) (files--buffer-initial-tick-value)))))
 
+(defmacro files--current-native-buffer-modified-p ()
+  "Return whether the current standalone buffer is newer than its save tick."
+  ;; Use the public tick bridge for property-only edits and indirect buffers.
+  `(let ((buffer nelisp--current-buffer))
+     (< (or (cdr (assq buffer files--buffer-save-ticks))
+            files--buffer-initial-tick
+            (files--buffer-initial-tick-value))
+        (buffer-modified-tick buffer))))
+
 (defun files--buffer-modified-value (&optional buffer)
   "Return BUFFER's fallback modified flag."
   (if (and files--native-buffer-modified-p (files--host-buffer-available-p))
