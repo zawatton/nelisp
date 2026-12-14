@@ -434,6 +434,17 @@ the standalone VM runs such a function several times slower."
   "Target of GNU's single deferred notification queue.
 The aggregate itself is stored in that buffer's event side table.")
 
+(defmacro emacs-buffer-builtins--public-quiet-p ()
+  "Non-nil when an edit now has nothing to notify and nothing to verify:
+no change functions (or they are inhibited), no overlays, no text
+property intervals and no pending insert hooks."
+  '(and (or inhibit-modification-hooks
+            (and (null before-change-functions) (null after-change-functions)
+                 (null emacs-buffer-builtins--interval-insert-behind-hooks)
+                 (null emacs-buffer-builtins--interval-insert-in-front-hooks)
+                 (null (nelisp-buffer-overlays nelisp--current-buffer))))
+        (null (nelisp-buffer-text-properties nelisp--current-buffer))))
+
 (defun emacs-buffer-builtins--run-edit (operation original args public)
   "Perform the edit; PUBLIC edits call ORIGINAL directly."
   (if public
@@ -925,17 +936,6 @@ with GNU's modification notifications in GNU's order.  THUNK runs with
                   (emacs-buffer-builtins--report-interval-modification
                    beg (+ beg new-length)))))))))))
 
-(defmacro emacs-buffer-builtins--public-quiet-p ()
-  "Non-nil when an edit now has nothing to notify and nothing to verify:
-no change functions (or they are inhibited), no overlays, no text
-property intervals and no pending insert hooks."
-  '(and (or inhibit-modification-hooks
-            (and (null before-change-functions) (null after-change-functions)
-                 (null emacs-buffer-builtins--interval-insert-behind-hooks)
-                 (null emacs-buffer-builtins--interval-insert-in-front-hooks)
-                 (null (nelisp-buffer-overlays nelisp--current-buffer))))
-        (null (nelisp-buffer-text-properties nelisp--current-buffer))))
-
 (defun emacs-buffer-builtins--insert-arg-length (arg)
   (if (stringp arg) (length arg) 1))
 
@@ -1144,6 +1144,8 @@ insdel.c insert_from_string_before_markers records undo like `insert'."
         (funcall orig start end)
       (emacs-buffer-builtins--deletion-recording
        beg finish (lambda () (funcall orig start end)) t))))
+
+(defvar nelisp--delete-marker-undo)
 
 (defun emacs-buffer-builtins--deletion-recording (beg end thunk &optional shift-records)
   "Run THUNK, the primitive deletion of BEG..END, and record it for undo.

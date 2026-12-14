@@ -196,3 +196,7 @@ dired-500	4	164200824	verify
 describe-variable	8	252425500	verify
 orgjp	600	48379147	window
 orgen	600	29430269	window
+# Byte-compiled bcall loops on the r134 pinned dump, CPU 2.
+bci	3000	84171	checked
+bclep	3000	10742	checked
+bcgtp	3000	13001	checked
