@@ -55,6 +55,11 @@
 
 (require 'emacs-window)
 
+(defvar emacs-redisplay-paint-mode-line-p)
+(declare-function emacs-redisplay--window-xcb-p "emacs-redisplay" (window))
+(declare-function emacs-redisplay--mode-line-format "emacs-redisplay" (buffer))
+(declare-function emacs-redisplay--header-line-enabled-p "emacs-redisplay" (buffer))
+
 ;; GNU window.c initializes this before loading window.el.
 (defvar window-persistent-parameters (list (cons 'clone-of t))
   "Alist of window parameters saved by window configurations and states.")
@@ -503,12 +508,32 @@ know the shared frame records this bridge resolves frames to."
   (defun window-body-height (&optional window pixelwise)
     "Return live WINDOW's body height in lines or pixels."
     (let* ((w (emacs-window-builtins--window window))
-           (height (max 1 (- (emacs-window-total-lines w)
-                             (if (eq w (minibuffer-window)) 0 1)
-                             (emacs-window--tab-line-rows w)))))
-      (if (and pixelwise (not (eq pixelwise 'remap)))
-          (* height (frame-char-height (window-frame w)))
-        height))))
+           (lines (emacs-window-total-lines w))
+           (mini (eq w (minibuffer-window)))
+           (tab (emacs-window--tab-line-rows w))
+           (pixels-p (and pixelwise (not (eq pixelwise 'remap))))
+           (frame (window-frame w)))
+      (if (and (not mini) (not noninteractive) (display-graphic-p frame)
+               (fboundp 'emacs-redisplay--window-xcb-p)
+               (emacs-redisplay--window-xcb-p w))
+          (let* ((buffer (emacs-window-window-buffer w))
+                 (mode (if (and (> lines 1) emacs-redisplay-paint-mode-line-p
+                                (emacs-redisplay--mode-line-format buffer))
+                           1 0))
+                 (header (if (and (> lines (+ tab mode 1))
+                                  (emacs-redisplay--header-line-enabled-p buffer))
+                             1 0))
+                 (row-height (frame-char-height frame))
+                 (tab-metric (and (> tab 0)
+                                  (emacs-window-window-parameter
+                                   w 'emacs-redisplay-tab-line-height)))
+                 (extra-tab-pixels (if (eql (car-safe tab-metric) row-height)
+                                       (- (cdr tab-metric) row-height) 0))
+                 (pixels (max 1 (- (* (max 1 (- lines mode tab header)) row-height)
+                                   extra-tab-pixels))))
+            (if pixels-p pixels (max 1 (/ pixels row-height))))
+        (let ((height (max 1 (- lines (if mini 0 1) tab))))
+          (if pixels-p (* height (frame-char-height frame)) height))))))
 
 (when (emacs-window-builtins--install-function-p 'window-body-width)
   (defun window-body-width (&optional window pixelwise)
