@@ -26,7 +26,7 @@
 (defvar emacs-coding-mule--encode-cache nil)
 (defvar emacs-coding-mule--encode-tick nil)
 (defvar emacs-coding-mule--recent nil
-  "Short key, ticks, attributes, replacement, bytes and previous key/bytes.")
+  "Charset tick, coding tick, attributes, replacement and short-string cache.")
 (defvar emacs-coding-mule--decoded nil
   "Last short byte string, ticks, EOL override, used coding, text and charset.")
 
@@ -110,14 +110,16 @@ Use the ordered charsets defined by GNU's mule-conf.el."
     (when (and (eq coding 'emacs-mule) (not nocopy) (not buffer)
                (<= (length string) 32))
       (let ((old emacs-coding-mule--recent))
-        (unless (and old (eq (aref old 1) emacs-cc-charset--tick)
-                     (eq (aref old 2) emacs-cc-coding--tick)
-                     (eq (aref old 4) default))
-          (setq old nil))
-        (setq emacs-coding-mule--recent
-              (vector (substring-no-properties string) emacs-cc-charset--tick
-                      emacs-cc-coding--tick attrs default (substring bytes 0)
-                      (and old (aref old 0)) (and old (aref old 5))))))
+        (unless (and old (eq (aref old 0) emacs-cc-charset--tick)
+                     (eq (aref old 1) emacs-cc-coding--tick)
+                     (eq (aref old 2) attrs)
+                     (eq (aref old 3) default))
+          (setq old (vector emacs-cc-charset--tick emacs-cc-coding--tick
+                            attrs default (make-hash-table :test 'equal))
+                emacs-coding-mule--recent old))
+        (let ((cache (aref old 4)))
+          (when (>= (hash-table-count cache) 128) (clrhash cache))
+          (puthash (substring-no-properties string) (substring bytes 0) cache))))
     bytes))
 
 (defun emacs-coding-mule--decode-char (lead rest)
@@ -242,17 +244,16 @@ Return (CHAR CHARSET-ID . REST), nil for invalid data, or t for a short tail."
         text))))
 
 (defun emacs-coding-mule--encode-key (string coding-system &rest rest)
-  "Reuse either of the two recent short Mule keys when still valid."
+  "Reuse the private encoding of a recently seen short Mule string."
   (or (and (eq coding-system 'emacs-mule) (not rest)
            (let ((state emacs-coding-mule--recent))
              ;; Property writes can change the replacement without changing
              ;; the registry tick.  Read it from the live attribute vector.
-             (when (and state (eq emacs-cc-charset--tick (aref state 1))
-                        (eq emacs-cc-coding--tick (aref state 2))
-                        (eq (emacs-cc-coding--attr (aref state 3) default-char)
-                            (aref state 4)))
-               (let ((hit (cond ((equal string (aref state 0)) (aref state 5))
-                                ((equal string (aref state 6)) (aref state 7)))))
+             (when (and state (eq emacs-cc-charset--tick (aref state 0))
+                        (eq emacs-cc-coding--tick (aref state 1))
+                        (eq (emacs-cc-coding--attr (aref state 2) default-char)
+                            (aref state 3)))
+               (let ((hit (gethash string (aref state 4))))
                  (when hit
                    (setq last-coding-system-used coding-system)
                    (substring hit 0))))))

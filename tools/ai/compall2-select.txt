@@ -382,3 +382,27 @@ nelisp--tf-arith
 nelisp--tf-list4
 time-convert
 nelisp-buffer--tp-after-insert
+
+# Everyday workload survey, ranked by profiled self time times workload count.
+emacs-char-table--native-ref
+nelisp--syntax-class-at
+nlre--posix-class-p
+nlre--syntax-p
+emacs-char-table--standalone-p
+emacs-char-table-ref-slow
+nlre--set-in-ranges
+nlre--symbol-p
+emacs-syntax-table--backward-comment-code
+emacs-syntax-table--backward-comment-start
+nlre--retry-fixed-repeat
+nlre--posix-match-p
+emacs-syntax-table--backward-comment-char
+emacs-syntax-table--backward-comment-quoted-p
+nelisp--cc03-escaped-p
+buffer-base-buffer
+emacs-syntax-table--parse-ascii-codes
+nelisp-ov--native-properties-empty-p
+emacs-char-table--owned-ascii-ref
+emacs-cc-indent-1--line-start
+emacs-cc-indent-1--visible-line-step
+emacs-char-table--bootstrap-syntax-lookup

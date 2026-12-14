@@ -420,11 +420,15 @@ Like GNU `char-syntax' this ignores `syntax-table' text properties."
 
 (declare-function nelisp-buffer-string "nelisp-stdlib-prelude" (&optional buffer))
 (declare-function nelisp-buffer-p "nelisp-stdlib-prelude" (object))
+(declare-function nelisp-buffer-substring "nelisp-stdlib-prelude" (start end &optional buffer))
+(declare-function nelisp-buffer-tcache "nelisp-stdlib-prelude" (buffer))
+(declare-function nelisp-buffer-tick "nelisp-stdlib-prelude" (buffer))
+(declare-function nelisp-buffer-len "nelisp-stdlib-prelude" (buffer))
 (declare-function nelisp--char-table-epoch "nelisp-stdlib-prelude" ())
 (declare-function nelisp-syntax-table-properties-p
-                  "nelisp-stdlib-prelude" (&optional include-overlays))
+                  "nelisp-stdlib-prelude" (&optional include-overlays from to))
 (declare-function nelisp--syntax-pending-propertize "nelisp-stdlib-prelude" ())
-(declare-function nelisp--syntax-propertize-at "nelisp-stdlib-prelude" (pos))
+(declare-function nelisp--syntax-propertize-at "nelisp-stdlib-prelude" (pos &optional end))
 (defvar nelisp--syntax-propertize-limit)
 (defvar nelisp--chartab-lisp-epoch)
 
@@ -647,9 +651,12 @@ Like GNU `char-syntax' this ignores `syntax-table' text properties."
       (when (and (>= raw 65536) (not done) (not incomment) (not afterq)
                  (not start-pair) (/= (logand raw 327680) 0))
         (setq quoted-syntax raw))
-      (unless done (setq i (1+ i))))
+      (setq i (1+ i)))
     (vector i depth mindepth open instr incomment scan-style afterq
             last-sexp last-start scstart tok-start quoted-syntax done)))
+
+(defvar emacs-syntax-table--parse-roots nil
+  "Live objects for the dynamically active partial parse.")
 
 (defun emacs-syntax-table-parse-partial-sexp
     (from to &optional buffer table state targetdepth stopbefore commentstop)
@@ -683,43 +690,45 @@ nesting, escapes and continuation states use the raw syntax flag bits."
               (point-max))))
     (when (or (< from lo) (> from hi) (< to lo) (> to hi))
       (signal 'args-out-of-range (list (or buffer (current-buffer)) from to))))
-  (let* ((tbl (or table (emacs-syntax-table-current)))
-         ;; Native buffers already cache the full plain text.  Font-lock
-         ;; usually stops before TO, so slicing here copies an unscanned tail.
-         (text (and (null buffer)
-                    (fboundp 'nelisp-buffer-p)
-                    (nelisp-buffer-p (current-buffer))
-                    (nelisp-buffer-string (current-buffer))))
-         ;; String indexing on a multibyte snapshot decodes characters even
-         ;; in long ASCII stretches.  For a bounded forward scan, take the
-         ;; requested range once and use bytes only when offsets coincide.
-         ;; A stopping scan may consume just one character of a long tail.
-         (slice (and text (multibyte-string-p text)
-                     (not (or targetdepth stopbefore commentstop))
-                     (> (- to from) 512)
-                     (substring-no-properties text (1- from) (1- to))))
-         (region (or (and slice
-                          (if (= (length slice) (string-bytes slice))
-                              (string-as-unibyte slice)
-                            slice))
-                     text
-                     (if buffer
-                         (let ((nelisp-ec--current-buffer buffer))
-                           (nelisp-ec-buffer-substring from (max from to)))
-                       (buffer-substring-no-properties from (max from to)))))
-         (i (if (and text (not slice)) (1- from) 0))
-         (n (+ i (- (max from to) from)))
-         (offset (- from i))
+  ;; Keep the continuation and the current slice reachable across the
+  ;; evaluator calls made at property and propertization boundaries.
+  (let* ((roots (vector state nil nil))
+         (emacs-syntax-table--parse-roots roots)
+         (tbl (or table (emacs-syntax-table-current)))
+         (native (and (null buffer) (fboundp 'nelisp-buffer-p)
+                      (nelisp-buffer-p (current-buffer)) (current-buffer)))
+         (memo (and native (nelisp-buffer-tcache native)))
+         (text (and memo (= (car memo) (nelisp-buffer-tick native)) (cdr memo)))
+         (i from)
+         (n (max from to))
+         (offset from)
+         (stopping (or targetdepth stopbefore commentstop))
+         ;; A stopping scan may consume just a few characters. When there
+         ;; is no usable snapshot, read only the gap-buffer span it visits.
+         (region (aset roots 1 (cond
+                  ((and text (not (multibyte-string-p text)))
+                   (setq offset 1)
+                   text)
+                  ((and native (not stopping) (= from 1)
+                        (= n (1+ (nelisp-buffer-len native))))
+                   (let ((snapshot (or text (nelisp-buffer-string native))))
+                     (if (and (multibyte-string-p snapshot)
+                              (= (length snapshot) (string-bytes snapshot)))
+                         (string-as-unibyte snapshot)
+                       snapshot)))
+                  (buffer
+                   (let ((nelisp-ec--current-buffer buffer))
+                     (nelisp-ec-buffer-substring from n))))))
+         (region-end (if region n from))
          (nelisp--syntax-propertize-limit
-          (and text (fboundp 'nelisp--syntax-pending-propertize)
+          (and native (fboundp 'nelisp--syntax-pending-propertize)
                (nelisp--syntax-pending-propertize)))
+         (propertize-end (min n (or nelisp--syntax-propertize-limit n)))
          (parse-sexp-lookup-properties
           (and parse-sexp-lookup-properties
                (or buffer (not (fboundp 'nelisp-syntax-table-properties-p))
-                   (nelisp-syntax-table-properties-p))))
-         (propertize-end (if nelisp--syntax-propertize-limit
-                             (min n (- nelisp--syntax-propertize-limit offset))
-                           n))
+                   (and (< from propertize-end)
+                        (nelisp-syntax-table-properties-p nil from propertize-end)))))
          (property-end (if parse-sexp-lookup-properties i propertize-end))
          syntax-property
          (ascii (emacs-syntax-table--parse-ascii-codes tbl))
@@ -737,40 +746,47 @@ nesting, escapes and continuation states use the raw syntax flag bits."
          (tok-start (and afterq (not instr) 'continuation))
          (quoted-syntax (let ((syntax (nth 10 state)))
                           (and (integerp syntax) syntax)))
-         (scan (vector i depth mindepth open instr incomment scan-style
-                       afterq last-sexp last-start scstart tok-start
-                       quoted-syntax nil))
-         abs)
-    (while (and (< i n)
-        (not (aref scan 13)))
-      (setq abs (+ offset i))
+         (scan (aset roots 2 (vector (- i offset) depth mindepth open instr incomment
+                                     scan-style afterq last-sexp last-start scstart
+                                     tok-start quoted-syntax nil))))
+    (while (and (< i n) (not (aref scan 13)))
       (when (>= i property-end)
         (when (>= i propertize-end)
-          (nelisp--syntax-propertize-at abs)
+          (nelisp--syntax-propertize-at i n)
           (setq ascii (emacs-syntax-table--parse-ascii-codes tbl)
                 propertize-end
                 (if nelisp--syntax-propertize-limit
-                    (min n (- nelisp--syntax-propertize-limit offset))
+                    (min n nelisp--syntax-propertize-limit)
                   n)))
-        ;; An effective syntax property is constant within a text-property
-        ;; interval.  The propertizer can change it at the next boundary.
-        (let ((limit (+ offset propertize-end)))
-          (setq syntax-property
-                (and parse-sexp-lookup-properties
-                     (if buffer
-                         (emacs-buffer-get-text-property abs 'syntax-table buffer)
-                       (get-text-property abs 'syntax-table)))
-                property-end
-                (if parse-sexp-lookup-properties
-                    (- (if buffer
-                           (emacs-buffer-next-property-change abs buffer limit)
-                         (next-single-property-change abs 'syntax-table nil limit))
-                       offset)
-                  propertize-end))))
-      (setq scan (emacs-syntax-table--parse-interval
-                  region ascii tbl syntax-property offset property-end n scan
-                  comment-escape targetdepth stopbefore commentstop))
-      (setq i (aref scan 0)))
+        ;; The propertizer can change the effective property at the next boundary.
+        (setq syntax-property
+              (and parse-sexp-lookup-properties
+                   (if buffer
+                       (emacs-buffer-get-text-property i 'syntax-table buffer)
+                     (get-text-property i 'syntax-table)))
+              property-end
+              (if parse-sexp-lookup-properties
+                  (if buffer
+                      (emacs-buffer-next-property-change i buffer propertize-end)
+                    (next-single-property-change i 'syntax-table nil propertize-end))
+                propertize-end)))
+      (when (>= i region-end)
+        (setq offset i
+              region-end (if stopping (min n (+ i 512)) n)
+              region (aset roots 1
+                           (if native
+                               (nelisp-buffer-substring i region-end native)
+                             (buffer-substring-no-properties i region-end))))
+        (when (and (multibyte-string-p region)
+                   (= (length region) (string-bytes region)))
+          (setq region (aset roots 1 (string-as-unibyte region))))
+        (aset scan 0 0))
+      (setq scan (aset roots 2
+                       (emacs-syntax-table--parse-interval
+                        region ascii tbl syntax-property offset
+                        (- (min property-end region-end) offset) (- n offset) scan
+                        comment-escape targetdepth stopbefore commentstop)))
+      (setq i (+ offset (aref scan 0))))
     (let ((tok-start (aref scan 11))
           (stop-pos (or (aref scan 13) (max from to))))
       (when (and (integerp tok-start)
@@ -1284,7 +1300,7 @@ vector is shared and must not be modified."
       map)))
 
 (declare-function nelisp--syntax-scan-ascii nil (table))
-(declare-function nelisp-syntax-table-properties-p nil (&optional include-overlays))
+(declare-function nelisp-syntax-table-properties-p nil (&optional include-overlays from to))
 
 (defun emacs-syntax-table--skip-syntaxes (forward syntax limit)
   "GNU `skip_syntaxes': skip classes in SYNTAX from point, return the distance."

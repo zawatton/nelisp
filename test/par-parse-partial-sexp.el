@@ -103,3 +103,30 @@
   (let ((state (cadr (par-pps-at 8))))
     (list (par-pps-samples 2 3 6 7 9 10 14 (point-max))
           (par-pps-at (point-max) 8 nil nil state))))
+
+(par-pps-case property-index-edits "ab @ c"
+  (let ((parse-sexp-lookup-properties t)
+        (fence (string-to-syntax "|")))
+    (put-text-property 4 5 'face fence)
+    (let ((before (par-pps-at (point-max)))
+          (plist (text-properties-at 4)))
+      ;; GNU exposes a live plist. A cached absence must not hide this edit.
+      (setcar plist 'syntax-table)
+      (let ((changed (par-pps-at (point-max))))
+        (goto-char 2)
+        (insert "λ")
+        (let ((shifted (par-pps-at (point-max)))
+              (narrowed (save-restriction
+                          (narrow-to-region 2 5)
+                          (par-pps-at (point-max)))))
+          (remove-text-properties 5 6 '(syntax-table nil))
+          (list before changed shifted narrowed (par-pps-at (point-max))))))))
+
+(par-pps-case stopping-window ""
+  (modify-syntax-entry ?/ ". 124b")
+  (modify-syntax-entry ?* ". 23")
+  ;; The two characters of the comment opener straddle a scanner window.
+  (insert (make-string 511 ?\s) "/* λ */ (a)")
+  (let ((start (par-pps-at (point-max) 1 nil nil nil t)))
+    (list start (par-pps-at (point-max) (car start) nil nil (cadr start)
+                            'syntax-table))))
