@@ -16,6 +16,8 @@
 
 (require 'files-runtime)
 
+(declare-function nelisp--display-table-glyphs "ext:nelisp-runtime" (table char))
+
 (defvar file-name-handler-alist nil)
 
 (defvar files--buffer-string ""
@@ -369,6 +371,15 @@ nil by default or the empty string when PERIOD is non-nil."
   (when (files--buffer-tick-mode-p buffer)
     (let ((cell (files--buffer-state-cell 'files--buffer-save-ticks buffer)))
       (if cell (cdr cell) (files--buffer-initial-tick-value)))))
+
+(defmacro files--current-native-buffer-modified-p ()
+  "Return whether the current standalone buffer is newer than its save tick."
+  ;; Use the public tick bridge for property-only edits and indirect buffers.
+  `(let ((buffer nelisp--current-buffer))
+     (< (or (cdr (assq buffer files--buffer-save-ticks))
+            files--buffer-initial-tick
+            (files--buffer-initial-tick-value))
+        (buffer-modified-tick buffer))))
 
 (defun files--buffer-modified-value (&optional buffer)
   "Return BUFFER's fallback modified flag."
@@ -1947,7 +1958,14 @@ which broke `fill-region-as-paragraph' under narrowing."
           (let ((c (char-after bol)))
             (setq col (if (eq c ?\t)
                           (* (1+ (/ col tw)) tw)
-                        (+ col (char-width c)))
+                        (+ col (if (and (or (<= #x3fff80 c #x3fffff)
+                                            (and (not enable-multibyte-characters)
+                                                 (<= 128 c 255)))
+                                        (display-graphic-p)
+                                        (not (vectorp (nelisp--display-table-glyphs
+                                                       (nelisp--active-display-table) c))))
+                                   4
+                                 (char-width c))))
                   bol (1+ bol))))
         col)
   (let* ((content (files--buffer-string-value))

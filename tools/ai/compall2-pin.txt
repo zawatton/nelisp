@@ -357,6 +357,8 @@ nelisp--cc03-scan-sexp
 nelisp--cc03-scan-lists-forward
 nelisp--cc03-scan-lists-backward
 nelisp--syntax-class
+nelisp-syntax-table-properties-p
+nelisp--syntax-tree-properties
 nelisp--syntax-flags-at
 nelisp--pps-advance
 nelisp--syntax-comment-start
@@ -370,3 +372,12 @@ nelisp-buffer--shift-markers-on-replace
 nelisp-buffer--replace-text
 nelisp--tp-propertized-copy
 nlre--nat-bsearch-window
+# Prelude helpers used by the Org element parser.
+func-arity
+nelisp--match-data
+nelisp--rris
+nelisp-copy-marker
+nlre--nat-sm-cls
+
+# EQ plist lookup facade.
+plist-member

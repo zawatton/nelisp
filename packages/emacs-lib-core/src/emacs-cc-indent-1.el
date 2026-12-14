@@ -139,7 +139,7 @@ When POSITION is omitted, use point."
                                         boundary (1+ candidate))))))))
       candidate)))
 
-(defun emacs-cc-indent-1--vertical-motion (lines &optional cur-col)
+(defun emacs-cc-indent-1--vertical-motion (lines &optional cur-col window)
   "Move point by LINES displayed lines and return the number traversed.
 Use the GUI row matrix when available, and skip hidden runs when requested."
   (let* ((cols (and (consp lines) (car lines)))
@@ -161,6 +161,11 @@ Use the GUI row matrix when available, and skip hidden runs when requested."
          end)
     (cond
      (display-motion-p nil)
+     ((and noninteractive (emacs-window-p window)
+           (emacs-window--margins window))
+      (let ((motion (emacs-window-builtins--batch-motion-scan
+                     (point) n (emacs-window-builtins--batch-scroll-width window))))
+        (setq start (car motion) moved (cdr motion))))
      ((and (/= n 0)
            (or (and (boundp 'line-move-ignore-invisible)
                     line-move-ignore-invisible)
@@ -217,6 +222,7 @@ Use the GUI row matrix when available, and skip hidden runs when requested."
     "Move point by LINES screen lines and return the number traversed."
     (unless (and (<= 1 (length args)) (<= (length args) 3))
       (signal 'wrong-number-of-arguments (list 'vertical-motion (length args))))
-    (emacs-cc-indent-1--vertical-motion (car args) (nth 2 args))))
+    (emacs-cc-indent-1--vertical-motion
+     (car args) (nth 2 args) (or (cadr args) (selected-window)))))
 
 (provide 'emacs-cc-indent-1)
