@@ -376,3 +376,6 @@ nlre--nat-sm-cls
 
 # EQ plist lookup facade.
 plist-member
+
+# GNU primitive rows from the r135 workload census.
+max-char
