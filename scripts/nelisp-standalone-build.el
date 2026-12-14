@@ -961,7 +961,9 @@ WORD, m5_fx_word_ptr for a non-symbol pointer WORD that is not a view).")
      nelisp-cc-eln-callback-context-bss-bytes
      112
      nelisp-cc-eln-callback7-total-bss-bytes
-     32))
+     32
+     ;; Eight process-local rows of the string checkpoint index.
+     320))
 
 (defconst nelisp-standalone--fx-cons-filter-bits 20
   "Index width for the FX cons watch filter.")
@@ -1562,6 +1564,9 @@ storage — not an arena reservation."
                               (+ 57616 4194304 96 176 64 56 40 1040
                                  (if (eq (nelisp-standalone-arena-rewrite-target) 'windows-x86_64)
                                      8 0))
+                              :section 'bss :bind 'global :type 'object)
+          (nelisp-link-symbol "nl_str_checkpoint_table"
+                              (- (nelisp-standalone--catch-head-offset) 320)
                               :section 'bss :bind 'global :type 'object)
           (nelisp-link-symbol "nl_aref_cache_table"
                               (+ 57616 4194304 96 176 64 56 40 1040
@@ -2417,7 +2422,8 @@ root evidence are bounded.")
   "Largest body, in cons cells, that is inlined.")
 
 (defconst nelisp-standalone--cold-inline-boundaries
-  '(nl_abi_fail nl_alloc_bytes_slow nl_alloc_large_fast m5_fx_watch_address_slow)
+  '(nl_abi_fail nl_alloc_bytes_slow nl_alloc_large_fast m5_fx_watch_address_slow
+    m5_rx_exact nl_str_checkpoint_invalidate)
   "Cold helpers retained as calls by every inliner.
 Duplicating error and allocation slow paths enlarges their hot callers'
 frames and code without improving the successful small-request path.")
@@ -13907,8 +13913,8 @@ argument (reachability + in-arena bounds checks).")
     ;; rc for the current top-level form (see `nelisp_eval_call_recorded_
     ;; done', the sole caller).  `nl_gc_loop_ctx' depth@+0 at this exact
     ;; moment -- before THIS frame's own pop -- is the deepest, most
-    ;; complete view of the live call chain: the frame where the signal/
-    ;; throw actually originated is still recorded (its own push already
+    ;; complete view of the live call chain: the frame where the signal
+    ;; actually originated is still recorded (its own push already
     ;; happened, its own pop has not).  A shallower, re-propagating call to
     ;; this same function later in the unwind sees has-snapshot already 1
     ;; and skips, so the first (innermost) capture for that exit wins.
@@ -13944,9 +13950,11 @@ argument (reachability + in-arena bounds checks).")
          (nl_bt_capture_frames_from state start n 0)
          0)))
     (defun nl_bt_maybe_capture (env rc)
-      ;; A nonzero status is also used by internal fallback paths.  Only
-      ;; capture when an actual signal or throw is pending.
-      (if (or (= rc 0) (= (heap-read-u64 268435472 0) 0)) 0
+      ;; Kind 2 already has an active catch, as checked by nl_ct_throw_words.
+      ;; An unmatched throw raises a no-catch signal, which still gets a
+      ;; snapshot.  An unwind cleanup that replaces a throw with a signal
+      ;; likewise gets its own snapshot.
+      (if (or (= rc 0) (/= (heap-read-u64 268435472 0) 1)) 0
         (if (= (heap-read-u64 (data-addr nl_bt_snapshot) 0) 1) 0
           (nl_bt_capture_now env))))
     ;; Doc 180 Phase 2 item 3: render the captured snapshot.  A frame's own
@@ -20881,7 +20889,7 @@ the same way `nelisp_eval_call' already reaches into `reader-gc.o'."
                (ptr-write-u64 st 0 2)
                (while (< i len)
                  (ptr-write-u8 ptr i 0) (setq i (+ i 1)))
-               (nl_aref_cache_invalidate ptr)
+               (nl_aref_cache_invalidate ptr len)
                (nl_gc_mark_recorded_contexts) (nl_gc_mark_rootstack)
                (nl_gc_mark_thread_roots) (nl_gc_mark_symentry)
                (nl_mxcache_mark_all) (nl_fvcache_forget_all)
@@ -20895,7 +20903,7 @@ the same way `nelisp_eval_call' already reaches into `reader-gc.o'."
                3))))))
           (let* ((data (heap-read-u64 header 24)) (n (nl_string_nbytes header)) (i 0))
             (while (< i n) (ptr-write-u8 data i 0) (setq i (+ i 1)))
-            (nl_aref_cache_invalidate data)
+            (nl_aref_cache_invalidate data n)
             (ptr-write-u64 header 0 n) (ptr-write-u64 header 8 -1)
             (wf_dirty) 3))))
     ;; N2 clause 2: collect and copy a typed snapshot before Lisp constructs
@@ -26332,12 +26340,20 @@ bytes are written into a fresh 8-byte buffer instead."
                                   (setq nb (if (= (logand nw 7) 6) (+ nw 2) (+ (nl_word_payload nw) 8)))
                                   (setq kso (nl_so_p key))))
                          0)
+                       ;; A canonical symbol cannot equal an unequal word
+                       ;; unless it is a legacy view or a positioned symbol.
+                       ;; Keep both cases on the general comparison path.
                        (if (or (and (= (logand key 3) 1) (= (logand other 3) 1))
-                               (and (= kso 1) (= (nl_so_p other) 1)))
+                               (and (= kso 1)
+                                    (let ((kind (logand other 7)))
+                                      (if (= kind 6)
+                                          (/= (logand (ptr-read-u8 other -6) 63) 19)
+                                        (/= kind 0)))))
                            (setq i (sar (ptr-read-u64 nb (* 8 i)) 2))
                          (if (or (= (bf_eq2 key other) 1)
-                                 (and (= hash (sar (ptr-read-u64 hb (* 8 i)) 2))
-                                      (= (nl_ht_key_match key other mode) 1)))
+                                 (and (= mode 2)
+                                      (= hash (sar (ptr-read-u64 hb (* 8 i)) 2))
+                                      (= (bf_eql2 key other) 1)))
                              (setq entry (+ i 1))
                            (setq i (sar (ptr-read-u64 nb (* 8 i)) 2))))))))
                 entry))))
@@ -36639,11 +36655,17 @@ bytes are written into a fresh 8-byte buffer instead."
     ;; on a UNIBYTE string whose buffer a `string-as-multibyte' result
     ;; shares.  (Multibyte `aset' is an ASCII-for-ASCII swap: structure
     ;; and char count cannot change, so it must NOT invalidate.)
-    (defun nl_aref_cache_invalidate (bufptr)
+    (defun nl_str_checkpoint_slot (i)
+      (+ (data-addr nl_str_checkpoint_table) (* i 40)))
+    (defun nl_str_checkpoint_invalidate (bufptr)
+      (let* ((slot (nl_str_checkpoint_slot (mod (/ bufptr 8) 8))))
+        (if (= (heap-read-u64 slot 0) bufptr) (ptr-write-u64 slot 0 0) 0)))
+    (defun nl_aref_cache_invalidate (bufptr nb)
       (let* ((slot (nl_aref_cache_slot bufptr)))
-        (if (= (heap-read-u64 slot 0) bufptr)
-            (ptr-write-u64 slot 0 0)
-          0)))
+        (seq
+         (if (= (heap-read-u64 slot 0) bufptr) (ptr-write-u64 slot 0 0) 0)
+         ;; A short backing store cannot contain even one checkpoint.
+         (if (>= nb 256) (nl_str_checkpoint_invalidate bufptr) 0))))
     ;; GNU `SCHARS': char count of a tag-5 Str, cached in the same row as
     ;; the char<->byte cursor (nb word: low 32 bits = byte length, high 32
     ;; bits = char count + 1, 0 = unknown).  Strings below 64 bytes skip
@@ -36679,7 +36701,8 @@ bytes are written into a fresh 8-byte buffer instead."
                         (ptr-write-u64 slot 16 0)))
                  n))))))))))
     (defun nl_aref_cache_clear_slot (i)
-      (ptr-write-u64 (+ (data-addr nl_aref_cache_table) (* i 24)) 0 0))
+      (seq (ptr-write-u64 (+ (data-addr nl_aref_cache_table) (* i 24)) 0 0)
+           (ptr-write-u64 (nl_str_checkpoint_slot i) 0 0)))
     (defun nl_aref_cache_clear ()
       (seq (nl_aref_cache_clear_slot 0) (nl_aref_cache_clear_slot 1)
            (nl_aref_cache_clear_slot 2) (nl_aref_cache_clear_slot 3)
@@ -36692,9 +36715,63 @@ bytes are written into a fresh 8-byte buffer instead."
       (if (< byte-off 0) byte-off
         (seq (nl_aref_cache_store bufptr nb (+ (* target 4294967296) byte-off))
              byte-off)))
-    ;; Char index TARGET -> byte offset for a tag-5 Str, O(1) amortized
-    ;; for sequential/near-sequential access.  SX is the Sexp (any copy of
-    ;; it -- only its ptr/nb identify the cache row); NB is SX's byte
+    ;; The cursor handles adjacent accesses. On a long jump, build or reuse
+    ;; the offset of every 256th character up to TARGET. Each prefix is
+    ;; scanned once while its row stays resident. Rows share the cursor's
+    ;; invalidation points, but do not evict cursors or allocate Lisp objects.
+    ;; Row layout: buffer pointer, byte length, high-water checkpoint,
+    ;; external storage address, storage capacity in bytes.
+    (defun nl_str_checkpoint_offset (sx bufptr nb target)
+      (if (or (< nb 256) (> nb 2147483647)
+              (= (heap-read-u64 (data-addr nl_thread_parallel_ctx) 16) 1))
+          (nl_u8_cidx_byte_bounded_incl sx 0 nb 0 target)
+        (let* ((slot (nl_str_checkpoint_slot (mod (/ bufptr 8) 8)))
+               (need (* (+ (/ nb 256) 1) 4))
+               (capacity (heap-read-u64 slot 32))
+               (offsets (heap-read-u64 slot 24)))
+          (seq
+           (if (if (= (heap-read-u64 slot 0) bufptr)
+                   (= (heap-read-u64 slot 8) nb) 0)
+               0
+             (seq (ptr-write-u64 slot 0 bufptr)
+                  (ptr-write-u64 slot 8 nb)
+                  (ptr-write-u64 slot 16 0)))
+           (if (< capacity need)
+               (let* ((size (nl_align_up need 4096))
+                      (fresh (nl_os_alloc_chunk size)))
+                 (if (> fresh 0)
+                     (seq (if (= offsets 0) 0 (nl_os_free_chunk offsets capacity))
+                          (setq offsets fresh)
+                          (ptr-write-u64 slot 24 fresh)
+                          (ptr-write-u64 slot 32 size)
+                          (ptr-write-u64 slot 16 0))
+                   (setq offsets 0)))
+             0)
+           (if (= offsets 0)
+               (nl_u8_cidx_byte_bounded_incl sx 0 nb 0 target)
+             (let* ((wanted (/ target 256))
+                    (top (heap-read-u64 slot 16))
+                    (byte (if (= top 0) 0 (heap-read-u32 offsets (* top 4))))
+                    (next 0))
+               (seq
+                (while (if (< top wanted) (>= byte 0) 0)
+                  (seq (setq next (nl_u8_cidx_byte_bounded_incl
+                                   sx byte nb (* top 256) (* (+ top 1) 256)))
+                       (setq byte next)
+                       (if (< byte 0) 0
+                         (seq (setq top (+ top 1))
+                              (ptr-write-u32 offsets (* top 4) byte)))))
+                (ptr-write-u64 slot 16 top)
+                (if (< byte 0) -1
+                  (nl_u8_cidx_byte_bounded_incl
+                   sx (if (= wanted 0) 0 (heap-read-u32 offsets (* wanted 4)))
+                   nb (* wanted 256) target)))))))))
+    (defun nl_str_aref_checkpoint (sx bufptr nb target)
+      (let* ((offset (nl_str_checkpoint_offset sx bufptr nb target)))
+        (if (>= offset nb) -1 (nl_str_aref_commit bufptr nb target offset))))
+    ;; Char index TARGET -> byte offset for a tag-5 Str. Keep short walks
+    ;; on the cursor; long jumps use the checkpoint index. SX is the Sexp
+    ;; (any copy of it -- only ptr/nb identify the cache row); NB is SX's byte
     ;; length.  A cache miss (-1 from the lookup) is unambiguous -- unlike
     ;; a per-Sexp (0,0) seed, it can never be confused with a genuinely
     ;; validated char index 0 -- so TARGET=0 needs no special case: the
@@ -36704,18 +36781,26 @@ bytes are written into a fresh 8-byte buffer instead."
       (let* ((bufptr (heap-read-u64 sx 16))
              (packed (nl_aref_cache_lookup bufptr nb)))
         (if (< packed 0)
-            (nl_str_aref_commit bufptr nb target
-              (nl_u8_cidx_byte_bounded sx 0 nb 0 target))
+            (if (>= target 256)
+                (nl_str_aref_checkpoint sx bufptr nb target)
+              (nl_str_aref_commit bufptr nb target
+                (nl_u8_cidx_byte_bounded sx 0 nb 0 target)))
           (let* ((c-char (/ packed 4294967296)) (c-byte (mod packed 4294967296)))
             (if (= target c-char) (if (< c-byte nb) c-byte -1)
               (if (> target c-char)
-                  (nl_str_aref_commit bufptr nb target
-                    (nl_u8_cidx_byte_bounded sx c-byte nb c-char target))
-                (if (<= (- c-char target) target)
+                  (if (>= (- target c-char) 256)
+                      (nl_str_aref_checkpoint sx bufptr nb target)
                     (nl_str_aref_commit bufptr nb target
-                      (nl_u8_walk_back sx c-byte (- c-char target)))
-                  (nl_str_aref_commit bufptr nb target
-                    (nl_u8_cidx_byte_bounded sx 0 nb 0 target)))))))))
+                      (nl_u8_cidx_byte_bounded sx c-byte nb c-char target)))
+                (if (<= (- c-char target) target)
+                    (if (>= (- c-char target) 256)
+                        (nl_str_aref_checkpoint sx bufptr nb target)
+                      (nl_str_aref_commit bufptr nb target
+                        (nl_u8_walk_back sx c-byte (- c-char target))))
+                  (if (>= target 256)
+                      (nl_str_aref_checkpoint sx bufptr nb target)
+                    (nl_str_aref_commit bufptr nb target
+                      (nl_u8_cidx_byte_bounded sx 0 nb 0 target))))))))))
     ;; Same cache row, `substring''s inclusive semantics (TARGET may equal
     ;; the true char length -- one-past-the-end, a valid FROM/TO).
     (defun nl_str_sub_byte_off (sx nb target)
@@ -36723,7 +36808,11 @@ bytes are written into a fresh 8-byte buffer instead."
              (packed (nl_aref_cache_lookup bufptr nb)))
         (if (< packed 0)
             (nl_str_aref_commit bufptr nb target
-              (nl_u8_cidx_byte_bounded_incl sx 0 nb 0 target))
+              ;; A literal search can lose the cursor to another string.
+              ;; Reuse its checkpoints without rejecting the end offset.
+              (if (>= target 256)
+                  (nl_str_checkpoint_offset sx bufptr nb target)
+                (nl_u8_cidx_byte_bounded_incl sx 0 nb 0 target)))
           (let* ((c-char (/ packed 4294967296)) (c-byte (mod packed 4294967296)))
             (if (= target c-char) c-byte
               (if (> target c-char)
@@ -37940,16 +38029,31 @@ bytes are written into a fresh 8-byte buffer instead."
         (if (= patterns 0) 1
           (seq
            (ptr-write-u64 roots 80 3)
-           (let* ((matched (if (= patterns 3) 7 (wf_obarray_match_regexp_w roots env))))
+           (let* ((matched (if (= patterns 3) 7 (wf_obarray_match_regexp_w roots env)))
+                  (direct (ptr-read-u64 roots 200))
+                  (answer
+                   (if (and (= literal-hit 1) (/= direct 3))
+                       (let* ((fun (bf_commandp_resolve_w symbol env))
+                              (known (bf_commandp_common_w fun 3)))
+                         (if (/= known 0) known
+                           (bf_commandp_detail_w symbol fun (nl_vector_slot_word direct 0)
+                                                 (nl_vector_slot_word direct 1) env)))
+                     0)))
              (cond
               ((= matched 0) 1)
-              ((= matched 3) 0)
-              ((= (ptr-read-u64 roots 0) 3)
+              ((or (= matched 3) (= answer 3)) 0)
+              ;; A definitive commandp classification did not call Lisp,
+              ;; so it cannot invalidate the prepared regexp.
+              ((or (= answer 7) (= (ptr-read-u64 roots 0) 3))
                (let* ((name (ptr-read-u64 roots 80)))
                  (wf_obarray_complete_accept
                   (if (= name 3) (wf_obarray_completion_name_w (ptr-read-u64 roots 32) env) name)
                   roots 0 0)))
-              ((/= (wf_obarray_call (ptr-read-u64 roots 32) roots env kind 1) 0) 1)
+              ((/= (seq
+                     ;; A computed command can change the classifier's
+                     ;; metadata or completion settings.
+                     (ptr-write-u64 roots 200 3)
+                     (wf_obarray_call (ptr-read-u64 roots 32) roots env kind 1)) 0) 1)
               ((/= (wf_obarray_regexp_after_call roots env) 0) 1)
               ((= (ptr-read-u64 roots 24) 3) 0)
               (t
@@ -37960,7 +38064,7 @@ bytes are written into a fresh 8-byte buffer instead."
     (defun wf_obarray_complete_predicate_w (request env)
       (let* ((base (ptr-read-u64 268436288 0))
              (slot base) (end (+ base 16777216))
-             (mark (nl_root_mark env)) (roots (nl_root_frame env 25))
+             (mark (nl_root_mark env)) (roots (nl_root_frame env 26))
              (plan (nl_vector_slot_word request 3))
              (prefix (nl_vector_slot_word request 6))
              (kind 0) (status 0) (guarded 0) (cursor (alloc-bytes 24 8))
@@ -37968,6 +38072,11 @@ bytes are written into a fresh 8-byte buffer instead."
         (if (= roots 0) (seq (wf_bytecode_root_exhausted) 0)
           (seq
            (wf_mapcar_root_function roots (nl_vector_slot_word request 0))
+           (let* ((command (nl_vector_slot_word request 5)))
+             (ptr-write-u64 roots 200
+                            (if (and (= (nl_val_tag command) 8)
+                                     (= (nl_vector_length command) 2))
+                                command 3)))
            (ptr-write-u64 roots 184 prefix)
            (ptr-write-u64 roots 8 (nl_vector_slot_word request 1))
            ;; The fallback argv frame occupies slots 11 through 15.
@@ -40523,14 +40632,15 @@ bytes are written into a fresh 8-byte buffer instead."
     ;; Doc 215 builtin word ABI: bf_aset_unibyte_string_w returns the result WORD (0 = signal stashed); bf_aset_unibyte_string keeps the (rc, OUT) ABI.
     (defun bf_aset_unibyte_string_status (arr idx idx-slot val)
       (if (= (nl_word_tag64 val) 2)
-          (let* ((cp (nl_word_payload val)))
+          (let* ((cp (nl_word_payload val))
+                 (nb (bf_str_len arr)))
             (if (if (< cp 0) 1 (if (> cp 4194303) 1 0))
                 (bf_wrong_type_characterp val)
-              (if (if (< idx 0) 1 (if (< idx (bf_str_len arr)) 0 1))
+              (if (if (< idx 0) 1 (if (< idx nb) 0 1))
                   (bf_args_out_of_range arr idx-slot)
                 (if (> cp 255)
                     (seq (bf_aset_fixed_width_rejected_w 0) 1)
-                  (seq (nl_aref_cache_invalidate (bf_str_ptr arr))
+                  (seq (nl_aref_cache_invalidate (bf_str_ptr arr) nb)
                        (bf_aset_string_write_status arr idx val))))))
         (bf_wrong_type_characterp val)))
     (defun bf_aset_unibyte_string_w (arr idx idx-slot val _pad)
@@ -56591,6 +56701,7 @@ skipped and re-run once cl-preloaded has defined the base types."
      "\n;; --- GNU Emacs 31.1 nadvice.el ---\n"
      (nelisp-boot-image-provider 'nadvice)
      (nelisp-standalone--boot-trace 'nadvice)
+     "(with-eval-after-load 'rx (nlre--install-rx-cache))\n"
      ;; cl-macs.el l.3508 ran while nadvice was absent; apply its exact form now.
      "\n;; --- GNU Emacs 31.1 cl-macs.el: pcase advice (needs nadvice) ---\n"
      (let* ((a (string-search "(when (fboundp 'advice-add)           ;Not available during bootstrap." text))
@@ -80344,8 +80455,13 @@ retains the checkout default. Application outputs still go to OUTPUT."
               (if (= b (m5_rx_w pp (+ apc 1))) 1
                 (if (= b (m5_rx_w pp (+ apc 2))) 1
                   (if (>= b 128)
-                      (if (= (m5_rx_w pp (+ apc 1)) 107) -1
-                        (if (= (m5_rx_w pp (+ apc 1)) 115) -1 0))
+                      ;; Only KELVIN SIGN and LONG S can fold to these
+                      ;; literals. Check their lead byte in the decline arm.
+                      (if (= (m5_rx_w pp (+ apc 1)) 107)
+                          (if (= b 226) -1 0)
+                        (if (= (m5_rx_w pp (+ apc 1)) 115)
+                            (if (= b 197) -1 0)
+                          0))
                     0)))
             (if (= op 3) (if (= b 10) 0 (if (>= b 128) -1 1))
               (if (>= b 128)
@@ -80641,6 +80757,24 @@ retains the checkout default. Application outputs still go to OUTPUT."
                                                                         (setq pc (+ pc 4))))))))
                                                        (setq res -2))))))))))))))))))))))))
          res)))
+    ;; Exact wide literal on a multibyte snapshot. A valid leading byte
+    ;; cannot start inside another character, so compare the bytes directly.
+    ;; Its raw bytes start after the 37-word header and one opcode word.
+    (defun m5_rx_exact (pp plen tp start sb lb capw r data)
+      (let* ((bytes (- plen 152))
+             (found (if (<= bytes 0) -2
+                      (m5_string_search_bytes tp (+ pp 152) bytes sb (- lb bytes)))))
+        (if (< found 0) -1
+          (let* ((cs (if (= data 0) (+ start (nl_gb_leads tp sb found))
+                       (nl_gb_b2c r data found))))
+            (if (= capw 3) cs
+              (let* ((ce (+ cs (nl_gb_leads tp found (+ found bytes))))
+                     (header (nl_word_payload capw)))
+                (if (> ce 1073741823) -2
+                  (seq (wf_dirty_fx_vector_header (ptr-read-u64 header 0))
+                       (ptr-write-u64 header 8 (nl_imm_int cs))
+                       (ptr-write-u64 header 16 (nl_imm_int ce))
+                       (+ (* cs 2147483648) ce)))))))))
     ;; PROG hay START LIMIT FLAGS(1 = only at START) CAPVEC SCRATCH; see above.
     ;; Negative LIM encodes one less than the negated backward start bound.
     ;; START remains the upper limit on how far a match may consume.
@@ -80696,16 +80830,20 @@ retains the checkout default. Application outputs still go to OUTPUT."
                                     (if (> lb hnb) -2
                                       (seq
                                        (if (= data 0) 0 (nl_gb_cache r start sb))
-                                       (if (if (= (logand pflags 1536) 0) 0
+                                       ;; Share the forward scan dispatch for bits 512, 1024 and 4096.
+                                       (if (if (= (logand pflags 5632) 0) 0
                                              (if (and (< lower 0) (= (logand flags 1) 0))
                                                  (if (/= (logand pflags 512) 0)
                                                      (let* ((first (m5_rx_next_high tp sb lb)))
                                                        ;; All skipped bytes are ASCII.
                                                        (seq (setq start (+ start (- first sb)))
                                                             (setq sb first) 0))
-                                                   (and (/= r 0) (>= (- lb sb) 32)))
+                                                   (if (/= (logand pflags 4096) 0) 1
+                                                     (and (/= r 0) (>= (- lb sb) 32))))
                                                0))
-                                           (m5_rx_scan_buffer pp tp hnb start sb lb flags capw sc r data huni)
+                                           (if (/= (logand pflags 4096) 0)
+                                               (m5_rx_exact pp (m5_strlen prog) tp start sb lb capw r data)
+                                             (m5_rx_scan_buffer pp tp hnb start sb lb flags capw sc r data huni))
                                          (m5_rx_scan pp tp hnb start sb
                                                      (if (>= lower 0) sb lb)
                                                      flags capw sc

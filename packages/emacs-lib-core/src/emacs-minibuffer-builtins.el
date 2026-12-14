@@ -256,14 +256,18 @@ primitive to distinguish standalone execution from host Emacs."
                               (and completion-regexp-list
                                    (emacs-minibuffer-builtins--obarray-regexp-plan))
                               'emacs-minibuffer-builtins--obarray-regexp-plan
-                              (when (and (null completion-regexp-list)
-                                         (byte-code-function-p predicate))
+                              (cond
+                               (commandp-subr
+                                (vector nelisp--command-implementation-specs
+                                        nelisp--commandp-keys))
+                               ((and (null completion-regexp-list)
+                                     (byte-code-function-p predicate))
                                 (let ((function (symbol-function 'commandp)))
                                   (when (and (subrp function)
                                              (equal (subr-name function) "commandp"))
                                     (vector 'commandp function
                                             'nelisp--command-implementation-specs
-                                            'nelisp--commandp-keys))))
+                                            'nelisp--commandp-keys)))))
                               (and (> length 0) string))))
            (t 1)))
          (stop (make-symbol "completion-stop"))

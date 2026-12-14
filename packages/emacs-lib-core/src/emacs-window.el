@@ -670,6 +670,9 @@ splitting an internal window."
       ;; then recenter each at its own body height, including inactive leaves.
       (setf (emacs-window-point new-leaf) (emacs-window-point source)
             (emacs-window-start new-leaf) (emacs-window-start source))
+      (let ((margins (emacs-window--margins source)))
+        (when margins
+          (emacs-window--set-margins new-leaf (car margins) (cdr margins))))
       ;; resize the original
       (emacs-window--resize-tree win
                                  (if vertical (emacs-window-total-cols win) old-sz)
@@ -869,15 +872,45 @@ each split's total dimension equally among its children."
 
 ;;; C. size / position
 
+(defun emacs-window--margins (window)
+  "Return the stored margin pair of WINDOW, or nil."
+  (cdr (assq 'emacs-window--margins (emacs-window-parameters window))))
+
+(defun emacs-window--set-margins (window left right)
+  "Set validated margin widths LEFT and RIGHT in WINDOW if they fit."
+  (let* ((parameters (emacs-window-parameters window))
+         (entry (assq 'emacs-window--margins parameters))
+         (old (cdr entry))
+         (left (and left (> left 0) left))
+         (right (and right (> right 0) right)))
+    (when (and (or (not (eql left (car old))) (not (eql right (cdr old))))
+               (<= (+ (or left 0) (or right 0))
+                   (- (emacs-window-total-cols window) emacs-window--min-cols)))
+      ;; Window configurations can share the old parameter list.
+      (let ((rest (if entry (remq entry parameters) parameters)))
+        (setf (emacs-window-parameters window)
+              (if (or left right)
+                  (cons (cons 'emacs-window--margins (cons left right)) rest)
+                rest)))
+      t)))
+
+(defun emacs-window--text-cols (window)
+  "Return WINDOW's text width in columns, including the continuation cell."
+  (let ((columns (emacs-window-total-cols window))
+        (margins (emacs-window--margins window)))
+    (if margins
+        (max 1 (- columns (or (car margins) 0) (or (cdr margins) 0)))
+      columns)))
+
 (defun emacs-window-window-width (&optional window pixelwise)
-  "Return the width of WINDOW, in columns or pseudo-pixels.
+  "Return the text width of WINDOW, in columns or pseudo-pixels.
 WINDOW defaults to the selected window.  A `remap' PIXELWISE request is
 accepted for compatibility and uses the same column width because this
 substrate has no face-remapping metrics; other non-nil values use the
 runtime's fixed pseudo-pixel column width."
   (let ((w (emacs-window-get-window window)))
     (emacs-window--check-live w)
-    (let ((cols (emacs-window-total-cols w)))
+    (let ((cols (emacs-window--text-cols w)))
       (if (and pixelwise (not (eq pixelwise 'remap)))
           (* cols emacs-window--pixel-col-px)
         cols))))
@@ -889,8 +922,10 @@ runtime's fixed pseudo-pixel column width."
     (emacs-window-total-lines w)))
 
 (defun emacs-window-window-pixel-width (&optional window)
-  "Return a pseudo pixel width derived from `window-width'."
-  (* (emacs-window-window-width window) emacs-window--pixel-col-px))
+  "Return WINDOW's total width in pseudo pixels."
+  (let ((w (emacs-window-get-window window)))
+    (emacs-window--check-live w)
+    (* (emacs-window-total-cols w) emacs-window--pixel-col-px)))
 
 (defun emacs-window-window-pixel-height (&optional window)
   "Return a pseudo pixel height derived from `window-height'."
@@ -1055,11 +1090,12 @@ WINDOW (or its first sibling-donor) below its configured minimum."
     (concat open name close)))
 
 (defun emacs-window-set-window-buffer (window buffer-or-name &optional
-                                              _keep-margins)
+                                              keep-margins)
   "Set WINDOW to display BUFFER-OR-NAME.
 
 WINDOW may be nil = selected window.  BUFFER-OR-NAME may be a live
-compatibility buffer, a native buffer, or the name of either."
+compatibility buffer, a native buffer, or the name of either.
+Non-nil KEEP-MARGINS preserves WINDOW's current margins."
   (let ((w (emacs-window-get-window window))
         (b (cond
             ((nelisp-ec-buffer-p buffer-or-name) buffer-or-name)
@@ -1104,6 +1140,7 @@ compatibility buffer, a native buffer, or the name of either."
                                      (nelisp-ec-buffer-point b)
                                    (with-current-buffer b (point)))
           (emacs-window-start  w) 1)
+    (unless keep-margins (emacs-window--apply-buffer-margins w b))
     nil))
 
 (defun emacs-window-set-window-point (window pos)
@@ -1365,7 +1402,7 @@ and exclude enabled decorations. PARTIALLY returns realized coordinates."
                     (or pos (if (eq w (emacs-window-selected-window)) (point)
                               (emacs-window-point w)))))
                (text (buffer-substring-no-properties start high))
-               (width (max 1 (emacs-window-total-cols w)))
+               (width (max 1 (emacs-window--text-cols w)))
                (height (max 1 (- (emacs-window-total-lines w)
                                  (emacs-window--decoration-lines w t))))
                (row 0) (column 0) (index 0)
@@ -1882,6 +1919,26 @@ help/completion/popup workflow."
   (if (nelisp-ec-buffer-p buffer)
       (nelisp-ec-with-current-buffer buffer (symbol-value variable))
     (with-current-buffer buffer (symbol-value variable))))
+
+(defun emacs-window--apply-buffer-margins (window buffer)
+  "Install BUFFER's margin widths in WINDOW."
+  (let ((left (emacs-window--buffer-value buffer 'left-margin-width))
+        (right (emacs-window--buffer-value buffer 'right-margin-width)))
+    (when (or (and left (> left 0)) (and right (> right 0))
+              (emacs-window--margins window))
+      (emacs-window--set-margins window left right))))
+
+(defun emacs-window--tab-line-rows (window)
+  "Return the number of tab-line rows in live WINDOW."
+  (let ((format (cdr (assq 'tab-line-format (emacs-window-parameters window)))))
+    (if (and (> (emacs-window-total-lines window) 2)
+             (not (eq format 'none))
+             (or format
+                 (emacs-window--buffer-value (emacs-window-buffer window)
+                                             'tab-line-format))
+             (not (eq window (minibuffer-window))))
+        1
+      0)))
 
 (defun emacs-window--axis-size (window horizontal)
   (if horizontal (emacs-window-total-cols window)

@@ -14,3 +14,7 @@
 (wide-buffer-backward 4103 4107)
 (line-prefix ((15 "one") (27 "two")))
 (wide-fold-prefix 65 "second")
+(wide-exact-before-bound nil 1 1026 1031)
+(wide-exact-at-bound 1031 "日本😀 /" 1026 1031)
+(wide-exact-narrow 1031 1031)
+(wide-exact-after-edit 1038 "日本😀 /")

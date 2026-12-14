@@ -4919,6 +4919,11 @@ configuration, all of which are part of the key.")
 
 (defvar emacs-redisplay--pixel-font-cache-key nil)
 (defvar emacs-redisplay--pixel-font-cache-config-change-count 0)
+(defvar emacs-redisplay--pixel-ascii-font-at-cache (make-hash-table :test 'equal))
+(defconst emacs-redisplay--pixel-ascii-font-at-miss
+  (make-symbol "pixel-ascii-font-at-miss"))
+(defconst emacs-redisplay--pixel-ascii-font-at-no-result
+  (make-symbol "pixel-ascii-font-at-no-result"))
 
 (defun emacs-redisplay--measure-pixel-font (char &optional face buffer)
   "Return (ADVANCE . FAMILY) for CHAR from the active realized GUI font.
@@ -4953,6 +4958,7 @@ memoized per face generation and font configuration."
                         default-monospace)))
       (unless (equal config emacs-redisplay--pixel-font-cache-key)
         (clrhash emacs-redisplay--pixel-font-cache)
+        (clrhash emacs-redisplay--pixel-ascii-font-at-cache)
         (setq emacs-redisplay--pixel-font-cache-key config
               emacs-redisplay--pixel-font-cache-config-change-count
               (1+ emacs-redisplay--pixel-font-cache-config-change-count)))
@@ -4988,6 +4994,36 @@ memoized per face generation and font configuration."
             (puthash key value emacs-redisplay--pixel-font-cache)
             value))))))
 
+(defun emacs-redisplay--measure-ascii-font-at (char family size frame)
+  "Return cached numeric `font-at' metrics for printable ASCII CHAR.
+The STRING form ignores face appearance.  FAMILY is the ambient renderer
+family that the nested `font-at' call actually observes."
+  (let* ((key (list family size char frame
+                    (and (boundp 'nelisp-gui-pango--font-weight)
+                         nelisp-gui-pango--font-weight)
+                    (and (boundp 'nelisp-gui-pango--font-style)
+                         nelisp-gui-pango--font-style)))
+         (cached (gethash key emacs-redisplay--pixel-ascii-font-at-cache
+                          emacs-redisplay--pixel-ascii-font-at-miss)))
+    (if (not (eq cached emacs-redisplay--pixel-ascii-font-at-miss))
+        (unless (eq cached emacs-redisplay--pixel-ascii-font-at-no-result)
+          cached)
+      (let* ((font (emacs-redisplay--trace-builder-time 0
+                     (font-at 0 nil (string char))))
+             (advance (and font (font-get font :advance)))
+             (actual-family (and font (font-get font :family)))
+             (value (if (and (numberp advance) (> advance 0)
+                             (stringp actual-family))
+                        (cons advance actual-family)
+                      emacs-redisplay--pixel-ascii-font-at-no-result)))
+        ;; This table owns only numeric metrics and keeps its size bounded.
+        (when (>= (hash-table-count emacs-redisplay--pixel-ascii-font-at-cache)
+                  1024)
+          (clrhash emacs-redisplay--pixel-ascii-font-at-cache))
+        (puthash key value emacs-redisplay--pixel-ascii-font-at-cache)
+        (unless (eq value emacs-redisplay--pixel-ascii-font-at-no-result)
+          value)))))
+
 (defun emacs-redisplay--cjk-character-p (char)
   "Return non-nil for CJK and fullwidth characters handled by the GUI fallback."
   (and (integerp char)
@@ -4997,6 +5033,65 @@ memoized per face generation and font configuration."
            (<= #x4e00 char #x9fff) (<= #xac00 char #xd7af)
            (<= #xf900 char #xfaff) (<= #xff01 char #xffef)
            (<= #x20000 char #x323af))))
+
+(defun emacs-redisplay--cjk-face-default-font-attributes-p
+    (face-plist face-height frame renderer-family)
+  "Whether FACE-PLIST changes only appearance from the default font.
+RENDERER-FAMILY is captured before temporarily binding the Pango font.
+FACE-HEIGHT is the live height when the resolved plist omits it."
+  (let ((attributes '(:family :height :weight :slant :width :foundry
+                      :font :fontset))
+        (default-plist nil) (default-ready nil))
+    (catch 'different
+      ;; Resolve default only when this face has a resolved font attribute.
+      ;; A colour/decor-only face has no such entries and uses no default
+      ;; attribute queries here.
+      (dolist (attribute attributes)
+        (let ((value (plist-get face-plist attribute)))
+          (unless (or (null value)
+                      (memq value '(unspecified unspecified-fg unspecified-bg)))
+            (unless default-ready
+              (setq default-plist
+                    (emacs-redisplay--face-resolve-spec 'default 0 nil)
+                    default-ready t))
+            (let ((default-value (plist-get default-plist attribute)))
+              (when (memq default-value
+                          '(unspecified unspecified-fg unspecified-bg))
+                (setq default-value nil))
+              (when (and (null default-value) (eq attribute :family))
+                (setq default-value renderer-family))
+              (when (and (null default-value) (eq attribute :height)
+                         (fboundp 'face-attribute))
+                (setq default-value
+                      (let ((value (condition-case nil
+                                       (face-attribute 'default :height frame nil)
+                                     (error 'unspecified))))
+                        (unless (memq value '(unspecified unspecified-fg
+                                              unspecified-bg))
+                          value))))
+              (unless (equal value default-value)
+                (throw 'different nil))))))
+      ;; The resolver can omit an unspecified live height while the native
+      ;; face API has a realized value. Compare it only when one exists.
+      (when (and face-height (not (plist-member face-plist :height)))
+        (unless default-ready
+          (setq default-plist
+                (emacs-redisplay--face-resolve-spec 'default 0 nil)
+                default-ready t))
+        (let ((default-height (plist-get default-plist :height)))
+          (when (memq default-height '(unspecified unspecified-fg unspecified-bg))
+            (setq default-height nil))
+          (when (null default-height)
+            (setq default-height
+                  (let ((value (condition-case nil
+                                   (face-attribute 'default :height frame nil)
+                                 (error 'unspecified))))
+                    (unless (memq value '(unspecified unspecified-fg
+                                          unspecified-bg))
+                      value))))
+          (unless (equal face-height default-height)
+            (throw 'different nil))))
+      t)))
 
 (defun emacs-redisplay--measure-cjk-pixel-font (char)
   "Return CHAR's configured CJK fallback metric, or nil when unavailable."
@@ -5048,6 +5143,7 @@ memoized per face generation and font configuration."
                (error nil)))
     (condition-case nil
         (let* ((frame (selected-frame))
+               (renderer-family nelisp-gui-pango-font)
                (face-plist (and face
                                 (emacs-redisplay--face-resolve-spec face 0 nil)))
                (face-family
@@ -5099,11 +5195,16 @@ memoized per face generation and font configuration."
                (cjk-character-p
                 (and (>= char #x2e80)
                      (emacs-redisplay--cjk-character-p char)))
+               (ascii-character-p
+                (and (integerp char) (<= ?\s char) (<= char ?~)))
                (font-at-result
                 (and (not face-advance) (not styled) (= size renderer-size)
                      (equal requested-family nelisp-gui-pango-font)
-                     (emacs-redisplay--trace-builder-time 0
-                       (font-at 0 nil (string char)))))
+                     (if ascii-character-p
+                         (emacs-redisplay--measure-ascii-font-at
+                          char renderer-family size frame)
+                       (emacs-redisplay--trace-builder-time 0
+                         (font-at 0 nil (string char))))))
                (font (and font-at-result
                           (or (not cjk-character-p)
                               (equal (font-get font-at-result :family)
@@ -5123,18 +5224,26 @@ memoized per face generation and font configuration."
                (cjk-metric
                 (and cjk-character-p
                      (= size renderer-size)
+                     (not face-advance) (not styled)
                      (or fontset-family
                          (and (null font)
-                              (or (null face) (eq face 'default))))
-                     (not face-advance) (not styled)
+                              (or (null face) (eq face 'default)
+                                  (and (equal requested-family renderer-family)
+                                       (emacs-redisplay--cjk-face-default-font-attributes-p
+                                        face-plist face-height frame
+                                        renderer-family)))))
                      (emacs-redisplay--measure-cjk-pixel-font char)))
                (advance (or face-advance
                             (and fontset-family (car-safe cjk-metric))
-                            (and font (font-get font :advance))
+                            (and font (if ascii-character-p
+                                          (car-safe font)
+                                        (font-get font :advance)))
                             (car-safe cjk-metric)))
                (family (or (and face-advance requested-family)
                            (and fontset-family (cdr-safe cjk-metric))
-                           (and font (font-get font :family))
+                           (and font (if ascii-character-p
+                                         (cdr-safe font)
+                                       (font-get font :family)))
                            (cdr-safe cjk-metric))))
           (and (numberp advance) (> advance 0)
                (stringp family)
@@ -8594,7 +8703,7 @@ face registry) must invoke
             (or (if standard (buffer-local-value 'truncate-lines buffer)
                   emacs-redisplay-truncate-lines)
                 (emacs-redisplay--truncate-partial-width-p
-                 window width))))
+                 window (emacs-window-total-cols window)))))
          (emacs-redisplay-word-wrap
           (if standard (buffer-local-value 'word-wrap buffer)
             emacs-redisplay-word-wrap))

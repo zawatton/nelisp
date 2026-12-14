@@ -1,0 +1,20 @@
+;;; ir-r4r-row.el --- Regexp-filtered command completions -*- lexical-binding: t; -*-
+
+(defun selfgate-r4r (n)
+  "Measure the initial obarray's regexp-filtered command completions."
+  (let ((completion-regexp-list '("forw"))
+        (completion-ignore-case nil)
+        (case-fold-search nil)
+        expected)
+    (mapatoms (lambda (symbol)
+                (when (and (string-search "forw" (symbol-name symbol))
+                           (commandp symbol))
+                  (push (symbol-name symbol) expected))))
+    (unless (member "forward-word" expected)
+      (error "R4r fixture has no forward-word command"))
+    (setq expected (sort expected #'string<))
+    (dotimes (_ (1+ n))
+      (setq selfgate-sink (all-completions "" obarray #'commandp)))
+    (unless (equal expected (sort selfgate-sink #'string<))
+      (error "R4r returned the wrong commands"))
+    (princ "IR-ROW-COMPLETE\n")))

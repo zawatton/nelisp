@@ -294,6 +294,9 @@ charset, width-table and default-coding operations.")
           (with-current-buffer log (kill-local-variable 'default-directory))
           (kill-buffer log)))))
   (nemacs-runtime-dump--warm-batch-fx)
+  ;; Late registrations can reuse the decoded row text after restore.
+  (when (and (boundp 'nelisp-nc--table) (fboundp 'nelisp-nc--unpack-table))
+    (nelisp-nc--unpack-table))
   ;; Bootstrap may publish a compiled case table reader after the prelude.
   (setq nelisp--compare-case-table-owner (symbol-function 'current-case-table)
         nelisp--compare-case-cache nil)
@@ -304,7 +307,17 @@ charset, width-table and default-coding operations.")
     (dolist (range (cdr spec))
       (emacs-cc-charset--prepare-width-scan
        (car spec) (car range) (cdr range))))
-  (nemacs-runtime-dump-reinit--record-load-path root))
+  (prog1 (nemacs-runtime-dump-reinit--record-load-path root)
+    (when (and (boundp 'text-mode-syntax-table)
+               (fboundp 'nelisp--char-table-epoch)
+               (fboundp 'emacs-font-lock-builtins--no-syntax-delimiters-p))
+      (let ((safe (emacs-font-lock-builtins--no-syntax-delimiters-p
+                   text-mode-syntax-table)))
+        ;; The Lisp epoch is saved in the dump. The native epoch starts
+        ;; at zero in a fresh reader and invalidates this entry on writes.
+        (setq emacs-font-lock-builtins--syntax-delimiter-cache
+              (cons text-mode-syntax-table
+                    (cons nelisp--chartab-lisp-epoch safe)))))))
 
 (defun nemacs-runtime-dump-reinit--record-load-path (root)
   "Record the baked load path and its relocation matches for ROOT."

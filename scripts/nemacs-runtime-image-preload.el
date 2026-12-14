@@ -423,6 +423,10 @@ bootstrap, ahead of the bundled mode definitions that create abbrev tables."
   (load (concat repo-root "/scripts/nemacs-runtime-frame-tab-preload.el")
         nil 'no-message t t)
   (nemacs-runtime-image-preload--install-daily-driver-core)
+  ;; The bootstrap can replay rx's definitions and feature as data,
+  ;; bypassing the normal after-load callback used by a bare reader.
+  (when (featurep 'rx)
+    (nlre--install-rx-cache))
   ;; The GUI image later loads GNU's Windows-specific standard filename
   ;; converter while expanding `files.el'. Load the genuine stock libraries
   ;; now, after the NeLisp base exists and before GNU consumers are loaded.
@@ -514,6 +518,12 @@ bootstrap, ahead of the bundled mode definitions that create abbrev tables."
   (custom-reevaluate-setting 'comment-column)
   (advice-add 'substitute-command-keys :around
               #'emacs-keymap-builtins--substitute-command-keys)
+  (when (fboundp 'nelisp--char-table-epoch)
+    (setq emacs-font-lock-builtins--default-syntactic-fontifier
+          (symbol-function 'font-lock-default-fontify-syntactically))
+    (add-hook 'text-mode-hook
+              #'emacs-font-lock-builtins--enable-text-syntax-shortcut))
+  (add-hook 'org-mode-hook #'emacs-font-lock-builtins--enable-org-syntax-cache)
   (nemacs-runtime-image-preload--reassert-process-bridge)
   (emacs-command-loop-builtins--register-command-specs)
   (nemacs-runtime-image-preload--retry-stale-fx)

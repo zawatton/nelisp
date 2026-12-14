@@ -1945,8 +1945,11 @@ the compatibility path, which preserves its GNU error data and sidecar rules."
   (if more
       (signal 'wrong-number-of-arguments
               (list 'text-properties-at (+ 2 (length more))))
-    (emacs-buffer-builtins--text-properties-at-around
-     #'emacs-buffer-builtins--native-text-properties-at position object)))
+    (let ((plist (emacs-buffer-builtins--text-properties-at-around
+                  #'emacs-buffer-builtins--native-text-properties-at position object)))
+      (when (and plist (not (stringp object)))
+        (nelisp--syntax-expose-buffer (or object nelisp--current-buffer)))
+      plist)))
 
 (when (and (fboundp 'nelisp--buffer-multibyte-p)
            (fboundp 'text-properties-at))
@@ -2294,6 +2297,43 @@ BACKWARD selects the previous boundary.  Compare values using `eq'."
     "Return the previous change of PROP, considering overlays and text properties."
     (emacs-buffer-builtins--single-char-property-change
      pos prop object limit t)))
+
+(defvar emacs-buffer-builtins--syntax-property-query-cache nil
+  "Last negative whole-buffer syntax property query and its validation state.")
+
+(defun emacs-buffer-builtins--syntax-property-query-around
+    (find start end prop value &optional object)
+  "Reuse a negative FIND result for repeated whole-buffer syntax queries."
+  (if (and (eq prop 'syntax-table) (null value) (null object)
+           (integerp start) (integerp end)
+           (null default-text-properties)
+           (not (or (assq 'syntax-table char-property-alias-alist)
+                    (assq 'category char-property-alias-alist)))
+           (null (get nil 'syntax-table))
+           (= start (point-min)) (= end (point-max)))
+      (let* ((buffer (current-buffer))
+             (tick (buffer-modified-tick))
+             (cached emacs-buffer-builtins--syntax-property-query-cache))
+        (if (and cached (eq buffer (aref cached 0))
+                 (= tick (aref cached 1))
+                 (= start (aref cached 2)) (= end (aref cached 3)))
+            (cond
+             ((eq (aref cached 4) 'plain) nil)
+             ((eq (aref cached 4) 'category)
+              (funcall find start end prop value))
+             ;; A category can acquire syntax via its symbol plist without
+             ;; changing the buffer tick. Check for categories on the first
+             ;; reuse, when another whole-buffer search would run anyway.
+             ((funcall find start end 'category nil)
+              (aset cached 4 'category)
+              (funcall find start end prop value))
+             (t (aset cached 4 'plain) nil))
+          (let ((result (funcall find start end prop value)))
+            (unless result
+              (setq emacs-buffer-builtins--syntax-property-query-cache
+                    (vector buffer tick start end nil)))
+            result)))
+    (funcall find start end prop value object)))
 
 (when (emacs-buffer-builtins--install-function-p 'text-property-not-all)
   (defun text-property-not-all (start end prop value &optional object)
