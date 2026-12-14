@@ -1,0 +1,5 @@
+(:throw (:value (:extra)) (:inner :middle :outer) :outside)
+(:signal (error :value (:extra)) (:inner :middle :outer) :outside)
+(:backtrace ((t par-vm-unwind-inner :backtrace :value :extra) (t par-vm-unwind-mid :backtrace) (t par-vm-unwind-outer :backtrace)) (:inner :middle :outer) :outside)
+(:list ((tail) head :end) (nil nil :end) (wrong-type-argument listp 7))
+(:depth :returned (error "Lisp nesting exceeds `max-lisp-eval-depth'") :returned)

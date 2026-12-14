@@ -207,3 +207,10 @@ jlt	1	22809166	window
 jlo	1	1076458337	window
 indreg	1	3214257081	verify
 indreg2x	1	5361072462	verify
+
+# Bytecode VM workloads on r135 (755ad5c70), Callgrind 3.24.0, CPU 13.
+vm-mexp	500	978634	verify
+vm-bcall	20000	1758	verify
+vm-fxcall	20000	1371	verify
+vm-special	20000	675	verify
+vm-unwind	2000	12001	verify

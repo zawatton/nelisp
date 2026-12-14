@@ -28018,7 +28018,7 @@ bytes are written into a fresh 8-byte buffer instead."
                              (wf_bytecode_w_function target mem (+ fi 1) argc env
                                                      (+ mem (* fi 8)) 0 0)
                            (if (= ttag 23)
-                               (wf_bytecode_w_call_words env fw mem fi argc target ttag)
+                               (wf_bytecode_w_call_words env fw mem fi argc target 23)
                            (let* ((direct (nl_directcall_invoke target fw
                                                                (+ mem (* (+ fi 1) 8)) argc env
                                                                (+ mem (* fi 8))))
@@ -29173,8 +29173,8 @@ bytes are written into a fresh 8-byte buffer instead."
       ;; LAST-* cache state, FAILED, the rooted frame fields, or BACK.
       ;; These leaves never run arbitrary Lisp, and none allocates except the lean
       ;; varbind arm (only when wf_bytecode_w_lean_bind spills a full record array), the
-      ;; Bcons/Blist1 constructor arms (one cell via wf_bytecode_w_cons2; allocation is not
-      ;; a GC point) and the w1f text
+      ;; Bcons/Blist1..4 constructor arms (cells via wf_bytecode_w_cons2 and
+      ;; wf_bytecode_w_list; allocation is not a GC point) and the w1f text
       ;; arms (raw 79-82: one string via wf_bytecode_w_text_op). The stage 2a arms
       ;; (raw 75, 155, 157, 159, 160, 161, 164) neither allocate nor reach a GC point: they read, or
       ;; write existing cells, only after a bounded read-only walk, and decline before any write. Rejecting an opcode
@@ -29411,7 +29411,7 @@ bytes are written into a fresh 8-byte buffer instead."
                                                                  (cond
                                                                   ((= kind 23)
                                                                    (wf_bytecode_w_call_words
-                                                                    env fw mem fi argc func kind))
+                                                                    env fw mem fi argc func 23))
                                                                   ((and (= kind 20) (<= argc 3))
                                                                    (wf_bytecode_call_boxed_subr
                                                                     env mem fi argc cell fw func))
@@ -29683,39 +29683,18 @@ bytes are written into a fresh 8-byte buffer instead."
                                                                         top
                                                                         56
                                                                         3)
-                                                                       (if
-                                                                           (>
-                                                                            stk
-                                                                            3)
-                                                                           (let*
-                                                                               ((slot
-                                                                                 (+
-                                                                                  top
-                                                                                  64))
-                                                                                (end
-                                                                                 (+
-                                                                                  top
-                                                                                  (+
-                                                                                   32
-                                                                                   (*
-                                                                                    (+
-                                                                                     stk
-                                                                                     1)
-                                                                                    8)))))
-                                                                             (while
-                                                                                 (<
-                                                                                  slot
-                                                                                  end)
-                                                                               (seq
-                                                                                (ptr-write-u64
-                                                                                 slot
-                                                                                 0
-                                                                                 3)
-                                                                                (setq
-                                                                                 slot
-                                                                                 (+
-                                                                                  slot
-                                                                                  8)))))
+                                                                       ;; The final group may reach the footer, which
+                                                                       ;; is overwritten below before any callout.
+                                                                       ;; All scanned operand slots still start as nil.
+                                                                       (if (> stk 3)
+                                                                           (let* ((slot (+ top 64))
+                                                                                  (end (+ top (+ 40 (shl stk 3)))))
+                                                                             (while (< slot end)
+                                                                               (seq (ptr-write-u64 slot 0 3)
+                                                                                    (ptr-write-u64 slot 8 3)
+                                                                                    (ptr-write-u64 slot 16 3)
+                                                                                    (ptr-write-u64 slot 24 3)
+                                                                                    (setq slot (+ slot 32)))))
                                                                          0)
                                                                        (ptr-write-u64
                                                                         (data-addr
@@ -30241,60 +30220,50 @@ bytes are written into a fresh 8-byte buffer instead."
                                                0)
                                              (setq pc (+ pc 1)))
                                           (setq go 0)))))))
-                                    ((or (= raw 61) (= raw 63) (= raw 58) (= raw 57) (= raw 59) (= raw 60))
-                                     ;; dynbind: raw 58 (Bconsp) is the same unary shape as Bnot (63).
-                                     (if (< sp (if (= raw 61) 2 1))
-                                         (setq go 0)
-                                       (seq
-                                        (setq a
-                                              (heap-read-u64 mem
-                                                             (* (- sp 1) 8)))
-                                        (setq b (- sp (if (= raw 61) 2 1)))
-                                        (if
-                                            (and (= raw 61)
-                                                 (or
-                                                  (= (wf_bytecode_w_tag a)
-                                                     19)
-                                                  (=
-                                                   (wf_bytecode_w_tag
-                                                    (heap-read-u64 mem
-                                                                   (* b 8)))
-                                                   19)))
-                                            (setq go 0)
-                                          (seq
-                                           (setq word
-                                                 (if (= raw 61)
-                                                     (if
-                                                         (=
-                                                          (wf_bytecode_w_eqw
-                                                           (heap-read-u64
-                                                            mem (* b 8))
-                                                           a)
-                                                          1)
-                                                         7
-                                                       3)
-                                                   (if (= raw 63)
-                                                       (if
-                                                           (=
-                                                            (wf_bytecode_w_nilp
-                                                             a)
-                                                            1)
-                                                           7
-                                                         3)
-                                                     (if (= raw 58)
-                                                         (if (= (wf_bytecode_w_consp a) 1) 7 3)
-                                                       ;; dynbind: symbolp (57), stringp (59), listp (60) on the word's tag, as
-                                                       ;; `wf_bytecode_predicate' tests it; a positioned symbol (tag 19) declines.
-                                                       (let* ((tg (wf_bytecode_w_tag a)))
-                                                         (if (= raw 57)
-                                                             (if (or (= tg 0) (= tg 1) (= tg 4) (= tg 16)) 7 (if (= tg 19) -1 3))
-                                                           (if (= raw 59)
-                                                               (if (or (= tg 5) (= tg 6) (= tg 14) (= tg 15)) 7 3)
-                                                             (if (or (= tg 0) (= tg 7)) 7 3))))))))
-                                             (if (= word -1) (setq go 0)
-                                               (seq (ptr-write-u64 mem (* b 8) word)
-                                                    (setq sp (+ b 1))
-                                                    (setq pc (+ pc 1)))))))))
+                                    ((= raw 61)
+                                     ;; GNU Beq compares two object words. For a
+                                     ;; nonidentical pair, use the existing
+                                     ;; representation-aware comparison. Positioned
+                                     ;; symbols still go through full dispatch.
+                                     (if (< sp 2) (setq go 0)
+                                       (let* ((slot (+ mem (shl (- sp 2) 3)))
+                                              (left (ptr-read-u64 slot 0))
+                                              (right (ptr-read-u64 slot 8)))
+                                         (if (= left right)
+                                             (seq (ptr-write-u64 slot 0 7)
+                                                  (setq sp (- sp 1))
+                                                  (setq pc (+ pc 1)))
+                                           (if (and (= (logand left 1) 1) (= (logand right 1) 1))
+                                               (seq (ptr-write-u64 slot 0 3)
+                                                    (setq sp (- sp 1))
+                                                    (setq pc (+ pc 1)))
+                                             (if (or (= (wf_bytecode_w_tag left) 19)
+                                                     (= (wf_bytecode_w_tag right) 19))
+                                               (setq go 0)
+                                             (seq (ptr-write-u64 slot 0
+                                                        (if (= (wf_bytecode_w_eqw left right) 1) 7 3))
+                                                  (setq sp (- sp 1))
+                                                  (setq pc (+ pc 1)))))))))
+                                    ((or (= raw 63) (= raw 58) (= raw 57) (= raw 59) (= raw 60))
+                                     (if (<= sp 0) (setq go 0)
+                                       (let* ((slot (+ mem (shl (- sp 1) 3)))
+                                              (value (ptr-read-u64 slot 0))
+                                              (test
+                                               (cond
+                                                ((= raw 63) (wf_bytecode_w_nilp value))
+                                                ((= raw 58) (wf_bytecode_w_consp value))
+                                                (t
+                                                 (let* ((kind (wf_bytecode_w_tag value)))
+                                                   (cond
+                                                    ((= raw 57)
+                                                     (if (= kind 19) -1
+                                                       (or (= kind 0) (= kind 1) (= kind 4) (= kind 16))))
+                                                    ((= raw 59)
+                                                     (or (= kind 5) (= kind 6) (= kind 14) (= kind 15)))
+                                                    (t (or (= kind 0) (= kind 7)))))))))
+                                         (if (= test -1) (setq go 0)
+                                           (seq (ptr-write-u64 slot 0 (if (= test 1) 7 3))
+                                                (setq pc (+ pc 1)))))))
                                     ((and (>= raw 40) (< raw 48))
                                      ;; Lean unbind of the frame's own events; see
                                      ;; wf_bytecode_w_fast_unbind for what declines.
@@ -30383,7 +30352,16 @@ bytes are written into a fresh 8-byte buffer instead."
                                                         0)) 0))
                                               (if (/= input 3) (ptr-write-u64 top 0 word) 0)
                                               (setq pc next))
-                                           (setq go 0))))
+                                           ;; Match full dispatch for a legacy cons or nil view.
+                                           ;; The outer loop still reports a wrong-type argument.
+                                           (if (= (wf_bytecode_w_consp input) 1)
+                                               (seq (ptr-write-u64 top 0
+                                                          (if (= raw 64) (nl_cons_car_word input)
+                                                            (nl_cons_cdr_word input)))
+                                                    (setq pc next))
+                                             (if (= (wf_bytecode_w_nilp input) 1)
+                                                 (seq (ptr-write-u64 top 0 3) (setq pc next))
+                                               (setq go 0))))))
                                    (if (= raw 71)
                                        ;; vmfast: GNU Blength on a list in line (wf_bytecode_w_length_fast);
                                        ;; anything it does not cover takes the original arm below.
@@ -30552,7 +30530,7 @@ bytes are written into a fresh 8-byte buffer instead."
                                      (if (< raw 79)
                                          ;; corecall: length (71), aref (72) and aset (73) stay in
                                          ;; this loop (`wf_bytecode_fast_slot'); -1 punts as before.
-                                         (if (if (< raw 71) (if (= raw 66) 0 (if (= raw 67) 0 1)) (> raw 73))
+                                         (if (> raw 73)
                                            ;; stage 2a: Bsymbol_function (75).  GNU Fsymbol_function returns the
                                            ;; raw function cell with no alias resolution (nil when void); this is
                                            ;; the lookup `bf_symbol_function_w' makes, minus the argument list,
@@ -30590,7 +30568,7 @@ bytes are written into a fresh 8-byte buffer instead."
                                                      (seq (ptr-write-u64 dst 0 value)
                                                           (setq pc (+ pc 1)))))))
                                               (t (setq go 0))))
-                                           (if (< raw 71)
+                                           (if (< raw 68)
                                                ;; dynbind: Bcons (66) and Blist1 (67).  The operands stay on the
                                                ;; rooted stack until the cell exists, so an allocation that
                                                ;; collects sees them; the result then replaces them.
@@ -30603,9 +30581,17 @@ bytes are written into a fresh 8-byte buffer instead."
                                                   (if (= raw 66) (setq sp (- sp 1)) 0)
                                                   (ptr-write-u64 mem (* (- sp 1) 8) word)
                                                        (setq pc (+ pc 1))))
-                                           (let* ((nsp (wf_bytecode_fast_slot mem sp raw env)))
-                                             (if (< nsp 0) (setq go 0)
-                                               (seq (setq sp nsp) (setq pc (+ pc 1)))))))
+                                           (if (< raw 71)
+                                               ;; Blist2..4 use the full loop's already rooted
+                                               ;; constructor. The last operand owns the spine.
+                                               (let* ((count (- raw 66)))
+                                                 (if (< sp count) (setq go 0)
+                                                   (seq (wf_bytecode_w_list mem (- sp count) count)
+                                                        (setq sp (+ (- sp count) 1))
+                                                        (setq pc (+ pc 1)))))
+                                             (let* ((nsp (wf_bytecode_fast_slot mem sp raw env)))
+                                               (if (< nsp 0) (setq go 0)
+                                                 (seq (setq sp nsp) (setq pc (+ pc 1))))))))
                                        ;; w1f: substring (79) and concat2..4 (80-82) on the WORD stack through
                                        ;; the directcall text body; -3 leaves everything untouched (go 0).
                                        (let* ((cnt (if (= raw 79) 3 (- raw 78))))
@@ -31097,54 +31083,17 @@ bytes are written into a fresh 8-byte buffer instead."
                                        (seq (ptr-write-u64 dst 0 pair)
                                             (setq sp (- sp 1))
                                             (setq pc (+ pc 1)))))))
-                                ((= raw 162)
-                                 (if (< sp (if (= raw 61) 2 1))
-                                     (setq go 0)
-                                   (seq
-                                    (setq a
-                                          (heap-read-u64 mem
-                                                         (* (- sp 1) 8)))
-                                    (setq b (- sp (if (= raw 61) 2 1)))
-                                    (if
-                                        (and (= raw 61)
-                                             (or
-                                              (= (wf_bytecode_w_tag a) 19)
-                                              (=
-                                               (wf_bytecode_w_tag
-                                                (heap-read-u64 mem (* b 8)))
-                                               19)))
-                                        (setq go 0)
-                                      (seq
-                                       (setq word
-                                             (if (= raw 61)
-                                                 (if
-                                                     (=
-                                                      (wf_bytecode_w_eqw
-                                                       (heap-read-u64 mem
-                                                                      (* b
-                                                                         8))
-                                                       a)
-                                                      1)
-                                                     7
-                                                   3)
-                                               (if (= raw 63)
-                                                   (if
-                                                       (=
-                                                        (wf_bytecode_w_nilp
-                                                         a)
-                                                        1)
-                                                       7
-                                                     3)
-                                                 (if
-                                                     (=
-                                                      (wf_bytecode_w_consp
-                                                       a)
-                                                      1)
-                                                     (nl_cons_car_word a)
-                                                   3))))
-                                       (ptr-write-u64 mem (* b 8) word)
-                                       (setq sp (+ b 1))
-                                       (setq pc (+ pc 1)))))))
+                                ((or (= raw 162) (= raw 163))
+                                 (if (<= sp 0) (setq go 0)
+                                   (let* ((slot (+ mem (shl (- sp 1) 3)))
+                                          (value (ptr-read-u64 slot 0)))
+                                     (seq
+                                      (ptr-write-u64 slot 0
+                                         (if (= (wf_bytecode_w_consp value) 1)
+                                             (if (= raw 162) (nl_cons_car_word value)
+                                               (nl_cons_cdr_word value))
+                                           3))
+                                      (setq pc (+ pc 1))))))
                                 ;; stage 2a: nthcdr (155) and member (157) on the word stack.  Both
                                 ;; answer through a bounded read-only walk (nthcdr_fast / memq_fast: a
                                 ;; fixnum or canonical symbol key makes `equal' one compare); a 0 means

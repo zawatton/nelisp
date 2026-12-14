@@ -1074,5 +1074,92 @@ defcustom and defun evaluation."
       (kill-buffer "*Help*")))
   (princ "IR-ROW-COMPLETE\n"))
 
+;; Register the VM fixtures only for their own rows. Additional prepared FX
+;; definitions would change instruction counts on unrelated rows.
+(when (member (getenv "SELFGATE_ROW")
+              '("vm-mexp" "vm-bcall" "vm-fxcall" "vm-special" "vm-unwind"))
+  (defvar selfgate-vm-value :outside)
+
+  (defun selfgate-vm-mexp (n)
+    (require 'cl-lib)
+    (let* ((form '(let ((s 0))
+                    (cl-loop for x in '(1 2 3) do (cl-incf s x))
+                    (pcase s (6 (when t 'ok)) (_ 'no))))
+           (expected (macroexpand-all form))
+           (result expected))
+      (dotimes (_ n)
+        (setq result (macroexpand-all form)))
+      (unless (and (consp result) (eq (eval result t) 'ok))
+        (error "Unexpected macroexpansion")))
+    (princ "IR-ROW-COMPLETE\n"))
+
+  (defun selfgate-vm-run-bytecode (body n expected)
+    (let ((loop (byte-compile body)))
+      (unless (and (byte-code-function-p loop)
+                   (equal (funcall loop 2) expected)
+                   (or (= n 0) (equal (funcall loop n) expected)))
+        (error "Unexpected VM fixture tier or result"))))
+
+  (defun selfgate-vm-bcall (n)
+    (defalias 'selfgate-vm-flexible
+      (byte-compile (lambda (first &optional second &rest tail)
+                      (if second (car tail) first))))
+    (unless (byte-code-function-p (symbol-function 'selfgate-vm-flexible))
+      (error "Expected a bytecode callee"))
+    (selfgate-vm-run-bytecode
+     '(lambda (count)
+        (let (result)
+          (while (> count 0)
+            (setq result (and (eq (selfgate-vm-flexible :missing) :missing)
+                              (selfgate-vm-flexible :head :present :rest))
+                  count (1- count)))
+          result))
+     n :rest)
+    (princ "IR-ROW-COMPLETE\n"))
+
+  (defun selfgate-vm-fxcall (n)
+    (eval '(defun selfgate-vm-interpreted (x) (if x :yes :no)) t)
+    (unless (eq (type-of (symbol-function 'selfgate-vm-interpreted))
+                'interpreted-function)
+      (error "Expected an interpreted callee"))
+    (selfgate-vm-run-bytecode
+     '(lambda (count)
+        (let (result)
+          (while (> count 0)
+            (setq result (selfgate-vm-interpreted count)
+                  count (1- count)))
+          result))
+     n :yes)
+    (princ "IR-ROW-COMPLETE\n"))
+
+  (defun selfgate-vm-special (n)
+    (selfgate-vm-run-bytecode
+     '(lambda (count)
+        (let ((selfgate-vm-value :initial))
+          (while (> count 0)
+            (setq selfgate-vm-value (if (eq selfgate-vm-value :left) :right :left)
+                  count (1- count)))
+          selfgate-vm-value))
+     n :right)
+    (unless (eq selfgate-vm-value :outside)
+      (error "Dynamic binding was not restored"))
+    (princ "IR-ROW-COMPLETE\n"))
+
+  (defun selfgate-vm-unwind (n)
+    (selfgate-vm-run-bytecode
+     '(lambda (count)
+        (let (result)
+          (while (> count 0)
+            (let (cleaned)
+              (setq result
+                    (condition-case data
+                        (unwind-protect (signal 'error '(:body))
+                          (setq cleaned :cleanup))
+                      (error (list (cadr data) cleaned)))))
+            (setq count (1- count)))
+          result))
+     n '(:body :cleanup))
+    (princ "IR-ROW-COMPLETE\n")))
+
 (provide 'ir-rows)
 ;;; ir-rows.el ends here
