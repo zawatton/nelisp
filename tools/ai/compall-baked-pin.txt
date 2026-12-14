@@ -225,3 +225,7 @@ emacs-cc-search-1--line-beginning-position
 emacs-cc-search-1--line-end-position
 emacs-cc-search-1--beginning-of-line
 emacs-cc-search-1--end-of-line
+byte-compile-fdefinition
+byte-optimize-let-form
+byte-compile-variable-ref
+byte-compile-out
