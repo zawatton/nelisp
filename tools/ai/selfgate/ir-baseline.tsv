@@ -196,3 +196,7 @@ dired-500	4	164200824	verify
 describe-variable	8	252425500	verify
 orgjp	600	48379147	window
 orgen	600	29430269	window
+# Marker edits with 1,000 markers measured on r134 (afe1dfac4).
+mark1-ins	2000	735966	verify
+mark1-del	2000	712034	verify
+mark1-gc	2000	84087	verify

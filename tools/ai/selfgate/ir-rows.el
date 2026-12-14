@@ -1040,5 +1040,50 @@ defcustom and defun evaluation."
       (kill-buffer "*Help*")))
   (princ "IR-ROW-COMPLETE\n"))
 
+(defun selfgate-mark1--markers ()
+  "Create 1,000 markers before the edit point, with both insertion types."
+  (let ((markers (make-vector 1000 nil)))
+    (dotimes (i (length markers) markers)
+      (aset markers i (copy-marker (1+ (% i 90)) (= (% i 2) 0))))))
+
+(defun selfgate-mark1--abandon (probe)
+  "Register unretained markers in PROBE for the GC control."
+  (dotimes (i 1000)
+    (puthash (copy-marker (1+ (% i 90)) (= (% i 2) 0)) t probe)))
+
+(defun selfgate-mark1--edit (n operation abandoned)
+  "Run N single-character edits at 101 after a dense marker chain."
+  (with-temp-buffer
+    (insert (make-string (if (eq operation 'delete-char) 2100 100) ?a))
+    (let* ((step (byte-compile
+                  (list 'lambda '(count)
+                        (list 'dotimes '(_ count)
+                              (list operation (if (eq operation 'insert) "x" 1))))))
+           (markers (unless abandoned (selfgate-mark1--markers))))
+      (when abandoned
+        (let ((probe (make-hash-table :test 'eq :weakness 'key)))
+          (selfgate-mark1--abandon probe)
+          (garbage-collect)
+          (garbage-collect)
+          (unless (= (hash-table-count probe) 0)
+            (error "Abandoned markers survived collection"))))
+      (goto-char 101)
+      (funcall step n)
+      (unless (and (= (buffer-size)
+                      (if (eq operation 'insert) (+ 100 n) (- 2100 n)))
+                   (= (point) (if (eq operation 'insert) (+ 101 n) 101))
+                   (or abandoned (= (marker-position (aref markers 999)) 10)))
+        (error "Unexpected marker edit result"))))
+  (princ "IR-ROW-COMPLETE\n"))
+
+(defun selfgate-mark1-ins (n)
+  (selfgate-mark1--edit n 'insert nil))
+
+(defun selfgate-mark1-del (n)
+  (selfgate-mark1--edit n 'delete-char nil))
+
+(defun selfgate-mark1-gc (n)
+  (selfgate-mark1--edit n 'insert t))
+
 (provide 'ir-rows)
 ;;; ir-rows.el ends here
