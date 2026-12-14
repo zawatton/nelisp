@@ -852,6 +852,11 @@ collected ones with (OVERLAY t START END LENDEL)."
               (funcall (car list) ov nil start end))
             (setq list (cdr list))))))))
 
+(defmacro emacs-buffer-builtins--first-change-p ()
+  "Non-nil when an uninhibited change needs to run `first-change-hook'."
+  '(and first-change-hook
+        (not (files--current-native-buffer-modified-p))))
+
 (defun emacs-buffer-builtins--public-change (beg end new-length thunk &optional property-change)
   "Run THUNK, one primitive change of BEG..END inserting NEW-LENGTH chars,
 with GNU's modification notifications in GNU's order.  THUNK runs with
@@ -867,16 +872,15 @@ with GNU's modification notifications in GNU's order.  THUNK runs with
         ;; Skip only the pre-edit notification setup when it is known to be
         ;; empty.  The thunk can install after-change or pending state, so the
         ;; post-edit dispatch below must still inspect live state.
-        (unless (and (null before-change-functions)
-                     (or (not property-change) (null first-change-hook))
-                     (null overlays))
-          (let ((inhibit-modification-hooks t))
-            (when (and property-change first-change-hook (not (buffer-modified-p)))
-              (run-hooks 'first-change-hook))
-            (when before-change-functions
-              (run-hook-with-args 'before-change-functions beg end))
-            (when overlays
-              (emacs-buffer-builtins--report-overlay-modification beg end nil))))
+        (let ((first-change (emacs-buffer-builtins--first-change-p)))
+          (when (or before-change-functions overlays first-change)
+            (let ((inhibit-modification-hooks t))
+              (when first-change
+                (run-hooks 'first-change-hook))
+              (when before-change-functions
+                (run-hook-with-args 'before-change-functions beg end))
+              (when overlays
+                (emacs-buffer-builtins--report-overlay-modification beg end nil)))))
         ;; A before-change function can change the text or narrowing.
         ;; Property commits use the original bounds, which must still fit.
         (when (and property-change
@@ -926,11 +930,12 @@ with GNU's modification notifications in GNU's order.  THUNK runs with
                    beg (+ beg new-length)))))))))))
 
 (defmacro emacs-buffer-builtins--public-quiet-p ()
-  "Non-nil when an edit now has nothing to notify and nothing to verify:
-no change functions (or they are inhibited), no overlays, no text
-property intervals and no pending insert hooks."
+  "Non-nil when an edit now has nothing to notify and nothing to verify.
+First-change and change hooks must be inactive or inhibited.  There
+must be no overlays, text property intervals or pending insert hooks."
   '(and (or inhibit-modification-hooks
             (and (null before-change-functions) (null after-change-functions)
+                 (not (emacs-buffer-builtins--first-change-p))
                  (null emacs-buffer-builtins--interval-insert-behind-hooks)
                  (null emacs-buffer-builtins--interval-insert-in-front-hooks)
                  (null (nelisp-buffer-overlays nelisp--current-buffer))))
@@ -978,6 +983,7 @@ property intervals and no pending insert hooks."
    ;; nothing), so insert them at once, as in the quiet case.
    ((or inhibit-modification-hooks
         (and (null before-change-functions) (null after-change-functions)
+             (not (emacs-buffer-builtins--first-change-p))
              (null (nelisp-buffer-overlays nelisp--current-buffer))))
     (if (and (nelisp-buffer-text-properties nelisp--current-buffer)
              (or (null (cdr args)) (not inhibit-modification-hooks)))
@@ -1184,8 +1190,10 @@ adjustments as it shifts the native buffer's markers."
     (emacs-buffer-builtins--barf-if-buffer-read-only (point-min) (point-max))
     (if (emacs-buffer-builtins--public-quiet-p)
         (let ((inhibit-modification-hooks t))
-          (emacs-buffer-builtins--deletion-recording
-           (point-min) (point-max) (lambda () (funcall orig))))
+          (if (eq buffer-undo-list t)
+              (funcall orig)
+            (emacs-buffer-builtins--deletion-recording
+             (point-min) (point-max) (lambda () (funcall orig)))))
       (emacs-buffer-builtins--public-change
        (point-min) (point-max) 0
        (lambda ()
@@ -1213,10 +1221,11 @@ adjustments as it shifts the native buffer's markers."
 
 (defun emacs-buffer-builtins--insert-char-recording (orig char count inherit)
   "Call ORIG (`insert-char') and record the insertion for undo, as GNU does."
-  (if (and (boundp 'buffer-undo-list) (eq buffer-undo-list t))
+  ;; Undo-disabled buffers need neither the starting point nor the save tick.
+  (if (eq buffer-undo-list t)
       (funcall orig char count inherit)
     (let ((beg (point))
-          (unmodified (not (buffer-modified-p))))
+          (unmodified (not (files--current-native-buffer-modified-p))))
       (prog1 (funcall orig char count inherit)
         (when (and (fboundp 'files--record-insert)
                    (boundp 'buffer-undo-list)
@@ -1239,45 +1248,46 @@ adjustments as it shifts the native buffer's markers."
 
 (defun emacs-buffer-builtins--public-insert-char (orig char &optional count inherit)
   "Run ORIG (`insert-char') with change hooks."
-  ;; editfns.c Finsert_char: CHECK_CHARACTER, then CHECK_FIXNUM on COUNT.
-  (when (and (characterp char) count (not (fixnump count)))
-    (signal 'wrong-type-argument (list 'fixnump count)))
-  (when (and (characterp char) (> (or count 1) 0))
-    (emacs-buffer-builtins--barf-if-buffer-read-only (point)))
-  (cond ((not (and (characterp char) (or (null count) (integerp count))))
-         (funcall orig char count inherit))
-        ((emacs-buffer-builtins--public-quiet-p)
-         (setq inherit (and inherit emacs-buffer-builtins--indirect-made
-                            (emacs-buffer-builtins--indirect-family nelisp--current-buffer)))
-         (if inhibit-modification-hooks
-             (emacs-buffer-builtins--insert-char-recording orig char count inherit)
-           (let ((inhibit-modification-hooks t))
-             (emacs-buffer-builtins--insert-char-recording orig char count inherit))))
-        ((<= (or count 1) 0)
-         (let ((inhibit-modification-hooks t))
-           (emacs-buffer-builtins--insert-char-recording orig char count inherit)))
-        (t
-         ;; GNU inserts from a 4000-byte buffer, notifying once per chunk.
-         (let* ((len (if enable-multibyte-characters
-                         ;; Bytes of CHAR in Emacs's internal representation.
-                         (cond ((< char #x80) 1) ((< char #x800) 2)
-                               ((< char #x10000) 3) ((< char #x200000) 4)
-                               ((< char #x3FFF80) 5) (t 2))
-                       1))
-                (chunk (/ (- 4000 (% 4000 len)) len))
-                (n (or count 1)))
-           (while (> n 0)
-             (let ((k (min n chunk)) (pt (point)))
-               (emacs-buffer-builtins--public-change
-                pt pt k
-                (lambda ()
-                  (prog1 (emacs-buffer-builtins--insert-char-recording
-                          orig char k
-                          (and inherit (emacs-buffer-builtins--insert-char-inherit-p)))
-                    (emacs-buffer-builtins--insert-char-properties
-                     (current-buffer) pt k))))
-               (setq n (- n k))))
-           nil))))
+  (if (not (characterp char))
+      (funcall orig char count inherit)
+    ;; editfns.c Finsert_char: CHECK_CHARACTER, then CHECK_FIXNUM on COUNT.
+    (let ((n (or count 1)))
+      (unless (fixnump n)
+        (signal 'wrong-type-argument (list 'fixnump count)))
+      (when (> n 0)
+        (emacs-buffer-builtins--barf-if-buffer-read-only (point)))
+      (cond
+       ((emacs-buffer-builtins--public-quiet-p)
+        (setq inherit (and inherit emacs-buffer-builtins--indirect-made
+                           (emacs-buffer-builtins--indirect-family nelisp--current-buffer)))
+        (if inhibit-modification-hooks
+            (emacs-buffer-builtins--insert-char-recording orig char count inherit)
+          (let ((inhibit-modification-hooks t))
+            (emacs-buffer-builtins--insert-char-recording orig char count inherit))))
+       ((<= n 0)
+        (let ((inhibit-modification-hooks t))
+          (emacs-buffer-builtins--insert-char-recording orig char count inherit)))
+       (t
+        ;; GNU inserts from a 4000-byte buffer, notifying once per chunk.
+        (let* ((len (if enable-multibyte-characters
+                        ;; Bytes of CHAR in Emacs's internal representation.
+                        (cond ((< char #x80) 1) ((< char #x800) 2)
+                              ((< char #x10000) 3) ((< char #x200000) 4)
+                              ((< char #x3FFF80) 5) (t 2))
+                      1))
+               (chunk (/ (- 4000 (% 4000 len)) len)))
+          (while (> n 0)
+            (let ((k (min n chunk)) (pt (point)))
+              (emacs-buffer-builtins--public-change
+               pt pt k
+               (lambda ()
+                 (prog1 (emacs-buffer-builtins--insert-char-recording
+                         orig char k
+                         (and inherit (emacs-buffer-builtins--insert-char-inherit-p)))
+                   (emacs-buffer-builtins--insert-char-properties
+                    (current-buffer) pt k))))
+              (setq n (- n k))))
+          nil))))))
 
 (defun emacs-buffer-builtins--delete-char-sidecar (orig n killflag lo hi)
   "Call ORIG (native `delete-char') and shrink the property sidecar.
