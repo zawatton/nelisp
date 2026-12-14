@@ -2232,6 +2232,8 @@ control characters return 1."
   (cond
    ((eq ch ?\t) -1)
    ((eq ch ?\n) 0)
+   ;; GNU's CHAR_WIDTH answers printable ASCII without `char-width-table'.
+   ((and (integerp ch) (>= ch 32) (< ch 127)) 1)
    ;; Rough CJK coverage — same heuristic as char-width when called on
    ;; a real buffer.  When `char-width' is bound, defer to it.
    ((and (fboundp 'char-width)
@@ -6625,7 +6627,13 @@ state so movement and property changes can invalidate retained rows."
                   dependencies)))
            (cache-hit-p valid))
       (if cache-hit-p
-          (cadr entry)
+          (progn
+            ;; Keep recently used formats first; a mode line splits into
+            ;; several cached sub-formats per redisplay.
+            (unless (eq entry (car emacs-redisplay--mode-line-point-code-cache))
+              (setq emacs-redisplay--mode-line-point-code-cache
+                    (cons entry (delq entry emacs-redisplay--mode-line-point-code-cache))))
+            (cadr entry))
         (let* ((dependency-cell (list nil))
                (codes (emacs-redisplay--mode-line-point-codes
                        format buffer nil 0 dependency-cell)))
@@ -6635,8 +6643,10 @@ state so movement and property changes can invalidate retained rows."
           (push (list (copy-tree format) codes
                       (nreverse (car dependency-cell)))
                 emacs-redisplay--mode-line-point-code-cache)
-          (when (> (length emacs-redisplay--mode-line-point-code-cache) 4)
-            (setcdr (nthcdr 3 emacs-redisplay--mode-line-point-code-cache) nil))
+          ;; The default mode line alone caches seven sub-formats; four
+          ;; entries evicted each before its next use.
+          (when (> (length emacs-redisplay--mode-line-point-code-cache) 16)
+            (setcdr (nthcdr 15 emacs-redisplay--mode-line-point-code-cache) nil))
           codes)))))
 
 (defun emacs-redisplay--mode-line-point-values
@@ -9748,6 +9758,13 @@ lower bound chooses the wrong side of an L/R boundary."
          (glyphs (and row (emacs-redisplay-glyph-row-glyphs row)))
          (used (and row (emacs-redisplay-glyph-row-used row)))
          (column nil) (i 0))
+    ;; In a left-to-right row every glyph before the logical cursor column
+    ;; precedes POINT, so a glyph there for POINT is the first one.
+    (when (and row (not (eq (emacs-redisplay-glyph-row-direction row) 'right-to-left))
+               (integerp (cdr cursor)) (< (cdr cursor) used))
+      (let ((glyph (aref glyphs (cdr cursor))))
+        (when (and glyph (eql (emacs-redisplay--effective-buf-pos row glyph) point))
+          (setq column (cdr cursor)))))
     (when row
       (while (and (null column) (< i used))
         (let* ((glyph (aref glyphs i))
@@ -13053,8 +13070,26 @@ replacement ranges render once, and overlay strings contribute to row width."
                     (setq found
                           (cons r (or col
                                       (if leftmost (max 0 (1- leftmost)) 0)))))
-                ;; LTR: first glyph at or past POINT (logical order).
-                (let ((col 0))
+                ;; LTR: first glyph at or past POINT (logical order).  A
+                ;; plain source row usually holds POINT's glyph at
+                ;; POINT - START; positions there never decrease, so a
+                ;; lower predecessor proves it is the first such glyph.
+                (let ((col 0)
+                      (guess (and (eq (car-safe (and inputs (aref inputs r))) :source)
+                                  (- point s))))
+                  (when (and guess (< guess used))
+                    (let* ((g (aref vec guess))
+                           (bp (and g (emacs-redisplay--effective-buf-pos row g)))
+                           (before (and (> guess 0) (aref vec (1- guess))))
+                           (before-bp (and before
+                                           (emacs-redisplay--effective-buf-pos
+                                            row before))))
+                      (unless (and (eql bp point)
+                                   (or (= guess 0)
+                                       (and (integerp before-bp) (< before-bp point))))
+                        (setq guess nil))))
+                  (if guess
+                      (setq col guess)
                   (catch 'col-done
                     (dotimes (i used)
                       (let* ((g (aref vec i))
@@ -13063,7 +13098,7 @@ replacement ranges render once, and overlay strings contribute to row width."
                         (when (and bp (>= bp point))
                           (setq col i)
                           (throw 'col-done nil))
-                        (setq col (1+ i)))))
+                        (setq col (1+ i))))))
                   (setq found (cons r col))))))
             (throw 'done nil)))))
     found))
