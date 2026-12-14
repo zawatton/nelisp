@@ -1,0 +1,32 @@
+;;; -*- lexical-binding: t; -*-
+(require 'cl-lib)
+(require 'macroexp)
+
+(dolist (form '((when p (f) (g))
+                (unless p (f) (g))
+                (pcase x (1 'one) (_ 'other))
+                (cl-loop for x in xs sum x)
+                (push x xs)
+                (setf (car xs) x)
+                (dolist (x xs) (f x))))
+  (let ((gensym-counter 0) (print-gensym nil))
+    (prin1 (list form (macroexpand-all form)))
+    (terpri)))
+
+(defmacro par-eval-entry-shadow (x) (list 'quote x))
+(defalias 'par-eval-entry-alias 'par-eval-entry-shadow)
+(let ((env (list (cons 'par-eval-entry-shadow
+                      (lambda (x) (list 'list x)))
+                 (cons 'when nil))))
+  (prin1 (list (macroexpand '(par-eval-entry-shadow 2))
+               (macroexpand '(par-eval-entry-shadow 2) env)
+               (macroexpand '(par-eval-entry-alias 2) env)
+               (macroexpand '(when t 1) env))))
+(terpri)
+
+(defmacro par-eval-entry-nil () nil)
+(prin1 (list (macroexpand '(par-eval-entry-nil))
+             (macroexpand '(par-eval-entry-shadow nil)
+                          (list (cons 'par-eval-entry-shadow #'ignore)))
+             (macroexpand '(par-eval-entry-absent) '((nil . ignore)))))
+(terpri)

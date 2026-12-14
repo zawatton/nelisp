@@ -1074,5 +1074,36 @@ defcustom and defun evaluation."
       (kill-buffer "*Help*")))
   (princ "IR-ROW-COMPLETE\n"))
 
+;; Install these definitions only for their rows so unrelated measurements
+;; keep the same FX registration state.
+(when (member (getenv "SELFGATE_ROW") '("evalx-small" "evalx-macro" "evalx-expand"))
+  (require 'cl-lib)
+  (defvar selfgate-evalx-form
+    '(let ((s 0))
+       (cl-loop for x in '(1 2 3) do (cl-incf s x))
+       (pcase s (6 (when t 'ok)) (_ 'no))))
+
+  (defun selfgate-evalx-small (n)
+    (dotimes (_ n)
+      (unless (eq (eval '(let ((a 1)) (+ a 2)) t) 3)
+        (error "Unexpected small eval result")))
+    (princ "IR-ROW-COMPLETE\n"))
+
+  (defun selfgate-evalx-macro (n)
+    (dotimes (_ n)
+      (unless (eq (eval selfgate-evalx-form t) 'ok)
+        (error "Unexpected macro eval result")))
+    (princ "IR-ROW-COMPLETE\n"))
+
+  (defun selfgate-evalx-expand (n)
+    (let ((form nil))
+      (dotimes (_ n)
+        (setq form (macroexpand-all selfgate-evalx-form)))
+      (when (> n 0)
+        (unless (and (not (equal form selfgate-evalx-form))
+                     (eq (eval form t) 'ok))
+          (error "Unexpected macro expansion result"))))
+    (princ "IR-ROW-COMPLETE\n")))
+
 (provide 'ir-rows)
 ;;; ir-rows.el ends here
