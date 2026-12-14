@@ -8890,8 +8890,6 @@ The current buffer must be WINDOW's buffer."
          (target
           (cond
            ((and (< row margin) (> start (point-min))) margin)
-           ((and (>= point (point-max)) (> row last-row))
-            (max margin (- height (* 3 margin) 2)))
            ((and (> row last-row)
                  ;; Allow point into the bottom margin when the window
                  ;; already shows the end of the buffer.
