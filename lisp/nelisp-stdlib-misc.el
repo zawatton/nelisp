@@ -1387,7 +1387,7 @@ With non-nil LOCAL, operate on the buffer-local value.
 to the `nelisp--run-hook' tag with the short-circuit result once FN's
 return value decides the outcome.  Always returns nil (the caller reads
 outcomes only through the throw or the final return of the walk)."
-    (let ((r (apply fn args)))
+    (let ((r (if args (apply fn args) (funcall fn))))
       (cond
        ((eq mode 'until-success) (when r (throw 'nelisp--run-hook r)))
        ((eq mode 'until-failure) (unless r (throw 'nelisp--run-hook nil)))))

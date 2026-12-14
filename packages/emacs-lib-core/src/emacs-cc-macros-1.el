@@ -100,6 +100,11 @@ ordinary reader, which may load them while resolving the binding."
   (let* ((unread-command-events (append macro nil))
          (prefix-arg nil)
          (bindings (make-vector 95 nil))
+         (direct-self-insert
+          (and (commandp 'self-insert-command t)
+               (equal (interactive-form 'self-insert-command)
+                      '(interactive "p"))
+               (symbol-function 'self-insert-command)))
          saved-context read-keys read-event read-binding reader-function before-only
          (reader
           (when (fboundp 'nelisp--function-epoch)
@@ -126,6 +131,11 @@ ordinary reader, which may load them while resolving the binding."
                             (vector event)))
                       (emacs-command-loop-read-key-sequence-vector nil continue)))))))
     (set-buffer (window-buffer (selected-window)))
+    ;; GNU's command loop closes out the previous command before starting
+    ;; the first event of a keyboard macro.  Keep that initial post-command
+    ;; pass as well as the post pass after each dispatched event.
+    (when unread-command-events
+      (emacs-command-loop-safe-run-hooks 'post-command-hook))
     (while unread-command-events
       (let ((buffer (window-buffer (selected-window))))
         (unless (eq buffer (current-buffer)) (set-buffer buffer)))
@@ -169,9 +179,39 @@ ordinary reader, which may load them while resolving the binding."
         (setq this-command command real-this-command command
               last-command-event event
               disable-point-adjustment nil)
-        (run-hooks 'pre-command-hook)
-        (when this-command (command-execute this-command))
-        (run-hooks 'post-command-hook)
+        (emacs-command-loop-safe-run-hooks 'pre-command-hook)
+        (when this-command
+          ;; GNU's command loop calls the single-argument self-insert
+          ;; directly for an ordinary printable event.  The interactive
+          ;; command wrapper otherwise rebuilds its one-element argument
+          ;; list for every character.  Cache the eligible function once per
+          ;; macro and keep the wrapper for prefixes or redefinitions.
+          (if (and direct-self-insert
+                   (eq this-command 'self-insert-command)
+                   (null prefix-arg)
+                   (or (not (boundp 'emacs-command-loop--prefix-arg))
+                       (null emacs-command-loop--prefix-arg))
+                   (eq (symbol-function 'self-insert-command)
+                       direct-self-insert))
+              (let ((current-prefix-arg nil)
+                    (emacs-command-loop--current-prefix-arg nil)
+                    (emacs-command-loop--called-interactively t))
+                (when (boundp 'prefix-arg) (set 'prefix-arg nil))
+                (when (boundp 'emacs-command-loop--prefix-arg)
+                  (setq emacs-command-loop--prefix-arg nil))
+                (unless emacs-command-loop--dispatching-p
+                  (emacs-command-loop-set-this-command this-command))
+                (funcall direct-self-insert 1)
+                (when (boundp 'last-prefix-arg)
+                  (set 'last-prefix-arg nil))
+                (when (fboundp 'emacs-command-loop--set-prefix-arg)
+                  (emacs-command-loop--set-prefix-arg
+                   (or (and (boundp 'prefix-arg) prefix-arg)
+                       emacs-command-loop--prefix-arg)))
+                (unless emacs-command-loop--dispatching-p
+                  (emacs-command-loop-mark-command-finished)))
+            (command-execute this-command)))
+        (emacs-command-loop-safe-run-hooks 'post-command-hook)
         (setq last-command this-command)
         (emacs-cc-macros-1--finish-command buffer previous-point)))))
 

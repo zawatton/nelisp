@@ -1714,37 +1714,62 @@ APPLY-FN receives the edit-result plist.  The return value is the
   "Number of commands the shared command loop has started.
 Printing to the echo area appends only within one command, as GNU does.")
 
+(defun emacs-command-loop--safe-run-hook-one (hook fun)
+  "Run FUN from HOOK, reporting and removing it if it signals an error."
+  (condition-case err
+      (funcall fun)
+    (error
+     (when (fboundp 'message)
+       (message "Error in %s (%S): %S" hook fun err))
+     (let ((local (symbol-value hook)))
+       (cond
+        ((eq local fun) (set hook nil))
+        ((and (listp local) (memq fun local))
+         (set hook (remq fun local)))
+        ((default-boundp hook)
+         (let ((global (default-value hook)))
+           (cond
+            ((eq global fun) (set-default hook nil))
+            ((and (listp global) (memq fun global))
+             (set-default hook (remq fun global))))))))))
+  nil)
+
 (defun emacs-command-loop-safe-run-hooks (hook)
   "Run HOOK's functions as keyboard.c safe_run_hooks does.
 An error in one function is reported as \"Error in HOOK (FUN): ERR\",
 that function is removed from the hook (buffer-local part first, then
 the default value), and the remaining functions still run.  A broken
 `pre-command-hook' function must never end the editor."
-  (when (and (boundp hook) (symbol-value hook))
-    (let ((run (lambda (fun)
-                 (condition-case err
-                     (funcall fun)
-                   (error
-                    (when (fboundp 'message)
-                      (message "Error in %s (%S): %S" hook fun err))
-                    (let ((local (symbol-value hook)))
-                      (if (and (listp local) (memq fun local))
-                          (set hook (remq fun local))
-                        (when (default-boundp hook)
-                          (let ((global (default-value hook)))
-                            (when (and (listp global) (memq fun global))
-                              (set-default hook (remq fun global)))))))))
-                 nil)))
-      (if (fboundp 'run-hook-wrapped)
-          (run-hook-wrapped hook run)
-        (let ((value (symbol-value hook)))
-          (dolist (fun (if (functionp value) (list value) value))
+  (let ((value (and (boundp hook) (symbol-value hook))))
+    (cond
+     ((null value) nil)
+     ;; Avoid both the callback closure and the general hook walker for
+     ;; the common empty/single-function values.
+     ((or (not (consp value)) (functionp value))
+      (emacs-command-loop--safe-run-hook-one hook value))
+     ((and (null (cdr value)) (not (eq (car value) t)))
+      (emacs-command-loop--safe-run-hook-one hook (car value)))
+     (t
+      ;; Walk the existing local/global hook spines directly.  This mirrors
+      ;; `run-hook-wrapped' iteration, including its snapshot behavior when
+      ;; an error removes the current function, without a callback closure or
+      ;; a &rest argument list per event.
+      (let ((current value))
+        (while (consp current)
+          (let ((fun (car current)))
             (if (eq fun t)
-                (when (default-boundp hook)
-                  (let ((global (default-value hook)))
-                    (dolist (g (if (functionp global) (list global) global))
-                      (funcall run g))))
-              (funcall run fun))))))))
+                (let ((global (default-value hook)))
+                  (if (or (not (consp global)) (functionp global))
+                      (when global
+                        (emacs-command-loop--safe-run-hook-one hook global))
+                    (let ((global-current global))
+                      (while (consp global-current)
+                        (unless (eq (car global-current) t)
+                          (emacs-command-loop--safe-run-hook-one
+                           hook (car global-current)))
+                        (setq global-current (cdr global-current))))))
+              (emacs-command-loop--safe-run-hook-one hook fun)))
+          (setq current (cdr current))))))))
 
 (defun emacs-command-loop-key-dispatch-run-plan (plan &rest plist)
   "Run a key dispatch PLAN produced by `emacs-command-loop-key-dispatch-plan'.

@@ -932,6 +932,23 @@ defcustom and defun evaluation."
       (kill-buffer buffer)))
   (princ "IR-ROW-COMPLETE\n"))
 
+(defun selfgate-kbe (n)
+  "Run N single printable events through the keyboard macro loop."
+  (let ((map (make-sparse-keymap))
+        (buffer (generate-new-buffer " *selfgate-kbe*")))
+    (define-key map "a" #'self-insert-command)
+    (unwind-protect
+        (save-window-excursion
+          (switch-to-buffer buffer)
+          (use-local-map map)
+          (dotimes (_ n)
+            (execute-kbd-macro "a"))
+          (unless (and (= (buffer-size) n)
+                       (equal (buffer-string) (make-string n ?a)))
+            (error "Unexpected one-event keyboard macro result")))
+      (kill-buffer buffer)))
+  (princ "IR-ROW-COMPLETE\n"))
+
 ;; The windowed skjs row is loaded from ir-skjs-row.el. It runs one
 ;; warmed 50-search batch per iteration and uses SELFGATE_DDSKK.
 
