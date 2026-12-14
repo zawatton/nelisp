@@ -40296,11 +40296,20 @@ bytes are written into a fresh 8-byte buffer instead."
       ;; Function calls can use the same canonical-symbol accessor as the
       ;; bytecode get opcode. Noncanonical objects still need the Lisp checks.
       (let* ((symbol (wf_arg_word args 0))
-             (found (wf_bytecode_w_get_fast symbol (wf_arg_word args 1))))
+             (key (wf_arg_word args 1))
+             (found (wf_bytecode_w_get_fast symbol key)))
         (if (/= found 0) found
           (let* ((entry (nl_pl_entry env symbol 0)))
             (if (= entry -1) (bf_n2_call_lisp_get_slow_w args env 0)
-              (if (= entry 0) 3 (nl_pl_get_w (nl_pl_read entry) (wf_arg_ptr args 1))))))))
+              (if (= entry 0) 3
+                ;; Positioned symbols resolve to a symbol entry too. Use
+                ;; the word walk for ordinary property keys after resolution,
+                ;; unless the canonical-symbol route already tried it.
+                (let* ((plist (nl_pl_read entry))
+                       (value (if (= (nl_so_p symbol) 1) 0
+                                (wf_bytecode_w_plist_get_fast plist key))))
+                  (if (/= value 0) value
+                    (nl_pl_get_w plist (wf_arg_ptr args 1))))))))))
     (defun bf_put_w (args env _pad)
       (let* ((entry (nl_pl_entry env (wf_arg_word args 0) 1)))
         (if (if (= entry -1) 1 (= entry 0)) (bf_n2_call_lisp_put_slow_w args env 0)
@@ -44576,25 +44585,18 @@ bytes are written into a fresh 8-byte buffer instead."
     ;;   Bignum(13) -> limb pointer@16
     ;;   else (Cons/Vector/MutStr/...) -> pointer identity (same box@8)
     ;; N4a clause 1: tag recognition and immutable box allocation/access.
-    ;; Dynamic flags are read through existing value lookup using the innermost
-    ;; GC-recorded context; no eval/apply/binding hook or cached global is needed.
+    ;; Resolve the dynamic flag in the innermost recorded context. Literal
+    ;; symbol words let the value lookup use the normal symbol-cell fast path.
     (defun nl_positioned_flag (printing)
       (let* ((depth (heap-read-u64 (data-addr nl_gc_loop_ctx) 0)))
         (if (= depth 0) 0
           (let* ((env (heap-read-u64
                        (+ (data-addr nl_gc_loop_ctx) (+ 64 (* (- depth 1) 56))) 0))
-                 (bytes (alloc-bytes 32 1)) (name (alloc-bytes 32 8))
-                 (value (alloc-bytes 32 8)))
-            (seq
-             (ptr-write-u64 bytes 0 (if (= printing 0) 3275080579676993907 8751388479002866288))
-             (ptr-write-u64 bytes 8 (if (= printing 0) 8317990377104894327 7017221143160382061))
-             (ptr-write-u64 bytes 16 (if (= printing 0) 7234307546237789485 25970))
-             (ptr-write-u64 bytes 24 (if (= printing 0) 0 0))
-             (ptr-write-u64 name 0 4) (ptr-write-u64 name 8 32)
-             (ptr-write-u64 name 16 bytes)
-             (ptr-write-u64 name 24 (if (= printing 0) 24 18))
-             (if (= (nelisp_env_lookup_value (+ env 0) (+ env 32) name value) 0)
-                 (if (= (heap-read-u8 value 0) 0) 0 1) 0))))))
+                 (value (if (= printing 0)
+                            (nl_env_lookup_val_w 'symbols-with-pos-enabled env 0)
+                          (nl_env_lookup_val_w 'print-symbols-bare env 0))))
+            (if (or (= value 0) (= value 2)) 0
+              (if (= (nl_val_tag value) 0) 0 1))))))
     (defun bf_eq2 (a b)
       (let* ((ta (nl_word_tag64 a)) (tb (nl_word_tag64 b)))
         (if (and (or (= ta 19) (= tb 19)) (= (nl_positioned_flag 0) 1))

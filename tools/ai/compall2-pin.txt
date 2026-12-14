@@ -228,7 +228,6 @@ regexp-opt-group
 try-completion
 window-list-1
 all-completions
-
 # File primitives and their local helpers.
 directory-file-name
 directory-files
@@ -295,12 +294,10 @@ nelisp--unicode-simple-map
 nelisp-unicode-canonical-character
 nlre--re-search-forward-lisp
 nlre--window-search
-
 # Regexp construction and the short string-match entry.
 regexp-quote
 nlre--sm-quick
 nlre--sm-prefix
-
 # keymap-speed2 traversal and dispatch
 keymap-set
 keymap--check
@@ -366,16 +363,16 @@ nelisp--syntax-comment-end
 nelisp--syntax-skip-comment
 nelisp--syntax-comment-before
 nelisp--forward-comment-1
-
 # Prelude helpers used by the Org element parser.
 func-arity
 nelisp--match-data
 nelisp--rris
 nelisp-copy-marker
 nlre--nat-sm-cls
-
 # EQ plist lookup facade.
 plist-member
-
 # GNU primitive rows from the r135 workload census.
 max-char
+nelisp--rd-atom-end
+nelisp--rd-skip-ws
+nelisp--prn-labelled
