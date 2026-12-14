@@ -11118,9 +11118,10 @@ Wide characters and explicit newlines contribute their display widths."
   "Reuse glyph vectors for unchanged plain source lines, with lazy positions.
 Decorated paragraphs use the general token path because hidden/replaced
 newlines may merge source lines.  Cache lifetime is one window's viewport."
-  (let* ((plain (emacs-redisplay--trace-source-build-time 6
-                  (emacs-redisplay--plain-source-p
-                   buffer start end overlays emacs-redisplay--xcb-window-p))))
+  (let* ((plain (and (null overlays)
+                     (emacs-redisplay--trace-source-build-time 6
+                       (emacs-redisplay--plain-source-p
+                        buffer start end overlays emacs-redisplay--xcb-window-p)))))
   (if (not plain)
       (progn
         (emacs-window-set-window-parameter window 'emacs-redisplay-source-cache nil)
@@ -11377,7 +11378,12 @@ newlines may merge source lines.  Cache lifetime is one window's viewport."
                  window 'emacs-redisplay-source-cache))
          (saved (and (listp state) (eq (plist-get state :r26-source-cache) t)
                      state))
-         (plain (emacs-redisplay--plain-source-p buffer start end overlays))
+         ;; The per-line source cache key covers text properties and face
+         ;; generation, but not overlay state.  Layout overlays can change a
+         ;; glyph's face without changing either, so they must take the
+         ;; general token path.  Paint-only XCB overlays have been split out.
+         (plain (and (null overlays)
+                     (emacs-redisplay--plain-source-p buffer start end overlays)))
          (style (and plain (emacs-redisplay--source-cache-style-key
                             window width buffer)))
          (properties (and plain
