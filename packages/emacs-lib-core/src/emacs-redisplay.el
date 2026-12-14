@@ -9469,7 +9469,13 @@ face registry) must invoke
                    ;; Fold-edge and row-count fallbacks invalidate row-key
                    ;; snapshots as well as the bounded source cache.  Other
                    ;; bounded fallbacks discard only a partial source slice.
-                   (when (or (memq (aref reason-box 0) '(8 10 13))
+                   (when (or (memq (aref reason-box 0) '(8 10))
+                             ;; A newline edit in a plain viewport keeps
+                             ;; row keys exact: rows above the edit are
+                             ;; reused and shifted rows rebuild by key.
+                             (and (eq (aref reason-box 0) 13)
+                                  (not (emacs-redisplay--plain-viewport-p
+                                        window old-matrix buffer)))
                              (let* ((old-fp
                                      (and old-matrix
                                           (emacs-redisplay-glyph-matrix-fingerprint
@@ -11128,6 +11134,22 @@ Wide characters and explicit newlines contribute their display widths."
                        (emacs-redisplay--ovly-prop overlay 'display))
                      overlays))))
 
+(defun emacs-redisplay--plain-viewport-p (window old-matrix buffer)
+  "Whether WINDOW's viewport has no overlays and only plain source lines.
+Row keys then describe whole source lines, so a full rebuild after a
+newline edit may reuse unchanged rows instead of starting a fresh matrix."
+  (and old-matrix (bufferp buffer)
+       (emacs-redisplay--standard-buffer-p buffer)
+       (let* ((start (or (emacs-window-start window) 1))
+              (old-end (emacs-window-window-parameter
+                        window 'emacs-redisplay-window-end))
+              (end (and (integerp old-end)
+                        (with-current-buffer buffer
+                          (max start (min old-end (point-max)))))))
+         (and end
+              (null (emacs-redisplay--overlays-in start end buffer))
+              (emacs-redisplay--plain-source-p buffer start end nil t)))))
+
 (defun emacs-redisplay--drop-source-viewport-snapshot (window)
   "Keep WINDOW's per-line source cache but drop its viewport snapshot.
 Line entries are keyed by full line text, property spans and style, and
@@ -11216,7 +11238,32 @@ newlines may merge source lines.  Cache lifetime is one window's viewport."
                    (and buffer (boundp 'face-remapping-alist)
                         (condition-case nil
                             (buffer-local-value 'face-remapping-alist buffer)
-                          (error nil)))))))
+                          (error nil))))))
+          ;; Key parts that do not depend on the line are read once per build;
+          ;; the per-line keys keep the same shape and contents.
+          (mark-region
+           (and (emacs-redisplay--standard-buffer-p buffer)
+                (emacs-redisplay--ml-local 'mark-active buffer nil)
+                (emacs-redisplay--ml-local 'transient-mark-mode buffer nil)
+                (with-current-buffer buffer
+                  (let ((mark (ignore-errors (mark t))))
+                    (and mark (list (min mark (point)) (max mark (point))
+                                    (eq window (emacs-window-selected-window))))))))
+          (style-tail
+           (list emacs-redisplay--pixel-cell-width
+                 (and (boundp 'emacs-cc-font-1--cache-generation)
+                      emacs-cc-font-1--cache-generation)
+                 (and (boundp 'nelisp-gui-pango-font)
+                      nelisp-gui-pango-font)
+                 (and (boundp 'nelisp-gui-pango--realized-font-size)
+                      nelisp-gui-pango--realized-font-size)
+                 emacs-redisplay--pixel-row-capacity
+                 emacs-redisplay--pixel-truncation-glyph
+                 emacs-redisplay--pixel-truncation-width
+                 emacs-redisplay--pixel-left-fringe-hidden
+                 emacs-redisplay--pixel-right-fringe-hidden
+                 (emacs-redisplay--ml-local 'line-prefix buffer nil)
+                 (emacs-redisplay--ml-local 'wrap-prefix buffer nil))))
       (while go
         (let* ((line-start (and emacs-redisplay--trace-enabled (float-time)))
                (nl (string-match "\n" text offset))
@@ -11229,38 +11276,24 @@ newlines may merge source lines.  Cache lifetime is one window's viewport."
                          emacs-redisplay-truncate-lines
                          (emacs-redisplay--pixel-buffer-paragraph-direction
                           buffer origin source))))
-               (hscroll (emacs-redisplay--plain-hscroll-offset
-                         window source buffer origin hscroll-metrics))
+               ;; The offset helper needs the metrics table, which exists
+               ;; only for a positive window hscroll.
+               (hscroll (and hscroll-metrics
+                             (emacs-redisplay--plain-hscroll-offset
+                              window source buffer origin hscroll-metrics)))
                (key (emacs-redisplay--trace-source-build-time 0
                       (list source width emacs-redisplay-truncate-lines
                             emacs-redisplay-word-wrap emacs-redisplay-default-tab-width
                             emacs-redisplay--face-generation
                             (emacs-redisplay--source-property-spans buffer origin (+ start limit))
-                            (when (and (emacs-redisplay--standard-buffer-p buffer)
-                                       (emacs-redisplay--ml-local 'mark-active buffer nil)
-                                       (emacs-redisplay--ml-local 'transient-mark-mode buffer nil))
-                              (with-current-buffer buffer
-                                (let ((mark (ignore-errors (mark t))))
-                                  (and mark (list (- (min mark (point)) origin)
-                                                  (- (max mark (point)) origin)
-                                                  (eq window (emacs-window-selected-window)))))))
+                            (and mark-region
+                                 (list (- (car mark-region) origin)
+                                       (- (cadr mark-region) origin)
+                                       (nth 2 mark-region)))
                             emacs-redisplay--xcb-window-p
                             paragraph-direction
                             bidi-enabled
-                            (list emacs-redisplay--pixel-cell-width
-                                  (and (boundp 'emacs-cc-font-1--cache-generation)
-                                       emacs-cc-font-1--cache-generation)
-                                  (and (boundp 'nelisp-gui-pango-font)
-                                       nelisp-gui-pango-font)
-                                  (and (boundp 'nelisp-gui-pango--realized-font-size)
-                                       nelisp-gui-pango--realized-font-size)
-                                  emacs-redisplay--pixel-row-capacity
-                                  emacs-redisplay--pixel-truncation-glyph
-                                  emacs-redisplay--pixel-truncation-width
-                                  emacs-redisplay--pixel-left-fringe-hidden
-                                  emacs-redisplay--pixel-right-fringe-hidden
-                                  (emacs-redisplay--ml-local 'line-prefix buffer nil)
-                                  (emacs-redisplay--ml-local 'wrap-prefix buffer nil)))))
+                            style-tail)))
                ;; Keep the established positional source-key fields stable;
                ;; several cache builders read them by index.
                (key (emacs-redisplay--trace-source-build-time 0

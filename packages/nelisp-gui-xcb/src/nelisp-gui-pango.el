@@ -274,7 +274,7 @@ Clear the owned cache on capacity pressure; plain typing reuses its layouts.")
   (if font-family
       (list (vector font-family 0 (length (encode-coding-string text 'utf-8))))
     (let* ((active-rules (if rules-known-p rules
-                           (nelisp-gui-pango--frame-fontset-rules
+                           (nelisp-gui-pango--cached-frame-fontset-rules
                             (or nelisp-gui-pango--painting-frame
                                 (selected-frame)))))
            (key (and active-rules (list text active-rules)))
@@ -1720,7 +1720,7 @@ argument mappings and encoding four doubles for every row/cursor rectangle."
          ;; Fontset rules are immutable values replaced when a frame changes.
          ;; Including them in the key avoids walking characters on cache hits.
          (rules (and (not font-family)
-                     (nelisp-gui-pango--frame-fontset-rules
+                     (nelisp-gui-pango--cached-frame-fontset-rules
                       (or nelisp-gui-pango--painting-frame
                           (selected-frame)))))
          ;; The Pango description reads weight and slant. Cairo applies
@@ -4651,7 +4651,11 @@ Fall back when the change affects window layout or any row outside the edit."
                           (= (point) (1+ (nth 2 edit-state))))
                      (and (= (buffer-size) (1- (nth 1 edit-state)))
                           (= (point) (1- (nth 2 edit-state)))))))))
-    (when (and edit-candidate window old
+    ;; Only a printable ASCII edit can take this path; test that before the
+    ;; fingerprint and window scans so newline edits fall back at once.
+    (when (and edit-candidate (integerp edit-char)
+               (>= edit-char 32) (<= edit-char 126)
+               window old
                (eq window (car window-scene)) (null (cdr (car scene)))
                (eq window (emacs-window-selected-window))
                (eq matrix (emacs-redisplay--get-matrix handle window))
