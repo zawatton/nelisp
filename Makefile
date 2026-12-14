@@ -541,8 +541,11 @@ NELISP_NATIVE_STANDALONE_TARGET ?= $(if $(filter Windows_NT,$(OS)),windows-x86_6
 # Emacs set TMPDIR to `c:/', and `make standalone-reader' died with
 # "Creating file with prefix: Permission denied, c:/nelisp-compiler-proof-
 # template-" (measured 2026-12-14 at 97c0c6b4d).  /usr/bin/bash is make's
-# own runtime's bash there.
-ifneq ($(filter MSYS% MINGW% CYGWIN%,$(NELISP_HOST_UNAME_S)),)
+# own runtime's bash there.  Keyed on MAKE_HOST, not uname: only an
+# MSYS2/Cygwin make (MAKE_HOST *-cygwin or *-msys) has that path.  A native
+# Windows make (the windows-latest runner's) cannot run /usr/bin/bash and
+# loses the recipe's quoting when it tries, so it keeps the bare `bash'.
+ifneq ($(filter %-cygwin %-msys,$(MAKE_HOST)),)
 NELISP_BASH ?= /usr/bin/bash
 endif
 NELISP_BASH ?= bash
