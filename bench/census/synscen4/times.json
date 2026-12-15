@@ -1,0 +1,34 @@
+{
+  "nelisp-uc": {
+    "samples_seconds": [
+      10.999829054,
+      9.652710915,
+      9.27721715
+    ],
+    "median_seconds": 9.652710915
+  },
+  "gnu-uc": {
+    "samples_seconds": [
+      0.171841383,
+      0.161339045,
+      0.164519787
+    ],
+    "median_seconds": 0.164519787
+  },
+  "nelisp-in": {
+    "samples_seconds": [
+      12.580189943,
+      13.040512085,
+      12.79422617
+    ],
+    "median_seconds": 12.79422617
+  },
+  "gnu-in": {
+    "samples_seconds": [
+      0.384605646,
+      0.361287594,
+      0.359166145
+    ],
+    "median_seconds": 0.361287594
+  }
+}

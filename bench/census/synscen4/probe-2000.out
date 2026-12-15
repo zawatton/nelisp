@@ -1,0 +1,19 @@
+SYN4-TIME 4.233347178
+SYN4-CHECK uc 1 340889 4b2222e246ed430308d154bcccbd033f
+SYN4-COUNT (nat-text defer) 1
+SYN4-COUNT (snapshot regexp miss) 1
+SYN4-COUNT copied-bytes 603571668
+SYN4-COUNT materializations 1757
+SYN4-COUNT (nat-text materialize) 1
+SYN4-COUNT (snapshot other hit) 1756
+SYN4-COUNT (snapshot skip-syntax hit) 1756
+SYN4-COUNT declined-deletes 1756
+SYN4-COUNT delete-affected-marker 1756
+SYN4-COUNT slow-deletes 1756
+SYN4-COUNT delete-diagnostic-ns 128991641
+SYN4-COUNT (snapshot skip-syntax miss) 1756
+SYN4-COUNT (nat-text hit) 4039
+SYN4-SPAN 340890 346158
+SYN4-EDIT-COPIES 1 1757
+SYN4-COMPLETE
+"SYN4-COMPLETE\n"
