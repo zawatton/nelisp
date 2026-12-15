@@ -294,8 +294,11 @@ distinct timestamps so filesystem enumeration order cannot decide its golden. Fu
 source files; iteration gates also inspect uncommitted vendor and pin edits.
 
 A clean checkout needs GNU vendor bytecode used by lazy loads and par rows.
-`mk/emacs-lib.mk` now prepares ring, cl-lib, org-macs, char-fold, ange-ftp and text-mode
-alongside its existing lazy bytecode prerequisites. The bundle generator also
+`mk/emacs-lib.mk` now prepares ring, cl-lib, char-fold, ange-ftp and text-mode
+alongside its existing lazy bytecode prerequisites. The explicit `par-elc-load`
+row compiles Org macros into a private fixture directory. Publishing that
+test-only companion into `vendor/` would change lazy Org loads and add parser
+overhead; the runtime retains its existing source load. The bundle generator also
 stages GNU's canonical `first-change-hook` declaration before buffer hooks can
 run during eager macro expansion; the complete C-variable provider retains
 its existing order after the C-core units.
@@ -379,3 +382,10 @@ classification, not the measured build commands; the two sample libraries
 remain eligible under the final dependency guard. The broader AI check has
 pre-existing inventory and ledger failures, with untouched-base evidence
 recorded in the validation JSON.
+
+The matched timings above precede the isolation of the explicit Org bytecode
+fixture. Build commands and sample classifications are unchanged; par now
+adds one private GNU compilation. Paired parser controls in the validation
+JSON show why: globally preparing `org-macs.elc` added 0.365% and 0.774% Ir
+to the ASCII/Org parser rows. Keeping its runtime source load reduced those
+differences to 0.007% and 0.269%, within the existing 0.3% allowance.

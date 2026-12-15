@@ -6,6 +6,8 @@ from pathlib import Path
 import shutil
 import subprocess
 
+from lane_par_bytecode import stage_org_macs
+
 p = argparse.ArgumentParser()
 p.add_argument('--tag')
 p.add_argument('--root', required=True, type=Path)
@@ -63,6 +65,13 @@ for test in files:
                XDG_CACHE_HOME=str(rowhome / '.cache'), XDG_CONFIG_HOME=str(rowhome / '.config'),
                XDG_DATA_HOME=str(rowhome / '.local' / 'share'), NELISP_HOME=str(root),
                NELISP_GNU_LISP=str(root / 'vendor' / 'emacs-lisp'))
+    if name == 'par-elc-load':
+        compiler = (str(binary) if a.gnu else os.environ.get('SELFGATE_EMACS')
+                    or shutil.which('emacs-31.1') or shutil.which('emacs'))
+        if not compiler:
+            raise SystemExit('GNU Emacs required to prepare the bytecode load fixture')
+        env['NELISP_GNU_LISP'] = str(stage_org_macs(
+            root, outdir / 'elc-load-lisp', compiler))
     timeout_seconds = 180
     if name == 'par-native-comp-async-responsive':
         env['PAR_ASYNC_COMPLETION_TIMEOUT'] = str(async_completion_timeout)

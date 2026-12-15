@@ -1320,5 +1320,35 @@
     "test/par-native-comp-async-responsive.el": "85863275876a2fe482ae1ff61a99b4d5790215b3cc3d504af4724395f84b586d",
     "test/par-r96-dired-timestamps.el": "c88c9a2fff803dd551af3e47723f48fff9bee956d57a6fb483169a7d5bb569c4",
     "test/par-r96-dired-timestamps.gnu": "8780094d4e208ffbef8418fd70db2bf4a5d68caaf4f988bb1c0240a993ec845b"
+  },
+  "org_macs_fixture_isolation": {
+    "reason": "Preparing org-macs.elc globally changed lazy runtime loads. Keep this explicit par-elc-load dependency private to that row.",
+    "paired_controls": [
+      {
+        "row": "org-ascii-300",
+        "base_ir": 12430283569,
+        "global_org_macs_elc_ir": 12475679750,
+        "source_org_macs_ir": 12431135616,
+        "global_vs_base_percent": 0.36520631848829227,
+        "source_vs_base_percent": 0.006854606294943487
+      },
+      {
+        "row": "oep",
+        "base_ir": 1211537424,
+        "global_org_macs_elc_ir": 1220911014,
+        "source_org_macs_ir": 1214796015,
+        "global_vs_base_percent": 0.7736938054337809,
+        "source_vs_base_percent": 0.2689632970017111
+      }
+    ],
+    "private_gnu_and_nelisp_fixture": {
+      "rows": 25,
+      "both_match": true,
+      "vendor_companion_absent": true
+    },
+    "tooling_unit_cases": 92,
+    "all_passed": true,
+    "timing_scope": "Earlier matched build/sample timings precede this fixture isolation. Build-driver commands and sample classifications are unchanged. Private fixture compilation adds one GNU invocation to each par sweep. Final full build and full self-gate follow on the committed isolated tree.",
+    "helper_sha256": "e6da278790b7d428fd6b0d0c1ac0d66fe2b437a95b711454de54de7044ecd43c"
   }
 }
