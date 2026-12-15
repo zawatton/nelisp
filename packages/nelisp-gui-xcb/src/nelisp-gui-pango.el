@@ -183,9 +183,10 @@ the cursor-only guard proves those settings and row inputs are unchanged."
       copy)))
 
 (defun nelisp-gui-pango--edit-snapshot (buffer)
-  "Return cheap buffer edit state for BUFFER."
-  (with-current-buffer buffer
-    (list buffer (buffer-size) (point))))
+  "Return cheap buffer edit state for BUFFER, or nil when it is dead."
+  (and (buffer-live-p buffer)
+       (with-current-buffer buffer
+         (list buffer (buffer-size) (point)))))
 
 (defun nelisp-gui-pango--save-matrix-fingerprints (renderer fingerprints)
   "Store FINGERPRINTS for RENDERER, replacing its prior window list."
@@ -4508,7 +4509,7 @@ window, whose resize predicate is false."
          (window-scene (car (car scene)))
          (matrix (nth 3 old-cursor))
          (old (nth 6 previous)))
-    (when (and window old
+    (when (and window old (buffer-live-p (aref old 0))
                (eq window (car window-scene)) (null (cdr (car scene)))
                (eq window (emacs-window-selected-window))
                (eq matrix (emacs-redisplay--get-matrix handle window))
@@ -4642,7 +4643,9 @@ Fall back when the change affects window layout or any row outside the edit."
          (matrix (nth 3 old-cursor))
          (old (nth 8 previous))
          (edit-state (nth 9 previous))
-         (buffer (and old (aref old 0)))
+         ;; The retained snapshot can outlive its buffer (a prompt buffer
+         ;; killed before the next read repaints); fall back to a full paint.
+         (buffer (and old (buffer-live-p (aref old 0)) (aref old 0)))
          (edit-char (and buffer (with-current-buffer buffer (char-before (point)))))
          (edit-candidate
           (and buffer (eq (car-safe edit-state) buffer)
