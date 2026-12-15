@@ -18,9 +18,6 @@ file-exists-p
 files--file-access-p
 nelisp--directory-files-sort
 emacs-buffer-builtins--get-text-property-around
-emacs-buffer-builtins--marker-position-argument
-emacs-buffer-builtins-buffer-substring-no-properties
-emacs-buffer-builtins--get-text-property
 emacs-cc-chars-parity-1--native-next-char-property-change
 emacs-buffer-builtins--save-restriction-state
 emacs-buffer-builtins--restore-restriction-state
@@ -171,6 +168,7 @@ emacs-dired-listing--annotation-plan
 emacs-dired-listing--decode-plan
 
 # Baked Org parsing helpers and their buffer and regexp providers.
+emacs-buffer-builtins--marker-position-argument
 emacs-buffer-builtins--native-property-read-target
 emacs-buffer-builtins--property-read-position
 emacs-buffer-builtins--property-target
@@ -178,6 +176,7 @@ emacs-buffer-builtins--text-properties-at
 emacs-buffer-builtins--text-properties-at-arguments
 emacs-buffer-builtins--text-properties-at-around
 emacs-buffer-builtins--text-property-object
+emacs-buffer-builtins-buffer-substring-no-properties
 emacs-stub--set-match-data-normalize
 emacs-syntax-table-current
 match-string-no-properties
@@ -189,6 +188,7 @@ rx--translate-not
 
 # Current providers for previously inactive rows.
 nlre--nat-words-string
+emacs-buffer-builtins--get-text-property
 indirect-function
 mod
 nelisp--cc03-scan-lists-backward
