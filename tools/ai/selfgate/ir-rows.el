@@ -14,6 +14,36 @@
 (defvar selfgate-alist (let (r) (dotimes (i 300) (push (cons i i) r)) r))
 (defvar selfgate-dir "/usr")
 
+;; synscen4: synthetic, 3,000-line edit workloads with a large backing buffer.
+;; Keep registration local to these rows: extra definitions affect other rows.
+(when (member (getenv "SELFGATE_ROW") '("s4uc" "s4in"))
+  (defun selfgate-s4 (n uncomment)
+    (require 'newcomment)
+    (let* ((line (if uncomment ";; (list 1 2)\n" "(list\n1 2)\n"))
+           (text (apply #'concat (make-list (if uncomment 3000 1500) line)))
+           (expected (if uncomment
+                         (apply #'concat (make-list 3000 "(list 1 2)\n"))
+                       (apply #'concat (make-list 1500 "(list\n 1 2)\n"))))
+           ;; Like subr.el, retain one non-ASCII character outside the edit.
+           ;; Otherwise these rows miss rebuilding UTF-8 string checkpoints.
+           (tail (concat "; ¡" (make-string (- 338196 (length text) 5) ?x) "\n")))
+      (with-temp-buffer
+        (insert text tail)
+        (emacs-lisp-mode)
+        (dotimes (i n)
+          (when (> i 0) (erase-buffer) (insert text tail))
+          (unless uncomment (narrow-to-region 1 (1+ (length text))))
+          (let ((inhibit-message t))
+            (if uncomment (uncomment-region 1 (1+ (length text)))
+              (indent-region 1 (point-max))))
+          (unless (equal (buffer-substring-no-properties
+                          1 (if uncomment (1+ (length expected)) (point-max))) expected)
+            (error "Unexpected synscen4 edited text"))
+          (widen))))
+    (princ "IR-ROW-COMPLETE\n"))
+  (defun selfgate-s4uc (n) (selfgate-s4 n t))
+  (defun selfgate-s4in (n) (selfgate-s4 n nil)))
+
 (defun selfgate-vp (n)
   "vectorp on a vector."
   (let ((v (vector 1 2)) r) (dotimes (_ n) (setq r (vectorp v))) (setq selfgate-sink r)))

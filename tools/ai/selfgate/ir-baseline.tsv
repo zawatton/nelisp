@@ -1,4 +1,8 @@
 # row	iterations	baseline Ir per call on origin/lane/speed-base-r58 (r58 binary, rows loaded from source).
+# synscen4: r140 executable e800536ade730ef5, standard dump 24093d5fd8b53eed.
+# Synthetic 3,000-line rows; N=1 minus N=0, Callgrind 3.24.0 on CPUs 1 (s4uc) and 2 (s4in).
+s4uc	1	10210571639
+s4in	1	9240629490
 # Repeat runs agree within 1 Ir.  Small rows use 20000 iterations so the per-call noise stays under 0.1%.
 mapc	2000	78122
 la	2000	60610
