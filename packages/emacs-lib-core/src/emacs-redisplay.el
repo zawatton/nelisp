@@ -7633,27 +7633,49 @@ OLD-SPANS stores the rendered strings and their lightweight format keys."
        (equal (car old) (car new))
        (equal (cadr old) (cadr new))))
 
-(defun emacs-redisplay--insert-shifted-bound-p (old new position)
-  "Whether bound NEW is OLD moved by one character inserted at POSITION."
+(defun emacs-redisplay--edit-shifted-bound-p (old new start old-end delta)
+  "Whether bound NEW is OLD moved by replacing [START, OLD-END) with DELTA more.
+Bounds before the edit stay, bounds after it shift by DELTA, and bounds
+inside it may land anywhere in the replacement."
   (and (integerp old) (integerp new)
-       (cond ((< old position) (= new old))
-             ((> old position) (= new (1+ old)))
-             (t (or (= new old) (= new (1+ old)))))))
+       (cond ((< old start) (= new old))
+             ((> old old-end) (= new (+ old delta)))
+             (t (and (>= new start) (<= new (+ old-end delta)))))))
 
-(defun emacs-redisplay--overlay-fingerprint-shifted-p (old new position)
-  "Whether overlay snapshot NEW is OLD after one insertion at POSITION.
-Only the bounds may move, and only as the insertion moves them."
+(defun emacs-redisplay--overlay-fingerprint-shifted-p
+    (old new start old-end delta)
+  "Whether overlay snapshot NEW is OLD after one edit of [START, OLD-END).
+DELTA is the edit's length change.  Only the bounds may move, and only
+as the edit moves them."
   (and (listp old) (listp new) (= (length old) (length new))
        (catch 'differs
          (while old
            (let ((o (pop old)) (n (pop new)))
-             (unless (and (emacs-redisplay--insert-shifted-bound-p
-                           (nth 0 o) (nth 0 n) position)
-                          (emacs-redisplay--insert-shifted-bound-p
-                           (nth 1 o) (nth 1 n) position)
+             (unless (and (emacs-redisplay--edit-shifted-bound-p
+                           (nth 0 o) (nth 0 n) start old-end delta)
+                          (emacs-redisplay--edit-shifted-bound-p
+                           (nth 1 o) (nth 1 n) start old-end delta)
                           (equal (nth 2 o) (nth 2 n)))
                (throw 'differs nil))))
          t)))
+
+(defun emacs-redisplay--edit-fingerprints-equal-p (old-fp new-fp region)
+  "Whether OLD-FP and NEW-FP differ only as the edit in REGION moves them.
+REGION is `emacs-redisplay--edit-region' for the edit since OLD-FP.  Fold
+overlays after or around the edit move with it; the incremental rebuild
+re-reads the overlays of the rows it rebuilds."
+  (if (and (> (length old-fp) 49) (> (length new-fp) 49)
+           (vectorp region) (= (length region) 14)
+           (integerp (aref region 0)) (integerp (aref region 1))
+           (integerp (aref region 4)))
+      (and (emacs-redisplay--fingerprints-equal-except-indices
+            old-fp new-fp '(1 2 4 5 7 23 39 49))
+           (let ((old (aref old-fp 49)) (new (aref new-fp 49)))
+             (or (equal old new)
+                 (emacs-redisplay--overlay-fingerprint-shifted-p
+                  old new (aref region 0) (aref region 1) (aref region 4)))))
+    (emacs-redisplay--fingerprints-equal-except-indices
+     old-fp new-fp '(1 2 4 5 7 23 39))))
 
 (defun emacs-redisplay--buffer-state-modified-only-p (old new)
   "Whether buffer-state snapshots OLD and NEW differ only in the modified flag.
@@ -7675,7 +7697,7 @@ visible overlay snapshot may differ by exactly that shift."
              (or (equal old new)
                  (and (integerp (aref old-fp 2))
                       (emacs-redisplay--overlay-fingerprint-shifted-p
-                       old new (aref old-fp 2)))))
+                       old new (aref old-fp 2) (aref old-fp 2) 1))))
            (or (<= (length old-fp) 51)
                (equal (aref old-fp 51) (aref new-fp 51))
                (emacs-redisplay--buffer-state-modified-only-p
@@ -12172,8 +12194,7 @@ one lazy position shift. The viewport end remains a simple source shift."
                    (= (aref old-fp 9) height) (= (aref new-fp 9) height))
         (aset reason-box 0 6)
         (throw 'reject nil))
-      (unless (emacs-redisplay--fingerprints-equal-except-indices
-               old-fp new-fp '(1 2 4 5 7 23 39))
+      (unless (emacs-redisplay--edit-fingerprints-equal-p old-fp new-fp region)
         (aset reason-box 0 3)
         (throw 'reject nil))
       (unless (= (- (aref new-fp 1) (aref old-fp 1)) (aref region 4))
@@ -12235,8 +12256,8 @@ one lazy position shift. The viewport end remains a simple source shift."
                      (= (aref region 6) (aref new-fp 5))
                      (= (aref region 7) (aref old-fp 39))
                      (= (aref region 8) (aref new-fp 39))
-                     (emacs-redisplay--fingerprints-equal-except-indices
-                      old-fp new-fp '(1 2 4 5 7 23 39)))
+                     (emacs-redisplay--edit-fingerprints-equal-p
+                      old-fp new-fp region))
           (aset reason-box 0 2)
           (throw 'reject nil))
         (let* ((range (emacs-redisplay--incremental-edit-expand-region
@@ -12285,8 +12306,7 @@ one lazy position shift. The viewport end remains a simple source shift."
                        (null (emacs-redisplay-glyph-matrix-pixel-row-offsets matrix)))
             (aset reason-box 0 7)
             (throw 'reject nil))
-          (unless (emacs-redisplay--fingerprints-equal-except-indices
-                   old-fp new-fp '(1 2 4 5 7 23 39))
+          (unless (emacs-redisplay--edit-fingerprints-equal-p old-fp new-fp region)
             (aset reason-box 0 3)
             (throw 'reject nil))
           (when (and (eq window (emacs-window-selected-window))
