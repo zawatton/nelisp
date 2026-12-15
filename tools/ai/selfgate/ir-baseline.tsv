@@ -215,3 +215,5 @@ bcf	1	2769642318	verify
 mark1-ins	2000	110679	verify
 mark1-del	2000	113564	verify
 mark1-gc	2000	82031	verify
+# GUI Pango cold load from source on r140pin; two alternating repetitions.
+gelc	1	800037851	verify
