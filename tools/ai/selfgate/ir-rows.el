@@ -1162,5 +1162,9 @@ defcustom and defun evaluation."
           (error "Unexpected macro expansion result"))))
     (princ "IR-ROW-COMPLETE\n")))
 
+(when (equal (getenv "SELFGATE_ROW") "gelc")
+  (autoload 'selfgate-gelc
+    (expand-file-name "ir-gelc-row.el" (file-name-directory load-file-name))))
+
 (provide 'ir-rows)
 ;;; ir-rows.el ends here
