@@ -2102,6 +2102,25 @@ strings or comments, and calls with any non-literal argument, are kept."
       (insert (format "(if (fboundp 'do-after-load-evaluation) (do-after-load-evaluation %S))\n"
                       file)))))
 
+(defun nelisp-bootstrap--early-buffer-variable-forms ()
+  "Return canonical C-variable declarations needed by early buffer edits.
+The complete C-variable provider stays after the C-core units so its
+defaults cannot shadow substrate defaults.  Buffer hooks can already run
+while the loader expands the intervening forms."
+  (with-temp-buffer
+    (insert-file-contents (nelisp-bootstrap--package-file "emacs-c-vars-gnu.el"))
+    (emacs-lisp-mode)
+    (goto-char (point-min))
+    (let (form found)
+      (while (progn (forward-comment (point-max)) (not (eobp)))
+        (setq form (read (current-buffer)))
+        (when (and (eq (car-safe form) 'if)
+                   (equal (nth 1 form) '(boundp 'first-change-hook)))
+          (push form found)))
+      (unless (= (length found) 1)
+        (error "Expected one canonical first-change-hook declaration"))
+      found)))
+
 (defun nelisp-bootstrap--insert-bundle-member (file)
   "Emit FILE at its existing position, using its bytecode when present."
   (let* ((relative (nelisp-bootstrap--logical-name file))
@@ -2110,6 +2129,10 @@ strings or comments, and calls with any non-literal argument, are kept."
                    (nelisp-bootstrap--generated-bytecode-file
                     file relative nelisp-bootstrap--bytecode-directory))
               (nelisp-bootstrap--vendor-byte-code-file file relative))))
+    (when (equal relative "src/emacs-buffer-builtins.el")
+      (dolist (form (nelisp-bootstrap--early-buffer-variable-forms))
+        (prin1 form (current-buffer))
+        (insert "\n")))
     (insert "\n;;; >>> " relative "\n")
     (if (and compiled (file-regular-p compiled) (file-readable-p compiled))
         (progn
