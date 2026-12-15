@@ -45,6 +45,8 @@
 
 ;;; Code:
 
+(require 'cl-lib)
+
 (defun nelisp-cc-env-lookup-function--cell-form ()
   "Emit the live function-cell read shared by both lookup ABIs.
 The result is the raw function WORD, or 2 for the internal void marker."
@@ -85,8 +87,37 @@ The result is the raw function WORD, or 2 for the internal void marker."
            (ptr-read-u64 (- ,word 6) 8) ,word)
      ,word))
 
+(defun nelisp-cc-env-lookup-function--cell-status-form (outw)
+  "Emit separate status/payload without changing the v1 WORD providers."
+  (cl-labels
+      ((tail (form)
+         (cond
+          ((equal form 2) 2)
+          ((eq form 'w) `(seq (ptr-write-u64 ,outw 0 w) 0))
+          ((eq (car-safe form) 'if)
+           ;; The two value tails share the unbound-marker predicate. Tiny
+           ;; opaque payloads cannot be that marker; do not dereference them.
+           `(if ,(if (and (equal (nth 2 form) 2) (eq (nth 3 form) 'w))
+                     `(if (< w 8) 0 ,(cadr form)) (cadr form))
+                ,(tail (nth 2 form)) ,(tail (nth 3 form))))
+          ((memq (car-safe form) '(let let*))
+           `(,(car form) ,(cadr form) ,@(butlast (cddr form))
+             ,(tail (car (last form)))))
+          (t (error "Unknown function-cell tail: %S" form)))))
+    (tail (nelisp-cc-env-lookup-function--cell-form))))
+
 (defconst nelisp-cc-env-lookup-function--source
   `(seq
+    ;; 0 publishes OUTW, 2 is an absent/unbound cell. No payload sentinel.
+    (defun nelisp_env_lookup_function_raw_s (mirror-ptr unbound-ptr name-ptr outw)
+      ,(nelisp-cc-env-lookup-function--cell-status-form 'outw))
+    (defun nelisp_env_lookup_function_s (mirror-ptr unbound-ptr name-ptr outw)
+      (let* ((rc (nelisp_env_lookup_function_raw_s mirror-ptr unbound-ptr name-ptr outw)))
+        (if (= rc 0)
+            (let* ((w (ptr-read-u64 outw 0)))
+              (seq (ptr-write-u64 outw 0
+                                  ,(nelisp-cc-env-lookup-function--legacy-form 'w)) 0))
+          rc)))
     (defun nelisp_env_lookup_function_w (mirror-ptr unbound-ptr name-ptr _pad)
       (let* ((w ,(nelisp-cc-env-lookup-function--cell-form)))
         ;; Legacy callers consume the builtin list carried by a Subr.

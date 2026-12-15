@@ -8057,6 +8057,10 @@ it shares with cons and symbol blocks.")
     ;; WORD -> rc + caller's OUT box, for callers still on the legacy ABI.
     ;; W = 2 ("not handled") is returned as rc 2; only nl_apply_special_w
     ;; produces it, and its adapter nl_apply_special must hand it on.
+    ;; Transfer only after status success. Every WORD, including 0 and 2,
+    ;; is payload; failures preserve the caller's output cell.
+    (defun nl_status_view_to_word (rc view outw)
+      (if (= rc 0) (seq (nl_val_clone_into view outw) 0) rc))
     (defun nl_abi_word_to_rc (w out)
       (if (= w 0) 1 (if (= w 2) 2
         (if (and (= (logand w 7) 6)
@@ -14082,6 +14086,17 @@ argument (reachability + in-arena bounds checks).")
                 (ptr-write-u64 rec_cur_addr 0 (+ rec_cur 1))
                 (nelisp_eval_call_done (nl_eval_inner form_ptr env out 0)
                                        env rec_cur rec_cur_addr))))))
+        ;; Status entry for WORD consumers. The private physical slot is a
+        ;; compatibility boundary to the existing status/OUT evaluator, not
+        ;; a tagged result or an exit sentinel. Nothing inspects its payload
+        ;; until the evaluator reports success.
+        (defun nelisp_eval_call_s (form_ptr env outw)
+          (let* ((mark (nl_root_mark env))
+                 (view (nl_root_reserve_checked env))
+                 (rc (if (= view 0) (seq (wf_bytecode_root_exhausted) 1)
+                       (nl_status_view_to_word
+                        (nelisp_eval_call form_ptr env view) view outw))))
+            (seq (nl_root_release env mark) rc)))
         (defun nelisp_eval_call_w (form_ptr env _pad)
           ;; A top-level form still needs a lexical declaration context.
           ;; Nested calls use their existing frames; the temporary root is
@@ -63393,16 +63408,16 @@ gets no native definitions and is gated by
      ;; a successful non-integer result.  Result store precedes the SeqCst done
      ;; increment, exactly like ID 1's publication rule.
      '(defun nl_thread_worker_eval (form result done env)
-        (let* ((out (+ env 128))
-               (rc (nelisp_eval_call form env out)))
+        (let* ((out (frame-alloc-or-heap 8))
+               (rc (nelisp_eval_call_s form env out)))
           (seq
            (ptr-write-u64
             result 0
             (if (if (= rc 0)
                     (= (heap-read-u64 268435472 0) 0)
                   0)
-                (if (= (heap-read-u64 out 0) 2)
-                    (heap-read-u64 out 8)
+                (if (= (nl_val_tag (heap-read-u64 out 0)) 2)
+                    (nl_word_payload (heap-read-u64 out 0))
                   (- 0 1002))
               (- 0 1001)))
            (nl_frame_stack_retire_env env 0)
@@ -72746,6 +72761,14 @@ of DEFUN-NAMES in the unit's source (for persistent-install escape sites)."
           ;; WORD (0 = signal stashed); `nl_apply_function' is the adapter.
           ;; The applied body still writes a private OUT box until the
           ;; combiner chain has word forms.
+          (push '(defun nl_apply_function_s (func_ptr args_list_ptr env outw)
+                   (let* ((mark (nl_root_mark env))
+                          (view (nl_root_reserve_checked env))
+                          (rc (if (= view 0) (seq (wf_bytecode_root_exhausted) 1)
+                                (nl_status_view_to_word
+                                 (nl_n4_named_apply (nl_n4_apply_name func_ptr)
+                                                   func_ptr args_list_ptr env view) view outw))))
+                     (seq (nl_root_release env mark) rc))) result)
           (push '(defun nl_apply_function_w (func_ptr args_list_ptr env _pad)
                    (nl_n4_named_apply_w (nl_n4_apply_name func_ptr)
                     func_ptr args_list_ptr env 0)) result)

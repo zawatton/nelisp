@@ -118,7 +118,8 @@ rqtr	1	1476681467
 ldsw	40	1068248	verify
 ldn1	1	3573972952	report
 ncfib	3	165819743
-nclst	3	2729775
+# 300 repetitions dilute the separately compiled N=0/N setup delta; Ir limit unchanged.
+nclst	300	2729775
 gcf	1	550686356	verify
 gct	1	126353758	verify
 sbr	20	4486541
@@ -150,7 +151,8 @@ fta	1000	127329
 # lfj has no warm-up. lfs warms Japanese and English outside the measured switches.
 lfj	1	236549787	verify
 lfs	1000	1366262	verify
-nccc	30	312428	verify
+# The same setup-noise control as nclst; per-call Ir limit is unchanged.
+nccc	300	312428	verify
 ram	1	544266522	verify
 rjp	1	43107905	verify
 acp	2	163053320	verify
