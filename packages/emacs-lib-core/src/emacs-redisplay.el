@@ -6571,10 +6571,12 @@ state so movement and property changes can invalidate retained rows."
       (if (memq format seen)
           nil
         (let ((value (emacs-redisplay--ml-local format buffer nil)))
+          ;; Keep the live value: an unchanged variable then compares `eq'
+          ;; instead of walking a copied keymap-laden tree on every key.
           (when (and dependency-cell
                      (not (assq format (car dependency-cell))))
             (setcar dependency-cell
-                    (cons (cons format (copy-tree value))
+                    (cons (cons format value)
                           (car dependency-cell))))
           (if (or (null value) (eq value format)) nil
             (emacs-redisplay--mode-line-point-codes
@@ -6598,7 +6600,7 @@ state so movement and property changes can invalidate retained rows."
           (when (and dependency-cell
                      (not (assq (car format) (car dependency-cell))))
             (setcar dependency-cell
-                    (cons (cons (car format) (copy-tree value))
+                    (cons (cons (car format) value)
                           (car dependency-cell))))
           (when arm
             (emacs-redisplay--mode-line-point-codes
@@ -6649,7 +6651,9 @@ state so movement and property changes can invalidate retained rows."
           ;; `:dynamic' describes the format's structure, not its evaluated
           ;; result. Cache that analysis too; the actual :eval form still runs
           ;; when line spans are refreshed after point moves.
-          (push (list (copy-tree format) codes
+          ;; Key on the live format, as the redisplay fingerprint does, so
+          ;; the usual unchanged format matches by `eq'.
+          (push (list format codes
                       (nreverse (car dependency-cell)))
                 emacs-redisplay--mode-line-point-code-cache)
           ;; The default mode line alone caches seven sub-formats; four
