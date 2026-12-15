@@ -646,6 +646,7 @@ standalone-reader-dynamic:
 	  bash tools/nelisp-standalone-reader-build.sh --target '$(STANDALONE_GATE_TARGET)' -- \
 	  $(NELISP_BUILD_EMACS) --batch -Q -L lisp -L src -L scripts \
 	  --eval '(setq load-prefer-newer t)' \
+	  $(if $(NELISP_LANE_READER_INPUTS),-l tools/ai/lane-reader-inputs.el) \
 	  -l nelisp-standalone-build -f nelisp-standalone-build-reader
 
 standalone-reader-dynamic-math-smoke:
@@ -2614,6 +2615,7 @@ binary-size-ratchet: $(if $(wildcard target/nelisp target/nelisp.exe),,standalon
 	  exit 1; \
 	fi; \
 	stale=$$(find lisp src scripts -name '*.el' -newer "$$bin" 2>/dev/null | head -1); \
+	if [ -n "$$stale" ] && python3 tools/ai/lane-iter-build.py --check-current >/dev/null 2>&1; then stale=; fi; \
 	if [ -n "$$stale" ]; then \
 	  echo "GATE-SKIP $$bin predates $$stale -- it cannot be attributed to the current source; rebuild with 'make standalone-reader' (or remove $$bin) before judging"; \
 	  echo "[binary-size-ratchet] SKIP: $$bin is stale ($$stale changed after it was linked)"; \

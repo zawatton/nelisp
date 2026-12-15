@@ -180,6 +180,9 @@ env_included() {
 # Directories hashed recursively, and single files hashed in addition.
 KEY_DIRS="lisp src scripts vendor packages templates standalone-compat"
 KEY_FILES="Makefile test/nelisp-prelude-bytecode-parity-fixtures.tsv test/fixtures/native-bytecode/gnu-31.1-opcodes.json"
+if [ -n "${NELISP_LANE_READER_INPUTS:-}" ]; then
+  KEY_FILES="$KEY_FILES tools/ai/lane-reader-inputs.el"
+fi
 
 # Writes the key material to $1.  Returns non-zero with WHY set on any failure.
 write_key_material() {
