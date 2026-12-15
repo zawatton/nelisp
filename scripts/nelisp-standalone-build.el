@@ -4870,7 +4870,13 @@ it shares with cons and symbol blocks.")
       (defun nl_ablock_free (st b)
         (let ((e (nl_typed_registry_lookup (logand b -524288))))
           (seq
-           (nl_os_discard_free_pages b 32768)
+           ;; The first page holds free_ablock's next link and the last
+           ;; holds the type/mark metadata. Discarding either immediately
+           ;; faults it back on the writes below (two faults per block).
+           ;; Retain those pages and return only the six interior pages.
+           ;; The arm64 target adapter retains the original whole-block
+           ;; call: its kernel page size need not be 4 KiB.
+           (nl_os_discard_free_pages (+ b 4096) 24576)
            (ptr-write-u64 b ,ty 0)
            (ptr-write-u64 b 0 (heap-read-u64 st 72))
            (ptr-write-u64 st 72 b)
@@ -8805,6 +8811,19 @@ leaves the previous dispatch intact.  The final 32 bytes retain GC telemetry."
                                                  chunk-forms)
                                    form))))))
                          (cdr nelisp-standalone--arena-source))))
+       ;; The interior-page optimization in nl_ablock_free assumes 4 KiB
+       ;; pages. Linux arm64 also supports larger pages; keep its original
+       ;; whole-block discard instead of passing an unaligned address.
+       (when (eq (nelisp-standalone-arena-rewrite-target) 'linux-aarch64)
+         (setq body
+               (mapcar (lambda (form)
+                         (if (and (consp form) (eq (car form) 'defun)
+                                  (eq (cadr form) 'nl_ablock_free))
+                             (cl-subst '(nl_os_discard_free_pages b 32768)
+                                       '(nl_os_discard_free_pages (+ b 4096) 24576)
+                                       form :test #'equal)
+                           form))
+                       body)))
        (when try-alloc-form
          ;; Windows heap growth retains its lazy commit charge. Other
          ;; platforms keep their original mmap allocation forms verbatim.
@@ -9854,10 +9873,23 @@ REPL-facing module it feeds."
                     (nl_gc_mark_slots box 1 2))
                 (if (= kind 9) (nl_gc_mark_char_table_children box) 0))))))))
     (defun nl_gc_mark_slots (owner offset n)
-      (let* ((i offset) (end (+ offset n)))
+      ;; A contiguous precise range shares one image envelope and bitmap.
+      ;; Do not repeat the generic dispatch/owner classification for the
+      ;; common already-marked image symbol/vector in every slot. Integer
+      ;; address pinning and every non-image representation keep their paths.
+      (let* ((i offset) (end (+ offset n))
+             (lo (+ (heap-read-u64 (data-addr nl_typed_alloc) 200) 6))
+             (hi (+ (heap-read-u64 (data-addr nl_typed_alloc) 208) 6))
+             (marks (heap-read-u64 (data-addr nl_typed_alloc) 216)))
         (seq (while (< i end)
                (seq (let* ((w (heap-read-u64 owner (* i 8))))
-                      (if (= (logand w 1) 1) (nl_gc_pin_imm_word w) (nl_gc_mark_word w)))
+                      (if (= (logand w 1) 1) (nl_gc_pin_imm_word w)
+                        (if (and (= (logand w 7) 6) (>= w lo) (< w hi))
+                            (let* ((g (sar (- w lo) 3)))
+                              (if (= (logand (heap-read-u8 (+ marks (sar g 3)) 0)
+                                             (shl 1 (logand g 7))) 0)
+                                  (nl_gc_mark_vl_img (- w 6)) 0))
+                          (nl_gc_mark_word w))))
                     (setq i (+ i 1))))
              0)))
     (defun nl_gc_mark_vl (box)
@@ -9903,13 +9935,10 @@ REPL-facing module it feeds."
                     (if (= r 0) 0 (nl_gc_mark_slot word))
                   (if (= (nl_gc_mark_block word) 0) 0 (nl_gc_mark_slot word)))))))))
     (defun nl_gc_mark_inline_words (owner offset n)
-      (let* ((cap (nl_gc_block_elem_cap owner 8)) (i offset)
+      (let* ((cap (nl_gc_block_elem_cap owner 8))
              (end (+ offset n)))
         (if (> end cap) 0
-          (while (< i end)
-            (seq (let* ((w (heap-read-u64 owner (* i 8))))
-                   (if (= (logand w 1) 1) (nl_gc_pin_imm_word w) (nl_gc_mark_word w)))
-                 (setq i (+ i 1))))) 0))
+          (nl_gc_mark_slots owner offset n)) 0))
     (defun nl_gc_mark_vectorlike (box)
       (if (= (if (< box (heap-read-u64 (data-addr nl_typed_alloc) 96)) 0
           (if (>= box (heap-read-u64 (data-addr nl_typed_alloc) 104)) 0 (nl_typed_find box))) 3) (nl_symbol_mark_cell box)
@@ -10327,7 +10356,21 @@ REPL-facing module it feeds."
                                         (= (logand (ptr-read-u8 (- car-word 6) 0) 63) 8)
                                         (> (nl_gc_weak_table_mode (- word 2)) 0))
                                    (seq (nl_gc_weak_note_table (- word 2)) 3)
-                                 (seq (nl_gc_mark_word car-word)
+                                 (seq
+                                      ;; A precise image car uses the same stable
+                                      ;; image bounds and mark bitmap as the cdr
+                                      ;; spine. Most symbol/vector cars are shared:
+                                      ;; test their bit before entering the generic
+                                      ;; WORD dispatcher. The weak-table test above
+                                      ;; must still precede this shortcut.
+                                      (if (and (= (logand car-word 7) 6)
+                                               (>= car-word (+ start 4))
+                                               (< car-word (+ end 4)))
+                                          (let* ((cg (sar (- car-word start) 3))
+                                                 (cb (heap-read-u8 (+ marks (sar cg 3)) 0)))
+                                            (if (= (logand cb (shl 1 (logand cg 7))) 0)
+                                                (nl_gc_mark_vl_img (- car-word 6)) 0))
+                                        (nl_gc_mark_word car-word))
                                       (heap-read-u64 word 6)))))
                           3)))))
              ;; A marked or weak cons ends the spine with nil. Preserve the
@@ -11508,31 +11551,36 @@ REPL-facing module it feeds."
              (run 0) (w 0) (bt 0) (m 0) (g 0) (boot 0) (free 0)
              (live 0) (kept 0) (freed 0))
         (seq
-         ;; The same walk as the general loop below for boot = 0, plain = 1 and
-         ;; markonly = 0, with the classification in one branch per mark value.
-         (while (and (= fast 1) (> hdr 0) (< hdr end))
-           (setq w (heap-read-u64 hdr 0))
-           (setq bt (logand w 4294967288))
-           (if (if (< bt 16) 1 (if (< end (+ hdr bt)) 1 0))
-               ;; A pending run ends at the first invalid header.
-               (setq end hdr)
+         ;; In a plain range, marks 0/2 dominate after editing. RUN is the
+         ;; first header after the last non-free block, even when the run
+         ;; is empty. Extending a free run therefore needs no per-header
+         ;; "run started" test or store. Only its boundary links it once.
+         ;; Hoist FAST out of the header loop as well. The validation,
+         ;; counters and treatment of unusual marks match the general walk.
+         (if (= fast 1)
              (seq
-              (setq m (logand w 7))
-              (if (if (= m 1) 1 (= m 4))
-                  (seq (ptr-write-u64 hdr 0 bt)
-                       (setq kept (+ kept 1))
-                       (setq live (+ live bt))
-                       (if (= run 0) 0
-                         (seq (nl_gc_sweep_link_run run hdr end)
-                              (setq run 0))))
-                (if (if (= m 0) 1 (= m 2))
-                    (seq
-                     (if (= m 0) (setq freed (+ freed 1)) 0)
-                     (if (= run 0) (setq run hdr) 0))
-                  (if (= run 0) 0
-                    (seq (nl_gc_sweep_link_run run hdr end)
-                         (setq run 0)))))
-              (setq hdr (+ hdr bt)))))
+              (setq run hdr)
+              (while (and (> hdr 0) (< hdr end))
+                (setq w (heap-read-u64 hdr 0))
+                (setq bt (logand w 4294967288))
+                (if (if (< bt 16) 1 (if (< end (+ hdr bt)) 1 0))
+                    (setq end hdr)
+                  (seq
+                   (if (= (logand w 5) 0)
+                       ;; Exactly marks 0 and 2: dead and already free.
+                       (if (= (logand w 7) 0) (setq freed (+ freed 1)) 0)
+                     (seq
+                      (if (< run hdr) (nl_gc_sweep_link_run run hdr end) 0)
+                      (setq m (logand w 7))
+                      (if (or (= m 1) (= m 4))
+                          (seq (ptr-write-u64 hdr 0 bt)
+                               (setq kept (+ kept 1))
+                               (setq live (+ live bt))) 0)
+                      (setq run (+ hdr bt))))
+                   (setq hdr (+ hdr bt)))))
+              (if (< run hdr) (nl_gc_sweep_link_run run hdr end) 0)
+              (setq run 0))
+           0)
          (while (and (= fast 0) (> hdr 0) (< hdr end))
            (setq w (heap-read-u64 hdr 0))
            (setq bt (logand w 4294967288))
