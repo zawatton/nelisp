@@ -7655,10 +7655,10 @@ Only the bounds may move, and only as the insertion moves them."
                (throw 'differs nil))))
          t)))
 
-(defun emacs-redisplay--hidden-insert-fingerprints-equal-p (old-fp new-fp)
-  "Whether OLD-FP and NEW-FP differ only as one hidden insertion moves them.
-Inserting inside a folded body extends the fold overlay, so the visible
-overlay snapshot may differ by exactly that shift."
+(defun emacs-redisplay--insert-fingerprints-equal-p (old-fp new-fp)
+  "Whether OLD-FP and NEW-FP differ only as one insertion at point moves them.
+Inserting inside or before a folded body moves the fold overlays, so the
+visible overlay snapshot may differ by exactly that shift."
   (if (and (> (length old-fp) 49) (> (length new-fp) 49))
       (and (emacs-redisplay--fingerprints-equal-except-indices
             old-fp new-fp '(1 2 4 5 7 23 39 49))
@@ -7704,7 +7704,7 @@ only point-sensitive mode/header lines."
                  ;; record is synchronized at the command-loop boundary.
                  (and (= (aref new-fp 7) (aref old-fp 7))
                       (= (aref new-fp 2) (1+ (aref old-fp 2)))))
-             (emacs-redisplay--hidden-insert-fingerprints-equal-p old-fp new-fp))
+             (emacs-redisplay--insert-fingerprints-equal-p old-fp new-fp))
     (let* ((old-point (aref old-fp 2))
            (new-point (aref new-fp 2))
            (text (with-current-buffer buffer
@@ -7819,7 +7819,7 @@ shape rejection after those preconditions pass."
    ((not (or (= 1 (- (aref new-fp 7) (aref old-fp 7)))
              (and (= (aref new-fp 7) (aref old-fp 7))
                   (= (aref new-fp 2) (1+ (aref old-fp 2)))))) 21)
-   ((not (emacs-redisplay--hidden-insert-fingerprints-equal-p old-fp new-fp)) 22)
+   ((not (emacs-redisplay--insert-fingerprints-equal-p old-fp new-fp)) 22)
    (t 0)))
 (defun emacs-redisplay--visible-insert-line-spans-stable-p
     (window buffer old-spans width old-point new-point)
@@ -7929,8 +7929,7 @@ shape rejection after those preconditions pass."
              (or (= (aref new-fp 2) (aref new-fp 7))
                  (and (= (aref new-fp 7) (aref old-fp 7))
                       (= (aref new-fp 2) (1+ (aref old-fp 2)))))
-             (emacs-redisplay--fingerprints-equal-except-indices
-              old-fp new-fp '(1 2 4 5 7 23 39)))
+             (emacs-redisplay--insert-fingerprints-equal-p old-fp new-fp))
     (let* ((old-point (aref old-fp 2))
            (new-point (aref new-fp 2))
            (inserted (with-current-buffer buffer
