@@ -1333,18 +1333,13 @@ vector is shared and must not be modified."
                            (or emacs-syntax-table--standard-char-table
                                (emacs-syntax-table-standard))
                          (emacs-syntax-table-current))))
-            ;; A short skip in an edited buffer needs only the bytes it
-            ;; crosses. Reuse a valid snapshot if someone already made one.
+            ;; Materialize the buffer snapshot when no current memo exists.
+            ;; Besides supplying text for this scan, this publishes the memo
+            ;; consumed by the regexp search that commonly follows it.
             (memo (and buffer (nelisp-buffer-tcache buffer)))
             (text (cond ((and memo (= (car memo) (nelisp-buffer-tick buffer)))
                          (cdr memo))
-                        ((and buffer
-                              (or (<= (nelisp-buffer-len buffer) 256)
-                                  ;; Indexed reads have to find byte offsets
-                                  ;; independently for variable-width text.
-                                  (and (not (nelisp-buffer-unibyte buffer))
-                                       (> (nelisp-buffer-zbyte buffer)
-                                          (nelisp-buffer-len buffer)))))
+                        (buffer
                          (nelisp-buffer-string buffer))))
             (plsp (and (boundp 'parse-sexp-lookup-properties)
                        parse-sexp-lookup-properties

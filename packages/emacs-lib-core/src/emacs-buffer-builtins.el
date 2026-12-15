@@ -1890,6 +1890,16 @@ the compatibility path, which preserves its GNU error data and sidecar rules."
   (emacs-buffer-string-text-property
    'get object (emacs-buffer-builtins--position pos) prop))
 
+;; Retained as baked compatibility entry points for older call sites.  These
+;; helpers do not replace or alias the GNU public function cells.
+(defun emacs-buffer-builtins--get-text-property
+    (position prop &optional object &rest more)
+  "Compatibility entry point for `get-text-property'."
+  (when more
+    (signal 'wrong-number-of-arguments
+            (list 'get-text-property (+ 3 (length more)))))
+  (get-text-property position prop object))
+
 (defun emacs-buffer-builtins--whole-buffer-size (&optional buffer)
   "Return BUFFER's total character count, independent of narrowing."
   (setq buffer (or buffer (current-buffer)))
@@ -3492,6 +3502,20 @@ Ignores narrowing (hashes the whole buffer)."
 
 
 ;;;; --- native marker position arguments --------------------------------
+
+(defvar emacs-buffer-builtins--native-substring-no-properties nil)
+(defun emacs-buffer-builtins--marker-position-argument (position)
+  "Resolve marker POSITION while leaving other validation to the native."
+  (if (markerp position)
+      (or (marker-position position) (error "Marker does not point anywhere"))
+    position))
+(defun emacs-buffer-builtins-buffer-substring-no-properties (start end)
+  "Compatibility entry point for a substring with marker bounds."
+  (let ((native (or emacs-buffer-builtins--native-substring-no-properties
+                    (symbol-function 'buffer-substring-no-properties))))
+    (funcall native
+             (emacs-buffer-builtins--marker-position-argument start)
+             (emacs-buffer-builtins--marker-position-argument end))))
 
 (defvar emacs-buffer-builtins--native-goto-char nil)
 (defun emacs-buffer-builtins-goto-char (position)

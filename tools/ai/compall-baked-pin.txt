@@ -18,6 +18,9 @@ file-exists-p
 files--file-access-p
 nelisp--directory-files-sort
 emacs-buffer-builtins--get-text-property-around
+emacs-buffer-builtins--marker-position-argument
+emacs-buffer-builtins-buffer-substring-no-properties
+emacs-buffer-builtins--get-text-property
 emacs-cc-chars-parity-1--native-next-char-property-change
 emacs-buffer-builtins--save-restriction-state
 emacs-buffer-builtins--restore-restriction-state
