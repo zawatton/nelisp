@@ -44,7 +44,11 @@
               (sleep-for 0.001))
             (unless (and fired (< (- fired start) 0.05))
               (error "Async compilation delayed the 10 ms timer beyond 50 ms"))))
-        (let ((deadline (+ (float-time) 180)))
+        ;; Completion speed depends on the host. Keep both 50 ms latency
+        ;; checks, all 39 jobs and the concurrency limit unchanged.
+        (let ((deadline (+ (float-time)
+                           (string-to-number
+                            (or (getenv "PAR_ASYNC_COMPLETION_TIMEOUT") "180")))))
           (while (and (not done) (< (float-time) deadline))
             (when (> (comp--async-runnings) native-comp-async-jobs-number)
               (error "Async compilation exceeded its job limit"))

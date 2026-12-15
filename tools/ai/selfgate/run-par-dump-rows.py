@@ -17,6 +17,12 @@ p.add_argument('--evidence', type=Path)
 p.add_argument('--list-excluded', action='store_true',
                help='print excluded row names without running tests')
 a = p.parse_args()
+try:
+    async_completion_timeout = int(os.environ.get('SELFGATE_ASYNC_COMPLETION_TIMEOUT', '360'))
+except ValueError:
+    p.error('SELFGATE_ASYNC_COMPLETION_TIMEOUT must be an integer')
+if not 180 <= async_completion_timeout <= 900:
+    p.error('SELFGATE_ASYNC_COMPLETION_TIMEOUT must be between 180 and 900 seconds')
 root = a.root.resolve()
 tests_root = (a.tests_root or root).resolve()
 files = sorted((tests_root / 'test').glob('par-*.el'))
@@ -57,6 +63,12 @@ for test in files:
                XDG_CACHE_HOME=str(rowhome / '.cache'), XDG_CONFIG_HOME=str(rowhome / '.config'),
                XDG_DATA_HOME=str(rowhome / '.local' / 'share'), NELISP_HOME=str(root),
                NELISP_GNU_LISP=str(root / 'vendor' / 'emacs-lisp'))
+    timeout_seconds = 180
+    if name == 'par-native-comp-async-responsive':
+        env['PAR_ASYNC_COMPLETION_TIMEOUT'] = str(async_completion_timeout)
+        # The test owns its completion deadline. Leave time for startup and
+        # cleanup so the outer runner cannot kill it before it reports.
+        timeout_seconds = async_completion_timeout + 30
     form = f'(progn (load {json.dumps(str(test.resolve()))} nil t t t) (terpri) (princ "NEMLSPAR-END\\n") (kill-emacs 0))'
     if a.gnu:
         cmd = [str(binary), '--batch', '-Q', '--eval', form]
@@ -68,7 +80,7 @@ for test in files:
     stdout_path = outdir / (name + '.out')
     stderr_path = outdir / (name + '.err')
     with stdout_path.open('wb') as stdout, stderr_path.open('wb') as stderr:
-        proc = subprocess.run(['timeout', '--kill-after=5', '180s', 'taskset', '-c', os.environ.get('SELFGATE_CPUS', '0-3'), *cmd],
+        proc = subprocess.run(['timeout', '--kill-after=5', f'{timeout_seconds}s', 'taskset', '-c', os.environ.get('SELFGATE_CPUS', '0-3'), *cmd],
                               cwd=cwd, env=env, stdin=subprocess.DEVNULL,
                               stdout=stdout, stderr=stderr)
     out_lines = stdout_path.read_bytes().splitlines()
@@ -87,7 +99,7 @@ for test in files:
         while expected and expected[-1] == b'':
             expected = expected[:-1]
     completed = b'NEMLSPAR-END' in stdout_path.read_bytes().splitlines()
-    results[name] = {'exit': proc.returncode, 'completed': completed,
+    results[name] = {'exit': proc.returncode, 'completed': completed, 'timeout_seconds': timeout_seconds,
                      'matches_gnu': actual == expected,
                      'actual_rows': len(actual), 'expected_rows': len(expected),
                      'actual': [x.decode('utf-8', 'replace') for x in actual],

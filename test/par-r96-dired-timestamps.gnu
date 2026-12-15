@@ -4,5 +4,5 @@
 ("gamma" t t)
 (("-Alt --dired" t) ("gamma" "beta" "alpha" "zeta"))
 (("-Altr --dired" t) ("zeta" "alpha" "beta" "gamma"))
-(("-Alt" nil) ("gamma" "beta" "zeta" "alpha"))
-(("-Altr" nil) ("alpha" "zeta" "beta" "gamma"))
+(("-Alt" nil) ("gamma" "beta" "alpha" "zeta"))
+(("-Altr" nil) ("zeta" "alpha" "beta" "gamma"))

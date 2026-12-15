@@ -21,7 +21,9 @@
 
 (let ((directory (make-temp-file "par-r96-dired-" t))
       (times '(("zeta" . 1600000000000000000) ("beta" . 1600000000800000000)
-               ("alpha" . 1600000000000000000) ("gamma" . 1600000000900000000))))
+               ;; Distinct subsecond values avoid depending on readdir order
+               ;; when ls-lisp's stable time sort sees equal timestamps.
+               ("alpha" . 1600000000100000000) ("gamma" . 1600000000900000000))))
   (unwind-protect
       (progn
         (dolist (entry times)
