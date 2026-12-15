@@ -4,6 +4,7 @@ mapc	2000	78119
 la	2000	60601
 vp	20000	1269
 hp	20000	1297
+eh	20000	8650	report
 sm	2000	11039
 dv	2000	8240
 # fa uses /usr/ as default-directory. Measured on r58 with the fixed fixture.

@@ -22,6 +22,18 @@
   "hash-table-p on a hash table."
   (let ((h (make-hash-table)) r) (dotimes (_ n) (setq r (hash-table-p h))) (setq selfgate-sink r)))
 
+(defun selfgate-eh (n)
+  "Put and get fresh equal cons keys in a bounded-size table."
+  (let ((h (make-hash-table :test 'equal :size 256)) (ok t))
+    (dotimes (i n)
+      (let* ((k (logand i 255))
+             (key (cons k (* k 2))))
+        (puthash key k h)
+        (unless (eql (gethash (cons k (* k 2)) h) k)
+          (setq ok nil))))
+    (setq selfgate-sink ok)
+    (princ "IR-ROW-COMPLETE\n")))
+
 (defun selfgate-sm (n)
   "Literal string-match on a short string."
   (dotimes (_ n) (setq selfgate-sink (string-match "bar" selfgate-path))))
