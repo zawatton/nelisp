@@ -299,6 +299,13 @@ so the new rows preserve this workload shape without using owner files.
 | `s4uc` | 10,210,571,639 | 295,722,270 | 34.53x |
 | `s4in` | 9,240,629,490 | 185,420,624 | 49.84x |
 
+The new rows use the existing `verify` policy: both active and control
+processes must print `IR-ROW-COMPLETE`. A negative control replaces the
+row helper with an intentional assertion error. Callgrind still reports
+instructions, but the completion sentinel is absent, so the policy rejects
+the run. The failing output is archived as `sentinel-negative.*`; the
+normal active/control outputs contain the sentinel.
+
 The broad `tools/ai/nelisp-ai.sh check` was attempted. Compile lint found
 errors in unchanged source (including `src/nelisp-buffer.el:321` and
 `src/nelisp-eval.el:277`); partial-inventory found the unchanged stale

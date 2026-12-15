@@ -23,7 +23,7 @@
     "bench/census/synscen4.el": "dfd9cd41f8fbaef83dd766209c214a4c9f7742d5c2b6db0c86b1f8f51ccf2979",
     "tools/ai/selfgate/ir-rows.el": "49201cf464560f1ffdb716bd14ab1a338dc5f2e13965a09bce2f51e5951c9cee",
     "gnu-emacs-31.1": "098f63a754c9b92e2b9682793820a1a03d3c71e1ee93dec7bdcd05121fbd6c67",
-    "tools/ai/selfgate/ir-baseline.tsv": "c2cff2ba962690db00fdd7b9e4ba3223534b8bba221bcd2a409fc714377e0604"
+    "tools/ai/selfgate/ir-baseline.tsv": "d47e315605b45c4ee6797c1e478cc414d2e7cceab6090d19f7adac487957d370"
   },
   "fixtures": {
     "uc.input": "f1e19b8735f0ed2dec4e8af387e4b67d984475f4873a4eedb160c093af9cd6b2",
@@ -39,5 +39,6 @@
     "gnu": 4
   },
   "all_profile_and_probe_completions_checked": true,
-  "all_symbol_sums_equal_callgrind_summary_deltas": true
+  "all_symbol_sums_equal_callgrind_summary_deltas": true,
+  "new_rows_require_completion_sentinel": true
 }
