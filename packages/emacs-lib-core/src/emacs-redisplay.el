@@ -11250,6 +11250,15 @@ fallback."
          (plist-get state :lines)
        state))))
 
+(defun emacs-redisplay--text-property-free-p (buffer start end)
+  "Non-nil when BUFFER has no text property and no default in [START, END)."
+  (and (emacs-redisplay--standard-buffer-p buffer)
+       (with-current-buffer buffer
+         (and (null default-text-properties)
+              (<= (point-min) start)
+              (null (text-properties-at start))
+              (>= (or (next-property-change start nil end) end) end)))))
+
 (defun emacs-redisplay--source-entries-build (window text start end width buffer overlays)
   "Reuse glyph vectors for unchanged plain source lines, with lazy positions.
 Decorated paragraphs use the general token path because hidden/replaced
@@ -11311,6 +11320,11 @@ newlines may merge source lines.  Cache lifetime is one window's viewport."
           (bidi-enabled (emacs-redisplay--buffer-bidi-reordering-enabled-p buffer))
           (explicit-direction
            (emacs-redisplay--explicit-buffer-paragraph-direction buffer))
+          ;; Without any text property in the source range every per-line
+          ;; property span list is nil; skip reading it line by line.
+          (property-free
+           (emacs-redisplay--text-property-free-p
+            buffer start (+ start (length text))))
           ;; Font attributes are shared by all lines in this build.  Read
           ;; them live so a changed default face invalidates cached glyphs.
           (display-style (and emacs-redisplay--xcb-window-p
@@ -11370,7 +11384,9 @@ newlines may merge source lines.  Cache lifetime is one window's viewport."
                       (list source width emacs-redisplay-truncate-lines
                             emacs-redisplay-word-wrap emacs-redisplay-default-tab-width
                             emacs-redisplay--face-generation
-                            (emacs-redisplay--source-property-spans buffer origin (+ start limit))
+                            (and (not property-free)
+                                 (emacs-redisplay--source-property-spans
+                                  buffer origin (+ start limit)))
                             (and mark-region
                                  (list (- (car mark-region) origin)
                                        (- (cadr mark-region) origin)
