@@ -3409,7 +3409,15 @@ vector is shorter (a defvar does not resize it) never runs class programs.")
 (defvar nlre--nat-syn-gen -1
   "`nlre--syntax-cache-generation' when the syntax map was filled.")
 (defvar nlre--nat-seen nil
-  "(BUFFER . TICK) of the last buffer search that found no usable text memo.")
+  "(BUFFER . TICK) for the last buffer search without usable text.")
+
+(defun nlre--nat-seen-killed-buffer ()
+  "Release the last-buffer memo when its buffer is killed."
+  (when (and nlre--nat-seen
+             (eq (car nlre--nat-seen) (current-buffer)))
+    (setq nlre--nat-seen nil)))
+
+(add-hook 'kill-buffer-hook #'nlre--nat-seen-killed-buffer)
 
 (defvar nlre--nat-last nil
   "Most recently used native program cache entry, shared across search callers.")
@@ -3459,8 +3467,7 @@ Only ordinary (first match) syntax and the built-in translation are
 compiled here.  Syntax instructions read live maps.  Syntax-dependent set
 bitmaps add their generation and table key to the cache entry.
 An entry is [TABLE PRIVATE-PATTERN ANSWER ...]; nil ANSWER records a decline.
-KNOWN-MISS skips lookup when the caller already probed the same table.
-A cache entry in KNOWN-MISS can supply a compatible compiled program."
+KNOWN-MISS skips lookup when the caller already probed the same table."
   (let ((last (unless known-miss nlre--nat-last)))
     (if (and last (eq table (aref last 0)) (equal re (aref last 1))
              (nlre--nat-cache-valid-p last))
@@ -3470,25 +3477,13 @@ A cache entry in KNOWN-MISS can supply a compatible compiled program."
           (let* ((src (if literal (regexp-quote re) re))
                  (nlre--nat-allow-syn syntax)
                  (nlre--nat-allow-cls classes)
-                 ;; A string lookup can immediately follow a buffer search
-                 ;; for the same regexp. Share only programs independent of
-                 ;; syntax assertions, class opcodes and syntax bitmaps.
-                 (shared (when (and known-miss (not (eq known-miss t)))
-                           (when (and (eq (aref known-miss 0)
-                                          (if fold nlre--nat-sprogs-fold nlre--nat-sprogs))
-                                      (equal re (aref known-miss 1)))
-                             (let ((answer (aref known-miss 2)))
-                               (when (and answer (= 0 (logand (aref (car answer) 8) 112)))
-                                 known-miss)))))
-                 (prog (if shared (car (aref shared 2))
-                         (or (and literal (not fold)
-                                  (nlre--nat-wide-literal-program re))
-                             (nlre--nat-compile src fold))))
-                 (answer (if shared (aref shared 2)
-                           (and prog (or (not (eq classes t)) (> (logand (aref prog 8) 96) 0))
-                                ;; The group count (at most 100) is word 1.
-                                (cons prog (aref prog 4)))))
-                 (key (if shared (aref shared 1) (copy-sequence re))))
+                 (prog (or (and literal (not fold)
+                                (nlre--nat-wide-literal-program re))
+                           (nlre--nat-compile src fold)))
+                 (answer (and prog (or (not (eq classes t)) (> (logand (aref prog 8) 96) 0))
+                              ;; The group count (at most 100) is word 1.
+                              (cons prog (aref prog 4))))
+                 (key (copy-sequence re)))
             (when (>= (hash-table-count table) 2000) (clrhash table))
             (setq cached
                   (if (and answer (> (logand (aref prog 8) 64) 0))
@@ -3825,6 +3820,21 @@ QUANTIFIER is nil for a single character or one of ?+, ?* and ?\?."
                 (inhibit-modify (aref nlre--nat-caps 0))
                 (t (nlre--nat-publish (cdr entry) 0))))))))
 
+(defun nlre--nat-reuse-buffer-program (regexp table fold)
+  "Fill a miss in plain string TABLE from a compatible buffer program."
+  ;; A buffer search can fall back to a string window after trying several
+  ;; native routes. Only programs independent of assertions, class opcodes
+  ;; and syntax bitmaps can be shared.
+  (let* ((cached (gethash regexp (if fold nlre--nat-sprogs-fold nlre--nat-sprogs)))
+         (answer (and cached (aref cached 2))))
+    (when (and answer (= 0 (logand (aref (car answer) 8) 112)))
+      (let* ((key (aref cached 1))
+             (entry (vector table key answer)))
+        (when (>= (hash-table-count table) 2000) (clrhash table))
+        (puthash key entry table)
+        (setq nlre--nat-last entry)
+        entry))))
+
 (defun nlre--nat-sm (regexp string start max-end inhibit-modify fold &optional public)
   "Run a plain native string match, returning t if the engine declines.
 INHIBIT-MODIFY requests only the start and leaves the registers untouched.
@@ -3845,14 +3855,10 @@ PUBLIC enables live syntax assertions and packed whole-match results."
                       (aref last 2)
                     (let* ((table (if fold nlre--nat-progs-fold nlre--nat-progs))
                            (cached (or (gethash regexp table)
+                                       (and (not public)
+                                            (nlre--nat-reuse-buffer-program regexp table fold))
                                        (progn
-                                         (nlre--nat-cache-entry
-                                          regexp table fold nil nil nil
-                                          ;; A buffer search may have tried another route
-                                          ;; before falling back to a string window.
-                                          (or (gethash regexp (if fold nlre--nat-sprogs-fold
-                                                               nlre--nat-sprogs))
-                                              t))
+                                         (nlre--nat-cache-entry regexp table fold nil nil nil t)
                                          nlre--nat-last))))
                       (if fold
                           (setq nlre--nat-string-last-fold cached)
