@@ -11917,23 +11917,27 @@ participate in the scroll decision."
 (defvar-local emacs-redisplay--bidi-paragraph-direction-cache nil
   "Cached (MODIFICATION-TICK . TABLE) for this buffer's paragraph directions.")
 
+(defconst emacs-redisplay--rtl-utf8-pairs
+  (append (list (unibyte-string #xE0 #xA2) (unibyte-string #xE0 #xA3))
+          (mapcar (lambda (byte) (unibyte-string #xEF byte))
+                  '(#xAC #xAD #xAE #xAF #xB0 #xB1 #xB2 #xB3 #xB4 #xB5 #xB6 #xB7
+                    #xB9 #xBA #xBB)))
+  "UTF-8 byte pairs that start U+08A0-U+08FF, U+FB00-U+FDFF and U+FE40-U+FEFF.")
+
 (defun emacs-redisplay--contains-rtl-strong-p (text)
-  "Whether TEXT contains a strong R or AL character, using UAX #9 ranges."
-  (let ((i 0) (n (length text)) (found nil))
-    ;; One byte per character means no character above U+00FF.
-    (when (= (string-bytes text) n)
-      (setq i n))
-    (while (and (< i n) (not found))
-      (let ((ch (aref text i)))
-        (when (or (and (>= ch #x0590) (<= ch #x05FF))
-                  (and (>= ch #xFB1D) (<= ch #xFB4F))
-                  (and (>= ch #x0600) (<= ch #x07BF))
-                  (and (>= ch #x08A0) (<= ch #x08FF))
-                  (and (>= ch #xFB50) (<= ch #xFDFF))
-                  (and (>= ch #xFE70) (<= ch #xFEFF)))
-          (setq found t)))
-      (setq i (1+ i)))
-    found))
+  "Whether TEXT may contain a strong R or AL character (UAX #9 ranges).
+Search TEXT's UTF-8 bytes natively: lead bytes D6-DF cover U+0580-U+07FF,
+and `emacs-redisplay--rtl-utf8-pairs' cover the remaining blocks.
+Neighbouring code points in those blocks also answer t; callers then
+ask for the exact paragraph direction."
+  (and (/= (string-bytes text) (length text))
+       (let ((bytes (encode-coding-string text 'utf-8 t))
+             (case-fold-search nil))
+         (or (and (string-match-p "[\326-\337]" bytes) t)
+             (let ((pairs emacs-redisplay--rtl-utf8-pairs) (found nil))
+               (while (and pairs (not found))
+                 (setq found (and (string-search (pop pairs) bytes) t)))
+               found)))))
 
 (defun emacs-redisplay--cached-current-bidi-paragraph-direction
     (buffer position)
@@ -12574,16 +12578,9 @@ one lazy position shift. The viewport end remains a simple source shift."
   "Fontify and lay out [START, END), retaining the inputs of its rows.
 FULL-END is the endpoint of the legacy slice when trying a bounded one."
   (let* ((emacs-redisplay--visible-rtl-strong-p
-          (if (and full-end emacs-redisplay-truncate-lines
-                   ;; A bounded trial is retried with a doubled slice, and a
-                   ;; folded buffer's slice holds all of its hidden text.
-                   ;; Scanning that costs more than the per-row paragraph
-                   ;; lookups, so only a short slice is scanned.
-                   (> (length text) 8192))
-              :unknown
-            ;; Scanned on first use: only paragraph-direction lookups read
-            ;; it, and buffers with an explicit direction never do.
-            (cons :lazy text)))
+          ;; Scanned on first use: only paragraph-direction lookups read
+          ;; it, and buffers with an explicit direction never do.
+          (cons :lazy text))
          (_font-lock-visible
           (let ((trace-start (and emacs-redisplay--trace-enabled (float-time)))
                 (value
