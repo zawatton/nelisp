@@ -49,11 +49,6 @@ lisp/nelisp-cc-env-set-value.el	nelisp_env_set_value_name_ok	unresolved-numeric	
 lisp/nelisp-cc-env-set-value.el	nelisp_env_setv_cell_hit	unresolved-numeric	0	pending	Added after the last ledger refresh; not yet audited.
 lisp/nelisp-cc-evalport-combiner-apply.el	nl_apply_builtin	tag-test-bound-sym	0	walked	Read this Sexp string dispatch and added the applicable layout-identical tag-14/tag-15 arm(s).
 lisp/nelisp-cc-evalport-combiner-apply.el	nl_apply_name_class_sid	unresolved-numeric	0	pending	Added after the last ledger refresh; not yet audited.
-lisp/nelisp-cc-evalport-env-leaves-simple.el	nl_env_lookup_val_w	unresolved-numeric	0	pending	Added after the last ledger refresh; not yet audited.
-lisp/nelisp-cc-evalport-env-leaves-simple.el	nl_env_lookup_val_w	unresolved-numeric	1	pending	Added after the last ledger refresh; not yet audited.
-lisp/nelisp-cc-evalport-env-leaves-simple.el	nl_env_lookup_val_w	unresolved-numeric	2	pending	Added after the last ledger refresh; not yet audited.
-lisp/nelisp-cc-evalport-env-leaves-simple.el	nl_env_lookup_val_w	unresolved-numeric	3	pending	Added after the last ledger refresh; not yet audited.
-lisp/nelisp-cc-evalport-env-leaves-simple.el	nl_env_lookup_val_w	unresolved-numeric	4	pending	Added after the last ledger refresh; not yet audited.
 lisp/nelisp-cc-evalport-nonenv-mut-str-set-cp.el	nl_mut_str_set_codepoint_raw	unresolved-numeric	0	pending	Added after the last ledger refresh; not yet audited. Earlier rows for this function (tag-test-bound-sym, walked) went stale when its tag-test shape changed; re-audit.
 lisp/nelisp-cc-fnv1a.el	nelisp_fnv1a	tag-test-bound-sym	0	pending	Added after the last ledger refresh; not yet audited.
 lisp/nelisp-cc-fnv1a.el	nelisp_fnv1a	unresolved-numeric	0	pending	Added after the last ledger refresh; not yet audited.
@@ -733,3 +728,17 @@ lisp/nelisp-cc-frame-stack-find.el	nl_capture_filter_contains	unresolved-numeric
 scripts/nelisp-standalone-build.el	m5_fx_leaf_result_w	unresolved-numeric	0	n-a	Checks the opcode vector length or the immediate encoding of the CONST opcode.
 scripts/nelisp-standalone-build.el	m5_fx_leaf_result_w	unresolved-numeric	1	n-a	Checks the opcode vector length or the immediate encoding of the CONST opcode.
 scripts/nelisp-standalone-build.el	nl_eval_inner_cons_w	unresolved-numeric	0	n-a	The low WORD class selects the vectorlike header. The semantic classifier serves all other WORD classes.
+lisp/nelisp-cc-evalport-env-leaves-simple.el	nl_env_lookup_val_done_s	unresolved-numeric	0	pending	Step 0 status split; existing WORD encoding is unchanged.
+lisp/nelisp-cc-evalport-env-leaves-simple.el	nl_env_lookup_val_s	unresolved-numeric	0	pending	Step 0 status split; existing WORD encoding is unchanged.
+lisp/nelisp-cc-evalport-env-leaves-simple.el	nl_env_lookup_val_s	unresolved-numeric	1	pending	Step 0 status split; existing WORD encoding is unchanged.
+lisp/nelisp-cc-evalport-env-leaves-simple.el	nl_env_lookup_val_s	unresolved-numeric	2	pending	Step 0 status split; existing WORD encoding is unchanged.
+lisp/nelisp-cc-evalport-env-leaves-simple.el	nl_env_lookup_val_s	unresolved-numeric	3	pending	Step 0 status split; existing WORD encoding is unchanged.
+lisp/nelisp-cc-evalport-env-leaves-simple.el	nl_env_lookup_val_s	unresolved-numeric	4	pending	Step 0 status split; existing WORD encoding is unchanged.
+lisp/nelisp-cc-frame-stack-find.el	nl_gv_fast_s	unresolved-numeric	0	pending	Step 0 status split; existing WORD encoding is unchanged.
+lisp/nelisp-cc-frame-stack-find.el	nl_gv_fast_s	unresolved-numeric	1	pending	Step 0 status split; existing WORD encoding is unchanged.
+lisp/nelisp-cc-frame-stack-find.el	nl_lex_walk_s	unresolved-numeric	0	pending	Step 0 status split; existing WORD encoding is unchanged.
+lisp/nelisp-cc-frame-stack-find.el	nl_lex_walk_s	unresolved-numeric	1	pending	Step 0 status split; existing WORD encoding is unchanged.
+lisp/nelisp-cc-frame-stack-find.el	nl_lex_walk_s	unresolved-numeric	2	pending	Step 0 status split; existing WORD encoding is unchanged.
+lisp/nelisp-cc-frame-stack-find.el	nl_lex_walk_s	unresolved-numeric	3	pending	Step 0 status split; existing WORD encoding is unchanged.
+scripts/nelisp-standalone-build.el	nl_sym_find_value_s	unresolved-numeric	0	pending	Step 0 status split; existing WORD encoding is unchanged.
+scripts/nelisp-standalone-build.el	wf_bytecode_w_unbound_p	unresolved-numeric	0	n-a	Low WORD class 6 is a vectorlike object discriminator; the header test is kind 16, not a Str/MutStr tag.

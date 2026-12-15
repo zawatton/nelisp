@@ -24121,11 +24121,12 @@ eval applyfn.")
                   first start1 end1 second start2 end2 fold)))))))
     ;; The value of the special variable named by the packed bytes, nil when unbound.
     (defun wf_cmpl_var_w (env w0 w1 w2 len)
-      (let* ((buf (alloc-bytes 24 1)) (slot (alloc-bytes 32 8)))
+      (let* ((buf (alloc-bytes 24 1)) (slot (alloc-bytes 32 8))
+             (outw (frame-alloc-or-heap 8)))
         (seq (ptr-write-u64 buf 0 w0) (ptr-write-u64 (+ buf 8) 0 w1) (ptr-write-u64 (+ buf 16) 0 w2)
              (nl_alloc_symbol buf len slot)
-             (let* ((v (nl_sym_find_value_w env slot 0)))
-               (if (or (= v 0) (= v 2)) 3 v)))))
+             (let* ((rc (nl_sym_find_value_s env slot outw)))
+               (if (= rc 0) (ptr-read-u64 outw 0) 3)))))
     (defun wf_cmpl_lit_name_w (u64 len)
       (let* ((buf (alloc-bytes 8 1)))
         (seq (ptr-write-u64 buf 0 u64)
@@ -27782,8 +27783,18 @@ bytes are written into a fresh 8-byte buffer instead."
       0)
     (defun wf_bytecode_w_unbound_p (env w)
       (if (= (logand w 1) 1) 0
-        (if (= (nl_val_tag w) 16)
-            (nl_uninterned_symbol_equal w (+ env 64)) 0)))
+        ;; The marker is an uninterned symbol. Direct object WORDs have
+        ;; their kind in the header; other direct WORD classes cannot be it.
+        ;; Only aligned legacy views need the general semantic classifier.
+        (if (= (logand w 7) 6)
+            (if (= (logand (ptr-read-u8 (- w 6) 0) 63) 16)
+                (nl_uninterned_symbol_equal w (+ env 64)) 0)
+          (if (= (logand w 7) 0)
+              ;; Tiny opaque WORDs cannot be the heap-backed Qunbound marker.
+              (if (< w 8) 0
+                (if (= (nl_val_tag w) 16)
+                    (nl_uninterned_symbol_equal w (+ env 64)) 0))
+            0))))
     (defun wf_bytecode_w_varref (env name dst tmp)
       ;; Dynamic value of symbol word NAME into word DST, or 1 with
       ;; void-variable stashed.  A plain variable outside a worker is
@@ -27792,42 +27803,39 @@ bytes are written into a fresh 8-byte buffer instead."
       ;; owned lookup retains type checks and needs no heap-membership scan.
       ;; Doc 226 D9: GNU Bvarref reads find_symbol_value (data.c:1619); its
       ;; PLAINVAL and FORWARDED cases are in line (`nl_ent_plain_value_s'),
-      ;; the rest is `nl_sym_find_value_w' (VARALIAS chains, LOCALIZED and
+      ;; the rest is `nl_sym_find_value_s' (VARALIAS chains, LOCALIZED and
       ;; Doc 199 workers through the general path).
       ;; GNU bytecode.c:638-646: a symbol whose redirect is SYMBOL_PLAINVAL and whose
       ;; value is not Qunbound is read in line, anything else goes to Fsymbol_value.
-      ;; `nl_gv_fast' is that test on the symbol object (the interpreter's variable read
+      ;; `nl_gv_fast_s' is that test on the symbol object (the interpreter's variable read
       ;; shares it: an interned symbol object, redirect 0, no worker, no root-pin capture),
       ;; so the common case skips the mirror lookup and the worker, direct-env and
-      ;; unbound checks; -1 (any other shape) and 2 (the unbound marker) take the path
+      ;; unbound checks; status 3 (decline) and 2 (the unbound marker) take the path
       ;; below, which also signals void-variable.
-      (let* ((g (extern-call nl_gv_fast env name))
-             ;; varaccess: blv cache -- GNU find_symbol_value on a SYMBOL_LOCALIZED symbol is
-             ;; the blv read (data.c:1650) with no mirror lookup: the selected buffer's cell
-             ;; through `wf_bytecode_w_local_read' (the byte-code VM's read), main thread
-             ;; only; 0 sends every other shape, a void cell included, down the general path.
-             (lv (if (= g -1)
-                     (if (/= (logand name 7) 6) 0
-                       (if (/= (logand (ptr-read-u64 (- name 6) 0) 831) 516) 0
-                         (if (/= (ptr-read-u64 env 168) 0) 0
-                           (if (= (nl_sym_direct_env_p env) 0) 0
-                             (let* ((v (wf_bytecode_w_local_read env name)))
-                               (if (= v 0) 0
-                                 (if (= (wf_bytecode_w_unbound_p env v) 1) 0 v)))))))
-                   0)))
-        (if (/= lv 0) (seq (ptr-write-u64 dst 0 lv) 0)
-        (if (if (= g -1) 1 (= g 2))
-            (let* ((entry (if (= (nl_sym_direct_env_p env) 1)
-                              (nelisp_mirror_lookup_entry_owned (+ env 0) name) 0))
-                   (rc (if (= entry 0) 2 (nl_ent_plain_value_s entry dst))))
-              (if (if (/= rc 0) 0
-                    (if (= (wf_bytecode_w_unbound_p env (ptr-read-u64 dst 0)) 1) 0 1))
-                  0
-                (let* ((value (nl_sym_find_value_w env name 0)))
-                  (if (= value 0) 1
-                    (if (= value 2) (seq (nl_stash_void_variable env name) 1)
-                      (seq (ptr-write-u64 dst 0 value) 0))))))
-          (seq (ptr-write-u64 dst 0 g) 0)))))
+      (let* ((g (extern-call nl_gv_fast_s env name dst)))
+        ;; Both probes publish DST on status 0. Merge their statuses directly;
+        ;; a successful global read needs no localized temporary or second test.
+        (if (= (if (= g 3)
+                   ;; GNU's selected-buffer localized cache, main thread only.
+                   (if (/= (logand name 7) 6) 2
+                     (if (/= (logand (ptr-read-u64 (- name 6) 0) 831) 516) 2
+                       (if (/= (ptr-read-u64 env 168) 0) 2
+                         (if (= (nl_sym_direct_env_p env) 0) 2
+                           (let* ((rc (wf_bytecode_w_local_read_s env name dst)))
+                             (if (= rc 0)
+                                 (if (= (wf_bytecode_w_unbound_p env (ptr-read-u64 dst 0)) 1) 2 0)
+                               2))))))
+                 g) 0)
+            0
+          (let* ((entry (if (= (nl_sym_direct_env_p env) 1)
+                            (nelisp_mirror_lookup_entry_owned (+ env 0) name) 0))
+                 (rc (if (= entry 0) 2 (nl_ent_plain_value_s entry dst))))
+            (if (if (/= rc 0) 0
+                  (if (= (wf_bytecode_w_unbound_p env (ptr-read-u64 dst 0)) 1) 0 1))
+                0
+              (let* ((status (nl_sym_find_value_s env name dst)))
+                (if (= status 2) (seq (nl_stash_void_variable env name) 1)
+                  status)))))))
     (defun wf_bytecode_w_memq (mem sp _scratch)
       (let* ((slot (+ mem (* (- sp 2) 8)))
              (needle (ptr-read-u64 slot 0))
@@ -29112,6 +29120,21 @@ bytes are written into a fresh 8-byte buffer instead."
                       (if (/= (logand cell 7) 6) 0
                         (if (/= (logand (ptr-read-u64 (- cell 6) 0) 831) 4) 0
                           (ptr-read-u64 (- cell 6) 16))))))))))))
+    ;; Same cached cell selection as the WORD API; 0 publishes OUTW and
+    ;; 2 declines. In particular a localized nil/zero is not a cache miss.
+    (defun wf_bytecode_w_local_read_s (env obj outw)
+      (if (/= (logand obj 7) 6) 2
+        (let* ((h (ptr-read-u64 (- obj 6) 0)))
+          (if (or (/= (logand h 63) 4) (/= (logand (sar h 8) 3) 2)) 2
+            (let* ((blv (ptr-read-u64 (- obj 6) 16)))
+              (if (/= (logand blv 7) 6) 2
+                (let* ((rv (ptr-read-u64 blv 2)) (dflt (ptr-read-u64 blv 10))
+                       (cell (wf_bytecode_w_local_cell env rv)))
+                  (if (= cell -1) (seq (ptr-write-u64 outw 0 dflt) 0)
+                    (if (= cell 0) 2
+                      (if (/= (logand cell 7) 6) 2
+                        (if (/= (logand (ptr-read-u64 (- cell 6) 0) 831) 4) 2
+                          (seq (ptr-write-u64 outw 0 (ptr-read-u64 (- cell 6) 16)) 0))))))))))))
     ;; varaccess: preserve all write guards; only the selected plain cell
     ;; receives the store and non-immediate dirty-escape barrier.
     (defun wf_bytecode_w_local_set (env obj val)
@@ -41963,10 +41986,12 @@ bytes are written into a fresh 8-byte buffer instead."
              (fun (bf_commandp_resolve_w original env))
              (answer (bf_commandp_common_w fun (wf_arg_word args 1))))
         (if (/= answer 0) answer
-          (let* ((view (nl_call_scratch env)))
+          (let* ((view (nl_call_scratch env))
+                 (outw (frame-alloc-or-heap 8)))
             (seq
              (sexp-write-symbol-lit view "nelisp--command-implementation-specs")
-             (let* ((specs (nl_sym_find_value_w env view 0))
+             (let* ((rc (nl_sym_find_value_s env view outw))
+                    (specs (if (= rc 0) (ptr-read-u64 outw 0) (if (= rc 1) 0 2)))
                     (keys (wf_cmpl_var_w env 3255381746650998126 8098719394645765987
                                         495957928749 21))
                     (detail (bf_commandp_detail_w original fun specs keys env)))
@@ -42265,6 +42290,17 @@ bytes are written into a fresh 8-byte buffer instead."
       (if (= cell 0)
           (nelisp_env_lkv_mirror_with_frames_w env (+ env 32) name entry 1 0 0 0)
         (nl_cell_get_value_w cell 0)) env 0 0)))
+    (defun bf_dynamic_lookup_s (env name outw)
+      (let* ((entry (nelisp_mirror_lookup_entry env name))
+             (local-p (if (= entry 0) 0
+                        (if (> (nl_ent_n entry) 5)
+                            (= (nelisp_env_entry_slot_tag entry 5) 8) 0)))
+             (cell (if (= local-p 1) 0
+                     (nelisp_frame_stack_find_kind (+ env 32) name 1 0))))
+        (nl_env_lookup_val_done_s
+         (if (= cell 0)
+             (nelisp_env_lkv_mirror_with_frames_s env (+ env 32) name entry 1 0 0 outw)
+           (seq (ptr-write-u64 outw 0 (nl_cell_get_value_w cell 0)) 0)) env outw)))
     (defun bf_boundp (args env out)
       (nl_abi_word_to_rc (bf_boundp_w args env 0) out))
     (defun bf_boundp_w (args env _pad)
@@ -43088,16 +43124,21 @@ bytes are written into a fresh 8-byte buffer instead."
     ;; GNU data.c:1619.  SYM is a symbol WORD (tag 4 or 16) from an owned
     ;; container.  Answers the value WORD, 2 when void, 0 after a stashed
     ;; signal -- the contract of `bf_dynamic_lookup_w', the general path.
+    ;; Status ABI: 0 publishes OUTW, 1 preserves a stashed exit, 2 is void.
+    ;; The WORD adapter is retained for v1 clients outside this migration.
     (defun nl_sym_find_value_w (env sym _pad)
+      (let* ((outw (frame-alloc-or-heap 8))
+             (rc (nl_sym_find_value_s env sym outw)))
+        (if (= rc 0) (ptr-read-u64 outw 0) (if (= rc 1) 0 2))))
+    (defun nl_sym_find_value_s (env sym outw)
       (if (= (nl_sym_direct_env_p env) 0)
-          (bf_dynamic_lookup_w env sym 0)
+          (bf_dynamic_lookup_s env sym outw)
         ,(if (member (getenv "NELISP_SYMCELL_DISABLE") '("read" "all"))
-             '(nl_sym_find_value_general_w env sym)
+             '(nl_sym_find_value_general_s env sym outw)
            '(if (if (= (logand sym 7) 6)
                     (let* ((plain (logand (ptr-read-u64 (- sym 6) 0) 831)))
                       (if (= plain 4) 1 (= plain 16)))
                   0)
-                ;; A direct value cell holds Qunbound as a legacy view.
                 (let* ((w (ptr-read-u64 sym 10)))
                   (if (if (= (logand w 7) 0)
                           (if (> w 4095)
@@ -43106,31 +43147,36 @@ bytes are written into a fresh 8-byte buffer instead."
                                 0)
                             0)
                         0)
-                      2 w))
-              (nl_sym_find_value_general_w env sym)))))
+                      2 (seq (ptr-write-u64 outw 0 w) 0)))
+              (nl_sym_find_value_general_s env sym outw)))))
     (defun nl_sym_find_value_general_w (env sym)
-      ;; RESULT is -1 until the walk has an answer: a value WORD can be
-      ;; 1 (the fixnum 0 that a store leaves in the cell), but never -1.
+      (let* ((outw (frame-alloc-or-heap 8))
+             (rc (nl_sym_find_value_general_s env sym outw)))
+        (if (= rc 0) (ptr-read-u64 outw 0) (if (= rc 1) 0 2))))
+    (defun nl_sym_find_value_general_s (env sym outw)
       (let* ((obj (nelisp_mirror_lookup_entry_owned env sym))
-             (hops 0) (result -1))
+             (hops 0) (rc 3))
         (seq
-         (while (= result -1)
-           (if (= obj 0) (setq result 2)
+         (while (= rc 3)
+           (if (= obj 0) (setq rc 2)
              (let ((r (nl_sym_redirect obj)))
                (if (or (= r 0) (= r 3))
                    (let ((v (nl_ent_w obj 0)))
-                     (setq result (if (= (wf_bytecode_w_unbound_p env v) 1) 2 v)))
+                     (if (= (wf_bytecode_w_unbound_p env v) 1)
+                         (setq rc 2)
+                       (seq (ptr-write-u64 outw 0 v) (setq rc 0))))
                  (if (and (= r 1) (< hops 100))
                      (seq (setq obj (nelisp_mirror_lookup_entry_owned
                                      env (nl_ent_w obj 4)))
                           (setq hops (+ hops 1)))
-                   ;; vmcore W1e: LOCALIZED reads the selected buffer's cell directly; a void or
-                   ;; unexpected shape takes the general path, which also signals.
-                   (let ((v (if (= r 2) (wf_bytecode_w_local_read env obj) 0)))
-                     (setq result (if (or (= v 0) (= (wf_bytecode_w_unbound_p env v) 1))
-                                      (bf_dynamic_lookup_w env sym 0)
-                                    v))))))))
-         result)))
+                   (let* ((local-rc (if (= r 2)
+                                        (wf_bytecode_w_local_read_s env obj outw) 2)))
+                     (setq rc
+                           (if (if (= local-rc 0)
+                                   (if (= (wf_bytecode_w_unbound_p env (ptr-read-u64 outw 0)) 1) 0 1)
+                                 0)
+                               0 (bf_dynamic_lookup_s env sym outw)))))))))
+         rc)))
     ;; GNU store_symval_forwarding (data.c:1470) on the object's storage:
     ;; descriptor 1 is an intfwd (integer check), 2 a boolfwd (t or nil).
     ;; VAL may be a WORD or a 32-byte view (`wf_bytecode_w_view').  Answers
@@ -67963,8 +68009,10 @@ signalled abort it builds err_out=(TAG . VAL) from the M6 arena stash so
                   (bf_mark_binding_result (seq ,@(cdddr form))
                                           mirror-ptr frames-ptr name-ptr)))
               ((memq (cadr form) '(nelisp_env_set_value nelisp_env_set_value_lazy
-                                  nelisp_env_lookup_value nelisp_env_lookup_value_w))
-               (if (memq (cadr form) '(nelisp_env_lookup_value nelisp_env_lookup_value_w))
+                                  nelisp_env_lookup_value nelisp_env_lookup_value_w
+                                  nelisp_env_lookup_value_s))
+               (if (memq (cadr form) '(nelisp_env_lookup_value nelisp_env_lookup_value_w
+                                     nelisp_env_lookup_value_s))
                    (raw-lookup (replace-lookup form))
                  (replace-lookup form)))
               (t form)))

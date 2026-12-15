@@ -39,12 +39,18 @@
 ;;; Code:
 
 (defconst nelisp-cc-evalport-env-leaves-simple--source
-  '(seq
+  (let ((source
+         '(seq
     (defun nl_env_lookup_val (name_ptr env out)
       (nl_abi_lookup_to_rc (nl_env_lookup_val_w name_ptr env 0) out))
     ;; Doc 215 word ABI: the value WORD; 2 when NAME is unbound (not found,
     ;; or an entry holding only the env+64 unbound marker); 0 on a signal.
     (defun nl_env_lookup_val_w (name_ptr env _pad)
+      (let* ((outw (frame-alloc-or-heap 8))
+             (rc (nl_env_lookup_val_s name_ptr env outw)))
+        (if (= rc 0) (ptr-read-u64 outw 0) (if (= rc 1) 0 2))))
+    ;; 0 publishes a WORD, 1 is an exit, 2 is an unbound lookup.
+    (defun nl_env_lookup_val_s (name_ptr env outw)
       ;; GNU eval_sub of a symbol: Fassq over the lexical environment, then the
       ;; symbol's value.  R is the lexical value, 0 for no lexical binding, -1 for
       ;; a shape the loop leaves to the general code.
@@ -102,21 +108,31 @@
                        0))
                  0))
            0)
-         (let* ((r (if (= first -1)
-                       (extern-call nl_lex_walk (+ env 32) name_ptr (if (= skip 1) 6 2))
-                     first)))
-        (if (= r -1)
-            (nl_env_lookup_val_done_w
-             (nelisp_env_lookup_value_w (+ env 0) (+ env 32) name_ptr 0)
-             env 0 0)
-          (if (= r 0)
-              (let* ((g (extern-call nl_gv_fast env name_ptr)))
-                (if (= g -1)
-                    (nl_env_lookup_val_done_w
-                     (extern-call nl_sym_find_value_w env name_ptr 0)
-                     env 0 0)
-                  g))
-            r))))))
+         (if (/= first -1)
+             (seq (ptr-write-u64 outw 0 first) 0)
+           (let* ((rc (extern-call nl_lex_walk_s (+ env 32) name_ptr
+                                   (if (= skip 1) 6 2) outw)))
+             (if (= rc 3)
+                 (nl_env_lookup_val_done_s
+(nelisp_env_lookup_value_s (+ env 0) (+ env 32) name_ptr outw)
+                  env outw)
+               (if (= rc 2)
+                   (let* ((g (extern-call nl_gv_fast_s env name_ptr outw)))
+                     (if (= g 3)
+                         (nl_env_lookup_val_done_s
+                          (extern-call nl_sym_find_value_s env name_ptr outw) env outw)
+                       g))
+                 rc)))))))
+    (defun nl_env_lookup_val_done_s (rc env outw)
+      (if (/= rc 0) rc
+        (let* ((w (ptr-read-u64 outw 0)))
+          (if (if (< w 8) 0
+                (let* ((tag (logand w 7)))
+                  (if (= tag 0) 1
+                    (if (= tag 6)
+                        (= (logand (ptr-read-u64 (- w 6) 0) 63) 16) 0))))
+              (if (= (extern-call nl_uninterned_symbol_equal w (+ env 64)) 1) 2 0)
+            0))))
     ;; W is the looked-up value WORD (or 0 / 2 from the lookup); answers 2
     ;; when it is the env+64 unbound marker.
     (defun nl_env_lookup_val_done_w (w env _pad _pad1)
@@ -139,7 +155,17 @@
       ;; in that view and leave all 32 bytes intact; there is no WORD result.
       (if (= rc 0)
           (if (= (extern-call nl_uninterned_symbol_equal out (+ env 64)) 1) 1 0)
-        1)))
+        1)))))
+    ;; The private v1 adapter still has to return its historical WORD. Embed
+    ;; the same status body rather than add a native call per symbol read.
+    ;; The canonical status entry remains independent and publishes OUTW.
+    (let (word status)
+      (dolist (form (cdr source))
+        (when (eq (cadr form) 'nl_env_lookup_val_w) (setq word form))
+        (when (eq (cadr form) 'nl_env_lookup_val_s) (setq status form)))
+      (setcar (cdr (cadr (nth 3 word)))
+              (list 'rc (copy-tree (nth 3 status)))))
+    source)
   "Doc 135 Stage 135.C AOT source for simple env-leaf ctx-accessors.
 
 One public entry and a lookup-result helper in a `(seq DEFUN ...)' manifest.
