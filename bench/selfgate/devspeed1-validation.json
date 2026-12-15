@@ -1,0 +1,1324 @@
+{
+  "format": "devspeed1-validation-v1",
+  "base": "21c30a66b7626c68a99d9e71ab904934e0d4e765",
+  "toolchain": {
+    "emacs": "GNU Emacs 31.1",
+    "valgrind": "3.24.0",
+    "build_jobs": 4,
+    "allowed_cpus": "0-4",
+    "gate_cpus": "0-3",
+    "gnu_reference_cpu": 4,
+    "capstone": "5.0.9",
+    "pyelftools": "0.33"
+  },
+  "original_clean_formal_attempt": {
+    "step1": {
+      "command": [
+        "bash",
+        "-c",
+        "ulimit -v 8388608; make standalone-reader-dynamic NELISP_BUILD_EMACS=emacs NELISP_STANDALONE_FORCE_REBUILD=1"
+      ],
+      "seconds": 532.923369007,
+      "exit": 0,
+      "maxrss_kib": 3052904
+    },
+    "step2": {
+      "command": [
+        "env",
+        "COMPALL_OUT=target/compall-boot.el",
+        "timeout",
+        "900",
+        "./target/nelisp",
+        "--load",
+        "tools/ai/compall-gen.el"
+      ],
+      "seconds": 8.810314115000097,
+      "exit": 0,
+      "maxrss_kib": 368404
+    },
+    "step3": {
+      "command": [
+        "make",
+        "-f",
+        "mk/emacs-lib.mk",
+        "bake-runtime-dump",
+        "NELISP_ROOT=.",
+        "NELISP_BIN=target/nelisp",
+        "EMACS=emacs --batch"
+      ],
+      "seconds": 31.89382243900002,
+      "exit": 2,
+      "maxrss_kib": 440752
+    },
+    "result": "Stopped at step 3: void-variable first-change-hook during eager expansion. Both checkpoint and continuous bakes reproduced it.",
+    "clean_checkout": "Tracked tree at base; target moved out before the first build. Original generated target files preserved outside the checkout."
+  },
+  "repaired_formal_runs": {
+    "repaired-step3": {
+      "command": [
+        "make",
+        "-f",
+        "mk/emacs-lib.mk",
+        "bake-runtime-dump",
+        "NELISP_ROOT=.",
+        "NELISP_BIN=target/nelisp",
+        "EMACS=emacs --batch"
+      ],
+      "seconds": 79.90941016800002,
+      "exit": 0,
+      "maxrss_kib": 1223372
+    },
+    "baseline-step4": {
+      "command": [
+        "env",
+        "COMPALL_BASE_ROWS=target/compall-boot.el",
+        "COMPALL_PIN=tools/ai/compall-baked-pin.txt",
+        "COMPALL_SELECT=/dev/null",
+        "timeout",
+        "900",
+        "./target/nelisp",
+        "--cold-load-from",
+        "build/nemacs-runtime.dump",
+        "--eval",
+        "(progn (nemacs-runtime-dump-reinit) (load (expand-file-name \"tools/ai/compall-gen.el\") nil t t))"
+      ],
+      "seconds": 9.634640163999961,
+      "exit": 0,
+      "maxrss_kib": 705148
+    },
+    "baseline-step5": {
+      "command": [
+        "env",
+        "NELISP_READER_DYNAMIC=1",
+        "COMPALL2_META_CEILING=2456797",
+        "emacs",
+        "--batch",
+        "-Q",
+        "-L",
+        "lisp",
+        "-L",
+        "src",
+        "-L",
+        "scripts",
+        "-l",
+        "tools/ai/compall2-unit.el"
+      ],
+      "seconds": 6.804024206999998,
+      "exit": 0,
+      "maxrss_kib": 1031076
+    },
+    "baseline-step6a": {
+      "command": [
+        "make",
+        "standalone-reader-dynamic",
+        "NELISP_BUILD_EMACS=emacs",
+        "NELISP_STANDALONE_FORCE_REBUILD=1"
+      ],
+      "seconds": 139.27405955799998,
+      "exit": 0,
+      "maxrss_kib": 1524968
+    },
+    "baseline-step6b": {
+      "command": [
+        "make",
+        "-f",
+        "mk/emacs-lib.mk",
+        "bake-runtime-dump",
+        "bake-terminal-runtime-dump",
+        "NELISP_ROOT=.",
+        "NELISP_BIN=target/nelisp",
+        "EMACS=emacs --batch"
+      ],
+      "seconds": 148.72910044500009,
+      "exit": 0,
+      "maxrss_kib": 1223840
+    },
+    "seed-complete-dependencies": {
+      "command": [
+        "tools/ai/lane-iter-build.sh",
+        "--full"
+      ],
+      "seconds": 547.684882431,
+      "exit": 0,
+      "maxrss_kib": 1606536
+    },
+    "validation-seed": {
+      "command": [
+        "tools/ai/lane-iter-build.sh",
+        "--full"
+      ],
+      "seconds": 547.4747984659998,
+      "exit": 0,
+      "maxrss_kib": 1608740
+    },
+    "validation-final-seed": {
+      "command": [
+        "tools/ai/lane-iter-build.sh",
+        "--full"
+      ],
+      "seconds": 517.6330135089993,
+      "exit": 0,
+      "maxrss_kib": 1606716
+    }
+  },
+  "samples": {
+    "baseline-gate": {
+      "seconds": 686.394,
+      "exit": 0,
+      "command": [
+        "tools/ai/lane-selfgate.sh",
+        "origin/lane/speed-base-r140",
+        "--rows",
+        "vp"
+      ],
+      "par_rows": 461,
+      "par_matches_gnu": 458,
+      "par_actual_sha256": "6f753bcb0f2c8b58582d8d049c30937761d7933e47ab3b47423cdcffa14dfe0c",
+      "ir_vp": 1268,
+      "dump_sha256": "78090a3ee9829d910c12f590c1c18e9690556771fbfc3cf01e2d3ef7c105717e",
+      "terminal_dump_sha256": "48ded1271a75607525685e2cdf9be9dc42407ee1f827e8078d781ffe75c184c6",
+      "binary_sha256": "280750d0fe0d2b2707abb2256aad553cc8ab400bab2ec3f52a94cccd656ed1a1",
+      "par_status_sha256": "3f7ea1c4b17b5812dc1f8f1a7d801b2ad60c8a59912162132d7db6977bc83c64",
+      "par_nonmatches": [
+        "par-nested-env",
+        "par-nested-env2",
+        "par-startup"
+      ],
+      "nelisp_over_gnu_ir": 4.227175336765524
+    },
+    "scripts-iteration-refusal": {
+      "seconds": 0.362,
+      "exit": 2,
+      "command": [
+        "tools/ai/lane-iter-build.sh"
+      ]
+    },
+    "scripts-full": {
+      "seconds": 509.774,
+      "exit": 0,
+      "command": [
+        "tools/ai/lane-iter-build.sh",
+        "--full"
+      ],
+      "steps": [
+        {
+          "step": "step1-reader",
+          "seconds": 141.791,
+          "exit": 0
+        },
+        {
+          "step": "step2-boot-rows",
+          "seconds": 8.514,
+          "exit": 0
+        },
+        {
+          "step": "step3-bootstrap-dump",
+          "seconds": 62.013,
+          "exit": 0
+        },
+        {
+          "step": "step4-baked-rows",
+          "seconds": 9.172,
+          "exit": 0
+        },
+        {
+          "step": "step5-metadata",
+          "seconds": 8.675,
+          "exit": 0
+        },
+        {
+          "step": "step6a-final-reader",
+          "seconds": 136.483,
+          "exit": 0
+        },
+        {
+          "step": "step6b-final-dumps",
+          "seconds": 140.92,
+          "exit": 0
+        }
+      ]
+    },
+    "scripts-full-gate": {
+      "seconds": 678.469,
+      "exit": 0,
+      "command": [
+        "tools/ai/lane-selfgate.sh",
+        "origin/lane/speed-base-r140",
+        "--rows",
+        "vp"
+      ],
+      "par_rows": 461,
+      "par_matches_gnu": 458,
+      "par_actual_sha256": "6f753bcb0f2c8b58582d8d049c30937761d7933e47ab3b47423cdcffa14dfe0c",
+      "ir_vp": 1269,
+      "dump_sha256": "954454b0aa4480242bfed7c3bcbef2896e0ee6ec6dbf00e6f7f17d1bcae7313a",
+      "terminal_dump_sha256": "765d1172b7bf6d99d893b8a57b3f2a98dddbb9a837b2450b9b06819fe9341948",
+      "binary_sha256": "0a18330e67a3a8d24ae8a30231ce11bf54393baf1293dbb33c584a6ab0b8f1e0",
+      "par_status_sha256": "3f7ea1c4b17b5812dc1f8f1a7d801b2ad60c8a59912162132d7db6977bc83c64",
+      "par_nonmatches": [
+        "par-nested-env",
+        "par-nested-env2",
+        "par-startup"
+      ],
+      "nelisp_over_gnu_ir": 4.230509071258241
+    },
+    "scripts-comparison": {
+      "same_actual_par_rows": true,
+      "ir_within_noise": true,
+      "baseline_vp": 1268,
+      "full_vp": 1269
+    },
+    "scripts-native-reuse": {
+      "seconds": 0.116,
+      "exit": 0,
+      "command": [
+        "target/nelisp",
+        "--cold-load-from",
+        "build/nemacs-runtime.dump",
+        "--eval",
+        "(progn (nemacs-runtime-dump-reinit) (load \"/workspace/nelisp/tools/ai/lane-native-reuse-test.el\" nil t t))"
+      ]
+    },
+    "observed-reader-inputs": {
+      "count": 465,
+      "package_embedded": false,
+      "lisp_embedded": false
+    },
+    "packages-iteration": {
+      "seconds": 142.001,
+      "exit": 0,
+      "command": [
+        "tools/ai/lane-iter-build.sh"
+      ],
+      "steps": [
+        {
+          "step": "step1-reader",
+          "seconds": 0,
+          "exit": 0,
+          "reused": true
+        },
+        {
+          "step": "step6b-final-dumps",
+          "seconds": 139.867,
+          "exit": 0
+        }
+      ]
+    },
+    "packages-iteration-behavior-gnu": {
+      "seconds": 0.033,
+      "exit": 0,
+      "command": [
+        "/workspace/nelisp-toolchain/emacs-31.1/bin/emacs",
+        "--batch",
+        "-Q",
+        "-L",
+        "lisp",
+        "-L",
+        "src",
+        "-L",
+        "scripts",
+        "--eval",
+        "(progn (load \"/workspace/nelisp/packages/emacs-lib-core/src/emacs-os-detect.el\" nil t t) (prin1 (lane-iter-sample-package)) (terpri) (kill-emacs 0))"
+      ]
+    },
+    "packages-iteration-behavior-nelisp": {
+      "seconds": 0.174,
+      "exit": 0,
+      "command": [
+        "target/nelisp",
+        "--cold-load-from",
+        "build/nemacs-runtime.dump",
+        "--eval",
+        "(progn (nemacs-runtime-dump-reinit) (progn (prin1 (lane-iter-sample-package)) (terpri) (kill-emacs 0)))"
+      ]
+    },
+    "packages-iteration-noop": {
+      "seconds": 6.993,
+      "exit": 0,
+      "command": [
+        "tools/ai/lane-iter-build.sh"
+      ],
+      "steps": [
+        {
+          "step": "step1-reader",
+          "seconds": 0,
+          "exit": 0,
+          "reused": true
+        },
+        {
+          "step": "step6b-final-dumps",
+          "seconds": 5.653,
+          "exit": 0
+        }
+      ],
+      "identical_dump_hashes": true
+    },
+    "packages-iteration-gate": {
+      "seconds": 921.521,
+      "exit": 0,
+      "command": [
+        "tools/ai/lane-selfgate.sh",
+        "origin/lane/speed-base-r140",
+        "--rows",
+        "vp"
+      ],
+      "par_rows": 461,
+      "par_matches_gnu": 458,
+      "par_actual_sha256": "6f753bcb0f2c8b58582d8d049c30937761d7933e47ab3b47423cdcffa14dfe0c",
+      "ir_vp": 1268,
+      "dump_sha256": "ecf9588e7c35a211b4dfb27014aae44c2c8c1d6bbc1c2d66729a33eb85f64a06",
+      "terminal_dump_sha256": "29d438f892b697aff3301c91e5fa0cdad9994c8e63b7cb499b2ec5b2f7d02dd0",
+      "binary_sha256": "0a18330e67a3a8d24ae8a30231ce11bf54393baf1293dbb33c584a6ab0b8f1e0",
+      "par_status_sha256": "3f7ea1c4b17b5812dc1f8f1a7d801b2ad60c8a59912162132d7db6977bc83c64",
+      "par_nonmatches": [
+        "par-nested-env",
+        "par-nested-env2",
+        "par-startup"
+      ],
+      "nelisp_over_gnu_ir": 4.227175336765524
+    },
+    "packages-full": {
+      "seconds": 521.502,
+      "exit": 0,
+      "command": [
+        "tools/ai/lane-iter-build.sh",
+        "--full"
+      ],
+      "steps": [
+        {
+          "step": "step1-reader",
+          "seconds": 155.745,
+          "exit": 0
+        },
+        {
+          "step": "step2-boot-rows",
+          "seconds": 8.31,
+          "exit": 0
+        },
+        {
+          "step": "step3-bootstrap-dump",
+          "seconds": 61.508,
+          "exit": 0
+        },
+        {
+          "step": "step4-baked-rows",
+          "seconds": 10.659,
+          "exit": 0
+        },
+        {
+          "step": "step5-metadata",
+          "seconds": 8.442,
+          "exit": 0
+        },
+        {
+          "step": "step6a-final-reader",
+          "seconds": 136.347,
+          "exit": 0
+        },
+        {
+          "step": "step6b-final-dumps",
+          "seconds": 138.387,
+          "exit": 0
+        }
+      ]
+    },
+    "packages-full-behavior-gnu": {
+      "seconds": 0.019,
+      "exit": 0,
+      "command": [
+        "/workspace/nelisp-toolchain/emacs-31.1/bin/emacs",
+        "--batch",
+        "-Q",
+        "-L",
+        "lisp",
+        "-L",
+        "src",
+        "-L",
+        "scripts",
+        "--eval",
+        "(progn (load \"/workspace/nelisp/packages/emacs-lib-core/src/emacs-os-detect.el\" nil t t) (prin1 (lane-iter-sample-package)) (terpri) (kill-emacs 0))"
+      ]
+    },
+    "packages-full-behavior-nelisp": {
+      "seconds": 0.052,
+      "exit": 0,
+      "command": [
+        "target/nelisp",
+        "--cold-load-from",
+        "build/nemacs-runtime.dump",
+        "--eval",
+        "(progn (nemacs-runtime-dump-reinit) (progn (prin1 (lane-iter-sample-package)) (terpri) (kill-emacs 0)))"
+      ]
+    },
+    "packages-full-gate": {
+      "seconds": 681.047,
+      "exit": 0,
+      "command": [
+        "tools/ai/lane-selfgate.sh",
+        "origin/lane/speed-base-r140",
+        "--rows",
+        "vp"
+      ],
+      "par_rows": 461,
+      "par_matches_gnu": 458,
+      "par_actual_sha256": "6f753bcb0f2c8b58582d8d049c30937761d7933e47ab3b47423cdcffa14dfe0c",
+      "ir_vp": 1269,
+      "dump_sha256": "a3e9167d092dae49d30718d335207697a65a0693529ab00189de9d2ab21483e6",
+      "terminal_dump_sha256": "6615d676c31b595b338d58f38bc2ce13c6f01d118fc2448a534b9c2b049f9793",
+      "binary_sha256": "0a18330e67a3a8d24ae8a30231ce11bf54393baf1293dbb33c584a6ab0b8f1e0",
+      "par_status_sha256": "3f7ea1c4b17b5812dc1f8f1a7d801b2ad60c8a59912162132d7db6977bc83c64",
+      "par_nonmatches": [
+        "par-nested-env",
+        "par-nested-env2",
+        "par-startup"
+      ],
+      "nelisp_over_gnu_ir": 4.230509071258241
+    },
+    "packages-comparison": {
+      "build_speedup": 3.6725234329335703,
+      "same_par_status": true,
+      "same_actual_par_rows": true,
+      "same_ir_vp": false,
+      "ir_within_noise": true,
+      "same_dump_sha256": false,
+      "same_terminal_dump_sha256": false,
+      "same_binary_sha256": true
+    },
+    "lisp-iteration": {
+      "seconds": 143.398,
+      "exit": 0,
+      "command": [
+        "tools/ai/lane-iter-build.sh"
+      ],
+      "steps": [
+        {
+          "step": "step1-reader",
+          "seconds": 0,
+          "exit": 0,
+          "reused": true
+        },
+        {
+          "step": "step6b-final-dumps",
+          "seconds": 141.158,
+          "exit": 0
+        }
+      ]
+    },
+    "lisp-iteration-behavior-gnu": {
+      "seconds": 0.023,
+      "exit": 0,
+      "command": [
+        "/workspace/nelisp-toolchain/emacs-31.1/bin/emacs",
+        "--batch",
+        "-Q",
+        "-L",
+        "lisp",
+        "-L",
+        "src",
+        "-L",
+        "scripts",
+        "--eval",
+        "(progn (load \"/workspace/nelisp/lisp/nelisp-project-profile.el\" nil t t) (prin1 (lane-iter-sample-lisp)) (terpri) (kill-emacs 0))"
+      ]
+    },
+    "lisp-iteration-behavior-nelisp": {
+      "seconds": 0.064,
+      "exit": 0,
+      "command": [
+        "target/nelisp",
+        "--cold-load-from",
+        "build/nemacs-runtime.dump",
+        "--eval",
+        "(progn (nemacs-runtime-dump-reinit) (progn (load \"/workspace/nelisp/lisp/nelisp-project-profile.el\" nil t t) (prin1 (lane-iter-sample-lisp)) (terpri) (kill-emacs 0)))"
+      ]
+    },
+    "lisp-iteration-noop": {
+      "seconds": 6.809,
+      "exit": 0,
+      "command": [
+        "tools/ai/lane-iter-build.sh"
+      ],
+      "steps": [
+        {
+          "step": "step1-reader",
+          "seconds": 0,
+          "exit": 0,
+          "reused": true
+        },
+        {
+          "step": "step6b-final-dumps",
+          "seconds": 5.472,
+          "exit": 0
+        }
+      ],
+      "identical_dump_hashes": true
+    },
+    "lisp-iteration-gate": {
+      "seconds": 721.124,
+      "exit": 0,
+      "command": [
+        "tools/ai/lane-selfgate.sh",
+        "origin/lane/speed-base-r140",
+        "--rows",
+        "vp"
+      ],
+      "par_rows": 461,
+      "par_matches_gnu": 458,
+      "par_actual_sha256": "6f753bcb0f2c8b58582d8d049c30937761d7933e47ab3b47423cdcffa14dfe0c",
+      "ir_vp": 1269,
+      "dump_sha256": "b0d7e5b5d5f7bfcc99e4a380de8045e180411efa7fb3e18dc3f0e279cd6f1abe",
+      "terminal_dump_sha256": "8534d1e2676c1f11ba282671a3fc75e42aa79bc01608bc9e0e0bb3291a539b2f",
+      "binary_sha256": "0a18330e67a3a8d24ae8a30231ce11bf54393baf1293dbb33c584a6ab0b8f1e0",
+      "par_status_sha256": "3f7ea1c4b17b5812dc1f8f1a7d801b2ad60c8a59912162132d7db6977bc83c64",
+      "par_nonmatches": [
+        "par-nested-env",
+        "par-nested-env2",
+        "par-startup"
+      ],
+      "nelisp_over_gnu_ir": 4.230509071258241
+    },
+    "lisp-full": {
+      "seconds": 489.688,
+      "exit": 0,
+      "command": [
+        "tools/ai/lane-iter-build.sh",
+        "--full"
+      ],
+      "steps": [
+        {
+          "step": "step1-reader",
+          "seconds": 141.943,
+          "exit": 0
+        },
+        {
+          "step": "step2-boot-rows",
+          "seconds": 7.919,
+          "exit": 0
+        },
+        {
+          "step": "step3-bootstrap-dump",
+          "seconds": 58.365,
+          "exit": 0
+        },
+        {
+          "step": "step4-baked-rows",
+          "seconds": 8.944,
+          "exit": 0
+        },
+        {
+          "step": "step5-metadata",
+          "seconds": 7.818,
+          "exit": 0
+        },
+        {
+          "step": "step6a-final-reader",
+          "seconds": 124.715,
+          "exit": 0
+        },
+        {
+          "step": "step6b-final-dumps",
+          "seconds": 137.454,
+          "exit": 0
+        }
+      ]
+    },
+    "lisp-full-behavior-gnu": {
+      "seconds": 0.023,
+      "exit": 0,
+      "command": [
+        "/workspace/nelisp-toolchain/emacs-31.1/bin/emacs",
+        "--batch",
+        "-Q",
+        "-L",
+        "lisp",
+        "-L",
+        "src",
+        "-L",
+        "scripts",
+        "--eval",
+        "(progn (load \"/workspace/nelisp/lisp/nelisp-project-profile.el\" nil t t) (prin1 (lane-iter-sample-lisp)) (terpri) (kill-emacs 0))"
+      ]
+    },
+    "lisp-full-behavior-nelisp": {
+      "seconds": 0.06,
+      "exit": 0,
+      "command": [
+        "target/nelisp",
+        "--cold-load-from",
+        "build/nemacs-runtime.dump",
+        "--eval",
+        "(progn (nemacs-runtime-dump-reinit) (progn (load \"/workspace/nelisp/lisp/nelisp-project-profile.el\" nil t t) (prin1 (lane-iter-sample-lisp)) (terpri) (kill-emacs 0)))"
+      ]
+    },
+    "lisp-full-gate": {
+      "seconds": 648.225,
+      "exit": 0,
+      "command": [
+        "tools/ai/lane-selfgate.sh",
+        "origin/lane/speed-base-r140",
+        "--rows",
+        "vp"
+      ],
+      "par_rows": 461,
+      "par_matches_gnu": 458,
+      "par_actual_sha256": "6f753bcb0f2c8b58582d8d049c30937761d7933e47ab3b47423cdcffa14dfe0c",
+      "ir_vp": 1269,
+      "dump_sha256": "06075c799e287bcacf5705dec08c2f39750a91da8f270d565089e0470f485b25",
+      "terminal_dump_sha256": "f77b8564b613921eafd061f0880882d4ab231fcae57e30d9c552e7309653d81e",
+      "binary_sha256": "907b2baa6121fb21ffaf7c7285bd3e0be89988a0f449149fe33e35e6286e7011",
+      "par_status_sha256": "3f7ea1c4b17b5812dc1f8f1a7d801b2ad60c8a59912162132d7db6977bc83c64",
+      "par_nonmatches": [
+        "par-nested-env",
+        "par-nested-env2",
+        "par-startup"
+      ],
+      "nelisp_over_gnu_ir": 4.230509071258241
+    },
+    "lisp-comparison": {
+      "build_speedup": 3.4148872369210173,
+      "same_par_status": true,
+      "same_actual_par_rows": true,
+      "same_ir_vp": true,
+      "ir_within_noise": true,
+      "same_dump_sha256": false,
+      "same_terminal_dump_sha256": false,
+      "same_binary_sha256": false
+    }
+  },
+  "checks": {
+    "build_stamp": {
+      "cases": 55,
+      "passed": true,
+      "log_sha256": "99857ebfbe4968606e7a9cd9cd4c1f8b71aec50b7e44e8555b1802334c9f54b0"
+    },
+    "iteration_build": {
+      "cases": 14,
+      "passed": true,
+      "log_sha256": "25ab109ae367b84071bb501b4846e0c6d7f8a845416a0ce9c882bfa29ce7d1db"
+    },
+    "reader_inputs": {
+      "cases": 1,
+      "passed": true,
+      "log_sha256": "b4ecc486d34a0abc21afd18dfc3b971f6e3224e8b06d5c6d7e0b8904b4486f19"
+    },
+    "iteration_selfgate": {
+      "cases": 7,
+      "passed": true,
+      "log_sha256": "c04a30b84c1122aff4f6c20c6d4e7beb074165fb56e542455b18c30caba931f1"
+    },
+    "bootstrap": {
+      "cases": 2,
+      "passed": true,
+      "log_sha256": "c14e621b0fe16882c48ac94a4ae5520f99dcef482bc9ab3bcdd3365f77fab785"
+    },
+    "par_budget": {
+      "cases": 2,
+      "passed": true,
+      "log_sha256": "55b3b4311fbd280330b1f2f9a81e53754774e8be19ad8f18acc2373cc140f98e"
+    },
+    "mutation_artifact_list": {
+      "cases": 8,
+      "passed": true,
+      "log_sha256": "c6d8cbe09c8de19b8749b09e884d398d4da2bf0374022af72f0bb8324555ec60"
+    },
+    "check-tier.log": {
+      "log_sha256": "90dd92012518a4e0eab84a962303e4954c512db7106c06ddd7916c76540d91d7",
+      "tail": "L (14 problem(s))\n  - compile: fail ()\n  - doc200-census: fail (exit 2 with 732 finding(s))\n  - prelude-toplevel-check: fail (prelude-toplevel: FAIL (3 top-level form(s) are calls, not definitions -- an argument check added to a ONE-LINE defun lands after its closing paren and becomes one of these; it then runs during the pr)\n  - partial-inventory: fail (partial-inventory: FAIL (1 accepted entr(ies) describe nothing -- drop them so the file describes the tree))\n  - gate-selfcheck: fail (gate-selfcheck: FAIL (1 gate(s) looked at an unexpected amount -- a scan that stops finding its inputs still prints PASS, which is the case this catches))\n  - gate-mutation: fail (no GATE-COUNT line; the command did not report what it checked (exit 2))\n  - ns-gate: fail (exit 2 with 795 finding(s))\n  - fallback-inventory: fail (fallback-inventory: FAIL (98 site(s) exceed their `pinned-site' count -- a per-kind count can miss one handler disappearing while a different one appears, net unchanged; each of these is new or grew):)\n  - unsafe-inventory: fail (unsafe-inventory: FAIL (4 file(s) outside the kernel call an unsafe primitive -- move the code into a kernel file, or add the file to tools/unsafe-kernel.txt and say there what it does with raw memory)\n  - ns-inventory: fail (ns-inventory: FAIL (595 collision(s) not in `pinned-collision' -- a per-kind count can miss one collision resolving while a different one appears, net unchanged; each of these is new):)\n  - pkg-load-lists: fail (pkg-load-lists: FAIL (2 broken list(s)))\n  - substrate-presence-corpus-check: fail ([substrate-presence-corpus-check] FAIL: /workspace/nelisp/tools/nelisp-substrate-presence-corpus.el is stale (2089 names in the tree now))\n  - vendor-shadow-gate: fail (vendor-shadow-gate: FAIL (delete the stub and let `require' of the vendored feature provide it, or add a reasoned line to the accepted file -- wrapping it in (unless (fboundp ...)) is NOT a fix: a ven)\n  - divergence-ledger: fail (exit 2 with 1 finding(s))\n"
+    },
+    "check-tier-final.log": {
+      "log_sha256": "773b6dca333d0244a753c1d1cae7d5a65be759faede25d1c4ed16edd6e41ad09",
+      "tail": "  1        0     2.3\n                                          not in gates.expected\n\nVERDICT: FAIL (13 problem(s))\n  - compile: fail ()\n  - doc200-census: fail (exit 2 with 732 finding(s))\n  - prelude-toplevel-check: fail (prelude-toplevel: FAIL (3 top-level form(s) are calls, not definitions -- an argument check added to a ONE-LINE defun lands after its closing paren and becomes one of these; it then runs during the pr)\n  - partial-inventory: fail (partial-inventory: FAIL (1 accepted entr(ies) describe nothing -- drop them so the file describes the tree))\n  - gate-selfcheck: fail (gate-selfcheck: FAIL (1 gate(s) looked at an unexpected amount -- a scan that stops finding its inputs still prints PASS, which is the case this catches))\n  - ns-gate: fail (exit 2 with 795 finding(s))\n  - fallback-inventory: fail (fallback-inventory: FAIL (96 site(s) exceed their `pinned-site' count -- a per-kind count can miss one handler disappearing while a different one appears, net unchanged; each of these is new or grew):)\n  - unsafe-inventory: fail (unsafe-inventory: FAIL (4 file(s) outside the kernel call an unsafe primitive -- move the code into a kernel file, or add the file to tools/unsafe-kernel.txt and say there what it does with raw memory)\n  - ns-inventory: fail (ns-inventory: FAIL (595 collision(s) not in `pinned-collision' -- a per-kind count can miss one collision resolving while a different one appears, net unchanged; each of these is new):)\n  - pkg-load-lists: fail (pkg-load-lists: FAIL (2 broken list(s)))\n  - substrate-presence-corpus-check: fail ([substrate-presence-corpus-check] FAIL: /workspace/nelisp/tools/nelisp-substrate-presence-corpus.el is stale (2089 names in the tree now))\n  - vendor-shadow-gate: fail (vendor-shadow-gate: FAIL (delete the stub and let `require' of the vendored feature provide it, or add a reasoned line to the accepted file -- wrapping it in (unless (fboundp ...)) is NOT a fix: a ven)\n  - divergence-ledger: fail (exit 2 with 1 finding(s))\n"
+    },
+    "base-check-tier.log": {
+      "log_sha256": "1d6e6eec43279368ba223c68c12725a426e901ad797ad1b01cde2ea7c26a9d77",
+      "tail": "ric\t2\ndoc200-census: STALE-LEDGER-ROW scripts/nelisp-aot-bytecode.el\twf_aot_mask_sync\tunresolved-numeric\t3\ndoc200-census: STALE-LEDGER-ROW scripts/nelisp-aot-bytecode.el\twf_aot_mask_sync\tunresolved-numeric\t4\ndoc200-census: STALE-LEDGER-ROW scripts/nelisp-aot-bytecode.el\twf_aot_mask_sync\tunresolved-numeric\t5\ndoc200-census: STALE-LEDGER-ROW scripts/nelisp-standalone-build.el\tbf_read_one_from_string_native_w\ttag-test-sexp-tag\t1\nGATE-COUNT checked=4302 findings=732\nmake: *** [Makefile:2419: doc200-census] Error 1\ngate report: target/gates/doc200-census.json (fail, ran 4302, failed 1)\n\n=== prelude-toplevel-check ===\nprelude-toplevel: 2500 top-level forms, 1 file(s) ended cleanly\n  scripts/nelisp-stdlib-prelude.el:28327  top-level `nelisp--define-primitive-alias'\n  scripts/nelisp-stdlib-prelude.el:28329  top-level `nelisp--define-primitive-alias'\n  scripts/nelisp-stdlib-prelude.el:28330  top-level `nelisp--define-primitive-alias'\nGATE-COUNT checked=2500 findings=3\nprelude-toplevel: FAIL (3 top-level form(s) are calls, not definitions -- an argument check added to a ONE-LINE defun lands after its closing paren and becomes one of these; it then runs during the prelude load and fails with void-variable on the parameter name)\nmake: *** [Makefile:2401: prelude-toplevel-check] Error 1\ngate report: target/gates/prelude-toplevel-check.json (fail, ran 2500, failed 1)\n\n=== partial-inventory ===\npartial-inventory: 72 site(s) accept an Emacs argument and ignore it\n  52 acknowledged with a reason, 20 acknowledged but not reviewed\n\n1 accepted entr(ies) no longer match anything -- the argument is\nhandled now, or the function moved.  Drop them:\n  featurep|scripts/build-nelisp-bootstrap.el|_subfeature\nGATE-COUNT checked=72 findings=1\npartial-inventory: FAIL (1 accepted entr(ies) describe nothing -- drop them so the file describes the tree)\nmake: *** [Makefile:2423: partial-inventory] Error 1\ngate report: target/gates/partial-inventory.json (fail, ran 72, failed 1)\n\n=== gate-selfcheck ===\n"
+    },
+    "mutation-cache-restore.log": {
+      "log_sha256": "3fab33a850b8ce77e09b95cf937964930df50070b4f46958a7066d977a710afe",
+      "tail": "gate-mutation: target linux-x86_64\ngate-mutation: restricted to gate 'standalone-reader-buffer-smoke'\ngate-mutation: restricted to rows matching 'insert drops every string'\ngate-mutation: warm-up rebuild took 0s\ngate-mutation: baseline copy saved (18 present, 0 absent)\n  standalone-reader-buffer-smoke: went red as it should (insert drops every string argument (silent no-op for text; 2026-09-21: re-aimed at `insert''s rewritten body, which no longer has the old one-line `nelisp-insert' call -- the row went SED MATCHED NOTHING on CI run 35518797218) (Doc 188 \u00a71.3's original bug shape); buffer-string never reflects it)\n    standalone-reader-buffer-smoke: gate count with the injection: GATE-COUNT checked=21 findings=10 \ngate-mutation: row 1/1 standalone-reader-buffer-smoke file=scripts/nelisp-stdlib-prelude.el 151s [slow]\ngate-mutation: slowest rows\n     151s  standalone-reader-buffer-smoke  file=scripts/nelisp-stdlib-prelude.el\ngate-mutation: total wall 152s, warm-up 0s, not run 0\nGATE-COUNT checked=1 findings=0 passed=1 failed=0 skipped=0 not_run=0 selected_total=1 assigned=1\ngate-mutation: PASS (1 passed, 0 skipped)\n"
+    }
+  },
+  "dependencies": {
+    "dynamic_reader": "The old phony recipe always invoked Emacs and bypassed the content stamp; FORCE_REBUILD had no effect there. The dynamic variant now uses the stamp and validates .artifact.cold too.",
+    "clean_bake": "Stage the canonical first-change-hook declaration before buffer hooks. Prepare ring, cl-lib, org-macs, char-fold, ange-ftp and text-mode bytecode as make prerequisites.",
+    "reader_inputs": "Observe loaded libraries and content reads, excluding compiler-identity/cold-cache hashes. Compiler and native-row changes still require full builds. Ordinary source edits can retain old rows; mismatched IR stays on the FX VM."
+  },
+  "native_reuse": {
+    "function": "string-empty-p (pinned)",
+    "gnu_stdout_sha256": "04696b5cec620cc4f9a079d8c5218a6e54852f588f229fda2fc3a76b6c7d8fb0",
+    "bare_stdout_sha256": "04696b5cec620cc4f9a079d8c5218a6e54852f588f229fda2fc3a76b6c7d8fb0",
+    "baked_stdout_sha256": "04696b5cec620cc4f9a079d8c5218a6e54852f588f229fda2fc3a76b6c7d8fb0",
+    "stdout": "constant-change: (t nil)\nshape-change: (76 -9)\nNATIVE-REUSE-PASS\n",
+    "same_shape": "Native reuse returns the new constant.",
+    "changed_shape": "Old row rejected, VM record selected, behavior returns 76 and -9.",
+    "negative_control": {
+      "exit": 1,
+      "detected": true
+    },
+    "after_script_full_baked_stdout_sha256": "04696b5cec620cc4f9a079d8c5218a6e54852f588f229fda2fc3a76b6c7d8fb0"
+  },
+  "gnu_vp": {
+    "row": "vp",
+    "tier": "GNU Emacs 31.1 bytecode",
+    "cpu": 4,
+    "trials": [
+      {
+        "n": 20000,
+        "refs_zero": 143101250,
+        "refs_n": 149100526,
+        "ir_per_call": 299.9638
+      },
+      {
+        "n": 20000,
+        "refs_zero": 143101250,
+        "refs_n": 149100528,
+        "ir_per_call": 299.9639
+      },
+      {
+        "n": 20000,
+        "refs_zero": 143101246,
+        "refs_n": 149100526,
+        "ir_per_call": 299.964
+      }
+    ],
+    "median_ir_per_call": 299.9639,
+    "emacs_sha256": "098f63a754c9b92e2b9682793820a1a03d3c71e1ee93dec7bdcd05121fbd6c67"
+  },
+  "sample_edits": {
+    "packages": {
+      "file": "packages/emacs-lib-core/src/emacs-os-detect.el",
+      "edit": "Append (defun lane-iter-sample-package () 141).",
+      "behavior": "GNU loads source; baked NeLisp calls the function directly without reloading source."
+    },
+    "lisp": {
+      "file": "lisp/nelisp-project-profile.el",
+      "edit": "Append (defun lane-iter-sample-lisp () 142).",
+      "behavior": "Runtime-loaded library: GNU and baked NeLisp both load the changed source and return 142."
+    },
+    "scripts": {
+      "file": "scripts/nemacs-runtime-dump-reinit.el",
+      "edit": "Append a harmless comment. Iteration must refuse; full build must preserve par and vp."
+    },
+    "procedure": "Use the same checkout and toolchain serially: baseline gate, scripts refusal/full/gate, packages iteration/gate/full/gate, restore packages, lisp iteration/gate/full/gate. All edits restored in finally. Each no-op iteration must preserve both dump SHA256 hashes."
+  },
+  "gnu_changed_goldens": {
+    "par-r96-dired-timestamps": {
+      "exit": 0,
+      "matches_gnu": true,
+      "seconds": 0.1512446840006305
+    },
+    "par-native-comp-async-responsive": {
+      "exit": 0,
+      "matches_gnu": true,
+      "seconds": 3.380695838000065
+    }
+  },
+  "async_completion": {
+    "old_budget": {
+      "command": [
+        "env",
+        "HOME=/workspace/devspeed-evidence/responsive-diagnostic/home",
+        "TMPDIR=/workspace/devspeed-evidence/responsive-diagnostic/tmp",
+        "XDG_CACHE_HOME=/workspace/devspeed-evidence/responsive-diagnostic/home/.cache",
+        "NELISP_HOME=/workspace/nelisp",
+        "NELISP_GNU_LISP=/workspace/nelisp/vendor/emacs-lisp",
+        "timeout",
+        "--kill-after=5",
+        "420s",
+        "taskset",
+        "-c",
+        "0-3",
+        "/workspace/nelisp/target/nelisp",
+        "--cold-load-from",
+        "/workspace/nelisp/build/nemacs-runtime.dump",
+        "--eval",
+        "(progn (nemacs-runtime-dump-reinit) (load \"/workspace/nelisp/test/par-native-comp-async-responsive.el\" nil t t t) (terpri) (princ \"NEMLSPAR-END\\n\") (kill-emacs 0))"
+      ],
+      "seconds": 180.68416413000068,
+      "exit": 1,
+      "maxrss_kib": 674020
+    },
+    "bounded_budget": {
+      "command": [
+        "env",
+        "HOME=/workspace/devspeed-evidence/responsive-diagnostic/home",
+        "TMPDIR=/workspace/devspeed-evidence/responsive-diagnostic/tmp",
+        "XDG_CACHE_HOME=/workspace/devspeed-evidence/responsive-diagnostic/home/.cache",
+        "PAR_ASYNC_COMPLETION_TIMEOUT=360",
+        "NELISP_HOME=/workspace/nelisp",
+        "NELISP_GNU_LISP=/workspace/nelisp/vendor/emacs-lisp",
+        "timeout",
+        "--kill-after=5",
+        "390s",
+        "taskset",
+        "-c",
+        "0-2",
+        "/workspace/nelisp/target/nelisp",
+        "--cold-load-from",
+        "/workspace/nelisp/build/nemacs-runtime.dump",
+        "--eval",
+        "(progn (nemacs-runtime-dump-reinit) (load \"/workspace/nelisp/test/par-native-comp-async-responsive.el\" nil t t t) (terpri) (princ \"NEMLSPAR-END\\n\") (kill-emacs 0))"
+      ],
+      "seconds": 286.4993624059998,
+      "exit": 0,
+      "maxrss_kib": 673956
+    },
+    "all_jobs": 39,
+    "responsiveness_limit_ms": 50,
+    "inner_completion_budget_seconds": 360,
+    "outer_timeout_seconds": 390,
+    "other_par_rows_timeout_seconds": 180
+  },
+  "base_static_checks": {
+    "command": [
+      "taskset",
+      "-c",
+      "4",
+      "make",
+      "-k",
+      "doc200-census",
+      "prelude-toplevel-check",
+      "partial-inventory"
+    ],
+    "seconds": 10.017466584999966,
+    "exit": 2,
+    "maxrss_kib": 99724
+  },
+  "fallback_inventory_after_parser_fix": {
+    "base_checked": 669,
+    "base_findings": 899,
+    "candidate_checked": 669,
+    "candidate_findings": 899,
+    "log_sha256": "9bbc5c64dd08ef505156779f8f4e34fd9c312b710002b5afd073b38fb68c72b6"
+  },
+  "guard_correction": {
+    "measured_driver_sha256": "7653fb39c35ebf56a57f71d3b2dfa30bfa6d872de9f4c1e790bce097d439deaf",
+    "final_driver_sha256": "f182bde28bde01887b297574d4a096662bb14efd7b984f13f9313d320165c935",
+    "build_plan_main_ast_identical": true,
+    "change": "Only explicit bake-helper inputs and runtime compiler producer discovery were expanded after the sample measurements.",
+    "producer_discovery": {
+      "count": 149,
+      "files": [
+        "lisp/nelisp-aot-compiler.el",
+        "lisp/nelisp-artifact.el",
+        "lisp/nelisp-asm-arm64.el",
+        "lisp/nelisp-asm-wasm.el",
+        "lisp/nelisp-asm-x86_64.el",
+        "lisp/nelisp-bytecode-cleanup.el",
+        "lisp/nelisp-bytecode-compiler-input-dialect.el",
+        "lisp/nelisp-bytecode-compiler-input.el",
+        "lisp/nelisp-bytecode-frame-ir.el",
+        "lisp/nelisp-bytecode-handlers-u8.el",
+        "lisp/nelisp-bytecode-ir.el",
+        "lisp/nelisp-bytecode-native-arithmetic-lowering.el",
+        "lisp/nelisp-bytecode-native-boxed-branch.el",
+        "lisp/nelisp-bytecode-native-call1-layout.el",
+        "lisp/nelisp-bytecode-native-compiler.el",
+        "lisp/nelisp-bytecode-native-constant.el",
+        "lisp/nelisp-bytecode-native-consumer.el",
+        "lisp/nelisp-bytecode-native-guarded-lowering.el",
+        "lisp/nelisp-bytecode-native-package.el",
+        "lisp/nelisp-bytecode-native-rooted-branch-join.el",
+        "lisp/nelisp-bytecode-native-rooted-branch.el",
+        "lisp/nelisp-bytecode-native-rooted-cfg-call.el",
+        "lisp/nelisp-bytecode-native-rooted-cfg-constructor-contract.el",
+        "lisp/nelisp-bytecode-native-rooted-cfg-contract.el",
+        "lisp/nelisp-bytecode-native-rooted-cfg-data.el",
+        "lisp/nelisp-bytecode-native-rooted-cfg-emit.el",
+        "lisp/nelisp-bytecode-native-rooted-cfg-native.el",
+        "lisp/nelisp-bytecode-native-rooted-cfg-plan.el",
+        "lisp/nelisp-bytecode-native-rooted-cfg-postdom.el",
+        "lisp/nelisp-bytecode-native-rooted-cfg-safe-contract.el",
+        "lisp/nelisp-bytecode-native-rooted-cfg-shared-emit.el",
+        "lisp/nelisp-bytecode-native-rooted-cfg.el",
+        "lisp/nelisp-bytecode-native-rooted-conditional.el",
+        "lisp/nelisp-bytecode-native-rooted-stack.el",
+        "lisp/nelisp-bytecode-native-switch.el",
+        "lisp/nelisp-bytecode-native-unary-chain.el",
+        "lisp/nelisp-cc-eln-callback.el",
+        "lisp/nelisp-cc-eln-callback7.el",
+        "lisp/nelisp-cc-evalport-combiner-arglist.el",
+        "lisp/nelisp-cc-fx-call-primitives.el",
+        "lisp/nelisp-cc-fxir-analysis.el",
+        "lisp/nelisp-cc-fxir-effects.el",
+        "lisp/nelisp-cc-fxir-facts.el",
+        "lisp/nelisp-cc-fxir-inline.el",
+        "lisp/nelisp-cc-fxir-native.el",
+        "lisp/nelisp-cc-fxir-origin.el",
+        "lisp/nelisp-cc-fxir-rows.el",
+        "lisp/nelisp-cc-jit-secure-hash-ext.el",
+        "lisp/nelisp-cc-nlboolvector-alloc.el",
+        "lisp/nelisp-cc-number-order.el",
+        "lisp/nelisp-cc-sort.el",
+        "lisp/nelisp-cc-string-blocks.el",
+        "lisp/nelisp-cc-string-compare.el",
+        "lisp/nelisp-cc-variable-alias-public.el",
+        "lisp/nelisp-cc-variable-watchers.el",
+        "lisp/nelisp-elf-write.el",
+        "lisp/nelisp-eln-abi.el",
+        "lisp/nelisp-eln-callable-import.el",
+        "lisp/nelisp-eln-emitter-templates.el",
+        "lisp/nelisp-eln-handler-frame.el",
+        "lisp/nelisp-eln-handler-port.el",
+        "lisp/nelisp-eln-handler-substrate.el",
+        "lisp/nelisp-eln-leaf-code.el",
+        "lisp/nelisp-eln-limple-code.el",
+        "lisp/nelisp-eln-limple-handlers.el",
+        "lisp/nelisp-eln-limple.el",
+        "lisp/nelisp-eln-metadata-arena.el",
+        "lisp/nelisp-eln-metadata-bytecode.el",
+        "lisp/nelisp-eln-metadata.el",
+        "lisp/nelisp-eln-native-subr.el",
+        "lisp/nelisp-eln-objects.el",
+        "lisp/nelisp-eln-raw-call.el",
+        "lisp/nelisp-eln-registration-metadata.el",
+        "lisp/nelisp-eln-registration-objects.el",
+        "lisp/nelisp-eln-registration-vectors.el",
+        "lisp/nelisp-eln-registration.el",
+        "lisp/nelisp-eln-runtime-services.el",
+        "lisp/nelisp-eln-string.el",
+        "lisp/nelisp-eln-system-loader.el",
+        "lisp/nelisp-eln-tail-code.el",
+        "lisp/nelisp-env.el",
+        "lisp/nelisp-hash-custom.el",
+        "lisp/nelisp-heap-accessors.el",
+        "lisp/nelisp-lexframe.el",
+        "lisp/nelisp-mach-o-write.el",
+        "lisp/nelisp-native-arithmetic-v2.el",
+        "lisp/nelisp-native-boxed-unit.el",
+        "lisp/nelisp-native-budget.el",
+        "lisp/nelisp-native-cache.el",
+        "lisp/nelisp-native-cfg-grammar.el",
+        "lisp/nelisp-native-frame-v2.el",
+        "lisp/nelisp-native-funcall-v2.el",
+        "lisp/nelisp-native-gccjit.el",
+        "lisp/nelisp-native-jump-x86_64.el",
+        "lisp/nelisp-native-load.el",
+        "lisp/nelisp-native-optimization-guard-v1.el",
+        "lisp/nelisp-native-pe-symbols.el",
+        "lisp/nelisp-native-poll.el",
+        "lisp/nelisp-native-template-pin.el",
+        "lisp/nelisp-native-template-source-pin.el",
+        "lisp/nelisp-native-template-stencils.el",
+        "lisp/nelisp-native-template-win64-pin.el",
+        "lisp/nelisp-native-template.el",
+        "lisp/nelisp-native-value-abi.el",
+        "lisp/nelisp-native-windows.el",
+        "lisp/nelisp-pe-write.el",
+        "lisp/nelisp-process-buffer.el",
+        "lisp/nelisp-runtime-prims-decl.el",
+        "lisp/nelisp-runtime-reload-abi.el",
+        "lisp/nelisp-sexp-layout.el",
+        "lisp/nelisp-standalone-arena-rewrite.el",
+        "lisp/nelisp-standalone-argframe.el",
+        "lisp/nelisp-static-linker.el",
+        "lisp/nelisp-stdlib-fast-hash.el",
+        "lisp/nelisp-value-layout.el",
+        "lisp/nelisp-value-width.el",
+        "lisp/nelisp-wasm-write.el",
+        "scripts/nelisp-aot-bytecode.el",
+        "scripts/nelisp-boot-image.el",
+        "scripts/nelisp-prelude-bytecode.el",
+        "scripts/nelisp-runtime-reload-telemetry.el",
+        "scripts/nelisp-standalone-cachekey.el",
+        "scripts/nelisp-standalone-chunk.el",
+        "scripts/nelisp-standalone-profiler.el",
+        "scripts/nelisp-version.el",
+        "src/nelisp-bytecode.el",
+        "src/nelisp-cc-arm64.el",
+        "src/nelisp-cc-base-case-fold.el",
+        "src/nelisp-cc-callees.el",
+        "src/nelisp-cc-escape.el",
+        "src/nelisp-cc-inline.el",
+        "src/nelisp-cc-lambda-lift.el",
+        "src/nelisp-cc-pipeline.el",
+        "src/nelisp-cc-recursive-inline.el",
+        "src/nelisp-cc-rewrite.el",
+        "src/nelisp-cc-runtime.el",
+        "src/nelisp-cc-x86_64.el",
+        "src/nelisp-cc.el",
+        "src/nelisp-closure.el",
+        "src/nelisp-coding-jis-tables.el",
+        "src/nelisp-coding.el",
+        "src/nelisp-core-fileio.el",
+        "src/nelisp-eval.el",
+        "src/nelisp-gc.el",
+        "src/nelisp-load.el",
+        "src/nelisp-macro.el",
+        "src/nelisp-read.el",
+        "src/nelisp-special-forms.el",
+        "src/nelisp-vendor-source.el"
+      ],
+      "hash_custom_fenced": true,
+      "package_sample_eligible": true,
+      "lisp_sample_eligible": true,
+      "driver_sha256": "f182bde28bde01887b297574d4a096662bb14efd7b984f13f9313d320165c935"
+    },
+    "guard_regression_red_failures": 4
+  },
+  "broader_check_comparison": {
+    "final": {
+      "command": [
+        "bash",
+        "-c",
+        "ulimit -v 8388608; exec taskset -c 0-3 timeout --kill-after=10 1800 bash tools/ai/nelisp-ai.sh check"
+      ],
+      "seconds": 443.2163559159999,
+      "exit": 1,
+      "maxrss_kib": 974628
+    },
+    "mutation_scope": "Full optional sweep stopped after exposing missing restore companion; focused baseline-green/injected-red/copy-restore check passed separately. Final structural check skips gate-mutation.",
+    "same_base_gate_counts": {
+      "ns-gate": {
+        "base": [
+          9599,
+          795
+        ],
+        "candidate": [
+          9599,
+          795
+        ]
+      },
+      "nl-check-gate": {
+        "base": [
+          3,
+          0
+        ],
+        "candidate": [
+          3,
+          0
+        ]
+      },
+      "fallback-inventory": {
+        "base": [
+          669,
+          899
+        ],
+        "candidate": [
+          669,
+          899
+        ]
+      },
+      "unsafe-inventory": {
+        "base": [
+          609,
+          6671
+        ],
+        "candidate": [
+          609,
+          6671
+        ]
+      },
+      "ns-inventory": {
+        "base": [
+          1104,
+          7650
+        ],
+        "candidate": [
+          1104,
+          7650
+        ]
+      },
+      "pkg-load-lists": {
+        "base": [
+          123,
+          45
+        ],
+        "candidate": [
+          123,
+          45
+        ]
+      },
+      "substrate-presence-corpus-check": {
+        "base": [
+          1,
+          1
+        ],
+        "candidate": [
+          1,
+          1
+        ]
+      },
+      "vendor-shadow-gate": {
+        "base": [
+          43570,
+          788
+        ],
+        "candidate": [
+          43570,
+          788
+        ]
+      },
+      "divergence-ledger": {
+        "base": [
+          1925,
+          1
+        ],
+        "candidate": [
+          1925,
+          1
+        ]
+      },
+      "doc200-census": {
+        "base": [
+          4302,
+          732
+        ],
+        "candidate": [
+          4302,
+          732
+        ]
+      },
+      "prelude-toplevel-check": {
+        "base": [
+          2500,
+          3
+        ],
+        "candidate": [
+          2500,
+          3
+        ]
+      },
+      "partial-inventory": {
+        "base": [
+          72,
+          1
+        ],
+        "candidate": [
+          72,
+          1
+        ]
+      }
+    },
+    "base_compiler_messages": 10,
+    "candidate_compiler_messages": 10,
+    "new_compiler_messages": [],
+    "failed_gates": [
+      "compile",
+      "doc200-census",
+      "prelude-toplevel-check",
+      "partial-inventory",
+      "gate-selfcheck",
+      "ns-gate",
+      "fallback-inventory",
+      "unsafe-inventory",
+      "ns-inventory",
+      "pkg-load-lists",
+      "substrate-presence-corpus-check",
+      "vendor-shadow-gate",
+      "divergence-ledger"
+    ],
+    "gate_selfcheck_inherited_cause": {
+      "gate": "unsafe-inventory",
+      "base_checked": 609,
+      "candidate_checked": 609,
+      "unchanged_band": [
+        150,
+        600
+      ]
+    }
+  },
+  "gnu_oracle": {
+    "version": "GNU Emacs 31.1 with native compilation",
+    "executable": "/workspace/nelisp-toolchain/emacs-native-31.1/bin/emacs",
+    "sha256": "e42f3ca07e354cb247d59d55fa0a3aaf64be83ef9e42841c322abe09c36cf99f",
+    "native_comp_jit_compilation": false,
+    "source_changes": "none"
+  },
+  "base_pkg_graph_negative_control": {
+    "exit": 0,
+    "seconds": 7.134214589000294,
+    "source_restored_sha256": "50e6e635efbc3cda74ac8b7ea7800d029b3a4edbba1fa67140eb13fd68095b7d",
+    "source_original_sha256": "50e6e635efbc3cda74ac8b7ea7800d029b3a4edbba1fa67140eb13fd68095b7d"
+  },
+  "base_check_tier": {
+    "command": [
+      "bash",
+      "-c",
+      "ulimit -v 8388608; exec taskset -c 4 timeout --kill-after=10 900 bash tools/ai/nelisp-ai.sh check"
+    ],
+    "seconds": 529.7139254519998,
+    "exit": -15,
+    "maxrss_kib": 625444,
+    "note": "Stopped the optional baseline-wide run during its nested native build. All failing static gates were then run directly on the untouched base."
+  },
+  "base_failing_gates": {
+    "command": [
+      "taskset",
+      "-c",
+      "4",
+      "make",
+      "-k",
+      "ns-gate",
+      "nl-check-gate",
+      "fallback-inventory",
+      "unsafe-inventory",
+      "ns-inventory",
+      "pkg-load-lists",
+      "substrate-presence-corpus-check",
+      "vendor-shadow-gate",
+      "divergence-ledger"
+    ],
+    "seconds": 133.54062729199995,
+    "exit": 2,
+    "maxrss_kib": 494200,
+    "log_sha256": "4f0cb6988f240cf1fe07c10b8237c4980789004639a24c46a0595419bade6526"
+  },
+  "dynamic_noop": {
+    "command": [
+      "make",
+      "standalone-reader-dynamic",
+      "NELISP_BUILD_EMACS=/workspace/nelisp-toolchain/emacs-31.1/bin/emacs"
+    ],
+    "seconds": 0.6795996159999049,
+    "exit": 0,
+    "maxrss_kib": 19304,
+    "stamp_hit": true
+  },
+  "mutation_cache_restore": {
+    "command": [
+      "bash",
+      "-c",
+      "ulimit -v 8388608; exec taskset -c 0-3 bash tools/nelisp-gate-mutation.sh"
+    ],
+    "seconds": 152.54793079899991,
+    "exit": 0,
+    "maxrss_kib": 1341896,
+    "baseline_green": true,
+    "injected_findings": 10,
+    "fallback_rebuild": false,
+    "baseline_artifacts_present": 18
+  },
+  "selfgate_comparison": {
+    "iteration_seconds": [
+      686.394,
+      678.469,
+      921.521,
+      681.047,
+      721.124,
+      648.225
+    ],
+    "full_seconds_source": "bench/selfgate/receipt.txt elapsed-seconds",
+    "speedup_calculation": "final receipt elapsed-seconds divided by iteration gate wall seconds"
+  },
+  "native_data": {
+    "base_sha256": "549987b6fad3e98dfb2a1a3d662914cccd24bbcd0afad90adf4621bc4c312912",
+    "current_sha256": "549987b6fad3e98dfb2a1a3d662914cccd24bbcd0afad90adf4621bc4c312912",
+    "unchanged": true
+  },
+  "tested_files_sha256": {
+    "Makefile": "2d56f1c83863433c422590307e8befaa105e3554ed4dc0ee721aff98bced5ea1",
+    "mk/emacs-lib.mk": "308a263f3439cb14b6342fc872ddb88be57d79d33767ff3ce0d088a8b9c70a7d",
+    "scripts/build-nelisp-bootstrap.el": "356884644189fbe033a0f880a3c2988ebbf4c463e393580b7ab8e25a56e1a91d",
+    "tools/nelisp-standalone-reader-build.sh": "68b408103d9aa7126aa60c467dfff5113bcb22984bd170ed458a9306b4c553bb",
+    "tools/ai/lane-iter-build.sh": "72289ac35857ec05799fc2b9309c01d67268cee66063fc2031b83837b0b3f3c4",
+    "tools/ai/lane-iter-build.py": "f182bde28bde01887b297574d4a096662bb14efd7b984f13f9313d320165c935",
+    "tools/ai/lane-reader-inputs.el": "a42d657e6a36dc767ab44bc02eb23fb171a6cc8441c024aee08bd4e9e92abe2c",
+    "tools/ai/lane-selfgate.sh": "7e4c03f6eb1472943449bd0ccc1f59161616897227e4b7b3f212e250cb29f190",
+    "tools/ai/lane-native-reuse-test.el": "26a9a3506ddd15d1b7c9766ac17450301caa555a213ec0dd4b0f3ad0e1600bb7",
+    "tools/ai/selfgate/run-par-dump-rows.py": "f31108f800c568384ed6e781f7f536126563ba06d0d1d508787bf95e199c653f",
+    "test/par-native-comp-async-responsive.el": "85863275876a2fe482ae1ff61a99b4d5790215b3cc3d504af4724395f84b586d",
+    "test/par-r96-dired-timestamps.el": "c88c9a2fff803dd551af3e47723f48fff9bee956d57a6fb483169a7d5bb569c4",
+    "test/par-r96-dired-timestamps.gnu": "8780094d4e208ffbef8418fd70db2bf4a5d68caaf4f988bb1c0240a993ec845b"
+  }
+}
