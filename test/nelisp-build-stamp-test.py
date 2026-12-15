@@ -42,6 +42,7 @@ else
 fi
 mkdir -p "$(dirname "$out")"
 echo "cold image" > "$out.cold"
+echo "artifact image" > "$out.artifact.cold"
 echo "binary build=$n target=${NELISP_STANDALONE_TARGET:-} tco=${NELISP_TCO:-}" > "$out"
 if [ -n "${FAKE_MANIFEST:-}" ]; then
   printf '%s\n' "$FAKE_MANIFEST" > "$(dirname "$out")/nelisp-artifact-runtime.el.nelc.manifest.el"
@@ -122,6 +123,28 @@ class BuildStampTest(unittest.TestCase):
         return res
 
     # -- tests ----------------------------------------------------------------
+    def test_dynamic_make_uses_stamp_and_tracks_native_data(self):
+        (self.root / "Makefile").write_bytes((REPO / "Makefile").read_bytes())
+        env = dict(self.base_env, NELISP_BUILD_EMACS=str(self.emacs))
+
+        def make(**overrides):
+            return subprocess.run(
+                ["make", "standalone-reader-dynamic", "STANDALONE_GATE_TARGET=linux-x86_64"],
+                cwd=self.root, env=dict(env, **overrides), capture_output=True,
+                text=True, timeout=40)
+
+        self.assertEqual(make().returncode, 0)
+        self.assertEqual(make().returncode, 0)
+        self.assertEqual(self.builds(), 1, "unchanged dynamic build must skip")
+        (self.root / "lisp" / "nelisp-fxir-native-data.el").write_text("new rows\n")
+        self.assertEqual(make().returncode, 0)
+        self.assertEqual(self.builds(), 2, "native data is a real dependency")
+        (self.root / "target" / "nelisp-dynamic.artifact.cold").write_text("corrupt\n")
+        self.assertEqual(make().returncode, 0)
+        self.assertEqual(self.builds(), 3, "artifact image integrity is required")
+        self.assertEqual(make(NELISP_STANDALONE_FORCE_REBUILD="1").returncode, 0)
+        self.assertEqual(self.builds(), 4)
+
     def test_no_change_skips(self):
         self.first_build()
         before = self.out().read_bytes()

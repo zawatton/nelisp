@@ -643,7 +643,8 @@ STANDALONE_DYNAMIC_BIN ?= target/nelisp-dynamic
 standalone-reader-dynamic:
 	@mkdir -p target
 	NELISP_READER_DYNAMIC=1 NELISP_STANDALONE_READER_OUTPUT=$(STANDALONE_DYNAMIC_BIN) \
-	  NELISP_STANDALONE_TARGET=$(STANDALONE_GATE_TARGET) $(NELISP_BUILD_EMACS) --batch -Q -L lisp -L src -L scripts \
+	  bash tools/nelisp-standalone-reader-build.sh --target '$(STANDALONE_GATE_TARGET)' -- \
+	  $(NELISP_BUILD_EMACS) --batch -Q -L lisp -L src -L scripts \
 	  --eval '(setq load-prefer-newer t)' \
 	  -l nelisp-standalone-build -f nelisp-standalone-build-reader
 

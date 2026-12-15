@@ -370,7 +370,7 @@ manifest_notime_hash() {
 COMPANIONS() {
   local d f h
   d=$(dirname "$OUT")
-  for f in "$OUT.cold" "$d/nelisp-artifact-runtime.el.nelc" "$d/nelisp-artifact-runtime.el.nelc.enable" "$d/nelisp-artifact-runtime.el.nelc.manifest.el"; do
+  for f in "$OUT.cold" "$OUT.artifact.cold" "$d/nelisp-artifact-runtime.el.nelc" "$d/nelisp-artifact-runtime.el.nelc.enable" "$d/nelisp-artifact-runtime.el.nelc.manifest.el"; do
     if [ -f "$f" ]; then
       case "$f" in
         *.manifest.el) h=$(manifest_notime_hash "$f") || return 1 ;;

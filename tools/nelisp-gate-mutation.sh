@@ -386,6 +386,7 @@ file_in_key_dirs() {
 baseline_set='
 target/nelisp
 target/nelisp.cold
+target/nelisp.artifact.cold
 target/nelisp.build-stamp
 target/nelisp.build-stamp.inputs
 target/nelisp.version.json

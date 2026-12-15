@@ -273,7 +273,7 @@ jobs:
         shell: bash
         run: |
           missing=0
-          for f in target/nelisp target/nelisp.cold target/nelisp.build-stamp target/nelisp.build-stamp.inputs target/nelisp.version.json target/nelisp.native-startup.el target/nelisp.buffer-local-bytecode.tsv target/nelisp.variable-alias-bytecode.tsv target/nelisp-artifact-runtime.el target/nelisp-artifact-runtime.el.nelc target/nelisp-artifact-runtime.el.nelc.enable target/nelisp-artifact-runtime.el.nelc.manifest.el target/nelisp-core-bytecode-report.tsv target/nelisp-prelude-bytecode-report.tsv target/nelisp-regexp-bytecode-report.tsv target/nelisp-vendor-bytecode-report.tsv target/nelisp-boot-image/ ; do
+          for f in target/nelisp target/nelisp.cold target/nelisp.artifact.cold target/nelisp.build-stamp target/nelisp.build-stamp.inputs target/nelisp.version.json target/nelisp.native-startup.el target/nelisp.buffer-local-bytecode.tsv target/nelisp.variable-alias-bytecode.tsv target/nelisp-artifact-runtime.el target/nelisp-artifact-runtime.el.nelc target/nelisp-artifact-runtime.el.nelc.enable target/nelisp-artifact-runtime.el.nelc.manifest.el target/nelisp-core-bytecode-report.tsv target/nelisp-prelude-bytecode-report.tsv target/nelisp-regexp-bytecode-report.tsv target/nelisp-vendor-bytecode-report.tsv target/nelisp-boot-image/ ; do
             if [ ! -e "$f" ]; then echo "missing: $f"; missing=1; fi
           done
           [ "$missing" = 0 ]
@@ -289,6 +289,7 @@ jobs:
           path: |
             target/nelisp
             target/nelisp.cold
+            target/nelisp.artifact.cold
             target/nelisp.build-stamp
             target/nelisp.build-stamp.inputs
             target/nelisp.version.json
