@@ -6622,20 +6622,37 @@ state so movement and property changes can invalidate retained rows."
 
 (defun emacs-redisplay--mode-line-point-codes-cached (format buffer)
   "Return FORMAT's point codes, reusing analysis while its inputs are stable."
+  (if (null format)
+      ;; No mode or header line: nothing can depend on point.
+      nil
   (with-current-buffer buffer
     (let* ((entry
-            (cl-find-if (lambda (candidate)
-                          (equal (car candidate) format))
-                        emacs-redisplay--mode-line-point-code-cache))
+            (let ((entries emacs-redisplay--mode-line-point-code-cache)
+                  (found nil))
+              (while (and entries (not found))
+                (when (equal (car (car entries)) format)
+                  (setq found (car entries)))
+                (setq entries (cdr entries)))
+              found))
            (dependencies (and entry (nth 2 entry)))
+           ;; BUFFER is current here, so a standard buffer's value is its
+           ;; symbol value; avoid a per-variable buffer-type dispatch.
+           (standard (emacs-redisplay--standard-buffer-p buffer))
            (valid
             (and entry
-                 (cl-every
-                  (lambda (dependency)
-                    (equal (emacs-redisplay--ml-local
-                            (car dependency) buffer nil)
-                           (cdr dependency)))
-                  dependencies)))
+                 (let ((rest dependencies) (same t))
+                   (while (and same rest)
+                     (let* ((dependency (car rest))
+                            (symbol (car dependency)))
+                       (unless (equal (if standard
+                                          (and (boundp symbol)
+                                               (symbol-value symbol))
+                                        (emacs-redisplay--ml-local
+                                         symbol buffer nil))
+                                      (cdr dependency))
+                         (setq same nil)))
+                     (setq rest (cdr rest)))
+                   same)))
            (cache-hit-p valid))
       (if cache-hit-p
           (progn
@@ -6660,7 +6677,7 @@ state so movement and property changes can invalidate retained rows."
           ;; entries evicted each before its next use.
           (when (> (length emacs-redisplay--mode-line-point-code-cache) 16)
             (setcdr (nthcdr 15 emacs-redisplay--mode-line-point-code-cache) nil))
-          codes)))))
+          codes))))))
 
 (defun emacs-redisplay--mode-line-point-values
     (format buffer point end width &optional codes)
