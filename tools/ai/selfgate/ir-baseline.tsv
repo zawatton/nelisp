@@ -212,3 +212,6 @@ evalx-small	20000	13975	verify
 evalx-macro	500	486074	verify
 evalx-expand	500	979266	verify
 bcf	1	2810903104	verify
+mark1-ins	2000	735966	verify
+mark1-del	2000	712034	verify
+mark1-gc	2000	84087	verify
