@@ -210,6 +210,7 @@ Records in `nelisp-standalone--toolchain-elc-status' which copy is used."
 
 (require 'nelisp-heap-accessors)
 (require 'nelisp-value-width)
+(require 'nelisp-value-layout)
 (require 'nelisp-standalone-profiler)
 (require 'nelisp-cc-string-blocks)
 
@@ -7308,21 +7309,13 @@ it shares with cons and symbol blocks.")
     ;; +/- n).  Encode is n*4+1 (no shift needed).  Nil/T use direct compare.
     (defun nl_val_is_imm (v) (logand v 1))
     (defun nl_val_int (v) (sar v 2))
-    (defun nl_imm_int (n) (+ (* n 4) 1))
-    (defun nl_imm_nil () 3)
-    (defun nl_imm_t () 7)
+    (defun nl_imm_int (n) ,(nelisp-value-layout-fixnum 'n))
+    (defun nl_imm_nil () ,(nelisp-value-layout-constant :nil))
+    (defun nl_imm_t () ,(nelisp-value-layout-constant :t))
     ;; Doc 216: pointer WORDs dispatch on their low three bits -- 000 a
     ;; legacy view, 010 a direct cons (payload | 2), 110 a vectorlike.
     (defun nl_val_tag (v)
-      ;; Aligned slots carry their semantic tag directly.
-      (if (= (logand v 7) 0) (heap-read-u8 v 0)
-        (if (= (logand v 1) 1)
-            (if (= (logand v 3) 1) 2 (if (= v 3) 0 1))
-          (if (= (logand v 7) 6)
-              (logand (heap-read-u8 ,(nelisp-value-width-lp64-reference-address 'v 6) 0) 63)
-            (if (= (logand v 7) 2) 7
-              ;; The sole remaining class is a canonical string.
-              (if (< (heap-read-u64 ,(nelisp-value-width-lp64-reference-address 'v 4) 8) 0) 14 5))))))
+      ,(nelisp-value-layout-word-kind 'v))
     ;; Word accessors (eval-core box migration): the container slot's own
     ;; tagged WORD, never a materialized 32-byte view, so reading an
     ;; immediate allocates nothing.  Classify with `nl_val_tag', read an
@@ -7357,9 +7350,7 @@ it shares with cons and symbol blocks.")
       ;; Reader fast path: a legacy String/UnibyteStr view (tag byte 5 or 14,
       ;; the shape the native reader parses) keeps its data pointer at +16.
       ;; Same answer as the general arms below, in two loads and no kind scan.
-      (if (if (= (logand w 7) 0)
-              (let* ((k0 (heap-read-u8 w 0))) (if (= k0 5) 1 (= k0 14)))
-            0)
+      (if ,(nelisp-value-layout-word-inline-string-test 'w 'k0)
           (,(nelisp-value-width-constant lp64 :pointer-heap-read) w 16)
       ;; Legacy strings/symbols keep their physical +16 field. A compact
       ;; vectorlike or its physical view keeps flags in the backing header;
@@ -16216,7 +16207,7 @@ list groups retain the original leaves/default exactly."
     ;; the WORD would encode the value only for nl_sci_store_imm to decode
     ;; it again (the bytecode VM writes its slots through these).
     (defun wf_write_int (out v)
-      (seq (ptr-write-u64 out 0 2) (ptr-write-u64 out 8 v)
+      (seq ,(nelisp-value-layout-slot-store-tag 'out 'int) (ptr-write-u64 out 8 v)
            (ptr-write-u64 out 16 0) (ptr-write-u64 out 24 0) 0))
     ;; The 32-byte value at SRC as a result WORD with the same sharing the
     ;; old (wf_copy32 out SRC) arms had: an immediate collapses to its word,
@@ -16263,15 +16254,15 @@ list groups retain the original leaves/default exactly."
         1))
     ;; Doc 215 builtin word ABI: wf_write_t_w returns the result WORD (0 = signal stashed); wf_write_t keeps the (rc, OUT) ABI.
     (defun wf_write_t_w (_pad)
-      7)
+      ,(nelisp-value-layout-constant :t))
     (defun wf_write_t (out)
-      (seq (ptr-write-u64 out 0 1) (ptr-write-u64 out 8 0)
+      (seq ,(nelisp-value-layout-slot-store-tag 'out 't) (ptr-write-u64 out 8 0)
            (ptr-write-u64 out 16 0) (ptr-write-u64 out 24 0) 0))
     ;; Doc 215 builtin word ABI: wf_write_nil_w returns the result WORD (0 = signal stashed); wf_write_nil keeps the (rc, OUT) ABI.
     (defun wf_write_nil_w (_pad)
-      3)
+      ,(nelisp-value-layout-constant :nil))
     (defun wf_write_nil (out)
-      (seq (ptr-write-u64 out 0 0) (ptr-write-u64 out 8 0)
+      (seq ,(nelisp-value-layout-slot-store-tag 'out 'nil) (ptr-write-u64 out 8 0)
            (ptr-write-u64 out 16 0) (ptr-write-u64 out 24 0) 0))
     ;; Doc 215 builtin word ABI: wf_cons_int_w returns the result WORD (0 = signal stashed); wf_cons_int keeps the (rc, OUT) ABI.
     (defun wf_cons_int_w (v rest _pad)
@@ -76521,6 +76512,7 @@ the cutoff."
   "Incrementally build the reader-path standalone binary; return its path.
 NELISP_STANDALONE_BUILD_TRACE opts into an appended JSONL phase trace.
 The trace parent directory must exist; tracing never skips a build stage."
+  (nelisp-value-layout-require-runtime-v1)
   (when nelisp-standalone--toolchain-elc-status
     (message "%s" nelisp-standalone--toolchain-elc-status))
   (let ((nelisp-standalone--build-version
