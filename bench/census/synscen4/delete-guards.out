@@ -1,4 +1,4 @@
-SYN4-TIME 11.104255915
+SYN4-TIME 23.311225891
 SYN4-CHECK uc 1 338195 09c534f6fc32f51b300f97146292111e
 SYN4-COUNT (nat-text defer) 1
 SYN4-COUNT (snapshot regexp miss) 1
@@ -10,7 +10,7 @@ SYN4-COUNT (snapshot skip-syntax hit) 2654
 SYN4-COUNT declined-deletes 2654
 SYN4-COUNT delete-affected-marker 2654
 SYN4-COUNT slow-deletes 2654
-SYN4-COUNT delete-diagnostic-ns 266461201
+SYN4-COUNT delete-diagnostic-ns 556298742
 SYN4-COUNT (snapshot skip-syntax miss) 2654
 SYN4-COUNT (nat-text hit) 6305
 SYN4-COUNT delete-property-guard 2539

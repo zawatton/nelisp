@@ -1,4 +1,4 @@
-SYN4-TIME 2.463239908
+SYN4-TIME 8.011962891
 SYN4-CHECK uc 1 681755 fb26cdd60be85ead45cae113bf8a1873
 SYN4-COUNT (nat-text defer) 1
 SYN4-COUNT (snapshot regexp miss) 1
@@ -10,7 +10,7 @@ SYN4-COUNT (snapshot skip-syntax hit) 866
 SYN4-COUNT declined-deletes 866
 SYN4-COUNT delete-affected-marker 866
 SYN4-COUNT slow-deletes 866
-SYN4-COUNT delete-diagnostic-ns 64240458
+SYN4-COUNT delete-diagnostic-ns 187560311
 SYN4-COUNT (snapshot skip-syntax miss) 866
 SYN4-COUNT (nat-text hit) 2173
 SYN4-SPAN 681756 684354

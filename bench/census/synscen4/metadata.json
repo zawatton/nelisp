@@ -4,9 +4,11 @@
   "gnu": "GNU Emacs 31.1",
   "valgrind": "3.24.0",
   "profile_cpus": {
-    "nelisp": 0,
-    "gnu": 1,
-    "counter_probes": 3
+    "nelisp-uc": 0,
+    "nelisp-in": 1,
+    "gnu": 4,
+    "counter_probes": 2,
+    "quiet-delete-probe": 4
   },
   "command_flags": [
     "--tool=callgrind",
@@ -15,15 +17,15 @@
     "--compress-pos=no"
   ],
   "sha256": {
-    "target/nelisp": "e800536ade730ef525c47742d550b22f6d372e6930c8e748436e85f2d70eb779",
-    "build/nemacs-runtime.dump": "24093d5fd8b53eed2c19bdc22aef454036b6435895938103494a33d3552f0435",
+    "target/nelisp": "2770d5b6f923b28ceb2b1d2884d50ed9dfde5694300a4a35ab1b3bcd03c0017f",
+    "build/nemacs-runtime.dump": "f07e04831526b8d9e134ecd65c2a88747214ed17a03f766c0b20ac8e7e876719",
     "lisp/nelisp-fxir-native-data.el": "549987b6fad3e98dfb2a1a3d662914cccd24bbcd0afad90adf4621bc4c312912",
     "lisp/nelisp-cc-fxir-native.el": "7f8727ce796ce377960c3ae6d6fb44db3864044849e37cc44b19af431e5bc7f6",
     "vendor/emacs-lisp/subr.el": "a51d2fb5d52749133cc95904d24aaceb6887a591b0f6c07ee255c1e876d20b96",
     "bench/census/synscen4.el": "dfd9cd41f8fbaef83dd766209c214a4c9f7742d5c2b6db0c86b1f8f51ccf2979",
     "tools/ai/selfgate/ir-rows.el": "49201cf464560f1ffdb716bd14ab1a338dc5f2e13965a09bce2f51e5951c9cee",
     "gnu-emacs-31.1": "098f63a754c9b92e2b9682793820a1a03d3c71e1ee93dec7bdcd05121fbd6c67",
-    "tools/ai/selfgate/ir-baseline.tsv": "d47e315605b45c4ee6797c1e478cc414d2e7cceab6090d19f7adac487957d370"
+    "tools/ai/selfgate/ir-baseline.tsv": "d463cba1a8718341de71bc6ac4f5560586e5bc288c6f34d2461d69abb51d17a0"
   },
   "fixtures": {
     "uc.input": "f1e19b8735f0ed2dec4e8af387e4b67d984475f4873a4eedb160c093af9cd6b2",
@@ -32,13 +34,24 @@
     "in.expected": "4ab3eed00e3f65a369b4bf9c0727eaa23f577fafd2bb40e58b4697edef7bb62b"
   },
   "timing_cpu": 4,
-  "timing_background": "Broad check pinned to CPU 3; no Callgrind processes during timing runs. Fresh alternating GNU/NeLisp processes; 3 samples per row.",
+  "timing_background": "No build, host check, or Callgrind runs during the three alternating timing pairs per row.",
   "selfgate_profile_cpus": {
-    "s4uc": 1,
-    "s4in": 2,
+    "s4uc": 3,
+    "s4in": 3,
     "gnu": 4
   },
   "all_profile_and_probe_completions_checked": true,
   "all_symbol_sums_equal_callgrind_summary_deltas": true,
-  "new_rows_require_completion_sentinel": true
+  "new_rows_require_completion_sentinel": true,
+  "build": "make standalone-reader-dynamic STANDALONE_DYNAMIC_BIN=target/nelisp",
+  "build_commit": "609f160eb6b7771db9e383f0a46ff743ce48fadd",
+  "environment": {
+    "TMPDIR": "/tmp",
+    "XDG_CACHE_HOME": "/workspace/nelisp/target/synscen4-cache",
+    "NELISP_HOME": "/workspace/nelisp"
+  },
+  "native_comp_process_preflight": {
+    "rows": 6,
+    "matches": 6
+  }
 }

@@ -1,0 +1,152 @@
+{
+  "par-comp-limple-unit": {
+    "exit": 0,
+    "completed": true,
+    "matches_gnu": true,
+    "actual_rows": 1,
+    "expected_rows": 1,
+    "actual": [
+      "(limple (t t t t t t) t 17 (red blue) t (interactive \"p\") t (interactive \"p\") identity 1 (1 2) (a nil nil) (a b (c d)) (1 2 3 4 5 6 7 8 9 nil) (1 2 3 4 5 6 7 8 9 10) 62 t (wrong-type-argument listp 1) caught (7 anon))"
+    ],
+    "expected": [
+      "(limple (t t t t t t) t 17 (red blue) t (interactive \"p\") t (interactive \"p\") identity 1 (1 2) (a nil nil) (a b (c d)) (1 2 3 4 5 6 7 8 9 nil) (1 2 3 4 5 6 7 8 9 10) 62 t (wrong-type-argument listp 1) caught (7 anon))"
+    ]
+  },
+  "par-comp-subr-x-census": {
+    "exit": 0,
+    "completed": true,
+    "matches_gnu": true,
+    "actual_rows": 1,
+    "expected_rows": 1,
+    "actual": [
+      "(subr-x-finalized t)"
+    ],
+    "expected": [
+      "(subr-x-finalized t)"
+    ]
+  },
+  "par-native-comp-jit-redefinition": {
+    "exit": 0,
+    "completed": true,
+    "matches_gnu": true,
+    "actual_rows": 1,
+    "expected_rows": 1,
+    "actual": [
+      "(t t t t)"
+    ],
+    "expected": [
+      "(t t t t)"
+    ]
+  },
+  "par-native-comp-load-swap": {
+    "exit": 0,
+    "completed": true,
+    "matches_gnu": true,
+    "actual_rows": 6,
+    "expected_rows": 6,
+    "actual": [
+      "(suffixless t \"ncp-only.elc\" \"ncp-only.elc\" 42)",
+      "(explicit nil \"ncp-only.elc\" \"ncp-only.elc\" 42)",
+      "(newer-elc nil \"ncp-only.elc\" \"ncp-only.elc\" 42)",
+      "(newer-eln t \"ncp-only.elc\" \"ncp-only.elc\" 42)",
+      "(missing-source nil \"ncp-only.elc\" \"ncp-only.elc\" 42)",
+      "(edited-source nil \"ncp-only.elc\" \"ncp-only.elc\" 42)"
+    ],
+    "expected": [
+      "(suffixless t \"ncp-only.elc\" \"ncp-only.elc\" 42)",
+      "(explicit nil \"ncp-only.elc\" \"ncp-only.elc\" 42)",
+      "(newer-elc nil \"ncp-only.elc\" \"ncp-only.elc\" 42)",
+      "(newer-eln t \"ncp-only.elc\" \"ncp-only.elc\" 42)",
+      "(missing-source nil \"ncp-only.elc\" \"ncp-only.elc\" 42)",
+      "(edited-source nil \"ncp-only.elc\" \"ncp-only.elc\" 42)"
+    ]
+  },
+  "par-process-environment": {
+    "exit": 0,
+    "completed": true,
+    "matches_gnu": true,
+    "actual_rows": 11,
+    "expected_rows": 11,
+    "actual": [
+      "(let-environment (\"PAR_ENV_ORDER=first\" \"PAR_ENV_DUP=first\" \"PAR_ENV_AFTER=visible\"))",
+      "(nul-name-tombstone nil)",
+      "(buffer-local-environment (\"PAR_ENV_LOCAL=visible\" \"PAR_ENV_LOCAL_DUP=first\"))",
+      "(setenv-between-spawns (\"PAR_ENV_SET=before\") (\"PAR_ENV_SET=after\"))",
+      "(same-cons-in-place-mutation (\"PAR_ENV_MUTABLE=one\") (\"PAR_ENV_MUTABLE=on2\"))",
+      "(setenv-locale-bytes 0 \"e9\")",
+      "(manual-multibyte-raw-bytes 0 \"c3a9\")",
+      "(byte8-raw-bytes 0 \"c1bf\")",
+      "(initial-display-fallback (\"DISPLAY=:parity-initial\"))",
+      "(nul-display-tombstone nil)",
+      "(pwd-correction 0 \"True\")"
+    ],
+    "expected": [
+      "(let-environment (\"PAR_ENV_ORDER=first\" \"PAR_ENV_DUP=first\" \"PAR_ENV_AFTER=visible\"))",
+      "(nul-name-tombstone nil)",
+      "(buffer-local-environment (\"PAR_ENV_LOCAL=visible\" \"PAR_ENV_LOCAL_DUP=first\"))",
+      "(setenv-between-spawns (\"PAR_ENV_SET=before\") (\"PAR_ENV_SET=after\"))",
+      "(same-cons-in-place-mutation (\"PAR_ENV_MUTABLE=one\") (\"PAR_ENV_MUTABLE=on2\"))",
+      "(setenv-locale-bytes 0 \"e9\")",
+      "(manual-multibyte-raw-bytes 0 \"c3a9\")",
+      "(byte8-raw-bytes 0 \"c1bf\")",
+      "(initial-display-fallback (\"DISPLAY=:parity-initial\"))",
+      "(nul-display-tombstone nil)",
+      "(pwd-correction 0 \"True\")"
+    ]
+  },
+  "par-process-spawn": {
+    "exit": 0,
+    "completed": true,
+    "matches_gnu": true,
+    "actual_rows": 22,
+    "expected_rows": 22,
+    "actual": [
+      "(call-process missing-absolute file-missing)",
+      "(call-process missing-lookup file-missing)",
+      "(call-process non-executable-absolute permission-denied)",
+      "(call-process non-executable-lookup permission-denied)",
+      "(call-process missing-cwd (file-missing \"Setting current directory\" \"No such file or directory\" t))",
+      "(call-process stdin-file 0 \"stdin-data\")",
+      "(call-process stderr-file 7 \"out\" \"err\")",
+      "(call-process merged-stdout 7 \"outerr\")",
+      "(process-file missing-absolute file-missing)",
+      "(process-file missing-lookup file-missing)",
+      "(process-file non-executable-absolute permission-denied)",
+      "(process-file non-executable-lookup permission-denied)",
+      "(process-file missing-cwd (file-missing \"Setting current directory\" \"No such file or directory\" t))",
+      "(process-file stdin-file 0 \"stdin-data\")",
+      "(process-file stderr-file 7 \"out\" \"err\")",
+      "(process-file merged-stdout 7 \"outerr\")",
+      "(stderr-discarded 7 \"out\")",
+      "(discarded-output-nested-cwd 0 0)",
+      "(buffer-local-environment 0 \"first|unset\")",
+      "(replace-environment 0 \"present|unset\")",
+      "(nested-cwd-buffer-local-pwd 0 \"match\")",
+      "(process-file-delegates-call-process intercepted ((\"/fixture/program\" nil t nil \"arg\") t \"visible\"))"
+    ],
+    "expected": [
+      "(call-process missing-absolute file-missing)",
+      "(call-process missing-lookup file-missing)",
+      "(call-process non-executable-absolute permission-denied)",
+      "(call-process non-executable-lookup permission-denied)",
+      "(call-process missing-cwd (file-missing \"Setting current directory\" \"No such file or directory\" t))",
+      "(call-process stdin-file 0 \"stdin-data\")",
+      "(call-process stderr-file 7 \"out\" \"err\")",
+      "(call-process merged-stdout 7 \"outerr\")",
+      "(process-file missing-absolute file-missing)",
+      "(process-file missing-lookup file-missing)",
+      "(process-file non-executable-absolute permission-denied)",
+      "(process-file non-executable-lookup permission-denied)",
+      "(process-file missing-cwd (file-missing \"Setting current directory\" \"No such file or directory\" t))",
+      "(process-file stdin-file 0 \"stdin-data\")",
+      "(process-file stderr-file 7 \"out\" \"err\")",
+      "(process-file merged-stdout 7 \"outerr\")",
+      "(stderr-discarded 7 \"out\")",
+      "(discarded-output-nested-cwd 0 0)",
+      "(buffer-local-environment 0 \"first|unset\")",
+      "(replace-environment 0 \"present|unset\")",
+      "(nested-cwd-buffer-local-pwd 0 \"match\")",
+      "(process-file-delegates-call-process intercepted ((\"/fixture/program\" nil t nil \"arg\") t \"visible\"))"
+    ]
+  }
+}

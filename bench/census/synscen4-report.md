@@ -13,12 +13,12 @@ the lane makes **no speedup claim**.
 
 | Row | NeLisp before / after | GNU 31.1 | Ratio | NeLisp sample range |
 |---|---:|---:|---:|---:|
-| R3c uncomment | 9.652711 / 9.652711 s | 0.164520 s | 58.67x | 9.277217–10.999829 s |
-| R3a indent | 12.794226 / 12.794226 s | 0.361288 s | 35.41x | 12.580190–13.040512 s |
+| R3c uncomment | 5.998670 / 5.998670 s | 0.091639 s | 65.46x | 5.902298–6.893131 s |
+| R3a indent | 7.663217 / 7.663217 s | 0.225198 s | 34.03x | 7.598240–7.857158 s |
 
 These are one set of observations applying to the unchanged product,
 not independently repeated before/after trials. Timings used CPU 4,
-with the host check confined to CPU 3 and no concurrent Callgrind runs.
+with no concurrent build, host check, or Callgrind runs.
 The instruction census, rather than these host-sensitive wall times,
 is the basis for the cost rankings.
 
@@ -44,10 +44,14 @@ input is 326,123 bytes, its output 332,215 bytes. The one non-ASCII
 character in subr.el is outside the edited region, and remains in the
 backing text. File bytes and buffer character counts therefore differ by one.
 
-The unstripped Linux x86-64 executable is SHA-256
-`e800536ade730ef525c47742d550b22f6d372e6930c8e748436e85f2d70eb779`.
+The full, dynamically linked, unstripped Linux x86-64 reader is SHA-256
+`2770d5b6f923b28ceb2b1d2884d50ed9dfde5694300a4a35ab1b3bcd03c0017f`.
 The standard baked dump is SHA-256
-`24093d5fd8b53eed2c19bdc22aef454036b6435895938103494a33d3552f0435`.
+`f07e04831526b8d9e134ecd65c2a88747214ed17a03f766c0b20ac8e7e876719`.
+The build command was `make standalone-reader-dynamic STANDALONE_DYNAMIC_BIN=target/nelisp`.
+Census and verification use this same full reader configuration. A six-row
+native-compilation/process preflight passed all six cases; see
+`par-preflight.log` and `par-preflight-summary.json` in the evidence directory.
 The standard bake required staging GNU-compiled `.elc` companions for
 1,293 vendor files whose sources match this GNU 31.1 toolchain byte for byte.
 An earlier incomplete setup failed on `first-change-hook`; its temporary
@@ -79,20 +83,20 @@ All four symbol sums exactly equal their Callgrind summary deltas.
 
 | Row | NeLisp net self Ir | GNU 31.1 net self Ir | NeLisp/GNU |
 |---|---:|---:|---:|
-| R3c uncomment | 19,816,012,113 | 802,371,594 | 24.70x |
-| R3a indent | 32,327,657,349 | 2,052,871,534 | 15.75x |
+| R3c uncomment | 19,815,948,489 | 802,714,850 | 24.69x |
+| R3a indent | 32,320,951,668 | 2,053,111,362 | 15.74x |
 
 | Group, all symbols | Uncomment self Ir | % | Indent self Ir | % |
 |---|---:|---:|---:|---:|
-| regexp | 757,211,771 | 3.82 | 563,829,038 | 1.74 |
+| regexp | 757,211,772 | 3.82 | 563,829,039 | 1.74 |
 | text properties | 41,696,160 | 0.21 | 953,935,011 | 2.95 |
 | syntax-table lookup | 186,851,980 | 0.94 | 663,734,139 | 2.05 |
-| scanner loops | 1,204,135,333 | 6.08 | 3,157,676,144 | 9.77 |
-| string/aref | 4,969,750,765 | 25.08 | 4,702,181,040 | 14.55 |
+| scanner loops | 1,204,135,335 | 6.08 | 3,157,676,153 | 9.77 |
+| string/aref | 4,971,207,672 | 25.09 | 4,703,460,983 | 14.55 |
 | buffer text snapshot | 829,475,118 | 4.19 | 537,826,797 | 1.66 |
-| edits | 40,169,157 | 0.20 | 75,772,297 | 0.23 |
-| bytecode VM | 849,869,961 | 4.29 | 787,899,598 | 2.44 |
-| other | 10,936,851,868 | 55.19 | 20,884,803,285 | 64.60 |
+| edits | 40,169,107 | 0.20 | 75,772,447 | 0.23 |
+| bytecode VM | 849,862,727 | 4.29 | 787,891,113 | 2.44 |
+| other | 10,935,338,618 | 55.18 | 20,876,825,986 | 64.59 |
 
 `nl_gb_substring` is shared by whole snapshots and smaller buffer substrings;
 its bucket is an owner classification, not a claim that all its Ir copies
@@ -112,29 +116,29 @@ Rank is global within this row; display order groups those 30 sites by owner.
 | 6 | scanner loops | `emacs-syntax-table--parse-interval / nc_4301` | 540,330,554 | 2.73 | `packages/emacs-lib-core/src/emacs-syntax-table.el:514` |
 | 1 | string/aref | `nl_str_checkpoint_offset` | 3,181,419,331 | 16.05 | `scripts/nelisp-standalone-build.el:36715` |
 | 10 | string/aref | `nl_apply_builtin_frame_leaf_246_w (aref) / nl_apply_builtin_frame_leaf_246_w` | 396,423,550 | 2.00 | `scripts/nelisp-standalone-build.el:60985` |
-| 12 | string/aref | `nl_bi_strptr` | 366,364,791 | 1.85 | `scripts/nelisp-standalone-build.el:48861` |
-| 15 | string/aref | `nl_string_read64` | 271,354,000 | 1.37 | `lisp/nelisp-cc-string-blocks.el:202` |
+| 12 | string/aref | `nl_bi_strptr` | 366,364,832 | 1.85 | `scripts/nelisp-standalone-build.el:48861` |
+| 15 | string/aref | `nl_string_read64` | 271,350,933 | 1.37 | `lisp/nelisp-cc-string-blocks.el:202` |
 | 20 | string/aref | `nl_mut_str_push_byte` | 209,961,773 | 1.06 | `lisp/nelisp-cc-evalport-nonenv-mut-str-push.el:21` |
 | 30 | string/aref | `nl_bi_strlen` | 129,291,469 | 0.65 | `scripts/nelisp-standalone-build.el:48874` |
 | 2 | buffer text snapshot | `nl_gb_substring` | 824,084,125 | 4.16 | `lisp/nelisp-cc-fx-call-primitives.el:543` |
-| 13 | bytecode VM | `wf_bytecode_w_fast_run` | 333,446,729 | 1.68 | `scripts/nelisp-standalone-build.el:29157` |
-| 3 | other | `m5_fx_run_body` | 719,804,720 | 3.63 | `scripts/nelisp-standalone-build.el:35806` |
-| 4 | other | `nl_gc_mark_cons` | 595,970,519 | 3.01 | `scripts/nelisp-standalone-build.el:10302` |
-| 7 | other | `m5_fx_subr_argv` | 517,939,328 | 2.61 | `lisp/nelisp-cc-fx-call-primitives.el:2177` |
-| 8 | other | `nc_boxed_subr_call` | 455,058,192 | 2.30 | `lisp/nelisp-cc-fxir-native.el:1508` |
-| 9 | other | `nl_n4_push_words` | 429,775,421 | 2.17 | `scripts/nelisp-standalone-build.el:71924` |
-| 11 | other | `nc_call` | 383,726,330 | 1.94 | `lisp/nelisp-cc-fxir-native.el:1543` |
+| 13 | bytecode VM | `wf_bytecode_w_fast_run` | 333,446,721 | 1.68 | `scripts/nelisp-standalone-build.el:29157` |
+| 3 | other | `m5_fx_run_body` | 719,804,704 | 3.63 | `scripts/nelisp-standalone-build.el:35806` |
+| 4 | other | `nl_gc_mark_cons` | 593,894,155 | 3.00 | `scripts/nelisp-standalone-build.el:10302` |
+| 7 | other | `m5_fx_subr_argv` | 517,939,040 | 2.61 | `lisp/nelisp-cc-fx-call-primitives.el:2177` |
+| 8 | other | `nc_boxed_subr_call` | 455,057,989 | 2.30 | `lisp/nelisp-cc-fxir-native.el:1508` |
+| 9 | other | `nl_n4_push_words` | 429,775,202 | 2.17 | `scripts/nelisp-standalone-build.el:71924` |
+| 11 | other | `nc_call` | 383,726,288 | 1.94 | `lisp/nelisp-cc-fxir-native.el:1543` |
 | 14 | other | `nl_directcall_invoke_id` | 305,505,717 | 1.54 | `scripts/nelisp-standalone-build.el:74513` |
-| 16 | other | `nl_alloc_bytes` | 259,551,465 | 1.31 | `scripts/nelisp-standalone-build.el:1860` |
-| 17 | other | `nl_subr_argv_call` | 237,009,808 | 1.20 | `scripts/nelisp-standalone-build.el:73758` |
-| 18 | other | `m5_fx_subr_prim2_desc` | 225,533,331 | 1.14 | `scripts/nelisp-standalone-build.el:48011` |
+| 16 | other | `nl_alloc_bytes` | 259,616,528 | 1.31 | `scripts/nelisp-standalone-build.el:1860` |
+| 17 | other | `nl_subr_argv_call` | 237,009,640 | 1.20 | `scripts/nelisp-standalone-build.el:73758` |
+| 18 | other | `m5_fx_subr_prim2_desc` | 225,533,163 | 1.14 | `scripts/nelisp-standalone-build.el:48011` |
 | 19 | other | `m5_fx_primitive_run` | 216,356,264 | 1.09 | `lisp/nelisp-cc-fx-call-primitives.el:1961` |
-| 22 | other | `m5_fx_word_ptr` | 202,763,905 | 1.02 | `lisp/nelisp-cc-fx-call-primitives.el:2181` |
-| 23 | other | `nl_gc_mark_vectorlike_img` | 199,593,817 | 1.01 | `scripts/nelisp-standalone-build.el:9841` |
-| 24 | other | `nl_eic_prim2_run` | 194,032,172 | 0.98 | `scripts/nelisp-standalone-build.el:75027` |
-| 25 | other | `nl_gc_mark_word` | 178,403,275 | 0.90 | `scripts/nelisp-standalone-build.el:9883` |
-| 26 | other | `nl_n4_finish_w` | 159,985,456 | 0.81 | `scripts/nelisp-standalone-build.el:72069` |
-| 28 | other | `m5_fx_call_subr_resolved` | 153,755,182 | 0.78 | `scripts/nelisp-standalone-build.el:47969` |
+| 22 | other | `m5_fx_word_ptr` | 202,763,713 | 1.02 | `lisp/nelisp-cc-fx-call-primitives.el:2181` |
+| 23 | other | `nl_gc_mark_vectorlike_img` | 198,622,101 | 1.00 | `scripts/nelisp-standalone-build.el:9841` |
+| 24 | other | `nl_eic_prim2_run` | 194,031,911 | 0.98 | `scripts/nelisp-standalone-build.el:75027` |
+| 25 | other | `nl_gc_mark_word` | 177,633,359 | 0.90 | `scripts/nelisp-standalone-build.el:9883` |
+| 26 | other | `nl_n4_finish_w` | 159,985,360 | 0.81 | `scripts/nelisp-standalone-build.el:72069` |
+| 28 | other | `m5_fx_call_subr_resolved` | 153,755,150 | 0.78 | `scripts/nelisp-standalone-build.el:47969` |
 | 29 | other | `nc_enter` | 152,756,286 | 0.77 | `lisp/nelisp-cc-fxir-native.el:1732` |
 
 ### R3a indent: top 30 net self-Ir sites
@@ -145,32 +149,32 @@ Rank is global within this row; display order groups those 30 sites by owner.
 |---:|---|---|---:|---:|---|
 | 10 | text properties | `get-text-property / nc_4343` | 839,182,685 | 2.60 | `scripts/nelisp-stdlib-prelude.el:22705` |
 | 1 | scanner loops | `emacs-syntax-table--parse-ascii-run / nc_4299` | 1,526,594,028 | 4.72 | `packages/emacs-lib-core/src/emacs-syntax-table.el:499` |
-| 2 | scanner loops | `emacs-syntax-table--parse-interval / nc_4301` | 1,441,648,042 | 4.46 | `packages/emacs-lib-core/src/emacs-syntax-table.el:514` |
+| 2 | scanner loops | `emacs-syntax-table--parse-interval / nc_4301` | 1,441,648,052 | 4.46 | `packages/emacs-lib-core/src/emacs-syntax-table.el:514` |
 | 5 | string/aref | `nl_apply_builtin_frame_leaf_246_w (aref) / nl_apply_builtin_frame_leaf_246_w` | 1,018,730,777 | 3.15 | `scripts/nelisp-standalone-build.el:60985` |
 | 7 | string/aref | `nl_str_checkpoint_offset` | 981,580,853 | 3.04 | `scripts/nelisp-standalone-build.el:36715` |
-| 11 | string/aref | `nl_bi_strptr` | 736,013,561 | 2.28 | `scripts/nelisp-standalone-build.el:48861` |
-| 19 | string/aref | `nl_string_read64` | 492,372,344 | 1.52 | `lisp/nelisp-cc-string-blocks.el:202` |
+| 11 | string/aref | `nl_bi_strptr` | 736,013,602 | 2.28 | `scripts/nelisp-standalone-build.el:48861` |
+| 19 | string/aref | `nl_string_read64` | 492,361,968 | 1.52 | `lisp/nelisp-cc-string-blocks.el:202` |
 | 23 | string/aref | `nl_mut_str_push_byte` | 395,025,181 | 1.22 | `lisp/nelisp-cc-evalport-nonenv-mut-str-push.el:21` |
 | 27 | string/aref | `nc_aref_fast` | 330,053,359 | 1.02 | `lisp/nelisp-cc-fxir-native.el:1807` |
 | 28 | string/aref | `nl_bi_strlen` | 325,740,305 | 1.01 | `scripts/nelisp-standalone-build.el:48874` |
-| 16 | buffer text snapshot | `nl_gb_substring` | 534,993,269 | 1.65 | `lisp/nelisp-cc-fx-call-primitives.el:543` |
-| 3 | other | `m5_fx_subr_argv` | 1,334,209,423 | 4.13 | `lisp/nelisp-cc-fx-call-primitives.el:2177` |
-| 4 | other | `nc_boxed_subr_call` | 1,147,752,037 | 3.55 | `lisp/nelisp-cc-fxir-native.el:1508` |
-| 6 | other | `nl_n4_push_words` | 1,002,782,164 | 3.10 | `scripts/nelisp-standalone-build.el:71924` |
-| 8 | other | `nc_call` | 975,048,190 | 3.02 | `lisp/nelisp-cc-fxir-native.el:1543` |
-| 9 | other | `m5_fx_run_body` | 952,737,812 | 2.95 | `scripts/nelisp-standalone-build.el:35806` |
+| 16 | buffer text snapshot | `nl_gb_substring` | 534,993,269 | 1.66 | `lisp/nelisp-cc-fx-call-primitives.el:543` |
+| 3 | other | `m5_fx_subr_argv` | 1,334,209,327 | 4.13 | `lisp/nelisp-cc-fx-call-primitives.el:2177` |
+| 4 | other | `nc_boxed_subr_call` | 1,147,751,964 | 3.55 | `lisp/nelisp-cc-fxir-native.el:1508` |
+| 6 | other | `nl_n4_push_words` | 1,002,782,091 | 3.10 | `scripts/nelisp-standalone-build.el:71924` |
+| 8 | other | `nc_call` | 975,047,919 | 3.02 | `lisp/nelisp-cc-fxir-native.el:1543` |
+| 9 | other | `m5_fx_run_body` | 952,737,828 | 2.95 | `scripts/nelisp-standalone-build.el:35806` |
 | 12 | other | `nl_directcall_invoke_id` | 637,655,491 | 1.97 | `scripts/nelisp-standalone-build.el:74513` |
 | 13 | other | `bf_read_one_hint_start` | 635,421,966 | 1.97 | `scripts/nelisp-standalone-build.el:44254` |
-| 14 | other | `nl_subr_argv_call` | 593,089,392 | 1.83 | `scripts/nelisp-standalone-build.el:73758` |
-| 15 | other | `m5_fx_subr_prim2_desc` | 573,130,358 | 1.77 | `scripts/nelisp-standalone-build.el:48011` |
-| 17 | other | `m5_fx_word_ptr` | 528,161,770 | 1.63 | `lisp/nelisp-cc-fx-call-primitives.el:2181` |
+| 14 | other | `nl_subr_argv_call` | 593,089,336 | 1.83 | `scripts/nelisp-standalone-build.el:73758` |
+| 15 | other | `m5_fx_subr_prim2_desc` | 573,130,302 | 1.77 | `scripts/nelisp-standalone-build.el:48011` |
+| 17 | other | `m5_fx_word_ptr` | 528,161,706 | 1.63 | `lisp/nelisp-cc-fx-call-primitives.el:2181` |
 | 18 | other | `m5_fx_primitive_run` | 508,234,404 | 1.57 | `lisp/nelisp-cc-fx-call-primitives.el:1961` |
-| 20 | other | `nl_eic_prim2_run` | 473,898,913 | 1.47 | `scripts/nelisp-standalone-build.el:75027` |
-| 21 | other | `nl_alloc_bytes` | 473,832,453 | 1.47 | `scripts/nelisp-standalone-build.el:1860` |
-| 22 | other | `nl_gc_mark_cons` | 445,910,537 | 1.38 | `scripts/nelisp-standalone-build.el:10302` |
-| 24 | other | `nl_n4_finish_w` | 374,312,800 | 1.16 | `scripts/nelisp-standalone-build.el:72069` |
+| 20 | other | `nl_eic_prim2_run` | 473,898,826 | 1.47 | `scripts/nelisp-standalone-build.el:75027` |
+| 21 | other | `nl_alloc_bytes` | 472,834,703 | 1.46 | `scripts/nelisp-standalone-build.el:1860` |
+| 22 | other | `nl_gc_mark_cons` | 444,950,847 | 1.38 | `scripts/nelisp-standalone-build.el:10302` |
+| 24 | other | `nl_n4_finish_w` | 374,312,768 | 1.16 | `scripts/nelisp-standalone-build.el:72069` |
 | 25 | other | `nc_enter` | 356,440,911 | 1.10 | `lisp/nelisp-cc-fxir-native.el:1732` |
-| 26 | other | `nc_call2` | 336,965,728 | 1.04 | `lisp/nelisp-cc-fxir-native.el:1770` |
+| 26 | other | `nc_call2` | 336,965,696 | 1.04 | `lisp/nelisp-cc-fxir-native.el:1770` |
 | 29 | other | `nc_late_special_p` | 280,046,876 | 0.87 | `lisp/nelisp-cc-fxir-native.el:1481` |
 | 30 | other | `nc_memq_fast` | 251,889,558 | 0.78 | `lisp/nelisp-cc-fxir-native.el:1913` |
 
@@ -186,7 +190,7 @@ interpreter; for indent alone they are the two native scanner rows and
 |---:|---|---:|---|
 | 1 | `nl_str_checkpoint_offset` (`nl_str_checkpoint_offset`), `scripts/nelisp-standalone-build.el:36715` | 3,181,419,331 / 981,580,853 | `syntax.c:3174` `scan_sexps_forward` keeps character and byte cursors together; `regex-emacs.c:4072` `re_match_2_internal` walks the subject pieces. GNU does not build a new string checkpoint table for each post-edit subject. |
 | 2 | `emacs-syntax-table--parse-ascii-run` (`nc_4299`), `packages/emacs-lib-core/src/emacs-syntax-table.el:499` | 573,288,237 / 1,526,594,028 | `syntax.c:3174` `scan_sexps_forward` / its ASCII runs read the buffer through byte positions and syntax codes. NeLisp owner is the existing native FX row **4299**, not a Lisp scanner awaiting native compilation. |
-| 3 | `emacs-syntax-table--parse-interval` (`nc_4301`), `packages/emacs-lib-core/src/emacs-syntax-table.el:514` | 540,330,554 / 1,441,648,042 | `syntax.c:3174` `scan_sexps_forward` implements parser state transitions in C. Syntax property boundaries/readouts use `textprop.c:593` `Fget_text_property` and `textprop.c:1017` `Fnext_single_property_change`. NeLisp owner is native FX row **4301**. |
+| 3 | `emacs-syntax-table--parse-interval` (`nc_4301`), `packages/emacs-lib-core/src/emacs-syntax-table.el:514` | 540,330,554 / 1,441,648,052 | `syntax.c:3174` `scan_sexps_forward` implements parser state transitions in C. Syntax property boundaries/readouts use `textprop.c:593` `Fget_text_property` and `textprop.c:1017` `Fnext_single_property_change`. NeLisp owner is native FX row **4301**. |
 
 The snapshot contrast is concrete: `regex-emacs.c:3408` `re_search_2`
 accepts the two sides of the gap as two spans; `syntax.c:2107`
@@ -276,14 +280,15 @@ to deletion merely from a symbol census.
 Callgrind independently records 2,654 entries into `nl_gb_delete_run`,
 with **116,934 self Ir**. The marker-shift FX row `nc_4633`
 (`nelisp-buffer--shift-markers-on-delete`) has 2,654 calls,
-**7,110,147 self Ir** and 20,188,735 inclusive call-edge Ir. The entire
-dedicated edit-owner group has **40,169,157 self Ir**; this excludes
+**7,110,147 self Ir** and 20,188,911 inclusive call-edge Ir. The entire
+dedicated edit-owner group has **40,169,107 self Ir**; this excludes
 deletion's share of the common VM and call machinery. These numbers
 must not be added to overlapping inclusive costs.
-The 3,000-line probe recorded **0.219948 seconds**, or **82.87 microseconds
-per declined deletion**, inside the delegated body. This is 3.1% of that
-instrumented run's 7.107848-second operation; the comparison is diagnostic,
-since the wrappers change execution and add overhead.
+The 3,000-line probe recorded **0.208429 seconds**, or **78.53 microseconds
+per declined deletion**, inside the delegated body. This is 2.5% of that
+instrumented run's 8.341008-second operation. It was collected without
+background profiling; the comparison remains diagnostic because the
+wrappers change execution and add overhead.
 
 ## Verification and reproduction
 
@@ -296,8 +301,8 @@ so the new rows preserve this workload shape without using owner files.
 
 | New synthetic row | NeLisp net Ir | GNU 31.1 net Ir | Ratio |
 |---|---:|---:|---:|
-| `s4uc` | 10,210,571,639 | 295,722,270 | 34.53x |
-| `s4in` | 9,240,629,490 | 185,420,624 | 49.84x |
+| `s4uc` | 10,211,647,978 | 295,726,865 | 34.53x |
+| `s4in` | 9,238,631,083 | 185,263,714 | 49.87x |
 
 The new rows use the existing `verify` policy: both active and control
 processes must print `IR-ROW-COMPLETE`. A negative control replaces the
@@ -328,6 +333,11 @@ after the report; consult that receipt for its actual verdict.
 From the repository root, with GNU Emacs 31.1 and Valgrind on PATH:
 
 ```sh
+export TMPDIR=/tmp
+export XDG_CACHE_HOME="$PWD/target/synscen4-cache"
+export NELISP_HOME="$PWD"
+make standalone-reader-dynamic STANDALONE_DYNAMIC_BIN=target/nelisp
+make -f mk/emacs-lib.mk bake-runtime-dump NELISP_ROOT=. NELISP_BIN=target/nelisp
 SYN4_GENERATE=1 SYN4_DIR=/tmp/syn4 emacs -Q --batch -l bench/census/synscen4.el
 # For each ROW=uc,in and N=0,1, in fresh processes:
 SYN4_DIR=/tmp/syn4 SYN4_ROW=uc SYN4_N=1 \

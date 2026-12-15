@@ -1,0 +1,7 @@
+par-comp-limple-unit: exit=0 complete=True rows=1/1 match=True
+par-comp-subr-x-census: exit=0 complete=True rows=1/1 match=True
+par-native-comp-jit-redefinition: exit=0 complete=True rows=1/1 match=True
+par-native-comp-load-swap: exit=0 complete=True rows=6/6 match=True
+par-process-environment: exit=0 complete=True rows=11/11 match=True
+par-process-spawn: exit=0 complete=True rows=22/22 match=True
+ROWS=6 MATCH=6

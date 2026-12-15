@@ -1,9 +1,9 @@
 repo:        /workspace/nelisp
 branch:      cloud/synscen4
-head:        21c30a66b
+head:        609f160eb
 worktrees:   1
 emacs:       GNU Emacs 31.1
 make:        GNU Make 4.4.1
-nelisp:      target/nelisp sha=e800536ade730ef5 size=37264224
-nelisp mtime: 2026-12-15T21:15:43
-gate dir:    target/gates (9 report(s))
+nelisp:      target/nelisp sha=2770d5b6f923b28c size=38117672
+nelisp mtime: 2026-12-15T22:33:30
+gate dir:    target/gates (26 report(s))
