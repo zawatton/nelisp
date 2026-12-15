@@ -12574,7 +12574,12 @@ one lazy position shift. The viewport end remains a simple source shift."
   "Fontify and lay out [START, END), retaining the inputs of its rows.
 FULL-END is the endpoint of the legacy slice when trying a bounded one."
   (let* ((emacs-redisplay--visible-rtl-strong-p
-          (if (and full-end emacs-redisplay-truncate-lines)
+          (if (and full-end emacs-redisplay-truncate-lines
+                   ;; A bounded trial is retried with a doubled slice, and a
+                   ;; folded buffer's slice holds all of its hidden text.
+                   ;; Scanning that costs more than the per-row paragraph
+                   ;; lookups, so only a short slice is scanned.
+                   (> (length text) 8192))
               :unknown
             ;; Scanned on first use: only paragraph-direction lookups read
             ;; it, and buffers with an explicit direction never do.
