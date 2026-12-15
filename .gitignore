@@ -88,3 +88,6 @@ dist/
 .nelisp-win-env.txt.*
 .neln-obj.o.*
 .neln-probe.o.*
+
+# Local iteration evidence never replaces the final lane receipt.
+/bench/selfgate/iteration-receipt.txt

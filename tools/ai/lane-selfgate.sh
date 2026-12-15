@@ -4,6 +4,15 @@
 # Usage, from the repository root of a lane that has built target/nelisp and
 # baked build/nemacs-runtime.dump:
 #   tools/ai/lane-selfgate.sh BASE_REF [TARGET_ROW...]
+#   tools/ai/lane-selfgate.sh BASE_REF --rows ROW...
+#   tools/ai/lane-selfgate.sh BASE_REF --quick [ROW...]
+#
+# --rows and --quick are iteration checks: run par and the usual structural
+# checks, but measure only the requested Ir rows (none with plain --quick).
+# Selected rows must stay within the normal regression limit; they need not
+# improve. Write bench/selfgate/iteration-receipt.txt, never the final receipt.
+# With no explicit base, iteration commands use SELFGATE_BASE or @{upstream}.
+# The unfiltered command remains mandatory for the final receipt.
 #
 # BASE_REF is the base the lane started from (for example
 # origin/lane/speed-base-r58). TARGET_ROWs must improve on their baselines
@@ -41,11 +50,39 @@
 
 set -u
 export LC_ALL=C
-base=${1:-}
-[ -n "$base" ] || { echo "usage: $0 BASE_REF [TARGET_ROW...]" >&2; exit 2; }
-shift
-targets="$*"
+started=$SECONDS
+base=
+iteration=0
+rows_required=0
+targets=
+while [ $# -gt 0 ]; do
+  case "$1" in
+    --quick) iteration=1 ;;
+    --rows) iteration=1; rows_required=1 ;;
+    --base) shift; [ $# -gt 0 ] || { echo "--base needs a ref" >&2; exit 2; }; base=$1 ;;
+    --*) echo "unknown option: $1" >&2; exit 2 ;;
+    *)
+      if [ -z "$base" ] && git rev-parse --verify -q "$1^{commit}" >/dev/null; then
+        base=$1
+      else
+        targets="${targets:+$targets }$1"
+      fi ;;
+  esac
+  shift
+done
+if [ "$rows_required" = 1 ] && [ -z "$targets" ]; then
+  echo "--rows requires at least one Ir row (use --quick for par only)" >&2; exit 2
+fi
+if [ -z "$base" ]; then base=${SELFGATE_BASE:-'@{upstream}'}; fi
 git rev-parse --verify -q "$base^{commit}" >/dev/null || { echo "unknown base $base" >&2; exit 2; }
+if [ "$iteration" = 0 ] && ! git diff --quiet HEAD -- . ':!bench/selfgate/receipt.txt'; then
+  echo "commit source changes before generating the final receipt (use --quick while iterating)" >&2
+  exit 2
+fi
+if [ "$iteration" = 0 ] && [ -n "$(git ls-files --others --exclude-standard -- lisp src scripts packages vendor tools test mk Makefile)" ]; then
+  echo "commit untracked source files before generating the final receipt" >&2
+  exit 2
+fi
 [ -x target/nelisp ] && [ -f build/nemacs-runtime.dump ] || { echo "build target/nelisp and bake build/nemacs-runtime.dump first" >&2; exit 2; }
 # The par rows load the byte-compiled vendor files; a tree without them
 # (only a copied binary) fails rows such as par-elc-load for no fault of the
@@ -57,13 +94,26 @@ emacs=${SELFGATE_EMACS:-$(command -v emacs-31.1 || command -v emacs)}
 work=$(mktemp -d "${TMPDIR:-/tmp}/selfgate.XXXXXX")
 mkdir -p bench/selfgate
 receipt=bench/selfgate/receipt.txt
+row_table=tools/ai/selfgate/ir-baseline.tsv
+if [ "$iteration" = 1 ]; then
+  receipt=bench/selfgate/iteration-receipt.txt
+  row_table=$work/selected.tsv
+  : > "$row_table"
+  for row in $targets; do
+    if ! awk -F '\t' -v row="$row" '$1==row {found=1} END {exit !found}' tools/ai/selfgate/ir-baseline.tsv; then
+      echo "unknown Ir row: $row" >&2; exit 2
+    fi
+  done
+  awk -F '\t' -v rows=" $targets " 'index(rows, " " $1 " ") && $1 !~ /^#/ {print}' \
+    tools/ai/selfgate/ir-baseline.tsv > "$row_table"
+fi
 status=PASS
 lines=()
 note() { lines+=("$1"); echo "$1"; }
 fail() { status=FAIL; note "FAIL $1"; }
 
 # --- vendor -----------------------------------------------------------
-v=$(git diff --name-only --diff-filter=MDR "$base"...HEAD -- vendor/)
+v=$(git diff --name-only --diff-filter=MDR "$base" -- vendor/)
 if [ -n "$v" ]; then fail "vendor: modified: $(echo $v)"; else note "ok vendor"; fi
 
 # --- rust -------------------------------------------------------------
@@ -71,17 +121,17 @@ r=$(git ls-files '*.rs' | wc -l)
 if [ "$r" -ne 0 ]; then fail "rust: $r .rs files"; else note "ok rust"; fi
 
 # --- pins ------------------------------------------------------------
-pinrm=$(git diff "$base"...HEAD -- 'tools/ai/*pin*.txt' | grep -E '^-[^-]' | sed 's/^-//' | sed '/^[[:space:]]*$/d')
-stdrm=$(git diff "$base"...HEAD -- lisp/nelisp-stdlib-list.el | grep -E '^-[^-]' | sed 's/^-//' | tr -s ' ()' '\n' | sed '/^[[:space:]]*$/d' | sort -u)
-stdadd=$(git diff "$base"...HEAD -- lisp/nelisp-stdlib-list.el | grep -E '^\+[^+]' | sed 's/^+//' | tr -s ' ()' '\n' | sed '/^[[:space:]]*$/d' | sort -u)
+pinrm=$(git diff "$base" -- 'tools/ai/*pin*.txt' | grep -E '^-[^-]' | sed 's/^-//' | sed '/^[[:space:]]*$/d')
+stdrm=$(git diff "$base" -- lisp/nelisp-stdlib-list.el | grep -E '^-[^-]' | sed 's/^-//' | tr -s ' ()' '\n' | sed '/^[[:space:]]*$/d' | sort -u)
+stdadd=$(git diff "$base" -- lisp/nelisp-stdlib-list.el | grep -E '^\+[^+]' | sed 's/^+//' | tr -s ' ()' '\n' | sed '/^[[:space:]]*$/d' | sort -u)
 stdgone=$(comm -23 <(echo "$stdrm") <(echo "$stdadd") | grep -v -E '^;|^"' | head -20)
 if [ -n "$pinrm" ] || [ -n "$stdgone" ]; then
   fail "pins: removed pinned or vendor-owned names: $(echo $pinrm $stdgone)"
 else note "ok pins"; fi
 
 # --- goldens -------------------------------------------------------------
-gl=$( { git diff --name-only --diff-filter=AM "$base"...HEAD -- 'test/*.gnu';
-        git diff --name-only --diff-filter=AM "$base"...HEAD -- 'test/*.el' | sed 's/\.el$/.gnu/'; } | sort -u)
+gl=$( { git diff --name-only --diff-filter=AM "$base" -- 'test/*.gnu';
+        git diff --name-only --diff-filter=AM "$base" -- 'test/*.el' | sed 's/\.el$/.gnu/'; } | sort -u)
 gbad=""; gn=0
 for g in $gl; do
   [ -f "$g" ] || continue
@@ -96,19 +146,22 @@ if [ -n "$gbad" ]; then fail "goldens: differ from GNU:$gbad"; else note "ok gol
 if [ "${SELFGATE_SKIP_PAR:-0}" = 1 ]; then
   status=FAIL; note "SKIPPED par (SELFGATE_SKIP_PAR=1; not accepted by intake)"
 else
+  par_ok=1
   SELFGATE_CPUS=$cpus python3 tools/ai/selfgate/run-par-dump-rows.py --tag cand --root . \
-    --binary target/nelisp --dump build/nemacs-runtime.dump --evidence "$work/par" > "$work/par.log" 2>&1
-  bad=$(python3 - "$work/par/cand/summary.json" <<'EOF'
+    --binary target/nelisp --dump build/nemacs-runtime.dump --evidence "$work/par" > "$work/par.log" 2>&1 || par_ok=0
+  if ! bad=$(python3 - "$work/par/cand/summary.json" <<'EOF'
 import json, sys
 r = json.load(open(sys.argv[1]))
+assert isinstance(r, dict) and r, 'par must execute at least one row'
 print(' '.join(sorted(k for k, v in r.items() if not (v['matches_gnu'] and v['exit'] == 0 and v['completed']))))
 EOF
-)
+  ); then par_ok=0; fi
   # Rows already failing on the base are not this lane's fault: compare with
   # the list recorded for the base, if one is present.
   known=$(cat tools/ai/selfgate/par-known-failures.txt 2>/dev/null | sed '/^#/d' | tr '\n' ' ')
   lost=$(comm -23 <(echo $bad | tr ' ' '\n' | sort -u | sed '/^$/d') <(echo $known | tr ' ' '\n' | sort -u))
-  if [ -n "$lost" ]; then fail "par: rows failing that pass on the base: $(echo $lost)"
+  if [ "$par_ok" != 1 ]; then fail "par: runner failed or produced no valid rows (see $work/par.log)"
+  elif [ -n "$lost" ]; then fail "par: rows failing that pass on the base: $(echo $lost)"
   else note "ok par ($(tail -1 "$work/par.log"))"; fi
 fi
 
@@ -226,7 +279,7 @@ ir_once() {
 # Row sk loads generated sources; generate them outside the measured process.
 export SELFGATE_SKDIR=$work/sk
 python3 tools/ai/selfgate/gen-sk-fixture.py "$SELFGATE_SKDIR" || fail "ir: could not generate the sk fixture"
-if grep -Eq '^org(jp|en)[[:space:]]' tools/ai/selfgate/ir-baseline.tsv; then
+if grep -Eq '^org(jp|en)[[:space:]]' "$row_table"; then
   export SELFGATE_ORGMB1_DIR=$work/orgmb1
   mkdir -p "$SELFGATE_ORGMB1_DIR"
   python3 tools/ai/selfgate/gen-orgmb1-fixture.py "$SELFGATE_ORGMB1_DIR" ||
@@ -252,7 +305,7 @@ for index in range(300):
     extension = "el" if index % 2 == 0 else "elc"
     (directory / f"file-{index:03d}.{extension}").touch()
 PY
-if grep -q $'^ldsw\t' tools/ai/selfgate/ir-baseline.tsv; then
+if grep -q $'^ldsw\t' "$row_table"; then
   export SELFGATE_LDSWDIR=$work/ldsw
   mkdir -p "$SELFGATE_LDSWDIR" "$work/ldsw-home" "$work/ldsw-tmp"
   ( HOME="$work/ldsw-home" TMPDIR="$work/ldsw-tmp" taskset -c "${cpus%%[,-]*}" \
@@ -261,7 +314,7 @@ if grep -q $'^ldsw\t' tools/ai/selfgate/ir-baseline.tsv; then
       </dev/null > "$work/ldsw.log" 2>&1 )
   grep -qx 'LDSW-READY' "$work/ldsw.log" || fail "ir: could not compile the ldsw fixture"
 fi
-if grep -q $'^bcm\t' tools/ai/selfgate/ir-baseline.tsv; then
+if grep -q $'^bcm\t' "$row_table"; then
   bcm_dir=$work/bcm
   export SELFGATE_BCM_ELC=$bcm_dir/bytecode-mode-line-fixture.elc
   mkdir -p "$bcm_dir/home" "$bcm_dir/tmp"
@@ -304,28 +357,38 @@ while IFS=$'\t' read -r row n baseline policy; do
   pct=$(awk -v p="$per" -v q="$baseline" 'BEGIN{printf "%+.2f", (p-q)*100/q}')
   printf '%s\t%s\t%s\t%s\n' "$row" "$baseline" "$per" "$pct" >> "$irtab"
   is_target=0; for t in $targets; do [ "$t" = "$row" ] && is_target=1; done
-  if [ $is_target = 1 ]; then
+  if [ $is_target = 1 ] && [ "$iteration" = 0 ]; then
     awk -v p="$per" -v q="$baseline" 'BEGIN{exit !(p < q)}' || fail "ir: target $row did not drop ($per vs $baseline Ir)"
   elif [ "$policy" != report ]; then
     awk -v p="$per" -v q="$baseline" 'BEGIN{exit !(p <= q*1.003)}' || fail "ir: $row $pct% ($per vs $baseline Ir), limit +0.3%"
   fi
-done < tools/ai/selfgate/ir-baseline.tsv
-for t in $targets; do grep -q "^$t	" "$irtab" || fail "ir: target $t is not a row in ir-baseline.tsv"; done
+done < "$row_table"
+for t in $targets; do awk -F '\t' -v row="$t" '$1==row {found=1} END {exit !found}' "$irtab" || fail "ir: target $t is not a row in ir-baseline.tsv"; done
 note "ir rows: $(awk -F'\t' '{printf "%s %s%% ", $1, $4}' "$irtab")"
 
 # --- receipt -----------------------------------------------------------------
 {
-  echo "selfgate-receipt v1"
+  if [ "$iteration" = 1 ]; then
+    echo "selfgate-iteration-receipt v1"
+    echo "scope: iteration only; full self-gate required before final receipt"
+  else
+    echo "selfgate-receipt v1"
+  fi
+  echo "binary-sha256: $(sha256sum target/nelisp | cut -d' ' -f1)"
+  echo "dump-sha256: $(sha256sum build/nemacs-runtime.dump | cut -d' ' -f1)"
+  echo "worktree-diff-sha256: $(git diff HEAD --binary | sha256sum | cut -d' ' -f1)"
+  echo "evidence: $work"
   echo "status: $status"
   echo "tree: $(git rev-parse HEAD^{tree})"
   echo "commit: $(git rev-parse HEAD)"
   echo "base: $(git rev-parse "$base")"
   echo "targets: ${targets:-none}"
   echo "date: $(date -u +%Y-%m-%dT%H:%MZ)"
+  echo "elapsed-seconds: $((SECONDS - started))"
   printf '%s\n' "${lines[@]}"
   echo "ir-table:"
   sed 's/^/  /' "$irtab"
 } > "$receipt"
 echo "receipt: $receipt ($status)"
-rm -rf "$work"
+echo "evidence: $work"
 [ "$status" = PASS ]
