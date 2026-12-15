@@ -411,7 +411,7 @@ lisp/nelisp-runtime-prims-decl.el
 # helpers moved out of the prelude).
 # 2026-11-12: +2, lisp/nelisp-com-dsl.el and lisp/nelisp-com-wstr-lib.el.
 # 2026-11-13: +1, lisp/nelisp-runtime-prims-decl.el (declarations only).
-kernel-files 135
+kernel-files 136
 pinned-kernel-touch lisp/nelisp-runtime-prims-decl.el
 pinned-kernel-touch lisp/nelisp-bytecode-native-rooted-cfg-emit.el
 pinned-kernel-touch lisp/nelisp-bytecode-native-rooted-cfg-shared-emit.el
@@ -477,3 +477,11 @@ pinned-kernel-touch lisp/nelisp-cc-string-blocks.el
 # Native Win64 COM generators (approved 2026-11-12); see the kernel entries above.
 pinned-kernel-touch lisp/nelisp-com-dsl.el
 pinned-kernel-touch lisp/nelisp-com-wstr-lib.el
+
+# 2026-12-15 Doc 252 A1: emit-time WORD/slot layout generators. The one
+# unquoted ptr-write-u64 template emits the physical tag store moved from
+# standalone writer bodies; the quoted load selector emits a direct cons
+# load. These templates do not execute memory operations on the host.
+# Kernel file count +1 (135 -> 136); the four pre-existing escapes stay.
+lisp/nelisp-value-layout.el
+pinned-kernel-touch lisp/nelisp-value-layout.el
