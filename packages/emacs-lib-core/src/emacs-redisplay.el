@@ -9304,14 +9304,17 @@ face registry) must invoke
                                               (aref new-fp index))
                                  (setq same nil)))
                              (setq index (1+ index)))
+                           ;; Every other slot matched above; only the line
+                           ;; spans remain to compare.
                            (when same
                              (aset new-fp 23 (emacs-redisplay--snapshot-line-spans
                                               window buffer width (aref old-fp 23)))
-                             (equal old-fp new-fp)))))
+                             (and (= (length old-fp) (length new-fp))
+                                  (equal (aref old-fp 23) (aref new-fp 23))))))))
               (when trace-start
                 (setq emacs-redisplay--trace-short-check-ms
                       (+ emacs-redisplay--trace-short-check-ms
-                         (* 1000.0 (- (float-time) trace-start)))))))))
+                         (* 1000.0 (- (float-time) trace-start))))))))
          (cursor-only-p
           (let* ((gc-count-start
                   (and trace-path (boundp 'gcs-done) (symbol-value 'gcs-done)))
