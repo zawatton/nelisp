@@ -4808,6 +4808,16 @@ text-property `mouse-face' by the same priority rule."
                                (buffer-local-value 'face-remapping-alist buffer)
                              (error nil))))
            (default-map (assq 'default remapping))
+           ;; Visible spans repeat a handful of faces; resolve each once.
+           (seen nil)
+           (deviates
+            (lambda (face)
+              (let ((cell (assq face seen)))
+                (if cell (cdr cell)
+                  (let ((value (emacs-redisplay--face-height-deviates-p
+                                face buffer default-height)))
+                    (push (cons face value) seen)
+                    value)))))
            (position start) (found nil))
       (when default-map
         (dolist (spec (cdr default-map))
@@ -4821,8 +4831,7 @@ text-property `mouse-face' by the same priority rule."
           (let ((face (condition-case nil
                           (get-text-property position 'face buffer)
                         (error nil))))
-            (when (emacs-redisplay--face-height-deviates-p
-                   face buffer default-height)
+            (when (funcall deviates face)
               (setq found t)))
           (setq position (or (next-single-property-change
                               position 'face buffer end) end))))
@@ -10345,13 +10354,11 @@ when every source line is guaranteed to fit even with double-width glyphs."
   (when (and (null overlays)
              (null (emacs-redisplay--ml-local 'selective-display buffer nil))
              (not emacs-redisplay-word-wrap)
-             (if (fboundp 'nelisp--repr)
-                 (null (emacs-buffer-text-property-view start (+ start (length text)) nil buffer))
-               (if (emacs-redisplay--standard-buffer-p buffer)
-                   (with-current-buffer buffer
-                     (and (null (text-properties-at start))
-                          (>= (next-property-change start nil (point-max)) (point-max))))
-                 (null (emacs-buffer-text-property-view start (+ start (length text)) nil buffer)))))
+             ;; Probe the first property boundary instead of collecting every
+             ;; span of the viewport only to test the result for nil.
+             (if (emacs-redisplay--standard-buffer-p buffer)
+                 (emacs-redisplay--text-property-free-p buffer start (+ start (length text)))
+               (null (emacs-buffer-text-property-view start (+ start (length text)) nil buffer))))
     (let* ((offset 0) (size (length text)) (starts (list start))
            (row-width (- width (if emacs-redisplay--xcb-window-p 0 1)))
            (valid (>= row-width 0)))
@@ -10926,13 +10933,30 @@ When DEFER-FULL is non-nil, return nil for a slice that needs that driver."
     (if bounded
         ;; Combining-only paragraphs can use many source characters without
         ;; filling rows.  Require enough complete visual rows before clipping.
-        (let ((text (emacs-redisplay--buffer-substring buffer start end)))
+        (let* ((line-end
+                ;; Every source line is at least one row, so HEIGHT + 1 lines
+                ;; hold the visible rows.  Short lines otherwise pull in
+                ;; several screenfuls whose per-line cache keys are discarded.
+                ;; The visibility proof needs point within HEIGHT - 2 rows,
+                ;; which this prefix always contains.
+                (if (emacs-redisplay--standard-buffer-p buffer)
+                    (with-current-buffer buffer
+                      (save-excursion
+                        (goto-char start)
+                        (forward-line (+ height 1))
+                        (min end (point))))
+                  end))
+               (prefix (emacs-redisplay--buffer-substring buffer start line-end))
+               (text nil))
           (cond
-           ((emacs-redisplay--ascii-point-visible-p text start point width height) text)
+           ((emacs-redisplay--ascii-point-visible-p prefix start point width height) prefix)
            ;; The GUI will validate the rows with the final body width and
            ;; current fontification. Avoid laying out the prefix twice.
            (defer-full nil)
            (t
+            (setq text (if (< line-end end)
+                           (emacs-redisplay--buffer-substring buffer start end)
+                         prefix))
             (let* ((entries (emacs-redisplay--token-rows
                              (emacs-redisplay--display-tokens text start buffer nil) start end width buffer))
                    (point-row 0) (index 0))
