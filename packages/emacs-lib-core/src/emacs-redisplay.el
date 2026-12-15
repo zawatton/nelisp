@@ -10938,12 +10938,13 @@ When DEFER-FULL is non-nil, return nil for a slice that needs that driver."
                 ;; hold the visible rows.  Short lines otherwise pull in
                 ;; several screenfuls whose per-line cache keys are discarded.
                 ;; The visibility proof needs point within HEIGHT - 2 rows,
-                ;; which this prefix always contains.
+                ;; which this prefix always contains.  Half a window more
+                ;; keeps the lines a recenter brings in already cached.
                 (if (emacs-redisplay--standard-buffer-p buffer)
                     (with-current-buffer buffer
                       (save-excursion
                         (goto-char start)
-                        (forward-line (+ height 1))
+                        (forward-line (+ height (/ height 2) 2))
                         (min end (point))))
                   end))
                (prefix (emacs-redisplay--buffer-substring buffer start line-end))
