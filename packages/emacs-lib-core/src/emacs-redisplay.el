@@ -7655,18 +7655,31 @@ Only the bounds may move, and only as the insertion moves them."
                (throw 'differs nil))))
          t)))
 
+(defun emacs-redisplay--buffer-state-modified-only-p (old new)
+  "Whether buffer-state snapshots OLD and NEW differ only in the modified flag.
+The first edit of an unmodified buffer flips it; the mode line is then
+re-evaluated by the caller."
+  (and (consp old) (consp new) (= (length old) 7) (= (length new) 7)
+       (not (equal (nth 4 old) (nth 4 new)))
+       (equal (butlast old 3) (butlast new 3))
+       (equal (nthcdr 5 old) (nthcdr 5 new))))
+
 (defun emacs-redisplay--insert-fingerprints-equal-p (old-fp new-fp)
   "Whether OLD-FP and NEW-FP differ only as one insertion at point moves them.
 Inserting inside or before a folded body moves the fold overlays, so the
 visible overlay snapshot may differ by exactly that shift."
   (if (and (> (length old-fp) 49) (> (length new-fp) 49))
       (and (emacs-redisplay--fingerprints-equal-except-indices
-            old-fp new-fp '(1 2 4 5 7 23 39 49))
+            old-fp new-fp '(1 2 4 5 7 23 39 49 51))
            (let ((old (aref old-fp 49)) (new (aref new-fp 49)))
              (or (equal old new)
                  (and (integerp (aref old-fp 2))
                       (emacs-redisplay--overlay-fingerprint-shifted-p
-                       old new (aref old-fp 2))))))
+                       old new (aref old-fp 2)))))
+           (or (<= (length old-fp) 51)
+               (equal (aref old-fp 51) (aref new-fp 51))
+               (emacs-redisplay--buffer-state-modified-only-p
+                (aref old-fp 51) (aref new-fp 51))))
     (emacs-redisplay--fingerprints-equal-except-indices
      old-fp new-fp '(1 2 4 5 7 23 39))))
 
@@ -7776,8 +7789,14 @@ only point-sensitive mode/header lines."
           (emacs-window-set-window-point window new-point)
           (aset new-fp 7 new-point))
         (let* ((line-spans
-                (emacs-redisplay--cursor-only-line-spans
-                 window buffer (aref old-fp 23) width old-point new-point)))
+                (if (and (> (length old-fp) 51)
+                         (not (equal (aref old-fp 51) (aref new-fp 51))))
+                    ;; The modified flag flipped: evaluate the whole mode
+                    ;; line, as the visible-insert path does.
+                    (emacs-redisplay--snapshot-line-spans
+                     window buffer width (aref old-fp 23))
+                  (emacs-redisplay--cursor-only-line-spans
+                   window buffer (aref old-fp 23) width old-point new-point))))
           (unless (equal (aref old-fp 23) line-spans)
             (emacs-redisplay--refresh-cursor-only-lines
              matrix window buffer width height line-spans))
