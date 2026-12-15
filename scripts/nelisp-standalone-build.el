@@ -7693,26 +7693,25 @@ it shares with cons and symbol blocks.")
              (nelisp_cons_construct pred tail data)
              (nl_exit_signal_w tag data)
              0)))
-    ;; GNU find_symbol_value's in-line cases (data.c:1619): the value WORD of
-    ;; ENTRY when its redirect is PLAINVAL or FORWARDED (the unbound marker
-    ;; when void), else 0 and the caller takes `nl_sym_find_value_w'.  A
-    ;; nine-slot record entry is plain when its alias and local slots are
-    ;; nil.  Callers test `nl_sym_direct_env_p' first (Doc 199 workers bind
-    ;; deeply).
-    (defun nl_ent_plain_value (entry)
+    ;; Status 0 publishes the plain/FORWARDED value at OUTW; status 2
+    ;; declines without touching OUTW. Qunbound remains a successful cell
+    ;; value, checked by the caller. No allocation or safepoint occurs
+    ;; between reading the cell and consuming its caller-owned WORD slot.
+    (defun nl_ent_plain_value_s (entry outw)
       (if (= (logand entry 7) 6)
-          (let* ((b (- entry 6)) (h (heap-read-u64 b 0)) (kind (logand h 63)))
+          (let* ((b (- entry 6)) (h (ptr-read-u64 b 0)) (kind (logand h 63)))
             (if (if (= kind 4) 1 (= kind 16))
                 (let* ((r (logand (sar h 8) 3)))
-                  (if (or (= r 0) (= r 3)) (heap-read-u64 b 16) 0))
+                  (if (or (= r 0) (= r 3))
+                      (seq (ptr-write-u64 outw 0 (ptr-read-u64 b 16)) 0) 2))
               (if (= kind 12)
                   (let* ((n (sar h 8)))
-                    (if (if (> n 4) (= (heap-read-u64 b 48) 3) 1)
-                        (if (if (> n 5) (= (heap-read-u64 b 56) 3) 1)
-                            (heap-read-u64 b 16) 0)
-                      0))
-                0)))
-        0))
+                    (if (if (> n 4) (= (ptr-read-u64 b 48) 3) 1)
+                        (if (if (> n 5) (= (ptr-read-u64 b 56) 3) 1)
+                            (seq (ptr-write-u64 outw 0 (ptr-read-u64 b 16)) 0) 2)
+                      2))
+                2)))
+        2))
     ;; Doc 226 D9: a symbol's value and function cells start as GNU's
     ;; Qunbound (alloc.c:3660 init_symbol).  NeLisp's unbound marker is
     ;; batch F's: an uninterned tag-16 symbol compared by identity, never
@@ -27792,7 +27791,7 @@ bytes are written into a fresh 8-byte buffer instead."
       ;; NAME is a live WORD from a rooted constants/operand vector. The
       ;; owned lookup retains type checks and needs no heap-membership scan.
       ;; Doc 226 D9: GNU Bvarref reads find_symbol_value (data.c:1619); its
-      ;; PLAINVAL and FORWARDED cases are in line (`nl_ent_plain_value'),
+      ;; PLAINVAL and FORWARDED cases are in line (`nl_ent_plain_value_s'),
       ;; the rest is `nl_sym_find_value_w' (VARALIAS chains, LOCALIZED and
       ;; Doc 199 workers through the general path).
       ;; GNU bytecode.c:638-646: a symbol whose redirect is SYMBOL_PLAINVAL and whose
@@ -27820,9 +27819,10 @@ bytes are written into a fresh 8-byte buffer instead."
         (if (if (= g -1) 1 (= g 2))
             (let* ((entry (if (= (nl_sym_direct_env_p env) 1)
                               (nelisp_mirror_lookup_entry_owned (+ env 0) name) 0))
-                   (w (if (= entry 0) 0 (nl_ent_plain_value entry))))
-              (if (if (= w 0) 0 (if (= (wf_bytecode_w_unbound_p env w) 1) 0 1))
-                  (seq (ptr-write-u64 dst 0 w) 0)
+                   (rc (if (= entry 0) 2 (nl_ent_plain_value_s entry dst))))
+              (if (if (/= rc 0) 0
+                    (if (= (wf_bytecode_w_unbound_p env (ptr-read-u64 dst 0)) 1) 0 1))
+                  0
                 (let* ((value (nl_sym_find_value_w env name 0)))
                   (if (= value 0) 1
                     (if (= value 2) (seq (nl_stash_void_variable env name) 1)
@@ -42277,10 +42277,13 @@ bytes are written into a fresh 8-byte buffer instead."
           (if (or (= tag 4) (= tag 16))
               (if (= (bf_keyword_raw sym) 1)
                   7
-                (let* ((plain (if (= (nl_sym_direct_env_p env) 1) (nl_ent_plain_value sym) 0))
-                       (w (if (= plain 0) (nl_sym_find_value_w env sym 0)
-                            (if (= (wf_bytecode_w_unbound_p env plain) 1) 2 plain))))
-                  (if (or (= w 0) (= w 2)) 3 7)))
+                (let* ((slot (frame-alloc-or-heap 8))
+                       (rc (if (= (nl_sym_direct_env_p env) 1)
+                               (nl_ent_plain_value_s sym slot) 2)))
+                  (if (= rc 0)
+                      (if (= (wf_bytecode_w_unbound_p env (ptr-read-u64 slot 0)) 1) 3 7)
+                    (let* ((w (nl_sym_find_value_w env sym 0)))
+                      (if (or (= w 0) (= w 2)) 3 7)))))
             (if (= tag 19)
                 (if (= (nl_positioned_flag 0) 1)
                     (bf_boundp_value_w (heap-read-u64 (wf_word_view sym) 8) env)
@@ -42290,20 +42293,23 @@ bytes are written into a fresh 8-byte buffer instead."
       (if (or (= sym 3) (= sym 7)) 7
         (if (if (= (logand sym 7) 6) (= (wf_bytecode_w_symobj_p sym) 0) 1) 0
           (if (= (nl_sym_direct_env_p env) 0) 0
-            (let* ((w (nl_ent_plain_value sym)))
-              (if (= w 0) 0
-                (if (= (wf_bytecode_w_unbound_p env w) 1)
+            (let* ((slot (frame-alloc-or-heap 8))
+                   (rc (nl_ent_plain_value_s sym slot)))
+              (if (/= rc 0) 0
+                (if (= (wf_bytecode_w_unbound_p env (ptr-read-u64 slot 0)) 1)
                     (if (= (bf_keyword_raw sym) 1) 7 3)
                   7)))))))
     (defun bf_symbol_value_fast_w (sym env)
       (if (or (= sym 3) (= sym 7)) sym
         (if (if (= (logand sym 7) 6) (= (wf_bytecode_w_symobj_p sym) 0) 1) 0
           (if (= (nl_sym_direct_env_p env) 0) 0
-            (let* ((value (nl_ent_plain_value sym)))
-              (if (= value 0) 0
-                (if (= (wf_bytecode_w_unbound_p env value) 1)
-                    (if (= (bf_keyword_raw sym) 1) sym 0)
-                  value)))))))
+            (let* ((slot (frame-alloc-or-heap 8))
+                   (rc (nl_ent_plain_value_s sym slot)))
+              (if (/= rc 0) 0
+                (let* ((value (ptr-read-u64 slot 0)))
+                  (if (= (wf_bytecode_w_unbound_p env value) 1)
+                      (if (= (bf_keyword_raw sym) 1) sym 0)
+                    value))))))))
     ;; The reader keeps provided features in the evaluator's global mirror.
     ;; That makes the list visible to the collector and gives `features' the
     ;; ordinary Lisp-variable semantics expected by code that inspects it.
@@ -71696,13 +71702,14 @@ of DEFUN-NAMES in the unit's source (for persistent-install escape sites)."
                     (/= (heap-read-u64 state 40) (+ (heap-read-u64 env 8) 6)))
                 (seq (nl_frame_stack_limit_setup env state)
                      (setq entry (heap-read-u64 state 32))) 0)
-            (let* ((value 3))
+            (let* ((value 3) (slot (frame-alloc-or-heap 8))
+                   (plain-rc (if (= entry 0) 2 (nl_ent_plain_value_s entry slot))))
               (seq
                ;; Doc 226 D9: the redirect is read live, as GNU's
                ;; find_symbol_value switch does: PLAINVAL and FORWARDED
-               ;; answer in line (`nl_ent_plain_value'), VARALIAS and
+               ;; answer in line (`nl_ent_plain_value_s'), VARALIAS and
                ;; LOCALIZED take the general path.
-               (if (or (and (/= entry 0) (= (nl_ent_plain_value entry) 0))
+               (if (or (and (/= entry 0) (/= plain-rc 0))
                        (/= (heap-read-u64 env 168) 0)
                        ;; A registered worker can retain a pre-publication entry.
                        ;; Resolve the shared mirror afresh without cross-thread writes.
@@ -71712,7 +71719,7 @@ of DEFUN-NAMES in the unit's source (for persistent-install escape sites)."
                    ;; Its selected-cell answer also owns dynamic binding order.
                    (setq value (bf_dynamic_lookup_w env (heap-read-u64 state 48) 0))
                  (seq
-                  (setq value (if (= entry 0) 3 (nl_ent_plain_value entry)))
+                  (setq value (if (= entry 0) 3 (ptr-read-u64 slot 0)))
                   (if (and (= (heap-read-u64 (data-addr nl_root_pin_control) 48) 2)
                            (= (atomic-fetch-add (data-addr nl_root_pin_control) 0) 1)
                            (= (heap-read-u64 (data-addr nl_root_pin_control) 8) env))

@@ -1105,5 +1105,20 @@ defcustom and defun evaluation."
           (error "Unexpected macro expansion result"))))
     (princ "IR-ROW-COMPLETE\n")))
 
+(when (equal (getenv "SELFGATE_ROW") "lookup-status")
+
+;; Status-separation target: plain nil and integer zero must remain bound.
+(defvar selfgate-lookup-status-nil nil)
+(defvar selfgate-lookup-status-zero 0)
+(defun selfgate-lookup-status (n)
+  "Read plain nil/zero through boundp and symbol-value, with checked results."
+  (dotimes (_ n)
+    (unless (and (boundp 'selfgate-lookup-status-nil)
+                 (boundp 'selfgate-lookup-status-zero)
+                 (null (symbol-value 'selfgate-lookup-status-nil))
+                 (= (symbol-value 'selfgate-lookup-status-zero) 0))
+      (error "Plain lookup lost nil or zero")))
+  (princ "IR-ROW-COMPLETE\n")))
+
 (provide 'ir-rows)
 ;;; ir-rows.el ends here

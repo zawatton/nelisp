@@ -464,7 +464,7 @@ scripts/nelisp-standalone-build.el	nl_eic_symbol_w	unresolved-numeric	0	pending	
 scripts/nelisp-standalone-build.el	nl_eic_symbol_w	unresolved-numeric	1	pending	Added after the last ledger refresh; not yet audited.
 scripts/nelisp-standalone-build.el	nl_ent_n	unresolved-numeric	0	pending	Added after the last ledger refresh; not yet audited.
 scripts/nelisp-standalone-build.el	nl_ent_p	unresolved-numeric	0	pending	Added after the last ledger refresh; not yet audited.
-scripts/nelisp-standalone-build.el	nl_ent_plain_value	unresolved-numeric	0	pending	Added after the last ledger refresh; not yet audited.
+scripts/nelisp-standalone-build.el	nl_ent_plain_value_s	unresolved-numeric	0	pending	Added after the last ledger refresh; not yet audited.
 scripts/nelisp-standalone-build.el	nl_ent_set	unresolved-numeric	0	pending	Added after the last ledger refresh; not yet audited.
 scripts/nelisp-standalone-build.el	nl_ent_set_slow	unresolved-numeric	0	pending	Added after the last ledger refresh; not yet audited.
 scripts/nelisp-standalone-build.el	nl_ent_set_slow	unresolved-numeric	1	pending	Added after the last ledger refresh; not yet audited.

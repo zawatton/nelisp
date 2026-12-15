@@ -212,3 +212,4 @@ evalx-small	20000	13975	verify
 evalx-macro	500	486074	verify
 evalx-expand	500	979266	verify
 bcf	1	2810903104	verify
+lookup-status	2000	3961	verify
