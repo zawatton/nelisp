@@ -7633,6 +7633,43 @@ OLD-SPANS stores the rendered strings and their lightweight format keys."
        (equal (car old) (car new))
        (equal (cadr old) (cadr new))))
 
+(defun emacs-redisplay--insert-shifted-bound-p (old new position)
+  "Whether bound NEW is OLD moved by one character inserted at POSITION."
+  (and (integerp old) (integerp new)
+       (cond ((< old position) (= new old))
+             ((> old position) (= new (1+ old)))
+             (t (or (= new old) (= new (1+ old)))))))
+
+(defun emacs-redisplay--overlay-fingerprint-shifted-p (old new position)
+  "Whether overlay snapshot NEW is OLD after one insertion at POSITION.
+Only the bounds may move, and only as the insertion moves them."
+  (and (listp old) (listp new) (= (length old) (length new))
+       (catch 'differs
+         (while old
+           (let ((o (pop old)) (n (pop new)))
+             (unless (and (emacs-redisplay--insert-shifted-bound-p
+                           (nth 0 o) (nth 0 n) position)
+                          (emacs-redisplay--insert-shifted-bound-p
+                           (nth 1 o) (nth 1 n) position)
+                          (equal (nth 2 o) (nth 2 n)))
+               (throw 'differs nil))))
+         t)))
+
+(defun emacs-redisplay--hidden-insert-fingerprints-equal-p (old-fp new-fp)
+  "Whether OLD-FP and NEW-FP differ only as one hidden insertion moves them.
+Inserting inside a folded body extends the fold overlay, so the visible
+overlay snapshot may differ by exactly that shift."
+  (if (and (> (length old-fp) 49) (> (length new-fp) 49))
+      (and (emacs-redisplay--fingerprints-equal-except-indices
+            old-fp new-fp '(1 2 4 5 7 23 39 49))
+           (let ((old (aref old-fp 49)) (new (aref new-fp 49)))
+             (or (equal old new)
+                 (and (integerp (aref old-fp 2))
+                      (emacs-redisplay--overlay-fingerprint-shifted-p
+                       old new (aref old-fp 2))))))
+    (emacs-redisplay--fingerprints-equal-except-indices
+     old-fp new-fp '(1 2 4 5 7 23 39))))
+
 (defun emacs-redisplay--hidden-insert-only-p
     (buffer window matrix old-fp new-fp width height)
   "Handle one printable insertion when both points stay in hidden text.
@@ -7667,8 +7704,7 @@ only point-sensitive mode/header lines."
                  ;; record is synchronized at the command-loop boundary.
                  (and (= (aref new-fp 7) (aref old-fp 7))
                       (= (aref new-fp 2) (1+ (aref old-fp 2)))))
-             (emacs-redisplay--fingerprints-equal-except-indices
-              old-fp new-fp '(1 2 4 5 7 23 39)))
+             (emacs-redisplay--hidden-insert-fingerprints-equal-p old-fp new-fp))
     (let* ((old-point (aref old-fp 2))
            (new-point (aref new-fp 2))
            (text (with-current-buffer buffer
@@ -7783,8 +7819,7 @@ shape rejection after those preconditions pass."
    ((not (or (= 1 (- (aref new-fp 7) (aref old-fp 7)))
              (and (= (aref new-fp 7) (aref old-fp 7))
                   (= (aref new-fp 2) (1+ (aref old-fp 2)))))) 21)
-   ((not (emacs-redisplay--fingerprints-equal-except-indices
-          old-fp new-fp '(1 2 4 5 7 23 39))) 22)
+   ((not (emacs-redisplay--hidden-insert-fingerprints-equal-p old-fp new-fp)) 22)
    (t 0)))
 (defun emacs-redisplay--visible-insert-line-spans-stable-p
     (window buffer old-spans width old-point new-point)
@@ -11881,14 +11916,22 @@ participate in the scroll decision."
                 direction)
             (car cached)))))))
 
+(defun emacs-redisplay--visible-rtl-strong-value ()
+  "Return the viewport's RTL flag, scanning a deferred text on first use."
+  (let ((value emacs-redisplay--visible-rtl-strong-p))
+    (if (eq (car-safe value) :lazy)
+        (setq emacs-redisplay--visible-rtl-strong-p
+              (emacs-redisplay--contains-rtl-strong-p (cdr value)))
+      value)))
+
 (defun emacs-redisplay--pixel-buffer-paragraph-direction (buffer position text)
   "Return the GNU paragraph direction for BUFFER at POSITION, or TEXT's base.
 Skip GNU's backward paragraph scan when the redisplayed viewport has no
 strong RTL characters.  RTL paragraphs are cached by start and modification
  tick, so repeated visual rows share one direction result."
   (cond
-   ((and (not (eq emacs-redisplay--visible-rtl-strong-p :unknown))
-         (not emacs-redisplay--visible-rtl-strong-p))
+   ((let ((rtl (emacs-redisplay--visible-rtl-strong-value)))
+      (and (not (eq rtl :unknown)) (not rtl)))
     'left-to-right)
    ((and (emacs-redisplay--standard-buffer-p buffer)
          (fboundp 'current-bidi-paragraph-direction))
@@ -12495,7 +12538,9 @@ FULL-END is the endpoint of the legacy slice when trying a bounded one."
   (let* ((emacs-redisplay--visible-rtl-strong-p
           (if (and full-end emacs-redisplay-truncate-lines)
               :unknown
-            (emacs-redisplay--contains-rtl-strong-p text)))
+            ;; Scanned on first use: only paragraph-direction lookups read
+            ;; it, and buffers with an explicit direction never do.
+            (cons :lazy text)))
          (_font-lock-visible
           (let ((trace-start (and emacs-redisplay--trace-enabled (float-time)))
                 (value
