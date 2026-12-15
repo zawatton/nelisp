@@ -3307,18 +3307,22 @@ Build the index on first use and after character edits or narrowing."
 
 (defun emacs-redisplay--ml-local (sym buffer default)
   "Return BUFFER's buffer-local value of SYM, or DEFAULT."
-  (if (emacs-redisplay--standard-buffer-p buffer)
-      (if (eq (current-buffer) buffer)
-          (if (boundp sym) (symbol-value sym) default)
-        (if (with-current-buffer buffer (boundp sym))
-            (buffer-local-value sym buffer) default))
+  (cond
+   ;; The current buffer is always a standard buffer; skip the type
+   ;; dispatch on this hot path (mode-line and fingerprint lookups).
+   ((eq (current-buffer) buffer)
+    (if (boundp sym) (symbol-value sym) default))
+   ((emacs-redisplay--standard-buffer-p buffer)
+    (if (with-current-buffer buffer (boundp sym))
+        (buffer-local-value sym buffer) default))
+   (t
     (if (and (fboundp 'emacs-buffer-local-variable-p)
              (emacs-buffer-local-variable-p sym buffer))
         (emacs-buffer-buffer-local-value sym buffer)
       ;; A buffer without an explicit local value inherits the default cell,
       ;; not nil.  This also resolves symbols in the default mode-line format
       ;; while formatting a buffer other than the current one.
-      (if (boundp sym) (default-value sym) default))))
+      (if (boundp sym) (default-value sym) default)))))
 
 (defvar emacs-redisplay--mode-line-window nil
   "Window whose mode/header line is being formatted.")
@@ -7690,11 +7694,17 @@ re-reads the overlays of the rows it rebuilds."
            (integerp (aref region 0)) (integerp (aref region 1))
            (integerp (aref region 4)))
       (and (emacs-redisplay--fingerprints-equal-except-indices
-            old-fp new-fp '(1 2 4 5 7 23 39 49))
+            old-fp new-fp '(1 2 4 5 7 23 39 49 51))
            (let ((old (aref old-fp 49)) (new (aref new-fp 49)))
              (or (equal old new)
                  (emacs-redisplay--overlay-fingerprint-shifted-p
-                  old new (aref region 0) (aref region 1) (aref region 4)))))
+                  old new (aref region 0) (aref region 1) (aref region 4))))
+           ;; The first edit after a save flips only the modified flag; the
+           ;; rebuild re-evaluates the mode line spans.
+           (or (<= (length old-fp) 51)
+               (equal (aref old-fp 51) (aref new-fp 51))
+               (emacs-redisplay--buffer-state-modified-only-p
+                (aref old-fp 51) (aref new-fp 51))))
     (emacs-redisplay--fingerprints-equal-except-indices
      old-fp new-fp '(1 2 4 5 7 23 39))))
 
@@ -7706,6 +7716,31 @@ re-evaluated by the caller."
        (not (equal (nth 4 old) (nth 4 new)))
        (equal (butlast old 3) (butlast new 3))
        (equal (nthcdr 5 old) (nthcdr 5 new))))
+
+(defun emacs-redisplay--modified-state-only-p
+    (buffer window matrix new-fp width height)
+  "Refresh WINDOW's status lines when only BUFFER's modified flag changed.
+Saving or `set-buffer-modified-p' changes the mode line but no text row.
+Return non-nil after installing NEW-FP in MATRIX."
+  (let ((old-fp (emacs-redisplay-glyph-matrix-fingerprint matrix)))
+    (when (and (vectorp old-fp) (vectorp new-fp)
+               (> (length old-fp) 51) (= (length old-fp) (length new-fp))
+               (eq (aref old-fp 0) buffer)
+               (consp (aref old-fp 23))
+               (emacs-redisplay--buffer-state-modified-only-p
+                (aref old-fp 51) (aref new-fp 51))
+               (emacs-redisplay--fingerprints-equal-except-indices
+                old-fp new-fp '(23 51)))
+      (let ((spans (emacs-redisplay--snapshot-line-spans
+                    window buffer width (aref old-fp 23))))
+        (unless (emacs-redisplay--cursor-only-line-spans-unchanged-p
+                 (aref old-fp 23) spans)
+          (emacs-redisplay--refresh-cursor-only-lines
+           matrix window buffer width height spans)
+          (setq emacs-redisplay--frame-title-update-needed t))
+        (aset new-fp 23 spans)
+        (setf (emacs-redisplay-glyph-matrix-fingerprint matrix) new-fp)
+        t))))
 
 (defun emacs-redisplay--insert-fingerprints-equal-p (old-fp new-fp)
   "Whether OLD-FP and NEW-FP differ only as one insertion at point moves them.
@@ -9549,6 +9584,14 @@ face registry) must invoke
             (cursor-only-p
              (setq trace-branch 'cursor)
              (emacs-redisplay--log "redisplay-window handle=%S w=%S cursor-only"
+                                   (emacs-redisplay-handle-id handle)
+                                   (emacs-redisplay--cache-key window))
+             matrix)
+            ((and (not fresh-matrix-p) (eq matrix old-matrix)
+                  (emacs-redisplay--modified-state-only-p
+                   buffer window matrix new-fp width height))
+             (setq trace-branch 'status)
+             (emacs-redisplay--log "redisplay-window handle=%S w=%S status-only"
                                    (emacs-redisplay-handle-id handle)
                                    (emacs-redisplay--cache-key window))
              matrix)
@@ -12186,6 +12229,19 @@ table, the earlier rows of that key are kept there as a list."
             (forward-line 1))
           (cons start (point)))))))
 
+(defun emacs-redisplay--edit-region-jit-tick-p (buffer region new-fp)
+  "Whether NEW-FP's tick exceeds REGION's only by JIT's after-change mark.
+`jit-lock-after-change' resets `fontified' on the edited lines with
+modification hooks inhibited, after the edit region was recorded.  That
+step changes no characters, and the incremental rebuild relays out those
+lines anyway.  The visible-insert path accepts the same extra step."
+  (and (integerp (aref region 6)) (integerp (aref region 8))
+       (integerp (aref new-fp 5)) (integerp (aref new-fp 39))
+       (= (aref region 8) (aref new-fp 39))
+       (= (aref new-fp 5) (1+ (aref region 6)))
+       (buffer-local-value (intern "font-lock-mode") buffer)
+       (buffer-local-value (intern "jit-lock-mode") buffer)))
+
 (defun emacs-redisplay--incremental-window-rebuild
     (window matrix old-matrix buffer width height new-fp reason-box)
   "Rebuild rows touched by a bounded edit, or return nil with a reason.
@@ -12207,7 +12263,9 @@ one lazy position shift. The viewport end remains a simple source shift."
                    (integerp (aref old-fp 5))
                    (integerp (aref new-fp 5))
                    (= (aref region 5) (aref old-fp 5))
-                   (= (aref region 6) (aref new-fp 5))
+                   (or (= (aref region 6) (aref new-fp 5))
+                       (emacs-redisplay--edit-region-jit-tick-p
+                        buffer region new-fp))
                    (integerp (aref old-fp 39))
                    (integerp (aref new-fp 39))
                    (= (aref region 7) (aref old-fp 39))
@@ -12281,7 +12339,9 @@ one lazy position shift. The viewport end remains a simple source shift."
         (unless (and (vectorp region) (= (length region) 14)
                      (not (aref region 11))
                      (= (aref region 5) (aref old-fp 5))
-                     (= (aref region 6) (aref new-fp 5))
+                     (or (= (aref region 6) (aref new-fp 5))
+                         (emacs-redisplay--edit-region-jit-tick-p
+                          buffer region new-fp))
                      (= (aref region 7) (aref old-fp 39))
                      (= (aref region 8) (aref new-fp 39))
                      (emacs-redisplay--edit-fingerprints-equal-p
