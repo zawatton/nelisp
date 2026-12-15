@@ -174,12 +174,17 @@ the cursor-only guard proves those settings and row inputs are unchanged."
     context))
 
 (defun nelisp-gui-pango--fingerprint-snapshot (fingerprint)
-  "Copy mutable list fields in matrix FINGERPRINT before retaining it."
+  "Copy mutable list fields in matrix FINGERPRINT before retaining it.
+Field 51 holds live buffer-state values such as `mode-line-position'; its
+list is fresh on each snapshot, so copying only the spine keeps the values
+`eq' across frames and lets `equal' stop early instead of walking keymaps."
   (when (vectorp fingerprint)
     (let ((copy (copy-sequence fingerprint)))
       (dotimes (index (length copy))
         (when (consp (aref copy index))
-          (aset copy index (copy-tree (aref copy index)))))
+          (aset copy index (if (= index 51)
+                               (copy-sequence (aref copy index))
+                             (copy-tree (aref copy index))))))
       copy)))
 
 (defun nelisp-gui-pango--edit-snapshot (buffer)
