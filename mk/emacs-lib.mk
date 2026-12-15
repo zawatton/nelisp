@@ -2086,6 +2086,7 @@ build-nelisp-bootstrap: $(NEMACS_BOOTSTRAP_BUNDLE)
 # stack's compiled bodies avoids retaining its expanded source forms.
 NELISP_LAZY_GNU_BYTECODE := $(addprefix $(NELISP_BOOTSTRAP_VENDOR_ROOT)/emacs-lisp/, \
   emacs-lisp/ewoc.elc vc/vc-dir.elc \
+  emacs-lisp/ring.elc emacs-lisp/cl-lib.elc org/org-macs.elc char-fold.elc net/ange-ftp.elc textmodes/text-mode.elc \
   cus-edit.elc language/japan-util.elc emacs-lisp/vtable.elc gnus/mm-url.elc net/eww.elc net/shr.elc \
   textmodes/css-mode.elc textmodes/sgml-mode.elc url/url-queue.elc)
 
