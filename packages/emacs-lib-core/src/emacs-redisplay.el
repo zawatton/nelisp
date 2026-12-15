@@ -2925,8 +2925,11 @@ Build the index on first use and after character edits or narrowing."
       (unless emacs-redisplay--ml-newline-tracking-installed
         (add-hook 'before-change-functions
                   #'emacs-redisplay--ml-newline-before-change nil t)
+        ;; Run after other after-change functions such as
+        ;; `jit-lock-after-change', whose hook-inhibited `fontified' reset
+        ;; would otherwise leave the recorded edit tick one step behind.
         (add-hook 'after-change-functions
-                  #'emacs-redisplay--ml-newline-after-change nil t)
+                  #'emacs-redisplay--ml-newline-after-change 90 t)
         (setq emacs-redisplay--ml-newline-tracking-installed t)))))
 
 (defun emacs-redisplay--invisible-property-edge-in-range-p (beg end)
@@ -12229,19 +12232,6 @@ table, the earlier rows of that key are kept there as a list."
             (forward-line 1))
           (cons start (point)))))))
 
-(defun emacs-redisplay--edit-region-jit-tick-p (buffer region new-fp)
-  "Whether NEW-FP's tick exceeds REGION's only by JIT's after-change mark.
-`jit-lock-after-change' resets `fontified' on the edited lines with
-modification hooks inhibited, after the edit region was recorded.  That
-step changes no characters, and the incremental rebuild relays out those
-lines anyway.  The visible-insert path accepts the same extra step."
-  (and (integerp (aref region 6)) (integerp (aref region 8))
-       (integerp (aref new-fp 5)) (integerp (aref new-fp 39))
-       (= (aref region 8) (aref new-fp 39))
-       (= (aref new-fp 5) (1+ (aref region 6)))
-       (buffer-local-value (intern "font-lock-mode") buffer)
-       (buffer-local-value (intern "jit-lock-mode") buffer)))
-
 (defun emacs-redisplay--incremental-window-rebuild
     (window matrix old-matrix buffer width height new-fp reason-box)
   "Rebuild rows touched by a bounded edit, or return nil with a reason.
@@ -12263,9 +12253,7 @@ one lazy position shift. The viewport end remains a simple source shift."
                    (integerp (aref old-fp 5))
                    (integerp (aref new-fp 5))
                    (= (aref region 5) (aref old-fp 5))
-                   (or (= (aref region 6) (aref new-fp 5))
-                       (emacs-redisplay--edit-region-jit-tick-p
-                        buffer region new-fp))
+                   (= (aref region 6) (aref new-fp 5))
                    (integerp (aref old-fp 39))
                    (integerp (aref new-fp 39))
                    (= (aref region 7) (aref old-fp 39))
@@ -12339,9 +12327,7 @@ one lazy position shift. The viewport end remains a simple source shift."
         (unless (and (vectorp region) (= (length region) 14)
                      (not (aref region 11))
                      (= (aref region 5) (aref old-fp 5))
-                     (or (= (aref region 6) (aref new-fp 5))
-                         (emacs-redisplay--edit-region-jit-tick-p
-                          buffer region new-fp))
+                     (= (aref region 6) (aref new-fp 5))
                      (= (aref region 7) (aref old-fp 39))
                      (= (aref region 8) (aref new-fp 39))
                      (emacs-redisplay--edit-fingerprints-equal-p
