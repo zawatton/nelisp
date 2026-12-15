@@ -12663,6 +12663,18 @@ FULL-END is the endpoint of the legacy slice when trying a bounded one."
                 ((< start end) (setq remaining (1- remaining)))))))
     (and before (= remaining 0))))
 
+(defun emacs-redisplay--forward-visible-lines (lines limit)
+  "Move forward over LINES lines that start visible, stopping at LIMIT.
+A line starting inside invisible text (a folded body) does not count;
+point skips to the end of that invisible stretch instead."
+  (while (and (> lines 0) (< (point) limit))
+    (forward-line 1)
+    (if (and (< (point) limit) (invisible-p (point)))
+        (goto-char (min limit (next-single-char-property-change
+                               (point) 'invisible nil limit)))
+      (setq lines (1- lines))))
+  (min (point) limit))
+
 (defun emacs-redisplay--bounded-rebuild-slice
     (window buffer start point maximum width height)
   "Lay out a windowful past POINT, increasing the slice when rows are hidden."
@@ -12672,8 +12684,7 @@ FULL-END is the endpoint of the legacy slice when trying a bounded one."
         (let* ((end (with-current-buffer buffer
                       (save-excursion
                         (goto-char (max start point))
-                        (forward-line lines)
-                        (point))))
+                        (emacs-redisplay--forward-visible-lines lines maximum))))
                (trial (emacs-redisplay--rebuild-source-slice
                        window buffer (emacs-redisplay--buffer-substring buffer start end)
                        start end width height point (and (< end maximum) maximum))))
