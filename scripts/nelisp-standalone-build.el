@@ -21324,7 +21324,11 @@ eval applyfn.")
                                           ;; (GNU internal_equal on PVEC_CHAR_TABLE).
                                           (if (= ta 9)
                                               (if (= (wf_key_eq_ct a b (- limit steps)) 1) 0 (setq ok 0))
-                                            (setq ok 0)))))))))))
+                                            (if (= ta 3)
+                                                (if (= (nl_float_bits a) (nl_float_bits b)) 0 (setq ok 0))
+                                              (if (= ta 13)
+                                                  (if (= (nl_bignum_cmp_bignum a b) 0) 0 (setq ok 0))
+                                                (setq ok 0)))))))))))))
                       (setq ok 0)))))))))
          ok))))
     ;; core1: allocation-free structural `equal' after GNU internal_equal
