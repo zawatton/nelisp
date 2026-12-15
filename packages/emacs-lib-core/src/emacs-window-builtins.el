@@ -277,38 +277,69 @@ know the shared frame records this bridge resolves frames to."
   (and (not noninteractive) (bound-and-true-p word-wrap)
        (not (display-graphic-p (window-frame window)))))
 
+(defun emacs-window-builtins--gui-motion-scan (position rows window)
+  "Move POSITION by display ROWS in WINDOW and return (POSITION . ROWS-MOVED)."
+  (with-current-buffer (window-buffer window)
+    (save-excursion
+      (goto-char position)
+      (let ((moved (vertical-motion rows window)))
+        (cons (point) moved)))))
+
+(defun emacs-window-builtins--gui-screen-row (start position window limit)
+  "Return POSITION's display row from START in WINDOW, bounded by LIMIT."
+  (let ((sign (if (< position start) -1 1))
+        (target (if (< position start) start position))
+        (count 0))
+    (with-current-buffer (window-buffer window)
+      (save-excursion
+        (goto-char (if (< position start) position start))
+        (while (and (< count limit) (< (point) target))
+          (let ((old (point)))
+            (vertical-motion 1 window)
+            (if (= old (point)) (setq count limit) (setq count (1+ count)))))
+        (* sign count)))))
+
+(defun emacs-window-builtins--visible-line-start (position)
+  "Return POSITION moved to a visible line start when it is hidden."
+  (save-excursion
+    (goto-char position)
+    (while (and (> (point) (point-min)) (invisible-p (point)))
+      (let ((previous (previous-single-property-change (point) 'invisible nil (point-min))))
+        (goto-char (if (and previous (< previous (point))) previous (1- (point))))))
+    (line-beginning-position)))
+
 (defun emacs-window-builtins--scroll-with-margin (window amount height margin preserve)
   "Scroll WINDOW by AMOUNT rows, keeping point inside MARGIN."
-  (let* ((width (emacs-window-builtins--batch-scroll-width window))
-         (old-start (max (point-min) (min (point-max) (emacs-window-start window))))
+  (let* ((old-start (max (point-min) (min (point-max) (emacs-window-start window))))
          (previous (point))
-         (row (emacs-window-builtins--batch-screen-row old-start previous width height))
+         (row (emacs-window-builtins--gui-screen-row old-start previous window height))
          (start (if (and (<= old-start previous) (< row height))
                     old-start
-                  (car (emacs-window-builtins--batch-motion-scan
-                        previous (- (/ height 2)) width))))
-         (new-start (car (emacs-window-builtins--batch-motion-scan start amount width)))
+                  (car (emacs-window-builtins--gui-motion-scan
+                        previous (- (/ height 2)) window))))
+         (new-start (emacs-window-builtins--visible-line-start
+                     (car (emacs-window-builtins--gui-motion-scan start amount window))))
          (bottom-row (- height margin 1)))
     (emacs-window--check-scroll-edge start new-start amount (point-max))
     (cond
      (preserve
       (let ((column (- (current-column)
                        (save-excursion
-                         (goto-char (car (emacs-window-builtins--batch-motion-scan
-                                          previous 0 width)))
+                         (goto-char (car (emacs-window-builtins--gui-motion-scan
+                                          previous 0 window)))
                          (current-column)))))
-        (goto-char (car (emacs-window-builtins--batch-motion-scan
-                         new-start (max margin (min row bottom-row)) width)))
+        (goto-char (car (emacs-window-builtins--gui-motion-scan
+                         new-start (max margin (min row bottom-row)) window)))
         (move-to-column (+ (current-column) column))))
      ((> amount 0)
-      (let ((top (car (emacs-window-builtins--batch-motion-scan new-start margin width))))
+      (let ((top (car (emacs-window-builtins--gui-motion-scan new-start margin window))))
         (when (< previous top) (goto-char top))))
      ((< amount 0)
       (let* ((limit (1+ bottom-row))
-             (bottom (emacs-window-builtins--batch-motion-scan new-start limit width)))
+             (bottom (emacs-window-builtins--gui-motion-scan new-start limit window)))
         (when (and (= (cdr bottom) limit) (>= previous (car bottom)))
-          (goto-char (car (emacs-window-builtins--batch-motion-scan
-                           (car bottom) -1 width)))))))
+          (goto-char (car (emacs-window-builtins--gui-motion-scan
+                           (car bottom) -1 window)))))))
     (setf (emacs-window-start window) new-start
           (emacs-window-point window) (point))
     nil))
@@ -937,8 +968,12 @@ simplification.)"
             (setf (emacs-window-point w) (point)
                   (emacs-window-start w)
                   (if (or line-scroll (> margin 0) (emacs-window--margins w))
-                      (car (emacs-window-builtins--batch-motion-scan
-                            (point) (- row) (emacs-window-builtins--batch-scroll-width w)))
+                      (if (and (> margin 0) (not line-scroll))
+                          (emacs-window-builtins--visible-line-start
+                           (car (emacs-window-builtins--gui-motion-scan
+                                 (point) (- row) w)))
+                        (car (emacs-window-builtins--batch-motion-scan
+                              (point) (- row) (emacs-window-builtins--batch-scroll-width w))))
                     (save-excursion (forward-line (- row)) (point))))))))
     nil))
 
