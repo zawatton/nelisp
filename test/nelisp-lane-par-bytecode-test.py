@@ -57,6 +57,16 @@ class PrivateBytecodeTest(unittest.TestCase):
         self.assertFalse((self.vendor / 'org/org-macs.elc').exists())
         self.assertEqual((self.destination.parent / 'org-macs-bytecompile.log').read_text(), 'failed\n')
 
+    def test_tramp_fixture_keeps_the_runtime_library_directory_unchanged(self):
+        net = self.vendor / 'net'
+        net.mkdir()
+        (net / 'tramp.el').write_text(';; canonical source\n')
+        (net / 'tramp.elc').write_bytes(b'optional runtime artifact')
+        with patch.object(module.subprocess, 'run', side_effect=self.compile):
+            result = module.stage_tramp(self.root, self.destination, 'gnu-emacs')
+        self.assertEqual((result / 'tramp.elc').read_bytes(), b'fresh compiled fixture')
+        self.assertEqual((net / 'tramp.elc').read_bytes(), b'optional runtime artifact')
+
 
 if __name__ == '__main__':
     unittest.main()

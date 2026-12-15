@@ -108,6 +108,21 @@ echo "I refs: $((1000 + SELFGATE_N * 100))"
         self.assertEqual(r.returncode, 2)
         self.assertIn('--rows requires at least one', r.stderr)
 
+    def test_failed_ir_process_cannot_pass_with_callgrind_failure_counts(self):
+        self.write('bin/valgrind', '#!/bin/sh\necho "I refs: 1000"\nexit 17\n', True)
+        r = self.run_gate('--rows', 'x')
+        self.assertEqual(r.returncode, 1, r.stdout+r.stderr)
+        self.assertIn('FAIL ir: x did not run', r.stdout)
+        evidence = Path(next(line.split(': ', 1)[1] for line in r.stdout.splitlines()
+                             if line.startswith('evidence: ')))
+        self.assertIn('I refs: 1000', (evidence / 'ir-x-0.log').read_text())
+
+    def test_nonpositive_ir_delta_is_not_a_performance_improvement(self):
+        self.write('bin/valgrind', '#!/bin/sh\necho "I refs: 1000"\n', True)
+        r = self.run_gate('--rows', 'x')
+        self.assertEqual(r.returncode, 1, r.stdout+r.stderr)
+        self.assertIn('non-positive instruction delta', r.stdout)
+
 
 if __name__ == '__main__':
     unittest.main()

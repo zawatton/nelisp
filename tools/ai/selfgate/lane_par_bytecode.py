@@ -1,7 +1,21 @@
-"""Compile the explicit Org bytecode load fixture without changing lazy loads."""
+"""Compile explicit GNU bytecode fixtures without changing runtime lazy loads."""
 from pathlib import Path
 import shutil
 import subprocess
+
+
+def compile_private(source: Path, emacs: str, log: Path, load_paths=()) -> None:
+    command = [emacs, '--batch', '-Q']
+    for directory in load_paths:
+        command.extend(['-L', str(directory)])
+    command.extend(['--eval', '(setq native-comp-jit-compilation nil)',
+                    '-f', 'batch-byte-compile', str(source)])
+    result = subprocess.run(command, stdout=subprocess.PIPE,
+                            stderr=subprocess.STDOUT, text=True)
+    log.write_text(result.stdout)
+    compiled = source.with_suffix('.elc')
+    if result.returncode or not compiled.is_file() or not compiled.stat().st_size:
+        raise RuntimeError('Private bytecode compilation failed; see ' + str(log))
 
 
 def stage_org_macs(root: Path, destination: Path, emacs: str) -> Path:
@@ -24,14 +38,24 @@ def stage_org_macs(root: Path, destination: Path, emacs: str) -> Path:
                 (target / library.name).symlink_to(
                     library.resolve(), target_is_directory=library.is_dir())
     source = destination / 'org' / 'org-macs.el'
-    result = subprocess.run(
-        [emacs, '--batch', '-Q', '--eval',
-         '(setq native-comp-jit-compilation nil)',
-         '-f', 'batch-byte-compile', str(source)],
-        stdout=subprocess.PIPE, stderr=subprocess.STDOUT, text=True)
-    (destination.parent / 'org-macs-bytecompile.log').write_text(result.stdout)
-    compiled = source.with_suffix('.elc')
-    if result.returncode or not compiled.is_file() or not compiled.stat().st_size:
-        raise RuntimeError('Private org-macs bytecode compilation failed; see '
-                           + str(destination.parent / 'org-macs-bytecompile.log'))
+    compile_private(source, emacs, destination.parent / 'org-macs-bytecompile.log')
     return destination
+
+
+def stage_tramp(root: Path, destination: Path, emacs: str) -> Path:
+    destination.mkdir(parents=True)
+    source = destination / 'tramp.el'
+    net = root / 'vendor/emacs-lisp/net'
+    shutil.copyfile(net / source.name, source)
+    compile_private(source, emacs, destination / 'bytecompile.log', (net,))
+    return destination
+
+
+if __name__ == '__main__':
+    import argparse
+    parser = argparse.ArgumentParser(description='Stage the private Tramp reload fixture')
+    parser.add_argument('--root', type=Path, required=True)
+    parser.add_argument('--destination', type=Path, required=True)
+    parser.add_argument('--emacs', required=True)
+    arguments = parser.parse_args()
+    stage_tramp(arguments.root.resolve(), arguments.destination.resolve(), arguments.emacs)

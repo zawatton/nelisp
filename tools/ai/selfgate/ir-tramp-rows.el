@@ -8,7 +8,9 @@
 
 (defun selfgate-tramp-reload (n)
   "Reload byte-compiled Tramp N times after requiring it."
-  (let ((tramp-persistency-file-name nil))
+  (let* ((tramp-persistency-file-name nil)
+         (directory (getenv "SELFGATE_TRAMP_ELC_DIR"))
+         (load-path (if directory (cons directory load-path) load-path)))
     (require 'tramp)
     (unless (string-suffix-p ".elc" (locate-library "tramp"))
       (error "Expected byte-compiled Tramp"))

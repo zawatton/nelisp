@@ -266,15 +266,19 @@ ir_once() {
     dvr|dcn) extra=" (load \"$PWD/tools/ai/selfgate/ir-definer-rows.el\" nil t t)" ;;
     cmdp) extra=" (load \"$PWD/tools/ai/selfgate/ir-commandp-row.el\" nil t t)" ;;
   esac
-  ( ulimit -v 8388608; SELFGATE_ROW=$1 SELFGATE_N=$2 taskset -c "${cpus%%[,-]*}" \
+  local output_log=$work/ir-$1-$2.log
+  if ! ( ulimit -v 8388608; SELFGATE_ROW=$1 SELFGATE_N=$2 taskset -c "${cpus%%[,-]*}" \
       timeout 900 valgrind --tool=callgrind --vgdb=no --callgrind-out-file=/dev/null target/nelisp \
       --cold-load-from build/nemacs-runtime.dump \
       --eval "(progn (nemacs-runtime-dump-reinit) (load \"$PWD/tools/ai/selfgate/ir-rows.el\" nil t t)$extra (selfgate-run))" \
-      </dev/null 2>&1 ) | awk -v row="$1" -v policy="${3:-}" '
+      </dev/null ) > "$output_log" 2>&1; then
+    return 1
+  fi
+  awk -v row="$1" -v policy="${3:-}" '
       /^ELD-COMPLETE$/ { complete = 1 }
       /^IR-ROW-COMPLETE$/ { verified = 1 }
       /refs:/ { gsub(",", "", $NF); refs = $NF }
-      END { if ((row != "eld" || complete) && (policy == "" || verified)) print refs }'
+      END { if ((row != "eld" || complete) && (policy == "" || verified)) print refs }' "$output_log"
 }
 # Row sk loads generated sources; generate them outside the measured process.
 export SELFGATE_SKDIR=$work/sk
@@ -330,6 +334,14 @@ if grep -q $'^bcm\t' "$row_table"; then
     cat "$bcm_dir/compile.log" >&2
   fi
 fi
+if grep -q $'^trl\t' "$row_table"; then
+  export SELFGATE_TRAMP_ELC_DIR=$work/trl
+  if ! python3 tools/ai/selfgate/lane_par_bytecode.py --root "$PWD" \
+      --destination "$SELFGATE_TRAMP_ELC_DIR" --emacs "$emacs" \
+      > "$work/tramp-prepare.log" 2>&1; then
+    fail "ir: could not compile the private Tramp fixture"
+  fi
+fi
 irtab=$work/ir.tsv; : > "$irtab"
 while IFS=$'\t' read -r row n baseline policy; do
   case "$row" in ''|'#'*) continue;; esac
@@ -343,6 +355,11 @@ while IFS=$'\t' read -r row n baseline policy; do
   b=$(ir_once "$row" "$n" "$policy")
   if [ -z "$a" ] || [ -z "$b" ]; then fail "ir: $row did not run"; continue; fi
   per=$(( (b - a) / n ))
+  if [ "$per" -le 0 ]; then
+    printf '%s\t%s\t%s\tinvalid\n' "$row" "$baseline" "$per" >> "$irtab"
+    fail "ir: $row non-positive instruction delta ($per)"
+    continue
+  fi
   if [ "$baseline" = new ]; then
     if git show "$base:tools/ai/selfgate/ir-baseline.tsv" |
         awk -F '\t' -v row="$row" '$1==row && $3!="new" { found=1 } END { exit !found }'; then

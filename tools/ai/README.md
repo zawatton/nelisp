@@ -285,13 +285,27 @@ strict improvement. They write `bench/selfgate/iteration-receipt.txt`, which
 is ignored and cannot replace the final receipt. Full gates retain the entire
 Ir sweep, Japanese Org scaling and the original target-improvement rule.
 Both modes retain their raw evidence directory and record artifact hashes.
-A missing or empty par report fails the gate. The asynchronous native-comp
+A missing or empty par report fails the gate. Failed Ir processes and
+non-positive instruction deltas fail too; failure-path Callgrind totals cannot
+count as an improvement. Non-windowed rows retain `ir-ROW-N.log` diagnostics.
+The asynchronous native-comp
 completion row keeps all 39 jobs and both responsiveness checks, with a bounded
 360-second completion budget on Cloud (`SELFGATE_ASYNC_COMPLETION_TIMEOUT`,
 180–900 seconds). Other par rows keep their 180-second limit. Its outer timeout
 includes 30 seconds for startup and reporting. The Dired timestamp fixture uses
 distinct timestamps so filesystem enumeration order cannot decide its golden. Full receipts require committed
 source files; iteration gates also inspect uncommitted vendor and pin edits.
+
+The Tramp reload row prepares its required bytecode privately before measuring.
+The DDSKK entry/search rows require the pinned Debian DDSKK
+`17.1+0.20221030-2` sources staged outside the checkout:
+
+```sh
+export SELFGATE_DDSKK=/absolute/path/to/staged-ddskk
+tools/ai/selfgate/stage-skn.sh /path/to/extracted/usr/share/ddskk
+```
+
+Keep that environment variable set for the unfiltered full gate.
 
 A clean checkout needs GNU vendor bytecode used by lazy loads and par rows.
 `mk/emacs-lib.mk` now prepares ring, cl-lib, char-fold, ange-ftp and text-mode
