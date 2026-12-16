@@ -633,6 +633,10 @@ bootstrap, ahead of the bundled mode definitions that create abbrev tables."
     (when (integerp remaining)
       (dotimes (_ remaining)
         (function-documentation #'ignore))))
+  ;; Eager optional providers used to finish UTF-8 decoder preparation.
+  ;; Keep that shared setup in the bake after making those providers lazy.
+  (dotimes (_ 32)
+    (decode-coding-string (unibyte-string 65 230 151 165) 'utf-8))
   (setq load-path (nemacs-runtime-image--deduplicate-load-path load-path))
   t)
 
