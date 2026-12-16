@@ -15,6 +15,9 @@
 ;; Shim audit 2026-09-29: intentionally shadows native NeLisp definitions -- load/load-file implement the library artifact-cache load layer.
 ;;; Code:
 
+(defvar emacs-load-preloaded--files nil)
+(declare-function emacs-load-preloaded-load "emacs-load-preloaded" (source resolved))
+
 ;; The load-time rewriter turns `defalias' into `nelisp-defalias-late',
 ;; which `emacs-eval' defines.
 (unless (fboundp 'nelisp-defalias-late)
@@ -4417,17 +4420,23 @@ after-load forms, as GNU `load' does (lread.c build_load_history)."
           (if noerror nil
             (signal 'file-error (list "read error" resolved))))
          (compiled
-          (if (and (not noninteractive)
-                   (bound-and-true-p after-init-time)
-                   (bound-and-true-p native-comp-jit-compilation)
-                   (not (bound-and-true-p purify-flag))
-                   (not (bound-and-true-p load-no-native))
-                   (emacs-load--jit-backend-available-p)
-                   (string-suffix-p ".elc" resolved)
-                   ;; An explicit .elc request asks for bytecode only.
-                   (not (and requested (string-suffix-p ".elc" requested))))
-              (emacs-load--eval-jit-elc source resolved version)
-            (emacs-load--eval-elc source resolved version)))
+          (or (and emacs-load-preloaded--files requested
+                   ;; An already resolved explicit path cannot use image data.
+                   ;; This common load-file path avoids a Lisp suffix scan.
+                   (not (equal requested resolved))
+                   (not (string-suffix-p ".elc" requested))
+                   (emacs-load-preloaded-load source resolved))
+              (if (and (not noninteractive)
+                       (bound-and-true-p after-init-time)
+                       (bound-and-true-p native-comp-jit-compilation)
+                       (not (bound-and-true-p purify-flag))
+                       (not (bound-and-true-p load-no-native))
+                       (emacs-load--jit-backend-available-p)
+                       (string-suffix-p ".elc" resolved)
+                       ;; An explicit .elc request asks for bytecode only.
+                       (not (and requested (string-suffix-p ".elc" requested))))
+                  (emacs-load--eval-jit-elc source resolved version)
+                (emacs-load--eval-elc source resolved version))))
          (t (nelisp--load-resolved-source source resolved)))))))
 
   (defun nelisp--load-resolved-source (source resolved)
