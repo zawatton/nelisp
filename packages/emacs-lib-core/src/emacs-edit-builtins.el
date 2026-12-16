@@ -3669,19 +3669,17 @@ The newline is included when point starts at the line end."
   "Install native-buffer editing commands explicitly for standalone consumers.
 Host Emacs keeps its own commands.  Editor semantics remain in this module."
   (when (fboundp 'nelisp-buffer-p)
-    ;; Keep the implementation helpers callable without exposing them as
-    ;; M-x commands.  GNU's public names own the interactive entry points.
-    (defalias 'next-line #'emacs-edit-next-line)
-    (defalias 'previous-line #'emacs-edit-previous-line)
+    (defun next-line (&optional n)
+      "Move N display lines forward, retaining the current goal column."
+      (interactive "p")
+      (emacs-edit-next-line n))
+    (defun previous-line (&optional n)
+      "Move N display lines backward, retaining the vertical goal column."
+      (interactive "p")
+      (emacs-edit-previous-line n))
     (defalias 'kill-line #'emacs-edit-native-kill-line)
     (unless nelisp--command-implementation-specs
       (setq nelisp--command-implementation-specs (make-hash-table :test 'eq)))
-    (puthash (symbol-function 'emacs-edit-next-line)
-             (vector '((next-line interactive "p")) '(emacs-edit-next-line))
-             nelisp--command-implementation-specs)
-    (puthash (symbol-function 'emacs-edit-previous-line)
-             (vector '((previous-line interactive "p")) '(emacs-edit-previous-line))
-             nelisp--command-implementation-specs)
     (puthash (symbol-function 'emacs-edit-native-kill-line)
              (vector '((kill-line interactive "P")) '(emacs-edit-native-kill-line))
              nelisp--command-implementation-specs)))

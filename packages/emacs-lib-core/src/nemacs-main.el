@@ -567,7 +567,6 @@ EXIT-CODE defaults to 0.
 Typed as a key (C-x C-c) with GNU files.el loaded, this runs GNU's
 `save-buffers-kill-terminal', which offers to save modified file buffers
 and asks before killing live processes, exactly as GNU Emacs does."
-  (interactive (list :interactive))
   (if (and (eq exit-code :interactive)
            (nemacs-main--gnu-save-buffer-p)
            (fboundp 'save-buffers-kill-terminal))
@@ -596,38 +595,66 @@ self-insert-command / newline so a freshly booted nemacs is
 typeable.  C-x C-c / C-c C-q / C-g remain the kill / quit
 keys."
     (unless nemacs-main--global-keymap
-      (let ((m
-             (emacs-command-loop-build-standard-keymap
+      (let* ((quit-callback
+              (lambda () (interactive) (nemacs-main-kill :interactive)))
+             (find-file-callback
+              (lambda () (interactive) (nemacs-main-find-file-interactive)))
+             (save-buffer-callback
+              (lambda () (interactive) (nemacs-main-save-buffer-interactive)))
+             (switch-to-buffer-callback
+              (lambda () (interactive) (nemacs-main-switch-to-buffer-interactive)))
+             (list-buffers-callback
+              (lambda () (interactive) (nemacs-main-list-buffers-interactive)))
+             (kill-buffer-callback
+              (lambda () (interactive) (nemacs-main-kill-buffer-interactive)))
+             (mx-callback
+              (lambda (&optional prefixarg)
+                (interactive "P")
+                (nemacs-main-execute-extended-command prefixarg)))
+             (shell-command-callback
+              (lambda () (interactive) (nemacs-main-shell-command-interactive)))
+             (callbacks (list find-file-callback save-buffer-callback
+                              switch-to-buffer-callback list-buffers-callback
+                              kill-buffer-callback shell-command-callback))
+             (m
+              (emacs-command-loop-build-standard-keymap
               :make-full-keymap #'nemacs-main--make-full-keymap
               :slot-vector #'nemacs-main--keymap-slot-vector
               :define-key #'nemacs-main--define-key
-              :quit-command 'nemacs-main-kill
+              :quit-command quit-callback
               :c-x-command-alist
-              '((find-file . nemacs-main-find-file-interactive)
-                (save-buffer . nemacs-main-save-buffer-interactive)
-                (switch-to-buffer . nemacs-main-switch-to-buffer-interactive)
-                (list-buffers . nemacs-main-list-buffers-interactive)
-                (kill-buffer . nemacs-main-kill-buffer-interactive)
-                (quit . nemacs-main-kill)
-                (split-window-below . split-window-below)
-                (split-window-right . split-window-right)
-                (delete-window . delete-window)
-                (delete-other-windows . delete-other-windows)
-                (other-window . other-window))
+              (list
+               (cons 'find-file find-file-callback)
+               (cons 'save-buffer save-buffer-callback)
+               (cons 'switch-to-buffer switch-to-buffer-callback)
+               (cons 'list-buffers list-buffers-callback)
+               (cons 'kill-buffer kill-buffer-callback)
+               (cons 'quit quit-callback)
+               (cons 'split-window-below 'split-window-below)
+               (cons 'split-window-right 'split-window-right)
+               (cons 'delete-window 'delete-window)
+               (cons 'delete-other-windows 'delete-other-windows)
+               (cons 'other-window 'other-window))
               ;; ESC+x / Alt+x reaches the event loop as a single
               ;; Meta-modified printable event from `emacs-tui-event'.
               :extra-bindings
               (list
                (cons (vector (logior nemacs-main--meta-modifier-mask ?x))
-                     'nemacs-main-execute-extended-command)
+                     mx-callback)
                (cons (vector (logior nemacs-main--meta-modifier-mask ?!))
-                     'nemacs-main-shell-command-interactive)
+                     shell-command-callback)
                ;; GNU binds M-: to `eval-expression' in the global map.
                (cons (vector (logior nemacs-main--meta-modifier-mask ?:))
                      'eval-expression))
               ;; C-h is GNU's `help-map' (inherited from `global-map'):
               ;; help-fns.el and help.el render *Help* like GNU Emacs.
               )))
+        (dolist (callback nemacs-main--keymap-tui-callbacks)
+          (setq nemacs-main--direct-tui-commands
+                (delq callback nemacs-main--direct-tui-commands)))
+        (setq nemacs-main--direct-tui-commands
+              (append nemacs-main--direct-tui-commands callbacks))
+        (setq nemacs-main--keymap-tui-callbacks callbacks)
         (setq nemacs-main--global-keymap m)
         (nemacs-main--rebuild-single-key-cache m)))
     nemacs-main--global-keymap))
@@ -1004,7 +1031,7 @@ the local pure-Elisp keymap substrate is available."
              (fboundp 'self-insert-command)
              'self-insert-command))))
 
-(defconst nemacs-main--direct-tui-commands
+(defvar nemacs-main--direct-tui-commands
   '(nemacs-main-find-file-interactive
     nemacs-main-save-buffer-interactive
     nemacs-main-list-buffers-interactive
@@ -1012,20 +1039,18 @@ the local pure-Elisp keymap substrate is available."
     nemacs-main-kill-buffer-interactive
     nemacs-main-dired-interactive
     nemacs-main-info-interactive
-    nemacs-main-info-file-interactive
-    nemacs-main-info-next-interactive
-    nemacs-main-info-prev-interactive
-    nemacs-main-info-up-interactive
     nemacs-main-shell-command-interactive
     nemacs-main-query-replace-interactive
     nemacs-main-describe-key-interactive
-    nemacs-main-execute-extended-command
     emacs-help-gui-describe-bindings-current-context-command
     emacs-help-gui-describe-function-prompt-command
     emacs-help-gui-describe-variable-prompt-command
     emacs-help-gui-apropos-command-prompt-command
     emacs-help-gui-apropos-documentation-prompt-command)
   "Commands that should run by direct `funcall' in the boot TUI.")
+
+(defvar nemacs-main--keymap-tui-callbacks nil
+  "Anonymous commands installed in the current TUI keymap.")
 
 (defalias 'nemacs-main--direct-tui-command-p
   (lambda (binding)
@@ -1497,7 +1522,6 @@ Used by `nemacs-main-find-file-interactive'."
 
 (defun nemacs-main-find-file-interactive ()
   "Run the TUI find-file command through the shared IO helper."
-  (interactive)
   (emacs-fileio-run-find-file-command
    :read-string #'nemacs-main--read-line-blocking
    :sync-window (lambda (buffer)
@@ -1518,7 +1542,6 @@ Used by `nemacs-main-find-file-interactive'."
 When GNU's files.el is loaded, use its `save-buffer', so a save runs
 `before-save-hook', `require-final-newline', backups, `write-file-functions'
 and `after-save-hook' exactly as in GNU Emacs."
-  (interactive)
   (if (nemacs-main--gnu-save-buffer-p)
       ;; save-buffer's (interactive "p"): C-u makes a backup, as in GNU.
       (save-buffer (prefix-numeric-value current-prefix-arg))
@@ -1555,7 +1578,6 @@ and `after-save-hook' exactly as in GNU Emacs."
 
 (defun nemacs-main-switch-to-buffer-interactive ()
   "Run the TUI switch-buffer command through the shared BUF UI helper."
-  (interactive)
   (when (nemacs-main--require-buffer-ui)
     (emacs-buffer-ui-run-switch-buffer-command
      :read-string #'nemacs-main--read-line-blocking
@@ -1566,7 +1588,6 @@ and `after-save-hook' exactly as in GNU Emacs."
 
 (defun nemacs-main-list-buffers-interactive ()
   "Run the TUI list-buffers command through the shared BUF UI helper."
-  (interactive)
   (when (nemacs-main--require-buffer-ui)
     (emacs-buffer-ui-run-list-buffers-command
      :sync-window #'nemacs-main--sync-selected-window-buffer
@@ -1577,7 +1598,6 @@ and `after-save-hook' exactly as in GNU Emacs."
 
 (defun nemacs-main-kill-buffer-interactive ()
   "Run the TUI kill-buffer command through the shared BUF UI helper."
-  (interactive)
   (when (nemacs-main--require-buffer-ui)
     (emacs-buffer-ui-run-kill-buffer-command
      :read-string #'nemacs-main--read-line-blocking
@@ -1758,7 +1778,6 @@ and `after-save-hook' exactly as in GNU Emacs."
 
 (defun nemacs-main-shell-command-interactive ()
   "Run the TUI shell command through the shared shell helper."
-  (interactive)
   (emacs-shell-command-run-lightweight-command
    :read-string #'nemacs-main--mx-read-nonempty
    :emit-function #'nemacs-main--emit-screen-text
@@ -1783,7 +1802,6 @@ and `after-save-hook' exactly as in GNU Emacs."
 
 (defun nemacs-main-dired-interactive ()
   "Run TUI Dired through the shared Dired helper."
-  (interactive)
   (emacs-dired-min-gui-run-directory-command
    :install-function #'nemacs-main--install-tui-gui-adapters
    :read-string #'nemacs-main--mx-read-nonempty
@@ -1795,14 +1813,12 @@ and `after-save-hook' exactly as in GNU Emacs."
 
 (defun nemacs-main-info-interactive ()
   "Run the TUI Info directory command through the shared Info helper."
-  (interactive)
   (emacs-info-run-current-context-command
    'info
    :install-function #'nemacs-main--install-tui-gui-adapters))
 
 (defun nemacs-main-info-file-interactive ()
   "Run the TUI Info file command through the shared Info helper."
-  (interactive)
   (emacs-info-run-current-context-command
    'info
    :install-function #'nemacs-main--install-tui-gui-adapters
@@ -1811,21 +1827,18 @@ and `after-save-hook' exactly as in GNU Emacs."
 
 (defun nemacs-main-info-next-interactive ()
   "Run the TUI Info-next command through the shared Info helper."
-  (interactive)
   (emacs-info-run-current-context-command
    'Info-next
    :install-function #'nemacs-main--install-tui-gui-adapters))
 
 (defun nemacs-main-info-prev-interactive ()
   "Run the TUI Info-prev command through the shared Info helper."
-  (interactive)
   (emacs-info-run-current-context-command
    'Info-prev
    :install-function #'nemacs-main--install-tui-gui-adapters))
 
 (defun nemacs-main-info-up-interactive ()
   "Run the TUI Info-up command through the shared Info helper."
-  (interactive)
   (emacs-info-run-current-context-command
    'Info-up
    :install-function #'nemacs-main--install-tui-gui-adapters))
@@ -1845,7 +1858,6 @@ and `after-save-hook' exactly as in GNU Emacs."
 
 (defun nemacs-main-query-replace-interactive ()
   "Run TUI query-replace through the shared replace helper."
-  (interactive)
   (emacs-query-replace-run-command
    :read-string #'nemacs-main--mx-read-nonempty
    :read-confirmation #'nemacs-main--read-line-next-byte
@@ -1929,13 +1941,7 @@ and `after-save-hook' exactly as in GNU Emacs."
 (defun nemacs-main-execute-extended-command (&optional prefixarg)
   "Doc 51 Track C — read and run an extended command via the TUI prompt.
 PREFIXARG is the raw prefix typed before M-x; the command runs with it."
-  (interactive "P")
-  ;; The boot TUI calls this private adapter directly, so consume its
-  ;; pending prefix just as call-interactively would for the public command.
-  (let ((nemacs-main--mx-prefix-arg
-         (or prefixarg emacs-command-loop--prefix-arg
-             (and (boundp 'prefix-arg) prefix-arg))))
-    (emacs-command-loop--set-prefix-arg nil)
+  (let ((nemacs-main--mx-prefix-arg prefixarg))
     (emacs-command-loop-run-extended-command
      :read-string #'nemacs-main--mx-read-nonempty
      :dispatch-command #'nemacs-main--run-mx

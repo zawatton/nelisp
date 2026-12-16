@@ -94,7 +94,6 @@ in the shell line: the standalone reader's `call-process' does not honor
   "Run the pending input line as a shell command; print output + a new prompt.
 `cd DIR' is handled in-process (it updates the per-buffer working
 directory); every other line runs through `emacs-shell--run'."
-  (interactive)
   (let* ((mark (emacs-comint--mark))
          (raw (buffer-substring-no-properties mark (point-max)))
          (command (emacs-shell--trim raw)))
@@ -120,7 +119,6 @@ directory); every other line runs through `emacs-shell--run'."
   "Put the current buffer into a minimal shell mode over comint.
 Resets the per-buffer working directory so a re-opened `*shell*' starts
 from `default-directory' rather than a stale cwd."
-  (interactive)
   (emacs-comint-mode)
   (setq major-mode 'emacs-shell-mode
         mode-name "Shell")

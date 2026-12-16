@@ -119,10 +119,8 @@
                                  top-level universal-argument))))
 (terpri)
 
-(let (missing)
+(let (leaks)
   (when (featurep 'nemacs-main)
-    ;; The TUI calls these private adapters directly.  They must remain
-    ;; callable without becoming extra M-x commands absent from GNU.
     (dolist (name '(nemacs-main-describe-key-interactive
                     nemacs-main-dired-interactive
                     nemacs-main-execute-extended-command
@@ -138,11 +136,8 @@
                     nemacs-main-save-buffer-interactive
                     nemacs-main-shell-command-interactive
                     nemacs-main-switch-to-buffer-interactive))
-      (unless (and (fboundp name)
-                   (functionp (symbol-function name))
-                   (nemacs-main--direct-tui-command-p name))
-        (push name missing))))
-  (prin1 (list 'missing-tui-commands (nreverse missing)))
+      (when (commandp name) (push name leaks))))
+  (prin1 (list 'tui-private-command-leaks (nreverse leaks)))
   (terpri))
 
 ;; Exercise the startup adapter in a dump run without repeating GNU startup.

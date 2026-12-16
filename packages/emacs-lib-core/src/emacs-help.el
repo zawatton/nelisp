@@ -1001,13 +1001,11 @@ display core."
 ;;;###autoload
 (defun emacs-help-quit-window ()
   "Quit or bury the current help buffer."
-  (interactive)
   (emacs-help--quit-window))
 
 ;;;###autoload
 (defun emacs-help-revert-buffer ()
   "Re-render the current help topic."
-  (interactive)
   (let* ((buffer (current-buffer))
          (state (and buffer (gethash buffer emacs-help--state)))
          (rerender (plist-get state :rerender)))
@@ -1017,7 +1015,6 @@ display core."
 
 (defun emacs-help-go-back ()
   "Go back to the previously shown help topic."
-  (interactive)
   (unless emacs-help--nav-back
     (user-error "No previous help"))
   (push emacs-help--nav-current emacs-help--nav-forward)
@@ -1027,7 +1024,6 @@ display core."
 
 (defun emacs-help-go-forward ()
   "Go forward to the next help topic in the history."
-  (interactive)
   (unless emacs-help--nav-forward
     (user-error "No next help"))
   (push emacs-help--nav-current emacs-help--nav-back)
@@ -1151,7 +1147,6 @@ Unless RAW is non-nil, pass the string through `substitute-command-keys'."
 
 (defun emacs-help-gui-describe-variable-prompt-command ()
   "Prompt for a variable name and run `describe-variable'."
-  (interactive)
   (emacs-help-gui--prompt-current-context-command
    "Describe variable: " 'describe-variable))
 
@@ -1256,7 +1251,6 @@ Help command."
 
 (defun emacs-help-gui-apropos-command-prompt-command ()
   "Prompt for an apropos pattern and run `apropos-command'."
-  (interactive)
   (emacs-help-gui--prompt-current-context-command
    "Apropos command: " 'apropos-command))
 
@@ -1267,7 +1261,6 @@ Help command."
 
 (defun emacs-help-gui-apropos-documentation-prompt-command ()
   "Prompt for an apropos pattern and run `apropos-documentation'."
-  (interactive)
   (emacs-help-gui--prompt-current-context-command
    "Apropos documentation: " 'apropos-documentation))
 

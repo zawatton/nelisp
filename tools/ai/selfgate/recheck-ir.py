@@ -144,6 +144,9 @@ emacs=emacs-31.1
                     work = out / f"{row}-{label}-{rep + 1}"
                     work.mkdir()
                     row_env = env.copy()
+                    # Every engine must load its own pinned sidecars.  Equal-length
+                    # launch aliases keep this environment field matched too.
+                    row_env["NELISP_HOME"] = str(tree)
                     if row == "ldsw":
                         ldsw = fixtures / f"ldsw-{label}"
                         ldsw.mkdir(exist_ok=True)

@@ -14097,13 +14097,18 @@ while its priority beats its parent's.  Only the path to the node is touched."
 (defun nelisp--tp-find (n k)
   "Return the node containing offset K of the tree N (the last node when K is
 the total length) and leave its start offset in `nelisp--tp-fs'."
-  (let ((base 0) found)
-    (while (and n (not found))
-      (let* ((l (aref n 0)) (lt (if l (aref l 4) 0)) (len (aref n 2)))
-        (cond ((< k (+ base lt)) (setq n l))
-              ((or (< k (+ base lt len)) (null (aref n 1)))
-               (setq nelisp--tp-fs (+ base lt) found n))
-              (t (setq base (+ base lt len) n (aref n 1))))))
+  ;; Bind traversal temporaries before calls/backedges so the compiler can
+  ;; retain them in lexical slots throughout the descent.
+  (let ((base 0) found l lt end)
+    (while n
+      (setq l (aref n 0) lt (if l (aref l 4) 0))
+      ;; K is relative to the current subtree. Only a right descent changes
+      ;; BASE; left descents need no absolute-offset arithmetic.
+      (cond ((< k lt) (setq n l))
+            (t (setq end (+ lt (aref n 2)))
+               (if (or (< k end) (null (aref n 1)))
+                   (setq nelisp--tp-fs (if l (+ base lt) base) found n n nil)
+                 (setq k (- k end) base (+ base end) n (aref n 1))))))
     found))
 
 (defun nelisp--tp-grow (n k delta)

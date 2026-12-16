@@ -216,14 +216,28 @@ libraries; the other generated forms depend on GNU loadup variables."
     emacs-xref-pop-marker-stack nelisp-coding-jis-tables-rebuild)
   "Additional implementation helpers that must not appear in M-x.")
 
-(defun emacs-init--noninteractive-line-provider (motion-provider)
-  "Hide a captured line primitive without allocating a rest-argument list."
-  ;; The primitive is immutable.  Quote it in a minimal lexical closure so
-  ;; the wrapper retains neither the bootstrap environment nor capture cells.
-  (make-interpreted-closure
-   '(&optional motion-count)
-   (list (list 'funcall (list 'quote motion-provider) 'motion-count))
-   '(t)))
+(defun emacs-init--noninteractive-function (implementation)
+  "Copy IMPLEMENTATION without its interactive declaration or a call wrapper.
+Keep bytecode, its constants, and lexical capture cells intact.  Public aliases
+may still own the original interactive object."
+  (cond
+   ((byte-code-function-p implementation)
+    (make-byte-code (aref implementation 0) (aref implementation 1)
+                    (aref implementation 2) (aref implementation 3)
+                    (and (> (length implementation) 4)
+                         (aref implementation 4))))
+   ((and (fboundp 'nelisp--closure-cons)
+         (not (subrp implementation))
+         (nelisp--closure-p implementation))
+    (let* ((cell (nelisp--closure-cons implementation))
+           (forms (nthcdr 3 cell)) body)
+      (dolist (form forms)
+        (unless (eq (car-safe form) 'interactive)
+          (push form body)))
+      (nelisp--closure-make
+       (cons 'closure (cons (nth 1 cell)
+                            (cons (nth 2 cell) (nreverse body)))))))
+   (t (apply-partially implementation))))
 
 (defun emacs-init--hide-internal-commands ()
   "Keep internal implementation helpers callable but out of M-x.
@@ -245,15 +259,9 @@ entry points."
                    match))))
        (when (and internal (commandp symbol))
          (let ((implementation (symbol-function symbol)))
-           ;; Do not retain the obarray walk's lexical environment in every
-           ;; provider. The partial application captures only its callable.
-           (fset symbol
-                 (if (memq symbol
-                           '(emacs-cc-search-1--original-forward-line
-                             emacs-cc-search-1--original-beginning-of-line
-                             emacs-cc-search-1--original-end-of-line))
-                     (emacs-init--noninteractive-line-provider implementation)
-                   (apply-partially implementation)))))))
+           ;; Preserve the provider's code and capture cells; a rest-argument
+           ;; call wrapper would demote bytecode and add another invocation.
+           (fset symbol (emacs-init--noninteractive-function implementation))))))
    obarray)
   nil)
 

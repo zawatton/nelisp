@@ -2089,6 +2089,31 @@ NELISP_LAZY_GNU_BYTECODE := $(addprefix $(NELISP_BOOTSTRAP_VENDOR_ROOT)/emacs-li
   cus-edit.elc language/japan-util.elc emacs-lisp/vtable.elc gnus/mm-url.elc net/eww.elc net/shr.elc \
   textmodes/css-mode.elc textmodes/sgml-mode.elc url/url-queue.elc)
 
+# Keep the inert GNU provider cohort reproducible after make clean.
+# This list matches nemacs-runtime-image-preload--lazy-bytecode-libraries.
+NELISP_LAZY_GNU_BYTECODE += $(addprefix $(NELISP_BOOTSTRAP_VENDOR_ROOT)/emacs-lisp/, \
+  vc/diff-mode.elc vc/vc-rcs.elc vc/vc-cvs.elc \
+  vc/vc-svn.elc vc/vc-sccs.elc vc/vc-src.elc \
+  vc/vc-bzr.elc vc/vc-git.elc vc/vc-hg.elc \
+  calc/calc.elc calc/calc-loaddefs.elc calc/calc-macs.elc \
+  eshell/em-basic.elc eshell/esh-arg.elc eshell/esh-cmd.elc \
+  eshell/esh-ext.elc eshell/esh-io.elc eshell/esh-module.elc \
+  eshell/esh-module-loaddefs.elc eshell/esh-opt.elc eshell/esh-proc.elc \
+  eshell/esh-util.elc eshell/eshell.elc ielm.elc \
+  obsolete/cdl.elc tab-line.elc vc/add-log.elc \
+  vc/log-edit.elc vc/log-view.elc vc/pcvs-util.elc \
+  emacs-lisp/track-changes.elc)
+
+# Retain the r147 eager GNU bytecode cohort when rebuilding after clean.
+NELISP_LAZY_GNU_BYTECODE += $(addprefix $(NELISP_BOOTSTRAP_VENDOR_ROOT)/emacs-lisp/, \
+  ansi-color.elc ansi-osc.elc dnd.elc \
+  electric.elc emacs-lisp/byte-opt.elc emacs-lisp/bytecomp.elc \
+  emacs-lisp/cond-star.elc emacs-lisp/icons.elc emacs-lisp/map.elc \
+  emacs-lisp/pp.elc emacs-lisp/subr-x.elc emacs-lisp/text-property-search.elc \
+  emacs-lisp/timer.elc filenotify.elc progmodes/cc-defs.elc \
+  progmodes/cc-vars.elc rect.elc textmodes/text-mode.elc \
+  tool-bar.elc widget.elc)
+
 $(NELISP_LAZY_GNU_BYTECODE): %.elc: %.el
 	$(EMACS) -Q -f batch-byte-compile "$<"
 
