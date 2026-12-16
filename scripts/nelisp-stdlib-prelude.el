@@ -5914,21 +5914,45 @@ INITIAL crosses literal text and substituted match groups."
 
 (defun nelisp--syntax-expose-buffer (buffer)
   "Record that BUFFER has handed out a live interval plist."
-  (let ((owner (or (buffer-base-buffer buffer) buffer)))
+  (let (owner needs-family indirect-state first-exposure)
     (unless nelisp--syntax-exposed-buffers
       (setq nelisp--syntax-exposed-buffers (make-hash-table :test 'eq :weakness 'key)))
-    (unless (gethash owner nelisp--syntax-exposed-buffers)
-      (puthash owner t nelisp--syntax-exposed-buffers)
-      ;; A caller can add a field by mutating this plist without a buffer API.
-      ;; Every indirect sibling shares it and must lose any cached negative.
-      (when (nelisp-buffer-p buffer)
-        (setf (nelisp-buffer-tp-tail buffer) 'fields))
-      (when (nelisp-buffer-p owner)
-        (setf (nelisp-buffer-tp-tail owner) 'fields)
-        (when (fboundp 'emacs-buffer-builtins--indirect-family)
-          (dolist (peer (emacs-buffer-builtins--indirect-family owner))
-            (when (nelisp-buffer-p peer)
-              (setf (nelisp-buffer-tp-tail peer) 'fields))))))
+    ;; The common no-indirect path keeps the r145 unconditional weak-set
+    ;; update.  Resolve an owner only after either indirect-buffer route has
+    ;; been used; the compatibility clone route fills the by-name table.
+    ;; Once aliases exist, remember the first exposure separately:
+    ;; cached `fields' on this buffer do not prove its siblings were marked.
+    (setq indirect-state
+          (or (bound-and-true-p emacs-buffer-builtins--indirect-made)
+              (and (boundp 'emacs-buffer--indirect-base-by-name)
+                   (> (hash-table-count emacs-buffer--indirect-base-by-name) 0))))
+    (setq owner (if indirect-state
+                    (or (buffer-base-buffer buffer) buffer)
+                  buffer))
+    (when indirect-state
+      (setq first-exposure (not (gethash owner nelisp--syntax-exposed-buffers))))
+    (puthash owner t nelisp--syntax-exposed-buffers)
+    ;; A caller can add a field by mutating this plist without a buffer API.
+    ;; Invalidate each shared buffer once, and only when its negative cache
+    ;; could still hide that field.
+    (when (and (nelisp-buffer-p buffer)
+               (not (eq (nelisp-buffer-tp-tail buffer) 'fields)))
+      (setq needs-family t)
+      (setf (nelisp-buffer-tp-tail buffer) 'fields))
+    (when (and (not (eq owner buffer))
+               (nelisp-buffer-p owner)
+               (not (eq (nelisp-buffer-tp-tail owner) 'fields)))
+      (setq needs-family t)
+      (setf (nelisp-buffer-tp-tail owner) 'fields))
+    (when (and indirect-state
+               (or first-exposure needs-family)
+               (fboundp 'emacs-buffer-builtins--indirect-family))
+      (dolist (peer (emacs-buffer-builtins--indirect-family owner))
+        (when (and (nelisp-buffer-p peer)
+                   (not (eq peer buffer))
+                   (not (eq peer owner))
+                   (not (eq (nelisp-buffer-tp-tail peer) 'fields)))
+          (setf (nelisp-buffer-tp-tail peer) 'fields))))
     t))
 
 (defun nelisp-syntax-table-properties-p (&optional include-overlays from to)

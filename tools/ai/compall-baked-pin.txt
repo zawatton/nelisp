@@ -278,3 +278,4 @@ byte-compile-fdefinition
 byte-optimize-let-form
 byte-compile-variable-ref
 byte-compile-out
+nelisp--syntax-expose-buffer
