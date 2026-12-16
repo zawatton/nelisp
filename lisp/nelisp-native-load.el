@@ -520,24 +520,10 @@ distinct from nil: a reader without a readable self image must report that
 fact instead of treating an absent identity as a wildcard.")
 
 (defun nelisp-native-load--call-process-file (path)
-  "Return the `call-process' DESTINATION that writes stdout to PATH.
-
-The two runtimes disagree about what a bare string means here, and the
-disagreement is silent.  The standalone runtime's `call-process' treats a
-string DESTINATION as the file to write stdout to -- which is what this
-file asked for, and got.  GNU Emacs does not: a string is not one of the
-DESTINATION forms it accepts, so it DISCARDS the output while still
-returning the child's exit status.  Measured 2026-09-12 under Emacs 30.2:
-the helper exited 0 and left a zero-byte file, so this entire fast path
-had been returning nil under the host Emacs and every caller was falling
-back to its slower in-process hashing without anything saying so.  Emacs
-spells the same request `(:file PATH)'.
-
-Detected by capability rather than by `system-type', because what differs
-is the runtime, not the operating system."
-  (if (fboundp 'nelisp--write-stdout-bytes)
-      path
-    (list :file path)))
+  "Return the GNU file DESTINATION for `call-process' stdout at PATH.
+The standalone process provider supports this form before artifact
+compatibility loads. A string destination names a buffer."
+  (list :file path))
 
 (defun nelisp-native-load--complete-file-bytes-p (path bytes)
   "Return non-nil when BYTES contains all of PATH.
@@ -1911,12 +1897,18 @@ the standalone reader's in-process mmap, mprotect and six-GP `ptr-call'."
                      (write-region encoded nil input nil 'silent)
                      (unless (= 0 (call-process
                                    "base64" input
-                                   (if (fboundp 'nelisp-process-call-process)
-                                       output (list :file output))
+                                   (nelisp-native-load--call-process-file output)
                                    nil "-d"))
                        (error "nelisp-native-load: base64 decoding failed for %S"
                               field))
-                     (nelisp-native-load--read-file output))
+                     ;; Machine code must bypass text decoding, including
+                     ;; UTF-8 sequences and CRLF conversion.
+                     (if (fboundp 'nelisp--syscall-read-file)
+                         (nelisp--syscall-read-file output t)
+                       (with-temp-buffer
+                         (set-buffer-multibyte nil)
+                         (insert-file-contents-literally output)
+                         (buffer-string))))
                  (ignore-errors (delete-file input) (delete-file output))))
            (base64-decode-string encoded)))))
 
@@ -1956,7 +1948,8 @@ instruction byte is included in the digest rather than silently truncated."
     "nl_mxcache_table_base" "nl_thread_parallel_ctx"
     "nl_gc_conserv_state" "nl_runtime_reload_state"
     "nl_freelist_large_mask" "nl_symbol_name_t" "nl_symbol_name_nil" "nl_symbol_name_state" "nl_fx_tbl_cache" "nl_boot_hole_map" "nl_native_subr_state" "nl_gc_typed_state" "nl_cold_chunk0_domain"
-    "nl_float_state" "nl_typed_alloc" "nl_vm_poll_force" "nl_symcells_root" "nl_gc_regs_calls" "nl_gc_weak_head" "nl_stackmap_state" "nl_gc_regs_trace" "nl_gc_conserv_seen" "nl_strings_state" "nl_gc_until" "nl_gc_until_base" "nl_oor_diag" "nl_empty_vector" "nl_thread_registry" "nl_function_epoch")
+    "nl_float_state" "nl_typed_alloc" "nl_vm_poll_force" "nl_symcells_root" "nl_gc_regs_calls" "nl_gc_weak_head" "nl_stackmap_state" "nl_gc_regs_trace" "nl_gc_conserv_seen" "nl_strings_state" "nl_gc_until" "nl_gc_until_base" "nl_oor_diag" "nl_empty_vector" "nl_thread_registry" "nl_function_epoch"
+    "nl_gc_extent_state" "nl_fx_mutation_epoch")
   "Known shared writable exports used by a full GC/arena unit.
 
 The final import list still comes from the compiled unit.  This list only
@@ -4514,7 +4507,7 @@ Function imports receive the usual absolute jump stub.  Shared data imports
 receive a `movabs rax, ADDRESS; ret' getter, so the mapped text never embeds
 a private copy of runtime BSS.  The GC contract table is allocated beside the
 code and retained by the handle; its first two words are the count and magic,
-followed by the 24 contract entry addresses in ABI order."
+followed by the contract entry addresses in ABI order."
   (let* ((manifest (if (stringp path) (nelisp-native-load-manifest path) path))
          (origin (if (stringp path) path origin))
          (native (nelisp-native-load--raw-native manifest))
