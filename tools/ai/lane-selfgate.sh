@@ -14,6 +14,8 @@
 #   rust     zero *.rs files in the tree
 #   pins     no name removed from tools/ai/*pin*.txt; no name removed from
 #            the vendor-owned lists in lisp/nelisp-stdlib-list.el
+#   tier     collect live maps from SELFGATE_BASE_PIN and this tree; reject
+#            provider demotions (no fallback to a stale committed map)
 #   goldens  every added or changed test/*.gnu (and the .gnu of every changed
 #            test/*.el) reproduces on GNU Emacs 31.1 ($SELFGATE_EMACS),
 #            run from an unrelated cwd with a fresh HOME and TMPDIR
@@ -39,6 +41,8 @@
 # for the GNU oracle (default emacs-31.1, then emacs),
 # and SELFGATE_SKIP_PAR=1 only for a quick local pre-check (the receipt then
 # says SKIPPED and intake rejects it).
+# SELFGATE_BASE_PIN must name the built base pin directory (target/nelisp
+# and build/nemacs-runtime.dump), including when BASE_REF is a Git ref.
 
 set -u
 ulimit -v 8388608 || exit 2
@@ -82,6 +86,21 @@ stdgone=$(comm -23 <(echo "$stdrm") <(echo "$stdadd") | grep -v -E '^;|^"' | hea
 if [ -n "$pinrm" ] || [ -n "$stdgone" ]; then
   fail "pins: removed pinned or vendor-owned names: $(echo $pinrm $stdgone)"
 else note "ok pins"; fi
+
+# --- tier ----------------------------------------------------------------
+if [ -z "${SELFGATE_BASE_PIN:-}" ] || [ ! -d "${SELFGATE_BASE_PIN:-}" ]; then
+  status=FAIL
+  note "tier: FAIL (SELFGATE_BASE_PIN must name the built base pin directory)"
+elif SELFGATE_CPUS="$cpus" tools/ai/selfgate/tier-check.sh "$SELFGATE_BASE_PIN" "$PWD" \
+    > "$work/tier.log" 2>&1; then
+  note "tier: PASS ($(awk '/^GATE-COUNT / {print}' "$work/tier.log"))"
+  note "tier base artifacts: $(sha256sum "$SELFGATE_BASE_PIN/target/nelisp" "$SELFGATE_BASE_PIN/build/nemacs-runtime.dump" | awk '{printf "%s ", $1}')"
+  note "tier candidate artifacts: $(sha256sum target/nelisp build/nemacs-runtime.dump | awk '{printf "%s ", $1}')"
+else
+  status=FAIL
+  note "tier: FAIL (see retained .lane-tmp/tier.* maps, check.log and stderr)"
+  cat "$work/tier.log" >&2
+fi
 
 # --- goldens -------------------------------------------------------------
 gl=$( { git diff --name-only --diff-filter=AM "$base"...HEAD -- 'test/*.gnu';

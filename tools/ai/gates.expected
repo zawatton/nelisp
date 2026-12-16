@@ -20,6 +20,9 @@
 compile
 ert-full
 
+# Required by lane-selfgate; generic CI need not have a baked speed-line dump.
+tier-check?
+
 # Tree-wide checks that already ratchet against a baseline.  Each now
 # prints a GATE-COUNT line so "clean" and "scanned nothing" can be told
 # apart; run them through `nelisp-ai.sh gate NAME -- make TARGET'.

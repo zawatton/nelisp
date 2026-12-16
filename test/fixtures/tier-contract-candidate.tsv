@@ -1,0 +1,5 @@
+# tier-map-v1; phase=buffer-warm-v1; name	tier	provider
+bytecode-fixture	bytecode	fixture.elc
+fx-fixture	fx	fx-owner=fixture
+subr-fixture	subr	-
+# complete rows=3

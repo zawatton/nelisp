@@ -929,7 +929,13 @@ fi
 # selection stays cheap.  Failure is a harness failure before any row runs.
 in_scope=$(printf '%s\n' "$rows" | awk -F'|' -v t="$MUTATION_TARGET" \
   'NF >= 4 && ($5 == "" || $5 == t) { n++ } END { print n + 0 }')
-if [ "$in_scope" -gt 0 ]; then
+# This comparator contract consumes only TSV fixtures. Rebuilding here would
+# replace the lane's copied speed-line pin for no reason (and a fresh bare
+# binary need not be compatible with its baked nemacs-runtime.dump).
+# A full sweep retains its existing warm-up behavior for all other gates.
+if [ "$in_scope" -gt 0 ] && [ "$only" = tier-check-contract ]; then
+  echo "gate-mutation: host-only tier comparator; no warm-up rebuild"
+elif [ "$in_scope" -gt 0 ]; then
   if ! command -v timeout >/dev/null 2>&1; then
     echo "gate-mutation: FAIL (timeout(1) is required for the row and build budgets)"
     exit 1
