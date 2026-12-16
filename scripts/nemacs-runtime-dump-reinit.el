@@ -174,6 +174,12 @@ the Lisp watcher registry."
     (emacs-subr-extras-initialize-user-identity))
   t)
 
+(defconst nemacs-runtime-dump--required-fx-names
+  '(nl-ffi-memory--map nl-ffi-memory--supported-p nl-ffi-memory--unmap
+    nl-ffi-memory-allocate nl-ffi-memory-release)
+  "Previous-pin FX providers required in every normal runtime dump.
+The r147 external-memory cohort must not depend on incidental loader calls.")
+
 (defconst nemacs-runtime-dump--batch-fx-names
   '(cl-delete help-function-arglist rx--generate-alt
     rx--parse-any rx--string-to-intervals rx--condense-intervals
@@ -225,7 +231,8 @@ charset, width-table and default-coding operations.")
   (when (and (fboundp 'nelisp--fx-register)
              (nelisp--fx-active-p))
     (let ((before (nelisp--fx-count)))
-      (dolist (name nemacs-runtime-dump--batch-fx-names)
+      (dolist (name (append nemacs-runtime-dump--required-fx-names
+                          nemacs-runtime-dump--batch-fx-names))
         (let* ((fn (and (fboundp name)
                         (nelisp--closure-cons (symbol-function name))))
                (body (and (eq (car-safe fn) 'closure) (nthcdr 3 fn)))
@@ -244,6 +251,16 @@ charset, width-table and default-coding operations.")
             (setq state (gethash body nelisp--fx-table)))
           (when (and (vectorp state) (fboundp 'nelisp-nc--prepare-warm-closures))
             (nelisp-nc--prepare-warm-closures fn state))))
+      (dolist (name nemacs-runtime-dump--required-fx-names)
+        (let* ((fn (and (fboundp name)
+                        (nelisp--closure-cons (symbol-function name))))
+               (rec (and (eq (car-safe fn) 'closure)
+                         (gethash (nthcdr 3 fn) nelisp--fx-table))))
+          (unless (and (vectorp rec) (>= (length rec) 10)
+                       (not (eq (aref rec 7) t))
+                       (nelisp--fx-same-list-p (nth 1 fn) (aref rec 8))
+                       (nelisp--fx-same-list-p (nth 2 fn) (aref rec 9)))
+            (error "Required dump FX provider unavailable: %s" name))))
       (when (> (nelisp--fx-count) before)
         (garbage-collect)))))
 
