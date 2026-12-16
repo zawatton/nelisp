@@ -13647,12 +13647,29 @@ properties to maintain (`nelisp-insert' with a string does those).  The bookkeep
 (defvar nlre--last-caps)
 (defvar nlre--last-buffer)
 
+(defun nelisp--packed-match-data (caps integers buffer)
+  "Build a packed whole-match through the internal marker constructor."
+  (let ((start (ash caps -31)) (end (logand caps #x7fffffff)))
+    (if (or integers (null buffer))
+        (if buffer (list start end buffer) (list start end))
+      (let ((limit (and (eq buffer (gethash (nelisp-buffer-name buffer)
+                                           nelisp-buffer--registry))
+                        (1+ (nelisp-buffer-len buffer)))))
+        (list (if limit
+                  (nelisp-copy-marker buffer (max 1 (min start limit)))
+                (record 'nelisp-marker nil 1))
+              (if limit
+                  (nelisp-copy-marker buffer (max 1 (min end limit)))
+                (record 'nelisp-marker nil 1)))))))
+
 (defun nelisp--match-data (integers reuse reseat)
   "Return the current regexp registers, building fresh output in one pass."
   (let ((caps nlre--last-caps)
         (buffer nlre--last-buffer))
     (if (or reuse (null caps) (fixnump caps))
-        (nlre-match-data integers reuse reseat)
+        (if (or reuse (null caps))
+            (nlre-match-data integers reuse reseat)
+          (nelisp--packed-match-data caps integers buffer))
       (let ((n (length caps))
             (out (and integers buffer (list buffer))))
         (while (and (> n 0) (null (aref caps (1- n))))

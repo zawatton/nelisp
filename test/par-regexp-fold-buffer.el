@@ -10,7 +10,9 @@
       (list result (and result (match-data t))
             (and native
                  (if (fboundp 'nelisp--rx-exec)
-                     (and (aref nelisp--current-buffer 15) t)
+                     (let ((subject (nlre--nat-searchable-text nelisp--current-buffer pattern)))
+                       (and (or (aref nelisp--current-buffer 15)
+                                (eq subject nelisp--current-buffer)) t))
                    t))))))
 
 ;; Each literal uses the standard table's actual equivalence cycle.
