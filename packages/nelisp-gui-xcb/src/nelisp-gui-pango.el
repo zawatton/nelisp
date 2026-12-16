@@ -12,6 +12,8 @@
 (declare-function ptr-write-u32 "ext:nelisp-runtime")
 (declare-function ptr-write-u64 "ext:nelisp-runtime")
 (declare-function nelisp-gui-scrollbar--bounds "nelisp-gui-scrollbar" (window))
+(declare-function nelisp-gui-scrollbar--enabled-p "nelisp-gui-scrollbar" (frame))
+(defvar nelisp-gui-scrollbar--widgets)
 (defvar nelisp-gui-pango-cell-width 12)
 (defvar nelisp-gui-pango-line-height 28)
 (defvar nelisp-gui-pango-font-size (* 113.0 (/ 4.0 30.0)))
@@ -4137,21 +4139,57 @@ accessor."
   (unless (equal (emacs-window-window-parameter window 'text-pixel-inset) inset)
     (emacs-window-set-window-parameter window 'text-pixel-inset inset)))
 
+(defconst nelisp-gui-pango--scrollbar-pixel-tolerance 0.25
+  "Largest slider end movement, in device pixels, left unconfigured.")
+
+(defun nelisp-gui-pango--scrollbar-slider-fractions (bounds)
+  "Return slider top and bottom fractions for scrollbar BOUNDS.
+This mirrors the adjustment values `nelisp-gui-scrollbar--configure' sends."
+  (let* ((minimum (nth 0 bounds)) (maximum (nth 1 bounds))
+         (start (nth 2 bounds)) (end (nth 3 bounds))
+         (upper (max 1 (- maximum minimum)))
+         (page (max 1 (min upper (- end start))))
+         (value (max 0 (min (- upper page) (- start minimum)))))
+    (cons (/ (float value) upper) (/ (float (+ value page)) upper))))
+
+(defun nelisp-gui-pango--scrollbar-configured-p (window-id bounds)
+  "Whether WINDOW-ID's widget already shows BOUNDS' slider pixels.
+Compare with the range the widget was last configured for, so small edits
+cannot accumulate into a stale slider.  Nil when no widget is configured."
+  (let* ((state (and (boundp 'nelisp-gui-scrollbar--widgets)
+                     (gethash window-id nelisp-gui-scrollbar--widgets)))
+         (model (and (vectorp state) (> (length state) 7) (aref state 6)))
+         (height (and model (aref state 5)))
+         (scale (and model (aref state 4))))
+    (and (consp model) (numberp height) (numberp scale) (consp bounds)
+         (let ((then (nelisp-gui-pango--scrollbar-slider-fractions model))
+               (now (nelisp-gui-pango--scrollbar-slider-fractions bounds))
+               (pixels (* height scale)))
+           (and (< (* pixels (abs (- (car now) (car then))))
+                   nelisp-gui-pango--scrollbar-pixel-tolerance)
+                (< (* pixels (abs (- (cdr now) (cdr then))))
+                   nelisp-gui-pango--scrollbar-pixel-tolerance))))))
+
 (defun nelisp-gui-pango--scrollbar-range-pixel-stable-p (current previous)
-  "Whether a one-character buffer growth leaves scrollbar pixels unchanged."
+  "Whether CURRENT scrollbar ranges leave every configured slider in place.
+A window without a configured widget is stable only when its range is
+unchanged from PREVIOUS."
   (and (listp current) previous (= (length current) (length previous))
        (cl-every
         (lambda (now old)
-          (let ((now-bounds (nth 1 now)) (old-bounds (nth 1 old)))
-            (and (equal (car now) (car old))
-                 (equal (nth 2 now) (nth 2 old))
-                 (equal (car now-bounds) (car old-bounds))
-                 (equal (nth 2 now-bounds) (nth 2 old-bounds))
-                 (= 1 (- (nth 1 now-bounds) (nth 1 old-bounds)))
-                 (= 1 (- (nth 3 now-bounds) (nth 3 old-bounds)))
-                 (= (- (nth 3 now-bounds) (nth 2 now-bounds))
-                    (- (nth 3 old-bounds) (nth 2 old-bounds))))))
+          (and (equal (car now) (car old))
+               (equal (nth 2 now) (nth 2 old))
+               (or (equal (nth 1 now) (nth 1 old))
+                   (nelisp-gui-pango--scrollbar-configured-p
+                    (car now) (nth 1 now)))))
         current previous)))
+
+(defun nelisp-gui-pango--retained-edit-scrollbar-p (window frame)
+  "Whether a retained edit in WINDOW leaves FRAME's scrollbar pixels as is."
+  (or (not (fboundp 'nelisp-gui-scrollbar--enabled-p))
+      (not (nelisp-gui-scrollbar--enabled-p frame))
+      (nelisp-gui-pango--scrollbar-configured-p
+       (emacs-window-id window) (nelisp-gui-scrollbar--bounds window))))
 
 (defun nelisp-gui-pango--dirty-set-empty-p (dirty)
   "Whether DIRTY has no rows marked for repaint."
@@ -4675,6 +4713,10 @@ Fall back when the change affects window layout or any row outside the edit."
                window old
                (eq window (car window-scene)) (null (cdr (car scene)))
                (eq window (emacs-window-selected-window))
+               ;; This path does not repaint the scrollbar, so it must not
+               ;; leave a slider that the edit has moved.
+               (nelisp-gui-pango--retained-edit-scrollbar-p
+                window (nelisp-gui-pango--current-frame))
                (eq matrix (emacs-redisplay--get-matrix handle window))
                (emacs-redisplay--fingerprints-equal-except-indices
                 old (nelisp-gui-pango--cached-matrix-fingerprint
