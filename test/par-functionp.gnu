@@ -31,3 +31,4 @@ F30 symbol -> special subr         nil
 F31 autoload type nil              t
 F32 autoload type macro/t/keymap   (nil nil nil)
 F33 closure through a mapcar       (t t nil nil nil)
+F34 live uninterned alias chain    (t nil nil)
