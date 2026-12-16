@@ -2,7 +2,7 @@
 
 (defun selfgate-ld1 (n)
   "Load a one-form compiled file N times."
-  (let ((file (make-temp-file "selfgate-load-" nil ".elc"))
+  (let ((file (selfgate-fixture-path 'file "ld1" "selfgate-load-" ".elc"))
         (coding-system-for-write 'no-conversion))
     (unwind-protect
         (progn

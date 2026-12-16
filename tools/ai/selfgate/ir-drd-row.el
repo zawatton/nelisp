@@ -4,7 +4,7 @@
 
 (defun selfgate-drd (n)
   "Open and refresh a deterministic 200-file Dired listing N times."
-  (let* ((directory (make-temp-file "nelisp-selfgate-drd-" t))
+  (let* ((directory (selfgate-fixture-path 'directory "drd" "nelisp-selfgate-drd-"))
          (dired-listing-switches "-al")
          (buffer nil))
     (unwind-protect

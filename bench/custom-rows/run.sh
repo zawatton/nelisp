@@ -26,8 +26,12 @@ esac
 runner=(taskset -c "${CUSTOM_ROWS_CPU:-$(awk '/Cpus_allowed_list/ {split($2, a, /[-,]/); print a[1]}' /proc/self/status)}")
 if [[ -n ${CUSTOM_ROWS_IR_DIR:-} ]]; then
     mkdir -p "$CUSTOM_ROWS_IR_DIR"
-    runner+=(valgrind --tool=callgrind --compress-strings=no --compress-pos=no
-        "--callgrind-out-file=$CUSTOM_ROWS_IR_DIR/$engine-$row-$count")
+    case ${SELFGATE_IR_BACKEND:-callgrind} in
+        pmc) runner+=(setarch "$(uname -m)" -R "${SELFGATE_PMCRUN:?}") ;;
+        callgrind) runner+=(valgrind --tool=callgrind --compress-strings=no --compress-pos=no
+            "--callgrind-out-file=$CUSTOM_ROWS_IR_DIR/$engine-$row-$count") ;;
+        *) exit 2 ;;
+    esac
 fi
 ulimit -v 8388608
 output=$("${runner[@]}" "${command[@]}" </dev/null)
