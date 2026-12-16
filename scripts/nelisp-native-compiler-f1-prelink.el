@@ -5,7 +5,7 @@
 ;;; Commentary:
 
 ;; Port of scripts/nelisp-native-compiler-f1-prelink.py: authenticate the
-;; bounded F1 closure (policy 384 with the evaluator boundary) over the shared
+;; bounded F1 closure (policy 416 with the evaluator boundary) over the shared
 ;; rooted prelink owner, loaded by path relative to this file.  The Python
 ;; script carries the history of the helper-count policy values; they are
 ;; summarised in nelisp-native-rooted-prelink-closure.py.
@@ -31,7 +31,7 @@
   (let* ((digest (nelisp-native-rooted-prelink-closure-verify-manifest
                   manifest metadata directory data-owner source-root))
          (result (nelisp-native-rooted-prelink-closure-prove
-                  metadata directory roots data-owner nil 384
+                  metadata directory roots data-owner nil 416
                   '("nl_apply_function" "nl_apply_function_w"))))
     (unless (equal digest (nelisp-native-rooted-prelink-closure-verify-manifest
                            manifest metadata directory data-owner source-root))

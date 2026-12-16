@@ -77,12 +77,12 @@ def prove(metadata, directory, roots, data_owner, claimed=None, max_functions=12
                   else tuple(evaluator_boundary or ()))
     if not set(boundaries) <= {"nl_apply_function", "nl_apply_function_w"}:
         raise ValueError("Unknown evaluator boundary")
-    if max_functions not in (128, 192, 200, 272, 280, 288, 296, 304, 320, 352, 384):
+    if max_functions not in (128, 192, 200, 272, 280, 288, 296, 304, 320, 352, 384, 416):
         raise ValueError("Unknown direct helper count policy")
-    if max_functions in (200, 272, 280, 288, 296, 304, 320, 352, 384) and "nl_native_frame_v2" not in roots:
+    if max_functions in (200, 272, 280, 288, 296, 304, 320, 352, 384, 416) and "nl_native_frame_v2" not in roots:
         raise ValueError("Frame closure bound requires the authenticated frame root")
     owners = _owner.unit_owners(metadata, directory)
-    if max_functions in (288, 296, 304, 320, 352, 384) and not all(name in owners for name in
+    if max_functions in (288, 296, 304, 320, 352, 384, 416) and not all(name in owners for name in
                                         ("nl_n4_mark_env", "nl_n4_record", "nl_n3_notify")):
         raise ValueError("C-core F1 closure requires activation and watcher owners")
     units = json.loads(_owner.bounded_read(metadata, _owner.MAX_METADATA_BYTES))
@@ -115,7 +115,7 @@ def prove(metadata, directory, roots, data_owner, claimed=None, max_functions=12
         if name not in owners:
             raise ValueError("Missing direct function owner: " + name)
         if len(seen) >= max_functions:
-            raise ValueError("Direct helper count bound")
+            raise ValueError(f"Direct helper count bound: limit={max_functions} seen={len(seen)} next={name} roots={roots!r}")
         owner = owners[name]
         start, end = owner["start"], owner["end"]
         size = end - start
