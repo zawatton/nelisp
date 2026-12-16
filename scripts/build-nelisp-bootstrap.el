@@ -718,9 +718,9 @@ These are existing vendor implementations, not local reimplementations.")
     ;; GNU loaddefs.el defines the `multi-isearch-*' variables at dump time
     ;; (autoloaded defvars); isearch.el reads them on every search step.
     "emacs-lisp/misearch.el"
-    ;; S2 coverage batch 7 (2026-09-29): real GNU 31.1 json.el, imenu.el, ielm.el
-    ;; and url/url-vars.el replace the partial src facades' coverage (json 12/75,
-    ;; imenu 3/59, ielm 5/42, url-vars 5/51).  pp.el was tried and left out:
+    ;; GNU json.el, imenu.el and url/url-vars.el replace the partial src
+    ;; facades. IELM remains an autoload, as in GNU loadup.
+    ;; pp.el was tried and left out:
     ;; its pp-to-string needs lisp-mode-variables/syntax-ppss, which the
     ;; standalone lacks, so loading it regressed the working src/pp.el.  Each was
     ;; loaded on top of the bundle and exercised against host Emacs before
@@ -728,7 +728,6 @@ These are existing vendor implementations, not local reimplementations.")
     ;; list so its defvars/defcustoms survive into the REPL bundle.
     "emacs-lisp/imenu.el"
     "emacs-lisp-31.1/json.el"
-    "emacs-lisp-31.1/ielm.el"
     "emacs-lisp-31.1/url/url-vars.el"
     "emacs-lisp/autorevert.el"
     "emacs-lisp/files-x.el"
@@ -2120,7 +2119,6 @@ overrides them for workflow tests."
     "vendor/emacs-lisp/woman.el"
     "vendor/emacs-lisp/progmodes/project.el"
     "vendor/emacs-lisp/json.el"
-    "vendor/emacs-lisp/ielm.el"
     "vendor/emacs-lisp/url/url-vars.el"
     "vendor/emacs-lisp/autorevert.el"
     "vendor/emacs-lisp/files-x.el"
