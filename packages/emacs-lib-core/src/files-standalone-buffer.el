@@ -1989,23 +1989,26 @@ which broke `fill-region-as-paragraph' under narrowing."
       (setq i (1+ i)))
     col)))
 
-;; Keep printable ASCII on the native path; use the Lisp scanner for display
-;; widths, tabs, and custom display tables.
+;; Snapshot the line prefix once. `string-width' accounts for display
+;; widths within each tab-delimited span, and tabs advance to the next stop.
 (defun files--current-column ()
   "Return point's column as GNU's `current-column' computes it."
-  (let ((pt (point)) (bol (pos-bol)))
-    (if (and (save-excursion (skip-chars-backward "\t -~" bol) (= (point) bol))
-             ;; A display table with ASCII glyphs changes those widths.
-             (or (not (fboundp 'nelisp--display-table-ascii-plain-p))
-                 (let ((table (nelisp--active-display-table)))
-                   (or (null table)
-                       (nelisp--display-table-ascii-plain-p table)))))
-        (files--native-current-column)
-      (files--column-at pt))))
+  (let* ((end (point))
+         (start (pos-bol))
+         (text (buffer-substring-no-properties start end))
+         (tab (string-search "\t" text)))
+    (if (null tab)
+        (string-width text)
+      (let ((col 0) (from 0) (width (files--tab-width)))
+        (while tab
+          (setq col (+ col (string-width text from tab))
+                col (* width (1+ (/ col width)))
+                from (1+ tab)
+                tab (string-search "\t" text from)))
+        (+ col (string-width text from))))))
 
 (when (and (fboundp 'current-column) (subrp (symbol-function 'current-column))
            (fboundp 'files--native-buffer-p))
-  (defalias 'files--native-current-column (symbol-function 'current-column))
   (fset 'current-column #'files--current-column)
   ;; The byte-code current-column opcode calls the captured provider.
   (let ((cell (and (boundp 'nelisp--bytecode-lisp-providers)
