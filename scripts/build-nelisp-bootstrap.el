@@ -848,7 +848,10 @@ Ordinary FXIR call-outs already reach bytecode in these members.")
      throw)
     ("src/emacs-buffer-builtins.el"
      ;; The pinned insert-next name captures this function's live cell.
-     emacs-buffer-builtins--shared-insert)
+     emacs-buffer-builtins--shared-insert
+     ;; Hot rest-argument hook dispatch stays on its FX body.  Compiling it
+     ;; raises the search/replace row from 150m to 155m Ir per iteration.
+     emacs-buffer-builtins--run-change-hook)
     ("src/emacs-process.el"
      ;; Image preload installs this cell as call-process via its alias table.
      emacs-process-call-process)

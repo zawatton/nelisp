@@ -10,9 +10,12 @@
   (add-to-list 'load-path (expand-file-name dir nemacs-package-bytecode-policy--root)))
 (require 'build-nelisp-bootstrap)
 
-(defun nemacs-package-bytecode-policy--assert-source-provider (name)
+(defvar nemacs-package-bytecode-policy--hook nil)
+
+(defun nemacs-package-bytecode-policy--assert-source-provider (name &optional member)
   "Compile and load NAME's real provider without demoting its FX body."
-  (let* ((old (and (fboundp name) (symbol-function name)))
+  (let* ((member (or member "files-standalone-buffer.el"))
+         (old (and (fboundp name) (symbol-function name)))
          (other 'nemacs-package-bytecode-policy--other)
          (file (make-temp-file "package-provider-" nil ".el"))
          (elc (concat file "c"))
@@ -24,7 +27,7 @@
             (insert ";;; -*- lexical-binding: t; -*-\n")
             (let ((body (with-temp-buffer
                           (insert-file-contents
-                           (expand-file-name "packages/emacs-lib-core/src/files-standalone-buffer.el"
+                           (expand-file-name (concat "packages/emacs-lib-core/src/" member)
                                              nemacs-package-bytecode-policy--root))
                           (re-search-forward (concat "^(defun " (regexp-quote (symbol-name name)) " "))
                           (goto-char (match-beginning 0))
@@ -32,7 +35,7 @@
               (prin1 body (current-buffer)))
             (insert "\n(defun nemacs-package-bytecode-policy--other () 9)\n"))
           (should (nelisp-bootstrap--compile-package
-                   file "src/files-standalone-buffer.el" owners))
+                   file (concat "src/" member) owners))
           (load elc nil t t)
           (should-not (byte-code-function-p (symbol-function name)))
           (should (byte-code-function-p (symbol-function other)))
@@ -40,7 +43,18 @@
             (with-temp-buffer
               (insert "alpha beta\n")
               (goto-char 9)
-              (should (= (files--current-column) 8)))))
+              (should (= (files--current-column) 8))))
+          (when (eq name 'emacs-buffer-builtins--run-change-hook)
+            (let* ((calls nil)
+                   (inhibit-modification-hooks nil)
+                   (nemacs-package-bytecode-policy--hook
+                    (list (lambda (&rest args)
+                            (should inhibit-modification-hooks)
+                            (push args calls)))))
+              (funcall name 'nemacs-package-bytecode-policy--hook 1 2)
+              (let ((inhibit-modification-hooks t))
+                (funcall name 'nemacs-package-bytecode-policy--hook 3 4))
+              (should (equal calls '((1 2)))))))
       (if old (fset name old) (fmakunbound name))
       (fmakunbound other)
       (delete-file file)
@@ -51,5 +65,9 @@
 
 (ert-deftest nemacs-package-bytecode-policy/truename-provider-keeps-source ()
   (nemacs-package-bytecode-policy--assert-source-provider 'files--truename-existing-local))
+
+(ert-deftest nemacs-package-bytecode-policy/change-hook-provider-keeps-source ()
+  (nemacs-package-bytecode-policy--assert-source-provider
+   'emacs-buffer-builtins--run-change-hook "emacs-buffer-builtins.el"))
 
 (provide 'nemacs-package-bytecode-policy-test)
