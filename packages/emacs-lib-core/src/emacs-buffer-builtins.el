@@ -47,6 +47,16 @@
 ;; Shim audit 2026-09-29: intentionally shadows native NeLisp definitions -- buffer/point/insert/print-stream primitives must operate on the ec-buffer layer.
 ;;; Code:
 
+;; Several buffer fast-path macros below expand macros owned by
+;; `files-standalone-buffer'.  Load that owner while byte-compiling this
+;; file so callers contain the expansion rather than runtime macro calls.
+;; Source discovery also loads this file; requiring the owner there perturbs
+;; load-history and baked-provider capture, so require only during compilation.
+(eval-when-compile
+  (when (and (boundp 'byte-compile-current-file)
+             byte-compile-current-file)
+    (require 'files-standalone-buffer)))
+
 (require 'cl-lib)
 (require 'nelisp-emacs-compat)
 
@@ -433,6 +443,23 @@ the standalone VM runs such a function several times slower."
 (defvar emacs-buffer-builtins--after-change-buffer nil
   "Target of GNU's single deferred notification queue.
 The aggregate itself is stored in that buffer's event side table.")
+
+(defmacro emacs-buffer-builtins--first-change-p ()
+  "Non-nil when an uninhibited change needs to run `first-change-hook'."
+  '(and first-change-hook
+        (not (files--current-native-buffer-modified-p))))
+
+(defmacro emacs-buffer-builtins--public-quiet-p ()
+  "Non-nil when an edit now has nothing to notify and nothing to verify.
+First-change and change hooks must be inactive or inhibited.  There
+must be no overlays, text property intervals or pending insert hooks."
+  '(and (or inhibit-modification-hooks
+            (and (null before-change-functions) (null after-change-functions)
+                 (not (emacs-buffer-builtins--first-change-p))
+                 (null emacs-buffer-builtins--interval-insert-behind-hooks)
+                 (null emacs-buffer-builtins--interval-insert-in-front-hooks)
+                 (null (nelisp-buffer-overlays nelisp--current-buffer))))
+        (null (nelisp-buffer-text-properties nelisp--current-buffer))))
 
 (defun emacs-buffer-builtins--run-edit (operation original args public)
   "Perform the edit; PUBLIC edits call ORIGINAL directly."
@@ -852,11 +879,6 @@ collected ones with (OVERLAY t START END LENDEL)."
               (funcall (car list) ov nil start end))
             (setq list (cdr list))))))))
 
-(defmacro emacs-buffer-builtins--first-change-p ()
-  "Non-nil when an uninhibited change needs to run `first-change-hook'."
-  '(and first-change-hook
-        (not (files--current-native-buffer-modified-p))))
-
 (defun emacs-buffer-builtins--public-change (beg end new-length thunk &optional property-change)
   "Run THUNK, one primitive change of BEG..END inserting NEW-LENGTH chars,
 with GNU's modification notifications in GNU's order.  THUNK runs with
@@ -928,18 +950,6 @@ with GNU's modification notifications in GNU's order.  THUNK runs with
                 (when (= old-length 0)
                   (emacs-buffer-builtins--report-interval-modification
                    beg (+ beg new-length)))))))))))
-
-(defmacro emacs-buffer-builtins--public-quiet-p ()
-  "Non-nil when an edit now has nothing to notify and nothing to verify.
-First-change and change hooks must be inactive or inhibited.  There
-must be no overlays, text property intervals or pending insert hooks."
-  '(and (or inhibit-modification-hooks
-            (and (null before-change-functions) (null after-change-functions)
-                 (not (emacs-buffer-builtins--first-change-p))
-                 (null emacs-buffer-builtins--interval-insert-behind-hooks)
-                 (null emacs-buffer-builtins--interval-insert-in-front-hooks)
-                 (null (nelisp-buffer-overlays nelisp--current-buffer))))
-        (null (nelisp-buffer-text-properties nelisp--current-buffer))))
 
 (defun emacs-buffer-builtins--insert-arg-length (arg)
   (if (stringp arg) (length arg) 1))
@@ -1150,6 +1160,8 @@ insdel.c insert_from_string_before_markers records undo like `insert'."
         (funcall orig start end)
       (emacs-buffer-builtins--deletion-recording
        beg finish (lambda () (funcall orig start end)) t))))
+
+(defvar nelisp--delete-marker-undo)
 
 (defun emacs-buffer-builtins--deletion-recording (beg end thunk &optional shift-records)
   "Run THUNK, the primitive deletion of BEG..END, and record it for undo.

@@ -302,14 +302,18 @@ def main():
     terminal_postload = []
     if args.terminal:
         terminal_postload = [
-            '(load "emacs-redisplay" nil t)',
-            ("(unless (and (equal (file-name-nondirectory (symbol-file 'nemacs-main 'defun)) "
-             "\"nemacs-main.el\") "
-             "(equal (file-name-nondirectory (symbol-file 'emacs-tui-event-init 'defun)) "
-             "\"emacs-tui-event.el\") "
-             "(equal (file-name-nondirectory (symbol-file 'emacs-redisplay--log 'defun)) "
-             "\"emacs-redisplay.el\")) "
-             '(error "terminal runtime source edition missing"))'),
+            ("(let ((compiled (and (bound-and-true-p nelisp-bootstrap-bytecode-directory) "
+             '(expand-file-name "packages/emacs-lib-core/src/emacs-redisplay.elc" '
+             "nelisp-bootstrap-bytecode-directory)))) "
+             "(if (and compiled (file-exists-p compiled)) (nelisp--load-vendor-bytecode compiled) "
+             '(load "emacs-redisplay" nil t)))'),
+            ("(dolist (owner '((nemacs-main . \"nemacs-main\") "
+             "(emacs-tui-event-init . \"emacs-tui-event\") "
+             "(emacs-redisplay--log . \"emacs-redisplay\"))) "
+             "(let ((file (file-name-nondirectory (or (symbol-file (car owner) 'defun) \"\"))) "
+             "(source (concat (cdr owner) \".el\"))) "
+             "(unless (or (equal file source) (equal file (concat source \"c\"))) "
+             '(error "terminal runtime package owner missing: %S (%S)" (car owner) file))))'),
             '(when (or nemacs-main--tty-raw-active nemacs-main--event-handle) '
              '(error "terminal state must not be baked"))',
         ]
