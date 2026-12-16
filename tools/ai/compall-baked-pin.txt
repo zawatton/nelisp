@@ -280,3 +280,7 @@ byte-compile-variable-ref
 byte-compile-out
 nelisp--syntax-expose-buffer
 emacs-buffer-builtins--delete-char-wrapper
+files--fallback-insert-strings
+files--set-buffer-point-value
+emacs-buffer-builtins--public-delete-char
+files--host-buffer-available-p

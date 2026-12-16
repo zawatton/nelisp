@@ -135,7 +135,14 @@ Categories and exposed interval plists remain conservative positives."
     (defalias 'emacs-cc-search-1--beginning-of-line-scan (symbol-function 'beginning-of-line))
     (defalias 'emacs-cc-search-1--end-of-line-scan (symbol-function 'end-of-line))
     (defalias 'emacs-cc-search-1--original-line-beginning-position
-      (symbol-function 'emacs-cc-search-1--line-beginning-position-scan)))
+      (symbol-function 'emacs-cc-search-1--line-beginning-position-scan))
+    ;; Preserve the old private captures without another wrapper or call.
+    (defalias 'emacs-cc-search-1--original-beginning-of-line
+      (symbol-function 'emacs-cc-search-1--beginning-of-line-scan))
+    (defalias 'emacs-cc-search-1--original-end-of-line
+      (symbol-function 'emacs-cc-search-1--end-of-line-scan))
+    (defalias 'emacs-cc-search-1--original-line-end-position
+      (symbol-function 'emacs-cc-search-1--line-end-position-scan)))
   ;; Public names must share the canonical pinned closures. Separate public
   ;; definitions leave the native rows attached only to unused internal names.
   (defun emacs-cc-search-1--line-beginning-position (&optional n)

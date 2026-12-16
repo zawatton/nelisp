@@ -819,6 +819,14 @@ autoloads the macro expander, so preload these at the same bundle boundary.")
   "Package members already compiled before the default changed.
 Ordinary FXIR call-outs already reach bytecode in these members.")
 
+(defconst nelisp-bootstrap--previously-compiled-package-functions
+  '(("src/emacs-buffer-builtins.el"
+     emacs-buffer-builtins--delete-char-sidecar
+     emacs-buffer-builtins--deletion-recording))
+  "Existing bytecode callees retained when selecting a new native caller.
+Like previously compiled members, these functions already support FXIR
+call-outs.  Selecting their caller must not turn them into tree providers.")
+
 (defconst nelisp-bootstrap--source-only-package-members
   (append
    ;; These bootstrap loaders find sibling source files.  In a generated
@@ -847,6 +855,8 @@ Ordinary FXIR call-outs already reach bytecode in these members.")
      ;; calls the function cell, which would recurse into this wrapper.
      throw)
     ("src/emacs-buffer-builtins.el"
+     ;; The public cell copies the pinned wrapper's native closure.
+     delete-char
      ;; The pinned insert-next name captures this function's live cell.
      emacs-buffer-builtins--shared-insert
      ;; Hot rest-argument hook dispatch stays on its FX body.  Compiling it
@@ -1071,6 +1081,11 @@ select additional definitions that depend on the bootstrap boundary."
         (callees (unless (member relative
                                  nelisp-bootstrap--previously-compiled-package-members)
                    (cdr fxir))))
+    (when-let* ((existing (cdr (assoc relative
+                                    nelisp-bootstrap--previously-compiled-package-functions)))
+                (table callees))
+      (setq callees (copy-hash-table table))
+      (dolist (name existing) (remhash name callees)))
     (cl-letf (((symbol-function 'byte-compile-toplevel-file-form)
                (lambda (form)
                  (funcall compile-form

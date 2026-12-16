@@ -241,3 +241,8 @@ bcgtp	3000	3249	verify
 orgcy	1	921763249	window
 orgel	1	2049782474	window
 orgag	1	16909586135	window
+# Flattened buffer rows: measured on the untouched r147 binary and dumps.
+pf-insert	2000	72744	verify
+pf-delete	2000	122626	verify
+pf-eol	2000	5522	verify
+pf-markers	2000	101681	verify

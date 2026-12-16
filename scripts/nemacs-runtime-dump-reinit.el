@@ -189,6 +189,8 @@ the Lisp watcher registry."
     easy-menu-define-key easy-menu-get-map easy-menu-name-match
     ;; Line motion no longer warms this provider; syntax scans still need it.
     buffer-base-buffer
+    ;; Prepare deletion's field-cache invalidation before the first help edit.
+    nelisp-buffer--shift-text-properties-on-delete
     easy-mmode-pretty-mode-name eldoc--supported-p
     emacs-keymap-builtins--description-events emacs-keymap-keymap-prompt
     emacs-load--artifact-source-char-at

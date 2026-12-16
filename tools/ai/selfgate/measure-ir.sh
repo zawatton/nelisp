@@ -14,6 +14,16 @@ for wanted in "$@"; do
     echo "measure-ir: unknown row $wanted" >&2; exit 2;
   }
 done
+for row in skn skjs; do
+  if { [ -z "$selected" ] || [[ " $selected " == *" $row "* ]]; } &&
+     awk -F '\t' -v row="$row" '$1==row {found=1} END {exit !found}' tools/ai/selfgate/ir-baseline.tsv; then
+    [ -n "${SELFGATE_DDSKK:-}" ] && [ -s "$SELFGATE_DDSKK/skk.elc" ] &&
+      [ -s "$SELFGATE_DDSKK/skk-autoloads.el" ] || {
+      echo "measure-ir: $row requires SELFGATE_DDSKK prepared by tools/ai/selfgate/stage-skn.sh" >&2
+      exit 2
+    }
+  fi
+done
 [[ $repeats =~ ^[1-9][0-9]*$ ]] || { echo "measure-ir: repeat-count must be a positive integer" >&2; exit 2; }
 cpus=${SELFGATE_CPUS:-0-3}
 taskset -pc "${cpus%%[,-]*}" "$BASHPID" >/dev/null
@@ -35,7 +45,7 @@ if [ -n "${NELISP_SCRATCH:-}" ]; then
   work=$(mktemp -d "${NELISP_SCRATCH%/}/irref.XXXX")
 else
   mkdir -p .lane-tmp
-  work=$(mktemp -d .lane-tmp/irref.XXXX)
+  work=$(mktemp -d "$PWD/.lane-tmp/irref.XXXX")
 fi
 export TMPDIR=$work
 export SELFGATE_FIXTURE_ROOT=$work
