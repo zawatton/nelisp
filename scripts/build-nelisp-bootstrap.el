@@ -852,6 +852,12 @@ Ordinary FXIR call-outs already reach bytecode in these members.")
      ;; Hot rest-argument hook dispatch stays on its FX body.  Compiling it
      ;; raises the search/replace row from 150m to 155m Ir per iteration.
      emacs-buffer-builtins--run-change-hook)
+    ("src/emacs-cc-fns-1.el"
+     ;; so-long scans large files through this lazily compiled FX body.
+     buffer-line-statistics)
+    ("src/emacs-fns.el"
+     ;; Preserve the native constant leaf in the initial terminal provider.
+     install-jobctrl-handlers)
     ("src/emacs-process.el"
      ;; Image preload installs this cell as call-process via its alias table.
      emacs-process-call-process)

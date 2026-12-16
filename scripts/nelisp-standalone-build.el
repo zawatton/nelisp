@@ -25151,43 +25151,92 @@ bytes are written into a fresh 8-byte buffer instead."
                     0))))
             (seq (bf_wrong_type_consp (wf_bytecode_w_view first scratch)) 1)))))
     (defun wf_bytecode_call_named (env mem sp argc name name_len)
-      (wf_bytecode_call_named_value env mem sp argc name name_len 0))
-    (defun wf_bytecode_call_named_value (env mem sp argc name name_len lisp_provider)
-      ;; Bytecode opcodes that correspond directly to built-in primitives
-      ;; resolve and call the native function through the same core path as
-      ;; ordinary bytecode calls (GNU's Bcall of a subr).  The argument list
-      ;; and the callee are WORDs built from the operand words; the apply
-      ;; path keeps them in its activation.  The result replaces the first
-      ;; operand word.
-      (let* ((first (- sp argc))
-             (arglist 3) (k argc) (sym (alloc-bytes 32 8)) (func 0) (rw 0))
+      ;; Keep the established primitive path for other opcodes. Arithmetic
+      ;; and substring select the argv gateway at their own call sites.
+      (let* ((first (- sp argc)) (arglist 3) (k argc)
+             (sym (alloc-bytes 32 8)) (func 0) (rw 0))
         (seq
          (while (> k 0)
            (seq (setq arglist
                       (wf_bytecode_w_cons2
-                       (heap-read-u64 (+ mem (* (+ first (- k 1)) 8)) 0) arglist))
+                       (ptr-read-u64 mem (* (+ first (- k 1)) 8)) arglist))
                 (setq k (- k 1))))
-         ;; The callee has no constant in a constants vector here (an opcode
-         ;; names a primitive), so its interned name is remembered instead of
-         ;; re-hashed on every call (`nl_alloc_symbol_cached').
          (nl_alloc_symbol_cached name name_len sym)
-         ;; Apply a source-owned Lisp provider only when the opcode table
-         ;; explicitly requests one; ordinary names use builtin tokens.
+         (let ((builtin-name (alloc-bytes 8 8))
+               (builtin-sym (alloc-bytes 32 8)))
+           (seq
+            (ptr-write-u64 builtin-name 0 31078196194145634)
+            (nl_alloc_symbol_cached builtin-name 7 builtin-sym)
+            (setq func (wf_bytecode_w_cons2 builtin-sym (wf_bytecode_w_cons2 sym 3)))))
+         (setq rw (nl_apply_function_w func arglist env 0))
+         (if (= rw 0) 1
+           (seq (ptr-write-u64 mem (* first 8) rw) 0)))))
+    (defun wf_bytecode_call_named_value (env mem sp argc name name_len lisp_provider)
+      ;; Arithmetic/substring name a primitive, not a mutable function cell
+      ;; (GNU Bplus, Bquo, Bsubstring). Reuse its argv entry before consing the
+      ;; slow path's argument list. Explicit Lisp providers still use APPLY.
+      (let* ((first (- sp argc)) (sym (alloc-bytes 32 8)))
+        (seq
+         (nl_alloc_symbol_cached name name_len sym)
          (if (= lisp_provider 1)
-             (setq func sym)
+             ;; Frozen Lisp providers (including buffer edit opcodes) do not
+             ;; attempt the primitive gateway. Keep their direct APPLY path.
+             (let* ((arglist 3) (k argc) (rw 0))
+               (seq
+                (while (> k 0)
+                  (seq (setq arglist
+                             (wf_bytecode_w_cons2
+                              (ptr-read-u64 mem (* (+ first (- k 1)) 8)) arglist))
+                       (setq k (- k 1))))
+                (setq rw (nl_apply_function_w sym arglist env 0))
+                (if (= rw 0) 1
+                  (seq (ptr-write-u64 mem (* first 8) rw) 0))))
            (let ((builtin-name (alloc-bytes 8 8))
-                 (builtin-sym (alloc-bytes 32 8)))
+                 (builtin-sym (alloc-bytes 32 8)) (func 0) (status 2))
              (seq
               (ptr-write-u64 builtin-name 0 31078196194145634)
               (nl_alloc_symbol_cached builtin-name 7 builtin-sym)
-              (setq func (wf_bytecode_w_cons2 builtin-sym (wf_bytecode_w_cons2 sym 3))))))
-         ;; Use the same evaluator boundary as the generic native gateway.
-         ;; Core symbol-cell operations (FSET and SYMBOL-FUNCTION, including
-         ;; nil/t) are not fully represented by the reader-only dispatcher.
-         (setq rw (nl_apply_function_w func arglist env 0))
-         (if (/= rw 0)
-             (seq (ptr-write-u64 (+ mem (* first 8)) 0 rw) 0)
-           1))))
+              (setq func (wf_bytecode_w_cons2 builtin-sym (wf_bytecode_w_cons2 sym 3)))
+              (setq status (wf_bytecode_opcode_argv env func sym mem first argc))
+              (if (/= status 2) status
+                (let* ((arglist 3) (k argc) (rw 0))
+                  (seq
+                   (while (> k 0)
+                     (seq (setq arglist
+                                (wf_bytecode_w_cons2
+                                 (ptr-read-u64 mem (* (+ first (- k 1)) 8)) arglist))
+                          (setq k (- k 1))))
+                   (setq rw (nl_apply_function_w func arglist env 0))
+                   (if (= rw 0) 1
+                     (seq (ptr-write-u64 mem (* first 8) rw) 0)))))))))))
+    (defun wf_bytecode_opcode_argv (env func sym mem first argc)
+      ;; Evaluator entry, minimal-native clause 2. The VM already roots argv;
+      ;; retain the descriptor across a possible Lisp callback and expose the
+      ;; same lazy N4 frame as Bcall. 2 declines without changing operands.
+      (if (or (> argc 255) (/= (logand (ptr-read-u64 env 112) 2097152) 0)) 2
+        (let* ((mark (nl_root_mark env)) (root (nl_root_frame env 1)))
+          (if (= root 0) (nl_cons_root_finish env mark 2)
+            (seq
+             (ptr-write-u64 root 0 func)
+             (if (< (ptr-read-u64 (data-addr nl_gc_until) 0) 0) (wf_bytecode_poll) 0)
+             (let* ((argv (+ mem (* first 8)))
+                    (frame (nl_n4_push_words env sym argv argc)))
+               (if (= frame 0) (nl_cons_root_finish env mark 2)
+                 (let* ((word
+                         (seq
+                          (nl_subr_canon_argv argv argc)
+                          (if (= (ptr-read-u64 (data-addr nl_prof_state) 8) env)
+                              (nl_prof_tier env 4) 0)
+                          (nl_apply_builtin_frame_w (ptr-read-u64 root 0) argv env argc))))
+                   (if (= word 2)
+                       (seq (nl_n4_finish_w 3 env 0 frame)
+                            (nl_cons_root_finish env mark 2))
+                     (seq
+                      (if (= word 0) 0 (ptr-write-u64 root 0 word))
+                      (setq word (nl_n4_finish_w word env 0 frame))
+                      (if (= word 0) (nl_cons_root_finish env mark 1)
+                        (seq (ptr-write-u64 argv 0 word)
+                             (nl_cons_root_finish env mark 0)))))))))))))
     ;; Existing evaluator/tagged-vector access (minimal-native clauses 1/2).
     ;; The VM operands already occupy precise root-stack slots. Retain the
     ;; checked primitive's mutation, persistence, and result-copy operations;
@@ -25481,7 +25530,7 @@ bytes are written into a fresh 8-byte buffer instead."
                  (ptr-write-u8 name 4 116) (ptr-write-u8 name 5 114)
                  (ptr-write-u8 name 6 105) (ptr-write-u8 name 7 110)
                  (ptr-write-u8 name 8 103)
-                 (wf_bytecode_call_named env mem sp 3 name 9))
+                 (wf_bytecode_call_named_value env mem sp 3 name 9 0))
           (if (= opcode 158)
               (seq (ptr-write-u8 name 0 97) (ptr-write-u8 name 1 115)
                    (ptr-write-u8 name 2 115) (ptr-write-u8 name 3 113)
@@ -28227,15 +28276,16 @@ bytes are written into a fresh 8-byte buffer instead."
               (wf_bytecode_call env mem (+ fi argc 1) argc cell leafdone)
             status))))
     (defun wf_bytecode_short_n3_entry_p (target argc)
-      ;; These short handlers have no Lisp callback. In particular,
-      ;; plist-get's third operand would allow a custom equality test.
+      ;; boundp/logand are covered by the immutable watcher-safe flag.
+      ;; Only the arity-limited cases remain: plist-get's third operand
+      ;; would allow a custom equality test.
       ;; Compare the installed entry so the operator can still be an alias.
       (let* ((entry (+ (data-addr nl_subr_argv_call) (ptr-read-u64 target 10))))
         (or ,@(mapcar (lambda (name)
                         `(= entry (data-addr
                                    ,(intern (format "nl_apply_builtin_frame_leaf_%d_w"
                                                     (nelisp-standalone--sid name))))))
-                      '("boundp" "logand" "alist-get"))
+                      '("alist-get"))
             (and (= argc 2)
                  (= entry (data-addr
                            ,(intern (format "nl_apply_builtin_frame_leaf_%d_w"
@@ -28251,16 +28301,25 @@ bytes are written into a fresh 8-byte buffer instead."
                      (mode (logand flags 3145728)))
                 (if (= mode 0) 0
                   (if (/= mode 1048576) 1
-                    ;; The short N3 entries retain their N4 frames. Other
-                    ;; entries keep the list path and its unwind handling.
-                    (if ,(if nelisp-standalone--callpath-disabled 0
-                           '(if (and (<= argc 3) (= (logand flags 4) 0))
-                                (= (wf_bytecode_short_n3_entry_p target argc) 1) 0))
-                        0
-                      (let* ((legacy (ptr-read-u64 (- target 6) 8))
-                             (name (nl_cons_car_word (nl_cons_cdr_word legacy))))
-                        (if (or (= (symbol-name-eq name "intern") 1)
-                                (= (symbol-name-eq name "intern-soft") 1)) 0 1))))))))
+                    ;; Bit 32 is fixed when the immutable Subr is installed:
+                    ;; its argv body does not assign Lisp variable cells.
+                    ;; No entry-name walk is added to unrelated Bcalls. The
+                    ;; existing short N3 cases retain their arity guards.
+                    ,(let ((intern-only
+                            '(let* ((legacy (ptr-read-u64 (- target 6) 8))
+                                    (name (nl_cons_car_word (nl_cons_cdr_word legacy))))
+                               (if (or (= (symbol-name-eq name "intern") 1)
+                                       (= (symbol-name-eq name "intern-soft") 1)) 0 1))))
+                       (if nelisp-standalone--callpath-disabled intern-only
+                         ;; Intern's existing watcher exception is in the
+                         ;; immutable flag too. Ordinary declined calls need
+                         ;; no legacy-name walk; preserve the debug exception.
+                         `(if (/= (logand flags 4) 0) ,intern-only
+                            (if (if (/= (logand (ptr-read-u8 target -2) 1) 0)
+                                    1
+                                  (if (<= argc 3)
+                                      (= (wf_bytecode_short_n3_entry_p target argc) 1) 0))
+                                0 1)))))))))
           2
         (let* ((entry (ptr-read-u64 target 10)))
           (if (= (nl_subr_argv_arity_p target entry argc) 0)
@@ -73530,7 +73589,8 @@ of `nelisp-standalone--subr-desc-defuns' (interp2)."
 (defun nelisp-standalone--subr-desc (name)
   "The packed descriptor of the Subr object for NAME, or nil: id+17 in bits 0-7,
 the minimum argument count in 8-15, the maximum (127 = many) in 16-23 and, in bit
-24, the leaf flag (ids below 112 run no Lisp and hold no safepoint).  Bits 25-54
+24, the watcher-safe argv flag (no native writes to Lisp variable cells).
+This replaces the former unused leaf hint; bits 25-54
 hold the interpreter's descriptor (`nelisp-standalone--interp-desc'), 0 for none;
 a name with only that part (a `nl_subr_desc' primitive without a directcall id) has
 0 in bits 0-7, which `nl_directcall_id' answers as no primitive.  A builtin with
@@ -73550,13 +73610,21 @@ arity metadata."
                        (logior (ash (nth 1 arity) 8)
                                (ash (if (eq (nth 2 arity) 'many) 127 (nth 2 arity)) 16)))))
          (direct (and spec shape
-                      (logior (+ (cadr spec) 17) shape
-                              (if (< (cadr spec) 112) (ash 1 24) 0))))
+                      (logior (+ (cadr spec) 17) shape)))
          (interp (if (or direct (assoc name nelisp-standalone--eval-prims))
                      (nelisp-standalone--interp-desc name)
                    0)))
     (cond ((and (not direct) (not shape) (= interp 0)) nil)
-          (t (logior (or direct shape 0) (ash interp 25))))))
+          (t (logior (or direct shape 0) (ash interp 25)
+                     ;; Reuse the unused leaf-hint bit below the interpreter
+                     ;; descriptor. Existing argv callouts retain N4 roots and
+                     ;; callback frames. Variable setters and optional custom
+                     ;; tests still need the original watcher-aware route.
+                     (if (member name '("car" "+" "-" "*" "/" "1+" "1-"
+                                        "=" "<" ">" "<=" ">=" "max" "min" "%"
+                                        "substring" "string-bytes" "boundp" "logand"
+                                        "intern" "intern-soft"))
+                         (ash 1 24) 0))))))
 
 (defun nelisp-standalone--directcall-defuns ()
   "Private validated argv entries for existing primitives, with no public objects.
