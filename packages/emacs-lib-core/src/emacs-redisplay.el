@@ -8293,6 +8293,75 @@ A `line-prefix' property at END leaves source-less prefix glyphs in it."
            (setq column (1+ column)))
          empty)))
 
+;; Folded viewports are tokenized in one pass, so they leave no per-line
+;; token cache.  This snapshot records the rendering properties of their
+;; visible source lines instead, for the silent-edit confinement check.
+(defun emacs-redisplay--fold-line-spans (buffer start end overlays)
+  "Return confinement entries for the visible source of BUFFER's START..END.
+Every source line outside invisible overlays, cut at their edges, yields
+one entry ((FROM TEXT SPANS)); each hidden run yields ((FROM :hidden
+LENGTH)), whose text draws nothing while the overlays only move.  Entries
+are in buffer order and cover START..END."
+  (let ((hidden nil) (out nil))
+    (with-current-buffer buffer
+      (dolist (overlay overlays)
+        (let ((value (emacs-redisplay--ovly-prop overlay 'invisible))
+              (bounds (emacs-redisplay--ovly-bounds overlay)))
+          (when (and value bounds (invisible-p value))
+            (push bounds hidden))))
+      (setq hidden (sort hidden (lambda (a b) (< (car a) (car b)))))
+      (let ((pos start))
+        (dolist (range (append hidden (list (cons end end))))
+          (let ((stop (min end (max pos (car range)))))
+            (while (< pos stop)
+              (let ((to (or (save-excursion
+                              (goto-char pos)
+                              (search-forward "\n" stop t))
+                            stop)))
+                (push (list (list pos (buffer-substring-no-properties pos to)
+                                  (emacs-redisplay--source-property-spans
+                                   buffer pos to)))
+                      out)
+                (setq pos to)))
+            (let ((hidden-end (min end (cdr range))))
+              (when (< pos hidden-end)
+                (push (list (list pos :hidden (- hidden-end pos))) out)
+                (setq pos hidden-end)))))))
+    (nreverse out)))
+
+(defun emacs-redisplay--confinement-entry-end (key)
+  "Return the end of confinement entry KEY, or nil when it is malformed."
+  (let ((from (car-safe key)) (text (nth 1 key)))
+    (and (integerp from)
+         (cond ((stringp text) (+ from (length text)))
+               ((and (eq text :hidden) (integerp (nth 2 key)))
+                (+ from (nth 2 key)))))))
+
+(defun emacs-redisplay--fold-line-spans-outside-edit (entries start end delta)
+  "Keep fold snapshot ENTRIES outside the edited START..END, shifted by DELTA.
+START..END is the current range; entries before START stay and entries
+from the old end on move by DELTA."
+  (let ((old-end (- end delta)) (out nil))
+    (dolist (entry entries)
+      (let* ((key (car entry)) (from (car key))
+             (to (emacs-redisplay--confinement-entry-end key)))
+        (cond ((null to))
+              ((<= to start) (push entry out))
+              ((>= from old-end)
+               (push (list (cons (+ from delta) (cdr key))) out)))))
+    (nreverse out)))
+
+(defun emacs-redisplay--confinement-lines (window tick)
+  "Return the source-line entries describing WINDOW's rows built at TICK.
+A folded viewport's snapshot wins over the token cache; one recorded at
+another buffer tick is stale, so nothing is returned and the caller
+rebuilds."
+  (let ((fold (emacs-window-window-parameter
+               window 'emacs-redisplay-fold-line-spans)))
+    (if (eq (car-safe fold) :fold)
+        (and (eql (car-safe (cdr fold)) tick) (cddr fold))
+      (emacs-window-window-parameter window 'emacs-redisplay-token-cache))))
+
 (defun emacs-redisplay--visible-insert-silent-region (buffer old-fp new-fp)
   "Return BUFFER's edit record when a hook moved its tick past the insert.
 A hook such as an `org-indent-mode' prefix refresh can change text
@@ -8386,8 +8455,8 @@ property outside the rebuilt row changed."
                           (<= (aref silent 3) new-row-end)
                           (emacs-redisplay--edit-properties-confined-p
                            buffer matrix silent row-start new-row-end
-                           (emacs-window-window-parameter
-                            window 'emacs-redisplay-token-cache)))))
+                           (emacs-redisplay--confinement-lines
+                            window (aref old-fp 5))))))
         (let* ((numbers
                 (emacs-redisplay--ml-local 'display-line-numbers buffer nil))
                (margin (if numbers
@@ -8477,6 +8546,16 @@ property outside the rebuilt row changed."
                 (emacs-redisplay--refresh-cursor-only-lines
                  matrix window buffer width height line-spans))
               (aset new-fp 23 line-spans)
+              (let ((fold (emacs-window-window-parameter
+                           window 'emacs-redisplay-fold-line-spans)))
+                (when (eq (car-safe fold) :fold)
+                  (emacs-window-set-window-parameter
+                   window 'emacs-redisplay-fold-line-spans
+                   (and (eql (cadr fold) (aref old-fp 5))
+                        (cons :fold
+                              (cons (aref new-fp 5)
+                                    (emacs-redisplay--fold-line-spans-outside-edit
+                                     (cddr fold) old-point new-point 1)))))))
               (when silent
                 ;; Keep later cached lines at their new positions so the
                 ;; next silent insert can verify them again.
@@ -11150,8 +11229,8 @@ are unchanged."
              (let* ((key (car-safe entry))
                     (line-start (and (consp key) (car key)))
                     (text (and (consp key) (nth 1 key)))
-                    (line-end (and (integerp line-start) (stringp text)
-                                   (+ line-start (length text))))
+                    (line-end (and (consp key)
+                                   (emacs-redisplay--confinement-entry-end key)))
                     (shift (and line-end
                                 (cond ((<= line-end old-start) 0)
                                       ((>= line-start old-end) delta)))))
@@ -11161,14 +11240,18 @@ are unchanged."
                    (when (or (<= to start) (>= from end))
                      ;; A cache left behind by an earlier edit names stale
                      ;; positions; its text then differs at the shifted place.
-                     (unless (and (with-current-buffer buffer
-                                    (and (<= (point-min) from) (<= to (point-max))
-                                         (string= text
-                                                  (buffer-substring-no-properties
-                                                   from to))))
-                                  (equal (nth 2 key)
-                                         (emacs-redisplay--source-property-spans
-                                          buffer from to)))
+                     ;; A folded run draws nothing; the overlay snapshot
+                     ;; proves that its overlays only moved with the edit.
+                     (unless (or (eq text :hidden)
+                                 (and (with-current-buffer buffer
+                                        (and (<= (point-min) from)
+                                             (<= to (point-max))
+                                             (string= text
+                                                      (buffer-substring-no-properties
+                                                       from to))))
+                                      (equal (nth 2 key)
+                                             (emacs-redisplay--source-property-spans
+                                              buffer from to))))
                        (throw 'changed nil))
                      (push (cons from to) verified))))))
            ;; Cache entries are in buffer order, so VERIFIED is descending.
@@ -11841,6 +11924,8 @@ newlines may merge source lines.  Cache lifetime is one window's viewport."
                      (emacs-redisplay--trace-source-build-time 6
                        (emacs-redisplay--plain-source-p
                         buffer start end overlays emacs-redisplay--xcb-window-p)))))
+  ;; Only the folded token walk below leaves a fold snapshot behind.
+  (emacs-window-set-window-parameter window 'emacs-redisplay-fold-line-spans nil)
   (if (not plain)
       (progn
         (emacs-window-set-window-parameter window 'emacs-redisplay-source-cache nil)
@@ -11864,8 +11949,16 @@ newlines may merge source lines.  Cache lifetime is one window's viewport."
                                   buffer overlays)
                                  (emacs-redisplay--folded-overlay-sweep-p
                                   buffer overlays))
-                             (emacs-redisplay--display-tokens
-                              text start buffer overlays)
+                             (progn
+                               (emacs-window-set-window-parameter
+                                window 'emacs-redisplay-fold-line-spans
+                                (cons :fold
+                                      (cons (with-current-buffer buffer
+                                              (buffer-modified-tick))
+                                            (emacs-redisplay--fold-line-spans
+                                             buffer start end overlays))))
+                               (emacs-redisplay--display-tokens
+                                text start buffer overlays))
                            (emacs-redisplay--cached-display-tokens
                             window text start end width buffer overlays))))
                (rows (emacs-redisplay--trace-source-build-time 5
@@ -12695,8 +12788,8 @@ one lazy position shift. The viewport end remains a simple source shift."
           (when (and range
                      (emacs-redisplay--edit-properties-confined-p
                       buffer matrix region (car range) (cdr range)
-                      (emacs-window-window-parameter
-                       window 'emacs-redisplay-token-cache)))
+                      (emacs-redisplay--confinement-lines
+                       window (aref old-fp 5))))
             (aset region 6 (aref new-fp 5)))))
       (unless (and (vectorp region) (= (length region) 14)
                    (not (aref region 11))
@@ -12815,6 +12908,7 @@ one lazy position shift. The viewport end remains a simple source shift."
                (overlays (and buffer
                               (emacs-redisplay--overlays-in start end buffer)))
                (old-row-indices nil) (new-entries nil) (partial-text nil)
+               (prior-fold nil)
                (point (if (and (eq window (emacs-window-selected-window))
                                (eq buffer (emacs-window-window-buffer window)))
                           (aref new-fp 2) (aref new-fp 7)))
@@ -12910,6 +13004,8 @@ one lazy position shift. The viewport end remains a simple source shift."
           ;; a bounded source builder owns only its normal line-cache list.
           (emacs-window-set-window-parameter
            window 'emacs-redisplay-source-cache nil)
+          (setq prior-fold (emacs-window-window-parameter
+                            window 'emacs-redisplay-fold-line-spans))
           (setq partial-text (emacs-redisplay--buffer-substring buffer start end)
                 bidi-enabled (emacs-redisplay--buffer-bidi-reordering-enabled-p buffer))
           (let* ((emacs-redisplay--source-paragraph-direction-hint
@@ -12947,6 +13043,21 @@ one lazy position shift. The viewport end remains a simple source shift."
               (emacs-window-set-window-parameter
                window 'emacs-redisplay-token-cache
                (append partial-cache prior-cache))))
+          ;; A folded viewport's snapshot is rebuilt for the slice from the
+          ;; current source and keeps its shifted entries elsewhere.
+          (when (eq (car-safe prior-fold) :fold)
+            (emacs-window-set-window-parameter
+             window 'emacs-redisplay-fold-line-spans
+             (if (eql (cadr prior-fold) (aref old-fp 5))
+                 (cons :fold
+                       (cons (aref new-fp 5)
+                             (sort (append
+                                    (emacs-redisplay--fold-line-spans
+                                     buffer start end overlays)
+                                    (emacs-redisplay--fold-line-spans-outside-edit
+                                     (cddr prior-fold) start end delta))
+                                   (lambda (a b) (< (caar a) (caar b))))))
+               (list :fold nil))))
           ;; A slice ending at a physical line start also emits the next
           ;; line's empty token row.  That boundary row belongs to the suffix.
           (when (and (< end (with-current-buffer buffer (point-max)))
