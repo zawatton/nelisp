@@ -5,8 +5,10 @@
   (with-temp-buffer
     (insert-file-contents
      (expand-file-name "vendor/emacs-lisp/simple.el" (getenv "NELISP_HOME")))
+    (pcf-ir-request 0)
     (dotimes (_ n)
       (setq selfgate-sink (buffer-line-statistics)))
+    (pcf-ir-request 1)
     (when (> n 0)
       ;; Check the fixture and the result independently of the implementation.
       (goto-char (point-min))

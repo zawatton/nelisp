@@ -37,6 +37,9 @@ else
   mkdir -p .lane-tmp
   work=$(mktemp -d .lane-tmp/irref.XXXX)
 fi
+# Dired and process rows change default-directory before making temp files.
+# A relative TMPDIR would then be interpreted inside the fixture directory.
+work=$(cd "$work" && pwd)
 export TMPDIR=$work
 export SELFGATE_FIXTURE_ROOT=$work
 unset PADLAYOUT SELFGATE_PMC_PARENT_ONLY PCF_CLIENT
