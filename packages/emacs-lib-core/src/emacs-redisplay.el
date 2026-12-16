@@ -11257,11 +11257,16 @@ are unchanged."
            ;; Cache entries are in buffer order, so VERIFIED is descending.
            ;; Rows ascend too; walk both once instead of rescanning VERIFIED
            ;; for every row.  A row that moves backwards restarts the walk.
+           ;; The row starting at END lies outside the rebuilt range, and a
+           ;; line ending where a row starts does not cover it: the entry of
+           ;; a line edited earlier is dropped, so that row must fail here.
+           ;; Only the empty row at the buffer end has no source line.
            (let* ((rows (emacs-redisplay-glyph-matrix-rows matrix))
                   (count (length rows))
                   (lines (nreverse verified))
                   (tail lines)
                   (previous nil)
+                  (buffer-end (with-current-buffer buffer (point-max)))
                   (index 0))
              (while (< index count)
                (let* ((row (aref rows index))
@@ -11270,11 +11275,12 @@ are unchanged."
                                      (if (>= row-start old-end)
                                          (+ row-start delta)
                                        row-start))))
-                 (when (and position (or (< position start) (> position end)))
+                 (when (and position (or (< position start) (>= position end))
+                            (< position buffer-end))
                    (when (and previous (< position previous))
                      (setq tail lines))
                    (setq previous position)
-                   (while (and tail (< (cdr (car tail)) position))
+                   (while (and tail (<= (cdr (car tail)) position))
                      (setq tail (cdr tail)))
                    (unless (and tail (>= position (car (car tail))))
                      (throw 'changed nil))))
