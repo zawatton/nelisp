@@ -204,7 +204,25 @@ CHAIN_SETUP = r'''
 (signal-test-assert (= (syscall-direct 13 11 previous-action 0 8 0 0) 0))
 '''
 
-EXPECTED_ENTRIES = {"chain-previous": 1, "native": 2, "raw": 1, "bulk": 2, "outside": 1,
+CASES["gc-write-api"] = r'''
+(nelisp-write-tracker-protect track)
+(nelisp-write-tracker-mark-dirty track (+ p 4095) 2)
+(signal-test-assert (nelisp-write-tracker-dirty-p track 0))
+(signal-test-assert (nelisp-write-tracker-dirty-p track 1))
+(signal-test-assert (= (nelisp-write-tracker-find-next-set track 0) 0))
+(signal-test-assert (= (nelisp-write-tracker-find-next-set track 1) 1))
+(signal-test-assert (not (nelisp-write-tracker-find-next-set track 2)))
+(nelisp-write-tracker-unprotect-for-writer track p 8192)
+(ptr-write-u64 p 0 12) (ptr-write-u64 p 4096 34)
+(signal-test-assert (= (ptr-read-u64 state 88) 0))
+(signal-test-assert (nelisp-write-tracker-dirty-p track 1))
+(nelisp-write-tracker-mark-all-dirty track)
+(signal-test-assert (= (nelisp-write-tracker-find-next-set track 63) 63))
+(signal-test-assert (= (nelisp-write-tracker-find-next-set track 64) 64))
+(signal-test-assert (not (nelisp-write-tracker-find-next-set track 65)))
+'''
+
+EXPECTED_ENTRIES = {"gc-write-api": 0, "chain-previous": 1, "native": 2, "raw": 1, "bulk": 2, "outside": 1,
                     "recursive": 2, "read-efault": 1, "epochs": 2}
 
 

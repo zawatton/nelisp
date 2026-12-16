@@ -137,6 +137,68 @@ Call `nelisp-write-tracker-close' explicitly; GC must not finalize this object."
   (/= (logand (ptr-read-u64 (plist-get tracker :bitmap) (* (/ page-index 64) 8))
              (ash 1 (% page-index 64))) 0))
 
+(defun nelisp-write-tracker--range (tracker start bytes)
+  "Validate byte range and return its half-open page-index interval."
+  (nelisp-write-tracker--owner tracker)
+  (let ((base (plist-get tracker :start)))
+    (unless (and (integerp start) (integerp bytes) (>= bytes 0)
+                 (>= start base) (<= (+ start bytes) (+ base (plist-get tracker :bytes))))
+      (error "write-tracker writer range outside registration"))
+    (cons (/ (- start base) 4096)
+          (if (= bytes 0) (/ (- start base) 4096)
+            (/ (+ (- start base) bytes 4095) 4096)))))
+
+;;;###autoload
+(defun nelisp-write-tracker-mark-dirty (tracker start bytes)
+  "Conservatively mark pages intersecting START/BYTES, without changing protection.
+Owner thread only; all writers must be quiescent during bitmap API operations."
+  (let* ((range (nelisp-write-tracker--range tracker start bytes))
+         (index (car range)) (bitmap (plist-get tracker :bitmap)))
+    (while (< index (cdr range))
+      (let ((offset (* (/ index 64) 8)))
+        (ptr-write-u64 bitmap offset
+                       (logior (ptr-read-u64 bitmap offset) (ash 1 (% index 64)))))
+      (setq index (1+ index)))))
+
+;;;###autoload
+(defun nelisp-write-tracker-mark-all-dirty (tracker)
+  "Mark the entire registered range dirty (padding is ignored by the iterator)."
+  (nelisp-write-tracker--owner tracker)
+  (let ((offset 0))
+    (while (< offset (* 8 (/ (+ (/ (plist-get tracker :bytes) 4096) 63) 64)))
+      (ptr-write-u64 (plist-get tracker :bitmap) offset -1)
+      (setq offset (+ offset 8)))))
+
+;;;###autoload
+(defun nelisp-write-tracker-find-next-set (tracker from)
+  "Return the next dirty page index at or after FROM, or nil.
+Read whole bitmap words to skip clean spans; never return padding bits."
+  (nelisp-write-tracker--owner tracker)
+  (let ((pages (/ (plist-get tracker :bytes) 4096)) (index from) (found nil))
+    (unless (and (integerp from) (>= from 0) (<= from pages))
+      (error "write-tracker iterator outside range"))
+    (while (and (< index pages) (not found))
+      (let* ((bit (% index 64))
+             (word (logand (ptr-read-u64 (plist-get tracker :bitmap) (* (/ index 64) 8))
+                           (ash -1 bit))))
+        (if (= word 0)
+            (setq index (* (1+ (/ index 64)) 64))
+          (while (= (logand word (ash 1 bit)) 0) (setq bit (1+ bit)))
+          (setq index (+ (* (/ index 64) 64) bit))
+          (when (< index pages) (setq found index)))))
+    found))
+
+;;;###autoload
+(defun nelisp-write-tracker-unprotect-for-writer (tracker start bytes)
+  "Make START/BYTES writable, preserving all dirty bits.
+Use mark-dirty BEFORE writes that must be tracked. For GC-private writes,
+keep mark/forwarding state outside the tracked image. Re-protect before
+resuming mutators; bitmap operations and protection changes require quiescence."
+  (let ((range (nelisp-write-tracker--range tracker start bytes)))
+    (when (< (car range) (cdr range))
+      (nelisp-write-tracker--sys 10 (+ (plist-get tracker :start) (* (car range) 4096))
+                                (* (- (cdr range) (car range)) 4096) 3 0 0 0))))
+
 ;;;###autoload
 (defun nelisp-write-tracker-clear-reprotect (tracker)
   "Clear dirty bits and begin a new read-only epoch on the owner thread.

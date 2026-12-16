@@ -290,3 +290,13 @@ The focused regeneration plus eight child checks took 1.103 s in
 this lane; the required formal two-pass build took 1285.2 s.
 An installed tracker retains its existing RX mapping. Close it before replacing
 code constants; regeneration affects only a subsequent registration.
+
+## GC writer protocol (API only)
+
+The owner can `nelisp-write-tracker-mark-dirty` a byte range or
+`nelisp-write-tracker-mark-all-dirty`. `nelisp-write-tracker-find-next-set`
+scans bitmap words starting at an inclusive page index and returns nil at end.
+`nelisp-write-tracker-unprotect-for-writer` preserves the bitmap. The caller
+must mark tracked writes before releasing protection, and re-protect before
+mutators resume. All these operations require quiescent writers. Mark and
+forwarding metadata should live outside image pages. No GC code uses this API yet.
