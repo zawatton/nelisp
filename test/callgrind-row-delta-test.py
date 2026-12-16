@@ -49,6 +49,16 @@ fn=(3) 0x0000000000402000'2
         with self.assertRaisesRegex(ValueError, 'self Ir sum differs'):
             delta.profile(self.path, self.binary)
 
+    def test_instruction_positions_include_absolute_hex_addresses(self):
+        self.path.write_text('events: Ir\npositions: instr line\nsummary: 19\n'
+                             'fn=(1) 0x0000000000402000\n0x402000 0 10\n'
+                             'cfn=(2) small\ncalls=1 0x403000 0\n+4 * 3\n'
+                             'fn=(2)\n0x403000 0 3\n'
+                             "fn=(3) 0x0000000000402000'2\n0x402000 0 6\n")
+        total, result = delta.profile(self.path, self.binary)
+        self.assertEqual(total, 19)
+        self.assertEqual(dict(result), {'nc_42': [16, 19], 'small': [3, 3]})
+
     def test_absolute_order_keeps_a_disappearing_native_owner(self):
         base = delta.collections.defaultdict(lambda: [0, 0], {'FX:replace-match': [10, 100]})
         candidate = delta.collections.defaultdict(lambda: [0, 0], {'VM:call': [30, 50]})
