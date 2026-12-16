@@ -24,16 +24,16 @@
 (defun w2s--has (x form)
   (or (equal x form) (and (consp form) (or (w2s--has x (car form)) (w2s--has x (cdr form))))))
 
-(ert-deftest w2s-descriptor-packs-id-arity-and-leaf-flag ()
+(ert-deftest w2s-descriptor-packs-id-arity-and-watcher-flag ()
   (let ((car-d (nelisp-standalone--subr-desc "car"))
         (list-d (nelisp-standalone--subr-desc "list")))
     (should (= (logand car-d 255) (+ 1 17)))
     (should (= (logand (ash car-d -8) 255) 1))
     (should (= (logand (ash car-d -16) 255) 1))
-    (should (= (logand (ash car-d -24) 1) 1))         ; leaf
+    (should (= (logand (ash car-d -24) 1) 1))         ; watcher-safe
     (should (= (logand list-d 255) (+ 114 17)))
     (should (= (logand (ash list-d -16) 255) 127))    ; many
-    (should (= (logand (ash list-d -24) 1) 0))        ; allocating
+    (should (= (logand (ash list-d -24) 1) 0))        ; not marked
     ;; interp2: bits 25-54 hold the interpreter's descriptor.  A primitive of the
     ;; interpreter table with no directcall id has 0 in bits 0-7 (no id), and a
     ;; name in neither table has no descriptor at all.

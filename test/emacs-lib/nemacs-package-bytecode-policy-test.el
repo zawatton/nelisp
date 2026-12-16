@@ -29,7 +29,7 @@
                           (insert-file-contents
                            (expand-file-name (concat "packages/emacs-lib-core/src/" member)
                                              nemacs-package-bytecode-policy--root))
-                          (re-search-forward (concat "^(defun " (regexp-quote (symbol-name name)) " "))
+                          (re-search-forward (concat "^[ \t]*(defun " (regexp-quote (symbol-name name)) " "))
                           (goto-char (match-beginning 0))
                           (read (current-buffer)))))
               (prin1 body (current-buffer)))
@@ -39,6 +39,11 @@
           (load elc nil t t)
           (should-not (byte-code-function-p (symbol-function name)))
           (should (byte-code-function-p (symbol-function other)))
+          (when (eq name 'buffer-line-statistics)
+            (with-temp-buffer
+              (insert "a\nbb\n")
+              (narrow-to-region 1 2)
+              (should (equal (buffer-line-statistics) '(2 2 1.5)))))
           (when (eq name 'files--current-column)
             (with-temp-buffer
               (insert "alpha beta\n")
@@ -69,5 +74,13 @@
 (ert-deftest nemacs-package-bytecode-policy/change-hook-provider-keeps-source ()
   (nemacs-package-bytecode-policy--assert-source-provider
    'emacs-buffer-builtins--run-change-hook "emacs-buffer-builtins.el"))
+
+(ert-deftest nemacs-package-bytecode-policy/statistics-provider-keeps-source ()
+  (nemacs-package-bytecode-policy--assert-source-provider
+   'buffer-line-statistics "emacs-cc-fns-1.el"))
+
+(ert-deftest nemacs-package-bytecode-policy/jobctrl-provider-keeps-source ()
+  (nemacs-package-bytecode-policy--assert-source-provider
+   'install-jobctrl-handlers "emacs-fns.el"))
 
 (provide 'nemacs-package-bytecode-policy-test)
