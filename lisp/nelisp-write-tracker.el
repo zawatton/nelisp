@@ -217,6 +217,30 @@ resuming mutators; bitmap operations and protection changes require quiescence."
                                 (* (- (cdr range) (car range)) 4096) 3 0 0 0)
       (plist-put tracker :released (cons range (plist-get tracker :released))))))
 
+;;;###autoload
+(defun nelisp-write-tracker-prepare-kernel-write (tracker destination bytes)
+  "Pre-dirty and release tracked destination pages before a kernel writer.
+Intersect with the registered range, allowing syscalls to report EFAULT for
+untracked addresses. Conservatively retain bits for the ENTIRE request even
+on an error or short write. Owner thread, with all writers quiescent."
+  (nelisp-write-tracker--owner tracker)
+  (unless (and (integerp destination) (>= destination 0)
+               (integerp bytes) (>= bytes 0) (< (+ destination bytes) (ash 1 47)))
+    (error "write-tracker invalid kernel destination"))
+  (let ((start (max destination (plist-get tracker :start)))
+        (end (min (+ destination bytes) (+ (plist-get tracker :start) (plist-get tracker :bytes)))))
+    (when (< start end)
+      (nelisp-write-tracker-mark-dirty tracker start (- end start))
+      (nelisp-write-tracker-unprotect-for-writer tracker start (- end start)))))
+
+;;;###autoload
+(defun nelisp-write-tracker-read (tracker fd destination bytes)
+  "Read FD into DESTINATION safely, returning the raw count or negative errno.
+Other read-style wrappers must call prepare-kernel-write before entering the
+kernel, since kernel copies do not fault through the user signal handler."
+  (nelisp-write-tracker-prepare-kernel-write tracker destination bytes)
+  (syscall-direct 0 fd destination bytes 0 0 0))
+
 (defun nelisp-write-tracker-clear-reprotect (tracker)
   "Re-protect released pages and clear bits for a new epoch, with quiescent writers.
 Clean protected spans are untouched, bounding VMA splitting to the current

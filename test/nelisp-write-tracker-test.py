@@ -283,7 +283,26 @@ CASES["vma-stress"] = r'''
  (setq epoch-index (1+ epoch-index)))
 '''
 
-EXPECTED_ENTRIES = {"vma-stress": 196608, "enomem": 1, "sparse-epochs": 34, "gc-write-api": 0, "chain-previous": 1, "native": 2, "raw": 1, "bulk": 2, "outside": 1,
+CASES["kernel-write"] = r'''
+(setq pipe-fds (alloc-bytes 8 8))
+(signal-test-assert (= (syscall-direct 22 pipe-fds 0 0 0 0 0) 0))
+(setq read-fd (ptr-read-u32 pipe-fds 0))
+(setq write-fd (ptr-read-u32 pipe-fds 4))
+(setq data (alloc-bytes 8 8)) (ptr-write-u64 data 0 1234)
+(signal-test-assert (= (syscall-direct 1 write-fd data 4 0 0 0) 4))
+(syscall-direct 3 write-fd 0 0 0 0 0)
+(nelisp-write-tracker-protect track)
+(signal-test-assert (= (nelisp-write-tracker-read track read-fd 1 8) -14))
+(signal-test-assert (not (nelisp-write-tracker-dirty-p track 0)))
+(signal-test-assert (= (nelisp-write-tracker-read track read-fd p 8192) 4))
+(signal-test-assert (= (ptr-read-u32 p 0) 1234))
+(signal-test-assert (nelisp-write-tracker-dirty-p track 0))
+(signal-test-assert (nelisp-write-tracker-dirty-p track 1))
+(signal-test-assert (not (nelisp-write-tracker-dirty-p track 2)))
+(syscall-direct 3 read-fd 0 0 0 0 0)
+'''
+
+EXPECTED_ENTRIES = {"kernel-write": 0, "vma-stress": 196608, "enomem": 1, "sparse-epochs": 34, "gc-write-api": 0, "chain-previous": 1, "native": 2, "raw": 1, "bulk": 2, "outside": 1,
                     "recursive": 2, "read-efault": 1, "epochs": 2}
 
 

@@ -300,3 +300,17 @@ scans bitmap words starting at an inclusive page index and returns nil at end.
 must mark tracked writes before releasing protection, and re-protect before
 mutators resume. All these operations require quiescent writers. Mark and
 forwarding metadata should live outside image pages. No GC code uses this API yet.
+
+## Bounded epochs and kernel writers
+
+Epoch reset protects dirty runs only, plus explicit GC-private released spans;
+clean protected spans stay untouched. ENOMEM while changing protection sets a
+logical all-dirty flag, restores the entire range RW and permanently disarms
+tracking. Iteration honors this flag; the caller must close and register again.
+Offset 104 is a test-only ENOMEM injection; production leaves it zero.
+
+Kernel copies bypass SIGSEGV delivery. Call `nelisp-write-tracker-prepare-kernel-write`
+before any read-style syscall, or use `nelisp-write-tracker-read`. The helper
+pre-dirties and unprotects the intersection of the requested destination with
+the registered range. Bits remain conservative on EFAULT and short reads;
+untracked invalid destinations retain the kernel's raw error behavior.
