@@ -128,4 +128,18 @@
   (let ((nelisp-write-tracker--handler-code '(195)))
     (should-error (nelisp-write-tracker-validate-code))))
 
+(ert-deftest nelisp-signal/failed-unprotect-close-is-conservative ()
+  (require 'nelisp-write-tracker)
+  (let* ((tracker '(:state 100)) (nelisp-write-tracker--current tracker)
+         (armed 1) (all-dirty 0))
+    (cl-letf (((symbol-function 'nelisp-write-tracker--owner) (lambda (_) t))
+              ((symbol-function 'nelisp-write-tracker--writable) (lambda (_) (error "mprotect failed")))
+              ((symbol-function 'ptr-write-u64)
+               (lambda (_ offset value)
+                 (cond ((= offset 56) (setq armed value))
+                       ((= offset 112) (setq all-dirty value))))))
+      (should-error (nelisp-write-tracker-close tracker))
+      (should (= armed 0)) (should (= all-dirty 1))
+      (should (eq tracker nelisp-write-tracker--current)))))
+
 (provide 'nelisp-signal-compiler-test)

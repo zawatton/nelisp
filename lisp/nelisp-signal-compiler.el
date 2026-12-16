@@ -41,7 +41,8 @@ LOCALS is the lexical scope.  No macro expansion or general Lisp call is legal."
                                  (logand . 2) (logior . 2) (shl . 2) (sar . 2)
                                  (= . 2) (< . 2) (>= . 2)
                                  (ptr-read-u64 . 2) (ptr-read-u32 . 2)
-                                 (ptr-write-u64 . 3) (atomic-or-u64 . 2) (atomic-fetch-add . 2))))))
+                                 (ptr-write-u64 . 3) (atomic-or-u64 . 2) (atomic-fetch-add . 2)
+                                 (unprotect-bitmap-range . 3))))))
       (cond
        ((eq op 'seq) (unless args (error "Empty signal seq")))
        ((eq op 'syscall-direct)
@@ -89,17 +90,41 @@ closed. Direct branches must target an instruction within the byte slice."
     count))
 
 (defun nelisp-signal-compiler--lower (form)
-  "Lower the one signal-only atomic OR to an inline CAS retry loop.
-This introduces no reader primitive and admits no caller-supplied loop."
-  (if (not (consp form)) form
-    (if (eq (car form) 'atomic-or-u64)
-        (let ((ptr (make-symbol "ptr")) (bits (make-symbol "bits"))
-              (old (make-symbol "old")) (done (make-symbol "done")))
-          `(let* ((,ptr ,(cadr form)) (,bits ,(caddr form)) (,old 0) (,done 0))
-             (seq (while (= ,done 0)
-                    (seq (setq ,old (ptr-read-u64 ,ptr 0))
-                         (setq ,done (atomic-compare-exchange ,ptr ,old (logior ,old ,bits))))) 0)))
-      (mapcar #'nelisp-signal-compiler--lower form))))
+  "Lower signal-only atomic OR and bounded ownership release to inline code.
+No reader primitive or caller-supplied loop is admitted."
+  (cond
+   ((not (consp form)) form)
+   ((eq (car form) 'atomic-or-u64)
+    (let ((ptr (make-symbol "ptr")) (bits (make-symbol "bits"))
+          (old (make-symbol "old")) (done (make-symbol "done")))
+      `(let* ((,ptr ,(cadr form)) (,bits ,(caddr form)) (,old 0) (,done 0))
+         (seq (while (= ,done 0)
+                (seq (setq ,old (ptr-read-u64 ,ptr 0))
+                     (setq ,done (atomic-compare-exchange ,ptr ,old (logior ,old ,bits))))) 0))))
+   ((eq (car form) 'unprotect-bitmap-range)
+    (let ((base (make-symbol "base")) (limit (make-symbol "limit"))
+          (bits (make-symbol "bits")) (index (make-symbol "index"))
+          (pages (make-symbol "pages")) (first (make-symbol "first"))
+          (owned (make-symbol "owned")) (rc (make-symbol "rc")) (tmp (make-symbol "tmp")))
+      `(let* ((,base ,(nth 1 form)) (,limit ,(nth 2 form)) (,bits ,(nth 3 form))
+              (,index 0) (,pages (sar (- ,limit ,base) 12))
+              (,first -1) (,owned 0) (,rc 0) (,tmp 0))
+         (seq
+          ;; The sentinel closes the final run. This loop is bounded by
+          ;; the validated registered page count, not arbitrary handler input.
+          (while (< ,index (+ ,pages 1))
+            (seq
+             (setq ,owned (if (= ,index ,pages) 0
+                            (logand (ptr-read-u64 ,bits (* (sar ,index 6) 8))
+                                    (shl 1 (logand ,index 63)))))
+             (if (= ,owned 0)
+                 (if (< ,first 0) 0
+                   (seq (setq ,tmp (syscall-direct 10 (+ ,base (* ,first 4096))
+                                                   (* (- ,index ,first) 4096) 3 0 0 0))
+                        (if (< ,tmp 0) (setq ,rc ,tmp) 0) (setq ,first -1)))
+               (if (< ,first 0) (setq ,first ,index) 0))
+             (setq ,index (+ ,index 1)))) ,rc))))
+   (t (mapcar #'nelisp-signal-compiler--lower form))))
 
 (defun nelisp-signal-compile (params body)
   "Compile a closed BODY to a SysV x86-64 integer leaf entry.

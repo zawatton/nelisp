@@ -210,8 +210,10 @@ tracker have ownership bits. Changing mappings or permissions externally while
 armed is forbidden; close before installing a new guard. The handler cannot
 query the VMA tree asynchronously to detect external mprotect races. Explicit
 writer and kernel-write helpers preserve excluded guard spans. Close/disarm
-intentionally releases the whole registered range, as required by its lifetime
-contract; callers needing guards beyond close should keep them outside it.
+releases every page protected by the tracker, retaining excluded guard spans.
+The raw handler uses a page-count-bounded bitmap walk to coalesce release
+runs; its final sentinel also releases the last run. The signal compiler
+introduces this bounded loop internally; arbitrary loops are still rejected.
 No arbitrary executable/file-backed mapping permission abstraction is provided.
 Dumping the heap while active remains forbidden.
 
@@ -326,7 +328,7 @@ foreign-thread stores may fault: the raw handler atomically ORs bitmap bits
 via inline LOCK CMPXCHG and unprotects the page. The entry counter uses LOCK
 XADD. Only the owner uses the recursion diagnostic and registered altstack;
 foreign threads need sufficient native stack. Async signals are masked
-in the handler. A CAS retry is the sole internally generated loop; arbitrary
+in the handler. Only the CAS retry and bounded ownership release generate loops; arbitrary
 user loops remain rejected by the signal compiler. No reader native added.
 
 Fork only while single-threaded and quiescent; immediately call
@@ -345,10 +347,134 @@ scan would be incorrect). Arbitrary user loops remain forbidden; atomic OR
 lowers to a fixed inline CAS retry. The general decoder/compiler are unchanged.
 
 GNU host loading regenerates both byte lists and rejects stale data. Standalone
-load cannot reproduce the HOST compilation environment: this optional raw-loader
+load cannot require the HOST compilation environment: this optional raw-loader
 module intentionally does not load the host compiler, assembler and link-unit
-graph (nor require an installed GNU Emacs). It copies precompiled lists, so the
+graph (nor require an installed GNU Emacs). Deployed installations can ship
+only this module and its byte lists, without compiler sources. It copies
+precompiled lists, so the
 required pre-deployment ERT `generated-handler-matches-source`, `generated-byte-scan`
 and stale-list rejection tests are the trust boundary there. This is a documented
 limitation, not a claim of standalone attestation. Run the ERT file before formal
 build and again against the final source tree. No external code is downloaded.
+
+## Dirty-page provider protocol
+
+`nelisp-dirty-pages-open` selects a trusted vtable registered through
+`nelisp-dirty-pages-register-provider`. Operations are epoch-begin/end,
+find-next-set (inclusive page index), mark-dirty (byte range), and close.
+Begin returns `tracking` or conservative `all-dirty`; end retains bits.
+The mprotect provider is the only implementation. Registration, epochs,
+iteration and explicit marks remain owner-thread/quiescent operations.
+No GC consumer or handler-free production provider has been added.
+
+## Unsafe inventory approval required at landing
+
+The facility has **55 counted unsafe calls**: 52 in `nelisp-write-tracker.el`
+and 3 in `nelisp-signal-compiler.el`. This is +28 in c2 over the original
+27, and +55 relative to the pre-facility base ba97b3cb8. No inventory baseline
+or kernel allowlist is changed. These are raw memory/OS access (native-surface
+clause 3); no reader native or dispatch arm is added. The owner must approve
+the growth at landing. The table accounts for every counted call:
+
+| Function (tracker prefix omitted) | Count | Reason for every call |
+|---|---:|---|
+| --sys | 1 | Raw setup/teardown syscall gateway with errno checking |
+| --owner | 2 | gettid and owner-tid load at state+0 |
+| register | 22 | gettid; initial-mask load at +296; 17 u64 writes: state +0/+16/+24/+32/+40/+48/+56/+80/+96/+288 for bounds, ownership and disposition pointers, code+2 for the state adapter, state +192/+200/+208/+216 for the action and async mask, state +256/+272 for altstack; 3 byte writes for the two adapter opcodes and generated code copy |
+| --mark-bitmap | 3 | Full-word fill; edge-byte read and write to avoid tagged positive-u64 bignum stores |
+| --protect-span | 3 | mprotect; set all-dirty at +112 and disarm at +56 on ENOMEM |
+| protect | 2 | Armed load before protection and armed load before each span |
+| --reprotect-owned | 1 | Armed load before each owned intersection |
+| dirty-p | 2 | All-dirty flag load and dirty word load |
+| mark-all-dirty | 1 | Fill bitmap words with all-one bits |
+| find-next-set | 2 | All-dirty flag load and bulk dirty-word load |
+| read | 1 | read(2) after conservative destination preparation |
+| clear-reprotect | 5 | Four armed loads (entry, dirty-run loop, released spans, commit/clear) and bitmap-word zeroing |
+| status | 1 | Armed load for the provider's conservative mode |
+| after-fork-child | 4 | getpid, inherited owner-tid load, gettid, and child-owner publication before close |
+| close | 2 | Publish all-dirty and disarmed before even a partially failing unprotect |
+| signal-compiler--lower | 3 | Generated CAS old-word load; bounded ownership-mask load; generated mprotect for each contiguous owned release run. These are compilation templates, not host pointer dereferences |
+
+The quoted handler source has 53 additionally reported primitive forms; the
+compiler reports 4 quoted data forms. The inventory intentionally does not
+gate quoted forms. The generated leaf scan, regeneration equality and actual
+fault subprocess tests cover these paths; the quoted tally is not included in
+55 and is not claimed to be an exhaustive native-instruction count.
+
+## Handler-free comparison (c2, kernel 6.12.107+deb13-amd64)
+
+Run `python3 test/nelisp-dirty-pages-bench.py --cpu 0 --repeat 3`.
+The 27 samples each use a fresh NeLisp process, the same prefaulted 64 MiB
+anonymous range (16384 pages), MADV_NOHUGEPAGE, and the permutation
+`page = i*7919 & 16383`. Dirty sets contain 164, 819 and 1638 pages.
+All 16384 page memberships are validated exactly. The negative control asks
+for one extra dirty page and fails for all three mechanisms. Backend order
+rotates; each sample requires at least 95% CPU idle beforehand. Children use
+ulimit -v 8388608. This is a benchmark, not production integration.
+
+Medians in milliseconds (total is median of per-sample sums):
+
+| Dirty | Mechanism | Stores | Collect/iterate | Reset | Epoch total |
+|---|---|---:|---:|---:|---:|
+| 1% | mprotect | 1.597 | 9.447 | 7.511 | 18.571 |
+| 1% | soft-dirty | 0.207 | 1.008 | 1.025 | 2.163 |
+| 1% | pagemap-scan | 0.221 | 0.429 | 0.000 | 0.650 |
+| 5% | mprotect | 7.587 | 22.033 | 19.711 | 49.035 |
+| 5% | soft-dirty | 0.830 | 1.342 | 1.073 | 3.271 |
+| 5% | pagemap-scan | 0.849 | 0.545 | 0.000 | 1.394 |
+| 10% | mprotect | 15.424 | 40.754 | 33.224 | 89.589 |
+| 10% | soft-dirty | 1.572 | 1.333 | 1.061 | 3.982 |
+| 10% | pagemap-scan | 1.630 | 0.598 | 0.000 | 2.228 |
+
+The mprotect column measures the actual provider's public bulk iterator and
+reset, including interpreted Lisp API overhead. Handler-free collection uses
+native validation of pagemap entries or returned regions. These are integration
+costs for this harness, not isolated kernel syscall or per-fault latency claims.
+A native bulk iterator could narrow the mprotect gap; no such speed work is
+claimed here. Setup and first full protection are excluded from steady epochs.
+
+Soft-dirty uses clear_refs=4 and a 128 KiB pagemap pread (bit 55). Clearing
+covers the whole benchmark process, not just the image; a larger resident
+process can change that cost. PAGEMAP_SCAN uses userfaultfd USER_MODE_ONLY,
+UFFD_FEATURE_WP_UNPOPULATED | UFFD_FEATURE_WP_ASYNC, WP registration, and
+PM_SCAN_WP_MATCHING | PM_SCAN_CHECK_WPASYNC. PAGE_IS_WRITTEN results are
+collected and re-protected together, so its separate reset column is zero.
+The scan resumes at walk_end until the whole range is covered; this kernel
+can return early even with spare vector capacity. Writers are quiescent
+through collection. No signal handler is installed during these alternatives.
+
+Recommendation: investigate PAGEMAP_SCAN as the next Linux provider. It wins
+this scattered 1–10% workload and avoids a user-mode signal per dirty page.
+Its USER_MODE_ONLY benchmark is not evidence for kernel-origin writes: those
+need separate validation and an appropriate UFFD policy. Keep mprotect as the
+current explicit opt-in provider and portable-OS design starting point. Soft-
+dirty is a simpler Linux fallback candidate when process-wide clearing is
+acceptable. Availability, larger heaps and production GC behavior still need
+consumer-specific verification; no automatic backend selection is added.
+
+Protocol references: [kernel pagemap documentation](https://docs.kernel.org/admin-guide/mm/pagemap.html)
+and [kernel userfaultfd documentation](https://docs.kernel.org/admin-guide/mm/userfaultfd.html).
+Raw sample evidence: `.lane-tmp/dirty-bench-r7paeajz/results.json`; negative
+control: `.lane-tmp/dirty-bench-ce4v8m7c/results.json`. The measured artifact
+identities (before the required final formal rebuild) are:
+
+- binary SHA256: `324c19308b00ae22f93c8c949e2eb3465ffefeb2df8bb0e96b9ee2df6acf10c8`
+- dump SHA256: `d30a248481feff8820d78e2e40ef4a600df55586bf410d144461bf7dc707d388`
+
+## Focused development loop
+
+`test/nelisp-write-tracker-test.py --case NAME` can select repeatable focused
+rows. Previously the CLI always launched all eight original children; asking
+for a single row was unsupported. On the same pre-formal artifact in
+`.lane-tmp/signal-test-rjol7ybp/results.json`, their summed child wall times
+were 0.579 s versus 0.072 s for the selected raw row (8 launches -> 1).
+Helper compilation/startup shared by both modes is excluded from these sums.
+The complete suite still runs by default, including the 512 MiB alternating-
+page stress with 196608 total faults. Focused selection does not weaken it.
+
+In the persistent development REPL the old API raised void-function for
+mark-dirty. Reloading only --mark-bitmap, --range and mark-dirty returned
+`:status ok :phase publish`, generation 1. The existing registration remained
+usable, preserved state stayed 7, and dirty-p returned t/nil for pages 0/1.
+This proves by-name API publication only; installed native handler mappings
+are immutable for their lifetime and were not replaced in place.

@@ -73,17 +73,21 @@ def generate_helpers(work, mutation=None):
     (write-region nil nil (getenv "SIGNAL_HELPERS") t 'silent)))
 ''')
     if mutation:
+        old, new = ("(= (ptr-read-u64 state 8) 0)", "(= 0 0)")
+        if mutation == "unprotect-whole-range":
+            old = "(unprotect-bitmap-range (ptr-read-u64 state 16) (ptr-read-u64 state 24) (ptr-read-u64 state 96))"
+            new = "(syscall-direct 10 (ptr-read-u64 state 16) (- (ptr-read-u64 state 24) (ptr-read-u64 state 16)) 3 0 0 0)"
         script.write_text(script.read_text() + r'''
 (require 'nelisp-write-tracker-source)
 (let* ((source (nelisp-write-tracker-handler-source))
-       (broken (cl-subst '(= 0 0) '(= (ptr-read-u64 state 8) 0) source :test #'equal))
+       (broken (cl-subst 'MUTATION_NEW 'MUTATION_OLD source :test #'equal))
        (bytes (nelisp-signal-compile '(signo info context state) broken)))
   (when (equal source broken) (error "mutation matched no form"))
   (with-temp-buffer
     (prin1 `(setq nelisp-write-tracker--handler-code ',(append bytes nil)) (current-buffer))
     (insert "\n")
     (write-region nil nil (getenv "SIGNAL_HELPERS") t 'silent)))
-''')
+'''.replace('MUTATION_OLD', old).replace('MUTATION_NEW', new))
     env = dict(os.environ, SIGNAL_HELPERS=str(work / "helpers.el"))
     result = subprocess.run(["emacs", "--batch", "-Q", "-L", "lisp", "-L", "src",
                              "-l", str(script)], cwd=ROOT, env=env, preexec_fn=limits,
@@ -368,7 +372,45 @@ CASES["signal-mask"] = r'''
 (signal-test-assert (/= (logand (ptr-read-u64 state 216) 8192) 0))
 '''
 
-EXPECTED_ENTRIES = {"guard-write": 1, "read-fault": 1, "fetch-fault": 1, "signal-mask": 0, "fork-hook": 0, "foreign-tid": 16, "kernel-write": 0, "vma-stress": 196608, "enomem": 1, "sparse-epochs": 34, "gc-write-api": 0, "chain-previous": 1, "native": 2, "raw": 1, "bulk": 2, "outside": 1,
+CASES["provider"] = r'''
+(require 'nelisp-dirty-pages)
+;; The fixture already owns the registration; use the provider's handle shape.
+(setq provider (list :provider 'mprotect :handle track :epoch nil))
+(signal-test-assert (eq (nelisp-dirty-pages-epoch-begin provider) 'tracking))
+(ptr-write-u64 p 4096 55)
+(nelisp-dirty-pages-mark-dirty provider (+ p (* 64 4096)) 1)
+(nelisp-dirty-pages-epoch-end provider)
+(signal-test-assert (= (nelisp-dirty-pages-find-next-set provider 0) 1))
+(signal-test-assert (= (nelisp-dirty-pages-find-next-set provider 2) 64))
+(signal-test-assert (not (nelisp-dirty-pages-find-next-set provider 65)))
+(nelisp-dirty-pages-epoch-begin provider)
+(signal-test-assert (not (nelisp-dirty-pages-find-next-set provider 0)))
+(nelisp-dirty-pages-epoch-end provider)
+'''
+
+CASES["guard-chain"] = r'''
+(signal-test-assert (= (syscall-direct 10 (+ p 4096) 4096 0 0 0 0) 0))
+(nelisp-write-tracker-protect track)
+(signal-test-assert (= (syscall-direct 10 (+ p (* 65 4096)) 4096 0 0 0 0) 0))
+(ptr-write-u64 p (* 65 4096) 1)
+(ptr-write-u64 p 0 2)
+(dolist (span (nelisp-write-tracker--rw-spans track))
+ (signal-test-assert (or (<= (cdr span) (+ p 4096)) (>= (car span) (+ p 8192)))))
+(signal-test-assert (= (ptr-read-u64 previous-state 88) 1))
+'''
+CASES["guard-kernel-write"] = r'''
+(signal-test-assert (= (syscall-direct 10 (+ p 4096) 4096 0 0 0 0) 0))
+(nelisp-write-tracker-protect track)
+(setq path (alloc-bytes 16 8)) (ptr-write-bytes path "/dev/zero") (ptr-write-u8 path 9 0)
+(setq fd (syscall-direct 2 path 0 0 0 0 0))
+(signal-test-assert (= (nelisp-write-tracker-read track fd (+ p 4096) 16) -14))
+(signal-test-assert (nelisp-write-tracker-dirty-p track 1))
+(signal-test-assert (= (nelisp-write-tracker-read track fd (+ p 4088) 16) 8))
+(signal-test-assert (nelisp-write-tracker-dirty-p track 0))
+(syscall-direct 3 fd 0 0 0 0 0)
+'''
+
+EXPECTED_ENTRIES = {"guard-chain": 1, "guard-kernel-write": 0, "provider": 1, "guard-write": 1, "read-fault": 1, "fetch-fault": 1, "signal-mask": 0, "fork-hook": 0, "foreign-tid": 16, "kernel-write": 0, "vma-stress": 196608, "enomem": 1, "sparse-epochs": 34, "gc-write-api": 0, "chain-previous": 1, "native": 2, "raw": 1, "bulk": 2, "outside": 1,
                     "recursive": 2, "read-efault": 1, "epochs": 2}
 
 
@@ -381,13 +423,13 @@ def run_child(work, name, body, cpu, negative=False, size=65 * 4096, timeout=15)
         common = common.replace("SIGNAL_STATE_FLAGS", "2" if name == "fork-hook" else "1")
         common = common.replace("SIGNAL_RANGE_SIZE", str(size))
         common = common.replace("SIGNAL_MAPPING_SIZE", str(max(size, 67108864)))
-        common = common.replace("SIGNAL_PRE_SETUP", CHAIN_SETUP if name == "chain-previous" else "")
+        common = common.replace("SIGNAL_PRE_SETUP", CHAIN_SETUP if name in ("chain-previous", "guard-chain") else "")
         common = common.replace("SIGNAL_HELPERS_PATH", lisp_string(work / "helpers.el"))
         disable = ""
         if negative:
             disable = "(syscall-direct 13 11 (+ state 160) 0 8 0 0)\n"
         script = work / f"{name}.el"
-        script.write_text(common + disable + body + "\n(nelisp-write-tracker-close track)\n"
+        script.write_text(common + disable + body + "\n(when nelisp-write-tracker--current (nelisp-write-tracker-close track))\n"
                           "(syscall-direct 13 11 0 (+ action-check 32) 8 0 0)\n"
                           "(syscall-direct 131 0 (+ action-check 88) 0 0 0 0)\n"
                           "(setq i 0) (while (< i 32)\n"
@@ -422,7 +464,7 @@ def main():
     parser.add_argument("--case", action="append", choices=list(CASES), help="Run only named cases")
     parser.add_argument("--negative-control", action="store_true")
     parser.add_argument("--benchmark", action="store_true")
-    parser.add_argument("--mutation", choices=["no-recursion-guard"])
+    parser.add_argument("--mutation", choices=["no-recursion-guard", "unprotect-whole-range"])
     args = parser.parse_args()
     (ROOT / ".lane-tmp").mkdir(exist_ok=True)
     work = Path(tempfile.mkdtemp(prefix="signal-test-", dir=ROOT / ".lane-tmp"))

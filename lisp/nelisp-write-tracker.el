@@ -1,7 +1,10 @@
 ;;; nelisp-write-tracker.el --- Opt-in Linux write-fault page tracker -*- lexical-binding: t; -*-
 ;; SPDX-License-Identifier: GPL-3.0-or-later
-;; Experimental single-thread API. See docs/design/255-native-signal-handlers.md.
+;; Owner-thread control API. See docs/design/255-native-signal-handlers.md.
 (require 'nelisp-write-tracker-code)
+(declare-function nelisp-signal-compile "nelisp-signal-compiler" (params body))
+(declare-function nelisp-signal-restorer-bytes "nelisp-signal-compiler" ())
+(declare-function nelisp-write-tracker-handler-source "nelisp-write-tracker-source" ())
 
 (declare-function syscall-direct "nelisp-runtime" (nr a b c d e f))
 (declare-function ptr-write-u64 "nelisp-runtime" (address offset value))
@@ -28,13 +31,13 @@
     (error "write-tracker: inactive tracker or foreign thread")))
 
 (defun nelisp-write-tracker--writable (tracker)
-  (nelisp-write-tracker--sys 10 (plist-get tracker :start)
-                            (plist-get tracker :bytes) 3 0 0 0))
+  (dolist (span (plist-get tracker :eligible))
+    (nelisp-write-tracker--sys 10 (car span) (- (cdr span) (car span)) 3 0 0 0)))
 
 ;;;###autoload
 (defun nelisp-write-tracker-register (start bytes)
   "Register caller-owned page range START/BYTES and install a handler.
-Does not protect it yet. Supports Linux x86-64, one thread and one range.
+Does not protect it yet. Supports Linux x86-64, one owner and one range.
 Call `nelisp-write-tracker-close' explicitly; GC must not finalize this object."
   (unless (and (eq system-type 'gnu/linux)
                (string-match "x86_64" system-configuration)
@@ -69,6 +72,7 @@ Call `nelisp-write-tracker-close' explicitly; GC must not finalize this object."
           (nelisp-write-tracker--sys 10 (+ stack 135168) 4096 0 0 0 0)
           ;; State: tid, recursion, start, end, bitmap, oldact, dflact,
           ;; armed, reserved, diagnostic fault address, unblock-mask pointer.
+          ;; 88=entries, 96=ownership bitmap, 104=ENOMEM injection, 112=all-dirty.
           ;; Inline structs: oldact=128, default=160, newact=192,
           ;; oldstack=224, newstack=256, SIGSEGV-mask=288, oldmask=296.
           (ptr-write-u64 state 0 (syscall-direct 186 0 0 0 0 0 0))
@@ -289,7 +293,7 @@ kernel, since kernel copies do not fault through the user signal handler."
   (syscall-direct 0 fd destination bytes 0 0 0))
 
 (defun nelisp-write-tracker-clear-reprotect (tracker)
-  "Re-protect released pages and clear bits for a new epoch, with quiescent writers.
+  "Re-protect released pages and clear bits for a new quiescent epoch.
 Clean protected spans are untouched, bounding VMA splitting to the current
 writable set. ENOMEM leaves all pages dirty and the tracker disarmed."
   (nelisp-write-tracker--owner tracker)
@@ -321,6 +325,11 @@ writable set. ENOMEM leaves all pages dirty and the tracker disarmed."
     (plist-put tracker :released nil)))
 
 ;;;###autoload
+(defun nelisp-write-tracker-status (tracker)
+  "Return tracking or all-dirty for an active, owner-thread registration."
+  (nelisp-write-tracker--owner tracker)
+  (if (= (ptr-read-u64 (plist-get tracker :state) 56) 1) 'tracking 'all-dirty))
+
 (defun nelisp-write-tracker-after-fork-child (tracker)
   "Close inherited TRACKER before any Lisp work in a fork child.
 Call immediately after fork, before exec or child-side writes. The parent
@@ -339,10 +348,11 @@ not a modification of the runtime fork primitive. Never call in the parent."
 If a restoring syscall fails, retain mappings and TRACKER for explicit retry."
   (nelisp-write-tracker--owner tracker)
   (let ((state (plist-get tracker :state)))
-    (nelisp-write-tracker--writable tracker)
-    ;; A partially completed close is retry-only; protect must not re-arm it
-    ;; after the old disposition has already been restored.
+    ;; A partially completed close is retry-only, including an unprotect error.
+    ;; Some pages might already be writable; retain a conservative dirty set.
+    (ptr-write-u64 state 112 1)
     (ptr-write-u64 state 56 0)
+    (nelisp-write-tracker--writable tracker)
     (nelisp-write-tracker--sys 13 11 (+ state 128) 0 8 0 0)
     (nelisp-write-tracker--sys 131 (+ state 224) 0 0 0 0 0)
     (nelisp-write-tracker--sys 11 (plist-get tracker :code) 4096 0 0 0 0)
