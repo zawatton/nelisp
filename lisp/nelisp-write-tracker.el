@@ -352,5 +352,24 @@ If a restoring syscall fails, retain mappings and TRACKER for explicit retry."
     (nelisp-write-tracker--sys 11 state 4096 0 0 0 0)
     (setq nelisp-write-tracker--current nil)))
 
+(defun nelisp-write-tracker-validate-code ()
+  "Regenerate and compare the byte lists on the host compiler.
+Standalone loading intentionally does not load the host compilation graph;
+see the supply-chain section of Doc 255 and the required ERT equality check."
+  (require 'nelisp-signal-compiler)
+  (require 'nelisp-write-tracker-source)
+  (unless (and (equal (append (nelisp-signal-compile '(signo info context state)
+                                  (nelisp-write-tracker-handler-source)) nil)
+                      nelisp-write-tracker--handler-code)
+               (equal (append (nelisp-signal-restorer-bytes) nil)
+                      nelisp-write-tracker--restorer-code))
+    (error "Stale write-tracker code: regenerate with tools/nelisp-signal-codegen.el"))
+  t)
+
+;; GNU host loading always validates before setup. The standalone raw loader
+;; has no host compilation environment; its mandatory ERT gate validates the
+;; exact checked-in lists before deployment, without host tools at runtime.
+(unless (fboundp 'syscall-direct) (nelisp-write-tracker-validate-code))
+
 (provide 'nelisp-write-tracker)
 ;;; nelisp-write-tracker.el ends here

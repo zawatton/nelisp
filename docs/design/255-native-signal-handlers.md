@@ -334,3 +334,21 @@ Fork only while single-threaded and quiescent; immediately call
 restores the inherited action/altstack and frees the child's side mappings.
 The parent retains its tracker and bits. The runtime's fork/thread primitives
 are unchanged; callers must apply this hook explicitly.
+
+## Code supply chain
+
+The signal compiler now instruction-decodes its result and rejects calls,
+indirect jumps, RIP-relative operands, invalid/truncated instructions and
+branches outside instruction boundaries. The ERT scan includes hostile
+encodings and forbidden byte values inside a legal immediate (a byte-substring
+scan would be incorrect). Arbitrary user loops remain forbidden; atomic OR
+lowers to a fixed inline CAS retry. The general decoder/compiler are unchanged.
+
+GNU host loading regenerates both byte lists and rejects stale data. Standalone
+load cannot reproduce the HOST compilation environment: this optional raw-loader
+module intentionally does not load the host compiler, assembler and link-unit
+graph (nor require an installed GNU Emacs). It copies precompiled lists, so the
+required pre-deployment ERT `generated-handler-matches-source`, `generated-byte-scan`
+and stale-list rejection tests are the trust boundary there. This is a documented
+limitation, not a claim of standalone attestation. Run the ERT file before formal
+build and again against the final source tree. No external code is downloaded.

@@ -4,6 +4,7 @@
 (require 'cl-lib)
 (require 'nelisp-aot-compiler)
 (require 'nelisp-asm-x86_64)
+(require 'nelisp-x86-64-decode)
 
 (defun nelisp-signal-compiler--local-p (name)
   (and (symbolp name) name (not (eq name t)) (not (keywordp name))
@@ -52,6 +53,41 @@ LOCALS is the lexical scope.  No macro expansion or general Lisp call is legal."
         (error "Signal form outside allowlist: %S" op)))
       (dolist (arg args) (nelisp-signal-compiler--check arg locals))))))
 
+(defun nelisp-signal-scan-bytes (bytes)
+  "Decode BYTES and reject calls, indirect jumps and RIP-relative memory.
+Return the nonzero instruction count. Unknown/truncated instructions fail
+closed. Direct branches must target an instruction within the byte slice."
+  (let ((pos 0) (end (length bytes)) (starts nil) (targets nil) (count 0))
+    (when (= end 0) (error "Empty signal entry"))
+    (while (< pos end)
+      (let* ((insn (nelisp-x86-64-decode-insn bytes pos end pos))
+             (p pos) (opcode nil) (entry nil))
+        (push pos starts)
+        (when (or (eq (aref insn 2) 'call)
+                  (and (eq (aref insn 2) 'jump) (eq (aref insn 3) 'indirect)))
+          (error "Signal forbidden control flow at %d" pos))
+        (when (eq (aref insn 2) 'jump) (push (aref insn 6) targets))
+        ;; The decoder owns instruction lengths. Inspect its opcode descriptor
+        ;; for the ModRM location, rather than searching arbitrary byte values.
+        (while (aref nelisp-x86-64-decode--prefix-table (aref bytes p))
+          (when (= (aref bytes p) #x67) (error "Signal address-size override"))
+          (setq p (1+ p)))
+        (when (= (logand (aref bytes p) #xf0) #x40) (setq p (1+ p)))
+        (setq opcode (aref bytes p) p (1+ p))
+        (if (= opcode #x0f)
+            (progn
+              (setq opcode (aref bytes p) p (1+ p))
+              (if (memq opcode '(#x38 #x3a))
+                  (setq entry 1 p (1+ p))
+                (setq entry (aref nelisp-x86-64-decode--map2 opcode))))
+          (setq entry (aref nelisp-x86-64-decode--map1 opcode)))
+        (when (and (= (logand entry 1) 1) (= (logand (aref bytes p) #xc7) 5))
+          (error "Signal RIP-relative operand at %d" pos))
+        (setq count (1+ count) pos (+ pos (aref insn 0)))))
+    (dolist (target targets)
+      (unless (memq target starts) (error "Signal branch outside instruction slice: %S" target)))
+    count))
+
 (defun nelisp-signal-compiler--lower (form)
   "Lower the one signal-only atomic OR to an inline CAS retry loop.
 This introduces no reader primitive and admits no caller-supplied loop."
@@ -85,8 +121,10 @@ none of its allocations occur in the emitted handler.  No reader native added."
               (> (or (plist-get unit :bss-size) 0) 0)
               (/= (length (plist-get unit :defuns)) 1))
       (error "Signal entry is not a closed leaf unit"))
-    (substring (plist-get unit :text) (plist-get definition :offset)
-               (+ (plist-get definition :offset) (plist-get definition :size)))))
+    (let ((bytes (substring (plist-get unit :text) (plist-get definition :offset)
+                            (+ (plist-get definition :offset) (plist-get definition :size)))))
+      (nelisp-signal-scan-bytes bytes)
+      bytes)))
 
 (defun nelisp-signal-restorer-bytes ()
   "Emit a naked Linux x86-64 rt_sigreturn; no function emitter/prologue."

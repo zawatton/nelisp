@@ -107,4 +107,25 @@
         (should-error (nelisp-write-tracker-register (car range) (cadr range))))
       (should (= calls 0)))))
 
+(ert-deftest nelisp-signal/byte-scan-rejects-forbidden-encodings ()
+  ;; Include embedded forbidden byte values in a movabs immediate: scanning
+  ;; byte substrings would falsely reject this valid instruction.
+  (should (= 2 (nelisp-signal-scan-bytes
+                 (unibyte-string #x48 #xb8 #xe8 #xff #x25 #x05 0 0 0 0 #xc3))))
+  (dolist (bytes '((#xe8 0 0 0 0) (#xff #xd0) (#xff #xe0)
+                   (#x48 #x8b #x05 0 0 0 0) (#x0f #xb6 #x05 0 0 0 0)
+                   (#x48 #x8d #x05 0 0 0 0) (#xe9 1 0 0 0) (#x48 #xb8)))
+    (should-error (nelisp-signal-scan-bytes (apply #'unibyte-string bytes)))))
+
+(ert-deftest nelisp-signal/generated-byte-scan ()
+  (require 'nelisp-write-tracker-code)
+  (should (> (nelisp-signal-scan-bytes (apply #'unibyte-string nelisp-write-tracker--handler-code)) 0))
+  (should (= (nelisp-signal-scan-bytes (apply #'unibyte-string nelisp-write-tracker--restorer-code)) 2)))
+
+(ert-deftest nelisp-signal/load-validation-rejects-stale-bytes ()
+  (require 'nelisp-write-tracker)
+  (should (fboundp 'nelisp-write-tracker-validate-code))
+  (let ((nelisp-write-tracker--handler-code '(195)))
+    (should-error (nelisp-write-tracker-validate-code))))
+
 (provide 'nelisp-signal-compiler-test)
