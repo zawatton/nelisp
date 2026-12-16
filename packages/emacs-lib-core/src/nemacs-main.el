@@ -2662,9 +2662,9 @@ FACES limits the pass when the first visible viewport is being prepared."
   ;; The build leaves byte code beside the frontend sources; never let a
   ;; stale copy shadow an edited source.
   (let ((load-prefer-newer t))
-    (require nemacs-main-gui-frontend-feature))
-  (when (fboundp 'nelisp-gui-frontend-open)
-    (nelisp-gui-frontend-open)))
+    (require nemacs-main-gui-frontend-feature)
+    (when (fboundp 'nelisp-gui-frontend-open)
+      (nelisp-gui-frontend-open))))
 
 (defun nemacs-main ()
   "Interactive nemacs runner.
@@ -2734,7 +2734,8 @@ takes over and dispatches TUI events directly."
                      nemacs-main-gui-frontend-feature))
           (runner (if (eq (nemacs-main-option :frontend) 'win32)
                       'nelisp-gui-win32-run
-                    nemacs-main-gui-frontend-function)))
+                    nemacs-main-gui-frontend-function))
+          (load-prefer-newer t))
       (require feature)
       (funcall runner)))
    (t

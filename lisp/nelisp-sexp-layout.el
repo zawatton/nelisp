@@ -17,30 +17,32 @@
 
 ;;; Code:
 
+(require 'nelisp-value-layout)
+
 ;; ---------------------------------------------------------------------------
 ;; Variant tag bytes (= the discriminant at offset 0).
 ;; ---------------------------------------------------------------------------
 
-(defconst nelisp-sexp--tag-nil           0 "Sexp::Nil tag byte.")
-(defconst nelisp-sexp--tag-t             1 "Sexp::T tag byte.")
-(defconst nelisp-sexp--tag-int           2 "Sexp::Int(i64) tag byte.")
-(defconst nelisp-sexp--tag-float         3 "Sexp::Float(f64) tag byte.")
-(defconst nelisp-sexp--tag-symbol        4 "Sexp::Symbol(String) tag byte.")
-(defconst nelisp-sexp--tag-str           5 "Sexp::Str(String) tag byte.")
-(defconst nelisp-sexp--tag-mut-str       6 "Sexp::MutStr(NlStrRef) tag byte.")
-(defconst nelisp-sexp--tag-cons          7 "Sexp::Cons(NlConsBoxRef) tag byte.")
-(defconst nelisp-sexp--tag-vector        8 "Sexp::Vector(NlVectorRef) tag byte.")
-(defconst nelisp-sexp--tag-char-table    9 "Sexp::CharTable(...) tag byte.")
-(defconst nelisp-sexp--tag-bool-vector  10 "Sexp::BoolVector(...) tag byte.")
-(defconst nelisp-sexp--tag-cell         11 "Sexp::Cell(...) tag byte.")
-(defconst nelisp-sexp--tag-record       12 "Sexp::Record(...) tag byte.")
-(defconst nelisp-sexp--tag-bignum       13 "Sexp::Bignum(...) tag byte.")
-(defconst nelisp-sexp--tag-unibyte-str  14
+(defconst nelisp-sexp--tag-nil           (nelisp-value-layout-kind 'nil) "Sexp::Nil tag byte.")
+(defconst nelisp-sexp--tag-t             (nelisp-value-layout-kind 't) "Sexp::T tag byte.")
+(defconst nelisp-sexp--tag-int           (nelisp-value-layout-kind 'int) "Sexp::Int(i64) tag byte.")
+(defconst nelisp-sexp--tag-float         (nelisp-value-layout-kind 'float) "Sexp::Float(f64) tag byte.")
+(defconst nelisp-sexp--tag-symbol        (nelisp-value-layout-kind 'symbol) "Sexp::Symbol(String) tag byte.")
+(defconst nelisp-sexp--tag-str           (nelisp-value-layout-kind 'str) "Sexp::Str(String) tag byte.")
+(defconst nelisp-sexp--tag-mut-str       (nelisp-value-layout-kind 'mut-str) "Sexp::MutStr(NlStrRef) tag byte.")
+(defconst nelisp-sexp--tag-cons          (nelisp-value-layout-kind 'cons) "Sexp::Cons(NlConsBoxRef) tag byte.")
+(defconst nelisp-sexp--tag-vector        (nelisp-value-layout-kind 'vector) "Sexp::Vector(NlVectorRef) tag byte.")
+(defconst nelisp-sexp--tag-char-table    (nelisp-value-layout-kind 'char-table) "Sexp::CharTable(...) tag byte.")
+(defconst nelisp-sexp--tag-bool-vector  (nelisp-value-layout-kind 'bool-vector) "Sexp::BoolVector(...) tag byte.")
+(defconst nelisp-sexp--tag-cell         (nelisp-value-layout-kind 'cell) "Sexp::Cell(...) tag byte.")
+(defconst nelisp-sexp--tag-record       (nelisp-value-layout-kind 'record) "Sexp::Record(...) tag byte.")
+(defconst nelisp-sexp--tag-bignum       (nelisp-value-layout-kind 'bignum) "Sexp::Bignum(...) tag byte.")
+(defconst nelisp-sexp--tag-unibyte-str  (nelisp-value-layout-kind 'unibyte-str)
   "Sexp::UnibyteStr tag byte.
 Its slot layout is identical to `nelisp-sexp--tag-str': capacity at +8,
 byte pointer at +16, and byte length at +24.  The payload is raw bytes,
 so its character count is always identical to its byte count.")
-(defconst nelisp-sexp--tag-unibyte-mut-str 15
+(defconst nelisp-sexp--tag-unibyte-mut-str (nelisp-value-layout-kind 'unibyte-mut-str)
   "Sexp::UnibyteMutStr tag byte.
 Its slot layout is identical to `nelisp-sexp--tag-mut-str': an NlStr pointer
 at +8, with capacity, byte pointer, byte length, and refcount at NlStr offsets
@@ -48,19 +50,19 @@ at +8, with capacity, byte pointer, byte length, and refcount at NlStr offsets
 identical to its byte count.")
 
 ;; Public spellings for cross-file emitters.  The historical 0..13 constants
-(defconst nelisp-sexp-layout-tag-uninterned-symbol 16
+(defconst nelisp-sexp-layout-tag-uninterned-symbol (nelisp-value-layout-kind 'uninterned-symbol)
   "Uninterned-symbol variant used by the public native producer.
 Identity is a positive integer at +8; immutable public-name buffer and byte
 length are at +16 and +24.")
-(defconst nelisp-sexp-layout-tag-byte-code-function 17
+(defconst nelisp-sexp-layout-tag-byte-code-function (nelisp-value-layout-kind 'byte-code-function)
   "Opaque byte-code function value, privately backed by an NlRecord box.")
-(defconst nelisp-sexp-layout-tag-native-subr 18
+(defconst nelisp-sexp-layout-tag-native-subr (nelisp-value-layout-kind 'native-subr)
   "Managed native function value, backed by an NlRecord box.")
-(defconst nelisp-sexp-layout-tag-symbol-with-pos 19
+(defconst nelisp-sexp-layout-tag-symbol-with-pos (nelisp-value-layout-kind 'symbol-with-pos)
   "Immutable GC-traced positioned symbol. Slot +8 points to a 40-byte box:
 inline bare-symbol Sexp at box+0, signed fixnum position at box+32.
 Clones retain box identity; marking and image relocation trace the bare symbol.")
-(defconst nelisp-sexp-layout-tag-sub-char-table 24
+(defconst nelisp-sexp-layout-tag-sub-char-table (nelisp-value-layout-kind 'sub-char-table)
   "Private managed sub-char-table kind with a fixed four-WORD traced body.")
 
 ;; predate the namespace boundary and use private names across files; new ABI

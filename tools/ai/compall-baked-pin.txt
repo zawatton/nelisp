@@ -73,7 +73,6 @@ emacs-minibuffer-builtins--test-list
 rx--translate
 rx--translate-seq
 rx--sequence
-
 # keymap-speed2 traversal and dispatch
 emacs-keymap-builtins--map-direct
 emacs-keymap-builtins--map-keymap
@@ -149,7 +148,6 @@ rx--collect-or-strings
 emacs-char-table--topology-ref
 emacs-char-table--topology-node-p
 emacs-char-table--owner-ref-and-range
-
 # Keymap mutation, copying and description
 emacs-keymap-builtins--store-alist
 emacs-keymap-copy-keymap
@@ -161,12 +159,10 @@ emacs-syntax-table--skip-syntaxes
 emacs-syntax-table--parse-interval
 emacs-syntax-table--parse-comment-action
 emacs-syntax-table--parse-ascii-run
-
 # Quiet directory listings
 emacs-dired-listing--put-offsets
 emacs-dired-listing--annotation-plan
 emacs-dired-listing--decode-plan
-
 # Baked Org parsing helpers and their buffer and regexp providers.
 emacs-buffer-builtins--marker-position-argument
 emacs-buffer-builtins--native-property-read-target
@@ -185,7 +181,6 @@ rx--generate-alt
 rx--parse-any
 rx--translate-char-alt
 rx--translate-not
-
 # Current providers for previously inactive rows.
 nlre--nat-words-string
 emacs-buffer-builtins--get-text-property
@@ -194,7 +189,6 @@ mod
 nelisp--cc03-scan-lists-backward
 nelisp--cc03-scan-lists-forward
 nelisp--syntax-comment-before
-
 # Everyday workload rows, ranked by profiled self time times workload count.
 emacs-char-table--native-ref
 nelisp--syntax-class-at
@@ -218,11 +212,69 @@ emacs-char-table--owned-ascii-ref
 emacs-cc-indent-1--line-start
 emacs-cc-indent-1--visible-line-step
 emacs-char-table--bootstrap-syntax-lookup
-
 # Named facades for line motion and its newline cache.
 emacs-cc-search-1--forward-line
 emacs-cc-search-1--line-beginning-position
 emacs-cc-search-1--line-end-position
 emacs-cc-search-1--beginning-of-line
 emacs-cc-search-1--end-of-line
-emacs-cc-search-1--text-fields-p
+# GNU primitive rows from the r135 workload census.
+throw
+frame-parameters
+coding-system-plist
+set-coding-system-priority
+coding-system-base
+coding-system-eol-type
+window-discard-buffer-from-window
+run-hook-wrapped
+insert
+window-valid-p
+locate-file-internal
+coding-system-p
+set-charset-priority
+frame-live-p
+selected-frame
+window-buffer
+terminal-live-p
+check-coding-system
+get-file-buffer
+load
+delete-file-internal
+insert-char
+charsetp
+current-message
+window-frame
+use-local-map
+minibuffer-window
+window-parameter
+barf-if-buffer-read-only
+current-indentation
+directory-name-p
+make-directory-internal
+self-insert-command
+position-bytes
+visited-file-modtime
+window-dedicated-p
+delete-directory-internal
+frame-root-window
+window-parent
+window-minibuffer-p
+window-prev-buffers
+delete-region
+set-window-parameter
+tty-display-color-cells
+set-window-next-buffers
+set-window-prev-buffers
+window-top-child
+set-window-dedicated-p
+set-window-new-total
+provide
+window-new-total
+window-left-child
+frame-first-window
+map-charset-chars
+get-buffer-process
+byte-compile-fdefinition
+byte-optimize-let-form
+byte-compile-variable-ref
+byte-compile-out

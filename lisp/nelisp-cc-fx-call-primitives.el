@@ -618,22 +618,62 @@
                       (if (if (<= eb gb) 0 (< sb gb)) 0
                         (if (< (nl_gb_put d (if (<= eb gb) sb (+ sb gapb)) (- sw 4) uni) 0) 0
                           (seq (if (= uni 1) 0 (if (= (nl_gb_wide_p (- sw 4)) 1) (ptr-write-u64 r 136 7) 0)) 3))))))))))))
-    ;; The insert fast path (id 58, GNU Finsert -> insert_from_string_1 for plain strings): every
-    ;; argument a string without intervals, the buffer without markers, overlays or text
-    ;; properties to adjust, and the gap large enough (the reference reserves).  Writes the
-    ;; characters at the point (moving the gap to the pending point first) and answers nil.
+    ;; Weak sweeps unlink dead keys but leave the allocation.  Return one
+    ;; for an empty table and zero for a sparse table that needs Lisp compaction.
+    (defun nl_gb_marker_pairs (table)
+      (let* ((meta (nl_ht_raw_meta table)))
+        (if (= meta 0) 0
+          (let* ((count (sar (nl_vector_slot_word meta 1) 2))
+                 (capacity (sar (nl_vector_slot_word meta 3) 2)))
+            (if (= count 0) 1
+              (if (and (> capacity 64) (> capacity (* 8 count))) 0
+                (nl_word_payload (nl_vector_slot_word meta 11))))))))
+    ;; A live key is a registered marker; weak GC and remhash clear dead
+    ;; keys.  Neither edit loop allocates or calls back into Lisp.
+    (defun nl_gb_marker_address (key)
+      (if (= (logand key 7) 6) (- key 6) (nl_word_payload key)))
+    ;; Keep the Lisp undo path if any marker can be affected.  A marker
+    ;; exactly at START can need an undo adjustment despite staying put.
+    (defun nl_gb_delete_markers_clear (table start)
+      (let* ((pairs (nl_gb_marker_pairs table)))
+        (if (<= pairs 1) 0
+          (let* ((off 8)
+                 (end (+ 8 (shl (sar (ptr-read-u64 pairs 0) 8) 3)))
+                 (clear 1))
+            (seq
+             (while (and (= clear 1) (< off end))
+               (let* ((key (ptr-read-u64 pairs off)))
+                 (seq
+                  (if (= key 3) 0
+                    (if (>= (ptr-read-u64 (nl_gb_marker_address key) 24) start)
+                        (setq clear 0) 0))
+                  (setq off (+ off 16)))))
+             clear)))))
+    ;; Only equality uses the insertion-type tag: a registered marker has
+    ;; type nelisp-marker (13 bytes) or nelisp-marker-ins (17 bytes).
+    (defun nl_gb_shift_insert_markers (pairs at delta)
+      (let* ((off 8)
+             (end (+ 8 (shl (sar (ptr-read-u64 pairs 0) 8) 3))))
+        (while (< off end)
+          (let* ((key (ptr-read-u64 pairs off)))
+            (seq
+             (if (= key 3) 0
+               (let* ((m (nl_gb_marker_address key))
+                      (pos (ptr-read-u64 m 24)))
+                 (if (or (> pos at)
+                         (and (= pos at) (= (nl_word_length (ptr-read-u64 m 8)) 17)))
+                     (ptr-write-u64 m 24 (+ pos delta)) 0)))
+             (setq off (+ off 16)))))))
+    ;; Plain string insert: overlays, intervals, and gap growth use Lisp.
     (defun nl_gb_insert_leaf (stk sp argc resw r h)
-      (let* ((total 0) (i 0) (ok 1) (ne (ptr-read-u64 r 72)) (tick (ptr-read-u64 r 96))
+      (let* ((ne (ptr-read-u64 r 72)) (tick (ptr-read-u64 r 96))
              (pend (ptr-read-u64 r 104)))
         (if (= argc 0) (seq (ptr-write-u64 resw 0 3) 0)
-        (if (/= (ptr-read-u64 r 48) 3) -3
-          (if (/= (ptr-read-u64 r 56) 3) -3
-            (if (/= (ptr-read-u64 r 80) 3) -3
-              (if (/= (logand tick 3) 1) -3
-                (if (/= ne 3) (if (/= (logand ne 3) 1) -3 (nl_gb_insert_run stk sp argc resw r h total ne tick pend))
-                  (nl_gb_insert_run stk sp argc resw r h total ne tick pend)))))))))
-    (defun nl_gb_insert_run (stk sp argc resw r h total ne tick pend)
-      (let* ((i 0) (ok 1) (uni (if (= (ptr-read-u64 r 32) 3) 0 1)))
+          (if (or (/= (ptr-read-u64 r 56) 3) (/= (ptr-read-u64 r 80) 3)
+                  (/= (logand tick 3) 1) (and (/= ne 3) (/= (logand ne 3) 1))) -3
+            (nl_gb_insert_run stk sp argc resw r h ne tick pend)))))
+    (defun nl_gb_insert_run (stk sp argc resw r h ne tick pend)
+      (let* ((i 0) (ok 1) (total 0) (uni (if (= (ptr-read-u64 r 32) 3) 0 1)))
         (seq
          (while (if (= ok 1) (< i argc) 0)
            (let* ((w0 (heap-read-u64 (+ stk (* (+ (- sp argc) i) 8)) 0))
@@ -647,8 +687,11 @@
                          (setq i (+ i 1)))))))))
          (if (= ok 0) -3
            (let* ((len (sar (ptr-read-u64 r 120) 2)) (zb (sar (ptr-read-u64 r 152) 2))
-                  (cap (logand (ptr-read-u64 h 0) 9223372036854775807)))
-             (if (< (- cap zb) total) -3
+                  (cap (logand (ptr-read-u64 h 0) 9223372036854775807))
+                  ;; Strings are canonical now. Nothing allocates while PAIRS is live.
+                  (table (ptr-read-u64 r 48))
+                  (pairs (if (= table 3) -1 (nl_gb_marker_pairs table))))
+             (if (or (= pairs 0) (< (- cap zb) total)) -3
                (if (if (= pend 3) 0 (if (/= (logand pend 3) 1) 1 (if (< (sar pend 2) 1) 1 (if (> (sar pend 2) (+ len 1)) 1 0)))) -3
                  (seq
                   (if (= pend 3) 0
@@ -669,6 +712,12 @@
                      (if (= bad 1) -3
                        (seq (wf_dirty_escape)
                             (if (= wd 1) (ptr-write-u64 r 136 7) 0)
+                            (if (> pairs 0)
+                                (if (= pairs 1)
+                                    (ptr-write-u64 r 48 3)
+                                  (if (= kc 0) 0
+                                    (nl_gb_shift_insert_markers pairs (+ (shl blen 2) 5) (shl kc 2))))
+                              0)
                             (nl_gb_cache_ins r blen kc k)
                             (ptr-write-u64 r 112 (+ (shl (+ blen kc) 2) 1))
                             (ptr-write-u64 r 120 (+ (shl (+ len kc) 2) 1))
@@ -814,28 +863,31 @@
                             (if (= id 66) (nl_gb_delete_char stk sp argc resw r h blen len pt lo hi)
                               -3))))))))))))))))
     ;; The deletion itself (GNU del_range_2) of the 1-based range [S, E) inside the accessible
-    ;; portion of a buffer without markers, overlays or properties: the gap moves to its end and
+    ;; portion of a buffer without affected markers, overlays or properties: the gap moves to its end and
     ;; grows over it; the point and the narrowing follow `nelisp-delete-region'.  TICK is the
     ;; record's fixnum tick word.  An empty range changes nothing (GNU del_range_1).
     (defun nl_gb_delete_core (resw r h blen len pt s e tick)
-      (let* ((delta (- e s)) (ns (ptr-read-u64 r 64)) (ne (ptr-read-u64 r 72))
-             (np (if (<= pt s) pt (if (>= pt e) (- pt delta) s))))
-        (seq
-         (if (= s e) 0
-        (seq
-         (wf_dirty_escape)
-         (nl_gb_delete_text r h (- s 1) (- e 1))
-         (if (= ns 3) 0
-           (let* ((om (sar ns 2)))
-             (ptr-write-u64 r 64 (+ (shl (if (<= om s) om (if (>= om e) (- om delta) s)) 2) 1))))
-         (if (= ne 3) 0
-           (let* ((om (sar ne 2)))
-             (ptr-write-u64 r 72 (+ (shl (if (<= om s) om (if (>= om e) (- om delta) s)) 2) 1))))
-         (ptr-write-u64 r 40 7)
-         (ptr-write-u64 r 96 (+ tick 4))
-         (ptr-write-u64 r 104 (if (= np s) 3 (+ (shl np 2) 1)))))
-         (ptr-write-u64 resw 0 3)
-         0)))
+      (let* ((table (ptr-read-u64 r 48)))
+        (if (and (/= table 3) (= (nl_gb_delete_markers_clear table (+ (shl s 2) 1)) 0))
+            -3
+          (if (= s e)
+              (seq (ptr-write-u64 resw 0 3) 0)
+            (let* ((delta (- e s)) (ns (ptr-read-u64 r 64)) (ne (ptr-read-u64 r 72))
+                   (np (if (<= pt s) pt (if (>= pt e) (- pt delta) s))))
+              (seq
+               (wf_dirty_escape)
+               (nl_gb_delete_text r h (- s 1) (- e 1))
+               (if (= ns 3) 0
+                 (let* ((om (sar ns 2)))
+                   (ptr-write-u64 r 64 (+ (shl (if (<= om s) om (if (>= om e) (- om delta) s)) 2) 1))))
+               (if (= ne 3) 0
+                 (let* ((om (sar ne 2)))
+                   (ptr-write-u64 r 72 (+ (shl (if (<= om s) om (if (>= om e) (- om delta) s)) 2) 1))))
+               (ptr-write-u64 r 40 7)
+               (ptr-write-u64 r 96 (+ tick 4))
+               (ptr-write-u64 r 104 (if (= np s) 3 (+ (shl np 2) 1)))
+               (ptr-write-u64 resw 0 3)
+               0))))))
     ;; Delete the characters at indexes [S, E) of the valid store H of record R: the gap moves to
     ;; E and grows over the range; the cache follows the text.
     (defun nl_gb_delete_text (r h s e)
@@ -856,34 +908,32 @@
     ;; delete-region (id 61): two fixnum positions inside the accessible portion.
     (defun nl_gb_delete_run (stk sp argc resw r h blen len pt lo hi)
       (if (/= argc 2) -3
-        (if (/= (ptr-read-u64 r 48) 3) -3
-          (if (/= (ptr-read-u64 r 56) 3) -3
-            (if (/= (ptr-read-u64 r 80) 3) -3
-              (let* ((x (heap-read-u64 (+ stk (* (- sp 2) 8)) 0)) (y (heap-read-u64 (+ stk (* (- sp 1) 8)) 0))
-                     (tick (ptr-read-u64 r 96)))
-                (if (/= (logand x 3) 1) -3
-                  (if (/= (logand y 3) 1) -3
-                    (if (/= (logand tick 3) 1) -3
-                      (let* ((sx (sar x 2)) (sy (sar y 2))
-                             (s (if (< sx sy) sx sy)) (e (if (< sx sy) sy sx)))
-                        (if (< s lo) -3
-                          (if (> e hi) -3
-                            (nl_gb_delete_core resw r h blen len pt s e tick)))))))))))))
+        (if (/= (ptr-read-u64 r 56) 3) -3
+          (if (/= (ptr-read-u64 r 80) 3) -3
+            (let* ((x (heap-read-u64 (+ stk (* (- sp 2) 8)) 0)) (y (heap-read-u64 (+ stk (* (- sp 1) 8)) 0))
+                   (tick (ptr-read-u64 r 96)))
+              (if (/= (logand x 3) 1) -3
+                (if (/= (logand y 3) 1) -3
+                  (if (/= (logand tick 3) 1) -3
+                    (let* ((sx (sar x 2)) (sy (sar y 2))
+                           (s (if (< sx sy) sx sy)) (e (if (< sx sy) sy sx)))
+                      (if (< s lo) -3
+                        (if (> e hi) -3
+                          (nl_gb_delete_core resw r h blen len pt s e tick))))))))))))
     ;; delete-char (id 66): N characters after the point (before it when negative) inside the
     ;; accessible portion; a second argument (KILLFLAG) is ignored as the reference ignores it.
     (defun nl_gb_delete_char (stk sp argc resw r h blen len pt lo hi)
       (if (if (< argc 1) 1 (> argc 2)) -3
-        (if (/= (ptr-read-u64 r 48) 3) -3
-          (if (/= (ptr-read-u64 r 56) 3) -3
-            (if (/= (ptr-read-u64 r 80) 3) -3
-              (let* ((x (heap-read-u64 (+ stk (* (- sp argc) 8)) 0)) (tick (ptr-read-u64 r 96)))
-                (if (/= (logand x 3) 1) -3
-                  (if (/= (logand tick 3) 1) -3
-                    (let* ((pos (+ pt (sar x 2))))
-                      (if (< pos lo) -3
-                        (if (> pos hi) -3
-                          (nl_gb_delete_core resw r h blen len pt
-                                             (if (< pt pos) pt pos) (if (< pt pos) pos pt) tick))))))))))))
+        (if (/= (ptr-read-u64 r 56) 3) -3
+          (if (/= (ptr-read-u64 r 80) 3) -3
+            (let* ((x (heap-read-u64 (+ stk (* (- sp argc) 8)) 0)) (tick (ptr-read-u64 r 96)))
+              (if (/= (logand x 3) 1) -3
+                (if (/= (logand tick 3) 1) -3
+                  (let* ((pos (+ pt (sar x 2))))
+                    (if (< pos lo) -3
+                      (if (> pos hi) -3
+                        (nl_gb_delete_core resw r h blen len pt
+                                           (if (< pt pos) pt pos) (if (< pt pos) pos pt) tick)))))))))))
     ;; insert-char (id 65): CHARACTER (a fixnum) COUNT (nil or a fixnum) times at the point, when
     ;; the buffer has no markers, overlays or properties, INHERIT is nil and the gap is large
     ;; enough.  COUNT <= 0 inserts nothing.  A unibyte buffer keeps the low byte.

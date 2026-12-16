@@ -37,6 +37,7 @@
 ;;; Code:
 
 (require 'cl-lib)
+(require 'nelisp-value-layout)
 
 (declare-function nelisp-boot-image-provider "nelisp-boot-image" (feature))
 
@@ -447,22 +448,22 @@ autoload-do-load in the second.  Set once by `nelisp-aot-bytecode--objects'
              ((= op 178) (add `(setq ,(x (- sp 1 arg)) ,(x top))))
              ((memq op '(64 65))
               (add `(let* ((w ,(x top)))
-                      (if (= (logand w 7) 2)
-                          (setq ,(x top) (ptr-read-u64 (- w 2) ,(if (= op 64) 0 8)))
+                      (if ,(nelisp-value-layout-word-test :cons 'w)
+                          (setq ,(x top) ,(nelisp-value-layout-cons-load 'w (= op 65)))
                         (if (= (wf_bytecode_w_consp w) 1)
                             (setq ,(x top) (,(if (= op 64) 'nl_cons_car_word 'nl_cons_cdr_word) w))
                           (if (= (wf_bytecode_w_nilp w) 1)
-                              (setq ,(x top) 3)
+                              (setq ,(x top) ,(nelisp-value-layout-constant :nil))
                             (seq (bf_wrong_type_listp (wf_bytecode_w_view w (alloc-bytes 32 8)))
                                  ,failf)))))
                    t))
              ((memq op '(162 163))
               (add `(let* ((w ,(x top)))
                       (setq ,(x top)
-                            (if (= (logand w 7) 2) (ptr-read-u64 (- w 2) ,(if (= op 162) 0 8))
+                            (if ,(nelisp-value-layout-word-test :cons 'w) ,(nelisp-value-layout-cons-load 'w (= op 163))
                               (if (= (wf_bytecode_w_consp w) 1)
                                   (,(if (= op 162) 'nl_cons_car_word 'nl_cons_cdr_word) w)
-                                3))))))
+                                ,(nelisp-value-layout-constant :nil)))))))
              ((= op 58)
               (add `(let* ((w ,(x top)))
                       (setq ,(x top) (if (= (logand w 7) 2) 7

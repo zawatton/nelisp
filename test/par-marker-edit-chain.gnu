@@ -1,0 +1,6 @@
+(weak t t 2 7)
+(repositioned 9 9)
+(moved nil 3)
+(killed nil nil)
+(stream 5 7 "on!e!? two three")
+(stream-hook 8 9)

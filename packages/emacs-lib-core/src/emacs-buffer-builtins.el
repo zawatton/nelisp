@@ -1926,30 +1926,20 @@ the compatibility path, which preserves its GNU error data and sidecar rules."
         (funcall orig pos prop object))
     (let* ((native-value (funcall orig pos prop object))
            (native-buffer (or object (current-buffer))))
-      ;; As above, native-buffer intervals are authoritative.  ORIG already
-      ;; performed GNU's argument and range validation, so return it directly
-      ;; without resolving the same current buffer through the sidecar bridge.
       (if (and (fboundp 'nelisp-buffer-p)
                (nelisp-buffer-p native-buffer))
           native-value
-	(let* ((target
-		(if (and (fboundp 'nelisp-buffer-p)
-			 (or (null object)
+        (let* ((target
+                (if (and (fboundp 'nelisp-buffer-p)
+                         (or (null object)
                              (and (bufferp object) (buffer-live-p object)))
-			 (nelisp-buffer-p (or object (current-buffer))))
-                    ;; A native buffer's intervals are authoritative: every
-                    ;; mutation runs the native operation first and only
-                    ;; mirrors it into the sidecar.  Reading the sidecar's
-                    ;; flat interval list cost O(intervals) per call, about
-                    ;; 50 us in a fontified 24k-line Org buffer.
+                         (nelisp-buffer-p (or object (current-buffer))))
                     :native
                   (emacs-buffer-builtins--text-property-object object)))
                (managed
-		(cond
-		 ((eq target :native) nil)
-		 ((and target (not (eq target :string-or-unsupported)))
-                  (gethash target emacs-buffer--state)))))
-          ;; The native call above already signalled for an invalid POS.
+                (and (not (eq target :native))
+                     target (not (eq target :string-or-unsupported))
+                     (gethash target emacs-buffer--state))))
           (if (not managed)
               native-value
             (emacs-buffer-builtins--call-emacs-buffer
@@ -3585,22 +3575,17 @@ Ignores narrowing (hashes the whole buffer)."
 
 (defvar emacs-buffer-builtins--native-substring-no-properties nil)
 (defun emacs-buffer-builtins--marker-position-argument (position)
-  "Resolve marker POSITION and retain the native validation of other types."
+  "Resolve marker POSITION while leaving other validation to the native."
   (if (markerp position)
       (or (marker-position position) (error "Marker does not point anywhere"))
     position))
 (defun emacs-buffer-builtins-buffer-substring-no-properties (start end)
-  "Return native text between integer or marker bounds START and END."
-  (funcall emacs-buffer-builtins--native-substring-no-properties
-           (emacs-buffer-builtins--marker-position-argument start)
-           (emacs-buffer-builtins--marker-position-argument end)))
-(when (and (emacs-buffer-builtins--standalone-p)
-           (fboundp 'buffer-substring-no-properties))
-  (unless emacs-buffer-builtins--native-substring-no-properties
-    (setq emacs-buffer-builtins--native-substring-no-properties
-          (symbol-function 'buffer-substring-no-properties)))
-  (defalias 'buffer-substring-no-properties
-    #'emacs-buffer-builtins-buffer-substring-no-properties))
+  "Compatibility entry point for a substring with marker bounds."
+  (let ((native (or emacs-buffer-builtins--native-substring-no-properties
+                    (symbol-function 'buffer-substring-no-properties))))
+    (funcall native
+             (emacs-buffer-builtins--marker-position-argument start)
+             (emacs-buffer-builtins--marker-position-argument end))))
 
 (defvar emacs-buffer-builtins--native-goto-char nil)
 (defun emacs-buffer-builtins-goto-char (position)

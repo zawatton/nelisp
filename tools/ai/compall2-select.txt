@@ -4,12 +4,10 @@ make-closure
 subst-char-in-region
 nelisp-insert
 nelisp--read-buffer-form
-string-distance
 string-version-lessp
 nelisp--char-width-ref
 nelisp--case-string-fast
 delq
-nelisp--case-region
 nelisp--process-id
 secure-hash
 decode-coding-string
@@ -53,12 +51,10 @@ buffer-local-value
 char-syntax
 nelisp--bytecode-forward-word
 nelisp--case-object
-nelisp--case-character-piece
 nelisp-unicode-titlecase-property
 nelisp--bytecode-forward-char
 nelisp--motion-forward-char
 nlre--read-translate-table
-nlre--setrun-at
 nlre--setrun-match
 nlre--re-search-forward-lisp
 nlre--window-search
@@ -72,7 +68,6 @@ nelisp-buffer-local--free
 kill-all-local-variables
 nelisp--jse
 nelisp--jc
-nelisp--jf-plain-string-p
 nelisp--jq
 nelisp--motion-skip-table
 nelisp--motion-parse-skip-spec
@@ -127,7 +122,6 @@ nelisp--make-record
 nelisp--prn-to-string
 nelisp-buffer-string
 nelisp-buffer-local--note
-nelisp--syntax-forget-buffer
 kill-buffer
 set-buffer
 nelisp-generate-new-buffer
@@ -142,7 +136,6 @@ nelisp-cl-macros--struct-lookup-prop
 apply-partially
 nelisp--casify-simple
 nelisp--jp-string
-nelisp--insert-buffer-substring
 nelisp--insert-reference
 nelisp-erase-buffer
 nelisp-buffer--shift-markers-on-insert
@@ -163,7 +156,6 @@ floor
 run-hook-with-args-until-success
 nelisp--native-functionp
 nelisp--syntax-table-object-p
-nelisp-widen
 nlre--suffix-plan-match
 nelisp--obarray-table
 nlre--caps-clear
@@ -173,7 +165,6 @@ nelisp--char-arg-to-string
 error-message-string
 remove-hook
 ceiling
-nlre--first-char-before
 nlre--caps-offset
 nelisp--format-field-properties
 seq-length
@@ -190,7 +181,6 @@ nlre--looking-at-lisp
 fmakunbound
 nelisp--line-end-position-reference
 lsh
-nelisp-narrow-to-region
 nelisp--tp-list
 nelisp--read-dispatch
 nelisp--buffer-substring-reference
@@ -222,13 +212,11 @@ nlre--install-syntax-cache-hook
 insert-buffer-substring
 nelisp--json-parse-fast
 nelisp-stdlib--whitespace-p
-nelisp--pow10
 local-variable-if-set-p
 closurep
 insert-buffer-substring-no-properties
 nelisp--bytecode-match-beginning
 regexp-opt
-nelisp--scale10
 nelisp--case-byte
 nlre--search-forward-entry-lisp
 nlre--looking-at-1
@@ -242,10 +230,7 @@ booleanp
 nlre--prefilter-reject-p
 nelisp--tf-text
 cl--loop-let
-nlre--plan-set-caps
-nelisp--syntax-current-table
 cl--loop-build-ands
-nelisp--unicode-memo
 generate-new-buffer
 nelisp--jk
 remq
@@ -272,7 +257,6 @@ delete-file
 :documentation
 princ
 insert-file-contents
-nelisp-insert-file
 butlast
 nlre--match-candidate
 nelisp-buffer--detach-markers
@@ -281,7 +265,6 @@ nlre--leading-required-atom
 nelisp-buffer--settle
 nelisp--hash-capacity
 nelisp-buffer--new
-nelisp--insert-file-contents-fast
 make-temp-file
 nelisp--delete-char-reference
 macroexpand-all
@@ -291,7 +274,6 @@ nelisp--format-princ
 file-exists-p
 nelisp--jp-trailing-ws-p
 hash-table-size
-make-temp-name
 nelisp-marker-ins-p
 nlre--flip-case
 nelisp--cc03-validate-regexp
@@ -301,20 +283,16 @@ seq-take
 nelisp--hash-text
 nelisp-marker-insertion-type
 standard-case-table
-nlre--reuse-list
 nelisp--temp-name-process-token
-nelisp-buffer-set-modified
 syntax-table
 buffer-string
 executable-find
-nelisp--secure-hash-helper
 prin1
 nelisp--completion-kind
 nelisp--w101-directory-arguments
 json-serialize
 nelisp-casetab--ensure-standard-initialized
 nelisp--hash-program
-nelisp--buffer-string-whole
 find-file-name-handler
 nelisp--check-seq-count
 file-readable-p
@@ -328,7 +306,6 @@ nelisp--case-modiff-ticks
 nelisp--case-region-bound
 downcase-region
 upcase-region
-nelisp--case-word-character-p
 capitalize
 capitalize-region
 match-data
@@ -337,7 +314,6 @@ search-forward
 bool-vector-union
 nelisp--digit-char-p
 overlayp
-nelisp--check-print-overrides
 nelisp--emit-to-stream
 nelisp-overlay-p
 nelisp--tf-plan
