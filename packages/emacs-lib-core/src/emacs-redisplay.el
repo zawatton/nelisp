@@ -938,17 +938,21 @@ attributes and should take precedence over that stale upstream cascade."
                (used (emacs-redisplay-glyph-row-used row)))
           (let* ((text-row-p (and (integerp start) (integerp end)))
                  (seen-specs (if text-row-p seen-text-specs seen-line-specs))
-                 (face-set (if text-row-p faces line-faces)))
+                 (face-set (if text-row-p faces line-faces))
+                 ;; Neighbouring glyphs usually share one face spec object;
+                 ;; an `eq' repeat was already recorded for this row.
+                 (previous (make-symbol "none")))
             (dotimes (column used)
               (let ((glyph (aref glyphs column)))
                 (when glyph
                   (let ((spec (or (emacs-redisplay-glyph-face glyph)
                                   'default)))
-                    (unless (gethash spec seen-specs)
+                    (unless (or (eq spec previous) (gethash spec seen-specs))
                       (puthash spec t seen-specs)
                       (dolist (face
                                (emacs-redisplay--face-spec-symbols spec))
-                        (puthash face t face-set)))))))))))
+                        (puthash face t face-set)))
+                    (setq previous spec)))))))))
     (puthash window faces emacs-redisplay--visible-text-face-windows)
     (puthash window line-faces emacs-redisplay--visible-line-face-windows)
     faces))
@@ -2322,6 +2326,23 @@ the direction defaults to `left-to-right'."
         (cond
          ((eq cls 'L) (setq dir 'left-to-right))
          ((or (eq cls 'R) (eq cls 'AL)) (setq dir 'right-to-left))))
+      (setq i (1+ i)))
+    (or dir 'left-to-right)))
+
+(defun emacs-redisplay--glyphs-base-direction (glyphs)
+  "Return `emacs-redisplay--base-direction' of the characters of GLYPHS.
+GLYPHS is a glyph vector or list; nil cells contribute no character.  Scan
+the glyphs directly instead of building the row text first."
+  (let* ((glyphs (if (vectorp glyphs) glyphs (vconcat glyphs)))
+         (i 0) (n (length glyphs)) (dir nil))
+    (while (and (< i n) (null dir))
+      (let ((glyph (aref glyphs i)))
+        (when glyph
+          (let ((cls (emacs-redisplay--char-bidi-class
+                      (emacs-redisplay-glyph-char glyph))))
+            (cond
+             ((eq cls 'L) (setq dir 'left-to-right))
+             ((or (eq cls 'R) (eq cls 'AL)) (setq dir 'right-to-left))))))
       (setq i (1+ i)))
     (or dir 'left-to-right)))
 
@@ -6878,7 +6899,12 @@ the cached location cannot safely represent the new text."
                            (= (length pad-text) field-padding)
                            (string-match-p "\\` *\\'" pad-text)
                            (= padding-index (1+ span-index)))))))
-             (replacement (copy-sequence number-text))
+             ;; An equal-width field keeps every old character's properties
+             ;; in place, so copy the old field and change only its digits.
+             (same-width-p (not different-width-p))
+             (replacement (if same-width-p
+                              (substring span-text offset end)
+                            (copy-sequence number-text)))
              (new-span-text nil)
              (new-locator (if (>= (length locator) 10)
                               (copy-sequence locator)
@@ -6887,7 +6913,7 @@ the cached location cannot safely represent the new text."
              (new-locators (list new-locator))
              (damage (vector span-index offset field-width (aref locator 3)
                              old-text number-text (aref locator 4))))
-        (when padding-valid
+        (when (and padding-valid (not same-width-p))
           (dotimes (index (length replacement))
             (let* ((old-index (min index (1- field-width)))
                    (properties (text-properties-at (+ offset old-index)
@@ -9962,11 +9988,13 @@ continuation.  A trailing newline transitions to point-max."
       (setq i (1+ i)))
     result))
 
-(defun emacs-redisplay--visual-cursor-for-point (matrix point)
+(defun emacs-redisplay--visual-cursor-for-point (matrix point &optional cursor)
   "Return the displayed visual cell for source character at POINT.
 Prefer an exact glyph source position; the generic row mapper's logical
-lower bound chooses the wrong side of an L/R boundary."
-  (let* ((cursor (emacs-redisplay--cursor-for-point matrix point))
+lower bound chooses the wrong side of an L/R boundary.  CURSOR, when
+non-nil, is the logical cell `emacs-redisplay--cursor-for-point' returned for
+POINT on MATRIX's current rows."
+  (let* ((cursor (or cursor (emacs-redisplay--cursor-for-point matrix point)))
          (row-index (and cursor (car cursor)))
          (row (and row-index
                    (aref (emacs-redisplay-glyph-matrix-rows matrix) row-index)))
@@ -12239,12 +12267,7 @@ when only the gutter changed, and nil when the gutter width cannot be reused."
        (or (not bidi-enabled)
            (let ((direction
                   (or (nth 6 entry)
-                      (emacs-redisplay--base-direction
-                       (mapconcat
-                        (lambda (glyph)
-                          (if glyph
-                              (string (emacs-redisplay-glyph-char glyph)) ""))
-                        (append body-glyphs nil) "")))))
+                      (emacs-redisplay--glyphs-base-direction body-glyphs))))
              (eq (aref state 7) direction)))))
 
 ;; Row keys hold font metrics as floats.  The runtime's `equal' hash
@@ -12595,12 +12618,7 @@ one lazy position shift. The viewport end remains a simple source shift."
                       (if (not bidi-enabled)
                           'left-to-right
                         (or (nth 6 entry)
-                            (emacs-redisplay--base-direction
-                             (mapconcat
-                              (lambda (glyph)
-                                (if glyph
-                                    (string (emacs-redisplay-glyph-char glyph)) ""))
-                              (append vec nil) "")))))
+                            (emacs-redisplay--glyphs-base-direction vec))))
                      (resolved-levels nil))
                 (when bidi-enabled
                   (let* ((ordered
@@ -13113,9 +13131,7 @@ replacement ranges render once, and overlay strings contribute to row width."
                             (emacs-redisplay-glyph-row-direction row))
 			(or (and (not bidi-enabled) 'left-to-right)
 			    (nth 6 entry)
-			    (emacs-redisplay--base-direction
-			     (mapconcat (lambda (g) (if g (string (emacs-redisplay-glyph-char g)) ""))
-                                        (append vec nil) ""))))))
+			    (emacs-redisplay--glyphs-base-direction vec)))))
             (when emacs-redisplay--trace-enabled
               (if reuse
                   (setq emacs-redisplay--trace-rows-reused

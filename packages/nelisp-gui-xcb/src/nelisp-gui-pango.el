@@ -2492,13 +2492,17 @@ Each row entry is (INDEX TEXT FACE COLUMNS HEIGHT Y-OFFSET)."
                               (nth 0 edges) row columns))
       t)))
 
-(defun nelisp-gui-pango--cursor-cell-for-point (matrix point &optional buffer)
+(defun nelisp-gui-pango--cursor-cell-for-point
+    (matrix point &optional buffer logical-cursor)
   "Return the visual cursor cell for POINT, putting empty source rows at column 0.
 BUFFER lets numbered token rows distinguish an empty source line from a row
-whose line-cache key is not the :source sentinel."
+whose line-cache key is not the :source sentinel.  LOGICAL-CURSOR, when
+non-nil, is the cell `emacs-redisplay--cursor-for-point' already returned for
+POINT on MATRIX's current rows."
   (let* ((cursor
           (if (fboundp 'emacs-redisplay--visual-cursor-for-point)
-              (emacs-redisplay--visual-cursor-for-point matrix point)
+              (emacs-redisplay--visual-cursor-for-point
+               matrix point logical-cursor)
             (emacs-redisplay-glyph-matrix-cursor matrix)))
          (row-index (car-safe cursor))
          (rows (emacs-redisplay-glyph-matrix-rows matrix))
@@ -2511,8 +2515,11 @@ whose line-cache key is not the :source sentinel."
                     (row-kind (car-safe row-input))
                     (start (emacs-redisplay-glyph-row-start-pos row))
                     (end (emacs-redisplay-glyph-row-end-pos row))
+                    ;; Only a row that is not already a :source row needs
+                    ;; the buffer probe below.
                     (empty-numbered-source-row
                      (and buffer
+                          (not (eq row-kind :source))
                           (not (memq row-kind '(:mode :tab :header)))
                           (integerp start) (integerp end)
                           (<= start point) (<= point end)
@@ -2630,7 +2637,9 @@ whose line-cache key is not the :source sentinel."
     (when (eq type t)
       (setq type (or (and (fboundp 'emacs-frame-frame-parameter)
                           (emacs-frame-frame-parameter frame 'cursor-type))
+                     ;; A shared frame record already answered above.
                      (and (fboundp 'frame-parameter)
+                          (not (and (fboundp 'emacs-frame-p) (emacs-frame-p frame)))
                           (ignore-errors (frame-parameter frame 'cursor-type)))
                      'box)))
     (when (and (eq type 'box) (not focused))
@@ -4611,7 +4620,11 @@ window, whose resize predicate is false."
                    (nelisp-gui-pango--cursor-cell-restorable-p
                     (aref inputs old-index) (aref rows old-index))
                    (emacs-redisplay--try-xcb-cursor-move handle window))
-          (let* ((cursor (nelisp-gui-pango--cursor-cell-for-point matrix (point) buffer))
+          (let* ((cursor (nelisp-gui-pango--cursor-cell-for-point
+                          matrix (point) buffer
+                          ;; The move above located this same point.
+                          (and (eql (point) (emacs-window-point window))
+                               (emacs-redisplay-glyph-matrix-cursor matrix))))
                  (previous-overlays (cdr (assq window (nth 5 previous))))
                  (overlays (unless (eq emacs-redisplay--xcb-paint-overlay-snapshot :capture)
                              emacs-redisplay--xcb-paint-overlay-snapshot))
