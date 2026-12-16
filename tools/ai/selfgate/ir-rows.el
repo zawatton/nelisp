@@ -14,6 +14,26 @@
 (defvar selfgate-alist (let (r) (dotimes (i 300) (push (cons i i) r)) r))
 (defvar selfgate-dir "/usr")
 
+;; Only the rows with setup files use these helpers. Stable names under the
+;; private measurement root remove PID-width-dependent setup paths while
+;; preserving the normal make-temp-file behavior outside the shared runner.
+(when (member (getenv "SELFGATE_ROW")
+              '("ftr" "eth" "etn" "fth" "fta" "ld1" "ld400"
+                "eld" "drd" "dired-first-change-500"))
+  (defun selfgate-fixture-path (kind name fallback-prefix &optional suffix)
+    (let ((root (getenv "SELFGATE_FIXTURE_ROOT")))
+      (if root
+          (let ((path (expand-file-name (concat name (or suffix "")) root)))
+            (if (eq kind 'directory)
+                (progn
+                  (make-directory path)
+                  (set-file-modes path #o700))
+              (progn
+                (write-region "" nil path nil 'silent)
+                (set-file-modes path #o600)))
+            path)
+        (make-temp-file fallback-prefix (eq kind 'directory) suffix)))))
+
 (defun selfgate-vp (n)
   "vectorp on a vector."
   (let ((v (vector 1 2)) r) (dotimes (_ n) (setq r (vectorp v))) (setq selfgate-sink r)))
@@ -802,7 +822,7 @@ defcustom and defun evaluation."
     (require 'epa-file)
     (epa-file-enable)
     (auto-compression-mode 1)
-    (let* ((root (make-temp-file "selfgate-ftr-" t))
+    (let* ((root (selfgate-fixture-path 'directory "ftr" "selfgate-ftr-"))
            (directory (concat root "/a/b/c/d/e"))
            (file (concat directory "/file.el")))
       (unwind-protect
@@ -820,7 +840,7 @@ defcustom and defun evaluation."
   (defun selfgate--tramp-home (n workload)
     "Run WORKLOAD with the stock Tramp pair and a synthetic HOME."
     (require 'tramp)
-    (let* ((root (make-temp-file "selfgate-tilde-" t))
+    (let* ((root (selfgate-fixture-path 'directory "tramp-home" "selfgate-tilde-"))
            (project (concat root "/proj/"))
            (file (concat root "/x"))
            (process-environment (copy-sequence process-environment))
