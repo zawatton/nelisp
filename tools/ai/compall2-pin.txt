@@ -386,3 +386,7 @@ nlre--nat-reuse-syntax-program
 nlre--nat-bounded-ast-width
 nlre--nat-bounded-window-width
 nlre--nat-sm-cls-window
+nlre--nat-bsearch-lines
+nlre--nat-bsearch-deferred
+# Compile the cached window dispatcher through the general FXIR compiler.
+nlre--nat-bsearch-window

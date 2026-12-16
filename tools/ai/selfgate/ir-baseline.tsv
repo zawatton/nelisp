@@ -248,3 +248,7 @@ pf-insert	2000	72744	verify
 pf-delete	2000	122626	verify
 pf-eol	2000	5522	verify
 pf-markers	2000	101681	verify
+
+# synscen4 first 3000 lines, fresh N=1 minus N=0 on r142 (5b11e8aee).
+unc3k	1	18127925996	verify
+ind3k	1	30758485615	verify

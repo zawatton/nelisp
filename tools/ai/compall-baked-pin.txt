@@ -100,7 +100,6 @@ emacs-char-table--map-keymap
 emacs-char-table--map-owned
 emacs-char-table--map-owned-call
 emacs-char-table--map-owned-parent
-emacs-char-table--map-owned-slots
 nelisp--keymapp
 emacs-keymap-keymapp
 keymap-set
@@ -295,3 +294,6 @@ nlre--nat-reuse-syntax-program
 nlre--nat-bounded-ast-width
 nlre--nat-bounded-window-width
 nlre--nat-sm-cls-window
+emacs-syntax-table--parse-subject
+# Compile the cached window dispatcher through the general FXIR compiler.
+nlre--nat-bsearch-window
