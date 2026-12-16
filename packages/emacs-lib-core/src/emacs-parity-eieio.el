@@ -475,7 +475,9 @@ port must too, or `(get VECTOR 'cl--class)' aborts with
 
 ;; frame.el normally registers this before startup.el.  The standalone
 ;; bootstrap installs the frame substrate first and loads GNU frame.el later.
-(when emacs-parity-eieio--standalone-p
+;; The context rewriter is needed even when the legacy accessor registry
+;; has not been initialized.
+(when (fboundp 'nelisp--repr)
   (cl-generic-define-context-rewriter window-system (value)
     `(window-system ,(if (consp value) value `(eql ',value)))))
 
