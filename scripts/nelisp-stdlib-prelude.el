@@ -14003,8 +14003,8 @@ searching from the root again at every font-lock boundary."
 
 (defun nelisp--tp-node (len plist)
   "Return a fresh interval node of LEN characters carrying PLIST."
-  (setq nelisp--tp-seed (% (* nelisp--tp-seed 48271) 2147483647))
-  (vector nil nil len plist len nelisp--tp-seed))
+  (vector nil nil len plist len
+          (setq nelisp--tp-seed (% (* nelisp--tp-seed 48271) 2147483647))))
 
 (defun nelisp--tp-fix (n)
   "Recompute N's subtree total from its children and its own length."
