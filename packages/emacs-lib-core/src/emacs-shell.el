@@ -129,7 +129,6 @@ from `default-directory' rather than a stale cwd."
 
 (defun emacs-shell ()
   "Open or switch to the `*shell*' command buffer; return it."
-  (interactive)
   (let ((buf (get-buffer-create emacs-shell-buffer-name)))
     (with-current-buffer buf
       (unless (eq major-mode 'shell-mode)

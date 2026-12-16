@@ -121,6 +121,8 @@
 
 (let (missing)
   (when (featurep 'nemacs-main)
+    ;; The TUI calls these private adapters directly.  They must remain
+    ;; callable without becoming extra M-x commands absent from GNU.
     (dolist (name '(nemacs-main-describe-key-interactive
                     nemacs-main-dired-interactive
                     nemacs-main-execute-extended-command
@@ -136,7 +138,10 @@
                     nemacs-main-save-buffer-interactive
                     nemacs-main-shell-command-interactive
                     nemacs-main-switch-to-buffer-interactive))
-      (unless (commandp name) (push name missing))))
+      (unless (and (fboundp name)
+                   (functionp (symbol-function name))
+                   (nemacs-main--direct-tui-command-p name))
+        (push name missing))))
   (prin1 (list 'missing-tui-commands (nreverse missing)))
   (terpri))
 

@@ -1141,7 +1141,6 @@ Unless RAW is non-nil, pass the string through `substitute-command-keys'."
 
 (defun emacs-help-gui-describe-function-prompt-command ()
   "Prompt for a function name and run `describe-function'."
-  (interactive)
   (emacs-help-gui--prompt-current-context-command
    "Describe function: " 'describe-function))
 

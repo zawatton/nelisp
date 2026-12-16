@@ -1012,9 +1012,14 @@ the local pure-Elisp keymap substrate is available."
     nemacs-main-kill-buffer-interactive
     nemacs-main-dired-interactive
     nemacs-main-info-interactive
+    nemacs-main-info-file-interactive
+    nemacs-main-info-next-interactive
+    nemacs-main-info-prev-interactive
+    nemacs-main-info-up-interactive
     nemacs-main-shell-command-interactive
     nemacs-main-query-replace-interactive
     nemacs-main-describe-key-interactive
+    nemacs-main-execute-extended-command
     emacs-help-gui-describe-bindings-current-context-command
     emacs-help-gui-describe-function-prompt-command
     emacs-help-gui-describe-variable-prompt-command
@@ -1830,7 +1835,6 @@ and `after-save-hook' exactly as in GNU Emacs."
 
 (defun nemacs-main-describe-key-interactive ()
   "Run TUI key help through the shared Help helper."
-  (interactive)
   (emacs-help-gui-run-key-help-command
    :install-function #'nemacs-main--install-tui-gui-adapters
    :read-key #'nemacs-main--read-line-next-byte
@@ -1926,7 +1930,12 @@ and `after-save-hook' exactly as in GNU Emacs."
   "Doc 51 Track C — read and run an extended command via the TUI prompt.
 PREFIXARG is the raw prefix typed before M-x; the command runs with it."
   (interactive "P")
-  (let ((nemacs-main--mx-prefix-arg prefixarg))
+  ;; The boot TUI calls this private adapter directly, so consume its
+  ;; pending prefix just as call-interactively would for the public command.
+  (let ((nemacs-main--mx-prefix-arg
+         (or prefixarg emacs-command-loop--prefix-arg
+             (and (boundp 'prefix-arg) prefix-arg))))
+    (emacs-command-loop--set-prefix-arg nil)
     (emacs-command-loop-run-extended-command
      :read-string #'nemacs-main--mx-read-nonempty
      :dispatch-command #'nemacs-main--run-mx

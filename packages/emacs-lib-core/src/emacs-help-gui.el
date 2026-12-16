@@ -758,7 +758,6 @@ BINDINGS defaults to `emacs-help-gui-standard-keymap-source-bindings'."
 ;;;###autoload
 (defun emacs-help-gui-describe-function-prompt-command ()
   "Prompt for a function name and run `describe-function'."
-  (interactive)
   (emacs-help-gui--prompt-current-context-command
    "Describe function: " 'describe-function))
 

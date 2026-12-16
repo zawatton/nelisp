@@ -912,7 +912,10 @@ to its legacy spelling.  This handoff is idempotent."
                    binding))
            (head (and (consp cell) (car cell)))
            (map (cond ((eq head 'keymap) cell)
-                      ((and cell (or (eq head 'autoload) (symbolp cell)))
+                      ((and cell
+                            (or (symbolp cell)
+                                (and (eq head 'autoload)
+                                     (eq (nth 4 cell) 'keymap))))
                        (emacs-keymap--get-keymap binding 'classify)))))
       (when (consp map)
         (let* ((seen (aref state 2))

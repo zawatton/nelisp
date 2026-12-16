@@ -199,7 +199,6 @@ reader's batch context, so do not rely on its return value."
 ;;;###autoload
 (defun emacs-ielm-mode ()
   "Major mode for the minimal in-process elisp REPL."
-  (interactive)
   (emacs-mode-kill-all-local-variables)
   (emacs-mode-set-major-mode 'emacs-ielm-mode "IELM")
   (setq major-mode 'emacs-ielm-mode)

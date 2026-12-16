@@ -2,6 +2,8 @@
 
 ;;; Code:
 
+(defvar nelisp--command-implementation-specs)
+
 (defun emacs-cc-search-1--string-match (regexp string start inhibit)
   (let ((m (nelisp-rx-string-match regexp string (or start 0))))
     (when m
@@ -71,12 +73,10 @@ A snapshot contains the modification tick, accessible bounds and positions.")
     (emacs-cc-search-1--note-line-motion)))
 
 (defun emacs-cc-search-1--beginning-of-line (&optional n)
-  (interactive "^p")
   (prog1 (emacs-cc-search-1--original-beginning-of-line n)
     (emacs-cc-search-1--note-line-motion)))
 
 (defun emacs-cc-search-1--end-of-line (&optional n)
-  (interactive "^p")
   (prog1 (emacs-cc-search-1--original-end-of-line n)
     (emacs-cc-search-1--note-line-motion)))
 
@@ -99,8 +99,31 @@ A snapshot contains the modification tick, accessible bounds and positions.")
       (fset (cadr entry) (symbol-function function))
       (fset function (symbol-function (nth 2 entry)))
       (when (memq function '(beginning-of-line end-of-line))
-        (put function 'interactive-form '(interactive "^p")))))
+        ;; Scope the public declaration to its name without adding a
+        ;; wrapper call or changing the native helper's function object.
+        (unless nelisp--command-implementation-specs
+          (setq nelisp--command-implementation-specs (make-hash-table :test 'eq)))
+        (puthash (symbol-function function)
+                 (vector (list (cons function '(interactive "^p")))
+                         (list (nth 2 entry)))
+                 nelisp--command-implementation-specs))))
   (put 'forward-line 'emacs-cc-search-1--newline-wrapped t))
+
+(defun emacs-cc-search-1--scope-motion-providers ()
+  "Hide captured motion providers without changing their callable objects."
+  ;; Imported C declarations can arrive after the facade was installed.
+  ;; Refresh their owners before command visibility is synchronized.
+  (dolist (pair '((forward-line . emacs-cc-search-1--original-forward-line)
+                  (beginning-of-line . emacs-cc-search-1--original-beginning-of-line)
+                  (end-of-line . emacs-cc-search-1--original-end-of-line)))
+    (let* ((provider (cdr pair))
+           (spec (and (fboundp provider) (interactive-form provider))))
+      (when spec
+        (unless nelisp--command-implementation-specs
+          (setq nelisp--command-implementation-specs (make-hash-table :test 'eq)))
+        (puthash (symbol-function provider)
+                 (vector (list (cons (car pair) spec)) (list provider))
+                 nelisp--command-implementation-specs)))))
 
 (unless (fboundp 'newline-cache-check)
   (defun newline-cache-check (&optional buffer)

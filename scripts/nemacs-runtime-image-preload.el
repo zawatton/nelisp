@@ -187,6 +187,10 @@ batch entry is still unavailable."
 
 (defun nemacs-runtime-image-load-bootstrap (repo-root bootstrap-file)
   "Load BOOTSTRAP-FILE for REPO-ROOT when it is non-empty."
+  ;; The bootstrap loader macro-expands the complete bundle before evaluating
+  ;; its forms.  This C-level hook is declared later in that bundle, but is
+  ;; referenced by an earlier editing helper during eager expansion.
+  (defvar first-change-hook nil)
   (when (and bootstrap-file
              (not (string= bootstrap-file "")))
     (load bootstrap-file nil 'no-message t t))
@@ -246,7 +250,6 @@ bootstrap, ahead of the bundled mode definitions that create abbrev tables."
                      "emacs-lisp/tooltip.el"
                      "emacs-lisp/emacs-lisp/rmc.el"
                      "emacs-lisp/international/mule-util.el"
-                     "emacs-lisp/obsolete/cdl.el"
                      "emacs-lisp/hex-util.el"
                      ;; GNU loaddefs autoloads these functions.  The source
                      ;; deliberately has no `provide' form.
@@ -274,32 +277,17 @@ bootstrap, ahead of the bundled mode definitions that create abbrev tables."
                      "emacs-lisp/bindings.el"
                      "emacs-lisp/files.el"
                      "emacs-lisp/menu-bar.el"
-                     ;; VC consults every handled backend on the first
-                     ;; visit and save; loading them there cost 0.4 s per
-                     ;; session.  GNU loads them lazily from fast bytecode.
-                     "emacs-lisp/vc/diff-mode.el"
-                     "emacs-lisp/vc/vc-rcs.el"
-                     "emacs-lisp/vc/vc-cvs.el"
-                     "emacs-lisp/vc/vc-svn.el"
-                     "emacs-lisp/vc/vc-sccs.el"
-                     "emacs-lisp/vc/vc-src.el"
-                     "emacs-lisp/vc/vc-bzr.el"
-                     "emacs-lisp/vc/vc-git.el"
-                     "emacs-lisp/vc/vc-hg.el"
+                     ;; GNU leaves optional commands in loaddefs autoloads.
+                     ;; Loading VC backends, CDL, Eshell or Calc here publishes
+                     ;; their private interactive functions before first use.
                      "emacs-lisp/international/ja-dic-utl.el"
-                     ;; The generated esh-util bytecode skips its compile-time
-                     ;; FTP require; source fallback preserves GNU behavior.
-                     "emacs-lisp/eshell/esh-util.el"
-                     "emacs-lisp/eshell/eshell.el"
-                     "emacs-lisp/eshell/em-basic.el"
                      "emacs-lisp/progmodes/cc-engine.el"
                      "emacs-lisp/progmodes/cc-fonts.el"
                      "emacs-lisp/emacs-lisp/cconv.el"
                      ;; Org can reach treesit through built-in major modes.
                      ;; Bake the GNU Lisp library once; parser availability
                      ;; remains a decision of the optional primitive backend.
-                     "emacs-lisp/treesit.el"
-                     "emacs-lisp/calc/calc.el"))
+                     "emacs-lisp/treesit.el"))
     (when (and (equal library "emacs-lisp/menu-bar.el")
                (not (featurep 'menu-bar)))
       ;; Earlier bootstrap consumers use provisional maps.  GNU initializes
@@ -510,9 +498,19 @@ bootstrap, ahead of the bundled mode definitions that create abbrev tables."
   ;; Source loading uses the GNU bytecode for file-name-sans-extension.
   ;; Only install the literal scan for the extension query.
   (defalias 'file-name-extension #'files--file-name-extension)
-  ;; The tab buttons search `image-load-path' while the library loads.
-  (nemacs-runtime-image-preload--load-source-file
-   (nemacs-runtime-image-preload--gnu-file repo-root "emacs-lisp/tab-line.el"))
+  ;; Publish the GNU command autoloads after buffer hooks are initialized.
+  ;; Optional libraries, including tab-line, remain unloaded as in GNU -Q.
+  (emacs-init--synchronize-command-surface)
+  ;; IELM used to bring this shared dependency into the image incidentally.
+  ;; Keep the printer available without publishing IELM's private commands.
+  (require 'pp)
+  ;; Directory status probes every backend. Prepare that dependency group
+  ;; when its frontend loads, while keeping the optional commands and
+  ;; features absent from the initial image.
+  (with-eval-after-load 'vc-dir
+    (dolist (feature '(diff-mode vc-rcs vc-cvs vc-svn vc-sccs
+                      vc-src vc-bzr vc-git vc-hg))
+      (require feature)))
   ;; Publish the default from GNU newcomment.el after the reader's early
   ;; buffer-local variable initialization has supplied a provisional value.
   (custom-reevaluate-setting 'comment-column)
@@ -526,6 +524,42 @@ bootstrap, ahead of the bundled mode definitions that create abbrev tables."
   (add-hook 'org-mode-hook #'emacs-font-lock-builtins--enable-org-syntax-cache)
   (nemacs-runtime-image-preload--reassert-process-bridge)
   (emacs-command-loop-builtins--register-command-specs)
+  ;; Reinit preparation requires bytecomp too. Load it before reconverting
+  ;; rows: its compiler macros otherwise arrive after this pass and leave
+  ;; the scanners on early FX records that do not match the native rows.
+  (require 'bytecomp)
+  ;; Optional frontends used to warm these shared providers.  Registration
+  ;; alone leaves an existing load-time countdown in place, moving compilation
+  ;; into the first editor operation. Complete only those pending records;
+  ;; keep every compiled/native record and the function objects themselves.
+  (when (nelisp--fx-active-p)
+    (dolist (function '(face-attribute set-syntax-table
+                        cl--generic-dispatches--inliner
+                        file-name-case-insensitive-p locate-file-internal
+                        turn-on-eldoc-mode emacs-cc-print-1--echo-stream-p
+                        emacs-cc-print-1--native-princ
+                        emacs-cc-search-1--original-end-of-line))
+      (when (fboundp function)
+        (let* ((fn (indirect-function function))
+               (closure (if (consp fn) fn (nelisp--closure-cons fn)))
+               (body (and (eq (car-safe closure) 'closure) (nthcdr 3 closure)))
+               (entry (and body (gethash body nelisp--fx-table))))
+          (when (and body (not (vectorp entry)))
+            ;; FORCE accepts `none', not a warm-up count. The temporary
+            ;; interpreter entry also prevents a recursive first-call compile.
+            (when (integerp entry) (puthash body 'none nelisp--fx-table))
+            (nelisp--fx-register-fn
+             (and (nelisp--fx-env-ok-p (nth 1 closure)) function) closure t)
+            (unless (vectorp (gethash body nelisp--fx-table))
+              (error "Cannot prepare shared FX provider: %S" function))))))
+    ;; GNU generic dispatch and non-initial obarray misses use anonymous
+    ;; provider templates. Exercise their normal compiler path in disposable
+    ;; state, without publishing optional frontends or extra global symbols.
+    (when (fboundp 'cl-generic-generalizers)
+      (dotimes (_ (1+ nelisp--fx-anon-calls)) (cl-generic-generalizers t)))
+    (let ((table (obarray-make)))
+      (dotimes (i (1+ nelisp--fx-anon-calls))
+        (intern (format "nemacs-preload-%d" i) table))))
   (nemacs-runtime-image-preload--retry-stale-fx)
   ;; The reconvert compiles can record a fresh `none' behind them; one more
   ;; bounded pass (itself at most 4 rounds) repairs those.
