@@ -369,10 +369,47 @@ operations. No GC consumer has been added at imgdirty1 Stage 1.
 
 ## Unsafe inventory approval required at landing
 
+The r147 comparison counts **files**, not calls: 8 outside-kernel files
+versus 4 on the control. The four added files are listed below. They use
+existing raw OS/memory primitives (native-surface clause 3); none adds a
+reader builtin. This is an approval request with an exact inventory, not
+an exemption from call counting or an aggregate baseline increase. The four raw-memory
+owners are classified in `tools/unsafe-kernel.txt` for that landing review.
+
+| Added file | Unquoted / quoted findings | Justification |
+|---|---:|---|
+| `lisp/nelisp-write-tracker.el` | 52 / 2 | Explicit resource ownership: mmap/munmap, signal actions and alternate stack, protection changes, owner/fork checks, raw state/bitmap reads and stores, and bounded kernel-write preparation. These operations cannot be expressed without the existing raw-memory/OS interface. |
+| `lisp/nelisp-write-tracker-source.el` | 0 / 53 | Quoted general-compiler input for the signal worker. Raw siginfo/ucontext/state loads, bitmap CAS and writes, unprotect, chaining and fatal syscalls execute in the generated leaf, without managed allocation or Lisp callbacks. |
+| `lisp/nelisp-signal-compiler.el` | 3 / 4 | Compiler lowering emits bitmap CAS and range-unprotect loops. The findings are generated raw loads/stores/syscalls, not extra work in the mutator or a new native primitive. |
+| `lisp/nelisp-pagemap-scan.el` | 29 / 1 | Open/close UFFD and pagemap descriptors, raw ioctl UAPI buffers, bounded result reads and owner/fork identity checks. The OS returns these records through raw memory. |
+
+Total added findings: **84 unquoted and 60 quoted**, across four files.
+The provider facade itself has no unsafe findings. It requires the pagemap
+module only on the first `pagemap-scan` open; neither module is loaded by
+ordinary baked startup. Keep the four file identities visible until the
+owner reviews their kernel placement when landing. New per-file call pins are
+52/3/29; no aggregate count baseline is raised. Pre-existing inventory drift
+remains a global gate failure.
+
+Stage 1 comparison must use a matched harness and identical fixture pathname.
+An unused provider is absent from ordinary startup, including both of its
+features; no extra native unit is baked. In the c3 diagnosis, ld1's extra
+`nelisp--lh-record`/`assoc` work came from 14 baked history names accidentally
+matching the fixture filename's byte length. A shared, longer fixture root
+removes that asymmetry. The primitive repeat macro also used two different
+call sites for warming and counting; it now performs its existing N+1 calls
+at one site. The call count, sink writes and result checks are preserved.
+`control-ir.py capture BASE_TREE OUTPUT.json` records a complete fresh base
+with the current harness; `SELFGATE_CONTROL_IR=OUTPUT.json` asks the lane gate
+to use it. Artifact/source identities, inputs and every raw counter row are
+validated before and after the gate. The +0.3% cap remains unchanged, applies
+to every row in this mode, and the complete control is embedded in the receipt.
+The historical machine snapshot remains the default when no control is given.
+
 The facility has **55 counted unsafe calls**: 52 in `nelisp-write-tracker.el`
 and 3 in `nelisp-signal-compiler.el`. This is +28 in c2 over the original
-27, and +55 relative to the pre-facility base ba97b3cb8. No inventory baseline
-or kernel allowlist is changed. These are raw memory/OS access (native-surface
+27, and +55 relative to the pre-facility base ba97b3cb8. No aggregate inventory count
+baseline is changed. These are raw memory/OS access (native-surface
 clause 3); no reader native or dispatch arm is added. The owner must approve
 the growth at landing. The table accounts for every counted call:
 
@@ -492,7 +529,8 @@ The provider is opt-in; this stage changes no collector or default GC policy.
 Rust, handler, helper thread, or unsafe-inventory exemption.
 The unsafe inventory reports 29 active primitive call forms and one quoted
 form in this new provider file. This growth remains visible in the receipt;
-neither the inventory baseline nor the kernel allowlist is changed.
+the aggregate inventory count baseline is unchanged. Its raw-memory ownership is
+classified with the other three files in the landing review above.
 Setup uses
 userfaultfd with O_CLOEXEC, O_NONBLOCK and UFFD_USER_MODE_ONLY; UFFDIO_API
 requests WP_ASYNC and WP_UNPOPULATED; registration uses MODE_WP. The successful

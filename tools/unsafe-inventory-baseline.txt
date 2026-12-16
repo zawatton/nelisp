@@ -748,3 +748,11 @@ pinned-kernel-call lisp/nelisp-com-wstr-lib.el 18
 # 2026-12-15 Doc 252 A1: one emit-time physical-tag store template, moved
 # from the existing standalone writers. No new runtime memory operation.
 pinned-kernel-call lisp/nelisp-value-layout.el 1
+
+# Doc 255 imgdirty1 landing review: identities/counts of the three new
+# unquoted raw-memory owners. The quoted signal source is touch-pinned in
+# unsafe-kernel.txt. See Doc 255 for every operation's ownership justification.
+# No aggregate baseline is raised; pre-existing aggregate drift stays visible.
+pinned-kernel-call lisp/nelisp-write-tracker.el 52
+pinned-kernel-call lisp/nelisp-signal-compiler.el 3
+pinned-kernel-call lisp/nelisp-pagemap-scan.el 29
