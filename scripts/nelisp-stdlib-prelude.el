@@ -11488,10 +11488,8 @@ for a killed buffer: `marker-buffer' of such a marker answers nil)."
 ;; Node slots: 0 the handle, 1 parent, 2 left, 3 right, 4 begin, 5 end,
 ;; 6 limit, 7 offset, 8 otick, 9 red, 10 front-advance, 11 rear-advance.
 ;; Tree slots: 0 root, 1 otick (the offset tick), 2 size, 3 flags,
-;; 4 the secondary tree ordered by overlay end.  A maximum-end summary
-;; on the primary tree cannot answer a successor query on arbitrary ends.
-;; The secondary tree stores point intervals, so gaps shift their keys
-;; with the same endpoint advancement rules as the primary tree.
+;; 4 remains reserved for compatibility with older overlay trees. Boundary
+;; queries traverse the start-key tree and narrow the iterator like GNU.
 ;; FLAGS records that some overlay of the tree has had a front-advance start (2),
 ;; one of the three modification hook properties (1) or `evaporate' (4); a
 ;; `category' property sets 1 and 4.  Without them the corresponding scans below
@@ -11504,7 +11502,7 @@ for a killed buffer: `marker-buffer' of such a marker answers nil)."
   (buffer nil)                  ; the owning buffer, or nil when detached
   (plist nil)
   (id 0)                        ; allocation order, the tie-break GNU takes from the address
-  (end-node nil))               ; a point interval in the tree ordered by end
+  (end-node nil))               ; reserved for compatibility with older images
 
 (defmacro nelisp-itn-ov (n) `(aref ,n 0))
 (defmacro nelisp-itn-parent (n) `(aref ,n 1))
@@ -12153,34 +12151,24 @@ for a killed buffer: `marker-buffer' of such a marker answers nil)."
   "add_buffer_overlay."
   (let* ((tree (nelisp-buffer-overlays b))
          (node (nelisp-ov--node ov))
-         (rear (nelisp-itn-rear-advance node))
-         (end-node (or (nelisp-ov--end-node ov)
-                       (vector nil nil nil nil -1 -1 0 0 0 nil rear rear))))
+         (fl (logior (if (nelisp-itn-front-advance node) 2 0)
+                     (nelisp-ov--plist-flags (nelisp-ov--plist ov)))))
     (unless tree
       (setq tree (nelisp-itree--make))
-      (setf (nelisp-itree-ends tree) (nelisp-itree--make))
       (setf (nelisp-buffer-overlays b) tree))
-    (setf (nelisp-ov--end-node ov) end-node)
+    ;; Preserve the record slot, but avoid allocating a second tree node.
+    (setf (nelisp-ov--end-node ov) nil)
     (setf (nelisp-ov--buffer ov) b)
     (nelisp-itree-insert tree node begin end)
-    (let ((ends (nelisp-itree-ends tree)))
-      (when rear
-        (setf (nelisp-itree-flags ends) 2))
-      (nelisp-itree-insert ends end-node end end))
-    (let ((fl (logior (if (nelisp-itn-front-advance (nelisp-ov--node ov)) 2 0)
-                      (nelisp-ov--plist-flags (nelisp-ov--plist ov)))))
-      (unless (= fl 0)
-        (setf (nelisp-itree-flags tree) (logior (nelisp-itree-flags tree) fl))))))
+    (unless (= fl 0)
+      (setf (nelisp-itree-flags tree) (logior (nelisp-itree-flags tree) fl)))))
 
 (defun nelisp-ov--detach (b ov)
   "remove_buffer_overlay: OV must be attached to B."
   (let ((tree (nelisp-buffer-overlays b)))
     (nelisp-itree--validate tree (nelisp-ov--node ov))
     (nelisp-itree-remove tree (nelisp-ov--node ov))
-    (let ((ends (nelisp-itree-ends tree))
-          (end-node (nelisp-ov--end-node ov)))
-      (nelisp-itree--validate ends end-node)
-      (nelisp-itree-remove ends end-node))
+    (setf (nelisp-ov--end-node ov) nil)
     (setf (nelisp-ov--buffer ov) nil)
     (when (= (nelisp-itree-size tree) 0)
       (setf (nelisp-buffer-overlays b) nil))))
@@ -12280,9 +12268,7 @@ for a killed buffer: `marker-buffer' of such a marker answers nil)."
               (when obuffer (nelisp-ov--detach obuffer ov))
               (nelisp-ov--add buffer ov n-beg n-end))
           (let ((tree (nelisp-buffer-overlays buffer)))
-            (nelisp-itree-set-region tree (nelisp-ov--node ov) n-beg n-end)
-            (nelisp-itree-set-region (nelisp-itree-ends tree)
-                                    (nelisp-ov--end-node ov) n-end n-end)))
+            (nelisp-itree-set-region tree (nelisp-ov--node ov) n-beg n-end)))
         (when (and (= n-beg n-end) (nelisp-ov--get ov 'evaporate))
           (nelisp-ov--delete ov))
         ov))))
@@ -12453,36 +12439,90 @@ The caller can bind these slots before its first native call."
           (setq acc (cons (nelisp-itn-ov node) acc)))))
     (if (cdr acc) (nreverse acc) acc)))
 
-(defun nelisp-ov--next-boundary (node pos next)
-  "Lower NEXT to the least key of NODE's tree strictly above POS."
-  (let ((offset 0) (nearest (1+ pos)) begin)
-    (while (and node (> next nearest))
-      (setq offset (+ offset (nelisp-itn-offset node))
-            begin (+ offset (nelisp-itn-begin node)))
-      (if (> begin pos)
-          (setq next (min next begin) node (nelisp-itn-left node))
-        (setq node (nelisp-itn-right node)))))
-  next)
+(defun nelisp-ov--next-boundary (tree pos next)
+  "Lower NEXT to the least overlay boundary in TREE strictly above POS."
+  (let ((node (nelisp-itree-root tree))
+        (otick (nelisp-itree-otick tree))
+        (cursor nil) (done nil))
+    ;; Locate the first in-order node whose subtree may extend past POS.
+    ;; Keep traversal state in locals: the general iterator allocates a vector.
+    (when node (nelisp-itree--inherit otick node))
+    (while (and node
+                (setq cursor (nelisp-itn-left node))
+                (progn (nelisp-itree--inherit otick cursor)
+                       (>= (nelisp-itn-limit cursor) pos)))
+      (setq node cursor))
+    (when (and node (> (nelisp-itn-begin node) next))
+      (setq node nil))
+    (while (and node (not done))
+      (let ((begin (nelisp-itn-begin node))
+            (end (nelisp-itn-end node)))
+        (if (> begin next)
+            (setq node nil)
+          (when (or (and (< pos end) (< begin next))
+                    (and (= begin end) (= pos begin)))
+            (if (> begin pos)
+                (setq next begin done t)
+              (when (and (< begin end) (< end next))
+                (setq next end))))))
+      (when (and node (not done))
+        (setq cursor (nelisp-itn-right node))
+        (if cursor
+            (progn
+              (setq node cursor)
+              (nelisp-itree--inherit otick node)
+              (while (and (setq cursor (nelisp-itn-left node))
+                          (progn (nelisp-itree--inherit otick cursor)
+                                 (>= (nelisp-itn-limit cursor) pos)))
+                (setq node cursor)))
+          (while (and (setq cursor (nelisp-itn-parent node))
+                      (eq (nelisp-itn-right cursor) node))
+            (setq node cursor))
+          (setq node cursor))))
+  next))
 
-(defun nelisp-ov--previous-boundary (node pos prev)
-  "Raise PREV to the greatest key of NODE's tree strictly below POS."
-  (let ((offset 0) (nearest (1- pos)) begin)
-    (while (and node (< prev nearest))
-      (setq offset (+ offset (nelisp-itn-offset node))
-            begin (+ offset (nelisp-itn-begin node)))
-      (if (< begin pos)
-          (setq prev (max prev begin) node (nelisp-itn-right node))
-        (setq node (nelisp-itn-left node)))))
-  prev)
+(defun nelisp-ov--previous-boundary (tree pos prev)
+  "Raise PREV to the greatest overlay boundary in TREE strictly below POS."
+  (let ((node (nelisp-itree-root tree))
+        (otick (nelisp-itree-otick tree))
+        (cursor nil))
+    (when (and node
+               (progn (nelisp-itree--inherit otick node)
+                      (>= (nelisp-itn-limit node) prev)))
+      (while (and (<= (nelisp-itn-begin node) pos)
+                  (setq cursor (nelisp-itn-right node)))
+        (nelisp-itree--inherit otick cursor)
+        (setq node cursor))
+      (while node
+        (let ((begin (nelisp-itn-begin node))
+              (end (nelisp-itn-end node)))
+          (when (or (and (< prev end) (< begin pos))
+                    (and (= begin end) (= prev begin)))
+            (if (< end pos)
+                (setq prev end)
+              (setq prev (max prev begin)))))
+        (setq cursor (nelisp-itn-left node))
+        (if (and cursor
+                 (progn (nelisp-itree--inherit otick cursor)
+                        (>= (nelisp-itn-limit cursor) prev)))
+            (progn
+              (setq node cursor)
+              (while (and (<= (nelisp-itn-begin node) pos)
+                          (setq cursor (nelisp-itn-right node)))
+                (nelisp-itree--inherit otick cursor)
+                (setq node cursor)))
+          (while (and (setq cursor (nelisp-itn-parent node))
+                      (eq (nelisp-itn-left cursor) node))
+            (setq node cursor))
+          (setq node cursor))))
+  prev))
 
 (defun nelisp-ov--next-change (b pos)
   "Return B's first overlay boundary above POS, bounded by the upper limit."
   (let ((tree (nelisp-buffer-overlays b))
         (next (or (nelisp-buffer-narrow-end b) (1+ (nelisp-buffer-len b)))))
     (when (and tree (< pos next))
-      (setq next (nelisp-ov--next-boundary (nelisp-itree-root tree) pos next)
-            next (nelisp-ov--next-boundary
-                  (nelisp-itree-root (nelisp-itree-ends tree)) pos next)))
+      (setq next (nelisp-ov--next-boundary tree pos next)))
     next))
 
 (defun nelisp-ov--previous-change (b pos)
@@ -12490,9 +12530,7 @@ The caller can bind these slots before its first native call."
   (let ((tree (nelisp-buffer-overlays b))
         (prev (or (nelisp-buffer-narrow-start b) 1)))
     (when (and tree (< prev pos))
-      (setq prev (nelisp-ov--previous-boundary (nelisp-itree-root tree) pos prev)
-            prev (nelisp-ov--previous-boundary
-                  (nelisp-itree-root (nelisp-itree-ends tree)) pos prev)))
+      (setq prev (nelisp-ov--previous-boundary tree pos prev)))
     prev))
 
 ;; Buffer edits.  `nelisp-ov--inhibit-adjust' is bound by the callers that
@@ -12505,8 +12543,7 @@ The caller can bind these slots before its first native call."
   (unless nelisp-ov--inhibit-adjust
     (let ((tree (nelisp-buffer-overlays b)))
       (when tree
-        (nelisp-itree-insert-gap tree pos length before-markers)
-        (nelisp-itree-insert-gap (nelisp-itree-ends tree) pos length before-markers)))))
+        (nelisp-itree-insert-gap tree pos length before-markers)))))
 
 (defun nelisp-ov--adjust-delete (b pos length)
   "adjust_overlays_for_delete: close the gap, then drop the empty `evaporate' overlays at POS."
@@ -12514,7 +12551,6 @@ The caller can bind these slots before its first native call."
     (let ((tree (nelisp-buffer-overlays b)))
       (when tree
         (nelisp-itree-delete-gap tree pos length)
-        (nelisp-itree-delete-gap (nelisp-itree-ends tree) pos length)
         (setq tree (nelisp-buffer-overlays b))
         (when (and tree (nelisp-ov--scan-p b 4))
           (let ((hit nil)
