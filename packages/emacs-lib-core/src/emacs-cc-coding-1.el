@@ -21,12 +21,13 @@
       (iso-flags . 23) (utf-bom . 24) (utf-16-endian . 25)
       (emacs-mule-full . 26) (undecided-null . 27) (undecided-iso . 28)
       (undecided-prefer-utf-8 . 29) (last-index . 30))
-    "Slot indices of the attribute vector (`enum coding_attr_index')."))
+    "Slot indices of the attribute vector (`enum coding_attr_index').")
 
-(defmacro emacs-cc-coding--attr (attrs slot)
-  (list 'aref attrs (cdr (assq slot emacs-cc-coding--attr-slots))))
-(defmacro emacs-cc-coding--attr-set (attrs slot val)
-  (list 'aset attrs (cdr (assq slot emacs-cc-coding--attr-slots)) val))
+  ;; The subsequent coding shards expand these accessors in bundle order.
+  (defmacro emacs-cc-coding--attr (attrs slot)
+    (list 'aref attrs (cdr (assq slot emacs-cc-coding--attr-slots))))
+  (defmacro emacs-cc-coding--attr-set (attrs slot val)
+    (list 'aset attrs (cdr (assq slot emacs-cc-coding--attr-slots)) val)))
 
 ;; `enum coding_category', in C order.
 (defconst emacs-cc-coding--category-names

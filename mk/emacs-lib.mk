@@ -2106,7 +2106,11 @@ $(NEMACS_BOOTSTRAP_BUNDLE).elc-inputs: nemacs-bootstrap-elc-force $(NELISP_LAZY_
 	@$(call NELISP_BOOTSTRAP_RECORD_ELC,$@)
 
 $(NEMACS_BOOTSTRAP_BUNDLE): scripts/build-nelisp-bootstrap.el scripts/standalone-source-normalize.el src/nelisp-vendor-source.el \
-		scripts/nelisp-prelude-bytecode.el lisp/nelisp-stdlib-regexp.el lisp/nelisp-fxir-native-data.el \
+		scripts/nelisp-prelude-bytecode.el scripts/nelisp-stdlib-prelude.el scripts/nemacs-runtime-dump-reinit.el \
+		lisp/nelisp-stdlib-regexp.el lisp/nelisp-cc-fxir-rows.el \
+		$(wildcard lisp/nelisp-fxir-native*-data.el) lisp/nelisp-fxir-native-data.el \
+		tools/ai/compall2-pin.txt tools/ai/compall-baked-pin.txt \
+		packages/nelisp-eventloop/src/nelisp-async-core.el \
 		test/nelisp-prelude-bytecode-parity-fixtures.tsv \
 		$(NELISP_BOOTSTRAP_VENDOR_ROOT)/staged-emacs-lisp/subr.el $(NELISP_EMACS_API_SRC_FILES) $(NELISP_BOOTSTRAP_VENDOR_INPUTS) \
 		$(NEMACS_BOOTSTRAP_BUNDLE).elc-inputs
