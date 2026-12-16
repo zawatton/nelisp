@@ -11084,6 +11084,59 @@ every cached line outside the rebuilt range still has the same spans."
                  (throw 'changed-outside nil)))))
          t)))
 
+(defun emacs-redisplay--edit-properties-confined-p
+    (buffer matrix region start end token-cache)
+  "Whether rendering properties outside START..END are unchanged since REGION.
+REGION is the edit record, START..END the current range the incremental
+rebuild re-reads.  A property change made with modification hooks
+inhibited, such as an `org-indent-mode' prefix refresh after an
+insertion, advances the buffer tick past REGION without recording where.
+TOKEN-CACHE holds the spans of each source line at the last build, in
+positions before the edit.  Every row of MATRIX outside START..END must
+lie on a cached line whose spans, read at its shifted position, are
+unchanged."
+  (let ((old-start (aref region 0))
+        (old-end (aref region 1))
+        (delta (aref region 4))
+        (verified nil))
+    (and token-cache (integerp old-start) (integerp old-end) (integerp delta)
+         (catch 'changed
+           (dolist (entry token-cache)
+             (let* ((key (car-safe entry))
+                    (line-start (and (consp key) (car key)))
+                    (text (and (consp key) (nth 1 key)))
+                    (line-end (and (integerp line-start) (stringp text)
+                                   (+ line-start (length text))))
+                    (shift (and line-end
+                                (cond ((<= line-end old-start) 0)
+                                      ((>= line-start old-end) delta)))))
+               (unless line-end (throw 'changed nil))
+               (when shift
+                 (let ((from (+ line-start shift)) (to (+ line-end shift)))
+                   (when (or (<= to start) (>= from end))
+                     (unless (equal (nth 2 key)
+                                    (emacs-redisplay--source-property-spans
+                                     buffer from to))
+                       (throw 'changed nil))
+                     (push (cons from to) verified))))))
+           (let ((rows (emacs-redisplay-glyph-matrix-rows matrix))
+                 (index 0))
+             (while (< index (length rows))
+               (let* ((row (aref rows index))
+                      (row-start (and row (emacs-redisplay-glyph-row-start-pos row)))
+                      (position (and (integerp row-start)
+                                     (if (>= row-start old-end)
+                                         (+ row-start delta)
+                                       row-start))))
+                 (when (and position (or (< position start) (> position end))
+                            (not (cl-some (lambda (line)
+                                            (and (>= position (car line))
+                                                 (<= position (cdr line))))
+                                          verified)))
+                   (throw 'changed nil)))
+               (setq index (1+ index))))
+           t))))
+
 (defun emacs-redisplay--shift-cached-token (token delta)
   "Return a copy of cached TOKEN with source positions shifted by DELTA."
   (cond
@@ -12565,6 +12618,25 @@ one lazy position shift. The viewport end remains a simple source shift."
                    (not (aref new-fp 48)))
         (aset reason-box 0 1)
         (throw 'reject nil))
+      ;; A hook that changes properties with modification hooks inhibited
+      ;; moves the buffer tick past the edit record but leaves the character
+      ;; tick alone.  Carry the tick when every visible line outside the
+      ;; rebuilt range provably kept its rendering properties.
+      (when (and (vectorp region) (= (length region) 14)
+                 (not (aref region 11))
+                 (integerp (aref region 6)) (integerp (aref new-fp 5))
+                 (< (aref region 6) (aref new-fp 5))
+                 (integerp (aref old-fp 5)) (eql (aref region 5) (aref old-fp 5))
+                 (integerp (aref old-fp 39)) (eql (aref region 7) (aref old-fp 39))
+                 (integerp (aref new-fp 39)) (eql (aref region 8) (aref new-fp 39)))
+        (let ((range (emacs-redisplay--incremental-edit-expand-region
+                      buffer region)))
+          (when (and range
+                     (emacs-redisplay--edit-properties-confined-p
+                      buffer matrix region (car range) (cdr range)
+                      (emacs-window-window-parameter
+                       window 'emacs-redisplay-token-cache)))
+            (aset region 6 (aref new-fp 5)))))
       (unless (and (vectorp region) (= (length region) 14)
                    (not (aref region 11))
                    (integerp (aref old-fp 5))
@@ -12820,8 +12892,14 @@ one lazy position shift. The viewport end remains a simple source shift."
                      (with-current-buffer buffer
                        (and (> end (point-min)) (= (char-before end) ?\n)))
                      (let ((last (car (last new-entries))))
+                       ;; A `line-prefix' leaves source-less prefix glyphs
+                       ;; in the otherwise empty boundary row.
                        (and last (= (nth 1 last) end) (= (nth 2 last) end)
-                            (zerop (length (car last))))))
+                            (cl-every (lambda (glyph)
+                                        (or (null glyph)
+                                            (null (emacs-redisplay-glyph-buf-pos
+                                                   glyph))))
+                                      (car last)))))
             (setq new-entries (butlast new-entries)))
           (when numbers
             (setq new-entries
