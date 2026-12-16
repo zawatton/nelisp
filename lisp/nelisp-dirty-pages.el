@@ -29,10 +29,32 @@ All operations require quiescent writers on the owner thread.")
 
 ;;;###autoload
 (defun nelisp-dirty-pages-open (name start bytes)
-  "Open provider NAME for START/BYTES. Only mprotect is implemented today."
-  (let ((table (cdr (assq name nelisp-dirty-pages-providers))))
-    (unless table (error "Unknown dirty-page provider: %S" name))
-    (list :provider name :handle (funcall (plist-get table :open) start bytes) :epoch nil)))
+  "Open NAME for caller-owned, page-aligned START/BYTES.
+NAME auto probes pagemap-scan, then mprotect, then all-dirty.  Probe errors
+are retained in :fallback-errors.  Invalid ranges are always errors.
+Writers must be quiescent during every control/iteration operation."
+  (unless (and (integerp start) (integerp bytes) (>= start 4096) (> bytes 0)
+               (= (logand start 4095) 0) (= (logand bytes 4095) 0)
+               (< (+ start bytes) (ash 1 47)))
+    (error "Invalid dirty-page range"))
+  (if (eq name 'auto)
+      (let ((names '(pagemap-scan mprotect all-dirty)) (errors nil) (provider nil))
+        (while (and names (not provider))
+          (condition-case err
+              (setq provider (nelisp-dirty-pages-open (car names) start bytes))
+            (error (push (cons (car names) err) errors)))
+          (setq names (cdr names)))
+        (unless provider (error "No dirty-page provider available: %S" errors))
+        (plist-put provider :fallback-errors (nreverse errors))
+        provider)
+    ;; Explicit registry access also works when this definition is reloaded
+    ;; independently of its module's defvar declaration.
+    (let ((table (cdr (assq name (symbol-value 'nelisp-dirty-pages-providers)))))
+      (when (and (eq name 'pagemap-scan) (not table))
+        (require 'nelisp-pagemap-scan)
+        (setq table (cdr (assq name (symbol-value 'nelisp-dirty-pages-providers)))))
+      (unless table (error "Unknown dirty-page provider: %S" name))
+      (list :provider name :handle (funcall (plist-get table :open) start bytes) :epoch nil))))
 
 (defun nelisp-dirty-pages-epoch-begin (provider)
   "Clear/reset for a new epoch. Return tracking or conservative all-dirty."
@@ -85,6 +107,20 @@ All operations require quiescent writers on the owner thread.")
                  :next #'nelisp-dirty-pages--mprotect-next
                  :mark #'nelisp-dirty-pages--mprotect-mark
                  :close #'nelisp-dirty-pages--mprotect-close))
+
+(defun nelisp-dirty-pages--all-open (start bytes)
+  (list :start start :pages (/ bytes 4096)))
+(defun nelisp-dirty-pages--all-mode (_handle) 'all-dirty)
+(defun nelisp-dirty-pages--all-next (handle from)
+  (unless (and (integerp from) (>= from 0)) (error "Invalid dirty-page index"))
+  (when (< from (plist-get handle :pages)) from))
+(defun nelisp-dirty-pages--all-mark (_handle _start _bytes) nil)
+(defun nelisp-dirty-pages--all-close (_handle) nil)
+(nelisp-dirty-pages-register-provider
+ 'all-dirty (list :open #'nelisp-dirty-pages--all-open
+                 :begin #'nelisp-dirty-pages--all-mode :end #'nelisp-dirty-pages--all-mode
+                 :next #'nelisp-dirty-pages--all-next :mark #'nelisp-dirty-pages--all-mark
+                 :close #'nelisp-dirty-pages--all-close))
 
 (provide 'nelisp-dirty-pages)
 ;;; nelisp-dirty-pages.el ends here

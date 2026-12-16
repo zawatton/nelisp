@@ -21,6 +21,23 @@ emacs=${SELFGATE_EMACS:-$(command -v emacs-31.1 || command -v emacs)}
 [ -x target/nelisp ] && [ -s build/nemacs-runtime.dump ] || {
   echo "measure-ir: provide the pinned runtime binary and dump first" >&2; exit 2;
 }
+# These rows require a staged application, not merely the reader/dump. Reject
+# missing inputs before preparing fixtures or launching any measured process.
+# Explicit allow-missing diagnostics keep their existing per-row skip behavior.
+if [ "${MEASURE_IR_ALLOW_MISSING:-0}" != 1 ] &&
+   { [ -z "$selected" ] || [[ " $selected " == *" skn "* ]] ||
+     [[ " $selected " == *" skjs "* ]]; } &&
+   grep -Eq $'^(skn|skjs)\t' tools/ai/selfgate/ir-baseline.tsv; then
+  # loaddefs-generate marks its autoload source no-byte-compile; either
+  # representation is valid for the fixture's ordinary load operation.
+  if [ -z "${SELFGATE_DDSKK:-}" ] ||
+     { [ ! -s "$SELFGATE_DDSKK/skk-autoloads.el" ] &&
+       [ ! -s "$SELFGATE_DDSKK/skk-autoloads.elc" ]; } ||
+     [ ! -s "$SELFGATE_DDSKK/skk.elc" ]; then
+    echo "measure-ir: skn/skjs require staged SELFGATE_DDSKK; see tools/ai/selfgate/stage-skn.sh" >&2
+    exit 2
+  fi
+fi
 # A source fallback made gelc 5.5x larger without any runtime change. Both
 # entrypoints must measure the same pinned artifact set.
 if grep -q $'^gelc\t' tools/ai/selfgate/ir-baseline.tsv; then
@@ -29,7 +46,7 @@ if grep -q $'^gelc\t' tools/ai/selfgate/ir-baseline.tsv; then
     echo "measure-ir: gelc requires the pin's GUI .elc sidecars with fresh mtimes" >&2; exit 2;
   }
 fi
-# Use one fixed short TMPDIR policy, independent of caller work prefixes or exports.
+# Use local scratch by default, or one NELISP_SCRATCH root for paired trees.
 if [ -n "${NELISP_SCRATCH:-}" ]; then
   mkdir -p -- "$NELISP_SCRATCH"
   work=$(mktemp -d "${NELISP_SCRATCH%/}/irref.XXXX")
@@ -37,6 +54,9 @@ else
   mkdir -p .lane-tmp
   work=$(mktemp -d .lane-tmp/irref.XXXX)
 fi
+# Dired and other callers change default-directory while using TMPDIR.
+# Keep all exported fixture paths valid after those directory changes.
+work=$(cd -- "$work" && pwd)
 export TMPDIR=$work
 export SELFGATE_FIXTURE_ROOT=$work
 unset PADLAYOUT SELFGATE_PMC_PARENT_ONLY PCF_CLIENT
