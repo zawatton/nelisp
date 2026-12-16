@@ -41960,7 +41960,10 @@ bytes are written into a fresh 8-byte buffer instead."
           (if (= w 2) 3
             (if (if (= (logand w 7) 6) (= (logand (ptr-read-u8 (- w 6) 0) 63) 16)
                   (= (logand w 7) 0))
-                (if (= (wf_bytecode_w_unbound_p env w) 1) 3 w)
+                ;; The WORD is already a symbol object or a legacy view,
+                ;; and the tiny sentinels were handled above. Compare the
+                ;; marker directly instead of classifying it a second time.
+                (if (= (nl_uninterned_symbol_equal w (+ env 64)) 1) 3 w)
               w)))))
     ;; Clause 1: inspect the live function cell and function object layout.
     ;; 0 declines to the reference predicate before doing anything observable.
