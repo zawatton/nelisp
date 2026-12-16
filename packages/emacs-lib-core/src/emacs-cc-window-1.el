@@ -2,6 +2,10 @@
 
 ;;; Code:
 
+(declare-function emacs-window-builtins--batch-motion-scan "scroll/emacs-window-batch-scroll")
+(declare-function emacs-window-builtins--batch-scroll-width "scroll/emacs-window-batch-scroll")
+(declare-function emacs-window-builtins--gui-motion-scan "emacs-window-builtins")
+
 (unless (fboundp 'combine-windows)
   (defun combine-windows (first last)
     "Combine windows from FIRST to LAST inclusive."
@@ -63,8 +67,20 @@
         saved))))
 (unless (fboundp 'move-to-window-line)
   (defun move-to-window-line (arg)
-    "Position point relative to window."
-    0))
+    "Position point relative to the selected window's first screen line."
+    (let ((window (and (not noninteractive) (selected-window))))
+      (if (and window (display-graphic-p (window-frame window)))
+          (let* ((height (window-body-height window))
+                 (line (if arg (prefix-numeric-value arg) (/ height 2)))
+                 (row (max 0 (if (< line 0) (+ height line) line)))
+                 (start (max (point-min) (min (point-max) (window-start window))))
+                 (motion (emacs-window-builtins--gui-motion-scan start row window)))
+            (goto-char (car motion))
+            (if (and (>= (car motion) (point-max)) (> row (cdr motion)))
+                row
+              (cdr motion)))
+        0))))
+
 (unless (fboundp 'old-selected-window)
   (defun old-selected-window ()
     "Return the old selected window."

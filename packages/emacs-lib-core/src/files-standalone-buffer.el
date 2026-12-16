@@ -16,6 +16,8 @@
 
 (require 'files-runtime)
 
+(declare-function nelisp--display-table-glyphs "ext:nelisp-runtime" (table char))
+
 (defvar file-name-handler-alist nil)
 
 (defvar files--buffer-string ""
@@ -370,6 +372,15 @@ nil by default or the empty string when PERIOD is non-nil."
     (let ((cell (files--buffer-state-cell 'files--buffer-save-ticks buffer)))
       (if cell (cdr cell) (files--buffer-initial-tick-value)))))
 
+(defmacro files--current-native-buffer-modified-p ()
+  "Return whether the current standalone buffer is newer than its save tick."
+  ;; Use the public tick bridge for property-only edits and indirect buffers.
+  `(let ((buffer nelisp--current-buffer))
+     (< (or (cdr (assq buffer files--buffer-save-ticks))
+            files--buffer-initial-tick
+            (files--buffer-initial-tick-value))
+        (buffer-modified-tick buffer))))
+
 (defun files--buffer-modified-value (&optional buffer)
   "Return BUFFER's fallback modified flag."
   (if (and files--native-buffer-modified-p (files--host-buffer-available-p))
@@ -381,12 +392,14 @@ nil by default or the empty string when PERIOD is non-nil."
            (lambda ()
              (funcall files--native-buffer-modified-p)))
         (funcall files--native-buffer-modified-p))
-    (if (files--buffer-tick-mode-p buffer)
-        (< (files--buffer-save-tick buffer)
-           (buffer-modified-tick (files--buffer-key buffer)))
-      (let ((cell (files--buffer-state-cell 'files--buffer-modified-flags
-                                            buffer)))
-        (if cell (cdr cell) files--buffer-modified-p)))))
+    (let ((key (files--buffer-key buffer)))
+      (if (and key (not files--native-buffer-modified-p)
+               (fboundp 'buffer-modified-tick))
+          (let ((saved (assq key files--buffer-save-ticks)))
+            (< (if saved (cdr saved) (files--buffer-initial-tick-value))
+               (buffer-modified-tick key)))
+        (let ((cell (and key (assq key files--buffer-modified-flags))))
+          (if cell (cdr cell) files--buffer-modified-p))))))
 
 (defun files--set-buffer-modified-value (flag &optional buffer)
   "Set BUFFER's fallback modified flag to FLAG."
@@ -399,22 +412,26 @@ nil by default or the empty string when PERIOD is non-nil."
            (lambda ()
              (funcall files--native-set-buffer-modified-p flag)))
         (funcall files--native-set-buffer-modified-p flag))
-    (when (files--buffer-tick-mode-p buffer)
-      (let ((tick (buffer-modified-tick (files--buffer-key buffer))))
-        (cond
-         ((not flag)
-          (files--set-buffer-state-cell 'files--buffer-save-ticks tick buffer))
-         ;; gnu562: without the native getter, `files--buffer-modified-value'
-         ;; in tick mode is this comparison; reuse TICK instead of
-         ;; computing it again (about 11 us per edit).
-         ((not (if (and files--native-buffer-modified-p
-                        (files--host-buffer-available-p))
-                   (files--buffer-modified-value buffer)
-                 (< (files--buffer-save-tick buffer) tick)))
-          (files--set-buffer-state-cell 'files--buffer-save-ticks
-                                        (1- tick) buffer)))))
-    (setq files--buffer-modified-p flag)
-    (files--set-buffer-state-cell 'files--buffer-modified-flags flag buffer)))
+    (let ((key (files--buffer-key buffer)))
+      (when (and key (not files--native-buffer-modified-p)
+                 (fboundp 'buffer-modified-tick))
+        (let* ((tick (buffer-modified-tick key))
+               (cell (assq key files--buffer-save-ticks))
+               (next (cond ((not flag) tick)
+                           ((>= (if cell (cdr cell) (files--buffer-initial-tick-value))
+                                tick)
+                            (1- tick)))))
+          (when next
+            (if cell
+                (unless (= (cdr cell) next)
+                  (setcdr cell next))
+              (push (cons key next) files--buffer-save-ticks)))))
+      (setq files--buffer-modified-p flag)
+      (when key
+        (let ((cell (assq key files--buffer-modified-flags)))
+          (if cell
+              (setcdr cell flag)
+            (push (cons key flag) files--buffer-modified-flags)))))))
 
 (defun files--buffer-file-name (&optional buffer)
   "Return BUFFER's fallback visited file name."
@@ -1945,7 +1962,14 @@ which broke `fill-region-as-paragraph' under narrowing."
           (let ((c (char-after bol)))
             (setq col (if (eq c ?\t)
                           (* (1+ (/ col tw)) tw)
-                        (+ col (char-width c)))
+                        (+ col (if (and (or (<= #x3fff80 c #x3fffff)
+                                            (and (not enable-multibyte-characters)
+                                                 (<= 128 c 255)))
+                                        (display-graphic-p)
+                                        (not (vectorp (nelisp--display-table-glyphs
+                                                       (nelisp--active-display-table) c))))
+                                   4
+                                 (char-width c))))
                   bol (1+ bol))))
         col)
   (let* ((content (files--buffer-string-value))
@@ -1961,28 +1985,26 @@ which broke `fill-region-as-paragraph' under narrowing."
       (setq i (1+ i)))
     col)))
 
-;; indent.c current_column adds each character's display width
-;; (`char-width': 2 for East Asian wide characters, 2 for ^A, 0 for
-;; combining marks).  The native column counts characters, which is right
-;; only for printable ASCII and tabs, so use it just for those lines.
+;; Snapshot the line prefix once. `string-width' accounts for display
+;; widths within each tab-delimited span, and tabs advance to the next stop.
 (defun files--current-column ()
   "Return point's column as GNU's `current-column' computes it."
-  (let ((pt (point)) (bol (pos-bol)))
-    (if (and (save-excursion (skip-chars-backward "\t -~" bol) (= (point) bol))
-             ;; A display table with ASCII glyphs changes those widths.
-             (or (not (fboundp 'nelisp--display-table-ascii-plain-p))
-                 (let ((table (nelisp--active-display-table)))
-                   (or (null table)
-                       (nelisp--display-table-ascii-plain-p table)))))
-        (funcall files--native-current-column)
-      (files--column-at pt))))
-
-(defvar files--native-current-column nil
-  "The native `current-column', used for printable-ASCII lines.")
+  (let* ((end (point))
+         (start (pos-bol))
+         (text (buffer-substring-no-properties start end))
+         (tab (string-search "\t" text)))
+    (if (null tab)
+        (string-width text)
+      (let ((col 0) (from 0) (width (files--tab-width)))
+        (while tab
+          (setq col (+ col (string-width text from tab))
+                col (* width (1+ (/ col width)))
+                from (1+ tab)
+                tab (string-search "\t" text from)))
+        (+ col (string-width text from))))))
 
 (when (and (fboundp 'current-column) (subrp (symbol-function 'current-column))
            (fboundp 'files--native-buffer-p))
-  (setq files--native-current-column (symbol-function 'current-column))
   (fset 'current-column #'files--current-column)
   ;; The byte-code current-column opcode calls the captured provider.
   (let ((cell (and (boundp 'nelisp--bytecode-lisp-providers)

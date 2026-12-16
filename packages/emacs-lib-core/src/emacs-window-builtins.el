@@ -55,6 +55,11 @@
 
 (require 'emacs-window)
 
+(defvar emacs-redisplay-paint-mode-line-p)
+(declare-function emacs-redisplay--window-xcb-p "emacs-redisplay" (window))
+(declare-function emacs-redisplay--mode-line-format "emacs-redisplay" (buffer))
+(declare-function emacs-redisplay--header-line-enabled-p "emacs-redisplay" (buffer))
+
 ;; GNU window.c initializes this before loading window.el.
 (defvar window-persistent-parameters (list (cons 'clone-of t))
   "Alist of window parameters saved by window configurations and states.")
@@ -256,6 +261,7 @@ know the shared frame records this bridge resolves frames to."
 ;; Load screen-row scanning on demand.
 (autoload 'emacs-window-builtins--batch-scroll "scroll/emacs-window-batch-scroll")
 (autoload 'emacs-window-builtins--batch-motion-scan "scroll/emacs-window-batch-scroll")
+(autoload 'emacs-window-builtins--batch-screen-row "scroll/emacs-window-batch-scroll")
 (autoload 'emacs-window-builtins--batch-scroll-width "scroll/emacs-window-batch-scroll")
 
 (autoload 'emacs-window-builtins--line-scroll-height "scroll/emacs-window-batch-scroll")
@@ -271,6 +277,73 @@ know the shared frame records this bridge resolves frames to."
   (and (not noninteractive) (bound-and-true-p word-wrap)
        (not (display-graphic-p (window-frame window)))))
 
+(defun emacs-window-builtins--gui-motion-scan (position rows window)
+  "Move POSITION by display ROWS in WINDOW and return (POSITION . ROWS-MOVED)."
+  (with-current-buffer (window-buffer window)
+    (save-excursion
+      (goto-char position)
+      (let ((moved (vertical-motion rows window)))
+        (cons (point) moved)))))
+
+(defun emacs-window-builtins--gui-screen-row (start position window limit)
+  "Return POSITION's display row from START in WINDOW, bounded by LIMIT."
+  (let ((sign (if (< position start) -1 1))
+        (target (if (< position start) start position))
+        (count 0))
+    (with-current-buffer (window-buffer window)
+      (save-excursion
+        (goto-char (if (< position start) position start))
+        (while (and (< count limit) (< (point) target))
+          (let ((old (point)))
+            (vertical-motion 1 window)
+            (if (= old (point)) (setq count limit) (setq count (1+ count)))))
+        (* sign count)))))
+
+(defun emacs-window-builtins--visible-line-start (position)
+  "Return POSITION moved to a visible line start when it is hidden."
+  (save-excursion
+    (goto-char position)
+    (while (and (> (point) (point-min)) (invisible-p (point)))
+      (let ((previous (previous-single-property-change (point) 'invisible nil (point-min))))
+        (goto-char (if (and previous (< previous (point))) previous (1- (point))))))
+    (line-beginning-position)))
+
+(defun emacs-window-builtins--scroll-with-margin (window amount height margin preserve)
+  "Scroll WINDOW by AMOUNT rows, keeping point inside MARGIN."
+  (let* ((old-start (max (point-min) (min (point-max) (emacs-window-start window))))
+         (previous (point))
+         (row (emacs-window-builtins--gui-screen-row old-start previous window height))
+         (start (if (and (<= old-start previous) (< row height))
+                    old-start
+                  (car (emacs-window-builtins--gui-motion-scan
+                        previous (- (/ height 2)) window))))
+         (new-start (emacs-window-builtins--visible-line-start
+                     (car (emacs-window-builtins--gui-motion-scan start amount window))))
+         (bottom-row (- height margin 1)))
+    (emacs-window--check-scroll-edge start new-start amount (point-max))
+    (cond
+     (preserve
+      (let ((column (- (current-column)
+                       (save-excursion
+                         (goto-char (car (emacs-window-builtins--gui-motion-scan
+                                          previous 0 window)))
+                         (current-column)))))
+        (goto-char (car (emacs-window-builtins--gui-motion-scan
+                         new-start (max margin (min row bottom-row)) window)))
+        (move-to-column (+ (current-column) column))))
+     ((> amount 0)
+      (let ((top (car (emacs-window-builtins--gui-motion-scan new-start margin window))))
+        (when (< previous top) (goto-char top))))
+     ((< amount 0)
+      (let* ((limit (1+ bottom-row))
+             (bottom (emacs-window-builtins--gui-motion-scan new-start limit window)))
+        (when (and (= (cdr bottom) limit) (>= previous (car bottom)))
+          (goto-char (car (emacs-window-builtins--gui-motion-scan
+                           (car bottom) -1 window)))))))
+    (setf (emacs-window-start window) new-start
+          (emacs-window-point window) (point))
+    nil))
+
 (defun emacs-window-builtins--scroll-current (window arg direction)
   "Scroll WINDOW, which displays the current buffer."
   (let* ((emacs-window-builtins--terminal-word-wrap
@@ -279,13 +352,25 @@ know the shared frame records this bridge resolves frames to."
          (height (if line-scroll
                      (emacs-window-builtins--line-scroll-height window)
                    (window-body-height window)))
+         (margin (if (and (not line-scroll)
+                          (bound-and-true-p scroll-margin)
+                          (display-graphic-p (window-frame window)))
+                     (emacs-window-builtins--line-scroll-margin height)
+                   0))
          (whole (or (null arg) (eq arg '-)))
          (amount (if whole
                      (* (if arg (- direction) direction)
                         (emacs-window--scroll-page-lines height))
                    (* direction (prefix-numeric-value arg)))))
-    (if line-scroll
-        (emacs-window-builtins--batch-scroll window amount height whole)
+    (cond
+     (line-scroll
+      (emacs-window-builtins--batch-scroll window amount height whole))
+     ((and (> margin 0) (/= amount 0))
+      (emacs-window-builtins--scroll-with-margin
+       window amount height margin
+       (and scroll-preserve-screen-position
+            (or whole (not (eq scroll-preserve-screen-position t))))))
+     (t
       (let* ((start (max (point-min) (min (point-max) (emacs-window-start window))))
              (new-start
               (if (emacs-window--margins window)
@@ -299,7 +384,7 @@ know the shared frame records this bridge resolves frames to."
         (setf (emacs-window-start window) new-start)
         (when (< (point) new-start) (goto-char new-start))
         (setf (emacs-window-point window) (point))
-        nil))))
+        nil)))))
 
 (defun emacs-window-builtins--scroll (arg direction)
   "Scroll the selected window by ARG lines in DIRECTION."
@@ -454,12 +539,32 @@ know the shared frame records this bridge resolves frames to."
   (defun window-body-height (&optional window pixelwise)
     "Return live WINDOW's body height in lines or pixels."
     (let* ((w (emacs-window-builtins--window window))
-           (height (max 1 (- (emacs-window-total-lines w)
-                             (if (eq w (minibuffer-window)) 0 1)
-                             (emacs-window--tab-line-rows w)))))
-      (if (and pixelwise (not (eq pixelwise 'remap)))
-          (* height (frame-char-height (window-frame w)))
-        height))))
+           (lines (emacs-window-total-lines w))
+           (mini (eq w (minibuffer-window)))
+           (tab (emacs-window--tab-line-rows w))
+           (pixels-p (and pixelwise (not (eq pixelwise 'remap))))
+           (frame (window-frame w)))
+      (if (and (not mini) (not noninteractive) (display-graphic-p frame)
+               (fboundp 'emacs-redisplay--window-xcb-p)
+               (emacs-redisplay--window-xcb-p w))
+          (let* ((buffer (emacs-window-window-buffer w))
+                 (mode (if (and (> lines 1) emacs-redisplay-paint-mode-line-p
+                                (emacs-redisplay--mode-line-format buffer))
+                           1 0))
+                 (header (if (and (> lines (+ tab mode 1))
+                                  (emacs-redisplay--header-line-enabled-p buffer))
+                             1 0))
+                 (row-height (frame-char-height frame))
+                 (tab-metric (and (> tab 0)
+                                  (emacs-window-window-parameter
+                                   w 'emacs-redisplay-tab-line-height)))
+                 (extra-tab-pixels (if (eql (car-safe tab-metric) row-height)
+                                       (- (cdr tab-metric) row-height) 0))
+                 (pixels (max 1 (- (* (max 1 (- lines mode tab header)) row-height)
+                                   extra-tab-pixels))))
+            (if pixels-p pixels (max 1 (/ pixels row-height))))
+        (let ((height (max 1 (- lines (if mini 0 1) tab))))
+          (if pixels-p (* height (frame-char-height frame)) height))))))
 
 (when (emacs-window-builtins--install-function-p 'window-body-width)
   (defun window-body-width (&optional window pixelwise)
@@ -852,7 +957,9 @@ simplification.)"
                  (height (if line-scroll
                              (emacs-window-builtins--line-scroll-height w)
                            (window-body-height w)))
-                 (margin (if line-scroll
+                 (margin (if (or line-scroll
+                                 (and (bound-and-true-p scroll-margin)
+                                      (display-graphic-p (window-frame w))))
                              (emacs-window-builtins--line-scroll-margin height)
                            0))
                  (line (if (integerp arg) arg (/ height 2)))
@@ -860,9 +967,13 @@ simplification.)"
                                   (if (< line 0) (+ height line) line)))))
             (setf (emacs-window-point w) (point)
                   (emacs-window-start w)
-                  (if (or line-scroll (emacs-window--margins w))
-                      (car (emacs-window-builtins--batch-motion-scan
-                            (point) (- row) (emacs-window-builtins--batch-scroll-width w)))
+                  (if (or line-scroll (> margin 0) (emacs-window--margins w))
+                      (if (and (> margin 0) (not line-scroll))
+                          (emacs-window-builtins--visible-line-start
+                           (car (emacs-window-builtins--gui-motion-scan
+                                 (point) (- row) w)))
+                        (car (emacs-window-builtins--batch-motion-scan
+                              (point) (- row) (emacs-window-builtins--batch-scroll-width w))))
                     (save-excursion (forward-line (- row)) (point))))))))
     nil))
 

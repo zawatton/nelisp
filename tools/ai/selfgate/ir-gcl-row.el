@@ -44,6 +44,11 @@
           (gc-growth-fill file headings)
           (setq buffer (find-file-noselect file))
           (gc-growth-edits buffer iterations headings report)
+          ;; The edits above can advance the boot watermark.  Prime the
+          ;; collector after the fixture is complete so the measured window
+          ;; starts with boot indexes built for that watermark.  Otherwise
+          ;; Callgrind may charge the one-time index rebuild to this row.
+          (garbage-collect)
           (with-current-buffer buffer (funcall measure)))
       (when (buffer-live-p buffer)
         (with-current-buffer buffer (set-buffer-modified-p nil))

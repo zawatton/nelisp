@@ -35,7 +35,7 @@ The static `require' closure of these (inside the repository) is added.")
 (defconst nelisp-standalone-cachekey-env-names
   '("NELISP_STACKMAP" "NELISP_ALIGNHOT_PERTURB" "NC2_LAZY" "NELISP_LINUX_ARENA_SIZE"
     "NELISP_XINLINE" "NELISP_INLINE" "NELISP_INLINE_MAX_NODES" "NELISP_TCO"
-    "NELISP_READER_DYNAMIC" "NELISP_REPR_CENSUS"
+    "NELISP_READER_DYNAMIC" "NELISP_REPR_CENSUS" "NELISP_VALUE_LAYOUT_SCRATCH"
     ;; Read by `runtime-reload-enabled-p' (xinline-enabled-p): found by the closure scan.
     "NELISP_RUNTIME_RELOAD"
     ;; lane/split: the chunk count and which sibling helpers a chunk imports

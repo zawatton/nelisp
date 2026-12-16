@@ -524,6 +524,7 @@ bootstrap, ahead of the bundled mode definitions that create abbrev tables."
     (add-hook 'text-mode-hook
               #'emacs-font-lock-builtins--enable-text-syntax-shortcut))
   (add-hook 'org-mode-hook #'emacs-font-lock-builtins--enable-org-syntax-cache)
+  (nemacs-runtime-image-preload--install-bytecomp-rows repo-root)
   (nemacs-runtime-image-preload--reassert-process-bridge)
   (emacs-command-loop-builtins--register-command-specs)
   (nemacs-runtime-image-preload--retry-stale-fx)
@@ -531,11 +532,10 @@ bootstrap, ahead of the bundled mode definitions that create abbrev tables."
   ;; bounded pass (itself at most 4 rounds) repairs those.
   (when (nemacs-runtime-image-preload--reconvert-native-rows)
     (nemacs-runtime-image-preload--retry-stale-fx))
-  ;; The string-property facades capture the prelude readers under private
-  ;; names. The native rows are keyed by the original GNU names.
+  ;; The text-properties-at facade captures the prelude reader under a
+  ;; private name. Its native row is keyed by the original GNU name.
   (when (boundp 'nelisp-nc--table)
-    (dolist (pair '((get-text-property . emacs-buffer-builtins--native-get-text-property)
-                    (text-properties-at . emacs-buffer-builtins--native-text-properties-at)))
+    (dolist (pair '((text-properties-at . emacs-buffer-builtins--native-text-properties-at)))
       (let ((name (car pair)) (provider (cdr pair)))
         (when (and (assq name nelisp-nc--table)
                    (fboundp provider)
@@ -658,6 +658,43 @@ record is not.  A function that is not a closure is left alone (nil)."
     (when (eq (car-safe cell) 'closure)
       (let ((rec (gethash (nthcdr 3 cell) nelisp--fx-table)))
         (not (and (vectorp rec) (integerp (aref rec 1)) (<= (aref rec 1) -16)))))))
+
+(defun nemacs-runtime-image-preload--install-bytecomp-rows (repo-root)
+  "Select matching native rows for the GNU byte compiler in the baked image."
+  (when (bound-and-true-p nelisp-nc--table)
+    (dolist (entry '((bytecomp "emacs-lisp/bytecomp.el"
+                               byte-compile-fdefinition byte-compile-variable-ref
+                               byte-compile-out)
+                     (byte-opt "emacs-lisp/byte-opt.el" byte-optimize-let-form)))
+      (let ((names (seq-filter (lambda (name) (assq name nelisp-nc--table))
+                               (cddr entry))))
+        (when names
+          (require (car entry))
+          (let ((source
+                 (with-temp-buffer
+                   (insert-file-contents
+                    (expand-file-name (concat "vendor/emacs-lisp/" (cadr entry)) repo-root))
+                   (buffer-string)))
+                (case-fold-search nil))
+            ;; Read only the selected definitions so unrelated names are not
+            ;; interned. String input also leaves the buffer reader's lazy FX
+            ;; countdown at its normal startup value.
+            (dolist (name names)
+              (let* ((pattern (concat "^(defun " (regexp-quote (symbol-name name))
+                                      "[ \t\n]+("))
+                     (start (string-match pattern source))
+                     (form (and start (car (read-from-string source start)))))
+                (when (and (eq (car-safe form) 'defun) (eq (cadr form) name))
+                  (let ((original (symbol-function name))
+                        (probe (make-symbol "bytecomp-source"))
+                        (installed nil))
+                    (eval (cons 'defun (cons probe (cddr form))) t)
+                    (unwind-protect
+                        (progn
+                          (fset name (symbol-function probe))
+                          (setq installed
+                                (nemacs-runtime-image-preload--reconvert-row name)))
+                      (unless installed (fset name original)))))))))))))
 
 (defun nemacs-runtime-image-preload--reconvert-row (name)
   "Compile NAME again from its closure and convert it; non-nil when converted.

@@ -174,6 +174,40 @@
          (end (max start (min maximum (emacs-window-window-end window)))))
     (list minimum maximum start end)))
 
+(defvar nelisp-gui-scrollbar--configure-call nil
+  "Prepared [CIF CELLS ARGV RET] for `gtk_adjustment_configure'.")
+
+(defun nelisp-gui-scrollbar--adjustment-configure
+    (adjustment value lower upper step-increment page-increment page-size)
+  "Configure GTK ADJUSTMENT through one prepared libffi call.
+The six double arguments exceed the scalar call ABI, so this reuses one
+argument block per prepared CIF instead of allocating one on every call."
+  (let* ((cif (nl-ffi-libffi-prepare
+               "libgtk-3.so.0" "gtk_adjustment_configure" :void
+               '(:pointer :double :double :double :double :double :double)))
+         (call nelisp-gui-scrollbar--configure-call))
+    ;; A new CIF (for example after `nl-ffi-libffi-release') gets new blocks.
+    (unless (and call (eq (aref call 0) cif))
+      (let* ((cells (nl-ffi-memory-allocate 56))
+             (argv (nl-ffi-memory-allocate 56))
+             (ret (nl-ffi-memory-allocate 32))
+             (cells-address (nl-ffi-memory-address cells)))
+        (dotimes (i 7)
+          (ptr-write-u64 (nl-ffi-memory-address argv) (* 8 i)
+                         (+ cells-address (* 8 i))))
+        (setq call (vector cif cells argv ret)
+              nelisp-gui-scrollbar--configure-call call)))
+    (let ((cells (nl-ffi-memory-address (aref call 1)))
+          (offset 8))
+      (ptr-write-u64 cells 0 adjustment)
+      (dolist (number (list value lower upper step-increment page-increment page-size))
+        (nl-ffi-libffi--write-double cells offset number)
+        (setq offset (+ offset 8)))
+      (nelisp-gui-xcb-call "ffi_call" [:void :pointer :pointer :pointer :pointer]
+                           (aref cif 0) (aref cif 1)
+                           (nl-ffi-memory-address (aref call 3))
+                           (nl-ffi-memory-address (aref call 2))))))
+
 (defun nelisp-gui-scrollbar--configure (state window height)
   "Update native STATE from WINDOW's real accessible and displayed range."
   (let* ((bounds (nelisp-gui-scrollbar--bounds window))
@@ -188,14 +222,12 @@
          (scale (aref state 4))
          (logical-width (max 1 (/ (aref state 3) scale)))
          (logical-height (max 1 (/ height scale)))
-         (allocation (nl-ffi-memory-allocate 16))
-         (slider-start (nl-ffi-memory-allocate 4))
-         (slider-end (nl-ffi-memory-allocate 4)))
+         ;; GtkAllocation (16 bytes), then the slider start and end ints.
+         (block (nl-ffi-memory-allocate 24))
+         (address (nl-ffi-memory-address block)))
     (unwind-protect
         (progn
-          (nl-ffi-libffi-call
-           "libgtk-3.so.0" "gtk_adjustment_configure" :void
-           '(:pointer :double :double :double :double :double :double)
+          (nelisp-gui-scrollbar--adjustment-configure
            (aref state 2) (float value) 0.0 (float upper) 1.0
            (float page) (float page))
           (setf (aref state 6)
@@ -215,17 +247,14 @@
               (nelisp-gui-xcb-call "gtk_main_iteration_do" [:sint32 :sint32] 0)
               (setq count (1+ count))))
           (nelisp-gui-xcb-call "gtk_widget_get_allocation" [:void :pointer :pointer]
-                               (aref state 1) (nl-ffi-memory-address allocation))
-          (nl-ffi-libffi-call "libgtk-3.so.0" "gtk_range_get_slider_range" :void
-                              '(:pointer :pointer :pointer) (aref state 1)
-                              (nl-ffi-memory-address slider-start)
-                              (nl-ffi-memory-address slider-end))
+                               (aref state 1) address)
+          (nelisp-gui-xcb-call "gtk_range_get_slider_range"
+                               [:void :pointer :pointer :pointer]
+                               (aref state 1) (+ address 16) (+ address 20))
           (setf (aref state 7)
-                (cons (ptr-read-u32 (nl-ffi-memory-address slider-start) 0)
-                      (ptr-read-u32 (nl-ffi-memory-address slider-end) 0))))
-      (nl-ffi-memory-release allocation)
-      (nl-ffi-memory-release slider-start)
-      (nl-ffi-memory-release slider-end))))
+                (cons (ptr-read-u32 address 16)
+                      (ptr-read-u32 address 20))))
+      (nl-ffi-memory-release block))))
 
 (defun nelisp-gui-scrollbar-layout (frame)
   "Allocate one themed GTK scrollbar per visible text window in FRAME."

@@ -133,6 +133,14 @@
 (defvar emacs-redisplay--face-recalculated-specs)
 (defvar emacs-redisplay--face-native-changed)
 
+(declare-function emacs-window-builtins--line-scroll-margin "scroll/emacs-window-batch-scroll")
+(declare-function emacs-window-builtins--batch-motion-scan "scroll/emacs-window-batch-scroll")
+(declare-function emacs-window-builtins--batch-scroll-width "scroll/emacs-window-batch-scroll")
+(declare-function emacs-window-builtins--batch-screen-row "scroll/emacs-window-batch-scroll")
+(declare-function emacs-window-builtins--gui-motion-scan "emacs-window-builtins")
+(declare-function emacs-window-builtins--gui-screen-row "emacs-window-builtins")
+(declare-function emacs-window-builtins--visible-line-start "emacs-window-builtins")
+
 ;;; Errors
 
 (define-error 'emacs-redisplay-error
@@ -1464,10 +1472,57 @@ backend reads them off the glyph's `display-spec' (Doc 06 E3)."
         (setq rest (cdr rest)))
       result))))
 
+(defvar emacs-redisplay--xcb-paint-overlay-layer nil
+  "Whether the caller draws paint-only overlays after layout.")
+
+(defvar emacs-redisplay--xcb-paint-overlay-snapshot nil
+  "When bound to :capture, record paint spans while validating a cursor move.")
+
+(defun emacs-redisplay--paint-overlay-style (overlay)
+  "Return a face spec safe to apply to existing glyphs, or nil."
+  (let ((face (emacs-redisplay--ovly-prop overlay 'face)))
+    (when (and face
+               (not (or (emacs-redisplay--ovly-prop overlay 'display)
+                        (emacs-redisplay--ovly-prop overlay 'invisible)
+                        (emacs-redisplay--ovly-prop overlay 'before-string)
+                        (emacs-redisplay--ovly-prop overlay 'after-string)
+                        (emacs-redisplay--ovly-prop overlay 'line-prefix)
+                        (emacs-redisplay--ovly-prop overlay 'wrap-prefix)
+                        (emacs-redisplay--ovly-prop overlay 'mouse-face))))
+      (let ((attributes (emacs-redisplay--face-resolve-spec face 0 nil)))
+        (when (and attributes
+                   (cl-loop for (key _) on attributes by #'cddr
+                            always (memq key '(:foreground :background :underline :extend))))
+          attributes)))))
+
+(defun emacs-redisplay--split-xcb-overlays (start end buffer)
+  "Return (LAYOUT . PAINT) overlay data for BUFFER between START and END.
+A viewport containing a layout overlay keeps the existing merge and priority
+rules during tokenization."
+  (with-current-buffer buffer
+    (let ((overlays (overlays-in (max (point-min) (min (point-max) start))
+                                (max (point-min) (min (point-max) end))))
+          paint)
+      (catch 'layout
+        (dolist (overlay overlays)
+          (let ((style (emacs-redisplay--paint-overlay-style overlay)))
+            (unless style (throw 'layout (cons overlays nil)))
+            (push (cons overlay style) paint)))
+        (cons nil
+              (mapcar (lambda (entry)
+                        (let ((overlay (car entry)) (face (cdr entry)))
+                          (list (overlay-start overlay) (overlay-end overlay)
+                                (emacs-redisplay-realize-face face))))
+                      (sort paint (lambda (a b)
+                                    (emacs-redisplay--overlay-before-p
+                                     (car a) (car b))))))))))
+
 (defun emacs-redisplay--overlays-in (beg end &optional buffer)
   "Return rendering overlays through the owning buffer/overlay APIs."
   (if (emacs-redisplay--standard-buffer-p buffer)
-      (with-current-buffer buffer (overlays-in beg end))
+      (if emacs-redisplay--xcb-paint-overlay-layer
+          (car (emacs-redisplay--split-xcb-overlays beg end buffer))
+        (with-current-buffer buffer (overlays-in beg end)))
     (append (and (fboundp 'emacs-buffer-overlays-in)
                  (emacs-buffer-overlays-in beg end buffer))
             (and (fboundp 'nelisp-ovly-overlays-in)
@@ -1742,7 +1797,11 @@ Invisible runs are crossed by property or overlay boundaries."
                (maximum (point-max))
                (backward (< count 0))
                (remaining (abs count))
-               (position (max minimum (min position maximum))))
+               (position (max minimum (min position maximum)))
+               ;; The nearest boundary stays valid until POSITION reaches it:
+               ;; no invisible property or overlay changes in between.  Reuse
+               ;; it so each visible line does not rescan to the buffer edge.
+               (cached-boundary nil))
           (while (and (> remaining 0)
                       (if backward (> position minimum) (< position maximum)))
             (let* ((char-position (if backward (1- position) position))
@@ -1750,9 +1809,15 @@ Invisible runs are crossed by property or overlay boundaries."
                                 (< char-position maximum)
                                 (emacs-redisplay--invisible-at-p
                                  char-position buffer (overlays-at char-position))))
-                   (boundary (emacs-redisplay--invisibility-boundary
-                              position buffer backward
-                              (if backward minimum maximum))))
+                   (boundary
+                    (if (and cached-boundary
+                             (if backward (< cached-boundary position)
+                               (> cached-boundary position)))
+                        cached-boundary
+                      (setq cached-boundary
+                            (emacs-redisplay--invisibility-boundary
+                             position buffer backward
+                             (if backward minimum maximum))))))
               (cond
                (hidden
                 (setq position
@@ -1808,17 +1873,24 @@ Invisible runs are crossed by property or overlay boundaries."
   "Return the same stable char/face hash, skipping known-empty trailing cells.
 USED is supplied only by the row filler after it has cleared the padding;
 other callers continue to hash every cell. Position changes stay excluded."
-  (let* ((h 0) (i 0) (len (length row-vec)) (limit (or used len)))
+  (let* ((h 0) (i 0) (len (length row-vec)) (limit (or used len))
+         (style-valid nil) (last-face nil) (last-advance nil) (last-family nil)
+         (style-hash 0))
     (while (< i limit)
       (let* ((g (aref row-vec i))
              (c (if g (emacs-redisplay-glyph-char g) 0))
              (face (if g (or (emacs-redisplay-glyph-realized-face g)
                              (emacs-redisplay-glyph-face g)) nil))
-             (f (if (and g (emacs-redisplay-glyph-pixel-advance g))
-                    (list face (emacs-redisplay-glyph-pixel-advance g)
-                          (emacs-redisplay-glyph-pixel-family g))
-                  face)))
-        (setq h (logand #xFFFFFFFF (+ (* h 31) (logxor c (sxhash-equal f))))))
+             (advance (and g (emacs-redisplay-glyph-pixel-advance g)))
+             (family (and advance (emacs-redisplay-glyph-pixel-family g))))
+        ;; Neighbouring glyphs nearly always share one face object, advance
+        ;; and family; reuse the previous style hash when all are `eq'.
+        (unless (and style-valid (eq face last-face) (eql advance last-advance)
+                     (eq family last-family))
+          (setq style-valid t last-face face last-advance advance
+                last-family family
+                style-hash (sxhash-equal (if advance (list face advance family) face))))
+        (setq h (logand #xFFFFFFFF (+ (* h 31) (logxor c style-hash)))))
       (setq i (1+ i)))
     (if (= limit len) h
       (let ((transform (emacs-redisplay--nil-padding (- len limit))))
@@ -1826,17 +1898,24 @@ other callers continue to hash every cell. Position changes stay excluded."
 
 (defun emacs-redisplay--row-hash-range (row-vec start end)
   "Hash ROW-VEC cells in [START, END), using `emacs-redisplay--row-hash' rules."
-  (let ((h 0) (i (max 0 start)) (limit (min (length row-vec) end)))
+  (let ((h 0) (i (max 0 start)) (limit (min (length row-vec) end))
+        (style-valid nil) (last-face nil) (last-advance nil) (last-family nil)
+        (style-hash 0))
     (while (< i limit)
       (let* ((g (aref row-vec i))
              (c (if g (emacs-redisplay-glyph-char g) 0))
              (face (if g (or (emacs-redisplay-glyph-realized-face g)
                              (emacs-redisplay-glyph-face g)) nil))
-             (f (if (and g (emacs-redisplay-glyph-pixel-advance g))
-                    (list face (emacs-redisplay-glyph-pixel-advance g)
-                          (emacs-redisplay-glyph-pixel-family g))
-                  face)))
-        (setq h (logand #xFFFFFFFF (+ (* h 31) (logxor c (sxhash-equal f))))))
+             (advance (and g (emacs-redisplay-glyph-pixel-advance g)))
+             (family (and advance (emacs-redisplay-glyph-pixel-family g))))
+        ;; Neighbouring glyphs nearly always share one face object, advance
+        ;; and family; reuse the previous style hash when all are `eq'.
+        (unless (and style-valid (eq face last-face) (eql advance last-advance)
+                     (eq family last-family))
+          (setq style-valid t last-face face last-advance advance
+                last-family family
+                style-hash (sxhash-equal (if advance (list face advance family) face))))
+        (setq h (logand #xFFFFFFFF (+ (* h 31) (logxor c style-hash)))))
       (setq i (1+ i)))
     h))
 
@@ -2153,6 +2232,8 @@ control characters return 1."
   (cond
    ((eq ch ?\t) -1)
    ((eq ch ?\n) 0)
+   ;; GNU's CHAR_WIDTH answers printable ASCII without `char-width-table'.
+   ((and (integerp ch) (>= ch 32) (< ch 127)) 1)
    ;; Rough CJK coverage — same heuristic as char-width when called on
    ;; a real buffer.  When `char-width' is bound, defer to it.
    ((and (fboundp 'char-width)
@@ -2481,17 +2562,20 @@ glyphs whose level is >= L.  This flips the overall flow for an RTL paragraph
 while leaving embedded opposite-direction runs (a Latin word or a number inside
 Hebrew) in their own internal order.  Returns a new vector; LTR-only text
 (max level 0) is returned in logical order."
-  (let* ((n (length vec))
-         (levels (emacs-redisplay--bidi-levels vec base-level))
-         (out (make-vector n nil))
-         (maxlevel base-level))
-    (dotimes (i n)
-      (when (> (aref levels i) maxlevel)
-        (setq maxlevel (aref levels i)))
-      (aset out i (aref vec i)))
-    (unless (or (= n 0)
-                (and (= base-level 0) (emacs-redisplay--ascii-glyph-vector-p vec)))
-      (let ((lev maxlevel))
+  (if (and (= base-level 0) (emacs-redisplay--ascii-glyph-vector-p vec))
+      ;; Without a right-to-left strong character, W7 and N1/N2 resolve
+      ;; printable ASCII (including European numbers) to level zero.
+      (cons (copy-sequence vec) (make-vector (length vec) 0))
+    (let* ((n (length vec))
+           (levels (emacs-redisplay--bidi-levels vec base-level))
+           (out (make-vector n nil))
+           (maxlevel base-level))
+      (dotimes (i n)
+        (when (> (aref levels i) maxlevel)
+          (setq maxlevel (aref levels i)))
+        (aset out i (aref vec i)))
+      (unless (= n 0)
+        (let ((lev maxlevel))
           (while (>= lev 1)
             (let ((i 0))
               (while (< i n)
@@ -2513,7 +2597,7 @@ Hebrew) in their own internal order.  Returns a new vector; LTR-only text
                    (m (and g (emacs-redisplay--bidi-mirror-char
                               (emacs-redisplay-glyph-char g)))))
               (when m (setf (emacs-redisplay-glyph-char g) m))))))
-    (cons out levels)))
+      (cons out levels))))
 
 (defun emacs-redisplay--bidi-reorder-glyphs (vec base-level)
   "Reorder VEC visually for BASE-LEVEL, preserving the old vector API."
@@ -4724,6 +4808,16 @@ text-property `mouse-face' by the same priority rule."
                                (buffer-local-value 'face-remapping-alist buffer)
                              (error nil))))
            (default-map (assq 'default remapping))
+           ;; Visible spans repeat a handful of faces; resolve each once.
+           (seen nil)
+           (deviates
+            (lambda (face)
+              (let ((cell (assq face seen)))
+                (if cell (cdr cell)
+                  (let ((value (emacs-redisplay--face-height-deviates-p
+                                face buffer default-height)))
+                    (push (cons face value) seen)
+                    value)))))
            (position start) (found nil))
       (when default-map
         (dolist (spec (cdr default-map))
@@ -4737,8 +4831,7 @@ text-property `mouse-face' by the same priority rule."
           (let ((face (condition-case nil
                           (get-text-property position 'face buffer)
                         (error nil))))
-            (when (emacs-redisplay--face-height-deviates-p
-                   face buffer default-height)
+            (when (funcall deviates face)
               (setq found t)))
           (setq position (or (next-single-property-change
                               position 'face buffer end) end))))
@@ -4749,14 +4842,15 @@ text-property `mouse-face' by the same priority rule."
             (setq found t))))
       found)))
 
-(defun emacs-redisplay--pixel-face-metrics (face buffer)
-  "Return (FAMILY SIZE ROW-HEIGHT) for FACE, cached during one rebuild."
+(defun emacs-redisplay--pixel-face-metrics (face buffer &optional integer-size)
+  "Return (FAMILY SIZE ROW-HEIGHT) for FACE, cached during one rebuild.
+INTEGER-SIZE selects whole-pixel font metrics for tab-line decorations."
   (when emacs-redisplay--pixel-variable-row-height-p
     (let* ((remapping (and buffer (boundp 'face-remapping-alist)
                            (condition-case nil
                                (buffer-local-value 'face-remapping-alist buffer)
                              (error nil))))
-           (key (list face remapping))
+           (key (list face remapping integer-size))
            (cached (and emacs-redisplay--rebuild-pixel-face-cache
                         (gethash key emacs-redisplay--rebuild-pixel-face-cache
                                  'emacs-redisplay--cache-miss))))
@@ -4814,6 +4908,8 @@ text-property `mouse-face' by the same priority rule."
                                        (* effective-height remap-height)
                                      remap-height)))
           (setq size (max 1.0 (/ (* effective-height dpi) 720.0)))
+          (when integer-size
+            (setq size (float (floor size))))
           (unless (= size (round renderer-size))
             (setq row-height
                   (or (condition-case nil
@@ -4847,9 +4943,10 @@ text-property `mouse-face' by the same priority rule."
       default-height))
 
 (defun emacs-redisplay--entries-visible-pixel-count
-    (entries default-count default-height limit)
+    (entries default-count default-height limit &optional body-pixels)
   "Count visual ENTRIES starting within DEFAULT-COUNT default rows of pixels."
-  (let ((capacity (* default-count default-height)) (offset 0) (count 0))
+  (let ((capacity (or body-pixels (* default-count default-height)))
+        (offset 0) (count 0))
     (while (and entries (< count limit) (< offset capacity))
       (setq offset (+ offset (emacs-redisplay--entry-pixel-height
                               (car entries) default-height))
@@ -4865,12 +4962,12 @@ text-property `mouse-face' by the same priority rule."
          (offset 0) (variable nil))
     (dotimes (i height)
       (let* ((input (and inputs (< i (length inputs)) (aref inputs i)))
-             (special (memq (car-safe input) '(:header :mode)))
+             (mode (eq (car-safe input) :mode))
              (row (aref rows i))
              (row-height (or (emacs-redisplay-glyph-row-pixel-height row)
                              default-height)))
-        (aset offsets i (if special 0 offset))
-        (unless special
+        (aset offsets i (if mode 0 offset))
+        (unless mode
           (unless (= row-height default-height) (setq variable t))
           (setq offset (+ offset (- row-height default-height))))))
     (and variable offsets)))
@@ -4883,7 +4980,7 @@ text-property `mouse-face' by the same priority rule."
          (capacity (* default-count default-height)) (offset 0) (count 0))
     (dotimes (i (length rows))
       (let* ((input (and inputs (< i (length inputs)) (aref inputs i)))
-             (special (memq (car-safe input) '(:header :mode)))
+             (special (memq (car-safe input) '(:tab :header :mode)))
              (row (aref rows i))
              (height (or (emacs-redisplay-glyph-row-pixel-height row)
                          default-height)))
@@ -4899,7 +4996,7 @@ text-property `mouse-face' by the same priority rule."
          (positions nil) (current 0) (found nil))
     (dotimes (i (length rows))
       (let* ((input (and inputs (< i (length inputs)) (aref inputs i)))
-             (special (memq (car-safe input) '(:header :mode)))
+             (special (memq (car-safe input) '(:tab :header :mode)))
              (position (emacs-redisplay-glyph-row-start-pos (aref rows i))))
         (unless special
           (when (integerp position)
@@ -5438,6 +5535,32 @@ strings, and empty-overlay after-strings, in the order redisplay emits them."
            (aref table character)))))
     (and entry (or (stringp entry) (vectorp entry)) entry)))
 
+(defun emacs-redisplay--effective-display-table (buffer)
+  "Return BUFFER's display table or the standard display table."
+  (or (emacs-redisplay--ml-local 'buffer-display-table buffer nil)
+      (and emacs-redisplay--xcb-window-p (boundp 'standard-display-table)
+           standard-display-table)))
+
+(defun emacs-redisplay--display-table-style (buffer)
+  "Return the GUI display table and its mutation counters for BUFFER."
+  (let ((table (emacs-redisplay--effective-display-table buffer)))
+    (if (and emacs-redisplay--xcb-window-p table)
+        (list table (and (boundp 'nelisp--chartab-lisp-epoch)
+                         (symbol-value 'nelisp--chartab-lisp-epoch))
+              (and (fboundp 'nelisp--char-table-epoch)
+                   (nelisp--char-table-epoch)))
+      table)))
+
+(defun emacs-redisplay--control-escape (char caret &optional unibyte)
+  "Return CHAR's GUI escape using CARET notation for C0 and DEL.
+UNIBYTE means character codes 128 through 255 are raw bytes."
+  (cond
+   ((or (<= #x3fff80 char #x3fffff)
+        (and unibyte (<= 128 char 255)))
+    (format "\\%03o" (logand char #xff)))
+   ((and (or (< char 32) (= char 127)) (/= char ?\t) (/= char ?\n))
+    (if caret (string ?^ (logxor char 64)) (format "\\%03o" char)))))
+
 (defun emacs-redisplay--display-tokens-current
     (text start buffer overlays &optional suppress-end-event)
   "Convert TEXT to glyph/newline tokens before choosing visual row breaks.
@@ -5449,7 +5572,12 @@ changes.  Source positions remain absolute even when display text shrinks."
                (> emacs-redisplay--pixel-cell-width 0) 0))
          (n (length text))
          (limit (+ start (length text)))
-         (display-table (emacs-redisplay--ml-local 'buffer-display-table buffer nil))
+         (display-table (emacs-redisplay--effective-display-table buffer))
+         (caret (and emacs-redisplay--xcb-window-p
+                     (emacs-redisplay--ml-local 'ctl-arrow buffer t)))
+         (unibyte (and emacs-redisplay--xcb-window-p
+                       (not (emacs-redisplay--ml-local
+                             'enable-multibyte-characters buffer t))))
          (events (emacs-redisplay--overlay-string-events overlays))
          (event-positions
           (let (positions)
@@ -5585,9 +5713,10 @@ changes.  Source positions remain absolute even when display text shrinks."
                     (let* ((char-pos (+ start i))
                            (char (aref text i))
                            (table-entry
-                            (and (/= char ?\n)
+                            (and display-table (/= char ?\n)
                                  (emacs-redisplay--display-table-entry
-                                  display-table char))))
+                                  display-table char)))
+                           (escaped nil))
                       (cond
                        ((= char ?\n)
                         (push (list 'newline (1+ char-pos)
@@ -5596,7 +5725,7 @@ changes.  Source positions remain absolute even when display text shrinks."
                         (setq col 0 hidden-before nil previous nil)
                         (when emacs-redisplay--token-pixel-x
                           (setq emacs-redisplay--token-pixel-x 0)))
-                       ((and previous
+                       ((and previous (or (< char ?\s) (> char ?~))
                              (emacs-redisplay--combining-mark-p char))
                         (setf (emacs-redisplay-glyph-composition previous)
                               (append (emacs-redisplay-glyph-composition previous)
@@ -5623,19 +5752,29 @@ changes.  Source positions remain absolute even when display text shrinks."
                                                (* (max 1 (emacs-redisplay-glyph-width glyph))
                                                   emacs-redisplay--pixel-cell-width))))))))
                           (unless last-glyph (setq previous nil))))
+                       ((and (or (< char 32) (= char 127) (>= char #x3fff80)
+                                 (and unibyte (>= char 128)))
+                             emacs-redisplay--xcb-window-p
+                             (setq escaped (emacs-redisplay--control-escape
+                                            char caret unibyte)))
+                        (let* ((emacs-redisplay--glyph-run-state nil)
+                               (laid (emacs-redisplay--string-tokens
+                                      escaped char-pos (list 'escape-glyph face)
+                                      nil buffer active col)))
+                          (setq out (append (car laid) out) col (cdr laid)
+                                previous (caar laid) hidden-before nil)))
                        (t
-                        (let ((glyph
-                               (emacs-redisplay--make-text-glyph
-                                char char-pos face display buffer active)))
+                        (let* ((glyph (emacs-redisplay--make-text-glyph
+                                       char char-pos face display buffer active))
+                               (columns (emacs-redisplay-glyph-width glyph)))
                           (push glyph out)
-                          (setq col (+ col (emacs-redisplay-glyph-width glyph))
+                          (setq col (+ col columns)
                                 previous glyph hidden-before nil)
                           (when emacs-redisplay--token-pixel-x
                             (setq emacs-redisplay--token-pixel-x
                                   (+ emacs-redisplay--token-pixel-x
                                      (or (emacs-redisplay-glyph-pixel-advance glyph)
-                                         (* (max 1 (emacs-redisplay-glyph-width glyph))
-                                            emacs-redisplay--pixel-cell-width))))))))
+                                         (* columns emacs-redisplay--pixel-cell-width))))))))
                     (setq i (1+ i))))
                 ;; The outer loop advances once after each boundary event.
                 (setq i (1- run-limit-i))))))))))
@@ -6194,16 +6333,90 @@ previous row of the same logical line (Doc 06 E1)."
                   (error nil)))
               '(:family :height :weight :slant)))))
 
+(defun emacs-redisplay--tab-line-spans (window buffer width)
+  "Return a tagged tab-line layout for WINDOW, when it has a tab line."
+  (when (and emacs-redisplay--xcb-window-p
+             (> (emacs-window--tab-line-rows window) 0))
+    (let ((format (or (emacs-window-window-parameter window 'tab-line-format)
+                      (emacs-redisplay--ml-local 'tab-line-format buffer nil)))
+          (emacs-redisplay--mode-line-window window))
+      ;; GNU's tab-line functions use the displayed window's history,
+      ;; including when that window is not selected.
+      (cons :tab
+            (with-selected-window window
+              (emacs-redisplay--ml-spans format buffer 'tab-line width 0))))))
+
+(defun emacs-redisplay--tab-line-glyphs (spans buffer width)
+  "Build GUI tab glyphs from SPANS, retaining their face font and box."
+  (let ((glyphs (emacs-redisplay--format-line-glyph-spans
+                 buffer width 'tab-line spans))
+        (emacs-redisplay--pixel-variable-row-height-p t)
+        (metrics-by-face (make-hash-table :test #'equal))
+        (capacity (* width (or emacs-redisplay--pixel-cell-width 1)))
+        (used 0))
+    (dotimes (column (length glyphs))
+      (let ((glyph (aref glyphs column)))
+        (when glyph
+          ;; The formatted-line cache shares glyphs with other windows.
+          (setq glyph (emacs-redisplay--copy-glyph-with-char
+                       glyph (emacs-redisplay-glyph-char glyph)))
+          (aset glyphs column glyph)
+          (let* ((face (emacs-redisplay-glyph-face glyph))
+                 (data
+                  (or (gethash face metrics-by-face)
+                      (let* ((metrics (emacs-redisplay--pixel-face-metrics face buffer t))
+                             (attributes (emacs-redisplay--face-resolve-spec face 0 nil))
+                             (box (plist-get attributes :box))
+                             (edges (if (consp box) (plist-get box :line-width) box))
+                             (vertical (if (consp edges) (cdr edges) edges))
+                             (padding (if (integerp vertical) (max 0 vertical) 0)))
+                        (puthash face (list metrics box padding) metrics-by-face))))
+                 (metrics (car data))
+                 (box (cadr data))
+                 (padding (nth 2 data))
+                 (advance (emacs-redisplay--measure-pixel-font
+                           (emacs-redisplay-glyph-char glyph) face buffer)))
+            (setq used (+ used (or (car-safe advance)
+                                  (* (emacs-redisplay-glyph-width glyph)
+                                     (or emacs-redisplay--pixel-cell-width 1)))))
+            (when (> used capacity)
+              (aset glyphs column nil))
+            (setf (emacs-redisplay-glyph-pixel-family glyph)
+                  (or (car metrics) (cdr-safe advance))
+                  (emacs-redisplay-glyph-pixel-size glyph) (nth 1 metrics)
+                  (emacs-redisplay-glyph-pixel-advance glyph) (car-safe advance)
+                  (emacs-redisplay-glyph-pixel-height glyph)
+                  (+ (or (nth 2 metrics) (emacs-frame-frame-char-height))
+                     (* 2 padding)))
+            (when box
+              (push (cons :box box) (emacs-redisplay-glyph-realized-face glyph)))))))
+    glyphs))
+
+
+(defun emacs-redisplay--visible-overlay-fingerprint (buffer start end)
+  "Snapshot overlays whose state is represented in the matrix."
+  (when (and (emacs-redisplay--standard-buffer-p buffer)
+             (integerp start) (integerp end) (<= start end))
+    (let ((layout
+           (if emacs-redisplay--xcb-paint-overlay-layer
+               (let ((partition (emacs-redisplay--split-xcb-overlays start (1+ end) buffer)))
+                 (when (eq emacs-redisplay--xcb-paint-overlay-snapshot :capture)
+                   (setq emacs-redisplay--xcb-paint-overlay-snapshot (cdr partition)))
+                 (car partition))
+             (emacs-redisplay--overlays-in start (1+ end) buffer))))
+      (mapcar (lambda (overlay)
+                (list (overlay-start overlay) (overlay-end overlay)
+                      (copy-tree (overlay-properties overlay))))
+              layout))))
+
 (defun emacs-redisplay--snapshot-fingerprint (window buffer width height &optional defer-lines)
   "Cheap fingerprint of inputs that affect WINDOW's glyph-matrix output.
 Two consecutive redisplays with `equal' fingerprints can reuse the
 cached matrix and skip the rebuild (= Phase 3.B.5 short-circuit).
 Captures: buffer identity + size + point + narrow bounds + modification
 tick (including property changes for native buffers),
-plus window start/point/width/height.  Does NOT cover overlay set
-or face-registry mutations — callers that mutate those must invoke
-`emacs-redisplay-mark-window-dirty' (or the family of force-*
-helpers) so the matrix is dropped and a fresh rebuild is forced."
+plus window start/point/width/height.  XCB also captures visible overlay
+state so movement and property changes can invalidate retained rows."
   (let ((buf-size 0)
         (buf-point 0)
         (buf-narrow-start nil)
@@ -6294,7 +6507,27 @@ helpers) so the matrix is dropped and a fresh rebuild is forced."
             (and number-mode
                  (emacs-redisplay--ml-local 'display-line-numbers-major-tick buffer 0))
             (and number-mode
-                 (emacs-redisplay--ml-local 'display-line-numbers-minor-tick buffer 0)))))
+                 (emacs-redisplay--ml-local 'display-line-numbers-minor-tick buffer 0))
+            (and emacs-redisplay--xcb-window-p
+                 (emacs-redisplay--ml-local 'ctl-arrow buffer t))
+            (and emacs-redisplay--xcb-window-p
+                 (emacs-redisplay--display-table-style buffer))
+            (emacs-redisplay--tab-line-spans window buffer width)
+            (and emacs-redisplay--xcb-window-p
+                 (emacs-redisplay--visible-overlay-fingerprint
+                  buffer (emacs-window-start window)
+                  (emacs-window-window-parameter
+                   window 'emacs-redisplay-window-end)))
+            (and emacs-redisplay--xcb-window-p (boundp 'face-remapping-alist)
+                 (copy-tree
+                  (emacs-redisplay--ml-local 'face-remapping-alist buffer nil)))
+            (and emacs-redisplay--xcb-window-p
+                 (emacs-redisplay--standard-buffer-p buffer)
+                 (with-current-buffer buffer
+                   (list (buffer-name) major-mode mode-name buffer-read-only
+                         (buffer-modified-p)
+                         (and (boundp 'global-mode-string) global-mode-string)
+                         (and (boundp 'mode-line-position) mode-line-position)))))))
 
 (defun emacs-redisplay--mode-line-point-independent-eval-p (form)
   "Whether a known built-in mode-line FORM cannot depend on point."
@@ -6338,10 +6571,12 @@ helpers) so the matrix is dropped and a fresh rebuild is forced."
       (if (memq format seen)
           nil
         (let ((value (emacs-redisplay--ml-local format buffer nil)))
+          ;; Keep the live value: an unchanged variable then compares `eq'
+          ;; instead of walking a copied keymap-laden tree on every key.
           (when (and dependency-cell
                      (not (assq format (car dependency-cell))))
             (setcar dependency-cell
-                    (cons (cons format (copy-tree value))
+                    (cons (cons format value)
                           (car dependency-cell))))
           (if (or (null value) (eq value format)) nil
             (emacs-redisplay--mode-line-point-codes
@@ -6365,7 +6600,7 @@ helpers) so the matrix is dropped and a fresh rebuild is forced."
           (when (and dependency-cell
                      (not (assq (car format) (car dependency-cell))))
             (setcar dependency-cell
-                    (cons (cons (car format) (copy-tree value))
+                    (cons (cons (car format) value)
                           (car dependency-cell))))
           (when arm
             (emacs-redisplay--mode-line-point-codes
@@ -6387,35 +6622,62 @@ helpers) so the matrix is dropped and a fresh rebuild is forced."
 
 (defun emacs-redisplay--mode-line-point-codes-cached (format buffer)
   "Return FORMAT's point codes, reusing analysis while its inputs are stable."
+  (if (null format)
+      ;; No mode or header line: nothing can depend on point.
+      nil
   (with-current-buffer buffer
     (let* ((entry
-            (cl-find-if (lambda (candidate)
-                          (equal (car candidate) format))
-                        emacs-redisplay--mode-line-point-code-cache))
+            (let ((entries emacs-redisplay--mode-line-point-code-cache)
+                  (found nil))
+              (while (and entries (not found))
+                (when (equal (car (car entries)) format)
+                  (setq found (car entries)))
+                (setq entries (cdr entries)))
+              found))
            (dependencies (and entry (nth 2 entry)))
+           ;; BUFFER is current here, so a standard buffer's value is its
+           ;; symbol value; avoid a per-variable buffer-type dispatch.
+           (standard (emacs-redisplay--standard-buffer-p buffer))
            (valid
             (and entry
-                 (cl-every
-                  (lambda (dependency)
-                    (equal (emacs-redisplay--ml-local
-                            (car dependency) buffer nil)
-                           (cdr dependency)))
-                  dependencies)))
+                 (let ((rest dependencies) (same t))
+                   (while (and same rest)
+                     (let* ((dependency (car rest))
+                            (symbol (car dependency)))
+                       (unless (equal (if standard
+                                          (and (boundp symbol)
+                                               (symbol-value symbol))
+                                        (emacs-redisplay--ml-local
+                                         symbol buffer nil))
+                                      (cdr dependency))
+                         (setq same nil)))
+                     (setq rest (cdr rest)))
+                   same)))
            (cache-hit-p valid))
       (if cache-hit-p
-          (cadr entry)
+          (progn
+            ;; Keep recently used formats first; a mode line splits into
+            ;; several cached sub-formats per redisplay.
+            (unless (eq entry (car emacs-redisplay--mode-line-point-code-cache))
+              (setq emacs-redisplay--mode-line-point-code-cache
+                    (cons entry (delq entry emacs-redisplay--mode-line-point-code-cache))))
+            (cadr entry))
         (let* ((dependency-cell (list nil))
                (codes (emacs-redisplay--mode-line-point-codes
                        format buffer nil 0 dependency-cell)))
           ;; `:dynamic' describes the format's structure, not its evaluated
           ;; result. Cache that analysis too; the actual :eval form still runs
           ;; when line spans are refreshed after point moves.
-          (push (list (copy-tree format) codes
+          ;; Key on the live format, as the redisplay fingerprint does, so
+          ;; the usual unchanged format matches by `eq'.
+          (push (list format codes
                       (nreverse (car dependency-cell)))
                 emacs-redisplay--mode-line-point-code-cache)
-          (when (> (length emacs-redisplay--mode-line-point-code-cache) 4)
-            (setcdr (nthcdr 3 emacs-redisplay--mode-line-point-code-cache) nil))
-          codes)))))
+          ;; The default mode line alone caches seven sub-formats; four
+          ;; entries evicted each before its next use.
+          (when (> (length emacs-redisplay--mode-line-point-code-cache) 16)
+            (setcdr (nthcdr 15 emacs-redisplay--mode-line-point-code-cache) nil))
+          codes))))))
 
 (defun emacs-redisplay--mode-line-point-values
     (format buffer point end width &optional codes)
@@ -7247,6 +7509,12 @@ OLD-SPANS stores the rendered strings and their lightweight format keys."
          (header-codes (and standard-buffer-p
                             (emacs-redisplay--mode-line-point-codes-cached
                              header-format buffer)))
+         ;; These two fields describe the unchanged viewport, independently
+         ;; of point. Avoid formatting them twice for each cursor move.
+         (mode-codes (if (and emacs-redisplay--xcb-window-p (listp mode-codes))
+                         (remq ?p (remq ?P mode-codes)) mode-codes))
+         (header-codes (if (and emacs-redisplay--xcb-window-p (listp header-codes))
+                           (remq ?p (remq ?P header-codes)) header-codes))
          (line-number-codes-p
           (and (listp mode-codes) (memq ?l mode-codes)))
          (mode-end (and window
@@ -7308,10 +7576,16 @@ OLD-SPANS stores the rendered strings and their lightweight format keys."
                 header-codes nil)))
          (point-fields-equal
           (and standard-buffer-p old-spans
+               (or (not emacs-redisplay--xcb-window-p)
+                   (and (not (eq mode-codes :dynamic))
+                        (not (eq header-codes :dynamic))))
                (or (null (nth 8 old-spans)) (eq buffer (nth 8 old-spans)))
                line-number-unchanged
-               (emacs-redisplay--mode-line-point-values-equal-p
-                window buffer old-point new-point width))))
+               (or (and emacs-redisplay--xcb-window-p
+                        (or (null mode-codes) (equal mode-codes '(?l)))
+                        (null header-codes))
+                   (emacs-redisplay--mode-line-point-values-equal-p
+                    window buffer old-point new-point width)))))
     ;; A full snapshot can be needed when another point field (for example
     ;; `%p') changes with `%l'.  Seed its line lookup from the nearby value
     ;; above so that snapshot does not fall back to counting from a buffer edge.
@@ -7364,16 +7638,93 @@ OLD-SPANS stores the rendered strings and their lightweight format keys."
 
 (defun emacs-redisplay--cursor-only-inputs-equal-p (old-fp new-fp)
   "Whether OLD-FP and NEW-FP differ only in buffer/window point fields."
-  (and old-fp new-fp (> (length old-fp) 23)
-       (= (length old-fp) (length new-fp))
-       (emacs-redisplay--fingerprints-equal-except-indices
-        old-fp new-fp '(2 7 23))))
+  (when (and (vectorp old-fp) (vectorp new-fp) (> (length old-fp) 23)
+             (= (length old-fp) (length new-fp))
+             (equal (aref old-fp 5) (aref new-fp 5))
+             (equal (aref old-fp 6) (aref new-fp 6)))
+    (let ((comparison (copy-sequence new-fp)))
+      (aset comparison 2 (aref old-fp 2))
+      (aset comparison 7 (aref old-fp 7))
+      (aset comparison 23 (aref old-fp 23))
+      (equal old-fp comparison))))
 
 (defun emacs-redisplay--cursor-only-line-spans-unchanged-p (old new)
   "Whether OLD and NEW contain equal rendered mode/header span lists."
   (and (consp old) (consp new)
        (equal (car old) (car new))
        (equal (cadr old) (cadr new))))
+
+(defun emacs-redisplay--edit-shifted-bound-p (old new start old-end delta)
+  "Whether bound NEW is OLD moved by replacing [START, OLD-END) with DELTA more.
+Bounds before the edit stay, bounds after it shift by DELTA, and bounds
+inside it may land anywhere in the replacement."
+  (and (integerp old) (integerp new)
+       (cond ((< old start) (= new old))
+             ((> old old-end) (= new (+ old delta)))
+             (t (and (>= new start) (<= new (+ old-end delta)))))))
+
+(defun emacs-redisplay--overlay-fingerprint-shifted-p
+    (old new start old-end delta)
+  "Whether overlay snapshot NEW is OLD after one edit of [START, OLD-END).
+DELTA is the edit's length change.  Only the bounds may move, and only
+as the edit moves them."
+  (and (listp old) (listp new) (= (length old) (length new))
+       (catch 'differs
+         (while old
+           (let ((o (pop old)) (n (pop new)))
+             (unless (and (emacs-redisplay--edit-shifted-bound-p
+                           (nth 0 o) (nth 0 n) start old-end delta)
+                          (emacs-redisplay--edit-shifted-bound-p
+                           (nth 1 o) (nth 1 n) start old-end delta)
+                          (equal (nth 2 o) (nth 2 n)))
+               (throw 'differs nil))))
+         t)))
+
+(defun emacs-redisplay--edit-fingerprints-equal-p (old-fp new-fp region)
+  "Whether OLD-FP and NEW-FP differ only as the edit in REGION moves them.
+REGION is `emacs-redisplay--edit-region' for the edit since OLD-FP.  Fold
+overlays after or around the edit move with it; the incremental rebuild
+re-reads the overlays of the rows it rebuilds."
+  (if (and (> (length old-fp) 49) (> (length new-fp) 49)
+           (vectorp region) (= (length region) 14)
+           (integerp (aref region 0)) (integerp (aref region 1))
+           (integerp (aref region 4)))
+      (and (emacs-redisplay--fingerprints-equal-except-indices
+            old-fp new-fp '(1 2 4 5 7 23 39 49))
+           (let ((old (aref old-fp 49)) (new (aref new-fp 49)))
+             (or (equal old new)
+                 (emacs-redisplay--overlay-fingerprint-shifted-p
+                  old new (aref region 0) (aref region 1) (aref region 4)))))
+    (emacs-redisplay--fingerprints-equal-except-indices
+     old-fp new-fp '(1 2 4 5 7 23 39))))
+
+(defun emacs-redisplay--buffer-state-modified-only-p (old new)
+  "Whether buffer-state snapshots OLD and NEW differ only in the modified flag.
+The first edit of an unmodified buffer flips it; the mode line is then
+re-evaluated by the caller."
+  (and (consp old) (consp new) (= (length old) 7) (= (length new) 7)
+       (not (equal (nth 4 old) (nth 4 new)))
+       (equal (butlast old 3) (butlast new 3))
+       (equal (nthcdr 5 old) (nthcdr 5 new))))
+
+(defun emacs-redisplay--insert-fingerprints-equal-p (old-fp new-fp)
+  "Whether OLD-FP and NEW-FP differ only as one insertion at point moves them.
+Inserting inside or before a folded body moves the fold overlays, so the
+visible overlay snapshot may differ by exactly that shift."
+  (if (and (> (length old-fp) 49) (> (length new-fp) 49))
+      (and (emacs-redisplay--fingerprints-equal-except-indices
+            old-fp new-fp '(1 2 4 5 7 23 39 49 51))
+           (let ((old (aref old-fp 49)) (new (aref new-fp 49)))
+             (or (equal old new)
+                 (and (integerp (aref old-fp 2))
+                      (emacs-redisplay--overlay-fingerprint-shifted-p
+                       old new (aref old-fp 2) (aref old-fp 2) 1))))
+           (or (<= (length old-fp) 51)
+               (equal (aref old-fp 51) (aref new-fp 51))
+               (emacs-redisplay--buffer-state-modified-only-p
+                (aref old-fp 51) (aref new-fp 51))))
+    (emacs-redisplay--fingerprints-equal-except-indices
+     old-fp new-fp '(1 2 4 5 7 23 39))))
 
 (defun emacs-redisplay--hidden-insert-only-p
     (buffer window matrix old-fp new-fp width height)
@@ -7409,8 +7760,7 @@ only point-sensitive mode/header lines."
                  ;; record is synchronized at the command-loop boundary.
                  (and (= (aref new-fp 7) (aref old-fp 7))
                       (= (aref new-fp 2) (1+ (aref old-fp 2)))))
-             (emacs-redisplay--fingerprints-equal-except-indices
-              old-fp new-fp '(1 2 4 5 7 23 39)))
+             (emacs-redisplay--insert-fingerprints-equal-p old-fp new-fp))
     (let* ((old-point (aref old-fp 2))
            (new-point (aref new-fp 2))
            (text (with-current-buffer buffer
@@ -7482,8 +7832,14 @@ only point-sensitive mode/header lines."
           (emacs-window-set-window-point window new-point)
           (aset new-fp 7 new-point))
         (let* ((line-spans
-                (emacs-redisplay--cursor-only-line-spans
-                 window buffer (aref old-fp 23) width old-point new-point)))
+                (if (and (> (length old-fp) 51)
+                         (not (equal (aref old-fp 51) (aref new-fp 51))))
+                    ;; The modified flag flipped: evaluate the whole mode
+                    ;; line, as the visible-insert path does.
+                    (emacs-redisplay--snapshot-line-spans
+                     window buffer width (aref old-fp 23))
+                  (emacs-redisplay--cursor-only-line-spans
+                   window buffer (aref old-fp 23) width old-point new-point))))
           (unless (equal (aref old-fp 23) line-spans)
             (emacs-redisplay--refresh-cursor-only-lines
              matrix window buffer width height line-spans))
@@ -7525,8 +7881,7 @@ shape rejection after those preconditions pass."
    ((not (or (= 1 (- (aref new-fp 7) (aref old-fp 7)))
              (and (= (aref new-fp 7) (aref old-fp 7))
                   (= (aref new-fp 2) (1+ (aref old-fp 2)))))) 21)
-   ((not (emacs-redisplay--fingerprints-equal-except-indices
-          old-fp new-fp '(1 2 4 5 7 23 39))) 22)
+   ((not (emacs-redisplay--insert-fingerprints-equal-p old-fp new-fp)) 22)
    (t 0)))
 (defun emacs-redisplay--visible-insert-line-spans-stable-p
     (window buffer old-spans width old-point new-point)
@@ -7636,8 +7991,7 @@ shape rejection after those preconditions pass."
              (or (= (aref new-fp 2) (aref new-fp 7))
                  (and (= (aref new-fp 7) (aref old-fp 7))
                       (= (aref new-fp 2) (1+ (aref old-fp 2)))))
-             (emacs-redisplay--fingerprints-equal-except-indices
-              old-fp new-fp '(1 2 4 5 7 23 39)))
+             (emacs-redisplay--insert-fingerprints-equal-p old-fp new-fp))
     (let* ((old-point (aref old-fp 2))
            (new-point (aref new-fp 2))
            (inserted (with-current-buffer buffer
@@ -7826,7 +8180,8 @@ shape rejection after those preconditions pass."
     (when (and (stringp old-text) (stringp new-text)
                (= (length old-text) (length new-text))
                (integerp column) (<= end used) (<= end (length glyphs)))
-      (let ((valid t) (index 0))
+      (let ((valid t) (index 0)
+            (hash (emacs-redisplay-glyph-row-hash row)))
         (while (and valid (< index (length old-text)))
           (let ((glyph (aref glyphs (+ column index))))
             (unless (and glyph (= (emacs-redisplay-glyph-width glyph) 1)
@@ -7840,12 +8195,17 @@ shape rejection after those preconditions pass."
                    (glyph (aref glyphs cell))
                    (char (aref new-text offset)))
               (unless (= (emacs-redisplay-glyph-char glyph) char)
-                (aset glyphs cell
-                      (emacs-redisplay--copy-glyph-with-char glyph char))
+                (let ((old-hash (emacs-redisplay--row-hash-range glyphs cell (1+ cell))))
+                  (aset glyphs cell (emacs-redisplay--copy-glyph-with-char glyph char))
+                  (setq hash
+                        (logand #xFFFFFFFF
+                                (+ hash (* (- (emacs-redisplay--row-hash-range glyphs cell (1+ cell))
+                                              old-hash)
+                                           (emacs-redisplay--row-hash-power-31
+                                            (- (length glyphs) (1+ cell))))))))
                 (push cell changed))))
           (when changed
-            (setf (emacs-redisplay-glyph-row-hash row)
-                  (emacs-redisplay--row-hash glyphs used))
+            (setf (emacs-redisplay-glyph-row-hash row) hash)
             (emacs-redisplay--set-mode-line-row-damage
              row (sort (delete-dups
                         (append (emacs-redisplay-glyph-row-mode-line-damage row)
@@ -7853,17 +8213,40 @@ shape rejection after those preconditions pass."
                        #'<))
             t))))))
 
+(defun emacs-redisplay--mode-line-digit-damage (row glyphs)
+  "Return changed digit cells if GLYPHS match ROW in every other respect."
+  (let ((old (emacs-redisplay-glyph-row-glyphs row))
+        (index 0) changed)
+    (when (= (length old) (length glyphs))
+      (catch 'incompatible
+        (while (< index (length glyphs))
+          (let ((before (aref old index)) (after (aref glyphs index)))
+            (unless (equal before after)
+              (unless (and before after
+                           (<= ?0 (emacs-redisplay-glyph-char before) ?9)
+                           (<= ?0 (emacs-redisplay-glyph-char after) ?9)
+                           (= (emacs-redisplay-glyph-width after) 1)
+                           (equal (emacs-redisplay--copy-glyph-with-char
+                                   before (emacs-redisplay-glyph-char after))
+                                  after))
+                (throw 'incompatible nil))
+              (push index changed)))
+          (setq index (1+ index)))
+        (nreverse changed)))))
+
 (defun emacs-redisplay--refresh-cursor-only-lines
-    (matrix window buffer width height line-spans)
-  "Refresh only WINDOW's mode/header rows in MATRIX from LINE-SPANS."
+    (matrix window buffer width height line-spans &optional column-move-p)
+  "Refresh only WINDOW's mode/header rows in MATRIX from LINE-SPANS.
+COLUMN-MOVE-P permits equal-width digit damage on same-row cursor moves."
   (let* ((rows (emacs-redisplay-glyph-matrix-rows matrix))
          (cache (emacs-redisplay-glyph-matrix-line-cache matrix))
          (dirty (emacs-redisplay-glyph-matrix-dirty-set matrix))
          (minibuffer-p (emacs-window-window-parameter window 'minibuffer))
          (mode-p (and (not minibuffer-p) emacs-redisplay-paint-mode-line-p
                       (> height 1) (emacs-redisplay--mode-line-format buffer)))
+         (header-index (if (eq (car-safe (aref cache 0)) :tab) 1 0))
          (header-p (and (not minibuffer-p)
-                        (> height (if mode-p 2 1))
+                        (> height (+ header-index (if mode-p 2 1)))
                         (emacs-redisplay--header-line-enabled-p buffer)))
          (numbers (emacs-redisplay--ml-local 'display-line-numbers buffer nil))
          (footer-width (max 1 (- width (if (emacs-redisplay--right-divider-p window) 1 0))))
@@ -7879,29 +8262,37 @@ shape rejection after those preconditions pass."
         (unless (equal key (aref cache r))
           (unless (emacs-redisplay--refresh-mode-line-number-cells
                    row line-spans)
-            (emacs-redisplay--fill-row
-             row (emacs-redisplay--cached-format-line-glyphs
-                  (emacs-redisplay--mode-line-format buffer) buffer
-                  footer-width face spans)
-             width nil nil)
+            (let* ((glyphs (emacs-redisplay--cached-format-line-glyphs
+                            (emacs-redisplay--mode-line-format buffer) buffer
+                            footer-width face spans))
+                   (damage (and emacs-redisplay--xcb-window-p
+                                (not (aref dirty r))
+                                ;; The default line-number field already has
+                                ;; a locator. Scan glyphs for equal-width
+                                ;; column updates and custom numeric formats.
+                                column-move-p
+                                (equal (cddr key) (cddr (aref cache r)))
+                                (emacs-redisplay--mode-line-digit-damage row glyphs))))
+              (emacs-redisplay--fill-row row glyphs width nil nil)
+              (emacs-redisplay--set-mode-line-row-damage row damage))
             (when numbers (emacs-redisplay--clear-line-number-row-state row)))
           (aset cache r key)
           ;; A changed format key means the painted row needs reconciliation,
           ;; even if its glyph hash collides with the previous row.
           (aset dirty r t))))
     (when header-p
-      (let* ((row (aref rows 0))
+      (let* ((row (aref rows header-index))
              (spans (cadr line-spans))
              (key (list :header spans emacs-redisplay--line-face-generation)))
-        (unless (equal key (aref cache 0))
+        (unless (equal key (aref cache header-index))
           (emacs-redisplay--fill-row
            row (emacs-redisplay--cached-format-line-glyphs
                 (emacs-redisplay--header-line-format buffer) buffer footer-width
                 'header-line spans)
            width nil nil)
           (when numbers (emacs-redisplay--clear-line-number-row-state row))
-          (aset cache 0 key)
-          (aset dirty 0 t))))))
+          (aset cache header-index key)
+          (aset dirty header-index t))))))
 
 (defun emacs-redisplay--line-number-source-position
     (glyphs used pos-delta fallback)
@@ -8625,6 +9016,106 @@ marked so the XCB painter can repaint only their number columns."
   "Hook called with WINDOW and the actual branch after redisplay selection.
 The hook is normally nil; tests can observe behavior without enabling trace.")
 
+(defun emacs-redisplay--scroll-margin-start (window start point height margin)
+  "Return a new WINDOW start when POINT enters its scroll margin.
+The current buffer must be WINDOW's buffer."
+  (let* ((start (max (point-min) (min (point-max) start)))
+         (last-row (- height margin 1))
+         (conservative (if (boundp 'scroll-conservatively) scroll-conservatively 0))
+         (step (if (boundp 'scroll-step) scroll-step 0))
+         (limit (if (> conservative 100) 0 (max conservative step)))
+         (row (emacs-window-builtins--gui-screen-row
+               start point window (max height (+ last-row limit 1))))
+         (target
+          (cond
+           ((and (< row margin) (> start (point-min))) margin)
+           ((and (> row last-row)
+                 ;; Allow point into the bottom margin when the window
+                 ;; already shows the end of the buffer.
+                 (or (>= row height)
+                     (= height (cdr (emacs-window-builtins--gui-motion-scan
+                                     start height window)))))
+            last-row))))
+    (when target
+      (let* ((distance (- row target))
+             (new-start
+              (car (cond
+                    ((or (> conservative 100) (<= (abs distance) conservative))
+                     (emacs-window-builtins--gui-motion-scan point (- target) window))
+                    ((<= (abs distance) step)
+                     (emacs-window-builtins--gui-motion-scan
+                      start (if (< distance 0) (- step) step) window))
+                    (t
+                     (emacs-window-builtins--gui-motion-scan
+                      point (- (/ height 2)) window))))))
+        (emacs-window-builtins--visible-line-start new-start)))))
+
+(defun emacs-redisplay--xcb-cursor-line-spans (window buffer width old new)
+  "Refresh XCB line spans for the transition from OLD to NEW point."
+  (let ((mode (aref new 14))
+        (header (aref new 15))
+        (old-spans (aref old 23)))
+    (cond
+     ((and (or (null mode) (and (stringp mode) (not (string-search "%" mode))))
+           (or (null header) (and (stringp header) (not (string-search "%" header)))))
+      old-spans)
+     ((eq mode (default-value 'mode-line-format))
+      (emacs-redisplay--cursor-only-line-spans
+       window buffer old-spans width (aref old 2) (aref new 2)))
+     (t
+      (emacs-redisplay--snapshot-line-spans
+       window buffer width old-spans (aref new 2))))))
+
+(defun emacs-redisplay--try-xcb-cursor-move (handle window)
+  "Update WINDOW's retained matrix when a visible cursor move is independent."
+  (let* ((matrix (emacs-redisplay--get-matrix handle window))
+         (old (and matrix (emacs-redisplay-glyph-matrix-fingerprint matrix)))
+         (buffer (emacs-window-window-buffer window))
+         (position (and old (emacs-window-point window)))
+         (end (and old (emacs-window-window-parameter window 'emacs-redisplay-window-end))))
+    (when (and old
+               (eq buffer (aref old 0)) (eq buffer (current-buffer))
+               (eq window (emacs-window-selected-window))
+               (/= (point) (aref old 2))
+               (integerp position) (integerp end)
+               (<= (aref old 6) position end)
+               (= (emacs-window-start window) (aref old 6))
+               (not (eq (aref old 16) 'visual))
+               (not (aref old 48))
+               (not (emacs-window-window-parameter window 'minibuffer))
+               (not (> (or (emacs-redisplay--ml-local 'scroll-margin buffer 0) 0) 0))
+               (not (and mark-active transient-mark-mode)))
+      (let* ((width (emacs-window-window-width window))
+             (height (emacs-window-window-height window))
+             (emacs-redisplay--xcb-window-p (emacs-redisplay--window-xcb-p window))
+             (emacs-redisplay-truncate-lines
+              (or truncate-lines
+                  (emacs-redisplay--truncate-partial-width-p
+                   window (emacs-window-total-cols window))))
+             (emacs-redisplay-word-wrap word-wrap)
+             (emacs-redisplay-default-tab-width tab-width)
+             (new (emacs-redisplay--snapshot-fingerprint window buffer width height t)))
+        (when (emacs-redisplay--cursor-only-inputs-equal-p old new)
+          (let ((cursor (emacs-redisplay--cursor-for-point matrix position)))
+            (when cursor
+              (let* ((old-spans (aref old 23))
+                     (spans (emacs-redisplay--xcb-cursor-line-spans
+                             window buffer width old new)))
+                (unless (emacs-redisplay--cursor-only-line-spans-unchanged-p old-spans spans)
+                  (emacs-redisplay--refresh-cursor-only-lines
+                   matrix window buffer width height spans
+                   (eql (car cursor)
+                        (car-safe (emacs-redisplay-glyph-matrix-cursor matrix)))))
+                (when (aref new 16)
+                  (emacs-redisplay--refresh-cursor-only-numbered-rows matrix buffer
+                                                                    position cursor))
+                (aset new 23 spans)
+                (setf (emacs-redisplay-glyph-matrix-cursor matrix) cursor
+                      (emacs-redisplay-glyph-matrix-fingerprint matrix) new)
+                (when emacs-redisplay-window-branch-hook
+                  (run-hook-with-args 'emacs-redisplay-window-branch-hook window 'cursor))
+                matrix))))))))
+
 ;;;###autoload
 (defun emacs-redisplay-redisplay-window (handle window)
   "Run a redisplay pass on WINDOW under HANDLE.
@@ -8766,19 +9257,36 @@ face registry) must invoke
                  (old-start (and old-fp (aref old-fp 6)))
                  (old-point (and old-fp (aref old-fp 7)))
                  (new-start (aref new-fp 6))
-                 (new-point (aref new-fp 7)))
-            ;; Preserve explicit scrolling when point is unchanged.  When
-            ;; point itself moves backward beyond the current viewport, move
-            ;; the start with it so the cursor remains displayable.  Use the
-            ;; window point here so a selected window sharing a buffer cannot
-            ;; drag a peer window's independent viewport.
-            (when (and (integerp old-start) (integerp old-point)
+                 (new-point (aref new-fp 7))
+                 (body-height
+                  (and standard (not minibuffer-p) (not noninteractive)
                        (integerp new-start) (integerp new-point)
-                       (<= old-start old-point)
-                       (< new-point old-point)
-                       (< new-point new-start))
+                       (> (emacs-redisplay--ml-local 'scroll-margin buffer 0) 0)
+                       (display-graphic-p (window-frame window))
+                       (window-body-height window)))
+                 (margin (and body-height
+                              (with-current-buffer buffer
+                                (emacs-window-builtins--line-scroll-margin body-height)))))
+            (cond
+             ((and margin (> margin 0))
+              (when (or (null old-fp) (not (eq (aref old-fp 0) buffer))
+                        (not (eql new-point old-point)))
+                (let ((start (with-current-buffer buffer
+                               (emacs-redisplay--scroll-margin-start
+                                window new-start new-point body-height margin))))
+                  (when (and start (/= start new-start))
+                    (emacs-window-set-window-start window start)
+                    (aset new-fp 6 start)))))
+             ;; Preserve explicit scrolling when point is unchanged.  When
+             ;; point moves backward beyond the viewport, move the start
+             ;; with it so the cursor remains displayable.
+             ((and (integerp old-start) (integerp old-point)
+                   (integerp new-start) (integerp new-point)
+                   (<= old-start old-point)
+                   (< new-point old-point)
+                   (< new-point new-start))
               (let ((line-start
-                     (if (emacs-redisplay--standard-buffer-p buffer)
+                     (if standard
                          (with-current-buffer buffer
                            (save-excursion
                              (goto-char new-point)
@@ -8787,7 +9295,7 @@ face registry) must invoke
                            (emacs-window--bol buffer new-point)
                          new-point))))
                 (emacs-window-set-window-start window line-start)
-                (aset new-fp 6 line-start)))))
+                (aset new-fp 6 line-start))))))
          (_long-line-state
           (and buffer (not (stringp buffer))
                ;; The legacy long-line observer reads nelisp-ec slots; native
@@ -8803,7 +9311,8 @@ face registry) must invoke
                      (eq matrix old-matrix)
                      (let ((old-fp (emacs-redisplay-glyph-matrix-fingerprint
                                     matrix)))
-                       (when old-fp
+                       (when (and old-fp (eql (aref old-fp 2) (aref new-fp 2))
+                                  (eql (aref old-fp 7) (aref new-fp 7)))
                          ;; Compare all non-format inputs first. Changed text/start
                          ;; needs layout before evaluating %p/%P or arbitrary :eval.
                          (let ((index 0) (same t))
@@ -8816,14 +9325,17 @@ face registry) must invoke
                                               (aref new-fp index))
                                  (setq same nil)))
                              (setq index (1+ index)))
+                           ;; Every other slot matched above; only the line
+                           ;; spans remain to compare.
                            (when same
                              (aset new-fp 23 (emacs-redisplay--snapshot-line-spans
                                               window buffer width (aref old-fp 23)))
-                             (equal old-fp new-fp)))))
+                             (and (= (length old-fp) (length new-fp))
+                                  (equal (aref old-fp 23) (aref new-fp 23))))))))
               (when trace-start
                 (setq emacs-redisplay--trace-short-check-ms
                       (+ emacs-redisplay--trace-short-check-ms
-                         (* 1000.0 (- (float-time) trace-start)))))))))
+                         (* 1000.0 (- (float-time) trace-start))))))))
          (cursor-only-p
           (let* ((gc-count-start
                   (and trace-path (boundp 'gcs-done) (symbol-value 'gcs-done)))
@@ -8866,17 +9378,26 @@ face registry) must invoke
                        (when (and old-fp inputs-equal)
                          (let* ((lines-start (and trace-path (float-time)))
                                 (line-spans
-                                 (emacs-redisplay--cursor-only-line-spans
-                                  window buffer (aref old-fp 23) width
-                                  (aref old-fp 2) (aref new-fp 2)))
+                                 (if emacs-redisplay--xcb-window-p
+                                     (emacs-redisplay--xcb-cursor-line-spans
+                                      window buffer width old-fp new-fp)
+                                   (emacs-redisplay--cursor-only-line-spans
+                                    window buffer (aref old-fp 23) width
+                                    (aref old-fp 2) (aref new-fp 2))))
                                 (_record-lines-time
                                  (when lines-start
                                    (setq emacs-redisplay--trace-cursor-lines-ms
                                          (+ emacs-redisplay--trace-cursor-lines-ms
                                             (* 1000.0 (- (float-time) lines-start))))))
                                 (lookup-start (and trace-path (float-time)))
-                                (cursor (emacs-redisplay--cursor-for-point
-                                         matrix (aref new-fp 7)))
+                                (cursor
+                                 (let ((cell (emacs-redisplay--cursor-for-point matrix (aref new-fp 7))))
+                                   (when (and cell
+                                              (or (not (aref new-fp 48))
+                                                  (< (car cell)
+                                                     (+ (if (aref new-fp 15) 2 1)
+                                                        (window-body-height window)))))
+                                     cell)))
                                 (_record-lookup-time
                                  (when lookup-start
                                    (setq emacs-redisplay--trace-cursor-lookup-ms
@@ -8909,7 +9430,10 @@ face registry) must invoke
                                  (let ((refresh-start
                                         (and trace-path (float-time))))
                                    (emacs-redisplay--refresh-cursor-only-lines
-                                    matrix window buffer width height line-spans)
+                                    matrix window buffer width height line-spans
+                                    (and cursor
+                                         (eql (car cursor)
+                                              (car-safe (emacs-redisplay-glyph-matrix-cursor matrix)))))
                                    (when refresh-start
                                      (setq emacs-redisplay--trace-cursor-refresh-ms
                                            (+ emacs-redisplay--trace-cursor-refresh-ms
@@ -9073,7 +9597,13 @@ face registry) must invoke
                    ;; Fold-edge and row-count fallbacks invalidate row-key
                    ;; snapshots as well as the bounded source cache.  Other
                    ;; bounded fallbacks discard only a partial source slice.
-                   (when (or (memq (aref reason-box 0) '(8 10 13))
+                   (when (or (memq (aref reason-box 0) '(8 10))
+                             ;; A newline edit in a plain viewport keeps
+                             ;; row keys exact: rows above the edit are
+                             ;; reused and shifted rows rebuild by key.
+                             (and (eq (aref reason-box 0) 13)
+                                  (not (emacs-redisplay--plain-viewport-p
+                                        window old-matrix buffer)))
                              (let* ((old-fp
                                      (and old-matrix
                                           (emacs-redisplay-glyph-matrix-fingerprint
@@ -9087,8 +9617,7 @@ face registry) must invoke
                                         (< (aref new-fp 2) (aref old-fp 6))
                                         (>= (aref new-fp 2) old-end)))))
                      (setq fresh-matrix-p t))
-                   (emacs-window-set-window-parameter
-                    window 'emacs-redisplay-source-cache nil))
+                   (emacs-redisplay--drop-source-viewport-snapshot window))
                  (let ((trace-start (and trace-path (float-time))))
                    (prog1
                        (emacs-redisplay--redisplay-window-rebuild
@@ -9336,21 +9865,26 @@ lower bound chooses the wrong side of an L/R boundary."
                    (aref (emacs-redisplay-glyph-matrix-rows matrix) row-index)))
          (glyphs (and row (emacs-redisplay-glyph-row-glyphs row)))
          (used (and row (emacs-redisplay-glyph-row-used row)))
-         (column nil))
+         (column nil) (i 0))
+    ;; In a left-to-right row every glyph before the logical cursor column
+    ;; precedes POINT, so a glyph there for POINT is the first one.
+    (when (and row (not (eq (emacs-redisplay-glyph-row-direction row) 'right-to-left))
+               (integerp (cdr cursor)) (< (cdr cursor) used))
+      (let ((glyph (aref glyphs (cdr cursor))))
+        (when (and glyph (eql (emacs-redisplay--effective-buf-pos row glyph) point))
+          (setq column (cdr cursor)))))
     (when row
-      (dotimes (i used)
+      (while (and (null column) (< i used))
         (let* ((glyph (aref glyphs i))
                (position (and glyph (emacs-redisplay--effective-buf-pos row glyph))))
-          (when (and (null column)
-                     (or (eql position point)
-                         (and (eq (emacs-redisplay-glyph-row-direction row)
-                                  'right-to-left)
-                              (let ((composition (and glyph
-                                                      (emacs-redisplay-glyph-composition glyph))))
-                                (and position composition (> point position)
-                                     (<= point (+ position (length composition))))))))
-            (setq column i))))
-      )
+          (when (or (eql position point)
+                    (and (eq (emacs-redisplay-glyph-row-direction row) 'right-to-left)
+                         (let ((composition (and glyph
+                                                 (emacs-redisplay-glyph-composition glyph))))
+                           (and position composition (> point position)
+                                (<= point (+ position (length composition)))))))
+            (setq column i)))
+        (setq i (1+ i))))
     (and cursor (cons row-index (or column (cdr cursor))))))
 
 (defun emacs-redisplay-move-point-vertically (column count)
@@ -9919,30 +10453,25 @@ when every source line is guaranteed to fit even with double-width glyphs."
   (when (and (null overlays)
              (null (emacs-redisplay--ml-local 'selective-display buffer nil))
              (not emacs-redisplay-word-wrap)
-             (if (fboundp 'nelisp--repr)
-                 (null (emacs-buffer-text-property-view start (+ start (length text)) nil buffer))
-               (if (emacs-redisplay--standard-buffer-p buffer)
-                   (with-current-buffer buffer
-                     (and (null (text-properties-at start))
-                          (>= (next-property-change start nil (point-max)) (point-max))))
-                 (null (emacs-buffer-text-property-view start (+ start (length text)) nil buffer)))))
-    (let ((i 0) (last 0) (starts (list start)) (valid t) (point-row 0) (row 0)
-          (row-width (- width (if emacs-redisplay--xcb-window-p 0 1))))
-      (while (and valid (< i (length text)))
-        (let ((ch (aref text i)))
-          (cond ((memq ch '(?\t ?\r)) (setq valid nil))
-                ((= ch ?\n)
-                 (when (> (* 2 (- i last)) row-width) (setq valid nil))
-                 (setq last (1+ i) row (1+ row))
-                 (push (+ start last) starts)
-                 (when (<= (+ start last) point) (setq point-row row)))))
-        ;; This conservative shortcut is already disqualified as soon as
-        ;; a line exceeds its double-width bound; do not scan its remainder.
-        (when (> (* 2 (- i last)) row-width) (setq valid nil))
-        (setq i (1+ i)))
-      (when (and valid (<= (* 2 (- (length text) last)) row-width)
-                 (>= point-row height))
-        (nth (max 0 (- point-row (/ height 2))) (nreverse starts))))))
+             ;; Probe the first property boundary instead of collecting every
+             ;; span of the viewport only to test the result for nil.
+             (if (emacs-redisplay--standard-buffer-p buffer)
+                 (emacs-redisplay--text-property-free-p buffer start (+ start (length text)))
+               (null (emacs-buffer-text-property-view start (+ start (length text)) nil buffer))))
+    (let* ((offset 0) (size (length text)) (starts (list start))
+           (row-width (- width (if emacs-redisplay--xcb-window-p 0 1)))
+           (valid (>= row-width 0)))
+      (while (and valid (< offset size))
+        (let* ((newline (string-search "\n" text offset))
+               (limit (or newline size))
+               (next (if newline (1+ newline) size)))
+          (setq valid (<= (* 2 (- limit offset)) row-width))
+          (when (and newline (<= (+ start next) point))
+            (push (+ start next) starts))
+          (setq offset next)))
+      (when (and valid (not (string-match-p "[\t\r]" text))
+                 (> (length starts) height))
+        (nth (/ height 2) starts)))))
 
 (defun emacs-redisplay--right-divider-p (window)
   "Whether WINDOW has another leaf to its right in the same frame tree."
@@ -9957,9 +10486,19 @@ when every source line is guaranteed to fit even with double-width glyphs."
       (with-current-buffer buffer
         (let ((pos start) out)
           (while (< pos end)
-            (let ((next (next-property-change pos nil end)) (props nil))
+            (let* ((next (next-property-change pos nil end)) (props nil)
+                   ;; One plist read per span.  A property missing from the
+                   ;; plist may still come from `category', an alias or the
+                   ;; defaults, so only then ask `get-text-property'.
+                   (here (text-properties-at pos buffer))
+                   (inherit (or (plist-member here 'category)
+                                default-text-properties)))
               (dolist (property '(face mouse-face display invisible line-prefix wrap-prefix))
-                (let ((value (get-text-property pos property buffer)))
+                (let ((value (if (plist-member here property)
+                                 (plist-get here property)
+                               (and (or inherit
+                                        (assq property char-property-alias-alist))
+                                    (get-text-property pos property buffer)))))
                   (when value (setq props (plist-put props property value)))))
               (when props (push (list (- pos start) (- next start) props) out))
               (setq pos next)))
@@ -10085,7 +10624,9 @@ when every source line is guaranteed to fit even with double-width glyphs."
         emacs-redisplay--pixel-truncation-glyph
         emacs-redisplay--pixel-truncation-width
         (emacs-redisplay--pixel-default-face-signature)
-        (emacs-redisplay--ml-local 'buffer-display-table buffer nil)
+        (emacs-redisplay--display-table-style buffer)
+        (and emacs-redisplay--xcb-window-p
+             (emacs-redisplay--ml-local 'ctl-arrow buffer t))
         (and (emacs-redisplay--ml-local 'mark-active buffer nil)
              (emacs-redisplay--ml-local 'transient-mark-mode buffer nil)
              (with-current-buffer buffer
@@ -10262,26 +10803,83 @@ entries are dropped because their keys contain absolute overlay bounds."
                      (emacs-redisplay--shift-token-cache-entry entry delta)))))))
            token-cache))))
 
-(defun emacs-redisplay--plain-source-p (buffer start end overlays)
+(defun emacs-redisplay--plain-source-p
+    (buffer start end overlays &optional body-only)
   "Whether source newlines are independent layout boundaries in this range.
 Face and mouse-face spans are cacheable; replacement and hidden newlines
-remain on the general paragraph path."
-  (and (not (cl-some (lambda (overlay)
+remain on the general paragraph path.  BODY-ONLY permits a GUI gutter that
+will be added after layout, once the body width is known."
+  (and (not (and emacs-redisplay--xcb-window-p
+                 (emacs-redisplay--display-table-remaps-ascii-p
+                  (emacs-redisplay--effective-display-table buffer))))
+       (not (cl-some (lambda (overlay)
                        (or (emacs-redisplay--ovly-prop overlay 'before-string)
                            (emacs-redisplay--ovly-prop overlay 'after-string)
                            (emacs-redisplay--ovly-prop overlay 'display)
                            (emacs-redisplay--ovly-prop overlay 'invisible)))
                      overlays))
        (null (emacs-redisplay--ml-local 'selective-display buffer nil))
-       (null (emacs-redisplay--ml-local 'display-line-numbers buffer nil))
+       (or body-only
+           (null (emacs-redisplay--ml-local 'display-line-numbers buffer nil)))
        (not (emacs-redisplay--ml-local 'line-prefix buffer nil))
        (not (emacs-redisplay--ml-local 'wrap-prefix buffer nil))
-       (not (cl-some (lambda (span)
-                       (or (plist-get (nth 2 span) 'display)
-                           (plist-get (nth 2 span) 'invisible)
-                           (plist-get (nth 2 span) 'line-prefix)
-                           (plist-get (nth 2 span) 'wrap-prefix)))
-                     (emacs-redisplay--source-property-spans buffer start end)))))
+       (not (emacs-redisplay--layout-properties-in-p buffer start end))))
+
+(defconst emacs-redisplay--layout-text-properties
+  '(display invisible line-prefix wrap-prefix)
+  "Text properties that keep a source range off the plain newline path.")
+
+(defun emacs-redisplay--layout-properties-in-p (buffer start end)
+  "Whether [START, END) of BUFFER has a non-nil layout text property.
+Without `category', aliases or default properties, one property scan each
+answers this exactly; otherwise read the inherited span values."
+  (let ((direct
+         (and (emacs-redisplay--standard-buffer-p buffer)
+              (integerp start) (integerp end)
+              (with-current-buffer buffer
+                (and (null default-text-properties)
+                     (not (cl-some (lambda (property)
+                                     (assq property char-property-alias-alist))
+                                   emacs-redisplay--layout-text-properties))
+                     (or (>= start end)
+                         (not (text-property-not-all start end 'category nil)))
+                     (list (and (< start end)
+                                (cl-some (lambda (property)
+                                           (text-property-not-all
+                                            start end property nil))
+                                         emacs-redisplay--layout-text-properties))))))))
+    (if direct
+        (and (car direct) t)
+      (cl-some (lambda (span)
+                 (let ((props (nth 2 span)))
+                   (cl-some (lambda (property) (plist-get props property))
+                            emacs-redisplay--layout-text-properties)))
+               (emacs-redisplay--source-property-spans buffer start end)))))
+
+(defvar emacs-redisplay--ascii-display-table-cache nil
+  "Last [TABLE LISP-EPOCH NATIVE-EPOCH RESULT] of an ASCII remap scan.")
+
+(defun emacs-redisplay--display-table-remaps-ascii-p (table)
+  "Whether display TABLE has an entry for a printable ASCII character.
+The answer is reused until a char-table mutation advances an epoch."
+  (when table
+    (let* ((lisp-epoch (and (boundp 'nelisp--chartab-lisp-epoch)
+                            (symbol-value 'nelisp--chartab-lisp-epoch)))
+           (native-epoch (and (fboundp 'nelisp--char-table-epoch)
+                              (nelisp--char-table-epoch)))
+           (cache emacs-redisplay--ascii-display-table-cache))
+      (if (and cache (or lisp-epoch native-epoch)
+               (eq (aref cache 0) table)
+               (equal (aref cache 1) lisp-epoch)
+               (equal (aref cache 2) native-epoch))
+          (aref cache 3)
+        (let ((result (and (cl-loop for char from 32 to 126
+                                    thereis (emacs-redisplay--display-table-entry
+                                             table char))
+                           t)))
+          (setq emacs-redisplay--ascii-display-table-cache
+                (vector table lisp-epoch native-epoch result))
+          result)))))
 
 (defun emacs-redisplay--ascii-point-visible-p (text start point width height)
   "Prove a plain ASCII POINT is visible without allocating viewport glyphs."
@@ -10328,7 +10926,7 @@ remain on the general paragraph path."
   "Whether a bounded BUFFER slice may expand beyond its source lines."
   (or (emacs-redisplay--ml-local 'line-prefix buffer nil)
       (emacs-redisplay--ml-local 'wrap-prefix buffer nil)
-      (emacs-redisplay--ml-local 'buffer-display-table buffer nil)
+      (emacs-redisplay--effective-display-table buffer)
       (emacs-redisplay--range-has-char-property-p buffer 'line-prefix start end)
       (emacs-redisplay--range-has-char-property-p buffer 'wrap-prefix start end)
       (emacs-redisplay--trace-display-property-p buffer start end)
@@ -10414,11 +11012,12 @@ first paint, when there is prior row state to rebuild from."
                    (fboundp 'previous-single-char-property-change))
           (cons start end))))))
 
-(defun emacs-redisplay--viewport-text (handle buffer start width height point)
+(defun emacs-redisplay--viewport-text (handle buffer start width height point &optional defer-full)
   "Read a bounded plain viewport; retain the full semantic path for adornments.
 Unadorned wrapping needs at most WIDTH * (HEIGHT + 1) source characters.
 If truncation, folding, properties, overlays or an offscreen point need more
-source context, fall back to the general shared layout driver."
+source context, fall back to the general shared layout driver.
+When DEFER-FULL is non-nil, return nil for a slice that needs that driver."
   (let* ((maximum (cond ((stringp buffer) (1+ (length buffer)))
                         ((emacs-redisplay--standard-buffer-p buffer)
                          (with-current-buffer buffer (point-max)))
@@ -10433,8 +11032,31 @@ source context, fall back to the general shared layout driver."
     (if bounded
         ;; Combining-only paragraphs can use many source characters without
         ;; filling rows.  Require enough complete visual rows before clipping.
-        (let ((text (emacs-redisplay--buffer-substring buffer start end)))
-          (if (emacs-redisplay--ascii-point-visible-p text start point width height) text
+        (let* ((line-end
+                ;; Every source line is at least one row, so HEIGHT + 1 lines
+                ;; hold the visible rows.  Short lines otherwise pull in
+                ;; several screenfuls whose per-line cache keys are discarded.
+                ;; The visibility proof needs point within HEIGHT - 2 rows,
+                ;; which this prefix always contains.  Half a window more
+                ;; keeps the lines a recenter brings in already cached.
+                (if (emacs-redisplay--standard-buffer-p buffer)
+                    (with-current-buffer buffer
+                      (save-excursion
+                        (goto-char start)
+                        (forward-line (+ height (/ height 2) 2))
+                        (min end (point))))
+                  end))
+               (prefix (emacs-redisplay--buffer-substring buffer start line-end))
+               (text nil))
+          (cond
+           ((emacs-redisplay--ascii-point-visible-p prefix start point width height) prefix)
+           ;; The GUI will validate the rows with the final body width and
+           ;; current fontification. Avoid laying out the prefix twice.
+           (defer-full nil)
+           (t
+            (setq text (if (< line-end end)
+                           (emacs-redisplay--buffer-substring buffer start end)
+                         prefix))
             (let* ((entries (emacs-redisplay--token-rows
                              (emacs-redisplay--display-tokens text start buffer nil) start end width buffer))
                    (point-row 0) (index 0))
@@ -10442,14 +11064,15 @@ source context, fall back to the general shared layout driver."
                 (when (<= (nth 1 entry) point) (setq point-row index))
                 (setq index (1+ index)))
               (if (and (> (length entries) height) (< point-row (max 1 (- height 2)))) text
-                (emacs-redisplay--buffer-substring buffer start maximum)))))
+                (emacs-redisplay--buffer-substring buffer start maximum))))))
       (if (<= (- maximum start) (* width (+ height 1)))
           (emacs-redisplay--buffer-substring buffer start maximum)
-        (let* ((text (emacs-redisplay--cached-buffer-string handle buffer))
-               (minimum (if (emacs-redisplay--standard-buffer-p buffer)
-                            (with-current-buffer buffer (point-min))
-                          (if buffer (or (nelisp-ec-buffer-narrow-start buffer) 1) 1))))
-          (substring text (min (max 0 (- start minimum)) (length text))))))))
+        (unless defer-full
+          (let* ((text (emacs-redisplay--cached-buffer-string handle buffer))
+		 (minimum (if (emacs-redisplay--standard-buffer-p buffer)
+                              (with-current-buffer buffer (point-min))
+                            (if buffer (or (nelisp-ec-buffer-narrow-start buffer) 1) 1))))
+            (substring text (min (max 0 (- start minimum)) (length text)))))))))
 
 (defun emacs-redisplay--plain-ascii-tokens (text start)
   "Tokens for an already proven property-free ASCII source range."
@@ -10720,13 +11343,54 @@ Wide characters and explicit newlines contribute their display widths."
                        (emacs-redisplay--ovly-prop overlay 'display))
                      overlays))))
 
+(defun emacs-redisplay--plain-viewport-p (window old-matrix buffer)
+  "Whether WINDOW's viewport has no overlays and only plain source lines.
+Row keys then describe whole source lines, so a full rebuild after a
+newline edit may reuse unchanged rows instead of starting a fresh matrix."
+  (and old-matrix (bufferp buffer)
+       (emacs-redisplay--standard-buffer-p buffer)
+       (let* ((start (or (emacs-window-start window) 1))
+              (old-end (emacs-window-window-parameter
+                        window 'emacs-redisplay-window-end))
+              (end (and (integerp old-end)
+                        (with-current-buffer buffer
+                          (max start (min old-end (point-max)))))))
+         (and end
+              (null (emacs-redisplay--overlays-in start end buffer))
+              (emacs-redisplay--plain-source-p buffer start end nil t)))))
+
+(defun emacs-redisplay--drop-source-viewport-snapshot (window)
+  "Keep WINDOW's per-line source cache but drop its viewport snapshot.
+Line entries are keyed by full line text, property spans and style, and
+their positions are rebased lazily, so a full rebuild may reuse them after
+any edit.  The snapshot plist records viewport bounds and row lists that
+the single-insert and append shortcuts trust, so it must not survive a
+fallback."
+  (let ((state (emacs-window-window-parameter
+                window 'emacs-redisplay-source-cache)))
+    (emacs-window-set-window-parameter
+     window 'emacs-redisplay-source-cache
+     (if (eq (car-safe state) :r26-source-cache)
+         (plist-get state :lines)
+       state))))
+
+(defun emacs-redisplay--text-property-free-p (buffer start end)
+  "Non-nil when BUFFER has no text property and no default in [START, END)."
+  (and (emacs-redisplay--standard-buffer-p buffer)
+       (with-current-buffer buffer
+         (and (null default-text-properties)
+              (<= (point-min) start)
+              (null (text-properties-at start))
+              (>= (or (next-property-change start nil end) end) end)))))
+
 (defun emacs-redisplay--source-entries-build (window text start end width buffer overlays)
   "Reuse glyph vectors for unchanged plain source lines, with lazy positions.
 Decorated paragraphs use the general token path because hidden/replaced
 newlines may merge source lines.  Cache lifetime is one window's viewport."
-  (let* ((plain (emacs-redisplay--trace-source-build-time 6
-                  (emacs-redisplay--plain-source-p
-                   buffer start end overlays))))
+  (let* ((plain (and (null overlays)
+                     (emacs-redisplay--trace-source-build-time 6
+                       (emacs-redisplay--plain-source-p
+                        buffer start end overlays emacs-redisplay--xcb-window-p)))))
   (if (not plain)
       (progn
         (emacs-window-set-window-parameter window 'emacs-redisplay-source-cache nil)
@@ -10767,7 +11431,8 @@ newlines may merge source lines.  Cache lifetime is one window's viewport."
                                 (nth 7 row) (nth 8 row))))
                       rows)
             rows)))
-    (let* ((old (emacs-window-window-parameter window 'emacs-redisplay-source-cache))
+    (let* ((state (emacs-window-window-parameter window 'emacs-redisplay-source-cache))
+          (old (if (eq (car-safe state) :r26-source-cache) (plist-get state :lines) state))
           (next nil) (out nil) (offset 0) (go t)
           (hscroll-offset
            (and emacs-redisplay--xcb-window-p emacs-redisplay-truncate-lines
@@ -10778,7 +11443,50 @@ newlines may merge source lines.  Cache lifetime is one window's viewport."
                 (make-hash-table :test 'eql)))
           (bidi-enabled (emacs-redisplay--buffer-bidi-reordering-enabled-p buffer))
           (explicit-direction
-           (emacs-redisplay--explicit-buffer-paragraph-direction buffer)))
+           (emacs-redisplay--explicit-buffer-paragraph-direction buffer))
+          ;; Without any text property in the source range every per-line
+          ;; property span list is nil; skip reading it line by line.
+          (property-free
+           (emacs-redisplay--text-property-free-p
+            buffer start (+ start (length text))))
+          ;; Font attributes are shared by all lines in this build.  Read
+          ;; them live so a changed default face invalidates cached glyphs.
+          (display-style (and emacs-redisplay--xcb-window-p
+                              (emacs-redisplay--display-table-style buffer)))
+          (caret (and emacs-redisplay--xcb-window-p
+                      (emacs-redisplay--ml-local 'ctl-arrow buffer t)))
+          (font-face-signature
+           (emacs-redisplay--trace-source-build-time 1
+             (list (emacs-redisplay--pixel-default-face-signature)
+                   (and buffer (boundp 'face-remapping-alist)
+                        (condition-case nil
+                            (buffer-local-value 'face-remapping-alist buffer)
+                          (error nil))))))
+          ;; Key parts that do not depend on the line are read once per build;
+          ;; the per-line keys keep the same shape and contents.
+          (mark-region
+           (and (emacs-redisplay--standard-buffer-p buffer)
+                (emacs-redisplay--ml-local 'mark-active buffer nil)
+                (emacs-redisplay--ml-local 'transient-mark-mode buffer nil)
+                (with-current-buffer buffer
+                  (let ((mark (ignore-errors (mark t))))
+                    (and mark (list (min mark (point)) (max mark (point))
+                                    (eq window (emacs-window-selected-window))))))))
+          (style-tail
+           (list emacs-redisplay--pixel-cell-width
+                 (and (boundp 'emacs-cc-font-1--cache-generation)
+                      emacs-cc-font-1--cache-generation)
+                 (and (boundp 'nelisp-gui-pango-font)
+                      nelisp-gui-pango-font)
+                 (and (boundp 'nelisp-gui-pango--realized-font-size)
+                      nelisp-gui-pango--realized-font-size)
+                 emacs-redisplay--pixel-row-capacity
+                 emacs-redisplay--pixel-truncation-glyph
+                 emacs-redisplay--pixel-truncation-width
+                 emacs-redisplay--pixel-left-fringe-hidden
+                 emacs-redisplay--pixel-right-fringe-hidden
+                 (emacs-redisplay--ml-local 'line-prefix buffer nil)
+                 (emacs-redisplay--ml-local 'wrap-prefix buffer nil))))
       (while go
         (let* ((line-start (and emacs-redisplay--trace-enabled (float-time)))
                (nl (string-match "\n" text offset))
@@ -10791,53 +11499,30 @@ newlines may merge source lines.  Cache lifetime is one window's viewport."
                          emacs-redisplay-truncate-lines
                          (emacs-redisplay--pixel-buffer-paragraph-direction
                           buffer origin source))))
-               (hscroll (emacs-redisplay--plain-hscroll-offset
-                         window source buffer origin hscroll-metrics))
+               ;; The offset helper needs the metrics table, which exists
+               ;; only for a positive window hscroll.
+               (hscroll (and hscroll-metrics
+                             (emacs-redisplay--plain-hscroll-offset
+                              window source buffer origin hscroll-metrics)))
                (key (emacs-redisplay--trace-source-build-time 0
                       (list source width emacs-redisplay-truncate-lines
                             emacs-redisplay-word-wrap emacs-redisplay-default-tab-width
                             emacs-redisplay--face-generation
-                            (emacs-redisplay--source-property-spans buffer origin (+ start limit))
-                            (when (and (emacs-redisplay--standard-buffer-p buffer)
-                                       (emacs-redisplay--ml-local 'mark-active buffer nil)
-                                       (emacs-redisplay--ml-local 'transient-mark-mode buffer nil))
-                              (with-current-buffer buffer
-                                (let ((mark (ignore-errors (mark t))))
-                                  (and mark (list (- (min mark (point)) origin)
-                                                  (- (max mark (point)) origin)
-                                                  (eq window (emacs-window-selected-window)))))))
+                            (and (not property-free)
+                                 (emacs-redisplay--source-property-spans
+                                  buffer origin (+ start limit)))
+                            (and mark-region
+                                 (list (- (car mark-region) origin)
+                                       (- (cadr mark-region) origin)
+                                       (nth 2 mark-region)))
                             emacs-redisplay--xcb-window-p
                             paragraph-direction
                             bidi-enabled
-                            (list emacs-redisplay--pixel-cell-width
-                                  (and (boundp 'emacs-cc-font-1--cache-generation)
-                                       emacs-cc-font-1--cache-generation)
-                                  (and (boundp 'nelisp-gui-pango-font)
-                                       nelisp-gui-pango-font)
-                                  (and (boundp 'nelisp-gui-pango--realized-font-size)
-                                       nelisp-gui-pango--realized-font-size)
-                                  emacs-redisplay--pixel-row-capacity
-                                  emacs-redisplay--pixel-truncation-glyph
-                                  emacs-redisplay--pixel-truncation-width
-                                  emacs-redisplay--pixel-left-fringe-hidden
-                                  emacs-redisplay--pixel-right-fringe-hidden
-                                  (emacs-redisplay--ml-local 'line-prefix buffer nil)
-                                  (emacs-redisplay--ml-local 'wrap-prefix buffer nil)))))
-               ;; A frame's default font can change without mutating text or
-               ;; our face registry.  Keep cached GUI glyph metrics tied to
-               ;; the live default font attributes so the next matrix build
-               ;; re-resolves advances after `set-face-attribute'.
-               (font-face-signature
-                (emacs-redisplay--trace-source-build-time 1
-                  (list (emacs-redisplay--pixel-default-face-signature)
-                        (and buffer (boundp 'face-remapping-alist)
-                             (condition-case nil
-                                 (buffer-local-value 'face-remapping-alist buffer)
-                               (error nil))))))
+                            style-tail)))
                ;; Keep the established positional source-key fields stable;
                ;; several cache builders read them by index.
                (key (emacs-redisplay--trace-source-build-time 0
-                      (append key (list font-face-signature hscroll))))
+                      (append key (list font-face-signature caret display-style hscroll))))
                (hit (emacs-redisplay--trace-source-build-time 2 (assoc key old)))
                (value-start (and line-start (float-time)))
                (value (emacs-redisplay--trace-source-build-time 3
@@ -10889,7 +11574,9 @@ newlines may merge source lines.  Cache lifetime is one window's viewport."
                  (buffer-local-value 'face-remapping-alist buffer)
                (error nil)))
         emacs-redisplay--xcb-window-p
-        (emacs-redisplay--ml-local 'buffer-display-table buffer nil)
+        (emacs-redisplay--display-table-style buffer)
+        (and emacs-redisplay--xcb-window-p
+             (emacs-redisplay--ml-local 'ctl-arrow buffer t))
         (emacs-redisplay--ml-local 'line-prefix buffer nil)
         (emacs-redisplay--ml-local 'wrap-prefix buffer nil)
         (and emacs-redisplay--xcb-window-p emacs-redisplay-truncate-lines
@@ -10978,7 +11665,12 @@ newlines may merge source lines.  Cache lifetime is one window's viewport."
                  window 'emacs-redisplay-source-cache))
          (saved (and (listp state) (eq (plist-get state :r26-source-cache) t)
                      state))
-         (plain (emacs-redisplay--plain-source-p buffer start end overlays))
+         ;; The per-line source cache key covers text properties and face
+         ;; generation, but not overlay state.  Layout overlays can change a
+         ;; glyph's face without changing either, so they must take the
+         ;; general token path.  Paint-only XCB overlays have been split out.
+         (plain (and (null overlays)
+                     (emacs-redisplay--plain-source-p buffer start end overlays)))
          (style (and plain (emacs-redisplay--source-cache-style-key
                             window width buffer)))
          (properties (and plain
@@ -11249,20 +11941,27 @@ participate in the scroll decision."
 (defvar-local emacs-redisplay--bidi-paragraph-direction-cache nil
   "Cached (MODIFICATION-TICK . TABLE) for this buffer's paragraph directions.")
 
+(defconst emacs-redisplay--rtl-utf8-pairs
+  (append (list (unibyte-string #xE0 #xA2) (unibyte-string #xE0 #xA3))
+          (mapcar (lambda (byte) (unibyte-string #xEF byte))
+                  '(#xAC #xAD #xAE #xAF #xB0 #xB1 #xB2 #xB3 #xB4 #xB5 #xB6 #xB7
+                    #xB9 #xBA #xBB)))
+  "UTF-8 byte pairs that start U+08A0-U+08FF, U+FB00-U+FDFF and U+FE40-U+FEFF.")
+
 (defun emacs-redisplay--contains-rtl-strong-p (text)
-  "Whether TEXT contains a strong R or AL character, using UAX #9 ranges."
-  (let ((i 0) (n (length text)) (found nil))
-    (while (and (< i n) (not found))
-      (let ((ch (aref text i)))
-        (when (or (and (>= ch #x0590) (<= ch #x05FF))
-                  (and (>= ch #xFB1D) (<= ch #xFB4F))
-                  (and (>= ch #x0600) (<= ch #x07BF))
-                  (and (>= ch #x08A0) (<= ch #x08FF))
-                  (and (>= ch #xFB50) (<= ch #xFDFF))
-                  (and (>= ch #xFE70) (<= ch #xFEFF)))
-          (setq found t)))
-      (setq i (1+ i)))
-    found))
+  "Whether TEXT may contain a strong R or AL character (UAX #9 ranges).
+Search TEXT's UTF-8 bytes natively: lead bytes D6-DF cover U+0580-U+07FF,
+and `emacs-redisplay--rtl-utf8-pairs' cover the remaining blocks.
+Neighbouring code points in those blocks also answer t; callers then
+ask for the exact paragraph direction."
+  (and (/= (string-bytes text) (length text))
+       (let ((bytes (encode-coding-string text 'utf-8 t))
+             (case-fold-search nil))
+         (or (and (string-match-p "[\326-\337]" bytes) t)
+             (let ((pairs emacs-redisplay--rtl-utf8-pairs) (found nil))
+               (while (and pairs (not found))
+                 (setq found (and (string-search (pop pairs) bytes) t)))
+               found)))))
 
 (defun emacs-redisplay--cached-current-bidi-paragraph-direction
     (buffer position)
@@ -11285,14 +11984,22 @@ participate in the scroll decision."
                 direction)
             (car cached)))))))
 
+(defun emacs-redisplay--visible-rtl-strong-value ()
+  "Return the viewport's RTL flag, scanning a deferred text on first use."
+  (let ((value emacs-redisplay--visible-rtl-strong-p))
+    (if (eq (car-safe value) :lazy)
+        (setq emacs-redisplay--visible-rtl-strong-p
+              (emacs-redisplay--contains-rtl-strong-p (cdr value)))
+      value)))
+
 (defun emacs-redisplay--pixel-buffer-paragraph-direction (buffer position text)
   "Return the GNU paragraph direction for BUFFER at POSITION, or TEXT's base.
 Skip GNU's backward paragraph scan when the redisplayed viewport has no
 strong RTL characters.  RTL paragraphs are cached by start and modification
  tick, so repeated visual rows share one direction result."
   (cond
-   ((and (not (eq emacs-redisplay--visible-rtl-strong-p :unknown))
-         (not emacs-redisplay--visible-rtl-strong-p))
+   ((let ((rtl (emacs-redisplay--visible-rtl-strong-value)))
+      (and (not (eq rtl :unknown)) (not rtl)))
     'left-to-right)
    ((and (emacs-redisplay--standard-buffer-p buffer)
          (fboundp 'current-bidi-paragraph-direction))
@@ -11433,13 +12140,26 @@ when only the gutter changed, and nil when the gutter width cannot be reused."
                         (append body-glyphs nil) "")))))
              (eq (aref state 7) direction)))))
 
-(defun emacs-redisplay--glyph-row-state-index (rows line-cache &optional numbers)
-  "Index ROWS' reusable content snapshots by their non-nil LINE-CACHE keys."
-  (let ((table (make-hash-table :test #'equal)))
+;; Row keys hold font metrics as floats.  The runtime's `equal' hash
+;; tables hash a float nested in a cons by identity, so an equal key built
+;; by a later redisplay misses.  `sxhash-equal' hashes by value; once the
+;; native hash agrees, the plain `equal' test can return.
+(define-hash-table-test 'emacs-redisplay--row-key-equal #'equal #'sxhash-equal)
+
+(defun emacs-redisplay--glyph-row-state-index
+    (rows line-cache &optional numbers spares)
+  "Index ROWS' reusable content snapshots by their non-nil LINE-CACHE keys.
+A repeated key keeps its last row in the index.  When SPARES is a hash
+table, the earlier rows of that key are kept there as a list."
+  (let ((table (make-hash-table :test 'emacs-redisplay--row-key-equal)))
     (dotimes (i (min (length rows) (length line-cache)))
       (let ((key (aref line-cache i)))
         (when key
-          (puthash key (emacs-redisplay--glyph-row-state (aref rows i) numbers) table))))
+          (let ((state (emacs-redisplay--glyph-row-state (aref rows i) numbers))
+                (previous (and spares (gethash key table))))
+            (when previous
+              (puthash key (cons previous (gethash key spares)) spares))
+            (puthash key state table)))))
     table))
 
 (defun emacs-redisplay--incremental-edit-expand-region (buffer region)
@@ -11478,7 +12198,8 @@ one lazy position shift. The viewport end remains a simple source shift."
                       (with-current-buffer buffer emacs-redisplay--edit-region)))
          (result nil))
     (catch 'reject
-      (unless (and old-matrix (eq matrix old-matrix) old-fp)
+      (unless (and old-matrix (eq matrix old-matrix) old-fp
+                   (not (aref new-fp 48)))
         (aset reason-box 0 1)
         (throw 'reject nil))
       (unless (and (vectorp region) (= (length region) 14)
@@ -11501,8 +12222,7 @@ one lazy position shift. The viewport end remains a simple source shift."
                    (= (aref old-fp 9) height) (= (aref new-fp 9) height))
         (aset reason-box 0 6)
         (throw 'reject nil))
-      (unless (emacs-redisplay--fingerprints-equal-except-indices
-               old-fp new-fp '(1 2 4 5 7 23 39))
+      (unless (emacs-redisplay--edit-fingerprints-equal-p old-fp new-fp region)
         (aset reason-box 0 3)
         (throw 'reject nil))
       (unless (= (- (aref new-fp 1) (aref old-fp 1)) (aref region 4))
@@ -11564,8 +12284,8 @@ one lazy position shift. The viewport end remains a simple source shift."
                      (= (aref region 6) (aref new-fp 5))
                      (= (aref region 7) (aref old-fp 39))
                      (= (aref region 8) (aref new-fp 39))
-                     (emacs-redisplay--fingerprints-equal-except-indices
-                      old-fp new-fp '(1 2 4 5 7 23 39)))
+                     (emacs-redisplay--edit-fingerprints-equal-p
+                      old-fp new-fp region))
           (aset reason-box 0 2)
           (throw 'reject nil))
         (let* ((range (emacs-redisplay--incremental-edit-expand-region
@@ -11614,8 +12334,7 @@ one lazy position shift. The viewport end remains a simple source shift."
                        (null (emacs-redisplay-glyph-matrix-pixel-row-offsets matrix)))
             (aset reason-box 0 7)
             (throw 'reject nil))
-          (unless (emacs-redisplay--fingerprints-equal-except-indices
-                   old-fp new-fp '(1 2 4 5 7 23 39))
+          (unless (emacs-redisplay--edit-fingerprints-equal-p old-fp new-fp region)
             (aset reason-box 0 3)
             (throw 'reject nil))
           (when (and (eq window (emacs-window-selected-window))
@@ -11645,8 +12364,7 @@ one lazy position shift. The viewport end remains a simple source shift."
                     (with-current-buffer buffer
                       (emacs-redisplay--invisible-property-edge-in-range-p
                        raw-start raw-end)))
-            (emacs-window-set-window-parameter
-             window 'emacs-redisplay-source-cache nil)
+            (emacs-redisplay--drop-source-viewport-snapshot window)
             (aset reason-box 0 13)
             (throw 'reject nil))
           ;; Align both splice edges to old display rows.  A row can span many
@@ -11879,55 +12597,14 @@ one lazy position shift. The viewport end remains a simple source shift."
           (setq result (cons matrix new-fp)))))
     result))
 
-(defun emacs-redisplay--redisplay-window-rebuild
-    (handle window matrix _old-matrix fresh-matrix-p buffer width height new-fp)
-  "Rebuild WINDOW from displayed tokens, preserving unchanged row glyphs.
-Raw source lines cannot determine visual breaks: hidden newlines join lines,
-replacement ranges render once, and overlay strings contribute to row width."
-  (let* ((emacs-redisplay--face-resolution-cache
-          emacs-redisplay--face-resolution-persistent-cache)
-         (emacs-redisplay--rebuild-pixel-font-cache
-          (make-hash-table :test #'equal))
-         (emacs-redisplay--face-resolution-key
-          (emacs-redisplay--face-resolution-context-key window))
-         (emacs-redisplay--mode-line-window window)
-         (emacs-redisplay--mode-line-end nil)
-         (_edit-tracking
-          (when (emacs-redisplay--standard-buffer-p buffer)
-            (emacs-redisplay--ml-install-newline-tracking buffer)))
-         (rows (emacs-redisplay-glyph-matrix-rows matrix))
-         (old-hashes (and (emacs-redisplay--right-divider-p window)
-                          (mapcar #'emacs-redisplay-glyph-row-hash (append rows nil))))
-         (old-fingerprint (and _old-matrix
-                               (emacs-redisplay-glyph-matrix-fingerprint _old-matrix)))
-         (numbers (emacs-redisplay--ml-local 'display-line-numbers buffer nil))
-         ;; The row cache normally matches by row index.  A recenter shifts
-         ;; stable source rows to other indices, so retain their small state
-         ;; snapshots by input key before the target matrix is rewritten.
-         (row-state-by-key
-          (and (eq numbers 'relative) (not fresh-matrix-p) _old-matrix
-               (emacs-redisplay--glyph-row-state-index
-                (emacs-redisplay-glyph-matrix-rows _old-matrix)
-                (emacs-redisplay-glyph-matrix-line-cache _old-matrix)
-                numbers)))
-         (initial-start (or (emacs-window-start window) 1))
-         (point (or (emacs-window-point window) initial-start))
-         (preserve-start (and old-fingerprint
-                              (integerp (aref old-fingerprint 7))
-                              (= point (aref old-fingerprint 7))))
-         (viewport-range
-          (emacs-redisplay--viewport-range-around-point
-           buffer initial-start point width height preserve-start
-           (and old-fingerprint (not fresh-matrix-p))))
-         (start (if viewport-range (car viewport-range) initial-start))
-         (visible (if viewport-range
-                      (emacs-redisplay--buffer-substring buffer start (cdr viewport-range))
-                    (emacs-redisplay--viewport-text
-                     handle buffer start width height point)))
-         (end (+ start (length visible)))
-         (emacs-redisplay--visible-rtl-strong-p
-          (emacs-redisplay--contains-rtl-strong-p visible))
-         (bidi-enabled (emacs-redisplay--buffer-bidi-reordering-enabled-p buffer))
+(defun emacs-redisplay--rebuild-source-slice
+    (window buffer text start end width height point &optional full-end)
+  "Fontify and lay out [START, END), retaining the inputs of its rows.
+FULL-END is the endpoint of the legacy slice when trying a bounded one."
+  (let* ((emacs-redisplay--visible-rtl-strong-p
+          ;; Scanned on first use: only paragraph-direction lookups read
+          ;; it, and buffers with an explicit direction never do.
+          (cons :lazy text))
          (_font-lock-visible
           (let ((trace-start (and emacs-redisplay--trace-enabled (float-time)))
                 (value
@@ -11974,6 +12651,127 @@ replacement ranges render once, and overlay strings contribute to row width."
           (when emacs-redisplay--trace-enabled
             (setq emacs-redisplay--trace-variable-height
                   emacs-redisplay--pixel-variable-row-height-p)))
+         (plain-start
+          (emacs-redisplay--plain-scroll-start text start buffer overlays width height point)))
+    ;; The old physical-line shortcut validates the whole source slice. Only
+    ;; check its tail if the bounded prefix would actually use the shortcut.
+    (when (and plain-start full-end)
+      (setq plain-start
+            (emacs-redisplay--plain-scroll-start
+             (emacs-redisplay--buffer-substring buffer start full-end)
+             start buffer (emacs-redisplay--overlays-in start full-end buffer)
+             width height point)))
+    (when plain-start
+      (setq text (substring text (- plain-start start))
+            start plain-start))
+    (let* ((trace-start (and emacs-redisplay--trace-enabled (float-time)))
+           (entries (emacs-redisplay--source-entries
+                     window text start end width buffer overlays)))
+      (when trace-start
+        (setq emacs-redisplay--trace-builder-ms
+              (+ emacs-redisplay--trace-builder-ms
+                 (* 1000.0 (- (float-time) trace-start)))))
+      (list start end overlays emacs-redisplay--pixel-variable-row-height-p
+            emacs-redisplay--visible-rtl-strong-p entries))))
+
+(defun emacs-redisplay--slice-covers-point-p (entries point end height)
+  "Whether ENTRIES establish POINT's row and HEIGHT complete rows beyond it."
+  (let ((before nil) (remaining (1+ height)))
+    (while (and entries (> remaining 0))
+      (let ((start (nth 1 (pop entries))))
+        (when (integerp start)
+          (cond ((<= start point) (setq before t remaining (1+ height)))
+                ((< start end) (setq remaining (1- remaining)))))))
+    (and before (= remaining 0))))
+
+(defun emacs-redisplay--forward-visible-lines (lines limit)
+  "Move forward over LINES lines that start visible, stopping at LIMIT.
+A line starting inside invisible text (a folded body) does not count;
+point skips to the end of that invisible stretch instead."
+  (while (and (> lines 0) (< (point) limit))
+    (forward-line 1)
+    (if (and (< (point) limit) (invisible-p (point)))
+        (goto-char (min limit (next-single-char-property-change
+                               (point) 'invisible nil limit)))
+      (setq lines (1- lines))))
+  (min (point) limit))
+
+(defun emacs-redisplay--bounded-rebuild-slice
+    (window buffer start point maximum width height)
+  "Lay out a windowful past POINT, increasing the slice when rows are hidden."
+  (let ((lines (+ height 2)) slice)
+    (dotimes (_ 4)
+      (unless slice
+        (let* ((end (with-current-buffer buffer
+                      (save-excursion
+                        (goto-char (max start point))
+                        (emacs-redisplay--forward-visible-lines lines maximum))))
+               (trial (emacs-redisplay--rebuild-source-slice
+                       window buffer (emacs-redisplay--buffer-substring buffer start end)
+                       start end width height point (and (< end maximum) maximum))))
+          (when (or (= end maximum)
+                    (emacs-redisplay--slice-covers-point-p (nth 5 trial) point end height))
+            (setq slice trial))
+          (setq lines (* 2 lines)))))
+    (or slice (emacs-redisplay--rebuild-source-slice
+               window buffer (emacs-redisplay--buffer-substring buffer start maximum)
+               start maximum width height point))))
+
+(defun emacs-redisplay--redisplay-window-rebuild
+    (handle window matrix _old-matrix fresh-matrix-p buffer width height new-fp)
+  "Rebuild WINDOW from displayed tokens, preserving unchanged row glyphs.
+Raw source lines cannot determine visual breaks: hidden newlines join lines,
+replacement ranges render once, and overlay strings contribute to row width."
+  (let* ((emacs-redisplay--face-resolution-cache
+          emacs-redisplay--face-resolution-persistent-cache)
+         (emacs-redisplay--rebuild-pixel-font-cache
+          (make-hash-table :test #'equal))
+         (emacs-redisplay--face-resolution-key
+          (emacs-redisplay--face-resolution-context-key window))
+         (emacs-redisplay--mode-line-window window)
+         (emacs-redisplay--mode-line-end nil)
+         (_edit-tracking
+          (when (emacs-redisplay--standard-buffer-p buffer)
+            (emacs-redisplay--ml-install-newline-tracking buffer)))
+         (rows (emacs-redisplay-glyph-matrix-rows matrix))
+         (old-hashes (and (emacs-redisplay--right-divider-p window)
+                          (mapcar #'emacs-redisplay-glyph-row-hash (append rows nil))))
+         (old-fingerprint (and _old-matrix
+                               (emacs-redisplay-glyph-matrix-fingerprint _old-matrix)))
+         (numbers (emacs-redisplay--ml-local 'display-line-numbers buffer nil))
+         ;; The row cache normally matches by row index.  A recenter shifts
+         ;; stable source rows to other indices, so retain their small state
+         ;; snapshots by input key before the target matrix is rewritten.
+         ;; Rows with equal keys (blank lines, repeated text) are
+         ;; interchangeable; keep each of them for shifted reuse.
+         (row-state-spares (and (null numbers) (not fresh-matrix-p) _old-matrix
+                                (make-hash-table
+                                 :test 'emacs-redisplay--row-key-equal)))
+         (row-state-by-key
+          (and (or (eq numbers 'relative) (null numbers))
+               (not fresh-matrix-p) _old-matrix
+               (emacs-redisplay--glyph-row-state-index
+                (emacs-redisplay-glyph-matrix-rows _old-matrix)
+                (emacs-redisplay-glyph-matrix-line-cache _old-matrix)
+                numbers row-state-spares)))
+         (initial-start (or (emacs-window-start window) 1))
+         (point (or (emacs-window-point window) initial-start))
+         (preserve-start (and old-fingerprint
+                              (integerp (aref old-fingerprint 7))
+                              (= point (aref old-fingerprint 7))))
+         (viewport-range
+          (emacs-redisplay--viewport-range-around-point
+           buffer initial-start point width height preserve-start
+           (and old-fingerprint (not fresh-matrix-p))))
+         (start (if viewport-range (car viewport-range) initial-start))
+         (defer-full (and emacs-redisplay--xcb-window-p
+                          (emacs-redisplay--standard-buffer-p buffer)))
+         (visible (if viewport-range
+                      (emacs-redisplay--buffer-substring buffer start (cdr viewport-range))
+                    (emacs-redisplay--viewport-text
+                     handle buffer start width height point defer-full)))
+         (fallback-end (unless visible (with-current-buffer buffer (point-max))))
+         (bidi-enabled (emacs-redisplay--buffer-bidi-reordering-enabled-p buffer))
          (emacs-redisplay--rebuild-pixel-face-cache
           (make-hash-table :test #'equal))
          (divider (emacs-redisplay--right-divider-p window))
@@ -11986,40 +12784,76 @@ replacement ranges render once, and overlay strings contribute to row width."
          (minibuffer-p (emacs-window-window-parameter window 'minibuffer))
          (mode-p (and (not minibuffer-p) emacs-redisplay-paint-mode-line-p (> height 1)
                       (emacs-redisplay--mode-line-format buffer)))
-         (header-p (and (not minibuffer-p) (> height (if mode-p 2 1))
+         (tab (aref new-fp 48))
+         (header-index (if tab 1 0))
+         (header-p (and (not minibuffer-p) (> height (+ header-index (if mode-p 2 1)))
                         (emacs-redisplay--header-line-enabled-p buffer)))
-         (header-rows (if header-p 1 0))
+         (header-rows (+ header-index (if header-p 1 0)))
          (content-height (- height header-rows (if mode-p 1 0)))
-         ;; `window-text-height' excludes the mode line and header line.  Clamp
-         ;; the compatibility result to rows this renderer actually owns.
+         (row-height (emacs-frame-frame-char-height))
+         (tab-key (and tab (list :tab (cdr tab) emacs-redisplay--line-face-generation)))
+         (tab-glyphs (and tab-key
+                          (emacs-redisplay--tab-line-glyphs (cdr tab) buffer footer-width)))
+         (tab-height (and tab-glyphs
+                          (or (emacs-redisplay--glyph-vector-pixel-height
+                               tab-glyphs row-height)
+                              row-height)))
+         (body-pixels (max 1 (- (* content-height row-height)
+                                (if tab-height (- tab-height row-height) 0))))
          (text-height
-          (let ((reported (and (fboundp 'window-text-height)
-                               (condition-case nil
-                                   (window-text-height window)
-                                 (error nil)))))
-            (if (and (integerp reported) (> reported 0))
-                (max 1 (min content-height reported))
-              (max 1 content-height))))
+          (cond
+           (tab-height (max 1 (/ body-pixels row-height)))
+           (emacs-redisplay--xcb-window-p content-height)
+           (t
+            (let ((reported (and (fboundp 'window-text-height)
+                                 (condition-case nil
+                                     (window-text-height window)
+                                   (error nil)))))
+              (if (and (integerp reported) (> reported 0))
+                  (max 1 (min content-height reported))
+                (max 1 content-height))))))
          (margin (if numbers
                      (emacs-redisplay--line-number-columns buffer)
                    0))
-         (plain-start (emacs-redisplay--plain-scroll-start
-                       visible start buffer overlays (max 1 (- body-width margin)) content-height point))
-         (_plain-scroll (when plain-start
-                          (setq visible (substring visible (- plain-start start)) start plain-start)
-                          (emacs-window-set-window-start window start)
-                          (aset new-fp 6 start)))
-         (entries (let ((trace-start (and emacs-redisplay--trace-enabled (float-time)))
-                        (value (emacs-redisplay--source-entries
-                                window visible start end (max 1 (- body-width margin)) buffer overlays)))
-                    (when trace-start
-                      (setq emacs-redisplay--trace-builder-ms
-                            (+ emacs-redisplay--trace-builder-ms
-                               (* 1000.0 (- (float-time) trace-start)))))
-                    value))
+         (source-width (max 1 (- body-width margin)))
+         (slice (if fallback-end
+                    (emacs-redisplay--bounded-rebuild-slice
+                     window buffer start point fallback-end source-width content-height)
+                  (emacs-redisplay--rebuild-source-slice
+                   window buffer visible start (+ start (length visible))
+                   source-width content-height point)))
+         (slice-start (pop slice))
+         (end (pop slice))
+         (overlays (pop slice))
+         (emacs-redisplay--pixel-variable-row-height-p (pop slice))
+         (emacs-redisplay--visible-rtl-strong-p (pop slice))
+         (entries (car slice))
          (point-row 0) (index 0)
+         ;; Shifted rows reuse old glyph vectors by key.  Track which vectors
+         ;; already belong to a processed row so no two rows share one.
+         (shift-owned (and (null numbers) (hash-table-p row-state-by-key)
+                           (make-hash-table :test #'eq)))
          (cache (emacs-redisplay-glyph-matrix-line-cache matrix))
-         (dirty (emacs-redisplay-glyph-matrix-dirty-set matrix)))
+         (dirty (emacs-redisplay-glyph-matrix-dirty-set matrix))
+         ;; Cursor lookup accepts the trailing position of the last text
+         ;; row. A repaint for moved face overlays must make the same
+         ;; visibility decision when the rebuilt boundary is unchanged.
+         (cursor-at-visible-end
+          (and emacs-redisplay--xcb-window-p old-fingerprint (not fresh-matrix-p)
+               (not emacs-redisplay--pixel-variable-row-height-p)
+               (= start slice-start)
+               (eql point (emacs-window-window-parameter window 'emacs-redisplay-window-end))
+               (eql point (nth 2 (nth (1- text-height) entries)))
+               (emacs-redisplay--fingerprints-equal-except-indices
+                old-fingerprint new-fp '(2 7 23 49))
+               (emacs-redisplay--cursor-for-point matrix point))))
+    (when tab-height
+      (emacs-window-set-window-parameter window 'emacs-redisplay-tab-line-height
+                                        (cons row-height tab-height)))
+    (unless (= start slice-start)
+      (setq start slice-start)
+      (emacs-window-set-window-start window start)
+      (aset new-fp 6 start))
     (let ((eob-start
            (emacs-redisplay--eob-leading-wrapped-row-start
             buffer point entries)))
@@ -12034,7 +12868,8 @@ replacement ranges render once, and overlay strings contribute to row width."
         (emacs-window-set-window-start window start)
         (aset new-fp 6 start)))
     (let* ((point-visible
-            (or (and (not emacs-redisplay--xcb-window-p)
+            (or cursor-at-visible-end
+                (and (not emacs-redisplay--xcb-window-p)
                      (condition-case nil
                          (pos-visible-in-window-p nil window)
                        (error nil)))
@@ -12058,7 +12893,9 @@ replacement ranges render once, and overlay strings contribute to row width."
                          (or (emacs-redisplay--ovly-prop overlay 'before-string)
                              (emacs-redisplay--ovly-prop overlay 'after-string)
                              (emacs-redisplay--ovly-prop overlay 'display)))
-                       overlays))
+                       (if (and fallback-end (< end fallback-end))
+                           (emacs-redisplay--overlays-in initial-start fallback-end buffer)
+                         overlays)))
                  (= (or (and (boundp 'scroll-conservatively) scroll-conservatively) 0) 0)
                  (= (or (and (boundp 'scroll-margin) scroll-margin) 0) 0)
                  (null (and (boundp 'recenter-position) recenter-position)))))
@@ -12094,17 +12931,21 @@ replacement ranges render once, and overlay strings contribute to row width."
     (dolist (entry entries)
       (when (<= (nth 1 entry) point) (setq point-row index))
       (setq index (1+ index)))
-    (when (>= point-row text-height)
+    (when (and (>= point-row text-height) (not cursor-at-visible-end))
       (setq entries (nthcdr (max 0 (- point-row (/ text-height 2))) entries)
             start (nth 1 (car entries)))
       (emacs-window-set-window-start window start)
       (aset new-fp 6 start))
     (let* ((default-row-height (emacs-frame-frame-char-height))
            (visible-rows
-            (if emacs-redisplay--pixel-variable-row-height-p
-                (emacs-redisplay--entries-visible-pixel-count
-                 entries text-height default-row-height content-height)
-              content-height)))
+            (cond
+             (tab-height
+              (emacs-redisplay--entries-visible-pixel-count
+               entries text-height default-row-height content-height body-pixels))
+             (emacs-redisplay--pixel-variable-row-height-p
+              (emacs-redisplay--entries-visible-pixel-count
+               entries text-height default-row-height content-height))
+             (t content-height))))
       (setq emacs-redisplay--mode-line-end
             (if (> (length entries) visible-rows)
                 (nth 1 (nth visible-rows entries)) end)))
@@ -12133,7 +12974,8 @@ replacement ranges render once, and overlay strings contribute to row width."
                              (emacs-redisplay--row-input-key
                               body-glyphs row-start))))
                  (current-key (aref cache (+ header-rows r)))
-		 (reuse-state (and relative-numbers-p key (not (equal key current-key))
+		 (reuse-state (and (or relative-numbers-p shift-owned)
+                                   key (not (equal key current-key))
                                    (hash-table-p row-state-by-key)
                                    (gethash key row-state-by-key)))
 	         (state-columns
@@ -12141,7 +12983,7 @@ replacement ranges render once, and overlay strings contribute to row width."
 	               (aref reuse-state 12)
 	               (aref (aref reuse-state 12) 0)))
 		 (reuse-layout-ok
-		  (and relative-numbers-p
+		  (and (or relative-numbers-p shift-owned)
 		       (or (equal key current-key)
 		           (and reuse-state
 		                (emacs-redisplay--glyph-row-state-layout-compatible-p
@@ -12154,10 +12996,11 @@ replacement ranges render once, and overlay strings contribute to row width."
 	                                   (or state-columns
 	                                       (emacs-redisplay-glyph-row-number-columns
 	                                        row))))
-	                         (and (equal key current-key)
-	                              (or (not numbers)
-	                                  (emacs-redisplay--row-number-prefix-equal-p
-	                                   row entry))))))
+	                         (or (and (equal key current-key)
+	                                  (or (not numbers)
+	                                      (emacs-redisplay--row-number-prefix-equal-p
+	                                       row entry)))
+	                             (and shift-owned reuse-state reuse-layout-ok)))))
 	         (dir (if reuse
                           (if reuse-state (aref reuse-state 7)
                             (emacs-redisplay-glyph-row-direction row))
@@ -12174,6 +13017,19 @@ replacement ranges render once, and overlay strings contribute to row width."
                       (1+ emacs-redisplay--trace-rows-built))))
             (when reuse
               (cond
+               ((and reuse-state shift-owned)
+                (let ((spare (and row-state-spares
+                                  (gethash key row-state-spares))))
+                  (if (null spare)
+                      (remhash key row-state-by-key)
+                    (puthash key (car spare) row-state-by-key)
+                    (if (cdr spare)
+                        (puthash key (cdr spare) row-state-spares)
+                      (remhash key row-state-spares))))
+                (emacs-redisplay--restore-glyph-row-state reuse-state row)
+                (aset cache index key)
+                (aset dirty index
+                      (/= old-hash (emacs-redisplay-glyph-row-hash row))))
                (reuse-state
                 (when (eq 'gutter-changed
                           (emacs-redisplay--restore-glyph-row-state-for-entry
@@ -12185,6 +13041,15 @@ replacement ranges render once, and overlay strings contribute to row width."
                            (emacs-redisplay--glyph-row-state row t)
                            row entry numbers))
                   (aset dirty index t)))))
+            (when shift-owned
+              (let ((glyphs (emacs-redisplay-glyph-row-glyphs row)))
+                (cond
+                 ((not reuse)
+                  (setf (emacs-redisplay-glyph-row-glyphs row)
+                        (make-vector (length glyphs) nil)))
+                 ((gethash glyphs shift-owned)
+                  (setf (emacs-redisplay-glyph-row-glyphs row)
+                        (copy-sequence glyphs))))))
             (if reuse
 		(when row-start
 		  (emacs-redisplay--shift-row-positions
@@ -12231,7 +13096,9 @@ replacement ranges render once, and overlay strings contribute to row width."
                             (if (nth 7 entry) #x40000000 0)
                             (if (nth 8 entry) #x80000000 0)))
               (aset dirty index (or fresh-matrix-p
-                                    (/= old-hash (emacs-redisplay-glyph-row-hash row)))))))))
+                                    (/= old-hash (emacs-redisplay-glyph-row-hash row)))))
+            (when shift-owned
+              (puthash (emacs-redisplay-glyph-row-glyphs row) t shift-owned))))))
     (when mode-p
       (let* ((r (1- height)) (row (aref rows r)) (old-hash (emacs-redisplay-glyph-row-hash row))
              (spans (car (aref new-fp 23)))
@@ -12246,20 +13113,29 @@ replacement ranges render once, and overlay strings contribute to row width."
           (aset cache r key)
           (setf (emacs-redisplay-glyph-row-pixel-height row) nil)
           (aset dirty r (or fresh-matrix-p (/= old-hash (emacs-redisplay-glyph-row-hash row)))))))
+    (when tab
+      (let ((row (aref rows 0)))
+        (when numbers (emacs-redisplay--clear-line-number-row-state row))
+        (unless (and (not fresh-matrix-p) (equal tab-key (aref cache 0))
+                     (equal tab-height (emacs-redisplay-glyph-row-pixel-height row)))
+          (emacs-redisplay--fill-row row tab-glyphs width nil nil)
+          (aset cache 0 tab-key)
+          (setf (emacs-redisplay-glyph-row-pixel-height row) tab-height)
+          (aset dirty 0 t))))
     (when header-p
-      (let* ((row (aref rows 0)) (old-hash (emacs-redisplay-glyph-row-hash row))
+      (let* ((row (aref rows header-index)) (old-hash (emacs-redisplay-glyph-row-hash row))
              (spans (cadr (aref new-fp 23)))
              (key (list :header spans emacs-redisplay--line-face-generation)))
         (when numbers (emacs-redisplay--clear-line-number-row-state row))
-        (unless (and (not fresh-matrix-p) (equal key (aref cache 0)))
+        (unless (and (not fresh-matrix-p) (equal key (aref cache header-index)))
           (emacs-redisplay--fill-row row
                                      (emacs-redisplay--cached-format-line-glyphs
                                       (emacs-redisplay--header-line-format buffer) buffer footer-width
                                       'header-line spans)
                                      width nil nil)
-          (aset cache 0 key)
+          (aset cache header-index key)
           (setf (emacs-redisplay-glyph-row-pixel-height row) nil)
-          (aset dirty 0 (or fresh-matrix-p (/= old-hash (emacs-redisplay-glyph-row-hash row)))))))
+          (aset dirty header-index (or fresh-matrix-p (/= old-hash (emacs-redisplay-glyph-row-hash row)))))))
     (when divider
       (dotimes (r height)
 	(let ((row (aref rows r)))
@@ -12273,10 +13149,10 @@ replacement ranges render once, and overlay strings contribute to row width."
                   (emacs-redisplay--row-hash (emacs-redisplay-glyph-row-glyphs row))))
           (aset dirty r (or fresh-matrix-p
                             (/= (nth r old-hashes) (emacs-redisplay-glyph-row-hash row)))))))
-    (when (or emacs-redisplay--pixel-variable-row-height-p
+    (when (or tab emacs-redisplay--pixel-variable-row-height-p
               (emacs-redisplay-glyph-matrix-pixel-row-offsets matrix))
       (setf (emacs-redisplay-glyph-matrix-pixel-row-offsets matrix)
-            (and emacs-redisplay--pixel-variable-row-height-p
+            (and (or tab emacs-redisplay--pixel-variable-row-height-p)
                  (emacs-redisplay--matrix-pixel-row-offsets
                   matrix (emacs-frame-frame-char-height)))))
     ;; Building rows can finish font-lock work and realize faces, both of
@@ -12287,6 +13163,7 @@ replacement ranges render once, and overlay strings contribute to row width."
            (emacs-redisplay--snapshot-fingerprint
             window buffer width height t)))
       (aset final-fingerprint 23 (aref new-fp 23))
+      (aset final-fingerprint 48 tab)
       (dotimes (index (length new-fp))
         (aset new-fp index (aref final-fingerprint index)))
       (aset new-fp 23 (aref final-fingerprint 23)))
@@ -12296,32 +13173,48 @@ replacement ranges render once, and overlay strings contribute to row width."
     (emacs-redisplay--remember-visible-text-faces window matrix)
     matrix))
 
+(defun emacs-redisplay--row-ends-at-position-p (row position)
+  "Whether ROW ends with a drawn glyph anchored at POSITION."
+  (let* ((used (emacs-redisplay-glyph-row-used row))
+         (glyph (and (> used 0)
+                     (aref (emacs-redisplay-glyph-row-glyphs row) (1- used)))))
+    (and glyph (eql position (emacs-redisplay--effective-buf-pos row glyph)))))
+
 (defun emacs-redisplay--cursor-for-point (matrix point)
   "Return (ROW . COL) in MATRIX corresponding to buffer POINT, or nil."
   (let* ((rows (emacs-redisplay-glyph-matrix-rows matrix))
          (h (emacs-redisplay-glyph-matrix-height matrix))
          (inputs (emacs-redisplay-glyph-matrix-line-cache matrix))
+         (fingerprint (emacs-redisplay-glyph-matrix-fingerprint matrix))
+         (xcb (or emacs-redisplay--xcb-window-p
+                  (and (> (length fingerprint) 26) (aref fingerprint 26))))
          (found nil))
     (catch 'done
       (dotimes (r h)
         (let* ((row (aref rows r))
                (s (emacs-redisplay-glyph-row-start-pos row))
-               (e (emacs-redisplay-glyph-row-end-pos row)))
-          ;; Visual row ranges are half-open.  A newline/wrap boundary
-          ;; belongs to the next row; the final EOF row alone includes END.
+               (e (emacs-redisplay-glyph-row-end-pos row))
+               ;; Several glyphs for one source character can straddle a
+               ;; wrap. Point belongs to the first row containing that glyph.
+               (split-at-point
+                (and xcb (eql e point) (< (1+ r) h)
+                     (eql point (emacs-redisplay-glyph-row-start-pos (aref rows (1+ r))))
+                     (emacs-redisplay--row-ends-at-position-p row point))))
           (when (and s e (<= s point)
                      (or (< point e)
                          (and (= point e)
-                              (not (and (< (1+ r) h)
-                                        (equal point (emacs-redisplay-glyph-row-start-pos
-                                                      (aref rows (1+ r)))))))))
+                              (or split-at-point
+                                  (not (and (< (1+ r) h)
+                                            (equal point (emacs-redisplay-glyph-row-start-pos
+                                                          (aref rows (1+ r))))))))))
             (let* ((vec (emacs-redisplay-glyph-row-glyphs row))
                    (used (emacs-redisplay-glyph-row-used row))
                    (dir (emacs-redisplay-glyph-row-direction row)))
               ;; Independent source rows have no EOF overlay glyphs. The
               ;; ordinary LTR scan would reach USED when POINT equals END.
               (if (and (not (eq dir 'right-to-left)) (= point e)
-                       (and inputs (eq (car (aref inputs r)) :source)))
+                       (and inputs (eq (car (aref inputs r)) :source))
+                       (not split-at-point))
                   (setq found (cons r used))
                 (if (eq dir 'right-to-left)
                   ;; RTL: POINT's glyph sits at its visual column; end-of-line
@@ -12338,8 +13231,26 @@ replacement ranges render once, and overlay strings contribute to row width."
                     (setq found
                           (cons r (or col
                                       (if leftmost (max 0 (1- leftmost)) 0)))))
-                ;; LTR: first glyph at or past POINT (logical order).
-                (let ((col 0))
+                ;; LTR: first glyph at or past POINT (logical order).  A
+                ;; plain source row usually holds POINT's glyph at
+                ;; POINT - START; positions there never decrease, so a
+                ;; lower predecessor proves it is the first such glyph.
+                (let ((col 0)
+                      (guess (and (eq (car-safe (and inputs (aref inputs r))) :source)
+                                  (- point s))))
+                  (when (and guess (< guess used))
+                    (let* ((g (aref vec guess))
+                           (bp (and g (emacs-redisplay--effective-buf-pos row g)))
+                           (before (and (> guess 0) (aref vec (1- guess))))
+                           (before-bp (and before
+                                           (emacs-redisplay--effective-buf-pos
+                                            row before))))
+                      (unless (and (eql bp point)
+                                   (or (= guess 0)
+                                       (and (integerp before-bp) (< before-bp point))))
+                        (setq guess nil))))
+                  (if guess
+                      (setq col guess)
                   (catch 'col-done
                     (dotimes (i used)
                       (let* ((g (aref vec i))
@@ -12348,7 +13259,7 @@ replacement ranges render once, and overlay strings contribute to row width."
                         (when (and bp (>= bp point))
                           (setq col i)
                           (throw 'col-done nil))
-                        (setq col (1+ i)))))
+                        (setq col (1+ i))))))
                   (setq found (cons r col))))))
             (throw 'done nil)))))
     found))
@@ -12622,6 +13533,8 @@ selected window once and emitting one observable row write."
   '(emacs-cc-window-6--check
     emacs-cc-window-6--window
     emacs-cc-window-3--quit-buffer-p
+    emacs-redisplay--try-xcb-cursor-move
+    emacs-redisplay--xcb-cursor-line-spans
     emacs-redisplay--cursor-only-inputs-equal-p
     emacs-redisplay--cursor-only-line-spans
     emacs-redisplay--mode-line-point-values-equal-p
