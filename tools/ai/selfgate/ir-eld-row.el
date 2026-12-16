@@ -3,7 +3,7 @@
 (defun selfgate-eld (n)
   "Load a generated .elc of 200 defvars and 50 defuns N times."
   (require 'bytecomp)
-  (let* ((directory (make-temp-file "selfgate-eld-" t))
+  (let* ((directory (selfgate-fixture-path 'directory "eld" "selfgate-eld-"))
          (source (expand-file-name "defs.el" directory))
          (compiled (concat source "c"))
          (byte-compile-warnings nil))
