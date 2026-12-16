@@ -183,6 +183,9 @@ CASES["chain-previous"] = r'''
 (signal-test-assert (= (ptr-read-u64 p (* 65 4096)) 456))
 (signal-test-assert (= (ptr-read-u64 previous-state 88) 1))
 (signal-test-assert (= (ptr-read-u64 state 56) 0))
+(ptr-write-u64 p 0 789)
+(signal-test-assert (= (ptr-read-u64 p 0) 789))
+(signal-test-assert (= (ptr-read-u64 previous-state 88) 1))
 '''
 CHAIN_SETUP = r'''
 (setq previous-state (syscall-direct 9 0 4096 3 34 -1 0))
@@ -250,6 +253,7 @@ def run_child(work, name, body, cpu, negative=False, size=65 * 4096, timeout=15)
 def main():
     parser = argparse.ArgumentParser()
     parser.add_argument("--cpu", type=int, default=1)
+    parser.add_argument("--case", action="append", choices=list(CASES), help="Run only named cases")
     parser.add_argument("--negative-control", action="store_true")
     parser.add_argument("--benchmark", action="store_true")
     parser.add_argument("--mutation", choices=["no-recursion-guard"])
@@ -266,6 +270,8 @@ def main():
     generate_helpers(work, args.mutation)
     results = {}
     for name, body in CASES.items():
+        if args.case and name not in args.case:
+            continue
         result = run_child(work, name, body, args.cpu, args.negative_control)
         expected_rc = -signal.SIGSEGV if name in ("outside", "recursive") else 0
         result["pass"] = (result["exit"] == expected_rc and

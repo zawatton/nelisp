@@ -41,6 +41,10 @@ Offsets are documented in docs/design/255-native-signal-handlers.md."
       (if (= action 0)
           (seq (ptr-write-u64 state 8 0) 0)
         (seq
+         ;; Disarm must release every protected page even when chaining
+         ;; to a custom disposition that returns to the interrupted writer.
+         (syscall-direct 10 (ptr-read-u64 state 16)
+                         (- (ptr-read-u64 state 24) (ptr-read-u64 state 16)) 3 0 0 0)
          (ptr-write-u64 state 56 0)
          (if (= (ptr-read-u64 action 0) 1)
              (setq action (ptr-read-u64 state 48)) 0)
