@@ -4184,8 +4184,8 @@ unchanged from PREVIOUS."
                     (car now) (nth 1 now)))))
         current previous)))
 
-(defun nelisp-gui-pango--retained-edit-scrollbar-p (window frame)
-  "Whether a retained edit in WINDOW leaves FRAME's scrollbar pixels as is."
+(defun nelisp-gui-pango--retained-scrollbar-p (window frame)
+  "Whether a retained paint of WINDOW may leave FRAME's scrollbar as is."
   (or (not (fboundp 'nelisp-gui-scrollbar--enabled-p))
       (not (nelisp-gui-scrollbar--enabled-p frame))
       (nelisp-gui-pango--scrollbar-configured-p
@@ -4568,12 +4568,10 @@ window, whose resize predicate is false."
                (eq old (emacs-redisplay-glyph-matrix-fingerprint matrix))
                (not (emacs-redisplay-glyph-matrix-pixel-row-offsets matrix))
                (equal (nth 1 window-scene) (emacs-window-window-edges window))
-               ;; Window-end can change during a matrix rebuild, after the
-               ;; main painter sampled the scrollbar. Let it reconcile that
-               ;; range before reusing the rest of the retained frame.
-               (or (not (fboundp 'nelisp-gui-scrollbar--bounds))
-                   (equal (cadar (nth 2 previous))
-                          (nelisp-gui-scrollbar--bounds window)))
+               ;; This path does not repaint the scrollbar.  Let the main
+               ;; painter reconcile a range whose slider has moved.
+               (nelisp-gui-pango--retained-scrollbar-p
+                window (nelisp-gui-pango--current-frame))
                (not (or (bound-and-true-p nelisp-gui-menu--popup)
                         (bound-and-true-p nelisp-gui-menu--dropdowns)
                         (bound-and-true-p nelisp-gui-tooltip--state)
@@ -4715,7 +4713,7 @@ Fall back when the change affects window layout or any row outside the edit."
                (eq window (emacs-window-selected-window))
                ;; This path does not repaint the scrollbar, so it must not
                ;; leave a slider that the edit has moved.
-               (nelisp-gui-pango--retained-edit-scrollbar-p
+               (nelisp-gui-pango--retained-scrollbar-p
                 window (nelisp-gui-pango--current-frame))
                (eq matrix (emacs-redisplay--get-matrix handle window))
                (emacs-redisplay--fingerprints-equal-except-indices
@@ -4970,24 +4968,15 @@ lazily with shared glyph rows.  Expose/resize and menu changes force repaint."
                   (and (boundp 'nelisp-gui-tooltip--state)
                        nelisp-gui-tooltip--state
                        (append nelisp-gui-tooltip--state nil)))))
-         (scrollbar-state
-          (and (fboundp 'nelisp-gui-scrollbar--bounds)
-               (mapcar (lambda (w)
-                         (list (emacs-window-id w)
-                               (nelisp-gui-scrollbar--bounds w)
-                               (emacs-window-window-edges w)))
-                       windows)))
+         ;; Read after the window loop, once redisplay has set each window's
+         ;; start and end; a range read here lags one paint behind.
+         (scrollbar-state nil)
          (echo-state (list (and (boundp 'emacs-special-buffers-echo-message)
                                 emacs-special-buffers-echo-message)
                            (and (boundp 'emacs-minibuffer--depth)
                                 emacs-minibuffer--depth)))
          (full (or nelisp-gui-pango-force-paint (not (equal scene (car previous)))))
          (_trace-scene-time (nelisp-gui-pango--trace-add-ms 0 scene-start))
-         (scrollbar-dirty
-          (or full
-              (not (or (equal scrollbar-state (nth 2 previous))
-                       (nelisp-gui-pango--scrollbar-range-pixel-stable-p
-                        scrollbar-state (nth 2 previous))))))
          (echo-dirty (or full (not (equal echo-state (nth 3 previous)))))
          (old-cursor (cadr previous))
          (selected (emacs-window-selected-window))
@@ -5644,7 +5633,18 @@ lazily with shared glyph rows.  Expose/resize and menu changes force repaint."
         (nelisp-gui-pango--paint-echo-area r frame))
       (nelisp-gui-pango--trace-add-ms 7 echo-start))
     (let ((scrollbar-start (and nelisp-gui-pango--trace-fields (float-time))))
-      (when (and scrollbar-dirty (fboundp 'nelisp-gui-scrollbar-paint))
+      (setq scrollbar-state
+            (and (fboundp 'nelisp-gui-scrollbar--bounds)
+                 (mapcar (lambda (w)
+                           (list (emacs-window-id w)
+                                 (nelisp-gui-scrollbar--bounds w)
+                                 (emacs-window-window-edges w)))
+                         windows)))
+      (when (and (or full
+                     (not (or (equal scrollbar-state (nth 2 previous))
+                              (nelisp-gui-pango--scrollbar-range-pixel-stable-p
+                               scrollbar-state (nth 2 previous)))))
+                 (fboundp 'nelisp-gui-scrollbar-paint))
         (nelisp-gui-scrollbar-paint r frame))
       (nelisp-gui-pango--trace-add-ms 6 scrollbar-start))
     (let ((toolbar-start (and nelisp-gui-pango--trace-fields (float-time))))
