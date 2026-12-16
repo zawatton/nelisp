@@ -560,22 +560,19 @@ BUFFER-SUBJECT selects the native buffer reader; otherwise REGION is a string."
   next)
 
 (defmacro emacs-syntax-table--parse-subject-inline (buffer position limit)
-  "Return [SUBJECT ORIGIN END] using a small-text snapshot when cheap.
-Large native buffers retain a live/direct subject. Other buffers keep the
-character/byte cursor of the existing native gap reader."
-  ;; nelisp-buffer slots: store 2, gap character 13, length 14,
-  ;; gap byte 17, total bytes 18.
+  "Return [SUBJECT ORIGIN END], reusing only an already current text memo.
+Large subjects retain direct reads. Never copy text on an edit tick."
+  ;; nelisp-buffer slots: store 2, tick 11, gap character 13, length 14,
+  ;; text memo 15, gap byte 17, total bytes 18.
   (let ((b (make-symbol "subject-buffer"))
         (p (make-symbol "subject-position"))
         (hi (make-symbol "subject-limit"))
         (snapshot (make-symbol "subject-snapshot")))
     `(let* ((,b ,buffer) (,p ,position) (,hi ,limit)
-            ;; 32,768 characters is a policy cutoff bracketed by measured
-            ;; fixtures, not a measured crossover. The function reuses the
-            ;; existing tick memo for small buffers.
-            (,snapshot (and (<= (aref ,b 14) 32768)
-                           (fboundp 'nelisp-buffer-string)
-                           (nelisp-buffer-string ,b))))
+            (,snapshot (let ((memo (and (<= (aref ,b 14) 32768)
+                                        (aref ,b 15))))
+                         (and memo (= (car memo) (aref ,b 11))
+                              (cdr memo)))))
        (cond
         (,snapshot (vector ,snapshot 1 ,hi))
         ((= (aref ,b 14) (aref ,b 18))
@@ -1410,14 +1407,11 @@ vector is shared and must not be modified."
                            (or emacs-syntax-table--standard-char-table
                                (emacs-syntax-table-standard))
                          (emacs-syntax-table-current))))
-            ;; Reuse a current snapshot. Keep small-buffer publication for regexp
-            ;; consumers, but do not copy large buffers after every edit.
-            ;; The same 32768-character policy is used by syntax subjects.
+            ;; Share a current snapshot with the following regexp search.
+            ;; An edit invalidates it: read the gap instead of rebuilding it.
             (memo (and buffer (nelisp-buffer-tcache buffer)))
-            (text (cond ((and memo (= (car memo) (nelisp-buffer-tick buffer)))
-                         (cdr memo))
-                        ((and buffer (<= (nelisp-buffer-len buffer) 32768))
-                         (nelisp-buffer-string buffer))))
+            (text (and memo (= (car memo) (nelisp-buffer-tick buffer))
+                       (cdr memo)))
             (plsp (and (boundp 'parse-sexp-lookup-properties)
                        parse-sexp-lookup-properties
                        (or (not buffer)

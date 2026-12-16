@@ -31,9 +31,8 @@
 (let ((state '(t t t t)))
   (when (fboundp 'nlre--nat-buffer-text)
     (with-temp-buffer
-      ;; Keep this invariant scoped to the large-buffer direct path: small
-      ;; syntax subjects intentionally prime the shared text memo.
-      (insert "word text" (make-string 33000 ?x))
+      ;; No snapshot is created by a small-buffer syntax scan either.
+      (insert "word text" (make-string 22000 ?x))
       (let* ((b (current-buffer))
              (first (null (nlre--nat-buffer-text b))))
         (goto-char 1) (skip-syntax-forward "w_")
@@ -43,3 +42,105 @@
           (setq state (list first after-syntax second
                             (null (nlre--nat-buffer-text b))))))))
   (prin1 (cons 'regexp-own-deferral state)) (terpri))
+
+;; Deferred native windows close at a real newline. Greedy alternatives may
+;; be unbounded within a line; absolute bounds and cross-line atoms must not
+;; acquire the window's edges as their own string bounds.
+(dolist (wide '(nil t))
+  (dolist (width '(31 255 256 257 2047 2048 2049))
+    (with-temp-buffer
+      (insert "z\n")
+      (when wide (insert "語\n"))
+      (dotimes (_ 80) (insert (make-string width ?x) "\n"))
+      (insert "abbbb\nOUTSIDE")
+      (let ((limit (save-excursion (goto-char (point-max)) (line-beginning-position)))
+            (case-fold-search nil))
+        (goto-char 3) (insert "!") (delete-char -1)
+        (goto-char 2)
+        (let ((hit (re-search-forward "\\(ab+\\)$" limit t))
+              (registers (match-data t)))
+          ;; Check match-data inhibition on the bounded native path. Long
+          ;; lines above its budget exercise ordinary matching/captures only.
+          (let ((preserved 'match-only))
+            (when (< width 1024)
+              (string-match "\\(keep\\)" "keep")
+              (let ((saved (match-data t)))
+                (goto-char 3) (insert "!") (delete-char -1)
+                (goto-char 2)
+                (let ((inhibit-changing-match-data t))
+                  (re-search-forward "\\(ab+\\)$" limit t))
+                (setq preserved (equal saved (match-data t)))))
+            (prin1 (list 'line-windows wide width hit registers preserved (point)))
+            (terpri)))))))
+
+(with-temp-buffer
+  (insert "x abcd z")
+  (let ((pattern "\\`abcd\\|abcd\\'") (case-fold-search nil))
+    (goto-char 3)
+    (let ((miss (re-search-forward pattern 7 t)) (unchanged (point)))
+      (goto-char 3)
+      (let ((condition (condition-case e (re-search-forward pattern 7 nil)
+                         (search-failed (car e)))))
+        (goto-char 3)
+        (prin1 (list 'bounded-absolute-anchors miss unchanged condition
+                     (re-search-forward pattern 7 'move) (point)))
+        (terpri)))))
+
+(with-temp-buffer
+  (insert (make-string 4096 ?x) "\na\nb\n")
+  (goto-char 2)
+  (let ((case-fold-search nil))
+    (prin1 (list 'cross-line-fallback
+                 (re-search-forward "a\nb" nil t) (match-data t)))
+    (terpri)))
+
+(let* ((patterns '("\\(?:ab+\\|[0-9]\\{2,4\\}\\)$"
+                   "\\`ab\\|cd\\'" "a\nb" "[^x]+" "[[:space:]]+"
+                   "\\(ab\\)\\1" "\\sw+" "[^\n]*"))
+       (proofs '(t nil nil nil nil nil nil t)))
+  (when (boundp 'nelisp--current-buffer)
+    (unless (fboundp 'nlre--nat-line-local-node-p)
+      (error "Deferred line-window proof provider is missing"))
+    (let ((nlre--fold nil) (nlre--translate-table nil))
+      (setq proofs (mapcar (lambda (pattern)
+                            (nlre--nat-line-local-node-p
+                             (aref (nlre--parse-tree pattern nil) 4)))
+                          patterns))))
+  (prin1 (cons 'line-window-proofs proofs)) (terpri))
+
+(with-temp-buffer
+  (dotimes (_ 1000) (insert "plain\n"))
+  (let ((pattern "absent+$") (case-fold-search nil))
+    (goto-char 2)
+    (let ((miss (re-search-forward pattern nil t)) (unchanged (point)))
+      (goto-char 3) (insert "!") (delete-char -1)
+      (goto-char 2)
+      (let ((condition (condition-case e (re-search-forward pattern nil nil)
+                         (search-failed (car e)))))
+        (goto-char 3) (insert "!") (delete-char -1)
+        (goto-char 2)
+        (prin1 (list 'line-window-miss miss unchanged condition
+                     (re-search-forward pattern nil 'move) (point)))
+        (terpri)))))
+
+(with-temp-buffer
+  (insert "z " (make-string 4096 ?x) "needle")
+  (let ((case-fold-search nil))
+    (string-match "\\(keep\\)" "keep")
+    (let ((saved (match-data t)))
+      (goto-char 2)
+      (let ((inhibit-changing-match-data t))
+        (re-search-forward "\\(needle\\)" nil t))
+      (prin1 (list 'fixed-window-inhibit (equal saved (match-data t)) (point)))
+      (terpri))))
+
+(with-temp-buffer
+  (dotimes (_ 20) (insert (make-string 300 ?x) "\n"))
+  (goto-char 2)
+  (let ((case-fold-search nil))
+    (let ((end (re-search-forward "$" nil t)) (registers (match-data t)))
+      (goto-char 3) (insert "!") (delete-char -1)
+      (goto-char 2)
+      (prin1 (list 'line-window-zero-width end registers
+                   (re-search-forward "^" nil t) (point)))
+      (terpri))))

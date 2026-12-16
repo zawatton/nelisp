@@ -5977,19 +5977,20 @@ With INCLUDE-OVERLAYS, also return non-nil if the buffer has overlays."
         entries))))
 
 (defmacro nelisp--syntax-buffer-subject (buffer)
-  "Return BUFFER's memoized snapshot when cheap to create.
-Small buffers use the immutable text memo; larger buffers use the
-single-byte store only when it is safe to read directly. A pending syntax
-propertizer keeps a live subject when no safe snapshot exists.
-Slot numbers follow `nelisp-buffer': store 2, character length 14,
-gap byte 17, total bytes 18."
-  (let ((value (make-symbol "buffer")))
-    `(let ((,value ,buffer))
+  "Return BUFFER's current text memo or a directly readable subject.
+Never materialize text here: edit/scan loops must not copy the buffer on
+each tick. Small buffers can share an already current memo with regexp
+readers; large scans retain their direct subject. A pending syntax propertizer keeps a live subject when no memo exists.
+Slot numbers follow `nelisp-buffer': store 2, tick 11, character length 14,
+text memo 15, gap byte 17, total bytes 18."
+  (let ((value (make-symbol "buffer"))
+        (memo (make-symbol "memo")))
+    `(let* ((,value ,buffer)
+            (,memo (and (<= (aref ,value 14) 32768)
+                        (aref ,value 15))))
        (cond
-        ;; This 32,768-character budget is bracketed by measured fixtures;
-        ;; it is a policy cutoff, not a measured crossover.
-        ((<= (aref ,value 14) 32768)
-         (nelisp-buffer-string ,value))
+        ((and ,memo (= (car ,memo) (aref ,value 11)))
+         (cdr ,memo))
         ((and (eq ,value (current-buffer))
               (fboundp 'nelisp--syntax-pending-propertize)
               (nelisp--syntax-pending-propertize))

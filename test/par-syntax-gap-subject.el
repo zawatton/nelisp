@@ -46,9 +46,8 @@
                  (progn (goto-char 10) (forward-comment -1) (point))))
     (terpri)))
 
-;; Small syntax subjects materialize once per text tick so regexp readers can
-;; reuse the memo. Large buffers keep the direct/live path and do not force a
-;; whole-buffer copy.
+;; Syntax readers reuse a current memo, but never rebuild one after an edit.
+;; Keep the old string alive so a stale memo cannot pass by identity reuse.
 (with-temp-buffer
   (insert (make-string 22000 ?x))
   (let ((buffer (current-buffer)))
@@ -56,19 +55,31 @@
       (unless (and (nelisp-buffer-p buffer)
                    (fboundp 'nelisp--syntax-buffer-subject))
         (error "NeLisp small-subject providers are missing"))
-      (let* ((first (nelisp--syntax-buffer-subject buffer))
-             (memo (aref buffer 15))
-             (again (nelisp--syntax-buffer-subject buffer)))
-        (unless (and (consp memo) (= (car memo) (aref buffer 11))
-                     (eq first (cdr memo)) (eq first again))
-          (error "Small syntax subject did not reuse its tick memo"))
-        (goto-char 1) (insert "!")
-        (let ((next (nelisp--syntax-buffer-subject buffer)))
+      (unless (and (null (aref buffer 15))
+                   (eq (nelisp--syntax-buffer-subject buffer) (aref buffer 2))
+                   (null (aref buffer 15)))
+        (error "Small syntax subject forced a whole-buffer snapshot"))
+      (let* ((first (nelisp-buffer-string buffer))
+             (memo (aref buffer 15)))
+        (goto-char 1) (skip-syntax-forward "w_" 4)
+        (when (fboundp 'nlre--nat-buffer-text)
+          (unless (eq (nlre--nat-buffer-text buffer) first)
+            (error "Regexp after syntax did not share the current memo")))
+        (unless (and (eq (nelisp--syntax-buffer-subject buffer) first)
+                     (eq (aref buffer 15) memo))
+          (error "Small syntax subject did not reuse its current memo"))
+        (dotimes (_ 3)
+          (goto-char 2) (insert "語")
+          (unless (and (eq (nelisp--syntax-buffer-subject buffer) buffer)
+                       (eq (aref buffer 15) memo)
+                       (/= (car memo) (aref buffer 11))
+                       (= (nelisp--gb-char buffer 1) ?語))
+            (error "Edited syntax subject refreshed or reused a stale memo")))
+        (let ((next (nelisp-buffer-string buffer)))
           (unless (and (not (eq first next))
-                       (consp (aref buffer 15))
-                       (= (car (aref buffer 15)) (aref buffer 11)))
-            (error "Small syntax subject did not refresh its tick memo"))))))
-  (prin1 '(small-subject-cache once-per-tick)) (terpri))
+                       (eq (nelisp--syntax-buffer-subject buffer) next))
+            (error "Syntax subject did not share the refreshed regexp memo"))))))
+  (prin1 '(small-subject-cache current-only)) (terpri))
 
 (with-temp-buffer
   (insert (make-string 33000 ?x))
@@ -83,8 +94,8 @@
         (error "Large syntax subject forced a whole-buffer snapshot"))))
   (prin1 '(large-subject-cache no-forced-copy)) (terpri))
 
-;; Keep the original syntax-operation coverage on a large subject, where the
-;; policy intentionally keeps using live/direct reads.
+;; Public syntax operations must avoid copies at both buffer sizes, including
+;; after edits. This also exercises the package providers in a baked runtime.
 (let ((copies 0)
       (original (and (fboundp 'nelisp-buffer-string)
                      (symbol-function 'nelisp-buffer-string))))
@@ -96,31 +107,33 @@
                 (lambda (&optional buffer)
                   (setq copies (1+ copies))
                   (par-syntax-gap-original buffer))))
-        (with-temp-buffer
-          (emacs-lisp-mode)
-          ;; Exclude the mode's syntax propertizer, whose regexp search owns
-          ;; independent buffer-string materialization; callback behavior is
-          ;; exercised by the dedicated gap/propertizer fixture below.
-          (setq-local syntax-propertize-function nil)
-          (insert "(α b) ;語\n; " (make-string 33000 ?x) "\n")
-          ;; Mode/fixture setup is allowed to prime small text memos; count
-          ;; only materializations caused by the large-buffer operations.
-          (setq copies 0)
-          (goto-char 2) (skip-syntax-forward "w_")
-          (goto-char 4) (skip-syntax-backward "w_ ")
-          (parse-partial-sexp 1 (point-max))
-          (scan-sexps 1 1)
-          (scan-sexps 6 -1)
-          (scan-lists 1 1 0)
-          (scan-lists 6 -1 0)
-          (goto-char 7) (forward-comment 1)
-          (goto-char (point-max)) (forward-comment -1)
-          (goto-char 2) (insert "é")
-          (skip-syntax-forward "w_")
-          (parse-partial-sexp 1 (point-max)))
+        (dolist (size '(32 33000))
+          (with-temp-buffer
+            (emacs-lisp-mode)
+            ;; Exclude the mode's syntax propertizer, whose regexp search owns
+            ;; independent buffer-string materialization; callback behavior is
+            ;; exercised by the dedicated gap/propertizer fixture below.
+            (setq-local syntax-propertize-function nil)
+            (insert "(α b) ;語\n; " (make-string size ?x) "\n")
+            ;; Count only copies caused by scanning, excluding fixture setup.
+            (setq copies 0)
+            (goto-char 2) (skip-syntax-forward "w_")
+            (goto-char 4) (skip-syntax-backward "w_ ")
+            (parse-partial-sexp 1 (point-max))
+            (scan-sexps 1 1)
+            (scan-sexps 6 -1)
+            (scan-lists 1 1 0)
+            (scan-lists 6 -1 0)
+            (goto-char 7) (forward-comment 1)
+            (goto-char (point-max)) (forward-comment -1)
+            (goto-char 2) (insert "é")
+            (skip-syntax-forward "w_")
+            (parse-partial-sexp 1 (point-max))
+            (when (and (par-syntax-gap-ne-lisp-p) (not (= copies 0)))
+              (error "Syntax operations materialized text at size %d: %d" size copies))))
         (when (and (par-syntax-gap-ne-lisp-p)
                    (not (= copies 0)))
-          (error "Large syntax operations materialized text: %d" copies))
+          (error "Syntax operations materialized text: %d" copies))
         (prin1 (list 'syntax-materializations copies)) (terpri))
     (when original (fset 'nelisp-buffer-string original))))
 

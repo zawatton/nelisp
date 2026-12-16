@@ -11,6 +11,7 @@
 (declare-function nelisp--rx-exec "ext:nelisp-runtime")
 (declare-function nelisp--string-search-chars "ext:nelisp-runtime")
 (declare-function nelisp--string-search "ext:nelisp-runtime")
+(declare-function nelisp--gb-find-char "ext:nelisp-runtime" (buffer char start limit direction))
 (declare-function nelisp--closure-cons "ext:nelisp-runtime")
 (declare-function nelisp--function-epoch "ext:nelisp-runtime")
 (declare-function nelisp-buffer-blen "ext:nelisp-runtime")
@@ -3943,33 +3944,149 @@ EAGER permits a first-search snapshot."
           (setq nlre--nat-window-width-memo (cons program answer))
           answer)))))
 
-(defun nlre--nat-bsearch-window (entry buffer point limit regexp noerror)
-  "Search a buffer that changed since its snapshot using bounded native windows."
+(defun nlre--nat-bsearch-window (entry buffer point limit regexp noerror &optional literal)
+  "Search deferred buffer text through the existing fixed-width window route.
+LITERAL keeps unsupported literal programs on their original fallback;
+other programs may use bounded regexp windows."
   (let ((width (nlre--nat-window-width (car entry))))
-    (if (or (null width) (> point limit)
-            (and case-fold-search (nlre--current-translate-table)))
-        t
-      (let ((start point) (end point) result)
-        (while (and (null result) (<= (+ start width) limit))
-          (setq end (min limit (+ start width nlre--window-first)))
-          (let ((text (buffer-substring-no-properties start end))
-                (length (- end start)))
-            (setq result (nlre--nat-run entry text 0 length nil length)))
-          ;; Restart with the positions that lack a full match-width window.
-          (unless result (setq start (1+ (- end width)))))
+    (if (null width)
+        (if literal t (nlre--nat-bsearch-deferred entry buffer point limit regexp noerror))
+      (if (or (> point limit)
+              (and case-fold-search (nlre--current-translate-table)))
+          t
+        (let ((start point) (end point) result)
+          (while (and (null result) (<= (+ start width) limit))
+            (setq end (min limit (+ start width nlre--window-first)))
+            (let ((text (buffer-substring-no-properties start end))
+                  (length (- end start)))
+              (setq result (nlre--nat-run entry text 0 length nil length)))
+            (unless result (setq start (1+ (- end width)))))
+          (cond
+           ((eq result t) t)
+           (result
+            (let ((next (+ start (aref nlre--nat-caps 1))))
+              (unless inhibit-changing-match-data
+                (nlre--nat-publish (cdr entry) start)
+                (setq nlre--last-buffer buffer))
+              (setq nlre--nat-seen nil)
+              (aset buffer 12 (unless (= next (1+ (aref buffer 13))) next))
+              next))
+           ((null noerror) (signal 'search-failed (list regexp)))
+           ((eq noerror t) nil)
+           (t (aset buffer 12 (unless (= limit (1+ (aref buffer 13))) limit)) nil)))))))
+
+(defun nlre--nat-line-local-node-p (node)
+  "Prove NODE cannot consume a newline or observe absolute string bounds."
+  (let ((tag (car node)))
+    (cond
+     ((eq tag :lit) (/= (nth 1 node) ?\n))
+     ((memq tag '(:any :bol :eol)) t)
+     ((eq tag :set)
+      (and (not (member "space" (nth 3 node)))
+           (not (member "word" (nth 3 node)))
+           (not (nlre--set-node-match node ?\n nil))))
+     ((eq tag :seq)
+      (let ((children (nth 1 node)) (safe t))
+        (while (and children safe)
+          (setq safe (nlre--nat-line-local-node-p (pop children))))
+        safe))
+     ((eq tag :alt)
+      (let ((branches (nth 1 node)) (safe t))
+        (while (and branches safe)
+          (setq safe (nlre--nat-line-local-node-p (list :seq (pop branches)))))
+        safe))
+     ((eq tag :group) (nlre--nat-line-local-node-p (nth 2 node)))
+     ((memq tag '(:star :plus :opt :lazystar :lazyplus :lazyopt :bounded))
+      (nlre--nat-line-local-node-p (nth 1 node)))
+     (t nil))))
+
+(defvar nlre--nat-line-local-cache (make-hash-table :test 'eq)
+  "Line-local proofs, computed only for programs needing deferred buffer text.")
+
+(defun nlre--nat-line-local-program-p (entry regexp)
+  "Lazily prove ENTRY cannot cross a line boundary in REGEXP."
+  (let* ((program (car entry))
+         (cached (gethash program nlre--nat-line-local-cache 'unknown)))
+    (if (eq cached 'unknown)
+        (let* ((nlre--fold nil) (nlre--translate-table nil)
+               (tree (nlre--parse-tree regexp nil))
+               (safe (nlre--nat-line-local-node-p (aref tree 4))))
+          (when (>= (hash-table-count nlre--nat-line-local-cache) 2000)
+            (clrhash nlre--nat-line-local-cache))
+          (puthash program safe nlre--nat-line-local-cache)
+          safe)
+      cached)))
+
+(defun nlre--nat-bsearch-lines (entry buffer start limit regexp noerror)
+  "Search deferred text in complete-line windows, or return t to decline.
+ENTRY is proved not to consume a newline or observe absolute bounds. A
+window ending at a newline therefore contains every possible match from
+its starts, including greedy alternatives. Never copy a long whole line."
+  (catch 'nlre--line-window-answer
+    (let ((point start) (pmax (1+ (aref buffer 14))))
+      (while (<= point limit)
+        (let* ((ceiling (min limit (+ point (* nlre--window-first nlre--window-growth))))
+               (end (nelisp--gb-find-char
+                     buffer ?\n (1- (min ceiling (+ point nlre--window-first)))
+                     (min (aref buffer 14) ceiling) 1)))
+          (when (< end 0)
+            (if (= ceiling limit) (setq end (1- limit))
+              (throw 'nlre--line-window-answer t)))
+          (setq end (1+ end))
+          (let* ((base (max 1 (1- point)))
+                 (context (min pmax (1+ end)))
+                 (view (nelisp--gb-substring buffer (1- base) (1- context)))
+                 (result (nlre--nat-run entry view (- point base) (- end base)
+                                       nil (- context base))))
+            (when (eq result t) (throw 'nlre--line-window-answer t))
+            (when result
+              ;; Publication can call variable watchers: keep the endpoint first.
+              (let ((next (+ base (aref nlre--nat-caps 1))))
+                (unless inhibit-changing-match-data
+                  (if (and (= (cdr entry) 1) (< next #x40000000))
+                      (setq nlre--last-caps (+ result (* base #x80000001)))
+                    (nlre--nat-publish (cdr entry) base))
+                  (setq nlre--last-buffer buffer))
+                (aset buffer 12 (unless (= next (1+ (aref buffer 13))) next))
+                (throw 'nlre--line-window-answer next))))
+          (setq point (1+ end))))
+      (cond ((null noerror) (signal 'search-failed (list regexp)))
+            ((eq noerror t) nil)
+            (t (aset buffer 12 (unless (= limit (1+ (aref buffer 13))) limit)) nil)))))
+
+(defun nlre--nat-bsearch-deferred (entry buffer point limit regexp noerror)
+  "Search a deferred regexp using bounded text, or return t to decline.
+Only the memo-free window entry calls this function, keeping its guards
+and dependencies out of the shared current-memo entry."
+  (if (or (> point limit) (> (logand (aref (car entry) 8) 48) 0)
+          (and case-fold-search (nlre--current-translate-table)))
+      t
+    (cond
+     ((and (<= (- limit point) (* nlre--window-first nlre--window-growth))
+           (not (string-search "\\`" regexp))
+           (not (string-search "\\'" regexp)))
+      (let* ((base (max 1 (1- point)))
+             (context (min (1+ (aref buffer 14)) (1+ limit)))
+             (view (nelisp--gb-substring buffer (1- base) (1- context)))
+             (result (nlre--nat-run entry view (- point base) (- limit base)
+                                   nil (- context base))))
         (cond
          ((eq result t) t)
          (result
-          (nlre--nat-publish (cdr entry) start)
-          ;; A recheck at the match start can use the normal bounded search
-          ;; without asking the next lookup to materialize the full text.
-          (setq nlre--last-buffer buffer nlre--nat-seen nil)
-          (let ((next (+ start (aref nlre--nat-caps 1))))
+          (let ((next (+ base (aref nlre--nat-caps 1))))
+            (unless inhibit-changing-match-data
+              (if (and (= (cdr entry) 1) (< next #x40000000))
+                  (setq nlre--last-caps (+ result (* base #x80000001)))
+                (nlre--nat-publish (cdr entry) base))
+              (setq nlre--last-buffer buffer))
             (aset buffer 12 (unless (= next (1+ (aref buffer 13))) next))
             next))
          ((null noerror) (signal 'search-failed (list regexp)))
          ((eq noerror t) nil)
-         (t (aset buffer 12 (unless (= limit (1+ (aref buffer 13))) limit)) nil))))))
+         (t (aset buffer 12 (unless (= limit (1+ (aref buffer 13))) limit)) nil))))
+     ((nlre--nat-line-local-program-p entry regexp)
+      (nlre--nat-bsearch-lines entry buffer point limit regexp noerror))
+     (t t))))
 
 (defun nlre--nat-bsearch (regexp bound noerror literal)
   "Native forward search from point.  Return t when declined."
@@ -4012,11 +4129,10 @@ EAGER permits a first-search snapshot."
                  (lim (if bound (min bound pmax) pmax))
                  (text (nlre--nat-forward-text b regexp entry pt lim)))
             (if (null text)
-                ;; A literal search can continue in windows after an edit.
-                ;; Retrying as a quoted regexp can copy the entire buffer.
-                (if (and (> pt 1)
-                         (or literal (= (aref (car entry) (* 4 nlre--nat-header)) 9)))
-                    (nlre--nat-bsearch-window entry b pt lim regexp noerror)
+                ;; Keep cold-window dependencies in the existing window entry.
+                ;; The current-memo route retains its original call dependencies.
+                (if (or (not literal) (> pt 1))
+                    (nlre--nat-bsearch-window entry b pt lim regexp noerror literal)
                   t)
               (let ((r (progn
                          (unless (= 0 (logand (aref (car entry) 8) 16)) (nlre--nat-syn-ensure))
